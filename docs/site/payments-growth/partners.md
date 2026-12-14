@@ -71,10 +71,22 @@ sources:
   - modules/partners/ts/src/http/integrations.mts
   - modules/partners/ts/src/api/http/access.mts
   - modules/partners/ts/src/api/services/build.mts
+  - modules/partners/ts/src/api/services/admin-totals.mts
+  - modules/partners/ts/src/services/offers.mts
+  - modules/partners/ts/src/services/counters.mts
+  - modules/partners/ts/src/services/app-pixels.mts
+  - modules/partners/ts/src/http/app.mts
+  - modules/partners/ts/src/http/pixels.mts
+  - modules/partners/ts/src/http/link-page.mts
+  - modules/partners/ts/src/console/http/totals.mts
+  - modules/partners/ts/src/console/services/totals.mts
+  - modules/partners/ts/src/client/services/pixels.mts
+  - modules/partners/ts/src/client/services/react.mts
+  - modules/partners/ts/src/telegram/services/request-notices.mts
   - modules/partners/env.toml
 synced:
-  commit: feaececdb
-  hash: sha256:f653881d5d9fc0c20fa0df9f130af69e44c21d1c15f0232ef6feaa6d6e48294a
+  commit: fb845fc84
+  hash: sha256:8283b41dc1a69d786837af263b0a224c13e7f08f212c4ab9fab1b3b1c33533de
 ---
 
 # Partners
@@ -90,6 +102,9 @@ synced:
 - [Mounting the Routes](#mounting-the-routes)
   - [Twin Routes](#twin-routes)
 - [Partner Links](#partner-links)
+  - [Offers](#offers)
+  - [Goal Prompts](#goal-prompts)
+  - [The Link Page](#link-page)
 - [Facts and Goals](#facts-and-goals)
   - [Fact Kinds](#fact-kinds)
   - [Goals](#goals)
@@ -109,6 +124,8 @@ synced:
 - [Operator Pages](#operator-pages)
 - [Bot Commands](#bot-commands)
 - [App Routes and Client Queries](#app-routes-and-client-queries)
+  - [Browser Pixels](#browser-pixels)
+  - [React Hooks](#react-hooks)
 - [Testing](#testing)
 - [Reference](#reference)
 
@@ -303,6 +320,46 @@ users, users who met a goal, revenue and the last event. Delete moves a link to 
 restore brings it back. Delete for good refuses a link with a fact or a claim. A landing link and a
 bot link answer 400 `partners.link.kind` until landings and custom bots come.
 
+### Offers {#offers}
+
+A link can carry an offer of `OFFER_KINDS` with its fields and a limit per link. A new user who
+joins through the link takes the offer in the transaction that writes the user's claim.
+`PARTNER_OFFERS.take` locks the link row, so the limit counts once across replicas. It stores the
+offer on the claim once, then calls `claim` of the offer kind with the claim id:
+
+```ts
+app.get(OFFER_KINDS).register({
+  name: 'free_month',
+  label: 'Free month',
+  fields: z.object({ days: z.number().int().min(1).max(31) }),
+  claim: async ({ tx, tenantId, userId, claimId, fields }) => grantFreeDays(tx, { tenantId, userId, claimId, days: fields.days as number }),
+});
+```
+
+Key the write of `claim` by `claimId`, so a second run gives nothing. A house partner gives no
+offer, and a link whose offer kind is no longer registered gives none. The link answers its offer
+with `taken`, the users who took it, and the Links page shows "Free month, 3 of 100 taken".
+`GET /v1/referrals/invite` answers the offer that the user took.
+
+### Goal Prompts {#goal-prompts}
+
+A link can ask its users for a goal: install the app (`pwa`), add an email (`email`) or connect
+Telegram (`telegram`). A gate holds the prompt back until a usage counter of `USAGE_COUNTERS`
+reaches a threshold. A gate that names no registered counter answers 400
+`partners.link.goal_prompt_counter`. The link dialog lists the counters in its Gate on picker.
+
+The app reads the prompt that is due with `GET /v1/partners/prompt`. The answer is null for a user
+of no partner, before the gate opens, and after the user did what the prompt asks.
+
+### The Link Page {#link-page}
+
+Open in the row menu of the Links grid, and `?open=<id>`, show the page of one link. The page has
+the chips of the link, the counters (new users, returning users and, for `settlements.read`,
+Earned), the strip of where the link lands and the users engaged, and five cards: Users,
+Conversion, Daily, Geo and Payments. Each card has its own range. The twin route
+`GET /links/:id/page` serves the head of the page, and each card reads
+`GET /overview?section=<part>&link=<id>`.
+
 ## Facts and Goals {#facts-and-goals}
 
 A fact is one thing that a user of a partner did, in table `partners_events`. The module writes
@@ -312,6 +369,7 @@ the facts from the hooks and the events of other modules. You add no code for th
 |---|---|
 | `link.clicked` | the capture hook of `referrals`, once per click id, else once per person and link |
 | `user.registered` | the user-created hook of `auth`, for a claim through a partner link |
+| `checkout.started` | the outbox event `payments.checkout_started`, once per order |
 | `user.paid`, `user.paid_first` | the outbox event `payments.settled` |
 | `user.returning` | the outbox event `auth.user_active`, on a day after the claim |
 | `content.started_first`, `content.completed` | `FactHooks.content`, which the product calls |
@@ -358,7 +416,7 @@ The module has no product words. Register the entries of your product in `regist
 `partnersProvider`. A second entry of one name throws `partners.<registry>.duplicate`:
 
 ```ts
-import { CONTENT_TARGETS, FUNNELS, OFFER_KINDS, USER_COLUMNS } from '@launchwrighthq/partners';
+import { CONTENT_TARGETS, FUNNELS, OFFER_KINDS, USAGE_COUNTERS, USER_COLUMNS } from '@launchwrighthq/partners';
 
 app.get(CONTENT_TARGETS).register({
   name: 'podcast',
@@ -370,6 +428,7 @@ app.get(CONTENT_TARGETS).register({
 app.get(OFFER_KINDS).register({ name: 'free_month', label: 'Free month', fields: z.object({ days: z.number().int().min(1).max(31) }), claim: async (c) => grantFreeDays(c) });
 app.get(FUNNELS).register({ name: 'listening', label: 'Listening', steps: [{ key: 'started', label: 'Started', kinds: ['content.started_first'] }] });
 app.get(USER_COLUMNS).register({ name: 'episodes', label: 'Episodes', read: async (ctx, ids) => episodeCounts(ctx, ids) });
+app.get(USAGE_COUNTERS).register({ name: 'episodes_heard', label: 'Episodes heard', read: async (ctx, userId) => heardCount(ctx, userId) });
 ```
 
 | Registry | An entry gives |
@@ -381,6 +440,7 @@ app.get(USER_COLUMNS).register({ name: 'episodes', label: 'Episodes', read: asyn
 | `FUNNELS` | The steps of a funnel of the Overview, each a set of fact kinds. |
 | `USER_COLUMNS` | A column of the Users page. |
 | `PAYMENT_LABELS` | The name of a payment on the Payments page, such as the name of the thing sold. |
+| `USAGE_COUNTERS` | A usage count of one user, which the gate of a goal prompt reads. |
 
 With `audience` installed, boot adds the Partner source rule of the audience page. It classifies a
 user who came through a partner link as `partner`.
@@ -674,6 +734,11 @@ search, and has New partner. Partner requests lists the payout requests. The pag
 has the active switch, a tab for each partner page through the twin routes, Terms with the Payouts
 card, and Settings with the sign-in link, Log in as and Remove.
 
+`GET /v1/console/partners-totals?range=<range>` (`partners.read`) gives one row per partner with
+its claims, confirmed claims, earned, owed and paid sums, and the sums of all rows. The operator
+admin tool `partners_totals` gives the same body at `/v1/console/partner-api/totals`. A removed
+partner with no figures is left out.
+
 ## Bot Commands {#bot-commands}
 
 Add the commands after boot:
@@ -689,6 +754,23 @@ app.get(TELEGRAM_FEATURES).add(partnersFeature(botDeps(app)));
 `telegram.access`. `/partner_login` answers an owner or a live member with a 5 min link, and says
 nothing to anyone else.
 
+`/partner_documentation [slug|-]` (`partners.read`, private chat) sends the API docs page
+`https://<partners.host>/integrations/docs` and the setup guide `/integrations`, and says how a
+partner signs in. With a slug, it names the partner and says when the API of that partner is off.
+
+A new payout request sends a staff notice through `APPROVAL_NOTICES` of `approvals`. Without
+`notify`, wire the brand bot as the channel:
+
+```ts
+import { APPROVAL_NOTICES } from '@launchwrighthq/approvals';
+import { telegramNoticeChannel } from '@launchwrighthq/partners/telegram';
+
+app.get(APPROVAL_NOTICES).use(telegramNoticeChannel(app));
+```
+
+The bot writes to the private chat of each staff user. A user with no chat, or who blocked the bot,
+gets no message.
+
 ## App Routes and Client Queries {#app-routes-and-client-queries}
 
 The app shows a "Partner console" row to an owner or a member:
@@ -702,7 +784,31 @@ if (me.partnerConsole) window.location.assign((await partners.consoleLink()).url
 ```
 
 `me()` reads `GET /v1/partners/me`. `consoleLink()` posts `POST /v1/partners/console-link`, which
-answers 404 `partners.partner.none` for a user of no active partner.
+answers 404 `partners.partner.none` for a user of no active partner. `prompt()` reads
+`GET /v1/partners/prompt`, the goal prompt that is due.
+
+### Browser Pixels {#browser-pixels}
+
+`pendingPixels()` reads `GET /v1/partners/pixels`: each active pixel integration of the partner
+that brought the user, with its vendor ids and the facts of the last 48 hours that its event map
+sends from the app. Each event comes once. Table `partners_app_pixels` records it, so a second
+replica gives it no second time. The event id is the fact id, so the vendor deduplicates the
+browser event against the server event. `firePixels` sends each event to the vendor tags that the
+page loaded:
+
+```ts
+import { createPartnersClient, firePixels, pageTags } from '@launchwrighthq/partners/client';
+
+firePixels(await createPartnersClient().pendingPixels(), pageTags(window));
+```
+
+The helper does not load the vendor scripts. The app loads them after the consent of the user.
+
+### React Hooks {#react-hooks}
+
+`@launchwrighthq/partners/client/react` holds `usePartnerMe`, `usePartnerConsoleLink`,
+`useGoalPrompt` and `usePartnerPixels`. `usePartnerConsoleLink` mints a link only on `open()`.
+`usePartnerPixels` fetches the pending pixels and fires them on the tags that you give.
 
 ## Testing {#testing}
 

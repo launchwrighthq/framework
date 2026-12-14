@@ -33,8 +33,8 @@ sources:
   - modules/payments/ts/src/testing/index.mts
   - modules/payments/ts/src/testing/contract.mts
 synced:
-  commit: a21128851
-  hash: sha256:22f2c148a17fc8c370ce18ecf49135f09c48058d0e142915f1cad40e6cff8e82
+  commit: fb845fc84
+  hash: sha256:6198d119eb9dc8591b09f215a341f88b46287c064e4ff11f130b884462169b36
 ---
 
 # Payments
@@ -454,6 +454,7 @@ outbox.on(paymentSettled, async (event) => {
 
 | Event | Export | When |
 |---|---|---|
+| `payments.checkout_started` | `checkoutStarted` | A user starts the checkout of a new order. A retry of the order writes none. |
 | `payments.settled` | `paymentSettled` | A payment succeeds. The payload has `renewal`, `trial` and `duplicate` flags. |
 | `payments.refunded` | `paymentRefunded` | A payment is refunded. `full` is true for a whole refund. |
 | `payments.subscription_updated` | `subscriptionUpdated` | A subscription changes state or period. |

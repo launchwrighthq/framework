@@ -21,6 +21,7 @@ Approval queue: a kind registry, tenant-scoped requests, one guarded state trans
 | Kinds | `defineApprovalKind`, `ApprovalKind`, `ApprovalKindDefinition`, `ApplyContext`, `KindRegistry`, `KIND` |
 | Queue | token `APPROVALS`, `Approvals`, `ApprovalService`, `ApprovalDeps`, `ApprovalRequest`, `ApprovalFilter`, `ApprovalState`, `ReviewDecision`, `TRANSITIONS`, `AUDIT_ENTITY` |
 | Events | `requestCreated`, `requestApproved`, `requestRejected`, `requestCancelled` (`contracts/events/approvals.json`). `ApprovalService` emits each one in the transaction of the change. The outbox row commits with the change, and an in-process handler runs after the commit. |
+| Notices | token `APPROVAL_NOTICES`, `RequestNotices`, `NoticeChannel`, `notifyNoticeChannel` (notification `approvals.request_new`). Each holder of the permission of the kind gets one notice of a new request; column `notices_sent` keeps one send per user. |
 | Table | `requests` (also from `@launchwrighthq/approvals/schema`) |
 | Provider | `approvalsProvider` (requires `db`, `rbac`, `audit`), config schema `approvalsConfig` |
 | Leaves | `approvalsPermissions`: `approvals.read`, `approvals.review` |

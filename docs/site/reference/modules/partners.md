@@ -46,6 +46,7 @@ Partners: the partner organisation with members who hold leaves, the partner con
 
 - `partners.api_confirmations`
 - `partners.api_keys`
+- `partners.app_pixels`
 - `partners.deliveries`
 - `partners.delivery_attempts`
 - `partners.delivery_pauses`
