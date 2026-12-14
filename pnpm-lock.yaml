@@ -2023,6 +2023,9 @@ importers:
       '@launchwrighthq/audience':
         specifier: workspace:*
         version: link:../../audience/ts
+      '@launchwrighthq/broadcasts':
+        specifier: workspace:*
+        version: link:../../broadcasts/ts
       '@launchwrighthq/config':
         specifier: workspace:*
         version: link:../../config/ts

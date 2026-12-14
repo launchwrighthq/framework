@@ -42,6 +42,7 @@
   },
   "devDependencies": {
     "@launchwrighthq/audience": "workspace:*",
+    "@launchwrighthq/broadcasts": "workspace:*",
     "@launchwrighthq/config": "workspace:*",
     "@launchwrighthq/mail": "workspace:*",
     "@launchwrighthq/payments": "workspace:*",
@@ -74,6 +75,7 @@
   },
   "peerDependencies": {
     "@launchwrighthq/audience": "workspace:*",
+    "@launchwrighthq/broadcasts": "workspace:*",
     "@launchwrighthq/payments": "workspace:*",
     "@launchwrighthq/secrets": "workspace:*",
     "@launchwrighthq/telegram": "workspace:*",
@@ -93,6 +95,9 @@
   },
   "peerDependenciesMeta": {
     "@launchwrighthq/audience": {
+      "optional": true
+    },
+    "@launchwrighthq/broadcasts": {
       "optional": true
     },
     "@launchwrighthq/payments": {

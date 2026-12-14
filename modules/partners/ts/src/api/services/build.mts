@@ -9,10 +9,14 @@ import { type ApiBuilder, HttpError, type Method, moduleRoutes, type ModuleRoute
 import { CLOCK, CONFIG, type Container, z } from '@launchwrighthq/kernel';
 import type { PartnersConfig } from '../../config.mts';
 import { orgOf, type PartnerScope } from '../../partner/services/kind.mts';
+import { PARTNER_BOTS } from '../../services/bots-setup.mts';
+import { PARTNER_BROADCASTS } from '../../services/broadcasts-setup.mts';
 import { PARTNER_KIND } from '../../services/partners.mts';
 import { PARTNER_LEAVES, PARTNERS } from '../../tokens.mts';
 import { PARTNER_API_ENTRIES } from '../tokens.mts';
 import { ACCOUNT_ENTRIES } from './entries-account.mts';
+import { BOT_ENTRIES } from './entries-bots.mts';
+import { BROADCAST_ENTRIES } from './entries-broadcasts.mts';
 import { CAMPAIGN_ENTRIES } from './entries-campaigns.mts';
 import { GROWTH_ENTRIES } from './entries-growth.mts';
 import { PEOPLE_ENTRIES } from './entries-people.mts';
@@ -126,7 +130,9 @@ function add(g: ApiBuilder, method: Method): ApiBuilder['get'] {
 
 /** Every entry: the framework groups, then the entries of the product. */
 export function partnerApiEntries(app: Container): PartnerApiEntry[] {
-  return [...ACCOUNT_ENTRIES, ...GROWTH_ENTRIES, ...CAMPAIGN_ENTRIES, ...PEOPLE_ENTRIES, ...SETUP_ENTRIES, ...app.get(PARTNER_API_ENTRIES).list()];
+  const bots = app.has(PARTNER_BOTS) ? BOT_ENTRIES : [];
+  const broadcasts = app.has(PARTNER_BROADCASTS) ? BROADCAST_ENTRIES : [];
+  return [...ACCOUNT_ENTRIES, ...GROWTH_ENTRIES, ...CAMPAIGN_ENTRIES, ...PEOPLE_ENTRIES, ...SETUP_ENTRIES, ...broadcasts, ...bots, ...app.get(PARTNER_API_ENTRIES).list()];
 }
 
 /** Builds the partner API of the app. Call it after boot, so the entries of the product count. */

@@ -13,6 +13,8 @@ import { campaignsPermissions, partnersPermissions } from './permissions.mts';
 import { partnerResolver } from './services/access.mts';
 import { AccessHookRegistry } from './services/access-hooks.mts';
 import { AccountResolver } from './services/accounts.mts';
+import { bootBots, registerBots } from './services/bots-setup.mts';
+import { bootPartnerBroadcasts, registerPartnerBroadcasts } from './services/broadcasts-setup.mts';
 import { CAMPAIGN_RATES, type CampaignRates } from './services/campaign-spend.mts';
 import { CampaignService } from './services/campaigns.mts';
 import { GOAL_SWEEP_EVERY_MS, GOAL_SWEEP_LOOKBACK_MS, GOAL_SWEEP_TASK } from './services/goals-evaluator.mts';
@@ -122,6 +124,12 @@ function bootMoneyAndGrowth(app: App): Array<() => void> {
  * sweep, the ports of `webhooks` and `secrets`, the reconcile and retention tasks, and the Partner
  * source of `audience` when that module is installed. `PARTNER_CAMPAIGNS` converts spend through
  * `CAMPAIGN_RATES`, which boot binds to `FX` of `payments` when that module is installed.
+ *
+ * The bots part binds the partner bots, their leases, bot links and the reader attribution, and
+ * adds the request kinds `partners.bot` and `partners.bot_update`; boot adds the listener that
+ * suspends or ends the bots of a partner that goes off or is removed. The broadcasts part binds
+ * the partner broadcasts and adds the kind `partners.broadcast`; boot binds the ports to
+ * `broadcasts` and adds the partner scope when that module is installed.
  */
 export const partnersProvider = provider({
   name: 'partners',
@@ -147,11 +155,14 @@ export const partnersProvider = provider({
     registerGrowth(app);
     registerIntegrations(app, cfg.googleServiceAccount !== undefined ? { googleServiceAccount: cfg.googleServiceAccount } : {});
     registerMoney(app, { queue: () => app.get(APPROVALS) as RequestQueue, intervals: () => app.get(INTERVALS), config: cfg.money });
+    registerBots(app, { queue: () => app.get(APPROVALS) as RequestQueue, config: cfg.bots });
+    registerPartnerBroadcasts(app, { perDay: cfg.broadcasts.perDay });
     app.get(FACT_HOOKS).register(cpaHook(() => app.get(PARTNER_LEDGER)));
   },
   async boot(app) {
-    const held = bootMoneyAndGrowth(app);
+    const held = [...bootMoneyAndGrowth(app), bootBots(app)];
     await bootIntegrations(app);
+    await bootPartnerBroadcasts(app);
     await bindRates(app);
     const audience = await optionalPeer<AudiencePeer>(AUDIENCE_PEER, () => import(/* @vite-ignore */ AUDIENCE_PEER));
     if (audience !== undefined && app.has(audience.AUDIENCE_SOURCES)) registerPartnerSource(app.get(audience.AUDIENCE_SOURCES));

@@ -192,3 +192,73 @@ export { type IdentitySource, PIXEL_TYPES, type PixelDrivers, type PixelType } f
 export { type PostbackInput, type PostbackPatch, PostbackService } from './services/postbacks.mts';
 export { POSTBACK_FIELDS, type PostbackField } from './services/postbacks-request.mts';
 export { TAGS_MAX, TAGS_PER_ROW_MAX, type TagCounts, TagService, type TagView } from './services/tags.mts';
+export {
+  type BotArt,
+  type BotReaderRow,
+  botLinks,
+  botReaders,
+  BOT_STATES,
+  type BotState,
+  botTables,
+  botTerms,
+  type BroadcastArt,
+  type BroadcastDraft,
+  broadcastTables,
+  PARTNER_BROADCAST_STATES,
+  type PartnerBotRow,
+  partnerBots,
+  type PartnerBroadcastRow,
+  partnerBroadcasts,
+  type PartnerBroadcastState,
+  type PartnerBroadcastTemplateRow,
+  partnerBroadcastTemplates,
+} from './schema.mts';
+export { type BotLaunch, BotAttributionService, type BotStart } from './services/bot-attribution.mts';
+export { BotLinkService, botLinkUrls } from './services/bot-links.mts';
+export { BOT_KIND, BOT_UPDATE_KIND } from './services/bot-requests.mts';
+export { type BotEditInput, type BotRequestInput, BotService, type UsernameCheck, type UsernameState } from './services/bots.mts';
+export { BotLeaseService, partnerLeaseOwner, type PoolRow } from './services/bots-lease.mts';
+export {
+  ACTIVATION_STEPS,
+  type BotArtStore,
+  type BotManagerPort,
+  type ChecklistRow,
+  type LeaseSteps,
+  type LeaseView,
+  type ManagerLike,
+  managerPort,
+  PARTNER_LEASE_KIND,
+  type PooledBot,
+  type PortExtras,
+  type UsernameOnTelegram,
+} from './services/bots-manager.mts';
+export { type BotFace, BOTS_MAX } from './services/bots-rules.mts';
+export {
+  bootBots,
+  type BotsConfig,
+  botsConfig,
+  PARTNER_BOT_ART,
+  PARTNER_BOT_ATTRIBUTION,
+  PARTNER_BOT_LEASES,
+  PARTNER_BOT_LINKS,
+  PARTNER_BOT_MANAGER,
+  PARTNER_BOT_REVIEW,
+  PARTNER_BOTS,
+  PARTNER_BOTS_CONFIG,
+  registerBots,
+} from './services/bots-setup.mts';
+export { BROADCAST_KIND, BroadcastRequests } from './services/broadcast-requests.mts';
+export { PartnerBroadcastService } from './services/broadcasts.mts';
+export {
+  BROADCAST_ART_SOURCES,
+  BROADCAST_DESTINATIONS,
+  type BroadcastArtSource,
+  type BroadcastCampaign,
+  type BroadcastCampaigns,
+  type BroadcastDestination,
+  type BroadcastsPorts,
+  PARTNER_BROADCAST_PORTS,
+} from './services/broadcasts-registries.mts';
+export { BROADCAST_CHANNELS, BROADCASTS_PER_DAY, type DraftInput, PARTNER_SCOPE_KEY } from './services/broadcasts-rules.mts';
+export { bootPartnerBroadcasts, PARTNER_BROADCAST_REQUESTS, PARTNER_BROADCAST_TEMPLATES, PARTNER_BROADCASTS, registerPartnerBroadcasts } from './services/broadcasts-setup.mts';
+export { BROADCASTS_PER_DAY_MAX, type BroadcastTermsPatch, setBroadcastTerms } from './services/broadcasts-terms.mts';

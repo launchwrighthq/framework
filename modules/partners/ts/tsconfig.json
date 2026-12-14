@@ -32,6 +32,9 @@
       "path": "../../auth/ts"
     },
     {
+      "path": "../../broadcasts/ts"
+    },
+    {
       "path": "../../cache/ts"
     },
     {

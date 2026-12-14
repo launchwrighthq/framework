@@ -17,6 +17,8 @@ export const meta = consolePage({
   permission: 'links.read',
   kinds: ['partner'],
   title: 'Links',
+  section: 'Links',
+  tab: { label: 'Links', order: 10 },
   nav: { group: 'grow', label: 'Links', icon: 'link', order: 10 },
 });
 
@@ -62,7 +64,7 @@ function columns(list: LinkList, offers: LinkOptions['offers'], showAll: (l: Lin
         </span>
       ),
     },
-    { key: 'kind', label: 'Link', render: (l) => (l.target === null ? 'Direct, main page' : `Direct, ${l.target.kind}`) },
+    { key: 'kind', label: 'Link', render: (l) => (l.kind === 'bot' ? 'Bot' : l.target === null ? 'Direct, main page' : `Direct, ${l.target.kind}`) },
     { key: 'tags', label: 'Tags', render: tagCell },
     { key: 'address', label: 'Address', width: 260, render: (l) => <AddressCell link={l} onMore={() => showAll(l)} /> },
     { key: 'offer', label: 'Offer', render: offerLabel },
