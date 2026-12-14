@@ -2,6 +2,7 @@ import { token } from '@launchwrighthq/kernel';
 import type { AudienceRegistry } from './services/audience.mts';
 import type { CampaignService } from './services/campaigns.mts';
 import type { CampaignGroups } from './services/groups.mts';
+import type { MarkupRegistry } from './services/markup.mts';
 import type { Templates } from './services/templates.mts';
 import type { Translator } from './services/translate.mts';
 
@@ -10,6 +11,9 @@ export const BROADCASTS = token<CampaignService>('broadcasts');
 
 /** The audience criteria. A product adds its own: `app.get(BROADCAST_CRITERIA).register(defineCriterion(...))`. */
 export const BROADCAST_CRITERIA = token<AudienceRegistry>('broadcasts.criteria');
+
+/** The markup tokens that a page job fills per reader. A product adds its own: `app.get(BROADCAST_MARKUP).register(defineMarkupToken(...))`. */
+export const BROADCAST_MARKUP = token<MarkupRegistry>('broadcasts.markup');
 
 /** The saved templates. */
 export const BROADCAST_TEMPLATES = token<Templates>('broadcasts.templates');

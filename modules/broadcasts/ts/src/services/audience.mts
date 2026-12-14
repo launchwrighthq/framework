@@ -8,10 +8,15 @@ import { LaunchwrightError, z } from '@launchwrighthq/kernel';
 import { subscriptions } from '@launchwrighthq/notify/schema';
 import { roles, userRoles } from '@launchwrighthq/rbac/schema';
 import { and, asc, count, eq, gt, gte, inArray, isNotNull, isNull, lt, or, type SQL, sql } from 'drizzle-orm';
+import type { AudienceScope, ScopeRef } from './audience-scope.mts';
 
-/** The criteria of an audience: criterion key to value. An empty object is every active user of the tenant. */
+/**
+ * The criteria of an audience: criterion key to value. An empty object is every active user of the
+ * tenant. `scope` limits every criterion; only server code sets it (`audience-scope.mts`).
+ */
 export interface AudienceSpec {
   criteria: Record<string, unknown>;
+  scope?: ScopeRef;
 }
 
 export const audienceSchema = z.object({ criteria: z.record(z.string(), z.unknown()).default({}) });
@@ -132,6 +137,7 @@ export interface AudienceMember {
 export class AudienceRegistry {
   private readonly criteria = new Map<string, Criterion<never>>();
   private readonly reaches = new Map<string, ReachCondition>(Object.entries(CORE_REACH));
+  private readonly scopes = new Map<string, AudienceScope<never>>();
 
   constructor() {
     for (const c of CORE_CRITERIA) this.criteria.set(c.key, c);
@@ -151,6 +157,29 @@ export class AudienceRegistry {
   reach(channel: string, condition: ReachCondition): this {
     this.reaches.set(channel, condition);
     return this;
+  }
+
+  /** Adds a scope. A second scope with a known key throws `broadcasts.scope.exists`. */
+  scope<V>(scope: AudienceScope<V>): this {
+    if (this.scopes.has(scope.key)) throw new LaunchwrightError('broadcasts.scope.exists', `A scope "${scope.key}" is registered already.`, { context: { key: scope.key } });
+    this.scopes.set(scope.key, scope as unknown as AudienceScope<never>);
+    return this;
+  }
+
+  /** The scope of a ref and its parsed value. An unknown key throws 400 `broadcasts.audience.scope`, a bad value 400 `broadcasts.audience.invalid`. */
+  private scopeOf(ref: ScopeRef): { scope: AudienceScope<unknown>; ref: ScopeRef } {
+    const scope = this.scopes.get(ref.key) as AudienceScope<unknown> | undefined;
+    if (scope === undefined) throw new HttpError(400, 'broadcasts.audience.scope', `No audience scope "${ref.key}" is registered.`, { context: { key: ref.key } });
+    const parsed = scope.schema.safeParse(ref.value);
+    if (!parsed.success) throw new HttpError(400, 'broadcasts.audience.invalid', `The value of scope "${ref.key}" is not valid: ${parsed.error.message}`, { cause: parsed.error, context: { key: ref.key } });
+    return { scope, ref: { key: ref.key, value: parsed.data } };
+  }
+
+  /** False when the scope of `spec` says that its campaign may no longer send. A spec without a scope is always live. */
+  async live(db: Db, spec: AudienceSpec, tenantId: string): Promise<boolean> {
+    if (spec.scope === undefined) return true;
+    const { scope, ref } = this.scopeOf(spec.scope);
+    return scope.live === undefined ? true : scope.live(ref.value, { db, tenantId });
   }
 
   list(): CriterionView[] {
@@ -180,7 +209,7 @@ export class AudienceRegistry {
     for (const channel of channels ?? []) {
       if (!this.reaches.has(channel)) throw new HttpError(400, 'broadcasts.audience.invalid', `Channel "${channel}" has no reach condition. Register one with reach(channel, condition).`, { context: { key: 'channels' } });
     }
-    return { criteria: out };
+    return { criteria: out, ...(spec.scope !== undefined ? { scope: this.scopeOf(spec.scope).ref } : {}) };
   }
 
   /** The condition of the whole audience: active users of the tenant (or of `tenants`), and every criterion. */
@@ -197,6 +226,7 @@ export class AudienceRegistry {
     };
     const parts: SQL[] = [eq(users.status, 'active')];
     if (checked.criteria.tenants === undefined) parts.push(eq(users.tenantId, tenantId));
+    if (checked.scope !== undefined) parts.push((this.scopes.get(checked.scope.key) as AudienceScope<unknown>).where(checked.scope.value, { tenantId, now }));
     for (const [key, value] of Object.entries(checked.criteria)) {
       parts.push((this.criteria.get(key) as Criterion<unknown>).where(value, ctx));
     }

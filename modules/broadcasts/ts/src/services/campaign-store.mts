@@ -6,6 +6,7 @@ import { and, count, desc, eq, inArray } from 'drizzle-orm';
 import { type CampaignChangedPayload, campaignCreated, campaignDeleted, campaignUpdated } from '../events.mts';
 import { type CampaignRow, type CampaignState, campaigns } from '../schema.mts';
 import type { AudienceSpec } from './audience.mts';
+import { keepScope } from './audience-scope.mts';
 import type { CampaignDeps, CampaignInput, CampaignQuery } from './campaigns.mts';
 
 /** The reason of a row that a cancel ended. The stats count it apart from a failed send. */
@@ -84,6 +85,7 @@ export class CampaignStore {
         words: input.words,
         abtest: input.abtest ?? null,
         groupWords: input.groupWords ?? null,
+        sender: input.sender ?? null,
         createdBy: input.createdBy ?? null,
       })
       .returning();
@@ -118,15 +120,17 @@ export class CampaignStore {
   /**
    * Changes a draft or a scheduled campaign. Another state gives 409 `broadcasts.campaign.state`.
    * A change of a scheduled campaign moves it back to `draft` with no send time, so a holder of
-   * `broadcasts.send` schedules the changed words and audience again.
+   * `broadcasts.send` schedules the changed words and audience again. The scope of the audience
+   * stays unless the patch gives a new value of the same scope (`keepScope`).
    */
   async update(tenantId: string, id: string, patch: Partial<Omit<CampaignInput, 'createdBy'>>, opts: WriteOptions = {}): Promise<CampaignRow> {
     if (opts.tx) return withTx(this, opts.tx).update(tenantId, id, patch);
     const row = await this.get(tenantId, id);
     if (!EDITABLE.includes(row.state as CampaignState)) throw stateError(row, 'change');
+    const scope = keepScope(row.audience.scope, patch.audience?.scope);
     const merged = {
       channels: patch.channels ?? row.channels,
-      audience: patch.audience ?? row.audience,
+      audience: patch.audience === undefined ? row.audience : { criteria: patch.audience.criteria, ...(scope !== undefined ? { scope } : {}) },
       abtest: patch.abtest === undefined ? row.abtest : patch.abtest,
       groupWords: patch.groupWords === undefined ? row.groupWords : patch.groupWords,
     };
@@ -140,6 +144,7 @@ export class CampaignStore {
         audience,
         abtest: merged.abtest,
         groupWords: merged.groupWords,
+        ...(patch.sender !== undefined ? { sender: patch.sender } : {}),
         state: 'draft',
         sendAt: null,
       })

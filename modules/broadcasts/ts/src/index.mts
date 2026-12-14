@@ -37,6 +37,9 @@ export {
   defineCriterion,
   type ReachCondition,
 } from './services/audience.mts';
+export { type AudienceScope, defineScope, keepScope, type ScopeContext, type ScopeRef } from './services/audience-scope.mts';
+export { SCOPE_CLOSED } from './services/campaign-sending.mts';
+export { defineMarkupToken, type MarkupToken, type MarkupTokenView, MarkupRegistry } from './services/markup.mts';
 export {
   CANCELLED,
   type CampaignDeps,
@@ -54,4 +57,4 @@ export { MESSAGE_TYPE, messageNotification, messagePayload, type MessagePayload 
 export { type TemplateInput, Templates } from './services/templates.mts';
 export { llmTranslator, TRANSLATE_TASK, type Translator } from './services/translate.mts';
 export { type Message, messageSchema, pickMessage, type Words, wordsOfGroup, wordsSchema } from './services/words.mts';
-export { BROADCAST_CRITERIA, BROADCAST_GROUPS, BROADCAST_TEMPLATES, BROADCAST_TRANSLATOR, BROADCASTS } from './tokens.mts';
+export { BROADCAST_CRITERIA, BROADCAST_GROUPS, BROADCAST_MARKUP, BROADCAST_TEMPLATES, BROADCAST_TRANSLATOR, BROADCASTS } from './tokens.mts';
