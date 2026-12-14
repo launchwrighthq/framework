@@ -402,3 +402,98 @@ describe('node prepare', () => {
     await expect(target.prepareNode('app-1')).rejects.toMatchObject({ code: 'deploy.node.prepare', context: { node: 'app-1' } });
   });
 });
+
+/** The port of the services below. Caddy proxies to it; no test listens on it. */
+const WEB_PORT = 3000;
+
+describe('compose hosts, paths, networks and Caddy options', () => {
+  const settings = (extra: Record<string, unknown>) => composeSettings.parse(composeConfig({ caddy: {}, ...extra }));
+  const RANGES = { v4: ['173.245.48.0/20'], v6: ['2400:cb00::/32'] };
+  const SPLIT = {
+    web: { port: WEB_PORT, domains: ['example.com', 'www.example.com'], paths: ['/api/*', '/health'] },
+    site: { port: WEB_PORT + 1, domain: 'example.com', domains: ['www.example.com'] },
+    api: { port: WEB_PORT + 2, domain: 'api.example.com' },
+  };
+
+  it('keeps the Caddyfile of a service with one domain as it was', () => {
+    expect(renderCaddyfile(settings({ caddy: { email: 'ops@example.com' } }))).toBe('{\n\temail ops@example.com\n}\n\napp.example.com {\n\treverse_proxy web:3000\n}\n');
+  });
+
+  it('serves several host names with one site, and splits a host by path with the catch-all last', () => {
+    expect(renderCaddyfile(settings({ services: SPLIT }))).toBe(
+      [
+        'example.com, www.example.com {',
+        '\t@web path /api/* /health',
+        '\thandle @web {',
+        '\t\treverse_proxy web:3000',
+        '\t}',
+        '\thandle {',
+        '\t\treverse_proxy site:3001',
+        '\t}',
+        '}',
+        '',
+        'api.example.com {',
+        '\treverse_proxy api:3002',
+        '}',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('puts the Cloudflare check before the path handlers of a split site', () => {
+    const lines = renderCaddyfile(settings({ services: SPLIT, caddy: { cloudflareOnly: true, cloudflareRanges: RANGES } })).split('\n');
+    const site = lines.slice(lines.indexOf('example.com, www.example.com {'));
+    expect(site.slice(1, 4)).toEqual(['\troute {', '\t\t@not_cloudflare not remote_ip 173.245.48.0/20 2400:cb00::/32', '\t\tabort @not_cloudflare']);
+    expect(site[4]).toBe('\t\t@web path /api/* /health');
+  });
+
+  it('refuses two services that answer every path of one host, and paths without a host', () => {
+    const clash = composeSettings.safeParse(composeConfig({ services: { a: { port: WEB_PORT, domain: 'x.example.com' }, b: { port: WEB_PORT + 1, domains: ['x.example.com'] } } }));
+    expect(clash.error?.issues[0]?.message).toContain('both answer every path of x.example.com');
+    expect(composeSettings.safeParse(composeConfig({ services: { a: { port: WEB_PORT, paths: ['/a'] } } })).error?.issues[0]?.path).toEqual(['services', 'a', 'paths']);
+    expect(composeSettings.safeParse(composeConfig({ services: { a: { domains: ['x.example.com'] } } })).error?.issues[0]?.path).toEqual(['services', 'a', 'port']);
+  });
+
+  it('renders on-demand TLS with its ask URL and a catch-all site', () => {
+    const text = renderCaddyfile(settings({ caddy: { onDemandTls: { ask: 'http://web:3000/internal/tls-ask', proxy: 'web:3000' } } }));
+    expect(text.startsWith('{\n\ton_demand_tls {\n\t\task http://web:3000/internal/tls-ask\n\t}\n}\n')).toBe(true);
+    expect(text).toContain('https:// {\n\ttls {\n\t\ton_demand\n\t}\n\treverse_proxy web:3000\n}\n');
+    expect(renderCaddyfile(settings({ caddy: { onDemandTls: { ask: 'http://web:3000/ok' } } }))).toContain('\trespond 404\n}');
+  });
+
+  it('renders extra certificate names as sites that answer 404 or proxy', () => {
+    const text = renderCaddyfile(settings({ caddy: { certificates: ['mail.example.com', { host: 'mx.example.com', proxy: 'stalwart:8080' }] } }));
+    expect(text).toContain('mail.example.com {\n\trespond 404\n}\n');
+    expect(text).toContain('mx.example.com {\n\treverse_proxy stalwart:8080\n}\n');
+  });
+
+  it('runs Caddy for a target with certificates and no service domain', () => {
+    const s = settings({ services: { web: { port: WEB_PORT } }, caddy: { certificates: ['mail.example.com'] } });
+    expect((JSON.parse(renderCompose(s, r1)) as { services: Record<string, unknown> }).services.caddy).toBeDefined();
+  });
+
+  it('gives a service extra_hosts and networks with a fixed address, and renders the networks table', () => {
+    const s = settings({
+      networks: { core: { ipam: { config: [{ subnet: '10.231.250.0/24' }] } } },
+      services: { web: { port: WEB_PORT, domain: 'x.example.com', extraHosts: ['stalwart:10.231.250.1'], networks: { core: { ipv4Address: '10.231.250.10' } } } },
+      caddy: { networks: ['core'], extraHosts: ['stalwart:10.231.250.1'] },
+    });
+    const doc = JSON.parse(renderCompose(s, r1)) as { services: Record<string, Record<string, unknown>>; networks: unknown };
+    expect(doc.services.web).toMatchObject({ extra_hosts: ['stalwart:10.231.250.1'], networks: { core: { ipv4_address: '10.231.250.10' } } });
+    expect(doc.services.caddy).toMatchObject({ extra_hosts: ['stalwart:10.231.250.1'], networks: ['core'] });
+    expect(doc.networks).toEqual({ core: { ipam: { config: [{ subnet: '10.231.250.0/24' }] } } });
+  });
+
+  it('refuses a network that the table lacks, a bad address and a bad extra_hosts entry', () => {
+    const net = composeSettings.safeParse(composeConfig({ services: { web: { port: WEB_PORT, networks: { core: {} } } } }));
+    expect(net.error?.issues[0]?.path).toEqual(['services', 'web', 'networks', 'core']);
+    expect(composeSettings.safeParse(composeConfig({ networks: { core: {} }, services: { web: { port: WEB_PORT, networks: { core: { ipv4Address: '::1' } } } } })).success).toBe(false);
+    expect(composeSettings.safeParse(composeConfig({ services: { web: { port: WEB_PORT, extraHosts: ['no-address'] } } })).success).toBe(false);
+  });
+
+  it('renders no new key for a service that sets none', () => {
+    const doc = JSON.parse(renderCompose(settings({}), r1)) as { services: Record<string, Record<string, unknown>>; networks?: unknown };
+    expect(Object.keys(doc.services.web as object)).toEqual(['image', 'restart', 'env_file', 'ports', 'labels']);
+    expect(doc.networks).toBeUndefined();
+  });
+});

@@ -33,8 +33,10 @@ export interface BuildRequest {
   ref: string;
   /** A tar file of `git archive` of the deploy commit: the build context. */
   archive: string;
-  /** The Dockerfile path inside the context. */
+  /** The Dockerfile path inside the archive. */
   dockerfile: string;
+  /** The build context: a folder of the archive. Default: the archive root. */
+  context?: string;
   platforms: readonly string[];
   buildArgs: Readonly<Record<string, string>>;
 }
@@ -116,14 +118,14 @@ class DockerCliRegistry implements Registry {
 
   async build(req: BuildRequest, onLine: (line: string) => void): Promise<string> {
     const name = req.ref.replace(/[^a-zA-Z0-9]+/g, '-');
-    const context = join(this.dir, 'context', name);
+    const root = join(this.dir, 'context', name);
     const metadata = join(this.dir, `${name}.metadata.json`);
-    await mkdir(context, { recursive: true });
-    const tar = await this.runner({ command: 'tar', args: ['-xf', req.archive, '-C', context], cwd: this.dir, env: this.env });
+    await mkdir(root, { recursive: true });
+    const tar = await this.runner({ command: 'tar', args: ['-xf', req.archive, '-C', root], cwd: this.dir, env: this.env });
     if (tar.code !== 0) throw new LaunchwrightError('deploy.images.archive', `cannot unpack the source of ${req.ref}: ${failureLine(tar)}`, { context: { ref: req.ref } });
-    const args = ['buildx', 'build', '--push', '--provenance=false', '--platform', req.platforms.join(','), '--file', join(context, req.dockerfile), '--tag', req.ref, '--metadata-file', metadata];
+    const args = ['buildx', 'build', '--push', '--provenance=false', '--platform', req.platforms.join(','), '--file', join(root, req.dockerfile), '--tag', req.ref, '--metadata-file', metadata];
     for (const [k, v] of Object.entries(req.buildArgs)) args.push('--build-arg', `${k}=${v}`);
-    await this.docker([...args, context], 'deploy.images.build', `cannot build ${req.ref}`, onLine);
+    await this.docker([...args, join(root, req.context ?? '.')], 'deploy.images.build', `cannot build ${req.ref}`, onLine);
     let digest: unknown;
     try {
       digest = (JSON.parse(await readFile(metadata, 'utf8')) as Record<string, unknown>)['containerimage.digest'];

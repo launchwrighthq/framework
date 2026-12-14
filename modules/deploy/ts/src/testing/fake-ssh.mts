@@ -48,6 +48,10 @@ export class FakeDockerHost {
   readonly runAs = new Map<string, string>();
   readonly unhealthyDigests = new Set<string>();
   failPull = false;
+  /** The scripts that `cd <dir> && bash ./<name>` ran, as command lines, in order. */
+  readonly scriptRuns: string[] = [];
+  /** A script of this name exits 3. */
+  failScript: string | null = null;
   /** The body that the app answers on `GET /version`. Null: the route answers 404. */
   versionBody: string | null = null;
   /** Stacks started with `cd <dir> && docker compose --project-name <p> up -d`: project to folder. */
@@ -125,6 +129,10 @@ export class FakeDockerHost {
         this.pulled.set(image, this.pullAsRepo.get(repo) ?? this.pullAs ?? pinned);
       }
       return ok();
+    }
+    if (/^cd '[^']*' && (sudo -n )?bash '\.\//.test(command)) {
+      this.scriptRuns.push(command);
+      return this.failScript !== null && q[1] === `./${this.failScript}` ? fail(`${this.failScript} failed`, 3) : ok(`ran ${q[1]}\n`);
     }
     if (command.includes(' up -d --remove-orphans')) {
       const file = q[2] as string;

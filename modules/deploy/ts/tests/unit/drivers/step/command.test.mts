@@ -1,7 +1,7 @@
 import { fakeClock } from '@launchwrighthq/testing';
 import { describe, expect, it } from 'vitest';
 import { CommandStep } from '../../../../src/drivers/step/command.mts';
-import { type Environment, MASK, runEnvironment } from '../../../../src/index.mts';
+import { type Environment, FakeStep, MASK, runEnvironment } from '../../../../src/index.mts';
 import { FakeProcesses } from '../../../../src/testing/fake-process.mts';
 import { memoryRunStore } from '../../../../src/testing/run-store.mts';
 import { stepContext } from '../../../../src/testing/step-contract.mts';
@@ -72,5 +72,38 @@ describe('CommandStep', () => {
     expect({ code, state: record.steps[0]?.state }).toEqual({ code: 0, state: 'changed' });
     expect(out).toContain(`  token is ${MASK}`);
     expect(out.join('\n')).not.toContain(TOKEN);
+  });
+
+  it('runs a local check line after the rollout step of an environment, and a failing line fails the run', async () => {
+    const sh = new FakeProcesses().on((call) => (call.args[1] === 'npm run cf:bots -- check' ? { code: 1, stderr: 'bots rule is missing' } : undefined));
+    const environment: Environment = {
+      name: 'production',
+      runner: 'github',
+      targets: [],
+      steps: [
+        { kind: 'fake', name: 'rollout', settings: {} },
+        { kind: 'command', name: 'cf-bots-check', settings: { run: 'npm run cf:bots -- check' } },
+      ],
+    };
+    const { code, record } = await runEnvironment({
+      environment,
+      buildStep: (e) => (e.kind === 'command' ? new CommandStep(e.settings, { run: sh.run }) : new FakeStep()),
+      keys: { values: {}, operatorKeys: [] },
+      apply: true,
+      commit: 'a'.repeat(40),
+      host: 'laptop',
+      ci: false,
+      root: '/srv/project',
+      runId: 'r-20261127-1012-a1b2',
+      clock: fakeClock('2026-11-27T10:12:00Z'),
+      store: memoryRunStore(),
+      out: () => undefined,
+      err: () => undefined,
+    });
+    expect({ code, states: record.steps.map((s) => `${s.name} ${s.state}`), calls: sh.calls.map((c) => c.args[1]) }).toEqual({
+      code: 1,
+      states: ['rollout changed', 'cf-bots-check failed'],
+      calls: ['npm run cf:bots -- check'],
+    });
   });
 });

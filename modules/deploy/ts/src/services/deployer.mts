@@ -1,7 +1,7 @@
 import { relative, resolve } from 'node:path';
 import { appModuleKeys, appOperatorKeys, ENV_REGISTRY, type EnvRegistry, findModuleEnv, keyInEnvironment, type ModuleEnvFinder } from '@launchwrighthq/env';
 import { CLOCK, type Clock, CONFIG, type Container, DEV_RELEASE, LaunchwrightError, RELEASE_ID, type Stamp, systemClock } from '@launchwrighthq/kernel';
-import { SECRETS, type SecretsDriver } from '@launchwrighthq/secrets';
+import { FileSecretsDriver, SECRETS, type SecretsDriver } from '@launchwrighthq/secrets';
 import type { AppRelease, ApplyHooks, ApplyResult, DeployTarget, NodePrepareResult, NodeStatus, Plan, Release } from '../drivers/target/contract.mts';
 import type { DeployConfig } from '../config.mts';
 import { type AppSlice, appSlice, operatorOnly, reachesApp, targetKeyApps } from './app-env.mts';
@@ -275,12 +275,24 @@ export class DeployService {
    * The env values of `app` from the secret backend, and with a slice the values of each process.
    * Undefined when the targets file names no secret backend.
    */
-  /** The driver of the secret backend that `[secrets]` names. Throws `deploy.env.store` when the secrets module is not installed. */
-  private secretStore(backend: string): SecretsDriver {
+  /**
+   * The store that `[secrets]` names: the env file of `file`, read on this machine, else the driver
+   * of `backend`. Throws `deploy.env.store` when the secrets module is not installed.
+   */
+  private secretStore(secrets: NonNullable<TargetsFile['secrets']>): SecretsDriver {
+    if (secrets.file !== undefined) return new FileSecretsDriver({ path: resolve(this.root, secrets.file) });
+    const backend = secrets.backend as string;
     if (!this.c.has(SECRETS)) {
       throw new LaunchwrightError('deploy.env.store', 'deploy/targets.toml names a secret backend, but the secrets module is not installed', { context: { backend } });
     }
     return this.c.get(SECRETS).driver(backend);
+  }
+
+  /** The keys to read without a registry: `keys`, else with a `file` source every key of the file but `exclude`. */
+  private async readKeys(secrets: NonNullable<TargetsFile['secrets']>, store: SecretsDriver): Promise<string[] | undefined> {
+    if (secrets.keys) return secrets.keys;
+    if (secrets.file === undefined || store.list === undefined) return undefined;
+    return (await store.list('')).filter((k) => !secrets.exclude.includes(k));
   }
 
   /** The values of each extra service that `extraEnv` of the target maps. It needs `[secrets] backend`. */
@@ -292,19 +304,21 @@ export class DeployService {
       throw new LaunchwrightError('deploy.env.store', `target ${target.name} names extraEnv, and deploy/targets.toml names no [secrets] backend`, { context: { target: target.name, key: 'extraEnv' } });
     }
     const registry = this.registry;
-    return { extraEnv: await extraServiceEnv({ store: this.secretStore(file.secrets.backend), env: target.entry.env, table, ...(registry ? { registry } : {}) }) };
+    return { extraEnv: await extraServiceEnv({ store: this.secretStore(file.secrets), env: target.entry.env, table, ...(registry ? { registry } : {}) }) };
   }
 
   private async appEnv(target: ResolvedTarget, app: string, slice: AppSlice | undefined): Promise<Pick<AppRelease, 'env' | 'processEnv'> | undefined> {
     const file = await this.file();
     if (!file.secrets) return undefined;
     const registry = this.registry;
+    const store = this.secretStore(file.secrets);
+    const keys = registry ? undefined : await this.readKeys(file.secrets, store);
     const env = await releaseEnv({
-      store: this.secretStore(file.secrets.backend),
+      store,
       app,
       env: target.entry.env,
       ...(registry ? { registry } : {}),
-      ...(file.secrets.keys ? { keys: file.secrets.keys } : {}),
+      ...(keys ? { keys } : {}),
       ...(slice ? { slice } : {}),
     });
     return slice ? { env, processEnv: await this.processEnv(target, app, env, slice) } : { env };
@@ -336,7 +350,11 @@ export class DeployService {
     const release: Release = { id: images.id, ...top, image: images.image, digest: images.digest, ...build, ...(await this.extraEnv(target)) };
     if (!images.apps) return release;
     const apps: Record<string, AppRelease> = {};
-    for (const [app, ref] of Object.entries(images.apps)) apps[app] = app === images.primary ? { ...primary, ...ref } : await part(app, ref);
+    const extraImages = new Set(target.entry.images ?? []);
+    for (const [app, ref] of Object.entries(images.apps)) {
+      if (extraImages.has(app)) apps[app] = { ...ref };
+      else apps[app] = app === images.primary ? { ...primary, ...ref } : await part(app, ref);
+    }
     return { ...release, apps };
   }
 
@@ -356,6 +374,12 @@ export class DeployService {
       if (only === undefined) return { name: app, path: found.path };
       return { name: app, path: found.path, processes: deployedProcesses(found, picked, only).map((p) => p.name), all: processesOf(found).map((p) => p.name) };
     });
+  }
+
+  /** The extra images a target runs, beside its apps: `images` of the target. */
+  async targetImages(name?: string): Promise<string[]> {
+    const file = await this.file();
+    return file.targets[pickTarget(file, name)]?.images ?? [];
   }
 
   async plan(name: string | undefined, input: ReleaseInput): Promise<{ target: ResolvedTarget; plan: Plan; tenants: string[] }> {

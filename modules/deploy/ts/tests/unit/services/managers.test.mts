@@ -29,8 +29,8 @@ describe('DeployStepManager', () => {
     expect([step instanceof VmStep, (step as VmStep).settings]).toEqual([true, { template: 9000, driver: 'qemu' }]);
   });
 
-  it('knows the eight built-in step kinds and the fake kind', () => {
-    expect(steps().kinds()).toEqual(['command', 'fake', 'images', 'infra', 'migrate', 'network', 'prepare', 'release', 'verify']);
+  it('knows the nine built-in step kinds and the fake kind', () => {
+    expect(steps().kinds()).toEqual(['command', 'fake', 'host-script', 'images', 'infra', 'migrate', 'network', 'prepare', 'release', 'verify']);
   });
 
   it('builds a new step for each call', () => {
@@ -40,7 +40,7 @@ describe('DeployStepManager', () => {
 
   it('refuses an unknown kind and lists the known kinds', () => {
     expect(() => steps().forStep('production', 'vms', 'vm', {})).toThrow(
-      'environment production step vms names kind vm, which is not known (known: command, fake, images, infra, migrate, network, prepare, release, verify). A provider adds a kind with DeployStepManager.extend.',
+      'environment production step vms names kind vm, which is not known (known: command, fake, host-script, images, infra, migrate, network, prepare, release, verify). A provider adds a kind with DeployStepManager.extend.',
     );
   });
 

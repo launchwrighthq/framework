@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ENV_REGISTRY, type EnvKey } from '@launchwrighthq/env';
@@ -383,5 +383,82 @@ describe('buildOf', () => {
     expect(buildOf(local, '1843-b2c3d4e')).toEqual({ version: null, commit: null });
     expect(buildOf(local, 'v42')).toEqual({ version: null, commit: null });
     expect(buildOf(devStamp(), '1842-a1b2c3d')).toEqual({ version: null, commit: null });
+  });
+});
+
+const FILE_TARGETS = `project = "acme"
+[secrets]
+file = "ops/prod.env"
+exclude = ["DEPLOY_SSH_KEY"]
+[targets.production]
+driver = "compose-ssh"
+app = "admin"
+apps = ["admin"]
+images = ["console"]
+hosts = ["h1"]
+[targets.production.services.admin-serve]
+port = ${ADMIN_PORT}
+[targets.production.services.console]
+app = "console"
+port = 8080
+domain = "manage.example.com"
+[servers.h1]
+host = "h1"
+`;
+
+/** A project whose env comes from `ops/prod.env` on this machine, and that runs an extra image, `console`, beside `admin`. */
+async function fileProject(targets = FILE_TARGETS) {
+  const root = mkdtempSync(join(tmpdir(), 'lw-deploy-file-'));
+  mkdirSync(join(root, 'deploy'));
+  mkdirSync(join(root, 'contracts'));
+  mkdirSync(join(root, 'ops'));
+  writeFileSync(join(root, 'deploy', 'targets.toml'), targets);
+  writeFileSync(join(root, 'ops', 'prod.env'), 'ADMIN_KEY=admin-sekret\nOTHER=plain\nDEPLOY_SSH_KEY=ssh-sekret\n');
+  copyFileSync(APPS_FIXTURE, join(root, 'contracts', 'apps.json'));
+  const app = createApp({ providers: [deployProvider], config: { deploy: { root } } });
+  await app.boot();
+  const ssh = new FakeSshClient(['h1']);
+  app.get(DEPLOY_TARGETS).extend('compose-ssh', (cfg) => new ComposeSshTarget({ ...cfg, privateKey: 'ssh-key' }, { ssh, sleep: noSleep }));
+  return { root, app, svc: app.get(DEPLOY), host: ssh.host('h1') };
+}
+
+describe('DeployService with an env file source and an extra image', () => {
+  const images = { admin: appImage('admin', 'r1', '1'), console: appImage('console', 'in-aaaaaaaaaaaa', '5') };
+
+  it('writes every key of the env file but the excluded ones to the node, and prints no value', async () => {
+    const { svc, host } = await fileProject();
+    const { plan, result } = await svc.apply('production', { id: 'r1', apps: images, build: BUILD });
+    expect(result.status).toBe('applied');
+    expect(host.files.get('/srv/acme/releases/r1/.env')).toBe('ADMIN_KEY=admin-sekret\nOTHER=plain\n');
+    expect(JSON.stringify(plan.nodes)).not.toContain('sekret');
+  });
+
+  it('runs the extra image in a service that names it with app, and gives it no env', async () => {
+    const { svc, host } = await fileProject();
+    const { plan } = await svc.apply('production', { id: 'r1', apps: images, build: BUILD });
+    expect(plan.release.apps?.console).toEqual({ ...images.console });
+    const compose = JSON.parse(host.files.get('/srv/acme/releases/r1/compose.yaml') as string) as { services: Record<string, { image: string }> };
+    expect(compose.services.console?.image).toBe(`ghcr.io/acme/apps/console@${images.console.digest}`);
+    expect(host.files.get('/srv/acme/releases/r1/.env.console')).toBe('');
+  });
+
+  it('lists the extra images of a target and refuses a target with images and no apps', async () => {
+    const { svc } = await fileProject();
+    expect(await svc.targetImages('production')).toEqual(['console']);
+    const bad = await fileProject(FILE_TARGETS.replace('apps = ["admin"]\n', ''));
+    await expect(bad.svc.target('production')).rejects.toMatchObject({ code: 'deploy.targets.invalid' });
+  });
+
+  it('refuses a secrets table that names both backend and file, or neither', async () => {
+    const both = await fileProject(FILE_TARGETS.replace('file = "ops/prod.env"', 'file = "ops/prod.env"\nbackend = "fake"'));
+    await expect(both.svc.file()).rejects.toMatchObject({ code: 'deploy.targets.invalid' });
+    const neither = await fileProject(FILE_TARGETS.replace('file = "ops/prod.env"\n', ''));
+    await expect(neither.svc.file()).rejects.toMatchObject({ code: 'deploy.targets.invalid' });
+  });
+
+  it('throws secrets.file.missing when the env file is absent', async () => {
+    const { root, svc } = await fileProject();
+    rmSync(join(root, 'ops', 'prod.env'));
+    await expect(svc.plan('production', { id: 'r1', apps: images, build: BUILD })).rejects.toMatchObject({ code: 'secrets.file.missing' });
   });
 });

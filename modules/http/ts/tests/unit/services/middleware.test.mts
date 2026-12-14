@@ -71,6 +71,27 @@ describe('bodyLimit', () => {
     expect((await hono.request('/big', { method: 'POST', body: '123456789' })).status).toBe(200);
   });
 
+  it('answers an oversized body from the middleware of the group when bodyLimitAfterMiddleware is true', async () => {
+    const app = await bootApp({ http: { csrf: false, bodyLimit: 8 } });
+    const refuse = async () => new Response('gone', { status: 404 });
+    const hono = buildHonoApp(app, [
+      routes((r) => {
+        r.group({ prefix: '/after', middleware: [refuse], bodyLimitAfterMiddleware: true }, (g) => g.post('/x', async ({ ctx }) => ctx.req.text()));
+        r.group({ prefix: '/before', middleware: [refuse] }, (g) => g.post('/x', async ({ ctx }) => ctx.req.text()));
+      }),
+    ]);
+    const big = { method: 'POST', body: '123456789', headers: { 'content-length': '9' } };
+    expect((await hono.request('/after/x', big)).status).toBe(404);
+    expect((await hono.request('/before/x', big)).status).toBe(413);
+  });
+
+  it('still answers 413 behind the middleware when it passes the request on', async () => {
+    const app = await bootApp({ http: { csrf: false, bodyLimit: 8 } });
+    const pass = async (_c: unknown, next: () => Promise<Response | void>) => next();
+    const hono = buildHonoApp(app, [routes((r) => r.group({ prefix: '/after', middleware: [pass as never], bodyLimitAfterMiddleware: true }, (g) => g.post('/x', async ({ ctx }) => ctx.req.text())))]);
+    expect((await hono.request('/after/x', { method: 'POST', body: '123456789' })).status).toBe(413);
+  });
+
   it('parses a size with its unit into bytes', () => {
     expect(parseSize('1mb')).toBe(1048576);
     expect(parseSize('512kb')).toBe(524288);

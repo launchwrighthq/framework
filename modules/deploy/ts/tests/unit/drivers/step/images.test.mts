@@ -263,3 +263,73 @@ describe('ImagesStep with a server-rendered web app', () => {
     await expect(w.step.plan(w.ctx(w.git.commit(ssrFiles('FROM node:22\n', client))))).rejects.toMatchObject({ code: 'deploy.images.ssr_bundle' });
   });
 });
+
+describe('ImagesStep build locations and extra images', () => {
+  const rootFiles = { 'Dockerfile.backend': 'FROM node:22\n', 'Dockerfile.admin': 'FROM nginx\n', 'apps/console/dist/index.html': '<!doctype html>\n' };
+  const withExtras = { releaseApps: async () => ({ project: 'acme', byTarget: { web: ['api', 'web'] }, images: { web: ['admin'] } }) };
+  const extra = { admin: { dockerfile: 'Dockerfile.admin', context: '.', inputs: ['apps/console'] } };
+
+  it('builds an app from a Dockerfile at the repository root with a context folder', async () => {
+    const w = world({ build: { api: { dockerfile: 'Dockerfile.backend', context: '.' } } });
+    const commit = w.git.commit({ ...projectFiles(), ...rootFiles });
+    await w.deploy(commit);
+    const api = w.registry.builds.find((b) => b.ref.includes('acme-api')) as (typeof w.registry.builds)[number];
+    expect({ dockerfile: api.dockerfile, context: api.context }).toEqual({ dockerfile: 'Dockerfile.backend', context: '.' });
+    const web = w.registry.builds.find((b) => b.ref.includes('acme-web')) as (typeof w.registry.builds)[number];
+    expect(web.dockerfile).toBe('apps/web/Dockerfile');
+  });
+
+  it('makes the Dockerfile an input of the tag, and fails with deploy.images.dockerfile when it is missing', async () => {
+    const w = world({ build: { api: { dockerfile: 'Dockerfile.backend' } } });
+    const first = w.git.commit({ ...projectFiles(), ...rootFiles });
+    const before = await w.deploy(first);
+    const after = await w.deploy(w.git.commit({ 'Dockerfile.backend': 'FROM node:24\n' }, first));
+    expect(actions(after.plan)).toEqual({ api: 'build', web: 'reuse' });
+    expect(after.outputs?.images.api?.ref).not.toBe(before.outputs?.images.api?.ref);
+    await expect(w.step.plan(w.ctx(w.git.commit(projectFiles())))).rejects.toMatchObject({ code: 'deploy.images.dockerfile' });
+  });
+
+  it('keeps the tag of an app that sets no build entry', async () => {
+    const plain = world();
+    const explicit = world({ build: { api: { dockerfile: 'apps/api/Dockerfile' } } });
+    const a = await plain.step.plan(plain.ctx(plain.git.commit(projectFiles())));
+    const b = await explicit.step.plan(explicit.ctx(explicit.git.commit(projectFiles())));
+    expect(imagesOutputs(a.outputs)?.images.api?.ref).toBe(imagesOutputs(b.outputs)?.images.api?.ref);
+  });
+
+  it('builds and tags an extra image that a release target lists, like an app image', async () => {
+    const w = world({ extra }, withExtras);
+    const commit = w.git.commit({ ...projectFiles(), ...rootFiles });
+    const { outputs } = await w.deploy(commit);
+    expect(outputs?.images.admin?.ref).toMatch(new RegExp(`^${REPO}/acme-admin:in-[0-9a-f]{12}$`));
+    const built = w.registry.builds.find((b) => b.ref.includes('acme-admin')) as (typeof w.registry.builds)[number];
+    expect({ dockerfile: built.dockerfile, context: built.context }).toEqual({ dockerfile: 'Dockerfile.admin', context: '.' });
+  });
+
+  it('rebuilds an extra image only when its inputs change', async () => {
+    const w = world({ extra }, withExtras);
+    const first = w.git.commit({ ...projectFiles(), ...rootFiles });
+    await w.deploy(first);
+    const apiOnly = await w.deploy(w.git.commit({ 'apps/api/src/main.mts': 'export const x = 2;\n' }, first));
+    expect(actions(apiOnly.plan)).toEqual({ api: 'build', web: 'reuse', admin: 'reuse' });
+    const page = await w.deploy(w.git.commit({ 'apps/console/dist/index.html': '<!doctype html><p>2</p>\n' }, first));
+    expect(actions(page.plan)).toEqual({ api: 'reuse', web: 'reuse', admin: 'build' });
+  });
+
+  it('builds no extra image that no release target lists', async () => {
+    const w = world({ extra });
+    const { plan } = await w.deploy(w.git.commit({ ...projectFiles(), ...rootFiles }));
+    expect(Object.keys(plan?.images ?? {})).toEqual(['api', 'web']);
+  });
+
+  it('fails with deploy.images.extra for a listed image that the step does not declare, and for an app name', async () => {
+    const w = world({}, withExtras);
+    await expect(w.step.plan(w.ctx(w.git.commit({ ...projectFiles(), ...rootFiles })))).rejects.toMatchObject({ code: 'deploy.images.extra' });
+    const clash = world({ extra: { api: extra.admin } }, { releaseApps: async () => ({ project: 'acme', byTarget: { web: ['api', 'web'] }, images: { web: ['api'] } }) });
+    await expect(clash.step.plan(clash.ctx(clash.git.commit({ ...projectFiles(), ...rootFiles })))).rejects.toMatchObject({ code: 'deploy.images.extra' });
+  });
+
+  it('refuses a Dockerfile path outside the repository', () => {
+    expect(() => new ImagesStep({ repository: REPO, build: { api: { dockerfile: '../Dockerfile' } } })).toThrow('must be a path inside the repository');
+  });
+});
