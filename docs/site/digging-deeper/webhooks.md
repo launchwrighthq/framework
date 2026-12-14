@@ -20,8 +20,8 @@ sources:
   - modules/webhooks/py/src/launchwright/webhooks/__init__.py
   - modules/webhooks/py/src/launchwright/webhooks/services/inbound.py
 synced:
-  commit: c7f9694fc
-  hash: sha256:ca795657711d362baf1485bd572bd8586111b135539a8fdef105722f55eaef8c
+  commit: c6c700281
+  hash: sha256:85d8449ced051e39f960de8ae3116860fa3f75768c136682075c68fbab98d4b2
 ---
 
 # Webhooks
@@ -41,6 +41,7 @@ synced:
   - [Test Sends](#test-sends)
   - [Failing Endpoints](#failing-endpoints)
   - [Resending a Delivery](#resending-a-delivery)
+  - [One Attempt from Another Module](#one-attempt)
 - [Receiving Webhooks](#receiving-webhooks)
   - [Verifiers](#verifiers)
   - [Duplicates and Replays](#duplicates-and-replays)
@@ -315,6 +316,22 @@ or rolls back with the change, and an in-process handler runs after the commit. 
 attempt 1. The id and the body stay the same, and the delivery gets a full set of attempts. It throws
 `webhooks.resend.pending` while the delivery is `pending`, and `webhooks.endpoint.inactive` when the
 endpoint is off.
+
+### One Attempt from Another Module {#one-attempt}
+
+A module with its own delivery table sends one signed attempt with `attemptDelivery`. The
+`partners` module sends its postbacks this way. `method: 'GET'` sends no body and signs the query
+of `url` without the `?`, so `Lw-Signature` covers `<t>.<delivery id>.<query>`. `keep: { bytes }`
+returns the answer headers and the first `bytes` of the body in `response`:
+
+```ts
+import { attemptDelivery, signedContent, WEBHOOKS_IO } from '@launchwrighthq/webhooks';
+
+const io = app.get(WEBHOOKS_IO);
+const outcome = await attemptDelivery(io.fetch, { method: 'GET', url, body: '', secret, event: 'goal.1', deliveryId, timeoutMs: 10_000, keep: { bytes: 4096 } }, () => io.now());
+```
+
+`signedContent(req)` gives the bytes that the signature covers, for a receiver test.
 
 ## Receiving Webhooks {#receiving-webhooks}
 

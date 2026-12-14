@@ -26,9 +26,9 @@ API catalogue from route tables: endpoint(), OpenAPI and Markdown docs per versi
 | Versions | `versionGate`, `deprecationHeaders` |
 | Keys | `ApiKeyService`, `KeyFormat`, `apiKeyGuard`, `keyEndpoints`, `suspended`, token `API_KEYS` |
 | Bearer limit | `checkBadBearer`, `countBadBearer` |
-| Idempotency | `IdempotencyStore`, `withIdempotency`, token `IDEMPOTENCY` |
-| MCP | `McpServer`, `toolOf`, `mcpEntries`, `mcpResources`, `McpResource`, `McpInstructions`, `MCP_PROTOCOL_VERSIONS`, token `MCP_RESOURCES` |
-| OAuth | `OAuthService`, `OAuthError`, `ApproveOptions`, `validRedirect`, `isMetadataClientId`, token `OAUTH` |
+| Idempotency | `IdempotencyStore`, `withIdempotency`, `IdempotencyLength`, `IDEMPOTENCY_LENGTH`, `idempotencyKeySchema`, token `IDEMPOTENCY` |
+| MCP | `McpServer`, `McpServerOptions`, `McpPrompt`, `McpHost`, `toolOf`, `mcpEntries`, `mcpResources`, `McpResource`, `McpInstructions`, `MCP_PROTOCOL_VERSIONS`, tokens `MCP_RESOURCES`, `MCP_HOSTS` |
+| OAuth | `OAuthService`, `OAuthError`, `ApproveOptions`, `validRedirect`, `isMetadataClientId`, `OAuthIssuer`, `registerHandlerOf`, `tokenHandlerOf`, token `OAUTH` |
 | Events | `keyCreated`, `keyRevoked`, `keyRotated`, `clientRegistered`, `grantCreated`, `grantRevoked` (`contracts/events/api.json`). The services emit each one after the change commits. No payload holds a key, a token or a hash. |
 | Import | `renderImport`, `sampleOf`, `pascal`, `apiCommand` |
 | Client | `renderClient`, `clientName`, `tsType` |

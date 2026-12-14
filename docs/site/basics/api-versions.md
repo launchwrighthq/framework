@@ -7,14 +7,16 @@ sources:
   - modules/api/ts/src/services/catalogue.mts
   - modules/api/ts/src/services/endpoint.mts
   - modules/api/ts/src/services/oauth.mts
+  - modules/api/ts/src/services/mcp.mts
+  - modules/api/ts/src/services/idempotency.mts
   - modules/api/ts/src/commands/contract.command.mts
   - modules/http/ts/src/services/routes.mts
   - playground/apps/api/src/routes.mts
   - playground/apps/api/src/http/notes.mts
   - playground/launchwright.config.ts
 synced:
-  commit: 1eb258545
-  hash: sha256:c4943fc7a7530d6eff477d0254e34631a1bb9a81620aa9ce72f452a4229a1085
+  commit: c6c700281
+  hash: sha256:50d1b0b777e6c79d93fce89dd29709692743201e0f477dfa94d15b746bacc568
 ---
 
 # API Versions
@@ -231,10 +233,20 @@ The old server had its own form for other answers too. These keys keep each form
 | `mcp: { inputSchema }` on an endpoint | The tool input schema of the old converter, as it is. |
 | `api.keys.wwwAuthenticate: false` | A key refusal without the `WWW-Authenticate` header. |
 | `idempotency: false` on an endpoint | An `Idempotency-Key` that the handler stores itself. |
+| `idempotency: { minLength, maxLength }` on an endpoint | A narrower key length in 1 to 255. A key outside it gives 400 `api.idempotency.key`. |
 
 A consent page that offers levels, such as read and write, grants the scopes of the level. It
 calls `decide(actor, id, 'allow', undefined, { scopes })` of `OAUTH`, and the token gets that list
 in its order.
+
+A module can serve a second MCP server on its own host, such as the host of a console kind. It
+appends an `McpHost` to the token `MCP_HOSTS`. `POST /mcp` and the two OAuth metadata documents of
+a request go to the first host whose `matches(ctx)` is true. The server of that host is a
+`new McpServer(ctx, entries, info, log, opts)`, where `opts.filter` hides a tool, `opts.resources`
+replaces `MCP_RESOURCES`, and `opts.prompts` adds `prompts/list` and `prompts/get`. A second
+`OAuthService` gets its register and token routes from `registerHandlerOf(issuer)` and
+`tokenHandlerOf(issuer)`. The partner API of [Partners](../payments-growth/partners.md#partner-api)
+works this way.
 
 ## Typed Clients {#typed-clients}
 

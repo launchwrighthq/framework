@@ -2,7 +2,7 @@
 
 # Module partners {#partners}
 
-Partners: the partner organisation with members who hold leaves, the partner console with one-time sign-in links and Log in as, twin routes for the operator, partner links, facts and goals, terms, an append-only ledger and payouts through the approvals queue, the dashboard, the operator pages and the bot commands
+Partners: the partner organisation with members who hold leaves, the partner console with one-time sign-in links and Log in as, twin routes for the operator, partner links, facts and goals, terms, an append-only ledger and payouts through the approvals queue, the dashboard, the operator pages and the bot commands, integrations with signed postbacks, pixel drivers, deliveries and tags, and the partner API with keys, OAuth and MCP
 
 - Languages: `ts`
 - Required modules: `kernel`, `db`, `http`, `queue`, `rbac`, `audit`, `cache`, `api`, `auth`, `console`, `referrals`, `approvals`
@@ -23,6 +23,8 @@ Partners: the partner organisation with members who hold leaves, the partner con
 | `defaults.switches.broadcasts` | `boolean` | `false` | `broadcasts`, `paymentsVisible`, `api`, `landingBuilder`, `bots` of a new partner. |
 | `defaults.switches.landingBuilder` | `boolean` | `false` | `broadcasts`, `paymentsVisible`, `api`, `landingBuilder`, `bots` of a new partner. |
 | `defaults.switches.paymentsVisible` | `boolean` | `false` | `broadcasts`, `paymentsVisible`, `api`, `landingBuilder`, `bots` of a new partner. |
+| `googleServiceAccount.client_email` | `string` | optional | `{ client_email, private_key }` from the key file of the Google service account that sends Ads conversions, and no other field. Without it, the Ads half of a Google integration closes each delivery. |
+| `googleServiceAccount.private_key` | `string` | optional | `{ client_email, private_key }` from the key file of the Google service account that sends Ads conversions, and no other field. Without it, the Ads half of a Google integration closes each delivery. |
 | `host` | `string` | optional | The host of the partner console. A host equal to `console.host` fails boot with `console.kind.host`. |
 | `money.ledgerEveryMs` | `integer \| null` | `60000` | How often the ledger job runs; `null` runs none. |
 | `money.ledgerLookbackMs` | `integer` | `172800000` | How far back the ledger job reads payments. |
@@ -36,14 +38,29 @@ Partners: the partner organisation with members who hold leaves, the partner con
 
 ## Tables {#tables}
 
+- `partners.api_confirmations`
+- `partners.api_keys`
+- `partners.deliveries`
+- `partners.delivery_attempts`
+- `partners.delivery_pauses`
 - `partners.events`
 - `partners.goals`
+- `partners.integration_goals`
+- `partners.integration_links`
+- `partners.integrations`
 - `partners.ledger`
 - `partners.links`
 - `partners.members`
 - `partners.partners`
 - `partners.payouts`
+- `partners.postbacks`
+- `partners.tag_rows`
+- `partners.tags`
 - `partners.terms_history`
+
+## Driver kinds {#driver-kinds}
+
+- [`pixel`](/reference/drivers/partners-pixel): A driver of the kind.
 
 ## Guides {#guides}
 

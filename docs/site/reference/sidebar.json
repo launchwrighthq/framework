@@ -444,6 +444,10 @@
         "link": "/reference/drivers/ops-status"
       },
       {
+        "text": "partners pixel",
+        "link": "/reference/drivers/partners-pixel"
+      },
+      {
         "text": "payments chain",
         "link": "/reference/drivers/payments-chain"
       },

@@ -46,9 +46,28 @@ sources:
   - modules/partners/ts/src/client/index.mts
   - modules/partners/ts/src/telegram/index.mts
   - modules/partners/ts/src/telegram/services/feature.mts
+  - modules/partners/ts/src/services/integrations.mts
+  - modules/partners/ts/src/services/integrations-provider.mts
+  - modules/partners/ts/src/services/integrations-tokens.mts
+  - modules/partners/ts/src/services/postbacks.mts
+  - modules/partners/ts/src/services/postbacks-request.mts
+  - modules/partners/ts/src/services/deliveries.mts
+  - modules/partners/ts/src/services/pixels.mts
+  - modules/partners/ts/src/services/tags.mts
+  - modules/partners/ts/src/drivers/pixel/contract.mts
+  - modules/partners/ts/src/jobs/deliveries.job.mts
+  - modules/partners/ts/src/jobs/reconcile.job.mts
+  - modules/partners/ts/src/testing/pixel.mts
+  - modules/partners/ts/src/api/index.mts
+  - modules/partners/ts/src/api/provider.mts
+  - modules/partners/ts/src/api/routes.mts
+  - modules/partners/ts/src/api/services/catalogue.mts
+  - modules/partners/ts/src/api/services/door.mts
+  - modules/partners/ts/src/services/api-keys.mts
+  - modules/partners/ts/src/services/api-access.mts
 synced:
-  commit: 530c14a74
-  hash: sha256:88fb0c4b852a2953e968baa22be2c6335787dbd5f7d9a19c8df8e5e3365c431c
+  commit: c6c700281
+  hash: sha256:dc06aa5f2f9c568ed3b3da39144efe95929b8245d8a095e922339e4db8a54716
 ---
 
 # Partners
@@ -71,6 +90,14 @@ synced:
 - [Terms and the Ledger](#terms-and-ledger)
 - [Payouts and the Request Queue](#payouts)
 - [The Overview Dashboard](#dashboard)
+- [Integrations and Deliveries](#integrations)
+  - [Postbacks](#postbacks)
+  - [Pixel Drivers](#pixel-drivers)
+  - [Deliveries](#deliveries)
+  - [Tags](#tags)
+- [The Partner API](#partner-api)
+  - [Keys and Limits](#api-keys)
+  - [OAuth and MCP](#oauth-mcp)
 - [The Partner Console Bundle and Host](#bundle-and-host)
 - [Operator Pages](#operator-pages)
 - [Bot Commands](#bot-commands)
@@ -85,7 +112,8 @@ members. Each member holds a set of leaves of the partner console, and the owner
 The partner console is the console of the `console` module, built a second time for the console
 kind `partner` and served on its own host. People sign in only through one-time links. A partner
 shares links, earns under its payout terms when the users of its links pay or meet its goals, and
-asks for payouts that an operator approves. This page gives the `podcasts` project a partner
+asks for payouts that an operator approves. It sends its facts to its trackers and ad networks,
+and reads its data through the partner API. This page gives the `podcasts` project a partner
 program for the networks that bring it listeners.
 
 ## Adding the Module {#adding-the-module}
@@ -120,10 +148,15 @@ modules: {
 | `money.usualWaitHours` | `48` | The usual wait for a decision that the Settlements page shows. |
 | `money.ledgerEveryMs` | `60000` | How often the ledger job runs. `null` runs no job. |
 | `money.ledgerLookbackMs` | 2 days | How far back the ledger job reads payments. |
+| `googleServiceAccount` | none | `{ client_email, private_key }` of the Google service account that sends Ads conversions. |
 
 A host equal to `console.host` fails boot with `console.kind.host`. The module adds the tables
 `partners_partners`, `partners_members`, `partners_links`, `partners_events`, `partners_goals`,
-`partners_terms_history`, `partners_ledger` and `partners_payouts`. `approvals` adds two columns
+`partners_terms_history`, `partners_ledger`, `partners_payouts`, the integration tables
+`partners_integrations`, `partners_integration_links`, `partners_integration_goals`,
+`partners_postbacks`, `partners_deliveries`, `partners_delivery_attempts`,
+`partners_delivery_pauses`, `partners_tags` and `partners_tag_rows`, and the API tables
+`partners_api_keys` and `partners_api_confirmations`. `approvals` adds two columns
 of `approvals_requests`, and `auth` adds `auth_console_links` and three columns of
 `auth_sessions`. Run `lw db diff` for the migration, as [Migrations](../database/migrations.md)
 shows. With a tenancy resolver of the `host` driver, map the partner host to its tenant in
@@ -209,17 +242,25 @@ Mount the app routes, the partner console routes and the operator endpoints:
 
 ```ts
 import { partnersProvider, partnersRoutes } from '@launchwrighthq/partners';
+import { PARTNER_API, partnerApiProvider, partnerApiRoutes } from '@launchwrighthq/partners/api';
 import { partnersConsole } from '@launchwrighthq/partners/console';
 import { partnerConsoleRoutes } from '@launchwrighthq/partners/partner';
 
-const providers = [/* ... */ referralsProvider, partnersProvider];
-const tables = [/* ... */ partnersRoutes, ...partnerConsoleRoutes(app), consoleRoutes(app, { extensions: [partnersConsole] })];
+const providers = [/* ... */ referralsProvider, partnersProvider, partnerApiProvider];
+const partnerApi = partnerApiRoutes(app);
+const operator = [/* ... */ partnersRoutes, ...partnerConsoleRoutes(app), ...partnerApi.filter((t) => t !== app.get(PARTNER_API).table)];
+const console = consoleRoutes(app, { extensions: [partnersConsole] });
+const tables = [...operator, app.get(PARTNER_API).table, console, apiRoutes(app, buildCatalogue([...operator, console]))];
 ```
 
 Call `partnerConsoleRoutes(app)` after boot. It gives the twin routes of every partner page, the
 routes of a partner session (`/me`, the sessions and the preferences under `/v1/partner-console`),
 and the enter, session and sign-out routes of `auth` under `/auth/console/partner`.
 `partnersConsole` also gives the terms, the wallet and the request queue of the operator.
+`partnerApiRoutes(app)` gives the partner API under `/v1/partner`, the operator tools under
+`/v1/console/partner-api/:slug`, the API switch of the operator, and the OAuth routes of the
+partner. Keep the table of `/v1/partner` out of the operator catalogue of `api`, so the operator
+MCP server does not list the partner tools.
 
 ### Twin Routes {#twin-routes}
 
@@ -389,6 +430,157 @@ the layout in the preference `partner.dashboard` of the person. Reset to default
 The operator sees the default board of a partner, read only, on the Overview tab of the partner.
 The operator dashboard gets the partner summary widget from `PARTNERS_WIDGETS`.
 
+## Integrations and Deliveries {#integrations}
+
+An integration sends the facts of a partner out. Its type is `postbacks` (signed requests to a
+tracker), `meta`, `tiktok` or `google` (the conversion APIs of ad networks), or `test` (a sink that
+records each delivery and sends nothing). It covers all links or chosen links, and the goals that
+it reports. A partner has 20 integrations at most. `partnersProvider` binds the services, and the
+Integrations pages of the partner console write them through the twin routes.
+
+```ts
+import { PARTNER_INTEGRATIONS } from '@launchwrighthq/partners';
+
+const { integration, secret } = await app
+  .get(PARTNER_INTEGRATIONS)
+  .create(network, { type: 'postbacks', name: 'Show tracker', allLinks: true, goals: [1], tags: ['tracker'] }, owner);
+```
+
+A goal that is the only goal of a live integration cannot be removed: the goal service answers 409
+`partners.goal.needed`.
+
+### Postbacks {#postbacks}
+
+A postbacks integration has one signing secret, `lwpb_` and 32 random bytes. The create answer and
+Rotate secret show it once. The module seals it with `secrets` under the AAD
+`partners.integrations:<id>`. A postback is a `GET` or a `POST` to a public `https` address, for
+all events or chosen ones. The integration has 10 postbacks at most:
+
+```ts
+import { PARTNER_POSTBACKS } from '@launchwrighthq/partners';
+
+await app.get(PARTNER_POSTBACKS).create(network, integration.id, { method: 'GET', url: 'https://track.example.com/pb?cid={CLICKID}', allEvents: true }, owner);
+```
+
+A parameter takes a field of the fact (`POSTBACK_FIELDS`, such as `click_id`, `goal` and
+`amount`), a fixed value, a value per event, or a parameter of the link. A tracker placeholder in
+the address, such as `{CLICKID}`, takes the field too. The address passes the URL check of
+`webhooks`, so a host that resolves to a private address is refused. Each postback has a request
+preview per event and a test send.
+
+Postbacks go out through `attemptDelivery` of `webhooks`. The headers are `Lw-Signature`,
+`Lw-Event` and `Lw-Delivery`, as [Webhooks](../digging-deeper/webhooks.md#one-attempt) shows. A
+`POST` signs its body, and a `GET` signs its query. Install `webhooks` and `secrets`: without them,
+a postback send or a token write fails with `partners.integration.peer`.
+
+### Pixel Drivers {#pixel-drivers}
+
+A pixel integration holds the vendor ids, such as the pixel id of Meta, a sealed token, and an
+event map: one vendor event per fact kind, on or off. The driver kind `partners.pixel` has four
+drivers and a fake:
+
+| Driver | Sends to |
+|---|---|
+| `meta-capi` | The Meta Conversions API. |
+| `tiktok-events` | The TikTok Events API. |
+| `google-data-manager` | Google Ads conversions, with the service account of `googleServiceAccount`. |
+| `ga4-measurement` | The GA4 Measurement Protocol. |
+
+Each driver calls the vendor through `providerRequest`, pins its API version, keeps the first 4 KB
+of the answer, and removes each credential from the attempt log. A project binds other drivers,
+such as the fakes of a dev app, to `PIXEL_DRIVERS` in its own provider:
+
+```ts
+import { FakePixel, PIXEL_DRIVERS } from '@launchwrighthq/partners';
+
+app.instance(PIXEL_DRIVERS, { meta: new FakePixel({ field: 'fbEvent' }), tiktok: new FakePixel({ field: 'ttEvent' }), googleAds: new FakePixel({ field: 'actionId' }), ga4: new FakePixel({ field: 'gaEvent' }) });
+```
+
+### Deliveries {#deliveries}
+
+A fact writes one delivery per active postback that sends its kind, and one per pixel
+integration. The integration must cover the link of the fact, and the terms of the partner must
+allow the kind: a payment kind needs the switch `paymentsVisible`. The fact hook writes the
+deliveries and their `partners.deliver` jobs in the transaction of the fact.
+
+A job takes its delivery by a lease, so two replicas never send one delivery twice. A delivery
+has 8 attempts, with a backoff from 30 s to 6 h. A 429 pauses every delivery of the partner, and a
+429 with `Retry-After` uses no attempt. Each attempt keeps the request without a credential, the
+answer headers and the first 4 KB of the body. The Deliveries page shows them in a drawer, with
+Send again:
+
+```ts
+import { PARTNER_DELIVERIES } from '@launchwrighthq/partners';
+
+await app.get(PARTNER_DELIVERIES).resend(network, deliveryId, owner);
+```
+
+The interval task `partners.deliveries.reconcile` runs every 60 s under its leader lock. It writes
+the paid facts that an event missed, from `PARTNER_PAYMENT_FEED`, and queues each due delivery
+whose job is older than 10 minutes again. The daily task `partners.deliveries.retention` clears
+the attempt bodies after 30 days. A test send writes a test delivery, 10 an hour per integration.
+
+### Tags {#tags}
+
+A tag groups links and integrations, for the filters of their pages. A row has 20 tags at most,
+and a partner 200. A name that the partner lacks makes the tag:
+
+```ts
+import { PARTNER_TAGS } from '@launchwrighthq/partners';
+
+await app.get(PARTNER_TAGS).setRow(network, 'links', link.id, ['tracker'], owner);
+```
+
+The Manage tags dialog counts the rows of each kind per tag. Delete removes a tag from every row.
+
+## The Partner API {#partner-api}
+
+`partnerApiProvider` gives a partner its own API. One catalogue of entries makes the routes under
+`/v1/partner`, the MCP tools of the partner host, the reference in Markdown and OpenAPI, and the
+operator tools `partner_<tool>` under `/v1/console/partner-api/:slug`. An entry names its method,
+path, tool, leaf, cost class (`light`, `heavy` or `write`), schemas and docs. A product adds its
+own entries in the Content group and its MCP prompts:
+
+```ts
+import { apiEntry, PARTNER_API_ENTRIES } from '@launchwrighthq/partners/api';
+
+app.get(PARTNER_API_ENTRIES).register(
+  apiEntry({ group: 'Content', method: 'GET', path: '/podcasts', tool: 'podcasts_list', leaf: 'links.read', summary: 'The podcasts that a link can open', handle: ({ ctx }) => listPodcasts(ctx) }),
+);
+```
+
+The API switch of a partner is on the Integrations tab of the operator. An operator sets it, and
+the hourly limits, with `PUT /v1/console/partners/:slug/api-access`.
+
+### Keys and Limits {#api-keys}
+
+A partner makes up to 10 keys on the API and apps page. A key is `lwp_` and 32 random bytes,
+shown once, and the table keeps its SHA-256. A key is `read` or `write`, and it acts with the live
+leaves of the person who made it:
+
+```bash
+curl https://podcasts.example/v1/partner/links -H 'Authorization: Bearer lwp_...'
+```
+
+The door answers 401 to an unknown key or a partner with the API off, 403 to an inactive partner,
+404 to a read key on a write route or a route whose leaf the person lacks, and 429 with
+`retry-after`. Each partner has one hourly bucket per cost class: 50 000 `light`, 2 000 `heavy`
+and 300 `write`. A write takes an `Idempotency-Key` of 8 to 128 characters, and the first answer
+stays 24 h. A payout request is two steps, with a one-time code of 10 minutes.
+
+### OAuth and MCP {#oauth-mcp}
+
+On the partner host, `/mcp` serves the tools of the catalogue that the caller may call, the
+reference as resources, and the prompts. It takes an OAuth token first, then a key. A client
+registers at `POST /v1/partner-console/oauth/register`, sends the person to `/oauth/authorize` on
+the partner host, and exchanges the code with its PKCE verifier at
+`POST /v1/partner-console/oauth/token`. The consent page shows the app and what it reads and
+changes, and the person picks read or read and write. The scopes are `partner.read` and
+`partner.write`. A code lives 60 s, an access token 1 h, and a refresh token 30 days.
+
+A member removal or a new owner revokes the keys and the apps of that person. A partner removal
+revokes every key. Switching a partner off keeps its keys and ends its apps.
+
 ## The Partner Console Bundle and Host {#bundle-and-host}
 
 The partner console is a second bundle of the console app. Name the folder of the partner pages in
@@ -481,6 +673,22 @@ const res = await hono.request('https://partners.podcasts.example/auth/console/p
 expect(res.headers.getSetCookie()[0]).toMatch(/^__Host-lw_partner=/);
 ```
 
+The playground integration test `partners-integrations.test.mts` sends a goal postback through
+`webhooks` to a recording fetch, checks its signature, retries a 500 and resends it. It reads the
+links of the partner with a key and with an OAuth token over MCP. Bind the outbound IO of
+`webhooks` to a recording fetch in a test, so no postback reaches the network:
+
+```ts
+import { WEBHOOKS_IO } from '@launchwrighthq/webhooks';
+import { recordingFetch } from '@launchwrighthq/webhooks/testing';
+
+const fetch = recordingFetch(() => new Response('ok'));
+app.instance(WEBHOOKS_IO, { fetch, lookup: async () => [{ address: '93.184.216.34', family: 4 }], now: () => app.get(CLOCK).now() });
+```
+
+Run the contract suite `pixelContract` of `@launchwrighthq/partners/testing` on a new pixel
+driver, with recorded HTTP fixtures.
+
 The playground integration test `partners-program.test.mts` walks the program end to end. A
 visitor captures a link, signs up, and pays through the outbox event `payments.settled`. The
 payment meets goal 1, the goal earns a CPA line, and the operator approves the payout request
@@ -496,6 +704,8 @@ while ((await app.get(OUTBOX).relay()) > 0);
 - [Module partners](../reference/modules/partners.md): the config keys, the tables and the routes.
 - [Referrals](referrals.md): the module that `partners` needs.
 - [Approvals](../security/approvals.md): the queue of the payout requests.
+- [Webhooks](../digging-deeper/webhooks.md): the signed attempt of the postbacks.
+- [API Versions](../basics/api-versions.md#mcp-oauth-tokens): the catalogue, MCP and OAuth of `api`.
 - [Authentication](../security/authentication.md#console-kinds): console kinds and console links.
 - [Console Pages](../basics/console-pages.md#console-kinds): twin routes, the host rule and the kind
   bundle.
