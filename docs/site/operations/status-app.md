@@ -36,8 +36,8 @@ sources:
   - cli/src/services/app-template.mts
   - cli/src/services/status-probe-files.mts
 synced:
-  commit: "741358380"
-  hash: sha256:e577538bb55d0b92e9014e8b6829466e48b4f3e5217763e8db9864261f46a688
+  commit: d700fcb22
+  hash: sha256:b6c6576e805519f84d14311daf2dea8b0b24ca47e836ee6f0538e8285e050d88
 ---
 
 # Status App

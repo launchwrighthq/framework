@@ -69,7 +69,10 @@ each supplier, not from a recorded answer of a real account. The `source` field 
 names the documentation. The captcha suppliers share one `getBalance` protocol:
 `ERROR_KEY_DOES_NOT_EXIST`, `ERROR_KEY_DENIED_ACCESS`, `ERROR_IP_NOT_ALLOWED` and
 `ERROR_IP_BLOCKED` are `ops.status.auth`, and another code is `ops.status.http`. The `gemini` probe
-sends its key in the `x-goog-api-key` header. No probe puts a key in a URL, except `grizzlysms`.
+sends its key in the `x-goog-api-key` header. Two probes put a key in a URL, because the
+documented API of the supplier has no other way: `grizzlysms` (the `api_key` query parameter of
+its SMS-Activate protocol) and `runpod` (the `api_key` query parameter of the GraphQL API, the
+only API that reads the balance). No error, log line or detail of a probe holds the key.
 
 A second request that fails after the credential passed keeps the reading: a 403 or 404 means the
 key lacks a permission, and the detail says so. `gemini`, `openai`, `openrouter`, `redis-cloud`
