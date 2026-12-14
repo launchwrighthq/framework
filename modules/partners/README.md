@@ -29,14 +29,16 @@ columns and payment labels, and the leaves of its own partner pages.
 | Money | tokens `PARTNER_TERMS` (`TermsService`), `PARTNER_LEDGER` (`LedgerService`), `PARTNER_PAYOUTS` (`PayoutService`), `PARTNER_RAILS` (`RailRegistry`), `PARTNER_REQUEST_KINDS`, `PARTNER_REQUEST_QUEUE`, `PARTNER_ATTRIBUTION`, `PARTNER_PAYMENT_FEED`; `paymentHandlers`, `runLedger`, `moneyConfig` |
 | Integrations | tokens `PARTNER_INTEGRATIONS` (`IntegrationService`), `PARTNER_POSTBACKS` (`PostbackService`), `PARTNER_DELIVERIES` (`DeliveryService`), `PARTNER_TAGS` (`TagService`); ports `POSTBACK_TRANSPORT`, `CREDENTIAL_BOX`, `DELIVERY_QUEUE`, `PIXEL_DRIVERS`, `PIXEL_IDENTITY`; job `partners.deliver` (`deliverJob`); tasks `RECONCILE_TASK`, `RETENTION_TASK`; `INTEGRATIONS_MAX`, `POSTBACKS_MAX`, `POSTBACK_FIELDS`, `TAGS_MAX`, `TAGS_PER_ROW_MAX` |
 | Pixel drivers | kind `partners.pixel`: `FakePixel`, `MetaCapiPixel` (`meta-capi`), `TiktokEventsPixel` (`tiktok-events`), `GoogleDataManagerPixel` (`google-data-manager`), `Ga4MeasurementPixel` (`ga4-measurement`); the contract suite `pixelContract` in `@launchwrighthq/partners/testing` |
+| Custom bots | tokens `PARTNER_BOTS` (`BotService`), `PARTNER_BOT_LEASES` (`BotLeaseService`), `PARTNER_BOT_LINKS` (`BotLinkService`), `PARTNER_BOT_ATTRIBUTION` (`BotAttributionService`), `PARTNER_BOT_REVIEW`, `PARTNER_BOTS_CONFIG`; ports `PARTNER_BOT_MANAGER` (`BotManagerPort`, built by `managerPort`) and `PARTNER_BOT_ART` (`BotArtStore`); request kinds `BOT_KIND` and `BOT_UPDATE_KIND`; `partnerLeaseOwner`, `PARTNER_LEASE_KIND`, `ACTIVATION_STEPS`, `BOTS_MAX`, `botsConfig` |
+| Broadcasts | tokens `PARTNER_BROADCASTS` (`PartnerBroadcastService`), `PARTNER_BROADCAST_REQUESTS` (`BroadcastRequests`), `PARTNER_BROADCAST_TEMPLATES`; registries `BROADCAST_DESTINATIONS`, `BROADCAST_ART_SOURCES`; port `PARTNER_BROADCAST_PORTS`; request kind `BROADCAST_KIND`; `setBroadcastTerms`, `BROADCAST_CHANNELS`, `BROADCASTS_PER_DAY`, `PARTNER_SCOPE_KEY` |
 | Partner API | `@launchwrighthq/partners/api`: `partnerApiProvider`, `partnerApiRoutes(app)`, `mountApiTwins`; tokens `PARTNER_API`, `PARTNER_API_KEYS`, `PARTNER_API_ACCESS`, `PARTNER_OAUTH`, `PARTNER_OAUTH_APPS`, `PARTNER_API_CONFIRMATIONS`, `PARTNER_API_ENTRIES`, `PARTNER_MCP_PROMPTS`; `apiEntry`, `API_GROUPS`, `COST_CLASSES`, `API_LIMITS`, `API_KEYS_MAX` |
 | Events | `partnerCreated`, `partnerStateChanged`, `memberAdded`, `memberRemoved` (`contracts/events/partners.json`) |
-| Tables | `partners`, `members`, `termsHistory`, `ledger`, `payouts`, `links`, `facts` (table `partners_events`), `goals`, `integrations`, `integrationLinks`, `integrationGoals`, `postbacks`, `deliveries`, `deliveryAttempts`, `deliveryPauses`, `tags`, `tagRows`, `partnerApiKeys`, `partnerApiConfirmations`, `partnersTables`; also `@launchwrighthq/partners/schema` |
+| Tables | `partners`, `members`, `termsHistory`, `ledger`, `payouts`, `links`, `facts` (table `partners_events`), `goals`, `integrations`, `integrationLinks`, `integrationGoals`, `postbacks`, `deliveries`, `deliveryAttempts`, `deliveryPauses`, `tags`, `tagRows`, `partnerApiKeys`, `partnerApiConfirmations`, `partnerBots` (table `partners_bots`), `botLinks`, `botReaders`, `botTerms`, `partnerBroadcasts` (table `partners_broadcasts`), `partnerBroadcastTemplates`, `partnersTables`; also `@launchwrighthq/partners/schema` |
 | Routes | `partnersRoutes` under `/v1/partners` |
 | Partner console | `@launchwrighthq/partners/partner` (`partnerConsoleRoutes(app)`, `partnerKind`), `@launchwrighthq/partners/partner/react` (`PARTNER_PAGES`, `PARTNER_GROUPS`, `partnerConsoleProps`, `PARTNERS_CSS`, `PartnerBoard`, `PARTNER_WIDGETS`, the panels of each page, `OperatorPartnerScope`) |
 | Operator console | `@launchwrighthq/partners/console` (`partnersConsole`), `@launchwrighthq/partners/console/react` (`PARTNERS_PAGES`, `PARTNERS_WIDGETS`, `partnerUserTab`, `NewPartnerDialog`, `TermsTab`) |
 | Client | `@launchwrighthq/partners/client`: `createPartnersClient` (`me`, `consoleLink`) |
-| Bot | `@launchwrighthq/partners/telegram`: `partnersFeature`, `botDeps`, `addWizard` |
+| Bot | `@launchwrighthq/partners/telegram`: `partnersFeature`, `botDeps`, `addWizard`, `partnerBotsTelegram` (the custom bots on the managed bot manager), `BOT_OWNER_LEAF`, `readUsernamePage` |
 | Provider | `partnersProvider` and `partnerApiProvider` (after it), config schema `partnersConfig`, operator leaves `partners.read`, `partners.write`, `partners.login_as`, `partners.broadcasts`, `partners.settlement`, `partners.bots` |
 
 The provider needs `db`, `queue`, `rbac`, `audit`, `cache`, `auth`, `console`, `referrals` and
@@ -44,7 +46,9 @@ The provider needs `db`, `queue`, `rbac`, `audit`, `cache`, `auth`, `console`, `
 `audience` installed, boot adds the Partner source of the audience rules. With `webhooks`
 installed, boot binds the postback transport to its outbound attempt, and with `secrets`, the
 credential box to its sealed box. Without them, a postback send or a pixel token write fails with
-`partners.integration.peer`. `partnerApiProvider` needs `partners` and `api`.
+`partners.integration.peer`. With `broadcasts` installed, boot binds the broadcast ports and adds
+the partner scope to its criteria. Without it, the broadcast routes answer 501
+`partners.broadcasts.unavailable`. `partnerApiProvider` needs `partners` and `api`.
 
 ## Facts, goals and money
 
@@ -182,6 +186,57 @@ credential box to its sealed box. Without them, a postback send or a pixel token
 - A member removal or a new owner revokes the keys and the apps of that person. A partner removal
   revokes every key. Switching a partner off keeps its keys and ends its apps.
 
+## Custom bots
+
+A partner asks for a bot of its own: a name (3 to 64 characters), a suggested username, a welcome
+text and button, the art and a note. The request is a `partners.bot` request on the queue of
+`approvals`, under the operator leaf `partners.bots` and the partner leaf `links.write`. After the
+approval, the bot is `approved` and waits for a Telegram bot. Each partner bot is the owner of a
+lease of the managed bot manager of `telegram`: owner kind `partner`, owner id the row id.
+
+An operator opens the creation link in Telegram (`POST /partner-bots/:id/creating`), and the
+manager matches the new bot to the lease. Or the operator assigns a bot of the pool. Activation
+runs the steps `token`, `webhook`, `profile`, `commands`, `menu`, `link` and `activate`. The link
+step makes the default bot link once, and the activate step makes the partner bot `active`, both in
+the lease transaction. An edit of a live bot is a `partners.bot_update` request with the whole new
+face.
+
+A bot link is a link of kind `bot` with a row in `partners_bot_links`. The first `/start` of a
+reader writes a row in `partners_bot_readers` and the fact `bot.started`, once per reader and bot.
+The first start payload that names a bot link wins. The first Mini App launch through the bot
+(`PARTNER_BOT_ATTRIBUTION.launch`) gives the start payload of that link, else of the default link,
+for the referral capture.
+
+A partner that goes off suspends its live bots, and on again lifts that suspension. A removed
+partner deletes its bots and ends their leases. The app ties the bots to `telegram` with
+`partnerBotsTelegram(app)` in `register()`, with config `telegram.managed.enabled`:
+
+```ts
+import { partnerBotsTelegram } from '@launchwrighthq/partners/telegram';
+
+register(app) {
+  if (app.has(PARTNERS)) partnerBotsTelegram(app);
+}
+```
+
+It binds `PARTNER_BOT_MANAGER`, registers the lease owner `partner`, and allows a Telegram account
+to own a managed bot when its app user holds `partners.bots`. Without the manager, the steps that
+need Telegram answer 409 `partners.bot.no_manager`.
+
+## Broadcasts
+
+A partner writes a broadcast to its own users: a channel (`telegram` or `webpush`, also in config
+`broadcasts.channels`), the words and translations, the art, a button to a destination of the
+product or an address, an offer, the criteria of `broadcasts` that a partner may set, links of the
+partner, a bot of the partner and a send time. Each broadcast is a draft campaign of `broadcasts`,
+limited to the users of the partner by the scope `partners.partner`. The scope checks the
+partner again at each page of the send, so a partner that goes off stops a send.
+
+"Send for approval" files a `partners.broadcast` request, at most `broadcasts.perDay` per UTC day,
+or the cap of the partner row. Approval sends the campaign. A broadcast through a bot sets the
+lease of the bot as the sender of each row, and the `telegram` channel of `notify` sends through
+that bot. The operator sets the broadcasts switch and the daily cap on the Terms tab.
+
 ## Partners and members
 
 - A slug has 2 to 31 lower case letters, digits or `-`, and never changes. A live partner (status
@@ -254,13 +309,20 @@ sessions of the owner.
 | `GET /users`, `/users/:userId` | `users.read` | `partners.read` |
 | `GET /payments` (switch `payments`) | `payments.read` | `partners.read` |
 | `GET /settlements` | `settlements.read` | `partners.read` |
-| `GET /settlements/quote`, `POST /settlements`, `POST /requests/:id/withdraw` | `settlements.write` | `partners.read`, read only |
+| `GET /settlements/quote`, `POST /settlements` | `settlements.write` | `partners.read`, read only |
+| `POST /requests/:id/withdraw` | `settlements.write`, `links.write` or `broadcasts.write` | `partners.read`, read only |
 | `GET /integrations`, `/integrations/:id` | `integrations.read` | `partners.read` |
 | `POST /integrations`, `PATCH` and `DELETE /integrations/:id`, `POST /integrations/:id/rotate` and `/test`, `POST /integrations/:id/postbacks`, `PATCH` and `DELETE /integrations/postbacks/:postbackId`, `POST /integrations/postbacks/preview` | `integrations.write` | `partners.write` |
 | `GET /deliveries`, `/deliveries/of-events`, `/deliveries/:id` | `integrations.read` | `partners.read` |
 | `POST /deliveries/:id/resend` | `integrations.write` | `partners.write` |
 | `GET /tags` | `integrations.read` | `partners.read` |
 | `POST /tags`, `PUT /tags/rows`, `DELETE /tags/:id` | `integrations.write` | `partners.write` |
+| `GET /bots`, `/bots/:id`, `/bots/:id/checklist` (switch `bots`) | `links.read` | `partners.read` |
+| `POST /bots`, `GET /bots/username`, `POST /bots/art`, `PATCH` and `DELETE /bots/:id`, `POST /bots/:id/links` (switch `bots`) | `links.write` | `partners.bots` |
+| `GET /bots/terms` | `links.read` | `partners.read` |
+| `PUT /bots/terms` `{ enabled, maxBots }` | `links.write` | `partners.write` |
+| `GET /broadcasts`, `/broadcasts/:id`, `/broadcasts/preview`, `/broadcasts/templates` (switch `broadcasts`) | `broadcasts.read` | `partners.read` |
+| `POST /broadcasts`, `PATCH /broadcasts/:id`, `POST /broadcasts/:id/request` and `/cancel`, `GET /broadcasts/options`, `POST /broadcasts/audience` and `/translate`, `POST` and `DELETE /broadcasts/templates` (switch `broadcasts`) | `broadcasts.write` | `partners.read`, read only |
 | `GET /api-access`, `/api-keys`, `/apps`, `/api-docs`, `/api-docs/markdown`, `/api-docs/openapi` (with `partnerApiProvider`) | `integrations.read` | `partners.read` |
 | `PUT /api-access` `{ enabled }`; the limits for an operator only | `integrations.write` | `partners.write` |
 | `POST /api-keys`, `POST /api-keys/:id/rotate`, `DELETE /api-keys/:id`, `DELETE /apps/:id` | `integrations.write` | `partners.write`; an operator makes and rotates no key |
@@ -293,13 +355,15 @@ table of `/v1/partner` (`app.get(PARTNER_API).table`) out of the operator catalo
 | `console.partners.summary` | GET | `/v1/console/partners-summary` | `partners.read` |
 | `console.partners.campaigns` | GET | `/v1/console/partners-campaigns` (`range`, `archived`), MCP tool `partners_campaigns` | `campaigns.read` |
 | `console.partners.terms.get` | GET | `/v1/console/partners/:slug/terms` | `partners.read` |
-| `console.partners.terms.put` | PUT | `/v1/console/partners/:slug/terms`, with `campaigns` for the campaigns switch | `partners.write` |
+| `console.partners.terms.put` | PUT | `/v1/console/partners/:slug/terms`, with `campaigns` for the campaigns switch, `broadcasts` and `broadcastsPerDay` for the broadcasts switch and the daily cap | `partners.write` |
 | `console.partners.fact-kinds.put` | PUT | `/v1/console/partners/:slug/fact-kinds` `{ kinds }`, null for every kind | `partners.write` |
 | `console.partners.wallet.put` | PUT | `/v1/console/partners/:slug/wallet` | `partners.settlement` |
 | `console.partners.requests.list` | GET | `/v1/console/partner-requests` | `approvals.read` |
 | `console.partners.requests.get` | GET | `/v1/console/partner-requests/:id` | `approvals.read` |
 | `console.partners.requests.approve` | POST | `/v1/console/partner-requests/:id/approve` | `approvals.review` and the leaf of the kind |
 | `console.partners.requests.reject` | POST | `/v1/console/partner-requests/:id/reject` | `approvals.review` and the leaf of the kind |
+| `console.partners.bots.list`, `.pool`, `.get`, `.username` | GET | `/v1/console/partner-bots`, `/partner-bots/pool`, `/partner-bots/:id`, `/partner-bots/:id/username` | `partners.read` |
+| `console.partners.bots.creating`, `.create`, `.cancel`, `.assign`, `.retry`, `.update`, `.delete` | POST, PATCH, DELETE | `/v1/console/partner-bots/:id/...` | `partners.bots` |
 
 The list takes `state` (`live`, the default, `active`, `inactive`, `removed`, `all`), `q`, `page`
 and `pageSize`. The figures of later parts of the program (integrations, offers) read 0 until those
@@ -307,6 +371,10 @@ parts count them.
 
 ## Pages
 
+- Partner console, custom bots and broadcasts: the Bots tab of Links with the request form and
+  one bot page (counters, links, chat preview, the BotFather checklist; switch `bots`), and
+  Broadcasts with the composer, the live count, the preview and the logs (`broadcasts.read`,
+  switch `broadcasts`).
 - Partner console: Overview (`overview.read`, a board of widgets with a range each, saved as
   the preference `partner.dashboard`, with the Campaigns and Campaign widgets), Links, Campaigns
   with one campaign page and the spend import (`campaigns.read`, switch `campaigns`), Goals, Events, Users, Payments (switch `payments`),
@@ -327,7 +395,10 @@ parts count them.
   queue), the summary widget `PARTNERS_WIDGETS`, and one partner with the active switch, a tab per
   partner page through the twin routes, Campaigns with one campaign through `?campaign=<id>`
   (operator leaf `campaigns.read`), Integrations with its four pages and the API switch, Terms
-  with the Payouts card, the Fact kinds card and the Spend card (the campaigns switch), and Settings (name, owner,
+  with the Payouts card, the Fact kinds card, the Spend card (the campaigns switch), the Broadcasts
+  card (the switch and the daily cap) and the Bots card (the switch and the cap), Bots and
+  Broadcasts tabs through the twin routes, the operator page Partner bots (`/partner-bots`, the
+  pool and the activation steps), and Settings (name, owner,
   sign-in link, Log in as, remove). `partnerUserTab` adds "Make partner" to the user page.
 - Brand: a partner lives in the tenant of the operator console that creates it. With a tenant
   switch of more than one brand, the New partner dialog and the Settings tab show that brand
@@ -370,6 +441,9 @@ Section `partners`:
 | `money.usualWaitHours` | `48` | The usual wait for a decision, on the Settlements page. |
 | `money.ledgerEveryMs` | `60000` | How often the ledger job runs; `null` runs none. |
 | `money.ledgerLookbackMs` | 2 days | How far back the ledger job reads payments. |
+| `bots.maxBots` | `3` | The live bots of a partner whose terms name no cap. |
+| `bots.artUploadTtlS` | `900` | The life in seconds of the upload address of a welcome art. |
+| `broadcasts.perDay` | `2` | The broadcast requests of a partner per UTC day when its row names no cap. |
 | `googleServiceAccount` | none | `{ client_email, private_key }` of the Google service account that sends Ads conversions, and no other field. Map env `PARTNERS_GOOGLE_SERVICE_ACCOUNT` (the key file JSON) with `googleServiceAccountOf`. Without it, the Ads half of a Google integration closes each delivery. |
 
 Map the env key `PARTNERS_GOOGLE_SERVICE_ACCOUNT` to `partners.googleServiceAccount` in the

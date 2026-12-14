@@ -2,7 +2,7 @@
 
 # Module partners {#partners}
 
-Partners: the partner organisation with members who hold leaves, the partner console with one-time sign-in links and Log in as, twin routes for the operator, partner links, facts and goals, terms, an append-only ledger and payouts through the approvals queue, the dashboard, the operator pages and the bot commands, integrations with signed postbacks, pixel drivers, deliveries and tags, campaigns with dated spend in USD and the spend import, and the partner API with keys, OAuth and MCP
+Partners: the partner organisation with members who hold leaves, the partner console with one-time sign-in links and Log in as, twin routes for the operator, partner links, facts and goals, terms, an append-only ledger and payouts through the approvals queue, the dashboard, the operator pages and the bot commands, integrations with signed postbacks, pixel drivers, deliveries and tags, campaigns with dated spend in USD and the spend import, custom bots on leased managed bots with bot links, partner broadcasts through the approvals queue, and the partner API with keys, OAuth and MCP
 
 - Languages: `ts`
 - Required modules: `kernel`, `db`, `http`, `queue`, `rbac`, `audit`, `cache`, `api`, `auth`, `console`, `referrals`, `approvals`
@@ -18,6 +18,9 @@ Partners: the partner organisation with members who hold leaves, the partner con
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
+| `bots.artUploadTtlS` | `integer` | `900` | The life in seconds of the upload address of a welcome art. |
+| `bots.maxBots` | `integer` | `3` | The live bots of a partner whose terms name no cap. |
+| `broadcasts.perDay` | `integer` | `2` | The broadcast requests of a partner per UTC day when its row names no cap. |
 | `defaults.switches.api` | `boolean` | `false` | `broadcasts`, `paymentsVisible`, `api`, `landingBuilder`, `bots`, `campaigns` of a new partner. |
 | `defaults.switches.bots` | `boolean` | `false` | `broadcasts`, `paymentsVisible`, `api`, `landingBuilder`, `bots`, `campaigns` of a new partner. |
 | `defaults.switches.broadcasts` | `boolean` | `false` | `broadcasts`, `paymentsVisible`, `api`, `landingBuilder`, `bots`, `campaigns` of a new partner. |
@@ -47,6 +50,12 @@ Partners: the partner organisation with members who hold leaves, the partner con
 
 - `partners.api_confirmations`
 - `partners.api_keys`
+- `partners.bot_links`
+- `partners.bot_readers`
+- `partners.bot_terms`
+- `partners.bots`
+- `partners.broadcast_templates`
+- `partners.broadcasts`
 - `partners.campaign_ads`
 - `partners.campaign_links`
 - `partners.campaign_spend_days`
