@@ -1,0 +1,99 @@
+// The twin routes of the Links page: one handler for the member on the partner host and for the
+// operator on the operator console.
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { PARTNER_SIGN_IN, type PartnerRow } from '../../../src/index.mts';
+import { PARTNER_LINKS } from '../../../src/services/registries-tokens.mts';
+import { type Jar, tokenOf } from '../../support/app.mts';
+import { type GrowthApp, growthApp, PARTNER_HOST, TENANT } from '../../support/growth.mts';
+
+let t: GrowthApp;
+let owner: { userId: string; token: string };
+let partner: PartnerRow;
+beforeEach(async () => {
+  t = await growthApp();
+  owner = await t.signUp('owner');
+  partner = await t.partner(owner.userId);
+});
+afterEach(async () => {
+  await t.close();
+});
+
+async function session(userId: string): Promise<Jar> {
+  const link = await t.app.get(PARTNER_SIGN_IN).forUser(TENANT, userId);
+  return (await t.enter(tokenOf(link.url))).jar;
+}
+
+const kind = (path: string, jar: Jar, json?: unknown, method?: string) =>
+  t.call(`/v1/partner-console${path}`, { host: PARTNER_HOST, jar, ...(json !== undefined ? { json } : {}), ...(method !== undefined ? { method } : {}) });
+
+async function operator(leaves: string[]): Promise<string> {
+  const op = await t.signUp(`operator-${leaves.join('-')}`);
+  await t.grant(op.userId, leaves);
+  return op.token;
+}
+
+describe('POST /v1/partner-console/links', () => {
+  it('makes a direct link with its web address', async () => {
+    const res = await kind('/links', await session(owner.userId), { name: 'Spring', params: [{ name: 'utm_source', required: true }] });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toMatchObject({ code: 1, name: 'Spring', kind: 'direct', params: [{ name: 'utm_source', enabled: true, required: true }] });
+    expect(body.faces).toEqual([]);
+  });
+
+  it('answers 403 to a member without links.write', async () => {
+    const m = await t.signUp('member');
+    await t.member(partner, m.userId, ['links.read']);
+    expect((await kind('/links', await session(m.userId), { name: 'Spring' })).status).toBe(403);
+  });
+
+  it('answers 400 with the code of a bad parameter', async () => {
+    const res = await kind('/links', await session(owner.userId), { name: 'Spring', params: [{ name: 'ref' }] });
+    expect([res.status, (await res.json()).error.code]).toEqual([400, 'partners.link.param_reserved']);
+  });
+});
+
+describe('GET /v1/partner-console/links', () => {
+  it('gives the member and the operator one list with the counts of the range', async () => {
+    const link = await t.link(partner, 'Spring');
+    await t.join('friend', (await t.arrive(`/?ref=${link.token}&c=ad-1`)).cookie);
+    const member = await (await kind('/links?range=all', await session(owner.userId))).json();
+    const op = await t.call('/v1/console/partners/acme/links?range=all', { token: await operator(['partners.read']) });
+    expect(op.status).toBe(200);
+    expect((await op.json()).rows).toEqual(member.rows);
+    expect(member).toMatchObject({ live: 1, max: 100, missingParams: 0, rows: [{ name: 'Spring', counts: { opens: 1, newUsers: 1 } }] });
+  });
+
+  it('counts the claims that lack a required parameter', async () => {
+    const jar = await session(owner.userId);
+    const made = await (await kind('/links', jar, { name: 'Ads', params: [{ name: 'utm_source', required: true }] })).json();
+    const token = (await t.app.get(PARTNER_LINKS).get(partner, made.id)).token;
+    await t.join('bare', (await t.arrive(`/?ref=${token}`)).cookie);
+    await t.join('tagged', (await t.arrive(`/?ref=${token}&utm_source=news`)).cookie);
+    expect((await (await kind('/links?range=all', jar)).json()).missingParams).toBe(1);
+  });
+
+  it('hides a deleted link until the list asks for deleted links', async () => {
+    const jar = await session(owner.userId);
+    const link = await t.link(partner, 'Old');
+    expect((await kind(`/links/${link.id}/archive`, jar, {})).status).toBe(200);
+    expect((await (await kind('/links', jar)).json()).rows).toEqual([]);
+    expect((await (await kind('/links?deleted=true', jar)).json()).rows).toHaveLength(1);
+  });
+});
+
+describe('GET /v1/partner-console/links/options', () => {
+  it('lists the content targets and the offers of the product', async () => {
+    const body = await (await kind('/links/options', await session(owner.userId))).json();
+    expect(body).toMatchObject({ targets: [{ name: 'podcast', label: 'Podcast' }], offers: [{ name: 'free_month', needsTarget: false }] });
+  });
+});
+
+describe('PATCH /v1/partner-console/links/:id', () => {
+  it('changes only the fields that the body names', async () => {
+    const jar = await session(owner.userId);
+    const link = await t.link(partner, 'Spring');
+    const body = await (await kind(`/links/${link.id}`, jar, { target: { kind: 'podcast', key: 'p1' } }, 'PATCH')).json();
+    expect(body).toMatchObject({ name: 'Spring', target: { kind: 'podcast', key: 'p1' } });
+  });
+});

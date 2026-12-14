@@ -1,0 +1,141 @@
+import { REFERRAL_CLAIMS } from '@launchwrighthq/referrals';
+import { fakeClock } from '@launchwrighthq/testing';
+import { and, asc, eq } from 'drizzle-orm';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { facts, type LinkRow, type PartnerRow } from '../../../src/schema.mts';
+import type { FactEnvelope, SettledLike } from '../../../src/services/facts-hooks.mts';
+import { PARTNER_FACT_HOOKS, PARTNER_GOALS } from '../../../src/services/registries-tokens.mts';
+import { type GrowthApp, growthApp, SYSTEM, TENANT } from '../../support/growth.mts';
+
+const AT = new Date('2026-12-13T10:00:00Z');
+
+let t: GrowthApp;
+let partner: PartnerRow;
+let link: LinkRow;
+beforeEach(async () => {
+  t = await growthApp({ clock: fakeClock('2026-12-13T09:00:00Z') });
+  partner = await t.partner((await t.signUp('owner')).userId);
+  link = await t.link(partner);
+});
+afterEach(async () => {
+  await t.close();
+});
+
+const kindsOf = async (userId: string | null = null): Promise<string[]> => {
+  const rows = await t.db
+    .select({ kind: facts.kind, subject: facts.subject })
+    .from(facts)
+    .where(and(eq(facts.partnerId, partner.id), userId === null ? undefined : eq(facts.userId, userId)))
+    .orderBy(asc(facts.createdAt), asc(facts.kind), asc(facts.subject));
+  return rows.map((r) => (r.subject === '' ? r.kind : `${r.kind}:${r.subject}`));
+};
+
+const settled = (userId: string, paymentId: string, extra: Partial<SettledLike> = {}): SettledLike => ({
+  paymentId,
+  orderId: `order-${paymentId}`,
+  driver: 'fake',
+  amount: { currency: 'USD', minor: '1500' },
+  subject: { type: 'user', id: userId },
+  mode: 'payment',
+  duplicate: false,
+  renewal: false,
+  trial: false,
+  ...extra,
+});
+
+async function joined(subject = 'friend'): Promise<string> {
+  const visitor = await t.arrive(`/?ref=${link.token}`);
+  return t.join(subject, visitor.cookie);
+}
+
+describe('FactHooks link.clicked', () => {
+  it('writes one click per click id, whichever visitor carries it', async () => {
+    await t.arrive(`/?ref=${link.token}&c=ad-1`);
+    await t.arrive(`/?ref=${link.token}&c=ad-1`);
+    await t.arrive(`/?ref=${link.token}&c=ad-2`);
+    expect(await kindsOf()).toEqual(['link.clicked:k:ad-1', 'link.clicked:k:ad-2']);
+  });
+
+  it('writes one click per visitor and link without a click id', async () => {
+    const first = await t.arrive(`/?ref=${link.token}`);
+    await t.arrive(`/?ref=${link.token}`);
+    expect(await kindsOf()).toEqual(expect.arrayContaining([`link.clicked:v:${first.id}:${link.id}`]));
+    expect(await kindsOf()).toHaveLength(2);
+  });
+});
+
+describe('FactHooks user.registered', () => {
+  it('writes the fact of a new user in the transaction of the sign-up', async () => {
+    const userId = await joined();
+    const [row] = await t.db.select().from(facts).where(and(eq(facts.userId, userId), eq(facts.kind, 'user.registered')));
+    expect(row).toMatchObject({ partnerId: partner.id, linkId: link.id, subject: '' });
+  });
+});
+
+describe('FactHooks.paid', () => {
+  it('writes each payment once and the first payment once', async () => {
+    const userId = await joined();
+    const hooks = t.app.get(PARTNER_FACT_HOOKS);
+    const at = AT;
+    await hooks.paid(TENANT, settled(userId, 'p1'), at);
+    await hooks.paid(TENANT, settled(userId, 'p1'), at);
+    await hooks.paid(TENANT, settled(userId, 'p2'), at);
+    await hooks.paid(TENANT, settled(userId, 'p3', { trial: true, amount: { currency: 'USD', minor: '0' } }), at);
+    expect((await kindsOf(userId)).filter((k) => k.startsWith('user.paid'))).toEqual(['user.paid:p1', 'user.paid:p2', 'user.paid_first']);
+  });
+
+  it('meets a paid goal and confirms the pending claim of the user', async () => {
+    await t.app.get(PARTNER_GOALS).create(partner, { name: 'Bought', condition: { kind: 'paid' } }, SYSTEM);
+    const userId = await joined();
+    await t.app.get(PARTNER_FACT_HOOKS).paid(TENANT, settled(userId, 'p1'), AT);
+    expect(await kindsOf(userId)).toContain('goal.1');
+    expect((await t.app.get(REFERRAL_CLAIMS).ofInvitee(TENANT, userId))?.state).toBe('confirmed');
+  });
+
+  it('writes nothing for a user of no partner', async () => {
+    const other = (await t.signUp('stranger')).userId;
+    await t.app.get(PARTNER_FACT_HOOKS).paid(TENANT, settled(other, 'p1'), AT);
+    expect(await kindsOf(other)).toEqual([]);
+  });
+});
+
+describe('FactHooks.active', () => {
+  it('writes user.returning once on a day after the day of the claim', async () => {
+    const userId = await joined();
+    const hooks = t.app.get(PARTNER_FACT_HOOKS);
+    await hooks.active(TENANT, userId, '2026-12-13');
+    await hooks.active(TENANT, userId, '2026-12-14');
+    await hooks.active(TENANT, userId, '2026-12-15');
+    expect((await kindsOf(userId)).filter((k) => k === 'user.returning')).toHaveLength(1);
+  });
+});
+
+describe('FactHooks.content', () => {
+  it('writes the first start once and each completed item once', async () => {
+    const userId = await joined();
+    const hooks = t.app.get(PARTNER_FACT_HOOKS);
+    const event = (e: 'started' | 'completed', key: string) => hooks.content({ tenantId: TENANT, userId, event: e, target: { kind: 'podcast', key } });
+    await event('started', 'p1');
+    await event('started', 'p2');
+    await event('completed', 'p1');
+    await event('completed', 'p1');
+    expect((await kindsOf(userId)).filter((k) => k.startsWith('content.'))).toEqual(['content.started_first', 'content.completed:podcast:p1']);
+  });
+});
+
+describe('FactHooks.listen', () => {
+  it('writes the payment facts from the outbox event of payments', async () => {
+    const handlers = new Map<string, (env: FactEnvelope<unknown>) => Promise<void>>();
+    const release = t.app.get(PARTNER_FACT_HOOKS).listen({
+      on: (event, handler) => {
+        handlers.set(event, handler as (env: FactEnvelope<unknown>) => Promise<void>);
+        return () => handlers.delete(event);
+      },
+    });
+    const userId = await joined();
+    await handlers.get('payments.settled')?.({ tenant_id: TENANT, occurred_at: '2026-12-13T10:00:00Z', payload: settled(userId, 'p9') });
+    expect(await kindsOf(userId)).toEqual(expect.arrayContaining(['user.paid:p9', 'user.paid_first']));
+    release();
+    expect(handlers.size).toBe(0);
+  });
+});

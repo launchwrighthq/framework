@@ -1,11 +1,12 @@
 /** @jsxImportSource react */
-// One partner in the operator console in jsdom: the head with the active switch, the Members tab
+// One partner in the operator console in jsdom: the head with the active switch, the partner tabs
 // through the twin routes, and the sign-in doors of the Settings tab.
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PartnerView } from '../../../../src/console/index.mts';
 import { PARTNER_LEAF_NAMES } from '../../../../src/services/leaves.mts';
 import { mountOperator, TENANT } from '../../../support/console.tsx';
+import { LINK_OPTIONS, makeLink, makeOverview, makeSettlements } from '../../../support/console/partner-pages.mts';
 
 afterEach(() => {
   cleanup();
@@ -39,8 +40,33 @@ const LINK = { url: 'https://partners.example.com/enter#t=abc', expiresAt: '2026
 const ALL = ['partners.read', 'partners.write', 'partners.login_as'];
 
 describe('Partner page', () => {
+  it('opens on the Overview tab with the default board, read only', async () => {
+    const calls = mountOperator('/partners/mila-reads', ALL, { 'GET /partners/mila-reads': MILA, 'GET /partners/mila-reads/overview': makeOverview(), 'GET /partners/mila-reads/settlements': makeSettlements() });
+    expect(await screen.findByRole('region', { name: 'By link' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Add widget' })).toBeNull();
+    await waitFor(() => expect(calls.some((c) => c.path === '/partners/mila-reads/overview' && c.query.section === 'tiles')).toBe(true));
+  });
+
+  it('shows the Links tab through the twin route of the partner', async () => {
+    const calls = mountOperator('/partners/mila-reads/links', ALL, {
+      'GET /partners/mila-reads': MILA,
+      'GET /partners/mila-reads/links': { rows: [makeLink()], live: 1, max: 100, missingParams: 0, currency: 'USD' },
+      'GET /partners/mila-reads/links/options': LINK_OPTIONS,
+    });
+    const grid = await screen.findByRole('table', { name: 'Links' });
+    expect(await within(grid).findByText('YouTube description')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'New link' })).toBeTruthy();
+    expect(calls.some((c) => c.path === '/partners/mila-reads/links')).toBe(true);
+  });
+
+  it('shows the Settlements tab without a Request button', async () => {
+    mountOperator('/partners/mila-reads/settlements', ALL, { 'GET /partners/mila-reads': MILA, 'GET /partners/mila-reads/settlements': makeSettlements() });
+    await screen.findByRole('group', { name: 'Balances' });
+    expect(screen.queryByRole('button', { name: 'Request' })).toBeNull();
+  });
+
   it('shows the Members tab through the twin route of the partner', async () => {
-    const calls = mountOperator('/partners/mila-reads', ALL, {
+    const calls = mountOperator('/partners/mila-reads/members', ALL, {
       'GET /partners/mila-reads': MILA,
       'GET /partners/mila-reads/members': { rows: [OWNER], leaves: [...PARTNER_LEAF_NAMES], held: [...PARTNER_LEAF_NAMES] },
     });

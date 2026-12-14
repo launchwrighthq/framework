@@ -2,11 +2,14 @@
 // `@launchwrighthq/partners/console/react`. The twin routes of the partner pages come from
 // `partnerConsoleRoutes(app)` of `@launchwrighthq/partners/partner`.
 import type { ConsoleExtension } from '@launchwrighthq/console';
+import { moneyConsoleEndpoints } from '../http/payouts.mts';
 import { createPartner, getPartner, listPartners, partnerOfUser, removePartner, setPartnerActive, setPartnerOwner, updatePartner } from './http/partners.mts';
 import { mintLoginAs, mintSignInLink } from './http/sign-in.mts';
+import { partnerSummary } from './http/summary.mts';
 
 export { partnerSchema, type PartnerView, partnerView } from './http/partners.mts';
 export { signInLinkSchema, type SignInLinkView } from './http/sign-in.mts';
+export { type PartnerSummaryView, summarySchema } from './http/summary.mts';
 
 /**
  * The console endpoints under `/v1/console`:
@@ -17,6 +20,8 @@ export { signInLinkSchema, type SignInLinkView } from './http/sign-in.mts';
  *   `DELETE /partners/:slug` (`partners.write`);
  * - `POST /partners/:slug/sign-in-link` and `POST /partners/:slug/login-as` (`partners.login_as`);
  * - `GET /partner-of/:userId` (`partners.read`): the partner of a user, for the users page.
+ * - `GET /partners-summary` (`partners.read`, query `range`): the partner summary widget.
+ * - The terms, the wallet and the partner request queue of `moneyConsoleEndpoints`.
  * Pass it to `consoleRoutes(app, { extensions: [partnersConsole] })`.
  */
 export const partnersConsole: ConsoleExtension = {
@@ -32,5 +37,7 @@ export const partnersConsole: ConsoleExtension = {
     a.post('/partners/:slug/sign-in-link', mintSignInLink, { id: 'console.partners.sign-in-link' });
     a.post('/partners/:slug/login-as', mintLoginAs, { id: 'console.partners.login-as' });
     a.get('/partner-of/:userId', partnerOfUser, { id: 'console.partners.of-user' });
+    a.get('/partners-summary', partnerSummary, { id: 'console.partners.summary' });
+    moneyConsoleEndpoints(a);
   },
 };

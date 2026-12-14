@@ -19,13 +19,26 @@ export function OperatorPartnerScope({ slug, write, children }: { slug: string; 
   return <PartnerScopeContext.Provider value={{ base: `/partners/${encodeURIComponent(slug)}`, operatorWrite: write }}>{children}</PartnerScopeContext.Provider>;
 }
 
-/** The path of a call of a partner page, and whether the viewer holds a write leaf of the partner console. */
-export function usePartnerScope(): { path: (p: string) => string; canWrite: (leaf: string) => boolean; operator: boolean } {
+export interface PartnerScopeHooks {
+  path: (p: string) => string;
+  /** The viewer holds a read leaf of the partner console. An operator reads every partner page. */
+  canRead: (leaf: string) => boolean;
+  canWrite: (leaf: string) => boolean;
+  /** A partner switch is on. An operator sees every part, so each switch counts as on. */
+  hasFeature: (name: string) => boolean;
+  operator: boolean;
+}
+
+/** The path of a call of a partner page, and what the viewer may read and write in the partner console. */
+export function usePartnerScope(): PartnerScopeHooks {
   const scope = useContext(PartnerScopeContext);
-  const { can } = useConsole();
+  const { can, me } = useConsole();
+  const operator = scope.operatorWrite !== null;
   return {
     path: (p) => `${scope.base}${p}`,
+    canRead: (leaf) => (operator ? true : can(leaf)),
     canWrite: (leaf) => can(scope.operatorWrite ?? leaf),
-    operator: scope.operatorWrite !== null,
+    hasFeature: (name) => operator || (me.features ?? []).includes(name),
+    operator,
   };
 }

@@ -1,0 +1,170 @@
+/** @jsxImportSource react */
+// The Links page of the partner console: "n of max", the warning of the users who came without a
+// required parameter, the filters, one row per link with its first address and its figures, the
+// row menu (Open, Edit, All addresses, Delete, Restore, Delete for good) and the link dialog.
+import { consolePage, DataGrid, type GridColumn, RangeSelect, type RowAction, useConsole, usePoll, useSearchParams } from '@launchwrighthq/console/react';
+import { Alert, Badge, Button, Checkbox, CopyButton, Dialog, SectionHead } from '@launchwrighthq/ui/react';
+import { type ReactNode, useState } from 'react';
+import type { LinkView } from '../../http/links.mts';
+import { count, money, partnerRange, PARTNER_RANGES, shortDay } from './figures.tsx';
+import { Addresses, LinkDialog, type LinkOptions } from './link-dialog.tsx';
+import { usePartnerScope } from './scope.tsx';
+
+export const meta = consolePage({
+  path: '/links',
+  permission: 'links.read',
+  kinds: ['partner'],
+  title: 'Links',
+  nav: { group: 'grow', label: 'Links', icon: 'link', order: 10 },
+});
+
+interface LinkList {
+  rows: LinkView[];
+  live: number;
+  max: number;
+  missingParams: number;
+  currency: string;
+}
+
+function AddressCell({ link, onMore }: { link: LinkView; onMore: () => void }): ReactNode {
+  const [first, ...rest] = link.faces;
+  if (first === undefined) return '-';
+  return (
+    <span className="lw-partners-address">
+      <code className="lw-partners-mono" title={first.url}>
+        {first.url}
+      </code>
+      <CopyButton text={first.url} label="Copy" />
+      {rest.length > 0 ? (
+        <Button variant="ghost" size="sm" aria-label={`All addresses of ${link.name}`} onClick={onMore}>
+          +{rest.length}
+        </Button>
+      ) : null}
+    </span>
+  );
+}
+
+function columns(list: LinkList, offers: LinkOptions['offers'], showAll: (l: LinkView) => void): GridColumn<LinkView>[] {
+  const offerLabel = (l: LinkView): string => (l.offer === null ? 'No offer' : (offers.find((o) => o.name === l.offer?.kind)?.label ?? l.offer.kind));
+  return [
+    {
+      key: 'name',
+      label: 'Name',
+      grow: true,
+      render: (l) => (
+        <span className="lw-partners-stack">
+          <span>
+            {l.name} {l.archivedAt !== null ? <Badge tone="error">Deleted</Badge> : null}
+          </span>
+          <small>c{l.code}</small>
+        </span>
+      ),
+    },
+    { key: 'kind', label: 'Link', render: (l) => (l.target === null ? 'Direct, main page' : `Direct, ${l.target.kind}`) },
+    { key: 'address', label: 'Address', width: 260, render: (l) => <AddressCell link={l} onMore={() => showAll(l)} /> },
+    { key: 'offer', label: 'Offer', render: offerLabel },
+    { key: 'newUsers', label: 'New users', render: (l) => count(l.counts.newUsers) },
+    { key: 'goalMet', label: 'Goal met', render: (l) => count(l.counts.goalMet) },
+    { key: 'revenue', label: 'Net revenue', render: (l) => money(l.counts.revenueMinor, list.currency) },
+    { key: 'lastEventAt', label: 'Last event', render: (l) => (l.counts.lastEventAt === null ? '-' : shortDay(l.counts.lastEventAt)) },
+    { key: 'createdAt', label: 'Created', render: (l) => shortDay(l.createdAt) },
+  ];
+}
+
+/** The row menu of a link. A write needs `links.write`. */
+function useRowActions(refresh: () => void, open: (l: LinkView) => void, edit: (l: LinkView) => void, showAll: (l: LinkView) => void): (l: LinkView) => RowAction[] {
+  const { client } = useConsole();
+  const scope = usePartnerScope();
+  const write = scope.canWrite('links.write');
+  const call = async (method: string, path: string): Promise<void> => {
+    await client.request(method, scope.path(path));
+    refresh();
+  };
+  return (l) => [
+    { id: 'open', label: 'Open', run: () => open(l) },
+    ...(write ? [{ id: 'edit', label: 'Edit', run: () => edit(l) }] : []),
+    { id: 'addresses', label: 'All addresses', run: () => showAll(l) },
+    ...(!write
+      ? []
+      : l.archivedAt === null
+        ? [{ id: 'delete', label: 'Delete', danger: true, confirm: { title: `Delete ${l.name}?`, body: 'Its addresses keep working. You can restore it.', danger: true }, run: () => call('POST', `/links/${l.id}/archive`) }]
+        : [
+            { id: 'restore', label: 'Restore', run: () => call('POST', `/links/${l.id}/restore`) },
+            { id: 'purge', label: 'Delete for good', danger: true, disabled: l.counts.opens > 0, confirm: { title: `Delete ${l.name} for good?`, body: 'Nobody opened it. It goes for good.', danger: true }, run: () => call('DELETE', `/links/${l.id}`) },
+          ]),
+  ];
+}
+
+/** The Links panel, for the partner console and the Links tab of the operator. */
+export function LinksPanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {
+  const { client } = useConsole();
+  const scope = usePartnerScope();
+  const [params] = useSearchParams();
+  const [range, setRange] = useState(partnerRange(params.get('range')));
+  const [deleted, setDeleted] = useState(false);
+  const [editing, setEditing] = useState<LinkView | 'new' | null>(null);
+  const [faces, setFaces] = useState<LinkView | null>(null);
+  const [opened, setOpened] = useState<string | null>(params.get('open'));
+  const query = { range, deleted };
+  const list = usePoll((signal) => client.get<LinkList>(scope.path('/links'), query, signal), 60_000, { key: `${scope.path('')}:${JSON.stringify(query)}` });
+  const options = usePoll((signal) => client.get<LinkOptions>(scope.path('/links/options'), undefined, signal), null, { key: scope.path('') });
+  const rowActions = useRowActions(list.refresh, (l) => setOpened(l.id), setEditing, setFaces);
+  const data = list.data;
+  const shown = opened === null ? data?.rows : data?.rows.filter((l) => l.id === opened);
+  return (
+    <>
+      <SectionHead
+        level={level}
+        title="Tracking links"
+        status={data !== undefined ? <Badge>{`${data.live} of ${data.max}`}</Badge> : null}
+        actions={scope.canWrite('links.write') && options.data !== undefined ? <Button onClick={() => setEditing('new')}>New link</Button> : null}
+      />
+      {data !== undefined && data.missingParams > 0 ? (
+        <Alert tone="warning">{`${count(data.missingParams)} users came without a required parameter.`}</Alert>
+      ) : null}
+      {opened !== null ? (
+        <Alert tone="info" action={<Button variant="ghost" size="sm" onClick={() => setOpened(null)}>Show all links</Button>}>
+          One link shows.
+        </Alert>
+      ) : null}
+      <DataGrid<LinkView>
+        id="partner-links"
+        label="Links"
+        rows={shown}
+        error={list.error}
+        onRetry={list.refresh}
+        rowKey={(l) => l.id}
+        search="links"
+        emptyText="No links yet."
+        columns={data === undefined ? [] : columns(data, options.data?.offers ?? [], setFaces)}
+        rowActions={(l) => rowActions(l)}
+        toolbar={
+          <>
+            <RangeSelect variant="ghost" label="Range of the figures" ranges={PARTNER_RANGES} value={range} onChange={(r) => setRange(partnerRange(r))} />
+            <Checkbox label="Show deleted" checked={deleted} onChange={(e) => setDeleted(e.target.checked)} />
+          </>
+        }
+      />
+      {editing !== null && options.data !== undefined ? (
+        <LinkDialog
+          options={options.data}
+          {...(editing === 'new' ? {} : { link: editing })}
+          onClose={() => setEditing(null)}
+          onDone={() => {
+            setEditing(null);
+            list.refresh();
+          }}
+        />
+      ) : null}
+      {faces !== null ? (
+        <Dialog open onClose={() => setFaces(null)} title={`Addresses of ${faces.name}`}>
+          <Addresses faces={faces.faces} />
+        </Dialog>
+      ) : null}
+    </>
+  );
+}
+
+export default function PartnerLinks(): ReactNode {
+  return <LinksPanel />;
+}

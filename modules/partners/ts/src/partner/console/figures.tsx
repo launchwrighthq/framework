@@ -1,0 +1,55 @@
+/** @jsxImportSource react */
+// The shared parts of the partner pages: money in minor units, dates, the ranges of the partner
+// pages, the bot filter of the Overview and the read of one Overview part.
+import { type ConsoleRange, type Poll, usePoll, useConsole } from '@launchwrighthq/console/react';
+import { createContext, useContext } from 'react';
+import type { OverviewSection, OverviewView } from '../../http/overview.mts';
+import { usePartnerScope } from './scope.tsx';
+
+/** The ranges of the partner pages, in the order of the range picker. */
+export const PARTNER_RANGES: readonly ConsoleRange[] = ['all', 'today', 'yesterday', '7d', '30d'];
+/** The range of a widget or a page before the viewer picks one. */
+export const FIRST_RANGE: ConsoleRange = '30d';
+
+/** A range of the partner pages, else the first range. */
+export const partnerRange = (value: string | null | undefined): ConsoleRange => (PARTNER_RANGES.includes(value as ConsoleRange) ? (value as ConsoleRange) : FIRST_RANGE);
+
+const digitsOf = (currency: string): number => new Intl.NumberFormat('en-US', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2;
+
+/** Minor units as a sum in the currency, `$2,130.15`. */
+export function money(minor: number, currency: string): string {
+  const digits = digitsOf(currency);
+  return new Intl.NumberFormat('en-US', { style: 'currency', currency, minimumFractionDigits: digits, maximumFractionDigits: digits }).format(minor / 10 ** digits);
+}
+
+/** Minor units as a plain decimal for an input, `50.00`. */
+export const decimal = (minor: number, currency: string): string => (minor / 10 ** digitsOf(currency)).toFixed(digitsOf(currency));
+
+/** A decimal that a person typed, in minor units, or null for a text that is not a sum. */
+export function minorOf(text: string, currency: string): number | null {
+  if (!/^\d+([.,]\d+)?$/.test(text.trim())) return null;
+  return Math.round(Number(text.trim().replace(',', '.')) * 10 ** digitsOf(currency));
+}
+
+/** `Dec 13`, in UTC like the days of the server. */
+export const shortDay = (iso: string): string => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+
+/** `Dec 13, 09:12`, in UTC. */
+export const dayTime = (iso: string): string =>
+  new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC' });
+
+/** A count in the number format of the reader. */
+export const count = (n: number): string => n.toLocaleString('en-US');
+
+/** The bot that the bot filter of the Overview picked, or null for all bots. Outside the Overview: null. */
+export const OverviewBot = createContext<string | null>(null);
+
+/** One part of the Overview over one range. Widgets of one part, range and bot share one read. */
+export function useOverviewPart(section: OverviewSection, range: ConsoleRange | null, link?: string): Poll<OverviewView> {
+  const { client } = useConsole();
+  const scope = usePartnerScope();
+  const bot = useContext(OverviewBot);
+  const query = { range: partnerRange(range), section, ...(bot !== null ? { bot } : {}), ...(link !== undefined ? { link } : {}) };
+  const key = `partners.overview:${scope.path('')}:${JSON.stringify(query)}`;
+  return usePoll((signal) => client.get<OverviewView>(scope.path('/overview'), query, signal), 60_000, { key, cacheKey: key });
+}

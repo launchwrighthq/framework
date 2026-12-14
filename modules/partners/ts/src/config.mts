@@ -1,4 +1,5 @@
 import { z } from '@launchwrighthq/kernel';
+import { moneyConfig } from './services/payouts-setup.mts';
 
 const DAY_MS = 86_400_000;
 const RATE = /^\d+\/\d+(ms|s|m|h|d)$/;
@@ -20,6 +21,7 @@ export const switchesConfig = z.strictObject({
  * - `session`: the cookie and the lifetimes of a partner console session.
  * - `rates`: `enter` per address, `mint` per rate key of a sign-in link, such as a chat id.
  * - `defaults`: the switches of a new partner.
+ * - `money`: the smallest payout request, the usual wait and the ledger job (`moneyConfig`).
  */
 export const partnersConfig = z.strictObject({
   host: z.string().min(1).regex(/^[^/\s]+$/, 'A host name such as partners.example.com, with no scheme and no path').optional(),
@@ -36,6 +38,7 @@ export const partnersConfig = z.strictObject({
   defaults: z
     .strictObject({ switches: switchesConfig.default({ broadcasts: false, paymentsVisible: false, api: false, landingBuilder: false, bots: false }) })
     .default({ switches: { broadcasts: false, paymentsVisible: false, api: false, landingBuilder: false, bots: false } }),
+  money: moneyConfig.prefault({}),
 });
 export type PartnersConfig = z.infer<typeof partnersConfig>;
 export type PartnerSwitches = z.infer<typeof switchesConfig>;

@@ -1,0 +1,105 @@
+// The operator endpoints of the Payouts card on the Terms tab: the terms in force, their versions
+// and the rails, and a change of the model, the share, the CPA rule, the days, the hold, the minimum
+// and the goal prices. The wallet has its own endpoint, under `partners.settlement`.
+import { endpoint, rbacActor } from '@launchwrighthq/api';
+import type { RequestContext } from '@launchwrighthq/http';
+import { z } from '@launchwrighthq/kernel';
+import { CPA_RULES, type PartnerRow, PAYOUT_MODELS } from '../schema.mts';
+import { PARTNER_RAILS, PARTNER_TERMS } from '../services/payouts-setup.mts';
+import type { PartnerTerms, TermsVersion } from '../services/terms.mts';
+import { PARTNERS } from '../tokens.mts';
+
+/** The versions that the card lists. */
+const VERSIONS_SHOWN = 20;
+
+export const termsSchema = z.object({
+  model: z.enum(PAYOUT_MODELS),
+  shareBp: z.number().int(),
+  cpaRule: z.enum(CPA_RULES),
+  payoutDays: z.number().int(),
+  cpaHoldDays: z.number().int(),
+  minRequestMinor: z.number().int().nullable(),
+  currency: z.string(),
+  goalPrices: z.record(z.string(), z.number().int()),
+  rail: z.string().nullable(),
+  address: z.string().nullable(),
+});
+
+export const termsVersionSchema = termsSchema.extend({ id: z.string(), effectiveFrom: z.string(), actorId: z.string(), reason: z.string().nullable() });
+
+export const termsCardSchema = z.object({
+  terms: termsSchema,
+  versions: z.array(termsVersionSchema),
+  rails: z.array(z.object({ name: z.string(), label: z.string(), asset: z.string().nullable() })),
+});
+export type TermsCardView = z.infer<typeof termsCardSchema>;
+
+const versionView = (v: TermsVersion): z.infer<typeof termsVersionSchema> => ({ ...termsView(v), id: v.id, effectiveFrom: v.effectiveFrom.toISOString(), actorId: v.actorId, reason: v.reason });
+
+const termsView = (t: PartnerTerms): z.infer<typeof termsSchema> => ({
+  model: t.model,
+  shareBp: t.shareBp,
+  cpaRule: t.cpaRule,
+  payoutDays: t.payoutDays,
+  cpaHoldDays: t.cpaHoldDays,
+  minRequestMinor: t.minRequestMinor,
+  currency: t.currency,
+  goalPrices: t.goalPrices,
+  rail: t.rail,
+  address: t.address,
+});
+
+export async function partnerOf(ctx: RequestContext, slug: string): Promise<PartnerRow> {
+  return ctx.get(PARTNERS).require(rbacActor(ctx).tenantId, slug);
+}
+
+/** The card of a partner, read after a write so it shows the new version. */
+export async function termsCard(ctx: RequestContext, slug: string): Promise<TermsCardView> {
+  const p = await partnerOf(ctx, slug);
+  const terms = ctx.get(PARTNER_TERMS);
+  const [current, versions] = await Promise.all([terms.current(p), terms.history(p.id, VERSIONS_SHOWN)]);
+  return {
+    terms: termsView(current),
+    versions: versions.map(versionView),
+    rails: ctx
+      .get(PARTNER_RAILS)
+      .list()
+      .map((r) => ({ name: r.name, label: r.label, asset: r.asset })),
+  };
+}
+
+const slugInput = z.object({ slug: z.string().min(1).max(64) });
+
+export const getTerms = endpoint({
+  summary: 'The payout terms of a partner, their versions and the rails',
+  tags: ['console'],
+  input: slugInput,
+  output: termsCardSchema,
+  permission: 'partners.read',
+  handle: ({ input, ctx }) => termsCard(ctx, input.slug),
+});
+
+export const putTerms = endpoint({
+  summary: 'Change the payout terms of a partner from now on',
+  tags: ['console'],
+  input: slugInput.extend({
+    model: z.enum(PAYOUT_MODELS).optional(),
+    shareBp: z.number().int().optional(),
+    cpaRule: z.enum(CPA_RULES).optional(),
+    payoutDays: z.number().int().optional(),
+    cpaHoldDays: z.number().int().optional(),
+    minRequestMinor: z.number().int().nullable().optional(),
+    currency: z.string().length(3).optional(),
+    /** The price in minor units by goal number; 0 takes the price away. */
+    goalPrices: z.record(z.string(), z.number().int()).optional(),
+    reason: z.string().trim().max(500).optional(),
+  }),
+  output: termsCardSchema,
+  permission: 'partners.write',
+  async handle({ input, ctx }) {
+    const { slug, reason, ...fields } = input;
+    const patch = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined));
+    await ctx.get(PARTNER_TERMS).set(await partnerOf(ctx, slug), patch, rbacActor(ctx), reason ? { reason } : {});
+    return termsCard(ctx, slug);
+  },
+});

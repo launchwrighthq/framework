@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@launchwrighthq/api": "workspace:*",
+    "@launchwrighthq/approvals": "workspace:*",
     "@launchwrighthq/audit": "workspace:*",
     "@launchwrighthq/auth": "workspace:*",
     "@launchwrighthq/cache": "workspace:*",
@@ -26,14 +27,15 @@
     "@launchwrighthq/db": "workspace:*",
     "@launchwrighthq/http": "workspace:*",
     "@launchwrighthq/kernel": "workspace:*",
+    "@launchwrighthq/queue": "workspace:*",
     "@launchwrighthq/rbac": "workspace:*",
     "@launchwrighthq/referrals": "workspace:*",
     "drizzle-orm": "^0.45.4"
   },
   "devDependencies": {
+    "@launchwrighthq/audience": "workspace:*",
     "@launchwrighthq/config": "workspace:*",
     "@launchwrighthq/mail": "workspace:*",
-    "@launchwrighthq/queue": "workspace:*",
     "@launchwrighthq/secrets": "workspace:*",
     "@launchwrighthq/telegram": "workspace:*",
     "@launchwrighthq/testing": "workspace:*",
@@ -51,11 +53,15 @@
     "vitest": "^5.1.0"
   },
   "peerDependencies": {
+    "@launchwrighthq/audience": "workspace:*",
     "@launchwrighthq/telegram": "workspace:*",
     "@launchwrighthq/ui": "workspace:*",
     "react": "^19.0.0"
   },
   "peerDependenciesMeta": {
+    "@launchwrighthq/audience": {
+      "optional": true
+    },
     "@launchwrighthq/telegram": {
       "optional": true
     },
