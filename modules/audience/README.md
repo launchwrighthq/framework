@@ -8,7 +8,7 @@ user, counts active days, and serves the console endpoints of the Audience page.
 
 | Part | Exports |
 |---|---|
-| Classifier | `classifySource`, `SourceInput`, `SourceRule`, `SEARCH_ENGINES`, `SOCIAL_NETWORKS`, `PAID_CLICK_IDS` |
+| Classifier | `classifySource`, `SourceInput`, `SourceRule`, `SEARCH_ENGINES`, `SOCIAL_NETWORKS`, `PAID_CLICK_IDS`; token `AUDIENCE_SOURCES` (`SourceRuleRegistry`) |
 | Records | token `ACQUISITIONS` (`AcquisitionService`): `record`, `backfill`, `classify`, `first` |
 | Figures | token `AUDIENCE` (`AudienceService`): `options`, `acquisition`, `geo`, `devices`, `reach`, `languages`, `refreshSnapshots` |
 | Routes | `audienceConsole`: pass it to `consoleRoutes(app, { extensions: [audienceConsole] })` |
@@ -62,6 +62,11 @@ first touch. A referral with a string `inviterId` names an inviting user.
 
 A referrer under a host of `audience.ownHosts` counts as no referrer. `audience.searchEngines` and
 `audience.socialNetworks` add hosts per channel; a new channel joins its list.
+
+Another module adds a rule to the token `AUDIENCE_SOURCES` (`SourceRuleRegistry`), such as the
+Partner rule of `partners`. These rules run after the rules of `audience.sources`, in the order of
+registration, and before the framework rules. A second rule of one name throws
+`audience.source.duplicate`.
 
 ## Active days
 

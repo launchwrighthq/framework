@@ -17,14 +17,16 @@ import { SearchConsoleManager } from './services/seo-drivers.mts';
 import { SeoImport } from './services/seo-import.mts';
 import { secretReader } from './services/seo-secrets.mts';
 import { ACTIVE_EVENT, acquisitionsSource, activeDaysSource } from './services/stat-sources.mts';
+import { SourceRuleRegistry } from './services/source-rules.mts';
 import { audienceUserFilters } from './services/user-filters.mts';
-import { ACQUISITIONS, AUDIENCE, AUDIENCE_MODULES, SEARCH_CONSOLES, SEO } from './tokens.mts';
+import { ACQUISITIONS, AUDIENCE, AUDIENCE_MODULES, AUDIENCE_SOURCES, SEARCH_CONSOLES, SEO } from './tokens.mts';
 
 /** The listeners and the schedule of each app, released at the shutdown of that app. */
 const releases = new WeakMap<App, Array<() => void>>();
 
 /**
- * Registers the leaf `audience.read` and binds `ACQUISITIONS` and `AUDIENCE`. Boot binds
+ * Registers the leaf `audience.read` and binds `AUDIENCE_SOURCES` (unless an earlier provider
+ * bound it), `ACQUISITIONS` and `AUDIENCE`. Boot binds
  * `AUDIENCE_MODULES` (which of `notify`, `payments` and `telegram` is on), registers the rollup
  * sources `audience-acquisitions` and `audience-active-days` on `STATS`, defines the analytics
  * event `auth.user.active`, adds the `reach` and `telegram` filters to `USER_LIST_FILTERS`,
@@ -40,6 +42,8 @@ export const audienceProvider = provider({
   register(app) {
     app.get(PERMISSIONS).register(audiencePermissions);
     const cfg = app.get(CONFIG).section<AudienceConfig>('audience');
+    if (!app.has(AUDIENCE_SOURCES)) app.instance(AUDIENCE_SOURCES, new SourceRuleRegistry());
+    const registered = app.get(AUDIENCE_SOURCES);
     app.singleton(
       ACQUISITIONS,
       (c) =>
@@ -48,7 +52,9 @@ export const audienceProvider = provider({
           attachWindowMs: cfg.attachWindowMs,
           events: app.events,
           classify: {
-            rules: cfg.sources,
+            get rules() {
+              return [...cfg.sources, ...registered.list()];
+            },
             searchEngines: withExtraHosts(SEARCH_ENGINES, cfg.searchEngines),
             socialNetworks: withExtraHosts(SOCIAL_NETWORKS, cfg.socialNetworks),
             ownHosts: cfg.ownHosts,
