@@ -38,6 +38,8 @@ const GONE_REASONS = ['blocked', 'forbidden', 'not_found'];
  * - 429 with `parameters.retry_after` gives `{ retry: retry_after * 1000 }`.
  * - A blocked bot and a lost chat give `{ permanent, gone: true }`.
  * - `providerOptions.telegram` merges into the request body.
+ * - `data.sender` names a lease of the managed bot manager of `telegram`: the message goes out
+ *   through the bot of that lease, with a 429 pausing that bot. Without the module it fails.
  */
 export class TelegramChannel extends BaseDriver implements Channel {
   readonly config: TelegramChannelConfig;
@@ -66,6 +68,11 @@ export class TelegramChannel extends BaseDriver implements Channel {
       ...message.providerOptions?.telegram,
     } as Record<string, unknown> & { chat_id: number | string };
     const sender = this.sender();
+    const as = message.data?.['sender'];
+    if (typeof as === 'string') {
+      if (sender === undefined) return { permanent: 'telegram no_sender' };
+      return fromSender(await sender.deliverAs(as, 'sendMessage', body, { pause: 'bot' }));
+    }
     if (sender !== undefined) {
       const bot = { token: this.config.botToken, apiUrl: this.config.endpoint.replace(/\/+$/, ''), timeoutMs: this.config.timeoutMs };
       return fromSender(await sender.deliver(bot, 'sendMessage', body, { pause: message.bulk === true ? 'bot' : 'chat' }));

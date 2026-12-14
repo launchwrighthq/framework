@@ -30,6 +30,16 @@ export interface TelegramSenderBridge {
     params: Record<string, unknown> & { chat_id: number | string },
     opts?: { pause?: 'chat' | 'bot' },
   ): Promise<TelegramDelivery>;
+  /**
+   * Sends one Bot API call through the bot of a lease of the managed bot manager: the `sender` of a
+   * campaign row. Without the manager, the row fails with the reason `no_sender`.
+   */
+  deliverAs(
+    sender: string,
+    method: string,
+    params: Record<string, unknown> & { chat_id: number | string },
+    opts?: { pause?: 'chat' | 'bot' },
+  ): Promise<TelegramDelivery>;
 }
 
 /**
@@ -49,6 +59,10 @@ export async function telegramSenderBridge(app: Container): Promise<TelegramSend
         apis.set(key, api);
       }
       return app.get(tg.TELEGRAM_SENDER).deliver(api, method, params, opts.pause === undefined ? {} : { pause: opts.pause });
+    },
+    async deliverAs(sender, method, params, opts = {}) {
+      if (!app.has(tg.TELEGRAM_MANAGED)) return { status: 'permanent', reason: 'no_sender' };
+      return app.get(tg.TELEGRAM_MANAGED).deliver(sender, method, params, opts.pause === undefined ? {} : { pause: opts.pause });
     },
   };
 }
