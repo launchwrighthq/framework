@@ -348,9 +348,11 @@ fails the deploy with exit 1. `lw ops status edge build` writes the bundle only.
 
 ## Relaying Alert Mail {#relaying-alert-mail}
 
-Route an alert address, such as `alerts@alerts.podcasts.example.com`, to the Worker with Cloudflare
-Email Routing. The deploy does not make that rule. The Worker turns each mail into text, keeps each
-link, and posts it to the status app. The mail rules then set its severity.
+Set the alert address, such as `alerts@alerts.podcasts.example.com`, in `opsStatus.mail.address`.
+`lw ops status edge deploy` then writes the Cloudflare Email Routing rule that sends it to the
+Worker. Email Routing must be on for the zone, and the Cloudflare token needs Zone Read and Email
+Routing Rules Edit. The Worker turns each mail into text, keeps each link, and posts it to the
+status app. The mail rules then set its severity.
 
 When the status app does not answer, the Worker posts the mail straight to the home chat as
 `WARNING mail`. When Telegram fails too, the Worker rejects the mail, and the sender gets a bounce.

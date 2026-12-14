@@ -37,3 +37,13 @@ export function addEnvFile(text: string, file: string): string {
   const files = entries(text, open).entries.find((e) => e.key === 'files');
   return files === undefined ? insertEntry(text, open, 'files', listText) : prependToList(text, files, file);
 }
+
+/** The files of `env.files` in the config text, or the default when the config sets none. */
+export function envFilesOf(text: string): string[] {
+  const open = envObject(text);
+  const files = open === undefined ? undefined : entries(text, open).entries.find((e) => e.key === 'files');
+  if (files === undefined) return [...DEFAULT_FILES];
+  const value = new LiteralReader(text, files.valueStart, 'env.files').value();
+  if (!Array.isArray(value) || !value.every((f) => typeof f === 'string')) throw new CliError('launchwright.config.ts: env.files must be a list of strings');
+  return value;
+}

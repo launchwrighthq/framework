@@ -32,10 +32,15 @@ async function writeNew(root: string, file: string, text: string, out: Out): Pro
   return true;
 }
 
-/** The master env template of the project `env.toml`, secrets blank, in the L1 to L7 layout. */
-async function envTemplate(root: string): Promise<string> {
+/**
+ * The master env template of the env.toml `files` of the project (default the project `env.toml`),
+ * secrets blank, in the L1 to L7 layout. A listed file that does not exist is left out.
+ */
+async function envTemplate(root: string, files: string[] = ['env.toml']): Promise<string> {
+  const paths: string[] = [];
+  for (const f of files) if (await isFile(join(root, f))) paths.push(join(root, f));
   try {
-    return renderTemplate(await loadEnvRegistry([join(root, 'env.toml')]), { secretsBlank: true });
+    return renderTemplate(await loadEnvRegistry(paths.length > 0 ? paths : [join(root, 'env.toml')]), { secretsBlank: true });
   } catch (cause) {
     throw new CliError(`cannot write .env.example from env.toml: ${messageOf(cause)}`, { cause, exitCode: 1 });
   }
@@ -51,14 +56,14 @@ export async function writeEnvExample(root: string, out: Out): Promise<void> {
  * new modules. A file that does not open with the generated top block (`TEMPLATE_TOP`) belongs to
  * the project and stays as it is.
  */
-export async function updateEnvExample(root: string, out: Out): Promise<void> {
+export async function updateEnvExample(root: string, out: Out, files?: string[]): Promise<void> {
   const file = join(root, '.env.example');
   const current = (await isFile(file)) ? await readFile(file, 'utf8') : null;
   if (current !== null && !current.startsWith(TEMPLATE_TOP)) {
     out('kept     .env.example (the project wrote it; lw env template prints the keys of env.toml)');
     return;
   }
-  const text = await envTemplate(root);
+  const text = await envTemplate(root, files);
   if (current === text) return;
   await writeFile(file, text);
   out('updated  .env.example');

@@ -1,8 +1,9 @@
 // `lw ops status edge build|deploy` runs the edge build, which starts the esbuild binary.
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { EdgeManager, edgeConfig } from '@launchwrighthq/edge';
-import { FakeComputeDriver } from '@launchwrighthq/edge/testing';
+import { FakeComputeDriver, readReplayFile, replayFetch } from '@launchwrighthq/edge/testing';
 import type { Stamp } from '@launchwrighthq/kernel';
 import { tmpDir } from '@launchwrighthq/kernel/testing';
 import { describe, expect, it } from 'vitest';
@@ -14,6 +15,8 @@ const TARGETS = [
   { name: 'web-prod', url: 'https://web.example.test/', expect: 301, body: 'Moved' },
 ];
 const CONFIG = { stamp: STAMP, opsStatus: { chatId: -1002003004, appUrl: 'https://status.example.test/', uptime: { targets: TARGETS } } };
+const MAIL_CONFIG = { ...CONFIG, opsStatus: { ...CONFIG.opsStatus, mail: { address: 'alerts@example.test' } } };
+const CLOUDFLARE_REPLAY = fileURLToPath(new URL('../../../../fixtures/replay/status-edge/cloudflare.json', import.meta.url));
 const ENV = { STATUS_EDGE_SECRET: 'test-edge-secret-0123456789abcdef', STATUS_BOT_TOKEN: '123456:TEST-bot-token' };
 
 async function project(): Promise<string> {
@@ -80,6 +83,34 @@ describe('lw ops status edge', () => {
     const r = await run(['deploy'], { edge, envFileValues: { STATUS_BOT_TOKEN: ENV.STATUS_BOT_TOKEN } });
     expect({ code: r.code, err: r.err }).toEqual({ code: 1, err: ['lw ops status edge deploy: the env file has no value for STATUS_EDGE_SECRET; set each one with lw env set'] });
     expect(fake.deployed.size).toBe(0);
+  });
+
+  it('prints the Email Routing rule of opsStatus.mail.address in a dry run', async () => {
+    const r = await run(['deploy', '--dry-run'], { config: MAIL_CONFIG });
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('email rule to alerts@example.test -> worker shop-status');
+  });
+
+  it('deploys the Email Routing rule of opsStatus.mail.address with the Worker', async () => {
+    const fake = new FakeComputeDriver();
+    const edge = new EdgeManager(edgeConfig.parse({ capabilities: { compute: 'acme' } })).extend('compute', 'acme', () => fake);
+    const r = await run(['deploy'], { edge, config: MAIL_CONFIG });
+    expect({ code: r.code, out: r.out }).toEqual({ code: 0, out: ['deployed shop-status (1)', 'cron * * * * *', 'email handler', 'email rule to alerts@example.test -> worker shop-status: created'] });
+    expect(fake.deployed.get('shop-status')?.emailRoutes).toEqual(['alerts@example.test']);
+  });
+
+  it('fails with exit 1 and says so when Email Routing is off for the zone of the mail address', async () => {
+    const replay = replayFetch(readReplayFile(CLOUDFLARE_REPLAY).cases['deploy stops when Email Routing is off for the zone of the alert address'] ?? []);
+    const config = edgeConfig.parse({ capabilities: { compute: 'cloudflare' }, providers: { cloudflare: { apiToken: 'test-cloudflare-token', accountId: '01a7362d577a6c3019a474fd6f485823' } } });
+    const r = await run(['deploy'], { edge: new EdgeManager(config, undefined, { fetch: replay.fetch }), config: MAIL_CONFIG });
+    expect({ code: r.code, out: r.out, err: r.err }).toEqual({
+      code: 1,
+      out: [],
+      err: [
+        'lw ops status edge deploy: Email Routing is off for the Cloudflare zone example.test, so mail to alerts@example.test cannot reach the Worker. Turn on Email Routing for the zone in the Cloudflare dashboard, then deploy again.',
+      ],
+    });
+    replay.assertDone();
   });
 
   it('refuses a run without the status app URL', async () => {

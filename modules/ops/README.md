@@ -401,9 +401,13 @@ none.
 
 A deploy without a secret value exits 1 and names the keys. `--dry-run` and `build` print the
 bundle and its size, the triggers, the KV binding, the vars, each target, and each secret as `set`
-or `MISSING`, never a value. An environment that inherits its steps with `extends` gives only its
-own `health` URLs. The deploy does not make the Email Routing rule of the alert address: set it in
-Cloudflare.
+or `MISSING`, never a value. The `deploy` module reads `deploy/environments.toml`, so an
+environment with `extends` also gives the `health` URLs of the steps it inherits.
+
+With `opsStatus.mail.address` set, the deploy writes the Email Routing rule that sends the address
+to the Worker. It finds the zone of the address domain, then creates the rule, or updates the rule
+with a literal matcher on that address. `--dry-run` prints the rule. When Email Routing is off for
+the zone, the deploy exits 1. The Cloudflare token needs Zone Read and Email Routing Rules Edit.
 
 Each minute the Worker fetches every target with a 10 s timeout, then posts one batch to `POST
 /ops/status/uptime`. It signs each post with the `Lw-Signature` v2 scheme of `webhooks` through

@@ -1,5 +1,6 @@
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { assetKey, base64, CloudflareApi } from '../../services/cloudflare-api.mts';
+import { emailRoutes, writeEmailRoute } from '../../services/cloudflare-email-routing.mts';
 import { contentTypeOf, type StaticFile } from '../staticSite/contract.mts';
 import { EdgeBaseDriver, type EdgeDeps, keyName } from '../../services/driver.mts';
 import type { EdgeChange, EdgeState } from '../../services/state.mts';
@@ -21,7 +22,8 @@ interface NamespaceWire {
  * (`PUT /accounts/{account}/workers/scripts/{name}`, multipart). The desired state is the Worker
  * routes of the zone (`zoneId`): `route <pattern>` runs the script. Only the routes need the zone,
  * so a deploy without routes, such as one to `workers.dev`, runs without `zoneId`. A bundle with
- * `crons` sets the cron triggers of the script after the upload.
+ * `crons` sets the cron triggers of the script after the upload. A bundle with `emailRoutes` finds
+ * the zone of each address before the upload and writes its Email Routing rule after it.
  */
 export class CloudflareComputeDriver extends EdgeBaseDriver<ComputeSettings> implements ComputeDriver {
   private readonly api: CloudflareApi;
@@ -91,6 +93,7 @@ export class CloudflareComputeDriver extends EdgeBaseDriver<ComputeSettings> imp
   }
 
   async deploy(bundle: ComputeBundle): Promise<Deployment> {
+    const routes = bundle.emailRoutes === undefined ? [] : await emailRoutes(this.api, bundle.emailRoutes);
     const form = new FormData();
     const bindings: Array<Record<string, string>> = [
       ...Object.entries(bundle.vars ?? {}).map(([name, text]) => ({ type: 'plain_text', name, text })),
@@ -115,7 +118,14 @@ export class CloudflareComputeDriver extends EdgeBaseDriver<ComputeSettings> imp
       await this.api.call('PUT', `/accounts/${this.api.account()}/workers/scripts/${encodeURIComponent(bundle.name)}/schedules`, schedules);
     }
     const url = bundle.workersDev === undefined ? undefined : await this.workersDev(bundle.name, bundle.workersDev);
-    return { name: bundle.name, ...(out?.etag !== undefined ? { version: out.etag } : {}), ...(url !== undefined ? { url } : {}) };
+    const emailRules = [];
+    for (const route of routes) emailRules.push({ address: route.address, rule: await writeEmailRoute(this.api, route, bundle.name) });
+    return {
+      name: bundle.name,
+      ...(out?.etag !== undefined ? { version: out.etag } : {}),
+      ...(url !== undefined ? { url } : {}),
+      ...(bundle.emailRoutes !== undefined ? { emailRules } : {}),
+    };
   }
 
   /** The id of the Workers KV namespace `title`. Creates the namespace when the account has none of that title. */

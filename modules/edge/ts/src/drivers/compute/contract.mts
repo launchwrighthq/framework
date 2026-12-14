@@ -46,11 +46,16 @@ export interface ComputeBundle {
   crons?: readonly string[];
   /** Cloudflare only: Workers KV bindings, binding name to namespace title. The deploy creates a missing namespace. */
   kvNamespaces?: Readonly<Record<string, string>>;
+  /**
+   * Cloudflare only: the mail addresses that Email Routing sends to the script. The deploy creates
+   * or updates one rule per address, and fails before the upload when Email Routing is off.
+   */
+  emailRoutes?: readonly string[];
 }
 
 /** Throws `edge.compute.assets` for a bundle with Cloudflare-only parts on another provider. */
 export function refuseWorkerParts(provider: string, bundle: ComputeBundle): void {
-  const parts = (['assets', 'assetsConfig', 'vars', 'secrets', 'workersDev', 'crons', 'kvNamespaces'] as const).filter((k) => bundle[k] !== undefined);
+  const parts = (['assets', 'assetsConfig', 'vars', 'secrets', 'workersDev', 'crons', 'kvNamespaces', 'emailRoutes'] as const).filter((k) => bundle[k] !== undefined);
   if (parts.length > 0) {
     throw new LaunchwrightError('edge.compute.assets', `The ${provider} compute driver has no ${parts.join(', ')}. Only the cloudflare driver deploys them.`, {
       context: { provider, parts },
@@ -64,6 +69,8 @@ export interface Deployment {
   version?: string;
   /** The public URL of the script, when the deploy turned one on (`workersDev`). */
   url?: string;
+  /** Cloudflare only: what the deploy did to the Email Routing rule of each address of `emailRoutes`. */
+  emailRules?: Array<{ address: string; rule: 'created' | 'updated' | 'unchanged' }>;
 }
 
 /** Runs the edge app on the provider's compute. */

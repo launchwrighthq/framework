@@ -89,7 +89,7 @@ pointerFiles = [ "*.md" ]
 
 [env]
 master = ".env.example"
-declarations = [ "env.toml" ]
+declarations = [ "apps/status/env.toml", "env.toml" ]
 
 [deploy]
 records = "deploy/releases"
@@ -101,6 +101,9 @@ jobPrefix = ""
 
 [deploy.environments.test.match]
 runName = "deploy test"
+
+[deploy.environments.status.match]
+runName = "deploy status"
 
 [deploy.phases]
 noop = [ "migrate" ]
@@ -114,5 +117,9 @@ apply = "nodes"
 apply = "nodes"
 
 [deploy.targets.test]
+read = "lw"
+lw = "npx lw"
+
+[deploy.targets.status]
 read = "lw"
 lw = "npx lw"

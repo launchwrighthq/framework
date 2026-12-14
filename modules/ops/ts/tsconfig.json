@@ -3,6 +3,7 @@
   "include": ["src/**/*.mts", "tests/**/*.mts"],
   "references": [
     { "path": "../../db/ts" },
+    { "path": "../../deploy/ts" },
     { "path": "../../edge/ts" },
     { "path": "../../gpu/ts" },
     { "path": "../../http/ts" },

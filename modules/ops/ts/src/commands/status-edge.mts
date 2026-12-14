@@ -3,7 +3,7 @@
 import { readFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildEdgeApp, type ComputeBundle, configStamp, type EdgeBuildResult, type EdgeManager, stampVars, triggerLines } from '@launchwrighthq/edge';
+import { buildEdgeApp, type ComputeBundle, configStamp, type Deployment, type EdgeBuildResult, type EdgeManager, stampVars, triggerLines } from '@launchwrighthq/edge';
 import { LaunchwrightError, type Stamp, z } from '@launchwrighthq/kernel';
 import { parseCommandArgs, UsageError } from '@launchwrighthq/kernel/args';
 import { STATUS_EDGE_ENV } from '../status/services/edge-worker.mts';
@@ -40,6 +40,8 @@ interface Settings {
   name: string;
   appUrl: string;
   targets: EdgeTarget[];
+  /** `opsStatus.mail.address`: the alert address that Email Routing sends to the Worker. */
+  mailAddress: string | undefined;
 }
 
 function record(v: unknown): Record<string, unknown> {
@@ -80,7 +82,9 @@ async function settings(values: Record<string, string | undefined>, opts: Status
   // The health URL of each deploy environment joins as `<app>-<env>`; a config target of the same name or URL wins.
   const deployRoot = record(opts.config?.deploy).root;
   const deployed = await deployHealthTargets(opts.cwd ?? '.', typeof deployRoot === 'string' ? deployRoot : '.');
-  return { name, appUrl: appUrl.replace(/\/+$/, ''), targets: mergeTargets(configTargets(status), deployed) };
+  const mail = z.looseObject({ address: z.email().optional() }).safeParse(record(status.mail));
+  if (!mail.success) throw new UsageError('opsStatus.mail.address must be a mail address');
+  return { name, appUrl: appUrl.replace(/\/+$/, ''), targets: mergeTargets(configTargets(status), deployed), mailAddress: mail.data.address };
 }
 
 /** The Worker secrets from the env file. The home chat falls back to `opsStatus.chatId`. */
@@ -103,11 +107,17 @@ function bundleOf(s: Settings, built: EdgeBuildResult, code: string, stamp: Stam
     secrets: secretValues,
     crons: built.triggers.crons,
     kvNamespaces: { [STATUS_EDGE_ENV.kv]: `${s.name}-kv` },
+    ...(s.mailAddress !== undefined ? { emailRoutes: [s.mailAddress] } : {}),
     ...(workersDev ? { workersDev: true } : {}),
   };
 }
 
-/** The dry run lines: the bundle, its triggers, the bindings, the targets, and each secret as set or missing. */
+/** The Email Routing rule of each address of the bundle. */
+function emailRuleLines(bundle: ComputeBundle): string[] {
+  return (bundle.emailRoutes ?? []).map((address) => `email rule to ${address} -> worker ${bundle.name}`);
+}
+
+/** The dry run lines: the bundle, its triggers, the bindings, the targets, the mail rule, and each secret as set or missing. */
 function planLines(s: Settings, bundle: ComputeBundle, built: EdgeBuildResult, missing: string[]): string[] {
   return [
     `worker ${bundle.name}`,
@@ -117,11 +127,12 @@ function planLines(s: Settings, bundle: ComputeBundle, built: EdgeBuildResult, m
     `var ${STATUS_EDGE_ENV.appUrl} ${s.appUrl}`,
     `var ${STATUS_EDGE_ENV.targets}: ${s.targets.length} targets`,
     ...s.targets.map((t) => `  target ${t.name} ${t.url} expect ${t.expect}`),
+    ...emailRuleLines(bundle),
     ...SECRET_KEYS.map((k) => `secret ${k} ${missing.includes(k) ? 'MISSING' : 'set'}`),
   ];
 }
 
-/** `lw ops status edge build|deploy`. Exit 0 on success; a missing secret fails the deploy with exit 1. */
+/** `lw ops status edge build|deploy`. Exit 0 on success; a missing secret, or Email Routing off for the zone of the mail address, fails the deploy with exit 1. */
 export async function statusEdge(args: string[], opts: StatusEdgeOptions): Promise<number> {
   const [sub, ...rest] = args;
   if (sub !== 'build' && sub !== 'deploy') throw new UsageError(sub === undefined ? 'status edge needs build or deploy' : `unknown status edge subcommand ${sub}`);
@@ -143,9 +154,17 @@ export async function statusEdge(args: string[], opts: StatusEdgeOptions): Promi
     return 1;
   }
   if (opts.edge === undefined) throw new LaunchwrightError('ops.status.edge.app', 'lw ops status edge deploy needs the edge module in the project. Run lw add edge and set its Cloudflare account.');
-  const d = await opts.edge.capability('compute', parsed.values.provider).deploy(bundle);
+  let d: Deployment;
+  try {
+    d = await opts.edge.capability('compute', parsed.values.provider).deploy(bundle);
+  } catch (err) {
+    if (!(err instanceof LaunchwrightError) || err.code !== 'edge.compute.emailRouting') throw err;
+    opts.err(`lw ops status edge deploy: ${err.message}`);
+    return 1;
+  }
   opts.out(`deployed ${d.name}${d.version !== undefined ? ` (${d.version})` : ''}`);
   for (const line of triggerLines(built.triggers)) opts.out(line);
+  for (const r of d.emailRules ?? []) opts.out(`email rule to ${r.address} -> worker ${d.name}: ${r.rule}`);
   if (d.url !== undefined) opts.out(`url ${d.url}`);
   return 0;
 }

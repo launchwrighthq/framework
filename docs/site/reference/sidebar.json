@@ -432,6 +432,10 @@
         "link": "/reference/drivers/ops-cost"
       },
       {
+        "text": "ops inbox",
+        "link": "/reference/drivers/ops-inbox"
+      },
+      {
         "text": "ops status",
         "link": "/reference/drivers/ops-status"
       },

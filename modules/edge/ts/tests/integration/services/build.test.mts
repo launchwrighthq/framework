@@ -173,6 +173,19 @@ describe('buildEdgeApp', () => {
     const out = await buildEdgeApp({ entry: ENTRY, target: 'workers', outfile: join(dir, 'w.mjs') });
     expect(out.triggers).toEqual({ crons: [], email: false });
   });
+
+  it('builds an app that cannot load in Node when it has no Worker handlers', async () => {
+    const dir = await tmpDir();
+    const out = await buildEdgeApp({ entry: join(APP_DIR, 'workers-only-app.mts'), target: 'workers', outfile: join(dir, 'w.mjs') });
+    expect(out.triggers).toEqual({ crons: [], email: false });
+    expect(readFileSync(out.outfile, 'utf8')).toContain('caches.default');
+  });
+
+  it('refuses an app with Worker handlers that cannot load in Node, naming the entry', async () => {
+    const dir = await tmpDir();
+    const err = await buildEdgeApp({ entry: join(APP_DIR, 'workers-only-worker-app.mts'), target: 'workers', outfile: join(dir, 'w.mjs') }).catch((e: unknown) => e);
+    expect(err).toMatchObject({ code: 'edge.build.triggers', context: { entry: join(APP_DIR, 'workers-only-worker-app.mts') } });
+  });
 });
 
 describe('the edge app with Worker handlers', () => {

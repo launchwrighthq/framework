@@ -19,8 +19,8 @@ const LLM_TEST_ENV = { LLM_FAKE_DRIVER: 'fake', LLM_FAKE_DEFAULT_MODEL: 'fake-1'
 /** The fake proxy profile and the task `demo`, as env keys. Env keys of the same name win. */
 const PROXY_TEST_ENV = { PROXY_FAKE_DRIVER: 'fake', PROXY_TASK_DEMO: 'fake' };
 
-/** The fake home chat of the status app. Env `STATUS_HOME_CHAT_ID` wins. */
-const STATUS_TEST_ENV = { STATUS_HOME_CHAT_ID: '-1001234567890' };
+/** The fake home chat and public URL of the status app. Env keys of the same name win. */
+const STATUS_TEST_ENV = { STATUS_HOME_CHAT_ID: '-1001234567890', STATUS_APP_URL: 'https://status.playground.test' };
 
 /**
  * The playground: every merged module, with fake or local drivers, so its gate needs no
@@ -148,6 +148,7 @@ export default defineConfig({
   },
   tables: { audit: { log: 'audit_events' } },
   // The status app of apps/status: the home chat, the owners and its URL come from the keys of apps/status/env.toml.
+  // Its Worker key and Alertmanager token turn on the inbound routes, and the URL adds the status receiver of lw monitoring render.
   opsStatus: statusAppConfig({ ...STATUS_TEST_ENV, ...process.env }),
   locales: { default: 'en', supported: ['en', 'ru', 'pt-BR'] },
 });

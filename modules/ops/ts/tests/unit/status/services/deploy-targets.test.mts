@@ -13,6 +13,12 @@ health = ["https://api.acme.test/health", "https://acme.test/health"]
 
 [environments.staging]
 targets = ["stage"]
+
+[[environments.staging.steps]]
+kind = "release"
+
+[environments.eu-west]
+extends = "production"
 `;
 
 const TARGETS = `project = "acme"
@@ -23,7 +29,7 @@ app = "web"
 `;
 
 describe('deployHealthTargets', () => {
-  it('names each verify health URL <app>-<env> and reads none without the files', async () => {
+  it('names each verify health URL <app>-<env>, inherited ones included, and reads none without the files', async () => {
     const root = await tmpDir();
     expect(await deployHealthTargets(root)).toEqual([]);
     await mkdir(join(root, 'deploy'));
@@ -32,7 +38,16 @@ describe('deployHealthTargets', () => {
     expect(await deployHealthTargets(root)).toEqual([
       { name: 'web-production', url: 'https://api.acme.test/health', expect: 200 },
       { name: 'web-production-2', url: 'https://acme.test/health', expect: 200 },
+      { name: 'web-eu-west', url: 'https://api.acme.test/health', expect: 200 },
+      { name: 'web-eu-west-2', url: 'https://acme.test/health', expect: 200 },
     ]);
+  });
+
+  it('throws the deploy error for an environments file that the deploy module refuses', async () => {
+    const root = await tmpDir();
+    await mkdir(join(root, 'deploy'));
+    await writeFile(join(root, 'deploy/environments.toml'), '[environments.production]\nextends = "nowhere"\n');
+    await expect(deployHealthTargets(root)).rejects.toMatchObject({ code: 'deploy.environments.invalid' });
   });
 });
 

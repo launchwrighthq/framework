@@ -37,7 +37,7 @@ Edge capability drivers for Cloudflare, Fastly and Bunny, desired state with pla
 | Name | Type | Required | Secret | Apps | Summary |
 |---|---|---|---|---|---|
 | `BUNNY_API_KEY` | string | no | yes | api | bunny.net account API key (edge and ops drivers) |
-| `CLOUDFLARE_API_TOKEN` | string | no | yes | api | Cloudflare API token (edge and ops drivers) |
+| `CLOUDFLARE_API_TOKEN` | string | no | yes | api, status | Cloudflare API token (edge and ops drivers) |
 | `CLOUDFLARE_ZONE_ID` | string | no | no | api | Cloudflare zone id of the edge zone |
 | `FASTLY_API_TOKEN` | string | no | yes | api | Fastly API token of the fastly edge drivers |
 | `FASTLY_OBJECT_STORAGE_ACCESS_KEY_ID` | string | no | yes | api | Fastly Object Storage access key id |

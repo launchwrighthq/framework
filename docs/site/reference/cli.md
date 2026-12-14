@@ -13,7 +13,7 @@ The commands of the `lw` CLI, grouped by module.
 | `lw check` | Check that each project file sits in its folder with its suffix and shape, the domain module rules, and that every version copy equals VERSION |
 | `lw completion install` | Write the shell completion script where the shell loads it |
 | `lw completion print` | Print the shell completion script |
-| `lw doctor` | Show tool versions and the project root; check the land flow, Codex hook trust, stray state files, the .devbox.env mode and package auth |
+| `lw doctor` | Show tool versions and the project root; check the land flow, Codex hook trust, stray state files, the .devbox.env mode, package auth and where the status app runs |
 | `lw install` | Install the packages of the project; with LW_FRAMEWORK_DIR=&lt;framework checkout>, link the framework packages to it |
 | `lw make:command` | Write &lt;node app>/src/commands/&lt;name>.command.mts, run as lw &lt;name>, or into the module of --domain |
 | `lw make:domain` | Write a domain module: domain.toml, the entry file and services/ in &lt;node app>/src/modules/&lt;name>/, or in the host of --host |
@@ -23,6 +23,7 @@ The commands of the `lw` CLI, grouped by module.
 | `lw make:job` | Write &lt;node app>/src/jobs/&lt;name>.job.mts with a default job() export, or into the module of --domain |
 | `lw make:module` | Write a new module under modules/: manifest, README, package, config, provider, and its test through make:test |
 | `lw make:page` | Write &lt;web app client>/src/pages/&lt;path>.page.tsx, or a console page with --console |
+| `lw make:status-probe` | Write &lt;status app>/src/status/&lt;name>.probe.mts, a unit test that runs the ops status contract suite on it, and fixtures/&lt;name>/answers.json |
 | `lw make:table` | Write packages/db/src/schema/&lt;area>.mts with one product table |
 | `lw module check` | Check that each module follows the module anatomy (spec 2.24) |
 | `lw new` | Create a project: the skeleton, the picked modules with their stubs, config and env.toml |

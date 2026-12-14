@@ -7,7 +7,6 @@ import { fakeClock } from '@launchwrighthq/kernel/testing';
 import { lwSignature } from '@launchwrighthq/webhooks';
 import { describe, expect, it } from 'vitest';
 import { createStatusWorker, readWorkerEnv } from '../../../../src/status/services/edge-worker.mts';
-import { MAIL_REJECT_REASON } from '../../../../src/status/services/edge-mail.mts';
 import { WATCH_KEY } from '../../../../src/status/services/edge-watch.mts';
 import { MAIL_PATH, mailPostSchema, UPTIME_PATH, uptimeBatchSchema } from '../../../../src/status/services/wire.mts';
 
@@ -192,11 +191,11 @@ describe('the status Worker email handler', () => {
     expect(rejects).toEqual([]);
   });
 
-  it('rejects the mail so the sender keeps it when the status app and Telegram are both down', async () => {
+  it('bounces the mail with a reason that says it did not arrive when the status app and Telegram are both down', async () => {
     const t = setup({ appUp: false, telegramUp: false });
     const rejects: string[] = [];
     await t.worker.email(rawMessage(eml, rejects), t.env);
-    expect(rejects).toEqual([MAIL_REJECT_REASON]);
+    expect(rejects).toEqual(['This alert did not reach the status app or Telegram. The alert relay did not keep it.']);
   });
 
   it('cuts the subject to 300 and the text to 1500 characters', async () => {

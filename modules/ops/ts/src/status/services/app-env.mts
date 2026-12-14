@@ -6,8 +6,10 @@ export const STATUS_APP_KEYS = { chatId: 'STATUS_HOME_CHAT_ID', owners: 'STATUS_
 
 /**
  * `opsStatus` from `env`: the home chat, the owners (Telegram user ids, comma separated), the
- * public URL, and the bot token and the edge key as references into the secrets store. A missing
- * home chat stays empty, so the status app fails boot with the key named.
+ * public URL, and the bot token, the edge key and the Alertmanager token as references into the
+ * secrets store. The edge key and the token turn on the Worker and Alertmanager routes. With the
+ * public URL, `lw monitoring render` adds the status receiver. A missing home chat stays empty, so
+ * the status app fails boot with the key named.
  */
 export function statusAppConfig(env: Readonly<Record<string, string | undefined>>): Record<string, unknown> {
   const owners = (env[STATUS_APP_KEYS.owners] ?? '')
@@ -20,6 +22,7 @@ export function statusAppConfig(env: Readonly<Record<string, string | undefined>
     chatId: env[STATUS_APP_KEYS.chatId] ?? '',
     botToken: { secret: 'STATUS_BOT_TOKEN' },
     edge: { secret: { secret: 'STATUS_EDGE_SECRET' } },
+    alertmanager: { token: { secret: 'STATUS_ALERTMANAGER_TOKEN' } },
     ...(owners.length > 0 ? { owners } : {}),
     ...(appUrl === undefined || appUrl === '' ? {} : { appUrl }),
   };

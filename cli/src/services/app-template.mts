@@ -6,12 +6,13 @@ import { addConfigApp, appEntryText } from '../config-apps.mts';
 import { addConfigImports, configModules, insertEntry, rootObject } from '../config-edit.mts';
 import { rootEntry } from '../config-literal.mts';
 import { isDir } from '../files.mts';
+import { updateEnvExample } from '../generate.mts';
 import { PROJECT_MARKER } from '../project.mts';
 import { CliError } from '../registry.mts';
 import { copyTree, projectVersion } from '../scaffold.mts';
 import { addNpmWorkspace, appPath, presentDefaultApps } from './add-app.mts';
 import { addAppTarget } from './deploy-target-add.mts';
-import { addEnvFile } from './env-files-edit.mts';
+import { addEnvFile, envFilesOf } from './env-files-edit.mts';
 
 /** What a template adds to the project config besides the app entry. */
 interface AppTemplate {
@@ -73,6 +74,7 @@ export async function addTemplateApp(root: string, opts: TemplateAppOptions): Pr
   for (const s of await copyTree(from, join(root, path), values)) opts.out(`wrote    ${path}/${s.file}`);
   await writeFile(configFile, next);
   opts.out(`added    apps.${opts.name} (template ${opts.template}) to ${PROJECT_MARKER}, and ${path}/env.toml to env.files`);
+  await updateEnvExample(root, opts.out, envFilesOf(next));
   await addNpmWorkspace(root, path, opts.out);
   await addAppTarget(root, opts.name, opts.out);
   opts.out(`next     lw apps contract, then set the keys of ${path}/env.toml in the env file of each environment with lw env set`);

@@ -64,3 +64,41 @@ describe('CloudflareComputeDriver cron triggers and KV bindings', () => {
     replay.assertDone();
   });
 });
+
+describe('CloudflareComputeDriver Email Routing rules', () => {
+  function routing(caseName: string) {
+    const file = readReplayFile(recorded('cloudflare', 'compute-email-routing'));
+    const replay = replayFetch(file.cases[caseName] ?? [], caseName);
+    const factory = cloudflareDrivers.compute;
+    if (factory === undefined) throw new Error('cloudflare has no compute driver');
+    return { d: factory(NO_ZONE, { fetch: replay.fetch }) as ComputeDriver, replay };
+  }
+
+  it('finds the zone of a subdomain address and creates the rule after the upload', async () => {
+    const { d, replay } = routing('deploy finds the zone of a subdomain address, uploads the script and creates the rule');
+    const out = await d.deploy({ ...BUNDLE, emailRoutes: ['alerts@alerts.example.test'] });
+    expect(out.emailRules).toEqual([{ address: 'alerts@alerts.example.test', rule: 'created' }]);
+    replay.assertDone();
+  });
+
+  it('updates the rule of an address that another action takes', async () => {
+    const { d, replay } = routing('deploy updates the rule of the address that forwards it elsewhere');
+    expect((await d.deploy({ ...BUNDLE, emailRoutes: ['alerts@example.test'] })).emailRules).toEqual([{ address: 'alerts@example.test', rule: 'updated' }]);
+    replay.assertDone();
+  });
+
+  it('writes nothing when the rule already sends the address to the script', async () => {
+    const { d, replay } = routing('deploy leaves a rule that already sends the address to the script');
+    expect((await d.deploy({ ...BUNDLE, emailRoutes: ['alerts@example.test'] })).emailRules).toEqual([{ address: 'alerts@example.test', rule: 'unchanged' }]);
+    replay.assertDone();
+  });
+
+  it('stops before the upload when Email Routing is off for the zone', async () => {
+    const { d, replay } = routing('deploy stops before the upload when Email Routing is off');
+    await expect(d.deploy({ ...BUNDLE, emailRoutes: ['alerts@example.test'] })).rejects.toMatchObject({
+      code: 'edge.compute.emailRouting',
+      context: { address: 'alerts@example.test', zone: 'example.test', status: 'unconfigured' },
+    });
+    replay.assertDone();
+  });
+});

@@ -10,8 +10,8 @@ import { MAIL_PATH, type MailPost } from './wire.mts';
 
 const SUBJECT_MAX = 300;
 const TEXT_MAX = 1500;
-/** The SMTP reason when the app and Telegram both fail. */
-export const MAIL_REJECT_REASON = 'The alert relay cannot take this mail now. Send it again later.';
+/** The SMTP reason when the app and Telegram both fail. Email Routing bounces the mail for good, so it promises no retry. */
+const MAIL_REJECT_REASON = 'This alert did not reach the status app or Telegram. The alert relay did not keep it.';
 
 /** The ISO time of a `Date` header, or of `fallback` when it has none or it does not parse. */
 function isoDate(value: string | undefined, fallback: number): string {

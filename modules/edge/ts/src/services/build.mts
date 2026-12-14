@@ -6,9 +6,9 @@
 // none, Workers and Bunny have only a part), so the build replaces each Node-only import of the
 // framework with a small shim. A shim that is called at run time throws `edge.runtime.unavailable`.
 //
-// Before the bundle, the build bundles the app module alone and imports it in Node, to read the
-// Worker handlers (`scheduled`, `email`) of the app. So the module code of the app runs once at
-// build time, without the stamp of the build.
+// Before the bundle, the build bundles the app module alone. When that bundle calls a Worker
+// handler setter (`scheduled`, `email`), the build imports it in Node to read the handlers. So the
+// module code of such an app runs once at build time, without the stamp of the build.
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
@@ -221,14 +221,22 @@ async function runBuild(options: BuildOptions & { write: false; metafile: true }
 }
 
 /**
- * The Worker handlers of the app module: a bundle of the app alone, imported in Node. Throws
- * `edge.build.handlers` for a handler that the target cannot run, and `edge.build.triggers` when
- * the app module fails to load.
+ * A call of the `scheduled` setter, or of the `email` setter with a handler, in the unminified
+ * bundle. The setter definitions assign and never call, and `z.email()` of a schema has no handler.
+ */
+const HANDLER_CALL = /\.scheduled\(|\.email\(\s*(?:async\b|function\b|\(|[A-Za-z_$][\w$]*\s*\))/;
+
+/**
+ * The Worker handlers of the app module. An app whose bundle calls no handler setter has none, and
+ * its module does not run at build time: it may use an API that only the edge runtime has. Else
+ * the build imports a bundle of the app alone in Node. Throws `edge.build.handlers` for a handler
+ * that the target cannot run, and `edge.build.triggers` when the app module fails to load.
  */
 async function readTriggers(entry: string, opts: EdgeBuildOptions): Promise<WorkerTriggers> {
   const result = await runBuild({ ...bundleOptions(`import app from ${JSON.stringify(entry)};\nexport default app;\n`, entry, opts, undefined), minify: false }, opts);
   const code = result.outputFiles[0]?.contents;
   if (code === undefined) throw new LaunchwrightError('edge.build.failed', `The ${opts.target} build of ${opts.entry} wrote no file`);
+  if (!HANDLER_CALL.test(new TextDecoder().decode(code))) return { crons: [], email: false };
   const dir = await mkdtemp(join(tmpdir(), 'lw-edge-triggers-'));
   let app: unknown;
   try {

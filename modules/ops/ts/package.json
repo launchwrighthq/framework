@@ -29,6 +29,7 @@
     "postal-mime": "^4.2.1"
   },
   "devDependencies": {
+    "@launchwrighthq/deploy": "workspace:*",
     "@launchwrighthq/gpu": "workspace:*",
     "@launchwrighthq/observe": "workspace:*",
     "@launchwrighthq/telegram": "workspace:*",
@@ -38,12 +39,16 @@
     "vitest": "^5.1.0"
   },
   "peerDependencies": {
+    "@launchwrighthq/deploy": "workspace:*",
     "@launchwrighthq/gpu": "workspace:*",
     "@launchwrighthq/observe": "workspace:*",
     "@launchwrighthq/telegram": "workspace:*",
     "@launchwrighthq/webhooks": "workspace:*"
   },
   "peerDependenciesMeta": {
+    "@launchwrighthq/deploy": {
+      "optional": true
+    },
     "@launchwrighthq/gpu": {
       "optional": true
     },
