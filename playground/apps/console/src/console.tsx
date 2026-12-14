@@ -8,7 +8,7 @@ import { AUDIENCE_PAGES } from '@launchwrighthq/audience/console/react';
 import { broadcastsPages } from '@launchwrighthq/broadcasts/console/react';
 import { type AudienceCardDef, consoleRedirects, genericPages, type PageEntry, type UserTabDef, type WidgetDef } from '@launchwrighthq/console/react';
 import { modalsPages, modalsUserTabs } from '@launchwrighthq/modals/console/react';
-import { PARTNERS_PAGES, partnerUserTab } from '@launchwrighthq/partners/console/react';
+import { PARTNERS_PAGES, PARTNERS_WIDGETS, partnerUserTab } from '@launchwrighthq/partners/console/react';
 import { REFERRALS_PAGES } from '@launchwrighthq/referrals/console/react';
 import { pages as discovered } from 'virtual:lw-console-pages';
 import { noteSharesCard } from './components/note-shares-card.tsx';
@@ -25,4 +25,4 @@ export const consoleUserTabs: readonly UserTabDef[] = [...modalsUserTabs, partne
 
 export const consoleAudienceCards: readonly AudienceCardDef[] = [noteSharesCard];
 
-export const consoleWidgets: readonly WidgetDef[] = [noteSharesWidget];
+export const consoleWidgets: readonly WidgetDef[] = [noteSharesWidget, ...PARTNERS_WIDGETS];
