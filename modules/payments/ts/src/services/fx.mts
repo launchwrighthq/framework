@@ -3,7 +3,7 @@
 // one. A currency without a stored rate on or before the day is refused, never taken as 1:1.
 import type { Db } from '@launchwrighthq/db';
 import { type Clock, LaunchwrightError, type Logger, messageOf, systemClock } from '@launchwrighthq/kernel';
-import { and, desc, eq, lte, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 import { FX_DAY, type FxQuote, type FxQuoted, type FxSource, fxDay, positiveDecimal } from '../drivers/fx/contract.mts';
 import { fxRates } from '../schema.mts';
 import { usdMinorAt, usdPerUnit } from './fx-convert.mts';
@@ -129,6 +129,29 @@ export class FxService {
     return this.fill('history', codes, { from, to }, (source, asked) => source.history(asked, from, to), (source) => source.supports('history'));
   }
 
+  /**
+   * `backfill` of the days from `from` to `to` that have no stored rate. It asks only for the codes
+   * with such a day, over the span from their first to their last such day, and asks nothing when
+   * every day has a rate. A day that no source prices stays without a rate, so `rateOn` takes the
+   * nearest earlier day.
+   */
+  async backfillGaps(currencies: readonly string[], from: string, to: string): Promise<FxFillSummary> {
+    checkDay(from);
+    checkDay(to);
+    if (from > to) throw new LaunchwrightError('payments.fx.day', `The range ${from} to ${to} ends before it starts.`, { context: { from, to } });
+    const codes = [...new Set(currencies.map((c) => fxCurrency(c).code).filter((c) => c !== FX_BASE))];
+    if (codes.length === 0) return { written: 0, sources: [], missing: [] };
+    const rows = await this.deps.db
+      .select({ currency: fxRates.currency, day: fxRates.day })
+      .from(fxRates)
+      .where(and(inArray(fxRates.currency, codes), gte(fxRates.day, from), lte(fxRates.day, to)));
+    const stored = new Set(rows.map((r) => `${r.currency}:${r.day}`));
+    const gaps = daysOf(from, to).flatMap((day) => codes.filter((code) => !stored.has(`${code}:${day}`)).map((code) => ({ code, day })));
+    if (gaps.length === 0) return { written: 0, sources: [], missing: [] };
+    const days = gaps.map((g) => g.day).sort();
+    return this.backfill([...new Set(gaps.map((g) => g.code))], days[0] as string, days.at(-1) as string);
+  }
+
   private async fill(
     op: 'latest' | 'history',
     wanted: readonly string[],
@@ -180,6 +203,13 @@ function usableQuotes(quotes: FxQuote[], asked: readonly string[], range: { from
     if (asked.includes(q.currency) && FX_DAY.test(q.day) && q.day >= range.from && q.day <= range.to && positiveDecimal(q.value)) byKey.set(`${q.currency}:${q.day}`, q);
   }
   return [...byKey.values()];
+}
+
+/** Every UTC day from `from` through `to`, both included. */
+function daysOf(from: string, to: string): string[] {
+  const out: string[] = [];
+  for (let t = Date.parse(`${from}T00:00:00Z`); t <= Date.parse(`${to}T00:00:00Z`); t += 86_400_000) out.push(fxDay(new Date(t)));
+  return out;
 }
 
 /** Throws `payments.fx.day` unless `day` is a real calendar day, `YYYY-MM-DD`. */

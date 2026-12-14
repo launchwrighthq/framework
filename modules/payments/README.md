@@ -16,7 +16,7 @@ The module is TS only.
 | Entitlements | token `ENTITLEMENTS`, `EntitlementService`: `grant`, `revoke`, `has(subject, feature)`, `list(subject)` |
 | Drivers | token `PAYMENT_DRIVERS`, `PaymentManager`, `PaymentDriver`, `StripePaymentDriver`, `WhopPaymentDriver`, `RelayPaymentDriver`, `TelegramStarsPaymentDriver`, `AppStorePaymentDriver`, `GooglePlayPaymentDriver`, `FakePaymentDriver` |
 | Chain readers | token `CHAIN_READER`, `ChainReader`, `EvmRpcChainReader`, `FakeChainReader` |
-| Exchange rates | token `FX`, `FxService`: `rateOn`, `convert`, `refresh`, `backfill`; token `FX_SOURCES`, `FxSourceManager`, `FxSource`, `FrankfurterFxSource`, `OpenErApiFxSource`, `CoingeckoFxSource`, `BinanceFxSource`, `FakeFxSource`; `FX_CURRENCIES`, `fxCurrency`, `findFxCurrency`, `FX_BASE`. See "Exchange rates". |
+| Exchange rates | token `FX`, `FxService`: `rateOn`, `convert`, `refresh`, `backfill`, `backfillGaps`; token `FX_SOURCES`, `FxSourceManager`, `FxSource`, `FrankfurterFxSource`, `OpenErApiFxSource`, `CoingeckoFxSource`, `BinanceFxSource`, `FakeFxSource`; `FX_CURRENCIES`, `fxCurrency`, `findFxCurrency`, `FX_BASE`. See "Exchange rates". |
 | State changes | `transition`, `canTransition`, `ORDER_TRANSITIONS`, `PAYMENT_TRANSITIONS` |
 | Money | `Money` (`{ currency, minor: bigint }`), `money`, `toMinor`, `toMajor`, `currencyDecimals`, `moneyJson` |
 | Routes | `paymentsRoutes` (default export of `routes.mts`), `webhookRoutes(bodyLimit)`, `receiveWebhook` |
@@ -316,6 +316,7 @@ payments: { fx: { sources: ['frankfurter', 'open-er-api', 'coingecko', 'binance'
 | `convert(amountMinor, currency, day, { tx }?)` | `{ usdMinor, rate }`: the amount in USD cents, rounded once, half away from zero, with exact decimals. `amountMinor` is a `number` or a `bigint` in the minor digits of `FX_CURRENCIES`. |
 | `refresh()` | Stores the newest rate of each code from the sources. Job `payments.fx.refresh` calls it under leader lock `payments.fx.refresh`, so one replica calls the sources. |
 | `backfill(currencies, from, to)` | Stores each day from `from` to `to` from the sources with the `history` capability. Call it before a conversion of past days, for example a spend import. A second run replaces the same rows. |
+| `backfillGaps(currencies, from, to)` | `backfill` of the days from `from` to `to` that have no stored rate: only the codes with such a day, over the span of those days. It asks nothing when every day has a rate. The campaigns of `partners` call it before a conversion. |
 
 A currency without a stored rate on or before the day is refused with `payments.fx.no_rate`. The
 service never takes a missing rate as 1:1. Other errors: `payments.fx.currency` (a code outside

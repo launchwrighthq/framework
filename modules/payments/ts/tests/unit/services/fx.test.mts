@@ -213,3 +213,32 @@ describe('FxService.backfill', () => {
     expect((await failure(service.backfill(['EUR'], '2026-12-09', '2026-12-07'))).code).toBe('payments.fx.day');
   });
 });
+
+describe('FxService.backfillGaps', () => {
+  it('asks the sources only for the span of the days without a stored rate', async () => {
+    const { service, sources } = await world();
+    sources[0]?.set('EUR', '0.92');
+    await service.backfill(['EUR'], '2026-12-08', '2026-12-09');
+    const summary = await service.backfillGaps(['EUR', 'USD'], '2026-12-06', '2026-12-09');
+    expect(sources[0]?.calls.at(-1)).toEqual({ op: 'history', currencies: ['EUR'], from: '2026-12-06', to: '2026-12-07' });
+    expect(summary.written).toBe(2);
+  });
+
+  it('asks nothing when every day of the range has a rate', async () => {
+    const { service, sources } = await world();
+    sources[0]?.set('EUR', '0.92');
+    await service.backfill(['EUR'], '2026-12-08', '2026-12-09');
+    const asked = sources[0]?.calls.length;
+    expect(await service.backfillGaps(['EUR'], '2026-12-08', '2026-12-09')).toEqual({ written: 0, sources: [], missing: [] });
+    expect(sources[0]?.calls.length).toBe(asked);
+  });
+
+  it('leaves a day that no source prices to the nearest earlier day', async () => {
+    const { service, sources } = await world();
+    // A fiat source quotes no weekend: Friday Dec 11 and Monday Dec 14 only.
+    sources[0]?.set('EUR', '0.90', '2026-12-11');
+    sources[0]?.set('EUR', '0.95', '2026-12-14');
+    await service.backfillGaps(['EUR'], '2026-12-11', '2026-12-14');
+    expect((await service.rateOn('EUR', '2026-12-13')).day).toBe('2026-12-11');
+  });
+});
