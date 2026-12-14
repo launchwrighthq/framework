@@ -39,4 +39,14 @@ describe('LinkService', () => {
     expect(await service.existing(TENANT, owner)).toEqual(own);
     expect(await service.resolve(TENANT, partner.token)).toEqual(partner);
   });
+
+  it('deletes the partner link of a partner link id and keeps the user link', async () => {
+    const service = t.app.get(REFERRAL_LINKS);
+    const owner = randomUUID();
+    const partnerLinkId = randomUUID();
+    const own = await service.getOrCreate(TENANT, owner);
+    const partner = await service.createPartnerLink(TENANT, { ownerId: owner, partnerLinkId });
+    expect(await service.removePartnerLink(TENANT, partnerLinkId)).toBe(1);
+    expect([await service.resolve(TENANT, partner.token), await service.resolve(TENANT, own.token)]).toEqual([undefined, own]);
+  });
 });

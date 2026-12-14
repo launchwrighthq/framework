@@ -7,7 +7,7 @@ import { assertNetwork, type ReferralsConfig, referralsConfig } from './config.m
 import { sweepJob } from './jobs/sweep.job.mts';
 import { referralsPermissions } from './permissions.mts';
 import { botAdapter, type CaptureAdapter, landingAdapter, telegramAdapter, webAdapter } from './services/adapters.mts';
-import { CaptureService } from './services/capture.mts';
+import { type CaptureHook, CaptureService } from './services/capture.mts';
 import { referralsClaimHook } from './services/claim-hook.mts';
 import { ClaimService } from './services/claims.mts';
 import { LinkService } from './services/links.mts';
@@ -15,7 +15,7 @@ import { type Qualifier, signedInQualifier } from './services/qualifiers.mts';
 import { NamedRegistry } from './services/registry.mts';
 import { type FraudSignal, freshAccountSignal, linkedAccountSignal } from './services/signals.mts';
 import { bootRewards, registerRewards } from './services/rewards-provider.mts';
-import { CAPTURE_ADAPTERS, FRAUD_SIGNALS, QUALIFIERS, REFERRAL_CAPTURE, REFERRAL_CLAIMS, REFERRAL_LINKS } from './tokens.mts';
+import { CAPTURE_ADAPTERS, CAPTURE_HOOKS, FRAUD_SIGNALS, QUALIFIERS, REFERRAL_CAPTURE, REFERRAL_CLAIMS, REFERRAL_LINKS } from './tokens.mts';
 
 /** The schedule name of job `referrals.sweep`. */
 const SWEEP_SCHEDULE = 'referrals.sweep';
@@ -38,7 +38,7 @@ function captureAdapters(cfg: ReferralsConfig): NamedRegistry<CaptureAdapter> {
 
 /**
  * Registers the leaves `referrals.read` and `referrals.write`, and binds the registries
- * `CAPTURE_ADAPTERS`, `FRAUD_SIGNALS` and `QUALIFIERS` with the framework entries (unless an
+ * `CAPTURE_ADAPTERS`, `CAPTURE_HOOKS`, `FRAUD_SIGNALS` and `QUALIFIERS` with the framework entries (unless an
  * earlier provider bound one), and `REFERRAL_LINKS`, `REFERRAL_CAPTURE` and `REFERRAL_CLAIMS`.
  * Boot refuses a rates list whose length differs from the depth (`referrals.network.rates`) and an
  * unknown qualifier (`referrals.qualifier`), adds the claim hook to `USER_CREATED_HOOKS` of
@@ -54,12 +54,13 @@ export const referralsProvider = provider({
     const cfg = cfgOf(app);
     app.get(PERMISSIONS).register(referralsPermissions);
     if (!app.has(CAPTURE_ADAPTERS)) app.instance(CAPTURE_ADAPTERS, captureAdapters(cfg));
+    if (!app.has(CAPTURE_HOOKS)) app.instance(CAPTURE_HOOKS, new NamedRegistry<CaptureHook>('capture_hook'));
     if (!app.has(FRAUD_SIGNALS)) {
       app.instance(FRAUD_SIGNALS, new NamedRegistry<FraudSignal>('signal').register(freshAccountSignal(cfg.signals.freshAccount)).register(linkedAccountSignal(cfg.signals)));
     }
     if (!app.has(QUALIFIERS)) app.instance(QUALIFIERS, new NamedRegistry<Qualifier>('qualifier').register(signedInQualifier));
     app.singleton(REFERRAL_LINKS, (c) => new LinkService(c.get(DB), cfg.link.prefix));
-    app.singleton(REFERRAL_CAPTURE, (c) => new CaptureService(c.get(DB), { adapters: c.get(CAPTURE_ADAPTERS), links: c.get(REFERRAL_LINKS), clock: c.get(CLOCK) }));
+    app.singleton(REFERRAL_CAPTURE, (c) => new CaptureService(c.get(DB), { adapters: c.get(CAPTURE_ADAPTERS), links: c.get(REFERRAL_LINKS), hooks: c.get(CAPTURE_HOOKS), clock: c.get(CLOCK) }));
     app.singleton(
       REFERRAL_CLAIMS,
       (c) =>
