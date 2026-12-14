@@ -5,7 +5,12 @@ import { tmpDir } from '@launchwrighthq/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { commitReleaseId, type ReleaseService, ReleaseStep, type StepImage } from '../../../../src/drivers/step/release.mts';
 import { DEPLOY, type DeployService, deployProvider, FakeTarget } from '../../../../src/index.mts';
+import { ComposeSshTarget } from '../../../../src/drivers/target/compose-ssh.mts';
+import type { Release } from '../../../../src/drivers/target/contract.mts';
+import type { ReleaseInput } from '../../../../src/services/deployer.mts';
 import { stepContext } from '../../../../src/testing/step-contract.mts';
+import { phaseClient, phaseHost } from '../../../support/phase-host.mts';
+import { composeConfig, noSleep } from '../../../support/worlds.mts';
 
 const APPS_FIXTURE = join(import.meta.dirname, '..', '..', '..', '..', '..', 'fixtures', 'apps', 'apps.json');
 const TARGETS = 'project = "acme"\n\n[targets.control]\ndriver = "fake"\nnodes = ["c1"]\n\n[targets.web]\ndriver = "fake"\nnodes = ["w1", "w2"]\n';
@@ -147,5 +152,66 @@ describe('ReleaseStep', () => {
     const first = commitReleaseId(COMMIT_1);
     const { plan } = await release(w.deploy, w.ctx({ earlier: [], targets: ['web', 'control'], rollback: { run: 'r-20261127-1012-a1b2', releases: { control: first, web: first } } }));
     expect(plan.state).toBe('unchanged');
+  });
+});
+
+describe('ReleaseStep services', () => {
+  const HOSTS = ['h1', 'h2', 'h3'];
+
+  /** Target mail on compose-ssh with the app service web and the extra service stalwart, and the deploy calls over it. */
+  function composeRelease() {
+    const ssh = phaseClient(HOSTS);
+    const target = new ComposeSshTarget(composeConfig({ extras: { stalwart: { image: 'stalwartlabs/stalwart:v0.11.8' } } }), { ssh, sleep: noSleep });
+    const release = (input: ReleaseInput): Release => ({
+      id: input.id ?? '',
+      image: input.apps?.api?.image ?? '',
+      digest: input.apps?.api?.digest ?? '',
+      ...(input.services ? { services: input.services } : {}),
+    });
+    const deploy: ReleaseService = {
+      targetApps: async () => [{ name: 'api' }],
+      plan: async (_name, input) => ({ plan: await target.plan(release(input)) }),
+      apply: async (_name, input) => ({ result: await target.apply(await target.plan(release(input))) }),
+      status: async () => ({ nodes: await target.status() }),
+      rollback: async () => {
+        throw new Error('no rollback in this world');
+      },
+      services: async () => ({ services: target.settings.services, extras: target.settings.extras }),
+    };
+    const ctx = () => stepContext({ commit: COMMIT_1, targets: ['mail'], earlier: [{ name: 'images', kind: 'images', state: 'changed', outputs: images('a') }] });
+    return { ssh, deploy, ctx };
+  }
+
+  async function run(step: ReleaseStep, ctx: ReturnType<typeof stepContext>) {
+    const plan = await step.plan(ctx);
+    return { plan, result: await step.apply(plan, ctx) };
+  }
+
+  it('starts only the named services, and the next release step starts the rest', async () => {
+    const w = composeRelease();
+    const id = commitReleaseId(COMMIT_1);
+    const first = await run(new ReleaseStep({ services: ['stalwart'] }, { deploy: w.deploy }), w.ctx());
+    expect(first.plan).toMatchObject({ summary: 'release mail (services stalwart)', record: { targets: { mail: id }, services: ['stalwart'] } });
+    for (const host of HOSTS) expect([phaseHost(w.ssh, host).started, phaseHost(w.ssh, host).running]).toEqual([[['stalwart']], null]);
+    const second = await run(new ReleaseStep({}, { deploy: w.deploy }), w.ctx());
+    expect(second.result.releases).toEqual({ mail: id });
+    for (const host of HOSTS) expect(phaseHost(w.ssh, host).running).toMatchObject({ release: id, services: ['web'] });
+  });
+
+  it('refuses a name that is no service of the target before any node is reached', async () => {
+    const w = composeRelease();
+    const ctx = w.ctx();
+    await expect(new ReleaseStep({ services: ['stalwart', 'mail'] }, { deploy: w.deploy }).plan(ctx)).rejects.toMatchObject({
+      code: 'deploy.step.release.services',
+      message: 'target mail has no service mail (services: web, stalwart)',
+    });
+    expect(w.ssh.connects).toEqual([]);
+  });
+
+  it('refuses services when the deploy service cannot list the services of a target', async () => {
+    const w = composeRelease();
+    const deploy: ReleaseService = { ...w.deploy };
+    delete deploy.services;
+    await expect(new ReleaseStep({ services: ['stalwart'] }, { deploy }).plan(w.ctx())).rejects.toMatchObject({ code: 'deploy.step.release.services' });
   });
 });

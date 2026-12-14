@@ -22,7 +22,9 @@ The module reference is [deploy](/reference/modules/deploy).
 | Driver | Language | What it does |
 |---|---|---|
 | `command` | TS | The `command` step: a project shell line. |
+| `compute` | TS | The `compute` step. |
 | `fake` | TS | A step that changes nothing outside itself. |
+| `host-env` | TS | The `host-env` step. |
 | `host-script` | TS | The `host-script` step. |
 | `images` | TS | The `images` step. |
 | `infra` | TS | The `infra` step. |

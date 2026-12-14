@@ -1,7 +1,9 @@
+import { writeFileSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { tmpDir } from '@launchwrighthq/testing';
 import { describe, expect, it } from 'vitest';
 import { dockerRegistry, parseInspect, withRegistry } from '../../../src/services/registry.mts';
+import { FakeProcesses } from '../../../src/testing/fake-process.mts';
 import { FakeDocker, FakeRegistry, ghcrCredentials } from '../../../src/testing/fake-registry.mts';
 
 const ENV = { GHCR_USER: 'deploy-bot', GHCR_TOKEN: 'ghcr-token-of-the-bot' };
@@ -67,5 +69,39 @@ describe('parseInspect', () => {
   it('leaves out the attestation entries of an index', () => {
     const text = JSON.stringify({ manifest: { digest: DIGEST, manifests: [{ platform: { os: 'linux', architecture: 'amd64' } }, { platform: { os: 'unknown', architecture: 'unknown' } }] }, image: {} });
     expect(parseInspect(text, 'ghcr.io/acme/x:t').platforms).toEqual(['linux/amd64']);
+  });
+});
+
+describe('dockerRegistry load', () => {
+  const REQ = { ref: 'ghcr.io/acme/acme-web:in-aaaaaaaaaaaa', archive: 'source.tar', dockerfile: 'apps/web/Dockerfile', platforms: ['linux/amd64'], buildArgs: { LW_COMMIT: 'c1' } };
+
+  /** A docker CLI that accepts any login and build; a push build writes the digest into its metadata file. */
+  function docker(): FakeProcesses {
+    return new FakeProcesses().on((call) => {
+      if (call.command === 'tar' || call.args[0] === 'login') return {};
+      if (call.args[1] !== 'build') return undefined;
+      const at = call.args.indexOf('--metadata-file');
+      if (at > -1) writeFileSync(call.args[at + 1] as string, JSON.stringify({ 'containerimage.digest': DIGEST }));
+      return {};
+    });
+  }
+
+  it('builds into the local image store with --load and pushes nothing', async () => {
+    const d = docker();
+    await withRegistry(dockerRegistry({ runner: d.run, tmpRoot: await tmpDir() }), 'ghcr', ENV, async ({ registry }) => {
+      await registry.load?.(REQ, () => undefined);
+    });
+    const build = d.calls.find((c) => c.args[1] === 'build');
+    expect([build?.args.slice(0, 3), build?.args.includes('--push'), build?.args.includes('--metadata-file')]).toEqual([['buildx', 'build', '--load'], false, false]);
+  });
+
+  it('unpacks the source of one ref once for its load and its push', async () => {
+    const d = docker();
+    const digest = await withRegistry(dockerRegistry({ runner: d.run, tmpRoot: await tmpDir() }), 'ghcr', ENV, async ({ registry }) => {
+      await registry.load?.(REQ, () => undefined);
+      return registry.build(REQ, () => undefined);
+    });
+    expect(digest).toBe(DIGEST);
+    expect(d.calls.map((c) => (c.command === 'tar' ? 'tar' : c.args.slice(0, 3).join(' ')))).toEqual(['login ghcr.io --username', 'tar', 'buildx build --load', 'buildx build --push']);
   });
 });

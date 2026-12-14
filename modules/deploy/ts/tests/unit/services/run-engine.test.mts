@@ -247,3 +247,44 @@ describe('selectSteps', () => {
     expect(() => selectSteps(steps, { only: ['image'] })).toThrow('--only names image, which is not a step (steps: network, infra, images, migrate, release)');
   });
 });
+
+describe('runEnvironment step targets', () => {
+  it('gives a step its own targets in the environment order and the rest every target', async () => {
+    const w = world({ gateways: {}, all: {} });
+    w.environment.targets = ['control', 'web', 'edge'];
+    w.environment.steps = [
+      { kind: 'fake', name: 'gateways', settings: {}, targets: ['edge', 'control'] },
+      { kind: 'fake', name: 'all', settings: {} },
+    ];
+    await runEnvironment(w.input());
+    expect([w.steps.get('gateways')?.contexts[0]?.targets, w.steps.get('all')?.contexts[0]?.targets]).toEqual([['control', 'edge'], ['control', 'web', 'edge']]);
+  });
+
+  it('keeps the scope of a step in a rollback, last first', async () => {
+    const w = world({ release: {} });
+    w.environment.targets = ['control', 'web', 'edge'];
+    w.environment.steps = [{ kind: 'release', name: 'release', settings: {}, targets: ['control', 'edge'] }];
+    const good: RunRecord = { run: 'r-good', environment: 'production', commit: SHA, host: 'ci', result: 'ok', apply: true, startedAt: '2026-11-26T10:00:00.000Z', steps: [], releases: { control: 'rel-1' } };
+    await w.store.log.append('production', good);
+    await w.store.log.append('production', { ...good, run: 'r-new', releases: { control: 'rel-2' } });
+    await runEnvironment(w.input({ rollback: {} }));
+    expect(w.steps.get('release')?.contexts[0]?.targets).toEqual(['edge', 'control']);
+  });
+});
+
+/** A fake step whose plan says that only its apply gives the output public_key. */
+class PendingStep extends FakeStep {
+  override async plan(ctx: Parameters<FakeStep['plan']>[0]) {
+    return { ...(await super.plan(ctx)), pending: ['public_key'] };
+  }
+}
+
+describe('runEnvironment pending outputs', () => {
+  it('gives later steps the pending outputs of a plan run and none after an apply', async () => {
+    const w = world({ install: {}, after: {} });
+    w.steps.set('install', new PendingStep());
+    await runEnvironment(w.input());
+    await runEnvironment(w.input({ apply: true }));
+    expect(w.steps.get('after')?.contexts.map((c) => c.earlier[0]?.pending)).toEqual([['public_key'], undefined]);
+  });
+});

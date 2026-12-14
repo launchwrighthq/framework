@@ -6,7 +6,7 @@ import { dockerRegistry, type Registry, type RegistryOpener, withRegistry } from
 import { type ReleaseApps, readReleaseApps } from '../../services/release-apps.mts';
 import { type NodeStatus, repositoryOf } from '../target/contract.mts';
 import { imagesOutputs } from './images.mts';
-import { type DeployStep, outputsOf, type RunContext, STEP_SPEC_VERSION, type StepPlan, type StepResult } from './contract.mts';
+import { type DeployStep, outputsOf, type RunContext, STEP_SPEC_VERSION, type StepPlan, type StepResult, type TargetScope } from './contract.mts';
 
 export const verifyStepConfig = z.strictObject({
   /** URLs that must answer 200. */
@@ -21,7 +21,9 @@ export const verifyStepConfig = z.strictObject({
 
 export interface VerifyStepDeps {
   /** What the nodes of a target run: the `status()` of its target driver. */
-  status(target: string): Promise<NodeStatus[]>;
+  status(target: string, scope?: TargetScope): Promise<NodeStatus[]>;
+  /** False for a target with no compose stack, which the step skips. Absent: every target runs one. */
+  stack?(target: string, scope?: TargetScope): Promise<boolean>;
   releaseApps?: (ctx: RunContext, targetsFile: string) => Promise<ReleaseApps>;
   registry?: RegistryOpener;
   fetch?: FetchLike;
@@ -54,6 +56,8 @@ interface Check {
  */
 export class VerifyStep extends BaseDriver implements DeployStep {
   private readonly cfg: z.infer<typeof verifyStepConfig>;
+  /** The targets whose `no compose stack` line the step printed. */
+  private readonly told = new Set<string>();
 
   constructor(
     cfg: Record<string, unknown>,
@@ -81,7 +85,7 @@ export class VerifyStep extends BaseDriver implements DeployStep {
     const byTarget: Record<string, Want> = {};
     const findings: string[] = [];
     let apps: ReleaseApps | undefined;
-    for (const target of ctx.targets) {
+    for (const target of await this.stackTargets(ctx)) {
       const rollbackId = ctx.rollback?.releases[target];
       if (fromRelease?.[target] !== undefined) {
         byTarget[target] = { digests: fromRelease[target] };
@@ -100,10 +104,24 @@ export class VerifyStep extends BaseDriver implements DeployStep {
     return { byTarget, findings };
   }
 
-  private async nodeFindings(byTarget: Record<string, Want>): Promise<string[]> {
+  /** The targets of the step that run a compose stack. Each other target gets the line `<target>: no compose stack` once. */
+  private async stackTargets(ctx: RunContext): Promise<string[]> {
+    const out: string[] = [];
+    for (const target of ctx.targets) {
+      if (this.deps.stack === undefined || (await this.deps.stack(target, { earlier: ctx.earlier }))) {
+        out.push(target);
+      } else if (!this.told.has(target)) {
+        this.told.add(target);
+        ctx.log(`${target}: no compose stack`);
+      }
+    }
+    return out;
+  }
+
+  private async nodeFindings(byTarget: Record<string, Want>, ctx: RunContext): Promise<string[]> {
     const findings: string[] = [];
     for (const [target, want] of Object.entries(byTarget)) {
-      const nodes = await this.deps.status(target);
+      const nodes = await this.deps.status(target, { earlier: ctx.earlier });
       if (nodes.length === 0) findings.push(`target ${target} reports no node`);
       const digests = Object.entries(want.digests ?? {}).filter(([, d]) => d !== '');
       const single = Object.keys(want.digests ?? {}).length === 1;
@@ -154,7 +172,7 @@ export class VerifyStep extends BaseDriver implements DeployStep {
 
   private async check(ctx: RunContext, registry: Registry | null): Promise<Check> {
     const expected = await this.expected(ctx);
-    const findings = [...expected.findings, ...(await this.nodeFindings(expected.byTarget)), ...(await this.healthFindings())];
+    const findings = [...expected.findings, ...(await this.nodeFindings(expected.byTarget, ctx)), ...(await this.healthFindings())];
     return { findings, moves: registry === null ? [] : await this.pendingMoves(ctx, registry) };
   }
 

@@ -1,11 +1,13 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { type App, createApp } from '@launchwrighthq/kernel';
-import { tmpDir } from '@launchwrighthq/testing';
+import { fakeClock, tmpDir } from '@launchwrighthq/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { deployHostScriptService, HostScriptStep } from '../../../../src/drivers/step/host-script.mts';
-import { ComposeSshTarget, DEPLOY, DEPLOY_TARGETS, deployProvider } from '../../../../src/index.mts';
+import { SshNodesTarget } from '../../../../src/drivers/target/ssh-nodes.mts';
+import { ComposeSshTarget, DEPLOY, DEPLOY_STEPS, DEPLOY_TARGETS, deployProvider, FakeStep, parseEnvironments, pickEnvironment, runEnvironment } from '../../../../src/index.mts';
 import { FakeSshClient } from '../../../../src/testing/fake-ssh.mts';
+import { memoryRunStore } from '../../../../src/testing/run-store.mts';
 import { stepContext } from '../../../../src/testing/step-contract.mts';
 import { noSleep } from '../../../support/worlds.mts';
 
@@ -163,5 +165,90 @@ describe('HostScriptStep base, folders and env', () => {
     const { ssh, step, ctx } = await world();
     await step.apply(await step.plan(ctx), ctx);
     expect(ssh.host('h2').scriptRuns[0]).toBe("cd '/srv/host' && sudo -n bash './setup.sh'");
+  });
+});
+
+const HOST0_IPV4 = '203.0.113.10';
+const GATEWAYS = [
+  { name: 'gw1', ipv4s: ['198.51.100.1', '198.51.100.2'] },
+  { name: 'gw2', ipv4s: ['198.51.100.3'] },
+];
+const toml = (value: unknown): string => JSON.stringify(value).replace(/"(\w+)":/g, '$1 = ');
+/** The port of the one service of the main target; no test listens on it. */
+const MAIN_PORT = 3000;
+
+/**
+ * A run over the compose target main (host-0 on h0) and the ssh-nodes target gateways from the
+ * output of a fake infra step. The host-script step runs on gateways only, with step values in env.
+ */
+async function runWorld(gateways: unknown = GATEWAYS) {
+  const root = await tmpDir();
+  await mkdir(join(root, 'deploy'));
+  await mkdir(join(root, 'host'));
+  await writeFile(join(root, 'host', 'gateway.sh'), '# gateway\n');
+  await writeFile(
+    join(root, 'deploy', 'targets.toml'),
+    [
+      'project = "acme"',
+      `[targets.main]\ndriver = "compose-ssh"\nhosts = ["host-0"]\n[targets.main.services.web]\nport = ${MAIN_PORT}`,
+      '[targets.gateways]\ndriver = "ssh-nodes"\nnodesFrom = { output = "infra.production.mail_gateways", name = "name", host = "ipv4s.0" }',
+      '[servers.host-0]\nhost = "h0"',
+    ].join('\n'),
+  );
+  const infraOutputs = `{ "infra.production.host0_ipv4s" = ${toml([HOST0_IPV4])}, "infra.production.mail_gateways" = ${toml(gateways)} }`;
+  const environments = parseEnvironments(
+    [
+      '[environments.production]\ntargets = ["main", "gateways"]',
+      `[[environments.production.steps]]\nkind = "infra"\noutputs = ${infraOutputs}`,
+      '[[environments.production.steps]]\nkind = "fake"\nname = "host0-keys"\noutputs = { public_key = { host-0 = "pk-host0" } }',
+      '[[environments.production.steps]]\nkind = "host-script"\nname = "gateways-install"\ntargets = ["gateways"]\nscripts = [{ path = "host/gateway.sh" }]',
+      'env = { HOST0_IPV4 = "{steps.infra.production.host0_ipv4s.0}", HOST0_PUBLIC_KEY = "{steps.host0-keys.public_key.host-0}" }',
+    ].join('\n'),
+  );
+  const app = createApp({ providers: [deployProvider], config: { deploy: { root } } });
+  await app.boot();
+  apps.push(app);
+  const ssh = new FakeSshClient(['h0', '198.51.100.1', '198.51.100.3']);
+  app.get(DEPLOY_TARGETS).extend('compose-ssh', (cfg) => new ComposeSshTarget({ ...cfg, privateKey: 'ssh-key' }, { ssh, sleep: noSleep }));
+  app.get(DEPLOY_TARGETS).extend('ssh-nodes', (cfg) => new SshNodesTarget({ ...cfg, privateKey: 'ssh-key' }, { ssh }));
+  const environment = pickEnvironment(environments, 'production');
+  const run = (apply: boolean) =>
+    runEnvironment({
+      environment,
+      buildStep: (e) => (e.kind === 'host-script' ? app.get(DEPLOY_STEPS).forStep('production', e.name, e.kind, e.settings) : new FakeStep(e.settings)),
+      keys: { values: { DEPLOY_SSH_KEY: 'ssh-key', DEPLOY_HOST_KEYS: 'h0 ssh-ed25519 AAAA' }, operatorKeys: ['DEPLOY_SSH_KEY'] },
+      apply,
+      commit: 'a'.repeat(40),
+      host: 'laptop',
+      ci: false,
+      root,
+      runId: 'r-20261214-1000-a1b2',
+      clock: fakeClock('2026-12-14T10:00:00Z'),
+      store: memoryRunStore(),
+      out: () => undefined,
+      err: () => undefined,
+    });
+  return { ssh, run };
+}
+
+describe('HostScriptStep targets, nodesFrom and step values', () => {
+  it('runs on the gateway nodes only, with the step values of the run in env', async () => {
+    const w = await runWorld();
+    const { code } = await w.run(true);
+    const runs = GATEWAYS.map((g) => w.ssh.host(g.ipv4s[0] as string).scriptRuns);
+    const want = `cd '/var/tmp/lw-host-scripts' && env HOST0_IPV4='${HOST0_IPV4}' HOST0_PUBLIC_KEY='pk-host0' bash './gateway.sh'`;
+    expect([code, runs, w.ssh.host('h0').scriptRuns, w.ssh.connects.map((c) => c.host)]).toEqual([0, [[want], [want]], [], ['198.51.100.1', '198.51.100.3']]);
+  });
+
+  it('plans while the infra step plans a change and contacts no node', async () => {
+    const w = await runWorld();
+    const { record } = await w.run(false);
+    expect([record.steps.map((s) => s.state), w.ssh.connects]).toEqual([['planned', 'planned', 'planned'], []]);
+  });
+
+  it('fails the step with deploy.target.nodes_from for two gateways of one name', async () => {
+    const w = await runWorld([GATEWAYS[0], { ...GATEWAYS[1], name: 'gw1' }]);
+    const { code, record } = await w.run(true);
+    expect([code, record.steps[2]?.state, record.steps[2]?.error]).toEqual([1, 'failed', expect.stringMatching(/^deploy\.target\.nodes_from: target gateways: nodesFrom gives two nodes named gw1/)]);
   });
 });

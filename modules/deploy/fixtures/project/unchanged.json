@@ -1,0 +1,165 @@
+{
+  "rollout": {
+    "lines": [
+      "target production (compose-ssh): release r1 ghcr.io/acme/app:r1 111111111111",
+      "  update base-1                   - -> 111111111111 env - -> 23aec5d26f78",
+      "  note: 1 of 1 nodes to update, one at a time",
+      "  tenants on: none",
+      "applied release r1 on production",
+      "  updated   base-1",
+      "target production (compose-ssh): release r2 ghcr.io/acme/app:r2 222222222222",
+      "  update base-1                   111111111111 -> 222222222222",
+      "  note: 1 of 1 nodes to update, one at a time",
+      "  tenants on: none",
+      "applied release r2 on production",
+      "  updated   base-1"
+    ],
+    "nodes": {
+      "base-1.tail1234.ts.net": {
+        "commands": [
+          "for c in $(docker ps -aq --filter label=com.docker.compose.project='app'); do docker inspect --format '{{index .Config.Labels \"com.docker.compose.service\"}}|{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}|{{.Image}}' \"$c\"; done",
+          "cat '/srv/app/current' 2>/dev/null",
+          "curl -fsS --max-time 5 'http://127.0.0.1:3000/version'",
+          "mkdir -p '/srv/app/releases/r1'",
+          "umask 077 && cat > '/srv/app/releases/r1/compose.yaml.lw-tmp' && mv -f '/srv/app/releases/r1/compose.yaml.lw-tmp' '/srv/app/releases/r1/compose.yaml'",
+          "umask 077 && cat > '/srv/app/releases/r1/.env.lw-tmp' && mv -f '/srv/app/releases/r1/.env.lw-tmp' '/srv/app/releases/r1/.env'",
+          "umask 077 && cat > '/srv/app/releases/r1/release.json.lw-tmp' && mv -f '/srv/app/releases/r1/release.json.lw-tmp' '/srv/app/releases/r1/release.json'",
+          "mkdir -p '/srv/app/caddy'",
+          "umask 077 && cat > '/srv/app/caddy/Caddyfile.lw-tmp' && mv -f '/srv/app/caddy/Caddyfile.lw-tmp' '/srv/app/caddy/Caddyfile'",
+          "docker compose -p 'app' -f '/srv/app/releases/r1/compose.yaml' pull --quiet",
+          "docker image inspect --format '{{range $i, $d := .RepoDigests}}{{if $i}},{{end}}{{$d}}{{end}}' 'ghcr.io/acme/app@sha256:1111111111111111111111111111111111111111111111111111111111111111'",
+          "cd '/srv/app' && if [ -f current ]; then cp current previous; fi && docker compose -p 'app' -f '/srv/app/releases/r1/compose.yaml' up -d --remove-orphans && printf '%s' 'r1' > current",
+          "i=0; while :; do out=$(docker compose -p 'app' -f '/srv/app/releases/r1/compose.yaml' exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile 2>&1) && exit 0; case \"$out\" in *'connection refused'*|*'is not running'*|*'is restarting'*) ;; *) printf '%s\\n' \"$out\" >&2; exit 1 ;; esac; i=$((i + 1)); if [ \"$i\" -ge 30 ]; then printf '%s\\n' \"$out\" 'caddy did not accept the reload within 30 s' >&2; exit 1; fi; sleep 1; done",
+          "for c in $(docker ps -aq --filter label=com.docker.compose.project='app'); do docker inspect --format '{{index .Config.Labels \"com.docker.compose.service\"}}|{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}|{{.Image}}' \"$c\"; done",
+          "docker image inspect --format '{{.Id}}|{{range $i, $d := .RepoDigests}}{{if $i}},{{end}}{{$d}}{{end}}' 'img-111111111111'",
+          "curl -fsS -o /dev/null --max-time 5 'http://127.0.0.1:3000/health'",
+          "for c in $(docker ps -aq --filter label=com.docker.compose.project='app'); do docker inspect --format '{{index .Config.Labels \"com.docker.compose.service\"}}|{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}|{{.Image}}' \"$c\"; done",
+          "docker image inspect --format '{{.Id}}|{{range $i, $d := .RepoDigests}}{{if $i}},{{end}}{{$d}}{{end}}' 'img-111111111111'",
+          "for c in $(docker ps -aq --filter label=com.docker.compose.project='app'); do docker inspect --format '{{index .Config.Labels \"com.docker.compose.service\"}}|{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}|{{.Image}}' \"$c\"; done",
+          "docker image inspect --format '{{.Id}}|{{range $i, $d := .RepoDigests}}{{if $i}},{{end}}{{$d}}{{end}}' 'img-111111111111'",
+          "cat '/srv/app/current' 2>/dev/null",
+          "cat '/srv/app/releases/r1/release.json' 2>/dev/null",
+          "curl -fsS --max-time 5 'http://127.0.0.1:3000/version'",
+          "mkdir -p '/srv/app/releases/r2'",
+          "umask 077 && cat > '/srv/app/releases/r2/compose.yaml.lw-tmp' && mv -f '/srv/app/releases/r2/compose.yaml.lw-tmp' '/srv/app/releases/r2/compose.yaml'",
+          "umask 077 && cat > '/srv/app/releases/r2/.env.lw-tmp' && mv -f '/srv/app/releases/r2/.env.lw-tmp' '/srv/app/releases/r2/.env'",
+          "umask 077 && cat > '/srv/app/releases/r2/release.json.lw-tmp' && mv -f '/srv/app/releases/r2/release.json.lw-tmp' '/srv/app/releases/r2/release.json'",
+          "mkdir -p '/srv/app/caddy'",
+          "umask 077 && cat > '/srv/app/caddy/Caddyfile.lw-tmp' && mv -f '/srv/app/caddy/Caddyfile.lw-tmp' '/srv/app/caddy/Caddyfile'",
+          "docker compose -p 'app' -f '/srv/app/releases/r2/compose.yaml' pull --quiet",
+          "docker image inspect --format '{{range $i, $d := .RepoDigests}}{{if $i}},{{end}}{{$d}}{{end}}' 'ghcr.io/acme/app@sha256:2222222222222222222222222222222222222222222222222222222222222222'",
+          "cd '/srv/app' && if [ -f current ]; then cp current previous; fi && docker compose -p 'app' -f '/srv/app/releases/r2/compose.yaml' up -d --remove-orphans && printf '%s' 'r2' > current",
+          "i=0; while :; do out=$(docker compose -p 'app' -f '/srv/app/releases/r2/compose.yaml' exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile 2>&1) && exit 0; case \"$out\" in *'connection refused'*|*'is not running'*|*'is restarting'*) ;; *) printf '%s\\n' \"$out\" >&2; exit 1 ;; esac; i=$((i + 1)); if [ \"$i\" -ge 30 ]; then printf '%s\\n' \"$out\" 'caddy did not accept the reload within 30 s' >&2; exit 1; fi; sleep 1; done",
+          "for c in $(docker ps -aq --filter label=com.docker.compose.project='app'); do docker inspect --format '{{index .Config.Labels \"com.docker.compose.service\"}}|{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}|{{.Image}}' \"$c\"; done",
+          "docker image inspect --format '{{.Id}}|{{range $i, $d := .RepoDigests}}{{if $i}},{{end}}{{$d}}{{end}}' 'img-222222222222'",
+          "curl -fsS -o /dev/null --max-time 5 'http://127.0.0.1:3000/health'",
+          "for c in $(docker ps -aq --filter label=com.docker.compose.project='app'); do docker inspect --format '{{index .Config.Labels \"com.docker.compose.service\"}}|{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}|{{.Image}}' \"$c\"; done",
+          "docker image inspect --format '{{.Id}}|{{range $i, $d := .RepoDigests}}{{if $i}},{{end}}{{$d}}{{end}}' 'img-222222222222'"
+        ],
+        "files": {
+          "/srv/app/caddy/Caddyfile": "app.example.com {\n\treverse_proxy web:3000\n}\n",
+          "/srv/app/current": "r2",
+          "/srv/app/previous": "r1",
+          "/srv/app/releases/r1/.env": "DATABASE_URL=postgres://app:sekret@db/app\n",
+          "/srv/app/releases/r1/compose.yaml": "{\n  \"name\": \"app\",\n  \"services\": {\n    \"web\": {\n      \"image\": \"ghcr.io/acme/app@sha256:1111111111111111111111111111111111111111111111111111111111111111\",\n      \"restart\": \"unless-stopped\",\n      \"env_file\": [\n        \".env\"\n      ],\n      \"ports\": [\n        \"127.0.0.1:3000:3000\"\n      ],\n      \"labels\": {\n        \"dev.launchwright.release\": \"r1\"\n      }\n    },\n    \"caddy\": {\n      \"image\": \"caddy:2.10-alpine\",\n      \"restart\": \"unless-stopped\",\n      \"ports\": [\n        \"80:80\",\n        \"443:443\",\n        \"443:443/udp\"\n      ],\n      \"volumes\": [\n        \"/srv/app/caddy:/etc/caddy:ro\",\n        \"caddy_data:/data\",\n        \"caddy_config:/config\"\n      ],\n      \"depends_on\": [\n        \"web\"\n      ]\n    }\n  },\n  \"volumes\": {\n    \"caddy_data\": {},\n    \"caddy_config\": {}\n  }\n}\n",
+          "/srv/app/releases/r1/release.json": "{\"id\":\"r1\",\"image\":\"ghcr.io/acme/app:r1\",\"digest\":\"sha256:1111111111111111111111111111111111111111111111111111111111111111\",\"envDigest\":\"sha256:23aec5d26f781da5875331c3691e84ede4bb9b1843acd6d9ce734d6c2fd4d6b2\",\"services\":[\"web\"]}\n",
+          "/srv/app/releases/r2/.env": "DATABASE_URL=postgres://app:sekret@db/app\n",
+          "/srv/app/releases/r2/compose.yaml": "{\n  \"name\": \"app\",\n  \"services\": {\n    \"web\": {\n      \"image\": \"ghcr.io/acme/app@sha256:2222222222222222222222222222222222222222222222222222222222222222\",\n      \"restart\": \"unless-stopped\",\n      \"env_file\": [\n        \".env\"\n      ],\n      \"ports\": [\n        \"127.0.0.1:3000:3000\"\n      ],\n      \"labels\": {\n        \"dev.launchwright.release\": \"r2\"\n      }\n    },\n    \"caddy\": {\n      \"image\": \"caddy:2.10-alpine\",\n      \"restart\": \"unless-stopped\",\n      \"ports\": [\n        \"80:80\",\n        \"443:443\",\n        \"443:443/udp\"\n      ],\n      \"volumes\": [\n        \"/srv/app/caddy:/etc/caddy:ro\",\n        \"caddy_data:/data\",\n        \"caddy_config:/config\"\n      ],\n      \"depends_on\": [\n        \"web\"\n      ]\n    }\n  },\n  \"volumes\": {\n    \"caddy_data\": {},\n    \"caddy_config\": {}\n  }\n}\n",
+          "/srv/app/releases/r2/release.json": "{\"id\":\"r2\",\"image\":\"ghcr.io/acme/app:r2\",\"digest\":\"sha256:2222222222222222222222222222222222222222222222222222222222222222\",\"envDigest\":\"sha256:23aec5d26f781da5875331c3691e84ede4bb9b1843acd6d9ce734d6c2fd4d6b2\",\"services\":[\"web\"]}\n"
+        }
+      }
+    }
+  },
+  "plan": {
+    "out": [
+      "  {\"BackendState\":\"NeedsLogin\"}",
+      "network      planned      0.0s join the tailnet",
+      "  data: Plan: 0 to add, 1 to change, 0 to destroy.",
+      "infra        planned      0.0s apply data",
+      "images       planned      0.0s build api, web",
+      "  0000_init.sql",
+      "migrate      planned      0.0s 1 pending: 0000_init.sql",
+      "  web/n1: install Docker, log in to ghcr.io",
+      "prepare      planned      0.0s prepare web/n1",
+      "  web: the release of c-1a2b3c4d5e6f waits for the build of api, web",
+      "release      planned      0.0s release web",
+      "verify       planned      0.0s check 1 targets and 1 health URLs",
+      "  $ pnpm run smoke",
+      "command      planned      0.0s pnpm run smoke"
+    ],
+    "steps": [
+      {
+        "name": "network",
+        "kind": "network",
+        "state": "planned",
+        "ms": 0,
+        "summary": "join the tailnet"
+      },
+      {
+        "roots": {
+          "data": "Plan: 0 to add, 1 to change, 0 to destroy."
+        },
+        "name": "infra",
+        "kind": "infra",
+        "state": "planned",
+        "ms": 0,
+        "summary": "apply data"
+      },
+      {
+        "images": {
+          "api": "build in-8813642c469e",
+          "web": "build in-90ca09c7537f"
+        },
+        "name": "images",
+        "kind": "images",
+        "state": "planned",
+        "ms": 0,
+        "summary": "build api, web"
+      },
+      {
+        "pending": [
+          "0000_init.sql"
+        ],
+        "name": "migrate",
+        "kind": "migrate",
+        "state": "planned",
+        "ms": 0,
+        "summary": "1 pending: 0000_init.sql"
+      },
+      {
+        "nodes": {
+          "web/n1": "install, login"
+        },
+        "name": "prepare",
+        "kind": "prepare",
+        "state": "planned",
+        "ms": 0,
+        "summary": "prepare web/n1"
+      },
+      {
+        "targets": {
+          "web": "c-1a2b3c4d5e6f"
+        },
+        "name": "release",
+        "kind": "release",
+        "state": "planned",
+        "ms": 0,
+        "summary": "release web"
+      },
+      {
+        "name": "verify",
+        "kind": "verify",
+        "state": "planned",
+        "ms": 0,
+        "summary": "check 1 targets and 1 health URLs"
+      },
+      {
+        "name": "command",
+        "kind": "command",
+        "state": "planned",
+        "ms": 0,
+        "summary": "pnpm run smoke"
+      }
+    ]
+  }
+}

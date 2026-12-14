@@ -5,8 +5,10 @@ import type { ServerProvider } from '../drivers/server/contract.mts';
 import { DigitaloceanServerProvider } from '../drivers/server/digitalocean.mts';
 import { FakeServerProvider } from '../drivers/server/fake.mts';
 import { CommandStep } from '../drivers/step/command.mts';
+import { ComputeStep, deployComputeTargets } from '../drivers/step/compute.mts';
 import type { DeployStep } from '../drivers/step/contract.mts';
 import { FakeStep } from '../drivers/step/fake.mts';
+import { deployHostEnvService, HostEnvStep } from '../drivers/step/host-env.mts';
 import { deployHostScriptService, HostScriptStep } from '../drivers/step/host-script.mts';
 import { ImagesStep } from '../drivers/step/images.mts';
 import { InfraStep } from '../drivers/step/infra.mts';
@@ -22,6 +24,7 @@ import type { DeployTarget } from '../drivers/target/contract.mts';
 import { DigitaloceanTarget } from '../drivers/target/digitalocean.mts';
 import { DigitaloceanAppTarget } from '../drivers/target/digitalocean-app.mts';
 import { FakeTarget } from '../drivers/target/fake.mts';
+import { SshNodesTarget } from '../drivers/target/ssh-nodes.mts';
 import { DEPLOY } from '../tokens.mts';
 
 type Cfg = Record<string, unknown>;
@@ -39,6 +42,7 @@ export class TargetManager extends Manager<DeployTarget> {
     digitalocean: (cfg: Cfg) => new DigitaloceanTarget(cfg),
     'digitalocean-app': (cfg: Cfg) => new DigitaloceanAppTarget(cfg),
     fake: (cfg: Cfg) => new FakeTarget(cfg),
+    'ssh-nodes': (cfg: Cfg) => new SshNodesTarget(cfg),
   };
   private readonly added = new Map<string, DriverFactory<DeployTarget>>();
   private readonly targets = new Map<string, DeployTarget>();
@@ -109,12 +113,14 @@ export class DeployStepManager extends Manager<DeployStep> {
     network: (cfg: Cfg) => new TailscaleStep(cfg),
     infra: (cfg: Cfg) => new InfraStep(cfg),
     images: (cfg: Cfg) => new ImagesStep(cfg),
-    migrate: (cfg: Cfg) => new MigrateStep(cfg),
+    migrate: (cfg: Cfg, c) => new MigrateStep(cfg, { stack: (t, scope) => c.get(DEPLOY).hasStack(t, scope) }),
     prepare: (cfg: Cfg, c) => new PrepareStep(cfg, { targets: deployPrepareService(c.get(DEPLOY)) }),
     release: (cfg: Cfg, c) => new ReleaseStep(cfg, { deploy: c.get(DEPLOY) }),
-    verify: (cfg: Cfg, c) => new VerifyStep(cfg, { status: async (t) => (await c.get(DEPLOY).status(t)).nodes }),
+    verify: (cfg: Cfg, c) => new VerifyStep(cfg, { status: async (t, scope) => (await c.get(DEPLOY).status(t, scope)).nodes, stack: (t, scope) => c.get(DEPLOY).hasStack(t, scope) }),
     command: (cfg: Cfg) => new CommandStep(cfg),
     'host-script': (cfg: Cfg, c) => new HostScriptStep(cfg, { targets: deployHostScriptService(c.get(DEPLOY)) }),
+    compute: (cfg: Cfg, c) => new ComputeStep(cfg, { targets: deployComputeTargets(c.get(DEPLOY)) }),
+    'host-env': (cfg: Cfg, c) => new HostEnvStep(cfg, { targets: deployHostEnvService(c.get(DEPLOY), c) }),
     fake: (cfg: Cfg) => new FakeStep(cfg),
   };
   private readonly added = new Map<string, DriverFactory<DeployStep>>();

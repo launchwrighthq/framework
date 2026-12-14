@@ -56,7 +56,7 @@ export { type AppSlice, appSlice, operatorOnly, reachesApp, targetKeyApps } from
 export type { ModuleEnvFinder } from '@launchwrighthq/env';
 export { appDigests, checkServiceApps, envFileMap, envFileOf, extraEnvFile, serviceEnvFiles, serviceRelease } from './services/compose-apps.mts';
 export { releaseEnvDigest } from './services/env-digest.mts';
-export { appMismatch, checkPlanTarget, type GateOptions, type NodeOps, rollout } from './services/rollout.mts';
+export { appMismatch, checkPlanTarget, type DigestGate, type GateOptions, type NodeOps, rollout } from './services/rollout.mts';
 export {
   appDigest,
   CADDY_RELOAD_ATTEMPTS,
@@ -88,13 +88,18 @@ export { type ExecResult, fingerprintOf, type RemoteUmask, shq, Ssh2Client, type
 export { CliTerraformRunner, type ExecFileLike, LOCAL_STATE_FILES, refuseLocalState, type TerraformPlan, type TerraformRunner } from './services/terraform.mts';
 export {
   fixedNodes,
+  fixedRunNodes,
   type FileNode,
   loadTargets,
   originEntry,
   parseTargets,
   pickTarget,
+  type NodesFrom,
+  nodesFromEntry,
   type PoolEntry,
   poolEntry,
+  resolveNodesFrom,
+  type RunNode,
   poolType,
   serverEntry,
   type ExtraEnvTable,
@@ -108,7 +113,13 @@ export {
 export { ACTIVE_FILE, activeTenants, activeText, listTenants, setTenantActive, type TenantFolder, tenantsDir } from './services/tenants.mts';
 export { readReleases, recordRelease, type ReleaseRecord, releaseLog, rollbackTarget } from './services/releases.mts';
 export { deployFolder, TARGETS_FILE, targetsPath } from './services/deploy-folder.mts';
-export { type ExtraEnvInput, extraServiceEnv, processEnv, releaseEnv, type ReleaseEnvInput } from './services/release-env.mts';
+export { type ComputedKeys, computedKeys, type ExtraEnvInput, extraServiceEnv, processEnv, releaseEnv, type ReleaseEnvInput } from './services/release-env.mts';
+export { COMPUTE_KIND, computedEnv } from './services/computed-env.mts';
+export { type FilledValue, fillStepRecord, fillStepValues, type NodeScope, readOutput, type StepValuesScope, walkPath } from './services/step-values.mts';
+export { contentDigest, fileDigest, NODE_FILE_MODE, pathExists, withNodeSession, writeNodeFile } from './services/node-files.mts';
+export { runNodeScripts, type ScriptPlaceholders } from './services/node-scripts.mts';
+export { containersHealthy, phaseDigestGate, phaseServices, phaseUpCommand, serviceArgs } from './services/compose-phase.mts';
+export { checkImage, checkLine, type ImageCheck, imageCheck } from './services/image-check.mts';
 export { backupPaths, type BackupSettings, backupSettings, OFFSITE_KEYS, renderBackupScript, renderBackupService, renderBackupTimer } from './services/backup.mts';
 export { DUMP_SUFFIX, pgEnv, type RestoreInput, type RestoreResult, restoreBackup } from './services/backup-restore.mts';
 export { CLOUDFLARE_IPS_FILE, CLOUDFLARE_IPS_URL, type CloudflareRanges, cloudflareIpsPath, cloudflareRanges, fetchCloudflareRanges, rangesText, readCloudflareRanges, writeCloudflareRanges } from './services/cloudflare-ips.mts';
@@ -135,6 +146,9 @@ export {
   type DeployTarget,
   DIGEST_PATTERN,
   type NodeAction,
+  type NodeChecker,
+  type NodeFile,
+  type NodeFileWriter,
   type NodeOutcome,
   type NodePrepareResult,
   type NodeResult,
@@ -146,6 +160,8 @@ export {
   repositoryOf,
   type RolloutEvent,
   type RolloutStep,
+  runsStack,
+  type StacklessTarget,
   TARGET_CAPABILITIES,
   TARGET_SPEC_VERSION,
   type TargetCapability,
@@ -157,6 +173,7 @@ export { DeferredAwsTarget } from './services/aws-target-deferred.mts';
 export { DigitaloceanTarget, digitaloceanTargetConfig } from './drivers/target/digitalocean.mts';
 export { DigitaloceanAppTarget, digitaloceanAppConfig, specRepository } from './drivers/target/digitalocean-app.mts';
 export { FakeTarget, fakeTargetConfig } from './drivers/target/fake.mts';
+export { SshNodesTarget, sshNodesConfig, sshNodesGivenClientConfig, type SshNodesOptions } from './drivers/target/ssh-nodes.mts';
 
 export {
   type Billing,
@@ -180,16 +197,19 @@ export {
   type StepPlan,
   type StepResult,
   type StepState,
+  type TargetScope,
 } from './drivers/step/contract.mts';
 export { FakeStep, fakeStepConfig } from './drivers/step/fake.mts';
 export { type NetworkStepOptions, networkStepConfig, TAILSCALE_KEY, TailscaleStep } from './drivers/step/network.mts';
 export { InfraStep, infraStepConfig, type InfraStepOptions } from './drivers/step/infra.mts';
 export { type ImageAction, type ImageOutput, type ImagesOutputs, imagesOutputs, type ImagesSettings, ImagesStep, imagesStepConfig, type ImagesStepDeps } from './drivers/step/images.mts';
 export { DB_UNKNOWN_EXIT, MigrateStep, migrateStepConfig, type MigrateStepOptions } from './drivers/step/migrate.mts';
-export { deployPrepareService, type PrepareService, PrepareStep, prepareStepConfig } from './drivers/step/prepare.mts';
+export { deployPrepareService, type PrepareNodes, type PrepareService, PrepareStep, prepareStepConfig } from './drivers/step/prepare.mts';
 export { commitReleaseId, type ReleaseService, ReleaseStep, releaseStepConfig, type StepImage } from './drivers/step/release.mts';
 export { VerifyStep, verifyStepConfig, type VerifyStepDeps } from './drivers/step/verify.mts';
 export { CommandStep, commandStepConfig, type CommandStepOptions } from './drivers/step/command.mts';
+export { COMPUTE_FILE_MODE, COMPUTE_FILE_OWNER, ComputeStep, computeStepConfig, type ComputeTargetService, deployComputeTargets } from './drivers/step/compute.mts';
+export { deployHostEnvService, type HostEnvService, HostEnvStep, hostEnvStepConfig } from './drivers/step/host-env.mts';
 export {
   deployHostScriptService,
   type HostScriptFile,

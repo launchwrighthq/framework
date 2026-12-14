@@ -1,18 +1,21 @@
-// In-memory worlds for the built-in steps network, infra, migrate, prepare, release, command and host-script.
+// In-memory worlds for the built-in steps network, infra, migrate, prepare, release, command, host-script, compute and host-env.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { safeEqual } from '@launchwrighthq/kernel';
 import { tmpDir } from '@launchwrighthq/testing';
 import { CommandStep } from '../../src/drivers/step/command.mts';
+import { ComputeStep } from '../../src/drivers/step/compute.mts';
 import type { DeployStep, RunContext } from '../../src/drivers/step/contract.mts';
+import { HostEnvStep } from '../../src/drivers/step/host-env.mts';
 import { type HostScriptRunner, HostScriptStep } from '../../src/drivers/step/host-script.mts';
 import { InfraStep } from '../../src/drivers/step/infra.mts';
 import { MigrateStep } from '../../src/drivers/step/migrate.mts';
 import { TailscaleStep } from '../../src/drivers/step/network.mts';
 import { type PrepareService, PrepareStep } from '../../src/drivers/step/prepare.mts';
 import { type ReleaseService, ReleaseStep } from '../../src/drivers/step/release.mts';
-import type { NodePreparer } from '../../src/drivers/target/contract.mts';
+import type { NodeFileWriter, NodePreparer } from '../../src/drivers/target/contract.mts';
 import type { ReleaseInput } from '../../src/services/deployer.mts';
+import { contentDigest } from '../../src/services/node-files.mts';
 import { SECRET_MARK } from '../../src/testing/contract.mts';
 import { FakeMigrations, FakeProcesses, FakeTailnet } from '../../src/testing/fake-process.mts';
 import { FakeTerraform } from '../../src/testing/fakes.mts';
@@ -119,6 +122,37 @@ export async function hostScriptWorld(): Promise<StepWorld> {
   return { step, context: (s) => stepContext({ root, targets: ['web'], env: keyValues(s) }) };
 }
 
+/** Node files in memory, by node and path. */
+export function memoryFiles(): NodeFileWriter & { files: Map<string, string> } {
+  const files = new Map<string, string>();
+  const key = (node: string, path: string): string => `${node}:${path}`;
+  return {
+    files,
+    writeNodeFile: async (node, file) => void files.set(key(node, file.path), file.content),
+    pathExists: async (node, path) => files.has(key(node, path)),
+    fileDigest: async (node, path) => {
+      const content = files.get(key(node, path));
+      return content === undefined ? null : contentDigest(content);
+    },
+  };
+}
+
+/** A compute command that reads one infra output and gives a file for node n1 of target web and one env key. */
+export function computeWorld(): StepWorld {
+  const sh = new FakeProcesses().on(() => ({ stdout: JSON.stringify({ files: [{ target: 'web', node: 'n1', path: '/opt/acme/peers.json', content: '["10.0.0.2"]\n' }], env: { PEERS: '10.0.0.2' } }) }));
+  const writer = memoryFiles();
+  const step = new ComputeStep({ run: 'node tools/peers.mts', reads: ['infra.data.peers'] }, { targets: { nodesOf: async () => ({ writer, nodes: ['n1', 'n2'] }) }, run: sh.run });
+  const earlier = [{ name: 'infra', kind: 'infra', state: 'changed' as const, outputs: { 'infra.data.peers': ['10.0.0.2'] } }];
+  return { step, context: (s) => stepContext({ targets: ['web'], earlier, env: keyValues(s) }) };
+}
+
+/** Two in-memory nodes of one target and an env source with two keys. */
+export function hostEnvWorld(): StepWorld {
+  const writer = memoryFiles();
+  const step = new HostEnvStep({ path: '/opt/acme/.env', keys: ['PRIMARY_DOMAIN', 'HOST_ROLE'] }, { targets: { nodesOf: async () => ({ driver: writer, nodes: ['n1', 'n2'] }), values: async () => ({ PRIMARY_DOMAIN: 'mail.example.test', HOST_ROLE: 'main' }) } });
+  return { step, context: (s) => stepContext({ targets: ['web'], env: keyValues(s) }) };
+}
+
 /** Each built-in step of the pipeline, by kind, for the contract suite. */
 export const BUILT_IN_STEP_WORLDS: Record<string, () => StepWorld | Promise<StepWorld>> = {
   network: networkWorld,
@@ -128,4 +162,6 @@ export const BUILT_IN_STEP_WORLDS: Record<string, () => StepWorld | Promise<Step
   release: releaseWorld,
   command: commandWorld,
   'host-script': hostScriptWorld,
+  compute: computeWorld,
+  'host-env': hostEnvWorld,
 };

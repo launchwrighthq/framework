@@ -14,8 +14,8 @@ sources:
   - modules/deploy/ts/src/testing/target-contract-suite.mts
   - modules/deploy/fixtures/contract/step.cases.json
 synced:
-  commit: f30bb8346
-  hash: sha256:45efbe8a413b5ec003419a3326e589db7cc4817ff84abe62bee41bdbb62a81ff
+  commit: 2c8103436
+  hash: sha256:bb41522073755300dd5bc20d472130b7b8c4f70709c4e344809e37ce9f5e0cf7
 ---
 
 # Write a Deploy Step
@@ -35,7 +35,8 @@ synced:
 ## Introduction {#introduction}
 
 `lw deploy run` runs the steps of one environment in order. The framework ships the step kinds
-`network`, `infra`, `images`, `migrate`, `prepare`, `release`, `verify` and `command`. A project
+`network`, `infra`, `images`, `migrate`, `prepare`, `release`, `verify`, `command`, `host-script`,
+`compute` and `host-env`. A project
 adds a kind of its own when a deploy needs work that no built-in kind does. This page adds the kind
 `media-bucket` to the `podcasts` project: it makes each object storage bucket that the episodes
 need and that the storage lacks. [Deployment](../getting-started/deployment.md) shows the run
@@ -71,8 +72,8 @@ The run gives each step one `RunContext`:
 | `ci` | True in a CI job (`CI=true`). |
 | `root` | The project root. |
 | `env` | The key set of the run: `.env.ci`, then `LW_CI_SECRETS`, then the shell. |
-| `targets` | The target names of the environment, in release order. A rollback run gives them last first. |
-| `earlier` | The steps that ran before this one, each with its name, kind, state and outputs. |
+| `targets` | The targets of the step, in release order: the `targets` of its entry, else every target of the environment. A rollback run gives them last first. |
+| `earlier` | The steps that ran before this one, each with its name, kind, state and outputs. A step that a plan run did not apply also names its `pending` outputs. |
 | `rollback` | The run and the release ids that a rollback run returns to. Set in a rollback run only. |
 | `log(line)` | Prints one line of step output. The run masks every operator value in it. |
 
@@ -82,7 +83,8 @@ The run gives each step one `RunContext`:
 ### Plan and Apply {#plan-and-apply}
 
 The run calls `plan` for each step. A plan says `unchanged` or `planned`, with an optional
-`summary`, `outputs` for later plans and `record` fields for the run record. With `--apply`, the
+`summary`, `outputs` for later plans and `record` fields for the run record. A plan that gives an
+output only on its apply names it in `pending`, so a later plan waits for it and does not fail. With `--apply`, the
 run calls `apply` for a plan that says `planned`. A result says `unchanged` or `changed`, and its
 `outputs` replace the outputs of the plan. A step that throws fails the run, and the later steps
 print `skipped`.

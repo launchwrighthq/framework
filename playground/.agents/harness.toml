@@ -105,6 +105,12 @@ runName = "deploy test"
 [deploy.environments.status.match]
 runName = "deploy status"
 
+[deploy.environments.main.match]
+runName = "deploy main"
+
+[deploy.environments.gateways.match]
+runName = "deploy gateways"
+
 [deploy.phases]
 noop = [ "migrate" ]
 
@@ -121,5 +127,13 @@ read = "lw"
 lw = "npx lw"
 
 [deploy.targets.status]
+read = "lw"
+lw = "npx lw"
+
+[deploy.targets.main]
+read = "lw"
+lw = "npx lw"
+
+[deploy.targets.gateways]
 read = "lw"
 lw = "npx lw"

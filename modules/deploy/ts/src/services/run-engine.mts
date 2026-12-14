@@ -205,7 +205,7 @@ async function stepsInOrder(
       ci: input.ci,
       root: input.root,
       env: input.keys.values,
-      targets: prepared.rollback ? [...input.environment.targets].reverse() : input.environment.targets,
+      targets: stepScope(input.environment, entry, prepared.rollback !== undefined),
       earlier: [...earlier],
       ...(prepared.rollback ? { rollback: prepared.rollback } : {}),
       log: (line) => input.out(`  ${mask(line)}`),
@@ -223,10 +223,16 @@ async function stepsInOrder(
     }
     record.steps.push(entryRecord);
     Object.assign(record.releases, done.releases ?? {});
-    earlier.push({ name: entry.name, kind: entry.kind, state: done.state, outputs: done.outputs });
+    earlier.push({ name: entry.name, kind: entry.kind, state: done.state, outputs: done.outputs, ...(done.pending ? { pending: done.pending } : {}) });
     input.out(stepLine(entry.name, done.state, ms, entryRecord.summary));
     if (done.error !== undefined) input.err(`step ${entry.name} failed: ${entryRecord.error}`);
   }
+}
+
+/** The targets of a step: its own `targets`, else those of the environment, in environment order, last first in a rollback. */
+function stepScope(environment: Environment, entry: StepEntry, rollback: boolean): string[] {
+  const scope = entry.targets === undefined ? environment.targets : environment.targets.filter((t) => entry.targets?.includes(t));
+  return rollback ? [...scope].reverse() : [...scope];
 }
 
 /**
@@ -247,6 +253,8 @@ interface StepDone {
   record: Record<string, unknown>;
   releases?: Record<string, string>;
   error?: string;
+  /** The output names that wait for the apply, from a plan that the run did not apply. */
+  pending?: string[];
 }
 
 async function runStep(step: DeployStep, ctx: RunContext, apply: boolean): Promise<StepDone> {
@@ -257,7 +265,7 @@ async function runStep(step: DeployStep, ctx: RunContext, apply: boolean): Promi
     return { state: 'failed', outputs: {}, record: {}, error: errorText(e) };
   }
   const planned: StepDone = { state: plan.state, outputs: plan.outputs ?? {}, record: plan.record ?? {}, ...(plan.summary ? { summary: plan.summary } : {}) };
-  if (!apply || plan.state === 'unchanged') return planned;
+  if (!apply || plan.state === 'unchanged') return plan.pending && plan.pending.length > 0 ? { ...planned, pending: plan.pending } : planned;
   let result: StepResult;
   try {
     result = await step.apply(plan, ctx);

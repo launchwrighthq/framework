@@ -1,0 +1,10 @@
+{
+  "kind": "deploy.target.node-file",
+  "specVersion": "1",
+  "cases": [
+    { "name": "gives no path and no digest before the first write" },
+    { "name": "writes the content and gives its sha256 digest" },
+    { "name": "replaces the content on a second write" },
+    { "name": "reads the file of another owner with sudo" }
+  ]
+}

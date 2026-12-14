@@ -39,6 +39,7 @@ A driver names the capabilities that it gives. Code checks one with `driver.supp
 | `digitalocean` | TS | DigitalOcean droplets as compose-over-SSH nodes. |
 | `digitalocean-app` | TS | DigitalOcean App Platform. |
 | `fake` | TS | A target that keeps its nodes in memory and runs the real rollout engine. |
+| `ssh-nodes` | TS | Servers that run host scripts and take node files over SSH, with no compose stack: no services, no Caddy and no apps. |
 
 ## Pick and configure a driver {#pick-and-configure-a-driver}
 

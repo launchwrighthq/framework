@@ -16,6 +16,7 @@ sources:
   - modules/deploy/ts/src/drivers/target/compose-ssh.mts
   - modules/deploy/ts/src/drivers/target/digitalocean.mts
   - modules/deploy/ts/src/drivers/target/fake.mts
+  - modules/deploy/ts/src/drivers/target/ssh-nodes.mts
   - modules/deploy/ts/src/testing/index.mts
   - modules/deploy/ts/src/services/environments.mts
   - modules/deploy/ts/src/services/deploy-run.mts
@@ -34,8 +35,8 @@ sources:
   - modules/ci/ts/src/services/doctor.mts
   - cli/src/commands/new.mts
 synced:
-  commit: 2a7aee93e
-  hash: sha256:57a6ff8a07d8488493bb7a12b437d7bee007e9eddf2b22d630f3e3450effa058
+  commit: 2c8103436
+  hash: sha256:5552b9d88c41eac46795382607b5f79f0b3de2aeb749ce19349e159a992305d3
 ---
 
 # Deployment
@@ -61,6 +62,7 @@ synced:
 - [Checking and Rolling Back](#checking-and-rolling-back)
 - [Deploying an Environment](#deploying-an-environment)
   - [The Environments File](#the-environments-file)
+  - [Script Nodes and Computed Files](#script-nodes)
   - [Operator Keys](#operator-keys)
   - [Planning the Run](#planning-the-run)
   - [Applying From a Laptop](#applying-from-a-laptop)
@@ -185,6 +187,7 @@ a command without a target name.
 | `digitalocean-app` | `rollback` | An App Platform app. Apply pins each image component to the build digest. |
 | `aws` | `rollback` (Fargate); `rolling`, `digest`, `rollback` (EC2) | ECS Fargate with the shared ALB, or one EC2 box, through Terraform. |
 | `fake` | `rolling`, `digest`, `rollback` | Nodes in memory with the real rollout. For a first try and for tests. |
+| `ssh-nodes` | none | Servers with no compose stack. They run host scripts and take node files over SSH. See [Script Nodes and Computed Files](#script-nodes). |
 
 The `aws` target and the `aws` server provider load the AWS SDK on their first call. Import the
 classes from `@launchwrighthq/deploy/aws` when you build one by hand.
@@ -722,17 +725,69 @@ a `name` that defaults to the kind. Two steps of one kind need two names.
 | `infra` | Plans and applies each Terraform root of `roots`, with remote state only. |
 | `images` | Builds and pushes the image of each app whose build inputs changed, and reuses the others. |
 | `migrate` | Runs `lw db pending`, then `lw db migrate`. It refuses a database that holds a migration that the commit lacks. |
-| `prepare` | Installs Docker on each node of a target that has the `prepare` capability, and logs the node in to the registry. |
-| `release` | Plans and applies the release of each target, with the image digests of the `images` step. |
+| `prepare` | Installs Docker on each node of a target that has the `prepare` capability, and logs the node in to the registry. On an `ssh-nodes` target, it checks SSH and `sudo` only. |
+| `release` | Plans and applies the release of each target, with the image digests of the `images` step. `services` limits it to some services of each target. |
 | `verify` | Checks that every node runs the release digest, and that each `health` URL answers 200. Then it moves the environment tag of each image. |
 | `command` | Runs a shell line of the project. |
+| `host-script` | Copies project scripts to each node of a target over SSH and runs them in order. |
+| `compute` | Runs a local command over earlier outputs. Its result gives node files and computed release keys. |
+| `host-env` | Writes chosen keys of the release env to one file on each node, mode 0600. |
 
+A step entry takes `targets = [...]` to run over some targets of the environment only. A step
+without it runs over every target.
 The `images` step tags the `podcasts` API image `ghcr.io/acme/podcasts-api:in-<12 hex>`. The hex is
 a hash of the build inputs of the app at the deploy commit: the app folder, the root manifests and
 lockfiles, the workspace packages that the app depends on and `vendor/`. A node app that renders a
 web app also takes the folder of that web app ([Web Apps in the Image](#web-apps-in-the-image)). A tag that the registry
 holds is reused with no build. So a commit that changes only another app rebuilds only that app.
 The README of the `deploy` module lists every setting of each kind.
+
+### Script Nodes and Computed Files {#script-nodes}
+
+The mail of `podcasts` leaves through two gateway servers. Terraform makes them, and the `infra`
+step gives their addresses as the output `infra.production.mail_gateways`. An `ssh-nodes` target
+takes its nodes from that output:
+
+```toml
+[targets.gateways]
+driver = "ssh-nodes"
+nodesFrom = { output = "infra.production.mail_gateways", name = "name", host = "ipv4s.0" }
+user = "admin"
+```
+
+`name` and `host` are paths into each entry of the output list. The `release`, `verify` and
+`migrate` steps print `gateways: no compose stack` and send nothing to these nodes.
+
+A `host-script` step with `targets = ["gateways"]` runs on the gateways only. Its `env` takes the
+values of each node and the outputs of earlier steps:
+
+```toml
+[[environments.production.steps]]
+kind = "host-script"
+name = "gateways-install"
+targets = ["gateways"]
+outputs = ["public_key"]
+scripts = [{ path = "deploy/host/gateway.sh", sudo = true }]
+env = { GATEWAY_INDEX = "{node.index}", GATEWAY_IPS = "{node.ipv4s:words}", HOST0_IPV4 = "{steps.infra.production.host0_ipv4s.0}" }
+```
+
+`{node.index}` is 1 on the first gateway and 2 on the second. A script gives a public value to the
+next steps with a line `lw-output public_key=<value>`. The step lists the names it reads in
+`outputs`. A `compute` step then runs a local command over these outputs. Its stdout names files
+for the nodes and keys for the release env:
+
+```toml
+[[environments.production.steps]]
+kind = "compute"
+name = "mail-routes"
+run = "npx tsx tools/deploy/mail-gateways.mts"
+reads = ["infra.production.mail_gateways", "gateways-install.public_key"]
+```
+
+`[secrets] computed = ["MAIL_IP_ROUTES"]` in `deploy/targets.toml` sends a computed key to the
+release env. A new value makes a new release. A `host-env` step writes chosen keys to a file on each
+node, mode 0600, through the stdin of the SSH channel. The README of the `deploy` module gives every
+setting of these steps, of `creates` for a script that runs once, and of `prune` for a target.
 
 ### Operator Keys {#operator-keys}
 
