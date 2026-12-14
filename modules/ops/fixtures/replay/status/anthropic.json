@@ -1,0 +1,283 @@
+{
+  "supplier": "anthropic",
+  "source": "Claude API, GET /v1/models (https://platform.claude.com/docs/en/api/models/list) and Admin API GET /v1/organizations/cost_report (https://platform.claude.com/docs/en/api/admin-api/usage-cost/get-cost-report); answers built from the documented examples, not recorded from a live account",
+  "now": "2026-11-11T12:00:00.000Z",
+  "config": {
+    "apiKey": "sk-ant-api03-sekret-0201",
+    "adminKey": "sk-ant-admin01-sekret-0201",
+    "maxMonthlySpend": 200
+  },
+  "scenarios": {
+    "healthy": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.anthropic.com/v1/models?limit=1",
+          "headers": {
+            "x-api-key": "sk-ant-api03-sekret-0201",
+            "anthropic-version": "2026-10-21"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "data": [
+              {
+                "id": "claude-opus-5-5",
+                "created_at": "2026-09-21T00:00:00Z",
+                "display_name": "Claude Opus 5.5",
+                "lifecycle": "active",
+                "line": "opus",
+                "type": "model"
+              }
+            ],
+            "first_id": "claude-opus-5-5",
+            "has_more": true,
+            "last_id": "claude-opus-5-5"
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.anthropic.com/v1/organizations/cost_report?starting_at=2026-11-01T00%3A00%3A00Z&limit=31",
+          "headers": {
+            "x-api-key": "sk-ant-admin01-sekret-0201",
+            "anthropic-version": "2026-10-21"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "data": [
+              {
+                "starting_at": "2026-11-01T00:00:00Z",
+                "ending_at": "2026-11-02T00:00:00Z",
+                "results": [
+                  {
+                    "amount": "1250.00000",
+                    "context_window": null,
+                    "cost_type": null,
+                    "currency": "USD",
+                    "description": null,
+                    "inference_geo": null,
+                    "model": null,
+                    "service_tier": null,
+                    "speed": null,
+                    "token_type": null,
+                    "workspace_id": null
+                  }
+                ]
+              },
+              {
+                "starting_at": "2026-11-02T00:00:00Z",
+                "ending_at": "2026-11-03T00:00:00Z",
+                "results": [
+                  {
+                    "amount": "3025.50000",
+                    "context_window": null,
+                    "cost_type": null,
+                    "currency": "USD",
+                    "description": null,
+                    "inference_geo": null,
+                    "model": null,
+                    "service_tier": null,
+                    "speed": null,
+                    "token_type": null,
+                    "workspace_id": null
+                  }
+                ]
+              }
+            ],
+            "has_more": false,
+            "next_page": null
+          }
+        }
+      }
+    ],
+    "low": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.anthropic.com/v1/models?limit=1",
+          "headers": {
+            "x-api-key": "sk-ant-api03-sekret-0201",
+            "anthropic-version": "2026-10-21"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "data": [
+              {
+                "id": "claude-opus-5-5",
+                "created_at": "2026-09-21T00:00:00Z",
+                "display_name": "Claude Opus 5.5",
+                "lifecycle": "active",
+                "line": "opus",
+                "type": "model"
+              }
+            ],
+            "first_id": "claude-opus-5-5",
+            "has_more": true,
+            "last_id": "claude-opus-5-5"
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.anthropic.com/v1/organizations/cost_report?starting_at=2026-11-01T00%3A00%3A00Z&limit=31",
+          "headers": {
+            "x-api-key": "sk-ant-admin01-sekret-0201",
+            "anthropic-version": "2026-10-21"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "data": [
+              {
+                "starting_at": "2026-11-01T00:00:00Z",
+                "ending_at": "2026-11-02T00:00:00Z",
+                "results": [
+                  {
+                    "amount": "15000.00000",
+                    "context_window": null,
+                    "cost_type": null,
+                    "currency": "USD",
+                    "description": null,
+                    "inference_geo": null,
+                    "model": null,
+                    "service_tier": null,
+                    "speed": null,
+                    "token_type": null,
+                    "workspace_id": null
+                  }
+                ]
+              },
+              {
+                "starting_at": "2026-11-02T00:00:00Z",
+                "ending_at": "2026-11-03T00:00:00Z",
+                "results": [
+                  {
+                    "amount": "6000.25000",
+                    "context_window": null,
+                    "cost_type": null,
+                    "currency": "USD",
+                    "description": null,
+                    "inference_geo": null,
+                    "model": null,
+                    "service_tier": null,
+                    "speed": null,
+                    "token_type": null,
+                    "workspace_id": null
+                  }
+                ]
+              }
+            ],
+            "has_more": false,
+            "next_page": null
+          }
+        }
+      }
+    ],
+    "refused": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.anthropic.com/v1/models?limit=1",
+          "headers": {
+            "x-api-key": "sk-ant-api03-sekret-0201",
+            "anthropic-version": "2026-10-21"
+          }
+        },
+        "response": {
+          "status": 401,
+          "json": {
+            "type": "error",
+            "error": {
+              "type": "authentication_error",
+              "message": "invalid x-api-key"
+            }
+          }
+        }
+      }
+    ],
+    "broken": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.anthropic.com/v1/models?limit=1",
+          "headers": {
+            "x-api-key": "sk-ant-api03-sekret-0201",
+            "anthropic-version": "2026-10-21"
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": "<html>maintenance</html>"
+        }
+      }
+    ],
+    "notAdmin": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.anthropic.com/v1/models?limit=1",
+          "headers": {
+            "x-api-key": "sk-ant-api03-sekret-0201",
+            "anthropic-version": "2026-10-21"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "data": [
+              {
+                "id": "claude-opus-5-5",
+                "created_at": "2026-09-21T00:00:00Z",
+                "display_name": "Claude Opus 5.5",
+                "lifecycle": "active",
+                "line": "opus",
+                "type": "model"
+              }
+            ],
+            "first_id": "claude-opus-5-5",
+            "has_more": true,
+            "last_id": "claude-opus-5-5"
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.anthropic.com/v1/organizations/cost_report?starting_at=2026-11-01T00%3A00%3A00Z&limit=31",
+          "headers": {
+            "x-api-key": "sk-ant-admin01-sekret-0201",
+            "anthropic-version": "2026-10-21"
+          }
+        },
+        "response": {
+          "status": 403,
+          "json": {
+            "type": "error",
+            "error": {
+              "type": "permission_error",
+              "message": "Your API key does not have permission to use the specified resource."
+            }
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "healthy": {
+      "quota": {
+        "used": 42.76,
+        "limit": 200,
+        "unit": "USD"
+      }
+    }
+  }
+}

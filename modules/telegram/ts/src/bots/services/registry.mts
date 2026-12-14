@@ -72,14 +72,37 @@ export class BotRegistry implements BotDirectory {
   private readonly clients = new Map<number, BotApi>();
   private readonly rows = new Map<number, { ref: BotRef | undefined; at: number }>();
   private readonly now: () => number;
+  /** The config bots, then the bots that `attach` added in this process. */
+  private readonly statics: StaticBot[] = [];
+  /** The token source of each attached bot, by bot id. */
+  private readonly attached = new Map<number, () => Promise<string>>();
 
   constructor(private readonly deps: RegistryDeps) {
     this.now = deps.now ?? Date.now;
-    const names = new Set<string>();
     for (const bot of deps.static) {
-      if (names.has(bot.name)) throw new LaunchwrightError('telegram.bots.duplicate', `Two config bots use the name "${bot.name}".`, { context: { key: `telegram.bots.${bot.name}` } });
-      names.add(bot.name);
+      if (this.statics.some((b) => b.name === bot.name)) {
+        throw new LaunchwrightError('telegram.bots.duplicate', `Two config bots use the name "${bot.name}".`, { context: { key: `telegram.bots.${bot.name}` } });
+      }
+      this.statics.push(bot);
     }
+  }
+
+  /**
+   * Adds a bot of this process only, with its own token source, for a bot whose token lives in
+   * the config of another module. It behaves as a config bot: a feature selects it by its name,
+   * and `token()` reads `token` instead of the vault. Call it before the pollers start.
+   */
+  attach(bot: StaticBot, token: () => Promise<string>): BotRef {
+    const taken = this.statics.find((b) => b.name === bot.name || b.id === bot.id);
+    if (taken) {
+      throw new LaunchwrightError('telegram.bots.duplicate', `Bot "${bot.name}" (${bot.id}) cannot attach: bot "${taken.name}" (${taken.id}) has that name or id.`, {
+        context: { bot: bot.name },
+      });
+    }
+    this.statics.push(bot);
+    this.attached.set(bot.id, token);
+    this.forget(bot.id);
+    return this.staticRef(bot);
   }
 
   private db(): Db | undefined {
@@ -99,11 +122,11 @@ export class BotRegistry implements BotDirectory {
 
   /** The config bots that adopt managed bots. */
   managers(): string[] {
-    return this.deps.static.filter((b) => b.manager).map((b) => b.name);
+    return this.statics.filter((b) => b.manager).map((b) => b.name);
   }
 
   async list(): Promise<BotRef[]> {
-    const out = this.deps.static.map((b) => this.staticRef(b));
+    const out = this.statics.map((b) => this.staticRef(b));
     const db = this.db();
     if (db) {
       const rows = await db.select().from(bots).where(eq(bots.active, true));
@@ -113,7 +136,7 @@ export class BotRegistry implements BotDirectory {
   }
 
   async get(botId: number): Promise<BotRef | undefined> {
-    const known = this.deps.static.find((b) => b.id === botId);
+    const known = this.statics.find((b) => b.id === botId);
     if (known) return this.staticRef(known);
     const db = this.db();
     if (!db) return undefined;
@@ -129,7 +152,7 @@ export class BotRegistry implements BotDirectory {
   }
 
   async byName(name: string, tenantId?: string): Promise<BotRef | undefined> {
-    const known = this.deps.static.find((b) => b.name === name);
+    const known = this.statics.find((b) => b.name === name);
     if (known) return this.staticRef(known);
     const db = this.db();
     if (!db) return undefined;
@@ -146,7 +169,7 @@ export class BotRegistry implements BotDirectory {
 
   /** One bot by id, active or not, from config or `telegram_bots`. It reads the row, not the cache. */
   async find(botId: number): Promise<RegisteredBot | undefined> {
-    const known = this.deps.static.find((b) => b.id === botId);
+    const known = this.statics.find((b) => b.id === botId);
     if (known) return this.registered(known);
     const db = this.db();
     if (!db) return undefined;
@@ -156,19 +179,20 @@ export class BotRegistry implements BotDirectory {
 
   /** The bots of one tenant, active or not: config bots first, then the rows by name. */
   async forTenant(tenantId: string): Promise<RegisteredBot[]> {
-    const out = this.deps.static.filter((b) => (b.tenantId ?? DEFAULT_TENANT_ID) === tenantId).map((b) => this.registered(b));
+    const out = this.statics.filter((b) => (b.tenantId ?? DEFAULT_TENANT_ID) === tenantId).map((b) => this.registered(b));
     const db = this.db();
     if (!db) return out;
     const rows = await db.select().from(bots).where(eq(bots.tenantId, tenantId)).orderBy(asc(bots.name));
     for (const row of rows) {
-      if (!this.deps.static.some((b) => b.id === row.botId)) out.push({ ...refOfRow(row), tenantId: row.tenantId, active: row.active, source: 'db' });
+      if (!this.statics.some((b) => b.id === row.botId)) out.push({ ...refOfRow(row), tenantId: row.tenantId, active: row.active, source: 'db' });
     }
     return out;
   }
 
-  /** The token of a bot from the vault. Throws `telegram.bots.token` when the vault has none. */
+  /** The token of a bot from its attached source, else the vault. Throws `telegram.bots.token` when there is none. */
   async token(bot: Pick<BotRef, 'id' | 'name'>): Promise<string> {
-    const token = await this.deps.vault().get({ id: bot.id, name: bot.name });
+    const source = this.attached.get(bot.id);
+    const token = source ? await source() : await this.deps.vault().get({ id: bot.id, name: bot.name });
     if (!token) throw new LaunchwrightError('telegram.bots.token', `The token vault has no token for bot "${bot.name}" (${bot.id}).`, { context: { bot: bot.name } });
     if (botIdOfToken(token) !== bot.id) {
       throw new LaunchwrightError('telegram.bots.token', `The token of bot "${bot.name}" belongs to another bot id.`, { context: { bot: bot.name, key: `telegram.bots.${bot.name}.id` } });
@@ -194,7 +218,7 @@ export class BotRegistry implements BotDirectory {
 
   /** Refuses a database bot whose name is the name of a config bot. */
   private requireFreeName(op: string, name: string): void {
-    if (this.deps.static.some((b) => b.name === name)) {
+    if (this.statics.some((b) => b.name === name)) {
       throw new LaunchwrightError('telegram.bots.name_taken', `${op}: the name "${name}" belongs to a config bot. Give the bot another name.`, {
         context: { bot: name, key: `telegram.bots.${name}` },
       });

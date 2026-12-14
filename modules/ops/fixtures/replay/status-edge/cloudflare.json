@@ -1,0 +1,63 @@
+{
+ "source": "Cloudflare API v4 zone list by name (https://developers.cloudflare.com/api/resources/zones/methods/list/) and the Email Routing settings of a zone (https://developers.cloudflare.com/api/resources/email_routing/methods/get/), in the envelope shape. Ids and times are fixture values.",
+ "cases": {
+  "deploy stops when Email Routing is off for the zone of the alert address": [
+   {
+    "request": {
+     "method": "GET",
+     "url": "https://api.cloudflare.com/client/v4/zones?name=example.test",
+     "headers": {
+      "authorization": "Bearer test-cloudflare-token"
+     }
+    },
+    "response": {
+     "status": 200,
+     "body": {
+      "success": true,
+      "errors": [],
+      "messages": [],
+      "result": [
+       {
+        "id": "4f1b2c3d5e6a7b8c9d0e1f2a3b4c5d6e",
+        "name": "example.test",
+        "status": "active"
+       }
+      ],
+      "result_info": {
+       "page": 1,
+       "per_page": 20,
+       "count": 1,
+       "total_count": 1
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "url": "https://api.cloudflare.com/client/v4/zones/4f1b2c3d5e6a7b8c9d0e1f2a3b4c5d6e/email/routing",
+     "headers": {
+      "authorization": "Bearer test-cloudflare-token"
+     }
+    },
+    "response": {
+     "status": 200,
+     "body": {
+      "success": true,
+      "errors": [],
+      "messages": [],
+      "result": {
+       "id": "75610dab9e69410a82cf7e400a09ecec",
+       "enabled": false,
+       "name": "example.test",
+       "status": "unconfigured",
+       "skip_wizard": true,
+       "created": "2026-12-01T10:00:00.000000Z",
+       "modified": "2026-12-01T10:00:00.000000Z"
+      }
+     }
+    }
+   }
+  ]
+ }
+}

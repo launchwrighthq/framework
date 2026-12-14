@@ -75,8 +75,22 @@ export class AlertRelay {
     return { delivered: true, suppressed: alert.suppressed };
   }
 
-  /** Forgets a key: the condition is over. */
+  /**
+   * Forgets a key: the condition is over. When the key has a delivered alert and the sink has
+   * `resolve`, the sink gets the resolve. A failed resolve puts the record back and rejects with
+   * `ops.alerts.deliver`, so the next clear tries again.
+   */
   async clear(key: string): Promise<void> {
-    await this.store.update(key, () => ({ next: undefined, result: undefined }));
+    const prev = await this.store.update<AlertRecord | undefined>(key, (record) => ({ next: undefined, result: record }));
+    if (prev === undefined) return;
+    const sink = this.sink();
+    if (sink.resolve === undefined) return;
+    try {
+      await sink.resolve(key, this.now());
+    } catch (cause) {
+      await this.store.update(key, (record) => ({ next: record ?? prev, result: undefined }));
+      if (cause instanceof LaunchwrightError && cause.code === 'ops.alerts.deliver') throw cause;
+      throw new LaunchwrightError('ops.alerts.deliver', `alert sink "${sink.name}" could not resolve ${key}`, { cause, context: { sink: sink.name, key } });
+    }
   }
 }

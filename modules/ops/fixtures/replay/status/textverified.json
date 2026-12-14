@@ -1,0 +1,140 @@
+{
+  "supplier": "textverified",
+  "source": "TextVerified API v2, POST /api/pub/v2/auth (BearerToken) and GET /api/pub/v2/account/me (Account), https://www.textverified.com/docs/api/v2, OpenAPI https://backend.textverified.com/swagger/v2/swagger.json",
+  "config": {
+    "username": "ops@example.com",
+    "apiKey": "tv-sekret-0205",
+    "minBalance": 10
+  },
+  "scenarios": {
+    "healthy": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://www.textverified.com/api/pub/v2/auth",
+          "headers": {
+            "x-api-username": "ops@example.com",
+            "x-api-key": "tv-sekret-0205"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "token": "eyJh.sekret-token-0205",
+            "expiresIn": 899,
+            "expiresAt": "2026-11-11T12:14:59+00:00"
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://www.textverified.com/api/pub/v2/account/me",
+          "headers": {
+            "authorization": "Bearer eyJh.sekret-token-0205"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "username": "ops@example.com",
+            "currentBalance": 1234.56
+          }
+        }
+      }
+    ],
+    "low": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://www.textverified.com/api/pub/v2/auth",
+          "headers": {
+            "x-api-username": "ops@example.com",
+            "x-api-key": "tv-sekret-0205"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "token": "eyJh.sekret-token-0205",
+            "expiresIn": 899,
+            "expiresAt": "2026-11-11T12:14:59+00:00"
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://www.textverified.com/api/pub/v2/account/me",
+          "headers": {
+            "authorization": "Bearer eyJh.sekret-token-0205"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "username": "ops@example.com",
+            "currentBalance": 4.5
+          }
+        }
+      }
+    ],
+    "refused": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://www.textverified.com/api/pub/v2/auth",
+          "headers": {
+            "x-api-username": "ops@example.com",
+            "x-api-key": "tv-sekret-0205"
+          }
+        },
+        "response": {
+          "status": 401,
+          "body": ""
+        }
+      }
+    ],
+    "broken": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://www.textverified.com/api/pub/v2/auth",
+          "headers": {
+            "x-api-username": "ops@example.com",
+            "x-api-key": "tv-sekret-0205"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "token": "eyJh.sekret-token-0205",
+            "expiresIn": 899,
+            "expiresAt": "2026-11-11T12:14:59+00:00"
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://www.textverified.com/api/pub/v2/account/me",
+          "headers": {
+            "authorization": "Bearer eyJh.sekret-token-0205"
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": "<html>maintenance</html>"
+        }
+      }
+    ]
+  },
+  "expected": {
+    "healthy": {
+      "balance": {
+        "minor": 123456,
+        "currency": "USD"
+      }
+    }
+  }
+}

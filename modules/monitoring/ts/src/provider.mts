@@ -1,9 +1,10 @@
-import { type App, BootError, CONFIG, LaunchwrightError, provider } from '@launchwrighthq/kernel';
+import { type App, BootError, CONFIG, type Container, LaunchwrightError, provider } from '@launchwrighthq/kernel';
 import { SECRETS } from '@launchwrighthq/secrets';
 import { type MonitoringConfig, monitoringConfig } from './config.mts';
 import { AppMetricsManager } from './services/app-metrics.mts';
 import { MonitoringService, TargetManager } from './services/monitoring.mts';
 import { deployPeer } from './services/peers.mts';
+import { type StatusReceiver, statusReceiverOf } from './services/status-receiver.mts';
 import { MONITORING, MONITORING_METRICS, MONITORING_TARGETS } from './tokens.mts';
 
 /**
@@ -16,6 +17,19 @@ async function bindDeploySsh(app: App): Promise<void> {
   if (deploy === undefined) return;
   const targets = app.get(MONITORING_TARGETS);
   targets.ssh ??= (cfg) => new deploy.Ssh2Client(deploy.sshCredentials.parse(cfg));
+}
+
+/**
+ * The receiver of the status app from config `opsStatus` of the project, which the `ops` module
+ * reads. A project without the section has no status app.
+ */
+function statusReceiver(c: Container): StatusReceiver | undefined {
+  try {
+    return statusReceiverOf(c.get(CONFIG).section<unknown>('opsStatus'));
+  } catch (e) {
+    if (e instanceof LaunchwrightError && e.code === 'kernel.config.missing') return undefined;
+    throw e;
+  }
 }
 
 /**
@@ -41,6 +55,7 @@ export const monitoringProvider = provider({
           targets: c.get(MONITORING_TARGETS),
           appMetrics: () => c.get(MONITORING_METRICS).driver(),
           secrets: () => (c.has(SECRETS) ? c.get(SECRETS).driver() : undefined),
+          status: () => statusReceiver(c),
         }),
     );
   },

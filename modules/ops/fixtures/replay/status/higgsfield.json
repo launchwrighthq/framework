@@ -1,0 +1,86 @@
+{
+  "supplier": "higgsfield",
+  "source": "Higgsfield API, POST /estimate/<model path> (https://docs.higgsfield.ai/docs/concepts/billing-and-retention), Authorization: Key <id>:<secret> and the 401 body (https://docs.higgsfield.ai/docs/authentication), 403 insufficient balance and the FastAPI error envelope (https://docs.higgsfield.ai/docs/concepts/errors)",
+  "config": {
+    "keyId": "hf-id-0204",
+    "keySecret": "hf-sekret-0204"
+  },
+  "scenarios": {
+    "healthy": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.higgsfield.ai/estimate/higgsfield-ai/soul/v2/standard",
+          "headers": {
+            "authorization": "Key hf-id-0204:hf-sekret-0204",
+            "content-type": "application/json"
+          },
+          "body": "{\"prompt\":\"status probe\"}"
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "usd": "0.094"
+          }
+        }
+      }
+    ],
+    "low": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.higgsfield.ai/estimate/higgsfield-ai/soul/v2/standard",
+          "headers": {
+            "authorization": "Key hf-id-0204:hf-sekret-0204",
+            "content-type": "application/json"
+          },
+          "body": "{\"prompt\":\"status probe\"}"
+        },
+        "response": {
+          "status": 403,
+          "json": {
+            "detail": "Insufficient balance"
+          }
+        }
+      }
+    ],
+    "refused": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.higgsfield.ai/estimate/higgsfield-ai/soul/v2/standard",
+          "headers": {
+            "authorization": "Key hf-id-0204:hf-sekret-0204",
+            "content-type": "application/json"
+          },
+          "body": "{\"prompt\":\"status probe\"}"
+        },
+        "response": {
+          "status": 401,
+          "json": {
+            "detail": "Invalid credentials"
+          }
+        }
+      }
+    ],
+    "broken": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.higgsfield.ai/estimate/higgsfield-ai/soul/v2/standard",
+          "headers": {
+            "authorization": "Key hf-id-0204:hf-sekret-0204",
+            "content-type": "application/json"
+          },
+          "body": "{\"prompt\":\"status probe\"}"
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "credits": "x"
+          }
+        }
+      }
+    ]
+  }
+}

@@ -23,40 +23,61 @@ Supplier balance and health probes, a cost report with a basis per number, an al
 | `alerts.windowMs` | `integer` | `3600000` | the dedupe window per alert key |
 | `cost.default` | `string` | `"fake"` | The cost driver that `driver()` gives without a name. |
 | `cost.drivers.<name>` | `object` | `{}` | one cost source per supplier name |
-| `status.accounts` | `array` | `[]` | one probe per supplier account, `{ driver, label, ...driver keys }` |
+| `status.accounts` | `array` | `[]` | one probe per supplier account, `{ driver, label, warnBelow?, criticalBelow?, intervalMs?, ...driver keys }` |
 | `status.concurrency` | `integer` | `4` | the probes that run at the same time |
 | `status.default` | `string` | `"fake"` | The status driver that `driver()` gives without a name. |
-| `status.drivers.<name>` | `object` | `{}` | one probe per supplier name |
+| `status.drivers.<name>` | `object` | `{}` | one probe per supplier name; each entry also takes `warnBelow`, `criticalBelow` and `intervalMs` |
 | `status.timeoutMs` | `integer` | `20000` | the deadline of one probe |
 
 ## Env keys {#env-keys}
 
 | Name | Type | Required | Secret | Apps | Summary |
 |---|---|---|---|---|---|
-| `AWS_ACCESS_KEY_ID` | string | no | yes | api | AWS access key id; empty uses the default AWS credential chain |
-| `AWS_REGION` | string | no | no | api | AWS region of the AWS drivers, for example eu-central-1 |
-| `AWS_SECRET_ACCESS_KEY` | string | no | yes | api | AWS secret access key; empty uses the default AWS credential chain |
+| `ANTHROPIC_ADMIN_KEY` | string | no | yes | api, status | Anthropic Admin API key (sk-ant-admin) of the ops status driver; it reads the cost report |
+| `ANTICAPTCHA_API_KEY` | string | no | yes | api, status | Anti-Captcha account key of the ops status driver |
+| `AWS_ACCESS_KEY_ID` | string | no | yes | api, status | AWS access key id; empty uses the default AWS credential chain |
+| `AWS_REGION` | string | no | no | api, status | AWS region of the AWS drivers, for example eu-central-1 |
+| `AWS_SECRET_ACCESS_KEY` | string | no | yes | api, status | AWS secret access key; empty uses the default AWS credential chain |
 | `BUNNY_API_KEY` | string | no | yes | api | bunny.net account API key (edge and ops drivers) |
-| `CLOUDFLARE_API_TOKEN` | string | no | yes | api | Cloudflare API token (edge and ops drivers) |
-| `CONTABO_API_PASSWORD` | string | no | yes | api | Contabo API password |
-| `CONTABO_API_USER` | string | no | no | api | Contabo API user name |
-| `CONTABO_CLIENT_ID` | string | no | no | api | Contabo API client id |
-| `CONTABO_CLIENT_SECRET` | string | no | yes | api | Contabo API client secret |
+| `CAPSOLVER_API_KEY` | string | no | yes | api, status | CapSolver account key of the ops status driver |
+| `CLOUDFLARE_API_TOKEN` | string | no | yes | api, status | Cloudflare API token (edge and ops drivers) |
+| `CONTABO_API_PASSWORD` | string | no | yes | api, status | Contabo API password |
+| `CONTABO_API_USER` | string | no | no | api, status | Contabo API user name |
+| `CONTABO_CLIENT_ID` | string | no | no | api, status | Contabo API client id |
+| `CONTABO_CLIENT_SECRET` | string | no | yes | api, status | Contabo API client secret |
 | `DATAIMPULSE_LOGIN` | string | no | no | api | DataImpulse proxy plan login of the ops status driver (basic auth user) |
 | `DATAIMPULSE_PASSWORD` | string | no | yes | api | DataImpulse proxy plan password of the ops status driver |
-| `DIGITALOCEAN_TOKEN` | string | no | yes | api | DigitalOcean API token (deploy and ops drivers) |
-| `HETZNER_API_TOKEN` | string | no | yes | api | Hetzner Cloud API token (deploy server and ops drivers) |
+| `DIGITALOCEAN_TOKEN` | string | no | yes | api, status | DigitalOcean API token (deploy and ops drivers) |
+| `FAL_KEY` | string | no | yes | api, status | fal API key of the ops status driver, with the billing:usage:read permission |
+| `GRIZZLYSMS_API_KEY` | string | no | yes | api, status | GrizzlySMS API key of the ops status driver |
+| `HETZNER_API_TOKEN` | string | no | yes | api, status | Hetzner Cloud API token (deploy server and ops drivers) |
+| `HIGGSFIELD_API_KEY_ID` | string | no | no | api, status | Higgsfield API key id of the ops status driver |
+| `HIGGSFIELD_API_KEY_SECRET` | string | no | yes | api, status | Higgsfield API key secret of the ops status driver |
 | `IPROYAL_API_KEY` | string | no | yes | api | IPRoyal account API token of the ops status driver (X-Access-Token header) |
-| `MAILGUN_API_KEY` | string | no | yes | api | Mailgun API key (mail transport and ops status drivers) |
-| `RUNPOD_API_KEY` | string | no | yes | api, ai | RunPod API key (gpu fleet and ops drivers) |
-| `STATUS_BOT_TOKEN` | string | no | yes | api | Telegram bot token of the ops status report (opsStatus.botToken) |
-| `VAST_API_KEY` | string | no | yes | api, ai | vast.ai API key (gpu fleet and ops drivers) |
+| `MAILGUN_API_KEY` | string | no | yes | api, status | Mailgun API key (mail transport and ops status drivers) |
+| `NEON_API_KEY` | string | no | yes | api, status | Neon API key of the ops status driver (projects and their quotas) |
+| `RESEND_API_KEY` | string | no | yes | api, status | Resend API key of the resend transport |
+| `RUNPOD_API_KEY` | string | no | yes | api, ai, status | RunPod API key (gpu fleet and ops drivers) |
+| `SMSPOOL_API_KEY` | string | no | yes | api, status | SMSPool API key of the ops status driver (bearer token) |
+| `STATUS_ALERTMANAGER_TOKEN` | string | no | yes | status | Bearer token of the Alertmanager webhook to the status app (opsStatus.alertmanager.token); lw monitoring up reads it from the store |
+| `STATUS_BOT_TOKEN` | string | no | yes | api, status | Telegram bot token of the ops status report (opsStatus.botToken) |
+| `STATUS_EDGE_SECRET` | string | no | yes | status | Signing key of the posts of the status Worker (Lw-Signature); lw ops status edge deploy sets it as a Worker secret |
+| `STATUS_JMAP_TOKEN` | string | no | yes | status | JMAP API token of the alert mailbox that the status app pulls (opsStatus.mail.inbox, driver jmap) |
+| `TEXTVERIFIED_API_KEY` | string | no | yes | api, status | TextVerified primary API key of the ops status driver |
+| `TEXTVERIFIED_API_USERNAME` | string | no | no | api, status | TextVerified user name (the account email) of the ops status driver |
+| `TWOCAPTCHA_API_KEY` | string | no | yes | api, status | 2Captcha account key of the ops status driver |
+| `VAST_API_KEY` | string | no | yes | api, ai, status | vast.ai API key (gpu fleet and ops drivers) |
+| `VOIDMOB_API_KEY` | string | no | yes | api, status | VoidMob API key of the ops status driver (view permission is enough) |
 | `WEBSHARE_API_KEY` | string | no | yes | api | Webshare API key of the ops status driver |
 
 ## Tables {#tables}
 
 - `ops.alert_log`
+- `ops.status_chat`
+- `ops.status_event`
 - `ops.status_message`
+- `ops.status_mute`
+- `ops.status_target`
 
 ## Commands {#commands}
 
@@ -67,8 +88,10 @@ Supplier balance and health probes, a cost report with a basis per number, an al
 
 - [`alerts`](/reference/drivers/ops-alerts): Where the alert relay delivers.
 - [`cost`](/reference/drivers/ops-cost): The cost of one supplier for a month.
+- [`inbox`](/reference/drivers/ops-inbox): A mailbox that the status app pulls alert mail from, for a domain that cannot route mail to the status Worker.
 - [`status`](/reference/drivers/ops-status): A provider balance and health probe, one driver per supplier.
 
 ## Guides {#guides}
 
 - [Ops](/operations/ops)
+- [Status App](/operations/status-app)

@@ -1,5 +1,6 @@
 import { forwardTargets } from '@launchwrighthq/http';
 import { defineConfig, envProfiles } from '@launchwrighthq/kernel';
+import { statusAppConfig } from '@launchwrighthq/ops';
 import { botLanguageColumn, notePages, noteShareRule } from './apps/api/src/domain/audience/extension.mts';
 import { requestMagicLink } from './apps/api/src/http/magic-link.mts';
 
@@ -17,6 +18,9 @@ const LLM_TEST_ENV = { LLM_FAKE_DRIVER: 'fake', LLM_FAKE_DEFAULT_MODEL: 'fake-1'
 
 /** The fake proxy profile and the task `demo`, as env keys. Env keys of the same name win. */
 const PROXY_TEST_ENV = { PROXY_FAKE_DRIVER: 'fake', PROXY_TASK_DEMO: 'fake' };
+
+/** The fake home chat and public URL of the status app. Env keys of the same name win. */
+const STATUS_TEST_ENV = { STATUS_HOME_CHAT_ID: '-1001234567890', STATUS_APP_URL: 'https://status.playground.test' };
 
 /**
  * The playground: every merged module, with fake or local drivers, so its gate needs no
@@ -70,7 +74,7 @@ export default defineConfig({
     client: { telegram: { authPath: '/account/auth/telegram/initdata' } },
     config: {},
     console: { routes: { auth: 'session' } },
-    env: {},
+    env: { files: ['apps/status/env.toml', 'env.toml'] },
     deploy: {},
     tunnel: { default: 'fake' },
     dev: {},
@@ -139,11 +143,15 @@ export default defineConfig({
     client: { runtime: 'web', path: 'apps/client', servedBy: 'api', miniApp: { mount: '/tg/' } },
     console: { runtime: 'web', path: 'apps/console', servedBy: 'api', ssr: false },
     ai: { runtime: 'python', path: 'apps/ai' },
+    status: { runtime: 'node', path: 'apps/status', modules: ['db', 'queue', 'secrets', 'http', 'telegram', 'observe', 'ops'] },
   },
   drivers: {
     local: { queue: 'postgres', cache: 'memory', storage: 'local', mail: 'fake', secrets: 'fake' },
     production: { queue: 'postgres', cache: 'memory', storage: 'local', mail: 'fake', secrets: 'fake' },
   },
   tables: { audit: { log: 'audit_events' } },
+  // The status app of apps/status: the home chat, the owners and its URL come from the keys of apps/status/env.toml.
+  // Its Worker key and Alertmanager token turn on the inbound routes, and the URL adds the status receiver of lw monitoring render.
+  opsStatus: statusAppConfig({ ...STATUS_TEST_ENV, ...process.env }),
   locales: { default: 'en', supported: ['en', 'ru', 'pt-BR'] },
 });

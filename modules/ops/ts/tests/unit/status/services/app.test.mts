@@ -2,21 +2,32 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DB, dbProvider } from '@launchwrighthq/db';
 import { createTables } from '@launchwrighthq/db/testing';
-import { type App, BootError, createApp, jsonLogger, safeEqual } from '@launchwrighthq/kernel';
+import { type App, BaseDriver, BootError, createApp, jsonLogger, LaunchwrightError, safeEqual } from '@launchwrighthq/kernel';
 import { queueProvider, registeredSchedules } from '@launchwrighthq/queue';
 import { secretsProvider } from '@launchwrighthq/secrets';
 import { afterEach, describe, expect, it } from 'vitest';
-import { type FakeAlertSink, type FakeStatusProbe, type FetchLike, OPS_ALERT_SINKS, OPS_STATUS, opsProvider } from '../../../../src/index.mts';
+import {
+  type FetchLike,
+  money,
+  OPS_STATUS,
+  opsProvider,
+  STATUS_SPEC_VERSION,
+  type StatusProbe,
+  type StatusReading,
+} from '../../../../src/index.mts';
 import {
   OPS_STATUS_APP,
   OPS_STATUS_STORE,
   opsStatusProvider,
   renderStatus,
+  RUN_CLAIM,
+  RUN_CLAIM_MS,
   STATUS_SCHEDULE,
   statusAppFrom,
   statusTables,
   TelegramBotApi,
 } from '../../../../src/status/index.mts';
+import type { RouteResult, StatusEvent, StatusEventSink } from '../../../../src/status/services/event.mts';
 import { opsTables } from '../../../../src/schema.mts';
 
 const TOKEN = '7000000001:AAH-fake-token-0123456789abcdefXYZ';
@@ -25,9 +36,13 @@ const fixture = JSON.parse(readFileSync(join(import.meta.dirname, '..', '..', '.
   responses: Record<string, { status: number; json: unknown }>;
 };
 
-/** A fake Bot API. It replays the recorded answers in the order the test scripts them, and keeps each call. */
+/**
+ * A fake Bot API. It replays the recorded answers in the order the test scripts them, and keeps
+ * each call. With `auto`, a call past the script answers `sent` or `edited`.
+ */
 class FakeBotApi {
   readonly calls: Array<{ method: string; params: Record<string, unknown> }> = [];
+  auto = false;
   private readonly script: Array<[method: string, answer: string]> = [];
 
   then(...steps: Array<[string, string]>): this {
@@ -39,12 +54,13 @@ class FakeBotApi {
     const m = /^https:\/\/api\.telegram\.org\/bot([^/]+)\/(\w+)$/.exec(url);
     if (!m) throw new Error('fake Bot API: the URL is not a Bot API method URL');
     if (!safeEqual(m[1] ?? '', TOKEN)) throw new Error('fake Bot API: the token in the path is wrong');
-    const step = this.script.shift();
-    if (!step) throw new Error(`fake Bot API: unexpected call ${m[2]}`);
-    if (step[0] !== m[2]) throw new Error(`fake Bot API: call ${m[2]}, the script expects ${step[0]}`);
+    const method = m[2] as string;
+    const step = this.script.shift() ?? (this.auto ? [method, method === 'sendMessage' ? 'sent' : 'edited'] : undefined);
+    if (!step) throw new Error(`fake Bot API: unexpected call ${method}`);
+    if (step[0] !== method) throw new Error(`fake Bot API: call ${method}, the script expects ${step[0]}`);
     expect(init.method).toBe('POST');
     expect(init.headers['content-type']).toBe('application/json');
-    this.calls.push({ method: m[2] as string, params: JSON.parse(init.body ?? '{}') as Record<string, unknown> });
+    this.calls.push({ method, params: JSON.parse(init.body ?? '{}') as Record<string, unknown> });
     const answer = fixture.responses[step[1]];
     if (!answer) throw new Error(`fake Bot API: no recorded answer ${step[1]}`);
     return new Response(JSON.stringify(answer.json), { status: answer.status, headers: { 'content-type': 'application/json' } });
@@ -52,6 +68,42 @@ class FakeBotApi {
 
   remaining(): number {
     return this.script.length;
+  }
+}
+
+/** A router that keeps each event. `fail` makes the next routeMany reject. */
+class FakeRouter implements StatusEventSink {
+  readonly events: StatusEvent[] = [];
+  fail = false;
+
+  async route(event: StatusEvent): Promise<RouteResult> {
+    this.events.push(event);
+    return { eventId: String(this.events.length), delivered: [CHAT], dropped: false, muted: false, held: false, duplicate: false };
+  }
+
+  async routeMany(events: StatusEvent[]): Promise<RouteResult[]> {
+    if (this.fail) {
+      this.fail = false;
+      throw new LaunchwrightError('ops.status.test', 'the router is down');
+    }
+    return Promise.all(events.map((e) => this.route(e)));
+  }
+}
+
+/** A project probe whose balance or error the test sets between runs. */
+class DialProbe extends BaseDriver implements StatusProbe {
+  balance = 100;
+  error: string | undefined;
+  calls = 0;
+
+  constructor() {
+    super('dial', STATUS_SPEC_VERSION, ['auth', 'balance']);
+  }
+
+  async probe(): Promise<StatusReading> {
+    this.calls += 1;
+    if (this.error) throw new LaunchwrightError(this.error, `dial: failed with ${this.error}`);
+    return { ok: true, balance: money(this.balance, 'USD'), detail: `${this.balance} USD left` };
   }
 }
 
@@ -83,6 +135,7 @@ async function setup(opsStatus: Record<string, unknown> = {}, probe: Record<stri
   await app.boot();
   await createTables(app.get(DB), [...statusTables, ...opsTables]);
   const bot = new FakeBotApi();
+  const router = new FakeRouter();
   const sleeps: number[] = [];
   let now = new Date('2026-11-11T12:00:00.000Z');
   const status = statusAppFrom(app, {
@@ -92,113 +145,75 @@ async function setup(opsStatus: Record<string, unknown> = {}, probe: Record<stri
         sleeps.push(ms);
       },
     },
+    router,
     now: () => now,
   });
   return {
     app,
     bot,
+    router,
     lines,
     sleeps,
     status,
-    probe: app.get(OPS_STATUS).driver('fake') as FakeStatusProbe,
-    sink: app.get(OPS_ALERT_SINKS).driver() as FakeAlertSink,
     stored: () => app.get(OPS_STATUS_STORE).load(CHAT),
+    /** Replaces the `fake` probe with a dial that the test turns. */
+    dial(): DialProbe {
+      const d = new DialProbe();
+      app.get(OPS_STATUS).extend('fake', () => d);
+      bot.auto = true;
+      return d;
+    },
     advance(ms: number) {
       now = new Date(now.getTime() + ms);
     },
+    at: () => now.getTime(),
   };
 }
 
 const textOf = (call: { params: Record<string, unknown> } | undefined): string => String(call?.params.text);
+const brief = (events: StatusEvent[]): string[] => events.map((e) => `${e.key} ${e.state} ${e.severity}`);
+const FIFTEEN_MIN = 900_000;
 
-describe('status app', () => {
-  it('the first run posts the status message in HTML and stores its id per chat', async () => {
+describe('StatusApp board', () => {
+  it('posts the board in HTML on the first run and stores the reading per probe', async () => {
     const t = await setup();
     t.bot.then(['sendMessage', 'sent']);
     const run = await t.status.run();
-    expect(run).toMatchObject({ action: 'posted', messageId: 101, alerted: [], held: [] });
+    expect(run).toMatchObject({ action: 'posted', messageId: 101, events: [] });
     const [call] = t.bot.calls;
     expect(call?.params).toMatchObject({ chat_id: CHAT, parse_mode: 'HTML' });
     expect(textOf(call).split('\n')).toEqual([
       '<b>Supplier status</b>',
-      '<b>OK</b> fake: balance 100.00 USD',
+      '<b>OK</b> fake: balance 100.00 USD, 0 min old',
       '<b>Overall: OK, all 1 suppliers ok</b>',
       '<i>Updated 2026-11-11 12:00 UTC</i>',
     ]);
-    expect(await t.stored()).toEqual({ chatId: CHAT, messageId: 101, states: { fake: { ok: true, low: false } }, alerts: {} });
+    const stored = await t.stored();
+    expect(stored).toMatchObject({ chatId: CHAT, messageId: 101, alerts: {} });
+    expect(stored?.states.fake).toMatchObject({ ok: true, low: false, balance: 'ok', read: 'ok', failRuns: 0, lastReadAt: t.at() });
   });
 
-  it('the second run edits the same message instead of posting a new one', async () => {
+  it('edits the same message on the next run and shows the age of the reading', async () => {
     const t = await setup();
     t.bot.then(['sendMessage', 'sent']).then(['editMessageText', 'edited']);
     await t.status.run();
     t.advance(300_000);
     const run = await t.status.run();
-    expect(run).toMatchObject({ action: 'edited', messageId: 101 });
-    expect(t.bot.calls.map((c) => c.method)).toEqual(['sendMessage', 'editMessageText']);
+    expect(run).toMatchObject({ action: 'edited', messageId: 101, results: [] });
     expect(t.bot.calls[1]?.params).toMatchObject({ chat_id: CHAT, message_id: 101, parse_mode: 'HTML' });
+    // The default interval is 15 minutes, so the run 5 minutes later shows the old reading.
+    expect(textOf(t.bot.calls[1])).toContain('<b>OK</b> fake: balance 100.00 USD, 5 min old');
     expect(textOf(t.bot.calls[1])).toContain('Updated 2026-11-11 12:05 UTC');
   });
 
-  it('an unchanged text counts as current', async () => {
+  it('counts an unchanged text as current', async () => {
     const t = await setup();
     t.bot.then(['sendMessage', 'sent']).then(['editMessageText', 'notModified']);
     await t.status.run();
     expect(await t.status.run()).toMatchObject({ action: 'unchanged', messageId: 101 });
   });
 
-  it('a state change sends one alert message and raises it through the ops alert relay, once', async () => {
-    const t = await setup();
-    t.bot.then(['sendMessage', 'sent']);
-    await t.status.run();
-
-    t.probe.scenario = 'low';
-    t.advance(300_000);
-    t.bot.then(['editMessageText', 'edited'], ['sendMessage', 'sentAgain']);
-    const failed = await t.status.run();
-    expect(failed.alerted).toEqual([{ supplier: 'fake', kind: 'probe', to: 'fail' }]);
-    expect(textOf(t.bot.calls[1])).toContain('<b>FAIL</b> fake: 12.50 USD balance is below the floor of 25');
-    expect(textOf(t.bot.calls[1])).toContain('<b>Overall: FAIL, 1 of 1 suppliers need attention</b>');
-    expect(textOf(t.bot.calls[2])).toBe('<b>FAIL</b> fake: 12.50 USD balance is below the floor of 25');
-    expect(t.sink.delivered).toEqual([
-      expect.objectContaining({ key: 'ops.status.change.fake.probe.fail', severity: 'critical', message: 'FAIL fake: 12.50 USD balance is below the floor of 25' }),
-    ]);
-    expect((await t.stored())?.messageId).toBe(101);
-
-    // The same state on the next run: an edit, no alert.
-    t.advance(300_000);
-    t.bot.then(['editMessageText', 'edited']);
-    expect((await t.status.run()).alerted).toEqual([]);
-
-    // Back to ok: one recovery alert.
-    t.probe.scenario = 'healthy';
-    t.advance(300_000);
-    t.bot.then(['editMessageText', 'edited'], ['sendMessage', 'sentAgain']);
-    expect((await t.status.run()).alerted).toEqual([{ supplier: 'fake', kind: 'probe', to: 'ok' }]);
-    expect(textOf(t.bot.calls.at(-1))).toBe('<b>OK</b> fake is ok again (balance 100.00 USD)');
-
-    // A second fault inside the window: the state is stored, the alert is held back.
-    t.probe.scenario = 'low';
-    t.advance(300_000);
-    t.bot.then(['editMessageText', 'edited']);
-    const again = await t.status.run();
-    expect(again.alerted).toEqual([]);
-    expect(again.held).toEqual([{ supplier: 'fake', kind: 'probe', to: 'fail' }]);
-    expect(t.sink.delivered.map((a) => a.key)).toEqual(['ops.status.change.fake.probe.fail', 'ops.status.change.fake.probe.ok']);
-    expect(t.bot.remaining()).toBe(0);
-  });
-
-  it('a balance that crosses its threshold sends an alert while the probe stays ok', async () => {
-    const t = await setup({ thresholds: { fake: 150 } });
-    t.bot.then(['sendMessage', 'sent'], ['sendMessage', 'sentAgain']);
-    const run = await t.status.run();
-    expect(run.alerted).toEqual([{ supplier: 'fake', kind: 'balance', to: 'low' }]);
-    expect(textOf(t.bot.calls[0])).toContain('<b>LOW</b> fake: balance 100.00 USD, below 150 USD');
-    expect(textOf(t.bot.calls[1])).toBe('<b>LOW</b> fake: balance below 150 (balance 100.00 USD)');
-    expect(t.sink.delivered[0]).toMatchObject({ key: 'ops.status.change.fake.balance.low', severity: 'warning' });
-  });
-
-  it('a deleted status message is posted again, and the new id is stored', async () => {
+  it('posts a deleted board message again and stores the new id', async () => {
     const t = await setup();
     t.bot.then(['sendMessage', 'sent']).then(['editMessageText', 'gone'], ['sendMessage', 'sentAgain']).then(['editMessageText', 'edited']);
     await t.status.run();
@@ -208,7 +223,7 @@ describe('status app', () => {
     expect(t.bot.calls[3]?.params).toMatchObject({ message_id: 102 });
   });
 
-  it('another edit error fails the run and keeps the stored message', async () => {
+  it('fails the run on another edit error and keeps the stored message', async () => {
     const t = await setup();
     t.bot.then(['sendMessage', 'sent']).then(['editMessageText', 'chatNotFound']);
     await t.status.run();
@@ -216,7 +231,7 @@ describe('status app', () => {
     expect((await t.stored())?.messageId).toBe(101);
   });
 
-  it('a 429 waits retry_after seconds and sends again; a long wait fails with ops.status.telegram.rate', async () => {
+  it('waits retry_after on a 429 and fails a long wait with ops.status.telegram.rate', async () => {
     const t = await setup();
     t.bot.then(['sendMessage', 'flood'], ['sendMessage', 'sent']);
     expect(await t.status.run()).toMatchObject({ action: 'posted', messageId: 101 });
@@ -227,18 +242,36 @@ describe('status app', () => {
     expect(t.sleeps).toEqual([3000]);
   });
 
-  it('escapes every value for parse_mode HTML', () => {
-    const text = renderStatus(
-      'A & B <ops>',
-      [{ supplier: 'x<y>', ok: false, detail: 'a <b> & "c"', alerted: false, quota: { used: 1, limit: 2, unit: '<GB>' } }],
-      { 'x<y>': { ok: false, low: false } },
-      {},
-      new Date('2026-11-11T12:00:00Z'),
-    );
-    expect(text.split('\n').slice(0, 2)).toEqual(['<b>A &amp; B &lt;ops&gt;</b>', '<b>FAIL</b> x&lt;y&gt;: a &lt;b&gt; &amp; &quot;c&quot;, quota 1/2 &lt;GB&gt;']);
+  it('escapes every value of the board for parse_mode HTML', () => {
+    const at = new Date('2026-11-11T12:00:00Z');
+    const state = {
+      ok: false,
+      low: false,
+      balance: 'ok' as const,
+      read: 'warning' as const,
+      failRuns: 0,
+      lastReadAt: at.getTime(),
+      reading: { ok: false, detail: 'a <b> & "c"', quota: { used: 1, limit: 2, unit: '<GB>' } },
+    };
+    const text = renderStatus('A & B <ops>', [{ name: 'x<y>', state, floors: { ownFloor: false } }], at);
+    expect(text.split('\n').slice(0, 2)).toEqual([
+      '<b>A &amp; B &lt;ops&gt;</b>',
+      '<b>WARN</b> x&lt;y&gt;: a &lt;b&gt; &amp; &quot;c&quot;, quota 1/2 &lt;GB&gt;, 0 min old',
+    ]);
   });
 
-  it('the token never appears in a log line, an error, or its causes', async () => {
+  it('posts the board from the last readings to another chat with board()', async () => {
+    const t = await setup();
+    t.bot.then(['sendMessage', 'sent'], ['sendMessage', 'sentAgain']);
+    await t.status.run();
+    t.advance(120_000);
+    expect(await t.status.board(-1009)).toBe(102);
+    expect(t.bot.calls[1]?.params).toMatchObject({ chat_id: '-1009', parse_mode: 'HTML' });
+    expect(textOf(t.bot.calls[1])).toContain('<b>OK</b> fake: balance 100.00 USD, 2 min old');
+    expect((await t.stored())?.messageId).toBe(101);
+  });
+
+  it('keeps the token out of every log line, error and cause', async () => {
     const t = await setup();
     const leaky = new TelegramBotApi(TOKEN, {
       fetch: async (url) => {
@@ -256,6 +289,7 @@ describe('status app', () => {
 
     // A failing run through the app, then a good run: no log line holds the token.
     const failing = statusAppFrom(t.app, {
+      router: t.router,
       api: {
         fetch: async (url) => {
           throw new Error(`request to ${url} failed`);
@@ -275,6 +309,129 @@ describe('status app', () => {
   });
 });
 
+describe('StatusApp probe events', () => {
+  it('fires warning under warnBelow, critical under criticalBelow, and resolves back above', async () => {
+    const t = await setup({}, { warnBelow: 50, criticalBelow: 20 });
+    const dial = t.dial();
+    await t.status.run();
+    dial.balance = 40;
+    t.advance(FIFTEEN_MIN);
+    expect(brief((await t.status.run()).events)).toEqual(['probe.fake.balance firing warning']);
+    expect(textOf(t.bot.calls.at(-1))).toContain('<b>LOW</b> fake: balance 40.00 USD, below 50 USD, 0 min old');
+    dial.balance = 10;
+    t.advance(FIFTEEN_MIN);
+    expect(brief((await t.status.run()).events)).toEqual(['probe.fake.balance firing critical']);
+    expect(textOf(t.bot.calls.at(-1))).toContain('<b>FAIL</b> fake: balance 10.00 USD, below 20 USD');
+    dial.balance = 80;
+    t.advance(FIFTEEN_MIN);
+    expect(brief((await t.status.run()).events)).toEqual(['probe.fake.balance resolved critical']);
+    expect(t.router.events.map((e) => e.title)).toEqual(['fake: 40.00 USD is below 50', 'fake: 10.00 USD is below 20', 'fake: balance back to 80.00 USD']);
+    expect(t.router.events[0]).toMatchObject({ source: 'probe', labels: { probe: 'fake' } });
+  });
+
+  it.each(['ops.status.billing', 'ops.status.auth'])('fires a critical read event at once for %s', async (code) => {
+    const t = await setup();
+    const dial = t.dial();
+    await t.status.run();
+    dial.error = code;
+    t.advance(FIFTEEN_MIN);
+    expect(brief((await t.status.run()).events)).toEqual(['probe.fake.read firing critical']);
+  });
+
+  it('keeps an unavailable supplier at info for two runs and warns on the third', async () => {
+    const t = await setup();
+    const dial = t.dial();
+    await t.status.run();
+    dial.error = 'ops.status.unavailable';
+    const runs: string[][] = [];
+    for (let i = 0; i < 3; i++) {
+      t.advance(FIFTEEN_MIN);
+      runs.push(brief((await t.status.run()).events));
+    }
+    expect(runs).toEqual([['probe.fake.read firing info'], [], ['probe.fake.read firing warning']]);
+    expect((await t.stored())?.states.fake).toMatchObject({ failRuns: 3, read: 'warning' });
+    dial.error = undefined;
+    t.advance(FIFTEEN_MIN);
+    expect(brief((await t.status.run()).events)).toEqual(['probe.fake.read resolved warning']);
+  });
+
+  it('keeps the old state when the router fails, so the next run sends the change again', async () => {
+    const t = await setup({}, { warnBelow: 50 });
+    const dial = t.dial();
+    await t.status.run();
+    dial.balance = 40;
+    t.router.fail = true;
+    t.advance(FIFTEEN_MIN);
+    await expect(t.status.run()).rejects.toMatchObject({ code: 'ops.status.route' });
+    expect((await t.stored())?.states.fake).toMatchObject({ balance: 'ok' });
+    t.advance(300_000);
+    expect(brief((await t.status.run()).events)).toEqual(['probe.fake.balance firing warning']);
+  });
+});
+
+describe('StatusApp intervals and sweep', () => {
+  it('probes an account with a 30 minute interval twice in one hour of 5 minute runs', async () => {
+    const t = await setup({}, { intervalMs: 1_800_000 });
+    const dial = t.dial();
+    for (let i = 0; i < 12; i++) {
+      await t.status.run();
+      t.advance(300_000);
+    }
+    expect(dial.calls).toBe(2);
+    const run = await t.status.sweep();
+    expect(run.results.map((r) => r.supplier)).toEqual(['fake']);
+    expect(dial.calls).toBe(3);
+  });
+
+  it('answers busy to a sweep while another run holds the claim in the database', async () => {
+    const t = await setup();
+    const dial = t.dial();
+    const store = t.app.get(OPS_STATUS_STORE);
+    const until = t.at() + RUN_CLAIM_MS;
+    expect(await store.claim(CHAT, RUN_CLAIM, t.at(), until)).toBe(true);
+    expect(await t.status.sweep()).toEqual({ action: 'busy', messageId: null, results: [], events: [], routed: [] });
+    expect(dial.calls).toBe(0);
+    await store.release(CHAT, RUN_CLAIM, until);
+    expect((await t.status.sweep()).action).toBe('posted');
+    expect(dial.calls).toBe(1);
+    expect((await t.stored())?.alerts).toEqual({});
+  });
+
+  it('frees a claim that ended without a release', async () => {
+    const t = await setup();
+    t.dial();
+    await t.app.get(OPS_STATUS_STORE).claim(CHAT, RUN_CLAIM, t.at(), t.at() + RUN_CLAIM_MS);
+    t.advance(RUN_CLAIM_MS);
+    expect((await t.status.run()).action).toBe('posted');
+  });
+});
+
+describe('StatusApp with the earlier config', () => {
+  it('posts the board and warns for a supplier under its opsStatus threshold', async () => {
+    const t = await setup({ thresholds: { fake: 150 }, title: 'Ops', cron: '*/10 * * * *' });
+    t.bot.then(['sendMessage', 'sent']);
+    const run = await t.status.run();
+    expect(run).toMatchObject({ action: 'posted', messageId: 101 });
+    expect(textOf(t.bot.calls[0]).split('\n')).toEqual([
+      '<b>Ops</b>',
+      '<b>LOW</b> fake: balance 100.00 USD, below 150 USD, 0 min old',
+      '<b>Overall: LOW, 1 of 1 suppliers need attention</b>',
+      '<i>Updated 2026-11-11 12:00 UTC</i>',
+    ]);
+    expect(brief(run.events)).toEqual(['probe.fake.balance firing warning']);
+  });
+
+  it('reads a stored row of the older shape and probes it on the next run', async () => {
+    const t = await setup();
+    await t.app.get(OPS_STATUS_STORE).save({ chatId: CHAT, messageId: 101, states: { fake: { ok: false, low: false } }, alerts: { 'fake.probe.fail': 1 } });
+    t.bot.then(['editMessageText', 'edited']);
+    const run = await t.status.run();
+    expect(run.results.map((r) => r.supplier)).toEqual(['fake']);
+    expect(brief(run.events)).toEqual(['probe.fake.read resolved warning']);
+    expect((await t.stored())?.alerts).toEqual({});
+  });
+});
+
 describe('opsStatusProvider', () => {
   it('binds the app and schedules ops.status_app every 5 minutes by default', async () => {
     const t = await setup();
@@ -289,7 +446,7 @@ describe('opsStatusProvider', () => {
     [{ suppliers: ['vast'] }, 'opsStatus.suppliers'],
     [{ cron: 'every five minutes' }, 'opsStatus.cron'],
     [{ botToken: { secret: 'X', driver: 'vault' } }, 'opsStatus.botToken.driver'],
-  ])('a missing or bad key fails boot with BootError that names it (%#)', async (cfg, key) => {
+  ])('fails boot with a BootError that names a missing or bad key (%#)', async (cfg, key) => {
     const err = await Promise.resolve()
       .then(async () => {
         const app = makeApp(cfg, {}, []);

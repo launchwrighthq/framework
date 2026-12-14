@@ -115,12 +115,16 @@ async function pruneEmpty(dir: string, stop: string): Promise<void> {
   }
 }
 
-type EnvToml = { keys?: Record<string, Record<string, unknown>>; environments?: Record<string, Record<string, string>> };
+type EnvToml = { keys?: Record<string, Record<string, unknown>>; families?: Record<string, Record<string, unknown>>; environments?: Record<string, Record<string, string>> };
 
 function mergeEnv(into: EnvToml, from: EnvToml): void {
   for (const [key, fields] of Object.entries(from.keys ?? {})) {
     into.keys ??= {};
     into.keys[key] = { ...into.keys[key], ...fields };
+  }
+  for (const [family, fields] of Object.entries(from.families ?? {})) {
+    into.families ??= {};
+    into.families[family] = { ...into.families[family], ...fields };
   }
   for (const [env, values] of Object.entries(from.environments ?? {})) {
     into.environments ??= {};

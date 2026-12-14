@@ -42,8 +42,8 @@ export interface EnvCommandOptions {
 export type EngineRunner = (args: string[], input?: string) => Promise<{ code: number; stdout: string; stderr: string }>;
 
 const USAGE = [
-  'usage: lw env check [DIR ...]                      check the env files in each DIR against L1 to L7, and .env.example and .env.ci.example against the templates of env.toml, and fail each env file that git tracks or would add outside each DIR (default: the current directory)',
-  '       lw env template [FILE ...] [--write]        print (or write to .env.example, and .env.ci.example when a key has scope operator or both) the master template from env.toml files, secrets blank (default: ./env.toml)',
+  'usage: lw env check [DIR ...]                      check the env files in each DIR against L1 to L7, and .env.example and .env.ci.example against the templates of env.toml (of env.files for the current directory), and fail each env file that git tracks or would add outside each DIR (default: the current directory)',
+  '       lw env template [FILE ...] [--write]        print (or write to .env.example, and .env.ci.example when a key has scope operator or both) the master template from env.toml files, secrets blank (default: the files of env.files that exist, else ./env.toml)',
   '       lw env template --ci [FILE ...] [--write]   print (or write to .env.ci.example) the template of the operator and both keys',
   '       lw env template --env NAME [--write]        print (or write to .env.NAME.example) the template of one environment',
   '       lw env keys [--app APP[.PROCESS]]          list the keys of the registry that the app or process gets: name, type, secret, required, apps',
@@ -175,7 +175,7 @@ async function template(args: string[], opts: EnvCommandOptions): Promise<number
   const flags = { env: parsed.values.env, write: parsed.switches.has('write'), ci: parsed.switches.has('ci') };
   const files = parsed.positionals;
   if (flags.env === undefined) {
-    const reg = await loadEnvRegistry(files.length > 0 ? files : [join(opts.cwd, 'env.toml')]);
+    const reg = await loadEnvRegistry(files.length > 0 ? files : projectTemplateFiles(opts));
     if (flags.write) {
       if (!flags.ci) {
         const file = join(opts.cwd, MASTER);
@@ -240,27 +240,42 @@ function driftFinding(file: string, code: string, expectedText: string, actualTe
 }
 
 /**
- * The finding `env.master.drift` of `dir`: the first line where `.env.example` differs from the
- * template of `dir/env.toml`. Undefined when they agree, or when either file is missing.
+ * The env.toml files that the templates of `dir` come from. For the project root (`cwd`), the files
+ * of `env.files` that exist. For another folder, `dir/env.toml` when it exists.
  */
-async function masterDrift(dir: string): Promise<string | undefined> {
-  const toml = join(dir, 'env.toml');
+function declarationFiles(dir: string, opts: EnvCommandOptions): string[] {
+  const files = resolve(dir) === resolve(opts.cwd) ? registryFiles(opts) : [join(dir, 'env.toml')];
+  return files.filter((file) => existsSync(file));
+}
+
+/** The env.toml files of `lw env template` with no FILE: those of `env.files` that exist, else `./env.toml`. */
+function projectTemplateFiles(opts: EnvCommandOptions): string[] {
+  const files = declarationFiles(opts.cwd, opts);
+  return files.length > 0 ? files : [join(opts.cwd, 'env.toml')];
+}
+
+/**
+ * The finding `env.master.drift` of `dir`: the first line where `.env.example` differs from the
+ * template of the env.toml files of `dir`. Undefined when they agree, or when a file is missing.
+ */
+async function masterDrift(dir: string, opts: EnvCommandOptions): Promise<string | undefined> {
+  const tomls = declarationFiles(dir, opts);
   const master = join(dir, MASTER);
-  if (!existsSync(toml) || !existsSync(master)) return undefined;
-  return driftFinding(master, 'env.master.drift', await masterTemplate([toml]), await readFile(master, 'utf8'));
+  if (tomls.length === 0 || !existsSync(master)) return undefined;
+  return driftFinding(master, 'env.master.drift', await masterTemplate(tomls), await readFile(master, 'utf8'));
 }
 
 /**
  * The findings of `.env.ci.example` in `dir`: `env.ci.drift` where it differs from the template of
- * `dir/env.toml`, and the notes `env.ci.extra` for each extra key that lw env template keeps. A key
- * `<KEY>_<ENVIRONMENT>` of a declared key and an environment of `deploy/environments.toml` is no
- * extra. Nothing when either file is missing.
+ * the env.toml files of `dir`, and the notes `env.ci.extra` for each extra key that lw env template
+ * keeps. A key `<KEY>_<ENVIRONMENT>` of a declared key and an environment of
+ * `deploy/environments.toml` is no extra. Nothing when a file is missing.
  */
-async function ciDrift(dir: string): Promise<{ drift?: string; notes: string[] }> {
-  const toml = join(dir, 'env.toml');
+async function ciDrift(dir: string, opts: EnvCommandOptions): Promise<{ drift?: string; notes: string[] }> {
+  const tomls = declarationFiles(dir, opts);
   const file = join(dir, CI_TEMPLATE);
-  if (!existsSync(toml) || !existsSync(file)) return { notes: [] };
-  const reg = await loadEnvRegistry([toml]);
+  if (tomls.length === 0 || !existsSync(file)) return { notes: [] };
+  const reg = await loadEnvRegistry(tomls);
   const text = await readFile(file, 'utf8');
   const environments = await deployEnvironments(dir);
   const notes = ciExtraLines(reg, text)
@@ -290,8 +305,8 @@ async function check(dirs: string[], opts: EnvCommandOptions): Promise<number> {
   if (layout === 2) return 2;
   let code = layout;
   for (const dir of dirs) {
-    const ci = await ciDrift(dir);
-    for (const drift of [await masterDrift(dir), ci.drift]) {
+    const ci = await ciDrift(dir, opts);
+    for (const drift of [await masterDrift(dir, opts), ci.drift]) {
       if (drift === undefined) continue;
       opts.out(drift);
       code = 1;

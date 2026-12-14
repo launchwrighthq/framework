@@ -60,7 +60,8 @@ describe('module env.toml files', () => {
     for (const name of ['DEPLOY_SSH_KEY', 'DEPLOY_HOST_KEYS', 'GHCR_USER', 'GHCR_TOKEN', 'GHCR_READ_TOKEN', 'TAILSCALE_AUTHKEY']) expect(scope(name), name).toBe('operator');
     for (const name of ['DIGITALOCEAN_TOKEN', 'AWS_REGION', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY']) {
       expect(scope(name), name).toBe('both');
-      expect(reg.keys.find((k) => k.name === name)?.apps).toEqual(['api']);
+      // The status app probes these cloud accounts, so it gets the keys too.
+      expect(reg.keys.find((k) => k.name === name)?.apps).toEqual(['api', 'status']);
     }
   });
 

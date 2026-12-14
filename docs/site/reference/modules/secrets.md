@@ -47,9 +47,9 @@ Secret store drivers (TS and a Python read side; a GitHub Actions write store in
 
 | Name | Type | Required | Secret | Apps | Summary |
 |---|---|---|---|---|---|
-| `AWS_ACCESS_KEY_ID` | string | no | yes | api | AWS access key id; empty uses the default AWS credential chain |
-| `AWS_REGION` | string | no | no | api | AWS region of the AWS drivers, for example eu-central-1 |
-| `AWS_SECRET_ACCESS_KEY` | string | no | yes | api | AWS secret access key; empty uses the default AWS credential chain |
+| `AWS_ACCESS_KEY_ID` | string | no | yes | api, status | AWS access key id; empty uses the default AWS credential chain |
+| `AWS_REGION` | string | no | no | api, status | AWS region of the AWS drivers, for example eu-central-1 |
+| `AWS_SECRET_ACCESS_KEY` | string | no | yes | api, status | AWS secret access key; empty uses the default AWS credential chain |
 | `INFISICAL_CLIENT_ID` | string | no | no | api | Universal Auth client id of the infisical driver |
 | `INFISICAL_CLIENT_SECRET` | string | no | yes | api | Universal Auth client secret of the infisical driver |
 | `INFISICAL_PROJECT_ID` | string | no | no | api | Infisical project id |

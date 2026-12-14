@@ -32,6 +32,13 @@ export { opsCommand, type OpsCommandOptions } from './commands/ops.command.mts';
 
 export { type Quota, STATUS_CAPABILITIES, STATUS_SPEC_VERSION, type StatusCapability, type StatusProbe, type StatusReading } from './drivers/status/contract.mts';
 export { DeferredAwsStatusProbe } from './services/aws-status-deferred.mts';
+export { TwocaptchaStatusProbe, twocaptchaStatusConfig } from './drivers/status/2captcha.mts';
+export { AnthropicStatusProbe, anthropicStatusConfig } from './drivers/status/anthropic.mts';
+export { AnticaptchaStatusProbe, anticaptchaStatusConfig } from './drivers/status/anticaptcha.mts';
+export { BackblazeStatusProbe, backblazeStatusConfig } from './drivers/status/backblaze.mts';
+export { CapsolverStatusProbe, capsolverStatusConfig } from './drivers/status/capsolver.mts';
+export { GrizzlysmsStatusProbe, grizzlysmsStatusConfig } from './drivers/status/grizzlysms.mts';
+export { SmspoolStatusProbe, smspoolStatusConfig } from './drivers/status/smspool.mts';
 export { BunnyStatusProbe, bunnyStatusConfig } from './drivers/status/bunny.mts';
 export { CLOUDFLARE_UNPAID, CloudflareStatusProbe, cloudflareStatusConfig } from './drivers/status/cloudflare.mts';
 export { CONTABO_ATTENTION, ContaboStatusProbe, contaboStatusConfig } from './drivers/status/contabo.mts';
@@ -52,6 +59,12 @@ export { HetznerS3StatusProbe, hetznerS3StatusConfig } from './drivers/status/he
 export { OpenaiStatusProbe, openaiStatusConfig } from './drivers/status/openai.mts';
 export { OpenrouterStatusProbe, openrouterStatusConfig } from './drivers/status/openrouter.mts';
 export { cardExpiresAt, REDIS_CLOUD_HEALTHY, RedisCloudStatusProbe, redisCloudStatusConfig } from './drivers/status/redis-cloud.mts';
+export { NeonStatusProbe, neonStatusConfig } from './drivers/status/neon.mts';
+export { ResendStatusProbe, resendStatusConfig } from './drivers/status/resend.mts';
+export { FalStatusProbe, falStatusConfig } from './drivers/status/fal.mts';
+export { HiggsfieldStatusProbe, higgsfieldStatusConfig } from './drivers/status/higgsfield.mts';
+export { TextverifiedStatusProbe, textverifiedStatusConfig } from './drivers/status/textverified.mts';
+export { VoidmobStatusProbe, voidmobStatusConfig } from './drivers/status/voidmob.mts';
 
 export { BASES, type Basis, COST_CAPABILITIES, COST_SPEC_VERSION, type CostLine, type CostSource } from './drivers/cost/contract.mts';
 export { DeferredAwsCostSource } from './services/aws-cost-deferred.mts';
@@ -67,3 +80,4 @@ export { VastCostSource, vastCostConfig } from './drivers/cost/vast.mts';
 export { type Alert, type AlertInput, ALERTS_CAPABILITIES, ALERTS_SPEC_VERSION, type AlertSink, SEVERITIES, type Severity } from './drivers/alerts/contract.mts';
 export { LogAlertSink } from './drivers/alerts/log.mts';
 export { FakeAlertSink } from './drivers/alerts/fake.mts';
+export { STATUS_APP_KEYS, statusAppConfig } from './status/services/app-env.mts';

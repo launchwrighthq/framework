@@ -356,7 +356,7 @@ provider = "cloudflare"
 | `lw edge apply [--stack NAME] [--dir DIR]` | Writes the diff. It refuses the stack before any read or write when one capability names a provider without it. With more than one stack, `--stack` is required. |
 | `lw edge purge (--url URL \| --tag TAG \| --all) [--stack NAME] [--provider NAME]` | Purges through `--provider`, the `[purge]` table of the stack, or `edge.capabilities.purge`. |
 | `lw edge build --target workers\|fastly\|bunny --entry FILE [--out FILE] [--minify]` | Bundles the edge app (default `dist/edge/<target>.mjs`). |
-| `lw edge deploy --entry FILE --name NAME [--assets DIR] [--tenant SLUG \| --all-tenants] [--provider NAME] [--no-retain] [--json]` | Builds the Workers bundle and deploys it, with static assets, once or once per tenant. With `--assets`: the asset config and chunk retention. Then the probe of `edge.assets.probe`. Exit 1 when the probe fails or a required archive fails (see Client deploys). |
+| `lw edge deploy --entry FILE --name NAME [--assets DIR] [--tenant SLUG \| --all-tenants] [--provider NAME] [--no-retain] [--json]` | Builds the Workers bundle and deploys it, with static assets and the cron triggers of the app, once or once per tenant. With `--assets`: the asset config and chunk retention. Then the probe of `edge.assets.probe`. Exit 1 when the probe fails or a required archive fails (see Client deploys). |
 | `lw edge probe [URL ...] [--prefix P] [--json]` | Checks the shell and the asset 404 of each URL, else of `edge.assets.probe`. Exit 1 on a failed check. |
 | `lw edge tokens list\|create\|roll\|delete` | Manages Cloudflare API tokens (see API tokens). |
 
@@ -433,6 +433,49 @@ replaces each Node-only import of the framework with a shim, such as the `node:f
 stamp loader of `kernel`. A shim that runs throws
 `edge.runtime.unavailable`. The image route uses the `cf.image` fetch option on Workers
 (`mode: 'cloudflare'`) and the query `?width=W&quality=Q` on Fastly and Bunny (`mode: 'query'`).
+
+### Cron and mail handlers
+
+The app of `createEdgeApp` has two more setters for a Cloudflare Worker. Each one runs once per
+app and returns the app:
+
+- `.scheduled(handler, { crons })`: the cron trigger. `crons` holds 5-field cron expressions in
+  UTC, at least one. `handler(event, env, ctx)` gets `event.cron` and `event.scheduledTime` (ms).
+  A bad expression throws `edge.app.cron`.
+- `.email(handler)`: the Email Routing handler. `handler(message, env, ctx)` gets `from`, `to`,
+  `headers`, the raw message as a stream (`raw`, `rawSize`) and `setReject(reason)`. A reject is a
+  permanent SMTP error, so the sender gets a bounce.
+
+`env` holds the vars, the secrets and the bindings of the script. `workersEntry(app)` of
+`@launchwrighthq/edge/app` gives the default export of a Worker: `fetch`, and `scheduled` and
+`email` when the app has them. `workerTriggers(app)` gives `{ crons, email }`.
+
+```ts
+// edge/app.mts
+import { createEdgeApp } from '@launchwrighthq/edge/app';
+
+export default createEdgeApp({ origin: 'https://origin.example.com' })
+  .scheduled(async (event, env) => {
+    await fetch(`https://podcasts.example.com/health?at=${event.scheduledTime}`);
+  }, { crons: ['*/5 * * * *'] })
+  .email(async (message) => {
+    if (!message.from.endsWith('@podcasts.example.com')) message.setReject('Unknown sender');
+  });
+```
+
+The build loads the app module once in Node to read its handlers. A module that fails to load
+there throws `edge.build.triggers`. Only the `workers` target runs the handlers: a `fastly` or
+`bunny` build of an app with one throws `edge.build.handlers`. `lw edge build` prints one
+`cron <expression>` line per cron and an `email handler` line, and `EdgeBuildResult.triggers`
+holds them.
+
+`lw edge deploy` sends the crons of the app with the bundle. The Cloudflare compute driver uploads
+the script, then sets its cron triggers (`PUT .../workers/scripts/<name>/schedules`). An empty list
+removes every trigger; no `crons` leaves them as they are. `ComputeBundle.kvNamespaces` maps a
+binding name to a namespace title, and the deploy makes a namespace that the account lacks. The
+other compute drivers refuse `crons` and `kvNamespaces` with `edge.compute.assets`. The deploy
+does not make an Email Routing rule: route the address to the Worker in Cloudflare.
+`lw ops status edge deploy` of the `ops` module uses both handlers.
 
 ## Example
 
