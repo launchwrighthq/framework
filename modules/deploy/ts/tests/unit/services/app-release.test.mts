@@ -42,4 +42,16 @@ describe('releaseImages', () => {
   it('takes the one app image of its app for a target without apps, as deploy.yml passes it', () => {
     expect(releaseImages('production', { app: 'admin' }, { apps: { admin: both.admin } })).toEqual({ id: '1842-a1b2c3d', ...both.admin });
   });
+
+  it('carries the extra images of a target in apps beside its app images, under the id of its apps', () => {
+    const console = ref('console', 'in-aaaaaaaaaaaa', '4');
+    const images = releaseImages('production', { ...entry, images: ['console'] }, { apps: { ...both, console }, id: 'r1' });
+    expect(images).toMatchObject({ id: 'r1', primary: 'admin', apps: { ...both, console } });
+    expect(releaseImages('production', { ...entry, images: ['console'] }, { apps: { ...both, console } }).id).toBe('1842-a1b2c3d');
+  });
+
+  it('refuses a missing extra image and an extra image that the target does not list', () => {
+    expect(() => releaseImages('production', { ...entry, images: ['console'] }, { apps: both })).toThrow(expect.objectContaining({ code: 'deploy.release.apps', context: { target: 'production', missing: ['console'] } }));
+    expect(() => releaseImages('production', entry, { apps: { ...both, console: ref('console', 'in-aaaaaaaaaaaa', '4') } })).toThrow(expect.objectContaining({ context: { target: 'production', extra: ['console'] } }));
+  });
 });

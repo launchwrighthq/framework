@@ -107,7 +107,8 @@ function routeChain(route: RouteEntry, cfg: HttpConfig, guards: readonly HttpGua
   list.push(admission.middleware(route.admission ?? 'default', `Route ${route.method} ${route.path}`), timeout(route.timeout ?? cfg.timeoutMs));
   const limit = routeRateLimit(route, policies);
   if (limit !== undefined && !limit.afterGuards) list.push(limit.middleware);
-  list.push(bodyLimit(route.bodyLimit ?? cfg.bodyLimit));
+  const limitAfter = route.bodyLimitAfterMiddleware === true;
+  if (!limitAfter) list.push(bodyLimit(route.bodyLimit ?? cfg.bodyLimit));
   const csrfMode = route.csrf ?? cfg.csrf;
   if (csrfMode === 'origin') list.push(csrfOrigin({ origins: corsOrigins(route.cors ?? cfg.cors) }));
   else if (csrfMode) list.push(csrf());
@@ -131,6 +132,7 @@ function routeChain(route: RouteEntry, cfg: HttpConfig, guards: readonly HttpGua
   }
   if (limit !== undefined && limit.afterGuards) list.push(limit.middleware);
   list.push(...route.middleware);
+  if (limitAfter) list.push(bodyLimit(route.bodyLimit ?? cfg.bodyLimit));
   if (route.cache !== undefined) list.push(cacheHeader(route.cache));
   return list;
 }

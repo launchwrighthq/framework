@@ -34,7 +34,7 @@ export { buildHonoApp } from './services/app.mts';
 export { REQUEST_ID_HEADER, type RequestTrace, requestTrace, TRACEPARENT_HEADER, type TraceConfig, traceConfig, withRequestId } from './services/trace.mts';
 export { type SecurityHeaders, type SecurityHeadersConfig, securityHeaders, securityHeadersConfig, withFrameAncestors } from './services/security-headers.mts';
 export { type HttpClient, type HttpClientOptions, createHttpClient, IDEMPOTENT_METHODS, RETRY_STATUSES, retryAfterMs, safeUrl } from './services/client.mts';
-export { type ClusterLike, type ClusterOptions, type NodeServeOptions, type NodeServer, type RestartRules, restartVerdict, runCluster, runNodeMiddleware, SERVER_TIMEOUTS, serveNode } from './services/node-server.mts';
+export { type ClusterLike, type ClusterOptions, type NodeErrorHandler, type NodeServeOptions, type NodeServer, type RestartRules, restartVerdict, runCluster, runNodeMiddleware, SERVER_TIMEOUTS, serveNode } from './services/node-server.mts';
 export { CRAWLER_UA, isCrawler } from './services/crawler.mts';
 export { type PageRouteInfo, pageRoutesOf } from './services/page-routes.mts';
 export { inProcessFetch } from './services/serve-role.mts';

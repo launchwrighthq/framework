@@ -7,6 +7,7 @@ import { FakeServerProvider } from '../drivers/server/fake.mts';
 import { CommandStep } from '../drivers/step/command.mts';
 import type { DeployStep } from '../drivers/step/contract.mts';
 import { FakeStep } from '../drivers/step/fake.mts';
+import { deployHostScriptService, HostScriptStep } from '../drivers/step/host-script.mts';
 import { ImagesStep } from '../drivers/step/images.mts';
 import { InfraStep } from '../drivers/step/infra.mts';
 import { MigrateStep } from '../drivers/step/migrate.mts';
@@ -113,6 +114,7 @@ export class DeployStepManager extends Manager<DeployStep> {
     release: (cfg: Cfg, c) => new ReleaseStep(cfg, { deploy: c.get(DEPLOY) }),
     verify: (cfg: Cfg, c) => new VerifyStep(cfg, { status: async (t) => (await c.get(DEPLOY).status(t)).nodes }),
     command: (cfg: Cfg) => new CommandStep(cfg),
+    'host-script': (cfg: Cfg, c) => new HostScriptStep(cfg, { targets: deployHostScriptService(c.get(DEPLOY)) }),
     fake: (cfg: Cfg) => new FakeStep(cfg),
   };
   private readonly added = new Map<string, DriverFactory<DeployStep>>();

@@ -1,5 +1,5 @@
 import type { IncomingMessage, RequestListener, Server, ServerResponse } from 'node:http';
-import { serve, type ServerType } from '@hono/node-server';
+import { getRequestListener, serve, type ServerType } from '@hono/node-server';
 import { type App, type Clock, LaunchwrightError, messageOf, type Stamp, stopOnSignals, systemClock } from '@launchwrighthq/kernel';
 import type { Hono } from 'hono';
 import { type HttpConfig, httpConfig } from '../config.mts';
@@ -34,7 +34,16 @@ export interface NodeServeOptions {
   app?: App;
   /** With `app`: `stopOnSignals(app)` on SIGTERM and SIGINT. Default: true. */
   signals?: boolean;
+  /**
+   * Answers a request that the Node adapter refuses before Hono runs, such as a path with a
+   * backslash (a `RequestError`), and an error that the Hono app throws. Return the `Response` to
+   * send. Without it, the adapter answers an empty 400 for a refused request and an empty 500.
+   */
+  errorHandler?: NodeErrorHandler;
 }
+
+/** The hook of `NodeServeOptions.errorHandler`. Returning nothing leaves the answer to the handler itself. */
+export type NodeErrorHandler = (err: unknown) => void | Response | Promise<void | Response>;
 
 /** A Node HTTP server with a count of the requests in flight. */
 export interface NodeServer {
@@ -60,6 +69,12 @@ export function serveNode(hono: Hono, port: number, opts: NodeServeOptions = {})
   const server = serve({ fetch: hono.fetch, port, overrideGlobalObjects, ...(opts.hostname !== undefined ? { hostname: opts.hostname } : {}) }, (info) => {
     if (stamped !== undefined) logStart(stamped, info.port);
   });
+  // The adapter ignores `errorHandler` in `serve()`, so its own listener is swapped for one that takes it.
+  if (opts.errorHandler !== undefined) {
+    const listener = getRequestListener(hono.fetch, { overrideGlobalObjects, errorHandler: opts.errorHandler, ...(opts.hostname !== undefined ? { hostname: opts.hostname } : {}) });
+    (server as Server).removeAllListeners('request');
+    (server as Server).on('request', listener);
+  }
   // No request arrives before this synchronous code ends, so the order holds from the first request.
   if (before.length > 0) putNodeMiddlewareFirst(server as Server, before, stamped?.log);
   for (const hook of stamped?.has(NODE_SERVER_HOOKS) ? stamped.get(NODE_SERVER_HOOKS) : []) hook(server as Server);

@@ -94,6 +94,12 @@ export const targetEntry = z
      * Without it, the target runs one image.
      */
     apps: z.array(z.string().regex(NAME)).min(1).optional(),
+    /**
+     * The extra images this target runs: names of `extra` of the `images` step. An extra image has
+     * no app in `contracts/apps.json`: a web app in its own nginx image, or any product image. A
+     * service runs it with `app = "<name>"`. It needs `apps`.
+     */
+    images: z.array(z.string().regex(NAME)).min(1).optional(),
     hosts: z.array(z.string()).default([]),
     pools: z.array(z.string()).default([]),
     /** Env key names each node must hold before a rollout, besides the required keys of the env registry. */
@@ -108,7 +114,8 @@ export const targetEntry = z
     /** The store keys of each extra service. The compose driver gets it too, to give the extra its env file. */
     extraEnv: extraEnvTable.optional(),
   })
-  .loose();
+  .loose()
+  .refine((t) => t.images === undefined || t.apps !== undefined, { message: 'images needs apps: the extra images ride with the app images of one release', path: ['images'] });
 export type TargetEntry = z.infer<typeof targetEntry>;
 
 /** `deploy/targets.toml`: the fleet file. It holds no credential. */
@@ -117,8 +124,21 @@ export const targetsFile = z
     project: z.string().regex(NAME),
     /** The target that `lw deploy` uses when no target is named. */
     default: z.string().optional(),
-    /** The secrets driver that holds the env values of a release, and the keys to read when there is no env registry. */
-    secrets: z.object({ backend: z.string().min(1), keys: z.array(z.string()).optional() }).optional(),
+    /**
+     * Where the env values of a release come from: a driver of the secrets module (`backend`), or
+     * one env file on the machine that runs the deploy (`file`, a path from the project root or an
+     * absolute path). Name exactly one. `keys` lists the keys to read when there is no env registry.
+     * With `file` and no registry or `keys`, the release gets every key of the file except `exclude`.
+     */
+    secrets: z
+      .object({
+        backend: z.string().min(1).optional(),
+        file: z.string().min(1).optional(),
+        keys: z.array(z.string()).optional(),
+        exclude: z.array(z.string().regex(ENV_KEY)).default([]),
+      })
+      .refine((s) => (s.backend === undefined) !== (s.file === undefined), { message: 'name exactly one of backend and file' })
+      .optional(),
     targets: z.record(z.string().regex(NAME), targetEntry).default({}),
     servers: z.record(z.string().regex(NAME), serverEntry).default({}),
     pools: z.record(z.string().regex(NAME), poolEntry).default({}),
@@ -212,7 +232,7 @@ export function fixedNodes(file: TargetsFile, entry: TargetEntry): FileNode[] {
 }
 
 /** The keys of a target entry that the deploy service reads. The rest are driver settings. */
-const TARGET_KEYS = new Set(['driver', 'env', 'app', 'apps', 'hosts', 'pools', 'requiredKeys', 'processes', 'scale']);
+const TARGET_KEYS = new Set(['driver', 'env', 'app', 'apps', 'images', 'hosts', 'pools', 'requiredKeys', 'processes', 'scale']);
 
 /** The driver settings of a target: its own keys plus `target`, `project` and the resolved `nodes`. */
 export function targetSettings(file: TargetsFile, name: string, nodes: FileNode[]): Record<string, unknown> {

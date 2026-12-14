@@ -95,7 +95,7 @@ const SHIMS: Record<string, string> = {
     `export const resolve = ${unavailable('node:path resolve')};`,
   ].join('\n'),
   'node:stream': `export class Readable { static from() { (${unavailable('node:stream')})(); } static fromWeb() { (${unavailable('node:stream')})(); } }`,
-  '@hono/node-server': `export const serve = ${unavailable('@hono/node-server')};`,
+  '@hono/node-server': `export const serve = ${unavailable('@hono/node-server')};\nexport const getRequestListener = ${unavailable('@hono/node-server')};`,
   // safeFetch of `http` loads undici on demand. The edge app uses the runtime fetch.
   undici: `export class Agent { constructor() { (${unavailable('undici')})(); } }\nexport const fetch = ${unavailable('undici')};`,
   '@hono/aws-lambda': `export const handle = ${unavailable('@hono/aws-lambda')};`,

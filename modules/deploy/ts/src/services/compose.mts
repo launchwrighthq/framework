@@ -2,10 +2,11 @@ import { createHash } from 'node:crypto';
 import { LaunchwrightError, safeEqual, type Stamp, stampConfig, z } from '@launchwrighthq/kernel';
 import { type ContainerStatus, type NodePrepareResult, type NodeStatus, pinnedImage, type RegistryLogin, type Release, repositoryOf } from '../drivers/target/contract.mts';
 import { backupPaths, backupSettings, renderBackupScript, renderBackupService, renderBackupTimer } from './backup.mts';
-import { cloudflareRanges } from './cloudflare-ips.mts';
+import { caddySettings, extraHostEntry, hasCaddy, hostsOf, isIpv4, renderCaddyfile, servesHost } from './caddyfile.mts';
 import { appDigests, countsForDigest, envFileOf, extraEnvFile, serviceApps, serviceEnvFiles, serviceRelease } from './compose-apps.mts';
 import { releaseEnvDigest } from './env-digest.mts';
 import { ADDRESSES_COMMAND, composeMount, hostPaths, isHostPath, mountsOf, parseAddresses, portsOf, publishAddresses, publishList } from './compose-host.mts';
+import type { HostScriptRequest } from '../drivers/step/host-script.mts';
 import type { NodeOps } from './rollout.mts';
 import { lastLines, shq, type SshClient, type SshHost, type SshSession, writeRemote } from './ssh.mts';
 import { extraEnvTable } from './targets.mts';
@@ -27,6 +28,20 @@ export const composeService = z
     command: z.union([z.string().min(1), z.array(z.string())]).optional(),
     /** A public hostname. Caddy serves it with TLS and proxies to this service. */
     domain: z.string().min(1).optional(),
+    /** More public hostnames of this service, beside `domain`. Hosts with the same routes share one Caddy site. */
+    domains: z.array(z.string().min(1)).default([]),
+    /**
+     * Path matchers (`/api/*`, `/health`) that Caddy sends to this service on its hosts. Without
+     * `paths`, the service answers every path that no other service of the host takes. Two services
+     * of one host may not both lack `paths`.
+     */
+    paths: z.array(z.string().startsWith('/')).default([]),
+    /** `extra_hosts` of the container: `<host name>:<address>`. */
+    extraHosts: z.array(extraHostEntry).default([]),
+    /** The networks of the target's `networks` table that the container joins, each with an optional fixed IPv4 address. */
+    networks: z
+      .record(z.string().regex(NAME), z.object({ ipv4Address: z.string().refine(isIpv4, 'must be an IPv4 address').optional() }))
+      .default({}),
     /** Plain values that are not secrets. Secret values arrive in the release env. */
     environment: z.record(z.string(), z.string()).default({}),
     /** The app whose image and env file the service gets. Without it, the release image and `.env`. */
@@ -38,10 +53,11 @@ export const composeService = z
     /** Host paths and named volumes of the target that the container mounts, read-only by default. */
     volumes: z.array(composeMount).default([]),
   })
-  .refine((svc) => svc.port !== undefined || (svc.domain === undefined && svc.health === undefined && svc.publish.length === 0), {
+  .refine((svc) => svc.port !== undefined || (!servesHost(svc) && svc.health === undefined && svc.publish.length === 0), {
     message: 'a service with a domain, a health path or a publish address needs a port',
     path: ['port'],
   })
+  .refine((svc) => svc.paths.length === 0 || servesHost(svc), { message: 'paths needs a domain or domains', path: ['paths'] })
   .superRefine((svc, ctx) => {
     const targets = new Set<string>();
     svc.volumes.forEach((m, i) => {
@@ -85,20 +101,9 @@ export const composeSettings = z
     volumes: z.record(z.string().regex(NAME), z.record(z.string(), z.unknown())).default({}),
     /** The store keys of each extra service. The release writes them to its `.env.extra.<extra>`. */
     extraEnv: extraEnvTable.default({}),
-    caddy: z
-      .object({
-        image: z.string().min(1).default('caddy:2.10-alpine'),
-        /** The ACME account email. */
-        email: z.string().min(3).optional(),
-        /**
-         * Answer only Cloudflare: a peer outside its ranges gets its connection closed, and the
-         * client address comes from `Cf-Connecting-Ip` of a Cloudflare peer only.
-         */
-        cloudflareOnly: z.boolean().default(false),
-        /** The ranges of Cloudflare. The deploy service reads them from `cloudflare-ips.json` beside the targets file. */
-        cloudflareRanges: cloudflareRanges.optional(),
-      })
-      .prefault({}),
+    /** Named networks of the Compose file. A service and Caddy join them by name. */
+    networks: z.record(z.string().regex(NAME), z.record(z.string(), z.unknown())).default({}),
+    caddy: caddySettings.prefault({}),
     health: z.object({ attempts: z.number().int().positive().default(30), intervalMs: z.number().int().nonnegative().default(2000) }).prefault({}),
     /** The Docker versions that `lw deploy node prepare` pins on a fresh node. */
     node: z.object({ engineVersion: z.string().min(1).default(DOCKER_ENGINE_VERSION), composeVersion: z.string().min(1).default(DOCKER_COMPOSE_VERSION) }).prefault({}),
@@ -124,11 +129,41 @@ export const composeSettings = z
         }
       });
     }
+    checkNetworks(s, ctx);
+    checkHostRoutes(s, ctx);
     if (s.caddy.cloudflareOnly && !s.caddy.cloudflareRanges) {
       ctx.addIssue({ code: 'custom', path: ['caddy', 'cloudflareRanges'], message: 'caddy.cloudflareOnly needs the ranges of cloudflare-ips.json beside the targets file; run lw deploy cloudflare-ips' });
     }
   });
 export type ComposeSettings = z.infer<typeof composeSettings>;
+
+type Ctx = z.core.$RefinementCtx;
+
+/** A service or Caddy that joins a network that the `networks` table lacks is refused. */
+function checkNetworks(s: Pick<ComposeSettings, 'services' | 'caddy' | 'networks'>, ctx: Ctx): void {
+  const known = (name: string): boolean => name in s.networks;
+  for (const [service, svc] of Object.entries(s.services)) {
+    for (const net of Object.keys(svc.networks)) {
+      if (!known(net)) ctx.addIssue({ code: 'custom', path: ['services', service, 'networks', net], message: `${net} is not a network of the target's networks table` });
+    }
+  }
+  s.caddy.networks.forEach((net, i) => {
+    if (!known(net)) ctx.addIssue({ code: 'custom', path: ['caddy', 'networks', i], message: `${net} is not a network of the target's networks table` });
+  });
+}
+
+/** Two services of one host with no `paths` both claim every path, and Caddy cannot tell them apart. */
+function checkHostRoutes(s: Pick<ComposeSettings, 'services'>, ctx: Ctx): void {
+  const owner = new Map<string, string>();
+  for (const [service, svc] of Object.entries(s.services)) {
+    if (svc.paths.length > 0) continue;
+    for (const host of hostsOf(svc)) {
+      const first = owner.get(host);
+      if (first !== undefined) ctx.addIssue({ code: 'custom', path: ['services', service, 'paths'], message: `services ${first} and ${service} both answer every path of ${host}: give one of them paths` });
+      else owner.set(host, service);
+    }
+  }
+}
 
 /**
  * The release folder layout on a node. The caddy service mounts the folder `caddy`, not the
@@ -148,8 +183,9 @@ function releaseMeta(s: ComposeSettings, release: Release): string {
   return `${JSON.stringify({ id: release.id, image: release.image, digest: release.digest, ...apps, envDigest: releaseEnvDigest(s, release), services: Object.keys(s.services) })}\n`;
 }
 
-function hasCaddy(s: ComposeSettings): boolean {
-  return Object.values(s.services).some((svc) => svc.domain);
+/** The `networks` of a service in Compose form: each name with its fixed address, if any. */
+function networksOf(networks: ComposeSettings['services'][string]['networks']): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(networks).map(([name, n]) => [name, n.ipv4Address === undefined ? {} : { ipv4_address: n.ipv4Address }]));
 }
 
 /** The Compose file of a release, as JSON (a YAML parser reads JSON). */
@@ -165,6 +201,8 @@ export function renderCompose(s: ComposeSettings, release: Release): string {
       ...(svc.command ? { command: svc.command } : {}),
       ...(svc.port !== undefined ? { ports: portsOf(svc) } : {}),
       ...(svc.volumes.length > 0 ? { volumes: mountsOf(svc) } : {}),
+      ...(svc.extraHosts.length > 0 ? { extra_hosts: svc.extraHosts } : {}),
+      ...(Object.keys(svc.networks).length > 0 ? { networks: networksOf(svc.networks) } : {}),
       labels: { 'dev.launchwright.release': release.id, ...(svc.app ? { 'dev.launchwright.app': svc.app } : {}) },
     };
   }
@@ -182,10 +220,13 @@ export function renderCompose(s: ComposeSettings, release: Release): string {
       ports: ['80:80', '443:443', '443:443/udp'],
       volumes: [`${paths.caddy}:/etc/caddy:ro`, 'caddy_data:/data', 'caddy_config:/config'],
       depends_on: Object.keys(s.services),
+      ...(s.caddy.extraHosts.length > 0 ? { extra_hosts: s.caddy.extraHosts } : {}),
+      ...(s.caddy.networks.length > 0 ? { networks: s.caddy.networks } : {}),
     };
     Object.assign(volumes, { caddy_data: {}, caddy_config: {} });
   }
   if (Object.keys(volumes).length > 0) doc.volumes = volumes;
+  if (Object.keys(s.networks).length > 0) doc.networks = s.networks;
   return `${JSON.stringify(doc, null, 2)}\n`;
 }
 
@@ -220,28 +261,7 @@ function envFilesOf(extra: Record<string, unknown>): unknown[] {
   return Array.isArray(own) ? own : [own];
 }
 
-/**
- * The Caddyfile: one site per service with a domain, proxied over the Compose network. With
- * `caddy.cloudflareOnly`, each site closes the connection of a peer outside the ranges of
- * Cloudflare before any handler runs, and the client address comes from `Cf-Connecting-Ip` of a
- * Cloudflare peer only.
- */
-export function renderCaddyfile(s: ComposeSettings): string {
-  const lines: string[] = [];
-  const cf = s.caddy.cloudflareOnly && s.caddy.cloudflareRanges ? [...s.caddy.cloudflareRanges.v4, ...s.caddy.cloudflareRanges.v6].join(' ') : null;
-  const global: string[] = [];
-  if (s.caddy.email) global.push(`\temail ${s.caddy.email}`);
-  if (cf) global.push('\tservers {', `\t\ttrusted_proxies static ${cf}`, '\t\tclient_ip_headers Cf-Connecting-Ip', '\t}');
-  if (global.length > 0) lines.push('{', ...global, '}', '');
-  for (const [name, svc] of Object.entries(s.services)) {
-    if (!svc.domain) continue;
-    if (cf) {
-      // A route keeps the written order, so the abort runs before the proxy.
-      lines.push(`${svc.domain} {`, '\troute {', `\t\t@not_cloudflare not remote_ip ${cf}`, '\t\tabort @not_cloudflare', `\t\treverse_proxy ${name}:${svc.port}`, '\t}', '}', '');
-    } else lines.push(`${svc.domain} {`, `\treverse_proxy ${name}:${svc.port}`, '}', '');
-  }
-  return lines.join('\n');
-}
+export { renderCaddyfile };
 
 /** The env file of a release. A value with a newline is refused, so one line is one key. */
 export function renderEnv(env: Record<string, string>): string {
@@ -415,6 +435,27 @@ export class ComposeNodes implements NodeOps {
       await writeRemote(session, p.caddyfile, renderCaddyfile(this.s), node);
     }
     await this.run(node, `${this.compose(p.compose)} pull --quiet`, 'docker compose pull');
+  }
+
+  /**
+   * Copies the files of a host-script request to `req.dir` (mode 0644) and runs each script in
+   * order with `bash` in that folder, with `sudo -n` when the script asks for it. It returns the
+   * output lines. A non-zero exit throws `deploy.step.host-script` and stops the node.
+   */
+  async runHostScripts(node: string, req: HostScriptRequest): Promise<string[]> {
+    const session = await this.session(node);
+    await this.run(node, `mkdir -p ${shq(req.dir)}`, 'mkdir');
+    for (const f of req.files) await writeRemote(session, `${req.dir}/${f.name}`, f.content, node, '022');
+    const out: string[] = [];
+    for (const r of req.runs) {
+      const argv = [`./${r.name}`, ...r.args].map(shq).join(' ');
+      const res = await session.exec(`cd ${shq(req.dir)} && ${r.sudo ? 'sudo -n ' : ''}bash ${argv}`);
+      out.push(...[...res.stdout.split('\n'), ...res.stderr.split('\n')].filter((l) => l.trim() !== ''));
+      if (res.code !== 0) {
+        throw new LaunchwrightError('deploy.step.host-script', `${node}: ${r.name} exited ${res.code}: ${lastLines(res.stderr)}`, { context: { node, script: r.name, code: res.code } });
+      }
+    }
+    return out;
   }
 
   async pulledDigest(node: string, release: Release): Promise<string | null> {
