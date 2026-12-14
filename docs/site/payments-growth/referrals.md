@@ -36,8 +36,8 @@ sources:
   - modules/referrals/ts/src/console/services/pages.mts
   - modules/referrals/ts/src/testing/index.mts
 synced:
-  commit: fb845fc84
-  hash: sha256:ae2d5d155bd020a39cf520fc23fdb41ca8c0f78c6cd8ea830d539fdeed7d1c69
+  commit: 4fac7aa2b
+  hash: sha256:81b3a96bd220a2aaa88dc57b358cdf5ded1499ec84d029c24fa94a7b4b0e3bb2
 ---
 
 # Referrals
@@ -110,10 +110,14 @@ wins: a second arrival with another link changes nothing. A token with no link i
 
 | Adapter | Arrival | Grammar |
 |---|---|---|
-| `web` | A page URL | `?ref=<token>[&c=<click>]` |
-| `telegram` | A Mini App start parameter | `<token>[__c_<click>]`, or `c<code>__<token>[__c_<click>]` |
+| `web` | A page URL | `?ref=<token>[&c=<click>][&landing=<id>&variant=<v>]` |
+| `telegram` | A Mini App start parameter | `<token>[__l_<landing><v>][__c_<click>]`, or `c<code>__<token>[...]` |
 | `bot` | A bot message | `/start <payload>` with the Telegram grammar |
 | `landing` | A landing visit | The token, landing id, variant, language and click id |
+
+The landing group of a web or Telegram arrival names the landing page that the visitor came
+through: the landing id (32 hex digits in a payload) and a variant letter. The claim keeps both. The
+`web` adapter never takes `ref`, `c`, `landing` or `variant` as a link parameter.
 
 A token is `referrals.link.prefix` (default `r_`) and 10 base62 characters. Set
 `referrals.capture.<adapter>` to `false` to turn a framework adapter off. A product adapter goes

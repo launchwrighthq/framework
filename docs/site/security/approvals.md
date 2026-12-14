@@ -14,8 +14,8 @@ sources:
   - modules/approvals/ts/src/console/index.mts
   - modules/approvals/ts/src/console/http/approvals.mts
 synced:
-  commit: fb845fc84
-  hash: sha256:d60c5d928c75896e1d99e20cdc07eb8d58505479731517674d3506a602819383
+  commit: 4fac7aa2b
+  hash: sha256:03923e6a364009bae3a87743efa1991516054f7deb8f3422a5c5a87e5d11fdfd
 ---
 
 # Approvals
@@ -32,6 +32,7 @@ synced:
   - [Approving](#approving)
   - [A Failed Apply](#a-failed-apply)
   - [Races](#races)
+  - [Keep-Open Requests](#keep-open)
 - [Reading the Queue](#reading-the-queue)
 - [Config](#config)
 - [Console Pages](#console-pages)
@@ -201,6 +202,23 @@ commits or rolls back with the change, and an in-process handler runs after the 
 payload holds `requestId`, `tenantId`, `kind`, `state`, `requestedBy` and `reviewedBy`.
 `requestApproved` goes into the transaction of the approval after the `apply` of the kind returns,
 so a failed `apply` emits no event.
+
+### Keep-Open Requests {#keep-open}
+
+Some work ends after the approval, for example a guest episode that goes live only when its
+recording arrives. A kind with `keepOpen: true` and a `subject` keeps its request open: the
+approval runs `apply` and records the reviewer, and the request stays `pending`.
+
+```ts
+defineApprovalKind({ name: 'episodes.guest', subject: (p) => p.episodeId, keepOpen: true, /* ... */ });
+
+await app.get(APPROVALS).close('episodes.guest', episodeId, actor, { tx });
+```
+
+A second review of the request throws `approvals.held.conflict`, which maps to 409. `close` moves
+the approved open request of the kind and subject to `approved`, writes the audit row
+`approvals.close` and emits `approvals.request_approved`. It gives `undefined` when no such request
+is open. A `keepOpen` kind without `subject` throws `approvals.kind.keep_open`.
 
 ## Reading the Queue {#reading-the-queue}
 

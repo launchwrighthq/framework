@@ -50,8 +50,8 @@ sources:
   - modules/telegram/ts/src/testing/index.mts
   - modules/telegram/stubs/apps/api/src/telegram/start.feature.mts
 synced:
-  commit: 19793253c
-  hash: sha256:8a92f3f7c916e63d6b543836cbe46165441d70b08605171bef23362e3b1bec9c
+  commit: 4fac7aa2b
+  hash: sha256:1127d9455826ad30d05512e6c232932f33289b36c574a621dbeff0f728041b2b
 ---
 
 # Telegram
@@ -728,6 +728,10 @@ The `link` step calls the `link` hook of the owner once per lease. The `activate
 row, checks the owner of the bot again, and runs the `activated` hook in the same transaction. A
 throw there keeps the lease `attached`.
 
+`refreshProfile(leaseId)` of `ManagedBotManager` sets the profile of an active lease again from the
+`profile` hook, for example after the owner renamed the bot. It gives false for a lease that is not
+active.
+
 ### Owner Hooks {#managed-owner-hooks}
 
 A module that leases bots registers its owner kind in `register()` or `boot()`. The product sets
@@ -755,7 +759,8 @@ hooks.registerOwner({
 | `activated(lease, { tx })` | `registerOwner` | Runs in the transaction that makes the lease active. |
 | `suspended(leases, reason)` | `registerOwner` | The leases that an owner change suspended. |
 | `started(lease, start)`, `membership(lease, change)` | `registerOwner` | A reader started, blocked or unblocked the bot. |
-| `profile(lease)` | `registerOwner` | The profile of the `profile` step. |
+| `profile(lease)` | `registerOwner` | The profile of the `profile` step and of `refreshProfile`. Default: the lease name. |
+| `synced(lease, { username, firstName })` | `registerOwner` | The names that the `getMe` sync read for the bot of an active lease, after their write. |
 
 The `partners` module registers the owner kind `partner` through `partnerBotsTelegram(app)`, as
 [Partners](../payments-growth/partners.md#custom-bots) shows.
@@ -771,7 +776,8 @@ its Mini App route. Keep the features of your own bot on that bot with `bots: ['
 `deliver(leaseId, method, params)` sends one Bot API call through the bot of an active lease, with
 the rate gate and the 429 wait of the sender. A broadcast row with a `sender` goes out this way.
 A lease that is not active gives `lease_inactive`. Job `telegram.managed_sync` reads `getMe` of each
-managed bot every 6 hours under a leader lock, and keeps the username and the name.
+managed bot every 6 hours under a leader lock, and keeps the username and the name. Then it calls
+the `synced` hook of the owner of the active lease.
 
 ## Operations {#operations}
 

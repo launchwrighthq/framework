@@ -200,7 +200,11 @@ lease ties one of them to an owner of another module by `owner_kind` and `owner_
 - **Send path.** `deliver(leaseId, method, params)` sends through the bot of an active lease with
   the sender of the module, for a broadcast. A lease that is not active gives `lease_inactive`.
 - **Sync.** Job `telegram.managed_sync` reads `getMe` of each managed bot under leader lock
-  `telegram.managed_sync` and writes `username`, `first_name` and `synced_at`.
+  `telegram.managed_sync` and writes `username`, `first_name` and `synced_at`, then calls the
+  `synced` hook of the owner of the active lease of the bot.
+- **Profile again.** `refreshProfile(leaseId)` sets the profile of the bot of an active lease from
+  the owner `profile` hook, for example after the owner changed the name. False for a lease that
+  is not active.
 
 | Hook | Where | What it does |
 |---|---|---|
@@ -211,7 +215,8 @@ lease ties one of them to an owner of another module by `owner_kind` and `owner_
 | `activated(lease, { tx })` | `registerOwner` | Runs in the transaction that makes the lease active. |
 | `suspended(leases, reason)` | `registerOwner` | The leases that an owner change suspended. |
 | `started(lease, start)` and `membership(lease, change)` | `registerOwner` | A reader started, blocked or unblocked the bot of an active lease. |
-| `profile(lease)` | `registerOwner` | The profile of the profile step. Default: `dbBots.profile` with the lease name. |
+| `profile(lease)` | `registerOwner` | The profile of the profile step and of `refreshProfile`. Default: `dbBots.profile` with the lease name. |
+| `synced(lease, { username, firstName })` | `registerOwner` | The names that the `getMe` sync read for the bot of an active lease, after their write. |
 
 `registerCommand({ command, description, route, text, button })` adds a command of every leased
 bot. Register the hooks and the commands in `register()` or `boot()`: after the leased bot feature
