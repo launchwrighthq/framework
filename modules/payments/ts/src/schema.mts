@@ -2,7 +2,7 @@
 // currency beside it. `state` changes only through the guarded `transition()` of the service.
 import { col, table } from '@launchwrighthq/db';
 import { sql } from 'drizzle-orm';
-import { bigint, index, uniqueIndex } from 'drizzle-orm/pg-core';
+import { bigint, date, index, numeric, primaryKey, uniqueIndex } from 'drizzle-orm/pg-core';
 
 /** An amount in minor units, read as a `bigint`. Token base units of 18 decimals need more than 2^53. */
 const amount = () => bigint({ mode: 'bigint' });
@@ -198,11 +198,32 @@ export const reversals = table(
   (t) => [uniqueIndex().on(t.driver, t.ref)],
 );
 
+/**
+ * One exchange rate per currency and UTC day against USD, shared by every tenant. `value` keeps
+ * every digit the source sent: units per USD when `quoted` is `per_usd`, USD per unit when it is
+ * `usd_per_unit`. A later write of the same day replaces the row.
+ */
+export const fxRates = table(
+  'payments',
+  'fx_rates',
+  {
+    currency: col.text(),
+    day: date({ mode: 'string' }).notNull(),
+    value: numeric().notNull(),
+    quoted: col.text(),
+    /** The fx driver that gave the rate. */
+    source: col.text(),
+    fetchedAt: col.timestamp(),
+  },
+  (t) => [primaryKey({ columns: [t.currency, t.day] })],
+);
+
 /** The tables of the module, in creation order. */
-export const paymentsTables = [orders, payments, credits, entitlements, providerEvents, reversals];
+export const paymentsTables = [orders, payments, credits, entitlements, providerEvents, reversals, fxRates];
 
 export type OrderRow = typeof orders.$inferSelect;
 export type PaymentRow = typeof payments.$inferSelect;
 export type CreditRow = typeof credits.$inferSelect;
 export type EntitlementRow = typeof entitlements.$inferSelect;
 export type ProviderEventRow = typeof providerEvents.$inferSelect;
+export type FxRateRow = typeof fxRates.$inferSelect;

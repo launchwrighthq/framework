@@ -1,0 +1,191 @@
+// Dated exchange rates against USD. `refresh` and `backfill` store the rates of the fx sources;
+// `rateOn` and `convert` read the stored rate of a day, or of the nearest earlier day that has
+// one. A currency without a stored rate on or before the day is refused, never taken as 1:1.
+import type { Db } from '@launchwrighthq/db';
+import { type Clock, LaunchwrightError, type Logger, messageOf, systemClock } from '@launchwrighthq/kernel';
+import { and, desc, eq, lte, sql } from 'drizzle-orm';
+import { FX_DAY, type FxQuote, type FxQuoted, type FxSource, fxDay, positiveDecimal } from '../drivers/fx/contract.mts';
+import { fxRates } from '../schema.mts';
+import { usdMinorAt, usdPerUnit } from './fx-convert.mts';
+import { FX_BASE, FX_CURRENCIES, fxCurrency } from './fx-currencies.mts';
+import { pricedOf } from './fx-http.mts';
+import type { FxSourceManager } from './fx-sources.mts';
+
+/** A stored rate, as `rateOn` gives it. */
+export interface FxRate {
+  currency: string;
+  /** The day of the stored rate: the asked day, or the nearest earlier day that has a rate. */
+  day: string;
+  /** The rate as its source quoted it, every digit kept. */
+  value: string;
+  quoted: FxQuoted;
+  /** USD for one unit of `currency`, for display only. */
+  usdPerUnit: number;
+  /** The fx source of the rate, `identity` for USD. */
+  source: string;
+}
+
+export interface FxConversion {
+  /** The amount in USD cents, rounded once, half away from zero. */
+  usdMinor: number;
+  /** The rate used. `rate.day` is the day of that rate. */
+  rate: FxRate;
+}
+
+/** What one `refresh` or `backfill` wrote. */
+export interface FxFillSummary {
+  written: number;
+  /** Each source that was asked: the codes asked, the rows written, and the error code of a failed call. */
+  sources: Array<{ source: string; asked: number; written: number; error?: string }>;
+  /** The codes that no source priced. */
+  missing: string[];
+}
+
+export interface FxDeps {
+  db: Db;
+  sources: FxSourceManager;
+  clock?: Clock;
+  log?: Logger;
+}
+
+export interface FxServiceConfig {
+  /** The codes that `refresh` asks for. Default: every code of `FX_CURRENCIES` but USD. */
+  currencies?: readonly string[];
+}
+
+/** Rows per insert: 6 columns each, far under the 65535 parameters of one Postgres statement. */
+const WRITE_CHUNK = 2000;
+const IDENTITY = 'identity';
+
+export class FxService {
+  private readonly clock: Clock;
+  private readonly currencies: readonly string[];
+
+  constructor(
+    private readonly deps: FxDeps,
+    cfg: FxServiceConfig = {},
+  ) {
+    this.clock = deps.clock ?? systemClock;
+    this.currencies = cfg.currencies ?? FX_CURRENCIES.map((c) => c.code).filter((c) => c !== FX_BASE);
+  }
+
+  /**
+   * The USD rate of `currency` on `day`, else on the nearest earlier day that has one. USD gives
+   * the rate 1. Throws `payments.fx.currency` for a code outside `FX_CURRENCIES`, `payments.fx.day`
+   * for a day that is not `YYYY-MM-DD`, and `payments.fx.no_rate` when no rate exists on or before `day`.
+   */
+  async rateOn(currency: string, day: string, opts: { tx?: Db } = {}): Promise<FxRate> {
+    const { code } = fxCurrency(currency);
+    checkDay(day);
+    if (code === FX_BASE) return { currency: code, day, value: '1', quoted: 'per_usd', usdPerUnit: 1, source: IDENTITY };
+    const [row] = await (opts.tx ?? this.deps.db)
+      .select()
+      .from(fxRates)
+      .where(and(eq(fxRates.currency, code), lte(fxRates.day, day)))
+      .orderBy(desc(fxRates.day))
+      .limit(1);
+    if (!row) {
+      throw new LaunchwrightError('payments.fx.no_rate', `No USD rate of ${code} on or before ${day}. Run FxService.backfill for that day, or set payments.fx.sources.`, {
+        context: { currency: code, day },
+      });
+    }
+    const quoted = row.quoted as FxQuoted;
+    return { currency: code, day: row.day, value: row.value, quoted, usdPerUnit: usdPerUnit(row.value, quoted), source: row.source };
+  }
+
+  /**
+   * `amountMinor` minor units of `currency` (`FX_CURRENCIES` digits) in USD cents at the rate of
+   * `day` (`rateOn`). Throws as `rateOn` does, and `payments.fx.amount` for an amount that is not a
+   * safe integer or a result past `Number.MAX_SAFE_INTEGER`.
+   */
+  async convert(amountMinor: bigint | number, currency: string, day: string, opts: { tx?: Db } = {}): Promise<FxConversion> {
+    if (typeof amountMinor === 'number' && !Number.isSafeInteger(amountMinor)) {
+      throw new LaunchwrightError('payments.fx.amount', `Amount ${amountMinor} is not a safe integer of minor units.`, { context: { currency, day } });
+    }
+    const rate = await this.rateOn(currency, day, opts);
+    const minor = BigInt(amountMinor);
+    const usd = rate.source === IDENTITY ? minor : usdMinorAt(minor, fxCurrency(currency).digits, rate.value, rate.quoted);
+    if (usd > BigInt(Number.MAX_SAFE_INTEGER) || usd < BigInt(Number.MIN_SAFE_INTEGER)) {
+      throw new LaunchwrightError('payments.fx.amount', `${amountMinor} ${rate.currency} minor units is past the largest safe USD amount.`, { context: { currency: rate.currency, day } });
+    }
+    return { usdMinor: Number(usd), rate };
+  }
+
+  /** Stores the newest rate of each configured code from the sources. Job `payments.fx.refresh` calls it. */
+  async refresh(): Promise<FxFillSummary> {
+    const today = fxDay(this.clock.date());
+    return this.fill('latest', this.currencies, { from: '0000-01-01', to: today }, (source, asked) => source.latest(asked));
+  }
+
+  /**
+   * Stores the rates of `currencies` on each day from `from` to `to`, both included, from the
+   * sources with the `history` capability. Safe to run twice: a row of the same day is replaced.
+   */
+  async backfill(currencies: readonly string[], from: string, to: string): Promise<FxFillSummary> {
+    checkDay(from);
+    checkDay(to);
+    if (from > to) throw new LaunchwrightError('payments.fx.day', `The range ${from} to ${to} ends before it starts.`, { context: { from, to } });
+    const codes = currencies.map((c) => fxCurrency(c).code).filter((c) => c !== FX_BASE);
+    return this.fill('history', codes, { from, to }, (source, asked) => source.history(asked, from, to), (source) => source.supports('history'));
+  }
+
+  private async fill(
+    op: 'latest' | 'history',
+    wanted: readonly string[],
+    range: { from: string; to: string },
+    call: (source: FxSource, asked: string[]) => Promise<FxQuote[]>,
+    usable: (source: FxSource) => boolean = () => true,
+  ): Promise<FxFillSummary> {
+    const remaining = new Set(wanted);
+    const summary: FxFillSummary = { written: 0, sources: [], missing: [] };
+    for (const { name, source } of this.deps.sources.sources()) {
+      const asked = pricedOf(source.currencies, [...remaining]);
+      if (asked.length === 0 || !usable(source)) continue;
+      try {
+        const quotes = usableQuotes(await call(source, asked), asked, range);
+        await this.write(name, quotes);
+        for (const q of quotes) remaining.delete(q.currency);
+        summary.written += quotes.length;
+        summary.sources.push({ source: name, asked: asked.length, written: quotes.length });
+      } catch (error) {
+        const code = error instanceof LaunchwrightError ? error.code : 'unknown';
+        this.deps.log?.warn('payments.fx.source.failed', { op, source: name, code, error: messageOf(error) });
+        summary.sources.push({ source: name, asked: asked.length, written: 0, error: code });
+      }
+    }
+    summary.missing = [...remaining];
+    if (summary.missing.length > 0) this.deps.log?.warn('payments.fx.missing', { op, currencies: summary.missing });
+    return summary;
+  }
+
+  private async write(source: string, quotes: FxQuote[]): Promise<void> {
+    const fetchedAt = this.clock.date();
+    const rows = quotes.map((q) => ({ currency: q.currency, day: q.day, value: q.value, quoted: q.quoted, source, fetchedAt }));
+    for (let i = 0; i < rows.length; i += WRITE_CHUNK) {
+      await this.deps.db
+        .insert(fxRates)
+        .values(rows.slice(i, i + WRITE_CHUNK))
+        .onConflictDoUpdate({
+          target: [fxRates.currency, fxRates.day],
+          set: { value: sql`excluded.value`, quoted: sql`excluded.quoted`, source: sql`excluded.source`, fetchedAt: sql`excluded.fetched_at` },
+        });
+    }
+  }
+}
+
+/** The quotes of asked codes inside `range` with a positive value, one per code and day (the last wins). */
+function usableQuotes(quotes: FxQuote[], asked: readonly string[], range: { from: string; to: string }): FxQuote[] {
+  const byKey = new Map<string, FxQuote>();
+  for (const q of quotes) {
+    if (asked.includes(q.currency) && FX_DAY.test(q.day) && q.day >= range.from && q.day <= range.to && positiveDecimal(q.value)) byKey.set(`${q.currency}:${q.day}`, q);
+  }
+  return [...byKey.values()];
+}
+
+/** Throws `payments.fx.day` unless `day` is a real calendar day, `YYYY-MM-DD`. */
+function checkDay(day: string): void {
+  const ms = Date.parse(`${day}T00:00:00Z`);
+  if (!FX_DAY.test(day) || Number.isNaN(ms) || fxDay(new Date(ms)) !== day) {
+    throw new LaunchwrightError('payments.fx.day', `Day "${day}" is not a UTC day (YYYY-MM-DD).`, { context: { day } });
+  }
+}

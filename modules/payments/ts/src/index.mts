@@ -3,6 +3,12 @@ export * from './drivers/payment/contract.mts';
 export * from './drivers/chain/contract.mts';
 export { EvmRpcChainReader, type EvmRpcConfig, evmRpcConfig, TRANSFER_TOPIC } from './drivers/chain/evm-rpc.mts';
 export { FakeChainReader } from './drivers/chain/fake.mts';
+export { FX_CAPABILITIES, FX_DAY, FX_DECIMAL, FX_SPEC_VERSION, type FxQuote, type FxQuoted, type FxSource } from './drivers/fx/contract.mts';
+export { type BinanceFxConfig, binanceFxConfig, BinanceFxSource } from './drivers/fx/binance.mts';
+export { COINGECKO_HISTORY_DAYS, COINGECKO_IDS, type CoingeckoFxConfig, coingeckoFxConfig, CoingeckoFxSource } from './drivers/fx/coingecko.mts';
+export { type FakeFxConfig, fakeFxConfig, FakeFxSource } from './drivers/fx/fake.mts';
+export { FRANKFURTER_CURRENCIES, type FrankfurterFxConfig, frankfurterFxConfig, FrankfurterFxSource } from './drivers/fx/frankfurter.mts';
+export { type OpenErApiFxConfig, openErApiFxConfig, OpenErApiFxSource } from './drivers/fx/open-er-api.mts';
 export { APP_STORE_API_URLS, type AppStorePaymentConfig, appStorePaymentConfig, AppStorePaymentDriver } from './drivers/payment/app-store.mts';
 export {
   GOOGLE_JWKS_URL,
@@ -28,6 +34,7 @@ export {
 export { WHOP_API_URLS, whopMoney, type WhopPaymentConfig, whopPaymentConfig, WhopPaymentDriver } from './drivers/payment/whop.mts';
 export { receiveWebhook } from './http/webhooks.mts';
 export { EVENTS_RETRY_LOCK, eventsRetryJob } from './jobs/events-retry.job.mts';
+export { FX_REFRESH_LOCK, fxRefreshJob } from './jobs/fx-refresh.job.mts';
 export { RECONCILE_LOCK, reconcileJob } from './jobs/reconcile.job.mts';
 export {
   checkFeature,
@@ -43,6 +50,9 @@ export {
   type Subject,
 } from './services/entitlements.mts';
 export { BOTH_SUBSCRIBED, LIVE_SUBSCRIPTION_STATES, paymentsFoldHook, SETTLED_PAYMENT_STATES } from './services/fold.mts';
+export { type FxConversion, type FxDeps, type FxFillSummary, type FxRate, FxService, type FxServiceConfig } from './services/fx.mts';
+export { FX_BASE, FX_CRYPTO_CODES, FX_CURRENCIES, FX_FIAT_CODES, type FxCurrency, type FxCurrencyKind, findFxCurrency, fxCurrency } from './services/fx-currencies.mts';
+export { FxSourceManager, type FxSourcesConfig } from './services/fx-sources.mts';
 export { PaymentManager } from './services/managers.mts';
 export { currencyDecimals, type Money, money, type MoneyJson, moneyJson, sameMoney, toMajor, toMinor } from './services/money.mts';
 export {
@@ -89,6 +99,8 @@ export {
   entitlements,
   type EntitlementRow,
   type FeatureGrant,
+  fxRates,
+  type FxRateRow,
   type OrderRow,
   orders,
   type PaymentRow,
@@ -99,4 +111,4 @@ export {
   reversals,
   type StoredCheckout,
 } from './schema.mts';
-export { CHAIN_READER, ENTITLEMENTS, PAYMENT_DRIVERS, PAYMENTS } from './tokens.mts';
+export { CHAIN_READER, ENTITLEMENTS, FX, FX_SOURCES, PAYMENT_DRIVERS, PAYMENTS } from './tokens.mts';
