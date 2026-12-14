@@ -17,12 +17,14 @@ export const API_GROUPS = {
   stats: 'Stats',
   content: 'Content',
   campaigns: 'Campaigns',
+  landings: 'Landings',
   users: 'Users',
   payments: 'Payments and payouts',
   events: 'Events and deliveries',
   goals: 'Goals',
   integrations: 'Integrations and postbacks',
   tags: 'Tags',
+  domains: 'Domains',
   requests: 'Requests',
 } as const;
 export type ApiGroup = keyof typeof API_GROUPS;

@@ -33,8 +33,13 @@ describe('PartnerLinkService.create', () => {
     await expect(links().create(capped, { name: 'Two' }, SYSTEM)).rejects.toMatchObject({ status: 409, code: 'partners.link.cap' });
   });
 
-  it('refuses a landing link until landings exist', async () => {
-    await expect(links().create(partner, { name: 'Page', kind: 'landing' }, SYSTEM)).rejects.toMatchObject({ code: 'partners.link.kind' });
+  it('refuses a bot link until custom bots exist', async () => {
+    await expect(links().create(partner, { name: 'Bot', kind: 'bot' }, SYSTEM)).rejects.toMatchObject({ code: 'partners.link.kind' });
+  });
+
+  it('makes a landing link with no target', async () => {
+    const made = await links().create(partner, { name: 'Page', kind: 'landing' }, SYSTEM);
+    expect([made.kind, made.target]).toEqual(['landing', null]);
   });
 
   it('keeps a target of the product and refuses an unknown item', async () => {

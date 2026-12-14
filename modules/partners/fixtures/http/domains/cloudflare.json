@@ -1,0 +1,593 @@
+{
+  "format": 1,
+  "driver": "cloudflare",
+  "recorded": "2026-12-14",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/custom_hostnames/fallback_origin",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "success": true,
+          "errors": [],
+          "messages": [],
+          "result": {
+            "origin": "fallback.links.example",
+            "status": "active",
+            "errors": []
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/custom_hostnames?hostname=shop.partner.test",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "success": true,
+          "errors": [],
+          "messages": [],
+          "result": []
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/custom_hostnames",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "hostname": "shop.partner.test",
+          "ssl": {
+            "method": "http",
+            "type": "dv"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "success": true,
+          "errors": [],
+          "messages": [],
+          "result": {
+            "id": "0d89c70d-ad9f-4843-b99f-6cc0252067e9",
+            "hostname": "shop.partner.test",
+            "status": "pending",
+            "ssl": {
+              "status": "initializing",
+              "method": "http",
+              "type": "dv"
+            },
+            "verification_errors": [
+              "custom hostname does not CNAME to this zone."
+            ]
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/workers/routes",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "success": true,
+          "errors": [],
+          "messages": [],
+          "result": []
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/workers/routes",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "pattern": "shop.partner.test/*",
+          "script": "links-worker"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "success": true,
+          "errors": [],
+          "messages": [],
+          "result": {
+            "id": "9a7806061c88ada191ed06f989cc3da1",
+            "pattern": "shop.partner.test/*",
+            "script": "links-worker"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/workers/routes",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "pattern": "shop.partner.test/.well-known/acme-challenge/*"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "success": true,
+          "errors": [],
+          "messages": [],
+          "result": {
+            "id": "9a7806061c88ada191ed06f989cc3da2",
+            "pattern": "shop.partner.test/.well-known/acme-challenge/*"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/custom_hostnames/0d89c70d-ad9f-4843-b99f-6cc0252067e9",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "success": true,
+          "errors": [],
+          "messages": [],
+          "result": {
+            "id": "0d89c70d-ad9f-4843-b99f-6cc0252067e9",
+            "hostname": "shop.partner.test",
+            "status": "active",
+            "ssl": {
+              "status": "pending_validation",
+              "method": "http",
+              "type": "dv"
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/custom_hostnames/0d89c70d-ad9f-4843-b99f-6cc0252067e9",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "success": true,
+          "errors": [],
+          "messages": [],
+          "result": {
+            "id": "0d89c70d-ad9f-4843-b99f-6cc0252067e9",
+            "hostname": "shop.partner.test",
+            "status": "active",
+            "ssl": {
+              "status": "active",
+              "method": "http",
+              "type": "dv"
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.cloudflare.com/client/v4/zones?name=mirror.example&account.id=01a7362d577a6c3019a474fd6f485823",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "success": true,
+          "errors": [],
+          "messages": [],
+          "result": []
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.cloudflare.com/client/v4/zones",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "name": "mirror.example",
+          "account": {
+            "id": "01a7362d577a6c3019a474fd6f485823"
+          },
+          "type": "full"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "success": true,
+          "errors": [],
+          "messages": [],
+          "result": {
+            "id": "9a7806061c88ada191ed06f989cc3dac",
+            "name": "mirror.example",
+            "status": "pending",
+            "name_servers": [
+              "ada.ns.cloudflare.com",
+              "bob.ns.cloudflare.com"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.cloudflare.com/client/v4/zones/9a7806061c88ada191ed06f989cc3dac",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "success": true,
+          "errors": [],
+          "messages": [],
+          "result": {
+            "id": "9a7806061c88ada191ed06f989cc3dac",
+            "name": "mirror.example",
+            "status": "active",
+            "name_servers": [
+              "ada.ns.cloudflare.com",
+              "bob.ns.cloudflare.com"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.cloudflare.com/client/v4/zones/9a7806061c88ada191ed06f989cc3dac/dns_records?name=mirror.example&type=AAAA",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "success": true,
+          "errors": [],
+          "messages": [],
+          "result": []
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.cloudflare.com/client/v4/zones/9a7806061c88ada191ed06f989cc3dac/dns_records",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "type": "AAAA",
+          "name": "mirror.example",
+          "content": "100::",
+          "proxied": true,
+          "ttl": 1
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "success": true,
+          "errors": [],
+          "messages": [],
+          "result": {
+            "id": "372e67954025e0ba6aaa6d586b9e0b59",
+            "type": "AAAA",
+            "name": "mirror.example",
+            "content": "100::",
+            "proxied": true
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.cloudflare.com/client/v4/zones/9a7806061c88ada191ed06f989cc3dac/workers/routes",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "success": true,
+          "errors": [],
+          "messages": [],
+          "result": []
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.cloudflare.com/client/v4/zones/9a7806061c88ada191ed06f989cc3dac/workers/routes",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "pattern": "mirror.example/*",
+          "script": "links-worker"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "success": true,
+          "errors": [],
+          "messages": [],
+          "result": {
+            "id": "9a7806061c88ada191ed06f989cc3da5",
+            "pattern": "mirror.example/*",
+            "script": "links-worker"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/custom_hostnames?hostname=bad.partner.test",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "success": true,
+          "errors": [],
+          "messages": [],
+          "result": []
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/custom_hostnames",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "hostname": "bad.partner.test",
+          "ssl": {
+            "method": "http",
+            "type": "dv"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "success": false,
+          "errors": [
+            {
+              "code": 1411,
+              "message": "Custom hostname is not allowed on this zone."
+            }
+          ],
+          "messages": [],
+          "result": null
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "DELETE",
+        "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/custom_hostnames/24c8c68e-bec2-49b6-868e-f06373780630",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "success": true,
+          "errors": [],
+          "messages": [],
+          "result": {
+            "id": "24c8c68e-bec2-49b6-868e-f06373780630"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "DELETE",
+        "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/workers/routes/9a7806061c88ada191ed06f989cc3da3",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "success": true,
+          "errors": [],
+          "messages": [],
+          "result": {
+            "id": "9a7806061c88ada191ed06f989cc3da3"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "DELETE",
+        "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/workers/routes/9a7806061c88ada191ed06f989cc3da4",
+        "headers": {}
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "success": false,
+          "errors": [
+            {
+              "code": 10007,
+              "message": "Route not found"
+            }
+          ],
+          "messages": [],
+          "result": null
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "DELETE",
+        "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/custom_hostnames/24c8c68e-bec2-49b6-868e-f06373780630",
+        "headers": {}
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "success": false,
+          "errors": [
+            {
+              "code": 1436,
+              "message": "The custom hostname was not found."
+            }
+          ],
+          "messages": [],
+          "result": null
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "DELETE",
+        "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/workers/routes/9a7806061c88ada191ed06f989cc3da3",
+        "headers": {}
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "success": false,
+          "errors": [
+            {
+              "code": 10007,
+              "message": "Route not found"
+            }
+          ],
+          "messages": [],
+          "result": null
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "DELETE",
+        "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/workers/routes/9a7806061c88ada191ed06f989cc3da4",
+        "headers": {}
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "success": false,
+          "errors": [
+            {
+              "code": 10007,
+              "message": "Route not found"
+            }
+          ],
+          "messages": [],
+          "result": null
+        }
+      }
+    }
+  ]
+}

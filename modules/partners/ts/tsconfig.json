@@ -50,6 +50,9 @@
       "path": "../../kernel/ts"
     },
     {
+      "path": "../../llm/ts"
+    },
+    {
       "path": "../../mail/ts"
     },
     {
@@ -65,7 +68,13 @@
       "path": "../../referrals/ts"
     },
     {
+      "path": "../../renderer/ts"
+    },
+    {
       "path": "../../secrets/ts"
+    },
+    {
+      "path": "../../storage/ts"
     },
     {
       "path": "../../telegram/ts"

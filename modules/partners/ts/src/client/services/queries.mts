@@ -1,5 +1,17 @@
 // One typed query per app route of `partners`, on `fetch` with a base URL and no UI framework. Each
 // call sends the cookies, repeats the CSRF cookie of `http` on a write, and checks the answer.
+import {
+  LandingAnswerError,
+  type LandingHold,
+  type LandingOffer,
+  type LandingPageAnswer,
+  type LandingStepAnswer,
+  type LandingStepKind,
+  parseClaimedHold,
+  parseLandingOffer,
+  parseLandingPage,
+  parseLandingStep,
+} from './landing-page.mts';
 
 /** A refusal of the server (`status` and its error code) or an answer of the wrong shape (`status` 0). */
 export class PartnersClientError extends Error {
@@ -90,9 +102,20 @@ export interface PartnersClient {
   pendingPixels(): Promise<PendingPixelsAnswer>;
   /** The goal prompt that is due for the user. */
   prompt(): Promise<GoalPromptAnswer>;
+  /** The page of a landing slug. `click` and `lang` come from the address of the page. */
+  landingPage(slug: string, opts?: { click?: string; lang?: string }): Promise<LandingPageAnswer>;
+  /** The page of a preview token of the console. */
+  landingPreview(token: string, opts?: { lang?: string }): Promise<LandingPageAnswer>;
+  /** One step of the page funnel. A step that the visitor sent before answers `recorded: false`. */
+  landingStep(slug: string, step: { kind: LandingStepKind; landingId: string; variant: string; click?: string; language?: string }): Promise<LandingStepAnswer>;
+  /** Holds the offer of the page for the visitor: the first call starts its deadline. */
+  holdLandingOffer(slug: string): Promise<{ offer: LandingOffer }>;
+  /** Claims a hold of the visitor. An ended offer gives `PartnersClientError` with status 410. */
+  claimLandingOffer(hold: string): Promise<{ hold: LandingHold }>;
 }
 
 const PREFIX = '/v1/partners';
+const LANDING = '/v1/landing';
 type Obj = Record<string, unknown>;
 
 function cookieCsrf(): string | undefined {
@@ -177,27 +200,44 @@ async function refusal(res: Response, url: string): Promise<PartnersClientError>
 }
 
 export function createPartnersClient(opts: PartnersClientOptions = {}): PartnersClient {
-  const call = async <T,>(method: string, path: string, parse: (v: unknown) => T): Promise<T> => {
+  const call = async <T,>(method: string, path: string, parse: (v: unknown) => T, body?: unknown): Promise<T> => {
     const headers: Record<string, string> = { accept: 'application/json' };
     if (method !== 'GET') {
       const csrf = (opts.csrf ?? cookieCsrf)();
       if (csrf !== undefined) headers['x-csrf-token'] = csrf;
     }
+    if (body !== undefined) headers['content-type'] = 'application/json';
     const send: PartnersFetch = opts.fetch ?? ((url, init) => fetch(url, init));
-    const url = `${opts.baseUrl ?? ''}${PREFIX}${path}`;
+    const url = `${opts.baseUrl ?? ''}${path}`;
     let res: Response;
     try {
-      res = await send(url, { method, headers, credentials: 'include' });
+      res = await send(url, { method, headers, credentials: 'include', ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     } catch (cause) {
       throw new PartnersClientError(0, 'partners.client.network', `${method} ${url} failed before a response`, { cause });
     }
     if (!res.ok) throw await refusal(res, url);
-    return parse(await res.json());
+    const json: unknown = await res.json();
+    try {
+      return parse(json);
+    } catch (cause) {
+      if (cause instanceof LandingAnswerError) throw new PartnersClientError(0, 'partners.client.answer', cause.message, { cause });
+      throw cause;
+    }
   };
+  const query = (q: Record<string, string | undefined>): string => {
+    const params = new URLSearchParams(Object.entries(q).filter((e): e is [string, string] => e[1] !== undefined)).toString();
+    return params === '' ? '' : `?${params}`;
+  };
+  const slugPath = (slug: string): string => `${LANDING}/${encodeURIComponent(slug)}`;
   return {
-    me: () => call('GET', '/me', parsePartnerMe),
-    consoleLink: () => call('POST', '/console-link', parseConsoleLink),
-    pendingPixels: () => call('GET', '/pixels', parsePendingPixels),
-    prompt: () => call('GET', '/prompt', parseGoalPrompt),
+    me: () => call('GET', `${PREFIX}/me`, parsePartnerMe),
+    consoleLink: () => call('POST', `${PREFIX}/console-link`, parseConsoleLink),
+    pendingPixels: () => call('GET', `${PREFIX}/pixels`, parsePendingPixels),
+    prompt: () => call('GET', `${PREFIX}/prompt`, parseGoalPrompt),
+    landingPage: (slug, o = {}) => call('GET', `${slugPath(slug)}${query({ click: o.click, lang: o.lang })}`, parseLandingPage),
+    landingPreview: (token, o = {}) => call('GET', `${LANDING}/preview${query({ t: token, lang: o.lang })}`, parseLandingPage),
+    landingStep: (slug, step) => call('POST', `${slugPath(slug)}/event`, parseLandingStep, step),
+    holdLandingOffer: (slug) => call('POST', `${slugPath(slug)}/offer/hold`, parseLandingOffer, {}),
+    claimLandingOffer: (hold) => call('POST', `${LANDING}/offer/claim`, parseClaimedHold, { hold }),
   };
 }

@@ -6,11 +6,14 @@ import { moduleRoutes, type ModuleRouteTable } from '@launchwrighthq/http';
 import type { App } from '@launchwrighthq/kernel';
 import { mountApiTwins } from '../api/http/keys.mts';
 import { PARTNER_API } from '../api/tokens.mts';
+import { mountBuilderTwins } from '../http/builder.mts';
 import { mountCampaignTwins } from '../http/campaigns-routes.mts';
 import { mountDeliveryTwins } from '../http/deliveries.mts';
+import { mountDomainTwins } from '../http/domains.mts';
 import { mountEventTwins } from '../http/events.mts';
 import { mountGoalTwins } from '../http/goals.mts';
 import { mountIntegrationTwins } from '../http/integrations.mts';
+import { mountLandingTwins } from '../http/landings.mts';
 import { mountLinkPageTwins } from '../http/link-page.mts';
 import { mountLinkTwins } from '../http/links.mts';
 import { mountOverviewTwins } from '../http/overview.mts';
@@ -19,6 +22,7 @@ import { withdrawPartnerRequest } from '../http/requests.mts';
 import { getSettlements, quoteSettlement, requestSettlement } from '../http/settlements.mts';
 import { mountTagTwins } from '../http/tags.mts';
 import { mountUserTwins } from '../http/users.mts';
+import { PARTNER_DOMAINS } from '../services/domains-tokens.mts';
 import { PARTNER_KIND } from '../services/partners.mts';
 import { addMember, listMembers, removeMember, updateMember } from './http/members.mts';
 import { getPreference, listSessions, partnerMeEndpoint, putPreference, signOutOthers, signOutSession } from './http/session.mts';
@@ -47,7 +51,8 @@ export {
  *   `partners.write`: `/members`, `/overview`, `/links` and `/links/:id/page`, `/campaigns`,
  *   `/goals`, `/events`, `/users`, `/payments` (switch `payments`), `/settlements` with its quote
  *   and request, and
- *   `/requests/:id/withdraw`, `/integrations`, `/deliveries`, `/tags`, and with `partnerApiProvider`
+ *   `/requests/:id/withdraw`, `/integrations`, `/deliveries`, `/tags`, `/domains` when
+ *   `partners.domains` is set, and with `partnerApiProvider`
  *   `/api-access`, `/api-keys`, `/apps` and `/api-docs`. An operator reads the money pages and
  *   never requests or withdraws.
  * - Partner session only: `GET /me`, `GET /sessions`, `POST /sessions/:id/sign-out`,
@@ -63,6 +68,8 @@ export function partnerConsoleRoutes(app: App): ModuleRouteTable[] {
     mountOverviewTwins(t);
     mountLinkTwins(t);
     mountLinkPageTwins(t);
+    mountBuilderTwins(t);
+    mountLandingTwins(t);
     mountCampaignTwins(t);
     mountGoalTwins(t);
     mountEventTwins(t);
@@ -75,6 +82,7 @@ export function partnerConsoleRoutes(app: App): ModuleRouteTable[] {
     mountIntegrationTwins(t);
     mountDeliveryTwins(t);
     mountTagTwins(t);
+    if (app.has(PARTNER_DOMAINS)) mountDomainTwins(t);
     if (app.has(PARTNER_API)) mountApiTwins(t);
   });
   const info = consoleInfo(app);

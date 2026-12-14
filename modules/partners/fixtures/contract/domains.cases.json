@@ -1,0 +1,12 @@
+{
+  "kind": "partners.domains",
+  "specVersion": "1",
+  "cases": [
+    { "name": "names only known capabilities" },
+    { "name": "setup gives the CNAME target while partner hostnames are on" },
+    { "name": "advance walks a hostname over pending_cname and pending_cert to live and keeps its refs" },
+    { "name": "advance walks a zone over pending_zone to live, or rejects without the zone capability" },
+    { "name": "a refused hostname rejects with a partners.domains code and no credential" },
+    { "name": "release removes what the driver made, and a second release is no error" }
+  ]
+}

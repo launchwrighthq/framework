@@ -8,9 +8,11 @@ import * as campaigns from './partner-campaigns.page.tsx';
 import * as consent from './partner-consent.page.tsx';
 import * as deliveries from './partner-deliveries.page.tsx';
 import * as docs from './partner-docs.page.tsx';
+import * as domains from './partner-domains.page.tsx';
 import * as events from './partner-events.page.tsx';
 import * as goals from './partner-goals.page.tsx';
 import * as integrations from './partner-integrations.page.tsx';
+import * as landings from './partner-landings.page.tsx';
 import * as links from './partner-links.page.tsx';
 import * as members from './partner-members.page.tsx';
 import * as overview from './partner-overview.page.tsx';
@@ -35,6 +37,11 @@ export { ApiPanel } from './partner-api.page.tsx';
 export { CONSENT_EXIT, type ConsentView } from './partner-consent.page.tsx';
 export { DeliveriesPanel } from './partner-deliveries.page.tsx';
 export { DocsPanel } from './partner-docs.page.tsx';
+export { DOMAIN_REFUSALS, DomainsPanel, DomainState } from './partner-domains.page.tsx';
+export { LandingBuilder } from './landing-builder.tsx';
+export { LandingSection } from './landing-link.tsx';
+export { LandingSheet } from './landing-sheet.tsx';
+export { LandingsPanel } from './partner-landings.page.tsx';
 export { EventsPanel } from './partner-events.page.tsx';
 export { GoalsPanel } from './partner-goals.page.tsx';
 export { IntegrationsPanel } from './partner-integrations.page.tsx';
@@ -49,6 +56,7 @@ export { OperatorPartnerScope, PARTNER_API_BASE, type PartnerScopeHooks, type Pa
 export const PARTNER_PAGES: readonly PageEntry[] = [
   { module: 'partners', page: overview },
   { module: 'partners', page: links },
+  { module: 'partners', page: landings },
   { module: 'partners', page: campaigns },
   { module: 'partners', page: campaign },
   { module: 'partners', page: goals },
@@ -60,6 +68,7 @@ export const PARTNER_PAGES: readonly PageEntry[] = [
   { module: 'partners', page: deliveries },
   { module: 'partners', page: api },
   { module: 'partners', page: docs },
+  { module: 'partners', page: domains },
   { module: 'partners', page: members },
   { module: 'partners', page: settings },
   { module: 'partners', page: sessions },

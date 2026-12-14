@@ -1,12 +1,14 @@
 /** @jsxImportSource react */
 // The partner requests of the operator console: one queue over `approvals`, open requests first,
 // with the filters state, type and partner, and a sheet per request with the review of its kind,
-// Approve (a payout takes its transaction hash) and Reject with a reason.
+// Approve (a payout takes its transaction hash) and Reject with a reason. A landing request shows
+// the item, the ask and a preview of the generation that it publishes.
 import { consolePage, DataGrid, type GridQuery, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
 import { Alert, Badge, Button, Input, ReasonDialog, SectionHead, Sheet, StatusBadge, type StatusTone, useNow } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import type { RequestRowView } from '../../http/requests.mts';
 import { dayTime, money } from '../../partner/console/figures.tsx';
+import { LandingReview, type LandingReviewDetail, isLanding } from './landing-review.tsx';
 
 export const meta = consolePage({
   path: '/partner-requests',
@@ -89,7 +91,8 @@ function RequestSheet({ id, onClose, onDone }: { id: string; onClose: () => void
     <Sheet open onClose={onClose} title={r === undefined ? 'Request' : r.label} description={r?.partner === null || r === undefined ? undefined : `${r.partner.name}, filed ${dayTime(r.createdAt)}`}>
       {read.error !== null ? <Alert tone="error">{read.error.message}</Alert> : null}
       {r !== undefined && isPayout(r.detail) ? <PayoutReview detail={r.detail} /> : null}
-      {r !== undefined && !isPayout(r.detail) ? <pre className="lw-partners-mono">{JSON.stringify(r.detail ?? r.payload, null, 2)}</pre> : null}
+      {r !== undefined && isLanding(r.detail) && r.partner !== null ? <LandingReview detail={r.detail as LandingReviewDetail} slug={r.partner.slug} /> : null}
+      {r !== undefined && !isPayout(r.detail) && !isLanding(r.detail) ? <pre className="lw-partners-mono">{JSON.stringify(r.detail ?? r.payload, null, 2)}</pre> : null}
       {r !== undefined && r.state !== 'pending' ? <StatusBadge tone={STATE[r.state].tone}>{STATE[r.state].label}</StatusBadge> : null}
       {r?.reason != null ? <p>Reason: {r.reason}</p> : null}
       {open ? (
@@ -121,7 +124,7 @@ function RequestSheet({ id, onClose, onDone }: { id: string; onClose: () => void
 
 const FILTERS = [
   { key: 'state', label: 'State', type: 'select' as const, options: [{ value: '', label: 'Open' }, { value: 'approved', label: 'Approved' }, { value: 'rejected', label: 'Rejected' }, { value: 'cancelled', label: 'Withdrawn' }, { value: 'all', label: 'All states' }] },
-  { key: 'kind', label: 'Type', type: 'select' as const, options: [{ value: '', label: 'All types' }, { value: 'partners.payout', label: 'Payout' }] },
+  { key: 'kind', label: 'Type', type: 'select' as const, options: [{ value: '', label: 'All types' }, { value: 'partners.payout', label: 'Payout' }, { value: 'partners.landing', label: 'Landing' }] },
   { key: 'partner', label: 'Partner slug', type: 'text' as const },
 ];
 

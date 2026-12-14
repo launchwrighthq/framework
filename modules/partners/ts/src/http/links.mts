@@ -96,6 +96,8 @@ const writeFields = {
   offer: linkOfferSchema.nullable().optional(),
   goalPrompt: goalPromptSchema.nullable().optional(),
   params: z.array(linkParamSchema).max(40).optional(),
+  /** A domain id, `auto` for the least used domain of ours, or null for the address of the app. Absent: no change. */
+  domain: z.union([z.literal('auto'), z.uuid()]).nullable().optional(),
 };
 
 /** The fields of a link write without the ones that the input left out, so a patch changes only what it names. */
@@ -107,6 +109,7 @@ function patchOf(input: { [K in keyof z.output<z.ZodObject<typeof writeFields>>]
   if (input.offer !== undefined) out.offer = input.offer;
   if (input.goalPrompt !== undefined) out.goalPrompt = input.goalPrompt;
   if (input.params !== undefined) out.params = input.params;
+  if (input.domain !== undefined) out.domain = input.domain;
   return out;
 }
 

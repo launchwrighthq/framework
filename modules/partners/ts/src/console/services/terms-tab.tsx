@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
-// The Terms tab of one partner in the operator console: the Payouts card, the Fact kinds card and
-// the Spend card with the campaigns switch.
+// The Terms tab of one partner in the operator console: the Payouts card, the Fact kinds card, the
+// Spend card with the campaigns switch and the Landings card with the builder switch and its cap.
 // The model (off, revenue share or CPA) shows only its own fields; CPA lists the goals with a price
 // each. The wallet needs `partners.settlement`. Each save asks for a reason, and the terms history
 // keeps it.
@@ -10,6 +10,7 @@ import { type ReactNode, useState } from 'react';
 import type { TermsCardView } from '../../http/terms.mts';
 import { decimal, minorOf } from '../../partner/console/figures.tsx';
 import { FactKindsCard } from './fact-kinds-card.tsx';
+import { LandingsCard } from './landings-card.tsx';
 import type { GoalRow } from '../../partner/console/partner-goals.page.tsx';
 
 type Terms = TermsCardView['terms'];
@@ -187,6 +188,7 @@ export function TermsTab({ slug }: { slug: string }): ReactNode {
       </Card>
       <FactKindsCard slug={slug} value={card.data.factKinds} onSaved={(out) => card.amend(() => out)} />
       <SpendCard slug={slug} on={card.data.switches.campaigns} onSaved={(out) => card.amend(() => out)} />
+      <LandingsCard slug={slug} />
     </>
   );
 }

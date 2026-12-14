@@ -1,6 +1,18 @@
 // @launchwrighthq/partners/client: the typed queries of the app routes of `partners`, with no UI
 // framework, and the helper that fires the browser pixels. The app shows its own "Partner
 // dashboard" row when `me().partnerConsole` is true. The React hooks are in `client/react`.
+export {
+  LandingAnswerError,
+  type LandingBlock,
+  type LandingCapture,
+  type LandingDoor,
+  type LandingHold,
+  type LandingOffer,
+  type LandingPageAnswer,
+  type LandingStepAnswer,
+  type LandingStepKind,
+  parseLandingPage,
+} from './services/landing-page.mts';
 export { type Fbq, firePixels, type Gtag, pageTags, type PixelTags, type TiktokInstance, type Ttq } from './services/pixels.mts';
 export {
   type ConsoleLinkAnswer,

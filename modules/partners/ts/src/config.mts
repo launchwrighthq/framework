@@ -1,5 +1,6 @@
 import { LaunchwrightError, z } from '@launchwrighthq/kernel';
 import { type ServiceAccountKey, serviceAccountKey } from './drivers/pixel/google-data-manager.mts';
+import { domainsConfig } from './services/domains-setup.mts';
 import { moneyConfig } from './services/payouts-setup.mts';
 
 const DAY_MS = 86_400_000;
@@ -26,6 +27,8 @@ export const switchesConfig = z.strictObject({
  * - `money`: the smallest payout request, the usual wait and the ledger job (`moneyConfig`).
  * - `googleServiceAccount`: the key file of the Google service account that sends Ads conversions.
  *   Unset: a Google integration sends to GA4 only, and its Ads half closes each delivery.
+ * - `domains`: the domains driver and its sync job (`domainsConfig`). Unset: no link domain and no
+ *   Domains page.
  */
 export const partnersConfig = z.strictObject({
   host: z.string().min(1).regex(/^[^/\s]+$/, 'A host name such as partners.example.com, with no scheme and no path').optional(),
@@ -44,6 +47,7 @@ export const partnersConfig = z.strictObject({
     .default({ switches: { broadcasts: false, paymentsVisible: false, api: false, landingBuilder: false, bots: false, campaigns: true } }),
   money: moneyConfig.prefault({}),
   googleServiceAccount: serviceAccountKey.optional(),
+  domains: domainsConfig.optional(),
 });
 export type PartnersConfig = z.infer<typeof partnersConfig>;
 export type PartnerSwitches = z.infer<typeof switchesConfig>;

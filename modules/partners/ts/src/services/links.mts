@@ -12,6 +12,7 @@ import { facts, type LinkGoalPrompt, type LinkOffer, type LinkParam, type LinkRo
 import { partnerError } from './errors.mts';
 import { checkGateCounter } from './counters.mts';
 import { checkGoalPrompt, checkLinkName, checkOffer, checkOpensTelegram, checkParams, checkTarget, DEFAULT_LINK_PARAMS, lockPartner } from './links-rules.mts';
+import type { DomainLinks } from './domains-links.mts';
 import type { ContentTarget, OfferKind, UsageCounter } from './registries.mts';
 
 /** The most live links of a partner whose `max_links` is null. */
@@ -25,6 +26,8 @@ export interface LinkInput {
   offer?: LinkOffer | null;
   goalPrompt?: LinkGoalPrompt | null;
   params?: LinkParam[];
+  /** The domain of the link: a domain id, `auto` for the least used domain of ours, null for none. Absent: no change. */
+  domain?: string | null;
 }
 
 export type LinkPatch = Partial<Omit<LinkInput, 'kind'>>;
@@ -36,10 +39,12 @@ export interface PartnerLinkDeps {
   counters: NamedRegistry<UsageCounter>;
   audit: () => AuditLog;
   clock?: Clock;
+  /** The domain choice of a link. Absent or undefined: the domains part is off, and only `null` or `auto` is a valid domain. */
+  domains?: () => DomainLinks | undefined;
 }
 
-/** The kinds that this release makes. A landing link and a bot link come with landings and custom bots. */
-const MADE_KINDS: readonly TrackingLinkKind[] = ['direct'];
+/** The kinds that this release makes. A bot link comes with custom bots. */
+const MADE_KINDS: readonly TrackingLinkKind[] = ['direct', 'landing'];
 
 const snapshot = (l: LinkRow): Record<string, unknown> => ({ code: l.code, name: l.name, kind: l.kind, target: l.target, offer: l.offer, params: l.params, archived: l.archivedAt !== null });
 
@@ -135,16 +140,28 @@ export class PartnerLinkService {
         .values({ id, tenantId: partner.tenantId, partnerId: partner.id, code: (top?.n ?? 0) + 1, kind, token: referral.token, createdBy: actor.userId, ...fields })
         .returning();
       const out = made as LinkRow;
+      await this.assignDomain(tx, partner, id, input.domain);
       await this.audit(tx, actor, 'partners.link.create', out, null, snapshot(out));
       return out;
     });
+  }
+
+  /** Writes the domain of a link in the transaction of the link write. An absent choice changes nothing. */
+  private async assignDomain(tx: Db, partner: PartnerRow, linkId: string, choice: string | null | undefined): Promise<void> {
+    if (choice === undefined) return;
+    const domains = this.deps.domains?.();
+    if (domains === undefined) {
+      if (choice !== null && choice !== 'auto') throw partnerError(400, 'partners.domain.unusable', 'Link domains are off for this program.', { domainId: choice });
+      return;
+    }
+    await domains.assign(partner, linkId, choice === 'auto' ? undefined : choice, { tx });
   }
 
   /** Changes the fields of a link. Its kind and its code never change. */
   async update(partner: PartnerRow, id: string, patch: LinkPatch, actor: Actor): Promise<LinkRow> {
     const before = await this.get(partner, id);
     const fields = await this.checked(partner, patch, before);
-    return this.write(before, { ...fields, updatedAt: this.now() }, actor, 'partners.link.update');
+    return this.write(before, { ...fields, updatedAt: this.now() }, actor, 'partners.link.update', undefined, (tx) => this.assignDomain(tx, partner, before.id, patch.domain));
   }
 
   /** Deletes a link softly: its address keeps attributing, and it leaves the list and the cap. */
@@ -161,7 +178,7 @@ export class PartnerLinkService {
     return this.write(before, { archivedAt: null, updatedAt: this.now() }, actor, 'partners.link.restore', partner);
   }
 
-  private write(before: LinkRow, set: Partial<LinkRow>, actor: Actor, action: string, capOf?: PartnerRow): Promise<LinkRow> {
+  private write(before: LinkRow, set: Partial<LinkRow>, actor: Actor, action: string, capOf?: PartnerRow, also?: (tx: Db) => Promise<void>): Promise<LinkRow> {
     return this.db.transaction(async (tx) => {
       if (capOf !== undefined) {
         await lockPartner(tx, capOf.id);
@@ -169,6 +186,7 @@ export class PartnerLinkService {
       }
       const [after] = await tx.update(links).set(set).where(eq(links.id, before.id)).returning();
       const out = after as LinkRow;
+      await also?.(tx);
       await this.audit(tx, actor, action, out, snapshot(before), snapshot(out));
       return out;
     });
