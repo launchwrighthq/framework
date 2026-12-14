@@ -23,8 +23,8 @@ Partners: the partner organisation with members who hold leaves, the partner con
 | `defaults.switches.broadcasts` | `boolean` | `false` | `broadcasts`, `paymentsVisible`, `api`, `landingBuilder`, `bots` of a new partner. |
 | `defaults.switches.landingBuilder` | `boolean` | `false` | `broadcasts`, `paymentsVisible`, `api`, `landingBuilder`, `bots` of a new partner. |
 | `defaults.switches.paymentsVisible` | `boolean` | `false` | `broadcasts`, `paymentsVisible`, `api`, `landingBuilder`, `bots` of a new partner. |
-| `googleServiceAccount.client_email` | `string` | optional | `{ client_email, private_key }` from the key file of the Google service account that sends Ads conversions, and no other field. Without it, the Ads half of a Google integration closes each delivery. |
-| `googleServiceAccount.private_key` | `string` | optional | `{ client_email, private_key }` from the key file of the Google service account that sends Ads conversions, and no other field. Without it, the Ads half of a Google integration closes each delivery. |
+| `googleServiceAccount.client_email` | `string` | optional | `{ client_email, private_key }` of the Google service account that sends Ads conversions, and no other field. Map env `PARTNERS_GOOGLE_SERVICE_ACCOUNT` (the key file JSON) with `googleServiceAccountOf`. Without it, the Ads half of a Google integration closes each delivery. |
+| `googleServiceAccount.private_key` | `string` | optional | `{ client_email, private_key }` of the Google service account that sends Ads conversions, and no other field. Map env `PARTNERS_GOOGLE_SERVICE_ACCOUNT` (the key file JSON) with `googleServiceAccountOf`. Without it, the Ads half of a Google integration closes each delivery. |
 | `host` | `string` | optional | The host of the partner console. A host equal to `console.host` fails boot with `console.kind.host`. |
 | `money.ledgerEveryMs` | `integer \| null` | `60000` | How often the ledger job runs; `null` runs none. |
 | `money.ledgerLookbackMs` | `integer` | `172800000` | How far back the ledger job reads payments. |
@@ -35,6 +35,12 @@ Partners: the partner organisation with members who hold leaves, the partner con
 | `session.absoluteMs` | `integer` | `2592000000` | The lifetimes of a partner session. |
 | `session.cookie` | `string` | `"__Host-lw_partner"` | The session cookie of the partner console. |
 | `session.idleMs` | `integer` | `604800000` | The lifetimes of a partner session. |
+
+## Env keys {#env-keys}
+
+| Name | Type | Required | Secret | Apps | Summary |
+|---|---|---|---|---|---|
+| `PARTNERS_GOOGLE_SERVICE_ACCOUNT` | json | no | yes | api | Key file JSON of the Google service account that sends Ads conversions (partners.googleServiceAccount) |
 
 ## Tables {#tables}
 

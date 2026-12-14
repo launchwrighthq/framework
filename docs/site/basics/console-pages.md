@@ -34,6 +34,7 @@ sources:
   - modules/console/ts/src/services/host-gate.mts
   - modules/console/ts/src/vite/services/kinds.mts
   - modules/console/ts/src/react/services/enter.tsx
+  - modules/console/ts/src/react/services/enter-return.mts
   - modules/console/ts/src/console/shared/audit.page.tsx
   - modules/console/ts/src/testing/index.mts
   - modules/ratelimit/ts/src/console/index.mts
@@ -43,8 +44,8 @@ sources:
   - playground/apps/console/src/main.tsx
   - playground/apps/console/src/pages/notes.page.tsx
 synced:
-  commit: 9a0b442af
-  hash: sha256:39a55fa60bf448db8f4f3da704009d6d979c87094995c41d51ac5b8688715b6d
+  commit: feaececdb
+  hash: sha256:09904b93b6e0f46c089a2293cf5b4de0dd37c69ec2b38f976527ddca7db87297
 ---
 
 # Console Pages
@@ -865,7 +866,11 @@ const auth = createConsoleSignInClient({ baseUrl: '/auth/console/host' });
 ```
 
 The enter route reads the token from the fragment, clears it from the address bar and posts it
-once. Every refusal draws one screen, "Link is expired". A user with no page at `/` lands on the
+once. Every refusal draws one screen, "Link is expired". A good token opens the page to come back
+to. That page is `next` of the enter address, else the page that the signed-out screen remembered
+in `localStorage` in the last 15 minutes. So a person who opens a deep link signed out, such as an
+OAuth consent, opens a new sign-in link and comes back to that page. Only a path of the console
+counts: `//host`, `https://host` and `/enter` open `/`. A user with no page at `/` lands on the
 first sidebar entry that the user holds. In a Log in as session, the banner names the organisation
 and the operator, and its End button signs out and closes the window.
 

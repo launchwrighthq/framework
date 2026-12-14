@@ -65,9 +65,16 @@ sources:
   - modules/partners/ts/src/api/services/door.mts
   - modules/partners/ts/src/services/api-keys.mts
   - modules/partners/ts/src/services/api-access.mts
+  - modules/partners/ts/src/services/event-map.mts
+  - modules/partners/ts/src/http/links.mts
+  - modules/partners/ts/src/http/terms.mts
+  - modules/partners/ts/src/http/integrations.mts
+  - modules/partners/ts/src/api/http/access.mts
+  - modules/partners/ts/src/api/services/build.mts
+  - modules/partners/env.toml
 synced:
-  commit: c6c700281
-  hash: sha256:dc06aa5f2f9c568ed3b3da39144efe95929b8245d8a095e922339e4db8a54716
+  commit: feaececdb
+  hash: sha256:f653881d5d9fc0c20fa0df9f130af69e44c21d1c15f0232ef6feaa6d6e48294a
 ---
 
 # Partners
@@ -148,7 +155,17 @@ modules: {
 | `money.usualWaitHours` | `48` | The usual wait for a decision that the Settlements page shows. |
 | `money.ledgerEveryMs` | `60000` | How often the ledger job runs. `null` runs no job. |
 | `money.ledgerLookbackMs` | 2 days | How far back the ledger job reads payments. |
-| `googleServiceAccount` | none | `{ client_email, private_key }` of the Google service account that sends Ads conversions. |
+| `googleServiceAccount` | none | `{ client_email, private_key }` of the Google service account that sends Ads conversions. Map env `PARTNERS_GOOGLE_SERVICE_ACCOUNT` with `googleServiceAccountOf`. |
+
+Put the key file of the service account in the env key `PARTNERS_GOOGLE_SERVICE_ACCOUNT` as one
+line of JSON, and map it in `launchwright.config.ts`. `googleServiceAccountOf` keeps only
+`client_email` and `private_key`, and a blank value leaves the Ads half off:
+
+```ts
+import { googleServiceAccountOf } from '@launchwrighthq/partners';
+
+partners: { googleServiceAccount: googleServiceAccountOf(process.env['PARTNERS_GOOGLE_SERVICE_ACCOUNT']) },
+```
 
 A host equal to `console.host` fails boot with `console.kind.host`. The module adds the tables
 `partners_partners`, `partners_members`, `partners_links`, `partners_events`, `partners_goals`,
@@ -256,10 +273,9 @@ const tables = [...operator, app.get(PARTNER_API).table, console, apiRoutes(app,
 Call `partnerConsoleRoutes(app)` after boot. It gives the twin routes of every partner page, the
 routes of a partner session (`/me`, the sessions and the preferences under `/v1/partner-console`),
 and the enter, session and sign-out routes of `auth` under `/auth/console/partner`.
-`partnersConsole` also gives the terms, the wallet and the request queue of the operator.
-`partnerApiRoutes(app)` gives the partner API under `/v1/partner`, the operator tools under
-`/v1/console/partner-api/:slug`, the API switch of the operator, and the OAuth routes of the
-partner. Keep the table of `/v1/partner` out of the operator catalogue of `api`, so the operator
+`partnersConsole` also gives the terms, the fact kinds, the wallet and the request queue of the
+operator. `partnerApiRoutes(app)` gives the partner API under `/v1/partner`, the operator tools
+under `/v1/console/partner-api/:slug`, and the OAuth routes of the partner. Keep the table of `/v1/partner` out of the operator catalogue of `api`, so the operator
 MCP server does not list the partner tools.
 
 ### Twin Routes {#twin-routes}
@@ -381,6 +397,14 @@ import { PARTNER_TERMS } from '@launchwrighthq/partners';
 await app.get(PARTNER_TERMS).set(network, { model: 'cpa', cpaRule: 'each', goalPrices: { '1': 2500 }, cpaHoldDays: 0, currency: 'USD' }, operator, { reason: 'Launch deal' });
 ```
 
+The Fact kinds card of the Terms tab names the events that the integrations of the partner may
+send. Every kind is the default. A goal of the partner always goes out, and a payment kind also
+needs the switch `paymentsVisible`:
+
+```ts
+await app.get(PARTNER_TERMS).setFactKinds(network, ['user.registered', 'user.paid_first'], operator, { reason: 'Registrations and first payments only' });
+```
+
 The ledger holds signed amounts in minor units of the terms currency. A line is never changed or
 deleted. Each line uses the terms version in force when the payment or the goal happened, so a
 change of terms never moves a past line:
@@ -476,8 +500,13 @@ a postback send or a token write fails with `partners.integration.peer`.
 ### Pixel Drivers {#pixel-drivers}
 
 A pixel integration holds the vendor ids, such as the pixel id of Meta, a sealed token, and an
-event map: one vendor event per fact kind, on or off. The driver kind `partners.pixel` has four
-drivers and a fake:
+event map: one vendor event per fact kind, on or off, and where the row is sent. A row is sent by
+the `server`, by the browser pixel of the `app`, or by `both`, and the page view is always `app`.
+The server sends the rows of `server` and `both`. A row of `app` needs the browser pixel snippet of
+your app: the framework has no browser path for partner pixels, and the wizard says so. The
+wizard reads the vendor events, the fact kinds and the default map from `GET /integrations`, so a
+member with `integrations.write` and no `events.read` gets them. The driver kind `partners.pixel`
+has four drivers and a fake:
 
 | Driver | Sends to |
 |---|---|
@@ -500,7 +529,9 @@ app.instance(PIXEL_DRIVERS, { meta: new FakePixel({ field: 'fbEvent' }), tiktok:
 
 A fact writes one delivery per active postback that sends its kind, and one per pixel
 integration. The integration must cover the link of the fact, and the terms of the partner must
-allow the kind: a payment kind needs the switch `paymentsVisible`. The fact hook writes the
+allow the kind: it is in the fact kinds of the terms, and a payment kind also needs the switch
+`paymentsVisible`. A delivery of a kind that the terms withdraw later closes at its next attempt.
+The fact hook writes the
 deliveries and their `partners.deliver` jobs in the transaction of the fact.
 
 A job takes its delivery by a lease, so two replicas never send one delivery twice. A delivery
@@ -531,7 +562,9 @@ import { PARTNER_TAGS } from '@launchwrighthq/partners';
 await app.get(PARTNER_TAGS).setRow(network, 'links', link.id, ['tracker'], owner);
 ```
 
-The Manage tags dialog counts the rows of each kind per tag. Delete removes a tag from every row.
+The Links page and the Integrations page show the tags of each row with a row editor, and a Tags
+filter. `GET /links?tag=<name>` gives the links of one tag, and its rows carry their tags. The
+Manage tags dialog counts the rows of each kind per tag. Delete removes a tag from every row.
 
 ## The Partner API {#partner-api}
 
@@ -549,8 +582,15 @@ app.get(PARTNER_API_ENTRIES).register(
 );
 ```
 
-The API switch of a partner is on the Integrations tab of the operator. An operator sets it, and
-the hourly limits, with `PUT /v1/console/partners/:slug/api-access`.
+Each route has an example request and answer in the reference and in OpenAPI. A route without an
+example of its own gets one built from its schemas.
+
+The API switch is on the API and apps page. A person with `integrations.write` and an operator
+turn it on and off with `PUT /api-access`, and only an operator sets the hourly limits. With the
+switch off, `/v1/partner` and `/mcp` refuse every key and every token with 401
+`partners.api.off`, and the page still lists the keys and the connected apps, so a person can
+revoke them. A write through the API records the channel `api-key` in the audit log, a write
+through MCP `mcp`.
 
 ### Keys and Limits {#api-keys}
 
@@ -577,6 +617,11 @@ the partner host, and exchanges the code with its PKCE verifier at
 `POST /v1/partner-console/oauth/token`. The consent page shows the app and what it reads and
 changes, and the person picks read or read and write. The scopes are `partner.read` and
 `partner.write`. A code lives 60 s, an access token 1 h, and a refresh token 30 days.
+
+A person who opens `/oauth/authorize` signed out sees the signed-out screen. After a new sign-in
+link, for example from `/partner_login`, the partner console opens the consent screen again with
+the same request. The console keeps the page for 15 minutes and accepts only a path of the
+partner console.
 
 A member removal or a new owner revokes the keys and the apps of that person. A partner removal
 revokes every key. Switching a partner off keeps its keys and ends its apps.
@@ -607,7 +652,9 @@ export function renderPartnerConsole(root: HTMLElement): void {
 
 Build it with `lw console build --kind partner`, and serve `dist-partner` on `partners.host`. The
 build fails when the bundle holds an operator page. With `partners.host` set, the partner routes
-answer only on that host, and that host answers no other route.
+answer only on that host. That host answers the partner console routes, `/auth/console/partner`,
+the partner API under `/v1/partner`, and no other route. `/mcp` and the OAuth metadata answer on
+the partner host and on the operator console host, each with the server of its host.
 
 ## Operator Pages {#operator-pages}
 
