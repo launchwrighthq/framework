@@ -112,7 +112,7 @@ export class DeployStepManager extends Manager<DeployStep> {
   protected readonly drivers: Record<string, DriverFactory<DeployStep>> = {
     network: (cfg: Cfg) => new TailscaleStep(cfg),
     infra: (cfg: Cfg) => new InfraStep(cfg),
-    images: (cfg: Cfg) => new ImagesStep(cfg),
+    images: (cfg: Cfg, c) => new ImagesStep(cfg, { stack: (t, scope) => c.get(DEPLOY).hasStack(t, scope) }),
     migrate: (cfg: Cfg, c) => new MigrateStep(cfg, { stack: (t, scope) => c.get(DEPLOY).hasStack(t, scope) }),
     prepare: (cfg: Cfg, c) => new PrepareStep(cfg, { targets: deployPrepareService(c.get(DEPLOY)) }),
     release: (cfg: Cfg, c) => new ReleaseStep(cfg, { deploy: c.get(DEPLOY) }),

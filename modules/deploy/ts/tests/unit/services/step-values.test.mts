@@ -52,6 +52,14 @@ describe('fillStepValues', () => {
     });
   });
 
+  it('waits for every output of a step that declares the pending name *', () => {
+    const planned: EarlierStep[] = [...EARLIER, { name: 'routes', kind: 'compute', state: 'planned', outputs: {}, pending: ['*', 'env'] }];
+    expect(fill('{steps.routes.table:json} {steps.routes.env.MAIL_IP_ROUTES}', planned)).toEqual({
+      value: '{steps.routes.table:json} {steps.routes.env.MAIL_IP_ROUTES}',
+      waits: ['routes.table', 'routes.env'],
+    });
+  });
+
   it('leaves the target placeholders and the node placeholders without a node scope', () => {
     expect(fill('{dir}/{release} {node.name}').value).toBe('{dir}/{release} {node.name}');
   });
@@ -67,6 +75,21 @@ describe('fillStepValues', () => {
 
   it('refuses a format other than json and words', () => {
     expect(() => fill('{steps.infra.production.region:yaml}')).toThrow(expect.objectContaining({ code: 'deploy.step.values' }));
+  });
+});
+
+describe('fillStepValues refuseSecrets', () => {
+  const KEYS: EarlierStep = { name: 'keys', kind: 'host-script', state: 'changed', outputs: { private_key: { gw1: 'sk-gw1-value' }, 'gw1.private_key': 'sk-gw1-value', region: 'fsn1' }, secretOutputs: ['private_key', 'gw1.private_key'] };
+  const PLANNED: EarlierStep = { name: 'keys', kind: 'host-script', state: 'planned', outputs: {}, pending: ['private_key', 'gw1.private_key'], secretOutputs: ['private_key', 'gw1.private_key'] };
+
+  it('refuses a secret output, given or pending, with deploy.step.secret_output', () => {
+    for (const [text, earlier] of [['{steps.keys.gw1.private_key}', KEYS], ['{steps.keys.private_key.gw1}', KEYS], ['{steps.keys.private_key:json}', PLANNED]] as const) {
+      expect(() => fillStepValues(text, { earlier: [earlier], refuseSecrets: true })).toThrow(expect.objectContaining({ code: 'deploy.step.secret_output', context: expect.objectContaining({ step: 'keys' }) }));
+    }
+  });
+
+  it('fills a public output of the step and every output without refuseSecrets', () => {
+    expect([fillStepValues('{steps.keys.region}', { earlier: [KEYS], refuseSecrets: true }).value, fillStepValues('{steps.keys.gw1.private_key}', { earlier: [KEYS] }).value]).toEqual(['fsn1', 'sk-gw1-value']);
   });
 });
 

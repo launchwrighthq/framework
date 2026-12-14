@@ -18,6 +18,8 @@ export interface EarlierStep {
   outputs: StepOutputs;
   /** The output names that only its apply gives, when the run did not apply it. A later plan that reads one waits. */
   pending?: readonly string[];
+  /** The output keys whose values are secret. A host script refuses to read one into its env or args. */
+  secretOutputs?: readonly string[];
 }
 
 /**
@@ -68,6 +70,11 @@ export interface RunContext {
   rollback?: RollbackTo;
   /** Prints one line of step output. The run masks every operator value in it. */
   log(line: string): void;
+  /**
+   * Adds secret values, such as a secret script output, that the run masks from now on in every
+   * log line, step summary, error text and the run record. A step calls it as soon as it reads one.
+   */
+  addSecrets?(values: readonly string[]): void;
 }
 
 export interface StepPlan {
@@ -81,6 +88,8 @@ export interface StepPlan {
   record?: Record<string, unknown>;
   /** Output names that only the apply gives, such as script outputs. A later plan that reads one waits for it. */
   pending?: string[];
+  /** The output keys of `outputs` and `pending` whose values are secret. */
+  secretOutputs?: string[];
 }
 
 export interface StepResult {
@@ -92,6 +101,8 @@ export interface StepResult {
   record?: Record<string, unknown>;
   /** The release id per target that this step applied, for the run record and a later rollback. */
   releases?: Record<string, string>;
+  /** The output keys of `outputs` whose values are secret. Absent: those of the plan. */
+  secretOutputs?: string[];
 }
 
 /**

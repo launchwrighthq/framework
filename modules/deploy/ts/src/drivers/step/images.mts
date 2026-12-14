@@ -10,7 +10,7 @@ import { allApps, allExtraImages, type ReleaseApps, readReleaseApps } from '../.
 import { failureLine, type ProcessRunner, spawnProcess } from '../../services/process-runner.mts';
 import { checkSsrBundle, checkWebBuild, clientWebApp, renderedWebApps, servedFolders } from '../../services/ssr-bundle.mts';
 import { workspacePackages } from '../../services/workspace-graph.mts';
-import { type DeployStep, type RunContext, STEP_SPEC_VERSION, type StepPlan, type StepResult } from './contract.mts';
+import { type DeployStep, type RunContext, STEP_SPEC_VERSION, type StepPlan, type StepResult, type TargetScope } from './contract.mts';
 
 const REPOSITORY = /^[a-z0-9.-]+(?::[0-9]+)?(?:\/[a-z0-9._-]+)+$/;
 const NAME = /^[a-z0-9][a-z0-9_-]*$/;
@@ -89,6 +89,8 @@ export interface ImagesStepDeps {
   clock?: Clock;
   /** The runner of the image checks. Default: `spawnProcess`. */
   run?: ProcessRunner;
+  /** False for a target with no compose stack, which asks for no image. Absent: every target runs one. */
+  stack?: (target: string, scope?: TargetScope) => Promise<boolean>;
 }
 
 /** The images outputs of an earlier step of a run, or undefined. */
@@ -126,6 +128,15 @@ export class ImagesStep extends BaseDriver implements DeployStep {
     return this.deps.registry ?? dockerRegistry();
   }
 
+  /** The run context with only the targets that run a compose stack. */
+  private async stackScope(ctx: RunContext): Promise<RunContext> {
+    const stack = this.deps.stack;
+    if (stack === undefined) return ctx;
+    const targets: string[] = [];
+    for (const target of ctx.targets) if (await stack(target, { earlier: ctx.earlier })) targets.push(target);
+    return { ...ctx, targets };
+  }
+
   /**
    * The tag of each app of the release targets, with its folder. The image of a node app that
    * renders a web app on the server, or builds its bundle, takes the web app folder as input
@@ -134,7 +145,7 @@ export class ImagesStep extends BaseDriver implements DeployStep {
    * serves, its Dockerfile must hold that build (`checkWebBuild`).
    */
   private async wanted(ctx: RunContext, tree: CommitTree): Promise<Array<{ app: string; ref: string }>> {
-    const release = await (this.deps.releaseApps ?? ((c, f) => readReleaseApps(c.root, f, c.targets)))(ctx, this.cfg.targetsFile);
+    const release = await (this.deps.releaseApps ?? ((c, f) => readReleaseApps(c.root, f, c.targets)))(await this.stackScope(ctx), this.cfg.targetsFile);
     const all = await treeApps(tree);
     const apps = await imageApps(tree);
     const packages = await workspacePackages(tree);

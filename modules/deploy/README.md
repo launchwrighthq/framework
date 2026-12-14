@@ -767,11 +767,14 @@ Without `base`, each file lands flat as `<dir>/<file name>`, and two files with 
 script runs from that path. A file outside the base fails with `deploy.step.host-script.base`.
 
 `env` sets variables for every script, so a script finds the release files without a fixed path.
-A value may hold `{dir}` (the deploy folder of the target), `{release}` (the id in `current`),
-`{compose}` (that release's Compose file), `{env}` (that release's env file) and `{hostEnv}` (the
-target's `hostEnv`). The release placeholders are empty on a node with no release yet. The step
-runs `env NAME='value' bash ./<name>`, after `sudo -n` when the script asks for it. `env` and `args`
-also take the node values of "Per-node values" and the step values of "Step values".
+A value may hold `{dir}` (the deploy folder of the target, or the script folder `dir` on an
+`ssh-nodes` node), `{release}` (the id in `current`), `{compose}` (that release's Compose file),
+`{env}` (that release's env file) and `{hostEnv}` (the target's `hostEnv`). The release
+placeholders are empty on a node with no release yet, and always empty on an `ssh-nodes` node. The
+step runs `env NAME='value' bash ./<name>`, after `sudo -n` when the script asks for it. `env` and
+`args` also take the node values of "Per-node values" and the step values of "Step values". The
+step fills the target placeholders only in the text you write. A step value or a node value that
+holds `{dir}` or `{}` stays as it is.
 
 ```toml
 [[environments.production.steps]]
@@ -833,9 +836,15 @@ without a name or a host, a bad port, or two entries with one name fail with
 and change nothing. `nodesFrom` replaces `hosts` and `pools`. Each resolved host needs its pinned
 key in `DEPLOY_HOST_KEYS`.
 
+In a plan run, an output that an earlier step gives only in its apply, such as an output of a
+compute step that waits, cannot give nodes yet. A step on that target then plans as `waits for
+<step>.<name>` (`deploy.target.nodes_from_waits`), and its own outputs wait too. An apply run fails
+on it.
+
 ### Per-node values
 
-Host-script `env` and `args` take these placeholders, filled on each node:
+Host-script `env` and `args`, and the `path` and `content` of each file of a `compute` step, take
+these placeholders, filled on each node:
 
 | Placeholder | Value |
 |---|---|
@@ -850,7 +859,9 @@ env = { GATEWAY_INDEX = "{node.index}", GATEWAY_IPS = "{node.ipv4s:words}" }
 ```
 
 A fixed node of `hosts` or `pools` has no output entry, so a `{node.<path>}` on it fails the plan
-with `deploy.step.values`. `{node.name}` and `{node.index}` work on every node.
+with `deploy.step.values`. `{node.name}` and `{node.index}` work on every node. A compute file with
+`path = "/etc/wg/{node.name}.conf"` and no `node` lands as `/etc/wg/gw1.conf` on `gw1` and
+`/etc/wg/gw2.conf` on `gw2`.
 
 ### Script outputs
 
@@ -870,12 +881,20 @@ scripts = [{ path = "deploy/host/wg-key.sh", sudo = true }]
 Each name gives two outputs of the step: `<node>.<name>`, and `<name>` as an object of node name to
 value. So `{steps.host0-keys.host-0.public_key}` and `{steps.host0-keys.public_key.host-0}` read
 the same value. When a node prints a name twice, the last line wins. A listed name that a node never
-prints fails the apply with `deploy.step.host-script.output`. The log and the run record show
-`***` for the value of a name in `secretOutputs`.
+prints fails the apply with `deploy.step.host-script.output`.
+
+`secretOutputs = [names]` marks outputs whose values are secret. The run masks each such value with
+`***` in every later log line, step summary, error text and the run record, also on the lines of
+later nodes of the same step. A host-script `env` or `args` value that reads a secret output fails
+the plan with `deploy.step.secret_output`, before any node is contacted: a filled value travels on
+the command line of the node. Pass a secret to a node with the `host-env` step instead. The check
+reads the `secretOutputs` of the step that a value names. A `compute` step that copies a secret
+output into its own `outputs` or `env` hides it from the check, so never copy one there.
 
 The plan runs no script, so a plan run has no script output. A later step that reads one plans
 with the value open and prints `waits for <step>.<name>`. The apply fails with `deploy.step.values`
-when a value still waits.
+when a value still waits. A step whose targets have no node gives each listed name as an empty
+object, so `{steps.<step>.<name>:json}` gives `{}`.
 
 ### Step values
 
@@ -900,8 +919,9 @@ env = { HOST0_IPV4 = "{steps.infra.production.host0_ipv4s.0}", HOST0_PUBLIC_KEY 
 
 A script entry with `creates = "<absolute path>"` runs only when that path does not exist on the
 node. The plan checks the path and prints `<target>/<node>: skip <script>, <path> exists`. The
-apply checks it again in the same SSH session. A script that skips prints no `lw-output` line, so
-put a script that gives outputs in a step without `creates`.
+apply checks it again in the same SSH session. A script that skips prints no `lw-output` line,
+and a listed output that no script prints fails the apply. Put a script that prints outputs in a
+script entry without `creates`.
 
 ```toml
 scripts = [{ path = "deploy/host/recovery-admin.sh", sudo = true, creates = "/opt/app/.recovery.env" }]
@@ -929,12 +949,23 @@ with the value of each `reads` output, by its name. Its stdout is one JSON objec
 | `env: { KEY: value }` | The computed keys. A number or a boolean becomes text. They become the output `env` of the step. |
 | `outputs: { name: value }` | Each one becomes the output `<step>.<name>`. |
 
+A file `path` and `content` take the `{node.*}` values of each node it goes to, and the
+`{steps.*}` values of the run (see "Per-node values").
+
 The plan runs the command when every read output is known. Else it prints `waits for
-<step>.<name>` and runs nothing. The plan compares the sha256 of each file with the node file and
-prints `write` or `unchanged` per node and path, and `env KEY=***` per key. The apply writes only
-the files that differ. A plan is `unchanged` when every file matches. A non-zero exit, stdout that
-is no JSON object, or a bad field fails with `deploy.step.compute`. No value goes into the log, the
-record or an error message.
+<step>.<name>`, runs nothing, and every output of the step waits, `env` included: a later
+`{steps.<compute>.<name>}` or `{steps.<compute>.env.KEY}` plans as `waits for <compute>.<name>`.
+The optional setting `outputs = [names]` lists the names of the `outputs` field that later steps
+read. The plan compares the sha256 of each file with the node file and prints `write` or
+`unchanged` per node and path, and `env KEY=***` per key. The apply writes only the files that
+differ.
+
+A plan is `unchanged` when every file matches its node, also when it gives env keys and outputs.
+The step does not compare its env keys with the last release: the release env digest holds them, so
+a changed key makes a new release in the `release` step. The run record of the step holds `files`
+(`<target>/<node>:<path>`), `keys` (the names of the env keys) and `outputs` (the `outputs` field).
+A non-zero exit, stdout that is no JSON object, or a bad field fails with `deploy.step.compute`. No
+env value goes into the log, the record or an error message.
 
 `[secrets] computed` lists the release keys that come from a compute step of the same run:
 
@@ -946,10 +977,22 @@ computed = ["MAIL_IP_ROUTES"]
 
 A computed value wins over the store, the plain value and the default. With an env registry, each
 computed key must be declared in an `env.toml`, which gives it its apps, else
-`deploy.env.computed`. A listed key that no compute step of the run gives fails the release plan
-with `deploy.env.computed`. In a plan run whose compute step waits, the release plan prints
+`deploy.env.computed`. In a plan run whose compute step waits, the release plan prints
 `waits for <step>.env`. The release env digest holds the computed keys, so a new value makes a new
 release.
+
+A run with no compute step for a listed key, such as a rollback run, `lw deploy plan`, `apply` or
+`rollback`, takes the key from the env of the release that runs on the node. A `compose-ssh` target
+reads `<dir>/current`, then the `.env` of that release folder and the `.env.<app>` files of its
+apps, over SSH. It reads only the listed keys and logs no value. A target driver gives this read
+through the optional method `releaseEnvValues(keys)`. With no release on the node, a key absent
+there, or a driver without the method, the release plan fails with `deploy.env.computed`, which
+names the keys and never a value.
+
+A run that holds a compute step never reads the node: a listed key that its compute steps stop
+giving fails with `deploy.env.computed`, so a stale value never goes out. With an env registry, a
+target reads only the listed keys that one of its apps declares, so a target whose apps take no
+computed key needs none.
 
 ### The host env file
 

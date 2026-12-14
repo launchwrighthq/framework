@@ -32,10 +32,11 @@ function target(over: Record<string, unknown> = {}) {
 }
 
 describe('SshNodesTarget', () => {
-  it('runs host scripts on one node over SSH with the default user', async () => {
+  it('runs host scripts on one node over SSH with the default user, with the script folder as dir', async () => {
     const { ssh, target: t } = target();
-    await t.runHostScripts('gw2', { dir: '/var/tmp/gw', files: [{ name: 'gateway.sh', content: '# gw\n' }], runs: [{ name: 'gateway.sh', args: [], sudo: true }], env: { DIR: '{dir}' } });
-    expect([nodeHost(ssh, '198.51.100.3').scriptRuns, ssh.connects.map((c) => `${c.user}@${c.host}`)]).toEqual([["cd '/var/tmp/gw' && sudo -n env DIR='' bash './gateway.sh'"], ['deploy@198.51.100.3']]);
+    const env = { DIR: [{ placeholder: 'dir' as const }], REL: ['r=', { placeholder: 'release' as const }] };
+    await t.runHostScripts('gw2', { dir: '/var/tmp/gw', files: [{ name: 'gateway.sh', content: '# gw\n' }], runs: [{ name: 'gateway.sh', args: [], sudo: true }], env });
+    expect([nodeHost(ssh, '198.51.100.3').scriptRuns, ssh.connects.map((c) => `${c.user}@${c.host}`)]).toEqual([["cd '/var/tmp/gw' && sudo -n env DIR='/var/tmp/gw' REL='r=' bash './gateway.sh'"], ['deploy@198.51.100.3']]);
   });
 
   it('writes a node file by an atomic rename and reads its digest back', async () => {

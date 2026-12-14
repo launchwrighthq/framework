@@ -2,7 +2,7 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import { basename, join, relative } from 'node:path';
 import { BaseDriver, LaunchwrightError, z } from '@launchwrighthq/kernel';
 import type { DeployService } from '../../services/deployer.mts';
-import { MASK, masker } from '../../services/mask.mts';
+import { type GrowingMasker, growingMasker, MASK } from '../../services/mask.mts';
 import { fillStepValues, type NodeScope, type StepValuesScope } from '../../services/step-values.mts';
 import type { RunNode } from '../../services/targets.mts';
 import type { DeployTarget, NodeFileWriter } from '../target/contract.mts';
@@ -17,7 +17,12 @@ const projectPath = z.string().min(1).refine((p) => !p.startsWith('/') && !p.spl
  */
 export const HOST_SCRIPT_PLACEHOLDERS = ['dir', 'release', 'compose', 'env', 'hostEnv'] as const;
 
-const envValue = z.string().refine((v) => [...v.matchAll(/\{([A-Za-z]*)\}/g)].every((m) => (HOST_SCRIPT_PLACEHOLDERS as readonly string[]).includes(m[1] as string)), {
+export type HostScriptPlaceholder = (typeof HOST_SCRIPT_PLACEHOLDERS)[number];
+
+/** A target placeholder in an `env` value. The config check keeps each match to a name of `HOST_SCRIPT_PLACEHOLDERS`. */
+const TARGET_PLACEHOLDER = /\{([A-Za-z]*)\}/g;
+
+const envValue = z.string().refine((v) => [...v.matchAll(TARGET_PLACEHOLDER)].every((m) => (HOST_SCRIPT_PLACEHOLDERS as readonly string[]).includes(m[1] as string)), {
   message: `a placeholder is one of ${HOST_SCRIPT_PLACEHOLDERS.map((p) => `{${p}}`).join(', ')}, {steps.<step>.<key>} or {node.<path>}`,
 });
 
@@ -52,7 +57,7 @@ export const hostScriptStepConfig = z.strictObject({
   base: projectPath.optional(),
   /**
    * Environment variables of every script, by name. A value may hold `{dir}` (the deploy folder of
-   * the target), `{release}` (the id in `current`), `{compose}` (that release's Compose file),
+   * the target, or `dir` on an `ssh-nodes` node), `{release}` (the id in `current`), `{compose}` (that release's Compose file),
    * `{env}` (that release's `.env`) and `{hostEnv}` (the target's `hostEnv` file). A placeholder of
    * a release is empty on a node with no release yet. `{steps.<step>.<key>}` reads an output of an
    * earlier step of the run, and `{node.name}`, `{node.index}` and `{node.<path>}` a value of the
@@ -82,9 +87,16 @@ export interface HostScriptRequest {
   files: HostScriptFile[];
   /** The scripts. A script with `creates` runs only when that path does not exist on the node. */
   runs: Array<{ name: string; args: string[]; sudo: boolean; creates?: string }>;
-  /** The variables of each script, with the placeholders of `HOST_SCRIPT_PLACEHOLDERS` not yet filled. */
-  env: Record<string, string>;
+  /**
+   * The variables of each script, as parts. A text part is final: it holds the step and node
+   * values already filled. The target driver fills only the placeholder parts on each node, so a
+   * filled value that holds `{dir}` or `{}` stays as it is.
+   */
+  env: Record<string, ScriptEnvPart[]>;
 }
+
+/** One part of a script variable: final text, or a target placeholder that the target driver fills on the node. */
+export type ScriptEnvPart = string | { placeholder: HostScriptPlaceholder };
 
 /** The node call of a target that runs host scripts. `compose-ssh` and `ssh-nodes` have it. It returns the output lines. */
 export interface HostScriptRunner {
@@ -138,9 +150,31 @@ interface ReachedTarget {
 
 /** The env and the args of each script for one node, with the step and node values filled. `waits` names each value that only a later apply gives. */
 interface NodeValues {
-  env: Record<string, string>;
+  env: Record<string, ScriptEnvPart[]>;
   args: string[][];
   waits: string[];
+}
+
+/**
+ * The parts of an `env` value: each target placeholder as a placeholder part, and the text around
+ * it through `fill`. The target placeholders split first, so `fill` never sees one, and a value that
+ * `fill` puts in is never read as one.
+ */
+function envParts(text: string, fill: (text: string) => string): ScriptEnvPart[] {
+  const parts: ScriptEnvPart[] = [];
+  let at = 0;
+  for (const m of text.matchAll(TARGET_PLACEHOLDER)) {
+    if (m.index > at) parts.push(fill(text.slice(at, m.index)));
+    parts.push({ placeholder: m[1] as HostScriptPlaceholder });
+    at = m.index + m[0].length;
+  }
+  if (at < text.length) parts.push(fill(text.slice(at)));
+  return parts;
+}
+
+/** The output keys of `names` on `nodes`: each name, then `<node>.<name>` per node. */
+function outputKeys(names: readonly string[], nodes: readonly string[]): string[] {
+  return [...names, ...nodes.flatMap((n) => names.map((o) => `${n}.${o}`))];
 }
 
 /** Adds one script output of a node: as `<node>.<name>`, and under `<name>` as an object of node name to value. */
@@ -167,7 +201,7 @@ export class HostScriptStep extends BaseDriver implements DeployStep {
   private readonly cfg: z.infer<typeof hostScriptStepConfig>;
   private readonly targets: HostScriptService;
   /** The outputs of the apply in this run, set after the scripts ran: a later plan says `unchanged` and gives them again. */
-  private given: StepOutputs | undefined;
+  private given: { outputs: StepOutputs; nodes: string[] } | undefined;
 
   constructor(settings: Record<string, unknown>, opts: { targets: HostScriptService }) {
     super('host-script', STEP_SPEC_VERSION, []);
@@ -183,8 +217,13 @@ export class HostScriptStep extends BaseDriver implements DeployStep {
     return this.cfg.scripts.map((s) => `${s.sudo ? 'sudo ' : ''}${s.path}${s.args.length > 0 ? ` ${s.args.join(' ')}` : ''}`);
   }
 
+  /** The secret output keys of `nodes`, as a field of a plan or a result: empty without `secretOutputs`. */
+  private secretKeys(nodes: readonly string[]): { secretOutputs?: string[] } {
+    return this.cfg.secretOutputs.length === 0 ? {} : { secretOutputs: outputKeys(this.cfg.secretOutputs, nodes) };
+  }
+
   async plan(ctx: RunContext): Promise<StepPlan> {
-    if (this.given !== undefined) return { state: 'unchanged', summary: 'ran in this run', outputs: this.given };
+    if (this.given !== undefined) return { state: 'unchanged', summary: 'ran in this run', outputs: this.given.outputs, ...this.secretKeys(this.given.nodes) };
     for (const name of this.waits(ctx)) ctx.log(`waits for ${name}`);
     const reached: string[] = [];
     const nodes: string[] = [];
@@ -202,10 +241,16 @@ export class HostScriptStep extends BaseDriver implements DeployStep {
         nodes.push(node.name);
       }
     }
-    if (reached.length === 0) return { state: 'unchanged', summary: 'no node runs a host script' };
+    if (reached.length === 0) return { state: 'unchanged', summary: 'no node runs a host script', ...this.noNodeOutputs() };
     if (runs === 0 && this.cfg.outputs.length === 0) return { state: 'unchanged', summary: `every script skips on ${reached.join(', ')}: its creates path exists` };
-    const pending = this.cfg.outputs.length === 0 ? {} : { pending: [...this.cfg.outputs, ...nodes.flatMap((n) => this.cfg.outputs.map((o) => `${n}.${o}`))] };
-    return { state: 'planned', summary: `run ${this.cfg.scripts.length} scripts on ${reached.join(', ')}`, record: { nodes: reached, scripts: this.names() }, ...pending };
+    const pending = this.cfg.outputs.length === 0 ? {} : { pending: outputKeys(this.cfg.outputs, nodes) };
+    return { state: 'planned', summary: `run ${this.cfg.scripts.length} scripts on ${reached.join(', ')}`, record: { nodes: reached, scripts: this.names() }, ...pending, ...this.secretKeys(nodes) };
+  }
+
+  /** The outputs of a step that reaches no node: each name of `outputs` as an empty object of node name to value. */
+  private noNodeOutputs(): Pick<StepPlan, 'outputs' | 'secretOutputs'> {
+    if (this.cfg.outputs.length === 0) return {};
+    return { outputs: Object.fromEntries(this.cfg.outputs.map((o) => [o, {}])), ...this.secretKeys([]) };
   }
 
   /** Logs the scripts of one node, each as `run` or as `skip` when its `creates` path exists there. Returns the number that run. */
@@ -232,28 +277,31 @@ export class HostScriptStep extends BaseDriver implements DeployStep {
         out.push({ target, driver: null, nodes: [] });
         continue;
       }
-      const nodes = found.runNodes?.map((n) => ({ name: n.name, index: n.index, ...(n.entry ? { entry: n.entry } : {}) })) ?? found.nodes.map((name, i) => ({ name, index: i + 1 }));
+      const nodes: NodeScope[] = found.runNodes ?? found.nodes.map((name, i) => ({ name, index: i + 1 }));
       out.push({ target, driver: found.driver, nodes });
     }
     return out;
   }
 
-  /** The step values that `env` and `args` wait for, without a node. Throws `deploy.step.values` for a missing step or key. */
+  /**
+   * The step values that `env` and `args` wait for, without a node. Throws `deploy.step.values` for
+   * a missing step or key, and `deploy.step.secret_output` for a secret output of an earlier step.
+   */
   private waits(ctx: RunContext): string[] {
     const texts = [...Object.values(this.cfg.env), ...this.cfg.scripts.flatMap((s) => s.args)];
-    return [...new Set(texts.flatMap((t) => fillStepValues(t, { earlier: ctx.earlier }).waits))];
+    return [...new Set(texts.flatMap((t) => fillStepValues(t, { earlier: ctx.earlier, refuseSecrets: true }).waits))];
   }
 
   /** The env and args of one node. Throws `deploy.step.values`, for example for `{node.<path>}` on a fixed node. */
   private nodeValues(ctx: RunContext, node: NodeScope): NodeValues {
-    const scope: StepValuesScope = { earlier: ctx.earlier, node };
+    const scope: StepValuesScope = { earlier: ctx.earlier, node, refuseSecrets: true };
     const waits = new Set<string>();
     const fill = (text: string): string => {
       const filled = fillStepValues(text, scope);
       for (const w of filled.waits) waits.add(w);
       return filled.value;
     };
-    const env = Object.fromEntries(Object.entries(this.cfg.env).map(([k, v]) => [k, fill(v)]));
+    const env = Object.fromEntries(Object.entries(this.cfg.env).map(([k, v]) => [k, envParts(v, fill)]));
     return { env, args: this.cfg.scripts.map((s) => s.args.map(fill)), waits: [...waits] };
   }
 
@@ -297,38 +345,45 @@ export class HostScriptStep extends BaseDriver implements DeployStep {
   async apply(_plan: StepPlan, ctx: RunContext): Promise<StepResult> {
     const base = await this.request(ctx);
     const done: string[] = [];
+    const nodes: string[] = [];
     const given: StepOutputs = {};
     const shown: StepOutputs = {};
+    const mask = growingMasker([]);
     for (const t of await this.reach(ctx)) {
       if (t.driver === null) continue;
       for (const node of t.nodes) {
         const where = `${t.target}/${node.name}`;
         const lines = await t.driver.runHostScripts(node.name, this.nodeRequest(ctx, base, node));
-        for (const [name, value] of this.nodeOutputs(ctx, where, lines)) {
+        for (const [name, value] of this.nodeOutputs(ctx, where, lines, mask)) {
           addOutput(given, node.name, name, value);
           addOutput(shown, node.name, name, this.cfg.secretOutputs.includes(name) ? MASK : value);
         }
         done.push(where);
+        nodes.push(node.name);
       }
     }
-    this.given = given;
+    this.given = { outputs: given, nodes };
     const summary = `ran ${this.cfg.scripts.length} scripts on ${done.join(', ')}`;
-    return this.cfg.outputs.length === 0 ? { state: 'changed', summary } : { state: 'changed', summary, outputs: given, record: { outputs: shown } };
+    return this.cfg.outputs.length === 0 ? { state: 'changed', summary } : { state: 'changed', summary, outputs: given, record: { outputs: shown }, ...this.secretKeys(nodes) };
   }
 
   /**
-   * Logs the output lines of one node, with the values of `secretOutputs` masked, and returns the
-   * values of its `lw-output` lines that `outputs` lists; the last line of a name wins. Throws
-   * `deploy.step.host-script.output` when a listed name has no line.
+   * Logs the output lines of one node and returns the values of its `lw-output` lines that
+   * `outputs` lists; the last line of a name wins. Each secret value goes to `mask` and to the run
+   * (`ctx.addSecrets`) before the lines print, so the lines of this node, of each later node and of
+   * each later step print it masked. Throws `deploy.step.host-script.output` when a listed name has
+   * no line.
    */
-  private nodeOutputs(ctx: RunContext, where: string, lines: readonly string[]): Map<string, string> {
+  private nodeOutputs(ctx: RunContext, where: string, lines: readonly string[], mask: GrowingMasker): Map<string, string> {
     const values = new Map<string, string>();
     for (const line of lines) {
       const out = outputLine(line);
       if (out !== null && this.cfg.outputs.includes(out.name)) values.set(out.name, out.value);
     }
     const secret = (name: string): boolean => this.cfg.secretOutputs.includes(name);
-    const mask = masker([...values].filter(([n]) => secret(n)).map(([, v]) => v));
+    const secrets = [...values].filter(([n]) => secret(n)).map(([, v]) => v);
+    mask.add(secrets);
+    if (secrets.length > 0) ctx.addSecrets?.(secrets);
     for (const line of lines) {
       const out = outputLine(line);
       ctx.log(`${where}: ${out !== null && secret(out.name) ? `lw-output ${out.name}=${MASK}` : mask(line)}`);

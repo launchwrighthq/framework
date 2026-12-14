@@ -14,6 +14,8 @@ export interface StepValuesScope {
   earlier: readonly EarlierStep[];
   /** Without it, `{node.*}` placeholders stay as they are for a later fill. */
   node?: NodeScope;
+  /** True: a `{steps.*}` placeholder that reads a secret output of its step throws `deploy.step.secret_output`. */
+  refuseSecrets?: boolean;
 }
 
 /** A filled text. `waits` names each `<step>.<output>` that only a later apply gives; its placeholder stays in `value`. */
@@ -59,13 +61,13 @@ function stepOutput(step: EarlierStep, path: readonly string[]): { found: true; 
   return { found: false };
 }
 
-/** The pending output of `step` that `path` starts with, or undefined. */
+/** The pending output of `step` that `path` starts with, or undefined. A pending `*` makes every output of the step wait. */
 function pendingName(step: EarlierStep, path: readonly string[]): string | undefined {
   for (let k = path.length; k > 0; k--) {
     const head = path.slice(0, k).join('.');
     if (step.pending?.includes(head)) return head;
   }
-  return undefined;
+  return step.pending?.includes('*') ? path[0] : undefined;
 }
 
 /** The known output keys of a step, for an error message. */
@@ -93,8 +95,31 @@ export function readOutput(earlier: readonly EarlierStep[], ref: string): unknow
   throw valuesError(`no earlier step of this run gives the output ${ref}`, { ref });
 }
 
+/**
+ * The `<step>.<output>` that an output reference `<step>.<key>[.<path>]` waits for, when that step
+ * declared the output pending. Undefined when the reference names no waiting output.
+ */
+export function pendingOutput(earlier: readonly EarlierStep[], ref: string): string | undefined {
+  const [name, ...rest] = ref.split('.');
+  const step = earlier.findLast((s) => s.name === name);
+  if (step === undefined || rest.length === 0) return undefined;
+  const pending = pendingName(step, rest);
+  return pending === undefined ? undefined : `${step.name}.${pending}`;
+}
+
+/** Throws `deploy.step.secret_output` when `key` is a secret output of `step`. */
+function refuseSecret(step: EarlierStep, key: string, placeholder: string): void {
+  if (!step.secretOutputs?.includes(key)) return;
+  throw new LaunchwrightError(
+    'deploy.step.secret_output',
+    `${placeholder}: output ${key} of step ${step.name} is in its secretOutputs, and a secret never goes into a host script env or args: they travel on the command line of the node`,
+    { context: { placeholder, step: step.name, output: key } },
+  );
+}
+
 /** The value of a `{steps.<step>.<path>}` placeholder, or the name it waits for. */
-function stepsValue(earlier: readonly EarlierStep[], path: readonly string[], placeholder: string): { value: unknown } | { waits: string } {
+function stepsValue(scope: StepValuesScope, path: readonly string[], placeholder: string): { value: unknown } | { waits: string } {
+  const earlier = scope.earlier;
   const [name, ...rest] = path;
   const step = earlier.findLast((s) => s.name === name);
   if (step === undefined) {
@@ -102,8 +127,10 @@ function stepsValue(earlier: readonly EarlierStep[], path: readonly string[], pl
   }
   if (rest.length === 0) throw valuesError(`${placeholder}: name an output of step ${name}`, { placeholder, step: name });
   const got = stepOutput(step, rest);
+  const pending = got.found ? undefined : pendingName(step, rest);
+  const read = got.found ? got.key : pending;
+  if (scope.refuseSecrets && read !== undefined) refuseSecret(step, read, placeholder);
   if (got.found) return { value: got.value };
-  const pending = pendingName(step, rest);
   if (pending !== undefined) return { waits: `${step.name}.${pending}` };
   const what = got.key === undefined ? `gives no output ${rest.join('.')}` : `output ${got.key} holds no ${rest.join('.')}`;
   throw valuesError(`${placeholder}: step ${name} ${what} (outputs: ${knownKeys(step.outputs)})`, { placeholder, step: name });
@@ -158,7 +185,7 @@ export function fillStepValues(text: string, scope: StepValuesScope): FilledValu
     const format = formatOf(rawFormat, placeholder);
     const path = rawPath.split('.');
     if (source === 'node') return scope.node === undefined ? placeholder : formatted(nodeValue(scope.node, path, placeholder), format, 'node', placeholder);
-    const got = stepsValue(scope.earlier, path, placeholder);
+    const got = stepsValue(scope, path, placeholder);
     if ('waits' in got) {
       if (!waits.includes(got.waits)) waits.push(got.waits);
       return placeholder;

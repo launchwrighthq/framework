@@ -692,6 +692,28 @@ export class ComposeNodes implements NodeOps {
   }
 
   /**
+   * The values of `keys` in the env files of the release in `current`: `.env`, then the env file of
+   * each app service. The first file that holds a key gives it. Null when the node runs no release.
+   * It never logs a value.
+   */
+  async releaseEnvValues(node: string, keys: readonly string[]): Promise<Record<string, string> | null> {
+    const id = await this.currentRelease(node);
+    if (id === null) return null;
+    const p = layout(this.s, id);
+    const session = await this.session(node);
+    const out: Record<string, string> = {};
+    for (const file of new Set(['.env', ...Object.values(this.s.services).map(envFileOf)])) {
+      const r = await session.exec(`cat ${shq(`${p.release}/${file}`)} 2>/dev/null`);
+      for (const line of r.stdout.split('\n')) {
+        const at = line.indexOf('=');
+        const key = line.slice(0, at);
+        if (at > 0 && keys.includes(key) && !Object.hasOwn(out, key)) out[key] = line.slice(at + 1);
+      }
+    }
+    return out;
+  }
+
+  /**
    * The env digest the node stores for release `releaseId`, read from its `release.json`. Null when
    * the id is null, the file is absent, or it holds no env digest (a release made before this
    * change). It reads the stored digest only, never an env value.

@@ -286,6 +286,11 @@ export interface DeployTarget extends Driver {
   apply(plan: Plan, hooks?: ApplyHooks): Promise<ApplyResult>;
   status(): Promise<NodeStatus[]>;
   rollback(to: Release, hooks?: ApplyHooks): Promise<ApplyResult>;
+  /**
+   * The values of `keys` in the env files of the release that runs on the first node that runs one,
+   * or null when no node runs a release. A key that those files lack is absent. Never logs a value.
+   */
+  releaseEnvValues?(keys: readonly string[]): Promise<Record<string, string> | null>;
 }
 
 /** Throws `deploy.release.invalid` for a release without an id, an image or a sha256 digest. */

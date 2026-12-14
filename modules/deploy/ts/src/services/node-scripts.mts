@@ -1,6 +1,6 @@
 // The host-script runner of a node over SSH, shared by the compose-ssh and ssh-nodes targets.
 import { LaunchwrightError } from '@launchwrighthq/kernel';
-import type { HostScriptRequest } from '../drivers/step/host-script.mts';
+import type { HostScriptRequest, ScriptEnvPart } from '../drivers/step/host-script.mts';
 import { pathExists } from './node-files.mts';
 import { lastLines, shq, type SshSession, writeRemote } from './ssh.mts';
 
@@ -8,15 +8,15 @@ import { lastLines, shq, type SshSession, writeRemote } from './ssh.mts';
 export type ScriptPlaceholders = () => Promise<Readonly<Record<string, string>>>;
 
 /**
- * The `env NAME='value' ` prefix of a host script, with each `{name}` placeholder filled from
- * `placeholders` (an unknown name gives empty text). Empty when the request sets no variable, and
- * then `placeholders` does not run.
+ * The `env NAME='value' ` prefix of a host script. A text part stays as it is, and a placeholder
+ * part gets its value from `placeholders` (an unknown name gives empty text). Empty when the
+ * request sets no variable, and then `placeholders` does not run.
  */
-async function scriptEnv(env: Readonly<Record<string, string>>, placeholders: ScriptPlaceholders): Promise<string> {
+async function scriptEnv(env: Readonly<Record<string, readonly ScriptEnvPart[]>>, placeholders: ScriptPlaceholders): Promise<string> {
   if (Object.keys(env).length === 0) return '';
   const values = await placeholders();
-  const fill = (v: string): string => v.replace(/\{([A-Za-z]*)\}/g, (_, name: string) => values[name] ?? '');
-  return `env ${Object.entries(env).map(([k, v]) => `${k}=${shq(fill(v))}`).join(' ')} `;
+  const text = (parts: readonly ScriptEnvPart[]): string => parts.map((p) => (typeof p === 'string' ? p : (values[p.placeholder] ?? ''))).join('');
+  return `env ${Object.entries(env).map(([k, v]) => `${k}=${shq(text(v))}`).join(' ')} `;
 }
 
 /**

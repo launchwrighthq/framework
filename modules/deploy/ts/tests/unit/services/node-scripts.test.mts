@@ -19,10 +19,18 @@ describe('runNodeScripts', () => {
     expect([host.files.get('/var/tmp/gw/gateway.sh'), host.scriptRuns, lines, reads]).toEqual(['# gw\n', ["cd '/var/tmp/gw' && sudo -n bash './gateway.sh' '--install'"], ['ran ./gateway.sh'], 0]);
   });
 
-  it('fills the target placeholders and leaves an unknown one empty', async () => {
+  it('fills the placeholder parts and leaves an unknown one empty', async () => {
     const { host, session } = node();
-    await runNodeScripts(session, 'gw1', { ...REQ, env: { DIR: '{dir}/x', REL: '{release}', IP: '198.51.100.1' } }, async () => ({ dir: '/srv/acme' }));
+    const env = { DIR: [{ placeholder: 'dir' as const }, '/x'], REL: [{ placeholder: 'release' as const }], IP: ['198.51.100.1'] };
+    await runNodeScripts(session, 'gw1', { ...REQ, env }, async () => ({ dir: '/srv/acme' }));
     expect(host.scriptRuns).toEqual(["cd '/var/tmp/gw' && sudo -n env DIR='/srv/acme/x' REL='' IP='198.51.100.1' bash './gateway.sh' '--install'"]);
+  });
+
+  it('keeps the braces of a text part as they are', async () => {
+    const { host, session } = node();
+    const env = { PEERS: ['{}'], TF: ['path={dir}'] };
+    await runNodeScripts(session, 'gw1', { ...REQ, env }, async () => ({ dir: '/srv/acme' }));
+    expect(host.scriptRuns).toEqual(["cd '/var/tmp/gw' && sudo -n env PEERS='{}' TF='path={dir}' bash './gateway.sh' '--install'"]);
   });
 
   it('stops at a failed script with deploy.step.host-script', async () => {

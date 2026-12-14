@@ -3,7 +3,8 @@ import { COMPUTE_KIND } from '../../services/computed-env.mts';
 import type { DeployService } from '../../services/deployer.mts';
 import { contentDigest } from '../../services/node-files.mts';
 import { type ProcessResult, type ProcessRunner, spawnProcess } from '../../services/process-runner.mts';
-import { fillStepValues, readOutput } from '../../services/step-values.mts';
+import { fillStepValues, type NodeScope, readOutput } from '../../services/step-values.mts';
+import type { RunNode } from '../../services/targets.mts';
 import type { DeployTarget, NodeFile, NodeFileWriter } from '../target/contract.mts';
 import { type DeployStep, type EarlierStep, type RunContext, STEP_SPEC_VERSION, type StepOutputs, type StepPlan, type StepResult, type TargetScope } from './contract.mts';
 
@@ -12,7 +13,12 @@ export const computeStepConfig = z.strictObject({
   run: z.string().min(1),
   /** The earlier outputs that the command reads on stdin, such as `infra.production.mail_gateways`. */
   reads: z.array(z.string().regex(/^[^{}:\s]+$/, 'must be an output name such as infra.production.mail_gateways')).default([]),
+  /** The names of the `outputs` field that later steps read. A plan that waits declares them pending, so a later reader waits too. */
+  outputs: z.array(z.string().regex(/^[^{}:\s]+$/, 'must be an output name such as gateways')).default([]),
 });
+
+/** The pending name that stands for every output of a waiting step. */
+export const PENDING_ALL = '*';
 
 /** The default mode and owner of a computed file. */
 export const COMPUTE_FILE_MODE = '0644';
@@ -41,8 +47,11 @@ const computeResult = z.strictObject({
 
 /** The file writer and the nodes of a target in this run. */
 export interface ComputeTargetService {
-  /** The file writer and the node names of target `name`, or null when its driver writes no node file. */
-  nodesOf(name: string, scope?: TargetScope): Promise<{ writer: NodeFileWriter; nodes: string[] } | null>;
+  /**
+   * The file writer and the node names of target `name`, or null when its driver writes no node
+   * file. `runNodes` holds the same nodes with their index and output entry.
+   */
+  nodesOf(name: string, scope?: TargetScope): Promise<{ writer: NodeFileWriter; nodes: string[]; runNodes?: RunNode[] } | null>;
 }
 
 /** The compute targets over the deploy service: the fixed nodes of a target, or its `nodesFrom` nodes of this run. */
@@ -51,7 +60,8 @@ export function deployComputeTargets(deploy: Pick<DeployService, 'target' | 'run
     async nodesOf(name, scope = {}) {
       const d = (await deploy.target(name, scope)).driver as DeployTarget & Partial<NodeFileWriter>;
       if (typeof d.writeNodeFile !== 'function' || typeof d.fileDigest !== 'function') return null;
-      return { writer: d as NodeFileWriter, nodes: (await deploy.runNodes(name, scope)).map((n) => n.name) };
+      const runNodes = await deploy.runNodes(name, scope);
+      return { writer: d as NodeFileWriter, nodes: runNodes.map((n) => n.name), runNodes };
     },
   };
 }
@@ -65,10 +75,18 @@ interface NodeWrite {
   change: boolean;
 }
 
-/** What one run of the command gave: the file of each node and the step outputs. */
+/** What one run of the command gave: the file of each node, the step outputs, and the `outputs` field alone for the run record. */
 interface Computed {
   writes: NodeWrite[];
   outputs: StepOutputs;
+  given: Record<string, unknown>;
+}
+
+type ComputeFile = z.infer<typeof computeResult>['files'][number];
+
+/** The run record of a compute step: the node files, the `outputs` field, and the names of the env keys, never their values. */
+function computeRecord(got: Computed): Record<string, unknown> {
+  return { files: got.writes.map((w) => `${w.target}/${w.node}:${w.file.path}`), keys: Object.keys(got.outputs.env as Record<string, string>), outputs: got.given };
 }
 
 function computeError(message: string, context: Record<string, unknown>): LaunchwrightError {
@@ -110,8 +128,8 @@ function parseResult(run: string, stdout: string): z.infer<typeof computeResult>
  * outputs on stdin as one JSON object. Stdout is one JSON object: `files` for the nodes of the step
  * targets, `env` keys that become the output `env` and reach `[secrets] computed`, and `outputs`.
  * The plan runs the command when every read output is known, and compares each file digest with
- * the node. The apply writes the files that differ, by an atomic rename. The log names keys and
- * paths, never a value.
+ * the node. The apply writes the files that differ, by an atomic rename. A file path and content
+ * take the `{node.*}` values of each node. The log names keys and paths, never a value.
  */
 export class ComputeStep extends BaseDriver implements DeployStep {
   private readonly cfg: z.infer<typeof computeStepConfig>;
@@ -149,30 +167,53 @@ export class ComputeStep extends BaseDriver implements DeployStep {
     return parseResult(this.cfg.run, r.stdout);
   }
 
-  /** The node writes of the result: one per node of each file, with the digest of the node. */
-  private async writes(ctx: RunContext, files: z.infer<typeof computeResult>['files']): Promise<NodeWrite[]> {
+  /** The node writes of the result: one per node of each file, with its values filled and the digest of the node. */
+  private async writes(ctx: RunContext, files: readonly ComputeFile[]): Promise<NodeWrite[]> {
     const out: NodeWrite[] = [];
     const seen = new Set<string>();
     for (const f of files) {
-      if (!ctx.targets.includes(f.target)) {
-        throw computeError(`${this.cfg.run} gives file ${f.path} for target ${f.target}, which is not a target of this step (targets: ${ctx.targets.join(', ') || 'none'})`, { target: f.target, path: f.path });
-      }
-      const found = await this.targets.nodesOf(f.target, { earlier: ctx.earlier });
-      if (found === null) throw computeError(`target ${f.target} writes no node file, so it cannot take ${f.path}`, { target: f.target, path: f.path });
-      if (f.node !== undefined && !found.nodes.includes(f.node)) {
-        throw computeError(`${this.cfg.run} gives file ${f.path} for node ${f.node}, which target ${f.target} lacks (nodes: ${found.nodes.join(', ') || 'none'})`, { target: f.target, node: f.node, path: f.path });
-      }
-      if (found.nodes.length === 0) ctx.log(`${f.target}: no node`);
-      const file: NodeFile = { path: f.path, content: f.content, mode: f.mode ?? COMPUTE_FILE_MODE, owner: f.owner ?? COMPUTE_FILE_OWNER };
-      for (const node of f.node === undefined ? found.nodes : [f.node]) {
-        const id = `${f.target}/${node}:${f.path}`;
-        if (seen.has(id)) throw computeError(`${this.cfg.run} gives ${f.path} twice for ${f.target}/${node}`, { target: f.target, node, path: f.path });
+      const found = await this.fileNodes(ctx, f);
+      for (const node of found.nodes) {
+        const file = this.nodeFile(ctx, f, node);
+        const id = `${f.target}/${node.name}:${file.path}`;
+        if (seen.has(id)) throw computeError(`${this.cfg.run} gives ${file.path} twice for ${f.target}/${node.name}`, { target: f.target, node: node.name, path: file.path });
         seen.add(id);
-        const digest = await found.writer.fileDigest(node, f.path, { sudo: true });
-        out.push({ target: f.target, node, writer: found.writer, file, change: digest === null || !safeEqual(digest, contentDigest(f.content)) });
+        const digest = await found.writer.fileDigest(node.name, file.path, { sudo: true });
+        out.push({ target: f.target, node: node.name, writer: found.writer, file, change: digest === null || !safeEqual(digest, contentDigest(file.content)) });
       }
     }
     return out;
+  }
+
+  /** The writer of the target of `f` and the nodes that `f` goes to: its `node`, else every node of the target. Throws `deploy.step.compute`. */
+  private async fileNodes(ctx: RunContext, f: ComputeFile): Promise<{ writer: NodeFileWriter; nodes: NodeScope[] }> {
+    if (!ctx.targets.includes(f.target)) {
+      throw computeError(`${this.cfg.run} gives file ${f.path} for target ${f.target}, which is not a target of this step (targets: ${ctx.targets.join(', ') || 'none'})`, { target: f.target, path: f.path });
+    }
+    const found = await this.targets.nodesOf(f.target, { earlier: ctx.earlier });
+    if (found === null) throw computeError(`target ${f.target} writes no node file, so it cannot take ${f.path}`, { target: f.target, path: f.path });
+    if (f.node !== undefined && !found.nodes.includes(f.node)) {
+      throw computeError(`${this.cfg.run} gives file ${f.path} for node ${f.node}, which target ${f.target} lacks (nodes: ${found.nodes.join(', ') || 'none'})`, { target: f.target, node: f.node, path: f.path });
+    }
+    if (found.nodes.length === 0) ctx.log(`${f.target}: no node`);
+    const all: NodeScope[] = found.runNodes ?? found.nodes.map((name, i) => ({ name, index: i + 1 }));
+    return { writer: found.writer, nodes: f.node === undefined ? all : all.filter((n) => n.name === f.node) };
+  }
+
+  /**
+   * The file of `f` on one node: `path` and `content` with the `{node.*}` values of that node and the
+   * `{steps.*}` values filled. Throws `deploy.step.values` for a bad placeholder, and
+   * `deploy.step.compute` for a value that waits for an apply.
+   */
+  private nodeFile(ctx: RunContext, f: ComputeFile, node: NodeScope): NodeFile {
+    const scope = { earlier: ctx.earlier, node };
+    const path = fillStepValues(f.path, scope);
+    const content = fillStepValues(f.content, scope);
+    const waits = [...new Set([...path.waits, ...content.waits])];
+    if (waits.length > 0) {
+      throw computeError(`${this.cfg.run} gives file ${f.path} for ${f.target}/${node.name} with values that wait for ${waits.join(', ')}`, { target: f.target, node: node.name, waits });
+    }
+    return { path: path.value, content: content.value, mode: f.mode ?? COMPUTE_FILE_MODE, owner: f.owner ?? COMPUTE_FILE_OWNER };
   }
 
   /** Runs the command and compares its files with the nodes. When a read output waits for an apply, it gives the waits and runs nothing. */
@@ -181,7 +222,7 @@ export class ComputeStep extends BaseDriver implements DeployStep {
     if (waits.length > 0) return { waits };
     const result = await this.runCommand(ctx, input);
     const env = Object.fromEntries(Object.entries(result.env).map(([k, v]) => [k, String(v)]));
-    return { writes: await this.writes(ctx, result.files), outputs: { ...result.outputs, env } };
+    return { writes: await this.writes(ctx, result.files), outputs: { ...result.outputs, env }, given: result.outputs };
   }
 
   async plan(ctx: RunContext): Promise<StepPlan> {
@@ -189,7 +230,7 @@ export class ComputeStep extends BaseDriver implements DeployStep {
     if ('waits' in got) {
       for (const w of got.waits) ctx.log(`waits for ${w}`);
       this.computed = undefined;
-      return { state: 'planned', summary: `waits for ${got.waits.join(', ')}`, pending: ['env'] };
+      return { state: 'planned', summary: `waits for ${got.waits.join(', ')}`, pending: [PENDING_ALL, 'env', ...this.cfg.outputs] };
     }
     this.computed = got;
     for (const w of got.writes) ctx.log(`${w.target}/${w.node}: ${w.change ? 'write' : 'unchanged'} ${w.file.path} (mode ${w.file.mode}, owner ${w.file.owner})`);
@@ -199,7 +240,7 @@ export class ComputeStep extends BaseDriver implements DeployStep {
       state: changed.length > 0 ? 'planned' : 'unchanged',
       summary: changed.length > 0 ? `write ${changed.map((w) => `${w.target}/${w.node}:${w.file.path}`).join(', ')}` : 'every file matches its node',
       outputs: got.outputs,
-      record: { files: got.writes.map((w) => `${w.target}/${w.node}:${w.file.path}`), keys: Object.keys(got.outputs.env as Record<string, string>) },
+      record: computeRecord(got),
     };
   }
 
@@ -213,6 +254,7 @@ export class ComputeStep extends BaseDriver implements DeployStep {
       written.push(`${w.target}/${w.node}:${w.file.path}`);
     }
     this.computed = undefined;
-    return { state: written.length > 0 ? 'changed' : 'unchanged', summary: written.length > 0 ? `wrote ${written.join(', ')}` : 'every file matches its node', outputs: got.outputs };
+    const summary = written.length > 0 ? `wrote ${written.join(', ')}` : 'every file matches its node';
+    return { state: written.length > 0 ? 'changed' : 'unchanged', summary, outputs: got.outputs, record: computeRecord(got) };
   }
 }

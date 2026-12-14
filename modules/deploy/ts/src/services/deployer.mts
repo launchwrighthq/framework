@@ -17,7 +17,7 @@ import { targetsPath } from './deploy-folder.mts';
 import type { FetchLike } from './http.mts';
 import { type ServerManager, targetConfigError, type TargetManager } from './managers.mts';
 import { readReleases, recordRelease, type ReleaseRecord, rollbackTarget } from './releases.mts';
-import { computedKeys, extraServiceEnv, processEnv, releaseEnv } from './release-env.mts';
+import { extraServiceEnv, processEnv, releaseComputedKeys, releaseEnv, runComputedKeys, targetComputedKeys } from './release-env.mts';
 import { fixedNodes, fixedRunNodes, type FileNode, loadTargets, pickTarget, resolveNodesFrom, type RunNode, type TargetEntry, type TargetsFile, targetSettings } from './targets.mts';
 import { activeTenants, listTenants, setTenantActive, type TenantFolder } from './tenants.mts';
 
@@ -364,16 +364,27 @@ export class DeployService {
   }
 
   /**
-   * The env values of `app` from the secret backend and the `[secrets] computed` keys of `earlier`,
-   * and with a slice the values of each process. Undefined when the targets file names no secret backend.
+   * The values of the `[secrets] computed` keys for a release of `target`: from the compute steps
+   * of `earlier`, else from the release env that runs on a node of the target. Only the keys that
+   * an app of the target reads count.
    */
-  private async appEnv(target: ResolvedTarget, app: string, slice: AppSlice | undefined, earlier: readonly EarlierStep[]): Promise<Pick<AppRelease, 'env' | 'processEnv'> | undefined> {
+  private async computedValues(target: ResolvedTarget, earlier: readonly EarlierStep[], apps: readonly string[], slices: ReadonlyMap<string, AppSlice>): Promise<Record<string, string>> {
+    const all = (await this.file()).secrets?.computed ?? [];
+    const listed = targetComputedKeys(all, this.registry, target.entry.env, apps, slices);
+    if (listed.length === 0) return {};
+    return releaseComputedKeys(listed, earlier, target.driver.releaseEnvValues?.bind(target.driver));
+  }
+
+  /**
+   * The env values of `app` from the secret backend and the `[secrets] computed` values, and with
+   * a slice the values of each process. Undefined when the targets file names no secret backend.
+   */
+  private async appEnv(target: ResolvedTarget, app: string, slice: AppSlice | undefined, computed: Readonly<Record<string, string>>): Promise<Pick<AppRelease, 'env' | 'processEnv'> | undefined> {
     const file = await this.file();
     if (!file.secrets) return undefined;
     const registry = this.registry;
     const store = this.secretStore(file.secrets);
     const keys = registry ? undefined : await this.readKeys(file.secrets, store);
-    const computed = computedKeys(file.secrets.computed ?? [], earlier).values;
     const env = await releaseEnv({
       store,
       app,
@@ -387,9 +398,9 @@ export class DeployService {
   }
 
   /** The image, the required keys and the env values of one app. */
-  private async appPart(target: ResolvedTarget, app: string, ref: ImageRef, slice: AppSlice | undefined, targetKeys: string[], earlier: readonly EarlierStep[]): Promise<AppRelease> {
+  private async appPart(target: ResolvedTarget, app: string, ref: ImageRef, slice: AppSlice | undefined, targetKeys: string[], computed: Readonly<Record<string, string>>): Promise<AppRelease> {
     const required = this.requiredKeys(app, target.entry.env, slice, targetKeys);
-    const env = await this.appEnv(target, app, slice, earlier);
+    const env = await this.appEnv(target, app, slice, computed);
     return { ...ref, ...(required.length > 0 ? { requiredKeys: required } : {}), ...env };
   }
 
@@ -397,7 +408,8 @@ export class DeployService {
    * The release of a build, with the env values of the target's app from the secret backend. For a
    * target with `apps`, each app gets its image, its own env values and the env slice of each of
    * its processes under one release id. A target-level required key counts against the apps whose
-   * slice holds it. `earlier` gives the values of the `[secrets] computed` keys.
+   * slice holds it. `earlier` gives the values of the `[secrets] computed` keys; a key that no
+   * compute step of it gives comes from the release env that runs on a node of the target.
    */
   async release(target: ResolvedTarget, input: ReleaseInput, earlier: readonly EarlierStep[] = []): Promise<Release> {
     const images = releaseImages(target.name, target.entry, input);
@@ -405,7 +417,8 @@ export class DeployService {
     const primaryApp = images.primary ?? target.entry.app;
     const slices = await this.slices(target);
     const owned = targetKeyApps(this.targetKeys(target), this.registry, target.entry.apps ?? [primaryApp], primaryApp, slices);
-    const part = (app: string, ref: ImageRef): Promise<AppRelease> => this.appPart(target, app, ref, slices.get(app), owned[app] ?? [], earlier);
+    const computed = await this.computedValues(target, earlier, target.entry.apps ?? [primaryApp], slices);
+    const part = (app: string, ref: ImageRef): Promise<AppRelease> => this.appPart(target, app, ref, slices.get(app), owned[app] ?? [], computed);
     const primary = await part(primaryApp, { image: images.image, digest: images.digest });
     const top: AppRelease = { ...primary };
     delete top.processEnv;
@@ -464,11 +477,12 @@ export class DeployService {
 
   /**
    * The compute outputs that the `[secrets] computed` keys still wait for in a plan run, or none.
-   * Throws `deploy.env.computed` for a listed key that no compute step of the run gives.
+   * A listed key that no compute step of the run gives waits for nothing: the release reads it
+   * from the node.
    */
   async computedWaits(scope: TargetScope = {}): Promise<string[]> {
     const listed = (await this.file()).secrets?.computed ?? [];
-    return listed.length > 0 ? computedKeys(listed, scope.earlier ?? []).waits : [];
+    return listed.length > 0 ? runComputedKeys(listed, scope.earlier ?? []).waits : [];
   }
 
   /** The holds of scale-in that a rollout sets and the autoscaler reads. */

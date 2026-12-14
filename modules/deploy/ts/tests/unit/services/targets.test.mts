@@ -41,6 +41,13 @@ describe('resolveNodesFrom', () => {
       expect(() => resolveNodesFrom('gateways', SPEC, earlier)).toThrow(expect.objectContaining({ code: 'deploy.target.nodes_from' }));
     }
   });
+
+  it('fails with deploy.target.nodes_from_waits for an output that an earlier plan declares pending', () => {
+    const earlier: EarlierStep[] = [{ name: 'routes', kind: 'compute', state: 'planned', outputs: {}, pending: ['*', 'env', 'gateways'] }];
+    expect(() => resolveNodesFrom('gateways', { ...SPEC, output: 'routes.gateways' }, earlier)).toThrow(
+      expect.objectContaining({ code: 'deploy.target.nodes_from_waits', context: { target: 'gateways', waits: 'routes.gateways' } }),
+    );
+  });
 });
 
 describe('parseTargets nodesFrom', () => {

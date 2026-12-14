@@ -35,8 +35,8 @@ sources:
   - modules/ci/ts/src/services/doctor.mts
   - cli/src/commands/new.mts
 synced:
-  commit: 2c8103436
-  hash: sha256:5552b9d88c41eac46795382607b5f79f0b3de2aeb749ce19349e159a992305d3
+  commit: 61bd0f7ec
+  hash: sha256:0a8ed0b30db72790697d1d02b54627853b281250333cc71ba6a14192adacdd58
 ---
 
 # Deployment
@@ -773,8 +773,18 @@ env = { GATEWAY_INDEX = "{node.index}", GATEWAY_IPS = "{node.ipv4s:words}", HOST
 
 `{node.index}` is 1 on the first gateway and 2 on the second. A script gives a public value to the
 next steps with a line `lw-output public_key=<value>`. The step lists the names it reads in
-`outputs`. A `compute` step then runs a local command over these outputs. Its stdout names files
-for the nodes and keys for the release env:
+`outputs`. A script entry with `creates` skips when its path exists on the node, and a script that
+skips prints no `lw-output` line. So put a script that prints outputs in an entry without
+`creates`.
+
+`secretOutputs` marks an output as secret. The run then shows `***` for its value in every later
+log line, summary, error and the run record. A host-script `env` or `args` value that reads a
+secret output fails the plan with `deploy.step.secret_output`, because a filled value travels on
+the command line of the node. Send a secret to a node with the `host-env` step.
+
+A `compute` step then runs a local command over these outputs. Its stdout names files for the
+nodes and keys for the release env. A file `path` and `content` take the values of each node, so
+`/etc/wg/{node.name}.conf` lands as `/etc/wg/gw1.conf` on `gw1`:
 
 ```toml
 [[environments.production.steps]]
@@ -784,10 +794,18 @@ run = "npx tsx tools/deploy/mail-gateways.mts"
 reads = ["infra.production.mail_gateways", "gateways-install.public_key"]
 ```
 
+The compute step is `unchanged` when every file matches its node. It does not compare its keys
+with the last release. The release env digest holds them, so the `release` step makes a new
+release for a new value. The run record of the step holds the file paths, the names of the keys and
+the `outputs` field, never a key value.
+
 `[secrets] computed = ["MAIL_IP_ROUTES"]` in `deploy/targets.toml` sends a computed key to the
-release env. A new value makes a new release. A `host-env` step writes chosen keys to a file on each
-node, mode 0600, through the stdin of the SSH channel. The README of the `deploy` module gives every
-setting of these steps, of `creates` for a script that runs once, and of `prune` for a target.
+release env. A run with no compute step for the key, such as a rollback run or `lw deploy plan`,
+takes the key from the env of the release that runs on the node. With no release on the node, the
+release plan fails with `deploy.env.computed`. A `host-env` step writes chosen keys to a file on
+each node, mode 0600, through the stdin of the SSH channel. The README of the `deploy` module gives
+every setting of these steps, of `creates` for a script that runs once, and of `prune` for a
+target.
 
 ### Operator Keys {#operator-keys}
 
@@ -1038,7 +1056,8 @@ drop data. The record names the run that it returned to.
 
 The `release` step returns each target with `DeployService.rollback`, which reads
 `deploy/releases/<target>.jsonl`. So run a rollback on a machine that holds the release log of the
-targets.
+targets. A rollback run has no compute step, so each key of `[secrets] computed` comes from the
+release env on the node.
 
 ## Tenants {#tenants}
 

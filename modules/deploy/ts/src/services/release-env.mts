@@ -155,6 +155,13 @@ export interface ComputedKeys {
  * throws `deploy.env.computed`, which names the keys and never a value.
  */
 export function computedKeys(listed: readonly string[], earlier: readonly EarlierStep[]): ComputedKeys {
+  const run = runComputedKeys(listed, earlier);
+  if (run.missing.length === 0 || run.waits.length > 0) return { values: run.values, waits: run.waits };
+  throw noComputedValue(run.missing, earlier, 'no compute step of this run gives a value');
+}
+
+/** The computed keys that the compute steps of the run give, the listed keys that none gives, and the `<step>.env` outputs that wait. Never throws for a missing key. */
+export function runComputedKeys(listed: readonly string[], earlier: readonly EarlierStep[]): ComputedKeys & { missing: string[] } {
   const given = computedEnv(earlier);
   const values: Record<string, string> = {};
   const missing: string[] = [];
@@ -162,15 +169,52 @@ export function computedKeys(listed: readonly string[], earlier: readonly Earlie
     if (Object.hasOwn(given, key)) values[key] = given[key] as string;
     else missing.push(key);
   }
-  if (missing.length === 0) return { values, waits: [] };
-  const compute = earlier.filter((s) => s.kind === COMPUTE_KIND);
-  const waits = compute.filter((s) => s.pending?.includes('env')).map((s) => `${s.name}.env`);
-  if (waits.length > 0) return { values, waits };
-  throw new LaunchwrightError(
-    'deploy.env.computed',
-    `[secrets] computed lists ${missing.join(', ')}, and no compute step of this run gives a value (compute steps: ${compute.map((s) => s.name).join(', ') || 'none'})`,
-    { context: { keys: missing } },
-  );
+  const waits = missing.length === 0 ? [] : earlier.filter((s) => s.kind === COMPUTE_KIND && s.pending?.includes('env')).map((s) => `${s.name}.env`);
+  return { values, waits, missing };
+}
+
+/**
+ * Reads `keys` from the release env that runs on a node of the target, or gives null when no node
+ * runs a release.
+ */
+export type ReleaseEnvReader = (keys: readonly string[]) => Promise<Record<string, string> | null>;
+
+/**
+ * The value of each `[secrets] computed` key for a release. A compute step of the run gives a key
+ * first. A key that no compute step gives comes from the release env that runs on the node, so a
+ * rollback run, `lw deploy plan`, `apply` and `rollback` keep the last value. Throws
+ * `deploy.env.computed` for a key that neither gives. It names keys, never a value.
+ */
+export async function releaseComputedKeys(listed: readonly string[], earlier: readonly EarlierStep[], fromNode?: ReleaseEnvReader): Promise<Record<string, string>> {
+  const run = runComputedKeys(listed, earlier);
+  if (run.missing.length === 0 || run.waits.length > 0) return run.values;
+  // A run with a compute step owns the keys: a key that it stops giving must fail, not keep the node value.
+  if (earlier.some((s) => s.kind === COMPUTE_KIND)) throw noComputedValue(run.missing, earlier, 'no compute step of this run gives a value');
+  const onNode = fromNode === undefined ? null : await fromNode(run.missing);
+  const absent = run.missing.filter((k) => onNode?.[k] === undefined);
+  if (absent.length > 0) {
+    const why = fromNode === undefined ? 'the target driver cannot read the release env of a node' : onNode === null ? 'no node runs a release' : 'the release env of the node lacks them';
+    throw noComputedValue(absent, earlier, `no compute step of this run gives a value, and ${why}`);
+  }
+  return { ...run.values, ...Object.fromEntries(run.missing.map((k) => [k, onNode?.[k] as string])) };
+}
+
+/**
+ * The listed computed keys that some app of a target reads. Without a registry every app reads
+ * every key. A key that the registry does not declare stays, so `releaseEnv` names it.
+ */
+export function targetComputedKeys(listed: readonly string[], registry: EnvRegistry | undefined, env: string, apps: readonly string[], slices: ReadonlyMap<string, AppSlice>): string[] {
+  if (!registry) return [...listed];
+  return listed.filter((name) => {
+    const key = declaredKey(registry, name);
+    return key === undefined || (keyInEnvironment(key, env) && apps.some((app) => reachesApp(key, app, slices.get(app))));
+  });
+}
+
+/** `deploy.env.computed` for listed keys with no value. It names the keys and the compute steps, never a value. */
+function noComputedValue(keys: readonly string[], earlier: readonly EarlierStep[], why: string): LaunchwrightError {
+  const compute = earlier.filter((s) => s.kind === COMPUTE_KIND).map((s) => s.name);
+  return new LaunchwrightError('deploy.env.computed', `[secrets] computed lists ${keys.join(', ')}, and ${why} (compute steps: ${compute.join(', ') || 'none'})`, { context: { keys: [...keys] } });
 }
 
 /** Throws `deploy.env.computed` for a computed key that the env registry does not declare: the registry gives each key its apps. */

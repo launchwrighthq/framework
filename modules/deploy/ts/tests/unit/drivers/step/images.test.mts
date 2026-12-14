@@ -147,6 +147,20 @@ describe('ImagesStep', () => {
     await expect(w.deploy(commit)).rejects.toMatchObject({ code: 'deploy.images.build' });
     expect(await readdir(tmpRoot)).toEqual([]);
   });
+
+  it('asks for the apps of the stack targets only and leaves out a target with no compose stack', async () => {
+    const asked: string[][] = [];
+    const w = world({}, {
+      stack: async (target) => target !== 'gateways',
+      releaseApps: async (c) => {
+        asked.push([...c.targets]);
+        return { project: 'acme', byTarget: { web: ['api', 'web'] } };
+      },
+    });
+    const commit = w.git.commit(projectFiles());
+    await w.step.plan(stepContext({ commit, env: ENV, targets: ['web', 'gateways'] }));
+    expect(asked).toEqual([['web']]);
+  });
 });
 
 describe('ImagesStep with a server-rendered web app', () => {

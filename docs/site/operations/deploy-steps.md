@@ -14,8 +14,8 @@ sources:
   - modules/deploy/ts/src/testing/target-contract-suite.mts
   - modules/deploy/fixtures/contract/step.cases.json
 synced:
-  commit: 2c8103436
-  hash: sha256:bb41522073755300dd5bc20d472130b7b8c4f70709c4e344809e37ce9f5e0cf7
+  commit: 61bd0f7ec
+  hash: sha256:c8178d90214b05cf3361bea52a364c2bbd72baa4bd14ec573733038ba080c071
 ---
 
 # Write a Deploy Step
@@ -73,9 +73,10 @@ The run gives each step one `RunContext`:
 | `root` | The project root. |
 | `env` | The key set of the run: `.env.ci`, then `LW_CI_SECRETS`, then the shell. |
 | `targets` | The targets of the step, in release order: the `targets` of its entry, else every target of the environment. A rollback run gives them last first. |
-| `earlier` | The steps that ran before this one, each with its name, kind, state and outputs. A step that a plan run did not apply also names its `pending` outputs. |
+| `earlier` | The steps that ran before this one, each with its name, kind, state and outputs. A step that a plan run did not apply also names its `pending` outputs. A step with secret outputs names their keys in `secretOutputs`. |
 | `rollback` | The run and the release ids that a rollback run returns to. Set in a rollback run only. |
 | `log(line)` | Prints one line of step output. The run masks every operator value in it. |
+| `addSecrets(values)` | Adds secret values to the mask of the run. Each later log line, step summary, error text and the run record show `***` for them. Optional. |
 
 `outputsOf(ctx, kind)` gives the outputs of the last earlier step of a kind, or `undefined`. The
 `release` step reads `outputsOf(ctx, 'images')` this way.
@@ -84,7 +85,11 @@ The run gives each step one `RunContext`:
 
 The run calls `plan` for each step. A plan says `unchanged` or `planned`, with an optional
 `summary`, `outputs` for later plans and `record` fields for the run record. A plan that gives an
-output only on its apply names it in `pending`, so a later plan waits for it and does not fail. With `--apply`, the
+output only on its apply names it in `pending`, so a later plan waits for it and does not fail.
+The pending name `*` makes every output of the step wait. A plan or a result names the keys of its
+secret outputs in `secretOutputs`, and the step gives their values to `ctx.addSecrets` as soon as it
+reads them. In a plan run, a step whose target takes its nodes from a pending output plans as
+`waits for <step>.<name>`, and every output of it waits. With `--apply`, the
 run calls `apply` for a plan that says `planned`. A result says `unchanged` or `changed`, and its
 `outputs` replace the outputs of the plan. A step that throws fails the run, and the later steps
 print `skipped`.
@@ -222,7 +227,9 @@ A target with a driver of your own deploys through the `release` step too.
 `TargetManager.extend(driver, factory)` adds the driver, through `app.get(DEPLOY_TARGETS)` in the
 same provider. `deploy/targets.toml` then names it in `driver`. A `DeployTarget` has
 `plan(release)`, `apply(plan, hooks)`, `status()` and `rollback(to)`. The run checks no key of a
-project target driver before step 1.
+project target driver before step 1. The optional method `releaseEnvValues(keys)` reads keys from
+the env of the release that runs on a node, or gives null when no node runs one. The release plan
+reads a key of `[secrets] computed` through it when no compute step of the run gives the key.
 
 ## Testing {#testing}
 

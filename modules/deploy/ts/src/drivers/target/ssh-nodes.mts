@@ -79,9 +79,13 @@ export class SshNodesTarget extends BaseDriver implements DeployTarget, HostScri
     throw this.noStack();
   }
 
-  /** Runs a host-script request on the node. The target placeholders, such as `{dir}`, are empty: the node has no deploy folder. */
+  /**
+   * Runs a host-script request on the node. `{dir}` is the script folder of the request, and the
+   * placeholders of a release (`{release}`, `{compose}`, `{env}`, `{hostEnv}`) are empty: the node
+   * has no compose stack.
+   */
   async runHostScripts(node: string, req: HostScriptRequest): Promise<string[]> {
-    return this.onSession(node, (s) => runNodeScripts(s, node, req, async () => ({})));
+    return this.onSession(node, (s) => runNodeScripts(s, node, req, async () => ({ dir: req.dir, release: '', compose: '', env: '', hostEnv: '' })));
   }
 
   /** Writes a file on the node by an atomic rename, with the content on the stdin of the SSH channel. */

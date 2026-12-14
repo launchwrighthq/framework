@@ -114,6 +114,18 @@ export class ComposeSshTarget extends BaseDriver implements DeployTarget, NodePr
     }
   }
 
+  /** The values of `keys` in the release env of the first node that runs a release, or null when none runs one. Never logs a value. */
+  async releaseEnvValues(keys: readonly string[]): Promise<Record<string, string> | null> {
+    if (this.settings.nodes.length === 0) return null;
+    return this.onNode(async (nodes) => {
+      for (const n of this.settings.nodes) {
+        const values = await nodes.releaseEnvValues(n.name, keys);
+        if (values !== null) return values;
+      }
+      return null;
+    });
+  }
+
   /** Installs the encrypted backup unit of `[backup]` on each node. */
   async installBackup(): Promise<{ unit: string; nodes: string[] }> {
     const nodes = this.nodes();

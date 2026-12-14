@@ -188,3 +188,64 @@ describe('HostScriptStep creates', () => {
     ]);
   });
 });
+
+describe('HostScriptStep target placeholders', () => {
+  it('keeps the braces of a filled step value and gives dir on an ssh-nodes node', async () => {
+    const w = await world();
+    const tf: EarlierStep = { name: 'tf', kind: 'command', state: 'changed', outputs: { peers: {}, path: 'state={dir}' } };
+    const s = w.step({ scripts: [SCRIPT], env: { PEERS: '{steps.tf.peers:json}', TF: '{steps.tf.path}', DIR: '{dir}/x' } });
+    const ctx = w.context(['gateways'], [INFRA, tf]);
+    await s.apply(await s.plan(ctx), ctx);
+    expect(w.gateway(0).scriptRuns).toEqual([`cd '${DIR}' && env PEERS='{}' TF='state={dir}' DIR='${DIR}/x' bash './gateway.sh'`]);
+  });
+});
+
+describe('HostScriptStep secret outputs', () => {
+  const SECRETS = ['secret-gw1-value', 'secret-gw2-value'];
+
+  // The install step plans with a secret output, and the run engine passes its plan on as an earlier step.
+  async function planned(read: Record<string, unknown>) {
+    const w = await world();
+    const install = w.step({ scripts: [SCRIPT], outputs: ['private_key'], secretOutputs: ['private_key'] });
+    const plan = await install.plan(w.context(['gateways']));
+    const earlier: EarlierStep[] = [INFRA, { name: 'install', kind: 'host-script', state: 'planned', outputs: {}, pending: plan.pending ?? [], secretOutputs: plan.secretOutputs ?? [] }];
+    return { w, plan, later: w.step({ scripts: [SCRIPT], ...read }), ctx: w.context(['main'], earlier) };
+  }
+
+  it('declares the secret output keys in its plan', async () => {
+    const p = await planned({});
+    expect(p.plan.secretOutputs).toEqual(['private_key', 'gw1.private_key', 'gw2.private_key']);
+  });
+
+  it('fails the plan of a later step that reads a secret output in env or args', async () => {
+    const env = await planned({ env: { KEY: '{steps.install.gw1.private_key}' } });
+    const args = await planned({ scripts: [{ ...SCRIPT, args: ['{steps.install.private_key:json}'] }] });
+    await expect(env.later.plan(env.ctx)).rejects.toMatchObject({ code: 'deploy.step.secret_output', context: { step: 'install', output: 'gw1.private_key' } });
+    await expect(args.later.plan(args.ctx)).rejects.toMatchObject({ code: 'deploy.step.secret_output', context: { step: 'install', output: 'private_key' } });
+  });
+
+  it('masks the secret of one node on the lines of a later node and gives it to the run', async () => {
+    const w = await world();
+    w.gateway(0).prints.set('gateway.sh', `lw-output private_key=${SECRETS[0]}\n`);
+    w.gateway(1).prints.set('gateway.sh', `lw-output private_key=${SECRETS[1]}\npeer ${SECRETS[0]} added\n`);
+    const added: string[] = [];
+    const ctx = { ...w.context(['gateways']), addSecrets: (v: readonly string[]) => added.push(...v) };
+    const s = w.step({ scripts: [SCRIPT], outputs: ['private_key'], secretOutputs: ['private_key'] });
+    const result = await s.apply(await s.plan(ctx), ctx);
+    expect([ctx.lines.filter((l) => l.startsWith('gateways/gw2: peer')), added, result.secretOutputs]).toEqual([
+      [`gateways/gw2: peer ${MASK} added`],
+      SECRETS,
+      ['private_key', 'gw1.private_key', 'gw2.private_key'],
+    ]);
+  });
+});
+
+describe('HostScriptStep with no node', () => {
+  it('gives each listed output as an empty object, which a later step reads', async () => {
+    const w = await world();
+    const none: EarlierStep = { ...INFRA, outputs: { ...INFRA.outputs, 'infra.production.mail_gateways': [] } };
+    const plan = await w.step({ scripts: [SCRIPT], outputs: ['public_key'] }).plan(w.context(['gateways'], [none]));
+    const earlier: EarlierStep[] = [none, { name: 'install', kind: 'host-script', state: plan.state, outputs: plan.outputs ?? {} }];
+    expect([plan.state, plan.outputs, plan.pending, fillStepValues('{steps.install.public_key:json}', { earlier }).value]).toEqual(['unchanged', { public_key: {} }, undefined, '{}']);
+  });
+});

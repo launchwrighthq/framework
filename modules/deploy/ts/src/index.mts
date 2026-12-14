@@ -31,7 +31,7 @@ export {
   withRegistry,
 } from './services/registry.mts';
 export { deployRun, type DeployRunOptions } from './services/deploy-run.mts';
-export { MASK, type Masker, maskDeep, masker } from './services/mask.mts';
+export { type GrowingMasker, growingMasker, MASK, type Masker, maskDeep, masker } from './services/mask.mts';
 export { TARGET_DRIVER_KEYS, targetKeys } from './services/target-keys.mts';
 export { type Build, buildOf, DeployService, type DeployServiceOptions, type ReleaseInput, type ResolvedTarget } from './services/deployer.mts';
 export { type ImageRef, releaseIdOf, type ReleaseImages, releaseImages } from './services/app-release.mts';
@@ -115,7 +115,7 @@ export { readReleases, recordRelease, type ReleaseRecord, releaseLog, rollbackTa
 export { deployFolder, TARGETS_FILE, targetsPath } from './services/deploy-folder.mts';
 export { type ComputedKeys, computedKeys, type ExtraEnvInput, extraServiceEnv, processEnv, releaseEnv, type ReleaseEnvInput } from './services/release-env.mts';
 export { COMPUTE_KIND, computedEnv } from './services/computed-env.mts';
-export { type FilledValue, fillStepRecord, fillStepValues, type NodeScope, readOutput, type StepValuesScope, walkPath } from './services/step-values.mts';
+export { type FilledValue, fillStepRecord, fillStepValues, type NodeScope, pendingOutput, readOutput, type StepValuesScope, walkPath } from './services/step-values.mts';
 export { contentDigest, fileDigest, NODE_FILE_MODE, pathExists, withNodeSession, writeNodeFile } from './services/node-files.mts';
 export { runNodeScripts, type ScriptPlaceholders } from './services/node-scripts.mts';
 export { containersHealthy, phaseDigestGate, phaseServices, phaseUpCommand, serviceArgs } from './services/compose-phase.mts';
@@ -213,11 +213,13 @@ export { deployHostEnvService, type HostEnvService, HostEnvStep, hostEnvStepConf
 export {
   deployHostScriptService,
   type HostScriptFile,
+  type HostScriptPlaceholder,
   type HostScriptRequest,
   type HostScriptRunner,
   type HostScriptService,
   HostScriptStep,
   hostScriptStepConfig,
+  type ScriptEnvPart,
 } from './drivers/step/host-script.mts';
 export { HetznerServerProvider, hetznerServerConfig } from './drivers/server/hetzner.mts';
 export { DigitaloceanServerProvider, digitaloceanServerConfig, labelsOfTags, tagsOfLabels } from './drivers/server/digitalocean.mts';

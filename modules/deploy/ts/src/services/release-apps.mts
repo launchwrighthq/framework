@@ -22,7 +22,14 @@ export function allApps(apps: ReleaseApps): string[] {
   return [...new Set(Object.values(apps.byTarget).flat())];
 }
 
-/** The apps of `targets` in the targets file `file` under `root`. Throws `deploy.environments.target`. */
+/** The built-in target drivers with no compose stack. Such a target releases no app, so it asks for no image. */
+const STACKLESS_DRIVERS: ReadonlySet<string> = new Set(['ssh-nodes']);
+
+/**
+ * The apps of `targets` in the targets file `file` under `root`. A target with no compose stack,
+ * such as `ssh-nodes`, has no entry: its default `app` names no image. Throws
+ * `deploy.environments.target`.
+ */
 export async function readReleaseApps(root: string, file: string, targets: readonly string[]): Promise<ReleaseApps> {
   const parsed = await loadTargets(targetsPath(root, file));
   const byTarget: Record<string, string[]> = {};
@@ -32,6 +39,7 @@ export async function readReleaseApps(root: string, file: string, targets: reado
     if (entry === undefined) {
       throw new LaunchwrightError('deploy.environments.target', `the environment names target ${name}, which ${file} lacks (targets: ${Object.keys(parsed.targets).join(', ') || 'none'})`, { context: { target: name } });
     }
+    if (STACKLESS_DRIVERS.has(entry.driver)) continue;
     byTarget[name] = entry.apps ?? [entry.app];
     images[name] = entry.images ?? [];
   }

@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { LaunchwrightError, messageOf, z } from '@launchwrighthq/kernel';
 import { parse as parseToml } from 'smol-toml';
 import type { EarlierStep } from '../drivers/step/contract.mts';
-import { readOutput, walkPath } from './step-values.mts';
+import { pendingOutput, readOutput, walkPath } from './step-values.mts';
 
 const NAME = /^[a-z0-9][a-z0-9_-]*$/;
 const CURRENCY = /^[A-Z]{3}$/;
@@ -294,13 +294,18 @@ function nodeOfEntry(target: string, spec: NodesFrom, entry: unknown, i: number)
 /**
  * The nodes of `nodesFrom` from the outputs of the earlier steps of a run. The output must be a
  * list of objects. An empty list gives no node. Throws `deploy.target.nodes_from` for a missing
- * output, an entry without a name or a host, and two entries of one name.
+ * output, an entry without a name or a host, and two entries of one name. Throws
+ * `deploy.target.nodes_from_waits` for an output that an earlier step declared pending.
  */
 export function resolveNodesFrom(target: string, spec: NodesFrom, earlier: readonly EarlierStep[]): RunNode[] {
   let list: unknown;
   try {
     list = readOutput(earlier, spec.output);
   } catch (cause) {
+    const waits = pendingOutput(earlier, spec.output);
+    if (waits !== undefined) {
+      throw new LaunchwrightError('deploy.target.nodes_from_waits', `target ${target}: nodesFrom waits for ${waits}, which only the apply of that step gives`, { cause, context: { target, waits } });
+    }
     throw nodesFromError(target, `names output ${spec.output}, and no earlier step of this run gives it`, { output: spec.output }, cause);
   }
   if (!Array.isArray(list)) throw nodesFromError(target, `names output ${spec.output}, which is not a list`, { output: spec.output });
