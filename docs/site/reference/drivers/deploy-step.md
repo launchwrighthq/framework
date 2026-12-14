@@ -23,6 +23,7 @@ The module reference is [deploy](/reference/modules/deploy).
 |---|---|---|
 | `command` | TS | The `command` step: a project shell line. |
 | `fake` | TS | A step that changes nothing outside itself. |
+| `host-script` | TS | The `host-script` step. |
 | `images` | TS | The `images` step. |
 | `infra` | TS | The `infra` step. |
 | `migrate` | TS | The `migrate` step. |

@@ -44,14 +44,13 @@ export const FRAMEWORK_TEST_CONFIG = {
         setup: 'node tools/release/warm-store.mjs',
         setupOutputs: ['~/.cache/lw-release-install/store'],
       },
-      // The official Node image on Debian 12 carries Node 22, git, curl and bash. The provisioning adds
-      // uv 0.11.30 and the corepack shims, so pnpm comes from packageManager. uv sync installs
-      // Python 3.12 from .python-version.
+      // A pod runs the workspace image of the devbox client release. The provisioning adds uv
+      // 0.11.30 and the corepack shims when the image lacks them, so pnpm comes from
+      // packageManager. uv sync installs Python 3.12 from .python-version.
       'devbox-runpod': {
         cpus: 16,
         maxHourly: 1,
         idleSeconds: 7200,
-        image: 'node:22.23.5-bookworm',
         provision:
           'command -v uv >/dev/null || curl -fsSL https://github.com/astral-sh/uv/releases/download/0.11.30/uv-x86_64-unknown-linux-gnu.tar.gz | tar -xz --strip-components=1 -C /usr/local/bin && corepack enable',
       },
