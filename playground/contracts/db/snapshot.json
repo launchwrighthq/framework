@@ -9064,6 +9064,522 @@
     },
     {
       "module": "partners",
+      "key": "campaign_ads",
+      "identifier": "partners_campaign_ads",
+      "name": "partners_campaign_ads",
+      "tenantScoped": true,
+      "columns": [
+        {
+          "key": "id",
+          "name": "id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "default": "gen_random_uuid()",
+          "runtimeDefault": "uuidv7"
+        },
+        {
+          "key": "tenantId",
+          "name": "tenant_id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "campaignId",
+          "name": "campaign_id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "network",
+          "name": "network",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "externalAdsetId",
+          "name": "external_adset_id",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "externalAdId",
+          "name": "external_ad_id",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "linkId",
+          "name": "link_id",
+          "type": "uuid",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "createdAt",
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "now()"
+        }
+      ],
+      "primaryKey": [],
+      "indexes": [
+        {
+          "name": null,
+          "columns": [
+            "tenant_id"
+          ],
+          "unique": false
+        },
+        {
+          "name": "partners_campaign_ads_network_ad",
+          "columns": [
+            "network",
+            "external_ad_id"
+          ],
+          "unique": true
+        },
+        {
+          "name": "partners_campaign_ads_link",
+          "columns": [
+            "link_id"
+          ],
+          "unique": true,
+          "where": "link_id is not null"
+        },
+        {
+          "name": "partners_campaign_ads_campaign",
+          "columns": [
+            "campaign_id"
+          ],
+          "unique": false
+        }
+      ],
+      "uniques": [],
+      "foreignKeys": []
+    },
+    {
+      "module": "partners",
+      "key": "campaign_links",
+      "identifier": "partners_campaign_links",
+      "name": "partners_campaign_links",
+      "tenantScoped": true,
+      "columns": [
+        {
+          "key": "id",
+          "name": "id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "default": "gen_random_uuid()",
+          "runtimeDefault": "uuidv7"
+        },
+        {
+          "key": "tenantId",
+          "name": "tenant_id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "campaignId",
+          "name": "campaign_id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "linkId",
+          "name": "link_id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        }
+      ],
+      "primaryKey": [],
+      "indexes": [
+        {
+          "name": null,
+          "columns": [
+            "tenant_id"
+          ],
+          "unique": false
+        },
+        {
+          "name": "partners_campaign_links_pair",
+          "columns": [
+            "campaign_id",
+            "link_id"
+          ],
+          "unique": true
+        },
+        {
+          "name": "partners_campaign_links_link",
+          "columns": [
+            "link_id"
+          ],
+          "unique": false
+        }
+      ],
+      "uniques": [],
+      "foreignKeys": []
+    },
+    {
+      "module": "partners",
+      "key": "campaign_spend_days",
+      "identifier": "partners_campaign_spend_days",
+      "name": "partners_campaign_spend_days",
+      "tenantScoped": true,
+      "columns": [
+        {
+          "key": "id",
+          "name": "id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "default": "gen_random_uuid()",
+          "runtimeDefault": "uuidv7"
+        },
+        {
+          "key": "tenantId",
+          "name": "tenant_id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "campaignId",
+          "name": "campaign_id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "day",
+          "name": "day",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "usdMinor",
+          "name": "usd_minor",
+          "type": "bigint",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "currency",
+          "name": "currency",
+          "type": "char(3)",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "amountMinor",
+          "name": "amount_minor",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "rate",
+          "name": "rate",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "rateQuoted",
+          "name": "rate_quoted",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "rateDay",
+          "name": "rate_day",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "impressions",
+          "name": "impressions",
+          "type": "integer",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "clicks",
+          "name": "clicks",
+          "type": "integer",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        }
+      ],
+      "primaryKey": [],
+      "indexes": [
+        {
+          "name": null,
+          "columns": [
+            "tenant_id"
+          ],
+          "unique": false
+        },
+        {
+          "name": "partners_campaign_spend_days_day",
+          "columns": [
+            "campaign_id",
+            "day"
+          ],
+          "unique": true
+        }
+      ],
+      "uniques": [],
+      "foreignKeys": []
+    },
+    {
+      "module": "partners",
+      "key": "campaigns",
+      "identifier": "partners_campaigns",
+      "name": "partners_campaigns",
+      "tenantScoped": true,
+      "columns": [
+        {
+          "key": "id",
+          "name": "id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "default": "gen_random_uuid()",
+          "runtimeDefault": "uuidv7"
+        },
+        {
+          "key": "tenantId",
+          "name": "tenant_id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "partnerId",
+          "name": "partner_id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "name",
+          "name": "name",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "startsOn",
+          "name": "starts_on",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "endsOn",
+          "name": "ends_on",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "spendSource",
+          "name": "spend_source",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "'manual'"
+        },
+        {
+          "key": "spendSplit",
+          "name": "spend_split",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "'even'"
+        },
+        {
+          "key": "currency",
+          "name": "currency",
+          "type": "char(3)",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "'USD'"
+        },
+        {
+          "key": "amountMinor",
+          "name": "amount_minor",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "'0'"
+        },
+        {
+          "key": "network",
+          "name": "network",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "externalId",
+          "name": "external_id",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "createdBy",
+          "name": "created_by",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "createdAt",
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "now()"
+        },
+        {
+          "key": "updatedAt",
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "now()"
+        },
+        {
+          "key": "archivedAt",
+          "name": "archived_at",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        }
+      ],
+      "primaryKey": [],
+      "indexes": [
+        {
+          "name": null,
+          "columns": [
+            "tenant_id"
+          ],
+          "unique": false
+        },
+        {
+          "name": "partners_campaigns_partner",
+          "columns": [
+            "partner_id",
+            "starts_on"
+          ],
+          "unique": false
+        }
+      ],
+      "uniques": [],
+      "foreignKeys": [],
+      "checks": [
+        {
+          "name": "partners_campaigns_days",
+          "expression": "ends_on is null or ends_on >= starts_on"
+        },
+        {
+          "name": "partners_campaigns_source",
+          "expression": "spend_source in ('manual', 'imported')"
+        },
+        {
+          "name": "partners_campaigns_split",
+          "expression": "spend_split in ('even', 'daily')"
+        }
+      ]
+    },
+    {
+      "module": "partners",
       "key": "deliveries",
       "identifier": "partners_deliveries",
       "name": "partners_deliveries",
@@ -12124,6 +12640,76 @@
           "unique": false
         }
       ],
+      "uniques": [],
+      "foreignKeys": []
+    },
+    {
+      "module": "payments",
+      "key": "fx_rates",
+      "identifier": "payments_fx_rates",
+      "name": "payments_fx_rates",
+      "tenantScoped": false,
+      "columns": [
+        {
+          "key": "currency",
+          "name": "currency",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "day",
+          "name": "day",
+          "type": "date",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "value",
+          "name": "value",
+          "type": "numeric",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "quoted",
+          "name": "quoted",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "source",
+          "name": "source",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "fetchedAt",
+          "name": "fetched_at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        }
+      ],
+      "primaryKey": [
+        "currency",
+        "day"
+      ],
+      "indexes": [],
       "uniques": [],
       "foreignKeys": []
     },

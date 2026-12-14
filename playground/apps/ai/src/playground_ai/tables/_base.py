@@ -5,7 +5,7 @@ import sqlalchemy as sa
 from launchwright.db import uuidv7
 from sqlalchemy.dialects import postgresql
 
-__all__ = ['metadata', 'abtests_events', 'analytics_dirty_hours', 'analytics_events', 'analytics_rollup_state', 'analytics_rollups', 'analytics_snapshots', 'analytics_stat_buckets', 'api_idempotency', 'api_keys', 'api_oauth_clients', 'api_oauth_codes', 'api_oauth_grants', 'api_oauth_requests', 'api_oauth_tokens', 'approvals_requests', 'audience_acquisitions', 'audience_seo_pages', 'audience_seo_queries', 'audit_log', 'auth_console_links', 'auth_devices', 'auth_email_codes', 'auth_events', 'auth_identities', 'auth_link_tokens', 'auth_magic_links', 'auth_merges', 'auth_recovery_codes', 'auth_sessions', 'auth_totp', 'auth_trusted_browsers', 'auth_users', 'auth_visitors', 'broadcasts_campaigns', 'broadcasts_recipients', 'broadcasts_templates', 'cache_entries', 'config_audit', 'config_overrides', 'console_preferences', 'gpu_cost_ledger', 'gpu_hosts', 'gpu_machine_strikes', 'llm_calls', 'llm_prices', 'llm_prompts', 'lora_loras', 'mail_outbox', 'mail_suppressions', 'mail_templates', 'modals_events', 'notify_deliveries', 'notify_digest_items', 'notify_inbox', 'notify_mutes', 'notify_preferences', 'notify_push_prompts', 'notify_quiet_windows', 'notify_subscriptions', 'ops_alert_log', 'ops_status_chat', 'ops_status_event', 'ops_status_message', 'ops_status_mute', 'ops_status_target', 'partners_api_confirmations', 'partners_api_keys', 'partners_deliveries', 'partners_delivery_attempts', 'partners_delivery_pauses', 'partners_events', 'partners_goals', 'partners_integration_goals', 'partners_integration_links', 'partners_integrations', 'partners_ledger', 'partners_links', 'partners_members', 'partners_partners', 'partners_payouts', 'partners_postbacks', 'partners_tag_rows', 'partners_tags', 'partners_terms_history', 'payments_credits', 'payments_entitlements', 'payments_events', 'payments_orders', 'payments_payments', 'payments_reversals', 'proxy_assignments', 'proxy_bans', 'proxy_exits', 'queue_effects', 'queue_inbound', 'queue_jobs', 'queue_outbox', 'queue_outbox_deliveries', 'queue_pauses', 'queue_schedules', 'ratelimit_buckets', 'ratelimit_quota_windows', 'ratelimit_reservations', 'rbac_role_permissions', 'rbac_roles', 'rbac_user_roles', 'referrals_claims', 'referrals_invite_counters', 'referrals_links', 'referrals_rate_history', 'referrals_reward_claims', 'referrals_reward_totals', 'referrals_rewards', 'telegram_blocked', 'telegram_bots', 'telegram_chats', 'telegram_links', 'telegram_roles', 'telegram_sessions', 'telegram_state', 'telegram_users', 'tenancy_domains', 'tenancy_tenants', 'webhooks_deliveries', 'webhooks_endpoints']
+__all__ = ['metadata', 'abtests_events', 'analytics_dirty_hours', 'analytics_events', 'analytics_rollup_state', 'analytics_rollups', 'analytics_snapshots', 'analytics_stat_buckets', 'api_idempotency', 'api_keys', 'api_oauth_clients', 'api_oauth_codes', 'api_oauth_grants', 'api_oauth_requests', 'api_oauth_tokens', 'approvals_requests', 'audience_acquisitions', 'audience_seo_pages', 'audience_seo_queries', 'audit_log', 'auth_console_links', 'auth_devices', 'auth_email_codes', 'auth_events', 'auth_identities', 'auth_link_tokens', 'auth_magic_links', 'auth_merges', 'auth_recovery_codes', 'auth_sessions', 'auth_totp', 'auth_trusted_browsers', 'auth_users', 'auth_visitors', 'broadcasts_campaigns', 'broadcasts_recipients', 'broadcasts_templates', 'cache_entries', 'config_audit', 'config_overrides', 'console_preferences', 'gpu_cost_ledger', 'gpu_hosts', 'gpu_machine_strikes', 'llm_calls', 'llm_prices', 'llm_prompts', 'lora_loras', 'mail_outbox', 'mail_suppressions', 'mail_templates', 'modals_events', 'notify_deliveries', 'notify_digest_items', 'notify_inbox', 'notify_mutes', 'notify_preferences', 'notify_push_prompts', 'notify_quiet_windows', 'notify_subscriptions', 'ops_alert_log', 'ops_status_chat', 'ops_status_event', 'ops_status_message', 'ops_status_mute', 'ops_status_target', 'partners_api_confirmations', 'partners_api_keys', 'partners_campaign_ads', 'partners_campaign_links', 'partners_campaign_spend_days', 'partners_campaigns', 'partners_deliveries', 'partners_delivery_attempts', 'partners_delivery_pauses', 'partners_events', 'partners_goals', 'partners_integration_goals', 'partners_integration_links', 'partners_integrations', 'partners_ledger', 'partners_links', 'partners_members', 'partners_partners', 'partners_payouts', 'partners_postbacks', 'partners_tag_rows', 'partners_tags', 'partners_terms_history', 'payments_credits', 'payments_entitlements', 'payments_events', 'payments_fx_rates', 'payments_orders', 'payments_payments', 'payments_reversals', 'proxy_assignments', 'proxy_bans', 'proxy_exits', 'queue_effects', 'queue_inbound', 'queue_jobs', 'queue_outbox', 'queue_outbox_deliveries', 'queue_pauses', 'queue_schedules', 'ratelimit_buckets', 'ratelimit_quota_windows', 'ratelimit_reservations', 'rbac_role_permissions', 'rbac_roles', 'rbac_user_roles', 'referrals_claims', 'referrals_invite_counters', 'referrals_links', 'referrals_rate_history', 'referrals_reward_claims', 'referrals_reward_totals', 'referrals_rewards', 'telegram_blocked', 'telegram_bots', 'telegram_chats', 'telegram_links', 'telegram_roles', 'telegram_sessions', 'telegram_state', 'telegram_users', 'tenancy_domains', 'tenancy_tenants', 'webhooks_deliveries', 'webhooks_endpoints']
 
 metadata = sa.MetaData()
 
@@ -1256,6 +1256,80 @@ partners_api_keys = sa.Table(
     sa.Index('partners_api_keys_partner', 'partner_id', 'created_at', unique=False),
 )
 
+partners_campaign_ads = sa.Table(
+    'partners_campaign_ads',
+    metadata,
+    sa.Column('id', sa.Uuid(as_uuid=False), primary_key=True, nullable=False, server_default=sa.text('gen_random_uuid()'), default=uuidv7),
+    sa.Column('tenant_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('campaign_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('network', sa.Text(), nullable=False),
+    sa.Column('external_adset_id', sa.Text(), nullable=False),
+    sa.Column('external_ad_id', sa.Text(), nullable=False),
+    sa.Column('link_id', sa.Uuid(as_uuid=False), nullable=True),
+    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
+    sa.Index('partners_campaign_ads_tenant_id_index', 'tenant_id', unique=False),
+    sa.Index('partners_campaign_ads_network_ad', 'network', 'external_ad_id', unique=True),
+    sa.Index('partners_campaign_ads_campaign', 'campaign_id', unique=False),
+)
+sa.Index('partners_campaign_ads_link', partners_campaign_ads.c['link_id'].asc().nulls_last(), unique=True, postgresql_where=sa.text('link_id is not null'))
+
+partners_campaign_links = sa.Table(
+    'partners_campaign_links',
+    metadata,
+    sa.Column('id', sa.Uuid(as_uuid=False), primary_key=True, nullable=False, server_default=sa.text('gen_random_uuid()'), default=uuidv7),
+    sa.Column('tenant_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('campaign_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('link_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Index('partners_campaign_links_tenant_id_index', 'tenant_id', unique=False),
+    sa.Index('partners_campaign_links_pair', 'campaign_id', 'link_id', unique=True),
+    sa.Index('partners_campaign_links_link', 'link_id', unique=False),
+)
+
+partners_campaign_spend_days = sa.Table(
+    'partners_campaign_spend_days',
+    metadata,
+    sa.Column('id', sa.Uuid(as_uuid=False), primary_key=True, nullable=False, server_default=sa.text('gen_random_uuid()'), default=uuidv7),
+    sa.Column('tenant_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('campaign_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('day', sa.Text(), nullable=False),
+    sa.Column('usd_minor', sa.BigInteger(), nullable=False),
+    sa.Column('currency', sa.CHAR(3), nullable=False),
+    sa.Column('amount_minor', sa.Text(), nullable=False),
+    sa.Column('rate', sa.Text(), nullable=False),
+    sa.Column('rate_quoted', sa.Text(), nullable=False),
+    sa.Column('rate_day', sa.Text(), nullable=False),
+    sa.Column('impressions', sa.Integer(), nullable=True),
+    sa.Column('clicks', sa.Integer(), nullable=True),
+    sa.Index('partners_campaign_spend_days_tenant_id_index', 'tenant_id', unique=False),
+    sa.Index('partners_campaign_spend_days_day', 'campaign_id', 'day', unique=True),
+)
+
+partners_campaigns = sa.Table(
+    'partners_campaigns',
+    metadata,
+    sa.Column('id', sa.Uuid(as_uuid=False), primary_key=True, nullable=False, server_default=sa.text('gen_random_uuid()'), default=uuidv7),
+    sa.Column('tenant_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('partner_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('name', sa.Text(), nullable=False),
+    sa.Column('starts_on', sa.Text(), nullable=False),
+    sa.Column('ends_on', sa.Text(), nullable=True),
+    sa.Column('spend_source', sa.Text(), nullable=False, server_default=sa.text("'manual'")),
+    sa.Column('spend_split', sa.Text(), nullable=False, server_default=sa.text("'even'")),
+    sa.Column('currency', sa.CHAR(3), nullable=False, server_default=sa.text("'USD'")),
+    sa.Column('amount_minor', sa.Text(), nullable=False, server_default=sa.text("'0'")),
+    sa.Column('network', sa.Text(), nullable=True),
+    sa.Column('external_id', sa.Text(), nullable=True),
+    sa.Column('created_by', sa.Text(), nullable=False),
+    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
+    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
+    sa.Column('archived_at', sa.DateTime(timezone=True), nullable=True),
+    sa.CheckConstraint('ends_on is null or ends_on >= starts_on', name='partners_campaigns_days'),
+    sa.CheckConstraint("spend_source in ('manual', 'imported')", name='partners_campaigns_source'),
+    sa.CheckConstraint("spend_split in ('even', 'daily')", name='partners_campaigns_split'),
+    sa.Index('partners_campaigns_tenant_id_index', 'tenant_id', unique=False),
+    sa.Index('partners_campaigns_partner', 'partner_id', 'starts_on', unique=False),
+)
+
 partners_deliveries = sa.Table(
     'partners_deliveries',
     metadata,
@@ -1673,6 +1747,18 @@ payments_events = sa.Table(
     sa.Column('processed_at', sa.DateTime(timezone=True), nullable=True),
     sa.Index('payments_events_driver_event_id_index', 'driver', 'event_id', unique=True),
     sa.Index('payments_events_state_next_at_index', 'state', 'next_at', unique=False),
+)
+
+payments_fx_rates = sa.Table(
+    'payments_fx_rates',
+    metadata,
+    sa.Column('currency', sa.Text(), nullable=False),
+    sa.Column('day', sa.Date(), nullable=False),
+    sa.Column('value', sa.Numeric(), nullable=False),
+    sa.Column('quoted', sa.Text(), nullable=False),
+    sa.Column('source', sa.Text(), nullable=False),
+    sa.Column('fetched_at', sa.DateTime(timezone=True), nullable=False),
+    sa.PrimaryKeyConstraint('currency', 'day'),
 )
 
 payments_orders = sa.Table(
