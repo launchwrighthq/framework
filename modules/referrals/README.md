@@ -132,7 +132,7 @@ user link that is at most `referrals.claimWindow` days old, and confirms each on
 | Route | Id | Answer |
 |---|---|---|
 | `POST /v1/referrals/capture` | `referrals.capture` | Records the referral of an arrival for the visitor cookie. Guests; 30 a minute per address. |
-| `GET /v1/referrals/invite` | `referrals.invite` | The token, the share URLs, the offer (null), level 1 joined and waiting, the counters. |
+| `GET /v1/referrals/invite` | `referrals.invite` | The token, the share URLs, the offer that the claim of the user stores (`{ kind, label, fields }` or null), level 1 joined and waiting, the counters. |
 | `POST /v1/referrals/invite/opened`, `/shared` | `referrals.invite.opened`, `referrals.invite.shared` | The counters. Policy `referrals.invite`, 100 an hour per user. |
 | `GET /v1/referrals?depth=&cursor=` | `referrals.list` | 20 people of one level, with what the caller earned from each. |
 | `GET /v1/referrals/tree` | `referrals.tree` | Each level with its rate, people, pending people and earnings. Policy `referrals.tree`, 600 an hour. |

@@ -39,6 +39,14 @@ describe('createReferralsClient', () => {
     await expect(client.invite()).rejects.toMatchObject({ code: 'referrals.client.answer', message: 'Answer field "token" is not a string' });
   });
 
+  it('parses the offer of an invitee and names a bad offer field', async () => {
+    const offer = { kind: 'bonus_hours', label: 'Bonus hours', fields: { hours: 48 } };
+    const good = createReferralsClient({ baseUrl: BASE, fetch: fakeFetch({ 'GET /v1/referrals/invite': { ...INVITE, offer } }).fetch });
+    expect((await good.invite()).offer).toEqual(offer);
+    const bad = createReferralsClient({ baseUrl: BASE, fetch: fakeFetch({ 'GET /v1/referrals/invite': { ...INVITE, offer: { ...offer, fields: [] } } }).fetch });
+    await expect(bad.invite()).rejects.toMatchObject({ code: 'referrals.client.answer', message: 'Answer field "offer.fields" is not an object' });
+  });
+
   it('rejects a refusal with the status and the code of the server', async () => {
     const f = fakeFetch({ 'GET /v1/referrals/tree': { status: 429, body: { error: { code: 'referrals.rate.limited', message: 'Too many requests' } } } });
     const err = await createReferralsClient({ baseUrl: BASE, fetch: f.fetch })
