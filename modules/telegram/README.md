@@ -237,6 +237,12 @@ A missing key fails `app.boot()` with `BootError` that names it and the env file
   manager bot adopts a bot from its `managed_bot` update: `getManagedBotToken`, a `telegram_bots`
   row, and the token in the vault. A client is cached until Telegram answers 401.
   `BOTFATHER_ROWS` is the checklist as data.
+- **Attached bots.** `BotRegistry.attach(bot, token)` adds a bot that only the calling process
+  knows, with its own token source: `token` is `() => Promise<string>`. Use it for a bot whose
+  token lives in the config of another module, such as the status bot of `ops`. The bot behaves as
+  a config bot: a feature selects it by its name, and the registry reads `token` again after a
+  401, not the vault. A name or an id that another bot holds fails with `telegram.bots.duplicate`.
+  Call it before the pollers start.
 - **Campaign pacing.** The `broadcasts` module sends each campaign row through the `telegram`
   channel of `notify`, and the channel calls `TELEGRAM_SENDER.deliver` with `pause: 'bot'`. So the
   29 msg/s of the bot slot and one 429 pause of the whole bot hold for every worker that shares the

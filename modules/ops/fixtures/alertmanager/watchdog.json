@@ -1,0 +1,34 @@
+{
+  "version": "4",
+  "groupKey": "{}/{alertname=\"Watchdog\"}:{alertname=\"Watchdog\"}",
+  "truncatedAlerts": 0,
+  "status": "firing",
+  "receiver": "status",
+  "groupLabels": {
+    "alertname": "Watchdog"
+  },
+  "commonLabels": {
+    "alertname": "Watchdog",
+    "severity": "none"
+  },
+  "commonAnnotations": {
+    "summary": "An alert that always fires"
+  },
+  "externalURL": "http://alertmanager:9093",
+  "alerts": [
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "Watchdog",
+        "severity": "none"
+      },
+      "annotations": {
+        "summary": "An alert that always fires"
+      },
+      "startsAt": "2026-12-13T00:00:00.000Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "http://vmalert:8880/vmalert/alert?group_id=0&alert_id=1",
+      "fingerprint": "0f0e0d0c0b0a0908"
+    }
+  ]
+}

@@ -88,8 +88,8 @@ GPU fleet: providers (runpod, runpod-serverless, vast, local-docker, fake), brok
 | Name | Type | Required | Secret | Apps | Summary |
 |---|---|---|---|---|---|
 | `GPU_REGISTRY_PASSWORD` | string | no | yes | ai | Password of the image registry login that the gpu providers pass to a host |
-| `RUNPOD_API_KEY` | string | no | yes | api, ai | RunPod API key (gpu fleet and ops drivers) |
-| `VAST_API_KEY` | string | no | yes | api, ai | vast.ai API key (gpu fleet and ops drivers) |
+| `RUNPOD_API_KEY` | string | no | yes | api, ai, status | RunPod API key (gpu fleet and ops drivers) |
+| `VAST_API_KEY` | string | no | yes | api, ai, status | vast.ai API key (gpu fleet and ops drivers) |
 
 ## Tables {#tables}
 

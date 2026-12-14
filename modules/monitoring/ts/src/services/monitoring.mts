@@ -11,6 +11,7 @@ import { writeTree } from './files.mts';
 import type { PeerSshClient } from './peers.mts';
 import { type RenderedStack, renderStack } from './render.mts';
 import type { SecretBinding } from './secrets.mts';
+import type { StatusReceiver } from './status-receiver.mts';
 import { checkHealth, type ServiceStatus } from './status.mts';
 
 /** Builds the SSH client of a `compose-ssh` driver config. */
@@ -51,6 +52,8 @@ export interface MonitoringDeps {
   secrets?: () => SecretReader | undefined;
   /** The app metrics driver of the rules. Without it, the built-in driver that `metrics.driver` names. */
   appMetrics?: () => AppMetricsDriver;
+  /** The Alertmanager receiver of the status app, or undefined when the project runs none. */
+  status?: () => StatusReceiver | undefined;
   fetch?: SafeFetch;
   now?: () => number;
 }
@@ -77,7 +80,8 @@ export class MonitoringService {
 
   render(): RenderedStack {
     const appMetrics = this.deps.appMetrics?.();
-    return renderStack(this.cfg, appMetrics === undefined ? {} : { appMetrics });
+    const status = this.deps.status?.();
+    return renderStack(this.cfg, { ...(appMetrics === undefined ? {} : { appMetrics }), ...(status === undefined ? {} : { status }) });
   }
 
   /** Writes the files to `<root>/<outDir>` and removes the ones a previous render wrote that went away. */

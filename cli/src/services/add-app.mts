@@ -22,11 +22,17 @@ export interface AddAppOptions {
   out: (line: string) => void;
 }
 
-function checkOptions(opts: AddAppOptions): { runtime: AppRuntime; path: string } {
-  if (!APP_NAME.test(opts.name)) throw new CliError(`app name ${opts.name} must be letters, digits and -`);
-  if (!APP_RUNTIMES.includes(opts.runtime as AppRuntime)) throw new CliError(`lw add app needs --runtime ${APP_RUNTIMES.join('|')}`);
-  const path = (opts.path ?? `apps/${opts.name}`).replace(/\/+$/, '');
+/** The folder of a new app: `--path`, else `apps/<name>`. Throws CliError for a bad name or a path outside the project. */
+export function appPath(name: string, given: string | undefined): string {
+  if (!APP_NAME.test(name)) throw new CliError(`app name ${name} must be letters, digits and -`);
+  const path = (given ?? `apps/${name}`).replace(/\/+$/, '');
   if (path.startsWith('/') || path.split('/').includes('..')) throw new CliError(`--path ${path} must be a folder inside the project`);
+  return path;
+}
+
+function checkOptions(opts: AddAppOptions): { runtime: AppRuntime; path: string } {
+  const path = appPath(opts.name, opts.path);
+  if (!APP_RUNTIMES.includes(opts.runtime as AppRuntime)) throw new CliError(`lw add app needs --runtime ${APP_RUNTIMES.join('|')}`);
   return { runtime: opts.runtime as AppRuntime, path };
 }
 
@@ -53,7 +59,7 @@ export async function writeAppFolder(root: string, path: string, runtime: AppRun
 }
 
 /** Adds `path` to the `workspaces` of the root `package.json` unless a pattern there covers it. */
-async function addNpmWorkspace(root: string, path: string, out: (line: string) => void): Promise<void> {
+export async function addNpmWorkspace(root: string, path: string, out: (line: string) => void): Promise<void> {
   const pkg = await readPackageJson(root);
   const list = Array.isArray(pkg.workspaces) ? pkg.workspaces.filter((w): w is string => typeof w === 'string') : [];
   if (list.some((w) => memberMatches(w, path))) return;

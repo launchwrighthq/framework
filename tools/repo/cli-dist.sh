@@ -7,7 +7,7 @@
 #   tools/repo/cli-dist.sh [--root <dir>]
 #
 # The stamp is the sha256 of the build inputs: the CLI sources, every module file that esbuild or
-# scripts/catalogue.mjs reads (the module tests and the Python sides are left out), skeleton/,
+# scripts/catalogue.mjs reads (the module tests and the Python sides are left out), skeleton/, templates/,
 # codemods/ and pnpm-lock.yaml. It lives in cli/node_modules, which no package carries.
 set -euo pipefail
 
@@ -19,7 +19,7 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
-inputs=(cli/src cli/scripts cli/package.json modules skeleton codemods pnpm-lock.yaml)
+inputs=(cli/src cli/scripts cli/package.json modules skeleton codemods templates pnpm-lock.yaml)
 stamp="$root/cli/node_modules/.cache/lw-cli-dist.sha256"
 
 # Each input file of the worktree, tracked or new, that exists on disk, NUL-separated.

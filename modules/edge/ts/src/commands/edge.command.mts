@@ -1,13 +1,13 @@
 // `lw edge plan|apply|purge|build|deploy|probe|tokens`.
 import { readFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
-import { devStamp, LaunchwrightError, STAMP_VARS, type Stamp, stampConfig } from '@launchwrighthq/kernel';
+import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { parseCommandArgs, runCommand, UsageError } from '@launchwrighthq/kernel/args';
 import { edgeConfig } from '../config.mts';
 import type { ComputeBundle, Deployment } from '../drivers/compute/contract.mts';
 import type { PurgeTarget } from '../drivers/purge/contract.mts';
 import { workerAssetsConfig } from '../services/asset-config.mts';
-import { buildEdgeApp, EDGE_TARGETS, type EdgeTarget } from '../services/build.mts';
+import { buildEdgeApp, configStamp, EDGE_TARGETS, type EdgeTarget, stampVars, triggerLines } from '../services/build.mts';
 import { type ArchiveTarget, beginRetention, probeDeploy, probeLines, type RetentionReport, retentionLine, type RetentionSetup, type SiteRetention } from '../services/client-deploy.mts';
 import { type DesiredStack, readDesiredStacks } from '../services/desired.mts';
 import type { EdgeManager } from '../services/manager.mts';
@@ -30,24 +30,7 @@ export interface EdgeCommandOptions {
   fetch?: typeof fetch;
 }
 
-/** The stamp of the project config, or `devStamp()` when the CLI gave none. Throws `edge.stamp.invalid`. */
-function stampOf(opts: EdgeCommandOptions): Stamp {
-  const raw = opts.config?.stamp;
-  if (raw === undefined) return devStamp();
-  const parsed = stampConfig.safeParse(raw);
-  if (!parsed.success) throw new LaunchwrightError('edge.stamp.invalid', `config section stamp is invalid: ${parsed.error.message}`, { cause: parsed.error });
-  return parsed.data;
-}
 
-/** The Worker variables of a stamp: `LW_VERSION`, `LW_RELEASE`, `LW_COMMIT` and `LW_BUILT_AT`. */
-function stampVars(stamp: Stamp): Record<string, string> {
-  return {
-    [STAMP_VARS.version]: stamp.version,
-    [STAMP_VARS.release]: stamp.release,
-    ...(stamp.commit !== null ? { [STAMP_VARS.commit]: stamp.commit } : {}),
-    [STAMP_VARS.builtAt]: stamp.builtAt,
-  };
-}
 
 const USAGE = [
   'usage: lw edge plan  [--stack NAME] [--dir DIR]',
@@ -185,8 +168,9 @@ async function build(flags: Flags, opts: EdgeCommandOptions): Promise<number> {
   } catch (err) {
     throw new LaunchwrightError('edge.build.entry', `Cannot read the edge app entry ${entryPath}`, { cause: err, context: { entry: entryPath } });
   }
-  const result = await buildEdgeApp({ entry: entryPath, target: target as EdgeTarget, outfile, minify: flags.switches.has('minify'), stamp: stampOf(opts) });
+  const result = await buildEdgeApp({ entry: entryPath, target: target as EdgeTarget, outfile, minify: flags.switches.has('minify'), stamp: configStamp(opts.config) });
   opts.out(`wrote ${result.outfile} (${target}, ${result.bytes} bytes)`);
+  for (const line of triggerLines(result.triggers)) opts.out(line);
   return 0;
 }
 
@@ -221,13 +205,14 @@ async function deploy(flags: Flags, opts: EdgeCommandOptions): Promise<number> {
   const tenantMode = flags.lists.tenant !== undefined || flags.switches.has('all-tenants');
   const sites: WorkerSite[] = tenantMode ? edge.tenantSlugs(flags.lists.tenant).map((slug) => ({ name: `${name}-${slug}`, tenant: slug })) : [{ name }];
   const outfile = resolvePath(opts.cwd, flags.values.out ?? join('dist', 'edge', 'workers.mjs'));
-  const stamp = stampOf(opts);
+  const stamp = configStamp(opts.config);
   const built = await buildEdgeApp({ entry: resolvePath(opts.cwd, entry), target: 'workers', outfile, minify: flags.switches.has('minify'), stamp });
   const assetsDir = flags.values.assets === undefined ? undefined : resolvePath(opts.cwd, flags.values.assets);
   const bundle: ComputeBundle = {
     name,
     code: await readFile(built.outfile, 'utf8'),
     vars: stampVars(stamp),
+    ...(built.triggers.crons.length > 0 ? { crons: built.triggers.crons } : {}),
     ...(assetsDir !== undefined ? { assetsConfig: workerAssetsConfig(edge.config.assets.prefix) } : {}),
     ...(flags.switches.has('workers-dev') ? { workersDev: true } : {}),
   };

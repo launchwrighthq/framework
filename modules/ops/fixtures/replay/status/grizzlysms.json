@@ -1,0 +1,93 @@
+{
+  "supplier": "grizzlysms",
+  "source": "GrizzlySMS client API, GET /stubs/handler_api.php?action=getBalance (https://api.grizzlysms.com/docs/client, Swagger https://api.grizzlysms.com/docs/client/swagger.json); answers built from the documented answer formats, not recorded from a live account",
+  "config": {
+    "apiKey": "grizzly-sekret-0207",
+    "minBalance": 5
+  },
+  "scenarios": {
+    "healthy": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.grizzlysms.com/stubs/handler_api.php?api_key=grizzly-sekret-0207&action=getBalance",
+          "headers": {
+            "accept": "text/plain"
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": "ACCESS_BALANCE:42.50"
+        }
+      }
+    ],
+    "low": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.grizzlysms.com/stubs/handler_api.php?api_key=grizzly-sekret-0207&action=getBalance",
+          "headers": {
+            "accept": "text/plain"
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": "ACCESS_BALANCE:1.20"
+        }
+      }
+    ],
+    "refused": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.grizzlysms.com/stubs/handler_api.php?api_key=grizzly-sekret-0207&action=getBalance",
+          "headers": {
+            "accept": "text/plain"
+          }
+        },
+        "response": {
+          "status": 400,
+          "body": "BAD_KEY"
+        }
+      }
+    ],
+    "broken": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.grizzlysms.com/stubs/handler_api.php?api_key=grizzly-sekret-0207&action=getBalance",
+          "headers": {
+            "accept": "text/plain"
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": "<html>maintenance</html>"
+        }
+      }
+    ],
+    "region": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.grizzlysms.com/stubs/handler_api.php?api_key=grizzly-sekret-0207&action=getBalance",
+          "headers": {
+            "accept": "text/plain"
+          }
+        },
+        "response": {
+          "status": 400,
+          "body": "SERVICE_UNAVAILABLE_REGION"
+        }
+      }
+    ]
+  },
+  "expected": {
+    "healthy": {
+      "balance": {
+        "minor": 4250,
+        "currency": "USD"
+      }
+    }
+  }
+}

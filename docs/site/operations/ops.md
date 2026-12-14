@@ -25,10 +25,11 @@ sources:
   - modules/ops/ts/src/status/index.mts
   - modules/ops/ts/src/provider.mts
   - modules/ops/ts/src/status/services/telegram.mts
+  - modules/ops/ts/src/status/services/sink.mts
   - modules/ops/ts/src/testing/index.mts
 synced:
-  commit: 3918d7d8d
-  hash: sha256:d5cc1615088da3521d98a7d9128611e9029db6c14c2e7fa704fb165958bb9131
+  commit: "741358380"
+  hash: sha256:54ae1384a1bb0cdddf3354e5b45eda5cd3ea8c7528f2947cb944119c9edb948f
 ---
 
 # Ops
@@ -53,9 +54,10 @@ synced:
 
 The `ops` module watches the suppliers of a project. A status probe reads the balance and the
 health of one supplier account. The cost report gives the cost of a month, and each number states
-its basis. The alert relay sends an alert at most once per key per window. The status app posts one
-message to a Telegram chat and edits it on each run. This page watches the suppliers of the
-`podcasts` project: Hetzner for servers, Cloudflare for DNS, Bunny for media and Mailgun for mail.
+its basis. The alert relay sends an alert at most once per key per window. The status app posts
+the supplier board and the alerts of the project to Telegram. This page watches the suppliers of
+the `podcasts` project: Hetzner for servers, Cloudflare for DNS, Bunny for media and Mailgun for
+mail.
 
 ## Adding the Module {#adding-the-module}
 
@@ -97,7 +99,8 @@ A missing key fails `app.boot()` with a `BootError` that names it, for example
 `ops.status.drivers.mailgun.apiKey`. The module has probes for `runpod`, `vast`, `hetzner`,
 `digitalocean`, `contabo`, `aws`, `cloudflare`, `bunny`, `mailgun`, `webshare`, `dataimpulse`,
 `iproyal`, `datadog`, `deepseek`, `elevenlabs`, `gemini`, `hetzner-s3`, `openai`, `openrouter`,
-`redis-cloud` and `fake`.
+`redis-cloud`, `anthropic`, `backblaze`, `capsolver`, `2captcha`, `anticaptcha`, `smspool`,
+`grizzlysms`, `neon`, `resend`, `fal`, `higgsfield`, `textverified`, `voidmob` and `fake`.
 The [module reference](../reference/modules/ops.md) lists the keys of each probe.
 
 ### Giving Credentials {#giving-credentials}
@@ -141,9 +144,11 @@ const checked = await app.get(OPS_MONITOR).check();
 for each result that needs a person. Each result holds `supplier`, `ok`, `balance`, `quota`,
 `detail`, `error` and `alerted`.
 
-A reading that is not ok, or a probe that fails with `ops.status.auth` or `ops.status.billing`,
-raises a `critical` alert with the key `ops.status.<name>`. Any other failure raises a `warning`.
-A supplier that reads ok again clears its key, so its next fault alerts at once. The probes run
+`check()` raises the alert with the key `ops.status.<name>`. A probe that fails with
+`ops.status.auth` or `ops.status.billing`, or a balance below `criticalBelow`, raises a `critical`
+alert. A balance below `warnBelow`, a reading that is not ok, or any other failure raises a
+`warning`. A supplier that reads ok again clears its key, so its next fault alerts at once.
+[Floors and Intervals](status-app.md#floors-and-intervals) shows the two floors. The probes run
 `ops.status.concurrency` at a time (default 4). Each probe has the deadline `ops.status.timeoutMs`
 (default 20000). A probe that runs longer gives `ops.status.timeout`.
 
@@ -206,7 +211,9 @@ app.get(OPS_STATUS).extend('acme', (cfg) => new AcmeStatusProbe(cfg as { apiKey:
 
 `lw ops status` then probes `acme` with the others. A test passes a `FetchLike` that replays a
 recorded answer. [Adding a Driver](../architecture/drivers-contracts.md#adding-a-driver) shows why
-`extend()` runs in `register()`.
+`extend()` runs in `register()`. In the status app, one file with `defineStatusProbe` does the same
+work, and `lw make:status-probe` writes it. See
+[Writing a Probe or a Source](status-app.md#writing-a-probe-or-a-source).
 
 ## Reporting Cost {#reporting-cost}
 
@@ -315,9 +322,11 @@ ops: {
 | Sink | Delivers |
 |---|---|
 | `log` | One `ops alert` line through the kernel logger. `info` logs as `info`, `warning` as `warn` and `critical` as `error`. |
+| `status` | Puts the queue job `ops.status.event` on the queue for the status app. `opsStatusSinkProvider` adds it. See [Alerts from Other Apps](status-app.md#alerts-from-other-apps). |
 | `fake` | Keeps each alert in memory, for tests. |
 
-The `notify` module adds its channels as sinks with
+`clear(key)` tells a sink that the condition is over when the key had a delivered alert. The
+`status` sink then sends a `resolved` event. A project adds a sink of its own with
 `app.get(OPS_ALERT_SINKS).extend(name, factory)`.
 
 With the `db` module, the relay keeps its state in the table `ops_alert_log`, one row per alert
@@ -329,11 +338,14 @@ one replica, add `ops.alert-store.memory` to `kernel.allowLocalDrivers` instead.
 
 ## Posting the Status to Telegram {#posting-the-status-to-telegram}
 
-The status app of `@launchwrighthq/ops/status` runs the probes on a schedule and posts the result to
-a Telegram chat. It needs the `db`, `queue` and `secrets` modules. It calls the Bot API through
-`BotApi` of `@launchwrighthq/telegram/bot-api`, so add `@launchwrighthq/telegram` to the project.
-Without it, each send fails with `ops.status.telegram.missing`.
-Add the provider and the config section `opsStatus`:
+The status app of `@launchwrighthq/ops/status` runs the probes on a schedule and posts one board
+message to a Telegram chat. It runs in an app of its own with its own bot, and it also posts
+uptime, Alertmanager, mail and app alerts. Add it with `lw add app status --template status`.
+[Status App](status-app.md) shows the setup, the commands and the routing.
+
+A project that loads `opsStatusProvider` in its `api` app keeps working. It needs the `db`,
+`queue` and `secrets` modules and `@launchwrighthq/telegram`, and it takes the config section
+`opsStatus`:
 
 ```ts
 import { opsStatusProvider } from '@launchwrighthq/ops/status';
@@ -352,34 +364,37 @@ const app = createApp({
 ```
 
 `botToken.secret` is a key in the secret store. The token never sits in the config, and the app
-reads it at each run. Every error message and log field replaces the token with `[redacted]`.
+reads it at each send. Every error message and log field replaces the token with `[redacted]`.
+`lw doctor` names an app other than the status app that loads `opsStatusProvider`.
 
 The queue job `ops.status_app` runs on `opsStatus.cron` (default `*/5 * * * *`, every 5 minutes in
-UTC). Each run builds one HTML message: the title, one line per supplier (`OK`, `LOW` or `FAIL`)
-and the time. The first run sends the message and stores its id in the table `ops_status_message`.
-Each later run edits that message. When Telegram reports that the message is gone, the run posts a
-new one.
+UTC). Each run probes the accounts whose `intervalMs` passed and edits the board: the title, one
+line per supplier (`OK`, `INFO`, `LOW`, `WARN`, `FAIL` or `WAIT`) with the age of its reading, and
+the time. The first run sends the board and stores its id in the table `ops_status_message`. When
+Telegram reports that the message is gone, the run posts a new one.
 
-A state change sends a separate alert message: a probe goes from ok to fail or back, or a balance
-crosses its threshold in `opsStatus.thresholds`. The run also raises the alert through the alert
-relay with the key `ops.status.change.<supplier>.<probe|balance>.<fail|low|ok>`, so every other sink
-gets it. A second alert for one supplier and state inside `opsStatus.alertWindowMs` is held back.
+A change of level of a probe goes through the event router as one event with the key
+`probe.<supplier>.balance` or `probe.<supplier>.read`. `opsStatus.thresholds` gives the
+`warnBelow` of a supplier that sets none. The router holds back a repeat of the same key and
+severity inside `opsStatus.alertWindowMs`.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `chatId` | required | The chat: a numeric id or `@channelname`. |
+| `chatId` | required | The home chat: a numeric id or `@channelname`. |
 | `botToken.secret` | required | The key of the bot token in the secret store. |
 | `botToken.driver` | the default driver | The secrets driver that holds the token. |
 | `cron` | `*/5 * * * *` | When the job runs. |
 | `title` | `Supplier status` | The first line of the message. |
 | `suppliers` | every probe | The probe names in the message. |
-| `thresholds` | `{}` | A balance floor per supplier, in major units. |
-| `alertWindowMs` | `3600000` | No repeat alert for the same state in this window. |
-| `maxRetryWaitMs` | `30000` | The longest wait for a 429 answer inside one run. |
+| `thresholds` | `{}` | A balance floor per supplier, in major units, used as `warnBelow`. |
+| `alertWindowMs` | `3600000` | No repeat of an event of the same key and severity in this window. |
+| `maxRetryWaitMs` | `30000` | The longest wait for a 429 answer inside one send. |
 
-Boot fails with a `BootError` for a missing `chatId` or `botToken`, a supplier in `suppliers` or
-`thresholds` without a probe, an unknown secrets driver or a bad cron. `lw db schema` reads the
-tables `ops_status_message` and `ops_alert_log`.
+[Module ops](../reference/modules/ops.md) lists the other keys of the status app. Boot fails with
+a `BootError` for a missing `chatId` or `botToken`, a supplier in `suppliers` or `thresholds`
+without a probe, an unknown secrets driver or a bad cron. `lw db schema` reads the tables
+`ops_status_message`, `ops_status_event`, `ops_status_chat`, `ops_status_mute`,
+`ops_status_target` and `ops_alert_log`.
 
 ## Testing {#testing}
 
@@ -398,7 +413,7 @@ describe('supplier monitor', () => {
     await app?.shutdown();
   });
 
-  it('raises one critical alert for a low balance', async () => {
+  it('raises one warning for a low balance', async () => {
     app = createApp({
       providers: [opsProvider],
       config: { ops: { status: { drivers: { fake: {} } }, alerts: { default: 'fake' } } },
@@ -410,13 +425,13 @@ describe('supplier monitor', () => {
 
     const sink = app.get(OPS_ALERT_SINKS).driver('fake') as FakeAlertSink;
     expect(result).toMatchObject({ supplier: 'fake', ok: false, alerted: true });
-    expect(sink.delivered.map((a) => [a.key, a.severity])).toEqual([['ops.status.fake', 'critical']]);
+    expect(sink.delivered.map((a) => [a.key, a.severity])).toEqual([['ops.status.fake', 'warning']]);
   });
 });
 ```
 
-`@launchwrighthq/ops/testing` gives the contract suites `statusContract`, `costContract` and
-`alertsContract`. Every driver passes its suite against the recorded answers of
+`@launchwrighthq/ops/testing` gives the contract suites `statusContract`, `costContract`,
+`alertsContract` and `inboxContract`. Every driver passes its suite against the recorded answers of
 `fixtures/replay/`, so no test calls a supplier. The status app tests run against a fake Bot API on
 PGlite.
 
@@ -427,5 +442,6 @@ See [Joining a Transaction](../architecture/kernel-container.md#joining-a-transa
 
 - [Module ops](../reference/modules/ops.md): the config keys, the env keys and the commands `lw ops status` and `lw ops cost`.
 - [Driver kind status](../reference/drivers/ops-status.md), [cost](../reference/drivers/ops-cost.md) and [alerts](../reference/drivers/ops-alerts.md): the contracts of the three driver kinds.
+- [Status App](status-app.md): the separate app that posts the board, uptime, mail and Alertmanager alerts to Telegram.
 - [Monitoring](monitoring.md): the observability stack that sends its alerts to Telegram.
 - [Deployment](../getting-started/deployment.md): the servers that the Hetzner probe and cost source read.

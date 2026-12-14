@@ -47,6 +47,24 @@ describe('AlertRelay', () => {
     expect(sink.delivered).toHaveLength(2);
   });
 
+  it('passes the clear of a delivered key to the sink resolve', async () => {
+    const { r, sink } = relay();
+    await r.raise({ key: 'k', severity: 'critical', message: 'down' });
+    await r.clear('k');
+    await r.clear('never-raised');
+    expect(sink.resolved).toEqual([{ key: 'k', at: new Date('2026-11-11T12:00:00.000Z') }]);
+  });
+
+  it('keeps the record when the sink resolve fails, so the next clear tries again', async () => {
+    const { r, sink } = relay();
+    await r.raise({ key: 'k', severity: 'critical', message: 'down' });
+    sink.failing = true;
+    await expect(r.clear('k')).rejects.toMatchObject({ code: 'ops.alerts.deliver' });
+    sink.failing = false;
+    await r.clear('k');
+    expect(sink.resolved.map((x) => x.key)).toEqual(['k']);
+  });
+
   it('a failed delivery rejects with ops.alerts.deliver and records nothing', async () => {
     const { r, sink } = relay();
     sink.failing = true;

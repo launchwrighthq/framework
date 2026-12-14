@@ -1,0 +1,92 @@
+{
+  "supplier": "anticaptcha",
+  "source": "Anti-Captcha API, POST /getBalance (https://anti-captcha.com/apidoc/methods/getBalance, errors https://anti-captcha.com/apidoc/errors); answers built from the documented examples, not recorded from a live account",
+  "config": {
+    "apiKey": "anticaptcha-sekret-0205",
+    "minBalance": 5
+  },
+  "scenarios": {
+    "healthy": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.anti-captcha.com/getBalance",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"clientKey\":\"anticaptcha-sekret-0205\"}"
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "errorId": 0,
+            "balance": 42.5
+          }
+        }
+      }
+    ],
+    "low": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.anti-captcha.com/getBalance",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"clientKey\":\"anticaptcha-sekret-0205\"}"
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "errorId": 0,
+            "balance": 1.2
+          }
+        }
+      }
+    ],
+    "refused": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.anti-captcha.com/getBalance",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"clientKey\":\"anticaptcha-sekret-0205\"}"
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "errorId": 1,
+            "errorCode": "ERROR_KEY_DOES_NOT_EXIST",
+            "errorDescription": "Account authorization key not found in the system. Make sure you copied it correctly without spaces or tabulation signs."
+          }
+        }
+      }
+    ],
+    "broken": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.anti-captcha.com/getBalance",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"clientKey\":\"anticaptcha-sekret-0205\"}"
+        },
+        "response": {
+          "status": 200,
+          "body": "<html>maintenance</html>"
+        }
+      }
+    ]
+  },
+  "expected": {
+    "healthy": {
+      "balance": {
+        "minor": 4250,
+        "currency": "USD"
+      }
+    }
+  }
+}

@@ -2,7 +2,17 @@
 import { table } from '@launchwrighthq/db';
 import { integer, text, timestamp } from 'drizzle-orm/pg-core';
 
-export { type SupplierState, statusMessages, statusTables } from './status/schema.mts';
+export {
+  type ChatState,
+  type EventRouting,
+  type SupplierState,
+  statusChats,
+  statusEvents,
+  statusMessages,
+  statusMutes,
+  statusTables,
+  statusTargets,
+} from './status/schema.mts';
 
 /**
  * The repeat state of the alert relay, one row per alert key: the severity and the time of the

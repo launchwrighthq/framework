@@ -16,6 +16,8 @@ import { fileURLToPath } from 'node:url';
 const CODE = /\.(m?[jt]s|[jt]sx|cjs|cts)$/;
 /** Folders that hold no code of the package: installs, builds, and templates for a new project. */
 const SKIP = new Set(['node_modules', 'dist', 'stubs', 'skeleton', 'docs']);
+/** Root folders of app templates: `lw add app --template` copies them into a project, which declares their imports. */
+const ROOT_SKIP = ['templates'];
 
 /** The `packages:` globs of pnpm-workspace.yaml. */
 function workspaceGlobs(root) {
@@ -124,7 +126,7 @@ function moduleOwner(root, file) {
  */
 export function undeclaredImports(root, ts) {
   const dirs = packageDirs(root);
-  const packages = new Set(dirs);
+  const packages = new Set([...dirs, ...ROOT_SKIP.map((name) => join(root, name))]);
   const findings = [];
   for (const dir of dirs) {
     for (const file of codeFiles(dir, packages, dir !== root)) {

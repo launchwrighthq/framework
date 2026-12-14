@@ -36,6 +36,7 @@ import {
   writePackageJson,
 } from '../scaffold.mts';
 import { addApp, addUvMember, presentDefaultApps, writeAppFolder } from '../services/add-app.mts';
+import { addTemplateApp } from '../services/app-template.mts';
 import { appsSource } from '../services/app-check.mts';
 import { catalogueKindSources, KIND_CONTRACTS_DIR, kindContractLines, syncKindContracts } from '../services/kind-contracts.mts';
 import { reportProject } from './check.mts';
@@ -330,6 +331,20 @@ function addHints(fresh: readonly string[], listed: readonly string[]): string[]
   });
 }
 
+/** `lw add app <name>`: from a template with `--template`, else an empty app of `--runtime`. */
+async function addAppRun(ctx: ProjectCommandContext, root: string, appName: string | undefined, opts: Record<string, unknown>, io: Io): Promise<number> {
+  if (appName === undefined) throw new CliError('lw add app needs the app name: lw add app <name> --runtime <runtime>');
+  const manifest = await readPackageJson(root);
+  const project = typeof manifest.name === 'string' ? manifest.name.replace(/^@[^/]+\//, '') : 'app';
+  const path = typeof opts.path === 'string' ? opts.path : undefined;
+  if (typeof opts.template === 'string') {
+    await addTemplateApp(root, { name: appName, template: opts.template, path, project, catalogueRoot: await catalogueRoot(ctx.frameworkRoot), out: io.out });
+    return 0;
+  }
+  await addApp(root, { name: appName, runtime: typeof opts.runtime === 'string' ? opts.runtime : undefined, path, project, out: io.out });
+  return 0;
+}
+
 export function addCommand(ctx: ProjectCommandContext): CommandSpec {
   return {
     name: 'add',
@@ -343,19 +358,14 @@ export function addCommand(ctx: ProjectCommandContext): CommandSpec {
       { flags: '--app <name>', summary: 'add the module to the modules of this app' },
       { flags: '--runtime <runtime>', summary: 'with app: node, python or web' },
       { flags: '--path <path>', summary: 'with app: the app folder (default apps/<name>)' },
+      { flags: '--template <template>', summary: 'with app: write the app from a template, such as status (the status app of ops)' },
       { flags: '--no-install', summary: 'do not run the package install' },
     ],
     async run([name, appName], opts) {
       const io = ctx.io ?? defaultIo();
       const root = await projectRoot(ctx, io);
       if (root === null || name === undefined) return 2;
-      if (name === 'app') {
-        if (appName === undefined) throw new CliError('lw add app needs the app name: lw add app <name> --runtime <runtime>');
-        const manifest = await readPackageJson(root);
-        const project = typeof manifest.name === 'string' ? manifest.name.replace(/^@[^/]+\//, '') : 'app';
-        await addApp(root, { name: appName, runtime: typeof opts.runtime === 'string' ? opts.runtime : undefined, path: typeof opts.path === 'string' ? opts.path : undefined, project, out: io.out });
-        return 0;
-      }
+      if (name === 'app') return addAppRun(ctx, root, appName, opts, io);
       if (appName !== undefined) throw new CliError(`lw add takes one module; ${appName} is extra`);
       const catalogue = await loadCatalogue(await catalogueRoot(ctx.frameworkRoot));
       const modules = resolveModules(catalogue, [name]);

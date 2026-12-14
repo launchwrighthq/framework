@@ -42,6 +42,12 @@ describe('lw monitoring render', () => {
     expect(await readFile(join(r.dir, 'compose.yml'), 'utf8')).toMatch(/^services:/m);
   });
 
+  it('routes every alert to the status app webhook with its bearer token from the store', async () => {
+    const alertmanager = await readFile(join(r.dir, 'alertmanager', 'alertmanager.yml'), 'utf8');
+    expect(alertmanager).toContain('https://status.playground.test/ops/status/alertmanager');
+    expect(r.secrets.map((s) => s.secret)).toContain('STATUS_ALERTMANAGER_TOKEN');
+  });
+
   it('docker compose config accepts the rendered stack', () => {
     const env = { ...process.env, ...Object.fromEntries(r.secrets.map((s) => [s.env, 'x'])) };
     const check = spawnSync('docker', ['compose', '-f', join(r.dir, 'compose.yml'), 'config', '--quiet'], { encoding: 'utf8', env, timeout: 60_000 });

@@ -1,0 +1,27 @@
+Return-Path: <alertmanager@monitor.example.test>
+Received: from monitor.example.test (monitor.example.test [203.0.113.20])
+	by mx.example.test with ESMTPS id 4cK2v1x3Zz9tL
+	for <alerts@alerts.example.test>; Sun, 13 Dec 2026 09:41:07 +0000 (UTC)
+From: Alertmanager <alertmanager@monitor.example.test>
+To: alerts@alerts.example.test
+Subject: =?UTF-8?Q?[FIRING:1]_EndpointDown_api-prod_(critical)_=C3=A9tat?=
+Date: Sun, 13 Dec 2026 09:41:05 +0000
+Message-Id: <1765618865.7311742@monitor.example.test>
+MIME-Version: 1.0
+Content-Type: text/html; charset=UTF-8
+Content-Transfer-Encoding: quoted-printable
+
+<!DOCTYPE html>
+<html><head><meta charset=3D"UTF-8"><title>EndpointDown</title>
+<style>body { font-family: sans-serif; } .alert { color: #c00; }</style>
+</head>
+<body>
+<table width=3D"100%">
+<tr><td class=3D"alert"><strong>[FIRING:1] EndpointDown</strong></td></tr>
+<tr><td>Labels: alertname=3DEndpointDown, instance=3Dhttps://api.example.test/health, severity=3Dcritical</td></tr>
+<tr><td>Summary: api-prod does not answer &amp; returns 502 for 5 minutes</td></tr>
+<tr><td><a href=3D"https://vmalert.example.test/vmalert/alert?group_id=3D7&amp;alert_id=3D42">Source</a> |
+<a href=3D"https://alertmanager.example.test/#/alerts?receiver=3Demail">https://alertmanager.example.test/#/alerts?receiver=3Demail</a></td></tr>
+</table>
+<p>Sent by Alertmanager</p>
+</body></html>

@@ -1,0 +1,10 @@
+{
+  "name": "@__NAME__/__APP__",
+  "version": "__VERSION__",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --import tsx src/main.mts",
+    "typecheck": "tsc --noEmit -p ."
+  }
+}

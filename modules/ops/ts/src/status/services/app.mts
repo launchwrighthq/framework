@@ -1,19 +1,20 @@
-// The status app: one Telegram status message per chat, edited in place, and
-// one alert message per state change.
+// The status app: one board message per chat, edited in place, and one event per level change of
+// a probe, sent through the event router.
 import { LaunchwrightError, type Logger, messageOf, systemClock } from '@launchwrighthq/kernel';
-import type { Severity } from '../../drivers/alerts/contract.mts';
+import type { ProbeFloors } from '../../services/levels.mts';
 import type { StatusMonitor, StatusResult } from '../../services/monitor.mts';
-import type { AlertRelay } from '../../services/relay.mts';
 import type { OpsStatusConfig } from '../config.mts';
-import type { SupplierState } from '../schema.mts';
-import { alertText, changeKey, changes, renderAlert, renderStatus, type StateChange, stateOf } from './message.mts';
+import type { RouteResult, StatusEvent, StatusEventSink } from './event.mts';
+import { type BoardRow, boardMark, renderStatus } from './message.mts';
+import { nextState, type ProbeState, probeEvents, storedState } from './states.mts';
 import type { StatusRecord, StatusStore } from './store.mts';
 import { type BotApiOptions, isMessageGone, isNotModified, TelegramBotApi } from './telegram.mts';
 
 export interface StatusAppDeps {
   config: OpsStatusConfig;
   monitor: StatusMonitor;
-  relay: AlertRelay;
+  /** Where the probe events go. The provider passes OPS_STATUS_ROUTER; a test passes a fake. */
+  router: StatusEventSink;
   store: StatusStore;
   /** Reads the bot token from the secrets store at each run, so a rotated token needs no restart. */
   token: () => Promise<string>;
@@ -25,25 +26,30 @@ export interface StatusAppDeps {
 
 /** What one run did. */
 export interface StatusRun {
-  /** The status message that the next run edits. */
-  messageId: number;
-  /** `posted` (first run), `edited`, `reposted` (the old message was gone) or `unchanged` (same text). */
-  action: 'posted' | 'edited' | 'reposted' | 'unchanged';
+  /** `posted` (first run), `edited`, `reposted` (the old message was gone), `unchanged` (same text), or `busy` (another run holds the claim). */
+  action: 'posted' | 'edited' | 'reposted' | 'unchanged' | 'busy';
+  /** The board message that the next run edits. Null when the run was `busy`. */
+  messageId: number | null;
+  /** The probes that ran: the ones whose interval passed, or every probe for a sweep. */
   results: StatusResult[];
-  /** The changes that sent an alert. */
-  alerted: StateChange[];
-  /** The changes held back, because the same alert went out inside `alertWindowMs`. */
-  held: StateChange[];
+  /** The events of the level changes, in probe order. */
+  events: StatusEvent[];
+  /** What the router did with each event. */
+  routed: RouteResult[];
 }
 
-const SEVERITY: Record<StateChange['to'], Severity> = { fail: 'critical', low: 'warning', ok: 'info' };
+/** The claim key of a run in the `alerts` column of the home chat row. */
+export const RUN_CLAIM = 'claim.run';
+/** A run that stops without a release frees its claim after this time. */
+export const RUN_CLAIM_MS = 600_000;
+
+const BUSY: StatusRun = { action: 'busy', messageId: null, results: [], events: [], routed: [] };
 
 /**
- * The status app. run() probes the suppliers, posts the status message to the chat on the first
- * run and edits that message on each later run. When the message is gone, it posts a new one.
- * Each state change (a probe goes from ok to fail or back, a balance crosses its threshold) sends
- * one alert message and raises the alert through the `ops` alert relay, at most once per supplier
- * and state per `alertWindowMs`.
+ * The status app. run() probes each account whose interval passed, edits the board in the home
+ * chat (or posts it on the first run, or again when the message is gone), and sends one event
+ * per level change through the router. sweep() does the same for every account now. One run at
+ * a time holds a claim in the database, so two replicas never probe or send twice.
  */
 export class StatusApp {
   private readonly now: () => Date;
@@ -52,88 +58,144 @@ export class StatusApp {
     this.now = deps.now ?? systemClock.date;
   }
 
-  async run(): Promise<StatusRun> {
+  /** The scheduled run: probes the accounts whose interval passed. */
+  run(): Promise<StatusRun> {
+    return this.claimed(false);
+  }
+
+  /** Probes every account now, past its interval. A sweep while a run holds the claim is `busy`. */
+  sweep(): Promise<StatusRun> {
+    return this.claimed(true);
+  }
+
+  /** Posts the board from the last readings to `chatId` as a new message, and gives its id. */
+  async board(chatId: string | number): Promise<number> {
+    const { config: cfg, store } = this.deps;
+    const states = this.statesOf(await store.load(cfg.chatId));
+    return (await this.api()).sendMessage(String(chatId), renderStatus(cfg.title, this.rows(states), this.now()));
+  }
+
+  private async claimed(sweep: boolean): Promise<StatusRun> {
+    const { config: cfg, store, log } = this.deps;
+    const at = this.now().getTime();
+    const until = at + RUN_CLAIM_MS;
+    if (!(await store.claim(cfg.chatId, RUN_CLAIM, at, until))) {
+      log.info('ops.status.busy', { chatId: cfg.chatId, sweep });
+      return BUSY;
+    }
+    try {
+      return await this.cycle(sweep);
+    } finally {
+      await store.release(cfg.chatId, RUN_CLAIM, until);
+    }
+  }
+
+  private async cycle(sweep: boolean): Promise<StatusRun> {
     const { config: cfg, monitor, store, log } = this.deps;
     const now = this.now();
-    const api = new TelegramBotApi(await this.deps.token(), { ...this.deps.api, maxRetryWaitMs: cfg.maxRetryWaitMs });
-    const results = await monitor.read(cfg.suppliers ?? monitor.names());
+    const at = now.getTime();
     const before: StatusRecord = (await store.load(cfg.chatId)) ?? { chatId: cfg.chatId, messageId: null, states: {}, alerts: {} };
-    const states: Record<string, SupplierState> = Object.fromEntries(
-      results.map((r) => [r.supplier, stateOf(r, cfg.thresholds[r.supplier], before.states[r.supplier])]),
-    );
-    const text = renderStatus(cfg.title, results, states, cfg.thresholds, now);
+    const prev = this.statesOf(before);
+    const names = this.names();
+    const lastReadAt = Object.fromEntries(names.map((n) => [n, prev[n]?.lastReadAt]));
+    const due = sweep ? names : monitor.due(names, lastReadAt, at);
+    const results = due.length > 0 ? await monitor.read(due) : [];
 
-    let messageId: number;
-    let action: StatusRun['action'];
-    if (before.messageId === null) {
-      messageId = await api.sendMessage(cfg.chatId, text);
-      action = 'posted';
-    } else {
-      messageId = before.messageId;
-      try {
-        await api.editMessageText(cfg.chatId, messageId, text);
-        action = 'edited';
-      } catch (err) {
-        if (isNotModified(err)) {
-          action = 'unchanged';
-        } else if (isMessageGone(err)) {
-          messageId = await api.sendMessage(cfg.chatId, text);
-          action = 'reposted';
-        } else {
-          throw err;
-        }
-      }
+    const next: Record<string, ProbeState> = {};
+    for (const n of names) if (prev[n]) next[n] = prev[n];
+    const events: StatusEvent[] = [];
+    for (const r of results) {
+      const floors = this.floors(r.supplier);
+      const state = nextState(r, floors, prev[r.supplier], at);
+      events.push(...probeEvents(r.supplier, prev[r.supplier], state, floors));
+      next[r.supplier] = state;
     }
 
-    const window = cfg.alertWindowMs;
-    const alerts = Object.fromEntries(Object.entries(before.alerts).filter(([, at]) => now.getTime() - at < window));
-    const saved = { ...states };
-    const alerted: StateChange[] = [];
-    const held: StateChange[] = [];
-    const failures: string[] = [];
-    for (const change of changes(before.states, states)) {
-      const key = changeKey(change);
-      const last = alerts[key];
-      if (last !== undefined && now.getTime() - last < window) {
-        held.push(change);
-        continue;
-      }
-      const threshold = cfg.thresholds[change.supplier];
-      const alert = alertText(change, results.find((r) => r.supplier === change.supplier), threshold);
-      try {
-        await api.sendMessage(cfg.chatId, renderAlert(alert));
-      } catch (err) {
-        // Keeps the old state of this part, so the next run sees the change and tries again.
-        const old = before.states[change.supplier] ?? { ok: true, low: false };
-        const part = change.kind === 'probe' ? { ok: old.ok } : { low: old.low };
-        saved[change.supplier] = { ...(saved[change.supplier] as SupplierState), ...part };
-        failures.push(`${key}: ${messageOf(err)}`);
-        continue;
-      }
-      alerts[key] = now.getTime();
-      alerted.push(change);
-      try {
-        await this.deps.relay.raise({ key: `ops.status.change.${key}`, severity: SEVERITY[change.to], message: `${alert.mark} ${alert.text}` });
-      } catch (err) {
-        failures.push(`relay ${key}: ${messageOf(err)}`);
-      }
-    }
-
-    await store.save({ chatId: cfg.chatId, messageId, states: saved, alerts });
+    const { messageId, action } = await this.publish(before.messageId, renderStatus(cfg.title, this.rows(next), now));
+    const { routed, saved, failure } = await this.route(events, prev, next);
+    const claims = Object.fromEntries(Object.entries(before.alerts).filter(([k]) => k.startsWith('claim.')));
+    await store.save({ chatId: cfg.chatId, messageId, states: saved, alerts: claims });
     log.info('ops.status.run', {
       chatId: cfg.chatId,
       messageId,
       action,
-      suppliers: results.length,
-      failing: results.filter((r) => !r.ok).map((r) => r.supplier),
-      alerted: alerted.map(changeKey),
-      held: held.map(changeKey),
+      sweep,
+      probed: results.map((r) => r.supplier),
+      attention: names.filter((n) => boardMark(next[n]) !== 'OK'),
+      events: events.map((e) => `${e.key} ${e.state} ${e.severity}`),
     });
-    if (failures.length > 0) {
-      throw new LaunchwrightError('ops.status.alert', `status app: ${failures.length} alert(s) not delivered: ${failures.join('; ')}`, {
-        context: { chatId: cfg.chatId, failures },
+    if (failure !== undefined) {
+      throw new LaunchwrightError('ops.status.route', `status app: ${events.length} probe event(s) not routed: ${messageOf(failure)}`, {
+        cause: failure,
+        context: { chatId: cfg.chatId, keys: events.map((e) => e.key) },
       });
     }
-    return { messageId, action, results, alerted, held };
+    return { messageId, action, results, events, routed };
+  }
+
+  /**
+   * Sends the events through the router. When the router fails, each probe with an event keeps
+   * its earlier state, so the next run reads it again and sends the change again.
+   */
+  private async route(
+    events: StatusEvent[],
+    prev: Record<string, ProbeState | undefined>,
+    next: Record<string, ProbeState>,
+  ): Promise<{ routed: RouteResult[]; saved: Record<string, ProbeState>; failure?: unknown }> {
+    if (events.length === 0) return { routed: [], saved: next };
+    try {
+      return { routed: await this.deps.router.routeMany(events), saved: next };
+    } catch (failure) {
+      const changed = new Set(events.map((e) => e.labels?.probe));
+      const saved: Record<string, ProbeState> = {};
+      for (const [name, state] of Object.entries(next)) {
+        const kept = changed.has(name) ? prev[name] : state;
+        if (kept !== undefined) saved[name] = kept;
+      }
+      return { routed: [], saved, failure };
+    }
+  }
+
+  /** Edits the board message, or posts it when there is none or it is gone. */
+  private async publish(messageId: number | null, text: string): Promise<{ messageId: number; action: StatusRun['action'] }> {
+    const { chatId } = this.deps.config;
+    const api = await this.api();
+    if (messageId === null) return { messageId: await api.sendMessage(chatId, text), action: 'posted' };
+    try {
+      await api.editMessageText(chatId, messageId, text);
+      return { messageId, action: 'edited' };
+    } catch (err) {
+      if (isNotModified(err)) return { messageId, action: 'unchanged' };
+      if (isMessageGone(err)) return { messageId: await api.sendMessage(chatId, text), action: 'reposted' };
+      throw err;
+    }
+  }
+
+  private async api(): Promise<TelegramBotApi> {
+    return new TelegramBotApi(await this.deps.token(), { ...this.deps.api, maxRetryWaitMs: this.deps.config.maxRetryWaitMs });
+  }
+
+  /** The probes on the board: `opsStatus.suppliers`, else every configured probe. */
+  private names(): string[] {
+    return this.deps.config.suppliers ?? this.deps.monitor.names();
+  }
+
+  /** The floors of a probe. `opsStatus.thresholds` gives `warnBelow` when the probe sets none. */
+  private floors(name: string): ProbeFloors {
+    const plan = this.deps.monitor.plan(name);
+    const warnBelow = plan.warnBelow ?? this.deps.config.thresholds[name];
+    return {
+      ...(warnBelow === undefined ? {} : { warnBelow }),
+      ...(plan.criticalBelow === undefined ? {} : { criticalBelow: plan.criticalBelow }),
+      ownFloor: plan.ownFloor,
+    };
+  }
+
+  private statesOf(record: StatusRecord | undefined): Record<string, ProbeState | undefined> {
+    return Object.fromEntries(Object.entries(record?.states ?? {}).map(([n, s]) => [n, storedState(s)]));
+  }
+
+  private rows(states: Record<string, ProbeState | undefined>): BoardRow[] {
+    return this.names().map((name) => ({ name, state: states[name], floors: this.floors(name) }));
   }
 }

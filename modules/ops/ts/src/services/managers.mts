@@ -1,6 +1,6 @@
 import { DB } from '@launchwrighthq/db';
 import { type Container, type DriverFactory, LaunchwrightError, LOGGER, Manager, type ManagerConfig } from '@launchwrighthq/kernel';
-import type { StatusAccount } from '../config.mts';
+import { DEFAULT_PROBE_PLAN, type ProbePlan, type StatusAccount, splitProbeConfig } from '../config.mts';
 import type { AlertSink } from '../drivers/alerts/contract.mts';
 import { FakeAlertSink } from '../drivers/alerts/fake.mts';
 import { LogAlertSink } from '../drivers/alerts/log.mts';
@@ -15,6 +15,13 @@ import { RunpodCostSource } from '../drivers/cost/runpod.mts';
 import { StaticCostSource } from '../drivers/cost/static.mts';
 import { VastCostSource } from '../drivers/cost/vast.mts';
 import { DeferredAwsStatusProbe } from './aws-status-deferred.mts';
+import { TwocaptchaStatusProbe } from '../drivers/status/2captcha.mts';
+import { AnthropicStatusProbe } from '../drivers/status/anthropic.mts';
+import { AnticaptchaStatusProbe } from '../drivers/status/anticaptcha.mts';
+import { BackblazeStatusProbe } from '../drivers/status/backblaze.mts';
+import { CapsolverStatusProbe } from '../drivers/status/capsolver.mts';
+import { GrizzlysmsStatusProbe } from '../drivers/status/grizzlysms.mts';
+import { SmspoolStatusProbe } from '../drivers/status/smspool.mts';
 import { BunnyStatusProbe } from '../drivers/status/bunny.mts';
 import { CloudflareStatusProbe } from '../drivers/status/cloudflare.mts';
 import { ContaboStatusProbe } from '../drivers/status/contabo.mts';
@@ -36,6 +43,12 @@ import { RedisCloudStatusProbe } from '../drivers/status/redis-cloud.mts';
 import { RunpodStatusProbe } from '../drivers/status/runpod.mts';
 import { VastStatusProbe } from '../drivers/status/vast.mts';
 import { WebshareStatusProbe } from '../drivers/status/webshare.mts';
+import { FalStatusProbe } from '../drivers/status/fal.mts';
+import { HiggsfieldStatusProbe } from '../drivers/status/higgsfield.mts';
+import { NeonStatusProbe } from '../drivers/status/neon.mts';
+import { ResendStatusProbe } from '../drivers/status/resend.mts';
+import { TextverifiedStatusProbe } from '../drivers/status/textverified.mts';
+import { VoidmobStatusProbe } from '../drivers/status/voidmob.mts';
 
 type Cfg = Record<string, unknown>;
 
@@ -46,14 +59,22 @@ type Cfg = Record<string, unknown>;
 export class StatusManager extends Manager<StatusProbe> {
   protected readonly kind = 'ops.status';
   private readonly accountNames: string[] = [];
+  /** The floors and the interval of each configured probe, read by the status app. */
+  private readonly plans: Record<string, ProbePlan>;
 
   constructor(config: ManagerConfig & { accounts?: StatusAccount[] }, container: Container) {
     const accounts = config.accounts ?? [];
-    const drivers: Record<string, Cfg> = { ...config.drivers };
-    for (const a of accounts) {
-      drivers[accountName(a)] = Object.fromEntries(Object.entries(a).filter(([k]) => k !== 'driver' && k !== 'label'));
-    }
+    const drivers: Record<string, Cfg> = {};
+    const plans: Record<string, ProbePlan> = {};
+    const add = (name: string, cfg: Cfg): void => {
+      const split = splitProbeConfig(cfg);
+      drivers[name] = split.driver;
+      plans[name] = split.plan;
+    };
+    for (const [name, cfg] of Object.entries(config.drivers ?? {})) add(name, cfg);
+    for (const a of accounts) add(accountName(a), Object.fromEntries(Object.entries(a).filter(([k]) => k !== 'driver' && k !== 'label')));
     super({ default: config.default, drivers }, container);
+    this.plans = plans;
     for (const a of accounts) {
       const name = accountName(a);
       if (this.accountNames.includes(name)) {
@@ -81,6 +102,13 @@ export class StatusManager extends Manager<StatusProbe> {
     hetzner: (cfg: Cfg) => new HetznerStatusProbe(cfg),
     digitalocean: (cfg: Cfg) => new DigitaloceanStatusProbe(cfg),
     contabo: (cfg: Cfg) => new ContaboStatusProbe(cfg),
+    anthropic: (cfg: Cfg) => new AnthropicStatusProbe(cfg),
+    backblaze: (cfg: Cfg) => new BackblazeStatusProbe(cfg),
+    capsolver: (cfg: Cfg) => new CapsolverStatusProbe(cfg),
+    '2captcha': (cfg: Cfg) => new TwocaptchaStatusProbe(cfg),
+    anticaptcha: (cfg: Cfg) => new AnticaptchaStatusProbe(cfg),
+    smspool: (cfg: Cfg) => new SmspoolStatusProbe(cfg),
+    grizzlysms: (cfg: Cfg) => new GrizzlysmsStatusProbe(cfg),
     aws: (cfg: Cfg) => new DeferredAwsStatusProbe(cfg),
     cloudflare: (cfg: Cfg) => new CloudflareStatusProbe(cfg),
     bunny: (cfg: Cfg) => new BunnyStatusProbe(cfg),
@@ -96,12 +124,23 @@ export class StatusManager extends Manager<StatusProbe> {
     openai: (cfg: Cfg) => new OpenaiStatusProbe(cfg),
     openrouter: (cfg: Cfg) => new OpenrouterStatusProbe(cfg),
     'redis-cloud': (cfg: Cfg) => new RedisCloudStatusProbe(cfg),
+    neon: (cfg: Cfg) => new NeonStatusProbe(cfg),
+    resend: (cfg: Cfg) => new ResendStatusProbe(cfg),
+    fal: (cfg: Cfg) => new FalStatusProbe(cfg),
+    higgsfield: (cfg: Cfg) => new HiggsfieldStatusProbe(cfg),
+    textverified: (cfg: Cfg) => new TextverifiedStatusProbe(cfg),
+    voidmob: (cfg: Cfg) => new VoidmobStatusProbe(cfg),
     fake: (cfg: Cfg) => new FakeStatusProbe(cfg),
   };
 
   /** The names under `ops.status.drivers` and the account names, sorted. */
   configured(): string[] {
     return Object.keys(this.config.drivers ?? {}).sort();
+  }
+
+  /** The floors and the interval of a probe. A probe with no config gets the default plan. */
+  plan(name: string): ProbePlan {
+    return this.plans[name] ?? DEFAULT_PROBE_PLAN;
   }
 
   /** The account names `<driver>/<label>` of `ops.status.accounts`. */
@@ -146,7 +185,7 @@ export class CostManager extends Manager<CostSource> {
   }
 }
 
-/** The alert sinks: `log` (the kernel logger, the default) and `fake`. The `notify` module adds its channels with extend(). */
+/** The alert sinks: `log` (the kernel logger, the default) and `fake`. `opsStatusSinkProvider` adds `status` with extend(). */
 export class AlertSinkManager extends Manager<AlertSink> {
   protected readonly kind = 'ops.alerts';
   protected readonly drivers = {

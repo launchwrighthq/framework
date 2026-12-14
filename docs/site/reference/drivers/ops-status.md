@@ -31,8 +31,13 @@ A driver names the capabilities that it gives. Code checks one with `driver.supp
 
 | Driver | Language | What it does |
 |---|---|---|
+| `2captcha` | TS | 2Captcha, driver name `2captcha`: `POST /getBalance` of API v2 answers the account balance in USD. |
+| `anthropic` | TS | Anthropic: `GET /models` proves `apiKey`. |
+| `anticaptcha` | TS | Anti-Captcha: `POST /getBalance` answers the account balance in USD. |
 | `aws` | TS | AWS: the month-to-date unblended cost from Cost Explorer (`GetCostAndUsage`). |
+| `backblaze` | TS | Backblaze B2: `b2_authorize_account` with HTTP basic auth of `keyId:applicationKey`. |
 | `bunny` | TS | Bunny: `GET /billing`. |
+| `capsolver` | TS | CapSolver: `POST /getBalance` answers the account balance in USD. |
 | `cloudflare` | TS | Cloudflare: verify the token, then read the account's subscriptions when `accountId` is set. |
 | `contabo` | TS | Contabo: a token login, then `GET /compute/instances`. |
 | `datadog` | TS | Datadog: `GET /api/v1/validate` with header `DD-API-KEY`. |
@@ -41,16 +46,24 @@ A driver names the capabilities that it gives. Code checks one with `driver.supp
 | `digitalocean` | TS | DigitalOcean: `GET /account`, then `GET /customers/my/balance`. |
 | `elevenlabs` | TS | ElevenLabs: `GET /user/subscription` with header `xi-api-key`. |
 | `fake` | TS | A probe that answers from memory. |
-| `gemini` | TS | Gemini API: `GET /models` with the key in the query proves the key. |
+| `fal` | TS | fal: `GET /account/billing?expand=credits` with header `Authorization: Key <key>`. |
+| `gemini` | TS | Gemini API: `GET /models` with the key in the `x-goog-api-key` header proves the key. |
+| `grizzlysms` | TS | GrizzlySMS: `action=getBalance` of its SMS-Activate protocol answers `ACCESS_BALANCE:<amount>` as text. |
 | `hetzner` | TS | Hetzner Cloud: `GET /servers`, every page. |
 | `hetzner-s3` | TS | Hetzner Object Storage: a SigV4-signed `ListBuckets` (`GET /`). |
+| `higgsfield` | TS | Higgsfield: `POST /estimate/<model path>` with header `Authorization: Key <id>:<secret>`. |
 | `iproyal` | TS | IPRoyal: `GET /v1/reseller/balance` answers the account balance in USD as a bare JSON number. |
 | `mailgun` | TS | Mailgun: `GET /v3/domains`. |
+| `neon` | TS | Neon: `GET /projects` proves the key, then `GET /projects/{id}` reads the use of the current consumption period against `settings.quota` of each project. |
 | `openai` | TS | OpenAI: `GET /models` proves the key. |
 | `openrouter` | TS | OpenRouter: `GET /key` proves the key. |
 | `redis-cloud` | TS | Redis Cloud: `GET /subscriptions` (Pro) proves both keys, `GET /fixed/subscriptions` adds the Essentials ones, and `GET /payment-methods` gives the card expiry. |
+| `resend` | TS | Resend: `GET /domains`. |
 | `runpod` | TS | RunPod: `myself { clientBalance currentSpendPerHr }` over GraphQL. |
+| `smspool` | TS | SMSPool: `POST /request/balance` answers the account balance in USD. |
+| `textverified` | TS | TextVerified: `POST /auth` with headers `X-API-USERNAME` and `X-API-KEY` gives a short-lived bearer token, then `GET /account/me` gives `currentBalance`. |
 | `vast` | TS | vast.ai: `GET /users/current/`. |
+| `voidmob` | TS | VoidMob: `GET /me`. |
 | `webshare` | TS | Webshare: `GET /profile/` proves the key, then `GET /subscription/` gives the bandwidth allowance. |
 
 ## Pick and configure a driver {#pick-and-configure-a-driver}

@@ -1,0 +1,112 @@
+{
+  "supplier": "2captcha",
+  "source": "2Captcha API v2, POST /getBalance (https://2captcha.com/api-docs/get-balance, errors https://2captcha.com/api-docs/error-codes); answers built from the documented examples, not recorded from a live account",
+  "config": {
+    "apiKey": "twocaptcha-sekret-0204",
+    "minBalance": 5
+  },
+  "scenarios": {
+    "healthy": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.2captcha.com/getBalance",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"clientKey\":\"twocaptcha-sekret-0204\"}"
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "errorId": 0,
+            "balance": 42.5
+          }
+        }
+      }
+    ],
+    "low": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.2captcha.com/getBalance",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"clientKey\":\"twocaptcha-sekret-0204\"}"
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "errorId": 0,
+            "balance": 1.2
+          }
+        }
+      }
+    ],
+    "refused": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.2captcha.com/getBalance",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"clientKey\":\"twocaptcha-sekret-0204\"}"
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "errorId": 1,
+            "errorCode": "ERROR_KEY_DOES_NOT_EXIST",
+            "errorDescription": "Your API key is incorrect. Make sure you set the key correctly and copied it from the dashboard in Customer or Developer mode"
+          }
+        }
+      }
+    ],
+    "broken": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.2captcha.com/getBalance",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"clientKey\":\"twocaptcha-sekret-0204\"}"
+        },
+        "response": {
+          "status": 200,
+          "body": "<html>maintenance</html>"
+        }
+      }
+    ],
+    "noMethod": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://api.2captcha.com/getBalance",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"clientKey\":\"twocaptcha-sekret-0204\"}"
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "errorId": 14,
+            "errorCode": "ERROR_NO_SUCH_METHOD",
+            "errorDescription": "Request made to API with a method that does not exist"
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "healthy": {
+      "balance": {
+        "minor": 4250,
+        "currency": "USD"
+      }
+    }
+  }
+}

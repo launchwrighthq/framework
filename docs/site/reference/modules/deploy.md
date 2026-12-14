@@ -64,20 +64,20 @@ Deploy targets (compose over SSH, AWS, DigitalOcean droplets and App Platform), 
 
 | Name | Type | Required | Secret | Apps | Summary |
 |---|---|---|---|---|---|
-| `AWS_ACCESS_KEY_ID` | string | no | yes | api | AWS access key id; empty uses the default AWS credential chain |
-| `AWS_REGION` | string | no | no | api | AWS region of the AWS drivers, for example eu-central-1 |
-| `AWS_SECRET_ACCESS_KEY` | string | no | yes | api | AWS secret access key; empty uses the default AWS credential chain |
-| `CONTABO_API_PASSWORD` | string | no | yes | api | Contabo API password |
-| `CONTABO_API_USER` | string | no | no | api | Contabo API user name |
-| `CONTABO_CLIENT_ID` | string | no | no | api | Contabo API client id |
-| `CONTABO_CLIENT_SECRET` | string | no | yes | api | Contabo API client secret |
+| `AWS_ACCESS_KEY_ID` | string | no | yes | api, status | AWS access key id; empty uses the default AWS credential chain |
+| `AWS_REGION` | string | no | no | api, status | AWS region of the AWS drivers, for example eu-central-1 |
+| `AWS_SECRET_ACCESS_KEY` | string | no | yes | api, status | AWS secret access key; empty uses the default AWS credential chain |
+| `CONTABO_API_PASSWORD` | string | no | yes | api, status | Contabo API password |
+| `CONTABO_API_USER` | string | no | no | api, status | Contabo API user name |
+| `CONTABO_CLIENT_ID` | string | no | no | api, status | Contabo API client id |
+| `CONTABO_CLIENT_SECRET` | string | no | yes | api, status | Contabo API client secret |
 | `DEPLOY_HOST_KEYS` | string | no | no | none | known_hosts lines of the deploy nodes; lw deploy checks each node host key against them |
 | `DEPLOY_SSH_KEY` | string | no | yes | none | SSH private key of the compose-ssh target; lw deploy reads it, no app gets it |
-| `DIGITALOCEAN_TOKEN` | string | no | yes | api | DigitalOcean API token (deploy and ops drivers) |
+| `DIGITALOCEAN_TOKEN` | string | no | yes | api, status | DigitalOcean API token (deploy and ops drivers) |
 | `GHCR_READ_TOKEN` | string | no | yes | none | GitHub token with read:packages that the prepare step gives each node for pulls |
 | `GHCR_TOKEN` | string | no | yes | none | GitHub token with write:packages for the ghcr login of the images step |
 | `GHCR_USER` | string | no | no | none | GitHub user of the ghcr registry login of the images step |
-| `HETZNER_API_TOKEN` | string | no | yes | api | Hetzner Cloud API token (deploy server and ops drivers) |
+| `HETZNER_API_TOKEN` | string | no | yes | api, status | Hetzner Cloud API token (deploy server and ops drivers) |
 | `TAILSCALE_AUTHKEY` | string | no | yes | none | Tailscale auth key that the network step joins the tailnet with |
 
 ## Commands {#commands}

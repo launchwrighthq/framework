@@ -161,6 +161,46 @@ describe('lw env check master drift', () => {
   });
 });
 
+describe('lw env template and check with env.files', () => {
+  const STATUS_KEY = '[keys.STATUS_TOKEN]\ntype = "string"\nsecret = true\nblock = "Status"\napps = ["status"]\nsummary = "Status token"\n';
+  const config = { env: { files: ['env.toml', 'apps/status/env.toml', 'apps/missing/env.toml'] } };
+
+  /** The test project with `apps/status/env.toml`, which `config` lists in `env.files`. */
+  function appProject(): string {
+    const dir = project();
+    mkdirSync(join(dir, 'apps', 'status'), { recursive: true });
+    writeFileSync(join(dir, 'apps', 'status', 'env.toml'), STATUS_KEY);
+    return dir;
+  }
+
+  it('template with no FILE merges the files of env.files that exist', async () => {
+    const dir = appProject();
+    const r = await runIn(['template'], dir, { config });
+    expect(r.code).toBe(0);
+    expect(r.out.slice(-3)).toEqual(['# Status', '# Status token', 'STATUS_TOKEN=']);
+    expect((await runIn(['template'], dir)).out).not.toContain('STATUS_TOKEN=');
+  });
+
+  it('check of the project root reads the files of env.files, and another DIR reads its own env.toml', async () => {
+    const dir = appProject();
+    expect((await runIn(['template', '--write'], dir, { config })).code).toBe(0);
+    const master = readFileSync(join(dir, '.env.example'), 'utf8');
+    expect(master).toContain('STATUS_TOKEN=');
+    expect(await runIn(['check'], dir, { ...NO_PROJECT_FILES, config })).toMatchObject({ code: 0, out: [] });
+    const line = master.split('\n').indexOf('# Status') + 1;
+    expect(await runIn(['check'], dir, NO_PROJECT_FILES)).toEqual({
+      code: 1,
+      out: [`${join(dir, '.env.example')}:${line} env.master.drift lw env template writes the end of the file here, the file holds "# Status"; run lw env template --write`],
+      err: [],
+      all: expect.any(String),
+    });
+    const other = mkdtempSync(join(tmpdir(), 'lw-env-other-'));
+    writeFileSync(join(other, 'env.toml'), REGISTRY);
+    expect((await runIn(['template', '--write'], other)).code).toBe(0);
+    expect(await runIn(['check', other], dir, { ...NO_PROJECT_FILES, config })).toMatchObject({ code: 0, out: [] });
+  });
+});
+
 /** The test env.toml with an operator key, a key of scope both, and the deploy environments production and eu-west. */
 function operatorProject(files: Record<string, string> = {}): string {
   const operator = '\n[keys.GHCR_TOKEN]\ntype = "string"\nsecret = true\nblock = "Registry"\nscope = "operator"\nsummary = "Registry token"\n';

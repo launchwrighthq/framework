@@ -1931,6 +1931,9 @@ importers:
       '@launchwrighthq/db':
         specifier: workspace:*
         version: link:../../db/ts
+      '@launchwrighthq/edge':
+        specifier: workspace:*
+        version: link:../../edge/ts
       '@launchwrighthq/http':
         specifier: workspace:*
         version: link:../../http/ts
@@ -1946,13 +1949,25 @@ importers:
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@electric-sql/pglite@0.5.16)(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
+      postal-mime:
+        specifier: ^4.2.1
+        version: 4.2.1
     devDependencies:
+      '@launchwrighthq/deploy':
+        specifier: workspace:*
+        version: link:../../deploy/ts
       '@launchwrighthq/gpu':
         specifier: workspace:*
         version: link:../../gpu/ts
+      '@launchwrighthq/observe':
+        specifier: workspace:*
+        version: link:../../observe/ts
       '@launchwrighthq/telegram':
         specifier: workspace:*
         version: link:../../telegram/ts
+      '@launchwrighthq/webhooks':
+        specifier: workspace:*
+        version: link:../../webhooks/ts
       '@types/node':
         specifier: ^22.19.0
         version: 22.20.5
@@ -3465,6 +3480,52 @@ importers:
       vite:
         specifier: ^8.4.1
         version: 8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)
+
+  playground/apps/status:
+    dependencies:
+      '@launchwrighthq/cache':
+        specifier: workspace:*
+        version: link:../../../modules/cache/ts
+      '@launchwrighthq/db':
+        specifier: workspace:*
+        version: link:../../../modules/db/ts
+      '@launchwrighthq/http':
+        specifier: workspace:*
+        version: link:../../../modules/http/ts
+      '@launchwrighthq/i18n':
+        specifier: workspace:*
+        version: link:../../../modules/i18n/ts
+      '@launchwrighthq/kernel':
+        specifier: workspace:*
+        version: link:../../../modules/kernel/ts
+      '@launchwrighthq/observe':
+        specifier: workspace:*
+        version: link:../../../modules/observe/ts
+      '@launchwrighthq/ops':
+        specifier: workspace:*
+        version: link:../../../modules/ops/ts
+      '@launchwrighthq/queue':
+        specifier: workspace:*
+        version: link:../../../modules/queue/ts
+      '@launchwrighthq/rbac':
+        specifier: workspace:*
+        version: link:../../../modules/rbac/ts
+      '@launchwrighthq/secrets':
+        specifier: workspace:*
+        version: link:../../../modules/secrets/ts
+      '@launchwrighthq/telegram':
+        specifier: workspace:*
+        version: link:../../../modules/telegram/ts
+    devDependencies:
+      '@types/node':
+        specifier: ^22.19.0
+        version: 22.20.5
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
 
   playground/packages/contract: {}
 
@@ -7469,6 +7530,10 @@ packages:
     resolution: {integrity: sha512-F3AMWcR44qMBt4kq+6Kb6mX7bjGXshktKFOPULd7reED6ZJWevjbNRqysP7q+AATE9kdPEZBibex1BYsvpVoeA==}
     engines: {node: '>=20'}
     hasBin: true
+
+  postal-mime@4.2.1:
+    resolution: {integrity: sha512-uFQnu6TPJe5IGzj3ZIjzAYCk7qnVYM3KFvo0JpRFftJKtxJcUSMgTaWsIXDakTKfN71fUULhjNNVbNonim5f0Q==}
+    engines: {node: '>=20'}
 
   postcss-calc@10.1.1:
     resolution: {integrity: sha512-NYEsLHh8DgG/PRH2+G9BTuUdtf9ViS+vdoQ0YA5OQdGsfN4ztiwtDWNtBl9EKeqNMFnIu8IKZ0cLxEQ5r5KVMw==}
@@ -12845,6 +12910,8 @@ snapshots:
   playwright@1.65.0:
     dependencies:
       playwright-core: 1.65.0
+
+  postal-mime@4.2.1: {}
 
   postcss-calc@10.1.1(postcss@8.5.32):
     dependencies:

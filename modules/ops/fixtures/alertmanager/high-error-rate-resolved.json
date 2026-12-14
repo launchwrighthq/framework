@@ -1,0 +1,40 @@
+{
+  "version": "4",
+  "groupKey": "{}/{}:{alertname=\"HighErrorRate\"}",
+  "truncatedAlerts": 0,
+  "status": "resolved",
+  "receiver": "status",
+  "groupLabels": {
+    "alertname": "HighErrorRate"
+  },
+  "commonLabels": {
+    "alertname": "HighErrorRate",
+    "env": "production",
+    "service": "api",
+    "severity": "critical"
+  },
+  "commonAnnotations": {
+    "summary": "api error rate above 5%",
+    "description": "7.2% of requests to api failed in the last 5 minutes."
+  },
+  "externalURL": "http://alertmanager:9093",
+  "alerts": [
+    {
+      "status": "resolved",
+      "labels": {
+        "alertname": "HighErrorRate",
+        "env": "production",
+        "service": "api",
+        "severity": "critical"
+      },
+      "annotations": {
+        "summary": "api error rate above 5%",
+        "description": "7.2% of requests to api failed in the last 5 minutes."
+      },
+      "startsAt": "2026-12-13T11:55:00.000Z",
+      "endsAt": "2026-12-13T12:05:00.000Z",
+      "generatorURL": "http://vmalert:8880/vmalert/alert?group_id=1&alert_id=2",
+      "fingerprint": "5c1d6b0a1e2f3a4b"
+    }
+  ]
+}

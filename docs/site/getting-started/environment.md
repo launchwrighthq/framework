@@ -25,8 +25,8 @@ sources:
   - cli/src/scaffold.mts
   - contracts/env.schema.json
 synced:
-  commit: 2a7aee93e
-  hash: sha256:1a2d2d093f51d36fcfbde365109bf3e55909870bb9dd7f4acb41b071e958927e
+  commit: "741358380"
+  hash: sha256:1d49254986009600b1f96fd5c2c252b1ee809eb23a0b24248ef186f5d95b09dc
 ---
 
 # Environment
@@ -61,7 +61,7 @@ key of the product, and sets the local values.
 ## Declaring Keys {#declaring-keys}
 
 Each module declares the keys that it reads in its own `env.toml`. `lw new` and `lw add` merge
-these keys into the project `env.toml`. The `db` module declares `DATABASE_URL`:
+these keys and the key families into the project `env.toml`. The `db` module declares `DATABASE_URL`:
 
 ```toml
 [keys.DATABASE_URL]
@@ -89,6 +89,13 @@ summary = "API key of the podcast directory"
 `lw env` loads the files of the config key `env.files`, by default only the project `env.toml`.
 When it loads several files, the later file wins for each field. So a project file can change
 one field of a module key, such as `required`, and keep the other fields.
+
+An app can declare the keys that only it reads in a file of its own. `lw add app status --template
+status` writes `apps/status/env.toml` and sets `env.files` to
+`['apps/status/env.toml', 'env.toml']`, so the project file stays last. The values of those keys
+stay in the env files of the project root, as every other value. An env file under `apps/` fails
+the check of [Misplaced Env Files](#misplaced-env-files). The `.env.example` that `lw env
+template` writes reads the project `env.toml` only, so it lists no key of an app file.
 
 ### Key Fields {#key-fields}
 
