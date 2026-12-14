@@ -10742,6 +10742,15 @@
           "default": "false"
         },
         {
+          "key": "factKinds",
+          "name": "fact_kinds",
+          "type": "jsonb",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
           "key": "landingBuilder",
           "name": "landing_builder",
           "type": "boolean",

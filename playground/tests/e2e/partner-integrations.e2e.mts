@@ -2,7 +2,9 @@
 // postbacks integration with one GET postback, a Meta integration on the fake pixel driver, a tag
 // on both and on one link, deliveries of the traffic (the first postback answered 500), and a key.
 // Each page shows its seeded rows to the partner and to an operator through the twin routes; the
-// wizard makes a postback whose test send shows in Deliveries; a new key and an app consent work.
+// wizard makes a postback whose test send shows in Deliveries; the links show their tags and filter
+// by one; the API switch turns off with the keys still listed; a new key and an app consent work,
+// also after a sign-in from a signed-out consent page.
 import { expect, test } from '@launchwrighthq/testing/playwright/test';
 import type { Page } from '@playwright/test';
 import { programPartner, signInOperator } from '../support/e2e-console.mts';
@@ -14,7 +16,7 @@ const PAGES = [
   { path: '/integrations/deliveries', view: 'deliveries', figure: 'Retrying' },
   { path: '/integrations/deliveries', view: 'deliveries', figure: 'track.example.com' },
   { path: '/integrations/api', view: 'api', figure: 'Reporting' },
-  { path: '/integrations/docs', view: 'docs', figure: 'List the links of the partner with their figures in a range' },
+  { path: '/integrations/docs', view: 'docs', figure: 'List the links of the partner with their tags and their figures in a range' },
 ] as const;
 const REDIRECT = 'http://127.0.0.1:7777/callback';
 
@@ -107,4 +109,57 @@ test('allows an app on the consent screen and returns a code to its redirect', a
   await page.waitForURL((url) => url.href.startsWith(REDIRECT));
   const back = new URL(page.url());
   expect([back.searchParams.get('state'), (back.searchParams.get('code') ?? '').length > 0]).toEqual(['s-1', true]);
+});
+
+test('brings a signed-out person back to the consent screen after the sign-in link', async ({ page }) => {
+  const { link } = await programPartner(page, { integrations: true });
+  const origin = new URL(link).origin;
+  const registered = await page.request.post(`${origin}/v1/partner-console/oauth/register`, { data: { client_name: 'Agent', redirect_uris: [REDIRECT] } });
+  expect(registered.ok(), await registered.text()).toBe(true);
+  const clientId = ((await registered.json()) as { client_id: string }).client_id;
+  await page.route(`${REDIRECT}**`, (route) => route.fulfill({ contentType: 'text/html', body: '<p>Back in the app</p>' }));
+  const query = new URLSearchParams({ client_id: clientId, redirect_uri: REDIRECT, response_type: 'code', code_challenge: 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM', code_challenge_method: 'S256', state: 's-2' });
+  await page.goto(`${origin}/oauth/authorize?${query.toString()}`);
+  await expect(page.getByTestId('console-signed-out')).toContainText('Open a new sign-in link');
+
+  await page.goto(link);
+  await expect(page.locator('main')).toContainText('Authorize Agent');
+  const consent = new URL(page.url());
+  expect([consent.pathname, consent.searchParams.get('state'), consent.searchParams.get('client_id')]).toEqual(['/oauth/authorize', 's-2', clientId]);
+  await page.getByRole('button', { name: 'Allow' }).click();
+  await page.waitForURL((url) => url.href.startsWith(REDIRECT));
+  const back = new URL(page.url());
+  expect([back.searchParams.get('state'), (back.searchParams.get('code') ?? '').length > 0]).toEqual(['s-2', true]);
+});
+
+test('shows the tags of the links and keeps the links of the Tags filter', async ({ page }) => {
+  const { origin } = await enterSeeded(page);
+  await page.goto(`${origin}/links`);
+  const grid = page.getByRole('table', { name: 'Links' });
+  // The seed tags the first link only.
+  await expect(grid.getByRole('row').filter({ hasText: 'Video description' })).toContainText('tracker');
+  await expect(grid.getByRole('row').filter({ hasText: 'Newsletter' })).toBeVisible();
+  await page.getByRole('combobox', { name: 'Tags' }).selectOption('tracker');
+  await expect(grid.getByRole('row').filter({ hasText: 'Newsletter' })).toHaveCount(0);
+  await expect(grid.getByRole('row').filter({ hasText: 'Video description' })).toBeVisible();
+});
+
+test('turns the API off on the API and apps page and still lists the key to revoke', async ({ page }) => {
+  const { origin } = await enterSeeded(page);
+  await page.goto(`${origin}/integrations/api`);
+  const toggle = page.getByRole('switch', { name: 'API' });
+  await expect(toggle).toHaveAttribute('aria-checked', 'true');
+  await toggle.click();
+  await page.getByRole('button', { name: 'Turn off' }).click();
+  await expect(page.getByText(/The API is off/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('switch', { name: 'API' })).toHaveAttribute('aria-checked', 'false');
+  const keys = page.getByRole('table', { name: 'Keys' });
+  await expect(keys).toContainText('Reporting');
+  await keys.getByRole('button', { name: 'Row actions' }).click();
+  await page.getByRole('menuitem', { name: 'Revoke' }).click();
+  await page.getByRole('button', { name: 'Confirm' }).click();
+  await expect(keys.getByRole('row').filter({ hasText: 'Reporting' })).toHaveCount(0);
+  await page.getByRole('switch', { name: 'API' }).click();
+  await expect(page.getByRole('switch', { name: 'API' })).toHaveAttribute('aria-checked', 'true');
 });

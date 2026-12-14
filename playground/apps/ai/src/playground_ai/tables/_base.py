@@ -1488,6 +1488,7 @@ partners_partners = sa.Table(
     sa.Column('broadcasts_enabled', sa.Boolean(), nullable=False, server_default=sa.text('false')),
     sa.Column('payments_visible', sa.Boolean(), nullable=False, server_default=sa.text('false')),
     sa.Column('api_enabled', sa.Boolean(), nullable=False, server_default=sa.text('false')),
+    sa.Column('fact_kinds', postgresql.JSONB(), nullable=True),
     sa.Column('landing_builder', sa.Boolean(), nullable=False, server_default=sa.text('false')),
     sa.Column('bots_enabled', sa.Boolean(), nullable=False, server_default=sa.text('false')),
     sa.Column('max_links', sa.Integer(), nullable=True),
