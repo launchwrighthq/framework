@@ -1,10 +1,11 @@
-// In-memory worlds for the built-in steps network, infra, migrate, prepare, release and command.
+// In-memory worlds for the built-in steps network, infra, migrate, prepare, release, command and host-script.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { safeEqual } from '@launchwrighthq/kernel';
 import { tmpDir } from '@launchwrighthq/testing';
 import { CommandStep } from '../../src/drivers/step/command.mts';
 import type { DeployStep, RunContext } from '../../src/drivers/step/contract.mts';
+import { type HostScriptRunner, HostScriptStep } from '../../src/drivers/step/host-script.mts';
 import { InfraStep } from '../../src/drivers/step/infra.mts';
 import { MigrateStep } from '../../src/drivers/step/migrate.mts';
 import { TailscaleStep } from '../../src/drivers/step/network.mts';
@@ -108,6 +109,16 @@ export function prepareWorld(): StepWorld {
   return { step: new PrepareStep({}, { targets: memoryNodes(['n1', 'n2']) }), context: (s) => stepContext({ targets: ['web'], env: keyValues(s) }) };
 }
 
+/** A project with one host script, run on two in-memory nodes of one target. */
+export async function hostScriptWorld(): Promise<StepWorld> {
+  const root = await tmpDir();
+  await mkdir(join(root, 'host'));
+  await writeFile(join(root, 'host', 'setup.sh'), '# setup\n');
+  const runner: HostScriptRunner = { runHostScripts: async (node, req) => req.runs.map((r) => `${node}: ran ${r.name}`) };
+  const step = new HostScriptStep({ scripts: [{ path: 'host/setup.sh' }] }, { targets: { nodesOf: async () => ({ driver: runner, nodes: ['n1', 'n2'] }) } });
+  return { step, context: (s) => stepContext({ root, targets: ['web'], env: keyValues(s) }) };
+}
+
 /** Each built-in step of the pipeline, by kind, for the contract suite. */
 export const BUILT_IN_STEP_WORLDS: Record<string, () => StepWorld | Promise<StepWorld>> = {
   network: networkWorld,
@@ -116,4 +127,5 @@ export const BUILT_IN_STEP_WORLDS: Record<string, () => StepWorld | Promise<Step
   prepare: prepareWorld,
   release: releaseWorld,
   command: commandWorld,
+  'host-script': hostScriptWorld,
 };
