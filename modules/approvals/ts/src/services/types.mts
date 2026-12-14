@@ -17,6 +17,7 @@ export interface ApprovalRequest<P = unknown> {
   payload: P;
   state: ApprovalState;
   requestedBy: string;
+  /** The reviewer. Set on a `pending` request of a `keepOpen` kind: approved, and open until `close`. */
   reviewedBy: string | null;
   reason: string | null;
   /** The organisation of the request, such as a partner id, from the kind's `org`. Null without one. */
@@ -88,6 +89,11 @@ export interface ApprovalKind<P = unknown> {
   withdraw?(payload: P, ctx: DecisionContext): Promise<void> | void;
   /** The detail that a reviewer reads before the decision. */
   load?(payload: P, ctx: LoadContext): Promise<unknown>;
+  /**
+   * True: an approval runs `apply` and records the reviewer, but the request stays `pending` (open)
+   * until the requesting side calls `close`. A second review of it is refused. Needs `subject`.
+   */
+  readonly keepOpen?: boolean;
 }
 
 /** The options of `review`. */
@@ -139,6 +145,12 @@ export interface Approvals {
    * kind without `withdraw`.
    */
   withdraw(id: string, actor: Actor, opts?: WithdrawOptions): Promise<ApprovalRequest>;
+  /**
+   * Closes the approved open request of a `keepOpen` kind and subject in `actor.tenantId`: it
+   * becomes `approved` and emits `approvals.request_approved`. Runs in `opts.tx` when given.
+   * Undefined when no approved request of that kind and subject is open.
+   */
+  close(kind: string, subject: string, actor: Actor, opts?: WriteOptions): Promise<ApprovalRequest | undefined>;
   /** The review detail of a request from its kind's `load`, or null for a kind without one. */
   load(request: ApprovalRequest): Promise<unknown>;
   /**
