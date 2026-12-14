@@ -5,7 +5,7 @@ import sqlalchemy as sa
 from launchwright.db import uuidv7
 from sqlalchemy.dialects import postgresql
 
-__all__ = ['metadata', 'abtests_events', 'analytics_dirty_hours', 'analytics_events', 'analytics_rollup_state', 'analytics_rollups', 'analytics_snapshots', 'analytics_stat_buckets', 'api_idempotency', 'api_keys', 'api_oauth_clients', 'api_oauth_codes', 'api_oauth_grants', 'api_oauth_requests', 'api_oauth_tokens', 'approvals_requests', 'audience_acquisitions', 'audience_seo_pages', 'audience_seo_queries', 'audit_log', 'auth_console_links', 'auth_devices', 'auth_email_codes', 'auth_events', 'auth_identities', 'auth_link_tokens', 'auth_magic_links', 'auth_merges', 'auth_recovery_codes', 'auth_sessions', 'auth_totp', 'auth_trusted_browsers', 'auth_users', 'auth_visitors', 'broadcasts_campaigns', 'broadcasts_recipients', 'broadcasts_templates', 'cache_entries', 'config_audit', 'config_overrides', 'console_preferences', 'gpu_cost_ledger', 'gpu_hosts', 'gpu_machine_strikes', 'llm_calls', 'llm_prices', 'llm_prompts', 'lora_loras', 'mail_outbox', 'mail_suppressions', 'mail_templates', 'modals_events', 'notify_deliveries', 'notify_digest_items', 'notify_inbox', 'notify_mutes', 'notify_preferences', 'notify_push_prompts', 'notify_quiet_windows', 'notify_subscriptions', 'ops_alert_log', 'ops_status_chat', 'ops_status_event', 'ops_status_message', 'ops_status_mute', 'ops_status_target', 'partners_api_confirmations', 'partners_api_keys', 'partners_campaign_ads', 'partners_campaign_links', 'partners_campaign_spend_days', 'partners_campaigns', 'partners_deliveries', 'partners_delivery_attempts', 'partners_delivery_pauses', 'partners_events', 'partners_goals', 'partners_integration_goals', 'partners_integration_links', 'partners_integrations', 'partners_ledger', 'partners_links', 'partners_members', 'partners_partners', 'partners_payouts', 'partners_postbacks', 'partners_tag_rows', 'partners_tags', 'partners_terms_history', 'payments_credits', 'payments_entitlements', 'payments_events', 'payments_fx_rates', 'payments_orders', 'payments_payments', 'payments_reversals', 'proxy_assignments', 'proxy_bans', 'proxy_exits', 'queue_effects', 'queue_inbound', 'queue_jobs', 'queue_outbox', 'queue_outbox_deliveries', 'queue_pauses', 'queue_schedules', 'ratelimit_buckets', 'ratelimit_quota_windows', 'ratelimit_reservations', 'rbac_role_permissions', 'rbac_roles', 'rbac_user_roles', 'referrals_claims', 'referrals_invite_counters', 'referrals_links', 'referrals_rate_history', 'referrals_reward_claims', 'referrals_reward_totals', 'referrals_rewards', 'telegram_blocked', 'telegram_bots', 'telegram_chats', 'telegram_links', 'telegram_roles', 'telegram_sessions', 'telegram_state', 'telegram_users', 'tenancy_domains', 'tenancy_tenants', 'webhooks_deliveries', 'webhooks_endpoints']
+__all__ = ['metadata', 'abtests_events', 'analytics_dirty_hours', 'analytics_events', 'analytics_rollup_state', 'analytics_rollups', 'analytics_snapshots', 'analytics_stat_buckets', 'api_idempotency', 'api_keys', 'api_oauth_clients', 'api_oauth_codes', 'api_oauth_grants', 'api_oauth_requests', 'api_oauth_tokens', 'approvals_requests', 'audience_acquisitions', 'audience_seo_pages', 'audience_seo_queries', 'audit_log', 'auth_console_links', 'auth_devices', 'auth_email_codes', 'auth_events', 'auth_identities', 'auth_link_tokens', 'auth_magic_links', 'auth_merges', 'auth_recovery_codes', 'auth_sessions', 'auth_totp', 'auth_trusted_browsers', 'auth_users', 'auth_visitors', 'broadcasts_campaigns', 'broadcasts_recipients', 'broadcasts_templates', 'cache_entries', 'config_audit', 'config_overrides', 'console_preferences', 'gpu_cost_ledger', 'gpu_hosts', 'gpu_machine_strikes', 'llm_calls', 'llm_prices', 'llm_prompts', 'lora_loras', 'mail_outbox', 'mail_suppressions', 'mail_templates', 'modals_events', 'notify_deliveries', 'notify_digest_items', 'notify_inbox', 'notify_mutes', 'notify_preferences', 'notify_push_prompts', 'notify_quiet_windows', 'notify_subscriptions', 'ops_alert_log', 'ops_status_chat', 'ops_status_event', 'ops_status_message', 'ops_status_mute', 'ops_status_target', 'partners_api_confirmations', 'partners_api_keys', 'partners_bot_links', 'partners_bot_readers', 'partners_bot_terms', 'partners_bots', 'partners_broadcast_templates', 'partners_broadcasts', 'partners_campaign_ads', 'partners_campaign_links', 'partners_campaign_spend_days', 'partners_campaigns', 'partners_deliveries', 'partners_delivery_attempts', 'partners_delivery_pauses', 'partners_events', 'partners_goals', 'partners_integration_goals', 'partners_integration_links', 'partners_integrations', 'partners_ledger', 'partners_links', 'partners_members', 'partners_partners', 'partners_payouts', 'partners_postbacks', 'partners_tag_rows', 'partners_tags', 'partners_terms_history', 'payments_credits', 'payments_entitlements', 'payments_events', 'payments_fx_rates', 'payments_orders', 'payments_payments', 'payments_reversals', 'proxy_assignments', 'proxy_bans', 'proxy_exits', 'queue_effects', 'queue_inbound', 'queue_jobs', 'queue_outbox', 'queue_outbox_deliveries', 'queue_pauses', 'queue_schedules', 'ratelimit_buckets', 'ratelimit_quota_windows', 'ratelimit_reservations', 'rbac_role_permissions', 'rbac_roles', 'rbac_user_roles', 'referrals_claims', 'referrals_invite_counters', 'referrals_links', 'referrals_rate_history', 'referrals_reward_claims', 'referrals_reward_totals', 'referrals_rewards', 'telegram_blocked', 'telegram_bots', 'telegram_chats', 'telegram_leases', 'telegram_links', 'telegram_roles', 'telegram_sessions', 'telegram_state', 'telegram_users', 'tenancy_domains', 'tenancy_tenants', 'webhooks_deliveries', 'webhooks_endpoints']
 
 metadata = sa.MetaData()
 
@@ -627,6 +627,7 @@ broadcasts_campaigns = sa.Table(
     sa.Column('words', postgresql.JSONB(), nullable=False),
     sa.Column('abtest', sa.Text(), nullable=True),
     sa.Column('group_words', postgresql.JSONB(), nullable=True),
+    sa.Column('sender', sa.Text(), nullable=True),
     sa.Column('send_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('started_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('paused_at', sa.DateTime(timezone=True), nullable=True),
@@ -1254,6 +1255,120 @@ partners_api_keys = sa.Table(
     sa.Index('partners_api_keys_tenant_id_index', 'tenant_id', unique=False),
     sa.Index('partners_api_keys_hash', 'hash', unique=True),
     sa.Index('partners_api_keys_partner', 'partner_id', 'created_at', unique=False),
+)
+
+partners_bot_links = sa.Table(
+    'partners_bot_links',
+    metadata,
+    sa.Column('id', sa.Uuid(as_uuid=False), primary_key=True, nullable=False, server_default=sa.text('gen_random_uuid()'), default=uuidv7),
+    sa.Column('tenant_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('link_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('bot_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Index('partners_bot_links_tenant_id_index', 'tenant_id', unique=False),
+    sa.Index('partners_bot_links_link', 'link_id', unique=True),
+    sa.Index('partners_bot_links_bot', 'bot_id', unique=False),
+)
+
+partners_bot_readers = sa.Table(
+    'partners_bot_readers',
+    metadata,
+    sa.Column('id', sa.Uuid(as_uuid=False), primary_key=True, nullable=False, server_default=sa.text('gen_random_uuid()'), default=uuidv7),
+    sa.Column('tenant_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('bot_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('tg_user_id', sa.Text(), nullable=False),
+    sa.Column('user_id', sa.Uuid(as_uuid=False), nullable=True),
+    sa.Column('link_id', sa.Uuid(as_uuid=False), nullable=True),
+    sa.Column('click_id', sa.Text(), nullable=True),
+    sa.Column('first_started_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('last_started_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('blocked_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('launched_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Index('partners_bot_readers_tenant_id_index', 'tenant_id', unique=False),
+    sa.Index('partners_bot_readers_reader', 'bot_id', 'tg_user_id', unique=True),
+    sa.Index('partners_bot_readers_bot', 'bot_id', 'first_started_at', unique=False),
+)
+
+partners_bot_terms = sa.Table(
+    'partners_bot_terms',
+    metadata,
+    sa.Column('id', sa.Uuid(as_uuid=False), primary_key=True, nullable=False, server_default=sa.text('gen_random_uuid()'), default=uuidv7),
+    sa.Column('tenant_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('partner_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('max_bots', sa.Integer(), nullable=True),
+    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
+    sa.Index('partners_bot_terms_tenant_id_index', 'tenant_id', unique=False),
+    sa.Index('partners_bot_terms_partner', 'partner_id', unique=True),
+)
+
+partners_bots = sa.Table(
+    'partners_bots',
+    metadata,
+    sa.Column('id', sa.Uuid(as_uuid=False), primary_key=True, nullable=False, server_default=sa.text('gen_random_uuid()'), default=uuidv7),
+    sa.Column('tenant_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('partner_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('state', sa.Text(), nullable=False, server_default=sa.text("'requested'")),
+    sa.Column('name', sa.Text(), nullable=False),
+    sa.Column('suggested_username', sa.Text(), nullable=False),
+    sa.Column('welcome_text', sa.Text(), nullable=True),
+    sa.Column('welcome_button', sa.Text(), nullable=True),
+    sa.Column('art', postgresql.JSONB(), nullable=True),
+    sa.Column('note', sa.Text(), nullable=True),
+    sa.Column('lease_id', sa.Uuid(as_uuid=False), nullable=True),
+    sa.Column('telegram_bot_id', sa.Text(), nullable=True),
+    sa.Column('username', sa.Text(), nullable=True),
+    sa.Column('link_id', sa.Uuid(as_uuid=False), nullable=True),
+    sa.Column('reason', sa.Text(), nullable=True),
+    sa.Column('created_by', sa.Text(), nullable=False),
+    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
+    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
+    sa.Column('activated_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('synced_at', sa.DateTime(timezone=True), nullable=True),
+    sa.CheckConstraint("state in ('requested', 'approved', 'active', 'suspended', 'rejected', 'withdrawn', 'deleted')", name='partners_bots_state'),
+    sa.Index('partners_bots_tenant_id_index', 'tenant_id', unique=False),
+    sa.Index('partners_bots_partner', 'partner_id', 'created_at', unique=False),
+)
+sa.Index('partners_bots_lease', partners_bots.c['lease_id'].asc().nulls_last(), unique=True, postgresql_where=sa.text('lease_id is not null'))
+sa.Index('partners_bots_link', partners_bots.c['link_id'].asc().nulls_last(), unique=True, postgresql_where=sa.text('link_id is not null'))
+sa.Index('partners_bots_telegram', partners_bots.c['telegram_bot_id'].asc().nulls_last(), unique=False, postgresql_where=sa.text('telegram_bot_id is not null'))
+
+partners_broadcast_templates = sa.Table(
+    'partners_broadcast_templates',
+    metadata,
+    sa.Column('id', sa.Uuid(as_uuid=False), primary_key=True, nullable=False, server_default=sa.text('gen_random_uuid()'), default=uuidv7),
+    sa.Column('tenant_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('partner_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('name', sa.Text(), nullable=False),
+    sa.Column('name_key', sa.Text(), nullable=False),
+    sa.Column('draft', postgresql.JSONB(), nullable=False),
+    sa.Column('created_by', sa.Text(), nullable=False),
+    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
+    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
+    sa.Index('partners_broadcast_templates_tenant_id_index', 'tenant_id', unique=False),
+    sa.Index('partners_broadcast_templates_name', 'partner_id', 'name_key', unique=True),
+)
+
+partners_broadcasts = sa.Table(
+    'partners_broadcasts',
+    metadata,
+    sa.Column('id', sa.Uuid(as_uuid=False), primary_key=True, nullable=False, server_default=sa.text('gen_random_uuid()'), default=uuidv7),
+    sa.Column('tenant_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('partner_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('campaign_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('state', sa.Text(), nullable=False, server_default=sa.text("'draft'")),
+    sa.Column('draft', postgresql.JSONB(), nullable=False),
+    sa.Column('request_id', sa.Uuid(as_uuid=False), nullable=True),
+    sa.Column('reach', sa.Integer(), nullable=True),
+    sa.Column('reason', sa.Text(), nullable=True),
+    sa.Column('created_by', sa.Text(), nullable=False),
+    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
+    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
+    sa.Column('requested_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('decided_at', sa.DateTime(timezone=True), nullable=True),
+    sa.CheckConstraint("state in ('draft', 'requested', 'rejected', 'approved')", name='partners_broadcasts_state'),
+    sa.Index('partners_broadcasts_tenant_id_index', 'tenant_id', unique=False),
+    sa.Index('partners_broadcasts_partner', 'partner_id', 'created_at', unique=False),
+    sa.Index('partners_broadcasts_campaign', 'campaign_id', unique=True),
 )
 
 partners_campaign_ads = sa.Table(
@@ -2251,6 +2366,8 @@ telegram_bots = sa.Table(
     sa.Column('transport', sa.Text(), nullable=False, server_default=sa.text("'webhook'")),
     sa.Column('manager_bot_id', sa.BigInteger(), nullable=True),
     sa.Column('owner_user_id', sa.BigInteger(), nullable=True),
+    sa.Column('first_name', sa.Text(), nullable=True),
+    sa.Column('synced_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('token_sealed', sa.Text(), nullable=True),
     sa.Column('token_rotated_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('active', sa.Boolean(), nullable=False, server_default=sa.text('true')),
@@ -2281,6 +2398,32 @@ telegram_chats = sa.Table(
     sa.Index('telegram_chats_bot_id_chat_id_index', 'bot_id', 'chat_id', unique=True),
     sa.Index('telegram_chats_tenant_id_subject_type_subject_id_index', 'tenant_id', 'subject_type', 'subject_id', unique=False),
 )
+
+telegram_leases = sa.Table(
+    'telegram_leases',
+    metadata,
+    sa.Column('id', sa.Uuid(as_uuid=False), primary_key=True, nullable=False, server_default=sa.text('gen_random_uuid()'), default=uuidv7),
+    sa.Column('tenant_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('owner_kind', sa.Text(), nullable=False),
+    sa.Column('owner_id', sa.Text(), nullable=False),
+    sa.Column('name', sa.Text(), nullable=False),
+    sa.Column('suggested_username', sa.Text(), nullable=True),
+    sa.Column('bot_id', sa.BigInteger(), nullable=True),
+    sa.Column('state', sa.Text(), nullable=False, server_default=sa.text("'waiting'")),
+    sa.Column('creating_by', sa.BigInteger(), nullable=True),
+    sa.Column('creating_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('steps', postgresql.JSONB(), nullable=True),
+    sa.Column('version', sa.Integer(), nullable=False, server_default=sa.text('0')),
+    sa.Column('link_ref', sa.Text(), nullable=True),
+    sa.Column('activated_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('ended_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
+    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
+    sa.Index('telegram_leases_tenant_id_index', 'tenant_id', unique=False),
+    sa.Index('telegram_leases_tenant_id_owner_kind_owner_id_index', 'tenant_id', 'owner_kind', 'owner_id', unique=False),
+    sa.Index('telegram_leases_tenant_id_state_index', 'tenant_id', 'state', unique=False),
+)
+sa.Index('telegram_leases_live_bot', telegram_leases.c['bot_id'].asc().nulls_last(), unique=True, postgresql_where=sa.text("state in ('attached', 'active')"))
 
 telegram_links = sa.Table(
     'telegram_links',
