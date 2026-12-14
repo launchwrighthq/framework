@@ -19,6 +19,7 @@ import { ManageTagsDialog, TagCell, TagFilter, useTags } from './tags.tsx';
 export const meta = consolePage({
   path: '/campaigns',
   permission: 'campaigns.read',
+  feature: 'campaigns',
   kinds: ['partner'],
   title: 'Campaigns',
   nav: { group: 'grow', label: 'Campaigns', icon: 'calendar', order: 20 },

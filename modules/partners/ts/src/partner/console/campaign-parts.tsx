@@ -6,6 +6,7 @@ import { Badge, InfoTooltip, StatusBadge, useNow } from '@launchwrighthq/ui/reac
 import type { ReactNode } from 'react';
 import type { CampaignWire, FiguresView } from '../../http/campaigns-schema.mts';
 import { campaignDay, dayRange, percentBp, signedPercentBp, signedUsd, todayUtc, usd } from './campaign-money.mts';
+import { NETWORK_LABELS } from './spend-import-steps.tsx';
 
 /** The UTC day of the clock of the page, read once at mount. */
 export const useToday = (): string => todayUtc(useNow({ tickMs: 0 }));
@@ -91,13 +92,19 @@ export function CampaignTiles({ label, figures, prior, range, spendHint = null }
   );
 }
 
+/** The name of the ad network of an imported campaign: the label of a known network, else the stored name. */
+export function networkLabel(network: string | null): string {
+  if (network === null) return 'the network';
+  return (NETWORK_LABELS as Readonly<Record<string, string>>)[network] ?? network;
+}
+
 /** The chips of the head of one campaign: its state, where its spend comes from, and each link. */
 export function CampaignChips({ c, operator }: { c: CampaignWire; operator: boolean }): ReactNode {
   return (
     <span className="lw-partners-chips">
       {operator ? <Badge tone="primary">Operator view</Badge> : null}
       <CampaignState status={c.status} />
-      <Badge>{c.source === 'imported' ? 'Imported spend' : 'Manual spend'}</Badge>
+      <Badge>{c.source === 'imported' ? `Imported from ${networkLabel(c.network)}` : 'Manual spend'}</Badge>
       {c.links.map((l) => (
         <Badge key={l.id}>{`c${l.code} ${l.name}`}</Badge>
       ))}

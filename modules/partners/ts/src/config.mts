@@ -12,6 +12,7 @@ export const switchesConfig = z.strictObject({
   api: z.boolean().default(false),
   landingBuilder: z.boolean().default(false),
   bots: z.boolean().default(false),
+  campaigns: z.boolean().default(true),
 });
 
 /**
@@ -39,8 +40,8 @@ export const partnersConfig = z.strictObject({
     .strictObject({ enter: z.string().regex(RATE).default('20/15m'), mint: z.string().regex(RATE).default('5/15m') })
     .default({ enter: '20/15m', mint: '5/15m' }),
   defaults: z
-    .strictObject({ switches: switchesConfig.default({ broadcasts: false, paymentsVisible: false, api: false, landingBuilder: false, bots: false }) })
-    .default({ switches: { broadcasts: false, paymentsVisible: false, api: false, landingBuilder: false, bots: false } }),
+    .strictObject({ switches: switchesConfig.default({ broadcasts: false, paymentsVisible: false, api: false, landingBuilder: false, bots: false, campaigns: true }) })
+    .default({ switches: { broadcasts: false, paymentsVisible: false, api: false, landingBuilder: false, bots: false, campaigns: true } }),
   money: moneyConfig.prefault({}),
   googleServiceAccount: serviceAccountKey.optional(),
 });

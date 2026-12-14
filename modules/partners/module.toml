@@ -10,6 +10,7 @@ console  = {}
 client   = {}
 api      = { default = true }
 telegram = { requires = ["telegram"] }
+vite     = {}
 
 [contributes]
 providers   = ["partnersProvider", "partnerApiProvider"]

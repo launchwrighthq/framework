@@ -19,6 +19,7 @@ import { usePartnerScope } from './scope.tsx';
 export const meta = consolePage({
   path: '/campaigns/:id',
   permission: 'campaigns.read',
+  feature: 'campaigns',
   kinds: ['partner'],
   title: 'Campaign',
 });

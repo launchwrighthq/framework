@@ -33,9 +33,11 @@ export function makeCampaign(overrides: Partial<CampaignWire> = {}): CampaignWir
     endsOn: null,
     days: 25,
     source: 'manual',
+    network: null,
     split: 'even',
     currency: 'EUR',
     amountMinor: '228300',
+    spendDays: [],
     budgetMinor: 240000,
     spendMinor: 186000,
     links: [

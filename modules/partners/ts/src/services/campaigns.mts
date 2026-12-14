@@ -6,16 +6,27 @@ import type { Db } from '@launchwrighthq/db';
 import { type Actor, type Clock, systemClock } from '@launchwrighthq/kernel';
 import { and, asc, eq } from 'drizzle-orm';
 import { campaignAds, campaignLinks, type CampaignRow, campaigns, campaignSpendDays, type CampaignSpendDayRow, type PartnerRow } from '../schema.mts';
-import { type CampaignRates, daysFrom, evenSpread, type RatedDay, rateDays, type SpendEntry, utcDay } from './campaign-spend.mts';
+import { type CampaignRates, daysFrom, evenSpread, type RatedDay, rateDays, rateSpan, type SpendEntry, utcDay } from './campaign-spend.mts';
 import { CAMPAIGN_NAME_MAX, type CampaignDays, type CampaignDraft, campaignRefusal, checkDays, checkDraft, checkEntries, checkLinks, refuseOverlap, spendDayOf } from './campaigns-rules.mts';
 import { partnerError } from './errors.mts';
 import { lockPartner } from './links-rules.mts';
 import type { TagService } from './tags.mts';
 
+/** The shared cache that keeps one backfill of a span for an hour, on every replica. */
+export interface BackfillMemo {
+  get<T = unknown>(key: string): Promise<T | undefined>;
+  set(key: string, value: unknown, ttlMs?: number): Promise<void>;
+}
+
+/** How long a backfill of one span stands before the next preview asks the sources again. */
+const BACKFILL_MEMO_MS = 3_600_000;
+
 export interface CampaignDeps {
   audit: () => AuditLog;
   /** The dated rates; undefined while the app binds none, so only USD converts. */
   rates: () => CampaignRates | undefined;
+  /** Without it, every preview and save over days without a rate asks the sources. */
+  memo?: () => BackfillMemo;
   tags?: () => TagService;
   clock?: Clock;
 }
@@ -100,8 +111,25 @@ export class CampaignService {
     return kept.filter((r) => spendDayOf(d, r.day, this.today())).map((r) => ({ day: r.day, currency: r.currency, amountMinor: BigInt(r.amountMinor), impressions: r.impressions, clicks: r.clicks }));
   }
 
+  /**
+   * Asks the rates to store the past days of `entries` that have no rate, before a conversion: the
+   * hourly refresh stores only the newest rate. A source without the day leaves it to the nearest
+   * earlier day. The memo keeps one ask per span for an hour.
+   */
+  protected async fillRates(entries: readonly SpendEntry[]): Promise<void> {
+    const rates = this.deps.rates();
+    const span = rateSpan(entries, this.today());
+    if (rates?.backfillGaps === undefined || span === null) return;
+    const key = `partners.fx.backfill:${span.currencies.join(',')}:${span.from}:${span.to}`;
+    const memo = this.deps.memo?.();
+    if (memo !== undefined && (await memo.get(key)) !== undefined) return;
+    await rates.backfillGaps(span.currencies, span.from, span.to);
+    await memo?.set(key, true, BACKFILL_MEMO_MS);
+  }
+
   /** Each entry in USD; any day without a rate on it or before it refuses the write with 422 `partners.campaign.no_rate`. */
   async rated(entries: readonly SpendEntry[]): Promise<Rated[]> {
+    await this.fillRates(entries);
     const out = await rateDays(this.deps.rates(), entries, this.today());
     const missing = out.filter((d) => d.usdMinor === null).map((d) => d.day);
     if (missing.length > 0) throw partnerError(422, 'partners.campaign.no_rate', 'No exchange rate on or before these days.', { days: missing });
@@ -175,6 +203,7 @@ export class CampaignService {
     checkEntries(entries);
     checkDays(days, this.today());
     const today = this.today();
+    await this.fillRates(entries);
     return (await rateDays(this.deps.rates(), entries, today)).map((d) => ({ ...d, state: dayState(d.day, days, today) }));
   }
 

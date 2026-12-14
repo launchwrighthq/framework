@@ -117,4 +117,11 @@ describe('SpendImportDialog', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Continue' }));
     expect(await within(dialog).findByRole('table', { name: 'Spend days' })).toBeTruthy();
   });
+
+  it('prefills the network pick with PropellerAds for its export', async () => {
+    const { dialog } = await openImport();
+    fireEvent.change(within(dialog).getByLabelText('Spend file'), { target: { files: [spendUpload('propellerads.csv')] } });
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Columns' }));
+    expect((within(dialog).getByLabelText('Network') as HTMLSelectElement).value).toBe('propellerads');
+  });
 });

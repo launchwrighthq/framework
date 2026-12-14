@@ -18,6 +18,13 @@ export interface DayWindow {
 
 export type CampaignStatus = 'running' | 'ended' | 'archived';
 
+/** One stored spend day as the partner typed it: minor units of `currency` as decimal digits. */
+export interface SpendDayRef {
+  day: string;
+  currency: string;
+  amountMinor: string;
+}
+
 export interface CampaignView {
   id: string;
   name: string;
@@ -26,10 +33,14 @@ export interface CampaignView {
   endsOn: string | null;
   /** The days run through today. */
   days: number;
-  /** `manual`, or the network of an imported campaign. */
-  source: string;
+  /** `manual`: the partner types the spend. `imported`: the ad tooling of a product feeds it. */
+  source: 'manual' | 'imported';
+  /** The ad network of an imported campaign, such as `meta`; null for a manual one. */
+  network: string | null;
   split: string;
   currency: string;
+  /** The stored days of a daily campaign in their typed currency, oldest first; empty for an even one. */
+  spendDays: SpendDayRef[];
   /** The typed figure in minor units of `currency`, as decimal digits. */
   amountMinor: string;
   /** The whole spend of an even campaign with an end, in USD; null otherwise. */
@@ -117,9 +128,11 @@ export function viewOf(d: CampaignData, money: ReadonlyMap<string, UserMoney>, o
     startsOn: r.startsOn,
     endsOn: r.endsOn,
     days: Math.max(0, daysBetween(r.startsOn, end) + 1),
-    source: r.spendSource === 'imported' ? (r.network ?? 'imported') : 'manual',
+    source: r.spendSource === 'imported' ? 'imported' : 'manual',
+    network: r.network,
     split: r.spendSplit,
     currency: r.currency,
+    spendDays: r.spendSplit === 'daily' ? d.spend.map((s) => ({ day: s.day, currency: s.currency, amountMinor: s.amountMinor })) : [],
     amountMinor: r.amountMinor,
     budgetMinor: r.spendSource === 'manual' && r.spendSplit === 'even' && r.endsOn !== null ? spendMinor : null,
     spendMinor,

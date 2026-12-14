@@ -53,7 +53,7 @@ const toasts = () => createToastStore({ setTimer: () => undefined, clearTimer: (
 export function mountPartner(url: string, leaves: string[], answers: Answers, me: Partial<Me> = {}): ConsoleCall[] {
   const calls: ConsoleCall[] = [];
   const all: Answers = {
-    'GET /me': { ...baseMe(leaves), kind: 'partner', features: [], operator: { name: 'Dan Kim', email: null, role: 'member' }, ...me },
+    'GET /me': { ...baseMe(leaves), kind: 'partner', features: ['campaigns'], operator: { name: 'Dan Kim', email: null, role: 'member' }, ...me },
     ...answers,
   };
   const client = createConsoleClient({ baseUrl: '/v1/partner-console', fetch: fixtureFetch('/v1/partner-console', all, calls) });

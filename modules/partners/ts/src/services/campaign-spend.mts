@@ -17,13 +17,13 @@ export interface RatedAmount {
  * The dated rates of `payments`: `FxService` of the `FX` token has this shape, so an app binds
  * `CAMPAIGN_RATES` to it. `convert` takes the rate of the day or of the nearest earlier day, and
  * throws `payments.fx.no_rate` when none exists and `payments.fx.currency` for a code outside its
- * list. Without a binding only USD converts.
+ * list. `backfillGaps` stores the rates of the days in a range that have none, from the sources
+ * with history. Without a binding only USD converts.
  */
 export interface CampaignRates {
   convert(amountMinor: bigint, currency: string, day: string): Promise<RatedAmount>;
+  backfillGaps?(currencies: readonly string[], from: string, to: string): Promise<unknown>;
 }
-
-export const CAMPAIGN_RATES = token<CampaignRates>('partners.campaign-rates');
 
 /** The UTC day `YYYY-MM-DD` of a time. */
 export const utcDay = (at: Date): string => at.toISOString().slice(0, 10);
@@ -44,6 +44,19 @@ export function daysFrom(start: string, end: string): string[] {
   for (let t = timeOf(start); t <= timeOf(end); t += DAY_MS) out.push(utcDay(new Date(t)));
   return out;
 }
+
+/** Days before the first spend day that a backfill also asks for, so a first day on a weekend or a holiday finds the business day before it. */
+export const RATE_LOOKBACK_DAYS = 7;
+
+/** The days of `entries` through `today` that need a rate: the codes other than USD, and the span from the lookback before the first day to the last. */
+export function rateSpan(entries: readonly SpendEntry[], today: string): { currencies: string[]; from: string; to: string } | null {
+  const past = entries.filter((e) => e.currency !== USD && e.day <= today);
+  if (past.length === 0) return null;
+  const days = past.map((e) => e.day).sort();
+  return { currencies: [...new Set(past.map((e) => e.currency))].sort(), from: addDays(days[0] as string, -RATE_LOOKBACK_DAYS), to: days.at(-1) as string };
+}
+
+export const CAMPAIGN_RATES = token<CampaignRates>('partners.campaign-rates');
 
 /** True for a real UTC day in the form `YYYY-MM-DD`. */
 export const isDay = (raw: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(raw) && !Number.isNaN(timeOf(raw)) && utcDay(dayStart(raw)) === raw;

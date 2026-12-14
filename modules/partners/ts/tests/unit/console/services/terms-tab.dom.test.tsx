@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 // The Terms tab of one partner in jsdom: the fields of each payout model, the goal prices of CPA,
-// the save with a reason, the wallet under `partners.settlement`, and the fact kinds.
+// the save with a reason, the wallet under `partners.settlement`, the fact kinds and the campaigns
+// switch.
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type Answers, mountOperator } from '../../../support/console.tsx';
@@ -21,6 +22,7 @@ const CARD = {
     { name: 'usdt-trc20', label: 'USDT, TRC-20', asset: 'USDT' },
   ],
   factKinds: { kinds: KINDS, allowed: null },
+  switches: { campaigns: true },
 };
 const ANSWERS: Answers = {
   'GET /partners/mila-reads': makePartnerView(),
@@ -82,5 +84,14 @@ describe('Terms tab', () => {
     fireEvent.click(within(card).getByLabelText('Paid'));
     fireEvent.click(within(card).getByRole('button', { name: 'Save kinds' }));
     await waitFor(() => expect(calls.find((c) => c.method === 'PUT' && c.path === '/partners/mila-reads/fact-kinds')?.body).toEqual({ kinds: ['user.registered'] }));
+  });
+
+  it('turns the campaigns switch off from the Spend card', async () => {
+    const calls = mountOperator('/partners/mila-reads/terms', ['partners.read', 'partners.write'], ANSWERS);
+    const card = await screen.findByRole('region', { name: 'Spend' });
+    const toggle = within(card).getByRole('switch', { name: 'Campaigns and spend' });
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(toggle);
+    await waitFor(() => expect(calls.find((c) => c.method === 'PUT' && c.path === '/partners/mila-reads/terms')?.body).toEqual({ campaigns: false }));
   });
 });

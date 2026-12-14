@@ -1,7 +1,8 @@
+import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { campaigns, campaignSpendDays, type PartnerRow } from '../../../src/schema.mts';
 import type { CampaignDraft } from '../../../src/services/campaigns-rules.mts';
-import { ACTOR, type CampaignWorld, campaignWorld, insertLink, insertPartner } from '../../support/campaigns.mts';
+import { ACTOR, type CampaignWorld, campaignWorld, fxCampaignWorld, insertLink, insertPartner } from '../../support/campaigns.mts';
 
 let w: CampaignWorld;
 let partner: PartnerRow;
@@ -140,5 +141,46 @@ describe('CampaignService.preview', () => {
       ['future', 110],
     ]);
     expect(await w.db.select().from(campaignSpendDays)).toEqual([]);
+  });
+});
+
+describe('CampaignService over the dated rates of payments', () => {
+  const eur = (day: string, amountMinor: bigint) => ({ day, currency: 'EUR', amountMinor });
+
+  it('backfills the past days that the hourly refresh did not store before a preview', async () => {
+    const f = await fxCampaignWorld();
+    // The source holds 0.80 EUR per USD on Dec 10 and 0.90 on Dec 11; the refresh stores Dec 14 only.
+    f.source.set('EUR', '0.80', '2026-12-10');
+    f.source.set('EUR', '0.90', '2026-12-11');
+    f.source.set('EUR', '1.00', '2026-12-14');
+    await f.fx.refresh();
+    const days = await f.campaigns.preview([eur('2026-12-10', 1000n), eur('2026-12-11', 900n)], { startsOn: '2026-12-10', endsOn: '2026-12-11' });
+    expect(days.map((d) => [d.day, d.rateDay, d.usdMinor])).toEqual([
+      ['2026-12-10', '2026-12-10', 1250],
+      ['2026-12-11', '2026-12-11', 1000],
+    ]);
+    expect(f.source.calls.at(-1)).toMatchObject({ op: 'history', currencies: ['EUR'], from: '2026-12-03', to: '2026-12-11' });
+  });
+
+  it('saves a weekend day at the rate of the Friday before it after the backfill', async () => {
+    const f = await fxCampaignWorld();
+    const p = await insertPartner(f.db);
+    const l = await insertLink(f.db, p);
+    f.source.set('EUR', '0.80', '2026-12-11');
+    const made = await f.campaigns.create(p, { name: 'Weekend', linkIds: [l], startsOn: '2026-12-12', endsOn: '2026-12-13', currency: 'EUR', split: 'daily', days: [eur('2026-12-12', 800n), eur('2026-12-13', 400n)] }, ACTOR);
+    const rows = await f.db.select({ day: campaignSpendDays.day, rateDay: campaignSpendDays.rateDay, usdMinor: campaignSpendDays.usdMinor }).from(campaignSpendDays).where(eq(campaignSpendDays.campaignId, made.id));
+    expect(rows.sort((a, b) => a.day.localeCompare(b.day))).toEqual([
+      { day: '2026-12-12', rateDay: '2026-12-11', usdMinor: 1000 },
+      { day: '2026-12-13', rateDay: '2026-12-11', usdMinor: 500 },
+    ]);
+  });
+
+  it('refuses a day with no rate on it or before it after the backfill, never 1:1', async () => {
+    const f = await fxCampaignWorld();
+    const p = await insertPartner(f.db);
+    const l = await insertLink(f.db, p);
+    f.source.set('EUR', '0.80', '2026-12-12');
+    const write = f.campaigns.create(p, { name: 'Early', linkIds: [l], startsOn: '2026-12-11', endsOn: '2026-12-12', currency: 'EUR', split: 'daily', days: [eur('2026-12-11', 800n), eur('2026-12-12', 800n)] }, ACTOR);
+    await expect(write).rejects.toMatchObject({ code: 'partners.campaign.no_rate', context: { days: ['2026-12-11'] } });
   });
 });

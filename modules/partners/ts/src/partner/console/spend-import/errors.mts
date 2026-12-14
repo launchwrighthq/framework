@@ -11,7 +11,8 @@ export type SpendImportReason =
   | 'malformed'
   | 'no_columns'
   | 'no_days'
-  | 'no_amounts';
+  | 'no_amounts'
+  | 'missing_package';
 
 const MESSAGES: Record<SpendImportReason, string> = {
   bad_type: 'The file is not a CSV, TSV, XLSX, XLS, PNG, JPEG or WebP file.',
@@ -23,6 +24,7 @@ const MESSAGES: Record<SpendImportReason, string> = {
   no_columns: 'The file has no header row.',
   no_days: 'No column holds days.',
   no_amounts: 'No column holds amounts.',
+  missing_package: 'The console cannot read this file type.',
 };
 
 export interface SpendImportDetail {
@@ -33,13 +35,19 @@ export interface SpendImportDetail {
   cause?: unknown;
 }
 
+/** A missing package names the install step in a sentence of its own; other details go in parentheses. */
+function whatOf(reason: SpendImportReason, what: string | undefined): string {
+  if (what === undefined) return '';
+  return reason === 'missing_package' ? ` ${what}` : ` (${what})`;
+}
+
 export class SpendImportError extends LaunchwrightError {
   readonly reason: SpendImportReason;
   readonly row: number | undefined;
 
   constructor(reason: SpendImportReason, detail: SpendImportDetail = {}) {
     const where = detail.row === undefined ? '' : ` Row ${detail.row}.`;
-    const what = detail.what === undefined ? '' : ` (${detail.what})`;
+    const what = whatOf(reason, detail.what);
     super(`partners.spend_import.${reason}`, `${MESSAGES[reason]}${where}${what}`, {
       ...(detail.cause === undefined ? {} : { cause: detail.cause }),
       context: { reason, ...(detail.row === undefined ? {} : { row: detail.row }) },

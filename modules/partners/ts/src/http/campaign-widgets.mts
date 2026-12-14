@@ -1,10 +1,14 @@
 // The campaign parts of `GET /overview`. `campaigns`: the live campaigns summed in the range of the
 // widget against the period before. `campaign`: one picked campaign over its own days, with its
-// spend and earned and its leads per day. Both need `campaigns.read`; without it a part is null.
+// spend and earned and its leads per day. A member needs `campaigns.read` and the campaigns switch
+// of the partner, an operator the operator leaf `campaigns.read`; without it a part is null.
+import { rbacActor } from '@launchwrighthq/api';
 import type { RequestContext } from '@launchwrighthq/http';
 import { CLOCK, z } from '@launchwrighthq/kernel';
+import { RBAC } from '@launchwrighthq/rbac';
 import type { PartnerScope } from '../partner/services/kind.mts';
 import type { PartnerRow } from '../schema.mts';
+import { CAMPAIGNS_FEATURE } from '../services/access.mts';
 import { type CampaignView, pageOf, totalsOf } from '../services/campaign-figures-views.mts';
 import { utcDay } from '../services/campaign-spend.mts';
 import type { Range } from '../services/facts-range.mts';
@@ -64,9 +68,16 @@ async function oneCampaign(ctx: RequestContext, scope: PartnerScope, partner: Pa
   };
 }
 
+/** The operator view holds every partner leaf, so it reads the operator leaf of the actor instead. */
+async function seesCampaigns(ctx: RequestContext, scope: PartnerScope): Promise<boolean> {
+  if (!scope.operatorView) return scope.permissions.has('campaigns.read') && scope.org.features.includes(CAMPAIGNS_FEATURE);
+  const actor = rbacActor(ctx);
+  return (await ctx.get(RBAC).permissionsOf(actor.userId, actor.tenantId)).has('campaigns.read');
+}
+
 /** One campaign part of the Overview. The Campaign widget without a picked campaign gives null. */
 export async function campaignPart(ctx: RequestContext, scope: PartnerScope, partner: PartnerRow, q: CampaignWidgetQuery): Promise<CampaignParts> {
-  const allowed = scope.permissions.has('campaigns.read');
+  const allowed = await seesCampaigns(ctx, scope);
   if (q.section === 'campaigns') return { campaigns: allowed ? await liveCampaigns(ctx, scope, partner, q) : null };
   return { campaign: allowed && q.campaign !== undefined ? await oneCampaign(ctx, scope, partner, q.campaign) : null };
 }

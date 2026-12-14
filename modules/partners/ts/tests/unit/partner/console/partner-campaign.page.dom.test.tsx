@@ -55,8 +55,9 @@ describe('Campaign page', () => {
   });
 
   it('shows the network figures of an imported campaign without an Edit', async () => {
-    mountPartner(PAGE, ALL_LEAVES, { ...ANSWERS, [`GET /campaigns/${CAMPAIGN_ID}`]: makeCampaignPage({ campaign: makeCampaign({ source: 'imported', split: 'daily' }), network: NETWORK }) });
+    mountPartner(PAGE, ALL_LEAVES, { ...ANSWERS, [`GET /campaigns/${CAMPAIGN_ID}`]: makeCampaignPage({ campaign: makeCampaign({ source: 'imported', network: 'meta', split: 'daily' }), network: NETWORK }) });
     const strip = await screen.findByRole('group', { name: 'Network' });
+    expect(screen.getByText('Imported from Meta')).toBeTruthy();
     expect(within(strip).getByText('284,310')).toBeTruthy();
     expect(within(strip).getByText('6.0%')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();

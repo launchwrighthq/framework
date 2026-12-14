@@ -7,7 +7,8 @@ import { twinRoutes } from '@launchwrighthq/console';
 import type { Db } from '@launchwrighthq/db';
 import { snapshotDb } from '@launchwrighthq/db/testing';
 import { buildHonoApp } from '@launchwrighthq/http';
-import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { createContainer, LaunchwrightError } from '@launchwrighthq/kernel';
+import { FakeFxSource, FxService, FxSourceManager, fxRates } from '@launchwrighthq/payments';
 import { fakeClock, type FakeClock } from '@launchwrighthq/kernel/testing';
 import { claims } from '@launchwrighthq/referrals/schema';
 import { mountCampaignTwins } from '../../src/http/campaigns-routes.mts';
@@ -70,6 +71,26 @@ export function campaignServices(db: Db, clock: FakeClock = fakeClock(NOW), rate
 
 export async function campaignWorld(): Promise<CampaignWorld> {
   return campaignServices(await snapshotDb({ tables }));
+}
+
+export interface FxCampaignWorld {
+  db: Db;
+  fx: FxService;
+  /** The fake fx source with no rate until a test sets one. */
+  source: FakeFxSource;
+  campaigns: CampaignService;
+}
+
+/** The campaign service over the dated rates of `payments`, with one fake fx source, at `NOW`. */
+export async function fxCampaignWorld(): Promise<FxCampaignWorld> {
+  const db = await snapshotDb({ tables: [...tables, fxRates] });
+  const clock = fakeClock(NOW);
+  const source = new FakeFxSource({ rates: {} }, { clock });
+  const manager = new FxSourceManager({ sources: ['fake'], drivers: {} }, createContainer());
+  manager.extend('fake', () => source);
+  const fx = new FxService({ db, sources: manager, clock });
+  const audit = { record: () => Promise.resolve() } as unknown as AuditLog;
+  return { db, fx, source, campaigns: new CampaignService(db, { audit: () => audit, rates: () => fx, clock }) };
 }
 
 const at = (day: string): Date => new Date(`${day}T12:00:00.000Z`);

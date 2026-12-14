@@ -1,9 +1,13 @@
 // Screenshots of one report as a table. Tesseract.js runs in the browser and loads only here. The
 // engine and its language data come from `assets`, which the console serves from its own origin.
+import { SpendImportError } from './errors.mts';
 import { type OcrWord, tableFromWords } from './ocr-table.mts';
 
 /** The languages that the screenshot reader knows. `ocrAssetFiles` copies their data. */
 export const OCR_LANGUAGES: readonly string[] = ['eng', 'rus', 'spa', 'por', 'deu', 'fra', 'tur'];
+
+/** The path of the console origin where `spendImportAssets()` of `@launchwrighthq/partners/vite` serves the OCR files. */
+export const OCR_ASSET_BASE = '/lw-ocr';
 
 /** The URLs of the worker script, the folder of the core files and the folder of the language data. */
 export interface OcrAssets {
@@ -11,6 +15,19 @@ export interface OcrAssets {
   corePath: string;
   langPath: string;
 }
+
+/** The URLs of the OCR files under `base`, in the layout that `spendImportAssets()` serves. */
+export const ocrAssetsAt = (base: string): OcrAssets => {
+  const root = base.replace(/\/$/, '');
+  return { workerPath: `${root}/worker.min.js`, corePath: `${root}/core`, langPath: `${root}/lang` };
+};
+
+/** The OCR files on the console origin, where `spendImportAssets()` serves them. */
+export const DEFAULT_OCR_ASSETS: OcrAssets = ocrAssetsAt(OCR_ASSET_BASE);
+
+/** What a console app installs to read screenshots. */
+export const OCR_PACKAGES = (languages: readonly string[] = OCR_LANGUAGES): string =>
+  ['tesseract.js', ...languages.map((lang) => `@tesseract.js-data/${lang}`)].join(', ');
 
 /** The part of a Tesseract.js page that the reader reads. */
 export interface OcrPage {
@@ -89,10 +106,18 @@ export function wordsOf(page: OcrPage): OcrWord[] {
   );
 }
 
-const loadTesseract = async (): Promise<OcrEngine> => {
-  const { createWorker } = (await import('tesseract.js')).default;
-  return { createWorker: (languages, oem, options) => createWorker(languages, oem, options) };
-};
+const defaultLoad = async (): Promise<{ default: OcrEngine }> => (await import('./peer-imports.mjs')).importTesseract();
+
+/** The engine of the optional peer `tesseract.js`. A console app without it gets `missing_package`. */
+export async function loadTesseract(load: () => Promise<{ default: OcrEngine }> = defaultLoad): Promise<OcrEngine> {
+  let engine: OcrEngine;
+  try {
+    engine = (await load()).default;
+  } catch (cause) {
+    throw new SpendImportError('missing_package', { what: `Install ${OCR_PACKAGES()} in the console app to read screenshots.`, cause });
+  }
+  return { createWorker: (languages, oem, options) => engine.createWorker(languages, oem, options) };
+}
 
 const rowKey = (row: readonly string[] | undefined): string => (row ?? []).join('\u0000').toLowerCase();
 
@@ -113,7 +138,7 @@ function newRows(first: readonly string[][], cells: readonly string[][]): number
 export async function readScreenshots(files: readonly Blob[], options: OcrOptions): Promise<{ cells: string[][]; confidence: number[][] }> {
   const { signal, onProgress = () => undefined, prepare = preparedCanvas } = options;
   signal?.throwIfAborted();
-  const engine = await (options.engine ?? loadTesseract)();
+  const engine = await (options.engine ?? (() => loadTesseract()))();
   signal?.throwIfAborted();
   let rejectStop: (reason: unknown) => void = () => undefined;
   const stop = new Promise<never>((_, reject) => (rejectStop = reject));

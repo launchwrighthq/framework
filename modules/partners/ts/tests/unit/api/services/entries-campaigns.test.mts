@@ -2,6 +2,7 @@
 // with a key, and the campaign_roi prompt asks for their tools.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PARTNER_API } from '../../../../src/api/index.mts';
+import { PARTNER_TERMS } from '../../../../src/index.mts';
 import { CAMPAIGN_ENTRIES } from '../../../../src/api/services/entries-campaigns.mts';
 import type { PartnerRow } from '../../../../src/schema.mts';
 import { addDays, utcDay } from '../../../../src/services/campaign-spend.mts';
@@ -36,6 +37,12 @@ describe('Campaigns group of the partner API', () => {
     const key = await t.key(partner, owner, 'read');
     const res = await t.call('/v1/partner/campaigns/preview', { bearer: key, headers: { 'idempotency-key': 'preview-0001' }, json: { startsOn: today(), days: [] } });
     expect(res.status).toBe(404);
+  });
+
+  it('answers 404 to every campaign entry while the campaigns switch is off', async () => {
+    const key = await t.key(partner, owner);
+    await t.app.get(PARTNER_TERMS).setCampaigns(partner, { on: false }, SYSTEM);
+    expect((await t.call('/v1/partner/campaigns?range=all', { bearer: key })).status).toBe(404);
   });
 
   it('builds a route and a tool for each campaign entry', () => {

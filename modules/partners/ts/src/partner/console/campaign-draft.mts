@@ -33,8 +33,18 @@ export function draftOf(c: CampaignWire | null, today: string): CampaignDraft {
     split: c.split === 'daily' ? 'daily' : 'even',
     currency: c.currency,
     amount: c.split === 'daily' ? '' : minorDecimal(c.amountMinor, c.currency),
-    dayAmounts: {},
+    dayAmounts: c.split === 'daily' ? storedDays(c) : {},
   };
+}
+
+/**
+ * The stored days of a daily campaign as typed sums, so an edit sends them back unchanged. The
+ * dialog types one currency: when an import stored days in several, it shows none, and a save with
+ * no typed day keeps the stored days.
+ */
+function storedDays(c: CampaignWire): Record<string, string> {
+  if (c.spendDays.some((s) => s.currency !== c.currency)) return {};
+  return Object.fromEntries(c.spendDays.map((s) => [s.day, minorDecimal(s.amountMinor, c.currency)]));
 }
 
 const isDay = (s: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(s);

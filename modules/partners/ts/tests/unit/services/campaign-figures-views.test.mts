@@ -62,6 +62,37 @@ describe('readCampaigns', () => {
     // Dec 11: 20.00 EUR earned at 1.5; Dec 13: 20.00 EUR at 1.1.
     expect([view?.figures.returnMinor, view?.figures.our.netMinor]).toEqual([3000 + 2200, 6000]);
   });
+
+  it('gives a daily campaign each stored day in its typed currency', async () => {
+    const partner = await insertPartner(w.db);
+    const { c } = await seeded(partner);
+    w.rates.set('EUR', '2026-12-01', '1.1');
+    await w.campaigns.saveSpend(
+      partner,
+      c.id,
+      [
+        { day: '2026-12-10', currency: 'EUR', amountMinor: 1250n },
+        { day: '2026-12-11', currency: 'EUR', amountMinor: 900n },
+      ],
+      ACTOR,
+    );
+    const [view] = (await read(partner, [await w.campaigns.get(partner, c.id)], null)).views;
+    expect([view?.source, view?.network, view?.spendDays]).toEqual([
+      'manual',
+      null,
+      [
+        { day: '2026-12-10', currency: 'EUR', amountMinor: '1250' },
+        { day: '2026-12-11', currency: 'EUR', amountMinor: '900' },
+      ],
+    ]);
+  });
+
+  it('names the network of an imported campaign and keeps its source imported', async () => {
+    const partner = await insertPartner(w.db);
+    const c = await w.campaigns.createImported(partner, { name: 'Meta push', network: 'meta', externalId: 'cmp-1', startsOn: '2026-12-10', endsOn: null, ads: [] }, ACTOR);
+    const [view] = (await read(partner, [c], null)).views;
+    expect([view?.source, view?.network, view?.spendDays]).toEqual(['imported', 'meta', []]);
+  });
 });
 
 describe('pageOf', () => {

@@ -124,6 +124,17 @@ credential box to its sealed box. Without them, a postback send or a pixel token
   nearest earlier day, and a day with no earlier rate refuses the write with 422
   `partners.campaign.no_rate`. Only USD converts without rates. Boot binds `CAMPAIGN_RATES` to
   `FX` of `payments` when that module is installed and no provider bound it.
+- Before a preview or a write, the service calls `backfillGaps` of the rates for the past days
+  without a stored rate, from 7 days before the first spend day (`RATE_LOOKBACK_DAYS`) to the last.
+  The shared cache keeps one call per span for an hour. A day that no source quotes still takes the
+  nearest earlier day.
+- A campaign of the routes has `source` (`manual` or `imported`), `network` (the ad network of an
+  imported campaign, else null) and `spendDays`: each stored day of a daily campaign in minor units
+  of its typed currency, so the edit dialog shows the stored days.
+- The partner switch `campaigns` (column `campaigns_enabled`, on for a new partner) holds the
+  Campaigns pages, the campaign twin routes, the campaign widgets and the Campaigns group of the
+  partner API. Off, they answer 404 to the partner and still answer the operator.
+  `PARTNER_TERMS.setCampaigns` sets it and audits `partners.terms.campaigns`.
 - A lead of a manual campaign is a claim through one of its links on one of its days. A lead of an
   imported campaign is a claim whose click id is the ad id of one of its ads, else a claim through
   the link of an ad. Rejected claims do not count.
@@ -234,8 +245,8 @@ sessions of the owner.
 | `DELETE /members/:id` | `members.write` | `partners.write` |
 | `GET /overview`, `GET /overview/bots` | `overview.read` | `partners.read` |
 | `GET /links`, `/links/options`, `/links/:id` | `links.read` | `partners.read` |
-| `GET /campaigns` (`range`, `archived`, `tag`), `/campaigns/:id` (`range`) | `campaigns.read` | `partners.read` |
-| `POST /campaigns`, `PATCH /campaigns/:id`, `POST /campaigns/:id/archive`, `POST /campaigns/preview`, `PUT /campaigns/:id/spend` | `campaigns.write` | `partners.write` |
+| `GET /campaigns` (`range`, `archived`, `tag`), `/campaigns/:id` (`range`) (switch `campaigns`) | `campaigns.read` | `campaigns.read` |
+| `POST /campaigns`, `PATCH /campaigns/:id`, `POST /campaigns/:id/archive`, `POST /campaigns/preview`, `PUT /campaigns/:id/spend` (switch `campaigns`) | `campaigns.write` | `partners.write` |
 | `POST /links`, `PATCH` and `DELETE /links/:id`, `POST /links/:id/archive` and `/restore`, `GET /links/targets` | `links.write` | `partners.write` |
 | `GET /goals`, `/goals/conditions` | `goals.read` | `partners.read` |
 | `POST /goals`, `PATCH` and `DELETE /goals/:number` | `goals.write` | `partners.write` |
@@ -282,7 +293,7 @@ table of `/v1/partner` (`app.get(PARTNER_API).table`) out of the operator catalo
 | `console.partners.summary` | GET | `/v1/console/partners-summary` | `partners.read` |
 | `console.partners.campaigns` | GET | `/v1/console/partners-campaigns` (`range`, `archived`), MCP tool `partners_campaigns` | `campaigns.read` |
 | `console.partners.terms.get` | GET | `/v1/console/partners/:slug/terms` | `partners.read` |
-| `console.partners.terms.put` | PUT | `/v1/console/partners/:slug/terms` | `partners.write` |
+| `console.partners.terms.put` | PUT | `/v1/console/partners/:slug/terms`, with `campaigns` for the campaigns switch | `partners.write` |
 | `console.partners.fact-kinds.put` | PUT | `/v1/console/partners/:slug/fact-kinds` `{ kinds }`, null for every kind | `partners.write` |
 | `console.partners.wallet.put` | PUT | `/v1/console/partners/:slug/wallet` | `partners.settlement` |
 | `console.partners.requests.list` | GET | `/v1/console/partner-requests` | `approvals.read` |
@@ -298,7 +309,7 @@ parts count them.
 
 - Partner console: Overview (`overview.read`, a board of widgets with a range each, saved as
   the preference `partner.dashboard`, with the Campaigns and Campaign widgets), Links, Campaigns
-  with one campaign page and the spend import (`campaigns.read`), Goals, Events, Users, Payments (switch `payments`),
+  with one campaign page and the spend import (`campaigns.read`, switch `campaigns`), Goals, Events, Users, Payments (switch `payments`),
   Settlements, Integrations with Deliveries, API and apps and API docs (`integrations.read`; API
   docs behind switch `api`, API and apps also with the switch off), the OAuth consent page `/oauth/authorize`, Members
   (`members.read`), Settings with General (language, time format, time zone,
@@ -306,11 +317,17 @@ parts count them.
   `CONSOLE_CSS`. Build the bundle with
   `lw console build --kind partner` and `{ "partner": ["/partners/ts/src/partner/"] }` in
   `console-kinds.json`.
+- The spend import reads CSV and TSV with no peer. XLSX and XLS need the optional peer `xlsx` from
+  the SheetJS tarball (`^0.20.3`), and screenshots need `tesseract.js` (`^7.0.0`) and the
+  `@tesseract.js-data/<lang>` packs (`^1.0.0`) in the console app. Without a peer, the upload step
+  names the package to install. `spendImportAssets()` of `@launchwrighthq/partners/vite` serves
+  the OCR worker, cores and language data under `/lw-ocr/` of the console origin in dev and emits
+  them into the bundle; `SpendImportOcr` reads them there by default.
 - Operator console: Partners (Growth group) with New partner, Partner requests (the payout
   queue), the summary widget `PARTNERS_WIDGETS`, and one partner with the active switch, a tab per
-  partner page through the twin routes, Campaigns with one campaign through `?campaign=<id>`,
-  Integrations with its four pages and the API switch, Terms
-  with the Payouts card and the Fact kinds card, and Settings (name, owner,
+  partner page through the twin routes, Campaigns with one campaign through `?campaign=<id>`
+  (operator leaf `campaigns.read`), Integrations with its four pages and the API switch, Terms
+  with the Payouts card, the Fact kinds card and the Spend card (the campaigns switch), and Settings (name, owner,
   sign-in link, Log in as, remove). `partnerUserTab` adds "Make partner" to the user page.
 - Brand: a partner lives in the tenant of the operator console that creates it. With a tenant
   switch of more than one brand, the New partner dialog and the Settings tab show that brand
@@ -348,7 +365,7 @@ Section `partners`:
 | `session.cookie` | `__Host-lw_partner` | The session cookie of the partner console. |
 | `session.idleMs`, `session.absoluteMs` | 7 days, 30 days | The lifetimes of a partner session. |
 | `rates.enter`, `rates.mint` | `20/15m`, `5/15m` | The enter rate per address and the mint rate per rate key. |
-| `defaults.switches` | all off | `broadcasts`, `paymentsVisible`, `api`, `landingBuilder`, `bots` of a new partner. |
+| `defaults.switches` | `campaigns` on, the rest off | `broadcasts`, `paymentsVisible`, `api`, `landingBuilder`, `bots`, `campaigns` of a new partner. |
 | `money.minRequestMinor` | `5000` | The smallest payout request in minor units, when the terms name none. |
 | `money.usualWaitHours` | `48` | The usual wait for a decision, on the Settlements page. |
 | `money.ledgerEveryMs` | `60000` | How often the ledger job runs; `null` runs none. |

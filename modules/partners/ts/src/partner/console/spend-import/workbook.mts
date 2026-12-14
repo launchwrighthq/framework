@@ -1,10 +1,38 @@
 // An XLSX or XLS workbook as the rows of each sheet. SheetJS loads only when a workbook arrives.
+import { SpendImportError } from './errors.mts';
+
+/** The SheetJS tarball that a console app installs as `xlsx`. The npm registry holds only an older release. */
+export const XLSX_TARBALL = 'https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz';
 
 export interface SheetCells {
   name: string;
   cells: string[][];
   /** The 1-based sheet row of `cells[0]`. */
   firstRow: number;
+}
+
+interface XlsxSheet {
+  '!ref'?: string;
+}
+
+/** The part of SheetJS that the reader calls. */
+export interface XlsxModule {
+  read(data: ArrayBuffer, options: { type: 'array'; cellFormula: boolean; cellHTML: boolean; cellDates: boolean; UTC: boolean }): { SheetNames: string[]; Sheets: Record<string, XlsxSheet | undefined> };
+  utils: {
+    sheet_to_json<T>(sheet: XlsxSheet, options: { header: 1; raw: boolean; defval: string; blankrows: boolean; UTC: boolean }): T[];
+    decode_range(ref: string): { s: { r: number } };
+  };
+}
+
+const defaultLoad = async (): Promise<XlsxModule> => (await import('./peer-imports.mjs')).importXlsx();
+
+/** SheetJS, the optional peer `xlsx`. A console app without it gets `missing_package`. */
+export async function loadXlsx(load: () => Promise<XlsxModule> = defaultLoad): Promise<XlsxModule> {
+  try {
+    return await load();
+  } catch (cause) {
+    throw new SpendImportError('missing_package', { what: `Install xlsx from ${XLSX_TARBALL} in the console app to read Excel files.`, cause });
+  }
 }
 
 /**
@@ -18,9 +46,9 @@ function cellText(value: unknown): string {
   return typeof value === 'boolean' ? String(value) : '';
 }
 
-/** Values only: a formula gives its cached result, and nothing is evaluated. */
-export async function readWorkbook(bytes: ArrayBuffer): Promise<SheetCells[]> {
-  const XLSX = await import('xlsx');
+/** Values only: a formula gives its cached result, and nothing is evaluated. `load` replaces the import of SheetJS. */
+export async function readWorkbook(bytes: ArrayBuffer, load?: () => Promise<XlsxModule>): Promise<SheetCells[]> {
+  const XLSX = await loadXlsx(load);
   const book = XLSX.read(bytes, { type: 'array', cellFormula: false, cellHTML: false, cellDates: true, UTC: true });
   return book.SheetNames.map((name) => {
     const sheet = book.Sheets[name];

@@ -79,6 +79,7 @@ function bindServices(app: App, cfg: PartnersConfig): void {
       new CampaignService(c.get(DB), {
         audit: () => c.get(AUDIT),
         rates: () => (c.has(CAMPAIGN_RATES) ? c.get(CAMPAIGN_RATES) : undefined),
+        memo: () => c.get(CACHE),
         tags: () => c.get(PARTNER_TAGS),
         clock: c.get(CLOCK),
       }),

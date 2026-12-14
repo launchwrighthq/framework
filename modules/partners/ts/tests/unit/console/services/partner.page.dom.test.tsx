@@ -107,10 +107,16 @@ describe('Partner page', () => {
     expect(screen.queryByRole('button', { name: 'Log in as' })).toBeNull();
   });
 
+  it('shows no Campaigns tab to an operator without campaigns.read', async () => {
+    mountOperator('/partners/mila-reads/overview', ALL, { 'GET /partners/mila-reads': MILA });
+    await screen.findByRole('tab', { name: 'Overview' });
+    expect(screen.queryByRole('tab', { name: 'Campaigns' })).toBeNull();
+  });
+
   it('opens a campaign page of the Campaigns tab with our net and our ROAS', async () => {
     const our = makeFigures({ our: { netMinor: 631380, netPerLeadMinor: 1532, roasBp: 33950 } });
     const page = makeCampaignPage({ campaign: makeCampaign({ range: our, figures: our }), byLink: makeCampaignPage().byLink.map((r) => ({ ...r, ourNetMinor: 100 })) });
-    mountOperator('/partners/mila-reads/campaigns', ALL, {
+    mountOperator('/partners/mila-reads/campaigns', [...ALL, 'campaigns.read'], {
       'GET /partners/mila-reads': MILA,
       'GET /partners/mila-reads/campaigns': CAMPAIGN_LIST,
       [`GET /partners/mila-reads/campaigns/${CAMPAIGN_ID}`]: page,

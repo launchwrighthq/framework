@@ -14,6 +14,7 @@ import {
   autoMapping,
   type ColumnMapping,
   contentMapping,
+  DEFAULT_OCR_ASSETS,
   defaultSelection,
   evenResult,
   type ImportDay,
@@ -41,8 +42,11 @@ import {
 } from './spend-import/index.mts';
 import { usePartnerScope } from './scope.tsx';
 
-/** Where the screenshot reader loads its engine from. Null: the import takes spreadsheets only. */
-export const SpendImportOcr = createContext<OcrAssets | null>(null);
+/**
+ * Where the screenshot reader loads its engine from. The default is the console origin, where
+ * `spendImportAssets()` of `@launchwrighthq/partners/vite` serves the files. Null: spreadsheets only.
+ */
+export const SpendImportOcr = createContext<OcrAssets | null>(DEFAULT_OCR_ASSETS);
 
 type PreviewWire = z.infer<typeof previewSchema>;
 

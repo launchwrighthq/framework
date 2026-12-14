@@ -32,6 +32,9 @@ export interface ResolverDeps {
   rbac: RbacService;
 }
 
+/** The feature switch of the Campaigns pages, the campaign routes and the spend. */
+export const CAMPAIGNS_FEATURE = 'campaigns';
+
 /** The feature switches of a partner that are on, by the names that pages and twin routes use. */
 export function partnerFeatures(p: PartnerRow): string[] {
   const on: Array<[boolean, string]> = [
@@ -40,6 +43,7 @@ export function partnerFeatures(p: PartnerRow): string[] {
     [p.apiEnabled, 'api'],
     [p.landingBuilder, 'landing-builder'],
     [p.botsEnabled, 'bots'],
+    [p.campaignsEnabled, CAMPAIGNS_FEATURE],
   ];
   return on.flatMap(([enabled, name]) => (enabled ? [name] : []));
 }

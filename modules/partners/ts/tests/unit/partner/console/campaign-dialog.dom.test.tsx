@@ -95,6 +95,40 @@ describe('CampaignDialog', () => {
     await waitFor(() => expect(calls.find((c) => c.method === 'POST' && c.path === '/campaigns')?.body).toMatchObject({ currency: 'TON', split: 'daily', days: [{ day: '2026-12-14', amountMinor: '8400000000' }] }));
   });
 
+  it('shows the stored days of a daily campaign and sends them back with the changed one', async () => {
+    const daily = makeCampaign({
+      split: 'daily',
+      startsOn: '2026-12-12',
+      endsOn: '2026-12-14',
+      amountMinor: '0',
+      spendDays: [
+        { day: '2026-12-12', currency: 'EUR', amountMinor: '1000' },
+        { day: '2026-12-13', currency: 'EUR', amountMinor: '2550' },
+        { day: '2026-12-14', currency: 'EUR', amountMinor: '400' },
+      ],
+    });
+    const calls = mountPartner('/campaigns', ALL_LEAVES, { ...ANSWERS, 'GET /campaigns': { ...CAMPAIGN_LIST, rows: [daily] }, [`PATCH /campaigns/${CAMPAIGN_ID}`]: daily });
+    const grid = await screen.findByRole('table', { name: 'Campaigns' });
+    const row = (await within(grid).findByText('Winter push')).closest('tr') as HTMLElement;
+    fireEvent.click(within(row).getByRole('button', { name: 'Row actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit campaign' });
+    expect((within(dialog).getByLabelText('Spend on Dec 13, EUR') as HTMLInputElement).value).toBe('25.50');
+    fireEvent.change(within(dialog).getByLabelText('Spend on Dec 14, EUR'), { target: { value: '5' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === 'PATCH' && c.path === `/campaigns/${CAMPAIGN_ID}`)?.body).toMatchObject({
+        split: 'daily',
+        currency: 'EUR',
+        days: [
+          { day: '2026-12-12', amountMinor: '1000' },
+          { day: '2026-12-13', amountMinor: '2550' },
+          { day: '2026-12-14', amountMinor: '500' },
+        ],
+      }),
+    );
+  });
+
   it('archives a campaign after a confirm', async () => {
     const calls = mountPartner('/campaigns', ALL_LEAVES, ANSWERS);
     const grid = await screen.findByRole('table', { name: 'Campaigns' });

@@ -59,7 +59,7 @@ export function useCampaignOptions(): WidgetFilter['options'] {
   const scope = usePartnerScope();
   const read = usePoll((signal) => client.get<{ rows: CampaignWire[] }>(scope.path('/campaigns'), { range: 'all', archived: true }, signal), null, {
     key: `${scope.path('')}:campaign-options`,
-    skip: !scope.canRead('campaigns.read'),
+    skip: !scope.canRead('campaigns.read') || !scope.hasFeature('campaigns'),
   });
   return (read.data?.rows ?? []).map((c) => ({ value: c.id, label: c.name }));
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { analyzeTable, defaultSelection, sumDays } from '../../../../../src/partner/console/spend-import/analyze.mts';
 import { contentMapping } from '../../../../../src/partner/console/spend-import/columns.mts';
-import { greyAndContrast, OCR_LANGUAGES, readScreenshots, scaleFor, wordsOf } from '../../../../../src/partner/console/spend-import/ocr.mts';
+import { DEFAULT_OCR_ASSETS, greyAndContrast, loadTesseract, OCR_LANGUAGES, readScreenshots, scaleFor, wordsOf } from '../../../../../src/partner/console/spend-import/ocr.mts';
 import { readReport } from '../../../../../src/partner/console/spend-import/read-report.mts';
 import { fakeOcr, SCREENSHOT_PAGES } from '../../../../support/spend-import.mts';
 
@@ -60,6 +60,22 @@ describe('readReport on screenshots', () => {
 
   it('refuses screenshots when the console gives no OCR assets', async () => {
     await expect(readReport([shot('a.png')])).rejects.toMatchObject({ reason: 'unreadable' });
+  });
+});
+
+describe('loadTesseract', () => {
+  it('names the packages to install when tesseract.js does not load', async () => {
+    const load = () => Promise.reject(new Error('Failed to fetch dynamically imported module'));
+    await expect(loadTesseract(load)).rejects.toMatchObject({
+      reason: 'missing_package',
+      message: `The console cannot read this file type. Install tesseract.js, ${OCR_LANGUAGES.map((l) => `@tesseract.js-data/${l}`).join(', ')} in the console app to read screenshots.`,
+    });
+  });
+});
+
+describe('DEFAULT_OCR_ASSETS', () => {
+  it('points at the OCR folder of the console origin', () => {
+    expect(DEFAULT_OCR_ASSETS).toEqual({ workerPath: '/lw-ocr/worker.min.js', corePath: '/lw-ocr/core', langPath: '/lw-ocr/lang' });
   });
 });
 

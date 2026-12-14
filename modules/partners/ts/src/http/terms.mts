@@ -1,7 +1,7 @@
 // The operator endpoints of the Terms tab: the terms in force, their versions and the rails, a
-// change of the model, the share, the CPA rule, the days, the hold, the minimum and the goal prices,
-// and the fact kinds that the integrations of the partner may send. The wallet has its own
-// endpoint, under `partners.settlement`.
+// change of the model, the share, the CPA rule, the days, the hold, the minimum, the goal prices and
+// the campaigns switch, and the fact kinds that the integrations of the partner may send. The wallet
+// has its own endpoint, under `partners.settlement`.
 import { endpoint, rbacActor } from '@launchwrighthq/api';
 import type { RequestContext } from '@launchwrighthq/http';
 import { z } from '@launchwrighthq/kernel';
@@ -37,6 +37,8 @@ export const termsCardSchema = z.object({
   rails: z.array(z.object({ name: z.string(), label: z.string(), asset: z.string().nullable() })),
   /** The fact kinds of the app, goals left out, and those that the partner may send: null for every kind. */
   factKinds: z.object({ kinds: z.array(z.object({ name: z.string(), label: z.string() })), allowed: z.array(z.string()).nullable() }),
+  /** The feature switches that the Terms tab sets: `campaigns` holds the Campaigns pages and the spend. */
+  switches: z.object({ campaigns: z.boolean() }),
 });
 export type TermsCardView = z.infer<typeof termsCardSchema>;
 
@@ -80,6 +82,7 @@ export async function termsCard(ctx: RequestContext, slug: string): Promise<Term
       .list()
       .map((r) => ({ name: r.name, label: r.label, asset: r.asset })),
     factKinds: { kinds: termKinds(ctx), allowed: p.factKinds },
+    switches: { campaigns: p.campaignsEnabled },
   };
 }
 
@@ -107,14 +110,19 @@ export const putTerms = endpoint({
     currency: z.string().length(3).optional(),
     /** The price in minor units by goal number; 0 takes the price away. */
     goalPrices: z.record(z.string(), z.number().int()).optional(),
+    /** The campaigns switch: the Campaigns pages, the campaign routes and the spend of the partner. */
+    campaigns: z.boolean().optional(),
     reason: z.string().trim().max(500).optional(),
   }),
   output: termsCardSchema,
   permission: 'partners.write',
   async handle({ input, ctx }) {
-    const { slug, reason, ...fields } = input;
+    const { slug, reason, campaigns, ...fields } = input;
     const patch = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined));
-    await ctx.get(PARTNER_TERMS).set(await partnerOf(ctx, slug), patch, rbacActor(ctx), reason ? { reason } : {});
+    const partner = await partnerOf(ctx, slug);
+    const why = reason ? { reason } : {};
+    if (Object.keys(patch).length > 0) await ctx.get(PARTNER_TERMS).set(partner, patch, rbacActor(ctx), why);
+    if (campaigns !== undefined) await ctx.get(PARTNER_TERMS).setCampaigns(partner, { on: campaigns, ...why }, rbacActor(ctx));
     return termsCard(ctx, slug);
   },
 });

@@ -32,11 +32,16 @@ export const campaignSchema = z.object({
   startsOn: z.string(),
   endsOn: z.string().nullable(),
   days: minor,
-  source: z.string(),
+  /** `manual`, or `imported` for a campaign that the ad tooling of a product feeds. */
+  source: z.enum(['manual', 'imported']),
+  /** The ad network of an imported campaign, such as `meta`; null for a manual one. */
+  network: z.string().nullable(),
   split: z.string(),
   currency: z.string(),
   /** Minor units of `currency` as decimal digits. */
   amountMinor: z.string(),
+  /** The stored days of a daily campaign, each in minor units of its own currency as decimal digits; empty for an even one. */
+  spendDays: z.array(z.object({ day: z.string(), currency: z.string(), amountMinor: z.string() })),
   budgetMinor: orNull,
   spendMinor: minor,
   links: z.array(z.object({ id: z.string(), code: minor, name: z.string() })),

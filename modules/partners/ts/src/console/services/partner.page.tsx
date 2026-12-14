@@ -185,7 +185,7 @@ export default function PartnerDetail(): ReactNode {
         value={PARTNER_TABS.includes(tab as (typeof PARTNER_TABS)[number]) ? tab : 'overview'}
         onChange={(id) => void navigate(`${path}/${id}`, { replace: true })}
         items={[
-          ...TWIN_TABS.map((t) => ({
+          ...TWIN_TABS.filter((t) => t.id !== 'campaigns' || can('campaigns.read')).map((t) => ({
             id: t.id,
             label: t.label,
             content: () => (

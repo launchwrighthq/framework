@@ -16,6 +16,9 @@ export interface PartnerScopeValue {
 export const PARTNER_API_BASE = '/v1/partner-console';
 const OPERATOR_API_BASE = '/v1/console';
 
+/** The read leaves of a partner page whose operator twin route needs an operator leaf of its own. Any other page needs `partners.read`. */
+const OPERATOR_READS: Readonly<Record<string, string>> = { 'campaigns.read': 'campaigns.read' };
+
 const PartnerScopeContext = createContext<PartnerScopeValue>({ base: '', operatorWrite: null });
 
 /** Shows partner pages through the operator twin routes of one partner. */
@@ -27,7 +30,7 @@ export interface PartnerScopeHooks {
   path: (p: string) => string;
   /** The address of a download route under the API base of the console, for a link. */
   href: (p: string) => string;
-  /** The viewer holds a read leaf of the partner console. An operator reads every partner page. */
+  /** The viewer holds a read leaf of the partner console. An operator reads a partner page with its operator read leaf. */
   canRead: (leaf: string) => boolean;
   canWrite: (leaf: string) => boolean;
   /** A partner switch is on. An operator sees every part, so each switch counts as on. */
@@ -43,7 +46,7 @@ export function usePartnerScope(): PartnerScopeHooks {
   return {
     path: (p) => `${scope.base}${p}`,
     href: (p) => `${operator ? OPERATOR_API_BASE : PARTNER_API_BASE}${scope.base}${p}`,
-    canRead: (leaf) => (operator ? true : can(leaf)),
+    canRead: (leaf) => (operator ? can(OPERATOR_READS[leaf] ?? 'partners.read') : can(leaf)),
     canWrite: (leaf) => can(scope.operatorWrite ?? leaf),
     hasFeature: (name) => operator || (me.features ?? []).includes(name),
     operator,

@@ -36,6 +36,8 @@ export const partners = table(
     factKinds: col.json<string[]>().nullable(),
     landingBuilder: col.bool().default(false),
     botsEnabled: col.bool().default(false),
+    /** The Campaigns pages, the campaign routes and the spend of the partner. */
+    campaignsEnabled: col.bool().default(true),
     /** The caps. NULL: the default of config. */
     maxLinks: col.integer().nullable(),
     maxDomains: col.integer().nullable(),

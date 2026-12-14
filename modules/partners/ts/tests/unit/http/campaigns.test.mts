@@ -1,10 +1,10 @@
 // The twin routes of the Campaigns page: one handler for the member on the partner host and for the
 // operator on the operator console. Days are relative to the real today, as the claims are.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { PARTNER_SIGN_IN, type PartnerRow } from '../../../src/index.mts';
+import { PARTNER_SIGN_IN, PARTNER_TERMS, type PartnerRow } from '../../../src/index.mts';
 import { addDays, utcDay } from '../../../src/services/campaign-spend.mts';
 import { type Jar, tokenOf } from '../../support/app.mts';
-import { type CampaignsApp, campaignsApp, insertClaim } from '../../support/campaigns.mts';
+import { ACTOR, type CampaignsApp, campaignsApp, insertClaim } from '../../support/campaigns.mts';
 import { PARTNER_HOST, TENANT } from '../../support/growth.mts';
 
 let t: CampaignsApp;
@@ -70,7 +70,7 @@ describe('GET /v1/partner-console/campaigns', () => {
     await kind('/campaigns', jar, body());
     await insertClaim(t.db, partner, { linkId: link, day: addDays(today, -1) });
     const member = await (await kind('/campaigns?range=all', jar)).json();
-    const op = await (await t.request('/v1/console/partners/acme/campaigns?range=all', { token: await operator(['partners.read']) })).json();
+    const op = await (await t.request('/v1/console/partners/acme/campaigns?range=all', { token: await operator(['campaigns.read']) })).json();
     expect(member.rows[0].figures).toMatchObject({ leads: 1, spendMinor: 3000, cplMinor: 3000 });
     expect(member.rows[0].figures.our).toBeUndefined();
     expect(op.rows[0].figures).toEqual({ ...member.rows[0].figures, our: { netMinor: 0, netPerLeadMinor: 0, roasBp: 0 } });
@@ -81,6 +81,23 @@ describe('GET /v1/partner-console/campaigns', () => {
     await kind('/campaigns', jar, body());
     expect((await (await kind('/campaigns?tag=Q4', jar)).json()).rows).toHaveLength(1);
     expect((await (await kind('/campaigns?tag=other', jar)).json()).rows).toEqual([]);
+  });
+});
+
+describe('the campaigns switch and the operator leaf', () => {
+  it('answers 404 to a member while the switch is off and still answers the operator', async () => {
+    const jar = await session(owner.userId);
+    await kind('/campaigns', jar, body());
+    await t.app.get(PARTNER_TERMS).setCampaigns(partner, { on: false }, ACTOR);
+    expect((await kind('/campaigns', jar)).status).toBe(404);
+    expect((await kind('/campaigns', jar, body({ name: 'Off' }))).status).toBe(404);
+    const op = await t.request('/v1/console/partners/acme/campaigns?range=all', { token: await operator(['campaigns.read']) });
+    expect([op.status, (await op.json()).rows.length]).toEqual([200, 1]);
+  });
+
+  it('refuses the operator campaign reads without campaigns.read', async () => {
+    const res = await t.request('/v1/console/partners/acme/campaigns?range=all', { token: await operator(['partners.read']) });
+    expect(res.status).toBe(403);
   });
 });
 
@@ -123,5 +140,21 @@ describe('GET /v1/partner-console/overview?section=campaigns', () => {
     await t.member(partner, m.userId, ['overview.read']);
     const none = await (await t.call('/v1/partner-console/overview?section=campaigns', { host: PARTNER_HOST, jar: await session(m.userId) })).json();
     expect(none.campaigns).toBeNull();
+  });
+
+  it('gives null to a member while the campaigns switch is off', async () => {
+    const jar = await session(owner.userId);
+    await kind('/campaigns', jar, body());
+    await t.app.get(PARTNER_TERMS).setCampaigns(partner, { on: false }, ACTOR);
+    const part = await (await t.call('/v1/partner-console/overview?section=campaigns&range=7d', { host: PARTNER_HOST, jar })).json();
+    expect(part.campaigns).toBeNull();
+  });
+
+  it('gives the operator the part only with the operator leaf campaigns.read', async () => {
+    const jar = await session(owner.userId);
+    await kind('/campaigns', jar, body());
+    const part = async (leaves: string[]) => (await (await t.call('/v1/console/partners/acme/overview?section=campaigns&range=7d', { token: await operator(leaves) })).json()).campaigns;
+    expect(await part(['partners.read'])).toBeNull();
+    expect(await part(['partners.read', 'campaigns.read'])).toMatchObject({ live: 1 });
   });
 });

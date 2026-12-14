@@ -18,6 +18,12 @@ const ANSWERS: Answers = {
 };
 
 describe('Campaigns page', () => {
+  it('mounts no Campaigns page while the campaigns switch is off', async () => {
+    mountPartner('/campaigns', ALL_LEAVES, ANSWERS, { features: [] });
+    expect(await screen.findByText('This page does not exist, or you cannot open it.')).toBeTruthy();
+    expect(screen.queryByRole('table', { name: 'Campaigns' })).toBeNull();
+  });
+
   it('shows the totals of the listed campaigns as performance tiles', async () => {
     mountPartner('/campaigns', ALL_LEAVES, ANSWERS);
     const tiles = await screen.findByRole('group', { name: 'Performance' });

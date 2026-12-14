@@ -69,11 +69,12 @@ export const PARTNER_WIDGETS: readonly PartnerWidget[] = [
   partnerWidget({ id: 'partner.link', title: 'Link', hint: 'The counters and the funnel of one link.', placeholder: TILES_PLACEHOLDER, component: LinkWidget }, { leaves: ['links.read'], size: 2, repeatable: true }),
   partnerWidget(
     { id: 'partner.campaigns', title: 'Campaigns', hint: 'Spend, leads, CPL, return and profit of live campaigns.', placeholder: CAMPAIGN_PLACEHOLDER, component: CampaignsWidget },
-    { leaves: ['campaigns.read'], size: 4 },
+    { leaves: ['campaigns.read'], feature: 'campaigns', size: 4 },
   ),
   {
     def: defineWidget({ id: 'partner.campaign', title: 'Campaign', hint: "One campaign's tiles, spend and leads. Pick a campaign.", permission: 'campaigns.read', placeholder: CAMPAIGN_PLACEHOLDER, component: CampaignWidget }),
     leaves: ['campaigns.read'],
+    feature: 'campaigns',
     size: 4,
     repeatable: true,
     pickFirst: true,
