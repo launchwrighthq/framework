@@ -2,6 +2,7 @@
 // `@launchwrighthq/ui/react`, and the generic pages keyed by module. No SSR.
 export { ConsoleApp, type ConsoleAppProps, type ConsoleEnterRoute, type ConsoleSignInRoute, type ConsoleSignOut } from './services/app.tsx';
 export { browserFragment, ConsoleEnter, type ConsoleEnterClient, type ConsoleEnterProps, ENTER_PATH, type FragmentSource, fragmentToken } from './services/enter.tsx';
+export { browserReturnStore, rememberReturn, RETURN_KEY, RETURN_MAX_AGE_MS, type ReturnOptions, type ReturnStore, returnPath } from './services/enter-return.mts';
 export { HeaderItemContext, type HeaderItemDef, HeaderItems } from './services/header-items.tsx';
 export { type BulkAction, BulkBar, type BulkBarProps } from './services/bulk-bar.tsx';
 export { type RowSelection, useRowSelection } from './services/grid-selection.tsx';

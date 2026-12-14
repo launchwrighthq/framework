@@ -8,6 +8,7 @@ import type { Me } from '../../services/wire.mts';
 import { type ConsoleClient, ConsoleApiError, createConsoleClient } from './client.mts';
 import { ConfirmProvider } from './confirm.tsx';
 import { ConsoleEnter, type ConsoleEnterClient, ENTER_PATH, type FragmentSource } from './enter.tsx';
+import { browserReturnStore, rememberReturn, type ReturnStore, returnPath } from './enter-return.mts';
 import { ConsoleContext, type ConsoleContextValue } from './context.tsx';
 import { clearPollCache, usePoll } from './data.mts';
 import { english, type Translate } from './i18n.mts';
@@ -37,6 +38,8 @@ export interface ConsoleEnterRoute {
   home?: string;
   /** Default: the fragment of `window.location`. */
   fragment?: FragmentSource;
+  /** Where the signed-out screen keeps the page to come back to after the link. Default `localStorage`. Null keeps none. */
+  returnStore?: ReturnStore | null;
 }
 
 /** The sign-in route of the console. */
@@ -97,13 +100,21 @@ export interface ConsoleSignOut {
   client?: ConsoleSignInClient;
 }
 
-/** The signed-out screen, with a button to the sign-in route that comes back to this page. */
-function SignedOut({ t, signInPath, brand }: { t: Translate; signInPath: string | null; brand: ReactNode }): ReactNode {
+/**
+ * The signed-out screen, with a button to the sign-in route that comes back to this page. A
+ * console that signs in by link only remembers this page, and the enter route opens it again.
+ */
+function SignedOut({ t, signInPath, brand, returns }: { t: Translate; signInPath: string | null; brand: ReactNode; returns: ReturnStore | null }): ReactNode {
   const location = useLocation();
   const navigate = useNavigate();
-  const open = (): void => void navigate(signInHref(signInPath ?? '', `${location.pathname}${location.search}`));
+  const here = `${location.pathname}${location.search}`;
+  const remember = signInPath === null && returns !== null && here !== '/';
+  useEffect(() => {
+    if (remember) rememberReturn(here, { store: returns });
+  }, [remember, here, returns]);
+  const open = (): void => void navigate(signInHref(signInPath ?? '', here));
   return (
-    <StatusScreen brand={brand} icon="lock" title={t('console.screen.signedOut')} text={t('console.shell.signedOut')} testId="console-signed-out">
+    <StatusScreen brand={brand} icon="lock" title={t('console.screen.signedOut')} text={t(remember ? 'console.shell.signedOutReturn' : 'console.shell.signedOut')} testId="console-signed-out">
       {signInPath === null ? null : <Button onClick={open}>{signInText(t)('console.signIn.open')}</Button>}
     </StatusScreen>
   );
@@ -118,6 +129,8 @@ interface SessionProps {
   signInPath: string | null;
   /** The `auth` call of the sign-out button, or null for no button. */
   signOutCall: (() => Promise<void>) | null;
+  /** The store of the page to come back to after a link, or null when the console keeps none. */
+  returns: ReturnStore | null;
 }
 
 /** The route table of `me`: the pages of the console kind whose leaf, module and switch `me` holds. Null before `me` answers. */
@@ -141,7 +154,7 @@ function useRouteTable(app: ConsoleAppProps, me: Me | undefined, tenant: boolean
 }
 
 /** One signed-in session: `me`, the route table and the shell. A sign-in mounts a new one. */
-function ConsoleSession({ app, client, t, toasts, staleBundle, signInPath, signOutCall }: SessionProps): ReactNode {
+function ConsoleSession({ app, client, t, toasts, staleBundle, signInPath, signOutCall, returns }: SessionProps): ReactNode {
   const meLoad = useCallback((signal: AbortSignal) => client.get<Me>('/me', undefined, signal), [client]);
   const me = usePoll(meLoad, app.meIntervalMs ?? 30_000);
   const tenant = app.tenant ?? false;
@@ -188,7 +201,7 @@ function ConsoleSession({ app, client, t, toasts, staleBundle, signInPath, signO
   }, [client, me.data, tenant, t, toasts, me.refresh]);
 
   const status = me.error instanceof ConsoleApiError ? me.error.status : undefined;
-  if (status === 401 || signedOut) return <SignedOut t={t} signInPath={signInPath} brand={app.brand} />;
+  if (status === 401 || signedOut) return <SignedOut t={t} signInPath={signInPath} brand={app.brand} returns={returns} />;
   if (status === 403) {
     return <StatusScreen brand={app.brand} icon="shield" title={t('console.screen.noAccess')} text={t('console.shell.noAccess')} testId="console-no-access" />;
   }
@@ -236,11 +249,12 @@ function signOutOf(client: ConsoleSignInClient | undefined): () => Promise<void>
 }
 
 /** The enter route with its defaults. A client without `enter` falls back to the default client of the `auth` routes. */
-function enterRoute(route: ConsoleEnterRoute): { path: string; client: ConsoleEnterClient; home: string; fragment?: FragmentSource } {
+function enterRoute(route: ConsoleEnterRoute): { path: string; client: ConsoleEnterClient; home: string; returns: ReturnStore | null; fragment?: FragmentSource } {
   return {
     path: route.path ?? ENTER_PATH,
     client: route.client ?? { enter: createConsoleSignInClient().enter },
     home: route.home ?? '/',
+    returns: route.returnStore === undefined ? browserReturnStore() : route.returnStore,
     ...(route.fragment !== undefined ? { fragment: route.fragment } : {}),
   };
 }
@@ -280,8 +294,8 @@ export function ConsoleApp(props: ConsoleAppProps): ReactNode {
   const entered = useCallback(() => {
     clearPollCache();
     setSession((n) => n + 1);
-    void history.navigate('/', { replace: true });
-  }, [history]);
+    void history.navigate(returnPath(location.search, enter?.path ?? ENTER_PATH, { store: enter?.returns ?? null }), { replace: true });
+  }, [history, location.search, enter]);
 
   const body =
     enter !== null && location.pathname === enter.path ? (
@@ -298,6 +312,7 @@ export function ConsoleApp(props: ConsoleAppProps): ReactNode {
         staleBundle={staleBundle}
         signInPath={signIn?.path ?? null}
         signOutCall={signOutCall}
+        returns={enter?.returns ?? null}
       />
     );
 

@@ -15,7 +15,7 @@ server endpoints of those pages, and a Vite bundle guard for the tenant console.
 | Import | Runs in | Content |
 |---|---|---|
 | `@launchwrighthq/console` | server | `consoleProvider`, `consoleRoutes(app, { extensions })`, `CONSOLE_KINDS`, `twinEndpoint`, `twinEndpoints`, `twinRoutes`, `stampTwinScope`, `consoleHostGate`, `queueConsole`, `consoleQueuePermissions`, `CONSOLE_QUEUE_WAKE`, `CONSOLE_PREFERENCES`, table `preferences`, the `console.*` leaves, the wire types (`Me`, `RoleView`, `SettingView`, the queue page shapes and more, also `ApprovalView` and the tenancy page shapes) |
-| `@launchwrighthq/console/react` | browser | `ConsoleApp`, `ConsoleEnter`, `landingPath`, the router, the kit, `HeaderItemDef`, `HeaderItems`, `consolePage`, `discoveredPages`, `sectionPages`, `consoleRedirects`, `BulkBar`, `ConsoleSignIn`, `createConsoleSignInClient`, `nextPath`, `signInHref`, `signInFailure`, `defineWidget`, `defineUserTab`, `defineReview`, `genericPages()`, `CONSOLE_CSS` |
+| `@launchwrighthq/console/react` | browser | `ConsoleApp`, `ConsoleEnter`, `returnPath`, `rememberReturn`, `landingPath`, the router, the kit, `HeaderItemDef`, `HeaderItems`, `consolePage`, `discoveredPages`, `sectionPages`, `consoleRedirects`, `BulkBar`, `ConsoleSignIn`, `createConsoleSignInClient`, `nextPath`, `signInHref`, `signInFailure`, `defineWidget`, `defineUserTab`, `defineReview`, `genericPages()`, `CONSOLE_CSS` |
 | `@launchwrighthq/console/sign-in` | browser, tests | `createConsoleSignInClient`, `cookieValue` and their types, with no JSX. A package with another JSX setup (Solid) imports the sign-in client from here. |
 | `@launchwrighthq/console/vite` | build | `bundleGuard({ forbid })`, `tenantConsole()`, `PLATFORM_PAGES`, `pageDiscovery()`, `PAGES_MODULE`, `consoleKind({ kind })`, `kindGuard`, `buildConsoleKind`, `consoleKindsPlugin` (ESLint) |
 | `@launchwrighthq/console/analytics` | server | `analyticsConsole`: online users from `presence` of `analytics` |
@@ -585,9 +585,19 @@ const auth = createConsoleSignInClient({ baseUrl: '/auth/console/partner' });
 ```
 
 The route reads the token from the fragment, so it never reaches a server log. It clears the
-fragment from the address bar, then posts `{ token }` once to `<baseUrl>/enter`. A good token
-opens the console at `/`. No token and every refusal draw one screen, "Link is expired", with "Go
-home" (`home`, default `/`).
+fragment from the address bar, then posts `{ token }` once to `<baseUrl>/enter`. No token and
+every refusal draw one screen, "Link is expired", with "Go home" (`home`, default `/`).
+
+A good token opens the page to come back to, else `/`:
+
+- `next` of the enter address, such as `/enter?next=%2Foauth%2Fauthorize%3Fstate%3Ds1#t=<token>`.
+- Else the page that the signed-out screen remembered. A console with `enter` and `signIn={false}`
+  keeps that page in `localStorage` (`RETURN_KEY`) for 15 minutes, and the enter route spends it
+  once. A link from a bot or a mail knows no page, so the person still comes back.
+- Only a path of the console counts. `//host`, `https://host` and the enter path open `/`.
+
+`returnStore` replaces `localStorage`, and `null` keeps no page. `returnPath(search, enterPath)`
+gives the page that the route opens.
 
 ### The bundle of a kind
 
