@@ -6,7 +6,7 @@ import type { Handler } from '@launchwrighthq/telegram';
 import { runWizard, type TgActor, type TgContext } from '@launchwrighthq/telegram';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PARTNERS } from '../../../../src/index.mts';
-import { addWizard, type BotDeps, botDeps, partnersFeature, REMOVE_ACTION } from '../../../../src/telegram/index.mts';
+import { addWizard, type BotDeps, botDeps, NO_HOST, partnersFeature, REMOVE_ACTION } from '../../../../src/telegram/index.mts';
 import { PARTNER_HOST, type PartnersApp, partnersApp, TENANT, tokenOf } from '../../../support/app.mts';
 
 const BOT = 7001;
@@ -155,6 +155,35 @@ describe('the operator commands', () => {
     const empty = context(OPERATOR_TG);
     await run('partner_status', empty.ctx);
     expect([unknown.said[0]?.text, empty.said[0]?.text]).toEqual(['No partner with slug nobody.', 'Usage: /partner_status <slug>']);
+  });
+});
+
+describe('/partner_documentation', () => {
+  it('sends the API docs page and the setup guide of the partner console', async () => {
+    const { ctx, said } = context(OPERATOR_TG);
+    await run('partner_documentation', ctx);
+    expect(said[0]?.text.split('\n').slice(0, 3)).toEqual([
+      'Partner documentation',
+      `API docs: https://${PARTNER_HOST}/integrations/docs`,
+      `Setup guide of postbacks: https://${PARTNER_HOST}/integrations (the Setup guide button gives the guide with the links and events of the partner)`,
+    ]);
+  });
+
+  it('names the partner of a slug and says when its API is off', async () => {
+    const p = await t.partner(owner);
+    const { ctx, said } = context(OPERATOR_TG, p.slug);
+    await run('partner_documentation', ctx);
+    const lines = said[0]?.text.split('\n') ?? [];
+    expect([lines[0], lines.at(-1)]).toEqual([`Partner documentation for ${p.name} (${p.slug})`, `The API of ${p.slug} is off, so its API docs page answers only after an operator turns the API on.`]);
+  });
+
+  it('answers an unknown slug and a console without a host', async () => {
+    const unknown = context(OPERATOR_TG, 'nobody');
+    await run('partner_documentation', unknown.ctx);
+    deps = { ...deps, consoleHost: () => undefined };
+    const hostless = context(OPERATOR_TG);
+    await run('partner_documentation', hostless.ctx);
+    expect([unknown.said[0]?.text, hostless.said[0]?.text]).toEqual(['No partner with slug nobody.', NO_HOST]);
   });
 });
 

@@ -8,7 +8,7 @@ import type { PartnerListRow } from '../../services/partners.mts';
 import { PARTNER_LINK_KINDS, PARTNER_LINKS } from '../../services/sign-in.mts';
 import { ADD_WIZARD, addWizard } from './add-wizard.mts';
 import type { BotDeps } from './deps.mts';
-import { listText, loginText, statusText } from './texts.mts';
+import { documentationText, listText, loginText, statusText } from './texts.mts';
 
 /** The route of the confirm button of `/partner_remove`. */
 export const REMOVE_ACTION = 'partners:remove';
@@ -71,6 +71,16 @@ export function partnersFeature(deps: BotDeps, opts: PartnersFeatureOptions = {}
       partner_on: { access: WRITE, run: setActive(true) },
       partner_off: { access: WRITE, run: setActive(false) },
       partner_status: { access: READ, run: withSlug('/partner_status <slug>', async (ctx, p) => void (await ctx.reply(statusText(p))), true) },
+      partner_documentation: {
+        access: READ,
+        async run(ctx) {
+          const slug = slugArg(ctx);
+          if (slug === '' || slug === '-') return void (await ctx.reply(documentationText(deps.consoleHost(), null)));
+          const p = await find(ctx, slug);
+          if (p === null) return void (await ctx.reply(`No partner with slug ${slug}.`));
+          await ctx.reply(documentationText(deps.consoleHost(), p));
+        },
+      },
       partner_login: {
         access: { chats: ['private'] },
         async run(ctx) {

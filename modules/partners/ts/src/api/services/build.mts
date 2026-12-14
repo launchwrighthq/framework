@@ -18,6 +18,7 @@ import { PEOPLE_ENTRIES } from './entries-people.mts';
 import { SETUP_ENTRIES } from './entries-setup.mts';
 import { API_GROUPS, API_KEY_LENGTH, isWrite, PARTNER_API_PREFIX, type PartnerApiEntry } from './catalogue.mts';
 import { callerOf, entryGate, PARTNER_API_AUTH, scopeOf } from './door.mts';
+import { partnersTotalsTool, TOTALS_PATH } from './admin-totals.mts';
 import { examplesOf } from './examples.mts';
 
 /** The path of the proxy tools of the operator under the version. */
@@ -28,7 +29,7 @@ export interface PartnerApi {
   readonly entries: readonly PartnerApiEntry[];
   /** The routes under `/v1/partner`. */
   readonly table: ModuleRouteTable;
-  /** The proxy tools of the operator: `partner_<tool>` for each entry that is not `partnerOnly`. */
+  /** The tools of the operator: `partner_<tool>` per entry that is not `partnerOnly`, and `partners_totals`. */
   readonly admin: ModuleRouteTable;
   /** The catalogue of `table`: the tools, the docs and the OpenAPI document. */
   readonly catalogue: Catalogue;
@@ -141,6 +142,9 @@ export function buildPartnerApi(app: Container): PartnerApi {
   const operatorAuth = consoleSettings(app).routes.auth;
   const admin = moduleRoutes('partners', (r) => {
     r.api({ version: 'v1', name: 'partners.api.admin' }, (v) => {
+      v.group({ ...(operatorAuth !== undefined ? { auth: operatorAuth } : {}) }, (g) => {
+        g.get(TOTALS_PATH, partnersTotalsTool, { id: 'partners.api.admin.totals' });
+      });
       v.group({ prefix: ADMIN_PREFIX, ...(operatorAuth !== undefined ? { auth: operatorAuth } : {}) }, (g) => {
         for (const entry of entries.filter((e) => e.partnerOnly !== true)) add(g, entry.method)(entry.path, adminEndpoint(app, entry), { id: `partners.api.admin.${entry.tool}` });
       });

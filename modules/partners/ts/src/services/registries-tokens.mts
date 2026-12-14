@@ -2,6 +2,8 @@
 // services. A product registers its entries in `register()` after `partnersProvider`.
 import { token } from '@launchwrighthq/kernel';
 import type { NamedRegistry } from '@launchwrighthq/referrals';
+import type { AppPixelService } from './app-pixels.mts';
+import type { GoalPromptService } from './counters.mts';
 import type { FactHook, FactService } from './facts.mts';
 import type { FactHooks } from './facts-hooks.mts';
 import type { PartnerPaymentService } from './facts-payments.mts';
@@ -10,7 +12,8 @@ import type { FunnelService } from './funnels.mts';
 import type { GoalGuard, GoalService } from './goals.mts';
 import type { GoalEvaluator } from './goals-evaluator.mts';
 import type { PartnerLinkService } from './links.mts';
-import type { ContentTarget, FactKind, Funnel, GoalCondition, OfferKind, PaymentLabel, UserColumn } from './registries.mts';
+import type { OfferService } from './offers.mts';
+import type { ContentTarget, FactKind, Funnel, GoalCondition, OfferKind, PaymentLabel, UsageCounter, UserColumn } from './registries.mts';
 
 /** What a link opens: the content target kinds of the product. */
 export const CONTENT_TARGETS = token<NamedRegistry<ContentTarget>>('partners.content-targets');
@@ -26,6 +29,8 @@ export const FUNNELS = token<NamedRegistry<Funnel>>('partners.funnels');
 export const USER_COLUMNS = token<NamedRegistry<UserColumn>>('partners.user-columns');
 /** The names of payments that the product gives. */
 export const PAYMENT_LABELS = token<NamedRegistry<PaymentLabel>>('partners.payment-labels');
+/** The usage counters of the product: the gate of a goal prompt of a link reads one. */
+export const USAGE_COUNTERS = token<NamedRegistry<UsageCounter>>('partners.usage-counters');
 /** The work that runs in the transaction of each new fact, such as the deliveries of integrations. */
 export const FACT_HOOKS = token<NamedRegistry<FactHook>>('partners.fact-hooks');
 /** The guards of goal removal, such as the integrations that report a goal. */
@@ -39,3 +44,6 @@ export const GOAL_EVALUATOR = token<GoalEvaluator>('partners.goal-evaluator');
 export const PARTNER_FUNNELS = token<FunnelService>('partners.funnel-reader');
 export const PARTNER_USERS = token<PartnerUserService>('partners.users');
 export const PARTNER_PAYMENTS = token<PartnerPaymentService>('partners.payments');
+export const PARTNER_OFFERS = token<OfferService>('partners.offers');
+export const PARTNER_PROMPTS = token<GoalPromptService>('partners.prompts');
+export const PARTNER_APP_PIXELS = token<AppPixelService>('partners.app-pixels');

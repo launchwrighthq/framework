@@ -15,7 +15,8 @@ import { directFaces, type LinkFace } from '../services/links-addresses.mts';
 import { type LinkCounts, linkCounts } from '../services/links-counts.mts';
 import { goalPromptSchema, LINK_NAME_MAX, linkOfferSchema, linkParamSchema, linkTargetSchema, SYSTEM_LINK_PARAMS } from '../services/links-rules.mts';
 import type { LinkPatch } from '../services/links.mts';
-import { CONTENT_TARGETS, OFFER_KINDS, PARTNER_LINKS } from '../services/registries-tokens.mts';
+import { counterOptions } from '../services/counters.mts';
+import { CONTENT_TARGETS, OFFER_KINDS, PARTNER_LINKS, PARTNER_OFFERS, USAGE_COUNTERS } from '../services/registries-tokens.mts';
 import { PARTNER_TAGS } from '../services/integrations-tokens.mts';
 import { TAG_NAME_MAX, type TagRef } from '../services/tags.mts';
 
@@ -37,7 +38,8 @@ export const linkSchema = z.object({
   kind: z.enum(TRACKING_LINK_KINDS),
   target: linkTargetSchema.nullable(),
   opensTelegram: z.boolean(),
-  offer: z.object({ kind: z.string(), fields: z.record(z.string(), z.unknown()), limit: z.number().int().nullable() }).nullable(),
+  /** The offer of the link, with the users who took it through the link. */
+  offer: z.object({ kind: z.string(), fields: z.record(z.string(), z.unknown()), limit: z.number().int().nullable(), taken: z.number().int() }).nullable(),
   goalPrompt: goalPromptSchema.nullable(),
   params: z.array(z.object({ name: z.string(), from: z.string().optional(), enabled: z.boolean(), required: z.boolean() })),
   faces: z.array(z.object({ kind: z.string(), url: z.string() })),
@@ -68,7 +70,7 @@ export function shareOptionsOf(ctx: RequestContext): ShareOptions {
   return { path: share.path, ...(origin !== undefined ? { origin } : {}), ...(share.bot !== null ? { bot: share.bot } : {}), ...(share.app !== null ? { app: share.app } : {}) };
 }
 
-export function linkView(l: LinkRow, faces: LinkFace[], counts: LinkCounts = EMPTY_COUNTS, tags: readonly TagRef[] = []): LinkView {
+export function linkView(l: LinkRow, faces: LinkFace[], counts: LinkCounts = EMPTY_COUNTS, tags: readonly TagRef[] = [], taken = 0): LinkView {
   return {
     id: l.id,
     code: l.code,
@@ -76,7 +78,7 @@ export function linkView(l: LinkRow, faces: LinkFace[], counts: LinkCounts = EMP
     kind: l.kind as LinkView['kind'],
     target: l.target,
     opensTelegram: l.opensTelegram,
-    offer: l.offer,
+    offer: l.offer === null ? null : { ...l.offer, taken },
     goalPrompt: l.goalPrompt,
     params: l.params,
     faces,
@@ -114,7 +116,10 @@ const idInput = z.object({ id: z.uuid() });
 const tagsOf = (ctx: RequestContext, rows: readonly LinkRow[]): Promise<Map<string, TagRef[]>> => ctx.get(PARTNER_TAGS).ofRows('links', rows.map((l) => l.id));
 
 /** The view of one written link: its faces, its tags and empty counts, as a new or changed row has. */
-const written = async (ctx: RequestContext, l: LinkRow): Promise<LinkView> => linkView(l, directFaces(l.token, shareOptionsOf(ctx)), EMPTY_COUNTS, (await tagsOf(ctx, [l])).get(l.id));
+const written = async (ctx: RequestContext, l: LinkRow): Promise<LinkView> => {
+  const [tags, taken] = await Promise.all([tagsOf(ctx, [l]), ctx.get(PARTNER_OFFERS).taken([l.id])]);
+  return linkView(l, directFaces(l.token, shareOptionsOf(ctx)), EMPTY_COUNTS, tags.get(l.id), taken.get(l.id));
+};
 
 const linkOf = async (ctx: RequestContext, scope: Parameters<typeof partnerRow>[1], id: string): Promise<{ partner: PartnerRow; link: LinkRow }> => {
   const partner = await partnerRow(ctx, scope);
@@ -142,10 +147,11 @@ export const listLinks = twin({
     const rows = all.filter(
       (l) => (input.kind === undefined || l.kind === input.kind) && (text === '' || l.name.toLowerCase().includes(text) || String(l.code) === text) && (tagged === null || tagged.has(l.id)),
     );
-    const [counts, tags] = await Promise.all([linkCounts(ctx.get(DB), partner, rows, rangeWindow(input.range, ctx.get(CLOCK).date())), tagsOf(ctx, rows)]);
+    const ids = rows.map((l) => l.id);
+    const [counts, tags, taken] = await Promise.all([linkCounts(ctx.get(DB), partner, rows, rangeWindow(input.range, ctx.get(CLOCK).date())), tagsOf(ctx, rows), ctx.get(PARTNER_OFFERS).taken(ids)]);
     const share = shareOptionsOf(ctx);
     const live = all.filter((l) => l.archivedAt === null).length;
-    const views = rows.map((l) => linkView(l, directFaces(l.token, share), counts.get(l.id), tags.get(l.id)));
+    const views = rows.map((l) => linkView(l, directFaces(l.token, share), counts.get(l.id), tags.get(l.id), taken.get(l.id)));
     return { rows: views, live, max: service.cap(partner), missingParams: views.reduce((n, v) => n + v.counts.missingParams, 0), currency: partner.currency };
   },
 });
@@ -157,8 +163,8 @@ export const getLink = twin({
   output: linkSchema,
   async handle({ ctx, scope, input }) {
     const { partner, link } = await linkOf(ctx, scope, input.id);
-    const [counts, tags] = await Promise.all([linkCounts(ctx.get(DB), partner, [link], rangeWindow(input.range, ctx.get(CLOCK).date())), tagsOf(ctx, [link])]);
-    return linkView(link, directFaces(link.token, shareOptionsOf(ctx)), counts.get(link.id), tags.get(link.id));
+    const [counts, tags, taken] = await Promise.all([linkCounts(ctx.get(DB), partner, [link], rangeWindow(input.range, ctx.get(CLOCK).date())), tagsOf(ctx, [link]), ctx.get(PARTNER_OFFERS).taken([link.id])]);
+    return linkView(link, directFaces(link.token, shareOptionsOf(ctx)), counts.get(link.id), tags.get(link.id), taken.get(link.id));
   },
 });
 
@@ -223,16 +229,18 @@ export const purgeLink = twin({
 
 export const linkOptions = twin({
   id: 'links.options',
-  summary: 'The content targets, the offers and the system parameters of the link dialog',
+  summary: 'The content targets, the offers, the usage counters and the system parameters of the link dialog',
   output: z.object({
     targets: z.array(z.object({ name: z.string(), label: z.string(), position: z.object({ label: z.string(), max: z.number() }).nullable() })),
     offers: z.array(z.object({ name: z.string(), label: z.string(), needsTarget: z.boolean() })),
+    counters: z.array(z.object({ name: z.string(), label: z.string() })),
     params: z.array(z.string()),
   }),
   handle({ ctx }) {
     return {
       targets: ctx.get(CONTENT_TARGETS).list().map((t) => ({ name: t.name, label: t.label, position: t.position ?? null })),
       offers: ctx.get(OFFER_KINDS).list().map((o) => ({ name: o.name, label: o.label, needsTarget: o.needsTarget === true })),
+      counters: counterOptions(ctx.get(USAGE_COUNTERS)),
       params: [...SYSTEM_LINK_PARAMS],
     };
   },

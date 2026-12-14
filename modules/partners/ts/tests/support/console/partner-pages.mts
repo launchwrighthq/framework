@@ -112,7 +112,7 @@ export function makeLink(overrides: Partial<LinkView> = {}): LinkView {
     kind: 'direct',
     target: null,
     opensTelegram: false,
-    offer: { kind: 'free_month', fields: { days: 30 }, limit: null },
+    offer: { kind: 'free_month', fields: { days: 30 }, limit: null, taken: 0 },
     goalPrompt: null,
     params: [{ name: 'click_id', enabled: true, required: true }],
     faces: [
@@ -130,6 +130,7 @@ export function makeLink(overrides: Partial<LinkView> = {}): LinkView {
 export const LINK_OPTIONS = {
   targets: [{ name: 'podcast', label: 'Podcast', position: { label: 'Second', max: 7200 } }],
   offers: [{ name: 'free_month', label: 'Free month', needsTarget: false }],
+  counters: [{ name: 'episodes_heard', label: 'Episodes heard' }],
   params: ['click_id', 'utm_source'],
 };
 

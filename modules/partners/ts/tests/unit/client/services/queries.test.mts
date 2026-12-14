@@ -1,7 +1,7 @@
 // The client queries of `partners` on a recorded fetch: the path, the CSRF header of a write, the
 // answer check and the refusal of the server.
 import { describe, expect, it } from 'vitest';
-import { createPartnersClient, PartnersClientError } from '../../../../src/client/index.mts';
+import { createPartnersClient, PartnersClientError, parseGoalPrompt, parsePendingPixels } from '../../../../src/client/index.mts';
 
 interface Sent {
   url: string;
@@ -35,5 +35,43 @@ describe('createPartnersClient', () => {
   it('throws on an answer of the wrong shape', async () => {
     const { c } = client(Response.json({ partnerConsole: 'yes' }));
     await expect(c.me()).rejects.toBeInstanceOf(PartnersClientError);
+  });
+
+  it('reads the pending pixels from the pixels route', async () => {
+    const answer = { pixels: [{ integrationId: 'i1', type: 'meta', ids: { pixelId: '123' }, pageview: 'PageView', events: [{ eventId: 'f1', name: 'Purchase', value: 9.99, currency: 'USD' }] }] };
+    const { c, sent } = client(Response.json(answer));
+    expect(await c.pendingPixels()).toEqual(answer);
+    expect([sent[0]?.url, sent[0]?.init.method]).toEqual(['https://api.example.com/v1/partners/pixels', 'GET']);
+  });
+
+  it('reads the goal prompt from the prompt route', async () => {
+    const answer = { prompt: { ask: 'pwa', perDay: 2, rank: 0, linkId: 'l1', gate: { counter: 'plays', label: 'Plays', value: 4, atLeast: 3 } } };
+    const { c, sent } = client(Response.json(answer));
+    expect(await c.prompt()).toEqual(answer);
+    expect(sent[0]?.url).toBe('https://api.example.com/v1/partners/prompt');
+  });
+});
+
+describe('parsePendingPixels', () => {
+  it('keeps an absent optional field absent', () => {
+    expect(parsePendingPixels({ pixels: [{ integrationId: 'i1', type: 'google', ids: { tagId: null, measurementId: 'G-ABC1234' }, pageview: null, events: [{ eventId: 'f1', gaEvent: 'sign_up' }] }] })).toEqual({
+      pixels: [{ integrationId: 'i1', type: 'google', ids: { tagId: null, measurementId: 'G-ABC1234' }, pageview: null, events: [{ eventId: 'f1', gaEvent: 'sign_up' }] }],
+    });
+  });
+
+  it.each([
+    ['an unknown type', { pixels: [{ integrationId: 'i1', type: 'snap', ids: {}, pageview: null, events: [] }] }],
+    ['an id that is a number', { pixels: [{ integrationId: 'i1', type: 'meta', ids: { pixelId: 123 }, pageview: null, events: [] }] }],
+    ['a value that is a string', { pixels: [{ integrationId: 'i1', type: 'meta', ids: {}, pageview: null, events: [{ eventId: 'f1', value: '9' }] }] }],
+    ['no pixels list', {}],
+  ])('refuses an answer with %s', (_case, answer) => {
+    expect(() => parsePendingPixels(answer)).toThrow(PartnersClientError);
+  });
+});
+
+describe('parseGoalPrompt', () => {
+  it('reads a null prompt and refuses an unknown ask', () => {
+    expect(parseGoalPrompt({ prompt: null })).toEqual({ prompt: null });
+    expect(() => parseGoalPrompt({ prompt: { ask: 'sms', perDay: 1, rank: 0, linkId: 'l1', gate: null } })).toThrow(PartnersClientError);
   });
 });

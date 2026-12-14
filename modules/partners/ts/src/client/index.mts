@@ -1,13 +1,21 @@
 // @launchwrighthq/partners/client: the typed queries of the app routes of `partners`, with no UI
-// framework. The app shows its own "Partner dashboard" row when `me().partnerConsole` is true.
+// framework, and the helper that fires the browser pixels. The app shows its own "Partner
+// dashboard" row when `me().partnerConsole` is true. The React hooks are in `client/react`.
+export { type Fbq, firePixels, type Gtag, pageTags, type PixelTags, type TiktokInstance, type Ttq } from './services/pixels.mts';
 export {
   type ConsoleLinkAnswer,
   createPartnersClient,
+  type GoalPromptAnswer,
   type PartnerMeAnswer,
   type PartnersClient,
   PartnersClientError,
   type PartnersClientOptions,
   type PartnersFetch,
   parseConsoleLink,
+  parseGoalPrompt,
   parsePartnerMe,
+  parsePendingPixels,
+  type PendingPixel,
+  type PendingPixelEvent,
+  type PendingPixelsAnswer,
 } from './services/queries.mts';

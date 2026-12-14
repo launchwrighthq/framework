@@ -1,5 +1,6 @@
 // The links, facts, goals and funnels part of `partnersProvider`. `registerGrowth` binds the
-// registries with the framework entries (unless an earlier provider bound one) and the services.
+// registries with the framework entries (unless an earlier provider bound one) and the services,
+// with the offers, the goal prompts and the browser pixels of the app.
 // `bootGrowth` adds the user-created hook of `auth`, the capture hook of `referrals` and, with an
 // outbox, the listeners of the payment and account facts.
 import { AUDIT } from '@launchwrighthq/audit';
@@ -7,6 +8,8 @@ import { USER_CREATED_HOOKS } from '@launchwrighthq/auth';
 import { DB, type Db, withTx } from '@launchwrighthq/db';
 import { type App, CLOCK, type Container, type Token } from '@launchwrighthq/kernel';
 import { CAPTURE_HOOKS, type NamedRegistry, REFERRAL_CLAIMS, REFERRAL_LINKS } from '@launchwrighthq/referrals';
+import { AppPixelService } from './app-pixels.mts';
+import { GoalPromptService } from './counters.mts';
 import { type FactHook, FactService } from './facts.mts';
 import { FactHooks, type FactOutbox } from './facts-hooks.mts';
 import { FRAMEWORK_FACT_KINDS } from './facts-kinds.mts';
@@ -17,7 +20,8 @@ import { type GoalGuard, GoalService } from './goals.mts';
 import { FRAMEWORK_GOAL_CONDITIONS } from './goals-conditions.mts';
 import { GoalEvaluator } from './goals-evaluator.mts';
 import { PartnerLinkService } from './links.mts';
-import { type ContentTarget, type FactKind, type Funnel, type GoalCondition, type OfferKind, type PaymentLabel, partnersRegistry, type UserColumn } from './registries.mts';
+import { OfferService } from './offers.mts';
+import { type ContentTarget, type FactKind, type Funnel, type GoalCondition, type OfferKind, type PaymentLabel, partnersRegistry, type UsageCounter, type UserColumn } from './registries.mts';
 import {
   CONTENT_TARGETS,
   FACT_HOOKS,
@@ -27,14 +31,18 @@ import {
   GOAL_EVALUATOR,
   GOAL_GUARDS,
   OFFER_KINDS,
+  PARTNER_APP_PIXELS,
   PARTNER_FACT_HOOKS,
   PARTNER_FACTS,
   PARTNER_FUNNELS,
   PARTNER_GOALS,
   PARTNER_LINKS,
+  PARTNER_OFFERS,
   PARTNER_PAYMENTS,
+  PARTNER_PROMPTS,
   PARTNER_USERS,
   PAYMENT_LABELS,
+  USAGE_COUNTERS,
   USER_COLUMNS,
 } from './registries-tokens.mts';
 
@@ -52,6 +60,7 @@ function bindRegistries(app: App): void {
   bind<Funnel>(FUNNELS, 'funnel', [LINK_FUNNEL]);
   bind<UserColumn>(USER_COLUMNS, 'user_column');
   bind<PaymentLabel>(PAYMENT_LABELS, 'payment_label');
+  bind<UsageCounter>(USAGE_COUNTERS, 'usage_counter');
   bind<FactHook>(FACT_HOOKS, 'fact_hook');
   bind<GoalGuard>(GOAL_GUARDS, 'goal_guard');
 }
@@ -67,7 +76,7 @@ function confirmer(c: Container): (tx: Db, tenantId: string, userId: string) => 
 
 export function registerGrowth(app: App): void {
   bindRegistries(app);
-  app.singleton(PARTNER_LINKS, (c) => new PartnerLinkService(c.get(DB), { referrals: c.get(REFERRAL_LINKS), targets: c.get(CONTENT_TARGETS), offers: c.get(OFFER_KINDS), audit: () => c.get(AUDIT), clock: c.get(CLOCK) }));
+  app.singleton(PARTNER_LINKS, (c) => new PartnerLinkService(c.get(DB), { referrals: c.get(REFERRAL_LINKS), targets: c.get(CONTENT_TARGETS), offers: c.get(OFFER_KINDS), counters: c.get(USAGE_COUNTERS), audit: () => c.get(AUDIT), clock: c.get(CLOCK) }));
   app.singleton(PARTNER_FACTS, (c) => new FactService(c.get(DB), { kinds: c.get(FACT_KINDS), hooks: c.get(FACT_HOOKS) }));
   app.singleton(PARTNER_GOALS, (c) => new GoalService(c.get(DB), { conditions: c.get(GOAL_CONDITIONS), guards: c.get(GOAL_GUARDS), audit: () => c.get(AUDIT), clock: c.get(CLOCK) }));
   app.singleton(
@@ -82,7 +91,10 @@ export function registerGrowth(app: App): void {
         clock: c.get(CLOCK),
       }),
   );
-  app.singleton(PARTNER_FACT_HOOKS, (c) => new FactHooks(c.get(DB), { facts: c.get(PARTNER_FACTS), evaluator: c.get(GOAL_EVALUATOR), links: c.get(PARTNER_LINKS) }));
+  app.singleton(PARTNER_OFFERS, (c) => new OfferService(c.get(DB), { offers: c.get(OFFER_KINDS) }));
+  app.singleton(PARTNER_FACT_HOOKS, (c) => new FactHooks(c.get(DB), { facts: c.get(PARTNER_FACTS), evaluator: c.get(GOAL_EVALUATOR), links: c.get(PARTNER_LINKS), offers: c.get(PARTNER_OFFERS) }));
+  app.singleton(PARTNER_PROMPTS, (c) => new GoalPromptService(c.get(DB), { counters: c.get(USAGE_COUNTERS), conditions: c.get(GOAL_CONDITIONS), targets: c.get(CONTENT_TARGETS) }));
+  app.singleton(PARTNER_APP_PIXELS, (c) => new AppPixelService(c.get(DB), { clock: c.get(CLOCK) }));
   app.singleton(PARTNER_FUNNELS, (c) => new FunnelService(c.get(DB), { funnels: c.get(FUNNELS), goals: c.get(PARTNER_GOALS) }));
   app.singleton(PARTNER_USERS, (c) => new PartnerUserService(c.get(DB), { columns: c.get(USER_COLUMNS) }));
   app.singleton(PARTNER_PAYMENTS, (c) => new PartnerPaymentService(c.get(DB), { labels: c.get(PAYMENT_LABELS) }));
