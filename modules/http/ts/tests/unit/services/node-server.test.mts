@@ -356,3 +356,37 @@ describe('serveNode node middleware', () => {
     expect((await get(port, '/hono')).status).toBe(500);
   });
 });
+
+describe('serveNode errorHandler', () => {
+  const servers: Server[] = [];
+  afterEach(async () => {
+    await Promise.all(servers.splice(0).map((s) => new Promise((resolve) => s.close(resolve))));
+  });
+  const start = async (opts: Partial<Parameters<typeof serveNode>[2]>): Promise<number> => {
+    const app = await bootApp();
+    const node = serveNode(buildHonoApp(app, []), 0, { app, signals: false, hostname: '127.0.0.1', ...opts });
+    servers.push(node.server as Server);
+    return listening(node.server);
+  };
+
+  it('answers a request that the adapter refuses with the body of the handler', async () => {
+    const seen: unknown[] = [];
+    const port = await start({
+      errorHandler: (err) => {
+        seen.push(err);
+        return Response.json({ error: 'bad_request' }, { status: 400 });
+      },
+    });
+    const res = await get(port, '/x\\internal/x');
+    expect(res.status).toBe(400);
+    expect(JSON.parse(res.body)).toEqual({ error: 'bad_request' });
+    expect(seen).toHaveLength(1);
+  });
+
+  it('keeps the empty 400 of the adapter without a handler', async () => {
+    const port = await start({});
+    const res = await get(port, '/x\\internal/x');
+    expect(res.status).toBe(400);
+    expect(res.body).toBe('');
+  });
+});

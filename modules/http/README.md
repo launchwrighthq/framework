@@ -69,8 +69,8 @@ gives text. Any other value gives JSON. A thrown `HttpError` gives its status. A
 ### Group options
 
 `name`, `prefix`, `locales`, `auth`, `permission`, `middleware`, `ssr`, `app`, `rateLimit`, `cache`,
-`csrf`, `cors`, `bodyLimit`, `timeout`, `admission` and `og`. A route can override `auth`, `permission`,
-`rateLimit`, `cache`, `csrf`, `bodyLimit`, `timeout` and `admission`, and can add middleware. `r.api({ version: 'v1' })` puts its routes
+`csrf`, `cors`, `bodyLimit`, `bodyLimitAfterMiddleware`, `timeout`, `admission` and `og`. A route can override `auth`, `permission`,
+`rateLimit`, `cache`, `csrf`, `bodyLimit`, `bodyLimitAfterMiddleware`, `timeout` and `admission`, and can add middleware. `r.api({ version: 'v1' })` puts its routes
 under `/v1` and gives each route `version`. The `api` module adds the 410, `Deprecation` and `Sunset`
 rules of spec 2.15.
 
@@ -84,6 +84,10 @@ not read it. The `seo` module does, so `http` depends on neither `seo` nor `rend
 
 The middleware of a route runs in this order: `admission`, `timeout`, `rateLimit`, `bodyLimit`, `csrf`, the
 guards, the group middleware (outer group first), the route middleware, then the `cache` header.
+`bodyLimitAfterMiddleware: true` on a group or a route moves `bodyLimit` behind the route middleware.
+A middleware of the group can then answer an oversized request (for example 404 or 451) before the
+limit answers 413 `http.body.too_large`. The default is false.
+
 Before them, every request runs `clientIp`, `cors` (when configured) and `HTTP_MIDDLEWARE`.
 
 `auth` and `permission` each need a guard. A guard returns `{ middleware, enforces }`, where
@@ -316,6 +320,11 @@ It also calls `stopOnSignals(app)`, unless `signals: false`. On SIGTERM:
 3. The providers shut down.
 
 `serveNode(hono, port, opts)` gives the same server with `inFlight()`.
+
+`opts.errorHandler` answers a request that the Node adapter refuses before Hono runs, such as a
+path with a backslash (`/x\internal/x`), and an error that the Hono app throws. It gets the error
+and returns the `Response` to send, so the project answers its own error body. Without it the
+adapter answers an empty 400 for a refused request.
 
 Every entry (`entries.node`, `serveNode`, `workers`, `fastly`, `lambda` and `bunny`) reads the
 process role from the app that `buildHonoApp` built the Hono app from, or from `opts.app` when
