@@ -136,6 +136,19 @@ export class Activation {
     return this.activate(run);
   }
 
+  /**
+   * Sets the profile of the bot of an active lease again, from the owner `profile` hook. False when
+   * the lease is not active.
+   */
+  async refreshProfile(leaseId: string): Promise<boolean> {
+    const lease = await this.deps.leases.get(leaseId);
+    if (lease?.state !== 'active' || lease.botId === null) return false;
+    const bot = await this.deps.registry.find(lease.botId);
+    if (!bot) return false;
+    await this.deps.duties.profile(bot, await this.profileOf(lease));
+    return true;
+  }
+
   private async profileOf(lease: Lease): Promise<BotProfile> {
     const own = await this.deps.hooks.owner(lease.ownerKind)?.profile?.(lease);
     // The menu step sets the menu button; the profile step leaves it out.

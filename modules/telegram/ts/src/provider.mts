@@ -241,7 +241,15 @@ function bindManaged(app: App, cfg: TelegramConfig): void {
   });
   app.singleton(
     TELEGRAM_MANAGED_SYNC,
-    (c) => new ManagedBotSync({ db: () => c.get(DB), registry: c.get(TELEGRAM_BOTS), lock: () => leader(MANAGED_SYNC_LOCK, c.get(DB)), clock: c.get(CLOCK), ...logOpt(app) }),
+    (c) =>
+      new ManagedBotSync({
+        db: () => c.get(DB),
+        registry: c.get(TELEGRAM_BOTS),
+        lock: () => leader(MANAGED_SYNC_LOCK, c.get(DB)),
+        owners: { hooks: c.get(TELEGRAM_MANAGED_HOOKS), leases: c.get(TELEGRAM_MANAGED).leases },
+        clock: c.get(CLOCK),
+        ...logOpt(app),
+      }),
   );
   if (cfg.managed.enabled && cfg.managed.sync.enabled) unscheduleManaged.set(app, schedule(MANAGED_SYNC_LOCK, cfg.managed.sync.cron, managedSyncJob));
 }

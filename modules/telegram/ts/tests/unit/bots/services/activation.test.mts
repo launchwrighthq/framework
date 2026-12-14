@@ -68,3 +68,23 @@ describe('Activation', () => {
     expect(await s.manager.activate(lease.id)).toEqual({ outcome: 'not_attached', steps: { done: [], failed: null } });
   });
 });
+
+describe('Activation.refreshProfile', () => {
+  it('sets the profile that the owner gives now on the bot of an active lease', async () => {
+    const s = managedStack(db);
+    const lease = await createdLease(s);
+    expect(lease.state).toBe('active');
+    s.face.profile = { name: 'Night Tales', description: 'New stories every night' };
+    const names = s.h.api.callsOf('setMyName').length;
+    expect(await s.manager.refreshProfile(lease.id)).toBe(true);
+    expect(s.h.api.callsOf('setMyName').slice(names).map((c) => c.name)).toContain('Night Tales');
+    expect(s.h.api.callsOf('setMyDescription').map((c) => c.description)).toContain('New stories every night');
+  });
+
+  it('sets nothing for a lease that holds no live bot', async () => {
+    const s = managedStack(db);
+    const lease = await s.manager.open({ tenantId: DEFAULT_TENANT_ID, ownerKind: 'partner', ownerId: 'p1', name: 'Pod Bot' });
+    expect(await s.manager.refreshProfile(lease.id)).toBe(false);
+    expect(s.h.api.callsOf('setMyName')).toEqual([]);
+  });
+});

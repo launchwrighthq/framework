@@ -149,6 +149,11 @@ export class ManagedBotManager {
     return this.deps.activation.run(leaseId);
   }
 
+  /** Sets the profile of the bot of an active lease again, after its owner changed it. False when the lease is not active. */
+  refreshProfile(leaseId: string): Promise<boolean> {
+    return this.deps.activation.refreshProfile(leaseId);
+  }
+
   /** Gives a pooled bot of the lease's tenant to a waiting lease, then runs activation. */
   async assign(leaseId: string, botId: number): Promise<AssignResult> {
     const lease = await this.deps.leases.get(leaseId);
