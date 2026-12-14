@@ -4,7 +4,7 @@ import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { PERMISSIONS } from '@launchwrighthq/rbac';
 import { rbacActor } from '../services/actor.mts';
 import { apiSettings, charge } from '../services/endpoint.mts';
-import { type AuthorizeRequest, type CheckedRequest, OAuthError, redirectWith, type TokenRequest } from '../services/oauth.mts';
+import { type AuthorizeRequest, type CheckedRequest, OAuthError, type OAuthService, redirectWith, type TokenRequest } from '../services/oauth.mts';
 import { OAUTH } from '../tokens.mts';
 import { originOf } from './docs.mts';
 
@@ -47,9 +47,27 @@ function scopesSupported(ctx: RequestContext): { scopes_supported?: string[] } {
   return { scopes_supported: [...new Set([...ctx.get(PERMISSIONS).all(), ...aliases])].sort() };
 }
 
-/** Charges the rate of an OAuth route per client address, when config `api.oauth.rateLimit` sets one. */
-async function limitOAuth(ctx: RequestContext, route: 'register' | 'token'): Promise<void> {
-  const spec = apiSettings(ctx.container).oauth.rateLimit[route];
+/**
+ * The OAuth service and the rules of one issuer. The module's own issuer reads `OAUTH` and config
+ * `api.oauth`; a second issuer, such as the one of a console kind, gives its own.
+ */
+export interface OAuthIssuer {
+  service(ctx: RequestContext): OAuthService;
+  /** The `scope` of the register answer. Absent: none. */
+  scopes?(ctx: RequestContext): readonly string[] | undefined;
+  /** A rate or a `ratelimit` policy per client address of `POST /oauth/register` and `POST /oauth/token`. */
+  rate?(ctx: RequestContext, route: 'register' | 'token'): string | undefined;
+}
+
+const moduleIssuer: OAuthIssuer = {
+  service: (ctx) => ctx.get(OAUTH),
+  scopes: (ctx) => apiSettings(ctx.container).oauth.scopes,
+  rate: (ctx, route) => apiSettings(ctx.container).oauth.rateLimit[route],
+};
+
+/** Charges the rate of an OAuth route per client address, when the issuer sets one. */
+async function limitOAuth(ctx: RequestContext, issuer: OAuthIssuer, route: 'register' | 'token'): Promise<void> {
+  const spec = issuer.rate?.(ctx, route);
   if (spec !== undefined) await charge(ctx, spec, `oauth.${route}`);
 }
 
@@ -64,30 +82,35 @@ export function protectedResourceHandler(prefix: string): HandlerFn {
   });
 }
 
+/** `POST /oauth/register` (RFC 7591) of one issuer. With its scopes, the answer has `scope`. */
+export function registerHandlerOf(issuer: OAuthIssuer): HandlerFn {
+  return async ({ ctx, input }) => {
+    await limitOAuth(ctx, issuer, 'register');
+    try {
+      const client = await issuer.service(ctx).register((input ?? {}) as Record<string, unknown>);
+      const offered = issuer.scopes?.(ctx);
+      return Response.json(
+        {
+          client_id: client.clientId,
+          client_id_issued_at: Math.floor(client.createdAt.getTime() / 1000),
+          client_name: client.name,
+          redirect_uris: client.redirectUris,
+          token_endpoint_auth_method: 'none',
+          grant_types: ['authorization_code', 'refresh_token'],
+          response_types: ['code'],
+          ...(offered !== undefined ? { scope: offered.join(' ') } : {}),
+        },
+        { status: 201, headers: NO_STORE },
+      );
+    } catch (err) {
+      if (err instanceof OAuthError) return oauthBody(err);
+      throw err;
+    }
+  };
+}
+
 /** `POST /oauth/register` (RFC 7591). With config `api.oauth.scopes`, the answer has `scope`. */
-export const registerHandler: HandlerFn = async ({ ctx, input }) => {
-  await limitOAuth(ctx, 'register');
-  try {
-    const client = await ctx.get(OAUTH).register((input ?? {}) as Record<string, unknown>);
-    const offered = apiSettings(ctx.container).oauth.scopes;
-    return Response.json(
-      {
-        client_id: client.clientId,
-        client_id_issued_at: Math.floor(client.createdAt.getTime() / 1000),
-        client_name: client.name,
-        redirect_uris: client.redirectUris,
-        token_endpoint_auth_method: 'none',
-        grant_types: ['authorization_code', 'refresh_token'],
-        response_types: ['code'],
-        ...(offered !== undefined ? { scope: offered.join(' ') } : {}),
-      },
-      { status: 201, headers: NO_STORE },
-    );
-  } catch (err) {
-    if (err instanceof OAuthError) return oauthBody(err);
-    throw err;
-  }
-};
+export const registerHandler: HandlerFn = registerHandlerOf(moduleIssuer);
 
 /** Checks the request. A fault the redirect may carry becomes a 302 to the client; any other is a 400. */
 async function checked(ctx: RequestContext, q: AuthorizeRequest): Promise<CheckedRequest | Response> {
@@ -189,14 +212,19 @@ export const approveHandler: HandlerFn = async ({ ctx, input }) => {
   return decided(ctx, redirect);
 };
 
+/** `POST /oauth/token` of one issuer: form or JSON body. */
+export function tokenHandlerOf(issuer: OAuthIssuer): HandlerFn {
+  return async ({ ctx, input }) => {
+    await limitOAuth(ctx, issuer, 'token');
+    try {
+      const tokens = await issuer.service(ctx).token(strings(input) as TokenRequest);
+      return Response.json(tokens, { headers: NO_STORE });
+    } catch (err) {
+      if (err instanceof OAuthError) return oauthBody(err);
+      throw err;
+    }
+  };
+}
+
 /** `POST /oauth/token`: form or JSON body. */
-export const tokenHandler: HandlerFn = async ({ ctx, input }) => {
-  await limitOAuth(ctx, 'token');
-  try {
-    const tokens = await ctx.get(OAUTH).token(strings(input) as TokenRequest);
-    return Response.json(tokens, { headers: NO_STORE });
-  } catch (err) {
-    if (err instanceof OAuthError) return oauthBody(err);
-    throw err;
-  }
-};
+export const tokenHandler: HandlerFn = tokenHandlerOf(moduleIssuer);

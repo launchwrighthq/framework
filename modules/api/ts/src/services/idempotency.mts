@@ -96,9 +96,20 @@ export interface IdempotentResult {
 /**
  * Runs `run` once per caller and key. `scope` names the operation (method and path, or the MCP
  * tool), and goes into the request hash with the input. A result that is a `Response` is not
- * stored. A failure frees the key.
+ * stored. A failure frees the key. `length` narrows the key length of the store: a key outside it
+ * gives 400 `api.idempotency.key`.
  */
-export async function withIdempotency(ctx: RequestContext, key: string, scope: string, input: unknown, run: () => Promise<unknown>): Promise<IdempotentResult> {
+export async function withIdempotency(
+  ctx: RequestContext,
+  key: string,
+  scope: string,
+  input: unknown,
+  run: () => Promise<unknown>,
+  length?: { minLength: number; maxLength: number },
+): Promise<IdempotentResult> {
+  if (length !== undefined && (key.length < length.minLength || key.length > length.maxLength)) {
+    throw new HttpError(400, 'api.idempotency.key', `Idempotency-Key must be ${length.minLength} to ${length.maxLength} visible ASCII characters`);
+  }
   if (!ctx.container.has(IDEMPOTENCY)) {
     throw new LaunchwrightError('api.idempotency.unbound', 'An Idempotency-Key needs the IDEMPOTENCY store. Add apiProvider to the app.');
   }

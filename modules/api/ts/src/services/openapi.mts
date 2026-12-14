@@ -45,6 +45,11 @@ export function splitInput(entry: CatalogueEntry): SplitInput {
   return { path, query: [], body };
 }
 
+/** The JSON Schema of an idempotency key: `minLength` only when it is over 1. */
+export function idempotencyKeySchema(length: { minLength: number; maxLength: number }): JsonSchema {
+  return { type: 'string', ...(length.minLength > 1 ? { minLength: length.minLength } : {}), maxLength: length.maxLength };
+}
+
 /** `/v1/a/:id` gives `/v1/a/{id}`. */
 export function openApiPath(path: string): string {
   return path.replace(/:([A-Za-z0-9_]+)/g, '{$1}');
@@ -94,7 +99,7 @@ function operation(entry: CatalogueEntry, version: VersionConfig | undefined): R
       in: 'header',
       required: false,
       description: 'A unique key. A repeat with the same key and body gets the stored response for 24 hours.',
-      schema: { type: 'string', maxLength: 255 },
+      schema: idempotencyKeySchema(ep.idempotencyLength),
     });
   }
   const answers = ep.examples.filter((e) => e.output !== undefined && (e.status ?? ep.status) === ep.status);

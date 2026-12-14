@@ -1,7 +1,7 @@
 import { token } from '@launchwrighthq/kernel';
 import type { IdempotencyStore } from './services/idempotency.mts';
 import type { ApiKeyService } from './services/keys.mts';
-import type { McpResource } from './services/mcp.mts';
+import type { McpHost, McpResource } from './services/mcp.mts';
 import type { OAuthService } from './services/oauth.mts';
 
 /** API keys: create, verify, list, revoke. */
@@ -15,3 +15,6 @@ export const OAUTH = token<OAuthService>('api.oauth');
 
 /** The resources of the MCP server. Append to the list; a bound, non-empty list turns on `resources/*`. */
 export const MCP_RESOURCES = token<McpResource[]>('api.mcpResources');
+
+/** The MCP servers of other hosts. Append to the list; the first host that matches a request answers it. */
+export const MCP_HOSTS = token<McpHost[]>('api.mcpHosts');

@@ -1,5 +1,5 @@
 // The routes of the `api` module. Config `api.routes` moves, turns off or replaces each one by id.
-import { applyRouteConfig, type Handler, moduleRoutes, type ModuleRouteTable } from '@launchwrighthq/http';
+import { applyRouteConfig, type Handler, type HandlerFn, moduleRoutes, type ModuleRouteTable } from '@launchwrighthq/http';
 import type { Container } from '@launchwrighthq/kernel';
 import { endpointDocsHandler, llmsHandler, openApiHandler, versionDocsHandler } from './http/docs.mts';
 import { mcpGetHandler, mcpHandler } from './http/mcp.mts';
@@ -17,13 +17,24 @@ import {
 } from './http/oauth.mts';
 import type { Catalogue } from './services/catalogue.mts';
 import { apiSettings } from './services/endpoint.mts';
-import { mcpEntries } from './services/mcp.mts';
+import { type McpHost, mcpEntries } from './services/mcp.mts';
+import { MCP_HOSTS } from './tokens.mts';
+
+/** The handler of the first host of `MCP_HOSTS` that matches the request, else `own`. */
+function byHost(part: 'mcp' | 'authorizationServer' | 'protectedResource', own: HandlerFn): HandlerFn {
+  return (args) => {
+    const hosts: readonly McpHost[] = args.ctx.container.has(MCP_HOSTS) ? args.ctx.get(MCP_HOSTS) : [];
+    const host = hosts.find((h) => h.matches(args.ctx));
+    return (host === undefined ? own : host[part])(args);
+  };
+}
 
 /**
  * The routes that the catalogue drives: OpenAPI, Markdown docs, `llms.txt`, the MCP server and
  * OAuth for MCP clients. Ids: `openapi`, `docs`, `docs.endpoint`, `llms`, `mcp`, `mcp.stream`,
- * `oauth.metadata`, `oauth.resource`, `oauth.register`, `oauth.authorize`, `oauth.approve`,
- * `oauth.token`. With `api.oauth.storedRequests`: `oauth.request`, `oauth.decide`. With
+ * `oauth.metadata`, `oauth.resource`, `oauth.resource.mcp`, `oauth.register`, `oauth.authorize`,
+ * `oauth.approve`, `oauth.token`. `MCP_HOSTS` answers `/mcp` and the metadata documents of its
+ * own host. With `api.oauth.storedRequests`: `oauth.request`, `oauth.decide`. With
  * `api.oauth.grants.enabled`: `oauth.grants`, `oauth.grants.revoke`. Throws `api.mcp.input` for an
  * MCP endpoint whose input is not an object.
  */
@@ -37,10 +48,12 @@ export function apiRoutes(app: Container, catalogue: Catalogue): ModuleRouteTabl
       g.get('/docs/:file', versionDocsHandler(catalogue, prefix), { id: 'docs' });
       g.get('/docs/:version/:file', endpointDocsHandler(catalogue), { id: 'docs.endpoint' });
       g.get('/llms.txt', llmsHandler(catalogue, prefix), { id: 'llms' });
-      g.post('/mcp', mcpHandler(tools, prefix), { id: 'mcp' });
+      g.post('/mcp', byHost('mcp', mcpHandler(tools, prefix)), { id: 'mcp' });
       g.get('/mcp', mcpGetHandler, { id: 'mcp.stream' });
-      g.get('/.well-known/oauth-authorization-server', authorizationServerHandler(prefix), { id: 'oauth.metadata' });
-      g.get('/.well-known/oauth-protected-resource', protectedResourceHandler(prefix), { id: 'oauth.resource' });
+      g.get('/.well-known/oauth-authorization-server', byHost('authorizationServer', authorizationServerHandler(prefix)), { id: 'oauth.metadata' });
+      const resource = byHost('protectedResource', protectedResourceHandler(prefix));
+      g.get('/.well-known/oauth-protected-resource', resource, { id: 'oauth.resource' });
+      g.get('/.well-known/oauth-protected-resource/mcp', resource, { id: 'oauth.resource.mcp' });
       g.post('/oauth/register', registerHandler, { id: 'oauth.register' });
       g.get('/oauth/authorize', authorizeHandler, { id: 'oauth.authorize' });
       g.post('/oauth/token', tokenHandler, { id: 'oauth.token' });

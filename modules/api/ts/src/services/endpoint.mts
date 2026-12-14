@@ -102,8 +102,10 @@ export interface EndpointDef<I extends z.ZodType, O extends z.ZodType> {
   /**
    * `false`: the module stores and replays nothing for `Idempotency-Key`, and the MCP tool takes
    * no `idempotencyKey` argument. The handler reads the header or the argument itself.
+   * `{ minLength, maxLength }`: the module keeps the keys, and a key outside that length gives 400
+   * `api.idempotency.key`. Default: 1 to 255 characters.
    */
-  idempotency?: false;
+  idempotency?: false | IdempotencyLength;
   /** Requests and answers for the docs. */
   examples?: EndpointExample[];
   /** The errors the endpoint answers, for the docs. */
@@ -136,10 +138,21 @@ export interface EndpointMeta {
   readonly status: number;
   /** False when the endpoint leaves `Idempotency-Key` to its handler. */
   readonly idempotency: boolean;
+  /** The length of an `Idempotency-Key` that the endpoint takes. */
+  readonly idempotencyLength: Required<IdempotencyLength>;
   readonly examples: readonly EndpointExample[];
   readonly errors: readonly EndpointErrorDoc[];
   readonly meta?: Readonly<Record<string, unknown>>;
 }
+
+/** The length of an idempotency key, in characters. */
+export interface IdempotencyLength {
+  minLength?: number;
+  maxLength?: number;
+}
+
+/** The key length that the `api_idempotency` rows take: 1 to 255 visible ASCII characters. */
+export const IDEMPOTENCY_LENGTH: Required<IdempotencyLength> = { minLength: 1, maxLength: 255 };
 
 /** How `run` reads the input. */
 export interface RunOptions {
@@ -327,6 +340,7 @@ export function endpoint<I extends z.ZodType = z.ZodObject<Record<string, never>
   const auditOpts: false | AuditOptions<any, any> = def.audit === true ? {} : def.audit === undefined || def.audit === false ? false : def.audit;
   const mcpOpts: false | McpOptions = def.mcp === true ? {} : def.mcp === undefined || def.mcp === false ? false : def.mcp;
   const status = def.status ?? 200;
+  const keyLength = idempotencyLengthOf(def);
 
   const run = async (ctx: RequestContext, raw: unknown, opts: RunOptions = {}): Promise<unknown> => {
     const cfg = apiSettings(ctx.container);
@@ -374,7 +388,7 @@ export function endpoint<I extends z.ZodType = z.ZodObject<Record<string, never>
     try {
       const key = def.idempotency === false ? null : ctx.req.headers.get('idempotency-key');
       if (key !== null && UNSAFE_METHODS.has(ctx.req.method)) {
-        const done = await withIdempotency(ctx, key, `${ctx.req.method} ${ctx.url.pathname}`, raw, () => run(ctx, raw, { textKeys }));
+        const done = await withIdempotency(ctx, key, `${ctx.req.method} ${ctx.url.pathname}`, raw, () => run(ctx, raw, { textKeys }), keyLength);
         if (done.value instanceof Response) return done.value;
         if (done.replayed) headers['idempotent-replayed'] = 'true';
         return respond(done.value, done.status === 200 ? status : done.status, headers);
@@ -406,6 +420,7 @@ export function endpoint<I extends z.ZodType = z.ZodObject<Record<string, never>
     ...(def.authorize !== undefined ? { authorize: def.authorize } : {}),
     status,
     idempotency: def.idempotency !== false,
+    idempotencyLength: keyLength,
     examples: def.examples ?? [],
     errors: def.errors ?? [],
     ...(def.meta !== undefined ? { meta: def.meta } : {}),
@@ -414,6 +429,17 @@ export function endpoint<I extends z.ZodType = z.ZodObject<Record<string, never>
     handle,
   };
   return withInlineRates(made, (c) => endpointRates(def.rateLimit, c));
+}
+
+/** The key length of an endpoint. A bound outside 1 to 255, or a minimum over the maximum, throws `api.endpoint.idempotency`. */
+function idempotencyLengthOf(def: { summary: string; idempotency?: false | IdempotencyLength }): Required<IdempotencyLength> {
+  const own = def.idempotency === false || def.idempotency === undefined ? {} : def.idempotency;
+  const length = { minLength: own.minLength ?? IDEMPOTENCY_LENGTH.minLength, maxLength: own.maxLength ?? IDEMPOTENCY_LENGTH.maxLength };
+  const fits = (n: number): boolean => Number.isInteger(n) && n >= IDEMPOTENCY_LENGTH.minLength && n <= IDEMPOTENCY_LENGTH.maxLength;
+  if (!fits(length.minLength) || !fits(length.maxLength) || length.minLength > length.maxLength) {
+    throw new LaunchwrightError('api.endpoint.idempotency', `Endpoint "${def.summary}": the Idempotency-Key length must be within 1 to 255, with minLength not over maxLength.`);
+  }
+  return length;
 }
 
 function respond(value: unknown, status: number, headers: Record<string, string>): Response {

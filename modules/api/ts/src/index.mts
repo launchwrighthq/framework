@@ -5,6 +5,7 @@ export { type AppsSections, collectCatalogue, contractCommand, type ContractComm
 export { type ApiConfig, apiConfig, type McpInstructions, type VersionConfig, versionConfig } from './config.mts';
 export * from './events.mts';
 export { apiProvider } from './provider.mts';
+export { type OAuthIssuer, registerHandlerOf, tokenHandlerOf } from './http/oauth.mts';
 export { apiRoutes } from './routes.mts';
 export { apiIdempotency, apiKeys, apiOauthClients, apiOauthCodes, apiOauthGrants, apiOauthRequests, apiOauthTokens, apiTables } from './schema.mts';
 export { checkBadBearer, countBadBearer } from './services/bearer.mts';
@@ -28,6 +29,8 @@ export {
   type EndpointErrorDoc,
   type EndpointExample,
   type EndpointMeta,
+  IDEMPOTENCY_LENGTH,
+  type IdempotencyLength,
   isEndpoint,
   type McpOptions,
   type RunOptions,
@@ -35,7 +38,21 @@ export {
 export { type IdempotencyBegin, type IdempotencyStart, IdempotencyStore, type IdempotentResult, withIdempotency } from './services/idempotency.mts';
 export { keyEndpoints, type KeyEndpointOptions } from './services/key-endpoints.mts';
 export { API_KEY, type ApiKeyOptions, type ApiKeyRecord, ApiKeyService, apiKeyGuard, bearerOf, keyActor, KeyFormat, type KeyFormatConfig, type NewApiKey, suspended } from './services/keys.mts';
-export { MCP_PROTOCOL_VERSIONS, type McpResource, mcpResources, McpServer, type McpServerInfo, type McpTool, type McpToolOptions, type McpToolResult, mcpEntries, toolOf } from './services/mcp.mts';
+export {
+  MCP_PROTOCOL_VERSIONS,
+  type McpHost,
+  type McpPrompt,
+  type McpResource,
+  mcpResources,
+  McpServer,
+  type McpServerInfo,
+  type McpServerOptions,
+  type McpTool,
+  type McpToolOptions,
+  type McpToolResult,
+  mcpEntries,
+  toolOf,
+} from './services/mcp.mts';
 export {
   type ApproveOptions,
   type AuthorizeRequest,
@@ -53,7 +70,7 @@ export {
   validRedirect,
 } from './services/oauth.mts';
 export { type ImportDocument, type ImportSchema, pascal, renderImport, sampleOf } from './services/openapi-import.mts';
-export { type JsonSchema, jsonSchema, type OpenApiOptions, openApiDocument, openApiPath, splitInput, type SplitInput, tagOf } from './services/openapi.mts';
+export { idempotencyKeySchema, type JsonSchema, jsonSchema, type OpenApiOptions, openApiDocument, openApiPath, splitInput, type SplitInput, tagOf } from './services/openapi.mts';
 export { ALPHABET_CLASS, randomChars, randomText, s256, sha256Hex, stableJson } from './services/secrets.mts';
 export { deprecationHeaders, replacementUrl, versionGate } from './services/versions.mts';
-export { API_KEYS, IDEMPOTENCY, MCP_RESOURCES, OAUTH } from './tokens.mts';
+export { API_KEYS, IDEMPOTENCY, MCP_HOSTS, MCP_RESOURCES, OAUTH } from './tokens.mts';

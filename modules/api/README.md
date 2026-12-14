@@ -26,9 +26,9 @@ The module is TS only. Python reads API keys later through the `auth` module.
 | Versions | `versionGate`, `deprecationHeaders` |
 | Keys | `ApiKeyService`, `KeyFormat`, `apiKeyGuard`, `keyEndpoints`, `suspended`, token `API_KEYS` |
 | Bearer limit | `checkBadBearer`, `countBadBearer` |
-| Idempotency | `IdempotencyStore`, `withIdempotency`, token `IDEMPOTENCY` |
-| MCP | `McpServer`, `toolOf`, `mcpEntries`, `mcpResources`, `McpResource`, `McpInstructions`, `MCP_PROTOCOL_VERSIONS`, token `MCP_RESOURCES` |
-| OAuth | `OAuthService`, `OAuthError`, `ApproveOptions`, `validRedirect`, `isMetadataClientId`, token `OAUTH` |
+| Idempotency | `IdempotencyStore`, `withIdempotency`, `IdempotencyLength`, `IDEMPOTENCY_LENGTH`, `idempotencyKeySchema`, token `IDEMPOTENCY` |
+| MCP | `McpServer`, `McpServerOptions`, `McpPrompt`, `McpHost`, `toolOf`, `mcpEntries`, `mcpResources`, `McpResource`, `McpInstructions`, `MCP_PROTOCOL_VERSIONS`, tokens `MCP_RESOURCES`, `MCP_HOSTS` |
+| OAuth | `OAuthService`, `OAuthError`, `ApproveOptions`, `validRedirect`, `isMetadataClientId`, `OAuthIssuer`, `registerHandlerOf`, `tokenHandlerOf`, token `OAUTH` |
 | Events | `keyCreated`, `keyRevoked`, `keyRotated`, `clientRegistered`, `grantCreated`, `grantRevoked` (`contracts/events/api.json`). The services emit each one after the change commits. No payload holds a key, a token or a hash. |
 | Import | `renderImport`, `sampleOf`, `pascal`, `apiCommand` |
 | Client | `renderClient`, `clientName`, `tsType` |
@@ -87,6 +87,11 @@ stores and replays nothing for an `Idempotency-Key` header, and its MCP tool has
 `idempotencyKey` field of `input`) and keeps its own record. The OpenAPI operation lists no
 `Idempotency-Key` header and no 422. `EndpointMeta.idempotency` is false for such an endpoint.
 
+`idempotency: { minLength, maxLength }` keeps the keys and narrows their length within 1 to 255. A
+key outside it gives 400 `api.idempotency.key`, on HTTP and on MCP. The MCP argument and the
+OpenAPI header carry the length. A bound outside 1 to 255 throws `api.endpoint.idempotency` when
+the endpoint is declared.
+
 ### Error codes and body shapes
 
 Config `api.errorCodes` maps a module code to the code on the wire, for example
@@ -135,7 +140,7 @@ a route or replaces its handler by id.
 | `llms` | `GET /llms.txt` | Per version: the OpenAPI link, the reference link and one link per endpoint. |
 | `mcp`, `mcp.stream` | `POST /mcp`, `GET /mcp` | The MCP server. `GET` gives 405. |
 | `oauth.metadata` | `GET /.well-known/oauth-authorization-server` | RFC 8414 metadata. |
-| `oauth.resource` | `GET /.well-known/oauth-protected-resource` | RFC 9728 metadata. The resource is `/mcp`. |
+| `oauth.resource`, `oauth.resource.mcp` | `GET /.well-known/oauth-protected-resource`, also at `/.well-known/oauth-protected-resource/mcp` | RFC 9728 metadata. The resource is `/mcp`. |
 | `oauth.register` | `POST /oauth/register` | RFC 7591 registration of a public client. |
 | `oauth.authorize` | `GET /oauth/authorize` | Checks the request, then goes to the consent page. |
 | `oauth.request`, `oauth.decide` | `GET`, `POST /oauth/requests/:id` | The stored request and its one decision (`oauth.storedRequests`). |
@@ -346,6 +351,23 @@ app.instance(MCP_RESOURCES, [
   { uri: 'notes://reference', name: 'reference', mimeType: 'text/markdown', read: () => referenceMarkdown() },
 ]);
 ```
+
+### Servers of other hosts
+
+A module that runs a second MCP server on its own host, such as the host of a console kind, appends
+an `McpHost` to token `MCP_HOSTS`: `{ name, matches(ctx), mcp, authorizationServer,
+protectedResource }`. `POST /mcp` and the two metadata documents of a request go to the first host
+whose `matches` is true, else to the server of the module.
+
+Such a server builds `new McpServer(ctx, entries, info, log, opts)`. `opts.filter(entry)` hides a
+tool as a tool that the caller may not call. `opts.resources` replaces `MCP_RESOURCES`.
+`opts.prompts` (`McpPrompt`: `{ name, title?, description?, arguments?, text(args, ctx) }`) adds
+`capabilities.prompts`, `prompts/list` and `prompts/get`. A missing required argument gives error
+-32602. Without prompts, both methods give -32601.
+
+`registerHandlerOf(issuer)` and `tokenHandlerOf(issuer)` give `POST /oauth/register` and
+`POST /oauth/token` for a second `OAuthService`: `issuer` is `{ service(ctx), scopes?(ctx),
+rate?(ctx, route) }`.
 
 ## OAuth 2.1 for MCP clients
 
