@@ -84,9 +84,18 @@ sources:
   - modules/partners/ts/src/client/services/react.mts
   - modules/partners/ts/src/telegram/services/request-notices.mts
   - modules/partners/env.toml
+  - modules/partners/ts/src/services/campaigns.mts
+  - modules/partners/ts/src/services/campaign-spend.mts
+  - modules/partners/ts/src/services/campaign-attribution.mts
+  - modules/partners/ts/src/services/campaign-figures.mts
+  - modules/partners/ts/src/http/campaigns.mts
+  - modules/partners/ts/src/http/campaigns-across.mts
+  - modules/partners/ts/src/partner/console/spend-import/index.mts
+  - modules/partners/ts/src/vite/index.mts
+  - modules/partners/ts/src/http/terms.mts
 synced:
-  commit: fb845fc84
-  hash: sha256:8283b41dc1a69d786837af263b0a224c13e7f08f212c4ab9fab1b3b1c33533de
+  commit: d3a0e9b0e
+  hash: sha256:3bd6105d3b946a630a49053fa60e0fc33c4bbf6b8355f95f53ece2f59e248904
 ---
 
 # Partners
@@ -117,6 +126,9 @@ synced:
   - [Pixel Drivers](#pixel-drivers)
   - [Deliveries](#deliveries)
   - [Tags](#tags)
+- [Campaigns](#campaigns)
+  - [Spend Import](#spend-import)
+  - [Campaign Figures](#campaign-figures)
 - [The Partner API](#partner-api)
   - [Keys and Limits](#api-keys)
   - [OAuth and MCP](#oauth-mcp)
@@ -167,7 +179,7 @@ modules: {
 | `session.cookie` | `__Host-lw_partner` | The session cookie of the partner console. |
 | `session.idleMs`, `session.absoluteMs` | 7 days, 30 days | The lifetimes of a partner session. |
 | `rates.enter`, `rates.mint` | `20/15m`, `5/15m` | The enter rate per address and the mint rate per rate key. |
-| `defaults.switches` | all off | The switches of a new partner: `broadcasts`, `paymentsVisible`, `api`, `landingBuilder`, `bots`. |
+| `defaults.switches` | `campaigns` on, the rest off | The switches of a new partner: `broadcasts`, `paymentsVisible`, `api`, `landingBuilder`, `bots`, `campaigns`. |
 | `money.minRequestMinor` | `5000` | The smallest payout request in minor units, when the terms of a partner name none. |
 | `money.usualWaitHours` | `48` | The usual wait for a decision that the Settlements page shows. |
 | `money.ledgerEveryMs` | `60000` | How often the ledger job runs. `null` runs no job. |
@@ -465,6 +477,16 @@ needs the switch `paymentsVisible`:
 await app.get(PARTNER_TERMS).setFactKinds(network, ['user.registered', 'user.paid_first'], operator, { reason: 'Registrations and first payments only' });
 ```
 
+The Spend card of the Terms tab holds the campaigns switch. `PUT /partners/:slug/terms` takes it as
+`campaigns`, and the terms card gives it in `switches.campaigns`. The switch writes no terms
+version. Off, the Campaigns pages, the campaign twin routes, the campaign widgets and the Campaigns
+group of the partner API answer 404 to the partner. The operator still sees them, and the stored
+campaigns stay:
+
+```ts
+await app.get(PARTNER_TERMS).setCampaigns(network, { on: false, reason: 'No paid traffic' }, operator);
+```
+
 The ledger holds signed amounts in minor units of the terms currency. A line is never changed or
 deleted. Each line uses the terms version in force when the payment or the goal happened, so a
 change of terms never moves a past line:
@@ -506,7 +528,8 @@ app.get(PARTNER_RAILS).register({ name: 'bank', label: 'Bank transfer', asset: n
 ## The Overview Dashboard {#dashboard}
 
 The Overview page of the partner console is a board of widgets: Payouts, Overview, Conversion,
-Conversions per UTC day, Users per UTC day, Payments, Geo, By link, Payment totals and Link. Each
+Conversions per UTC day, Users per UTC day, Payments, Geo, By link, Payment totals, Link,
+Campaigns and Campaign. Each
 widget has its own range (all time, today, yesterday, 7 days, 30 days) and reads its part of
 `GET /overview`. A person adds, removes with Undo, drags and resizes the widgets. The board saves
 the layout in the preference `partner.dashboard` of the person. Reset to default layout clears it.
@@ -625,6 +648,115 @@ await app.get(PARTNER_TAGS).setRow(network, 'links', link.id, ['tracker'], owner
 The Links page and the Integrations page show the tags of each row with a row editor, and a Tags
 filter. `GET /links?tag=<name>` gives the links of one tag, and its rows carry their tags. The
 Manage tags dialog counts the rows of each kind per tag. Delete removes a tag from every row.
+The Campaigns page uses the tag kind `campaigns` in the same way.
+
+## Campaigns {#campaigns}
+
+A campaign is the paid traffic of a partner on some of its links over some UTC days. It holds its
+spend per day in USD minor units, and the figures of its leads show what the spend brought. A
+partner makes a manual campaign in the Campaigns page with a name, its links, a start, an end or
+Live, and the spend: one figure spread evenly over the days, or a figure per day. A link sits in
+no two campaigns whose days overlap. Archive is final.
+
+`PARTNER_CAMPAIGNS` writes the campaigns, and the twin routes under `/campaigns` call it. Seed the
+`podcasts` launch campaign in EUR:
+
+```ts
+import { PARTNER_CAMPAIGNS } from '@launchwrighthq/partners';
+
+const launch = await app
+  .get(PARTNER_CAMPAIGNS)
+  .create(network, { name: 'Spring push', linkIds: [link.id], startsOn: '2026-12-08', endsOn: '2026-12-14', currency: 'EUR', split: 'even', amountMinor: 70_000n }, owner);
+```
+
+Each spend day converts to USD at the rate of its own day through `CAMPAIGN_RATES`. A day with no
+rate takes the nearest earlier day. A day with no earlier rate refuses the write with 422
+`partners.campaign.no_rate`. Nothing converts at 1:1 except USD. When `payments` is installed,
+boot binds `CAMPAIGN_RATES` to `FX` of `payments`, so the rates come from the
+[fx drivers](payments.md#exchange-rates). Without a binding, only USD spend converts.
+
+The hourly refresh of `payments` stores the newest rate only. So before a preview or a write, the
+service asks `backfillGaps` of the rates for the past days that have no stored rate, from 7 days
+before the first spend day to the last. The 7 days let a first day on a weekend find the Friday
+before it. A source with no quote for a day leaves that day to the nearest earlier day. The shared
+cache keeps one ask per span for an hour, on every replica.
+
+The ad tooling of a product makes an imported campaign with `createImported`. Its ads carry the
+ad id of the network, and `putNetworkDays` feeds its spend, impressions and clicks per day. The
+partner does not edit an imported campaign. Its `source` is `imported`, its `network` names the ad
+network, and the head of its page shows "Imported from Meta".
+
+```ts
+const meta = await app
+  .get(PARTNER_CAMPAIGNS)
+  .createImported(network, { name: 'Meta autumn', network: 'meta', externalId: '1202', startsOn: '2026-12-12', endsOn: null, ads: [{ externalAdsetId: '1203', externalAdId: '1204' }] }, owner);
+await app.get(PARTNER_CAMPAIGNS).putNetworkDays(network, meta.id, [{ day: '2026-12-12', currency: 'USD', amountMinor: 4_000n, impressions: 12_000, clicks: 240 }]);
+```
+
+A campaign of the routes carries `spendDays` when it spends per day: each stored day in minor
+units of its typed currency. The edit dialog fills the days from them, so a save sends the stored
+days back with the changed ones.
+
+A lead of a manual campaign is a claim through one of its links on one of its days. A lead of an
+imported campaign is a claim whose click id is the ad id of one of its ads, or, for an ad with a
+link, a claim through that link. A rejected claim does not count.
+
+### Spend Import {#spend-import}
+
+Import spend reads a network export in the browser: a CSV, TSV, XLSX or XLS file, or up to three
+screenshots through OCR. It knows the exports of Meta, TikTok, Snapchat, Google Ads, ExoClick and
+PropellerAds, and maps the columns of another file by hand. The partner picks the campaigns and
+ad sets of the file, and the review shows each day in the file currency and in USD at the rate of
+its day. A day outside the campaign starts unticked.
+
+The readers of the import are optional peers of the package, so a server install does not pull
+them. The console app installs them:
+
+| Reads | Install in the console app |
+|---|---|
+| CSV, TSV | nothing |
+| XLSX, XLS | `xlsx` from `https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz` (peer range `^0.20.3`) |
+| Screenshots | `tesseract.js` `^7.0.0`, and `@tesseract.js-data/<lang>` `^1.0.0` for `eng`, `rus`, `spa`, `por`, `deu`, `fra` and `tur` |
+
+Without a peer, the upload step names the package to install. The screenshot reader runs in the
+browser and loads its worker, its cores and its language data from the console origin. Add the
+Vite plugin of the package to the console app. It serves the files under `/lw-ocr/` in dev and
+writes them into the `lw-ocr/` folder of the bundle in a build:
+
+```ts
+// apps/console/vite.config.ts
+import { spendImportAssets } from '@launchwrighthq/partners/vite';
+
+export default defineConfig(mergeConfig(consolePreset({ outDir: 'dist' }), { plugins: [pageDiscovery(), spendImportAssets()] }));
+```
+
+`SpendImportOcr` reads those URLs by default (`OCR_ASSET_BASE`, `/lw-ocr`). A console with another
+Vite `base` provides its own `SpendImportOcr` value. The option `languages` of the plugin limits the
+language data. A missing peer is a build warning: a missing language pack drops that language, and
+a missing `tesseract.js` serves no file.
+
+The review reads `POST /campaigns/preview`, which converts and places each day and writes nothing.
+Save sends the ticked days to `PUT /campaigns/:id/spend`. The campaign then spends per day with
+exactly these days, and its start and end move to hold them. A future day, or a day with no rate,
+refuses the whole save.
+
+### Campaign Figures {#campaign-figures}
+
+Each campaign gives spend, leads, paying, CPL, CAC, return, LTV, profit, ROI and ROAS, to date,
+in a range and over the period before it. Money is USD minor units, and a ratio is basis points.
+The page of one campaign adds the funnels of its links with the spend per step, spend against
+earned with the payback day, LTV by lead age, the leads and CPL per day, the figures by link, and
+the network counts of an imported campaign. The operator also gets our net and our ROAS.
+
+The Overview has two widgets: Campaigns sums the live campaigns in its range against the period
+before, and Campaign shows one picked campaign. The partner API has the Campaigns group, and its
+prompt `campaign_roi` ranks the campaigns. The operator endpoint `GET /v1/console/partners-campaigns`
+(leaf `campaigns.read`, MCP tool `partners_campaigns`) sums the campaigns of every partner.
+
+The operator leaf `campaigns.read` also guards the operator campaign reads: the Campaigns tab of a
+partner, the twin routes `GET /partners/:slug/campaigns` and `GET /partners/:slug/campaigns/:id`,
+and the campaign widgets of the Overview tab. A campaign write of the operator needs
+`partners.write`.
 
 ## The Partner API {#partner-api}
 
@@ -732,7 +864,8 @@ Load `PARTNERS_CSS` of `@launchwrighthq/partners/partner/react` after `CONSOLE_C
 partner tabs draw the partner pages. The Partners page lists the partners with a state filter and a
 search, and has New partner. Partner requests lists the payout requests. The page of one partner
 has the active switch, a tab for each partner page through the twin routes, Terms with the Payouts
-card, and Settings with the sign-in link, Log in as and Remove.
+card, the Fact kinds card and the Spend card, and Settings with the sign-in link, Log in as and
+Remove. The Campaigns tab needs `campaigns.read` and opens one campaign with `?campaign=<id>`.
 
 `GET /v1/console/partners-totals?range=<range>` (`partners.read`) gives one row per partner with
 its claims, confirmed claims, earned, owed and paid sums, and the sums of all rows. The operator
@@ -852,10 +985,23 @@ await app.get(OUTBOX).write(app.get(DB), { name: 'payments.settled', payload: se
 while ((await app.get(OUTBOX).relay()) > 0);
 ```
 
+The playground integration test `partners-campaigns.test.mts` seeds EUR rates on the fake fx
+source with one day left out, and checks that the spend of that day takes the rate of the day
+before. It counts the claims of a campaign link and of an ad click id as leads, and saves a spend
+import only after its preview. Set a dated rate in a test on the fake source:
+
+```ts
+import { FX, FX_SOURCES, type FakeFxSource } from '@launchwrighthq/payments';
+
+(app.get(FX_SOURCES).driver('fake') as FakeFxSource).set('EUR', '0.92', '2026-12-08');
+await app.get(FX).backfill(['EUR'], '2026-12-08', '2026-12-14');
+```
+
 ## Reference {#reference}
 
 - [Module partners](../reference/modules/partners.md): the config keys, the tables and the routes.
 - [Referrals](referrals.md): the module that `partners` needs.
+- [Payments](payments.md#exchange-rates): the dated rates of the campaign spend.
 - [Approvals](../security/approvals.md): the queue of the payout requests.
 - [Webhooks](../digging-deeper/webhooks.md): the signed attempt of the postbacks.
 - [API Versions](../basics/api-versions.md#mcp-oauth-tokens): the catalogue, MCP and OAuth of `api`.

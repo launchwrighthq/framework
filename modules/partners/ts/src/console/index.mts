@@ -2,6 +2,7 @@
 // `@launchwrighthq/partners/console/react`. The twin routes of the partner pages come from
 // `partnerConsoleRoutes(app)` of `@launchwrighthq/partners/partner`.
 import type { ConsoleExtension } from '@launchwrighthq/console';
+import { campaignsAcross } from '../http/campaigns-across.mts';
 import { moneyConsoleEndpoints } from '../http/payouts.mts';
 import { createPartner, getPartner, listPartners, partnerOfUser, removePartner, setPartnerActive, setPartnerOwner, updatePartner } from './http/partners.mts';
 import { mintLoginAs, mintSignInLink } from './http/sign-in.mts';
@@ -25,6 +26,8 @@ export { partnersTotals, type PartnerTotalsView, totalsSchema } from './http/tot
  * - `GET /partners-summary` (`partners.read`, query `range`): the partner summary widget.
  * - `GET /partners-totals` (`partners.read`, query `range`): every partner with its claims, earned,
  *   owed and paid sums, and their totals. The admin MCP tool `partners_totals` gives the same.
+ * - `GET /partners-campaigns` (`campaigns.read`, query `range`, `archived`): the campaigns of every
+ *   partner and of the program, also the MCP tool `partners_campaigns`.
  * - The terms, the wallet and the partner request queue of `moneyConsoleEndpoints`.
  * Pass it to `consoleRoutes(app, { extensions: [partnersConsole] })`.
  */
@@ -43,6 +46,7 @@ export const partnersConsole: ConsoleExtension = {
     a.get('/partner-of/:userId', partnerOfUser, { id: 'console.partners.of-user' });
     a.get('/partners-summary', partnerSummary, { id: 'console.partners.summary' });
     a.get('/partners-totals', partnersTotals, { id: 'console.partners.totals' });
+    a.get('/partners-campaigns', campaignsAcross, { id: 'console.partners.campaigns' });
     moneyConsoleEndpoints(a);
   },
 };

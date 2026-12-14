@@ -1,6 +1,7 @@
 import { token } from '@launchwrighthq/kernel';
 import type { AccessHookRegistry } from './services/access-hooks.mts';
 import type { AccountResolver } from './services/accounts.mts';
+import type { CampaignService } from './services/campaigns.mts';
 import type { PartnerLeafRegistry } from './services/leaves.mts';
 import type { MemberService } from './services/members.mts';
 import type { PartnerService } from './services/partners.mts';
@@ -26,3 +27,6 @@ export const PARTNER_LEAVES = token<PartnerLeafRegistry>('partners.leaves');
 
 /** The work that runs when a person loses a partner. A module that keeps partner credentials adds a hook. */
 export const PARTNER_ACCESS_HOOKS = token<AccessHookRegistry>('partners.access-hooks');
+
+/** The campaigns of a partner: create, edit, archive, the spend import and the imported campaigns of the ad tooling. */
+export const PARTNER_CAMPAIGNS = token<CampaignService>('partners.campaigns');

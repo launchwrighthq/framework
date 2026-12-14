@@ -189,6 +189,27 @@ export class TermsService {
   }
 
   /**
+   * Turns the campaigns switch of a live partner on or off. Off: the Campaigns pages, the campaign
+   * routes and the spend answer 404 to the partner; the operator still sees them. The stored
+   * campaigns stay. Writes `partners.terms.campaigns` when the value changes.
+   */
+  async setCampaigns(p: PartnerRow, change: { on: boolean; reason?: string }, actor: Actor): Promise<void> {
+    const { on, reason } = change;
+    const changed = await this.db.transaction(async (tx) => {
+      const [row] = await tx.select().from(partners).where(and(eq(partners.id, p.id), eq(partners.tenantId, p.tenantId))).for('update');
+      if (row === undefined || row.status === 'removed') throw partnerMissing(p.slug);
+      if (row.campaignsEnabled === on) return false;
+      await tx.update(partners).set({ campaignsEnabled: on, updatedAt: this.now() }).where(eq(partners.id, p.id));
+      await this.deps.audit().record(
+        { actor, action: 'partners.terms.campaigns', entity: 'partners.partner', entityId: p.id, before: { campaigns: row.campaignsEnabled }, after: { campaigns: on }, tenantId: p.tenantId, meta: { reason: reason ?? null } },
+        { tx },
+      );
+      return true;
+    });
+    if (changed) await this.deps.stamp?.(p.id);
+  }
+
+  /**
    * Changes the terms of a live partner. The partner row is locked, the time of the version is read
    * after the lock, and the ledger job reads under the same lock: a fact before that time earns under
    * the old version, a fact at or after it under the new one. Terms equal to the current ones write

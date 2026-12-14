@@ -15,6 +15,9 @@ import {
   EVENTS_RETRY_LOCK,
   FakeChainReader,
   type FakePaymentDriver,
+  FX,
+  FX_REFRESH_LOCK,
+  FX_SOURCES,
   PAYMENT_DRIVERS,
   PAYMENTS,
   payments,
@@ -207,5 +210,38 @@ describe('payments.reconcile job', () => {
 
   it('is a payments.reconcile job with one attempt', () => {
     expect(reconcileJob).toMatchObject({ kind: 'payments.reconcile', maxAttempts: 1 });
+  });
+});
+
+describe('payments.fx config', () => {
+  it('binds FX and schedules no rate refresh when fx.sources is empty', async () => {
+    const app = await boot();
+    expect(registeredSchedules().find((s) => s.name === FX_REFRESH_LOCK)).toBeUndefined();
+    expect((await app.get(FX).rateOn('USD', '2026-12-14')).usdPerUnit).toBe(1);
+  });
+
+  it('schedules job payments.fx.refresh on fx.refresh.cron when a source is set', async () => {
+    const app = await boot({ fx: { sources: ['fake'] } });
+    expect(registeredSchedules().find((s) => s.name === FX_REFRESH_LOCK)).toMatchObject({ cron: paymentsConfig.parse({}).fx.refresh.cron, def: { kind: 'payments.fx.refresh' } });
+    expect(app.get(FX_SOURCES).sources().map((s) => s.name)).toEqual(['fake']);
+  });
+
+  it('refuses an unknown first source at boot naming payments.fx.sources', async () => {
+    const app = createApp({ providers: base, config: { db: { driver: 'pglite' }, payments: { fx: { sources: ['nope'] } } }, logger: quiet });
+    open.push(app);
+    const error = await failure(app.boot());
+    expect(error).toBeInstanceOf(BootError);
+    expect(error).toMatchObject({ code: 'kernel.driver.unknown', context: { key: 'payments.fx.sources' } });
+  });
+
+  it('refuses an unknown key of a source config at boot', async () => {
+    const app = createApp({ providers: base, config: { db: { driver: 'pglite' }, payments: { fx: { sources: ['fake', 'coingecko'], drivers: { coingecko: { key: 'x' } } } } }, logger: quiet });
+    open.push(app);
+    expect(await failure(app.boot())).toMatchObject({ context: { key: 'payments.fx.drivers.coingecko.key' } });
+  });
+
+  it('refuses a currency outside the fx list in fx.currencies', () => {
+    expect(paymentsConfig.safeParse({ fx: { currencies: ['XAU'] } }).success).toBe(false);
+    expect(paymentsConfig.safeParse({ fx: { currencies: ['EUR', 'TON'] } }).success).toBe(true);
   });
 });

@@ -10,9 +10,9 @@ console   = { requires = ["console", "api"] }
 [contributes]
 providers   = ["paymentsProvider"]
 schema      = "ts/src/schema.mts"
-tables      = ["payments.orders", "payments.payments", "payments.credits", "payments.entitlements", "payments.events", "payments.reversals"]
+tables      = ["payments.orders", "payments.payments", "payments.credits", "payments.entitlements", "payments.events", "payments.reversals", "payments.fx_rates"]
 permissions = ["payments.read", "payments.refund"]
-jobs        = ["payments.reconcile", "payments.events.retry"]
+jobs        = ["payments.reconcile", "payments.events.retry", "payments.fx.refresh"]
 events      = ["payments.settled", "payments.refunded", "payments.subscription_updated", "payments.disputed"]
 routes      = ["payments.webhook"]
 

@@ -1,4 +1,5 @@
 import { z } from '@launchwrighthq/kernel';
+import { FX_BASE, findFxCurrency } from './services/fx-currencies.mts';
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -57,6 +58,28 @@ export const paymentsConfig = z.strictObject({
     })
     .default({ store: false, cron: '* * * * *', maxAttempts: 12, backoffMs: [60_000, 300_000, 900_000, 3_600_000], batch: 100 }),
   webhookBodyLimit: z.union([z.number().int().positive(), z.string().min(1)]).default('256kb'),
+  /**
+   * Exchange rates against USD (`FxService`). `sources` are fx drivers in the order they are asked:
+   * a currency goes to the first source that prices it, and to the next one when that call fails.
+   * Empty: no refresh, and each conversion reads the stored rates only. `drivers.<name>` is the
+   * config of each source. Job `payments.fx.refresh` runs on `refresh.cron` under a leader lock.
+   * `currencies` limits the refresh to some codes of `FX_CURRENCIES`.
+   */
+  fx: z
+    .strictObject({
+      sources: z.array(z.string().min(1)).default([]),
+      drivers: z.record(z.string(), z.record(z.string(), z.unknown())).default({}),
+      refresh: z
+        .strictObject({
+          enabled: z.boolean().default(true),
+          cron: z.string().min(1).default('0 * * * *'),
+        })
+        .default({ enabled: true, cron: '0 * * * *' }),
+      currencies: z
+        .array(z.string().refine((code) => findFxCurrency(code) !== undefined && code !== FX_BASE, 'is not a code of FX_CURRENCIES other than USD'))
+        .optional(),
+    })
+    .default({ sources: [], drivers: {}, refresh: { enabled: true, cron: '0 * * * *' } }),
   /**
    * The account fold hook. When two users merge, a user with a settled payment
    * adds `settledWeight` to its keeper weight. `0` gives no weight.

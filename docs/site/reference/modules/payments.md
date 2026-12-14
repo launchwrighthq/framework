@@ -22,16 +22,17 @@ Payment drivers (stripe, whop, relay, telegram-stars, app-store, google-play, fa
 | Entitlements | token `ENTITLEMENTS`, `EntitlementService`: `grant`, `revoke`, `has(subject, feature)`, `list(subject)` |
 | Drivers | token `PAYMENT_DRIVERS`, `PaymentManager`, `PaymentDriver`, `StripePaymentDriver`, `WhopPaymentDriver`, `RelayPaymentDriver`, `TelegramStarsPaymentDriver`, `AppStorePaymentDriver`, `GooglePlayPaymentDriver`, `FakePaymentDriver` |
 | Chain readers | token `CHAIN_READER`, `ChainReader`, `EvmRpcChainReader`, `FakeChainReader` |
+| Exchange rates | token `FX`, `FxService`: `rateOn`, `convert`, `refresh`, `backfill`, `backfillGaps`; token `FX_SOURCES`, `FxSourceManager`, `FxSource`, `FrankfurterFxSource`, `OpenErApiFxSource`, `CoingeckoFxSource`, `BinanceFxSource`, `FakeFxSource`; `FX_CURRENCIES`, `fxCurrency`, `findFxCurrency`, `FX_BASE`. See "Exchange rates". |
 | State changes | `transition`, `canTransition`, `ORDER_TRANSITIONS`, `PAYMENT_TRANSITIONS` |
 | Money | `Money` (`{ currency, minor: bigint }`), `money`, `toMinor`, `toMajor`, `currencyDecimals`, `moneyJson` |
 | Routes | `paymentsRoutes` (default export of `routes.mts`), `webhookRoutes(bodyLimit)`, `receiveWebhook` |
-| Jobs | `reconcileJob` (`payments.reconcile`), `RECONCILE_LOCK`, `eventsRetryJob` (`payments.events.retry`), `EVENTS_RETRY_LOCK` |
+| Jobs | `reconcileJob` (`payments.reconcile`), `RECONCILE_LOCK`, `eventsRetryJob` (`payments.events.retry`), `EVENTS_RETRY_LOCK`, `fxRefreshJob` (`payments.fx.refresh`), `FX_REFRESH_LOCK` |
 | Events | `paymentSettled`, `paymentRefunded`, `subscriptionUpdated`, `paymentDisputed` |
-| Tables | `orders`, `payments`, `credits`, `entitlements`, `providerEvents`, `reversals` (also from `@launchwrighthq/payments/schema`) |
+| Tables | `orders`, `payments`, `credits`, `entitlements`, `providerEvents`, `reversals`, `fxRates` (also from `@launchwrighthq/payments/schema`) |
 | Leaves | `paymentsPermissions`: `payments.read`, `payments.refund` |
 | Account merge | `paymentsFoldHook({ settledWeight })`, `BOTH_SUBSCRIBED`, `LIVE_SUBSCRIPTION_STATES`, `SETTLED_PAYMENT_STATES`. See "Account merge". |
 | Provider | `paymentsProvider`, config schema `paymentsConfig` |
-| Testing | `@launchwrighthq/payments/testing`: `paymentContract(kit)`, `chainContract`, `createPaymentsTestDb`, `settlementTables` |
+| Testing | `@launchwrighthq/payments/testing`: `paymentContract(kit)`, `chainContract`, `fxContract(kit)`, `createPaymentsTestDb`, `settlementTables` |
 
 ## Config keys {#config-keys}
 
@@ -45,6 +46,11 @@ Payment drivers (stripe, whop, relay, telegram-stars, app-store, google-play, fa
 | `events.cron` | `string` | `"* * * * *"` | The cron of job `payments.events.retry`, in UTC. |
 | `events.maxAttempts` | `integer` | `12` | The tries of one stored event. Then it is `unmatched` (it still waits) or `failed`. |
 | `events.store` | `boolean` | `false` | Stores each checked webhook event in `payments_events`. See "Stored events". |
+| `fx.currencies` | `array` | optional | The codes that the refresh asks for. A code outside the list fails the config parse. |
+| `fx.drivers.<name>` | `object` | `{}` | The config of each fx driver. |
+| `fx.refresh.cron` | `string` | `"0 * * * *"` | The cron of the job, in UTC: once an hour. |
+| `fx.refresh.enabled` | `boolean` | `true` | Schedules job `payments.fx.refresh` when `fx.sources` names a source. |
+| `fx.sources` | `array` | `[]` | The fx drivers in the order `FxService` asks them. Empty: no refresh, and conversions read the stored rates only. |
 | `orderTtlMs` | `integer` | `172800000` | A pending order expires after this time. A late payment still pays it. |
 | `quotes.perOrderPerHour` | `integer` | `10` | The most payment attempts of one order in one hour. More throw `payments.quote.limit`. |
 | `quotes.reuseMs` | `integer` | `1500000` | `retry` gives back an open payment of the same method younger than this. `0` turns reuse off. |
@@ -62,6 +68,7 @@ Payment drivers (stripe, whop, relay, telegram-stars, app-store, google-play, fa
 | `APP_STORE_ISSUER_ID` | string | no | no | api | App Store Connect API issuer id of the app-store driver |
 | `APP_STORE_KEY_ID` | string | no | no | api | App Store Connect API key id |
 | `APP_STORE_PRIVATE_KEY` | string | no | yes | api | App Store Connect API private key (.p8 PEM on one line) |
+| `COINGECKO_API_KEY` | string | no | yes | api | Optional CoinGecko demo API key of the coingecko fx driver; without it the driver calls keyless |
 | `EVM_RPC_URL` | url | no | yes | api | JSON-RPC URL of the evm-rpc chain driver; it can hold a provider key |
 | `GOOGLE_PLAY_PUSH_AUDIENCE` | string | no | no | api | Audience of the Pub/Sub push subscription of the Play notifications |
 | `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` | string | no | yes | api | Service account JSON with the Play Developer API role, of the google-play driver |
@@ -79,6 +86,7 @@ Payment drivers (stripe, whop, relay, telegram-stars, app-store, google-play, fa
 - `payments.credits`
 - `payments.entitlements`
 - `payments.events`
+- `payments.fx_rates`
 - `payments.orders`
 - `payments.payments`
 - `payments.reversals`
@@ -86,6 +94,7 @@ Payment drivers (stripe, whop, relay, telegram-stars, app-store, google-play, fa
 ## Driver kinds {#driver-kinds}
 
 - [`chain`](/reference/drivers/payments-chain): The `chain` driver kind: reads on-chain evidence for `verifySettlement` of a crypto payment driver.
+- [`fx`](/reference/drivers/payments-fx): The `fx` driver kind: a source of exchange rates against USD.
 - [`payment`](/reference/drivers/payments-payment): The `payment` driver kind.
 
 ## Guides {#guides}

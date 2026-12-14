@@ -93,7 +93,8 @@ export default defineConfig({
     },
     observe: {},
     ops: {},
-    payments: { default: 'fake' },
+    // The fake fx source prices EUR on the days that a seed sets only, so a seed can leave a day without a rate.
+    payments: { default: 'fake', fx: { sources: ['fake'], drivers: { fake: { rates: { GBP: '0.78', JPY: '150', BTC: '50000', TON: '2.5' } } }, refresh: { enabled: false } } },
     // `lw perf run` starts the production server of the api app, which serves the built client.
     perf: {
       serve: { command: 'PORT=4173 LW_ENV=production node --import tsx apps/api/src/main.mts', ready: 'http://127.0.0.1:4173/status' },

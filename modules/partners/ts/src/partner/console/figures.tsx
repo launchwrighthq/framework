@@ -44,12 +44,15 @@ export const count = (n: number): string => n.toLocaleString('en-US');
 /** The bot that the bot filter of the Overview picked, or null for all bots. Outside the Overview: null. */
 export const OverviewBot = createContext<string | null>(null);
 
-/** One part of the Overview over one range. Widgets of one part, range and bot share one read. */
-export function useOverviewPart(section: OverviewSection, range: ConsoleRange | null, link?: string): Poll<OverviewView> {
+/**
+ * One part of the Overview over one range. Widgets of one part, range and bot share one read. The
+ * `campaign` part reads nothing until a campaign is picked.
+ */
+export function useOverviewPart(section: OverviewSection, range: ConsoleRange | null, link?: string, campaign?: string): Poll<OverviewView> {
   const { client } = useConsole();
   const scope = usePartnerScope();
   const bot = useContext(OverviewBot);
-  const query = { range: partnerRange(range), section, ...(bot !== null ? { bot } : {}), ...(link !== undefined ? { link } : {}) };
+  const query = { range: partnerRange(range), section, ...(bot !== null ? { bot } : {}), ...(link !== undefined ? { link } : {}), ...(campaign !== undefined ? { campaign } : {}) };
   const key = `partners.overview:${scope.path('')}:${JSON.stringify(query)}`;
-  return usePoll((signal) => client.get<OverviewView>(scope.path('/overview'), query, signal), 60_000, { key, cacheKey: key });
+  return usePoll((signal) => client.get<OverviewView>(scope.path('/overview'), query, signal), 60_000, { key, cacheKey: key, skip: section === 'campaign' && campaign === undefined });
 }

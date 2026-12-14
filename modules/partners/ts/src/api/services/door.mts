@@ -8,6 +8,7 @@ import { type GuardResult, HttpError, type Middleware, RATE_STORE, type RequestC
 import { CLOCK } from '@launchwrighthq/kernel';
 import { orgOf, type PartnerScope } from '../../partner/services/kind.mts';
 import type { ApiKeyAccess, PartnerRow } from '../../schema.mts';
+import { partnerFeatures } from '../../services/access.mts';
 import { chargeCall } from '../../services/api-access.mts';
 import { partnerError } from '../../services/errors.mts';
 import { holdsLeaf } from '../../services/leaves.mts';
@@ -103,7 +104,7 @@ export function scopeOf(caller: PartnerCaller): PartnerScope {
 /** True when the caller may see and call the entry: its leaf, its switch, and write access for a write. */
 export function admits(caller: PartnerCaller, entry: PartnerApiEntry): boolean {
   if (entry.leaf !== null && !holdsLeaf(caller.leaves, entry.leaf)) return false;
-  if (entry.feature === 'payments' && !caller.partner.paymentsVisible) return false;
+  if (entry.feature !== undefined && !partnerFeatures(caller.partner).includes(entry.feature)) return false;
   return !isWrite(entry) || caller.access === 'write';
 }
 

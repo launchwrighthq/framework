@@ -5,6 +5,7 @@ import { inbound, outboxEvents } from '@launchwrighthq/queue';
 import { paymentsTables } from '../schema.mts';
 
 export { CHAIN_ID, CHAIN_PAYER, CHAIN_TOKEN, CHAIN_TREASURY, CHAIN_TX, chainContract, paymentContract, type PaymentContractKit, seedChain } from './contract.mts';
+export { fxContract, type FxContractKit } from './fx-contract.mts';
 
 /** The tables that settlement writes: orders, payments, entitlements, and the queue inbound and outbox tables. */
 export const settlementTables = [...paymentsTables, inbound, outboxEvents];

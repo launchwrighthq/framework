@@ -1,10 +1,11 @@
 /** @jsxImportSource react */
-// The Terms tab of one partner in the operator console: the Payouts card and the Fact kinds card.
+// The Terms tab of one partner in the operator console: the Payouts card, the Fact kinds card and
+// the Spend card with the campaigns switch.
 // The model (off, revenue share or CPA) shows only its own fields; CPA lists the goals with a price
 // each. The wallet needs `partners.settlement`. Each save asks for a reason, and the terms history
 // keeps it.
 import { DataGrid, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
-import { Alert, Button, Card, Input, Select, ToggleGroup } from '@launchwrighthq/ui/react';
+import { Alert, Button, Card, Input, Select, Toggle, ToggleGroup } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import type { TermsCardView } from '../../http/terms.mts';
 import { decimal, minorOf } from '../../partner/console/figures.tsx';
@@ -120,6 +121,17 @@ function ModelFields({ d, set, currency, goals }: { d: Draft; set: (patch: Parti
   return null;
 }
 
+/** The Spend card: the campaigns switch writes at once. Off, the partner loses the Campaigns pages; the operator keeps them. */
+function SpendCard({ slug, on, onSaved }: { slug: string; on: boolean; onSaved: (card: TermsCardView) => void }): ReactNode {
+  const { client, can } = useConsole();
+  const save = useWrite((next: boolean) => client.put<TermsCardView>(`/partners/${encodeURIComponent(slug)}/terms`, { campaigns: next }), { done: 'The campaigns switch is saved.', onDone: onSaved });
+  return (
+    <Card title="Spend" description="The Campaigns pages of the partner: ad spend in any currency, its leads and its payback.">
+      <Toggle label="Campaigns and spend" checked={on} disabled={save.busy || !can('partners.write')} onChange={(next) => void save.run(next)} />
+    </Card>
+  );
+}
+
 /** The Payouts card of one partner. */
 export function TermsTab({ slug }: { slug: string }): ReactNode {
   const { client, can } = useConsole();
@@ -174,6 +186,7 @@ export function TermsTab({ slug }: { slug: string }): ReactNode {
         ) : null}
       </Card>
       <FactKindsCard slug={slug} value={card.data.factKinds} onSaved={(out) => card.amend(() => out)} />
+      <SpendCard slug={slug} on={card.data.switches.campaigns} onSaved={(out) => card.amend(() => out)} />
     </>
   );
 }

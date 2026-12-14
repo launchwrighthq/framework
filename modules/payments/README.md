@@ -16,16 +16,17 @@ The module is TS only.
 | Entitlements | token `ENTITLEMENTS`, `EntitlementService`: `grant`, `revoke`, `has(subject, feature)`, `list(subject)` |
 | Drivers | token `PAYMENT_DRIVERS`, `PaymentManager`, `PaymentDriver`, `StripePaymentDriver`, `WhopPaymentDriver`, `RelayPaymentDriver`, `TelegramStarsPaymentDriver`, `AppStorePaymentDriver`, `GooglePlayPaymentDriver`, `FakePaymentDriver` |
 | Chain readers | token `CHAIN_READER`, `ChainReader`, `EvmRpcChainReader`, `FakeChainReader` |
+| Exchange rates | token `FX`, `FxService`: `rateOn`, `convert`, `refresh`, `backfill`, `backfillGaps`; token `FX_SOURCES`, `FxSourceManager`, `FxSource`, `FrankfurterFxSource`, `OpenErApiFxSource`, `CoingeckoFxSource`, `BinanceFxSource`, `FakeFxSource`; `FX_CURRENCIES`, `fxCurrency`, `findFxCurrency`, `FX_BASE`. See "Exchange rates". |
 | State changes | `transition`, `canTransition`, `ORDER_TRANSITIONS`, `PAYMENT_TRANSITIONS` |
 | Money | `Money` (`{ currency, minor: bigint }`), `money`, `toMinor`, `toMajor`, `currencyDecimals`, `moneyJson` |
 | Routes | `paymentsRoutes` (default export of `routes.mts`), `webhookRoutes(bodyLimit)`, `receiveWebhook` |
-| Jobs | `reconcileJob` (`payments.reconcile`), `RECONCILE_LOCK`, `eventsRetryJob` (`payments.events.retry`), `EVENTS_RETRY_LOCK` |
+| Jobs | `reconcileJob` (`payments.reconcile`), `RECONCILE_LOCK`, `eventsRetryJob` (`payments.events.retry`), `EVENTS_RETRY_LOCK`, `fxRefreshJob` (`payments.fx.refresh`), `FX_REFRESH_LOCK` |
 | Events | `paymentSettled`, `paymentRefunded`, `subscriptionUpdated`, `paymentDisputed` |
-| Tables | `orders`, `payments`, `credits`, `entitlements`, `providerEvents`, `reversals` (also from `@launchwrighthq/payments/schema`) |
+| Tables | `orders`, `payments`, `credits`, `entitlements`, `providerEvents`, `reversals`, `fxRates` (also from `@launchwrighthq/payments/schema`) |
 | Leaves | `paymentsPermissions`: `payments.read`, `payments.refund` |
 | Account merge | `paymentsFoldHook({ settledWeight })`, `BOTH_SUBSCRIBED`, `LIVE_SUBSCRIPTION_STATES`, `SETTLED_PAYMENT_STATES`. See "Account merge". |
 | Provider | `paymentsProvider`, config schema `paymentsConfig` |
-| Testing | `@launchwrighthq/payments/testing`: `paymentContract(kit)`, `chainContract`, `createPaymentsTestDb`, `settlementTables` |
+| Testing | `@launchwrighthq/payments/testing`: `paymentContract(kit)`, `chainContract`, `fxContract(kit)`, `createPaymentsTestDb`, `settlementTables` |
 
 The provider requires `db`, `rbac`, `audit` and `queue`. The routes use `http`.
 
@@ -52,6 +53,11 @@ Section `payments`:
 | `events.backoffMs` | 1, 5, 15, 60 min | The wait before each next try. The last value repeats. |
 | `events.batch` | `100` | The most stored events that one pass reads. |
 | `accounts.settledWeight` | `100` | The keeper weight of a user with a settled payment when two users merge. `0` gives none. |
+| `fx.sources` | `[]` | The fx drivers in the order `FxService` asks them. Empty: no refresh, and conversions read the stored rates only. |
+| `fx.drivers.<name>` | `{}` | The config of each fx driver. |
+| `fx.refresh.enabled` | `true` | Schedules job `payments.fx.refresh` when `fx.sources` names a source. |
+| `fx.refresh.cron` | `0 * * * *` | The cron of the job, in UTC: once an hour. |
+| `fx.currencies` | every code of `FX_CURRENCIES` but USD | The codes that the refresh asks for. A code outside the list fails the config parse. |
 
 Boot builds the default driver and each configured driver. A missing or bad key fails boot with
 `BootError` that names the key, for example `payments.drivers.stripe.secretKey`, and the env file.
@@ -296,6 +302,48 @@ every other hook) in the `db` token `ACCOUNT_FOLD_HOOKS`:
 | `rank` | `accounts.settledWeight` for a user with a `succeeded` or `partially_refunded` payment, else none. |
 | `fold` | Moves the orders (their payments go with them) and the entitlements of the folded user to the kept user. Both sets of entitlements stay. A second run moves nothing. |
 
+## Exchange rates
+
+`FxService` (token `FX`) converts an amount to USD at the rate of a day. Campaign spend and other
+reports use it. A project turns the refresh on with the four keyless sources:
+
+```ts
+payments: { fx: { sources: ['frankfurter', 'open-er-api', 'coingecko', 'binance'], drivers: { coingecko: { apiKey: env('COINGECKO_API_KEY') } } } }
+```
+
+| Method | What it does |
+|---|---|
+| `rateOn(currency, day, { tx }?)` | The stored rate of `day`, else of the nearest earlier day that has one: `{ currency, day, value, quoted, usdPerUnit, source }`. `day` in the answer is the day of the rate used. USD gives the rate 1. |
+| `convert(amountMinor, currency, day, { tx }?)` | `{ usdMinor, rate }`: the amount in USD cents, rounded once, half away from zero, with exact decimals. `amountMinor` is a `number` or a `bigint` in the minor digits of `FX_CURRENCIES`. |
+| `refresh()` | Stores the newest rate of each code from the sources. Job `payments.fx.refresh` calls it under leader lock `payments.fx.refresh`, so one replica calls the sources. |
+| `backfill(currencies, from, to)` | Stores each day from `from` to `to` from the sources with the `history` capability. Call it before a conversion of past days, for example a spend import. A second run replaces the same rows. |
+| `backfillGaps(currencies, from, to)` | `backfill` of the days from `from` to `to` that have no stored rate: only the codes with such a day, over the span of those days. It asks nothing when every day has a rate. The campaigns of `partners` call it before a conversion. |
+
+A currency without a stored rate on or before the day is refused with `payments.fx.no_rate`. The
+service never takes a missing rate as 1:1. Other errors: `payments.fx.currency` (a code outside
+`FX_CURRENCIES`), `payments.fx.day` (not a `YYYY-MM-DD` day), `payments.fx.amount` (not a safe
+integer). `refresh` and `backfill` log `payments.fx.source.failed` for a failed source and
+`payments.fx.missing` for the codes that no source priced. Both return `{ written, sources, missing }`.
+
+`FX_CURRENCIES` lists 50 fiat currencies and five coins, each with `kind` and `digits` (the decimals
+of one minor unit): ISO 4217 for fiat (JPY, KRW, VND and CLP have 0), and the chain base unit for a
+coin: BTC 8, ETH 18, TON 9, SOL 9, LTC 8. Convert a typed amount with `toMinor(text, digits)`.
+
+A currency goes to the first source that prices it. When that call fails, or the answer leaves the
+code out, the next source that prices it gets the code.
+
+| fx driver | Prices | Config | `history` |
+|---|---|---|---|
+| `frankfurter` | 28 fiat codes of the ECB, working days only, dated by the publication day | `apiUrl`, `timeoutMs` | yes |
+| `open-er-api` | every fiat code, dated by the UTC day of its daily update | `apiUrl`, `timeoutMs` | no |
+| `coingecko` | the five coins; a past day at most 365 days back | `apiKey` (demo key, optional), `apiUrl`, `timeoutMs` | yes |
+| `binance` | the `<CODE>USDT` daily close of the coins; TON is no longer traded there | `apiUrl`, `timeoutMs` | yes |
+| `fake` | `rates` (one rate per code for every day; default EUR, GBP, JPY, BTC, TON) | `rates` | yes |
+
+A fiat source quotes units per USD (`quoted: 'per_usd'`), a coin source USD per unit
+(`'usd_per_unit'`). A project adds a source with `FX_SOURCES.extend(name, factory)` and runs
+`fxContract(kit)` on it.
+
 ## Tables
 
 `payments_orders`, `payments_payments`, `payments_credits`, `payments_entitlements`,
@@ -311,6 +359,10 @@ and changes no payment row. A proof of several transactions gives each of them t
 because the share of each is not known. The backfill needs the table: run `lw upgrade --no-backfill`,
 `lw db diff` and `lw db migrate`, then `lw upgrade --backfills-from <old version>`. Without the
 table it stops with `payments.credits.missing`.
+
+`payments_fx_rates` (table key `payments.fx_rates`) holds one rate per currency and UTC day, with
+no tenant: `currency`, `day`, `value` (numeric, every digit the source sent), `quoted`, `source`
+and `fetched_at`. The primary key is `(currency, day)`.
 
 ## Example
 
@@ -375,6 +427,10 @@ erasure does not reach it.
 - `ts/tests/integration/services/payments.test.mts` replays one webhook four times at once, a
   webhook and two polls at once, and one refund twice at once on the Postgres of `lw test`. Each
   settles or refunds once.
+- `ts/tests/contract/fx.test.mts` runs `fxContract` on the fake and on each fx driver against the
+  answers recorded from its public API in `fixtures/fx/<driver>/`.
+- `ts/tests/integration/jobs/fx-refresh.job.test.mts` runs the refresh job on two replicas at the
+  same time on Postgres. The rate source is called once.
 - The other unit tests run on PGlite.
 
 ## Links

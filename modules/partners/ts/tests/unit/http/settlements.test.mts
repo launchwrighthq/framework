@@ -124,4 +124,12 @@ describe('the Payouts card', () => {
     const bad = await t.call('/v1/console/partners/acme/fact-kinds', { token: writer, method: 'PUT', json: { kinds: ['goal.1'] } });
     expect([bad.status, (await bad.json()).error.code]).toEqual([400, 'partners.terms.invalid']);
   });
+
+  it('turns the campaigns switch off without a new terms version', async () => {
+    const writer = await operator(['partners.read', 'partners.write']);
+    const before = await (await t.call('/v1/console/partners/acme/terms', { token: writer })).json();
+    expect(before.switches).toEqual({ campaigns: true });
+    const put = await (await t.call('/v1/console/partners/acme/terms', { token: writer, method: 'PUT', json: { campaigns: false, reason: 'no paid traffic' } })).json();
+    expect([put.switches, put.versions.length]).toEqual([{ campaigns: false }, before.versions.length]);
+  });
 });

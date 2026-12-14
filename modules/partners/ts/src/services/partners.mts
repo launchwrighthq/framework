@@ -147,6 +147,7 @@ export class PartnerService {
           apiEnabled: s.api,
           landingBuilder: s.landingBuilder,
           botsEnabled: s.bots,
+          campaignsEnabled: s.campaigns,
           createdBy: actor.userId,
         })
         .returning()

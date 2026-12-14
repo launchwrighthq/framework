@@ -34,7 +34,7 @@ describe('GET /v1/partner-console/me', () => {
     expect(me).toMatchObject({
       kind: 'partner',
       permissions: ['members.read', 'members.write'],
-      features: ['broadcasts'],
+      features: ['broadcasts', 'campaigns'],
       operator: { name: 'Dan Kim', role: 'member' },
       actor: { userId: m.userId, impersonatorId: null },
     });

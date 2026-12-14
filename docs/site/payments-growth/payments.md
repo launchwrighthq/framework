@@ -32,9 +32,16 @@ sources:
   - modules/payments/ts/src/drivers/payment/fake.mts
   - modules/payments/ts/src/testing/index.mts
   - modules/payments/ts/src/testing/contract.mts
+  - modules/payments/ts/src/services/fx.mts
+  - modules/payments/ts/src/services/fx-sources.mts
+  - modules/payments/ts/src/services/fx-currencies.mts
+  - modules/payments/ts/src/drivers/fx/contract.mts
+  - modules/payments/ts/src/drivers/fx/fake.mts
+  - modules/payments/ts/src/jobs/fx-refresh.job.mts
+  - modules/payments/ts/src/testing/fx-contract.mts
 synced:
-  commit: fb845fc84
-  hash: sha256:6198d119eb9dc8591b09f215a341f88b46287c064e4ff11f130b884462169b36
+  commit: d3a0e9b0e
+  hash: sha256:c6672581ade663492d9fd0ffa6eaa165382500bfa75f77cbf19ec777b2c20259
 ---
 
 # Payments
@@ -59,6 +66,8 @@ synced:
 - [In-App Store Purchases](#in-app-store-purchases)
 - [Console Pages](#console-pages)
 - [Account Merges](#account-merges)
+- [Exchange Rates](#exchange-rates)
+  - [Rate Sources](#rate-sources)
 - [Testing](#testing)
 - [Reference](#reference)
 
@@ -528,6 +537,58 @@ user. It refuses with `payments.both_subscribed` when both users hold a paid sub
 product. A user with a settled payment gets the keeper weight `accounts.settledWeight` (default
 100), so the paying account is the one that stays.
 
+## Exchange Rates {#exchange-rates}
+
+`FxService` (token `FX`) converts an amount in minor units to USD cents at the rate of one UTC
+day. The table `payments.fx_rates` holds one rate per currency and day for every tenant. A day
+with no rate takes the nearest earlier day that has one. A currency with no rate on or before the
+day throws `payments.fx.no_rate`. The service never converts a missing rate at 1:1. The campaign
+spend of [partners](partners.md#campaigns) converts through it.
+
+```ts
+import { FX } from '@launchwrighthq/payments';
+
+const { usdMinor, rate } = await app.get(FX).convert(70_000n, 'EUR', '2026-12-14');
+// rate.day is the day of the rate used, rate.usdPerUnit is for display.
+```
+
+`convert` takes a `number` or a `bigint`, so 18 decimals of ETH fit. It rounds once, half away
+from zero. `rateOn(currency, day)` gives the rate alone. `FX_CURRENCIES` lists 50 fiat currencies
+and BTC, ETH, TON, SOL and LTC, each with the digits of one minor unit. `toMinor(text, digits)`
+turns a typed amount into minor units.
+
+Turn the refresh on with the sources of config `payments.fx`:
+
+```ts
+payments: { fx: { sources: ['frankfurter', 'open-er-api', 'coingecko', 'binance'], drivers: { coingecko: { apiKey: env('COINGECKO_API_KEY') } } } }
+```
+
+Job `payments.fx.refresh` stores the newest rates on `fx.refresh.cron` (default every hour)
+under a leader lock, so one replica calls the sources. `refresh()` stores today only. Call
+`backfill(currencies, from, to)` before a conversion of past days, such as a spend import.
+`backfillGaps(currencies, from, to)` asks the sources only for the days of the range without a
+stored rate, and asks nothing when every day has one. The campaigns of `partners` call it before
+each preview and write. An empty `sources` list, the default, schedules no job and reads the stored
+rates only.
+
+### Rate Sources {#rate-sources}
+
+The `fx` driver kind gives the rates. A currency goes to the first source in `fx.sources` that
+prices it, and to the next one when that call fails or leaves the code out.
+
+| Driver | Prices | Past days |
+|---|---|---|
+| `frankfurter` | 28 fiat codes of the ECB, working days only | yes |
+| `open-er-api` | every fiat code, the latest day only | no |
+| `coingecko` | the five coins, up to 365 days back; `apiKey` is an optional demo key | yes |
+| `binance` | the daily USDT close of the coins; TON is not traded there | yes |
+| `fake` | the `rates` of its config on every day, and `set(code, value, day?)` in a test | yes |
+
+A fiat source quotes units per USD (`per_usd`), and a coin source USD per unit (`usd_per_unit`).
+The stored rate keeps every digit that the source sent. Add a source of your own with
+`app.get(FX_SOURCES).extend(name, factory)` in `register()`, and run `fxContract(kit)` of
+`@launchwrighthq/payments/testing` on it.
+
 ## Testing {#testing}
 
 The `fake` driver keeps every checkout in memory and signs its webhooks as Stripe does, so a test
@@ -621,6 +682,15 @@ reads, and `fake.setProof(ref, proof)` sets what the crypto proof reads.
 of your own runs them with `runContract`. Every driver of the module passes the suite, and the
 real providers replay recorded HTTP fixtures, so no test calls a live provider.
 
+The `fake` fx source prices a day that a test sets. Store the rates, then convert:
+
+```ts
+import { FX, FX_SOURCES, type FakeFxSource } from '@launchwrighthq/payments';
+
+(app.get(FX_SOURCES).driver('fake') as FakeFxSource).set('EUR', '0.92', '2026-12-08');
+await app.get(FX).backfill(['EUR'], '2026-12-08', '2026-12-14');
+```
+
 `PaymentEvents.apply` takes an optional `{ tx }` and then applies the event in the transaction of
 the caller. See [Joining a Transaction](../architecture/kernel-container.md#joining-a-transaction).
 
@@ -629,5 +699,6 @@ the caller. See [Joining a Transaction](../architecture/kernel-container.md#join
 - [Module payments](../reference/modules/payments.md): the config keys, the env keys and the tables.
 - [Driver kind payment](../reference/drivers/payments-payment.md): the payment driver contract.
 - [Driver kind chain](../reference/drivers/payments-chain.md): the on-chain reader contract.
+- [Driver kind fx](../reference/drivers/payments-fx.md): the exchange rate source contract.
 - [Events](../digging-deeper/events.md): the outbox and its delivery.
 - [Authorization](../security/authorization.md): the leaves `payments.read` and `payments.refund`.

@@ -16,6 +16,7 @@ export const API_GROUPS = {
   links: 'Links',
   stats: 'Stats',
   content: 'Content',
+  campaigns: 'Campaigns',
   users: 'Users',
   payments: 'Payments and payouts',
   events: 'Events and deliveries',
@@ -52,7 +53,7 @@ export interface PartnerApiEntry {
   readonly leaf: string | readonly string[] | null;
   readonly cost: CostClass;
   /** A partner switch that the entry needs: off answers 404, as a missing route. */
-  readonly feature?: 'payments';
+  readonly feature?: 'payments' | 'campaigns';
   /** The MCP tool needs `confirm: true`: the change cannot be undone. */
   readonly confirm?: boolean;
   /** The step of a two-step write: `prepare` gives a one-time code, `confirm` spends it. */

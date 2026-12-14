@@ -14,6 +14,8 @@ allowBuilds:
   # ssh2 falls back to its pure JS crypto without these native builds.
   cpu-features: false
   ssh2: false
+  # The postinstall of tesseract.js only prints a donation notice.
+  tesseract.js: false
 
 minimumReleaseAgeExclude:
   - '@aws-sdk/core@3.981.0'

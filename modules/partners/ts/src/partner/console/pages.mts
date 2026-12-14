@@ -3,6 +3,8 @@
 // pages in `console-kinds.json`: `{ "partner": ["/partners/ts/src/partner/"] }`.
 import { type ConsoleAppProps, createConsoleClient, createConsoleSignInClient, type PageEntry } from '@launchwrighthq/console/react';
 import * as api from './partner-api.page.tsx';
+import * as campaign from './partner-campaign.page.tsx';
+import * as campaigns from './partner-campaigns.page.tsx';
 import * as consent from './partner-consent.page.tsx';
 import * as deliveries from './partner-deliveries.page.tsx';
 import * as docs from './partner-docs.page.tsx';
@@ -19,6 +21,11 @@ import * as settlements from './partner-settlements.page.tsx';
 import * as users from './partner-users.page.tsx';
 import { PARTNER_API_BASE } from './scope.tsx';
 
+export { CampaignDialog, type CampaignDialogProps, useImportSave } from './campaign-dialog.tsx';
+export { CampaignPanel, type CampaignPanelProps } from './partner-campaign.page.tsx';
+export { CampaignsPanel, type CampaignsPanelProps } from './partner-campaigns.page.tsx';
+export { SpendImportDialog, type SpendImportDialogProps } from './spend-import-dialog.tsx';
+export { SpendImportOcr } from './spend-import-state.tsx';
 export { LeafGrid, leafGroups, type LeafGridProps, NOT_HELD } from './leaf-grid.tsx';
 export { MembersPanel } from './members-panel.tsx';
 export { BOARD_MAX, DEFAULT_LAYOUT, PARTNER_WIDGETS, type PartnerWidget, partnerWidget, PartnerWidgetsContext, type WidgetSize } from './overview-catalogue.tsx';
@@ -42,6 +49,8 @@ export { OperatorPartnerScope, PARTNER_API_BASE, type PartnerScopeHooks, type Pa
 export const PARTNER_PAGES: readonly PageEntry[] = [
   { module: 'partners', page: overview },
   { module: 'partners', page: links },
+  { module: 'partners', page: campaigns },
+  { module: 'partners', page: campaign },
   { module: 'partners', page: goals },
   { module: 'partners', page: events },
   { module: 'partners', page: users },

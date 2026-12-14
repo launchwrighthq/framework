@@ -26,7 +26,7 @@ async function pool(): Promise<Db> {
 function services(db: Db) {
   const audit = { record: async () => undefined } as unknown as AuditLog;
   const shared = { audit: () => audit, access: () => ({ endAccess: async () => 0 }), hooks: new AccessHookRegistry() };
-  const partners = new PartnerService(db, { ...shared, defaults: { broadcasts: false, paymentsVisible: false, api: false, landingBuilder: false, bots: false } });
+  const partners = new PartnerService(db, { ...shared, defaults: { broadcasts: false, paymentsVisible: false, api: false, landingBuilder: false, bots: false, campaigns: true } });
   const members = new MemberService(db, {
     ...shared,
     partners,

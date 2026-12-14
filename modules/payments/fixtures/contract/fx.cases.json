@@ -1,0 +1,11 @@
+{
+  "kind": "fx",
+  "specVersion": "1",
+  "cases": [
+    { "name": "currencies holds codes of the fx list only, never USD" },
+    { "name": "latest gives one positive dated quote per priced code that it was asked for" },
+    { "name": "latest leaves out a code that the driver does not price" },
+    { "name": "history gives quotes inside the asked range only, or rejects without the capability" },
+    { "name": "a failed call rejects with payments.fx.fetch" }
+  ]
+}

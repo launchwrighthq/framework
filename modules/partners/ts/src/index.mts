@@ -4,9 +4,22 @@ export { memberAdded, type MemberPayload, memberRemoved, partnerCreated, type Pa
 export { getGoalPrompt } from './http/app.mts';
 export { getPartnerMe, postConsoleLink } from './http/console-link.mts';
 export { getPendingPixels } from './http/pixels.mts';
-export { partnersPermissions } from './permissions.mts';
+export { campaignsPermissions, partnersPermissions } from './permissions.mts';
 export { partnersProvider } from './provider.mts';
 export { partnersRoutes } from './routes.mts';
+export {
+  CAMPAIGN_SPEND_SOURCES,
+  CAMPAIGN_SPLITS,
+  campaignAds,
+  campaignLinks,
+  type CampaignRow,
+  campaigns,
+  type CampaignSpendDayRow,
+  campaignSpendDays,
+  type CampaignSpendSource,
+  type CampaignSplit,
+  campaignTables,
+} from './schema.mts';
 export {
   type AppPixelRow,
   appPixels,
@@ -152,7 +165,10 @@ export {
 } from './services/registries-tokens.mts';
 export { type PartnerRequestKind, type QueuedRequest, type RequestKindEntry, RequestKindRegistry, type RequestQueue } from './services/requests.mts';
 export { type PartnerTerms, type TermsPatch, TermsService, type TermsVersion } from './services/terms.mts';
-export { PARTNER_ACCESS_HOOKS, PARTNER_ACCOUNTS, PARTNER_LEAVES, PARTNER_MEMBERS, PARTNER_SIGN_IN, PARTNERS } from './tokens.mts';
+export { PARTNER_ACCESS_HOOKS, PARTNER_ACCOUNTS, PARTNER_CAMPAIGNS, PARTNER_LEAVES, PARTNER_MEMBERS, PARTNER_SIGN_IN, PARTNERS } from './tokens.mts';
+export { CAMPAIGN_RATES, type CampaignRates, type RatedAmount, type SpendEntry } from './services/campaign-spend.mts';
+export { type CampaignAd, type CampaignDeps, CampaignService, type ImportedCampaignInput, type PreviewDay } from './services/campaigns.mts';
+export { type CampaignDraft } from './services/campaigns-rules.mts';
 export { type AnswerJudge, type PixelAnswer, type PixelCall, type PixelDeps, type PixelDriver, type PixelEvent, type PixelIdentity, type PixelOutcome, PIXEL_SPEC_VERSION } from './drivers/pixel/contract.mts';
 export { FakePixel } from './drivers/pixel/fake.mts';
 export { Ga4MeasurementPixel } from './drivers/pixel/ga4-measurement.mts';

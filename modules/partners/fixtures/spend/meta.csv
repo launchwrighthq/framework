@@ -1,0 +1,11 @@
+﻿"Reporting starts","Reporting ends","Campaign name","Ad set name","Ad set delivery","Attribution setting","Results","Result indicator","Reach","Impressions","Link clicks","CPC (cost per link click) (EUR)","Amount spent (EUR)"
+2026-11-02,2026-11-02,"Autumn podcasts","Broad 25-44",active,"7-day click or 1-day view",31,actions:link_click,2104,3120,31,0.40,12.40
+2026-11-02,2026-11-02,"Autumn podcasts","Lookalike 1%",active,"7-day click or 1-day view",19,actions:link_click,1288,1760,19,0.40,7.60
+2026-11-03,2026-11-03,"Autumn podcasts","Broad 25-44",active,"7-day click or 1-day view",35,actions:link_click,2410,3604,35,0.43,15.10
+2026-11-03,2026-11-03,"Autumn podcasts","Lookalike 1%",active,"7-day click or 1-day view",22,actions:link_click,1402,1911,22,0.38,8.25
+2026-11-03,2026-11-03,"Brand search, test","Remarketing",active,"7-day click or 1-day view",8,actions:link_click,502,640,8,0.50,4.00
+2026-11-04,2026-11-04,"Autumn podcasts","Broad 25-44",active,"7-day click or 1-day view",24,actions:link_click,1903,2588,24,0.41,9.85
+2026-11-04,2026-11-04,"Autumn podcasts","Lookalike 1%",active,"7-day click or 1-day view",27,actions:link_click,1611,2240,27,0.42,11.30
+2026-11-04,2026-11-04,"Brand search, test","Remarketing",active,"7-day click or 1-day view",10,actions:link_click,588,733,10,0.55,5.50
+2026-11-05,2026-11-05,"Autumn podcasts","Broad 25-44",inactive,"7-day click or 1-day view",0,actions:link_click,0,0,0,0,0
+2026-11-05,2026-11-05,"Autumn podcasts","Lookalike 1%",inactive,"7-day click or 1-day view",0,actions:link_click,0,0,0,0,0

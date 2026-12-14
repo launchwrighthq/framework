@@ -53,6 +53,9 @@
       "path": "../../mail/ts"
     },
     {
+      "path": "../../payments/ts"
+    },
+    {
       "path": "../../queue/ts"
     },
     {

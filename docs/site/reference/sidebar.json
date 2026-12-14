@@ -452,6 +452,10 @@
         "link": "/reference/drivers/payments-chain"
       },
       {
+        "text": "payments fx",
+        "link": "/reference/drivers/payments-fx"
+      },
+      {
         "text": "payments payment",
         "link": "/reference/drivers/payments-payment"
       },
