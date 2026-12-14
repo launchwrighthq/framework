@@ -9,6 +9,7 @@ import type { LinkView } from '../../http/links.mts';
 import { count, money, partnerRange, PARTNER_RANGES, shortDay } from './figures.tsx';
 import { Addresses, LinkDialog, type LinkOptions } from './link-dialog.tsx';
 import { usePartnerScope } from './scope.tsx';
+import { ManageTagsDialog, useTags } from './tags.tsx';
 
 export const meta = consolePage({
   path: '/links',
@@ -105,6 +106,8 @@ export function LinksPanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {
   const [editing, setEditing] = useState<LinkView | 'new' | null>(null);
   const [faces, setFaces] = useState<LinkView | null>(null);
   const [opened, setOpened] = useState<string | null>(params.get('open'));
+  const [manage, setManage] = useState(false);
+  const tags = useTags();
   const query = { range, deleted };
   const list = usePoll((signal) => client.get<LinkList>(scope.path('/links'), query, signal), 60_000, { key: `${scope.path('')}:${JSON.stringify(query)}` });
   const options = usePoll((signal) => client.get<LinkOptions>(scope.path('/links/options'), undefined, signal), null, { key: scope.path('') });
@@ -142,6 +145,11 @@ export function LinksPanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {
           <>
             <RangeSelect variant="ghost" label="Range of the figures" ranges={PARTNER_RANGES} value={range} onChange={(r) => setRange(partnerRange(r))} />
             <Checkbox label="Show deleted" checked={deleted} onChange={(e) => setDeleted(e.target.checked)} />
+            {scope.canWrite('links.write') ? (
+              <Button variant="ghost" size="sm" onClick={() => setManage(true)}>
+                Manage tags
+              </Button>
+            ) : null}
           </>
         }
       />
@@ -156,6 +164,7 @@ export function LinksPanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {
           }}
         />
       ) : null}
+      {manage ? <ManageTagsDialog tags={tags} onChanged={list.refresh} onClose={() => setManage(false)} /> : null}
       {faces !== null ? (
         <Dialog open onClose={() => setFaces(null)} title={`Addresses of ${faces.name}`}>
           <Addresses faces={faces.faces} />

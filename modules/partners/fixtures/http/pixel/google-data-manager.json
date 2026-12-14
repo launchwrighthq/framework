@@ -1,0 +1,193 @@
+{
+  "format": 1,
+  "driver": "google-data-manager",
+  "recorded": "2026-12-14",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://datamanager.googleapis.com/v1/events:ingest",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "destinations": [
+            {
+              "operatingAccount": {
+                "accountType": "GOOGLE_ADS",
+                "accountId": "1234567890"
+              },
+              "productDestinationId": "987654321"
+            }
+          ],
+          "consent": {
+            "adUserData": "CONSENT_GRANTED",
+            "adPersonalization": "CONSENT_GRANTED"
+          },
+          "encoding": "HEX",
+          "validateOnly": false,
+          "events": [
+            {
+              "adIdentifiers": {
+                "gclid": "Cj0-click-1"
+              },
+              "userData": {
+                "userIdentifiers": [
+                  {
+                    "emailAddress": "b4c9a289323b21a01c3e940f150eb9b8c542587f1abfd8f0e1cc1ffc5e475514"
+                  }
+                ]
+              },
+              "eventDeviceInfo": {
+                "userAgent": "Mozilla/5.0",
+                "ipAddress": "203.0.113.7"
+              },
+              "userId": "5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
+              "eventTimestamp": "2026-12-01T12:00:00.000Z",
+              "transactionId": "evt-ok",
+              "conversionValue": 9.99,
+              "currency": "USD",
+              "eventSource": "WEB"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "requestId": "req-1"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://datamanager.googleapis.com/v1/events:ingest",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "destinations": [
+            {
+              "operatingAccount": {
+                "accountType": "GOOGLE_ADS",
+                "accountId": "1234567890"
+              },
+              "productDestinationId": "987654321"
+            }
+          ],
+          "consent": {
+            "adUserData": "CONSENT_GRANTED",
+            "adPersonalization": "CONSENT_GRANTED"
+          },
+          "encoding": "HEX",
+          "validateOnly": false,
+          "events": [
+            {
+              "adIdentifiers": {
+                "gclid": "Cj0-click-1"
+              },
+              "userData": {
+                "userIdentifiers": [
+                  {
+                    "emailAddress": "b4c9a289323b21a01c3e940f150eb9b8c542587f1abfd8f0e1cc1ffc5e475514"
+                  }
+                ]
+              },
+              "eventDeviceInfo": {
+                "userAgent": "Mozilla/5.0",
+                "ipAddress": "203.0.113.7"
+              },
+              "userId": "5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
+              "eventTimestamp": "2026-12-01T12:00:00.000Z",
+              "transactionId": "evt-busy",
+              "conversionValue": 9.99,
+              "currency": "USD",
+              "eventSource": "WEB"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 429,
+        "headers": {
+          "content-type": "application/json",
+          "retry-after": "30"
+        },
+        "body": {
+          "error": {
+            "code": 429,
+            "message": "Quota exceeded",
+            "status": "RESOURCE_EXHAUSTED"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://datamanager.googleapis.com/v1/events:ingest",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "destinations": [
+            {
+              "operatingAccount": {
+                "accountType": "GOOGLE_ADS",
+                "accountId": "1234567890"
+              },
+              "productDestinationId": "987654321"
+            }
+          ],
+          "consent": {
+            "adUserData": "CONSENT_GRANTED",
+            "adPersonalization": "CONSENT_GRANTED"
+          },
+          "encoding": "HEX",
+          "validateOnly": false,
+          "events": [
+            {
+              "adIdentifiers": {
+                "gclid": "Cj0-click-1"
+              },
+              "userData": {
+                "userIdentifiers": [
+                  {
+                    "emailAddress": "b4c9a289323b21a01c3e940f150eb9b8c542587f1abfd8f0e1cc1ffc5e475514"
+                  }
+                ]
+              },
+              "eventDeviceInfo": {
+                "userAgent": "Mozilla/5.0",
+                "ipAddress": "203.0.113.7"
+              },
+              "userId": "5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
+              "eventTimestamp": "2026-12-01T12:00:00.000Z",
+              "transactionId": "evt-bad",
+              "conversionValue": 9.99,
+              "currency": "USD",
+              "eventSource": "WEB"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": {
+            "code": 400,
+            "message": "Invalid argument",
+            "status": "INVALID_ARGUMENT"
+          }
+        }
+      }
+    }
+  ]
+}

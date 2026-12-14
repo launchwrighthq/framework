@@ -1,0 +1,113 @@
+{
+  "format": 1,
+  "driver": "ga4-measurement",
+  "recorded": "2026-12-14",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://www.google-analytics.com/mp/collect?measurement_id=G-ABC1234&api_secret=ga-secret-1",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "client_id": "1234567.1764590400",
+          "user_id": "5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
+          "timestamp_micros": 1796126400000000,
+          "ip_override": "203.0.113.7",
+          "user_agent": "Mozilla/5.0",
+          "consent": {
+            "ad_user_data": "GRANTED",
+            "ad_personalization": "GRANTED"
+          },
+          "events": [
+            {
+              "name": "purchase",
+              "params": {
+                "transaction_id": "evt-ok",
+                "value": 9.99,
+                "currency": "USD"
+              }
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 204,
+        "headers": {}
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://www.google-analytics.com/mp/collect?measurement_id=G-ABC1234&api_secret=ga-secret-1",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "client_id": "1234567.1764590400",
+          "user_id": "5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
+          "timestamp_micros": 1796126400000000,
+          "ip_override": "203.0.113.7",
+          "user_agent": "Mozilla/5.0",
+          "consent": {
+            "ad_user_data": "GRANTED",
+            "ad_personalization": "GRANTED"
+          },
+          "events": [
+            {
+              "name": "purchase",
+              "params": {
+                "transaction_id": "evt-busy",
+                "value": 9.99,
+                "currency": "USD"
+              }
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 429,
+        "headers": {
+          "retry-after": "30"
+        },
+        "body": ""
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://www.google-analytics.com/mp/collect?measurement_id=G-ABC1234&api_secret=ga-secret-1",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "client_id": "1234567.1764590400",
+          "user_id": "5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
+          "timestamp_micros": 1796126400000000,
+          "ip_override": "203.0.113.7",
+          "user_agent": "Mozilla/5.0",
+          "consent": {
+            "ad_user_data": "GRANTED",
+            "ad_personalization": "GRANTED"
+          },
+          "events": [
+            {
+              "name": "purchase",
+              "params": {
+                "transaction_id": "evt-bad",
+                "value": 9.99,
+                "currency": "USD"
+              }
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {},
+        "body": ""
+      }
+    }
+  ]
+}

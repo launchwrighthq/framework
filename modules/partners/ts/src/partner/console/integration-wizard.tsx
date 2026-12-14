@@ -1,0 +1,139 @@
+/** @jsxImportSource react */
+// The integration wizard in a side sheet: type, name and links, goals, then the postbacks or the
+// pixel settings. A new integration opens on the type; an edit opens on its last step. Save writes
+// the integration first, then each postback that changed.
+import { type ConsoleClient, useConsole, useWrite } from '@launchwrighthq/console/react';
+import { Button, Sheet, Stepper } from '@launchwrighthq/ui/react';
+import { type ReactNode, useState } from 'react';
+import { useLinks } from './grid-filters.tsx';
+import { INTEGRATION_REFUSALS, type IntegrationRow, TYPE_LABELS, useLiveGoals } from './integrations-data.tsx';
+import { isPixelKind, type MapRow, mapRows } from './pixel-options.mts';
+import { PixelStep } from './pixel-step.tsx';
+import { draftOf, type KindOption, newPostback, postbackBody, type PostbackDraft, PostbackStep } from './postback-step.tsx';
+import { usePartnerScope } from './scope.tsx';
+import { useFactKinds } from './user-drawer.tsx';
+import { GoalsStep, type IntegrationDraft, NameStep, TypeStep } from './wizard-steps.tsx';
+
+const idsOf = (settings: Record<string, unknown>): Record<string, string> =>
+  Object.fromEntries(Object.entries(settings).flatMap(([k, v]) => (k !== 'events' && typeof v === 'string' ? [[k, v]] : [])));
+
+function draftFrom(i: IntegrationRow | undefined): IntegrationDraft {
+  if (i === undefined) return { type: 'postbacks', name: '', allLinks: true, linkIds: [], goals: [], ids: {}, rows: null, credential: undefined, postbacks: [newPostback()] };
+  const events = i.settings.events;
+  return {
+    type: i.type,
+    name: i.name,
+    allLinks: i.allLinks,
+    linkIds: [...i.linkIds],
+    goals: [...i.goals],
+    ids: idsOf(i.settings),
+    rows: Array.isArray(events) ? (events as MapRow[]) : null,
+    credential: undefined,
+    postbacks: i.postbacks.map(draftOf),
+  };
+}
+
+const stepsOf = (type: IntegrationDraft['type']): string[] => ['Type', 'Name & links', 'Goals', ...(type === 'postbacks' ? ['Postback'] : isPixelKind(type) ? ['Pixel'] : [])];
+
+/** The body of the integration write: the pixel ids with an empty value as null, and the map. */
+function integrationBody(d: IntegrationDraft, rows: readonly MapRow[]): Record<string, unknown> {
+  const settings = isPixelKind(d.type) ? { settings: { ...Object.fromEntries(Object.entries(d.ids).map(([k, v]) => [k, v === '' ? null : v])), events: rows } } : {};
+  const credential = d.credential !== undefined && d.credential !== '' ? { credential: d.credential } : {};
+  return { name: d.name.trim(), allLinks: d.allLinks, linkIds: d.allLinks ? [] : d.linkIds, goals: d.goals, ...settings, ...credential };
+}
+
+const changed = (d: PostbackDraft, saved: IntegrationRow['postbacks']): boolean => {
+  const was = saved.find((p) => p.id === d.id);
+  return was === undefined || JSON.stringify(postbackBody(d)) !== JSON.stringify(postbackBody(draftOf(was)));
+};
+
+/** Writes the integration, then its postbacks. Gives the signing secret of a new postbacks integration. */
+async function persist(client: ConsoleClient, path: (p: string) => string, d: IntegrationDraft, rows: readonly MapRow[], saved: IntegrationRow | undefined): Promise<string | null> {
+  const body = integrationBody(d, rows);
+  let id: string;
+  let secret: string | null = null;
+  if (saved === undefined) {
+    const made = await client.post<{ integration: IntegrationRow; secret: string | null }>(path('/integrations'), { type: d.type, ...body });
+    id = made.integration.id;
+    secret = made.secret;
+  } else {
+    id = saved.id;
+    await client.request('PATCH', path(`/integrations/${id}`), { body });
+  }
+  if (d.type !== 'postbacks') return secret;
+  const kept = new Set(d.postbacks.flatMap((p) => (p.id === null ? [] : [p.id])));
+  for (const p of saved?.postbacks ?? []) if (!kept.has(p.id)) await client.request('DELETE', path(`/integrations/postbacks/${p.id}`));
+  for (const p of d.postbacks) {
+    if (p.id === null) await client.post(path(`/integrations/${id}/postbacks`), postbackBody(p));
+    else if (changed(p, saved?.postbacks ?? [])) await client.request('PATCH', path(`/integrations/postbacks/${p.id}`), { body: postbackBody(p) });
+  }
+  return secret;
+}
+
+function stepReady(d: IntegrationDraft, step: number): boolean {
+  if (step === 1) return d.name.trim() !== '' && (d.allLinks || d.linkIds.length > 0);
+  if (step === 3 && d.type === 'postbacks') return d.postbacks.length > 0 && d.postbacks.every((p) => p.url.trim() !== '' && (p.allEvents || p.events.length > 0));
+  return true;
+}
+
+export interface IntegrationWizardProps {
+  integration?: IntegrationRow;
+  /** The fact fields that a postback parameter can send. */
+  fields: readonly string[];
+  onClose: () => void;
+  /** After a save: the signing secret of a new postbacks integration, else null. */
+  onDone: (secret: string | null) => void;
+}
+
+export function IntegrationWizard({ integration, fields, onClose, onDone }: IntegrationWizardProps): ReactNode {
+  const { client } = useConsole();
+  const scope = usePartnerScope();
+  const [draft, setDraft] = useState(() => draftFrom(integration));
+  const steps = stepsOf(draft.type);
+  const [step, setStep] = useState(integration === undefined ? 0 : steps.length - 1);
+  const links = useLinks();
+  const goals = useLiveGoals();
+  const labels = useFactKinds();
+  const kinds: KindOption[] = [...labels].filter(([name]) => !name.startsWith('goal.') || draft.goals.includes(Number(name.slice(5)))).map(([name, label]) => ({ name, label }));
+  const kindNames = [...labels.keys()].filter((k) => !k.startsWith('goal.'));
+  const rows = isPixelKind(draft.type) ? mapRows(draft.type, kindNames, draft.goals, draft.rows) : [];
+  const change = (patch: Partial<IntegrationDraft>): void => setDraft((d) => ({ ...d, ...patch }));
+  const save = useWrite(() => persist(client, scope.path, draft, rows, integration), {
+    done: integration === undefined ? 'The integration is added.' : 'The integration is saved.',
+    refusals: INTEGRATION_REFUSALS,
+    onDone,
+  });
+  const last = step === steps.length - 1;
+  const body = (): ReactNode => {
+    if (step === 0) return <TypeStep draft={draft} onChange={(p) => change({ ...p, postbacks: p.type === 'postbacks' ? [newPostback()] : [] })} />;
+    if (step === 1) return <NameStep draft={draft} links={links} onChange={change} />;
+    if (step === 2) return <GoalsStep draft={draft} goals={goals} onChange={change} />;
+    if (draft.type === 'postbacks') return <PostbackStep integrationId={integration?.id ?? null} drafts={draft.postbacks} fields={fields} kinds={kinds} onChange={(postbacks) => change({ postbacks })} />;
+    if (isPixelKind(draft.type)) {
+      return <PixelStep type={draft.type} draft={draft} rows={rows} credentialSet={integration?.credentialSet ?? false} integrationId={integration?.id ?? null} labels={labels} onChange={change} />;
+    }
+    return null;
+  };
+  return (
+    <Sheet open onClose={onClose} title={integration?.name ?? 'New integration'} description={TYPE_LABELS[draft.type]} className="lw-partners-wizard">
+      <Stepper label="Steps" steps={steps} current={step} />
+      <div className="lw-partners-wizard-body">{body()}</div>
+      <div className="lw-console-actions lw-partners-wizard-actions">
+        {step > (integration === undefined ? 0 : 1) ? (
+          <Button variant="secondary" onClick={() => setStep(step - 1)}>
+            Back
+          </Button>
+        ) : null}
+        {last ? (
+          <Button onClick={() => void save.run()} disabled={save.busy || !stepReady(draft, step) || !stepReady(draft, 1)}>
+            {integration === undefined ? 'Create' : 'Save'}
+          </Button>
+        ) : (
+          <Button onClick={() => setStep(step + 1)} disabled={!stepReady(draft, step)}>
+            Next
+          </Button>
+        )}
+      </div>
+    </Sheet>
+  );
+}

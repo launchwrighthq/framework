@@ -6,6 +6,7 @@ import { consolePage, DataGrid, type RowAction, useConsole, usePoll, useWrite } 
 import { Badge, Button, Checkbox, Input, RadioGroup, SectionHead, Sheet } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import { count, shortDay } from './figures.tsx';
+import { useIntegrations } from './integrations-data.tsx';
 import { usePartnerScope } from './scope.tsx';
 
 export const meta = consolePage({
@@ -121,6 +122,8 @@ export function GoalsPanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {
   const list = usePoll((signal) => client.get<{ rows: GoalRow[]; max: number }>(scope.path('/goals'), { removed }, signal), null, { key: `${scope.path('')}:${removed}` });
   const conditions = usePoll((signal) => client.get<{ rows: Condition[] }>(scope.path('/goals/conditions'), undefined, signal), null, { key: scope.path('') });
   const known = conditions.data?.rows ?? [];
+  const integrations = useIntegrations().data?.rows ?? [];
+  const reporters = (g: GoalRow): string => integrations.filter((i) => i.goals.includes(g.number)).map((i) => i.name).join(', ') || '-';
   const write = scope.canWrite('goals.write');
   const remove = useWrite((g: GoalRow) => client.request('DELETE', scope.path(`/goals/${g.number}`)), { done: 'The goal is removed.', refusals: GOAL_REFUSALS, onDone: list.refresh });
   const live = list.data?.rows.filter((g) => !g.removed).length;
@@ -165,7 +168,7 @@ export function GoalsPanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {
           },
           { key: 'condition', label: 'Condition', grow: true, render: (g) => conditionText(g.condition, known) },
           { key: 'met', label: 'Met by', render: (g) => count(g.met) },
-          { key: 'integrations', label: 'Integrations', render: () => '-' },
+          { key: 'integrations', label: 'Integrations', render: reporters },
           { key: 'createdAt', label: 'Created', render: (g) => shortDay(g.createdAt) },
         ]}
       />

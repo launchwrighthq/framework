@@ -372,5 +372,281 @@ export type GoalRow = typeof goals.$inferSelect;
 /** The tables of links, facts and goals. */
 export const growthTables = [links, facts, goals];
 
+/** The types of an integration: signed postbacks, the four pixel networks, and a test sink. */
+export const INTEGRATION_TYPES = ['postbacks', 'meta', 'tiktok', 'google', 'test'] as const;
+export type IntegrationType = (typeof INTEGRATION_TYPES)[number];
+
+/**
+ * One integration of a partner: where its facts leave. `settings` holds the vendor ids and the
+ * event map of a pixel type, never a credential. `credential` is the signing secret of a postbacks
+ * integration or the token of a pixel type, sealed with the AAD `partners.integrations:<id>`. A
+ * removed integration keeps its row for the delivery log.
+ */
+export const integrations = table(
+  'partners',
+  'integrations',
+  {
+    id: col.id(),
+    tenantId: col.tenantId(),
+    partnerId: uuid().notNull(),
+    type: col.text(),
+    /** 1 to 40 characters. */
+    name: col.text(),
+    /** True: every link of the partner. False: the links of `partners.integration_links`. */
+    allLinks: col.bool().default(true),
+    settings: col.json<Record<string, unknown>>().default({}),
+    credential: col.text().nullable(),
+    active: col.bool().default(true),
+    createdBy: col.text(),
+    createdAt: col.createdAt(),
+    updatedAt: col.updatedAt(),
+    removedAt: col.timestamp().nullable(),
+  },
+  (t) => [
+    index('partners_integrations_partner').on(t.partnerId, t.createdAt),
+    check('partners_integrations_type', sql`type in ('postbacks', 'meta', 'tiktok', 'google', 'test')`),
+  ],
+);
+
+/** The links that an integration covers when it does not cover all of them. */
+export const integrationLinks = table(
+  'partners',
+  'integration_links',
+  { id: col.id(), tenantId: col.tenantId(), integrationId: uuid().notNull(), linkId: uuid().notNull() },
+  (t) => [uniqueIndex('partners_integration_links_pair').on(t.integrationId, t.linkId), index('partners_integration_links_link').on(t.linkId)],
+);
+
+/** The goals that an integration reports. A goal that is the only goal of an integration stays. */
+export const integrationGoals = table(
+  'partners',
+  'integration_goals',
+  { id: col.id(), tenantId: col.tenantId(), integrationId: uuid().notNull(), goalId: uuid().notNull() },
+  (t) => [uniqueIndex('partners_integration_goals_pair').on(t.integrationId, t.goalId), index('partners_integration_goals_goal').on(t.goalId)],
+);
+
+/** One parameter of a postback: a field of the fact, a fixed value, a value per event, or a link parameter. */
+export type PostbackParam =
+  | { name: string; source: 'field'; field: string }
+  | { name: string; source: 'value'; value: string }
+  | { name: string; source: 'map'; map: Record<string, string> }
+  | { name: string; source: 'param'; param: string };
+
+export const POSTBACK_METHODS = ['GET', 'POST'] as const;
+export type PostbackMethod = (typeof POSTBACK_METHODS)[number];
+
+/** One address of a postbacks integration. The URL can hold a token of the receiver: no log holds it. */
+export const postbacks = table(
+  'partners',
+  'postbacks',
+  {
+    id: col.id(),
+    tenantId: col.tenantId(),
+    partnerId: uuid().notNull(),
+    integrationId: uuid().notNull(),
+    method: col.text(),
+    url: col.text(),
+    /** True: every kind that the integration may send. False: the kinds of `events`. */
+    allEvents: col.bool().default(false),
+    events: col.json<string[]>().default([]),
+    params: col.json<PostbackParam[]>().default([]),
+    active: col.bool().default(true),
+    createdAt: col.createdAt(),
+    updatedAt: col.updatedAt(),
+    removedAt: col.timestamp().nullable(),
+  },
+  (t) => [index('partners_postbacks_integration').on(t.integrationId, t.createdAt), check('partners_postbacks_method', sql`method in ('GET', 'POST')`)],
+);
+
+/**
+ * One fact for one postback or one pixel integration. It is open until `delivered_at` or
+ * `dead_at`. `closed_reason` names a delivery that closed before a send, such as `kind withdrawn`.
+ * `lease_until` holds a delivery while one worker sends it.
+ */
+export const deliveries = table(
+  'partners',
+  'deliveries',
+  {
+    id: col.id(),
+    tenantId: col.tenantId(),
+    partnerId: uuid().notNull(),
+    factId: uuid().notNull(),
+    integrationId: uuid().notNull(),
+    postbackId: uuid(),
+    /** The kind that the delivery sends. */
+    event: col.text(),
+    attempts: col.integer().default(0),
+    lastStatus: col.integer().nullable(),
+    lastError: col.text().nullable(),
+    nextAttemptAt: col.timestamp(),
+    leaseUntil: col.timestamp().nullable(),
+    /** When a job was last queued for the delivery. Reconcile queues one again after 10 minutes. */
+    queuedAt: col.timestamp().nullable(),
+    deliveredAt: col.timestamp().nullable(),
+    deadAt: col.timestamp().nullable(),
+    closedReason: col.text().nullable(),
+    /** A test send: never open, never resent. */
+    test: col.bool().default(false),
+    createdAt: col.createdAt(),
+  },
+  (t) => [
+    uniqueIndex('partners_deliveries_fact_postback').on(t.factId, t.postbackId).where(sql`postback_id is not null`),
+    uniqueIndex('partners_deliveries_fact_pixel').on(t.factId, t.integrationId).where(sql`postback_id is null`),
+    index('partners_deliveries_due').on(t.nextAttemptAt).where(sql`delivered_at is null and dead_at is null`),
+    index('partners_deliveries_partner').on(t.partnerId, t.createdAt),
+    index('partners_deliveries_fact').on(t.factId),
+    index('partners_deliveries_integration').on(t.integrationId, t.createdAt),
+  ],
+);
+
+/**
+ * One try of a delivery: the request as sent, without a credential, and the answer. The retention
+ * job clears `request`, `response_headers` and `response_body` of old rows and keeps the row.
+ */
+export const deliveryAttempts = table(
+  'partners',
+  'delivery_attempts',
+  {
+    id: col.id(),
+    tenantId: col.tenantId(),
+    deliveryId: uuid().notNull(),
+    n: col.integer(),
+    at: col.timestamp(),
+    /** `delivered`, `retry`, `paused` or `permanent`. */
+    outcome: col.text(),
+    status: col.integer().nullable(),
+    tookMs: col.integer().nullable(),
+    error: col.text().nullable(),
+    request: col.json<Record<string, unknown>>().nullable(),
+    responseHeaders: col.json<Record<string, string>>().nullable(),
+    /** The first 4 KB of the answer. */
+    responseBody: col.text().nullable(),
+  },
+  (t) => [uniqueIndex('partners_delivery_attempts_n').on(t.deliveryId, t.n), index('partners_delivery_attempts_at').on(t.at)],
+);
+
+/** The pause of the delivery queue of a partner after a 429. No delivery of the partner goes before `until`. */
+export const deliveryPauses = table(
+  'partners',
+  'delivery_pauses',
+  {
+    id: col.id(),
+    tenantId: col.tenantId(),
+    partnerId: uuid().notNull(),
+    until: col.timestamp(),
+    reason: col.text(),
+    updatedAt: col.updatedAt(),
+  },
+  (t) => [uniqueIndex('partners_delivery_pauses_partner').on(t.partnerId)],
+);
+
+/** The kinds of row that carry tags. `campaigns` is for the campaigns of a later release. */
+export const TAG_KINDS = ['links', 'integrations', 'campaigns'] as const;
+export type TagKind = (typeof TAG_KINDS)[number];
+
+/** One tag of a partner. A name is unique per partner whatever its case; the first spelling stays. */
+export const tags = table(
+  'partners',
+  'tags',
+  {
+    id: col.id(),
+    tenantId: col.tenantId(),
+    partnerId: uuid().notNull(),
+    name: col.text(),
+    /** The name in lower case: the key that makes a name unique per partner. */
+    nameKey: col.text(),
+    createdAt: col.createdAt(),
+  },
+  (t) => [uniqueIndex('partners_tags_partner_name').on(t.partnerId, t.nameKey)],
+);
+
+/** One tag on one row of a kind. Deleting a tag deletes its rows here. */
+export const tagRows = table(
+  'partners',
+  'tag_rows',
+  { id: col.id(), tenantId: col.tenantId(), tagId: uuid().notNull(), kind: col.text(), rowId: uuid().notNull() },
+  (t) => [
+    uniqueIndex('partners_tag_rows_pair').on(t.tagId, t.kind, t.rowId),
+    index('partners_tag_rows_row').on(t.kind, t.rowId),
+    check('partners_tag_rows_kind', sql`kind in ('links', 'integrations', 'campaigns')`),
+  ],
+);
+
+export type IntegrationRow = typeof integrations.$inferSelect;
+export type PostbackRow = typeof postbacks.$inferSelect;
+export type DeliveryRow = typeof deliveries.$inferSelect;
+export type AttemptRow = typeof deliveryAttempts.$inferSelect;
+export type TagRow = typeof tags.$inferSelect;
+
+/** The tables of integrations, deliveries and tags. */
+export const integrationTables = [integrations, integrationLinks, integrationGoals, postbacks, deliveries, deliveryAttempts, deliveryPauses, tags, tagRows];
+
+/** The access of a partner API key: `read` calls the read routes, `write` every route. */
+export const API_KEY_ACCESS = ['read', 'write'] as const;
+export type ApiKeyAccess = (typeof API_KEY_ACCESS)[number];
+
+/**
+ * The API keys of a partner. A key acts with the live leaves of the person who made it. The table
+ * keeps the SHA-256 of a key and its first characters, never the key.
+ */
+export const partnerApiKeys = table(
+  'partners',
+  'api_keys',
+  {
+    id: col.id(),
+    tenantId: col.tenantId(),
+    partnerId: uuid().notNull(),
+    /** The person who made the key, the owner or a member. */
+    createdBy: uuid().notNull(),
+    /** 1 to 60 characters. */
+    name: col.text(),
+    access: col.text().default('read'),
+    /** The first 12 characters of the key, for the list. */
+    prefix: col.text(),
+    hash: col.text(),
+    lastUsedAt: col.timestamp().nullable(),
+    revokedAt: col.timestamp().nullable(),
+    revokedBy: col.text().nullable(),
+    createdAt: col.createdAt(),
+  },
+  (t) => [
+    uniqueIndex('partners_api_keys_hash').on(t.hash),
+    index('partners_api_keys_partner').on(t.partnerId, t.createdAt),
+    check('partners_api_keys_access', sql`access in ('read', 'write')`),
+  ],
+);
+
+/**
+ * The second step of a two-step write of the partner API. A `code` row holds the SHA-256 of a
+ * one-time code and what the first step quoted; a `preview` row holds the SHA-256 of a previewed
+ * body. A row lives 10 minutes, and a code is spent once.
+ */
+export const partnerApiConfirmations = table(
+  'partners',
+  'api_confirmations',
+  {
+    id: col.id(),
+    tenantId: col.tenantId(),
+    partnerId: uuid().notNull(),
+    personId: uuid().notNull(),
+    tool: col.text(),
+    kind: col.text(),
+    hash: col.text(),
+    payload: col.json<Record<string, unknown>>().default({}),
+    expiresAt: col.timestamp(),
+    spentAt: col.timestamp().nullable(),
+    createdAt: col.createdAt(),
+  },
+  (t) => [
+    index('partners_api_confirmations_lookup').on(t.partnerId, t.personId, t.tool, t.hash),
+    index('partners_api_confirmations_expires').on(t.expiresAt),
+    check('partners_api_confirmations_kind', sql`kind in ('code', 'preview')`),
+  ],
+);
+
+export type PartnerApiKeyRow = typeof partnerApiKeys.$inferSelect;
+
+/** The tables of the partner API. */
+export const partnerApiTables = [partnerApiKeys, partnerApiConfirmations];
+
 /** Every table of the module. */
-export const partnersTables = [partners, members, ...moneyTables, ...growthTables];
+export const partnersTables = [partners, members, ...moneyTables, ...growthTables, ...integrationTables, ...partnerApiTables];

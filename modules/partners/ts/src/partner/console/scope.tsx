@@ -12,6 +12,10 @@ export interface PartnerScopeValue {
   operatorWrite: string | null;
 }
 
+/** The API bases of the console clients: the partner console and the operator console. */
+export const PARTNER_API_BASE = '/v1/partner-console';
+const OPERATOR_API_BASE = '/v1/console';
+
 const PartnerScopeContext = createContext<PartnerScopeValue>({ base: '', operatorWrite: null });
 
 /** Shows partner pages through the operator twin routes of one partner. */
@@ -21,6 +25,8 @@ export function OperatorPartnerScope({ slug, write, children }: { slug: string; 
 
 export interface PartnerScopeHooks {
   path: (p: string) => string;
+  /** The address of a download route under the API base of the console, for a link. */
+  href: (p: string) => string;
   /** The viewer holds a read leaf of the partner console. An operator reads every partner page. */
   canRead: (leaf: string) => boolean;
   canWrite: (leaf: string) => boolean;
@@ -36,6 +42,7 @@ export function usePartnerScope(): PartnerScopeHooks {
   const operator = scope.operatorWrite !== null;
   return {
     path: (p) => `${scope.base}${p}`,
+    href: (p) => `${operator ? OPERATOR_API_BASE : PARTNER_API_BASE}${scope.base}${p}`,
     canRead: (leaf) => (operator ? true : can(leaf)),
     canWrite: (leaf) => can(scope.operatorWrite ?? leaf),
     hasFeature: (name) => operator || (me.features ?? []).includes(name),

@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // One partner in the operator console: the head with the active switch, and a tab per partner page
-// through the twin routes, plus Terms (the Payouts card) and Settings: the name, the owner, the
+// through the twin routes (Integrations holds its four pages), plus Terms (the Payouts card) and Settings: the name, the owner, the
 // sign-in link, Log in as and the removal. The Overview tab shows the default board, read only.
 import { consolePage, useConfirm, useConsole, useNavigate, useParams, usePoll, useWrite } from '@launchwrighthq/console/react';
 import { Button, Card, CopyButton, Dialog, Input, SectionHead, Tabs, Toggle } from '@launchwrighthq/ui/react';
@@ -16,6 +16,7 @@ import { UsersPanel } from '../../partner/console/partner-users.page.tsx';
 import { OperatorPartnerScope } from '../../partner/console/scope.tsx';
 import type { PartnerView } from '../http/partners.mts';
 import type { SignInLinkView } from '../http/sign-in.mts';
+import { IntegrationsTab } from './integrations-tab.tsx';
 import { CREATE_REFUSALS, useBrandName } from './new-partner.tsx';
 import { StateBadge } from './partners.page.tsx';
 import { TermsTab } from './terms-tab.tsx';
@@ -27,7 +28,7 @@ export const meta = consolePage({
 });
 
 /** The tabs of the page, in order. */
-export const PARTNER_TABS = ['overview', 'links', 'goals', 'events', 'users', 'payments', 'settlements', 'terms', 'members', 'settings'] as const;
+export const PARTNER_TABS = ['overview', 'links', 'goals', 'events', 'users', 'payments', 'settlements', 'integrations', 'terms', 'members', 'settings'] as const;
 
 /** The partner pages that the operator sees through the twin routes, by tab. */
 const TWIN_TABS: ReadonlyArray<{ id: (typeof PARTNER_TABS)[number]; label: string; panel: () => ReactNode }> = [
@@ -177,6 +178,7 @@ export default function PartnerDetail(): ReactNode {
               </OperatorPartnerScope>
             ),
           })),
+          { id: 'integrations', label: 'Integrations', content: () => <IntegrationsTab slug={p.slug} /> },
           { id: 'terms', label: 'Terms', content: () => <TermsTab slug={p.slug} /> },
           {
             id: 'members',

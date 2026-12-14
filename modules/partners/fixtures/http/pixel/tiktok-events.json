@@ -1,0 +1,135 @@
+{
+  "format": 1,
+  "driver": "tiktok-events",
+  "recorded": "2026-12-14",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/event/track/",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "event_source": "web",
+          "event_source_id": "CABCDEFGHIJ123",
+          "data": [
+            {
+              "event": "CompletePayment",
+              "event_time": 1796126400,
+              "event_id": "evt-ok",
+              "user": {
+                "external_id": "5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
+                "email": "b4c9a289323b21a01c3e940f150eb9b8c542587f1abfd8f0e1cc1ffc5e475514",
+                "ttclid": "tt-click-1",
+                "user_agent": "Mozilla/5.0",
+                "ip": "203.0.113.7"
+              },
+              "properties": {
+                "value": 9.99,
+                "currency": "USD"
+              }
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "code": 0,
+          "message": "OK",
+          "request_id": "2026121412000001",
+          "data": {}
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/event/track/",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "event_source": "web",
+          "event_source_id": "CABCDEFGHIJ123",
+          "data": [
+            {
+              "event": "CompletePayment",
+              "event_time": 1796126400,
+              "event_id": "evt-busy",
+              "user": {
+                "external_id": "5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
+                "email": "b4c9a289323b21a01c3e940f150eb9b8c542587f1abfd8f0e1cc1ffc5e475514",
+                "ttclid": "tt-click-1",
+                "user_agent": "Mozilla/5.0",
+                "ip": "203.0.113.7"
+              },
+              "properties": {
+                "value": 9.99,
+                "currency": "USD"
+              }
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 429,
+        "headers": {
+          "content-type": "application/json",
+          "retry-after": "30"
+        },
+        "body": {
+          "code": 40100,
+          "message": "Too many requests",
+          "request_id": "2026121412000002"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/event/track/",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "event_source": "web",
+          "event_source_id": "CABCDEFGHIJ123",
+          "data": [
+            {
+              "event": "CompletePayment",
+              "event_time": 1796126400,
+              "event_id": "evt-bad",
+              "user": {
+                "external_id": "5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
+                "email": "b4c9a289323b21a01c3e940f150eb9b8c542587f1abfd8f0e1cc1ffc5e475514",
+                "ttclid": "tt-click-1",
+                "user_agent": "Mozilla/5.0",
+                "ip": "203.0.113.7"
+              },
+              "properties": {
+                "value": 9.99,
+                "currency": "USD"
+              }
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "code": 40002,
+          "message": "Invalid event_source_id",
+          "request_id": "2026121412000003"
+        }
+      }
+    }
+  ]
+}

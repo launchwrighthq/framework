@@ -94,7 +94,7 @@ export function createPartnersClient(opts: PartnersClientOptions = {}): Partners
       const csrf = (opts.csrf ?? cookieCsrf)();
       if (csrf !== undefined) headers['x-csrf-token'] = csrf;
     }
-    const send = opts.fetch ?? ((url: string, init: RequestInit) => fetch(url, init));
+    const send: PartnersFetch = opts.fetch ?? ((url, init) => fetch(url, init));
     const url = `${opts.baseUrl ?? ''}${PREFIX}${path}`;
     let res: Response;
     try {

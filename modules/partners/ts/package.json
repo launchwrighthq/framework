@@ -6,12 +6,19 @@
   "exports": {
     ".": "./src/index.mts",
     "./schema": "./src/schema.mts",
+    "./testing": "./src/testing/index.mts",
     "./partner": "./src/partner/index.mts",
     "./partner/react": "./src/partner/console/pages.mts",
+    "./api": "./src/api/index.mts",
     "./console": "./src/console/index.mts",
     "./console/react": "./src/console/services/pages.mts",
     "./client": "./src/client/index.mts",
     "./telegram": "./src/telegram/index.mts"
+  },
+  "launchwright": {
+    "fixtures": [
+      "contract"
+    ]
   },
   "scripts": {
     "test": "node --import tsx ../../../tools/repo/test.mts .",
@@ -40,6 +47,7 @@
     "@launchwrighthq/telegram": "workspace:*",
     "@launchwrighthq/testing": "workspace:*",
     "@launchwrighthq/ui": "workspace:*",
+    "@launchwrighthq/webhooks": "workspace:*",
     "@testing-library/dom": "^10.4.0",
     "@testing-library/react": "^16.3.0",
     "@types/jsdom": "^30.0.0",
@@ -54,18 +62,26 @@
   },
   "peerDependencies": {
     "@launchwrighthq/audience": "workspace:*",
+    "@launchwrighthq/secrets": "workspace:*",
     "@launchwrighthq/telegram": "workspace:*",
     "@launchwrighthq/ui": "workspace:*",
+    "@launchwrighthq/webhooks": "workspace:*",
     "react": "^19.0.0"
   },
   "peerDependenciesMeta": {
     "@launchwrighthq/audience": {
       "optional": true
     },
+    "@launchwrighthq/secrets": {
+      "optional": true
+    },
     "@launchwrighthq/telegram": {
       "optional": true
     },
     "@launchwrighthq/ui": {
+      "optional": true
+    },
+    "@launchwrighthq/webhooks": {
       "optional": true
     },
     "react": {

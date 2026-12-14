@@ -1,9 +1,11 @@
 /** @jsxImportSource react */
 // The Events page of the partner console in jsdom: the facts with their labels and links, the
-// filters sent as the query, and the timeline of one user in the drawer.
+// filters sent as the query, the delivery chips, the event drawer with its deliveries, and the
+// timeline of one user in the drawer.
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type Answers, cells, mountPartner } from '../../../support/console.tsx';
+import { DELIVERY_ID, makeAttempt, makeDelivery } from '../../../support/console/integration-pages.mts';
 import { ALL_LEAVES, KINDS, makeFact, makeLink, makeUser, USER_ID } from '../../../support/console/partner-pages.mts';
 
 afterEach(() => cleanup());
@@ -14,6 +16,8 @@ const ANSWERS: Answers = {
   'GET /events/kinds': KINDS,
   'GET /links': { rows: [makeLink()], live: 1, max: 100, missingParams: 0, currency: 'USD' },
   [`GET /users/${USER_ID}`]: { user: makeUser(), events: [makeFact(), GOAL_FACT] },
+  'GET /deliveries/of-events': { rows: { [GOAL_FACT.id]: [makeDelivery({ factId: GOAL_FACT.id })] } },
+  [`GET /deliveries/${DELIVERY_ID}`]: { delivery: makeDelivery(), attempts: [makeAttempt()] },
 };
 
 describe('Events page', () => {
@@ -21,13 +25,30 @@ describe('Events page', () => {
     mountPartner('/events', ALL_LEAVES, ANSWERS);
     const grid = await screen.findByRole('table', { name: 'Events' });
     const row = (await within(grid).findByText('Goal met: 3 episodes')).closest('tr');
-    expect(cells(row).slice(1, 7)).toEqual(['Goal met: 3 episodes', 'Dan Kim', 'fb.1.17024', 'YouTube description', '-', 'Dec 13, 09:12']);
+    expect(cells(row).slice(1, 7)).toEqual(['Goal met: 3 episodes', 'Dan Kim', 'fb.1.17024', 'YouTube description', 'Mila tracker: retrying', 'Dec 13, 09:12']);
   });
 
   it('sends a user id search as the user filter and a range of 30 days', async () => {
     const calls = mountPartner(`/events?q=${USER_ID}&kind=user.paid`, ALL_LEAVES, ANSWERS);
     await screen.findByRole('table', { name: 'Events' });
     await waitFor(() => expect(calls.find((c) => c.path === '/events')?.query).toMatchObject({ range: '30d', userId: USER_ID, kinds: 'user.paid' }));
+  });
+
+  it('asks the deliveries of the facts on the page in one call', async () => {
+    const calls = mountPartner('/events', ALL_LEAVES, ANSWERS);
+    await screen.findByText('Mila tracker: retrying');
+    expect(calls.find((c) => c.path === '/deliveries/of-events')?.query).toEqual({ factIds: `${GOAL_FACT.id},${makeFact().id}` });
+  });
+
+  it('opens an event with its deliveries and then one delivery', async () => {
+    mountPartner('/events', ALL_LEAVES, ANSWERS);
+    const grid = await screen.findByRole('table', { name: 'Events' });
+    fireEvent.click(await within(grid).findByText('Goal met: 3 episodes'));
+    const drawer = await screen.findByRole('dialog', { name: 'Goal met: 3 episodes' });
+    const list = within(drawer).getByRole('list', { name: 'Deliveries of the event' });
+    expect(within(list).getByText('Retrying')).toBeTruthy();
+    fireEvent.click(within(list).getByRole('button', { name: 'Open the delivery to Mila tracker' }));
+    expect(await screen.findByRole('dialog', { name: `Delivery ${DELIVERY_ID.slice(0, 8)}` })).toBeTruthy();
   });
 
   it('opens the timeline of a user in the drawer', async () => {

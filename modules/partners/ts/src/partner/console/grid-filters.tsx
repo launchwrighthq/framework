@@ -16,7 +16,14 @@ export const RANGE_FILTER = { key: 'range', label: 'Range', type: 'select' as co
 export function UserCell({ userId, name, onOpen }: { userId: string | null; name: string | null; onOpen: (userId: string) => void }): ReactNode {
   if (userId === null) return 'Visitor';
   return (
-    <button type="button" className="lw-partners-link-button" onClick={() => onOpen(userId)}>
+    <button
+      type="button"
+      className="lw-partners-link-button"
+      onClick={(e) => {
+        e.stopPropagation();
+        onOpen(userId);
+      }}
+    >
       {name ?? userId.slice(0, 8)}
     </button>
   );

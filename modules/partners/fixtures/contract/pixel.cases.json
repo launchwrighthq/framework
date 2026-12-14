@@ -1,0 +1,10 @@
+{
+  "kind": "partners.pixel",
+  "specVersion": "1",
+  "cases": [
+    { "name": "names its host, its map field and only known capabilities" },
+    { "name": "delivers an event and keeps the request without the credential" },
+    { "name": "retries an event that the vendor answers with 429" },
+    { "name": "fails an event that the vendor refuses with 400 for good" }
+  ]
+}

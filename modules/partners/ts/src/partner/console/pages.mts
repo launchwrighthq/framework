@@ -2,8 +2,13 @@
 // `ConsoleApp`. Build the bundle with `lw console build --kind partner` and the folder of these
 // pages in `console-kinds.json`: `{ "partner": ["/partners/ts/src/partner/"] }`.
 import { type ConsoleAppProps, createConsoleClient, createConsoleSignInClient, type PageEntry } from '@launchwrighthq/console/react';
+import * as api from './partner-api.page.tsx';
+import * as consent from './partner-consent.page.tsx';
+import * as deliveries from './partner-deliveries.page.tsx';
+import * as docs from './partner-docs.page.tsx';
 import * as events from './partner-events.page.tsx';
 import * as goals from './partner-goals.page.tsx';
+import * as integrations from './partner-integrations.page.tsx';
 import * as links from './partner-links.page.tsx';
 import * as members from './partner-members.page.tsx';
 import * as overview from './partner-overview.page.tsx';
@@ -12,21 +17,27 @@ import * as sessions from './partner-sessions.page.tsx';
 import * as settings from './partner-settings.page.tsx';
 import * as settlements from './partner-settlements.page.tsx';
 import * as users from './partner-users.page.tsx';
+import { PARTNER_API_BASE } from './scope.tsx';
 
 export { LeafGrid, leafGroups, type LeafGridProps, NOT_HELD } from './leaf-grid.tsx';
 export { MembersPanel } from './members-panel.tsx';
 export { BOARD_MAX, DEFAULT_LAYOUT, PARTNER_WIDGETS, type PartnerWidget, partnerWidget, PartnerWidgetsContext, type WidgetSize } from './overview-catalogue.tsx';
 export { type BoardItem, type BoardLayout, isBoardLayout, LAYOUT_KEY, PartnerBoard } from './overview-board.tsx';
 export { PARTNERS_CSS } from './partner-css.mts';
+export { ApiPanel } from './partner-api.page.tsx';
+export { CONSENT_EXIT, type ConsentView } from './partner-consent.page.tsx';
+export { DeliveriesPanel } from './partner-deliveries.page.tsx';
+export { DocsPanel } from './partner-docs.page.tsx';
 export { EventsPanel } from './partner-events.page.tsx';
 export { GoalsPanel } from './partner-goals.page.tsx';
+export { IntegrationsPanel } from './partner-integrations.page.tsx';
 export { LinksPanel } from './partner-links.page.tsx';
 export { OverviewPanel } from './partner-overview.page.tsx';
 export { PaymentsPanel } from './partner-payments.page.tsx';
 export { GENERAL_KEY, type GeneralSettings } from './partner-settings.page.tsx';
 export { SettlementsPanel } from './partner-settlements.page.tsx';
 export { UsersPanel } from './partner-users.page.tsx';
-export { OperatorPartnerScope, type PartnerScopeHooks, type PartnerScopeValue, usePartnerScope } from './scope.tsx';
+export { OperatorPartnerScope, PARTNER_API_BASE, type PartnerScopeHooks, type PartnerScopeValue, usePartnerScope } from './scope.tsx';
 
 export const PARTNER_PAGES: readonly PageEntry[] = [
   { module: 'partners', page: overview },
@@ -36,16 +47,21 @@ export const PARTNER_PAGES: readonly PageEntry[] = [
   { module: 'partners', page: users },
   { module: 'partners', page: payments },
   { module: 'partners', page: settlements },
+  { module: 'partners', page: integrations },
+  { module: 'partners', page: deliveries },
+  { module: 'partners', page: api },
+  { module: 'partners', page: docs },
   { module: 'partners', page: members },
   { module: 'partners', page: settings },
   { module: 'partners', page: sessions },
+  { module: 'partners', page: consent },
 ];
 
 /** The sidebar groups of the partner console, in order. */
 export const PARTNER_GROUPS: readonly string[] = ['overview', 'grow', 'audience', 'money', 'setup'];
 
 /** The API paths of the partner console. */
-export const PARTNER_API = { base: '/v1/partner-console', auth: '/auth/console/partner' } as const;
+export const PARTNER_API = { base: PARTNER_API_BASE, auth: '/auth/console/partner' } as const;
 
 /**
  * The props of `ConsoleApp` for the partner console: the kind, the pages (more pages of the

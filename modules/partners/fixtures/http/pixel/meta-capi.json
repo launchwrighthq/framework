@@ -1,0 +1,143 @@
+{
+  "format": 1,
+  "driver": "meta-capi",
+  "recorded": "2026-12-14",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://graph.facebook.com/v21.0/123456789012345/events",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "data": [
+            {
+              "event_name": "Purchase",
+              "event_time": 1796126400,
+              "event_id": "evt-ok",
+              "action_source": "website",
+              "user_data": {
+                "external_id": "5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
+                "em": "b4c9a289323b21a01c3e940f150eb9b8c542587f1abfd8f0e1cc1ffc5e475514",
+                "fbp": "fb.1.1764590400000.42",
+                "fbc": "fb.1.1764590400000.abc",
+                "client_user_agent": "Mozilla/5.0",
+                "client_ip_address": "203.0.113.7"
+              },
+              "custom_data": {
+                "value": 9.99,
+                "currency": "USD"
+              }
+            }
+          ],
+          "access_token": "meta-token-1"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "events_received": 1,
+          "messages": [],
+          "fbtrace_id": "AbCdEf123"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://graph.facebook.com/v21.0/123456789012345/events",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "data": [
+            {
+              "event_name": "Purchase",
+              "event_time": 1796126400,
+              "event_id": "evt-busy",
+              "action_source": "website",
+              "user_data": {
+                "external_id": "5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
+                "em": "b4c9a289323b21a01c3e940f150eb9b8c542587f1abfd8f0e1cc1ffc5e475514",
+                "fbp": "fb.1.1764590400000.42",
+                "fbc": "fb.1.1764590400000.abc",
+                "client_user_agent": "Mozilla/5.0",
+                "client_ip_address": "203.0.113.7"
+              },
+              "custom_data": {
+                "value": 9.99,
+                "currency": "USD"
+              }
+            }
+          ],
+          "access_token": "meta-token-1"
+        }
+      },
+      "response": {
+        "status": 429,
+        "headers": {
+          "content-type": "application/json",
+          "retry-after": "30"
+        },
+        "body": {
+          "error": {
+            "message": "Application request limit reached",
+            "type": "OAuthException",
+            "code": 4,
+            "fbtrace_id": "AbCdEf124"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://graph.facebook.com/v21.0/123456789012345/events",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "data": [
+            {
+              "event_name": "Purchase",
+              "event_time": 1796126400,
+              "event_id": "evt-bad",
+              "action_source": "website",
+              "user_data": {
+                "external_id": "5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
+                "em": "b4c9a289323b21a01c3e940f150eb9b8c542587f1abfd8f0e1cc1ffc5e475514",
+                "fbp": "fb.1.1764590400000.42",
+                "fbc": "fb.1.1764590400000.abc",
+                "client_user_agent": "Mozilla/5.0",
+                "client_ip_address": "203.0.113.7"
+              },
+              "custom_data": {
+                "value": 9.99,
+                "currency": "USD"
+              }
+            }
+          ],
+          "access_token": "meta-token-1"
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": {
+            "message": "Invalid parameter",
+            "type": "OAuthException",
+            "code": 100,
+            "fbtrace_id": "AbCdEf125"
+          }
+        }
+      }
+    }
+  ]
+}

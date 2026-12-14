@@ -16,6 +16,7 @@ import { AccountResolver } from './services/accounts.mts';
 import { GOAL_SWEEP_EVERY_MS, GOAL_SWEEP_LOOKBACK_MS, GOAL_SWEEP_TASK } from './services/goals-evaluator.mts';
 import { PartnerLeafRegistry } from './services/leaves.mts';
 import { cpaHook, paymentHandlers } from './services/ledger-job.mts';
+import { bootIntegrations, registerIntegrations } from './services/integrations-provider.mts';
 import { MemberService } from './services/members.mts';
 import { PARTNER_KIND, PartnerService } from './services/partners.mts';
 import { PARTNER_LEDGER, registerMoney } from './services/payouts-setup.mts';
@@ -88,9 +89,11 @@ function bootMoneyAndGrowth(app: App): Array<() => void> {
  *
  * The growth part binds the registries of links, facts, goals and funnels. The money part binds
  * terms, the ledger, payouts and the payout kind of `APPROVALS`, adds the ledger job to
- * `INTERVALS` and the CPA hook to `FACT_HOOKS`. Boot adds the fact hooks, the outbox listeners of
- * the facts and the ledger, the goal sweep, and the Partner source of `audience` when that module
- * is installed.
+ * `INTERVALS` and the CPA hook to `FACT_HOOKS`. The integrations part binds integrations,
+ * postbacks, deliveries, tags and the pixel drivers, and adds the delivery fact hook and the goal
+ * guard. Boot adds the fact hooks, the outbox listeners of the facts and the ledger, the goal
+ * sweep, the ports of `webhooks` and `secrets`, the reconcile and retention tasks, and the Partner
+ * source of `audience` when that module is installed.
  */
 export const partnersProvider = provider({
   name: 'partners',
@@ -113,11 +116,13 @@ export const partnersProvider = provider({
     });
     app.get(CONSOLE_KINDS).register(partnerKind(app, cfg));
     registerGrowth(app);
+    registerIntegrations(app, cfg.googleServiceAccount !== undefined ? { googleServiceAccount: cfg.googleServiceAccount } : {});
     registerMoney(app, { queue: () => app.get(APPROVALS) as RequestQueue, intervals: () => app.get(INTERVALS), config: cfg.money });
     app.get(FACT_HOOKS).register(cpaHook(() => app.get(PARTNER_LEDGER)));
   },
   async boot(app) {
     const held = bootMoneyAndGrowth(app);
+    await bootIntegrations(app);
     const audience = await optionalPeer<AudiencePeer>(AUDIENCE_PEER, () => import(/* @vite-ignore */ AUDIENCE_PEER));
     if (audience !== undefined && app.has(audience.AUDIENCE_SOURCES)) registerPartnerSource(app.get(audience.AUDIENCE_SOURCES));
     releases.set(app, held);

@@ -2041,6 +2041,9 @@ importers:
       '@launchwrighthq/ui':
         specifier: workspace:*
         version: link:../../ui/ts
+      '@launchwrighthq/webhooks':
+        specifier: workspace:*
+        version: link:../../webhooks/ts
       '@testing-library/dom':
         specifier: ^10.4.0
         version: 10.4.2

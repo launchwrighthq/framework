@@ -72,6 +72,9 @@
     },
     {
       "path": "../../ui/ts"
+    },
+    {
+      "path": "../../webhooks/ts"
     }
   ]
 }
