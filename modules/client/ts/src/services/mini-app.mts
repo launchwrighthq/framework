@@ -56,6 +56,13 @@ export interface StartMiniAppOptions extends Omit<TelegramSessionOptions, 'initD
   routeMax?: number;
 }
 
+/** The `?bot=<id>` of the page query: a partner bot opens the Mini App with it. */
+function launchBot(): string | undefined {
+  const search = (globalThis as { location?: { search?: string } }).location?.search ?? '';
+  const bot = new URLSearchParams(search).get('bot') ?? '';
+  return /^[1-9][0-9]{0,19}$/.test(bot) ? bot : undefined;
+}
+
 export interface MiniApp {
   platform: Platform;
   session: TelegramSession;
@@ -67,7 +74,7 @@ export interface MiniApp {
 
 /**
  * Starts a Mini App on the client: sets the Telegram platform, syncs the theme, calls `ready()`,
- * and starts the `initData` exchange. Render `SessionGate` with `session`: it shows the error
+ * and starts the `initData` exchange, with the `?bot=<id>` of the page query. Render `SessionGate` with `session`: it shows the error
  * state when the exchange fails. Outside Telegram the platform is `web` and the session state
  * becomes `error` with reason `missing`.
  */
@@ -76,7 +83,8 @@ export function startMiniApp(opts: StartMiniAppOptions = {}): MiniApp {
   const webApp = given ?? telegramWebApp();
   const launch = readLaunchParams();
   const initData = webApp?.initData || launch.initData || '';
-  const session = createTelegramSession({ ...sessionOpts, initData });
+  const bot = sessionOpts.bot ?? launchBot();
+  const session = createTelegramSession({ ...sessionOpts, initData, ...(bot !== undefined ? { bot } : {}) });
   const startParam = launch.startParam ?? (initData === '' ? undefined : parseInitData(initData).startParam);
   const links = { deepLinks: createDeepLinks(routeMax === undefined ? {} : { routeMax }), ...(startParam === undefined ? {} : { startParam }) };
   if (webApp === undefined) {

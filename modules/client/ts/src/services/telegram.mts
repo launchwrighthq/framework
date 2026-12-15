@@ -280,6 +280,8 @@ export type TelegramSessionError = Extract<TelegramSessionState, { status: 'erro
 export interface TelegramSessionOptions {
   /** The raw `initData`. */
   initData: string;
+  /** The id of the bot that opened the Mini App, when it is not the brand bot. The `auth` route checks its signature. */
+  bot?: string;
   /** The `auth` route. Default `/auth/telegram/initdata`. */
   path?: string;
   baseUrl?: string;
@@ -310,7 +312,7 @@ function failure(reason: TelegramSessionError['reason'], code?: string): Telegra
 }
 
 /**
- * The `initData` exchange: `POST {path}` with `{ initData }`. The `auth` route checks the
+ * The `initData` exchange: `POST {path}` with `{ initData, bot? }`. The `auth` route checks the
  * signature and `auth_date` and sets the session cookie. A missing or old `initData`, a refusal,
  * a network failure and a 5xx each give an `error` state with a reason and a message.
  */
@@ -328,7 +330,7 @@ export function createTelegramSession(opts: TelegramSessionOptions): TelegramSes
     if (maxAge > 0 && (authDate === undefined || now() / 1000 - authDate > maxAge)) return failure(authDate === undefined ? 'invalid' : 'expired', 'client.telegram.expired');
     let res: Response;
     try {
-      res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ initData: opts.initData }) });
+      res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ initData: opts.initData, ...(opts.bot !== undefined ? { bot: opts.bot } : {}) }) });
     } catch (err) {
       if (err instanceof ClientApiError) return failure('network', err.code);
       throw err;
