@@ -14,6 +14,7 @@ import type { PartnerStatePayload } from '../events.mts';
 import type { PartnerBotRow } from '../schema.mts';
 import { BotAttributionService } from './bot-attribution.mts';
 import { BrandArtRegistry, PARTNER_BRAND_ARTS } from './bots-arts.mts';
+import type { BotAvatarSource } from './bots-avatar.mts';
 import { BotLinkService } from './bot-links.mts';
 import { BOT_KIND, BOT_UPDATE_KIND, botKind, type BotUpdatePayload, botUpdateKind, type BotReviewSource } from './bot-requests.mts';
 import { BotService } from './bots.mts';
@@ -48,6 +49,8 @@ export const PARTNER_BOT_LINKS = token<BotLinkService>('partners.bot-links');
 export const PARTNER_BOT_ATTRIBUTION = token<BotAttributionService>('partners.bot-attribution');
 export const PARTNER_BOT_REVIEW = token<BotReview>('partners.bot-review');
 export const PARTNER_BOTS_CONFIG = token<BotsConfig>('partners.bots-config');
+/** The profile photo source of the bots. `partnerBotsTelegram` binds it. */
+export const PARTNER_BOT_AVATAR = token<BotAvatarSource>('partners.bot-avatar');
 
 const stamper = (c: Container) => (partnerId: string) => stampTwinScope(c.get(CACHE), PARTNER_KIND, partnerId, c.get(CLOCK).now());
 /** The `close` of `APPROVALS`, which `RequestQueue` leaves out: a queue without it keeps the request open. */
@@ -85,6 +88,7 @@ export function registerBots(app: App, parts: BotsParts): void {
         audit: () => c.get(AUDIT),
         stamp: stamper(c),
         closeRequest: closer(parts.queue),
+        avatar: () => (c.has(PARTNER_BOT_AVATAR) ? c.get(PARTNER_BOT_AVATAR) : undefined),
         clock: c.get(CLOCK),
       }),
   );

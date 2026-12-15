@@ -17,6 +17,28 @@ const KEY = /^[a-z0-9][a-z0-9_-]{0,199}$/;
 
 export class BrandArtRegistry {
   private readonly named = new NamedRegistry<BrandArt & Named>('brand_art', 'partners');
+  private automaticUrl: string | undefined;
+
+  /**
+   * Sets the picture of the automatic welcome card: a bot with the automatic art takes it as its
+   * profile photo. Without it, such a bot has no profile photo. Throws `partners.brand_art.invalid`
+   * for an address that is not https.
+   */
+  setAutomatic(imageUrl: string): this {
+    if (!imageUrl.startsWith('https://')) throw new LaunchwrightError('partners.brand_art.invalid', 'The automatic art needs an https image address.', { context: { key: 'automatic' } });
+    this.automaticUrl = imageUrl;
+    return this;
+  }
+
+  /** The picture of the automatic welcome card, or undefined when the product sets none. */
+  automatic(): string | undefined {
+    return this.automaticUrl;
+  }
+
+  /** The address of the brand art `key`, or undefined when the product has no such art. */
+  imageUrl(key: string): string | undefined {
+    return this.named.has(key) ? this.list().find((a) => a.key === key)?.imageUrl : undefined;
+  }
 
   /** Adds an art. A known key throws `partners.brand_art.duplicate`; a bad key or address throws `partners.brand_art.invalid`. */
   register(art: BrandArt): this {

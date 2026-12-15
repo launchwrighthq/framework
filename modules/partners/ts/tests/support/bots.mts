@@ -195,9 +195,17 @@ export class FakeManager implements BotManagerPort {
   }
 }
 
-/** Upload keys that exist, with their size. */
+/** Upload keys that exist, with their size. An upload reads as that many zero bytes. */
 export class FakeArtStore implements BotArtStore {
   readonly objects = new Map<string, number>();
+
+  async get(key: string): Promise<AsyncIterable<Uint8Array> | null> {
+    const size = this.objects.get(key);
+    if (size === undefined) return null;
+    return (async function* () {
+      yield new Uint8Array(size);
+    })();
+  }
 
   async presign(key: string): Promise<string> {
     return `https://storage.example.com/${key}?signed=1`;

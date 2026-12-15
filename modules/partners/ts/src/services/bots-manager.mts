@@ -34,11 +34,20 @@ export interface LeaseView {
   endedAt: Date | null;
 }
 
+/** The bytes of a profile photo: the shape of `BotPhoto` of `telegram`. */
+export interface PartnerBotPhoto {
+  type: 'static' | 'animated';
+  bytes: Uint8Array;
+  contentType: string;
+}
+
 /** The Telegram profile of a partner bot: the shape of `BotProfile` of `telegram` without the menu button. */
 export interface PartnerBotProfile {
   name: string;
   description?: string;
   shortDescription?: string;
+  /** The welcome art as the profile photo. Null removes the photo; undefined leaves it. */
+  photo?: PartnerBotPhoto | null;
 }
 
 /** A managed bot that no lease holds. */
@@ -137,4 +146,6 @@ export function managerPort(m: ManagerLike, extras: PortExtras): BotManagerPort 
 export interface BotArtStore {
   presign(key: string, opts: { method: 'PUT'; expiresIn: number; contentType?: string }): Promise<string>;
   head(key: string): Promise<{ size: number; contentType?: string } | null>;
+  /** The bytes of an upload, or null when the key holds none. */
+  get(key: string): Promise<AsyncIterable<Uint8Array> | null>;
 }

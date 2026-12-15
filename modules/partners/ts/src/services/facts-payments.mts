@@ -1,12 +1,12 @@
 // The payments of the users of a partner, from the `user.paid` facts: the tiles of a window and one
 // page of rows with the label of the product, the driver, the amount and the days after the claim.
-// The refunded tile reads the refund lines of the ledger, so it counts a refund of a share payment.
+// The refunded tile reads the `user.refunded` facts, so it counts a refund under any payout model.
 import { users } from '@launchwrighthq/auth/schema';
 import type { Db } from '@launchwrighthq/db';
 import type { NamedRegistry } from '@launchwrighthq/referrals';
 import { claims } from '@launchwrighthq/referrals/schema';
 import { count, desc, eq, sql } from 'drizzle-orm';
-import { type FactRow, facts, ledger, links, type PartnerRow } from '../schema.mts';
+import { type FactRow, facts, links, type PartnerRow } from '../schema.mts';
 import { factWhere } from './facts.mts';
 import type { Window } from './facts-range.mts';
 import type { PaymentLabel, PaymentRef } from './registries.mts';
@@ -24,7 +24,7 @@ export interface PaymentTiles {
   renewals: number;
   /** The payments in the currency of the partner, in minor units. */
   amountMinor: number;
-  /** Of `amountMinor`, the payments that a full refund or a lost dispute took back: those with a refund line in the ledger. */
+  /** Of `amountMinor`, the payments that a full refund or a lost dispute took back: those with a `user.refunded` fact. */
   refundedMinor: number;
   currency: string;
 }
@@ -68,7 +68,8 @@ export class PartnerPaymentService {
 
   async tiles(partner: PartnerRow, q: Omit<PaymentQuery, 'page' | 'pageSize'>): Promise<PaymentTiles> {
     const where = factWhere(partner.id, { window: q.window, kinds: ['user.paid'], ...(q.linkId !== undefined ? { linkId: q.linkId } : {}) });
-    const refunds = sql`(select ${ledger.paymentId} from ${ledger} where ${ledger.partnerId} = ${partner.id} and ${ledger.kind} = 'refund')`;
+    // The inner names bind to the inner `facts`: the refund facts of the partner.
+    const refunds = sql`(select ${facts.subject} from ${facts} where ${facts.partnerId} = ${partner.id} and ${facts.kind} = 'user.refunded')`;
     const [row] = await this.db
       .select({
         payments: count(),

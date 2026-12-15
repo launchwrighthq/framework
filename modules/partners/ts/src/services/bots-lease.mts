@@ -11,6 +11,7 @@ import { type BotState, type PartnerBotRow, partnerBots, type PartnerRow, partne
 import type { BotAttributionService, BotStart } from './bot-attribution.mts';
 import type { BotLinkService } from './bot-links.mts';
 import { type BotManagerPort, type LeaseView, PARTNER_LEASE_KIND, type PartnerBotProfile, type PooledBot } from './bots-manager.mts';
+import type { BotAvatarSource } from './bots-avatar.mts';
 import { artPrefix, type BotFace, checkFace } from './bots-rules.mts';
 import { partnerError } from './errors.mts';
 
@@ -22,6 +23,8 @@ export interface BotLeaseDeps {
   stamp?: (partnerId: string) => Promise<void>;
   /** Closes the approved `partners.bot` request of a bot that went live, in the lease transaction. */
   closeRequest?: (bot: PartnerBotRow, tx: Db) => Promise<void>;
+  /** The profile photo of a welcome art. Without it, the profile step leaves the photo of the bot. */
+  avatar?: () => BotAvatarSource | undefined;
   clock?: Clock;
 }
 
@@ -172,10 +175,15 @@ export class BotLeaseService {
     }
   }
 
-  /** The profile step of a lease: the name and the welcome of the bot now. Undefined for a bot that is gone. */
+  /**
+   * The profile step of a lease: the name, the welcome and the welcome art of the bot now. A bot
+   * without a picture gets `photo: null`, so an earlier photo goes. Undefined for a bot that is gone.
+   */
   async profile(lease: LeaseView): Promise<PartnerBotProfile | undefined> {
     const bot = await this.deps.attribution().botOfLease(lease.ownerId);
-    return bot === null || bot.leaseId !== lease.id ? undefined : profileOf(bot);
+    if (bot === null || bot.leaseId !== lease.id) return undefined;
+    const avatar = this.deps.avatar?.();
+    return avatar === undefined ? profileOf(bot) : { ...profileOf(bot), photo: await avatar.photoOf(bot.art) };
   }
 
   /**

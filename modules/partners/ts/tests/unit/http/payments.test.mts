@@ -52,15 +52,16 @@ describe('GET /v1/partner-console/payments', () => {
     ]);
   });
 
-  it('sums the refunded payments of the range from the refund lines of the ledger', async () => {
-    await t.db.update(partners).set({ paymentsVisible: true }).where(eq(partners.id, partner.id));
+  // No ledger line exists under these payout models: the figure comes from the refund facts alone.
+  it.each([['off'], ['cpa']])('sums the refunded payments of the range for a partner with payouts %s', async (payoutModel) => {
+    await t.db.update(partners).set({ paymentsVisible: true, payoutModel }).where(eq(partners.id, partner.id));
     const link = await t.link(partner);
     const userId = await t.join('friend', (await t.arrive(`/?ref=${link.token}`)).cookie);
     await pay(userId, 'p1');
     await pay(userId, 'p2', { amount: { currency: 'USD', minor: '900' } });
-    const at = new Date('2026-12-14T10:00:00Z');
-    await t.db.insert(ledger).values({ tenantId: TENANT, partnerId: partner.id, kind: 'refund', amountMinor: -270, currency: 'USD', paymentId: 'p2', userId, earnedAt: at, availableAt: at });
+    await t.app.get(PARTNER_FACT_HOOKS).refunded(TENANT, 'p2', 'refund', new Date('2026-12-14T10:00:00Z'));
     const body = await (await t.call('/v1/partner-console/payments?range=all', { host: PARTNER_HOST, jar: await session() })).json();
     expect(body.tiles).toMatchObject({ payments: 2, amountMinor: 2100, refundedMinor: 900 });
+    expect(await t.db.select().from(ledger).where(eq(ledger.partnerId, partner.id))).toEqual([]);
   });
 });

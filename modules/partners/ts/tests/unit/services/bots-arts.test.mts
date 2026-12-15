@@ -19,4 +19,11 @@ describe('BrandArtRegistry', () => {
   it('refuses an art without an https image address', () => {
     expect(() => new BrandArtRegistry().register({ ...ART, imageUrl: 'http://cdn.example.com/a.jpg' })).toThrow(expect.objectContaining({ code: 'partners.brand_art.invalid' }));
   });
+
+  it('keeps the automatic card picture and refuses one without https', () => {
+    const arts = new BrandArtRegistry().register(ART);
+    expect([arts.automatic(), arts.imageUrl(ART.key), arts.imageUrl('gone')]).toEqual([undefined, ART.imageUrl, undefined]);
+    expect(arts.setAutomatic('https://cdn.example.com/auto.jpg').automatic()).toBe('https://cdn.example.com/auto.jpg');
+    expect(() => arts.setAutomatic('http://cdn.example.com/auto.jpg')).toThrow(expect.objectContaining({ code: 'partners.brand_art.invalid' }));
+  });
 });
