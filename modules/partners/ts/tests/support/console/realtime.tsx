@@ -1,15 +1,13 @@
 /** @jsxImportSource react */
-// The Realtime page and the realtime widgets in jsdom: the partner console with the Realtime page
-// and the realtime widgets added, the operator console with the Realtime panel of one partner, a
-// fetch that answers from fixtures, and a realtime answer with seeded presence.
+// The Realtime page and the realtime widgets in jsdom: the partner console with the Realtime page,
+// the operator console with the Realtime panel of one partner, a fetch that answers from fixtures,
+// and a realtime answer with seeded presence.
 import { ConsoleApp, consolePage, createConsoleClient, createMemoryHistory, type Me, type PageEntry } from '@launchwrighthq/console/react';
 import { createToastStore } from '@launchwrighthq/ui/react';
 import { render } from '@testing-library/react';
 import type { RealtimeWire } from '../../../src/http/realtime.mts';
-import { PartnerWidgetsContext } from '../../../src/partner/console/overview-catalogue.tsx';
 import { PARTNER_GROUPS, PARTNER_PAGES } from '../../../src/partner/console/pages.mts';
 import * as realtimePage from '../../../src/partner/console/partner-realtime.page.tsx';
-import { REALTIME_WIDGETS } from '../../../src/partner/console/realtime-widgets.tsx';
 import { OperatorPartnerScope } from '../../../src/partner/console/scope.tsx';
 import { type Answers, type ConsoleCall, TENANT } from '../console.tsx';
 
@@ -79,16 +77,12 @@ const toasts = () => createToastStore({ setTimer: () => undefined, clearTimer: (
 /** The partner pages with the Realtime page once. */
 const partnerPages = (): PageEntry[] => [...PARTNER_PAGES.filter((p) => p.page.meta.path !== '/realtime'), { module: 'partners', page: realtimePage }];
 
-/** Mounts the partner console at `url`, with the realtime widgets on the board. Gives the calls. */
+/** Mounts the partner console at `url`; the realtime widgets are framework widgets of the board. Gives the calls. */
 export function mountRealtimePartner(url: string, leaves: string[], answers: Answers): ConsoleCall[] {
   const calls: ConsoleCall[] = [];
   const all: Answers = { 'GET /me': { ...me(leaves), kind: 'partner', features: ['campaigns'], operator: { name: 'Dan Kim', email: null, role: 'member' } }, ...answers };
   const client = createConsoleClient({ baseUrl: '/v1/partner-console', fetch: answer('/v1/partner-console', all, calls) });
-  render(
-    <PartnerWidgetsContext.Provider value={REALTIME_WIDGETS}>
-      <ConsoleApp kind="partner" groups={PARTNER_GROUPS} pages={partnerPages()} signIn={false} client={client} toasts={toasts()} history={createMemoryHistory(url)} />
-    </PartnerWidgetsContext.Provider>,
-  );
+  render(<ConsoleApp kind="partner" groups={PARTNER_GROUPS} pages={partnerPages()} signIn={false} client={client} toasts={toasts()} history={createMemoryHistory(url)} />);
   return calls;
 }
 

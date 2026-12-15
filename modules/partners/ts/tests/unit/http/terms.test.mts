@@ -1,5 +1,7 @@
 // The landing access on the operator Terms card: the doors of the landing links and the templates of
-// the builder of one partner.
+// the builder of one partner, and its offers switch and caps.
+import { auditLog } from '@launchwrighthq/audit';
+import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type LandingsApp, landingsApp } from '../../support/landings.mts';
 
@@ -34,5 +36,27 @@ describe('PUT /v1/console/partners/:slug/terms', () => {
     const unknown = await terms({ landingTemplates: ['missing'] });
     expect([unknown.status, (await unknown.json()).error.code]).toEqual([400, 'partners.terms.invalid']);
     expect((await terms({ landingDoors: [] })).status).toBe(400);
+  });
+});
+
+describe('the offer terms on the Terms card', () => {
+  it('gives the offers switch on and no caps to a new partner', async () => {
+    expect((await (await terms()).json()).offers).toEqual({ on: true, lifetime: null, perDay: null, given: { lifetime: 0, lastDay: 0 } });
+  });
+
+  it('sets the switch and the caps, takes a cap away with null, and audits each change', async () => {
+    const card = await (await terms({ offers: false, offersMax: 500, offersPerDay: 20, reason: 'Trial period' })).json();
+    expect(card.offers).toMatchObject({ on: false, lifetime: 500, perDay: 20 });
+    expect((await (await terms({ offersPerDay: null })).json()).offers).toMatchObject({ on: false, lifetime: 500, perDay: null });
+    // The audit log keeps the fields that changed only.
+    const rows = await t.db.select({ action: auditLog.action, after: auditLog.after }).from(auditLog).where(eq(auditLog.action, 'partners.terms.offers'));
+    expect(rows.map((r) => r.after)).toEqual([
+      { on: false, lifetime: 500, perDay: 20 },
+      { perDay: null },
+    ]);
+  });
+
+  it('refuses a cap below 1', async () => {
+    expect((await terms({ offersMax: 0 })).status).toBe(400);
   });
 });

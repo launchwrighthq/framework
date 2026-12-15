@@ -1,7 +1,9 @@
-// The twin route of the Payments page: the payments switch of the partner gates the member route.
+// The twin route of the Payments page: the payments switch of the partner gates the member route,
+// and the tiles count the refunded payments of the range.
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PARTNER_SIGN_IN, type PartnerRow, partners } from '../../../src/index.mts';
+import { ledger } from '../../../src/schema.mts';
 import type { SettledLike } from '../../../src/services/facts-hooks.mts';
 import { PARTNER_FACT_HOOKS, PAYMENT_LABELS } from '../../../src/services/registries-tokens.mts';
 import { type Jar, tokenOf } from '../../support/app.mts';
@@ -43,10 +45,22 @@ describe('GET /v1/partner-console/payments', () => {
     await pay(userId, 'p1');
     await pay(userId, 'p2', { renewal: true, mode: 'subscription' });
     const body = await (await t.call('/v1/partner-console/payments?range=all', { host: PARTNER_HOST, jar: await session() })).json();
-    expect(body.tiles).toEqual({ payments: 2, payingUsers: 1, renewals: 1, amountMinor: 2400, currency: 'USD' });
+    expect(body.tiles).toEqual({ payments: 2, payingUsers: 1, renewals: 1, amountMinor: 2400, refundedMinor: 0, currency: 'USD' });
     expect(body.rows.map((r: { paymentId: string; label: string }) => [r.paymentId, r.label]).sort()).toEqual([
       ['p1', 'Yearly plan'],
       ['p2', 'Renewal'],
     ]);
+  });
+
+  it('sums the refunded payments of the range from the refund lines of the ledger', async () => {
+    await t.db.update(partners).set({ paymentsVisible: true }).where(eq(partners.id, partner.id));
+    const link = await t.link(partner);
+    const userId = await t.join('friend', (await t.arrive(`/?ref=${link.token}`)).cookie);
+    await pay(userId, 'p1');
+    await pay(userId, 'p2', { amount: { currency: 'USD', minor: '900' } });
+    const at = new Date('2026-12-14T10:00:00Z');
+    await t.db.insert(ledger).values({ tenantId: TENANT, partnerId: partner.id, kind: 'refund', amountMinor: -270, currency: 'USD', paymentId: 'p2', userId, earnedAt: at, availableAt: at });
+    const body = await (await t.call('/v1/partner-console/payments?range=all', { host: PARTNER_HOST, jar: await session() })).json();
+    expect(body.tiles).toMatchObject({ payments: 2, amountMinor: 2100, refundedMinor: 900 });
   });
 });

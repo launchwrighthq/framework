@@ -14,7 +14,7 @@ const TERMS = { model: 'off', shareBp: 0, cpaRule: 'each', payoutDays: 30, cpaHo
 const BASE = '/partners/mila-reads';
 const ANSWERS: Answers = {
   [`GET ${BASE}`]: makePartnerView(),
-  [`GET ${BASE}/terms`]: { terms: TERMS, versions: [], rails: [], factKinds: { kinds: [], allowed: null }, switches: { campaigns: true } },
+  [`GET ${BASE}/terms`]: { terms: TERMS, versions: [], rails: [], factKinds: { kinds: [], allowed: null }, switches: { campaigns: true }, offers: { on: true, lifetime: null, perDay: null, given: { lifetime: 0, lastDay: 0 } } },
   [`GET ${BASE}/goals`]: GOALS,
   [`GET ${BASE}/landing-terms`]: { builder: false, generationsPerDay: null, model: true },
   [`PUT ${BASE}/landing-terms`]: { builder: true, generationsPerDay: 8, model: true },

@@ -1,13 +1,14 @@
 // The offers of links: a user who joins through a link with an offer gets it once, in the
 // transaction of the claim. The offer that the user took is stored on the referral claim, so
-// `referrals` can answer it and a second run gives nothing. A house partner gives no offer, and
-// the limit of a link counts the claims that took its offer. A landing link gives its offer only
-// through a landing hold that the user claimed and that has not ended.
+// `referrals` can answer it and a second run gives nothing. The caps of the partner hold: a house
+// partner or a partner with the offers switch off gives no offer, and the lifetime cap, the cap per
+// 24 hours and the limit of the link count the claims that took an offer. A landing link gives its
+// offer only through a landing hold that the user claimed and that has not ended.
 import type { Db, WriteOptions } from '@launchwrighthq/db';
 import { type Clock, systemClock } from '@launchwrighthq/kernel';
 import type { NamedRegistry } from '@launchwrighthq/referrals';
 import { claims } from '@launchwrighthq/referrals/schema';
-import { and, count, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
+import { and, count, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { links, partners } from '../schema.mts';
 import type { Attribution } from './facts.mts';
 import { LandingEventService } from './landing-events.mts';
@@ -20,7 +21,17 @@ export interface TakenOffer {
   label: string;
   fields: Record<string, unknown>;
   linkId: string;
+  /** The time of the grant, as an ISO string. The cap per 24 hours counts by it. */
+  takenAt: string;
 }
+
+/** The offers that the links of a partner gave: ever, and in the 24 hours before now. */
+export interface OffersGiven {
+  lifetime: number;
+  lastDay: number;
+}
+
+const DAY_MS = 86_400_000;
 
 export interface OfferDeps {
   offers: NamedRegistry<OfferKind>;
@@ -42,6 +53,10 @@ export class OfferService {
     protected readonly deps: OfferDeps,
   ) {}
 
+  private now(): Date {
+    return (this.deps.clock ?? systemClock).date();
+  }
+
   private holds(): LandingHoldService {
     if (this.deps.holds !== undefined) return this.deps.holds();
     this.ownHolds ??= new LandingHoldService(this.db, { events: new LandingEventService(this.db), clock: this.deps.clock ?? systemClock });
@@ -50,28 +65,23 @@ export class OfferService {
 
   /**
    * Gives the offer of the link of `found` to the user through the claim method of its kind.
-   * Gives null when the link has no offer, the partner is a house partner, the kind is no longer
-   * registered, the link reached its limit, or the claim took an offer before. A landing link
-   * gives the offer of the claimed hold of the user or of `opts.visitorId`, and null without one.
-   * The lock on the link row makes the limit count once across replicas.
+   * Gives null when the link has no offer, the kind is no longer registered, a cap of the partner
+   * or the limit of the link refuses it, or the claim took an offer before. A landing link gives
+   * the offer of the claimed hold of the user or of `opts.visitorId`, and null without one. The
+   * lock on the partner row makes each cap count once across replicas.
    */
   async take(tenantId: string, userId: string, found: Attribution, opts: TakeOptions = {}): Promise<TakenOffer | null> {
     if (opts.tx === undefined) return this.db.transaction((tx) => this.take(tenantId, userId, found, { ...opts, tx }));
     const tx = opts.tx;
-    const [row] = await tx
-      .select({ kind: links.kind, offer: links.offer, target: links.target, house: partners.house })
-      .from(links)
-      .innerJoin(partners, eq(partners.id, links.partnerId))
-      .where(eq(links.id, found.linkId))
-      .for('update', { of: links });
+    const [row] = await tx.select({ kind: links.kind, offer: links.offer, target: links.target, partnerId: links.partnerId }).from(links).where(eq(links.id, found.linkId));
     const landing = row?.kind === 'landing';
     const hold = landing ? await this.holds().claimedBy(userId, { linkId: found.linkId, visitorId: opts.visitorId ?? null, tx }) : null;
     if (landing && hold === null) return null;
     const offer = hold?.offer ?? row?.offer ?? null;
     const kind = offer === null ? undefined : this.deps.offers.find(offer.kind);
-    if (row === undefined || offer === null || kind === undefined || row.house) return null;
-    if (offer.limit !== null && (await this.takenBy(tx, found.linkId)) >= offer.limit) return null;
-    const taken: TakenOffer = { kind: kind.name, label: kind.label, fields: offer.fields, linkId: found.linkId };
+    if (row === undefined || offer === null || kind === undefined) return null;
+    if (!(await this.open(tx, row.partnerId, found.linkId, offer.limit))) return null;
+    const taken: TakenOffer = { kind: kind.name, label: kind.label, fields: offer.fields, linkId: found.linkId, takenAt: this.now().toISOString() };
     const [stored] = await tx
       .update(claims)
       .set({ offer: { ...taken } })
@@ -81,6 +91,36 @@ export class OfferService {
     if (hold !== null) await this.holds().bindUser(hold.id, userId, tx);
     await kind.claim({ tx, tenantId, partnerId: found.partnerId, linkId: found.linkId, userId, claimId: found.claimId, fields: offer.fields, target: row.target ?? null });
     return taken;
+  }
+
+  /**
+   * Locks the partner row, then tells whether the partner may give one more offer through the
+   * link: not a house partner, the switch on, and room under the lifetime cap, the cap per 24
+   * hours and the limit of the link.
+   */
+  private async open(tx: Db, partnerId: string, linkId: string, limit: number | null): Promise<boolean> {
+    const [p] = await tx
+      .select({ house: partners.house, on: partners.offersEnabled, max: partners.offersMax, perDay: partners.offersPerDay })
+      .from(partners)
+      .where(eq(partners.id, partnerId))
+      .for('update');
+    if (p === undefined || p.house || !p.on) return false;
+    if (limit !== null && (await this.takenBy(tx, linkId)) >= limit) return false;
+    if (p.max === null && p.perDay === null) return true;
+    const used = await this.given(partnerId, { tx });
+    return (p.max === null || used.lifetime < p.max) && (p.perDay === null || used.lastDay < p.perDay);
+  }
+
+  /** The offers that the links of a partner gave, ever and in the 24 hours before now. */
+  async given(partnerId: string, opts: WriteOptions = {}): Promise<OffersGiven> {
+    const since = new Date(this.now().getTime() - DAY_MS).toISOString();
+    const at = sql`coalesce((${claims.offer}->>'takenAt')::timestamptz, ${claims.claimedAt})`;
+    const [row] = await (opts.tx ?? this.db)
+      .select({ lifetime: count(), lastDay: sql<number>`(count(*) filter (where ${at} > ${since}::timestamptz))::int` })
+      .from(claims)
+      .innerJoin(links, eq(links.id, claims.partnerLinkId))
+      .where(and(eq(links.partnerId, partnerId), isNotNull(claims.offer)));
+    return { lifetime: row?.lifetime ?? 0, lastDay: row?.lastDay ?? 0 };
   }
 
   /** The users who took the offer of each link, by link id. A link that no user took it through is absent. */

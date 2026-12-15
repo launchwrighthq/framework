@@ -1,11 +1,12 @@
 // The payments of the users of a partner, from the `user.paid` facts: the tiles of a window and one
 // page of rows with the label of the product, the driver, the amount and the days after the claim.
+// The refunded tile reads the refund lines of the ledger, so it counts a refund of a share payment.
 import { users } from '@launchwrighthq/auth/schema';
 import type { Db } from '@launchwrighthq/db';
 import type { NamedRegistry } from '@launchwrighthq/referrals';
 import { claims } from '@launchwrighthq/referrals/schema';
 import { count, desc, eq, sql } from 'drizzle-orm';
-import { type FactRow, facts, links, type PartnerRow } from '../schema.mts';
+import { type FactRow, facts, ledger, links, type PartnerRow } from '../schema.mts';
 import { factWhere } from './facts.mts';
 import type { Window } from './facts-range.mts';
 import type { PaymentLabel, PaymentRef } from './registries.mts';
@@ -23,6 +24,8 @@ export interface PaymentTiles {
   renewals: number;
   /** The payments in the currency of the partner, in minor units. */
   amountMinor: number;
+  /** Of `amountMinor`, the payments that a full refund or a lost dispute took back: those with a refund line in the ledger. */
+  refundedMinor: number;
   currency: string;
 }
 
@@ -65,16 +68,18 @@ export class PartnerPaymentService {
 
   async tiles(partner: PartnerRow, q: Omit<PaymentQuery, 'page' | 'pageSize'>): Promise<PaymentTiles> {
     const where = factWhere(partner.id, { window: q.window, kinds: ['user.paid'], ...(q.linkId !== undefined ? { linkId: q.linkId } : {}) });
+    const refunds = sql`(select ${ledger.paymentId} from ${ledger} where ${ledger.partnerId} = ${partner.id} and ${ledger.kind} = 'refund')`;
     const [row] = await this.db
       .select({
         payments: count(),
         payingUsers: sql<number>`count(distinct ${facts.userId})::int`,
         renewals: sql<number>`(count(*) filter (where (${facts.payload}->>'renewal')::boolean))::int`,
         amount: sql<string>`coalesce(sum((${facts.payload}->>'amountMinor')::bigint) filter (where ${facts.payload}->>'currency' = ${partner.currency}), 0)`,
+        refunded: sql<string>`coalesce(sum((${facts.payload}->>'amountMinor')::bigint) filter (where ${facts.payload}->>'currency' = ${partner.currency} and ${facts.subject} in ${refunds}), 0)`,
       })
       .from(facts)
       .where(where);
-    return { payments: row?.payments ?? 0, payingUsers: row?.payingUsers ?? 0, renewals: row?.renewals ?? 0, amountMinor: Number(row?.amount ?? 0), currency: partner.currency };
+    return { payments: row?.payments ?? 0, payingUsers: row?.payingUsers ?? 0, renewals: row?.renewals ?? 0, amountMinor: Number(row?.amount ?? 0), refundedMinor: Number(row?.refunded ?? 0), currency: partner.currency };
   }
 
   /** One page of payments, the newest first, and the count of all that match. */

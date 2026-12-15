@@ -43,7 +43,7 @@ describe('OfferService.take for a landing link', () => {
     const { jar, holdId } = await visit({ hold: true });
     await claim(jar, holdId as string);
     const { userId } = await t.join('friend', jar);
-    expect(await offerOf(userId)).toEqual({ kind: 'free_month', label: 'Free month', fields: OFFER.fields, linkId: link.id });
+    expect(await offerOf(userId)).toEqual({ kind: 'free_month', label: 'Free month', fields: OFFER.fields, linkId: link.id, takenAt: t.clock.date().toISOString() });
     const [hold] = await t.db.select().from(landingHolds).where(eq(landingHolds.id, holdId as string));
     expect(hold?.userId).toBe(userId);
   });

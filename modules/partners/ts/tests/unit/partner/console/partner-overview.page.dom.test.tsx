@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 // The partner console Overview in jsdom: the default board, one part of `/overview` per widget,
-// the bot filter, the add drawer, removal with Undo, resize, drag, reset and the saved layout.
+// the bot filter, the add drawer, removal with Undo, resize, drag, reset, the saved layout and the
+// payment totals.
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type Answers, type ConsoleCall, mountPartner } from '../../../support/console.tsx';
@@ -96,6 +97,19 @@ describe('Overview page', () => {
     await screen.findByRole('region', { name: 'Geo' });
     expect(screen.queryByRole('region', { name: 'Payouts' })).toBeNull();
     await waitFor(() => expect(calls.some((c) => c.path === '/overview' && c.query.section === 'geo' && c.query.range === '7d')).toBe(true));
+  });
+
+  it('draws the payment totals with the refunded sum of the range', async () => {
+    const tiles = { payments: 14, payingUsers: 9, renewals: 3, amountMinor: 184000, refundedMinor: 12500, currency: 'USD' };
+    owner({
+      'GET /preferences/partner.dashboard': { key: 'partner.dashboard', value: { items: [{ key: 'partner.payment-totals', id: 'partner.payment-totals', size: 4 }] } },
+      'GET /payments': { tiles, rows: [], total: 0 },
+    });
+    const group = await screen.findByRole('group', { name: 'Payment totals' });
+    expect(within(group).getByRole('region', { name: 'Net revenue' }).textContent).toContain('$1,840.00');
+    expect(within(group).getByRole('region', { name: 'Refunded' }).textContent).toContain('$125.00');
+    expect(within(group).getByRole('region', { name: 'Renewals' }).textContent).toContain('3');
+    expect(within(group).getByRole('region', { name: 'Paying users' }).textContent).toContain('9');
   });
 
   it('leaves out the payment widgets while the payments switch is off', async () => {

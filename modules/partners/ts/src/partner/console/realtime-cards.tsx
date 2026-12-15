@@ -2,20 +2,19 @@
 // The parts of the Realtime page and of the realtime widgets: one read of `GET /realtime` every
 // 15 seconds that every card of a page shares, the live line, the counts with the minute bars, the
 // map, the sources and Content now.
-import { BarList, StackedBars, useConsole, usePoll, type Poll } from '@launchwrighthq/console/react';
+import { BarList, StackedBars, useConsole, usePoll, type Poll, WORLD_MAP_HEIGHT, WORLD_MAP_WIDTH } from '@launchwrighthq/console/react';
 import { EmptyState, MapSkeleton, ToggleGroup } from '@launchwrighthq/ui/react';
 import { lazy, type ReactNode, Suspense, useContext, useState } from 'react';
 import type { RealtimeWire } from '../../http/realtime.mts';
 import { count, OverviewBot } from './figures.tsx';
 import { Tile } from './overview-widgets.tsx';
-import { MAP_HEIGHT, MAP_WIDTH } from './realtime-map-size.mts';
 import { usePartnerScope } from './scope.tsx';
 
 /** How often a realtime card reads again, in ms. The server keeps one answer as long. */
 export const REALTIME_POLL_MS = 15_000;
 
-const loadMap = () => import('./realtime-map.tsx');
-const RealtimeMap = lazy(loadMap);
+const loadMap = () => import('@launchwrighthq/console/world-map');
+const WorldMap = lazy(loadMap);
 /** Loads the map chunk before a test renders it. */
 export const preloadRealtimeMap = (): Promise<unknown> => loadMap();
 
@@ -81,8 +80,8 @@ export function OnlinePlaces({ data }: { data: RealtimeWire }): ReactNode {
   const rows = data.countries.map((c) => ({ key: c.country ?? 'unknown', label: c.country === null ? 'Unknown' : countryName(c.country), value: c.users, share: total === 0 ? null : c.users / total }));
   return (
     <div className="lw-partners-stack" style={{ gap: 12 }}>
-      <Suspense fallback={<MapSkeleton width={MAP_WIDTH} height={MAP_HEIGHT} />}>
-        <RealtimeMap values={values} label="Users online now by country" />
+      <Suspense fallback={<MapSkeleton width={WORLD_MAP_WIDTH} height={WORLD_MAP_HEIGHT} />}>
+        <WorldMap values={values} label="Users online now by country" metric="Online now" formatValue={(n) => count(n)} countryName={countryName} />
       </Suspense>
       <BarList label="Users online now by country" rows={rows} top={4} formatValue={(n) => count(n)} emptyText="Nobody is online now." />
     </div>

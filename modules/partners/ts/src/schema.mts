@@ -30,6 +30,11 @@ export const partners = table(
     status: col.text().default('active'),
     /** A partner of the product itself: it never gets offers. */
     house: col.bool().default(false),
+    /** The offers switch. Off: the links of the partner give no offer. */
+    offersEnabled: col.bool().default(true),
+    /** The most offers that the links of the partner give, ever and in any 24 hours. NULL: no cap. */
+    offersMax: col.integer().nullable(),
+    offersPerDay: col.integer().nullable(),
     broadcastsEnabled: col.bool().default(false),
     paymentsVisible: col.bool().default(false),
     apiEnabled: col.bool().default(false),
@@ -74,6 +79,7 @@ export const partners = table(
     check('partners_partners_status', sql`status in ('active', 'inactive', 'removed')`),
     check('partners_partners_payout_days', sql`payout_days >= 7`),
     check('partners_partners_share_bp', sql`share_bp between 0 and 10000`),
+    check('partners_partners_offer_caps', sql`coalesce(offers_max, 1) >= 1 and coalesce(offers_per_day, 1) >= 1`),
   ],
 );
 
