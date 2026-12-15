@@ -4,6 +4,14 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.32.0 (2026-12-15)
+
+### Features
+- structured status messages with severity emoji, hashtags and a mute key (2c7b3ab)
+
+### Fixes
+- status app boot, queue worker, resolve race, VictoriaLogs check, workers.dev subdomain (25b9ca1)
+
 ## 0.31.0 (2026-12-14)
 
 ### Fixes
