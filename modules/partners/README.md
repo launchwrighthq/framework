@@ -54,7 +54,8 @@ the partner scope to its criteria. Without it, the broadcast routes answer 501
 
 - A visit through a partner link writes `link.clicked` (the capture hook of `referrals`). A sign-up
   with a claim through a partner link writes `user.registered` (a user-created hook of `auth`).
-  `payments.settled` writes `user.paid` and `user.paid_first`, `auth.user_active` writes
+  `payments.settled` writes `user.paid` and `user.paid_first`. A full `payments.refunded` or a lost
+  `payments.disputed` writes `user.refunded` once per payment, and `auth.user_active` writes
   `user.returning`, and `FactHooks.content` writes the content facts of the product. A fact is
   written once per kind, user and subject.
 - A goal holds one condition of `GOAL_CONDITIONS`. When it holds for a user, the evaluator writes
@@ -307,14 +308,19 @@ finds the app user of the Telegram identity, runs the launch attribution and ans
 payload once. In the Mini App, `partnerBotLaunch(referrals)` of `client` reads `?bot`, `?startapp`
 and the `initData`, posts the launch and gives the payload to the referral capture.
 
-The lease owner registers the `profile` step: the bot name, and the custom welcome as the
-description (512 characters at most) and the short description (120). An operator edit and an
-approved bot edit (an outbox listener on `approvals.request_approved`) call `refreshProfile` of the
-lease. The getMe sync copies a changed username to the row and writes `partners.bot.synced`.
+The lease owner registers the `profile` step: the bot name, the custom welcome as the
+description (512 characters at most) and the short description (120), and the welcome art as the
+profile photo. `BotAvatarSource` (`PARTNER_BOT_AVATAR`, which `partnerBotsTelegram` binds) reads
+the bytes: a brand art or the automatic card from its https address through the fetch of the
+option `fetch` (else `TELEGRAM_FETCH`, else the global fetch), and an upload through `get` of
+`PARTNER_BOT_ART`. An upload that storage lost fails the step with `partners.bot.art_missing`. A bot
+without a picture gets `photo: null`, which removes the photo. An operator edit and an approved bot
+edit (an outbox listener on `approvals.request_approved`) call `refreshProfile` of the lease. The getMe sync copies a changed username to the row and writes `partners.bot.synced`.
 
 The product fills `PARTNER_BRAND_ARTS` (`BrandArtRegistry`: a key, a title and an https image
-address). The request form offers them as "Brand art 1" to "Brand art n", and `GET /bots/brand-arts`
-lists them; an unknown key gets 400 `partners.bot.art`. The bot page adds the users per UTC day, the
+address) and `setAutomatic(imageUrl)`, the picture of the automatic card. The request form offers
+the arts as "Brand art 1" to "Brand art n", and `GET /bots/brand-arts` lists them; an unknown key
+gets 400 `partners.bot.art`. The bot page adds the users per UTC day, the
 paying people and the people who started their first content over all links of the bot.
 
 A partner that goes off suspends its live bots, and on again lifts that suspension. A removed
@@ -503,8 +509,8 @@ parts count them.
   source and Content now. The operator sees the same panel (`RealtimePanel`) on the Realtime tab.
 - Partner console: Overview (`overview.read`, a board of widgets with a range each, saved as
   the preference `partner.dashboard`, with the Campaigns and Campaign widgets and Payment totals
-  with the refunded sum), Links with one link page (a bot link adds the Bot card), Campaigns
-  with one campaign page and the spend import (`campaigns.read`, switch `campaigns`), Goals, Events, Users, Payments (switch `payments`),
+  with the refunded sum of the `user.refunded` facts), Links with one link page (a bot link adds the Bot card), Campaigns
+  with one campaign page and the spend import (`campaigns.read`, switch `campaigns`), Goals, Events, Users, Payments (switch `payments`, with a Refunded tile),
   Settlements, Integrations with Deliveries, API and apps and API docs (`integrations.read`; API
   docs behind switch `api`, API and apps also with the switch off), the OAuth consent page `/oauth/authorize`, Members
   (`members.read`), Settings with General (language, time format, time zone,

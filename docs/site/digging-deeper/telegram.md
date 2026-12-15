@@ -50,8 +50,8 @@ sources:
   - modules/telegram/ts/src/testing/index.mts
   - modules/telegram/stubs/apps/api/src/telegram/start.feature.mts
 synced:
-  commit: a9b2dfb8d
-  hash: sha256:37bacd750412ee028db085a2230cfb002108ed0fe36d393e7c154133bcb89366
+  commit: 2649b4a68
+  hash: sha256:69a0787f38d30a1d7f95c081d49e6cf388658bbe6d440a6d616258a1e86b8ecb
 ---
 
 # Telegram
@@ -662,7 +662,8 @@ const data = verifyInitData(raw, botToken, { maxAgeSec: 3600 });
 ```
 
 `verifyInitData` checks the HMAC form. `verifyInitDataSignature(raw, botId)` checks the Ed25519
-form with the public key of Telegram. Each failure has a code: `telegram.initdata.malformed`,
+form with the public key of Telegram. Both call the one check of `@launchwrighthq/kernel/crypto`,
+which the `auth` module calls too. Each failure has a code: `telegram.initdata.malformed`,
 `signature`, `expired`, `future` or `no_user`. `encodeStartApp` and `decodeStartApp` keep a
 `startapp` value in 512 characters and throw instead of cutting it.
 
@@ -735,6 +736,12 @@ active.
 The profile step and `refreshProfile` set the whole profile. A profile without a description or a
 short description sets an empty one, so the text of an earlier face or an earlier owner of a
 pooled bot does not stay in Telegram.
+
+An owner profile can also give a `photo`: `{ type: 'static' | 'animated', bytes, contentType }`.
+The step uploads it as the profile photo through the token of the leased bot, with
+`setMyProfilePhoto` of the Bot API client. `photo: null` calls `removeMyProfilePhoto`, and a profile
+without `photo` leaves the photo as it is. Telegram takes a profile photo only as a new upload, so
+the owner gives the bytes each time.
 
 The Mini App of a leased bot signs in without the token of that bot. With `managed.enabled`, the
 provider binds `MINIAPP_BOTS` of `@launchwrighthq/telegram/miniapp`, and

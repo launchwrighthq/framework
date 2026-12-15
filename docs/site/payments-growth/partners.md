@@ -124,8 +124,8 @@ sources:
   - modules/partners/ts/src/services/builder-runs.mts
   - modules/partners/ts/src/http/builder.mts
 synced:
-  commit: a9b2dfb8d
-  hash: sha256:511c4bcc43d78caade5ef94e3719ed57357b3e47ce513b336788735e313fc53b
+  commit: 2649b4a68
+  hash: sha256:8d2b7ca0ea510c9057d7e62ca8850d1c536227a09fb72891a515d49a78b11aaa
 ---
 
 # Partners
@@ -441,6 +441,7 @@ the facts from the hooks and the events of other modules. You add no code for th
 | `user.registered` | the user-created hook of `auth`, for a claim through a partner link |
 | `checkout.started` | the outbox event `payments.checkout_started`, once per order |
 | `user.paid`, `user.paid_first` | the outbox event `payments.settled` |
+| `user.refunded` | the outbox event `payments.refunded` in full, or `payments.disputed` lost, of a payment with a `user.paid` fact; once per payment |
 | `user.returning` | the outbox event `auth.user_active`, on a day after the claim |
 | `content.started_first`, `content.completed` | `FactHooks.content`, which the product calls |
 | `goal.<number>` | the goal evaluator |
@@ -594,7 +595,9 @@ the layout in the preference `partner.dashboard` of the person. Reset to default
 
 The Payment totals widget shows the net revenue, the refunded sum, the payments, the renewals and
 the paying users of the range, from `GET /payments`. The refunded sum counts the payments of the
-range that have a refund line in the ledger: a full refund or a lost dispute of a share payment.
+range that have a `user.refunded` fact: a full refund or a lost dispute. It reads the facts, not
+the ledger, so a partner on CPA terms or with payouts off shows its refunds too. The Payments page
+shows the same Refunded tile.
 
 A product adds widgets with `<PartnerWidgetsContext.Provider value={[...]}>` around `ConsoleApp`.
 `partnerWidgets(product)` gives the framework widgets, then the product widgets. A product widget
@@ -1098,19 +1101,24 @@ to the referral capture as a Telegram arrival.
 
 ### Brand Arts and the Bot Profile {#bot-profile}
 
-The welcome art of a bot is an upload or a brand art of the product. Register the brand arts after
-`partnersProvider`:
+The welcome art of a bot is an upload, a brand art of the product, or the automatic card. Register
+the brand arts, and the picture of the automatic card, after `partnersProvider`:
 
 ```ts
 import { PARTNER_BRAND_ARTS } from '@launchwrighthq/partners';
 
 app.get(PARTNER_BRAND_ARTS).register({ key: 'night-studio', title: 'Night studio', imageUrl: 'https://cdn.podcasts.example/arts/night-studio.png' });
+app.get(PARTNER_BRAND_ARTS).setAutomatic('https://cdn.podcasts.example/arts/automatic.png');
 ```
 
 The request form offers them as "Brand art 1" to "Brand art n". A request that names an unknown key
 gets 400 `partners.bot.art`. The `profile` step of the activation sets the bot name, and the custom
-welcome as the description and the short description. An operator edit and an approved edit set
-the profile again. The getMe sync copies a changed username to the bot row.
+welcome as the description and the short description. The welcome art becomes the profile photo
+of the bot, through the token of the bot: a picture as a static photo, an MP4 as an animated one.
+A brand art and the automatic card come from their https address, and an upload from the art
+store. A bot without a picture (the automatic art with no `setAutomatic`) gets its photo removed.
+An operator edit and an approved edit set the profile again, photo included. The getMe sync copies
+a changed username to the bot row.
 
 The bot page shows the readers, the opens and sign-ups of each link, the users per UTC day, the
 paying people and the people who started their first episode, over every link of the bot.
