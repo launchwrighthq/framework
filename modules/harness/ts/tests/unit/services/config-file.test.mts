@@ -116,6 +116,18 @@ describe('deploySection', () => {
     ]);
   });
 
+  it('writes the runs command of lw deploy runs only for a project with a run store', () => {
+    const facts = { workflow: DEPLOY_WORKFLOW, targets: ['web'], records: 'deploy/releases' };
+    expect(deploySection({ ...facts, runStore: true }).runsCommand).toEqual(['npx', '--no-install', 'lw', 'deploy', 'runs']);
+    expect(Object.keys(deploySection(facts))).not.toContain('runsCommand');
+  });
+
+  it('writes runsCommand as a key of [deploy] that reads back as the argument list', () => {
+    const text = renderConfig(buildConfig({ harness: harnessConfig.parse({}), deploy: { workflow: DEPLOY_WORKFLOW, targets: [], records: 'deploy/releases', runStore: true } }));
+    expect(text).toContain('\n[deploy]\nrecords = "deploy/releases"\nrunsCommand = [ "npx", "--no-install", "lw", "deploy", "runs" ]\n');
+    expect((parse(text) as { deploy: { runsCommand: unknown } }).deploy.runsCommand).toEqual(['npx', '--no-install', 'lw', 'deploy', 'runs']);
+  });
+
   it('keeps the default production environment when the project has no target', () => {
     const section = deploySection({ workflow: DEPLOY_WORKFLOW, targets: [], records: 'deploy/releases' });
     expect(section.environments).toEqual({ production: { match: { runName: DEPLOY_WORKFLOW.runName('production') } } });
@@ -155,7 +167,15 @@ describe('readDeployFacts', () => {
     await mkdir(join(root, 'deploy'));
     await writeFile(join(root, 'deploy', 'targets.toml'), '[targets.web]\ndriver = "fake"\n');
     await writeFile(join(root, 'deploy', 'environments.toml'), '[environments.staging]\nbranch = "staging"\n\n[environments.preview]\n\n[environments.production]\nbranch = "main"\n');
-    expect(readDeployFacts(root, {}, DEPLOY_WORKFLOW)).toEqual({ workflow: DEPLOY_WORKFLOW, targets: ['web'], records: 'deploy/releases', environments: ['staging', 'production'] });
+    expect(readDeployFacts(root, {}, DEPLOY_WORKFLOW)).toEqual({ workflow: DEPLOY_WORKFLOW, targets: ['web'], records: 'deploy/releases', environments: ['staging', 'production'], runStore: true });
+  });
+
+  it('marks a run store for an environments file with no branch, and none without the file', async () => {
+    const root = await tmpDir();
+    expect(readDeployFacts(root, {}, DEPLOY_WORKFLOW).runStore).toBeUndefined();
+    await mkdir(join(root, 'deploy'));
+    await writeFile(join(root, 'deploy', 'environments.toml'), '[environments.preview]\n');
+    expect(readDeployFacts(root, {}, DEPLOY_WORKFLOW)).toEqual({ workflow: DEPLOY_WORKFLOW, targets: [], records: 'deploy/releases', runStore: true });
   });
 
   it('gives no target when the targets file is missing', async () => {

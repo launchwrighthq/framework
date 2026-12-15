@@ -20,6 +20,9 @@ export const CONFIG_HEADER = [
 /** The command that reads deploy status on a node. A project has the lw CLI as a dev dependency. */
 const LW_COMMAND = 'npx lw';
 
+/** The command that prints the runs of the deploy run store; `ah deploy-status` adds `--json`. */
+const RUNS_COMMAND = ['npx', '--no-install', 'lw', 'deploy', 'runs'];
+
 /** The environments file of the deploy module, relative to the deploy root. */
 const ENVIRONMENTS_FILE = 'deploy/environments.toml';
 
@@ -50,6 +53,8 @@ export interface DeployFacts {
    * each one a job of that name, which runs the whole deploy and moves the nodes.
    */
   environments?: string[];
+  /** True when the project has `deploy/environments.toml`: `lw deploy run` writes to a run store then. */
+  runStore?: boolean;
 }
 
 /** One secret store of the env engine: `kind`, a `name` in a list of stores, and the keys of the kind. */
@@ -63,7 +68,10 @@ export interface ConfigInput {
   deploy?: DeployFacts;
 }
 
-/** The `[deploy]` section: the jobs of `deploy.yml`, one environment per deploy job or target, and one `lw` reader per target. */
+/**
+ * The `[deploy]` section: the jobs of `deploy.yml`, one environment per deploy job or target, one
+ * `lw` reader per target, and the runs command of a project with deploy environments.
+ */
 export function deploySection(facts: DeployFacts): Record<string, unknown> {
   const { workflow } = facts;
   const jobs = facts.environments ?? [];
@@ -71,6 +79,7 @@ export function deploySection(facts: DeployFacts): Record<string, unknown> {
   const perJob = Object.fromEntries(jobs.map((e) => [e, 'nodes']));
   return {
     records: facts.records,
+    ...(facts.runStore === true ? { runsCommand: [...RUNS_COMMAND] } : {}),
     ci: { provider: 'github', workflows: [workflow.file], jobPrefix: '' },
     environments: Object.fromEntries(envs.map((t) => [t, { match: { runName: workflow.runName(t) } }])),
     phases: jobs.length > 0 ? { moves: perJob, serving: perJob, noop: [] } : { moves: { ...workflow.moves }, serving: { ...workflow.serving }, noop: [...workflow.noop] },
@@ -118,8 +127,9 @@ export function readDeployFacts(projectRoot: string, section: { root?: string; f
   const relFile = section.file ?? 'deploy/targets.toml';
   const file = join(projectRoot, base, relFile);
   const records = posix.normalize(posix.join(base, posix.dirname(relFile), 'releases'));
-  const environments = branchEnvironments(join(projectRoot, base, ENVIRONMENTS_FILE));
-  const more = environments.length > 0 ? { environments } : {};
+  const environmentsFile = join(projectRoot, base, ENVIRONMENTS_FILE);
+  const environments = branchEnvironments(environmentsFile);
+  const more = { ...(environments.length > 0 ? { environments } : {}), ...(existsSync(environmentsFile) ? { runStore: true } : {}) };
   if (!existsSync(file)) return { workflow, targets: [], records, ...more };
   let data: { targets?: unknown };
   try {
