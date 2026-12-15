@@ -246,8 +246,11 @@ the partner scope to its criteria. Without it, the broadcast routes answer 501
 - `partnerApiProvider` reads one catalogue of entries (`PARTNER_API_ENTRIES`) and makes the routes
   under `/v1/partner`, the MCP tools of the partner host, the reference in Markdown and OpenAPI,
   and the operator tools `partner_<tool>` under `/v1/console/partner-api/:slug`. The groups are
-  Account, Links, Stats, Content, Users, Payments and payouts, Events and deliveries, Goals,
-  Integrations and postbacks, Tags and Requests. A product adds its Content entries and its MCP
+  Account, Links, Stats, Content, Campaigns, Landings, Users, Payments and payouts, Events and
+  deliveries, Goals, Integrations and postbacks, Tags, Broadcasts, Realtime, Bots, Domains and
+  Requests. Broadcasts, Realtime, Bots and Domains are there only when their service is bound.
+  Realtime has one entry, `GET /v1/partner/realtime` (`bot`, tool `realtime_get`, leaf
+  `overview.read`), on the handler of the Realtime page. A product adds its Content entries and its MCP
   prompts (`PARTNER_MCP_PROMPTS`). Each route has an example request and answer in the reference
   and in OpenAPI: the example of its entry, else one built from its input and output schemas.
 - A key is `lwp_` and 32 random bytes; the table keeps its SHA-256. A partner has 10 live keys, each
@@ -262,6 +265,10 @@ the partner scope to its criteria. Without it, the broadcast routes answer 501
   S256, client metadata documents, codes of 60 s, access tokens of 1 h and refresh tokens of 30
   days. The register, token and consent routes are under `/v1/partner-console/oauth`. On the
   partner host, `/mcp` takes an OAuth token first, then a key.
+- A consent decision writes the audit row `partners.oauth_app.allow` or `partners.oauth_app.deny`,
+  and the end of a connected app `partners.oauth_app.revoke`. The row names the actor, the
+  partner, the client id and name, the access and the person, and never a token. A key create,
+  rotation and revocation write `partners.api_key.create`, `.rotate` and `.revoke`.
 - The API switch is on the API and apps page. A person with `integrations.write` and an operator
   turn it on and off (`PUT /api-access`); only an operator sets the limits. With it off, every key
   and every OAuth token gets 401 `partners.api.off` on `/v1/partner` and on `/mcp`, and the page
@@ -429,7 +436,7 @@ sessions of the owner.
 | `POST /members` `{ account, permissions }` | `members.write` | `partners.write` |
 | `PUT /members/:id` `{ permissions }` | `members.write` | `partners.write` |
 | `DELETE /members/:id` | `members.write` | `partners.write` |
-| `GET /overview`, `GET /overview/bots`, `GET /realtime` (`bot`) | `overview.read` | `partners.read` |
+| `GET /overview`, `GET /overview/bots`, `GET /realtime` (`bot`; also `GET /v1/partner/realtime` with a key) | `overview.read` | `partners.read` |
 | `GET /links`, `/links/options`, `/links/:id` | `links.read` | `partners.read` |
 | `GET /campaigns` (`range`, `archived`, `tag`), `/campaigns/:id` (`range`) (switch `campaigns`) | `campaigns.read` | `campaigns.read` |
 | `POST /campaigns`, `PATCH /campaigns/:id`, `POST /campaigns/:id/archive`, `POST /campaigns/preview`, `PUT /campaigns/:id/spend` (switch `campaigns`) | `campaigns.write` | `partners.write` |

@@ -7,9 +7,9 @@ import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { PARTNER_PREFIX, sessionScope } from '../../partner/services/kind.mts';
 import { PARTNER_KIND } from '../../services/partners.mts';
 import { holdsLeaf } from '../../services/leaves.mts';
-import { PARTNER_SCOPES } from '../../services/oauth-apps.mts';
+import { type ConsentDecision, PARTNER_SCOPES } from '../../services/oauth-apps.mts';
 import { PARTNERS } from '../../tokens.mts';
-import { PARTNER_API, PARTNER_OAUTH } from '../tokens.mts';
+import { PARTNER_API, PARTNER_OAUTH, PARTNER_OAUTH_APPS } from '../tokens.mts';
 import { API_GROUPS, isWrite } from '../services/catalogue.mts';
 
 /** The rates per client address of register and token. */
@@ -94,7 +94,7 @@ export const getConsent: HandlerFn = async ({ ctx }) => {
   );
 };
 
-/** `POST /v1/partner-console/oauth/consent/:id` `{ decision, access }`: the one decision of the person. Gives `{ redirect }`. */
+/** `POST /v1/partner-console/oauth/consent/:id` `{ decision, access }`: the one decision of the person, audited. Gives `{ redirect }`. */
 export const decideConsent: HandlerFn = async ({ ctx, input }) => {
   const session = sessionOf(ctx);
   const body = (typeof input === 'object' && input !== null ? input : {}) as Record<string, unknown>;
@@ -103,10 +103,11 @@ export const decideConsent: HandlerFn = async ({ ctx, input }) => {
   if (body.decision === 'allow' && access === 'write' && areasOf(ctx, session.permissions).changes.length === 0) {
     throw new HttpError(400, 'partners.api.write_not_held', 'You hold no leaf that changes data, so an app cannot get write access.');
   }
-  const actor = { userId: session.accountId, tenantId: session.org.tenantId, via: 'session' as const };
+  const actor = { userId: session.actorId, tenantId: session.org.tenantId, via: 'session' as const };
   const scopes = access === 'write' ? [...PARTNER_SCOPES] : ['partner.read'];
+  const decision: ConsentDecision = { requestId: ctx.params.id ?? '', decision: body.decision, personId: session.accountId, actor, issuer: issuerOrigin(ctx), scopes };
   try {
-    const redirect = await ctx.get(PARTNER_OAUTH).decide(actor, ctx.params.id ?? '', body.decision, issuerOrigin(ctx), { scopes });
+    const redirect = await ctx.get(PARTNER_OAUTH_APPS).decide(session.org, decision);
     return Response.json({ redirect }, { headers: NO_STORE });
   } catch (err) {
     if (err instanceof LaunchwrightError && err.code === 'api.oauth.request.missing') throw new HttpError(404, err.code, err.message, { cause: err });

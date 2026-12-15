@@ -87,7 +87,7 @@ function bindServices(app: App): void {
     const accounts = () => (c.has(ACCOUNTS) ? c.get(ACCOUNTS) : undefined);
     return new OAuthService(c.get(DB), grantRule(c), partnerOAuthConfig(), () => clock(c).date(), { accounts, fetch: safeFetch, events: c.get(EVENTS), ...(c.has(LOGGER) ? { log: c.get(LOGGER) } : {}) });
   });
-  app.singleton(PARTNER_OAUTH_APPS, (c) => new PartnerOAuthApps(c.get(DB), () => c.get(PARTNER_OAUTH)));
+  app.singleton(PARTNER_OAUTH_APPS, (c) => new PartnerOAuthApps(c.get(DB), () => c.get(PARTNER_OAUTH), () => c.get(AUDIT)));
   app.singleton(PARTNER_API_CONFIRMATIONS, (c) => new ApiConfirmations(c.get(DB), clock(c)));
   app.singleton(PARTNER_API, (c) => buildPartnerApi(c));
 }
