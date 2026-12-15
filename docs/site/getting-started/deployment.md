@@ -35,8 +35,8 @@ sources:
   - modules/ci/ts/src/services/doctor.mts
   - cli/src/commands/new.mts
 synced:
-  commit: 20d3cbd2c
-  hash: sha256:be8324e07116bfabca81e1521bc9d4148cf68306563b6a0ef6afed5e28605710
+  commit: c03c8aede
+  hash: sha256:3bfb11753f54a305c30993e1457d6fae2169a72ce926877f2283d4181c872746
 ---
 
 # Deployment
@@ -545,6 +545,11 @@ pinned Docker Engine and compose plugin from Docker's apt repository, makes the 
 checks `docker compose version`. Without `--node`, it prepares every fixed host of the target. The
 install runs with `sudo -n`, so the deploy user needs that sudo right. A second run reports
 `unchanged`.
+
+A node that keeps its own Docker takes `install = false` on the `prepare` step of a pipeline. The
+step then only logs the node in to the registry. When root owns the target folder and the SSH user
+is not in the `docker` group, set `sudo = true` on the target. Every command of the target then
+runs as root with `sudo -n bash -c`, so the SSH user needs sudo without a password.
 
 ## Planning and Applying a Release {#planning-and-applying}
 
