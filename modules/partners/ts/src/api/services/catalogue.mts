@@ -25,6 +25,7 @@ export const API_GROUPS = {
   integrations: 'Integrations and postbacks',
   tags: 'Tags',
   broadcasts: 'Broadcasts',
+  realtime: 'Realtime',
   bots: 'Bots',
   domains: 'Domains',
   requests: 'Requests',

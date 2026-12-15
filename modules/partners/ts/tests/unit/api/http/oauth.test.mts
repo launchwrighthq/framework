@@ -1,8 +1,10 @@
 // OAuth of the partner issuer end to end: the metadata of the partner host, a registered client,
 // the consent of a partner session, the code exchange with PKCE S256, an MCP call with the token,
-// the refresh, and the end of a connected app.
+// the refresh, the end of a connected app, and the audit rows of the decision and of the end.
 import { randomBytes } from 'node:crypto';
 import { s256 } from '@launchwrighthq/api';
+import { auditLog } from '@launchwrighthq/audit';
+import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { partnerOAuthConfig } from '../../../../src/api/index.mts';
 import type { PartnerRow } from '../../../../src/index.mts';
@@ -33,15 +35,28 @@ async function register(): Promise<string> {
   return (await res.json()).client_id;
 }
 
+/** A stored consent request of the client for a PKCE verifier. Gives its id. */
+async function consentRequest(clientId: string, verifier: string): Promise<string> {
+  const query = new URLSearchParams({ client_id: clientId, redirect_uri: REDIRECT, response_type: 'code', code_challenge: s256(verifier), code_challenge_method: 'S256', state: 's-1' });
+  return (await (await t.call(`/v1/partner-console/oauth/consent?${query}`, { ...host, jar })).json()).request;
+}
+
 /** Consent and a code for a fresh PKCE pair. */
 async function authorize(clientId: string, access: 'read' | 'write' = 'write'): Promise<{ code: string; verifier: string }> {
   const verifier = randomBytes(32).toString('base64url');
-  const query = new URLSearchParams({ client_id: clientId, redirect_uri: REDIRECT, response_type: 'code', code_challenge: s256(verifier), code_challenge_method: 'S256', state: 's-1' });
-  const consent = await (await t.call(`/v1/partner-console/oauth/consent?${query}`, { ...host, jar })).json();
-  const decided = await (await t.call(`/v1/partner-console/oauth/consent/${consent.request}`, { ...host, jar, json: { decision: 'allow', access } })).json();
+  const request = await consentRequest(clientId, verifier);
+  const decided = await (await t.call(`/v1/partner-console/oauth/consent/${request}`, { ...host, jar, json: { decision: 'allow', access } })).json();
   const url = new URL(decided.redirect);
   return { code: url.searchParams.get('code') ?? '', verifier };
 }
+
+/** The audit rows of the OAuth apps of the partner, oldest first. */
+const oauthAudit = () =>
+  t.db
+    .select({ action: auditLog.action, actorId: auditLog.actorId, entityId: auditLog.entityId, before: auditLog.before, after: auditLog.after, meta: auditLog.meta })
+    .from(auditLog)
+    .where(eq(auditLog.entity, 'partners.oauth_app'))
+    .orderBy(auditLog.at);
 
 const exchange = async (clientId: string, code: string, verifier: string) =>
   t.call('/v1/partner-console/oauth/token', { ...host, json: { grant_type: 'authorization_code', code, client_id: clientId, redirect_uri: REDIRECT, code_verifier: verifier } });
@@ -129,5 +144,35 @@ describe('connected apps', () => {
     expect(apps.rows).toEqual([expect.objectContaining({ clientId, clientName: 'Agent', access: 'write', personId: owner })]);
     expect((await t.call(`/v1/partner-console/apps/${apps.rows[0].id}`, { ...host, jar, method: 'DELETE' })).status).toBe(200);
     expect((await t.rpc(PARTNER_HOST, tokens.access_token, 'tools/list')).status).toBe(401);
+  });
+});
+
+describe('audit of OAuth actions', () => {
+  it('writes one row for an allowed consent with the client and no token', async () => {
+    const clientId = await register();
+    const { code, verifier } = await authorize(clientId, 'read');
+    const tokens = await (await exchange(clientId, code, verifier)).json();
+    const rows = await oauthAudit();
+    expect(rows).toEqual([
+      expect.objectContaining({ action: 'partners.oauth_app.allow', actorId: owner, after: { clientId, clientName: 'Agent', decision: 'allow', access: 'read', personId: owner }, meta: { partnerId: partner.id, slug: partner.slug } }),
+    ]);
+    expect(JSON.stringify(rows)).not.toContain(tokens.access_token);
+  });
+
+  it('writes one row for a denied consent', async () => {
+    const clientId = await register();
+    const request = await consentRequest(clientId, randomBytes(32).toString('base64url'));
+    expect((await t.call(`/v1/partner-console/oauth/consent/${request}`, { ...host, jar, json: { decision: 'deny' } })).status).toBe(200);
+    expect(await oauthAudit()).toEqual([expect.objectContaining({ action: 'partners.oauth_app.deny', entityId: request, after: { clientId, clientName: 'Agent', decision: 'deny', access: null, personId: owner } })]);
+  });
+
+  it('writes one row when a person ends a connected app', async () => {
+    const clientId = await register();
+    const { code, verifier } = await authorize(clientId);
+    await exchange(clientId, code, verifier);
+    const app =(await (await t.call('/v1/partner-console/apps', { ...host, jar })).json()).rows[0];
+    await t.call(`/v1/partner-console/apps/${app.id}`, { ...host, jar, method: 'DELETE' });
+    const ended = (await oauthAudit()).filter((r) => r.action === 'partners.oauth_app.revoke');
+    expect(ended).toEqual([expect.objectContaining({ actorId: owner, entityId: app.id, before: { clientId, clientName: 'Agent', access: 'write', personId: owner }, after: null })]);
   });
 });
