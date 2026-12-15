@@ -9,6 +9,7 @@
 import type { Logger } from '@launchwrighthq/kernel';
 import type { ProviderFetch } from '@launchwrighthq/kernel/fetch';
 import { answers } from './edge-http.mts';
+import { watchDownText, watchUpText } from './edge-text.mts';
 
 /** The KV key of the failure run. */
 export const WATCH_KEY = 'ops.status.edge.watch';
@@ -70,7 +71,7 @@ export async function watchApp(run: WatchRun): Promise<WatchOutcome> {
   if (healthy) {
     if (record === null) return 'up';
     if (record.alerted) {
-      await run.send(`RESOLVED status app\nThe status app at ${hostOf(run.appUrl)} answers GET /health again after ${minutes(record.since, run.at) - 1} minutes.`);
+      await run.send(watchUpText(hostOf(run.appUrl), minutes(record.since, run.at) - 1));
     }
     await run.kv.delete(WATCH_KEY);
     return record.alerted ? 'recovered' : 'up';
@@ -82,9 +83,7 @@ export async function watchApp(run: WatchRun): Promise<WatchOutcome> {
   if (record.alerted) return 'down';
   const count = minutes(record.since, run.at);
   if (count < WATCH_MINUTES) return 'failing';
-  await run.send(
-    `CRITICAL status app\nThe status app at ${hostOf(run.appUrl)} has not answered GET /health for ${count} minutes in a row. The edge Worker sends this message, so the status app can be down.`,
-  );
+  await run.send(watchDownText(hostOf(run.appUrl), count));
   await run.kv.put(WATCH_KEY, JSON.stringify({ since: record.since, alerted: true } satisfies WatchRecord));
   return 'alerted';
 }

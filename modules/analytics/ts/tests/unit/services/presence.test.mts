@@ -79,4 +79,29 @@ describe('presence', () => {
     await p.beat(ann, { x: 1 });
     expect((await p.online(T1)).map((e) => e.actorId)).toEqual(['ann']);
   });
+
+  it('gives the actors of each slot since a time, oldest slot first', async () => {
+    const p = new CachePresence(new MemoryCacheDriver({}), { slotMs: 60_000, maxTtlMs: 300_000, historyMs: 1_800_000, now: () => s.clock.now });
+    const start = s.clock.now;
+    await p.beat(ann);
+    s.clock.now += 60_000;
+    await p.beat(ann);
+    await p.beat(bob);
+    await p.beat(eve);
+    s.clock.now += 20 * 60_000;
+    const slots = await p.slots(T1, new Date(start));
+    expect(slots).toHaveLength(22);
+    expect(slots[0]?.start.getTime()).toBe(Math.floor(start / 60_000) * 60_000);
+    expect(slots[0]?.actorIds).toEqual(['ann']);
+    expect([...(slots[1]?.actorIds ?? [])].sort()).toEqual(['ann', 'bob']);
+    expect(slots.slice(2).every((slot) => slot.actorIds.length === 0)).toBe(true);
+  });
+
+  it('reads no slot older than the history', async () => {
+    const p = new CachePresence(new MemoryCacheDriver({}), { slotMs: 60_000, maxTtlMs: 300_000, historyMs: 600_000, now: () => s.clock.now });
+    const start = s.clock.now;
+    s.clock.now += 3_600_000;
+    const slots = await p.slots(T1, new Date(start));
+    expect(slots[0]?.start.getTime()).toBe(Math.floor((s.clock.now - 600_000) / 60_000) * 60_000);
+  });
 });

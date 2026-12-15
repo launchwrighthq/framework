@@ -4,6 +4,7 @@
 import { AUDIT } from '@launchwrighthq/audit';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { PartnerRow } from '../../../src/schema.mts';
+import { BROADCAST_ART, PARTNER_BROADCAST_ART, storageBroadcastArt } from '../../../src/services/broadcasts-art.mts';
 import { setBroadcastTerms } from '../../../src/services/broadcasts-terms.mts';
 import type { Jar } from '../../support/app.mts';
 import { type BroadcastsApp, broadcastsApp, PARTNER_HOST, SYSTEM } from '../../support/broadcasts.mts';
@@ -65,5 +66,27 @@ describe('Broadcasts twin routes', () => {
     await t.usersOf(partner, 2);
     const res = await asPartner('/broadcasts/preview', { channel: 'telegram', body: 'Tonight', button: { label: 'Open', url: 'https://example.com/a' } });
     expect(await res.json()).toEqual({ channel: 'telegram', fallback: 'en', messages: { en: { text: 'Tonight', button: { label: 'Open', url: 'https://example.com/a' } } }, count: 2 });
+  });
+});
+
+describe('POST /v1/partner-console/broadcasts/art', () => {
+  it('refuses an upload while the app keeps no uploads', async () => {
+    const res = await asPartner('/broadcasts/art', { contentType: 'image/png', bytes: 1000 });
+    expect([res.status, (await res.json()).error.code]).toEqual([409, 'partners.broadcast.no_storage']);
+  });
+
+  it('gives an upload address and the public address of the picture under the partner prefix', async () => {
+    t.app.instance(PARTNER_BROADCAST_ART, storageBroadcastArt({ presign: async (key) => `https://storage.example.com/${key}?signed=1` }, { publicBase: 'https://cdn.example.com/' }));
+    const out = await (await asPartner('/broadcasts/art', { contentType: 'image/png', bytes: 1000 })).json();
+    expect(out.url).toMatch(new RegExp(`^https://cdn\\.example\\.com/partners/${partner.id}/broadcast-art/[0-9a-f-]+\\.png$`));
+    expect(out.uploadUrl).toBe(`${out.url.replace('https://cdn.example.com/', 'https://storage.example.com/')}?signed=1`);
+  });
+
+  it('refuses a file of another type and a picture over 5 MB', async () => {
+    t.app.instance(PARTNER_BROADCAST_ART, storageBroadcastArt({ presign: async () => 'https://storage.example.com/x' }, { publicBase: 'https://cdn.example.com' }));
+    const gif = await asPartner('/broadcasts/art', { contentType: 'image/gif', bytes: 1000 });
+    expect([gif.status, (await gif.json()).error.code]).toEqual([400, 'partners.broadcast.art_type']);
+    const big = await asPartner('/broadcasts/art', { contentType: 'image/jpeg', bytes: BROADCAST_ART.maxBytes + 1 });
+    expect([big.status, (await big.json()).error.code]).toEqual([400, 'partners.broadcast.art_size']);
   });
 });

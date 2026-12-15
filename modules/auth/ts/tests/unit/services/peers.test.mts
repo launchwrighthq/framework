@@ -21,6 +21,6 @@ describe('the optional peer interfaces of auth', () => {
 
   it('matches the real telegram miniapp module with TelegramMiniAppPeer', async () => {
     const miniapp: TelegramMiniAppPeer = await import('@launchwrighthq/telegram/miniapp');
-    expect(typeof miniapp.verifyInitData).toBe('function');
+    expect([typeof miniapp.verifyInitData, typeof miniapp.MINIAPP_BOTS]).toEqual(['function', 'object']);
   });
 });

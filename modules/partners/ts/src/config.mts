@@ -3,6 +3,7 @@ import { type ServiceAccountKey, serviceAccountKey } from './drivers/pixel/googl
 import { botsConfig } from './services/bots-setup.mts';
 import { BROADCASTS_PER_DAY } from './services/broadcasts-rules.mts';
 import { domainsConfig } from './services/domains-setup.mts';
+import { landingsConfig } from './services/landings-config.mts';
 import { moneyConfig } from './services/payouts-setup.mts';
 
 const DAY_MS = 86_400_000;
@@ -33,6 +34,7 @@ export const switchesConfig = z.strictObject({
  *   Unset: a Google integration sends to GA4 only, and its Ads half closes each delivery.
  * - `domains`: the domains driver and its sync job (`domainsConfig`). Unset: no link domain and no
  *   Domains page.
+ * - `landings.builder`: the limits of the landing builder (`landingsConfig`).
  */
 export const partnersConfig = z.strictObject({
   host: z.string().min(1).regex(/^[^/\s]+$/, 'A host name such as partners.example.com, with no scheme and no path').optional(),
@@ -54,6 +56,7 @@ export const partnersConfig = z.strictObject({
   broadcasts: z.strictObject({ perDay: z.number().int().min(0).max(100).default(BROADCASTS_PER_DAY) }).prefault({}),
   googleServiceAccount: serviceAccountKey.optional(),
   domains: domainsConfig.optional(),
+  landings: landingsConfig.prefault({}),
 });
 export type PartnersConfig = z.infer<typeof partnersConfig>;
 export type PartnerSwitches = z.infer<typeof switchesConfig>;

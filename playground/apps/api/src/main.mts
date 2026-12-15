@@ -50,6 +50,7 @@ import { landingRoutes, partnersProvider, partnersRoutes } from '@launchwrighthq
 import { PARTNER_API, partnerApiProvider, partnerApiRoutes } from '@launchwrighthq/partners/api';
 import { partnersConsole } from '@launchwrighthq/partners/console';
 import { partnerConsoleRoutes } from '@launchwrighthq/partners/partner';
+import { partnerBotLaunchRoutes } from '@launchwrighthq/partners/telegram';
 import { paymentsProvider, paymentsRoutes } from '@launchwrighthq/payments';
 import { perfProvider } from '@launchwrighthq/perf';
 import { proxyProvider } from '@launchwrighthq/proxy';
@@ -201,7 +202,7 @@ export async function bootPlayground(opts: PlaygroundOptions = {}): Promise<App>
 /**
  * The route tables of a booted playground app: the project routes, then the module routes of
  * auth, payments, telegram, seo, renderer, qa, notify, abtests, modals, broadcasts, referrals,
- * partners (with the landing pages, the partner console and the OAuth routes of the partner API), api (catalogue,
+ * partners (with the landing pages, the partner console, the bot launch and the OAuth routes of the partner API), api (catalogue,
  * docs, MCP) and console. The partner API under `/v1/partner` stays out of the operator catalogue.
  */
 export function playgroundTables(app: App): Array<RouteTable | ModuleRouteTable> {
@@ -220,6 +221,7 @@ export function playgroundTables(app: App): Array<RouteTable | ModuleRouteTable>
     ...(installed.has('broadcasts') ? [broadcastsRoutes(app)] : []),
     ...(installed.has('referrals') ? [referralsRoutes] : []),
     ...(installed.has('partners') ? [partnersRoutes, landingRoutes, ...partnerConsoleRoutes(app)] : []),
+    ...(installed.has('partners') && installed.has('telegram') ? [partnerBotLaunchRoutes()] : []),
   ];
   const partnerApi = installed.has('partners-api') ? partnerApiRoutes(app) : [];
   const partnerTable = installed.has('partners-api') ? app.get(PARTNER_API).table : null;

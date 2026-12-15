@@ -1,6 +1,18 @@
 // @launchwrighthq/partners/client: the typed queries of the app routes of `partners`, with no UI
 // framework, and the helper that fires the browser pixels. The app shows its own "Partner
-// dashboard" row when `me().partnerConsole` is true. The React hooks are in `client/react`.
+// dashboard" row when `me().partnerConsole` is true. `partnerBotLaunch` posts a Mini App launch
+// through a partner bot and captures its referral. The React hooks are in `client/react`.
+export {
+  type BotLaunchAnswer,
+  type BotLaunchInput,
+  botLaunchOf,
+  type BotLaunchOptions,
+  type BotLaunchOutcome,
+  type LaunchCapture,
+  parseBotLaunch,
+  partnerBotLaunch,
+  postBotLaunch,
+} from './services/bot-launch.mts';
 export {
   LandingAnswerError,
   type LandingBlock,

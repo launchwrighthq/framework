@@ -76,6 +76,20 @@ describe('Bot request form', () => {
     expect(within(preview).getByText('Listen now')).toBeTruthy();
   });
 
+  it('offers the brand arts of the product as Brand art 1 to n and sends the picked key', async () => {
+    const arts = { rows: [{ key: 'night-sky', title: 'Night sky', imageUrl: 'https://cdn.example.com/a.jpg' }, { key: 'city', title: 'City', imageUrl: 'https://cdn.example.com/b.jpg' }] };
+    const { calls, form } = await openForm({ 'GET /bots/username': FREE, 'GET /bots/brand-arts': arts, 'POST /bots': makeBot({ state: 'requested' }) });
+    type(form, 'Bot name', 'Midnight Files');
+    type(form, 'Username', 'midnightfiles_bot');
+    expect(await within(form).findByText('Available')).toBeTruthy();
+    fireEvent.change(within(form).getByLabelText('Welcome art'), { target: { value: 'brand' } });
+    const select = (await within(form).findByLabelText('Brand art')) as HTMLSelectElement;
+    expect([...select.options].map((o) => o.textContent)).toEqual(['Pick an art', 'Brand art 1', 'Brand art 2']);
+    fireEvent.change(select, { target: { value: 'city' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Send request' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST' && c.path === '/bots')?.body).toMatchObject({ art: { kind: 'brand', key: 'city' } }));
+  });
+
   it('refuses an art file over its limit before any upload', async () => {
     const { calls, form } = await openForm({ 'GET /bots/username': FREE });
     fireEvent.change(within(form).getByLabelText('Welcome art'), { target: { value: 'upload' } });

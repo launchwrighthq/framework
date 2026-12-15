@@ -117,12 +117,18 @@ function emailRuleLines(bundle: ComputeBundle): string[] {
   return (bundle.emailRoutes ?? []).map((address) => `email rule to ${address} -> worker ${bundle.name}`);
 }
 
+const SUBDOMAIN_NOTE = 'account needs a workers.dev subdomain for the cron trigger; deploy checks it before the upload';
+
+/** Deploy errors that name their fix: exit 1 with the message, no stack. */
+const DEPLOY_REFUSALS = new Set(['edge.compute.emailRouting', 'edge.compute.subdomain']);
+
 /** The dry run lines: the bundle, its triggers, the bindings, the targets, the mail rule, and each secret as set or missing. */
 function planLines(s: Settings, bundle: ComputeBundle, built: EdgeBuildResult, missing: string[]): string[] {
   return [
     `worker ${bundle.name}`,
     `bundle ${built.outfile} (${built.bytes} bytes)`,
     ...triggerLines(built.triggers),
+    ...(built.triggers.crons.length > 0 ? [SUBDOMAIN_NOTE] : []),
     `kv ${STATUS_EDGE_ENV.kv} -> namespace ${bundle.kvNamespaces?.[STATUS_EDGE_ENV.kv] ?? ''}`,
     `var ${STATUS_EDGE_ENV.appUrl} ${s.appUrl}`,
     `var ${STATUS_EDGE_ENV.targets}: ${s.targets.length} targets`,
@@ -132,7 +138,10 @@ function planLines(s: Settings, bundle: ComputeBundle, built: EdgeBuildResult, m
   ];
 }
 
-/** `lw ops status edge build|deploy`. Exit 0 on success; a missing secret, or Email Routing off for the zone of the mail address, fails the deploy with exit 1. */
+/**
+ * `lw ops status edge build|deploy`. Exit 0 on success. A missing secret, Email Routing off for the
+ * zone of the mail address, or an account without a workers.dev subdomain fails the deploy with exit 1.
+ */
 export async function statusEdge(args: string[], opts: StatusEdgeOptions): Promise<number> {
   const [sub, ...rest] = args;
   if (sub !== 'build' && sub !== 'deploy') throw new UsageError(sub === undefined ? 'status edge needs build or deploy' : `unknown status edge subcommand ${sub}`);
@@ -158,7 +167,7 @@ export async function statusEdge(args: string[], opts: StatusEdgeOptions): Promi
   try {
     d = await opts.edge.capability('compute', parsed.values.provider).deploy(bundle);
   } catch (err) {
-    if (!(err instanceof LaunchwrightError) || err.code !== 'edge.compute.emailRouting') throw err;
+    if (!(err instanceof LaunchwrightError) || !DEPLOY_REFUSALS.has(err.code)) throw err;
     opts.err(`lw ops status edge deploy: ${err.message}`);
     return 1;
   }

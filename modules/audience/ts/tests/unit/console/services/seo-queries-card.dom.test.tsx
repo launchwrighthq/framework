@@ -8,7 +8,7 @@ import { seoQueries } from '../../../support/answers.mts';
 import { callsTo, mountAudience } from '../../../support/console-app.tsx';
 
 beforeAll(async () => {
-  await import('../../../../src/console/services/world-map.tsx');
+  await import('@launchwrighthq/console/world-map');
 });
 
 afterEach(() => {

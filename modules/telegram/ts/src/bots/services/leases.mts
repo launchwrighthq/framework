@@ -55,7 +55,11 @@ export function stepsOf(value: unknown): LeaseSteps {
   const done = Array.isArray(v.done) ? LEASE_STEPS.filter((s) => (v.done as unknown[]).includes(s)) : [];
   const f = typeof v.failed === 'object' && v.failed !== null ? (v.failed as Record<string, unknown>) : undefined;
   const step = f ? LEASE_STEPS.find((s) => s === f.step) : undefined;
-  return { done, failed: step && f ? { step, message: typeof f.message === 'string' ? f.message : '' } : null };
+  const steps: LeaseSteps = { done, failed: step && f ? { step, message: typeof f.message === 'string' ? f.message : '' } : null };
+  const photo = v.photo as { message?: unknown } | null | undefined;
+  if (photo === null) steps.photo = null;
+  else if (typeof photo?.message === 'string') steps.photo = { message: photo.message };
+  return steps;
 }
 
 export function leaseOf(row: LeaseRow): Lease {
@@ -176,6 +180,16 @@ export class LeaseStore {
       .update(leases)
       .set({ steps, version: version + 1 })
       .where(and(eq(leases.id, id), eq(leases.version, version)))
+      .returning({ id: leases.id });
+    return rows.length > 0;
+  }
+
+  /** Writes the photo outcome of a profile write into the steps, and keeps the other fields. */
+  async savePhoto(id: string, photo: { message: string } | null, opts: WriteOptions = {}): Promise<boolean> {
+    const rows = await this.on(opts)
+      .update(leases)
+      .set({ steps: sql`(case when jsonb_typeof(${leases.steps}) = 'object' then ${leases.steps} else '{"done":[],"failed":null}'::jsonb end) || jsonb_build_object('photo', ${JSON.stringify(photo)}::jsonb)`, version: sql`${leases.version} + 1` })
+      .where(eq(leases.id, id))
       .returning({ id: leases.id });
     return rows.length > 0;
   }

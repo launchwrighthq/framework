@@ -8,7 +8,7 @@ import { REACH } from '../../../support/answers.mts';
 import { mountAudience } from '../../../support/console-app.tsx';
 
 beforeAll(async () => {
-  await import('../../../../src/console/services/world-map.tsx');
+  await import('@launchwrighthq/console/world-map');
 });
 
 afterEach(() => {

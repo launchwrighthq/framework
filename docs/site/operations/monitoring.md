@@ -23,8 +23,8 @@ sources:
   - modules/monitoring/ts/src/services/app-metrics.mts
   - modules/monitoring/ts/src/testing/index.mts
 synced:
-  commit: "741358380"
-  hash: sha256:1481919030bb57a2d2c4d0a3ae7a04668bfac407e891d935afe52d5c1c4beca7
+  commit: 2c7b3ab00
+  hash: sha256:35dd1fd3b6459dd0a0ce71d6c562e86c1b7e0fbdce57ed8bd0a819a5cdb465b4
 ---
 
 # Monitoring
@@ -104,7 +104,9 @@ the boot too. An image with the tag `latest`, or with no tag, fails the boot: ev
 ### The Services {#the-services}
 
 Each service has a pinned image, `restart: unless-stopped`, a memory limit, log rotation and a
-health check. The ports are published on `bind` (default `127.0.0.1`). Use a loopback or tailnet
+Docker health check, except `victorialogs`. The VictoriaLogs image has no shell, no `wget` and no
+health check flag, so Docker runs no check there. `vmalert-logs` starts when VictoriaLogs has
+started, and the `TargetDown` rule reports a VictoriaLogs that stops answering. The ports are published on `bind` (default `127.0.0.1`). Use a loopback or tailnet
 address.
 
 | Service | Port | Health route | On by default |

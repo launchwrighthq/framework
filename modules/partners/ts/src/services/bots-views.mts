@@ -55,6 +55,25 @@ export async function botFigures(db: Db, botIds: readonly string[], w: Window): 
   return out;
 }
 
+/** The people of the links of a bot in a window. */
+export interface BotPeople {
+  /** People who paid for the first time. */
+  paying: number;
+  /** People who started their first content item (`content.started_first`). */
+  playedFirst: number;
+}
+
+/** The people of a set of links who paid first and who started their first content in the window. */
+export async function botPeople(db: Db, partnerId: string, linkIds: readonly string[], w: Window): Promise<BotPeople> {
+  if (linkIds.length === 0) return { paying: 0, playedFirst: 0 };
+  const people = (kind: string): SQL<number> => sql<number>`(count(distinct ${facts.userId}) filter (where ${facts.kind} = ${kind}))::int`;
+  const [row] = await db
+    .select({ paying: people('user.paid_first'), playedFirst: people('content.started_first') })
+    .from(facts)
+    .where(and(eq(facts.partnerId, partnerId), inArray(facts.linkId, [...linkIds]), inArray(facts.kind, ['user.paid_first', 'content.started_first']), inWindow(facts.createdAt, w)));
+  return { paying: Number(row?.paying ?? 0), playedFirst: Number(row?.playedFirst ?? 0) };
+}
+
 /** The number of readers of a bot over all time. */
 export async function readersOf(db: Db, botId: string): Promise<number> {
   const [row] = await db.select({ n: count() }).from(botReaders).where(eq(botReaders.botId, botId));
@@ -108,7 +127,7 @@ export function botView(b: PartnerBotRow, extra: { open: readonly OpenBotRequest
     ...faceOf(b),
     note: b.note,
     editMode: editModeOf(b),
-    requestId: filed?.id ?? null,
+    requestId: b.state === 'requested' ? (filed?.id ?? null) : null,
     pendingEdit: edit === undefined || proposed === null ? null : { ...proposed, requestId: edit.id },
     link: extra.link === null ? null : { id: extra.link.id, code: extra.link.code, urls: botLinkUrls(b.state === 'active' ? b.username : null, extra.link.token, { isDefault: true }) },
     figures: extra.figures ?? { ...EMPTY },

@@ -13,7 +13,7 @@ import { listHeight } from '../../../../src/console/services/parts.tsx';
 import { DEFAULT_ANSWERS } from '../../../support/console-app.tsx';
 
 beforeAll(async () => {
-  await import('../../../../src/console/services/world-map.tsx');
+  await import('@launchwrighthq/console/world-map');
 });
 
 /** The requests that the test holds, each with the function that sends its answer. */
@@ -83,7 +83,7 @@ function cardShape({ name, part }: { name: string; part?: string }) {
     rows: lists.map((l) => l.querySelectorAll(':scope > .lw-list-skeleton__row, :scope > li').length),
     boxes: [...root.querySelectorAll<HTMLElement>('.lw-audience-list')].map((b) => b.style.minHeight),
     plots: [...root.querySelectorAll<HTMLElement>('.lw-chart-skeleton__plot, .lw-console-chart-plot')].map((p) => p.style.height),
-    maps: [...root.querySelectorAll('.lw-map-skeleton svg, .lw-audience-map svg')].map((m) => m.getAttribute('viewBox')),
+    maps: [...root.querySelectorAll('.lw-map-skeleton svg, .lw-console-map svg')].map((m) => m.getAttribute('viewBox')),
     lines: root.querySelectorAll('.lw-audience-overline, .lw-audience-subhead, .lw-audience-note').length,
   };
 }

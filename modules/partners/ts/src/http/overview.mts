@@ -1,14 +1,16 @@
 // The twin routes of the Overview dashboard: `GET /overview?range&bot&link&campaign&section` answers one
-// part, so a slow part fails alone, and `GET /overview/bots` gives the options of the bot filter.
-// A bot filter narrows every part to the links of one bot; until custom bots, a bot is a link of
-// kind `bot`.
+// part, so a slow part fails alone, and `GET /overview/bots` gives the bots of the partner for the
+// bot filter. A bot filter narrows every part to all the links of one bot.
 import type { TwinBuilder } from '@launchwrighthq/console';
 import { twinEndpoints } from '@launchwrighthq/console';
 import { DB, type Db } from '@launchwrighthq/db';
+import type { RequestContext } from '@launchwrighthq/http';
 import { CLOCK, z } from '@launchwrighthq/kernel';
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { type PartnerOrg, partnerRow, type PartnerScope } from '../partner/services/kind.mts';
-import { links, type PartnerRow } from '../schema.mts';
+import { links, partnerBots, type PartnerRow } from '../schema.mts';
+import { PARTNER_BOT_LINKS } from '../services/bots-setup.mts';
+import { LIVE } from '../services/bots-rules.mts';
 import { partnerError } from '../services/errors.mts';
 import { rangeField, rangeWindow, type Window } from '../services/facts-range.mts';
 import { FUNNELS, PARTNER_FUNNELS } from '../services/registries-tokens.mts';
@@ -46,16 +48,27 @@ export function seesPayments(scope: PartnerScope, partner: PartnerRow): boolean 
   return scope.permissions.has('payments.read') && (scope.operatorView || partner.paymentsVisible);
 }
 
-/** The link that narrows the parts: the picked link, else the bot link. A link of another partner gives 404. */
-async function narrowing(db: Db, partner: PartnerRow, input: { link?: string | undefined; bot?: string | undefined }): Promise<string | null> {
-  const id = input.link ?? input.bot;
-  if (id === undefined) return null;
-  const [row] = await db
-    .select({ id: links.id, kind: links.kind })
-    .from(links)
-    .where(and(eq(links.partnerId, partner.id), eq(links.id, id)));
-  if (row === undefined || (input.link === undefined && row.kind !== 'bot')) throw partnerError(404, 'partners.link.unknown', `No link ${id}.`, { id });
-  return row.id;
+/**
+ * The links that narrow the parts: the picked link, else every link of the picked bot, else null.
+ * A link or a bot of another partner gives 404.
+ */
+async function narrowing(ctx: RequestContext, partner: PartnerRow, input: { link?: string | undefined; bot?: string | undefined }): Promise<string[] | null> {
+  const db = ctx.get(DB);
+  if (input.link !== undefined) {
+    const [row] = await db
+      .select({ id: links.id })
+      .from(links)
+      .where(and(eq(links.partnerId, partner.id), eq(links.id, input.link)));
+    if (row === undefined) throw partnerError(404, 'partners.link.unknown', `No link ${input.link}.`, { id: input.link });
+    return [row.id];
+  }
+  if (input.bot === undefined) return null;
+  const [bot] = await db
+    .select({ id: partnerBots.id })
+    .from(partnerBots)
+    .where(and(eq(partnerBots.partnerId, partner.id), eq(partnerBots.id, input.bot)));
+  if (bot === undefined) throw partnerError(404, 'partners.bot.unknown', `No bot ${input.bot}.`, { bot: input.bot });
+  return ctx.get(PARTNER_BOT_LINKS).linkIdsOf(partner.id, bot.id);
 }
 
 type Reader = (ctx: { db: Db; q: PartQuery; scope: PartnerScope; now: Date; funnels: () => Promise<OverviewView['funnels']> }) => Promise<Partial<OverviewView>>;
@@ -87,16 +100,16 @@ export const getOverview = twin({
     const now = ctx.get(CLOCK).date();
     const partner = await partnerRow(ctx, scope);
     const window: Window = rangeWindow(input.range, now);
-    const q: PartQuery = { partner, window, linkId: await narrowing(db, partner, input) };
+    const q: PartQuery = { partner, window, linkIds: await narrowing(ctx, partner, input) };
     const funnels = async (): Promise<OverviewView['funnels']> => {
       const reader = ctx.get(PARTNER_FUNNELS);
       const goals = scope.permissions.has('goals.read');
       const names = ctx.get(FUNNELS).list().map((f) => f.name);
-      return Promise.all(names.map((funnel) => reader.read(partner.id, { funnel, window, goals, ...(q.linkId !== null ? { linkId: q.linkId } : {}) })));
+      return Promise.all(names.map((funnel) => reader.read(partner.id, { funnel, window, goals, ...(q.linkIds !== null ? { linkIds: q.linkIds } : {}) })));
     };
     const section = input.section;
     const part = isCampaignSection(section)
-      ? await campaignPart(ctx, scope, partner, { section, range: input.range, campaign: input.campaign, linkId: q.linkId })
+      ? await campaignPart(ctx, scope, partner, { section, range: input.range, campaign: input.campaign, linkIds: q.linkIds })
       : await READERS[section]({ db, q, scope, now, funnels });
     return { section: input.section, currency: partner.currency, ...part };
   },
@@ -104,15 +117,15 @@ export const getOverview = twin({
 
 export const overviewBots = twin({
   id: 'overview.bots',
-  summary: 'The bots of the bot filter of the Overview',
-  output: z.object({ rows: z.array(z.object({ id: z.string(), name: z.string() })) }),
+  summary: 'The bots of the partner for the bot filter of the Overview',
+  output: z.object({ rows: z.array(z.object({ id: z.string(), name: z.string(), username: z.string().nullable() })) }),
   async handle({ ctx, scope }) {
     const rows = await ctx
       .get(DB)
-      .select({ id: links.id, name: links.name })
-      .from(links)
-      .where(and(eq(links.partnerId, scope.org.id), eq(links.kind, 'bot'), isNull(links.archivedAt)))
-      .orderBy(asc(links.code));
+      .select({ id: partnerBots.id, name: partnerBots.name, username: partnerBots.username })
+      .from(partnerBots)
+      .where(and(eq(partnerBots.partnerId, scope.org.id), inArray(partnerBots.state, [...LIVE])))
+      .orderBy(asc(partnerBots.name), asc(partnerBots.id));
     return { rows };
   },
 });

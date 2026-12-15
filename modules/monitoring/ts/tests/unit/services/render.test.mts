@@ -9,7 +9,7 @@ type Service = {
   restart: string;
   mem_limit?: string;
   ports?: string[];
-  healthcheck?: { test: string[] };
+  healthcheck?: { test?: string[]; disable?: boolean };
   environment?: Record<string, string>;
   secrets?: string[];
   depends_on?: Record<string, { condition: string }>;
@@ -90,9 +90,21 @@ describe('renderStack', () => {
       pinned: /:[^:/]+$/.test(svc.image) && !/:latest$/.test(svc.image),
       restart: svc.restart,
       memory: once(name) || /^\d+[kmg]$/.test(String(svc.mem_limit)),
-      health: once(name) || svc.healthcheck?.test[0] === 'CMD',
+      // The VictoriaLogs image has no shell and no wget, so its check is off.
+      health: once(name) || svc.healthcheck?.test?.[0] === 'CMD' || (name === 'victorialogs' && svc.healthcheck?.disable === true),
     }));
     expect(seen).toEqual(seen.map(({ name }) => ({ name, pinned: true, restart: once(name) ? 'no' : 'unless-stopped', memory: true, health: true })));
+  });
+
+  it('runs no wget check in the VictoriaLogs image, and waits for service_healthy only on a service with a check', () => {
+    const c = compose(renderStack(fullConfig()).files);
+    expect(c.services.victorialogs?.healthcheck).toEqual({ disable: true });
+    expect(c.services['vmalert-logs']?.depends_on?.victorialogs).toEqual({ condition: 'service_started' });
+    const checked = new Set(Object.entries(c.services).flatMap(([name, svc]) => (svc.healthcheck?.test?.[0] === 'CMD' ? [name] : [])));
+    const waits = Object.entries(c.services).flatMap(([name, svc]) =>
+      Object.entries(svc.depends_on ?? {}).flatMap(([dep, d]) => (d.condition === 'service_healthy' && !checked.has(dep) ? [`${name} -> ${dep}`] : [])),
+    );
+    expect(waits).toEqual([]);
   });
 
   it('publishes ports on the bind address only; the bundled Caddy alone opens 80 and 443', () => {

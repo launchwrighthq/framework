@@ -201,4 +201,17 @@ describe('BotApi', () => {
     await api.sendPhoto(5, inputFile(new Uint8Array([1, 2, 3]), 'card.png', 'image/png'), { caption: 'hi', reply_markup: { inline_keyboard: [] } });
     expect(fake.callsOf('sendPhoto')).toEqual([{ chat_id: 5, photo: { filename: 'card.png', size: 3, type: 'image/png' }, caption: 'hi', reply_markup: { inline_keyboard: [] } }]);
   });
+
+  it('uploads a profile photo as the attached part and removes it again', async () => {
+    const fake = new FakeBotApi();
+    const api = new BotApi({ token: TOKEN, apiUrl: FAKE_API_URL, fetch: fake.fetch });
+    await api.setMyProfilePhoto({ type: 'static', photo: inputFile(new Uint8Array([1, 2]), 'avatar.jpg', 'image/jpeg') });
+    expect(fake.callsOf('setMyProfilePhoto')).toEqual([{ photo: { type: 'static', photo: 'attach://profile_photo' }, profile_photo: { filename: 'avatar.jpg', size: 2, type: 'image/jpeg' } }]);
+    expect(fake.profilePhotoOf(111111)).toEqual({ type: 'static', file: { filename: 'avatar.jpg', size: 2, type: 'image/jpeg' } });
+    await api.setMyProfilePhoto({ type: 'animated', animation: inputFile(new Uint8Array([1, 2, 3]), 'avatar.mp4', 'video/mp4'), mainFrameTimestamp: 1.5 });
+    expect(fake.callsOf('setMyProfilePhoto')[1]).toEqual({ photo: { type: 'animated', animation: 'attach://profile_photo', main_frame_timestamp: 1.5 }, profile_photo: { filename: 'avatar.mp4', size: 3, type: 'video/mp4' } });
+    await api.removeMyProfilePhoto();
+    expect(fake.callsOf('removeMyProfilePhoto')).toEqual([{}]);
+    expect(fake.profilePhotoOf(111111)).toBeUndefined();
+  });
 });

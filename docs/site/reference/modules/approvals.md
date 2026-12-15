@@ -33,6 +33,7 @@ Approval queue: a kind registry, tenant-scoped requests, one guarded state trans
 | `review(id, 'approve' \| 'reject', actor, reason?)` | Checks the permissions, then approves or rejects. |
 | `cancel(id, actor)` | Cancels a pending request. Only the requester can cancel. |
 | `withdraw(id, actor, { org? })` | Cancels a pending request of a kind with `withdraw`, for its organisation side, and runs the hook in the transaction. |
+| `close(kind, subject, actor, { tx? })` | Moves the approved open request of a `keepOpen` kind and subject to `approved`, with the audit row `approvals.close` and the event `approvals.request_approved`. `undefined` when none is open. |
 | `load(request)` | The review detail of the kind's `load`, or `null`. |
 | `get(actor, id, { org? })` | One request of `actor.tenantId`, or `undefined`. With `org`, any request of that organisation. |
 | `list(actor, filter?)` | Requests of `actor.tenantId`, newest first. Filters: `state`, `kinds`, `requestedBy`, `orgId`, `subject`, `limit`, `offset`. |

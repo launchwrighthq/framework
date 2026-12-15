@@ -25,8 +25,8 @@ sources:
   - cli/src/scaffold.mts
   - contracts/env.schema.json
 synced:
-  commit: "741358380"
-  hash: sha256:1d49254986009600b1f96fd5c2c252b1ee809eb23a0b24248ef186f5d95b09dc
+  commit: 2c7b3ab00
+  hash: sha256:b41eb703f0284b15570634130272a213b7f194ad31418961cdd2e73d678f6187
 ---
 
 # Environment
@@ -94,8 +94,9 @@ An app can declare the keys that only it reads in a file of its own. `lw add app
 status` writes `apps/status/env.toml` and sets `env.files` to
 `['apps/status/env.toml', 'env.toml']`, so the project file stays last. The values of those keys
 stay in the env files of the project root, as every other value. An env file under `apps/` fails
-the check of [Misplaced Env Files](#misplaced-env-files). The `.env.example` that `lw env
-template` writes reads the project `env.toml` only, so it lists no key of an app file.
+the check of [Misplaced Env Files](#misplaced-env-files). `lw env template` with no file and
+`lw env check` read every file of `env.files` that exists, so `.env.example` also lists the keys of
+an app file. `lw add app --template` writes `.env.example` again from those files.
 
 ### Key Fields {#key-fields}
 

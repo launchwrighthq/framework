@@ -1,12 +1,14 @@
 // Activation of a lease: idempotent steps in order (token, webhook, profile, commands, menu, link,
 // activate). Each result is stored with a compare-and-set on the lease version. A failure stops the
-// run, and the next run starts at the first step not done.
+// run, and the next run starts at the first step not done. A profile photo that Telegram does not
+// take fails no step: the steps keep its error in `photo`, and the next profile write tries again.
 import { type Db, isSqlState, SQLSTATE } from '@launchwrighthq/db';
-import { type Clock, LaunchwrightError, type Logger, messageOf, safeEqual, systemClock } from '@launchwrighthq/kernel';
+import { type Clock, LaunchwrightError, type Logger, safeEqual, systemClock } from '@launchwrighthq/kernel';
 import { and, eq, isNotNull } from 'drizzle-orm';
 import type { BotRef } from '../../engine/services/context.mts';
+import type { SyncResult } from '../../menu/services/menu-sync.mts';
 import type { BotProfile } from '../../menu/services/profile-sync.mts';
-import { scrubSecrets } from '../../services/log-scrub.mts';
+import { errorLine } from '../../services/log-scrub.mts';
 import { bots, LEASE_STEPS, type LeaseStep, type LeaseSteps, leases } from '../../schema.mts';
 import type { TokenVault } from '../drivers/vault/contract.mts';
 import { failedSteps, type Lease, type LeaseStore } from './leases.mts';
@@ -19,7 +21,7 @@ export const STEP_MESSAGE_MAX = 300;
 /** The Bot API duties of the webhook, profile, commands and menu steps. Each one is safe to repeat. */
 export interface ActivationDuties {
   webhook(bot: BotRef): Promise<unknown>;
-  profile(bot: BotRef, profile: BotProfile): Promise<unknown>;
+  profile(bot: BotRef, profile: BotProfile): Promise<readonly SyncResult[]>;
   commands(bot: BotRef): Promise<unknown>;
   menu(bot: BotRef): Promise<unknown>;
 }
@@ -52,6 +54,11 @@ interface Run {
   version: number;
   steps: LeaseSteps;
 }
+
+type PhotoNote = LeaseSteps['photo'];
+
+/** The `photo` field of the steps, when the note says something. */
+const withPhoto = (photo: PhotoNote): Pick<LeaseSteps, 'photo'> => (photo === undefined ? {} : { photo });
 
 export function ownerOutside(userId: number | null): string {
   return `owner_outside: Telegram account ${userId ?? 'unknown'} may not own managed bots`;
@@ -94,7 +101,7 @@ export class Activation {
     if (!bot || !owner) return 'not_attached';
     const allowed = await this.allowed(lease.tenantId, owner.ownerUserId);
     const done = lease.steps.done.filter((s) => s !== 'token');
-    const steps: LeaseSteps = allowed ? { done, failed: null } : failedSteps('token', ownerOutside(owner.ownerUserId), done);
+    const steps: LeaseSteps = { ...(allowed ? { done, failed: null } : failedSteps('token', ownerOutside(owner.ownerUserId), done)), ...withPhoto(lease.steps.photo) };
     if (!(await this.deps.leases.saveSteps(lease.id, lease.version, steps))) return 'steps_moved';
     if (!allowed) return 'owner_outside';
     return { lease: { ...lease, botId: lease.botId }, bot, ownerUserId: owner.ownerUserId, version: lease.version + 1, steps };
@@ -106,11 +113,11 @@ export class Activation {
       if (before.done.includes(step)) continue;
       let next: LeaseSteps;
       try {
-        await this.perform(step, run);
-        next = { done: LEASE_STEPS.filter((s) => s === step || before.done.includes(s)), failed: null };
+        const photo = await this.perform(step, run);
+        next = { done: LEASE_STEPS.filter((s) => s === step || before.done.includes(s)), failed: null, ...withPhoto(photo === undefined ? before.photo : photo) };
       } catch (error) {
-        const message = scrubSecrets(error instanceof LaunchwrightError ? `${error.code}: ${messageOf(error)}` : messageOf(error)).slice(0, STEP_MESSAGE_MAX);
-        next = failedSteps(step, message, before.done);
+        const message = errorLine(error).slice(0, STEP_MESSAGE_MAX);
+        next = { ...failedSteps(step, message, before.done), ...withPhoto(before.photo) };
         this.deps.log?.warn('telegram.managed.step_failed', { leaseId: run.lease.id, botId: run.lease.botId, step, error: message });
       }
       if (!(await this.deps.leases.saveSteps(run.lease.id, run.version, next))) {
@@ -125,22 +132,56 @@ export class Activation {
     return run.steps;
   }
 
-  private async perform(step: LeaseStep, run: Run): Promise<void> {
+  /** Runs one step. The profile step gives its photo note; undefined leaves the note as it is. */
+  private async perform(step: LeaseStep, run: Run): Promise<PhotoNote> {
     const { duties } = this.deps;
-    if (step === 'token') return this.token(run);
-    if (step === 'webhook') return void (await duties.webhook(run.bot));
-    if (step === 'profile') return void (await duties.profile(run.bot, await this.profileOf(run.lease)));
-    if (step === 'commands') return void (await duties.commands(run.bot));
-    if (step === 'menu') return void (await duties.menu(run.bot));
-    if (step === 'link') return this.link(run);
-    return this.activate(run);
+    if (step === 'profile') return this.profile(run.lease, run.bot);
+    if (step === 'token') await this.token(run);
+    else if (step === 'webhook') await duties.webhook(run.bot);
+    else if (step === 'commands') await duties.commands(run.bot);
+    else if (step === 'menu') await duties.menu(run.bot);
+    else if (step === 'link') await this.link(run);
+    else await this.activate(run);
+    return undefined;
+  }
+
+  /** Writes the profile, and gives the photo note: the photo error, null for a photo written, undefined for no photo write. */
+  private async profile(lease: Lease & { botId: number }, bot: BotRef): Promise<PhotoNote> {
+    const results = await this.deps.duties.profile(bot, await this.profileOf(lease));
+    const photo = results.find((r) => r.scope === 'photo');
+    if (photo === undefined) return undefined;
+    if (photo.action !== 'failed') return null;
+    const message = (photo.error ?? 'unknown error').slice(0, STEP_MESSAGE_MAX);
+    this.deps.log?.warn('telegram.managed.photo_failed', { leaseId: lease.id, botId: lease.botId, error: message });
+    return { message };
+  }
+
+  /**
+   * Sets the profile of the bot of an active lease again, from the owner `profile` hook. False when
+   * the lease is not active.
+   */
+  async refreshProfile(leaseId: string): Promise<boolean> {
+    const lease = await this.deps.leases.get(leaseId);
+    if (lease?.state !== 'active' || lease.botId === null) return false;
+    const bot = await this.deps.registry.find(lease.botId);
+    if (!bot) return false;
+    const photo = await this.profile({ ...lease, botId: lease.botId }, bot);
+    if (photo !== undefined) await this.deps.leases.savePhoto(lease.id, photo);
+    return true;
   }
 
   private async profileOf(lease: Lease): Promise<BotProfile> {
     const own = await this.deps.hooks.owner(lease.ownerKind)?.profile?.(lease);
-    // The menu step sets the menu button; the profile step leaves it out.
+    // The menu step sets the menu button; the profile step leaves it out. A profile without a
+    // description sets an empty one, so the text of an earlier face or owner does not stay. The
+    // photo passes as the owner gives it: null removes it, undefined leaves it.
     const profile = own ?? this.deps.defaultProfile(lease);
-    return { name: profile.name, description: profile.description, shortDescription: profile.shortDescription };
+    return {
+      name: profile.name,
+      description: profile.description ?? '',
+      shortDescription: profile.shortDescription ?? '',
+      ...(own?.photo !== undefined ? { photo: own.photo } : {}),
+    };
   }
 
   /** Reads the token through the manager bot again, and stores it when it changed. */

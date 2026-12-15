@@ -20,15 +20,4 @@ export const AUDIENCE_CSS = `
 .lw-audience-geo { display: grid; grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr); gap: 24px; align-items: start; }
 @media (max-width: 1023px) { .lw-audience-geo { grid-template-columns: minmax(0, 1fr); } }
 .lw-audience-geo-list { display: grid; gap: 12px; }
-.lw-audience-map { position: relative; min-height: 200px; }
-.lw-audience-map svg { display: block; width: 100%; height: auto; }
-.lw-audience-map path { fill: var(--lw-color-on-surface-variant); stroke: var(--lw-color-surface-container-lowest); stroke-width: .5; transition: fill-opacity .15s; }
-.lw-audience-map path[data-on="true"] { fill: var(--lw-color-primary); }
-.lw-audience-map path[data-hovered="true"] { stroke: var(--lw-color-on-surface); stroke-width: 1; }
-.lw-audience-map circle { fill: var(--lw-color-primary); stroke: var(--lw-color-surface-container-lowest); stroke-width: .75; transition: fill-opacity .15s; }
-.lw-audience-map circle[data-hovered="true"] { stroke: var(--lw-color-on-surface); stroke-width: 1; }
-.lw-audience-map-tip { position: absolute; z-index: 10; display: grid; gap: 4px; min-width: 176px; padding: 8px 12px; border: 1px solid var(--lw-color-outline-variant); border-radius: var(--lw-radius-md); background: var(--lw-color-surface-container-lowest); box-shadow: 0 4px 12px color-mix(in srgb, var(--lw-color-shadow) 12%, transparent); pointer-events: none; font-size: 13px; }
-.lw-audience-map-tip-line { display: flex; gap: 8px; align-items: baseline; }
-.lw-audience-map-tip-line > span:first-child { flex: 1; }
-.lw-audience-map-tip-line > span:last-child { color: var(--lw-color-on-surface-variant); font-variant-numeric: tabular-nums; }
 `;

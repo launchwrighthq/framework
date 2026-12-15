@@ -1,22 +1,21 @@
 // The Mini App `initData` check. It is a pure function with no I/O and no dependency on the rest of
 // this module.
 //
-// The HMAC form (Telegram "Validating data received via the Mini App") runs in `verifyInitData` of
-// `@launchwrighthq/kernel/crypto`, the same check that `auth` calls. This file reads the fields and
-// keeps the `telegram.initdata.*` error codes.
-//
-// The signature form (third-party validation, no bot token): an Ed25519 signature (`signature`,
-// base64url) over `<bot id>:WebAppData\n` + every field except `hash` and `signature`, sorted, with
-// Telegram's public key.
-import { createHmac, createPublicKey, verify } from 'node:crypto';
+// Both forms, the HMAC form (Telegram "Validating data received via the Mini App") and the Ed25519
+// signature form (third-party validation), run in `@launchwrighthq/kernel/crypto`, the same checks
+// that `auth` calls. This file reads the fields and keeps the `telegram.initdata.*` error codes.
+import { createHmac } from 'node:crypto';
 import { LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
-import { verifyInitData as checkInitData, hmacHex, initDataCheckString } from '@launchwrighthq/kernel/crypto';
+import {
+  verifyInitData as checkInitData,
+  verifyInitDataSignature as checkInitDataSignature,
+  hmacHex,
+  initDataCheckString,
+  TELEGRAM_INIT_DATA_KEYS,
+} from '@launchwrighthq/kernel/crypto';
 
 /** Telegram's Ed25519 public keys for the signature form (hex). */
-export const TELEGRAM_INIT_DATA_KEYS = {
-  production: 'e7bf03a2fa4602af4580703d88dda5bb59f32ed8b02a56c187fe7d34caed242d',
-  test: '40055058a4ee38156a06562e52eece92a771bcd8346a8c4615cb7376eddf72ec',
-} as const;
+export { TELEGRAM_INIT_DATA_KEYS };
 
 export interface InitDataUser {
   id: number;
@@ -70,14 +69,6 @@ function initDataError(reason: InitDataReason, message: string): LaunchwrightErr
   return new LaunchwrightError(`telegram.initdata.${reason}`, message, { context: { reason } });
 }
 
-function parse(raw: string): URLSearchParams {
-  if (typeof raw !== 'string' || raw === '') throw initDataError('malformed', 'initData is empty.');
-  const params = new URLSearchParams(raw);
-  const keys = [...params.keys()];
-  if (new Set(keys).size !== keys.length) throw initDataError('malformed', 'initData repeats a field.');
-  return params;
-}
-
 function str(value: unknown): string {
   return typeof value === 'string' ? value : '';
 }
@@ -113,24 +104,6 @@ function userOf(raw: Record<string, unknown> | undefined): InitDataUser | undefi
 
 function nowOf(opts: InitDataOptions): number {
   return opts.now ?? Math.floor(systemClock.now() / 1000);
-}
-
-/** Checks `auth_date` of the signature form. The kernel checks it for the HMAC form. */
-function checkAuthDate(params: URLSearchParams, opts: InitDataOptions): number {
-  const authDate = Number(params.get('auth_date'));
-  if (!Number.isSafeInteger(authDate) || authDate <= 0) throw initDataError('malformed', 'initData has no valid auth_date.');
-  const now = nowOf(opts);
-  const maxAge = opts.maxAgeSec ?? DEFAULT_INIT_DATA_MAX_AGE_SEC;
-  const skew = opts.futureSkewSec ?? DEFAULT_INIT_DATA_FUTURE_SKEW_SEC;
-  if (authDate > now + skew) throw initDataError('future', `initData auth_date is ${authDate - now} s in the future (at most ${skew} s).`);
-  if (maxAge > 0 && now - authDate > maxAge) throw initDataError('expired', `initData is ${now - authDate} s old (at most ${maxAge} s).`);
-  return authDate;
-}
-
-function fieldsOf(params: URLSearchParams): Record<string, string> {
-  const fields: Record<string, string> = {};
-  for (const [k, v] of params.entries()) if (k !== 'hash' && k !== 'signature') fields[k] = v;
-  return fields;
 }
 
 /** Builds the result from the checked fields, `hash` and `signature` out. */
@@ -180,25 +153,24 @@ export function verifyInitData(raw: string, botToken: string, opts: InitDataOpti
   return payload(checked.fields, checked.authDate);
 }
 
-/** The DER prefix of an Ed25519 SubjectPublicKeyInfo: the raw 32-byte key follows it. */
-const ED25519_SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex');
-
 /**
- * Checks `initData` with Telegram's Ed25519 signature (third-party validation): no bot token, only
- * the bot id and Telegram's public key. Default key: production. Same errors as `verifyInitData`.
+ * Checks `initData` with Telegram's Ed25519 signature (third-party validation) through the kernel:
+ * no bot token, only the bot id and Telegram's public key. Default key: production. Same errors as
+ * `verifyInitData`, and `telegram.initdata.key` for a bad key.
  */
 export function verifyInitDataSignature(raw: string, botId: number, opts: InitDataOptions & { publicKey?: string } = {}): VerifiedInitData {
-  const params = parse(raw);
-  const signature = params.get('signature') ?? '';
-  if (!/^[A-Za-z0-9_-]{80,90}={0,2}$/.test(signature)) throw initDataError('malformed', 'initData has no signature.');
-  const keyHex = opts.publicKey ?? TELEGRAM_INIT_DATA_KEYS.production;
-  if (!/^[0-9a-f]{64}$/i.test(keyHex)) {
-    throw new LaunchwrightError('telegram.initdata.key', 'The Ed25519 public key must be 32 bytes as hex.', { context: { key: 'publicKey' } });
+  let checked: ReturnType<typeof checkInitDataSignature>;
+  try {
+    checked = checkInitDataSignature(raw, botId, {
+      nowMs: nowOf(opts) * 1000,
+      maxAgeSec: opts.maxAgeSec ?? DEFAULT_INIT_DATA_MAX_AGE_SEC,
+      futureSkewSec: opts.futureSkewSec ?? DEFAULT_INIT_DATA_FUTURE_SKEW_SEC,
+      ...(opts.publicKey !== undefined ? { publicKey: opts.publicKey } : {}),
+    });
+  } catch (cause) {
+    throw asTelegramError(cause);
   }
-  const key = createPublicKey({ key: Buffer.concat([ED25519_SPKI_PREFIX, Buffer.from(keyHex, 'hex')]), format: 'der', type: 'spki' });
-  const message = Buffer.from(`${botId}:WebAppData\n${initDataCheckString(params, ['hash', 'signature'])}`, 'utf8');
-  if (!verify(null, message, key, Buffer.from(signature, 'base64url'))) throw initDataError('signature', 'initData signature does not match.');
-  return payload(fieldsOf(params), checkAuthDate(params, opts));
+  return payload(checked.fields, checked.authDate);
 }
 
 /**

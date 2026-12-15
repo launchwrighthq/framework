@@ -10,13 +10,14 @@ import { CLOCK, LOGGER, messageOf, z } from '@launchwrighthq/kernel';
 import { granterOf, type PartnerOrg, partnerRow, type PartnerScope } from '../partner/services/kind.mts';
 import type { BotArt, PartnerRow } from '../schema.mts';
 import { botLinkUrls } from '../services/bot-links.mts';
+import { PARTNER_BRAND_ARTS } from '../services/bots-arts.mts';
 import { ART_PHOTO, ART_VIDEO, artPrefix } from '../services/bots-rules.mts';
 import { PARTNER_BOT_ART, PARTNER_BOT_LINKS, PARTNER_BOT_MANAGER, PARTNER_BOT_REVIEW, PARTNER_BOTS, PARTNER_BOTS_CONFIG } from '../services/bots-setup.mts';
-import { botFigures, leaseInfo, readersOf } from '../services/bots-views.mts';
+import { botFigures, botPeople, leaseInfo, readersOf } from '../services/bots-views.mts';
 import { partnerError } from '../services/errors.mts';
 import { rangeField, rangeWindow } from '../services/facts-range.mts';
 import { linkCounts } from '../services/links-counts.mts';
-import { priorWindow } from './overview-parts.mts';
+import { activeOf, priorWindow } from './overview-parts.mts';
 import { botSchema, editInput, faceOfInput, figuresSchema, leaseSchema, requestInput, usernameCheckSchema } from './bots-schema.mts';
 
 const twin = twinEndpoints<PartnerOrg>();
@@ -31,8 +32,9 @@ const listSchema = z.object({
   manager: z.boolean(),
 });
 
-/** An upload must be in storage at the size that the art names. */
+/** A brand art must be one of the product; an upload must be in storage at the size that the art names. */
 async function checkUpload(ctx: RequestContext, art: BotArt | null): Promise<void> {
+  if (art?.kind === 'brand' && !ctx.get(PARTNER_BRAND_ARTS).has(art.key)) throw partnerError(400, 'partners.bot.art', 'The product has no brand art of that key. Pick one from the list.', { key: art.key });
   if (art?.kind !== 'upload') return;
   const store = ctx.container.has(PARTNER_BOT_ART) ? ctx.get(PARTNER_BOT_ART) : undefined;
   const head = store === undefined ? null : await store.head(art.key);
@@ -129,6 +131,11 @@ const pageSchema = z.object({
   readers: z.number().int(),
   links: z.array(z.object({ id: z.string(), code: z.number().int(), name: z.string(), isDefault: z.boolean(), archived: z.boolean(), urls: z.array(z.object({ kind: z.string(), url: z.string() })), opens: z.number().int(), newUsers: z.number().int(), revenueMinor: z.number().int() })),
   currency: z.string(),
+  /** New and returning users of the links of the bot per UTC day of the range. */
+  usersPerDay: z.array(z.object({ day: z.string(), new: z.number().int(), returning: z.number().int() })),
+  /** People of the links of the bot in the range who paid first, and who started their first content. */
+  paying: z.number().int(),
+  playedFirst: z.number().int(),
   /** The lease of the bot, for an operator only. */
   lease: leaseSchema.nullable(),
 });
@@ -146,12 +153,15 @@ export const getBot = twin({
     const window = rangeWindow(input.range, now);
     const prior = priorWindow(window, now);
     const botLinks = await ctx.get(PARTNER_BOT_LINKS).linksOf(bot);
-    const [view, figures, before, readers, counts] = await Promise.all([
+    const ids = botLinks.map((l) => l.id);
+    const [view, figures, before, readers, counts, days, people] = await Promise.all([
       oneView(ctx, scope, partner, bot.id),
       botFigures(db, [bot.id], window),
       prior === null ? Promise.resolve(undefined) : botFigures(db, [bot.id], prior),
       readersOf(db, bot.id),
       linkCounts(db, partner, botLinks, window),
+      activeOf(db, { partner, window, linkIds: ids }),
+      botPeople(db, partner.id, ids, window),
     ]);
     const live = bot.state === 'active' ? bot.username : null;
     const links = botLinks.map((l) => {
@@ -161,7 +171,8 @@ export const getBot = twin({
     const empty = { starts: 0, blocked: 0, opens: 0, registered: 0 };
     const lease = scope.operatorView ? await leaseInfo(ctx.container.has(PARTNER_BOT_MANAGER) ? ctx.get(PARTNER_BOT_MANAGER) : undefined, bot) : null;
     const priorFigures = before === undefined ? undefined : (before.get(bot.id) ?? empty);
-    return { bot: view, figures: figures.get(bot.id) ?? empty, ...(priorFigures !== undefined ? { prior: priorFigures } : {}), readers, links, currency: partner.currency, lease };
+    const usersPerDay = days.map((d) => ({ day: d.day, new: d.new, returning: d.returning }));
+    return { bot: view, figures: figures.get(bot.id) ?? empty, ...(priorFigures !== undefined ? { prior: priorFigures } : {}), readers, links, currency: partner.currency, usersPerDay, ...people, lease };
   },
 });
 
@@ -227,6 +238,15 @@ export const uploadBotArt = twin({
   },
 });
 
+export const listBrandArts = twin({
+  id: 'bots.brand_arts',
+  summary: 'The brand arts of the product that a bot may take as its welcome art',
+  output: z.object({ rows: z.array(z.object({ key: z.string(), title: z.string(), imageUrl: z.string() })) }),
+  handle({ ctx }) {
+    return { rows: ctx.get(PARTNER_BRAND_ARTS).list() };
+  },
+});
+
 const termsSchema = z.object({ enabled: z.boolean(), maxBots: z.number().int().nullable(), defaultMax: z.number().int() });
 
 export const getBotTerms = twin({
@@ -260,6 +280,7 @@ export function mountBotTwins(t: TwinBuilder): void {
   t.mountTwin('/bots', requestBot, write);
   t.mountTwin('/bots/username', checkBotUsername, write);
   t.mountTwin('/bots/art', uploadBotArt, write);
+  t.mountTwin('/bots/brand-arts', listBrandArts, read);
   t.mountTwin('/bots/terms', getBotTerms, { leaf: 'links.read', operator: 'partners.read' });
   t.mountTwin('/bots/terms', putBotTerms, { leaf: 'links.write', operator: 'partners.write' });
   t.mountTwin('/bots/:id', getBot, read);

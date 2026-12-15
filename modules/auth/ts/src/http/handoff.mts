@@ -3,7 +3,7 @@
 import { TENANT_SCOPE } from '@launchwrighthq/db';
 import type { HandlerArgs, HttpError, RequestContext } from '@launchwrighthq/http';
 import { CLOCK, z } from '@launchwrighthq/kernel';
-import { TelegramInitDataMethod } from '../drivers/method/telegram-initdata.mts';
+import { initDataBotId, TelegramInitDataMethod } from '../drivers/method/telegram-initdata.mts';
 import type { FirstTouch } from '../schema/index.mts';
 import { DEFAULT_AUDIENCE, routeAudience } from '../services/audiences.mts';
 import { withCookies } from '../services/cookies.mts';
@@ -114,6 +114,7 @@ const touchInput = z
     clickId: z.string().max(200).optional(),
     landing: z.string().max(500).optional(),
     initData: z.string().min(1).max(8192).optional(),
+    bot: initDataBotId.optional(),
   })
   .strict();
 
@@ -135,14 +136,14 @@ function pathUnder(value: string | null | undefined, origin: string): string | u
 /**
  * The first touch of a touch request. The server takes `userAgent` from the request header, and
  * `landing` from a same-origin `Referer` (else the `landing` path of the body). `startParam` comes
- * only from a Mini App `initData` that the `telegram-initdata` method checks.
+ * only from a Mini App `initData` that the `telegram-initdata` method checks, for the bot `bot`.
  */
-function firstTouchOf(ctx: RequestContext, body: z.infer<typeof touchInput>): FirstTouch {
-  const { landing, initData, ...touch } = body;
+async function firstTouchOf(ctx: RequestContext, tenantId: string, body: z.infer<typeof touchInput>): Promise<FirstTouch> {
+  const { landing, initData, bot, ...touch } = body;
   const origin = ctx.get(AUTH).config.baseUrl?.replace(/\/+$/, '') ?? ctx.url.origin;
   const path = pathUnder(ctx.req.headers.get('referer'), origin) ?? pathUnder(landing, origin);
   const userAgent = ctx.req.headers.get('user-agent')?.trim().slice(0, MAX_USER_AGENT);
-  const startParam = initData === undefined ? '' : initDataMethod(ctx).startParamOf(initData, ctx.get(CLOCK).date());
+  const startParam = initData === undefined ? '' : (await initDataMethod(ctx).check(initData, { tenantId, bot, now: ctx.get(CLOCK).date() })).startParam;
   const fields: FirstTouch = touch as FirstTouch;
   return {
     ...fields,
@@ -160,16 +161,17 @@ function initDataMethod(ctx: RequestContext): TelegramInitDataMethod {
 }
 
 /**
- * `POST /auth/visitor` `{ surface?, channel?, utm?, referrer?, clickId?, landing?, initData? }`:
+ * `POST /auth/visitor` `{ surface?, channel?, utm?, referrer?, clickId?, landing?, initData?, bot? }`:
  * reads or mints the visitor cookie and writes the visitor row. The first touch counts once, with
  * the user agent and landing path of the request and the start parameter of a Mini App `initData`.
  * Gives `{ visitorId }`.
  */
 export async function touchVisitor({ ctx, input }: HandlerArgs): Promise<Response> {
-  const touch = firstTouchOf(ctx, parseInput(touchInput, input ?? {}));
+  const tenantId = ctx.get(TENANT_SCOPE).tenantId;
+  const touch = await firstTouchOf(ctx, tenantId, parseInput(touchInput, input ?? {}));
   const visitors = ctx.get(VISITORS);
   const cookie = visitors.ensure(ctx.req);
-  const visitor = await visitors.touch(ctx.get(TENANT_SCOPE).tenantId, cookie.value, touch);
+  const visitor = await visitors.touch(tenantId, cookie.value, touch);
   return withCookies(Response.json({ visitorId: visitor.id, attached: visitor.userId !== null }), cookie.setCookie === undefined ? [] : [cookie.setCookie]);
 }
 

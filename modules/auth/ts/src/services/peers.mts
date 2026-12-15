@@ -89,8 +89,15 @@ export interface PeerInitDataUser {
   languageCode: string;
 }
 
-/** The member of `@launchwrighthq/telegram/miniapp` that auth calls. */
+/** `MiniAppBotResolver` of `telegram/miniapp`: the bots of the active leases of managed bots. */
+export interface PeerMiniAppBots {
+  allows(tenantId: string, botId: number): Promise<boolean>;
+}
+
+/** The members of `@launchwrighthq/telegram/miniapp` that auth calls. */
 export interface TelegramMiniAppPeer {
+  /** Bound by `telegram` with `telegram.managed.enabled`. */
+  readonly MINIAPP_BOTS?: Token<PeerMiniAppBots>;
   verifyInitData(
     raw: string,
     botToken: string,

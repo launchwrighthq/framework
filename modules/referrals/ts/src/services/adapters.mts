@@ -1,6 +1,7 @@
 // The capture adapters of the framework. Each one reads a referral from one kind of arrival:
-// - web: `?ref=<token>[&c=<click>]`; `ref` may also be `c<code>__<token>`.
-// - telegram: the start payload `c<code>__<token>[__c_<click>]`, or `<token>[__c_<click>]`.
+// - web: `?ref=<token>[&c=<click>][&landing=<id>&variant=<v>]`; `ref` may also be `c<code>__<token>`.
+// - telegram: the start payload `c<code>__<token>[__l_<id><v>][__c_<click>]`, or `<token>[...]`.
+//   The landing group is the landing id as 32 hex digits and the variant letter.
 // - bot: the text `/start <payload>` with the telegram payload.
 // - landing: the fields that a landing page sends with its visit.
 // A token that is not the shape of `referrals.link.prefix` reads as no referral.
@@ -50,11 +51,23 @@ const SHORT_TEXT = /^[A-Za-z0-9._-]{1,64}$/;
 /** The base of a web arrival given as a path, such as `/?ref=...`. */
 const BASE = 'https://arrival.invalid';
 
-/** The params of a web arrival: the query keys other than `ref` and `c`, at most 20, each value at most 200 characters. */
+/** The query keys that a web arrival reads itself, so no link parameter takes their name. */
+const WEB_KEYS = new Set(['ref', 'c', 'landing', 'variant']);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const VARIANT = /^[a-z]$/;
+const LANDING_GROUP = `${SEPARATOR}l_`;
+const LANDING_VALUE = /^([0-9a-f]{8})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{12})([a-z])$/;
+
+/** The landing and the variant of an arrival, when both have their shape. */
+function landingOf(landingId: string | null, variant: string | null): { landingId: string; variant: string } | Record<string, never> {
+  return landingId !== null && variant !== null && UUID.test(landingId) && VARIANT.test(variant) ? { landingId, variant } : {};
+}
+
+/** The params of a web arrival: the query keys that the adapter does not read, at most 20, each value at most 200 characters. */
 function webParams(query: URLSearchParams): Record<string, string> | undefined {
   const out: Record<string, string> = {};
   for (const [name, value] of query) {
-    if (name === 'ref' || name === 'c' || !PARAM_NAME.test(name) || value === '' || value.length > PARAM_VALUE_MAX || name in out) continue;
+    if (WEB_KEYS.has(name) || !PARAM_NAME.test(name) || value === '' || value.length > PARAM_VALUE_MAX || name in out) continue;
     out[name] = value;
     if (Object.keys(out).length === PARAMS_MAX) break;
   }
@@ -69,15 +82,23 @@ function splitCode(value: string, token: RegExp): { token: string; code?: number
   return { token: second, code: Number(first.slice(1)) };
 }
 
+/** The landing group `l_<32 hex><variant>` of a start payload as the landing id and the variant, or none. */
+function landingGroup(value: string | undefined): { landingId: string; variant: string } | Record<string, never> {
+  const m = value === undefined ? null : LANDING_VALUE.exec(value);
+  return m === null ? {} : { landingId: `${m[1]}-${m[2]}-${m[3]}-${m[4]}-${m[5]}`, variant: m[6] as string };
+}
+
 /** Reads a start payload: the click group `c_<click>` takes the rest of the payload unsplit. */
 export function parseStartPayload(payload: string, prefix: string): ArrivalReferral | null {
   const token = tokenPattern(prefix);
   const at = payload.indexOf(`${SEPARATOR}c_`);
-  const head = at < 0 ? payload : payload.slice(0, at);
+  const grouped = at < 0 ? payload : payload.slice(0, at);
   const click = at < 0 ? undefined : payload.slice(at + SEPARATOR.length + 2);
+  const l = grouped.indexOf(LANDING_GROUP);
+  const head = l < 0 ? grouped : grouped.slice(0, l);
   const found = splitCode(head, token);
   if (found === null) return null;
-  return { ...found, ...(click !== undefined && CLICK.test(click) ? { clickId: click } : {}) };
+  return { ...found, ...landingGroup(l < 0 ? undefined : grouped.slice(l + LANDING_GROUP.length)), ...(click !== undefined && CLICK.test(click) ? { clickId: click } : {}) };
 }
 
 const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
@@ -95,7 +116,8 @@ export function webAdapter(prefix: string): CaptureAdapter {
       if (found === null) return null;
       const click = url.searchParams.get('c') ?? '';
       const params = webParams(url.searchParams);
-      return { ...found, ...(CLICK.test(click) ? { clickId: click } : {}), ...(params !== undefined ? { params } : {}) };
+      const landing = landingOf(url.searchParams.get('landing'), url.searchParams.get('variant'));
+      return { ...found, ...landing, ...(CLICK.test(click) ? { clickId: click } : {}), ...(params !== undefined ? { params } : {}) };
     },
   };
 }

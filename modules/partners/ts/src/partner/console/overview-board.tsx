@@ -5,10 +5,10 @@
 // default. The operator sees the default layout, read only.
 import { type ConsoleRange, usePreference, type WidgetFilter, WidgetFrame, type WidgetProps, widgetChoice } from '@launchwrighthq/console/react';
 import { Alert, Button, Input, Select, Sheet } from '@launchwrighthq/ui/react';
-import { type ReactNode, useContext, useState } from 'react';
+import { type ReactNode, useContext, useMemo, useState } from 'react';
 import { useCampaignOptions } from './campaign-widgets.tsx';
 import { useLinks } from './grid-filters.tsx';
-import { BOARD_MAX, DEFAULT_LAYOUT, PARTNER_WIDGETS, type PartnerWidget, PartnerWidgetsContext, type WidgetSize, withLinkFilter } from './overview-catalogue.tsx';
+import { BOARD_MAX, DEFAULT_LAYOUT, type PartnerWidget, PartnerWidgetsContext, partnerWidgets, type WidgetSize, withLinkFilter } from './overview-catalogue.tsx';
 import { usePartnerScope } from './scope.tsx';
 
 export const LAYOUT_KEY = 'partner.dashboard';
@@ -39,11 +39,8 @@ function useAvailable(): PartnerWidget[] {
   const product = useContext(PartnerWidgetsContext);
   const options: WidgetFilter['options'] = useLinks().map((l) => ({ value: l.id, label: `${l.name} (c${l.code})` }));
   const campaigns = useCampaignOptions();
-  const byId = new Map<string, PartnerWidget>();
-  for (const w of [...PARTNER_WIDGETS, ...product]) {
-    if (w.leaves.every(scope.canRead) && (w.feature === undefined || scope.hasFeature(w.feature))) byId.set(w.def.id, withLinkFilter(w, options, campaigns));
-  }
-  return [...byId.values()];
+  const all = useMemo(() => partnerWidgets(product), [product]);
+  return all.filter((w) => w.leaves.every(scope.canRead) && (w.feature === undefined || scope.hasFeature(w.feature))).map((w) => withLinkFilter(w, options, campaigns));
 }
 
 const defaults = (available: readonly PartnerWidget[]): BoardItem[] =>

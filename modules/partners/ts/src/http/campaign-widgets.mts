@@ -43,15 +43,15 @@ export interface CampaignWidgetQuery {
   range: Range;
   /** The picked campaign of the Campaign widget. */
   campaign?: string | undefined;
-  /** The link of the bot or link filter: only the campaigns that hold it count. */
-  linkId: string | null;
+  /** The links of the bot or link filter: only the campaigns that hold one of them count. Null: every campaign. */
+  linkIds: readonly string[] | null;
 }
 
-const holds = (v: CampaignView, linkId: string | null): boolean => linkId === null || v.links.some((l) => l.id === linkId);
+const holds = (v: CampaignView, linkIds: readonly string[] | null): boolean => linkIds === null || v.links.some((l) => linkIds.includes(l.id));
 
 async function liveCampaigns(ctx: RequestContext, scope: PartnerScope, partner: PartnerRow, q: CampaignWidgetQuery) {
   const rows = (await campaignRows(ctx, partner.id, { archived: false })).filter((c) => c.endsOn === null || c.endsOn >= utcDay(ctx.get(CLOCK).date()));
-  const views = (await viewsOf(ctx, partner, rows, q.range)).views.filter((v) => holds(v, q.linkId));
+  const views = (await viewsOf(ctx, partner, rows, q.range)).views.filter((v) => holds(v, q.linkIds));
   const reader = { operator: scope.operatorView };
   return { live: views.length, range: figuresFor(totalsOf(views, (v) => v.range), reader), prior: q.range === 'all' ? null : figuresFor(totalsOf(views, (v) => v.prior), reader) };
 }

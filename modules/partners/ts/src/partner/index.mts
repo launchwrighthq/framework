@@ -20,6 +20,7 @@ import { mountLinkPageTwins } from '../http/link-page.mts';
 import { mountLinkTwins } from '../http/links.mts';
 import { mountOverviewTwins } from '../http/overview.mts';
 import { mountPaymentTwins } from '../http/payments.mts';
+import { mountRealtimeTwins } from '../http/realtime.mts';
 import { withdrawPartnerRequest } from '../http/requests.mts';
 import { getSettlements, quoteSettlement, requestSettlement } from '../http/settlements.mts';
 import { mountTagTwins } from '../http/tags.mts';
@@ -68,6 +69,7 @@ export function partnerConsoleRoutes(app: App): ModuleRouteTable[] {
     t.mountTwin('/members/:id', updateMember, { leaf: 'members.write', operator: 'partners.write' });
     t.mountTwin('/members/:id', removeMember, { leaf: 'members.write', operator: 'partners.write' });
     mountOverviewTwins(t);
+    mountRealtimeTwins(t);
     mountLinkTwins(t);
     mountLinkPageTwins(t);
     mountBuilderTwins(t);

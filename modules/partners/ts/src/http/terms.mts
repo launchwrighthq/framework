@@ -1,7 +1,9 @@
 // The operator endpoints of the Terms tab: the terms in force, their versions and the rails, a
-// change of the model, the share, the CPA rule, the days, the hold, the minimum, the goal prices and
-// the campaigns and broadcasts switches with the daily cap of broadcasts, and the fact kinds that the integrations of the partner may send. The wallet
-// has its own endpoint, under `partners.settlement`.
+// change of the model, the share, the CPA rule, the days, the hold, the minimum, the goal prices,
+// the campaigns and broadcasts switches with the daily cap of broadcasts, the offers switch with its
+// caps, and the fact kinds that the integrations of the partner may send. The wallet
+// has its own endpoint, under `partners.settlement`. The landing access (the doors of the landing
+// links and the templates of the builder) rides on the same card.
 import { endpoint, rbacActor } from '@launchwrighthq/api';
 import { AUDIT } from '@launchwrighthq/audit';
 import { CACHE } from '@launchwrighthq/cache';
@@ -9,11 +11,14 @@ import { stampTwinScope } from '@launchwrighthq/console';
 import { DB } from '@launchwrighthq/db';
 import type { RequestContext } from '@launchwrighthq/http';
 import { CLOCK, z } from '@launchwrighthq/kernel';
-import { CPA_RULES, type PartnerRow, PAYOUT_MODELS } from '../schema.mts';
+import { CPA_RULES, LANDING_DOORS, type PartnerRow, PAYOUT_MODELS } from '../schema.mts';
 import { BROADCASTS_PER_DAY_MAX, setBroadcastTerms } from '../services/broadcasts-terms.mts';
 import { partnerError } from '../services/errors.mts';
 import { goalNumberOf } from '../services/facts-kinds.mts';
-import { FACT_KINDS } from '../services/registries-tokens.mts';
+import { landingAccessOf, setLandingAccess } from '../services/landing-access.mts';
+import { OFFERS_LIFETIME_MAX, OFFERS_PER_DAY_MAX, offerTermsOf, setOfferTerms } from '../services/offers-terms.mts';
+import { LANDING_TEMPLATES } from '../services/templates.mts';
+import { FACT_KINDS, PARTNER_OFFERS } from '../services/registries-tokens.mts';
 import { PARTNER_KIND } from '../services/partners.mts';
 import { PARTNER_RAILS, PARTNER_TERMS } from '../services/payouts-setup.mts';
 import type { PartnerTerms, TermsVersion } from '../services/terms.mts';
@@ -47,6 +52,16 @@ export const termsCardSchema = z.object({
   switches: z.object({ campaigns: z.boolean(), broadcasts: z.boolean() }),
   /** The broadcast requests of the partner per UTC day. Null: the default of config `partners.broadcasts.perDay`. */
   broadcastsPerDay: z.number().int().nullable(),
+  /** The offers switch and caps of the partner (null: no cap), with the offers given ever and in the last 24 hours. */
+  offers: z.object({ on: z.boolean(), lifetime: z.number().int().nullable(), perDay: z.number().int().nullable(), given: z.object({ lifetime: z.number().int(), lastDay: z.number().int() }) }),
+  /** The doors of the landing links and the builder templates of the partner (null: every template), with the choices of the app. */
+  landing: z
+    .object({
+      doors: z.array(z.enum(LANDING_DOORS)),
+      templates: z.array(z.string()).nullable(),
+      choices: z.object({ doors: z.array(z.enum(LANDING_DOORS)), templates: z.array(z.object({ name: z.string(), label: z.string() })) }),
+    })
+    .optional(),
 });
 export type TermsCardView = z.infer<typeof termsCardSchema>;
 
@@ -81,7 +96,7 @@ const termKinds = (ctx: RequestContext): Array<{ name: string; label: string }> 
 export async function termsCard(ctx: RequestContext, slug: string): Promise<TermsCardView> {
   const p = await partnerOf(ctx, slug);
   const terms = ctx.get(PARTNER_TERMS);
-  const [current, versions] = await Promise.all([terms.current(p), terms.history(p.id, VERSIONS_SHOWN)]);
+  const [current, versions, access, given] = await Promise.all([terms.current(p), terms.history(p.id, VERSIONS_SHOWN), landingAccessOf(ctx.get(DB), p.id), ctx.get(PARTNER_OFFERS).given(p.id)]);
   return {
     terms: termsView(current),
     versions: versions.map(versionView),
@@ -92,7 +107,18 @@ export async function termsCard(ctx: RequestContext, slug: string): Promise<Term
     factKinds: { kinds: termKinds(ctx), allowed: p.factKinds },
     switches: { campaigns: p.campaignsEnabled, broadcasts: p.broadcastsEnabled },
     broadcastsPerDay: p.broadcastsPerDay,
+    offers: { ...offerTermsOf(p), given },
+    landing: { ...access, choices: { doors: [...LANDING_DOORS], templates: templateChoices(ctx) } },
   };
+}
+
+/** The landing templates of the app, empty without the landings part. */
+function templateChoices(ctx: RequestContext): Array<{ name: string; label: string }> {
+  if (!ctx.container.has(LANDING_TEMPLATES)) return [];
+  return ctx
+    .get(LANDING_TEMPLATES)
+    .list()
+    .map((t) => ({ name: t.name, label: t.label }));
 }
 
 const slugInput = z.object({ slug: z.string().min(1).max(64) });
@@ -125,12 +151,21 @@ export const putTerms = endpoint({
     broadcasts: z.boolean().optional(),
     /** The broadcast requests per UTC day; null gives the default back, 0 stops requests. */
     broadcastsPerDay: z.number().int().min(0).max(BROADCASTS_PER_DAY_MAX).nullable().optional(),
+    /** The offers switch: off, the links of the partner give no offer. */
+    offers: z.boolean().optional(),
+    /** The most offers that the links of the partner give, ever and in any 24 hours; null takes the cap away. */
+    offersMax: z.number().int().min(1).max(OFFERS_LIFETIME_MAX).nullable().optional(),
+    offersPerDay: z.number().int().min(1).max(OFFERS_PER_DAY_MAX).nullable().optional(),
+    /** The doors that the landing links of the partner may open: 1 to 3 of `web`, `pwa`, `telegram`. */
+    landingDoors: z.array(z.enum(LANDING_DOORS)).min(1).max(3).optional(),
+    /** The templates that the builder of the partner may take; null gives every template back. */
+    landingTemplates: z.array(z.string().min(1).max(40)).max(50).nullable().optional(),
     reason: z.string().trim().max(500).optional(),
   }),
   output: termsCardSchema,
   permission: 'partners.write',
   async handle({ input, ctx }) {
-    const { slug, reason, campaigns, broadcasts, broadcastsPerDay, ...fields } = input;
+    const { slug, reason, campaigns, broadcasts, broadcastsPerDay, offers, offersMax, offersPerDay, landingDoors, landingTemplates, ...fields } = input;
     const patch = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined));
     const partner = await partnerOf(ctx, slug);
     const why = reason ? { reason } : {};
@@ -140,6 +175,17 @@ export const putTerms = endpoint({
       const stamp = (id: string) => stampTwinScope(ctx.get(CACHE), PARTNER_KIND, id, ctx.get(CLOCK).now());
       const patch = { ...(broadcasts !== undefined ? { on: broadcasts } : {}), ...(broadcastsPerDay !== undefined ? { perDay: broadcastsPerDay } : {}), ...why };
       await setBroadcastTerms(ctx.get(DB), { audit: () => ctx.get(AUDIT), stamp }, partner, patch, rbacActor(ctx));
+    }
+    if (offers !== undefined || offersMax !== undefined || offersPerDay !== undefined) {
+      const stamp = (id: string) => stampTwinScope(ctx.get(CACHE), PARTNER_KIND, id, ctx.get(CLOCK).now());
+      const change = { ...(offers !== undefined ? { on: offers } : {}), ...(offersMax !== undefined ? { lifetime: offersMax } : {}), ...(offersPerDay !== undefined ? { perDay: offersPerDay } : {}), ...why };
+      await setOfferTerms(ctx.get(DB), { audit: () => ctx.get(AUDIT), stamp }, partner, change, rbacActor(ctx));
+    }
+    if (landingDoors !== undefined || landingTemplates !== undefined) {
+      const change = { ...(landingDoors !== undefined ? { doors: landingDoors } : {}), ...(landingTemplates !== undefined ? { templates: landingTemplates } : {}), ...why };
+      const clock = ctx.get(CLOCK);
+      const changed = await setLandingAccess(ctx.get(DB), ctx.get(AUDIT), partner, change, templateChoices(ctx).map((t) => t.name), rbacActor(ctx), clock.date());
+      if (changed) await stampTwinScope(ctx.get(CACHE), PARTNER_KIND, partner.id, clock.now());
     }
     return termsCard(ctx, slug);
   },

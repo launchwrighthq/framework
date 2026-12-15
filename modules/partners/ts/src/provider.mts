@@ -28,6 +28,8 @@ import { PARTNER_TAGS } from './services/integrations-tokens.mts';
 import { MemberService } from './services/members.mts';
 import { PARTNER_KIND, PartnerService } from './services/partners.mts';
 import { PARTNER_LEDGER, registerMoney } from './services/payouts-setup.mts';
+import { REALTIME_PRESENCE, registerRealtime } from './services/realtime-provider.mts';
+import type { RealtimePresence } from './services/realtime.mts';
 import { registerPartnerSource } from './services/registries-audience.mts';
 import { bootGrowth, registerGrowth } from './services/registries-provider.mts';
 import { FACT_HOOKS, GOAL_EVALUATOR } from './services/registries-tokens.mts';
@@ -39,6 +41,7 @@ const cfgOf = (app: Container): PartnersConfig => app.get(CONFIG).section<Partne
 const releases = new WeakMap<App, Array<() => void>>();
 const AUDIENCE_PEER = '@launchwrighthq/audience';
 const PAYMENTS_PEER = '@launchwrighthq/payments';
+const ANALYTICS_PEER = '@launchwrighthq/analytics';
 
 /** The members of `@launchwrighthq/audience` that `partners` reads. */
 interface AudiencePeer {
@@ -48,6 +51,18 @@ interface AudiencePeer {
 /** The member of `@launchwrighthq/payments` that `partners` reads: the dated rates of `FX`. */
 interface PaymentsPeer {
   readonly FX: Token<CampaignRates>;
+}
+
+/** The member of `@launchwrighthq/analytics` that `partners` reads: the presence of the Realtime page. */
+interface AnalyticsPeer {
+  readonly ANALYTICS: Token<{ readonly presence: RealtimePresence }>;
+}
+
+/** Binds `REALTIME_PRESENCE` to the presence of `analytics` when that module is installed and no provider bound one. */
+async function bindPresence(app: App): Promise<void> {
+  if (app.has(REALTIME_PRESENCE)) return;
+  const analytics = await optionalPeer<AnalyticsPeer>(ANALYTICS_PEER, () => import(/* @vite-ignore */ ANALYTICS_PEER));
+  if (analytics !== undefined && app.has(analytics.ANALYTICS)) app.instance(REALTIME_PRESENCE, app.get(analytics.ANALYTICS).presence);
 }
 
 /** Marks a write to a partner, so the next twin read of it misses the cache. */
@@ -164,6 +179,7 @@ export const partnersProvider = provider({
     registerBots(app, { queue: () => app.get(APPROVALS) as RequestQueue, config: cfg.bots });
     registerPartnerBroadcasts(app, { perDay: cfg.broadcasts.perDay });
     registerLandings(app);
+    registerRealtime(app);
     registerBuilder(app, { landings: (c) => c.get(PARTNER_LANDINGS) });
     if (cfg.domains !== undefined) registerDomains(app, cfg.domains, cfg.host);
     app.get(FACT_HOOKS).register(cpaHook(() => app.get(PARTNER_LEDGER)));
@@ -177,6 +193,7 @@ export const partnersProvider = provider({
     const domains = cfgOf(app).domains;
     if (domains !== undefined) bootDomains(app, domains);
     await bindRates(app);
+    await bindPresence(app);
     const audience = await optionalPeer<AudiencePeer>(AUDIENCE_PEER, () => import(/* @vite-ignore */ AUDIENCE_PEER));
     if (audience !== undefined && app.has(audience.AUDIENCE_SOURCES)) registerPartnerSource(app.get(audience.AUDIENCE_SOURCES));
     releases.set(app, held);

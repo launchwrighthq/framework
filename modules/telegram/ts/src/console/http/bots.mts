@@ -53,7 +53,7 @@ export const botDetailSchema = botSchema.extend({
 });
 export type BotDetailView = z.infer<typeof botDetailSchema>;
 
-export const syncResultSchema = z.object({ scope: z.string(), language: z.string(), action: z.enum(['set', 'deleted', 'unchanged']) });
+export const syncResultSchema = z.object({ scope: z.string(), language: z.string(), action: z.enum(['set', 'deleted', 'unchanged', 'failed']), error: z.string().optional() });
 
 export function botView(bot: RegisteredBot): BotView {
   return { id: bot.id, name: bot.name, username: bot.username ?? null, kind: bot.kind, transport: bot.transport, source: bot.source, state: bot.active ? 'active' : 'disabled' };
@@ -202,7 +202,7 @@ export const syncBotMenu = endpoint({
       if (profile && Object.keys(profile).length > 0) out.push(...(await ctx.get(TELEGRAM_PROFILE).sync(bot, profile, { force: input.force })));
       return out;
     });
-    return { results: results.map((r) => ({ scope: r.scope, language: r.language, action: r.action })) };
+    return { results: results.map((r) => ({ scope: r.scope, language: r.language, action: r.action, ...(r.error !== undefined ? { error: r.error } : {}) })) };
   },
 });
 

@@ -36,8 +36,8 @@ sources:
   - modules/analytics/ts/src/solid/index.mts
   - modules/analytics/ts/src/testing/contract.mts
 synced:
-  commit: 9f0160f6a
-  hash: sha256:50844946db1c60a2069f9e65cd48dafad3ee977d189e9a979ef17cd060ed6679
+  commit: 4fac7aa2b
+  hash: sha256:f4a49a1bebd7d81e730b3be3939ae8684643da0ff8b501e85e827a8d6ed1ac02
 ---
 
 # Analytics
@@ -284,7 +284,15 @@ const online = await analytics.presence.count(tenantId);
 ```
 
 A beat lasts `presence.slotMs` (60 seconds) unless you pass `ttlMs`, and it never lasts longer than
-`presence.maxTtlMs` (5 minutes). A counter adds to one window of each length in `counters.windows`.
+`presence.maxTtlMs` (5 minutes). `presence.slots(tenantId, since)` gives the actor ids of each slot
+from the slot of `since` to now, oldest first. It reads back `presence.historyMs` (30 minutes) at
+most, so a chart of the listeners per minute needs no event table:
+
+```ts
+const minutes = await analytics.presence.slots(tenantId, new Date(Date.now() - 30 * 60_000));
+```
+
+A counter adds to one window of each length in `counters.windows`.
 `incr` gives the new count per window. `get` reads one window, and `series` reads the last windows:
 
 ```ts
