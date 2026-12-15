@@ -4,8 +4,8 @@ import { HttpError } from '@launchwrighthq/http';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import * as miniapp from '@launchwrighthq/telegram/miniapp';
 import { describe, expect, it } from 'vitest';
-import { TelegramInitDataMethod, verifyInitData } from '../../../../src/index.mts';
-import { testMethodContext } from '../../../../src/testing/index.mts';
+import { TelegramInitDataMethod, verifyInitData, verifySignedInitData } from '../../../../src/index.mts';
+import { initDataKeyPair, signInitDataForBot, testMethodContext } from '../../../../src/testing/index.mts';
 
 const BOT = '123456:AAE-test-bot-token-abcdefghij';
 const OTHER_BOT = '654321:AAE-other-bot-token-abcdefghij';
@@ -68,5 +68,16 @@ describe('initData: auth and telegram call the kernel check', () => {
       (e: unknown) => e,
     );
     expect(err).toMatchObject({ status: 401, code: 'auth.credentials.invalid', cause: { code: 'kernel.initdata.signature' } });
+  });
+});
+
+describe('initData signature form: auth and telegram', () => {
+  it('both take one launch signed for a bot and refuse it for another bot', () => {
+    const keys = initDataKeyPair();
+    const raw = signInitDataForBot({ auth_date: String(NOW), user, start_param: 'ref-7' }, 777000, keys.privateKey);
+    const fromAuth = verifySignedInitData(raw, 777000, { signatureKey: keys.publicHex, maxAgeSeconds: 86_400, futureSkewSeconds: 60 }, NOW);
+    const fromTelegram = miniapp.verifyInitDataSignature(raw, 777000, { publicKey: keys.publicHex, now: NOW });
+    expect(fromTelegram).toMatchObject({ user: fromAuth.user, authDate: NOW, startParam: 'ref-7' });
+    expect(() => miniapp.verifyInitDataSignature(raw, 777001, { publicKey: keys.publicHex, now: NOW })).toThrow(LaunchwrightError);
   });
 });
