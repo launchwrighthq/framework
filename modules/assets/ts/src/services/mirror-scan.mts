@@ -1,0 +1,100 @@
+// The rows of a mirror set: each key that the checkout or the store holds, with its local digest,
+// its store facts, its sync record and its status.
+import { type Digest, fileDigest, textDigest } from './hash.mts';
+import { discoverSet, LINK_SUFFIX, type LocalEntry, type Skipped } from './discover.mts';
+import { classify, type MirrorStatus, needsHead, type RemoteFacts, remoteFacts } from './mirror-plan.mts';
+import { globMatcher, objectKey, pathOfKey, plainPathProblem, staticPart } from './paths.mts';
+import type { SyncRecord, SyncState } from './state.mts';
+import type { StoreHandle } from './stores.mts';
+
+export interface MirrorRow {
+  /** The repository path of the file or the symlink. */
+  path: string;
+  key: string;
+  /** The set folder that holds the path. */
+  folder: string;
+  link: boolean;
+  local?: { entry: LocalEntry; digest: Digest };
+  remote?: RemoteFacts;
+  record?: SyncRecord;
+  status: MirrorStatus;
+}
+
+export interface MirrorScan {
+  rows: MirrorRow[];
+  skipped: Skipped[];
+  /** Store keys that pull refuses: no plain repository path. */
+  refused: Skipped[];
+}
+
+interface Listed {
+  path: string;
+  folder: string;
+  link: boolean;
+  facts: RemoteFacts;
+}
+
+/** The repository path and set folder of a store key, a refusal, or undefined for a key of no glob. */
+function placeKey(store: StoreHandle, globs: readonly string[], key: string): Omit<Listed, 'facts'> | Skipped | undefined {
+  const raw = pathOfKey(store.prefix, key);
+  if (raw === undefined) return undefined;
+  const link = raw.endsWith(LINK_SUFFIX);
+  const path = link ? raw.slice(0, -LINK_SUFFIX.length) : raw;
+  for (const glob of globs) {
+    const m = globMatcher(glob).exec(path);
+    if (m === null) continue;
+    const problem = plainPathProblem(path);
+    if (problem !== undefined) return { path: key, reason: `the key is no plain repository path: ${problem}` };
+    return { path, folder: m[1] as string, link };
+  }
+  return undefined;
+}
+
+async function listStore(store: StoreHandle, globs: readonly string[]): Promise<{ listed: Map<string, Listed>; refused: Skipped[] }> {
+  const listed = new Map<string, Listed>();
+  const refused: Skipped[] = [];
+  const prefixes = new Set(globs.map((g) => staticPart(g)).map((s) => (s === '' ? (store.prefix === '' ? '' : `${store.prefix}/`) : `${objectKey(store.prefix, s)}/`)));
+  for (const prefix of prefixes) {
+    for await (const info of store.driver.list(prefix)) {
+      if (listed.has(info.key) || refused.some((r) => r.path === info.key)) continue;
+      const placed = placeKey(store, globs, info.key);
+      if (placed === undefined) continue;
+      if ('reason' in placed) refused.push(placed);
+      else listed.set(info.key, { ...placed, facts: remoteFacts(info) });
+    }
+  }
+  return { listed, refused };
+}
+
+async function localDigest(entry: LocalEntry): Promise<Digest> {
+  return entry.kind === 'file' ? fileDigest(entry.abs) : textDigest(entry.target);
+}
+
+/** Scans a mirror set at `repo` against `store`. A key with both sides and no record gets one `head`. */
+export async function scanMirror(repo: string, store: StoreHandle, globs: readonly string[], state: SyncState): Promise<MirrorScan> {
+  const discovery = await discoverSet(repo, globs);
+  const { listed, refused } = await listStore(store, globs);
+  const rows = new Map<string, MirrorRow>();
+  for (const entry of discovery.entries) {
+    const link = entry.kind === 'symlink';
+    const key = objectKey(store.prefix, link ? `${entry.path}${LINK_SUFFIX}` : entry.path);
+    rows.set(key, { path: entry.path, key, folder: entry.folder, link, local: { entry, digest: await localDigest(entry) }, status: 'only-local' });
+  }
+  for (const [key, item] of listed) {
+    const row = rows.get(key) ?? { path: item.path, key, folder: item.folder, link: item.link, status: 'only-store' as const };
+    rows.set(key, { ...row, remote: item.facts });
+  }
+  for (const row of rows.values()) await settle(store, state, row);
+  return { rows: [...rows.values()].sort((a, b) => (a.path < b.path ? -1 : 1)), skipped: discovery.skipped, refused };
+}
+
+async function settle(store: StoreHandle, state: SyncState, row: MirrorRow): Promise<void> {
+  const record = state.get(store.name, row.key);
+  if (record !== undefined) row.record = record;
+  if (needsHead(row.local?.digest, row.remote, record)) {
+    const info = await store.driver.head(row.key);
+    if (info === null) delete row.remote;
+    else row.remote = remoteFacts(info);
+  }
+  row.status = classify(row.local?.digest, row.remote, record);
+}

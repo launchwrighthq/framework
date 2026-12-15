@@ -49,6 +49,16 @@ The commands of the `lw` CLI, grouped by module.
 | `lw api import` | module api: lw api import |
 | `lw contract` | module api: lw contract |
 
+## assets {#assets}
+
+| Command | Summary |
+|---|---|
+| `lw assets lock` | module assets: lw assets status\|pull\|push\|lock\|verify |
+| `lw assets pull` | module assets: lw assets status\|pull\|push\|lock\|verify |
+| `lw assets push` | module assets: lw assets status\|pull\|push\|lock\|verify |
+| `lw assets status` | module assets: lw assets status\|pull\|push\|lock\|verify |
+| `lw assets verify` | module assets: lw assets status\|pull\|push\|lock\|verify |
+
 ## audience {#audience}
 
 | Command | Summary |

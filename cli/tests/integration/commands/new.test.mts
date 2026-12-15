@@ -1,5 +1,5 @@
 import { type SpawnSyncReturns, spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cacheConfig } from '@launchwrighthq/cache';
@@ -135,6 +135,27 @@ describe('lw add and lw remove', () => {
     vi.restoreAllMocks();
     expect((await readFile(join(added, 'launchwright.config.ts'), 'utf8')).split(line)).toHaveLength(2);
     expect(((await loadProject(added, 'local')).sections['http'] as { forward: unknown }).forward).toEqual({ targets: {} });
+  });
+
+  it('lw add assets writes an empty assets section and adds .lw/ to a .gitignore that lacks it', async () => {
+    const root = await loadableProject('lw-add-assets');
+    const ignore = join(root, '.gitignore');
+    await writeFile(ignore, (await readFile(ignore, 'utf8')).replace('.lw/\n', ''));
+    const io = capture();
+    expect(await main(['add', 'assets', '--no-install'], { cwd: root })).toBe(0);
+    vi.restoreAllMocks();
+    expect(io.out.join('')).toContain('added    .lw/ to .gitignore');
+    expect((await readFile(ignore, 'utf8')).split('\n').filter((line) => line === '.lw/')).toHaveLength(1);
+    expect((await loadProject(root, 'local')).sections['assets']).toEqual({ stores: {}, sets: {} });
+  });
+
+  it('lw add assets keeps a .gitignore that has .lw/ as it is', async () => {
+    const root = await loadableProject('lw-add-assets-kept');
+    const before = await readFile(join(root, '.gitignore'), 'utf8');
+    capture();
+    expect(await main(['add', 'assets', '--no-install'], { cwd: root })).toBe(0);
+    vi.restoreAllMocks();
+    expect(await readFile(join(root, '.gitignore'), 'utf8')).toBe(before);
   });
 
   it('writes --driver as the pick of each environment, which each module reads as its default', async () => {

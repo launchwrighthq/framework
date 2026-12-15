@@ -27,6 +27,10 @@
         "link": "/reference/modules/approvals"
       },
       {
+        "text": "assets",
+        "link": "/reference/modules/assets"
+      },
+      {
         "text": "audience",
         "link": "/reference/modules/audience"
       },
