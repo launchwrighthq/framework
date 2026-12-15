@@ -91,6 +91,24 @@ describe('parseEnvironments', () => {
   });
 });
 
+describe('parseEnvironments step targets', () => {
+  const SCOPED = '[environments.production]\ntargets = ["production", "gateways"]\n[[environments.production.steps]]\nkind = "host-script"\nname = "gateways-install"\ntargets = ["gateways"]\nscripts = []\n';
+
+  it('keeps the targets of a step apart from its settings', () => {
+    expect(parseEnvironments(SCOPED).environments.production?.steps).toEqual([{ kind: 'host-script', name: 'gateways-install', settings: { scripts: [] }, targets: ['gateways'] }]);
+  });
+
+  it('refuses a step target that the environment lacks with deploy.step.targets', () => {
+    expect(codeOf(() => parseEnvironments(SCOPED.replace('targets = ["gateways"]', 'targets = ["gatways"]'), 'f.toml'))).toBe(
+      'deploy.step.targets: f.toml: environment production step gateways-install names targets gatways, which the environment lacks (targets: production, gateways)',
+    );
+  });
+
+  it('checks the step targets of a base environment against the targets of the one that extends it', () => {
+    expect(codeOf(() => parseEnvironments(`${SCOPED}[environments.staging]\nextends = "production"\ntargets = ["staging"]\n`, 'f.toml'))).toMatch(/^deploy\.step\.targets: f\.toml: environment staging step gateways-install names targets gateways/);
+  });
+});
+
 describe('pickEnvironment', () => {
   it('names the known environments for an unknown name', () => {
     expect(codeOf(() => pickEnvironment(parseEnvironments(TWO, 'f.toml'), 'prod'))).toBe('deploy.environments.unknown: f.toml has no environment prod (known: production, staging)');

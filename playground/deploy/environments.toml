@@ -20,3 +20,27 @@ kind = "release"
 
 [[environments.test.steps]]
 kind = "verify"
+
+# Script nodes. A fake step gives the Terraform output of two gateways on its apply. The main node
+# prints its public key, and each gateway gets its index, its addresses and that key.
+[environments.nodes]
+targets = ["main", "gateways"]
+
+[[environments.nodes.steps]]
+kind = "fake"
+name = "infra"
+outputs = { "infra.nodes.gateways" = [{ name = "gw1", ipv4s = ["192.0.2.11", "192.0.2.12"] }, { name = "gw2", ipv4s = ["192.0.2.21"] }] }
+
+[[environments.nodes.steps]]
+kind = "host-script"
+name = "main-key"
+targets = ["main"]
+outputs = ["public_key"]
+scripts = [{ path = "deploy/host/main-key.sh" }]
+
+[[environments.nodes.steps]]
+kind = "host-script"
+name = "gateways"
+targets = ["gateways"]
+scripts = [{ path = "deploy/host/gateway.sh" }]
+env = { GATEWAY_INDEX = "{node.index}", GATEWAY_IPS = "{node.ipv4s:words}", MAIN_PUBLIC_KEY = "{steps.main-key.public_key.main-1}" }

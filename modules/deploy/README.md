@@ -78,7 +78,8 @@ targets = ["staging"]
 | `branch` | none | The branch whose push deploys the environment in CI, and the origin branch of the commit rule. An environment without a branch gets no CI job and no origin check. |
 | `runner` | `github` | `github` or a `ubicloud-*` label. `lw ci workflows` reads it. |
 | `targets` | `[]` | Target names of the targets file, in release order. A name that the targets file lacks fails with `deploy.environments.target`. |
-| `steps` | | The steps in run order. Each entry has `kind`, an optional `name` (default: the kind) and the settings of its kind. Two steps of one kind need two names. |
+| `steps` | | The steps in run order. Each entry has `kind`, an optional `name` (default: the kind), an optional `targets` and the settings of its kind. Two steps of one kind need two names. |
+| `steps[].targets` | every target | The targets that the step runs over, a subset of the environment's `targets`. See "Steps scoped to targets". |
 | `extends` | none | The environment whose steps, targets and runner this one copies. The fields of the environment replace the copied ones. `branch` is never copied, so one push never deploys two environments. |
 
 An environment name and a step name hold lower case letters, digits and `-`. A missing file gives
@@ -96,12 +97,14 @@ settings of its entry. An unknown kind fails with `deploy.step.kind`, and a bad 
 |---|---|---|---|---|
 | `network` | `tailscale status --json`. `unchanged` when this machine is on the tailnet. | `tailscale up --auth-key=file:<file>`, from a temporary file of mode 0600. A CI run that joined runs `tailscale logout` at the end of the run. | `tailscale` (default `["tailscale"]`), `hostname` | `TAILSCALE_AUTHKEY` |
 | `infra` | For each root: refuses a local `terraform.tfstate` and a root with no `backend` or `cloud` block (not with `localState`), then `terraform init` and `terraform plan` to a saved plan file. | `terraform apply` of each saved plan. The outputs of root `<folder>` go to later steps as `infra.<folder>.<output>`. | `roots` (required), `backend` (each entry `-backend-config=key=value`), `localState` (default `false`), `requires`, `terraformTimeoutMs` (default 3600000, the budget of one Terraform call) | The keys of `requires` |
-| `images` | The input hash of each app of the release targets, and whether the registry holds the tag. See "Images". | Builds and pushes the missing images only. | `repository` (required), `registry` (`ghcr` or `docr`, default `ghcr`), `platforms` (default `["linux/amd64"]`), `inputs`, `build`, `extra`, `ignore`, `targetsFile` | `GHCR_USER`, `GHCR_TOKEN`, or `DIGITALOCEAN_TOKEN` for `docr` |
+| `images` | The input hash of each app of the release targets, and whether the registry holds the tag. See "Images". | Builds and pushes the missing images only. | `repository` (required), `registry` (`ghcr` or `docr`, default `ghcr`), `platforms` (default `["linux/amd64"]`), `inputs`, `build`, `extra`, `ignore`, `check` (see "Pre-push image check"), `targetsFile` | `GHCR_USER`, `GHCR_TOKEN`, or `DIGITALOCEAN_TOKEN` for `docr` |
 | `migrate` | `lw db pending`: exit 0 is `unchanged`, exit 1 lists the pending migrations, and exit 3 fails with `deploy.step.migrate.unknown`, because the database holds a migration that the commit lacks. | `lw db migrate`. | `lw` (default `["npx", "--no-install", "lw"]`), `database` (an `infra.<root>.<output>` that holds the database URL) | `DATABASE_URL`, or none with `database` |
-| `prepare` | For each fixed node of each target with the `prepare` capability: the pinned Docker and the target folder, and the registry login for pulls. | Installs Docker as `lw deploy node prepare` does, and runs `docker login` on the node with the read token on stdin. | `registry` (default `ghcr.io`), `login` (default `true`) | `DEPLOY_SSH_KEY`, `DEPLOY_HOST_KEYS`, and `GHCR_USER` with `GHCR_READ_TOKEN` when `login` is true |
-| `release` | `DeployService.plan` for each target, in the environment order, with the ref and the digest of each app from the `images` step. | `DeployService.apply` and then `status`, one target at a time. A stopped rollout fails the step with `deploy.step.release.stopped`, and the targets after it stay as they were. | none | The keys of the target drivers, see below |
+| `prepare` | For each fixed node of each target with the `prepare` capability: the pinned Docker and the target folder, and the registry login for pulls. On an `ssh-nodes` target, it checks SSH and `sudo -n true` on each node and installs nothing. | Installs Docker as `lw deploy node prepare` does, and runs `docker login` on the node with the read token on stdin. | `registry` (default `ghcr.io`), `login` (default `true`) | `DEPLOY_SSH_KEY`, `DEPLOY_HOST_KEYS`, and `GHCR_USER` with `GHCR_READ_TOKEN` when `login` is true |
+| `release` | `DeployService.plan` for each target, in the environment order, with the ref and the digest of each app from the `images` step. A target with no compose stack (`ssh-nodes`) prints `<target>: no compose stack`. | `DeployService.apply` and then `status`, one target at a time. A stopped rollout fails the step with `deploy.step.release.stopped`, and the targets after it stay as they were. | `services` (see "Release phases") | The keys of the target drivers, see below |
 | `verify` | The same checks as apply. `unchanged` when every check holds and every tag is in place. | Checks that every node runs the release digest of each app, and that each `health` URL answers 200. Then it moves the environment tag to each released digest. | `health`, `tag` (default: the environment name), `targetsFile` | none |
-| `host-script` | Lists each script and node, and contacts no node. | Copies the files to each fixed node and runs the scripts in order over the SSH of the target. See "Host scripts". | `scripts` (required), `files`, `base`, `env`, `dir` | `DEPLOY_SSH_KEY`, `DEPLOY_HOST_KEYS` |
+| `host-script` | Lists each script and node. It contacts a node only for the `creates` check. | Copies the files to each node and runs the scripts in order over the SSH of the target. See "Host scripts". | `scripts` (required), `files`, `base`, `env`, `dir`, `outputs`, `secretOutputs` | `DEPLOY_SSH_KEY`, `DEPLOY_HOST_KEYS` |
+| `compute` | Runs the local command when every read output is known, and compares each file with its node. | Writes the files that differ. See "The compute step and computed keys". | `run` (required), `reads` | none |
+| `host-env` | Compares the sha256 of the wanted env file with the file on each node. | Writes the file on each node that differs. See "The host env file". | `path` (required), `keys` (required), `owner` | `DEPLOY_SSH_KEY`, `DEPLOY_HOST_KEYS` |
 | `command` | Prints the shell line. | Runs the line once per run with `sh -c` in the project root and the run env. Exit 0 is `changed`. | `run` (required), `requires` | The keys of `requires` |
 | `fake` | The fake step of the tests. | | | |
 
@@ -111,7 +114,7 @@ target. The `release` step needs an `images` step before it, else it fails with
 release plan of that target says that it waits for the build.
 
 The run adds the keys of the target drivers of the environment: `DEPLOY_SSH_KEY` for
-`compose-ssh`, `DIGITALOCEAN_TOKEN` and `DEPLOY_SSH_KEY` for `digitalocean`, and
+`compose-ssh` and `ssh-nodes`, `DIGITALOCEAN_TOKEN` and `DEPLOY_SSH_KEY` for `digitalocean`, and
 `DIGITALOCEAN_TOKEN` for `digitalocean-app`. `aws` needs none, because it falls back to the AWS
 credential chain. A project target driver adds none.
 
@@ -394,6 +397,7 @@ steers it. `aws` and `digitalocean-app` leave `reports` out.
 | `digitalocean-app` | `rollback` | An App Platform app. Apply pins each image component of the spec to the build digest and waits for the deployment; a failed deployment leaves the active one serving. Status reads the digest of the active deployment per component. |
 | `aws` | `rollback` (fargate); `rolling`, `digest`, `rollback` (ec2) | The bundled Terraform: ECS Fargate with the shared ALB, or one EC2 box. Terraform runs through `TerraformRunner`. |
 | `fake` | `rolling`, `digest`, `rollback` | Nodes in memory with the real rollout. |
+| `ssh-nodes` | none | Servers with no compose stack that run host scripts and take node files over SSH. See "Script nodes". |
 
 The rollout of `rolling` targets:
 
@@ -455,6 +459,7 @@ The `compose-ssh` and `digitalocean` targets read these keys of `[targets.<name>
 | `volumes.<name>` | `{}` | Named volumes of the Compose file, for the extra services and the app services. |
 | `caddy.cloudflareOnly` | `false` | Each site closes the connection of a peer outside the ranges of Cloudflare before the proxy runs, and Caddy reads the client address from `Cf-Connecting-Ip` of a Cloudflare peer only. The ranges come from `cloudflare-ips.json` in the folder of `deploy.file` (`deploy/cloudflare-ips.json` by default); a target without the file is refused. |
 | `hostEnv` | none | An env file the host keeps itself, for example `/etc/app/app.env`. The app services read it after the release `.env`. |
+| `prune` | `false` | `true` runs `docker image prune -f` on each node after an applied rollout. A failed prune leaves the release applied and shows in the node detail. A stopped rollout prunes nothing. |
 | `requiredKeys` | `[]` | Env key names each node must hold before a rollout. |
 | `backup` | none | The encrypted backup unit of `lw deploy backup`, see below. |
 
@@ -736,15 +741,16 @@ Errors: `deploy.server.auth`, `.not-found`, `.unavailable`, `.refused` (no capac
 
 ### Host scripts
 
-The `host-script` step runs project scripts on each fixed node of the environment targets whose
-driver has `runHostScripts` (`compose-ssh`). It reads each file from the project root, copies it
+The `host-script` step runs project scripts on each node of the step targets whose driver has
+`runHostScripts` (`compose-ssh`, `ssh-nodes`). A target with `nodesFrom` gives its nodes of this
+run. It reads each file from the project root, copies it
 to `dir` on the node (mode 0644, default `/var/tmp/lw-host-scripts`), and runs each script in
 order with `bash` in that folder: `cd <dir> && bash ./<name> <args>`. `sudo = true` runs it with
 `sudo -n`. `files` lists files that a script sources and that no one runs, and a folder there
 copies every file under it. A script that exits
 non-zero fails the step with `deploy.step.host-script`, which names the node, the script and the
 exit code, and the scripts after it do not run on that node. The plan prints each script and node
-and contacts no node, so `lw deploy run <environment>` is the dry run. A plan after an apply in the
+and contacts a node only for the `creates` check, so `lw deploy run <environment>` is the dry run. A plan after an apply in the
 same run says `unchanged`. A script must be safe to run on every deploy.
 
 ```toml
@@ -761,10 +767,14 @@ Without `base`, each file lands flat as `<dir>/<file name>`, and two files with 
 script runs from that path. A file outside the base fails with `deploy.step.host-script.base`.
 
 `env` sets variables for every script, so a script finds the release files without a fixed path.
-A value may hold `{dir}` (the deploy folder of the target), `{release}` (the id in `current`),
-`{compose}` (that release's Compose file), `{env}` (that release's env file) and `{hostEnv}` (the
-target's `hostEnv`). The release placeholders are empty on a node with no release yet. The step
-runs `env NAME='value' bash ./<name>`, after `sudo -n` when the script asks for it.
+A value may hold `{dir}` (the deploy folder of the target, or the script folder `dir` on an
+`ssh-nodes` node), `{release}` (the id in `current`), `{compose}` (that release's Compose file),
+`{env}` (that release's env file) and `{hostEnv}` (the target's `hostEnv`). The release
+placeholders are empty on a node with no release yet, and always empty on an `ssh-nodes` node. The
+step runs `env NAME='value' bash ./<name>`, after `sudo -n` when the script asks for it. `env` and
+`args` also take the node values of "Per-node values" and the step values of "Step values". The
+step fills the target placeholders only in the text you write. A step value or a node value that
+holds `{dir}` or `{}` stays as it is.
 
 ```toml
 [[environments.production.steps]]
@@ -775,6 +785,282 @@ files = ["deploy/host/lib.sh", "deploy/host/systemd"]
 env = { COMPOSE_FILE = "{compose}", ENV_FILE = "{env}" }
 scripts = [{ path = "deploy/host/setup.sh", sudo = true }]
 ```
+
+### Script nodes
+
+A target with `driver = "ssh-nodes"` holds servers that run host scripts and take node files, with
+no compose stack: no `services`, `caddy` or `apps`. It takes `hosts`, `pools` or `nodesFrom`, and
+the SSH credentials of `compose-ssh` under `deploy.target.drivers.ssh-nodes`. A compose key such as
+`services` fails the config with `deploy.target.config`.
+
+| Step | On an `ssh-nodes` target |
+|---|---|
+| `release`, `verify`, `migrate` | Not run. The plan prints `<target>: no compose stack` and sends no command. |
+| `host-script`, `compute` file writes, `host-env` | Run on each node. |
+| `prepare` | Checks SSH and `sudo -n true` on each node (`deploy.node.check`). It installs nothing. |
+
+`lw deploy plan|apply|status|rollback` on an `ssh-nodes` target fail with
+`deploy.target.no_stack`. Use `lw deploy run` and its steps.
+
+### Steps scoped to targets
+
+`targets = [...]` on a step entry runs the step over those targets only, in environment order. A
+step without the key runs over every target of the environment. A name that is not a target of the
+environment fails the load with `deploy.step.targets`. A rollback run keeps the scope of each step.
+
+```toml
+[[environments.production.steps]]
+kind = "host-script"
+name = "gateways-install"
+targets = ["gateways"]
+scripts = [{ path = "deploy/host/gateway.sh", sudo = true }]
+```
+
+### Nodes from an output
+
+`nodesFrom` gives a target its nodes from an output of an earlier step of the run, such as a
+Terraform output of the `infra` step:
+
+```toml
+[targets.gateways]
+driver = "ssh-nodes"
+nodesFrom = { output = "infra.production.mail_gateways", name = "name", host = "ipv4s.0" }
+user = "admin"
+```
+
+The output must be a list of objects. Each entry gives one node. `name`, `host`, `port` and `user`
+are dotted paths into the entry, and a number in a path indexes a list. `port` defaults to 22. The
+run resolves the nodes when the first step that needs the target plans. A missing output, an entry
+without a name or a host, a bad port, or two entries with one name fail with
+`deploy.target.nodes_from`. An empty list gives a target with no node: its steps print `no node`
+and change nothing. `nodesFrom` replaces `hosts` and `pools`. Each resolved host needs its pinned
+key in `DEPLOY_HOST_KEYS`.
+
+In a plan run, an output that an earlier step gives only in its apply, such as an output of a
+compute step that waits, cannot give nodes yet. A step on that target then plans as `waits for
+<step>.<name>` (`deploy.target.nodes_from_waits`), and its own outputs wait too. An apply run fails
+on it.
+
+### Per-node values
+
+Host-script `env` and `args`, and the `path` and `content` of each file of a `compute` step, take
+these placeholders, filled on each node:
+
+| Placeholder | Value |
+|---|---|
+| `{node.name}` | The node name. |
+| `{node.index}` | The position of the node in its list, from 1. |
+| `{node.<path>}` | A field of the output entry of the node. A list or an object gives compact JSON. |
+| `{node.<path>:json}` | The field as compact JSON. |
+| `{node.<path>:words}` | A list of scalars, joined by one space. |
+
+```toml
+env = { GATEWAY_INDEX = "{node.index}", GATEWAY_IPS = "{node.ipv4s:words}" }
+```
+
+A fixed node of `hosts` or `pools` has no output entry, so a `{node.<path>}` on it fails the plan
+with `deploy.step.values`. `{node.name}` and `{node.index}` work on every node. A compute file with
+`path = "/etc/wg/{node.name}.conf"` and no `node` lands as `/etc/wg/gw1.conf` on `gw1` and
+`/etc/wg/gw2.conf` on `gw2`.
+
+### Script outputs
+
+A script gives a value to later steps with a line `lw-output <name>=<value>` on its stdout. The
+step reads only the names of its `outputs` list. Use script outputs for public values, such as a
+public key or an address. A secret belongs in the secret store, not in a step output.
+
+```toml
+[[environments.production.steps]]
+kind = "host-script"
+name = "host0-keys"
+targets = ["production"]
+outputs = ["public_key"]
+scripts = [{ path = "deploy/host/wg-key.sh", sudo = true }]
+```
+
+Each name gives two outputs of the step: `<node>.<name>`, and `<name>` as an object of node name to
+value. So `{steps.host0-keys.host-0.public_key}` and `{steps.host0-keys.public_key.host-0}` read
+the same value. When a node prints a name twice, the last line wins. A listed name that a node never
+prints fails the apply with `deploy.step.host-script.output`.
+
+`secretOutputs = [names]` marks outputs whose values are secret. The run masks each such value with
+`***` in every later log line, step summary, error text and the run record, also on the lines of
+later nodes of the same step. A host-script `env` or `args` value that reads a secret output fails
+the plan with `deploy.step.secret_output`, before any node is contacted: a filled value travels on
+the command line of the node. Pass a secret to a node with the `host-env` step instead. The check
+reads the `secretOutputs` of the step that a value names. A `compute` step that copies a secret
+output into its own `outputs` or `env` hides it from the check, so never copy one there.
+
+The plan runs no script, so a plan run has no script output. A later step that reads one plans
+with the value open and prints `waits for <step>.<name>`. The apply fails with `deploy.step.values`
+when a value still waits. A step whose targets have no node gives each listed name as an empty
+object, so `{steps.<step>.<name>:json}` gives `{}`.
+
+### Step values
+
+A setting that takes placeholders also takes the outputs of earlier steps of the run:
+
+| Placeholder | Value |
+|---|---|
+| `{steps.<step>.<key>}` | A scalar output of step `<step>`. |
+| `{steps.<step>.<key>:json}` | Any output, as compact JSON. |
+| `{steps.<step>.<key>:words}` | A list of scalars, joined by one space. |
+
+`<step>` is the step name. The key goes on as a path into the output:
+`{steps.infra.production.host0_ipv4s.0}` is the first address of the Terraform output
+`host0_ipv4s` of root `production`. A missing step or key fails the plan with
+`deploy.step.values`, except a script output, which waits for the apply.
+
+```toml
+env = { HOST0_IPV4 = "{steps.infra.production.host0_ipv4s.0}", HOST0_PUBLIC_KEY = "{steps.host0-keys.public_key.host-0}" }
+```
+
+### Run-once scripts
+
+A script entry with `creates = "<absolute path>"` runs only when that path does not exist on the
+node. The plan checks the path and prints `<target>/<node>: skip <script>, <path> exists`. The
+apply checks it again in the same SSH session. A script that skips prints no `lw-output` line,
+and a listed output that no script prints fails the apply. Put a script that prints outputs in a
+script entry without `creates`.
+
+```toml
+scripts = [{ path = "deploy/host/recovery-admin.sh", sudo = true, creates = "/opt/app/.recovery.env" }]
+```
+
+### The compute step and computed keys
+
+The `compute` step runs one local command over earlier outputs. It derives files for the nodes and
+keys for the release env:
+
+```toml
+[[environments.production.steps]]
+kind = "compute"
+name = "mail-routes"
+run = "npx tsx tools/deploy/mail-gateways.mts"
+reads = ["infra.production.host0_ipv4s", "infra.production.mail_gateways", "gateways-install.public_key"]
+```
+
+The step runs `run` with `sh -c` in the project root and the run env. Its stdin is one JSON object
+with the value of each `reads` output, by its name. Its stdout is one JSON object:
+
+| Field | Effect |
+|---|---|
+| `files: [{ target, node?, path, content, mode?, owner? }]` | Each file goes to `node` of `target`, or to every node of the target without `node`, by an atomic rename. `mode` defaults to `0644` and `owner` to `root:root`. The target must be in the step scope. |
+| `env: { KEY: value }` | The computed keys. A number or a boolean becomes text. They become the output `env` of the step. |
+| `outputs: { name: value }` | Each one becomes the output `<step>.<name>`. |
+
+A file `path` and `content` take the `{node.*}` values of each node it goes to, and the
+`{steps.*}` values of the run (see "Per-node values").
+
+The plan runs the command when every read output is known. Else it prints `waits for
+<step>.<name>`, runs nothing, and every output of the step waits, `env` included: a later
+`{steps.<compute>.<name>}` or `{steps.<compute>.env.KEY}` plans as `waits for <compute>.<name>`.
+The optional setting `outputs = [names]` lists the names of the `outputs` field that later steps
+read. The plan compares the sha256 of each file with the node file and prints `write` or
+`unchanged` per node and path, and `env KEY=***` per key. The apply writes only the files that
+differ.
+
+A plan is `unchanged` when every file matches its node, also when it gives env keys and outputs.
+The step does not compare its env keys with the last release: the release env digest holds them, so
+a changed key makes a new release in the `release` step. The run record of the step holds `files`
+(`<target>/<node>:<path>`), `keys` (the names of the env keys) and `outputs` (the `outputs` field).
+A non-zero exit, stdout that is no JSON object, or a bad field fails with `deploy.step.compute`. No
+env value goes into the log, the record or an error message.
+
+`[secrets] computed` lists the release keys that come from a compute step of the same run:
+
+```toml
+[secrets]
+backend = "aws-ssm"
+computed = ["MAIL_IP_ROUTES"]
+```
+
+A computed value wins over the store, the plain value and the default. With an env registry, each
+computed key must be declared in an `env.toml`, which gives it its apps, else
+`deploy.env.computed`. In a plan run whose compute step waits, the release plan prints
+`waits for <step>.env`. The release env digest holds the computed keys, so a new value makes a new
+release.
+
+A run with no compute step for a listed key, such as a rollback run, `lw deploy plan`, `apply` or
+`rollback`, takes the key from the env of the release that runs on the node. A `compose-ssh` target
+reads `<dir>/current`, then the `.env` of that release folder and the `.env.<app>` files of its
+apps, over SSH. It reads only the listed keys and logs no value. A target driver gives this read
+through the optional method `releaseEnvValues(keys)`. With no release on the node, a key absent
+there, or a driver without the method, the release plan fails with `deploy.env.computed`, which
+names the keys and never a value.
+
+A run that holds a compute step never reads the node: a listed key that its compute steps stop
+giving fails with `deploy.env.computed`, so a stale value never goes out. With an env registry, a
+target reads only the listed keys that one of its apps declares, so a target whose apps take no
+computed key needs none.
+
+### The host env file
+
+The `host-env` step writes chosen keys of the release env source to one file on each node:
+
+```toml
+[[environments.production.steps]]
+kind = "host-env"
+targets = ["production"]
+path = "/opt/rapidmail/.env"
+keys = ["PRIMARY_DOMAIN", "HOST_ROLE", "BLOB_S3_ENDPOINT", "STALWART_ADMIN_TOKEN"]
+```
+
+Each value comes from the store of `[secrets]`, else from `[environments.<env>]` of the env
+registry, else from the key default. A computed key of a compute step of the run wins. The file
+holds `KEY=value` lines in the listed order. `keys = "all"` writes every key of the env source in
+name order, without the registry keys of scope `operator`. The file has mode 0600 and the SSH user
+owns it. With `owner = "user"` or `"user:group"`, the step writes and reads it with `sudo -n` and
+gives it to that owner. The content goes over the stdin of the SSH channel, never in a command
+line, and lands by an atomic rename. The plan prints `unchanged` for a node whose file matches the
+sha256 of the wanted content. The log names keys, never a value. A listed key with no value fails
+with `deploy.step.host-env.key`, and a value with a line break with `deploy.step.host-env.value`.
+
+### Release phases
+
+`services = [...]` on a `release` step limits the release to those services of each target: an
+app service or an extra service. The step pulls, starts and gates those only, with `docker compose
+up -d --no-deps <names>`, and the other services run on. A later `release` step without the key
+starts the rest. A host script between the two steps gives an ordered start:
+
+```toml
+[[environments.production.steps]]
+kind = "release"
+name = "release-stalwart"
+services = ["stalwart"]
+
+[[environments.production.steps]]
+kind = "host-script"
+name = "stalwart-bootstrap"
+scripts = [{ path = "deploy/host/stalwart-bootstrap.sh", sudo = true }]
+
+[[environments.production.steps]]
+kind = "release"
+```
+
+A name that the target lacks fails the plan with `deploy.step.release.services`, before any node
+changes. A phase writes the release folder and keeps `current`, so status and the next plan read
+the release of the last full start. A failed health gate of a phase starts the named services again
+from the earlier release. The run record keeps one release id per target, from the last release
+step. A rollback returns the whole target.
+
+### Pre-push image check
+
+`check.<image>` on the `images` step runs a local command on a built image before its push:
+
+```toml
+[[environments.production.steps]]
+kind = "images"
+repository = "ghcr.io/acme"
+check.webmail = { run = "apps/webmail/scripts/check-image.sh", args = [] }
+```
+
+The step loads the image into the local image store (`buildx build --load`), then runs the check in
+the project root with `LW_IMAGE` set to the image reference. A `run` that holds a `/` is a path from
+the project root, any other `run` a command on `PATH`. A non-zero exit fails the step with
+`deploy.step.images.check`, and the image is not pushed. `--load` needs one platform, or the
+containerd image store of Docker. A check that names no app image and no extra image fails with
+`deploy.images.check`.
 
 ### A local command after the rollout
 
@@ -1020,7 +1306,7 @@ if (result.status === 'stopped') throw new Error(`${result.code}: ${result.reaso
 ## Harness skills
 
 `harness/skills/`: `lw-deploy-compose-ssh`, `lw-deploy-aws`, `lw-deploy-digitalocean`,
-`lw-deploy-digitalocean-app`.
+`lw-deploy-digitalocean-app`, `lw-deploy-ssh-nodes`.
 
 The `lw-deploy-status` skill ships in the `agent-harness` package. It runs `ah deploy-status`,
 which reads the CI runs of `deploy.yml` (which `lw ci workflows` writes) and reads each target through

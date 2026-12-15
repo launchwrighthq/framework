@@ -1,7 +1,7 @@
-import { BaseDriver, LaunchwrightError, z } from '@launchwrighthq/kernel';
+import { BaseDriver, LaunchwrightError, messageOf, z } from '@launchwrighthq/kernel';
 import type { ReleaseInput } from '../../services/deployer.mts';
 import type { ApplyResult, NodeStatus, Plan } from '../target/contract.mts';
-import { type DeployStep, outputsOf, type RecordedRelease, type RunContext, STEP_SPEC_VERSION, type StepPlan, type StepResult } from './contract.mts';
+import { type DeployStep, outputsOf, type RecordedRelease, type RunContext, STEP_SPEC_VERSION, type StepPlan, type StepResult, type TargetScope } from './contract.mts';
 
 /** The image of one app that the `images` step gives. */
 export interface StepImage {
@@ -11,18 +11,36 @@ export interface StepImage {
   action: 'reuse' | 'build';
 }
 
-/** The calls of the deploy service that the release step makes. `DeployService` has them. */
+/**
+ * The calls of the deploy service that the release step makes. `DeployService` has them. `scope`
+ * gives a target with `nodesFrom` its nodes of this run.
+ */
 export interface ReleaseService {
   targetApps(name: string): Promise<Array<{ name: string }>>;
   /** The extra images of the target. Absent: none. */
   targetImages?(name: string): Promise<string[]>;
-  plan(name: string, input: ReleaseInput): Promise<{ plan: Plan }>;
-  apply(name: string, input: ReleaseInput): Promise<{ result: ApplyResult }>;
-  status(name: string): Promise<{ nodes: NodeStatus[] }>;
-  rollback(name: string, to: string): Promise<{ result: ApplyResult }>;
+  /** False for a target with no compose stack, which the step skips. Absent: every target runs one. */
+  hasStack?(name: string, scope?: TargetScope): Promise<boolean>;
+  plan(name: string, input: ReleaseInput, scope?: TargetScope): Promise<{ plan: Plan }>;
+  apply(name: string, input: ReleaseInput, scope?: TargetScope): Promise<{ result: ApplyResult }>;
+  status(name: string, scope?: TargetScope): Promise<{ nodes: NodeStatus[] }>;
+  rollback(name: string, to: string, scope?: TargetScope): Promise<{ result: ApplyResult }>;
+  /** The app services and the extra services of a compose target. The step reads it when it sets `services`. */
+  services?(name: string): Promise<{ services: Readonly<Record<string, unknown>>; extras: Readonly<Record<string, unknown>> }>;
+  /** The compute outputs that the computed release keys wait for in a plan run. Absent: none. */
+  computedWaits?(scope?: TargetScope): Promise<string[]>;
 }
 
-export const releaseStepConfig = z.strictObject({});
+export const releaseStepConfig = z.strictObject({
+  /**
+   * The services of each target that the step pulls, starts and gates. The other services run on
+   * as they are. Absent: every service. A later release step without the key starts the rest.
+   */
+  services: z
+    .array(z.string().regex(/^[a-z0-9][a-z0-9_-]*$/))
+    .min(1)
+    .optional(),
+});
 
 /** The release id of a deploy commit: one id for every target and app of the run. */
 export function commitReleaseId(commit: string): string {
@@ -42,15 +60,17 @@ interface TargetPlan {
  * The `release` step. For each target of the environment, in order, it plans the release of the
  * deploy commit with the image digests of the `images` step, applies it, and prints the status. A
  * rollback run returns each target to its release of the rollback run, from the last target to
- * the first. A stopped rollout fails the step, and the targets after it stay as they were.
+ * the first. A stopped rollout fails the step, and the targets after it stay as they were. With
+ * `services`, a release starts those services of each target only. A rollback returns the whole target.
  */
 export class ReleaseStep extends BaseDriver implements DeployStep {
   private readonly deploy: ReleaseService;
+  private readonly services: string[] | undefined;
   private planned: TargetPlan[] = [];
 
   constructor(settings: Record<string, unknown>, opts: { deploy: ReleaseService }) {
     super('release', STEP_SPEC_VERSION, []);
-    releaseStepConfig.parse(settings);
+    this.services = releaseStepConfig.parse(settings).services;
     this.deploy = opts.deploy;
   }
 
@@ -60,29 +80,39 @@ export class ReleaseStep extends BaseDriver implements DeployStep {
   }
 
   async plan(ctx: RunContext): Promise<StepPlan> {
-    this.planned = ctx.rollback ? await this.planRollback(ctx, ctx.rollback.releases) : await this.planRelease(ctx);
+    const targets = await stackTargets(this.deploy, ctx);
+    this.planned = ctx.rollback ? await this.planRollback(ctx, targets, ctx.rollback.releases) : await this.planRelease(ctx, targets);
     const changed = this.planned.filter((t) => t.change).map((t) => t.name);
     return {
       state: changed.length > 0 ? 'planned' : 'unchanged',
-      summary: changed.length > 0 ? `${ctx.rollback ? 'roll back' : 'release'} ${changed.join(', ')}` : 'every target runs the release',
-      record: { targets: Object.fromEntries(this.planned.map((t) => [t.name, t.change ? t.id : 'keep'])) },
+      summary: changed.length > 0 ? `${ctx.rollback ? 'roll back' : 'release'} ${changed.join(', ')}${this.phase(ctx)}` : 'every target runs the release',
+      record: { targets: Object.fromEntries(this.planned.map((t) => [t.name, t.change ? t.id : 'keep'])), ...(this.services && !ctx.rollback ? { services: [...this.services] } : {}) },
     };
   }
 
-  private async planRelease(ctx: RunContext): Promise<TargetPlan[]> {
+  private async planRelease(ctx: RunContext, targets: readonly string[]): Promise<TargetPlan[]> {
+    // Every target of the step has no compose stack: no image to release.
+    if (targets.length === 0 && ctx.targets.length > 0) return [];
     const images = imagesOf(ctx);
     const id = commitReleaseId(ctx.commit);
+    const waits = (await this.deploy.computedWaits?.({ earlier: ctx.earlier })) ?? [];
     const out: TargetPlan[] = [];
-    for (const name of ctx.targets) {
+    for (const name of targets) {
       const input = await this.inputFor(name, images, id, ctx.commit);
+      if (this.services !== undefined) {
+        await this.checkServices(name);
+        input.services = [...this.services];
+        ctx.log(`${name}: start ${this.services.join(', ')} only; the other services run on`);
+      }
       // A plan run has no digest for an image that the images step builds, and a target refuses a release without one.
       const unbuilt = Object.entries(input.apps ?? {}).filter(([, a]) => a.digest === '').map(([app]) => app);
-      if (unbuilt.length > 0) {
-        ctx.log(`${name}: the release of ${id} waits for the build of ${unbuilt.join(', ')}`);
+      const wait = unbuilt.length > 0 ? `the build of ${unbuilt.join(', ')}` : waits.join(', ');
+      if (wait !== '') {
+        ctx.log(`${name}: the release of ${id} waits for ${wait}`);
         out.push({ name, input, id, change: true });
         continue;
       }
-      const { plan } = await this.deploy.plan(name, input);
+      const { plan } = await this.deploy.plan(name, input, { earlier: ctx.earlier });
       const update = plan.nodes.filter((n) => n.action === 'update').length;
       ctx.log(`${name}: ${update} of ${plan.nodes.length} nodes to update to ${id}`);
       for (const note of plan.notes) ctx.log(`${name}: ${note}`);
@@ -91,16 +121,16 @@ export class ReleaseStep extends BaseDriver implements DeployStep {
     return out;
   }
 
-  private async planRollback(ctx: RunContext, releases: Record<string, string>): Promise<TargetPlan[]> {
+  private async planRollback(ctx: RunContext, targets: readonly string[], releases: Record<string, string>): Promise<TargetPlan[]> {
     const out: TargetPlan[] = [];
     // The run gives a rollback its targets last first already.
-    for (const name of ctx.targets) {
+    for (const name of targets) {
       const id = releases[name];
       if (id === undefined) {
         ctx.log(`${name}: run ${ctx.rollback?.run ?? ''} released nothing on it; it stays`);
         continue;
       }
-      const { nodes } = await this.deploy.status(name);
+      const { nodes } = await this.deploy.status(name, { earlier: ctx.earlier });
       const change = nodes.length === 0 || nodes.some((n) => n.release !== id);
       ctx.log(`${name}: ${change ? `return to ${id}` : `runs ${id}`}`);
       // The log ref holds the images of the run, so a checkout without deploy/releases/ can return to it.
@@ -109,6 +139,27 @@ export class ReleaseStep extends BaseDriver implements DeployStep {
       out.push({ name, id, change, ...(input ? { input } : {}) });
     }
     return out;
+  }
+
+  /** The services of the step in a summary, or nothing when it starts every service. */
+  private phase(ctx: RunContext): string {
+    return this.services === undefined || ctx.rollback ? '' : ` (services ${this.services.join(', ')})`;
+  }
+
+  /** Throws `deploy.step.release.services` when target `name` has no app service or extra service of a name in `services`. */
+  private async checkServices(name: string): Promise<void> {
+    const wanted = this.services ?? [];
+    if (this.deploy.services === undefined) {
+      throw new LaunchwrightError('deploy.step.release.services', `the release step names services, and the deploy service cannot list the services of target ${name}`, { context: { target: name } });
+    }
+    const list = await this.deploy.services(name).catch((cause: unknown) => {
+      throw new LaunchwrightError('deploy.step.release.services', `the release step names services, and it cannot list the services of target ${name}: ${messageOf(cause)}`, { cause, context: { target: name } });
+    });
+    const known = [...Object.keys(list.services), ...Object.keys(list.extras)];
+    const unknown = wanted.filter((s) => !known.includes(s));
+    if (unknown.length > 0) {
+      throw new LaunchwrightError('deploy.step.release.services', `target ${name} has no service ${unknown.join(', ')} (services: ${known.join(', ') || 'none'})`, { context: { target: name, services: unknown } });
+    }
   }
 
   /** The release of `name`: the image and digest of each of its apps. Throws `deploy.step.release.image` for an app with no image. */
@@ -131,7 +182,8 @@ export class ReleaseStep extends BaseDriver implements DeployStep {
     const releases: Record<string, string> = {};
     for (const t of this.planned) {
       if (t.change) {
-        const { result } = t.input ? await this.deploy.apply(t.name, t.input) : await this.deploy.rollback(t.name, t.id);
+        const scope = { earlier: ctx.earlier };
+        const { result } = t.input ? await this.deploy.apply(t.name, t.input, scope) : await this.deploy.rollback(t.name, t.id, scope);
         for (const n of result.nodes) ctx.log(`${t.name}: ${n.node} ${n.outcome}${n.detail ? ` (${n.detail})` : ''}`);
         if (result.status === 'stopped') {
           throw new LaunchwrightError('deploy.step.release.stopped', `target ${t.name} stopped the rollout of ${t.id}: ${result.code ?? 'stopped'}: ${result.reason ?? 'no reason given'}`, {
@@ -153,7 +205,7 @@ export class ReleaseStep extends BaseDriver implements DeployStep {
 
   /** Prints one line per node of `name`, and returns the release id that every node runs, or null. */
   private async printStatus(name: string, ctx: RunContext): Promise<string | null> {
-    const { nodes } = await this.deploy.status(name);
+    const { nodes } = await this.deploy.status(name, { earlier: ctx.earlier });
     for (const n of nodes) ctx.log(`${name}: ${n.node} runs ${n.release ?? 'nothing'}${n.healthy ? '' : ', unhealthy'}`);
     const ids = new Set(nodes.map((n) => n.release));
     const [only] = [...ids];
@@ -168,6 +220,17 @@ function recordedInputs(planned: TargetPlan[], releases: Record<string, string>)
     if (t.input?.apps === undefined || releases[t.name] !== t.id) continue;
     const apps = Object.fromEntries(Object.entries(t.input.apps).map(([app, a]) => [app, { image: a.image, digest: a.digest }]));
     out[t.name] = { id: t.id, commit: t.input.build?.commit ?? '', apps };
+  }
+  return out;
+}
+
+/** The targets of the step that run a compose stack. Each other target gets the line `<target>: no compose stack`. */
+async function stackTargets(deploy: Pick<ReleaseService, 'hasStack'>, ctx: RunContext): Promise<string[]> {
+  if (deploy.hasStack === undefined) return [...ctx.targets];
+  const out: string[] = [];
+  for (const name of ctx.targets) {
+    if (await deploy.hasStack(name, { earlier: ctx.earlier })) out.push(name);
+    else ctx.log(`${name}: no compose stack`);
   }
   return out;
 }

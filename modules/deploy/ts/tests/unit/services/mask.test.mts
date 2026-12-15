@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { maskDeep, masker } from '../../../src/index.mts';
+import { growingMasker } from '../../../src/services/mask.mts';
 
 describe('masker', () => {
   it('replaces each value in a line with three stars', () => {
@@ -18,6 +19,15 @@ describe('masker', () => {
 
   it('masks a longer value before a value that it contains', () => {
     expect(masker(['abcd', 'abcdefgh'])('x abcdefgh y')).toBe('x *** y');
+  });
+});
+
+describe('growingMasker', () => {
+  it('masks a value added after it was made', () => {
+    const mask = growingMasker(['ghp_token123']);
+    const before = mask('ghp_token123 wg-secret-1');
+    mask.add(['wg-secret-1']);
+    expect([before, mask('ghp_token123 wg-secret-1')]).toEqual(['*** wg-secret-1', '*** ***']);
   });
 });
 

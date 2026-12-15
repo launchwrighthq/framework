@@ -3,13 +3,14 @@ import { BaseDriver, type Clock, LaunchwrightError, NO_VERSION, parseVersion, sy
 import { execGit, type GitRunner } from '../../services/commit-rule.mts';
 import { type CommitTree, commitTree } from '../../services/commit-tree.mts';
 import { TARGETS_FILE } from '../../services/deploy-folder.mts';
+import { checkImage, checkLine, imageCheck } from '../../services/image-check.mts';
 import { appInputs, DEFAULT_PLATFORMS, extraInputs, imageApps, treeApps } from '../../services/image-inputs.mts';
 import { REGISTRY_HOSTS, REGISTRY_KEYS, REGISTRY_KINDS, type RegistryKind, type RegistryOpener, dockerRegistry, withRegistry } from '../../services/registry.mts';
 import { allApps, allExtraImages, type ReleaseApps, readReleaseApps } from '../../services/release-apps.mts';
-import { failureLine } from '../../services/process-runner.mts';
+import { failureLine, type ProcessRunner, spawnProcess } from '../../services/process-runner.mts';
 import { checkSsrBundle, checkWebBuild, clientWebApp, renderedWebApps, servedFolders } from '../../services/ssr-bundle.mts';
 import { workspacePackages } from '../../services/workspace-graph.mts';
-import { type DeployStep, type RunContext, STEP_SPEC_VERSION, type StepPlan, type StepResult } from './contract.mts';
+import { type DeployStep, type RunContext, STEP_SPEC_VERSION, type StepPlan, type StepResult, type TargetScope } from './contract.mts';
 
 const REPOSITORY = /^[a-z0-9.-]+(?::[0-9]+)?(?:\/[a-z0-9._-]+)+$/;
 const NAME = /^[a-z0-9][a-z0-9_-]*$/;
@@ -53,6 +54,13 @@ export const imagesStepConfig = z
     extra: z.record(z.string().regex(NAME), extraImage).default({}),
     /** Folders that no image needs. The coverage check reads it. */
     ignore: z.array(z.string().min(1)).default([]),
+    /**
+     * A check per image name: a local command that runs after the build of the image and before
+     * its push, with `LW_IMAGE` set. A non-zero exit fails the step, and the image is not pushed.
+     * The check loads the image into the local image store, so it needs one platform, or Docker
+     * with the containerd image store.
+     */
+    check: z.record(z.string().regex(NAME), imageCheck).default({}),
     targetsFile: z.string().min(1).default(TARGETS_FILE),
   })
   .refine((c) => c.repository.startsWith(`${REGISTRY_HOSTS[c.registry]}/`), { path: ['repository'], message: 'must start with the host of the registry: ghcr.io/ for ghcr, registry.digitalocean.com/ for docr' });
@@ -79,6 +87,10 @@ export interface ImagesStepDeps {
   registry?: RegistryOpener;
   releaseApps?: (ctx: RunContext, targetsFile: string) => Promise<ReleaseApps>;
   clock?: Clock;
+  /** The runner of the image checks. Default: `spawnProcess`. */
+  run?: ProcessRunner;
+  /** False for a target with no compose stack, which asks for no image. Absent: every target runs one. */
+  stack?: (target: string, scope?: TargetScope) => Promise<boolean>;
 }
 
 /** The images outputs of an earlier step of a run, or undefined. */
@@ -116,6 +128,15 @@ export class ImagesStep extends BaseDriver implements DeployStep {
     return this.deps.registry ?? dockerRegistry();
   }
 
+  /** The run context with only the targets that run a compose stack. */
+  private async stackScope(ctx: RunContext): Promise<RunContext> {
+    const stack = this.deps.stack;
+    if (stack === undefined) return ctx;
+    const targets: string[] = [];
+    for (const target of ctx.targets) if (await stack(target, { earlier: ctx.earlier })) targets.push(target);
+    return { ...ctx, targets };
+  }
+
   /**
    * The tag of each app of the release targets, with its folder. The image of a node app that
    * renders a web app on the server, or builds its bundle, takes the web app folder as input
@@ -124,7 +145,7 @@ export class ImagesStep extends BaseDriver implements DeployStep {
    * serves, its Dockerfile must hold that build (`checkWebBuild`).
    */
   private async wanted(ctx: RunContext, tree: CommitTree): Promise<Array<{ app: string; ref: string }>> {
-    const release = await (this.deps.releaseApps ?? ((c, f) => readReleaseApps(c.root, f, c.targets)))(ctx, this.cfg.targetsFile);
+    const release = await (this.deps.releaseApps ?? ((c, f) => readReleaseApps(c.root, f, c.targets)))(await this.stackScope(ctx), this.cfg.targetsFile);
     const all = await treeApps(tree);
     const apps = await imageApps(tree);
     const packages = await workspacePackages(tree);
@@ -158,6 +179,7 @@ export class ImagesStep extends BaseDriver implements DeployStep {
       const inputs = extraInputs(tree, { name, ...extra, platforms: this.cfg.platforms });
       out.push({ app: name, ref: `${this.cfg.repository}/${release.project}-${name}:${inputs.tag}` });
     }
+    checkNames(Object.keys(this.cfg.check), [...apps.keys(), ...Object.keys(this.cfg.extra)]);
     return out;
   }
 
@@ -184,6 +206,10 @@ export class ImagesStep extends BaseDriver implements DeployStep {
       }
     });
     const builds = Object.values(images).some((i) => i.action === 'build');
+    for (const [app, i] of Object.entries(images)) {
+      const check = this.cfg.check[app];
+      if (i.action === 'build' && check !== undefined) ctx.log(checkLine(app, check));
+    }
     return { state: builds ? 'planned' : 'unchanged', summary: summaryOf(images), outputs: { registry: this.cfg.registry, images }, record: { images: recordOf(images) } };
   }
 
@@ -206,11 +232,22 @@ export class ImagesStep extends BaseDriver implements DeployStep {
         const tag = image.ref.slice(image.ref.lastIndexOf(':') + 1);
         ctx.log(`build ${app} ${tag}`);
         const buildArgs = { LW_APP_PATH: apps.get(app)?.path ?? where.context, ...stamp, LW_COMMIT: ctx.commit };
-        const digest = await session.registry.build({ ref: image.ref, archive, ...where, platforms: this.cfg.platforms, buildArgs }, ctx.log);
+        const req = { ref: image.ref, archive, ...where, platforms: this.cfg.platforms, buildArgs };
+        const check = this.cfg.check[app];
+        if (check !== undefined) await checkImage(session.registry, req, app, check, ctx, this.deps.run ?? spawnProcess);
+        const digest = await session.registry.build(req, ctx.log);
         images[app] = { ...image, digest };
       }
     });
     return { state: 'changed', summary: summaryOf(images), outputs: { registry: planned.registry, images }, record: { images: recordOf(images) } };
+  }
+}
+
+/** Throws `deploy.images.check` for a check that names no image of the project. */
+function checkNames(checked: readonly string[], images: readonly string[]): void {
+  const unknown = checked.filter((name) => !images.includes(name));
+  if (unknown.length > 0) {
+    throw new LaunchwrightError('deploy.images.check', `check names ${unknown.join(', ')}, which is neither an app with an image nor an extra image (images: ${images.join(', ') || 'none'})`, { context: { images: unknown } });
   }
 }
 

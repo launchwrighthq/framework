@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.31.0 (2026-12-14)
+
+### Features
+- send a broadcast row that names a sender through that bot (e6324ee)
+
 ## 0.28.0 (2026-12-13)
 
 ### Features

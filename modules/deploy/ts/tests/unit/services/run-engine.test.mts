@@ -1,3 +1,4 @@
+import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { fakeClock } from '@launchwrighthq/testing';
 import { describe, expect, it } from 'vitest';
 import { type Environment, FakeStep, type RunInput, type RunRecord, runEnvironment, selectSteps } from '../../../src/index.mts';
@@ -245,5 +246,96 @@ describe('selectSteps', () => {
 
   it('refuses an unknown name and lists the steps', () => {
     expect(() => selectSteps(steps, { only: ['image'] })).toThrow('--only names image, which is not a step (steps: network, infra, images, migrate, release)');
+  });
+});
+
+describe('runEnvironment step targets', () => {
+  it('gives a step its own targets in the environment order and the rest every target', async () => {
+    const w = world({ gateways: {}, all: {} });
+    w.environment.targets = ['control', 'web', 'edge'];
+    w.environment.steps = [
+      { kind: 'fake', name: 'gateways', settings: {}, targets: ['edge', 'control'] },
+      { kind: 'fake', name: 'all', settings: {} },
+    ];
+    await runEnvironment(w.input());
+    expect([w.steps.get('gateways')?.contexts[0]?.targets, w.steps.get('all')?.contexts[0]?.targets]).toEqual([['control', 'edge'], ['control', 'web', 'edge']]);
+  });
+
+  it('keeps the scope of a step in a rollback, last first', async () => {
+    const w = world({ release: {} });
+    w.environment.targets = ['control', 'web', 'edge'];
+    w.environment.steps = [{ kind: 'release', name: 'release', settings: {}, targets: ['control', 'edge'] }];
+    const good: RunRecord = { run: 'r-good', environment: 'production', commit: SHA, host: 'ci', result: 'ok', apply: true, startedAt: '2026-11-26T10:00:00.000Z', steps: [], releases: { control: 'rel-1' } };
+    await w.store.log.append('production', good);
+    await w.store.log.append('production', { ...good, run: 'r-new', releases: { control: 'rel-2' } });
+    await runEnvironment(w.input({ rollback: {} }));
+    expect(w.steps.get('release')?.contexts[0]?.targets).toEqual(['edge', 'control']);
+  });
+});
+
+/** A fake step whose plan says that only its apply gives the output public_key. */
+class PendingStep extends FakeStep {
+  override async plan(ctx: Parameters<FakeStep['plan']>[0]) {
+    return { ...(await super.plan(ctx)), pending: ['public_key'] };
+  }
+}
+
+const SCRIPT_SECRET = 'wg-private-0123456789';
+
+/** A fake step whose apply reads a secret script output: it gives the value to the run and names the key secret. */
+class SecretStep extends FakeStep {
+  override async plan(ctx: Parameters<FakeStep['plan']>[0]) {
+    return { ...(await super.plan(ctx)), secretOutputs: ['private_key'] };
+  }
+
+  override async apply(plan: Parameters<FakeStep['apply']>[0], ctx: Parameters<FakeStep['apply']>[1]) {
+    ctx.addSecrets?.([SCRIPT_SECRET]);
+    return { ...(await super.apply(plan, ctx)), outputs: { private_key: SCRIPT_SECRET } };
+  }
+}
+
+describe('runEnvironment secret outputs', () => {
+  it('masks a secret output in every later line, error and the record, and names it secret to later steps', async () => {
+    const w = world({ install: {}, after: { print: [`peer ${SCRIPT_SECRET}`], fail: 'apply', message: `refused ${SCRIPT_SECRET}` } });
+    w.steps.set('install', new SecretStep());
+    const { record } = await runEnvironment(w.input({ apply: true }));
+    expect([w.out.filter((l) => l.startsWith('  peer')), w.err, w.steps.get('after')?.contexts[0]?.earlier[0]?.secretOutputs]).toEqual([
+      ['  peer ***'],
+      ['step after failed: deploy.step.fake: refused ***'],
+      ['private_key'],
+    ]);
+    expect(JSON.stringify([record, await w.store.log.read('production')])).not.toContain(SCRIPT_SECRET);
+  });
+});
+
+describe('runEnvironment pending outputs', () => {
+  it('gives later steps the pending outputs of a plan run and none after an apply', async () => {
+    const w = world({ install: {}, after: {} });
+    w.steps.set('install', new PendingStep());
+    await runEnvironment(w.input());
+    await runEnvironment(w.input({ apply: true }));
+    expect(w.steps.get('after')?.contexts.map((c) => c.earlier[0]?.pending)).toEqual([['public_key'], undefined]);
+  });
+});
+
+/** A fake step on a target whose nodesFrom output an earlier plan declares pending. */
+class NodesWaitStep extends FakeStep {
+  override async plan(): Promise<never> {
+    throw new LaunchwrightError('deploy.target.nodes_from_waits', 'target gateways: nodesFrom waits for routes.gateways', { context: { target: 'gateways', waits: 'routes.gateways' } });
+  }
+}
+
+describe('runEnvironment nodesFrom that waits', () => {
+  it('plans the step as waiting in a plan run, makes its outputs wait, and fails it in an apply', async () => {
+    const w = world({ install: {}, after: {} });
+    w.steps.set('install', new NodesWaitStep());
+    const planned = await runEnvironment(w.input());
+    expect([planned.code, planned.record.steps[0], w.steps.get('after')?.contexts[0]?.earlier[0]?.pending]).toEqual([
+      0,
+      expect.objectContaining({ name: 'install', state: 'planned', summary: 'waits for routes.gateways' }),
+      ['*'],
+    ]);
+    const applied = await runEnvironment(w.input({ apply: true }));
+    expect([applied.code, applied.record.steps[0]?.state]).toEqual([1, 'failed']);
   });
 });

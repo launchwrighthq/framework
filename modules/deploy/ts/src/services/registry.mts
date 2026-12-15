@@ -50,6 +50,8 @@ export interface Registry {
   build(req: BuildRequest, onLine: (line: string) => void): Promise<string>;
   /** Points tag `target` (`repo:tag`) at `source` (`repo@digest`), and returns the digest the tag then names. */
   copy(source: string, target: string): Promise<string>;
+  /** Builds `ref` into the image store of the deploying machine, and pushes nothing. A check of the image runs on it before `build`. */
+  load?(req: BuildRequest, onLine: (line: string) => void): Promise<void>;
 }
 
 /** A registry with a login. `dir` is a work folder; close() deletes it and the login. */
@@ -95,8 +97,14 @@ export const INSPECT_FORMAT = '{"manifest":{{json .Manifest}},"image":{{json .Im
 
 const NOT_FOUND = /not found|manifest unknown|name unknown|404/i;
 
+/** A file name part of an image reference. */
+const refName = (ref: string): string => ref.replace(/[^a-zA-Z0-9]+/g, '-');
+
 /** The registry through the docker CLI. Each call gets `env` with `DOCKER_CONFIG` of the session. */
 class DockerCliRegistry implements Registry {
+  /** The context folders that hold their unpacked source. */
+  private readonly unpacked = new Set<string>();
+
   constructor(
     private readonly runner: ProcessRunner,
     private readonly env: Readonly<Record<string, string>>,
@@ -118,17 +126,34 @@ class DockerCliRegistry implements Registry {
     return parseInspect(r.stdout, ref);
   }
 
-  async build(req: BuildRequest, onLine: (line: string) => void): Promise<string> {
-    const name = req.ref.replace(/[^a-zA-Z0-9]+/g, '-');
-    const root = join(this.dir, 'context', name);
-    const metadata = join(this.dir, `${name}.metadata.json`);
+  /** The source of `req`, unpacked once per ref into the work folder. Returns its folder. */
+  private async unpack(req: BuildRequest): Promise<string> {
+    const root = join(this.dir, 'context', refName(req.ref));
+    if (this.unpacked.has(root)) return root;
     await mkdir(root, { recursive: true });
     const tar = await this.runner({ command: 'tar', args: ['-xf', req.archive, '-C', root], cwd: this.dir, env: this.env });
     if (tar.code !== 0) throw new LaunchwrightError('deploy.images.archive', `cannot unpack the source of ${req.ref}: ${failureLine(tar)}`, { context: { ref: req.ref } });
-    const args = ['buildx', 'build', '--push', '--provenance=false', '--platform', req.platforms.join(','), '--file', join(root, req.dockerfile), '--tag', req.ref, '--metadata-file', metadata];
+    this.unpacked.add(root);
+    return root;
+  }
+
+  /** The `buildx build` arguments of `req` in `mode`, with `extra` after the tag and the context folder last. */
+  private buildArgs(req: BuildRequest, root: string, mode: '--push' | '--load', extra: string[] = []): string[] {
+    const args = ['buildx', 'build', mode, '--provenance=false', '--platform', req.platforms.join(','), '--file', join(root, req.dockerfile), '--tag', req.ref, ...extra];
     for (const [k, v] of Object.entries(req.buildArgs)) args.push('--build-arg', `${k}=${v}`);
     for (const [k, folder] of Object.entries(req.contexts ?? {})) args.push('--build-context', `${k}=${join(root, folder)}`);
-    await this.docker([...args, join(root, req.context ?? '.')], 'deploy.images.build', `cannot build ${req.ref}`, onLine);
+    return [...args, join(root, req.context ?? '.')];
+  }
+
+  async load(req: BuildRequest, onLine: (line: string) => void): Promise<void> {
+    const root = await this.unpack(req);
+    await this.docker(this.buildArgs(req, root, '--load'), 'deploy.images.build', `cannot build ${req.ref} for its check`, onLine);
+  }
+
+  async build(req: BuildRequest, onLine: (line: string) => void): Promise<string> {
+    const root = await this.unpack(req);
+    const metadata = join(this.dir, `${refName(req.ref)}.metadata.json`);
+    await this.docker(this.buildArgs(req, root, '--push', ['--metadata-file', metadata]), 'deploy.images.build', `cannot build ${req.ref}`, onLine);
     let digest: unknown;
     try {
       digest = (JSON.parse(await readFile(metadata, 'utf8')) as Record<string, unknown>)['containerimage.digest'];

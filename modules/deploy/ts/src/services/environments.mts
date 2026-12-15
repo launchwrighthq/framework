@@ -11,6 +11,8 @@ const NAME = /^[a-z0-9][a-z0-9-]*$/;
 const stepEntry = z.looseObject({
   kind: z.string().regex(NAME),
   name: z.string().regex(NAME).optional(),
+  /** Target names of the environment that the step runs over. Absent: every target. */
+  targets: z.array(z.string().regex(NAME)).min(1).optional(),
 });
 
 const environmentEntry = z.strictObject({
@@ -32,7 +34,10 @@ export interface StepEntry {
   kind: string;
   /** The `name` of the entry, else its kind. */
   name: string;
+  /** The settings of the step factory, without `kind`, `name` and `targets`. */
   settings: Record<string, unknown>;
+  /** The targets the step runs over, in the environment order. Absent: every target of the environment. */
+  targets?: string[];
 }
 
 /** One environment after `extends`. */
@@ -89,18 +94,30 @@ function flatten(all: Record<string, EnvironmentEntry>, name: string, path: stri
   return { ...copied, ...own };
 }
 
+/** The targets of a step entry in the environment order. Throws `deploy.step.targets` for a name that the environment lacks. */
+function stepTargets(path: string, environment: string, step: string, scope: readonly string[], targets: readonly string[]): string[] {
+  const unknown = scope.filter((t) => !targets.includes(t));
+  if (unknown.length > 0) {
+    throw new LaunchwrightError('deploy.step.targets', `${path}: environment ${environment} step ${step} names targets ${unknown.join(', ')}, which the environment lacks (targets: ${targets.join(', ') || 'none'})`, {
+      context: { file: path, environment, step, unknown },
+    });
+  }
+  return targets.filter((t) => scope.includes(t));
+}
+
 function resolveEnvironment(all: Record<string, EnvironmentEntry>, name: string, path: string): Environment {
   const flat = flatten(all, name, path);
   const steps: StepEntry[] = [];
   const seen = new Set<string>();
+  const targets = flat.targets ?? [];
   for (const [i, entry] of (flat.steps ?? []).entries()) {
-    const { kind, name: given, ...settings } = entry;
+    const { kind, name: given, targets: scope, ...settings } = entry;
     const stepName = given ?? kind;
     if (seen.has(stepName)) {
       throw invalid(path, `environments.${name}.steps.${i}.name`, `step name ${stepName} is taken; give each step of one kind its own name`, { environment: name, field: `steps.${i}.name` });
     }
     seen.add(stepName);
-    steps.push({ kind, name: stepName, settings });
+    steps.push({ kind, name: stepName, settings, ...(scope ? { targets: stepTargets(path, name, stepName, scope, targets) } : {}) });
   }
   if (steps.length === 0) throw invalid(path, `environments.${name}.steps`, 'the environment has no step', { environment: name, field: 'steps' });
   return { name, ...(flat.branch !== undefined ? { branch: flat.branch } : {}), runner: flat.runner ?? 'github', targets: flat.targets ?? [], steps };

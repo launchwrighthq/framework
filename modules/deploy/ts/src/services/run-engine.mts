@@ -2,7 +2,7 @@
 import { type Clock, LaunchwrightError, messageOf } from '@launchwrighthq/kernel';
 import type { DeployStep, EarlierStep, RollbackTo, RunContext, StepOutputs, StepPlan, StepResult, StepState } from '../drivers/step/contract.mts';
 import type { Environment, StepEntry } from './environments.mts';
-import { type Masker, maskDeep, masker } from './mask.mts';
+import { type GrowingMasker, type Masker, growingMasker, maskDeep } from './mask.mts';
 import { LOCK_TIMEOUT_MS, rollbackRun, type RunRecord, type RunStore, type StepRecord } from './run-record.mts';
 
 /** The step kinds of a rollback run. */
@@ -117,7 +117,7 @@ async function prepare(input: RunInput, mask: Masker): Promise<Prepared> {
 /** Runs the steps. Pre-step refusals throw a `deploy.run.*` error; a failed step gives code 1. */
 export async function runEnvironment(input: RunInput): Promise<RunOutcome> {
   const operatorValues = new Set(input.keys.operatorKeys.map((k) => input.keys.values[k]).filter((v): v is string => v !== undefined));
-  const mask = masker(operatorValues);
+  const mask = growingMasker(operatorValues);
   const { entries, steps, rollback } = await prepare(input, mask);
   const apply = input.apply || rollback !== undefined;
   const startedAt = input.clock.date();
@@ -161,7 +161,7 @@ function lockStore(input: RunInput): RunStore {
   return input.store;
 }
 
-async function runSteps(input: RunInput, prepared: Prepared, apply: boolean, record: RunRecord, mask: Masker): Promise<void> {
+async function runSteps(input: RunInput, prepared: Prepared, apply: boolean, record: RunRecord, mask: GrowingMasker): Promise<void> {
   const started: Array<{ name: string; step: DeployStep; ctx: RunContext }> = [];
   try {
     await stepsInOrder(input, prepared, apply, record, mask, started);
@@ -187,7 +187,7 @@ async function stepsInOrder(
   prepared: Prepared,
   apply: boolean,
   record: RunRecord,
-  mask: Masker,
+  mask: GrowingMasker,
   started: Array<{ name: string; step: DeployStep; ctx: RunContext }>,
 ): Promise<void> {
   const earlier: EarlierStep[] = [];
@@ -205,10 +205,11 @@ async function stepsInOrder(
       ci: input.ci,
       root: input.root,
       env: input.keys.values,
-      targets: prepared.rollback ? [...input.environment.targets].reverse() : input.environment.targets,
+      targets: stepScope(input.environment, entry, prepared.rollback !== undefined),
       earlier: [...earlier],
       ...(prepared.rollback ? { rollback: prepared.rollback } : {}),
       log: (line) => input.out(`  ${mask(line)}`),
+      addSecrets: (values) => mask.add(values),
     };
     const step = prepared.steps[i] as DeployStep;
     started.push({ name: entry.name, step, ctx });
@@ -223,10 +224,23 @@ async function stepsInOrder(
     }
     record.steps.push(entryRecord);
     Object.assign(record.releases, done.releases ?? {});
-    earlier.push({ name: entry.name, kind: entry.kind, state: done.state, outputs: done.outputs });
+    earlier.push({
+      name: entry.name,
+      kind: entry.kind,
+      state: done.state,
+      outputs: done.outputs,
+      ...(done.pending ? { pending: done.pending } : {}),
+      ...(done.secretOutputs ? { secretOutputs: done.secretOutputs } : {}),
+    });
     input.out(stepLine(entry.name, done.state, ms, entryRecord.summary));
     if (done.error !== undefined) input.err(`step ${entry.name} failed: ${entryRecord.error}`);
   }
+}
+
+/** The targets of a step: its own `targets`, else those of the environment, in environment order, last first in a rollback. */
+function stepScope(environment: Environment, entry: StepEntry, rollback: boolean): string[] {
+  const scope = entry.targets === undefined ? environment.targets : environment.targets.filter((t) => entry.targets?.includes(t));
+  return rollback ? [...scope].reverse() : [...scope];
 }
 
 /**
@@ -247,6 +261,10 @@ interface StepDone {
   record: Record<string, unknown>;
   releases?: Record<string, string>;
   error?: string;
+  /** The output names that wait for the apply, from a plan that the run did not apply. */
+  pending?: string[];
+  /** The output keys whose values are secret. */
+  secretOutputs?: string[];
 }
 
 async function runStep(step: DeployStep, ctx: RunContext, apply: boolean): Promise<StepDone> {
@@ -254,23 +272,41 @@ async function runStep(step: DeployStep, ctx: RunContext, apply: boolean): Promi
   try {
     plan = await step.plan(ctx);
   } catch (e) {
-    return { state: 'failed', outputs: {}, record: {}, error: errorText(e) };
+    return nodesWait(e, apply) ?? { state: 'failed', outputs: {}, record: {}, error: errorText(e) };
   }
-  const planned: StepDone = { state: plan.state, outputs: plan.outputs ?? {}, record: plan.record ?? {}, ...(plan.summary ? { summary: plan.summary } : {}) };
-  if (!apply || plan.state === 'unchanged') return planned;
+  const planned: StepDone = {
+    state: plan.state,
+    outputs: plan.outputs ?? {},
+    record: plan.record ?? {},
+    ...(plan.summary ? { summary: plan.summary } : {}),
+    ...(plan.secretOutputs ? { secretOutputs: plan.secretOutputs } : {}),
+  };
+  if (!apply || plan.state === 'unchanged') return plan.pending && plan.pending.length > 0 ? { ...planned, pending: plan.pending } : planned;
   let result: StepResult;
   try {
     result = await step.apply(plan, ctx);
   } catch (e) {
     return { ...planned, state: 'failed', error: errorText(e) };
   }
+  const secretOutputs = result.secretOutputs ?? plan.secretOutputs;
   return {
     state: result.state,
     outputs: result.outputs ?? planned.outputs,
+    ...(secretOutputs ? { secretOutputs } : {}),
     record: { ...planned.record, ...(result.record ?? {}) },
     ...((result.summary ?? plan.summary) ? { summary: result.summary ?? plan.summary } : {}),
     ...(result.releases ? { releases: result.releases } : {}),
   };
+}
+
+/**
+ * In a plan run, a step whose target takes its nodes from an output that an earlier plan only
+ * declares pending is `planned`, and every output of it waits too. An apply run keeps the failure.
+ */
+function nodesWait(e: unknown, apply: boolean): StepDone | undefined {
+  if (apply || !(e instanceof LaunchwrightError) || e.code !== 'deploy.target.nodes_from_waits') return undefined;
+  const waits = typeof e.context.waits === 'string' ? e.context.waits : 'an earlier step';
+  return { state: 'planned', outputs: {}, record: {}, summary: `waits for ${waits}`, pending: ['*'] };
 }
 
 function errorText(e: unknown): string {

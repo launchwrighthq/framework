@@ -133,7 +133,7 @@ export class FakeDockerHost {
     if (/^cd '[^']*' && (sudo -n )?(env [^\n]* )?bash '\.\//.test(command)) {
       this.scriptRuns.push(command);
       const script = /bash '(\.\/[^']*)'/.exec(command)?.[1];
-      return this.failScript !== null && script === `./${this.failScript}` ? fail(`${this.failScript} failed`, 3) : ok(`ran ${script}\n`);
+      return this.scriptResult(script ?? '');
     }
     if (command.includes(' up -d --remove-orphans')) {
       const file = q[2] as string;
@@ -183,6 +183,20 @@ export class FakeDockerHost {
       return ok();
     }
     return fail(`fake docker host: unknown command: ${command}`, 127);
+  }
+
+  /** Stdout that a successful run of a host script adds, by script file name, such as `lw-output key=value` lines. */
+  readonly prints = new Map<string, string>();
+  /** A file that a successful run of a host script makes, by script file name. */
+  readonly makes = new Map<string, string>();
+
+  /** The result of a run of host script `script` (`./<name>`): exit 3 for `failScript`, else its line, its prints and its made file. */
+  private scriptResult(script: string): ExecResult {
+    const name = script.slice(2);
+    if (this.failScript !== null && name === this.failScript) return fail(`${this.failScript} failed`, 3);
+    const made = this.makes.get(name);
+    if (made !== undefined) this.files.set(made, '');
+    return ok(`ran ${script}\n${this.prints.get(name) ?? ''}`);
   }
 
   private compose(path: string): { images: string[]; services: string[]; imageOf: Record<string, string> } | null {

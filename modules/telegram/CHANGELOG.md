@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.31.0 (2026-12-14)
+
+### Features
+- add the managed bot manager with leases, activation steps and delivery through a leased bot (9c31f8b)
+
 ## 0.28.1 (2026-12-14)
 
 ### Features

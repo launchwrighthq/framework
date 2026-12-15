@@ -10,3 +10,16 @@ nodes = ["test-1"]
 driver = "fake"
 nodes = ["test-1"]
 app = "status"
+
+# The script nodes of the nodes environment: a fixed main node, and gateways that come from the
+# fake Terraform output of that environment. Neither runs a compose stack.
+[targets.main]
+driver = "ssh-nodes"
+hosts = ["main-1"]
+
+[targets.gateways]
+driver = "ssh-nodes"
+nodesFrom = { output = "infra.nodes.gateways", name = "name", host = "ipv4s.0" }
+
+[servers.main-1]
+host = "main-1.example.test"

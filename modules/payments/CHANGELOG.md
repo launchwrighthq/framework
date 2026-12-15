@@ -4,6 +4,13 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.31.0 (2026-12-14)
+
+### Features
+- emit a checkout started event when an order starts (dfb6698)
+- fetch only the missing past days of a rate before a conversion (6b15d4b)
+- add the fx driver kind with dated rates and the nearest earlier day (aec5251)
+
 ## 0.24.0 (2026-12-11)
 
 ### Breaking changes

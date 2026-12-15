@@ -2,7 +2,8 @@ import { relative, resolve } from 'node:path';
 import { appModuleKeys, appOperatorKeys, ENV_REGISTRY, type EnvRegistry, findModuleEnv, keyInEnvironment, type ModuleEnvFinder } from '@launchwrighthq/env';
 import { CLOCK, type Clock, CONFIG, type Container, DEV_RELEASE, LaunchwrightError, RELEASE_ID, type Stamp, systemClock } from '@launchwrighthq/kernel';
 import { FileSecretsDriver, SECRETS, type SecretsDriver } from '@launchwrighthq/secrets';
-import type { AppRelease, ApplyHooks, ApplyResult, DeployTarget, NodePrepareResult, NodeStatus, Plan, Release } from '../drivers/target/contract.mts';
+import type { EarlierStep, TargetScope } from '../drivers/step/contract.mts';
+import { type AppRelease, type ApplyHooks, type ApplyResult, type DeployTarget, type NodePrepareResult, type NodeStatus, type Plan, type Release, runsStack } from '../drivers/target/contract.mts';
 import type { DeployConfig } from '../config.mts';
 import { type AppSlice, appSlice, operatorOnly, reachesApp, targetKeyApps } from './app-env.mts';
 import { type ImageRef, releaseImages } from './app-release.mts';
@@ -16,9 +17,12 @@ import { targetsPath } from './deploy-folder.mts';
 import type { FetchLike } from './http.mts';
 import { type ServerManager, targetConfigError, type TargetManager } from './managers.mts';
 import { readReleases, recordRelease, type ReleaseRecord, rollbackTarget } from './releases.mts';
-import { extraServiceEnv, processEnv, releaseEnv } from './release-env.mts';
-import { fixedNodes, type FileNode, loadTargets, pickTarget, type TargetEntry, type TargetsFile, targetSettings } from './targets.mts';
+import { extraServiceEnv, processEnv, releaseComputedKeys, releaseEnv, runComputedKeys, targetComputedKeys } from './release-env.mts';
+import { fixedNodes, fixedRunNodes, type FileNode, loadTargets, pickTarget, resolveNodesFrom, type RunNode, type TargetEntry, type TargetsFile, targetSettings } from './targets.mts';
 import { activeTenants, listTenants, setTenantActive, type TenantFolder } from './tenants.mts';
+
+/** The built-in target drivers that run a release. */
+const STACK_DRIVERS: ReadonlySet<string> = new Set(['compose-ssh', 'aws', 'digitalocean', 'digitalocean-app', 'fake']);
 
 /** The version and the commit of one build, or null for each one that no stamp names. */
 export interface Build {
@@ -37,6 +41,8 @@ export interface ReleaseInput {
   digest?: string;
   apps?: Record<string, ImageRef>;
   build?: Build;
+  /** The services that the release starts. Absent: every service. */
+  services?: readonly string[];
 }
 
 /**
@@ -85,6 +91,7 @@ export class DeployService {
   private apps: Promise<DeployApp[]> | undefined;
   private readonly moduleKeys = new Map<string, Promise<Set<string>>>();
   private readonly moduleEnvFiles = new Map<string, Promise<string | null>>();
+  private readonly nodeSets = new Map<string, DeployTarget>();
 
   constructor(
     private readonly c: Container,
@@ -147,19 +154,72 @@ export class DeployService {
     return this.withApps(picked, entry, await this.withCloudflareRanges({ ...targetSettings(file, picked, nodes), root: this.root }));
   }
 
-  /** A target of the targets file: the one named, else the default, else the only one. */
-  async target(name?: string): Promise<ResolvedTarget> {
+  /**
+   * A target of the targets file: the one named, else the default, else the only one. A target
+   * with `nodesFrom` takes its nodes from the outputs of `scope.earlier`, and throws
+   * `deploy.target.nodes_from` without them.
+   */
+  async target(name?: string, scope: TargetScope = {}): Promise<ResolvedTarget> {
     const file = await this.file();
     const picked = pickTarget(file, name);
     const entry = file.targets[picked]!;
-    const settings = await this.settingsOf(file, picked, entry, await this.nodes(file, entry));
-    const driver = this.targets.forTarget(picked, entry.driver, settings);
+    const nodes = entry.nodesFrom ? resolveNodesFrom(picked, entry.nodesFrom, scope.earlier ?? []) : await this.nodes(file, entry);
+    return this.built(file, picked, entry, nodes);
+  }
+
+  /**
+   * The nodes of a target in a run, in order, each with its index from 1: the output entries of
+   * `nodesFrom` from `scope.earlier`, else the fixed servers of `hosts` and `pools`.
+   */
+  async runNodes(name: string, scope: TargetScope = {}): Promise<RunNode[]> {
+    const file = await this.file();
+    const picked = pickTarget(file, name);
+    const entry = file.targets[picked]!;
+    return entry.nodesFrom ? resolveNodesFrom(picked, entry.nodesFrom, scope.earlier ?? []) : fixedRunNodes(file, entry);
+  }
+
+  /**
+   * False for a target with no compose stack, such as `ssh-nodes`. A built-in release driver gives
+   * true without a build; a target with `nodesFrom` needs no output for the answer.
+   */
+  async hasStack(name: string, scope: TargetScope = {}): Promise<boolean> {
+    const file = await this.file();
+    const picked = pickTarget(file, name);
+    const entry = file.targets[picked]!;
+    if (STACK_DRIVERS.has(entry.driver)) return true;
+    const target = entry.nodesFrom ? await this.built(file, picked, entry, []) : await this.target(picked, scope);
+    return runsStack(target.driver);
+  }
+
+  /**
+   * A target with its driver over `nodes`. A target with `nodesFrom` gets one driver per node set,
+   * since each run can give other nodes; every other target gets one driver per name.
+   */
+  private async built(file: TargetsFile, picked: string, entry: TargetEntry, nodes: readonly FileNode[]): Promise<ResolvedTarget> {
+    const plain = nodes.map((n) => ({ name: n.name, host: n.host, port: n.port, ...(n.user ? { user: n.user } : {}) }));
+    const settings = await this.settingsOf(file, picked, entry, plain);
+    const driver = entry.nodesFrom ? this.nodeSetDriver(picked, entry.driver, settings, plain) : this.targets.forTarget(picked, entry.driver, settings);
     if (entry.apps && !driver.supports('apps')) {
       throw new LaunchwrightError('deploy.target.config', `target ${picked} (${entry.driver}) names apps: driver ${entry.driver} lacks the capability apps, so it cannot run one image per app`, {
         context: { target: picked, key: 'apps' },
       });
     }
     return { name: picked, entry, driver };
+  }
+
+  /** The driver of a `nodesFrom` target over one node set, built once per set. Throws `deploy.target.config` like `forTarget`. */
+  private nodeSetDriver(name: string, driver: string, settings: Record<string, unknown>, nodes: readonly FileNode[]): DeployTarget {
+    const key = `${name}\n${JSON.stringify(nodes)}`;
+    const cached = this.nodeSets.get(key);
+    if (cached) return cached;
+    let built: DeployTarget;
+    try {
+      built = this.targets.build(driver, settings);
+    } catch (cause) {
+      throw targetConfigError(name, driver, cause instanceof LaunchwrightError && cause.code === 'kernel.driver.build' ? cause.cause : cause);
+    }
+    this.nodeSets.set(key, built);
+    return built;
   }
 
   /**
@@ -272,14 +332,10 @@ export class DeployService {
   }
 
   /**
-   * The env values of `app` from the secret backend, and with a slice the values of each process.
-   * Undefined when the targets file names no secret backend.
-   */
-  /**
    * The store that `[secrets]` names: the env file of `file`, read on this machine, else the driver
    * of `backend`. Throws `deploy.env.store` when the secrets module is not installed.
    */
-  private secretStore(secrets: NonNullable<TargetsFile['secrets']>): SecretsDriver {
+  secretStore(secrets: NonNullable<TargetsFile['secrets']>): SecretsDriver {
     if (secrets.file !== undefined) return new FileSecretsDriver({ path: resolve(this.root, secrets.file) });
     const backend = secrets.backend as string;
     if (!this.c.has(SECRETS)) {
@@ -307,7 +363,23 @@ export class DeployService {
     return { extraEnv: await extraServiceEnv({ store: this.secretStore(file.secrets), env: target.entry.env, table, ...(registry ? { registry } : {}) }) };
   }
 
-  private async appEnv(target: ResolvedTarget, app: string, slice: AppSlice | undefined): Promise<Pick<AppRelease, 'env' | 'processEnv'> | undefined> {
+  /**
+   * The values of the `[secrets] computed` keys for a release of `target`: from the compute steps
+   * of `earlier`, else from the release env that runs on a node of the target. Only the keys that
+   * an app of the target reads count.
+   */
+  private async computedValues(target: ResolvedTarget, earlier: readonly EarlierStep[], apps: readonly string[], slices: ReadonlyMap<string, AppSlice>): Promise<Record<string, string>> {
+    const all = (await this.file()).secrets?.computed ?? [];
+    const listed = targetComputedKeys(all, this.registry, target.entry.env, apps, slices);
+    if (listed.length === 0) return {};
+    return releaseComputedKeys(listed, earlier, target.driver.releaseEnvValues?.bind(target.driver));
+  }
+
+  /**
+   * The env values of `app` from the secret backend and the `[secrets] computed` values, and with
+   * a slice the values of each process. Undefined when the targets file names no secret backend.
+   */
+  private async appEnv(target: ResolvedTarget, app: string, slice: AppSlice | undefined, computed: Readonly<Record<string, string>>): Promise<Pick<AppRelease, 'env' | 'processEnv'> | undefined> {
     const file = await this.file();
     if (!file.secrets) return undefined;
     const registry = this.registry;
@@ -320,14 +392,15 @@ export class DeployService {
       ...(registry ? { registry } : {}),
       ...(keys ? { keys } : {}),
       ...(slice ? { slice } : {}),
+      ...(Object.keys(computed).length > 0 ? { computed } : {}),
     });
     return slice ? { env, processEnv: await this.processEnv(target, app, env, slice) } : { env };
   }
 
   /** The image, the required keys and the env values of one app. */
-  private async appPart(target: ResolvedTarget, app: string, ref: ImageRef, slice: AppSlice | undefined, targetKeys: string[]): Promise<AppRelease> {
+  private async appPart(target: ResolvedTarget, app: string, ref: ImageRef, slice: AppSlice | undefined, targetKeys: string[], computed: Readonly<Record<string, string>>): Promise<AppRelease> {
     const required = this.requiredKeys(app, target.entry.env, slice, targetKeys);
-    const env = await this.appEnv(target, app, slice);
+    const env = await this.appEnv(target, app, slice, computed);
     return { ...ref, ...(required.length > 0 ? { requiredKeys: required } : {}), ...env };
   }
 
@@ -335,19 +408,21 @@ export class DeployService {
    * The release of a build, with the env values of the target's app from the secret backend. For a
    * target with `apps`, each app gets its image, its own env values and the env slice of each of
    * its processes under one release id. A target-level required key counts against the apps whose
-   * slice holds it.
+   * slice holds it. `earlier` gives the values of the `[secrets] computed` keys; a key that no
+   * compute step of it gives comes from the release env that runs on a node of the target.
    */
-  async release(target: ResolvedTarget, input: ReleaseInput): Promise<Release> {
+  async release(target: ResolvedTarget, input: ReleaseInput, earlier: readonly EarlierStep[] = []): Promise<Release> {
     const images = releaseImages(target.name, target.entry, input);
     const build = input.build ?? buildOf(this.c.get(CONFIG).section<Stamp>('stamp'), images.id);
     const primaryApp = images.primary ?? target.entry.app;
     const slices = await this.slices(target);
     const owned = targetKeyApps(this.targetKeys(target), this.registry, target.entry.apps ?? [primaryApp], primaryApp, slices);
-    const part = (app: string, ref: ImageRef): Promise<AppRelease> => this.appPart(target, app, ref, slices.get(app), owned[app] ?? []);
+    const computed = await this.computedValues(target, earlier, target.entry.apps ?? [primaryApp], slices);
+    const part = (app: string, ref: ImageRef): Promise<AppRelease> => this.appPart(target, app, ref, slices.get(app), owned[app] ?? [], computed);
     const primary = await part(primaryApp, { image: images.image, digest: images.digest });
     const top: AppRelease = { ...primary };
     delete top.processEnv;
-    const release: Release = { id: images.id, ...top, image: images.image, digest: images.digest, ...build, ...(await this.extraEnv(target)) };
+    const release: Release = { id: images.id, ...top, image: images.image, digest: images.digest, ...build, ...(await this.extraEnv(target)), ...(input.services ? { services: [...input.services] } : {}) };
     if (!images.apps) return release;
     const apps: Record<string, AppRelease> = {};
     const extraImages = new Set(target.entry.images ?? []);
@@ -382,21 +457,32 @@ export class DeployService {
     return file.targets[pickTarget(file, name)]?.images ?? [];
   }
 
-  async plan(name: string | undefined, input: ReleaseInput): Promise<{ target: ResolvedTarget; plan: Plan; tenants: string[] }> {
-    const target = await this.target(name);
-    const plan = await target.driver.plan(await this.release(target, input));
+  async plan(name: string | undefined, input: ReleaseInput, scope: TargetScope = {}): Promise<{ target: ResolvedTarget; plan: Plan; tenants: string[] }> {
+    const target = await this.target(name, scope);
+    const plan = await target.driver.plan(await this.release(target, input, scope.earlier ?? []));
     return { target, plan, tenants: await activeTenants(this.root, target.entry.env) };
   }
 
   /**
    * Plans and applies. Each applied or stopped rollout gets a line in the release log. While the
-   * rollout runs, the autoscaler releases no member of the target's pools.
+   * rollout runs, the autoscaler releases no member of the target's pools. `earlier` is the scope of `target()`.
    */
-  async apply(name: string | undefined, input: ReleaseInput, hooks: ApplyHooks = {}): Promise<{ plan: Plan; result: ApplyResult }> {
-    const { target, plan } = await this.plan(name, input);
+  async apply(name: string | undefined, input: ReleaseInput, opts: ApplyHooks & TargetScope = {}): Promise<{ plan: Plan; result: ApplyResult }> {
+    const { earlier, ...hooks } = opts;
+    const { target, plan } = await this.plan(name, input, earlier ? { earlier } : {});
     const result = await this.held(target, () => target.driver.apply(plan, hooks));
     await recordRelease(this.root, target.name, plan.release, result, { now: this.clock.date(), file: this.cfg.file, ...(result.envDigest ? { envDigest: result.envDigest } : {}) });
     return { plan, result };
+  }
+
+  /**
+   * The compute outputs that the `[secrets] computed` keys still wait for in a plan run, or none.
+   * A listed key that no compute step of the run gives waits for nothing: the release reads it
+   * from the node.
+   */
+  async computedWaits(scope: TargetScope = {}): Promise<string[]> {
+    const listed = (await this.file()).secrets?.computed ?? [];
+    return listed.length > 0 ? runComputedKeys(listed, scope.earlier ?? []).waits : [];
   }
 
   /** The holds of scale-in that a rollout sets and the autoscaler reads. */
@@ -421,19 +507,20 @@ export class DeployService {
     }
   }
 
-  async status(name?: string): Promise<{ target: string; nodes: NodeStatus[]; last: ReleaseRecord | undefined }> {
-    const target = await this.target(name);
+  async status(name?: string, scope: TargetScope = {}): Promise<{ target: string; nodes: NodeStatus[]; last: ReleaseRecord | undefined }> {
+    const target = await this.target(name, scope);
     const nodes = await target.driver.status();
     const last = (await readReleases(this.root, target.name, this.cfg.file)).filter((r) => r.status === 'applied').at(-1);
     return { target: target.name, nodes, last };
   }
 
   /** Deploys an earlier release from the release log: `to`, or the one before the current release. */
-  async rollback(name: string | undefined, to: string | undefined, hooks: ApplyHooks = {}): Promise<{ record: ReleaseRecord; result: ApplyResult }> {
-    const target = await this.target(name);
+  async rollback(name: string | undefined, to: string | undefined, opts: ApplyHooks & TargetScope = {}): Promise<{ record: ReleaseRecord; result: ApplyResult }> {
+    const { earlier, ...hooks } = opts;
+    const target = await this.target(name, earlier ? { earlier } : {});
     const record = rollbackTarget(await readReleases(this.root, target.name, this.cfg.file), to);
     const images = record.apps ? { apps: record.apps } : { image: record.image, digest: record.digest };
-    const release = await this.release(target, { id: record.id, ...images, build: { version: record.version, commit: record.commit } });
+    const release = await this.release(target, { id: record.id, ...images, build: { version: record.version, commit: record.commit } }, earlier ?? []);
     const result = await this.held(target, () => target.driver.rollback(release, hooks));
     await recordRelease(this.root, target.name, release, result, { rollback: true, now: this.clock.date(), file: this.cfg.file, ...(result.envDigest ? { envDigest: result.envDigest } : {}) });
     return { record, result };

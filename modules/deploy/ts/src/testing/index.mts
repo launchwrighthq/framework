@@ -7,5 +7,6 @@ export { memoryRunStore, MemoryRunLock, MemoryRunLog } from './run-store.mts';
 export { stepContext, stepContract } from './step-contract.mts';
 export { type DeployStepContractOptions, runDeployStepContract } from './deploy-step-contract.mts';
 export { runTargetContract, type TargetContractOptions } from './target-contract-suite.mts';
+export { type NodeFileTarget, nodeFileContract, runNodeFileContract } from './node-file-contract.mts';
 export { type DockerCall, FakeDocker, FakeRegistry, ghcrCredentials } from './fake-registry.mts';
 export { FakeMigrations, FakeProcesses, FakeTailnet } from './fake-process.mts';

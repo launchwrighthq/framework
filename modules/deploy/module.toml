@@ -7,7 +7,7 @@ languages = ["ts"]
 [contributes]
 providers = ["deployProvider"]
 commands  = ["lw deploy plan", "lw deploy apply", "lw deploy status", "lw deploy rollback", "lw deploy apps", "lw deploy services", "lw deploy tenant", "lw deploy backup", "lw deploy cloudflare-ips", "lw deploy static", "lw deploy run"]
-harness   = ["skills/lw-deploy-compose-ssh", "skills/lw-deploy-aws", "skills/lw-deploy-digitalocean", "skills/lw-deploy-digitalocean-app"]
+harness   = ["skills/lw-deploy-compose-ssh", "skills/lw-deploy-aws", "skills/lw-deploy-digitalocean", "skills/lw-deploy-digitalocean-app", "skills/lw-deploy-ssh-nodes"]
 
 [testing]
 binaries = ["bash", "docker", "git", "gpg", "pg_dump", "pg_restore", "psql", "sleep"]

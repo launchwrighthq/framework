@@ -1,6 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { LaunchwrightError, messageOf, z } from '@launchwrighthq/kernel';
 import { parse as parseToml } from 'smol-toml';
+import type { EarlierStep } from '../drivers/step/contract.mts';
+import { pendingOutput, readOutput, walkPath } from './step-values.mts';
 
 const NAME = /^[a-z0-9][a-z0-9_-]*$/;
 const CURRENCY = /^[A-Z]{3}$/;
@@ -79,6 +81,20 @@ export const originEntry = z.object({
 });
 
 /**
+ * A node set from an output of an earlier step of the run. `output` names the output, a list of
+ * objects. `name`, `host`, `port` and `user` are dotted paths into each entry; a number in a path
+ * indexes a list (`ipv4s.0`).
+ */
+export const nodesFromEntry = z.strictObject({
+  output: z.string().min(1),
+  name: z.string().min(1),
+  host: z.string().min(1),
+  port: z.string().min(1).optional(),
+  user: z.string().min(1).optional(),
+});
+export type NodesFrom = z.infer<typeof nodesFromEntry>;
+
+/**
  * One deploy target. `driver` picks the driver. `hosts` and `pools` name the nodes of a compose
  * target. Every other key is a setting of the driver.
  */
@@ -102,6 +118,8 @@ export const targetEntry = z
     images: z.array(z.string().regex(NAME)).min(1).optional(),
     hosts: z.array(z.string()).default([]),
     pools: z.array(z.string()).default([]),
+    /** The nodes from an output of an earlier step of the run, in place of `hosts` and `pools`. */
+    nodesFrom: nodesFromEntry.optional(),
     /** Env key names each node must hold before a rollout, besides the required keys of the env registry. */
     requiredKeys: z.array(z.string().regex(ENV_KEY)).default([]),
     /** The processes this target deploys of an app of `apps`. An app with no entry deploys every process. */
@@ -115,7 +133,8 @@ export const targetEntry = z
     extraEnv: extraEnvTable.optional(),
   })
   .loose()
-  .refine((t) => t.images === undefined || t.apps !== undefined, { message: 'images needs apps: the extra images ride with the app images of one release', path: ['images'] });
+  .refine((t) => t.images === undefined || t.apps !== undefined, { message: 'images needs apps: the extra images ride with the app images of one release', path: ['images'] })
+  .refine((t) => t.nodesFrom === undefined || (t.hosts.length === 0 && t.pools.length === 0), { message: 'nodesFrom gives every node of the target: remove hosts and pools', path: ['nodesFrom'] });
 export type TargetEntry = z.infer<typeof targetEntry>;
 
 /** `deploy/targets.toml`: the fleet file. It holds no credential. */
@@ -136,6 +155,8 @@ export const targetsFile = z
         file: z.string().min(1).optional(),
         keys: z.array(z.string()).optional(),
         exclude: z.array(z.string().regex(ENV_KEY)).default([]),
+        /** Keys whose value comes from the `env` of a `compute` step of the same run, not from the store. */
+        computed: z.array(z.string().regex(ENV_KEY)).optional(),
       })
       .refine((s) => (s.backend === undefined) !== (s.file === undefined), { message: 'name exactly one of backend and file' })
       .optional(),
@@ -231,8 +252,71 @@ export function fixedNodes(file: TargetsFile, entry: TargetEntry): FileNode[] {
   });
 }
 
+/** A node of a target in one run: its index from 1, and with `nodesFrom` its whole output entry. */
+export interface RunNode extends FileNode {
+  index: number;
+  entry?: Record<string, unknown>;
+}
+
+/** The fixed nodes of a target as run nodes. */
+export function fixedRunNodes(file: TargetsFile, entry: TargetEntry): RunNode[] {
+  return fixedNodes(file, entry).map((n, i) => ({ ...n, index: i + 1 }));
+}
+
+function nodesFromError(target: string, message: string, context: Record<string, unknown> = {}, cause?: unknown): LaunchwrightError {
+  return new LaunchwrightError('deploy.target.nodes_from', `target ${target}: nodesFrom ${message}`, { ...(cause !== undefined ? { cause } : {}), context: { target, ...context } });
+}
+
+/** The text of a scalar field of an entry, or undefined when the path holds none. */
+function fieldText(entry: Record<string, unknown>, path: string): string | undefined {
+  const value = walkPath(entry, path.split('.'));
+  if (typeof value === 'string' && value.trim() !== '') return value;
+  if (typeof value === 'number') return String(value);
+  return undefined;
+}
+
+/** One node of an output entry. Throws `deploy.target.nodes_from` for an entry without a name or a host, or a bad port. */
+function nodeOfEntry(target: string, spec: NodesFrom, entry: unknown, i: number): RunNode {
+  if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) throw nodesFromError(target, `entry ${i} of ${spec.output} is not an object`, { index: i });
+  const fields = entry as Record<string, unknown>;
+  const name = fieldText(fields, spec.name);
+  const host = fieldText(fields, spec.host);
+  if (name === undefined || host === undefined) {
+    throw nodesFromError(target, `entry ${i} of ${spec.output} has no ${name === undefined ? `name at ${spec.name}` : `host at ${spec.host}`}`, { index: i });
+  }
+  const portText = spec.port === undefined ? undefined : fieldText(fields, spec.port);
+  const port = portText === undefined ? 22 : Number(portText);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw nodesFromError(target, `entry ${i} of ${spec.output} has no port 1 to 65535 at ${spec.port}`, { index: i });
+  const user = spec.user === undefined ? undefined : fieldText(fields, spec.user);
+  return { name, host, port, ...(user !== undefined ? { user } : {}), index: i + 1, entry: fields };
+}
+
+/**
+ * The nodes of `nodesFrom` from the outputs of the earlier steps of a run. The output must be a
+ * list of objects. An empty list gives no node. Throws `deploy.target.nodes_from` for a missing
+ * output, an entry without a name or a host, and two entries of one name. Throws
+ * `deploy.target.nodes_from_waits` for an output that an earlier step declared pending.
+ */
+export function resolveNodesFrom(target: string, spec: NodesFrom, earlier: readonly EarlierStep[]): RunNode[] {
+  let list: unknown;
+  try {
+    list = readOutput(earlier, spec.output);
+  } catch (cause) {
+    const waits = pendingOutput(earlier, spec.output);
+    if (waits !== undefined) {
+      throw new LaunchwrightError('deploy.target.nodes_from_waits', `target ${target}: nodesFrom waits for ${waits}, which only the apply of that step gives`, { cause, context: { target, waits } });
+    }
+    throw nodesFromError(target, `names output ${spec.output}, and no earlier step of this run gives it`, { output: spec.output }, cause);
+  }
+  if (!Array.isArray(list)) throw nodesFromError(target, `names output ${spec.output}, which is not a list`, { output: spec.output });
+  const nodes = list.map((entry, i) => nodeOfEntry(target, spec, entry, i));
+  const twice = nodes.map((n) => n.name).find((n, i, all) => all.indexOf(n) !== i);
+  if (twice !== undefined) throw nodesFromError(target, `gives two nodes named ${twice} from ${spec.output}`, { output: spec.output, node: twice });
+  return nodes;
+}
+
 /** The keys of a target entry that the deploy service reads. The rest are driver settings. */
-const TARGET_KEYS = new Set(['driver', 'env', 'app', 'apps', 'images', 'hosts', 'pools', 'requiredKeys', 'processes', 'scale']);
+const TARGET_KEYS = new Set(['driver', 'env', 'app', 'apps', 'images', 'hosts', 'pools', 'nodesFrom', 'requiredKeys', 'processes', 'scale']);
 
 /** The driver settings of a target: its own keys plus `target`, `project` and the resolved `nodes`. */
 export function targetSettings(file: TargetsFile, name: string, nodes: FileNode[]): Record<string, unknown> {

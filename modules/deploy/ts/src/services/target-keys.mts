@@ -11,6 +11,7 @@ export const TARGET_DRIVER_KEYS: Readonly<Record<string, readonly string[]>> = {
   'digitalocean-app': ['DIGITALOCEAN_TOKEN'],
   aws: [],
   fake: [],
+  'ssh-nodes': ['DEPLOY_SSH_KEY'],
 };
 
 /**

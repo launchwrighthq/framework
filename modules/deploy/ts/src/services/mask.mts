@@ -29,6 +29,24 @@ export function masker(values: Iterable<string>): Masker {
   };
 }
 
+/** A masker that takes more values during a run: after `add`, it masks those values too. */
+export interface GrowingMasker extends Masker {
+  add(values: Iterable<string>): void;
+}
+
+/** A masker of `values` whose list grows with `add`. */
+export function growingMasker(values: Iterable<string>): GrowingMasker {
+  const all = new Set(values);
+  let mask = masker(all);
+  const fn = ((text: string) => mask(text)) as GrowingMasker;
+  fn.add = (more) => {
+    const before = all.size;
+    for (const v of more) all.add(v);
+    if (all.size !== before) mask = masker(all);
+  };
+  return fn;
+}
+
 /** A copy of a JSON value with every string masked. */
 export function maskDeep<T>(value: T, mask: Masker): T {
   if (typeof value === 'string') return mask(value) as T;

@@ -3,8 +3,10 @@ import { join } from 'node:path';
 import { recordedFetch } from '@launchwrighthq/testing';
 import { describe, expect, it } from 'vitest';
 import { composeSettings, fetchCloudflareRanges, renderCaddyfile, renderCompose, renderEnv, renderNodePrepareScript, type RolloutEvent, versionPath } from '../../../src/index.mts';
+import { ComposeSshTarget } from '../../../src/drivers/target/compose-ssh.mts';
 import { CONTRACT_RELEASES } from '../../../src/testing/index.mts';
-import { composeConfig, composeWorld, OTHER_DIGEST } from '../../support/worlds.mts';
+import { phaseClient, phaseHost } from '../../support/phase-host.mts';
+import { composeConfig, composeWorld, noSleep, OTHER_DIGEST } from '../../support/worlds.mts';
 
 const [r1, r2, r3] = CONTRACT_RELEASES;
 const ups = (cmds: string[]): string[] => cmds.filter((c) => c.includes(' up -d '));
@@ -569,5 +571,44 @@ describe('per-host paths of a service', () => {
   it('refuses a hostPaths key that is no host of the service', () => {
     const error = composeSettings.safeParse(composeConfig({ services: { api: { ...API, hostPaths: { 'ghost.example.com': ['/x'] } } } })).error?.issues[0];
     expect(error?.path).toEqual(['services', 'api', 'hostPaths', 'ghost.example.com']);
+  });
+});
+
+describe('image prune after a release', () => {
+  const HOSTS = ['h1', 'h2', 'h3'];
+  const world = (extra: Record<string, unknown> = {}) => {
+    const ssh = phaseClient(HOSTS);
+    return { target: new ComposeSshTarget(composeConfig(extra), { ssh, sleep: noSleep }), ssh };
+  };
+
+  it('prunes the dangling images of each node once the last node runs the release', async () => {
+    const { target, ssh } = world({ prune: true });
+    expect((await target.apply(await target.plan(r1))).status).toBe('applied');
+    for (const host of HOSTS) {
+      const h = phaseHost(ssh, host);
+      expect([h.prunes, h.commands.at(-1)]).toEqual([1, 'docker image prune -f']);
+    }
+  });
+
+  it('runs no prune on a target without prune', async () => {
+    const { target, ssh } = world();
+    await target.apply(await target.plan(r1));
+    for (const host of HOSTS) expect(phaseHost(ssh, host).prunes).toBe(0);
+  });
+
+  it('runs no prune after a stopped rollout', async () => {
+    const { target, ssh } = world({ prune: true });
+    phaseHost(ssh, 'h2').unhealthyDigests.add(r1.digest);
+    expect((await target.apply(await target.plan(r1))).status).toBe('stopped');
+    for (const host of HOSTS) expect(phaseHost(ssh, host).prunes).toBe(0);
+  });
+
+  it('keeps the release applied and names a failed prune in the node detail', async () => {
+    // FakeDockerHost answers no prune command, so each prune exits 127.
+    const { target } = composeWorld({ prune: true });
+    const result = await target.apply(await target.plan(r1));
+    expect(result.status).toBe('applied');
+    const detail = (node: string): string => `image prune failed: ${node}: docker image prune failed (exit 127): fake docker host: unknown command: docker image prune -f`;
+    expect(result.nodes).toEqual(['app-1', 'app-2', 'app-3'].map((node) => ({ node, outcome: 'updated', detail: detail(node) })));
   });
 });

@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.31.0 (2026-12-14)
+
+### Features
+- add audience scopes, a campaign sender and per-reader markup tokens (2823406)
+
 ## 0.21.0 (2026-12-10)
 
 ### Fixes

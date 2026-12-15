@@ -6,7 +6,9 @@ import { ImagesStep, type ImagesStepDeps, imagesOutputs } from '../../../../src/
 import { dockerRegistry } from '../../../../src/services/registry.mts';
 import { FakeDocker, FakeRegistry, ghcrCredentials } from '../../../../src/testing/fake-registry.mts';
 import { stepContext } from '../../../../src/testing/index.mts';
+import { FakeProcesses } from '../../../../src/testing/fake-process.mts';
 import { FakeGitTree, projectFiles } from '../../../support/git-tree.mts';
+import { LoadingRegistry } from '../../../support/loading-registry.mts';
 
 const ENV = { GHCR_USER: 'Deploy-Bot', GHCR_TOKEN: 'ghcr-token-of-the-bot' };
 const REPO = 'ghcr.io/acme';
@@ -144,6 +146,20 @@ describe('ImagesStep', () => {
     const commit = w.git.commit(projectFiles());
     await expect(w.deploy(commit)).rejects.toMatchObject({ code: 'deploy.images.build' });
     expect(await readdir(tmpRoot)).toEqual([]);
+  });
+
+  it('asks for the apps of the stack targets only and leaves out a target with no compose stack', async () => {
+    const asked: string[][] = [];
+    const w = world({}, {
+      stack: async (target) => target !== 'gateways',
+      releaseApps: async (c) => {
+        asked.push([...c.targets]);
+        return { project: 'acme', byTarget: { web: ['api', 'web'] } };
+      },
+    });
+    const commit = w.git.commit(projectFiles());
+    await w.step.plan(stepContext({ commit, env: ENV, targets: ['web', 'gateways'] }));
+    expect(asked).toEqual([['web']]);
   });
 });
 
@@ -355,5 +371,60 @@ describe('ImagesStep build locations and extra images', () => {
 
   it('refuses a Dockerfile path outside the repository', () => {
     expect(() => new ImagesStep({ repository: REPO, build: { api: { dockerfile: '../Dockerfile' } } })).toThrow('must be a path inside the repository');
+  });
+});
+
+describe('ImagesStep check', () => {
+  const CHECK = { run: 'scripts/check-image.sh', args: ['--quick'] };
+
+  /** The images step with a check of the web image, over a registry that can load an image and a fake check command. */
+  function checkWorld(reply: { code?: number; stderr?: string }, registry: FakeRegistry = new LoadingRegistry()) {
+    const git = new FakeGitTree();
+    const commit = git.commit(projectFiles());
+    const checks = new FakeProcesses().on(() => reply);
+    const step = new ImagesStep({ repository: REPO, check: { web: CHECK } }, {
+      git: () => git,
+      registry: registry.opener(),
+      releaseApps: async () => ({ project: 'acme', byTarget: { web: ['api', 'web'] } }),
+      clock: fakeClock('2026-11-27T10:12:00Z'),
+      run: checks.run,
+    });
+    const ctx = stepContext({ commit, env: ENV, targets: ['web'] });
+    return { registry, checks, step, ctx };
+  }
+
+  it('runs the check on the local image after its build and before its push', async () => {
+    const w = checkWorld({});
+    const plan = await w.step.plan(w.ctx);
+    const web = imagesOutputs(plan.outputs)?.images.web?.ref as string;
+    await w.step.apply(plan, w.ctx);
+    expect(w.registry.calls.filter((c) => c.endsWith(web))).toEqual([`lookup ${web}`, `load ${web}`, `build ${web}`]);
+    expect(w.checks.calls).toEqual([{ command: join(w.ctx.root, CHECK.run), args: CHECK.args, cwd: w.ctx.root, env: { ...ENV, LW_IMAGE: web } }]);
+    expect(w.ctx.lines).toContain(`check web: ${CHECK.run} ${CHECK.args.join(' ')}`);
+  });
+
+  it('stops the step before the push when the check exits 1', async () => {
+    const w = checkWorld({ code: 1, stderr: 'webmail answers 500' });
+    const plan = await w.step.plan(w.ctx);
+    const web = imagesOutputs(plan.outputs)?.images.web?.ref as string;
+    await expect(w.step.apply(plan, w.ctx)).rejects.toMatchObject({
+      code: 'deploy.step.images.check',
+      message: `the check of image web (${CHECK.run}) exited 1: webmail answers 500; ${web} is not pushed`,
+    });
+    expect([w.registry.images.has(web), w.registry.calls.includes(`build ${web}`)]).toEqual([false, false]);
+  });
+
+  it('fails the check of a registry that cannot build without a push', async () => {
+    const w = checkWorld({}, new FakeRegistry());
+    const plan = await w.step.plan(w.ctx);
+    await expect(w.step.apply(plan, w.ctx)).rejects.toMatchObject({ code: 'deploy.step.images.check' });
+    expect(w.checks.calls).toEqual([]);
+  });
+
+  it('refuses a check of a name that is no image of the project', async () => {
+    const git = new FakeGitTree();
+    const commit = git.commit(projectFiles());
+    const step = new ImagesStep({ repository: REPO, check: { webmail: CHECK } }, { git: () => git, registry: new LoadingRegistry().opener(), releaseApps: async () => ({ project: 'acme', byTarget: { web: ['api', 'web'] } }) });
+    await expect(step.plan(stepContext({ commit, env: ENV, targets: ['web'] }))).rejects.toMatchObject({ code: 'deploy.images.check', message: 'check names webmail, which is neither an app with an image nor an extra image (images: api, web)' });
   });
 });

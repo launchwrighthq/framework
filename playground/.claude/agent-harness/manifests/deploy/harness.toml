@@ -13,3 +13,7 @@ dir = "harness/skills/lw-deploy-digitalocean"
 [[skill]]
 id = "lw-deploy-digitalocean-app"
 dir = "harness/skills/lw-deploy-digitalocean-app"
+
+[[skill]]
+id = "lw-deploy-ssh-nodes"
+dir = "harness/skills/lw-deploy-ssh-nodes"

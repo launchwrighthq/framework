@@ -1,8 +1,7 @@
 import { BaseDriver, LaunchwrightError, z } from '@launchwrighthq/kernel';
 import type { DeployService } from '../../services/deployer.mts';
-import { fixedNodes } from '../../services/targets.mts';
-import type { DeployTarget, NodePreparer, RegistryLogin } from '../target/contract.mts';
-import { type DeployStep, type RunContext, STEP_SPEC_VERSION, type StepPlan, type StepResult } from './contract.mts';
+import type { DeployTarget, NodeChecker, NodePreparer, RegistryLogin } from '../target/contract.mts';
+import { type DeployStep, type RunContext, STEP_SPEC_VERSION, type StepPlan, type StepResult, type TargetScope } from './contract.mts';
 
 export const prepareStepConfig = z.strictObject({
   /** The registry that the nodes pull from. */
@@ -11,27 +10,44 @@ export const prepareStepConfig = z.strictObject({
   login: z.boolean().default(true),
 });
 
+/**
+ * The nodes of a target that the prepare step reaches: `driver` installs Docker on them, or
+ * `checker` only checks SSH and sudo on a target with no compose stack.
+ */
+export type PrepareNodes = { driver: NodePreparer; nodes: string[] } | { checker: NodeChecker; nodes: string[] };
+
 /** The nodes of the targets that the prepare step reaches. */
 export interface PrepareService {
-  /** The driver and the fixed node names of target `name`, or null when its driver lacks the `prepare` capability. */
-  nodesOf(name: string): Promise<{ driver: NodePreparer; nodes: string[] } | null>;
+  /** The driver and the node names of target `name` in this run, or null when its driver neither prepares nor checks a node. */
+  nodesOf(name: string, scope?: TargetScope): Promise<PrepareNodes | null>;
 }
 
-/** The prepare service over the targets of the deploy service. */
-export function deployPrepareService(deploy: Pick<DeployService, 'target' | 'file'>): PrepareService {
+/** The prepare service over the targets of the deploy service: the fixed nodes of a target, or its `nodesFrom` nodes of this run. */
+export function deployPrepareService(deploy: Pick<DeployService, 'target' | 'runNodes'>): PrepareService {
   return {
-    async nodesOf(name) {
-      const t = await deploy.target(name);
-      if (!t.driver.supports('prepare')) return null;
-      const d = t.driver as DeployTarget & Partial<NodePreparer>;
+    async nodesOf(name, scope = {}) {
+      const t = await deploy.target(name, scope);
+      const d = t.driver as DeployTarget & Partial<NodePreparer> & Partial<NodeChecker>;
+      if (!t.driver.supports('prepare')) {
+        if (typeof d.checkNode !== 'function') return null;
+        return { checker: d as NodeChecker, nodes: (await deploy.runNodes(name, scope)).map((n) => n.name) };
+      }
       if (typeof d.nodeReady !== 'function' || typeof d.prepareNode !== 'function' || typeof d.registryLogin !== 'function') {
         throw new LaunchwrightError('deploy.step.prepare.driver', `target ${name} (${t.entry.driver}) has the prepare capability and lacks nodeReady, prepareNode or registryLogin`, {
           context: { target: name, driver: t.entry.driver },
         });
       }
-      return { driver: d as NodePreparer, nodes: fixedNodes(await deploy.file(), t.entry).map((n) => n.name) };
+      return { driver: d as NodePreparer, nodes: (await deploy.runNodes(name, scope)).map((n) => n.name) };
     },
   };
+}
+
+/** Checks SSH and sudo on each node of a target with no compose stack. The first failed node fails the plan. */
+async function checkNodes(target: string, found: { checker: NodeChecker; nodes: string[] }, ctx: RunContext): Promise<void> {
+  for (const node of found.nodes) {
+    await found.checker.checkNode(node);
+    ctx.log(`${target}/${node}: SSH and sudo ready, no compose stack`);
+  }
 }
 
 /** The work on one node. */
@@ -70,9 +86,14 @@ export class PrepareStep extends BaseDriver implements DeployStep {
   async plan(ctx: RunContext): Promise<StepPlan> {
     this.work = [];
     for (const target of ctx.targets) {
-      const found = await this.targets.nodesOf(target);
+      const found = await this.targets.nodesOf(target, { earlier: ctx.earlier });
       if (found === null) {
         ctx.log(`${target}: the driver prepares no node`);
+        continue;
+      }
+      if (found.nodes.length === 0) ctx.log(`${target}: no node`);
+      if ('checker' in found) {
+        await checkNodes(target, found, ctx);
         continue;
       }
       for (const node of found.nodes) {

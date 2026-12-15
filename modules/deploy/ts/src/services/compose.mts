@@ -4,11 +4,13 @@ import { type ContainerStatus, type NodePrepareResult, type NodeStatus, pinnedIm
 import { backupPaths, backupSettings, renderBackupScript, renderBackupService, renderBackupTimer } from './backup.mts';
 import { caddyNetworkNames, caddySettings, extraHostEntry, hasCaddy, hostsOf, pathsOn, renderCaddyfile, servesHost, siteKeys } from './caddyfile.mts';
 import { appDigests, countsForDigest, envFileOf, extraEnvFile, serviceApps, serviceEnvFiles, serviceRelease } from './compose-apps.mts';
+import { containersHealthy, phaseDigestGate, phaseServices, phaseUpCommand, serviceArgs } from './compose-phase.mts';
 import { releaseEnvDigest } from './env-digest.mts';
 import { ADDRESSES_COMMAND, composeMount, hostPaths, hostPortOf, isHostPath, mountsOf, parseAddresses, portsOf, publishAddresses, publishClashes, publishList } from './compose-host.mts';
 import { dependsOnKeys, networkJoin, networksKeys, runtimeKeys, runtimeShape } from './compose-runtime.mts';
 import type { HostScriptRequest } from '../drivers/step/host-script.mts';
-import type { NodeOps } from './rollout.mts';
+import { runNodeScripts } from './node-scripts.mts';
+import type { DigestGate, NodeOps } from './rollout.mts';
 import { lastLines, shq, type SshClient, type SshHost, type SshSession, writeRemote } from './ssh.mts';
 import { extraEnvTable } from './targets.mts';
 
@@ -134,6 +136,8 @@ export const composeSettings = z
      * The app services read it after the release `.env`, and the key check reads its key names.
      */
     hostEnv: z.string().startsWith('/').optional(),
+    /** Removes the dangling images of each node after a successful release, with `docker image prune -f`. */
+    prune: z.boolean().optional(),
   })
   .superRefine((s, ctx) => {
     for (const name of Object.keys(s.extras)) {
@@ -478,6 +482,7 @@ export class ComposeNodes implements NodeOps {
 
   async prepare(node: string, release: Release): Promise<void> {
     const p = layout(this.s, release.id);
+    const names = phaseServices(this.s, release);
     await this.checkHost(node);
     const session = await this.session(node);
     await this.run(node, `mkdir -p ${shq(p.release)}`, 'mkdir');
@@ -490,49 +495,28 @@ export class ComposeNodes implements NodeOps {
       await writeRemote(session, `${p.release}/${extraEnvFile(name)}`, renderEnv(env), node);
     }
     await writeRemote(session, p.meta, releaseMeta(this.s, release), node);
-    if (hasCaddy(this.s)) {
+    // A phase leaves Caddy as it runs. The full release writes the Caddyfile and reloads Caddy.
+    if (hasCaddy(this.s) && names === undefined) {
       await this.run(node, `mkdir -p ${shq(p.caddy)}`, 'mkdir');
       await writeRemote(session, p.caddyfile, renderCaddyfile(this.s), node);
     }
-    await this.run(node, `${this.compose(p.compose)} pull --quiet`, 'docker compose pull');
+    await this.run(node, `${this.compose(p.compose)} pull --quiet${serviceArgs(names)}`, 'docker compose pull');
   }
 
-  /**
-   * Copies the files of a host-script request to `req.dir` (mode 0644) and runs each script in
-   * order with `bash` in that folder, with `sudo -n` when the script asks for it. It returns the
-   * output lines. A non-zero exit throws `deploy.step.host-script` and stops the node.
-   */
+  /** Runs the scripts of a host-script request on the node with `runNodeScripts`. */
   async runHostScripts(node: string, req: HostScriptRequest): Promise<string[]> {
     const session = await this.session(node);
-    const folders = [...new Set([req.dir, ...req.files.map((f) => `${req.dir}/${f.name}`.replace(/\/[^/]*$/, ''))])];
-    await this.run(node, `mkdir -p ${folders.map(shq).join(' ')}`, 'mkdir');
-    for (const f of req.files) await writeRemote(session, `${req.dir}/${f.name}`, f.content, node, '022');
-    const vars = await this.scriptEnv(session, req.env);
-    const out: string[] = [];
-    for (const r of req.runs) {
-      const argv = [`./${r.name}`, ...r.args].map(shq).join(' ');
-      const res = await session.exec(`cd ${shq(req.dir)} && ${r.sudo ? 'sudo -n ' : ''}${vars}bash ${argv}`);
-      out.push(...[...res.stdout.split('\n'), ...res.stderr.split('\n')].filter((l) => l.trim() !== ''));
-      if (res.code !== 0) {
-        throw new LaunchwrightError('deploy.step.host-script', `${node}: ${r.name} exited ${res.code}: ${lastLines(res.stderr)}`, { context: { node, script: r.name, code: res.code } });
-      }
-    }
-    return out;
+    return runNodeScripts(session, node, req, () => this.scriptPlaceholders(session));
   }
 
   /**
-   * The `env NAME='value' ` prefix of a host script, with the placeholders of `HostScriptRequest.env`
-   * filled for this node: the folder, the id in `current`, and that release's Compose and env files.
-   * Empty when the request sets no variable.
+   * The target placeholders of a host-script env on this node: the folder, the id in `current`,
+   * that release's Compose and env files, and `hostEnv`.
    */
-  private async scriptEnv(session: SshSession, env: Record<string, string>): Promise<string> {
-    if (Object.keys(env).length === 0) return '';
-    const base = layout(this.s);
-    const id = (await session.exec(`cat ${shq(base.current)} 2>/dev/null`)).stdout.trim();
+  private async scriptPlaceholders(session: SshSession): Promise<Record<string, string>> {
+    const id = (await session.exec(`cat ${shq(layout(this.s).current)} 2>/dev/null`)).stdout.trim();
     const p = layout(this.s, id === '' ? undefined : id);
-    const values: Record<string, string> = { dir: p.dir, release: id, compose: id === '' ? '' : p.compose, env: id === '' ? '' : p.env, hostEnv: this.s.hostEnv ?? '' };
-    const fill = (v: string): string => v.replace(/\{([A-Za-z]*)\}/g, (_, name: string) => values[name] ?? '');
-    return `env ${Object.entries(env).map(([k, v]) => `${k}=${shq(fill(v))}`).join(' ')} `;
+    return { dir: p.dir, release: id, compose: id === '' ? '' : p.compose, env: id === '' ? '' : p.env, hostEnv: this.s.hostEnv ?? '' };
   }
 
   async pulledDigest(node: string, release: Release): Promise<string | null> {
@@ -555,6 +539,8 @@ export class ComposeNodes implements NodeOps {
 
   async switchTo(node: string, release: Release): Promise<void> {
     const p = layout(this.s, release.id);
+    const names = phaseServices(this.s, release);
+    if (names !== undefined) return void (await this.run(node, phaseUpCommand(p.dir, this.compose(p.compose), names), 'docker compose up (phase)'));
     await this.run(
       node,
       `cd ${shq(p.dir)} && if [ -f current ]; then cp current previous; fi && ${this.compose(p.compose)} up -d --remove-orphans && printf '%s' ${shq(release.id)} > current`,
@@ -563,14 +549,12 @@ export class ComposeNodes implements NodeOps {
     if (hasCaddy(this.s)) await this.run(node, caddyReloadCommand(this.compose(p.compose)), 'caddy reload');
   }
 
-  async healthy(node: string): Promise<boolean> {
-    const containers = await this.containers(node);
-    for (const name of Object.keys(this.s.services)) {
-      const mine = containers.filter((c) => c.service === name);
-      if (mine.length === 0 || mine.some((c) => c.state !== 'running' || (c.health !== null && c.health !== 'healthy'))) return false;
-    }
+  /** The health gate of the services that `release` starts: every app service without one. */
+  async healthy(node: string, release?: Release): Promise<boolean> {
+    const names = (release && phaseServices(this.s, release)) ?? Object.keys(this.s.services);
+    if (!containersHealthy(names, await this.containers(node))) return false;
     const session = await this.session(node);
-    for (const svc of Object.values(this.s.services)) {
+    for (const svc of names.flatMap((n) => this.s.services[n] ?? [])) {
       if (!svc.health) continue;
       const url = shq(`http://127.0.0.1:${hostPortOf(svc)}${svc.health}`);
       const r = await session.exec(`curl -fsS -o /dev/null --max-time 5 ${url}`);
@@ -583,13 +567,29 @@ export class ComposeNodes implements NodeOps {
     return appDigest(this.s, await this.containers(node));
   }
 
-  async revert(node: string): Promise<string | null> {
+  /** Puts the node back on its earlier release. After a phase, it starts the services of the phase again from `current`. */
+  async revert(node: string, release?: Release): Promise<string | null> {
     const p = layout(this.s);
+    const names = release && phaseServices(this.s, release);
+    if (names) {
+      const id = await this.currentRelease(node);
+      if (id !== null) await this.run(node, phaseUpCommand(p.dir, this.compose(layout(this.s, id).compose), names), 'docker compose up (revert)');
+      return id;
+    }
     const prev = (await (await this.session(node)).exec(`cat ${shq(p.previous)} 2>/dev/null`)).stdout.trim();
     if (!prev) return null;
     const back = layout(this.s, prev);
     await this.run(node, `cd ${shq(p.dir)} && ${this.compose(back.compose)} up -d --remove-orphans && printf '%s' ${shq(prev)} > current`, 'docker compose up (revert)');
     return prev;
+  }
+
+  digestGate(release: Release): DigestGate {
+    return phaseDigestGate(this.s, release);
+  }
+
+  /** With `prune`, removes the dangling images of the node. */
+  async prune(node: string): Promise<void> {
+    if (this.s.prune === true) await this.run(node, 'docker image prune -f', 'docker image prune');
   }
 
   /**
@@ -692,6 +692,28 @@ export class ComposeNodes implements NodeOps {
   }
 
   /**
+   * The values of `keys` in the env files of the release in `current`: `.env`, then the env file of
+   * each app service. The first file that holds a key gives it. Null when the node runs no release.
+   * It never logs a value.
+   */
+  async releaseEnvValues(node: string, keys: readonly string[]): Promise<Record<string, string> | null> {
+    const id = await this.currentRelease(node);
+    if (id === null) return null;
+    const p = layout(this.s, id);
+    const session = await this.session(node);
+    const out: Record<string, string> = {};
+    for (const file of new Set(['.env', ...Object.values(this.s.services).map(envFileOf)])) {
+      const r = await session.exec(`cat ${shq(`${p.release}/${file}`)} 2>/dev/null`);
+      for (const line of r.stdout.split('\n')) {
+        const at = line.indexOf('=');
+        const key = line.slice(0, at);
+        if (at > 0 && keys.includes(key) && !Object.hasOwn(out, key)) out[key] = line.slice(at + 1);
+      }
+    }
+    return out;
+  }
+
+  /**
    * The env digest the node stores for release `releaseId`, read from its `release.json`. Null when
    * the id is null, the file is absent, or it holds no env digest (a release made before this
    * change). It reads the stored digest only, never an env value.
@@ -745,10 +767,7 @@ export class ComposeNodes implements NodeOps {
       const containers = await this.containers(node);
       const release = await this.currentRelease(node);
       const digest = appDigest(this.s, containers);
-      const healthy = Object.keys(this.s.services).every((name) => {
-        const mine = containers.filter((c) => c.service === name);
-        return mine.length > 0 && mine.every((c) => c.state === 'running' && (c.health === null || c.health === 'healthy'));
-      });
+      const healthy = containersHealthy(Object.keys(this.s.services), containers);
       const digests = serviceApps(this.s).length > 0 ? { digests: appDigests(this.s, containers) } : {};
       const envDigest = await this.storedEnvDigest(node, release);
       const reports = await this.reports(node);

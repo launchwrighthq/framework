@@ -50,6 +50,44 @@ export interface NodePreparer {
   registryLogin(node: string, login: RegistryLogin, check: boolean): Promise<'unchanged' | 'login'>;
 }
 
+/**
+ * One file for a node. `mode` is octal text such as `0644` (default `0600`). With `owner`
+ * (`user` or `user:group`), the write runs with `sudo -n` and gives the file to that owner.
+ */
+export interface NodeFile {
+  path: string;
+  content: string;
+  mode?: string;
+  owner?: string;
+}
+
+/**
+ * The file calls of a target over SSH. `writeNodeFile` sends the content on the stdin of the SSH
+ * channel, never on a command line, writes `<path>.new` and moves it into place. `fileDigest` gives
+ * `sha256:<hex>` of the node file, or null when it is absent. `sudo` reads a file that the SSH user
+ * cannot read.
+ */
+export interface NodeFileWriter {
+  writeNodeFile(node: string, file: NodeFile): Promise<void>;
+  pathExists(node: string, path: string, opts?: { sudo?: boolean }): Promise<boolean>;
+  fileDigest(node: string, path: string, opts?: { sudo?: boolean }): Promise<string | null>;
+}
+
+/** The node check of a target that installs nothing: SSH reaches the node and `sudo -n` works. Throws `deploy.node.check`. */
+export interface NodeChecker {
+  checkNode(node: string): Promise<void>;
+}
+
+/** A target with no compose stack, such as `ssh-nodes`. The release, verify and migrate steps skip it. */
+export interface StacklessTarget {
+  readonly stackless: true;
+}
+
+/** True when a target runs a compose stack or a release of its own: every target but a `StacklessTarget`. */
+export function runsStack(target: DeployTarget): boolean {
+  return (target as Partial<StacklessTarget>).stackless !== true;
+}
+
 /** An image digest as a registry reports it. */
 export const DIGEST_PATTERN = /^sha256:[a-f0-9]{64}$/;
 
@@ -83,6 +121,8 @@ export interface Release {
    * container variable. Like `env`, no target writes it to a log, a plan or a release record.
    */
   extraEnv?: Record<string, Record<string, string>>;
+  /** The services that the release pulls, starts and gates, by name. Absent: every service. */
+  services?: readonly string[];
 }
 
 /**
@@ -246,6 +286,11 @@ export interface DeployTarget extends Driver {
   apply(plan: Plan, hooks?: ApplyHooks): Promise<ApplyResult>;
   status(): Promise<NodeStatus[]>;
   rollback(to: Release, hooks?: ApplyHooks): Promise<ApplyResult>;
+  /**
+   * The values of `keys` in the env files of the release that runs on the first node that runs one,
+   * or null when no node runs a release. A key that those files lack is absent. Never logs a value.
+   */
+  releaseEnvValues?(keys: readonly string[]): Promise<Record<string, string> | null>;
 }
 
 /** Throws `deploy.release.invalid` for a release without an id, an image or a sha256 digest. */

@@ -3,12 +3,14 @@ import { ComposeNodes, type ComposeSettings, composeSettings } from '../../servi
 import { checkServiceApps } from '../../services/compose-apps.mts';
 import type { HostScriptRequest, HostScriptRunner } from '../step/host-script.mts';
 import { appMismatch, checkPlanTarget, rollout } from '../../services/rollout.mts';
-import { Ssh2Client, type SshClient, sshCredentials } from '../../services/ssh.mts';
+import { Ssh2Client, type SshClient, sshCredentials, type SshSession } from '../../services/ssh.mts';
 import {
   type ApplyHooks,
   type ApplyResult,
   checkRelease,
   type DeployTarget,
+  type NodeFile,
+  type NodeFileWriter,
   type NodePrepareResult,
   type NodePreparer,
   type NodeStatus,
@@ -19,6 +21,7 @@ import {
 } from './contract.mts';
 import { sameDigest } from '../../services/digest.mts';
 import { releaseEnvDigest } from '../../services/env-digest.mts';
+import { fileDigest, pathExists, withNodeSession, writeNodeFile } from '../../services/node-files.mts';
 
 /** The `compose-ssh` config: the SSH keys from the config section and the target settings from targets.toml. */
 export const composeSshConfig = sshCredentials.and(composeSettings);
@@ -37,7 +40,7 @@ export interface ComposeSshOptions {
  * host is a plain SSH host: name it by its tailnet name. Each node keeps its releases under
  * `<dir>/releases/<id>/` and names the running one in `<dir>/current`.
  */
-export class ComposeSshTarget extends BaseDriver implements DeployTarget, NodePreparer, HostScriptRunner {
+export class ComposeSshTarget extends BaseDriver implements DeployTarget, NodePreparer, HostScriptRunner, NodeFileWriter {
   readonly settings: ComposeSettings;
   private readonly user: string;
   private readonly ssh: SshClient;
@@ -111,6 +114,18 @@ export class ComposeSshTarget extends BaseDriver implements DeployTarget, NodePr
     }
   }
 
+  /** The values of `keys` in the release env of the first node that runs a release, or null when none runs one. Never logs a value. */
+  async releaseEnvValues(keys: readonly string[]): Promise<Record<string, string> | null> {
+    if (this.settings.nodes.length === 0) return null;
+    return this.onNode(async (nodes) => {
+      for (const n of this.settings.nodes) {
+        const values = await nodes.releaseEnvValues(n.name, keys);
+        if (values !== null) return values;
+      }
+      return null;
+    });
+  }
+
   /** Installs the encrypted backup unit of `[backup]` on each node. */
   async installBackup(): Promise<{ unit: string; nodes: string[] }> {
     const nodes = this.nodes();
@@ -141,6 +156,27 @@ export class ComposeSshTarget extends BaseDriver implements DeployTarget, NodePr
   /** Copies the files of a host-script request to the node and runs its scripts in order. Returns the output lines. */
   async runHostScripts(node: string, req: HostScriptRequest): Promise<string[]> {
     return this.onNode((nodes) => nodes.runHostScripts(node, req));
+  }
+
+  /** Writes a file on the node by an atomic rename, with the content on the stdin of the SSH channel. */
+  async writeNodeFile(node: string, file: NodeFile): Promise<void> {
+    return this.onSession(node, (s) => writeNodeFile(s, node, file));
+  }
+
+  /** True when the path exists on the node. */
+  async pathExists(node: string, path: string, opts: { sudo?: boolean } = {}): Promise<boolean> {
+    return this.onSession(node, (s) => pathExists(s, node, path, opts));
+  }
+
+  /** The `sha256:<hex>` of a node file, or null when it is absent. */
+  async fileDigest(node: string, path: string, opts: { sudo?: boolean } = {}): Promise<string | null> {
+    return this.onSession(node, (s) => fileDigest(s, node, path, opts));
+  }
+
+  /** Runs `fn` over one SSH session to `node`, and closes it after. */
+  private onSession<T>(node: string, fn: (session: SshSession) => Promise<T>): Promise<T> {
+    const hosts = this.settings.nodes.map((n) => ({ name: n.name, host: n.host, port: n.port, user: n.user ?? this.user }));
+    return withNodeSession(this.ssh, hosts, this.settings.target, node, fn);
   }
 
   /** Logs the node in to a registry for pulls, or with `check` says whether it needs a login. */
