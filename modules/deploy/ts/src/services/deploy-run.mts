@@ -4,9 +4,10 @@ import type { Clock } from '@launchwrighthq/kernel';
 import { checkCommit, type GitRunner } from './commit-rule.mts';
 import { deployFolder, targetsPath } from './deploy-folder.mts';
 import { ENVIRONMENTS_FILE, loadEnvironments, pickEnvironment } from './environments.mts';
+import type { LiveSettings } from './live-run.mts';
 import type { DeployStepManager } from './managers.mts';
 import { type RunKeys, type RunOutcome, runEnvironment, type StepSelection } from './run-engine.mts';
-import { runId, type RunStore } from './run-record.mts';
+import { type RunCi, runId, type RunStore } from './run-record.mts';
 import { targetKeys } from './target-keys.mts';
 import { loadTargets } from './targets.mts';
 
@@ -29,11 +30,23 @@ export interface DeployRunOptions {
   steps: DeployStepManager;
   git: GitRunner;
   store?: RunStore;
+  /** The live write intervals and the runs that the store keeps (config `deploy.runStore`). */
+  live?: Partial<LiveSettings>;
   clock: Clock;
   /** The host name of this machine. A CI run records `ci`. */
   hostname: string;
   out(line: string): void;
   err(line: string): void;
+}
+
+/**
+ * The GitHub Actions run of the run keys: set only when `GITHUB_RUN_ID`, `GITHUB_SERVER_URL` and
+ * `GITHUB_REPOSITORY` are all set.
+ */
+export function ciRun(values: Readonly<Record<string, string>>): RunCi | undefined {
+  const { GITHUB_RUN_ID: id, GITHUB_SERVER_URL: server, GITHUB_REPOSITORY: repository } = values;
+  if (!id || !server || !repository) return undefined;
+  return { provider: 'github', runId: id, url: `${server.replace(/\/+$/, '')}/${repository}/actions/runs/${id}` };
 }
 
 /** Runs one environment. Throws a `deploy.*` error before step 1; a failed step gives code 1. */
@@ -51,6 +64,7 @@ export async function deployRun(o: DeployRunOptions): Promise<RunOutcome> {
     ignore: [releases],
   });
   const ci = o.keys.values.CI === 'true';
+  const ciBlock = ciRun(o.keys.values);
   return runEnvironment({
     environment,
     buildStep: (e) => o.steps.forStep(environment.name, e.name, e.kind, e.settings),
@@ -67,6 +81,8 @@ export async function deployRun(o: DeployRunOptions): Promise<RunOutcome> {
     runId: runId(o.clock.date()),
     clock: o.clock,
     ...(o.store ? { store: o.store } : {}),
+    ...(o.live ? { live: o.live } : {}),
+    ...(ciBlock ? { ciRun: ciBlock } : {}),
     breakLock: o.breakLock,
     ...(o.lockTimeoutMs !== undefined ? { lockTimeoutMs: o.lockTimeoutMs } : {}),
     out: o.out,

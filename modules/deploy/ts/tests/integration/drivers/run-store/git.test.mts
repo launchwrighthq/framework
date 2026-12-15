@@ -1,9 +1,10 @@
-// The run store on the git binary, against a bare repository in a temp folder as origin.
+// The git run store on the git binary, against a bare repository in a temp folder as origin.
 import { join } from 'node:path';
 import { tmpDir } from '@launchwrighthq/testing';
 import { describe, expect, it } from 'vitest';
-import { execGit, type LockHolder, LOCK_TIMEOUT_MS, type RunRecord } from '../../../src/index.mts';
-import { gitRunStore } from '../../../src/services/git-run-store.mts';
+import { execGit, type LockHolder, LOCK_TIMEOUT_MS, type RunRecord } from '../../../../src/index.mts';
+import { gitRunStore } from '../../../../src/drivers/run-store/git.mts';
+import { runRunStoreContract } from '../../../../src/testing/index.mts';
 
 const SHA = 'a'.repeat(40);
 const HOLDER: LockHolder = { run: 'r-20261127-1012-a1b2', host: 'laptop', commit: SHA, startedAt: '2026-11-27T10:12:00.000Z' };
@@ -29,6 +30,17 @@ function record(run: string): RunRecord {
   return { run, environment: 'production', commit: SHA, host: 'ci', result: 'ok', apply: true, startedAt: HOLDER.startedAt, steps: [], releases: { web: `rel-${run}` } };
 }
 
+describe('gitRunStore contract (git binary, bare origin)', () => {
+  runRunStoreContract(async () => (await world()).a, {
+    unreachable: async () => {
+      const base = await tmpDir();
+      await must(base, ['init', '--quiet', 'laptop']);
+      await must(join(base, 'laptop'), ['remote', 'add', 'origin', join(base, 'missing.git')]);
+      return gitRunStore(execGit(join(base, 'laptop')));
+    },
+  });
+});
+
 describe('gitRunStore (git binary, bare origin)', () => {
   it('refuses a second lock from another clone and names the holder', async () => {
     const w = await world();
@@ -53,5 +65,13 @@ describe('gitRunStore (git binary, bare origin)', () => {
     await w.a.log.append('production', record('r-3'));
     expect((await w.b.log.read('production')).map((r) => r.run)).toEqual(['r-1', 'r-2', 'r-3']);
     expect(await w.refs()).toBe('refs/lw/deploy/production/log\n');
+  });
+
+  it('shows the live record and step log that one clone writes to another clone', async () => {
+    const w = await world();
+    const live: RunRecord = { ...record(HOLDER.run), result: 'running', steps: [{ name: 'migrate', kind: 'command', state: 'running', ms: 0 }] };
+    await w.a.write('production', live);
+    await w.a.writeLog('production', live.run, 'migrate', 'apply 0042\n');
+    expect([await w.b.runs('production', 5), await w.b.stepLog('production', live.run, 'migrate'), await w.b.environments()]).toEqual([[live], 'apply 0042\n', ['production']]);
   });
 });

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { fakeClock } from '@launchwrighthq/testing';
 import { describe, expect, it } from 'vitest';
 import { deployRun, type RunOutcome } from '../../../src/index.mts';
+import { ciRun } from '../../../src/services/deploy-run.mts';
 import { fakeGit } from '../../support/fake-git.mts';
 import { type PipelineWorld, type PipelineWorldInput, pipelineWorld } from '../../support/pipeline-world.mts';
 
@@ -108,5 +109,23 @@ describe('deployRun', () => {
     expect(r.record.steps.map((s) => `${s.name} ${s.state}`)).toEqual(steps.map((s) => `${s} planned`));
     const record = r.record.steps.find((s) => s.name === 'images')?.images as Record<string, string>;
     expect(Object.fromEntries(Object.entries(record).map(([app, line]) => [app, line.split(' ')[0]]))).toEqual(images);
+  });
+});
+
+describe('ciRun', () => {
+  const github = { GITHUB_RUN_ID: '4242', GITHUB_SERVER_URL: 'https://github.com', GITHUB_REPOSITORY: 'acme/app' };
+
+  it('builds the GitHub run block from the three run keys', () => {
+    expect(ciRun(github)).toEqual({ provider: 'github', runId: '4242', url: 'https://github.com/acme/app/actions/runs/4242' });
+  });
+
+  it('gives no block when one of the three keys is missing or empty', () => {
+    expect([ciRun({ ...github, GITHUB_RUN_ID: '' }), ciRun({ GITHUB_RUN_ID: '4242', GITHUB_REPOSITORY: 'acme/app' }), ciRun({ CI: 'true' })]).toEqual([undefined, undefined, undefined]);
+  });
+
+  it('puts the block in the record of a run with the keys', async () => {
+    const world = await pipelineWorld({ environments: EVERY_KIND, project: 'acme', apps: { web: ['api', 'web'] } });
+    const r = await plan(world, 'production', github);
+    expect(r.record.ci).toEqual(ciRun(github));
   });
 });

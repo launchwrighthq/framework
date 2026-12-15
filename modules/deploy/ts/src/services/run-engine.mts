@@ -1,9 +1,11 @@
 // The engine of `lw deploy run`: the key check, the lock, then plan and apply of each step in order.
 import { type Clock, LaunchwrightError, messageOf } from '@launchwrighthq/kernel';
+import { KEEP_RUNS } from '../drivers/run-store/contract.mts';
 import type { DeployStep, EarlierStep, RollbackTo, RunContext, StepOutputs, StepPlan, StepResult, StepState } from '../drivers/step/contract.mts';
 import type { Environment, StepEntry } from './environments.mts';
+import { LiveRun, type LiveSettings } from './live-run.mts';
 import { type GrowingMasker, type Masker, growingMasker, maskDeep } from './mask.mts';
-import { LOCK_TIMEOUT_MS, rollbackRun, type RunRecord, type RunStore, type StepRecord } from './run-record.mts';
+import { LOCK_TIMEOUT_MS, rollbackRun, type RunCi, type RunRecord, type RunStore, type StepRecord } from './run-record.mts';
 
 /** The step kinds of a rollback run. */
 const ROLLBACK_KINDS = new Set(['release', 'verify']);
@@ -36,11 +38,15 @@ export interface RunInput {
   allowUnpushed?: boolean;
   host: string;
   ci: boolean;
+  /** The CI run that runs this deploy, for the `ci` block of the record. */
+  ciRun?: RunCi;
   root: string;
   runId: string;
   clock: Clock;
-  /** The lock and the log. Required for an apply run. */
+  /** The lock, the log and the live record. Required for an apply run. */
   store?: RunStore;
+  /** The live write intervals and the runs that the store keeps. Default: the `deploy.runStore` defaults. */
+  live?: Partial<LiveSettings>;
   breakLock?: boolean;
   lockTimeoutMs?: number;
   /** One step line, or one line of step output. */
@@ -89,10 +95,20 @@ interface Prepared {
   rollback?: RollbackTo;
 }
 
+/** Throws `deploy.run.keys` that names the missing keys, when there are any. */
+function refuseMissingKeys(missing: readonly string[], mask: Masker): void {
+  if (missing.length === 0) return;
+  throw new LaunchwrightError('deploy.run.keys', mask(`missing keys: ${missing.join(', ')}. Set them in .env.ci, the --env-file, LW_CI_SECRETS or the shell.`), { context: { keys: missing } });
+}
+
 async function prepare(input: RunInput, mask: Masker): Promise<Prepared> {
   let entries: StepEntry[];
   let rollback: RollbackTo | undefined;
+  // Only an apply run and a rollback use the store, so only they need its keys.
+  const storeKeys = input.store !== undefined && (input.apply || input.rollback !== undefined) ? input.store.requires() : [];
   if (input.rollback) {
+    // A rollback reads the store before the steps are known, so the store keys come first.
+    refuseMissingKeys(missingRunKeys([], storeKeys, input.keys.values), mask);
     if (input.store === undefined) throw new LaunchwrightError('deploy.run.store', 'a rollback reads the run log, and this run has no log store');
     const to = rollbackRun(await input.store.log.read(input.environment.name), input.rollback.to);
     if (to === undefined) {
@@ -107,10 +123,7 @@ async function prepare(input: RunInput, mask: Masker): Promise<Prepared> {
   }
   if (entries.length === 0) throw new LaunchwrightError('deploy.run.select', `the selection leaves no step of ${input.environment.name} to run`);
   const steps = entries.map((e) => input.buildStep(e));
-  const missing = missingRunKeys(steps, input.targetKeys ?? [], input.keys.values);
-  if (missing.length > 0) {
-    throw new LaunchwrightError('deploy.run.keys', mask(`missing keys: ${missing.join(', ')}. Set them in .env.ci, the --env-file, LW_CI_SECRETS or the shell.`), { context: { keys: missing } });
-  }
+  refuseMissingKeys(missingRunKeys(steps, [...(input.targetKeys ?? []), ...storeKeys], input.keys.values), mask);
   return { entries, steps, ...(rollback ? { rollback } : {}) };
 }
 
@@ -118,42 +131,74 @@ async function prepare(input: RunInput, mask: Masker): Promise<Prepared> {
 export async function runEnvironment(input: RunInput): Promise<RunOutcome> {
   const operatorValues = new Set(input.keys.operatorKeys.map((k) => input.keys.values[k]).filter((v): v is string => v !== undefined));
   const mask = growingMasker(operatorValues);
-  const { entries, steps, rollback } = await prepare(input, mask);
-  const apply = input.apply || rollback !== undefined;
-  const startedAt = input.clock.date();
-  const record: RunRecord = {
+  const prepared = await prepare(input, mask);
+  const apply = input.apply || prepared.rollback !== undefined;
+  const record = newRecord(input, prepared, apply);
+  const store = apply ? lockStore(input) : undefined;
+  if (store) await takeLock(input, store, record);
+  const live = store ? new LiveRun({ store, record, mask, clock: input.clock, ...input.live, err: input.err }) : undefined;
+  live?.start();
+  let ended = false;
+  try {
+    await runSteps(input, prepared, { apply, record, mask, ...(live ? { live } : {}) });
+    ended = true;
+  } finally {
+    endRecord(record, input.clock, ended);
+    if (store && live) await closeRun(input, { store, live, record, mask });
+  }
+  return { code: record.result === 'ok' ? 0 : 1, record: maskDeep(record, mask) };
+}
+
+/** The record at the start: result `running` and every selected step `queued`. */
+function newRecord(input: RunInput, prepared: Prepared, apply: boolean): RunRecord {
+  return {
     run: input.runId,
     environment: input.environment.name,
     commit: input.commit,
     host: input.host,
-    result: 'ok',
+    result: 'running',
     apply,
-    startedAt: startedAt.toISOString(),
-    steps: [],
+    startedAt: input.clock.date().toISOString(),
+    ...(input.ciRun ? { ci: input.ciRun } : {}),
+    steps: prepared.entries.map((e) => ({ name: e.name, kind: e.kind, state: 'queued' as const, ms: 0 })),
     releases: {},
     ...(input.allowUnpushed ? { allowUnpushed: true as const } : {}),
-    ...(rollback ? { rollback: rollback.run } : {}),
+    ...(prepared.rollback ? { rollback: prepared.rollback.run } : {}),
   };
-  const store = apply ? lockStore(input) : undefined;
-  if (store) {
-    if (input.breakLock) {
-      const old = await store.lock.break(input.environment.name, input.lockTimeoutMs ?? LOCK_TIMEOUT_MS, startedAt);
-      if (old) input.err(`broke the lock of run ${old.run} on ${old.host} since ${old.startedAt}`);
-    }
-    await store.lock.acquire(input.environment.name, { run: record.run, host: record.host, commit: record.commit, startedAt: record.startedAt });
+}
+
+async function takeLock(input: RunInput, store: RunStore, record: RunRecord): Promise<void> {
+  if (input.breakLock) {
+    const old = await store.lock.break(input.environment.name, input.lockTimeoutMs ?? LOCK_TIMEOUT_MS, new Date(record.startedAt));
+    if (old) input.err(`broke the lock of run ${old.run} on ${old.host} since ${old.startedAt}`);
   }
+  await store.lock.acquire(input.environment.name, { run: record.run, host: record.host, commit: record.commit, startedAt: record.startedAt });
+}
+
+/**
+ * The final record: the result, the end time, and only the steps that ended or were skipped. A run
+ * that stopped on an error between the steps is `failed`.
+ */
+function endRecord(record: RunRecord, clock: Clock, ended: boolean): void {
+  record.steps = record.steps.filter((s) => s.state !== 'queued' && s.state !== 'running');
+  if (record.result === 'running') record.result = ended ? 'ok' : 'failed';
+  record.finishedAt = clock.date().toISOString();
+}
+
+/** The last live write, the log record and the prune of old runs, then the lock release. */
+async function closeRun(input: RunInput, run: { store: RunStore; live: LiveRun; record: RunRecord; mask: Masker }): Promise<void> {
+  const { store, live, record, mask } = run;
   try {
-    await runSteps(input, { entries, steps, ...(rollback ? { rollback } : {}) }, apply, record, mask);
-  } finally {
-    if (store) {
-      try {
-        await store.log.append(input.environment.name, maskDeep(record, mask));
-      } finally {
-        await store.lock.release(input.environment.name, record.run);
-      }
+    await live.finish();
+    await store.log.append(input.environment.name, maskDeep(record, mask));
+    try {
+      await store.prune(input.environment.name, input.live?.keepRuns ?? KEEP_RUNS);
+    } catch (e) {
+      input.err(`deploy: old runs not pruned: ${mask(messageOf(e))}`);
     }
+  } finally {
+    await store.lock.release(input.environment.name, record.run);
   }
-  return { code: record.result === 'ok' ? 0 : 1, record: maskDeep(record, mask) };
 }
 
 function lockStore(input: RunInput): RunStore {
@@ -161,12 +206,20 @@ function lockStore(input: RunInput): RunStore {
   return input.store;
 }
 
-async function runSteps(input: RunInput, prepared: Prepared, apply: boolean, record: RunRecord, mask: GrowingMasker): Promise<void> {
+/** The state of one run that the step loop changes. `live` is set in an apply run. */
+interface Running {
+  apply: boolean;
+  record: RunRecord;
+  mask: GrowingMasker;
+  live?: LiveRun;
+}
+
+async function runSteps(input: RunInput, prepared: Prepared, run: Running): Promise<void> {
   const started: Array<{ name: string; step: DeployStep; ctx: RunContext }> = [];
   try {
-    await stepsInOrder(input, prepared, apply, record, mask, started);
+    await stepsInOrder(input, prepared, run, started);
   } finally {
-    await finishSteps(input, started, mask);
+    await finishSteps(input, started, run.mask);
   }
 }
 
@@ -182,19 +235,13 @@ async function finishSteps(input: RunInput, started: ReadonlyArray<{ name: strin
   }
 }
 
-async function stepsInOrder(
-  input: RunInput,
-  prepared: Prepared,
-  apply: boolean,
-  record: RunRecord,
-  mask: GrowingMasker,
-  started: Array<{ name: string; step: DeployStep; ctx: RunContext }>,
-): Promise<void> {
+async function stepsInOrder(input: RunInput, prepared: Prepared, run: Running, started: Array<{ name: string; step: DeployStep; ctx: RunContext }>): Promise<void> {
+  const { apply, record, mask, live } = run;
   const earlier: EarlierStep[] = [];
   let failed = false;
   for (const [i, entry] of prepared.entries.entries()) {
     if (failed) {
-      record.steps.push({ name: entry.name, kind: entry.kind, state: 'skipped', ms: 0 });
+      record.steps[i] = { name: entry.name, kind: entry.kind, state: 'skipped', ms: 0 };
       input.out(stepLine(entry.name, 'skipped', null));
       continue;
     }
@@ -208,11 +255,17 @@ async function stepsInOrder(
       targets: stepScope(input.environment, entry, prepared.rollback !== undefined),
       earlier: [...earlier],
       ...(prepared.rollback ? { rollback: prepared.rollback } : {}),
-      log: (line) => input.out(`  ${mask(line)}`),
+      log: (line) => {
+        const masked = mask(line);
+        input.out(`  ${masked}`);
+        live?.log(entry.name, masked);
+      },
       addSecrets: (values) => mask.add(values),
     };
     const step = prepared.steps[i] as DeployStep;
     started.push({ name: entry.name, step, ctx });
+    record.steps[i] = { name: entry.name, kind: entry.kind, state: 'running', ms: 0 };
+    live?.stepStarted(entry.name);
     const t0 = input.clock.now();
     const done = waitsForInfra(await runStep(step, ctx, apply), apply, earlier);
     const ms = input.clock.now() - t0;
@@ -222,8 +275,9 @@ async function stepsInOrder(
       record.result = 'failed';
       entryRecord.error = mask(done.error);
     }
-    record.steps.push(entryRecord);
+    record.steps[i] = entryRecord;
     Object.assign(record.releases, done.releases ?? {});
+    live?.stepEnded();
     earlier.push({
       name: entry.name,
       kind: entry.kind,

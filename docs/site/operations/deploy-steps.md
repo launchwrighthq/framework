@@ -14,8 +14,8 @@ sources:
   - modules/deploy/ts/src/testing/target-contract-suite.mts
   - modules/deploy/fixtures/contract/step.cases.json
 synced:
-  commit: 61bd0f7ec
-  hash: sha256:c8178d90214b05cf3361bea52a364c2bbd72baa4bd14ec573733038ba080c071
+  commit: 5c58d9720
+  hash: sha256:0e0ae9deaea92d51ce9cc2147cb59145c7dfa478112b88e8debd6fa9a2d6239d
 ---
 
 # Write a Deploy Step
@@ -75,7 +75,7 @@ The run gives each step one `RunContext`:
 | `targets` | The targets of the step, in release order: the `targets` of its entry, else every target of the environment. A rollback run gives them last first. |
 | `earlier` | The steps that ran before this one, each with its name, kind, state and outputs. A step that a plan run did not apply also names its `pending` outputs. A step with secret outputs names their keys in `secretOutputs`. |
 | `rollback` | The run and the release ids that a rollback run returns to. Set in a rollback run only. |
-| `log(line)` | Prints one line of step output. The run masks every operator value in it. |
+| `log(line)` | Prints one line of step output. The run masks every operator value in it. An apply run also keeps the masked line in the stored log of the step, which `lw deploy runs <environment> --run <run id> --log <step>` prints. |
 | `addSecrets(values)` | Adds secret values to the mask of the run. Each later log line, step summary, error text and the run record show `***` for them. Optional. |
 
 `outputsOf(ctx, kind)` gives the outputs of the last earlier step of a kind, or `undefined`. The

@@ -312,6 +312,10 @@
         "link": "/reference/drivers/ci-registry"
       },
       {
+        "text": "deploy run-store",
+        "link": "/reference/drivers/deploy-run-store"
+      },
+      {
         "text": "deploy server",
         "link": "/reference/drivers/deploy-server"
       },
