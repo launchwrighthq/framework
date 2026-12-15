@@ -29,7 +29,7 @@ afterEach(async () => {
 });
 
 /** Targets control (h1) and web (h2, h3) over fake SSH, and edge on the fake driver, which prepares nothing. */
-async function world() {
+async function world(settings: Record<string, unknown> = {}) {
   const root = await tmpDir();
   await mkdir(join(root, 'deploy'));
   await writeFile(join(root, 'deploy', 'targets.toml'), TARGETS);
@@ -38,7 +38,7 @@ async function world() {
   apps.push(app);
   const ssh = new FakeSshClient(['h1', 'h2', 'h3']);
   app.get(DEPLOY_TARGETS).extend('compose-ssh', (cfg) => new ComposeSshTarget({ ...cfg, privateKey: 'ssh-key' }, { ssh, sleep: noSleep }));
-  const step = new PrepareStep({}, { targets: deployPrepareService(app.get(DEPLOY)) });
+  const step = new PrepareStep(settings, { targets: deployPrepareService(app.get(DEPLOY)) });
   const ctx = stepContext({ root, targets: ['web', 'edge', 'control'], env: { DEPLOY_SSH_KEY: 'ssh-key', DEPLOY_HOST_KEYS: '{}', GHCR_USER: 'acme-bot', GHCR_READ_TOKEN: READ_TOKEN } });
   return { ssh, step, ctx };
 }
@@ -60,6 +60,18 @@ describe('PrepareStep', () => {
       'control/h1: install Docker, log in to ghcr.io',
     ]);
     expect([...w.ssh.hosts.values()].map((h) => ({ docker: h.docker, logins: h.logins }))).toEqual([0, 1, 2].map(() => ({ docker: null, logins: [] })));
+  });
+
+  it('with install false, leaves Docker to the node and only logs it in', async () => {
+    const w = await world({ install: false });
+    const plan = await w.step.plan(w.ctx);
+    expect(w.ctx.lines[0]).toBe('web/h2: Docker left to the node, log in to ghcr.io');
+    await w.step.apply(plan, w.ctx);
+    for (const h of w.ssh.hosts.values()) {
+      expect({ docker: h.docker, logins: h.logins }).toEqual({ docker: null, logins: ['ghcr.io acme-bot'] });
+      expect(h.commands.some((c) => c.startsWith('sudo -n bash '))).toBe(false);
+    }
+    expect((await w.step.plan(w.ctx)).state).toBe('unchanged');
   });
 
   it('installs Docker and logs each node in with the read token on stdin', async () => {
