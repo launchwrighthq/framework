@@ -1,11 +1,15 @@
 // The profile sync: the bot's name, description and short description per language, the profile
 // photo and the menu button, each gated by a hash per field and language like the command menu.
+// A photo that cannot be read, is not a JPEG or that Telegram refuses gives a `failed` result, and
+// the other fields still sync.
 import { createHash } from 'node:crypto';
+import { LaunchwrightError } from '@launchwrighthq/kernel';
 import type { SessionStore } from '../../drivers/session/contract.mts';
 import type { BotApi } from '../../engine/services/api.mts';
 import type { BotRef } from '../../engine/services/context.mts';
 import type { Translator } from '../../engine/services/translator.mts';
 import { inputFile, type InputProfilePhoto } from '../../engine/services/types.mts';
+import { errorLine } from '../../services/log-scrub.mts';
 import { HASH_TTL_MS, menuLanguages, type SyncResult, syncHash } from './menu-sync.mts';
 
 /** A text: plain, or an i18n key that gives one text per language. */
@@ -27,8 +31,11 @@ export interface BotProfile {
   shortDescription?: ProfileText | undefined;
   /** The menu button of every private chat: opens a Mini App. */
   menuButton?: { text: ProfileText; url: string } | undefined;
-  /** The profile photo. Null removes it; undefined leaves it as it is. */
-  photo?: BotPhoto | null | undefined;
+  /**
+   * The profile photo. Null removes it; undefined leaves it as it is. A function reads it when the
+   * sync runs, so an error of the read is a `failed` photo result and not a failed sync.
+   */
+  photo?: BotPhoto | null | (() => Promise<BotPhoto | null>) | undefined;
 }
 
 export interface ProfileSyncDeps {
@@ -39,10 +46,11 @@ export interface ProfileSyncDeps {
   hashTtlMs?: number;
 }
 
-/** The file name extension of a picture type: `image/png` gives `png`, `image/jpeg` gives `jpg`. */
-function extensionOf(contentType: string): string {
-  const sub = contentType.split('/')[1] ?? 'jpg';
-  return sub === 'jpeg' ? 'jpg' : sub;
+/** Telegram takes a static profile photo only as a JPEG (Bot API `InputProfilePhotoStatic`). */
+const isJpeg = (bytes: Uint8Array): boolean => bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+
+function notJpeg(contentType: string): LaunchwrightError {
+  return new LaunchwrightError('telegram.profile.photo_format', `The profile photo is ${contentType || 'not a picture'}, and Telegram takes a static profile photo only as a JPEG.`, { context: { contentType } });
 }
 
 const FIELDS = [
@@ -68,13 +76,24 @@ export class ProfileSync {
     return { bot: bot.name, scope, language, action: 'set' };
   }
 
-  /** Sets or removes the profile photo. The hash covers the type and the bytes, so the same picture uploads once. */
-  private photo(bot: BotRef, api: BotApi, photo: BotPhoto | null, force: boolean): Promise<SyncResult> {
-    if (photo === null) return this.gate(bot, 'photo', '', null, force, () => api.removeMyProfilePhoto());
-    const digest = createHash('sha256').update(photo.bytes).digest('hex');
-    const file = inputFile(photo.bytes, `profile.${photo.type === 'static' ? extensionOf(photo.contentType) : 'mp4'}`, photo.contentType);
-    const upload: InputProfilePhoto = photo.type === 'static' ? { type: 'static', photo: file } : { type: 'animated', animation: file };
-    return this.gate(bot, 'photo', '', { type: photo.type, digest }, force, () => api.setMyProfilePhoto(upload));
+  /**
+   * Sets or removes the profile photo. The hash covers the type and the bytes, so the same picture
+   * uploads once. A failure stores no hash, so the next sync tries again.
+   */
+  private async photo(bot: BotRef, api: BotApi, given: Exclude<BotProfile['photo'], undefined>, force: boolean): Promise<SyncResult> {
+    try {
+      const photo = typeof given === 'function' ? await given() : given;
+      if (photo === null) return await this.gate(bot, 'photo', '', null, force, () => api.removeMyProfilePhoto());
+      if (photo.type === 'static' && !isJpeg(photo.bytes)) throw notJpeg(photo.contentType);
+      const digest = createHash('sha256').update(photo.bytes).digest('hex');
+      const upload: InputProfilePhoto =
+        photo.type === 'static'
+          ? { type: 'static', photo: inputFile(photo.bytes, 'profile.jpg', 'image/jpeg') }
+          : { type: 'animated', animation: inputFile(photo.bytes, 'profile.mp4', photo.contentType) };
+      return await this.gate(bot, 'photo', '', { type: photo.type, digest }, force, () => api.setMyProfilePhoto(upload));
+    } catch (error) {
+      return { bot: bot.name, scope: 'photo', language: '', action: 'failed', error: errorLine(error) };
+    }
   }
 
   /** Syncs the profile fields that `profile` names, in each language of the translator. */

@@ -180,7 +180,7 @@ describe('ManagedBotManager with the sealed vault', () => {
     const hooks = new ManagedBotRegistry();
     const leases = new LeaseStore(() => db);
     const noop = async () => undefined;
-    const activation = new Activation({ db: () => db, leases, registry, vault: () => vault, hooks, duties: { webhook: noop, profile: noop, commands: noop, menu: noop }, defaultProfile: () => ({}) });
+    const activation = new Activation({ db: () => db, leases, registry, vault: () => vault, hooks, duties: { webhook: noop, profile: async () => [], commands: noop, menu: noop }, defaultProfile: () => ({}) });
     const manager = new ManagedBotManager({ db: () => db, registry, leases, activation, hooks, sender: new Sender({ gate: () => undefined as never }), vault: () => vault });
     const update = makeUpdate.managedBot(TEST_USER, PARTNER_BOT).managed_bot;
     expect(await manager.onManagedBot((await registry.get(BOT_B.id))!, update!)).toBe('pooled');

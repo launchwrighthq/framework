@@ -1,7 +1,7 @@
 // The secret scrubber in the logger path: a Logger wrapper that strips a
 // bot token, a Postgres URL and a bearer token from every line, so a log line never carries a
 // secret. It reuses `redactToken` for the Bot API token shape.
-import type { Logger } from '@launchwrighthq/kernel';
+import { LaunchwrightError, type Logger, messageOf } from '@launchwrighthq/kernel';
 import { redactToken } from '../engine/services/errors.mts';
 
 const REDACTED = '[redacted]';
@@ -18,6 +18,11 @@ export function scrubSecrets(text: string, token?: string): string {
   return redactToken(text, token)
     .replace(POSTGRES_URL, REDACTED)
     .replace(BEARER, `Bearer ${REDACTED}`);
+}
+
+/** One line for a stored error: the code of a `LaunchwrightError` and the message, without a secret. */
+export function errorLine(error: unknown): string {
+  return scrubSecrets(error instanceof LaunchwrightError ? `${error.code}: ${messageOf(error)}` : messageOf(error));
 }
 
 /** Scrubs every string in a value, at any depth. A cycle becomes `[circular]`. */

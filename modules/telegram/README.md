@@ -213,7 +213,11 @@ lease ties one of them to an owner of another module by `owner_kind` and `owner_
   description when the profile has none, so an earlier text does not stay in Telegram. A `photo`
   of the owner profile (`{ type: 'static' | 'animated', bytes, contentType }`) uploads through the
   token of the leased bot with `setMyProfilePhoto`. `photo: null` removes the photo, and a profile
-  without `photo` leaves it.
+  without `photo` leaves it. `photo` can also be a function that reads the photo when the step
+  runs. A static photo must be a JPEG (Bot API `InputProfilePhotoStatic`). A photo that is not a
+  JPEG, whose read throws, or that Telegram refuses fails no step: the lease steps keep the
+  scrubbed error in `steps.photo.message`, and a later photo that Telegram takes sets
+  `steps.photo` to null.
 - **Mini App sign-in.** With `managed.enabled`, the provider binds `MINIAPP_BOTS` of `./miniapp` to
   `serves(tenantId, botId)`: true while the bot holds an active lease of that tenant. `auth`
   registers it as its resolver `telegram.managed` and checks the Ed25519 form of `initData`.
@@ -299,7 +303,9 @@ A missing key fails `app.boot()` with `BootError` that names it and the env file
   in each other language of `i18n`, then a chat scope for each privileged user whose menu differs.
   A hash per scope and language skips an unchanged menu. A chat scope that is no longer needed is
   deleted. `ProfileSync.sync(bot, profile)` sets the name, the descriptions, the profile photo and
-  the menu button the same way. The hash of the photo covers its type and its bytes.
+  the menu button the same way. The hash of the photo covers its type and its bytes. A photo that
+  fails gives the result `action: 'failed'` with its `error`, stores no hash, and the other fields
+  still sync.
 - **bots.** `BotRegistry` holds config bots, `db` bots (`add({ token, name })`) and `managed` bots. A
   manager bot adopts a bot from its `managed_bot` update: `getManagedBotToken`, a `telegram_bots`
   row, and the token in the vault. A client is cached until Telegram answers 401.

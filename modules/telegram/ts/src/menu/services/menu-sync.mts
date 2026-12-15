@@ -38,7 +38,10 @@ export interface SyncResult {
   scope: string;
   /** The Telegram language code, or '' for all languages. */
   language: string;
-  action: 'set' | 'deleted' | 'unchanged';
+  /** `failed`: only a profile photo; the sync went on without it. */
+  action: 'set' | 'deleted' | 'unchanged' | 'failed';
+  /** Why a `failed` write failed, scrubbed of secrets. */
+  error?: string;
 }
 
 /** The hash of a value: the gate of a sync call. */
