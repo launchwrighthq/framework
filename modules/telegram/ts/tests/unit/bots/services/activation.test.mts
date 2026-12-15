@@ -81,6 +81,17 @@ describe('Activation.refreshProfile', () => {
     expect(s.h.api.callsOf('setMyDescription').map((c) => c.description)).toContain('New stories every night');
   });
 
+  it('clears the description of an earlier custom welcome when the owner gives none', async () => {
+    const s = managedStack(db);
+    s.face.profile = { name: 'Night Tales', description: 'Custom welcome', shortDescription: 'Custom' };
+    const lease = await createdLease(s);
+    expect(s.h.api.callsOf('setMyDescription').map((c) => c.description)).toEqual(['Custom welcome']);
+    s.face.profile = { name: 'Night Tales' };
+    expect(await s.manager.refreshProfile(lease.id)).toBe(true);
+    expect(s.h.api.callsOf('setMyDescription').map((c) => c.description)).toEqual(['Custom welcome', '']);
+    expect(s.h.api.callsOf('setMyShortDescription').map((c) => c.short_description)).toEqual(['Custom', '']);
+  });
+
   it('sets nothing for a lease that holds no live bot', async () => {
     const s = managedStack(db);
     const lease = await s.manager.open({ tenantId: DEFAULT_TENANT_ID, ownerKind: 'partner', ownerId: 'p1', name: 'Pod Bot' });

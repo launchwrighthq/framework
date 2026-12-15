@@ -108,6 +108,16 @@ describe('ManagedBotManager', () => {
     expect(await s.manager.activeLease(PARTNER_BOT.id)).toBeUndefined();
   });
 
+  it('lets the Mini App of a bot sign in only while its lease of that tenant is active', async () => {
+    const s = managedStack(db);
+    const lease = await createdLease(s);
+    expect(await s.manager.serves(DEFAULT_TENANT_ID, PARTNER_BOT.id)).toBe(true);
+    expect(await s.manager.serves('00000000-0000-4000-8000-000000000001', PARTNER_BOT.id)).toBe(false);
+    expect(await s.manager.serves(DEFAULT_TENANT_ID, PARTNER_BOT.id + 1)).toBe(false);
+    await s.manager.end(lease.id);
+    expect(await s.manager.serves(DEFAULT_TENANT_ID, PARTNER_BOT.id)).toBe(false);
+  });
+
   it('ends a lease, clears the menu button and puts the bot back in the pool', async () => {
     const s = managedStack(db);
     const lease = await createdLease(s);

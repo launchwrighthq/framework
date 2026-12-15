@@ -194,6 +194,11 @@ export class ManagedBotManager {
     return this.deps.leases.pool(tenantId);
   }
 
+  /** True when bot `botId` serves an active lease of tenant `tenantId`: its Mini App may sign in. */
+  async serves(tenantId: string, botId: number): Promise<boolean> {
+    return (await this.deps.leases.activeOf(botId))?.tenantId === tenantId;
+  }
+
   /** The active lease that bot `botId` serves, if any. */
   activeLease(botId: number): Promise<Lease | undefined> {
     return this.deps.leases.activeOf(botId);
