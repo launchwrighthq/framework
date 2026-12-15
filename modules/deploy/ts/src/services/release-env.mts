@@ -2,7 +2,7 @@ import { declaredKey, type EnvKey, type EnvRegistry, familyMember, keyInEnvironm
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import type { SecretsDriver } from '@launchwrighthq/secrets';
 import type { EarlierStep } from '../drivers/step/contract.mts';
-import { type AppSlice, operatorOnly, reachesApp } from './app-env.mts';
+import { type AppSlice, type NoAppScope, noAppReads, noAppScope, reachesApp } from './app-env.mts';
 import { COMPUTE_KIND, computedEnv } from './computed-env.mts';
 
 export interface ReleaseEnvInput {
@@ -26,8 +26,8 @@ export interface ReleaseEnvInput {
  * both. With a registry, each computed key must be declared. A family member that no
  * `members` list names comes in too. A key whose `environments` list leaves out `env` stays out,
  * with no value and no check. A required key with no value throws `deploy.env.missing`,
- * except an operator-only key, which the app never reads. An operator-only key with a value throws
- * `deploy.env.operator`. Each error names the keys and never a value.
+ * except a key of scope `operator` or `tool`, which the app never reads. Such a key with a value
+ * throws `deploy.env.operator` or `deploy.env.tool`. Each error names the keys and never a value.
  */
 export async function releaseEnv(input: ReleaseEnvInput): Promise<Record<string, string>> {
   const { registry, store } = input;
@@ -52,23 +52,36 @@ export async function releaseEnv(input: ReleaseEnvInput): Promise<Record<string,
     const value = computed[key.name] ?? (await store.get(key.name)) ?? plain[key.name] ?? key.default;
     if (value !== undefined) values[key.name] = value;
   }
-  const operator = keys.filter((k) => values[k.name] !== undefined && operatorOnly(k, input.slice)).map((k) => k.name);
-  if (operator.length > 0) throw operatorError(operator, `app ${input.app}`, input.env, input.store.name, { app: input.app });
-  const missing = keys.filter((k) => k.required && !operatorOnly(k, input.slice) && (values[k.name] ?? '') === '').map((k) => k.name);
+  const carried = keys.filter((k) => values[k.name] !== undefined).map((k) => ({ name: k.name, scope: noAppScope(k, input.slice) }));
+  refuseNoAppKeys(carried, `app ${input.app}`, input.env, input.store.name, { app: input.app });
+  const missing = keys.filter((k) => k.required && !noAppReads(k, input.slice) && (values[k.name] ?? '') === '').map((k) => k.name);
   if (missing.length > 0) throw missingError(missing, input);
   return input.slice ? values : sliceEnv(registry, input.app, values);
 }
 
 /**
- * `deploy.env.operator`: a release env would hold keys of scope `operator`, which only the deploy
- * run and CI read. It names the keys and never a value.
+ * Throws when a release env would hold a key that no app reads. `deploy.env.operator` names the keys
+ * of scope `operator`, which only the deploy run and CI read. `deploy.env.tool` names the keys of
+ * scope `tool`, which only the commands of a workstation and CI read. Each names keys, never a value.
  */
-function operatorError(keys: string[], who: string, env: string, store: string, context: Record<string, string>): LaunchwrightError {
-  return new LaunchwrightError(
-    'deploy.env.operator',
-    `${who} in ${env}: the release env holds operator-only keys ${keys.join(', ')}; remove them from the ${store} store and [environments.${env}], or give them scope both in env.toml`,
-    { context: { ...context, env, keys } },
-  );
+function refuseNoAppKeys(keys: readonly { name: string; scope: NoAppScope | undefined }[], who: string, env: string, store: string, context: Record<string, string>): void {
+  const of = (scope: NoAppScope): string[] => keys.filter((k) => k.scope === scope).map((k) => k.name);
+  const operator = of('operator');
+  if (operator.length > 0) {
+    throw new LaunchwrightError(
+      'deploy.env.operator',
+      `${who} in ${env}: the release env holds operator-only keys ${operator.join(', ')}; remove them from the ${store} store and [environments.${env}], or give them scope both in env.toml`,
+      { context: { ...context, env, keys: operator } },
+    );
+  }
+  const tool = of('tool');
+  if (tool.length > 0) {
+    throw new LaunchwrightError(
+      'deploy.env.tool',
+      `${who} in ${env}: the release env holds tool keys ${tool.join(', ')}, which no app and no deploy reads; remove them from the ${store} store and [environments.${env}]`,
+      { context: { ...context, env, keys: tool } },
+    );
+  }
 }
 
 /**
@@ -118,14 +131,18 @@ export interface ExtraEnvInput {
  * The values of each extra service, by extra and then by container variable. A store key takes its
  * value from the store, else from `[environments.<env>]` of the registry, else from the key default.
  * A key with no value throws `deploy.env.missing`, which names the extra and the keys, never a value.
+ * A key of scope `operator` or `tool` throws `deploy.env.operator` or `deploy.env.tool`.
  */
 export async function extraServiceEnv(input: ExtraEnvInput): Promise<Record<string, Record<string, string>>> {
   const { store, registry } = input;
   const plain = registry?.environments[input.env] ?? {};
   const out: Record<string, Record<string, string>> = {};
   for (const [extra, map] of Object.entries(input.table)) {
-    const operator = Object.values(map).filter((key) => (registry ? declaredKey(registry, key)?.scope === 'operator' : false));
-    if (operator.length > 0) throw operatorError(operator, `extra service ${extra}`, input.env, store.name, { extra });
+    const declared = Object.values(map).flatMap((key) => {
+      const found = registry ? declaredKey(registry, key) : undefined;
+      return found === undefined ? [] : [{ name: key, scope: noAppScope(found) }];
+    });
+    refuseNoAppKeys(declared, `extra service ${extra}`, input.env, store.name, { extra });
     const values: Record<string, string> = {};
     const missing: string[] = [];
     for (const [variable, key] of Object.entries(map)) {

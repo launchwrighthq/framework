@@ -4,7 +4,7 @@ import { realpath } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import { processModules } from '@launchwrighthq/kernel';
 import { pathKind } from '@launchwrighthq/kernel/fs';
-import { type EnvRegistry, loadEnvRegistry } from './registry.mts';
+import { type EnvKeyScope, type EnvRegistry, loadEnvRegistry } from './registry.mts';
 import { moduleKeys } from './slice.mts';
 
 /** The env.toml of `module` for an app in the folder `appDir`, or null when it has none. */
@@ -61,12 +61,15 @@ export async function appModuleKeys(root: string, app: ModuleEnvApp, find: Modul
   return moduleKeys(await appModuleRegistries(root, app, find, process));
 }
 
-/** The key and family names that the env.toml files of the modules of `app` give scope `operator`. */
-export async function appOperatorKeys(root: string, app: ModuleEnvApp, find: ModuleEnvFinder): Promise<Set<string>> {
+/**
+ * The key and family names that the env.toml files of the modules of `app` give scope `scope`:
+ * `operator` by default, or `tool`.
+ */
+export async function appOperatorKeys(root: string, app: ModuleEnvApp, find: ModuleEnvFinder, scope: EnvKeyScope = 'operator'): Promise<Set<string>> {
   const out = new Set<string>();
   for (const reg of await appModuleRegistries(root, app, find)) {
-    for (const key of reg.keys) if (key.scope === 'operator') out.add(key.family ?? key.name);
-    for (const family of reg.families ?? []) if (family.scope === 'operator') out.add(family.name);
+    for (const key of reg.keys) if (key.scope === scope) out.add(key.family ?? key.name);
+    for (const family of reg.families ?? []) if (family.scope === scope) out.add(family.name);
   }
   return out;
 }

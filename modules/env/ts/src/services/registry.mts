@@ -8,8 +8,11 @@ import { titleProblem } from './layout.mts';
 
 export type EnvKeyType = 'string' | 'int' | 'bool' | 'url' | 'enum' | 'json' | 'float' | 'decimal' | 'path';
 
-/** Who reads a key: the apps (`app`), the deploy run and CI (`operator`), or both. */
-export type EnvKeyScope = 'app' | 'operator' | 'both';
+/**
+ * Who reads a key: the apps (`app`), the deploy run and CI (`operator`), both of them (`both`), or
+ * the commands of a workstation and CI only (`tool`). No app slice and no deploy holds a `tool` key.
+ */
+export type EnvKeyScope = 'app' | 'operator' | 'both' | 'tool';
 
 export interface EnvKey {
   name: string;
@@ -66,7 +69,7 @@ export class EnvRegistryError extends LaunchwrightError {
 }
 
 const TYPES: readonly EnvKeyType[] = ['string', 'int', 'bool', 'url', 'enum', 'json', 'float', 'decimal', 'path'];
-const SCOPES: readonly EnvKeyScope[] = ['app', 'operator', 'both'];
+const SCOPES: readonly EnvKeyScope[] = ['app', 'operator', 'both', 'tool'];
 const KEY_NAME = /^[A-Z][A-Z0-9_]*$/;
 /** The stamp variables of the kernel. CI sets them, so no env.toml declares them and no env file holds them. */
 export const BUILD_KEYS: readonly string[] = Object.values(STAMP_VARS);

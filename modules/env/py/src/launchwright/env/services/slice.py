@@ -77,7 +77,10 @@ def reaches(key: EnvKey, target: AppTarget, owned: Mapping[str, frozenset[str]])
 
     The key's ``apps`` list names the app or ``<app>.<process>``, or a module of the app declares
     the key. Every other key is absent, a key with no ``apps`` list that no module declares too.
+    A key of scope ``tool`` is in no slice.
     """
+    if key.scope == "tool":
+        return False
     if key.apps is not None and any(name in key.apps for name in target.names):
         return True
     return bool(_owners(key, owned) & set(target.modules))

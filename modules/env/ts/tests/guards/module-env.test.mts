@@ -24,9 +24,10 @@ describe('module env.toml files', () => {
   it('each load alone, with a summary, a block and the secret flag on every key', async () => {
     for (const file of FILES) {
       const reg = await loadEnvRegistry([file]);
-      expect(reg.keys.length, file).toBeGreaterThan(0);
-      const doc = parse(readFileSync(file, 'utf8')) as { keys: Record<string, Record<string, unknown>> };
-      for (const [name, fields] of Object.entries(doc.keys)) {
+      expect(reg.keys.length + (reg.families?.length ?? 0), file).toBeGreaterThan(0);
+      // A module that reads only keys with a name part, such as ASSETS_<STORE>_ACCESS_KEY_ID, declares families only.
+      const doc = parse(readFileSync(file, 'utf8')) as { keys?: Record<string, Record<string, unknown>> };
+      for (const [name, fields] of Object.entries(doc.keys ?? {})) {
         const own = Object.keys(fields).filter((field) => field !== 'scope');
         expect(own.sort(), `${file} ${name}`).toEqual(['apps', 'block', 'required', 'secret', 'summary', 'type']);
       }
@@ -37,8 +38,8 @@ describe('module env.toml files', () => {
     const seen = new Map<string, { file: string; fields: unknown }>();
     const differ: string[] = [];
     for (const file of FILES) {
-      const doc = parse(readFileSync(file, 'utf8')) as { keys: Record<string, unknown> };
-      for (const [name, fields] of Object.entries(doc.keys)) {
+      const doc = parse(readFileSync(file, 'utf8')) as { keys?: Record<string, unknown> };
+      for (const [name, fields] of Object.entries(doc.keys ?? {})) {
         const first = seen.get(name);
         if (first === undefined) seen.set(name, { file, fields });
         else if (!isDeepStrictEqual(fields, first.fields)) differ.push(`${name} in ${file} and ${first.file}`);

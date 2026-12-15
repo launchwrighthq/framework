@@ -43,7 +43,7 @@ export type EngineRunner = (args: string[], input?: string) => Promise<{ code: n
 
 const USAGE = [
   'usage: lw env check [DIR ...]                      check the env files in each DIR against L1 to L7, and .env.example and .env.ci.example against the templates of env.toml (of env.files for the current directory), and fail each env file that git tracks or would add outside each DIR (default: the current directory)',
-  '       lw env template [FILE ...] [--write]        print (or write to .env.example, and .env.ci.example when a key has scope operator or both) the master template from env.toml files, secrets blank (default: the files of env.files that exist, else ./env.toml)',
+  '       lw env template [FILE ...] [--write]        print (or write to .env.example, and .env.ci.example when a key has scope operator, both or tool) the master template from env.toml files, secrets blank (default: the files of env.files that exist, else ./env.toml)',
   '       lw env template --ci [FILE ...] [--write]   print (or write to .env.ci.example) the template of the operator and both keys',
   '       lw env template --env NAME [--write]        print (or write to .env.NAME.example) the template of one environment',
   '       lw env keys [--app APP[.PROCESS]]          list the keys of the registry that the app or process gets: name, type, secret, required, apps',
@@ -161,7 +161,7 @@ async function ciText(dir: string, reg: EnvRegistry): Promise<string> {
 
 /**
  * `.env.ci.example` in `cwd` from `reg`. `--write` without `--ci` writes it only when the registry
- * holds an operator or both key, or the file exists.
+ * holds an operator, both or tool key, or the file exists.
  */
 async function writeCiTemplate(reg: EnvRegistry, opts: EnvCommandOptions, always: boolean): Promise<void> {
   const file = join(opts.cwd, CI_TEMPLATE);

@@ -817,10 +817,11 @@ of git. Write the template, then fill `.env.ci` with the same keys:
 lw env template --write
 ```
 
-The command writes `.env.ci.example` from each key of scope `operator` or `both`. `DEPLOY_SSH_KEY`,
+The command writes `.env.ci.example` from each key of scope `operator`, `both` or `tool`. `DEPLOY_SSH_KEY`,
 `GHCR_USER`, `GHCR_TOKEN` and `TAILSCALE_AUTHKEY` are `operator` keys. The AWS keys are `both`,
 because the secret store of the release reads them too. A release env that holds an `operator`
-key fails with `deploy.env.operator`. A required `operator` key is not required in the release env
+key fails with `deploy.env.operator`, and one that holds a `tool` key fails with `deploy.env.tool`.
+A required `operator` or `tool` key is not required in the release env
 or on a node, so it never stops a rollout. [Environment](environment.md#key-scope) shows the
 `scope` field. The `migrate` step requires `DATABASE_URL`, an `app` key, so add it to `.env.ci` too.
 

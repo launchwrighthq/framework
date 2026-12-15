@@ -12,7 +12,12 @@ export interface AppSlice {
   moduleKeys: ReadonlySet<string>;
   /** The key and family names that the modules of the app give scope `operator` (`appOperatorKeys`). */
   operatorKeys?: ReadonlySet<string>;
+  /** The key and family names that the modules of the app give scope `tool` (`appOperatorKeys` with `tool`). */
+  toolKeys?: ReadonlySet<string>;
 }
+
+/** The scopes of the module keys of an app that no app reads. */
+export type ModuleScopes = Pick<AppSlice, 'operatorKeys' | 'toolKeys'>;
 
 /** The part of an env key or family that says who gets it. */
 interface KeyReach {
@@ -37,17 +42,30 @@ export function reachesApp(key: KeyReach, app: string, slice?: AppSlice): boolea
  * The slice of `app`. `moduleKeys` holds the names that the modules of the app declare
  * (`appModuleKeys`). `processes` are the processes that the target deploys, by default every one.
  */
-export function appSlice(app: DeployApp, moduleKeys: ReadonlySet<string>, processes: string[] = processesOf(app).map((p) => p.name), operatorKeys?: ReadonlySet<string>): AppSlice {
-  return operatorKeys === undefined ? { processes, moduleKeys } : { processes, moduleKeys, operatorKeys };
+export function appSlice(app: DeployApp, moduleKeys: ReadonlySet<string>, processes: string[] = processesOf(app).map((p) => p.name), scopes: ModuleScopes = {}): AppSlice {
+  const out: AppSlice = { processes, moduleKeys };
+  if (scopes.operatorKeys !== undefined) out.operatorKeys = scopes.operatorKeys;
+  if (scopes.toolKeys !== undefined) out.toolKeys = scopes.toolKeys;
+  return out;
 }
 
+/** A scope that no app reads: `operator` (the deploy run and CI) or `tool` (the commands of a workstation and CI). */
+export type NoAppScope = 'operator' | 'tool';
+
 /**
- * True when no app may get the key: its `scope` is `operator`, or it has no `scope` and a module of
- * the app gives it scope `operator`. The project `env.toml` overrides the scope of a module.
+ * The scope of a key that no app may get, or undefined when an app may get it. It is the key's
+ * `scope`, else the scope that a module of the app gives it. The project `env.toml` overrides the
+ * scope of a module.
  */
-export function operatorOnly(key: KeyReach & { scope?: EnvKeyScope | undefined }, slice?: AppSlice): boolean {
-  if (key.scope !== undefined) return key.scope === 'operator';
-  return slice?.operatorKeys?.has(key.family ?? key.name) ?? false;
+export function noAppScope(key: KeyReach & { scope?: EnvKeyScope | undefined }, slice?: AppSlice): NoAppScope | undefined {
+  const name = key.family ?? key.name;
+  const scope = key.scope ?? (slice?.toolKeys?.has(name) ? 'tool' : slice?.operatorKeys?.has(name) ? 'operator' : 'app');
+  return scope === 'operator' || scope === 'tool' ? scope : undefined;
+}
+
+/** True when no app may get the key: its scope is `operator` or `tool` (`noAppScope`). */
+export function noAppReads(key: KeyReach & { scope?: EnvKeyScope | undefined }, slice?: AppSlice): boolean {
+  return noAppScope(key, slice) !== undefined;
 }
 
 /**

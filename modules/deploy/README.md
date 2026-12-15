@@ -403,8 +403,8 @@ The rollout of `rolling` targets:
 
 0. The key check. A release names the env keys each node must hold (`requiredKeys`): the
    required keys of the app in the env registry, the target's `requiredKeys`, and the
-   `keyName` of a `[backup]` unit. The list leaves out an operator-only key: a key of scope
-   `operator`, or a key with no scope that a module of the app gives scope `operator`. A key of
+   `keyName` of a `[backup]` unit. The list leaves out a key that no app reads: a key of scope
+   `operator` or `tool`, or a key with no scope that a module of the app gives one of them. A key of
    scope `both` stays in the list. The list also leaves out a registry key whose `environments`
    list does not name the target's environment (its `env` field, default `production`). The
    target's `requiredKeys` and the backup key stay in the list in every environment, because the
@@ -1009,7 +1009,9 @@ keys = ["PRIMARY_DOMAIN", "HOST_ROLE", "BLOB_S3_ENDPOINT", "STALWART_ADMIN_TOKEN
 Each value comes from the store of `[secrets]`, else from `[environments.<env>]` of the env
 registry, else from the key default. A computed key of a compute step of the run wins. The file
 holds `KEY=value` lines in the listed order. `keys = "all"` writes every key of the env source in
-name order, without the registry keys of scope `operator`. The file has mode 0600 and the SSH user
+name order, without the registry keys of scope `operator` or `tool`. A `keys` list that names a
+key of scope `tool` fails with `deploy.step.host-env.tool`, which names the key and no value. The
+file has mode 0600 and the SSH user
 owns it. With `owner = "user"` or `"user:group"`, the step writes and reads it with `sudo -n` and
 gives it to that owner. The content goes over the stdin of the SSH channel, never in a command
 line, and lands by an atomic rename. The plan prints `unchanged` for a node whose file matches the
@@ -1217,9 +1219,10 @@ environment. A store without `list` cannot find such a member, so a family of th
 the release with `deploy.env.family`, which names the family and the store.
 
 A required key of the app with no value fails the release with `deploy.env.missing`, which names
-the keys and no value. An operator-only key is not required in the release env, because no app
-reads it. An operator-only key that has a value in the release env fails with
-`deploy.env.operator`. The value of a key comes from the store, then from `[environments.<env>]`,
+the keys and no value. A key of scope `operator` or `tool` is not required in the release env,
+because no app reads it. An operator-only key that has a value in the release env fails with
+`deploy.env.operator`. A `tool` key that has a value there fails with `deploy.env.tool`. An extra
+service that maps one of these keys fails with the same codes. Each names the keys and no value. The value of a key comes from the store, then from `[environments.<env>]`,
 then from its `default`, and never from its `example`.
 
 The release env of environment E leaves out a key whose `environments` list in `env.toml` does not

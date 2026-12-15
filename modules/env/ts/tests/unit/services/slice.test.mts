@@ -67,6 +67,28 @@ describe('sliceEnv', () => {
     expect(sliceEnv(registry, 'admin', values, { process: 'serve', moduleKeys: new Set() })).toEqual({ ADMIN_BANNER: 'b' });
     expect(sliceEnv(registry, 'admin', values, { process: 'worker' })).toEqual({});
   });
+
+  it('gives no app and no process a key or family member of scope tool', () => {
+    // The tool key has no apps list, names the app in another, and its module is an app module: each path that reaches an app key.
+    const base = { type: 'string' as const, secret: true, required: false, summary: 's', block: 'Assets', scope: 'tool' as const };
+    const family = { ...base, name: 'ASSETS_<STORE>_SECRET_ACCESS_KEY' };
+    const registry: EnvRegistry = {
+      keys: [
+        { ...base, name: 'ASSETS_TOKEN' },
+        { ...base, name: 'ASSETS_NAMED', apps: ['api', 'api.web'] },
+        { ...family, name: 'ASSETS_GL_SECRET_ACCESS_KEY', family: family.name },
+        { ...base, name: 'PORT', block: 'Server', secret: false, scope: 'app' },
+      ],
+      families: [{ ...family, members: ['GL'] }],
+      environments: {},
+    };
+    const values = { ASSETS_TOKEN: 't', ASSETS_NAMED: 'n', ASSETS_GL_SECRET_ACCESS_KEY: 'g', ASSETS_SEED_SECRET_ACCESS_KEY: 's', PORT: '3000' };
+    const assetsModule = moduleKeys([registry]);
+    expect(sliceEnv(registry, 'api', values)).toEqual({ PORT: '3000' });
+    expect(sliceEnv(registry, 'api', values, { process: 'web' })).toEqual({});
+    expect(sliceEnv(registry, 'api', values, { moduleKeys: assetsModule })).toEqual({ PORT: '3000' });
+    expect(sliceEnv(registry, 'api', values, { process: 'web', moduleKeys: assetsModule })).toEqual({ PORT: '3000' });
+  });
 });
 
 const SECRET = 'value-that-must-not-leak-71c3';
