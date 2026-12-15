@@ -25,8 +25,8 @@ sources:
   - cli/src/scaffold.mts
   - contracts/env.schema.json
 synced:
-  commit: "741358380"
-  hash: sha256:1d49254986009600b1f96fd5c2c252b1ee809eb23a0b24248ef186f5d95b09dc
+  commit: 20d3cbd2c
+  hash: sha256:c0ff001ca2133779527a2e8b7e2155d5dff2a76527b96ba846492e018fd36aa3
 ---
 
 # Environment
@@ -94,8 +94,9 @@ An app can declare the keys that only it reads in a file of its own. `lw add app
 status` writes `apps/status/env.toml` and sets `env.files` to
 `['apps/status/env.toml', 'env.toml']`, so the project file stays last. The values of those keys
 stay in the env files of the project root, as every other value. An env file under `apps/` fails
-the check of [Misplaced Env Files](#misplaced-env-files). The `.env.example` that `lw env
-template` writes reads the project `env.toml` only, so it lists no key of an app file.
+the check of [Misplaced Env Files](#misplaced-env-files). In the project root, `lw env template`
+and `lw env check` read each file of `env.files` that exists, so `.env.example` lists the keys of
+an app file too. `lw add app --template` writes `.env.example` again from these files.
 
 ### Key Fields {#key-fields}
 
@@ -164,9 +165,9 @@ REDIS_URL url secret optional apps=api,ai
 RABBITMQ_URL url secret optional apps=api,ai
 SQS_QUEUE_URL url plain optional apps=api
 SQS_DEAD_LETTER_QUEUE_URL url plain optional apps=api
-AWS_REGION string plain optional apps=api
-AWS_ACCESS_KEY_ID string secret optional apps=api
-AWS_SECRET_ACCESS_KEY string secret optional apps=api
+AWS_REGION string plain optional apps=api,status
+AWS_ACCESS_KEY_ID string secret optional apps=api,status
+AWS_SECRET_ACCESS_KEY string secret optional apps=api,status
 NGROK_AUTHTOKEN string secret optional apps=
 ```
 
@@ -362,7 +363,7 @@ layout of the master. A key whose [`environments` list](#values-per-environment)
 `staging` is not in it. A secret stays blank, and every other key gets its `[environments.staging]` value, else its default,
 else its example.
 
-`lw env check` compares `.env.example` with the template of `env.toml`, line by line. The first
+`lw env check` compares `.env.example` with the template of the `env.toml` files, line by line. The first
 line that differs is the finding `env.master.drift`. It names a key, never a value:
 
 ```text
@@ -494,8 +495,8 @@ the usage and exits 2. A refused request, such as a missing env file, exits 1.
 
 ## Env Slices per App {#env-slices}
 
-Each app gets only the keys that list it in `apps`, and the keys with no `apps` field. In
-`podcasts`, the API gets `DATABASE_URL`, `REDIS_URL` and `PODCAST_INDEX_KEY`. The AI app gets
+Each app gets only the keys that list it in `apps`, and the keys with no `apps` field. A key of
+[scope](#key-scope) `tool` reaches no app. In `podcasts`, the API gets `DATABASE_URL`, `REDIS_URL` and `PODCAST_INDEX_KEY`. The AI app gets
 `DATABASE_URL` and `REDIS_URL`. `--app` filters the registry by app. `--app ai.worker` lists the
 keys whose `apps` names `ai` or `ai.worker`, as the Python loader slices that process:
 

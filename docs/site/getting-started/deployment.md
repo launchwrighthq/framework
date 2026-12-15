@@ -35,8 +35,8 @@ sources:
   - modules/ci/ts/src/services/doctor.mts
   - cli/src/commands/new.mts
 synced:
-  commit: 61bd0f7ec
-  hash: sha256:0a8ed0b30db72790697d1d02b54627853b281250333cc71ba6a14192adacdd58
+  commit: 20d3cbd2c
+  hash: sha256:be8324e07116bfabca81e1521bc9d4148cf68306563b6a0ef6afed5e28605710
 ---
 
 # Deployment
@@ -344,8 +344,8 @@ lw env push --env production
 Before the first write, each node must hold every required key of the app, in the release env or
 in its `hostEnv` file. The keys of `requiredKeys` count too. A node that lacks one stops the
 rollout with `deploy.rollout.keys`, and the message names the keys, never a value. The check
-leaves out the [operator keys](#operator-keys), because no container reads them. A key of scope
-`both` stays in the check.
+leaves out the [operator keys](#operator-keys) and the keys of scope `tool`, because no container
+reads them. A key of scope `both` stays in the check.
 
 A key with an [`environments` list](environment.md#values-per-environment) belongs only to the
 environments that the list names. The environment of a target is its `env` field, default
@@ -756,7 +756,10 @@ user = "admin"
 ```
 
 `name` and `host` are paths into each entry of the output list. The `release`, `verify` and
-`migrate` steps print `gateways: no compose stack` and send nothing to these nodes.
+`migrate` steps print `gateways: no compose stack` and send nothing to these nodes. In a plan run,
+an output that an earlier step gives only in its apply cannot give nodes yet. A step on that
+target then plans as `waits for <step>.<name>` (`deploy.target.nodes_from_waits`), and an apply
+run fails on it.
 
 A `host-script` step with `targets = ["gateways"]` runs on the gateways only. Its `env` takes the
 values of each node and the outputs of earlier steps:
@@ -803,7 +806,9 @@ the `outputs` field, never a key value.
 release env. A run with no compute step for the key, such as a rollback run or `lw deploy plan`,
 takes the key from the env of the release that runs on the node. With no release on the node, the
 release plan fails with `deploy.env.computed`. A `host-env` step writes chosen keys to a file on
-each node, mode 0600, through the stdin of the SSH channel. The README of the `deploy` module gives
+each node, mode 0600, through the stdin of the SSH channel. A `keys` list that names a key of
+scope `tool` fails with `deploy.step.host-env.tool`, and `keys = "all"` leaves out the `operator`
+and `tool` keys. The README of the `deploy` module gives
 every setting of these steps, of `creates` for a script that runs once, and of `prune` for a
 target.
 
