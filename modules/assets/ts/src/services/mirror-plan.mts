@@ -4,7 +4,10 @@ import type { ObjectInfo } from '@launchwrighthq/storage';
 import type { Digest } from './hash.mts';
 import type { SyncRecord } from './state.mts';
 
-/** What a store says about one object. `version` is the ETag, else the `sha256` metadata. */
+/**
+ * What a store says about one object. `version` is the ETag, else the `sha256` metadata. A store
+ * that lists the SHA-256 as its etag (`bunny`) gives the `sha256` from the etag.
+ */
 export interface RemoteFacts {
   key: string;
   size: number;
@@ -21,9 +24,9 @@ const SHA256 = /^[0-9a-f]{64}$/;
 /** An ETag that is the MD5 of the bytes. A multipart ETag has a `-<parts>` suffix and is no MD5. */
 const PLAIN_ETAG = /^[0-9a-f]{32}$/;
 
-/** The facts of a listed or headed object. */
-export function remoteFacts(info: ObjectInfo): RemoteFacts {
-  const sha = info.metadata?.sha256;
+/** The facts of a listed or headed object of `store`. */
+export function remoteFacts(info: ObjectInfo, store: { listsSha256: boolean }): RemoteFacts {
+  const sha = store.listsSha256 ? info.etag?.toLowerCase() : info.metadata?.sha256;
   const sha256 = sha !== undefined && SHA256.test(sha) ? sha : undefined;
   const etag = info.etag?.toLowerCase();
   const md5 = etag !== undefined && PLAIN_ETAG.test(etag) ? etag : undefined;

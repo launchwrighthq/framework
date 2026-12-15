@@ -1,4 +1,4 @@
-// The git facts of a checkout: the main checkout of a worktree, and the tracked files of a folder.
+// The git facts of a checkout: the main checkout of a worktree, and the tracked files of the sets.
 import { spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
@@ -41,10 +41,14 @@ export function checkoutOf(root: string): Checkout {
   return { root, main: join(dirname(common), relative(top, realpathSync(root))), git: true };
 }
 
-/** The tracked files under the repository folder `folder`, as repository paths. */
-export function trackedFiles(checkout: Checkout, folder: string): string[] {
-  if (!checkout.git) return [];
-  const result = gitCall(checkout.root, ['ls-files', '-z', '--', folder]);
-  if (result.status !== 0) throw new LaunchwrightError('assets.git', `git ls-files ${folder} failed: ${result.stderr.trim()}`, { context: { folder } });
-  return result.stdout.split('\0').filter((path) => path !== '');
+/**
+ * The tracked files under the folders of the set paths `globs`, as repository paths, from one
+ * `git ls-files` call. A glob pathspec matches `*` within one segment, as a set path does.
+ */
+export function trackedFiles(checkout: Checkout, globs: readonly string[]): Set<string> {
+  if (!checkout.git || globs.length === 0) return new Set();
+  const specs = [...new Set(globs)].map((glob) => `:(glob)${glob}/**`);
+  const result = gitCall(checkout.root, ['ls-files', '-z', '--', ...specs]);
+  if (result.status !== 0) throw new LaunchwrightError('assets.git', `git ls-files ${specs.join(' ')} failed: ${result.stderr.trim()}`, { context: { globs } });
+  return new Set(result.stdout.split('\0').filter((path) => path !== ''));
 }

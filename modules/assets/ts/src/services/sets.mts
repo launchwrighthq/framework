@@ -1,9 +1,6 @@
-// The sets that a command acts on, and the rule that a set folder holds no tracked file.
-import { LaunchwrightError } from '@launchwrighthq/kernel';
+// The sets that a command acts on.
 import { UsageError } from '@launchwrighthq/kernel/args';
 import type { AssetSet, AssetsConfig } from '../config.mts';
-import { type Checkout, trackedFiles } from './checkout.mts';
-import { matchFolders } from './discover.mts';
 
 export interface NamedSet {
   name: string;
@@ -24,18 +21,4 @@ export function selectSets(cfg: AssetsConfig, names: readonly string[], mode?: A
   const other = chosen.filter((s) => s.set.mode !== mode);
   if (names.length > 0 && other.length > 0) throw new UsageError(`set ${other.map((s) => s.name).join(', ')} is no ${mode} set; ${known}`, { context: { sets: other.map((s) => s.name) } });
   return chosen.filter((s) => s.set.mode === mode);
-}
-
-/** Throws `assets.set.tracked` when a folder of a set holds a file that git tracks. */
-export async function refuseTracked(checkout: Checkout, sets: readonly NamedSet[]): Promise<void> {
-  if (!checkout.git) return;
-  for (const { name, set } of sets) {
-    for (const glob of set.paths) {
-      for (const folder of await matchFolders(checkout.root, glob)) {
-        const tracked = trackedFiles(checkout, folder);
-        if (tracked.length === 0) continue;
-        throw new LaunchwrightError('assets.set.tracked', `set ${name}: path ${glob} holds the tracked file ${tracked[0]}; git keeps it, so a set must not`, { context: { set: name, path: glob, file: tracked[0] } });
-      }
-    }
-  }
 }

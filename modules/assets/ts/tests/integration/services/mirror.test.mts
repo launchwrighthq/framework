@@ -84,6 +84,20 @@ describe('mirror pull refusals', () => {
     expect([existsSync(join(root, 'escape.txt')), existsSync(join(root, 'lab'))]).toEqual([false, false]);
   });
 
+  it('refuses a write through a symlink in the set folder that leads outside the set', async () => {
+    const store = new FakeStorageDriver();
+    const first = await makeCheckout(RUN_FILES);
+    await runAssets(first, ['push', '--apply'], SECTION, store);
+    const second = await makeCheckout({ 'lab/exp-1/runs/keep.txt': 'k\n' });
+    const outside = await tmpDir();
+    symlinkSync(outside, join(second, 'lab/exp-1/runs/r1'));
+    const result = await runAssets(second, ['pull', '--apply'], SECTION, store);
+    expect(result.code).toBe(1);
+    expect(result.out).toContain('  refused   lab/exp-1/runs/r1/result.json  lab/exp-1/runs/r1 is a symlink, and a pull writes through no symlink');
+    expect(existsSync(join(outside, 'result.json'))).toBe(false);
+    expect(readFileSync(join(second, 'lab/exp-2/runs/r1/log.txt'), 'utf8')).toBe('line\n');
+  });
+
   it('leaves no file and no part file after an interrupted download', async () => {
     const big = Buffer.alloc(256 * 1024, 7);
     const first = await makeCheckout({ 'lab/exp-1/runs/r1/big.bin': big });

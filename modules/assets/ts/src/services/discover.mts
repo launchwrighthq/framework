@@ -89,11 +89,11 @@ export function linkStaysInside(folder: string, path: string, target: string): b
   return resolved.startsWith(`${folder}/`);
 }
 
-async function walk(repo: string, folder: string, rel: string, out: Discovery): Promise<void> {
+async function walk(repo: string, folder: string, rel: string, out: Discovery & { tracked: ReadonlySet<string> }): Promise<void> {
   for (const entry of await listDir(join(repo, rel))) {
     const path = `${rel}/${entry.name}`;
     const abs = join(repo, path);
-    if (entry.name.startsWith('.')) continue;
+    if (entry.name.startsWith('.') || out.tracked.has(path)) continue;
     if (entry.name.endsWith(PART_SUFFIX)) out.skipped.push({ path, reason: 'a part file of a download that did not finish' });
     else if (entry.name.endsWith(LINK_SUFFIX)) out.skipped.push({ path, reason: `the suffix ${LINK_SUFFIX} names a symlink object` });
     else if (entry.isSymbolicLink()) await addLink(folder, path, abs, out);
@@ -109,13 +109,16 @@ async function addLink(folder: string, path: string, abs: string, out: Discovery
   else out.skipped.push({ path, reason: `the symlink to ${target} leaves the set folder ${folder}` });
 }
 
-/** Every file and symlink of the folders of `globs`. A path that two globs match counts once. */
-export async function discoverSet(repo: string, globs: readonly string[]): Promise<Discovery> {
+/**
+ * Every file and symlink of the folders of `globs`. A path that two globs match counts once. A
+ * path in `tracked`, a file that git tracks, is no part of the set.
+ */
+export async function discoverSet(repo: string, globs: readonly string[], tracked: ReadonlySet<string>): Promise<Discovery> {
   const out: Discovery = { entries: [], skipped: [] };
   const seen = new Set<string>();
   for (const glob of globs) {
     for (const folder of await matchFolders(repo, glob)) {
-      const found: Discovery = { entries: [], skipped: [] };
+      const found = { entries: [] as LocalEntry[], skipped: [] as Skipped[], tracked };
       await walk(repo, folder, folder, found);
       for (const entry of found.entries.filter((e) => !seen.has(e.path))) {
         seen.add(entry.path);

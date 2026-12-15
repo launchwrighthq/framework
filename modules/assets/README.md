@@ -14,7 +14,7 @@ between the checkout and a store, which is a `storage` driver.
 
 | Command | Does |
 |---|---|
-| `lw assets status [set ...]` | For each set: new, changed, same and conflicting files, both ways, with byte counts. Reads only. |
+| `lw assets status [set ...]` | For each set: new, changed, same and conflicting files, both ways, with byte counts. Reads only. A locked set is checked against `assets.lock` with no store read, so it needs no credentials. |
 | `lw assets pull [set ...] [--apply] [--force]` | Downloads what the checkout lacks or holds older. |
 | `lw assets push [set ...] [--apply] [--force]` | Uploads what the store lacks or holds older. |
 | `lw assets lock [set ...]` | Locked sets only: hashes the files on disk into `assets.lock`. |
@@ -46,9 +46,10 @@ modules: {
 - A store takes the options of its `storage` driver (`s3`, `local`, `bunny`, `fake`) without the
   credentials, plus an optional key `prefix`. A store name is lower case letters and digits.
 - A set name is lower case letters, digits and `-`. `paths` are repository folder globs with `*`
-  and `?`. A path that leaves the repository fails the config check. A set folder that holds a
-  file that git tracks stops the command.
-- A file or folder whose name starts with `.` is never part of a set.
+  and `?`. A path that leaves the repository fails the config check.
+- A file or folder whose name starts with `.` is never part of a set, and neither is a file that
+  git tracks. The set syncs its other files. Each command reads the tracked files with one
+  `git ls-files` call. A store object at a tracked path is skipped and listed.
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -71,9 +72,11 @@ any transfer. The message names the keys, the env file and `lw env pull`, and ne
 
 ## Mirror mode
 
-The object key is `<prefix>/<repository path>`. Each push writes the user metadata `sha256`. Each
-checkout keeps its sync state in `.lw/assets/state.json`: per key, the SHA-256 and the store
-version (the ETag, else the `sha256` metadata) at the last pull or push.
+The object key is `<prefix>/<repository path>`. Each push writes the user metadata `sha256`. A
+`bunny` store keeps no user metadata: a push sends none, and the store version and the SHA-256 of
+an object are the checksum that the store lists. Each checkout keeps its sync state in
+`.lw/assets/state.json`: per key, the SHA-256 and the store version (the ETag, else the `sha256`
+metadata) at the last pull or push.
 
 | Case | Push | Pull |
 |---|---|---|
@@ -87,7 +90,9 @@ version (the ETag, else the `sha256` metadata) at the last pull or push.
 `--force` turns each refused case of that command into its transfer, and the report lists each file
 that it overwrites. A relative symlink whose target stays inside its set folder travels as the
 object `<link>.symlink`, which holds the target, and pull makes the symlink again. A symlink that
-leaves the set folder is skipped and listed. Pull refuses a key that is no plain repository path.
+leaves the set folder is skipped and listed. Pull refuses a key that is no plain repository path,
+and a write where a folder below the set folder on the way to the file is a symlink. It writes
+nothing for a refused file, lists it and exits 1.
 
 ## Locked mode
 
@@ -100,7 +105,7 @@ others. Blobs sit at `<prefix>/sha256/<hex>`, the layout of the weights mirror, 
 | Command | Locked behavior |
 |---|---|
 | push | Uploads each blob that the store lacks, one `head` per blob. Never overwrites. Refuses when a local file differs from the lock. |
-| pull | Writes each file whose local bytes differ from the lock, after a SHA-256 check. Refuses to replace a local file that differs from the lock without `--force`. Lists each file whose blob the store lacks, after the others land. |
+| pull | Writes each file whose local bytes differ from the lock, after a SHA-256 check. Refuses to replace a local file that differs from the lock without `--force`. Lists each file whose blob the store lacks, after the others land. Refuses a lock path that is no plain repository path, lies outside the set paths, or passes a symlink below its set folder: it writes nothing for that file and exits 1. |
 | verify | Hashes every file. Exit 1 lists the files that differ or are missing. |
 
 A pulled blob lands in `<main checkout>/.lw/assets/blobs/sha256/<hex>` and reaches the set path as

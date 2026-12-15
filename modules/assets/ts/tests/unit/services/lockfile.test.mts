@@ -11,7 +11,7 @@ const FIXTURES = fileURLToPath(new URL('../../../../fixtures', import.meta.url))
 
 describe('renderLock', () => {
   it('writes the fixture lock for the fixture files byte for byte', async () => {
-    const { locked } = await lockSet(FIXTURES, 'sample', { paths: ['data'], store: 'seed' });
+    const { locked } = await lockSet(FIXTURES, 'sample', { paths: ['data'], store: 'seed' }, new Set());
     expect(renderLock([locked])).toBe(await readFile(join(FIXTURES, LOCK_FILE), 'utf8'));
   });
 

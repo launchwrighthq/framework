@@ -10,8 +10,8 @@ sources:
   - modules/assets/ts/src/commands/*.mts
   - modules/assets/ts/src/services/*.mts
 synced:
-  commit: 0c2f4dfcc
-  hash: sha256:8dd645ef86287d56b24b84c6fff58d7c288523a666630d84cf976e26355b1bbe
+  commit: efe617fcd
+  hash: sha256:faa5f3c5e6e4a9df5570ba8d3ec5c165f76585f64725041f088905e2e4025c54
 ---
 
 # Project Assets
@@ -110,9 +110,12 @@ case. `prefix` is storage key segments joined by `/`, with no `/` at either end.
 
 A set name is lower case letters, digits and `-`. A path that leaves the repository fails the
 config check. A folder whose real path leaves the repository fails with `assets.path.outside`. A
-set folder that holds a file that git tracks stops the command with `assets.set.tracked`, so add
-each set folder to `.gitignore`. A file or a folder whose name starts with `.` is never part of a
-set.
+file or a folder whose name starts with `.` is never part of a set.
+
+A file that git tracks is never part of a set either. The set skips it and syncs its other files,
+so a run folder can keep its `run.json` in git and its outputs in the store. Each command reads
+the tracked files with one `git ls-files` call. A store object at a tracked path is skipped and
+listed, so a pull never replaces a tracked file. Add the outputs of a set folder to `.gitignore`.
 
 ## Store Keys {#store-keys}
 
@@ -143,7 +146,7 @@ any transfer with `assets.credentials.missing`. The message names the keys, the 
 
 | Command | Does |
 |---|---|
-| `lw assets status [set ...]` | For each set: new, changed, same and conflicting files, both ways, with byte counts. Reads only. |
+| `lw assets status [set ...]` | For each set: new, changed, same and conflicting files, both ways, with byte counts. Reads only. A locked set is checked against `assets.lock` with no store read, so it needs no credentials. |
 | `lw assets pull [set ...] [--apply] [--force]` | Downloads what the checkout lacks or holds older. |
 | `lw assets push [set ...] [--apply] [--force]` | Uploads what the store lacks or holds older. |
 | `lw assets lock [set ...]` | Locked sets only: hashes the files on disk into `assets.lock`. |
@@ -175,7 +178,9 @@ its part size in parts. At most 8 transfers run at once.
 The object key of a file is `<prefix>/<repository path>`. Each push writes the user metadata
 `sha256`. Each checkout keeps its sync state in `.lw/assets/state.json`: per key, the sha256 and
 the store version at the last pull or push. The store version is the ETag, else the `sha256`
-metadata, so a multipart ETag does not break the check.
+metadata, so a multipart ETag does not break the check. A `bunny` store keeps no user metadata,
+so a push sends none. The checksum that Bunny lists is the store version and the sha256 of the
+object.
 
 ### Conflicts {#conflicts}
 
@@ -191,7 +196,9 @@ metadata, so a multipart ETag does not break the check.
 A push never overwrites the work of another developer without `--force`. `--force` turns each
 refused case of that command into its transfer, and the report lists each file that it overwrites.
 Pull refuses a store key with a `..` segment, a `.` segment or another form that is no plain
-repository path, and writes nothing for it.
+repository path, and writes nothing for it. Pull also refuses a file when a folder between the set
+folder and the file is a symlink, because the write would land where the symlink points. Each
+refused file is listed, and the command exits 1.
 
 ### Symlinks {#symlinks}
 
@@ -224,7 +231,7 @@ The file uses the `weights.lock` format of the [Model Weights](../ai/model-weigh
 | Command | Locked behavior |
 |---|---|
 | push | Uploads each blob that the store lacks, with one `head` per blob. Never overwrites. Refuses when a local file differs from the lock. |
-| pull | Writes each file whose local bytes differ from the lock, after a sha256 check. Refuses to replace a local file that differs from the lock without `--force`. Lists each file whose blob the store lacks, after the others land. |
+| pull | Writes each file whose local bytes differ from the lock, after a sha256 check. Refuses to replace a local file that differs from the lock without `--force`. Lists each file whose blob the store lacks, after the others land. Refuses a lock path that is no plain repository path, lies outside the set paths, or passes a symlink below its set folder: it writes nothing for that file and exits 1. |
 | verify | Hashes every file. Exit 1 lists the files that differ or are missing. |
 
 ### The Blob Cache {#the-blob-cache}

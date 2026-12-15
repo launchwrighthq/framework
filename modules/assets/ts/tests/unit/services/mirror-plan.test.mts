@@ -4,6 +4,9 @@ import { actionOf, classify, remoteFacts } from '../../../src/services/mirror-pl
 const A = { sha256: 'a'.repeat(64), md5: '1'.repeat(32), size: 3 };
 const B = { sha256: 'b'.repeat(64), md5: '2'.repeat(32), size: 4 };
 const C = { sha256: 'c'.repeat(64), md5: '3'.repeat(32), size: 5 };
+/** A store that keeps user metadata, and a bunny store, which lists the SHA-256 as its etag. */
+const PLAIN = { listsSha256: false };
+const BUNNY = { listsSha256: true };
 /** A store object without its sha256 metadata: only the version tells a change. */
 const remote = (version: string): { key: string; size: number; version: string } => ({ key: 'lab/x/runs/a.json', size: 3, version });
 
@@ -38,7 +41,7 @@ describe('actionOf', () => {
 
 describe('classify', () => {
   it('reads same bytes from a plain ETag that equals the local MD5', () => {
-    expect(classify(A, remoteFacts({ key: 'k', size: 3, etag: A.md5 }), undefined)).toBe('same');
+    expect(classify(A, remoteFacts({ key: 'k', size: 3, etag: A.md5 }, PLAIN), undefined)).toBe('same');
   });
 
   it('keeps a conflict when the record matches but the store sha256 differs', () => {
@@ -48,10 +51,16 @@ describe('classify', () => {
 
 describe('remoteFacts', () => {
   it('takes the ETag as the version and no MD5 from a multipart ETag', () => {
-    expect(remoteFacts({ key: 'k', size: 9, etag: 'abc-2', metadata: { sha256: A.sha256 } })).toEqual({ key: 'k', size: 9, version: 'abc-2', sha256: A.sha256 });
+    expect(remoteFacts({ key: 'k', size: 9, etag: 'abc-2', metadata: { sha256: A.sha256 } }, PLAIN)).toEqual({ key: 'k', size: 9, version: 'abc-2', sha256: A.sha256 });
   });
 
   it('takes the sha256 metadata as the version when the store gives no ETag', () => {
-    expect(remoteFacts({ key: 'k', size: 9, metadata: { sha256: B.sha256 } }).version).toBe(B.sha256);
+    expect(remoteFacts({ key: 'k', size: 9, metadata: { sha256: B.sha256 } }, PLAIN).version).toBe(B.sha256);
+  });
+
+  it('takes the listed checksum of a bunny store as the version and the sha256', () => {
+    const facts = remoteFacts({ key: 'k', size: 9, etag: A.sha256.toUpperCase() }, BUNNY);
+    expect(facts).toEqual({ key: 'k', size: 9, version: A.sha256.toUpperCase(), sha256: A.sha256 });
+    expect(classify(A, facts, undefined)).toBe('same');
   });
 });

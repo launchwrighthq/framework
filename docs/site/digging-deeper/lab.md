@@ -602,9 +602,10 @@ assets: {
 },
 ```
 
-Replace the placeholder `<account>` with the account id of the store. A set folder must hold no
-tracked file, so put the whole `runs/` folder in `lab/.gitignore` with the line `*/runs/`. To keep
-`run.json` in git, set `paths` to `lab/*/runs/*/out` and share the outputs only.
+Replace the placeholder `<account>` with the account id of the store. Each `run.json` stays in
+git: a set skips every file that git tracks. So the mirror set of `lab/*/runs` moves only the
+git-ignored files of each run, such as `records.jsonl` and `out/`, and a pull never replaces a
+tracked `run.json`.
 
 ```bash
 lw assets push lab-runs --apply     # upload the new runs

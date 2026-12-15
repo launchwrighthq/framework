@@ -9,6 +9,7 @@ import { LaunchwrightError } from '@launchwrighthq/kernel';
 import type { StorageDriver } from '@launchwrighthq/storage';
 import { PART_SUFFIX } from './discover.mts';
 import { type Digest, Hasher } from './hash.mts';
+import type { StoreHandle } from './stores.mts';
 
 /** At most this many transfers run at once. */
 export const MAX_TRANSFERS = 8;
@@ -37,11 +38,15 @@ export async function eachLimited<T>(items: readonly T[], limit: number, work: (
   return failures;
 }
 
-/** Uploads a body under `key` with its SHA-256 as user metadata. A file streams, so a large one goes up in parts. */
-export async function uploadBody(driver: StorageDriver, key: string, body: { file: string } | { text: string }, sha256: string): Promise<void> {
+/**
+ * Uploads a body under `key` with its SHA-256 as user metadata. A store that keeps no user metadata
+ * gets none, and lists the SHA-256 itself. A file streams, so a large one goes up in parts.
+ */
+export async function uploadBody(store: StoreHandle, key: string, body: { file: string } | { text: string }, sha256: string): Promise<void> {
   const data = 'file' in body ? createReadStream(body.file) : Buffer.from(body.text, 'utf8');
+  const metadata = store.listsSha256 ? {} : { metadata: { sha256 } };
   try {
-    await driver.put(key, data, { contentType: 'application/octet-stream', metadata: { sha256 } });
+    await store.driver.put(key, data, { contentType: 'application/octet-stream', ...metadata });
   } catch (cause) {
     throw new LaunchwrightError('assets.upload', `cannot upload ${key}`, { cause, context: { key } });
   }

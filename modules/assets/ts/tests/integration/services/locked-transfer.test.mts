@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { copyFileSync, readFileSync, statSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FakeStorageDriver, LocalStorageDriver } from '@launchwrighthq/storage';
 import { tmpDir } from '@launchwrighthq/testing';
@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { blobPath } from '../../../src/services/blob-cache.mts';
 import { checkoutOf } from '../../../src/services/checkout.mts';
 import { fileDigest } from '../../../src/services/hash.mts';
+import { renderLock } from '../../../src/services/lockfile.mts';
 import { git, gitRepo, makeCheckout, memSection, runAssets, writeTree } from '../../support/assets-project.mts';
 import { probeStore, reads } from '../../support/store-probe.mts';
 
@@ -59,6 +60,40 @@ describe('locked round trip', () => {
     copyFileSync(join(source, 'assets.lock'), join(clean, 'assets.lock'));
     const result = await runAssets(clean, ['pull', '--apply'], SECTION, store);
     expect([result.code, result.out.filter((l) => l.startsWith('  missing')).length]).toEqual([1, 3]);
+  });
+});
+
+describe('locked pull refusals', () => {
+  const sha = (text: string): string => createHash('sha256').update(text).digest('hex');
+
+  it('refuses a lock path that leaves the repository or lies outside the set paths, and writes nothing for it', async () => {
+    const store = new FakeStorageDriver();
+    for (const text of ['escape\n', 'other\n', 'alpha\n']) store.objects.set(`team/sha256/${sha(text)}`, { bytes: Buffer.from(text), lastModified: new Date(0) });
+    const files = [
+      { path: '../../x', size: 7, sha256: sha('escape\n') },
+      { path: 'other/x.bin', size: 6, sha256: sha('other\n') },
+      { path: 'data/training/a.bin', size: 6, sha256: sha('alpha\n') },
+    ];
+    const root = join(await tmpDir(), 'repo');
+    mkdirSync(root);
+    writeFileSync(join(root, 'assets.lock'), renderLock([{ name: 'training', source: 'assets:mem', files }]));
+    const result = await runAssets(root, ['pull', '--apply'], SECTION, store);
+    expect(result.code).toBe(1);
+    expect(result.out.filter((l) => l.startsWith('  refused')).map((l) => l.split(/\s+/)[2])).toEqual(['../../x', 'other/x.bin']);
+    expect([existsSync(join(root, '../../x')), existsSync(join(root, 'other')), readFileSync(join(root, 'data/training/a.bin'), 'utf8')]).toEqual([false, false, 'alpha\n']);
+  });
+
+  it('refuses a file under a symlink of the set folder that points outside it', async () => {
+    const store = new FakeStorageDriver();
+    const source = await published(store);
+    const clean = await makeCheckout({ 'data/training/a.bin': 'alpha\n' });
+    const outside = await tmpDir();
+    symlinkSync(outside, join(clean, 'data/training/nested'));
+    copyFileSync(join(source, 'assets.lock'), join(clean, 'assets.lock'));
+    const result = await runAssets(clean, ['pull', '--apply'], SECTION, store);
+    expect(result.code).toBe(1);
+    expect(result.out).toContain('  refused   data/training/nested/b.bin  data/training/nested is a symlink, and a pull writes through no symlink');
+    expect(existsSync(join(outside, 'b.bin'))).toBe(false);
   });
 });
 

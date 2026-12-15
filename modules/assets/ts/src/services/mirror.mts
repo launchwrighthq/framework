@@ -7,16 +7,12 @@ import { readText } from '@launchwrighthq/storage';
 import { PART_SUFFIX, linkStaysInside } from './discover.mts';
 import { textDigest } from './hash.mts';
 import { actionOf, type MirrorAction, type MirrorCommand, remoteFacts } from './mirror-plan.mts';
-import { type MirrorRow, scanMirror } from './mirror-scan.mts';
+import { type MirrorRow, type ScanInput, scanMirror } from './mirror-scan.mts';
 import { files, formatBytes, pathLine, type SetReport } from './report.mts';
-import type { SyncState } from './state.mts';
-import type { StoreHandle } from './stores.mts';
+import { symlinkOnPath, symlinkReason } from './targets.mts';
 import { eachLimited, MAX_TRANSFERS, downloadTo, uploadBody } from './transfer.mts';
 
-export interface MirrorRun {
-  repo: string;
-  store: StoreHandle;
-  state: SyncState;
+export interface MirrorRun extends ScanInput {
   apply: boolean;
   force: boolean;
 }
@@ -37,7 +33,7 @@ const CONFLICT_REASON: Record<string, string> = {
 
 /** `lw assets status` of a mirror set: one line per path that differs, and the counts both ways. */
 export async function mirrorStatus(name: string, globs: readonly string[], run: MirrorRun): Promise<SetReport> {
-  const scan = await scanMirror(run.repo, run.store, globs, run.state);
+  const scan = await scanMirror(globs, run);
   const lines: string[] = [];
   const count: Record<string, { n: number; bytes: number }> = {};
   for (const row of scan.rows) {
@@ -70,14 +66,26 @@ function planLines(planned: readonly Planned[]): string[] {
   return out;
 }
 
+/** The downloads that would write through a symlink below their set folder, each with that symlink. */
+async function linkBlocked(run: MirrorRun, planned: readonly Planned[]): Promise<Map<Planned, string>> {
+  const out = new Map<Planned, string>();
+  for (const p of planned) {
+    if (p.action !== 'download') continue;
+    const link = await symlinkOnPath(run.repo, p.row.folder, p.row.path, { lastMayLink: p.row.link });
+    if (link !== undefined) out.set(p, link);
+  }
+  return out;
+}
+
 /** `lw assets push` or `pull` of a mirror set. Without `apply` it moves nothing and writes no state. */
 export async function mirrorTransfer(name: string, globs: readonly string[], command: MirrorCommand, run: MirrorRun): Promise<SetReport> {
-  const scan = await scanMirror(run.repo, run.store, globs, run.state);
+  const scan = await scanMirror(globs, run);
   const planned = scan.rows.map((row) => ({ row, ...actionOf(command, row.status, { force: run.force }) }));
-  const moving = planned.filter((p) => p.action === 'upload' || p.action === 'download');
+  const blocked = await linkBlocked(run, planned);
+  const moving = planned.filter((p) => (p.action === 'upload' || p.action === 'download') && !blocked.has(p));
   const conflicts = planned.filter((p) => p.action === 'conflict').length;
-  const lines = [...planLines(planned), ...scan.skipped.map((s) => pathLine('skipped', s.path, s.reason))];
-  const refused = command === 'pull' ? scan.refused : [];
+  const lines = [...planLines(planned.filter((p) => !blocked.has(p))), ...scan.skipped.map((s) => pathLine('skipped', s.path, s.reason))];
+  const refused = [...(command === 'pull' ? scan.refused : []), ...[...blocked].map(([p, link]) => ({ path: p.row.path, reason: symlinkReason(link) }))];
   lines.push(...refused.map((s) => pathLine('refused', s.path, s.reason)));
   const sizeOf = (p: Planned): number => (p.action === 'download' ? (p.row.remote?.size ?? 0) : (p.row.local?.digest.size ?? 0));
   if (!run.apply) {
@@ -104,10 +112,10 @@ async function upload(run: MirrorRun, row: MirrorRow): Promise<void> {
   const local = row.local;
   if (local === undefined) throw new LaunchwrightError('assets.upload', `${row.path} has no local file`, { context: { path: row.path } });
   const body = local.entry.kind === 'file' ? { file: local.entry.abs } : { text: local.entry.target };
-  await uploadBody(run.store.driver, row.key, body, local.digest.sha256);
+  await uploadBody(run.store, row.key, body, local.digest.sha256);
   const info = await run.store.driver.head(row.key);
   if (info === null) throw new LaunchwrightError('assets.upload', `the store does not list ${row.key} after the upload`, { context: { key: row.key } });
-  run.state.set(run.store.name, row.key, { sha256: local.digest.sha256, version: remoteFacts(info).version });
+  run.state.set(run.store.name, row.key, { sha256: local.digest.sha256, version: remoteFacts(info, run.store).version });
 }
 
 async function download(run: MirrorRun, row: MirrorRow): Promise<void> {

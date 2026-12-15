@@ -12,6 +12,13 @@ export interface StoreHandle {
   name: string;
   driver: StorageDriver;
   prefix: string;
+  /** True for a store that keeps no user metadata and lists the SHA-256 of each object as its etag (`bunny`). */
+  listsSha256: boolean;
+}
+
+/** True when the store keeps no user metadata and lists the SHA-256 of each object as its etag. */
+export function storeListsSha256(store: AssetStore): boolean {
+  return store.driver === 'bunny';
 }
 
 /** The options of the storage driver of a store: the store without `driver` and `prefix`. */

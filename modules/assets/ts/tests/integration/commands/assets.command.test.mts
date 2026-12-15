@@ -1,10 +1,10 @@
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FakeStorageDriver } from '@launchwrighthq/storage';
 import { tmpDir } from '@launchwrighthq/testing';
 import { describe, expect, it } from 'vitest';
 import { checkoutOf } from '../../../src/services/checkout.mts';
-import { git, gitRepo, makeCheckout, memSection, runAssets } from '../../support/assets-project.mts';
+import { git, gitRepo, makeCheckout, memSection, runAssets, writeTree } from '../../support/assets-project.mts';
 
 const SECTION = memSection({ runs: { paths: ['lab/*/runs'], mode: 'mirror' }, seed: { paths: ['seed'], mode: 'locked' } });
 const S3_SECTION = { stores: { exp: { driver: 's3', bucket: 'team-exp' } }, sets: { runs: { paths: ['lab/*/runs'], store: 'exp', mode: 'mirror' } } };
@@ -37,11 +37,42 @@ describe('lw assets', () => {
     expect([...result.out, ...result.err].join('\n')).not.toContain(SECRET);
   });
 
-  it('refuses a set folder that holds a tracked file', async () => {
+  it('checks a locked set in status with no store keys and opens no store', async () => {
+    const section = { stores: { exp: { driver: 's3', bucket: 'team-exp' } }, sets: { seed: { paths: ['seed'], store: 'exp', mode: 'locked' } } };
+    const root = await makeCheckout({ 'seed/a.txt': 'a\n' });
+    expect((await runAssets(root, ['lock'], section, new FakeStorageDriver())).code).toBe(0);
+    const opened: string[] = [];
+    const result = await runAssets(root, ['status'], section, new FakeStorageDriver(), {
+      openStore: (name) => {
+        opened.push(name);
+        return new FakeStorageDriver();
+      },
+    });
+    expect([result.code, result.err, result.out, opened]).toEqual([0, [], ['seed (locked, store exp): 1 of 1 file match assets.lock'], []]);
+  });
+});
+
+describe('lw assets and the files that git tracks', () => {
+  const RUN_JSON = 'lab/a/runs/r1/run.json';
+
+  it('skips a tracked run.json in a runs folder and pushes the other files of the set', async () => {
     const root = await makeCheckout();
-    gitRepo(root, { 'lab/a/runs/kept.txt': 'tracked\n' });
-    const result = await runAssets(root, ['status'], SECTION, new FakeStorageDriver(), { checkout: checkoutOf(root) });
-    expect([result.code, result.err[0]]).toEqual([1, 'lw assets status: assets.set.tracked: set runs: path lab/*/runs holds the tracked file lab/a/runs/kept.txt; git keeps it, so a set must not']);
+    gitRepo(root, { [RUN_JSON]: '{"id":"r1"}\n' });
+    writeTree(root, { 'lab/a/runs/r1/out/top.csv': 'note,opens\n' });
+    const store = new FakeStorageDriver();
+    const result = await runAssets(root, ['push', '--apply', 'runs'], SECTION, store, { checkout: checkoutOf(root) });
+    expect([result.code, [...store.objects.keys()]]).toEqual([0, ['team/lab/a/runs/r1/out/top.csv']]);
+  });
+
+  it('leaves a tracked file in place when the store holds an object at its path, and lists it', async () => {
+    const root = await makeCheckout();
+    gitRepo(root, { [RUN_JSON]: '{"id":"mine"}\n' });
+    const store = new FakeStorageDriver();
+    store.objects.set(`team/${RUN_JSON}`, { bytes: Buffer.from('{"id":"theirs"}\n'), lastModified: new Date(0) });
+    const result = await runAssets(root, ['pull', '--apply', 'runs'], SECTION, store, { checkout: checkoutOf(root) });
+    expect(result.code).toBe(0);
+    expect(result.out).toContain(`  skipped   ${RUN_JSON}  git tracks this path; the store object stays in the store`);
+    expect(readFileSync(join(root, RUN_JSON), 'utf8')).toBe('{"id":"mine"}\n');
   });
 });
 

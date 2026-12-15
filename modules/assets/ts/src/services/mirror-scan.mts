@@ -20,6 +20,14 @@ export interface MirrorRow {
   status: MirrorStatus;
 }
 
+/** What a scan of a mirror set reads: the checkout, its store, its sync state and the files that git tracks. */
+export interface ScanInput {
+  repo: string;
+  store: StoreHandle;
+  state: SyncState;
+  tracked: ReadonlySet<string>;
+}
+
 export interface MirrorScan {
   rows: MirrorRow[];
   skipped: Skipped[];
@@ -50,9 +58,10 @@ function placeKey(store: StoreHandle, globs: readonly string[], key: string): Om
   return undefined;
 }
 
-async function listStore(store: StoreHandle, globs: readonly string[]): Promise<{ listed: Map<string, Listed>; refused: Skipped[] }> {
+async function listStore(store: StoreHandle, globs: readonly string[], tracked: ReadonlySet<string>): Promise<{ listed: Map<string, Listed>; refused: Skipped[]; skipped: Skipped[] }> {
   const listed = new Map<string, Listed>();
   const refused: Skipped[] = [];
+  const skipped: Skipped[] = [];
   const prefixes = new Set(globs.map((g) => staticPart(g)).map((s) => (s === '' ? (store.prefix === '' ? '' : `${store.prefix}/`) : `${objectKey(store.prefix, s)}/`)));
   for (const prefix of prefixes) {
     for await (const info of store.driver.list(prefix)) {
@@ -60,20 +69,22 @@ async function listStore(store: StoreHandle, globs: readonly string[]): Promise<
       const placed = placeKey(store, globs, info.key);
       if (placed === undefined) continue;
       if ('reason' in placed) refused.push(placed);
-      else listed.set(info.key, { ...placed, facts: remoteFacts(info) });
+      else if (tracked.has(placed.path)) skipped.push({ path: placed.path, reason: 'git tracks this path; the store object stays in the store' });
+      else listed.set(info.key, { ...placed, facts: remoteFacts(info, store) });
     }
   }
-  return { listed, refused };
+  return { listed, refused, skipped };
 }
 
 async function localDigest(entry: LocalEntry): Promise<Digest> {
   return entry.kind === 'file' ? fileDigest(entry.abs) : textDigest(entry.target);
 }
 
-/** Scans a mirror set at `repo` against `store`. A key with both sides and no record gets one `head`. */
-export async function scanMirror(repo: string, store: StoreHandle, globs: readonly string[], state: SyncState): Promise<MirrorScan> {
-  const discovery = await discoverSet(repo, globs);
-  const { listed, refused } = await listStore(store, globs);
+/** Scans a mirror set against its store. A key with both sides and no record gets one `head`. */
+export async function scanMirror(globs: readonly string[], input: ScanInput): Promise<MirrorScan> {
+  const { repo, store, state } = input;
+  const discovery = await discoverSet(repo, globs, input.tracked);
+  const { listed, refused, skipped } = await listStore(store, globs, input.tracked);
   const rows = new Map<string, MirrorRow>();
   for (const entry of discovery.entries) {
     const link = entry.kind === 'symlink';
@@ -85,7 +96,7 @@ export async function scanMirror(repo: string, store: StoreHandle, globs: readon
     rows.set(key, { ...row, remote: item.facts });
   }
   for (const row of rows.values()) await settle(store, state, row);
-  return { rows: [...rows.values()].sort((a, b) => (a.path < b.path ? -1 : 1)), skipped: discovery.skipped, refused };
+  return { rows: [...rows.values()].sort((a, b) => (a.path < b.path ? -1 : 1)), skipped: [...discovery.skipped, ...skipped], refused };
 }
 
 async function settle(store: StoreHandle, state: SyncState, row: MirrorRow): Promise<void> {
@@ -94,7 +105,7 @@ async function settle(store: StoreHandle, state: SyncState, row: MirrorRow): Pro
   if (needsHead(row.local?.digest, row.remote, record)) {
     const info = await store.driver.head(row.key);
     if (info === null) delete row.remote;
-    else row.remote = remoteFacts(info);
+    else row.remote = remoteFacts(info, store);
   }
   row.status = classify(row.local?.digest, row.remote, record);
 }

@@ -7,6 +7,7 @@ import { discoverSet } from './discover.mts';
 import { fileDigest } from './hash.mts';
 import type { LockedFile, LockedSet } from './lockfile.mts';
 import { files, formatBytes, pathLine, type SetReport } from './report.mts';
+import { lockedMembers } from './targets.mts';
 
 /** The source of a set of this module in `assets.lock`. */
 export function lockSource(store: string): string {
@@ -14,8 +15,8 @@ export function lockSource(store: string): string {
 }
 
 /** The locked entry of a set: every file of its folders with its size and SHA-256. A set with no file throws `assets.lock.empty`. */
-export async function lockSet(repo: string, name: string, set: { paths: readonly string[]; store: string }): Promise<{ locked: LockedSet; report: SetReport }> {
-  const discovery = await discoverSet(repo, set.paths);
+export async function lockSet(repo: string, name: string, set: { paths: readonly string[]; store: string }, tracked: ReadonlySet<string>): Promise<{ locked: LockedSet; report: SetReport }> {
+  const discovery = await discoverSet(repo, set.paths, tracked);
   const locked: LockedFile[] = [];
   for (const entry of discovery.entries) {
     if (entry.kind !== 'file') continue;
@@ -40,10 +41,14 @@ export async function localSha(repo: string, file: LockedFile): Promise<string |
   return (await pathKind(abs)) === 'file' ? (await fileDigest(abs)).sha256 : undefined;
 }
 
-/** `lw assets verify` of a locked set: each file that is missing or differs from the lock is a problem. */
-export async function verifyLocked(repo: string, locked: LockedSet): Promise<SetReport> {
-  const lines: string[] = [];
-  for (const file of locked.files) {
+/**
+ * `lw assets verify` of a locked set with the folder globs `paths`: each file that is missing,
+ * differs from the lock or lies outside the set is a problem.
+ */
+export async function verifyLocked(repo: string, locked: LockedSet, paths: readonly string[]): Promise<SetReport> {
+  const { members, refused } = lockedMembers(locked.files, paths);
+  const lines = refused.map((r) => pathLine('refused', r.path, r.reason));
+  for (const { file } of members) {
     const sha = await localSha(repo, file);
     if (sha === undefined) lines.push(pathLine('missing', file.path));
     else if (sha !== file.sha256) lines.push(pathLine('differs', file.path, `sha256 ${sha}, the lock pins ${file.sha256}`));
