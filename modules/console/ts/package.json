@@ -9,6 +9,7 @@
     "./schema": "./src/schema.mts",
     "./react": "./src/react/index.mts",
     "./sign-in": "./src/react/services/sign-in-client.mts",
+    "./world-map": "./src/react/services/world-map.tsx",
     "./vite": "./src/vite/index.mts",
     "./analytics": "./src/analytics/index.mts",
     "./audit": "./src/audit/index.mts",
@@ -27,7 +28,12 @@
     "@launchwrighthq/kernel": "workspace:*",
     "@launchwrighthq/rbac": "workspace:*",
     "@launchwrighthq/ui": "workspace:*",
+    "@types/d3-geo": "^3.1.1",
+    "@types/topojson-client": "^3.1.5",
+    "d3-geo": "^3.1.1",
     "drizzle-orm": "^0.45.4",
+    "topojson-client": "^3.1.0",
+    "world-atlas": "^2.0.2",
     "zod": "^4.6.7"
   },
   "peerDependencies": {
