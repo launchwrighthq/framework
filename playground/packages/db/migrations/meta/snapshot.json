@@ -13985,6 +13985,33 @@
           "default": "false"
         },
         {
+          "key": "offersEnabled",
+          "name": "offers_enabled",
+          "type": "boolean",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "true"
+        },
+        {
+          "key": "offersMax",
+          "name": "offers_max",
+          "type": "integer",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "offersPerDay",
+          "name": "offers_per_day",
+          "type": "integer",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
           "key": "broadcastsEnabled",
           "name": "broadcasts_enabled",
           "type": "boolean",
@@ -14286,6 +14313,10 @@
       "uniques": [],
       "foreignKeys": [],
       "checks": [
+        {
+          "name": "partners_partners_offer_caps",
+          "expression": "coalesce(offers_max, 1) >= 1 and coalesce(offers_per_day, 1) >= 1"
+        },
         {
           "name": "partners_partners_payout_days",
           "expression": "payout_days >= 7"
