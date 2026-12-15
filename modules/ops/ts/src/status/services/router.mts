@@ -6,7 +6,7 @@ import { type AlertRecord, DbAlertStore } from '../../services/alert-store.mts';
 import type { OpsStatusConfig } from '../config.mts';
 import type { EventRouting } from '../schema.mts';
 import { chatTakes, inQuietHours, type StatusChat, type StatusChatStore, type StatusMuteStore, severityRank } from './chats.mts';
-import { formatEvent, planChat } from './deliver.mts';
+import { formatEvent, planChat, resolvedReply } from './deliver.mts';
 import type { RouteResult, StatusEvent, StatusEventSink } from './event.mts';
 import { NO_ROUTING, type StatusEventStore } from './events.mts';
 import { applyRules, keyMatches } from './rules.mts';
@@ -48,12 +48,15 @@ interface Decision {
   prev: AlertRecord | undefined;
   /** The firing rows that this resolved event closed. */
   closed: string[];
+  /** The text of the message, when it is not `formatEvent` of the event: the reply to a resolved alert. */
+  html?: string;
 }
 
 interface Item {
   decision: Decision;
   target: Target;
   event: StatusEvent;
+  html?: string;
 }
 
 const isDecision = (d: Decision | RouteResult): d is Decision => 'targets' in d;
@@ -157,7 +160,8 @@ export class StatusRouter implements StatusEventSink {
 
   /**
    * Closes the open firing rows of the key and clears its dedupe record. The newest firing row
-   * that went out gets a reply in each of its chats that is still on, and an edit to `RESOLVED`.
+   * that went out gets a reply in each of its chats that is still on, with how long the fault
+   * lasted, and an edit that keeps the alert text under a resolved head.
    */
   private async resolve(d: Decision, chats: StatusChat[], tx: Db, now: Date): Promise<void> {
     const { events } = this.deps;
@@ -170,7 +174,9 @@ export class StatusRouter implements StatusEventSink {
     d.routing.resolves = source.id;
     if (d.routing.muted) return;
     const on = new Set(chats.filter((c) => c.state === 'on').map((c) => c.chatId));
-    const html = formatEvent({ ...source.event, state: 'resolved' });
+    const span = { since: source.createdAt, at: now };
+    d.html = resolvedReply(d.event, span);
+    const html = formatEvent(source.event, span);
     for (const [chatId, messageId] of Object.entries(source.messages)) {
       if (!on.has(chatId)) continue;
       d.routing.chats.push(chatId);
@@ -186,7 +192,7 @@ export class StatusRouter implements StatusEventSink {
     for (const decision of decisions) {
       for (const target of decision.targets) {
         const items = byChat.get(target.chatId) ?? [];
-        items.push({ decision, target, event: decision.event });
+        items.push({ decision, target, event: decision.event, ...(decision.html === undefined ? {} : { html: decision.html }) });
         byChat.set(target.chatId, items);
       }
     }
@@ -209,7 +215,7 @@ export class StatusRouter implements StatusEventSink {
     }
   }
 
-  /** Edits the firing message to `RESOLVED`. A message that is gone or already says so needs no edit. */
+  /** Edits the firing message to its resolved text. A message that is gone or already says so needs no edit. */
   private async edit(api: TelegramBotApi, chatId: string, target: Target, failures: string[]): Promise<void> {
     if (target.edit === undefined) return;
     try {

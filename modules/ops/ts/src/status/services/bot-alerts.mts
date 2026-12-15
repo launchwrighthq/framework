@@ -1,7 +1,9 @@
 // The `/alerts` command of the status bot: the state, the level, the sources and the quiet hours
 // of the chat where it runs. The parsers of a duration and a time line live here too.
+import { escapeHtml } from '@launchwrighthq/kernel';
 import { SEVERITIES, type Severity } from '../../drivers/alerts/contract.mts';
 import type { ChatPatch, StatusChat } from './chats.mts';
+import { SEVERITY_EMOJI } from './layout.mts';
 
 const UNIT_MS: Record<string, number> = { m: 60_000, h: 3_600_000, d: 86_400_000 };
 
@@ -65,13 +67,20 @@ function quietPatch(value: string): ChatPatch | undefined {
 
 const hour = (h: number): string => String(h).padStart(2, '0');
 
-/** One line per setting of a chat, after a change. */
-export function chatSummary(chat: StatusChat, timezone: string): string {
+/** The head line of a reply to `/alerts`: quiet hours, or the state of the chat. */
+function summaryHead(chat: StatusChat, quiet: string, patch: ChatPatch | undefined): string {
+  if (patch !== undefined && 'quietFrom' in patch) return `🌙 <b>Quiet hours ${quiet === 'off' ? 'off' : escapeHtml(quiet)}</b>`;
+  return chat.state === 'on' ? '🔔 <b>Alerts on for this chat</b>' : '🔕 <b>Alerts off for this chat</b>';
+}
+
+/** The settings of a chat after a change, in HTML: a head line with its emoji, then one line per setting. */
+export function chatSummary(chat: StatusChat, timezone: string, patch?: ChatPatch): string {
   const quiet = chat.quietFrom === null || chat.quietTo === null ? 'off' : `${hour(chat.quietFrom)}-${hour(chat.quietTo)} ${timezone}`;
+  const level = chat.level === 'critical' ? 'critical only' : `${chat.level} and up`;
   return [
-    `Alerts: ${chat.state}`,
-    `Level: ${chat.level}`,
-    `Sources: ${chat.sources === 'all' ? 'all' : chat.sources.join(',')}`,
-    `Quiet hours: ${quiet}`,
+    summaryHead(chat, quiet, patch),
+    `Level: ${SEVERITY_EMOJI[chat.level]} ${level}`,
+    `Sources: ${escapeHtml(chat.sources === 'all' ? 'all' : chat.sources.join(', '))}`,
+    `Quiet hours: ${escapeHtml(quiet)}`,
   ].join('\n');
 }

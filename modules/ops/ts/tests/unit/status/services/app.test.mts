@@ -16,8 +16,10 @@ import {
   type StatusReading,
 } from '../../../../src/index.mts';
 import {
+  type BoardRow,
   OPS_STATUS_APP,
   OPS_STATUS_STORE,
+  type ProbeState,
   opsStatusProvider,
   renderStatus,
   RUN_CLAIM,
@@ -182,12 +184,7 @@ describe('StatusApp board', () => {
     expect(run).toMatchObject({ action: 'posted', messageId: 101, events: [] });
     const [call] = t.bot.calls;
     expect(call?.params).toMatchObject({ chat_id: CHAT, parse_mode: 'HTML' });
-    expect(textOf(call).split('\n')).toEqual([
-      '<b>Supplier status</b>',
-      '<b>OK</b> fake: balance 100.00 USD, 0 min old',
-      '<b>Overall: OK, all 1 suppliers ok</b>',
-      '<i>Updated 2026-11-11 12:00 UTC</i>',
-    ]);
+    expect(textOf(call).split('\n')).toEqual(['📊 <b>Supplier status</b>', '🟢 1 ok', '', '🟢 fake  100.00 USD', '<i>Updated 12:00 UTC, readings 0 min old</i>']);
     const stored = await t.stored();
     expect(stored).toMatchObject({ chatId: CHAT, messageId: 101, alerts: {} });
     expect(stored?.states.fake).toMatchObject({ ok: true, low: false, balance: 'ok', read: 'ok', failRuns: 0, lastReadAt: t.at() });
@@ -202,8 +199,8 @@ describe('StatusApp board', () => {
     expect(run).toMatchObject({ action: 'edited', messageId: 101, results: [] });
     expect(t.bot.calls[1]?.params).toMatchObject({ chat_id: CHAT, message_id: 101, parse_mode: 'HTML' });
     // The default interval is 15 minutes, so the run 5 minutes later shows the old reading.
-    expect(textOf(t.bot.calls[1])).toContain('<b>OK</b> fake: balance 100.00 USD, 5 min old');
-    expect(textOf(t.bot.calls[1])).toContain('Updated 2026-11-11 12:05 UTC');
+    expect(textOf(t.bot.calls[1])).toContain('🟢 fake  100.00 USD');
+    expect(textOf(t.bot.calls[1])).toContain('<i>Updated 12:05 UTC, readings 5 min old</i>');
   });
 
   it('counts an unchanged text as current', async () => {
@@ -254,10 +251,52 @@ describe('StatusApp board', () => {
       reading: { ok: false, detail: 'a <b> & "c"', quota: { used: 1, limit: 2, unit: '<GB>' } },
     };
     const text = renderStatus('A & B <ops>', [{ name: 'x<y>', state, floors: { ownFloor: false } }], at);
-    expect(text.split('\n').slice(0, 2)).toEqual([
-      '<b>A &amp; B &lt;ops&gt;</b>',
-      '<b>WARN</b> x&lt;y&gt;: a &lt;b&gt; &amp; &quot;c&quot;, quota 1/2 &lt;GB&gt;, 0 min old',
+    expect(text.split('\n')).toEqual([
+      '📊 <b>A &amp; B &lt;ops&gt;</b>',
+      '🟠 1 warning',
+      '',
+      '🟠 <b>x&lt;y&gt;</b>  a &lt;b&gt; &amp; &quot;c&quot;, quota 1/2 &lt;GB&gt;',
+      '<i>Updated 12:00 UTC, readings 0 min old</i>',
     ]);
+  });
+
+  it('puts failing, low, ok and waiting suppliers in that order under a line of counts', () => {
+    const at = new Date('2026-11-11T12:14:00Z');
+    const read = (minAgo: number, s: Partial<ProbeState>): ProbeState => ({
+      ok: true,
+      low: false,
+      balance: 'ok',
+      read: 'ok',
+      failRuns: 0,
+      lastReadAt: at.getTime() - minAgo * 60_000,
+      reading: { ok: true, detail: 'token active' },
+      ...s,
+    });
+    const usd = (minor: number) => ({ minor, currency: 'USD' });
+    const rows: BoardRow[] = [
+      { name: 'runpod', state: read(2, { reading: { ok: true, detail: 'ok', balance: usd(41280) } }), floors: { ownFloor: false } },
+      { name: 'neon', state: undefined, floors: { ownFloor: false } },
+      { name: 'vast', state: read(5, { low: true, balance: 'warning', reading: { ok: true, detail: 'ok', balance: usd(1820) } }), floors: { warnBelow: 25, ownFloor: false } },
+      { name: 'cloudflare', state: read(14, {}), floors: { ownFloor: false } },
+      { name: 'gemini', state: read(3, { ok: false, read: 'critical', reading: { ok: false, detail: 'billing off on the project', error: 'ops.status.auth' } }), floors: { ownFloor: false } },
+    ];
+    expect(renderStatus('Supplier status', rows, at).split('\n')).toEqual([
+      '📊 <b>Supplier status</b>',
+      '🔴 1 failing, 🟠 1 low, 🟢 2 ok, ⚪ 1 waiting',
+      '',
+      '🔴 <b>gemini</b>  billing off on the project',
+      '🟠 <b>vast</b>  18.20 USD, floor 25 USD',
+      '🟢 runpod  412.80 USD',
+      '🟢 cloudflare  token active',
+      '⚪ neon  not read yet',
+      '<i>Updated 12:14 UTC, readings 2 to 14 min old</i>',
+    ]);
+  });
+
+  it('says how to add a supplier check when the board has none', () => {
+    expect(renderStatus('Supplier status', [], new Date('2026-11-11T12:00:00Z'))).toBe(
+      '📊 <b>Supplier status</b>\nNo supplier checks are set up. Add a driver under ops.status.drivers or an account under ops.status.accounts.',
+    );
   });
 
   it('posts the board from the last readings to another chat with board()', async () => {
@@ -267,7 +306,7 @@ describe('StatusApp board', () => {
     t.advance(120_000);
     expect(await t.status.board(-1009)).toBe(102);
     expect(t.bot.calls[1]?.params).toMatchObject({ chat_id: '-1009', parse_mode: 'HTML' });
-    expect(textOf(t.bot.calls[1])).toContain('<b>OK</b> fake: balance 100.00 USD, 2 min old');
+    expect(textOf(t.bot.calls[1])).toContain('🟢 fake  100.00 USD\n<i>Updated 12:02 UTC, readings 2 min old</i>');
     expect((await t.stored())?.messageId).toBe(101);
   });
 
@@ -317,11 +356,11 @@ describe('StatusApp probe events', () => {
     dial.balance = 40;
     t.advance(FIFTEEN_MIN);
     expect(brief((await t.status.run()).events)).toEqual(['probe.fake.balance firing warning']);
-    expect(textOf(t.bot.calls.at(-1))).toContain('<b>LOW</b> fake: balance 40.00 USD, below 50 USD, 0 min old');
+    expect(textOf(t.bot.calls.at(-1))).toContain('🟠 <b>fake</b>  40.00 USD, floor 50 USD');
     dial.balance = 10;
     t.advance(FIFTEEN_MIN);
     expect(brief((await t.status.run()).events)).toEqual(['probe.fake.balance firing critical']);
-    expect(textOf(t.bot.calls.at(-1))).toContain('<b>FAIL</b> fake: balance 10.00 USD, below 20 USD');
+    expect(textOf(t.bot.calls.at(-1))).toContain('🔴 <b>fake</b>  10.00 USD, floor 20 USD');
     dial.balance = 80;
     t.advance(FIFTEEN_MIN);
     expect(brief((await t.status.run()).events)).toEqual(['probe.fake.balance resolved critical']);
@@ -412,12 +451,7 @@ describe('StatusApp with the earlier config', () => {
     t.bot.then(['sendMessage', 'sent']);
     const run = await t.status.run();
     expect(run).toMatchObject({ action: 'posted', messageId: 101 });
-    expect(textOf(t.bot.calls[0]).split('\n')).toEqual([
-      '<b>Ops</b>',
-      '<b>LOW</b> fake: balance 100.00 USD, below 150 USD, 0 min old',
-      '<b>Overall: LOW, 1 of 1 suppliers need attention</b>',
-      '<i>Updated 2026-11-11 12:00 UTC</i>',
-    ]);
+    expect(textOf(t.bot.calls[0]).split('\n')).toEqual(['📊 <b>Ops</b>', '🟠 1 low', '', '🟠 <b>fake</b>  100.00 USD, floor 150 USD', '<i>Updated 12:00 UTC, readings 0 min old</i>']);
     expect(brief(run.events)).toEqual(['probe.fake.balance firing warning']);
   });
 

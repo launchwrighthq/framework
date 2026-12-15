@@ -49,7 +49,14 @@ describe('StatusUptime', () => {
     expect(await minute(false)).toEqual([]);
     expect(rig.bot.sends(HOME)).toHaveLength(0);
     expect(await minute(false)).toEqual(['uptime.api firing critical']);
-    expect(String(rig.bot.sends(HOME)[0]?.params.text).split('\n')[0]).toBe('<b>CRITICAL</b> uptime: api is down');
+    const lines = String(rig.bot.sends(HOME)[0]?.params.text).split('\n');
+    expect([...lines.slice(0, 3), ...lines.slice(-2)]).toEqual([
+      '🔴 <b>CRITICAL</b>  #uptime',
+      '<b>api is down</b>',
+      'Worker: status 503, expected 200',
+      '🔗 <a href="https://api.example.test/health">api.example.test/health</a>',
+      '<code>uptime.api</code>',
+    ]);
     expect(await minute(false)).toEqual([]);
     expect(app.calls).toBe(3);
   });
@@ -77,8 +84,8 @@ describe('StatusUptime', () => {
     expect(await minute(false)).toEqual([]);
     expect(await minute(true)).toEqual(['uptime.api.edge resolved info']);
     expect(rig.bot.sends(HOME).map((c) => String(c.params.text).split('\n')[0])).toEqual([
-      '<b>INFO</b> uptime: api: only the Worker check failed',
-      '<b>RESOLVED</b> uptime: api: the Worker check passes again',
+      '🔵 <b>INFO</b>  #uptime',
+      '✅ <b>RESOLVED</b>  #uptime',
     ]);
   });
 

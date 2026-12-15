@@ -129,8 +129,8 @@ fault:
 | `app` | The key of `OPS_ALERTS.raise()` in another app. |
 
 The router stores each event as a row of `ops_status_event` with its routing and the Telegram
-message id per chat. A `resolved` event replies to the firing message of its key and edits it to
-`RESOLVED`.
+message id per chat. A `resolved` event replies to the firing message of its key with how long the
+fault lasted. The firing message keeps its text under a resolved head line.
 
 ### Rules {#rules}
 
@@ -169,17 +169,47 @@ once.
 
 ### The Messages {#the-messages}
 
-A message starts with `CRITICAL`, `WARNING`, `INFO` or `RESOLVED`, then the source and the title,
-the body, the labels and the link. Each value is escaped. A message over 4096 characters is cut
-at a line end with the line `... N more lines`. When one run gives more than 10 events for one
-chat, the first 10 go out alone and the rest go in one message with a line each. An event that
-reaches no chat is undone and throws `ops.status.deliver`, so a queue retry sends it again.
+Every message has one layout, in HTML with each value escaped:
+
+| Line | Text |
+|---|---|
+| Head | The severity emoji (`🔴` critical, `🟠` warning, `🔵` info, `✅` resolved), the severity in bold capitals and the source hashtag. |
+| Title | The event title in bold. |
+| Facts | The body. A mail has a `From` line and its body in an expandable quote. |
+| Labels | One line, `🏷 key: value, key: value`, without the labels that the head or the title shows. |
+| Link | `🔗` and a name, never a bare URL. |
+| Mute key | The event key in `<code>`. A tap copies it for `/mute`. |
+
+The hashtags are `#billing` (probes), `#uptime`, `#alerts` (Alertmanager), `#mail`, `#app`, and
+`#<name>` of a project source. A tap on a hashtag filters the chat. An uptime alert reads:
+
+```html
+🔴 <b>CRITICAL</b>  #uptime
+<b>api-production is down</b>
+Worker: status 502, expected 200
+Status app: status 502, expected 200
+🏷 env: production, service: api
+🔗 <a href="https://api.example.com/health">api.example.com/health</a>
+<code>uptime.api-production</code>
+```
+
+When the target is up again, the router replies with `✅ <b>RESOLVED</b>  #uptime`, the title
+`api-production is up` and the line `Down for 6 min, 14:41 to 14:47 UTC`. The alert keeps its
+text. Its head line becomes `✅ <s>CRITICAL</s> <b>RESOLVED</b>  #uptime`, and a last line says
+`✅ Resolved 14:47 UTC, after 6 min`.
+
+A message over 4096 characters loses fact lines, with the line `... N more lines`, and keeps the
+mute key. When one run gives more than 10 events for one chat, the first 10 go out alone. The
+rest go in one message that opens with `📦 N more events` and gives each event in one line: the
+emoji, the hashtag and the title. An event that reaches no chat is undone and throws
+`ops.status.deliver`, so a queue retry sends it again.
 
 ## Chats and Commands {#chats-and-commands}
 
 `opsStatus.chatId` is the home chat. It holds the board and gets every event at `info` and above.
 Add the bot to a group, and the group starts in the `off` state at level `warning`. The bot posts
-one line: "An owner can turn alerts on with /alerts on".
+one greeting: "👋 Status bot is here. Alerts are off." in bold, then "An owner turns them on with
+/alerts on".
 
 | Command | Who | Does |
 |---|---|---|
@@ -196,8 +226,12 @@ one line: "An owner can turn alerts on with /alerts on".
 | `/help` | any member | The commands that you may run. |
 
 An owner is a Telegram user id of `opsStatus.owners`, which `STATUS_OWNERS` sets. A command from
-anyone else gets the reply "Only an owner can run this command." and changes nothing. With no
+anyone else gets the reply "⛔ Only an owner can run this command." and changes nothing. With no
 owners, nobody runs an owner command. A command answers in the chat where it ran.
+
+The replies use the emoji of the messages. `/alerts on` answers `🔔 Alerts on for this chat`
+with the level, the sources and the quiet hours. `/alerts off` and a mute answer with `🔕`, and a
+quiet-hours change with `🌙`. `/help` groups the commands under `Alerts`, `Mutes` and `Status`.
 
 `/mute probe.vast/* 1h` holds back every event of the `vast` probes for one hour. `/errors` reads
 the logs through the log driver of `observe` with the query `opsStatus.errorsQuery` (default
@@ -210,8 +244,22 @@ replica, set `transport: 'webhook'`, serve the telegram webhook route in the sta
 ## Supplier Probes {#supplier-probes}
 
 The board is one message in the home chat, edited on each run of `opsStatus.cron` (default every
-5 minutes). It shows one line per probe: `OK`, `INFO`, `LOW`, `WARN`, `FAIL` or `WAIT`, the
-balance and the age of the reading. Each change of level of a probe gives one event.
+5 minutes). It opens with `📊` and the title, then a line of counts such as `🔴 1 failing, 🟠 1
+low, 🟢 3 ok`. Then it shows one line per probe, failing first, then low, then ok, then waiting:
+the emoji, the name in bold when the probe needs attention, and the reading. A probe with no
+reading yet shows `⚪`. The last line gives the update time and the age of the readings:
+
+```html
+📊 <b>Supplier status</b>
+🔴 1 failing, 🟠 1 low, 🟢 2 ok
+
+🔴 <b>gemini</b>  billing off on the project
+🟠 <b>vast</b>  18.20 USD, floor 25 USD
+🟢 runpod  412.80 USD
+🟢 cloudflare  token active
+<i>Updated 14:30 UTC, readings 2 to 14 min old</i>
+```
+ Each change of level of a probe gives one event.
 
 | Reading | Severity |
 |---|---|
@@ -329,7 +377,9 @@ after 2 minutes that pass. A failure that only the Worker sees is the `info` eve
 The watch goes both ways. No batch for 5 minutes (`opsStatus.uptime.silentMs`) raises the
 `critical` event `uptime.edge.silent`. The Worker checks `GET /health` of the status app, and after
 3 failed minutes in a row it posts one message straight to the home chat. It posts one recovery
-message when the app answers again.
+message when the app answers again. Both messages use the layout of the status app, with the head
+lines `🚨 CRITICAL #statusapp` and `✅ RESOLVED #statusapp`. Their last line says that the edge
+Worker sent them.
 
 ### Deploying the Worker {#deploying-the-worker}
 
@@ -354,8 +404,8 @@ Worker. Email Routing must be on for the zone, and the Cloudflare token needs Zo
 Routing Rules Edit. The Worker turns each mail into text, keeps each link, and posts it to the
 status app. The mail rules then set its severity.
 
-When the status app does not answer, the Worker posts the mail straight to the home chat as
-`WARNING mail`. When Telegram fails too, the Worker rejects the mail, and the sender gets a bounce.
+When the status app does not answer, the Worker posts the mail straight to the home chat with the
+head line `🚨 WARNING #mail`, the subject in bold, the sender and the text in an expandable quote. When Telegram fails too, the Worker rejects the mail, and the sender gets a bounce.
 
 A mailbox that cannot route to the Worker uses a pull. Set the `jmap` inbox driver, for a Fastmail
 mailbox for example:

@@ -39,8 +39,8 @@ describe('status bot /errors on the fake log driver', () => {
     await write(2, { level: 'error', msg: 'job failed', service: 'worker' });
     await write(5, { level: 'warn', msg: 'slow query', service: 'api' });
     await write(4, { level: 'error', msg: 'db timeout', service: 'api' }, 20);
-    expect(await errors()).toBe(['Errors in the last 15m: 6 lines.', '', 'api: 4 errors', '3 x db timeout', '1 x webhook 500', '', 'worker: 2 errors', '2 x job failed'].join('\n'));
-    expect((await errors('30m'))?.split('\n')[0]).toBe('Errors in the last 30m: 10 lines.');
+    expect(await errors()).toBe(['<b>Errors in the last 15m: 6 lines</b>', '', '<b>api</b>: 4 errors', '3 x db timeout', '1 x webhook 500', '', '<b>worker</b>: 2 errors', '2 x job failed'].join('\n'));
+    expect((await errors('30m'))?.split('\n')[0]).toBe('<b>Errors in the last 30m: 10 lines</b>');
   });
 
   it('keeps the 10 most frequent messages of a service', async () => {
@@ -81,6 +81,11 @@ describe('status bot /errors on the fake log driver', () => {
 });
 
 describe('errorReport', () => {
+  it('escapes the service names and the messages of the report', () => {
+    const text = errorReport([{ time: '', level: 'error', msg: 'bad <input> & "x"', fields: { service: 'a<b>' } }], '15m');
+    expect(text.split('\n').slice(2)).toEqual(['<b>a&lt;b&gt;</b>: 1 errors', '1 x bad &lt;input&gt; &amp; &quot;x&quot;']);
+  });
+
   it('cuts a long report at the Telegram limit', () => {
     const lines = Array.from({ length: 400 }, (_, i) => ({ time: '', level: 'error', msg: `${'x'.repeat(150)} ${i}`, fields: { service: `svc${i % 40}` } }));
     const text = errorReport(lines, '15m');

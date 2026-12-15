@@ -75,15 +75,16 @@ export interface ChatTarget {
 }
 
 /**
- * Sends one plain text message straight to the chat through the Bot API. Throws a
- * LaunchwrightError `ops.status.edge.<suffix>` that names the host only, never the token.
+ * Sends one HTML message straight to the chat through the Bot API. The caller escapes every
+ * value. Throws a LaunchwrightError `ops.status.edge.<suffix>` that names the host only, never
+ * the token.
  */
 export async function sendToChat(chat: ChatTarget, text: string): Promise<void> {
   const res = await providerRequest(chat.fetch, {
     area: AREA,
     supplier: 'telegram',
     what: 'sendMessage',
-    req: { method: 'POST', url: `https://api.telegram.org/bot${chat.botToken}/sendMessage`, json: { chat_id: chat.chatId, text: cutText(text, TELEGRAM_LIMIT), link_preview_options: { is_disabled: true } } },
+    req: { method: 'POST', url: `https://api.telegram.org/bot${chat.botToken}/sendMessage`, json: { chat_id: chat.chatId, text: cutText(text, TELEGRAM_LIMIT), parse_mode: 'HTML', link_preview_options: { is_disabled: true } } },
     timeoutMs: EDGE_TIMEOUT_MS,
   });
   if ((res.body as { ok?: unknown } | null)?.ok !== true) throw new LaunchwrightError(`${AREA}.read`, 'telegram: api.telegram.org answered without ok: true on sendMessage', { context: { status: res.status } });

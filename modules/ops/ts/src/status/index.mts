@@ -55,7 +55,7 @@ export {
   type StatusMute,
   StatusMuteStore,
 } from './services/chats.mts';
-export { cutMessage, FOLD_AFTER, foldMessage, formatEvent, markOf, type Outgoing, planChat } from './services/deliver.mts';
+export { cutMessage, FOLD_AFTER, foldMessage, formatEvent, markOf, type Outgoing, planChat, type ResolvedSpan, resolvedReply } from './services/deliver.mts';
 export { NO_ROUTING, StatusEventStore, type StoredEvent } from './services/events.mts';
 export { EVENT_DEDUPE_PREFIX, StatusRouter, type StatusRouterDeps } from './services/router.mts';
 export { alertEvent, APP_SOURCE, clearedEvent, type EventDispatch, StatusAlertSink } from './services/sink.mts';
