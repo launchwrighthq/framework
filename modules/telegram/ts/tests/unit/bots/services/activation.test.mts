@@ -92,6 +92,29 @@ describe('Activation.refreshProfile', () => {
     expect(s.h.api.callsOf('setMyShortDescription').map((c) => c.short_description)).toEqual(['Custom', '']);
   });
 
+  it('uploads the owner photo through the bot token at activation, again after a change, and removes it on null', async () => {
+    const s = managedStack(db);
+    const first = { type: 'static' as const, bytes: new Uint8Array([1, 2, 3]), contentType: 'image/png' };
+    s.face.profile = { name: 'Night Tales', photo: first };
+    const lease = await createdLease(s);
+    expect(s.h.api.profilePhotoOf(PARTNER_BOT.id)).toEqual({ type: 'static', file: { filename: 'profile.png', size: 3, type: 'image/png' } });
+    s.face.profile = { name: 'Night Tales', photo: { type: 'animated', bytes: new Uint8Array([4, 5, 6, 7]), contentType: 'video/mp4' } };
+    expect(await s.manager.refreshProfile(lease.id)).toBe(true);
+    expect(s.h.api.profilePhotoOf(PARTNER_BOT.id)).toEqual({ type: 'animated', file: { filename: 'profile.mp4', size: 4, type: 'video/mp4' } });
+    s.face.profile = { name: 'Night Tales', photo: null };
+    expect(await s.manager.refreshProfile(lease.id)).toBe(true);
+    expect(s.h.api.profilePhotoOf(PARTNER_BOT.id)).toBeUndefined();
+    expect(s.h.api.callsOf('removeMyProfilePhoto')).toEqual([{}]);
+  });
+
+  it('leaves the photo alone when the owner profile names none', async () => {
+    const s = managedStack(db);
+    s.face.profile = { name: 'Night Tales' };
+    await createdLease(s);
+    expect(s.h.api.callsOf('setMyProfilePhoto')).toEqual([]);
+    expect(s.h.api.callsOf('removeMyProfilePhoto')).toEqual([]);
+  });
+
   it('sets nothing for a lease that holds no live bot', async () => {
     const s = managedStack(db);
     const lease = await s.manager.open({ tenantId: DEFAULT_TENANT_ID, ownerKind: 'partner', ownerId: 'p1', name: 'Pod Bot' });

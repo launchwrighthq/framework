@@ -152,9 +152,15 @@ export class Activation {
   private async profileOf(lease: Lease): Promise<BotProfile> {
     const own = await this.deps.hooks.owner(lease.ownerKind)?.profile?.(lease);
     // The menu step sets the menu button; the profile step leaves it out. A profile without a
-    // description sets an empty one, so the text of an earlier face or owner does not stay.
+    // description sets an empty one, so the text of an earlier face or owner does not stay. The
+    // photo passes as the owner gives it: null removes it, undefined leaves it.
     const profile = own ?? this.deps.defaultProfile(lease);
-    return { name: profile.name, description: profile.description ?? '', shortDescription: profile.shortDescription ?? '' };
+    return {
+      name: profile.name,
+      description: profile.description ?? '',
+      shortDescription: profile.shortDescription ?? '',
+      ...(own?.photo !== undefined ? { photo: own.photo } : {}),
+    };
   }
 
   /** Reads the token through the manager bot again, and stores it when it changed. */

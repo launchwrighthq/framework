@@ -72,7 +72,8 @@ export interface LeaseOwner {
   membership?(lease: Lease, change: { userId: number; status: 'kicked' | 'member' }): Promise<void>;
   /**
    * The profile that the profile step sets. Default: config `dbBots.profile` with the lease name.
-   * `ManagedBotManager.refreshProfile` sets it again on a live bot, for example after an edit.
+   * `ManagedBotManager.refreshProfile` sets it again on a live bot, for example after an edit. A
+   * `photo` uploads as the profile photo of the bot through its own token; null removes it.
    */
   profile?(lease: Lease): Promise<BotProfile | undefined>;
   /** The names of the bot of an active lease as the `getMe` sync read them, after their write. */
