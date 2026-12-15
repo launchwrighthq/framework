@@ -7,15 +7,29 @@ import { randomBytes } from 'node:crypto';
 import { VISITORS } from '@launchwrighthq/auth';
 import { DB, DEFAULT_TENANT_ID } from '@launchwrighthq/db';
 import type { Actor } from '@launchwrighthq/kernel';
-import { botReaders, facts, PARTNER_BOT_ATTRIBUTION, PARTNER_BOT_LINKS, PARTNER_BROADCAST_REQUESTS, PARTNER_BROADCASTS, PARTNER_REQUEST_QUEUE, PARTNERS, type PartnerRow } from '@launchwrighthq/partners';
-import { QUEUE } from '@launchwrighthq/queue';
+import {
+  type BotArt,
+  botReaders,
+  facts,
+  PARTNER_BOT_ATTRIBUTION,
+  PARTNER_BOT_LINKS,
+  PARTNER_BOTS,
+  PARTNER_BROADCAST_REQUESTS,
+  PARTNER_BROADCASTS,
+  PARTNER_REQUEST_QUEUE,
+  PARTNERS,
+  type PartnerBotRow,
+  type PartnerRow,
+} from '@launchwrighthq/partners';
+import { OUTBOX, QUEUE } from '@launchwrighthq/queue';
 import { REFERRAL_CAPTURE } from '@launchwrighthq/referrals';
 import { claims } from '@launchwrighthq/referrals/schema';
 import { TELEGRAM_MANAGED, TELEGRAM_USERS } from '@launchwrighthq/telegram';
 import { FakeBotApi } from '@launchwrighthq/telegram/testing';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { activeBot, type BotOperator, botOperator, fakeTelegram, fakeVaultConfig, startIn, switchOn } from '../support/bots-seed.mts';
+import { BRAND_ARTS } from '../../apps/api/src/domain/partners/registries.mts';
+import { activeBot, type BotOperator, botOperator, brandArtBytes, fakeTelegram, fakeVaultConfig, startIn, switchOn } from '../support/bots-seed.mts';
 import { join } from '../support/partners-seed.mts';
 import { type Booted, bootPlayground, SYSTEM } from '../support/playground.mts';
 
@@ -104,6 +118,35 @@ describe('partner bots', () => {
     expect(claim?.partnerLinkId).toBe(link.id);
     const [row] = await booted.app.get(DB).select().from(botReaders).where(eq(botReaders.botId, bot.id));
     expect(row?.userId).toBe(userId);
+  });
+});
+
+/** A partner edit of the art of a live bot, approved by the operator, with the listeners of the approval run. */
+async function approvedArt(p: Program, bot: PartnerBotRow, art: BotArt | null): Promise<void> {
+  const app = booted.app;
+  const { requestId } = await app.get(PARTNER_BOTS).edit(p.partner, bot.id, { face: { name: bot.name, welcomeText: null, welcomeButton: null, art } }, p.owner);
+  await app.get(PARTNER_REQUEST_QUEUE).review(requestId as string, 'approve', p.operator.actor);
+  while ((await app.get(OUTBOX).relay()) > 0);
+}
+
+/** The photo that the fake Bot API records for a brand art address. */
+const photoOf = (url: string) => ({ type: 'static', file: { filename: 'profile.png', size: brandArtBytes(url).byteLength, type: 'image/png' } });
+
+describe('partner bot profile photo', () => {
+  it('sets the welcome art as the photo at activation, again after an approved edit, and removes it when the art goes', async () => {
+    const p = await program();
+    const telegramId = 9_500_000 + seq;
+    const [night, road] = BRAND_ARTS;
+    const bot = await activeBot(booted.app, p.partner, p.owner, p.operator, { id: telegramId, username: `pod_art_${seq}_bot`, name: 'Pod Art', art: { kind: 'brand', key: night.key } });
+    // The photo goes through the token of the leased bot, so the fake records it under that bot id.
+    expect(fake.profilePhotoOf(telegramId)).toEqual(photoOf(night.imageUrl));
+
+    await approvedArt(p, bot, { kind: 'brand', key: road.key });
+    expect(fake.profilePhotoOf(telegramId)).toEqual(photoOf(road.imageUrl));
+
+    await approvedArt(p, bot, null);
+    expect(fake.profilePhotoOf(telegramId)).toBeUndefined();
+    expect(fake.calls.filter((c) => c.botId === telegramId && c.method === 'removeMyProfilePhoto')).toHaveLength(1);
   });
 });
 

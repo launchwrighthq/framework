@@ -1,7 +1,8 @@
 // The partner program in the browser: the Overview board of a seeded partner (a range per widget,
 // drag and a saved layout), each page of the program with the seeded figures for the partner and
 // for an operator through the twin routes, and a payout request that the operator approves.
-// The seed: 8 users through 3 links, 4 of them paid, each payment meets goal 1 at $25.00.
+// The seed: 8 users through 3 links, 4 of them paid, each payment meets goal 1 at $25.00. A refund
+// of the first payment shows on the Payments page and in the Payment totals widget, with CPA terms.
 import { expect, test } from '@launchwrighthq/testing/playwright/test';
 import type { Page, Request } from '@playwright/test';
 import { programPartner, signInOperator } from '../support/e2e-console.mts';
@@ -81,7 +82,7 @@ test('shows the same seeded figures to an operator through the partner tabs', as
   await signInOperator(page);
   for (const p of PAGES) {
     await page.goto(`/partners/${seeded.slug}/${p.tab}`);
-    await expect(page.getByRole('tab', { name: p.title, selected: true })).toBeVisible();
+    await expect(page.getByRole('tablist', { name: 'Partner pages' }).getByRole('tab', { name: p.title, selected: true })).toBeVisible();
     await expect(page.locator('main')).toContainText(p.figure);
   }
 });
@@ -107,4 +108,22 @@ test('takes a payout request from Settlements to the operator queue and shows it
   await page.goto(`/partners/${slug}/settlements`);
   await expect(page.getByRole('table', { name: 'Payout requests' })).toContainText('Approved');
   await expect(page.getByRole('group', { name: 'Balances' }).getByRole('region', { name: 'Total withdrawn' })).toContainText('$100.00');
+});
+
+test('shows a refunded payment on the Payments page and in the Payment totals widget', async ({ page }) => {
+  const seeded = await programPartner(page, { refund: true });
+  await page.goto(seeded.link);
+  await expect(page.getByRole('heading', { name: 'Overview', level: 1 }).first()).toBeVisible();
+  const origin = new URL(page.url()).origin;
+
+  await page.getByRole('button', { name: 'Add widget' }).click();
+  const drawer = page.getByRole('dialog', { name: 'Add widget' });
+  await drawer.getByLabel('Search widgets').fill('totals');
+  await drawer.getByRole('button', { name: 'Add Payment totals' }).click();
+  // The seed refunds one payment of $9.99 in full. The partner earns CPA lines, not a share.
+  await expect(page.locator('[data-widget="partner.payment-totals"]').getByRole('region', { name: 'Refunded' })).toContainText('$9.99');
+
+  await page.goto(`${origin}/payments`);
+  await expect(page.getByRole('heading', { name: 'Payments', level: 1 }).first()).toBeVisible();
+  await expect(page.locator('main').getByRole('region', { name: 'Refunded' })).toContainText('$9.99');
 });

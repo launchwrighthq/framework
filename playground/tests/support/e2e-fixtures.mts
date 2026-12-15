@@ -1,7 +1,7 @@
 // The data of the console e2e tests on the app server of a worker: the audience seed, classified
 // and in the snapshots, and `GET /__e2e/operator`, which signs in a new operator who holds every
 // leaf, with a two-word name and a named role for the sidebar footer. `GET /__e2e/partner` makes a
-// partner, seeded with `seed=program`, `integrations`, `campaigns`, `bots` or `realtime`, and answers a one-time sign-in
+// partner, seeded with `seed=program`, `integrations`, `campaigns`, `bots`, `realtime` or `refund`, and answers a one-time sign-in
 // link of its partner console. With `seed=offer`, the partner holds one link that gives the welcome
 // credits; with `seed=landings`, the landings seed of `landings-seed.mts`. `GET /__e2e/join` makes a user of the visitor of the request, as a sign-up does, and signs it in.
 import { ACQUISITIONS, AUDIENCE } from '@launchwrighthq/audience';
@@ -71,19 +71,19 @@ const offerLink = (app: App, partner: PartnerRow) =>
  * with `seed.integrations` the integrations seed of `integrations-seed.mts`, with `seed.campaigns`
  * the campaigns seed of `campaigns-seed.mts`, with `seed.bots` the bots seed of `bots-seed.mts` on
  * the fake Bot API, with `seed.offer` one link with the welcome credits, with `seed.landings`
- * the landings seed, whose landing slug the answer gives, and with `seed.realtime` presence beats of
- * three program users.
+ * the landings seed, whose landing slug the answer gives, with `seed.realtime` presence beats of
+ * three program users, and with `seed.refund` the program seed with its first payment refunded.
  */
 export async function partnerLink(
   app: App,
   linkFor: PartnerLinkFor,
   leaves: readonly string[],
-  seed = { program: false, payout: false, integrations: false, campaigns: false, bots: false, offer: false, landings: false, realtime: false },
+  seed = { program: false, payout: false, integrations: false, campaigns: false, bots: false, offer: false, landings: false, realtime: false, refund: false },
 ): Promise<Response> {
   const users = app.get(USERS);
   const owner = await users.create(DEFAULT_TENANT_ID, { displayName: 'Mila Reyes' });
   const slug = `p-${owner.id.slice(-12)}`;
-  const program = seed.program ? await seedPartnerProgram(app, { ownerId: owner.id, slug, payout: seed.payout, ...(seed.integrations ? { sink: E2E_POSTBACKS } : {}) }) : null;
+  const program = seed.program ? await seedPartnerProgram(app, { ownerId: owner.id, slug, payout: seed.payout, refund: seed.refund, ...(seed.integrations ? { sink: E2E_POSTBACKS } : {}) }) : null;
   if (seed.realtime && program !== null) await seedPresence(app, program.users);
   const partner = program?.partner ?? (await app.get(PARTNERS).create({ tenantId: DEFAULT_TENANT_ID, ownerId: owner.id, slug, name: `Partner ${slug}` }, SYSTEM));
   const [first, , last] = program?.links ?? [];
@@ -117,7 +117,17 @@ export function fixtureAnswer(app: App, req: Request): Promise<Response> | null 
   if (url.pathname !== PARTNER_PATH) return null;
   const leaves = (url.searchParams.get('leaves') ?? '').split(',').filter((l) => l !== '');
   const named = url.searchParams.get('seed');
-  const program = named === 'program' || named === 'integrations' || named === 'campaigns' || named === 'bots' || named === 'realtime';
-  const seed = { program, payout: url.searchParams.get('payout') === '1', integrations: named === 'integrations', campaigns: named === 'campaigns', bots: named === 'bots', offer: named === 'offer', landings: named === 'landings', realtime: named === 'realtime' };
+  const program = named === 'program' || named === 'integrations' || named === 'campaigns' || named === 'bots' || named === 'realtime' || named === 'refund';
+  const seed = {
+    program,
+    payout: url.searchParams.get('payout') === '1',
+    integrations: named === 'integrations',
+    campaigns: named === 'campaigns',
+    bots: named === 'bots',
+    offer: named === 'offer',
+    landings: named === 'landings',
+    realtime: named === 'realtime',
+    refund: named === 'refund',
+  };
   return partnerLink(app, (url.searchParams.get('for') ?? 'owner') as PartnerLinkFor, leaves, seed);
 }

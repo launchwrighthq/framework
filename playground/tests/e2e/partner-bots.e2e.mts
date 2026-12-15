@@ -1,8 +1,8 @@
 // Partner bots and partner broadcasts in the browser. The seed, on the fake Bot API: a bot request
 // (Night Shift), an active bot (Morning Cast) with the bot link "Show notes" and three starts, a
 // free bot in the pool, and a broadcast draft through the active bot. The partner and an operator
-// see them through the twin routes, and a bot request that the partner sends reaches the queue of
-// the operator.
+// see them through the twin routes, a bot request that the partner sends reaches the queue of the
+// operator, and the page of the bot link shows the card of its bot.
 import { expect, test } from '@launchwrighthq/testing/playwright/test';
 import type { Page } from '@playwright/test';
 import { programPartner, signInOperator } from '../support/e2e-console.mts';
@@ -104,4 +104,16 @@ test('narrows the Overview to the links of one bot with the bot filter', async (
   await expect(page).toHaveURL(/[?&]bot=/);
   await expect(byLink).toContainText(BOT_LINK);
   await expect(byLink).not.toContainText('Video description');
+});
+
+test('shows the bot card with its username and starts on the page of the bot link', async ({ page }) => {
+  const { origin } = await enterSeeded(page);
+  await page.goto(`${origin}/links`);
+  await page.getByRole('row', { name: new RegExp(BOT_LINK) }).getByRole('button', { name: 'Row actions' }).click();
+  await page.getByRole('menuitem', { name: 'Open' }).click();
+  const linkPage = page.getByRole('region', { name: `Link ${BOT_LINK}` });
+  await expect(linkPage.getByRole('heading', { name: 'Bot' })).toBeVisible();
+  await expect(linkPage).toContainText('@morning_cast_');
+  // Three readers started the bot: two through this link, one with no payload.
+  await expect(linkPage.getByRole('group', { name: 'Bot figures' }).getByRole('region', { name: 'Starts' })).toContainText('3');
 });
