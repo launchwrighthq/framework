@@ -147,7 +147,7 @@ live('digitalocean')('L5 deploy', () => {
       }
       expect(ip).not.toBe('');
       const hostKeys = { [ip]: hostFp, [name]: hostFp, 'live-1': hostFp };
-      const ssh = new Ssh2Client({ user: 'root', privateKey, hostKeys, acceptUnknownHostKeys: false, readyTimeoutMs: 20_000 });
+      const ssh = new Ssh2Client({ user: 'root', privateKey, hostKeys, acceptUnknownHostKeys: false, readyTimeoutMs: 20_000, connectAttempts: 6, connectRetryMs: 10_000 });
       let session: SshSession | undefined;
       for (let i = 0; i < 60 && !session; i++) {
         try {

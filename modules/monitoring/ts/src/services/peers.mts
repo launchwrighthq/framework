@@ -43,6 +43,8 @@ export interface PeerSshCredentials {
   hostKeys: Record<string, string>;
   acceptUnknownHostKeys: boolean;
   readyTimeoutMs: number;
+  connectAttempts: number;
+  connectRetryMs: number;
 }
 
 /** The members of `@launchwrighthq/deploy` that monitoring uses. */
