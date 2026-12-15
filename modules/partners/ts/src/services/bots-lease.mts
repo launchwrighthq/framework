@@ -178,12 +178,13 @@ export class BotLeaseService {
   /**
    * The profile step of a lease: the name, the welcome and the welcome art of the bot now. A bot
    * without a picture gets `photo: null`, so an earlier photo goes. Undefined for a bot that is gone.
+   * The photo is read when the step runs: a read that fails is a photo error on the lease steps.
    */
   async profile(lease: LeaseView): Promise<PartnerBotProfile | undefined> {
     const bot = await this.deps.attribution().botOfLease(lease.ownerId);
     if (bot === null || bot.leaseId !== lease.id) return undefined;
     const avatar = this.deps.avatar?.();
-    return avatar === undefined ? profileOf(bot) : { ...profileOf(bot), photo: await avatar.photoOf(bot.art) };
+    return avatar === undefined ? profileOf(bot) : { ...profileOf(bot), photo: () => avatar.photoOf(bot.art) };
   }
 
   /**

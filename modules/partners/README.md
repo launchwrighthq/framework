@@ -313,8 +313,15 @@ description (512 characters at most) and the short description (120), and the we
 profile photo. `BotAvatarSource` (`PARTNER_BOT_AVATAR`, which `partnerBotsTelegram` binds) reads
 the bytes: a brand art or the automatic card from its https address through the fetch of the
 option `fetch` (else `TELEGRAM_FETCH`, else the global fetch), and an upload through `get` of
-`PARTNER_BOT_ART`. An upload that storage lost fails the step with `partners.bot.art_missing`. A bot
-without a picture gets `photo: null`, which removes the photo. An operator edit and an approved bot
+`PARTNER_BOT_ART`. Telegram takes a static profile photo only as a JPEG, so with the optional peer
+`renderer` installed, `squareJpeg` turns each picture into a square JPEG of 640 by 640 pixels that
+keeps the centre. Without `renderer`, a picture goes as it is, and `telegram` skips one that is not
+a JPEG. The photo is read when the step runs. A photo that cannot be read (for example an upload
+that storage lost, `partners.bot.art_missing`), that is not a JPEG, or that Telegram refuses fails
+no step: the bot goes live, the lease steps keep the scrubbed error in `photo`, and the sheet of
+the operator Bots page shows "Photo not set: <reason>". The next profile write tries again, and
+clears the error when Telegram takes the photo. A bot without a picture gets `photo: null`, which
+removes the photo. An operator edit and an approved bot
 edit (an outbox listener on `approvals.request_approved`) call `refreshProfile` of the lease. The getMe sync copies a changed username to the row and writes `partners.bot.synced`.
 
 The product fills `PARTNER_BRAND_ARTS` (`BrandArtRegistry`: a key, a title and an https image

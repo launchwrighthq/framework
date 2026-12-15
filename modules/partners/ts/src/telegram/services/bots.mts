@@ -1,7 +1,7 @@
 // The custom bots of `partners` on the managed bot manager of `telegram`: the port that the bot
 // services call, the lease owner `partner`, and the check of who may own a managed bot.
 import { DB } from '@launchwrighthq/db';
-import { type App, type Container, LaunchwrightError } from '@launchwrighthq/kernel';
+import { type App, type Container, LaunchwrightError, optionalPeer } from '@launchwrighthq/kernel';
 import { providerRequest } from '@launchwrighthq/kernel/fetch';
 import { RBAC } from '@launchwrighthq/rbac';
 import { TELEGRAM_BOTS, TELEGRAM_FETCH, TELEGRAM_MANAGED, TELEGRAM_MANAGED_HOOKS } from '@launchwrighthq/telegram';
@@ -12,7 +12,7 @@ import { eq } from 'drizzle-orm';
 import { partnerLeaseOwner } from '../../services/bots-lease.mts';
 import { type BotManagerPort, type ChecklistRow, managerPort, type UsernameOnTelegram } from '../../services/bots-manager.mts';
 import { PARTNER_BRAND_ARTS } from '../../services/bots-arts.mts';
-import { BotAvatarSource } from '../../services/bots-avatar.mts';
+import { BotAvatarSource, type JpegEncoder } from '../../services/bots-avatar.mts';
 import { PARTNER_BOT_ART, PARTNER_BOT_AVATAR, PARTNER_BOT_LEASES, PARTNER_BOT_MANAGER } from '../../services/bots-setup.mts';
 import { PARTNER_ACCOUNTS } from '../../tokens.mts';
 
@@ -29,6 +29,13 @@ export interface PartnerBotsOptions {
 }
 
 const DEFAULT_CHECKLIST: Readonly<Record<string, boolean>> = { mainMiniApp: true, groups: false, inlineMode: false };
+const RENDERER_PEER = '@launchwrighthq/renderer';
+
+/** The square JPEG of `renderer` when it is installed. It loads once, at the first profile photo. */
+function jpegOfRenderer(): () => Promise<JpegEncoder | undefined> {
+  let loaded: Promise<JpegEncoder | undefined> | undefined;
+  return () => (loaded ??= optionalPeer<{ squareJpeg: JpegEncoder }>(RENDERER_PEER, () => import(/* @vite-ignore */ RENDERER_PEER)).then((peer) => peer?.squareJpeg));
+}
 const PAGE_TIMEOUT_MS = 3_000;
 
 /**
@@ -105,7 +112,13 @@ export function partnerBotsTelegram(app: App, opts: PartnerBotsOptions = {}): vo
   app.singleton(PARTNER_BOT_MANAGER, (c) => managerPort(c.get(TELEGRAM_MANAGED), extrasOf(c, opts)));
   app.singleton(
     PARTNER_BOT_AVATAR,
-    (c) => new BotAvatarSource({ arts: () => c.get(PARTNER_BRAND_ARTS), store: () => (c.has(PARTNER_BOT_ART) ? c.get(PARTNER_BOT_ART) : undefined), fetch: fetchOf(c, opts) }),
+    (c) =>
+      new BotAvatarSource({
+        arts: () => c.get(PARTNER_BRAND_ARTS),
+        store: () => (c.has(PARTNER_BOT_ART) ? c.get(PARTNER_BOT_ART) : undefined),
+        fetch: fetchOf(c, opts),
+        jpeg: jpegOfRenderer(),
+      }),
   );
   const hooks = app.get(TELEGRAM_MANAGED_HOOKS);
   hooks.registerOwner(partnerLeaseOwner(() => app.get(PARTNER_BOT_LEASES)));

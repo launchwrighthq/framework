@@ -14,6 +14,8 @@ export const ACTIVATION_STEPS = ['token', 'webhook', 'profile', 'commands', 'men
 export interface LeaseSteps {
   done: string[];
   failed: { step: string; message: string } | null;
+  /** Why the last profile write set no photo, or null after a photo that Telegram took. */
+  photo?: { message: string } | null;
 }
 
 /** A lease as the manager gives it. Telegram ids are numbers there. */
@@ -46,8 +48,11 @@ export interface PartnerBotProfile {
   name: string;
   description?: string;
   shortDescription?: string;
-  /** The welcome art as the profile photo. Null removes the photo; undefined leaves it. */
-  photo?: PartnerBotPhoto | null;
+  /**
+   * The welcome art as the profile photo. Null removes the photo; undefined leaves it. A function
+   * reads it when the profile step runs, so a failed read fails no step.
+   */
+  photo?: PartnerBotPhoto | null | (() => Promise<PartnerBotPhoto | null>);
 }
 
 /** A managed bot that no lease holds. */

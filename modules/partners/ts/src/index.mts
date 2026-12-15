@@ -328,7 +328,7 @@ export { BuilderService, PARTNER_BUILDER } from './services/builder.mts';
 export { BUILDER_DEFAULTS, type BuilderOptions, BuilderRunService, PARTNER_BUILDER_RUNS } from './services/builder-runs.mts';
 export { BUILDER_RUN_JOB, builderRunJob } from './jobs/builder.job.mts';
 export { type BrandArt, BrandArtRegistry, PARTNER_BRAND_ARTS } from './services/bots-arts.mts';
-export { type ArtFetch, BotAvatarSource, type BotAvatarDeps } from './services/bots-avatar.mts';
+export { type ArtFetch, BotAvatarSource, type BotAvatarDeps, type JpegEncoder } from './services/bots-avatar.mts';
 export { BROADCAST_ART, broadcastArtPrefix, type BroadcastArtStore, PARTNER_BROADCAST_ART, storageBroadcastArt } from './services/broadcasts-art.mts';
 export { CONTENT_NOW, type ContentNowItem, type ContentNowProvider, type ContentNowRow, type OnlineUser } from './services/content-now.mts';
 export { type RealtimePresence, RealtimeService, type RealtimeView, type SourceDimension } from './services/realtime.mts';

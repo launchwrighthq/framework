@@ -1,7 +1,8 @@
 // The profile photo of a partner bot from its welcome art, with an injected fetch and art store.
+import { solidPng, squareJpeg } from '@launchwrighthq/renderer';
 import { describe, expect, it } from 'vitest';
 import { BrandArtRegistry } from '../../../src/services/bots-arts.mts';
-import { type ArtFetch, BotAvatarSource } from '../../../src/services/bots-avatar.mts';
+import { type ArtFetch, BotAvatarSource, type JpegEncoder } from '../../../src/services/bots-avatar.mts';
 import type { BotArtStore } from '../../../src/services/bots-manager.mts';
 
 const NIGHT = { key: 'night-studio', title: 'Night studio', imageUrl: 'https://arts.example.com/night.png' };
@@ -22,14 +23,15 @@ function store(objects: Record<string, Uint8Array>): BotArtStore {
   };
 }
 
-function source(opts: { automatic?: string; objects?: Record<string, Uint8Array>; fetched?: string[]; status?: number } = {}): BotAvatarSource {
+function source(opts: { automatic?: string; objects?: Record<string, Uint8Array>; fetched?: string[]; status?: number; picture?: Uint8Array<ArrayBuffer>; jpeg?: JpegEncoder } = {}): BotAvatarSource {
   const arts = new BrandArtRegistry().register(NIGHT);
   if (opts.automatic !== undefined) arts.setAutomatic(opts.automatic);
   const fetch: ArtFetch = async (url) => {
     opts.fetched?.push(url);
-    return new Response(PICTURE, { status: opts.status ?? 200, headers: { 'content-type': url.endsWith('.png') ? 'image/png' : 'image/jpeg' } });
+    return new Response(opts.picture ?? PICTURE, { status: opts.status ?? 200, headers: { 'content-type': url.endsWith('.png') ? 'image/png' : 'image/jpeg' } });
   };
-  return new BotAvatarSource({ arts: () => arts, store: () => store(opts.objects ?? {}), fetch });
+  const jpeg = opts.jpeg;
+  return new BotAvatarSource({ arts: () => arts, store: () => store(opts.objects ?? {}), fetch, ...(jpeg === undefined ? {} : { jpeg: async () => jpeg }) });
 }
 
 describe('BotAvatarSource', () => {
@@ -50,6 +52,25 @@ describe('BotAvatarSource', () => {
     expect(await source({ automatic: AUTO_URL }).photoOf(null)).toEqual({ type: 'static', bytes: Buffer.from(PICTURE), contentType: 'image/jpeg' });
     expect(await source().photoOf(null)).toBeNull();
     expect(await source().photoOf({ kind: 'brand', key: 'gone' })).toBeNull();
+  });
+
+  it('turns a PNG brand art into a square JPEG with the encoder of renderer', async () => {
+    const photo = await source({ picture: new Uint8Array(solidPng(80, 40, [200, 30, 30, 255])), jpeg: squareJpeg }).photoOf({ kind: 'brand', key: NIGHT.key });
+    expect(photo).toMatchObject({ type: 'static', contentType: 'image/jpeg' });
+    expect([...(photo?.bytes.slice(0, 3) ?? [])]).toEqual([0xff, 0xd8, 0xff]);
+  });
+
+  it('passes an uploaded video past the encoder and names a .jpg upload image/jpeg', async () => {
+    const objects = { 'partners/p1/bot-art/b.mp4': new Uint8Array([0, 0, 0, 24]), 'partners/p1/bot-art/c.jpg': PICTURE };
+    const encoded: number[] = [];
+    const jpeg: JpegEncoder = async (picture) => {
+      encoded.push(picture.byteLength);
+      return picture;
+    };
+    const avatar = source({ objects, jpeg });
+    expect(await avatar.photoOf({ kind: 'upload', key: 'partners/p1/bot-art/b.mp4', media: 'video', bytes: 4 })).toMatchObject({ type: 'animated', contentType: 'video/mp4' });
+    expect(encoded).toEqual([]);
+    expect(await source({ objects }).photoOf({ kind: 'upload', key: 'partners/p1/bot-art/c.jpg', media: 'photo', bytes: 4 })).toMatchObject({ contentType: 'image/jpeg' });
   });
 
   it('refuses an upload that storage lost and a brand art that does not answer', async () => {

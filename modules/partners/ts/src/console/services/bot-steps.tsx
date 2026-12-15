@@ -14,7 +14,7 @@ export interface LeaseWire {
   state: string;
   creatingBy: string | null;
   botId: string | null;
-  steps: { done: string[]; failed: { step: string; message: string } | null };
+  steps: { done: string[]; failed: { step: string; message: string } | null; photo?: { message: string } | null | undefined };
 }
 
 export interface PoolBotRow {
@@ -64,14 +64,18 @@ export function StepTrack({ name, lease }: { name: string; lease: LeaseWire | nu
   );
 }
 
+/** The note of a profile step whose photo Telegram did not take. The bot is live without the photo. */
+const photoNote = (lease: LeaseWire | null, step: string): { note: string } | Record<string, never> =>
+  step === 'profile' && lease?.steps.photo != null ? { note: `Photo not set: ${lease.steps.photo.message}` } : {};
+
 /** The step list of the sheet: approval, creation in Telegram, then the seven steps. */
 export function StepList({ state, lease }: { state: string; lease: LeaseWire | null }): ReactNode {
-  const rows: Array<{ key: string; label: string; state: StepState; message?: string }> = [
+  const rows: Array<{ key: string; label: string; state: StepState; message?: string; note?: string }> = [
     { key: 'approved', label: 'Approved', state: state === 'requested' ? 'todo' : 'done' },
     { key: 'created', label: 'Created in Telegram', state: lease?.botId != null ? 'done' : 'todo' },
     ...ACTIVATION_STEPS.map((step) => {
       const s = stepState(lease, step);
-      return { key: step, label: STEP_LABELS[step] ?? step, state: s, ...(s === 'failed' && lease?.steps.failed != null ? { message: lease.steps.failed.message } : {}) };
+      return { key: step, label: STEP_LABELS[step] ?? step, state: s, ...(s === 'failed' && lease?.steps.failed != null ? { message: lease.steps.failed.message } : {}), ...photoNote(lease, step) };
     }),
   ];
   return (
@@ -80,6 +84,7 @@ export function StepList({ state, lease }: { state: string; lease: LeaseWire | n
         <li key={r.key} data-state={r.state}>
           <span>{r.label}</span>
           {r.message !== undefined ? <small role="alert">{r.message}</small> : null}
+          {r.note !== undefined ? <small>{r.note}</small> : null}
         </li>
       ))}
     </ol>
