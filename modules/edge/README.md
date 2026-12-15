@@ -474,7 +474,11 @@ holds them.
 
 `lw edge deploy` sends the crons of the app with the bundle. The Cloudflare compute driver uploads
 the script, then sets its cron triggers (`PUT .../workers/scripts/<name>/schedules`). An empty list
-removes every trigger; no `crons` leaves them as they are. `ComputeBundle.kvNamespaces` maps a
+removes every trigger; no `crons` leaves them as they are. Cloudflare sets a cron trigger only on
+an account with a `workers.dev` subdomain, and refuses it otherwise with 403, code 10063. So a
+bundle with crons, or with `workersDev: true`, first reads `GET /accounts/{id}/workers/subdomain`.
+A 404 throws `edge.compute.subdomain` before any write, with the fix: create the subdomain in the
+Cloudflare dashboard or with `PUT /accounts/{id}/workers/subdomain`. `ComputeBundle.kvNamespaces` maps a
 binding name to a namespace title, and the deploy makes a namespace that the account lacks. The
 other compute drivers refuse `crons` and `kvNamespaces` with `edge.compute.assets`. The deploy
 does not make an Email Routing rule: route the address to the Worker in Cloudflare.

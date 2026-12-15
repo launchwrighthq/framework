@@ -19,6 +19,13 @@ function httpCheck(url: string): Record<string, unknown> {
   return { test: ['CMD', 'wget', '-q', '-O', '-', url], interval: '30s', timeout: '5s', retries: 3, start_period: '30s' };
 }
 
+/**
+ * The VictoriaLogs image holds its binary only: no shell, no wget and no health check flag. So
+ * Docker runs no check there, a dependent service waits for `service_started`, and the
+ * `victorialogs` scrape job of VictoriaMetrics fires TargetDown when the store stops answering.
+ */
+const NO_CHECK = { disable: true } as const;
+
 /** The keys every service shares: image, restart policy, limits, log rotation, and a loopback port for a unit with one. */
 function base(cfg: MonitoringConfig, image: string, memory: string, cpus: number | undefined, unit?: Unit): Service {
   return {
@@ -108,7 +115,7 @@ function addVmalert(cfg: MonitoringConfig, s: Stack): void {
     // One vmalert reads one datasource, so the LogsQL rules run in a second instance.
     command: ['-rule=/etc/vmalert/rules/logs/*.yml', '-rule.defaultRuleType=vlogs', '-datasource.url=http://victorialogs:9428', ...shared, '-httpListenAddr=:8881'],
     volumes: [`./${RULES_DIR}:/etc/vmalert/rules:ro`],
-    depends_on: { ...dependsOn, victorialogs: { condition: 'service_healthy' } },
+    depends_on: { ...dependsOn, victorialogs: { condition: 'service_started' } },
     healthcheck: httpCheck('http://127.0.0.1:8881/health'),
   };
 }
@@ -151,7 +158,7 @@ function addVictoriaLogs(cfg: MonitoringConfig, s: Stack): void {
       '-httpListenAddr=:9428',
     ],
     volumes: ['victorialogs-data:/vlogs'],
-    healthcheck: httpCheck('http://127.0.0.1:9428/health'),
+    healthcheck: NO_CHECK,
   };
 }
 
@@ -274,7 +281,7 @@ function services(cfg: MonitoringConfig, book: SecretBook): { services: Record<s
 
 /**
  * `compose.yml`. Every service has a pinned image, `restart: unless-stopped`, a memory limit, log
- * rotation and a health check. A port is published on `bind` only; the bundled Caddy alone
+ * rotation and a health check, except VictoriaLogs, whose image cannot run one. A port is published on `bind` only; the bundled Caddy alone
  * publishes 80 and 443. A secret reaches a service as `${MON_*}` or as a compose secret file.
  */
 export function renderCompose(cfg: MonitoringConfig, book: SecretBook): string {

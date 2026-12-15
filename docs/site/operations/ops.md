@@ -28,8 +28,8 @@ sources:
   - modules/ops/ts/src/status/services/sink.mts
   - modules/ops/ts/src/testing/index.mts
 synced:
-  commit: d700fcb22
-  hash: sha256:2573c0171760579cc5ef461ca1e802f2542c09018a2888a050ac69d12d5fb384
+  commit: 2c7b3ab00
+  hash: sha256:470167282a1c3593bd6b11f68dd8f0dc4e8323d99c5b896c2e6b3f12dbb2cd8e
 ---
 
 # Ops

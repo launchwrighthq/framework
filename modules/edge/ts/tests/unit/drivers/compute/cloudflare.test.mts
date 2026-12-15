@@ -58,6 +58,15 @@ describe('CloudflareComputeDriver cron triggers and KV bindings', () => {
     replay.assertDone();
   });
 
+  it('stops before any write when the account has no workers.dev subdomain and the bundle has crons', async () => {
+    // Cloudflare refuses the cron trigger of such an account with 403 code 10063 after the upload.
+    const { d, replay } = triggers('deploy stops before any write when the account has no workers.dev subdomain');
+    const failure = d.deploy({ ...BUNDLE, kvNamespaces: { STATUS_KV: 'lw-edge-status' }, crons: ['* * * * *'] });
+    await expect(failure).rejects.toMatchObject({ code: 'edge.compute.subdomain', context: { name: 'lw-edge', account: CLOUDFLARE.accountId } });
+    await expect(failure).rejects.toThrow(`PUT /accounts/${CLOUDFLARE.accountId}/workers/subdomain`);
+    replay.assertDone();
+  });
+
   it('binds the KV namespace of the same title that exists and sends no cron triggers', async () => {
     const { d, replay } = triggers('deploy binds the KV namespace of the same title that exists');
     expect(await d.deploy({ ...BUNDLE, kvNamespaces: { STATUS_KV: 'lw-edge-status' } })).toEqual({ name: 'lw-edge', version: '7c2f0a4e9b1d3c5e7f9a1b3c5d7e9f1a' });

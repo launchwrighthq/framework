@@ -77,15 +77,16 @@ export interface TargetFacts {
 /** The uptime event key of a target. */
 export const uptimeKey = (name: string): string => `uptime.${name}`;
 
-/** The events of the changes of one minute. */
+/** The events of the changes of one minute. The target URL is the link of a firing event. */
 export function targetEvents(t: TargetFacts, changes: readonly TargetChange[]): StatusEvent[] {
   const labels = { target: t.name };
+  const link = URL.canParse(t.url) ? { link: t.url } : {};
   const lines = [`Worker: ${t.edgeError ?? 'passed'}`, ...(t.appError === undefined ? [] : [`Status app: ${t.appError}`])].join('\n');
   return changes.map((c): StatusEvent => {
-    if (c === 'down') return { source: 'uptime', key: uptimeKey(t.name), severity: 'critical', state: 'firing', title: `${t.name} is down`, body: `${t.url}\n${lines}`, labels };
+    if (c === 'down') return { source: 'uptime', key: uptimeKey(t.name), severity: 'critical', state: 'firing', title: `${t.name} is down`, body: lines, labels, ...link };
     if (c === 'up') return { source: 'uptime', key: uptimeKey(t.name), severity: 'critical', state: 'resolved', title: `${t.name} is up`, labels };
     if (c === 'edge') {
-      return { source: 'uptime', key: `${uptimeKey(t.name)}.edge`, severity: 'info', state: 'firing', title: `${t.name}: only the Worker check failed`, body: `${t.url}\n${lines}`, labels };
+      return { source: 'uptime', key: `${uptimeKey(t.name)}.edge`, severity: 'info', state: 'firing', title: `${t.name}: only the Worker check failed`, body: lines, labels, ...link };
     }
     return { source: 'uptime', key: `${uptimeKey(t.name)}.edge`, severity: 'info', state: 'resolved', title: `${t.name}: the Worker check passes again`, labels };
   });

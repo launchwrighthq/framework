@@ -38,6 +38,11 @@ export interface EventRouting {
   folded: string[];
   /** A resolved event: the id of the firing row whose messages it answers. */
   resolves?: string;
+  /**
+   * A resolved event: the firing rows that it closed while their send still ran. The sender of
+   * each one sends the resolved reply and the edit once it stores its message ids.
+   */
+  inFlight?: string[];
 }
 
 /**

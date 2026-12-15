@@ -1,6 +1,6 @@
 // The `/errors [window]` command of the status bot: the most frequent error lines per service in
 // the window, read through the query of the observe log driver.
-import type { Clock } from '@launchwrighthq/kernel';
+import { type Clock, escapeHtml } from '@launchwrighthq/kernel';
 import { durationMs } from './bot-alerts.mts';
 import type { LogLine, LogRead } from './bot-peers.mts';
 import { cutMessage } from './deliver.mts';
@@ -29,7 +29,7 @@ export function errorsWindow(args: string): { text: string; ms: number } | undef
 
 /** Reads the lines of `text`, the query of the error lines, in the window and gives the report text. */
 export async function errorsReply(logs: ErrorLogs, text: string, window: { text: string; ms: number }, clock: Pick<Clock, 'date'>): Promise<string> {
-  if (typeof logs === 'string') return logs;
+  if (typeof logs === 'string') return escapeHtml(logs);
   const until = clock.date();
   const lines = await logs.query({ text, since: new Date(until.getTime() - window.ms), until, limit: ERRORS_READ_LIMIT });
   return errorReport(lines, window.text);
@@ -38,7 +38,7 @@ export async function errorsReply(logs: ErrorLogs, text: string, window: { text:
 const clip = (text: string): string => (text.length > MESSAGE_CAP ? `${text.slice(0, MESSAGE_CAP - 3)}...` : text);
 
 /**
- * The report: a head line, then per service its error count and its `ERRORS_TOP` most frequent
+ * The report in HTML: a bold head line, then per service its error count and its `ERRORS_TOP` most frequent
  * messages with their counts. Services go by count, the most first. Cut at the Telegram limit.
  * A read of `ERRORS_READ_LIMIT` lines says that older lines were not read.
  */
@@ -54,15 +54,15 @@ export function errorReport(lines: readonly LogLine[], window: string): string {
     counts.set(msg, (counts.get(msg) ?? 0) + 1);
     services.set(service, counts);
   }
-  if (total === 0) return `No error lines in the last ${window}.`;
-  const out = [`Errors in the last ${window}: ${total} lines.`];
+  if (total === 0) return `No error lines in the last ${escapeHtml(window)}.`;
+  const out = [`<b>Errors in the last ${escapeHtml(window)}: ${total} lines</b>`];
   if (lines.length >= ERRORS_READ_LIMIT) out.push(`Only the newest ${ERRORS_READ_LIMIT} lines were read.`);
   const byCount = (a: [string, number], b: [string, number]): number => b[1] - a[1] || a[0].localeCompare(b[0]);
   const sum = (m: Map<string, number>): number => [...m.values()].reduce((s, n) => s + n, 0);
   const ranked = [...services].map(([name, m]) => [name, sum(m), m] as const).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   for (const [service, count, messages] of ranked) {
-    out.push('', `${service}: ${count} errors`);
-    for (const [msg, n] of [...messages].sort(byCount).slice(0, ERRORS_TOP)) out.push(`${n} x ${clip(msg)}`);
+    out.push('', `<b>${escapeHtml(service)}</b>: ${count} errors`);
+    for (const [msg, n] of [...messages].sort(byCount).slice(0, ERRORS_TOP)) out.push(`${n} x ${escapeHtml(clip(msg))}`);
   }
   return cutMessage(out.join('\n'));
 }

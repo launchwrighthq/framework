@@ -9,6 +9,7 @@ import {
   StatusMuteStore,
   StatusRouter,
 } from '../../src/status/index.mts';
+import type { FetchLike } from '../../src/index.mts';
 import { FakeBotApi } from './bot-api.mts';
 
 export const HOME = '-1001000000001';
@@ -26,8 +27,8 @@ export interface RouterRig {
   lines: string[];
 }
 
-/** A router on `db`. `opsStatus` adds to the config `{ chatId: HOME, botToken }`. */
-export function routerRig(db: Db, opsStatus: Record<string, unknown> = {}, opts: { clock?: FakeClock; bot?: FakeBotApi } = {}): RouterRig {
+/** A router on `db`. `opsStatus` adds to the config `{ chatId: HOME, botToken }`. `fetch` wraps the transport of `bot`. */
+export function routerRig(db: Db, opsStatus: Record<string, unknown> = {}, opts: { clock?: FakeClock; bot?: FakeBotApi; fetch?: FetchLike } = {}): RouterRig {
   const config = opsStatusConfig.parse({ chatId: HOME, botToken: { secret: 'TG_STATUS_TOKEN' }, ...opsStatus });
   const clock = opts.clock ?? fakeClock('2026-12-13T12:00:00Z');
   const bot = opts.bot ?? new FakeBotApi();
@@ -44,7 +45,7 @@ export function routerRig(db: Db, opsStatus: Record<string, unknown> = {}, opts:
     token: async () => BOT_TOKEN,
     log: jsonLogger({ write: (l) => lines.push(l) }),
     clock,
-    api: { fetch: bot.fetch, sleep: async () => undefined },
+    api: { fetch: opts.fetch ?? bot.fetch, sleep: async () => undefined },
   });
   return { router, bot, clock, events, chats, mutes, lines };
 }
