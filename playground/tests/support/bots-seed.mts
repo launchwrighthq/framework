@@ -23,6 +23,7 @@ import {
 } from '@launchwrighthq/partners';
 import { OUTBOX } from '@launchwrighthq/queue';
 import { RBAC } from '@launchwrighthq/rbac';
+import { solidPng } from '@launchwrighthq/renderer';
 import { TELEGRAM, TELEGRAM_BOTS, TELEGRAM_FETCH, TELEGRAM_VAULT } from '@launchwrighthq/telegram';
 import type { FakeTokenVault } from '@launchwrighthq/telegram/bots';
 import { type FakeBotApi, makeUpdate } from '@launchwrighthq/telegram/testing';
@@ -44,9 +45,9 @@ export function fakeVaultConfig(): Record<string, unknown> {
   });
 }
 
-/** The bytes that a brand art address answers in the tests: the UTF-8 of the address, so each art has its own size. */
+/** The picture that a brand art address answers in the tests: a wide PNG with a colour from the length of the address. */
 export function brandArtBytes(url: string): Uint8Array<ArrayBuffer> {
-  return new TextEncoder().encode(url);
+  return new Uint8Array(solidPng(32, 16, [url.length % 256, 90, 160, 255]));
 }
 
 /**

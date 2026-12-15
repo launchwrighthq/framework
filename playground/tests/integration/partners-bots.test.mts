@@ -23,6 +23,7 @@ import {
 } from '@launchwrighthq/partners';
 import { OUTBOX, QUEUE } from '@launchwrighthq/queue';
 import { REFERRAL_CAPTURE } from '@launchwrighthq/referrals';
+import { squareJpeg } from '@launchwrighthq/renderer';
 import { claims } from '@launchwrighthq/referrals/schema';
 import { TELEGRAM_MANAGED, TELEGRAM_USERS } from '@launchwrighthq/telegram';
 import { FakeBotApi } from '@launchwrighthq/telegram/testing';
@@ -129,20 +130,25 @@ async function approvedArt(p: Program, bot: PartnerBotRow, art: BotArt | null): 
   while ((await app.get(OUTBOX).relay()) > 0);
 }
 
-/** The photo that the fake Bot API records for a brand art address. */
-const photoOf = (url: string) => ({ type: 'static', file: { filename: 'profile.png', size: brandArtBytes(url).byteLength, type: 'image/png' } });
+/** The photo that the fake Bot API records for a PNG brand art: the square JPEG of `renderer`. */
+async function photoOf(url: string) {
+  const jpeg = await squareJpeg(brandArtBytes(url));
+  return { type: 'static', file: { filename: 'profile.jpg', size: jpeg.byteLength, type: 'image/jpeg' } };
+}
 
 describe('partner bot profile photo', () => {
-  it('sets the welcome art as the photo at activation, again after an approved edit, and removes it when the art goes', async () => {
+  it('sets the PNG welcome art as a square JPEG photo at activation, again after an approved edit, and removes it when the art goes', async () => {
     const p = await program();
     const telegramId = 9_500_000 + seq;
     const [night, road] = BRAND_ARTS;
     const bot = await activeBot(booted.app, p.partner, p.owner, p.operator, { id: telegramId, username: `pod_art_${seq}_bot`, name: 'Pod Art', art: { kind: 'brand', key: night.key } });
     // The photo goes through the token of the leased bot, so the fake records it under that bot id.
-    expect(fake.profilePhotoOf(telegramId)).toEqual(photoOf(night.imageUrl));
+    expect(fake.profilePhotoOf(telegramId)).toEqual(await photoOf(night.imageUrl));
+    const lease = await booted.app.get(TELEGRAM_MANAGED).leases.get(bot.leaseId as string);
+    expect(lease?.steps).toMatchObject({ failed: null, photo: null });
 
     await approvedArt(p, bot, { kind: 'brand', key: road.key });
-    expect(fake.profilePhotoOf(telegramId)).toEqual(photoOf(road.imageUrl));
+    expect(fake.profilePhotoOf(telegramId)).toEqual(await photoOf(road.imageUrl));
 
     await approvedArt(p, bot, null);
     expect(fake.profilePhotoOf(telegramId)).toBeUndefined();
