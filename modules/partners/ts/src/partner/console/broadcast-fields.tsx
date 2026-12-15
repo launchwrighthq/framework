@@ -21,6 +21,48 @@ export interface ComposerOptions {
   links: Array<{ id: string; code: number; name: string }>;
   quota: { perDay: number; used: number };
   translate: boolean;
+  /** True when the app keeps uploads. */
+  upload: boolean;
+}
+
+/** The limits of the upload route, which refuses the same files. */
+export const BROADCAST_ART_LIMITS = { bytes: 5 * 1024 * 1024, types: ['image/jpeg', 'image/png', 'image/webp'] } as const;
+
+/** The refusal of a picked picture before any upload, or null when it may go on. */
+export function artFileRefusal(file: Pick<File, 'type' | 'size'>): string | null {
+  if (!(BROADCAST_ART_LIMITS.types as readonly string[]).includes(file.type)) return 'Pick a JPEG, PNG or WebP picture.';
+  if (file.size > BROADCAST_ART_LIMITS.bytes) return 'The picture is larger than 5 MB.';
+  return null;
+}
+
+/** Uploads a picture to the address of `POST /broadcasts/art`, then the draft takes its public address. */
+function ArtUpload({ set, invalid }: Pick<FieldsProps, 'set'> & { invalid: string | undefined }): ReactNode {
+  const { client } = useConsole();
+  const scope = usePartnerScope();
+  const [error, setError] = useState<string | null>(null);
+  const upload = useWrite(
+    async (file: File) => {
+      const slot = await client.post<{ uploadUrl: string; url: string }>(scope.path('/broadcasts/art'), { contentType: file.type, bytes: file.size });
+      const put = await fetch(slot.uploadUrl, { method: 'PUT', body: file, headers: { 'content-type': file.type } });
+      if (!put.ok) throw new Error(`The upload failed with HTTP ${put.status}. Try again.`);
+      return slot.url;
+    },
+    { done: 'The picture is uploaded.', refusals: BROADCAST_REFUSALS, onDone: (url) => set({ art: 'url', artUrl: url }) },
+  );
+  const pick = (file: File | undefined): void => {
+    if (file === undefined) return;
+    const refusal = artFileRefusal(file);
+    setError(refusal);
+    if (refusal === null) void upload.run(file);
+  };
+  return (
+    <>
+      <Input label="Picture" type="file" accept={BROADCAST_ART_LIMITS.types.join(',')} disabled={upload.busy} onChange={(e) => pick(e.currentTarget.files?.[0])} />
+      <p className="lw-partners-muted">JPEG, PNG or WebP, 5 MB at most.</p>
+      {error !== null ? <p role="alert">{error}</p> : null}
+      {invalid !== undefined ? <p role="alert">{invalid}</p> : null}
+    </>
+  );
 }
 
 export interface FieldsProps {
@@ -74,11 +116,13 @@ function Versions({ form, set }: Pick<FieldsProps, 'form' | 'set'>): ReactNode {
 
 function ArtButtonOffer({ form, set, options, errors }: FieldsProps): ReactNode {
   const source = options.art.find((a) => a.name === form.art);
-  const arts = [{ value: 'none', label: 'No art' }, { value: 'url', label: 'A picture address' }, ...options.art.map((a) => ({ value: a.name, label: a.label }))];
+  const upload = options.upload ? [{ value: 'upload', label: 'Upload a picture' }] : [];
+  const arts = [{ value: 'none', label: 'No art' }, ...upload, { value: 'url', label: 'A picture address' }, ...options.art.map((a) => ({ value: a.name, label: a.label }))];
   const buttons = [{ value: 'none', label: 'No button' }, ...options.destinations.map((d) => ({ value: d.name, label: d.label })), { value: 'url', label: 'An address' }];
   return (
     <>
       <Select label="Art" options={arts} value={form.art} onChange={(e) => set({ art: e.target.value })} />
+      {form.art === 'upload' ? <ArtUpload set={set} invalid={errors.art} /> : null}
       {form.art === 'url' ? <Input label="Picture address" placeholder="https://" value={form.artUrl} error={errors.art} onChange={(e) => set({ artUrl: e.currentTarget.value })} /> : null}
       {source?.keyed === true ? <Input label={`Key of ${source.label}`} value={form.artKey} onChange={(e) => set({ artKey: e.currentTarget.value })} /> : null}
       <Select label="Button" options={buttons} value={form.button} onChange={(e) => set({ button: e.target.value })} />

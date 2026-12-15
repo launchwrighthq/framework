@@ -4,12 +4,12 @@
 import { clearPollCache } from '@launchwrighthq/console/react';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { dotRadius, shade } from '../../../../src/console/services/world-map.tsx';
+import { dotRadius, shade } from '@launchwrighthq/console/world-map';
 import { figureRows, GEO_NEW } from '../../../support/answers.mts';
 import { callsTo, mountAudience } from '../../../support/console-app.tsx';
 
 beforeAll(async () => {
-  await import('../../../../src/console/services/world-map.tsx');
+  await import('@launchwrighthq/console/world-map');
 });
 
 afterEach(() => {
@@ -61,7 +61,7 @@ describe('GeoCard', () => {
     const map = await within(card).findByRole('img', { name: 'New users by country' });
     await waitFor(() => expect(map.querySelector('circle[data-country="SG"]')).not.toBeNull());
     fireEvent.mouseEnter(map.querySelector('circle[data-country="SG"]') as Element);
-    expect(card.querySelector('.lw-audience-map-tip-line')?.textContent).toBe('Singapore2520.0%');
+    expect(card.querySelector('.lw-console-map-tip-line')?.textContent).toBe('Singapore2520.0%');
   });
 
   it('offers no paying figures without payments.read', async () => {

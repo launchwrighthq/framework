@@ -83,6 +83,8 @@ sources:
   - modules/partners/ts/src/api/services/build.mts
   - modules/partners/ts/src/api/services/admin-totals.mts
   - modules/partners/ts/src/services/offers.mts
+  - modules/partners/ts/src/services/offers-terms.mts
+  - modules/partners/ts/src/services/registries-console.mts
   - modules/partners/ts/src/services/counters.mts
   - modules/partners/ts/src/services/app-pixels.mts
   - modules/partners/ts/src/http/app.mts
@@ -122,8 +124,8 @@ sources:
   - modules/partners/ts/src/services/builder-runs.mts
   - modules/partners/ts/src/http/builder.mts
 synced:
-  commit: 69398979d
-  hash: sha256:9a5565d04669e66b2ddce5e5605d09361ab0f220b7dddd5cebc0970deca41e16
+  commit: f2d65213a
+  hash: sha256:08dbbb8bc6830beaf1861ab907d3fe3c4adf3b9023dd428ee63753acefaa23b5
 ---
 
 # Partners
@@ -149,6 +151,7 @@ synced:
 - [Terms and the Ledger](#terms-and-ledger)
 - [Payouts and the Request Queue](#payouts)
 - [The Overview Dashboard](#dashboard)
+  - [Realtime](#realtime)
 - [Integrations and Deliveries](#integrations)
   - [Postbacks](#postbacks)
   - [Pixel Drivers](#pixel-drivers)
@@ -165,6 +168,7 @@ synced:
 - [Custom Bots](#custom-bots)
   - [Requesting and Creating a Bot](#bot-requests)
   - [Bot Links and Readers](#bot-links)
+  - [Brand Arts and the Bot Profile](#bot-profile)
 - [Broadcasts](#broadcasts)
 - [The Partner API](#partner-api)
   - [Keys and Limits](#api-keys)
@@ -373,8 +377,9 @@ bot link answer 400 `partners.link.kind` until landings and custom bots come.
 
 A link can carry an offer of `OFFER_KINDS` with its fields and a limit per link. A new user who
 joins through the link takes the offer in the transaction that writes the user's claim.
-`PARTNER_OFFERS.take` locks the link row, so the limit counts once across replicas. It stores the
-offer on the claim once, then calls `claim` of the offer kind with the claim id:
+`PARTNER_OFFERS.take` locks the partner row, so each cap counts once across replicas. It stores the
+offer on the claim once, with the time of the grant, then calls `claim` of the offer kind with the
+claim id:
 
 ```ts
 app.get(OFFER_KINDS).register({
@@ -389,6 +394,18 @@ Key the write of `claim` by `claimId`, so a second run gives nothing. A house pa
 offer, and a link whose offer kind is no longer registered gives none. The link answers its offer
 with `taken`, the users who took it, and the Links page shows "Free month, 3 of 100 taken".
 `GET /v1/referrals/invite` answers the offer that the user took.
+
+The operator sets the offer caps of a partner on the Offers card of the Terms tab:
+
+| Cap | Field of `PUT /partners/:slug/terms` | A grant is refused when |
+|---|---|---|
+| Offers switch | `offers` (on by default) | The switch is off. |
+| Lifetime cap | `offersMax` (1 to 1,000,000, null for no cap) | The links of the partner gave that many offers. |
+| Cap per 24 hours | `offersPerDay` (1 to 100,000, null for no cap) | The links of the partner gave that many offers in the last 24 hours. |
+| Limit of the link | `limit` of the link offer | The link gave that many offers. |
+
+The card shows the offers given, in all and in the last 24 hours. Each change writes the audit
+action `partners.terms.offers`, with the reason.
 
 ### Goal Prompts {#goal-prompts}
 
@@ -409,6 +426,10 @@ Conversion, Daily, Geo and Payments. Each card has its own range. The twin route
 `GET /links/:id/page` serves the head of the page, and each card reads
 `GET /overview?section=<part>&link=<id>`.
 
+A bot link adds the Bot card: the avatar and the name of the bot, its username with a copy button,
+its state with the reason, and its starts, opens and registered users over the range of the page.
+The page route gives `botId`, and the card reads `GET /bots/:id?range=<range>`.
+
 ## Facts and Goals {#facts-and-goals}
 
 A fact is one thing that a user of a partner did, in table `partners_events`. The module writes
@@ -420,6 +441,7 @@ the facts from the hooks and the events of other modules. You add no code for th
 | `user.registered` | the user-created hook of `auth`, for a claim through a partner link |
 | `checkout.started` | the outbox event `payments.checkout_started`, once per order |
 | `user.paid`, `user.paid_first` | the outbox event `payments.settled` |
+| `user.refunded` | the outbox event `payments.refunded` in full, or `payments.disputed` lost, of a payment with a `user.paid` fact; once per payment |
 | `user.returning` | the outbox event `auth.user_active`, on a day after the claim |
 | `content.started_first`, `content.completed` | `FactHooks.content`, which the product calls |
 | `goal.<number>` | the goal evaluator |
@@ -571,8 +593,56 @@ widget has its own range (all time, today, yesterday, 7 days, 30 days) and reads
 `GET /overview`. A person adds, removes with Undo, drags and resizes the widgets. The board saves
 the layout in the preference `partner.dashboard` of the person. Reset to default layout clears it.
 
+The Payment totals widget shows the net revenue, the refunded sum, the payments, the renewals and
+the paying users of the range, from `GET /payments`. The refunded sum counts the payments of the
+range that have a `user.refunded` fact: a full refund or a lost dispute. It reads the facts, not
+the ledger, so a partner on CPA terms or with payouts off shows its refunds too. The Payments page
+shows the same Refunded tile.
+
+A product adds widgets with `<PartnerWidgetsContext.Provider value={[...]}>` around `ConsoleApp`.
+`partnerWidgets(product)` gives the framework widgets, then the product widgets. A product widget
+with the id of another widget throws `partners.widget.duplicate`, so call it once at start to fail
+before the first render.
+
 The operator sees the default board of a partner, read only, on the Overview tab of the partner.
 The operator dashboard gets the partner summary widget from `PARTNERS_WIDGETS`.
+
+The Bot select above the board narrows every widget to all the links of one bot of the partner,
+the funnels and the campaign widgets included. `GET /overview/bots` lists the live bots.
+
+### Realtime {#realtime}
+
+The Realtime page shows the listeners of a partner online now, the listeners per minute of the
+last 30 minutes, a map and a list by country, the listeners by source (link kind, channel, link and
+campaign), and Content now. It reads `GET /realtime` again every 15 seconds. The operator sees the
+same panel on the Realtime tab of the partner. The Overview catalogue adds the widgets Users online
+now, Users by source and Content now, which have no range.
+
+A listener counts for a partner through a claim on one of its links that is not rejected. The
+figures read the presence of the `analytics` module, which boot binds as `REALTIME_PRESENCE` when
+that module is installed. Without it, the page says "Realtime is off". One answer per partner and
+bot filter stays in the shared cache for 15 seconds, so every replica gives the same figures.
+
+The `podcasts` app tells which episode each listener plays: its player sends a presence beat with
+the episode in the meta, and a Content now provider counts the listeners per episode.
+
+```ts
+import { CONTENT_NOW, type ContentNowProvider } from '@launchwrighthq/partners';
+
+const episodesNow: ContentNowProvider = {
+  name: 'podcast_episode',
+  label: 'Podcast episode',
+  now: async ({ users }) => {
+    const counts = new Map<string, number>();
+    for (const u of users) if (typeof u.meta['episode'] === 'string') counts.set(u.meta['episode'], (counts.get(u.meta['episode']) ?? 0) + 1);
+    return [...counts].map(([key, count]) => ({ key, title: titleOf(key), art: null, count }));
+  },
+};
+
+app.get(CONTENT_NOW).register(episodesNow);
+```
+
+A second provider with the same name throws `partners.content_now.duplicate`.
 
 ## Integrations and Deliveries {#integrations}
 
@@ -827,7 +897,13 @@ succeeds. A partner holds 5 domains, or `max_domains` of its row.
 
 A link write takes `domain`: a domain id, `auto` for the least used live domain of ours, or `null`
 for the address of the app. A link names only a live domain that is ours or its partner's own,
-else 400 `partners.domain.unusable`. Remove answers 409 `partners.domain.in_use` while a live link
+else 400 `partners.domain.unusable`.
+
+A link with a domain shows its addresses on that host. The web address is
+`https://listen.example/go/<token>`, and the Mini App and the bot chat get `/go/<token>/app` and
+`/go/<token>/chat` beside their Telegram addresses. The hop routes of `landingRoutes` answer 302 to
+the app or to Telegram with the click id and the link parameters. A host that is not the app and
+not a domain of the link gets 404. Remove answers 409 `partners.domain.in_use` while a live link
 uses the domain. The driver kind `partners.domains` has the fake, the Cloudflare driver and a
 contract suite, so a project adds another provider behind the same service.
 
@@ -892,6 +968,24 @@ buildHonoApp(app, [partnersRoutes, landingRoutes, ...partnerConsoleRoutes(app)])
 The app draws the page with `LandingView` of `@launchwrighthq/partners/client/react` and reads it
 with `useLanding`. The landing section of the link page shows the funnel per variant.
 
+The page route captures the arrival of the visitor with the landing and the variant. A web button
+carries them as the query keys `landing` and `variant`. A Telegram button carries them in the start
+payload as the group `l_<landing id as 32 hex digits><variant>`. The claim of the sign-up keeps
+both, so the `landing` funnel (visitors, tapped, registered, paid) counts the sign-ups and the
+payments of each variant.
+
+A landing link grants its offer at the sign-up only through a hold that was claimed and has not
+ended. The visitor claims it as a guest before the sign-up, or as a user after it. The grant then
+names the user on the hold.
+
+An operator limits the landings of a partner on its Terms tab: the doors that its landing links may
+open and the builder templates that it may take. A partner without a choice has every door and
+every template, also a template that the product adds later.
+
+```ts
+await client.put(`/v1/console/partners/${slug}/terms`, { landingDoors: ['web', 'telegram'], landingTemplates: ['generic'] });
+```
+
 ### The Landing Builder {#landing-builder}
 
 The builder is AI only. It needs the `llm` module, whose service the module binds as the model of
@@ -910,6 +1004,15 @@ import { BUILDER_MODEL } from '@launchwrighthq/partners';
 
 app.instance(BUILDER_MODEL, scriptedModel);
 ```
+
+Config `partners.landings.builder` sets the limits of the builder:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `runsPerGeneration` | `6` | The done runs of one generation. |
+| `generationsPerDay` | `5` | The generations per UTC day of a partner whose terms name none. |
+| `locales` | `['en']` | The languages of every page. A words run writes the first; a translate run the rest. |
+| `sweepEveryMs` | `60000` | How often the sweep `partners.builder.sweep` fails a run whose worker went silent. One replica runs it under its leader lock. |
 
 ## Custom Bots {#custom-bots}
 
@@ -949,7 +1052,10 @@ note. The request is a `partners.bot` request on the queue of `approvals`.
 const bot = await app.get(PARTNER_BOTS).request(partner, { face: { name: 'Morning Cast', welcomeText: null, welcomeButton: null, art: null }, suggestedUsername: 'morning_cast_bot' }, owner);
 ```
 
-After the approval, the bot is `approved` and waits for a Telegram bot. On the Partner bots page,
+The approval keeps the request open: the bot is `approved` and waits for a Telegram bot, and the
+request stays `pending` with its reviewer until the lease activates. A second review gets 409
+`approvals.held.conflict`. Activation closes the request in the lease transaction, as
+[Keep-Open Requests](../security/approvals.md#keep-open) shows. On the Partner bots page,
 the operator opens the creation link in Telegram, and the manager matches the new bot by its
 username. The operator can also assign a free bot of the pool. Activation runs its steps: the
 `link` step makes the default bot link once, and the `activate` step makes the bot `active`, both
@@ -976,6 +1082,52 @@ if (given !== null) await app.get(REFERRAL_CAPTURE).capture(tenantId, visitorId,
 The first launch gives the payload of the reader's link, else of the default link of the bot, with
 the click id of the start. Each later launch gives null.
 
+The module ships this step as a guest route and a client helper. Mount `partnerBotLaunchRoutes()`
+of `@launchwrighthq/partners/telegram`, and call `partnerBotLaunch` in the Mini App before and after
+the `initData` sign-in:
+
+```ts
+import { partnerBotLaunchRoutes } from '@launchwrighthq/partners/telegram';
+import { partnerBotLaunch } from '@launchwrighthq/partners/client';
+
+buildHonoApp(app, [partnersRoutes, landingRoutes, partnerBotLaunchRoutes(), ...partnerConsoleRoutes(app)]);
+await partnerBotLaunch(referrals);
+```
+
+`POST /v1/partners/bot-launch` checks the Ed25519 signature of the `initData` for the bot id, so it
+needs no token of the partner bot. It finds the app user of the Telegram identity and answers the
+start payload once. The helper reads `?bot`, `?startapp` and the `initData`, and gives the payload
+to the referral capture as a Telegram arrival.
+
+### Brand Arts and the Bot Profile {#bot-profile}
+
+The welcome art of a bot is an upload, a brand art of the product, or the automatic card. Register
+the brand arts, and the picture of the automatic card, after `partnersProvider`:
+
+```ts
+import { PARTNER_BRAND_ARTS } from '@launchwrighthq/partners';
+
+app.get(PARTNER_BRAND_ARTS).register({ key: 'night-studio', title: 'Night studio', imageUrl: 'https://cdn.podcasts.example/arts/night-studio.png' });
+app.get(PARTNER_BRAND_ARTS).setAutomatic('https://cdn.podcasts.example/arts/automatic.png');
+```
+
+The request form offers them as "Brand art 1" to "Brand art n". A request that names an unknown key
+gets 400 `partners.bot.art`. The `profile` step of the activation sets the bot name, and the custom
+welcome as the description and the short description. The welcome art becomes the profile photo
+of the bot, through the token of the bot: a picture as a static photo, an MP4 as an animated one.
+A brand art and the automatic card come from their https address, and an upload from the art
+store. Telegram takes a static photo only as a JPEG. With the `renderer` module installed, each
+picture becomes a square JPEG of 640 by 640 pixels that keeps the centre. Without `renderer`, a
+picture that is not a JPEG gets no photo. A photo that fails never stops the activation: the bot
+goes live, and the sheet of the operator Bots page shows "Photo not set" with the reason. The next
+profile write tries again. A bot without a picture (the automatic art with no `setAutomatic`) gets
+its photo removed.
+An operator edit and an approved edit set the profile again, photo included. The getMe sync copies
+a changed username to the bot row.
+
+The bot page shows the readers, the opens and sign-ups of each link, the users per UTC day, the
+paying people and the people who started their first episode, over every link of the bot.
+
 ## Broadcasts {#broadcasts}
 
 A partner writes a broadcast to its own listeners on the Broadcasts page: a channel (`telegram`
@@ -1000,6 +1152,18 @@ A product adds the button destinations and the art sources of the composer:
 ```ts
 app.get(BROADCAST_DESTINATIONS).register({ name: 'episodes', label: 'Episodes', url: async () => '/episodes' });
 ```
+
+A partner uploads the picture of a broadcast when the app binds an art store. The store gives an
+upload address and the public address of the picture under the key prefix of the partner:
+
+```ts
+import { PARTNER_BROADCAST_ART, storageBroadcastArt } from '@launchwrighthq/partners';
+
+app.instance(PARTNER_BROADCAST_ART, storageBroadcastArt(app.get(STORAGE).driver(), { publicBase: 'https://cdn.podcasts.example' }));
+```
+
+`POST /broadcasts/art` takes JPEG, PNG or WebP of 5 MB at most. Without a store, it answers 409
+`partners.broadcast.no_storage`, and the composer offers no upload.
 
 ## The Partner API {#partner-api}
 
@@ -1084,6 +1248,9 @@ export function renderPartnerConsole(root: HTMLElement): void {
   createRoot(root).render(<ConsoleApp {...partnerConsoleProps()} brand="Podcasts partners" />);
 }
 ```
+
+`partnerConsoleProps({ pages })` adds the pages of the product after the partner pages. A product
+page on the path of another page throws `partners.page.duplicate` when the props are made.
 
 Build it with `lw console build --kind partner`, and serve `dist-partner` on `partners.host`. The
 build fails when the bundle holds an operator page. With `partners.host` set, the partner routes

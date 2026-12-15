@@ -34,8 +34,8 @@ describe('statusWatchdogJob', () => {
       await statusWatchdogJob.handle(undefined, ctxOf(app, statusWatchdogJob.kind));
       await clock.advance(MINUTE);
     }
-    expect(bot.sends(HOME).map((c) => String(c.params.text).split('\n')[0])).toEqual([
-      '<b>CRITICAL</b> alertmanager: Alertmanager sent no Watchdog alert: the monitoring stack or its path to the status app is down',
+    expect(bot.sends(HOME).map((c) => String(c.params.text).split('\n').slice(0, 2))).toEqual([
+      ['🔴 <b>CRITICAL</b>  #alerts', '<b>Alertmanager sent no Watchdog alert: the monitoring stack or its path to the status app is down</b>'],
     ]);
   });
 

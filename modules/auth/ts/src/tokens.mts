@@ -7,6 +7,7 @@ import type { ConsoleLinkService } from './services/console-links.mts';
 import type { ConsoleSessionService } from './services/console-sessions.mts';
 import type { DeviceService } from './services/devices.mts';
 import type { FoldHookRegistry } from './services/fold-hooks.mts';
+import type { InitDataBotRegistry } from './services/init-data-bots.mts';
 import type { LinkTokenService } from './services/link-tokens.mts';
 import type { AccountLinker } from './services/linker.mts';
 import type { AccountMerger } from './services/merger.mts';
@@ -87,6 +88,14 @@ export const USER_CREATED_HOOKS = token<UserCreatedHookRegistry>('auth.user-crea
 
 /** User data export, erasure, restore and the purge after the grace period. */
 export const USER_DATA_SERVICE = token<UserDataService>('auth.user-data-service');
+
+/**
+ * The resolvers of the bots other than the brand bot whose Mini App signs in by Telegram's
+ * signature. A module registers one in `register()` or `boot()`:
+ * `app.get(INIT_DATA_BOTS).register({ name, allows })`. With `telegram.managed.enabled`, auth
+ * registers `telegram.managed`: the bots of the active leases.
+ */
+export const INIT_DATA_BOTS = token<InitDataBotRegistry>('auth.initdata-bots');
 
 /** The console kinds of the app: `operator`, and each kind that a module registers at register time. */
 export const CONSOLE_KINDS = token<ConsoleKindRegistry>('auth.console-kinds');

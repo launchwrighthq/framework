@@ -61,7 +61,7 @@ describe('status app with the fake Bot API', () => {
     now = new Date(now.getTime() + INTERVAL_MS);
     await status.run();
     expect(bot.callsOf('editMessageText')).toHaveLength(2);
-    expect(bot.callsOf('editMessageText').at(-1)?.text).toContain('<b>LOW</b> fake');
+    expect(bot.callsOf('editMessageText').at(-1)?.text).toContain('🟠 <b>fake</b>');
     expect(routed).toEqual(['probe.fake.balance firing warning']);
   });
 });

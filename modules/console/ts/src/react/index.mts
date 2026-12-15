@@ -68,6 +68,7 @@ export {
 } from './services/charts.tsx';
 export { type Counter, CounterGroup, type CounterGroupProps } from './services/counter-group.tsx';
 export { FunnelChart, type FunnelChartProps, type FunnelStep } from './services/funnel-chart.tsx';
+export { WORLD_MAP_HEIGHT, WORLD_MAP_WIDTH } from './services/world-map-size.mts';
 export { type ConsoleRange, isConsoleRange, RANGES, type RangeSpan, rangeSpan, type Span, startOfUtcDay } from './services/ranges.mts';
 export { CONSOLE_CSS } from './services/css.mts';
 export { clearPollCache, type Poll, type PollOptions, refreshAll, usePoll, useWrite, type Write, type WriteOptions } from './services/data.mts';

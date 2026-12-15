@@ -1,4 +1,4 @@
-// [longitude, latitude] of each ISO 3166 country that the 110m atlas draws no shape for, so the Geo
+// [longitude, latitude] of each ISO 3166 country that the 110m atlas draws no shape for, so the world
 // map still marks it with a dot. The centre of the largest landmass in world-atlas
 // countries-50m.json; the French overseas regions, Gibraltar, Tuvalu, Kosovo and four territories
 // that this atlas also lacks carry their usual coordinates.

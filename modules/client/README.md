@@ -259,7 +259,8 @@ await startClient({ pages, root, mini: { chrome: chromeColors(tokens) } });
   copy when the template holds a script with that id, also after the build minified its body.
 - `startMiniApp()` sets the Telegram platform, syncs the theme and the header colours, calls
   `ready()` and `expand()`, and posts `{ initData }` to `POST /auth/telegram/initdata` (the `auth`
-  route `telegram.initdata`). `readLaunchParams()` reads the hash on the client only; on the server
+  route `telegram.initdata`). With a `?bot=<id>` page query (a partner bot launch), or the `bot`
+  option, it posts `{ initData, bot }`. `readLaunchParams()` reads the hash on the client only; on the server
   it throws `client.telegram.server`.
 - The session state is `idle`, `pending`, `ready` or `error`. The error reasons are `missing`,
   `expired` (an `auth_date` older than `maxAgeSeconds`, default 86400, or a server code with

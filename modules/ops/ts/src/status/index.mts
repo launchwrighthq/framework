@@ -4,9 +4,9 @@ export { opsStatusProvider, STATUS_SCHEDULE, statusAppFrom } from './provider.mt
 export { OPS_STATUS_APP, OPS_STATUS_STORE } from './tokens.mts';
 export { type SupplierState, statusMessages, statusTables } from './schema.mts';
 export { statusAppJob } from './jobs/status.job.mts';
-export { RUN_CLAIM, RUN_CLAIM_MS, StatusApp, type StatusAppDeps, type StatusRun } from './services/app.mts';
+export { RUN_CLAIM, RUN_CLAIM_MS, StatusApp, type StatusAppDeps, type StatusRun, TARGET_SEEN_MS } from './services/app.mts';
 export { DbStatusStore, type StatusRecord, type StatusStore } from './services/store.mts';
-export { ageText, type BoardMark, boardMark, type BoardRow, renderStatus, supplierLine, TELEGRAM_TEXT_LIMIT } from './services/message.mts';
+export { ageText, type BoardMark, boardMark, type BoardRow, type BoardTarget, renderStatus, supplierLine, TELEGRAM_TEXT_LIMIT, uptimeLine } from './services/message.mts';
 export {
   nextState,
   PROBE_PARTS,
@@ -55,7 +55,7 @@ export {
   type StatusMute,
   StatusMuteStore,
 } from './services/chats.mts';
-export { cutMessage, FOLD_AFTER, foldMessage, formatEvent, markOf, type Outgoing, planChat } from './services/deliver.mts';
+export { cutMessage, FOLD_AFTER, foldMessage, formatEvent, markOf, type Outgoing, planChat, type ResolvedSpan, resolvedReply } from './services/deliver.mts';
 export { NO_ROUTING, StatusEventStore, type StoredEvent } from './services/events.mts';
 export { EVENT_DEDUPE_PREFIX, StatusRouter, type StatusRouterDeps } from './services/router.mts';
 export { alertEvent, APP_SOURCE, clearedEvent, type EventDispatch, StatusAlertSink } from './services/sink.mts';

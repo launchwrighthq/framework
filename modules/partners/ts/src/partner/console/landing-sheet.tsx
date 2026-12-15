@@ -1,12 +1,12 @@
 /** @jsxImportSource react */
-// The sheet of one landing, opened from its card: a preview of each variant, the generations with
-// Continue, the visibility with "Ask to make public", the links that use it, the creatives zip,
+// The sheet of one landing, opened from its card: a preview of each variant, the generations of
+// `GET /landings/:id/generations` with Continue, the visibility with "Ask to make public", the links that use it, the creatives zip,
 // a new generation, Retire and "Use in a link".
 import { useConfirm, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
 import { Alert, Button, Select, Sheet } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import { dayTime } from './figures.tsx';
-import { type BuilderStatusView, type BuildRow, type BuildView, type LandingCard, LandingPillBadge, type LandingPreview, LANDING_REFUSALS, templateLabel } from './landing-data.tsx';
+import { type BuilderStatusView, type BuildView, type LandingCard, LandingPillBadge, type LandingPreview, LANDING_REFUSALS, templateLabel } from './landing-data.tsx';
 import { usePartnerScope } from './scope.tsx';
 
 type LandingDetail = LandingCard & { previews: LandingPreview[] };
@@ -41,21 +41,33 @@ function PreviewFrame({ card }: { card: LandingDetail }): ReactNode {
   );
 }
 
-function Generations({ card, builds, onContinue }: { card: LandingCard; builds: readonly BuildRow[]; onContinue: (id: string) => void }): ReactNode {
-  const rows = builds.length > 0 ? builds : [...new Set([card.generation, card.liveGeneration].filter((g): g is number => g !== null))].map((g) => ({ id: '', generation: g, state: g === card.liveGeneration ? 'published' : 'draft', step: '', createdAt: '' }));
+/** One generation of `GET /landings/:id/generations`. */
+interface GenerationRow {
+  generation: number;
+  state: 'live' | 'draft' | 'replaced';
+  buildId: string | null;
+  step: string | null;
+  createdAt: string | null;
+}
+
+const GENERATION_STATE: Record<GenerationRow['state'], string> = { live: 'Live on the links', draft: 'Draft', replaced: 'Replaced' };
+
+function Generations({ rows, canContinue, onContinue }: { rows: readonly GenerationRow[]; canContinue: boolean; onContinue: (id: string) => void }): ReactNode {
+  if (rows.length === 0) return <p className="lw-partners-muted">No generation yet.</p>;
   return (
     <ul className="lw-partners-drawer-list" aria-label="Generations">
-      {rows.map((b) => (
-        <li key={`${b.generation}:${b.id}`}>
+      {rows.map((g) => (
+        <li key={g.generation}>
           <span>
-            <strong>{`Generation ${b.generation}`}</strong>
+            <strong>{`Generation ${g.generation}`}</strong>
             <small>
-              {b.generation === card.liveGeneration ? 'Live on the links' : b.state === 'draft' ? `Draft${b.step !== '' ? `, step ${b.step}` : ''}` : 'Replaced'}
-              {b.createdAt !== '' ? `, started ${dayTime(b.createdAt)}` : ''}
+              {GENERATION_STATE[g.state]}
+              {g.state === 'draft' && g.step !== null ? `, step ${g.step}` : ''}
+              {g.createdAt !== null ? `, started ${dayTime(g.createdAt)}` : ''}
             </small>
           </span>
-          {b.state === 'draft' && b.id !== '' ? (
-            <Button variant="ghost" size="sm" onClick={() => onContinue(b.id)}>
+          {g.state === 'draft' && g.buildId !== null && canContinue ? (
+            <Button variant="ghost" size="sm" onClick={() => onContinue(g.buildId as string)}>
               Continue
             </Button>
           ) : null}
@@ -102,9 +114,10 @@ export function LandingSheet({ id, status, onClose, onUse, onBuild, onChanged }:
   const write = useLandingWrite();
   const builder = status?.on === true && write && scope.hasFeature('landing-builder');
   const read = usePoll((signal) => client.get<LandingDetail>(scope.path(`/landings/${id}`), undefined, signal), null, { key: id });
-  const builds = usePoll((signal) => client.get<{ rows: BuildRow[] }>(scope.path('/landings/builds'), undefined, signal), null, { key: scope.path(''), skip: !builder });
+  const generations = usePoll((signal) => client.get<{ rows: GenerationRow[] }>(scope.path(`/landings/${id}/generations`), undefined, signal), null, { key: id });
   const done = (): void => {
     read.refresh();
+    generations.refresh();
     onChanged();
   };
   const ask = useWrite(() => client.post(scope.path(`/landings/${id}/publish`), { public: true }), { done: 'The request is sent.', refusals: LANDING_REFUSALS, onDone: done });
@@ -115,7 +128,7 @@ export function LandingSheet({ id, status, onClose, onUse, onBuild, onChanged }:
   });
   const next = useWrite(() => client.post<BuildView>(scope.path('/landings/builds'), { landingId: id }), { done: false, refusals: LANDING_REFUSALS, onDone: (b) => onBuild(b.id, read.data?.subject.title ?? '') });
   const card = read.data;
-  const mine = (builds.data?.rows ?? []).filter((b) => b.landingId === id).sort((x, y) => y.generation - x.generation);
+  const rows = generations.data?.rows ?? [];
   const askRetire = async (): Promise<void> => {
     if (card !== undefined && (await confirm({ title: `Retire ${card.subject.title}?`, body: 'No link can show it again.', confirmLabel: 'Retire', danger: true }))) await retire.run();
   };
@@ -127,7 +140,7 @@ export function LandingSheet({ id, status, onClose, onUse, onBuild, onChanged }:
           <LandingPillBadge card={card} />
           <PreviewFrame card={card} />
           <h3>Generations</h3>
-          <Generations card={card} builds={mine} onContinue={(b) => onBuild(b, card.subject.title)} />
+          <Generations rows={rows} canContinue={builder} onContinue={(b) => onBuild(b, card.subject.title)} />
           <h3>Visibility</h3>
           <Visibility card={card} write={write} onAsk={() => void ask.run()} busy={ask.busy} />
           <h3>Used by</h3>
@@ -144,7 +157,7 @@ export function LandingSheet({ id, status, onClose, onUse, onBuild, onChanged }:
             <a className="lw-partners-download" href={scope.href(`/landings/${id}/creatives`)} download>
               Download creatives
             </a>
-            {card.owner === 'own' && builder && !mine.some((b) => b.state === 'draft') ? (
+            {card.owner === 'own' && builder && !rows.some((g) => g.state === 'draft' && g.buildId !== null) ? (
               <Button variant="ghost" onClick={() => void next.run()} disabled={next.busy}>
                 New generation
               </Button>

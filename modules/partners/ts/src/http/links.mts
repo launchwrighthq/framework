@@ -10,6 +10,8 @@ import type { ReferralsConfig } from '@launchwrighthq/referrals';
 import type { ShareOptions } from '@launchwrighthq/referrals/client';
 import { granterOf, type PartnerOrg, partnerRow } from '../partner/services/kind.mts';
 import { type LinkRow, type PartnerRow, TRACKING_LINK_KINDS } from '../schema.mts';
+import type { LinkDomain } from '../services/domains-links.mts';
+import { PARTNER_DOMAINS } from '../services/domains-tokens.mts';
 import { rangeField, rangeWindow } from '../services/facts-range.mts';
 import { directFaces, type LinkFace } from '../services/links-addresses.mts';
 import { type LinkCounts, linkCounts } from '../services/links-counts.mts';
@@ -43,6 +45,8 @@ export const linkSchema = z.object({
   goalPrompt: goalPromptSchema.nullable(),
   params: z.array(z.object({ name: z.string(), from: z.string().optional(), enabled: z.boolean(), required: z.boolean() })),
   faces: z.array(z.object({ kind: z.string(), url: z.string() })),
+  /** The domain of the link, whose hostname its addresses use, or null for the address of the app. */
+  domain: z.object({ id: z.string(), hostname: z.string(), state: z.string() }).nullable().optional(),
   /** The tags of the link, by name. */
   tags: z.array(z.object({ id: z.string(), name: z.string() })),
   counts: countsSchema,
@@ -70,7 +74,15 @@ export function shareOptionsOf(ctx: RequestContext): ShareOptions {
   return { path: share.path, ...(origin !== undefined ? { origin } : {}), ...(share.bot !== null ? { bot: share.bot } : {}), ...(share.app !== null ? { app: share.app } : {}) };
 }
 
-export function linkView(l: LinkRow, faces: LinkFace[], counts: LinkCounts = EMPTY_COUNTS, tags: readonly TagRef[] = [], taken = 0): LinkView {
+/** The domain of each link by link id. Without the domains part, no link has one. */
+export async function domainsOf(ctx: RequestContext, rows: readonly LinkRow[]): Promise<Map<string, LinkDomain>> {
+  return ctx.container.has(PARTNER_DOMAINS) ? ctx.get(PARTNER_DOMAINS).links.ofLinks(rows.map((l) => l.id)) : new Map();
+}
+
+/** The faces of a link: on the hostname of its domain when it names one. */
+export const facesOf = (l: LinkRow, share: ShareOptions, domain: LinkDomain | undefined): LinkFace[] => directFaces(l.token, share, domain?.hostname ?? null);
+
+export function linkView(l: LinkRow, faces: LinkFace[], counts: LinkCounts = EMPTY_COUNTS, tags: readonly TagRef[] = [], taken = 0, domain?: LinkDomain): LinkView {
   return {
     id: l.id,
     code: l.code,
@@ -82,6 +94,7 @@ export function linkView(l: LinkRow, faces: LinkFace[], counts: LinkCounts = EMP
     goalPrompt: l.goalPrompt,
     params: l.params,
     faces,
+    domain: domain === undefined ? null : { id: domain.domainId, hostname: domain.hostname, state: domain.state },
     tags: [...tags],
     counts: { ...counts, lastEventAt: counts.lastEventAt?.toISOString() ?? null },
     createdAt: l.createdAt.toISOString(),
@@ -120,8 +133,9 @@ const tagsOf = (ctx: RequestContext, rows: readonly LinkRow[]): Promise<Map<stri
 
 /** The view of one written link: its faces, its tags and empty counts, as a new or changed row has. */
 const written = async (ctx: RequestContext, l: LinkRow): Promise<LinkView> => {
-  const [tags, taken] = await Promise.all([tagsOf(ctx, [l]), ctx.get(PARTNER_OFFERS).taken([l.id])]);
-  return linkView(l, directFaces(l.token, shareOptionsOf(ctx)), EMPTY_COUNTS, tags.get(l.id), taken.get(l.id));
+  const [tags, taken, domains] = await Promise.all([tagsOf(ctx, [l]), ctx.get(PARTNER_OFFERS).taken([l.id]), domainsOf(ctx, [l])]);
+  const domain = domains.get(l.id);
+  return linkView(l, facesOf(l, shareOptionsOf(ctx), domain), EMPTY_COUNTS, tags.get(l.id), taken.get(l.id), domain);
 };
 
 const linkOf = async (ctx: RequestContext, scope: Parameters<typeof partnerRow>[1], id: string): Promise<{ partner: PartnerRow; link: LinkRow }> => {
@@ -151,10 +165,15 @@ export const listLinks = twin({
       (l) => (input.kind === undefined || l.kind === input.kind) && (text === '' || l.name.toLowerCase().includes(text) || String(l.code) === text) && (tagged === null || tagged.has(l.id)),
     );
     const ids = rows.map((l) => l.id);
-    const [counts, tags, taken] = await Promise.all([linkCounts(ctx.get(DB), partner, rows, rangeWindow(input.range, ctx.get(CLOCK).date())), tagsOf(ctx, rows), ctx.get(PARTNER_OFFERS).taken(ids)]);
+    const [counts, tags, taken, domains] = await Promise.all([
+      linkCounts(ctx.get(DB), partner, rows, rangeWindow(input.range, ctx.get(CLOCK).date())),
+      tagsOf(ctx, rows),
+      ctx.get(PARTNER_OFFERS).taken(ids),
+      domainsOf(ctx, rows),
+    ]);
     const share = shareOptionsOf(ctx);
     const live = all.filter((l) => l.archivedAt === null).length;
-    const views = rows.map((l) => linkView(l, directFaces(l.token, share), counts.get(l.id), tags.get(l.id), taken.get(l.id)));
+    const views = rows.map((l) => linkView(l, facesOf(l, share, domains.get(l.id)), counts.get(l.id), tags.get(l.id), taken.get(l.id), domains.get(l.id)));
     return { rows: views, live, max: service.cap(partner), missingParams: views.reduce((n, v) => n + v.counts.missingParams, 0), currency: partner.currency };
   },
 });
@@ -166,8 +185,14 @@ export const getLink = twin({
   output: linkSchema,
   async handle({ ctx, scope, input }) {
     const { partner, link } = await linkOf(ctx, scope, input.id);
-    const [counts, tags, taken] = await Promise.all([linkCounts(ctx.get(DB), partner, [link], rangeWindow(input.range, ctx.get(CLOCK).date())), tagsOf(ctx, [link]), ctx.get(PARTNER_OFFERS).taken([link.id])]);
-    return linkView(link, directFaces(link.token, shareOptionsOf(ctx)), counts.get(link.id), tags.get(link.id), taken.get(link.id));
+    const [counts, tags, taken, domains] = await Promise.all([
+      linkCounts(ctx.get(DB), partner, [link], rangeWindow(input.range, ctx.get(CLOCK).date())),
+      tagsOf(ctx, [link]),
+      ctx.get(PARTNER_OFFERS).taken([link.id]),
+      domainsOf(ctx, [link]),
+    ]);
+    const domain = domains.get(link.id);
+    return linkView(link, facesOf(link, shareOptionsOf(ctx), domain), counts.get(link.id), tags.get(link.id), taken.get(link.id), domain);
   },
 });
 

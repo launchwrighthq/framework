@@ -19,12 +19,16 @@ export { GoogleMethod, googleConfig } from './drivers/method/google.mts';
 export { MagicLinkMethod, magicLinkConfig } from './drivers/method/magic-link.mts';
 export { hashPassword, isLegacyHash, PasswordMethod, passwordConfig, scryptParams, verifyPassword } from './drivers/method/password.mts';
 export {
+  type InitDataCheckInput,
+  initDataBotId,
   TelegramInitDataMethod,
   telegramInitDataConfig,
+  type TelegramInitDataDeps,
   type TelegramMiniApp,
   telegramMiniApp,
   verifyInitData,
   type VerifiedInitData,
+  verifySignedInitData,
   verifyWithTelegram,
 } from './drivers/method/telegram-initdata.mts';
 export { TelegramOidcMethod, telegramOidcConfig } from './drivers/method/telegram-oidc.mts';
@@ -132,6 +136,7 @@ export * from './events.mts';
 export { ACCOUNTS_COOKIE } from './services/acting-account.mts';
 export { type Enrollment, TotpService } from './services/totp.mts';
 export { type UserCreatedContext, type UserCreatedHook, UserCreatedHookRegistry } from './services/user-created-hooks.mts';
+export { InitDataBotRegistry, type InitDataBotResolver } from './services/init-data-bots.mts';
 export { type Identity, type Resolution, type User, type UserListFilter, UserListFilters, type UserListScope, type UserPageQuery, UserRepository } from './services/users.mts';
 export type { UserSearchHook } from '@launchwrighthq/db';
 export {
@@ -148,6 +153,7 @@ export {
   CONSOLE_LINKS,
   CONSOLE_SESSIONS,
   DEVICES,
+  INIT_DATA_BOTS,
   LINK_TOKENS,
   SESSIONS,
   TOTP,

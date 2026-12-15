@@ -17,6 +17,7 @@ const ANSWERS: Answers = {
   'GET /landings/builder': BUILDER_ON,
   [`GET /landings/${CARD.id}`]: { ...CARD, previews: [{ generation: 2, variant: 'a', url: PREVIEW, expiresAt: '2026-12-14T10:30:00.000Z' }] },
   'GET /landings/builds': { rows: [{ id: 'b-3', landingId: CARD.id, generation: 3, subject: CARD.subject, template: 'generic', step: 'words', state: 'draft', createdAt: '2026-12-14T09:12:00.000Z' }] },
+  [`GET /landings/${CARD.id}/generations`]: { rows: [{ generation: 3, state: 'draft', buildId: 'b-3', step: 'words', createdAt: '2026-12-14T09:12:00.000Z' }, { generation: 2, state: 'live', buildId: null, step: null, createdAt: null }] },
   [`POST /landings/${CARD.id}/publish`]: { ...CARD, pill: 'review', askedFor: 'public' },
   'GET /links/options': LINK_OPTIONS,
 };

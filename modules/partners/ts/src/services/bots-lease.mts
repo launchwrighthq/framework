@@ -10,7 +10,8 @@ import { and, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { type BotState, type PartnerBotRow, partnerBots, type PartnerRow, partners } from '../schema.mts';
 import type { BotAttributionService, BotStart } from './bot-attribution.mts';
 import type { BotLinkService } from './bot-links.mts';
-import { type BotManagerPort, type LeaseView, PARTNER_LEASE_KIND, type PooledBot } from './bots-manager.mts';
+import { type BotManagerPort, type LeaseView, PARTNER_LEASE_KIND, type PartnerBotProfile, type PooledBot } from './bots-manager.mts';
+import type { BotAvatarSource } from './bots-avatar.mts';
 import { artPrefix, type BotFace, checkFace } from './bots-rules.mts';
 import { partnerError } from './errors.mts';
 
@@ -20,6 +21,10 @@ export interface BotLeaseDeps {
   attribution: () => BotAttributionService;
   audit: () => AuditLog;
   stamp?: (partnerId: string) => Promise<void>;
+  /** Closes the approved `partners.bot` request of a bot that went live, in the lease transaction. */
+  closeRequest?: (bot: PartnerBotRow, tx: Db) => Promise<void>;
+  /** The profile photo of a welcome art. Without it, the profile step leaves the photo of the bot. */
+  avatar?: () => BotAvatarSource | undefined;
   clock?: Clock;
 }
 
@@ -28,6 +33,18 @@ export const BOTS_SYSTEM = (tenantId: string): Actor => ({ userId: 'partners.bot
 
 /** The reason of a suspension while the partner is off. Turning the partner on lifts only this one. */
 export const PARTNER_OFF = 'partner-off';
+
+/** The most characters of a Telegram bot description and of its short description. */
+const DESCRIPTION_MAX = 512;
+const SHORT_DESCRIPTION_MAX = 120;
+
+const clip = (text: string, max: number): string => (text.length <= max ? text : `${text.slice(0, max - 1)}…`);
+
+/** The profile of a bot: its name, and its custom welcome as the description. An automatic welcome sets no description. */
+export function profileOf(bot: Pick<PartnerBotRow, 'name' | 'welcomeText'>): PartnerBotProfile {
+  if (bot.welcomeText === null) return { name: bot.name };
+  return { name: bot.name, description: clip(bot.welcomeText, DESCRIPTION_MAX), shortDescription: clip(bot.welcomeText, SHORT_DESCRIPTION_MAX) };
+}
 
 /** A pooled bot with the time its last partner let it go. */
 export interface PoolRow extends PooledBot {
@@ -140,7 +157,56 @@ export class BotLeaseService {
     if (row === undefined) throw partnerError(409, 'partners.bot.deleted', 'A deleted bot cannot change.', { bot: id });
     await this.audit(this.db, operator, 'partners.bot.operator_edit', row, { name: before.name, welcomeText: before.welcomeText, welcomeButton: before.welcomeButton, art: before.art }, next);
     await this.deps.stamp?.(row.partnerId);
+    await this.refreshProfile(row);
     return row;
+  }
+
+  /**
+   * Sets the Telegram profile of a live bot again from its face, after an edit. A bot that Telegram
+   * does not hold, or an app without the manager, changes nothing. Throws 502 when Telegram refuses.
+   */
+  async refreshProfile(bot: PartnerBotRow): Promise<boolean> {
+    const port = this.deps.manager();
+    if (port === undefined || bot.leaseId === null || bot.telegramBotId === null) return false;
+    try {
+      return await port.refreshProfile(bot.leaseId);
+    } catch (cause) {
+      throw partnerError(502, 'partners.bot.profile_failed', 'The face is saved, but Telegram did not take the new profile. Save it again.', { bot: bot.id }, cause);
+    }
+  }
+
+  /**
+   * The profile step of a lease: the name, the welcome and the welcome art of the bot now. A bot
+   * without a picture gets `photo: null`, so an earlier photo goes. Undefined for a bot that is gone.
+   * The photo is read when the step runs: a read that fails is a photo error on the lease steps.
+   */
+  async profile(lease: LeaseView): Promise<PartnerBotProfile | undefined> {
+    const bot = await this.deps.attribution().botOfLease(lease.ownerId);
+    if (bot === null || bot.leaseId !== lease.id) return undefined;
+    const avatar = this.deps.avatar?.();
+    return avatar === undefined ? profileOf(bot) : { ...profileOf(bot), photo: () => avatar.photoOf(bot.art) };
+  }
+
+  /**
+   * The `getMe` sync read the bot of an active lease: the username copy of the bot follows Telegram,
+   * and `synced_at` takes the time. A changed username writes `partners.bot.synced`.
+   */
+  async synced(lease: LeaseView, me: { username: string | null }): Promise<void> {
+    const now = this.now();
+    const [before] = await this.db
+      .select({ username: partnerBots.username })
+      .from(partnerBots)
+      .where(and(eq(partnerBots.id, lease.ownerId), eq(partnerBots.leaseId, lease.id)));
+    if (before === undefined) return;
+    const renamed = me.username !== null && me.username !== before.username;
+    const [row] = await this.db
+      .update(partnerBots)
+      .set({ syncedAt: now, ...(renamed ? { username: me.username, updatedAt: now } : {}) })
+      .where(and(eq(partnerBots.id, lease.ownerId), eq(partnerBots.leaseId, lease.id)))
+      .returning();
+    if (row === undefined || !renamed) return;
+    await this.audit(this.db, BOTS_SYSTEM(row.tenantId), 'partners.bot.synced', row, { username: before.username }, { username: me.username });
+    await this.deps.stamp?.(row.partnerId);
   }
 
   /** The managed bots that no lease holds, each with the time a partner bot last let it go. */
@@ -178,6 +244,7 @@ export class BotLeaseService {
       .where(and(eq(partnerBots.id, lease.ownerId), eq(partnerBots.leaseId, lease.id), inArray(partnerBots.state, ['approved', 'suspended'])))
       .returning();
     if (row === undefined) throw partnerError(409, 'partners.bot.moved', 'The bot left its lease meanwhile.', { lease: lease.id });
+    await this.deps.closeRequest?.(row, tx);
     await this.audit(tx, BOTS_SYSTEM(row.tenantId), 'partners.bot.active', row, null, { state: 'active', telegramBotId: row.telegramBotId, username });
     await this.deps.stamp?.(row.partnerId);
   }
@@ -252,5 +319,7 @@ export function partnerLeaseOwner(leases: () => BotLeaseService) {
     suspended: (list: readonly LeaseView[], reason: string) => leases().suspended(list, reason),
     started: (lease: LeaseView, start: BotStart) => leases().started(lease, start),
     membership: (lease: LeaseView, change: { userId: number; status: 'kicked' | 'member' }) => leases().membership(lease, change),
+    profile: (lease: LeaseView) => leases().profile(lease),
+    synced: (lease: LeaseView, me: { username: string | null; firstName: string | null }) => leases().synced(lease, me),
   };
 }

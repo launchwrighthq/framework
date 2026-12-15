@@ -37,12 +37,33 @@ async function withParsedForm(input: string, init: RequestInit | undefined): Pro
   return { ...init, headers, body: form };
 }
 
-/** The fake Bot API of the QA library. Its `fetch` also reads the multipart bytes that `BotApi` sends. */
+/** The file of a multipart part as the fake Bot API records it. */
+export interface FakeUpload {
+  filename: string;
+  size: number;
+  type: string;
+}
+
+/**
+ * The fake Bot API of the QA library. Its `fetch` also reads the multipart bytes that `BotApi`
+ * sends, and `profilePhotoOf` reads the profile photo of a bot from the recorded calls.
+ */
 export class FakeBotApi extends QaFakeBotApi {
   constructor(apiUrl?: string) {
     super(apiUrl);
     const inner = this.fetch;
     Object.defineProperty(this, 'fetch', { enumerable: true, value: async (input: string, init?: RequestInit) => inner(input, await withParsedForm(input, init)) });
+  }
+
+  /**
+   * The profile photo of bot `botId` after its last recorded `setMyProfilePhoto` or
+   * `removeMyProfilePhoto`: its type and the uploaded file. Undefined after a removal or with no call.
+   */
+  profilePhotoOf(botId: number): { type: string; file: FakeUpload } | undefined {
+    const last = this.calls.filter((c) => c.botId === botId && (c.method === 'setMyProfilePhoto' || c.method === 'removeMyProfilePhoto')).at(-1);
+    if (last?.method !== 'setMyProfilePhoto') return undefined;
+    const photo = last.params['photo'] as { type: string };
+    return { type: photo.type, file: last.params['profile_photo'] as FakeUpload };
   }
 }
 

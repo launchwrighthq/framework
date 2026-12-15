@@ -66,6 +66,13 @@ export interface PresenceEntry {
   expiresAt: Date;
 }
 
+/** The actors that beat in one roster slot. */
+export interface PresenceSlot {
+  /** The start of the slot. */
+  start: Date;
+  actorIds: string[];
+}
+
 export interface Presence {
   /**
    * Marks the actor online for `ttlMs` (default `presence.slotMs`, at most `presence.maxTtlMs`).
@@ -75,6 +82,11 @@ export interface Presence {
   /** The actors of the tenant whose last beat has not expired, newest beat first. */
   online(tenantId: string): Promise<PresenceEntry[]>;
   count(tenantId: string): Promise<number>;
+  /**
+   * The actors of each slot from the slot of `since` through the current slot, oldest first. An
+   * actor counts in each slot where it beat. `since` reaches back `presence.historyMs` at most.
+   */
+  slots(tenantId: string, since: Date): Promise<PresenceSlot[]>;
   /** Marks the actor offline at once. */
   leave(actor: Actor): Promise<void>;
 }

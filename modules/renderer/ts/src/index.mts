@@ -25,7 +25,7 @@ export {
 } from './drivers/raster/contract.mts';
 export { FakeRasterDriver } from './drivers/raster/fake.mts';
 export { type ResvgConfig, resvgConfig, ResvgRasterDriver } from './drivers/raster/resvg.mts';
-export { encodeStill, type EncodeOptions } from './services/encode.mts';
+export { encodeStill, type EncodeOptions, squareJpeg } from './services/encode.mts';
 export { MotionManager, RasterManager } from './services/engines.mts';
 export { CacheFileIdCache, type FileIdCache, MemoryFileIdCache } from './services/file-ids.mts';
 export {

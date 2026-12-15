@@ -7,6 +7,7 @@ import { MagicLinkMethod } from '../drivers/method/magic-link.mts';
 import { PasswordMethod } from '../drivers/method/password.mts';
 import { TelegramInitDataMethod } from '../drivers/method/telegram-initdata.mts';
 import { TelegramOidcMethod } from '../drivers/method/telegram-oidc.mts';
+import { INIT_DATA_BOTS } from '../tokens.mts';
 import { authError } from './errors.mts';
 import type { OidcDeps } from './oidc.mts';
 
@@ -46,7 +47,7 @@ export class AuthMethodManager extends Manager<AuthMethod> {
     'magic-link': (cfg) => new MagicLinkMethod(cfg),
     'email-otp': (cfg) => new EmailOtpMethod(cfg),
     password: (cfg) => new PasswordMethod(cfg),
-    'telegram-initdata': (cfg, c) => new TelegramInitDataMethod(initDataConfig(cfg, c)),
+    'telegram-initdata': (cfg, c) => new TelegramInitDataMethod(initDataConfig(cfg, c), { bots: () => (c.has(INIT_DATA_BOTS) ? c.get(INIT_DATA_BOTS) : undefined) }),
     'telegram-oidc': (cfg, c) => new TelegramOidcMethod(cfg, oidcDeps(c)),
     google: (cfg, c) => new GoogleMethod(cfg, oidcDeps(c)),
     fake: (cfg) => new FakeMethod(cfg),

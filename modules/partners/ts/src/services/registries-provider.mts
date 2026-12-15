@@ -92,7 +92,7 @@ export function registerGrowth(app: App): void {
         clock: c.get(CLOCK),
       }),
   );
-  app.singleton(PARTNER_OFFERS, (c) => new OfferService(c.get(DB), { offers: c.get(OFFER_KINDS) }));
+  app.singleton(PARTNER_OFFERS, (c) => new OfferService(c.get(DB), { offers: c.get(OFFER_KINDS), clock: c.get(CLOCK) }));
   app.singleton(PARTNER_FACT_HOOKS, (c) => new FactHooks(c.get(DB), { facts: c.get(PARTNER_FACTS), evaluator: c.get(GOAL_EVALUATOR), links: c.get(PARTNER_LINKS), offers: c.get(PARTNER_OFFERS) }));
   app.singleton(PARTNER_PROMPTS, (c) => new GoalPromptService(c.get(DB), { counters: c.get(USAGE_COUNTERS), conditions: c.get(GOAL_CONDITIONS), targets: c.get(CONTENT_TARGETS) }));
   app.singleton(PARTNER_APP_PIXELS, (c) => new AppPixelService(c.get(DB), { clock: c.get(CLOCK) }));

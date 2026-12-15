@@ -39,7 +39,11 @@ export const leaseSchema = z.object({
   state: z.string(),
   creatingBy: z.string().nullable(),
   botId: z.string().nullable(),
-  steps: z.object({ done: z.array(z.string()), failed: z.object({ step: z.string(), message: z.string() }).nullable() }),
+  steps: z.object({
+    done: z.array(z.string()),
+    failed: z.object({ step: z.string(), message: z.string() }).nullable(),
+    photo: z.object({ message: z.string() }).nullable().optional(),
+  }),
 });
 
 /** The face of a request or an edit. Null text and art are the defaults of the product. */

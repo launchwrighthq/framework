@@ -505,24 +505,9 @@ importers:
       '@launchwrighthq/rbac':
         specifier: workspace:*
         version: link:../../rbac/ts
-      '@types/d3-geo':
-        specifier: ^3.1.1
-        version: 3.1.1
-      '@types/topojson-client':
-        specifier: ^3.1.5
-        version: 3.1.5
-      d3-geo:
-        specifier: ^3.1.1
-        version: 3.1.2
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@electric-sql/pglite@0.5.16)(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
-      topojson-client:
-        specifier: ^3.1.0
-        version: 3.1.0
-      world-atlas:
-        specifier: ^2.0.2
-        version: 2.0.2
     devDependencies:
       '@launchwrighthq/audit':
         specifier: workspace:*
@@ -1097,9 +1082,24 @@ importers:
       '@launchwrighthq/ui':
         specifier: workspace:*
         version: link:../../ui/ts
+      '@types/d3-geo':
+        specifier: ^3.1.1
+        version: 3.1.1
+      '@types/topojson-client':
+        specifier: ^3.1.5
+        version: 3.1.5
+      d3-geo:
+        specifier: ^3.1.1
+        version: 3.1.2
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@electric-sql/pglite@0.5.16)(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
+      topojson-client:
+        specifier: ^3.1.0
+        version: 3.1.0
+      world-atlas:
+        specifier: ^2.0.2
+        version: 2.0.2
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -2045,6 +2045,9 @@ importers:
         specifier: ^0.45.4
         version: 0.45.4(@electric-sql/pglite@0.5.16)(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
     devDependencies:
+      '@launchwrighthq/analytics':
+        specifier: workspace:*
+        version: link:../../analytics/ts
       '@launchwrighthq/audience':
         specifier: workspace:*
         version: link:../../audience/ts

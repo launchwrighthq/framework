@@ -8,6 +8,7 @@ import { NamedRegistry } from '@launchwrighthq/referrals';
 import { eq } from 'drizzle-orm';
 import { PARTNERS } from '../../src/index.mts';
 import { builderTables, landingTables, partners, type PartnerRow } from '../../src/schema.mts';
+import { landingAccessTables } from '../../src/schema/landing-access.mts';
 import { type BuilderService, PARTNER_BUILDER } from '../../src/services/builder.mts';
 import {
   BUILDER_ASSETS,
@@ -178,7 +179,7 @@ export async function builderApp(opts: BuilderTestOptions = {}): Promise<Builder
   });
   const t = await partnersApp({ ...(opts.clock !== undefined ? { clock: opts.clock } : {}), providers: [product] });
   const known = new Set<unknown>(appTables);
-  await createTables(t.db, [...builderTables, ...(opts.landings === 'service' ? landingTables : [])].filter((table) => !known.has(table)));
+  await createTables(t.db, [...builderTables, ...landingAccessTables, ...(opts.landings === 'service' ? landingTables : [])].filter((table) => !known.has(table)));
   return {
     ...t,
     model,

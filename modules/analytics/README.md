@@ -114,6 +114,8 @@ outage gives a miss, never an error.
   `presence.slotMs`, at most `presence.maxTtlMs`). It returns false when the cache keeps nothing.
 - `presence.online(tenantId)` gives the actors whose last beat has not expired, with their meta.
   `presence.count(tenantId)` gives the number. `presence.leave(actor)` removes the actor at once.
+- `presence.slots(tenantId, since)` gives the actor ids of each roster slot from the slot of `since`
+  through the current slot, oldest first. `since` reaches back `presence.historyMs` at most.
 - `counters.incr(name, { tenantId?, by? })` adds to the window of each length in
   `counters.windows` (`minute`, `hour`, `day`, in UTC). `counters.get(name, window)` and
   `counters.series(name, window, size)` read them. The cache keeps `counters.keep` windows.
@@ -469,6 +471,7 @@ Section `analytics`:
 | `cache` | default driver | The cache driver for presence, counters and pixel dedupe. An unknown name fails boot with key `analytics.cache`. |
 | `presence.slotMs` | `60000` | The length of one roster slot. |
 | `presence.maxTtlMs` | `300000` | The longest beat TTL. |
+| `presence.historyMs` | `1800000` | How far back `presence.slots` reads, and how long the cache keeps a roster slot. |
 | `counters.windows` | `['minute','hour','day']` | The windows of `counters.incr`. |
 | `counters.keep` | `48` | The windows of each length that the cache keeps. |
 | `pixels.default` | `fake` | The driver of `AD_PIXELS.driver()`. |

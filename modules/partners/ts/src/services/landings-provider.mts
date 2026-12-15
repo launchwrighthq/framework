@@ -21,7 +21,9 @@ import type { FileReader } from './landings-zip.mts';
 import { PARTNER_KIND } from './partners.mts';
 import { PARTNER_REQUEST_KINDS, PARTNER_REQUEST_QUEUE } from './payouts-setup.mts';
 import { PlacementService } from './placements.mts';
-import { CONTENT_TARGETS, OFFER_KINDS } from './registries-tokens.mts';
+import { LANDING_FUNNEL } from './funnels.mts';
+import { OfferService } from './offers.mts';
+import { CONTENT_TARGETS, FUNNELS, OFFER_KINDS, PARTNER_OFFERS } from './registries-tokens.mts';
 import { genericTemplate } from './templates-generic.mts';
 import { ASSET_SOURCES, type AssetSource, LANDING_TEMPLATES, type LandingTemplate } from './templates.mts';
 
@@ -54,10 +56,14 @@ function bindRegistries(app: App): void {
   if (!app.has(ASSET_SOURCES)) app.instance(ASSET_SOURCES, new NamedRegistry<AssetSource>('asset_source', 'partners'));
 }
 
-/** Binds the registries and the services, registers `landings.write` and adds the `partners.landing` kind. */
+/**
+ * Binds the registries and the services, registers `landings.write`, adds the `partners.landing`
+ * kind and the `landing` funnel of the dashboard. It runs after the growth part binds `FUNNELS`.
+ */
 export function registerLandings(app: App): void {
   app.get(PERMISSIONS).register(landingsPermissions);
   bindRegistries(app);
+  if (app.get(FUNNELS).find(LANDING_FUNNEL.name) === undefined) app.get(FUNNELS).register(LANDING_FUNNEL);
   app.singleton(
     PARTNER_LANDINGS,
     (c) => new LandingService(c.get(DB), { templates: c.get(LANDING_TEMPLATES), sources: c.get(ASSET_SOURCES), queue: () => c.get(PARTNER_REQUEST_QUEUE), audit: () => c.get(AUDIT), stamp: stamper(c), clock: c.get(CLOCK) }),
@@ -65,6 +71,8 @@ export function registerLandings(app: App): void {
   app.singleton(PARTNER_PLACEMENTS, (c) => new PlacementService(c.get(DB), { landings: c.get(PARTNER_LANDINGS), audit: () => c.get(AUDIT), stamp: stamper(c), clock: c.get(CLOCK) }));
   app.singleton(LANDING_EVENTS, (c) => new LandingEventService(c.get(DB), { clock: c.get(CLOCK) }));
   app.singleton(LANDING_HOLDS, (c) => new LandingHoldService(c.get(DB), { events: c.get(LANDING_EVENTS), clock: c.get(CLOCK) }));
+  // The offers read the landing holds on the clock of the app, so the growth binding of the offers is replaced here.
+  app.singleton(PARTNER_OFFERS, (c) => new OfferService(c.get(DB), { offers: c.get(OFFER_KINDS), holds: () => c.get(LANDING_HOLDS), clock: c.get(CLOCK) }));
   app.singleton(
     LANDING_PAGES,
     (c) =>

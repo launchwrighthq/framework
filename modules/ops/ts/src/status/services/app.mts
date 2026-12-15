@@ -5,10 +5,11 @@ import type { ProbeFloors } from '../../services/levels.mts';
 import type { StatusMonitor, StatusResult } from '../../services/monitor.mts';
 import type { OpsStatusConfig } from '../config.mts';
 import type { RouteResult, StatusEvent, StatusEventSink } from './event.mts';
-import { type BoardRow, boardMark, renderStatus } from './message.mts';
+import { type BoardRow, type BoardTarget, boardMark, renderStatus } from './message.mts';
 import { nextState, type ProbeState, probeEvents, storedState } from './states.mts';
 import type { StatusRecord, StatusStore } from './store.mts';
 import { type BotApiOptions, isMessageGone, isNotModified, TelegramBotApi } from './telegram.mts';
+import type { StatusTargetStore } from './uptime-store.mts';
 
 export interface StatusAppDeps {
   config: OpsStatusConfig;
@@ -16,6 +17,8 @@ export interface StatusAppDeps {
   /** Where the probe events go. The provider passes OPS_STATUS_ROUTER; a test passes a fake. */
   router: StatusEventSink;
   store: StatusStore;
+  /** The uptime target rows of the Worker batches. Without it, the board has no uptime line. */
+  targets?: Pick<StatusTargetStore, 'seenSince'>;
   /** Reads the bot token from the secrets store at each run, so a rotated token needs no restart. */
   token: () => Promise<string>;
   log: Logger;
@@ -42,6 +45,8 @@ export interface StatusRun {
 export const RUN_CLAIM = 'claim.run';
 /** A run that stops without a release frees its claim after this time. */
 export const RUN_CLAIM_MS = 600_000;
+/** The board shows an uptime target whose last Worker batch is newer than this, so a target that left the Worker list drops off. */
+export const TARGET_SEEN_MS = 86_400_000;
 
 const BUSY: StatusRun = { action: 'busy', messageId: null, results: [], events: [], routed: [] };
 
@@ -72,7 +77,8 @@ export class StatusApp {
   async board(chatId: string | number): Promise<number> {
     const { config: cfg, store } = this.deps;
     const states = this.statesOf(await store.load(cfg.chatId));
-    return (await this.api()).sendMessage(String(chatId), renderStatus(cfg.title, this.rows(states), this.now()));
+    const now = this.now();
+    return (await this.api()).sendMessage(String(chatId), renderStatus(cfg.title, this.rows(states), now, await this.uptime(now)));
   }
 
   private async claimed(sweep: boolean): Promise<StatusRun> {
@@ -111,7 +117,7 @@ export class StatusApp {
       next[r.supplier] = state;
     }
 
-    const { messageId, action } = await this.publish(before.messageId, renderStatus(cfg.title, this.rows(next), now));
+    const { messageId, action } = await this.publish(before.messageId, renderStatus(cfg.title, this.rows(next), now, await this.uptime(now)));
     const { routed, saved, failure } = await this.route(events, prev, next);
     const claims = Object.fromEntries(Object.entries(before.alerts).filter(([k]) => k.startsWith('claim.')));
     await store.save({ chatId: cfg.chatId, messageId, states: saved, alerts: claims });
@@ -173,6 +179,12 @@ export class StatusApp {
 
   private async api(): Promise<TelegramBotApi> {
     return new TelegramBotApi(await this.deps.token(), { ...this.deps.api, maxRetryWaitMs: this.deps.config.maxRetryWaitMs });
+  }
+
+  /** The uptime targets on the board: the rows that a Worker batch reached in the last `TARGET_SEEN_MS`. */
+  private async uptime(now: Date): Promise<BoardTarget[]> {
+    const rows = (await this.deps.targets?.seenSince(new Date(now.getTime() - TARGET_SEEN_MS))) ?? [];
+    return rows.map((r) => ({ name: r.name, state: r.state }));
   }
 
   /** The probes on the board: `opsStatus.suppliers`, else every configured probe. */

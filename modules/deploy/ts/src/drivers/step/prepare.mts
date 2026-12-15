@@ -8,6 +8,8 @@ export const prepareStepConfig = z.strictObject({
   registry: z.string().min(1).default('ghcr.io'),
   /** Logs each node in to the registry with `GHCR_USER` and `GHCR_READ_TOKEN`. False for public images. */
   login: z.boolean().default(true),
+  /** Installs the pinned Docker on a node that lacks it. False for a node that keeps Docker itself: the step then only logs in. */
+  install: z.boolean().default(true),
 });
 
 /**
@@ -63,6 +65,7 @@ interface NodeWork {
  * The `prepare` step. For each target with the `prepare` capability, in the environment order, the
  * plan checks each fixed node: the pinned Docker and the target folder, and the registry login for
  * pulls. The apply installs Docker where it is missing and logs the node in with the read token.
+ * With `install` false, it leaves Docker to the node and only logs in.
  */
 export class PrepareStep extends BaseDriver implements DeployStep {
   private readonly cfg: z.infer<typeof prepareStepConfig>;
@@ -97,9 +100,10 @@ export class PrepareStep extends BaseDriver implements DeployStep {
         continue;
       }
       for (const node of found.nodes) {
-        const install = !(await found.driver.nodeReady(node));
+        const install = this.cfg.install && !(await found.driver.nodeReady(node));
         const login = this.cfg.login && (await found.driver.registryLogin(node, this.loginOf(ctx), true)) === 'login';
-        ctx.log(`${target}/${node}: ${install ? 'install Docker' : 'Docker ready'}, ${login ? `log in to ${this.cfg.registry}` : 'login current'}`);
+        const docker = install ? 'install Docker' : this.cfg.install ? 'Docker ready' : 'Docker left to the node';
+        ctx.log(`${target}/${node}: ${docker}, ${login ? `log in to ${this.cfg.registry}` : 'login current'}`);
         this.work.push({ target, node, driver: found.driver, install, login });
       }
     }

@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
-// The bot page in jsdom: the readers and link figures, the bot links, the chat preview, the
-// BotFather checklist, a new bot link, and Edit as a bot_update request.
+// The bot page in jsdom: the readers and link figures, the users per day, the bot links, the chat
+// preview, the BotFather checklist, a new bot link, and Edit as a bot_update request.
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type Answers, mountPartner } from '../../../support/console.tsx';
@@ -27,6 +27,16 @@ describe('Bot page', () => {
     expect(within(links).getByText('Default')).toBeTruthy();
     expect(within(links).getByText('https://t.me/midnightfiles_bot?start=c9')).toBeTruthy();
     expect(within(screen.getByRole('region', { name: 'Bot preview' })).getByText('Listen now')).toBeTruthy();
+  });
+
+  it('draws the users per day and counts the paying and played-first people', async () => {
+    mountPartner(URL, ALL_LEAVES, ANSWERS, BOTS_ON);
+    expect(await screen.findByRole('img', { name: 'Users of the bot per UTC day' })).toBeTruthy();
+    const figures = screen.getByRole('group', { name: 'Bot figures' });
+    expect(within(figures).getByText('Paying')).toBeTruthy();
+    expect(within(figures).getByText(String(BOT_PAGE.paying))).toBeTruthy();
+    expect(within(figures).getByText('Played first')).toBeTruthy();
+    expect(within(figures).getByText(String(BOT_PAGE.playedFirst))).toBeTruthy();
   });
 
   it('lists each BotFather row with its state', async () => {

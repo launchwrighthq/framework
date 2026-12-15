@@ -1,7 +1,8 @@
 // The placements of landing links: one address, its doors, the delay of its offer, its language and
 // the variants that it shows with their weights. A link of kind `landing` has one placement. The
 // variant of a visitor comes from a stable hash of the placement and the visitor, so a visitor sees
-// one variant on every visit and on every replica.
+// one variant on every visit and on every replica. A door that a write names is one of the doors
+// of the landing access of the partner.
 import { createHash, randomBytes } from 'node:crypto';
 import type { AuditLog } from '@launchwrighthq/audit';
 import type { Db } from '@launchwrighthq/db';
@@ -9,6 +10,7 @@ import { type Actor, type Clock, systemClock } from '@launchwrighthq/kernel';
 import { and, asc, count, eq, inArray } from 'drizzle-orm';
 import { type LandingDoor, type LandingPlacementRow, type LandingRow, landingPlacements, landingPlacementVariants, landings, type LinkRow, type PartnerRow } from '../schema.mts';
 import { partnerError } from './errors.mts';
+import { landingAccessOf, refuseDoor } from './landing-access.mts';
 import type { LandingService } from './landings.mts';
 
 /** The most variants of one placement. */
@@ -168,6 +170,9 @@ export class PlacementService {
       const door = fields.door ?? before?.door ?? 'web';
       const second = fields.secondaryDoor === undefined ? (before?.secondaryDoor ?? null) : fields.secondaryDoor;
       if (second === door) refuse('same_door', 'The second button opens another door.');
+      const access = await landingAccessOf(tx, partner.id);
+      if (before === undefined || fields.door !== undefined) refuseDoor(access, door as LandingDoor);
+      if (fields.secondaryDoor !== undefined) refuseDoor(access, second as LandingDoor | null);
       const set = { ...fields, door, secondaryDoor: second, ...(subject !== undefined ? { subject } : {}), updatedAt: this.now() };
       const row =
         before === undefined

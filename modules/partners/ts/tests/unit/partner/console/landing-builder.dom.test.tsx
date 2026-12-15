@@ -21,6 +21,7 @@ function answers(build: BuildView): Answers {
     'GET /landings/builder': BUILDER_ON,
     [`GET /landings/${CARD.id}`]: { ...CARD, previews: [] },
     'GET /landings/builds': { rows: [{ id: build.id, landingId: CARD.id, generation: 1, subject: CARD.subject, template: 'generic', step: build.step, state: 'draft', createdAt: build.createdAt }] },
+    [`GET /landings/${CARD.id}/generations`]: { rows: [{ generation: 1, state: 'draft', buildId: build.id, step: build.step, createdAt: build.createdAt }] },
     'POST /landings/builds': build,
     [`GET ${path}`]: build,
     [`PATCH ${path}`]: build,
@@ -87,6 +88,14 @@ describe('LandingBuilder', () => {
     await waitFor(() => expect(call(calls, 'PATCH', `/landings/builds/${build.id}`)?.body).toEqual({ hooks: { a: 1 } }));
     fireEvent.click(screen.getByRole('button', { name: 'Translate' }));
     await waitFor(() => expect(call(calls, 'POST', `/landings/builds/${build.id}/runs`)?.body).toMatchObject({ kind: 'translate', face: 'a', locales: ['de'] }));
+  });
+
+  it('shows the still of a cut moment from the file route of the build', async () => {
+    const file = '0190f0f0-0000-7000-8000-0000000cc001';
+    const build = makeBuild({ step: 'cuts', files: [{ id: file, moment: 'm2', role: 'still', locale: '', key: 'landings/cold-case/m2.jpg', contentType: 'image/jpeg' }] });
+    await openBuild(build);
+    const still = (await screen.findByRole('img', { name: 'Still of Part 1, 18:30' })) as HTMLImageElement;
+    expect(still.getAttribute('src')).toMatch(new RegExp(`/landings/builds/${build.id}/files/${file}$`));
   });
 
   it('draws the page preview from the words of the build', async () => {

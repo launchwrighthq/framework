@@ -26,6 +26,7 @@ function answer(status: number, body: unknown): FetchFn {
 afterEach(() => {
   resetPlatform();
   document.body.replaceChildren();
+  history.replaceState(null, '', '/');
 });
 
 describe('createTelegramSession', () => {
@@ -85,6 +86,15 @@ describe('startMiniApp', () => {
     expect(web.expand).toHaveBeenCalled();
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
     expect(await app.session.start()).toMatchObject({ status: 'ready' });
+  });
+
+  it('posts the bot id of the page query with initData', async () => {
+    history.replaceState(null, '', '/?bot=7001&startapp=p1');
+    const fetch = answer(200, { ok: true });
+    const app = startMiniApp({ webApp: fakeWebApp({ initData: fresh }), fetch, now: () => NOW });
+    await app.session.start();
+    const [, init] = vi.mocked(fetch).mock.calls[0] ?? [];
+    expect(JSON.parse(String(init?.body))).toEqual({ initData: fresh, bot: '7001' });
   });
 
   it('outside Telegram gives the web platform and the missing state', async () => {

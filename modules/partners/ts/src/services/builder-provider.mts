@@ -1,12 +1,15 @@
 // The wiring of the landing builder. `registerBuilder` binds the run service, the builder, the copy
-// rules and the ports that the landings give. `bootBuilder` binds the model and the prices of `llm`
-// and the cuts of `renderer` when those modules are installed. A port bound before stays.
+// rules and the ports that the landings give, with the limits of config `partners.landings.builder`.
+// `bootBuilder` binds the model and the prices of `llm` and the cuts of `renderer` when those
+// modules are installed, and adds the sweep of the runs whose worker went silent: a task of
+// `INTERVALS` under its leader lock, so one replica runs it. A port bound before stays.
 import { AUDIT } from '@launchwrighthq/audit';
 import { CACHE } from '@launchwrighthq/cache';
 import { stampTwinScope } from '@launchwrighthq/console';
 import { DB } from '@launchwrighthq/db';
 import { type App, CLOCK, CONFIG, type Container, optionalPeer, type Token } from '@launchwrighthq/kernel';
-import { QUEUE } from '@launchwrighthq/queue';
+import { INTERVALS, QUEUE } from '@launchwrighthq/queue';
+import { type LandingsBuilderConfig, landingsConfig } from './landings-config.mts';
 import { NamedRegistry } from '@launchwrighthq/referrals';
 import { builderDispatch } from '../jobs/builder.job.mts';
 import { BuilderService, PARTNER_BUILDER } from './builder.mts';
@@ -50,6 +53,15 @@ interface LlmPeer {
 
 const optional = <T,>(app: Container, t: Token<T>): T | undefined => (app.has(t) ? app.get(t) : undefined);
 
+/** The name of the sweep task and of its leader lock. */
+export const BUILDER_SWEEP_TASK = 'partners.builder.sweep';
+
+/** Config `partners.landings.builder`, with its defaults when the section names none. */
+export function builderConfigOf(app: Container): LandingsBuilderConfig {
+  const section = app.get(CONFIG).section<{ landings?: unknown }>('partners');
+  return landingsConfig.parse(section.landings ?? {}).builder;
+}
+
 /** The landings service as the port of the builder: create, find and publish in the transaction of the builder. */
 export function landingsPort(service: LandingService): BuilderLandings {
   return {
@@ -88,7 +100,8 @@ function assetsOf(app: Container): BuilderAssetSource | undefined {
  * provider bound `BUILDER_TEMPLATES` or `BUILDER_ASSETS`.
  */
 export function registerBuilder(app: App, opts: { options?: Partial<BuilderOptions>; landings?: (c: Container) => LandingService } = {}): void {
-  const options = { ...BUILDER_DEFAULTS, ...opts.options };
+  const configured = builderConfigOf(app);
+  const options: BuilderOptions = { ...BUILDER_DEFAULTS, runsPerGeneration: configured.runsPerGeneration, generationsPerDay: configured.generationsPerDay, locales: configured.locales, ...opts.options };
   if (!app.has(BUILDER_COPY_RULES)) app.instance(BUILDER_COPY_RULES, new NamedRegistry<CopyRule>('copy rule', 'partners'));
   const landings = opts.landings;
   if (landings !== undefined && !app.has(BUILDER_LANDINGS)) app.singleton(BUILDER_LANDINGS, (c) => landingsPort(landings(c)));
@@ -137,8 +150,14 @@ function llmPrice(app: App, llm: LlmPeer, book: PriceSource | undefined): Builde
   };
 }
 
-/** Binds the model and the prices of `llm` and the cuts of `renderer`, when the modules are installed and bound. */
+/**
+ * Binds the model and the prices of `llm` and the cuts of `renderer`, when the modules are
+ * installed and bound, and adds the sweep of the silent runs.
+ */
 export async function bootBuilder(app: App): Promise<void> {
+  app.get(INTERVALS).every(BUILDER_SWEEP_TASK, builderConfigOf(app).sweepEveryMs, async () => {
+    await app.get(PARTNER_BUILDER_RUNS).sweep();
+  });
   const llm = await optionalPeer<LlmPeer>(LLM_PEER, () => import(/* @vite-ignore */ LLM_PEER));
   if (llm !== undefined && app.has(llm.LLM)) {
     if (!app.has(BUILDER_MODEL)) app.instance(BUILDER_MODEL, app.get(llm.LLM));

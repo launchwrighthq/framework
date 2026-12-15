@@ -1,11 +1,13 @@
 // The twin routes of the landing builder, mounted on their own route table for the member and the operator.
+import { randomUUID } from 'node:crypto';
 import { twinRoutes } from '@launchwrighthq/console';
 import { buildHonoApp } from '@launchwrighthq/http';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PARTNER_SIGN_IN } from '../../../src/index.mts';
 import { mountBuilderTwins } from '../../../src/http/builder.mts';
-import { type PartnerRow, partners } from '../../../src/schema.mts';
+import { landingFiles, type PartnerRow, partners } from '../../../src/schema.mts';
+import { LANDING_FILES } from '../../../src/services/landings-provider.mts';
 import { PARTNER_KIND } from '../../../src/services/partners.mts';
 import { type Jar, PARTNER_HOST, tokenOf } from '../../support/app.mts';
 import { type BuilderApp, builderApp, CLIP_CARD, runQueued, SUBJECT, TENANT } from '../../support/builder.mts';
@@ -53,6 +55,32 @@ describe('GET /v1/partner-console/landings/builder', () => {
   it('gives the generations of the day and the templates', async () => {
     const body = await (await kind('/landings/builder')).json();
     expect(body).toMatchObject({ on: true, reason: null, generations: { used: 0, total: 5 }, templates: [{ name: CLIP_CARD.name, label: CLIP_CARD.label }] });
+  });
+});
+
+describe('GET /v1/partner-console/landings/builds/:id/files/:file', () => {
+  it('answers the bytes of a file of the build and 404 for a file of no build', async () => {
+    const build = (await (await kind('/landings/builds', { subject: SUBJECT, template: CLIP_CARD.name })).json()) as { id: string };
+    const still = new Uint8Array([137, 80, 78, 71]);
+    t.app.instance(LANDING_FILES, async (key) => (key === 'cuts/m1.png' ? still : null));
+    const [row] = await t.db.insert(landingFiles).values({ tenantId: TENANT, buildId: build.id, runId: randomUUID(), moment: 'm1', role: 'still', key: 'cuts/m1.png', contentType: 'image/png' }).returning();
+    const listed = await (await kind(`/landings/builds/${build.id}`)).json();
+    expect(listed.files).toEqual([{ id: row?.id, moment: 'm1', role: 'still', locale: '', key: 'cuts/m1.png', contentType: 'image/png' }]);
+    const res = await kind(`/landings/builds/${build.id}/files/${row?.id}`);
+    expect([res.status, res.headers.get('content-type'), [...new Uint8Array(await res.arrayBuffer())]]).toEqual([200, 'image/png', [...still]]);
+    expect((await kind(`/landings/builds/${build.id}/files/${randomUUID()}`)).status).toBe(404);
+  });
+});
+
+describe('POST /v1/console/partners/:slug/landings/builds', () => {
+  it('lets an operator with landings.write start a build and refuses one with partners.write alone', async () => {
+    const writer = await t.signUp('writer');
+    await t.grant(writer.userId, ['partners.read', 'partners.write']);
+    const lander = await t.signUp('lander');
+    await t.grant(lander.userId, ['partners.read', 'landings.write']);
+    const start = (token: string) => send(`/v1/console/partners/${partner.slug}/landings/builds`, { token, host: 'app.example.com', json: { subject: SUBJECT, template: CLIP_CARD.name } });
+    expect((await start(writer.token)).status).toBe(403);
+    expect((await start(lander.token)).status).toBe(200);
   });
 });
 

@@ -1,11 +1,14 @@
 /** @jsxImportSource react */
 // The widgets of the partner Overview with their leaves, their switch and their first size, and
 // the layout that a person who never saved one sees. A product adds widgets: it wraps `ConsoleApp`
-// in `<PartnerWidgetsContext.Provider value={[...]}>`.
+// in `<PartnerWidgetsContext.Provider value={[...]}>`, and `partnerWidgets` refuses an id that is
+// taken.
 import { defineWidget, type WidgetDef, type WidgetFilter, type WidgetInput } from '@launchwrighthq/console/react';
 import { createContext } from 'react';
+import { KeyedRegistry } from '../../services/registries-console.mts';
 import { CAMPAIGN_PLACEHOLDER, CampaignsWidget, CampaignWidget, campaignFilter } from './campaign-widgets.tsx';
 import { FIRST_RANGE, PARTNER_RANGES } from './figures.tsx';
+import { REALTIME_WIDGETS } from './realtime-widgets.tsx';
 import {
   ByLinkWidget,
   CHART_PLACEHOLDER,
@@ -38,7 +41,7 @@ export interface PartnerWidget {
   pickFirst?: boolean;
 }
 
-/** The widgets of the product, after the framework widgets. A later widget with the same id wins. */
+/** The widgets of the product, after the framework widgets. A widget with the id of another one throws `partners.widget.duplicate`. */
 export const PartnerWidgetsContext = createContext<readonly PartnerWidget[]>([]);
 
 /** The most widgets on one board. */
@@ -63,7 +66,7 @@ export const PARTNER_WIDGETS: readonly PartnerWidget[] = [
   ),
   partnerWidget({ id: 'partner.by-link', title: 'By link', hint: 'One row per link.', placeholder: LIST_PLACEHOLDER, component: ByLinkWidget }, { leaves: ['overview.read'], size: 2 }),
   partnerWidget(
-    { id: 'partner.payment-totals', title: 'Payment totals', hint: 'Net revenue, payments, renewals and paying users.', placeholder: TILES_PLACEHOLDER, component: PaymentTotalsWidget },
+    { id: 'partner.payment-totals', title: 'Payment totals', hint: 'Net revenue, refunded, payments, renewals and paying users.', placeholder: TILES_PLACEHOLDER, component: PaymentTotalsWidget },
     { leaves: ['payments.read'], feature: 'payments', size: 4 },
   ),
   partnerWidget({ id: 'partner.link', title: 'Link', hint: 'The counters and the funnel of one link.', placeholder: TILES_PLACEHOLDER, component: LinkWidget }, { leaves: ['links.read'], size: 2, repeatable: true }),
@@ -79,7 +82,14 @@ export const PARTNER_WIDGETS: readonly PartnerWidget[] = [
     repeatable: true,
     pickFirst: true,
   },
+  ...REALTIME_WIDGETS,
 ];
+
+/** The framework widgets, then the widgets of the product. An id that two widgets share throws `partners.widget.duplicate`. */
+export const partnerWidgets = (product: readonly PartnerWidget[]): PartnerWidget[] =>
+  new KeyedRegistry<PartnerWidget>('widget', (w) => w.def.id)
+    .register(...PARTNER_WIDGETS, ...product)
+    .list();
 
 /** The layout of a person who never saved one. */
 export const DEFAULT_LAYOUT: readonly string[] = ['partner.payouts', 'partner.tiles', 'partner.conversion', 'partner.daily', 'partner.users-daily', 'partner.payments', 'partner.geo', 'partner.by-link'];

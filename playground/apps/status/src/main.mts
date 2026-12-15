@@ -1,7 +1,7 @@
 // The status app: the status submodule of `ops` in a process of its own, so a crash of another
 // app does not stop the alerts about it. It serves GET /health and the inbound routes of the Worker
-// and Alertmanager, runs the board and the status bot, and loads the probe and source files of
-// src/status/ at boot.
+// and Alertmanager, runs the board and the status bot in its queue worker, and loads the probe and
+// source files of src/status/ at boot.
 import { fileURLToPath } from 'node:url';
 import { cacheProvider } from '@launchwrighthq/cache';
 import { dbProvider } from '@launchwrighthq/db';
@@ -10,15 +10,8 @@ import { i18nProvider } from '@launchwrighthq/i18n/server';
 import { type App, createApp, type Logger, parseProjectConfig, projectSections, type Provider } from '@launchwrighthq/kernel';
 import { observeProvider } from '@launchwrighthq/observe';
 import { opsProvider } from '@launchwrighthq/ops';
-import {
-  loadStatusAdapters,
-  opsStatusAdaptersProvider,
-  opsStatusBotProvider,
-  opsStatusProvider,
-  opsStatusSinkProvider,
-  statusRoutes,
-} from '@launchwrighthq/ops/status';
-import { queueProvider } from '@launchwrighthq/queue';
+import { loadStatusAdapters, opsStatusAdaptersProvider, opsStatusBotProvider, opsStatusProvider, opsStatusSinkProvider } from '@launchwrighthq/ops/status';
+import { QUEUE, queueProvider, type Worker } from '@launchwrighthq/queue';
 import { rbacProvider } from '@launchwrighthq/rbac';
 import { secretsProvider } from '@launchwrighthq/secrets';
 import { telegramProvider } from '@launchwrighthq/telegram';
@@ -69,8 +62,33 @@ export async function createStatusApp(opts: StatusAppOptions = {}): Promise<App>
   });
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const app = await createStatusApp();
+export interface StartStatusAppOptions extends StatusAppOptions {
+  /** SIGTERM and SIGINT stop the app (default true). A test that stops the app itself passes false. */
+  signals?: boolean;
+}
+
+/** The booted status app, its HTTP server and its queue worker. */
+export interface StatusServer {
+  app: App;
+  server: ReturnType<typeof entries.node>;
+  worker: Worker;
+}
+
+/**
+ * Boots the status app, starts its queue worker and serves it on `port`. The worker runs the
+ * schedules (the board, the Worker and Watchdog checks, retention, the mail pull) and the job
+ * `ops.status.event`. The status provider adds the inbound routes, and a drain stops the worker.
+ */
+export async function startStatusApp(port: number, opts: StartStatusAppOptions = {}): Promise<StatusServer> {
+  const app = await createStatusApp(opts);
   await app.boot();
-  entries.node(buildHonoApp(app, [statusRoutes]), Number(process.env['PORT'] ?? 3000), { app });
+  const hono = buildHonoApp(app, []);
+  const worker = app.get(QUEUE).worker();
+  worker.start();
+  app.lifecycle.onDrain('queue.worker', () => worker.stop());
+  return { app, worker, server: entries.node(hono, port, { app, signals: opts.signals ?? true }) };
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  await startStatusApp(Number(process.env['PORT'] ?? 3000));
 }

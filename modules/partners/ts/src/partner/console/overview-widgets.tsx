@@ -213,7 +213,7 @@ export function PaymentTotalsWidget({ range }: WidgetProps): ReactNode {
   const { client } = useConsole();
   const scope = usePartnerScope();
   const query = { range: partnerRange(range), page: 1, pageSize: 1 };
-  const read = usePoll((signal) => client.get<{ tiles: { payments: number; payingUsers: number; renewals: number; amountMinor: number; currency: string } }>(scope.path('/payments'), query, signal), 60_000, {
+  const read = usePoll((signal) => client.get<{ tiles: { payments: number; payingUsers: number; renewals: number; amountMinor: number; refundedMinor: number; currency: string } }>(scope.path('/payments'), query, signal), 60_000, {
     key: JSON.stringify(query),
   });
   const data = useWidgetData(read);
@@ -222,6 +222,7 @@ export function PaymentTotalsWidget({ range }: WidgetProps): ReactNode {
   return (
     <div className="lw-partners-tiles" role="group" aria-label="Payment totals">
       <Tile label="Net revenue" value={money(t.amountMinor, t.currency)} />
+      <Tile label="Refunded" value={money(t.refundedMinor, t.currency)} />
       <Tile label="Payments" value={count(t.payments)} />
       <Tile label="Renewals" value={count(t.renewals)} />
       <Tile label="Paying users" value={count(t.payingUsers)} />

@@ -1,10 +1,14 @@
 // The Bots tab through its twin routes: a request, the review on the operator queue, the creation
 // by the managed bot manager, an edit of a live bot, a delete, and the bot page.
+import { APPROVAL_NOTICES, type RequestNotice } from '@launchwrighthq/approvals';
 import { auditLog } from '@launchwrighthq/audit';
+import { OUTBOX } from '@launchwrighthq/queue';
 import { and, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { botLinks, facts, links, type PartnerRow, partnerBots } from '../../../src/schema.mts';
+import { PARTNER_BRAND_ARTS } from '../../../src/services/bots-arts.mts';
 import { PARTNER_BOTS } from '../../../src/services/bots-setup.mts';
+import { PARTNER_FACTS } from '../../../src/services/registries-tokens.mts';
 import { BOTS_MAX } from '../../../src/services/bots-rules.mts';
 import { type BotsApp, botsApp, face, PARTNER_HOST, SYSTEM } from '../../support/bots.mts';
 
@@ -63,6 +67,17 @@ describe('POST /v1/partner-console/bots', () => {
     expect(detail.detail).toMatchObject({ bot: { id: bot.id, state: 'requested' }, lease: null, pooledMatch: null });
   });
 
+  it('sends the staff notice of the new request to each holder of the bots leaf', async () => {
+    const notices: RequestNotice[] = [];
+    t.app.get(APPROVAL_NOTICES).use({ name: 'notify', send: async (n) => (notices.push(n), true) });
+    const bot = await (await kind('/bots', { json: face() })).json();
+    // The outbox relay runs the handler of `approvals.request_created` after the commit.
+    await t.app.get(OUTBOX).relay();
+    const queue = await (await op('/partner-requests?kind=partners.bot')).json();
+    expect(notices.map((n) => [n.requestId, n.kind, n.orgId])).toEqual([[bot.requestId, 'partners.bot', partner.id]]);
+    expect(queue.rows[0].id).toBe(bot.requestId);
+  });
+
   it('refuses a request past the bot cap of the partner', async () => {
     for (let i = 0; i < BOTS_MAX; i += 1) expect((await kind('/bots', { json: face(`Bot number ${i}`, `bot_number_${i}_bot`) })).status).toBe(200);
     const res = await kind('/bots', { json: face('One more', 'one_more_bot') });
@@ -104,6 +119,19 @@ describe('the bot request on the operator queue', () => {
     const refiled = await (await kind(`/bots/${id}`, { method: 'PATCH', json: { id, ...face('Night Tales', 'night_tales_bot') } })).json();
     expect(refiled).toMatchObject({ state: 'requested', name: 'Night Tales', suggestedUsername: 'night_tales_bot' });
     expect(refiled.requestId).toEqual(expect.any(String));
+  });
+
+  it('keeps the approved request open until the activation of the bot closes it', async () => {
+    const id = await approved();
+    const open = await (await op('/partner-requests?kind=partners.bot')).json();
+    expect(open.rows.map((r: { state: string }) => r.state)).toEqual(['pending']);
+    const again = await op(`/partner-requests/${open.rows[0].id}/approve`, { json: {} });
+    expect([again.status, (await again.json()).error.code]).toEqual([409, 'approvals.held.conflict']);
+    expect((await (await kind(`/bots/${id}?range=all`)).json()).bot.requestId).toBeNull();
+    await op(`/partner-bots/${id}/creating`, { json: {} });
+    await t.manager.created(OPERATOR_TG, BOT);
+    const all = await (await op('/partner-requests?state=all&kind=partners.bot')).json();
+    expect(all.rows.map((r: { state: string }) => r.state)).toEqual(['approved']);
   });
 
   it('withdraws the open request when the partner deletes a requested bot', async () => {
@@ -182,6 +210,17 @@ describe('GET /v1/partner-console/bots/:id', () => {
     expect(started.map((f) => f.linkId).sort()).toEqual([link?.id, page.bot.link.id].sort());
   });
 
+  it('gives the users per day and the paying and played-first people of the bot links', async () => {
+    const id = await live();
+    const linkId = (await t.db.select().from(partnerBots).where(eq(partnerBots.id, id)))[0]?.linkId as string;
+    const reader = (await t.signUp('reader')).userId;
+    const facts = t.app.get(PARTNER_FACTS);
+    for (const kind of ['user.registered', 'user.paid_first', 'content.started_first']) await facts.record({ tenantId: partner.tenantId, partnerId: partner.id, userId: reader, kind, subject: '', linkId, payload: {}, at: t.clock.date() });
+    const page = await (await kind(`/bots/${id}?range=all`)).json();
+    expect(page.usersPerDay).toEqual([{ day: t.clock.date().toISOString().slice(0, 10), new: 1, returning: 0 }]);
+    expect([page.paying, page.playedFirst]).toEqual([1, 1]);
+  });
+
   it('shows the checklist, or an empty list when Telegram does not answer', async () => {
     const id = await live();
     expect((await (await kind(`/bots/${id}/checklist`)).json()).answered).toBe(true);
@@ -207,6 +246,18 @@ describe('POST /v1/partner-console/bots/art', () => {
   it('refuses a video longer than 60 seconds', async () => {
     const res = await kind('/bots/art', { json: { media: 'video', contentType: 'video/mp4', bytes: 1000, seconds: 61 } });
     expect([res.status, (await res.json()).error.code]).toEqual([400, 'partners.bot.art_length']);
+  });
+});
+
+describe('GET /v1/partner-console/bots/brand-arts', () => {
+  it('lists the brand arts of the product and takes only a known key on a request', async () => {
+    const art = { key: 'night-sky', title: 'Night sky', imageUrl: 'https://cdn.example.com/night-sky.jpg' };
+    t.app.get(PARTNER_BRAND_ARTS).register(art);
+    expect(await (await kind('/bots/brand-arts')).json()).toEqual({ rows: [art] });
+    const unknown = await kind('/bots', { json: { ...face(), art: { kind: 'brand', key: 'gone' } } });
+    expect([unknown.status, (await unknown.json()).error.code]).toEqual([400, 'partners.bot.art']);
+    const filed = await (await kind('/bots', { json: { ...face(), art: { kind: 'brand', key: art.key } } })).json();
+    expect(filed.art).toEqual({ kind: 'brand', key: art.key });
   });
 });
 

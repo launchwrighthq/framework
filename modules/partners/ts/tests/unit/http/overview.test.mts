@@ -1,12 +1,13 @@
 // The twin routes of the Overview: each part of `GET /overview` over the facts of one partner, the
-// bot and link narrowing, the payments switch, and the same body to the member and the operator.
+// narrowing to a link and to all the links of a bot, the payments switch, and the same body to the
+// member and the operator.
 import { twinRoutes } from '@launchwrighthq/console';
 import { buildHonoApp } from '@launchwrighthq/http';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mountOverviewTwins } from '../../../src/http/overview.mts';
 import { PARTNER_KIND, PARTNER_SIGN_IN, type PartnerRow } from '../../../src/index.mts';
-import { links, ledger, partners } from '../../../src/schema.mts';
+import { botLinks, ledger, partnerBots, partners } from '../../../src/schema.mts';
 import { PARTNER_FACTS } from '../../../src/services/registries-tokens.mts';
 import { type Jar, tokenOf } from '../../support/app.mts';
 import { APP_HOST, type GrowthApp, growthApp, PARTNER_HOST, TENANT } from '../../support/growth.mts';
@@ -41,6 +42,14 @@ const part = async (section: string, query = '&range=all', jar?: Jar) => {
   expect(res.status).toBe(200);
   return res.json();
 };
+
+/** A partner bot in `state` that owns `linkIds`. */
+async function bot(name: string, state: 'active' | 'deleted', linkIds: string[] = []): Promise<string> {
+  const [row] = await t.db.insert(partnerBots).values({ tenantId: TENANT, partnerId: partner.id, state, name, suggestedUsername: `${name.replace(/\W/g, '_').toLowerCase()}_bot`, createdBy: owner.userId, linkId: linkIds[0] ?? null }).returning({ id: partnerBots.id });
+  const id = row?.id as string;
+  for (const linkId of linkIds) await t.db.insert(botLinks).values({ tenantId: TENANT, botId: id, linkId });
+  return id;
+}
 
 /** One user who arrived through `link`, registered and paid 9.99 USD. */
 async function payingUser(link: { id: string; token: string }, subject: string): Promise<string> {
@@ -83,11 +92,11 @@ describe('GET /v1/partner-console/overview', () => {
     ]);
   });
 
-  it('gives the link funnel and the product funnel', async () => {
+  it('gives the link funnel, the landing funnel and the product funnel', async () => {
     const link = await t.link(partner, 'Spring');
     await payingUser(link, 'a');
     const body = await part('funnels');
-    expect(body.funnels.map((f: { name: string }) => f.name)).toEqual(['link', 'listening']);
+    expect(body.funnels.map((f: { name: string }) => f.name)).toEqual(['link', 'landing', 'listening']);
     expect(body.funnels[0].steps.slice(0, 2)).toEqual([
       { key: 'opened', label: 'Opened', people: 1 },
       { key: 'registered', label: 'Registered', people: 1 },
@@ -102,17 +111,31 @@ describe('GET /v1/partner-console/overview', () => {
     expect((await part('tiles', `&range=all&link=${a.id}`)).tiles.newUsers).toBe(1);
   });
 
-  it('answers 404 to a bot filter that names a link of another kind', async () => {
+  it('answers 404 to a bot filter that names no bot of the partner', async () => {
     const link = await t.link(partner, 'Spring');
     const res = await call(`/v1/partner-console/overview?section=tiles&bot=${link.id}`, { host: PARTNER_HOST, jar: await session(owner.userId) });
-    expect([res.status, (await res.json()).error.code]).toEqual([404, 'partners.link.unknown']);
+    expect([res.status, (await res.json()).error.code]).toEqual([404, 'partners.bot.unknown']);
   });
 
-  it('lists the bot links of the partner as the bot filter', async () => {
-    const link = await t.link(partner, 'Night bot');
-    await t.db.update(links).set({ kind: 'bot' }).where(eq(links.id, link.id));
+  it('lists the bots of the partner as the bot filter, without the deleted ones', async () => {
+    const live = await bot('Night bot', 'active');
+    await bot('Old bot', 'deleted');
     const res = await call('/v1/partner-console/overview/bots', { host: PARTNER_HOST, jar: await session(owner.userId) });
-    expect((await res.json()).rows).toEqual([{ id: link.id, name: 'Night bot' }]);
+    expect((await res.json()).rows).toEqual([{ id: live, name: 'Night bot', username: null }]);
+  });
+
+  it('narrows every part to all the links of the picked bot', async () => {
+    const one = await t.link(partner, 'Bot start');
+    const two = await t.link(partner, 'Bot post');
+    const other = await t.link(partner, 'Web');
+    const picked = await bot('Night bot', 'active', [one.id, two.id]);
+    await payingUser(one, 'a');
+    await payingUser(two, 'b');
+    await payingUser(other, 'c');
+    const query = `&range=all&bot=${picked}`;
+    expect((await part('tiles', query)).tiles).toEqual({ opens: 2, newUsers: 2, goalMet: 0, payingUsers: 2, payments: 2, revenueMinor: 1998 });
+    expect((await part('links', query)).links.map((l: { name: string }) => l.name).sort()).toEqual(['Bot post', 'Bot start']);
+    expect((await part('geo', query)).geo.reduce((n: number, g: { users: number }) => n + g.users, 0)).toBe(2);
   });
 
   it('hides payments from a partner while its payments switch is off', async () => {

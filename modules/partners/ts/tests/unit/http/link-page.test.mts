@@ -1,8 +1,10 @@
 // The twin route of the link page: the counters and the strip over the users who registered through
-// the link, the same body for the member and the operator, and the earned sum for `settlements.read` only.
+// the link, the same body for the member and the operator, the earned sum for `settlements.read`
+// only, and the bot of a bot link.
+import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PARTNER_SIGN_IN, type PartnerRow } from '../../../src/index.mts';
-import { facts, type LinkRow, ledger } from '../../../src/schema.mts';
+import { botLinks, facts, type LinkRow, ledger, links, partnerBots } from '../../../src/schema.mts';
 import { type Jar, tokenOf } from '../../support/app.mts';
 import { type GrowthApp, growthApp, PARTNER_HOST, TENANT } from '../../support/growth.mts';
 
@@ -56,6 +58,16 @@ describe('GET /v1/partner-console/links/:id/page', () => {
     expect(body.link).toMatchObject({ id: link.id, name: 'Spring', kind: 'direct' });
     expect(body.counters).toEqual({ newUsers: 2, returningUsers: 1, earnedMinor: 500 });
     expect(body.strip).toEqual({ landsOn: { label: 'Main page', title: null, position: null, telegram: false }, registered: 2, day0: 1, nextDay: 1, returned: 1 });
+  });
+
+  it('names the bot of a bot link, and no bot for a direct link', async () => {
+    const [bot] = await t.db.insert(partnerBots).values({ tenantId: TENANT, partnerId: partner.id, name: 'Night bot', suggestedUsername: 'night_bot', createdBy: owner.userId }).returning({ id: partnerBots.id });
+    await t.db.update(links).set({ kind: 'bot' }).where(eq(links.id, link.id));
+    await t.db.insert(botLinks).values({ tenantId: TENANT, linkId: link.id, botId: bot?.id as string });
+    const jar = await session(owner.userId);
+    expect((await (await t.call(`/v1/partner-console/links/${link.id}/page?range=all`, { host: PARTNER_HOST, jar })).json()).botId).toBe(bot?.id);
+    const direct = await t.link(partner, 'Plain');
+    expect((await (await t.call(`/v1/partner-console/links/${direct.id}/page?range=all`, { host: PARTNER_HOST, jar })).json()).botId).toBeNull();
   });
 
   it('gives the operator the body that the member gets', async () => {

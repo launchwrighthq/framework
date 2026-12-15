@@ -1,9 +1,10 @@
 // The twin route of the link page: `GET /links/:id/page?range` gives the link with its figures, the
-// counters of the page head and the link strip. The cards below the strip read `GET /overview` with
-// `link`, each over its own range.
+// counters of the page head, the link strip and the bot of a bot link. The cards below the strip
+// read `GET /overview` with `link`, each over its own range; the bot card reads `GET /bots/:id`.
 import type { TwinBuilder } from '@launchwrighthq/console';
 import { twinEndpoints } from '@launchwrighthq/console';
 import { DB, type Db } from '@launchwrighthq/db';
+import type { RequestContext } from '@launchwrighthq/http';
 import { CLOCK, z } from '@launchwrighthq/kernel';
 import type { NamedRegistry } from '@launchwrighthq/referrals';
 import { and, eq, gte, inArray, lt, notInArray, type SQL, sql } from 'drizzle-orm';
@@ -13,11 +14,11 @@ import { facts, type LinkRow, ledger, type PartnerRow } from '../schema.mts';
 import { rangeField, rangeWindow, type Window } from '../services/facts-range.mts';
 import { PARTNER_TAGS } from '../services/integrations-tokens.mts';
 import type { ContentTarget } from '../services/registries.mts';
+import { PARTNER_BOT_LINKS } from '../services/bots-setup.mts';
 import { EARNING_KINDS } from '../services/ledger-read.mts';
-import { directFaces } from '../services/links-addresses.mts';
 import { linkCounts } from '../services/links-counts.mts';
 import { CONTENT_TARGETS, PARTNER_LINKS, PARTNER_OFFERS } from '../services/registries-tokens.mts';
-import { linkSchema, linkView, shareOptionsOf } from './links.mts';
+import { domainsOf, facesOf, linkSchema, linkView, shareOptionsOf } from './links.mts';
 
 const twin = twinEndpoints<PartnerOrg>();
 
@@ -44,6 +45,8 @@ export const linkPageSchema = z.object({
     /** Of them, the users who came back on a second active day. */
     returned: z.number().int(),
   }),
+  /** The bot that a bot link opens, for the bot card. Null for another link, or a bot link without its bot. */
+  botId: z.string().nullable(),
 });
 export type LinkPageView = z.infer<typeof linkPageSchema>;
 
@@ -107,6 +110,12 @@ async function earnedOf(db: Db, partner: PartnerRow, link: LinkRow, w: Window): 
   return Number(row?.n ?? 0);
 }
 
+/** The id of the bot that a bot link opens, or null. */
+async function botOf(ctx: RequestContext, link: LinkRow): Promise<string | null> {
+  if (link.kind !== 'bot' || !ctx.container.has(PARTNER_BOT_LINKS)) return null;
+  return (await ctx.get(PARTNER_BOT_LINKS).botsOf([link.id])).get(link.id)?.id ?? null;
+}
+
 async function landsOn(db: Db, scope: PartnerScope, link: LinkRow, targets: NamedRegistry<ContentTarget>): Promise<LinkPageView['strip']['landsOn']> {
   const telegram = link.opensTelegram;
   if (link.target === null) return { label: 'Main page', title: null, position: null, telegram };
@@ -125,7 +134,7 @@ export const getLinkPage = twin({
     const partner = await partnerRow(ctx, scope);
     const link = await ctx.get(PARTNER_LINKS).get(partner, input.id);
     const w = rangeWindow(input.range, ctx.get(CLOCK).date());
-    const [counts, tags, strip, returningUsers, earned, lands, taken] = await Promise.all([
+    const [counts, tags, strip, returningUsers, earned, lands, taken, domains, botId] = await Promise.all([
       linkCounts(db, partner, [link], w),
       ctx.get(PARTNER_TAGS).ofRows('links', [link.id]),
       stripOf(db, partner, link, w),
@@ -133,12 +142,16 @@ export const getLinkPage = twin({
       scope.permissions.has('settlements.read') ? earnedOf(db, partner, link, w) : Promise.resolve(null),
       landsOn(db, scope, link, ctx.get(CONTENT_TARGETS)),
       ctx.get(PARTNER_OFFERS).taken([link.id]),
+      domainsOf(ctx, [link]),
+      botOf(ctx, link),
     ]);
+    const domain = domains.get(link.id);
     return {
-      link: linkView(link, directFaces(link.token, shareOptionsOf(ctx)), counts.get(link.id), tags.get(link.id), taken.get(link.id)),
+      link: linkView(link, facesOf(link, shareOptionsOf(ctx), domain), counts.get(link.id), tags.get(link.id), taken.get(link.id), domain),
       currency: partner.currency,
       counters: { newUsers: strip.registered, returningUsers, earnedMinor: earned },
       strip: { landsOn: lands, ...strip },
+      botId,
     };
   },
 });

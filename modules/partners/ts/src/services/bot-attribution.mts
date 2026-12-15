@@ -6,7 +6,7 @@ import type { Db } from '@launchwrighthq/db';
 import { type Clock, systemClock } from '@launchwrighthq/kernel';
 import { parseStartPayload } from '@launchwrighthq/referrals';
 import { and, eq, isNull, sql } from 'drizzle-orm';
-import { botReaders, links, type PartnerBotRow, partnerBots } from '../schema.mts';
+import { botReaders, facts, links, type PartnerBotRow, partnerBots } from '../schema.mts';
 import type { BotLinkService } from './bot-links.mts';
 import type { FactService } from './facts.mts';
 
@@ -115,7 +115,8 @@ export class BotAttributionService {
 
   /**
    * A Mini App launch through the active partner bot of `telegramBotId`. A launch whose payload
-   * names a bot link records it on the row while the row has none. The first launch gives the
+   * names a bot link records it on the row while the row has none. A launch with an app user gives
+   * the reader's `bot.started` fact that user. The first launch gives the
    * start payload to capture: the link of the row, else the default link of the bot, with the click
    * id of the start. Every later launch gives null, as does a bot that serves no partner.
    */
@@ -133,6 +134,12 @@ export class BotAttributionService {
         .update(botReaders)
         .set({ userId: sql`coalesce(${botReaders.userId}, ${launch.userId}::uuid)`, linkId: sql`coalesce(${botReaders.linkId}, ${named?.id ?? null}::uuid)` })
         .where(and(eq(botReaders.botId, bot.id), eq(botReaders.tgUserId, tg)));
+      if (launch.userId !== null) {
+        await tx
+          .update(facts)
+          .set({ userId: launch.userId })
+          .where(and(eq(facts.partnerId, bot.partnerId), eq(facts.kind, 'bot.started'), eq(facts.subject, startSubject(bot.id, tg)), isNull(facts.userId)));
+      }
       const [row] = await tx
         .update(botReaders)
         .set({ launchedAt: this.now() })

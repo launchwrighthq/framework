@@ -1,16 +1,15 @@
 /** @jsxImportSource react */
 // The Geo card: a world map and the top 8 countries of the first device of each user. The switch
 // offers Paying and Net revenue only with `payments` on and `payments.read` held.
-import { BarList, useConsole } from '@launchwrighthq/console/react';
+import { BarList, useConsole, WORLD_MAP_HEIGHT, WORLD_MAP_WIDTH } from '@launchwrighthq/console/react';
 import { Card, MapSkeleton, Select, ToggleGroup } from '@launchwrighthq/ui/react';
 import { lazy, type ReactNode, Suspense, useState } from 'react';
 import { countryLabel, countText, moneyFormat } from './labels.mts';
-import { MAP_HEIGHT, MAP_WIDTH } from './map-size.mts';
 import { barRows, CardRangeSelect, ListBox, ReadState } from './parts.tsx';
 import { useAudienceRead, useCardRange } from './scope.mts';
 import type { GeoView } from './wire.mts';
 
-const WorldMap = lazy(() => import('./world-map.tsx'));
+const WorldMap = lazy(() => import('@launchwrighthq/console/world-map'));
 
 type Metric = GeoView['metric'];
 const METRICS: ReadonlyArray<{ value: Metric; label: string }> = [
@@ -31,8 +30,8 @@ function GeoFigures({ data, onCurrency }: { data: GeoView | undefined; onCurrenc
   const loading = data === undefined;
   return (
     <div className="lw-audience-geo">
-      <Suspense fallback={<MapSkeleton width={MAP_WIDTH} height={MAP_HEIGHT} />}>
-        <WorldMap values={new Map((data?.rows ?? []).map((r) => [r.key, r.value]))} label={`${label} by country`} metric={label} formatValue={format} loading={loading} />
+      <Suspense fallback={<MapSkeleton width={WORLD_MAP_WIDTH} height={WORLD_MAP_HEIGHT} />}>
+        <WorldMap values={new Map((data?.rows ?? []).map((r) => [r.key, r.value]))} label={`${label} by country`} metric={label} formatValue={format} countryName={countryLabel} loading={loading} />
       </Suspense>
       <div className="lw-audience-geo-list">
         {data !== undefined && metric === 'revenue' && data.currencies.length > 1 ? (

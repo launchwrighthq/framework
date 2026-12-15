@@ -6,6 +6,7 @@ import type { ProviderFetch } from '@launchwrighthq/kernel/fetch';
 import PostalMime from 'postal-mime';
 import { cutText, postSigned } from './edge-http.mts';
 import { htmlToText } from './edge-mail-text.mts';
+import { mailChatText } from './edge-text.mts';
 import { MAIL_PATH, type MailPost } from './wire.mts';
 
 const SUBJECT_MAX = 300;
@@ -32,11 +33,6 @@ export async function mailPost(message: EmailMessage, clock: Clock): Promise<Mai
     date: isoDate(mail.date, clock.now()),
     messageId: mail.messageId !== undefined && mail.messageId.trim() !== '' ? mail.messageId.trim() : `edge-${crypto.randomUUID()}`,
   };
-}
-
-/** The chat text of a mail that the status app did not take. */
-export function mailChatText(post: MailPost): string {
-  return [`WARNING mail`, post.subject === '' ? '(no subject)' : post.subject, `From: ${post.from}`, '', post.text].join('\n');
 }
 
 export interface MailRun {
