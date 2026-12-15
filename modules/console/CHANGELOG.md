@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.32.0 (2026-12-15)
+
+### Other changes
+- move the world map into the console kit and draw the audience map with it (dbd22e7)
+
 ## 0.31.0 (2026-12-14)
 
 ### Features
