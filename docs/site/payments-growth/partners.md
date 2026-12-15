@@ -83,6 +83,8 @@ sources:
   - modules/partners/ts/src/api/services/build.mts
   - modules/partners/ts/src/api/services/admin-totals.mts
   - modules/partners/ts/src/services/offers.mts
+  - modules/partners/ts/src/services/offers-terms.mts
+  - modules/partners/ts/src/services/registries-console.mts
   - modules/partners/ts/src/services/counters.mts
   - modules/partners/ts/src/services/app-pixels.mts
   - modules/partners/ts/src/http/app.mts
@@ -122,8 +124,8 @@ sources:
   - modules/partners/ts/src/services/builder-runs.mts
   - modules/partners/ts/src/http/builder.mts
 synced:
-  commit: 4fac7aa2b
-  hash: sha256:b6c132c690a8e3ec6d0e9bfe4b77fa3d269f6bf8e6c4509cee100903872a8a84
+  commit: a9b2dfb8d
+  hash: sha256:511c4bcc43d78caade5ef94e3719ed57357b3e47ce513b336788735e313fc53b
 ---
 
 # Partners
@@ -375,8 +377,9 @@ bot link answer 400 `partners.link.kind` until landings and custom bots come.
 
 A link can carry an offer of `OFFER_KINDS` with its fields and a limit per link. A new user who
 joins through the link takes the offer in the transaction that writes the user's claim.
-`PARTNER_OFFERS.take` locks the link row, so the limit counts once across replicas. It stores the
-offer on the claim once, then calls `claim` of the offer kind with the claim id:
+`PARTNER_OFFERS.take` locks the partner row, so each cap counts once across replicas. It stores the
+offer on the claim once, with the time of the grant, then calls `claim` of the offer kind with the
+claim id:
 
 ```ts
 app.get(OFFER_KINDS).register({
@@ -391,6 +394,18 @@ Key the write of `claim` by `claimId`, so a second run gives nothing. A house pa
 offer, and a link whose offer kind is no longer registered gives none. The link answers its offer
 with `taken`, the users who took it, and the Links page shows "Free month, 3 of 100 taken".
 `GET /v1/referrals/invite` answers the offer that the user took.
+
+The operator sets the offer caps of a partner on the Offers card of the Terms tab:
+
+| Cap | Field of `PUT /partners/:slug/terms` | A grant is refused when |
+|---|---|---|
+| Offers switch | `offers` (on by default) | The switch is off. |
+| Lifetime cap | `offersMax` (1 to 1,000,000, null for no cap) | The links of the partner gave that many offers. |
+| Cap per 24 hours | `offersPerDay` (1 to 100,000, null for no cap) | The links of the partner gave that many offers in the last 24 hours. |
+| Limit of the link | `limit` of the link offer | The link gave that many offers. |
+
+The card shows the offers given, in all and in the last 24 hours. Each change writes the audit
+action `partners.terms.offers`, with the reason.
 
 ### Goal Prompts {#goal-prompts}
 
@@ -410,6 +425,10 @@ Earned), the strip of where the link lands and the users engaged, and five cards
 Conversion, Daily, Geo and Payments. Each card has its own range. The twin route
 `GET /links/:id/page` serves the head of the page, and each card reads
 `GET /overview?section=<part>&link=<id>`.
+
+A bot link adds the Bot card: the avatar and the name of the bot, its username with a copy button,
+its state with the reason, and its starts, opens and registered users over the range of the page.
+The page route gives `botId`, and the card reads `GET /bots/:id?range=<range>`.
 
 ## Facts and Goals {#facts-and-goals}
 
@@ -572,6 +591,15 @@ Campaigns and Campaign. Each
 widget has its own range (all time, today, yesterday, 7 days, 30 days) and reads its part of
 `GET /overview`. A person adds, removes with Undo, drags and resizes the widgets. The board saves
 the layout in the preference `partner.dashboard` of the person. Reset to default layout clears it.
+
+The Payment totals widget shows the net revenue, the refunded sum, the payments, the renewals and
+the paying users of the range, from `GET /payments`. The refunded sum counts the payments of the
+range that have a refund line in the ledger: a full refund or a lost dispute of a share payment.
+
+A product adds widgets with `<PartnerWidgetsContext.Provider value={[...]}>` around `ConsoleApp`.
+`partnerWidgets(product)` gives the framework widgets, then the product widgets. A product widget
+with the id of another widget throws `partners.widget.duplicate`, so call it once at start to fail
+before the first render.
 
 The operator sees the default board of a partner, read only, on the Overview tab of the partner.
 The operator dashboard gets the partner summary widget from `PARTNERS_WIDGETS`.
@@ -1207,6 +1235,9 @@ export function renderPartnerConsole(root: HTMLElement): void {
   createRoot(root).render(<ConsoleApp {...partnerConsoleProps()} brand="Podcasts partners" />);
 }
 ```
+
+`partnerConsoleProps({ pages })` adds the pages of the product after the partner pages. A product
+page on the path of another page throws `partners.page.duplicate` when the props are made.
 
 Build it with `lw console build --kind partner`, and serve `dist-partner` on `partners.host`. The
 build fails when the bundle holds an operator page. With `partners.host` set, the partner routes

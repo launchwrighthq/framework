@@ -50,8 +50,8 @@ sources:
   - modules/telegram/ts/src/testing/index.mts
   - modules/telegram/stubs/apps/api/src/telegram/start.feature.mts
 synced:
-  commit: 4fac7aa2b
-  hash: sha256:1127d9455826ad30d05512e6c232932f33289b36c574a621dbeff0f728041b2b
+  commit: a9b2dfb8d
+  hash: sha256:37bacd750412ee028db085a2230cfb002108ed0fe36d393e7c154133bcb89366
 ---
 
 # Telegram
@@ -731,6 +731,16 @@ throw there keeps the lease `attached`.
 `refreshProfile(leaseId)` of `ManagedBotManager` sets the profile of an active lease again from the
 `profile` hook, for example after the owner renamed the bot. It gives false for a lease that is not
 active.
+
+The profile step and `refreshProfile` set the whole profile. A profile without a description or a
+short description sets an empty one, so the text of an earlier face or an earlier owner of a
+pooled bot does not stay in Telegram.
+
+The Mini App of a leased bot signs in without the token of that bot. With `managed.enabled`, the
+provider binds `MINIAPP_BOTS` of `@launchwrighthq/telegram/miniapp`, and
+`ManagedBotManager.serves(tenantId, botId)` answers it: true while the bot holds an active lease of
+that tenant. The `auth` module registers it as the resolver `telegram.managed`, then checks the
+Ed25519 signature of Telegram ([Authentication](../security/authentication.md#mini-app-of-another-bot)).
 
 ### Owner Hooks {#managed-owner-hooks}
 

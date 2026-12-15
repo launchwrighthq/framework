@@ -22,7 +22,7 @@ sources:
   - modules/audience/ts/src/commands/backfill.command.mts
   - modules/audience/ts/src/commands/seo-backfill.mts
   - modules/audience/ts/src/console/services/pages.mts
-  - modules/audience/ts/src/console/services/world-map.tsx
+  - modules/console/ts/src/react/services/world-map.tsx
   - modules/audience/ts/src/testing/index.mts
   - modules/audience/ts/src/testing/contract.mts
   - modules/console/ts/src/react/services/audience-cards.tsx
@@ -30,8 +30,8 @@ sources:
   - playground/apps/console/src/components/note-shares-card.tsx
   - playground/packages/db/seeds/audience.mts
 synced:
-  commit: c7f9694fc
-  hash: sha256:4fb4d9dc490186eb49481e221e37122c6fe6234b6d93ab694f0e43c4a0658aad
+  commit: a9b2dfb8d
+  hash: sha256:bd27f08490f4efcec11ab26b9bde7a9ba8835d6094dab3b77a2b8e4c0e57c89c
 ---
 
 # Audience
@@ -338,7 +338,9 @@ the figures arrive. A bar list keeps the height of its row limit and the Others 
 Geo, 6 on the acquisition cards and 5 in each Languages column. Devices draws its three groups
 with their fixed OS rows, and Notifications draws the rows of the modules that are on.
 
-The Geo map draws a dot for each country too small to see as a shape, such as Singapore or Malta.
+The Geo map is the kit world map of `@launchwrighthq/console/world-map`
+([Console Pages](../basics/console-pages.md#world-map)). It draws a dot for each country too small
+to see as a shape, such as Singapore or Malta.
 A dot has the shade of its value, like a shape, and its radius grows with the square root of the
 value, from 2.5 to 7 map units. Hover a dot or a shape for the country, its value and its share.
 

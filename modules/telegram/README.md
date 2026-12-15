@@ -16,7 +16,7 @@ Campaigns to many readers are the `broadcasts` module: it sends through the `tel
 | `./bot-api` | `BotApi`, its options, `TelegramApiError` and the Bot API types. It imports only the kernel. |
 | `./menu` | `MenuSync`, `ProfileSync`, `ReleaseMenuSync` |
 | `./bots` | `BotRegistry`, the token vault drivers, the BotFather checklist, the managed bot manager (`ManagedBotManager`, `LeaseStore`, `Activation`, `ManagedBotSync`) |
-| `./miniapp` | `verifyInitData`, `verifyInitDataSignature`, the `startapp` codec. No other import. |
+| `./miniapp` | `verifyInitData`, `verifyInitDataSignature`, the `startapp` codec, the token `MINIAPP_BOTS`. No import beyond the kernel. |
 | `./stars` | `telegramStarsProvider`, `starsFeature`, `sendStarsCheckout` (needs `payments`) |
 | `./mtproto` | `connectUserClient` (needs the npm package `telegram`, GramJS) |
 | `./console` | `telegramConsole`, the wire schemas of the console answers (needs `console` and `api`) |
@@ -204,7 +204,11 @@ lease ties one of them to an owner of another module by `owner_kind` and `owner_
   `synced` hook of the owner of the active lease of the bot.
 - **Profile again.** `refreshProfile(leaseId)` sets the profile of the bot of an active lease from
   the owner `profile` hook, for example after the owner changed the name. False for a lease that
-  is not active.
+  is not active. The profile step and `refreshProfile` set an empty description and short
+  description when the profile has none, so an earlier text does not stay in Telegram.
+- **Mini App sign-in.** With `managed.enabled`, the provider binds `MINIAPP_BOTS` of `./miniapp` to
+  `serves(tenantId, botId)`: true while the bot holds an active lease of that tenant. `auth`
+  registers it as its resolver `telegram.managed` and checks the Ed25519 form of `initData`.
 
 | Hook | Where | What it does |
 |---|---|---|

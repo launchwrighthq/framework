@@ -35,7 +35,7 @@ columns and payment labels, and the leaves of its own partner pages.
 | Events | `partnerCreated`, `partnerStateChanged`, `memberAdded`, `memberRemoved` (`contracts/events/partners.json`) |
 | Tables | `partners`, `members`, `termsHistory`, `ledger`, `payouts`, `links`, `facts` (table `partners_events`), `goals`, `integrations`, `integrationLinks`, `integrationGoals`, `postbacks`, `deliveries`, `deliveryAttempts`, `deliveryPauses`, `tags`, `tagRows`, `partnerApiKeys`, `partnerApiConfirmations`, `partnerBots` (table `partners_bots`), `botLinks`, `botReaders`, `botTerms`, `partnerBroadcasts` (table `partners_broadcasts`), `partnerBroadcastTemplates`, `partnersTables`; also `@launchwrighthq/partners/schema` |
 | Routes | `partnersRoutes` under `/v1/partners` |
-| Partner console | `@launchwrighthq/partners/partner` (`partnerConsoleRoutes(app)`, `partnerKind`), `@launchwrighthq/partners/partner/react` (`PARTNER_PAGES`, `PARTNER_GROUPS`, `partnerConsoleProps`, `PARTNERS_CSS`, `PartnerBoard`, `PARTNER_WIDGETS`, the panels of each page, `OperatorPartnerScope`) |
+| Partner console | `@launchwrighthq/partners/partner` (`partnerConsoleRoutes(app)`, `partnerKind`), `@launchwrighthq/partners/partner/react` (`PARTNER_PAGES`, `PARTNER_GROUPS`, `partnerConsoleProps`, `partnerPages`, `partnerWidgets`, `PartnerWidgetsContext`, `PARTNERS_CSS`, `PartnerBoard`, `PARTNER_WIDGETS`, the panels of each page, `OperatorPartnerScope`) |
 | Operator console | `@launchwrighthq/partners/console` (`partnersConsole`), `@launchwrighthq/partners/console/react` (`PARTNERS_PAGES`, `PARTNERS_WIDGETS`, `partnerUserTab`, `NewPartnerDialog`, `TermsTab`) |
 | Client | `@launchwrighthq/partners/client`: `createPartnersClient` (`me`, `consoleLink`) |
 | Bot | `@launchwrighthq/partners/telegram`: `partnersFeature`, `botDeps`, `addWizard`, `partnerBotsTelegram` (the custom bots on the managed bot manager), `BOT_OWNER_LEAF`, `readUsernamePage` |
@@ -68,6 +68,11 @@ the partner scope to its criteria. Without it, the broadcast routes answer 501
 - A payout request takes the whole available balance. It writes the payout, a negative
   `settlement` line and the request `partners.payout` of `APPROVALS` in one transaction. Approve
   records the transaction hash of the rail. Reject writes a `settlement_return` line once.
+- A link offer goes to a new user once, under the lock of the partner row. A house partner, the
+  offers switch off (`offersEnabled`), the lifetime cap (`offersMax`), the cap per 24 hours
+  (`offersPerDay`) or the limit of the link refuses it. A null cap is no cap. The operator sets
+  them on the Offers card of the Terms tab (`offers`, `offersMax`, `offersPerDay` of
+  `PUT /partners/:slug/terms`, audit action `partners.terms.offers`).
 
 ## Integrations and deliveries
 
@@ -497,7 +502,8 @@ parts count them.
 - Partner console, Realtime (`overview.read`): the users online now, per minute, on a map, by
   source and Content now. The operator sees the same panel (`RealtimePanel`) on the Realtime tab.
 - Partner console: Overview (`overview.read`, a board of widgets with a range each, saved as
-  the preference `partner.dashboard`, with the Campaigns and Campaign widgets), Links, Campaigns
+  the preference `partner.dashboard`, with the Campaigns and Campaign widgets and Payment totals
+  with the refunded sum), Links with one link page (a bot link adds the Bot card), Campaigns
   with one campaign page and the spend import (`campaigns.read`, switch `campaigns`), Goals, Events, Users, Payments (switch `payments`),
   Settlements, Integrations with Deliveries, API and apps and API docs (`integrations.read`; API
   docs behind switch `api`, API and apps also with the switch off), the OAuth consent page `/oauth/authorize`, Members
@@ -517,7 +523,8 @@ parts count them.
   partner page through the twin routes, Campaigns with one campaign through `?campaign=<id>`
   (operator leaf `campaigns.read`), Integrations with its four pages and the API switch, Terms
   with the Payouts card, the Fact kinds card, the Spend card (the campaigns switch), the Broadcasts
-  card (the switch and the daily cap) and the Bots card (the switch and the cap), Bots and
+  card (the switch and the daily cap), the Offers card (the switch and the caps) and the Bots card
+  (the switch and the cap), Bots and
   Broadcasts tabs through the twin routes, the operator page Partner bots (`/partner-bots`, the
   pool and the activation steps), and Settings (name, owner,
   sign-in link, Log in as, remove). `partnerUserTab` adds "Make partner" to the user page.
@@ -528,6 +535,11 @@ parts count them.
 ```tsx
 <ConsoleApp {...partnerConsoleProps()} />
 ```
+
+`partnerConsoleProps({ pages })` adds the product pages after the partner pages, and
+`partnerWidgets(product)` the product widgets of `PartnerWidgetsContext` after the framework
+widgets. A product page on a taken path throws `partners.page.duplicate`, and a product widget with
+a taken id throws `partners.widget.duplicate`.
 
 ## Bot commands
 

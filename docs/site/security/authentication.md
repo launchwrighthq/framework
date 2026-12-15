@@ -39,8 +39,8 @@ sources:
   - modules/auth/ts/src/services/console-sessions.mts
   - modules/auth/ts/src/http/console-kinds.mts
 synced:
-  commit: 1eb258545
-  hash: sha256:60a7d89791628536e9ef0ae6665a3e324093a2f7497db7379a1e3eff1eb51890
+  commit: a9b2dfb8d
+  hash: sha256:083a4959b60b4e571fee6cd426b9e378ab37031bd2bf124b8af7f2d56f5afab3
 ---
 
 # Authentication
@@ -58,6 +58,7 @@ synced:
   - [Password](#password)
   - [Sign-In by User Name](#sign-in-by-user-name)
   - [Google and Telegram](#google-and-telegram)
+  - [Mini App of Another Bot](#mini-app-of-another-bot)
   - [Sign-In Errors](#sign-in-errors)
 - [Users and Identities](#users-and-identities)
   - [Hooks on a New User](#user-created-hooks)
@@ -177,7 +178,7 @@ the ones marked required.
 | `magic-link` | `ttlMs` (15 minutes), `perEmail` (`5/15m`), `perIp` (`20/15m`) |
 | `email-otp` | `ttlMs` (10 minutes), `attempts` (5), `perEmail`, `perIp` |
 | `password` | `N` (16384), `r` (8), `p` (1), `keyLength` (64), `minLength` (10), `perEmail`, `perIp`, `nameDomain` (none) |
-| `telegram-initdata` | `botToken` or `bot` (one is required), `maxAgeSeconds` (86400), `futureSkewSeconds` (60), `perIp` |
+| `telegram-initdata` | `botToken` or `bot` (one is required), `maxAgeSeconds` (86400), `futureSkewSeconds` (60), `perIp`, `signatureKey` (`production`) |
 | `telegram-oidc` | `clientId` (required), `clientSecret` for the code flow, `tokenAuth` (`basic`, or `post`). `authorizeUrl`, `tokenUrl`, `jwksUrl` and `issuers` default to Telegram's values. |
 | `google` | `clientId` and `clientSecret` (required). The Google URLs have defaults. |
 | `fake` | `provider` |
@@ -333,6 +334,30 @@ A Telegram Mini App posts `{ initData }` to `POST /auth/telegram/initdata`. The 
 HMAC-SHA256 signature of the data with the bot token. A native app or a Mini App sends
 `x-lw-transport: bearer`. [Cookie and Bearer Sessions](#cookie-and-bearer-sessions) explain the
 answer.
+
+### Mini App of Another Bot {#mini-app-of-another-bot}
+
+A Mini App can open from a bot other than the brand bot, such as a leased bot of `telegram`. That
+bot signs `initData` with a token that the app does not hold. The app then posts
+`{ initData, bot }` with the id of that bot, which the launch address carries as `?bot=<id>`.
+
+| `bot` | Check |
+|---|---|
+| Absent, or the id of the brand bot | HMAC-SHA256 under `botToken`, as above. |
+| Another bot that a resolver of `INIT_DATA_BOTS` allows for the tenant | Telegram's Ed25519 `signature` field over `<bot id>:WebAppData`, a line feed and the sorted fields without `hash` and `signature`, with the key of `signatureKey`. |
+| Another bot that no resolver allows | 401 `auth.credentials.invalid`. |
+
+`signatureKey` is `production` (default), `test` for the test environment of Telegram, or a key as
+64 hex digits. `auth_date` has the same window in both forms, and both find one user. With
+`telegram.managed.enabled`, auth registers the resolver `telegram.managed` at boot: the bot of an
+active lease of the tenant. A project adds its own resolver:
+
+```ts
+app.get(INIT_DATA_BOTS).register({ name: 'kiosk', allows: async (_tenantId, botId) => botId === 7_770_001 });
+```
+
+A resolver reads shared state on each call, so every replica gives the same answer. In a test,
+`initDataKeyPair()` and `signInitDataForBot()` of `@launchwrighthq/auth/testing` sign a launch.
 
 ### Sign-In Errors {#sign-in-errors}
 

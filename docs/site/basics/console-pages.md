@@ -21,6 +21,7 @@ sources:
   - modules/console/ts/src/react/services/widgets.tsx
   - modules/console/ts/src/react/services/widget-frame.tsx
   - modules/console/ts/src/react/services/bar-list.tsx
+  - modules/console/ts/src/react/services/world-map.tsx
   - modules/console/ts/src/react/services/audience-cards.tsx
   - modules/console/ts/src/services/info.mts
   - modules/ui/ts/src/react/services/section-head.tsx
@@ -44,8 +45,8 @@ sources:
   - playground/apps/console/src/main.tsx
   - playground/apps/console/src/pages/notes.page.tsx
 synced:
-  commit: feaececdb
-  hash: sha256:09904b93b6e0f46c089a2293cf5b4de0dd37c69ec2b38f976527ddca7db87297
+  commit: a9b2dfb8d
+  hash: sha256:12cfc5be074c7ad4b3ebd9c648516a88a040b08ddbc2b3552b6c691b6fb24e13
 ---
 
 # Console Pages
@@ -71,6 +72,7 @@ synced:
   - [Rail Mode](#rail-mode)
   - [The Footer](#the-sidebar-footer)
   - [The Active Item](#the-active-item)
+  - [The World Map](#world-map)
 - [Giving the Page Data](#giving-the-page-data)
   - [The Console Endpoint](#the-console-endpoint)
   - [Mounting the Routes](#mounting-the-routes)
@@ -479,6 +481,30 @@ such as "Content › Episodes › Episode".
 The Audience page of the [`audience` module](../payments-growth/audience.md) adds product cards
 through the `audienceCards` prop of `ConsoleApp`. `BarList` draws its ranked rows with an
 "Others" row that opens the rest in place, and a product page can use it too.
+
+### The World Map {#world-map}
+
+The kit world map sits in its own subpath, `@launchwrighthq/console/world-map`, so the atlas of
+about 100 KB loads only in the chunk of a card that shows it. The Geo card of the Audience page and
+the realtime map of the partner console both use it. Load it with `lazy`, and give the placeholder
+the size of the map:
+
+```tsx
+import { WORLD_MAP_HEIGHT, WORLD_MAP_WIDTH } from '@launchwrighthq/console/react';
+import { MapSkeleton } from '@launchwrighthq/ui/react';
+import { lazy, Suspense } from 'react';
+
+const WorldMap = lazy(() => import('@launchwrighthq/console/world-map'));
+
+<Suspense fallback={<MapSkeleton width={WORLD_MAP_WIDTH} height={WORLD_MAP_HEIGHT} />}>
+  <WorldMap values={new Map([['US', 12], ['DE', 4]])} label="Users by country" metric="Users" formatValue={String} />
+</Suspense>;
+```
+
+`values` maps an ISO 3166 alpha-2 code to a figure. A country gets the shade of the square root of
+its figure, and a country too small for the atlas, such as Singapore, gets a dot. A hover shows
+the country (`countryName`, default its English name), the figure and its share. `loading` draws
+the land as the kit map placeholder.
 
 ## Giving the Page Data {#giving-the-page-data}
 

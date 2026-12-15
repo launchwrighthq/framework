@@ -20,6 +20,7 @@ other modules.
 | Methods | token `AUTH_METHODS`, `AuthMethodManager`; `MagicLinkMethod`, `EmailOtpMethod`, `PasswordMethod`, `TelegramInitDataMethod`, `TelegramOidcMethod`, `GoogleMethod`, `FakeMethod`; contract `AuthMethod` |
 | Sessions | token `SESSIONS`, `SessionService`: `create`, `verify`, `list`, `end`, `endAll`, `endWhere`, `revoke`, `revokeAll`, `actorOf` |
 | Users | token `USERS`, `UserRepository`: `find`, `canonical`, `findByEmail`, `create`, `setStatus`, `setTimezone`, `link`, `unlink`, `resolve` |
+| Mini App bots | token `INIT_DATA_BOTS`, `InitDataBotRegistry`, contract `InitDataBotResolver` (`name`, `allows(tenantId, botId)`): the bots other than the brand bot whose Mini App signs in through `telegram-initdata`. A second resolver of one name throws `auth.initdata_bots.duplicate`. |
 | New users | token `USER_CREATED_HOOKS`, `UserCreatedHookRegistry`, contract `UserCreatedHook`: a sign-in that creates a user runs each hook in the transaction of the user row, with the visitor of the request; a failed hook rolls the user back. `resolve` takes the same step as `opts.created`. |
 | Account state | binds `ACCOUNTS` of the kernel: `blocked` for a blocked user, `deleted` for a missing or merged one, else `active`. The `api` module reads it. |
 | Devices | token `DEVICES`, `DeviceService`: `seen`, `list`, `rename`, `forget`, `timezoneOf` |
@@ -123,7 +124,7 @@ goes only into the error cause.
 | `magic-link` | `ttlMs` (15 min), `perEmail` (`5/15m`), `perIp` (`20/15m`) | `{ token }` from the link. One use. A second use gives 410 `auth.link.used`, a late use 410 `auth.link.expired`. | `email` / address, verified |
 | `email-otp` | `ttlMs` (10 min), `attempts` (5), `perEmail`, `perIp` | `{ email, code }`, 6 digits. The fifth wrong code closes it: 429 `auth.code.locked`. A new code closes the old one. | `email` / address, verified |
 | `password` | `N` (16384), `r` (8), `p` (1), `keyLength` (64), `minLength` (10), `perEmail`, `perIp`, `nameDomain` (none) | `{ email, password }`. scrypt, constant-time compare. An unknown email costs the same time. With `nameDomain`, see [Sign-in by user name](#sign-in-by-user-name). | `password` / address, not verified |
-| `telegram-initdata` | `botToken`, `maxAgeSeconds` (86400), `futureSkewSeconds` (60), `perIp` | `{ initData }`. HMAC-SHA256 under `HMAC("WebAppData", botToken)`. With `telegram` installed (optional peer), the check is `verifyInitData` of `@launchwrighthq/telegram/miniapp`; without it, the copy in this module. A test checks that both agree on one set of fixtures. | `telegram` / user id |
+| `telegram-initdata` | `botToken`, `maxAgeSeconds` (86400), `futureSkewSeconds` (60), `perIp`, `signatureKey` (`production`) | `{ initData, bot? }`. Without `bot`, or with the id of the brand bot, HMAC-SHA256 under `HMAC("WebAppData", botToken)` through the kernel check. Another `bot` is the Mini App of a bot such as a leased one: it passes only when a resolver of `INIT_DATA_BOTS` allows the bot for the tenant, and then by Telegram's Ed25519 `signature` (`verifySignedInitData`, see [Mini App of another bot](#mini-app-of-another-bot)). A test checks that `auth` and `telegram` agree on one set of fixtures. | `telegram` / user id |
 | `telegram-oidc` | `clientId`, `jwksUrl`, `issuers`, optional `authorizeUrl`, `tokenUrl`, `clientSecret` | `{ idToken }` from the popup (once), or the code flow when both URLs are set. RS256 and ES256. | `telegram` / the `id` claim, never `sub` |
 | `google` | `clientId`, `clientSecret`, and Google's URLs by default | The code flow with PKCE S256, state and nonce. | `google` / `sub`, email verified only with `email_verified` |
 | `fake` | `provider` | `{ token }` from `issue()` | as issued |
@@ -167,6 +168,29 @@ address. `PasswordMethod.addressOf(value)` gives that address. `GET /auth/option
 `password: { names: true }`, so the console sign-in field takes text. Without `nameDomain` nothing
 changes. A user keeps one address: give an operator `admin@operators.invalid`, and the operator
 types `admin`.
+
+### Mini App of another bot
+
+A Mini App can open from a bot other than the brand bot, such as a leased bot of `telegram`. That
+bot signs `initData` with its own token, which the app does not hold. The app then posts
+`{ initData, bot }` with the id of that bot, from the `?bot=<id>` query of the launch address.
+
+1. `bot` absent or the id of the brand bot (the digits of `botToken` before the colon): the HMAC
+   check under `botToken` runs, as before.
+2. Another `bot`: a resolver of `INIT_DATA_BOTS` must allow it for the tenant of the request. With
+   no resolver that allows it, the answer is 401 `auth.credentials.invalid`.
+3. Then the method checks Telegram's Ed25519 `signature` field over `<bot id>:WebAppData`, a line
+   feed and the fields without `hash` and `signature`, sorted (Telegram "Validating data for
+   third-party use"). `auth_date` has the same window as the HMAC form.
+
+`signatureKey` is Telegram's public key: `production` (default), `test` for the test environment of
+Telegram, or a key as 64 hex digits for a test. With `telegram.managed.enabled`, `telegram` binds
+`MINIAPP_BOTS` of `@launchwrighthq/telegram/miniapp`, and auth registers it at boot as the
+resolver `telegram.managed`: the bot of an active lease of the tenant. A project adds its own
+resolver with `app.get(INIT_DATA_BOTS).register({ name, allows })`. A resolver reads the database
+on each call, so every replica gives the same answer. Both forms find one user: the identity is
+`telegram` and the Telegram user id. `initDataKeyPair()` and `signInitDataForBot()` of
+`@launchwrighthq/auth/testing` sign a launch in a test.
 
 ## Users and identities
 
@@ -523,7 +547,7 @@ Prefix `/auth`:
 | `magic-link.confirm` | `POST /magic-link/:token` `token, csrf` | none, 303, or JSON with `next` for `Accept: application/json` |
 | `otp.request`, `otp.verify` | `POST /otp`, `POST /otp/verify` | none |
 | `password.sign-in` | `POST /password` | none |
-| `telegram.initdata` | `POST /telegram/initdata` `{ initData }` | none |
+| `telegram.initdata` | `POST /telegram/initdata` `{ initData, bot? }` | none |
 | `oidc.start`, `oidc.callback` | `GET /oidc/:method/start`, `GET /oidc/:method/callback` | none, 302 and 303 |
 | `oidc.id-token` | `POST /oidc/:method/id-token` `{ idToken }` | none |
 | `totp.verify` | `POST /totp/verify` | the second-factor cookie, or a session |
@@ -539,7 +563,7 @@ Prefix `/auth`:
 | `handoff.start` | `POST /handoff` `{ target }` (`web`, `telegram`, `pwa`, `app`) | session, or a visitor for `telegram` and `pwa`: `{ url }` |
 | `handoff.claim` | `POST /handoff/claim` `{ token }` | none: spends a `web-login` or `pwa-claim` token of the audience of the route and opens a session here |
 | `handoff.wait` | `GET /handoff/wait` | the visitor cookie: the session after a Telegram confirm of the audience of the route, else `{ waiting: true }` |
-| `visitor.touch`, `visitor.claim` | `POST /visitor` `{ surface?, channel?, utm?, referrer?, clickId?, landing?, initData? }` (the server reads the user agent and a same-origin `Referer` path; `initData` needs the `telegram-initdata` method), `POST /visitor/claim` `{ claim }` | none |
+| `visitor.touch`, `visitor.claim` | `POST /visitor` `{ surface?, channel?, utm?, referrer?, clickId?, landing?, initData?, bot? }` (the server reads the user agent and a same-origin `Referer` path; `initData` needs the `telegram-initdata` method, and `bot` names the bot of the launch as for the sign-in), `POST /visitor/claim` `{ claim }` | none |
 | `invites.peek` | `GET /invites/peek?token=` | none |
 | `sessions.end-all` | `POST /sessions/end-all` | session: ends every session, this one too |
 | `devices.list` | `GET /devices` | session: the devices with their sessions, the sessions of no device, and `timezone` |
