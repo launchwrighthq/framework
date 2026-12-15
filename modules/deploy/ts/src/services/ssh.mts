@@ -67,6 +67,17 @@ export async function writeRemote(session: SshSession, path: string, content: st
   }
 }
 
+/**
+ * A session whose commands run as root: each one goes to `sudo -n bash -c` as one quoted word, so
+ * pipes, `cd` and redirects inside it run as root too. stdin passes through.
+ */
+export function rootSession(session: SshSession): SshSession {
+  return {
+    exec: (command, opts) => session.exec(`sudo -n bash -c ${shq(command)}`, opts),
+    close: () => session.close(),
+  };
+}
+
 /** The last lines of a command's stderr, for an error message. */
 export function lastLines(text: string, n = 5): string {
   return text.trim().split('\n').slice(-n).join(' | ');

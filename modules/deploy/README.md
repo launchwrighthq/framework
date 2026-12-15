@@ -460,6 +460,7 @@ The `compose-ssh` and `digitalocean` targets read these keys of `[targets.<name>
 | `caddy.cloudflareOnly` | `false` | Each site closes the connection of a peer outside the ranges of Cloudflare before the proxy runs, and Caddy reads the client address from `Cf-Connecting-Ip` of a Cloudflare peer only. The ranges come from `cloudflare-ips.json` in the folder of `deploy.file` (`deploy/cloudflare-ips.json` by default); a target without the file is refused. |
 | `hostEnv` | none | An env file the host keeps itself, for example `/etc/app/app.env`. The app services read it after the release `.env`. |
 | `prune` | `false` | `true` runs `docker image prune -f` on each node after an applied rollout. A failed prune leaves the release applied and shows in the node detail. A stopped rollout prunes nothing. |
+| `sudo` | `false` | `true` runs every command of the target on the node as root with `sudo -n bash -c`: Docker, the release files, the registry login and the host scripts. For a node where root owns the folder and the SSH user is not in the `docker` group. The SSH user needs sudo without a password. `prepare` then gives a new folder to root, and the registry login is root's. |
 | `requiredKeys` | `[]` | Env key names each node must hold before a rollout. |
 | `backup` | none | The encrypted backup unit of `lw deploy backup`, see below. |
 

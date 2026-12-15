@@ -19,6 +19,9 @@ const ok = (stdout = ''): ExecResult => ({ code: 0, stdout, stderr: '' });
 const fail = (stderr: string, code = 1): ExecResult => ({ code, stdout: '', stderr });
 
 /** The values inside single quotes of a shell line, in order. */
+/** The prefix of a command that `rootSession` runs as root. */
+const ROOT_PREFIX = 'sudo -n bash -c ';
+
 function quoted(command: string): string[] {
   return [...command.matchAll(/'((?:[^']|'\\'')*)'/g)].map((m) => (m[1] as string).replaceAll(`'\\''`, "'"));
 }
@@ -71,7 +74,15 @@ export class FakeDockerHost {
   /** The password that `docker login` accepts. Another password exits 1. */
   registryPassword: string | null = null;
 
+  /** The commands that came wrapped in `sudo -n bash -c`, unwrapped. The host runs each as it runs a plain one. */
+  readonly rootCommands: string[] = [];
+
   exec(command: string, stdin?: string): ExecResult {
+    if (command.startsWith(ROOT_PREFIX)) {
+      const inner = quoted(command.slice(ROOT_PREFIX.length))[0] as string;
+      this.rootCommands.push(inner);
+      return this.exec(inner, stdin);
+    }
     this.commands.push(command);
     if (stdin !== undefined) this.stdins.push(stdin);
     const q = quoted(command);
