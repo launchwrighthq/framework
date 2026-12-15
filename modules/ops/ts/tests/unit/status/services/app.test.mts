@@ -27,6 +27,8 @@ import {
   STATUS_SCHEDULE,
   statusAppFrom,
   statusTables,
+  statusTargets,
+  TARGET_SEEN_MS,
   TelegramBotApi,
 } from '../../../../src/status/index.mts';
 import type { RouteResult, StatusEvent, StatusEventSink } from '../../../../src/status/services/event.mts';
@@ -291,6 +293,35 @@ describe('StatusApp board', () => {
       '⚪ neon  not read yet',
       '<i>Updated 12:14 UTC, readings 2 to 14 min old</i>',
     ]);
+  });
+
+  it('shows the uptime line after the suppliers with the down targets by name', async () => {
+    const t = await setup();
+    const db = t.app.get(DB);
+    const batch = new Date(t.at() - 60_000);
+    const stale = new Date(t.at() - TARGET_SEEN_MS - 60_000);
+    await db.insert(statusTargets).values([
+      { name: 'api-production', url: 'https://api.example.test/health', state: 'down', lastBatchAt: batch },
+      { name: 'web-production', url: 'https://www.example.test/', state: 'up', lastBatchAt: batch },
+      { name: 'docs', url: 'https://docs.example.test/', state: 'unknown', lastBatchAt: batch },
+      { name: 'old-site', url: 'https://old.example.test/', state: 'down', lastBatchAt: stale },
+    ]);
+    t.bot.then(['sendMessage', 'sent']);
+    await t.status.run();
+    expect(textOf(t.bot.calls[0]).split('\n')).toEqual([
+      '📊 <b>Supplier status</b>',
+      '🟢 1 ok',
+      '',
+      '🟢 fake  100.00 USD',
+      '🌐 Uptime: 1 up, 1 down, 1 waiting: <b>api-production</b>',
+      '<i>Updated 12:00 UTC, readings 0 min old</i>',
+    ]);
+  });
+
+  it('counts the uptime targets with no name list when none is down', () => {
+    const rows: BoardRow[] = [];
+    const targets = ['api', 'web', 'docs'].map((name) => ({ name, state: 'up' as const }));
+    expect(renderStatus('Supplier status', rows, new Date('2026-11-11T12:00:00Z'), targets).split('\n').at(-1)).toBe('🌐 Uptime: 3 up, 0 down');
   });
 
   it('says how to add a supplier check when the board has none', () => {

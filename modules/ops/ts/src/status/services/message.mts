@@ -1,4 +1,5 @@
-// The board of the status app: a line of counts, then one line per probe with its last reading.
+// The board of the status app: a line of counts, one line per probe with its last reading, and
+// one line for the uptime targets.
 import { type ProbeFloors, type ProbeLevel, worse } from '../../services/levels.mts';
 import { formatMoney } from '../../services/money.mts';
 import type { ProbeState } from './states.mts';
@@ -82,19 +83,45 @@ function updatedLine(rows: readonly BoardRow[], now: Date): string {
 
 const NO_PROBES = 'No supplier checks are set up. Add a driver under ops.status.drivers or an account under ops.status.accounts.';
 
+/** One uptime target on the board: its name and the state of its `ops_status_target` row. */
+export interface BoardTarget {
+  name: string;
+  state: 'up' | 'down' | 'unknown';
+}
+
+/** The most down targets that the uptime line names. */
+const DOWN_NAMES = 10;
+
+/**
+ * `🌐 Uptime: 3 up, 0 down`, then the down targets by name, and the targets with no state yet.
+ * Undefined when the app has no uptime target.
+ */
+export function uptimeLine(targets: readonly BoardTarget[]): string | undefined {
+  if (targets.length === 0) return undefined;
+  const count = (state: BoardTarget['state']): number => targets.filter((t) => t.state === state).length;
+  const waiting = count('unknown');
+  const counts = `🌐 Uptime: ${count('up')} up, ${count('down')} down${waiting > 0 ? `, ${waiting} waiting` : ''}`;
+  const down = targets.filter((t) => t.state === 'down').map((t) => `<b>${escapeHtml(t.name)}</b>`);
+  if (down.length === 0) return counts;
+  const more = down.length > DOWN_NAMES ? ` and ${down.length - DOWN_NAMES} more` : '';
+  return `${counts}: ${down.slice(0, DOWN_NAMES).join(', ')}${more}`;
+}
+
 /**
  * The board in Telegram HTML: the title, a line of counts, one line per probe (failing first,
- * then low, then ok, then waiting) and the update time with the age of the readings. Every value
- * is escaped. A text over the Telegram limit drops probe lines from the end and says how many.
+ * then low, then ok, then waiting), the uptime line when the app has uptime targets, and the
+ * update time with the age of the readings. Every value is escaped. A text over the Telegram
+ * limit drops probe lines from the end and says how many.
  */
-export function renderStatus(title: string, rows: BoardRow[], now: Date): string {
+export function renderStatus(title: string, rows: BoardRow[], now: Date, targets: readonly BoardTarget[] = []): string {
   const head = `📊 <b>${escapeHtml(title)}</b>`;
-  if (rows.length === 0) return [head, NO_PROBES].join('\n');
+  const uptime = uptimeLine(targets);
+  if (rows.length === 0) return [head, NO_PROBES, ...(uptime === undefined ? [] : [uptime])].join('\n');
   const rank = (r: BoardRow): number => MARK_ORDER.indexOf(boardMark(r.state));
   const sorted = rows.map((r, i) => ({ r, i })).sort((a, b) => rank(a.r) - rank(b.r) || a.i - b.i).map(({ r }) => r);
   const lines = sorted.map(supplierLine);
   const top = [head, countsLine(rows.map((r) => boardMark(r.state))), ''];
-  const tail = [updatedLine(rows, now)];
+  const tail = [...(uptime === undefined ? [] : [uptime]), updatedLine(rows, now)];
   const text = (shown: string[], dropped: number): string => [...top, ...shown, ...(dropped > 0 ? [`and ${dropped} more suppliers`] : []), ...tail].join('\n');
   let shown = lines;
   while (shown.length > 0 && text(shown, lines.length - shown.length).length > TELEGRAM_TEXT_LIMIT) shown = shown.slice(0, -1);

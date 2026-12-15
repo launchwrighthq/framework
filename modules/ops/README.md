@@ -243,7 +243,10 @@ of the catalogue:
 
 `src/main.mts` loads the providers of its modules, then `opsStatusProvider`,
 `opsStatusSinkProvider`, `opsStatusBotProvider` and `opsStatusAdaptersProvider` with the files of
-`src/status/`. It serves `GET /health` and `statusRoutes`. `statusAppConfig(env)` of the package
+`src/status/`. `startStatusApp(port)` of `src/main.mts` boots the app, starts its queue worker
+(`QUEUE.worker()`) and serves `GET /health` and the module routes, where the provider adds
+`statusRoutes`. The worker runs every schedule of the status app and takes the job
+`ops.status.event`. A drain of the app stops the worker. `statusAppConfig(env)` of the package
 root reads `STATUS_HOME_CHAT_ID` (`chatId`), `STATUS_OWNERS` (`owners`, user ids, comma separated)
 and `STATUS_APP_URL` (`appUrl`). It sets `botToken` to the secret `STATUS_BOT_TOKEN` and
 `edge.secret` to the secret `STATUS_EDGE_SECRET`.
@@ -303,6 +306,12 @@ the recovery title and how long the fault lasted. The firing message keeps its t
 line strikes the severity through and adds `RESOLVED`, and a last line says when it resolved. A
 fold message gets the reply only.
 
+A resolve can arrive while the firing message is still in its send, before its message id is
+stored. The resolve then closes the row and records it in `routing.inFlight`. The sender of the
+firing message stores its message id under the row lock, sees the close, and sends the reply and
+the edit itself. So one replica sends them, once. When that firing send reaches no chat, the row
+stays closed and the event is not sent again.
+
 A message is HTML with each value escaped and no link preview. Each message has the same layout:
 
 | Line | Text |
@@ -361,6 +370,11 @@ ok, then waiting: the emoji, the name (in bold when the probe needs attention) a
 The reading is the detail of a fault, the balance, the floor it is under and the quota. The last
 line gives the update time and the age of the readings. With no probe, the board says how to add
 one.
+
+When the app has uptime targets, the line before the update time counts them from
+`ops_status_target`: `🌐 Uptime: 3 up, 0 down`. It names the down targets in bold (at most 10), and
+counts a target with no state yet as `waiting`. A target whose last Worker batch is older than
+24 hours (`TARGET_SEEN_MS`) is left out, so a target that left the Worker list drops off.
 
 ```html
 📊 <b>Supplier status</b>
@@ -464,7 +478,11 @@ none.
 
 A deploy without a secret value exits 1 and names the keys. `--dry-run` and `build` print the
 bundle and its size, the triggers, the KV binding, the vars, each target, and each secret as `set`
-or `MISSING`, never a value. The `deploy` module reads `deploy/environments.toml`, so an
+or `MISSING`, never a value. With a cron trigger they also print that the account needs a
+`workers.dev` subdomain. Cloudflare refuses a cron trigger on an account without one (403, code
+10063). So the deploy reads `GET /accounts/{id}/workers/subdomain` before it uploads anything, and
+on a 404 it exits 1 with the fix: create the subdomain in the Cloudflare dashboard, or with
+`PUT /accounts/{id}/workers/subdomain`. The `deploy` module reads `deploy/environments.toml`, so an
 environment with `extends` also gives the `health` URLs of the steps it inherits.
 
 With `opsStatus.mail.address` set, the deploy writes the Email Routing rule that sends the address
@@ -535,8 +553,9 @@ receiver `status` (see the monitoring README).
 
 ### Routes
 
-The provider adds `statusRoutes` to the module routes when `opsStatus.edge` or
-`opsStatus.alertmanager` is set. The template mounts them in `src/main.mts`.
+The provider adds `statusRoutes` to the module routes (`HTTP_MODULE_ROUTES`) when `opsStatus.edge`
+or `opsStatus.alertmanager` is set, so the routes follow the config. `buildHonoApp` mounts them, and
+`src/main.mts` passes no table of its own.
 
 | Route | Caller | Auth |
 |---|---|---|

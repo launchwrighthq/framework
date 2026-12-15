@@ -22,7 +22,8 @@ interface NamespaceWire {
  * (`PUT /accounts/{account}/workers/scripts/{name}`, multipart). The desired state is the Worker
  * routes of the zone (`zoneId`): `route <pattern>` runs the script. Only the routes need the zone,
  * so a deploy without routes, such as one to `workers.dev`, runs without `zoneId`. A bundle with
- * `crons` sets the cron triggers of the script after the upload. A bundle with `emailRoutes` finds
+ * `crons` sets the cron triggers of the script after the upload, and first checks that the
+ * account has a `workers.dev` subdomain, which cron triggers need. A bundle with `emailRoutes` finds
  * the zone of each address before the upload and writes its Email Routing rule after it.
  */
 export class CloudflareComputeDriver extends EdgeBaseDriver<ComputeSettings> implements ComputeDriver {
@@ -94,6 +95,7 @@ export class CloudflareComputeDriver extends EdgeBaseDriver<ComputeSettings> imp
 
   async deploy(bundle: ComputeBundle): Promise<Deployment> {
     const routes = bundle.emailRoutes === undefined ? [] : await emailRoutes(this.api, bundle.emailRoutes);
+    const subdomain = await this.requiredSubdomain(bundle);
     const form = new FormData();
     const bindings: Array<Record<string, string>> = [
       ...Object.entries(bundle.vars ?? {}).map(([name, text]) => ({ type: 'plain_text', name, text })),
@@ -117,7 +119,7 @@ export class CloudflareComputeDriver extends EdgeBaseDriver<ComputeSettings> imp
       const schedules = bundle.crons.map((cron) => ({ cron }));
       await this.api.call('PUT', `/accounts/${this.api.account()}/workers/scripts/${encodeURIComponent(bundle.name)}/schedules`, schedules);
     }
-    const url = bundle.workersDev === undefined ? undefined : await this.workersDev(bundle.name, bundle.workersDev);
+    const url = bundle.workersDev === undefined ? undefined : await this.workersDev(bundle.name, bundle.workersDev, subdomain);
     const emailRules = [];
     for (const route of routes) emailRules.push({ address: route.address, rule: await writeEmailRoute(this.api, route, bundle.name) });
     return {
@@ -137,12 +139,31 @@ export class CloudflareComputeDriver extends EdgeBaseDriver<ComputeSettings> imp
     return (await this.api.call<NamespaceWire>('POST', base, { title })).id;
   }
 
+  /**
+   * The `workers.dev` subdomain of the account, read before any write when the bundle has cron
+   * triggers or turns the `workers.dev` route on. Cloudflare refuses both on an account without
+   * one (a cron trigger gets 403 with code 10063), so the deploy stops with
+   * `edge.compute.subdomain` before it uploads anything.
+   */
+  private async requiredSubdomain(bundle: ComputeBundle): Promise<string | undefined> {
+    if ((bundle.crons ?? []).length === 0 && bundle.workersDev !== true) return undefined;
+    const account = this.api.account();
+    const sub = await this.api.call<{ subdomain?: string } | undefined>('GET', `/accounts/${account}/workers/subdomain`, undefined, { allow: [404] });
+    if (sub?.subdomain !== undefined && sub.subdomain !== '') return sub.subdomain;
+    const needs = (bundle.crons ?? []).length > 0 ? 'cron triggers of worker NAME need' : 'workers.dev route of worker NAME needs';
+    throw new LaunchwrightError(
+      'edge.compute.subdomain',
+      `The Cloudflare account has no workers.dev subdomain, and the ${needs.replace('NAME', bundle.name)} one. ` +
+        `Create it in the Cloudflare dashboard (Workers & Pages, then the workers.dev subdomain) or with PUT /accounts/${account}/workers/subdomain {"subdomain": "<name>"}, then deploy again.`,
+      { context: { name: bundle.name, account: decodeURIComponent(account) } },
+    );
+  }
+
   /** Turns the `workers.dev` route of the script on or off. Gives its URL when on. */
-  private async workersDev(name: string, enabled: boolean): Promise<string | undefined> {
+  private async workersDev(name: string, enabled: boolean, subdomain: string | undefined): Promise<string | undefined> {
     const script = `/accounts/${this.api.account()}/workers/scripts/${encodeURIComponent(name)}`;
     await this.api.call('POST', `${script}/subdomain`, { enabled, previews_enabled: false });
-    if (!enabled) return undefined;
-    const sub = await this.api.call<{ subdomain: string }>('GET', `/accounts/${this.api.account()}/workers/subdomain`);
-    return `https://${name}.${sub.subdomain}.workers.dev`;
+    if (!enabled || subdomain === undefined) return undefined;
+    return `https://${name}.${subdomain}.workers.dev`;
   }
 }

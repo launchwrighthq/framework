@@ -15,6 +15,14 @@
     "deploy turns on the workers.dev route and gives its URL": [
       {
         "request": {
+          "method": "GET",
+          "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/workers/subdomain",
+          "headers": { "authorization": "Bearer test-cloudflare-token" }
+        },
+        "response": { "status": 200, "body": { "success": true, "errors": [], "messages": [], "result": { "subdomain": "example-team" } } }
+      },
+      {
+        "request": {
           "method": "PUT",
           "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/workers/scripts/lw-edge",
           "headers": { "authorization": "Bearer test-cloudflare-token" },
@@ -30,14 +38,6 @@
           "body": { "enabled": true, "previews_enabled": false }
         },
         "response": { "status": 200, "body": { "success": true, "errors": [], "messages": [], "result": { "enabled": true, "previews_enabled": false } } }
-      },
-      {
-        "request": {
-          "method": "GET",
-          "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/workers/subdomain",
-          "headers": { "authorization": "Bearer test-cloudflare-token" }
-        },
-        "response": { "status": 200, "body": { "success": true, "errors": [], "messages": [], "result": { "subdomain": "example-team" } } }
       }
     ],
     "deploy turns off the workers.dev route": [

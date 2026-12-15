@@ -36,8 +36,8 @@ sources:
   - cli/src/services/app-template.mts
   - cli/src/services/status-probe-files.mts
 synced:
-  commit: d700fcb22
-  hash: sha256:b6c6576e805519f84d14311daf2dea8b0b24ca47e836ee6f0538e8285e050d88
+  commit: 2c7b3ab00
+  hash: sha256:56f692d4b883700a498573a8ef7fe982b00e11177ae6d8b9c9d206b22f5ed1b6
 ---
 
 # Status App
@@ -86,9 +86,11 @@ The command writes `apps/status/` with `src/main.mts`, the entry `apps.status` i
 `opsStatus: statusAppConfig(process.env)` when the config has none. The app runs in its own
 container, so a crash of the `podcasts` API does not stop the alerts about it.
 
-`src/main.mts` serves `GET /health` and the inbound routes of the Worker and Alertmanager. It runs
-the board, the event router and the status bot, and it loads the probe and source files of
-`apps/status/src/status/` at boot.
+`src/main.mts` boots the app, starts its queue worker and serves `GET /health` and the inbound
+routes of the Worker and Alertmanager. The provider adds those routes from the `opsStatus` config.
+The worker runs the board, the Worker and Watchdog checks, retention and the mail pull, and it takes
+the alerts of the other apps (the job `ops.status.event`). The app also runs the status bot and
+loads the probe and source files of `apps/status/src/status/` at boot.
 
 A project that loads `opsStatusProvider` in another app, such as `api`, keeps its board. `lw
 doctor` names that app and the command above.
@@ -130,7 +132,10 @@ fault:
 
 The router stores each event as a row of `ops_status_event` with its routing and the Telegram
 message id per chat. A `resolved` event replies to the firing message of its key with how long the
-fault lasted. The firing message keeps its text under a resolved head line.
+fault lasted. The firing message keeps its text under a resolved head line. When the resolve
+arrives while the firing message is still in its send, the sender of the firing message sends the
+reply and the edit once Telegram gives the message id. So the alert never stays `CRITICAL` after a
+fast recovery, also with two replicas.
 
 ### Rules {#rules}
 
@@ -257,9 +262,14 @@ reading yet shows `⚪`. The last line gives the update time and the age of the 
 🟠 <b>vast</b>  18.20 USD, floor 25 USD
 🟢 runpod  412.80 USD
 🟢 cloudflare  token active
+🌐 Uptime: 3 up, 0 down
 <i>Updated 14:30 UTC, readings 2 to 14 min old</i>
 ```
- Each change of level of a probe gives one event.
+
+The uptime line shows when the app has uptime targets. It counts the targets of the Worker
+batches of the last 24 hours, and names each down target in bold.
+
+Each change of level of a probe gives one event.
 
 | Reading | Severity |
 |---|---|
@@ -395,6 +405,12 @@ The Worker is `<project>-status`, for example `podcasts-status`. The deploy sets
 status app (`--app-url`, else `opsStatus.appUrl`), the targets, the cron `* * * * *` and a Workers
 KV namespace. The dry run prints each secret as `set` or `MISSING`, never a value. A missing value
 fails the deploy with exit 1. `lw ops status edge build` writes the bundle only.
+
+The cron trigger needs a `workers.dev` subdomain on the Cloudflare account. A new account has none,
+and Cloudflare then refuses the trigger with 403, code 10063. The deploy checks the subdomain
+before it uploads anything, and without one it exits 1 with the fix. Create the subdomain once in
+the Cloudflare dashboard (Workers & Pages), or with `PUT /accounts/{id}/workers/subdomain`. The dry
+run prints a line that names this need.
 
 ## Relaying Alert Mail {#relaying-alert-mail}
 
