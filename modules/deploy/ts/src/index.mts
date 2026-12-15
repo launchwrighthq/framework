@@ -52,7 +52,7 @@ export {
   type ScaleMap,
   serviceName,
 } from './services/apps.mts';
-export { type AppSlice, appSlice, type ModuleScopes, type NoAppScope, noAppReads, noAppScope, reachesApp, targetKeyApps } from './services/app-env.mts';
+export { type AppSlice, appSlice, type ModuleScopes, type NoAppScope, noAppReads, noAppScope, operatorOnly, reachesApp, targetKeyApps } from './services/app-env.mts';
 export type { ModuleEnvFinder } from '@launchwrighthq/env';
 export { appDigests, checkServiceApps, envFileMap, envFileOf, extraEnvFile, serviceEnvFiles, serviceRelease } from './services/compose-apps.mts';
 export { releaseEnvDigest } from './services/env-digest.mts';

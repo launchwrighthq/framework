@@ -86,6 +86,11 @@ describe('lw env', () => {
     }
   });
 
+  it('says in the usage that the CI template lists the tool keys too', async () => {
+    const { out } = await run(['--help'], tmpdir());
+    expect(out.find((line) => line.includes('lw env template --ci'))).toMatch(/the template of the operator, both and tool keys$/);
+  });
+
   it('lists every file subcommand of the env engine in the usage', async () => {
     const { err } = await run(['print'], tmpdir());
     for (const sub of ['status', 'where', 'unset', 'copy', 'move', 'rename', 'diff A B', 'merge', 'layout', 'template --examples', 'init', 'get KEY --reveal']) {

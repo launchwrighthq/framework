@@ -41,12 +41,18 @@ export function reachesApp(key: KeyReach, app: string, slice?: AppSlice): boolea
 /**
  * The slice of `app`. `moduleKeys` holds the names that the modules of the app declare
  * (`appModuleKeys`). `processes` are the processes that the target deploys, by default every one.
+ * `scopes` takes a set as the `operatorKeys` alone, the form of the published API before `toolKeys`.
  */
-export function appSlice(app: DeployApp, moduleKeys: ReadonlySet<string>, processes: string[] = processesOf(app).map((p) => p.name), scopes: ModuleScopes = {}): AppSlice {
+export function appSlice(app: DeployApp, moduleKeys: ReadonlySet<string>, processes: string[] = processesOf(app).map((p) => p.name), scopes: ModuleScopes | ReadonlySet<string> = {}): AppSlice {
+  if (isKeySet(scopes)) return appSlice(app, moduleKeys, processes, { operatorKeys: scopes });
   const out: AppSlice = { processes, moduleKeys };
   if (scopes.operatorKeys !== undefined) out.operatorKeys = scopes.operatorKeys;
   if (scopes.toolKeys !== undefined) out.toolKeys = scopes.toolKeys;
   return out;
+}
+
+function isKeySet(value: ModuleScopes | ReadonlySet<string>): value is ReadonlySet<string> {
+  return typeof (value as ReadonlySet<string>).has === 'function';
 }
 
 /** A scope that no app reads: `operator` (the deploy run and CI) or `tool` (the commands of a workstation and CI). */
@@ -61,6 +67,11 @@ export function noAppScope(key: KeyReach & { scope?: EnvKeyScope | undefined }, 
   const name = key.family ?? key.name;
   const scope = key.scope ?? (slice?.toolKeys?.has(name) ? 'tool' : slice?.operatorKeys?.has(name) ? 'operator' : 'app');
   return scope === 'operator' || scope === 'tool' ? scope : undefined;
+}
+
+/** True when the key has scope `operator`, or no scope and a module of the app gives it scope `operator`. */
+export function operatorOnly(key: KeyReach & { scope?: EnvKeyScope | undefined }, slice?: AppSlice): boolean {
+  return noAppScope(key, slice) === 'operator';
 }
 
 /** True when no app may get the key: its scope is `operator` or `tool` (`noAppScope`). */

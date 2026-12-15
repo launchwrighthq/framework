@@ -5,7 +5,7 @@ import { ENV_REGISTRY, type EnvKey, type EnvRegistry } from '@launchwrighthq/env
 import { type App, CONFIG, createApp, resolveApps } from '@launchwrighthq/kernel';
 import { secretsProvider } from '@launchwrighthq/secrets';
 import { describe, expect, it } from 'vitest';
-import { appSlice, ComposeSshTarget, type DeployConfig, DeployService, deployCommand, deployProvider, DEPLOY, DEPLOY_SERVERS, DEPLOY_TARGETS, FakeTarget, type ModuleEnvFinder, noAppReads, noAppScope, reachesApp } from '../../../src/index.mts';
+import { appSlice, ComposeSshTarget, type DeployConfig, DeployService, deployCommand, deployProvider, DEPLOY, DEPLOY_SERVERS, DEPLOY_TARGETS, FakeTarget, type ModuleEnvFinder, noAppReads, noAppScope, operatorOnly, reachesApp } from '../../../src/index.mts';
 import { FakeSshClient } from '../../../src/testing/index.mts';
 import { noSleep } from '../../support/worlds.mts';
 
@@ -221,6 +221,14 @@ describe('noAppScope', () => {
     expect(noAppScope({ name: 'SHARED', scope: 'tool' })).toBe('tool');
     expect(noAppScope({ name: 'SHARED' })).toBeUndefined();
     expect(noAppReads({ name: 'LLM_KEY' }, slice)).toBe(true);
+  });
+
+  it('keeps the earlier forms: appSlice with a set of operator keys, and operatorOnly', () => {
+    const slice = appSlice(processing, new Set(['QUEUE_URL', 'LLM_KEY']), undefined, new Set(['QUEUE_URL']));
+    expect(slice).toEqual({ processes: ['worker', 'control'], moduleKeys: new Set(['QUEUE_URL', 'LLM_KEY']), operatorKeys: new Set(['QUEUE_URL']) });
+    expect([operatorOnly({ name: 'QUEUE_URL' }, slice), operatorOnly({ name: 'LLM_KEY' }, slice)]).toEqual([true, false]);
+    expect([operatorOnly({ name: 'X', scope: 'operator' }), operatorOnly({ name: 'X', scope: 'tool' }), operatorOnly({ name: 'QUEUE_URL', scope: 'both' }, slice)]).toEqual([true, false, false]);
+    expect(appSlice(processing, new Set(), undefined, undefined)).toEqual({ processes: ['worker', 'control'], moduleKeys: new Set() });
   });
 });
 
