@@ -124,8 +124,8 @@ sources:
   - modules/partners/ts/src/services/builder-runs.mts
   - modules/partners/ts/src/http/builder.mts
 synced:
-  commit: f2d65213a
-  hash: sha256:08dbbb8bc6830beaf1861ab907d3fe3c4adf3b9023dd428ee63753acefaa23b5
+  commit: 629745c71
+  hash: sha256:7b284d8b0b5595204f05c30b726ec6fbc3bbf96808cc732c484272286ed5bb01
 ---
 
 # Partners
@@ -1184,6 +1184,15 @@ app.get(PARTNER_API_ENTRIES).register(
 Each route has an example request and answer in the reference and in OpenAPI. A route without an
 example of its own gets one built from its schemas.
 
+The Broadcasts, Realtime, Bots and Domains groups are there only when their service is bound. The
+Realtime group has one entry, `GET /v1/partner/realtime` (tool `realtime_get`, leaf
+`overview.read`). It gives the answer of the [Realtime](#realtime) page for the partner of the key,
+and `bot` narrows it to the links of one bot of the partner:
+
+```bash
+curl https://podcasts.example/v1/partner/realtime -H 'Authorization: Bearer lwp_...'
+```
+
 The API switch is on the API and apps page. A person with `integrations.write` and an operator
 turn it on and off with `PUT /api-access`, and only an operator sets the hourly limits. With the
 switch off, `/v1/partner` and `/mcp` refuse every key and every token with 401
@@ -1216,6 +1225,11 @@ the partner host, and exchanges the code with its PKCE verifier at
 `POST /v1/partner-console/oauth/token`. The consent page shows the app and what it reads and
 changes, and the person picks read or read and write. The scopes are `partner.read` and
 `partner.write`. A code lives 60 s, an access token 1 h, and a refresh token 30 days.
+
+Each OAuth action writes one audit row. A consent decision writes `partners.oauth_app.allow` or
+`partners.oauth_app.deny`, and the end of a connected app writes `partners.oauth_app.revoke`. The
+row names the actor, the partner, the client id and name, the access and the person. It never
+holds a token.
 
 A person who opens `/oauth/authorize` signed out sees the signed-out screen. After a new sign-in
 link, for example from `/partner_login`, the partner console opens the consent screen again with

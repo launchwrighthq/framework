@@ -12,6 +12,7 @@ import { orgOf, type PartnerScope } from '../../partner/services/kind.mts';
 import { PARTNER_BOTS } from '../../services/bots-setup.mts';
 import { PARTNER_BROADCASTS } from '../../services/broadcasts-setup.mts';
 import { PARTNER_DOMAINS } from '../../services/domains-tokens.mts';
+import { PARTNER_REALTIME } from '../../services/realtime-provider.mts';
 import { PARTNER_KIND } from '../../services/partners.mts';
 import { PARTNER_LEAVES, PARTNERS } from '../../tokens.mts';
 import { PARTNER_API_ENTRIES } from '../tokens.mts';
@@ -23,6 +24,7 @@ import { DOMAIN_ENTRIES } from './entries-domains.mts';
 import { GROWTH_ENTRIES } from './entries-growth.mts';
 import { LANDING_ENTRIES } from './entries-landings.mts';
 import { PEOPLE_ENTRIES } from './entries-people.mts';
+import { REALTIME_ENTRIES } from './entries-realtime.mts';
 import { SETUP_ENTRIES } from './entries-setup.mts';
 import { API_GROUPS, API_KEY_LENGTH, isWrite, PARTNER_API_PREFIX, type PartnerApiEntry } from './catalogue.mts';
 import { callerOf, entryGate, PARTNER_API_AUTH, scopeOf } from './door.mts';
@@ -132,12 +134,13 @@ function add(g: ApiBuilder, method: Method): ApiBuilder['get'] {
   return by[method];
 }
 
-/** Every entry: the framework groups (Domains, Bots and Broadcasts only when their service is bound), then the entries of the product. */
+/** Every entry: the framework groups (Domains, Bots, Broadcasts and Realtime only when their service is bound), then the entries of the product. */
 export function partnerApiEntries(app: Container): PartnerApiEntry[] {
   const bots = app.has(PARTNER_BOTS) ? BOT_ENTRIES : [];
   const broadcasts = app.has(PARTNER_BROADCASTS) ? BROADCAST_ENTRIES : [];
+  const realtime = app.has(PARTNER_REALTIME) ? REALTIME_ENTRIES : [];
   const domains = app.has(PARTNER_DOMAINS) ? DOMAIN_ENTRIES : [];
-  return [...ACCOUNT_ENTRIES, ...GROWTH_ENTRIES, ...CAMPAIGN_ENTRIES, ...LANDING_ENTRIES, ...PEOPLE_ENTRIES, ...SETUP_ENTRIES, ...broadcasts, ...bots, ...domains, ...app.get(PARTNER_API_ENTRIES).list()];
+  return [...ACCOUNT_ENTRIES, ...GROWTH_ENTRIES, ...CAMPAIGN_ENTRIES, ...LANDING_ENTRIES, ...PEOPLE_ENTRIES, ...SETUP_ENTRIES, ...broadcasts, ...realtime, ...bots, ...domains, ...app.get(PARTNER_API_ENTRIES).list()];
 }
 
 /** Builds the partner API of the app. Call it after boot, so the entries of the product count. */
