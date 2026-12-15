@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.34.0 (2026-12-15)
+
+### Features
+- try a refused SSH connection again (379290d)
+
 ## 0.33.0 (2026-12-15)
 
 ### Fixes

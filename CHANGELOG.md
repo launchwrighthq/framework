@@ -4,6 +4,15 @@ This file lists the releases of the framework. Each module keeps its own changel
 `modules/<module>/CHANGELOG.md`. The upgrade notes of a release with a breaking change are in
 `docs/upgrading/<version>.md`.
 
+## 0.34.0 (2026-12-15)
+
+| Module | Version | Changelog |
+|---|---|---|
+| `assets` | 0.34.0 | [CHANGELOG.md](modules/assets/CHANGELOG.md) |
+| `deploy` | 0.34.0 | [CHANGELOG.md](modules/deploy/CHANGELOG.md) |
+| `env` | 0.34.0 | [CHANGELOG.md](modules/env/CHANGELOG.md) |
+| `monitoring` | 0.34.0 | [CHANGELOG.md](modules/monitoring/CHANGELOG.md) |
+
 ## 0.33.0 (2026-12-15)
 
 | Module | Version | Changelog |
