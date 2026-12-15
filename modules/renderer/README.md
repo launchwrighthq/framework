@@ -132,6 +132,7 @@ The module gate (`ts/tests/integration/services/og/preview.test.mts`) runs the c
 | Element tree to SVG | satori. Text becomes paths, so the SVG needs no font after this step. | none |
 | SVG to PNG | `@resvg/resvg-js` on the libuv thread pool. An SVG with `<text>` draws in `@resvg/resvg-wasm` on a worker thread, which reads each font file once per process. The machine fonts are never loaded. | `raster`: `resvg`, `fake` |
 | PNG to JPEG or WebP | sharp | none |
+| A picture to a square avatar JPEG (`squareJpeg`) | sharp: 640 by 640 pixels, the centre kept, white under a transparent pixel | none |
 | PNG frames to mp4, webm or gif | ffmpeg through a `ProcessRunner` | `motion`: `ffmpeg`, `fake` |
 
 The `ffmpeg` driver pipes the frames into ffmpeg and reads the file that ffmpeg writes in a
