@@ -1,7 +1,7 @@
 """List what a spec promised, then save and print what an auditor found of it on a base branch.
 
-    ah spec audit digest [<spec> ...] [--session [<id>]] [--open] [--base <branch>] [--json]
-    ah spec audit record <spec> --rows <file.json> [--level merged] [--base <branch>]
+    ah spec audit digest [<spec> ...] [--session [<id>]] [--open] [--rows <ids>] [--json]
+    ah spec audit record <spec> --rows <file.json> [--read <commit>] [--update <ids>] [--level]
     ah spec audit table <spec>
 
 The command judges nothing. `digest` lists the requirement rows, the operator's later chat
@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from agent_harness import config
-from agent_harness.spec import layout, store
+from agent_harness.spec import carry, footprint, layout, store
 from agent_harness.work import status as ws
 
 # An amendment is judged on its words. 400 keeps a two-paragraph change whole, where the
@@ -429,6 +429,8 @@ class SpecDigest:
     first_named: str | None = None
     amendments: list[dict[str, Any]] | None = None
     branches: list[dict[str, Any]] = field(default_factory=list)
+    # Under `--rows`: per named row, what a base move changed of it since the saved audit read it.
+    touched: dict[str, list[str]] | None = None
 
 
 def open_specs() -> list[Path]:
@@ -520,9 +522,14 @@ def build_digest(args: argparse.Namespace) -> dict[str, Any]:
     branches = local_branches(root, args.base)
     by_commit = unmerged_mentions(root, chosen, args.base) if chosen else {}
     said = operator_messages(records) if session else []
+    picked = getattr(args, "rows", None)
+    wanted = id_list(picked, "--rows") if picked is not None else None
     digests: list[SpecDigest] = []
     for spec in chosen:
         source, rows = requirement_rows(spec)
+        touched = None
+        if wanted is not None:
+            rows, touched = named_rows(spec, rows, wanted)
         entry = SpecDigest(
             path=str(spec),
             spec=relative_spec(spec),
@@ -532,6 +539,7 @@ def build_digest(args: argparse.Namespace) -> dict[str, Any]:
             source=source,
             rows=rows,
             branches=related_branches(spec, branches, by_commit.get(spec.stem, set()), args.base),
+            touched=touched,
         )
         if session:
             first = first_named(spec, mentions, records)
@@ -547,12 +555,51 @@ def build_digest(args: argparse.Namespace) -> dict[str, Any]:
                 if first is not None and m.at > first
             ]
         digests.append(entry)
+    if wanted is not None:
+        found = {row["id"] for entry in digests for row in entry.rows}
+        if unknown := [rid for rid in wanted if rid not in found]:
+            print(
+                f"ah spec audit: --rows names no row of the spec or its saved audit: "
+                f"{', '.join(unknown)}",
+                file=sys.stderr,
+            )
+            raise SystemExit(1)
     return {
         "base": args.base,
         "head": head,
         "session": session,
         "specs": [asdict(entry) for entry in digests],
         "named_but_missing": missing,
+    }
+
+
+def named_rows(
+    spec: Path, rows: list[dict[str, str]], wanted: list[str]
+) -> tuple[list[dict[str, str]], dict[str, list[str]]]:
+    """The rows of `wanted` for a partial pass, and what a base move changed of each since the
+    saved audit read it. A row that only the saved audit holds, such as an amendment, takes its
+    requirement from that audit."""
+    saved = store.load_audit(spec.stem)
+    kept = {str(row.get("id", "")).strip(): row for row in (saved or {}).get("rows", [])}
+    known = {row["id"] for row in rows}
+    picked = [row for row in rows if row["id"] in wanted]
+    picked += [
+        {
+            "id": rid,
+            "requirement": str(kept[rid].get("requirement", "")),
+            "how": "a row of the saved audit",
+            "level": "",
+        }
+        for rid in wanted
+        if rid not in known and rid in kept
+    ]
+    if saved is None:
+        return picked, {row["id"]: ["no saved audit"] for row in picked}
+    note, touched = carry_note(saved)
+    whole = [note.strip()] if note and not touched else []
+    return picked, {
+        row["id"]: list(touched[row["id"]].reasons) if row["id"] in touched else whole
+        for row in picked
     }
 
 
@@ -581,6 +628,12 @@ def render_digest(digest: dict[str, Any]) -> str:
                 for r in entry["rows"]
             ),
         ]
+        if entry["touched"] is not None:
+            lines += ["", "What a base move changed since the saved audit read each row:"]
+            lines += [
+                f"- {rid}: {'; '.join(why) if why else 'nothing'}"
+                for rid, why in entry["touched"].items()
+            ]
         if entry["amendments"] is not None:
             lines.append("")
             if entry["first_named"] is None:
@@ -753,6 +806,103 @@ def check_rows(spec: Path, rows: list[dict[str, Any]]) -> None:
         raise ValueError(f"the Done means rows have no audit row: {', '.join(missing)}")
 
 
+def id_list(text: str, flag: str) -> list[str]:
+    ids = list(dict.fromkeys(part.strip() for part in text.split(",") if part.strip()))
+    if not ids:
+        raise SystemExit(f"ah spec audit: {flag} takes a comma list of row IDs, not {text!r}")
+    return ids
+
+
+def read_commit(given: str | None, base: str) -> str:
+    """The full commit the auditor read: `--read`, else the head of `base`."""
+    if given is None:
+        return base_commit(base)
+    full = store.branch_commit(given)
+    if full is None:
+        raise SystemExit(f"ah spec audit: the --read commit {given!r} does not resolve")
+    return full
+
+
+def check_paths(rows: list[dict[str, Any]], read: str) -> None:
+    """Refuse a `done` row whose footprint the Stop hook could not judge: no `paths`, an item
+    that is no path, or a path that is no file at the `read` commit. Other states owe no
+    footprint, so their `paths` are not checked."""
+    kinds: dict[str, str | None] = {}
+    for row in rows:
+        if row.get("state") != "done":
+            continue
+        rid = row.get("id", "?")
+        paths = row.get("paths")
+        if not isinstance(paths, list) or not paths:
+            raise ValueError(
+                f"row {rid} is done and lists no paths: name each file its evidence read, with "
+                ":<line> or :<first>-<last> where the evidence cites lines"
+            )
+        for item in paths:
+            try:
+                cited = footprint.parse(str(item))
+            except ValueError as error:
+                raise ValueError(f"row {rid}: {error}") from error
+            if cited.path not in kinds:
+                kinds[cited.path] = store.git(["cat-file", "-t", f"{read}:{cited.path}"], None)
+            if kinds[cited.path] != "blob":
+                raise ValueError(f"row {rid}: the path {cited.path} is no file at {read[:9]}")
+
+
+def merged_rows(
+    spec: Path, saved: dict[str, Any], given: list[dict[str, Any]], ids: list[str]
+) -> list[dict[str, Any]]:
+    """The saved rows with the rows of `ids` replaced by `given`. An ID may name a requirement row
+    of the spec or a row that only the saved audit holds, such as an amendment.
+
+    A kept row keeps its own `read` commit. A row saved before rows had one gets the head of
+    the saved audit, which is the commit it was read at.
+    """
+    store.normalise_rows(given)
+    known = {row["id"] for row in requirement_rows(spec)[1]}
+    known |= {str(row.get("id", "")).strip() for row in saved.get("rows", [])}
+    given_ids = [str(row.get("id", "")).strip() for row in given]
+    for problem, bad in (
+        ("--update names no row of the spec or its audit", [i for i in ids if i not in known]),
+        ("--update names rows that the rows file lacks", [i for i in ids if i not in given_ids]),
+        ("the rows file holds rows that --update does not name", set(given_ids) - set(ids)),
+    ):
+        if bad:
+            raise ValueError(f"{problem}: {', '.join(sorted(bad))}")
+    fresh = dict(zip(given_ids, given, strict=True))
+    old_head = store.head_of(saved)
+    rows: list[dict[str, Any]] = []
+    for row in saved.get("rows", []):
+        rid = str(row.get("id", "")).strip()
+        if rid in fresh:
+            rows.append(fresh.pop(rid))
+        else:
+            rows.append({**row, "read": old_head} if old_head and not row.get("read") else row)
+    return [*rows, *fresh.values()]
+
+
+def recorded_rows(
+    spec: Path, rows_file: Path, saved: dict[str, Any] | None, ids: list[str] | None, read: str
+) -> list[dict[str, Any]]:
+    """The rows this record saves: the rows file, each row read at `read`, merged into the
+    saved audit under `--update`. The Done means check runs on the rows that are saved."""
+    given = [{**row, "read": read} for row in load_rows(rows_file)]
+    rows = merged_rows(spec, saved, given, ids) if saved is not None and ids else given
+    check_rows(spec, rows)
+    check_paths(given, read)
+    return rows
+
+
+def updated_audit(
+    saved: dict[str, Any], audit: dict[str, Any], level: str | None
+) -> dict[str, Any]:
+    """A saved audit with this record's head, session, auditor and rows. Every other field,
+    the spec pin and the level included, keeps its saved value unless `--level` names one."""
+    kept = {key: value for key, value in saved.items() if key != "audited_at"}
+    fresh = {key: audit[key] for key in ("head", "session", "auditor", "rows")}
+    return {**kept, **fresh, **({"level": level} if level else {})}
+
+
 def record(args: argparse.Namespace) -> int:
     spec = store.resolve_spec(args.spec)
     if spec is None:
@@ -766,7 +916,19 @@ def record(args: argparse.Namespace) -> int:
     )
     if session:
         checked_session_id(session)
-    head = base_commit(args.base)
+    ids = id_list(args.update, "--update") if args.update is not None else None
+    saved = store.load_audit(spec.stem) if ids else None
+    if ids and saved is None:
+        print(f"ah spec audit: --update needs a saved audit of {spec.stem}", file=sys.stderr)
+        return 2
+    if saved is not None and store.base_of(saved) != args.base:
+        print(
+            f"ah spec audit: the saved audit read {store.base_of(saved)}, not {args.base}; "
+            "nothing recorded",
+            file=sys.stderr,
+        )
+        return 2
+    head = read_commit(args.read, args.base)
     since = commit_time(head)
     if args.auditor:
         named = Path(args.auditor).resolve()
@@ -783,16 +945,22 @@ def record(args: argparse.Namespace) -> int:
         "head": head,
         "session": session,
         "auditor": str(auditor) if auditor else None,
-        "level": args.level,
+        "level": args.level or "merged",
         **store.spec_pin(spec),
     }
     try:
-        audit["rows"] = load_rows(Path(args.rows))
-        check_rows(spec, audit["rows"])
+        audit["rows"] = recorded_rows(spec, Path(args.rows), saved, ids, head)
+        if saved is not None:
+            audit = updated_audit(saved, audit, args.level)
         path = store.write_audit(audit)
     except ValueError as error:
         print(f"ah spec audit: {error}", file=sys.stderr)
         return 2
+    if args.read is None:
+        print(
+            f"ah spec audit: warning: no --read commit; the audit claims the base head {head[:9]}",
+            file=sys.stderr,
+        )
     if not store.auditor_is_valid(audit):
         print(
             f"ah spec audit: warning: no `{store.AUDITOR_PREFIX}` subagent file backs this audit, "
@@ -804,31 +972,63 @@ def record(args: argparse.Namespace) -> int:
     return 0
 
 
+def carry_note(audit: dict[str, Any]) -> tuple[str, dict[str, carry.TouchedRow]]:
+    """What the moves of the base branch since the audit mean for it: the words after the
+    Audited line, and the `done` rows that a move touched, by ID."""
+    base = store.base_of(audit)
+    read = store.head_of(audit)
+    head = store.branch_commit(base)
+    carried = carry.check(audit, head, carry.runner(None), carry.max_commits)
+    if carried.stale == "base":
+        why = f" ({carried.reason})" if carried.reason else ""
+        return f" {base} has moved since{why}: re-audit.", {}
+    if carried.stale == "spec":
+        return f" {base} changed the spec since: re-audit.", {}
+    if store.spec_moved(audit):
+        return " The spec has a newer commit in its own repository: re-audit.", {}
+    if carried.rows:
+        ids = [row.id for row in carried.rows]
+        note = f" {base} moved since and touched {', '.join(ids)}: re-audit --rows {','.join(ids)}."
+        return note, {row.id: row for row in carried.rows}
+    if carried.counts:
+        oldest = max(carried.counts, key=carried.counts.__getitem__)
+        moved = f"{carry.commits(carried.counts[oldest])}, no row touched"
+        return f" Read at {oldest[:9]}, carried to {str(head)[:9]}, {moved}.", {}
+    if read == head:
+        return "", {}
+    return f" Read at {(read or 'unknown')[:9]}, carried to {str(head)[:9]}.", {}
+
+
+def touched_cell(row: dict[str, Any], touched: carry.TouchedRow) -> str:
+    return f"{'; '.join(touched.reasons)}. Read at {touched.read[:9]}: {row.get('evidence')}"
+
+
 def render_table(audit: dict[str, Any]) -> str:
     rows = list(audit.get("rows", []))
-    states = [row.get("state") for row in rows]
-    done = states.count("done")
+    note, touched = carry_note(audit)
     deferred = [row for row in rows if row.get("state") == "deferred-by-operator"]
     opened = [row for row in rows if row.get("state") in store.OPEN_STATES]
     blocked = [row for row in rows if row.get("state") == store.BLOCKED]
+    moved = [row for row in rows if row.get("state") == "done" and row.get("id") in touched]
+    closed = [row for row in rows if row.get("state") == "done" and row.get("id") not in touched]
+    done = len(closed)
     counts = f"Done: {done} of {len(rows)}. Not done: {len(opened)}. Needs you: {len(blocked)}."
+    if moved:
+        counts += f" Touched: {len(moved)}."
     if deferred:
         counts += f" Deferred by you: {len(deferred)}."
     base = store.base_of(audit)
     sha = (store.head_of(audit) or "unknown")[:9]
-    audited = f"Audited {base} {sha} at {local_clock(audit.get('audited_at'))}."
-    if store.branch_commit(base) != store.head_of(audit):
-        audited += f" {base} has moved since: re-audit."
-    elif store.spec_moved(audit):
-        audited += " The spec has a newer commit in its own repository: re-audit."
+    audited = f"Audited {base} {sha} at {local_clock(audit.get('audited_at'))}.{note}"
 
     ordered = [
-        *((row, row.get("evidence")) for row in opened),
-        *((row, row.get("question")) for row in blocked),
-        *((row, row.get("quote")) for row in deferred),
-        *((row, row.get("evidence")) for row in rows if row.get("state") == "done"),
+        *((row, row.get("state"), row.get("evidence")) for row in opened),
+        *((row, "touched", touched_cell(row, touched[row["id"]])) for row in moved),
+        *((row, row.get("state"), row.get("question")) for row in blocked),
+        *((row, row.get("state"), row.get("quote")) for row in deferred),
+        *((row, row.get("state"), row.get("evidence")) for row in closed),
     ]
-    waiting = store.open_ids(audit) + store.blocked_ids(audit)
+    waiting = store.open_ids(audit) + [row["id"] for row in moved] + store.blocked_ids(audit)
     status = (
         f"Status line: in-progress - open: {', '.join(waiting)}"
         if waiting
@@ -844,8 +1044,8 @@ def render_table(audit: dict[str, Any]) -> str:
             "|---|---|---|---|",
             *(
                 f"| {cell(row.get('id'))} | {cell(row.get('requirement'))} | "
-                f"{cell(row.get('state'))} | {cell(say)} |"
-                for row, say in ordered
+                f"{cell(state)} | {cell(say)} |"
+                for row, state, say in ordered
             ),
             "",
             status,
@@ -879,6 +1079,7 @@ def main(argv: list[str] | None = None) -> int:
     digest.add_argument(
         "--open", action="store_true", help="add every unsettled spec in the active folder"
     )
+    digest.add_argument("--rows", help="print only these requirement rows, a comma list of IDs")
     digest.add_argument("--base", help="the branch the auditor reads; default harness.baseBranch")
     digest.add_argument("--json", action="store_true")
     digest.add_argument("--projects-root", type=Path, default=ws.PROJECTS_ROOT)
@@ -890,7 +1091,15 @@ def main(argv: list[str] | None = None) -> int:
     )
     # The done ladder of `.claude/rules/lw/operator-report.md`, rung for rung.
     saved.add_argument(
-        "--level", choices=("built", "merged", "pushed", "deployed", "proven"), default="merged"
+        "--level",
+        choices=("built", "merged", "pushed", "deployed", "proven"),
+        help="default merged, or the level of the saved audit under --update",
+    )
+    saved.add_argument(
+        "--read", help="the commit the auditor read, from the digest Base line; default base head"
+    )
+    saved.add_argument(
+        "--update", help="replace only these rows of the saved audit, a comma list of IDs"
     )
     saved.add_argument("--base", help="the branch the auditor read; default harness.baseBranch")
     saved.add_argument("--session", help="default $CLAUDE_CODE_SESSION_ID")

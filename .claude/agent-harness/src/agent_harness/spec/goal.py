@@ -21,14 +21,14 @@ import shutil
 import subprocess
 import sys
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from functools import cache
 from pathlib import Path
 from typing import Any
 
 from agent_harness import config
-from agent_harness.spec import layout, store
+from agent_harness.spec import carry, layout, store
 from agent_harness.spec.audit import requirement_rows
 from agent_harness.work import status as ws
 
@@ -75,6 +75,8 @@ class Verdict:
     reason: str
     # The open blocking Codex finding IDs per spec, for a `review-rejected` or `review-capped` one.
     findings: dict[str, list[str]] = field(default_factory=dict)
+    # The row IDs per spec that a base move touched, for a `rows-touched` one.
+    touched: dict[str, list[str]] = field(default_factory=dict)
 
     @property
     def holds(self) -> bool:
@@ -89,6 +91,7 @@ class Verdict:
             "notes": self.notes,
             "reason": self.reason,
             "findings": self.findings,
+            "touched": self.touched,
         }
 
 
@@ -228,6 +231,7 @@ def _judge(
     reviews: dict[str, dict[str, Any] | None],
     moved: frozenset[str] = frozenset(),
     levels: dict[str, dict[str, str]] | None = None,
+    carries: dict[str, carry.Carry] | None = None,
 ) -> Verdict:
     stems: list[str] = list(goal["stems"])
     missing = [stem for stem in stems if audits.get(stem) is None]
@@ -243,14 +247,20 @@ def _judge(
             f"Only the spec-audit agent writes an audit. Run /lw-spec-audit {' '.join(unauthored)}."
         )
         return Verdict("unauthored-audit", {}, {}, notes, reason)
+    carries = carries or {}
     stale = {
-        stem: "the audit read an older base commit"
-        if store.head_of(found[stem]) != head
-        else "the spec has a newer commit than the audit"
+        stem: why
         for stem in stems
-        if store.head_of(found[stem]) != head or stem in moved
+        if (why := _stale_reason(found[stem], head, stem in moved, carries.get(stem)))
     }
-    rows = _rows(goal, found, levels or {}, stale)
+    touched = {
+        stem: carried
+        for stem, carried in carries.items()
+        if stem in found and stem not in stale and carried.rows
+    }
+    said = {stem: carry.touched_line(carried) for stem, carried in touched.items()}
+    said |= {stem: STALE_NOTES[why] for stem, why in stale.items()}
+    rows = _rows(goal, found, levels or {}, said)
     if rows.open_ids:
         reason = (
             "Build the open rows, or mark one blocked with a question. "
@@ -258,24 +268,47 @@ def _judge(
         )
         return Verdict("open", rows.open_ids, rows.blocked, rows.notes, reason)
     if stale and not rows.blocked:
-        return _stale_verdict(goal, found, head, list(stale), moved)
-    if not stale and goal.get("codex"):
+        return _stale_verdict(goal, found, head, stale, moved, carries)
+    if touched and not rows.blocked:
+        return _touched_verdict(goal, touched)
+    waits = stale or touched
+    if not waits and goal.get("codex"):
         review = _review_gate(goal, reviews, head, rows.blocked, rows.notes)
         if review:
             return review
     base = store.base_of(goal)
-    if not stale and goal.get("level") == "pushed" and not in_origin:
+    if not waits and goal.get("level") == "pushed" and not in_origin:
         reason = f"The goal's level is pushed, and origin/{base} does not hold {base}. Push {base}."
         return Verdict("push-owed", {}, rows.blocked, rows.notes, reason)
     return _blocked_or_met(rows, last_message)
+
+
+STALE_NOTES = {
+    "base": "the audit read an older base commit",
+    "spec": "the spec has a newer commit than the audit",
+}
+
+
+def _stale_reason(
+    audit: dict[str, Any], head: str | None, moved: bool, carried: carry.Carry | None
+) -> str | None:
+    """`base` or `spec` when the whole audit needs a fresh pass. Without a carry check, any move
+    of the base branch makes it stale."""
+    older = (store.head_of(audit) != head) if carried is None else carried.stale == "base"
+    if older:
+        return "base"
+    if moved or (carried is not None and carried.stale == "spec"):
+        return "spec"
+    return None
 
 
 def _stale_verdict(
     goal: dict[str, Any],
     found: dict[str, dict[str, Any]],
     head: str | None,
-    stale: list[str],
+    stale: dict[str, str],
     moved: frozenset[str],
+    carries: dict[str, carry.Carry],
 ) -> Verdict:
     """No row waits, so only a fresh audit can show that the goal is finished."""
     base = store.base_of(goal)
@@ -284,14 +317,31 @@ def _stale_verdict(
         f"at {_short(store.head_of(found[stem]))}, "
         + (
             f"{base} is {_short(head)}"
-            if store.head_of(found[stem]) != head
+            if why == "base"
             else "and the spec has a newer commit in its own repository"
         )
-        for stem in stale
+        + _reason_of(carries.get(stem))
+        for stem, why in stale.items()
     }
-    what = f"{base} or a spec" if moved & set(stale) else base
+    spec = moved & set(stale) or "spec" in stale.values()
+    what = f"{base} or a spec" if spec else base
     reason = f"{what} moved since the audit. Run /lw-spec-audit {' '.join(stale)} again."
     return Verdict("stale-audit", {}, {}, notes, reason)
+
+
+def _reason_of(carried: carry.Carry | None) -> str:
+    return f" ({carried.reason})" if carried is not None and carried.reason else ""
+
+
+def _touched_verdict(goal: dict[str, Any], touched: dict[str, carry.Carry]) -> Verdict:
+    """A base move changed what some closed rows read, so only those rows need a fresh pass."""
+    base = store.base_of(goal)
+    ids = {stem: [row.id for row in carried.rows] for stem, carried in touched.items()}
+    notes = {stem: carry.hold_note(carried, base) for stem, carried in touched.items()}
+    reason = "\n".join(
+        f"Run /lw-spec-audit {stem} --rows {','.join(rows)}." for stem, rows in ids.items()
+    )
+    return Verdict("rows-touched", {}, {}, notes, reason, touched=ids)
 
 
 def _blocked_or_met(rows: Rows, last_message: str) -> Verdict:
@@ -321,6 +371,7 @@ def evaluate(
     reviews: dict[str, dict[str, Any] | None] | None = None,
     moved: frozenset[str] = frozenset(),
     levels: dict[str, dict[str, str]] | None = None,
+    carries: dict[str, carry.Carry] | None = None,
 ) -> Verdict:
     """The verdict for one goal, from values the caller read. It writes nothing.
 
@@ -328,20 +379,17 @@ def evaluate(
     auditor before its rows mean anything. Open rows hold even when the audit read an older base
     commit, because a fresh audit cannot close a row that nobody built. With no waiting row, a
     stale audit must be done again before Codex, a push or the end. `levels` maps a stem to the
-    level of each Done means row. A holding verdict lets the turn end while agents still run.
+    level of each Done means row. `carries` maps a stem to its carry check: without one, any move
+    of the base branch makes the audit stale. A holding verdict lets the turn end while agents
+    still run.
     """
-    verdict = _judge(goal, audits, head, in_origin, last_message, reviews or {}, moved, levels)
+    verdict = _judge(
+        goal, audits, head, in_origin, last_message, reviews or {}, moved, levels, carries
+    )
     if not verdict.holds or running <= 0:
         return verdict
     reason = f"{running} agents or background jobs still run. Their notifications wake the session."
-    return Verdict(
-        "agents-running",
-        verdict.open_ids,
-        verdict.blocked_ids,
-        verdict.notes,
-        reason,
-        verdict.findings,
-    )
+    return replace(verdict, kind="agents-running", reason=reason)
 
 
 def _git(args: list[str], cwd: Path) -> tuple[int, str]:
@@ -369,7 +417,7 @@ def waiting_set(verdict: Verdict) -> list[str]:
         return sorted(f"{stem}:{PLACEHOLDERS[verdict.kind]}" for stem in verdict.notes)
     items = {
         f"{stem}:{rid}"
-        for part in (verdict.open_ids, verdict.blocked_ids)
+        for part in (verdict.open_ids, verdict.blocked_ids, verdict.touched)
         for stem, ids in part.items()
         for rid in ids
     }
@@ -433,6 +481,9 @@ def _note_progress(goal: dict[str, Any], verdict: Verdict, now: datetime) -> boo
         goal["best"] = waiting
         return False
     if not _is_progress(list(best), waiting):
+        # Touched rows are new waiting items: their set is the baseline that a partial pass shrinks.
+        if verdict.kind == "rows-touched" and not set(waiting) <= set(best):
+            goal["best"] = waiting
         return False
     _refill(goal, waiting, now)
     return True
@@ -615,11 +666,30 @@ def judge(
         )
     moved = frozenset(stem for stem, saved in audits.items() if saved and store.spec_moved(saved))
     levels = levels_of(goal, cwd)
-    verdict = evaluate(goal, audits, head, in_origin, message, 0, reviews, moved, levels)
+    carries = carries_of(audits, head, cwd, skip=moved)
+    facts = (reviews, moved, levels, carries)
+    verdict = evaluate(goal, audits, head, in_origin, message, 0, *facts)
     if verdict.holds and count_running:
         running = transcript.running()
-        verdict = evaluate(goal, audits, head, in_origin, message, running, reviews, moved, levels)
+        verdict = evaluate(goal, audits, head, in_origin, message, running, *facts)
     return verdict, head
+
+
+def carries_of(
+    audits: dict[str, dict[str, Any] | None],
+    head: str | None,
+    cwd: Path,
+    skip: frozenset[str] = frozenset(),
+) -> dict[str, carry.Carry]:
+    """The carry check of each saved audit to `head`, apart from the stems in `skip`. The cap is
+    read only when a row was read at another commit."""
+
+    run = carry.runner(cwd)
+    return {
+        stem: carry.check(saved, head, run, lambda: carry.max_commits(cwd))
+        for stem, saved in audits.items()
+        if saved and stem not in skip
+    }
 
 
 def _is_session(session: object) -> bool:
@@ -834,11 +904,32 @@ def status(args: argparse.Namespace, cwd: Path) -> int:
     print(f"now: {verdict.kind}")
     for stem, note in verdict.notes.items():
         print(f"{stem}: {note}")
+    for stem, line in _carry_lines(goal, cwd).items():
+        print(f"{stem} audit: {line}")
     if goal.get("codex"):
         for stem in goal["stems"]:
             print(f"codex review of {stem}: {_review_line(store.load_review(stem, cwd))}")
     print(verdict.reason)
     return 0
+
+
+def _carry_lines(goal: dict[str, Any], cwd: Path) -> dict[str, str]:
+    """Per spec, how its audit crossed the moves of the base branch. A stale audit, and one that
+    no move reached, get no line."""
+    audits = {stem: store.load_audit(stem, cwd) for stem in goal["stems"]}
+    head = store.branch_commit(store.base_of(goal), cwd)
+    moved = frozenset(stem for stem, saved in audits.items() if saved and store.spec_moved(saved))
+    lines: dict[str, str] = {}
+    for stem, carried in carries_of(audits, head, cwd, skip=moved).items():
+        if carried.stale is None and carried.rows:
+            lines[stem] = carry.touched_line(carried)
+        elif carried.stale is None and carried.counts:
+            read = max(carried.counts, key=carried.counts.__getitem__)
+            lines[stem] = (
+                f"carried from {_short(read)} to {_short(head)}, "
+                f"{carry.commits(carried.counts[read])}, no row touched"
+            )
+    return lines
 
 
 def _review_line(review: dict[str, Any] | None) -> str:
