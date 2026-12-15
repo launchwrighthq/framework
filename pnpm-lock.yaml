@@ -1204,6 +1204,9 @@ importers:
       '@launchwrighthq/secrets':
         specifier: workspace:*
         version: link:../../secrets/ts
+      '@launchwrighthq/storage':
+        specifier: workspace:*
+        version: link:../../storage/ts
       '@types/ssh2':
         specifier: ^1.15.5
         version: 1.15.6
