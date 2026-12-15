@@ -1,6 +1,6 @@
 import { BaseDriver } from '@launchwrighthq/kernel';
-import { awsTargetConfig } from './aws-target-config.mts';
-import { type ApplyHooks, type ApplyResult, type DeployTarget, type NodeStatus, type Plan, type Release, TARGET_SPEC_VERSION } from '../drivers/target/contract.mts';
+import { type AwsTargetConfig, awsTargetConfig } from './aws-target-config.mts';
+import { type ApplyHooks, type ApplyResult, type DeployTarget, type NodeStatus, type Plan, type Release, TARGET_SPEC_VERSION, type TargetPlanOptions } from '../drivers/target/contract.mts';
 
 /** The part of `@launchwrighthq/deploy/aws` that this file loads. */
 interface AwsModule {
@@ -14,10 +14,13 @@ interface AwsModule {
  */
 export class DeferredAwsTarget extends BaseDriver implements DeployTarget {
   private loaded: Promise<DeployTarget> | undefined;
+  /** The parsed settings. `lw deploy state` reads the state table and the Terraform folder here. */
+  readonly config: AwsTargetConfig;
 
   constructor(private readonly raw: Record<string, unknown>) {
     const parsed = awsTargetConfig.parse(raw);
     super('aws', TARGET_SPEC_VERSION, parsed.mode === 'ec2' ? ['rolling', 'digest', 'rollback'] : ['rollback']);
+    this.config = parsed;
   }
 
   /** The target with its SDK client, built on the first call. */
@@ -26,8 +29,8 @@ export class DeferredAwsTarget extends BaseDriver implements DeployTarget {
     return this.loaded;
   }
 
-  async plan(release: Release): Promise<Plan> {
-    return (await this.load()).plan(release);
+  async plan(release: Release, opts?: TargetPlanOptions): Promise<Plan> {
+    return (await this.load()).plan(release, opts);
   }
 
   async apply(plan: Plan, hooks?: ApplyHooks): Promise<ApplyResult> {

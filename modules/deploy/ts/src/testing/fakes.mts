@@ -1,25 +1,49 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, stat, writeFile } from 'node:fs/promises';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import type { Server } from '../drivers/server/contract.mts';
 import type { LoadSignal } from '../services/autoscaler.mts';
 import type { RecordSet } from '../services/dns-sync.mts';
-import type { TerraformPlan, TerraformRunner } from '../services/terraform.mts';
+import type { TerraformInitOptions, TerraformPlan, TerraformRunner } from '../services/terraform.mts';
+
+/** One call of FakeTerraform. */
+export interface FakeTerraformCall {
+  verb: string;
+  dir: string;
+  backend?: Record<string, string>;
+  vars?: Record<string, unknown>;
+  planFile?: string;
+  /** init: the secret backend config file, and its mode at the time of the call. */
+  secretFile?: string;
+  secretMode?: number;
+  cloud?: boolean;
+  /** state push: the force switch. */
+  force?: boolean;
+}
 
 /**
  * Terraform in memory. plan() writes the vars as JSON to the plan file, as Terraform writes the
  * input values into its plan, and reports changes when they differ from the applied vars. apply()
  * reads the vars back from the plan file it gets and calls `onApply`. `outputs` is what output()
  * answers. `calls` records the plan file path of each plan and apply.
+ *
+ * `state` is the state of the primary store: statePull() gives it and statePush() replaces it.
+ * apply() replaces it with `nextState` when that is set. version() gives `terraformVersion`.
  */
 export class FakeTerraform implements TerraformRunner {
-  readonly calls: Array<{ verb: string; dir: string; backend?: Record<string, string>; vars?: Record<string, unknown>; planFile?: string }> = [];
+  readonly calls: FakeTerraformCall[] = [];
   outputs: Record<string, unknown> = {};
   applied: Record<string, unknown> | null = null;
   failApply = false;
   onApply?: (vars: Record<string, unknown>) => void;
+  state: Uint8Array | null = null;
+  nextState: Uint8Array | null = null;
+  terraformVersion = '1.11.0';
 
-  async init(dir: string, backend: Record<string, string>): Promise<void> {
-    this.calls.push({ verb: 'init', dir, backend });
+  async init(dir: string, backend: Record<string, string>, opts: TerraformInitOptions = {}): Promise<void> {
+    const call: FakeTerraformCall = { verb: 'init', dir, backend };
+    if (opts.secretFile !== undefined) Object.assign(call, { secretFile: opts.secretFile, secretMode: (await stat(opts.secretFile)).mode & 0o777 });
+    if (opts.cloud !== undefined) call.cloud = opts.cloud;
+    this.calls.push(call);
   }
 
   async plan(dir: string, vars: Record<string, unknown>, planFile: string): Promise<TerraformPlan> {
@@ -37,12 +61,28 @@ export class FakeTerraform implements TerraformRunner {
     });
     const vars = JSON.parse(text) as Record<string, unknown>;
     this.applied = vars;
+    if (this.nextState !== null) this.state = this.nextState;
     this.onApply?.(vars);
   }
 
   async output(dir: string): Promise<Record<string, unknown>> {
     this.calls.push({ verb: 'output', dir });
     return { ...this.outputs };
+  }
+
+  async statePull(dir: string): Promise<Uint8Array | null> {
+    this.calls.push({ verb: 'state-pull', dir });
+    return this.state === null ? null : new Uint8Array(this.state);
+  }
+
+  async statePush(dir: string, file: string, opts: { force?: boolean } = {}): Promise<void> {
+    this.calls.push({ verb: 'state-push', dir, force: opts.force === true });
+    this.state = new Uint8Array(await readFile(file));
+  }
+
+  async version(): Promise<string> {
+    this.calls.push({ verb: 'version', dir: '' });
+    return this.terraformVersion;
   }
 }
 

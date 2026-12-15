@@ -11,7 +11,7 @@ describe('module.toml', () => {
     const m = await readManifest(MODULE);
     expect(m.name).toBe('deploy');
     expect(m.contributes.providers).toEqual([`${deployProvider.name}Provider`]);
-    expect(m.contributes.commands).toEqual(['plan', 'apply', 'status', 'rollback', 'apps', 'services', 'tenant', 'backup', 'cloudflare-ips', 'static', 'run'].map((v) => `lw ${deployCommand.name} ${v}`));
+    expect(m.contributes.commands).toEqual(['plan', 'apply', 'status', 'rollback', 'apps', 'services', 'tenant', 'backup', 'cloudflare-ips', 'static', 'run', 'state'].map((v) => `lw ${deployCommand.name} ${v}`));
     const harness = m.contributes.harness as string[];
     const targets = Object.keys((new TargetManager({ default: 'fake', drivers: {} }, undefined as never) as unknown as { drivers: Record<string, unknown> }).drivers).filter((d) => d !== 'fake');
     expect(harness).toEqual(targets.map((t) => `skills/lw-deploy-${t}`));

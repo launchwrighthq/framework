@@ -190,9 +190,12 @@ async function abtestNames(ctx: NeedContext, abtests: InstalledModule): Promise<
 /** The operator env file of a run when no `--env-file` names another. */
 const RUN_ENV_FILE = '.env.ci';
 
-/** The environment and the `--env-file` of `lw <word> <verb> <environment> [--env-file <path>]`. */
+/**
+ * The environment and the `--env-file` of `lw <word> <verb> <environment> [--env-file <path>]`.
+ * The verb `state` has a subcommand first: `lw deploy state status <environment>`.
+ */
 export function runArgs(args: readonly string[]): { environment: string; envFile?: string } {
-  const second = args[1];
+  const second = args[args[0] === 'state' ? 2 : 1];
   let envFile: string | undefined;
   for (const [i, a] of args.entries()) {
     if (a === '--env-file') envFile = args[i + 1];

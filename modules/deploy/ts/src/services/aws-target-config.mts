@@ -4,9 +4,31 @@ import { awsCredentials, bothKeys } from './aws.mts';
 import { cloudflareRanges } from './cloudflare-ips.mts';
 import { composeService } from './compose.mts';
 import { TERRAFORM_TIMEOUT_MS } from './terraform.mts';
+import { type StateConfig, stateConfig, stateMirrorConfig } from './tfstate-config.mts';
+import { envKeyName } from './tfstate-settings.mts';
 
 /** The Terraform roots that ship with the module: `fargate`, `ec2`, `cluster` and their `modules`. */
 export const TERRAFORM_SOURCE = join(dirname(new URL(import.meta.url).pathname), '..', 'drivers', 'target', 'aws', 'terraform');
+
+/** The `state` table of an `aws` target with no `driver`: the S3 backend and the lock table of an old config, and its mirrors. */
+const legacyState = z.object({
+  bucket: z.string().min(3).optional(),
+  key: z.string().min(1).optional(),
+  lockTable: z.string().min(1).optional(),
+  region: z.string().min(1).optional(),
+  sealKey: envKeyName.default('TFSTATE_SEAL_KEY'),
+  keep: z.number().int().positive().default(50),
+  mirrors: z.array(stateMirrorConfig).default([]),
+});
+export type LegacyAwsState = z.infer<typeof legacyState>;
+
+/** The `state` table of an `aws` target: a state driver, or the S3 backend of an old config. */
+export type AwsTargetState = StateConfig | LegacyAwsState;
+
+/** True for a `state` table that names a state driver. */
+export function namesStateDriver(state: AwsTargetState): state is StateConfig {
+  return 'driver' in state && state.driver !== undefined;
+}
 
 export const awsTargetConfig = awsCredentials
   .extend({
@@ -23,15 +45,19 @@ export const awsTargetConfig = awsCredentials
     workDir: z.string().min(1).optional(),
     /** A project Terraform folder that replaces the module's roots. It holds `fargate/`, `ec2/` and `modules/`. */
     terraformSource: z.string().min(1).optional(),
-    /** The S3 backend with a DynamoDB lock. `bucket` is required before the first plan. */
+    /**
+     * Where the state lives. With no `driver`: the S3 backend with a DynamoDB lock, and `bucket` is
+     * required before the first plan. With `driver`: that state driver, as in an `infra` step.
+     */
     state: z
-      .object({
-        bucket: z.string().min(3).optional(),
-        key: z.string().min(1).optional(),
-        lockTable: z.string().min(1).optional(),
-        region: z.string().min(1).optional(),
-      })
-      .prefault({}),
+      .record(z.string(), z.unknown())
+      .prefault({})
+      .transform((raw, ctx): AwsTargetState => {
+        const r = raw.driver === undefined ? legacyState.safeParse(raw) : stateConfig.safeParse(raw);
+        if (r.success) return r.data;
+        for (const issue of r.error.issues) ctx.addIssue({ code: 'custom', message: issue.message, path: issue.path });
+        return z.NEVER;
+      }),
     /** More Terraform variables, for example `desired_count` or `domain`. */
     vars: z.record(z.string(), z.unknown()).default({}),
     /** The ECS wait after apply: `attempts` reads of the service, `intervalMs` apart. */

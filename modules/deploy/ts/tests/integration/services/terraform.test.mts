@@ -1,5 +1,5 @@
 // CliTerraformRunner on a stub terraform binary in a real child process.
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -61,6 +61,40 @@ describe('CliTerraformRunner (stub binary)', () => {
     await expect(tf.init(dir, {})).rejects.toMatchObject({ code: 'deploy.terraform.timeout' });
     // The stub sleeps 60 s: an end well before that proves the budget killed it, also under load.
     expect(performance.now() - started).toBeLessThan(30_000);
+  });
+
+  it('passes a secret backend file and -reconfigure for a state driver block, and no -reconfigure for a cloud block', async () => {
+    const { dir, log, tf } = setup();
+    const file = join(dir, 'backend.tfbackend');
+    writeFileSync(file, 'access_key = "k"\n', { mode: 0o600 });
+    await tf.init(dir, {}, { secretFile: file, cloud: false });
+    await tf.init(dir, {}, { cloud: false });
+    await tf.init(dir, {}, { cloud: true });
+    expect(readFileSync(log, 'utf8').trim().split('\n')).toEqual([
+      `-chdir=${dir} init -input=false -no-color -reconfigure -backend-config=${file}`,
+      `-chdir=${dir} init -input=false -no-color -reconfigure`,
+      `-chdir=${dir} init -input=false -no-color`,
+    ]);
+  });
+
+  it('pulls the state as bytes, gives null for an empty primary, and pushes a file with -force only on request', async () => {
+    const { dir, log, tf } = setup({ TF_STUB_STATE: join(mkdtempSync(join(tmpdir(), 'lw-tf-state-')), 'primary.tfstate') });
+    expect(await tf.statePull(dir)).toBeNull();
+    const file = join(dir, 'restore.tfstate');
+    writeFileSync(file, '{"version":4,"serial":3,"lineage":"l-1","resources":[]}\n');
+    await tf.statePush(dir, file);
+    await tf.statePush(dir, file, { force: true });
+    expect(new TextDecoder().decode((await tf.statePull(dir)) ?? new Uint8Array())).toBe(readFileSync(file, 'utf8'));
+    expect(readFileSync(log, 'utf8').trim().split('\n')).toEqual([
+      `-chdir=${dir} state pull`,
+      `-chdir=${dir} state push ${file}`,
+      `-chdir=${dir} state push -force ${file}`,
+      `-chdir=${dir} state pull`,
+    ]);
+  });
+
+  it('reads terraform_version of version -json', async () => {
+    expect(await setup({ TF_STUB_VERSION: '1.9.8' }).tf.version()).toBe('1.9.8');
   });
 
   it('a missing binary is deploy.terraform.binary', async () => {

@@ -9,6 +9,8 @@ import { gitRunStore, runRef } from '../../../src/services/git-run-store.mts';
 import { memoryRunStore } from '../../../src/testing/index.mts';
 import { fakeGit, HEAD_SHA } from '../../support/fake-git.mts';
 import { FakeRemote } from '../../support/fake-remote.mts';
+import { makeState } from '../../support/state-files.mts';
+import { SEAL, type StateProject, stateProject } from '../../support/state-project.mts';
 
 /** A static site host that records each call, in the shape of `EdgeManager.deployStatic`. */
 function host(): StaticSiteHost & { calls: Array<{ dir: string; opts: Record<string, unknown> }> } {
@@ -292,5 +294,91 @@ describe('lw deploy run', () => {
     app.get(DEPLOY_STEPS).extend('fake', (cfg) => new FakeStep({ ...cfg, fail: 'apply' }));
     const r = await runIn(app, ['production', '--apply']);
     expect([r.code, r.record.result, r.record.steps.map((s) => s.state)]).toEqual([1, 'failed', ['failed', 'skipped']]);
+  });
+});
+
+describe('lw deploy state', () => {
+  const apps: App[] = [];
+  afterEach(async () => {
+    for (const app of apps.splice(0)) await app.shutdown();
+  });
+
+  async function stateIn(p: StateProject, args: string[], extra: { prompt?: (question: string) => Promise<string> } = {}) {
+    const app = createApp({ providers: [deployProvider], config: { deploy: { root: p.root } } });
+    await app.boot();
+    apps.push(app);
+    const out: string[] = [];
+    const err: string[] = [];
+    const code = await deployCommand.run(['state', ...args], {
+      app,
+      out: (l) => out.push(l),
+      err: (l) => err.push(l),
+      runKeys: { values: { TFSTATE_SEAL_KEY: SEAL }, operatorKeys: ['TFSTATE_SEAL_KEY'] },
+      stateOptions: { terraform: () => p.tf, state: { storageFor: () => p.storage } },
+      ...extra,
+    });
+    return { code, out, err, pushes: p.tf.calls.filter((c) => c.verb === 'state-push').map((c) => c.force) };
+  }
+
+  it('prints behind for a required mirror one serial back and exits 1', async () => {
+    const p = await stateProject({ primary: { serial: 5 }, copies: [{ serial: 4 }] });
+    const r = await stateIn(p, ['status', 'production', '--json']);
+    const report = JSON.parse(r.out[0] ?? '{}') as { ok: boolean; rows: Array<{ store: string; status: string; serial: number }> };
+    expect([r.code, report.ok, report.rows.map((row) => `${row.store} ${row.status} ${row.serial}`)]).toEqual([1, false, ['primary ok 5', 'copy behind 4']]);
+  });
+
+  it('prints one line per store and exits 0 when every mirror is ok', async () => {
+    const p = await stateProject({ primary: { serial: 4 }, copies: [{ serial: 4 }] });
+    const r = await stateIn(p, ['status', 'production']);
+    expect([r.code, r.out]).toEqual([0, ['app primary: ok, serial 4, lineage lineage-a', 'app copy (required): ok, serial 4, lineage lineage-a']]);
+  });
+
+  it('restores from a mirror with --yes and pushes without -force', async () => {
+    const p = await stateProject({ primary: { serial: 3 }, copies: [{ serial: 4 }] });
+    const r = await stateIn(p, ['restore', 'production', '--root', 'app', '--from', 'copy', '--yes']);
+    expect([r.code, r.pushes, r.out.at(-1)]).toEqual([0, [false], 'mirror copy: present serial 4']);
+  });
+
+  it('asks on the terminal for --force also with --yes and pushes with -force', async () => {
+    const p = await stateProject({ primary: { serial: 9 }, copies: [{ serial: 4 }] });
+    const questions: string[] = [];
+    const prompt = async (question: string): Promise<string> => (questions.push(question), 'yes');
+    const r = await stateIn(p, ['restore', 'production', '--root', 'app', '--from', 'copy', '--force', '--yes'], { prompt });
+    expect([r.code, r.pushes, questions]).toEqual([0, [true], ['Replace the primary state with -force? Type yes: ']]);
+  });
+
+  it('pushes nothing and exits 1 when the answer is not yes', async () => {
+    const p = await stateProject({ primary: { serial: 3 }, copies: [{ serial: 4 }] });
+    const r = await stateIn(p, ['restore', 'production', '--root', 'app', '--from', 'copy'], { prompt: async () => 'no' });
+    expect([r.code, r.pushes, r.err]).toEqual([1, [], ['state restore: not confirmed, nothing was pushed']]);
+  });
+
+  it('restores a state file with a relative path from the project root', async () => {
+    const p = await stateProject({ primary: null, copies: [] });
+    await writeFile(join(p.root, 'old.tfstate'), makeState({ serial: 7 }));
+    const r = await stateIn(p, ['restore', 'production', '--root', 'app', '--file', 'old.tfstate', '--yes']);
+    expect([r.code, r.pushes, r.out.at(-1)]).toEqual([0, [false], 'mirror copy: written serial 7']);
+  });
+
+  it.each([
+    [['status'], 'state status needs an environment or an aws target'],
+    [['check', 'production'], 'unknown state subcommand check'],
+    [['restore', 'production', '--from', 'copy', '--yes'], 'state restore needs --root <root>'],
+    [['restore', 'production', '--root', 'app', '--yes'], 'state restore needs --from <mirror> or --file <path>, and not both'],
+    [['restore', 'production', '--root', 'app', '--from', 'copy', '--file', 'x.tfstate', '--yes'], 'state restore needs --from <mirror> or --file <path>, and not both'],
+    [['restore', 'production', '--root', 'app', '--file', 'x.tfstate', '--serial', '3', '--yes'], '--serial goes with --from'],
+    [['restore', 'production', '--root', 'app', '--from', 'copy', '--serial', 'x', '--yes'], '--serial must be a whole number'],
+    [['restore', 'production', '--root', 'app', '--from', 'copy'], 'state restore needs a terminal for the confirmation, or --yes'],
+    [['restore', 'production', '--root', 'app', '--from', 'copy', '--force', '--yes'], 'state restore --force needs the confirmation on a terminal'],
+  ])('refuses the arguments %j with a usage error', async (args, problem) => {
+    const p = await stateProject({ copies: [{ serial: 4 }] });
+    const r = await stateIn(p, args);
+    expect([r.code, r.err[0], r.pushes]).toEqual([2, problem, []]);
+  });
+
+  it('exits 2 with the code for a name that is no environment and no aws target', async () => {
+    const p = await stateProject();
+    const r = await stateIn(p, ['status', 'web']);
+    expect([r.code, r.err[0]?.split(':')[0]]).toEqual([2, 'deploy.state.unknown']);
   });
 });

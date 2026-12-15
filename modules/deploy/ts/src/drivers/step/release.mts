@@ -112,7 +112,7 @@ export class ReleaseStep extends BaseDriver implements DeployStep {
         out.push({ name, input, id, change: true });
         continue;
       }
-      const { plan } = await this.deploy.plan(name, input, { earlier: ctx.earlier });
+      const { plan } = await this.deploy.plan(name, input, planScope(ctx));
       const update = plan.nodes.filter((n) => n.action === 'update').length;
       ctx.log(`${name}: ${update} of ${plan.nodes.length} nodes to update to ${id}`);
       for (const note of plan.notes) ctx.log(`${name}: ${note}`);
@@ -182,8 +182,7 @@ export class ReleaseStep extends BaseDriver implements DeployStep {
     const releases: Record<string, string> = {};
     for (const t of this.planned) {
       if (t.change) {
-        const scope = { earlier: ctx.earlier };
-        const { result } = t.input ? await this.deploy.apply(t.name, t.input, scope) : await this.deploy.rollback(t.name, t.id, scope);
+        const { result } = t.input ? await this.deploy.apply(t.name, t.input, planScope(ctx)) : await this.deploy.rollback(t.name, t.id, { earlier: ctx.earlier });
         for (const n of result.nodes) ctx.log(`${t.name}: ${n.node} ${n.outcome}${n.detail ? ` (${n.detail})` : ''}`);
         if (result.status === 'stopped') {
           throw new LaunchwrightError('deploy.step.release.stopped', `target ${t.name} stopped the rollout of ${t.id}: ${result.code ?? 'stopped'}: ${result.reason ?? 'no reason given'}`, {
@@ -222,6 +221,11 @@ function recordedInputs(planned: TargetPlan[], releases: Record<string, string>)
     out[t.name] = { id: t.id, commit: t.input.build?.commit ?? '', apps };
   }
   return out;
+}
+
+/** The scope of a target plan: the earlier steps, the run env and `--allow-empty-state`, for a target that keeps Terraform state. */
+function planScope(ctx: RunContext): TargetScope {
+  return { earlier: ctx.earlier, env: ctx.env, ...(ctx.allowEmptyState === true ? { allowEmptyState: true } : {}) };
 }
 
 /** The targets of the step that run a compose stack. Each other target gets the line `<target>: no compose stack`. */

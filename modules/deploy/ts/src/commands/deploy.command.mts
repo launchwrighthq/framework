@@ -1,7 +1,8 @@
 // `lw deploy plan|apply|status|rollback|apps|services [target]`, `lw deploy run <environment>`,
-// `lw deploy backup restore <copy>` and `lw deploy tenant list|enable|disable`.
+// `lw deploy backup restore <copy>`, `lw deploy state status|restore` and `lw deploy tenant list|enable|disable`.
 import { hostname } from 'node:os';
 import { isAbsolute, join } from 'node:path';
+import { createInterface } from 'node:readline/promises';
 import { type App, CLOCK, CONFIG, LaunchwrightError } from '@launchwrighthq/kernel';
 import { type CommandArgs, parseCommandArgs, UsageError } from '@launchwrighthq/kernel/args';
 import { bindEnvRegistry } from '@launchwrighthq/env';
@@ -13,7 +14,8 @@ import { restoreBackup } from '../services/backup-restore.mts';
 import { deployRun } from '../services/deploy-run.mts';
 import { gitRunStore } from '../services/git-run-store.mts';
 import type { RunKeys } from '../services/run-engine.mts';
-import type { RunStore } from '../services/run-record.mts';
+import { runId, type RunStore } from '../services/run-record.mts';
+import { awsTargetOf, type StateRestoreSource, restoreState, type StateCommandOptions, type StateStatusRow, stateStatus } from '../services/state-commands.mts';
 import { nodeVerdict, planJson, renderEvent, renderPlan, renderResult, renderStatus, statusVerdict } from '../services/render.mts';
 import { renderServiceList } from '../services/service-list.mts';
 import { type FetchLike, globalFetch } from '../services/http.mts';
@@ -44,6 +46,10 @@ export interface DeployCommandOptions {
   envValues?: Readonly<Record<string, string>>;
   /** The env of the child processes of `lw deploy backup restore`. Default: `PATH` and `HOME` of this process. */
   childEnv?: Readonly<Record<string, string>>;
+  /** Asks the operator one question and gives the answer. Default: the terminal, when stdin is one. */
+  prompt?: (question: string) => Promise<string>;
+  /** The Terraform runner and the mirror builders of `lw deploy state`. Tests pass fakes. */
+  stateOptions?: Pick<StateCommandOptions, 'terraform' | 'state'>;
 }
 
 /** The `retention` field of `lw deploy static --json`. */
@@ -74,19 +80,21 @@ export interface StaticSiteHost {
 }
 
 const USAGE = [
-  'usage: lw deploy plan [target] --image <repo:tag> --digest <sha256:...> [--id <id>] [--json]',
+  'usage: lw deploy plan [target] --image <repo:tag> --digest <sha256:...> [--id <id>] [--allow-empty-state] [--json]',
   '       lw deploy apply [target] --image <repo:tag> --digest <sha256:...> [--id <id>] [--json]',
   '       lw deploy plan|apply [target] --app-image <app>=<repo:tag>@<sha256:...> ... [--id <id>] [--json]',
   '       lw deploy status [target] [--json]',
   '       lw deploy apps [target]                   print "<app> <folder>" for each image the target runs',
   '       lw deploy services [target] [--json]      list the services of a compose target; no SSH, no secret',
   '       lw deploy rollback [target] [--to <release id>] [--json]',
-  '       lw deploy run <environment> [--apply] [--only a,b] [--skip a] [--from x] [--commit <sha>] [--env-file <path>] [--allow-unpushed] [--break-lock] [--json]',
+  '       lw deploy run <environment> [--apply] [--only a,b] [--skip a] [--from x] [--commit <sha>] [--env-file <path>] [--allow-unpushed] [--break-lock] [--allow-empty-state] [--json]',
   '       lw deploy run <environment> --rollback [--to <run id>] [--break-lock] [--json]',
   '       lw deploy tenant list [--env <env>]',
   '       lw deploy tenant enable|disable <slug> --env <env>',
   '       lw deploy backup [target]',
   '       lw deploy backup restore <copy.dump.gpg> --into <database url> [--replace] [--key-name <KEY>] [--image <postgres image>] [--env <env>]',
+  '       lw deploy state status <environment|target> [--env-file <path>] [--json]',
+  '       lw deploy state restore <environment|target> --root <root> (--from <mirror> [--serial <n>] | --file <path>) [--force] [--yes] [--env-file <path>] [--json]',
   '       lw deploy node prepare [target] [--node <name>]   install Docker and make the folder on a fresh node',
   '       lw deploy cloudflare-ips [--check]',
   '       lw deploy static <folder> --project <name> [--provider <edge provider>] [--branch <branch>] [--include-ignored] [--no-retain] [--json]',
@@ -104,13 +112,16 @@ interface Flags {
   rollback: boolean;
   breakLock: boolean;
   replace: boolean;
+  allowEmptyState: boolean;
+  force: boolean;
+  yes: boolean;
   /** The values of each `--app-image`, in order. */
   appImages: string[];
 }
 
 const SPEC = {
-  values: ['image', 'digest', 'id', 'to', 'env', 'project', 'provider', 'branch', 'node', 'only', 'skip', 'from', 'commit', 'env-file', 'into', 'key-name'],
-  switches: ['json', 'check', 'include-ignored', 'no-retain', 'apply', 'allow-unpushed', 'rollback', 'break-lock', 'replace'],
+  values: ['image', 'digest', 'id', 'to', 'env', 'project', 'provider', 'branch', 'node', 'only', 'skip', 'from', 'commit', 'env-file', 'into', 'key-name', 'root', 'serial', 'file'],
+  switches: ['json', 'check', 'include-ignored', 'no-retain', 'apply', 'allow-unpushed', 'rollback', 'break-lock', 'replace', 'allow-empty-state', 'force', 'yes'],
   repeated: ['app-image'],
 } as const;
 
@@ -141,6 +152,9 @@ function parse(args: string[]): Flags | string {
     rollback: on('rollback'),
     breakLock: on('break-lock'),
     replace: on('replace'),
+    allowEmptyState: on('allow-empty-state'),
+    force: on('force'),
+    yes: on('yes'),
     appImages: parsed.lists['app-image'],
   };
 }
@@ -319,6 +333,7 @@ async function runCmd(f: Flags, opts: DeployCommandOptions): Promise<number> {
     ...(commit !== undefined ? { commit } : {}),
     allowUnpushed: f.allowUnpushed,
     breakLock: f.breakLock,
+    allowEmptyState: f.allowEmptyState,
     keys: opts.runKeys ?? { values: {}, operatorKeys: [] },
     root: svc.root,
     targetsFile: section.file,
@@ -335,6 +350,96 @@ async function runCmd(f: Flags, opts: DeployCommandOptions): Promise<number> {
   return outcome.code;
 }
 
+/** The terminal prompt, when stdin is a terminal. */
+function terminalPrompt(): ((question: string) => Promise<string>) | undefined {
+  if (process.stdin.isTTY !== true) return undefined;
+  return async (question) => {
+    const rl = createInterface({ input: process.stdin, output: process.stderr });
+    try {
+      return await rl.question(question);
+    } finally {
+      rl.close();
+    }
+  };
+}
+
+/**
+ * The confirmation of `state restore`, or a usage problem. `--yes` answers it without a terminal.
+ * `--force` always asks on the terminal, also with `--yes`.
+ */
+function restoreConfirm(f: Flags, opts: DeployCommandOptions): (() => Promise<boolean>) | string {
+  if (f.yes && !f.force) return async () => true;
+  const prompt = opts.prompt ?? terminalPrompt();
+  if (prompt === undefined) return f.force ? 'state restore --force needs the confirmation on a terminal' : 'state restore needs a terminal for the confirmation, or --yes';
+  const question = f.force ? 'Replace the primary state with -force? Type yes: ' : 'Push this state to the primary? Type yes: ';
+  return async () => (await prompt(question)).trim() === 'yes';
+}
+
+/** The source of `state restore`, or a usage problem. */
+function restoreSource(f: Flags, opts: DeployCommandOptions, root: string): StateRestoreSource | string {
+  const { from, file, serial } = f.values;
+  if ((from === undefined) === (file === undefined)) return 'state restore needs --from <mirror> or --file <path>, and not both';
+  if (serial !== undefined && from === undefined) return '--serial goes with --from';
+  if (serial !== undefined && !/^\d+$/.test(serial)) return '--serial must be a whole number';
+  if (file !== undefined) return { file: isAbsolute(file) ? file : join(opts.cwd ?? root, file) };
+  return { mirror: from as string, ...(serial !== undefined ? { serial: Number(serial) } : {}) };
+}
+
+function stateRow(r: StateStatusRow): string {
+  const serial = r.serial === null ? 'no state' : `serial ${r.serial}, lineage ${r.lineage}`;
+  return `${r.root} ${r.store}${r.required && r.role === 'mirror' ? ' (required)' : ''}: ${r.status}, ${serial}${r.error ? ` (${r.error})` : ''}`;
+}
+
+/** `lw deploy state restore`: exit 0 pushed, 1 cancelled, 2 a usage error. */
+async function stateRestoreCmd(name: string, f: Flags, base: StateCommandOptions, opts: DeployCommandOptions): Promise<number> {
+  const root = f.values.root;
+  if (root === undefined) return usage(opts, 'state restore needs --root <root>');
+  const source = restoreSource(f, opts, base.root);
+  if (typeof source === 'string') return usage(opts, source);
+  const confirm = restoreConfirm(f, opts);
+  if (typeof confirm === 'string') return usage(opts, confirm);
+  const r = await restoreState(name, { root, source, force: f.force, confirm }, base);
+  if (r.status === 'cancelled') {
+    opts.err('state restore: not confirmed, nothing was pushed');
+    return 1;
+  }
+  for (const w of r.writes) base.log(`mirror ${w.mirror}: ${w.status} serial ${w.serial}${w.code ? ` (${w.code})` : ''}`);
+  if (f.json) opts.out(JSON.stringify(r));
+  return 0;
+}
+
+/**
+ * `lw deploy state status|restore <environment|target>`. The store keys and the seal key come from
+ * the run key set. Exit 1 for a required mirror that is not ok, a Terraform failure, or a failed
+ * required mirror after a push.
+ */
+async function stateCmd(f: Flags, opts: DeployCommandOptions): Promise<number> {
+  const [sub, name, extra] = f.positional;
+  if (sub !== 'status' && sub !== 'restore') return usage(opts, sub === undefined ? 'state needs a subcommand: status or restore' : `unknown state subcommand ${sub}`);
+  if (name === undefined) return usage(opts, `state ${sub} needs an environment or an aws target`);
+  if (extra !== undefined) return usage(opts, `unexpected argument ${extra}`);
+  const svc = opts.app.get(DEPLOY);
+  const base: StateCommandOptions = {
+    root: svc.root,
+    env: opts.runKeys?.values ?? {},
+    run: runId(opts.app.get(CLOCK).date()),
+    log: f.json ? opts.err : opts.out,
+    awsTarget: (target) => awsTargetOf(svc, target),
+    ...opts.stateOptions,
+  };
+  try {
+    if (sub === 'restore') return await stateRestoreCmd(name, f, base, opts);
+    const { rows, ok } = await stateStatus(name, base);
+    if (f.json) opts.out(JSON.stringify({ name, ok, rows }));
+    else for (const r of rows) opts.out(stateRow(r));
+    return ok ? 0 : 1;
+  } catch (e) {
+    if (!(e instanceof LaunchwrightError) || !(e.code.startsWith('deploy.terraform.') || e.code === 'deploy.state.mirror')) throw e;
+    opts.err(`${e.code}: ${e.message}`);
+    return 1;
+  }
+}
+
 async function run(args: string[], opts: DeployCommandOptions): Promise<number> {
   const [verb, ...rest] = args;
   const f = parse(rest);
@@ -344,6 +449,7 @@ async function run(args: string[], opts: DeployCommandOptions): Promise<number> 
   if (verb === 'node') return nodeCmd(f, opts);
   if (verb === 'run') return runCmd(f, opts);
   if (verb === 'backup' && f.positional[0] === 'restore') return restoreCmd(f, opts);
+  if (verb === 'state') return stateCmd(f, opts);
   const svc = opts.app.get(DEPLOY);
   if (verb === 'cloudflare-ips') {
     const r = await svc.cloudflareIps(opts.fetch ?? globalFetch, f.check);
@@ -362,12 +468,12 @@ async function run(args: string[], opts: DeployCommandOptions): Promise<number> 
     const input = release(f);
     if (typeof input === 'string') return usage(opts, input);
     if (verb === 'plan') {
-      const { plan, tenants } = await svc.plan(targetName, input);
+      const { plan, tenants } = await svc.plan(targetName, input, f.allowEmptyState ? { allowEmptyState: true } : {});
       if (f.json) opts.out(planJson(plan, tenants));
       else for (const line of renderPlan(plan, tenants)) opts.out(line);
       return 0;
     }
-    const { plan, result } = await svc.apply(targetName, input, progress.onEvent ? { onEvent: progress.onEvent } : {});
+    const { plan, result } = await svc.apply(targetName, input, { ...(progress.onEvent ? { onEvent: progress.onEvent } : {}), ...(f.allowEmptyState ? { allowEmptyState: true } : {}) });
     if (f.json) opts.out(JSON.stringify({ release: withoutEnv(plan.release), result }));
     else for (const line of renderResult(result)) opts.out(line);
     return result.status === 'applied' ? 0 : 1;
@@ -411,7 +517,7 @@ async function run(args: string[], opts: DeployCommandOptions): Promise<number> 
  * The command spec. The CLI registers it under its name. `run` returns the exit code:
  * 0 done, 1 a stopped rollout or a status that is not ok, 2 a usage error or a setup error
  * (`deploy.targets.*`, `deploy.target.*`, `deploy.release.*`, `deploy.apps.*`, `deploy.tenant.*`, `deploy.releases.*`,
- * `deploy.run.*`, `deploy.environments.*`, `deploy.step.*`, `deploy.restore.*`, `env.ci-secrets.*`).
+ * `deploy.run.*`, `deploy.environments.*`, `deploy.step.*`, `deploy.restore.*`, `deploy.state.*`, `env.ci-secrets.*`).
  */
 export const deployCommand = {
   name: 'deploy',
@@ -422,12 +528,14 @@ export const deployCommand = {
     // Register only: a boot builds every target driver, and the run names a missing key first.
     run: { app: 'register' as const, needs: ['runKeyConfig', { need: 'runKeySet', as: 'runKeys' }] },
     backup: { needs: [{ need: 'envFileValues', as: 'envValues' }] },
+    // The run key set gives the store keys and the seal key, as for `run`.
+    state: { app: 'register' as const, needs: ['runKeyConfig', { need: 'runKeySet', as: 'runKeys' }] },
   },
   async run(args: string[], opts: DeployCommandOptions): Promise<number> {
     try {
       return await run(args, opts);
     } catch (e) {
-      if (e instanceof LaunchwrightError && /^(deploy\.(targets|target|release|releases|apps|tenant|env|aws\.state|aws\.local-state|cloudflare|run|environments|step|restore)|env\.ci-secrets)\b/.test(e.code)) {
+      if (e instanceof LaunchwrightError && /^(deploy\.(targets|target|release|releases|apps|tenant|env|aws\.state|aws\.local-state|cloudflare|run|environments|step|restore|state)|env\.ci-secrets)\b/.test(e.code)) {
         opts.err(`${e.code}: ${e.message}`);
         return 2;
       }

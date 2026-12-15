@@ -63,6 +63,11 @@ describe('runArgs', () => {
     expect(runArgs(['run', 'production', '--env-file=ops/ci.env'])).toEqual({ environment: 'production', envFile: 'ops/ci.env' });
   });
 
+  it('reads the environment after the subcommand of state', () => {
+    expect(runArgs(['state', 'status', 'production', '--json'])).toEqual({ environment: 'production' });
+    expect(runArgs(['state', 'restore', 'staging', '--root', 'app', '--env-file', 'ops/ci.env'])).toEqual({ environment: 'staging', envFile: 'ops/ci.env' });
+  });
+
   it('gives no environment when a flag follows the verb', () => {
     expect(runArgs(['run', '--apply'])).toEqual({ environment: '' });
   });

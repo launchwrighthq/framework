@@ -237,6 +237,14 @@ export interface RolloutEvent {
   detail?: string;
 }
 
+/** What a run gives the plan of a target besides the release. A target that keeps no Terraform state ignores it. */
+export interface TargetPlanOptions {
+  /** The run env: the store keys of a state driver and the seal key of its mirrors. */
+  env?: Readonly<Record<string, string>>;
+  /** `--allow-empty-state`: passes the empty-primary guard of the state. */
+  allowEmptyState?: boolean;
+}
+
 export interface ApplyHooks {
   onEvent?(event: RolloutEvent): void;
 }
@@ -282,7 +290,7 @@ export interface NodeStatus {
  * env value.
  */
 export interface DeployTarget extends Driver {
-  plan(release: Release): Promise<Plan>;
+  plan(release: Release, opts?: TargetPlanOptions): Promise<Plan>;
   apply(plan: Plan, hooks?: ApplyHooks): Promise<ApplyResult>;
   status(): Promise<NodeStatus[]>;
   rollback(to: Release, hooks?: ApplyHooks): Promise<ApplyResult>;

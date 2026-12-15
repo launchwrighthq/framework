@@ -1,11 +1,14 @@
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { FakeStorageDriver } from '@launchwrighthq/storage';
 import { describe, expect, it } from 'vitest';
 import { AwsTarget } from '../../../../src/services/aws-drivers.mts';
 import { refuseLocalState } from '../../../../src/index.mts';
+import { OVERRIDE_FILE } from '../../../../src/services/tfstate-override.mts';
 import { CONTRACT_RELEASES, FakeSshClient, FakeTerraform } from '../../../../src/testing/index.mts';
-import { awsWorld, noSleep } from '../../../support/worlds.mts';
+import { FakeHcpApi, makeState } from '../../../support/state-files.mts';
+import { awsWorld, ecsWorld, noSleep } from '../../../support/worlds.mts';
 
 const [r1, r2] = CONTRACT_RELEASES;
 /** The container port of the web service of the ec2 project. */
@@ -157,5 +160,76 @@ describe('aws target', () => {
     const plan = await target.plan(r1);
     expect(plan.nodes.map((n) => n.node)).toEqual(['terraform', 'ec2']);
     expect(tf.calls[1]?.vars).toEqual({ app_name: 'app', aws_region: 'eu-west-1' });
+  });
+});
+
+const SEAL = Buffer.alloc(32, 5).toString('base64');
+
+/** A fargate target with a `state` table, its mirrors on one fake store and one fake HCP API. */
+function stateWorld(state: Record<string, unknown>) {
+  const root = mkdtempSync(join(tmpdir(), 'lw-deploy-aws-state-'));
+  const tf = new FakeTerraform();
+  tf.outputs = { ecs_cluster: 'app', ecs_service: 'app' };
+  const ecs = ecsWorld();
+  tf.onApply = (vars) => {
+    ecs.state.digest = String(vars.image).split('@')[1] ?? null;
+  };
+  const storage = new FakeStorageDriver();
+  const hcp = new FakeHcpApi();
+  const target = new AwsTarget(
+    { region: 'eu-west-1', target: 'aws', project: 'app', root, state, wait: { attempts: 3, intervalMs: 0 } },
+    { terraform: tf, ecs: ecs.ecs, sleep: noSleep, state: { storageFor: () => storage, hcp: () => hcp } },
+  );
+  return { target, tf, storage, hcp, root, dir: join(root, '.lw', 'deploy', 'aws', 'fargate') };
+}
+
+const RUN = { env: { TFSTATE_SEAL_KEY: SEAL, TF_TOKEN_app_terraform_io: 'hcp-token-0001' } };
+
+describe('aws target with a state table', () => {
+  it('inits against the override file of state.driver with the key of the target and mode', async () => {
+    const w = stateWorld({ driver: 'aws', bucket: 'acme-tfstate' });
+    await w.target.plan(r1);
+    expect(JSON.parse(readFileSync(join(w.dir, OVERRIDE_FILE), 'utf8'))).toEqual({
+      terraform: { backend: { s3: { bucket: 'acme-tfstate', key: 'app/aws/fargate.tfstate', region: 'eu-west-1', encrypt: true, use_lockfile: true } } },
+    });
+    expect(w.tf.calls.slice(0, 3).map((c) => c.verb)).toEqual(['version', 'init', 'plan']);
+    expect(w.tf.calls[1]).toEqual({ verb: 'init', dir: w.dir, backend: {}, cloud: false });
+  });
+
+  it('keeps the old backend values of a table without driver and copies each state to its mirror', async () => {
+    const w = stateWorld({ bucket: 'app-tfstate', mirrors: [{ name: 'copy', driver: 'fake' }] });
+    w.tf.state = makeState({ serial: 7 });
+    w.tf.nextState = makeState({ serial: 8 });
+    await w.target.apply(await w.target.plan(r1, RUN));
+    expect(w.tf.calls[0]).toEqual({ verb: 'init', dir: w.dir, backend: { bucket: 'app-tfstate', key: 'aws/fargate/terraform.tfstate', region: 'eu-west-1', dynamodb_table: 'app-tflock', encrypt: 'true' } });
+    expect(existsSync(join(w.dir, OVERRIDE_FILE))).toBe(false);
+    expect([...w.storage.objects.keys()].map((k) => k.replace(/-[0-9a-f]{16}\.tfstate\.sealed$/, ''))).toEqual(['app/aws/fargate/0000000007', 'app/aws/fargate/0000000008']);
+  });
+
+  it('stops the plan on an empty primary while a mirror holds resources, unless the run allows it', async () => {
+    const w = stateWorld({ bucket: 'app-tfstate', mirrors: [{ name: 'copy', driver: 'fake' }] });
+    w.tf.state = makeState({ serial: 7, resources: 3 });
+    await w.target.plan(r1, RUN);
+    w.tf.state = null;
+    await expect(w.target.plan(r1, RUN)).rejects.toMatchObject({ code: 'deploy.state.empty-primary', context: { mirror: 'copy', serial: 7 } });
+    await expect(w.target.plan(r1, { ...RUN, allowEmptyState: true })).resolves.toMatchObject({ target: 'aws' });
+  });
+
+  it('warns on a failed optional mirror and stops on a failed required one after the apply', async () => {
+    const optional = stateWorld({ bucket: 'app-tfstate', mirrors: [{ name: 'hcp-copy', driver: 'hcp', organization: 'acme' }] });
+    const required = stateWorld({ bucket: 'app-tfstate', mirrors: [{ name: 'hcp-copy', driver: 'hcp', organization: 'acme', required: true }] });
+    for (const w of [optional, required]) {
+      w.hcp.addWorkspace('app-aws-fargate-mirror');
+      w.tf.state = makeState({ serial: 7 });
+      w.tf.nextState = makeState({ serial: 8 });
+    }
+    const kept = await optional.target.plan(r1, RUN);
+    const stopping = await required.target.plan(r1, RUN);
+    optional.hcp.failCreate = true;
+    required.hcp.failCreate = true;
+    const events: string[] = [];
+    expect((await optional.target.apply(kept, { onEvent: (e) => events.push(`${e.step} ${e.ok} ${e.detail ?? ''}`) })).status).toBe('applied');
+    expect(events).toContain('terraform false mirror hcp-copy behind at serial 8');
+    expect(await required.target.apply(stopping)).toMatchObject({ status: 'stopped', code: 'deploy.state.mirror' });
   });
 });

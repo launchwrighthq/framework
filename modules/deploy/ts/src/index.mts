@@ -85,7 +85,52 @@ export {
 export { ADDRESSES_COMMAND, type ComposeMount, composeMount, hostPaths, isHostPath, mountsOf, parseAddresses, portsOf, publishAddresses, publishList } from './services/compose-host.mts';
 export { COMPOSE_DRIVERS, renderServiceList, type ServiceList, serviceList } from './services/service-list.mts';
 export { type ExecResult, fingerprintOf, type RemoteUmask, shq, Ssh2Client, type SshClient, type SshCredentials, sshCredentials, type SshHost, type SshSession, writeRemote } from './services/ssh.mts';
-export { CliTerraformRunner, type ExecFileLike, LOCAL_STATE_FILES, refuseLocalState, type TerraformPlan, type TerraformRunner } from './services/terraform.mts';
+export {
+  CliTerraformRunner,
+  type ExecFileLike,
+  LOCAL_STATE_FILES,
+  refuseLocalState,
+  type TerraformInitOptions,
+  type TerraformPlan,
+  type TerraformRunner,
+} from './services/terraform.mts';
+export {
+  type BackendBlock,
+  type MirrorWrite,
+  type StateLock,
+  type StateMirror,
+  type StateRef,
+  type StateVersion,
+  TFSTATE_SPEC_VERSION,
+  type TfStateDriver,
+} from './drivers/tfstate/contract.mts';
+export { AwsStateDriver, awsStateSettings } from './drivers/tfstate/aws.mts';
+export { S3StateDriver, s3StateSettings } from './drivers/tfstate/s3.mts';
+export { DigitaloceanStateDriver, digitaloceanStateSettings } from './drivers/tfstate/digitalocean.mts';
+export { HcpStateDriver, hcpStateSettings } from './drivers/tfstate/hcp.mts';
+export { LOCAL_STATE_PATH, LocalStateDriver, localStateSettings } from './drivers/tfstate/local.mts';
+export { type FakeStateCall, FakeStateDriver, fakeStateSettings } from './drivers/tfstate/fake.mts';
+export { STATE_DRIVERS, type StateConfig, stateConfig, stateDriverFor, stateKey, stateMirrorConfig } from './services/tfstate-config.mts';
+export { type StateDriverOptions } from './services/tfstate-settings.mts';
+export { OVERRIDE_FILE } from './services/tfstate-override.mts';
+export { parseState, type StateFacts } from './services/state-file.mts';
+export { checkEmptyPrimary, type MirrorEntry, mirrorFor, type MirrorOptions, sealBox, syncMirrors } from './services/state-mirrors.mts';
+export { DEFAULT_MIRROR_KEEP, mirrorObjectKey, type ObjectMirrorOptions, ObjectStateMirror } from './services/state-mirror-store.mts';
+export { DEFAULT_HCP_MIRROR_WORKSPACE, type HcpMirrorApi, type HcpMirrorOptions, HcpStateMirror } from './services/state-mirror-hcp.mts';
+export { HcpApi, type HcpStateVersion, type HcpWorkspace } from './services/hcp-api.mts';
+export { type MirrorBuilders, StateRun, type StateRunOptions, stateMirrors } from './services/state-run.mts';
+export {
+  awsTargetOf,
+  compareCopies,
+  restoreState,
+  type StateCommandOptions,
+  type StateRestoreInput,
+  type StateRestoreResult,
+  type StateRestoreSource,
+  type StateStatusRow,
+  stateStatus,
+  type StoreStatus,
+} from './services/state-commands.mts';
 export {
   fixedNodes,
   fixedRunNodes,

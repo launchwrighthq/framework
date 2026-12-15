@@ -461,7 +461,8 @@ export class DeployService {
 
   async plan(name: string | undefined, input: ReleaseInput, scope: TargetScope = {}): Promise<{ target: ResolvedTarget; plan: Plan; tenants: string[] }> {
     const target = await this.target(name, scope);
-    const plan = await target.driver.plan(await this.release(target, input, scope.earlier ?? []));
+    const planOpts = { ...(scope.env ? { env: scope.env } : {}), ...(scope.allowEmptyState === true ? { allowEmptyState: true } : {}) };
+    const plan = await target.driver.plan(await this.release(target, input, scope.earlier ?? []), planOpts);
     return { target, plan, tenants: await activeTenants(this.root, target.entry.env) };
   }
 
@@ -470,8 +471,9 @@ export class DeployService {
    * rollout runs, the autoscaler releases no member of the target's pools. `earlier` is the scope of `target()`.
    */
   async apply(name: string | undefined, input: ReleaseInput, opts: ApplyHooks & TargetScope = {}): Promise<{ plan: Plan; result: ApplyResult }> {
-    const { earlier, ...hooks } = opts;
-    const { target, plan } = await this.plan(name, input, earlier ? { earlier } : {});
+    const { earlier, env, allowEmptyState, ...hooks } = opts;
+    const scope = { ...(earlier ? { earlier } : {}), ...(env ? { env } : {}), ...(allowEmptyState === true ? { allowEmptyState } : {}) };
+    const { target, plan } = await this.plan(name, input, scope);
     const result = await this.held(target, () => target.driver.apply(plan, hooks));
     await recordRelease(this.root, target.name, plan.release, result, { now: this.clock.date(), file: this.cfg.file, ...(result.envDigest ? { envDigest: result.envDigest } : {}) });
     return { plan, result };
