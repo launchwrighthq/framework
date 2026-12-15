@@ -1,0 +1,12 @@
+{
+  "kind": "deploy.tfstate",
+  "specVersion": "1",
+  "cases": [
+    { "name": "block of the contract root equals the fixture of the driver" },
+    { "name": "block holds no value that secretSettings reads" },
+    { "name": "requires names every env key that secretSettings reads" },
+    { "name": "a missing env key throws deploy.state.env with the driver and the key, and no value" },
+    { "name": "each warning names the root of the ref" },
+    { "name": "a lock file lock needs Terraform 1.10 or later" }
+  ]
+}

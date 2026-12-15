@@ -1,0 +1,58 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { describe, expect, it } from 'vitest';
+import { HcpStateDriver } from '../../../../src/drivers/tfstate/hcp.mts';
+import { type HttpFixture, replay } from '../../../support/replay.mts';
+
+const fixture = JSON.parse(readFileSync(join(import.meta.dirname, '..', '..', '..', '..', '..', 'fixtures', 'replay', 'tfstate', 'hcp.json'), 'utf8')) as HttpFixture & {
+  config: { token: string };
+};
+const ref = { project: 'acme', environment: 'production', root: 'app' };
+const env = { TF_TOKEN_app_terraform_io: fixture.config.token };
+
+function driver(scenario: string): HcpStateDriver {
+  return new HcpStateDriver({ organization: 'acme' }, { request: replay(fixture, scenario).fetch });
+}
+
+async function rejection(p: Promise<unknown>): Promise<LaunchwrightError> {
+  const err = await p.then(
+    () => undefined,
+    (e: unknown) => e,
+  );
+  expect(err).toBeInstanceOf(LaunchwrightError);
+  return err as LaunchwrightError;
+}
+
+describe('HcpStateDriver', () => {
+  it('passes the preflight of a workspace in local execution mode', async () => {
+    await expect(driver('workspace-local').preflight(ref, env)).resolves.toBeUndefined();
+  });
+
+  it('refuses a workspace in remote execution mode with deploy.state.hcp-mode', async () => {
+    const err = await rejection(driver('workspace-remote').preflight(ref, env));
+    expect(err.code).toBe('deploy.state.hcp-mode');
+    expect(err.context).toMatchObject({ workspace: 'acme-production-app', executionMode: 'remote' });
+  });
+
+  it('refuses a missing workspace with deploy.state.hcp-workspace', async () => {
+    const err = await rejection(driver('workspace-missing').preflight(ref, env));
+    expect(err.code).toBe('deploy.state.hcp-workspace');
+  });
+
+  it('throws deploy.state.env before any request when the token is missing', async () => {
+    const err = await rejection(driver('workspace-local').preflight(ref, {}));
+    expect(err.code).toBe('deploy.state.env');
+    expect(err.context).toEqual({ driver: 'hcp', key: 'TF_TOKEN_app_terraform_io' });
+  });
+
+  it('names the token key of a host with dots and hyphens', () => {
+    const d = new HcpStateDriver({ organization: 'acme', hostname: 'tfe.my-corp.example' });
+    expect(d.requires()).toEqual(['TF_TOKEN_tfe_my__corp_example']);
+  });
+
+  it('takes a workspace name from the settings', () => {
+    const d = new HcpStateDriver({ organization: 'acme', workspace: 'shared-state' });
+    expect(d.block(ref).settings).toMatchObject({ workspaces: { name: 'shared-state' } });
+  });
+});
