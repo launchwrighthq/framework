@@ -406,7 +406,7 @@ describe('node prepare', () => {
 });
 
 describe('sudo', () => {
-  it('defaults to false', () => {
+  it('leaves sudo off when the target does not set it', () => {
     expect(composeSettings.parse(composeConfig()).sudo).toBe(false);
   });
 
