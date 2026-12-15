@@ -50,8 +50,8 @@ sources:
   - modules/telegram/ts/src/testing/index.mts
   - modules/telegram/stubs/apps/api/src/telegram/start.feature.mts
 synced:
-  commit: 2649b4a68
-  hash: sha256:69a0787f38d30a1d7f95c081d49e6cf388658bbe6d440a6d616258a1e86b8ecb
+  commit: f2d65213a
+  hash: sha256:4f14778507a34feac088962ca5876ddfdbb2b290e8f3e64ae4f2639054e49837
 ---
 
 # Telegram
@@ -741,7 +741,14 @@ An owner profile can also give a `photo`: `{ type: 'static' | 'animated', bytes,
 The step uploads it as the profile photo through the token of the leased bot, with
 `setMyProfilePhoto` of the Bot API client. `photo: null` calls `removeMyProfilePhoto`, and a profile
 without `photo` leaves the photo as it is. Telegram takes a profile photo only as a new upload, so
-the owner gives the bytes each time.
+the owner gives the bytes each time. The `photo` can also be a function that reads the bytes when
+the step runs.
+
+Telegram takes a static profile photo only as a JPEG. The step skips a static photo that is not a
+JPEG. A photo that is skipped, whose read throws, or that Telegram refuses fails no step: the bot
+goes live without it. The lease steps keep the error, scrubbed of tokens, in `steps.photo.message`.
+The next profile write tries the photo again, and a photo that Telegram takes sets `steps.photo` to
+null.
 
 The Mini App of a leased bot signs in without the token of that bot. With `managed.enabled`, the
 provider binds `MINIAPP_BOTS` of `@launchwrighthq/telegram/miniapp`, and

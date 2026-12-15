@@ -124,8 +124,8 @@ sources:
   - modules/partners/ts/src/services/builder-runs.mts
   - modules/partners/ts/src/http/builder.mts
 synced:
-  commit: 2649b4a68
-  hash: sha256:8d2b7ca0ea510c9057d7e62ca8850d1c536227a09fb72891a515d49a78b11aaa
+  commit: f2d65213a
+  hash: sha256:08dbbb8bc6830beaf1861ab907d3fe3c4adf3b9023dd428ee63753acefaa23b5
 ---
 
 # Partners
@@ -1116,7 +1116,12 @@ gets 400 `partners.bot.art`. The `profile` step of the activation sets the bot n
 welcome as the description and the short description. The welcome art becomes the profile photo
 of the bot, through the token of the bot: a picture as a static photo, an MP4 as an animated one.
 A brand art and the automatic card come from their https address, and an upload from the art
-store. A bot without a picture (the automatic art with no `setAutomatic`) gets its photo removed.
+store. Telegram takes a static photo only as a JPEG. With the `renderer` module installed, each
+picture becomes a square JPEG of 640 by 640 pixels that keeps the centre. Without `renderer`, a
+picture that is not a JPEG gets no photo. A photo that fails never stops the activation: the bot
+goes live, and the sheet of the operator Bots page shows "Photo not set" with the reason. The next
+profile write tries again. A bot without a picture (the automatic art with no `setAutomatic`) gets
+its photo removed.
 An operator edit and an approved edit set the profile again, photo included. The getMe sync copies
 a changed username to the bot row.
 
