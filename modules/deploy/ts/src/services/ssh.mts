@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { LaunchwrightError, safeEqual, z } from '@launchwrighthq/kernel';
+import { LaunchwrightError, safeEqual, systemClock, z } from '@launchwrighthq/kernel';
 import { shq } from '@launchwrighthq/kernel/text';
 import { Client } from 'ssh2';
 
@@ -40,6 +40,12 @@ export const sshCredentials = z.object({
   /** Accept a host with no entry in `hostKeys`. Off by default. */
   acceptUnknownHostKeys: z.boolean().default(false),
   readyTimeoutMs: z.number().int().positive().default(20_000),
+  /**
+   * Connection tries while the host refuses the connection (ECONNREFUSED), `connectRetryMs` apart.
+   * A host that rate-limits SSH, such as `ufw limit` (6 connections in 30 s), refuses a burst.
+   */
+  connectAttempts: z.number().int().positive().default(6),
+  connectRetryMs: z.number().int().nonnegative().default(10_000),
 });
 export type SshCredentials = z.infer<typeof sshCredentials>;
 
@@ -89,9 +95,24 @@ export function lastLines(text: string, n = 5): string {
  * `deploy.ssh.host-key`, `deploy.ssh.connect`, `deploy.ssh.exec`. No message holds the key.
  */
 export class Ssh2Client implements SshClient {
-  constructor(private readonly cfg: SshCredentials) {}
+  constructor(
+    private readonly cfg: SshCredentials,
+    private readonly sleep: (ms: number) => Promise<void> = (ms) => systemClock.sleep(ms),
+  ) {}
 
-  connect(host: SshHost): Promise<SshSession> {
+  /** Opens a session. A refused connection is tried again, up to `connectAttempts` times. */
+  async connect(host: SshHost): Promise<SshSession> {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return await this.open(host);
+      } catch (err) {
+        if (attempt >= this.cfg.connectAttempts || !isRefused(err)) throw err;
+        await this.sleep(this.cfg.connectRetryMs);
+      }
+    }
+  }
+
+  private open(host: SshHost): Promise<SshSession> {
     let refused: string | undefined;
     const verify = (key: Buffer): boolean => {
       const got = fingerprintOf(key);
@@ -124,6 +145,12 @@ export class Ssh2Client implements SshClient {
         });
     });
   }
+}
+
+/** True for `deploy.ssh.connect` whose cause is ECONNREFUSED: nothing accepted the TCP connection. */
+function isRefused(err: unknown): boolean {
+  if (!(err instanceof LaunchwrightError) || err.code !== 'deploy.ssh.connect') return false;
+  return (err.cause as NodeJS.ErrnoException | undefined)?.code === 'ECONNREFUSED';
 }
 
 function session(client: Client, node: string): SshSession {

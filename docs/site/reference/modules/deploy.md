@@ -16,23 +16,23 @@ Deploy targets (compose over SSH, AWS, DigitalOcean droplets and App Platform), 
 
 ## Exports {#exports}
 
-| Part              | Exports                                                                                                                                                                                                                                                                                               |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Deploy targets    | `DEPLOY_TARGETS` token, `TargetManager`, `DeployTarget` (kind `target`, spec version `1`)                                                                                                                                                                                                             |
-| Server providers  | `DEPLOY_SERVERS` token, `ServerManager`, `ServerProvider` (kind `server`, spec version `1`)                                                                                                                                                                                                           |
-| Deploy service    | `DEPLOY` token, `DeployService`: plan, apply, status, rollback, tenants, autoscaler                                                                                                                                                                                                                   |
-| Deploy steps      | `DEPLOY_STEPS` token, `DeployStepManager`, `DeployStep` (kind `deploy.step`, spec version `1`), `outputsOf`, the step classes `TailscaleStep`, `InfraStep`, `ImagesStep`, `MigrateStep`, `PrepareStep`, `ReleaseStep`, `VerifyStep`, `CommandStep`, `FakeStep`                                        |
-| Environments file | `ENVIRONMENTS_FILE`, `loadEnvironments`, `parseEnvironments`, `pickEnvironment`                                                                                                                                                                                                                       |
-| Deploy run        | `deployRun`, `runEnvironment`, `selectSteps`, `missingRunKeys`, `RunRecord`, `RunStore`, `gitRunStore`, `rollbackRun`, `checkCommit`                                                                                                                                                                  |
-| Image inputs      | `appInputs`, `inputHash`, `checkImageCoverage`, `COVERAGE_ROOTS`, `dockerRegistry`, `REGISTRY_KEYS`                                                                                                                                                                                                   |
-| Rollout           | `rollout(plan, ops, gate)` over a `NodeOps` interface                                                                                                                                                                                                                                                 |
-| Fleet file        | `targetsFile` zod schema, `loadTargets`, `parseTargets`                                                                                                                                                                                                                                               |
-| Tenant folders    | `listTenants`, `activeTenants`, `setTenantActive`                                                                                                                                                                                                                                                     |
-| Autoscaler        | `Autoscaler`, `LoadSignal`                                                                                                                                                                                                                                                                            |
-| Terraform         | `TerraformRunner`, `CliTerraformRunner`, `refuseLocalState`                                                                                                                                                                                                                                           |
-| SSH               | `SshClient`, `Ssh2Client` (on `ssh2`)                                                                                                                                                                                                                                                                 |
-| Command           | `deployCommand`: `lw deploy run <environment>`, `lw deploy plan\|apply\|status\|rollback [target]`, `lw deploy tenant`, `lw deploy node prepare`                                                                                                                                                      |
-| Testing           | `@launchwrighthq/deploy/testing`: `runDeployStepContract`, `runTargetContract`, `stepContext`, `targetContract`, `serverContract`, `FakeSshClient`, `FakeDockerHost`, `fakeNodes`, `FakeTerraform`, `FixedLoadSignal`, `FakeRegistry`, `FakeDocker`, `FakeProcesses`, `FakeTailnet`, `FakeMigrations` |
+| Part | Exports |
+|---|---|
+| Deploy targets | `DEPLOY_TARGETS` token, `TargetManager`, `DeployTarget` (kind `target`, spec version `1`) |
+| Server providers | `DEPLOY_SERVERS` token, `ServerManager`, `ServerProvider` (kind `server`, spec version `1`) |
+| Deploy service | `DEPLOY` token, `DeployService`: plan, apply, status, rollback, tenants, autoscaler |
+| Deploy steps | `DEPLOY_STEPS` token, `DeployStepManager`, `DeployStep` (kind `deploy.step`, spec version `1`), `outputsOf`, the step classes `TailscaleStep`, `InfraStep`, `ImagesStep`, `MigrateStep`, `PrepareStep`, `ReleaseStep`, `VerifyStep`, `CommandStep`, `FakeStep` |
+| Environments file | `ENVIRONMENTS_FILE`, `loadEnvironments`, `parseEnvironments`, `pickEnvironment` |
+| Deploy run | `deployRun`, `runEnvironment`, `selectSteps`, `missingRunKeys`, `RunRecord`, `RunStore`, `gitRunStore`, `rollbackRun`, `checkCommit` |
+| Image inputs | `appInputs`, `inputHash`, `checkImageCoverage`, `COVERAGE_ROOTS`, `dockerRegistry`, `REGISTRY_KEYS` |
+| Rollout | `rollout(plan, ops, gate)` over a `NodeOps` interface |
+| Fleet file | `targetsFile` zod schema, `loadTargets`, `parseTargets` |
+| Tenant folders | `listTenants`, `activeTenants`, `setTenantActive` |
+| Autoscaler | `Autoscaler`, `LoadSignal` |
+| Terraform | `TerraformRunner`, `CliTerraformRunner`, `refuseLocalState` |
+| SSH | `SshClient`, `Ssh2Client` (on `ssh2`) |
+| Command | `deployCommand`: `lw deploy run <environment>`, `lw deploy plan\|apply\|status\|rollback [target]`, `lw deploy tenant`, `lw deploy node prepare` |
+| Testing | `@launchwrighthq/deploy/testing`: `runDeployStepContract`, `runTargetContract`, `stepContext`, `targetContract`, `serverContract`, `FakeSshClient`, `FakeDockerHost`, `fakeNodes`, `FakeTerraform`, `FixedLoadSignal`, `FakeRegistry`, `FakeDocker`, `FakeProcesses`, `FakeTailnet`, `FakeMigrations` |
 
 ## Config keys {#config-keys}
 
@@ -49,16 +49,16 @@ Deploy targets (compose over SSH, AWS, DigitalOcean droplets and App Platform), 
 
 ### Driver keys {#driver-keys}
 
-| Kind     | Driver             | Keys                                                                                                                                                                                                          |
-| -------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `target` | `compose-ssh`      | `privateKey` (required), `passphrase`, `user` (default `deploy`), `hostKeys` (`SHA256:...` by node name or host), `acceptUnknownHostKeys` (default false), `readyTimeoutMs`                                   |
-| `target` | `aws`              | `region` (required), `accessKeyId` with `secretAccessKey`, `sessionToken`, `terraformBinary`, `terraformTimeoutMs` (default 3600000, the budget of one Terraform call)                                        |
-| `target` | `digitalocean`     | `token` (required) and the keys of `compose-ssh`                                                                                                                                                              |
-| `target` | `digitalocean-app` | `token` (required). The target settings: `appId` (required), `components`, `wait.attempts` (90), `wait.intervalMs` (10000).                                                                                   |
-| `server` | `hetzner`          | `token`                                                                                                                                                                                                       |
-| `server` | `digitalocean`     | `token`                                                                                                                                                                                                       |
-| `server` | `contabo`          | `clientId`, `clientSecret`, `username`, `password`, `period` (default 1 month). `username` is a user without 2FA, such as a Technician sub-user: with MFA on, the password grant answers 401 `invalid_grant`. |
-| `server` | `aws`              | `region`, `accessKeyId` with `secretAccessKey`, `subnetId`, `securityGroupIds`, `instanceProfile`                                                                                                             |
+| Kind | Driver | Keys |
+|---|---|---|
+| `target` | `compose-ssh` | `privateKey` (required), `passphrase`, `user` (default `deploy`), `hostKeys` (`SHA256:...` by node name or host), `acceptUnknownHostKeys` (default false), `readyTimeoutMs`, `connectAttempts` (default 6) and `connectRetryMs` (default 10000): a refused connection, as from a host that rate-limits SSH, is tried again |
+| `target` | `aws` | `region` (required), `accessKeyId` with `secretAccessKey`, `sessionToken`, `terraformBinary`, `terraformTimeoutMs` (default 3600000, the budget of one Terraform call) |
+| `target` | `digitalocean` | `token` (required) and the keys of `compose-ssh` |
+| `target` | `digitalocean-app` | `token` (required). The target settings: `appId` (required), `components`, `wait.attempts` (90), `wait.intervalMs` (10000). |
+| `server` | `hetzner` | `token` |
+| `server` | `digitalocean` | `token` |
+| `server` | `contabo` | `clientId`, `clientSecret`, `username`, `password`, `period` (default 1 month). `username` is a user without 2FA, such as a Technician sub-user: with MFA on, the password grant answers 401 `invalid_grant`. |
+| `server` | `aws` | `region`, `accessKeyId` with `secretAccessKey`, `subnetId`, `securityGroupIds`, `instanceProfile` |
 
 ## Env keys {#env-keys}
 
