@@ -51,14 +51,28 @@ export function keptPlugin(plugin: Plugin): boolean {
   return !KIT_SKIPPED_PLUGINS.some((prefix) => plugin.name.startsWith(prefix));
 }
 
+type ConfigExport = UserConfig | Promise<UserConfig> | ((env: ConfigEnv) => UserConfig | Promise<UserConfig>);
+
+/**
+ * The config of `configFile` through the Vite module runner, which reads the TypeScript sources of
+ * workspace packages. Its inline environment logs at `silent`, so the dynamic imports of a server
+ * module print no analysis warning.
+ */
+async function importConfig(configFile: string, env: ConfigEnv): Promise<UserConfig> {
+  const { runnerImport } = await import('vite');
+  const { module } = await runnerImport<{ default?: ConfigExport }>(configFile, { logLevel: 'silent' });
+  const value = module.default;
+  const config: unknown = await (typeof value === 'function' ? value(env) : value);
+  if (typeof config !== 'object' || config === null) throw new LaunchwrightError('lab.kit.app', `The Vite config ${configFile} gave no config.`, { context: { config: configFile } });
+  return config as UserConfig;
+}
+
 async function loadApp(configFile: string, env: ConfigEnv): Promise<KitAppConfig & { kit: UiKitName }> {
-  const { loadConfigFromFile } = await import('vite');
   const appDir = dirname(configFile);
-  const loaded = await loadConfigFromFile(env, configFile, appDir, 'silent', undefined, 'runner');
-  if (loaded === null) throw new LaunchwrightError('lab.kit.app', `The Vite config ${configFile} gave no config.`, { context: { config: configFile } });
-  const plugins = await flatPlugins(loaded.config.plugins);
+  const config = await importConfig(configFile, env);
+  const plugins = await flatPlugins(config.plugins);
   const kit = kitOf(plugins.map((p) => p.name));
-  return { configFile, appDir, kit, config: { ...loaded.config, plugins: plugins.filter(keptPlugin) } };
+  return { configFile, appDir, kit, config: { ...config, plugins: plugins.filter(keptPlugin) } };
 }
 
 /**

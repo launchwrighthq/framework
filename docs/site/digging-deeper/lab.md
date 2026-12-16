@@ -32,14 +32,17 @@ sources:
   - modules/lab/ts/src/ui/services/shots.mts
   - modules/lab/ts/src/ui/services/kit-mount.mts
   - modules/lab/ts/src/services/kit-protocol.mts
+  - modules/lab/ts/src/services/story-catalogue.mts
+  - modules/lab/ts/src/commands/lab-kit.mts
+  - modules/lab/ts/src/ui/services/kit-cell.mts
   - modules/ui/ts/src/stories/index.mts
   - modules/ui/ts/src/stories/services/controls.mts
   - modules/lab/py/src/launchwright/lab/commands/run_command.py
   - modules/lab/py/src/launchwright/lab/services/cost.py
   - modules/kernel/ts/src/services/intervals.mts
 synced:
-  commit: 0c2f4dfcc
-  hash: sha256:b1213478c479790b0220c4704b5a281a3553fd38bfa20071fb9134f65145cef7
+  commit: 31b981aa5
+  hash: sha256:d0ef6c3263d9bc3508de42b114843ac730d9d799c8907347c3678d71e2a01f18
 ---
 
 # Lab
@@ -79,6 +82,7 @@ synced:
   - [Writing a Story](#writing-a-story)
   - [Controls and Presets](#controls-and-presets)
   - [Apps That Render Stories](#apps-that-render-stories)
+  - [Static Kit Frames](#static-kit-frames)
 - [The Gate Check](#the-gate-check)
 - [The Lab and A/B Tests](#the-lab-and-ab-tests)
 - [Reference](#reference)
@@ -804,6 +808,53 @@ and a React console sees both kits, and a component with a story in each kit get
 
 The Kit frame loads the theme CSS of config section `ui`, then each file of `lab.kit.css`. A
 project that styles its components with its own CSS names that file there.
+
+### Static Kit Frames {#static-kit-frames}
+
+`lw lab kit build` writes the Kit frames of one kit as static files, for a static host such as a
+docs site. It builds the frame page over the Vite config of the app that renders the kit:
+
+```bash
+lw lab kit build --kit react --base /docs/kit/react/ --out dist/kit/react
+```
+
+- `--kit` is `react` or `solid`, and is required.
+- `--base` is the URL path that serves the output folder. The default is `/`. A full URL, a query
+  and a `..` segment fail.
+- `--out` is the output folder, relative to the project. The default is `dist/kit/<kit>`. The
+  build empties it first.
+
+The build writes the page `<out>/~kit/index.html` and its assets, with every URL under the base. The
+query of the page picks what it shows:
+
+| Query | Shows |
+|---|---|
+| `?story=button` | One story at the defaults of its controls. |
+| `?story=button&preset=danger` | One story at a preset. The page shows an error for a preset that the story does not have. |
+| `?gallery=group:Controls` | Each story of a group, one tile each. |
+| `?gallery=story:button` | Each preset of one story, one tile each. |
+
+Each form also takes `theme=light` or `theme=dark`, for example
+`/docs/kit/react/~kit/index.html?story=button&preset=danger&theme=dark`. The page posts its
+content height to the parent window as `{ source: 'lw-kit', type: 'height', px }` after each
+resize, so a parent page sizes its iframe to the example.
+
+A docs generator reads the stories of a kit in Node with `loadStoryCatalogue`. It loads the
+framework stories and the project stories of the kit through the Vite SSR loader, with the plugins
+of the app that renders the kit:
+
+```ts
+import { loadStoryCatalogue } from '@launchwrighthq/lab';
+
+const stories = await loadStoryCatalogue({ root: process.cwd(), kit: 'solid' });
+for (const story of stories) console.log(story.group, story.id, Object.keys(story.presets));
+```
+
+Each entry holds the story entry of the Lab app (id, title, group, controls, presets) and
+`defaults`, the props of its controls before any edit. `apps` overrides the Vite configs to search,
+which default to `lab.client` and `lab.apps`. The function throws `lab.kit.app` when no app renders
+the kit, `lab.kit.story` when a file exports a story that `defineStory` did not make, and
+`lab.kit.catalogue` when a story file does not load.
 
 ## The Gate Check {#the-gate-check}
 

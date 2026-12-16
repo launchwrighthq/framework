@@ -561,7 +561,7 @@ polygon.lw-chart-skeleton__ghost { fill: var(--lw-color-surface-container-high);
 .lw-pager__item:disabled { cursor: not-allowed; opacity: 0.5; }
 .lw-pager__item--current, .lw-pager__item--current:hover:not(:disabled) { background: var(--lw-color-on-surface); border-color: var(--lw-color-on-surface); color: var(--lw-color-surface-container-lowest); }
 .lw-pager__gap { padding: 0 4px; color: var(--lw-color-on-surface-variant); }
-.lw-stepper { display: flex; gap: 16px; margin: 0; padding: 0; list-style: none; font: 14px/1.4 var(--lw-font-sans); color: var(--lw-color-on-surface-variant); }
+.lw-stepper { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; padding: 0; list-style: none; font: 14px/1.4 var(--lw-font-sans); color: var(--lw-color-on-surface-variant); }
 .lw-stepper__step { display: inline-flex; align-items: center; gap: 8px; }
 .lw-stepper__index {
   display: inline-grid;

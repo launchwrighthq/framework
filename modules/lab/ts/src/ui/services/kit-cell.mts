@@ -1,11 +1,13 @@
 // The browser side of a Kit frame `<base>~kit`. It applies the switcher values like a `ui` cell,
 // sends the stories of its kit to the Lab app, renders the story of the query, and renders again on
 // each props message of the Lab app, with no reload. A static build has no Lab app: the messages
-// then go to the frame window itself, and the frame renders from its query alone.
+// then go to the frame window itself, and the frame renders from its query alone. Both modes post
+// the content height, so a parent page, such as a docs page, sizes its iframe.
 import { checkStories, type Story, storyDefaults, storyEntry } from '@launchwrighthq/ui/stories';
 import { type AppMessage, type FrameMessage, isAppMessage, KIT_SOURCE, type UiKitName } from '../../services/kit-protocol.mts';
 import { type CellClient, cellQuery, fail, platformOf } from './cell.mts';
 import { galleryOf, renderGallery } from './kit-gallery.mts';
+import { stageHeight, watchHeight } from './kit-height.mts';
 
 /** A mounted story: `update` gives it new props, `unmount` removes it. */
 export interface KitMounted {
@@ -77,7 +79,7 @@ export function startKitCell(args: KitCellArgs): () => void {
   const faults = checkStories(args.stories).map((f) => `${f.id}: ${f.message}`);
   post({ source: KIT_SOURCE, type: 'catalogue', kit: args.kit, stories: args.stories.map(storyEntry), faults });
   let current: { story: Story; mounted: KitMounted } | undefined;
-  let stopGallery: (() => void) | undefined;
+  let stopLayout: (() => void) | undefined;
 
   const storyOf = (id: string): Story => {
     const story = args.stories.find((s) => s.id === id);
@@ -114,10 +116,11 @@ export function startKitCell(args: KitCellArgs): () => void {
     const gallery = galleryOf(q.get('gallery'));
     html.dataset.kitMode = gallery === undefined ? 'single' : 'gallery';
     if (gallery !== undefined) {
-      stopGallery = renderGallery({ stories: args.stories, gallery, target, mount: args.mount, post, withActions: (s, p) => withActions(s, p, post), fail });
+      stopLayout = renderGallery({ stories: args.stories, gallery, target, mount: args.mount, post, withActions: (s, p) => withActions(s, p, post), fail });
     }
     const first = q.get('story');
     if (gallery === undefined && first !== null) show(first, queryProps(storyOf(first), args.kit, q));
+    if (gallery === undefined) stopLayout = watchHeight(target, () => stageHeight(target), post);
     if (html.dataset.labError === undefined) html.dataset.labReady = 'true';
   });
 
@@ -129,6 +132,6 @@ export function startKitCell(args: KitCellArgs): () => void {
   window.addEventListener('message', onMessage);
   return () => {
     window.removeEventListener('message', onMessage);
-    stopGallery?.();
+    stopLayout?.();
   };
 }

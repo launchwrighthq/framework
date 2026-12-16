@@ -4,6 +4,7 @@
 import { presetProps, type Story } from '@launchwrighthq/ui/stories';
 import { type FrameMessage, KIT_SOURCE } from '../../services/kit-protocol.mts';
 import type { KitMount, KitMounted } from './kit-cell.mts';
+import { watchHeight } from './kit-height.mts';
 
 export type Gallery = { kind: 'group'; name: string } | { kind: 'story'; id: string };
 
@@ -71,12 +72,9 @@ export function renderGallery(args: {
     const stage = tileElement(args.target, tile, args.post);
     mounted.push(args.mount(tile.story.render ?? tile.story.component, args.withActions(tile.story, tile.props), stage, (err) => args.fail(stage, err)));
   }
-  const report = (): void => args.post({ source: KIT_SOURCE, type: 'height', px: Math.ceil(document.documentElement.scrollHeight) });
-  const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(report);
-  observer?.observe(document.body);
-  report();
+  const stopHeight = watchHeight(document.body, () => document.documentElement.scrollHeight, args.post);
   return () => {
-    observer?.disconnect();
+    stopHeight();
     for (const m of mounted) m.unmount();
   };
 }

@@ -93,6 +93,12 @@ const CATALOGUE = `window.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'catalogue') window.kitStories = event.data.stories;
 });`;
 
+/** Keeps each height that the frame posts to its own window. */
+const HEIGHTS = `window.kitHeights = [];
+window.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'height') window.kitHeights.push(event.data.px);
+});`;
+
 interface CatalogueStory {
   id: string;
   group: string;
@@ -155,6 +161,19 @@ for (const kit of KITS) {
       await page.goto(`${origin}${baseOf(kit)}~kit/index.html?story=button&preset=${preset}&theme=dark`);
       await expect(page.locator('html[data-theme="dark"][data-kit-mode="single"][data-lab-ready="true"]')).toBeAttached();
       await expect(page.locator('#lab-cell button.lw-button')).toBeVisible();
+    });
+
+    test(`posts the ${kit} stage height of one story for a docs iframe`, async ({ page }) => {
+      // The body fills the viewport, so a page height would never shrink an iframe; the stage height does.
+      const origin = (site as { origin: string }).origin;
+      await page.addInitScript(HEIGHTS);
+      await page.goto(`${origin}${baseOf(kit)}~kit/index.html?story=button&theme=light`);
+      await expect(page.locator('html[data-kit-mode="single"][data-lab-ready="true"]')).toBeAttached();
+      const posted = (await (await page.waitForFunction('window.kitHeights.at(-1)')).jsonValue()) as number;
+      const stage = await page.evaluate(
+        "(() => { const body = getComputedStyle(document.body); return document.getElementById('lab-cell').getBoundingClientRect().height + parseFloat(body.paddingTop) + parseFloat(body.paddingBottom); })()",
+      );
+      expect([posted, posted < (page.viewportSize()?.height ?? 0)]).toEqual([Math.ceil(stage as number), true]);
     });
   });
 }

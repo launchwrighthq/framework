@@ -58,6 +58,7 @@ function send(story: string, props: Record<string, unknown>): void {
 afterEach(() => {
   for (const stop of stops.splice(0)) stop();
   document.body.replaceChildren();
+  document.body.removeAttribute('style');
   for (const key of ['labReady', 'labError', 'labPlatform']) delete document.documentElement.dataset[key];
 });
 
@@ -134,6 +135,17 @@ describe('startKitCell', () => {
     const { posts } = start('?story=chart');
     expect(document.documentElement.dataset.labError).toContain('The react kit has no story chart.');
     expect(posts.at(-1)).toMatchObject({ type: 'error' });
+  });
+
+  it('posts the stage height with the body padding for a single story', () => {
+    // jsdom does no layout, so the stage gives a fixed box; a docs page sizes its iframe from this value.
+    const stage = document.createElement('div');
+    stage.id = 'lab-cell';
+    stage.getBoundingClientRect = () => ({ width: 320, height: 300.4 }) as DOMRect;
+    document.body.append(stage);
+    document.body.style.padding = '40px';
+    const { posts } = start('?story=button&preset=danger');
+    expect(posts.filter((m) => m.type === 'height')).toEqual([{ source: KIT_SOURCE, type: 'height', px: 381 }]);
   });
 
   it('reports a repeated story id in the faults of the list', () => {

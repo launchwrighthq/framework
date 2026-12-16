@@ -152,6 +152,12 @@ describe('KIT_CSS', () => {
     expect(rule(KIT_CSS, '.lw-toggle-group').get('flex-wrap')).toBe('wrap');
   });
 
+  it('wraps the steps of a stepper to a new row in a narrow card', () => {
+    // Four steps need about 380 px in one row, and a gallery tile gives 304 px.
+    const stepper = rule(KIT_CSS, '.lw-stepper');
+    expect([stepper.get('flex-wrap'), stepper.get('gap')]).toEqual(['wrap', '8px 16px']);
+  });
+
   it('draws the select chevron from the text colour and hides the native one', () => {
     const select = rule(KIT_CSS, '.lw-select__field:not([multiple]):not([size])');
     expect(select.get('appearance')).toBe('none');
