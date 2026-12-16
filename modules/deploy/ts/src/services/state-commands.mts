@@ -2,8 +2,7 @@
 // root with its mirrors, and push a mirror copy or a file back to the primary. No state body reaches
 // a log line or a return value.
 import { existsSync } from 'node:fs';
-import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { errorCode, LaunchwrightError } from '@launchwrighthq/kernel';
 import { infraStepConfig, projectName } from '../drivers/step/infra.mts';
@@ -13,8 +12,8 @@ import { DeferredAwsTarget } from './aws-target-deferred.mts';
 import { awsStateDriver, awsStateRef, awsTerraformEnv, awsWorkDir, copyAwsRoots } from './aws-target-state.mts';
 import type { DeployService } from './deployer.mts';
 import { ENVIRONMENTS_FILE, loadEnvironments, type StepEntry } from './environments.mts';
-import { parseState, type StateFacts } from './state-file.mts';
-import { syncMirrors } from './state-mirrors.mts';
+import { parseState, type StateFacts, withSerial } from './state-file.mts';
+import { stateSealOf, syncMirrors } from './state-mirrors.mts';
 import { type MirrorBuilders, StateRun, stateMirrors } from './state-run.mts';
 import { CliTerraformRunner, type TerraformRunner } from './terraform.mts';
 import { stateDriverFor } from './tfstate-config.mts';
@@ -32,6 +31,8 @@ export interface StateStatusRow {
   required: boolean;
   lineage: string | null;
   serial: number | null;
+  /** When the store wrote the newest copy, in ISO 8601. The primary row has none: `terraform state pull` gives no time. */
+  time?: string;
   status: StoreStatus;
   /** The error code of a mirror that could not be read. */
   error?: string;
@@ -118,7 +119,7 @@ async function infraScope(entry: StepEntry, environment: string, opts: StateComm
   const request = opts.state?.request;
   const driver = stateDriverFor(state, { rootCount: cfg.roots.length, projectRoot: opts.root, ...(request ? { request } : {}) });
   const builders = opts.state ? { builders: opts.state } : {};
-  const mirrors = stateMirrors(state.mirrors, { env: opts.env, project, environment, keep: state.keep, sealKey: state.sealKey, ...builders });
+  const mirrors = stateMirrors(state.mirrors, { env: opts.env, project, environment, keep: state.keep, ...stateSealOf(state), ...builders });
   return {
     run: new StateRun({ driver, mirrors, env: opts.env, run: opts.run, log: opts.log }),
     tf: runnerOf(opts, () => new CliTerraformRunner({ env: { ...opts.env }, timeoutMs: cfg.terraformTimeoutMs })),
@@ -131,7 +132,7 @@ function awsScope(cfg: AwsTargetConfig, opts: StateCommandOptions): StateScope {
   const state = cfg.state;
   const ref = awsStateRef(cfg);
   const builders = opts.state ? { builders: opts.state } : {};
-  const mirrors = stateMirrors(state.mirrors, { env: opts.env, project: ref.project, environment: ref.environment, keep: state.keep, sealKey: state.sealKey, ...builders });
+  const mirrors = stateMirrors(state.mirrors, { env: opts.env, project: ref.project, environment: ref.environment, keep: state.keep, ...stateSealOf(state), ...builders });
   const run = new StateRun({ driver: awsStateDriver(cfg, opts.state?.request), mirrors, env: opts.env, run: opts.run, log: opts.log, legacy: !namesStateDriver(state) });
   return {
     run,
@@ -196,7 +197,8 @@ async function mirrorRow(mirror: StateMirror, ref: StateRef, primary: StateFacts
     return { ...base, lineage: null, serial: null, status: 'missing', error: errorCode(err) };
   }
   const newest = versions.at(-1);
-  return { ...base, lineage: newest?.lineage ?? null, serial: newest?.serial ?? null, status: compareCopies(primary, versions) };
+  const time = newest?.time;
+  return { ...base, lineage: newest?.lineage ?? null, serial: newest?.serial ?? null, ...(time !== undefined ? { time } : {}), status: compareCopies(primary, versions) };
 }
 
 /**
@@ -248,33 +250,57 @@ async function readSource(scope: StateScope, ref: StateRef, source: StateRestore
   return { bytes: await mirror.read(ref, source.serial), label: `mirror ${mirror.name}` };
 }
 
-/** Throws `deploy.state.restore` for a push that Terraform refuses without `-force`: another lineage or a lower serial. */
+/** Why a push of `source` replaces content of the primary, or '' when it does not. */
+function pushRisk(source: StateFacts, primary: StateFacts): string {
+  if (source.lineage !== primary.lineage) return 'has another lineage than the primary';
+  if (source.serial < primary.serial) return `has a lower serial than the primary (${primary.serial})`;
+  if (source.serial === primary.serial && source.sha256 !== primary.sha256) return 'has the serial of the primary with other content';
+  return '';
+}
+
+/**
+ * Throws `deploy.state.restore` without `force` for a source of another lineage, a lower serial, or
+ * the same serial with other content. The check reads the serial of the source, before restore
+ * raises it, so the raised serial never hides a rollback.
+ */
 function checkPush(source: StateFacts, primary: StateFacts | null, ref: StateRef, force: boolean): void {
   if (force || primary === null) return;
-  const why = source.lineage !== primary.lineage ? 'has another lineage than the primary' : source.serial < primary.serial ? `has a lower serial than the primary (${primary.serial})` : '';
+  const why = pushRisk(source, primary);
   if (why === '') return;
   throw new LaunchwrightError('deploy.state.restore', `The copy of root ${ref.root} at serial ${source.serial} ${why}. Terraform refuses it: pass --force to replace the primary state.`, {
     context: { root: ref.root, serial: source.serial, primarySerial: primary.serial },
   });
 }
 
-/** `terraform state push` of the bytes from a temp file of mode 0600, which is gone after the push. */
-async function pushState(tf: TerraformRunner, dir: string, bytes: Uint8Array, force: boolean): Promise<void> {
-  const tmp = await mkdtemp(join(tmpdir(), 'lw-tfrestore-'));
-  const file = join(tmp, 'restore.tfstate');
+/**
+ * The newest serial of a mirror, or undefined when it holds none. An optional mirror that cannot be
+ * listed logs a line and counts as empty. A required one throws.
+ */
+async function mirrorSerial(mirror: StateMirror, ref: StateRef, log: (line: string) => void): Promise<number | undefined> {
   try {
-    await writeFile(file, bytes, { mode: 0o600 });
-    await chmod(file, 0o600);
-    await tf.statePush(dir, file, { force });
-  } finally {
-    await rm(tmp, { recursive: true, force: true });
+    return (await mirror.versions(ref)).at(-1)?.serial;
+  } catch (err) {
+    if (mirror.required || !(err instanceof LaunchwrightError)) throw err;
+    log(`mirror ${mirror.name} cannot be listed (${errorCode(err)}): its serial is not counted`);
+    return undefined;
   }
 }
 
 /**
+ * The serial of the restored state: one above the highest serial of the primary and of each mirror,
+ * or the serial of the source when that is higher. Each store then sees the restore as the newest
+ * version, so no mirror holds a higher serial that reads as diverged.
+ */
+async function restoredSerial(scope: StateScope, ref: StateRef, source: StateFacts, primary: StateFacts | null, log: (line: string) => void): Promise<number> {
+  let highest = primary?.serial ?? -1;
+  for (const mirror of scope.run.mirrors) highest = Math.max(highest, (await mirrorSerial(mirror, ref, log)) ?? -1);
+  return Math.max(source.serial, highest + 1);
+}
+
+/**
  * Restores the state of one root: reads the source, prints the source and the primary lineage and
- * serial, asks for the confirmation, pushes the source to the primary, then writes the state that
- * the primary holds to each mirror.
+ * serial, asks for the confirmation, pushes the source with the next serial to the primary, then
+ * writes the state that the primary holds to each mirror. The state goes to Terraform on stdin.
  */
 export async function restoreState(name: string, input: StateRestoreInput, opts: StateCommandOptions): Promise<StateRestoreResult> {
   const { scope, ref, dir } = findRoot(await stateScopes(name, opts), input.root);
@@ -287,9 +313,12 @@ export async function restoreState(name: string, input: StateRestoreInput, opts:
     opts.log(`source ${source.label}: lineage ${facts.lineage}, serial ${facts.serial}`);
     opts.log(primary === null ? 'primary: no state' : `primary: lineage ${primary.lineage}, serial ${primary.serial}`);
     checkPush(facts, primary, ref, input.force);
+    const next = await restoredSerial(scope, ref, facts, primary, opts.log);
+    opts.log(`the restored state gets serial ${next}`);
     if (!(await input.confirm())) return { status: 'cancelled', root: ref.root, writes: [] };
-    await pushState(scope.tf, dir, source.bytes, input.force);
-    const pushed = (await scope.tf.statePull(dir)) ?? source.bytes;
+    const body = next === facts.serial ? source.bytes : withSerial(source.bytes, next);
+    await scope.tf.statePush(dir, body, { force: input.force });
+    const pushed = (await scope.tf.statePull(dir)) ?? body;
     const serial = parseState(pushed).serial;
     opts.log(`pushed ${source.label} to the primary of root ${ref.root}: serial ${serial}`);
     const writes = await syncMirrors(scope.run.mirrors, ref, pushed, opts.run);

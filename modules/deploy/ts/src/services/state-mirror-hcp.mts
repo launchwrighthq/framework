@@ -46,7 +46,7 @@ export class HcpStateMirror implements StateMirror {
     const out: StateVersion[] = [];
     for (const version of await this.opts.api.stateVersions(this.opts.organization, this.workspaceName(ref))) {
       const facts = parseState(await this.opts.api.download(version.downloadUrl));
-      out.push({ lineage: facts.lineage, serial: facts.serial, sha256: facts.sha256 });
+      out.push({ lineage: facts.lineage, serial: facts.serial, sha256: facts.sha256, ...(version.createdAt !== undefined ? { time: version.createdAt } : {}) });
     }
     return out;
   }

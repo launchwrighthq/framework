@@ -7,8 +7,10 @@
 #
 # init copies a -backend-config file to $TF_STUB_LOG.backend and its mode to
 # $TF_STUB_LOG.backend-mode, copies lw_state_override.tf.json to $TF_STUB_LOG.override, and writes
-# .terraform/terraform.tfstate as the real CLI does. `state pull` prints the file $TF_STUB_STATE,
-# `state push` copies its file there, and apply copies $TF_STUB_APPLY_STATE there when set.
+# .terraform/terraform.tfstate as the real CLI does. A .terraform/terraform.tfstate that is there
+# before init goes to $TF_STUB_LOG.prior-backend. `state pull` prints the file $TF_STUB_STATE.
+# `state push -` reads the state from stdin into that file, and appends `force` or `no-force` to
+# $TF_STUB_LOG.push. apply copies $TF_STUB_APPLY_STATE there when set.
 # `version -json` reports $TF_STUB_VERSION, default 1.11.0.
 set -euo pipefail
 printf '%s\n' "$*" >> "${TF_STUB_LOG:?}"
@@ -36,6 +38,7 @@ case "$verb" in
       fi
     done
     if [[ -f "$dir/lw_state_override.tf.json" ]]; then cp "$dir/lw_state_override.tf.json" "$TF_STUB_LOG.override"; fi
+    if [[ -f "$dir/.terraform/terraform.tfstate" ]]; then cp "$dir/.terraform/terraform.tfstate" "$TF_STUB_LOG.prior-backend"; fi
     mkdir -p "$dir/.terraform"
     printf '{"version":3,"backend":{"type":"stub"}}\n' > "$dir/.terraform/terraform.tfstate"
     echo "Terraform has been successfully initialized!"
@@ -56,6 +59,17 @@ case "$verb" in
   state-pull)
     if [[ -n "${TF_STUB_STATE:-}" && -f "$TF_STUB_STATE" ]]; then cat "$TF_STUB_STATE"; fi
     ;;
-  state-push) cp "${@: -1}" "${TF_STUB_STATE:?}" ;;
+  state-push)
+    if [[ "${@: -1}" != - ]]; then
+      echo "Error: the stub reads a pushed state from stdin only" >&2
+      exit 1
+    fi
+    force=no-force
+    for a in "$@"; do
+      if [[ "$a" == -force ]]; then force=force; fi
+    done
+    cat > "${TF_STUB_STATE:?}"
+    echo "$force" >> "$TF_STUB_LOG.push"
+    ;;
   version) printf '{"terraform_version":"%s","platform":"linux_amd64","provider_selections":{},"terraform_outdated":false}\n' "${TF_STUB_VERSION:-1.11.0}" ;;
 esac

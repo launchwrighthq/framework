@@ -1,6 +1,6 @@
 // Builds the state mirrors of a `state` table, writes a state to each one, and guards an empty primary.
 import { errorCode, LaunchwrightError } from '@launchwrighthq/kernel';
-import { SealedBox } from '@launchwrighthq/secrets';
+import { keysFromEnv, SealedBox } from '@launchwrighthq/secrets';
 import { BunnyStorageDriver, DeferredS3StorageDriver, FakeStorageDriver, LocalStorageDriver, type StorageDriver } from '@launchwrighthq/storage';
 import type { MirrorWrite, StateMirror, StateRef } from '../drivers/tfstate/contract.mts';
 import { HcpApi } from './hcp-api.mts';
@@ -27,8 +27,12 @@ export interface MirrorOptions {
   /** The default key prefix, `<project>/<environment>`. */
   prefix: string;
   keep: number;
-  /** The env key of the seal key, such as `TFSTATE_SEAL_KEY`. */
+  /** The env key of the seal key with the id `default`, such as `TFSTATE_SEAL_KEY`. */
   sealKey: string;
+  /** The other keys of the seal key ring: key id to env key. */
+  sealKeys?: Readonly<Record<string, string>> | undefined;
+  /** The key id that seals new copies. */
+  sealCurrent?: string | undefined;
   /** Builds a storage driver from its driver name and settings. Tests pass a fake. */
   storageFor?: (driver: string, settings: Record<string, unknown>) => StorageDriver;
   /** Builds the HCP API client. Tests pass a fake. */
@@ -123,18 +127,65 @@ export function defaultStorageFor(driver: string, settings: Record<string, unkno
   return new DeferredS3StorageDriver(settings);
 }
 
-/** The sealed box of the seal key. A missing key or a key of another length throws `deploy.state.seal-key`. */
-export function sealBox(env: Readonly<Record<string, string>>, sealKey: string): SealedBox {
-  const key = env[sealKey];
-  if (key === undefined || key === '') {
-    throw new LaunchwrightError('deploy.state.seal-key', `A state mirror seals each copy with the env key ${sealKey}, and the run env does not set it. Set a 32-byte key in base64.`, {
-      context: { key: sealKey },
-    });
+/** The seal key ring of a `state` table: the env key of each key id, and the id that seals new copies. */
+export interface StateSeal {
+  /** The env key of the key with the id `default`, such as `TFSTATE_SEAL_KEY`. */
+  sealKey: string;
+  /** Key id to env key, such as `{ k2027: 'TFSTATE_SEAL_KEY_2027' }`. */
+  sealKeys?: Readonly<Record<string, string>> | undefined;
+  /** The key id that seals new copies. Default: the one key, else `default`. */
+  sealCurrent?: string | undefined;
+}
+
+/** The seal key ring fields of a `state` table, for the options of `mirrorFor`. */
+export function stateSealOf(state: StateSeal): StateSeal {
+  return { sealKey: state.sealKey, sealKeys: state.sealKeys, sealCurrent: state.sealCurrent };
+}
+
+function sealKeyError(message: string, context: Record<string, unknown>, cause?: unknown): LaunchwrightError {
+  return new LaunchwrightError('deploy.state.seal-key', message, { context, ...(cause !== undefined ? { cause } : {}) });
+}
+
+/** The env key behind a key ring field of the secrets module: `key` or `keys.<id>`. */
+function envKeyOf(seal: StateSeal, cause: unknown): string | undefined {
+  const field = cause instanceof LaunchwrightError ? cause.context['key'] : undefined;
+  if (field === 'key') return seal.sealKey;
+  return typeof field === 'string' && field.startsWith('keys.') ? seal.sealKeys?.[field.slice('keys.'.length)] : undefined;
+}
+
+/** The values of the `sealKeys` ids. A missing env key throws `deploy.state.seal-key`, which names the env key and never a value. */
+function ringKeys(env: Readonly<Record<string, string>>, seal: StateSeal): Record<string, string> {
+  const keys: Record<string, string> = {};
+  for (const [id, name] of Object.entries(seal.sealKeys ?? {})) {
+    try {
+      Object.assign(keys, keysFromEnv({ [id]: name }, env));
+    } catch (cause) {
+      throw sealKeyError(`Seal key id ${id} of the state table reads the env key ${name}, and the run env does not set it. Set a 32-byte key in base64.`, { key: name, keyId: id }, cause);
+    }
+  }
+  return keys;
+}
+
+/**
+ * The sealed box of the seal key ring. The key of `sealKey` is required, unless `sealCurrent` names
+ * an id of `sealKeys`: then it opens old copies when its env key is set. A missing key or a key of
+ * another length throws `deploy.state.seal-key`. A bare string is the env key of a lone key.
+ */
+export function sealBox(env: Readonly<Record<string, string>>, seal: StateSeal | string): SealedBox {
+  const ring: StateSeal = typeof seal === 'string' ? { sealKey: seal } : seal;
+  const keys = ringKeys(env, ring);
+  const current = ring.sealCurrent;
+  const key = env[ring.sealKey];
+  const hasKey = key !== undefined && key !== '';
+  if (!hasKey && (current === undefined || keys[current] === undefined)) {
+    throw sealKeyError(`A state mirror seals each copy with the env key ${ring.sealKey}, and the run env does not set it. Set a 32-byte key in base64.`, { key: ring.sealKey });
   }
   try {
-    return new SealedBox({ key });
+    return new SealedBox({ ...(hasKey ? { key } : {}), keys, current });
   } catch (cause) {
-    throw new LaunchwrightError('deploy.state.seal-key', `The env key ${sealKey} must hold a 32-byte key in base64`, { cause, context: { key: sealKey } });
+    const name = envKeyOf(ring, cause);
+    const message = name !== undefined ? `The env key ${name} must hold a 32-byte key in base64` : 'The seal key ring of the state table is not valid: check sealKeys and sealCurrent';
+    throw sealKeyError(message, { key: name ?? ring.sealKey }, cause);
   }
 }
 
@@ -160,7 +211,7 @@ export function mirrorFor(entry: MirrorEntry, opts: MirrorOptions): StateMirror 
     name: entry.name,
     required: entry.required === true,
     storage: (opts.storageFor ?? defaultStorageFor)(entry.driver, settings),
-    box: sealBox(opts.env, opts.sealKey),
+    box: sealBox(opts.env, opts),
     prefix: setting(entry, 'prefix') ?? opts.prefix,
     keep,
     metadata: entry.driver !== 'bunny',

@@ -1,4 +1,6 @@
-// Terraform state bodies and an in-memory HCP Terraform API for the state mirror tests.
+// Terraform state bodies, an in-memory HCP Terraform API and a file search for the state mirror tests.
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import type { HcpStateVersion, HcpWorkspace } from '../../src/services/hcp-api.mts';
 import type { HcpMirrorApi } from '../../src/services/state-mirror-hcp.mts';
@@ -26,12 +28,25 @@ export function makeState(input: StateInput = {}): Uint8Array {
   return new TextEncoder().encode(JSON.stringify(doc));
 }
 
+/** Every file under `dir` that holds `needle`, past the folders of `skip`. */
+export function filesHolding(dir: string, needle: string, skip: readonly string[]): string[] {
+  const found: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (skip.includes(path)) continue;
+    if (entry.isDirectory()) found.push(...filesHolding(path, needle, skip));
+    else if (entry.isFile() && readFileSync(path).includes(needle)) found.push(path);
+  }
+  return found;
+}
+
 /** One call of the fake HCP API, by method name and workspace id. */
 export type HcpCall = [string, string];
 
 /**
  * HCP Terraform in memory: workspaces by name, and the state versions of each one. `failCreate`
- * makes each `createStateVersion` throw, as HCP does on a refused upload.
+ * makes each `createStateVersion` throw, as HCP does on a refused upload. Each new version of a
+ * workspace gets a created-at time one minute after the one before.
  */
 export class FakeHcpApi implements HcpMirrorApi {
   readonly calls: HcpCall[] = [];
@@ -80,6 +95,7 @@ export class FakeHcpApi implements HcpMirrorApi {
     if (this.failCreate) throw new LaunchwrightError('deploy.state.request', 'HCP refused the state version');
     const versions = this.versionsById.get(workspaceId) ?? [];
     const id = `sv-${workspaceId}-${versions.length + 1}`;
-    versions.push({ id, serial: v.serial, downloadUrl: `https://archivist.invalid/${id}`, bytes: v.state, md5: v.md5, lineage: v.lineage });
+    const createdAt = new Date(Date.UTC(2026, 11, 15, 8, versions.length)).toISOString();
+    versions.push({ id, serial: v.serial, downloadUrl: `https://archivist.invalid/${id}`, createdAt, bytes: v.state, md5: v.md5, lineage: v.lineage });
   }
 }

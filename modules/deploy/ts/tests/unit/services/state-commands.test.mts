@@ -6,8 +6,10 @@ import { describe, expect, it } from 'vitest';
 import type { StateVersion } from '../../../src/drivers/tfstate/contract.mts';
 import { awsTargetConfig } from '../../../src/services/aws-target-config.mts';
 import { compareCopies, type StateRestoreInput, restoreState, type StateCommandOptions, stateStatus } from '../../../src/services/state-commands.mts';
+import { withSerial } from '../../../src/services/state-file.mts';
+import { syncMirrors } from '../../../src/services/state-mirrors.mts';
 import { makeState } from '../../support/state-files.mts';
-import { REF, SEAL, type StateProject, stateProject } from '../../support/state-project.mts';
+import { REF, SEAL, STORED_AT, type StateProject, stateProject } from '../../support/state-project.mts';
 
 function options(p: StateProject, lines: string[] = [], extra: Partial<StateCommandOptions> = {}): StateCommandOptions {
   return {
@@ -57,7 +59,7 @@ describe('stateStatus', () => {
       ok: false,
       rows: [
         { root: 'app', store: 'primary', role: 'primary', required: true, lineage: 'lineage-a', serial: 5, status: 'ok' },
-        { root: 'app', store: 'copy', role: 'mirror', required: true, lineage: 'lineage-a', serial: 4, status: 'behind' },
+        { root: 'app', store: 'copy', role: 'mirror', required: true, lineage: 'lineage-a', serial: 4, time: STORED_AT.toISOString(), status: 'behind' },
       ],
     });
   });
@@ -91,21 +93,22 @@ describe('stateStatus', () => {
 });
 
 describe('restoreState', () => {
-  it('pushes the opened mirror copy without force and prints both lineages and serials', async () => {
+  it('pushes the opened mirror copy without force as the next serial and prints both lineages and serials', async () => {
     const p = await stateProject({ primary: { serial: 3, resources: 0 }, copies: [{ serial: 4, resources: 2 }] });
     const lines: string[] = [];
     const input = restore({ source: { mirror: 'copy' } });
     const r = await restoreState('production', input, options(p, lines));
+    // Serial 5 is one above the newest copy (4), the highest serial of the stores.
     expect([r, input.asked, p.tf.calls.filter((c) => c.verb === 'state-push').map((c) => c.force), sha256(p.tf.state as Uint8Array)]).toEqual([
-      { status: 'pushed', root: 'app', serial: 4, writes: [{ mirror: 'copy', root: 'app', serial: 4, status: 'present' }] },
+      { status: 'pushed', root: 'app', serial: 5, writes: [{ mirror: 'copy', root: 'app', serial: 5, status: 'written' }] },
       1,
       [false],
-      sha256(makeState({ serial: 4, resources: 2 })),
+      sha256(withSerial(makeState({ serial: 4, resources: 2 }), 5)),
     ]);
-    expect(lines.slice(0, 3)).toEqual(['root app', 'source mirror copy: lineage lineage-a, serial 4', 'primary: lineage lineage-a, serial 3']);
+    expect(lines.slice(0, 4)).toEqual(['root app', 'source mirror copy: lineage lineage-a, serial 4', 'primary: lineage lineage-a, serial 3', 'the restored state gets serial 5']);
   });
 
-  it('pushes a lower serial with -force only when force is set', async () => {
+  it('pushes a lower serial with -force only when force is set, as the serial above the primary', async () => {
     const p = await stateProject({ primary: { serial: 9 }, copies: [{ serial: 4 }, { serial: 6 }] });
     const refused = restore({ source: { mirror: 'copy', serial: 4 } });
     await expect(restoreState('production', refused, options(p))).rejects.toMatchObject({ code: 'deploy.state.restore' });
@@ -115,8 +118,30 @@ describe('restoreState', () => {
       0,
       1,
       [true],
-      sha256(makeState({ serial: 4 })),
+      sha256(withSerial(makeState({ serial: 4 }), 10)),
     ]);
+  });
+
+  it('leaves every mirror ok after a forced restore of an older copy, and a later sync writes nothing', async () => {
+    const p = await stateProject({ primary: { serial: 9 }, copies: [{ serial: 4 }, { serial: 9 }] });
+    await restoreState('production', restore({ source: { mirror: 'copy', serial: 4 }, force: true }), options(p));
+    const keys = [...p.storage.objects.keys()];
+    const status = await stateStatus('production', options(p));
+    const writes = await syncMirrors([p.mirror], REF, p.tf.state as Uint8Array, 'r-next');
+    expect([status.ok, status.rows.map((row) => [row.store, row.serial, row.status]), writes.map((w) => w.status), [...p.storage.objects.keys()]]).toEqual([
+      true,
+      [
+        ['primary', 10, 'ok'],
+        ['copy', 10, 'ok'],
+      ],
+      ['present'],
+      keys,
+    ]);
+  });
+
+  it('refuses without force a copy of the primary serial with other content', async () => {
+    const p = await stateProject({ primary: { serial: 4, resources: 1 }, copies: [{ serial: 4, resources: 3 }] });
+    await expect(restoreState('production', restore({ source: { mirror: 'copy' } }), options(p))).rejects.toMatchObject({ code: 'deploy.state.restore', context: { serial: 4, primarySerial: 4 } });
   });
 
   it('pushes a state file and writes it to each mirror', async () => {

@@ -21,6 +21,25 @@ describe('stateConfig', () => {
   it('refuses a driver outside the list', () => {
     expect(stateConfig.safeParse({ driver: 'gcs' }).success).toBe(false);
   });
+
+  it('reads the seal key ring of the table', () => {
+    const cfg = stateConfig.parse({ driver: 'local', sealKeys: { k2027: 'TFSTATE_SEAL_KEY_2027' }, sealCurrent: 'k2027' });
+    expect([cfg.sealKey, cfg.sealKeys, cfg.sealCurrent]).toEqual(['TFSTATE_SEAL_KEY', { k2027: 'TFSTATE_SEAL_KEY_2027' }, 'k2027']);
+  });
+
+  it('refuses a sealCurrent that names no key of the ring', () => {
+    const r = stateConfig.safeParse({ driver: 'local', sealKeys: { k2027: 'TFSTATE_SEAL_KEY_2027' }, sealCurrent: 'k2028' });
+    expect(r.error?.issues.map((i) => i.path)).toEqual([['sealCurrent']]);
+  });
+
+  it('refuses the key id default in sealKeys', () => {
+    const r = stateConfig.safeParse({ driver: 'local', sealKeys: { default: 'OTHER_SEAL_KEY' } });
+    expect(r.error?.issues.map((i) => i.path)).toEqual([['sealKeys', 'default']]);
+  });
+
+  it('refuses a ring key id with a dot', () => {
+    expect(stateConfig.safeParse({ driver: 'local', sealKeys: { 'k.2027': 'TFSTATE_SEAL_KEY_2027' } }).success).toBe(false);
+  });
 });
 
 describe('stateDriverFor', () => {
@@ -39,6 +58,11 @@ describe('stateDriverFor', () => {
   it('keeps the mirror settings away from the primary driver', () => {
     const d = stateDriverFor(stateConfig.parse({ driver: 'fake', dir: '/srv/state', keep: 3, mirrors: [{ name: 'copy', driver: 'fake' }] }), { projectRoot: '/work/acme' });
     expect(d).toBeInstanceOf(FakeStateDriver);
+  });
+
+  it('keeps the seal key ring away from the primary driver', () => {
+    const cfg = stateConfig.parse({ driver: 'aws', bucket: 'acme-tfstate', region: 'eu-central-1', sealKeys: { k2027: 'TFSTATE_SEAL_KEY_2027' }, sealCurrent: 'k2027' });
+    expect(stateDriverFor(cfg, { projectRoot: '/work/acme' })).toBeInstanceOf(AwsStateDriver);
   });
 
   it('rejects a setting that the driver does not take with deploy.state.config', () => {

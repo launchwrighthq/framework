@@ -190,12 +190,16 @@ async function abtestNames(ctx: NeedContext, abtests: InstalledModule): Promise<
 /** The operator env file of a run when no `--env-file` names another. */
 const RUN_ENV_FILE = '.env.ci';
 
+/** The verbs whose argument is a target name: `lw deploy plan <target>` names no environment. */
+const TARGET_VERBS = new Set(['plan', 'apply', 'rollback', 'status']);
+
 /**
  * The environment and the `--env-file` of `lw <word> <verb> <environment> [--env-file <path>]`.
- * The verb `state` has a subcommand first: `lw deploy state status <environment>`.
+ * The verb `state` has a subcommand first: `lw deploy state status <environment>`. A target verb
+ * gives no environment, so no key of an environment replaces its base key.
  */
 export function runArgs(args: readonly string[]): { environment: string; envFile?: string } {
-  const second = args[args[0] === 'state' ? 2 : 1];
+  const second = TARGET_VERBS.has(args[0] ?? '') ? undefined : args[args[0] === 'state' ? 2 : 1];
   let envFile: string | undefined;
   for (const [i, a] of args.entries()) {
     if (a === '--env-file') envFile = args[i + 1];

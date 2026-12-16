@@ -1,6 +1,6 @@
 import { BaseDriver } from '@launchwrighthq/kernel';
 import { type AwsTargetConfig, awsTargetConfig } from './aws-target-config.mts';
-import { type ApplyHooks, type ApplyResult, type DeployTarget, type NodeStatus, type Plan, type Release, TARGET_SPEC_VERSION, type TargetPlanOptions } from '../drivers/target/contract.mts';
+import { type ApplyHooks, type ApplyResult, type DeployTarget, type NodeStatus, type Plan, type Release, TARGET_SPEC_VERSION, type TargetPlanOptions, type TargetRollbackOptions, type TargetStatusOptions } from '../drivers/target/contract.mts';
 
 /** The part of `@launchwrighthq/deploy/aws` that this file loads. */
 interface AwsModule {
@@ -37,11 +37,11 @@ export class DeferredAwsTarget extends BaseDriver implements DeployTarget {
     return (await this.load()).apply(plan, hooks);
   }
 
-  async status(): Promise<NodeStatus[]> {
-    return (await this.load()).status();
+  async status(opts?: TargetStatusOptions): Promise<NodeStatus[]> {
+    return (await this.load()).status(opts);
   }
 
-  async rollback(to: Release, hooks?: ApplyHooks): Promise<ApplyResult> {
-    return (await this.load()).rollback(to, hooks);
+  async rollback(to: Release, hooks?: ApplyHooks, opts?: TargetRollbackOptions): Promise<ApplyResult> {
+    return (await this.load()).rollback(to, hooks, opts);
   }
 }

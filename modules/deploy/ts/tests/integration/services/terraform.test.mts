@@ -77,20 +77,22 @@ describe('CliTerraformRunner (stub binary)', () => {
     ]);
   });
 
-  it('pulls the state as bytes, gives null for an empty primary, and pushes a file with -force only on request', async () => {
+  it('pulls the state as bytes, gives null for an empty primary, and pushes on stdin with -force only on request', async () => {
     const { dir, log, tf } = setup({ TF_STUB_STATE: join(mkdtempSync(join(tmpdir(), 'lw-tf-state-')), 'primary.tfstate') });
     expect(await tf.statePull(dir)).toBeNull();
-    const file = join(dir, 'restore.tfstate');
-    writeFileSync(file, '{"version":4,"serial":3,"lineage":"l-1","resources":[]}\n');
-    await tf.statePush(dir, file);
-    await tf.statePush(dir, file, { force: true });
-    expect(new TextDecoder().decode((await tf.statePull(dir)) ?? new Uint8Array())).toBe(readFileSync(file, 'utf8'));
-    expect(readFileSync(log, 'utf8').trim().split('\n')).toEqual([
-      `-chdir=${dir} state pull`,
-      `-chdir=${dir} state push ${file}`,
-      `-chdir=${dir} state push -force ${file}`,
-      `-chdir=${dir} state pull`,
+    const body = '{"version":4,"serial":3,"lineage":"l-1","resources":[]}\n';
+    await tf.statePush(dir, new TextEncoder().encode(body));
+    await tf.statePush(dir, new TextEncoder().encode(body), { force: true });
+    expect(new TextDecoder().decode((await tf.statePull(dir)) ?? new Uint8Array())).toBe(body);
+    expect([readFileSync(log, 'utf8').trim().split('\n'), readFileSync(`${log}.push`, 'utf8').trim().split('\n')]).toEqual([
+      [`-chdir=${dir} state pull`, `-chdir=${dir} state push -`, `-chdir=${dir} state push -force -`, `-chdir=${dir} state pull`],
+      ['no-force', 'force'],
     ]);
+  });
+
+  it('rejects a push that the binary refuses with deploy.terraform.state-push', async () => {
+    const { dir, tf } = setup({ TF_STUB_FAIL: 'state-push', TF_STUB_STATE: join(mkdtempSync(join(tmpdir(), 'lw-tf-state-')), 'primary.tfstate') });
+    await expect(tf.statePush(dir, new TextEncoder().encode('{"serial":1}'))).rejects.toMatchObject({ code: 'deploy.terraform.state-push' });
   });
 
   it('reads terraform_version of version -json', async () => {

@@ -2,15 +2,18 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ENV_REGISTRY } from '@launchwrighthq/env';
 import { type App, createApp, LaunchwrightError } from '@launchwrighthq/kernel';
+import { FakeStorageDriver } from '@launchwrighthq/storage';
 import { tmpDir } from '@launchwrighthq/testing';
 import { afterEach, describe, expect, it } from 'vitest';
-import { DEPLOY, DEPLOY_STEPS, deployCommand, deployProvider, FakeStep, type GitRunner, type RunRecord, type StaticSiteHost } from '../../../src/index.mts';
+import { DEPLOY, DEPLOY_STEPS, DEPLOY_TARGETS, deployCommand, deployProvider, FakeStep, type GitRunner, type RunRecord, type StaticSiteHost } from '../../../src/index.mts';
+import { AwsTarget } from '../../../src/services/aws-drivers.mts';
 import { gitRunStore, runRef } from '../../../src/services/git-run-store.mts';
-import { memoryRunStore } from '../../../src/testing/index.mts';
+import { FakeTerraform, memoryRunStore } from '../../../src/testing/index.mts';
+import { ecsWorld, noSleep } from '../../support/worlds.mts';
 import { fakeGit, HEAD_SHA } from '../../support/fake-git.mts';
 import { FakeRemote } from '../../support/fake-remote.mts';
 import { makeState } from '../../support/state-files.mts';
-import { SEAL, type StateProject, stateProject } from '../../support/state-project.mts';
+import { SEAL, STORED_AT, type StateProject, stateProject } from '../../support/state-project.mts';
 
 /** A static site host that records each call, in the shape of `EdgeManager.deployStatic`. */
 function host(): StaticSiteHost & { calls: Array<{ dir: string; opts: Record<string, unknown> }> } {
@@ -330,13 +333,14 @@ describe('lw deploy state', () => {
   it('prints one line per store and exits 0 when every mirror is ok', async () => {
     const p = await stateProject({ primary: { serial: 4 }, copies: [{ serial: 4 }] });
     const r = await stateIn(p, ['status', 'production']);
-    expect([r.code, r.out]).toEqual([0, ['app primary: ok, serial 4, lineage lineage-a', 'app copy (required): ok, serial 4, lineage lineage-a']]);
+    expect([r.code, r.out]).toEqual([0, ['app primary: ok, serial 4, lineage lineage-a', `app copy (required): ok, serial 4, lineage lineage-a, at ${STORED_AT.toISOString()}`]]);
   });
 
   it('restores from a mirror with --yes and pushes without -force', async () => {
     const p = await stateProject({ primary: { serial: 3 }, copies: [{ serial: 4 }] });
     const r = await stateIn(p, ['restore', 'production', '--root', 'app', '--from', 'copy', '--yes']);
-    expect([r.code, r.pushes, r.out.at(-1)]).toEqual([0, [false], 'mirror copy: present serial 4']);
+    // The restore takes the serial above the newest copy (4), so the mirror gets a new copy.
+    expect([r.code, r.pushes, r.out.at(-1)]).toEqual([0, [false], 'mirror copy: written serial 5']);
   });
 
   it('asks on the terminal for --force also with --yes and pushes with -force', async () => {
@@ -380,5 +384,104 @@ describe('lw deploy state', () => {
     const p = await stateProject();
     const r = await stateIn(p, ['status', 'web']);
     expect([r.code, r.err[0]?.split(':')[0]]).toEqual([2, 'deploy.state.unknown']);
+  });
+});
+
+const AWS_TARGETS = (state: string): string => `project = "acme"
+
+[targets.cloud]
+driver = "aws"
+region = "eu-west-1"
+wait = { attempts = 3, intervalMs = 0 }
+
+[targets.cloud.state]
+${state}
+`;
+const MIRRORED = 'bucket = "acme-tfstate"\n\n[[targets.cloud.state.mirrors]]\nname = "copy"\ndriver = "fake"\n';
+const AWS_KEYS = { TFSTATE_SEAL_KEY: SEAL };
+const digestOf = (c: string): string => `sha256:${c.repeat(64)}`;
+
+describe('lw deploy plan, apply and rollback of an aws target with a state table', () => {
+  const apps: App[] = [];
+  afterEach(async () => {
+    for (const app of apps.splice(0)) await app.shutdown();
+  });
+
+  /** A project with aws target `cloud` on fake Terraform and fake ECS, and its mirror store. */
+  async function awsProject(state = MIRRORED) {
+    const root = await tmpDir();
+    await mkdir(join(root, 'deploy'));
+    await writeFile(join(root, 'deploy', 'targets.toml'), AWS_TARGETS(state));
+    const tf = new FakeTerraform();
+    tf.outputs = { ecs_cluster: 'acme', ecs_service: 'acme' };
+    const ecs = ecsWorld();
+    tf.onApply = (vars) => void (ecs.state.digest = String(vars.image).split('@')[1] ?? null);
+    return { root, tf, ecs, storage: new FakeStorageDriver() };
+  }
+
+  async function awsIn(p: Awaited<ReturnType<typeof awsProject>>, args: string[], keys: Record<string, string> | null = AWS_KEYS) {
+    const app = createApp({ providers: [deployProvider], config: { deploy: { root: p.root } } });
+    await app.boot();
+    apps.push(app);
+    // `lw deploy state` reads the config of the deferred aws target and takes its fakes from stateOptions.
+    if (args[0] !== 'state') app.get(DEPLOY_TARGETS).extend('aws', (cfg) => new AwsTarget(cfg, { terraform: p.tf, ecs: p.ecs.ecs, sleep: noSleep, state: { storageFor: () => p.storage } }));
+    const out: string[] = [];
+    const err: string[] = [];
+    const code = await deployCommand.run(args, {
+      app,
+      out: (l) => out.push(l),
+      err: (l) => err.push(l),
+      ...(keys === null ? {} : { runKeys: { values: keys, operatorKeys: Object.keys(keys) } }),
+      stateOptions: { terraform: () => p.tf, state: { storageFor: () => p.storage } },
+    });
+    return { code, out, err, failed: err[0]?.split(':')[0] };
+  }
+
+  const release = (c: string): string[] => ['--image', 'ghcr.io/acme/app:1', '--digest', digestOf(c)];
+
+  it('passes the empty-primary guard of lw deploy plan only with --allow-empty-state', async () => {
+    const p = await awsProject();
+    p.tf.state = makeState({ serial: 7, resources: 3 });
+    expect((await awsIn(p, ['plan', 'cloud', ...release('a')])).code).toBe(0);
+    p.tf.state = null;
+    const stopped = await awsIn(p, ['plan', 'cloud', ...release('a')]);
+    expect([stopped.code, stopped.failed]).toEqual([2, 'deploy.state.empty-primary']);
+    expect((await awsIn(p, ['plan', 'cloud', ...release('a'), '--allow-empty-state'])).code).toBe(0);
+  });
+
+  it.each([
+    ['plan', ['plan', 'cloud', ...release('a')]],
+    ['apply', ['apply', 'cloud', ...release('a')]],
+    ['state status', ['state', 'status', 'cloud']],
+  ])('exits 2 with deploy.state.seal-key from lw deploy %s without the seal key in the run keys', async (_, args) => {
+    const p = await awsProject();
+    p.tf.state = makeState({ serial: 7 });
+    expect(await awsIn(p, args, {})).toMatchObject({ code: 2, failed: 'deploy.state.seal-key' });
+  });
+
+  it('gives the run keys to the plan of lw deploy rollback', async () => {
+    const p = await awsProject();
+    p.tf.state = makeState({ serial: 7 });
+    expect((await awsIn(p, ['apply', 'cloud', ...release('a'), '--id', 'r1'])).code).toBe(0);
+    expect((await awsIn(p, ['apply', 'cloud', ...release('b'), '--id', 'r2'])).code).toBe(0);
+    expect(await awsIn(p, ['rollback', 'cloud'], {})).toMatchObject({ code: 2, failed: 'deploy.state.seal-key' });
+    expect(await awsIn(p, ['rollback', 'cloud'])).toMatchObject({ code: 0 });
+    expect(p.ecs.state.digest).toBe(digestOf('a'));
+  });
+
+  it('exits 2 for a driver setting in a state table without driver', async () => {
+    const p = await awsProject('bucket = "acme-tfstate"\nlock = "lockfile"\n');
+    const r = await awsIn(p, ['plan', 'cloud', ...release('a')]);
+    expect([r.code, r.failed]).toEqual([2, 'deploy.target.config']);
+    expect(r.err[0]).toContain('state.lock: the state table without driver takes only');
+  });
+
+  it('gives the run keys to the init before the outputs that lw deploy status reads', async () => {
+    const p = await awsProject('driver = "digitalocean"\nbucket = "acme-tfstate"\nregion = "fra1"\n');
+    p.tf.cacheBackend = true;
+    const keys = { SPACES_ACCESS_KEY_ID: 'spaces-access-0001', SPACES_SECRET_ACCESS_KEY: 'spaces-secret-0001' };
+    expect((await awsIn(p, ['apply', 'cloud', ...release('a')], keys)).code).toBe(0);
+    expect(await awsIn(p, ['status', 'cloud'], {})).toMatchObject({ code: 2, failed: 'deploy.state.env' });
+    expect(await awsIn(p, ['status', 'cloud'], keys)).toMatchObject({ code: 0 });
   });
 });

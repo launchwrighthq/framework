@@ -71,6 +71,11 @@ describe('runArgs', () => {
   it('gives no environment when a flag follows the verb', () => {
     expect(runArgs(['run', '--apply'])).toEqual({ environment: '' });
   });
+
+  it.each(['plan', 'apply', 'rollback', 'status'])('gives no environment for the target of %s and reads its env file', (verb) => {
+    expect(runArgs([verb, 'production', '--env-file', 'ops/ci.env'])).toEqual({ environment: '', envFile: 'ops/ci.env' });
+    expect(runArgs([verb, '--image', 'ghcr.io/acme/app:1'])).toEqual({ environment: '' });
+  });
 });
 
 describe('archiveTarget', () => {

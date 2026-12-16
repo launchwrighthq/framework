@@ -55,4 +55,14 @@ describe('HcpStateDriver', () => {
     const d = new HcpStateDriver({ organization: 'acme', workspace: 'shared-state' });
     expect(d.block(ref).settings).toMatchObject({ workspaces: { name: 'shared-state' } });
   });
+
+  it('appends the root to a set workspace name when two roots share the state table', () => {
+    const d = new HcpStateDriver({ organization: 'acme', workspace: 'shared-state' }, { rootCount: 2 });
+    expect([d.workspace(ref), d.workspace({ ...ref, root: 'data' })]).toEqual(['shared-state-app', 'shared-state-data']);
+  });
+
+  it('keeps the default workspace name of each root when two roots share the state table', () => {
+    const d = new HcpStateDriver({ organization: 'acme' }, { rootCount: 2 });
+    expect(d.workspace(ref)).toBe('acme-production-app');
+  });
 });

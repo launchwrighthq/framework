@@ -232,4 +232,134 @@ describe('aws target with a state table', () => {
     expect(events).toContain('terraform false mirror hcp-copy behind at serial 8');
     expect(await required.target.apply(stopping)).toMatchObject({ status: 'stopped', code: 'deploy.state.mirror' });
   });
+
+  it('gives each mirror that the apply left behind in the result', async () => {
+    const w = stateWorld({ bucket: 'app-tfstate', mirrors: [{ name: 'hcp-copy', driver: 'hcp', organization: 'acme' }] });
+    w.hcp.addWorkspace('app-aws-fargate-mirror');
+    w.tf.state = makeState({ serial: 7 });
+    w.tf.nextState = makeState({ serial: 8 });
+    const plan = await w.target.plan(r1, RUN);
+    w.hcp.failCreate = true;
+    const result = await w.target.apply(plan);
+    expect(result.status).toBe('applied');
+    expect(result.mirrorsBehind?.map(({ mirror, root, serial }) => ({ mirror, root, serial }))).toEqual([{ mirror: 'hcp-copy', root: 'fargate', serial: 8 }]);
+    expect(result.mirrorsBehind?.[0]?.code).toMatch(/^deploy\.state\./);
+  });
+
+  it('rolls back with the run env that the rollback options give', async () => {
+    const w = stateWorld({ bucket: 'app-tfstate', mirrors: [{ name: 'copy', driver: 'fake' }] });
+    w.tf.state = makeState({ serial: 7 });
+    await expect(w.target.rollback(r2)).rejects.toMatchObject({ code: 'deploy.state.seal-key' });
+    await expect(w.target.rollback(r2, {}, RUN)).resolves.toMatchObject({ status: 'applied' });
+  });
+});
+
+/** The env of an `s3` primary, whose access key and secret key are secret backend settings. */
+const S3_RUN = { env: { S3_ACCESS_KEY_ID: 'minio-access-0001', S3_SECRET_ACCESS_KEY: 'minio-secret-0001' } };
+const S3_STATE = { driver: 's3', bucket: 'acme-tfstate', endpoint: 'https://minio.example.com' };
+/** The env of a `digitalocean` primary, whose Spaces keys are secret backend settings. */
+const DO_RUN = { env: { SPACES_ACCESS_KEY_ID: 'spaces-access-0001', SPACES_SECRET_ACCESS_KEY: 'spaces-secret-0001' } };
+const DO_STATE = { driver: 'digitalocean', bucket: 'acme-tfstate', region: 'fra1' };
+
+describe('aws target cleanup of the secret backend settings', () => {
+  const cacheOf = (dir: string): string => join(dir, '.terraform', 'terraform.tfstate');
+
+  it('deletes the backend cache after a plan that no apply follows', async () => {
+    const w = stateWorld(S3_STATE);
+    w.tf.cacheBackend = true;
+    await w.target.plan(r1, S3_RUN);
+    expect(w.tf.calls.filter((c) => c.verb === 'init')).toHaveLength(1);
+    expect(existsSync(cacheOf(w.dir))).toBe(false);
+  });
+
+  it('deletes the backend cache after a plan that Terraform fails', async () => {
+    const w = stateWorld(S3_STATE);
+    w.tf.cacheBackend = true;
+    w.tf.failPlan = true;
+    await expect(w.target.plan(r1, S3_RUN)).rejects.toMatchObject({ code: 'deploy.terraform.plan' });
+    expect(existsSync(cacheOf(w.dir))).toBe(false);
+  });
+
+  it('deletes the backend cache after a plan that the empty-primary guard stops', async () => {
+    const w = stateWorld({ ...S3_STATE, mirrors: [{ name: 'copy', driver: 'fake' }] });
+    w.tf.cacheBackend = true;
+    const run = { env: { ...S3_RUN.env, ...RUN.env } };
+    w.tf.state = makeState({ serial: 7, resources: 3 });
+    await w.target.plan(r1, run);
+    w.tf.state = null;
+    await expect(w.target.plan(r1, run)).rejects.toMatchObject({ code: 'deploy.state.empty-primary' });
+    expect(existsSync(cacheOf(w.dir))).toBe(false);
+  });
+
+  it('inits again before the apply of a plan and deletes the backend cache after it', async () => {
+    const w = stateWorld(S3_STATE);
+    w.tf.cacheBackend = true;
+    const plan = await w.target.plan(r1, S3_RUN);
+    expect(await w.target.apply(plan)).toMatchObject({ status: 'applied' });
+    expect(w.tf.calls.map((c) => c.verb).filter((v) => v === 'init' || v === 'apply')).toEqual(['init', 'init', 'apply']);
+    expect(existsSync(cacheOf(w.dir))).toBe(false);
+  });
+
+  it('keeps one init for a store without secret settings', async () => {
+    const w = stateWorld({ bucket: 'app-tfstate' });
+    await w.target.apply(await w.target.plan(r1));
+    expect(w.tf.calls.filter((c) => c.verb === 'init')).toHaveLength(1);
+  });
+
+  it('inits with the run env before it reads the outputs for a status after a plan, and deletes the backend cache after it', async () => {
+    const w = stateWorld(DO_STATE);
+    w.tf.cacheBackend = true;
+    await w.target.plan(r1, DO_RUN);
+    expect(existsSync(cacheOf(w.dir))).toBe(false);
+    await expect(w.target.status(DO_RUN)).resolves.toEqual([]);
+    expect(w.tf.calls.slice(-2).map((c) => c.verb)).toEqual(['init', 'output']);
+    expect(w.tf.calls.at(-2)?.secretFile).toBeDefined();
+    expect(existsSync(cacheOf(w.dir))).toBe(false);
+  });
+
+  it('reads the digest of each task in a status after an apply', async () => {
+    const w = stateWorld(DO_STATE);
+    w.tf.cacheBackend = true;
+    expect(await w.target.apply(await w.target.plan(r1, DO_RUN))).toMatchObject({ status: 'applied' });
+    expect((await w.target.status(DO_RUN)).map((n) => n.digest)).toEqual([r1.digest, r1.digest]);
+    expect(existsSync(cacheOf(w.dir))).toBe(false);
+  });
+
+  it('refuses a status without the store keys in the run env with deploy.state.env', async () => {
+    const w = stateWorld(DO_STATE);
+    w.tf.cacheBackend = true;
+    await w.target.plan(r1, DO_RUN);
+    await expect(w.target.status()).rejects.toMatchObject({ code: 'deploy.state.env' });
+  });
+
+  it('reads the status of a table without driver with no init', async () => {
+    const w = stateWorld({ bucket: 'app-tfstate' });
+    w.tf.cacheBackend = true;
+    await w.target.apply(await w.target.plan(r1));
+    expect((await w.target.status()).map((n) => n.digest)).toEqual([r1.digest, r1.digest]);
+    expect(w.tf.calls.filter((c) => c.verb === 'init')).toHaveLength(1);
+  });
+});
+
+describe('aws target state table without driver', () => {
+  it.each([
+    ['lock', { lock: 'lockfile' }],
+    ['accessKeyEnv', { accessKeyEnv: 'STATE_ACCESS_KEY' }],
+    ['endpoint', { endpoint: 'https://minio.example.com' }],
+  ])('refuses the driver setting %s with deploy.state.config', (key, extra) => {
+    const refused = (() => {
+      try {
+        return new AwsTarget({ region: 'eu-west-1', state: { bucket: 'app-tfstate', ...extra } });
+      } catch (err) {
+        return err;
+      }
+    })();
+    expect(refused).toMatchObject({ code: 'deploy.state.config', context: { keys: [key] } });
+    expect((refused as Error).message).toContain('Set state.driver');
+  });
+
+  it('takes the old keys, the mirror keys and the seal key ring', () => {
+    const state = { bucket: 'app-tfstate', key: 'k/terraform.tfstate', lockTable: 'app-lock', region: 'eu-west-2', sealKey: 'SEAL_A', sealKeys: { b: 'SEAL_B' }, sealCurrent: 'b', keep: 5, mirrors: [{ name: 'copy', driver: 'fake' }] };
+    expect(new AwsTarget({ region: 'eu-west-1', state }).cfg.state).toMatchObject({ bucket: 'app-tfstate', lockTable: 'app-lock', sealCurrent: 'b', keep: 5 });
+  });
 });

@@ -41,6 +41,8 @@ export interface StateVersion {
   serial: number;
   /** The sha256 of the state JSON, in hex. */
   sha256: string;
+  /** When the mirror stored the copy, in ISO 8601, when the store gives it. */
+  time?: string;
 }
 
 /** A copy store of state versions. The primary stays the truth. */

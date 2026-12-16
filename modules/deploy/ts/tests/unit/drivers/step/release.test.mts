@@ -5,12 +5,15 @@ import { tmpDir } from '@launchwrighthq/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { commitReleaseId, type ReleaseService, ReleaseStep, type StepImage } from '../../../../src/drivers/step/release.mts';
 import { DEPLOY, type DeployService, deployProvider, FakeTarget } from '../../../../src/index.mts';
+import type { TargetScope } from '../../../../src/drivers/step/contract.mts';
 import { ComposeSshTarget } from '../../../../src/drivers/target/compose-ssh.mts';
 import type { Release } from '../../../../src/drivers/target/contract.mts';
+import { AwsTarget } from '../../../../src/services/aws-drivers.mts';
 import type { ReleaseInput } from '../../../../src/services/deployer.mts';
+import { FakeTerraform } from '../../../../src/testing/index.mts';
 import { stepContext } from '../../../../src/testing/step-contract.mts';
 import { phaseClient, phaseHost } from '../../../support/phase-host.mts';
-import { composeConfig, noSleep } from '../../../support/worlds.mts';
+import { composeConfig, ecsWorld, noSleep } from '../../../support/worlds.mts';
 
 const APPS_FIXTURE = join(import.meta.dirname, '..', '..', '..', '..', '..', 'fixtures', 'apps', 'apps.json');
 const TARGETS = 'project = "acme"\n\n[targets.control]\ndriver = "fake"\nnodes = ["c1"]\n\n[targets.web]\ndriver = "fake"\nnodes = ["w1", "w2"]\n';
@@ -152,6 +155,69 @@ describe('ReleaseStep', () => {
     const first = commitReleaseId(COMMIT_1);
     const { plan } = await release(w.deploy, w.ctx({ earlier: [], targets: ['web', 'control'], rollback: { run: 'r-20261127-1012-a1b2', releases: { control: first, web: first } } }));
     expect(plan.state).toBe('unchanged');
+  });
+});
+
+describe('ReleaseStep with a target that keeps Terraform state', () => {
+  it('records each state mirror that an apply left behind and names it in the summary', async () => {
+    const w = await world();
+    const behind = { mirror: 'copy', root: 'fargate', serial: 8, code: 'deploy.state.request' };
+    const deploy: ReleaseService = {
+      ...w.deploy,
+      apply: async (name, input, scope) => {
+        const done = await w.deploy.apply(name, input, scope);
+        return name === 'web' ? { ...done, result: { ...done.result, mirrorsBehind: [behind] } } : done;
+      },
+    };
+    const { result } = await release(deploy, w.ctx());
+    const id = commitReleaseId(COMMIT_1);
+    expect(result).toMatchObject({ state: 'changed', summary: `released control ${id}, web ${id}; mirror copy behind at serial 8` });
+    expect(result?.record?.mirrorsBehind).toEqual([{ target: 'web', ...behind }]);
+  });
+
+  it('records no mirror when every apply leaves each mirror current', async () => {
+    const w = await world();
+    const { result } = await release(w.deploy, w.ctx());
+    expect(result?.record).not.toHaveProperty('mirrorsBehind');
+  });
+
+  it('gives the run env to the rollback of each target', async () => {
+    const w = await world();
+    await release(w.deploy, w.ctx());
+    await release(w.deploy, w.ctx({ commit: COMMIT_2, earlier: [{ name: 'images', kind: 'images', state: 'changed', outputs: images('b') }] }));
+    const envs: unknown[] = [];
+    const deploy: ReleaseService = { ...w.deploy, rollback: (name, to, scope) => (envs.push(scope?.env), w.deploy.rollback(name, to, scope)) };
+    const first = commitReleaseId(COMMIT_1);
+    const ctx = w.ctx({ earlier: [], targets: ['web', 'control'], rollback: { run: 'r-20261127-1012-a1b2', releases: { control: first, web: first } } });
+    await release(deploy, ctx);
+    expect(envs).toEqual([ctx.env, ctx.env]);
+  });
+
+  it('reads the status of an aws target after the apply with the run env', async () => {
+    // A digitalocean store has secret backend settings, so the apply deletes the backend cache and the status read inits again.
+    const tf = new FakeTerraform();
+    tf.cacheBackend = true;
+    tf.outputs = { ecs_cluster: 'app', ecs_service: 'app' };
+    const ecs = ecsWorld();
+    tf.onApply = (vars) => void (ecs.state.digest = String(vars.image).split('@')[1] ?? null);
+    const state = { driver: 'digitalocean', bucket: 'acme-tfstate', region: 'fra1' };
+    const target = new AwsTarget({ region: 'eu-west-1', target: 'cloud', project: 'app', root: await tmpDir(), state, wait: { attempts: 3, intervalMs: 0 } }, { terraform: tf, ecs: ecs.ecs, sleep: noSleep });
+    const releaseOf = (input: ReleaseInput): Release => ({ id: input.id ?? '', image: input.apps?.api?.image ?? '', digest: input.apps?.api?.digest ?? '' });
+    const envOf = (scope?: TargetScope) => (scope?.env ? { env: scope.env } : {});
+    const deploy: ReleaseService = {
+      targetApps: async () => [{ name: 'api' }],
+      plan: async (_name, input, scope) => ({ plan: await target.plan(releaseOf(input), envOf(scope)) }),
+      apply: async (_name, input, scope) => ({ result: await target.apply(await target.plan(releaseOf(input), envOf(scope))) }),
+      status: async (_name, scope) => ({ nodes: await target.status(envOf(scope)) }),
+      rollback: async () => {
+        throw new Error('no rollback in this world');
+      },
+    };
+    const env = { SPACES_ACCESS_KEY_ID: 'spaces-access-0001', SPACES_SECRET_ACCESS_KEY: 'spaces-secret-0001' };
+    const ctx = stepContext({ commit: COMMIT_1, targets: ['cloud'], env, earlier: [{ name: 'images', kind: 'images', state: 'changed', outputs: images('a') }] });
+    const { result } = await release(deploy, ctx);
+    expect(result?.releases).toEqual({ cloud: commitReleaseId(COMMIT_1) });
+    expect(ctx.lines).toContain('cloud: task/aaa111 runs app:7');
   });
 });
 

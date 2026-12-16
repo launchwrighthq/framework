@@ -1,5 +1,5 @@
 // The infra step with a `state` table on the stub terraform binary in a real child process.
-import { copyFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,7 +10,7 @@ import { InfraStep } from '../../../../src/drivers/step/infra.mts';
 import { CliTerraformRunner } from '../../../../src/services/terraform.mts';
 import { OVERRIDE_FILE } from '../../../../src/services/tfstate-override.mts';
 import { stepContext } from '../../../../src/testing/step-contract.mts';
-import { makeState } from '../../../support/state-files.mts';
+import { filesHolding, makeState } from '../../../support/state-files.mts';
 
 const STUB = join(import.meta.dirname, '..', '..', '..', 'support', 'bin', 'terraform');
 const SEAL = Buffer.alloc(32, 11).toString('base64');
@@ -49,18 +49,6 @@ function stateFile(stubDir: string, name: string, serial: number): string {
   return file;
 }
 
-/** Every file under `dir` that holds `needle`, past the folders of `skip`. */
-function filesHolding(dir: string, needle: string, skip: readonly string[]): string[] {
-  const found: string[] = [];
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const path = join(dir, entry.name);
-    if (skip.includes(path)) continue;
-    if (entry.isDirectory()) found.push(...filesHolding(path, needle, skip));
-    else if (entry.isFile() && readFileSync(path).includes(needle)) found.push(path);
-  }
-  return found;
-}
-
 describe('InfraStep with a state table (stub terraform)', () => {
   it('lets the stub see the override file of the driver block at init', async () => {
     const w = await world({});
@@ -83,6 +71,16 @@ describe('InfraStep with a state table (stub terraform)', () => {
     expect(existsSync(join(w.dir, '.terraform', 'terraform.tfstate'))).toBe(true);
     await w.step.finish();
     expect(existsSync(join(w.dir, '.terraform', 'terraform.tfstate'))).toBe(false);
+  });
+
+  it('deletes a backend cache that names another backend before the init of a driver root', async () => {
+    // A cache of the old s3 backend makes init of a moved root ask for a state migration.
+    const w = await world({});
+    const cache = join(w.dir, '.terraform', 'terraform.tfstate');
+    await mkdir(join(w.dir, '.terraform'), { recursive: true });
+    writeFileSync(cache, '{"version":3,"backend":{"type":"s3","config":{"bucket":"old-tfstate"}}}\n');
+    await w.step.plan(w.ctx);
+    expect([existsSync(`${w.log}.prior-backend`), JSON.parse(readFileSync(cache, 'utf8'))]).toEqual([false, { version: 3, backend: { type: 'stub' } }]);
   });
 
   it('refuses a lock file on Terraform 1.9.8 before init with deploy.state.terraform-version', async () => {

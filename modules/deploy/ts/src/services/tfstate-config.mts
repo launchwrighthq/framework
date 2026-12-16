@@ -1,4 +1,5 @@
 import { z } from '@launchwrighthq/kernel';
+import { DEFAULT_KEY_ID, KEY_ID_PATTERN } from '@launchwrighthq/secrets';
 import type { TfStateDriver } from '../drivers/tfstate/contract.mts';
 import { AwsStateDriver } from '../drivers/tfstate/aws.mts';
 import { DigitaloceanStateDriver } from '../drivers/tfstate/digitalocean.mts';
@@ -20,6 +21,30 @@ export const stateMirrorConfig = z.looseObject({
   required: z.boolean().default(false),
 });
 
+const sealKeyId = z.string().regex(KEY_ID_PATTERN, 'must hold letters, digits, _ and - only');
+
+/**
+ * The seal key ring of a `state` table. `sealKey` holds the key with the id `default`. `sealKeys`
+ * maps each other key id to its env key, and `sealCurrent` names the id that seals new copies.
+ * A rotated key stays in the ring until every copy that it sealed is gone.
+ */
+export const stateSealShape = {
+  /** The run env key of the 32-byte seal key with the id `default`, in base64. */
+  sealKey: envKeyName.default('TFSTATE_SEAL_KEY'),
+  sealKeys: z.record(sealKeyId, envKeyName).optional(),
+  sealCurrent: sealKeyId.optional(),
+};
+
+/** Refuses the key id `default` in `sealKeys` and a `sealCurrent` that names no key of the ring. */
+export function checkStateSeal(s: { sealKeys?: Record<string, string> | undefined; sealCurrent?: string | undefined }, ctx: z.RefinementCtx): void {
+  if (s.sealKeys?.[DEFAULT_KEY_ID] !== undefined) {
+    ctx.addIssue({ code: 'custom', message: `the key id ${DEFAULT_KEY_ID} is the key of sealKey; give another id`, path: ['sealKeys', DEFAULT_KEY_ID] });
+  }
+  if (s.sealCurrent !== undefined && s.sealCurrent !== DEFAULT_KEY_ID && s.sealKeys?.[s.sealCurrent] === undefined) {
+    ctx.addIssue({ code: 'custom', message: `sealCurrent ${s.sealCurrent} is not a key id of sealKeys`, path: ['sealCurrent'] });
+  }
+}
+
 /**
  * The `state` table of an `aws` target and of an `infra` step entry. The settings of the primary
  * sit beside `driver`, and the driver checks them: an unknown setting throws `deploy.state.config`.
@@ -31,13 +56,13 @@ export const stateConfig = z
     key: z.string().min(1).optional(),
     /** The project name of the default key and workspace. Default: the project name of the deploy config. */
     project: z.string().min(1).optional(),
-    /** The run env key of the 32-byte seal key of mirror copies, in base64. */
-    sealKey: envKeyName.default('TFSTATE_SEAL_KEY'),
+    ...stateSealShape,
     /** The copies of each root that an object store mirror keeps. */
     keep: z.number().int().positive().default(50),
     mirrors: z.array(stateMirrorConfig).default([]),
   })
   .superRefine((s, ctx) => {
+    checkStateSeal(s, ctx);
     const names = s.mirrors.map((m) => m.name);
     names.forEach((n, i) => {
       if (names.indexOf(n) !== i) ctx.addIssue({ code: 'custom', message: `two mirrors share the name ${n}`, path: ['mirrors', i, 'name'] });
@@ -46,7 +71,7 @@ export const stateConfig = z
 export type StateConfig = z.infer<typeof stateConfig>;
 
 /** The keys of the `state` table that are not settings of the primary. */
-const TABLE_KEYS = new Set(['driver', 'sealKey', 'keep', 'mirrors']);
+const TABLE_KEYS = new Set(['driver', 'sealKey', 'sealKeys', 'sealCurrent', 'keep', 'mirrors']);
 /** A file driver names no key and no workspace, so `project` means nothing to it. */
 const FILE_DRIVERS = new Set(['local', 'fake']);
 

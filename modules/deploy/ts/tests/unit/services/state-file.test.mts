@@ -1,10 +1,24 @@
 import { createHash } from 'node:crypto';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { describe, expect, it } from 'vitest';
-import { copyStatus, parseState } from '../../../src/services/state-file.mts';
+import { copyStatus, parseState, withSerial } from '../../../src/services/state-file.mts';
 import { makeState } from '../../support/state-files.mts';
 
 const encode = (doc: unknown): Uint8Array => new TextEncoder().encode(typeof doc === 'string' ? doc : JSON.stringify(doc));
+
+describe('withSerial', () => {
+  it('changes the serial and keeps the lineage, the resources and the outputs', () => {
+    const before = makeState({ lineage: 'l-1', serial: 4, resources: 2, secret: 'kept-value' });
+    const after = withSerial(before, 11);
+    const doc = JSON.parse(new TextDecoder().decode(before)) as Record<string, unknown>;
+    expect(JSON.parse(new TextDecoder().decode(after))).toEqual({ ...doc, serial: 11 });
+  });
+
+  it('refuses a whole number past 2^53, which the parse would round', () => {
+    const bytes = encode('{"version":4,"serial":1,"lineage":"l-1","resources":[{"id":9007199254740993}]}');
+    expect(() => withSerial(bytes, 2)).toThrow(expect.objectContaining({ code: 'deploy.state.parse' }));
+  });
+});
 
 describe('parseState', () => {
   it('reads the lineage, serial, resource count and hash', () => {

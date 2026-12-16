@@ -54,11 +54,18 @@ describe('HcpApi', () => {
     expect(await hcp.currentStateVersion(WS_ID)).toBeNull();
   });
 
-  it('lists every page of state versions, oldest serial first', async () => {
+  it('lists every page of finalized state versions with their time, oldest serial first', async () => {
+    // The pending version of serial 8 holds no state data yet, so the list leaves it out.
     const { hcp, http } = api('versions');
     const list = await hcp.stateVersions(organization, workspace);
-    expect(list.map((v) => v.serial)).toEqual([5, 6, 7]);
-    expect(http.remaining()).toBe(0);
+    expect([list.map((v) => [v.serial, v.createdAt]), http.remaining()]).toEqual([
+      [
+        [5, '2026-12-13T08:00:00.000Z'],
+        [6, '2026-12-14T08:00:00.000Z'],
+        [7, '2026-12-15T08:00:00.000Z'],
+      ],
+      0,
+    ]);
   });
 
   it('sends lock, state version and unlock with the bodies of the fixture', async () => {

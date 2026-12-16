@@ -1,11 +1,69 @@
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { HcpApi } from '../../../src/services/hcp-api.mts';
 import { parseState } from '../../../src/services/state-file.mts';
 import { HcpStateMirror } from '../../../src/services/state-mirror-hcp.mts';
+import { type HttpFixture, replay } from '../../support/replay.mts';
 import { FakeHcpApi, makeState } from '../../support/state-files.mts';
 
 const REF = { project: 'acme', environment: 'production', root: 'app' };
 const WORKSPACE = 'acme-production-app-mirror';
+
+type HcpFixture = HttpFixture & { config: { hostname: string; token: string; organization: string }; state: string; state6: string };
+const fixture = JSON.parse(readFileSync(join(import.meta.dirname, '..', '..', '..', '..', 'fixtures', 'replay', 'tfstate', 'hcp.json'), 'utf8')) as HcpFixture;
+
+/** The mirror on the real HcpApi with the replay fetch of one recorded scenario, and the requests it sent. */
+function recorded(scenario: string): { mirror: HcpStateMirror; sent: string[]; remaining: () => number } {
+  const http = replay(fixture, scenario);
+  const sent: string[] = [];
+  const { hostname, token, organization } = fixture.config;
+  const api = new HcpApi({
+    hostname,
+    token,
+    fetch: (url, init) => {
+      sent.push(`${init.method} ${new URL(url).pathname}`);
+      return http.fetch(url, init);
+    },
+  });
+  // The recorded workspace is acme-production-app, so the mirror names the workspace without -mirror.
+  return { mirror: new HcpStateMirror({ name: 'hcp-copy', api, organization, workspace: '<project>-<environment>-<root>' }), sent, remaining: http.remaining };
+}
+
+const WS_PATH = '/api/v2/workspaces/ws-8DfQwvNdeN5ue6ZQ';
+const WRITE_CALLS = [
+  'GET /api/v2/organizations/acme/workspaces/acme-production-app',
+  `GET ${WS_PATH}/current-state-version`,
+  'GET /v1/object/dmF1bHQ6djE6c3RhdGUtdjY',
+  `POST ${WS_PATH}/actions/lock`,
+  `POST ${WS_PATH}/state-versions`,
+  `POST ${WS_PATH}/actions/unlock`,
+];
+
+describe('HcpStateMirror on recorded HCP Terraform answers', () => {
+  it('reads the workspace and the current version, then sends lock, state version and unlock in that order', async () => {
+    const r = recorded('mirror-write');
+    const result = await r.mirror.write(REF, Buffer.from(fixture.state), { run: 'r-1' });
+    expect([result, r.sent, r.remaining()]).toEqual(['written', WRITE_CALLS, 0]);
+  });
+
+  it('sends the unlock after a refused state version and fails the write', async () => {
+    const r = recorded('mirror-write-refused');
+    await expect(r.mirror.write(REF, Buffer.from(fixture.state), { run: 'r-1' })).rejects.toMatchObject({ code: 'deploy.state.refused' });
+    expect([r.sent, r.remaining()]).toEqual([WRITE_CALLS, 0]);
+  });
+
+  it('lists the versions and downloads the one of the serial for a restore', async () => {
+    const r = recorded('mirror-restore');
+    const bytes = await r.mirror.read(REF, 6);
+    expect([Buffer.from(bytes).toString('utf8'), r.sent, r.remaining()]).toEqual([
+      fixture.state6,
+      ['GET /api/v2/organizations/acme/workspaces/acme-production-app', 'GET /api/v2/state-versions', 'GET /v1/object/dmF1bHQ6djE6c3RhdGUtdjY'],
+      0,
+    ]);
+  });
+});
 
 function world(): { api: FakeHcpApi; mirror: HcpStateMirror; wsId: string } {
   const api = new FakeHcpApi();
@@ -77,11 +135,12 @@ describe('HcpStateMirror', () => {
     expect(Buffer.from(await mirror.read(REF, 2)).equals(Buffer.from(states[1] as Uint8Array))).toBe(true);
   });
 
-  it('lists every version with its lineage and hash', async () => {
+  it('lists every version with its lineage, hash and time', async () => {
     const { mirror } = world();
     const states = [1, 2].map((serial) => makeState({ serial }));
     for (const state of states) await mirror.write(REF, state, { run: 'r' });
-    expect(await mirror.versions(REF)).toEqual(states.map((s) => ({ lineage: 'lineage-a', serial: parseState(s).serial, sha256: parseState(s).sha256 })));
+    const times = ['2026-12-15T08:00:00.000Z', '2026-12-15T08:01:00.000Z'];
+    expect(await mirror.versions(REF)).toEqual(states.map((s, i) => ({ lineage: 'lineage-a', serial: parseState(s).serial, sha256: parseState(s).sha256, time: times[i] })));
   });
 
   it('throws missing for a serial that the workspace lacks', async () => {

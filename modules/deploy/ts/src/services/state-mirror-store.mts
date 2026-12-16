@@ -29,6 +29,8 @@ export interface ObjectMirrorOptions {
 interface Entry {
   key: string;
   serial: number;
+  /** The last change time of the list entry, in ISO 8601. */
+  time?: string;
 }
 
 /** The object key of one copy: `<prefix>/<root>/<serial padded to 10>-<first 16 hex of sha256>.tfstate.sealed`. */
@@ -98,19 +100,22 @@ export class ObjectStateMirror implements StateMirror {
     const out: Entry[] = [];
     for await (const item of this.opts.storage.list(dir)) {
       const match = NAME.exec(item.key.slice(dir.length));
-      if (match?.[1] !== undefined) out.push({ key: item.key, serial: Number(match[1]) });
+      if (match?.[1] !== undefined) out.push({ key: item.key, serial: Number(match[1]), ...(item.lastModified ? { time: item.lastModified.toISOString() } : {}) });
     }
     return out.sort(bySerial);
   }
 
-  /** The facts of one copy: from the object metadata, else from the opened copy. */
+  /** The facts of one copy: from the object metadata, else from the opened copy. The time comes from the list, else from `head`. */
   private async facts(ref: StateRef, entry: Entry): Promise<StateVersion> {
+    let time = entry.time;
     if (this.opts.metadata !== false) {
-      const meta = (await this.opts.storage.head(entry.key))?.metadata;
-      if (meta?.lineage !== undefined && meta.sha256 !== undefined) return { lineage: meta.lineage, serial: entry.serial, sha256: meta.sha256 };
+      const info = await this.opts.storage.head(entry.key);
+      time ??= info?.lastModified?.toISOString();
+      const meta = info?.metadata;
+      if (meta?.lineage !== undefined && meta.sha256 !== undefined) return { lineage: meta.lineage, serial: entry.serial, sha256: meta.sha256, ...(time ? { time } : {}) };
     }
     const facts = parseState(await this.open(ref, entry));
-    return { lineage: facts.lineage, serial: facts.serial, sha256: facts.sha256 };
+    return { lineage: facts.lineage, serial: facts.serial, sha256: facts.sha256, ...(time ? { time } : {}) };
   }
 
   private async open(ref: StateRef, entry: Entry): Promise<Uint8Array> {

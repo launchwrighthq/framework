@@ -39,8 +39,8 @@ export interface TerraformRunner {
   output(dir: string): Promise<Record<string, unknown>>;
   /** `terraform state pull`: the state of the primary store, or null when it holds none. The bytes stay in memory. */
   statePull(dir: string): Promise<Uint8Array | null>;
-  /** `terraform state push <file>`, with `-force` when `opts.force`. */
-  statePush(dir: string, file: string, opts?: { force?: boolean }): Promise<void>;
+  /** `terraform state push -` with `state` on stdin, so the state reaches no file. `-force` when `opts.force`. */
+  statePush(dir: string, state: Uint8Array, opts?: { force?: boolean }): Promise<void>;
   /** The `terraform_version` of `terraform version -json`, such as `1.11.0`. */
   version(): Promise<string>;
 }
@@ -66,7 +66,7 @@ export function refuseLocalState(dir: string): void {
 export type ExecFileLike = (
   file: string,
   args: string[],
-  opts: { env?: NodeJS.ProcessEnv; maxBuffer: number; timeout: number },
+  opts: { env?: NodeJS.ProcessEnv; maxBuffer: number; timeout: number; input?: Uint8Array },
 ) => Promise<{ code: number; stdout: string; stderr: string }>;
 
 /**
@@ -75,9 +75,11 @@ export type ExecFileLike = (
  */
 export const TERRAFORM_TIMEOUT_MS = 3_600_000;
 
-const realExec: ExecFileLike = (file, args, opts) =>
+/** `input` goes to the stdin of the child, which then closes. Without `input`, stdin stays open and unused. */
+const realExec: ExecFileLike = (file, args, { input, ...opts }) =>
   new Promise((resolve, reject) => {
-    execFile(file, args, { ...opts, encoding: 'utf8' }, (err, stdout, stderr) => {
+    let stdinError: Error | undefined;
+    const child = execFile(file, args, { ...opts, encoding: 'utf8' }, (err, stdout, stderr) => {
       if (err?.killed === true) {
         reject(new LaunchwrightError('deploy.terraform.timeout', `${file} ${args.find((a) => !a.startsWith('-')) ?? ''} ran past its ${opts.timeout} ms budget and was killed`, { cause: err, context: { binary: file, timeoutMs: opts.timeout } }));
         return;
@@ -86,8 +88,18 @@ const realExec: ExecFileLike = (file, args, opts) =>
         reject(new LaunchwrightError('deploy.terraform.binary', `cannot run ${file}: ${err.message}`, { cause: err, context: { binary: file } }));
         return;
       }
+      if (!err && stdinError !== undefined) {
+        reject(new LaunchwrightError('deploy.terraform.stdin', `${file} exited before it read its input`, { cause: stdinError, context: { binary: file } }));
+        return;
+      }
       resolve({ code: err ? ((err as { code?: number }).code ?? 1) : 0, stdout, stderr });
     });
+    if (input === undefined) return;
+    // A child that exits before it reads gives EPIPE here. The exit callback above reports it.
+    child.stdin?.on('error', (e) => {
+      stdinError = e;
+    });
+    child.stdin?.end(input);
   });
 
 /** The `terraform` CLI. `env` adds variables to the child process, for example AWS keys. */
@@ -105,12 +117,13 @@ export class CliTerraformRunner implements TerraformRunner {
     this.timeoutMs = opts.timeoutMs ?? TERRAFORM_TIMEOUT_MS;
   }
 
-  /** One CLI call. `verb` names the error code `deploy.terraform.<verb>`. stdout never reaches an error. */
-  private async call(verb: string, dir: string | undefined, args: string[], ok: number[] = [0]): Promise<{ code: number; stdout: string }> {
+  /** One CLI call. `verb` names the error code `deploy.terraform.<verb>`. stdout and `input` never reach an error. */
+  private async call(verb: string, dir: string | undefined, args: string[], ok: number[] = [0], input?: Uint8Array): Promise<{ code: number; stdout: string }> {
     const r = await this.exec(this.binary, [...(dir === undefined ? [] : [`-chdir=${dir}`]), ...args], {
       env: { ...process.env, TF_IN_AUTOMATION: '1', ...this.env },
       maxBuffer: 64 * 1024 * 1024,
       timeout: this.timeoutMs,
+      ...(input === undefined ? {} : { input }),
     });
     if (!ok.includes(r.code)) {
       const where = dir === undefined ? '' : ` in ${dir}`;
@@ -173,8 +186,8 @@ export class CliTerraformRunner implements TerraformRunner {
     return r.stdout.trim() === '' ? null : new TextEncoder().encode(r.stdout);
   }
 
-  async statePush(dir: string, file: string, opts: { force?: boolean } = {}): Promise<void> {
-    await this.call('state-push', dir, ['state', 'push', ...(opts.force === true ? ['-force'] : []), file]);
+  async statePush(dir: string, state: Uint8Array, opts: { force?: boolean } = {}): Promise<void> {
+    await this.call('state-push', dir, ['state', 'push', ...(opts.force === true ? ['-force'] : []), '-'], [0], state);
   }
 
   async version(): Promise<string> {

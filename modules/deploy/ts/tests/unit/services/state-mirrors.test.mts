@@ -1,10 +1,10 @@
 import { LaunchwrightError } from '@launchwrighthq/kernel';
-import { SealedBox } from '@launchwrighthq/secrets';
+import { SealedBox, sealedKeyId } from '@launchwrighthq/secrets';
 import { FakeStorageDriver, type StorageDriver } from '@launchwrighthq/storage';
 import { describe, expect, it } from 'vitest';
 import type { StateMirror } from '../../../src/drivers/tfstate/contract.mts';
 import { ObjectStateMirror } from '../../../src/services/state-mirror-store.mts';
-import { checkEmptyPrimary, type MirrorEntry, mirrorFor, mirrorWarnings, storageSettings, syncMirrors } from '../../../src/services/state-mirrors.mts';
+import { checkEmptyPrimary, type MirrorEntry, mirrorFor, type MirrorOptions, mirrorWarnings, storageSettings, syncMirrors } from '../../../src/services/state-mirrors.mts';
 import { FakeHcpApi, makeState } from '../../support/state-files.mts';
 
 const SEAL = Buffer.alloc(32, 3).toString('base64');
@@ -73,6 +73,57 @@ describe('mirrorFor', () => {
 
   it('refuses an unknown driver', () => {
     expect(() => mirrorFor({ name: 'x', driver: 'ftp' }, OPTS)).toThrow(expect.objectContaining({ code: 'deploy.state.config' }));
+  });
+});
+
+describe('sealBox key ring', () => {
+  const SEAL_2027 = Buffer.alloc(32, 7).toString('base64');
+  const RING = { sealKeys: { k2027: 'TFSTATE_SEAL_KEY_2027' }, sealCurrent: 'k2027' };
+
+  /** A mirror on one fake store, so two key rings read the same copies. */
+  function ringMirror(storage: FakeStorageDriver, opts: Partial<MirrorOptions>): StateMirror {
+    return mirrorFor({ name: 'copy', driver: 'fake' }, { ...OPTS, ...opts, storageFor: () => storage });
+  }
+
+  it('opens a copy of the default key after a new current key joins the ring, and seals new copies with the new key id', async () => {
+    const storage = new FakeStorageDriver();
+    await ringMirror(storage, {}).write(REF, makeState({ serial: 1 }), { run: 'r1' });
+    const rotated = ringMirror(storage, { ...RING, env: { TFSTATE_SEAL_KEY: SEAL, TFSTATE_SEAL_KEY_2027: SEAL_2027 } });
+    const old = await rotated.read(REF, 1);
+    await rotated.write(REF, makeState({ serial: 2 }), { run: 'r2' });
+    const ids = [...storage.objects.values()].map((o) => sealedKeyId(o.bytes.toString('utf8')));
+    expect([Buffer.from(old).equals(Buffer.from(makeState({ serial: 1 }))), ids]).toEqual([true, ['default', 'k2027']]);
+  });
+
+  it('seals with the current key and needs no default key when sealCurrent names a ring id', async () => {
+    const storage = new FakeStorageDriver();
+    const mirror = ringMirror(storage, { ...RING, env: { TFSTATE_SEAL_KEY_2027: SEAL_2027 } });
+    await mirror.write(REF, makeState(), { run: 'r1' });
+    expect([...storage.objects.values()].map((o) => sealedKeyId(o.bytes.toString('utf8')))).toEqual(['k2027']);
+  });
+
+  it('refuses a ring id whose env key is missing and names the env key, never a value', () => {
+    let error: unknown;
+    try {
+      ringMirror(new FakeStorageDriver(), { ...RING, env: { TFSTATE_SEAL_KEY: SEAL } });
+    } catch (err) {
+      error = err;
+    }
+    expect(error).toMatchObject({ code: 'deploy.state.seal-key', context: { key: 'TFSTATE_SEAL_KEY_2027', keyId: 'k2027' }, cause: expect.objectContaining({ code: 'secrets.sealed.key' }) });
+    expect((error as Error).message).toContain('TFSTATE_SEAL_KEY_2027');
+    expect((error as Error).message).not.toContain(SEAL);
+  });
+
+  it('refuses a ring key of the wrong length and names its env key', () => {
+    expect(() => ringMirror(new FakeStorageDriver(), { ...RING, env: { TFSTATE_SEAL_KEY_2027: 'c2hvcnQ=' } })).toThrow(
+      expect.objectContaining({ code: 'deploy.state.seal-key', context: { key: 'TFSTATE_SEAL_KEY_2027' }, message: expect.not.stringContaining('c2hvcnQ=') }),
+    );
+  });
+
+  it('needs the default key when sealCurrent is not set', () => {
+    expect(() => ringMirror(new FakeStorageDriver(), { sealKeys: RING.sealKeys, env: { TFSTATE_SEAL_KEY_2027: SEAL_2027 } })).toThrow(
+      expect.objectContaining({ code: 'deploy.state.seal-key', context: { key: 'TFSTATE_SEAL_KEY' } }),
+    );
   });
 });
 

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import type { BackendBlock, MirrorWrite, StateMirror, StateRef, TfStateDriver } from '../drivers/tfstate/contract.mts';
-import { checkEmptyPrimary, type MirrorEntry, type MirrorOptions, mirrorFor, mirrorWarnings, syncMirrors } from './state-mirrors.mts';
+import { checkEmptyPrimary, type MirrorEntry, type MirrorOptions, mirrorFor, mirrorWarnings, type StateSeal, stateSealOf, syncMirrors } from './state-mirrors.mts';
 import type { TerraformRunner } from './terraform.mts';
 import { removeOverride, terraformVersionOk, writeOverride } from './tfstate-override.mts';
 
@@ -34,15 +34,28 @@ export type MirrorBuilders = Pick<MirrorOptions, 'storageFor' | 'hcp'>;
 /** The mirrors of `state.mirrors`. An object store mirror throws `deploy.state.seal-key` here, before Terraform runs. */
 export function stateMirrors(
   entries: readonly MirrorEntry[],
-  opts: { env: Readonly<Record<string, string>>; project: string; environment: string; keep: number; sealKey: string; builders?: MirrorBuilders },
+  opts: StateSeal & { env: Readonly<Record<string, string>>; project: string; environment: string; keep: number; builders?: MirrorBuilders },
 ): StateMirror[] {
-  const base: MirrorOptions = { env: opts.env, prefix: `${opts.project}/${opts.environment}`, keep: opts.keep, sealKey: opts.sealKey, ...opts.builders };
+  const base: MirrorOptions = { env: opts.env, prefix: `${opts.project}/${opts.environment}`, keep: opts.keep, ...stateSealOf(opts), ...opts.builders };
   return entries.map((entry) => mirrorFor(entry, base));
 }
 
 /** A string of a backend config file: a JSON string is an HCL string once `${` and `%{` are escaped. */
 function hclString(value: string): string {
   return JSON.stringify(value).replaceAll('${', '$${').replaceAll('%{', '%%{');
+}
+
+/**
+ * Deletes `.terraform/terraform.tfstate` of a root. It is the cache of the backend settings, which
+ * `init` writes again, and it holds the secret settings of the last init.
+ */
+async function removeBackendCache(dir: string): Promise<void> {
+  const file = join(dir, '.terraform', 'terraform.tfstate');
+  try {
+    await rm(file, { force: true });
+  } catch (cause) {
+    throw new LaunchwrightError('deploy.state.cleanup', `cannot delete ${file}, the backend cache of the root`, { cause, context: { file } });
+  }
 }
 
 /** The settings of a block as `-backend-config` values. */
@@ -80,7 +93,9 @@ export class StateRun {
 
   /**
    * Inits a root: the preflight of the driver, the Terraform version check, the override file, then
-   * `terraform init` with the secret settings in a 0600 file that is gone after the init.
+   * `terraform init` with the secret settings in a 0600 file that is gone after the init. A driver
+   * init first deletes the backend cache: a cache that names another backend makes `init` of a
+   * `cloud` block ask for a state migration.
    */
   async init(tf: TerraformRunner, dir: string, ref: StateRef): Promise<void> {
     const { driver, env } = this.#opts;
@@ -93,6 +108,7 @@ export class StateRun {
       await removeOverride(dir);
       backend = backendValues(block);
     } else {
+      await removeBackendCache(dir);
       await writeOverride(dir, block);
     }
     const cloud = this.#opts.legacy === true ? undefined : block.kind === 'cloud';
@@ -140,14 +156,7 @@ export class StateRun {
 
   /** Deletes `.terraform/terraform.tfstate` of each root that got secret settings: Terraform copies them there. */
   async finish(): Promise<void> {
-    for (const dir of this.secretDirs) {
-      const file = join(dir, '.terraform', 'terraform.tfstate');
-      try {
-        await rm(file, { force: true });
-      } catch (cause) {
-        throw new LaunchwrightError('deploy.state.cleanup', `cannot delete ${file}, which holds the secret backend settings`, { cause, context: { file } });
-      }
-    }
+    for (const dir of this.secretDirs) await removeBackendCache(dir);
     this.secretDirs.clear();
   }
 

@@ -11,6 +11,8 @@ export interface HcpStateVersion {
   id: string;
   serial: number;
   downloadUrl: string;
+  /** The `created-at` attribute, in ISO 8601. */
+  createdAt?: string;
 }
 
 const JSON_API = 'application/vnd.api+json';
@@ -23,16 +25,27 @@ const workspaceBody = z.object({
 });
 const stateVersion = z.object({
   id: z.string(),
-  attributes: z.object({ serial: z.number().int(), 'hosted-state-download-url': z.string() }),
+  attributes: z.object({ serial: z.number().int(), 'hosted-state-download-url': z.string(), 'created-at': z.string().optional(), status: z.string().optional() }),
 });
 const oneVersion = z.object({ data: stateVersion });
+// A listed version can be `pending` (no state data yet) or `discarded`, and then has nothing to download.
+const listedVersion = z.object({
+  id: z.string(),
+  attributes: stateVersion.shape.attributes.extend({ 'hosted-state-download-url': z.string().nullish() }),
+});
 const versionPage = z.object({
-  data: z.array(stateVersion),
+  data: z.array(listedVersion),
   meta: z.object({ pagination: z.object({ 'next-page': z.number().int().nullish() }).nullish() }).nullish(),
 });
 
 function toVersion(v: z.infer<typeof stateVersion>): HcpStateVersion {
-  return { id: v.id, serial: v.attributes.serial, downloadUrl: v.attributes['hosted-state-download-url'] };
+  const createdAt = v.attributes['created-at'];
+  return { id: v.id, serial: v.attributes.serial, downloadUrl: v.attributes['hosted-state-download-url'], ...(createdAt !== undefined ? { createdAt } : {}) };
+}
+
+/** A listed version with state data: status `finalized` or none, and a download URL. */
+function finalized(v: z.infer<typeof listedVersion>): v is z.infer<typeof stateVersion> {
+  return typeof v.attributes['hosted-state-download-url'] === 'string' && (v.attributes.status ?? 'finalized') === 'finalized';
 }
 
 /**
@@ -82,7 +95,7 @@ export class HcpApi {
     return toVersion(readProviderBody(oneVersion, res.body, { area: AREA, supplier: SUPPLIER, what }).data);
   }
 
-  /** Every state version of a workspace, oldest serial first. */
+  /** Every finalized state version of a workspace, oldest serial first. */
   async stateVersions(org: string, workspace: string): Promise<HcpStateVersion[]> {
     const what = 'list state versions';
     const out: HcpStateVersion[] = [];
@@ -96,7 +109,7 @@ export class HcpApi {
       });
       const res = await this.call('GET', `/api/v2/state-versions?${q.toString()}`, what);
       const body = readProviderBody(versionPage, res.body, { area: AREA, supplier: SUPPLIER, what });
-      out.push(...body.data.map(toVersion));
+      out.push(...body.data.filter(finalized).map(toVersion));
       page = body.meta?.pagination?.['next-page'];
     }
     return out.sort((a, b) => a.serial - b.serial);

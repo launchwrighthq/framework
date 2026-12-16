@@ -48,6 +48,25 @@ export function parseState(bytes: Uint8Array): StateFacts {
   return { lineage, serial, resources: resources?.length ?? 0, sha256: sha256(bytes) };
 }
 
+/** Refuses a whole number past 2^53: JSON.parse rounds it, and the edited state would hold another value. */
+function exactNumber(_key: string, value: unknown): unknown {
+  if (typeof value === 'number' && Number.isInteger(value) && !Number.isSafeInteger(value)) {
+    throw new LaunchwrightError('deploy.state.parse', 'The Terraform state holds a whole number past 2^53, which a serial change would round');
+  }
+  return value;
+}
+
+/**
+ * The state with `serial` as its serial, with its lineage and every other field as before. Terraform
+ * writes a state as JSON with an indent of 2, and so does this function.
+ */
+export function withSerial(bytes: Uint8Array, serial: number): Uint8Array {
+  // parseState throws first for a body that is no state, so the parse below only meets a valid state.
+  parseState(bytes);
+  const doc = JSON.parse(stateText(bytes), exactNumber) as Record<string, unknown>;
+  return new TextEncoder().encode(`${JSON.stringify({ ...doc, serial }, null, 2)}\n`);
+}
+
 /**
  * Whether a mirror holds a state already. `present` when `same`, the copy of the same serial, has
  * the same sha256. Another lineage of `newest` throws `deploy.state.lineage`, and another sha256 of

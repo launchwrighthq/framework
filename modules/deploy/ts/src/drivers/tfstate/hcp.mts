@@ -7,7 +7,7 @@ import { type BackendBlock, type StateLock, type StateRef, TFSTATE_SPEC_VERSION,
 export const hcpStateSettings = z.strictObject({
   organization: z.string().min(1),
   hostname: z.string().regex(/^[a-z0-9.-]+$/, 'must be a host name such as app.terraform.io').default('app.terraform.io'),
-  /** Default `<project>-<environment>-<root>`. */
+  /** Default `<project>-<environment>-<root>`. With two or more roots, a set name gets `-<root>`. */
   workspace: z.string().min(1).optional(),
   project: z.string().min(1).optional(),
 });
@@ -20,15 +20,18 @@ export const hcpStateSettings = z.strictObject({
 export class HcpStateDriver extends BaseDriver implements TfStateDriver {
   private readonly cfg: z.infer<typeof hcpStateSettings>;
   private readonly request: ProviderFetch<string> | undefined;
+  private readonly rootCount: number;
 
   constructor(settings: Record<string, unknown>, opts: StateDriverOptions = {}) {
     super('hcp', TFSTATE_SPEC_VERSION, []);
     this.cfg = parseSettings(hcpStateSettings, 'hcp', settings);
     this.request = opts.request;
+    this.rootCount = opts.rootCount ?? 1;
   }
 
   workspace(ref: StateRef): string {
-    return this.cfg.workspace ?? `${this.cfg.project ?? ref.project}-${ref.environment}-${ref.root}`;
+    if (this.cfg.workspace === undefined) return `${this.cfg.project ?? ref.project}-${ref.environment}-${ref.root}`;
+    return this.rootCount < 2 ? this.cfg.workspace : `${this.cfg.workspace}-${ref.root}`;
   }
 
   block(ref: StateRef): BackendBlock {

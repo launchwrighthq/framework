@@ -34,7 +34,11 @@ export interface DeployCommandOptions {
   staticSite?: StaticSiteHost;
   /** The archive of chunk retention for `lw deploy static`: the `ArchiveTarget` of the `edge` module. The CLI passes it. */
   archive?: { env: string; installed: boolean; store?: unknown };
-  /** The key set of `lw deploy run`: the CLI builds it from `.env.ci` or `--env-file`, `LW_CI_SECRETS` and the shell. */
+  /**
+   * The key set of `lw deploy run`, `state`, `plan`, `apply` and `rollback`: the CLI builds it from
+   * `.env.ci` or `--env-file`, `LW_CI_SECRETS` and the shell. A target that keeps Terraform state
+   * reads its store keys and seal key here.
+   */
   runKeys?: RunKeys & { shellReplaced?: readonly string[] };
   /** The git of `lw deploy run`. Tests pass a fake. */
   git?: GitRunner;
@@ -80,13 +84,13 @@ export interface StaticSiteHost {
 }
 
 const USAGE = [
-  'usage: lw deploy plan [target] --image <repo:tag> --digest <sha256:...> [--id <id>] [--allow-empty-state] [--json]',
-  '       lw deploy apply [target] --image <repo:tag> --digest <sha256:...> [--id <id>] [--json]',
-  '       lw deploy plan|apply [target] --app-image <app>=<repo:tag>@<sha256:...> ... [--id <id>] [--json]',
+  'usage: lw deploy plan [target] --image <repo:tag> --digest <sha256:...> [--id <id>] [--allow-empty-state] [--env-file <path>] [--json]',
+  '       lw deploy apply [target] --image <repo:tag> --digest <sha256:...> [--id <id>] [--env-file <path>] [--json]',
+  '       lw deploy plan|apply [target] --app-image <app>=<repo:tag>@<sha256:...> ... [--id <id>] [--env-file <path>] [--json]',
   '       lw deploy status [target] [--json]',
   '       lw deploy apps [target]                   print "<app> <folder>" for each image the target runs',
   '       lw deploy services [target] [--json]      list the services of a compose target; no SSH, no secret',
-  '       lw deploy rollback [target] [--to <release id>] [--json]',
+  '       lw deploy rollback [target] [--to <release id>] [--env-file <path>] [--json]',
   '       lw deploy run <environment> [--apply] [--only a,b] [--skip a] [--from x] [--commit <sha>] [--env-file <path>] [--allow-unpushed] [--break-lock] [--allow-empty-state] [--json]',
   '       lw deploy run <environment> --rollback [--to <run id>] [--break-lock] [--json]',
   '       lw deploy tenant list [--env <env>]',
@@ -386,7 +390,7 @@ function restoreSource(f: Flags, opts: DeployCommandOptions, root: string): Stat
 }
 
 function stateRow(r: StateStatusRow): string {
-  const serial = r.serial === null ? 'no state' : `serial ${r.serial}, lineage ${r.lineage}`;
+  const serial = r.serial === null ? 'no state' : `serial ${r.serial}, lineage ${r.lineage}${r.time ? `, at ${r.time}` : ''}`;
   return `${r.root} ${r.store}${r.required && r.role === 'mirror' ? ' (required)' : ''}: ${r.status}, ${serial}${r.error ? ` (${r.error})` : ''}`;
 }
 
@@ -463,17 +467,19 @@ async function run(args: string[], opts: DeployCommandOptions): Promise<number> 
   const [targetName, extra] = f.positional;
   if (extra !== undefined) return usage(opts, `unexpected argument ${extra}`);
   const progress = { onEvent: f.json ? undefined : (e: Parameters<typeof renderEvent>[0]) => opts.out(renderEvent(e)) };
+  const env = opts.runKeys ? { env: opts.runKeys.values } : {};
 
   if (verb === 'plan' || verb === 'apply') {
     const input = release(f);
     if (typeof input === 'string') return usage(opts, input);
+    const scope = { ...env, ...(f.allowEmptyState ? { allowEmptyState: true } : {}) };
     if (verb === 'plan') {
-      const { plan, tenants } = await svc.plan(targetName, input, f.allowEmptyState ? { allowEmptyState: true } : {});
+      const { plan, tenants } = await svc.plan(targetName, input, scope);
       if (f.json) opts.out(planJson(plan, tenants));
       else for (const line of renderPlan(plan, tenants)) opts.out(line);
       return 0;
     }
-    const { plan, result } = await svc.apply(targetName, input, { ...(progress.onEvent ? { onEvent: progress.onEvent } : {}), ...(f.allowEmptyState ? { allowEmptyState: true } : {}) });
+    const { plan, result } = await svc.apply(targetName, input, { ...(progress.onEvent ? { onEvent: progress.onEvent } : {}), ...scope });
     if (f.json) opts.out(JSON.stringify({ release: withoutEnv(plan.release), result }));
     else for (const line of renderResult(result)) opts.out(line);
     return result.status === 'applied' ? 0 : 1;
@@ -498,14 +504,14 @@ async function run(args: string[], opts: DeployCommandOptions): Promise<number> 
     return 0;
   }
   if (verb === 'status') {
-    const { target, nodes, last } = await svc.status(targetName);
+    const { target, nodes, last } = await svc.status(targetName, env);
     const verdict = statusVerdict(nodes, last);
     if (f.json) opts.out(JSON.stringify({ target, nodes: nodes.map((n) => ({ ...n, verdict: nodeVerdict(n, last) })), last: last ?? null, ...verdict }));
     else for (const line of renderStatus(target, nodes, last)) opts.out(line);
     return verdict.ok ? 0 : 1;
   }
   if (verb === 'rollback') {
-    const { record, result } = await svc.rollback(targetName, f.values.to, progress.onEvent ? { onEvent: progress.onEvent } : {});
+    const { record, result } = await svc.rollback(targetName, f.values.to, { ...(progress.onEvent ? { onEvent: progress.onEvent } : {}), ...env });
     if (f.json) opts.out(JSON.stringify({ to: record, result }));
     else for (const line of renderResult(result)) opts.out(line);
     return result.status === 'applied' ? 0 : 1;
@@ -530,6 +536,12 @@ export const deployCommand = {
     backup: { needs: [{ need: 'envFileValues', as: 'envValues' }] },
     // The run key set gives the store keys and the seal key, as for `run`.
     state: { app: 'register' as const, needs: ['runKeyConfig', { need: 'runKeySet', as: 'runKeys' }] },
+    // The config keeps the env file of `--env`, which holds the target credentials. The run key set
+    // gives the state store keys and the seal key of an aws target.
+    plan: { needs: [{ need: 'runKeySet', as: 'runKeys' }] },
+    apply: { needs: [{ need: 'runKeySet', as: 'runKeys' }] },
+    rollback: { needs: [{ need: 'runKeySet', as: 'runKeys' }] },
+    status: { needs: [{ need: 'runKeySet', as: 'runKeys' }] },
   },
   async run(args: string[], opts: DeployCommandOptions): Promise<number> {
     try {

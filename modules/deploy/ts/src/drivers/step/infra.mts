@@ -2,6 +2,7 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { BaseDriver, LaunchwrightError, z } from '@launchwrighthq/kernel';
+import { stateSealOf } from '../../services/state-mirrors.mts';
 import { type MirrorBuilders, StateRun, stateMirrors } from '../../services/state-run.mts';
 import { CliTerraformRunner, refuseLocalState, TERRAFORM_TIMEOUT_MS, type TerraformRunner } from '../../services/terraform.mts';
 import { type StateConfig, stateConfig, stateDriverFor } from '../../services/tfstate-config.mts';
@@ -165,7 +166,7 @@ export class InfraStep extends BaseDriver implements DeployStep {
       project,
       environment: ctx.environment,
       keep: state.keep,
-      sealKey: state.sealKey,
+      ...stateSealOf(state),
       ...(this.stateOpts ? { builders: this.stateOpts } : {}),
     });
     const run = new StateRun({ driver, mirrors, env: ctx.env, run: ctx.run ?? ctx.commit, log: (line) => ctx.log(line), ...(ctx.allowEmptyState === true ? { allowEmptyState: true } : {}) });

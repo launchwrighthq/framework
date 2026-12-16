@@ -8,9 +8,10 @@ import { makeState } from '../../support/state-files.mts';
 
 const KEY = Buffer.alloc(32, 7).toString('base64');
 const REF = { project: 'acme', environment: 'production', root: 'app' };
+const AT = new Date('2026-12-15T09:30:00.000Z');
 
 function mirror(overrides: Partial<ObjectMirrorOptions> = {}): { storage: FakeStorageDriver; mirror: ObjectStateMirror } {
-  const storage = new FakeStorageDriver();
+  const storage = new FakeStorageDriver({}, { clock: () => AT });
   return { storage, mirror: new ObjectStateMirror({ name: 'copy', storage, box: new SealedBox({ key: KEY }), prefix: 'acme/production', ...overrides }) };
 }
 
@@ -80,11 +81,18 @@ describe('ObjectStateMirror', () => {
     await expect(mirror().mirror.read(REF)).rejects.toMatchObject({ code: 'deploy.state.missing' });
   });
 
+  it('gives each version the store time of its object', async () => {
+    const { mirror: m } = mirror();
+    const state = makeState({ serial: 4 });
+    await m.write(REF, state, { run: 'r1' });
+    expect(await m.versions(REF)).toEqual([{ lineage: 'lineage-a', serial: 4, sha256: parseState(state).sha256, time: AT.toISOString() }]);
+  });
+
   it('reads the facts from the opened copy on a store without metadata', async () => {
     const { storage, mirror: m } = mirror({ metadata: false });
     const state = makeState({ serial: 4 });
     await m.write(REF, state, { run: 'r1' });
-    expect([[...storage.objects.values()][0]?.metadata, await m.versions(REF)]).toEqual([undefined, [{ lineage: 'lineage-a', serial: 4, sha256: parseState(state).sha256 }]]);
+    expect([[...storage.objects.values()][0]?.metadata, await m.versions(REF)]).toEqual([undefined, [{ lineage: 'lineage-a', serial: 4, sha256: parseState(state).sha256, time: AT.toISOString() }]]);
   });
 
   it('keeps the copies on the local storage driver', async () => {

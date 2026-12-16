@@ -511,21 +511,26 @@ export class DeployService {
     }
   }
 
+  /** What the nodes of a target run, and its last applied release. `scope.env` reaches a target that keeps Terraform state. */
   async status(name?: string, scope: TargetScope = {}): Promise<{ target: string; nodes: NodeStatus[]; last: ReleaseRecord | undefined }> {
     const target = await this.target(name, scope);
-    const nodes = await target.driver.status();
+    const nodes = await target.driver.status(scope.env ? { env: scope.env } : {});
     const last = (await readReleases(this.root, target.name, this.cfg.file)).filter((r) => r.status === 'applied').at(-1);
     return { target: target.name, nodes, last };
   }
 
-  /** Deploys an earlier release from the release log: `to`, or the one before the current release. */
+  /**
+   * Deploys an earlier release from the release log: `to`, or the one before the current release.
+   * `env` reaches a target that keeps Terraform state. A rollback has no empty-primary pass.
+   */
   async rollback(name: string | undefined, to: string | undefined, opts: ApplyHooks & TargetScope = {}): Promise<{ record: ReleaseRecord; result: ApplyResult }> {
-    const { earlier, ...hooks } = opts;
+    const { earlier, env, onEvent } = opts;
+    const hooks: ApplyHooks = onEvent ? { onEvent } : {};
     const target = await this.target(name, earlier ? { earlier } : {});
     const record = rollbackTarget(await readReleases(this.root, target.name, this.cfg.file), to);
     const images = record.apps ? { apps: record.apps } : { image: record.image, digest: record.digest };
     const release = await this.release(target, { id: record.id, ...images, build: { version: record.version, commit: record.commit } }, earlier ?? []);
-    const result = await this.held(target, () => target.driver.rollback(release, hooks));
+    const result = await this.held(target, () => target.driver.rollback(release, hooks, env ? { env } : {}));
     await recordRelease(this.root, target.name, release, result, { rollback: true, now: this.clock.date(), file: this.cfg.file, ...(result.envDigest ? { envDigest: result.envDigest } : {}) });
     return { record, result };
   }

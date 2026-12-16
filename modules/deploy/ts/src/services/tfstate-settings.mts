@@ -4,7 +4,10 @@ import type { StateRef } from '../drivers/tfstate/contract.mts';
 
 /** The options of a state driver besides its settings. Each driver reads only the ones it needs. */
 export interface StateDriverOptions {
-  /** The number of roots that share the `state` table. With two or more, `state.key` gets `/<root>`. Default 1. */
+  /**
+   * The number of roots that share the `state` table. Default 1. With two or more, each root gets
+   * its own state: `key` and a `local` path without `<root>` get `/<root>`, an `hcp` workspace `-<root>`.
+   */
   rootCount?: number;
   /** `aws` only: the key of every root. The `aws` target sets it to keep the key of an old config. */
   legacyKey?: string;
@@ -60,11 +63,15 @@ export function noLockWarning(ref: StateRef): string {
  */
 export function stateKey(ref: StateRef, cfg: { key?: string | undefined; project?: string | undefined }, rootCount: number): string {
   if (cfg.key === undefined) return `${cfg.project ?? ref.project}/${ref.environment}/${ref.root}.tfstate`;
-  if (rootCount < 2) return cfg.key;
-  const slash = cfg.key.lastIndexOf('/');
-  const dot = cfg.key.lastIndexOf('.');
-  if (dot <= slash + 1) return `${cfg.key}/${ref.root}`;
-  return `${cfg.key.slice(0, dot)}/${ref.root}${cfg.key.slice(dot)}`;
+  return rootCount < 2 ? cfg.key : withRootSegment(cfg.key, ref.root);
+}
+
+/** `/<root>` before the extension of a path: `a/state.tfstate` gives `a/state/<root>.tfstate`, and `a/state` gives `a/state/<root>`. */
+export function withRootSegment(path: string, root: string): string {
+  const slash = path.lastIndexOf('/');
+  const dot = path.lastIndexOf('.');
+  if (dot <= slash + 1) return `${path}/${root}`;
+  return `${path.slice(0, dot)}/${root}${path.slice(dot)}`;
 }
 
 /**
