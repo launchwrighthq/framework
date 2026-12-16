@@ -30,8 +30,8 @@ sources:
   - modules/ui/ts/src/solid/services/qr.tsx
   - modules/ui/ts/src/stories/index.mts
 synced:
-  commit: 0c2f4dfcc
-  hash: sha256:60f72bf23a3472ea36a1ee14ff8ae3c8e8e24604f81a9bb2b3bcbf940feb8b96
+  commit: 6a19ea6e1
+  hash: sha256:9607e4e9a12c923ae29ab353218a6fce6b82c53f80a423d04def30b47474f4fa
 ---
 
 # UI Kit
@@ -466,7 +466,9 @@ files and the controls.
 
 The docs site has one page per component and kit, with each preset live and its code: the
 [component pages](../components/index.md) of the Admin kit (React) and the Client kit (Solid).
-The [example apps](examples.md) show every component inside a running console and client.
+`pnpm lw-docs gen` writes these pages from the stories of each kit, with the props table from the
+controls of the story. A new story gets its page and its sidebar entry with no docs change. The
+[example apps](examples.md) show every component inside a running console and client.
 
 ## Testing {#testing}
 

@@ -19,8 +19,8 @@ sources:
   - modules/cache/ts/src/provider.mts
   - modules/cache/ts/src/services/manager.mts
 synced:
-  commit: d7dc6c804
-  hash: sha256:9451d8e756ec3029347101ac3a9579d576cb164247cd43d804d323939ddb3053
+  commit: 6a19ea6e1
+  hash: sha256:660674ff1d1ac6b2ea6017b2d6db9d9113d1eb2819ed3e73a419ad9f0b8fb94a
 ---
 
 # Request Lifecycle
@@ -166,6 +166,11 @@ registers a drain hook. `stopOnSignals(app)` runs `app.stop()` on SIGTERM and SI
 server listens, the app logs one line `app.start` with `version`, `release` and `port` of the
 config section `stamp`. Every answer carries `x-lw-release` with that release.
 
+The Node adapter refuses some requests before Hono runs, such as a path with a backslash
+(`/x\internal/x`). It answers them with an empty 400. The option `errorHandler` of `serveNode` gets
+that error, and an error that the Hono app throws, and can return the `Response` to send. So the
+project answers with its own error body. When it returns nothing, the adapter answers.
+
 Two tokens of that app give the entry Node-level work. The `NODE_MIDDLEWARE` list runs before Hono
 on each request, in order, connect style: a middleware answers on `res` or calls `next()`. A throw
 or `next(err)` logs `http.node_middleware.failed` and answers 500. Each `NODE_SERVER_HOOKS`
@@ -221,7 +226,9 @@ The global middleware runs for every request, also for an unknown path. In order
 
 The matched route then runs its own chain. For `GET /episodes` the chain is short, because the group
 sets no `auth`. The full order is the CORS rules of the group, when it sets `cors`, then `admission`, `timeout`, the rate limit, `bodyLimit`, `csrf`, the
-guards, the group middleware, the route middleware and the `cache` header.
+guards, the group middleware, the route middleware and the `cache` header. With
+`bodyLimitAfterMiddleware: true` on the group or the route, `bodyLimit` runs after the route
+middleware.
 
 A guard comes from `HTTP_GUARDS`. It looks at the route and returns the middleware that it adds, or
 nothing. A route with `auth` or `permission` runs the middleware of each matching guard. After the

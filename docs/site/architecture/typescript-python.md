@@ -29,8 +29,8 @@ sources:
   - modules/auth/py/src/launchwright/auth/__init__.py
   - modules/webhooks/py/src/launchwright/webhooks/__init__.py
 synced:
-  commit: d7dc6c804
-  hash: sha256:77b2dedd71dc83b9a1a9c8763a4d61fe30578b88358e197661393b61b937fa52
+  commit: 6a19ea6e1
+  hash: sha256:7c8dcba0d40f9f93f2293788077ade5dbf11f6bc4531cdafa8e8ee2d74f897c4
 ---
 
 # TypeScript and Python

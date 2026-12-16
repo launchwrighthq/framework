@@ -23,8 +23,8 @@ sources:
   - modules/build/ts/tests/support/build.mts
   - modules/build/ts/tests/integration/services/presets.test.mts
 synced:
-  commit: 9f0160f6a
-  hash: sha256:ac569ee5bc6555b400d43456ef11726d20454c709c003e992a9684c28172a262
+  commit: 6a19ea6e1
+  hash: sha256:ab07a865efe12eb09d344325b4a7cffd7d4912c7b3564269d2342adae591065f
 ---
 
 # Builds
@@ -46,6 +46,7 @@ synced:
 - [The Browser Floor](#the-browser-floor)
 - [Hidden Source Maps](#hidden-source-maps)
 - [Partytown](#partytown)
+- [Example Builds](#example-builds)
 - [The Build Config Section](#the-build-config-section)
 - [Testing](#testing)
 - [Reference](#reference)
@@ -391,10 +392,28 @@ webPreset({ ui: 'solid', partytown: true });
 service worker must change with a deploy. The page budget lists a script under `~partytown/` and
 does not weigh it, because no page loads it before the tag starts.
 
+## Example Builds {#example-builds}
+
+An example is a static build of one app on recorded API answers, with no server. The `build`
+module records and builds it with three commands:
+
+```bash
+lw example list                                   # the entries of build.examples
+lw example record admin                           # the API answers as fixtures, and a screenshot
+lw example build admin --out dist/examples/admin  # the static app on those fixtures
+```
+
+Each entry of `build.examples` names an app, its kind (`console` or `client`), its kit, the
+server that the recorder starts, and the base path of the build. `lw example record admin
+--check` compares the recorded calls and answer shapes with the committed fixtures and writes
+nothing. [Example Apps](examples.md) explains each field, the recorder server and the publish on
+GitHub Pages.
+
 ## The Build Config Section {#the-build-config-section}
 
 The presets and plugins take their options as code in `vite.config.ts`. The `build` section of
-`launchwright.config.ts` holds the four keys of `budget`:
+`launchwright.config.ts` holds the example registry `examples`, which
+[Example Builds](#example-builds) describes, and the four keys of `budget`:
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -462,6 +481,7 @@ describe('buildWebApp', () => {
 
 - [Module build](../reference/modules/build.md): the exports and the config section.
 - [Client Apps](client-apps.md): the apps that these presets build.
+- [Example Apps](examples.md): `lw example` and the `build.examples` registry.
 - [Pages and Loaders](../basics/pages-loaders.md#server-rendering): how the renderer reads the client manifest.
 - [lw CLI](../getting-started/lw-cli.md): `lw build` and `lw dev`.
 - [Deployment](../getting-started/deployment.md): how a build reaches a server.

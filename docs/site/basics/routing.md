@@ -18,8 +18,8 @@ sources:
   - playground/apps/api/src/routes.mts
   - playground/launchwright.config.ts
 synced:
-  commit: e610f2b18
-  hash: sha256:a9984955b61de2e8c58005ff59391ff1bc903d2b69c8f6ec35f4a89bcc41d916
+  commit: 6a19ea6e1
+  hash: sha256:0150cae41c034ed8298be1b063fa31c448575932fc65646a04a38ef095ccc938
 ---
 
 # Routing
@@ -131,6 +131,7 @@ r.group({ name: 'account', locales: 'none', auth: 'session' }, (g) => {
 | `csrf` | `true`, `'origin'` or `false`. The default comes from config `http.csrf`. |
 | `cors` | The CORS rules of the group, or `false` for none. They replace config `http.cors`. |
 | `bodyLimit`, `timeout` | The largest request body and the longest time for an answer, in milliseconds. |
+| `bodyLimitAfterMiddleware` | `true` runs `bodyLimit` after the route middleware, so a middleware of the group can answer an oversized request first. Default `false`. |
 | `admission` | The admission class, for example `critical` or `bulk`. |
 | `og` | The og:image option of the pages. The `seo` module reads it. |
 | `csp` | The `Content-Security-Policy` of the routes, or `false` for none. It replaces `http.securityHeaders.contentSecurityPolicy`. See [Security Headers](#security-headers). |
@@ -154,8 +155,8 @@ cache header of the parent and the admission class `bulk`.
 
 ### Route Options {#route-options}
 
-A route can override `auth`, `permission`, `rateLimit`, `cache`, `csrf`, `bodyLimit`, `timeout`,
-`admission` and `csp`, and can add `middleware`. The route options run last and win over the group. The
+A route can override `auth`, `permission`, `rateLimit`, `cache`, `csrf`, `bodyLimit`,
+`bodyLimitAfterMiddleware`, `timeout`, `admission` and `csp`, and can add `middleware`. The route options run last and win over the group. The
 partner webhook of the playground turns the CSRF check off for one route:
 
 ```ts

@@ -12,8 +12,8 @@ sources:
   - modules/http/ts/src/services/client-ip.mts
   - modules/http/ts/src/testing/index.mts
 synced:
-  commit: 9f0160f6a
-  hash: sha256:7a611ce76ab351f49f1b1044310c84b3695c61c2ac93b324a70048f5a9c1e213
+  commit: 6a19ea6e1
+  hash: sha256:19291699e6f96e89a961eecf97f47a8df69be125e9cd6209abf4629883d6d562
 ---
 
 # Requests and Responses
@@ -231,6 +231,10 @@ once, and a stream fails when the count passes the limit. A route that takes lon
 timeout answers 504 `http.timeout`, and `ctx.signal` aborts so the handler can stop its work. The
 timeout reads time from the kernel `CLOCK`, so a fake clock that a test binds moves it. A
 size is a byte count or a text such as `1mb`. A bad size throws `http.size.invalid`.
+
+The body limit runs before the group middleware. Set `bodyLimitAfterMiddleware: true` on a group or
+a route to run it after the route middleware. A middleware of the group can then answer an
+oversized request, for example with 404 or 451, before the limit answers 413.
 
 Each route also belongs to an admission class that caps the requests in flight per process. A
 request of a full class answers 503 `http.admission.full` with `Retry-After`. Set the class with

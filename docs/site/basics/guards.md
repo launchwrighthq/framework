@@ -18,8 +18,8 @@ sources:
   - playground/apps/api/src/permissions.mts
   - playground/apps/api/src/providers/app.provider.mts
 synced:
-  commit: 1eb258545
-  hash: sha256:baa6e46cd09f21b61a48b7dab3c6dc94da1ecc171167a177e1bbc2e96be6d6fe
+  commit: 6a19ea6e1
+  hash: sha256:64a67cc03daa7605535e1a97213752bdcd4e1d3b3a4c2d3c57d997b02ac9e50a
 ---
 
 # Guards
@@ -198,6 +198,7 @@ the global middleware. The middleware of one route runs in this order:
 9. The `cache` header.
 
 A guard runs before your middleware, so `ctx.actor` is set when your middleware runs.
+`bodyLimitAfterMiddleware: true` on a group or a route moves `bodyLimit` after step 8.
 
 ### Global Middleware {#global-middleware}
 

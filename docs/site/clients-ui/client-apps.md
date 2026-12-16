@@ -37,8 +37,8 @@ sources:
   - playground/apps/client/src/root.tsx
   - playground/launchwright.config.ts
 synced:
-  commit: a9b2dfb8d
-  hash: sha256:5b69dbdb55ebdaa2c1814a773a8cff41bc33cfc4018a55180a9d09759464827b
+  commit: 6a19ea6e1
+  hash: sha256:c8fe19e27573e35ed4552c525b4d54ceb2be1ccf6a4b8f013d7cffbc3e67b0a4
 ---
 
 # Client Apps
@@ -72,6 +72,7 @@ synced:
   - [The New Version Notice](#the-new-version-notice)
   - [Stale Bundles](#stale-bundles)
 - [Static Export](#static-export)
+- [Demo Builds](#demo-builds)
 - [Dev-Only QA Tools](#dev-only-qa-tools)
 - [Native Apps](#native-apps)
 - [Client Config](#client-config)
@@ -125,6 +126,8 @@ browser build does not depend on tree shaking to stay free of Node built-ins.
 | `@launchwrighthq/client/solid`, `@launchwrighthq/client/react` | Browser and server | `startClient`, `loader`, `head`, `SessionGate` and the hooks of one UI library. |
 | `@launchwrighthq/client/server` | Server only | `clientProvider`, `clientRoutes`, the page renderer, `prerender` and the minimum versions. |
 | `@launchwrighthq/client/solid/server`, `@launchwrighthq/client/react/server` | Server only | `createSolidServerEntry` or `createReactServerEntry`, and the adapter of the library. |
+| `@launchwrighthq/client/demo` | Browser | `startDemo`, the host emulation from the query, the demo banner and the UI elements pages of a [demo build](#demo-builds). |
+| `@launchwrighthq/client/example` | Build only | The example adapter of kind `client` that `lw example` loads. |
 
 The node app registers the provider from the server entry:
 
@@ -653,6 +656,41 @@ The rules of the export:
 
 A page that answers a status other than 200 or a redirect throws `client.prerender.status`. Upload
 the folder with `lw deploy static <out> --project <name>`.
+
+## Demo Builds {#demo-builds}
+
+A demo build runs the client app in the browser on recorded API answers, with no server and no
+server render. `lw example build` makes it with the adapter of `@launchwrighthq/client/example`.
+[Example Apps](examples.md) explains the record and the build. The adapter visits the page routes
+of `apps/<app>/src/routes.mts`, and leaves out a route with a parameter and the sign-in pages.
+
+The generated demo entry calls `startDemo` of `@launchwrighthq/client/demo` before `startClient`:
+
+```ts
+import { startDemo } from '@launchwrighthq/client/demo';
+import { startClient } from '@launchwrighthq/client/solid';
+
+const demo = startDemo({ fixtures, routes, base: '/podcasts/app/', apiPattern: '^/(v1|account|auth)/' });
+void startClient({ pages: { ...pages, ...demo.pages }, root, mini: false, notice: false });
+```
+
+A project writes none of this code. `demo.pages` holds the UI elements pages.
+
+`startDemo` does these steps:
+
+- It sets the platform from `?platform=web|telegram|pwa`, default `web`. On `telegram`, the app
+  runs on a fake `TelegramWebApp` in the colours of `?theme=light|dark`. A header bar draws the
+  back button while the app holds a `platform().onBack` handler.
+- It sends each same-origin call on an `apiPattern` path to `demoFetch` of
+  `@launchwrighthq/http/demo`. A write changes the answers in memory until a reload.
+- It shows the banner "Example with sample data. Changes stay until you reload."
+- It writes the page payload of the URL with `ssr: false`, so `startClient` runs each `load` in the
+  browser. A path of no route moves to `base`.
+- With `uiElements: { stories, el }`, it adds the pages `/ui-elements/<group>`: each story of the
+  kit at its defaults and at each preset, inside the app shell.
+
+The Lab frames take the same host emulation from `platformFromQuery`, so the Lab and the examples
+show the same hosts.
 
 ## Dev-Only QA Tools {#dev-only-qa-tools}
 

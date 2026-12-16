@@ -16,8 +16,8 @@ sources:
   - tools/docs/examples-publish.mts
   - playground/examples/server.mts
 synced:
-  commit: 10a2eba1d
-  hash: sha256:2510670f4ac2adb4defc16c900b14999037b21f7b75eaf5b3645088ae1067966
+  commit: 6a19ea6e1
+  hash: sha256:d42175137d1bf2653b096901d9bb9588c053ce443233b9789116321415b55ad0
 ---
 
 # Example Apps
@@ -129,10 +129,20 @@ lw example record client
 ```
 
 The recorder starts the server, opens the sign-in path, then visits each route of the adapter and
-each route of `routes`. On a list page it also clicks the next-page control once. Each JSON answer
-on an API path becomes one file: `GET__v1__console__users__q-1a2b3c4d.json` holds the method, the
-path, the sorted query, the status and the body. All dates move by one offset, so the newest date
-is the record time.
+each route of `routes`. It waits until the network is idle on each route. On a list page it also
+clicks the next-page control once. Each JSON answer on an API path becomes one file:
+`GET__v1__console__users__q-1a2b3c4d.json` holds the method, the path, the sorted query, the status
+and the body. The hash in the name reads the query with each date value masked, so a date range
+that the browser fills with the visit time keeps one file name.
+
+All ISO date-times of all bodies move by one offset. The newest date that is not after the record
+time becomes the record time. A future date, such as a session expiry, moves by the same offset.
+The record deletes each other `.json` file of the fixture folder.
+
+The record also writes `screenshot.png` beside the fixture folder, by default
+`examples/<name>/screenshot.png`. It shows the first route before the next-page click, at 1440 x
+900 CSS pixels for frame `desktop` and 390 x 844 for `phone`. The docs site shows it on the card of
+the example.
 
 > [!WARNING]
 > An API answer of 400 or above stops the record with `build.example.api` and names the call and
@@ -141,8 +151,19 @@ is the record time.
 A fixture is public once you publish the example. Read the folder before you commit it. Replace a
 generated secret, such as a TOTP key, with a fixed example value in the recorder server.
 
-`lw example record <name> --check` records into memory and compares with the committed folder,
-with each date-time value ignored. It writes nothing and exits 1 with one line per changed file.
+`lw example record <name> --check` records into memory and writes nothing. It compares the calls
+and the shape of each answer with the committed folder, and never the values. Two records of one
+seed differ in each generated id and each date, so a value check fails on every run.
+
+- A call is the method, the path and the sorted query, with each date and UUID masked:
+  `GET /v1/users/<uuid>?to=<date>`.
+- A shape is the keys and the value types of the answer. An array has the union of its item
+  shapes, and a key that one item lacks is optional.
+- The screenshot is not compared.
+
+The check exits 1 when a call comes, goes, or changes its status or its shape. It prints one line
+per call: `added <call>`, `removed <call>`, or `changed <call>: <was> became <now>`. A committed
+file that is not a fixture fails with `build.example.fixture`.
 
 ## Building an Example {#building-an-example}
 
@@ -151,17 +172,25 @@ lw example build admin --out dist/examples/admin
 ```
 
 The build takes the client-only Vite config of the adapter, sets the `base` of the entry, and
-reads no env file. It writes `index.html` and a copy as `404.html`. A console example signs in
+reads no env file. `--base <path>` replaces the base, and the output folder is
+`dist/examples/<name>` without `--out`. It writes `index.html` and a copy as `404.html`. A console example signs in
 with no sign-in screen, and its sign-out opens the first page. A banner at the top says
 "Example with sample data. Changes stay until you reload." and links to the docs.
 
 ### Writes in the Browser {#writes-in-the-browser}
 
-`demoFetch` of `@launchwrighthq/http/demo` answers each API call from the fixtures. It filters and
-pages a list answer in memory. A POST, PATCH or DELETE changes the list in memory and answers
-with the changed row. In the `podcasts` admin, a new episode shows in the grid until the visitor
-reloads the page. A GET with no fixture answers 404 and logs `demoFetch:` with the call on the
-console.
+`demoFetch` of `@launchwrighthq/http/demo` answers each API call from the fixtures. A GET gets the
+fixture of its method, path and query. When the query differs from the recorded one in its date
+values only, the GET still gets that fixture, because the browser puts the visit time in a date
+range. Else `demoFetch` filters, sorts and pages a list answer of the same path in memory.
+
+A POST, PATCH or DELETE changes the list in memory and answers with the changed row. In the
+`podcasts` admin, a new episode shows in the grid until the visitor reloads the page. A write that
+has a fixture of its own method, path and query replays that answer and changes no list. A TOTP
+enrolment works this way.
+
+A GET with no fixture answers 404 and logs `demoFetch:` with the call on the console. A write on
+a path that no recorded list holds answers 200 with `{}` and logs the same line.
 
 ### The UI Elements Pages {#the-ui-elements-pages}
 
@@ -216,10 +245,14 @@ when one of these files differs.
 
 ## Testing {#testing}
 
-Two tests of the playground keep the examples working. `tests/integration/example-fixtures.test.mts`
-records each example again and compares the calls and the shape of each answer with the committed
-fixtures. It reads no value, because every generated id differs between two records. A new call, a
-missing call, or a field that comes, goes or changes its type fails the gate until you record again.
+Three tests of the playground keep the examples working. `tests/integration/example-fixtures.test.mts`
+runs `lw example record <name> --check` for each example. A new call, a missing call, or a field
+that comes, goes or changes its type fails the gate until you record again.
+
+`tests/integration/example-project.test.mts` makes a project with `lw new`, adds a console app, a
+recorder server and one entry, then runs `lw example record` and `lw example build`. It checks the
+fixture files, the `404.html` copy, the base path of the scripts and the recorded answer in the
+bundle.
 
 `tests/e2e/examples.e2e.mts` builds each example with the workflow step and serves the result with
 the path rules of GitHub Pages. Each route must open with no failed request, no page error and no

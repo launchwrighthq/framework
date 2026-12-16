@@ -17,8 +17,8 @@ sources:
   - cli/src/loader.mts
   - cli/src/main.mts
 synced:
-  commit: 54b8a7846
-  hash: sha256:fdd7322aced1e1a3aa6d81d729a169fc0031bb8ac39765c09181106a31112871
+  commit: 6a19ea6e1
+  hash: sha256:e91e350d7f792e74c08f0965fe7a4e275b44e3bad7b938afbc01e4252aecffb4
 ---
 
 # Configuration

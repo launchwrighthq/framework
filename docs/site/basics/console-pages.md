@@ -45,8 +45,8 @@ sources:
   - playground/apps/console/src/main.tsx
   - playground/apps/console/src/pages/notes.page.tsx
 synced:
-  commit: a9b2dfb8d
-  hash: sha256:12cfc5be074c7ad4b3ebd9c648516a88a040b08ddbc2b3552b6c691b6fb24e13
+  commit: 6a19ea6e1
+  hash: sha256:f252f41c69f66ae439bb95ef03f94668413b69fdef7fda7bc6f4ed9c8ed6331e
 ---
 
 # Console Pages
@@ -91,6 +91,7 @@ synced:
   - [The Host Rule](#the-host-rule)
   - [The Bundle of a Kind](#the-bundle-of-a-kind)
   - [The Enter Route and the Banner](#the-enter-route)
+- [The Demo Build](#the-demo-build)
 - [Testing](#testing)
 - [Reference](#reference)
 
@@ -707,7 +708,8 @@ posts `/auth/sign-out` and then opens the sign-in route. With `signIn={false}` i
 signed-out screen and calls `onUnauthorized`. When the sign-out fails, the page stays and an error
 toast says why. A project with its own sign-out page sets `signOut={false}` to remove the button.
 `signOut={{ client }}` gives the button another sign-in client, for example one with another
-`baseUrl`.
+`baseUrl`. The field `to` of `signOut`, such as `'/episodes'`, opens that console path after the
+sign-out, in place of the sign-in route. The session stays mounted. The [demo build](#the-demo-build) uses it.
 
 ## The Audit Page {#the-audit-page}
 
@@ -880,9 +882,15 @@ holds no page of the other:
 declare const __LW_CONSOLE_KIND__: string | undefined;
 
 const kind = typeof __LW_CONSOLE_KIND__ === 'string' ? __LW_CONSOLE_KIND__ : 'operator';
-if (kind === 'host') (await import('./host.tsx')).renderHostConsole(root);
-else await (await import('./operator.tsx')).renderOperatorConsole(root);
+void (kind === 'host'
+  ? import('./host.tsx').then((m) => m.renderHostConsole(root))
+  : import('./operator.tsx').then((m) => m.renderOperatorConsole(root)));
 ```
+
+> [!WARNING]
+> Do not use a top-level `await` in this entry. The build puts the entry in the core chunk, and the
+> kind chunk imports the core chunk. An `await` of the kind chunk then waits on itself, and the
+> page stays blank.
 
 ### The Enter Route and the Banner {#the-enter-route}
 
@@ -901,6 +909,36 @@ OAuth consent, opens a new sign-in link and comes back to that page. Only a path
 counts: `//host`, `https://host` and `/enter` open `/`. A user with no page at `/` lands on the
 first sidebar entry that the user holds. In a Log in as session, the banner names the organisation
 and the operator, and its End button signs out and closes the window.
+
+## The Demo Build {#the-demo-build}
+
+`lw example build` builds the console as a static site on recorded API answers.
+[Example Apps](../clients-ui/examples.md) explains the record and the build. The adapter of kind
+`console` comes from `@launchwrighthq/console/example`. It adds the `consoleDemo({ base, fixtures })`
+plugin of `@launchwrighthq/console/vite` to the build. A normal bundle holds no demo code.
+
+In a demo build, `ConsoleApp` renders your props with these changes:
+
+- The client answers from the fixtures through `demoFetch` of `@launchwrighthq/http/demo`. A write
+  changes the lists in memory, and a reload restores the fixtures.
+- The history serves the console under the base path of the build.
+- No sign-in route, no enter route and no stale bundle reload. The recorded `me` signs in the
+  operator, and the sign-out opens the first page.
+- A banner over the shell says "Example with sample data. Changes stay until you reload." and links
+  to the docs. The labels are `console.demo.banner` and `console.demo.docs`.
+- The sidebar group `ui-elements` has one page per story group of `@launchwrighthq/ui/react/stories`,
+  at `/ui-elements/<group>`. Each page shows each story at its defaults and at each preset.
+
+The base path works outside a demo build too. `createBrowserHistory(window, { base })` serves the
+console under a path such as `/podcasts/admin/`:
+
+```tsx
+<ConsoleApp pages={pages} history={createBrowserHistory(window, { base: '/podcasts/admin/' })} />;
+```
+
+Locations and `navigate` paths stay console paths, such as `/episodes`. The address bar holds the
+base, and `Link` writes the base into its `href`. A path outside the base stays as it is, so the
+console shows its not-found page.
 
 ## Testing {#testing}
 

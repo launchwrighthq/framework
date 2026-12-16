@@ -13,8 +13,8 @@ sources:
   - modules/api/ts/src/services/errors.mts
   - modules/http/ts/src/testing/index.mts
 synced:
-  commit: 9f0160f6a
-  hash: sha256:5ad87a6bb81a420723e63adfa335e61faeaeb448023d3524c1bd9fc962283ee5
+  commit: 6a19ea6e1
+  hash: sha256:7daad59caa621ed40bf414a07bb8ea0db9de80d522ba1bad3b0ed80b88bae892
 ---
 
 # Errors
@@ -139,6 +139,10 @@ The `http` module answers these codes without your code:
 
 The `api`, `auth` and `rbac` modules add their own codes, such as `api.input.invalid`,
 `api.permission.denied` and `auth.required`. The page of each module lists them.
+
+A request that the Node adapter refuses before Hono runs, such as a path with a backslash, gets an
+empty 400 with no code. The `errorHandler` option of `serveNode` gives it your own error body. See
+[The Request Lifecycle](../architecture/request-lifecycle.md).
 
 ## Unexpected Errors {#unexpected-errors}
 
