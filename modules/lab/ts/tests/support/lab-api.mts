@@ -6,6 +6,7 @@ import type {
   AnswerRecord,
   AnswersResponse,
   ExperimentSummary,
+  KitInfo,
   LoadedDetail,
   ReviewItem,
   RunDetail,
@@ -62,6 +63,7 @@ export interface FakeData {
   runs?: Record<string, RunDetail>;
   answers?: AnswersResponse;
   items?: ReviewItem[];
+  kit?: KitInfo;
 }
 
 export interface FakeCall {
@@ -102,5 +104,6 @@ export function fakeLabApi(data: FakeData): FakeLabApi {
     },
     pick: async (slug, variants, note) => (record('pick', [slug, variants, note]), detail(slug).experiment),
     drop: async (slug, reason) => (record('drop', [slug, reason]), detail(slug).experiment),
+    kit: async () => (record('kit', []), data.kit ?? { apps: [], devices: [], platforms: ['web'], locales: ['en'] }),
   };
 }

@@ -1,10 +1,10 @@
-// The app's URLs: `/lab/` is the home, `/lab/<slug>/` an experiment, and the query string keeps the
-// choices of the view, so a link opens the same view.
+// The app's URLs: `/lab/` is the home, `/lab/<slug>/` an experiment, `/lab/kit/` the Kit section,
+// and the query string keeps the choices of the view, so a link opens the same view.
 
 export const LAB_BASE = '/lab/';
 
 /** The first path segments under `/lab/` that the server owns. */
-const SERVER_PATHS = new Set(['api', 'files', 'cell', 'sdk.js']);
+const SERVER_PATHS = new Set(['api', 'files', 'cell', 'apps', 'sdk.js', 'kit']);
 const SEGMENT_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 export function slugOfPath(pathname: string): string | null {

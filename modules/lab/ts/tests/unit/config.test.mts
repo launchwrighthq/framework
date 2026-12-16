@@ -11,6 +11,8 @@ describe('labConfig', () => {
       client: 'apps/client/vite.config.ts',
       port: expect.any(Number),
       bodyMaxBytes: BODY_LIMIT,
+      apps: ['apps/console/vite.config.ts'],
+      kit: { css: [] },
     });
   });
 

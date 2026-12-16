@@ -19,10 +19,12 @@ Offline experiments in lab/: one Lab app with ui, data, model and review views, 
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
+| `apps` | `array` | `["apps/console/vite.config.ts"]` | More Vite configs whose kit renders stories in the Kit section, after `client`. A missing file is left out. |
 | `bodyMaxBytes` | `integer` | `1000000` | The largest request body that the Lab server takes. A larger body gets 413 `lab.request.size`. |
 | `client` | `string` | `"apps/client/vite.config.ts"` | The Vite config of the project's client, for the live frames of a `ui` experiment. |
 | `devices.<name>` | `object` | `{}` | Devices by name, `{width, height, scale}`. They join `phone` (390 x 844 at 3), `tablet` (820 x 1180 at 2) and `desktop` (1440 x 900 at 1), and replace a default of the same name. `labDevices(cfg)` gives the merged list. |
 | `judgeProfile` | `string` | optional | The `llm` profile of the `judge` scorer. |
+| `kit.css` | `array` | `[]` | Project CSS files that every Kit frame loads after the theme CSS. |
 | `maxFileBytes` | `integer` | `5000000` | The largest tracked file in `lab/`. |
 | `port` | `integer` | `4801` | The port of `lw lab open`. |
 | `serve` | `array` | `["lab/","apps/*/src/","brand/","docs/specs/","node_modules/@fontsource*/"]` | The repository paths that the Lab server serves under `/lab/files/`. |

@@ -28,9 +28,10 @@ sources:
   - modules/ui/ts/src/solid/services/navigation.tsx
   - modules/ui/ts/src/solid/services/wayfinding.tsx
   - modules/ui/ts/src/solid/services/qr.tsx
+  - modules/ui/ts/src/stories/index.mts
 synced:
-  commit: 9a0b442af
-  hash: sha256:08e1e55d560fbcff40550d0010d7f7d1a6ac331e5a1fd06e268231a694131315
+  commit: 0c2f4dfcc
+  hash: sha256:60f72bf23a3472ea36a1ee14ff8ae3c8e8e24604f81a9bb2b3bcbf940feb8b96
 ---
 
 # UI Kit
@@ -57,6 +58,7 @@ synced:
   - [Loading Placeholders](#loading-placeholders)
 - [Navigation Components](#navigation-components)
 - [Styling the Components](#styling-the-components)
+- [Browsing the Kit](#browsing-the-kit)
 - [Testing](#testing)
 - [Reference](#reference)
 
@@ -451,6 +453,16 @@ words of the nearest `KitProvider`, and `DEFAULT_KIT_TEXT` holds the English wor
 ```
 
 `useKitClass` and `cx` build the classes of your own components in the same way.
+
+## Browsing the Kit {#browsing-the-kit}
+
+The Kit section of the Lab app shows each kit component with a live preview, a props panel, the
+code and a props table. Run `lw lab open` and open `/lab/kit/`. The frame renders through an app
+of the `podcasts` project, so the episode page sees the buttons and dialogs in its own theme. Each
+component has one story per kit, in `@launchwrighthq/ui/solid/stories` and
+`@launchwrighthq/ui/react/stories`. A project adds its own components with `defineStory` from
+`@launchwrighthq/ui/stories`. [Lab](../digging-deeper/lab.md#the-kit-section) explains the story
+files and the controls.
 
 ## Testing {#testing}
 

@@ -1,7 +1,7 @@
 // The client of the Lab server routes under `/lab/api/`. A write sends the session token of
 // `lw lab open` in the `x-lab-token` header.
 import { LaunchwrightError } from '@launchwrighthq/kernel/errors';
-import type { AnswerInput, AnswerRecord, AnswersResponse, ExperimentSummary, LoadedDetail, ReviewItem, RunDetail } from './types.mts';
+import type { AnswerInput, AnswerRecord, AnswersResponse, ExperimentSummary, KitInfo, LoadedDetail, ReviewItem, RunDetail } from './types.mts';
 
 export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -14,6 +14,8 @@ export interface LabApi {
   answer(slug: string, input: AnswerInput): Promise<AnswerRecord>;
   pick(slug: string, variants: string[], note?: string): Promise<ExperimentSummary>;
   drop(slug: string, reason: string): Promise<ExperimentSummary>;
+  /** The apps of the Kit section. The first call starts their frame servers. */
+  kit(): Promise<KitInfo>;
 }
 
 /** A failed call: the HTTP status and the message of the server. */
@@ -76,5 +78,6 @@ export function createLabApi(options: LabApiOptions): LabApi {
     pick: async (slug, variants, note) =>
       (await post<{ experiment: ExperimentSummary }>(`${slugPath(slug)}/pick`, note ? { variants, note } : { variants })).experiment,
     drop: async (slug, reason) => (await post<{ experiment: ExperimentSummary }>(`${slugPath(slug)}/drop`, { reason })).experiment,
+    kit: () => get<KitInfo>(`${base}/kit`),
   };
 }

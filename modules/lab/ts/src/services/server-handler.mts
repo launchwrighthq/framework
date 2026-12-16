@@ -5,6 +5,7 @@ import { LaunchwrightError, messageOf } from '@launchwrighthq/kernel';
 import { answerRoutes } from '../http/answers.mts';
 import { experimentRoutes } from '../http/experiments.mts';
 import { fileRoutes } from '../http/files.mts';
+import { kitRoutes } from '../http/kit.mts';
 import { errorReply, httpError, type LabContext, type LabReply, type LabRequest, matchRoute, type Route } from '../http/route.mts';
 import { runRoutes } from '../http/runs.mts';
 import { hasHiddenSegment, ownHosts, tokenMatches } from './server-guards.mts';
@@ -22,11 +23,20 @@ export interface HandlerParts {
   /** Folders whose own path a `/@fs/` URL may hold, dot segments included. */
   roots: string[];
   app: LabFrontend & { sdk(): Promise<string> };
-  cells(): Promise<LabFrontend>;
+  /** The frame server of app `index`: 0 is `lab.client`, then `lab.apps`. */
+  frames(index: number): Promise<LabFrontend>;
   log(line: string): void;
 }
 
-const ROUTES: Route[] = [...experimentRoutes, ...answerRoutes, ...runRoutes, ...fileRoutes];
+const ROUTES: Route[] = [...experimentRoutes, ...answerRoutes, ...runRoutes, ...fileRoutes, ...kitRoutes];
+const APP_PATH = /^\/lab\/apps\/(\d+)\//;
+
+/** The frame server index of a path, or undefined when the path is of the Lab app. */
+export function frameIndex(pathname: string): number | undefined {
+  if (pathname.startsWith('/lab/cell/')) return 0;
+  const app = APP_PATH.exec(pathname);
+  return app === null ? undefined : Number(app[1]);
+}
 
 function send(res: ServerResponse, reply: LabReply, head: boolean, headers: Record<string, string> = {}): void {
   res.writeHead(reply.status, { 'content-type': reply.type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...headers });
@@ -107,7 +117,8 @@ export function labHandler(ctx: LabContext, parts: HandlerParts): (req: Incoming
     if (reply !== undefined) return send(res, reply, head);
     if (req.method === 'POST') return send(res, text(404, 'No such route.'), head);
     if (pathname === '/lab/sdk.js') return send(res, { status: 200, type: 'text/javascript; charset=utf-8', body: await parts.app.sdk() }, head);
-    const frontend = pathname.startsWith('/lab/cell/') ? await parts.cells() : parts.app;
+    const index = frameIndex(pathname);
+    const frontend = index === undefined ? parts.app : await parts.frames(index);
     frontend.handle(req, res, (err) => (err === undefined ? send(res, text(404, 'Not found.'), head) : fail(res, err, head)));
   }
 

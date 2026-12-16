@@ -1,6 +1,7 @@
 // The JSON that the Lab server sends to the app. The app imports types only from the module
 // services, because their runtime code needs Node.
 import type { AnswerInput, AnswerKind, AnswerRecord } from '../../services/answer.mts';
+import type { KitApp } from '../../services/kit-protocol.mts';
 import type { ExperimentType, LabMeta, Status } from '../../services/meta.mts';
 import type { RunRecord } from '../../services/run.mts';
 
@@ -33,6 +34,14 @@ export interface ExperimentSummary {
   spentUsd: number | null;
   lastChange: string | null;
   fault?: string;
+}
+
+/** The answer of `GET /lab/api/kit`: the apps that render stories and the frame switcher values. */
+export interface KitInfo {
+  apps: KitApp[];
+  devices: LabDeviceInfo[];
+  platforms: string[];
+  locales: string[];
 }
 
 export interface LabDeviceInfo {

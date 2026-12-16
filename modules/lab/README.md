@@ -74,6 +74,8 @@ Section `lab` of `launchwright.config.ts`. The Python settings `LabSettings` hol
 | `client` | `'apps/client/vite.config.ts'` | The Vite config of the project's client, for the live frames of a `ui` experiment. |
 | `port` | `4801` | The port of `lw lab open`. |
 | `bodyMaxBytes` | `1000000` | The largest request body that the Lab server takes. A larger body gets 413 `lab.request.size`. |
+| `apps` | `['apps/console/vite.config.ts']` | More Vite configs whose kit renders stories in the Kit section, after `client`. A missing file is left out. |
+| `kit.css` | `[]` | Project CSS files that every Kit frame loads after the theme CSS. |
 
 ## Intervals
 

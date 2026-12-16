@@ -51,7 +51,7 @@ export function fakeServices(summaries: Record<string, ExperimentSummary>): LabS
   };
 }
 
-/** Starts the server of `root` with a fresh port registry and frontends that answer `app` and `cell`. */
+/** Starts the server of `root` with a fresh port registry and frontends that answer `app`, `cell` (a Solid app) and `app <n>` (a React app). */
 export async function startTestServer(root: string, services: LabServices, config: Record<string, unknown> = {}): Promise<LabServer> {
   const configDir = join(await tmpDir(), 'config');
   const frontend = (name: string) => ({
@@ -63,7 +63,7 @@ export async function startTestServer(root: string, services: LabServices, confi
     configDir,
     services,
     app: async () => frontend('app'),
-    cells: async () => frontend('cell'),
+    frames: async (index: number) => ({ ...frontend(index === 0 ? 'cell' : `app ${index}`), kit: index === 0 ? ('solid' as const) : ('react' as const) }),
     log: () => undefined,
   });
 }

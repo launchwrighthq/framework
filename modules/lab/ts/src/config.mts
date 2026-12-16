@@ -24,6 +24,8 @@ export const DEFAULT_DEVICES: Readonly<Record<string, LabDevice>> = {
  * - `client`: the Vite config of the project's client, for the live frames of a `ui` experiment.
  * - `port`: the port of `lw lab open`.
  * - `bodyMaxBytes`: the largest request body that the Lab server takes.
+ * - `apps`: more Vite configs whose kit renders stories in the Kit section, after `client`.
+ * - `kit.css`: project CSS files that every Kit frame loads after the theme.
  */
 /** The largest request body of the Lab server: the default of key `bodyMaxBytes`. */
 export const BODY_LIMIT = 1_000_000;
@@ -36,6 +38,8 @@ export const labConfig = z.strictObject({
   client: z.string().min(1).default('apps/client/vite.config.ts'),
   port: z.number().int().min(1).max(65_535).default(4801),
   bodyMaxBytes: z.number().int().positive().default(BODY_LIMIT),
+  apps: z.array(z.string().min(1)).default(['apps/console/vite.config.ts']),
+  kit: z.strictObject({ css: z.array(z.string().min(1)).default([]) }).default({ css: [] }),
 });
 export type LabConfig = z.infer<typeof labConfig>;
 

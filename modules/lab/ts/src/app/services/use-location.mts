@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { type KitLocation, kitHref, parseKitLocation } from '../../services/kit-protocol.mts';
 import { labHref, patchQuery, type QueryPatch, slugOfPath } from './location.mts';
 
 export interface LabLocation {
@@ -8,6 +9,10 @@ export interface LabLocation {
   go(slug: string | null, query?: URLSearchParams): void;
   /** Changes the query of the current view in place. */
   setQuery(patch: QueryPatch): void;
+  /** The Kit view of the URL, or undefined outside `/lab/kit/`. */
+  kit: KitLocation | undefined;
+  /** Opens a Kit view. `replace` changes the current history entry, for a props edit. */
+  goKit(loc: Partial<KitLocation>, opts?: { replace?: boolean }): void;
 }
 
 export function useLabLocation(win: Window): LabLocation {
@@ -26,6 +31,14 @@ export function useLabLocation(win: Window): LabLocation {
     },
     [win],
   );
+  const goKit = useCallback(
+    (loc: Partial<KitLocation>, opts: { replace?: boolean } = {}) => {
+      if (opts.replace === true) win.history.replaceState(null, '', kitHref(loc));
+      else win.history.pushState(null, '', kitHref(loc));
+      setHref(win.location.href);
+    },
+    [win],
+  );
   const setQuery = useCallback(
     (patch: QueryPatch) => {
       const query = patchQuery(win.location.search, patch);
@@ -37,6 +50,6 @@ export function useLabLocation(win: Window): LabLocation {
 
   return useMemo(() => {
     const url = new URL(href);
-    return { slug: slugOfPath(url.pathname), query: url.searchParams, go, setQuery };
-  }, [href, go, setQuery]);
+    return { slug: slugOfPath(url.pathname), query: url.searchParams, go, setQuery, kit: parseKitLocation(url.pathname, url.search), goKit };
+  }, [href, go, setQuery, goKit]);
 }

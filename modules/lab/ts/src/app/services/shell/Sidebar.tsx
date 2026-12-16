@@ -1,5 +1,7 @@
 import { ToggleGroup } from '@launchwrighthq/ui/react';
-import { type ReactNode, useState } from 'react';
+import { type MouseEvent, type ReactNode, useState } from 'react';
+import { kitHref } from '../../../services/kit-protocol.mts';
+import { useLab } from '../context.mts';
 import { orderExperiments } from '../order.mts';
 import type { ExperimentSummary } from '../types.mts';
 import { LabLink } from './LabLink.tsx';
@@ -21,6 +23,24 @@ export interface SidebarProps {
   current: string | null;
 }
 
+/** The link to the Kit section: every component of the UI kit and of the project. */
+function KitLink(): ReactNode {
+  const { location } = useLab();
+  const onClick = (event: MouseEvent<HTMLAnchorElement>): void => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    location.goKit({});
+  };
+  return (
+    <section className="lab-sidebar-group">
+      <h2>Kit</h2>
+      <a href={kitHref({})} className="lab-sidebar-item" onClick={onClick}>
+        <span>Components</span>
+      </a>
+    </section>
+  );
+}
+
 function groupsOf(list: readonly ExperimentSummary[]): Array<{ label: string; items: ExperimentSummary[] }> {
   const known = new Set<string>(GROUPS.map((g) => g.type));
   const groups: Array<{ label: string; items: ExperimentSummary[] }> = GROUPS.map((g) => ({ label: g.label, items: list.filter((e) => e.type === g.type) }));
@@ -38,6 +58,7 @@ export function Sidebar({ experiments, current }: SidebarProps): ReactNode {
         <span className="lab-brand-name">Lab</span>
         <span className="lab-muted">{`${experiments.length} experiments`}</span>
       </LabLink>
+      <KitLink />
       <ToggleGroup label="Show" items={FILTERS} value={filter} onChange={setFilter} />
       {groupsOf(shown).map((group) => (
         <section key={group.label} className="lab-sidebar-group">

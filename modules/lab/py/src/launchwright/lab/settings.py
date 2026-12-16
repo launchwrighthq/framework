@@ -27,6 +27,14 @@ DEFAULT_DEVICES: dict[str, DeviceSettings] = {
 }
 
 
+class KitSettings(SectionModel):
+    """The Kit section of the Lab app: project CSS files that every Kit frame loads."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    css: list[Annotated[str, StringConstraints(min_length=1)]] = []
+
+
 class LabSettings(SectionModel):
     """The ``lab`` section. ``devices`` adds devices and replaces a default of the same name."""
 
@@ -45,6 +53,8 @@ class LabSettings(SectionModel):
     client: str = Field(default="apps/client/vite.config.ts", min_length=1)
     port: int = Field(default=4801, ge=1, le=65_535)
     body_max_bytes: int = Field(default=1_000_000, gt=0)
+    apps: list[Annotated[str, StringConstraints(min_length=1)]] = ["apps/console/vite.config.ts"]
+    kit: KitSettings = KitSettings()
 
     def all_devices(self) -> dict[str, DeviceSettings]:
         """The default devices with the configured devices over them, by name."""

@@ -18,6 +18,11 @@ describe('newExperiment', () => {
     await expect(newExperiment(root, 'pricing', { type: 'ui' })).rejects.toMatchObject({ code: 'lab.slug.taken', context: { proposal: 'pricing-3' } });
   });
 
+  it('refuses the slug kit, which holds the project stories of the Kit section', async () => {
+    const root = await labProject();
+    await expect(newExperiment(root, 'kit', { type: 'ui' })).rejects.toMatchObject({ code: 'lab.slug.reserved' });
+  });
+
   it('writes the ui starter with current and a variants', async () => {
     const root = await labProject();
     const out = await newExperiment(root, 'pricing', { type: 'ui' });

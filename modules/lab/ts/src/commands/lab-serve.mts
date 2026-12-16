@@ -20,9 +20,15 @@ const NO_APP: NonNullable<LabServerOptions['app']> = async () => ({
   sdk: async () => '',
 });
 
+/** The theme name of config section `ui`, or `default`. */
+export function themeOf(config: Record<string, unknown> | undefined): string {
+  const theme = (config?.ui as { theme?: unknown } | undefined)?.theme;
+  return typeof theme === 'string' && theme !== '' ? theme : 'default';
+}
+
 function serve(ctx: LabCtx, extra: Partial<LabServerOptions> = {}): Promise<LabServer> {
   const { config, server, err } = ctx.opts;
-  return startLabServer(ctx.root, ctx.cfg, { ...server, qa: config?.qa, locales: localesOf(config), log: err, ...extra });
+  return startLabServer(ctx.root, ctx.cfg, { ...server, qa: config?.qa, locales: localesOf(config), theme: themeOf(config), log: err, ...extra });
 }
 
 /** The slug that `part` names: the slug itself, or the one slug that holds `part`. */

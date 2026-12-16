@@ -37,6 +37,11 @@ describe('listExperiments', () => {
     expect(rows[0]?.lastChange).toBeNull();
   });
 
+  it('leaves out the lab/kit/ folder of the project stories', async () => {
+    const root = await labProject({ 'lab/pricing/meta.json': makeMeta(), 'lab/kit/solid/save-bar.story.tsx': 'export default {};' });
+    expect((await listExperiments(root, { git: fakeGit() })).map((r) => r.slug)).toEqual(['pricing']);
+  });
+
   it('gives a bad meta.json a row whose fault names the field', async () => {
     const root = await labProject({ 'lab/broken/meta.json': { title: 'Broken', type: 'ui', status: 'open', question: 'Q?', date: '2026-11-24' } });
     const [row] = await listExperiments(root, { git: fakeGit() });

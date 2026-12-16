@@ -30,12 +30,16 @@ sources:
   - modules/lab/ts/src/app/services/extend/types.mts
   - modules/lab/ts/src/ui/services/devices.mts
   - modules/lab/ts/src/ui/services/shots.mts
+  - modules/lab/ts/src/ui/services/kit-mount.mts
+  - modules/lab/ts/src/services/kit-protocol.mts
+  - modules/ui/ts/src/stories/index.mts
+  - modules/ui/ts/src/stories/services/controls.mts
   - modules/lab/py/src/launchwright/lab/commands/run_command.py
   - modules/lab/py/src/launchwright/lab/services/cost.py
   - modules/kernel/ts/src/services/intervals.mts
 synced:
-  commit: 3918d7d8d
-  hash: sha256:efcafb9e62699ada9bf3742bfde3edcfaa309b240b39cabe54d758e9b31b9568
+  commit: 0c2f4dfcc
+  hash: sha256:b1213478c479790b0220c4704b5a281a3553fd38bfa20071fb9134f65145cef7
 ---
 
 # Lab
@@ -70,6 +74,10 @@ synced:
 - [Custom Pages and Extensions](#custom-pages-and-extensions)
   - [Custom Pages](#custom-pages)
   - [Extensions](#extensions)
+- [The Kit Section](#the-kit-section)
+  - [Writing a Story](#writing-a-story)
+  - [Controls and Presets](#controls-and-presets)
+  - [Apps That Render Stories](#apps-that-render-stories)
 - [The Gate Check](#the-gate-check)
 - [The Lab and A/B Tests](#the-lab-and-ab-tests)
 - [Reference](#reference)
@@ -127,6 +135,8 @@ export default defineConfig({
 | `client` | `apps/client/vite.config.ts` | The Vite config of the client, for the live frames of a `ui` experiment. |
 | `port` | `4801` | The preferred port of `lw lab open`. |
 | `bodyMaxBytes` | `1000000` | The largest request body that the Lab server takes. A larger body gets 413 `lab.request.size`. |
+| `apps` | `['apps/console/vite.config.ts']` | More Vite configs whose kit renders stories in the Kit section, after `client`. A missing file is left out. |
+| `kit.css` | `[]` | Project CSS files that every Kit frame loads after the theme CSS. |
 
 The Python settings `LabSettings` hold the same keys.
 
@@ -674,6 +684,99 @@ Each component gets one prop, `lab`: the experiment, the switcher values, the ne
 `extend.tsx`, so the extension shares the React of the app. A load or render failure shows in the
 slot with the error, and the rest of the view works. An extension cannot replace the shell, the type
 view or the answer panel. A need that big is a custom page.
+
+## The Kit Section {#the-kit-section}
+
+The Kit section of the Lab app shows every component of the UI kit and of the project. Open it from
+the Kit link at the top of the sidebar, or go to `/lab/kit/`. It fills the window, with its own
+top bar: the component search (Ctrl+K or `/`), a light or dark look that the browser keeps, and a
+link back to the experiments.
+
+The overview shows each group as a grid of live tiles, one per component, in the theme of the
+project. A click on a tile opens the component. The nav on the left lists the groups of the kit
+first (Controls, Inputs, Overlays, Content, Navigation, Feedback), then the groups of the project.
+
+A component page has four tabs:
+
+1. Preview: the component in the middle of a stage, the switchers of the kit, the device, the
+   platform, the theme and the locale, the code of the current props under the stage, and the
+   inspector on the right. The inspector holds the presets, one field per prop, and the log of the
+   callback props. The `Canvas` device fills the stage with no scale.
+2. Variants: every preset of the component side by side, one tile each.
+3. Code: the import line and the JSX of the current props, with a Copy button.
+4. Props: name, type, default and one line for each prop.
+
+A props edit goes to the frame as a message, so the frame does not reload and keeps its focus. The
+URL holds the component, the preset, the changed props and the switchers. A copied link opens the
+same page, for example `/lab/kit/react/button?preset=danger&theme=dark`.
+
+### Writing a Story {#writing-a-story}
+
+A story is a `*.story.tsx` file for one kit. It names the component, its group, the controls of its
+props and its presets. The `podcasts` project shows its episode card beside the kit components:
+
+```tsx
+// lab/kit/solid/episode-card.story.tsx
+/** @jsxImportSource solid-js */
+import { boolean, defineStory, select, text } from '@launchwrighthq/ui/stories';
+import { EpisodeCard } from '../../../apps/client/src/components/episode-card.tsx';
+
+export default defineStory({
+  id: 'episode-card',
+  group: 'Episodes',
+  component: EpisodeCard,
+  about: 'One episode in the list of a show.',
+  controls: {
+    title: text('The first interview'),
+    state: select(['new', 'played', 'downloading'], 'new', { about: 'What the listener did with it.' }),
+    compact: boolean(false),
+  },
+  presets: { played: { state: 'played' }, long: { title: 'A title long enough to wrap onto a second line' } },
+});
+```
+
+- A project story sits in `lab/kit/solid/` or `lab/kit/react/`, by the kit of its JSX. A file may
+  export one story as `default`, or a list as `stories`.
+- `from` names the module of the import line of the code view. The framework stories set it.
+- `layout` says how the stage holds the component: `centered` (the default) keeps its own size, for a
+  button or a badge; `fill` gives it the full width, for a card, a form field or a section head.
+- `render` takes a component that wraps the story component, for a component that needs state, a
+  trigger or children. The wrapper gets the props of the panel.
+- The framework stories of the kit load from `@launchwrighthq/ui/solid/stories` and
+  `@launchwrighthq/ui/react/stories`. No runtime export imports a story, so a product bundle never
+  holds one.
+- The folder `lab/kit/` is not an experiment. `lw lab new kit` fails with `lab.slug.reserved`.
+
+A story id that repeats in its kit, an empty group, and a default or a preset value outside its
+control are faults. The Kit overview lists each fault with its story id.
+
+### Controls and Presets {#controls-and-presets}
+
+| Control | Panel field | Value |
+|---|---|---|
+| `text(def, { multiline })` | A text field, or a text area | A string |
+| `number(def, { min, max, step })` | A number field | A number |
+| `boolean(def)` | A switch | `true` or `false` |
+| `select(options, def)` | A select | One option |
+| `multi(options, def)` | A list of check boxes | A list of options |
+| `color(def)` | A color field | A CSS color |
+| `date(def)` | A text field | An ISO date or time |
+| `json(def)` | A code field. The value changes only when the text parses. | Any JSON value |
+| `action(name)` | No field. Each call shows in the action log. | A function |
+
+Each control takes `about`, the line of the props table, and `type`, the type that the table
+prints. A preset is a named set of props. Picking one gives the control defaults with the preset
+over them. Reset goes back to the defaults.
+
+### Apps That Render Stories {#apps-that-render-stories}
+
+A story renders in an app of its kit. The Lab starts one frame server per app on the first visit
+of the Kit section: `lab.client` first, then each file of `lab.apps` that exists. The kit of an app
+is Solid when its Vite config holds `vite-plugin-solid`, else React. A project with a Solid client
+and a React console sees both kits, and a component with a story in each kit gets a kit switcher.
+
+The Kit frame loads the theme CSS of config section `ui`, then each file of `lab.kit.css`. A
+project that styles its components with its own CSS names that file there.
 
 ## The Gate Check {#the-gate-check}
 

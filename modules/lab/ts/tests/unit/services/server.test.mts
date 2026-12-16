@@ -120,3 +120,37 @@ describe('labRoots', () => {
     expect(hasHiddenSegment(`/lab/@fs${workspace}/node_modules/.pnpm/vite@8.0.0/node_modules/vite/dist/client/env.mjs`, roots)).toBe(false);
   });
 });
+
+describe('the Kit apps', () => {
+  async function startWithApps(files: Record<string, string>): Promise<{ origin: string; host: string }> {
+    const root = await labProject({ ...FILES, ...files });
+    server = await startTestServer(root, fakeServices({ pricing: summaryOf('pricing', labMeta.parse(META)) }));
+    return { origin: new URL(server.url).origin, host: new URL(server.url).host };
+  }
+
+  it('lists each app whose Vite config exists with its kit and the base of its frames', async () => {
+    const { origin, host } = await startWithApps({ 'apps/client/vite.config.ts': 'export default {};', 'apps/console/vite.config.ts': 'export default {};' });
+    const reply = await rawRequest(`${origin}/lab/api/kit`, { headers: { host } });
+    expect(JSON.parse(reply.body).apps).toEqual([
+      { kit: 'solid', base: '/lab/cell/', config: 'apps/client/vite.config.ts' },
+      { kit: 'react', base: '/lab/apps/1/', config: 'apps/console/vite.config.ts' },
+    ]);
+  });
+
+  it('leaves out an app whose Vite config is missing', async () => {
+    const { origin, host } = await startWithApps({ 'apps/console/vite.config.ts': 'export default {};' });
+    const reply = await rawRequest(`${origin}/lab/api/kit`, { headers: { host } });
+    expect(JSON.parse(reply.body).apps).toEqual([{ kit: 'react', base: '/lab/apps/1/', config: 'apps/console/vite.config.ts' }]);
+  });
+
+  it('sends a path under /lab/apps/1/ to the frame server of that app', async () => {
+    const { origin, host } = await startWithApps({});
+    expect((await rawRequest(`${origin}/lab/apps/1/~kit`, { headers: { host } })).body).toBe('app 1');
+    expect((await rawRequest(`${origin}/lab/cell/~kit`, { headers: { host } })).body).toBe('cell');
+  });
+
+  it('refuses an app number that the config does not name with 404', async () => {
+    const { origin, host } = await startWithApps({});
+    expect((await rawRequest(`${origin}/lab/apps/7/~kit`, { headers: { host } })).status).toBe(404);
+  });
+});

@@ -4,6 +4,7 @@ import { LabContext, type LabContextValue } from '../context.mts';
 import { readPerson, savePerson } from '../person.mts';
 import { useLabLocation } from '../use-location.mts';
 import { useLoad } from '../use-load.mts';
+import { KitScreen } from '../kit/KitScreen.tsx';
 import { HomeView } from '../views/HomeView.tsx';
 import { ExperimentScreen } from './ExperimentScreen.tsx';
 import { Sidebar } from './Sidebar.tsx';
@@ -18,7 +19,7 @@ export interface LabAppProps {
 
 const importModule = (url: string): Promise<unknown> => import(/* @vite-ignore */ url);
 
-/** The Lab app: the sidebar on every screen, and the home list or one experiment by the URL. */
+/** The Lab app: the sidebar on every screen, and the home list, one experiment or the Kit section by the URL. */
 export function LabApp({ api, win = window, loadModule = importModule }: LabAppProps): ReactNode {
   const location = useLabLocation(win);
   const [person, setPersonState] = useState(() => readPerson(win));
@@ -40,10 +41,14 @@ export function LabApp({ api, win = window, loadModule = importModule }: LabAppP
 
   return (
     <LabContext.Provider value={value}>
-      <div className="lab-app">
-        <Sidebar experiments={experiments} current={location.slug} />
-        <main className="lab-main">{location.slug ? <ExperimentScreen key={location.slug} slug={location.slug} /> : <HomeView experiments={experiments} error={list.error} />}</main>
-      </div>
+      {location.kit ? (
+        <KitScreen loc={location.kit} />
+      ) : (
+        <div className="lab-app">
+          <Sidebar experiments={experiments} current={location.slug} />
+          <main className="lab-main">{location.slug ? <ExperimentScreen key={location.slug} slug={location.slug} /> : <HomeView experiments={experiments} error={list.error} />}</main>
+        </div>
+      )}
     </LabContext.Provider>
   );
 }

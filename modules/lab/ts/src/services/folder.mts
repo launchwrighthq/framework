@@ -6,6 +6,8 @@ import { type LabMeta, labMeta } from './meta.mts';
 import { SLUG_RE } from './names.mts';
 
 export const LAB_DIR = 'lab';
+/** The folder of the project stories of the Kit section, `lab/kit/<kit>/`. It is not an experiment. */
+export const KIT_DIR = 'kit';
 export const META_FILE = 'meta.json';
 
 /** The extensions of a variant file in `variants/`. */
@@ -30,12 +32,12 @@ export function experimentDir(root: string, slug: string): string {
   return join(root, LAB_DIR, slug);
 }
 
-/** The folder names in `lab/`, sorted. A name that starts with a dot is not an experiment. */
+/** The folder names in `lab/`, sorted. A name that starts with a dot, and `kit`, are not experiments. */
 export async function experimentFolders(root: string): Promise<string[]> {
   if ((await pathKind(join(root, LAB_DIR))) !== 'dir') return [];
   const entries = await readdir(join(root, LAB_DIR), { withFileTypes: true });
   return entries
-    .filter((e) => e.isDirectory() && !e.name.startsWith('.'))
+    .filter((e) => e.isDirectory() && !e.name.startsWith('.') && e.name !== KIT_DIR)
     .map((e) => e.name)
     .sort();
 }

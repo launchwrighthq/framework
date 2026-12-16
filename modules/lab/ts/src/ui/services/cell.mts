@@ -91,7 +91,7 @@ export function fakeWebApp(theme: 'light' | 'dark', open: (url: string) => void)
   };
 }
 
-function platformOf(client: CellClient, query: CellQuery): Platform {
+export function platformOf(client: CellClient, query: CellQuery): Platform {
   if (query.platform === 'pwa') return client.pwaPlatform;
   if (query.platform !== 'telegram') return client.webPlatform;
   const webApp = fakeWebApp(query.theme, (url) => void window.open(url, '_blank', 'noopener'));
@@ -106,7 +106,8 @@ function installTransport(client: CellClient, handlers: Record<string, FakeHandl
     transport.fetch(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, init ?? {});
 }
 
-function fail(target: HTMLElement, err: unknown): void {
+/** Shows the error in the frame and marks `<html>` with `data-lab-error`. */
+export function fail(target: HTMLElement, err: unknown): void {
   const message = messageOf(err);
   const panel = document.createElement('pre');
   panel.setAttribute('role', 'alert');

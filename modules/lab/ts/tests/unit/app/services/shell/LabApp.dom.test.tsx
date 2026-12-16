@@ -45,7 +45,7 @@ describe('LabApp home', () => {
   it('groups the sidebar by type and hides closed experiments under Open', async () => {
     const host = await mount(<LabApp api={api()} />);
     const nav = host.querySelector('nav[aria-label="Experiments"]')!;
-    expect([...nav.querySelectorAll('h2')].map(text)).toEqual(['UI', 'Data', 'Other']);
+    expect([...nav.querySelectorAll('h2')].map(text)).toEqual(['Kit', 'UI', 'Data', 'Other']);
     await click(button(nav, 'Open'));
     expect(text(nav)).not.toContain('feed');
     expect(text(nav)).toContain('pricing');

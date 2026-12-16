@@ -9,6 +9,7 @@ import { pathKind } from '@launchwrighthq/kernel/fs';
 import { createServer, type InlineConfig, type Plugin, searchForWorkspaceRoot, type ViteDevServer } from 'vite';
 import type { LabConfig } from '../../config.mts';
 import { SLUG_RE } from '../../services/names.mts';
+import { labKitPlugin } from './kit-mount.mts';
 
 /** The Vite `base` of the live frames. */
 export const CELL_BASE = '/lab/cell/';
@@ -129,32 +130,59 @@ export function labCellPlugin(root: string): Plugin {
   };
 }
 
-/** The inline Vite config of the frame server over the client config file `configFile`. */
-export function cellServerConfig(root: string, configFile: string): InlineConfig {
-  const clientRoot = dirname(configFile);
+/** What the Kit plugin of a frame server needs beyond the project root. */
+export interface KitFrameOptions {
+  /** The theme name of config section `ui`. */
+  theme: string;
+  /** Project CSS files that every Kit frame loads, from `lab.kit.css`. */
+  css: readonly string[];
+  onKit?: (kit: UiKit) => void;
+}
+
+/** The base of the frame server of app `index` of the Kit section: the client is 0 and keeps `CELL_BASE`. */
+export function appBase(index: number): string {
+  return index === 0 ? CELL_BASE : `/lab/apps/${index}/`;
+}
+
+/** The inline Vite config of the frame server of app `index` over the Vite config file `configFile`. */
+export function frameServerConfig(root: string, configFile: string, index: number, kit: KitFrameOptions): InlineConfig {
+  const appDir = dirname(configFile);
+  const plugins: Plugin[] = [labKitPlugin({ root, appDir, theme: kit.theme, css: kit.css, ...(kit.onKit ? { onKit: kit.onKit } : {}) }, kitOf)];
+  if (index === 0) plugins.unshift(labCellPlugin(root));
   return {
     configFile,
     configLoader: 'runner',
-    root: clientRoot,
-    base: CELL_BASE,
+    root: appDir,
+    base: appBase(index),
     appType: 'custom',
     clearScreen: false,
-    cacheDir: join(root, 'node_modules', '.vite', 'lab-cell'),
-    server: { middlewareMode: true, ws: false, fs: { allow: [searchForWorkspaceRoot(clientRoot), root] } },
+    cacheDir: join(root, 'node_modules', '.vite', index === 0 ? 'lab-cell' : `lab-app-${index}`),
+    server: { middlewareMode: true, ws: false, fs: { allow: [searchForWorkspaceRoot(appDir), root] } },
     // The root of `@launchwrighthq/client` reaches `@hono/node-server` through `http`, which reads
     // the Node `global` at load. The client has no browser-only entry, so the frames map it here.
     define: { global: 'globalThis' },
-    plugins: [labCellPlugin(root)],
+    plugins,
   };
 }
 
-/** Starts the frame server over the project's client config. Throws `lab.ui.client` when the file is missing. */
-export async function createCellServer(root: string, config: Pick<LabConfig, 'client'>): Promise<ViteDevServer> {
-  const configFile = join(root, config.client);
+/** The inline Vite config of the frame server over the client config file `configFile`. */
+export function cellServerConfig(root: string, configFile: string, kit: KitFrameOptions = { theme: 'default', css: [] }): InlineConfig {
+  return frameServerConfig(root, configFile, 0, kit);
+}
+
+/** Starts the frame server of app `index` over `configPath`. Throws `lab.ui.client` when the file is missing. */
+export async function createFrameServer(root: string, configPath: string, index: number, kit: KitFrameOptions): Promise<ViteDevServer> {
+  const configFile = join(root, configPath);
   if ((await pathKind(configFile)) !== 'file') {
-    throw new LaunchwrightError('lab.ui.client', `The live frames need the client Vite config, and lab.client names ${config.client}, which does not exist. Set lab.client.`, {
-      context: { client: config.client },
+    const key = index === 0 ? 'lab.client' : 'lab.apps';
+    throw new LaunchwrightError('lab.ui.client', `The live frames need the Vite config ${configPath}, which ${key} names and which does not exist. Set ${key}.`, {
+      context: { config: configPath },
     });
   }
-  return createServer(cellServerConfig(root, configFile));
+  return createServer(frameServerConfig(root, configFile, index, kit));
+}
+
+/** Starts the frame server over the project's client config. Throws `lab.ui.client` when the file is missing. */
+export function createCellServer(root: string, config: Pick<LabConfig, 'client'>, kit: KitFrameOptions = { theme: 'default', css: [] }): Promise<ViteDevServer> {
+  return createFrameServer(root, config.client, 0, kit);
 }

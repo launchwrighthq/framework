@@ -2,7 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { pathKind } from '@launchwrighthq/kernel/fs';
-import { experimentDir, LAB_DIR, META_FILE, writeMetaFile } from './folder.mts';
+import { experimentDir, KIT_DIR, LAB_DIR, META_FILE, writeMetaFile } from './folder.mts';
 import { EXPERIMENT_TYPES, type ExperimentType, labSlug, type LabMeta } from './meta.mts';
 import { SLUG_MAX, SLUG_RE } from './names.mts';
 import { specProblem } from './spec-dirs.mts';
@@ -47,6 +47,9 @@ async function refuseBadInput(root: string, slug: string, opts: NewExperimentOpt
     throw new LaunchwrightError('lab.slug.invalid', `"${slug}" breaks the slug rule: lowercase words joined by "-", ${SLUG_MAX} characters at most, and no date (${why}).`, {
       context: { slug },
     });
+  }
+  if (slug === KIT_DIR) {
+    throw new LaunchwrightError('lab.slug.reserved', `lab/${KIT_DIR}/ holds the project stories of the Kit section. Pick another slug.`, { context: { slug } });
   }
   if (!EXPERIMENT_TYPES.includes(opts.type)) {
     throw new LaunchwrightError('lab.type.invalid', `"${String(opts.type)}" is not a type. Use ${EXPERIMENT_TYPES.join(', ')}.`, { context: { type: opts.type } });

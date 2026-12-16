@@ -3,6 +3,7 @@
 import { LaunchwrightError, messageOf, z } from '@launchwrighthq/kernel';
 import type { LabConfig } from '../config.mts';
 import type { ExperimentSummary } from '../services/experiments.mts';
+import type { KitApp } from '../services/kit-protocol.mts';
 import type { RunSummary } from '../services/runs.mts';
 import type { PickOptions } from '../services/status.mts';
 import type { LabDeviceEntry } from '../ui/services/devices.mts';
@@ -26,6 +27,8 @@ export interface LabContext {
   services: LabServices;
   devices: LabDeviceEntry[];
   locales: string[];
+  /** The apps of `lab.client` and `lab.apps` that exist, with their kit. Starts their frame servers. */
+  kitApps(): Promise<KitApp[]>;
 }
 
 export interface LabRequest {
