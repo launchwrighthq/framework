@@ -7,6 +7,8 @@ languages = ["ts"]
 [submodules]
 solid = { default = true }
 react = {}
+demo = {}
+example = {}
 
 [contributes]
 providers = ["clientProvider"]

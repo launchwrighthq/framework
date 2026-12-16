@@ -14,6 +14,8 @@ seam, the Solid and React SSR adapters, the Telegram Mini App and the PWA. Spec 
 | `@launchwrighthq/client/solid/server` | Node | `solidAdapter`, `createSolidServerEntry` |
 | `@launchwrighthq/client/react` | browser and Node | the same names as `@launchwrighthq/client/solid` for React 19, with `ReactPage` |
 | `@launchwrighthq/client/react/server` | Node | `reactAdapter`, `createReactServerEntry`; the server renderer needs Node |
+| `@launchwrighthq/client/demo` | browser | the start of a static demo build (`startDemo`), the host emulation from the query (`platformQuery`, `platformFromQuery`, `fakeTelegramWebApp`), the demo banner and the UI elements pages ([Demo build](#demo-build)) |
+| `@launchwrighthq/client/example` | Node | the example adapter of kind `client` that `lw example` of `build` loads ([Demo build](#demo-build)) |
 
 The core imports no UI library. The root, `./solid` and `./react` are browser-safe: no file that
 they load imports a `node:` module or `@hono/node-server`, so a browser build does not depend on
@@ -191,6 +193,38 @@ matches any value.
 
 A page that answers a status other than 200 or a redirect throws `client.prerender.status`. Upload
 the folder with `lw deploy static <out> --project <name>` (the `staticSite` capability of `edge`).
+
+## Demo build
+
+`lw example build <name>` of the `build` module builds a client app as a static example, with no
+server and no server render. It loads the default export of `@launchwrighthq/client/example`, the
+adapter of kind `client`.
+
+| Part | What it does |
+|---|---|
+| `routes({ root, entry })` | The paths that `lw example record` visits. The routes come from the page routes of `apps/<app>/src/routes.mts` whose page the client app holds. With no such route, each page file `src/pages/<name>.page.tsx` gets `/<name>`, and `home` gets `/`. A route with a parameter, a `sign-in` or `two-factor` page and the `signIn` path are left out. `/ui-elements` comes last. |
+| `viteConfig({ root, entry, fixturesDir, base })` | The client-only config: the plugins of the app's Vite config without the generated entries, the Mini App target, the bundle checks, the server import paths, the Mini App shell and the service worker. The app `index.html` gets `<div id="app">` and the demo entry at its render markers. |
+| Demo entry | Imports `@launchwrighthq/theme-default/theme.css` (from the app folder or the project root, else `client.example.theme`), the stories of the kit, `src/root.tsx` and each page file. It holds the fixtures of `fixturesDir` (else `client.example.fixtures`) and calls `startDemo`, then `startClient`. |
+
+`startDemo({ fixtures, routes, base, apiPattern, platforms?, uiElements? })` runs in the browser
+before `startClient`:
+
+- It sets the platform of `?platform=web|telegram|pwa` (default `web`). Telegram runs on a fake
+  `TelegramWebApp` with the Telegram theme colours of `?theme=light|dark`, and a header bar that
+  draws the back button while the app holds a `platform().onBack` handler.
+- It sends each same-origin call on an `apiPattern` path to `demoFetch` of `@launchwrighthq/http/demo`
+  over the fixtures. A write changes the answers in memory until a reload.
+- It shows the banner "Example with sample data. Changes stay until you reload." with a link to the
+  framework docs and to the UI elements pages.
+- It writes the page payload of the URL with `ssr: false`, so `startClient` runs `load` in the
+  browser. Every route matches with no locale segment. A path of no route moves to `base`, so the
+  `404.html` copy of the build opens deep links.
+- With `uiElements: { stories, el }`, it adds the pages `/ui-elements` and `/ui-elements/:group`:
+  one page per story group, with each story at its defaults and at each preset, inside the app
+  shell. `el` is the element factory of the kit, so this code imports no UI library.
+
+The Lab frames use `platformFromQuery` with the project's copy of the client (`parts`), so the Lab
+and the examples emulate the same hosts.
 
 ## Browser parts
 

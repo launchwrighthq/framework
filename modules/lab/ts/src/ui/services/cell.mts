@@ -2,8 +2,10 @@
 // from the query, sets the Platform, answers API calls from the fake transport of `fixtures.mts`,
 // applies the theme and the locale, and mounts the variant with the props of the state. The
 // project's Vite server loads this file by its path. It gets the client from the entry, which
-// imports the project's copy, and imports only Node-free code itself.
+// imports the project's copy, and imports only Node-free code itself: the host emulation of
+// `@launchwrighthq/client/demo`, which the static example builds share.
 import type { FakeHandler, FakeTransport, Platform, TelegramPlatform, TelegramWebApp } from '@launchwrighthq/client';
+import { platformFromQuery, platformQuery } from '@launchwrighthq/client/demo';
 import { messageOf } from '@launchwrighthq/kernel/errors';
 
 /** The exports of `@launchwrighthq/client` that a frame uses. The entry passes the project's copy. */
@@ -33,71 +35,14 @@ export interface CellQuery {
   state: string | undefined;
 }
 
-/** The theme params of the fake Telegram host. Dark is the one of the dev Telegram host. */
-export const TELEGRAM_THEMES: Record<'light' | 'dark', Record<string, string>> = {
-  light: {
-    bg_color: '#ffffff',
-    text_color: '#000000',
-    hint_color: '#999999',
-    link_color: '#2481cc',
-    button_color: '#2481cc',
-    button_text_color: '#ffffff',
-    secondary_bg_color: '#efeff3',
-  },
-  dark: {
-    bg_color: '#17212b',
-    text_color: '#f5f5f5',
-    hint_color: '#708499',
-    link_color: '#6ab3f3',
-    button_color: '#5288c1',
-    button_text_color: '#ffffff',
-    secondary_bg_color: '#232e3c',
-  },
-};
-
 export function cellQuery(search: string): CellQuery {
   const q = new URLSearchParams(search);
-  return {
-    platform: q.get('platform') ?? 'web',
-    theme: q.get('theme') === 'dark' ? 'dark' : 'light',
-    locale: q.get('locale') ?? 'en',
-    state: q.get('state') ?? undefined,
-  };
+  return { ...platformQuery(search), locale: q.get('locale') ?? 'en', state: q.get('state') ?? undefined };
 }
 
-/** A `window.Telegram.WebApp` for a frame: the theme of the switcher and no-op host calls. */
-export function fakeWebApp(theme: 'light' | 'dark', open: (url: string) => void): TelegramWebApp {
-  const noop = (): void => undefined;
-  const insets = { top: 0, right: 0, bottom: 0, left: 0 };
-  return {
-    initData: 'lab-frame',
-    initDataUnsafe: { user: { first_name: 'Lab', username: 'lab' } },
-    colorScheme: theme,
-    themeParams: TELEGRAM_THEMES[theme],
-    platform: 'android',
-    version: '8.0',
-    safeAreaInset: insets,
-    contentSafeAreaInset: insets,
-    BackButton: { show: noop, hide: noop, onClick: noop, offClick: noop },
-    HapticFeedback: { impactOccurred: noop, notificationOccurred: noop, selectionChanged: noop },
-    openLink: open,
-    openTelegramLink: open,
-    ready: noop,
-    expand: noop,
-    onEvent: noop,
-    offEvent: noop,
-    setHeaderColor: noop,
-    setBackgroundColor: noop,
-  };
-}
-
+/** The Platform of the query, from the project's copy of the client: a fake `TelegramWebApp` for `telegram`. */
 export function platformOf(client: CellClient, query: CellQuery): Platform {
-  if (query.platform === 'pwa') return client.pwaPlatform;
-  if (query.platform !== 'telegram') return client.webPlatform;
-  const webApp = fakeWebApp(query.theme, (url) => void window.open(url, '_blank', 'noopener'));
-  (window as unknown as { Telegram: { WebApp: TelegramWebApp } }).Telegram = { WebApp: webApp };
-  client.applyTelegramTheme(webApp);
-  return client.createTelegramPlatform(webApp);
+  return platformFromQuery(query, { parts: client, webApp: { initData: 'lab-frame', user: { first_name: 'Lab', username: 'lab' } } });
 }
 
 function installTransport(client: CellClient, handlers: Record<string, FakeHandler>): void {

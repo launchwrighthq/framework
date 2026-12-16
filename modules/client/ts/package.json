@@ -7,6 +7,8 @@
   "exports": {
     ".": "./src/index.mts",
     "./server": "./src/services/server.mts",
+    "./demo": "./src/demo/index.mts",
+    "./example": "./src/example/index.mts",
     "./solid": "./src/solid/index.mts",
     "./solid/server": "./src/solid/services/server.mts",
     "./react": "./src/react/index.mts",
