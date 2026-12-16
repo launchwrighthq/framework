@@ -79,17 +79,20 @@ describe('POST /ops/status/alertmanager', () => {
     const [firing, reply] = bot.sends(HOME);
     const body = [
       '<b>api error rate above 5%</b>',
+      '',
       '7.2% of requests to api failed in the last 5 minutes.',
-      '🏷 env: production, service: api',
-      '🔗 <a href="http://vmalert:8880/vmalert/alert?group_id=1&amp;alert_id=2">Open in vmalert</a>',
-      '<code>alertmanager.HighErrorRate{env=production,service=api,severity=critical}</code>',
+      '',
+      'env: production',
+      'service: api',
+      '<a href="http://vmalert:8880/vmalert/alert?group_id=1&amp;alert_id=2">Open in vmalert</a>',
+      'Mute key: <code>alertmanager.HighErrorRate{env=production,service=api,severity=critical}</code>',
     ];
     expect(String(firing?.params.text).split('\n')).toEqual(['🔴 <b>CRITICAL</b>  #alerts', ...body]);
     expect(reply?.params.reply_parameters).toEqual({ message_id: firing?.messageId, allow_sending_without_reply: true });
     expect(String(reply?.params.text).split('\n').slice(0, 2)).toEqual(['✅ <b>RESOLVED</b>  #alerts', '<b>api error rate above 5%</b>']);
     const edits = bot.edits();
     expect(edits.map((c) => c.params.message_id)).toEqual([firing?.messageId]);
-    expect(String(edits[0]?.params.text).split('\n').slice(0, -1)).toEqual(['✅ <s>CRITICAL</s> <b>RESOLVED</b>  #alerts', ...body]);
+    expect(String(edits[0]?.params.text).split('\n').slice(0, -2)).toEqual(['✅ <b>RESOLVED</b>  #alerts', ...body]);
     expect(bot.sends(HOME)).toHaveLength(2);
   });
 

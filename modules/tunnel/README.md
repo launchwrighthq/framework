@@ -342,6 +342,12 @@ command line is
 `node local-access.mjs --config <file> --listen <address>:<port> [--listen ...] [--log <file>]`,
 or `--config <file> --inetd` under launchd. A bad argument exits 2.
 
+The service can start before the network gives the machine its LAN address. The program then
+keeps its other listeners and tries that address again every 5 seconds (`LISTEN_RETRY_MS`),
+with the log line `local access: cannot listen on <address>:<port> yet (EADDRNOTAVAIL).` Each
+other listen error at the start, such as a held port, ends the program. Under launchd the
+program binds no socket, so this retry does not apply on macOS.
+
 The service per platform (`serviceParts`):
 
 | Platform | Service | Port 443 |

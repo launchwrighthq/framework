@@ -96,7 +96,7 @@ describe('startStatusApp of apps/status', () => {
     const states = Object.fromEntries(STATUS_KINDS.map((kind) => [kind, jobs.filter((j) => j.kind === kind).map((j) => j.state)]));
     expect(states).toEqual(Object.fromEntries(STATUS_KINDS.map((kind) => [kind, ['succeeded']])));
     const texts = bot.callsOf('sendMessage').flatMap((call) => (String(call.chat_id) === CHAT ? [String(call.text)] : []));
-    expect(texts.filter((t) => t.startsWith('📊'))).toHaveLength(1);
+    expect(texts.filter((t) => t.split('\n')[0]?.endsWith(' <b>Supplier status</b>'))).toHaveLength(1);
     expect(texts.filter((t) => t.includes('<b>webhook failing</b>'))).toHaveLength(1);
   });
 });

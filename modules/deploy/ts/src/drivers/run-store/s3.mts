@@ -1,4 +1,4 @@
-// The run store in a bucket, through a storage driver of the optional peer @launchwrighthq/storage.
+// The run store in a bucket, through a storage driver of @launchwrighthq/storage.
 import type { Readable } from 'node:stream';
 import { BaseDriver, LaunchwrightError, messageOf, optionalPeer, z } from '@launchwrighthq/kernel';
 import { type LockHolder, newestRuns, type RunRecord } from '../../services/run-record.mts';

@@ -461,7 +461,8 @@ export class DeployService {
 
   async plan(name: string | undefined, input: ReleaseInput, scope: TargetScope = {}): Promise<{ target: ResolvedTarget; plan: Plan; tenants: string[] }> {
     const target = await this.target(name, scope);
-    const plan = await target.driver.plan(await this.release(target, input, scope.earlier ?? []));
+    const planOpts = { ...(scope.env ? { env: scope.env } : {}), ...(scope.allowEmptyState === true ? { allowEmptyState: true } : {}) };
+    const plan = await target.driver.plan(await this.release(target, input, scope.earlier ?? []), planOpts);
     return { target, plan, tenants: await activeTenants(this.root, target.entry.env) };
   }
 
@@ -470,8 +471,9 @@ export class DeployService {
    * rollout runs, the autoscaler releases no member of the target's pools. `earlier` is the scope of `target()`.
    */
   async apply(name: string | undefined, input: ReleaseInput, opts: ApplyHooks & TargetScope = {}): Promise<{ plan: Plan; result: ApplyResult }> {
-    const { earlier, ...hooks } = opts;
-    const { target, plan } = await this.plan(name, input, earlier ? { earlier } : {});
+    const { earlier, env, allowEmptyState, ...hooks } = opts;
+    const scope = { ...(earlier ? { earlier } : {}), ...(env ? { env } : {}), ...(allowEmptyState === true ? { allowEmptyState } : {}) };
+    const { target, plan } = await this.plan(name, input, scope);
     const result = await this.held(target, () => target.driver.apply(plan, hooks));
     await recordRelease(this.root, target.name, plan.release, result, { now: this.clock.date(), file: this.cfg.file, ...(result.envDigest ? { envDigest: result.envDigest } : {}) });
     return { plan, result };
@@ -509,21 +511,26 @@ export class DeployService {
     }
   }
 
+  /** What the nodes of a target run, and its last applied release. `scope.env` reaches a target that keeps Terraform state. */
   async status(name?: string, scope: TargetScope = {}): Promise<{ target: string; nodes: NodeStatus[]; last: ReleaseRecord | undefined }> {
     const target = await this.target(name, scope);
-    const nodes = await target.driver.status();
+    const nodes = await target.driver.status(scope.env ? { env: scope.env } : {});
     const last = (await readReleases(this.root, target.name, this.cfg.file)).filter((r) => r.status === 'applied').at(-1);
     return { target: target.name, nodes, last };
   }
 
-  /** Deploys an earlier release from the release log: `to`, or the one before the current release. */
+  /**
+   * Deploys an earlier release from the release log: `to`, or the one before the current release.
+   * `env` reaches a target that keeps Terraform state. A rollback has no empty-primary pass.
+   */
   async rollback(name: string | undefined, to: string | undefined, opts: ApplyHooks & TargetScope = {}): Promise<{ record: ReleaseRecord; result: ApplyResult }> {
-    const { earlier, ...hooks } = opts;
+    const { earlier, env, onEvent } = opts;
+    const hooks: ApplyHooks = onEvent ? { onEvent } : {};
     const target = await this.target(name, earlier ? { earlier } : {});
     const record = rollbackTarget(await readReleases(this.root, target.name, this.cfg.file), to);
     const images = record.apps ? { apps: record.apps } : { image: record.image, digest: record.digest };
     const release = await this.release(target, { id: record.id, ...images, build: { version: record.version, commit: record.commit } }, earlier ?? []);
-    const result = await this.held(target, () => target.driver.rollback(release, hooks));
+    const result = await this.held(target, () => target.driver.rollback(release, hooks, env ? { env } : {}));
     await recordRelease(this.root, target.name, release, result, { rollback: true, now: this.clock.date(), file: this.cfg.file, ...(result.envDigest ? { envDigest: result.envDigest } : {}) });
     return { record, result };
   }

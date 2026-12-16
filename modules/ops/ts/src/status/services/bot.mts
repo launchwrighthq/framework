@@ -12,7 +12,7 @@ import type { StatusChatStore, StatusMuteStore } from './chats.mts';
 /** The name of the status bot: features select it by this name. */
 export const STATUS_BOT = 'status';
 export const NOT_OWNER = '⛔ Only an owner can run this command.';
-export const JOIN_HINT = '👋 <b>Status bot is here. Alerts are off.</b>\nAn owner turns them on with /alerts on';
+export const JOIN_HINT = '👋 <b>Status bot is here. Alerts are off.</b>\n\nAn owner turns them on with /alerts on';
 /** Every reply of the status bot is HTML with each value escaped. */
 export const REPLY_HTML = { parse_mode: 'HTML', link_preview_options: { is_disabled: true } } as const;
 /** The longest mute. */
@@ -84,7 +84,12 @@ async function mute(ctx: StatusBotCtx, args: string, deps: StatusBotDeps): Promi
   if (!pattern || ms === undefined || ms > MUTE_MAX_MS || rest.length > 0 || ctx.userId === undefined) return escapeHtml(MUTE_USAGE);
   const until = new Date(deps.clock.date().getTime() + ms);
   await deps.mutes.add(pattern, until, ctx.userId);
-  return `🔕 Muted <code>${escapeHtml(pattern)}</code> until ${escapeHtml(timeIn(until, deps.config.timezone))}.`;
+  return mutedReply(pattern, until, deps.config.timezone);
+}
+
+/** The reply to `/mute`. */
+export function mutedReply(pattern: string, until: Date, timezone: string): string {
+  return `🔕 <b>Muted</b> <code>${escapeHtml(pattern)}</code>\n\nUntil ${escapeHtml(timeIn(until, timezone))}.`;
 }
 
 async function unmute(_ctx: StatusBotCtx, args: string, deps: StatusBotDeps): Promise<string> {
@@ -95,10 +100,14 @@ async function unmute(_ctx: StatusBotCtx, args: string, deps: StatusBotDeps): Pr
 }
 
 async function listMutes(_ctx: StatusBotCtx, _args: string, deps: StatusBotDeps): Promise<string> {
-  const active = await deps.mutes.active(deps.clock.date());
+  return mutesReply(await deps.mutes.active(deps.clock.date()), deps.config.timezone);
+}
+
+/** The reply to `/mutes`: the head, an empty line, then one line per mute. */
+export function mutesReply(active: ReadonlyArray<{ pattern: string; until: Date; setBy: number }>, timezone: string): string {
   if (active.length === 0) return 'No mute is active.';
-  const line = (m: (typeof active)[number]): string => `<code>${escapeHtml(m.pattern)}</code> until ${escapeHtml(timeIn(m.until, deps.config.timezone))}, set by ${m.setBy}`;
-  return ['🔕 <b>Active mutes</b>', ...active.map(line)].join('\n');
+  const line = (m: (typeof active)[number]): string => `<code>${escapeHtml(m.pattern)}</code> until ${escapeHtml(timeIn(m.until, timezone))}, set by ${m.setBy}`;
+  return ['🔕 <b>Active mutes</b>', '', ...active.map(line)].join('\n');
 }
 
 async function board(ctx: StatusBotCtx, _args: string, deps: StatusBotDeps): Promise<undefined> {
@@ -119,8 +128,12 @@ async function errors(_ctx: StatusBotCtx, args: string, deps: StatusBotDeps): Pr
 }
 
 async function help(ctx: StatusBotCtx, _args: string, deps: StatusBotDeps): Promise<string> {
-  const owner = await ctx.allows(ownerRule(deps.config.owners));
-  const shown = Object.values(COMMANDS).filter((c) => owner || !c.owner);
+  return helpText((await ctx.allows(ownerRule(deps.config.owners))) ? 'owner' : 'anyone');
+}
+
+/** The reply to `/help`: the commands that an owner, or anyone, may run, by group. */
+export function helpText(owner: 'owner' | 'anyone'): string {
+  const shown = Object.values(COMMANDS).filter((c) => owner === 'owner' || !c.owner);
   const out = ['ℹ️ <b>Commands</b>'];
   for (const group of [...new Set(shown.map((c) => c.group))]) {
     out.push('', `<b>${group}</b>`, ...shown.filter((c) => c.group === group).map((c) => escapeHtml(`${c.usage}: ${c.does}`)));

@@ -139,18 +139,19 @@ The commands of the `lw` CLI, grouped by module.
 
 | Command | Summary |
 |---|---|
-| `lw deploy apply` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run\|runs |
-| `lw deploy apps` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run\|runs |
-| `lw deploy backup` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run\|runs |
-| `lw deploy cloudflare-ips` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run\|runs |
-| `lw deploy plan` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run\|runs |
-| `lw deploy rollback` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run\|runs |
-| `lw deploy run` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run\|runs |
-| `lw deploy runs` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run\|runs |
-| `lw deploy services` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run\|runs |
-| `lw deploy static` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run\|runs |
-| `lw deploy status` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run\|runs |
-| `lw deploy tenant` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run\|runs |
+| `lw deploy apply` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run\|runs\|state |
+| `lw deploy apps` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run\|runs\|state |
+| `lw deploy backup` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run\|runs\|state |
+| `lw deploy cloudflare-ips` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run\|runs\|state |
+| `lw deploy plan` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run\|runs\|state |
+| `lw deploy rollback` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run\|runs\|state |
+| `lw deploy run` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run\|runs\|state |
+| `lw deploy runs` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run\|runs\|state |
+| `lw deploy services` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run\|runs\|state |
+| `lw deploy state` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run\|runs\|state |
+| `lw deploy static` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run\|runs\|state |
+| `lw deploy status` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run\|runs\|state |
+| `lw deploy tenant` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run\|runs\|state |
 
 ## dev {#dev}
 

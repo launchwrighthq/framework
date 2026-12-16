@@ -36,8 +36,8 @@ sources:
   - cli/src/services/app-template.mts
   - cli/src/services/status-probe-files.mts
 synced:
-  commit: 2c7b3ab00
-  hash: sha256:56f692d4b883700a498573a8ef7fe982b00e11177ae6d8b9c9d206b22f5ed1b6
+  commit: 25b9ca1dc
+  hash: sha256:2a82851e29efe327cb4cc62a53d30cea0e075bc4562e5ffdf9252139d4fad51b
 ---
 
 # Status App
@@ -132,7 +132,7 @@ fault:
 
 The router stores each event as a row of `ops_status_event` with its routing and the Telegram
 message id per chat. A `resolved` event replies to the firing message of its key with how long the
-fault lasted. The firing message keeps its text under a resolved head line. When the resolve
+fault lasted. The firing message keeps its text under a resolved head. When the resolve
 arrives while the firing message is still in its send, the sender of the firing message sends the
 reply and the edit once Telegram gives the message id. So the alert never stays `CRITICAL` after a
 fast recovery, also with two replicas.
@@ -174,16 +174,17 @@ once.
 
 ### The Messages {#the-messages}
 
-Every message has one layout, in HTML with each value escaped:
+Every message has one layout, in HTML with each value escaped. It has three sections, one empty
+line apart: the head, the body and the footer. The severity emoji of the head is the only emoji.
 
-| Line | Text |
+| Part | Text |
 |---|---|
 | Head | The severity emoji (`🔴` critical, `🟠` warning, `🔵` info, `✅` resolved), the severity in bold capitals and the source hashtag. |
-| Title | The event title in bold. |
-| Facts | The body. A mail has a `From` line and its body in an expandable quote. |
-| Labels | One line, `🏷 key: value, key: value`, without the labels that the head or the title shows. |
-| Link | `🔗` and a name, never a bare URL. |
-| Mute key | The event key in `<code>`. A tap copies it for `/mute`. |
+| Title | The event title in bold, under the head. A mail adds its `From` line. |
+| Body | The facts. A mail body goes in an expandable quote. |
+| Labels | In the footer: one `key: value` line per label, at most 8, without the labels that the head or the title shows. |
+| Link | In the footer: a name, never a bare URL. |
+| Mute key | In the footer: `Mute key:` and the event key in `<code>`. A tap copies it for `/mute`. |
 
 The hashtags are `#billing` (probes), `#uptime`, `#alerts` (Alertmanager), `#mail`, `#app`, and
 `#<name>` of a project source. A tap on a hashtag filters the chat. An uptime alert reads:
@@ -191,22 +192,26 @@ The hashtags are `#billing` (probes), `#uptime`, `#alerts` (Alertmanager), `#mai
 ```html
 🔴 <b>CRITICAL</b>  #uptime
 <b>api-production is down</b>
+
 Worker: status 502, expected 200
 Status app: status 502, expected 200
-🏷 env: production, service: api
-🔗 <a href="https://api.example.com/health">api.example.com/health</a>
-<code>uptime.api-production</code>
+
+env: production
+service: api
+<a href="https://api.example.com/health">api.example.com/health</a>
+Mute key: <code>uptime.api-production</code>
 ```
 
 When the target is up again, the router replies with `✅ <b>RESOLVED</b>  #uptime`, the title
-`api-production is up` and the line `Down for 6 min, 14:41 to 14:47 UTC`. The alert keeps its
-text. Its head line becomes `✅ <s>CRITICAL</s> <b>RESOLVED</b>  #uptime`, and a last line says
-`✅ Resolved 14:47 UTC, after 6 min`.
+`api-production is up` and the line `Down for 6 min, 14:41 to 14:47 UTC.`. The alert keeps its
+text. Its head becomes `✅ <b>RESOLVED</b>  #uptime`, and a last section says
+`Was critical, resolved 14:47 UTC after 6 min.` in italics.
 
 A message over 4096 characters loses fact lines, with the line `... N more lines`, and keeps the
 mute key. When one run gives more than 10 events for one chat, the first 10 go out alone. The
-rest go in one message that opens with `📦 N more events` and gives each event in one line: the
-emoji, the hashtag and the title. An event that reaches no chat is undone and throws
+rest go in one message that opens with the emoji of its worst event and `N more events`. Then
+it has one section per severity: a bold heading, and one line per event with the hashtag and the
+title. An event that reaches no chat is undone and throws
 `ops.status.deliver`, so a queue retry sends it again.
 
 ## Chats and Commands {#chats-and-commands}
@@ -234,8 +239,8 @@ An owner is a Telegram user id of `opsStatus.owners`, which `STATUS_OWNERS` sets
 anyone else gets the reply "⛔ Only an owner can run this command." and changes nothing. With no
 owners, nobody runs an owner command. A command answers in the chat where it ran.
 
-The replies use the emoji of the messages. `/alerts on` answers `🔔 Alerts on for this chat`
-with the level, the sources and the quiet hours. `/alerts off` and a mute answer with `🔕`, and a
+A reply has one emoji in its head, and an empty line under the head. `/alerts on` answers
+`🔔 Alerts on for this chat` with the level, the sources and the quiet hours. `/alerts off` and a mute answer with `🔕`, and a
 quiet-hours change with `🌙`. `/help` groups the commands under `Alerts`, `Mutes` and `Status`.
 
 `/mute probe.vast/* 1h` holds back every event of the `vast` probes for one hour. `/errors` reads
@@ -249,25 +254,33 @@ replica, set `transport: 'webhook'`, serve the telegram webhook route in the sta
 ## Supplier Probes {#supplier-probes}
 
 The board is one message in the home chat, edited on each run of `opsStatus.cron` (default every
-5 minutes). It opens with `📊` and the title, then a line of counts such as `🔴 1 failing, 🟠 1
-low, 🟢 3 ok`. Then it shows one line per probe, failing first, then low, then ok, then waiting:
-the emoji, the name in bold when the probe needs attention, and the reading. A probe with no
-reading yet shows `⚪`. The last line gives the update time and the age of the readings:
+5 minutes). It opens with the emoji of its worst state and the bold title, then a plain line of
+counts such as `1 failing, 1 low, 3 ok`. Then it has one section per state, failing first, then
+low balance, warning, info, ok, and not read yet: a bold heading, then one `name: reading` line
+per probe. The last line gives the update time and the age of the readings, in italics:
 
 ```html
-📊 <b>Supplier status</b>
-🔴 1 failing, 🟠 1 low, 🟢 2 ok
+🔴 <b>Supplier status</b>
+1 failing, 1 low, 2 ok
 
-🔴 <b>gemini</b>  billing off on the project
-🟠 <b>vast</b>  18.20 USD, floor 25 USD
-🟢 runpod  412.80 USD
-🟢 cloudflare  token active
-🌐 Uptime: 3 up, 0 down
+<b>Failing</b>
+gemini: billing off on the project
+
+<b>Low balance</b>
+vast: 18.20 USD, floor 25 USD
+
+<b>OK</b>
+runpod: 412.80 USD
+cloudflare: token active
+
+<b>Uptime</b>
+3 up, 0 down
+
 <i>Updated 14:30 UTC, readings 2 to 14 min old</i>
 ```
 
-The uptime line shows when the app has uptime targets. It counts the targets of the Worker
-batches of the last 24 hours, and names each down target in bold.
+The `Uptime` section shows when the app has uptime targets. It counts the targets of the Worker
+batches of the last 24 hours, and names the down targets on a `Down:` line.
 
 Each change of level of a probe gives one event.
 
@@ -388,7 +401,7 @@ The watch goes both ways. No batch for 5 minutes (`opsStatus.uptime.silentMs`) r
 `critical` event `uptime.edge.silent`. The Worker checks `GET /health` of the status app, and after
 3 failed minutes in a row it posts one message straight to the home chat. It posts one recovery
 message when the app answers again. Both messages use the layout of the status app, with the head
-lines `🚨 CRITICAL #statusapp` and `✅ RESOLVED #statusapp`. Their last line says that the edge
+lines `🔴 CRITICAL #statusapp` and `✅ RESOLVED #statusapp`. Their last line says that the edge
 Worker sent them.
 
 ### Deploying the Worker {#deploying-the-worker}
@@ -421,7 +434,7 @@ Routing Rules Edit. The Worker turns each mail into text, keeps each link, and p
 status app. The mail rules then set its severity.
 
 When the status app does not answer, the Worker posts the mail straight to the home chat with the
-head line `🚨 WARNING #mail`, the subject in bold, the sender and the text in an expandable quote. When Telegram fails too, the Worker rejects the mail, and the sender gets a bounce.
+head line `🟠 WARNING #mail`, the subject in bold, the sender and the text in an expandable quote. When Telegram fails too, the Worker rejects the mail, and the sender gets a bounce.
 
 A mailbox that cannot route to the Worker uses a pull. Set the `jmap` inbox driver, for a Fastmail
 mailbox for example:

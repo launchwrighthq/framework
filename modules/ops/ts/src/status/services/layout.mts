@@ -1,12 +1,12 @@
-// The parts that every Telegram message of the status app and of its Worker shares: the head line
-// with the severity emoji and the source hashtag, the label line, the named link and the times.
+// The parts that every Telegram message of the status app and of its Worker shares. A message has
+// sections apart by one empty line: the head (the severity emoji, the hashtag and the bold title),
+// the body, and the footer (the labels, the named link and the mute key). The severity emoji is the
+// only emoji of a message.
 import { escapeHtml } from '@launchwrighthq/kernel';
 import type { Severity, StatusEvent } from './event.mts';
 
 export const SEVERITY_EMOJI: Readonly<Record<Severity, string>> = { critical: '🔴', warning: '🟠', info: '🔵' };
 export const RESOLVED_EMOJI = '✅';
-/** The emoji of a message that the edge Worker sends itself. */
-export const EDGE_EMOJI = '🚨';
 
 /** The hashtag of each built-in source. A project source is its own name. */
 const SOURCE_TAGS: Readonly<Record<string, string>> = { probe: 'billing', uptime: 'uptime', alertmanager: 'alerts', mail: 'mail', app: 'app' };
@@ -43,14 +43,17 @@ export function titleLine(title: string): string {
   return `<b>${escapeHtml(clip(title, 200))}</b>`;
 }
 
-/** `🏷 key: value, key: value` in key order, without the labels that the message shows already. */
-export function labelLine(event: Pick<StatusEvent, 'source' | 'labels'>): string | undefined {
+/** The most label lines of one message. */
+const LABEL_LINES = 8;
+
+/** One `key: value` line per label in key order, without the labels that the message shows already. */
+export function labelLines(event: Pick<StatusEvent, 'source' | 'labels'>): string[] {
   const hidden = (k: string): boolean => HIDDEN_LABELS.has(k) || (event.source === 'mail' && HIDDEN_MAIL_LABELS.has(k));
   const shown = Object.entries(event.labels ?? {})
     .filter(([k]) => !hidden(k))
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-  if (shown.length === 0) return undefined;
-  return `🏷 ${escapeHtml(clip(shown.map(([k, v]) => `${k}: ${v}`).join(', '), LINE_CAP))}`;
+  const lines = shown.slice(0, LABEL_LINES).map(([k, v]) => escapeHtml(clip(`${k}: ${v}`, LINE_CAP)));
+  return shown.length > LABEL_LINES ? [...lines, `and ${shown.length - LABEL_LINES} more labels`] : lines;
 }
 
 /** The text of a link: the host and path of an uptime target, a fixed name for the others. */
@@ -61,17 +64,25 @@ export function linkName(source: string, url: URL): string {
   return url.pathname.includes('/vmalert/') ? 'Open in vmalert' : 'Open the alert rule';
 }
 
-/** `🔗` and the named link. An http(s) URL only, never shown bare. */
+/** The named link. An http(s) URL only, never shown bare. */
 export function linkLine(source: string, link: string | undefined): string | undefined {
   if (link === undefined || link.length > LINK_CAP || !URL.canParse(link)) return undefined;
   const url = new URL(link);
   if (url.protocol !== 'https:' && url.protocol !== 'http:') return undefined;
-  return `🔗 <a href="${escapeHtml(link)}">${escapeHtml(clip(linkName(source, url), 200))}</a>`;
+  return `<a href="${escapeHtml(link)}">${escapeHtml(clip(linkName(source, url), 200))}</a>`;
 }
 
 /** The mute key in `<code>`, so a tap copies it for `/mute`. */
 export function keyLine(key: string): string {
-  return `<code>${escapeHtml(key)}</code>`;
+  return `Mute key: <code>${escapeHtml(key)}</code>`;
+}
+
+/** The sections of a message, one empty line apart. An empty section is left out. */
+export function sections(...parts: ReadonlyArray<readonly string[]>): string {
+  return parts
+    .filter((p) => p.length > 0)
+    .map((p) => p.join('\n'))
+    .join('\n\n');
 }
 
 /** `under 1 min`, `6 min`, `2 h 5 min`, or `3 d 4 h`. */

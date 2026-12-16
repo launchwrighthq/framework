@@ -1,0 +1,8 @@
+{
+  "settings": { "bucket": "acme-tfstate", "region": "eu-central-1", "lock": "dynamodb", "accessKeyEnv": "STATE_AWS_ACCESS_KEY_ID", "secretKeyEnv": "STATE_AWS_SECRET_ACCESS_KEY" },
+  "block": {
+    "kind": "backend",
+    "type": "s3",
+    "settings": { "bucket": "acme-tfstate", "key": "acme/production/app.tfstate", "region": "eu-central-1", "encrypt": true, "dynamodb_table": "acme-tflock" }
+  }
+}

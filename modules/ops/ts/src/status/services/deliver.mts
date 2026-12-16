@@ -1,7 +1,7 @@
 // The Telegram text of status events: one message per event, the resolved edit and reply, the cut
 // at the Telegram limit and the fold of a burst into one message.
 import type { StatusEvent } from './event.mts';
-import { clip, clockText, durationText, emojiOf, hashtag, headLine, keyLine, LINE_CAP, labelLine, linkLine, RESOLVED_EMOJI, spanText, titleLine } from './layout.mts';
+import { clip, clockText, durationText, emojiOf, hashtag, headLine, keyLine, LINE_CAP, labelLines, linkLine, RESOLVED_EMOJI, SEVERITY_EMOJI, sections, spanText, titleLine } from './layout.mts';
 import { TELEGRAM_TEXT_LIMIT } from './message.mts';
 import { escapeHtml } from './telegram.mts';
 
@@ -47,33 +47,34 @@ function fitFacts(lines: string[], budget: number, quote: boolean): string[] {
   return wrap([...kept, `... ${lines.length - kept.length} more lines`]);
 }
 
-/** Joins the parts and fits the facts between the top and the tail, so the mute key always stays. */
-function compose(top: string[], facts: string[], tail: string[], quote: boolean): string {
-  const frame = [...top, ...tail].join('\n').length;
-  return cutMessage([...top, ...fitFacts(facts, TELEGRAM_TEXT_LIMIT - frame, quote), ...tail].join('\n'));
+/** Joins the sections and fits the facts between the head and the footer, so the mute key always stays. */
+function compose(head: string[], facts: string[], tail: ReadonlyArray<readonly string[]>, quote: boolean): string {
+  const frame = sections(head, ...tail).length + 2;
+  return cutMessage(sections(head, fitFacts(facts, TELEGRAM_TEXT_LIMIT - frame, quote), ...tail));
 }
 
 /**
- * One event as Telegram HTML: the head line with the severity emoji and the source hashtag, the
- * bold title, the facts, the labels, the named link and the mute key. With `resolved`, the head
- * strikes the severity through and a last line says when the fault resolved. Every value is
- * escaped, and the text stays within the Telegram limit.
+ * One event as Telegram HTML in three sections: the head (the severity emoji, the hashtag and the
+ * bold title), the facts, and the footer (one line per label, the named link and the mute key).
+ * With `resolved`, the head says RESOLVED and a last section says what the severity was and when
+ * the fault resolved. Every value is escaped, and the text stays within the Telegram limit.
  */
 export function formatEvent(event: StatusEvent, resolved?: ResolvedSpan): string {
-  const head = resolved === undefined ? eventHead(event) : `${RESOLVED_EMOJI} <s>${event.severity.toUpperCase()}</s> <b>RESOLVED</b>  ${hashtag(event.source)}`;
   const mail = event.source === 'mail';
   const from = mail ? event.labels?.from : undefined;
-  const top = [head, titleLine(event.title), ...(from === undefined ? [] : [`From ${escapeHtml(clip(from, LINE_CAP))}`])];
+  const mark = resolved === undefined ? eventHead(event) : headLine(RESOLVED_EMOJI, 'RESOLVED', event.source);
+  const head = [mark, titleLine(event.title), ...(from === undefined ? [] : [`From ${escapeHtml(clip(from, LINE_CAP))}`])];
   const facts = event.body === undefined || event.body.trim() === '' ? [] : factLines(event.body);
-  const tail = [labelLine(event), linkLine(event.source, event.link), keyLine(event.key)].filter((l): l is string => l !== undefined);
-  if (resolved !== undefined) tail.push(`<i>${RESOLVED_EMOJI} Resolved ${clockText(resolved.at)} UTC, after ${durationText(resolved.at.getTime() - resolved.since.getTime())}</i>`);
-  return compose(top, facts, tail, mail);
+  const footer = [...labelLines(event), linkLine(event.source, event.link), keyLine(event.key)].filter((l): l is string => l !== undefined);
+  const lasted = resolved === undefined ? '' : durationText(resolved.at.getTime() - resolved.since.getTime());
+  const end = resolved === undefined ? [] : [`<i>Was ${event.severity}, resolved ${clockText(resolved.at)} UTC after ${lasted}.</i>`];
+  return compose(head, facts, [footer, end], mail);
 }
 
-/** The reply to a resolved alert: the head line, the title of the recovery, and how long the fault lasted. */
+/** The reply to a resolved alert: the head with the title of the recovery, then how long the fault lasted. */
 export function resolvedReply(event: StatusEvent, span: ResolvedSpan): string {
-  const lasted = `Down for ${durationText(span.at.getTime() - span.since.getTime())}, ${spanText(span.since, span.at)}`;
-  return cutMessage([headLine(RESOLVED_EMOJI, 'RESOLVED', event.source), titleLine(event.title), lasted].join('\n'));
+  const lasted = `Down for ${durationText(span.at.getTime() - span.since.getTime())}, ${spanText(span.since, span.at)}.`;
+  return cutMessage(sections([headLine(RESOLVED_EMOJI, 'RESOLVED', event.source), titleLine(event.title)], [lasted]));
 }
 
 /**
@@ -89,14 +90,25 @@ export function cutMessage(text: string, limit = TELEGRAM_TEXT_LIMIT): string {
   return cut(kept);
 }
 
-/** One line of a fold message: the emoji, the hashtag and the title. */
+/** The groups of a fold message, the most severe first. */
+const FOLD_ORDER = ['CRITICAL', 'WARNING', 'INFO', 'RESOLVED'] as const;
+const FOLD_EMOJI: Readonly<Record<(typeof FOLD_ORDER)[number], string>> = {
+  CRITICAL: SEVERITY_EMOJI.critical,
+  WARNING: SEVERITY_EMOJI.warning,
+  INFO: SEVERITY_EMOJI.info,
+  RESOLVED: RESOLVED_EMOJI,
+};
+
+/** One line of a fold message: the hashtag and the title. */
 function foldLine(event: StatusEvent): string {
-  return `${emojiOf(event)} ${hashtag(event.source)} ${escapeHtml(clip(event.title, 200))}`;
+  return `${hashtag(event.source)} ${escapeHtml(clip(event.title, 200))}`;
 }
 
-/** One message with one line per event, under the head `📦 N more events`. */
+/** One message for the events past `FOLD_AFTER`: the head `N more events` with the worst emoji, then one group per severity. */
 export function foldMessage(events: readonly StatusEvent[]): string {
-  return cutMessage([`📦 <b>${events.length} more events</b>`, ...events.map(foldLine)].join('\n'));
+  const groups = FOLD_ORDER.map((mark) => ({ mark, lines: events.filter((e) => markOf(e) === mark).map(foldLine) })).filter((g) => g.lines.length > 0);
+  const emoji = groups[0] === undefined ? RESOLVED_EMOJI : FOLD_EMOJI[groups[0].mark];
+  return cutMessage(sections([`${emoji} <b>${events.length} more events</b>`], ...groups.map((g) => [`<b>${g.mark}</b>`, ...g.lines])));
 }
 
 /** One message to send to a chat: its HTML and the items it carries. */

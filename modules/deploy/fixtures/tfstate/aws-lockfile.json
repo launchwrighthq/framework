@@ -1,0 +1,8 @@
+{
+  "settings": { "bucket": "acme-tfstate", "region": "eu-central-1" },
+  "block": {
+    "kind": "backend",
+    "type": "s3",
+    "settings": { "bucket": "acme-tfstate", "key": "acme/production/app.tfstate", "region": "eu-central-1", "encrypt": true, "use_lockfile": true }
+  }
+}

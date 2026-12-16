@@ -111,8 +111,8 @@ describe('the status Worker cron', () => {
       [CHAT, 'HTML'],
     ]);
     expect(sent.map((m) => m.text)).toEqual([
-      '🚨 <b>CRITICAL</b>  #statusapp\n<b>The status app is down</b>\nNo answer from status.example.test on GET /health for 3 min\n<i>Sent by the edge Worker.</i>',
-      '✅ <b>RESOLVED</b>  #statusapp\n<b>The status app is up</b>\nstatus.example.test answers GET /health again, down for 5 min\n<i>Sent by the edge Worker.</i>',
+      '🔴 <b>CRITICAL</b>  #statusapp\n<b>The status app is down</b>\n\nNo answer from status.example.test on GET /health for 3 min.\n\n<i>Sent by the edge Worker.</i>',
+      '✅ <b>RESOLVED</b>  #statusapp\n<b>The status app is up</b>\n\nstatus.example.test answers GET /health again. It was down for 5 min.\n\n<i>Sent by the edge Worker.</i>',
     ]);
     expect(sent.map((m) => m.text).join('\n')).not.toContain(TOKEN);
     // A run start, the alert and the recovery: the failed minutes between them write nothing.
@@ -190,15 +190,16 @@ describe('the status Worker email handler', () => {
     const sent = t.net.sent();
     expect(sent.map((m) => m.chat_id)).toEqual([CHAT]);
     expect(sent[0]?.parse_mode).toBe('HTML');
-    expect(sent[0]?.text.split('\n').slice(0, 4)).toEqual([
-      '🚨 <b>WARNING</b>  #mail',
+    expect(sent[0]?.text.split('\n').slice(0, 5)).toEqual([
+      '🟠 <b>WARNING</b>  #mail',
       '<b>[FIRING:1] EndpointDown api-prod (critical) état</b>',
       'From alertmanager@monitor.example.test',
+      '',
       '<blockquote expandable>[FIRING:1] EndpointDown',
     ]);
     expect(sent[0]?.text).toContain('Summary: api-prod does not answer &amp; returns 502 for 5 minutes');
     expect(sent[0]?.text).toContain('Source (https://vmalert.example.test/vmalert/alert?group_id=7&amp;alert_id=42)');
-    expect(sent[0]?.text.split('\n').slice(-2)).toEqual(['Sent by Alertmanager</blockquote>', '<i>Sent by the edge Worker: the status app did not take this mail.</i>']);
+    expect(sent[0]?.text.split('\n').slice(-3)).toEqual(['Sent by Alertmanager</blockquote>', '', '<i>Sent by the edge Worker: the status app did not take this mail.</i>']);
     expect(rejects).toEqual([]);
   });
 
