@@ -50,12 +50,13 @@ describe('StatusUptime', () => {
     expect(rig.bot.sends(HOME)).toHaveLength(0);
     expect(await minute(false)).toEqual(['uptime.api firing critical']);
     const lines = String(rig.bot.sends(HOME)[0]?.params.text).split('\n');
-    expect([...lines.slice(0, 3), ...lines.slice(-2)]).toEqual([
+    expect([...lines.slice(0, 4), ...lines.slice(-2)]).toEqual([
       '🔴 <b>CRITICAL</b>  #uptime',
       '<b>api is down</b>',
+      '',
       'Worker: status 503, expected 200',
-      '🔗 <a href="https://api.example.test/health">api.example.test/health</a>',
-      '<code>uptime.api</code>',
+      '<a href="https://api.example.test/health">api.example.test/health</a>',
+      'Mute key: <code>uptime.api</code>',
     ]);
     expect(await minute(false)).toEqual([]);
     expect(app.calls).toBe(3);

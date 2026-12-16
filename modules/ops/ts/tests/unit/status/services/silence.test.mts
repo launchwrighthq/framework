@@ -38,7 +38,7 @@ describe('SilenceWatch', () => {
     expect(await checkFor(5)).toEqual([]);
     expect(await checkFor(1)).toEqual(['uptime.edge.silent']);
     expect(await checkFor(3)).toEqual([]);
-    expect(rig.bot.sends(HOME).map((c) => String(c.params.text).split('\n').slice(0, 3))).toEqual([['🔴 <b>CRITICAL</b>  #uptime', '<b>The status Worker sent no uptime batch</b>', 'Nothing came for 5 minutes.']]);
+    expect(rig.bot.sends(HOME).map((c) => String(c.params.text).split('\n').slice(0, 4))).toEqual([['🔴 <b>CRITICAL</b>  #uptime', '<b>The status Worker sent no uptime batch</b>', '', 'Nothing came for 5 minutes.']]);
   });
 
   it('starts the clock at the first check when no batch ever came', async () => {

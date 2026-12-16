@@ -13,16 +13,19 @@ const uptimeDown = event({
 const UPTIME_LINES = [
   '🔴 <b>CRITICAL</b>  #uptime',
   '<b>api-prod is down</b>',
+  '',
   'Worker: 502, expected 200',
   'Status app: 502, expected 200',
-  '🏷 env: production, service: api',
-  '🔗 <a href="https://api.example.com/health">api.example.com/health</a>',
-  '<code>uptime.api-prod</code>',
+  '',
+  'env: production',
+  'service: api',
+  '<a href="https://api.example.com/health">api.example.com/health</a>',
+  'Mute key: <code>uptime.api-prod</code>',
 ];
 const SPAN = { since: new Date('2026-12-15T14:41:00Z'), at: new Date('2026-12-15T14:47:30Z') };
 
 describe('formatEvent', () => {
-  it('lays out an uptime alert: head, bold title, facts, labels, named link and mute key', () => {
+  it('lays out an uptime alert in sections: head and bold title, facts, then labels, named link and mute key', () => {
     expect(formatEvent(uptimeDown).split('\n')).toEqual(UPTIME_LINES);
   });
 
@@ -36,18 +39,24 @@ describe('formatEvent', () => {
     expect(head({ state: 'resolved' })).toBe('✅ <b>RESOLVED</b>  #uptime');
   });
 
-  it('leaves out the labels that the head or the title shows, and the line when none is left', () => {
+  it('gives one line per label and leaves out the labels that the head or the title shows', () => {
     const labels = { alertname: 'HighErrorLogRate', alertgroup: 'logs', severity: 'critical', target: 'api', service: 'api', env: 'production' };
-    const html = formatEvent(event({ source: 'alertmanager', labels }));
-    expect(html.split('\n').filter((l) => l.startsWith('🏷'))).toEqual(['🏷 env: production, service: api']);
-    expect(formatEvent(event({ source: 'probe', labels: { probe: 'vast/gpu' } }))).not.toContain('🏷');
+    const footer = (over: Partial<StatusEvent>): string | undefined => formatEvent(event(over)).split('\n\n').at(-1);
+    expect(footer({ source: 'alertmanager', labels })).toBe('env: production\nservice: api\nMute key: <code>uptime.api</code>');
+    expect(footer({ source: 'probe', labels: { probe: 'vast/gpu' } })).toBe('Mute key: <code>uptime.api</code>');
+  });
+
+  it('shows eight label lines at most and counts the rest', () => {
+    const labels = Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`k${String(i).padStart(2, '0')}`, `v${i}`]));
+    const footer = formatEvent(event({ labels })).split('\n\n').at(-1)?.split('\n');
+    expect(footer).toEqual([...Array.from({ length: 8 }, (_, i) => `k0${i}: v${i}`), 'and 3 more labels', 'Mute key: <code>uptime.api</code>']);
   });
 
   it('names an Alertmanager link and never shows a bare URL', () => {
-    const link = (url: string): string | undefined => formatEvent(event({ source: 'alertmanager', link: url })).split('\n').find((l) => l.startsWith('🔗'));
-    expect(link('https://mon.example.com/vmalert/alert?group_id=7&alert_id=42')).toBe('🔗 <a href="https://mon.example.com/vmalert/alert?group_id=7&amp;alert_id=42">Open in vmalert</a>');
-    expect(link('https://logs.example.com/select/vmui/?query=error')).toBe('🔗 <a href="https://logs.example.com/select/vmui/?query=error">Open the log query</a>');
-    expect(link('https://prom.example.com/graph?g0.expr=up')).toBe('🔗 <a href="https://prom.example.com/graph?g0.expr=up">Open the alert rule</a>');
+    const link = (url: string): string | undefined => formatEvent(event({ source: 'alertmanager', link: url })).split('\n').find((l) => l.startsWith('<a '));
+    expect(link('https://mon.example.com/vmalert/alert?group_id=7&alert_id=42')).toBe('<a href="https://mon.example.com/vmalert/alert?group_id=7&amp;alert_id=42">Open in vmalert</a>');
+    expect(link('https://logs.example.com/select/vmui/?query=error')).toBe('<a href="https://logs.example.com/select/vmui/?query=error">Open the log query</a>');
+    expect(link('https://prom.example.com/graph?g0.expr=up')).toBe('<a href="https://prom.example.com/graph?g0.expr=up">Open the alert rule</a>');
     expect(formatEvent(event({ source: 'app', link: 'https://grafana.example.com/d/1' }))).toContain('>Open link</a>');
   });
 
@@ -57,9 +66,11 @@ describe('formatEvent', () => {
       '🟠 <b>WARNING</b>  #mail',
       '<b>Payment failed</b>',
       'From billing@vast.ai',
+      '',
       '<blockquote expandable>Your card was declined.',
       'Add credit.</blockquote>',
-      '<code>mail.vast.ai.payment-failed</code>',
+      '',
+      'Mute key: <code>mail.vast.ai.payment-failed</code>',
     ]);
   });
 
@@ -68,18 +79,21 @@ describe('formatEvent', () => {
     expect(html.split('\n')).toEqual([
       '🔴 <b>CRITICAL</b>  #uptime',
       '<b>&lt;b&gt;api&lt;/b&gt; &amp; co</b>',
+      '',
       '&lt;script&gt;',
-      '🏷 a&amp;b: &quot;x&quot;',
-      '🔗 <a href="https://x.example.com/?a=1&amp;b=&lt;2&gt;">x.example.com</a>',
-      '<code>k&lt;1&gt;</code>',
+      '',
+      'a&amp;b: &quot;x&quot;',
+      '<a href="https://x.example.com/?a=1&amp;b=&lt;2&gt;">x.example.com</a>',
+      'Mute key: <code>k&lt;1&gt;</code>',
     ]);
   });
 
-  it('keeps the alert text in the resolved edit, strikes the severity and adds when it resolved', () => {
+  it('keeps the alert text in the resolved edit under a resolved head and adds the severity and when it resolved', () => {
     expect(formatEvent(uptimeDown, SPAN).split('\n')).toEqual([
-      '✅ <s>CRITICAL</s> <b>RESOLVED</b>  #uptime',
+      '✅ <b>RESOLVED</b>  #uptime',
       ...UPTIME_LINES.slice(1),
-      '<i>✅ Resolved 14:47 UTC, after 6 min</i>',
+      '',
+      '<i>Was critical, resolved 14:47 UTC after 6 min.</i>',
     ]);
   });
 
@@ -87,14 +101,14 @@ describe('formatEvent', () => {
     const body = Array.from({ length: 200 }, (_, i) => `line ${i} ${'&'.repeat(40)}`).join('\n');
     const lines = formatEvent(event({ body })).split('\n');
     expect(lines.join('\n').length).toBeLessThanOrEqual(TELEGRAM_TEXT_LIMIT);
-    expect(lines.at(-2)).toMatch(/^\.\.\. \d+ more lines$/);
-    expect(lines.at(-1)).toBe('<code>uptime.api</code>');
+    expect(lines.at(-3)).toMatch(/^\.\.\. \d+ more lines$/);
+    expect(lines.slice(-2)).toEqual(['', 'Mute key: <code>uptime.api</code>']);
   });
 
   it('closes the quote of a long mail body that it cuts', () => {
     const html = formatEvent(event({ source: 'mail', body: Array.from({ length: 300 }, () => '<'.repeat(60)).join('\n') }));
     expect(html.length).toBeLessThanOrEqual(TELEGRAM_TEXT_LIMIT);
-    expect(html).toMatch(/\n\.\.\. \d+ more lines<\/blockquote>\n<code>uptime\.api<\/code>$/);
+    expect(html).toMatch(/\n\.\.\. \d+ more lines<\/blockquote>\n\nMute key: <code>uptime\.api<\/code>$/);
   });
 });
 
@@ -103,13 +117,14 @@ describe('resolvedReply', () => {
     expect(resolvedReply(event({ state: 'resolved', title: 'api-prod is up' }), SPAN).split('\n')).toEqual([
       '✅ <b>RESOLVED</b>  #uptime',
       '<b>api-prod is up</b>',
-      'Down for 6 min, 14:41 to 14:47 UTC',
+      '',
+      'Down for 6 min, 14:41 to 14:47 UTC.',
     ]);
   });
 
   it('names the dates of a fault that crosses a UTC day', () => {
     const span = { since: new Date('2026-12-14T23:50:00Z'), at: new Date('2026-12-15T02:05:00Z') };
-    expect(resolvedReply(event({ state: 'resolved' }), span)).toContain('Down for 2 h 15 min, 2026-12-14 23:50 to 2026-12-15 02:05 UTC');
+    expect(resolvedReply(event({ state: 'resolved' }), span)).toContain('Down for 2 h 15 min, 2026-12-14 23:50 to 2026-12-15 02:05 UTC.');
   });
 });
 
@@ -125,9 +140,9 @@ describe('cutMessage', () => {
 });
 
 describe('foldMessage', () => {
-  it('opens with the count and gives one line per event: emoji, hashtag and title', () => {
-    const html = foldMessage([event({ title: 'worker-eu is down' }), event({ source: 'probe', severity: 'warning', title: 'fal: balance <low>' })]);
-    expect(html.split('\n')).toEqual(['📦 <b>2 more events</b>', '🔴 #uptime worker-eu is down', '🟠 #billing fal: balance &lt;low&gt;']);
+  it('opens with the count under the worst emoji and groups the events by severity, one hashtag and title line each', () => {
+    const html = foldMessage([event({ source: 'probe', severity: 'warning', title: 'fal: balance <low>' }), event({ title: 'worker-eu is down' })]);
+    expect(html.split('\n')).toEqual(['🔴 <b>2 more events</b>', '', '<b>CRITICAL</b>', '#uptime worker-eu is down', '', '<b>WARNING</b>', '#billing fal: balance &lt;low&gt;']);
   });
 });
 
