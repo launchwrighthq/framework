@@ -1,5 +1,5 @@
 import { stat, utimes, writeFile } from 'node:fs/promises';
-import { connect, type Socket } from 'node:net';
+import { connect, createServer, type Server, type Socket } from 'node:net';
 import { join } from 'node:path';
 import { tmpDir } from '@launchwrighthq/kernel/testing';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -13,6 +13,7 @@ import {
   configReader,
   createLocalAccess,
   findInstance,
+  LISTEN_RETRY_MS,
   parseArgs,
   parseLanEntry,
   type ProgramConfig,
@@ -267,6 +268,78 @@ describe('createLocalAccess listen', () => {
     const second = await open();
     await new Promise((resolve) => second.once('close', resolve));
     expect({ first: first.destroyed, second: second.destroyed }).toEqual({ first: false, second: true });
+  });
+
+  /** Local access where the bind of each address in `failing` ends with its error code. `retries` holds the waiting retries. */
+  function makeListener(failing: Map<string, string>): { access: ReturnType<typeof createLocalAccess>; logs: string[]; retries: Array<{ run: () => void; ms: number }>; nextLog: () => Promise<string> } {
+    const logs: string[] = [];
+    const retries: Array<{ run: () => void; ms: number }> = [];
+    let logged: (line: string) => void = () => undefined;
+    const access = createLocalAccess(() => ({ tailscale: 'tailscale', certDir: '/certs', certMaxAgeHours: 12, instances: [SHOP] }), {
+      run: async () => '',
+      now: () => 0,
+      log(line) {
+        logs.push(line);
+        logged(line);
+      },
+      platform: 'linux',
+      later(run, ms) {
+        const retry = { run, ms };
+        retries.push(retry);
+        return () => void retries.splice(retries.indexOf(retry), 1);
+      },
+      createServer(accept) {
+        const server = createServer(accept);
+        const listen = server.listen.bind(server) as (port: number, address: string, done: () => void) => Server;
+        server.listen = ((port: number, address: string, done: () => void) => {
+          const code = failing.get(address);
+          if (code === undefined) return listen(port, '127.0.0.1', done);
+          queueMicrotask(() => server.emit('error', Object.assign(new Error(`listen ${code}`), { code })));
+          return server;
+        }) as Server['listen'];
+        return server;
+      },
+    });
+    closers.push(() => access.close());
+    return { access, logs, retries, nextLog: () => new Promise((resolve) => (logged = resolve)) };
+  }
+
+  it('keeps the other listeners and tries an address again that the machine does not hold yet', async () => {
+    const failing = new Map([['192.0.2.10', 'EADDRNOTAVAIL']]);
+    const { access, logs, retries, nextLog } = makeListener(failing);
+    const bound = await access.listen([{ address: '192.0.2.10', port: 0 }, { address: '127.0.0.1', port: 0 }]);
+    expect(bound.map((b) => b.address)).toEqual(['127.0.0.1']);
+    expect(logs[0]).toBe('local access: cannot listen on 192.0.2.10:0 yet (EADDRNOTAVAIL). It tries again every 5 seconds.');
+    expect(retries.map((r) => r.ms)).toEqual([LISTEN_RETRY_MS]);
+
+    failing.set('192.0.2.10', 'EADDRINUSE');
+    const held = nextLog();
+    retries.shift()?.run();
+    expect(await held).toBe('local access: cannot listen on 192.0.2.10:0 yet (EADDRINUSE). It tries again every 5 seconds.');
+  });
+
+  it('listens on the address when a retry finds it on the machine', async () => {
+    const failing = new Map([['192.0.2.10', 'EADDRNOTAVAIL']]);
+    const { access, retries, nextLog } = makeListener(failing);
+    await access.listen([{ address: '192.0.2.10', port: 0 }]);
+    failing.clear();
+    const listens = nextLog();
+    retries.shift()?.run();
+    expect(await listens).toMatch(/^local access: listens on 192\.0\.2\.10:\d+$/);
+    expect(retries).toEqual([]);
+  });
+
+  it('cancels the waiting retry at close', async () => {
+    const { access, retries } = makeListener(new Map([['192.0.2.10', 'EADDRNOTAVAIL']]));
+    await access.listen([{ address: '192.0.2.10', port: 0 }]);
+    await access.close();
+    expect(retries).toEqual([]);
+  });
+
+  it('fails at the start for a port that another program holds', async () => {
+    const { access, retries } = makeListener(new Map([['127.0.0.1', 'EADDRINUSE']]));
+    expect(await rejection(access.listen([{ address: '127.0.0.1', port: 0 }]))).toMatchObject({ code: 'EADDRINUSE' });
+    expect(retries).toEqual([]);
   });
 });
 
