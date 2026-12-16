@@ -32,6 +32,10 @@ function respond(answer: DemoAnswer, opts: { head: boolean; headers?: Record<str
   return new Response(empty ? null : JSON.stringify(answer.body), { status: answer.status, headers });
 }
 
+function replay(fixture: DemoFixture, head: boolean): Response {
+  return respond({ status: fixture.status, body: fixture.body }, { head, ...(fixture.headers ? { headers: fixture.headers } : {}) });
+}
+
 function bodyOf(raw: unknown): unknown {
   if (raw === undefined || raw === null) return undefined;
   if (raw instanceof URLSearchParams) return Object.fromEntries(raw);
@@ -57,7 +61,8 @@ function warnMiss(miss: DemoMiss): void {
 
 /**
  * A `fetch` over `fixtures`. A GET or HEAD gets its exact fixture, else a list answer of the same path
- * filtered, sorted and paged in memory, else 404. A write changes the list in memory of its path.
+ * filtered, sorted and paged in memory, else 404. A write with a fixture of its method, path and
+ * query gets that fixture; another write changes the list in memory of its path.
  */
 export function demoFetch(fixtures: readonly DemoFixture[], options: DemoFetchOptions = {}): typeof fetch {
   const own = structuredClone([...fixtures]);
@@ -73,10 +78,13 @@ export function demoFetch(fixtures: readonly DemoFixture[], options: DemoFetchOp
       const memory = readFromMemory(collections, index, req);
       if (memory !== undefined) return respond(memory, { head });
       const exact = findExact(index, req);
-      if (exact !== undefined) return respond({ status: exact.status, body: exact.body }, { head, ...(exact.headers ? { headers: exact.headers } : {}) });
+      if (exact !== undefined) return replay(exact, head);
       miss({ method: req.method, path: req.path, query: req.query, reason: 'no-fixture' });
       return respond({ status: 404, body: { error: { code: 'http.demo.no_fixture', message: `No recorded answer for ${req.method} ${req.path}` } } }, { head });
     }
+    // A recorded write, such as a TOTP enrolment, answers as the API did and changes no list.
+    const recorded = findExact(index, req);
+    if (recorded !== undefined) return replay(recorded, false);
     const written = applyWrite(collections, req, req.body, now());
     if (written !== undefined) return respond(written, { head: false });
     miss({ method: req.method, path: req.path, query: req.query, reason: 'unknown-write' });

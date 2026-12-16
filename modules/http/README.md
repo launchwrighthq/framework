@@ -473,7 +473,9 @@ const client = createConsoleClient({ fetch: demoFetch(fixtures) });
 A fixture is one recorded answer, `DemoFixture`: `{ method, path, query, status, headers?, body }`.
 `query` has no leading `?`. The recorder writes each fixture to its own file in one folder, named
 by `fixtureFileName(method, path, query)`, for example `GET__v1__console__users__q-1a2b3c4d.json`.
-The name holds the method, the path segments and a hash of the sorted query (`normalizeQuery`).
+The name holds the method, the path segments and a hash of the sorted query (`normalizeQuery`)
+with each date and date-time value masked (`maskQuery`). A browser puts the visit time in a date
+range, so the name stays the same from one record to the next.
 `loadFixtures(modules)` reads a record of modules in key order. A value is a fixture, an array of
 fixtures, or a module whose `default` is one of the two. A bad fixture throws `http.demo.fixture`.
 
@@ -482,8 +484,9 @@ fixtures, or a module whose `default` is one of the two. A bad fixture throws `h
 
 | Request | Answer |
 |---|---|
-| GET or HEAD with a fixture of the same method, path and sorted query. | The fixture, with its status and headers. |
+| GET or HEAD with a fixture of the same method, path and sorted query, or of a query that differs in its date values only. | The fixture, with its status and headers. |
 | GET of a list path with another query. A list answer is an array of objects or an object with a `rows` array. | The rows of every recorded page of the path, filtered, sorted and paged in memory, in the shape of the first page. `q` searches the string and number fields, `sort` sorts (`-key` descends), `page`, `pageSize` and `cursor` page, and another key is an equality filter on the rows that have it. `total` and `nextCursor` come back only when the recorded answer has them. |
+| POST, PUT, PATCH or DELETE with a fixture of the same method, path and sorted query. | The fixture, with its status and headers. No list in memory changes. |
 | POST on a list path. | 201 with a new row: the fields of the body, a new `id`, and `createdAt` and `updatedAt` when the rows have them. The row goes first in a list that is newest first by `createdAt`, else last. |
 | PATCH, PUT or POST on `<list>/<id>`. | 200 with the row, the body merged in. A later GET of the list or of `<list>/<id>` shows it. |
 | DELETE on `<list>/<id>`. | 204. A later GET of `<list>/<id>` answers 404. |

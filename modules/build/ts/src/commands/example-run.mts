@@ -1,5 +1,6 @@
 // The subcommands of `lw example`: record, build and list, on the entries of config `build.examples`.
-import { relative, resolve } from 'node:path';
+import { writeFile } from 'node:fs/promises';
+import { dirname, join, relative, resolve } from 'node:path';
 import { type Clock, systemClock } from '@launchwrighthq/kernel';
 import { parseCommandArgs, UsageError } from '@launchwrighthq/kernel/args';
 import { BASE_PATH, EXAMPLE_NAME } from '../config.mts';
@@ -9,6 +10,7 @@ import { launchChromium, loadFixtureNamer } from '../services/examples/chromium.
 import { type ExampleEntry, exampleEntries, exampleEntry } from '../services/examples/entries.mts';
 import { diffFixtures, type FixtureNamer, writeFixtures } from '../services/examples/fixtures.mts';
 import { recordExample, type RecorderBrowser } from '../services/examples/recorder.mts';
+import type { CallChange } from '../services/examples/shapes.mts';
 import { type ExampleServer, startExampleServer, type StartServerOptions } from '../services/examples/server.mts';
 
 export interface ExampleCommandOptions {
@@ -58,6 +60,15 @@ export async function exampleRoutes(root: string, entry: ExampleEntry, adapter: 
   return [...new Set([...(await adapter.routes({ root, entry })), ...entry.routes])];
 }
 
+/** The file of the screenshot of an example: `screenshot.png` beside its fixture folder. */
+export function screenshotFile(root: string, entry: ExampleEntry): string {
+  return join(dirname(resolve(root, entry.fixtures)), 'screenshot.png');
+}
+
+function changeLine(c: CallChange): string {
+  return c.change === 'changed' ? `  changed ${c.call}: ${c.was ?? ''} became ${c.now ?? ''}` : `  ${c.change} ${c.call}`;
+}
+
 /** `lw example record <name> [--check]`. */
 export async function runRecord(args: string[], opts: ExampleCommandOptions): Promise<number> {
   const parsed = parseCommandArgs({ switches: ['check'] }, args);
@@ -65,7 +76,7 @@ export async function runRecord(args: string[], opts: ExampleCommandOptions): Pr
   const parts = partsOf(opts);
   const root = opts.cwd;
   const adapter = await parts.adapter(root, entry);
-  const files = await recordExample({
+  const { files, screenshot } = await recordExample({
     root,
     entry,
     routes: await exampleRoutes(root, entry, adapter),
@@ -82,10 +93,11 @@ export async function runRecord(args: string[], opts: ExampleCommandOptions): Pr
       return 0;
     }
     opts.err(`fixtures of ${entry.name} differ from ${entry.fixtures}; run lw example record ${entry.name}:`);
-    for (const c of changes) opts.err(`  ${c.change} ${c.file}`);
+    for (const c of changes) opts.err(changeLine(c));
     return 1;
   }
   const removed = await writeFixtures(dir, files);
+  await writeFile(screenshotFile(root, entry), screenshot);
   opts.out(`recorded ${entry.name}: ${files.size} files in ${entry.fixtures}${removed.length === 0 ? '' : `, removed ${removed.length}`}`);
   return 0;
 }

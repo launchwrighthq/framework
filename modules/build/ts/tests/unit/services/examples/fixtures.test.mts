@@ -58,32 +58,40 @@ describe('writeFixtures', () => {
   });
 });
 
+/** A fixture file text of `GET /v1/a` with `body`. */
+const fixtureText = (body: unknown, query = ''): string => JSON.stringify({ method: 'GET', path: '/v1/a', query, status: 200, body });
+
 describe('diffFixtures', () => {
-  it('ignores a change of the dates only', async () => {
+  it('ignores a change of the values, the dates and a date in the query', async () => {
     const dir = await tmpDir();
-    await writeFile(join(dir, 'GET_a.json'), JSON.stringify({ body: { at: '2026-01-01T00:00:00Z' } }));
-    expect(await diffFixtures(dir, new Map([['GET_a.json', JSON.stringify({ body: { at: '2026-12-16T12:00:00Z' } }, null, 2)]]))).toEqual([]);
+    await writeFile(join(dir, 'GET_a.json'), fixtureText({ id: 'a', at: '2026-01-01T00:00:00Z', n: 1 }, 'to=2026-12-09T03%3A09%3A33.049Z'));
+    const recorded = new Map([['GET_a.json', fixtureText({ id: 'b', at: '2026-12-16T12:00:00Z', n: 2 }, 'to=2026-12-16T12%3A00%3A00.000Z')]]);
+    expect(await diffFixtures(dir, recorded)).toEqual([]);
   });
 
-  it('names each added, removed and changed file', async () => {
+  it('names each call that comes, goes or changes its answer shape', async () => {
     const dir = await tmpDir();
-    await writeFile(join(dir, 'GET_gone.json'), '{}');
-    await writeFile(join(dir, 'GET_same.json'), '{"n":1}');
-    await writeFile(join(dir, 'GET_wire.json'), '{"n":1}');
+    await writeFile(join(dir, 'GET_gone.json'), JSON.stringify({ method: 'GET', path: '/v1/gone', query: '', status: 200, body: {} }));
+    await writeFile(join(dir, 'GET_a.json'), fixtureText({ n: 1 }));
     const files = new Map([
-      ['GET_new.json', '{}'],
-      ['GET_same.json', '{"n":1}'],
-      ['GET_wire.json', '{"n":2}'],
+      ['GET_new.json', JSON.stringify({ method: 'POST', path: '/v1/new', query: '', status: 201, body: {} })],
+      ['GET_a.json', fixtureText({ n: '1' })],
     ]);
     expect(await diffFixtures(dir, files)).toEqual([
-      { file: 'GET_gone.json', change: 'removed' },
-      { file: 'GET_new.json', change: 'added' },
-      { file: 'GET_wire.json', change: 'changed' },
+      { call: 'GET /v1/a', change: 'changed', was: '200 {n:number}', now: '200 {n:string}' },
+      { call: 'GET /v1/gone', change: 'removed' },
+      { call: 'POST /v1/new', change: 'added' },
     ]);
   });
 
-  it('counts every file as added when the folder does not exist', async () => {
+  it('counts every call as added when the folder does not exist', async () => {
     const dir = join(await tmpDir(), 'none');
-    expect(await diffFixtures(dir, new Map([['GET_a.json', '{}']]))).toEqual([{ file: 'GET_a.json', change: 'added' }]);
+    expect(await diffFixtures(dir, new Map([['GET_a.json', fixtureText({})]]))).toEqual([{ call: 'GET /v1/a', change: 'added' }]);
+  });
+
+  it('throws build.example.fixture for a committed file that is not JSON', async () => {
+    const dir = await tmpDir();
+    await writeFile(join(dir, 'GET_a.json'), '{"method":');
+    await expect(diffFixtures(dir, new Map())).rejects.toMatchObject({ code: 'build.example.fixture', message: 'Fixture GET_a.json is not JSON. Run lw example record again.' });
   });
 });

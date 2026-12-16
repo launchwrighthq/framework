@@ -5,10 +5,10 @@ import { type ExampleCommandOptions, runBuild, runList, runRecord } from './exam
 export type { ExampleCommandOptions, ExampleParts } from './example-run.mts';
 
 const USAGE = [
-  'usage: lw example record <name> [--check]                  visit each route of the app and write its API answers to the fixtures',
+  'usage: lw example record <name> [--check]                  visit each route of the app, write its API answers to the fixtures and a screenshot',
   '       lw example build <name> [--out <dir>] [--base <path>]  build the static demo of the app on the fixtures',
   '       lw example list [--json]                             the examples of config build.examples',
-  '--check records and compares with the committed fixtures, with dates ignored, and writes nothing.',
+  '--check records and compares the calls and the answer shapes with the committed fixtures, values ignored, and writes nothing.',
   'The build writes dist/examples/<name>/ by default, with base from the entry, and reads no env file.',
 ];
 

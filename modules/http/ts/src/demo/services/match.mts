@@ -1,6 +1,6 @@
-// Finds the fixture of a request: the method, the path and the sorted query must be equal. A HEAD
-// request reads the GET fixture.
-import { type DemoFixture, normalizeQuery } from './fixtures.mts';
+// Finds the fixture of a request: the method, the path and the sorted query must be equal, else equal
+// with each date value masked. A HEAD request reads the GET fixture.
+import { type DemoFixture, maskQuery, normalizeQuery } from './fixtures.mts';
 
 /** A request as `demoFetch` matches it: no origin, no base, a sorted query with no leading `?`. */
 export interface DemoRequest {
@@ -32,15 +32,31 @@ export function requestKey(method: string, path: string, query: string): string 
   return `${method.toUpperCase()} ${normalizePath(path)}?${normalizeQuery(query)}`;
 }
 
-/** The fixtures by request key. A later fixture with the same key wins. */
-export function indexFixtures(fixtures: readonly DemoFixture[]): Map<string, DemoFixture> {
-  return new Map(fixtures.map((f) => [requestKey(f.method, f.path, f.query), f]));
+/** The fixtures by request key, and by the key with each date value of the query masked. */
+export interface FixtureIndex {
+  exact: ReadonlyMap<string, DemoFixture>;
+  masked: ReadonlyMap<string, DemoFixture>;
 }
 
-/** The fixture of a request, or undefined. */
-export function findExact(index: ReadonlyMap<string, DemoFixture>, req: DemoRequest): DemoFixture | undefined {
+function maskedKey(method: string, path: string, query: string): string {
+  return `${method.toUpperCase()} ${normalizePath(path)}?${maskQuery(query)}`;
+}
+
+/** The index of the fixtures. A later fixture with the same key wins. */
+export function indexFixtures(fixtures: readonly DemoFixture[]): FixtureIndex {
+  return {
+    exact: new Map(fixtures.map((f) => [requestKey(f.method, f.path, f.query), f])),
+    masked: new Map(fixtures.map((f) => [maskedKey(f.method, f.path, f.query), f])),
+  };
+}
+
+/**
+ * The fixture of a request, or undefined. A request whose query differs from the recorded one in
+ * its date values only gets that fixture: the browser puts the time of the visit in a date range.
+ */
+export function findExact(index: FixtureIndex, req: DemoRequest): DemoFixture | undefined {
   const method = req.method.toUpperCase() === 'HEAD' ? 'GET' : req.method;
-  return index.get(requestKey(method, req.path, req.query));
+  return index.exact.get(requestKey(method, req.path, req.query)) ?? index.masked.get(maskedKey(method, req.path, req.query));
 }
 
 /** True for a list answer: an array of objects, or an object with a `rows` array of objects. */

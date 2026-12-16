@@ -1,9 +1,10 @@
 // The fixture files of an example: one JSON file per method, path and query of a recorded API answer,
 // in the `DemoFixture` shape of `@launchwrighthq/http/demo`, which `demoFetch` reads in the browser.
-import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { readTextOrNull } from '@launchwrighthq/kernel/fs';
-import { normaliseDates, shiftDates } from './dates.mts';
+import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { shiftDates } from './dates.mts';
+import { type CallChange, callShapes, type FixtureCall, shapeChanges } from './shapes.mts';
 
 /** One API answer that the recorder saw. `body` is undefined for an answer that is not JSON. */
 export interface ApiCapture {
@@ -19,12 +20,6 @@ export interface ApiCapture {
 
 /** The file name of one fixture: `fixtureFileName` of `@launchwrighthq/http/demo`. */
 export type FixtureNamer = (method: string, path: string, query: string) => string;
-
-/** A fixture file that differs from the committed folder. */
-export interface FixtureChange {
-  file: string;
-  change: 'added' | 'removed' | 'changed';
-}
 
 /** The query of a URL search part in the fixture form: pairs sorted by name, then by value, without `?`. */
 export function sortedQuery(search: string): string {
@@ -69,24 +64,31 @@ export async function writeFixtures(dir: string, files: ReadonlyMap<string, stri
   return stale;
 }
 
-/** The JSON text with each date-time replaced, or the raw text when it is not JSON. */
-function comparable(text: string): string {
+function parseJson(file: string, text: string): unknown {
   try {
-    return JSON.stringify(normaliseDates(JSON.parse(text)));
+    return JSON.parse(text) as unknown;
   } catch (cause) {
-    if (cause instanceof SyntaxError) return text;
-    throw cause;
+    throw new LaunchwrightError('build.example.fixture', `Fixture ${file} is not JSON. Run lw example record again.`, { cause, context: { file } });
   }
 }
 
-/** The files of `files` that differ from the `.json` files of `dir`, with each date-time ignored. */
-export async function diffFixtures(dir: string, files: ReadonlyMap<string, string>): Promise<FixtureChange[]> {
-  const committed = await jsonFiles(dir);
-  const changes: FixtureChange[] = committed.filter((f) => !files.has(f)).map((file) => ({ file, change: 'removed' }));
-  for (const [file, text] of files) {
-    const old = await readTextOrNull(join(dir, file));
-    if (old === null) changes.push({ file, change: 'added' });
-    else if (comparable(old) !== comparable(text)) changes.push({ file, change: 'changed' });
+/** The fixture of a file text. Throws `build.example.fixture` for text that is not a fixture. */
+function parseFixture(file: string, text: string): FixtureCall {
+  const value = parseJson(file, text) as Partial<FixtureCall> | null;
+  const { method, path, query, status } = value ?? {};
+  if (typeof method !== 'string' || typeof path !== 'string' || typeof query !== 'string' || typeof status !== 'number') {
+    throw new LaunchwrightError('build.example.fixture', `Fixture ${file} has no method, path, query or status. Run lw example record again.`, { context: { file } });
   }
-  return changes.sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
+  return value as FixtureCall;
+}
+
+/**
+ * The calls of `files` that differ from the `.json` files of `dir`: a call that comes or goes, or a
+ * call whose status or answer shape changes. Values, dates in a query and UUIDs do not count.
+ */
+export async function diffFixtures(dir: string, files: ReadonlyMap<string, string>): Promise<CallChange[]> {
+  const committed: FixtureCall[] = [];
+  for (const file of await jsonFiles(dir)) committed.push(parseFixture(file, (await readFile(join(dir, file), 'utf8'))));
+  const recorded = [...files].map(([file, text]) => parseFixture(file, text));
+  return shapeChanges(callShapes(committed), callShapes(recorded));
 }

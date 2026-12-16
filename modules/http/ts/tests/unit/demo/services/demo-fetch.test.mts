@@ -11,6 +11,9 @@ const fixtures: DemoFixture[] = [
   { method: 'GET', path: '/v1/console/users', query: 'page=1&pageSize=2', status: 200, headers: { 'x-lw-release': 'r1' }, body: { rows: users.slice(0, 2), total: 3 } },
   { method: 'GET', path: '/v1/console/users', query: 'page=2&pageSize=2', status: 200, body: { rows: users.slice(2), total: 3 } },
   { method: 'GET', path: '/v1/console/info', query: '', status: 200, body: { name: 'demo' } },
+  { method: 'GET', path: '/v1/console/audit', query: 'limit=5&to=2026-12-16T03%3A09%3A30.187Z', status: 200, body: { entries: [] } },
+  { method: 'POST', path: '/account/auth/totp/enroll', query: '', status: 200, headers: { 'x-lw-release': 'r1' }, body: { secret: 'JBSWY3DPEHPK3PXP' } },
+  { method: 'POST', path: '/v1/console/users/u1/block', query: '', status: 202, body: { queued: true } },
 ];
 
 function setup() {
@@ -46,6 +49,21 @@ describe('demoFetch', () => {
     await json('/v1/console/users/u1', { method: 'PATCH', body: JSON.stringify({ status: 'blocked' }) });
     expect((await json('/v1/console/users/u2', { method: 'DELETE' })).status).toBe(204);
     expect((await json('/v1/console/users?page=1&pageSize=2')).body).toEqual({ rows: [{ ...users[0], status: 'blocked' }, users[2]], total: 3 });
+  });
+
+  it('answers a GET whose query differs from the fixture in its dates only', async () => {
+    const { json, misses } = setup();
+    expect((await json('/v1/console/audit?to=2026-12-20T08%3A00%3A00.000Z&limit=5')).body).toEqual({ entries: [] });
+    expect(misses).toEqual([]);
+  });
+
+  it('answers a write with its recorded fixture before the lists in memory and the miss', async () => {
+    const { fetch, json, misses } = setup();
+    const enrol = await fetch('/account/auth/totp/enroll', { method: 'POST', body: '{}' });
+    expect([enrol.status, enrol.headers.get('x-lw-release'), await enrol.json()]).toEqual([200, 'r1', { secret: 'JBSWY3DPEHPK3PXP' }]);
+    expect(await json('/v1/console/users/u1/block', { method: 'POST', body: '{"status":"blocked"}' })).toEqual({ status: 202, type: 'application/json', body: { queued: true } });
+    expect((await json('/v1/console/users?page=1&pageSize=2')).body).toEqual({ rows: users.slice(0, 2), total: 3 });
+    expect(misses).toEqual([]);
   });
 
   it('answers an unknown path with 404 and reports the miss', async () => {

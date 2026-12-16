@@ -30,6 +30,7 @@ interface PwPage {
   goto(url: string, options: { waitUntil: 'networkidle' }): Promise<unknown>;
   waitForLoadState(state: 'networkidle'): Promise<void>;
   locator(selector: string): { first(): { count(): Promise<number>; click(): Promise<void> } };
+  screenshot(options: { type: 'png' }): Promise<Uint8Array>;
 }
 
 interface PwBrowser {
@@ -38,7 +39,12 @@ interface PwBrowser {
 }
 
 interface PlaywrightModule {
-  chromium: { launch(): Promise<PwBrowser> };
+  chromium: { launch(options: { executablePath?: string }): Promise<PwBrowser> };
+}
+
+export interface LaunchChromiumOptions {
+  /** A Chromium binary to run in place of the one that Playwright pins, such as a `chrome-headless-shell` of the browser cache. */
+  executablePath?: string;
 }
 
 function seen(response: PwResponse): SeenResponse {
@@ -64,14 +70,18 @@ function recorderPage(page: PwPage): RecorderPage {
       await page.waitForLoadState('networkidle');
       return true;
     },
+    screenshot: () => page.screenshot({ type: 'png' }),
   };
 }
 
-/** Headless Chromium of the `@playwright/test` that `root` resolves. Throws `build.example.playwright` without it. */
-export async function launchChromium(root: string): Promise<RecorderBrowser> {
+/**
+ * The recorder browser: headless Chromium of the `@playwright/test` that `root` resolves, with one
+ * new context of the frame viewport per page. Throws `build.example.playwright` without it.
+ */
+export async function launchChromium(root: string, options: LaunchChromiumOptions = {}): Promise<RecorderBrowser> {
   const hint = 'lw example record needs @playwright/test in the project. Add it, then run playwright install chromium.';
   const pw = await importFromProject<PlaywrightModule>('@playwright/test', root, { code: 'build.example.playwright', hint });
-  const browser = await pw.chromium.launch();
+  const browser = await pw.chromium.launch(options.executablePath === undefined ? {} : { executablePath: options.executablePath });
   return {
     async open({ frame }) {
       const context = await browser.newContext({ viewport: VIEWPORTS[frame] });

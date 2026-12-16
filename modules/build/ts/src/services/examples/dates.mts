@@ -1,11 +1,9 @@
-// The dates of recorded API answers: one offset moves them all, so the newest is the record time and
-// the gaps between records stay. A JSON string that is a whole ISO 8601 date-time counts as a date.
+// The dates of recorded API answers: one offset moves them all, so the newest past date is the record
+// time and the gaps between records stay. A JSON string that is a whole ISO 8601 date-time counts as
+// a date.
 
 /** `2026-12-15T10:00Z`, `2026-12-15T10:00:00.123Z` or `2026-12-15T10:00:00+03:00`. */
 const DATE_TIME = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?(Z|[+-]\d{2}:\d{2})$/;
-
-/** The text that `normaliseDates` puts in place of each date-time. */
-export const DATE_MARK = '<date-time>';
 
 interface DateParts {
   ms: number;
@@ -49,13 +47,16 @@ function mapStrings(value: unknown, fn: (text: string) => string): unknown {
   return value;
 }
 
-/** The newest date-time in the JSON values, as epoch milliseconds, or null when they hold none. */
-export function newestDate(values: readonly unknown[]): number | null {
+/**
+ * The newest date-time in the JSON values, as epoch milliseconds, or null when they hold none. With
+ * `notAfter`, a date after it does not count.
+ */
+export function newestDate(values: readonly unknown[], notAfter = Number.POSITIVE_INFINITY): number | null {
   let newest: number | null = null;
   for (const value of values) {
     mapStrings(value, (text) => {
       const parts = parseDateTime(text);
-      if (parts !== null && (newest === null || parts.ms > newest)) newest = parts.ms;
+      if (parts !== null && parts.ms <= notAfter && (newest === null || parts.ms > newest)) newest = parts.ms;
       return text;
     });
   }
@@ -63,11 +64,13 @@ export function newestDate(values: readonly unknown[]): number | null {
 }
 
 /**
- * Copies of the JSON values with each date-time moved by one offset, so the newest equals `now`
- * (epoch milliseconds, cut to whole seconds). Each date keeps its zone and its precision.
+ * Copies of the JSON values with each date-time moved by one offset, so the newest date that is not
+ * after `now` equals `now` (epoch milliseconds, cut to whole seconds). A future date, such as a
+ * session expiry, moves by the same offset and never sets it. Each date keeps its zone and its
+ * precision. The values stay as they are when no date is at or before `now`.
  */
 export function shiftDates(values: readonly unknown[], now: number): unknown[] {
-  const newest = newestDate(values);
+  const newest = newestDate(values, now);
   if (newest === null) return [...values];
   const offset = Math.floor(now / 1000) * 1000 - newest;
   return values.map((value) =>
@@ -76,9 +79,4 @@ export function shiftDates(values: readonly unknown[], now: number): unknown[] {
       return parts === null ? text : formatLike(parts.ms + offset, parts);
     }),
   );
-}
-
-/** A copy of the JSON value with each date-time replaced by `DATE_MARK`, for a comparison that ignores the record time. */
-export function normaliseDates(value: unknown): unknown {
-  return mapStrings(value, (text) => (parseDateTime(text) === null ? text : DATE_MARK));
 }

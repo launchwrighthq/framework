@@ -34,35 +34,51 @@ async function run(args: string[], cwd: string, parts: Partial<ExampleParts> = {
 }
 
 describe('lw example record', () => {
-  it('writes one fixture file per API call into the fixture folder', async () => {
+  it('writes one fixture file per API call and the screenshot of the first route beside the folder', async () => {
     const root = await tmpDir();
     const result = await run(['record', 'admin'], root, recordParts());
     expect(result).toEqual({ code: 0, out: ['recorded admin: 2 files in examples/admin/fixtures'], err: [] });
     expect(await readdir(join(root, 'examples/admin/fixtures'))).toEqual(['GET_v1_console_me.json', 'GET_v1_users__page=1.json']);
+    expect(await readFile(join(root, 'examples/admin/screenshot.png'), 'utf8')).toBe(`png of ${ORIGIN}/`);
   });
 
-  it('passes --check when the fixtures differ only in their dates', async () => {
+  it('passes --check when the fixtures differ in their values and dates only', async () => {
     const root = await tmpDir();
     await run(['record', 'admin'], root, recordParts());
     const file = join(root, 'examples/admin/fixtures/GET_v1_users__page=1.json');
     await writeFile(file, (await readFile(file, 'utf8')).replace('2026-12-16T12:00:00Z', '2025-05-05T05:05:05Z'));
+    const me = join(root, 'examples/admin/fixtures/GET_v1_console_me.json');
+    await writeFile(me, (await readFile(me, 'utf8')).replace('"u1"', '"0193b8a0-7c2e-7000-8000-000000000001"'));
+    await writeFile(join(root, 'examples/admin/screenshot.png'), 'an older picture');
     expect(await run(['record', 'admin', '--check'], root, recordParts())).toEqual({ code: 0, out: ['fixtures of admin match: 2 files in examples/admin/fixtures'], err: [] });
+    expect(await readFile(join(root, 'examples/admin/screenshot.png'), 'utf8')).toBe('an older picture');
   });
 
-  it('fails --check with each differing file and writes nothing', async () => {
+  it('fails --check with each call that comes, goes or changes its shape, and writes nothing', async () => {
+    const root = await tmpDir();
+    const dir = join(root, 'examples/admin/fixtures');
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, 'GET_v1_old.json'), JSON.stringify({ method: 'GET', path: '/v1/old', query: '', status: 200, body: {} }));
+    const users = { method: 'GET', path: '/v1/users', query: 'page=1', status: 200, body: { items: 'none', at: '2026-01-01T00:00:00Z' } };
+    await writeFile(join(dir, 'GET_v1_users__page=1.json'), JSON.stringify(users));
+    const result = await run(['record', 'admin', '--check'], root, recordParts());
+    expect(result.code).toBe(1);
+    expect(result.err).toEqual([
+      'fixtures of admin differ from examples/admin/fixtures; run lw example record admin:',
+      '  added GET /v1/console/me',
+      '  removed GET /v1/old',
+      '  changed GET /v1/users?page=1: 200 {at:string,items:string} became 200 {at:string,items:[]}',
+    ]);
+    expect(await readdir(dir)).toEqual(['GET_v1_old.json', 'GET_v1_users__page=1.json']);
+  });
+
+  it('exits 1 with build.example.fixture for a committed fixture that is not a fixture', async () => {
     const root = await tmpDir();
     const dir = join(root, 'examples/admin/fixtures');
     await mkdir(dir, { recursive: true });
     await writeFile(join(dir, 'GET_v1_old.json'), '{}');
     const result = await run(['record', 'admin', '--check'], root, recordParts());
-    expect(result.code).toBe(1);
-    expect(result.err).toEqual([
-      'fixtures of admin differ from examples/admin/fixtures; run lw example record admin:',
-      '  added GET_v1_console_me.json',
-      '  removed GET_v1_old.json',
-      '  added GET_v1_users__page=1.json',
-    ]);
-    expect(await readdir(dir)).toEqual(['GET_v1_old.json']);
+    expect([result.code, result.err]).toEqual([1, ['lw example record: build.example.fixture: Fixture GET_v1_old.json has no method, path, query or status. Run lw example record again.']]);
   });
 
   it('exits 1 with the code of an unknown example', async () => {

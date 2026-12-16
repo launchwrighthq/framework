@@ -60,6 +60,7 @@ export function fakeBrowser(answers: Record<string, FakeAnswer[]>, pages: Record
       for (const a of next) for (const l of listeners) l(seenResponse(a));
       return true;
     },
+    screenshot: async () => new TextEncoder().encode(`png of ${current}`),
   };
   return Object.assign(state, {
     open: async () => page,

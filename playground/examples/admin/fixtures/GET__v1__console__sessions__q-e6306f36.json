@@ -6,17 +6,17 @@
   "body": {
     "rows": [
       {
-        "id": "01a27cd3-8b6f-778e-9efa-166d4ce5545e",
-        "userId": "01a27cd3-7f41-74f6-bd4d-53f0765268d3",
+        "id": "01a27d15-23ef-7784-8a16-165b6b7c4d3c",
+        "userId": "01a27d15-1758-7220-98c5-f939ad64283c",
         "kind": "user",
         "impersonatorId": null,
         "method": "fake",
         "device": null,
         "ip": null,
         "country": null,
-        "createdAt": "2026-11-16T03:10:04.000Z",
-        "lastSeenAt": "2026-11-16T03:10:04.000Z",
-        "expiresAt": "2026-12-16T03:10:04.000Z",
+        "createdAt": "2026-12-16T04:21:38.129Z",
+        "lastSeenAt": "2026-12-16T04:21:38.129Z",
+        "expiresAt": "2027-01-15T04:21:38.129Z",
         "current": true,
         "audience": "default"
       }

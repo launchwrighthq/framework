@@ -1,10 +1,13 @@
 export { type BuildConfig, buildConfig, DEFAULT_API_PATTERN, DEFAULT_PAYLOAD_KB, type ExampleConfig, exampleConfig } from './config.mts';
 export { adapterModule, type ExampleAdapter, exampleAdapter, loadExampleAdapter, registerExampleAdapter } from './services/examples/adapter.mts';
 export { buildExample, type BuildExampleOptions, defaultExampleOut } from './services/examples/build-example.mts';
-export { DATE_MARK, newestDate, normaliseDates, shiftDates } from './services/examples/dates.mts';
+export { exampleCommand, type ExampleCommandOptions, type ExampleParts } from './commands/example.command.mts';
+export { launchChromium, type LaunchChromiumOptions, loadFixtureNamer, NEXT_PAGE_SELECTOR } from './services/examples/chromium.mts';
+export { newestDate, shiftDates } from './services/examples/dates.mts';
 export { defaultFixturesDir, type ExampleEntry, exampleEntries, exampleEntry } from './services/examples/entries.mts';
-export { type ApiCapture, diffFixtures, type FixtureChange, fixtureFiles, type FixtureNamer, sortedQuery, writeFixtures } from './services/examples/fixtures.mts';
-export { failedCalls, recordExample, type RecorderBrowser, type RecorderPage, type RecordOptions, type SeenResponse } from './services/examples/recorder.mts';
+export { type ApiCapture, diffFixtures, fixtureFiles, type FixtureNamer, sortedQuery, writeFixtures } from './services/examples/fixtures.mts';
+export { failedCalls, type RecordedExample, type RecordedVisit, recordExample, type RecorderBrowser, type RecorderPage, type RecordOptions, type SeenResponse } from './services/examples/recorder.mts';
+export { type CallChange, callKey, callShapes, type FixtureCall, type JsonShape, maskValue, mergeShapes, renderShape, shapeChanges, shapeOf, VALUE_MARKS } from './services/examples/shapes.mts';
 export { type ExampleServer, startExampleServer, type StartServerOptions } from './services/examples/server.mts';
 export { buildProvider } from './provider.mts';
 export { appConfig, appConfigFile, type AppConfigOptions, type WebAppTarget } from './services/app-config.mts';

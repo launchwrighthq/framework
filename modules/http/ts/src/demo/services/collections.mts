@@ -3,7 +3,7 @@
 // past what the recorder saw. A write changes the list; the fixtures stay as they are.
 import { type DemoFixture } from './fixtures.mts';
 import { listAnswer, type PageOptions } from './list-query.mts';
-import { type DemoRequest, type DemoRow, findExact, isListAnswer, listRows, normalizePath, rowId } from './match.mts';
+import { type DemoRequest, type DemoRow, findExact, type FixtureIndex, isListAnswer, listRows, normalizePath, rowId } from './match.mts';
 
 /** The list of one path. */
 export interface DemoCollection {
@@ -131,7 +131,7 @@ function patched(body: unknown, id: string, patch: DemoRow): unknown {
  * A GET of a list path or of one row under it, from memory. Undefined leaves the request to the
  * exact fixture: a list that no write changed, or a row with no change.
  */
-export function readFromMemory(collections: ReadonlyMap<string, DemoCollection>, index: ReadonlyMap<string, DemoFixture>, req: DemoRequest): DemoAnswer | undefined {
+export function readFromMemory(collections: ReadonlyMap<string, DemoCollection>, index: FixtureIndex, req: DemoRequest): DemoAnswer | undefined {
   const exact = findExact(index, req);
   const found = findCollection(collections, req.path);
   if (found === undefined) return undefined;

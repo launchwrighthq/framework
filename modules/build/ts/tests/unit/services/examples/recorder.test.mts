@@ -35,8 +35,9 @@ describe('recordCaptures', () => {
       [`${ORIGIN}/users`]: [{ url: `${ORIGIN}/v1/users?pageSize=25&page=1`, body: '{"items":[]}' }],
     });
     const opts = options(browser);
-    const captures = await recordCaptures(opts);
+    const { captures, screenshot } = await recordCaptures(opts);
     expect(browser.visits).toEqual([`${ORIGIN}/__e2e/sign-in`, `${ORIGIN}/`, `${ORIGIN}/users`]);
+    expect(new TextDecoder().decode(screenshot)).toBe(`png of ${ORIGIN}/`);
     expect(captures).toEqual([
       { method: 'GET', path: '/v1/console/me', query: '', status: 200, body: { id: 'u1', seenAt: '2026-03-01T10:00:00Z' }, route: '/' },
       { method: 'GET', path: '/v1/users', query: 'page=1&pageSize=25', status: 200, body: { items: [] }, route: '/users' },
@@ -50,13 +51,13 @@ describe('recordCaptures', () => {
       { [`${ORIGIN}/users`]: [{ url: `${ORIGIN}/v1/users?page=1`, body: '{"items":[1]}' }] },
       { [`${ORIGIN}/users`]: [{ url: `${ORIGIN}/v1/users?page=2`, body: '{"items":[2]}' }] },
     );
-    const captures = await recordCaptures(options(browser, { entry: makeExampleEntry(), routes: ['/users'] }));
+    const { captures } = await recordCaptures(options(browser, { entry: makeExampleEntry(), routes: ['/users'] }));
     expect(captures.map((c) => `${c.path}?${c.query}`)).toEqual(['/v1/users?page=1', '/v1/users?page=2']);
   });
 
   it('keeps a non-JSON API answer without a body', async () => {
     const browser = fakeBrowser({ [`${ORIGIN}/`]: [{ method: 'post', url: `${ORIGIN}/v1/ping`, status: 204, contentType: '' }] });
-    const captures = await recordCaptures(options(browser, { entry: makeExampleEntry(), routes: ['/'] }));
+    const { captures } = await recordCaptures(options(browser, { entry: makeExampleEntry(), routes: ['/'] }));
     expect(captures).toEqual([{ method: 'POST', path: '/v1/ping', query: '', status: 204, body: undefined, route: '/' }]);
   });
 
@@ -90,8 +91,9 @@ describe('failedCalls', () => {
 describe('recordExample', () => {
   it('gives the fixture files with the dates moved to the clock time', async () => {
     const browser = fakeBrowser({ [`${ORIGIN}/`]: [ME] });
-    const files = await recordExample(options(browser, { entry: makeExampleEntry(), routes: ['/'] }));
+    const { files, screenshot } = await recordExample(options(browser, { entry: makeExampleEntry(), routes: ['/'] }));
     expect([...files.keys()]).toEqual(['GET_v1_console_me.json']);
+    expect(new TextDecoder().decode(screenshot)).toBe(`png of ${ORIGIN}/`);
     expect(JSON.parse(files.get('GET_v1_console_me.json') ?? '').body).toEqual({ id: 'u1', seenAt: '2026-12-16T12:00:00Z' });
   });
 

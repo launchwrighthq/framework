@@ -20,6 +20,21 @@ export function normalizeQuery(query: string): string {
   return new URLSearchParams(pairs).toString();
 }
 
+/** The text that `maskQuery` puts in place of a date or a date-time value. */
+export const QUERY_DATE_MARK = '<date>';
+
+/** A date (`YYYY-MM-DD`) or a whole ISO 8601 date-time, with or without a zone. */
+const DATE_VALUE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$/;
+
+/**
+ * The sorted query with each date or date-time value replaced by `QUERY_DATE_MARK`. A browser puts
+ * the time of the visit in such a value, so two visits of one page differ only there.
+ */
+export function maskQuery(query: string): string {
+  const params = new URLSearchParams(normalizeQuery(query));
+  return new URLSearchParams([...params].map(([k, v]): [string, string] => [k, DATE_VALUE.test(v) ? QUERY_DATE_MARK : v])).toString();
+}
+
 function order(a: string, b: string): number {
   if (a === b) return 0;
   return a < b ? -1 : 1;
@@ -37,16 +52,17 @@ function shortHash(text: string): string {
 
 /**
  * The file name of a fixture: the method and the path segments joined by `__`, then `q-<hash>` of
- * the sorted query when it has one. A segment with a character outside `[A-Za-z0-9._-]` gets `-`
- * for it, and the name then also gets `p-<hash>` of the path, so two paths never share a name.
+ * `maskQuery(query)` when it has one, so a date in the query does not change the name. A segment
+ * with a character outside `[A-Za-z0-9._-]` gets `-` for it, and the name then also gets
+ * `p-<hash>` of the path, so two paths never share a name.
  */
 export function fixtureFileName(method: string, path: string, query: string): string {
   const segments = path.split('/').filter((s) => s !== '');
   const safe = segments.map((s) => s.replace(/[^A-Za-z0-9._-]+/g, '-'));
   const parts = [method.toUpperCase(), ...(safe.length > 0 ? safe : ['root'])];
   if (safe.some((s, i) => s !== segments[i])) parts.push(`p-${shortHash(path)}`);
-  const sorted = normalizeQuery(query);
-  if (sorted !== '') parts.push(`q-${shortHash(sorted)}`);
+  const masked = maskQuery(query);
+  if (masked !== '') parts.push(`q-${shortHash(masked)}`);
   return `${parts.join('__')}.json`;
 }
 

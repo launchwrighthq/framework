@@ -28,9 +28,12 @@ service at run time.
 | `partytownTargets(sections)`, `PARTYTOWN_DIR` | The build targets (`web`, `mini`) whose GA4 surface uses the worker loader, from the raw config sections. The folder name `~partytown`. |
 | `exampleEntries(sections)`, `exampleEntry(sections, name)` | The entries of the example registry `build.examples`, each with its name and its fixture folder. |
 | `ExampleAdapter`, `registerExampleAdapter(adapter)`, `exampleAdapter(kind)`, `loadExampleAdapter(root, entry)` | The build adapter of an example kind, and its lookup. See below. |
-| `recordExample(opts)`, `startExampleServer(opts)` | The recorder of `lw example record`, with the server and the browser as options. |
-| `fixtureFiles(captures, opts)`, `writeFixtures(dir, files)`, `diffFixtures(dir, files)` | The fixture files of the recorded API answers, their write, and their comparison with dates ignored. |
-| `shiftDates(values, now)`, `normaliseDates(value)` | Move every ISO date-time by one offset so the newest is `now`, or replace each one for a comparison. |
+| `recordExample(opts)`, `startExampleServer(opts)` | The recorder of `lw example record`, with the server and the browser as options. It gives the fixture files and the PNG of the first route. |
+| `launchChromium(root, { executablePath? })` | The recorder browser: headless Chromium of the `@playwright/test` that `root` resolves. `executablePath` runs another Chromium binary. |
+| `exampleCommand` | The `lw example` command spec. `exampleCommand.run(args, { cwd, out, err, config, parts })` runs it in process; `parts` replaces the launcher, the server or the clock. |
+| `fixtureFiles(captures, opts)`, `writeFixtures(dir, files)`, `diffFixtures(dir, files)` | The fixture files of the recorded API answers, their write, and the call changes of `--check`. |
+| `callKey(method, path, query)`, `shapeOf(value)`, `renderShape(shape)`, `callShapes(fixtures)`, `shapeChanges(committed, recorded)` | The comparison of `--check`: the calls with each date and UUID masked, and the JSON shape of each answer. |
+| `shiftDates(values, now)`, `newestDate(values, notAfter?)` | Move every ISO date-time by one offset, so the newest date that is not after `now` is `now`. |
 | `buildExample(opts)` | `lw example build` of one example. |
 
 Each preset returns a `UserConfig`. `overrides` merges over it with `mergeConfig` from Vite. Arrays
@@ -114,13 +117,21 @@ set, for the docs tooling.
 4. It keeps each answer whose path matches `apiPattern`. An answer of 400 or above fails the
    command with `build.example.api`, which names the call and the route.
 5. It writes one JSON file per method, path and sorted query into the fixture folder, in the
-   `DemoFixture` shape of `@launchwrighthq/http/demo`, named by its `fixtureFileName`. Each ISO
-   date-time of all bodies moves by one offset, so the newest is the record time. It deletes each
-   other `.json` file of the folder.
+   `DemoFixture` shape of `@launchwrighthq/http/demo`, named by its `fixtureFileName`. The name
+   masks each date in the query, so a date range of the browser keeps one name. Each ISO
+   date-time of all bodies moves by one offset, so the newest date that is not after the record
+   time becomes the record time. A future date, such as a session expiry, moves by the same
+   offset. It deletes each other `.json` file of the folder.
+6. It writes a PNG of the first route, before its next-page click, to `screenshot.png` beside the
+   fixture folder. The viewport is 1440 x 900 CSS pixels for frame `desktop` and 390 x 844 for
+   `phone`.
 
-The server and the browser always stop. `--check` records, writes nothing, and exits 1 with each
-added, removed and changed file when the result differs from the fixture folder. The comparison
-ignores the date-time values.
+The server and the browser always stop. `--check` records, writes nothing, and exits 1 when a
+wire change shows: a call that comes or goes, or a call whose status or answer shape changes. A
+call is the method, the path and the sorted query, with each date and UUID masked. A shape is the
+keys and the value types of the answer; an array has the union of its item shapes, and a key that
+one item lacks is optional. Values, generated ids and dates do not count, and the screenshot is
+not compared. A committed file that is not a fixture fails with `build.example.fixture`.
 
 `lw example build <name> [--out <dir>] [--base <path>]` runs `vite build` with the config of the
 adapter. The base is `--base`, else `base` of the entry. The output is `--out`, else
@@ -234,6 +245,7 @@ not weighed.
 | `build.budget.scriptKbBrotli` | `375` | The cap on the brotli bytes of the entry scripts and module preloads of one page document, in KiB. `lw build` reads it. |
 | `build.budget.maxPreloads` | `5` | The most `modulepreload` links of one page document. `lw build` reads it. |
 | `build.budget.maxStylesheets` | `2` | The most stylesheets of one page document. `lw build` reads it. |
+| `build.examples.<name>` | none | One example of the registry, by its name: a lowercase letter, then lowercase letters, digits and `-`. `lw example record <name>` and `lw example build <name>` read it. |
 | `build.examples.<name>.title`, `.kind`, `.app`, `.kit`, `.frame` | required | The title, the adapter kind (`console` or `client`), the app folder relative to the project root, the kit (`react` or `solid`) and the frame (`desktop` or `phone`). |
 | `build.examples.<name>.server` | required | `{ command, readyPath }`: the server that `lw example record` starts with env `PORT`. |
 | `build.examples.<name>.platforms` | none | The client platforms that the example page offers: `web`, `telegram`, `pwa`. |
