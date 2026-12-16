@@ -4,14 +4,14 @@
 // document puts the path back before its app starts.
 //
 //   node --import tsx tools/docs/examples-publish.mts build <dist> [name...]  the examples, into <dist>
-//   node --import tsx tools/docs/examples-publish.mts pages [--check]  docs/site/examples/
+//
+// `pnpm lw-docs gen` writes the example pages under docs/site/examples/.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
-import { type ExampleDocsEntry, exampleBuildList, exampleEntries, exampleFiles, PLAYGROUND } from './examples.mts';
-import { writeOrCheck } from './generate.mts';
+import { type ExampleDocsEntry, exampleBuildList, exampleEntries, PLAYGROUND } from './examples.mts';
 
 /** The session storage key of a deep link on its way to the example base. */
 export const DEEP_LINK_KEY = 'lw-example-deep-link';
@@ -68,15 +68,7 @@ async function main(argv: readonly string[]): Promise<number> {
     buildExamples(names.length === 0 ? entries : entries.filter((e) => names.includes(e.name)), resolve(arg));
     return 0;
   }
-  if (command === 'pages') {
-    const site = fileURLToPath(new URL('../../docs/site/examples/', import.meta.url));
-    const check = arg === '--check';
-    const { changed } = writeOrCheck(exampleFiles(entries), site, check);
-    if (!check) return 0;
-    for (const path of changed) process.stderr.write(`docs: examples/${path} differs. Run pnpm lw-docs gen.\n`);
-    return changed.length > 0 ? 1 : 0;
-  }
-  process.stderr.write('usage: examples-publish.mts build <dist> [name...] | pages [--check]\n');
+  process.stderr.write('usage: examples-publish.mts build <dist> [name...]\n');
   return 2;
 }
 

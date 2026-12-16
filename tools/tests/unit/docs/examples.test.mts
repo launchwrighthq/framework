@@ -1,5 +1,8 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpDir } from '@launchwrighthq/testing';
 import { describe, expect, it } from 'vitest';
-import { type ExampleDocsEntry, exampleBuildList, exampleEntries, exampleFiles, exampleSitePath } from '../../../docs/examples.mts';
+import { type ExampleDocsEntry, exampleBuildList, exampleEntries, exampleFiles, exampleImages, exampleSitePath } from '../../../docs/examples.mts';
 import { siteNav } from '../../../docs/site-nav.mts';
 
 const ADMIN: ExampleDocsEntry = { name: 'admin', title: 'Admin example', kind: 'console', kit: 'react', frame: 'desktop', base: '/framework/examples/admin/' };
@@ -29,6 +32,24 @@ describe('exampleFiles', () => {
   it('refuses an example base outside the examples folder of the site', () => {
     expect(() => exampleSitePath({ ...ADMIN, base: '/framework/admin/' })).toThrow(/docs\.examples\.base/);
     expect(() => exampleSitePath({ ...CLIENT, base: '/framework/examples/client/' })).toThrow(/docs\.examples\.base/);
+  });
+});
+
+describe('the screenshots of the examples index', () => {
+  it('copies the screenshot of each example that has one, as <name>.png', async () => {
+    const root = await tmpDir();
+    mkdirSync(join(root, 'examples', 'admin'), { recursive: true });
+    writeFileSync(join(root, 'examples', 'admin', 'screenshot.png'), Buffer.from([1, 2, 3]));
+    const images = exampleImages([ADMIN, CLIENT], `${root}/`);
+    expect([...images.keys()]).toEqual(['admin.png']);
+    expect([...(images.get('admin.png') ?? [])]).toEqual([1, 2, 3]);
+  });
+
+  it('shows the screenshot on the card of an example that has one, and no image on the others', () => {
+    const index = exampleFiles([ADMIN, CLIENT], new Set(['admin.png'])).get('index.md') ?? '';
+    expect(index).toContain('target="_self"><img src="/examples/admin.png" alt="Admin example" loading="lazy"><strong>Admin example</strong>');
+    expect(index).toContain('target="_self"><strong>Client example</strong>');
+    expect(index).not.toContain('/examples/client.png');
   });
 });
 

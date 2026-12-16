@@ -49,18 +49,19 @@ function existingFiles(dir: string, prefix = ''): string[] {
   );
 }
 
-function differs(outDir: string, path: string, text: string): boolean {
+function differs(outDir: string, path: string, content: string | Uint8Array): boolean {
   const file = join(outDir, path);
-  return !existsSync(file) || readFileSync(file, 'utf8') !== text;
+  if (!existsSync(file)) return true;
+  return typeof content === 'string' ? readFileSync(file, 'utf8') !== content : !readFileSync(file).equals(content);
 }
 
-export function writeOrCheck(files: Map<string, string>, outDir: string, check: boolean): { changed: string[] } {
+export function writeOrCheck(files: ReadonlyMap<string, string | Uint8Array>, outDir: string, check: boolean): { changed: string[] } {
   const changed = [...files].filter(([path, text]) => differs(outDir, path, text)).map(([path]) => path);
   const stale = existingFiles(outDir).filter((path) => !files.has(path));
   if (!check) {
     for (const path of changed) {
       mkdirSync(dirname(join(outDir, path)), { recursive: true });
-      writeFileSync(join(outDir, path), files.get(path) as string);
+      writeFileSync(join(outDir, path), files.get(path) as string | Uint8Array);
     }
     for (const path of stale) rmSync(join(outDir, path));
   }

@@ -18,6 +18,7 @@ The example registry is config `build.examples` of the playground. `pnpm lw-docs
 <style>
 .lw-example-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 1rem; margin: 1.5rem 0; }
 .lw-example-card { display: flex; flex-direction: column; gap: 0.25rem; padding: 1rem 1.25rem; border: 1px solid var(--vp-c-divider); border-radius: 12px; text-decoration: none !important; color: var(--vp-c-text-2) !important; }
+.lw-example-card img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: top; margin-bottom: 0.5rem; border: 1px solid var(--vp-c-divider); border-radius: 8px; }
 .lw-example-card strong { color: var(--vp-c-text-1); font-size: 1.1rem; }
 .lw-example-card:hover { border-color: var(--vp-c-brand-1); }
 </style>

@@ -98,7 +98,8 @@
       { "text": "Client Apps", "link": "/clients-ui/client-apps" },
       { "text": "Builds", "link": "/clients-ui/builds" },
       { "text": "UI Kit", "link": "/clients-ui/ui-kit" },
-      { "text": "Themes", "link": "/clients-ui/themes" }
+      { "text": "Themes", "link": "/clients-ui/themes" },
+      { "text": "Example Apps", "link": "/clients-ui/examples" }
     ]
   },
   {

@@ -209,8 +209,10 @@ node --import tsx tools/docs/examples-publish.mts build docs/site/.vitepress/dis
 
 The last step runs `lw example build <name> --out <dist>/<base>` for each entry of the registry,
 then adds the deep link scripts. A new entry needs no change in the workflow, the docs navigation
-or the examples index page. Run `node --import tsx tools/docs/examples-publish.mts pages` to write
-the pages under `docs/site/examples/` again.
+or the examples index page. `pnpm lw-docs gen` writes the pages under `docs/site/examples/` from
+the registry, and copies the `examples/<name>/screenshot.png` of each example to
+`docs/site/public/examples/<name>.png` for its card on the index. `pnpm lw-docs gen --check` fails
+when one of these files differs.
 
 ## Testing {#testing}
 

@@ -1,6 +1,8 @@
 // The example registry of the docs site: the entries of config `build.examples` of the playground,
 // the site folder of each example build, and the pages under `docs/site/examples/`. The docs
 // navigation, the examples pages and the Pages workflow read this one list.
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { LaunchwrightError, resolveImport } from '@launchwrighthq/kernel';
 import { DOCS_KITS } from './component-paths.mts';
@@ -63,14 +65,31 @@ function kitLabel(kit: ExampleDocsEntry['kit']): string {
   return found === undefined ? kit : `${found.label} (${found.library})`;
 }
 
-function card(entry: ExampleDocsEntry): string {
-  const href = entry.frame === 'desktop' ? entry.base : `${DOCS_BASE}examples/${entry.name}/`;
-  const host = entry.frame === 'desktop' ? 'Desktop browser' : `Phone frame: ${(entry.platforms ?? ['web']).map((p) => PLATFORM_LABELS[p] ?? p).join(', ')}`;
-  return `<a class="lw-example-card" href="${href}" target="_self"><strong>${entry.title}</strong><span>${kitLabel(entry.kit)}</span><span>${host}</span></a>`;
+/** The screenshot of an example that the recorder writes: `examples/<name>/screenshot.png` of the project. */
+export function exampleScreenshot(name: string, root: string = PLAYGROUND): string {
+  return join(root, 'examples', name, 'screenshot.png');
 }
 
-/** The examples index page: one card per entry. */
-export function examplesIndex(entries: readonly ExampleDocsEntry[]): string {
+/** The images under `docs/site/public/examples/`: `<name>.png` for each entry that has a screenshot. */
+export function exampleImages(entries: readonly ExampleDocsEntry[], root: string = PLAYGROUND): Map<string, Buffer> {
+  const images = new Map<string, Buffer>();
+  for (const entry of entries) {
+    const file = exampleScreenshot(entry.name, root);
+    if (existsSync(file)) images.set(`${entry.name}.png`, readFileSync(file));
+  }
+  return images;
+}
+
+// The image path is absolute under the site: the VitePress build puts the base in front of it.
+function card(entry: ExampleDocsEntry, images: ReadonlySet<string>): string {
+  const href = entry.frame === 'desktop' ? entry.base : `${DOCS_BASE}examples/${entry.name}/`;
+  const host = entry.frame === 'desktop' ? 'Desktop browser' : `Phone frame: ${(entry.platforms ?? ['web']).map((p) => PLATFORM_LABELS[p] ?? p).join(', ')}`;
+  const image = images.has(`${entry.name}.png`) ? `<img src="/examples/${entry.name}.png" alt="${entry.title}" loading="lazy">` : '';
+  return `<a class="lw-example-card" href="${href}" target="_self">${image}<strong>${entry.title}</strong><span>${kitLabel(entry.kit)}</span><span>${host}</span></a>`;
+}
+
+/** The examples index page: one card per entry, with the screenshot of each entry that `images` names. */
+export function examplesIndex(entries: readonly ExampleDocsEntry[], images: ReadonlySet<string> = new Set()): string {
   return `---
 title: Examples
 ---
@@ -81,7 +100,7 @@ Each example is a static build of a playground app on recorded API answers. It r
 You can create, change and delete records. A change stays until you reload the page.
 
 <div class="lw-example-cards">
-${entries.map(card).join('\n')}
+${entries.map((entry) => card(entry, images)).join('\n')}
 </div>
 
 The example registry is config \`build.examples\` of the playground. \`pnpm lw-docs gen\` writes this page from it.
@@ -90,6 +109,7 @@ The example registry is config \`build.examples\` of the playground. \`pnpm lw-d
 <style>
 .lw-example-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 1rem; margin: 1.5rem 0; }
 .lw-example-card { display: flex; flex-direction: column; gap: 0.25rem; padding: 1rem 1.25rem; border: 1px solid var(--vp-c-divider); border-radius: 12px; text-decoration: none !important; color: var(--vp-c-text-2) !important; }
+.lw-example-card img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: top; margin-bottom: 0.5rem; border: 1px solid var(--vp-c-divider); border-radius: 8px; }
 .lw-example-card strong { color: var(--vp-c-text-1); font-size: 1.1rem; }
 .lw-example-card:hover { border-color: var(--vp-c-brand-1); }
 </style>
@@ -138,10 +158,13 @@ A change stays until you reload the page. On a phone, this page opens the app fu
 `;
 }
 
-/** The generated files under `docs/site/examples/`: the index, and the frame page of each phone example. */
-export function exampleFiles(entries: readonly ExampleDocsEntry[]): Map<string, string> {
+/**
+ * The generated files under `docs/site/examples/`: the index, and the frame page of each phone
+ * example. `images` holds the names of the files of `exampleImages`.
+ */
+export function exampleFiles(entries: readonly ExampleDocsEntry[], images: ReadonlySet<string> = new Set()): Map<string, string> {
   for (const entry of entries) exampleSitePath(entry);
-  const files = new Map<string, string>([['index.md', examplesIndex(entries)]]);
+  const files = new Map<string, string>([['index.md', examplesIndex(entries, images)]]);
   for (const entry of entries) if (entry.frame === 'phone') files.set(`${entry.name}/index.md`, phonePage(entry));
   return files;
 }

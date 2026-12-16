@@ -63,6 +63,14 @@ describe('writeOrCheck', () => {
     writeFileSync(join(dir, 'extra.md'), 'x');
     expect(writeOrCheck(new Map(), dir, true).changed).toEqual(['extra.md']);
   });
+  it('writes and compares a binary file by its bytes', async () => {
+    const dir = await tmpDir();
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0xff]);
+    expect(writeOrCheck(new Map([['a.png', png]]), dir, false).changed).toEqual(['a.png']);
+    expect(readFileSync(join(dir, 'a.png')).equals(png)).toBe(true);
+    expect(writeOrCheck(new Map([['a.png', png]]), dir, true).changed).toEqual([]);
+    expect(writeOrCheck(new Map([['a.png', Buffer.from([0x89, 0x50, 0x4e, 0x47, 0xfe])]]), dir, true).changed).toEqual(['a.png']);
+  });
 });
 
 describe('renderModulePage', () => {

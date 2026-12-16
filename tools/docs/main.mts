@@ -6,12 +6,13 @@ import { LaunchwrightError, messageOf } from '@launchwrighthq/kernel';
 import { loadCommandSpecs } from './commands.mts';
 import { readGuidePages } from './frontmatter.mts';
 import { componentFiles, loadKitCatalogues } from './components.mts';
+import { exampleEntries, exampleFiles, exampleImages } from './examples.mts';
 import { generate, writeOrCheck, writeOrCheckFile } from './generate.mts';
 import { changedSince, headCommit, trackedFiles } from './git.mts';
 import { runPreview } from './preview.mts';
 import { syncReadme } from './readme-modules.mts';
 import { formatStale, markPage, staleReport } from './stale.mts';
-import { loadExampleEntries, siteNav } from './site-nav.mts';
+import { siteNav } from './site-nav.mts';
 import { listModules } from './sources.mts';
 import { runVitepress } from './vitepress.mts';
 
@@ -56,12 +57,26 @@ export async function referenceInputs(root: string, outDir: string): Promise<Par
   return { root, outDir, specs: await loadCommandSpecs(root), guides: readGuidePages(root, trackedFiles(root)) };
 }
 
-/** Writes or checks the component pages and the top navigation. Gives the paths that differ, under the site. */
+/** Writes or checks the files of one generated folder under the site. Gives the paths that differ, under the site. */
+function genFolder(siteDir: string, folder: string, files: ReadonlyMap<string, string | Uint8Array>, check: boolean): string[] {
+  return writeOrCheck(files, resolve(siteDir, folder), check).changed.map((path) => `${folder}/${path}`);
+}
+
+/**
+ * Writes or checks the component pages, the example pages, the example screenshots and the top
+ * navigation. Gives the paths that differ, under the site.
+ */
 async function genSite(root: string, siteDir: string, check: boolean): Promise<string[]> {
   const catalogues = await loadKitCatalogues(root, resolve(root, 'playground'));
-  const pages = writeOrCheck(componentFiles(catalogues), resolve(siteDir, 'components'), check).changed.map((path) => `components/${path}`);
-  const nav = `${JSON.stringify(siteNav(await loadExampleEntries()), null, 2)}\n`;
-  return writeOrCheckFile(resolve(siteDir, '.vitepress/nav.json'), nav, check) ? [...pages, '.vitepress/nav.json'] : pages;
+  const examples = await exampleEntries();
+  const images = exampleImages(examples);
+  const changed = [
+    ...genFolder(siteDir, 'components', componentFiles(catalogues), check),
+    ...genFolder(siteDir, 'examples', exampleFiles(examples, new Set(images.keys())), check),
+    ...genFolder(siteDir, 'public/examples', images, check),
+  ];
+  const nav = `${JSON.stringify(siteNav(examples), null, 2)}\n`;
+  return writeOrCheckFile(resolve(siteDir, '.vitepress/nav.json'), nav, check) ? [...changed, '.vitepress/nav.json'] : changed;
 }
 
 async function runGen(args: DocsArgs, siteDir: string): Promise<number> {
