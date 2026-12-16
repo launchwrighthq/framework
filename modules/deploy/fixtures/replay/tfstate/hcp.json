@@ -102,7 +102,7 @@
               "type": "state-versions",
               "attributes": {
                 "serial": 7,
-                "hosted-state-download-url": "https://archivist.terraform.io/v1/object/dmF1bHQ6djE6c3RhdGUtdjc",
+                "hosted-state-download-url": "https://app.terraform.io/api/state-versions/sv-6c3RhdGUtdjc/hosted_state",
                 "status": "finalized"
               }
             }
@@ -112,7 +112,23 @@
       {
         "request": {
           "method": "GET",
-          "url": "https://archivist.terraform.io/v1/object/dmF1bHQ6djE6c3RhdGUtdjc"
+          "url": "https://app.terraform.io/api/state-versions/sv-6c3RhdGUtdjc/hosted_state",
+          "headers": {
+            "authorization": "Bearer sekret-hcp-token"
+          }
+        },
+        "response": {
+          "status": 302,
+          "headers": {
+            "location": "https://archivist.terraform.io/v1/object/dmF1bHQ6djE6c3RhdGUtdjc?X-Archivist-Signature=fixture-signature"
+          },
+          "body": ""
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://archivist.terraform.io/v1/object/dmF1bHQ6djE6c3RhdGUtdjc?X-Archivist-Signature=fixture-signature"
         },
         "response": {
           "status": 200,
@@ -175,7 +191,7 @@
                 "type": "state-versions",
                 "attributes": {
                   "serial": 7,
-                  "hosted-state-download-url": "https://archivist.terraform.io/v1/object/dmF1bHQ6djE6c3RhdGUtdjc3",
+                  "hosted-state-download-url": "https://app.terraform.io/api/state-versions/sv-c3RhdGUtdjc3/hosted_state",
                   "status": "finalized",
                   "created-at": "2026-12-15T08:00:00.000Z"
                 }
@@ -185,7 +201,7 @@
                 "type": "state-versions",
                 "attributes": {
                   "serial": 6,
-                  "hosted-state-download-url": "https://archivist.terraform.io/v1/object/dmF1bHQ6djE6c3RhdGUtdjc2",
+                  "hosted-state-download-url": "https://app.terraform.io/api/state-versions/sv-c3RhdGUtdjc2/hosted_state",
                   "status": "finalized",
                   "created-at": "2026-12-14T08:00:00.000Z"
                 }
@@ -219,7 +235,7 @@
                 "type": "state-versions",
                 "attributes": {
                   "serial": 5,
-                  "hosted-state-download-url": "https://archivist.terraform.io/v1/object/dmF1bHQ6djE6c3RhdGUtdjc1",
+                  "hosted-state-download-url": "https://app.terraform.io/api/state-versions/sv-c3RhdGUtdjc1/hosted_state",
                   "status": "finalized",
                   "created-at": "2026-12-13T08:00:00.000Z"
                 }
@@ -280,7 +296,7 @@
               "type": "state-versions",
               "attributes": {
                 "serial": 7,
-                "hosted-state-download-url": "https://archivist.terraform.io/v1/object/dmF1bHQ6djE6c3RhdGUtdjc",
+                "hosted-state-download-url": "https://app.terraform.io/api/state-versions/sv-6c3RhdGUtdjc/hosted_state",
                 "status": "finalized"
               }
             }
@@ -425,7 +441,7 @@
               "attributes": {
                 "serial": 6,
                 "created-at": "2026-12-14T08:00:00.000Z",
-                "hosted-state-download-url": "https://archivist.terraform.io/v1/object/dmF1bHQ6djE6c3RhdGUtdjY",
+                "hosted-state-download-url": "https://app.terraform.io/api/state-versions/sv-6c3RhdGUtdjY/hosted_state",
                 "status": "finalized"
               }
             }
@@ -435,7 +451,23 @@
       {
         "request": {
           "method": "GET",
-          "url": "https://archivist.terraform.io/v1/object/dmF1bHQ6djE6c3RhdGUtdjY"
+          "url": "https://app.terraform.io/api/state-versions/sv-6c3RhdGUtdjY/hosted_state",
+          "headers": {
+            "authorization": "Bearer sekret-hcp-token"
+          }
+        },
+        "response": {
+          "status": 302,
+          "headers": {
+            "location": "https://archivist.terraform.io/v1/object/dmF1bHQ6djE6c3RhdGUtdjY?X-Archivist-Signature=fixture-signature"
+          },
+          "body": ""
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://archivist.terraform.io/v1/object/dmF1bHQ6djE6c3RhdGUtdjY?X-Archivist-Signature=fixture-signature"
         },
         "response": {
           "status": 200,
@@ -489,7 +521,7 @@
               "attributes": {
                 "serial": 7,
                 "created-at": "2026-12-15T08:00:00.000Z",
-                "hosted-state-download-url": "https://archivist.terraform.io/v1/object/dmF1bHQ6djE6c3RhdGUtdjc",
+                "hosted-state-download-url": "https://app.terraform.io/api/state-versions/sv-6c3RhdGUtdjc/hosted_state",
                 "status": "finalized"
               }
             }
@@ -562,7 +594,7 @@
               "attributes": {
                 "serial": 6,
                 "created-at": "2026-12-14T08:00:00.000Z",
-                "hosted-state-download-url": "https://archivist.terraform.io/v1/object/dmF1bHQ6djE6c3RhdGUtdjY",
+                "hosted-state-download-url": "https://app.terraform.io/api/state-versions/sv-6c3RhdGUtdjY/hosted_state",
                 "status": "finalized"
               }
             }
@@ -572,7 +604,23 @@
       {
         "request": {
           "method": "GET",
-          "url": "https://archivist.terraform.io/v1/object/dmF1bHQ6djE6c3RhdGUtdjY"
+          "url": "https://app.terraform.io/api/state-versions/sv-6c3RhdGUtdjY/hosted_state",
+          "headers": {
+            "authorization": "Bearer sekret-hcp-token"
+          }
+        },
+        "response": {
+          "status": 302,
+          "headers": {
+            "location": "https://archivist.terraform.io/v1/object/dmF1bHQ6djE6c3RhdGUtdjY?X-Archivist-Signature=fixture-signature"
+          },
+          "body": ""
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://archivist.terraform.io/v1/object/dmF1bHQ6djE6c3RhdGUtdjY?X-Archivist-Signature=fixture-signature"
         },
         "response": {
           "status": 200,
@@ -707,7 +755,7 @@
                 "attributes": {
                   "serial": 7,
                   "created-at": "2026-12-15T08:00:00.000Z",
-                  "hosted-state-download-url": "https://archivist.terraform.io/v1/object/dmF1bHQ6djE6c3RhdGUtdjc",
+                  "hosted-state-download-url": "https://app.terraform.io/api/state-versions/sv-6c3RhdGUtdjc/hosted_state",
                   "status": "finalized"
                 }
               },
@@ -717,7 +765,7 @@
                 "attributes": {
                   "serial": 6,
                   "created-at": "2026-12-14T08:00:00.000Z",
-                  "hosted-state-download-url": "https://archivist.terraform.io/v1/object/dmF1bHQ6djE6c3RhdGUtdjY",
+                  "hosted-state-download-url": "https://app.terraform.io/api/state-versions/sv-6c3RhdGUtdjY/hosted_state",
                   "status": "finalized"
                 }
               },
@@ -727,7 +775,7 @@
                 "attributes": {
                   "serial": 5,
                   "created-at": "2026-12-13T08:00:00.000Z",
-                  "hosted-state-download-url": "https://archivist.terraform.io/v1/object/dmF1bHQ6djE6c3RhdGUtdjU",
+                  "hosted-state-download-url": "https://app.terraform.io/api/state-versions/sv-6c3RhdGUtdjU/hosted_state",
                   "status": "finalized"
                 }
               }
@@ -745,7 +793,23 @@
       {
         "request": {
           "method": "GET",
-          "url": "https://archivist.terraform.io/v1/object/dmF1bHQ6djE6c3RhdGUtdjY"
+          "url": "https://app.terraform.io/api/state-versions/sv-6c3RhdGUtdjY/hosted_state",
+          "headers": {
+            "authorization": "Bearer sekret-hcp-token"
+          }
+        },
+        "response": {
+          "status": 302,
+          "headers": {
+            "location": "https://archivist.terraform.io/v1/object/dmF1bHQ6djE6c3RhdGUtdjY?X-Archivist-Signature=fixture-signature"
+          },
+          "body": ""
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://archivist.terraform.io/v1/object/dmF1bHQ6djE6c3RhdGUtdjY?X-Archivist-Signature=fixture-signature"
         },
         "response": {
           "status": 200,

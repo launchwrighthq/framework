@@ -1,5 +1,5 @@
-import { z } from '@launchwrighthq/kernel';
-import { type ProviderFetch, providerRequest, readProviderBody } from '@launchwrighthq/kernel/fetch';
+import { LaunchwrightError, z } from '@launchwrighthq/kernel';
+import { type ProviderFetch, providerRequest, readProviderBody, REDIRECT_STATUSES } from '@launchwrighthq/kernel/fetch';
 
 export interface HcpWorkspace {
   id: string;
@@ -19,6 +19,12 @@ const JSON_API = 'application/vnd.api+json';
 const AREA = 'deploy.state';
 const SUPPLIER = 'hcp';
 const PAGE_SIZE = 100;
+const REDIRECTS = [...REDIRECT_STATUSES];
+
+async function streamBytes(body: unknown): Promise<Uint8Array> {
+  const stream = body as ReadableStream<Uint8Array> | null;
+  return stream === null ? new Uint8Array() : new Uint8Array(await new Response(stream).arrayBuffer());
+}
 
 const workspaceBody = z.object({
   data: z.object({ id: z.string(), attributes: z.object({ name: z.string(), 'execution-mode': z.string() }) }),
@@ -115,19 +121,34 @@ export class HcpApi {
     return out.sort((a, b) => a.serial - b.serial);
   }
 
-  /** The bytes at a `hosted-state-download-url`. The token goes along only when the URL is on the HCP host. */
+  /**
+   * The bytes at a `hosted-state-download-url`. HCP Terraform gives a URL on its own host that needs
+   * the token and answers 302 to a signed URL of its object store, so the download follows one
+   * redirect to an `https` URL. The token goes along only to the HCP host.
+   */
   async download(url: string): Promise<Uint8Array> {
+    const first = await this.fetchStream(url, REDIRECTS);
+    if (!REDIRECTS.includes(first.status)) return streamBytes(first.body);
+    const location = first.headers.get('location');
+    const next = location === null || !URL.canParse(location, url) ? null : new URL(location, url);
+    if (next === null || next.protocol !== 'https:') {
+      throw new LaunchwrightError('deploy.state.redirect', `HCP Terraform answered the state download with HTTP ${first.status} and no https Location`, {
+        context: { area: AREA, supplier: SUPPLIER, status: first.status },
+      });
+    }
+    return streamBytes((await this.fetchStream(next.toString(), [])).body);
+  }
+
+  private async fetchStream(url: string, allow: number[]): Promise<{ status: number; headers: Headers; body: unknown }> {
     const sameHost = URL.canParse(url) && new URL(url).origin === this.base;
-    const res = await providerRequest(this.fetchFn, {
+    return providerRequest(this.fetchFn, {
       area: AREA,
       supplier: SUPPLIER,
       what: 'download state version',
       expect: 'stream',
+      allow,
       req: { method: 'GET', url, ...(sameHost ? { headers: { authorization: `Bearer ${this.token}` } } : {}) },
     });
-    const stream = res.body as ReadableStream<Uint8Array> | null;
-    if (stream === null) return new Uint8Array();
-    return new Uint8Array(await new Response(stream).arrayBuffer());
   }
 
   async lock(workspaceId: string, reason: string): Promise<void> {

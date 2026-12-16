@@ -35,6 +35,7 @@ const WS_PATH = '/api/v2/workspaces/ws-8DfQwvNdeN5ue6ZQ';
 const WRITE_CALLS = [
   'GET /api/v2/organizations/acme/workspaces/acme-production-app',
   `GET ${WS_PATH}/current-state-version`,
+  'GET /api/state-versions/sv-6c3RhdGUtdjY/hosted_state',
   'GET /v1/object/dmF1bHQ6djE6c3RhdGUtdjY',
   `POST ${WS_PATH}/actions/lock`,
   `POST ${WS_PATH}/state-versions`,
@@ -59,7 +60,7 @@ describe('HcpStateMirror on recorded HCP Terraform answers', () => {
     const bytes = await r.mirror.read(REF, 6);
     expect([Buffer.from(bytes).toString('utf8'), r.sent, r.remaining()]).toEqual([
       fixture.state6,
-      ['GET /api/v2/organizations/acme/workspaces/acme-production-app', 'GET /api/v2/state-versions', 'GET /v1/object/dmF1bHQ6djE6c3RhdGUtdjY'],
+      ['GET /api/v2/organizations/acme/workspaces/acme-production-app', 'GET /api/v2/state-versions', 'GET /api/state-versions/sv-6c3RhdGUtdjY/hosted_state', 'GET /v1/object/dmF1bHQ6djE6c3RhdGUtdjY'],
       0,
     ]);
   });

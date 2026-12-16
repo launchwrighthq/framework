@@ -38,15 +38,20 @@ describe('HcpApi', () => {
     expect(await hcp.workspace(organization, workspace)).toBeNull();
   });
 
-  it('reads the current state version and downloads it without the token', async () => {
+  it('downloads the current state version through the redirect to the object store, without the token there', async () => {
     const { hcp, http, headers } = api('current-state');
     const v = await hcp.currentStateVersion(WS_ID);
     expect(v).toMatchObject({ id: 'sv-g4rqST72reoHMM5a', serial: 7 });
     const bytes = await hcp.download((v as { downloadUrl: string }).downloadUrl);
     expect(Buffer.from(bytes).toString('utf8')).toBe(fixture.state);
-    // The download URL is on another host than the API, so the bearer token must stay home.
-    expect(headers[1]?.authorization).toBeUndefined();
+    // The hosted_state URL on the HCP host needs the token; the signed object store URL of its 302 must not get it.
+    expect([headers[1]?.authorization, headers[2]?.authorization]).toEqual([`Bearer ${token}`, undefined]);
     expect(http.remaining()).toBe(0);
+  });
+
+  it('refuses a download redirect without an https Location with deploy.state.redirect', async () => {
+    const hcp = new HcpApi({ hostname, token, fetch: async () => new Response(null, { status: 302, headers: { location: 'http://archivist.terraform.io/v1/object/x' } }) });
+    await expect(hcp.download(`https://${hostname}/api/state-versions/sv-1/hosted_state`)).rejects.toMatchObject({ code: 'deploy.state.redirect', context: { status: 302 } });
   });
 
   it('returns null when the workspace holds no state', async () => {
