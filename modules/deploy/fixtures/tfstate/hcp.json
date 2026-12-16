@@ -1,0 +1,7 @@
+{
+  "settings": { "organization": "acme" },
+  "block": {
+    "kind": "cloud",
+    "settings": { "organization": "acme", "hostname": "app.terraform.io", "workspaces": { "name": "acme-production-app" } }
+  }
+}

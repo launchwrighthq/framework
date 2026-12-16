@@ -49,6 +49,8 @@ export interface RunInput {
   live?: Partial<LiveSettings>;
   breakLock?: boolean;
   lockTimeoutMs?: number;
+  /** `--allow-empty-state`: each step plan passes the empty-primary guard of a Terraform state. */
+  allowEmptyState?: boolean;
   /** One step line, or one line of step output. */
   out(line: string): void;
   err(line: string): void;
@@ -255,6 +257,8 @@ async function stepsInOrder(input: RunInput, prepared: Prepared, run: Running, s
       targets: stepScope(input.environment, entry, prepared.rollback !== undefined),
       earlier: [...earlier],
       ...(prepared.rollback ? { rollback: prepared.rollback } : {}),
+      run: input.runId,
+      ...(input.allowEmptyState === true ? { allowEmptyState: true } : {}),
       log: (line) => {
         const masked = mask(line);
         input.out(`  ${masked}`);

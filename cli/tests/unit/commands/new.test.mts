@@ -423,6 +423,27 @@ describe('lw add and lw remove', () => {
     expect(await readFile(join(root, '.env.example'), 'utf8')).toBe(own);
   });
 
+  it('lw add deploy adds the Terraform state paths to .gitignore and the seal key to .env.example', async () => {
+    const root = await project();
+    const io = capture();
+    expect(await main(['add', 'deploy', '--no-install'], { cwd: root })).toBe(0);
+    expect(io.out.join('')).toContain('added    lw_state_override.tf.json to .gitignore\nadded    .lw/tfstate/ to .gitignore\n');
+    const ignore = (await readFile(join(root, '.gitignore'), 'utf8')).split('\n');
+    expect(ignore.filter((line) => line === 'lw_state_override.tf.json' || line === '.lw/tfstate/')).toEqual(['lw_state_override.tf.json', '.lw/tfstate/']);
+    const example = await readFile(join(root, '.env.example'), 'utf8');
+    expect(example).toMatch(/^# Deploy\n# 32-byte key in base64 that seals each Terraform state copy[^\n]*\nTFSTATE_SEAL_KEY=\n/m);
+    expect(checkLayout(example)).toEqual([]);
+  });
+
+  it('lw new with deploy writes the Terraform state paths into the skeleton .gitignore once', async () => {
+    const base = await temp();
+    capture();
+    expect(await main(['new', 'shop', '--modules', 'deploy', '--no-install'], { cwd: base })).toBe(0);
+    const ignore = (await readFile(join(base, 'shop', '.gitignore'), 'utf8')).split('\n');
+    expect(ignore.filter((line) => line === 'lw_state_override.tf.json' || line === '.lw/tfstate/')).toEqual(['lw_state_override.tf.json', '.lw/tfstate/']);
+    expect(await readFile(join(base, 'shop', '.env.example'), 'utf8')).toMatch(/^TFSTATE_SEAL_KEY=$/m);
+  });
+
   it('adds and removes the qa module under the package name of its manifest', async () => {
     const root = await project();
     const deps = async (): Promise<Record<string, string>> => (JSON.parse(await readFile(join(root, 'package.json'), 'utf8')) as { dependencies: Record<string, string> }).dependencies;

@@ -77,6 +77,16 @@ describe('runEnvironment after an infra step', () => {
   });
 });
 
+describe('runEnvironment and a Terraform state', () => {
+  it('gives each step the run id and the allow-empty-state switch of the run', async () => {
+    const w = world({ infra: {} });
+    await runEnvironment(w.input({ allowEmptyState: true }));
+    expect(w.steps.get('infra')?.contexts[0]).toMatchObject({ run: 'r-20261127-1012-a1b2', allowEmptyState: true });
+    await runEnvironment(w.input());
+    expect(w.steps.get('infra')?.contexts[1]?.allowEmptyState).toBeUndefined();
+  });
+});
+
 describe('runEnvironment', () => {
   it('plans every step and applies none without apply', async () => {
     const w = world(FIVE);

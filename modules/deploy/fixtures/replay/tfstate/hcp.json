@@ -1,0 +1,761 @@
+{
+  "provider": "hcp",
+  "source": "HCP Terraform API v2 (JSON:API): GET /organizations/{org}/workspaces/{name}, GET /workspaces/{id}/current-state-version, GET /state-versions with filters, POST /workspaces/{id}/actions/lock and /unlock, POST /workspaces/{id}/state-versions. https://developer.hashicorp.com/terraform/cloud-docs/api-docs/workspaces and https://developer.hashicorp.com/terraform/cloud-docs/api-docs/state-versions",
+  "config": {
+    "hostname": "app.terraform.io",
+    "token": "sekret-hcp-token",
+    "organization": "acme",
+    "workspace": "acme-production-app"
+  },
+  "state": "{\"version\":4,\"terraform_version\":\"1.10.5\",\"serial\":7,\"lineage\":\"0d5b3c1e-6a2f-4b7e-9c3d-1f2e3a4b5c6d\",\"outputs\":{},\"resources\":[]}",
+  "scenarios": {
+    "workspace-local": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://app.terraform.io/api/v2/organizations/acme/workspaces/acme-production-app",
+          "headers": {
+            "authorization": "Bearer sekret-hcp-token",
+            "accept": "application/vnd.api+json"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "data": {
+              "id": "ws-8DfQwvNdeN5ue6ZQ",
+              "type": "workspaces",
+              "attributes": {
+                "name": "acme-production-app",
+                "execution-mode": "local",
+                "locked": false
+              }
+            }
+          }
+        }
+      }
+    ],
+    "workspace-remote": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://app.terraform.io/api/v2/organizations/acme/workspaces/acme-production-app",
+          "headers": {
+            "authorization": "Bearer sekret-hcp-token",
+            "accept": "application/vnd.api+json"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "data": {
+              "id": "ws-8DfQwvNdeN5ue6ZQ",
+              "type": "workspaces",
+              "attributes": {
+                "name": "acme-production-app",
+                "execution-mode": "remote",
+                "locked": false
+              }
+            }
+          }
+        }
+      }
+    ],
+    "workspace-missing": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://app.terraform.io/api/v2/organizations/acme/workspaces/acme-production-app",
+          "headers": {
+            "authorization": "Bearer sekret-hcp-token",
+            "accept": "application/vnd.api+json"
+          }
+        },
+        "response": {
+          "status": 404,
+          "json": {
+            "errors": [
+              {
+                "status": "404",
+                "title": "not found"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "current-state": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://app.terraform.io/api/v2/workspaces/ws-8DfQwvNdeN5ue6ZQ/current-state-version",
+          "headers": {
+            "authorization": "Bearer sekret-hcp-token",
+            "accept": "application/vnd.api+json"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "data": {
+              "id": "sv-g4rqST72reoHMM5a",
+              "type": "state-versions",
+              "attributes": {
+                "serial": 7,
+                "hosted-state-download-url": "https://archivist.terraform.io/v1/object/dmF1bHQ6djE6c3RhdGUtdjc",
+                "status": "finalized"
+              }
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://archivist.terraform.io/v1/object/dmF1bHQ6djE6c3RhdGUtdjc"
+        },
+        "response": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"version\":4,\"terraform_version\":\"1.10.5\",\"serial\":7,\"lineage\":\"0d5b3c1e-6a2f-4b7e-9c3d-1f2e3a4b5c6d\",\"outputs\":{},\"resources\":[]}"
+        }
+      }
+    ],
+    "current-state-none": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://app.terraform.io/api/v2/workspaces/ws-8DfQwvNdeN5ue6ZQ/current-state-version",
+          "headers": {
+            "authorization": "Bearer sekret-hcp-token",
+            "accept": "application/vnd.api+json"
+          }
+        },
+        "response": {
+          "status": 404,
+          "json": {
+            "errors": [
+              {
+                "status": "404",
+                "title": "not found"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "versions": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://app.terraform.io/api/v2/state-versions?filter%5Borganization%5D%5Bname%5D=acme&filter%5Bworkspace%5D%5Bname%5D=acme-production-app&page%5Bnumber%5D=1&page%5Bsize%5D=100",
+          "headers": {
+            "authorization": "Bearer sekret-hcp-token",
+            "accept": "application/vnd.api+json"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "data": [
+              {
+                "id": "sv-8",
+                "type": "state-versions",
+                "attributes": {
+                  "serial": 8,
+                  "created-at": "2026-12-15T09:00:00.000Z",
+                  "hosted-state-download-url": null,
+                  "status": "pending"
+                }
+              },
+              {
+                "id": "sv-3",
+                "type": "state-versions",
+                "attributes": {
+                  "serial": 7,
+                  "hosted-state-download-url": "https://archivist.terraform.io/v1/object/dmF1bHQ6djE6c3RhdGUtdjc3",
+                  "status": "finalized",
+                  "created-at": "2026-12-15T08:00:00.000Z"
+                }
+              },
+              {
+                "id": "sv-2",
+                "type": "state-versions",
+                "attributes": {
+                  "serial": 6,
+                  "hosted-state-download-url": "https://archivist.terraform.io/v1/object/dmF1bHQ6djE6c3RhdGUtdjc2",
+                  "status": "finalized",
+                  "created-at": "2026-12-14T08:00:00.000Z"
+                }
+              }
+            ],
+            "meta": {
+              "pagination": {
+                "current-page": 1,
+                "next-page": 2,
+                "total-pages": 2
+              }
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://app.terraform.io/api/v2/state-versions?filter%5Borganization%5D%5Bname%5D=acme&filter%5Bworkspace%5D%5Bname%5D=acme-production-app&page%5Bnumber%5D=2&page%5Bsize%5D=100",
+          "headers": {
+            "authorization": "Bearer sekret-hcp-token",
+            "accept": "application/vnd.api+json"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "data": [
+              {
+                "id": "sv-1",
+                "type": "state-versions",
+                "attributes": {
+                  "serial": 5,
+                  "hosted-state-download-url": "https://archivist.terraform.io/v1/object/dmF1bHQ6djE6c3RhdGUtdjc1",
+                  "status": "finalized",
+                  "created-at": "2026-12-13T08:00:00.000Z"
+                }
+              }
+            ],
+            "meta": {
+              "pagination": {
+                "current-page": 2,
+                "next-page": null,
+                "total-pages": 2
+              }
+            }
+          }
+        }
+      }
+    ],
+    "write": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://app.terraform.io/api/v2/workspaces/ws-8DfQwvNdeN5ue6ZQ/actions/lock",
+          "headers": {
+            "authorization": "Bearer sekret-hcp-token",
+            "accept": "application/vnd.api+json",
+            "content-type": "application/vnd.api+json"
+          },
+          "body": "{\"reason\":\"lw deploy state mirror\"}"
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "data": {
+              "id": "ws-8DfQwvNdeN5ue6ZQ",
+              "type": "workspaces",
+              "attributes": {
+                "locked": true
+              }
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://app.terraform.io/api/v2/workspaces/ws-8DfQwvNdeN5ue6ZQ/state-versions",
+          "headers": {
+            "authorization": "Bearer sekret-hcp-token",
+            "accept": "application/vnd.api+json",
+            "content-type": "application/vnd.api+json"
+          },
+          "body": "{\"data\":{\"type\":\"state-versions\",\"attributes\":{\"serial\":7,\"md5\":\"d996fb46d6f5aea64796873517a899ba\",\"lineage\":\"0d5b3c1e-6a2f-4b7e-9c3d-1f2e3a4b5c6d\",\"state\":\"eyJ2ZXJzaW9uIjo0LCJ0ZXJyYWZvcm1fdmVyc2lvbiI6IjEuMTAuNSIsInNlcmlhbCI6NywibGluZWFnZSI6IjBkNWIzYzFlLTZhMmYtNGI3ZS05YzNkLTFmMmUzYTRiNWM2ZCIsIm91dHB1dHMiOnt9LCJyZXNvdXJjZXMiOltdfQ==\"}}}"
+        },
+        "response": {
+          "status": 201,
+          "json": {
+            "data": {
+              "id": "sv-new",
+              "type": "state-versions",
+              "attributes": {
+                "serial": 7,
+                "hosted-state-download-url": "https://archivist.terraform.io/v1/object/dmF1bHQ6djE6c3RhdGUtdjc",
+                "status": "finalized"
+              }
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://app.terraform.io/api/v2/workspaces/ws-8DfQwvNdeN5ue6ZQ/actions/unlock",
+          "headers": {
+            "authorization": "Bearer sekret-hcp-token",
+            "accept": "application/vnd.api+json"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "data": {
+              "id": "ws-8DfQwvNdeN5ue6ZQ",
+              "type": "workspaces",
+              "attributes": {
+                "locked": false
+              }
+            }
+          }
+        }
+      }
+    ],
+    "write-refused": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://app.terraform.io/api/v2/workspaces/ws-8DfQwvNdeN5ue6ZQ/actions/lock",
+          "headers": {
+            "authorization": "Bearer sekret-hcp-token",
+            "accept": "application/vnd.api+json",
+            "content-type": "application/vnd.api+json"
+          },
+          "body": "{\"reason\":\"lw deploy state mirror\"}"
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "data": {
+              "id": "ws-8DfQwvNdeN5ue6ZQ",
+              "type": "workspaces",
+              "attributes": {
+                "locked": true
+              }
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://app.terraform.io/api/v2/workspaces/ws-8DfQwvNdeN5ue6ZQ/state-versions",
+          "headers": {
+            "authorization": "Bearer sekret-hcp-token",
+            "accept": "application/vnd.api+json",
+            "content-type": "application/vnd.api+json"
+          },
+          "body": "{\"data\":{\"type\":\"state-versions\",\"attributes\":{\"serial\":7,\"md5\":\"d996fb46d6f5aea64796873517a899ba\",\"lineage\":\"0d5b3c1e-6a2f-4b7e-9c3d-1f2e3a4b5c6d\",\"state\":\"eyJ2ZXJzaW9uIjo0LCJ0ZXJyYWZvcm1fdmVyc2lvbiI6IjEuMTAuNSIsInNlcmlhbCI6NywibGluZWFnZSI6IjBkNWIzYzFlLTZhMmYtNGI3ZS05YzNkLTFmMmUzYTRiNWM2ZCIsIm91dHB1dHMiOnt9LCJyZXNvdXJjZXMiOltdfQ==\"}}}"
+        },
+        "response": {
+          "status": 422,
+          "json": {
+            "errors": [
+              {
+                "status": "422",
+                "title": "invalid attribute",
+                "detail": "Serial has already been taken"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://app.terraform.io/api/v2/workspaces/ws-8DfQwvNdeN5ue6ZQ/actions/unlock",
+          "headers": {
+            "authorization": "Bearer sekret-hcp-token",
+            "accept": "application/vnd.api+json"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "data": {
+              "id": "ws-8DfQwvNdeN5ue6ZQ",
+              "type": "workspaces",
+              "attributes": {
+                "locked": false
+              }
+            }
+          }
+        }
+      }
+    ],
+    "mirror-write": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://app.terraform.io/api/v2/organizations/acme/workspaces/acme-production-app",
+          "headers": {
+            "authorization": "Bearer sekret-hcp-token",
+            "accept": "application/vnd.api+json"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "data": {
+              "id": "ws-8DfQwvNdeN5ue6ZQ",
+              "type": "workspaces",
+              "attributes": {
+                "name": "acme-production-app",
+                "execution-mode": "local",
+                "locked": false
+              }
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://app.terraform.io/api/v2/workspaces/ws-8DfQwvNdeN5ue6ZQ/current-state-version",
+          "headers": {
+            "authorization": "Bearer sekret-hcp-token",
+            "accept": "application/vnd.api+json"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "data": {
+              "id": "sv-6",
+              "type": "state-versions",
+              "attributes": {
+                "serial": 6,
+                "created-at": "2026-12-14T08:00:00.000Z",
+                "hosted-state-download-url": "https://archivist.terraform.io/v1/object/dmF1bHQ6djE6c3RhdGUtdjY",
+                "status": "finalized"
+              }
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://archivist.terraform.io/v1/object/dmF1bHQ6djE6c3RhdGUtdjY"
+        },
+        "response": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"version\":4,\"terraform_version\":\"1.10.5\",\"serial\":6,\"lineage\":\"0d5b3c1e-6a2f-4b7e-9c3d-1f2e3a4b5c6d\",\"outputs\":{},\"resources\":[]}"
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://app.terraform.io/api/v2/workspaces/ws-8DfQwvNdeN5ue6ZQ/actions/lock",
+          "headers": {
+            "authorization": "Bearer sekret-hcp-token",
+            "accept": "application/vnd.api+json",
+            "content-type": "application/vnd.api+json"
+          },
+          "body": "{\"reason\":\"lw deploy run r-1: state mirror hcp-copy\"}"
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "data": {
+              "id": "ws-8DfQwvNdeN5ue6ZQ",
+              "type": "workspaces",
+              "attributes": {
+                "locked": true
+              }
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://app.terraform.io/api/v2/workspaces/ws-8DfQwvNdeN5ue6ZQ/state-versions",
+          "headers": {
+            "authorization": "Bearer sekret-hcp-token",
+            "accept": "application/vnd.api+json",
+            "content-type": "application/vnd.api+json"
+          },
+          "body": "{\"data\":{\"type\":\"state-versions\",\"attributes\":{\"serial\":7,\"md5\":\"d996fb46d6f5aea64796873517a899ba\",\"lineage\":\"0d5b3c1e-6a2f-4b7e-9c3d-1f2e3a4b5c6d\",\"state\":\"eyJ2ZXJzaW9uIjo0LCJ0ZXJyYWZvcm1fdmVyc2lvbiI6IjEuMTAuNSIsInNlcmlhbCI6NywibGluZWFnZSI6IjBkNWIzYzFlLTZhMmYtNGI3ZS05YzNkLTFmMmUzYTRiNWM2ZCIsIm91dHB1dHMiOnt9LCJyZXNvdXJjZXMiOltdfQ==\"}}}"
+        },
+        "response": {
+          "status": 201,
+          "json": {
+            "data": {
+              "id": "sv-7",
+              "type": "state-versions",
+              "attributes": {
+                "serial": 7,
+                "created-at": "2026-12-15T08:00:00.000Z",
+                "hosted-state-download-url": "https://archivist.terraform.io/v1/object/dmF1bHQ6djE6c3RhdGUtdjc",
+                "status": "finalized"
+              }
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://app.terraform.io/api/v2/workspaces/ws-8DfQwvNdeN5ue6ZQ/actions/unlock",
+          "headers": {
+            "authorization": "Bearer sekret-hcp-token",
+            "accept": "application/vnd.api+json"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "data": {
+              "id": "ws-8DfQwvNdeN5ue6ZQ",
+              "type": "workspaces",
+              "attributes": {
+                "locked": false
+              }
+            }
+          }
+        }
+      }
+    ],
+    "mirror-write-refused": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://app.terraform.io/api/v2/organizations/acme/workspaces/acme-production-app",
+          "headers": {
+            "authorization": "Bearer sekret-hcp-token",
+            "accept": "application/vnd.api+json"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "data": {
+              "id": "ws-8DfQwvNdeN5ue6ZQ",
+              "type": "workspaces",
+              "attributes": {
+                "name": "acme-production-app",
+                "execution-mode": "local",
+                "locked": false
+              }
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://app.terraform.io/api/v2/workspaces/ws-8DfQwvNdeN5ue6ZQ/current-state-version",
+          "headers": {
+            "authorization": "Bearer sekret-hcp-token",
+            "accept": "application/vnd.api+json"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "data": {
+              "id": "sv-6",
+              "type": "state-versions",
+              "attributes": {
+                "serial": 6,
+                "created-at": "2026-12-14T08:00:00.000Z",
+                "hosted-state-download-url": "https://archivist.terraform.io/v1/object/dmF1bHQ6djE6c3RhdGUtdjY",
+                "status": "finalized"
+              }
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://archivist.terraform.io/v1/object/dmF1bHQ6djE6c3RhdGUtdjY"
+        },
+        "response": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"version\":4,\"terraform_version\":\"1.10.5\",\"serial\":6,\"lineage\":\"0d5b3c1e-6a2f-4b7e-9c3d-1f2e3a4b5c6d\",\"outputs\":{},\"resources\":[]}"
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://app.terraform.io/api/v2/workspaces/ws-8DfQwvNdeN5ue6ZQ/actions/lock",
+          "headers": {
+            "authorization": "Bearer sekret-hcp-token",
+            "accept": "application/vnd.api+json",
+            "content-type": "application/vnd.api+json"
+          },
+          "body": "{\"reason\":\"lw deploy run r-1: state mirror hcp-copy\"}"
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "data": {
+              "id": "ws-8DfQwvNdeN5ue6ZQ",
+              "type": "workspaces",
+              "attributes": {
+                "locked": true
+              }
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://app.terraform.io/api/v2/workspaces/ws-8DfQwvNdeN5ue6ZQ/state-versions",
+          "headers": {
+            "authorization": "Bearer sekret-hcp-token",
+            "accept": "application/vnd.api+json",
+            "content-type": "application/vnd.api+json"
+          },
+          "body": "{\"data\":{\"type\":\"state-versions\",\"attributes\":{\"serial\":7,\"md5\":\"d996fb46d6f5aea64796873517a899ba\",\"lineage\":\"0d5b3c1e-6a2f-4b7e-9c3d-1f2e3a4b5c6d\",\"state\":\"eyJ2ZXJzaW9uIjo0LCJ0ZXJyYWZvcm1fdmVyc2lvbiI6IjEuMTAuNSIsInNlcmlhbCI6NywibGluZWFnZSI6IjBkNWIzYzFlLTZhMmYtNGI3ZS05YzNkLTFmMmUzYTRiNWM2ZCIsIm91dHB1dHMiOnt9LCJyZXNvdXJjZXMiOltdfQ==\"}}}"
+        },
+        "response": {
+          "status": 422,
+          "json": {
+            "errors": [
+              {
+                "status": "422",
+                "title": "invalid attribute",
+                "detail": "Serial has already been taken"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "https://app.terraform.io/api/v2/workspaces/ws-8DfQwvNdeN5ue6ZQ/actions/unlock",
+          "headers": {
+            "authorization": "Bearer sekret-hcp-token",
+            "accept": "application/vnd.api+json"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "data": {
+              "id": "ws-8DfQwvNdeN5ue6ZQ",
+              "type": "workspaces",
+              "attributes": {
+                "locked": false
+              }
+            }
+          }
+        }
+      }
+    ],
+    "mirror-restore": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://app.terraform.io/api/v2/organizations/acme/workspaces/acme-production-app",
+          "headers": {
+            "authorization": "Bearer sekret-hcp-token",
+            "accept": "application/vnd.api+json"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "data": {
+              "id": "ws-8DfQwvNdeN5ue6ZQ",
+              "type": "workspaces",
+              "attributes": {
+                "name": "acme-production-app",
+                "execution-mode": "local",
+                "locked": false
+              }
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://app.terraform.io/api/v2/state-versions?filter%5Borganization%5D%5Bname%5D=acme&filter%5Bworkspace%5D%5Bname%5D=acme-production-app&page%5Bnumber%5D=1&page%5Bsize%5D=100",
+          "headers": {
+            "authorization": "Bearer sekret-hcp-token",
+            "accept": "application/vnd.api+json"
+          }
+        },
+        "response": {
+          "status": 200,
+          "json": {
+            "data": [
+              {
+                "id": "sv-8",
+                "type": "state-versions",
+                "attributes": {
+                  "serial": 8,
+                  "created-at": "2026-12-15T09:00:00.000Z",
+                  "hosted-state-download-url": null,
+                  "status": "pending"
+                }
+              },
+              {
+                "id": "sv-7",
+                "type": "state-versions",
+                "attributes": {
+                  "serial": 7,
+                  "created-at": "2026-12-15T08:00:00.000Z",
+                  "hosted-state-download-url": "https://archivist.terraform.io/v1/object/dmF1bHQ6djE6c3RhdGUtdjc",
+                  "status": "finalized"
+                }
+              },
+              {
+                "id": "sv-6",
+                "type": "state-versions",
+                "attributes": {
+                  "serial": 6,
+                  "created-at": "2026-12-14T08:00:00.000Z",
+                  "hosted-state-download-url": "https://archivist.terraform.io/v1/object/dmF1bHQ6djE6c3RhdGUtdjY",
+                  "status": "finalized"
+                }
+              },
+              {
+                "id": "sv-5",
+                "type": "state-versions",
+                "attributes": {
+                  "serial": 5,
+                  "created-at": "2026-12-13T08:00:00.000Z",
+                  "hosted-state-download-url": "https://archivist.terraform.io/v1/object/dmF1bHQ6djE6c3RhdGUtdjU",
+                  "status": "finalized"
+                }
+              }
+            ],
+            "meta": {
+              "pagination": {
+                "current-page": 1,
+                "next-page": null,
+                "total-pages": 1
+              }
+            }
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://archivist.terraform.io/v1/object/dmF1bHQ6djE6c3RhdGUtdjY"
+        },
+        "response": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"version\":4,\"terraform_version\":\"1.10.5\",\"serial\":6,\"lineage\":\"0d5b3c1e-6a2f-4b7e-9c3d-1f2e3a4b5c6d\",\"outputs\":{},\"resources\":[]}"
+        }
+      }
+    ]
+  },
+  "state6": "{\"version\":4,\"terraform_version\":\"1.10.5\",\"serial\":6,\"lineage\":\"0d5b3c1e-6a2f-4b7e-9c3d-1f2e3a4b5c6d\",\"outputs\":{},\"resources\":[]}"
+}

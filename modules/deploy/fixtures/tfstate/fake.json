@@ -1,0 +1,8 @@
+{
+  "settings": { "dir": "/srv/acme/state", "secretKeys": ["FAKE_STATE_TOKEN"], "warnings": ["state <root>: fake store"] },
+  "block": {
+    "kind": "backend",
+    "type": "local",
+    "settings": { "path": "/srv/acme/state/production/app.tfstate" }
+  }
+}

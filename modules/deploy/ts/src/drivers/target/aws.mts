@@ -1,6 +1,6 @@
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { join } from 'node:path';
 import {
   DescribeServicesCommand,
   type DescribeServicesCommandOutput,
@@ -14,8 +14,13 @@ import { BaseDriver, LaunchwrightError, messageOf, systemClock } from '@launchwr
 import { clientOptions, type SdkClient, sendAws } from '../../services/aws.mts';
 import { checkPlanTarget } from '../../services/rollout.mts';
 import type { SshClient } from '../../services/ssh.mts';
-import { CliTerraformRunner, refuseLocalState, type TerraformRunner } from '../../services/terraform.mts';
-import { type AwsTargetConfig, awsTargetConfig, checkEc2Ssh, ec2WebIngress, TERRAFORM_SOURCE } from '../../services/aws-target-config.mts';
+import { CliTerraformRunner, type TerraformRunner } from '../../services/terraform.mts';
+import { type AwsTargetConfig, awsTargetConfig, checkEc2Ssh, ec2WebIngress, namesStateDriver } from '../../services/aws-target-config.mts';
+import { awsStateDriver, awsStateRef, awsTerraformEnv, awsWorkDir, copyAwsRoots } from '../../services/aws-target-state.mts';
+import { stateSealOf } from '../../services/state-mirrors.mts';
+import { type MirrorBuilders, StateRun, type StateRunOptions, stateMirrors } from '../../services/state-run.mts';
+import type { StateDriverOptions } from '../../services/tfstate-settings.mts';
+import type { StateRef } from '../tfstate/contract.mts';
 import { ComposeSshTarget } from './compose-ssh.mts';
 import {
   type ApplyHooks,
@@ -28,6 +33,9 @@ import {
   type Plan,
   type Release,
   TARGET_SPEC_VERSION,
+  type TargetPlanOptions,
+  type TargetRollbackOptions,
+  type TargetStatusOptions,
 } from './contract.mts';
 import { sameDigest } from '../../services/digest.mts';
 
@@ -36,11 +44,18 @@ export type EcsOutput = DescribeServicesCommandOutput | ListTasksCommandOutput |
 /** The part of the ECS client the target uses. Tests pass a stub. */
 export type EcsLike = SdkClient<EcsCommand, EcsOutput>;
 
+/**
+ * The state flow of one plan, which the apply continues. `secret` is true when the store has
+ * secret backend settings: the plan deletes them from the work folder, so the apply inits again.
+ */
+type PlanState = { run: StateRun; ref: StateRef; secret: boolean };
+
 /** The `detail` of an aws plan: the Terraform folder, the plan bytes and whether it changes anything. */
 type PlanDetail = {
   dir: string;
   plan: Uint8Array;
   changes: boolean;
+  state?: PlanState;
 };
 
 /** Runs `use` with a plan file path in a new private temp folder, and removes the folder after it. */
@@ -58,12 +73,16 @@ export interface AwsTargetOptions {
   ecs?: EcsLike;
   ssh?: SshClient;
   sleep?: (ms: number) => Promise<void>;
+  /** The mirror builders and the HCP API fetch of the state driver. Tests pass fakes. */
+  state?: MirrorBuilders & Pick<StateDriverOptions, 'request'>;
 }
 
 /**
  * AWS from the bundled Terraform: ECS Fargate with the shared ALB, or one EC2 box.
- * Terraform runs through `TerraformRunner`. State lives in S3 with a DynamoDB lock: plan() refuses
- * to run without `state.bucket`, and refuses a root that holds a local `terraform.tfstate`.
+ * Terraform runs through `TerraformRunner`. With no `state.driver`, state lives in S3 with a
+ * DynamoDB lock: plan() refuses to run without `state.bucket`. With `state.driver`, the state
+ * driver gives the backend, and the plan and the apply copy each state version to the mirrors.
+ * plan() refuses a root that holds a local `terraform.tfstate`.
  *
  * Fargate pins the task image to `repo@digest`, so ECS cannot start another build. After apply the
  * target waits for the ECS deployment, then checks that every running task reports the built
@@ -72,7 +91,9 @@ export interface AwsTargetOptions {
  */
 export class AwsTarget extends BaseDriver implements DeployTarget {
   readonly cfg: AwsTargetConfig;
-  private readonly tf: TerraformRunner;
+  /** The runner of the last plan: its env holds the keys of the state driver, such as an HCP token. */
+  private tf: TerraformRunner;
+  private readonly tfEnv: Record<string, string>;
   private readonly ecsClient: EcsLike;
   private readonly opts: AwsTargetOptions;
 
@@ -81,54 +102,70 @@ export class AwsTarget extends BaseDriver implements DeployTarget {
     super('aws', TARGET_SPEC_VERSION, parsed.mode === 'ec2' ? ['rolling', 'digest', 'rollback'] : ['rollback']);
     this.cfg = parsed;
     this.opts = opts;
-    const env: Record<string, string> = { AWS_REGION: parsed.region };
-    if (parsed.accessKeyId && parsed.secretAccessKey) {
-      env.AWS_ACCESS_KEY_ID = parsed.accessKeyId;
-      env.AWS_SECRET_ACCESS_KEY = parsed.secretAccessKey;
-      if (parsed.sessionToken) env.AWS_SESSION_TOKEN = parsed.sessionToken;
-    }
+    const env = awsTerraformEnv(parsed);
+    this.tfEnv = env;
     this.tf = opts.terraform ?? new CliTerraformRunner({ binary: parsed.terraformBinary, env, timeoutMs: parsed.terraformTimeoutMs });
     this.ecsClient = opts.ecs ?? (new ECSClient(clientOptions(parsed)) as unknown as EcsLike);
   }
 
   /** The folder Terraform runs in for this target's mode. */
   get dir(): string {
-    const work = this.cfg.workDir ?? join('.lw', 'deploy', this.cfg.target);
-    return join(isAbsolute(work) ? work : resolve(this.cfg.root, work), this.cfg.mode);
+    return awsWorkDir(this.cfg);
   }
 
-  private source(): string {
-    if (!this.cfg.terraformSource) return TERRAFORM_SOURCE;
-    return isAbsolute(this.cfg.terraformSource) ? this.cfg.terraformSource : resolve(this.cfg.root, this.cfg.terraformSource);
+  /**
+   * The state flow of one plan. The environment of the state key is the target name, and the root
+   * is the mode. A missing store key or seal key throws here, before Terraform runs.
+   */
+  private openState(opts: TargetPlanOptions, release: Release, log: (line: string) => void): PlanState {
+    const state = this.cfg.state;
+    const env = opts.env ?? {};
+    const ref = awsStateRef(this.cfg);
+    const mirrors = stateMirrors(state.mirrors, {
+      env,
+      project: ref.project,
+      environment: this.cfg.target,
+      keep: state.keep,
+      ...stateSealOf(state),
+      ...(this.opts.state ? { builders: this.opts.state } : {}),
+    });
+    const { run, secret } = this.stateRun({ mirrors, env, run: release.id, log, ...(opts.allowEmptyState === true ? { allowEmptyState: true } : {}) });
+    return { run, ref, secret };
   }
 
-  /** The `-backend-config` values: S3 with a DynamoDB lock and encryption. */
-  backend(): Record<string, string> {
-    const bucket = this.cfg.state.bucket;
-    if (!bucket) {
-      throw new LaunchwrightError('deploy.aws.state', `${this.cfg.target}: state.bucket is not set. The aws target keeps Terraform state in S3 with a DynamoDB lock, never in a local file.`, {
-        context: { target: this.cfg.target, key: 'state.bucket' },
-      });
+  /** A state run on the primary store of the target. The Terraform child gets the keys of the driver, such as an HCP token. */
+  private stateRun(opts: Omit<StateRunOptions, 'driver' | 'legacy'>): { run: StateRun; secret: boolean } {
+    const driver = awsStateDriver(this.cfg, this.opts.state?.request);
+    const secret = Object.keys(driver.secretSettings(opts.env)).length > 0;
+    const run = new StateRun({ ...opts, driver, legacy: !namesStateDriver(this.cfg.state) });
+    if (!this.opts.terraform) {
+      this.tf = new CliTerraformRunner({ binary: this.cfg.terraformBinary, env: { ...run.childEnv(), ...this.tfEnv }, timeoutMs: this.cfg.terraformTimeoutMs });
     }
-    return {
-      bucket,
-      key: this.cfg.state.key ?? `${this.cfg.target}/${this.cfg.mode}/terraform.tfstate`,
-      region: this.cfg.state.region ?? this.cfg.region,
-      dynamodb_table: this.cfg.state.lockTable ?? `${this.cfg.project}-tflock`,
-      encrypt: 'true',
-    };
+    return { run, secret };
   }
 
-  /** Copies the Terraform roots into the work folder, after the local state check of both folders. */
-  private async prepareDir(): Promise<string> {
-    const backend = this.backend();
-    const src = this.source();
-    const root = dirname(this.dir);
-    refuseLocalState(join(src, this.cfg.mode));
-    refuseLocalState(this.dir);
-    await cp(src, root, { recursive: true, force: true, filter: (p) => !/(^|\/)(\.terraform|terraform\.tfstate[^/]*)$/.test(p) });
-    await this.tf.init(this.dir, backend);
-    return this.dir;
+  /**
+   * Runs `read`, which calls `terraform output`, outside a plan and an apply. With `state.driver`,
+   * the read inits the work folder first: a plan deletes the backend cache of a store with secret
+   * settings, and Terraform refuses `output` without it. A table without `driver` reads as it is.
+   */
+  private async withState<T>(env: Readonly<Record<string, string>>, read: () => Promise<T>): Promise<T> {
+    if (!namesStateDriver(this.cfg.state)) return read();
+    const { run } = this.stateRun({ mirrors: [], env, run: 'status', log: () => undefined });
+    try {
+      await run.init(this.tf, this.dir, awsStateRef(this.cfg));
+      return await read();
+    } finally {
+      await run.finish();
+    }
+  }
+
+  /** Copies the Terraform roots into the work folder, after the local state check of both folders, then inits the state. */
+  private async prepareDir(state: PlanState): Promise<string> {
+    const dir = await copyAwsRoots(this.cfg);
+    await state.run.init(this.tf, dir, state.ref);
+    await state.run.afterInit(this.tf, dir, state.ref);
+    return dir;
   }
 
   private vars(release: Release): Record<string, unknown> {
@@ -141,17 +178,29 @@ export class AwsTarget extends BaseDriver implements DeployTarget {
    * The Terraform plan file holds the input values, such as `app_secrets` and the database
    * password. It stays on disk only while Terraform writes it: the plan keeps its bytes in memory.
    */
-  async plan(release: Release): Promise<Plan> {
+  async plan(release: Release, opts: TargetPlanOptions = {}): Promise<Plan> {
     checkRelease(release);
     checkEc2Ssh(this.cfg);
+    const stateNotes: string[] = [];
+    const state = this.openState(opts, release, (line) => stateNotes.push(line));
+    // Terraform copies the secret backend settings into the work folder. They go after each plan,
+    // also a failed one and one that no apply follows, and the apply inits again.
+    try {
+      return await this.planState(release, state, stateNotes);
+    } finally {
+      await state.run.finish();
+    }
+  }
+
+  private async planState(release: Release, state: PlanState, stateNotes: string[]): Promise<Plan> {
     const vars = this.vars(release);
-    const dir = await this.prepareDir();
+    const dir = await this.prepareDir(state);
     const { result, bytes } = await inPlanFolder(async (planFile) => {
       const planned = await this.tf.plan(dir, vars, planFile);
       return { result: planned, bytes: await readFile(planFile) };
     });
-    const notes = [`terraform ${this.cfg.mode}: ${result.summary}`];
-    const detail: PlanDetail = { dir, plan: bytes, changes: result.changes };
+    const notes = [`terraform ${this.cfg.mode}: ${result.summary}`, ...stateNotes];
+    const detail: PlanDetail = { dir, plan: bytes, changes: result.changes, state };
     if (this.cfg.mode === 'ec2') {
       const box = await this.box().catch((err: unknown) => {
         if (err instanceof LaunchwrightError && err.code === 'deploy.aws.host') return null;
@@ -162,7 +211,7 @@ export class AwsTarget extends BaseDriver implements DeployTarget {
       const nodes: Plan['nodes'] = [{ node: 'terraform', action: result.changes ? 'update' : 'keep', from: null, to: release.digest }, ...(inner?.nodes ?? [])];
       return { target: this.cfg.target, driver: this.name, release, nodes, notes: [...notes, ...(inner?.notes ?? [])], detail };
     }
-    const current = await this.status().catch((err: unknown) => {
+    const current = await this.readStatus().catch((err: unknown) => {
       if (err instanceof LaunchwrightError) return [] as NodeStatus[];
       throw err;
     });
@@ -178,6 +227,30 @@ export class AwsTarget extends BaseDriver implements DeployTarget {
     checkEc2Ssh(this.cfg);
     const d = plan.detail as PlanDetail | undefined;
     if (!(d?.plan instanceof Uint8Array)) throw new LaunchwrightError('deploy.plan.stale', `${this.cfg.target}: the plan has no Terraform plan. Run plan again.`, { context: { target: this.cfg.target } });
+    try {
+      const result = await this.applyDetail(plan, d, hooks);
+      const behind = d.state?.run.record() ?? [];
+      return behind.length > 0 ? { ...result, mirrorsBehind: behind } : result;
+    } finally {
+      await d.state?.run.finish();
+    }
+  }
+
+  /** Writes the new state to the mirrors. A failed optional mirror warns. A failed required mirror stops the rollout. */
+  private async mirrorState(d: PlanDetail, hooks: ApplyHooks): Promise<{ code: string; reason: string } | null> {
+    if (d.state === undefined) return null;
+    try {
+      await d.state.run.afterApply(this.tf, d.dir, d.state.ref);
+    } catch (err) {
+      if (!(err instanceof LaunchwrightError) || err.code !== 'deploy.state.mirror') throw err;
+      hooks.onEvent?.({ node: null, step: 'terraform', ok: false, detail: err.message });
+      return { code: err.code, reason: err.message };
+    }
+    for (const line of d.state.run.warnings()) hooks.onEvent?.({ node: null, step: 'terraform', ok: false, detail: line });
+    return null;
+  }
+
+  private async applyDetail(plan: Plan, d: PlanDetail, hooks: ApplyHooks): Promise<ApplyResult> {
     const stopped = (code: string, reason: string, outcome: 'failed' | 'skipped' = 'failed'): ApplyResult => ({
       target: this.cfg.target,
       release: plan.release.id,
@@ -189,6 +262,7 @@ export class AwsTarget extends BaseDriver implements DeployTarget {
     if (plan.nodes.every((n) => n.action === 'keep')) {
       return { target: this.cfg.target, release: plan.release.id, status: 'applied', nodes: plan.nodes.map((n) => ({ node: n.node, outcome: 'unchanged' })) };
     }
+    if (d.state?.secret === true) await d.state.run.init(this.tf, d.dir, d.state.ref);
     if (d.changes) {
       try {
         await inPlanFolder(async (planFile) => {
@@ -201,6 +275,8 @@ export class AwsTarget extends BaseDriver implements DeployTarget {
         hooks.onEvent?.({ node: null, step: 'terraform', ok: false, detail: msg });
         return stopped('deploy.rollout.terraform', msg);
       }
+      const mirror = await this.mirrorState(d, hooks);
+      if (mirror !== null) return stopped(mirror.code, mirror.reason);
     }
     if (this.cfg.mode === 'ec2') {
       const box = await this.box();
@@ -296,13 +372,18 @@ export class AwsTarget extends BaseDriver implements DeployTarget {
     );
   }
 
-  async status(): Promise<NodeStatus[]> {
+  /** What the nodes run. With `state.driver`, `opts.env` gives the store keys of the init before `terraform output`. */
+  async status(opts: TargetStatusOptions = {}): Promise<NodeStatus[]> {
+    return this.withState(opts.env ?? {}, () => this.readStatus());
+  }
+
+  private async readStatus(): Promise<NodeStatus[]> {
     if (this.cfg.mode === 'ec2') return (await this.box()).status();
     const { cluster, service } = await this.ecsNames();
     return this.tasks(cluster, service);
   }
 
-  async rollback(to: Release, hooks: ApplyHooks = {}): Promise<ApplyResult> {
-    return this.apply(await this.plan(to), hooks);
+  async rollback(to: Release, hooks: ApplyHooks = {}, opts: TargetRollbackOptions = {}): Promise<ApplyResult> {
+    return this.apply(await this.plan(to, opts), hooks);
   }
 }

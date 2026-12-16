@@ -31,6 +31,10 @@ export interface EarlierStep {
  */
 export interface TargetScope {
   earlier?: readonly EarlierStep[];
+  /** The run env. A target that keeps Terraform state reads its store keys and seal key here. */
+  env?: Readonly<Record<string, string>>;
+  /** `--allow-empty-state`: a target plan passes the empty-primary guard of its state. */
+  allowEmptyState?: boolean;
 }
 
 /** The release that a rollback run returns to: a run id of the log, and its release id per target. */
@@ -71,6 +75,10 @@ export interface RunContext {
   earlier: readonly EarlierStep[];
   /** Set in a rollback run only. */
   rollback?: RollbackTo;
+  /** The run id, such as a mirror copy of a Terraform state records. */
+  run?: string;
+  /** `--allow-empty-state`: a plan passes the empty-primary guard of a Terraform state. */
+  allowEmptyState?: boolean;
   /** Prints one line of step output. The run masks every operator value in it. */
   log(line: string): void;
   /**

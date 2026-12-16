@@ -9,7 +9,9 @@
     "./testing": "./src/testing/index.mts"
   },
   "launchwright": {
-    "fixtures": ["contract"]
+    "fixtures": [
+      "contract"
+    ]
   },
   "scripts": {
     "test": "node --import tsx ../../../tools/repo/test.mts .",
@@ -21,24 +23,16 @@
     "@launchwrighthq/env": "workspace:*",
     "@launchwrighthq/kernel": "workspace:*",
     "@launchwrighthq/secrets": "workspace:*",
+    "@launchwrighthq/storage": "workspace:*",
     "@types/ssh2": "^1.15.5",
     "smol-toml": "^1.9.1",
     "ssh2": "^1.17.0"
   },
   "devDependencies": {
     "@types/node": "^22.19.0",
-    "@launchwrighthq/storage": "workspace:*",
     "@launchwrighthq/testing": "workspace:*",
     "pg": "^8.23.1",
     "typescript": "~6.0.3",
     "vitest": "^5.1.0"
-  },
-  "peerDependencies": {
-    "@launchwrighthq/storage": "workspace:*"
-  },
-  "peerDependenciesMeta": {
-    "@launchwrighthq/storage": {
-      "optional": true
-    }
   }
 }

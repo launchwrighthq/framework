@@ -25,8 +25,8 @@ sources:
   - cli/src/scaffold.mts
   - contracts/env.schema.json
 synced:
-  commit: c03c8aede
-  hash: sha256:c0ff001ca2133779527a2e8b7e2155d5dff2a76527b96ba846492e018fd36aa3
+  commit: 51aab2e1f
+  hash: sha256:579aae27c332caff0acdeab10993f6332da23b6c0badea77cb1b1c9df26ae6e1
 ---
 
 # Environment
@@ -255,7 +255,8 @@ summary = "SSH private key of the compose-ssh target; lw deploy reads it, no app
 
 The `deploy` module gives `DEPLOY_SSH_KEY`, `DEPLOY_HOST_KEYS`, `GHCR_USER`, `GHCR_TOKEN`,
 `GHCR_READ_TOKEN` and `TAILSCALE_AUTHKEY` scope `operator`. `DIGITALOCEAN_TOKEN` and the `AWS_*`
-keys are `both`. The `scope` of the project `env.toml` wins over the scope of a module file.
+keys are `both`. `TFSTATE_SEAL_KEY`, the seal key of the Terraform state mirrors, is a `tool` key.
+The `scope` of the project `env.toml` wins over the scope of a module file.
 
 A `tool` key has three rules:
 

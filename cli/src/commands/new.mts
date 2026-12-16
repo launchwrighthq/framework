@@ -259,6 +259,7 @@ export function newCommand(ctx: ProjectCommandContext): CommandSpec {
       const modules = resolveModules(catalogue, picked.modules);
       checkDrivers(catalogue, modules, picked.drivers);
       const imports = modules.flatMap((m) => stubImports(catalogue, m));
+      const ignored = modules.flatMap((m) => moduleGitignore(catalogue, m));
       const target = resolve(ctx.cwd, typeof opts.dir === 'string' ? opts.dir : name);
       if ((await isFile(target)) || ((await isDir(target)) && (await readdir(target)).length > 0)) {
         throw new CliError(`${target} exists and is not empty; pick another --dir`);
@@ -272,6 +273,7 @@ export function newCommand(ctx: ProjectCommandContext): CommandSpec {
         const stubs = catalogue.modules.get(m)?.stubsDir;
         if (stubs) report(io, m, await copyTree(stubs, target, values, await clientKind(target)));
       }
+      await addGitignoreLines(target, ignored);
       await keepFolder(target, NODE_MODULES_DIR);
       await keepFolder(target, KIND_CONTRACTS_DIR);
       const pythonApp = needsPythonApp(catalogue, modules) && !(await isDir(join(target, AI_APP)));

@@ -31,6 +31,9 @@ sources:
   - modules/deploy/ts/src/services/image-inputs.mts
   - modules/deploy/ts/src/services/ssr-bundle.mts
   - modules/deploy/ts/src/drivers/step/*.mts
+  - modules/deploy/ts/src/drivers/tfstate/*.mts
+  - modules/deploy/ts/src/services/tfstate-*.mts
+  - modules/deploy/ts/src/services/state-*.mts
   - modules/env/ts/src/services/run-keys.mts
   - modules/secrets/ts/src/config.mts
   - modules/secrets/ts/src/drivers/store/aws-ssm.mts
@@ -38,8 +41,8 @@ sources:
   - modules/ci/ts/src/services/doctor.mts
   - cli/src/commands/new.mts
 synced:
-  commit: 5c58d9720
-  hash: sha256:960db54a4bbc30e2e1a87f997ccba435f852eddab484f4201a6c851c90ee0b84
+  commit: cb38bc6be
+  hash: sha256:7b36a49f3777551c573e368313a96e1304abe0ab461a72317328219d11ebc839
 ---
 
 # Deployment
@@ -66,6 +69,7 @@ synced:
 - [Deploying an Environment](#deploying-an-environment)
   - [The Environments File](#the-environments-file)
   - [Script Nodes and Computed Files](#script-nodes)
+  - [Terraform State](#terraform-state)
   - [Operator Keys](#operator-keys)
   - [Planning the Run](#planning-the-run)
   - [Applying From a Laptop](#applying-from-a-laptop)
@@ -241,6 +245,10 @@ ssh_cidrs = ["203.0.113.10/32"]
 | `ssh_cidrs` | `[]` | The IPv4 source ranges of port 22. An empty list opens no port. Terraform refuses a range with a prefix shorter than `/8`, such as `0.0.0.0/0` or `0.0.0.0/1`. |
 | `deploy_ssh_public_key` | `""` | One `ssh-ed25519` public key line for user `deploy`. |
 
+The `state` table above keeps the Terraform state in the S3 bucket `podcasts-tfstate`, with the
+DynamoDB lock table `<project>-tflock`. A `state.driver` picks another store, such as a lock file
+in the bucket or HCP Terraform. [Terraform State](#terraform-state) shows each store.
+
 `lw deploy plan` and `lw deploy apply` stop with `deploy.aws.ssh` before Terraform runs when the
 key or `ssh_cidrs` is empty. Set `sshHost` in the target when the box has another way in, for
 example a tailnet name: the check then passes without the two variables.
@@ -370,6 +378,7 @@ environment of the shell:
 | `lw deploy ...` | `dev.envFiles.local` (default `.env.local`) | The shell value wins. |
 | `lw --env <name> deploy ...` | `dev.envFiles.named` (default `.env.local-<name>`) | The shell value wins. |
 | `lw deploy run <environment>` | `.env.ci`, or the file of `--env-file`, then `LW_CI_SECRETS` | The shell value wins. See [Operator Keys](#operator-keys). |
+| `lw deploy state status\|restore <name>` | `.env.ci`, or the file of `--env-file`, then `LW_CI_SECRETS` | The shell value wins. See [Terraform State](#terraform-state). |
 
 A missing env file gives no values, and the boot then names the first required key that has none.
 No value reaches the output: a boot error names the key and the env file. Every other command, for
@@ -415,6 +424,9 @@ names the key, for example `deploy.target.drivers.compose-ssh.privateKey`.
 > `compose-ssh` refuses an unknown host key by default. Give the fingerprint of each node in
 > `hostKeys` (`SHA256:...` by node name or host). `acceptUnknownHostKeys: true` turns the check
 > off, so use it only on a private network.
+
+`compose-ssh` tries a refused connection again, as from a host that rate-limits SSH:
+`connectAttempts` (default 6) times, `connectRetryMs` (default 10000) apart.
 
 ## Building the Image {#building-the-image}
 
@@ -736,7 +748,7 @@ a `name` that defaults to the kind. Two steps of one kind need two names.
 | Kind | What it does |
 |---|---|
 | `network` | Joins the tailnet with `TAILSCALE_AUTHKEY`, because the servers of `podcasts` are tailnet hosts. A laptop that is on the tailnet reports `unchanged`. |
-| `infra` | Plans and applies each Terraform root of `roots`, with remote state only. |
+| `infra` | Plans and applies each Terraform root of `roots`, with remote state only. Its `state` table names the store of the state and its copies. See [Terraform State](#terraform-state). |
 | `images` | Builds and pushes the image of each app whose build inputs changed, and reuses the others. |
 | `migrate` | Runs `lw db pending`, then `lw db migrate`. It refuses a database that holds a migration that the commit lacks. |
 | `prepare` | Installs Docker on each node of a target that has the `prepare` capability, and logs the node in to the registry. On an `ssh-nodes` target, it checks SSH and `sudo` only. |
@@ -826,6 +838,130 @@ and `tool` keys. The README of the `deploy` module gives
 every setting of these steps, of `creates` for a script that runs once, and of `prune` for a
 target.
 
+### Terraform State {#terraform-state}
+
+The gateways of `podcasts` come from the Terraform root `infra/terraform/production` of an `infra`
+step. A `state` table on the step says where the state of each root lives. One primary store holds
+the lock and takes every write. Each mirror keeps a copy of every state version, so you can restore
+a lost or damaged primary:
+
+```toml
+[[environments.production.steps]]
+kind = "infra"
+roots = ["infra/terraform/production"]
+
+[environments.production.steps.state]
+driver = "aws"
+bucket = "podcasts-tfstate"
+region = "eu-west-1"
+
+[[environments.production.steps.state.mirrors]]
+name = "spaces-copy"
+driver = "digitalocean"
+bucket = "podcasts-tfstate-copy"
+region = "fra1"
+```
+
+The state of the root gets the key `<project>/<environment>/<root folder>.tfstate`, here
+`podcasts/production/production.tfstate`. The mirror reads `SPACES_ACCESS_KEY_ID` and
+`SPACES_SECRET_ACCESS_KEY` from the keys of the run. Before `terraform init`,
+the step writes the backend block of the driver into the root as `lw_state_override.tf.json`, so
+the root needs no `backend` block of its own. `lw add deploy` adds that file name and `.lw/tfstate/`
+to `.gitignore`. An `aws` target takes the same table as `[targets.<name>.state]`. A step or a
+target without `state.driver` keeps the store of its old config.
+
+The store keys and the seal key come from the keys of the run: `.env.ci`, or the file of
+`--env-file`, then `LW_CI_SECRETS`, then the shell. `lw deploy plan`, `lw deploy apply`,
+`lw deploy rollback` and `lw deploy status` of an `aws` target read them the same way, and take
+`--env-file` too. Their
+config still reads the env file of `--env`, which holds the target credentials.
+
+| Driver | Store | Lock |
+|---|---|---|
+| `aws` | An S3 bucket. | A lock file in the bucket (Terraform 1.10 or later), or a DynamoDB table with `lock = "dynamodb"`. |
+| `s3` | Any S3-compatible store with an `endpoint`, such as MinIO or Wasabi. | A lock file, or none with `lock = "none"`. |
+| `digitalocean` | A Spaces bucket of a `region` such as `fra1`. | None. Spaces does not refuse a second lock file. |
+| `hcp` | One HCP Terraform workspace per root, in the `organization`. | The workspace lock. |
+| `local` | A file under `.lw/tfstate/` on the deploy machine. | A lock of this machine only. |
+
+> [!WARNING]
+> A store with no lock lets two runs write the state at once. Each plan prints
+> `state <root>: no lock, two runs can write at once`. Run one deploy at a time on a Spaces
+> primary, or pick another primary. The `local` driver prints a warning too, because no other
+> runner sees its file.
+
+An `hcp` workspace must run in `local` execution mode, because the plan and the apply run on the
+deploy machine. Set Settings, General, Execution Mode to Local in HCP Terraform. The run reads the
+token from `TF_TOKEN_app_terraform_io`.
+
+The run does not create a store. Create the S3 bucket once, with versioning on and public access
+off:
+
+```bash
+aws s3api create-bucket --bucket podcasts-tfstate --region eu-west-1 --create-bucket-configuration LocationConstraint=eu-west-1
+aws s3api put-bucket-versioning --bucket podcasts-tfstate --versioning-configuration Status=Enabled
+aws s3api put-public-access-block --bucket podcasts-tfstate --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+```
+
+A mirror on an object store seals each copy with the key of `TFSTATE_SEAL_KEY`: 32 bytes in
+base64. Make one key and put it in `.env.ci` and in the secret store of the project:
+
+```bash
+openssl rand -base64 32
+```
+
+> [!WARNING]
+> Keep one more copy of the seal key in an offline place. A mirror copy does not open without its
+> key.
+
+Each copy holds the id of the key that sealed it, so you can change the key and still open the old
+copies. Put the new key in the keys of the run as `TFSTATE_SEAL_KEY_2027`, then add it to the
+`state` table as the current key:
+
+```toml
+[environments.production.steps.state]
+driver = "aws"
+bucket = "podcasts-tfstate"
+region = "eu-west-1"
+sealKeys = { k2027 = "TFSTATE_SEAL_KEY_2027" }
+sealCurrent = "k2027"
+```
+
+New copies then carry the id `k2027`, and `TFSTATE_SEAL_KEY` still opens the old ones. Keep the old
+key until the mirrors hold no copy that it sealed: an object store mirror keeps the newest 50
+copies of each root (`keep`).
+
+A plan copies the state of each root to each mirror that lacks it, and an apply copies the new
+state. A failed write to a mirror warns with `mirror <name> behind at serial <n>`, and the next plan
+catches up. Set `required = true` on a mirror to fail the run instead. When the primary holds no
+resources of a root and a mirror does, the plan stops with `deploy.state.empty-primary`. A changed
+key or bucket is the usual cause. `--allow-empty-state` passes the check for a deliberate new
+start.
+
+`lw deploy state status` compares the primary with each mirror and changes nothing. Each mirror row
+also shows when the store wrote its newest copy. `lw deploy state restore` pushes a mirror copy or a
+file to the primary, after a confirmation:
+
+```bash
+lw deploy state status production
+lw deploy state restore production --root production --from spaces-copy
+```
+
+```text
+production primary: ok, serial 42, lineage 0c7e2a9b-3f41-4d2e-9a55-6b1f0e8d7c21
+production spaces-copy: ok, serial 42, lineage 0c7e2a9b-3f41-4d2e-9a55-6b1f0e8d7c21, at 2026-12-15T09:12:44.000Z
+```
+
+The restore gives the state the next serial above the primary and every mirror, so each store
+keeps it as its newest version. It sends the state to `terraform state push` on standard input,
+and no temp file holds it. Without `--force`, it refuses a copy with another lineage, a lower
+serial than the primary, or the serial of the primary with other content.
+
+To move the state to another primary, add a mirror and run a plan. Then change the `state` table
+to the new primary and run `lw deploy state restore` from the mirror for each root. A root with
+`localState = true` moves with `restore --file <path>`. The README of the `deploy` module lists
+every setting, the status of each row and each `deploy.state` error code.
+
 ### Operator Keys {#operator-keys}
 
 The run reads the keys of its steps from `.env.ci` in the project root. This file holds the
@@ -838,7 +974,8 @@ lw env template --write
 
 The command writes `.env.ci.example` from each key of scope `operator`, `both` or `tool`. `DEPLOY_SSH_KEY`,
 `GHCR_USER`, `GHCR_TOKEN` and `TAILSCALE_AUTHKEY` are `operator` keys. The AWS keys are `both`,
-because the secret store of the release reads them too. A release env that holds an `operator`
+because the secret store of the release reads them too. `TFSTATE_SEAL_KEY` is a `tool` key, so
+`.env.example` lists it as well. A release env that holds an `operator`
 key fails with `deploy.env.operator`, and one that holds a `tool` key fails with `deploy.env.tool`.
 A required `operator` or `tool` key is not required in the release env
 or on a node, so it never stops a rollout. [Environment](environment.md#key-scope) shows the
@@ -1265,7 +1402,8 @@ and `verify` steps, and `fake` steps replace the steps that reach a host. `memor
 `fake` run store, which keeps the lock, the records and the step logs in memory, and lists each
 live write in `writes` and `logWrites`. `runDeployStepContract`
 and `runTargetContract` check a step kind or a target driver of your own. [Write a Deploy
-Step](../operations/deploy-steps.md) shows both.
+Step](../operations/deploy-steps.md) shows both. A `state` table with `driver = "fake"` and a
+`dir`, and a mirror with `driver = "fake"`, runs the Terraform state flow with no store.
 
 The `images` step never decides a build from a path filter, so a folder that no image takes ships
 a stale image. The guards test `apps/api/tests/guards/image-coverage.test.mts` of `podcasts` checks
@@ -1297,4 +1435,5 @@ describe('checkImageCoverage', () => {
 - [Driver kind step](../reference/drivers/deploy-step.md): the deploy step contract.
 - [Write a Deploy Step](../operations/deploy-steps.md): a step kind of your own and its contract suite.
 - [Driver kind server](../reference/drivers/deploy-server.md): the server provider contract.
+- [Driver kind tfstate](../reference/drivers/deploy-tfstate.md): the Terraform state store contract.
 - [Module ci](../reference/modules/ci.md): the workflow stubs, `lw ci doctor` and `lw verify`.

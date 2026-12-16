@@ -15,6 +15,7 @@ const PARSE = /\b([A-Za-z_][A-Za-z0-9_]*)\.(?:parse|safeParse)\((?:cfg|settings)
 /** `<file> <export> <path>` patterns of the objects that stay open, with the reason. */
 const OPEN: Record<string, string> = {
   'deploy/ts/src/drivers/target/* * *': 'the deploy service builds the target settings from targets.toml and adds its own keys',
+  'deploy/ts/src/drivers/step/infra.mts infraStepConfig state*': 'the state driver checks its settings and refuses an unknown one, and each mirror driver reads the settings it needs',
   'edge/ts/src/drivers/* config (section)': 'each capability parses its part of the shared provider config',
   'payments/ts/src/drivers/payment/google-play.mts googlePlayPaymentConfig serviceAccount': 'a Google service account file carries more keys than the driver reads',
   'secrets/ts/src/drivers/store/instance.mts instanceConfig (section)': 'the keys it does not read go to the store driver, which refuses an unknown one',

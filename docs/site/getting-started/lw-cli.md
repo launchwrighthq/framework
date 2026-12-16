@@ -98,7 +98,10 @@ that env file under the shell environment, so a shell value wins. A config that 
 imports. A missing file gives no values. Every other command, such as `lw verify` and `lw test`,
 keeps a config that reads the shell only. `lw deploy run <environment>` evaluates the config with
 its own key set: `.env.ci` or `--env-file`, then `LW_CI_SECRETS`, then the shell. See
-[Deployment](deployment.md#operator-keys).
+[Deployment](deployment.md#operator-keys). `lw deploy state status|restore` does the same.
+`lw deploy plan`, `apply` and `rollback` keep the config of the env file, and read the Terraform
+state keys of an `aws` target from the same key set. See
+[Deployment](deployment.md#terraform-state).
 
 [Configuration](configuration.md#drivers-per-environment) explains the driver picks.
 

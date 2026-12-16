@@ -20,6 +20,8 @@ export interface DeployRunOptions {
   commit?: string;
   allowUnpushed: boolean;
   breakLock: boolean;
+  /** `--allow-empty-state`: a plan passes the empty-primary guard of a Terraform state. */
+  allowEmptyState?: boolean;
   /** The age past which `breakLock` deletes a lock (config `deploy.lockTimeoutMs`). Default `LOCK_TIMEOUT_MS`. */
   lockTimeoutMs?: number;
   /** The run key set, with the names of the keys that the shell replaced. */
@@ -84,6 +86,7 @@ export async function deployRun(o: DeployRunOptions): Promise<RunOutcome> {
     ...(o.live ? { live: o.live } : {}),
     ...(ciBlock ? { ciRun: ciBlock } : {}),
     breakLock: o.breakLock,
+    ...(o.allowEmptyState === true ? { allowEmptyState: true } : {}),
     ...(o.lockTimeoutMs !== undefined ? { lockTimeoutMs: o.lockTimeoutMs } : {}),
     out: o.out,
     err: o.err,
