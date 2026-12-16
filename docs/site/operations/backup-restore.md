@@ -5,8 +5,8 @@ sources:
   - modules/deploy/ts/src/services/backup-restore.mts
   - modules/deploy/ts/src/commands/deploy.command.mts
 synced:
-  commit: 51aab2e1f
-  hash: sha256:74b1f1a9a96fb1fbf1f1dd0c78a1c93da1ff2b1444ce940474f44e0db0298c35
+  commit: cb38bc6be
+  hash: sha256:fc1d896366a09d96368aa7aad4f7d2b5d8b7d1975f901c27b73278556a9676ed
 ---
 
 # Backup Restore
