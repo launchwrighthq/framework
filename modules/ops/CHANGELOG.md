@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.35.0 (2026-12-16)
+
+### Features
+- status messages with one emoji and sections one empty line apart (2c3279c)
+
 ## 0.32.0 (2026-12-15)
 
 ### Features
