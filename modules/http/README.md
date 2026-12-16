@@ -457,6 +457,46 @@ and the provider binds the `CLOCK` of the app.
 - An error message names the method, the origin and the path only (`safeUrl`). The user name,
   the password, the query and the fragment can hold a secret, so they never appear.
 
+## Demo fetch
+
+The submodule `demo` (`@launchwrighthq/http/demo`) gives the mock `fetch` of a static example
+build. It runs in the browser: it has no Node import and no Hono import. The example entry passes
+it to `createConsoleClient` of `console` or to `createClientFetch` of `client`.
+
+```ts
+import { demoFetch, loadFixtures } from '@launchwrighthq/http/demo';
+
+const fixtures = loadFixtures(import.meta.glob('./fixtures/*.json', { eager: true }));
+const client = createConsoleClient({ fetch: demoFetch(fixtures) });
+```
+
+A fixture is one recorded answer, `DemoFixture`: `{ method, path, query, status, headers?, body }`.
+`query` has no leading `?`. The recorder writes each fixture to its own file in one folder, named
+by `fixtureFileName(method, path, query)`, for example `GET__v1__console__users__q-1a2b3c4d.json`.
+The name holds the method, the path segments and a hash of the sorted query (`normalizeQuery`).
+`loadFixtures(modules)` reads a record of modules in key order. A value is a fixture, an array of
+fixtures, or a module whose `default` is one of the two. A bad fixture throws `http.demo.fixture`.
+
+`demoFetch(fixtures, { baseUrl, onMiss, now })` answers each call with a `Response` of type
+`application/json`:
+
+| Request | Answer |
+|---|---|
+| GET or HEAD with a fixture of the same method, path and sorted query. | The fixture, with its status and headers. |
+| GET of a list path with another query. A list answer is an array of objects or an object with a `rows` array. | The rows of every recorded page of the path, filtered, sorted and paged in memory, in the shape of the first page. `q` searches the string and number fields, `sort` sorts (`-key` descends), `page`, `pageSize` and `cursor` page, and another key is an equality filter on the rows that have it. `total` and `nextCursor` come back only when the recorded answer has them. |
+| POST on a list path. | 201 with a new row: the fields of the body, a new `id`, and `createdAt` and `updatedAt` when the rows have them. The row goes first in a list that is newest first by `createdAt`, else last. |
+| PATCH, PUT or POST on `<list>/<id>`. | 200 with the row, the body merged in. A later GET of the list or of `<list>/<id>` shows it. |
+| DELETE on `<list>/<id>`. | 204. A later GET of `<list>/<id>` answers 404. |
+| A write on `<list>/<id>/<action>`. | 200 with the row; only the fields that the row has change. DELETE answers 204. |
+| A row id that the list does not hold. | 404 `http.demo.not_found`. |
+| A GET with no fixture and no list. | 404 `http.demo.no_fixture`, and a miss. |
+| Another write. | 200 `{}`, and a miss. |
+
+A miss goes to `onMiss` with `{ method, path, query, reason }`, or to `console.warn` without it.
+`baseUrl` comes off the front of each URL before the match. `now` gives the time of a new or
+changed row. The writes change a copy in memory only: a new `demoFetch`, after a reload, starts
+from the fixtures again.
+
 ## Config keys
 
 Config section `http`.

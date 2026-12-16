@@ -4,6 +4,9 @@ requires = ["kernel"]
 role = "shared"
 languages = ["ts", "py"]
 
+[submodules]
+demo = {}
+
 [contributes]
 providers = ["httpProvider"]
 stubs = "stubs"

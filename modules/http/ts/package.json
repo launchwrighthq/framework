@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.mts",
+    "./demo": "./src/demo/index.mts",
     "./testing": "./src/testing/index.mts"
   },
   "launchwright": {
