@@ -23,7 +23,7 @@ A driver names the capabilities that it gives. Code checks one with `driver.supp
 
 | Capability | TS | Python | Meaning |
 |---|---|---|---|
-| `shared` | yes | no | a run and a reader on another machine see the same lock, records and step logs. `git` and `s3` have it. `local` and `fake` keep everything on one machine or in one process. |
+| `shared` | yes | no |  |
 
 ## Drivers {#drivers}
 
