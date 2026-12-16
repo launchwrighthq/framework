@@ -1,9 +1,10 @@
-// `lw lab`: open, list, write, check, run, shoot and close the experiments of `lab/`. Each
-// subcommand calls one service of the module.
+// `lw lab`: open, list, write, check, run, shoot and close the experiments of `lab/`, and build
+// the static Kit frames. Each subcommand calls one service of the module.
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { UsageError } from '@launchwrighthq/kernel/args';
 import { runDrop, runPick, runShip, runUnblind } from './lab-close.mts';
 import { type LabCommandOptions, rootFlag } from './lab-context.mts';
+import { runKit } from './lab-kit.mts';
 import { runCheck, runList, runNew } from './lab-list.mts';
 import { runRun, runStop } from './lab-run.mts';
 import { runOpen, runShot } from './lab-serve.mts';
@@ -22,6 +23,7 @@ const USAGE = [
   '       lw lab ship <slug> --ref <commit or version>',
   '       lw lab drop <slug> --reason TEXT',
   '       lw lab unblind <slug>        show the results of a blind question before the last answer',
+  '       lw lab kit build --kit react|solid [--base PATH] [--out DIR]   the static Kit frames in DIR/~kit/',
   'Each subcommand takes --root DIR: it reads DIR/lab/ with the config of the current project.',
 ];
 
@@ -39,6 +41,7 @@ const SUBCOMMANDS: Record<string, Subcommand> = {
   ship: runShip,
   drop: runDrop,
   unblind: runUnblind,
+  kit: runKit,
 };
 
 function usage(opts: LabCommandOptions): number {
@@ -49,7 +52,7 @@ function usage(opts: LabCommandOptions): number {
 /** The command spec. The CLI registers it under its name. `run` returns the exit code. */
 export const labCommand = {
   name: 'lab',
-  summary: 'Open, list, write, check, run and close the experiments of lab/',
+  summary: 'Open, list, write, check, run and close the experiments of lab/, and build the static Kit frames',
   subcommands: {
     check: { needs: ['abtestNames'] },
     run: {

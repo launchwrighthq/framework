@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { pathKind } from '@launchwrighthq/kernel/fs';
 import { defaultConfigDir, PortRegistry, portsFile } from '@launchwrighthq/dev';
-import type { LabConfig } from '../config.mts';
+import { appConfigs, type LabConfig } from '../config.mts';
 import type { LabContext, LabServices } from '../http/route.mts';
 import { labDeviceList } from '../ui/services/devices.mts';
 import { listExperiments, readExperiment } from './experiments.mts';
@@ -85,10 +85,6 @@ async function defaultApp(root: string, token: string): Promise<LabFrontend & { 
   return { handle: vite.middlewares, sdk: () => sdkSource(vite), close: () => vite.close() };
 }
 
-/** The Vite configs of the frame servers: `lab.client` first, then each other app of `lab.apps`. */
-export function appConfigs(config: Pick<LabConfig, 'client' | 'apps'>): string[] {
-  return [config.client, ...config.apps.filter((app) => app !== config.client)];
-}
 
 async function defaultFrames(root: string, config: LabConfig, theme: string, index: number): Promise<FrameFrontend> {
   const { createFrameServer } = await import('../ui/services/mount.mts');

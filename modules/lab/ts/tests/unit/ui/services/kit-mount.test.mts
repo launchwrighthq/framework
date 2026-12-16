@@ -2,7 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpDir } from '@launchwrighthq/kernel/testing';
 import { describe, expect, it } from 'vitest';
-import { kitEntry, kitHtml, projectStoryFiles, resolveFirst } from '../../../../src/ui/services/kit-mount.mts';
+import { isKitPage, KIT_ENTRY_URL, kitEntry, kitHtml, projectStoryFiles, resolveFirst } from '../../../../src/ui/services/kit-mount.mts';
 import { appBase, frameServerConfig } from '../../../../src/ui/services/mount.mts';
 
 const ENTRY = {
@@ -23,6 +23,13 @@ describe('kitEntry', () => {
     expect(source).toContain('stories: [...framework, ...storiesOf(story0)]');
   });
 
+  it('imports each file by its own path in a build', () => {
+    const source = kitEntry({ kit: 'react', target: 'build', ...ENTRY });
+    expect(source).toContain('import "/repo/apps/client/src/app.css";');
+    expect(source).toContain('import * as story0 from "/repo/lab/kit/solid/save-bar.story.tsx";');
+    expect(source).not.toContain('/@fs/');
+  });
+
   it('mounts with a Solid store for Solid and a React root for React', () => {
     expect(kitEntry({ kit: 'solid', ...ENTRY })).toContain("from 'solid-js/store'");
     expect(kitEntry({ kit: 'react', ...ENTRY })).toContain("from 'react-dom/client'");
@@ -34,6 +41,19 @@ describe('kitHtml', () => {
     const html = kitHtml('react');
     expect(html).toContain('<div id="lab-cell"></div>');
     expect(html).toContain('src="/@id/__x00__virtual:lab-kit"');
+  });
+
+  it('loads the entry by its URL in a build and never reloads on an error', () => {
+    const html = kitHtml('solid', 'build');
+    expect(html).toContain(`<script type="module" src="${KIT_ENTRY_URL}"></script>`);
+    expect(html).not.toContain('location.reload');
+  });
+});
+
+describe('isKitPage', () => {
+  it('takes the page with no slash, with a slash and as index.html under the base', () => {
+    expect(['/lab/cell/~kit', '/lab/cell/~kit/', '/lab/cell/~kit/index.html'].map((p) => isKitPage(p, '/lab/cell/'))).toEqual([true, true, true]);
+    expect(['/lab/cell/~kit/other.html', '/~kit', '/lab/apps/1/~kit'].map((p) => isKitPage(p, '/lab/cell/'))).toEqual([false, false, false]);
   });
 });
 

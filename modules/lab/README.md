@@ -8,7 +8,7 @@ variants and the data to compare them. A person looks, answers, and picks one va
 
 | Side | Package | Import |
 |---|---|---|
-| TS | `@launchwrighthq/lab` | `import { labMeta, answerInput, runRecord, labConfig } from '@launchwrighthq/lab'` |
+| TS | `@launchwrighthq/lab` | `import { labMeta, answerInput, runRecord, labConfig, loadStoryCatalogue } from '@launchwrighthq/lab'` |
 | Python | `launchwright-lab` | `from launchwright.lab import LabMeta, AnswerRecord, RunRecord, LabProvider` |
 
 TS owns the Lab app, the server, the checks, the `ui` type and the TS `data` runs. Python owns the
@@ -76,6 +76,37 @@ Section `lab` of `launchwright.config.ts`. The Python settings `LabSettings` hol
 | `bodyMaxBytes` | `1000000` | The largest request body that the Lab server takes. A larger body gets 413 `lab.request.size`. |
 | `apps` | `['apps/console/vite.config.ts']` | More Vite configs whose kit renders stories in the Kit section, after `client`. A missing file is left out. |
 | `kit.css` | `[]` | Project CSS files that every Kit frame loads after the theme CSS. |
+
+## Static Kit frames
+
+`lw lab kit build --kit react|solid [--base PATH] [--out DIR]` builds the Kit frame page of one
+kit with `vite build`, for a static host such as the docs site. It takes the first app of
+`lab.client` and `lab.apps` whose Vite config renders the kit, with the project stories in
+`lab/kit/<kit>/`, the theme CSS of section `ui` and `lab.kit.css`.
+
+- The output folder (default `dist/kit/<kit>`) gets `~kit/index.html` and `assets/`. The build
+  empties the folder first and refuses a folder that holds the project (`lab.kit.out`).
+- Every URL of the page is under `--base` (default `/`).
+- The build leaves out the app plugins that write the app's own document and bundle: the generated
+  entries, the document budget, the source map upload and the console OCR files.
+- A frame URL is `<base>~kit/index.html?story=<id>&preset=<name>&theme=<light|dark>` for one story,
+  or `<base>~kit/index.html?gallery=group:<Group>&theme=<light|dark>` for a group.
+  `kitPageUrl(base, query)` of `services/kit-protocol.mts` writes it. A `props` JSON goes over the
+  preset. A preset that the story does not have shows an error in the frame.
+- The dev server of the Lab serves the same page at `<base>~kit`, `<base>~kit/` and
+  `<base>~kit/index.html`. A static frame has no reload on an error, and with no parent window it
+  renders from its query alone. The height messages stay the same.
+
+## Story catalogue
+
+`loadStoryCatalogue({ root, kit, apps? })` of `@launchwrighthq/lab` gives the stories of a kit as
+plain data, for a docs generator: the framework stories of the kit first, then the project stories.
+Each entry is the `storyEntry` of a story (`id`, `group`, `title`, `name`, `about`, `from`,
+`layout`, `controls`, `presets`) with `defaults`, the props of the controls before an edit. It
+loads the story files through the Vite SSR loader with the plugins of the app that renders the kit,
+then closes the Vite server. `apps` defaults to the default `lab.client` and `lab.apps`. No app of
+the kit fails with `lab.kit.app`, and a story file that does not load fails with
+`lab.kit.catalogue`.
 
 ## Intervals
 

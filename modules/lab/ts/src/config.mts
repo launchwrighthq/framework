@@ -47,3 +47,8 @@ export type LabConfig = z.infer<typeof labConfig>;
 export function labDevices(cfg: Pick<LabConfig, 'devices'>): Record<string, LabDevice> {
   return { ...DEFAULT_DEVICES, ...cfg.devices };
 }
+
+/** The Vite configs of the apps that render stories: `client` first, then each other app of `apps`. */
+export function appConfigs(config: Pick<LabConfig, 'client' | 'apps'>): string[] {
+  return [config.client, ...config.apps.filter((app) => app !== config.client)];
+}

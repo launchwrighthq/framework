@@ -5,6 +5,8 @@ import type { Control, StoryEntry } from '@launchwrighthq/ui/stories';
 export const KIT_SOURCE = 'lw-kit';
 /** The page of a Kit frame, under the base of its app server. */
 export const KIT_PAGE = '~kit';
+/** The file of the Kit frame in a static build. A dev server serves it too. */
+export const KIT_INDEX = `${KIT_PAGE}/index.html`;
 
 export type UiKitName = 'solid' | 'react';
 
@@ -113,6 +115,24 @@ export function kitGalleryUrl(app: KitApp, switches: Record<string, string>, gal
   for (const [key, value] of Object.entries(switches)) if (value !== '') q.set(key, value);
   q.set('gallery', gallery);
   return `${app.base}${KIT_PAGE}?${q.toString()}`;
+}
+
+/** The query of a static Kit frame: one story at a preset, or a gallery. */
+export type KitPageQuery = ({ story: string; preset?: string } | { gallery: string }) & { theme?: 'light' | 'dark' };
+
+/**
+ * The URL of a Kit frame of a static build under `base`, such as
+ * `/framework/kit/react/~kit/index.html?story=button&preset=danger&theme=dark`.
+ */
+export function kitPageUrl(base: string, query: KitPageQuery): string {
+  const q = new URLSearchParams();
+  if ('gallery' in query) q.set('gallery', query.gallery);
+  else {
+    q.set('story', query.story);
+    if (query.preset !== undefined) q.set('preset', query.preset);
+  }
+  if (query.theme !== undefined) q.set('theme', query.theme);
+  return `${base.endsWith('/') ? base : `${base}/`}${KIT_INDEX}?${q.toString()}`;
 }
 
 function attr(key: string, value: unknown): string | undefined {

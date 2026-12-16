@@ -46,6 +46,10 @@
       "ts": "labProvider",
       "py": "LabProvider"
     },
+    "loadStoryCatalogue": {
+      "ts": "loadStoryCatalogue",
+      "reason": "ts-cli"
+    },
     "metaRuleFailures": {
       "ts": "metaRuleFailures",
       "py": "meta_rule_failures"

@@ -4,6 +4,7 @@ import { relative, resolve } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { type LabConfig, labConfig } from '../config.mts';
 import type { LabServerOptions } from '../services/server.mts';
+import type { KitBuildOptions, KitBuildResult } from '../ui/services/kit-build.mts';
 
 export interface LabCommandOptions {
   /** The directory that `lw` runs in: the project root. */
@@ -22,6 +23,8 @@ export interface LabCommandOptions {
   untilStop?: () => Promise<void>;
   /** The port registry folder and the bind check of the Lab server. */
   server?: Pick<LabServerOptions, 'configDir' | 'isFree'>;
+  /** The build of `lw lab kit build`. Default: `buildKit`, a Vite build. */
+  buildKit?: (options: KitBuildOptions) => Promise<KitBuildResult>;
 }
 
 export interface LabCtx {

@@ -21,3 +21,4 @@ export {
   STATUSES,
 } from './services/meta.mts';
 export { COMMIT_RE, RUN_ID_RE, type RunRecord, runRecord } from './services/run.mts';
+export { loadStoryCatalogue, type StoryCatalogueEntry, type StoryCatalogueOptions } from './services/story-catalogue.mts';

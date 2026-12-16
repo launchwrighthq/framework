@@ -7,7 +7,13 @@ import { argsText, type KitMount, startKitCell } from '../../../../src/ui/servic
 const Button = (): null => null;
 const Badge = (): null => null;
 const STORIES = [
-  defineStory({ id: 'button', group: 'Controls', component: Button, controls: { variant: select(['primary', 'danger'], 'primary'), children: text('Save'), onClick: action('onClick') } }),
+  defineStory({
+    id: 'button',
+    group: 'Controls',
+    component: Button,
+    controls: { variant: select(['primary', 'danger'], 'primary'), children: text('Save'), onClick: action('onClick') },
+    presets: { danger: { variant: 'danger', children: 'Delete' } },
+  }),
   defineStory({ id: 'badge', group: 'Content', component: Badge, controls: { children: text('New') } }),
 ];
 
@@ -73,6 +79,32 @@ describe('startKitCell', () => {
   it('gives a story opened alone the defaults of its controls', () => {
     const { mounts } = start('?story=button');
     expect(mounts[0]?.props[0]).toMatchObject({ variant: 'primary', children: 'Save' });
+  });
+
+  it('gives a story the props of the preset of the query', () => {
+    const { mounts } = start('?story=button&preset=danger');
+    expect(mounts[0]?.props[0]).toMatchObject({ variant: 'danger', children: 'Delete' });
+  });
+
+  it('puts the props of the query over the preset', () => {
+    const { mounts } = start('?story=button&preset=danger&props=%7B%22children%22%3A%22Drop%22%7D');
+    expect(mounts[0]?.props[0]).toMatchObject({ variant: 'danger', children: 'Drop' });
+  });
+
+  it('shows an error for a preset that the story does not have', () => {
+    start('?story=button&preset=ghost');
+    expect(document.documentElement.dataset.labError).toContain('The react kit story button has no preset ghost.');
+  });
+
+  it('renders the query alone when the posts go to the frame window itself', () => {
+    const mounts: unknown[] = [];
+    const mount: KitMount = (component) => {
+      mounts.push(component);
+      return { update: () => undefined, unmount: () => undefined };
+    };
+    stops.push(startKitCell({ client: fakeClient(), kit: 'react', stories: STORIES, mount, search: '?story=badge' }));
+    expect(mounts).toEqual([Badge]);
+    expect(document.documentElement.dataset.labReady).toBe('true');
   });
 
   it('gives a props message to the mounted story with no new mount', () => {

@@ -1,6 +1,7 @@
 // The browser side of a Kit frame `<base>~kit`. It applies the switcher values like a `ui` cell,
 // sends the stories of its kit to the Lab app, renders the story of the query, and renders again on
-// each props message of the Lab app, with no reload.
+// each props message of the Lab app, with no reload. A static build has no Lab app: the messages
+// then go to the frame window itself, and the frame renders from its query alone.
 import { checkStories, type Story, storyDefaults, storyEntry } from '@launchwrighthq/ui/stories';
 import { type AppMessage, type FrameMessage, isAppMessage, KIT_SOURCE, type UiKitName } from '../../services/kit-protocol.mts';
 import { type CellClient, cellQuery, fail, platformOf } from './cell.mts';
@@ -55,6 +56,13 @@ function propsOf(raw: string | null): Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 }
 
+/** The props of the query of a single story: preset `preset` with `props` over it. */
+export function queryProps(story: Story, kit: UiKitName, q: URLSearchParams): Record<string, unknown> {
+  const preset = q.get('preset');
+  if (preset !== null && preset !== '' && !Object.hasOwn(story.presets, preset)) throw new Error(`The ${kit} kit story ${story.id} has no preset ${preset}.`);
+  return { ...(preset === null || preset === '' ? {} : story.presets[preset]), ...propsOf(q.get('props')) };
+}
+
 /** Starts the frame and returns its stop. `<html>` gets `data-lab-ready` after the first render, or `data-lab-error`. */
 export function startKitCell(args: KitCellArgs): () => void {
   const post = args.post ?? ((message: FrameMessage) => window.parent.postMessage(message, location.origin));
@@ -71,9 +79,14 @@ export function startKitCell(args: KitCellArgs): () => void {
   let current: { story: Story; mounted: KitMounted } | undefined;
   let stopGallery: (() => void) | undefined;
 
-  const show = (id: string, props: Record<string, unknown>): void => {
+  const storyOf = (id: string): Story => {
     const story = args.stories.find((s) => s.id === id);
     if (story === undefined) throw new Error(`The ${args.kit} kit has no story ${id}.`);
+    return story;
+  };
+
+  const show = (id: string, props: Record<string, unknown>): void => {
+    const story = storyOf(id);
     const full = withActions(story, props, post);
     if (current?.story === story) current.mounted.update(full);
     else {
@@ -104,7 +117,7 @@ export function startKitCell(args: KitCellArgs): () => void {
       stopGallery = renderGallery({ stories: args.stories, gallery, target, mount: args.mount, post, withActions: (s, p) => withActions(s, p, post), fail });
     }
     const first = q.get('story');
-    if (gallery === undefined && first !== null) show(first, propsOf(q.get('props')));
+    if (gallery === undefined && first !== null) show(first, queryProps(storyOf(first), args.kit, q));
     if (html.dataset.labError === undefined) html.dataset.labReady = 'true';
   });
 

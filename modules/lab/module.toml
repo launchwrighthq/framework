@@ -15,7 +15,7 @@ model = { requires = ["llm"] }
 providers = ["labProvider"]
 commands  = [
   "lw lab open", "lw lab list", "lw lab new", "lw lab check", "lw lab run", "lw lab stop",
-  "lw lab shot", "lw lab pick", "lw lab ship", "lw lab drop", "lw lab unblind",
+  "lw lab shot", "lw lab pick", "lw lab ship", "lw lab drop", "lw lab unblind", "lw lab kit build",
 ]
 # `lw new` and `lw add ci` write this step into `modules.ci.gate` when the project has `ci`.
 gate      = [{ name = "lab", cmd = "lw lab check" }]

@@ -1,6 +1,6 @@
 import { boolean, select, text, action, json } from '@launchwrighthq/ui/stories';
 import { describe, expect, it } from 'vitest';
-import { changedProps, isAppMessage, isFrameMessage, KIT_SOURCE, kitFrameUrl, kitHref, parseKitLocation, storyCode } from '../../../src/services/kit-protocol.mts';
+import { changedProps, isAppMessage, isFrameMessage, KIT_SOURCE, kitFrameUrl, kitHref, kitPageUrl, parseKitLocation, storyCode } from '../../../src/services/kit-protocol.mts';
 
 describe('parseKitLocation', () => {
   it('reads the kit, the story, the preset, the props and the view of a Kit URL', () => {
@@ -46,6 +46,16 @@ describe('kitFrameUrl', () => {
   it('puts the switchers, the story and the props in the query of the Kit page of the app', () => {
     const url = kitFrameUrl({ kit: 'react', base: '/lab/apps/1/', config: 'apps/console/vite.config.ts' }, { theme: 'dark', locale: '' }, 'button', { size: 'sm' });
     expect(url).toBe('/lab/apps/1/~kit?theme=dark&story=button&props=%7B%22size%22%3A%22sm%22%7D');
+  });
+});
+
+describe('kitPageUrl', () => {
+  it('names one story at a preset with the theme under the base of a static build', () => {
+    expect(kitPageUrl('/framework/kit/react/', { story: 'button', preset: 'danger', theme: 'dark' })).toBe('/framework/kit/react/~kit/index.html?story=button&preset=danger&theme=dark');
+  });
+
+  it('names a group gallery and adds the slash that a base lacks', () => {
+    expect(kitPageUrl('/kit/solid', { gallery: 'group:Controls', theme: 'light' })).toBe('/kit/solid/~kit/index.html?gallery=group%3AControls&theme=light');
   });
 });
 

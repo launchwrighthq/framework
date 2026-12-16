@@ -1,16 +1,19 @@
 // The Kit frames of one app server: the page `<base>~kit` and its virtual entry. The entry imports
 // the framework stories of the app's kit, the project stories in `lab/kit/<kit>/`, the theme CSS and
-// the frame runtime `kit-cell.mts`, and mounts with Solid or React.
+// the frame runtime `kit-cell.mts`, and mounts with Solid or React. `kit-build.mts` builds the same
+// page and entry into static files.
 import { createRequire } from 'node:module';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { pathKind } from '@launchwrighthq/kernel/fs';
 import type { Plugin } from 'vite';
-import { KIT_PAGE, type UiKitName } from '../../services/kit-protocol.mts';
+import { KIT_INDEX, KIT_PAGE, type UiKitName } from '../../services/kit-protocol.mts';
 import { walkFiles } from '../../services/walk.mts';
 
-const ENTRY = 'virtual:lab-kit';
+export const KIT_ENTRY = 'virtual:lab-kit';
+/** The entry in the page of a static build: a URL, so the HTML build resolves it. */
+export const KIT_ENTRY_URL = '/@lw/lab-kit-entry';
 const PACKAGE_JSON = fileURLToPath(new URL('../../../package.json', import.meta.url));
 
 const MOUNTS: Record<UiKitName, string> = {
@@ -32,8 +35,13 @@ const mount = (component, props, target, fail) => {
 };`,
 };
 
+/** `serve`: a dev server page with `/@fs/` imports. `build`: a static build with file imports. */
+export type KitTarget = 'serve' | 'build';
+
 export interface KitEntryOptions {
   kit: UiKitName;
+  /** Default `serve`. */
+  target?: KitTarget;
   /** Absolute paths: the client package root, the framework stories, the theme CSS, the project CSS and stories. */
   client: string;
   frameworkStories: string;
@@ -41,13 +49,14 @@ export interface KitEntryOptions {
   projectStories: readonly string[];
 }
 
-function fsUrl(path: string): string {
+function serveUrl(path: string): string {
   const slashed = path.replace(/\\/g, '/');
   return `/@fs${slashed.startsWith('/') ? '' : '/'}${slashed}`;
 }
 
 /** The source of the virtual entry of a Kit frame. */
 export function kitEntry(opts: KitEntryOptions): string {
+  const fsUrl = opts.target === 'build' ? (path: string) => path.replace(/\\/g, '/') : serveUrl;
   const runtime = fsUrl(fileURLToPath(new URL('./kit-cell.mts', import.meta.url)));
   const project = opts.projectStories.map((file, i) => `import * as story${i} from ${JSON.stringify(fsUrl(file))};`);
   const list = opts.projectStories.map((_, i) => `...storiesOf(story${i})`);
@@ -86,17 +95,25 @@ html[data-kit-mode="gallery"] body { padding: 4px; }
 .lw-kit-tile__hit:focus-visible { outline: 2px solid var(--lw-color-primary); outline-offset: -2px; }
 @media (prefers-reduced-motion: reduce) { .lw-kit-tile { transition: none; } }`;
 
-export function kitHtml(kit: UiKitName): string {
+/** The page of a Kit frame. A static build loads the entry by its URL and never reloads on an error. */
+export function kitHtml(kit: UiKitName, target: KitTarget = 'serve'): string {
+  const script =
+    target === 'build' ? `<script type="module" src="${KIT_ENTRY_URL}"></script>` : `<script type="module" src="/@id/__x00__${KIT_ENTRY}" onerror="${RELOAD_ON_ERROR}"></script>`;
   return `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Kit (${kit})</title>
 <style>${FRAME_CSS}</style></head>
 <body>
 <div id="lab-cell"></div>
-<script type="module" src="/@id/__x00__${ENTRY}" onerror="${RELOAD_ON_ERROR}"></script>
+${script}
 </body>
 </html>
 `;
+}
+
+/** True for a path of the Kit page under `base`: `<base>~kit`, `<base>~kit/` and `<base>~kit/index.html`. */
+export function isKitPage(pathname: string, base: string): boolean {
+  return pathname === `${base}${KIT_PAGE}` || pathname === `${base}${KIT_PAGE}/` || pathname === `${base}${KIT_INDEX}`;
 }
 
 /** The story files of the project for `kit`: `lab/kit/<kit>/**\/*.story.tsx`, sorted. */
@@ -130,11 +147,13 @@ export interface KitPluginOptions {
   onKit?: (kit: UiKitName) => void;
 }
 
-async function entryOf(opts: KitPluginOptions, kit: UiKitName): Promise<string> {
+/** The source of the Kit entry of the app of `opts`, with the paths that the app resolves. */
+export async function kitEntrySource(opts: Omit<KitPluginOptions, 'onKit'>, kit: UiKitName, target: KitTarget = 'serve'): Promise<string> {
   const lab = dirname(PACKAGE_JSON);
   const dirs = [opts.appDir, opts.root, lab];
   return kitEntry({
     kit,
+    target,
     client: resolveFirst('@launchwrighthq/client', dirs),
     frameworkStories: resolveFirst(`@launchwrighthq/ui/${kit}/stories`, [lab]),
     css: [resolveFirst(`@launchwrighthq/theme-${opts.theme}/theme.css`, dirs), ...opts.css.map((file) => join(opts.root, file))],
@@ -142,7 +161,7 @@ async function entryOf(opts: KitPluginOptions, kit: UiKitName): Promise<string> 
   });
 }
 
-/** The Vite plugin that serves `<base>~kit` and its entry. */
+/** The Vite plugin that serves `<base>~kit` (also as `<base>~kit/index.html`) and its entry. */
 export function labKitPlugin(opts: KitPluginOptions, kitOf: (pluginNames: readonly string[]) => UiKitName): Plugin {
   let kit: UiKitName = 'react';
   let base = '/';
@@ -154,12 +173,12 @@ export function labKitPlugin(opts: KitPluginOptions, kitOf: (pluginNames: readon
       base = resolved.base;
       opts.onKit?.(kit);
     },
-    resolveId: (id) => (id === ENTRY ? `\0${ENTRY}` : undefined),
-    load: (id) => (id === `\0${ENTRY}` ? entryOf(opts, kit) : undefined),
+    resolveId: (id) => (id === KIT_ENTRY ? `\0${KIT_ENTRY}` : undefined),
+    load: (id) => (id === `\0${KIT_ENTRY}` ? kitEntrySource(opts, kit) : undefined),
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const url = new URL(req.url ?? '/', 'http://lab.invalid');
-        if (req.method !== 'GET' || url.pathname !== `${base}${KIT_PAGE}`) return next();
+        if (req.method !== 'GET' || !isKitPage(url.pathname, base)) return next();
         server
           .transformIndexHtml(req.url ?? '/', kitHtml(kit), req.originalUrl)
           .then((html) => {
