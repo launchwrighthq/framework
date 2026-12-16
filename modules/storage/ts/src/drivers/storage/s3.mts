@@ -18,7 +18,7 @@ import {
 import { Upload } from '@aws-sdk/lib-storage';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { BaseDriver, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
-import { notFound, toBytes } from '../../services/body.mts';
+import { alreadyExists, notFound, toBytes } from '../../services/body.mts';
 import { assertExpiresIn, assertKey, assertPrefix } from '../../services/keys.mts';
 import { parseS3Config, S3_CAPABILITIES, type S3Config } from '../../services/s3-config.mts';
 import {
@@ -81,9 +81,13 @@ interface AwsError {
   $metadata?: { httpStatusCode?: number };
 }
 
+function statusOf(err: unknown): number | undefined {
+  return (err as AwsError | undefined)?.$metadata?.httpStatusCode;
+}
+
 function isNotFound(err: unknown): boolean {
   const e = err as AwsError | undefined;
-  return e?.name === 'NoSuchKey' || e?.name === 'NotFound' || e?.Code === 'NoSuchKey' || e?.$metadata?.httpStatusCode === 404;
+  return e?.name === 'NoSuchKey' || e?.name === 'NotFound' || e?.Code === 'NoSuchKey' || statusOf(err) === 404;
 }
 
 function requestError(op: string, key: string, cause: unknown): LaunchwrightError {
@@ -127,7 +131,10 @@ export class S3StorageDriver extends BaseDriver implements StorageDriver {
       ...(opts.providerOptions?.s3 ?? {}),
     };
     try {
-      if (body instanceof Readable) {
+      if (opts.ifAbsent === true) {
+        // One PutObject with `If-None-Match: *`: S3 writes it only when no object has the key.
+        await this.client.send(new PutObjectCommand({ ...params, Body: await toBytes(body), IfNoneMatch: '*' }));
+      } else if (body instanceof Readable) {
         // A stream of unknown length goes up in parts; a small stream becomes one PutObject.
         await new Upload({ client: this.client, params: { ...params, Body: body }, partSize: this.config.partSize, queueSize: 4 }).done();
       } else {
@@ -135,6 +142,8 @@ export class S3StorageDriver extends BaseDriver implements StorageDriver {
       }
     } catch (cause) {
       if (cause instanceof LaunchwrightError) throw cause;
+      // 412: the key exists. 409 ConditionalRequestConflict: another conditional write of the key is in flight.
+      if (opts.ifAbsent === true && (statusOf(cause) === 412 || statusOf(cause) === 409)) throw alreadyExists(key, this.name);
       throw requestError('PutObject', key, cause);
     }
   }

@@ -1,0 +1,21 @@
+{
+  "kind": "deploy.run-store",
+  "specVersion": "1",
+  "cases": [
+    { "name": "requires names each key in upper snake case" },
+    { "name": "a second acquire fails with deploy.run.locked and names the holder" },
+    { "name": "release drops only the lock of its own run" },
+    { "name": "break drops an old lock and refuses a young one" },
+    { "name": "an unreachable store refuses the lock with deploy.run.store" },
+    { "name": "append then read gives the records oldest first" },
+    { "name": "write replaces the live record of its run" },
+    { "name": "runs lists live and logged runs newest first up to the limit" },
+    { "name": "the logged record of a run replaces its live record" },
+    { "name": "writeLog replaces the step log and keeps the other steps and the record" },
+    { "name": "stepLog of a missing run or step is null" },
+    { "name": "prune keeps the newest runs and the log keeps every final record" },
+    { "name": "environments lists each environment with a record" },
+    { "name": "a record keeps every field through write, append and runs" },
+    { "name": "a name with a slash fails with deploy.run.store-name" }
+  ]
+}

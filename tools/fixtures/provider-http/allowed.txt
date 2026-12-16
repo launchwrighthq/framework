@@ -3,7 +3,6 @@
 # A reason that starts with "not moved yet" fails the check.
 modules/cache/py/src/launchwright/cache/drivers/cache/redis.py a Redis client, not HTTP
 modules/deploy/ts/src/drivers/step/verify.mts probes the health URLs of the deployed app and reads every status, not a provider API
-modules/deploy/ts/src/services/git-run-store.mts `origin.fetch(ref)` is a git fetch of the run store remote, not HTTP
 modules/edge/ts/src/app/services/edge-app.mts edge worker code: it forwards the visitor request to the origin of the app, not to a provider API
 modules/edge/ts/src/app/services/images.mts edge worker code: it reads the source image through the image resizer of the worker, not a provider API
 modules/edge/ts/src/app/services/shell.mts edge worker code: it reads the static files through the asset binding of the worker, not a provider API

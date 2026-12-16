@@ -1214,6 +1214,9 @@ importers:
         specifier: ^1.17.0
         version: 1.17.0
     devDependencies:
+      '@launchwrighthq/storage':
+        specifier: workspace:*
+        version: link:../../storage/ts
       '@launchwrighthq/testing':
         specifier: workspace:*
         version: link:../../testing/ts

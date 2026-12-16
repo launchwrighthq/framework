@@ -5,7 +5,7 @@ import { defineContract } from '@launchwrighthq/kernel/testing';
 import { STORAGE_SPEC_VERSION, type ObjectInfo, type StorageDriver } from '../drivers/storage/contract.mts';
 import { readText } from '../services/body.mts';
 
-const CAPABILITIES = new Set(['presign', 'multipart', 'copyServerSide', 'stream']);
+const CAPABILITIES = new Set(['presign', 'multipart', 'copyServerSide', 'stream', 'conditionalPut']);
 
 async function collect(items: AsyncIterable<ObjectInfo>): Promise<string[]> {
   const keys: string[] = [];

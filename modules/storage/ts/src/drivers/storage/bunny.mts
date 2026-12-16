@@ -68,8 +68,8 @@ export function bunnyHost(region: string): string {
 
 /**
  * Bunny Storage over its REST API: `https://<region>.storage.bunnycdn.com/<zone>/<path>` with the
- * `AccessKey` header. Bunny has no presign and no server-side copy, so `copy` reads the object
- * and writes it again through this process.
+ * `AccessKey` header. Bunny has no presign, no server-side copy and no conditional put, so `copy`
+ * reads the object and writes it again through this process.
  */
 export class BunnyStorageDriver extends BaseDriver implements StorageDriver {
   readonly config: BunnyConfig;
@@ -148,6 +148,7 @@ export class BunnyStorageDriver extends BaseDriver implements StorageDriver {
 
   async put(key: string, body: StorageBody, opts: PutOptions = {}): Promise<void> {
     assertKey(key);
+    if (opts.ifAbsent === true) throw missingCapability(this.name, 'conditionalPut');
     if (opts.metadata !== undefined || opts.cacheControl !== undefined) throw this.unsupported(key);
     const headers: Record<string, string> = {
       'Content-Type': opts.contentType ?? 'application/octet-stream',

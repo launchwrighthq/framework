@@ -64,6 +64,7 @@ The `ci` module ships `.github/workflows/deploy.yml` with the jobs `gate`, `buil
 | `phases.noop` | `["migrate"]` |
 | `targets.<target>` | `read = "lw"`, `lw = "npx lw"` |
 | `records` | `releases` in the folder of `deploy.file`, under `deploy.root` (`deploy/releases` by default) |
+| `runsCommand` | `["npx", "--no-install", "lw", "deploy", "runs"]`, only when `deploy/environments.toml` exists under `deploy.root`. `ah deploy-status` adds `--json` and reads the runs of the deploy run store. |
 
 ## Module manifests
 

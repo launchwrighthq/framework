@@ -1,13 +1,45 @@
 // The public API of @launchwrighthq/deploy.
-export { deployConfig, type DeployConfig } from './config.mts';
+export { deployConfig, type DeployConfig, type RunStoreConfig } from './config.mts';
 export { deployProvider } from './provider.mts';
 export { DEPLOY, DEPLOY_SERVERS, DEPLOY_STEPS, DEPLOY_TARGETS } from './tokens.mts';
-export { DeployStepManager, ServerManager, TargetManager, targetConfigError } from './services/managers.mts';
+export { DeployStepManager, RunStoreManager, type RunStoreDeps, ServerManager, TargetManager, targetConfigError } from './services/managers.mts';
 export { type Environment, ENVIRONMENTS_FILE, type EnvironmentsFile, loadEnvironments, parseEnvironments, pickEnvironment, type StepEntry } from './services/environments.mts';
 export { missingRunKeys, type RunInput, type RunKeys, type RunOutcome, runEnvironment, selectSteps, type StepSelection, stepLine } from './services/run-engine.mts';
-export { LOCK_TIMEOUT_MS, type LockHolder, rollbackRun, runId, type RunLock, type RunLog, type RunRecord, type RunStore, type StepRecord } from './services/run-record.mts';
+export {
+  currentStep,
+  LOCK_TIMEOUT_MS,
+  type LockHolder,
+  newestRuns,
+  rollbackRun,
+  type RunCi,
+  runId,
+  type RunRecord,
+  type RunVerdict,
+  runVerdict,
+  type StepRecord,
+} from './services/run-record.mts';
+export {
+  KEEP_RUNS,
+  lockedError,
+  parseRecord,
+  refuseYoungLock,
+  RUN_FLUSH_MS,
+  RUN_HEARTBEAT_MS,
+  RUN_LOST_MS,
+  RUN_STORE_CAPABILITIES,
+  RUN_STORE_SPEC_VERSION,
+  type RunLock,
+  type RunLog,
+  type RunStore,
+  type RunStoreCapability,
+  storeError,
+  storeName,
+} from './drivers/run-store/contract.mts';
+export { GitRunStore, gitRunStore, gitRunStoreConfig, RUN_LOG_FILE, RUN_RECORD_FILE, runRecordRef, runRef } from './drivers/run-store/git.mts';
+export { LOCAL_RUN_DIR, LocalRunStore, localRunStoreConfig, type LocalRunStoreDeps } from './drivers/run-store/local.mts';
+export { FakeRunStore, fakeRunStoreConfig } from './drivers/run-store/fake.mts';
+export { type RunObjects, S3RunStore, s3RunStoreConfig } from './drivers/run-store/s3.mts';
 export { checkCommit, type CommitRuleInput, type CommitRuleResult, execGit, type GitResult, type GitRunner } from './services/commit-rule.mts';
-export { gitRunStore, RUN_LOG_FILE, runRef } from './services/git-run-store.mts';
 export { failureLine, type ProcessCall, type ProcessResult, type ProcessRunner, spawnProcess } from './services/process-runner.mts';
 export { type CommitTree, commitTree } from './services/commit-tree.mts';
 export { dependencyDirs, folderPackages, pnpmGlobs, type WorkspacePackage, workspacePackages } from './services/workspace-graph.mts';

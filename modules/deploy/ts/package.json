@@ -27,9 +27,18 @@
   },
   "devDependencies": {
     "@types/node": "^22.19.0",
+    "@launchwrighthq/storage": "workspace:*",
     "@launchwrighthq/testing": "workspace:*",
     "pg": "^8.23.1",
     "typescript": "~6.0.3",
     "vitest": "^5.1.0"
+  },
+  "peerDependencies": {
+    "@launchwrighthq/storage": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@launchwrighthq/storage": {
+      "optional": true
+    }
   }
 }

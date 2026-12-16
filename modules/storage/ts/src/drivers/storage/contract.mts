@@ -16,8 +16,10 @@ export const MIN_PART_SIZE = 5 * 1024 * 1024;
  * - `multipart`: `put()` sends a large stream in parts.
  * - `copyServerSide`: `copy()` does not move the bytes through this process.
  * - `stream`: `getStream()` gives the body as it arrives and never holds the whole object.
+ * - `conditionalPut`: `put()` with `ifAbsent` writes only when no object has the key, in one step
+ *   that two writers cannot both pass.
  */
-export type StorageCapability = 'presign' | 'multipart' | 'copyServerSide' | 'stream';
+export type StorageCapability = 'presign' | 'multipart' | 'copyServerSide' | 'stream' | 'conditionalPut';
 
 /** An object body. A string is written as UTF-8. */
 export type StorageBody = Uint8Array | string | Readable;
@@ -29,6 +31,11 @@ export interface PutOptions {
   metadata?: Record<string, string>;
   /** Escape hatch: `{ <driver>: { ... } }`. The named driver merges its entry into the request. */
   providerOptions?: Record<string, Record<string, unknown>>;
+  /**
+   * Writes only when no object has the key, and throws `storage.exists` when one has. Needs the
+   * capability `conditionalPut`. A driver without it throws `storage.capability.missing`.
+   */
+  ifAbsent?: boolean;
 }
 
 export interface CopyOptions {
