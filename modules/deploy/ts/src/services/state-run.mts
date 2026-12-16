@@ -1,5 +1,6 @@
 // The state flow of a Terraform root, which the `infra` step and the `aws` target share: init
 // against the block of a state driver, the empty-primary guard, the mirror writes and the cleanup.
+import { existsSync } from 'node:fs';
 import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -126,6 +127,16 @@ export class StateRun {
     } finally {
       await rm(tmp, { recursive: true, force: true });
     }
+  }
+
+  /**
+   * Inits a root again when its backend cache is gone. A second run in the same checkout deletes
+   * the cache in its `finish`, and Terraform then refuses each call with "Backend initialization
+   * required". A legacy run keeps its cache, so it never needs this.
+   */
+  async ensureInit(tf: TerraformRunner, dir: string, ref: StateRef): Promise<void> {
+    if (this.#opts.legacy === true || existsSync(join(dir, '.terraform', 'terraform.tfstate'))) return;
+    await this.init(tf, dir, ref);
   }
 
   /** After the init of a plan: the warnings of the driver, the empty-primary guard, and the copies that a mirror lacks. */

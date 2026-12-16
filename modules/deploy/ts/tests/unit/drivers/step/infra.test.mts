@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { FakeStorageDriver } from '@launchwrighthq/storage';
@@ -181,6 +181,21 @@ describe('InfraStep with a state table', () => {
     await step.plan(stepContext({ root, environment: 'staging' }));
     const block = JSON.parse(readFileSync(join(root, ROOTS[1] as string, OVERRIDE_FILE), 'utf8')) as { terraform: { backend: { s3: { key: string } } } };
     expect(block.terraform.backend.s3.key).toBe('shop/staging/app.tfstate');
+  });
+
+  it('inits a root again before its outputs when another run in the checkout deleted the backend cache', async () => {
+    const root = project();
+    const tf = terraform(root);
+    for (const f of tf.byDir.values()) f.cacheBackend = true;
+    const dir = join(root, ROOTS[0] as string);
+    tf.at(dir).outputs = { url: { value: 'https://acme.example', sensitive: false } };
+    const step = infra({ roots: ROOTS, state: { driver: 'fake', dir: 'state', secretKeys: ['STORE_KEY'] } }, { terraform: tf.factory });
+    const ctx = stepContext({ root, env: { STORE_KEY: 'store-key-0001' } });
+    const plan = await step.plan(ctx);
+    // A second run in the same checkout ends between this plan and the apply, and its finish deletes the cache.
+    for (const r of ROOTS) rmSync(join(root, r, '.terraform', 'terraform.tfstate'));
+    const result = await step.apply(plan, ctx);
+    expect([result.state, Object.keys(result.outputs ?? {}).length > 0, tf.at(dir).calls.map((c) => c.verb)]).toEqual(['changed', true, ['init', 'plan', 'init', 'apply', 'output']]);
   });
 
   it('stops before Terraform runs when the seal key of a mirror is missing', async () => {

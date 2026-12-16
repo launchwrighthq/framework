@@ -117,10 +117,14 @@ export class InfraStep extends BaseDriver implements DeployStep {
     const tf = this.runner(ctx.env);
     const outputs: StepOutputs = {};
     for (const p of this.plans.values()) {
+      if (this.state !== undefined && p.ref !== undefined) await this.state.ensureInit(tf, p.dir, p.ref);
       if (p.changes) {
         await tf.apply(p.dir, p.planFile);
         ctx.log(`${p.name}: applied`);
-        if (this.state !== undefined && p.ref !== undefined) await this.state.afterApply(tf, p.dir, p.ref);
+        if (this.state !== undefined && p.ref !== undefined) {
+          await this.state.ensureInit(tf, p.dir, p.ref);
+          await this.state.afterApply(tf, p.dir, p.ref);
+        }
       }
       Object.assign(outputs, outputKeys(p.name, await tf.output(p.dir)));
     }
