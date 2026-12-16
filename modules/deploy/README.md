@@ -977,8 +977,9 @@ value reaches argv. Terraform copies backend settings into `.terraform/terraform
 root, so the end of the step deletes that file for each root that got secret settings. The `aws`
 target deletes it after each plan, also a failed plan and a plan that no apply follows, and its
 apply inits again. Each `init` with a state driver deletes the file first, so a cache of another
-backend never asks for a state migration. A file that cannot be deleted fails with
-`deploy.state.cleanup`.
+backend never asks for a state migration. When a second run in the same checkout deleted the
+cache, the `infra` step inits the root again before its apply and before the state pull and the
+outputs that follow. A file that cannot be deleted fails with `deploy.state.cleanup`.
 
 The run key set holds the store keys and the seal key. `lw deploy run`, `lw deploy plan`,
 `lw deploy apply`, `lw deploy rollback` and the state commands build it the same way: `.env.ci`, or
