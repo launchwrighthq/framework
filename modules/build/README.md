@@ -26,6 +26,12 @@ service at run time.
 | `resolveBuildStamp(root, command, vars?)`, `stampDefines(stamp)` | The stamp of a build and its `define` entries. |
 | `partytownLib(outDir?)` | Copies the Partytown 1.0.6 library to `<outDir>/~partytown/` after a browser build. See below. |
 | `partytownTargets(sections)`, `PARTYTOWN_DIR` | The build targets (`web`, `mini`) whose GA4 surface uses the worker loader, from the raw config sections. The folder name `~partytown`. |
+| `exampleEntries(sections)`, `exampleEntry(sections, name)` | The entries of the example registry `build.examples`, each with its name and its fixture folder. |
+| `ExampleAdapter`, `registerExampleAdapter(adapter)`, `exampleAdapter(kind)`, `loadExampleAdapter(root, entry)` | The build adapter of an example kind, and its lookup. See below. |
+| `recordExample(opts)`, `startExampleServer(opts)` | The recorder of `lw example record`, with the server and the browser as options. |
+| `fixtureFiles(captures, opts)`, `writeFixtures(dir, files)`, `diffFixtures(dir, files)` | The fixture files of the recorded API answers, their write, and their comparison with dates ignored. |
+| `shiftDates(values, now)`, `normaliseDates(value)` | Move every ISO date-time by one offset so the newest is `now`, or replace each one for a comparison. |
+| `buildExample(opts)` | `lw example build` of one example. |
 
 Each preset returns a `UserConfig`. `overrides` merges over it with `mergeConfig` from Vite. Arrays
 such as `plugins` add to the preset. The client presets add `browserFloor`, `minifyHtml` and
@@ -89,6 +95,53 @@ serving app does not know. Their imports are relative to the server folder. The 
 (`@launchwrighthq/client/solid`, `/react` and `@launchwrighthq/ui/solid`, `/react`) stay inside,
 because Node cannot load JSX source. The dev SSR server lists the same packages in
 `resolve.external` (`frameworkSpecifiers(root)`).
+
+### lw example
+
+An example is a static build of one app on recorded API answers, with no server. The entries of
+config `build.examples` name each example. `lw example list --json` prints them, with every default
+set, for the docs tooling.
+
+`lw example record <name>` records the fixtures of an example:
+
+1. It starts `server.command` of the entry in the project root, with env `PORT` on a free port, and
+   waits until `server.readyPath` answers below 500. The server serves the app and the API on one
+   origin.
+2. It opens headless Chromium of the `@playwright/test` that the project resolves. It opens
+   `signIn` first when the entry sets it.
+3. It visits each route of the adapter, then each route of `routes`, and waits until the network
+   is idle. When the page shows a next-page control, it clicks it once.
+4. It keeps each answer whose path matches `apiPattern`. An answer of 400 or above fails the
+   command with `build.example.api`, which names the call and the route.
+5. It writes one JSON file per method, path and sorted query into the fixture folder, in the
+   `DemoFixture` shape of `@launchwrighthq/http/demo`, named by its `fixtureFileName`. Each ISO
+   date-time of all bodies moves by one offset, so the newest is the record time. It deletes each
+   other `.json` file of the folder.
+
+The server and the browser always stop. `--check` records, writes nothing, and exits 1 with each
+added, removed and changed file when the result differs from the fixture folder. The comparison
+ignores the date-time values.
+
+`lw example build <name> [--out <dir>] [--base <path>]` runs `vite build` with the config of the
+adapter. The base is `--base`, else `base` of the entry. The output is `--out`, else
+`dist/examples/<name>`. The build sets `envDir: false`, so it reads no env file. It then copies
+`index.html` to `404.html`, so GitHub Pages serves each deep link with the app.
+
+The adapter of kind `<kind>` is the default export of `@launchwrighthq/<kind>/example`, as the app
+folder resolves it. `build` imports no app module. A module can also register an adapter with
+`registerExampleAdapter`, which wins over the import.
+
+```ts
+interface ExampleAdapter {
+  kind: string;
+  routes(ctx: { root: string; entry: ExampleEntry }): Promise<string[]>;
+  viteConfig(ctx: { root: string; entry: ExampleEntry; fixturesDir: string; base: string }): Promise<InlineConfig>;
+}
+```
+
+`viteConfig` gives the client-only config of the demo entry, which answers the API from the files
+of `fixturesDir`. The app folder is the default `root`. An unknown kind fails with
+`build.example.kind`, and a default export of another shape with `build.example.adapter`.
 
 ### Dev SSR server
 
@@ -181,6 +234,14 @@ not weighed.
 | `build.budget.scriptKbBrotli` | `375` | The cap on the brotli bytes of the entry scripts and module preloads of one page document, in KiB. `lw build` reads it. |
 | `build.budget.maxPreloads` | `5` | The most `modulepreload` links of one page document. `lw build` reads it. |
 | `build.budget.maxStylesheets` | `2` | The most stylesheets of one page document. `lw build` reads it. |
+| `build.examples.<name>.title`, `.kind`, `.app`, `.kit`, `.frame` | required | The title, the adapter kind (`console` or `client`), the app folder relative to the project root, the kit (`react` or `solid`) and the frame (`desktop` or `phone`). |
+| `build.examples.<name>.server` | required | `{ command, readyPath }`: the server that `lw example record` starts with env `PORT`. |
+| `build.examples.<name>.platforms` | none | The client platforms that the example page offers: `web`, `telegram`, `pwa`. |
+| `build.examples.<name>.base` | `/` | The URL base path of the build. It starts and ends with `/`. |
+| `build.examples.<name>.signIn` | none | A path that the recorder opens first to get a session. |
+| `build.examples.<name>.routes` | `[]` | The routes that the recorder visits after the routes of the adapter. |
+| `build.examples.<name>.apiPattern` | `^/(v1\|account\|auth)/` | The regex source of the API paths that the recorder keeps. |
+| `build.examples.<name>.fixtures` | `examples/<name>/fixtures` | The fixture folder, relative to the project root. |
 
 The three page budget keys have the values of `DEFAULT_BUDGET` as defaults. They set the limits of
 `lw build` only: the `documentBudget` plugin of a preset takes its limits from the `budget` option

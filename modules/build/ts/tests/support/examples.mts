@@ -1,0 +1,70 @@
+import type { ExampleAdapter, ExampleEntry, RecorderBrowser, RecorderPage, SeenResponse } from '../../src/index.mts';
+
+export function makeExampleEntry(overrides: Partial<ExampleEntry> = {}): ExampleEntry {
+  return {
+    name: 'admin',
+    title: 'Admin example',
+    kind: 'console',
+    app: 'apps/console',
+    kit: 'react',
+    frame: 'desktop',
+    base: '/',
+    server: { command: 'node serve.mts', readyPath: '/v1/console/me' },
+    routes: [],
+    apiPattern: '^/(v1|account|auth)/',
+    fixtures: 'examples/admin/fixtures',
+    ...overrides,
+  };
+}
+
+/** A fake console adapter whose routes are `routes` and whose Vite config is empty. */
+export function makeAdapter(routes: string[]): ExampleAdapter {
+  return { kind: 'console', routes: async () => routes, viteConfig: async () => ({}) };
+}
+
+/** One response that a fake page sends: a JSON body unless `contentType` says otherwise. */
+export interface FakeAnswer {
+  method?: string;
+  url: string;
+  status?: number;
+  contentType?: string;
+  body?: string;
+}
+
+export function seenResponse(answer: FakeAnswer): SeenResponse {
+  return {
+    method: answer.method ?? 'GET',
+    url: answer.url,
+    status: answer.status ?? 200,
+    contentType: answer.contentType ?? 'application/json; charset=utf-8',
+    text: async () => answer.body ?? '{}',
+  };
+}
+
+/** A browser whose page answers each visited URL with `answers[url]`, and each next-page click with `pages[url]`. */
+export function fakeBrowser(answers: Record<string, FakeAnswer[]>, pages: Record<string, FakeAnswer[]> = {}): RecorderBrowser & { visits: string[]; closed: boolean } {
+  const state = { visits: [] as string[], closed: false };
+  const listeners: Array<(r: SeenResponse) => void> = [];
+  let current = '';
+  const page: RecorderPage = {
+    onResponse: (listener) => listeners.push(listener),
+    async visit(url) {
+      current = url;
+      state.visits.push(url);
+      for (const a of answers[url] ?? []) for (const l of listeners) l(seenResponse(a));
+    },
+    async nextPage() {
+      const next = pages[current];
+      if (next === undefined) return false;
+      state.visits.push(`${current} next`);
+      for (const a of next) for (const l of listeners) l(seenResponse(a));
+      return true;
+    },
+  };
+  return Object.assign(state, {
+    open: async () => page,
+    async close() {
+      state.closed = true;
+    },
+  });
+}
