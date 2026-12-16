@@ -15,6 +15,8 @@ module (spec 2.33).
 | `@launchwrighthq/ui/brand` | Node | theme package load, theme CSS write and check, the theme skeleton |
 | `@launchwrighthq/ui/solid` | browser and SSR | Solid kit and `createToastStore`; compile it with `vite-plugin-solid` |
 | `@launchwrighthq/ui/react` | browser and SSR | React 19 kit and `createToastStore` (no kernel import, so a browser bundle takes the store from here) |
+| `@launchwrighthq/ui/stories` | Node and browser | the story format of the Lab Kit section: `defineStory`, the controls (`text`, `number`, `boolean`, `select`, `multi`, `color`, `date`, `json`, `action`), `presetProps`, `checkStories`; no UI library import |
+| `@launchwrighthq/ui/solid/stories`, `@launchwrighthq/ui/react/stories` | browser | `stories`: one story per kit component, for the Lab Kit section; no runtime export imports them |
 
 Both kits have the same components under the same names and props (Solid takes `class`, React
 `className`). Each kit component has the same classes (`kitClass`), so `KIT_CSS` styles both

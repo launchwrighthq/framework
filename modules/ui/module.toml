@@ -8,6 +8,7 @@ languages = ["ts"]
 brand = { default = true }
 solid = { default = true }
 react = {}
+stories = { default = true }
 
 [contributes]
 providers = ["uiProvider"]

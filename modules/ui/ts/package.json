@@ -7,7 +7,10 @@
     ".": "./src/index.mts",
     "./brand": "./src/brand/index.mts",
     "./solid": "./src/solid/index.mts",
-    "./react": "./src/react/index.mts"
+    "./react": "./src/react/index.mts",
+    "./stories": "./src/stories/index.mts",
+    "./solid/stories": "./src/solid/services/stories/index.mts",
+    "./react/stories": "./src/react/services/stories/index.mts"
   },
   "scripts": {
     "test": "node --import tsx ../../../tools/repo/test.mts .",

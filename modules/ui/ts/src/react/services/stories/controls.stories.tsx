@@ -1,0 +1,141 @@
+/** @jsxImportSource react */
+import type { ReactNode } from 'react';
+import { action, boolean, defineStory, json, number, select, type Story, text } from '../../../stories/index.mts';
+import { Button, Checkbox, Input, Select, type SelectOption, Textarea, Toggle } from '../controls.tsx';
+import { type Controlled, useControlled } from './panel.mts';
+
+const PLANS: SelectOption[] = [
+  { value: 'free', label: 'Free' },
+  { value: 'pro', label: 'Pro' },
+  { value: 'team', label: 'Team' },
+  { value: 'enterprise', label: 'Enterprise', disabled: true },
+];
+
+interface CheckStoryProps {
+  label: string;
+  checked: boolean;
+  disabled: boolean;
+  onChange: (checked: boolean) => void;
+}
+
+function CheckboxStory(props: CheckStoryProps): ReactNode {
+  const [checked, flip] = useControlled({ value: props.checked, onChange: props.onChange });
+  return <Checkbox label={props.label} checked={checked} disabled={props.disabled} onChange={(event) => flip(event.target.checked)} />;
+}
+
+function ToggleStory(props: CheckStoryProps): ReactNode {
+  const [checked, flip] = useControlled({ value: props.checked, onChange: props.onChange });
+  return <Toggle label={props.label} checked={checked} disabled={props.disabled} onChange={flip} />;
+}
+
+function SelectStory(props: Controlled<string, { label: string; options: SelectOption[]; placeholder: string; disabled: boolean }>): ReactNode {
+  const [value, choose] = useControlled(props);
+  return <Select label={props.label} options={props.options} placeholder={props.placeholder} disabled={props.disabled} value={value} onChange={(event) => choose(event.target.value)} />;
+}
+
+const FIELD_CONTROLS = {
+  hint: text('', { about: 'A line under the field. It describes the field for assistive technology.' }),
+  error: text('', { about: 'An error message. It sets aria-invalid and is announced.' }),
+  disabled: boolean(false, { about: 'Turns the field off.' }),
+};
+
+export const controlStories: Story[] = [
+  defineStory({
+    id: 'button',
+    group: 'Controls',
+    component: Button,
+    about: 'A button that starts one action. The variant gives the weight of the action, and loading blocks a second click.',
+    controls: {
+      children: text('Save changes', { about: 'The button text.' }),
+      variant: select(['primary', 'secondary', 'ghost', 'danger'], 'primary', { type: 'ButtonVariant', about: 'The weight of the action. Danger is for a destructive action.' }),
+      size: select(['sm', 'md', 'lg'], 'md', { type: 'ButtonSize', about: 'The height and the text size.' }),
+      loading: boolean(false, { about: 'Marks the button busy (aria-busy) and blocks clicks.' }),
+      disabled: boolean(false, { about: 'Turns the button off.' }),
+      onClick: action('onClick', { about: 'Called on a click.' }),
+    },
+    presets: {
+      danger: { variant: 'danger', children: 'Delete project' },
+      loading: { loading: true, children: 'Saving' },
+      disabled: { disabled: true },
+      small: { size: 'sm', variant: 'secondary', children: 'Export' },
+    },
+  }),
+  defineStory<unknown>({
+    id: 'checkbox',
+    group: 'Controls',
+    component: Checkbox,
+    render: CheckboxStory,
+    about: 'A native check box with its label. A click on the label flips it.',
+    controls: {
+      label: text('Email me a weekly summary', { about: 'The text after the box.' }),
+      checked: boolean(false, { about: 'The state of the box.' }),
+      disabled: boolean(false, { about: 'Turns the box off.' }),
+      onChange: action('onChange', { about: 'Called with the new state.' }),
+    },
+    presets: { checked: { checked: true }, disabled: { disabled: true, checked: true } },
+  }),
+  defineStory({
+    id: 'input',
+    layout: 'fill',
+    group: 'Controls',
+    component: Input,
+    about: 'A text field with its label, a hint and an error message. The hint and the error describe the field for assistive technology.',
+    controls: {
+      label: text('Email', { about: 'The label above the field.' }),
+      type: select(['text', 'email', 'password', 'number', 'search', 'url', 'tel'], 'email', { about: 'The native input type.' }),
+      placeholder: text('ada@example.com', { about: 'The text in the empty field.' }),
+      ...FIELD_CONTROLS,
+    },
+    presets: {
+      error: { error: 'Enter a valid email address.' },
+      hint: { hint: 'We send the receipt to this address.' },
+      disabled: { disabled: true },
+    },
+  }),
+  defineStory<unknown>({
+    id: 'select',
+    layout: 'fill',
+    group: 'Controls',
+    component: Select,
+    render: SelectStory,
+    about: 'A native select with its label. A placeholder shows while nothing is chosen.',
+    controls: {
+      label: text('Plan', { about: 'The label above the select.' }),
+      options: json(PLANS, { type: 'SelectOption[]', about: 'The options: value, label and disabled.' }),
+      value: text('', { about: 'The chosen value. An empty value shows the placeholder.' }),
+      placeholder: text('Choose a plan', { about: 'A first, disabled option shown while nothing is chosen.' }),
+      disabled: boolean(false, { about: 'Turns the select off.' }),
+      onChange: action('onChange', { about: 'Called with the chosen value.' }),
+    },
+    presets: { chosen: { value: 'pro' }, empty: { options: [] }, disabled: { disabled: true, value: 'free' } },
+  }),
+  defineStory({
+    id: 'textarea',
+    layout: 'fill',
+    group: 'Controls',
+    component: Textarea,
+    about: 'A text field of several lines, with the label, hint and error of an input.',
+    controls: {
+      label: text('Notes', { about: 'The label above the field.' }),
+      placeholder: text('Add a note for the customer', { about: 'The text in the empty field.' }),
+      rows: number(4, { min: 1, max: 20, about: 'The visible lines.' }),
+      maxLength: number(500, { min: 1, max: 5000, about: 'The most characters the field takes.' }),
+      ...FIELD_CONTROLS,
+    },
+    presets: { error: { error: 'Write at least 10 characters.' }, disabled: { disabled: true }, short: { rows: 2 } },
+  }),
+  defineStory<unknown>({
+    id: 'toggle',
+    group: 'Controls',
+    component: Toggle,
+    render: ToggleStory,
+    about: 'A switch for a setting that applies at once. Space and Enter flip it.',
+    controls: {
+      label: text('Dark mode', { about: 'The text after the switch.' }),
+      checked: boolean(false, { about: 'The state when the parent owns it.' }),
+      disabled: boolean(false, { about: 'Turns the switch off.' }),
+      onChange: action('onChange', { about: 'Called with the new state.' }),
+    },
+    presets: { on: { checked: true }, disabled: { disabled: true } },
+  }),
+];

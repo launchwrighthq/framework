@@ -22,6 +22,8 @@ Seed colour token pipeline, theme plugin API, and Solid and React kits on one to
 | `@launchwrighthq/ui/brand` | Node | theme package load, theme CSS write and check, the theme skeleton |
 | `@launchwrighthq/ui/solid` | browser and SSR | Solid kit and `createToastStore`; compile it with `vite-plugin-solid` |
 | `@launchwrighthq/ui/react` | browser and SSR | React 19 kit and `createToastStore` (no kernel import, so a browser bundle takes the store from here) |
+| `@launchwrighthq/ui/stories` | Node and browser | the story format of the Lab Kit section: `defineStory`, the controls (`text`, `number`, `boolean`, `select`, `multi`, `color`, `date`, `json`, `action`), `presetProps`, `checkStories`; no UI library import |
+| `@launchwrighthq/ui/solid/stories`, `@launchwrighthq/ui/react/stories` | browser | `stories`: one story per kit component, for the Lab Kit section; no runtime export imports them |
 | Group | Components |
 |---|---|
 | Controls | `Button`, `Input`, `Textarea`, `Select`, `Checkbox`, `Toggle`, `Field` (label, hint and error around any control) |
@@ -73,5 +75,6 @@ Seed colour token pipeline, theme plugin API, and Solid and React kits on one to
 
 - [Client Apps](/clients-ui/client-apps)
 - [Console Pages](/basics/console-pages)
+- [Lab](/digging-deeper/lab)
 - [Themes](/clients-ui/themes)
 - [UI Kit](/clients-ui/ui-kit)
