@@ -238,7 +238,9 @@ export async function syncMirrors(mirrors: readonly StateMirror[], ref: StateRef
   });
   if (failed.length > 0) {
     const names = failed.map((f) => f.mirror.name);
-    throw new LaunchwrightError('deploy.state.mirror', `State of root ${ref.root} at serial ${serial}: required mirror ${names.join(', ')} failed`, {
+    // The run record keeps only this message, so it names the code of each failure.
+    const reasons = failed.map((f) => `${f.mirror.name} (${errorCode(f.cause)})`);
+    throw new LaunchwrightError('deploy.state.mirror', `State of root ${ref.root} at serial ${serial}: required mirror ${reasons.join(', ')} failed`, {
       cause: failed.length === 1 ? failed[0]?.cause : new AggregateError(failed.map((f) => f.cause)),
       context: { root: ref.root, serial, mirrors: names, writes },
     });

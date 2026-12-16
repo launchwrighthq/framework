@@ -309,7 +309,8 @@
           "url": "https://app.terraform.io/api/v2/workspaces/ws-8DfQwvNdeN5ue6ZQ/actions/unlock",
           "headers": {
             "authorization": "Bearer sekret-hcp-token",
-            "accept": "application/vnd.api+json"
+            "accept": "application/vnd.api+json",
+            "content-type": "application/vnd.api+json"
           }
         },
         "response": {
@@ -381,7 +382,8 @@
           "url": "https://app.terraform.io/api/v2/workspaces/ws-8DfQwvNdeN5ue6ZQ/actions/unlock",
           "headers": {
             "authorization": "Bearer sekret-hcp-token",
-            "accept": "application/vnd.api+json"
+            "accept": "application/vnd.api+json",
+            "content-type": "application/vnd.api+json"
           }
         },
         "response": {
@@ -534,7 +536,8 @@
           "url": "https://app.terraform.io/api/v2/workspaces/ws-8DfQwvNdeN5ue6ZQ/actions/unlock",
           "headers": {
             "authorization": "Bearer sekret-hcp-token",
-            "accept": "application/vnd.api+json"
+            "accept": "application/vnd.api+json",
+            "content-type": "application/vnd.api+json"
           }
         },
         "response": {
@@ -684,7 +687,8 @@
           "url": "https://app.terraform.io/api/v2/workspaces/ws-8DfQwvNdeN5ue6ZQ/actions/unlock",
           "headers": {
             "authorization": "Bearer sekret-hcp-token",
-            "accept": "application/vnd.api+json"
+            "accept": "application/vnd.api+json",
+            "content-type": "application/vnd.api+json"
           }
         },
         "response": {

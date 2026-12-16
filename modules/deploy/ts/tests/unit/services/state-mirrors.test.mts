@@ -182,6 +182,7 @@ describe('syncMirrors', () => {
     const good = objectMirror('good');
     await expect(syncMirrors([broken('vault', true), good], REF, makeState({ serial: 4 }), 'r1')).rejects.toMatchObject({
       code: 'deploy.state.mirror',
+      message: 'State of root app at serial 4: required mirror vault (storage.s3.request) failed',
       context: { mirrors: ['vault'], serial: 4 },
     });
     expect((await good.versions(REF)).map((v) => v.serial)).toEqual([4]);

@@ -72,7 +72,8 @@ export class HcpApi {
 
   private async call(method: 'GET' | 'POST', path: string, what: string, opts: { body?: unknown; allow?: number[] } = {}): Promise<{ status: number; body: unknown }> {
     const headers: Record<string, string> = { authorization: `Bearer ${this.token}` };
-    if (opts.body !== undefined) headers['content-type'] = JSON_API;
+    // HCP Terraform answers 415 to a POST without this content type, also to one with no body such as unlock.
+    if (method === 'POST') headers['content-type'] = JSON_API;
     const res = await providerRequest(this.fetchFn, {
       area: AREA,
       supplier: SUPPLIER,
