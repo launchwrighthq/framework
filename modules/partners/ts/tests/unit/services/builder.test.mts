@@ -1,9 +1,11 @@
+import { AUDIT } from '@launchwrighthq/audit';
 import { fakeClock } from '@launchwrighthq/kernel/testing';
 import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import { builderRunJob } from '../../../src/jobs/builder.job.mts';
 import { landingBuildRuns, landingFiles, type PartnerRow, partners } from '../../../src/schema.mts';
-import { PARTNER_BUILDER_RUNS } from '../../../src/services/builder-runs.mts';
+import { PARTNER_BUILDER_RUNS, RUN_LEASE_MS } from '../../../src/services/builder-runs.mts';
+import { setLandingAccess } from '../../../src/services/landing-access.mts';
 import { actorOf, type BuilderApp, builderApp, CALL_USD, CLIP_CARD, runQueued, SUBJECT, TENANT } from '../../support/builder.mts';
 
 let t: BuilderApp | undefined;
@@ -142,6 +144,37 @@ describe('BuilderService quotas', () => {
       ['failed', 'provider', false],
       ['done', null, true],
     ]);
+  });
+});
+
+describe('BuilderService templates of the landing access', () => {
+  it('lists and takes only the templates of the partner', async () => {
+    t = await builderApp();
+    const partner = await t.builderPartner();
+    await setLandingAccess(t.db, t.app.get(AUDIT), partner, { templates: ['other'] }, [CLIP_CARD.name, 'other'], actorOf(partner), t.now());
+    expect((await t.builder().status(partner, t.now())).templates).toEqual([]);
+    await expect(newBuild(t, partner)).rejects.toMatchObject({ status: 403, code: 'partners.builder.template_denied', context: { template: CLIP_CARD.name, allowed: ['other'] } });
+    await setLandingAccess(t.db, t.app.get(AUDIT), partner, { templates: null }, [CLIP_CARD.name], actorOf(partner), t.now());
+    expect((await t.builder().status(partner, t.now())).templates.map((x) => x.name)).toContain(CLIP_CARD.name);
+    expect((await newBuild(t, partner)).template).toBe(CLIP_CARD.name);
+  });
+});
+
+describe('BuilderRunService.sweep', () => {
+  it('fails a running run whose lease ended, and a late end of it writes nothing', async () => {
+    const clock = fakeClock('2026-12-14T10:00:00Z');
+    t = await builderApp({ clock });
+    const partner = await t.builderPartner();
+    const build = await newBuild(t, partner);
+    const row = await runs(t).start(partner, build.id, { kind: 'moments', key: 'moments-sweep-key' }, actorOf(partner));
+    await t.db.update(landingBuildRuns).set({ status: 'running', startedAt: clock.date() }).where(eq(landingBuildRuns.id, row.id));
+    await clock.advance(RUN_LEASE_MS - 1);
+    expect(await runs(t).sweep()).toEqual([]);
+    await clock.advance(2);
+    expect(await runs(t).sweep()).toEqual([row.id]);
+    await runs(t).execute(row.id);
+    const [swept] = await runs(t).list(build.id);
+    expect([swept?.status, swept?.error, swept?.usesRun, t.model.calls.length]).toEqual(['failed', 'worker_lost', false, 0]);
   });
 });
 

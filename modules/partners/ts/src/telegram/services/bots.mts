@@ -1,7 +1,7 @@
 // The custom bots of `partners` on the managed bot manager of `telegram`: the port that the bot
 // services call, the lease owner `partner`, and the check of who may own a managed bot.
 import { DB } from '@launchwrighthq/db';
-import { type App, type Container, LaunchwrightError } from '@launchwrighthq/kernel';
+import { type App, type Container, LaunchwrightError, optionalPeer } from '@launchwrighthq/kernel';
 import { providerRequest } from '@launchwrighthq/kernel/fetch';
 import { RBAC } from '@launchwrighthq/rbac';
 import { TELEGRAM_BOTS, TELEGRAM_FETCH, TELEGRAM_MANAGED, TELEGRAM_MANAGED_HOOKS } from '@launchwrighthq/telegram';
@@ -11,7 +11,9 @@ import { bots } from '@launchwrighthq/telegram/schema';
 import { eq } from 'drizzle-orm';
 import { partnerLeaseOwner } from '../../services/bots-lease.mts';
 import { type BotManagerPort, type ChecklistRow, managerPort, type UsernameOnTelegram } from '../../services/bots-manager.mts';
-import { PARTNER_BOT_LEASES, PARTNER_BOT_MANAGER } from '../../services/bots-setup.mts';
+import { PARTNER_BRAND_ARTS } from '../../services/bots-arts.mts';
+import { BotAvatarSource, type JpegEncoder } from '../../services/bots-avatar.mts';
+import { PARTNER_BOT_ART, PARTNER_BOT_AVATAR, PARTNER_BOT_LEASES, PARTNER_BOT_MANAGER } from '../../services/bots-setup.mts';
 import { PARTNER_ACCOUNTS } from '../../tokens.mts';
 
 /** The leaf that a Telegram account's app user must hold to own a managed bot. */
@@ -22,11 +24,18 @@ type PageFetch = (url: string, init: RequestInit) => Promise<Response>;
 export interface PartnerBotsOptions {
   /** The BotFather rows of the checklist of a partner bot: row key to on or off. */
   checklist?: Readonly<Record<string, boolean>>;
-  /** The fetch of the `t.me` page check. Default: `TELEGRAM_FETCH` when bound, else the global fetch. */
+  /** The fetch of the `t.me` page check and of the brand arts. Default: `TELEGRAM_FETCH` when bound, else the global fetch. */
   fetch?: PageFetch;
 }
 
 const DEFAULT_CHECKLIST: Readonly<Record<string, boolean>> = { mainMiniApp: true, groups: false, inlineMode: false };
+const RENDERER_PEER = '@launchwrighthq/renderer';
+
+/** The square JPEG of `renderer` when it is installed. It loads once, at the first profile photo. */
+function jpegOfRenderer(): () => Promise<JpegEncoder | undefined> {
+  let loaded: Promise<JpegEncoder | undefined> | undefined;
+  return () => (loaded ??= optionalPeer<{ squareJpeg: JpegEncoder }>(RENDERER_PEER, () => import(/* @vite-ignore */ RENDERER_PEER)).then((peer) => peer?.squareJpeg));
+}
 const PAGE_TIMEOUT_MS = 3_000;
 
 /**
@@ -60,10 +69,12 @@ async function askUsernamePage(fetch: PageFetch, username: string): Promise<User
   }
 }
 
+const fetchOf = (c: Container, opts: PartnerBotsOptions): PageFetch => opts.fetch ?? (c.has(TELEGRAM_FETCH) ? (c.get(TELEGRAM_FETCH) as PageFetch) : (url, init) => globalThis.fetch(url, init));
+
 /** The reads of `telegram` that the port gives beside the manager. */
 function extrasOf(c: Container, opts: PartnerBotsOptions): Pick<BotManagerPort, 'creationLink' | 'usernameOnTelegram' | 'username' | 'checklist' | 'telegramIdOf'> {
   const want = opts.checklist ?? DEFAULT_CHECKLIST;
-  const fetch: PageFetch = opts.fetch ?? (c.has(TELEGRAM_FETCH) ? (c.get(TELEGRAM_FETCH) as PageFetch) : (url, init) => globalThis.fetch(url, init));
+  const fetch = fetchOf(c, opts);
   return {
     async creationLink(leaseId) {
       const manager = c.get(TELEGRAM_MANAGED);
@@ -93,12 +104,22 @@ function extrasOf(c: Container, opts: PartnerBotsOptions): Pick<BotManagerPort, 
 /**
  * Ties the custom bots of `partners` to the managed bot manager of `telegram`. Call it in the
  * `register()` of an app provider that requires `partners` and `telegram`, with config
- * `telegram.managed.enabled`. It binds `PARTNER_BOT_MANAGER`, registers the lease owner `partner`,
- * and sets the `allowedOwner` hook: a Telegram account may own a managed bot when its app user
- * holds `partners.bots`.
+ * `telegram.managed.enabled`. It binds `PARTNER_BOT_MANAGER` and `PARTNER_BOT_AVATAR`, registers
+ * the lease owner `partner`, and sets the `allowedOwner` hook: a Telegram account may own a managed
+ * bot when its app user holds `partners.bots`.
  */
 export function partnerBotsTelegram(app: App, opts: PartnerBotsOptions = {}): void {
   app.singleton(PARTNER_BOT_MANAGER, (c) => managerPort(c.get(TELEGRAM_MANAGED), extrasOf(c, opts)));
+  app.singleton(
+    PARTNER_BOT_AVATAR,
+    (c) =>
+      new BotAvatarSource({
+        arts: () => c.get(PARTNER_BRAND_ARTS),
+        store: () => (c.has(PARTNER_BOT_ART) ? c.get(PARTNER_BOT_ART) : undefined),
+        fetch: fetchOf(c, opts),
+        jpeg: jpegOfRenderer(),
+      }),
+  );
   const hooks = app.get(TELEGRAM_MANAGED_HOOKS);
   hooks.registerOwner(partnerLeaseOwner(() => app.get(PARTNER_BOT_LEASES)));
   hooks.configure({

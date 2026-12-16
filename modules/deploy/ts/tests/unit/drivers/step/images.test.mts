@@ -233,6 +233,23 @@ describe('ImagesStep with a server-rendered web app', () => {
     });
   });
 
+  it('checks the web build in the Dockerfile of the build entry, not in the app folder', async () => {
+    const files = ssrFiles('FROM node:22\n', { ssr: OFF }, { ...OWN_ENTRIES, 'Dockerfile.backend': 'FROM node:22\nRUN lw build client\n' });
+    const entry = world({ build: { api: { dockerfile: 'Dockerfile.backend' } } });
+    expect((await entry.step.plan(entry.ctx(entry.git.commit(files)))).state).toBe('planned');
+    const plain = world();
+    await expect(plain.step.plan(plain.ctx(plain.git.commit(files)))).rejects.toMatchObject({ code: 'deploy.images.web_build' });
+  });
+
+  it('needs no web build in the node app while a listed extra image serves the web app', async () => {
+    const files = ssrFiles('FROM node:22\n', { ssr: OFF }, { ...OWN_ENTRIES, 'Dockerfile.admin': 'FROM nginx\n' });
+    const withAdmin = { releaseApps: async () => ({ project: 'acme', byTarget: { web: ['api', 'web'] }, images: { web: ['admin'] } }) };
+    const serving = world({ extra: { admin: { dockerfile: 'Dockerfile.admin', serves: ['client'] } } }, withAdmin);
+    expect((await serving.step.plan(serving.ctx(serving.git.commit(files)))).state).toBe('planned');
+    const unlisted = world({ extra: { admin: { dockerfile: 'Dockerfile.admin', serves: ['client'] } } });
+    await expect(unlisted.step.plan(unlisted.ctx(unlisted.git.commit(files)))).rejects.toMatchObject({ code: 'deploy.images.web_build' });
+  });
+
   it('plans a client-rendered web app with a lw build line or a COPY of its build, and the client source changes the tag', async () => {
     const lines = ['RUN npx lw build client', 'COPY --from=console /app/apps/client/dist apps/client/dist', 'COPY --from=build ["/app/dist/client/client/", "./dist/client/client/"]'];
     for (const line of lines) {

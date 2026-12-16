@@ -26,7 +26,7 @@ export interface ComposeForm {
   title: string;
   body: string;
   translations: Record<string, Translation>;
-  /** `none`, `url` (an https picture), or the name of an art source of the product. */
+  /** `none`, `upload` (a file waits for its upload), `url` (an https picture), or the name of an art source of the product. */
   art: string;
   artUrl: string;
   artKey: string;
@@ -90,6 +90,7 @@ export function formErrors(f: ComposeForm, now: number): FormErrors {
   if (f.button !== 'none' && (f.buttonLabel.trim() === '' || f.buttonLabel.length > BUTTON_MAX)) out.button = 'A button label has 1 to 24 characters.';
   if (f.button === 'url' && !/^(https?:\/\/\S+|\/(?!\/)\S*)$/.test(f.buttonUrl.trim())) out.button = 'The button needs an http or https address or a path such as /shop.';
   if (f.art === 'url' && !/^https:\/\/\S+$/.test(f.artUrl.trim())) out.art = 'The picture needs an https address.';
+  if (f.art === 'upload') out.art = 'Upload the picture first.';
   if (f.offer !== '' && objectOf(f.offerFields) === null) out.offer = 'The fields of the offer are a JSON object.';
   if (objectOf(f.criteria) === null) out.criteria = 'The criteria are a JSON object.';
   if (f.bot !== '' && f.channel !== 'telegram') out.bot = 'A bot sends on Telegram only.';
@@ -191,6 +192,9 @@ export const channelLabel = (channel: string): string => (channel === 'webpush' 
 
 export const BROADCAST_REFUSALS: Record<string, string> = {
   'partners.broadcast.cap': "The day's request cap is reached. Try again after midnight UTC.",
+  'partners.broadcast.no_storage': 'The app keeps no uploads. Give a picture address instead.',
+  'partners.broadcast.art_type': 'Pick a JPEG, PNG or WebP picture.',
+  'partners.broadcast.art_size': 'The picture is larger than 5 MB.',
   'partners.broadcast.empty': 'Nobody is in this audience now. Change the criteria.',
   'partners.broadcast.state': 'This broadcast changed. Open it again.',
   'partners.broadcast.channel': 'This channel is off in the app.',

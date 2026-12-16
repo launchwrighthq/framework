@@ -1,6 +1,6 @@
 // Test helpers of `auth`: the AuthMethod contract suite (contract.mts), an in-memory challenge
-// store, a method context, and a signer for Mini App `initData`.
-import { createHmac } from 'node:crypto';
+// store, a method context, and the signers for Mini App `initData`.
+import { createHmac, generateKeyPairSync, type KeyObject, sign } from 'node:crypto';
 import { HttpError } from '@launchwrighthq/http';
 import { type Clock, safeEqual, systemClock } from '@launchwrighthq/kernel';
 import { initDataCheckString } from '@launchwrighthq/kernel/crypto';
@@ -122,5 +122,24 @@ export function signInitData(fields: Record<string, string>, botToken: string): 
   const params = new URLSearchParams(fields);
   const key = createHmac('sha256', 'WebAppData').update(botToken).digest();
   params.set('hash', hmacHex(key, initDataCheckString(params)));
+  return params.toString();
+}
+
+/** An Ed25519 key pair in the place of Telegram's: `publicHex` is the `signatureKey` of the method. */
+export function initDataKeyPair(): { privateKey: KeyObject; publicHex: string } {
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+  const der = publicKey.export({ format: 'der', type: 'spki' });
+  return { privateKey, publicHex: der.subarray(der.length - 32).toString('hex') };
+}
+
+/**
+ * Signs `initData` fields for bot `botId` the way Telegram signs for third-party use: an Ed25519
+ * `signature` (base64url) with `privateKey`, beside a `hash` that no one checks. For tests only.
+ */
+export function signInitDataForBot(fields: Record<string, string>, botId: number, privateKey: KeyObject): string {
+  const params = new URLSearchParams(fields);
+  params.set('hash', '0'.repeat(64));
+  const message = Buffer.from(`${botId}:WebAppData\n${initDataCheckString(params, ['hash', 'signature'])}`, 'utf8');
+  params.set('signature', sign(null, message, privateKey).toString('base64url'));
   return params.toString();
 }

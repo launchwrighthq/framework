@@ -24,7 +24,7 @@ describe('registerGrowth', () => {
   it('binds the framework conditions, fact kinds and the link funnel', () => {
     expect(t.app.get(GOAL_CONDITIONS).list().map((c) => c.name)).toEqual(['content_consumed', 'content_completed', 'pwa_installed', 'email_added', 'telegram_linked', 'paid', 'paid_amount']);
     expect(t.app.get(FACT_KINDS).has('user.paid_first')).toBe(true);
-    expect(t.app.get(FUNNELS).list().map((f) => f.name)).toEqual(['link', 'listening']);
+    expect(t.app.get(FUNNELS).list().map((f) => f.name)).toEqual(['link', 'landing', 'listening']);
   });
 
   it.each([

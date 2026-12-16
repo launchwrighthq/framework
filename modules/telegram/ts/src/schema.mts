@@ -185,10 +185,15 @@ export const links = table(
 export const LEASE_STEPS = ['token', 'webhook', 'profile', 'commands', 'menu', 'link', 'activate'] as const;
 export type LeaseStep = (typeof LEASE_STEPS)[number];
 
-/** What activation did: the steps done, and the step that failed last with its message. */
+/**
+ * What activation did: the steps done, and the step that failed last with its message. `photo` is
+ * why the last profile write set no profile photo, or null after a photo that Telegram took. A
+ * photo error never fails the profile step.
+ */
 export interface LeaseSteps {
   done: LeaseStep[];
   failed: { step: LeaseStep; message: string } | null;
+  photo?: { message: string } | null;
 }
 
 /**

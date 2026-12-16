@@ -27,6 +27,7 @@ A driver names the capabilities that it gives. Code checks one with `driver.supp
 | `multipart` | yes | yes | `put()` sends a large stream in parts. |
 | `copyServerSide` | yes | yes | `copy()` does not move the bytes through this process. |
 | `stream` | yes | yes | `getStream()` gives the body as it arrives and never holds the whole object. |
+| `conditionalPut` | yes | no | `put()` with `ifAbsent` writes only when no object has the key, in one step that two writers cannot both pass. |
 | `checksum` | no | yes | `presign_checked` signs a PUT to a SHA-256, and `checksum` reads the SHA-256 that the store computed (`ChecksumStorageDriver`). |
 
 ## Drivers {#drivers}

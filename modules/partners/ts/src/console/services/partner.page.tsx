@@ -18,6 +18,7 @@ import { GoalsPanel } from '../../partner/console/partner-goals.page.tsx';
 import { LandingsPanel } from '../../partner/console/partner-landings.page.tsx';
 import { LinksPanel } from '../../partner/console/partner-links.page.tsx';
 import { OverviewPanel } from '../../partner/console/partner-overview.page.tsx';
+import { RealtimePanel } from '../../partner/console/partner-realtime.page.tsx';
 import { PaymentsPanel } from '../../partner/console/partner-payments.page.tsx';
 import { SettlementsPanel } from '../../partner/console/partner-settlements.page.tsx';
 import { UsersPanel } from '../../partner/console/partner-users.page.tsx';
@@ -36,11 +37,12 @@ export const meta = consolePage({
 });
 
 /** The tabs of the page, in order. */
-export const PARTNER_TABS = ['overview', 'links', 'bots', 'campaigns', 'goals', 'events', 'users', 'broadcasts', 'payments', 'settlements', 'integrations', 'domains', 'terms', 'members', 'settings'] as const;
+export const PARTNER_TABS = ['overview', 'realtime', 'links', 'bots', 'campaigns', 'goals', 'events', 'users', 'broadcasts', 'payments', 'settlements', 'integrations', 'domains', 'terms', 'members', 'settings'] as const;
 
 /** The partner pages that the operator sees through the twin routes, by tab. */
 const TWIN_TABS: ReadonlyArray<{ id: (typeof PARTNER_TABS)[number]; label: string; panel: () => ReactNode }> = [
   { id: 'overview', label: 'Overview', panel: () => <OverviewPanel level={2} readOnly /> },
+  { id: 'realtime', label: 'Realtime', panel: () => <RealtimePanel level={2} /> },
   { id: 'links', label: 'Links', panel: () => <LinksTab /> },
   { id: 'campaigns', label: 'Campaigns', panel: () => <CampaignsTab /> },
   { id: 'goals', label: 'Goals', panel: () => <GoalsPanel level={2} /> },

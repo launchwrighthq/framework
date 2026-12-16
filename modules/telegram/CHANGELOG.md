@@ -4,6 +4,16 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.32.0 (2026-12-15)
+
+### Features
+- set and remove a bot profile photo and give a leased bot its owner's picture (d9962cb)
+- allow the active leased bots for Mini App sign-in and clear an old description on an automatic welcome (80c90e7)
+- rerun the profile step after an owner change and hand the getMe sync to owner hooks (91e1f53)
+
+### Fixes
+- record a refused profile photo on the lease and keep the bot live (3e3b046)
+
 ## 0.31.0 (2026-12-14)
 
 ### Features

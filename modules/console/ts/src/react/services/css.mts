@@ -5,6 +5,7 @@
 // The console owns the document, so the text also sets the margin, ground and font of `body`.
 import { BAR_LIST_CSS } from './bar-list-css.mts';
 import { WIDGET_CSS } from './widget-css.mts';
+import { WORLD_MAP_CSS } from './world-map-css.mts';
 
 const SEARCH_GLYPH =
   "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a8a8a' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M21 21l-5-5'/%3E%3C/svg%3E\")";
@@ -304,4 +305,4 @@ body { background: var(--lw-color-surface-container-lowest); color: var(--lw-col
   .lw-console-screen-card { padding: 24px 20px; }
 }
 @media (prefers-reduced-motion: reduce) { .lw-console-sidebar, .lw-console-nav-chevron { transition: none; } .lw-console-grid-progress::after { width: 100%; animation: none; } .lw-console-table tbody[data-stale="true"] { transition: none; } }
-${BAR_LIST_CSS}${WIDGET_CSS}`;
+${BAR_LIST_CSS}${WIDGET_CSS}${WORLD_MAP_CSS}`;

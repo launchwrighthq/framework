@@ -22,6 +22,8 @@ const RUN_TIMEOUT_MS = 120_000;
 export const TARGET_CACHE_MS = 5_000;
 /** The open connections of one listener. Past it, the listener closes each new connection at once. */
 export const MAX_CONNECTIONS = 256;
+/** The time between two tries to listen on an address that the machine does not hold yet. */
+export const LISTEN_RETRY_MS = 5_000;
 
 /** An error with a code, so a caller and a test can tell the faults apart. */
 function fail(code, message) {
@@ -265,16 +267,80 @@ async function forward(socket, config, deps, targets) {
   socket.once('close', () => upstream.destroy());
 }
 
+/** The TCP listeners of local access. `accept(socket)` takes each connection. */
+function listeners(accept, deps) {
+  const servers = [];
+  const cancels = new Set();
+  const later = deps.later ?? startTimer;
+  const createServer = deps.createServer ?? net.createServer;
+  let closed = false;
+
+  async function bind({ address, port }) {
+    const server = createServer(accept);
+    server.maxConnections = deps.maxConnections ?? MAX_CONNECTIONS;
+    servers.push(server);
+    try {
+      await new Promise((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(port, address, resolve);
+      });
+    } catch (err) {
+      servers.splice(servers.indexOf(server), 1);
+      throw err;
+    }
+    const bound = { address, port: server.address()?.port ?? port };
+    deps.log(`local access: listens on ${address}:${bound.port}`);
+    return bound;
+  }
+
+  /** Binds `listener` again after `LISTEN_RETRY_MS`, until it listens. Logs one line per new error code. */
+  function retry(listener, code, loggedCode) {
+    if (closed) return;
+    if (code !== loggedCode) deps.log(`local access: cannot listen on ${listener.address}:${listener.port} yet (${code}). It tries again every ${LISTEN_RETRY_MS / 1000} seconds.`);
+    const cancel = later(() => {
+      cancels.delete(cancel);
+      bind(listener).catch((err) => retry(listener, err.code, code));
+    }, LISTEN_RETRY_MS);
+    cancels.add(cancel);
+  }
+
+  /**
+   * Listens on each `{ address, port }` and resolves with the bound ones. An address that the
+   * machine does not hold yet, such as a Wi-Fi address at boot, binds later and stops no other
+   * listener. Each other error rejects.
+   */
+  async function listen(wanted) {
+    const bound = [];
+    for (const listener of wanted) {
+      try {
+        bound.push(await bind(listener));
+      } catch (err) {
+        if (err.code !== 'EADDRNOTAVAIL') throw err;
+        retry(listener, err.code);
+      }
+    }
+    return bound;
+  }
+
+  async function close() {
+    closed = true;
+    for (const cancel of cancels) cancel();
+    cancels.clear();
+    await Promise.all(servers.splice(0).map((server) => new Promise((resolve) => server.close(resolve))));
+  }
+
+  return { listen, close };
+}
+
 /**
  * Local access on the given parts. `readConfig()` gives the checked config for each connection.
- * `deps` holds `run(file, args)` (resolves with stdout), `now()`, `log(line)`, `platform` and an
- * optional `maxConnections`. `accept(socket)` takes one TCP connection: it closes a LAN peer
- * outside the allowlist, else starts TLS.
+ * `deps` holds `run(file, args)` (resolves with stdout), `now()`, `log(line)`, `platform` and the
+ * optional `maxConnections`, `later` and `createServer`. `accept(socket)` takes one TCP
+ * connection: it closes a LAN peer outside the allowlist, else starts TLS.
  */
 export function createLocalAccess(readConfig, deps) {
   const certificates = certificateStore(deps);
   const targets = serveTargets(deps);
-  const servers = [];
   const tlsServer = tls.createServer({
     SNICallback(serverName, done) {
       Promise.resolve()
@@ -322,28 +388,13 @@ export function createLocalAccess(readConfig, deps) {
     tlsServer.emit('connection', socket);
   }
 
-  /** Listens on each `{ address, port }` and resolves with the bound ones. */
-  async function listen(listeners) {
-    const bound = [];
-    for (const { address, port } of listeners) {
-      const server = net.createServer(accept);
-      server.maxConnections = deps.maxConnections ?? MAX_CONNECTIONS;
-      servers.push(server);
-      await new Promise((resolve, reject) => {
-        server.once('error', reject);
-        server.listen(port, address, resolve);
-      });
-      bound.push({ address, port: server.address().port });
-      deps.log(`local access: listens on ${address}:${server.address().port}`);
-    }
-    return bound;
-  }
+  return { accept, ...listeners(accept, deps), certificateFiles: certificates.files };
+}
 
-  async function close() {
-    await Promise.all(servers.splice(0).map((server) => new Promise((resolve) => server.close(resolve))));
-  }
-
-  return { accept, listen, close, certificateFiles: certificates.files };
+/** Runs `run` once after `ms`. The returned function cancels it. */
+function startTimer(run, ms) {
+  const timer = setTimeout(run, ms);
+  return () => clearTimeout(timer);
 }
 
 function runTool(file, args) {

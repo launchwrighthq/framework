@@ -10,6 +10,7 @@ import {
   type BotCommand,
   type BotCommandScope,
   type InlineKeyboardMarkup,
+  type InputProfilePhoto,
   isInputFile,
   type MenuButton,
   type ReplyMarkup,
@@ -204,6 +205,19 @@ export class BotApi {
 
   setMyShortDescription(shortDescription: string, languageCode?: string): Promise<true> {
     return this.call('setMyShortDescription', { short_description: shortDescription, ...(languageCode ? { language_code: languageCode } : {}) });
+  }
+
+  /** Uploads `photo` as the profile photo of this bot. The file goes as the multipart part `profile_photo`. */
+  setMyProfilePhoto(photo: InputProfilePhoto): Promise<true> {
+    const attach = 'attach://profile_photo';
+    if (photo.type === 'static') return this.call('setMyProfilePhoto', { photo: { type: 'static', photo: attach }, profile_photo: photo.photo });
+    const frame = photo.mainFrameTimestamp !== undefined ? { main_frame_timestamp: photo.mainFrameTimestamp } : {};
+    return this.call('setMyProfilePhoto', { photo: { type: 'animated', animation: attach, ...frame }, profile_photo: photo.animation });
+  }
+
+  /** Removes the profile photo of this bot. */
+  removeMyProfilePhoto(): Promise<true> {
+    return this.call('removeMyProfilePhoto');
   }
 
   setChatMenuButton(menuButton: MenuButton, chatId?: number): Promise<true> {

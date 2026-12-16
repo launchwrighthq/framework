@@ -141,3 +141,31 @@ describe('renderEnvTemplate', () => {
     expect(renderEnvTemplate(reg, 'production')).toBe('# Server\nPORT=3000\nHOST=app.example.test\nAPI_TOKEN=\n');
   });
 });
+
+/** ASSETS_GL_ACCESS_KEY_ID is a tool key, PORT an app key and GHCR_TOKEN an operator key. */
+const TOOL: EnvRegistry = {
+  keys: [key('PORT', 'Server', { default: '3000' }), key('ASSETS_GL_ACCESS_KEY_ID', 'Assets', { scope: 'tool', secret: true }), key('GHCR_TOKEN', 'Registry', { scope: 'operator', secret: true })],
+  environments: {},
+};
+
+describe('the tool scope in the templates', () => {
+  it('lists a tool key in the master with a blank secret', () => {
+    expect(renderTemplate(TOOL, { secretsBlank: true })).toContain('\n# Assets\n# s\nASSETS_GL_ACCESS_KEY_ID=\n');
+  });
+
+  it('lists a tool key in the template of local and in no other environment template', () => {
+    expect(renderEnvTemplate(TOOL, 'local')).toBe('# Server\nPORT=3000\n\n# Assets\nASSETS_GL_ACCESS_KEY_ID=\n');
+    for (const env of ['production', 'staging', 'preview']) expect(renderEnvTemplate(TOOL, env)).toBe('# Server\nPORT=3000\n');
+  });
+
+  it('lists a tool key in the CI template beside the operator keys', () => {
+    expect(renderCiTemplate(TOOL)).toBe('# Assets\n# s\nASSETS_GL_ACCESS_KEY_ID=\n\n# Registry\n# s\nGHCR_TOKEN=\n');
+  });
+
+  it('leaves a tool launcher key out of every template', () => {
+    const reg: EnvRegistry = { keys: [key('ASSETS_SLOT', 'Assets', { scope: 'tool', launcher: true })], environments: {} };
+    expect(renderTemplate(reg, { secretsBlank: true })).not.toContain('ASSETS_SLOT');
+    expect(renderEnvTemplate(reg, 'local')).not.toContain('ASSETS_SLOT');
+    expect(renderCiTemplate(reg)).toBe('');
+  });
+});

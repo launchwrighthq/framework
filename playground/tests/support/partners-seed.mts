@@ -2,7 +2,8 @@
 // three direct links, users who arrive through the links and sign up, and the payments of some of
 // them. Each step goes through the services and the outbox, as a visit, a sign-up and a payment
 // do. A paid user meets the goal, and the goal earns a CPA line with no hold, so the balance is
-// available at once. With `payout`, the owner also files one payout request.
+// available at once. With `payout`, the owner also files one payout request. With `refund`, the
+// first payment is refunded in full.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { USER_CREATED_HOOKS, USERS, VISITORS } from '@launchwrighthq/auth';
 import { DB, DEFAULT_TENANT_ID } from '@launchwrighthq/db';
@@ -75,6 +76,15 @@ export async function settle(app: App, userId: string, minor: number = PAYMENT_M
   return paymentId;
 }
 
+/** Writes `payments.refunded` of the whole of payment `paymentId` of `userId` to the outbox and relays it. */
+export async function refund(app: App, paymentId: string, userId: string, minor: number = PAYMENT_MINOR): Promise<void> {
+  const amount = { currency: 'USD', minor: String(minor) };
+  const payload = { orderId: randomUUID(), paymentId, driver: 'fake', refundRef: `re_${paymentId}`, amount, refundedTotal: amount, full: true, subject: { type: 'user', id: userId } };
+  const outbox = app.get(OUTBOX);
+  await outbox.write(app.get(DB), { name: 'payments.refunded', payload, tenantId: TENANT });
+  while ((await outbox.relay()) > 0);
+}
+
 /** The payout terms of the seed: CPA on goal 1, no hold, a USDT TRC-20 wallet. */
 export async function seedTerms(app: App, partner: PartnerRow, actor: Actor = SYSTEM): Promise<void> {
   await app.get(PARTNER_TERMS).set(
@@ -89,6 +99,8 @@ export interface ProgramOptions {
   ownerId?: string;
   slug?: string;
   payout?: boolean;
+  /** Refund the first payment of the seed in full. */
+  refund?: boolean;
   /**
    * Set: the partner gets the integrations seed before the traffic, so each fact fans out, and
    * the due deliveries run once after it. The first postback answers 500 and stays retrying.
@@ -118,7 +130,8 @@ export async function seedPartnerProgram(app: App, opts: ProgramOptions = {}): P
       const userId = await join(app, await arrive(app, `https://playground.test/?ref=${link.token}&c=click-${n}`), `Reader ${n}`);
       out.users.push(userId);
       if (i < spec.pays) {
-        await settle(app, userId);
+        const paymentId = await settle(app, userId);
+        if (opts.refund === true && out.payers.length === 0) await refund(app, paymentId, userId);
         out.payers.push(userId);
       }
     }

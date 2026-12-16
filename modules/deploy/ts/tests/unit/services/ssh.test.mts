@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import type { AddressInfo } from 'node:net';
+import { type AddressInfo, createConnection, createServer, type Server as TcpServer } from 'node:net';
 import { join } from 'node:path';
 import { Server, utils } from 'ssh2';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -68,6 +68,52 @@ afterEach(async () => {
 
 const host = () => ({ name: 'box-1', host: '127.0.0.1', port, user: 'deploy' });
 const creds = (extra: Record<string, unknown> = {}) => sshCredentials.parse({ privateKey: clientKey.private, readyTimeoutMs: 5000, ...extra });
+
+/** A port on 127.0.0.1 that nothing listens on: a listener takes a free one, then closes. */
+async function closedPort(): Promise<number> {
+  const probe = createServer();
+  await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', () => resolve()));
+  const free = (probe.address() as AddressInfo).port;
+  await new Promise<void>((resolve) => probe.close(() => resolve()));
+  return free;
+}
+
+describe('Ssh2Client on a host that refuses connections', () => {
+  it('tries a refused connection again and fails with deploy.ssh.connect after connectAttempts', async () => {
+    const waits: number[] = [];
+    const client = new Ssh2Client(creds({ connectAttempts: 3, connectRetryMs: 7 }), async (ms) => void waits.push(ms));
+    await expect(client.connect({ ...host(), port: await closedPort() })).rejects.toMatchObject({ code: 'deploy.ssh.connect' });
+    expect(waits).toEqual([7, 7]);
+  });
+
+  it('connects once the host accepts again, as after a rate limit window', async () => {
+    const free = await closedPort();
+    let relay: TcpServer | undefined;
+    // The first wait opens the port: a TCP relay to the in-process SSH server.
+    const sleep = async () => {
+      if (relay !== undefined) return;
+      relay = createServer((socket) => socket.pipe(createConnection(port, '127.0.0.1')).pipe(socket));
+      await new Promise<void>((resolve) => relay?.listen(free, '127.0.0.1', () => resolve()));
+    };
+    try {
+      const session = await new Ssh2Client(creds({ hostKeys: { 'box-1': hostFingerprint }, connectRetryMs: 1 }), sleep).connect({ ...host(), port: free });
+      try {
+        expect((await session.exec('true')).stdout).toBe('ran:true:');
+      } finally {
+        await session.close();
+      }
+    } finally {
+      await new Promise<void>((resolve) => (relay ? relay.close(() => resolve()) : resolve()));
+    }
+  });
+
+  it('does not try a refused login again', async () => {
+    const waits: number[] = [];
+    const client = new Ssh2Client(creds({ privateKey: keys.stranger.private, hostKeys: { 'box-1': hostFingerprint } }), async (ms) => void waits.push(ms));
+    await expect(client.connect(host())).rejects.toMatchObject({ code: 'deploy.ssh.connect' });
+    expect(waits).toEqual([]);
+  });
+});
 
 describe('Ssh2Client against an in-process ssh2 server', () => {
   it('runs a command with stdin and returns stdout, stderr and the exit code', async () => {

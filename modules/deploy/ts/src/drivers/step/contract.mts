@@ -3,8 +3,11 @@ import type { Driver } from '@launchwrighthq/kernel';
 /** The version of the deploy step interface. A breaking change bumps it. */
 export const STEP_SPEC_VERSION = '1';
 
-/** The state of a step in a run line and in the run record. */
-export type StepState = 'unchanged' | 'planned' | 'changed' | 'failed' | 'skipped';
+/**
+ * The state of a step in a run line and in the run record. `queued` and `running` appear only in
+ * a live record: a finished record holds the other states.
+ */
+export type StepState = 'queued' | 'running' | 'unchanged' | 'planned' | 'changed' | 'failed' | 'skipped';
 
 /** What a step gives later steps: free JSON values, such as image digests or Terraform outputs. */
 export type StepOutputs = Record<string, unknown>;
@@ -28,6 +31,10 @@ export interface EarlierStep {
  */
 export interface TargetScope {
   earlier?: readonly EarlierStep[];
+  /** The run env. A target that keeps Terraform state reads its store keys and seal key here. */
+  env?: Readonly<Record<string, string>>;
+  /** `--allow-empty-state`: a target plan passes the empty-primary guard of its state. */
+  allowEmptyState?: boolean;
 }
 
 /** The release that a rollback run returns to: a run id of the log, and its release id per target. */
@@ -68,6 +75,10 @@ export interface RunContext {
   earlier: readonly EarlierStep[];
   /** Set in a rollback run only. */
   rollback?: RollbackTo;
+  /** The run id, such as a mirror copy of a Terraform state records. */
+  run?: string;
+  /** `--allow-empty-state`: a plan passes the empty-primary guard of a Terraform state. */
+  allowEmptyState?: boolean;
   /** Prints one line of step output. The run masks every operator value in it. */
   log(line: string): void;
   /**

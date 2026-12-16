@@ -1,5 +1,6 @@
 // The twin routes of the landing builder: the state of the builder, the builds, their runs and the
-// publish. The operator sees the tokens and the failure text of a run; the partner sees the cost.
+// publish, and the files that a cut wrote, so the preview of a draft shows its stills. The operator
+// sees the tokens and the failure text of a run; the partner sees the cost.
 import type { TwinBuilder } from '@launchwrighthq/console';
 import { twinEndpoints } from '@launchwrighthq/console';
 import { CLOCK, z } from '@launchwrighthq/kernel';
@@ -8,6 +9,8 @@ import { BUILDER_STEPS, type LandingBuildRunRow } from '../schema.mts';
 import { type BuildView, PARTNER_BUILDER } from '../services/builder.mts';
 import { FEEDBACK_MAX } from '../services/builder-prompts.mts';
 import { PARTNER_BUILDER_RUNS } from '../services/builder-runs.mts';
+import { partnerError } from '../services/errors.mts';
+import { LANDING_FILES } from '../services/landings-provider.mts';
 
 const twin = twinEndpoints<PartnerOrg>();
 const FEATURE = 'landing-builder';
@@ -52,7 +55,7 @@ export const buildSchema = z.object({
   visibility: z.string().nullable(),
   published: z.unknown(),
   runs: z.array(runSchema),
-  files: z.array(z.object({ moment: z.string(), role: z.string(), locale: z.string(), key: z.string(), contentType: z.string() })),
+  files: z.array(z.object({ id: z.string(), moment: z.string(), role: z.string(), locale: z.string(), key: z.string(), contentType: z.string() })),
   runsUsed: z.number().int(),
   runsCap: z.number().int(),
   gaps: z.array(z.string()),
@@ -101,7 +104,7 @@ function buildView(v: BuildView, operator: boolean): z.infer<typeof buildSchema>
     visibility: b.visibility,
     published: b.published,
     runs: v.runs.map((r) => runView(r, operator)),
-    files: v.files.map((f) => ({ moment: f.moment, role: f.role, locale: f.locale, key: f.key, contentType: f.contentType })),
+    files: v.files.map((f) => ({ id: f.id, moment: f.moment, role: f.role, locale: f.locale, key: f.key, contentType: f.contentType })),
     runsUsed: v.runsUsed,
     runsCap: v.runsCap,
     gaps: v.gaps,
@@ -206,6 +209,19 @@ export const startRun = twin({
   },
 });
 
+export const buildFile = twin({
+  id: 'landings.builds.file',
+  summary: 'One file that a cut of the build wrote, such as the still of a moment',
+  input: z.object({ id: z.uuid(), file: z.uuid() }),
+  async handle({ ctx, scope, input }) {
+    const view = await ctx.get(PARTNER_BUILDER).read(await partnerRow(ctx, scope), input.id);
+    const file = view.files.find((f) => f.id === input.file);
+    const bytes = file === undefined || !ctx.container.has(LANDING_FILES) ? null : await ctx.get(LANDING_FILES)(file.key);
+    if (file === undefined || bytes === null) throw partnerError(404, 'partners.builder.no_file', 'This build has no such file.', { build: input.id, file: input.file });
+    return new Response(new Uint8Array(bytes), { headers: { 'content-type': file.contentType, 'cache-control': 'private, max-age=3600' } });
+  },
+});
+
 export const publishBuild = twin({
   id: 'landings.builds.publish',
   method: 'POST',
@@ -220,16 +236,18 @@ export const publishBuild = twin({
 
 /**
  * Mounts the builder routes. The state needs `links.read`, so the Landings tab knows whether to
- * offer New landing. The builds need `landings.write` and the switch `landing-builder`.
+ * offer New landing. The builds need `landings.write` and the switch `landing-builder`; the
+ * operator reads with `partners.read` and writes with `landings.write`.
  */
 export function mountBuilderTwins(t: TwinBuilder): void {
   const read = { leaf: 'landings.write', operator: 'partners.read', feature: FEATURE };
-  const write = { leaf: 'landings.write', operator: 'partners.write', feature: FEATURE };
+  const write = { leaf: 'landings.write', operator: 'landings.write', feature: FEATURE };
   t.mountTwin('/landings/builder', builderStatus, { leaf: 'links.read', operator: 'partners.read' });
   t.mountTwin('/landings/builds', listBuilds, read);
   t.mountTwin('/landings/builds', createBuild, write);
   t.mountTwin('/landings/builds/:id', getBuild, read);
   t.mountTwin('/landings/builds/:id', updateBuild, write);
   t.mountTwin('/landings/builds/:id/runs', startRun, write);
+  t.mountTwin('/landings/builds/:id/files/:file', buildFile, read);
   t.mountTwin('/landings/builds/:id/publish', publishBuild, write);
 }

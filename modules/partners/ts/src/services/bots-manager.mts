@@ -14,6 +14,8 @@ export const ACTIVATION_STEPS = ['token', 'webhook', 'profile', 'commands', 'men
 export interface LeaseSteps {
   done: string[];
   failed: { step: string; message: string } | null;
+  /** Why the last profile write set no photo, or null after a photo that Telegram took. */
+  photo?: { message: string } | null;
 }
 
 /** A lease as the manager gives it. Telegram ids are numbers there. */
@@ -32,6 +34,25 @@ export interface LeaseView {
   linkRef: string | null;
   activatedAt: Date | null;
   endedAt: Date | null;
+}
+
+/** The bytes of a profile photo: the shape of `BotPhoto` of `telegram`. */
+export interface PartnerBotPhoto {
+  type: 'static' | 'animated';
+  bytes: Uint8Array;
+  contentType: string;
+}
+
+/** The Telegram profile of a partner bot: the shape of `BotProfile` of `telegram` without the menu button. */
+export interface PartnerBotProfile {
+  name: string;
+  description?: string;
+  shortDescription?: string;
+  /**
+   * The welcome art as the profile photo. Null removes the photo; undefined leaves it. A function
+   * reads it when the profile step runs, so a failed read fails no step.
+   */
+  photo?: PartnerBotPhoto | null | (() => Promise<PartnerBotPhoto | null>);
 }
 
 /** A managed bot that no lease holds. */
@@ -64,6 +85,8 @@ export interface BotManagerPort {
   assign(leaseId: string, botId: number): Promise<{ outcome: string }>;
   /** Runs activation from the first step not done. Safe to run twice. */
   activate(leaseId: string): Promise<{ outcome: string; steps: LeaseSteps }>;
+  /** Sets the profile of the bot of an active lease again, from the owner `profile` hook. False when the lease is not active. */
+  refreshProfile(leaseId: string): Promise<boolean>;
   /** Ends a lease; its bot, when it held one, answers "moved" from now on. */
   end(leaseId: string): Promise<boolean>;
   /** Ends a lease that holds no bot, in the transaction of the caller. */
@@ -83,6 +106,7 @@ export interface BotManagerPort {
 export interface ManagerLike {
   open(input: { tenantId: string; ownerKind: string; ownerId: string; name: string; suggestedUsername?: string }, opts?: { tx?: Db }): Promise<LeaseView>;
   activate(leaseId: string): Promise<{ outcome: string; steps: LeaseSteps }>;
+  refreshProfile(leaseId: string): Promise<boolean>;
   assign(leaseId: string, botId: number): Promise<{ outcome: string }>;
   end(leaseId: string): Promise<boolean>;
   pool(tenantId: string): Promise<PooledBot[]>;
@@ -110,6 +134,7 @@ export function managerPort(m: ManagerLike, extras: PortExtras): BotManagerPort 
     creationLink: (leaseId) => extras.creationLink(leaseId),
     assign: (leaseId, botId) => m.assign(leaseId, botId),
     activate: (leaseId) => m.activate(leaseId),
+    refreshProfile: (leaseId) => m.refreshProfile(leaseId),
     end: (leaseId) => m.end(leaseId),
     async endWaiting(leaseId, opts) {
       await m.leases.end(leaseId, opts);
@@ -126,4 +151,6 @@ export function managerPort(m: ManagerLike, extras: PortExtras): BotManagerPort 
 export interface BotArtStore {
   presign(key: string, opts: { method: 'PUT'; expiresIn: number; contentType?: string }): Promise<string>;
   head(key: string): Promise<{ size: number; contentType?: string } | null>;
+  /** The bytes of an upload, or null when the key holds none. */
+  get(key: string): Promise<AsyncIterable<Uint8Array> | null>;
 }

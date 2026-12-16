@@ -73,8 +73,23 @@ describe('loadEnvRegistry', () => {
     expect((await loadEnvRegistry(files(DECLARED))).keys[0]).not.toHaveProperty('scope');
   });
 
-  it('refuses a scope outside app, operator and both', async () => {
-    expect(await problems(`${DECLARED}scope = "ci"\n`)).toEqual(["<0>: key PORT: field 'scope' must be one of app, operator, both"]);
+  it('refuses a scope outside app, operator, both and tool', async () => {
+    expect(await problems(`${DECLARED}scope = "ci"\n`)).toEqual(["<0>: key PORT: field 'scope' must be one of app, operator, both, tool"]);
+  });
+
+  it('accepts scope tool on a key and on a family, and gives each member the family scope', async () => {
+    const family = '[families."ASSETS_<STORE>_ACCESS_KEY_ID"]\ntype = "string"\nsecret = true\nblock = "Assets"\nsummary = "Access key of a store"\nscope = "tool"\nmembers = ["GL"]\n';
+    const registry = await loadEnvRegistry(files(`${DECLARED}scope = "tool"\n\n${family}`));
+    expect(registry.keys.map((k) => [k.name, k.scope])).toEqual([
+      ['PORT', 'tool'],
+      ['ASSETS_GL_ACCESS_KEY_ID', 'tool'],
+    ]);
+    expect(declaredKey(registry, 'ASSETS_SEED_ACCESS_KEY_ID')?.scope).toBe('tool');
+  });
+
+  it('lets the project file scope win over the tool scope of a module file, both ways', async () => {
+    expect((await loadEnvRegistry(files(`${DECLARED}scope = "tool"\n`, '[keys.PORT]\nscope = "app"\n'))).keys[0]?.scope).toBe('app');
+    expect((await loadEnvRegistry(files(DECLARED, '[keys.PORT]\nscope = "tool"\n'))).keys[0]?.scope).toBe('tool');
   });
 
   it('gives required the default false', async () => {

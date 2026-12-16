@@ -12,19 +12,37 @@ export interface TerraformPlan {
   summary: string;
 }
 
+/** The options of `terraform init` besides the partial backend. */
+export interface TerraformInitOptions {
+  /** A backend config file of mode 0600 with the secret backend settings: `-backend-config=<file>`. */
+  secretFile?: string;
+  /**
+   * `true`: the backend is a `cloud` block, which refuses `-reconfigure`. `false`: a `backend`
+   * block of a state driver, which inits with `-reconfigure` even with no value. Absent: the
+   * rule of the partial backend alone.
+   */
+  cloud?: boolean;
+}
+
 /**
- * The Terraform calls of the `aws` target. Tests pass a fake. The real one runs the CLI.
- * Every call throws LaunchwrightError `deploy.terraform.<verb>` on a failure.
+ * The Terraform calls of the `aws` target and the `infra` step. Tests pass a fake. The real one
+ * runs the CLI. Every call throws LaunchwrightError `deploy.terraform.<verb>` on a failure.
  */
 export interface TerraformRunner {
   /** `terraform init` with a partial backend: each entry becomes `-backend-config=key=value`. */
-  init(dir: string, backend: Record<string, string>): Promise<void>;
+  init(dir: string, backend: Record<string, string>, opts?: TerraformInitOptions): Promise<void>;
   /** `terraform plan -out=<planFile>`. `vars` reach Terraform through a var file, never argv. */
   plan(dir: string, vars: Record<string, unknown>, planFile: string): Promise<TerraformPlan>;
   /** `terraform apply <planFile>`. */
   apply(dir: string, planFile: string): Promise<void>;
   /** `terraform output -json`, as name to value. */
   output(dir: string): Promise<Record<string, unknown>>;
+  /** `terraform state pull`: the state of the primary store, or null when it holds none. The bytes stay in memory. */
+  statePull(dir: string): Promise<Uint8Array | null>;
+  /** `terraform state push -` with `state` on stdin, so the state reaches no file. `-force` when `opts.force`. */
+  statePush(dir: string, state: Uint8Array, opts?: { force?: boolean }): Promise<void>;
+  /** The `terraform_version` of `terraform version -json`, such as `1.11.0`. */
+  version(): Promise<string>;
 }
 
 /** The state file names that mean a root keeps local state. */
@@ -48,7 +66,7 @@ export function refuseLocalState(dir: string): void {
 export type ExecFileLike = (
   file: string,
   args: string[],
-  opts: { env?: NodeJS.ProcessEnv; maxBuffer: number; timeout: number },
+  opts: { env?: NodeJS.ProcessEnv; maxBuffer: number; timeout: number; input?: Uint8Array },
 ) => Promise<{ code: number; stdout: string; stderr: string }>;
 
 /**
@@ -57,19 +75,31 @@ export type ExecFileLike = (
  */
 export const TERRAFORM_TIMEOUT_MS = 3_600_000;
 
-const realExec: ExecFileLike = (file, args, opts) =>
+/** `input` goes to the stdin of the child, which then closes. Without `input`, stdin stays open and unused. */
+const realExec: ExecFileLike = (file, args, { input, ...opts }) =>
   new Promise((resolve, reject) => {
-    execFile(file, args, { ...opts, encoding: 'utf8' }, (err, stdout, stderr) => {
+    let stdinError: Error | undefined;
+    const child = execFile(file, args, { ...opts, encoding: 'utf8' }, (err, stdout, stderr) => {
       if (err?.killed === true) {
-        reject(new LaunchwrightError('deploy.terraform.timeout', `${file} ${args.slice(1, 2).join('')} ran past its ${opts.timeout} ms budget and was killed`, { cause: err, context: { binary: file, timeoutMs: opts.timeout } }));
+        reject(new LaunchwrightError('deploy.terraform.timeout', `${file} ${args.find((a) => !a.startsWith('-')) ?? ''} ran past its ${opts.timeout} ms budget and was killed`, { cause: err, context: { binary: file, timeoutMs: opts.timeout } }));
         return;
       }
       if (err && typeof (err as NodeJS.ErrnoException).code === 'string') {
         reject(new LaunchwrightError('deploy.terraform.binary', `cannot run ${file}: ${err.message}`, { cause: err, context: { binary: file } }));
         return;
       }
+      if (!err && stdinError !== undefined) {
+        reject(new LaunchwrightError('deploy.terraform.stdin', `${file} exited before it read its input`, { cause: stdinError, context: { binary: file } }));
+        return;
+      }
       resolve({ code: err ? ((err as { code?: number }).code ?? 1) : 0, stdout, stderr });
     });
+    if (input === undefined) return;
+    // A child that exits before it reads gives EPIPE here. The exit callback above reports it.
+    child.stdin?.on('error', (e) => {
+      stdinError = e;
+    });
+    child.stdin?.end(input);
   });
 
 /** The `terraform` CLI. `env` adds variables to the child process, for example AWS keys. */
@@ -87,24 +117,38 @@ export class CliTerraformRunner implements TerraformRunner {
     this.timeoutMs = opts.timeoutMs ?? TERRAFORM_TIMEOUT_MS;
   }
 
-  private async run(verb: string, dir: string, args: string[], ok: number[] = [0]): Promise<{ code: number; stdout: string }> {
-    // `terraform output` refuses -input; it never prompts.
-    const input = verb === 'output' ? [] : ['-input=false'];
-    const r = await this.exec(this.binary, [`-chdir=${dir}`, verb, ...input, '-no-color', ...args], {
+  /** One CLI call. `verb` names the error code `deploy.terraform.<verb>`. stdout and `input` never reach an error. */
+  private async call(verb: string, dir: string | undefined, args: string[], ok: number[] = [0], input?: Uint8Array): Promise<{ code: number; stdout: string }> {
+    const r = await this.exec(this.binary, [...(dir === undefined ? [] : [`-chdir=${dir}`]), ...args], {
       env: { ...process.env, TF_IN_AUTOMATION: '1', ...this.env },
       maxBuffer: 64 * 1024 * 1024,
       timeout: this.timeoutMs,
+      ...(input === undefined ? {} : { input }),
     });
     if (!ok.includes(r.code)) {
-      throw new LaunchwrightError(`deploy.terraform.${verb}`, `terraform ${verb} in ${dir} failed (exit ${r.code}): ${lastLines(r.stderr)}`, { context: { dir, verb, code: r.code } });
+      const where = dir === undefined ? '' : ` in ${dir}`;
+      throw new LaunchwrightError(`deploy.terraform.${verb}`, `terraform ${verb.replace('-', ' ')}${where} failed (exit ${r.code}): ${lastLines(r.stderr)}`, {
+        context: { ...(dir === undefined ? {} : { dir }), verb, code: r.code },
+      });
     }
     return r;
   }
 
-  /** `-reconfigure` only with a partial backend: terraform refuses it for a root with a `cloud` block. */
-  async init(dir: string, backend: Record<string, string>): Promise<void> {
+  private run(verb: string, dir: string, args: string[], ok: number[] = [0]): Promise<{ code: number; stdout: string }> {
+    // `terraform output` refuses -input; it never prompts.
+    const input = verb === 'output' ? [] : ['-input=false'];
+    return this.call(verb, dir, [verb, ...input, '-no-color', ...args], ok);
+  }
+
+  /**
+   * `-reconfigure` with a partial backend or with the `backend` block of a state driver: terraform
+   * refuses it for a root with a `cloud` block.
+   */
+  async init(dir: string, backend: Record<string, string>, opts: TerraformInitOptions = {}): Promise<void> {
     const config = Object.entries(backend).map(([k, v]) => `-backend-config=${k}=${v}`);
-    await this.run('init', dir, config.length > 0 ? ['-reconfigure', ...config] : []);
+    if (opts.secretFile !== undefined) config.push(`-backend-config=${opts.secretFile}`);
+    const reconfigure = opts.cloud !== true && (config.length > 0 || opts.cloud === false);
+    await this.run('init', dir, reconfigure ? ['-reconfigure', ...config] : config);
   }
 
   async plan(dir: string, vars: Record<string, unknown>, planFile: string): Promise<TerraformPlan> {
@@ -134,5 +178,29 @@ export class CliTerraformRunner implements TerraformRunner {
       throw new LaunchwrightError('deploy.terraform.output', `terraform output in ${dir} is not JSON`, { cause, context: { dir } });
     }
     return Object.fromEntries(Object.entries(parsed).map(([k, v]) => [k, v?.value]));
+  }
+
+  /** `state pull` and `state push` take neither `-input` nor `-no-color`. */
+  async statePull(dir: string): Promise<Uint8Array | null> {
+    const r = await this.call('state-pull', dir, ['state', 'pull']);
+    return r.stdout.trim() === '' ? null : new TextEncoder().encode(r.stdout);
+  }
+
+  async statePush(dir: string, state: Uint8Array, opts: { force?: boolean } = {}): Promise<void> {
+    await this.call('state-push', dir, ['state', 'push', ...(opts.force === true ? ['-force'] : []), '-'], [0], state);
+  }
+
+  async version(): Promise<string> {
+    const r = await this.call('version', undefined, ['version', '-json']);
+    let parsed: { terraform_version?: unknown };
+    try {
+      parsed = JSON.parse(r.stdout) as { terraform_version?: unknown };
+    } catch (cause) {
+      throw new LaunchwrightError('deploy.terraform.version', 'terraform version -json gave no JSON', { cause });
+    }
+    if (typeof parsed.terraform_version !== 'string') {
+      throw new LaunchwrightError('deploy.terraform.version', 'terraform version -json has no terraform_version');
+    }
+    return parsed.terraform_version;
   }
 }

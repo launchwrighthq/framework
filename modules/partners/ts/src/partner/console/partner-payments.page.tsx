@@ -39,6 +39,7 @@ interface Tiles {
   payingUsers: number;
   renewals: number;
   amountMinor: number;
+  refundedMinor: number;
   currency: string;
 }
 
@@ -63,6 +64,7 @@ export function PaymentsPanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {
         <div className="lw-partners-tiles" role="group" aria-label="Payment tiles">
           <Tile label="Payments" value={count(tiles.payments)} />
           <Tile label="Net revenue" value={money(tiles.amountMinor, tiles.currency)} />
+          <Tile label="Refunded" value={money(tiles.refundedMinor, tiles.currency)} />
           <Tile label="Paying users" value={count(tiles.payingUsers)} />
           <Tile label="Renewals" value={count(tiles.renewals)} />
         </div>

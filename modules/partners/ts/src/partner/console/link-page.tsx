@@ -1,12 +1,15 @@
 /** @jsxImportSource react */
 // The page of one link, opened from a row of the Links grid: the chips, the counters and the link
 // strip over one range, then the cards of users, conversion, daily, geo and payments, each over its
-// own range. A landing link adds its landing section; a bot link gets its own section here.
+// own range. A landing link adds its landing section; a bot link adds the card of its bot, with
+// the figures of the bot over the range of the page.
 import { BarList, type ConsoleRange, RangeSelect, StackedBars, TimeSeries, useConsole, usePoll } from '@launchwrighthq/console/react';
 import { Alert, Badge, Button, Card, EmptyState, ListSkeleton, SectionHead, ToggleGroup } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
+import type { BotWire } from '../../http/bots-schema.mts';
 import type { LinkPageView } from '../../http/link-page.mts';
 import type { OverviewSection, OverviewView } from '../../http/overview.mts';
+import { BotCell, BotState } from './bot-parts.tsx';
 import { count, FIRST_RANGE, money, PARTNER_RANGES, partnerRange, shortDay, useOverviewPart } from './figures.tsx';
 import { LandingSection } from './landing-link.tsx';
 import { Tile } from './overview-widgets.tsx';
@@ -59,6 +62,42 @@ function Strip({ strip }: { strip: LinkPageView['strip'] }): ReactNode {
       </li>
     </ol>
   );
+}
+
+/** The part of `GET /bots/:id` that the bot card reads. */
+interface BotPart {
+  bot: BotWire;
+  figures: BotWire['figures'];
+}
+
+/** The bot of a bot link: its avatar, its username with copy, its state with the reason, and its figures over `range`. */
+function BotCard({ botId, range }: { botId: string | null; range: ConsoleRange }): ReactNode {
+  const { client } = useConsole();
+  const scope = usePartnerScope();
+  const read = usePoll((signal) => client.get<BotPart>(scope.path(`/bots/${botId ?? ''}`), { range }, signal), 60_000, { key: `${scope.path('')}:bot:${botId ?? ''}:${range}`, skip: botId === null });
+  const body =
+    botId === null ? (
+      <EmptyState title="No bot" description="The bot of this link was deleted." />
+    ) : read.error !== null ? (
+      <Alert tone="error" action={<Button variant="ghost" size="sm" onClick={read.refresh}>Retry</Button>}>
+        The bot did not load.
+      </Alert>
+    ) : read.data === undefined ? (
+      <ListSkeleton rows={2} />
+    ) : (
+      <>
+        <div className="lw-partners-bot-head">
+          <BotCell name={read.data.bot.name} username={read.data.bot.username} suggested={read.data.bot.suggestedUsername} />
+          <BotState bot={read.data.bot} />
+        </div>
+        <div className="lw-partners-tiles" role="group" aria-label="Bot figures">
+          <Tile label="Starts" value={count(read.data.figures.starts)} />
+          <Tile label="Opens" value={count(read.data.figures.opens)} />
+          <Tile label="Registered" value={count(read.data.figures.registered)} />
+        </div>
+      </>
+    );
+  return <Card title="Bot">{body}</Card>;
 }
 
 /** A card of the link page with its own range. The body gets the part of `GET /overview` for the link. */
@@ -199,7 +238,7 @@ export function LinkPage({ id, onBack, level = 1 }: { id: string; onBack: () => 
       </div>
       <Strip strip={data.strip} />
       {link.kind === 'landing' ? <LandingSection linkId={id} /> : null}
-      {link.kind === 'bot' ? <Card title="Bot">{null}</Card> : null}
+      {link.kind === 'bot' ? <BotCard botId={data.botId} range={range} /> : null}
       <LinkCard title="Users" section="active" link={id}>
         {UsersBody}
       </LinkCard>

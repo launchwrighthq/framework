@@ -1,12 +1,14 @@
 // The app routes of a landing page on the test app: the page JSON of the generic template, the
 // variant that the visitor cookie keeps, the steps, the preview token and the offer hold and claim.
+import { REFERRAL_CLAIMS } from '@launchwrighthq/referrals';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { landingEvents, type LandingPlacementRow, type LinkRow, type PartnerRow } from '../../../src/schema.mts';
 import type { LandingPageAnswer } from '../../../src/services/landing-page.mts';
 import { PREVIEW_TTL_MS, signPreview } from '../../../src/services/landing-page-token.mts';
-import { PARTNER_PLACEMENTS } from '../../../src/services/landings-provider.mts';
-import { actorOf, Jar, type LandingsApp, landingsApp, PODCAST_ASSETS } from '../../support/landings.mts';
+import { LANDING_EVENTS, PARTNER_PLACEMENTS } from '../../../src/services/landings-provider.mts';
+import { PARTNER_FACTS } from '../../../src/services/registries-tokens.mts';
+import { actorOf, Jar, type LandingsApp, landingsApp, PODCAST_ASSETS, TENANT } from '../../support/landings.mts';
 
 const SECRET = 'a-test-secret-that-is-long-enough-1234';
 const OFFER = { kind: 'free_month', fields: { days: 30 }, limit: null };
@@ -57,8 +59,33 @@ describe('GET /v1/landing/:slug', () => {
       preview: false,
     });
     expect(body.blocks.map((b) => b.kind)).toEqual(['hero', 'offer', 'proof', 'faq', 'closing']);
-    expect(body.cta).toBe(`https://app.example.com/?ref=${link.token}&c=ad-77`);
-    expect(body.secondary).toEqual({ door: 'pwa', url: `https://app.example.com/?ref=${link.token}&c=ad-77&door=pwa` });
+    const shown = `landing=${landingId}&variant=${body.variant}`;
+    expect(body.cta).toBe(`https://app.example.com/?ref=${link.token}&c=ad-77&${shown}`);
+    expect(body.secondary).toEqual({ door: 'pwa', url: `https://app.example.com/?ref=${link.token}&c=ad-77&${shown}&door=pwa` });
+  });
+
+  it('holds the referral of the page, so a sign-up claims through the variant that the visitor saw', async () => {
+    const jar = new Jar();
+    const { variant } = (await page(jar, '?click=ad-5')).body;
+    const { userId } = await t.join('friend', jar);
+    const claim = await t.app.get(REFERRAL_CLAIMS).ofInvitee(TENANT, userId);
+    expect(claim).toMatchObject({ partnerLinkId: link.id, landingId, variant, clickId: 'ad-5' });
+    await t.app.get(PARTNER_FACTS).record({ tenantId: TENANT, partnerId: partner.id, userId, kind: 'user.paid_first', linkId: link.id });
+    const rows = await t.app.get(LANDING_EVENTS).funnel(link.id, { from: null, to: null });
+    expect(rows.map((r) => [r.variant, r.registered, r.paid])).toEqual([[variant, 1, 1]]);
+  });
+
+  it('sets the CSRF cookie that a page without one repeats on its writes', async () => {
+    const res = await t.call(`/v1/landing/${placement.slug}`);
+    const cookies = res.headers.getSetCookie();
+    const csrf = cookies.find((c) => c.startsWith('__Host-lw_csrf='));
+    expect(csrf).toMatch(/^__Host-lw_csrf=[A-Za-z0-9_-]{43}; Path=\/; Secure; SameSite=Lax$/);
+    const value = (csrf as string).split(';')[0]?.split('=')[1] ?? '';
+    const cookie = cookies.map((c) => c.split(';')[0]).join('; ');
+    const { variant } = (await res.json()) as LandingPageAnswer;
+    const sent = await t.call(`/v1/landing/${placement.slug}/event`, { json: { kind: 'view', landingId, variant }, headers: { cookie, 'x-csrf-token': value } });
+    expect(await sent.json()).toEqual({ recorded: true });
+    expect((await t.call(`/v1/landing/${placement.slug}`, { jar: new Jar() })).headers.getSetCookie().some((c) => c.startsWith('__Host-lw_csrf='))).toBe(false);
   });
 
   it('keeps one variant for the visitor of a cookie', async () => {

@@ -30,6 +30,7 @@ export const paymentTilesSchema = z.object({
   payingUsers: z.number().int(),
   renewals: z.number().int(),
   amountMinor: z.number().int(),
+  refundedMinor: z.number().int(),
   currency: z.string(),
 });
 

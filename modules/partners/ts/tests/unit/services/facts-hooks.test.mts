@@ -166,4 +166,35 @@ describe('FactHooks.listen', () => {
     release();
     expect(handlers.size).toBe(0);
   });
+
+  it('writes one refund fact per payment from a full refund and a lost dispute, replays included', async () => {
+    const handlers = new Map<string, (env: FactEnvelope<unknown>) => Promise<void>>();
+    t.app.get(PARTNER_FACT_HOOKS).listen({
+      on: (event, handler) => {
+        handlers.set(event, handler as (env: FactEnvelope<unknown>) => Promise<void>);
+        return () => handlers.delete(event);
+      },
+    });
+    const userId = await joined();
+    const hooks = t.app.get(PARTNER_FACT_HOOKS);
+    for (const id of ['p1', 'p2', 'p3', 'p4']) await hooks.paid(TENANT, settled(userId, id), AT);
+    const send = (event: string, payload: unknown) => handlers.get(event)?.({ tenant_id: TENANT, occurred_at: '2026-12-14T10:00:00Z', payload });
+    await send('payments.refunded', { paymentId: 'p1', full: true });
+    await send('payments.refunded', { paymentId: 'p1', full: true });
+    await send('payments.disputed', { paymentId: 'p1', state: 'lost' });
+    await send('payments.refunded', { paymentId: 'p2', full: false });
+    await send('payments.disputed', { paymentId: 'p3', state: 'won' });
+    await send('payments.disputed', { paymentId: 'p4', state: 'lost' });
+    await send('payments.disputed', { paymentId: 'p4', state: 'lost' });
+    const rows = await t.db.select().from(facts).where(and(eq(facts.partnerId, partner.id), eq(facts.kind, 'user.refunded'))).orderBy(asc(facts.subject));
+    expect(rows.map((r) => [r.subject, r.userId, r.linkId, r.payload])).toEqual([
+      ['p1', userId, link.id, { paymentId: 'p1', via: 'refund', amountMinor: 1500, currency: 'USD' }],
+      ['p4', userId, link.id, { paymentId: 'p4', via: 'dispute', amountMinor: 1500, currency: 'USD' }],
+    ]);
+  });
+
+  it('writes no refund fact for a payment of no partner user', async () => {
+    await t.app.get(PARTNER_FACT_HOOKS).refunded(TENANT, 'p-unknown', 'refund', AT);
+    expect(await t.db.select().from(facts).where(eq(facts.kind, 'user.refunded'))).toEqual([]);
+  });
 });

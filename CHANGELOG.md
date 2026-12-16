@@ -4,6 +4,43 @@ This file lists the releases of the framework. Each module keeps its own changel
 `modules/<module>/CHANGELOG.md`. The upgrade notes of a release with a breaking change are in
 `docs/upgrading/<version>.md`.
 
+## 0.34.0 (2026-12-15)
+
+| Module | Version | Changelog |
+|---|---|---|
+| `assets` | 0.34.0 | [CHANGELOG.md](modules/assets/CHANGELOG.md) |
+| `deploy` | 0.34.0 | [CHANGELOG.md](modules/deploy/CHANGELOG.md) |
+| `env` | 0.34.0 | [CHANGELOG.md](modules/env/CHANGELOG.md) |
+| `monitoring` | 0.34.0 | [CHANGELOG.md](modules/monitoring/CHANGELOG.md) |
+
+## 0.33.0 (2026-12-15)
+
+| Module | Version | Changelog |
+|---|---|---|
+| `deploy` | 0.33.0 | [CHANGELOG.md](modules/deploy/CHANGELOG.md) |
+| `partners` | 0.33.0 | [CHANGELOG.md](modules/partners/CHANGELOG.md) |
+
+## 0.32.0 (2026-12-15)
+
+### Features
+- playground: migrate the partner offer caps (4817a53)
+- playground: add a content now source, brand arts, realtime and bot seeds, and browser tests for realtime, bots and landing links (655a006)
+
+| Module | Version | Changelog |
+|---|---|---|
+| `analytics` | 0.32.0 | [CHANGELOG.md](modules/analytics/CHANGELOG.md) |
+| `approvals` | 0.32.0 | [CHANGELOG.md](modules/approvals/CHANGELOG.md) |
+| `auth` | 0.32.0 | [CHANGELOG.md](modules/auth/CHANGELOG.md) |
+| `client` | 0.32.0 | [CHANGELOG.md](modules/client/CHANGELOG.md) |
+| `console` | 0.32.0 | [CHANGELOG.md](modules/console/CHANGELOG.md) |
+| `deploy` | 0.32.0 | [CHANGELOG.md](modules/deploy/CHANGELOG.md) |
+| `kernel` | 0.32.0 | [CHANGELOG.md](modules/kernel/CHANGELOG.md) |
+| `ops` | 0.32.0 | [CHANGELOG.md](modules/ops/CHANGELOG.md) |
+| `partners` | 0.32.0 | [CHANGELOG.md](modules/partners/CHANGELOG.md) |
+| `referrals` | 0.32.0 | [CHANGELOG.md](modules/referrals/CHANGELOG.md) |
+| `renderer` | 0.32.0 | [CHANGELOG.md](modules/renderer/CHANGELOG.md) |
+| `telegram` | 0.32.0 | [CHANGELOG.md](modules/telegram/CHANGELOG.md) |
+
 ## 0.31.0 (2026-12-14)
 
 ### Features

@@ -225,6 +225,16 @@ export interface ApplyResult {
   reason?: string;
   /** The env digest the applied plan carried, for a target with the `env` capability. The record keeps it. */
   envDigest?: string;
+  /** The state mirrors that the apply left behind, for a target that keeps Terraform state. The run record keeps them. */
+  mirrorsBehind?: MirrorBehind[];
+}
+
+/** A state mirror that a failed write left behind at the serial of an apply. */
+export interface MirrorBehind {
+  mirror: string;
+  root: string;
+  serial: number;
+  code: string;
 }
 
 export type RolloutStep = 'keys' | 'write' | 'pull' | 'digest' | 'switch' | 'health' | 'verify' | 'revert' | 'terraform';
@@ -236,6 +246,20 @@ export interface RolloutEvent {
   ok: boolean;
   detail?: string;
 }
+
+/** What a run gives the plan of a target besides the release. A target that keeps no Terraform state ignores it. */
+export interface TargetPlanOptions {
+  /** The run env: the store keys of a state driver and the seal key of its mirrors. */
+  env?: Readonly<Record<string, string>>;
+  /** `--allow-empty-state`: passes the empty-primary guard of the state. */
+  allowEmptyState?: boolean;
+}
+
+/** What a run gives the rollback of a target. A target that keeps no Terraform state ignores it. */
+export type TargetRollbackOptions = Pick<TargetPlanOptions, 'env'>;
+
+/** What a run gives the status read of a target. A target that keeps no Terraform state ignores it. */
+export type TargetStatusOptions = Pick<TargetPlanOptions, 'env'>;
 
 export interface ApplyHooks {
   onEvent?(event: RolloutEvent): void;
@@ -282,10 +306,10 @@ export interface NodeStatus {
  * env value.
  */
 export interface DeployTarget extends Driver {
-  plan(release: Release): Promise<Plan>;
+  plan(release: Release, opts?: TargetPlanOptions): Promise<Plan>;
   apply(plan: Plan, hooks?: ApplyHooks): Promise<ApplyResult>;
-  status(): Promise<NodeStatus[]>;
-  rollback(to: Release, hooks?: ApplyHooks): Promise<ApplyResult>;
+  status(opts?: TargetStatusOptions): Promise<NodeStatus[]>;
+  rollback(to: Release, hooks?: ApplyHooks, opts?: TargetRollbackOptions): Promise<ApplyResult>;
   /**
    * The values of `keys` in the env files of the release that runs on the first node that runs one,
    * or null when no node runs a release. A key that those files lack is absent. Never logs a value.

@@ -1,0 +1,10 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "include": ["src/**/*.mts", "tests/**/*.mts"],
+  "references": [
+    { "path": "../../env/ts" },
+    { "path": "../../kernel/ts" },
+    { "path": "../../storage/ts" },
+    { "path": "../../testing/ts" }
+  ]
+}

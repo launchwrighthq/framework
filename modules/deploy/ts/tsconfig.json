@@ -5,6 +5,7 @@
     { "path": "../../env/ts" },
     { "path": "../../kernel/ts" },
     { "path": "../../secrets/ts" },
+    { "path": "../../storage/ts" },
     { "path": "../../testing/ts" }
   ]
 }

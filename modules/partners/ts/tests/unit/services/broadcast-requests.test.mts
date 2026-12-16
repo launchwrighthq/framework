@@ -1,9 +1,11 @@
 // The request of a partner broadcast: an approval sends the campaign once, a second approval and a
 // second run of the kind send nothing, the cap per UTC day holds, a withdrawal and a rejection give a
 // draft back, and the scope says no once the partner turns broadcasts off or loses the bot.
+import { APPROVAL_NOTICES, type RequestNotice } from '@launchwrighthq/approvals';
 import { requests } from '@launchwrighthq/approvals/schema';
 import { AUDIT } from '@launchwrighthq/audit';
 import { DB } from '@launchwrighthq/db';
+import { OUTBOX } from '@launchwrighthq/queue';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type PartnerRow, partnerBots } from '../../../src/schema.mts';
@@ -98,5 +100,18 @@ describe('partnerScope.live', () => {
     expect(await live({ partnerId: partner.id, bot: bot.id })).toBe(false);
     await setBroadcastTerms(t.db, { audit: () => t.app.get(AUDIT) }, partner, { on: false }, SYSTEM);
     expect(await live({ partnerId: partner.id })).toBe(false);
+  });
+});
+
+describe('the staff notice of a broadcast request', () => {
+  it('sends one notice to each holder of the operator leaf when a partner files a request', async () => {
+    const notices: RequestNotice[] = [];
+    t.app.get(APPROVAL_NOTICES).use({ name: 'notify', send: async (n) => (notices.push(n), true) });
+    const row = await asked();
+    // The outbox relay runs the handler of `approvals.request_created` after the commit.
+    await t.app.get(OUTBOX).relay();
+    expect(notices.map((n) => [n.requestId, n.kind, n.userId, n.orgId])).toEqual([[row.requestId, 'partners.broadcast', operator, partner.id]]);
+    const [stored] = await t.db.select({ sent: requests.noticesSent }).from(requests).where(eq(requests.id, row.requestId as string));
+    expect(stored?.sent).toEqual([operator]);
   });
 });

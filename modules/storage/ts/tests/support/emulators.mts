@@ -12,6 +12,7 @@ import {
   NotFound,
   PutObjectCommand,
   S3Client,
+  S3ServiceException,
 } from '@aws-sdk/client-s3';
 import { sdkStreamMixin } from '@smithy/util-stream';
 import { mockClient } from 'aws-sdk-client-mock';
@@ -44,8 +45,13 @@ export function emulateS3(pageSize = 1000): Map<string, S3Object> {
   s3Mock.reset();
   const missing = () => new NoSuchKey({ message: 'The specified key does not exist.', $metadata: { httpStatusCode: 404 } });
   s3Mock.on(PutObjectCommand).callsFake(async (input) => {
+    const bytes = await bytesOf(input.Body);
+    // The SDK error of the 412 that S3 gives to `If-None-Match: *` on a key that exists (fixtures/s3/conditional-put.json).
+    if (input.IfNoneMatch === '*' && store.has(input.Key)) {
+      throw new S3ServiceException({ name: 'PreconditionFailed', $fault: 'client', message: 'At least one of the pre-conditions you specified did not hold', $metadata: { httpStatusCode: 412 } });
+    }
     store.set(input.Key, {
-      bytes: await bytesOf(input.Body),
+      bytes,
       contentType: input.ContentType,
       cacheControl: input.CacheControl,
       metadata: input.Metadata,

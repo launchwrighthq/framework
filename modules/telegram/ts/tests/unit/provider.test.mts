@@ -35,6 +35,7 @@ import { botUsers } from '../../src/schema.mts';
 import { createTelegramTables, FAKE_API_URL, FakeBotApi, makeUpdate, TEST_USER } from '../../src/testing/index.mts';
 import { BOT_A, BOT_B, MASTER } from '../support/harness.mts';
 import { fakeApiProvider } from '../support/fake-api.mts';
+import { MINIAPP_BOTS } from '../../src/miniapp/index.mts';
 import { MINI_APP, PARTNER_BOT } from '../support/managed.mts';
 
 const logLines: string[] = [];
@@ -184,6 +185,7 @@ describe('telegramProvider', () => {
     expect(await app.get(TELEGRAM_MANAGED).leases.get(lease.id)).toMatchObject({ state: 'active', botId: PARTNER_BOT.id, steps: { failed: null } });
     expect(fake.callsOf('setChatMenuButton')).toEqual([{ menu_button: { type: 'web_app', text: 'Open', web_app: { url: `${MINI_APP}?bot=${PARTNER_BOT.id}` } } }]);
     expect(registeredSchedules().find((s) => s.name === MANAGED_SYNC_LOCK)).toMatchObject({ cron: '0 */6 * * *', def: managedSyncJob });
+    expect(await app.get(MINIAPP_BOTS).allows(DEFAULT_TENANT_ID, PARTNER_BOT.id)).toBe(true);
   });
 
   it('fails boot with the key when the managed bot manager has no Mini App', async () => {

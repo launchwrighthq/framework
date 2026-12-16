@@ -130,6 +130,19 @@ def test_slice_keeps_an_unlisted_family_member_for_the_apps_of_the_family() -> N
     assert slice_env(registry, "worker", values) == {}
 
 
+def test_slice_gives_no_app_a_key_or_family_member_of_scope_tool(tmp_path: Path) -> None:
+    named = DECLARED.replace("[keys.PORT]", "[keys.ASSETS_NAMED]")
+    named += 'scope = "tool"\napps = ["api"]\n'
+    registry = load_env_registry(files(tmp_path, named + "\n" + TOOL_FAMILY + "\n" + DECLARED))
+    values = {
+        "ASSETS_NAMED": "1",
+        "ASSETS_GL_ACCESS_KEY_ID": "g",
+        "ASSETS_SEED_ACCESS_KEY_ID": "s",
+        "PORT": "3000",
+    }
+    assert slice_env(registry, "api", values) == {"PORT": "3000"}
+
+
 def test_required_defaults_to_false(tmp_path: Path) -> None:
     key = load_env_registry(files(tmp_path, DECLARED)).keys[0]
     assert (key.name, key.required, key.default, key.apps) == ("PORT", False, None, None)
@@ -175,10 +188,39 @@ def test_keeps_the_scope_of_a_key_and_leaves_it_unset_when_no_file_names_it(
     assert load_env_registry(files(tmp_path, DECLARED)).keys[0].scope is None
 
 
-def test_refuses_a_scope_outside_app_operator_and_both(tmp_path: Path) -> None:
+def test_refuses_a_scope_outside_app_operator_both_and_tool(tmp_path: Path) -> None:
     assert problems(tmp_path, DECLARED + 'scope = "ci"\n') == [
-        "<0>: key PORT: field 'scope' must be one of app, operator, both",
+        "<0>: key PORT: field 'scope' must be one of app, operator, both, tool",
     ]
+
+
+TOOL_FAMILY = """[families."ASSETS_<STORE>_ACCESS_KEY_ID"]
+type = "string"
+secret = true
+block = "Assets"
+summary = "Access key of a store"
+scope = "tool"
+members = ["GL"]
+"""
+
+
+def test_accepts_scope_tool_on_a_key_and_on_a_family(tmp_path: Path) -> None:
+    registry = load_env_registry(files(tmp_path, DECLARED + 'scope = "tool"\n\n' + TOOL_FAMILY))
+    assert [(key.name, key.scope) for key in registry.keys] == [
+        ("PORT", "tool"),
+        ("ASSETS_GL_ACCESS_KEY_ID", "tool"),
+    ]
+    member = declared_key(registry, "ASSETS_SEED_ACCESS_KEY_ID")
+    assert member is not None
+    assert member.scope == "tool"
+
+
+def test_lets_the_project_scope_win_over_a_module_tool_scope(tmp_path: Path) -> None:
+    project = '[keys.PORT]\nscope = "app"\n'
+    registry = load_env_registry(files(tmp_path, DECLARED + 'scope = "tool"\n', project))
+    assert registry.keys[0].scope == "app"
+    tool = load_env_registry(files(tmp_path, DECLARED, '[keys.PORT]\nscope = "tool"\n'))
+    assert tool.keys[0].scope == "tool"
 
 
 def test_block_title_breaks_l1(tmp_path: Path) -> None:

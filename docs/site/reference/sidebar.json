@@ -27,6 +27,10 @@
         "link": "/reference/modules/approvals"
       },
       {
+        "text": "assets",
+        "link": "/reference/modules/assets"
+      },
+      {
         "text": "audience",
         "link": "/reference/modules/audience"
       },
@@ -308,6 +312,10 @@
         "link": "/reference/drivers/ci-registry"
       },
       {
+        "text": "deploy run-store",
+        "link": "/reference/drivers/deploy-run-store"
+      },
+      {
         "text": "deploy server",
         "link": "/reference/drivers/deploy-server"
       },
@@ -318,6 +326,10 @@
       {
         "text": "deploy target",
         "link": "/reference/drivers/deploy-target"
+      },
+      {
+        "text": "deploy tfstate",
+        "link": "/reference/drivers/deploy-tfstate"
       },
       {
         "text": "edge cdn",

@@ -4,6 +4,14 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.34.0 (2026-12-15)
+
+### Features
+- add the tool key scope that no app and no deploy receives (ac7ff2d)
+
+### Fixes
+- keep the deploy scope exports and let the project scope win in dev slices (e24bdfd)
+
 ## 0.25.2 (2026-12-12)
 
 ### Features

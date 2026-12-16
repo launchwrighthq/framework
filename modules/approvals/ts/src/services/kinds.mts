@@ -19,15 +19,18 @@ export interface ApprovalKindDefinition<S extends z.ZodType> {
   reject?(payload: z.output<S>, ctx: DecisionContext): Promise<void> | void;
   withdraw?(payload: z.output<S>, ctx: DecisionContext): Promise<void> | void;
   load?(payload: z.output<S>, ctx: LoadContext): Promise<unknown>;
+  /** The approval runs `apply` and keeps the request open until `close`. Needs `subject`. */
+  keepOpen?: boolean;
 }
 
 /** The optional parts of a definition that `defineApprovalKind` keeps. */
-const OPTIONAL = ['orgLeaf', 'org', 'subject', 'input', 'reject', 'withdraw', 'load'] as const;
+const OPTIONAL = ['orgLeaf', 'org', 'subject', 'input', 'reject', 'withdraw', 'load', 'keepOpen'] as const;
 
 /**
  * Declares one kind of request. Throws `BootError('approvals.kind.malformed')` for a name outside
  * `KIND`, `BootError('approvals.kind.permission')` when `permission` is not `area.verb`, and
- * `BootError('approvals.kind.org')` for an `orgLeaf` that is not a leaf or that has no `org`.
+ * `BootError('approvals.kind.org')` for an `orgLeaf` that is not a leaf or that has no `org`, and
+ * `BootError('approvals.kind.keep_open')` for `keepOpen` without `subject`.
  * The module that defines the kind also registers the leaf with `PERMISSIONS`.
  */
 export function defineApprovalKind<S extends z.ZodType>(def: ApprovalKindDefinition<S>): ApprovalKind<z.output<S>> {
@@ -45,6 +48,9 @@ export function defineApprovalKind<S extends z.ZodType>(def: ApprovalKindDefinit
     throw new BootError('approvals.kind.org', `Approval kind "${def.kind}" has organisation leaf "${def.orgLeaf}": it must be a leaf "area.verb", and the kind needs org().`, {
       context: { kind: def.kind, orgLeaf: def.orgLeaf },
     });
+  }
+  if (def.keepOpen === true && def.subject === undefined) {
+    throw new BootError('approvals.kind.keep_open', `Approval kind "${def.kind}" keeps a request open: it needs subject(), so close() can find the request.`, { context: { kind: def.kind } });
   }
   const kind: Record<string, unknown> = { kind: def.kind, schema: def.schema, permission: def.permission, apply: def.apply };
   for (const key of OPTIONAL) if (def[key] !== undefined) kind[key] = def[key];
@@ -69,6 +75,17 @@ export class KindRegistry {
 
   all(): ApprovalKind[] {
     return [...this.byName.values()].sort((a, b) => (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0));
+  }
+
+  /** The names of the kinds whose review permission `can` admits, sorted. */
+  async reviewable(can: (permission: string) => Promise<boolean>): Promise<string[]> {
+    const held = new Map<string, boolean>();
+    const names: string[] = [];
+    for (const kind of this.all()) {
+      if (!held.has(kind.permission)) held.set(kind.permission, await can(kind.permission));
+      if (held.get(kind.permission)) names.push(kind.kind);
+    }
+    return names;
   }
 
   /** The kind with this name. Throws `approvals.kind.unknown`. */

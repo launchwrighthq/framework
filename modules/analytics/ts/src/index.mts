@@ -98,6 +98,7 @@ export type {
   CounterWindow,
   Presence,
   PresenceEntry,
+  PresenceSlot,
   PropsSchema,
   RollupResult,
   SeriesPoint,

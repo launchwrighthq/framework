@@ -35,7 +35,7 @@ columns and payment labels, and the leaves of its own partner pages.
 | Events | `partnerCreated`, `partnerStateChanged`, `memberAdded`, `memberRemoved` (`contracts/events/partners.json`) |
 | Tables | `partners`, `members`, `termsHistory`, `ledger`, `payouts`, `links`, `facts` (table `partners_events`), `goals`, `integrations`, `integrationLinks`, `integrationGoals`, `postbacks`, `deliveries`, `deliveryAttempts`, `deliveryPauses`, `tags`, `tagRows`, `partnerApiKeys`, `partnerApiConfirmations`, `partnerBots` (table `partners_bots`), `botLinks`, `botReaders`, `botTerms`, `partnerBroadcasts` (table `partners_broadcasts`), `partnerBroadcastTemplates`, `partnersTables`; also `@launchwrighthq/partners/schema` |
 | Routes | `partnersRoutes` under `/v1/partners` |
-| Partner console | `@launchwrighthq/partners/partner` (`partnerConsoleRoutes(app)`, `partnerKind`), `@launchwrighthq/partners/partner/react` (`PARTNER_PAGES`, `PARTNER_GROUPS`, `partnerConsoleProps`, `PARTNERS_CSS`, `PartnerBoard`, `PARTNER_WIDGETS`, the panels of each page, `OperatorPartnerScope`) |
+| Partner console | `@launchwrighthq/partners/partner` (`partnerConsoleRoutes(app)`, `partnerKind`), `@launchwrighthq/partners/partner/react` (`PARTNER_PAGES`, `PARTNER_GROUPS`, `partnerConsoleProps`, `partnerPages`, `partnerWidgets`, `PartnerWidgetsContext`, `PARTNERS_CSS`, `PartnerBoard`, `PARTNER_WIDGETS`, the panels of each page, `OperatorPartnerScope`) |
 | Operator console | `@launchwrighthq/partners/console` (`partnersConsole`), `@launchwrighthq/partners/console/react` (`PARTNERS_PAGES`, `PARTNERS_WIDGETS`, `partnerUserTab`, `NewPartnerDialog`, `TermsTab`) |
 | Client | `@launchwrighthq/partners/client`: `createPartnersClient` (`me`, `consoleLink`) |
 | Bot | `@launchwrighthq/partners/telegram`: `partnersFeature`, `botDeps`, `addWizard`, `partnerBotsTelegram` (the custom bots on the managed bot manager), `BOT_OWNER_LEAF`, `readUsernamePage` |
@@ -54,7 +54,8 @@ the partner scope to its criteria. Without it, the broadcast routes answer 501
 
 - A visit through a partner link writes `link.clicked` (the capture hook of `referrals`). A sign-up
   with a claim through a partner link writes `user.registered` (a user-created hook of `auth`).
-  `payments.settled` writes `user.paid` and `user.paid_first`, `auth.user_active` writes
+  `payments.settled` writes `user.paid` and `user.paid_first`. A full `payments.refunded` or a lost
+  `payments.disputed` writes `user.refunded` once per payment, and `auth.user_active` writes
   `user.returning`, and `FactHooks.content` writes the content facts of the product. A fact is
   written once per kind, user and subject.
 - A goal holds one condition of `GOAL_CONDITIONS`. When it holds for a user, the evaluator writes
@@ -68,6 +69,11 @@ the partner scope to its criteria. Without it, the broadcast routes answer 501
 - A payout request takes the whole available balance. It writes the payout, a negative
   `settlement` line and the request `partners.payout` of `APPROVALS` in one transaction. Approve
   records the transaction hash of the rail. Reject writes a `settlement_return` line once.
+- A link offer goes to a new user once, under the lock of the partner row. A house partner, the
+  offers switch off (`offersEnabled`), the lifetime cap (`offersMax`), the cap per 24 hours
+  (`offersPerDay`) or the limit of the link refuses it. A null cap is no cap. The operator sets
+  them on the Offers card of the Terms tab (`offers`, `offersMax`, `offersPerDay` of
+  `PUT /partners/:slug/terms`, audit action `partners.terms.offers`).
 
 ## Integrations and deliveries
 
@@ -169,6 +175,11 @@ the partner scope to its criteria. Without it, the broadcast routes answer 501
 - A link write takes `domain`: a domain id, `auto` for the least used live domain of ours, or null
   for the address of the app. A link names only a live domain that is ours or the partner's own
   (400 `partners.domain.unusable`).
+- A link with a domain puts its addresses on that host: the web face is `https://<host>/go/<token>`,
+  and the Mini App and the bot chat also get `/go/<token>/app` and `/go/<token>/chat`. The link
+  views carry `domain` (`id`, `hostname`, `state`). The hop routes `partners.link.hop` and
+  `partners.link.hop.face` of `landingRoutes` answer 302 to the app or to Telegram with the click
+  id and the link parameters, and 404 on a host that is not the app and not a domain of the link.
 
 ## Landings
 
@@ -187,6 +198,17 @@ the partner scope to its criteria. Without it, the broadcast routes answer 501
   whose weights add up to 100. A visitor keeps the variant of the SHA-256 of placement and visitor
   id. `partners.landing_events` holds one row per placement, visitor and step, so a replayed step
   writes nothing; `partners.landing_holds` holds the offer of a visitor.
+- A landing link grants its offer at the sign-up only through a hold that was claimed and has not
+  ended (`LandingHoldService.claimedBy`). The visitor may claim it as a guest before the sign-up, or
+  the user may claim it signed in. The grant then names the user on the hold.
+- The landing page route captures the arrival of the visitor with the landing and the variant. The
+  web door carries them as the query keys `landing` and `variant`, and the Telegram door as the
+  payload group `l_<landing id as 32 hex><variant>`. The claim keeps both, so the `landing` funnel
+  (visitors, tapped, registered, paid) counts each variant.
+- An operator sets the landing access of a partner on the Terms tab: the doors that its landing
+  links may open (`web`, `pwa`, `telegram`) and the builder templates that it may take (null: every
+  template). `partners.landing_access` holds one row per partner; a partner without a row has every
+  door and every template. `PUT /terms` takes `landingDoors` and `landingTemplates`.
 - `landingRoutes` serves the page under `/v1/landing` to guests: `GET /:slug` (the page JSON),
   `GET /preview?t=` (a signed token of 30 minutes), `POST /:slug/event`, `POST /:slug/offer/hold`,
   `POST /offer/claim`, and `POST /goal-prompt` with a session. `landingPage` of `client` and
@@ -197,14 +219,38 @@ the partner scope to its criteria. Without it, the broadcast routes answer 501
   generation has 6 runs (`moments`, `cut`, `words`, `translate`), each a job `partners.builder.run`
   with an idempotency key, its tokens and its cost. The tables are `partners.landing_builds`,
   `partners.landing_build_runs` and `partners.landing_files`.
+- Config `partners.landings.builder` sets the runs of one generation, the generations per UTC day
+  of a partner whose terms name none, the languages of every page, and how often the sweep
+  `partners.builder.sweep` fails a run whose worker went silent. The sweep is a task of
+  `INTERVALS` under its leader lock, so one replica runs it.
+
+## Realtime
+
+- The Realtime page and the operator Realtime tab show the users of a partner online now, the
+  users per minute of the last 30 minutes, the users by country, by source (link kind, channel,
+  link, campaign) and Content now. The page reads `GET /realtime?bot` again every 15 seconds.
+- A user counts for a partner through a claim on one of its links that is not rejected. The bot
+  filter narrows the figures to every link of one bot. One answer per partner and filter stays in
+  the shared cache for 15 seconds.
+- The figures read `REALTIME_PRESENCE`. Boot binds it to `presence` of `analytics` when that module
+  is installed. Without it, the answer has `available: false` and the page says "Realtime is off".
+- The product registers one provider per content kind in `CONTENT_NOW`: a `name`, a `label` and
+  `now({ db, tenantId, users })`, which gives the items (`key`, `title`, `art`, `count`) that the
+  online users are on. Each user carries the meta of its last presence beat. A duplicate name throws
+  `partners.content_now.duplicate`.
+- The Overview catalogue has three realtime widgets with no range: Users online now, Users by
+  source and Content now (`REALTIME_WIDGETS`).
 
 ## The partner API
 
 - `partnerApiProvider` reads one catalogue of entries (`PARTNER_API_ENTRIES`) and makes the routes
   under `/v1/partner`, the MCP tools of the partner host, the reference in Markdown and OpenAPI,
   and the operator tools `partner_<tool>` under `/v1/console/partner-api/:slug`. The groups are
-  Account, Links, Stats, Content, Users, Payments and payouts, Events and deliveries, Goals,
-  Integrations and postbacks, Tags and Requests. A product adds its Content entries and its MCP
+  Account, Links, Stats, Content, Campaigns, Landings, Users, Payments and payouts, Events and
+  deliveries, Goals, Integrations and postbacks, Tags, Broadcasts, Realtime, Bots, Domains and
+  Requests. Broadcasts, Realtime, Bots and Domains are there only when their service is bound.
+  Realtime has one entry, `GET /v1/partner/realtime` (`bot`, tool `realtime_get`, leaf
+  `overview.read`), on the handler of the Realtime page. A product adds its Content entries and its MCP
   prompts (`PARTNER_MCP_PROMPTS`). Each route has an example request and answer in the reference
   and in OpenAPI: the example of its entry, else one built from its input and output schemas.
 - A key is `lwp_` and 32 random bytes; the table keeps its SHA-256. A partner has 10 live keys, each
@@ -219,6 +265,10 @@ the partner scope to its criteria. Without it, the broadcast routes answer 501
   S256, client metadata documents, codes of 60 s, access tokens of 1 h and refresh tokens of 30
   days. The register, token and consent routes are under `/v1/partner-console/oauth`. On the
   partner host, `/mcp` takes an OAuth token first, then a key.
+- A consent decision writes the audit row `partners.oauth_app.allow` or `partners.oauth_app.deny`,
+  and the end of a connected app `partners.oauth_app.revoke`. The row names the actor, the
+  partner, the client id and name, the access and the person, and never a token. A key create,
+  rotation and revocation write `partners.api_key.create`, `.rotate` and `.revoke`.
 - The API switch is on the API and apps page. A person with `integrations.write` and an operator
   turn it on and off (`PUT /api-access`); only an operator sets the limits. With it off, every key
   and every OAuth token gets 401 `partners.api.off` on `/v1/partner` and on `/mcp`, and the page
@@ -254,6 +304,39 @@ The first start payload that names a bot link wins. The first Mini App launch th
 (`PARTNER_BOT_ATTRIBUTION.launch`) gives the start payload of that link, else of the default link,
 for the referral capture.
 
+The bot request kind keeps its request open after the approval: the approval runs `apply` and
+records the reviewer, and the request stays `pending` until the lease activates. A second review
+gets 409 `approvals.held.conflict`. The `activated` hook of the lease closes the request in the
+lease transaction. The operator sheet offers no Reject on an approved bot.
+
+The guest route `POST /v1/partners/bot-launch` of `partnerBotLaunchRoutes()` (subpath `telegram`)
+checks the Ed25519 signature of the Telegram `initData` for the bot id, so it needs no bot token. It
+finds the app user of the Telegram identity, runs the launch attribution and answers the start
+payload once. In the Mini App, `partnerBotLaunch(referrals)` of `client` reads `?bot`, `?startapp`
+and the `initData`, posts the launch and gives the payload to the referral capture.
+
+The lease owner registers the `profile` step: the bot name, the custom welcome as the
+description (512 characters at most) and the short description (120), and the welcome art as the
+profile photo. `BotAvatarSource` (`PARTNER_BOT_AVATAR`, which `partnerBotsTelegram` binds) reads
+the bytes: a brand art or the automatic card from its https address through the fetch of the
+option `fetch` (else `TELEGRAM_FETCH`, else the global fetch), and an upload through `get` of
+`PARTNER_BOT_ART`. Telegram takes a static profile photo only as a JPEG, so with the optional peer
+`renderer` installed, `squareJpeg` turns each picture into a square JPEG of 640 by 640 pixels that
+keeps the centre. Without `renderer`, a picture goes as it is, and `telegram` skips one that is not
+a JPEG. The photo is read when the step runs. A photo that cannot be read (for example an upload
+that storage lost, `partners.bot.art_missing`), that is not a JPEG, or that Telegram refuses fails
+no step: the bot goes live, the lease steps keep the scrubbed error in `photo`, and the sheet of
+the operator Bots page shows "Photo not set: <reason>". The next profile write tries again, and
+clears the error when Telegram takes the photo. A bot without a picture gets `photo: null`, which
+removes the photo. An operator edit and an approved bot
+edit (an outbox listener on `approvals.request_approved`) call `refreshProfile` of the lease. The getMe sync copies a changed username to the row and writes `partners.bot.synced`.
+
+The product fills `PARTNER_BRAND_ARTS` (`BrandArtRegistry`: a key, a title and an https image
+address) and `setAutomatic(imageUrl)`, the picture of the automatic card. The request form offers
+the arts as "Brand art 1" to "Brand art n", and `GET /bots/brand-arts` lists them; an unknown key
+gets 400 `partners.bot.art`. The bot page adds the users per UTC day, the
+paying people and the people who started their first content over all links of the bot.
+
 A partner that goes off suspends its live bots, and on again lifts that suspension. A removed
 partner deletes its bots and ends their leases. The app ties the bots to `telegram` with
 `partnerBotsTelegram(app)` in `register()`, with config `telegram.managed.enabled`:
@@ -283,6 +366,12 @@ partner again at each page of the send, so a partner that goes off stops a send.
 or the cap of the partner row. Approval sends the campaign. A broadcast through a bot sets the
 lease of the bot as the sender of each row, and the `telegram` channel of `notify` sends through
 that bot. The operator sets the broadcasts switch and the daily cap on the Terms tab.
+
+`POST /broadcasts/art` gives an upload address and the public address of a picture under the key
+prefix of the partner. It takes JPEG, PNG or WebP of 5 MB at most. The app binds the store
+`PARTNER_BROADCAST_ART`, for example `storageBroadcastArt(driver, { publicBase })` over a storage
+driver and the public base of its bucket. Without the store, the route answers 409
+`partners.broadcast.no_storage` and the composer offers no upload.
 
 ## Partners and members
 
@@ -347,7 +436,7 @@ sessions of the owner.
 | `POST /members` `{ account, permissions }` | `members.write` | `partners.write` |
 | `PUT /members/:id` `{ permissions }` | `members.write` | `partners.write` |
 | `DELETE /members/:id` | `members.write` | `partners.write` |
-| `GET /overview`, `GET /overview/bots` | `overview.read` | `partners.read` |
+| `GET /overview`, `GET /overview/bots`, `GET /realtime` (`bot`; also `GET /v1/partner/realtime` with a key) | `overview.read` | `partners.read` |
 | `GET /links`, `/links/options`, `/links/:id` | `links.read` | `partners.read` |
 | `GET /campaigns` (`range`, `archived`, `tag`), `/campaigns/:id` (`range`) (switch `campaigns`) | `campaigns.read` | `campaigns.read` |
 | `POST /campaigns`, `PATCH /campaigns/:id`, `POST /campaigns/:id/archive`, `POST /campaigns/preview`, `PUT /campaigns/:id/spend` (switch `campaigns`) | `campaigns.write` | `partners.write` |
@@ -366,12 +455,12 @@ sessions of the owner.
 | `POST /deliveries/:id/resend` | `integrations.write` | `partners.write` |
 | `GET /tags` | `integrations.read` | `partners.read` |
 | `POST /tags`, `PUT /tags/rows`, `DELETE /tags/:id` | `integrations.write` | `partners.write` |
-| `GET /bots`, `/bots/:id`, `/bots/:id/checklist` (switch `bots`) | `links.read` | `partners.read` |
+| `GET /bots`, `/bots/:id`, `/bots/:id/checklist`, `/bots/brand-arts` (switch `bots`) | `links.read` | `partners.read` |
 | `POST /bots`, `GET /bots/username`, `POST /bots/art`, `PATCH` and `DELETE /bots/:id`, `POST /bots/:id/links` (switch `bots`) | `links.write` | `partners.bots` |
 | `GET /bots/terms` | `links.read` | `partners.read` |
 | `PUT /bots/terms` `{ enabled, maxBots }` | `links.write` | `partners.write` |
 | `GET /broadcasts`, `/broadcasts/:id`, `/broadcasts/preview`, `/broadcasts/templates` (switch `broadcasts`) | `broadcasts.read` | `partners.read` |
-| `POST /broadcasts`, `PATCH /broadcasts/:id`, `POST /broadcasts/:id/request` and `/cancel`, `GET /broadcasts/options`, `POST /broadcasts/audience` and `/translate`, `POST` and `DELETE /broadcasts/templates` (switch `broadcasts`) | `broadcasts.write` | `partners.read`, read only |
+| `POST /broadcasts`, `PATCH /broadcasts/:id`, `POST /broadcasts/:id/request` and `/cancel`, `GET /broadcasts/options`, `POST /broadcasts/audience` and `/translate`, `POST /broadcasts/art` (partner only), `POST` and `DELETE /broadcasts/templates` (switch `broadcasts`) | `broadcasts.write` | `partners.read`, read only |
 | `GET /api-access`, `/api-keys`, `/apps`, `/api-docs`, `/api-docs/markdown`, `/api-docs/openapi` (with `partnerApiProvider`) | `integrations.read` | `partners.read` |
 | `PUT /api-access` `{ enabled }`; the limits for an operator only | `integrations.write` | `partners.write` |
 | `POST /api-keys`, `POST /api-keys/:id/rotate`, `DELETE /api-keys/:id`, `DELETE /apps/:id` | `integrations.write` | `partners.write`; an operator makes and rotates no key |
@@ -430,9 +519,12 @@ parts count them.
   one bot page (counters, links, chat preview, the BotFather checklist; switch `bots`), and
   Broadcasts with the composer, the live count, the preview and the logs (`broadcasts.read`,
   switch `broadcasts`).
+- Partner console, Realtime (`overview.read`): the users online now, per minute, on a map, by
+  source and Content now. The operator sees the same panel (`RealtimePanel`) on the Realtime tab.
 - Partner console: Overview (`overview.read`, a board of widgets with a range each, saved as
-  the preference `partner.dashboard`, with the Campaigns and Campaign widgets), Links, Campaigns
-  with one campaign page and the spend import (`campaigns.read`, switch `campaigns`), Goals, Events, Users, Payments (switch `payments`),
+  the preference `partner.dashboard`, with the Campaigns and Campaign widgets and Payment totals
+  with the refunded sum of the `user.refunded` facts), Links with one link page (a bot link adds the Bot card), Campaigns
+  with one campaign page and the spend import (`campaigns.read`, switch `campaigns`), Goals, Events, Users, Payments (switch `payments`, with a Refunded tile),
   Settlements, Integrations with Deliveries, API and apps and API docs (`integrations.read`; API
   docs behind switch `api`, API and apps also with the switch off), the OAuth consent page `/oauth/authorize`, Members
   (`members.read`), Settings with General (language, time format, time zone,
@@ -451,7 +543,8 @@ parts count them.
   partner page through the twin routes, Campaigns with one campaign through `?campaign=<id>`
   (operator leaf `campaigns.read`), Integrations with its four pages and the API switch, Terms
   with the Payouts card, the Fact kinds card, the Spend card (the campaigns switch), the Broadcasts
-  card (the switch and the daily cap) and the Bots card (the switch and the cap), Bots and
+  card (the switch and the daily cap), the Offers card (the switch and the caps) and the Bots card
+  (the switch and the cap), Bots and
   Broadcasts tabs through the twin routes, the operator page Partner bots (`/partner-bots`, the
   pool and the activation steps), and Settings (name, owner,
   sign-in link, Log in as, remove). `partnerUserTab` adds "Make partner" to the user page.
@@ -462,6 +555,11 @@ parts count them.
 ```tsx
 <ConsoleApp {...partnerConsoleProps()} />
 ```
+
+`partnerConsoleProps({ pages })` adds the product pages after the partner pages, and
+`partnerWidgets(product)` the product widgets of `PartnerWidgetsContext` after the framework
+widgets. A product page on a taken path throws `partners.page.duplicate`, and a product widget with
+a taken id throws `partners.widget.duplicate`.
 
 ## Bot commands
 
@@ -500,6 +598,10 @@ Section `partners`:
 | `bots.artUploadTtlS` | `900` | The life in seconds of the upload address of a welcome art. |
 | `broadcasts.perDay` | `2` | The broadcast requests of a partner per UTC day when its row names no cap. |
 | `domains` | none | The domains driver: `driver` (`cloudflare` or `fake`), `cloudflare` (`apiToken`, `zoneId`, `accountId`, `workerScript`), `syncEveryMs`, `reserved`. Unset: no link domains. |
+| `landings.builder.runsPerGeneration` | `6` | The done runs of one generation of the landing builder. |
+| `landings.builder.generationsPerDay` | `5` | The generations per UTC day of a partner whose terms name none. |
+| `landings.builder.locales` | `['en']` | The languages of every page. A words run writes the first; a translate run the rest. |
+| `landings.builder.sweepEveryMs` | `60000` | How often the sweep fails a builder run whose lease ended. |
 | `googleServiceAccount` | none | `{ client_email, private_key }` of the Google service account that sends Ads conversions, and no other field. Map env `PARTNERS_GOOGLE_SERVICE_ACCOUNT` (the key file JSON) with `googleServiceAccountOf`. Without it, the Ads half of a Google integration closes each delivery. |
 
 Map the env key `PARTNERS_GOOGLE_SERVICE_ACCOUNT` to `partners.googleServiceAccount` in the

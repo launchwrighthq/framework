@@ -53,8 +53,8 @@ sources:
   - playground/apps/vite.tunnel.ts
   - modules/dev/ts/src/config.mts
 synced:
-  commit: a2f7ff030
-  hash: sha256:c4ce32dd41ad63054a23fe73c527bebc3b2c469a3d03a97c86477d0e87519f58
+  commit: 5c58d9720
+  hash: sha256:f68e05daa67830afd88600cdac0b86972aeae91b942aa2aaed54d6cbc7f47fee
 ---
 
 # Tunnels
@@ -500,7 +500,7 @@ or CIDR. A value that is neither exits 2. The command runs one administrator ste
 
 | Part | Behavior |
 |---|---|
-| Listener | The local access service also listens on `lan.address`. The loopback listener stays and has no allowlist. |
+| Listener | The local access service also listens on `lan.address`. The loopback listener stays and has no allowlist. On Linux and Windows, the service tries again every 5 seconds while the machine does not hold `lan.address`, for example at boot before Wi-Fi connects. |
 | Allowlist | The service closes a LAN connection from an address outside `lan.allow` before TLS, and logs one line with the address. |
 | Firewall | Linux with `iptables` at `/usr/sbin`, `/sbin` or `/usr/bin`: one `INPUT` accept rule per entry while the service runs. Without it, `lw dev tailnet` prints one line and writes no rule. Windows: one Defender Firewall rule. Each rule limits source, destination address and TCP port. macOS gets no rule: allow the Node binary in the application firewall by hand. `lan.firewall = "none"` writes no rule. |
 | DNS records | `add`, `status` and `lan on` print one `<dns name> A <lan.address>` line per instance. Add each record in the DNS of your gateway. |

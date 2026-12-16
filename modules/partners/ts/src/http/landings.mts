@@ -1,13 +1,16 @@
 // The twin routes of the Landings tab and of the landing part of a landing link: the gallery, one
 // landing with its preview links, publish and "make public", retire, the creatives zip, the
-// placement of a link (variants, weights, doors, language, offer delay) and its funnel per variant.
+// placement of a link (variants, weights, doors, language, offer delay) and its funnel per variant,
+// and the generations of a landing for its sheet.
 import { AUTH } from '@launchwrighthq/auth';
 import type { TwinBuilder } from '@launchwrighthq/console';
 import { twinEndpoints } from '@launchwrighthq/console';
 import { type RequestContext } from '@launchwrighthq/http';
 import { CLOCK, z } from '@launchwrighthq/kernel';
 import { granterOf, type PartnerOrg, partnerRow, type PartnerScope } from '../partner/services/kind.mts';
-import { LANDING_DOORS, type LandingPlacementRow, type LinkRow, type PartnerRow } from '../schema.mts';
+import { DB } from '@launchwrighthq/db';
+import { eq } from 'drizzle-orm';
+import { LANDING_DOORS, landingBuilds, type LandingPlacementRow, type LinkRow, type PartnerRow } from '../schema.mts';
 import { BUILDER_MODEL } from '../services/builder-ports.mts';
 import { partnerError } from '../services/errors.mts';
 import { rangeField, rangeWindow } from '../services/facts-range.mts';
@@ -17,6 +20,7 @@ import { LANDING_EVENTS, LANDING_FILES, LANDING_GALLERY, PARTNER_LANDINGS, PARTN
 import { creativesZip } from '../services/landings-zip.mts';
 import type { PlacementInput } from '../services/placements.mts';
 import { PARTNER_LINKS } from '../services/registries-tokens.mts';
+import { domainsOf } from './links.mts';
 
 const twin = twinEndpoints<PartnerOrg>();
 
@@ -62,8 +66,8 @@ const PLACEMENT_FIELDS = ['door', 'secondaryDoor', 'opensIn', 'offerDelayS', 'of
 /** The web origin of the app, or null. */
 const originOf = (ctx: RequestContext): string | null => ctx.get(AUTH).config.baseUrl?.replace(/\/+$/, '') ?? null;
 
-function placementView(ctx: RequestContext, p: LandingPlacementRow, variants: Array<{ landingId: string; variant: string; weight: number }>): z.input<typeof placementSchema> {
-  const origin = originOf(ctx);
+function placementView(ctx: RequestContext, p: LandingPlacementRow, variants: Array<{ landingId: string; variant: string; weight: number }>, host: string | null): z.input<typeof placementSchema> {
+  const origin = host === null ? originOf(ctx) : `https://${host}`;
   return {
     slug: p.slug,
     address: origin === null ? null : `${origin}${LANDING_PAGE_PATH}/${p.slug}`,
@@ -77,6 +81,9 @@ function placementView(ctx: RequestContext, p: LandingPlacementRow, variants: Ar
     variants,
   };
 }
+
+/** The hostname of the domain of a link, or null for the address of the app. */
+const hostOf = async (ctx: RequestContext, link: LinkRow): Promise<string | null> => (await domainsOf(ctx, [link])).get(link.id)?.hostname ?? null;
 
 /** A preview link per live variant of the live generation, and per variant of the generation in work. */
 function previewsOf(ctx: RequestContext, card: LandingCard, draftVariants: readonly string[]): Array<z.input<typeof previewSchema>> {
@@ -139,6 +146,38 @@ export const getLanding = twin({
   },
 });
 
+const generationSchema = z.object({
+  generation: z.number().int(),
+  /** `live`: the links show it; `draft`: in work; `replaced`: an older generation. */
+  state: z.enum(['live', 'draft', 'replaced']),
+  /** The build of the generation, for Continue. Null for a landing of another owner or one made without the builder. */
+  buildId: z.string().nullable(),
+  step: z.string().nullable(),
+  createdAt: z.string().nullable(),
+});
+
+export const landingGenerations = twin({
+  id: 'landings.generations',
+  summary: 'The generations of one landing, newest first, with the build of each own generation',
+  input: idInput,
+  output: z.object({ rows: z.array(generationSchema) }),
+  async handle({ ctx, scope, input }) {
+    const partner = await partnerRow(ctx, scope);
+    const card = await ctx.get(LANDING_GALLERY).card(partner, input.id);
+    const own = card.owner === 'own';
+    const builds = own ? await ctx.get(DB).select().from(landingBuilds).where(eq(landingBuilds.landingId, card.id)) : [];
+    const numbers = own ? [card.generation, card.liveGeneration, ...builds.map((b) => b.generation)] : [card.liveGeneration];
+    const rows = [...new Set(numbers.filter((g): g is number => g !== null))]
+      .sort((a, b) => b - a)
+      .map((generation): z.infer<typeof generationSchema> => {
+        const build = builds.find((b) => b.generation === generation);
+        const state = generation === card.liveGeneration ? 'live' : generation > (card.liveGeneration ?? 0) ? 'draft' : 'replaced';
+        return { generation, state, buildId: build?.id ?? null, step: build?.state === 'draft' ? build.step : null, createdAt: build?.createdAt.toISOString() ?? null };
+      });
+    return { rows };
+  },
+});
+
 export const publishLanding = twin({
   id: 'landings.publish',
   method: 'POST',
@@ -191,7 +230,7 @@ export const getLinkLanding = twin({
   async handle({ ctx, scope, input }) {
     const { link } = await linkOf(ctx, scope, input.id);
     const found = await ctx.get(PARTNER_PLACEMENTS).ofLink(link.id);
-    return { placement: found === null ? null : placementView(ctx, found.placement, found.variants) };
+    return { placement: found === null ? null : placementView(ctx, found.placement, found.variants, await hostOf(ctx, link)) };
   },
 });
 
@@ -221,7 +260,7 @@ export const saveLinkLanding = twin({
     await service.save(partner, link, patch, granterOf(scope).actor);
     const found = await service.ofLink(link.id);
     if (found === null) throw partnerError(500, 'partners.placement.lost', 'The placement was not written.', { link: link.id });
-    return { placement: placementView(ctx, found.placement, found.variants) };
+    return { placement: placementView(ctx, found.placement, found.variants, await hostOf(ctx, link)) };
   },
 });
 
@@ -248,6 +287,7 @@ export function mountLandingTwins(t: TwinBuilder): void {
   t.mountTwin('/landings', listLandings, read);
   t.mountTwin('/landings/offered', offeredLandings, read);
   t.mountTwin('/landings/:id', getLanding, read);
+  t.mountTwin('/landings/:id/generations', landingGenerations, read);
   t.mountTwin('/landings/:id/creatives', landingCreatives, read);
   t.mountTwin('/landings/:id/publish', publishLanding, write);
   t.mountTwin('/landings/:id/retire', retireLanding, write);

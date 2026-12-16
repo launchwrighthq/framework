@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { PartnerRow } from '../../../src/schema.mts';
+import { eq } from 'drizzle-orm';
+import { landingEvents, links, type PartnerRow } from '../../../src/schema.mts';
 import { PARTNER_FACTS, PARTNER_FUNNELS, PARTNER_GOALS } from '../../../src/services/registries-tokens.mts';
 import { type GrowthApp, growthApp, SYSTEM, TENANT } from '../../support/growth.mts';
 
@@ -51,6 +52,28 @@ describe('FunnelService.read', () => {
     await fact(randomUUID(), 'user.registered', '', new Date('2026-01-01T00:00:00Z'));
     await fact(randomUUID(), 'user.registered', '', new Date('2026-06-01T00:00:00Z'));
     expect((await counts('link', { from: new Date('2026-03-01T00:00:00Z') }))[1]).toEqual(['registered', 1]);
+  });
+
+  it('counts the landing funnel from the page steps and the facts of landing links only', async () => {
+    const landing = await t.link(partner, 'Landing');
+    const direct = await t.link(partner, 'Direct');
+    await t.db.update(links).set({ kind: 'landing' }).where(eq(links.id, landing.id));
+    const step = (visitor: string, kind: string) =>
+      t.db.insert(landingEvents).values({ tenantId: TENANT, placementId: randomUUID(), landingId: randomUUID(), variant: 'a', linkId: landing.id, visitor, kind });
+    await step('v1', 'view');
+    await step('v2', 'view');
+    await step('v1', 'cta');
+    await step('v2', 'tg');
+    const [a, b] = [randomUUID(), randomUUID()];
+    await t.app.get(PARTNER_FACTS).record({ tenantId: TENANT, partnerId: partner.id, userId: a, kind: 'user.registered', linkId: landing.id });
+    await t.app.get(PARTNER_FACTS).record({ tenantId: TENANT, partnerId: partner.id, userId: b, kind: 'user.registered', linkId: direct.id });
+    await t.app.get(PARTNER_FACTS).record({ tenantId: TENANT, partnerId: partner.id, userId: a, kind: 'user.paid_first', linkId: landing.id });
+    expect(await counts('landing')).toEqual([
+      ['visitors', 2],
+      ['tapped', 2],
+      ['registered', 1],
+      ['paid', 1],
+    ]);
   });
 
   it('refuses an unknown funnel', async () => {

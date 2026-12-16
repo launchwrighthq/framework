@@ -32,7 +32,7 @@ function keyLines(text: string): CiExtraLine[] {
   return out;
 }
 
-/** The key lines of an existing `.env.ci.example` that are not operator, both or launcher keys of the registry. */
+/** The key lines of an existing `.env.ci.example` that are not operator, both, tool or launcher keys of the registry. */
 export function ciExtraLines(reg: EnvRegistry, text: string): CiExtraLine[] {
   return keyLines(text).filter(({ key }) => {
     const declared = declaredKey(reg, key);
@@ -40,7 +40,7 @@ export function ciExtraLines(reg: EnvRegistry, text: string): CiExtraLine[] {
   });
 }
 
-/** The text of `.env.ci.example`: the operator and both keys, then the extra key lines of `existing`. */
+/** The text of `.env.ci.example`: the operator, both and tool keys, then the extra key lines of `existing`. */
 export function ciTemplateText(reg: EnvRegistry, existing?: string): string {
   return renderCiTemplate(reg, existing === undefined ? [] : ciExtraLines(reg, existing));
 }

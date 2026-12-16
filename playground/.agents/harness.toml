@@ -93,6 +93,7 @@ declarations = [ "apps/status/env.toml", "env.toml" ]
 
 [deploy]
 records = "deploy/releases"
+runsCommand = [ "npx", "--no-install", "lw", "deploy", "runs" ]
 
 [deploy.ci]
 provider = "github"

@@ -1,5 +1,10 @@
-import { type DriverFactory, LaunchwrightError, Manager, messageOf } from '@launchwrighthq/kernel';
+import { type Container, type DriverFactory, LaunchwrightError, Manager, type ManagerConfig, messageOf } from '@launchwrighthq/kernel';
 import { DeferredAwsServerProvider } from './aws-server-deferred.mts';
+import { FakeRunStore } from '../drivers/run-store/fake.mts';
+import { GitRunStore } from '../drivers/run-store/git.mts';
+import { LocalRunStore, type LocalRunStoreDeps } from '../drivers/run-store/local.mts';
+import { S3RunStore } from '../drivers/run-store/s3.mts';
+import type { RunStore } from '../drivers/run-store/contract.mts';
 import { ContaboServerProvider } from '../drivers/server/contabo.mts';
 import type { ServerProvider } from '../drivers/server/contract.mts';
 import { DigitaloceanServerProvider } from '../drivers/server/digitalocean.mts';
@@ -156,5 +161,31 @@ export class DeployStepManager extends Manager<DeployStep> {
         context: { environment, step: name, kind, ...(key ? { key } : {}) },
       });
     }
+  }
+}
+
+/** What the run store drivers need of a run: the git of the project and its root. */
+export type RunStoreDeps = LocalRunStoreDeps;
+
+/**
+ * The run stores of `lw deploy run`, from config section `deploy.runStore`. A run builds its own
+ * manager, because the git of the run decides where the `git` and `local` stores write. driver()
+ * gives the store of `deploy.runStore.default`.
+ */
+export class RunStoreManager extends Manager<RunStore> {
+  protected readonly kind = 'deploy.runStore';
+  protected readonly drivers: Record<string, DriverFactory<RunStore>> = {
+    git: (cfg: Cfg) => new GitRunStore(this.deps.git, cfg),
+    local: (cfg: Cfg) => new LocalRunStore(cfg, this.deps),
+    s3: (cfg: Cfg) => new S3RunStore(cfg),
+    fake: (cfg: Cfg) => new FakeRunStore(cfg),
+  };
+
+  constructor(
+    config: ManagerConfig,
+    container: Container,
+    private readonly deps: RunStoreDeps,
+  ) {
+    super(config, container);
   }
 }

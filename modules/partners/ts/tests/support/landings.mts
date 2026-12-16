@@ -1,10 +1,11 @@
 // A test app of the landings part of `partners`: the app of `app.mts` with the stored files of the
 // creatives, a sample product (`podcasts`) with an asset source, a fake clock, the landing
-// app routes and the twin routes of landings. Helpers make landing links and live landings.
+// app routes and the twin routes of landings. Helpers make landing links and live landings. The
+// landing access table is created after boot when the module tables do not hold it yet.
 import { AUTH, AUTH_METHODS, type FakeMethod } from '@launchwrighthq/auth';
 import { consoleRoutes } from '@launchwrighthq/console';
 import { DB, type Db } from '@launchwrighthq/db';
-import { snapshotDb } from '@launchwrighthq/db/testing';
+import { createTables, snapshotDb } from '@launchwrighthq/db/testing';
 import { buildHonoApp } from '@launchwrighthq/http';
 import { type Actor, type App, CLOCK, createApp, jsonLogger, provider } from '@launchwrighthq/kernel';
 import { type FakeClock, fakeClock } from '@launchwrighthq/kernel/testing';
@@ -15,6 +16,7 @@ import { landingRoutes } from '../../src/http/landing-routes.mts';
 import { PARTNER_SIGN_IN, PARTNERS, partnersRoutes, type PartnerRow } from '../../src/index.mts';
 import { partnerConsoleRoutes } from '../../src/partner/index.mts';
 import { type LandingRow, type LinkRow, links } from '../../src/schema.mts';
+import { landingAccessTables } from '../../src/schema/landing-access.mts';
 import { LANDING_FILES, PARTNER_LANDINGS } from '../../src/services/landings-provider.mts';
 import { PARTNER_REQUEST_QUEUE } from '../../src/services/payouts-setup.mts';
 import type { RequestQueue } from '../../src/services/requests.mts';
@@ -24,6 +26,9 @@ import { APP_HOST, appConfig, appProviders, appTables, Jar, PARTNER_HOST, SYSTEM
 import { registerPodcasts } from './growth.mts';
 
 export { APP_HOST, Jar, PARTNER_HOST, SYSTEM, TENANT } from './app.mts';
+
+/** The visitor cookie of `auth`. */
+export const VISITOR_COOKIE = '__Host-lw_visitor';
 
 /** The assets of the sample items: `p1` for everyone, `p2` marked adult. */
 export const PODCAST_ASSETS: Record<string, SubjectAssets> = {
@@ -78,6 +83,8 @@ export interface LandingsApp {
   files: Map<string, Uint8Array>;
   call(path: string, init?: { method?: string; json?: unknown; host?: string; jar?: Jar; token?: string; headers?: Record<string, string> }): Promise<Response>;
   signUp(subject: string): Promise<{ userId: string; token: string }>;
+  /** Signs a user up with the visitor cookie of `jar`, as the app does after a landing page; gives the user and its bearer token. */
+  join(subject: string, jar: Jar): Promise<{ userId: string; token: string }>;
   grant(userId: string, leaves: string[]): Promise<void>;
   partner(ownerId: string, slug?: string): Promise<PartnerRow>;
   /** A partner console session of a user. */
@@ -117,6 +124,8 @@ export async function landingsApp(opts: { start?: string } = {}): Promise<Landin
   const clock = fakeClock(opts.start ?? '2026-03-02T10:00:00Z');
   app.instance(CLOCK, clock);
   await app.boot();
+  const known = new Set<unknown>(appTables);
+  await createTables(db, landingAccessTables.filter((table) => !known.has(table)));
   const hono = buildHonoApp(app, [partnersRoutes, landingRoutes, consoleRoutes(app, { extensions: [partnersConsole] }), ...partnerConsoleRoutes(app)]);
   const call: LandingsApp['call'] = async (path, init = {}) => {
     const headers = new Headers(init.jar?.headers());
@@ -141,6 +150,15 @@ export async function landingsApp(opts: { start?: string } = {}): Promise<Landin
       const token = (app.get(AUTH_METHODS).method('fake') as FakeMethod).issue({ subject });
       const origin = `https://${APP_HOST}`;
       const res = await app.get(AUTH).signIn('fake', { token }, { tenantId: TENANT, locale: 'en', origin, linkUrl: `${origin}/l/{token}`, callbackUrl: `${origin}/cb`, place: {}, transport: 'bearer' });
+      if (res.kind !== 'session') throw new Error(`the fake sign-in of ${subject} asked for a second factor`);
+      return { userId: res.user.id, token: res.token };
+    },
+    async join(subject, jar) {
+      const token = (app.get(AUTH_METHODS).method('fake') as FakeMethod).issue({ subject });
+      const origin = `https://${APP_HOST}`;
+      const visitorCookie = jar.cookies.get(VISITOR_COOKIE);
+      const req = { tenantId: TENANT, locale: 'en', origin, linkUrl: `${origin}/l/{token}`, callbackUrl: `${origin}/cb`, place: {}, transport: 'bearer' as const, ...(visitorCookie !== undefined ? { visitorCookie } : {}) };
+      const res = await app.get(AUTH).signIn('fake', { token }, req);
       if (res.kind !== 'session') throw new Error(`the fake sign-in of ${subject} asked for a second factor`);
       return { userId: res.user.id, token: res.token };
     },

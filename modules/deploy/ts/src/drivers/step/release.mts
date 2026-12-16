@@ -1,6 +1,6 @@
 import { BaseDriver, LaunchwrightError, messageOf, z } from '@launchwrighthq/kernel';
 import type { ReleaseInput } from '../../services/deployer.mts';
-import type { ApplyResult, NodeStatus, Plan } from '../target/contract.mts';
+import type { ApplyResult, MirrorBehind, NodeStatus, Plan } from '../target/contract.mts';
 import { type DeployStep, outputsOf, type RecordedRelease, type RunContext, STEP_SPEC_VERSION, type StepPlan, type StepResult, type TargetScope } from './contract.mts';
 
 /** The image of one app that the `images` step gives. */
@@ -112,7 +112,7 @@ export class ReleaseStep extends BaseDriver implements DeployStep {
         out.push({ name, input, id, change: true });
         continue;
       }
-      const { plan } = await this.deploy.plan(name, input, { earlier: ctx.earlier });
+      const { plan } = await this.deploy.plan(name, input, planScope(ctx));
       const update = plan.nodes.filter((n) => n.action === 'update').length;
       ctx.log(`${name}: ${update} of ${plan.nodes.length} nodes to update to ${id}`);
       for (const note of plan.notes) ctx.log(`${name}: ${note}`);
@@ -130,7 +130,7 @@ export class ReleaseStep extends BaseDriver implements DeployStep {
         ctx.log(`${name}: run ${ctx.rollback?.run ?? ''} released nothing on it; it stays`);
         continue;
       }
-      const { nodes } = await this.deploy.status(name, { earlier: ctx.earlier });
+      const { nodes } = await this.deploy.status(name, { earlier: ctx.earlier, env: ctx.env });
       const change = nodes.length === 0 || nodes.some((n) => n.release !== id);
       ctx.log(`${name}: ${change ? `return to ${id}` : `runs ${id}`}`);
       // The log ref holds the images of the run, so a checkout without deploy/releases/ can return to it.
@@ -180,11 +180,12 @@ export class ReleaseStep extends BaseDriver implements DeployStep {
 
   async apply(_plan: StepPlan, ctx: RunContext): Promise<StepResult> {
     const releases: Record<string, string> = {};
+    const behind: Array<MirrorBehind & { target: string }> = [];
     for (const t of this.planned) {
       if (t.change) {
-        const scope = { earlier: ctx.earlier };
-        const { result } = t.input ? await this.deploy.apply(t.name, t.input, scope) : await this.deploy.rollback(t.name, t.id, scope);
+        const { result } = t.input ? await this.deploy.apply(t.name, t.input, planScope(ctx)) : await this.deploy.rollback(t.name, t.id, { earlier: ctx.earlier, env: ctx.env });
         for (const n of result.nodes) ctx.log(`${t.name}: ${n.node} ${n.outcome}${n.detail ? ` (${n.detail})` : ''}`);
+        behind.push(...(result.mirrorsBehind ?? []).map((m) => ({ target: t.name, ...m })));
         if (result.status === 'stopped') {
           throw new LaunchwrightError('deploy.step.release.stopped', `target ${t.name} stopped the rollout of ${t.id}: ${result.code ?? 'stopped'}: ${result.reason ?? 'no reason given'}`, {
             context: { target: t.name, release: t.id, code: result.code },
@@ -195,17 +196,19 @@ export class ReleaseStep extends BaseDriver implements DeployStep {
       const id = t.change ? t.id : running;
       if (id !== null) releases[t.name] = id;
     }
+    // A state mirror that an apply left behind keeps the step changed, as in the infra step.
+    const lines = behind.map((m) => `mirror ${m.mirror} behind at serial ${m.serial}`);
     return {
       state: 'changed',
-      summary: `${ctx.rollback ? 'returned' : 'released'} ${Object.entries(releases).map(([n, id]) => `${n} ${id}`).join(', ')}`,
+      summary: [`${ctx.rollback ? 'returned' : 'released'} ${Object.entries(releases).map(([n, id]) => `${n} ${id}`).join(', ')}`, ...lines].join('; '),
       releases,
-      record: { inputs: recordedInputs(this.planned, releases) },
+      record: { inputs: recordedInputs(this.planned, releases), ...(behind.length > 0 ? { mirrorsBehind: behind } : {}) },
     };
   }
 
   /** Prints one line per node of `name`, and returns the release id that every node runs, or null. */
   private async printStatus(name: string, ctx: RunContext): Promise<string | null> {
-    const { nodes } = await this.deploy.status(name, { earlier: ctx.earlier });
+    const { nodes } = await this.deploy.status(name, { earlier: ctx.earlier, env: ctx.env });
     for (const n of nodes) ctx.log(`${name}: ${n.node} runs ${n.release ?? 'nothing'}${n.healthy ? '' : ', unhealthy'}`);
     const ids = new Set(nodes.map((n) => n.release));
     const [only] = [...ids];
@@ -222,6 +225,11 @@ function recordedInputs(planned: TargetPlan[], releases: Record<string, string>)
     out[t.name] = { id: t.id, commit: t.input.build?.commit ?? '', apps };
   }
   return out;
+}
+
+/** The scope of a target plan: the earlier steps, the run env and `--allow-empty-state`, for a target that keeps Terraform state. */
+function planScope(ctx: RunContext): TargetScope {
+  return { earlier: ctx.earlier, env: ctx.env, ...(ctx.allowEmptyState === true ? { allowEmptyState: true } : {}) };
 }
 
 /** The targets of the step that run a compose stack. Each other target gets the line `<target>: no compose stack`. */

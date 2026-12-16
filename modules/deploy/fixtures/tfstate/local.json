@@ -1,0 +1,9 @@
+{
+  "settings": {},
+  "projectRoot": "/srv/acme",
+  "block": {
+    "kind": "backend",
+    "type": "local",
+    "settings": { "path": "/srv/acme/.lw/tfstate/production/app.tfstate" }
+  }
+}

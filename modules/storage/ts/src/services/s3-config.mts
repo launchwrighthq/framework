@@ -44,7 +44,7 @@ export const s3Config = z
 export type S3Config = z.infer<typeof s3Config>;
 
 /** The capabilities of the `s3` driver. */
-export const S3_CAPABILITIES = ['presign', 'multipart', 'copyServerSide', 'stream'];
+export const S3_CAPABILITIES = ['presign', 'multipart', 'copyServerSide', 'stream', 'conditionalPut'];
 
 /** Parses the config of the `s3` driver. `credentials: static` without both keys throws `storage.s3.credentials`. */
 export function parseS3Config(cfg: Record<string, unknown>): S3Config {

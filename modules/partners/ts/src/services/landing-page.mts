@@ -89,18 +89,32 @@ const missing = (slug: string): never => {
 };
 
 /** The highest link code that a start payload carries as `c<code>__`. */
-const START_CODE_MAX = 999;
+export const START_CODE_MAX = 999;
 
-/** The address of a door of a link, with the click id that the capture adapters read. */
-export function doorUrl(door: LandingDoor, link: Pick<LinkRow, 'token' | 'code'>, click: string | null, share: ShareOptions): string | null {
+/** The landing and the variant that a door carries to the capture of the app. */
+export interface DoorVariant {
+  landingId: string;
+  variant: string;
+}
+
+/**
+ * The address of a door of a link, with the click id, the landing and the variant that the capture
+ * adapters read: the query keys `c`, `landing` and `variant`, or the start payload groups `l_` and `c_`.
+ */
+export function doorUrl(door: LandingDoor, link: Pick<LinkRow, 'token' | 'code'>, click: string | null, share: ShareOptions, shown?: DoorVariant): string | null {
   if (door === 'telegram') {
     const code = link.code <= START_CODE_MAX ? `c${link.code}__` : '';
-    return shareLinks(`${code}${link.token}${click === null ? '' : `__c_${click}`}`, share).telegram;
+    const group = shown === undefined ? '' : `__l_${shown.landingId.replaceAll('-', '')}${shown.variant}`;
+    return shareLinks(`${code}${link.token}${group}${click === null ? '' : `__c_${click}`}`, share).telegram;
   }
   const web = shareLinks(link.token, share).web;
   if (web === null) return null;
   const url = new URL(web);
   if (click !== null) url.searchParams.set('c', click);
+  if (shown !== undefined) {
+    url.searchParams.set('landing', shown.landingId);
+    url.searchParams.set('variant', shown.variant);
+  }
   if (door === 'pwa') url.searchParams.set('door', 'pwa');
   return url.toString();
 }
@@ -141,13 +155,14 @@ export class LandingPageService {
     const locales = placement.language === null ? req.locales : [placement.language, ...req.locales];
     const page = await this.render(picked.landing, 'live', picked.variant, locales, req, link.offer !== null && !house);
     const offer = house ? null : this.offerOf(link, placement, hold);
+    const shown: DoorVariant = { landingId: picked.landing.id, variant: picked.variant };
     return {
       ...page,
       slug: placement.slug,
       door: placement.door as LandingDoor,
       opensIn: placement.opensIn === 'new' ? 'new' : 'same',
-      cta: doorUrl(placement.door as LandingDoor, link, req.click, req.share),
-      secondary: this.secondaryOf(placement, link, req),
+      cta: doorUrl(placement.door as LandingDoor, link, req.click, req.share, shown),
+      secondary: this.secondaryOf(placement, link, req, shown),
       forward: link.params.filter((p) => p.enabled).map((p) => p.from ?? p.name),
       offer,
       capture: { kind: 'landing', token: link.token, landingId: picked.landing.id, variant: picked.variant, language: page.locale, ...(req.click !== null ? { clickId: req.click } : {}) },
@@ -163,10 +178,10 @@ export class LandingPageService {
     return { ...page, slug: null, door: 'web', opensIn: 'same', cta: null, secondary: null, forward: [], offer: null, capture: null, preview: true };
   }
 
-  private secondaryOf(placement: LandingPlacementRow, link: LinkRow, req: PageRequest): LandingPageAnswer['secondary'] {
+  private secondaryOf(placement: LandingPlacementRow, link: LinkRow, req: PageRequest, shown: DoorVariant): LandingPageAnswer['secondary'] {
     if (placement.secondaryDoor === null) return null;
     const door = placement.secondaryDoor as LandingDoor;
-    const url = doorUrl(door, link, req.click, req.share);
+    const url = doorUrl(door, link, req.click, req.share, shown);
     return url === null ? null : { door, url };
   }
 

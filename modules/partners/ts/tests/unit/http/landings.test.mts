@@ -39,6 +39,20 @@ describe('GET /landings', () => {
   });
 });
 
+describe('GET /landings/:id/generations', () => {
+  it('lists the generations of an own landing and the live one of a public landing', async () => {
+    const own = await t.liveLanding(partner, ['a']);
+    await t.app.get(PARTNER_LANDINGS).saveDraft(TENANT, own.id, 2, samplePage(['a', 'b']), actorOf(partner.ownerId));
+    expect((await (await send(`/landings/${own.id}/generations`)).json()).rows).toEqual([
+      { generation: 2, state: 'draft', buildId: null, step: null, createdAt: null },
+      { generation: 1, state: 'live', buildId: null, step: null, createdAt: null },
+    ]);
+    const house = await t.liveLanding(null, ['a']);
+    await t.app.get(PARTNER_LANDINGS).setVisibility(TENANT, house.id, 'public', actorOf('operator'));
+    expect((await (await send(`/landings/${house.id}/generations`)).json()).rows).toEqual([{ generation: 1, state: 'live', buildId: null, step: null, createdAt: null }]);
+  });
+});
+
 describe('POST /landings/:id/publish', () => {
   it('asks for a public landing and shows it in review', async () => {
     const made = await t.app.get(PARTNER_LANDINGS).create({ tenantId: TENANT, partnerId: partner.id, subject: { kind: 'podcast', key: 'p1' }, template: 'generic', page: samplePage(['a']) }, actorOf(partner.ownerId));

@@ -107,4 +107,14 @@ describe('appOperatorKeys', () => {
     const keys = await appOperatorKeys(root, { path: 'apps/api', modules: ['deploy'] }, async (m) => (m === 'deploy' ? join(root, 'deploy.toml') : null));
     expect([...keys].sort()).toEqual(['GHCR_TOKEN', 'RUNNER_<NAME>_TOKEN']);
   });
+
+  it('gives the key and family names of scope tool when the scope argument names tool', async () => {
+    const root = tempRoot();
+    const family = '[families."ASSETS_<STORE>_ACCESS_KEY_ID"]\ntype = "string"\nsecret = true\nblock = "Assets"\nsummary = "A store access key"\nscope = "tool"\n';
+    writeFileSync(join(root, 'assets.toml'), `${KEY('GHCR_TOKEN')}scope = "operator"\n\n${KEY('ASSETS_TOKEN')}scope = "tool"\n\n${family}`);
+    const find = async (m: string): Promise<string | null> => (m === 'assets' ? join(root, 'assets.toml') : null);
+    const app = { path: 'apps/api', modules: ['assets'] };
+    expect([...(await appOperatorKeys(root, app, find, 'tool'))].sort()).toEqual(['ASSETS_<STORE>_ACCESS_KEY_ID', 'ASSETS_TOKEN']);
+    expect([...(await appOperatorKeys(root, app, find))]).toEqual(['GHCR_TOKEN']);
+  });
 });

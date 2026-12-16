@@ -49,6 +49,8 @@ export const optionsSchema = z.object({
   links: z.array(z.object({ id: z.string(), code: int, name: z.string() })),
   quota: quotaSchema,
   translate: z.boolean(),
+  /** True when the app keeps uploads: the composer offers "Upload a picture". */
+  upload: z.boolean(),
 });
 
 const previewMessage = z.object({ title: z.string().optional(), text: z.string(), image: z.string().optional(), button: z.object({ label: z.string(), url: z.string() }).optional() });

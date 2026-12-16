@@ -1,0 +1,15 @@
+name = "assets"
+summary = "Shared project data outside git: named sets of folders that lw assets moves to and from a store, as a mirror or locked by sha256 in assets.lock"
+requires = ["kernel", "env", "storage"]
+role = "ts"
+languages = ["ts"]
+
+[contributes]
+providers   = ["assetsProvider"]
+commands    = ["lw assets status", "lw assets pull", "lw assets push", "lw assets lock", "lw assets verify"]
+stub_config = "{ stores: {}, sets: {} }"
+# `lw add` appends each line that the project .gitignore lacks. The sync state and the blob cache live in .lw/assets/.
+gitignore   = [".lw/"]
+
+[testing]
+binaries = ["git"]

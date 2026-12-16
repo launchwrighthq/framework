@@ -1,5 +1,6 @@
 // The parts of the partner Overview: each reads the facts of one partner in one window, and each
-// can narrow to one link. Days are UTC days. Money is in minor units of the partner currency.
+// can narrow to a set of links (one link, or the links of one bot). Days are UTC days. Money is in
+// minor units of the partner currency.
 import { devices } from '@launchwrighthq/auth/schema';
 import type { Db } from '@launchwrighthq/db';
 import { and, asc, eq, gte, inArray, isNotNull, like, lt, type SQL, sql } from 'drizzle-orm';
@@ -7,11 +8,16 @@ import { facts, ledger, links, type PartnerRow } from '../schema.mts';
 import type { Window } from '../services/facts-range.mts';
 import { EARNING_KINDS } from '../services/ledger-read.mts';
 
-/** What every part reads: the partner, the window and the link that narrows it, if any. */
+/** What every part reads: the partner, the window and the links that narrow it, or null for every link. */
 export interface PartQuery {
   partner: PartnerRow;
   window: Window;
-  linkId: string | null;
+  linkIds: readonly string[] | null;
+}
+
+/** The rows of `column` in `ids`. An empty set matches no row. */
+function inLinks(column: typeof facts.linkId | typeof links.id, ids: readonly string[]): SQL {
+  return ids.length === 0 ? sql`false` : inArray(column, [...ids]);
 }
 
 export interface Tiles {
@@ -67,7 +73,7 @@ function inWindow(column: typeof facts.createdAt | typeof ledger.earnedAt, w: Wi
 }
 
 /** The facts of the partner in the window, narrowed to the link. */
-const factsOf = (q: PartQuery): SQL | undefined => and(eq(facts.partnerId, q.partner.id), inWindow(facts.createdAt, q.window), q.linkId === null ? undefined : eq(facts.linkId, q.linkId));
+const factsOf = (q: PartQuery): SQL | undefined => and(eq(facts.partnerId, q.partner.id), inWindow(facts.createdAt, q.window), q.linkIds === null ? undefined : inLinks(facts.linkId, q.linkIds));
 
 /** The sum of the payment facts in the currency of the partner. */
 const revenue = (q: PartQuery): SQL<string> =>
@@ -141,7 +147,7 @@ export async function geoOf(db: Db, q: PartQuery): Promise<GeoRow[]> {
     .sort((a, b) => b.users - a.users || b.revenueMinor - a.revenueMinor);
 }
 
-/** Per day: the payments, their sum and what the partner earned on the ledger. A link narrows the ledger to the users of that link. */
+/** Per day: the payments, their sum and what the partner earned on the ledger. Links narrow the ledger to the users of those links. */
 export async function paymentsOf(db: Db, q: PartQuery): Promise<PaymentDay[]> {
   const day = dayOf(facts.createdAt);
   const paid = await db
@@ -151,7 +157,7 @@ export async function paymentsOf(db: Db, q: PartQuery): Promise<PaymentDay[]> {
     .groupBy(day);
   const earnedDay = dayOf(ledger.earnedAt);
   const ofLink =
-    q.linkId === null ? undefined : sql`${ledger.userId} in (select ${facts.userId} from ${facts} where ${facts.partnerId} = ${q.partner.id} and ${facts.linkId} = ${q.linkId} and ${facts.kind} = 'user.registered')`;
+    q.linkIds === null ? undefined : sql`${ledger.userId} in (select ${facts.userId} from ${facts} where ${facts.partnerId} = ${q.partner.id} and ${inLinks(facts.linkId, q.linkIds)} and ${facts.kind} = 'user.registered')`;
   const earned = await db
     .select({ day: earnedDay, sum: sql<string>`coalesce(sum(${ledger.amountMinor}), 0)` })
     .from(ledger)
@@ -175,7 +181,7 @@ export async function byLinkOf(db: Db, q: PartQuery): Promise<LinkRowFigures[]> 
   const rows = await db
     .select({ id: links.id, code: links.code, name: links.name, archivedAt: links.archivedAt })
     .from(links)
-    .where(and(eq(links.partnerId, q.partner.id), q.linkId === null ? undefined : eq(links.id, q.linkId)));
+    .where(and(eq(links.partnerId, q.partner.id), q.linkIds === null ? undefined : inLinks(links.id, q.linkIds)));
   return rows
     .filter((l) => l.archivedAt === null || byId.has(l.id))
     .map((l) => {

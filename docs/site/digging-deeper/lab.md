@@ -66,6 +66,7 @@ synced:
   - [Blind Questions and Results](#blind-questions-and-results)
 - [Runs](#runs)
   - [Cost Gates](#cost-gates)
+  - [Sharing Runs](#sharing-runs)
 - [Closing an Experiment](#closing-an-experiment)
 - [Custom Pages and Extensions](#custom-pages-and-extensions)
   - [Custom Pages](#custom-pages)
@@ -589,6 +590,32 @@ machine, is local and costs 0. A missing price is unknown, never 0. Run a paid e
 lw lab run show-notes-model --dry-run --allow-network --max-usd 2
 ```
 
+### Sharing Runs {#sharing-runs}
+
+The outputs of a run stay out of git, so another developer does not get them with a pull. A mirror
+set of the [Project Assets](assets.md) module shares them through a store:
+
+```ts
+assets: {
+  stores: { exp: { driver: 's3', endpoint: 'https://<account>.eu.r2.cloudflarestorage.com', bucket: 'podcasts-exp', region: 'auto' } },
+  sets: { 'lab-runs': { paths: ['lab/*/runs'], store: 'exp', mode: 'mirror' } },
+},
+```
+
+Replace the placeholder `<account>` with the account id of the store. Each `run.json` stays in
+git: a set skips every file that git tracks. So the mirror set of `lab/*/runs` moves only the
+git-ignored files of each run, such as `records.jsonl` and `out/`, and a pull never replaces a
+tracked `run.json`.
+
+```bash
+lw assets push lab-runs --apply     # upload the new runs
+lw assets pull lab-runs --apply     # download the runs of the other developers
+```
+
+A push refuses a file that another developer changed in the store since your last sync. The
+symlink `runs/latest` travels as the object `runs/latest.symlink`, and a pull makes it again. The
+store keys `ASSETS_EXP_ACCESS_KEY_ID` and `ASSETS_EXP_SECRET_ACCESS_KEY` live in `.env.local`.
+
 ## Closing an Experiment {#closing-an-experiment}
 
 | From | Action | To | Writes |
@@ -715,5 +742,6 @@ a lab variant is never an `abtests` group.
 - [A/B Tests](../payments-growth/ab-tests.md): live tests on real users, and the Wilson and Newcombe
   intervals.
 - [LLM Calls](../ai/llm-calls.md): the profiles and the price table of a model experiment.
+- [Project Assets](assets.md): the mirror set that shares run outputs.
 - [QA Devices](../testing/qa-devices.md): the QA legs that join the device list.
 - [Client Apps](../clients-ui/client-apps.md): the client build that the live frames use.

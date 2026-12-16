@@ -3,7 +3,7 @@
 // a second hold or a second claim on any replica gives the same answer and writes nothing.
 import type { Db } from '@launchwrighthq/db';
 import { type Clock, systemClock, z } from '@launchwrighthq/kernel';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, or } from 'drizzle-orm';
 import { type LandingHoldRow, landingHolds, type LandingPlacementRow, type LinkOffer } from '../schema.mts';
 import { partnerError } from './errors.mts';
 import type { LandingEventService } from './landing-events.mts';
@@ -86,12 +86,28 @@ export class LandingHoldService {
     });
   }
 
-  /** The claimed hold of a user that has not ended, newest first, or null: the app reads it after the sign-up. */
-  async claimedBy(userId: string): Promise<LandingHoldRow | null> {
-    const rows = await this.db.select().from(landingHolds).where(eq(landingHolds.userId, userId));
+  /**
+   * The newest claimed hold of a user that has not ended, or null. A hold counts when the user
+   * claimed it signed in, or when `visitorId` claimed it as a guest before the sign-up. `linkId`
+   * keeps the holds of one link. The grant of a landing offer at the sign-up reads it.
+   */
+  async claimedBy(userId: string, opts: { linkId?: string; visitorId?: string | null; tx?: Db } = {}): Promise<LandingHoldRow | null> {
+    const who = opts.visitorId == null ? eq(landingHolds.userId, userId) : or(eq(landingHolds.userId, userId), and(eq(landingHolds.visitorId, opts.visitorId), isNull(landingHolds.userId)));
+    const rows = await (opts.tx ?? this.db)
+      .select()
+      .from(landingHolds)
+      .where(and(who, isNotNull(landingHolds.claimedAt), opts.linkId === undefined ? undefined : eq(landingHolds.linkId, opts.linkId)));
     const now = this.now().getTime();
     const live = rows.filter((r) => r.endsAt === null || r.endsAt.getTime() > now).sort((a, b) => (b.claimedAt?.getTime() ?? 0) - (a.claimedAt?.getTime() ?? 0));
     return live[0] ?? null;
+  }
+
+  /** Names the user on a hold that a guest claimed, so the hold of a sign-up shows whose it is. */
+  async bindUser(holdId: string, userId: string, tx: Db = this.db): Promise<void> {
+    await tx
+      .update(landingHolds)
+      .set({ userId })
+      .where(and(eq(landingHolds.id, holdId), isNull(landingHolds.userId)));
   }
 }
 

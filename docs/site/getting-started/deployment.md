@@ -22,12 +22,18 @@ sources:
   - modules/deploy/ts/src/services/deploy-run.mts
   - modules/deploy/ts/src/services/run-engine.mts
   - modules/deploy/ts/src/services/run-record.mts
-  - modules/deploy/ts/src/services/git-run-store.mts
+  - modules/deploy/ts/src/drivers/run-store/*.mts
+  - modules/deploy/ts/src/services/live-run.mts
+  - modules/deploy/ts/src/services/step-log.mts
+  - modules/deploy/ts/src/services/run-view.mts
   - modules/deploy/ts/src/services/commit-rule.mts
   - modules/deploy/ts/src/services/target-keys.mts
   - modules/deploy/ts/src/services/image-inputs.mts
   - modules/deploy/ts/src/services/ssr-bundle.mts
   - modules/deploy/ts/src/drivers/step/*.mts
+  - modules/deploy/ts/src/drivers/tfstate/*.mts
+  - modules/deploy/ts/src/services/tfstate-*.mts
+  - modules/deploy/ts/src/services/state-*.mts
   - modules/env/ts/src/services/run-keys.mts
   - modules/secrets/ts/src/config.mts
   - modules/secrets/ts/src/drivers/store/aws-ssm.mts
@@ -35,8 +41,8 @@ sources:
   - modules/ci/ts/src/services/doctor.mts
   - cli/src/commands/new.mts
 synced:
-  commit: 61bd0f7ec
-  hash: sha256:0a8ed0b30db72790697d1d02b54627853b281250333cc71ba6a14192adacdd58
+  commit: cb38bc6be
+  hash: sha256:7b36a49f3777551c573e368313a96e1304abe0ab461a72317328219d11ebc839
 ---
 
 # Deployment
@@ -63,10 +69,12 @@ synced:
 - [Deploying an Environment](#deploying-an-environment)
   - [The Environments File](#the-environments-file)
   - [Script Nodes and Computed Files](#script-nodes)
+  - [Terraform State](#terraform-state)
   - [Operator Keys](#operator-keys)
   - [Planning the Run](#planning-the-run)
   - [Applying From a Laptop](#applying-from-a-laptop)
   - [The Lock and the Run Log](#lock-and-log)
+  - [Watching a Run](#watching-a-run)
 - [Deploying From CI](#deploying-from-ci)
   - [The Repository Secrets](#repository-secrets)
   - [When a Job Does Not Start](#job-does-not-start)
@@ -237,6 +245,10 @@ ssh_cidrs = ["203.0.113.10/32"]
 | `ssh_cidrs` | `[]` | The IPv4 source ranges of port 22. An empty list opens no port. Terraform refuses a range with a prefix shorter than `/8`, such as `0.0.0.0/0` or `0.0.0.0/1`. |
 | `deploy_ssh_public_key` | `""` | One `ssh-ed25519` public key line for user `deploy`. |
 
+The `state` table above keeps the Terraform state in the S3 bucket `podcasts-tfstate`, with the
+DynamoDB lock table `<project>-tflock`. A `state.driver` picks another store, such as a lock file
+in the bucket or HCP Terraform. [Terraform State](#terraform-state) shows each store.
+
 `lw deploy plan` and `lw deploy apply` stop with `deploy.aws.ssh` before Terraform runs when the
 key or `ssh_cidrs` is empty. Set `sshHost` in the target when the box has another way in, for
 example a tailnet name: the check then passes without the two variables.
@@ -344,8 +356,8 @@ lw env push --env production
 Before the first write, each node must hold every required key of the app, in the release env or
 in its `hostEnv` file. The keys of `requiredKeys` count too. A node that lacks one stops the
 rollout with `deploy.rollout.keys`, and the message names the keys, never a value. The check
-leaves out the [operator keys](#operator-keys), because no container reads them. A key of scope
-`both` stays in the check.
+leaves out the [operator keys](#operator-keys) and the keys of scope `tool`, because no container
+reads them. A key of scope `both` stays in the check.
 
 A key with an [`environments` list](environment.md#values-per-environment) belongs only to the
 environments that the list names. The environment of a target is its `env` field, default
@@ -366,6 +378,7 @@ environment of the shell:
 | `lw deploy ...` | `dev.envFiles.local` (default `.env.local`) | The shell value wins. |
 | `lw --env <name> deploy ...` | `dev.envFiles.named` (default `.env.local-<name>`) | The shell value wins. |
 | `lw deploy run <environment>` | `.env.ci`, or the file of `--env-file`, then `LW_CI_SECRETS` | The shell value wins. See [Operator Keys](#operator-keys). |
+| `lw deploy state status\|restore <name>` | `.env.ci`, or the file of `--env-file`, then `LW_CI_SECRETS` | The shell value wins. See [Terraform State](#terraform-state). |
 
 A missing env file gives no values, and the boot then names the first required key that has none.
 No value reaches the output: a boot error names the key and the env file. Every other command, for
@@ -411,6 +424,9 @@ names the key, for example `deploy.target.drivers.compose-ssh.privateKey`.
 > `compose-ssh` refuses an unknown host key by default. Give the fingerprint of each node in
 > `hostKeys` (`SHA256:...` by node name or host). `acceptUnknownHostKeys: true` turns the check
 > off, so use it only on a private network.
+
+`compose-ssh` tries a refused connection again, as from a host that rate-limits SSH:
+`connectAttempts` (default 6) times, `connectRetryMs` (default 10000) apart.
 
 ## Building the Image {#building-the-image}
 
@@ -468,6 +484,11 @@ build inputs of the node app. It refuses a Dockerfile with no `lw build` line fo
 # apps/api/Dockerfile
 RUN npx lw build console
 ```
+
+Both checks read the Dockerfile of the app's `build` entry of the `images` step, else
+`<app path>/Dockerfile`. An extra image of the step that names a web app in `serves` holds and
+serves its build, for example a console in its own nginx image. While a release target lists that
+image, the node app needs no build of that web app.
 
 ### One Image per App {#one-image-per-app}
 
@@ -545,6 +566,11 @@ pinned Docker Engine and compose plugin from Docker's apt repository, makes the 
 checks `docker compose version`. Without `--node`, it prepares every fixed host of the target. The
 install runs with `sudo -n`, so the deploy user needs that sudo right. A second run reports
 `unchanged`.
+
+A node that keeps its own Docker takes `install = false` on the `prepare` step of a pipeline. The
+step then only logs the node in to the registry. When root owns the target folder and the SSH user
+is not in the `docker` group, set `sudo = true` on the target. Every command of the target then
+runs as root with `sudo -n bash -c`, so the SSH user needs sudo without a password.
 
 ## Planning and Applying a Release {#planning-and-applying}
 
@@ -722,7 +748,7 @@ a `name` that defaults to the kind. Two steps of one kind need two names.
 | Kind | What it does |
 |---|---|
 | `network` | Joins the tailnet with `TAILSCALE_AUTHKEY`, because the servers of `podcasts` are tailnet hosts. A laptop that is on the tailnet reports `unchanged`. |
-| `infra` | Plans and applies each Terraform root of `roots`, with remote state only. |
+| `infra` | Plans and applies each Terraform root of `roots`, with remote state only. Its `state` table names the store of the state and its copies. See [Terraform State](#terraform-state). |
 | `images` | Builds and pushes the image of each app whose build inputs changed, and reuses the others. |
 | `migrate` | Runs `lw db pending`, then `lw db migrate`. It refuses a database that holds a migration that the commit lacks. |
 | `prepare` | Installs Docker on each node of a target that has the `prepare` capability, and logs the node in to the registry. On an `ssh-nodes` target, it checks SSH and `sudo` only. |
@@ -756,7 +782,10 @@ user = "admin"
 ```
 
 `name` and `host` are paths into each entry of the output list. The `release`, `verify` and
-`migrate` steps print `gateways: no compose stack` and send nothing to these nodes.
+`migrate` steps print `gateways: no compose stack` and send nothing to these nodes. In a plan run,
+an output that an earlier step gives only in its apply cannot give nodes yet. A step on that
+target then plans as `waits for <step>.<name>` (`deploy.target.nodes_from_waits`), and an apply
+run fails on it.
 
 A `host-script` step with `targets = ["gateways"]` runs on the gateways only. Its `env` takes the
 values of each node and the outputs of earlier steps:
@@ -803,9 +832,135 @@ the `outputs` field, never a key value.
 release env. A run with no compute step for the key, such as a rollback run or `lw deploy plan`,
 takes the key from the env of the release that runs on the node. With no release on the node, the
 release plan fails with `deploy.env.computed`. A `host-env` step writes chosen keys to a file on
-each node, mode 0600, through the stdin of the SSH channel. The README of the `deploy` module gives
+each node, mode 0600, through the stdin of the SSH channel. A `keys` list that names a key of
+scope `tool` fails with `deploy.step.host-env.tool`, and `keys = "all"` leaves out the `operator`
+and `tool` keys. The README of the `deploy` module gives
 every setting of these steps, of `creates` for a script that runs once, and of `prune` for a
 target.
+
+### Terraform State {#terraform-state}
+
+The gateways of `podcasts` come from the Terraform root `infra/terraform/production` of an `infra`
+step. A `state` table on the step says where the state of each root lives. One primary store holds
+the lock and takes every write. Each mirror keeps a copy of every state version, so you can restore
+a lost or damaged primary:
+
+```toml
+[[environments.production.steps]]
+kind = "infra"
+roots = ["infra/terraform/production"]
+
+[environments.production.steps.state]
+driver = "aws"
+bucket = "podcasts-tfstate"
+region = "eu-west-1"
+
+[[environments.production.steps.state.mirrors]]
+name = "spaces-copy"
+driver = "digitalocean"
+bucket = "podcasts-tfstate-copy"
+region = "fra1"
+```
+
+The state of the root gets the key `<project>/<environment>/<root folder>.tfstate`, here
+`podcasts/production/production.tfstate`. The mirror reads `SPACES_ACCESS_KEY_ID` and
+`SPACES_SECRET_ACCESS_KEY` from the keys of the run. Before `terraform init`,
+the step writes the backend block of the driver into the root as `lw_state_override.tf.json`, so
+the root needs no `backend` block of its own. `lw add deploy` adds that file name and `.lw/tfstate/`
+to `.gitignore`. An `aws` target takes the same table as `[targets.<name>.state]`. A step or a
+target without `state.driver` keeps the store of its old config.
+
+The store keys and the seal key come from the keys of the run: `.env.ci`, or the file of
+`--env-file`, then `LW_CI_SECRETS`, then the shell. `lw deploy plan`, `lw deploy apply`,
+`lw deploy rollback` and `lw deploy status` of an `aws` target read them the same way, and take
+`--env-file` too. Their
+config still reads the env file of `--env`, which holds the target credentials.
+
+| Driver | Store | Lock |
+|---|---|---|
+| `aws` | An S3 bucket. | A lock file in the bucket (Terraform 1.10 or later), or a DynamoDB table with `lock = "dynamodb"`. |
+| `s3` | Any S3-compatible store with an `endpoint`, such as MinIO or Wasabi. | A lock file, or none with `lock = "none"`. |
+| `digitalocean` | A Spaces bucket of a `region` such as `fra1`. | None. Spaces does not refuse a second lock file. |
+| `hcp` | One HCP Terraform workspace per root, in the `organization`. | The workspace lock. |
+| `local` | A file under `.lw/tfstate/` on the deploy machine. | A lock of this machine only. |
+
+> [!WARNING]
+> A store with no lock lets two runs write the state at once. Each plan prints
+> `state <root>: no lock, two runs can write at once`. Run one deploy at a time on a Spaces
+> primary, or pick another primary. The `local` driver prints a warning too, because no other
+> runner sees its file.
+
+An `hcp` workspace must run in `local` execution mode, because the plan and the apply run on the
+deploy machine. Set Settings, General, Execution Mode to Local in HCP Terraform. The run reads the
+token from `TF_TOKEN_app_terraform_io`.
+
+The run does not create a store. Create the S3 bucket once, with versioning on and public access
+off:
+
+```bash
+aws s3api create-bucket --bucket podcasts-tfstate --region eu-west-1 --create-bucket-configuration LocationConstraint=eu-west-1
+aws s3api put-bucket-versioning --bucket podcasts-tfstate --versioning-configuration Status=Enabled
+aws s3api put-public-access-block --bucket podcasts-tfstate --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+```
+
+A mirror on an object store seals each copy with the key of `TFSTATE_SEAL_KEY`: 32 bytes in
+base64. Make one key and put it in `.env.ci` and in the secret store of the project:
+
+```bash
+openssl rand -base64 32
+```
+
+> [!WARNING]
+> Keep one more copy of the seal key in an offline place. A mirror copy does not open without its
+> key.
+
+Each copy holds the id of the key that sealed it, so you can change the key and still open the old
+copies. Put the new key in the keys of the run as `TFSTATE_SEAL_KEY_2027`, then add it to the
+`state` table as the current key:
+
+```toml
+[environments.production.steps.state]
+driver = "aws"
+bucket = "podcasts-tfstate"
+region = "eu-west-1"
+sealKeys = { k2027 = "TFSTATE_SEAL_KEY_2027" }
+sealCurrent = "k2027"
+```
+
+New copies then carry the id `k2027`, and `TFSTATE_SEAL_KEY` still opens the old ones. Keep the old
+key until the mirrors hold no copy that it sealed: an object store mirror keeps the newest 50
+copies of each root (`keep`).
+
+A plan copies the state of each root to each mirror that lacks it, and an apply copies the new
+state. A failed write to a mirror warns with `mirror <name> behind at serial <n>`, and the next plan
+catches up. Set `required = true` on a mirror to fail the run instead. When the primary holds no
+resources of a root and a mirror does, the plan stops with `deploy.state.empty-primary`. A changed
+key or bucket is the usual cause. `--allow-empty-state` passes the check for a deliberate new
+start.
+
+`lw deploy state status` compares the primary with each mirror and changes nothing. Each mirror row
+also shows when the store wrote its newest copy. `lw deploy state restore` pushes a mirror copy or a
+file to the primary, after a confirmation:
+
+```bash
+lw deploy state status production
+lw deploy state restore production --root production --from spaces-copy
+```
+
+```text
+production primary: ok, serial 42, lineage 0c7e2a9b-3f41-4d2e-9a55-6b1f0e8d7c21
+production spaces-copy: ok, serial 42, lineage 0c7e2a9b-3f41-4d2e-9a55-6b1f0e8d7c21, at 2026-12-15T09:12:44.000Z
+```
+
+The restore gives the state the next serial above the primary and every mirror, so each store
+keeps it as its newest version. It sends the state to `terraform state push` on standard input,
+and no temp file holds it. Without `--force`, it refuses a copy with another lineage, a lower
+serial than the primary, or the serial of the primary with other content.
+
+To move the state to another primary, add a mirror and run a plan. Then change the `state` table
+to the new primary and run `lw deploy state restore` from the mirror for each root. A root with
+`localState = true` moves with `restore --file <path>`. The README of the `deploy` module lists
+every setting, the status of each row and each `deploy.state` error code.
 
 ### Operator Keys {#operator-keys}
 
@@ -817,10 +972,12 @@ of git. Write the template, then fill `.env.ci` with the same keys:
 lw env template --write
 ```
 
-The command writes `.env.ci.example` from each key of scope `operator` or `both`. `DEPLOY_SSH_KEY`,
+The command writes `.env.ci.example` from each key of scope `operator`, `both` or `tool`. `DEPLOY_SSH_KEY`,
 `GHCR_USER`, `GHCR_TOKEN` and `TAILSCALE_AUTHKEY` are `operator` keys. The AWS keys are `both`,
-because the secret store of the release reads them too. A release env that holds an `operator`
-key fails with `deploy.env.operator`. A required `operator` key is not required in the release env
+because the secret store of the release reads them too. `TFSTATE_SEAL_KEY` is a `tool` key, so
+`.env.example` lists it as well. A release env that holds an `operator`
+key fails with `deploy.env.operator`, and one that holds a `tool` key fails with `deploy.env.tool`.
+A required `operator` or `tool` key is not required in the release env
 or on a node, so it never stops a rollout. [Environment](environment.md#key-scope) shows the
 `scope` field. The `migrate` step requires `DATABASE_URL`, an `app` key, so add it to `.env.ci` too.
 
@@ -903,15 +1060,94 @@ only the record on standard output.
 
 ### The Lock and the Run Log {#lock-and-log}
 
-An apply run takes the lock of its environment, the ref `refs/lw/deploy/production/lock` on
-origin. A second run of the same environment then stops with `deploy.run.locked`, which names the
-first run, its host and its start time. The lock goes away at the end of the run, also after a
-failed step. A run that was killed leaves its lock. `--break-lock` deletes a lock older than
-`deploy.lockTimeoutMs` (default 2 hours).
+An apply run keeps its lock, its records and the logs of its steps in the run store of the
+project. CI and every laptop of the project write to the same store. The default store is `git`:
+refs on origin, with no setup and no key. `deploy.runStore.default` picks another store:
 
-Each apply run appends its record to the ref `refs/lw/deploy/production/log` on origin. A laptop
-and every CI runner read the same log. So the deploy needs push rights on origin, and a token with
-read rights only stops the run with `deploy.run.origin` before step 1.
+| Store | Where | Use |
+|---|---|---|
+| `git` | Refs under `refs/lw/deploy/<environment>/` on origin | The default. The run pushes with the token that pushes the code. |
+| `s3` | Objects under `deploy-runs/<environment>/` in a bucket, through the [storage](../digging-deeper/file-storage.md) module | A project that keeps deploy data out of git. |
+| `local` | A folder under the git common folder of the checkout | A project with no remote. Only this machine sees the runs. |
+| `fake` | Memory | Tests. |
+
+The lock of `production` allows one run of the environment at a time. A second run stops with
+`deploy.run.locked`, which names the first run, its host and its start time. The lock goes away at
+the end of the run, also after a failed step. A run that was killed leaves its lock.
+`--break-lock` deletes a lock older than `deploy.lockTimeoutMs` (default 2 hours).
+
+The run writes its record to the store while it runs, not only at the end. The record starts with
+`result` `running` and every selected step `queued`. It changes when a step starts and ends, and
+every 30 seconds it gets a new `heartbeatAt`. At the end, it gets `ok` or `failed` and
+`finishedAt`, and the run appends it to the log of the environment. The lines that a step logs go
+to the store too, masked as on the screen, every 10 seconds and at the step end.
+
+A step never waits for a write to the store. A failed write prints
+`deploy: live record not written: <reason>` and the run goes on, so a store outage never stops a
+deploy halfway. The store must answer at the start: a store that the run cannot reach at the lock
+stops the run with `deploy.run.store` before step 1. So the `git` store needs push rights on
+origin, and a token with read rights only stops the run there.
+
+The store keeps the records and step logs of the newest 20 runs of each environment
+(`deploy.runStore.keepRuns`). The log keeps every final record, and a rollback reads it.
+
+To keep the runs in a bucket, set the store and give its keys:
+
+```ts
+deploy: {
+  runStore: {
+    default: 's3',
+    drivers: {
+      s3: {
+        bucket: process.env['S3_BUCKET'],
+        region: 'eu-central-1',
+        accessKeyId: process.env['S3_ACCESS_KEY_ID'],
+        secretAccessKey: process.env['S3_SECRET_ACCESS_KEY'],
+      },
+    },
+  },
+},
+```
+
+The project then needs `@launchwrighthq/storage`. The store reads the bucket and its keys from
+this config section. A section without `bucket`, or with one access key and not the other, stops an
+apply run before step 1 with `deploy.run.store`, which names the missing key. Without both access
+keys, the storage driver uses the AWS credential chain. Put the keys in `.env.ci` and send them to
+the repository secrets, as the keys of the steps. The bucket key needs put, get, list and delete on the `deploy-runs/` prefix.
+After the move, `lw deploy runs` shows only the runs in the bucket. The old runs stay on origin.
+
+### Watching a Run {#watching-a-run}
+
+`lw deploy runs` prints the runs of the store, newest first, with a verdict for each. It works on
+any machine with a checkout of the project, also while a run goes on elsewhere:
+
+```bash
+lw deploy runs
+```
+
+```text
+r-20261215-1012-a1b2 production   running migrate      ci           1a2b3c4 2026-12-15T10:12:03.000Z 2m14s
+r-20261214-1630-9f0e production   ok      -            laptop-1     0f9e8d7 2026-12-14T16:30:41.000Z 3m02s
+```
+
+| Verdict | When |
+|---|---|
+| `running` | The run has not ended, and its last heartbeat is at most 120 seconds old. The step column names the step that runs. |
+| `lost` | The run has not ended, and its last heartbeat is older than 120 seconds (`deploy.runStore.lostMs`). A killed run or a closed laptop gives this verdict. The line ends with `heartbeat <time>`. Its lock stays until `--break-lock`. |
+| `ok` | The run ended and every step passed. |
+| `failed` | The run ended on a failed step. The step column names it, and the line ends with its error. |
+
+One run, step by step, and the stored log of one step:
+
+```bash
+lw deploy runs production --run r-20261215-1012-a1b2
+lw deploy runs production --run r-20261215-1012-a1b2 --log migrate
+```
+
+`--limit 20` reads more runs of each environment, and `--json` prints the records with a `verdict`
+field. A stored step log keeps at most 1 MiB: past that, it keeps the first and the last 512 KiB,
+with a line that counts the bytes it cut. The `lw-deploy-status` skill reads `lw deploy runs --json`
+and shows a laptop deploy and a CI deploy the same way.
 
 ## Deploying From CI {#deploying-from-ci}
 
@@ -954,13 +1190,13 @@ branch. The job of `production` runs on a push to `main` or a manual dispatch th
       # upload deploy-record.json as the artifact deploy-record-production, kept 14 days
 ```
 
-A failed upload of the record does not fail the job (`continue-on-error`). The run log of the
-environment holds the record too.
+A failed upload of the record does not fail the job (`continue-on-error`). The run store holds
+the record too, with the id and the link of the CI run in its `ci` field.
 
 A job installs tailscale when its environment has a `network` step, and terraform when it has an
 `infra` step. The YAML holds no key list and no deploy step. A new step or a new key needs no change of the
 workflow. `lw ci workflows --check` exits 1 when the jobs differ from the environments file. The
-workflow has `contents: write`, so the run pushes its lock and log refs.
+workflow has `contents: write`, so the run pushes the refs of the `git` run store.
 
 ### The Repository Secrets {#repository-secrets}
 
@@ -1050,7 +1286,8 @@ lw deploy run production --rollback --to r-20260101-1200-0000
 
 The run reads the log of the environment. With no `--to`, it takes the newest `ok` apply run
 before the newest record that released something. A run that released nothing, such as a CI push
-that changed no image, changed no target, so it does not count. It runs only the `release` and `verify` steps, from the last target to
+that changed no image, changed no target, so it does not count. The run reads the log of the configured
+run store, so it finds only the runs of that store. It runs only the `release` and `verify` steps, from the last target to
 the first, and takes the lock. It never runs `migrate` or `infra`, because a down migration can
 drop data. The record names the run that it returned to.
 
@@ -1161,9 +1398,12 @@ the real API, with `pnpm lw-test --live contabo`. It reads the servers of the ac
 nothing.
 
 A run of an environment takes fakes too. `FakeRegistry` stands in for the registry of the `images`
-and `verify` steps, and `fake` steps replace the steps that reach a host. `runDeployStepContract`
+and `verify` steps, and `fake` steps replace the steps that reach a host. `memoryRunStore()` gives the
+`fake` run store, which keeps the lock, the records and the step logs in memory, and lists each
+live write in `writes` and `logWrites`. `runDeployStepContract`
 and `runTargetContract` check a step kind or a target driver of your own. [Write a Deploy
-Step](../operations/deploy-steps.md) shows both.
+Step](../operations/deploy-steps.md) shows both. A `state` table with `driver = "fake"` and a
+`dir`, and a mirror with `driver = "fake"`, runs the Terraform state flow with no store.
 
 The `images` step never decides a build from a path filter, so a folder that no image takes ships
 a stale image. The guards test `apps/api/tests/guards/image-coverage.test.mts` of `podcasts` checks
@@ -1195,4 +1435,5 @@ describe('checkImageCoverage', () => {
 - [Driver kind step](../reference/drivers/deploy-step.md): the deploy step contract.
 - [Write a Deploy Step](../operations/deploy-steps.md): a step kind of your own and its contract suite.
 - [Driver kind server](../reference/drivers/deploy-server.md): the server provider contract.
+- [Driver kind tfstate](../reference/drivers/deploy-tfstate.md): the Terraform state store contract.
 - [Module ci](../reference/modules/ci.md): the workflow stubs, `lw ci doctor` and `lw verify`.

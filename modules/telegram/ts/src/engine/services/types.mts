@@ -225,6 +225,12 @@ export function inputFile(bytes: Uint8Array, filename: string, contentType = 'ap
   return { kind: 'input-file', bytes, filename, contentType };
 }
 
+/**
+ * A new profile photo of a bot (Bot API `InputProfilePhoto`): a static JPG, or an animated MPEG4
+ * with the second of the frame that stands as the static photo. Telegram takes only a new upload.
+ */
+export type InputProfilePhoto = { type: 'static'; photo: InputFile } | { type: 'animated'; animation: InputFile; mainFrameTimestamp?: number };
+
 export function isInputFile(value: unknown): value is InputFile {
   return typeof value === 'object' && value !== null && (value as { kind?: unknown }).kind === 'input-file';
 }

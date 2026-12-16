@@ -41,8 +41,9 @@ describe('POST /v1/console/partner-bots/:id/create', () => {
     const body = await res.json();
     expect(body.link).toBe('https://t.me/newbot/brand_manager_bot/night_stories_bot?name=Night%20Stories');
     expect(body.review).toMatchObject({ bot: { state: 'approved' }, partner: { slug: 'acme' }, lease: { state: 'creating', creatingBy: String(OPERATOR_TG) } });
+    // The bot request kind keeps its request open until the lease activates.
     const queue = await (await op('/partner-requests?state=all')).json();
-    expect(queue.rows.map((r: { state: string }) => r.state)).toEqual(['approved']);
+    expect(queue.rows.map((r: { state: string; reviewedBy: string | null }) => [r.state, r.reviewedBy !== null])).toEqual([['pending', true]]);
   });
 
   it('refuses an operator who linked no Telegram account', async () => {

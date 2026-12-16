@@ -23,12 +23,7 @@
     "@launchwrighthq/http": "workspace:*",
     "@launchwrighthq/kernel": "workspace:*",
     "@launchwrighthq/rbac": "workspace:*",
-    "@types/d3-geo": "^3.1.1",
-    "@types/topojson-client": "^3.1.5",
-    "d3-geo": "^3.1.1",
-    "drizzle-orm": "^0.45.4",
-    "topojson-client": "^3.1.0",
-    "world-atlas": "^2.0.2"
+    "drizzle-orm": "^0.45.4"
   },
   "devDependencies": {
     "@launchwrighthq/audit": "workspace:*",

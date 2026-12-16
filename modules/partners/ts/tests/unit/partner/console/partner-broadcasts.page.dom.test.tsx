@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The Broadcasts page in jsdom: the requests of today against the cap, the logs with their figures,
-// the live count, the checks of the composer, Send for approval as a saved draft and a request, the
-// cap that stops it, and the switch that mounts the page.
+// the live count, the checks of the composer and its picture upload, Send for approval as a saved
+// draft and a request, the cap that stops it, and the switch that mounts the page.
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type Answers, cells, mountPartner } from '../../../support/console.tsx';
@@ -66,6 +66,25 @@ describe('Broadcasts page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send for approval' }));
     await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === `/broadcasts/${NEW.id}/request`)).toBe(true));
     expect(calls.find((c) => c.method === 'POST' && c.path === '/broadcasts')?.body).toEqual({ channel: 'telegram', criteria: {}, locale: 'en', title: 'Midnight Files is back', body: 'Season 2 of {show}' });
+  });
+
+  it('offers an upload of the picture only when the app keeps uploads', async () => {
+    mountPartner('/broadcasts', ALL_LEAVES, { ...ANSWERS, 'GET /broadcasts/options': { ...BROADCAST_OPTIONS, upload: false } }, ON);
+    const art = (await screen.findByLabelText('Art')) as HTMLSelectElement;
+    expect([...art.options].map((o) => o.textContent)).toEqual(['No art', 'A picture address', 'Show cover']);
+  });
+
+  it('refuses a picture over 5 MB before any upload and sends no draft without the picture', async () => {
+    const calls = mountPartner('/broadcasts', ALL_LEAVES, ANSWERS, ON);
+    fireEvent.change(await screen.findByLabelText('Art'), { target: { value: 'upload' } });
+    const big = new File([new Uint8Array(8)], 'cover.png', { type: 'image/png' });
+    Object.defineProperty(big, 'size', { value: 5 * 1024 * 1024 + 1 });
+    fireEvent.change(screen.getByLabelText('Picture'), { target: { files: [big] } });
+    expect(await screen.findByText('The picture is larger than 5 MB.')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Body'), { target: { value: 'Season 2 tonight' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send for approval' }));
+    expect(await screen.findByText('Upload the picture first.')).toBeTruthy();
+    expect(calls.some((c) => c.path === '/broadcasts/art' || (c.method === 'POST' && c.path === '/broadcasts'))).toBe(false);
   });
 
   it('keeps Send for approval off once the daily cap is reached', async () => {

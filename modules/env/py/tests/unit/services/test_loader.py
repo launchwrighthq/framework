@@ -251,6 +251,46 @@ def test_refuses_an_undeclared_key_outside_the_slice(root: Path) -> None:
     assert caught.value.context == {"setting": "queue.secret", "key": "UNDECLARED_SECRET"}
 
 
+TOOL_KEY = """[keys.ASSETS_TOKEN]
+type = "string"
+secret = true
+block = "Assets"
+scope = "tool"
+apps = ["reports"]
+summary = "Token of the asset store"
+"""
+
+TOOL_SECTIONS = {"queue": {"token": EnvRef("ASSETS_TOKEN"), "default": "postgres"}}
+
+
+def test_keeps_a_tool_key_out_of_the_values_and_the_sections(root: Path) -> None:
+    (root / "env.toml").write_text(DB_KEYS + PROJECT_KEYS + TOOL_KEY, encoding="utf-8")
+    loaded = load_settings(
+        "reports.worker",
+        sections=TOOL_SECTIONS,
+        root=root,
+        environ={"ASSETS_TOKEN": "t"},
+        module_files=module_files(root),
+    )
+    assert "ASSETS_TOKEN" not in loaded.values
+    assert dict(loaded.settings)["queue"] == {"default": "postgres"}
+
+
+def test_refuses_a_required_tool_key_in_a_section(root: Path) -> None:
+    required = TOOL_KEY.replace("secret = true\n", "secret = true\nrequired = true\n")
+    (root / "env.toml").write_text(DB_KEYS + PROJECT_KEYS + required, encoding="utf-8")
+    with pytest.raises(LaunchwrightError) as caught:
+        load_settings(
+            "reports.worker",
+            sections=TOOL_SECTIONS,
+            root=root,
+            environ={"ASSETS_TOKEN": "t"},
+            module_files=module_files(root),
+        )
+    assert caught.value.code == "env.settings.not_in_slice"
+    assert caught.value.context == {"setting": "queue.token", "key": "ASSETS_TOKEN"}
+
+
 def test_names_a_required_key_without_a_value_and_no_value(root: Path) -> None:
     (root / ".env.local").write_text("LOGIN_PEPPER=pepper-test\n", encoding="utf-8")
     (root / "env.toml").write_text(DB_KEYS + AUTH_KEYS, encoding="utf-8")

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { runContract } from '@launchwrighthq/kernel/testing';
 import { S3StorageDriver } from '../../src/drivers/storage/s3.mts';
 import { BunnyStorageDriver, LocalStorageDriver } from '../../src/index.mts';
-import { FakeStorageDriver, storageContract } from '../../src/testing/index.mts';
+import { FakeStorageDriver, storageConditionalPutContract, storageContract } from '../../src/testing/index.mts';
 import { emulateBunny, emulateS3 } from '../support/emulators.mts';
 
 const CREDENTIALS = { accessKeyId: 'AKIDEXAMPLE', secretAccessKey: 'wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY' };
@@ -30,6 +30,22 @@ runContract(storageContract, () => {
 });
 
 runContract(storageContract, () => {
+  const bunny = emulateBunny({ zone: 'lw-test', accessKey: 'zone-password' });
+  return new BunnyStorageDriver({ zone: 'lw-test', accessKey: 'zone-password' }, { fetch: bunny.fetch });
+});
+
+const S3 = { bucket: 'runs', region: 'eu-central-1', ...CREDENTIALS };
+
+runContract(storageConditionalPutContract, () => new FakeStorageDriver());
+
+runContract(storageConditionalPutContract, () => new LocalStorageDriver({ root: mkdtempSync(join(tmpdir(), 'lw-storage-')) }));
+
+runContract(storageConditionalPutContract, () => {
+  emulateS3();
+  return new S3StorageDriver(S3);
+});
+
+runContract(storageConditionalPutContract, () => {
   const bunny = emulateBunny({ zone: 'lw-test', accessKey: 'zone-password' });
   return new BunnyStorageDriver({ zone: 'lw-test', accessKey: 'zone-password' }, { fetch: bunny.fetch });
 });

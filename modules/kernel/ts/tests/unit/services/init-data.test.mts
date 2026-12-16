@@ -1,6 +1,6 @@
-import { createHmac } from 'node:crypto';
+import { createHmac, generateKeyPairSync, sign as signEd25519 } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { initDataCheckString, verifyInitData } from '../../../src/services/crypto.mts';
+import { initDataCheckString, TELEGRAM_INIT_DATA_KEYS, verifyInitData, verifyInitDataSignature } from '../../../src/services/crypto.mts';
 
 const BOT_TOKEN = '123456:test-token-not-real-aaaaaaaaaaaa';
 const AUTH_DATE = 1_700_000_000;
@@ -57,5 +57,55 @@ describe('verifyInitData', () => {
 describe('initDataCheckString', () => {
   it('sorts the fields and leaves out the skipped keys', () => {
     expect(initDataCheckString(new URLSearchParams('b=2&hash=h&a=1&signature=s'), ['hash', 'signature'])).toBe('a=1\nb=2');
+  });
+});
+
+describe('verifyInitDataSignature', () => {
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+  const publicHex = (publicKey.export({ format: 'der', type: 'spki' }) as Buffer).subarray(-32).toString('hex');
+  const BOT_ID = 777000;
+  const fields = { auth_date: String(AUTH_DATE), user: USER, start_param: 'ref-7' };
+
+  /** Signs fields the way Telegram does for third-party use, computed here with node:crypto. */
+  function signed(botId: number): string {
+    const check = Object.entries(fields)
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([k, v]) => `${k}=${v}`)
+      .join('\n');
+    const signature = signEd25519(null, Buffer.from(`${botId}:WebAppData\n${check}`), privateKey).toString('base64url');
+    return new URLSearchParams({ ...fields, signature, hash: 'f'.repeat(64) }).toString();
+  }
+
+  it('returns auth_date and the fields of a launch signed for the bot id', () => {
+    expect(verifyInitDataSignature(signed(BOT_ID), BOT_ID, { nowMs: NOW_MS, publicKey: publicHex })).toEqual({ authDate: AUTH_DATE, fields });
+  });
+
+  it('throws signature for another bot id, another key or a changed field', () => {
+    const raw = signed(BOT_ID);
+    const refused = expect.objectContaining({ code: 'kernel.initdata.signature' });
+    expect(() => verifyInitDataSignature(raw, BOT_ID + 1, { nowMs: NOW_MS, publicKey: publicHex })).toThrowError(refused);
+    expect(() => verifyInitDataSignature(raw, BOT_ID, { nowMs: NOW_MS })).toThrowError(refused);
+    expect(() => verifyInitDataSignature(raw, BOT_ID, { nowMs: NOW_MS, publicKey: 'test' })).toThrowError(refused);
+    expect(() => verifyInitDataSignature(raw.replace('ref-7', 'ref-8'), BOT_ID, { nowMs: NOW_MS, publicKey: publicHex })).toThrowError(refused);
+  });
+
+  it('checks auth_date after the signature', () => {
+    const raw = signed(BOT_ID);
+    expect(() => verifyInitDataSignature(raw, BOT_ID, { nowMs: NOW_MS, maxAgeSec: 59, publicKey: publicHex })).toThrowError(
+      expect.objectContaining({ code: 'kernel.initdata.expired' }),
+    );
+    expect(() => verifyInitDataSignature(raw, BOT_ID, { nowMs: (AUTH_DATE - 61) * 1000, publicKey: publicHex })).toThrowError(
+      expect.objectContaining({ code: 'kernel.initdata.future' }),
+    );
+  });
+
+  it('throws malformed without a signature and refuses a key that is not 32 bytes', () => {
+    expect(() => verifyInitDataSignature(valid(), BOT_ID, { nowMs: NOW_MS, publicKey: publicHex })).toThrowError(
+      expect.objectContaining({ code: 'kernel.initdata.malformed' }),
+    );
+    expect(() => verifyInitDataSignature(signed(BOT_ID), BOT_ID, { nowMs: NOW_MS, publicKey: 'abc' })).toThrowError(
+      expect.objectContaining({ context: { reason: 'key' } }),
+    );
+    expect(TELEGRAM_INIT_DATA_KEYS.production).toMatch(/^[0-9a-f]{64}$/);
   });
 });

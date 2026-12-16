@@ -64,7 +64,7 @@ export interface BuildView {
   variants: BuildVariant[];
   visibility: string | null;
   runs: BuildRunView[];
-  files: Array<{ moment: string; role: string; locale: string; key: string; contentType: string }>;
+  files: Array<{ id: string; moment: string; role: string; locale: string; key: string; contentType: string }>;
   runsUsed: number;
   runsCap: number;
   gaps: string[];

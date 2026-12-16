@@ -17,6 +17,7 @@ import { PROJECT_MARKER, findProjectRoot, notFoundMessage } from '../project.mts
 import { CliError, type CliContext, type CommandSpec, defaultRequires, modulePackage } from '../registry.mts';
 import {
   addDependencies,
+  addGitignoreLines,
   addPythonRequirements,
   appResolveOptions,
   clientKind,
@@ -24,6 +25,7 @@ import {
   hasRuntimePackage,
   installPackages,
   mergedEnvToml,
+  moduleGitignore,
   npmPackages,
   packageRange,
   pythonModules,
@@ -257,6 +259,7 @@ export function newCommand(ctx: ProjectCommandContext): CommandSpec {
       const modules = resolveModules(catalogue, picked.modules);
       checkDrivers(catalogue, modules, picked.drivers);
       const imports = modules.flatMap((m) => stubImports(catalogue, m));
+      const ignored = modules.flatMap((m) => moduleGitignore(catalogue, m));
       const target = resolve(ctx.cwd, typeof opts.dir === 'string' ? opts.dir : name);
       if ((await isFile(target)) || ((await isDir(target)) && (await readdir(target)).length > 0)) {
         throw new CliError(`${target} exists and is not empty; pick another --dir`);
@@ -270,6 +273,7 @@ export function newCommand(ctx: ProjectCommandContext): CommandSpec {
         const stubs = catalogue.modules.get(m)?.stubsDir;
         if (stubs) report(io, m, await copyTree(stubs, target, values, await clientKind(target)));
       }
+      await addGitignoreLines(target, ignored);
       await keepFolder(target, NODE_MODULES_DIR);
       await keepFolder(target, KIND_CONTRACTS_DIR);
       const pythonApp = needsPythonApp(catalogue, modules) && !(await isDir(join(target, AI_APP)));
@@ -425,6 +429,7 @@ export function addCommand(ctx: ProjectCommandContext): CommandSpec {
           report(io, m, states);
         }
       }
+      for (const line of await addGitignoreLines(root, fresh.flatMap((m) => moduleGitignore(catalogue, m)))) io.out(`added    ${line} to .gitignore`);
       if (fresh.some((m) => catalogue.modules.get(m)?.envToml)) {
         await writeFile(join(root, 'env.toml'), await mergedEnvToml(catalogue, fresh, join(root, 'env.toml')));
         io.out('updated  env.toml');

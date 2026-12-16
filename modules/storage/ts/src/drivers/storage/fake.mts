@@ -1,6 +1,6 @@
 import type { Readable } from 'node:stream';
 import { BaseDriver, systemClock } from '@launchwrighthq/kernel';
-import { notFound, toBytes, toReadable } from '../../services/body.mts';
+import { alreadyExists, notFound, toBytes, toReadable } from '../../services/body.mts';
 import { assertExpiresIn, assertKey, assertPrefix } from '../../services/keys.mts';
 import {
   STORAGE_SPEC_VERSION,
@@ -28,14 +28,16 @@ export class FakeStorageDriver extends BaseDriver implements StorageDriver {
   private readonly clock: () => Date;
 
   constructor(_cfg: Record<string, unknown> = {}, deps: { clock?: () => Date } = {}) {
-    super('fake', STORAGE_SPEC_VERSION, ['presign', 'multipart', 'copyServerSide']);
+    super('fake', STORAGE_SPEC_VERSION, ['presign', 'multipart', 'copyServerSide', 'conditionalPut']);
     this.clock = deps.clock ?? (() => systemClock.date());
   }
 
   async put(key: string, body: StorageBody, opts: PutOptions = {}): Promise<void> {
     assertKey(key);
+    const bytes = await toBytes(body);
+    if (opts.ifAbsent === true && this.objects.has(key)) throw alreadyExists(key, this.name);
     this.objects.set(key, {
-      bytes: await toBytes(body),
+      bytes,
       ...(opts.contentType !== undefined ? { contentType: opts.contentType } : {}),
       ...(opts.metadata !== undefined ? { metadata: { ...opts.metadata } } : {}),
       lastModified: this.clock(),

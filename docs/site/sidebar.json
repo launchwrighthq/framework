@@ -53,6 +53,7 @@
       { "text": "Scheduling", "link": "/digging-deeper/scheduling" },
       { "text": "Cache", "link": "/digging-deeper/cache" },
       { "text": "File Storage", "link": "/digging-deeper/file-storage" },
+      { "text": "Project Assets", "link": "/digging-deeper/assets" },
       { "text": "Mail", "link": "/digging-deeper/mail" },
       { "text": "Notifications", "link": "/digging-deeper/notifications" },
       { "text": "Broadcasts", "link": "/digging-deeper/broadcasts" },
