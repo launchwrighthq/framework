@@ -1,0 +1,16 @@
+{
+  "name": "acme-console",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@launchwrighthq/console": "*",
+    "@launchwrighthq/http": "*",
+    "@launchwrighthq/theme-default": "*",
+    "react": "*",
+    "react-dom": "*"
+  },
+  "devDependencies": {
+    "@launchwrighthq/build": "*",
+    "vite": "*"
+  }
+}

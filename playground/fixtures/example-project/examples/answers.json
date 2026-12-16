@@ -1,0 +1,4 @@
+{
+  "session": { "userId": "demo" },
+  "notes": { "items": [{ "id": "n1", "title": "First example note" }], "total": 1 }
+}
