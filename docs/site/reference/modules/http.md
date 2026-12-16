@@ -107,6 +107,7 @@ Route groups, middleware, the Hono app with a request scope, runtime entries, sa
 - [Directory Structure](/getting-started/directory-structure)
 - [Environment](/getting-started/environment)
 - [Errors](/basics/errors)
+- [Example Apps](/clients-ui/examples)
 - [Guards](/basics/guards)
 - [Installation](/getting-started/installation)
 - [Kernel and Container](/architecture/kernel-container)

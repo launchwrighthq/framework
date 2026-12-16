@@ -8,8 +8,8 @@ Each example is a static build of a playground app on recorded API answers. It r
 You can create, change and delete records. A change stays until you reload the page.
 
 <div class="lw-example-cards">
-<a class="lw-example-card" href="/framework/examples/admin/" target="_self"><strong>Admin example</strong><span>Admin kit (React)</span><span>Desktop browser</span></a>
-<a class="lw-example-card" href="/framework/examples/client/" target="_self"><strong>Client example</strong><span>Client kit (Solid)</span><span>Phone frame: Web, Telegram Mini App, PWA</span></a>
+<a class="lw-example-card" href="/framework/examples/admin/" target="_self"><img src="/examples/admin.png" alt="Admin example" loading="lazy"><strong>Admin example</strong><span>Admin kit (React)</span><span>Desktop browser</span></a>
+<a class="lw-example-card" href="/framework/examples/client/" target="_self"><img src="/examples/client.png" alt="Client example" loading="lazy"><strong>Client example</strong><span>Client kit (Solid)</span><span>Phone frame: Web, Telegram Mini App, PWA</span></a>
 </div>
 
 The example registry is config `build.examples` of the playground. `pnpm lw-docs gen` writes this page from it.

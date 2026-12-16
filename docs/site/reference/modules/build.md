@@ -2,7 +2,7 @@
 
 # Module build {#build}
 
-Vite presets per app type, generated SSR entries, lw build, the dev SSR server, HTML minifier, document budgets, browser floor and hidden source maps
+Vite presets per app type, generated SSR entries, lw build, the dev SSR server, HTML minifier, document budgets, browser floor, hidden source maps and the example pipeline (lw example)
 
 - Languages: `ts`
 - Required modules: `kernel`
@@ -34,6 +34,15 @@ Vite presets per app type, generated SSR entries, lw build, the dev SSR server, 
 | `resolveBuildStamp(root, command, vars?)`, `stampDefines(stamp)` | The stamp of a build and its `define` entries. |
 | `partytownLib(outDir?)` | Copies the Partytown 1.0.6 library to `<outDir>/~partytown/` after a browser build. See below. |
 | `partytownTargets(sections)`, `PARTYTOWN_DIR` | The build targets (`web`, `mini`) whose GA4 surface uses the worker loader, from the raw config sections. The folder name `~partytown`. |
+| `exampleEntries(sections)`, `exampleEntry(sections, name)` | The entries of the example registry `build.examples`, each with its name and its fixture folder. |
+| `ExampleAdapter`, `registerExampleAdapter(adapter)`, `exampleAdapter(kind)`, `loadExampleAdapter(root, entry)` | The build adapter of an example kind, and its lookup. See below. |
+| `recordExample(opts)`, `startExampleServer(opts)` | The recorder of `lw example record`, with the server and the browser as options. It gives the fixture files and the PNG of the first route. |
+| `launchChromium(root, { executablePath? })` | The recorder browser: headless Chromium of the `@playwright/test` that `root` resolves. `executablePath` runs another Chromium binary. |
+| `exampleCommand` | The `lw example` command spec. `exampleCommand.run(args, { cwd, out, err, config, parts })` runs it in process; `parts` replaces the launcher, the server or the clock. |
+| `fixtureFiles(captures, opts)`, `writeFixtures(dir, files)`, `diffFixtures(dir, files)` | The fixture files of the recorded API answers, their write, and the call changes of `--check`. |
+| `callKey(method, path, query)`, `shapeOf(value)`, `renderShape(shape)`, `callShapes(fixtures)`, `shapeChanges(committed, recorded)` | The comparison of `--check`: the calls with each date and UUID masked, and the JSON shape of each answer. |
+| `shiftDates(values, now)`, `newestDate(values, notAfter?)` | Move every ISO date-time by one offset, so the newest date that is not after `now` is `now`. |
+| `buildExample(opts)` | `lw example build` of one example. |
 | Module | Exports |
 |---|---|
 | `virtual:lw-client-pages` | `pages`: one lazy `import()` per `<pagesDir>/**/*.page.tsx` (default `src/pages`), by page name. The name is the path below the page folder with no suffix, such as `auth/sign-in`. `pageFiles`: the file of each page relative to the app folder, the key of the Vite manifest. |
@@ -76,13 +85,30 @@ Vite presets per app type, generated SSR entries, lw build, the dev SSR server, 
 | `budget.maxStylesheets` | `integer` | `2` | The most stylesheets of one page document. `lw build` reads it. |
 | `budget.payloadKb` | `number` | `64` | The cap on the payload JSON of one page render, in KiB. The page renderer reads it. |
 | `budget.scriptKbBrotli` | `number` | `375` | The cap on the brotli bytes of the entry scripts and module preloads of one page document, in KiB. `lw build` reads it. |
+| `build.examples.<name>.apiPattern` |  |  | The regex source of the API paths that the recorder keeps. |
+| `build.examples.<name>.app` |  |  | The title, the adapter kind (`console` or `client`), the app folder relative to the project root, the kit (`react` or `solid`) and the frame (`desktop` or `phone`). |
+| `build.examples.<name>.base` |  |  | The URL base path of the build. It starts and ends with `/`. |
+| `build.examples.<name>.fixtures` |  |  | The fixture folder, relative to the project root. |
+| `build.examples.<name>.frame` |  |  | The title, the adapter kind (`console` or `client`), the app folder relative to the project root, the kit (`react` or `solid`) and the frame (`desktop` or `phone`). |
+| `build.examples.<name>.kind` |  |  | The title, the adapter kind (`console` or `client`), the app folder relative to the project root, the kit (`react` or `solid`) and the frame (`desktop` or `phone`). |
+| `build.examples.<name>.kit` |  |  | The title, the adapter kind (`console` or `client`), the app folder relative to the project root, the kit (`react` or `solid`) and the frame (`desktop` or `phone`). |
+| `build.examples.<name>.platforms` |  |  | The client platforms that the example page offers: `web`, `telegram`, `pwa`. |
+| `build.examples.<name>.routes` |  |  | The routes that the recorder visits after the routes of the adapter. |
+| `build.examples.<name>.server` |  |  | `{ command, readyPath }`: the server that `lw example record` starts with env `PORT`. |
+| `build.examples.<name>.signIn` |  |  | A path that the recorder opens first to get a session. |
+| `build.examples.<name>.title` |  |  | The title, the adapter kind (`console` or `client`), the app folder relative to the project root, the kit (`react` or `solid`) and the frame (`desktop` or `phone`). |
+| `examples.<name>` | `object` | `{}` | One example of the registry, by its name: a lowercase letter, then lowercase letters, digits and `-`. `lw example record <name>` and `lw example build <name>` read it. |
 
 ## Commands {#commands}
 
 - `lw build`
+- `lw example build`
+- `lw example list`
+- `lw example record`
 
 ## Guides {#guides}
 
 - [Builds](/clients-ui/builds)
+- [Example Apps](/clients-ui/examples)
 - [Pages and Loaders](/basics/pages-loaders)
 - [The lw CLI](/getting-started/lw-cli)

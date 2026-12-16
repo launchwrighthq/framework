@@ -87,6 +87,9 @@ The commands of the `lw` CLI, grouped by module.
 | Command | Summary |
 |---|---|
 | `lw build` | module build: lw build |
+| `lw example build` | module build: lw example record\|build\|list |
+| `lw example list` | module build: lw example record\|build\|list |
+| `lw example record` | module build: lw example record\|build\|list |
 
 ## ci {#ci}
 
@@ -257,17 +260,18 @@ The commands of the `lw` CLI, grouped by module.
 
 | Command | Summary |
 |---|---|
-| `lw lab check` | module lab: lw lab open\|list\|new\|check\|run\|stop\|shot\|pick\|ship\|drop\|unblind |
-| `lw lab drop` | module lab: lw lab open\|list\|new\|check\|run\|stop\|shot\|pick\|ship\|drop\|unblind |
-| `lw lab list` | module lab: lw lab open\|list\|new\|check\|run\|stop\|shot\|pick\|ship\|drop\|unblind |
-| `lw lab new` | module lab: lw lab open\|list\|new\|check\|run\|stop\|shot\|pick\|ship\|drop\|unblind |
-| `lw lab open` | module lab: lw lab open\|list\|new\|check\|run\|stop\|shot\|pick\|ship\|drop\|unblind |
-| `lw lab pick` | module lab: lw lab open\|list\|new\|check\|run\|stop\|shot\|pick\|ship\|drop\|unblind |
-| `lw lab run` | module lab: lw lab open\|list\|new\|check\|run\|stop\|shot\|pick\|ship\|drop\|unblind |
-| `lw lab ship` | module lab: lw lab open\|list\|new\|check\|run\|stop\|shot\|pick\|ship\|drop\|unblind |
-| `lw lab shot` | module lab: lw lab open\|list\|new\|check\|run\|stop\|shot\|pick\|ship\|drop\|unblind |
-| `lw lab stop` | module lab: lw lab open\|list\|new\|check\|run\|stop\|shot\|pick\|ship\|drop\|unblind |
-| `lw lab unblind` | module lab: lw lab open\|list\|new\|check\|run\|stop\|shot\|pick\|ship\|drop\|unblind |
+| `lw lab check` | module lab: lw lab open\|list\|new\|check\|run\|stop\|shot\|pick\|ship\|drop\|unblind\|kit build |
+| `lw lab drop` | module lab: lw lab open\|list\|new\|check\|run\|stop\|shot\|pick\|ship\|drop\|unblind\|kit build |
+| `lw lab kit build` | module lab: lw lab open\|list\|new\|check\|run\|stop\|shot\|pick\|ship\|drop\|unblind\|kit build |
+| `lw lab list` | module lab: lw lab open\|list\|new\|check\|run\|stop\|shot\|pick\|ship\|drop\|unblind\|kit build |
+| `lw lab new` | module lab: lw lab open\|list\|new\|check\|run\|stop\|shot\|pick\|ship\|drop\|unblind\|kit build |
+| `lw lab open` | module lab: lw lab open\|list\|new\|check\|run\|stop\|shot\|pick\|ship\|drop\|unblind\|kit build |
+| `lw lab pick` | module lab: lw lab open\|list\|new\|check\|run\|stop\|shot\|pick\|ship\|drop\|unblind\|kit build |
+| `lw lab run` | module lab: lw lab open\|list\|new\|check\|run\|stop\|shot\|pick\|ship\|drop\|unblind\|kit build |
+| `lw lab ship` | module lab: lw lab open\|list\|new\|check\|run\|stop\|shot\|pick\|ship\|drop\|unblind\|kit build |
+| `lw lab shot` | module lab: lw lab open\|list\|new\|check\|run\|stop\|shot\|pick\|ship\|drop\|unblind\|kit build |
+| `lw lab stop` | module lab: lw lab open\|list\|new\|check\|run\|stop\|shot\|pick\|ship\|drop\|unblind\|kit build |
+| `lw lab unblind` | module lab: lw lab open\|list\|new\|check\|run\|stop\|shot\|pick\|ship\|drop\|unblind\|kit build |
 
 ## llm {#llm}
 

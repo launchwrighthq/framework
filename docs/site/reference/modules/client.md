@@ -33,5 +33,6 @@ UI-free client core, Platform seam, Solid and React SSR adapters, Telegram Mini 
 ## Guides {#guides}
 
 - [Client Apps](/clients-ui/client-apps)
+- [Example Apps](/clients-ui/examples)
 - [Pages and Loaders](/basics/pages-loaders)
 - [Versioning and Releases](/operations/versioning)

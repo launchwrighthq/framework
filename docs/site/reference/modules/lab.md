@@ -33,6 +33,7 @@ Offline experiments in lab/: one Lab app with ui, data, model and review views, 
 
 - `lw lab check`
 - `lw lab drop`
+- `lw lab kit build`
 - `lw lab list`
 - `lw lab new`
 - `lw lab open`
