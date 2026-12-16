@@ -5,7 +5,7 @@
 Deploy targets (compose over SSH, AWS, DigitalOcean droplets and App Platform), server providers, a rollout with a digest check and a health gate, tenant folders and an autoscaler with a spend cap
 
 - Languages: `ts`
-- Required modules: `kernel`, `secrets`, `env`
+- Required modules: `kernel`, `secrets`, `env`, `storage`
 - Optional peers: none
 
 ## Packages {#packages}
@@ -30,8 +30,9 @@ Deploy targets (compose over SSH, AWS, DigitalOcean droplets and App Platform), 
 | Tenant folders | `listTenants`, `activeTenants`, `setTenantActive` |
 | Autoscaler | `Autoscaler`, `LoadSignal` |
 | Terraform | `TerraformRunner`, `CliTerraformRunner`, `refuseLocalState` |
+| Terraform state | `TfStateDriver` (kind `tfstate`, spec version `1`), the drivers `AwsStateDriver`, `S3StateDriver`, `DigitaloceanStateDriver`, `HcpStateDriver`, `LocalStateDriver`, `FakeStateDriver`, `stateConfig`, `stateDriverFor`, `stateKey`, `OVERRIDE_FILE`, the mirrors `StateMirror`, `ObjectStateMirror`, `HcpStateMirror`, `mirrorFor`, `syncMirrors`, `checkEmptyPrimary`, `StateRun`, and `stateStatus` with `restoreState`. See "Terraform state" |
 | SSH | `SshClient`, `Ssh2Client` (on `ssh2`) |
-| Command | `deployCommand`: `lw deploy run <environment>`, `lw deploy plan\|apply\|status\|rollback [target]`, `lw deploy tenant`, `lw deploy node prepare` |
+| Command | `deployCommand`: `lw deploy run <environment>`, `lw deploy plan\|apply\|status\|rollback [target]`, `lw deploy tenant`, `lw deploy node prepare`, `lw deploy state status\|restore` |
 | Testing | `@launchwrighthq/deploy/testing`: `runDeployStepContract`, `runTargetContract`, `stepContext`, `targetContract`, `serverContract`, `FakeSshClient`, `FakeDockerHost`, `fakeNodes`, `FakeTerraform`, `FixedLoadSignal`, `FakeRegistry`, `FakeDocker`, `FakeProcesses`, `FakeTailnet`, `FakeMigrations` |
 
 ## Config keys {#config-keys}
@@ -79,6 +80,7 @@ Deploy targets (compose over SSH, AWS, DigitalOcean droplets and App Platform), 
 | `GHCR_USER` | string | no | no | none | GitHub user of the ghcr registry login of the images step |
 | `HETZNER_API_TOKEN` | string | no | yes | api, status | Hetzner Cloud API token (deploy server and ops drivers) |
 | `TAILSCALE_AUTHKEY` | string | no | yes | none | Tailscale auth key that the network step joins the tailnet with |
+| `TFSTATE_SEAL_KEY` | string | no | yes | none | 32-byte key in base64 that seals each Terraform state copy of a state mirror; keep one copy offline |
 
 ## Commands {#commands}
 
@@ -90,6 +92,7 @@ Deploy targets (compose over SSH, AWS, DigitalOcean droplets and App Platform), 
 - `lw deploy rollback`
 - `lw deploy run`
 - `lw deploy services`
+- `lw deploy state`
 - `lw deploy static`
 - `lw deploy status`
 - `lw deploy tenant`
@@ -99,6 +102,7 @@ Deploy targets (compose over SSH, AWS, DigitalOcean droplets and App Platform), 
 - [`server`](/reference/drivers/deploy-server): Rents and lists servers at one provider.
 - [`step`](/reference/drivers/deploy-step): One step kind of a deploy pipeline.
 - [`target`](/reference/drivers/deploy-target): A deploy target.
+- [`tfstate`](/reference/drivers/deploy-tfstate): Where the state of a root lives: the primary store, which holds the lock and takes every write.
 
 ## Guides {#guides}
 

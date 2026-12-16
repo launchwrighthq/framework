@@ -14,8 +14,8 @@ sources:
   - modules/deploy/ts/src/testing/target-contract-suite.mts
   - modules/deploy/fixtures/contract/step.cases.json
 synced:
-  commit: 61bd0f7ec
-  hash: sha256:c8178d90214b05cf3361bea52a364c2bbd72baa4bd14ec573733038ba080c071
+  commit: 454169e0a
+  hash: sha256:14a4386ce995bc9b5456004337169e2b7f7cbca95efe9db6aaf5bf787e2e98c8
 ---
 
 # Write a Deploy Step
@@ -75,6 +75,8 @@ The run gives each step one `RunContext`:
 | `targets` | The targets of the step, in release order: the `targets` of its entry, else every target of the environment. A rollback run gives them last first. |
 | `earlier` | The steps that ran before this one, each with its name, kind, state and outputs. A step that a plan run did not apply also names its `pending` outputs. A step with secret outputs names their keys in `secretOutputs`. |
 | `rollback` | The run and the release ids that a rollback run returns to. Set in a rollback run only. |
+| `run` | The run id. A Terraform state mirror records it with each copy. |
+| `allowEmptyState` | True with `--allow-empty-state`: a plan passes the empty-primary guard of a Terraform state. |
 | `log(line)` | Prints one line of step output. The run masks every operator value in it. |
 | `addSecrets(values)` | Adds secret values to the mask of the run. Each later log line, step summary, error text and the run record show `***` for them. Optional. |
 
@@ -226,8 +228,11 @@ A later step reads the outputs with `outputsOf(ctx, 'media-bucket')`.
 A target with a driver of your own deploys through the `release` step too.
 `TargetManager.extend(driver, factory)` adds the driver, through `app.get(DEPLOY_TARGETS)` in the
 same provider. `deploy/targets.toml` then names it in `driver`. A `DeployTarget` has
-`plan(release)`, `apply(plan, hooks)`, `status()` and `rollback(to)`. The run checks no key of a
-project target driver before step 1. The optional method `releaseEnvValues(keys)` reads keys from
+`plan(release, opts)`, `apply(plan, hooks)`, `status()` and `rollback(to, hooks, opts)`. `opts`
+holds `env`, the key set of the run, and a plan also gets `allowEmptyState`. A target that keeps
+no Terraform state ignores both. A target that does gives the state mirrors that its apply left
+behind in `mirrorsBehind` of the result, and the `release` step records them. The run checks no
+key of a project target driver before step 1. The optional method `releaseEnvValues(keys)` reads keys from
 the env of the release that runs on a node, or gives null when no node runs one. The release plan
 reads a key of `[secrets] computed` through it when no compute step of the run gives the key.
 

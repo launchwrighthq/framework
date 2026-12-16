@@ -21,7 +21,8 @@ lw deploy rollback aws --to v41
    - No `state.driver`: the S3 backend with `state.bucket`, the key
      `<target>/<mode>/terraform.tfstate` (or `state.key`), the DynamoDB lock table
      `<project>-tflock` (or `state.lockTable`), encryption on. Without `state.bucket` the target
-     refuses to plan. Every old config has this shape, and it keeps its store.
+     refuses to plan. Every old config has this shape, and it keeps its store. A key of a state
+     driver here, such as `lock`, fails with `deploy.state.config`: set `state.driver` first.
    - `state.driver` set (`aws`, `s3`, `digitalocean`, `hcp` or `local`): the target writes the
      block of that driver into the work folder as `lw_state_override.tf.json`. The default key is
      `<project>/<target>/<mode>.tfstate`. The `aws` driver locks with a lock file in the bucket
@@ -29,7 +30,11 @@ lw deploy rollback aws --to v41
      `lock = "dynamodb"` and `lockTable`. The `digitalocean` driver has no lock: run one deploy at
      a time.
    - `state.mirrors`: after `init` the plan copies the state to each mirror, and after `apply`
-     the new state. An object store mirror seals each copy with `TFSTATE_SEAL_KEY`.
+     the new state. An object store mirror seals each copy with `TFSTATE_SEAL_KEY`, or with the
+     key that `sealCurrent` names in the key ring of `sealKeys`.
+   - The store keys and the seal key come from the run key set: `.env.ci` or the file of
+     `--env-file`, then `LW_CI_SECRETS`, then the shell. `plan`, `apply` and `rollback` name a
+     target, so no `<KEY>_<ENVIRONMENT>` key replaces a base key there.
 4. `terraform plan` with `app_name`, `aws_region`, the image pinned as `repo@digest`, and the
    release env as `app_secrets`. Variables reach Terraform through a mode 0600 var file in a
    temp folder, never the command line. The plan file holds those values, so the target reads
@@ -65,8 +70,10 @@ lw deploy state restore <target> --root <mode> --from <mirror> [--serial <n>] [-
 lw deploy state restore <target> --root <mode> --file <path>
 ```
 
-`status` compares the primary with each mirror and changes nothing. `restore` pushes a mirror
-copy or a file to the primary with `terraform state push`, after a confirmation. To move the
+`status` compares the primary with each mirror, prints the time of each mirror's newest copy and
+changes nothing. `restore` pushes a mirror copy or a file to the primary with
+`terraform state push -`, after a confirmation. The restored state gets the next serial above the
+primary and every mirror, so each store sees it as the newest version. To move the
 state to another store: add a mirror, run a plan, change `state` to the new store, then restore
 from the mirror.
 

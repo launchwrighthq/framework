@@ -87,7 +87,7 @@ const USAGE = [
   'usage: lw deploy plan [target] --image <repo:tag> --digest <sha256:...> [--id <id>] [--allow-empty-state] [--env-file <path>] [--json]',
   '       lw deploy apply [target] --image <repo:tag> --digest <sha256:...> [--id <id>] [--env-file <path>] [--json]',
   '       lw deploy plan|apply [target] --app-image <app>=<repo:tag>@<sha256:...> ... [--id <id>] [--env-file <path>] [--json]',
-  '       lw deploy status [target] [--json]',
+  '       lw deploy status [target] [--env-file <path>] [--json]',
   '       lw deploy apps [target]                   print "<app> <folder>" for each image the target runs',
   '       lw deploy services [target] [--json]      list the services of a compose target; no SSH, no secret',
   '       lw deploy rollback [target] [--to <release id>] [--env-file <path>] [--json]',

@@ -181,7 +181,9 @@ The CLI builds the key set of a run from three sources. A later source wins:
 
 Then, for the environment `staging`, a key `<KEY>_STAGING` replaces `<KEY>`. The environment name
 is upper case, with each `-` as `_`. No other environment sees that value. `LW_CI_SECRETS`
-itself stays out of the set, so no child process gets it.
+itself stays out of the set, so no child process gets it. `lw deploy plan`, `apply`, `rollback`
+and the state commands build the same key set for the Terraform state of a target (see "Store
+credentials").
 
 The CLI evaluates `launchwright.config.ts` with the key set, so `process.env['DEPLOY_SSH_KEY']` in
 the config reads it. Each step and each child process gets the key set as its env. The run
@@ -668,7 +670,9 @@ Decrypt a copy with `gpg --batch --pinentry-mode loopback --passphrase-fd 3 -d <
 The `aws` target keeps Terraform state where its `state` table says. Without `state.driver`, the
 state lives in S3 with a DynamoDB lock, and the target refuses to plan without `state.bucket`. With
 `state.driver`, a state driver gives the store (see "Terraform state"). The target refuses a root
-that holds a local `terraform.tfstate` in both cases. Fargate pins the task
+that holds a local `terraform.tfstate` in both cases. `lw deploy plan`, `lw deploy apply` and
+`lw deploy rollback` read the store keys and the seal key of the target from the run key set (see
+"Store credentials"). Fargate pins the task
 image to `repo@digest`, waits for the ECS deployment, and checks that every task runs the build
 digest. The Terraform roots are in `ts/src/drivers/target/aws/terraform/` (see its README).
 
@@ -768,7 +772,9 @@ An `aws` target takes the same table as `[targets.<name>.state]` in `deploy/targ
 | `driver` | none | The primary store: `aws`, `s3`, `digitalocean`, `hcp`, `local` or `fake`. |
 | `key` | `<project>/<environment>/<root>.tfstate` | The state key of a lone root. With two or more roots, see the rules below. |
 | `project` | the project name | The `<project>` of the default key and the default HCP workspace. |
-| `sealKey` | `TFSTATE_SEAL_KEY` | The run env key of the seal key of the object store mirrors. |
+| `sealKey` | `TFSTATE_SEAL_KEY` | The run env key of the seal key of the object store mirrors, with the key id `default`. |
+| `sealKeys` | none | The other keys of the seal key ring: key id to run env key, such as `{ k2027 = "TFSTATE_SEAL_KEY_2027" }`. |
+| `sealCurrent` | the one key, else `default` | The key id that seals new copies. |
 | `keep` | `50` | The copies of each root that an object store mirror keeps. |
 | `mirrors` | `[]` | The mirrors, each with `name`, `driver`, `required` (default `false`) and the settings of its driver. Two mirrors with one name fail the config. |
 | any other key | | A setting of the driver. An unknown or a bad setting fails with `deploy.state.config`, which names the driver and the setting. |
@@ -781,7 +787,7 @@ targets file.
 
 | Config | Result |
 |---|---|
-| `aws` target, no `state.driver` | The `aws` driver with the values of an old config: `state.bucket` (required, else `deploy.aws.state`), key `state.key` or `<target>/<mode>/terraform.tfstate`, region `state.region` or the target region, the DynamoDB lock table `state.lockTable` or `<project>-tflock`, `encrypt = true`. The values go to `terraform init` as `-backend-config` values, and no override file is written. `mirrors`, `sealKey` and `keep` apply. |
+| `aws` target, no `state.driver` | The `aws` driver with the values of an old config: `state.bucket` (required, else `deploy.aws.state`), key `state.key` or `<target>/<mode>/terraform.tfstate`, region `state.region` or the target region, the DynamoDB lock table `state.lockTable` or `<project>-tflock`, `encrypt = true`. The values go to `terraform init` as `-backend-config` values, and no override file is written. `mirrors`, `sealKey`, `sealKeys`, `sealCurrent` and `keep` apply. Any other key, such as `lock`, `accessKeyEnv` or `project`, fails with `deploy.state.config`: set `state.driver` to use a setting of a state driver, and set `state.key = "<target>/<mode>/terraform.tfstate"` to keep the state key. |
 | `aws` target, `state.driver` set | That driver, with the default key unless `state.key` is set. The `aws` driver takes the target region when `state.region` is not set. |
 | `infra` step, no `state` table | The root's own `backend` or `cloud` block, `backend` and `localState`, as before. No mirror. |
 | `infra` step, `state` table | The driver of the table. `backend` or `localState` beside it fails with `deploy.state.conflict`. |
@@ -828,8 +834,8 @@ a time against a Spaces primary, or pick another primary.
 
 | Driver | Settings | Lock | Env keys |
 |---|---|---|---|
-| `hcp` | `organization` (required), `hostname` (default `app.terraform.io`), `workspace` (default `<project>-<environment>-<root>`), `project` | `service`: HCP Terraform locks the workspace | `TF_TOKEN_<hostname>`, each `.` as `_` and each `-` as `__`, so `TF_TOKEN_app_terraform_io` by default |
-| `local` | `path` (default `.lw/tfstate/<environment>/<root>.tfstate`). The run fills in `<environment>` and `<root>`, and a relative path starts at the project root. | `file`: Terraform locks the file on this machine only | none |
+| `hcp` | `organization` (required), `hostname` (default `app.terraform.io`), `workspace` (default `<project>-<environment>-<root>`; with two or more roots, a set name gets `-<root>`), `project` | `service`: HCP Terraform locks the workspace | `TF_TOKEN_<hostname>`, each `.` as `_` and each `-` as `__`, so `TF_TOKEN_app_terraform_io` by default |
+| `local` | `path` (default `.lw/tfstate/<environment>/<root>.tfstate`). The run fills in `<environment>` and `<root>`, and a relative path starts at the project root. With two or more roots, a path without `<root>` gets `/<root>` before its extension. | `file`: Terraform locks the file on this machine only | none |
 | `fake` | `dir` (required), `lock`, `secretKeys`, `minTerraform`, `warnings`. A `local` backend at `<dir>/<environment>/<root>.tfstate` that records each call, for tests. | the `lock` setting | the keys of `secretKeys` |
 
 The `hcp` driver writes a `cloud` block with `workspaces = { name = <workspace> }`. Terraform
@@ -850,9 +856,20 @@ A driver reads its store keys from the run env, by the names of `accessKeyEnv` a
 the key and no value. The run writes the secret settings to a backend config file of mode 0600 in
 a new temp folder, passes `-backend-config=<file>` and deletes the folder after `init`. No key
 value reaches argv. Terraform copies backend settings into `.terraform/terraform.tfstate` of the
-root, so the end of the step or the target deletes that file for each root that got secret
-settings. The next run inits again. A file that cannot be deleted fails with
+root, so the end of the step deletes that file for each root that got secret settings. The `aws`
+target deletes it after each plan, also a failed plan and a plan that no apply follows, and its
+apply inits again. Each `init` with a state driver deletes the file first, so a cache of another
+backend never asks for a state migration. A file that cannot be deleted fails with
 `deploy.state.cleanup`.
+
+The run key set holds the store keys and the seal key. `lw deploy run`, `lw deploy plan`,
+`lw deploy apply`, `lw deploy rollback` and the state commands build it the same way: `.env.ci`, or
+the file of `--env-file`, then `LW_CI_SECRETS`, then the shell (see "The key set"). The config of
+`plan`, `apply` and `rollback` still reads the env file of `--env`, which holds the target
+credentials. These three commands name a target and no environment, so no `<KEY>_<ENVIRONMENT>`
+key replaces a base key there. `lw deploy run production` reads `TFSTATE_SEAL_KEY_PRODUCTION`
+before `TFSTATE_SEAL_KEY`, and `lw deploy state status <target>` takes the target name as the
+environment. Set the base key when one key must serve every command.
 
 ### Mirrors
 
@@ -914,9 +931,33 @@ open with the key fails with `deploy.state.open`.
 the deploy run and the state commands read it, and no app gets it. Keep the key in the secret store
 of the project and in one offline place. A mirror copy is useless without its key.
 
-The run reads one key. A copy sealed with another key fails with `deploy.state.open`. To change the
-key, add a mirror with a new `prefix`, set the new key, run a plan so that the new mirror holds the
-newest state, then remove the old mirror entry. Keep the old key until you delete the old copies.
+The run reads a key ring. The key of `sealKey` has the id `default`. `sealKeys` adds a key id for
+each other env key, and `sealCurrent` names the id that seals new copies. Each copy holds the id of
+the key that sealed it, and the ring opens it with that key. A key id holds 1 to 64 letters,
+digits, `_` and `-`. The config check refuses the id `default` in `sealKeys` and a `sealCurrent`
+that names no id of the ring, and names the path of the bad value.
+
+To change the key:
+
+1. Make a new key with `openssl rand -base64 32` and put it in the env source of the run under a
+   new name, such as `TFSTATE_SEAL_KEY_2027`.
+2. Add it to the `state` table and make it the current key:
+
+   ```toml
+   sealKeys = { k2027 = "TFSTATE_SEAL_KEY_2027" }
+   sealCurrent = "k2027"
+   ```
+
+3. Run a plan. New copies carry the id `k2027`. The key of `sealKey` still opens the old copies.
+4. Keep the old key while a mirror holds a copy that it sealed. A mirror keeps `keep` copies of
+   each root, so the old copies go after `keep` new versions. Then remove the old env key.
+
+With `sealCurrent` set to an id of `sealKeys`, the key of `sealKey` is optional: the run reads it
+when its env key is set. In every other case a missing `sealKey` key fails with
+`deploy.state.seal-key`. A missing env key of a `sealKeys` id, or a key that is not 32 bytes, fails
+with `deploy.state.seal-key`, which names the env key and no value. A copy whose key id is not in
+the ring fails with `deploy.state.open`. For the next change, add `k2028` to `sealKeys` and keep
+`k2027` until its copies are gone.
 
 ### Mirror failures
 
@@ -926,6 +967,12 @@ step state stays `changed`. A failed write of a mirror with `required = true` fa
 `deploy.state.mirror` after every mirror was tried. A plan fails the same way for a required mirror
 and warns for the rest. Each plan writes what a mirror lacks, so a mirror that is behind catches up
 on the next run.
+
+An `aws` target gives the mirrors that its apply left behind in `mirrorsBehind` of its apply
+result. The `release` step adds the line `mirror <name> behind at serial <n>` to its summary for
+each one, keeps the state `changed`, and records `mirrorsBehind` with
+`{ target, mirror, root, serial, code }`, because two `aws` targets can share a root name. A mirror
+that fell behind during the plan and that the apply did not write also shows there.
 
 ### The empty-primary guard
 
@@ -949,12 +996,21 @@ lw deploy state restore production --root app --file ./terraform.tfstate
 `<environment|target>` names an environment whose `infra` steps have a `state` table, else an `aws`
 target. Any other name fails with `deploy.state.unknown`. Both commands read the store keys and the
 seal key from the run key set, as `lw deploy run` does: `.env.ci`, or the file of `--env-file`, then
-`LW_CI_SECRETS`, then the shell.
+`LW_CI_SECRETS`, then the shell. The name is the environment of the key set.
 
 `lw deploy state status <environment|target> [--env-file <path>] [--json]` runs `init` and
 `terraform state pull` against the primary of each root and lists the copies of each mirror. It
-writes nothing to a store. It prints one row per root and store: the store, the lineage, the
-serial and the status.
+writes nothing to a store. It prints one row per root and store: the store, the status, the serial,
+the lineage and, for a mirror, the time at which the store wrote the newest copy:
+
+```text
+app primary: ok, serial 42, lineage 0c7e2a9b-3f41-4d2e-9a55-6b1f0e8d7c21
+app aws-copy (required): ok, serial 42, lineage 0c7e2a9b-3f41-4d2e-9a55-6b1f0e8d7c21, at 2026-12-15T09:12:44.000Z
+```
+
+An object store mirror takes the time from its object list, and an `hcp` mirror from the
+`created-at` of the state version. The primary row has no time, because `terraform state pull`
+gives none. With `--json`, each row carries `time` when the store gives one.
 
 | Status | Meaning |
 |---|---|
@@ -975,13 +1031,20 @@ It exits 1 when a required mirror is not `ok`.
    read with `deploy.state.file`.
 2. Prints the root, the source with its lineage and serial, and the lineage and serial of the
    primary.
-3. Refuses a copy with another lineage or a lower serial than the primary with
-   `deploy.state.restore`, unless `--force` is given.
-4. Asks for the confirmation. `--yes` answers it without a terminal. `--force` always asks on the
+3. Refuses a copy with another lineage, a lower serial than the primary, or the serial of the
+   primary with other content, with `deploy.state.restore`, unless `--force` is given. The check
+   reads the serial of the source itself, so the new serial of step 4 never hides a rollback.
+4. Gives the restored state the next serial: one above the highest serial of the primary and of
+   each mirror, or the serial of the source when that is higher. The lineage stays. Each store then
+   sees the restore as its newest version, so no mirror reads as `diverged`. An optional mirror
+   that cannot be listed logs a line and does not count. A required one fails the restore. The
+   command prints `the restored state gets serial <n>`.
+5. Asks for the confirmation. `--yes` answers it without a terminal. `--force` always asks on the
    terminal.
-5. Runs `terraform state push` against the primary under its lock, from a temp file of mode 0600
-   that is gone after the push. `--force` passes `-force`.
-6. Writes the state that the primary then holds to each mirror, as a plan does.
+6. Runs `terraform state push -` against the primary under its lock, with the state on standard
+   input. No temp file holds the state. `--force` passes `-force`. A Terraform process that exits
+   before it reads the state fails with `deploy.terraform.stdin`, or with its exit code error.
+7. Writes the state that the primary then holds to each mirror, as a plan does.
 
 It exits 0 when the state is pushed and 1 when the confirmation is not given.
 
@@ -1003,7 +1066,7 @@ delete the local file. No step of a move deletes a state, and no step writes a p
 
 | Code | Meaning |
 |---|---|
-| `deploy.state.config` | A setting of the `state` table, of its driver or of a mirror is unknown or bad. The message names the setting. |
+| `deploy.state.config` | A setting of the `state` table, of its driver or of a mirror is unknown or bad, or the table of an `aws` target without `driver` holds a key of a state driver. The message names the setting. Through `lw deploy`, the target config error `deploy.target.config` carries this message. |
 | `deploy.state.conflict` | An `infra` step sets `state` and `backend` or `localState`. |
 | `deploy.state.env` | The run env lacks a store key of the driver or of a mirror. The message names the key, never a value. |
 | `deploy.state.lock-unsupported` | The `digitalocean` driver got a `lock` other than `none`. |
@@ -1013,11 +1076,11 @@ delete the local file. No step of a move deletes a state, and no step writes a p
 | `deploy.state.hcp-unlock` | The unlock of the workspace of an `hcp` mirror failed after a write. |
 | `deploy.state.<suffix>` of an HCP Terraform call | `auth`, `not-found`, `refused`, `unavailable`, `read`, `http`, `billing` or `redirect`: the HCP Terraform API answered with that failure. The message names no token and no body. |
 | `deploy.state.override` | `lw_state_override.tf.json` cannot be written or deleted. |
-| `deploy.state.cleanup` | `.terraform/terraform.tfstate`, which holds the secret backend settings, cannot be deleted. |
+| `deploy.state.cleanup` | `.terraform/terraform.tfstate`, the backend cache that holds the secret backend settings, cannot be deleted before an `init` or at the end of a run. |
 | `deploy.state.project` | `package.json` of the project cannot be read or is not JSON. Fix it, or set `state.project`. |
-| `deploy.state.seal-key` | The seal key is not set, or it is not 32 bytes in base64. |
-| `deploy.state.open` | A mirror copy does not open with the seal key. |
-| `deploy.state.parse` | A state is not valid UTF-8 or JSON, has no lineage or serial, or its resources are not a list. |
+| `deploy.state.seal-key` | The key of `sealKey` is not set and `sealCurrent` names no id of `sealKeys`, the env key of a `sealKeys` id is not set, or a key is not 32 bytes in base64. The message names the env key, never a value. |
+| `deploy.state.open` | A mirror copy does not open with the seal key ring, or its key id is not in the ring. |
+| `deploy.state.parse` | A state is not valid UTF-8 or JSON, has no lineage or serial, or its resources are not a list. A restore that changes the serial also refuses a state that holds a whole number past 2^53, because the change would round it. |
 | `deploy.state.diverged` | A mirror holds a copy with the same serial and another sha256. The run writes nothing to it. |
 | `deploy.state.lineage` | The newest copy of a mirror has another lineage. The run writes nothing to it. |
 | `deploy.state.mirror` | A write to a mirror with `required = true` failed. |
@@ -1027,7 +1090,7 @@ delete the local file. No step of a move deletes a state, and no step writes a p
 | `deploy.state.root` | `--root` of a restore names no root, or a root of two `state` tables. |
 | `deploy.state.unknown-mirror` | `--from` of a restore names no mirror of the root. |
 | `deploy.state.file` | The file of `restore --file` cannot be read. |
-| `deploy.state.restore` | The restore source has another lineage or a lower serial than the primary, and `--force` is not given. |
+| `deploy.state.restore` | The restore source has another lineage, a lower serial than the primary, or the serial of the primary with other content, and `--force` is not given. |
 
 ## Server providers
 
@@ -1544,13 +1607,13 @@ no store `list`, so it gives no `deploy.env.family`. The keys of `extraEnv` and 
 |---|---|
 | `lw deploy run <environment> [--apply] [--only a,b] [--skip a] [--from x] [--commit <sha>] [--env-file <path>] [--allow-unpushed] [--break-lock] [--allow-empty-state] [--json]` | 0 when every step passed, 1 when a step failed, 2 for a refusal before step 1. See "Deploy runs" |
 | `lw deploy run <environment> --rollback [--to <run id>] [--break-lock] [--json]` | As above. Runs the `release` and `verify` steps only |
-| `lw deploy plan [target] --image <ref> --digest <sha256:...> [--id <id>] [--allow-empty-state] [--json]` | 0 |
-| `lw deploy apply [target] --image <ref> --digest <sha256:...> [--id <id>] [--json]` | 0 applied, 1 stopped |
-| `lw deploy plan\|apply [target] --app-image <app>=<ref>@<sha256:...> ... [--id <id>] [--json]` | As above, for a target with `apps`: one flag per app |
+| `lw deploy plan [target] --image <ref> --digest <sha256:...> [--id <id>] [--allow-empty-state] [--env-file <path>] [--json]` | 0. `--env-file` names the file of the run key set in place of `.env.ci`: an `aws` target reads its state store keys and seal key there (see "Store credentials") |
+| `lw deploy apply [target] --image <ref> --digest <sha256:...> [--id <id>] [--env-file <path>] [--json]` | 0 applied, 1 stopped |
+| `lw deploy plan\|apply [target] --app-image <app>=<ref>@<sha256:...> ... [--id <id>] [--env-file <path>] [--json]` | As above, for a target with `apps`: one flag per app |
 | `lw deploy apps [target]` | 0. Prints `<app> <folder>` for each image that the target runs, and the process subset of an app on standard error |
 | `lw deploy services [target] [--json]` | 0. Lists the services of a `compose-ssh` or `digitalocean` target from the targets file and the apps only: no SSH, no secret store, no server provider call and no image. One line per service (`<service> <app>.<process> port= publish= volumes= health= domain=`, each field only when set), per extra (`<name> extra image= env=<n keys>`), per fixed node, and `pool <name>: members not listed` per pool. `--json` gives `{ target, driver, nodes, pools, services, extras }`; `extras` holds the image and the `extraEnv` variable names, never a value. Another driver exits 2 with `deploy.target.config`. It needs no credential, so it runs with an empty `deploy.target.drivers` |
-| `lw deploy status [target] [--json]` | 0 when every node is healthy, runs the last applied digest and reports its release, else 1 |
-| `lw deploy rollback [target] [--to <release id>] [--json]` | 0 applied, 1 stopped |
+| `lw deploy status [target] [--env-file <path>] [--json]` | 0 when every node is healthy, runs the last applied digest and reports its release, else 1 |
+| `lw deploy rollback [target] [--to <release id>] [--env-file <path>] [--json]` | 0 applied, 1 stopped |
 | `lw deploy tenant list [--env <env>]`, `lw deploy tenant enable\|disable <slug> --env <env>` | 0 |
 | `lw deploy backup [target]` | 0 when the backup unit runs on every node |
 | `lw deploy backup restore <copy.dump.gpg> --into <url> [--replace] [--key-name <KEY>] [--image <image>] [--env <env>]` | 0 when the copy is restored; 1 when gpg or pg_restore fails; 2 for `deploy.restore.*` setup errors |

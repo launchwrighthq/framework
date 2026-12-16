@@ -38,8 +38,8 @@ sources:
   - modules/ci/ts/src/services/doctor.mts
   - cli/src/commands/new.mts
 synced:
-  commit: c03c8aede
-  hash: sha256:3bfb11753f54a305c30993e1457d6fae2169a72ce926877f2283d4181c872746
+  commit: 454169e0a
+  hash: sha256:a5777b77acffed26e777d8a64a954cadec6f92800e6e7424a2c3035d2bedb5c5
 ---
 
 # Deployment
@@ -374,6 +374,7 @@ environment of the shell:
 | `lw deploy ...` | `dev.envFiles.local` (default `.env.local`) | The shell value wins. |
 | `lw --env <name> deploy ...` | `dev.envFiles.named` (default `.env.local-<name>`) | The shell value wins. |
 | `lw deploy run <environment>` | `.env.ci`, or the file of `--env-file`, then `LW_CI_SECRETS` | The shell value wins. See [Operator Keys](#operator-keys). |
+| `lw deploy state status\|restore <name>` | `.env.ci`, or the file of `--env-file`, then `LW_CI_SECRETS` | The shell value wins. See [Terraform State](#terraform-state). |
 
 A missing env file gives no values, and the boot then names the first required key that has none.
 No value reaches the output: a boot error names the key and the env file. Every other command, for
@@ -419,6 +420,9 @@ names the key, for example `deploy.target.drivers.compose-ssh.privateKey`.
 > `compose-ssh` refuses an unknown host key by default. Give the fingerprint of each node in
 > `hostKeys` (`SHA256:...` by node name or host). `acceptUnknownHostKeys: true` turns the check
 > off, so use it only on a private network.
+
+`compose-ssh` tries a refused connection again, as from a host that rate-limits SSH:
+`connectAttempts` (default 6) times, `connectRetryMs` (default 10000) apart.
 
 ## Building the Image {#building-the-image}
 
@@ -476,6 +480,10 @@ build inputs of the node app. It refuses a Dockerfile with no `lw build` line fo
 # apps/api/Dockerfile
 RUN npx lw build console
 ```
+
+The step reads the Dockerfile of the app's `build` entry, else `<app path>/Dockerfile`. A web app
+that an extra image names in `serves` needs no build in the node app while a release target lists
+that image: the extra image holds and serves it, for example a console in its own nginx image.
 
 ### One Image per App {#one-image-per-app}
 
@@ -857,6 +865,12 @@ the root needs no `backend` block of its own. `lw add deploy` adds that file nam
 to `.gitignore`. An `aws` target takes the same table as `[targets.<name>.state]`. A step or a
 target without `state.driver` keeps the store of its old config.
 
+The store keys and the seal key come from the keys of the run: `.env.ci`, or the file of
+`--env-file`, then `LW_CI_SECRETS`, then the shell. `lw deploy plan`, `lw deploy apply`,
+`lw deploy rollback` and `lw deploy status` of an `aws` target read them the same way, and take
+`--env-file` too. Their
+config still reads the env file of `--env`, which holds the target credentials.
+
 | Driver | Store | Lock |
 |---|---|---|
 | `aws` | An S3 bucket. | A lock file in the bucket (Terraform 1.10 or later), or a DynamoDB table with `lock = "dynamodb"`. |
@@ -895,6 +909,23 @@ openssl rand -base64 32
 > Keep one more copy of the seal key in an offline place. A mirror copy does not open without its
 > key.
 
+Each copy holds the id of the key that sealed it, so you can change the key and still open the old
+copies. Put the new key in the keys of the run as `TFSTATE_SEAL_KEY_2027`, then add it to the
+`state` table as the current key:
+
+```toml
+[environments.production.steps.state]
+driver = "aws"
+bucket = "podcasts-tfstate"
+region = "eu-west-1"
+sealKeys = { k2027 = "TFSTATE_SEAL_KEY_2027" }
+sealCurrent = "k2027"
+```
+
+New copies then carry the id `k2027`, and `TFSTATE_SEAL_KEY` still opens the old ones. Keep the old
+key until the mirrors hold no copy that it sealed: an object store mirror keeps the newest 50
+copies of each root (`keep`).
+
 A plan copies the state of each root to each mirror that lacks it, and an apply copies the new
 state. A failed write to a mirror warns with `mirror <name> behind at serial <n>`, and the next plan
 catches up. Set `required = true` on a mirror to fail the run instead. When the primary holds no
@@ -902,13 +933,24 @@ resources of a root and a mirror does, the plan stops with `deploy.state.empty-p
 key or bucket is the usual cause. `--allow-empty-state` passes the check for a deliberate new
 start.
 
-`lw deploy state status` compares the primary with each mirror and changes nothing.
-`lw deploy state restore` pushes a mirror copy or a file to the primary, after a confirmation:
+`lw deploy state status` compares the primary with each mirror and changes nothing. Each mirror row
+also shows when the store wrote its newest copy. `lw deploy state restore` pushes a mirror copy or a
+file to the primary, after a confirmation:
 
 ```bash
 lw deploy state status production
 lw deploy state restore production --root production --from spaces-copy
 ```
+
+```text
+production primary: ok, serial 42, lineage 0c7e2a9b-3f41-4d2e-9a55-6b1f0e8d7c21
+production spaces-copy: ok, serial 42, lineage 0c7e2a9b-3f41-4d2e-9a55-6b1f0e8d7c21, at 2026-12-15T09:12:44.000Z
+```
+
+The restore gives the state the next serial above the primary and every mirror, so each store
+keeps it as its newest version. It sends the state to `terraform state push` on standard input,
+and no temp file holds it. Without `--force`, it refuses a copy with another lineage, a lower
+serial than the primary, or the serial of the primary with other content.
 
 To move the state to another primary, add a mirror and run a plan. Then change the `state` table
 to the new primary and run `lw deploy state restore` from the mirror for each root. A root with
@@ -1273,7 +1315,8 @@ nothing.
 A run of an environment takes fakes too. `FakeRegistry` stands in for the registry of the `images`
 and `verify` steps, and `fake` steps replace the steps that reach a host. `runDeployStepContract`
 and `runTargetContract` check a step kind or a target driver of your own. [Write a Deploy
-Step](../operations/deploy-steps.md) shows both.
+Step](../operations/deploy-steps.md) shows both. A `state` table with `driver = "fake"` and a
+`dir`, and a mirror with `driver = "fake"`, runs the Terraform state flow with no store.
 
 The `images` step never decides a build from a path filter, so a folder that no image takes ships
 a stale image. The guards test `apps/api/tests/guards/image-coverage.test.mts` of `podcasts` checks
@@ -1305,4 +1348,5 @@ describe('checkImageCoverage', () => {
 - [Driver kind step](../reference/drivers/deploy-step.md): the deploy step contract.
 - [Write a Deploy Step](../operations/deploy-steps.md): a step kind of your own and its contract suite.
 - [Driver kind server](../reference/drivers/deploy-server.md): the server provider contract.
+- [Driver kind tfstate](../reference/drivers/deploy-tfstate.md): the Terraform state store contract.
 - [Module ci](../reference/modules/ci.md): the workflow stubs, `lw ci doctor` and `lw verify`.

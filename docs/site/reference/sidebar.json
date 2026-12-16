@@ -324,6 +324,10 @@
         "link": "/reference/drivers/deploy-target"
       },
       {
+        "text": "deploy tfstate",
+        "link": "/reference/drivers/deploy-tfstate"
+      },
+      {
         "text": "edge cdn",
         "link": "/reference/drivers/edge-cdn"
       },
