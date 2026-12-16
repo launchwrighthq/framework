@@ -359,6 +359,7 @@
 .lw-toast__close { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 
 .lw-tooltip { position: relative; display: inline-flex; }
+.lw-tooltip:has(> .lw-overflow-text) { display: flex; min-width: 0; max-width: 100%; }
 .lw-tooltip__bubble {
   position: absolute;
   bottom: calc(100% + 6px);
@@ -531,11 +532,11 @@
 .lw-sheet__title { flex: 1; margin: 0; font-size: 20px; font-weight: 500; }
 .lw-sheet__description { margin: 0; color: var(--lw-color-on-surface-variant); }
 .lw-sheet__close { width: 32px; height: 32px; border: 0; border-radius: var(--lw-radius-full); background: none; color: inherit; font-size: 20px; cursor: pointer; }
-.lw-sheet__close:focus-visible, .lw-sheet:focus-visible, .lw-popover__trigger:focus-visible, .lw-copy-button:focus-visible,
+.lw-sheet__close:focus-visible, .lw-sheet:focus-visible, .lw-popover__trigger:focus-visible, .lw-menu__trigger:focus-visible, .lw-copy-button:focus-visible,
 .lw-info-tooltip:focus-visible, .lw-toggle-group__item:focus-visible, .lw-pager__item:focus-visible, .lw-textarea__field:focus-visible,
 .lw-combobox__field:focus-visible, .lw-code-input__field:focus-visible, .lw-overflow-text:focus-visible { outline: none; box-shadow: var(--lw-focus-ring); }
 .lw-popover { position: relative; display: inline-block; }
-.lw-popover__trigger, .lw-copy-button, .lw-toggle-group__item, .lw-pager__item {
+.lw-popover__trigger, .lw-menu__trigger, .lw-copy-button, .lw-toggle-group__item, .lw-pager__item {
   height: 32px;
   padding: 0 12px;
   border: 1px solid var(--lw-color-outline-variant);
@@ -547,7 +548,7 @@
   flex: none;
   cursor: pointer;
 }
-.lw-popover__trigger:hover, .lw-copy-button:hover, .lw-toggle-group__item:hover { background: var(--lw-color-surface-container); }
+.lw-popover__trigger:hover, .lw-menu__trigger:hover, .lw-copy-button:hover, .lw-toggle-group__item:hover { background: var(--lw-color-surface-container); }
 .lw-popover__panel {
   position: absolute;
   top: calc(100% + 4px);
@@ -634,7 +635,7 @@
   vertical-align: middle;
 }
 .lw-info-tooltip:hover { color: var(--lw-color-on-surface); }
-.lw-overflow-text { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lw-overflow-text { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Section head. The root is a size container, so it takes its width from its parent. The title
    line and the actions share grid row 1, and the actions centre on the title line. */

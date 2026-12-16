@@ -100,7 +100,7 @@ describe('KIT_CSS', () => {
 
   it('keeps the label of each fixed-height control on one line in a narrow cell', () => {
     // Without nowrap, the label of a copy button in a narrow table cell wraps out of its fixed-height box.
-    const control = rule(KIT_CSS, '.lw-popover__trigger, .lw-copy-button, .lw-toggle-group__item, .lw-pager__item');
+    const control = rule(KIT_CSS, '.lw-popover__trigger, .lw-menu__trigger, .lw-copy-button, .lw-toggle-group__item, .lw-pager__item');
     expect([control.get('white-space'), control.get('flex')]).toEqual(['nowrap', 'none']);
   });
 
