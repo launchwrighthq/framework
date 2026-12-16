@@ -5,11 +5,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { LaunchwrightError, messageOf } from '@launchwrighthq/kernel';
 import { loadCommandSpecs } from './commands.mts';
 import { readGuidePages } from './frontmatter.mts';
-import { generate, writeOrCheck } from './generate.mts';
+import { componentFiles, loadKitCatalogues } from './components.mts';
+import { generate, writeOrCheck, writeOrCheckFile } from './generate.mts';
 import { changedSince, headCommit, trackedFiles } from './git.mts';
 import { runPreview } from './preview.mts';
 import { syncReadme } from './readme-modules.mts';
 import { formatStale, markPage, staleReport } from './stale.mts';
+import { loadExampleEntries, siteNav } from './site-nav.mts';
 import { listModules } from './sources.mts';
 import { runVitepress } from './vitepress.mts';
 
@@ -54,6 +56,14 @@ export async function referenceInputs(root: string, outDir: string): Promise<Par
   return { root, outDir, specs: await loadCommandSpecs(root), guides: readGuidePages(root, trackedFiles(root)) };
 }
 
+/** Writes or checks the component pages and the top navigation. Gives the paths that differ, under the site. */
+async function genSite(root: string, siteDir: string, check: boolean): Promise<string[]> {
+  const catalogues = await loadKitCatalogues(root, resolve(root, 'playground'));
+  const pages = writeOrCheck(componentFiles(catalogues), resolve(siteDir, 'components'), check).changed.map((path) => `components/${path}`);
+  const nav = `${JSON.stringify(siteNav(await loadExampleEntries()), null, 2)}\n`;
+  return writeOrCheckFile(resolve(siteDir, '.vitepress/nav.json'), nav, check) ? [...pages, '.vitepress/nav.json'] : pages;
+}
+
 async function runGen(args: DocsArgs, siteDir: string): Promise<number> {
   const root = resolve(siteDir, '../..');
   const outDir = resolve(siteDir, 'reference');
@@ -63,10 +73,11 @@ async function runGen(args: DocsArgs, siteDir: string): Promise<number> {
     return 1;
   }
   const { changed } = writeOrCheck(files, outDir, args.check);
+  const site = await genSite(root, siteDir, args.check);
   const readme = await syncReadme(root, args.check);
   if (!args.check) return 0;
-  for (const path of [...changed, ...readme]) process.stderr.write(`docs: ${path} differs. Run pnpm lw-docs gen.\n`);
-  return changed.length + readme.length > 0 ? 1 : 0;
+  for (const path of [...changed, ...site, ...readme]) process.stderr.write(`docs: ${path} differs. Run pnpm lw-docs gen.\n`);
+  return changed.length + site.length + readme.length > 0 ? 1 : 0;
 }
 
 function runStale(args: DocsArgs, siteDir: string): number {

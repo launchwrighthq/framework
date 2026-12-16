@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest';
+import { type ExampleDocsEntry, exampleBuildList, exampleEntries, exampleFiles, exampleSitePath } from '../../../docs/examples.mts';
+import { siteNav } from '../../../docs/site-nav.mts';
+
+const ADMIN: ExampleDocsEntry = { name: 'admin', title: 'Admin example', kind: 'console', kit: 'react', frame: 'desktop', base: '/framework/examples/admin/' };
+const CLIENT: ExampleDocsEntry = {
+  name: 'client',
+  title: 'Client example',
+  kind: 'client',
+  kit: 'solid',
+  frame: 'phone',
+  base: '/framework/examples/client/app/',
+  platforms: ['web', 'telegram', 'pwa'],
+};
+const SHOP: ExampleDocsEntry = { name: 'shop', title: 'Shop example', kind: 'console', kit: 'react', frame: 'desktop', base: '/framework/examples/shop/' };
+
+describe('exampleFiles', () => {
+  it('writes the index and a phone frame page for each phone example only', () => {
+    expect([...exampleFiles([ADMIN, CLIENT]).keys()]).toEqual(['index.md', 'client/index.md']);
+  });
+
+  it('shows the app of a phone example in a frame with each platform', () => {
+    const page = exampleFiles([CLIENT]).get('client/index.md') ?? '';
+    expect(page).toContain('`/framework/examples/client/app/?platform=${platform.value}');
+    expect(page).toContain('{"id":"telegram","label":"Telegram Mini App"}');
+    expect(page).toContain("matchMedia('(max-width: 640px)')");
+  });
+
+  it('refuses an example base outside the examples folder of the site', () => {
+    expect(() => exampleSitePath({ ...ADMIN, base: '/framework/admin/' })).toThrow(/docs\.examples\.base/);
+    expect(() => exampleSitePath({ ...CLIENT, base: '/framework/examples/client/' })).toThrow(/docs\.examples\.base/);
+  });
+});
+
+describe('the example registry', () => {
+  it('puts a new entry in the index, the navigation and the build list', () => {
+    const entries = [ADMIN, CLIENT, SHOP];
+    expect(exampleFiles(entries).get('index.md')).toContain('<a class="lw-example-card" href="/framework/examples/shop/" target="_self"><strong>Shop example</strong>');
+    expect(siteNav(entries)[1]?.items).toContainEqual({ text: 'Shop example', link: '/examples/shop/', target: '_self' });
+    expect(exampleBuildList(entries, '/dist')).toEqual([
+      { name: 'admin', out: '/dist/examples/admin/', base: ADMIN.base },
+      { name: 'client', out: '/dist/examples/client/app/', base: CLIENT.base },
+      { name: 'shop', out: '/dist/examples/shop/', base: SHOP.base },
+    ]);
+  });
+
+  it('reads the admin and client entries of the playground config', async () => {
+    const entries = await exampleEntries();
+    expect(entries.map((e) => [e.name, e.kind, e.kit, e.frame, e.base])).toEqual([
+      ['admin', 'console', 'react', 'desktop', '/framework/examples/admin/'],
+      ['client', 'client', 'solid', 'phone', '/framework/examples/client/app/'],
+    ]);
+  });
+});

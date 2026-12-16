@@ -13,6 +13,8 @@ export interface GuidePage {
 }
 
 const SITE = 'docs/site/';
+/** The folders that `lw-docs gen` writes. Their pages are not guide pages. */
+const GENERATED_DIRS = ['reference/', 'components/', 'examples/'];
 const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
 
 function fail(path: string, reason: string, cause?: unknown): LaunchwrightError {
@@ -21,7 +23,7 @@ function fail(path: string, reason: string, cause?: unknown): LaunchwrightError 
 
 export function isGuidePath(path: string): boolean {
   if (!path.startsWith(SITE) || !path.endsWith('.md')) return false;
-  if (path === `${SITE}index.md` || path.startsWith(`${SITE}reference/`)) return false;
+  if (path === `${SITE}index.md` || GENERATED_DIRS.some((dir) => path.startsWith(`${SITE}${dir}`))) return false;
   return !path.slice(SITE.length).split('/').some((part) => part.startsWith('.') || part === 'node_modules');
 }
 

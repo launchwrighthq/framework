@@ -66,3 +66,13 @@ export function writeOrCheck(files: Map<string, string>, outDir: string, check: 
   }
   return { changed: [...changed, ...stale].sort() };
 }
+
+/** Writes one generated file, or only compares it in check mode. True when it differs. */
+export function writeOrCheckFile(file: string, text: string, check: boolean): boolean {
+  const changed = !existsSync(file) || readFileSync(file, 'utf8') !== text;
+  if (changed && !check) {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, text);
+  }
+  return changed;
+}

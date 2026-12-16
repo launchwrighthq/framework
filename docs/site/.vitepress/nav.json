@@ -1,0 +1,16 @@
+[
+  {
+    "text": "Components",
+    "activeMatch": "^/components/",
+    "items": [
+      {
+        "text": "Admin kit",
+        "link": "/components/#admin-kit"
+      },
+      {
+        "text": "Client kit",
+        "link": "/components/#client-kit"
+      }
+    ]
+  }
+]

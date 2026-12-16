@@ -1,0 +1,487 @@
+[
+  {
+    "text": "Components",
+    "items": [
+      {
+        "text": "Overview",
+        "link": "/components/"
+      }
+    ]
+  },
+  {
+    "text": "Admin kit (React)",
+    "items": [
+      {
+        "text": "Controls",
+        "collapsed": true,
+        "items": [
+          {
+            "text": "Button",
+            "link": "/components/react/controls/button"
+          },
+          {
+            "text": "Checkbox",
+            "link": "/components/react/controls/checkbox"
+          },
+          {
+            "text": "Input",
+            "link": "/components/react/controls/input"
+          },
+          {
+            "text": "Select",
+            "link": "/components/react/controls/select"
+          },
+          {
+            "text": "Textarea",
+            "link": "/components/react/controls/textarea"
+          },
+          {
+            "text": "Toggle",
+            "link": "/components/react/controls/toggle"
+          }
+        ]
+      },
+      {
+        "text": "Inputs",
+        "collapsed": true,
+        "items": [
+          {
+            "text": "Code Input",
+            "link": "/components/react/inputs/code-input"
+          },
+          {
+            "text": "Copy Button",
+            "link": "/components/react/inputs/copy-button"
+          },
+          {
+            "text": "Field",
+            "link": "/components/react/inputs/field"
+          },
+          {
+            "text": "Multi Select",
+            "link": "/components/react/inputs/multi-select"
+          },
+          {
+            "text": "Radio Group",
+            "link": "/components/react/inputs/radio-group"
+          },
+          {
+            "text": "Searchable Select",
+            "link": "/components/react/inputs/searchable-select"
+          },
+          {
+            "text": "Toggle Group",
+            "link": "/components/react/inputs/toggle-group"
+          }
+        ]
+      },
+      {
+        "text": "Overlays",
+        "collapsed": true,
+        "items": [
+          {
+            "text": "Dialog",
+            "link": "/components/react/overlays/dialog"
+          },
+          {
+            "text": "Sheet",
+            "link": "/components/react/overlays/sheet"
+          },
+          {
+            "text": "Popover",
+            "link": "/components/react/overlays/popover"
+          },
+          {
+            "text": "Tooltip",
+            "link": "/components/react/overlays/tooltip"
+          },
+          {
+            "text": "Info Tooltip",
+            "link": "/components/react/overlays/info-tooltip"
+          },
+          {
+            "text": "Overflow Text",
+            "link": "/components/react/overlays/overflow-text"
+          },
+          {
+            "text": "Reason Dialog",
+            "link": "/components/react/overlays/reason-dialog"
+          },
+          {
+            "text": "Toaster",
+            "link": "/components/react/overlays/toaster"
+          },
+          {
+            "text": "Confirm Dialog",
+            "link": "/components/react/overlays/confirm-dialog"
+          },
+          {
+            "text": "Alert Dialog",
+            "link": "/components/react/overlays/alert-dialog"
+          }
+        ]
+      },
+      {
+        "text": "Content",
+        "collapsed": true,
+        "items": [
+          {
+            "text": "Avatar",
+            "link": "/components/react/content/avatar"
+          },
+          {
+            "text": "Badge",
+            "link": "/components/react/content/badge"
+          },
+          {
+            "text": "Card",
+            "link": "/components/react/content/card"
+          },
+          {
+            "text": "Section Head",
+            "link": "/components/react/content/section-head"
+          },
+          {
+            "text": "Alert",
+            "link": "/components/react/content/alert"
+          },
+          {
+            "text": "Code Panel",
+            "link": "/components/react/content/code-panel"
+          },
+          {
+            "text": "Empty State",
+            "link": "/components/react/content/empty-state"
+          },
+          {
+            "text": "Page Header",
+            "link": "/components/react/content/page-header"
+          },
+          {
+            "text": "Relative Time",
+            "link": "/components/react/content/relative-time"
+          },
+          {
+            "text": "Stat Card",
+            "link": "/components/react/content/stat-card"
+          },
+          {
+            "text": "Status Badge",
+            "link": "/components/react/content/status-badge"
+          },
+          {
+            "text": "Timeline",
+            "link": "/components/react/content/timeline"
+          },
+          {
+            "text": "QR Code",
+            "link": "/components/react/content/qr-code"
+          }
+        ]
+      },
+      {
+        "text": "Navigation",
+        "collapsed": true,
+        "items": [
+          {
+            "text": "Menu",
+            "link": "/components/react/navigation/menu"
+          },
+          {
+            "text": "Tabs",
+            "link": "/components/react/navigation/tabs"
+          },
+          {
+            "text": "Breadcrumb",
+            "link": "/components/react/navigation/breadcrumb"
+          },
+          {
+            "text": "Pager",
+            "link": "/components/react/navigation/pager"
+          },
+          {
+            "text": "Stepper",
+            "link": "/components/react/navigation/stepper"
+          }
+        ]
+      },
+      {
+        "text": "Feedback",
+        "collapsed": true,
+        "items": [
+          {
+            "text": "Skeleton",
+            "link": "/components/react/feedback/skeleton"
+          },
+          {
+            "text": "Spinner",
+            "link": "/components/react/feedback/spinner"
+          },
+          {
+            "text": "Block Skeleton",
+            "link": "/components/react/feedback/block-skeleton"
+          },
+          {
+            "text": "Chart Skeleton",
+            "link": "/components/react/feedback/chart-skeleton"
+          },
+          {
+            "text": "List Skeleton",
+            "link": "/components/react/feedback/list-skeleton"
+          },
+          {
+            "text": "Map Skeleton",
+            "link": "/components/react/feedback/map-skeleton"
+          },
+          {
+            "text": "Table Skeleton",
+            "link": "/components/react/feedback/table-skeleton"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "text": "Client kit (Solid)",
+    "items": [
+      {
+        "text": "Controls",
+        "collapsed": true,
+        "items": [
+          {
+            "text": "Button",
+            "link": "/components/solid/controls/button"
+          },
+          {
+            "text": "Checkbox",
+            "link": "/components/solid/controls/checkbox"
+          },
+          {
+            "text": "Input",
+            "link": "/components/solid/controls/input"
+          },
+          {
+            "text": "Select",
+            "link": "/components/solid/controls/select"
+          },
+          {
+            "text": "Textarea",
+            "link": "/components/solid/controls/textarea"
+          },
+          {
+            "text": "Toggle",
+            "link": "/components/solid/controls/toggle"
+          }
+        ]
+      },
+      {
+        "text": "Inputs",
+        "collapsed": true,
+        "items": [
+          {
+            "text": "Code Input",
+            "link": "/components/solid/inputs/code-input"
+          },
+          {
+            "text": "Copy Button",
+            "link": "/components/solid/inputs/copy-button"
+          },
+          {
+            "text": "Field",
+            "link": "/components/solid/inputs/field"
+          },
+          {
+            "text": "Multi Select",
+            "link": "/components/solid/inputs/multi-select"
+          },
+          {
+            "text": "Radio Group",
+            "link": "/components/solid/inputs/radio-group"
+          },
+          {
+            "text": "Searchable Select",
+            "link": "/components/solid/inputs/searchable-select"
+          },
+          {
+            "text": "Toggle Group",
+            "link": "/components/solid/inputs/toggle-group"
+          }
+        ]
+      },
+      {
+        "text": "Overlays",
+        "collapsed": true,
+        "items": [
+          {
+            "text": "Dialog",
+            "link": "/components/solid/overlays/dialog"
+          },
+          {
+            "text": "Sheet",
+            "link": "/components/solid/overlays/sheet"
+          },
+          {
+            "text": "Popover",
+            "link": "/components/solid/overlays/popover"
+          },
+          {
+            "text": "Tooltip",
+            "link": "/components/solid/overlays/tooltip"
+          },
+          {
+            "text": "Info Tooltip",
+            "link": "/components/solid/overlays/info-tooltip"
+          },
+          {
+            "text": "Overflow Text",
+            "link": "/components/solid/overlays/overflow-text"
+          },
+          {
+            "text": "Reason Dialog",
+            "link": "/components/solid/overlays/reason-dialog"
+          },
+          {
+            "text": "Toaster",
+            "link": "/components/solid/overlays/toaster"
+          },
+          {
+            "text": "Confirm Dialog",
+            "link": "/components/solid/overlays/confirm-dialog"
+          },
+          {
+            "text": "Alert Dialog",
+            "link": "/components/solid/overlays/alert-dialog"
+          }
+        ]
+      },
+      {
+        "text": "Content",
+        "collapsed": true,
+        "items": [
+          {
+            "text": "Avatar",
+            "link": "/components/solid/content/avatar"
+          },
+          {
+            "text": "Badge",
+            "link": "/components/solid/content/badge"
+          },
+          {
+            "text": "Card",
+            "link": "/components/solid/content/card"
+          },
+          {
+            "text": "Section Head",
+            "link": "/components/solid/content/section-head"
+          },
+          {
+            "text": "Alert",
+            "link": "/components/solid/content/alert"
+          },
+          {
+            "text": "Code Panel",
+            "link": "/components/solid/content/code-panel"
+          },
+          {
+            "text": "Empty State",
+            "link": "/components/solid/content/empty-state"
+          },
+          {
+            "text": "Page Header",
+            "link": "/components/solid/content/page-header"
+          },
+          {
+            "text": "Relative Time",
+            "link": "/components/solid/content/relative-time"
+          },
+          {
+            "text": "Stat Card",
+            "link": "/components/solid/content/stat-card"
+          },
+          {
+            "text": "Status Badge",
+            "link": "/components/solid/content/status-badge"
+          },
+          {
+            "text": "Timeline",
+            "link": "/components/solid/content/timeline"
+          },
+          {
+            "text": "QR Code",
+            "link": "/components/solid/content/qr-code"
+          }
+        ]
+      },
+      {
+        "text": "Navigation",
+        "collapsed": true,
+        "items": [
+          {
+            "text": "Menu",
+            "link": "/components/solid/navigation/menu"
+          },
+          {
+            "text": "Tabs",
+            "link": "/components/solid/navigation/tabs"
+          },
+          {
+            "text": "Breadcrumb",
+            "link": "/components/solid/navigation/breadcrumb"
+          },
+          {
+            "text": "Pager",
+            "link": "/components/solid/navigation/pager"
+          },
+          {
+            "text": "Stepper",
+            "link": "/components/solid/navigation/stepper"
+          }
+        ]
+      },
+      {
+        "text": "Feedback",
+        "collapsed": true,
+        "items": [
+          {
+            "text": "Skeleton",
+            "link": "/components/solid/feedback/skeleton"
+          },
+          {
+            "text": "Spinner",
+            "link": "/components/solid/feedback/spinner"
+          },
+          {
+            "text": "Block Skeleton",
+            "link": "/components/solid/feedback/block-skeleton"
+          },
+          {
+            "text": "Chart Skeleton",
+            "link": "/components/solid/feedback/chart-skeleton"
+          },
+          {
+            "text": "List Skeleton",
+            "link": "/components/solid/feedback/list-skeleton"
+          },
+          {
+            "text": "Map Skeleton",
+            "link": "/components/solid/feedback/map-skeleton"
+          },
+          {
+            "text": "Table Skeleton",
+            "link": "/components/solid/feedback/table-skeleton"
+          }
+        ]
+      },
+      {
+        "text": "Notes",
+        "collapsed": true,
+        "items": [
+          {
+            "text": "Notes Summary",
+            "link": "/components/solid/notes/notes-summary"
+          }
+        ]
+      }
+    ]
+  }
+]
