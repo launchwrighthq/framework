@@ -880,14 +880,14 @@ config still reads the env file of `--env`, which holds the target credentials.
 |---|---|---|
 | `aws` | An S3 bucket. | A lock file in the bucket (Terraform 1.10 or later), or a DynamoDB table with `lock = "dynamodb"`. |
 | `s3` | Any S3-compatible store with an `endpoint`, such as MinIO or Wasabi. | A lock file, or none with `lock = "none"`. |
-| `digitalocean` | A Spaces bucket of a `region` such as `fra1`. | None. Spaces does not refuse a second lock file. |
+| `digitalocean` | A Spaces bucket of a `region` such as `fra1`. | A lock file (Terraform 1.10 or later), or none with `lock = "none"`. |
 | `hcp` | One HCP Terraform workspace per root, in the `organization`. | The workspace lock. |
 | `local` | A file under `.lw/tfstate/` on the deploy machine. | A lock of this machine only. |
 
 > [!WARNING]
 > A store with no lock lets two runs write the state at once. Each plan prints
-> `state <root>: no lock, two runs can write at once`. Run one deploy at a time on a Spaces
-> primary, or pick another primary. The `local` driver prints a warning too, because no other
+> `state <root>: no lock, two runs can write at once`. Run one deploy at a time on a store with
+> `lock = "none"`, or turn the lock on. The `local` driver prints a warning too, because no other
 > runner sees its file.
 
 An `hcp` workspace must run in `local` execution mode, because the plan and the apply run on the

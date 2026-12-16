@@ -27,8 +27,8 @@ lw deploy rollback aws --to v41
      block of that driver into the work folder as `lw_state_override.tf.json`. The default key is
      `<project>/<target>/<mode>.tfstate`. The `aws` driver locks with a lock file in the bucket
      (`lock = "lockfile"`, the default, needs Terraform 1.10 or later), or with
-     `lock = "dynamodb"` and `lockTable`. The `digitalocean` driver has no lock: run one deploy at
-     a time.
+     `lock = "dynamodb"` and `lockTable`. The `s3` and `digitalocean` drivers lock with a lock
+     file too, unless `lock = "none"`.
    - `state.mirrors`: after `init` the plan copies the state to each mirror, and after `apply`
      the new state. An object store mirror seals each copy with `TFSTATE_SEAL_KEY`, or with the
      key that `sealCurrent` names in the key ring of `sealKeys`.
