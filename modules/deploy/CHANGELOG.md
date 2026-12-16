@@ -4,6 +4,24 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.35.0 (2026-12-16)
+
+### Features
+- lock a Spaces state with a lock file (3429595)
+- keep a live run record and step logs in a run store (8510a4f)
+- run Terraform on a state driver and add lw deploy state status and restore (2922f23)
+- copy each Terraform state version to sealed mirrors (0a1b567)
+- add the tfstate driver kind with aws, s3, digitalocean, hcp, local and fake drivers (1dddfd4)
+
+### Fixes
+- init a root again when another run deleted its backend cache (4976961)
+- send the JSON:API content type on the HCP unlock (563d7b1)
+- follow the HCP state download redirect to the object store (a51e0f9)
+- keep the source lineage when a restore fills an empty primary (fa6818e)
+- read Terraform's empty state of a missing store as no state (534de4d)
+- regenerate the run store reference and pack the conditional put cases (480d24c)
+- give state runs their env, clean secrets after a plan, and restore on stdin (f97944d)
+
 ## 0.34.0 (2026-12-15)
 
 ### Features
