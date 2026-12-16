@@ -1,4 +1,4 @@
-import { BaseDriver, LaunchwrightError, z } from '@launchwrighthq/kernel';
+import { BaseDriver, z } from '@launchwrighthq/kernel';
 import { envKeyName, noLockWarning, parseSettings, readSecretKeys, type StateDriverOptions, stateKey } from '../../services/tfstate-settings.mts';
 import { type BackendBlock, type StateLock, type StateRef, TFSTATE_SPEC_VERSION, type TfStateDriver } from './contract.mts';
 import { s3CompatibleBlock, s3CompatibleMinTerraform } from './s3.mts';
@@ -10,15 +10,14 @@ export const digitaloceanStateSettings = z.strictObject({
   /** A Spaces region, such as `fra1`. It names the endpoint. */
   region: z.string().regex(/^[a-z]+[0-9]+$/, 'must be a Spaces region such as fra1'),
   pathStyle: z.boolean().default(false),
-  /** `none` only. The constructor refuses any other value with `deploy.state.lock-unsupported`. */
-  lock: z.string().default('none'),
+  lock: z.enum(['lockfile', 'none']).default('lockfile'),
   accessKeyEnv: envKeyName.default('SPACES_ACCESS_KEY_ID'),
   secretKeyEnv: envKeyName.default('SPACES_SECRET_ACCESS_KEY'),
 });
 
 /**
- * DigitalOcean Spaces. Spaces answers 200 to a second conditional write of one key, where S3
- * answers 412, so a lock file locks nothing there. The driver has no lock and warns on each plan.
+ * DigitalOcean Spaces. Spaces answers 412 to a second conditional write of one key, as S3 does,
+ * so a lock file locks a Spaces state and `lockfile` is the default.
  */
 export class DigitaloceanStateDriver extends BaseDriver implements TfStateDriver {
   private readonly cfg: z.infer<typeof digitaloceanStateSettings>;
@@ -27,13 +26,6 @@ export class DigitaloceanStateDriver extends BaseDriver implements TfStateDriver
   constructor(settings: Record<string, unknown>, opts: StateDriverOptions = {}) {
     super('digitalocean', TFSTATE_SPEC_VERSION, []);
     this.cfg = parseSettings(digitaloceanStateSettings, 'digitalocean', settings);
-    if (this.cfg.lock !== 'none') {
-      throw new LaunchwrightError(
-        'deploy.state.lock-unsupported',
-        `state driver digitalocean: lock = "${this.cfg.lock}" is not supported. Spaces does not refuse a second conditional write, so a lock file locks nothing. Remove state.lock, and run one deploy at a time.`,
-        { context: { driver: 'digitalocean', lock: this.cfg.lock } },
-      );
-    }
     this.rootCount = opts.rootCount ?? 1;
   }
 
@@ -45,7 +37,7 @@ export class DigitaloceanStateDriver extends BaseDriver implements TfStateDriver
       region: 'us-east-1',
       endpoint: `https://${this.cfg.region}.digitaloceanspaces.com`,
       pathStyle: this.cfg.pathStyle,
-      lockfile: false,
+      lockfile: this.cfg.lock === 'lockfile',
     });
   }
 
@@ -58,14 +50,14 @@ export class DigitaloceanStateDriver extends BaseDriver implements TfStateDriver
   }
 
   lock(): StateLock {
-    return 'none';
+    return this.cfg.lock;
   }
 
   warnings(ref: StateRef): string[] {
-    return [noLockWarning(ref)];
+    return this.cfg.lock === 'none' ? [noLockWarning(ref)] : [];
   }
 
   minTerraform(): string | undefined {
-    return s3CompatibleMinTerraform(false);
+    return s3CompatibleMinTerraform(this.cfg.lock === 'lockfile');
   }
 }

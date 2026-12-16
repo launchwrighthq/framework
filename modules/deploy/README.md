@@ -935,21 +935,20 @@ check still runs: a root that holds `terraform.tfstate` fails the plan. `init` p
 | `region` | default: the target region. An `infra` step needs it. | default `us-east-1` | required, a Spaces region such as `fra1` |
 | `endpoint` | none | required, a URL | `https://<region>.digitaloceanspaces.com` |
 | `pathStyle` | none | default `false`. `true` sets `use_path_style`, for a store such as MinIO. | default `false` |
-| `lock` | `lockfile` (default) or `dynamodb` | `lockfile` (default) or `none` | `none` only |
+| `lock` | `lockfile` (default) or `dynamodb` | `lockfile` (default) or `none` | `lockfile` (default) or `none` |
 | `lockTable` | with `lock = "dynamodb"` only, default `<project>-tflock` | none | none |
 | `accessKeyEnv`, `secretKeyEnv` | both or neither. Neither: the AWS provider chain. | default `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | default `SPACES_ACCESS_KEY_ID`, `SPACES_SECRET_ACCESS_KEY` |
 | Fixed settings | `encrypt = true` | `endpoints.s3`, `use_path_style`, `skip_credentials_validation`, `skip_region_validation`, `skip_requesting_account_id`, `skip_metadata_api_check`, `skip_s3_checksum` | as `s3`, and the backend `region` is `us-east-1` |
-| Lowest Terraform | 1.10 with `lockfile` | 1.10 with `lockfile`, else 1.6 | 1.6 |
+| Lowest Terraform | 1.10 with `lockfile` | 1.10 with `lockfile`, else 1.6 | 1.10 with `lockfile`, else 1.6 |
 
 `lock = "lockfile"` sets `use_lockfile = true`: Terraform keeps a `.tflock` object beside the
 state. The run reads the version from `terraform version -json` once and fails with
 `deploy.state.terraform-version` on an older binary. `lock = "dynamodb"` sets `dynamodb_table`.
 `lock = "none"` prints `state <root>: no lock, two runs can write at once` on every plan.
 
-The `digitalocean` driver has no lock and prints that line on every plan. Spaces answers HTTP 200
-to a second `PUT` with `If-None-Match: *` on one key, where S3 answers 412, so a lock file locks
-nothing there. `lock = "lockfile"` fails with `deploy.state.lock-unsupported`. Run one deploy at
-a time against a Spaces primary, or pick another primary.
+The `digitalocean` driver locks with a lock file, as `s3` does. Spaces answered HTTP 412 to a
+second `PUT` with `If-None-Match: *` on one key on 2026-12-16, as S3 does, and a second Terraform
+run on a Spaces backend with `use_lockfile` failed with `Error acquiring the state lock`.
 
 | Driver | Settings | Lock | Env keys |
 |---|---|---|---|
@@ -1157,12 +1156,16 @@ It exits 1 when a required mirror is not `ok`.
    each mirror, or the serial of the source when that is higher. The lineage stays. Each store then
    sees the restore as its newest version, so no mirror reads as `diverged`. An optional mirror
    that cannot be listed logs a line and does not count. A required one fails the restore. The
-   command prints `the restored state gets serial <n>`.
+   command prints `the restored state gets serial <n> or above`: Terraform adds 1 to the serial of
+   a state that it pushes into a store that holds one.
 5. Asks for the confirmation. `--yes` answers it without a terminal. `--force` always asks on the
    terminal.
 6. Runs `terraform state push -` against the primary under its lock, with the state on standard
    input. No temp file holds the state. `--force` passes `-force`. A Terraform process that exits
    before it reads the state fails with `deploy.terraform.stdin`, or with its exit code error.
+   Terraform gives a state that it pushes into an empty store a new lineage and serial 1. So a
+   restore into an empty primary pushes a second time with `-force`, which puts the lineage of the
+   source back. A primary that then holds another lineage fails with `deploy.state.restore`.
 7. Writes the state that the primary then holds to each mirror, as a plan does.
 
 It exits 0 when the state is pushed and 1 when the confirmation is not given.
@@ -1188,7 +1191,6 @@ delete the local file. No step of a move deletes a state, and no step writes a p
 | `deploy.state.config` | A setting of the `state` table, of its driver or of a mirror is unknown or bad, or the table of an `aws` target without `driver` holds a key of a state driver. The message names the setting. Through `lw deploy`, the target config error `deploy.target.config` carries this message. |
 | `deploy.state.conflict` | An `infra` step sets `state` and `backend` or `localState`. |
 | `deploy.state.env` | The run env lacks a store key of the driver or of a mirror. The message names the key, never a value. |
-| `deploy.state.lock-unsupported` | The `digitalocean` driver got a `lock` other than `none`. |
 | `deploy.state.terraform-version` | The Terraform binary is older than the driver needs, or its version cannot be read. |
 | `deploy.state.hcp-workspace` | The HCP Terraform workspace of the driver or of an `hcp` mirror does not exist. |
 | `deploy.state.hcp-mode` | The HCP Terraform workspace of the driver does not run in `local` execution mode. |

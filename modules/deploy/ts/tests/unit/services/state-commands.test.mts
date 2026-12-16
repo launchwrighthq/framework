@@ -105,7 +105,7 @@ describe('restoreState', () => {
       [false],
       sha256(withSerial(makeState({ serial: 4, resources: 2 }), 5)),
     ]);
-    expect(lines.slice(0, 4)).toEqual(['root app', 'source mirror copy: lineage lineage-a, serial 4', 'primary: lineage lineage-a, serial 3', 'the restored state gets serial 5']);
+    expect(lines.slice(0, 4)).toEqual(['root app', 'source mirror copy: lineage lineage-a, serial 4', 'primary: lineage lineage-a, serial 3', 'the restored state gets serial 5 or above']);
   });
 
   it('pushes a lower serial with -force only when force is set, as the serial above the primary', async () => {

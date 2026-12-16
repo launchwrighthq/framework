@@ -8,9 +8,12 @@
 # init copies a -backend-config file to $TF_STUB_LOG.backend and its mode to
 # $TF_STUB_LOG.backend-mode, copies lw_state_override.tf.json to $TF_STUB_LOG.override, and writes
 # .terraform/terraform.tfstate as the real CLI does. A .terraform/terraform.tfstate that is there
-# before init goes to $TF_STUB_LOG.prior-backend. `state pull` prints the file $TF_STUB_STATE.
+# before init goes to $TF_STUB_LOG.prior-backend. `state pull` prints the file $TF_STUB_STATE, or
+# the empty state with serial 0 and an empty lineage that Terraform 1.15 prints for a missing one.
 # `state push -` reads the state from stdin into that file, and appends `force` or `no-force` to
-# $TF_STUB_LOG.push. apply copies $TF_STUB_APPLY_STATE there when set.
+# $TF_STUB_LOG.push. TF_STUB_PUSH=terraform writes it as Terraform 1.15 does: into a missing file
+# with a new lineage and serial 1, else with the pushed lineage and the pushed serial plus 1.
+# apply copies $TF_STUB_APPLY_STATE there when set.
 # `version -json` reports $TF_STUB_VERSION, default 1.11.0.
 set -euo pipefail
 printf '%s\n' "$*" >> "${TF_STUB_LOG:?}"
@@ -57,7 +60,11 @@ case "$verb" in
     ;;
   output) echo '{"ecs_cluster":{"sensitive":false,"type":"string","value":"app"},"database_url":{"sensitive":true,"type":"string","value":"postgres://x"}}' ;;
   state-pull)
-    if [[ -n "${TF_STUB_STATE:-}" && -f "$TF_STUB_STATE" ]]; then cat "$TF_STUB_STATE"; fi
+    if [[ -n "${TF_STUB_STATE:-}" && -f "$TF_STUB_STATE" ]]; then
+      cat "$TF_STUB_STATE"
+    else
+      printf '{\n  "version": 4,\n  "terraform_version": "1.15.8",\n  "serial": 0,\n  "lineage": "",\n  "outputs": {},\n  "resources": [],\n  "check_results": null\n}\n'
+    fi
     ;;
   state-push)
     if [[ "${@: -1}" != - ]]; then
@@ -68,7 +75,18 @@ case "$verb" in
     for a in "$@"; do
       if [[ "$a" == -force ]]; then force=force; fi
     done
-    cat > "${TF_STUB_STATE:?}"
+    if [[ "${TF_STUB_PUSH:-}" == terraform ]]; then
+      node -e '
+        const fs = require("node:fs");
+        const doc = JSON.parse(fs.readFileSync(0, "utf8"));
+        const file = process.argv[1];
+        if (fs.existsSync(file)) doc.serial += 1;
+        else Object.assign(doc, { lineage: require("node:crypto").randomUUID(), serial: 1 });
+        fs.writeFileSync(file, JSON.stringify(doc, null, 2) + "\n");
+      ' "${TF_STUB_STATE:?}"
+    else
+      cat > "${TF_STUB_STATE:?}"
+    fi
     echo "$force" >> "$TF_STUB_LOG.push"
     ;;
   version) printf '{"terraform_version":"%s","platform":"linux_amd64","provider_selections":{},"terraform_outdated":false}\n' "${TF_STUB_VERSION:-1.11.0}" ;;

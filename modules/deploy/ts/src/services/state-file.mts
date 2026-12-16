@@ -48,6 +48,19 @@ export function parseState(bytes: Uint8Array): StateFacts {
   return { lineage, serial, resources: resources?.length ?? 0, sha256: sha256(bytes) };
 }
 
+/**
+ * True for the answer of `terraform state pull` on a store that holds no state yet: an empty
+ * output, or a state with an empty lineage and serial 0, which Terraform 1.15 prints for an S3
+ * backend with no object.
+ */
+export function isNoState(text: string): boolean {
+  if (text.trim() === '') return true;
+  const doc = parseJson(text, text.length);
+  if (typeof doc !== 'object' || doc === null) return false;
+  const { lineage, serial, resources } = doc as Record<string, unknown>;
+  return lineage === '' && serial === 0 && (resources === undefined || (Array.isArray(resources) && resources.length === 0));
+}
+
 /** Refuses a whole number past 2^53: JSON.parse rounds it, and the edited state would hold another value. */
 function exactNumber(_key: string, value: unknown): unknown {
   if (typeof value === 'number' && Number.isInteger(value) && !Number.isSafeInteger(value)) {
