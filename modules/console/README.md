@@ -17,7 +17,8 @@ server endpoints of those pages, and a Vite bundle guard for the tenant console.
 | `@launchwrighthq/console` | server | `consoleProvider`, `consoleRoutes(app, { extensions })`, `CONSOLE_KINDS`, `twinEndpoint`, `twinEndpoints`, `twinRoutes`, `stampTwinScope`, `consoleHostGate`, `queueConsole`, `consoleQueuePermissions`, `CONSOLE_QUEUE_WAKE`, `CONSOLE_PREFERENCES`, table `preferences`, the `console.*` leaves, the wire types (`Me`, `RoleView`, `SettingView`, the queue page shapes and more, also `ApprovalView` and the tenancy page shapes) |
 | `@launchwrighthq/console/react` | browser | `ConsoleApp`, `ConsoleEnter`, `returnPath`, `rememberReturn`, `landingPath`, the router, the kit, `HeaderItemDef`, `HeaderItems`, `consolePage`, `discoveredPages`, `sectionPages`, `consoleRedirects`, `BulkBar`, `ConsoleSignIn`, `createConsoleSignInClient`, `nextPath`, `signInHref`, `signInFailure`, `defineWidget`, `defineUserTab`, `defineReview`, `genericPages()`, `CONSOLE_CSS` |
 | `@launchwrighthq/console/sign-in` | browser, tests | `createConsoleSignInClient`, `cookieValue` and their types, with no JSX. A package with another JSX setup (Solid) imports the sign-in client from here. |
-| `@launchwrighthq/console/vite` | build | `bundleGuard({ forbid })`, `tenantConsole()`, `PLATFORM_PAGES`, `pageDiscovery()`, `PAGES_MODULE`, `consoleKind({ kind })`, `kindGuard`, `buildConsoleKind`, `consoleKindsPlugin` (ESLint) |
+| `@launchwrighthq/console/vite` | build | `bundleGuard({ forbid })`, `tenantConsole()`, `PLATFORM_PAGES`, `pageDiscovery()`, `PAGES_MODULE`, `consoleKind({ kind })`, `kindGuard`, `buildConsoleKind`, `consoleKindsPlugin` (ESLint), `consoleDemo({ base, fixtures })`, `demoDefines`, `demoHookCode`, `DEMO_DATA`, `DEMO_HOOK_FILE`, `DEMO_HOOK_MARKER` |
+| `@launchwrighthq/console/example` | build | The example adapter of kind `console` (default export `consoleExample`) for `lw example record` and `lw example build` of `build`, `appRoutes`, `appPropsOf`, `entryScript`, `captureRootPlugin`, `readExampleFixtures` |
 | `@launchwrighthq/console/analytics` | server | `analyticsConsole`: online users from `presence` of `analytics` |
 | `@launchwrighthq/console/audit` | server | `auditConsole`: the audit log viewer and its filter menus on `AUDIT` of `audit`. It registers the leaf `audit.read`. Schemas `auditRowSchema`, `auditPageSchema`, `auditFiltersSchema`, lists `AUDIT_ORDERS`, `AUDIT_FILTER_FIELDS` |
 | `@launchwrighthq/console/testing` | tests | `bootConsoleTest({ providers, tables, extensions })`: the console routes on PGlite, `call(user, path)`, `grant(userId, leaves)` |
@@ -36,6 +37,11 @@ table, path params, search params and navigation blockers, and nothing else. Wit
 route table is a plain array (`buildRouteTable`), so a test reads it directly. Blockers run before
 a link, before `navigate`, and on the browser Back and Forward buttons. A change of the search
 params only never asks.
+
+`createBrowserHistory(window, { base })` serves the console under a base path, such as
+`/framework/examples/admin/`. Locations and `navigate` paths stay console paths (`/users`), the
+address bar holds the base, and `Link` writes the base into its `href` (`history.href(to)`). A path
+outside the base stays as it is, so the console shows its not-found page.
 
 ## Sign-in route
 
@@ -97,6 +103,8 @@ failure keeps the page and shows the error toast `console.shell.signOutFailed`.
 - `signOut={false}` removes the button, for a project with its own sign-out page.
 - `signOut={{ client }}` gives the client of the button. Default: the client of `signIn`, else
   `createConsoleSignInClient()`.
+- `signOut={{ to: '/' }}` opens that console path after the sign-out, in place of the sign-in
+  route. The session stays mounted. The demo console uses it.
 
 ## Pages
 
@@ -629,6 +637,43 @@ import { consoleKindsPlugin } from '@launchwrighthq/console/vite';
 export default [{ files: ['apps/console/src/**/*.tsx'], plugins: { 'console-kinds': consoleKindsPlugin }, rules: { 'console-kinds/imports': ['error', { root: 'apps/console' }] } }];
 ```
 
+## Demo build
+
+`lw example build <name>` of `build` builds the console of an example entry (kind `console`) as a
+static site on recorded data. The adapter is the default export of `@launchwrighthq/console/example`:
+
+- `routes({ root, entry })` loads the app of the entry in Node through Vite: the module script of
+  its `index.html`, with `react-dom/client` replaced by a stub that keeps the rendered element.
+  The `pages`, `kind` and `tenant` props of that element give the sidebar links of an operator
+  with every leaf, module and switch (with each `?tab=` link), then one UI elements page per
+  story group. A link with a path param is left out. An app that does not load in Node fails with
+  `console.example.routes`; one that renders no element with `pages` fails with
+  `console.example.app`.
+- `viteConfig({ root, entry, fixturesDir, base })` gives the app folder as the Vite root, the
+  `runner` config loader and the `consoleDemo({ base, fixtures })` plugin. It reads every `*.json`
+  file of `fixturesDir` (`console.example.fixtures` for a missing or empty folder, or a file that is
+  not JSON; `http.demo.fixture` for a file of the wrong shape).
+
+`ConsoleApp` imports `demo-hook.mts`, whose `demoEntry` is null, so a normal bundle holds no demo
+code. `consoleDemo` replaces that file with an import of the demo chunk and defines
+`__LW_CONSOLE_DEMO_DATA__` (the base and the fixtures) and an empty `LW_RELEASE`, so no release
+banner shows. In a demo build, `ConsoleApp` renders the project props with these changes:
+
+- The client is `createConsoleClient({ fetch: demoFetch(fixtures) })` of `@launchwrighthq/http/demo`.
+  A write changes the lists in memory, and a reload restores the fixtures.
+- The history is `createBrowserHistory(window, { base })`. Copy `index.html` to `404.html` on a
+  static host, so a deep link opens the app.
+- No sign-in or enter route and no stale bundle reload. The recorded `me` signs in the operator.
+  Sign-out opens the first page.
+- A banner over the shell: "Example with sample data. Changes stay until you reload.", with a link
+  to the docs (`DEMO_DOCS_URL`). The labels are `console.demo.banner` and `console.demo.docs`.
+- The sidebar group `ui-elements` (label `console.nav.group.ui-elements`): one page per story
+  group of `@launchwrighthq/ui/react/stories`, at `/ui-elements/<group>`. Each page shows a card
+  per story with the component at its defaults and at each preset. An action gets an empty
+  function, and an overlay story (a boolean `open` control) renders closed, so its trigger opens
+  it. A story that throws shows `console.elements.failed` in its cell, and the other cells stay.
+  A new story shows with no page change.
+
 ## Drivers
 
 The module has no driver kind.
@@ -673,7 +718,8 @@ on PGlite with the real `rbac`, `audit`, `config`, `api` and `analytics` provide
 the module extensions live in each module, on `@launchwrighthq/console/testing`), and runs real `vite build`s of `fixtures/console-app` (the real page tree) as
 the platform console and as the tenant console, of `fixtures/leaky-app`, which must fail
 the guard, and of `fixtures/discovery-app`, whose page files reach the bundle through
-`pageDiscovery()` with no list of them. `dom` renders the shell with React Testing Library in jsdom for an operator with and
+`pageDiscovery()` with no list of them. It also builds `fixtures/console-app` with and without
+`consoleDemo`, and loads `tests/support/example-app` in Node for the example routes. `dom` renders the shell with React Testing Library in jsdom for an operator with and
 without leaves, the DataGrid URL state and the kit.
 
 ## Links

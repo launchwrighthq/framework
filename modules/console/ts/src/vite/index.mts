@@ -4,6 +4,7 @@ export { type BundleGuardOptions, bundleGuard, type ForbiddenModule, forbiddenIn
 export { findPageFiles, PAGES_MODULE, pageDiscovery, type PageDiscoveryOptions, pagesModuleCode } from './services/page-discovery.mts';
 export { PLATFORM_PAGES, TENANT_FLAG, tenantConsole, type TenantConsoleOptions } from './services/tenant.mts';
 export { buildConsoleKind, type KindBuildOptions } from './services/kind-build.mts';
+export { consoleDemo, DEMO_DATA, DEMO_HOOK_FILE, DEMO_HOOK_MARKER, type DemoDefineData, demoDefines, demoHookCode } from './services/demo.mts';
 export { consoleKindsPlugin, type KindImportsOptions, type KindLintContext, kindImportsRule } from './services/kind-lint.mts';
 export {
   checkKindFolders,

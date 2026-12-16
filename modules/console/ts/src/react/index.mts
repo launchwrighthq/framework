@@ -147,6 +147,7 @@ export {
 } from './services/route-table.mts';
 export {
   type Blocker,
+  type BrowserHistoryOptions,
   type ConsoleHistory,
   type ConsoleLocation,
   createBrowserHistory,

@@ -13,6 +13,7 @@
     "./vite": "./src/vite/index.mts",
     "./analytics": "./src/analytics/index.mts",
     "./audit": "./src/audit/index.mts",
+    "./example": "./src/example/index.mts",
     "./testing": "./src/testing/index.mts"
   },
   "scripts": {

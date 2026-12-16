@@ -9,6 +9,7 @@ react     = { default = true }
 vite      = { default = true }
 analytics = { requires = ["analytics"] }
 audit     = { default = true }
+example   = { default = true }
 
 [contributes]
 providers   = ["consoleProvider"]

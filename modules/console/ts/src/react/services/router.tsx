@@ -34,6 +34,18 @@ export interface ConsoleHistory {
   navigate(to: string, opts?: NavigateOptions): Promise<boolean>;
   /** Adds a blocker. Returns the remove function. */
   block(blocker: Blocker): () => void;
+  /** The `href` of a link to `to`. Default: `to` as it is. A history under a base path adds the base. */
+  href?(to: string): string;
+}
+
+export interface BrowserHistoryOptions {
+  /** The URL path that the console serves under, such as `/examples/admin/`. Default `/`. Locations and links stay paths of the console. */
+  base?: string;
+}
+
+/** The base path with no trailing `/`, or `''` for the root. */
+function basePrefix(base: string | undefined): string {
+  return (base ?? '/').replace(/\/+$/, '');
 }
 
 function split(to: string): ConsoleLocation {
@@ -80,12 +92,17 @@ export function createMemoryHistory(initial = '/'): ConsoleHistory & { entries: 
  * browser Back and Forward buttons: the router puts the old URL back, asks, and then goes on.
  * The browser asks its own question when the tab closes while a blocker is active.
  */
-export function createBrowserHistory(win: Window = window): ConsoleHistory {
+export function createBrowserHistory(win: Window = window, opts: BrowserHistoryOptions = {}): ConsoleHistory {
   const listeners = new Set<() => void>();
   const blockers = new Set<Blocker>();
-  let current: ConsoleLocation = { pathname: win.location.pathname, search: win.location.search };
+  const prefix = basePrefix(opts.base);
+  // A path outside the base stays as it is, so the console shows its not-found page.
+  const inside = (pathname: string): string => (prefix !== '' && (pathname === prefix || pathname.startsWith(`${prefix}/`)) ? pathname.slice(prefix.length) || '/' : pathname);
+  const href = (to: string): string => `${prefix}${to.startsWith('/') ? to : `/${to}`}`;
+  const read = (): ConsoleLocation => ({ pathname: inside(win.location.pathname), search: win.location.search });
+  let current: ConsoleLocation = read();
   const emit = (): void => {
-    current = { pathname: win.location.pathname, search: win.location.search };
+    current = read();
     for (const l of [...listeners]) l();
   };
   let restoring = false;
@@ -95,11 +112,11 @@ export function createBrowserHistory(win: Window = window): ConsoleHistory {
       return;
     }
     const target = `${win.location.pathname}${win.location.search}`;
-    if (blockers.size === 0 || win.location.pathname === current.pathname) {
+    if (blockers.size === 0 || inside(win.location.pathname) === current.pathname) {
       emit();
       return;
     }
-    const back = `${current.pathname}${current.search}`;
+    const back = href(`${current.pathname}${current.search}`);
     win.history.pushState(null, '', back);
     void passes(blockers).then((ok) => {
       if (!ok) return;
@@ -119,8 +136,8 @@ export function createBrowserHistory(win: Window = window): ConsoleHistory {
     async navigate(to, opts) {
       const next = split(to);
       if (next.pathname !== current.pathname && !(await passes(blockers))) return false;
-      if (opts?.replace) win.history.replaceState(null, '', to);
-      else win.history.pushState(null, '', to);
+      if (opts?.replace) win.history.replaceState(null, '', href(to));
+      else win.history.pushState(null, '', href(to));
       emit();
       return true;
     },
@@ -128,6 +145,7 @@ export function createBrowserHistory(win: Window = window): ConsoleHistory {
       blockers.add(blocker);
       return () => blockers.delete(blocker);
     },
+    href,
   };
 }
 
@@ -222,6 +240,7 @@ export interface LinkProps extends Omit<AnchorHTMLAttributes<HTMLAnchorElement>,
 /** An `<a>` that navigates in the app on a plain left click. */
 export function Link({ to, onClick, children, ...rest }: LinkProps): ReactNode {
   const navigate = useNavigate();
+  const { history } = useRouter();
   const handle = (event: MouseEvent<HTMLAnchorElement>): void => {
     onClick?.(event);
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -229,7 +248,7 @@ export function Link({ to, onClick, children, ...rest }: LinkProps): ReactNode {
     void navigate(to);
   };
   return (
-    <a {...rest} href={to} onClick={handle}>
+    <a {...rest} href={history.href?.(to) ?? to} onClick={handle}>
       {children}
     </a>
   );

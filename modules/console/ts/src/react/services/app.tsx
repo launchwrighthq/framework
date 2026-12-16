@@ -3,10 +3,11 @@
 // sign-in route renders without `me`.
 import { Button, createToastStore, KitProvider } from '@launchwrighthq/ui/react';
 import type { ToastStore } from '@launchwrighthq/ui/react';
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { lazy, type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Me } from '../../services/wire.mts';
 import { type ConsoleClient, ConsoleApiError, createConsoleClient } from './client.mts';
 import { ConfirmProvider } from './confirm.tsx';
+import { demoEntry } from './demo-hook.mts';
 import { ConsoleEnter, type ConsoleEnterClient, ENTER_PATH, type FragmentSource } from './enter.tsx';
 import { browserReturnStore, rememberReturn, type ReturnStore, returnPath } from './enter-return.mts';
 import { ConsoleContext, type ConsoleContextValue } from './context.tsx';
@@ -98,6 +99,8 @@ export interface ConsoleAppProps {
 export interface ConsoleSignOut {
   /** Default: the client of `signIn`, else `createConsoleSignInClient()`. A client without `signOut` falls back to that default. */
   client?: ConsoleSignInClient;
+  /** The console path that opens after the sign-out, in place of the sign-in route. The session stays mounted. */
+  to?: string;
 }
 
 /**
@@ -174,15 +177,16 @@ function ConsoleSession({ app, client, t, toasts, staleBundle, signInPath, signO
   useEffect(() => client.onUnauthorized(end), [client, end]);
 
   // After a sign-out the sign-in route opens; with no route, the signed-out screen shows.
+  const after = app.signOut === false ? undefined : app.signOut?.to;
   const signOut = useMemo(() => {
     if (signOutCall === null) return null;
     return async (): Promise<void> => {
       await signOutCall();
-      if (signInPath === null) return end();
+      if (after === undefined && signInPath === null) return end();
       clearPollCache();
-      await navigate(signInPath);
+      await navigate(after ?? signInPath ?? '/');
     };
-  }, [signOutCall, signInPath, end, navigate]);
+  }, [signOutCall, signInPath, after, end, navigate]);
 
   // A new tenant of `me` drops the answers of the tenant before. The shell below remounts on it.
   const tenantId = me.data?.tenant.id;
@@ -259,10 +263,24 @@ function enterRoute(route: ConsoleEnterRoute): { path: string; client: ConsoleEn
   };
 }
 
+/** The demo console of a build with the `consoleDemo` plugin, else null. */
+const DemoEntry = demoEntry === null ? null : lazy(demoEntry);
+
+/** The console. A demo build of `lw example build` renders it on recorded data, with a banner and the UI elements pages. */
 export function ConsoleApp(props: ConsoleAppProps): ReactNode {
   if ('release' in props) {
     throw new Error('ConsoleApp: the release prop is removed. consolePreset stamps the release into the bundle (LW_RELEASE). Remove the prop.');
   }
+  if (DemoEntry === null) return <ConsoleRoot {...props} />;
+  return (
+    <Suspense fallback={null}>
+      <DemoEntry app={props} root={ConsoleRoot} />
+    </Suspense>
+  );
+}
+
+/** The console with no demo switch: the routes, the session and the shell. */
+export function ConsoleRoot(props: ConsoleAppProps): ReactNode {
   checkHeaderItems(props.headerItems ?? []);
   const [client] = useState(() => props.client ?? createConsoleClient());
   const [history] = useState(() => props.history ?? createBrowserHistory());
