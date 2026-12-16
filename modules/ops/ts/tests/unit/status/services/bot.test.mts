@@ -24,7 +24,7 @@ describe('status bot group join', () => {
     await rig.runtime.process(rig.bot, membership('member'));
     await rig.runtime.process(rig.bot, membership('administrator'));
     expect(await rig.chats.get(GROUP)).toMatchObject({ state: 'off', title: 'ops', home: false });
-    expect(replies(rig)).toEqual(['👋 <b>Status bot is here. Alerts are off.</b>\nAn owner turns them on with /alerts on']);
+    expect(replies(rig)).toEqual(['👋 <b>Status bot is here. Alerts are off.</b>\n\nAn owner turns them on with /alerts on']);
     expect(rig.api.callsOf('sendMessage')[0]).toMatchObject({ parse_mode: 'HTML' });
     const routed = await routerRig(db, {}, { clock: rig.clock }).router.route(makeEvent({ severity: 'critical' }));
     expect(routed.delivered).toEqual([HOME]);
@@ -70,7 +70,7 @@ describe('status bot owner check', () => {
     await rig.runtime.process(rig.bot, membership('member'));
     await send('/alerts on');
     expect((await rig.chats.get(GROUP))?.state).toBe('on');
-    expect(replies(rig).at(-1)).toBe('🔔 <b>Alerts on for this chat</b>\nLevel: 🟠 warning and up\nSources: all\nQuiet hours: off');
+    expect(replies(rig).at(-1)).toBe('🔔 <b>Alerts on for this chat</b>\n\nLevel: warning and up\nSources: all\nQuiet hours: off');
     const routed = await routerRig(db, {}, { clock: rig.clock }).router.route(makeEvent());
     expect(routed.delivered.sort()).toEqual([HOME, GROUP].sort());
   });
@@ -116,7 +116,7 @@ describe('status bot /alerts', () => {
 describe('status bot mutes', () => {
   it('mutes probe.vast/* for one hour through the command, then the next event passes', async () => {
     await send('/mute probe.vast/* 1h');
-    expect(replies(rig)).toEqual(['🔕 Muted <code>probe.vast/*</code> until 2026-12-13 13:00 UTC.']);
+    expect(replies(rig)).toEqual(['🔕 <b>Muted</b> <code>probe.vast/*</code>\n\nUntil 2026-12-13 13:00 UTC.']);
     const router = routerRig(db, {}, { clock: rig.clock }).router;
     const vast = makeEvent({ key: 'probe.vast/main.balance' });
     expect(await router.route(vast)).toMatchObject({ muted: true, delivered: [] });
@@ -129,7 +129,7 @@ describe('status bot mutes', () => {
     await send('/mute uptime.* 30m');
     await send('/mutes', STRANGER);
     expect(replies(rig).at(-1)).toBe(
-      ['🔕 <b>Active mutes</b>', `<code>uptime.*</code> until 2026-12-13 12:30 UTC, set by ${OWNER.id}`, `<code>probe.vast/*</code> until 2026-12-13 14:00 UTC, set by ${OWNER.id}`].join('\n'),
+      ['🔕 <b>Active mutes</b>', '', `<code>uptime.*</code> until 2026-12-13 12:30 UTC, set by ${OWNER.id}`, `<code>probe.vast/*</code> until 2026-12-13 14:00 UTC, set by ${OWNER.id}`].join('\n'),
     );
     await send('/unmute uptime.*');
     await send('/unmute uptime.*');

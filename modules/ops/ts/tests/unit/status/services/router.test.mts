@@ -44,7 +44,7 @@ describe('StatusRouter', () => {
     await rig.router.route(makeEvent({ source: 'uptime', key: 'uptime.api-prod', severity: 'critical', title: 'api-prod is down' }));
     await rig.router.route(makeEvent({ source: 'probe', key: 'probe.runpod/main.auth', severity: 'critical', title: 'runpod key refused' }));
     await rig.router.route(makeEvent({ source: 'uptime', key: 'uptime.www', severity: 'warning', title: 'www is slow' }));
-    expect(rig.bot.sends(GROUP).map(textOf)).toEqual(['🔴 <b>CRITICAL</b>  #uptime\n<b>api-prod is down</b>\n<code>uptime.api-prod</code>']);
+    expect(rig.bot.sends(GROUP).map(textOf)).toEqual(['🔴 <b>CRITICAL</b>  #uptime\n<b>api-prod is down</b>\n\nMute key: <code>uptime.api-prod</code>']);
     expect(rig.bot.sends(HOME)).toHaveLength(3);
   });
 
@@ -85,11 +85,11 @@ describe('StatusRouter', () => {
     expect(resolved.delivered).toEqual([HOME]);
     const reply = rig.bot.sends(HOME)[1];
     expect(reply?.params.reply_parameters).toEqual({ message_id: messageId, allow_sending_without_reply: true });
-    expect(textOf(reply)).toBe(['✅ <b>RESOLVED</b>  #billing', '<b>vast: balance back above 20</b>', 'Down for 6 min, 12:00 to 12:06 UTC'].join('\n'));
+    expect(textOf(reply)).toBe(['✅ <b>RESOLVED</b>  #billing', '<b>vast: balance back above 20</b>', '', 'Down for 6 min, 12:00 to 12:06 UTC.'].join('\n'));
     const [edit] = rig.bot.edits();
     expect(edit?.params.message_id).toBe(messageId);
     expect(textOf(edit)).toBe(
-      ['✅ <s>CRITICAL</s> <b>RESOLVED</b>  #billing', '<b>vast: balance below 20</b>', '12.00 USD left', '<code>probe.vast/main.balance</code>', '<i>✅ Resolved 12:06 UTC, after 6 min</i>'].join('\n'),
+      ['✅ <b>RESOLVED</b>  #billing', '<b>vast: balance below 20</b>', '', '12.00 USD left', '', 'Mute key: <code>probe.vast/main.balance</code>', '', '<i>Was critical, resolved 12:06 UTC after 6 min.</i>'].join('\n'),
     );
     expect((await rig.events.get(firing.eventId))?.resolvedAt).toEqual(rig.clock.date());
   });
@@ -135,7 +135,7 @@ describe('StatusRouter', () => {
     const sends = rig.bot.sends(HOME);
     expect(sends).toHaveLength(FOLD_AFTER + 1);
     for (const s of sends) expect(textOf(s).length).toBeLessThanOrEqual(TELEGRAM_TEXT_LIMIT);
-    expect(textOf(sends[FOLD_AFTER]).split('\n').slice(0, 2)).toEqual([`📦 <b>${events.length - FOLD_AFTER} more events</b>`, '🟠 #billing supplier 10 failed']);
+    expect(textOf(sends[FOLD_AFTER]).split('\n').slice(0, 4)).toEqual([`🟠 <b>${events.length - FOLD_AFTER} more events</b>`, '', '<b>WARNING</b>', '#billing supplier 10 failed']);
     expect((await rig.events.get(results[24]?.eventId ?? ''))?.routing.folded).toEqual([HOME]);
   });
 
@@ -194,10 +194,10 @@ describe('StatusRouter resolve during the firing send', () => {
 
     const [alert, reply] = bot.sends(HOME);
     expect(reply?.params.reply_parameters).toEqual({ message_id: alert?.messageId, allow_sending_without_reply: true });
-    expect(textOf(reply)).toBe(['✅ <b>RESOLVED</b>  #billing', '<b>vast: balance back above 20</b>', 'Down for 6 min, 12:00 to 12:06 UTC'].join('\n'));
+    expect(textOf(reply)).toBe(['✅ <b>RESOLVED</b>  #billing', '<b>vast: balance back above 20</b>', '', 'Down for 6 min, 12:00 to 12:06 UTC.'].join('\n'));
     const [edit] = bot.edits();
     expect(edit?.params.message_id).toBe(alert?.messageId);
-    expect(textOf(edit).split('\n')[0]).toBe('✅ <s>CRITICAL</s> <b>RESOLVED</b>  #billing');
+    expect(textOf(edit).split('\n\n').at(-1)).toBe('<i>Was critical, resolved 12:06 UTC after 6 min.</i>');
     const row = await firing.events.get(resolved.eventId);
     expect({ chats: row?.routing.chats, messages: row?.messages }).toEqual({ chats: [HOME], messages: { [HOME]: reply?.messageId } });
   });

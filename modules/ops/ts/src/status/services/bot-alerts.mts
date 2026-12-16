@@ -3,7 +3,6 @@
 import { escapeHtml } from '@launchwrighthq/kernel';
 import { SEVERITIES, type Severity } from '../../drivers/alerts/contract.mts';
 import type { ChatPatch, StatusChat } from './chats.mts';
-import { SEVERITY_EMOJI } from './layout.mts';
 
 const UNIT_MS: Record<string, number> = { m: 60_000, h: 3_600_000, d: 86_400_000 };
 
@@ -73,13 +72,14 @@ function summaryHead(chat: StatusChat, quiet: string, patch: ChatPatch | undefin
   return chat.state === 'on' ? '🔔 <b>Alerts on for this chat</b>' : '🔕 <b>Alerts off for this chat</b>';
 }
 
-/** The settings of a chat after a change, in HTML: a head line with its emoji, then one line per setting. */
+/** The settings of a chat after a change, in HTML: a head line with its emoji, an empty line, then one line per setting. */
 export function chatSummary(chat: StatusChat, timezone: string, patch?: ChatPatch): string {
   const quiet = chat.quietFrom === null || chat.quietTo === null ? 'off' : `${hour(chat.quietFrom)}-${hour(chat.quietTo)} ${timezone}`;
   const level = chat.level === 'critical' ? 'critical only' : `${chat.level} and up`;
   return [
     summaryHead(chat, quiet, patch),
-    `Level: ${SEVERITY_EMOJI[chat.level]} ${level}`,
+    '',
+    `Level: ${level}`,
     `Sources: ${escapeHtml(chat.sources === 'all' ? 'all' : chat.sources.join(', '))}`,
     `Quiet hours: ${escapeHtml(quiet)}`,
   ].join('\n');

@@ -313,15 +313,17 @@ the edit itself. So one replica sends them, once. When that firing send reaches 
 stays closed and the event is not sent again.
 
 A message is HTML with each value escaped and no link preview. Each message has the same layout:
+three sections one empty line apart (`sections()` of `layout.mts`), the head, the body and the
+footer. The severity emoji of the head is the only emoji.
 
-| Line | Text |
+| Part | Text |
 |---|---|
 | Head | The severity emoji (`🔴` critical, `🟠` warning, `🔵` info, `✅` resolved), the severity in bold capitals, then the source hashtag. |
-| Title | The event title in bold. |
-| Facts | The body, one line per line. A mail has a `From` line and its body in an expandable quote. |
-| Labels | `🏷 key: value, key: value` in name order, without `alertname`, `alertgroup`, `severity`, `target` and `probe`. |
-| Link | `🔗` and a name: the host and path of an uptime target, `Open in vmalert`, `Open the log query` or `Open the alert rule` for Alertmanager, `Open link` for the others. |
-| Mute key | The event key in `<code>`, so a tap copies it for `/mute`. |
+| Title | The event title in bold, under the head. A mail adds its `From` line. |
+| Body | The facts, one line per line. A mail body goes in an expandable quote. |
+| Labels | In the footer: one `key: value` line per label in name order, at most 8, then `and N more labels`. Without `alertname`, `alertgroup`, `severity`, `target` and `probe`, and `from` and `to` of a mail. |
+| Link | In the footer: a name, the host and path of an uptime target, `Open in vmalert`, `Open the log query` or `Open the alert rule` for Alertmanager, `Open link` for the others. |
+| Mute key | In the footer: `Mute key:` and the event key in `<code>`, so a tap copies it for `/mute`. |
 
 The hashtag of a source is `#billing` (probes), `#uptime`, `#alerts` (Alertmanager), `#mail`,
 `#app`, or `#<name>` of a project source, with each character outside `a-z`, `0-9` and `_` as
@@ -330,28 +332,35 @@ The hashtag of a source is `#billing` (probes), `#uptime`, `#alerts` (Alertmanag
 ```html
 🔴 <b>CRITICAL</b>  #uptime
 <b>api-prod is down</b>
+
 Worker: status 502, expected 200
 Status app: status 502, expected 200
-🏷 env: production, service: api
-🔗 <a href="https://api.example.com/health">api.example.com/health</a>
-<code>uptime.api-prod</code>
+
+env: production
+service: api
+<a href="https://api.example.com/health">api.example.com/health</a>
+Mute key: <code>uptime.api-prod</code>
 ```
 
 When it resolves, the reply reads `✅ <b>RESOLVED</b>  #uptime`, `<b>api-prod is up</b>` and
-`Down for 6 min, 14:41 to 14:47 UTC`. The alert becomes:
+`Down for 6 min, 14:41 to 14:47 UTC.`, one empty line under the title. The alert becomes:
 
 ```html
-✅ <s>CRITICAL</s> <b>RESOLVED</b>  #uptime
+✅ <b>RESOLVED</b>  #uptime
 <b>api-prod is down</b>
+
 ...
-<code>uptime.api-prod</code>
-<i>✅ Resolved 14:47 UTC, after 6 min</i>
+
+Mute key: <code>uptime.api-prod</code>
+
+<i>Was critical, resolved 14:47 UTC after 6 min.</i>
 ```
 
 A text over 4096 characters loses fact lines at a line end, with the line `... N more lines`, and
 keeps the labels, the link and the mute key. When one run gives more than 10 events for one chat,
-the first 10 go alone and the rest go in one fold message: `📦 <b>N more events</b>`, then one
-line per event with its emoji, its hashtag and its title. A 429 waits `retry_after`, as on the
+the first 10 go alone and the rest go in one fold message: the emoji of its worst event and
+`<b>N more events</b>`, then one section per severity with a bold heading and one line per event
+with its hashtag and its title. A 429 waits `retry_after`, as on the
 board.
 
 An event that reaches none of its chats is undone: the row goes, and the dedupe record and the
@@ -364,30 +373,36 @@ a second post of one mail sends nothing.
 The job `ops.status_app` runs on `opsStatus.cron`. Each run probes the accounts whose `intervalMs`
 passed, edits the board message in the home chat, and routes one event per change of level. One
 run at a time holds the claim `claim.run` (at most 600 s) in the home chat row of
-`ops_status_message`, so two replicas never probe twice. The board opens with `📊` and the title,
-then one line of counts per mark. Then it has one line per probe, failing first, then low, then
-ok, then waiting: the emoji, the name (in bold when the probe needs attention) and the reading.
-The reading is the detail of a fault, the balance, the floor it is under and the quota. The last
-line gives the update time and the age of the readings. With no probe, the board says how to add
+`ops_status_message`, so two replicas never probe twice. The board opens with the emoji of its
+worst mark and the bold title, then one plain line of counts. Then it has one section per mark,
+failing first, then low, warning, info, ok and waiting: a bold heading and one `name: reading`
+line per probe. The reading is the detail of a fault, the balance, the floor it is under and the
+quota. The last line gives the update time and the age of the readings, in italics. With no probe, the board says how to add
 one.
 
-When the app has uptime targets, the line before the update time counts them from
-`ops_status_target`: `🌐 Uptime: 3 up, 0 down`. It names the down targets in bold (at most 10), and
+When the app has uptime targets, the `<b>Uptime</b>` section before the update time counts them
+from `ops_status_target`: `3 up, 0 down`. A `Down:` line names the down targets (at most 10), and
 counts a target with no state yet as `waiting`. A target whose last Worker batch is older than
 24 hours (`TARGET_SEEN_MS`) is left out, so a target that left the Worker list drops off.
 
 ```html
-📊 <b>Supplier status</b>
-🔴 1 failing, 🟠 1 low, 🟢 2 ok
+🔴 <b>Supplier status</b>
+1 failing, 1 low, 2 ok
 
-🔴 <b>gemini</b>  billing off on the project
-🟠 <b>vast</b>  18.20 USD, floor 25 USD
-🟢 runpod  412.80 USD
-🟢 cloudflare  token active
+<b>Failing</b>
+gemini: billing off on the project
+
+<b>Low balance</b>
+vast: 18.20 USD, floor 25 USD
+
+<b>OK</b>
+runpod: 412.80 USD
+cloudflare: token active
+
 <i>Updated 14:30 UTC, readings 2 to 14 min old</i>
 ```
 
-| Mark | Emoji | Count word | Meaning |
+| Mark | Head emoji | Count word | Meaning |
 |---|---|---|---|
 | `FAIL` | `🔴` | failing | a `critical` level |
 | `LOW` | `🟠` | low | a balance below `warnBelow` |
@@ -449,9 +464,10 @@ An owner is a Telegram user id of `opsStatus.owners`. The check is the telegram 
 command from anyone else gets one reply, "⛔ Only an owner can run this command.", and changes no
 row. With no `owners`, nobody runs an owner command. A command answers in the chat where it ran.
 
-Every reply is HTML with each value escaped. `/alerts` answers with a bold head line, `🔔 Alerts
+Every reply is HTML with each value escaped, with one emoji in its head and an empty line under
+the head. `/alerts` answers with a bold head line, `🔔 Alerts
 on for this chat` or `🔕 Alerts off for this chat`, or `🌙 Quiet hours ...` after a quiet-hours
-change. Then come the lines `Level` (with the severity emoji), `Sources` and `Quiet hours`. A
+change. Then come the lines `Level`, `Sources` and `Quiet hours`. A
 mute answers `🔕 Muted` and an unmute `🔔 Unmuted`, with the pattern in `<code>`. `/help` lists
 the commands under the headings `Alerts`, `Mutes` and `Status`. `/errors` opens with a bold head
 line and gives each service name in bold.
@@ -509,7 +525,7 @@ The watch goes both ways:
   the clock. The receipt sits in `ops_alert_log` under `ops.status.beat.edge`.
 - The Worker checks `GET <app URL>/health` every minute. On the third failed minute in a row it
   sends one HTML message straight to the home chat with the bot token, and one recovery message
-  when the app answers again. The head lines are `🚨 <b>CRITICAL</b>  #statusapp` and
+  when the app answers again. The head lines are `🔴 <b>CRITICAL</b>  #statusapp` and
   `✅ <b>RESOLVED</b>  #statusapp`, and the last line is `<i>Sent by the edge Worker.</i>`. Workers KV holds one record per outage, written
   when it starts, when the alert goes out and when it ends: 3 writes per outage, none while the app
   answers.
@@ -522,7 +538,7 @@ and the text 1500. It posts `{ from, to, subject, text, date, messageId }` to `P
 /ops/status/mail`, signed as above.
 
 When the app does not answer with a 2xx, the Worker sends the mail to the home chat in HTML: the
-head line `🚨 <b>WARNING</b>  #mail`, the subject in bold, the `From` line, the text in an
+head line `🟠 <b>WARNING</b>  #mail`, the subject in bold, the `From` line, the text in an
 expandable quote, and a last line that says the edge Worker sent it. When that fails too, it calls `setReject`. That is a permanent SMTP error: the
 sender gets a bounce and does not try again.
 
