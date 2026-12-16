@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { describe, expect, it } from 'vitest';
-import { copyStatus, parseState, withSerial } from '../../../src/services/state-file.mts';
+import { copyStatus, isNoState, parseState, withSerial } from '../../../src/services/state-file.mts';
 import { makeState } from '../../support/state-files.mts';
 
 const encode = (doc: unknown): Uint8Array => new TextEncoder().encode(typeof doc === 'string' ? doc : JSON.stringify(doc));
@@ -17,6 +17,17 @@ describe('withSerial', () => {
   it('refuses a whole number past 2^53, which the parse would round', () => {
     const bytes = encode('{"version":4,"serial":1,"lineage":"l-1","resources":[{"id":9007199254740993}]}');
     expect(() => withSerial(bytes, 2)).toThrow(expect.objectContaining({ code: 'deploy.state.parse' }));
+  });
+});
+
+describe('isNoState', () => {
+  it('reads the empty state of a missing store as no state', () => {
+    const empty = JSON.stringify({ version: 4, terraform_version: '1.15.8', serial: 0, lineage: '', outputs: {}, resources: [], check_results: null }, null, 2);
+    expect([isNoState(''), isNoState('\n'), isNoState(empty)]).toEqual([true, true, true]);
+  });
+
+  it('reads a state with a lineage as a state', () => {
+    expect(isNoState(new TextDecoder().decode(makeState({ serial: 0 })))).toBe(false);
   });
 });
 
