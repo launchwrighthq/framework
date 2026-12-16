@@ -1,3 +1,5 @@
+import type { Server, Socket } from 'node:net';
+
 /** One instance that local access answers for. */
 export interface ProgramInstance {
   name: string;
@@ -52,6 +54,10 @@ export interface ProgramDeps {
   platform: string;
   /** The open connections of one listener. Default `MAX_CONNECTIONS`. */
   maxConnections?: number;
+  /** Runs `run` once after `ms` and returns its cancel. Default `setTimeout`. */
+  later?(run: () => void, ms: number): () => void;
+  /** Makes the TCP server of one listener. Default `net.createServer`. */
+  createServer?(accept: (socket: Socket) => void): Server;
 }
 
 /** The Serve target of each instance and port, cached for `ttlMs`. */
@@ -68,7 +74,10 @@ export interface CertificateFiles {
 export interface LocalAccess {
   /** Takes one TCP connection: closes a LAN peer outside the allowlist, else starts TLS. */
   accept(socket: ProgramSocket): void;
-  /** Listens on each address and port, and resolves with the bound ones. */
+  /**
+   * Listens on each address and port, and resolves with the bound ones. An address that the
+   * machine does not hold yet binds later, and each other error rejects.
+   */
   listen(listeners: ProgramListener[]): Promise<ProgramListener[]>;
   close(): Promise<void>;
   /** The certificate files of an instance, after `tailscale cert` when they are absent or old. */
@@ -89,6 +98,7 @@ export function checkConfig(raw: unknown): ProgramConfig;
 export function createLocalAccess(readConfig: () => ProgramConfig, deps: ProgramDeps): LocalAccess;
 export const TARGET_CACHE_MS: number;
 export const MAX_CONNECTIONS: number;
+export const LISTEN_RETRY_MS: number;
 export function serveTargets(deps: Pick<ProgramDeps, 'run' | 'now'>, ttlMs?: number): ServeTargets;
 export function configReader(file: string): () => ProgramConfig;
 export function main(argv: readonly string[]): Promise<void>;
