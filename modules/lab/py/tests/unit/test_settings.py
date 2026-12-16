@@ -16,7 +16,9 @@ def test_config_device_joins_the_defaults_and_replaces_one_by_name() -> None:
 
 
 def test_kit_keys_parse_and_an_unknown_kit_key_fails() -> None:
-    settings = LabSettings.model_validate({"apps": ["apps/admin/vite.config.ts"], "kit": {"css": ["apps/admin/src/app.css"]}})
+    settings = LabSettings.model_validate(
+        {"apps": ["apps/admin/vite.config.ts"], "kit": {"css": ["apps/admin/src/app.css"]}}
+    )
     assert settings.apps == ["apps/admin/vite.config.ts"]
     assert settings.kit.css == ["apps/admin/src/app.css"]
     assert LabSettings().apps == ["apps/console/vite.config.ts"]
