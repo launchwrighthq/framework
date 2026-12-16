@@ -1,0 +1,29 @@
+{
+  "method": "GET",
+  "path": "/v1/console/bots",
+  "query": "page=1&pageSize=25",
+  "status": 200,
+  "body": {
+    "rows": [
+      {
+        "id": 424242,
+        "name": "brand",
+        "username": null,
+        "kind": "static",
+        "transport": "webhook",
+        "source": "config",
+        "state": "active"
+      },
+      {
+        "id": 434343,
+        "name": "manager",
+        "username": null,
+        "kind": "manager",
+        "transport": "webhook",
+        "source": "config",
+        "state": "active"
+      }
+    ],
+    "total": 2
+  }
+}

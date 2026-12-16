@@ -37,6 +37,7 @@ import { i18nProvider } from '@launchwrighthq/i18n/server';
 import { type App, createApp, type Logger, parseProjectConfig, projectSections, provider, type Provider } from '@launchwrighthq/kernel';
 import { llmProvider } from '@launchwrighthq/llm/store';
 import { llmConsole } from '@launchwrighthq/llm/console';
+import { mailConsole } from '@launchwrighthq/mail/console';
 import { loraProvider } from '@launchwrighthq/lora';
 import { mailProvider } from '@launchwrighthq/mail';
 import { modalsProvider, modalsRoutes } from '@launchwrighthq/modals';
@@ -44,6 +45,7 @@ import { modalsConsole } from '@launchwrighthq/modals/console';
 import { monitoringProvider } from '@launchwrighthq/monitoring';
 import { notifyProvider, notifyRoutes } from '@launchwrighthq/notify';
 import { notifyConsole } from '@launchwrighthq/notify/console';
+import { paymentsConsole } from '@launchwrighthq/payments/console';
 import { observeProvider } from '@launchwrighthq/observe';
 import { opsProvider } from '@launchwrighthq/ops';
 import { landingRoutes, partnersProvider, partnersRoutes } from '@launchwrighthq/partners';
@@ -65,6 +67,8 @@ import { ratelimitConsole } from '@launchwrighthq/ratelimit/console';
 import { rbacProvider } from '@launchwrighthq/rbac';
 import { referralsProvider, referralsRoutes } from '@launchwrighthq/referrals';
 import { referralsConsole } from '@launchwrighthq/referrals/console';
+import { telegramConsole } from '@launchwrighthq/telegram/console';
+import { webhooksConsole } from '@launchwrighthq/webhooks/console';
 import { rendererProvider, rendererRoutes } from '@launchwrighthq/renderer';
 import { secretsProvider } from '@launchwrighthq/secrets';
 import { seoProvider, seoRoutes } from '@launchwrighthq/seo';
@@ -242,6 +246,10 @@ export function playgroundTables(app: App): Array<RouteTable | ModuleRouteTable>
     ...(installed.has('partners') ? [partnersConsole] : []),
     ...(installed.has('queue') ? [queueConsole] : []),
     ...(installed.has('audience') ? [audienceConsole] : []),
+    ...(installed.has('mail') ? [mailConsole] : []),
+    ...(installed.has('payments') ? [paymentsConsole] : []),
+    ...(installed.has('telegram') ? [telegramConsole] : []),
+    ...(installed.has('webhooks') ? [webhooksConsole] : []),
   ];
   const console = consoleRoutes(app, { extensions });
   const catalogue = buildCatalogue([...own, console]);

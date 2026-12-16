@@ -1,0 +1,10 @@
+{
+  "method": "GET",
+  "path": "/v1/console/queue/effects/escalated",
+  "query": "pageSize=50",
+  "status": 200,
+  "body": {
+    "rows": [],
+    "total": 0
+  }
+}

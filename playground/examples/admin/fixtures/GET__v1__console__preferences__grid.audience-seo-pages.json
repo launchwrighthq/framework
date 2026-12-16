@@ -1,0 +1,10 @@
+{
+  "method": "GET",
+  "path": "/v1/console/preferences/grid.audience-seo-pages",
+  "query": "",
+  "status": 200,
+  "body": {
+    "key": "grid.audience-seo-pages",
+    "value": null
+  }
+}

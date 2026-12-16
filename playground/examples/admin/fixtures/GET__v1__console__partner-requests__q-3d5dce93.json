@@ -1,0 +1,10 @@
+{
+  "method": "GET",
+  "path": "/v1/console/partner-requests",
+  "query": "page=1&pageSize=25&state=pending",
+  "status": 200,
+  "body": {
+    "rows": [],
+    "total": 0
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "method": "GET",
+  "path": "/v1/console/notifications/definitions",
+  "query": "",
+  "status": 200,
+  "body": [
+    {
+      "type": "approvals.request_new",
+      "channels": [
+        {
+          "channel": "telegram",
+          "defaultMode": "instant"
+        },
+        {
+          "channel": "email",
+          "defaultMode": "instant"
+        },
+        {
+          "channel": "in-app",
+          "defaultMode": "instant"
+        }
+      ],
+      "digestible": false,
+      "urgent": false,
+      "permission": null,
+      "dedupe": true
+    },
+    {
+      "type": "auth.new-device",
+      "channels": [
+        {
+          "channel": "in-app",
+          "defaultMode": "instant"
+        }
+      ],
+      "digestible": false,
+      "urgent": true,
+      "permission": null,
+      "dedupe": true
+    },
+    {
+      "type": "broadcasts.message",
+      "channels": [
+        {
+          "channel": "in-app",
+          "defaultMode": "instant"
+        },
+        {
+          "channel": "telegram",
+          "defaultMode": "instant"
+        }
+      ],
+      "digestible": false,
+      "urgent": false,
+      "permission": null,
+      "dedupe": false
+    }
+  ]
+}

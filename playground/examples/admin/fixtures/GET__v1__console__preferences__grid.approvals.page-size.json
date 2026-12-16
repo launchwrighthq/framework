@@ -1,0 +1,10 @@
+{
+  "method": "GET",
+  "path": "/v1/console/preferences/grid.approvals.page-size",
+  "query": "",
+  "status": 200,
+  "body": {
+    "key": "grid.approvals.page-size",
+    "value": null
+  }
+}

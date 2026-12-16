@@ -1,0 +1,10 @@
+{
+  "method": "GET",
+  "path": "/v1/console/preferences/grid.users",
+  "query": "",
+  "status": 200,
+  "body": {
+    "key": "grid.users",
+    "value": null
+  }
+}

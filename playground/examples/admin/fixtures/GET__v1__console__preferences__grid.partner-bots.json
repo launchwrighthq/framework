@@ -1,0 +1,10 @@
+{
+  "method": "GET",
+  "path": "/v1/console/preferences/grid.partner-bots",
+  "query": "",
+  "status": 200,
+  "body": {
+    "key": "grid.partner-bots",
+    "value": null
+  }
+}

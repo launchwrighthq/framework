@@ -1,0 +1,9 @@
+{
+  "method": "GET",
+  "path": "/v1/console/partner-bots/pool",
+  "query": "",
+  "status": 200,
+  "body": {
+    "rows": []
+  }
+}

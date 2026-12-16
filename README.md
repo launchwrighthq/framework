@@ -6,6 +6,8 @@ needs, and writes only its product code.
 
 [Documentation](https://launchwrighthq.github.io/framework/) |
 [Installation](https://launchwrighthq.github.io/framework/getting-started/installation) |
+[Components](https://launchwrighthq.github.io/framework/components/) |
+[Examples](https://launchwrighthq.github.io/framework/examples/) |
 [Release notes](CHANGELOG.md) |
 [Latest release](https://github.com/launchwrighthq/framework/releases/latest)
 

@@ -1,0 +1,10 @@
+{
+  "method": "GET",
+  "path": "/v1/console/preferences/grid.tenants.page-size",
+  "query": "",
+  "status": 200,
+  "body": {
+    "key": "grid.tenants.page-size",
+    "value": null
+  }
+}

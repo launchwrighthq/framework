@@ -1,0 +1,48 @@
+{
+  "method": "GET",
+  "path": "/v1/console/llm/prompts",
+  "query": "",
+  "status": 200,
+  "body": {
+    "overrides": false,
+    "rows": [
+      {
+        "path": "chat/_tone.prompt",
+        "kind": "fragment",
+        "name": null,
+        "hash": null,
+        "usedBy": [
+          "chat/reply"
+        ],
+        "version": 0,
+        "onDisk": true,
+        "faults": []
+      },
+      {
+        "path": "chat/labels.yaml",
+        "kind": "table",
+        "name": null,
+        "hash": null,
+        "usedBy": [
+          "chat/reply"
+        ],
+        "version": 0,
+        "onDisk": true,
+        "faults": []
+      },
+      {
+        "path": "chat/reply.prompt",
+        "kind": "call",
+        "name": "chat/reply",
+        "hash": "197a395d0322",
+        "usedBy": [
+          "chat/reply"
+        ],
+        "version": 0,
+        "onDisk": true,
+        "faults": []
+      }
+    ],
+    "total": 3
+  }
+}

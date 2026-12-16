@@ -10,10 +10,6 @@ document.head.append(Object.assign(document.createElement('style'), { textConten
 const root = document.getElementById('root');
 if (root === null) throw new Error('index.html has no #root element');
 const kind = typeof __LW_CONSOLE_KIND__ === 'string' ? __LW_CONSOLE_KIND__ : 'operator';
-if (kind === 'partner') {
-  const { renderPartnerConsole } = await import('./partner.tsx');
-  renderPartnerConsole(root);
-} else {
-  const { renderOperatorConsole } = await import('./operator.tsx');
-  await renderOperatorConsole(root);
-}
+// No top-level await: the build puts this entry in the core chunk, which the kind chunk imports,
+// so an await here waits on a chunk that waits on this one, and the page stays blank.
+void (kind === 'partner' ? import('./partner.tsx').then((m) => m.renderPartnerConsole(root)) : import('./operator.tsx').then((m) => m.renderOperatorConsole(root)));

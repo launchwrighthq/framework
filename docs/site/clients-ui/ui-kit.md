@@ -464,6 +464,10 @@ component has one story per kit, in `@launchwrighthq/ui/solid/stories` and
 `@launchwrighthq/ui/stories`. [Lab](../digging-deeper/lab.md#the-kit-section) explains the story
 files and the controls.
 
+The docs site has one page per component and kit, with each preset live and its code: the
+[component pages](../components/index.md) of the Admin kit (React) and the Client kit (Solid).
+The [example apps](examples.md) show every component inside a running console and client.
+
 ## Testing {#testing}
 
 The toast store has no UI and no DOM, so a plain unit test covers it. This test checks that two

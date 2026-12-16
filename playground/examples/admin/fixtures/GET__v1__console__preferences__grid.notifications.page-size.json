@@ -1,0 +1,10 @@
+{
+  "method": "GET",
+  "path": "/v1/console/preferences/grid.notifications.page-size",
+  "query": "",
+  "status": 200,
+  "body": {
+    "key": "grid.notifications.page-size",
+    "value": null
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "method": "GET",
+  "path": "/v1/console/preferences/grid.webhooks",
+  "query": "",
+  "status": 200,
+  "body": {
+    "key": "grid.webhooks",
+    "value": null
+  }
+}

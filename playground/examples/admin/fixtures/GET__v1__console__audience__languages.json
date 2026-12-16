@@ -1,0 +1,57 @@
+{
+  "method": "GET",
+  "path": "/v1/console/audience/languages",
+  "query": "",
+  "status": 200,
+  "body": {
+    "columns": [
+      {
+        "key": "interface",
+        "label": "Interface",
+        "chosenBy": 40,
+        "total": 40,
+        "rows": [
+          {
+            "key": "en",
+            "value": 14,
+            "share": 0.35
+          },
+          {
+            "key": "pt-BR",
+            "value": 13,
+            "share": 0.325
+          },
+          {
+            "key": "ru",
+            "value": 13,
+            "share": 0.325
+          }
+        ]
+      },
+      {
+        "key": "bot",
+        "label": "Bot",
+        "chosenBy": 0,
+        "total": 40,
+        "rows": [
+          {
+            "key": "en",
+            "value": 14,
+            "share": 0.35
+          },
+          {
+            "key": "pt-BR",
+            "value": 13,
+            "share": 0.325
+          },
+          {
+            "key": "ru",
+            "value": 13,
+            "share": 0.325
+          }
+        ]
+      }
+    ],
+    "computedAt": "2026-11-16T03:10:00.878Z"
+  }
+}

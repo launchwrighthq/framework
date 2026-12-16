@@ -1,0 +1,12 @@
+{
+  "method": "GET",
+  "path": "/v1/console/partners-summary",
+  "query": "range=30d",
+  "status": 200,
+  "body": {
+    "claims": 0,
+    "confirmed": 0,
+    "earned": [],
+    "owed": []
+  }
+}

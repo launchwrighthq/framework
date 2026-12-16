@@ -1,0 +1,11 @@
+{
+  "method": "GET",
+  "path": "/v1/console/partner-bots",
+  "query": "filter=open&page=1&pageSize=25",
+  "status": 200,
+  "body": {
+    "rows": [],
+    "total": 0,
+    "manager": true
+  }
+}

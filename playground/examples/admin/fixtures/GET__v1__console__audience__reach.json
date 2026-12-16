@@ -1,0 +1,25 @@
+{
+  "method": "GET",
+  "path": "/v1/console/audience/reach",
+  "query": "",
+  "status": 200,
+  "body": {
+    "channels": {
+      "telegram": 0,
+      "webpush": 0,
+      "email": 0,
+      "all-off": 0
+    },
+    "telegram": {
+      "started": 0,
+      "allowed": 0,
+      "none": 40
+    },
+    "prompt": {
+      "asked": 0,
+      "granted": 0,
+      "denied": 0
+    },
+    "computedAt": "2026-11-16T03:10:00.864Z"
+  }
+}

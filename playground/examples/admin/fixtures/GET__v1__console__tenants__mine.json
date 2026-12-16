@@ -1,0 +1,13 @@
+{
+  "method": "GET",
+  "path": "/v1/console/tenants/mine",
+  "query": "",
+  "status": 200,
+  "body": [
+    {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "Default",
+      "slug": "default"
+    }
+  ]
+}

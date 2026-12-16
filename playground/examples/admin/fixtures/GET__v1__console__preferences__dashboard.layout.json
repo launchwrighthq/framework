@@ -1,0 +1,10 @@
+{
+  "method": "GET",
+  "path": "/v1/console/preferences/dashboard.layout",
+  "query": "",
+  "status": 200,
+  "body": {
+    "key": "dashboard.layout",
+    "value": null
+  }
+}

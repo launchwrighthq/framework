@@ -1,0 +1,10 @@
+{
+  "method": "GET",
+  "path": "/v1/console/preferences/grid.audit.page-size",
+  "query": "",
+  "status": 200,
+  "body": {
+    "key": "grid.audit.page-size",
+    "value": null
+  }
+}

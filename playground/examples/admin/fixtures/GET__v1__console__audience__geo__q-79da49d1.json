@@ -1,0 +1,34 @@
+{
+  "method": "GET",
+  "path": "/v1/console/audience/geo",
+  "query": "metric=new&range=30d",
+  "status": 200,
+  "body": {
+    "metric": "new",
+    "currency": null,
+    "currencies": [],
+    "total": 31,
+    "rows": [
+      {
+        "key": "BR",
+        "value": 10,
+        "share": 0.3226
+      },
+      {
+        "key": "DE",
+        "value": 10,
+        "share": 0.3226
+      },
+      {
+        "key": "US",
+        "value": 10,
+        "share": 0.3226
+      },
+      {
+        "key": "unknown",
+        "value": 1,
+        "share": 0.0323
+      }
+    ]
+  }
+}

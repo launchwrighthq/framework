@@ -1,0 +1,9 @@
+{
+  "method": "GET",
+  "path": "/v1/console/approvals/count",
+  "query": "",
+  "status": 200,
+  "body": {
+    "pending": 0
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "method": "GET",
+  "path": "/v1/console/audience/seo/pages",
+  "query": "page=1&pageSize=10&range=30d",
+  "status": 200,
+  "body": {
+    "range": "30d",
+    "engine": "all",
+    "engines": [],
+    "page": 1,
+    "pageSize": 10,
+    "group": "entity",
+    "label": "Notes",
+    "rows": [],
+    "total": 0,
+    "otherClicks": 0
+  }
+}

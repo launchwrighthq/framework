@@ -1,6 +1,7 @@
-# Publish the docs site to GitHub Pages. It installs the docs site package only: the reference
-# pages are committed, and `lw-docs gen --check` in the gate keeps them current. The base path
-# comes from tools/docs/site-url.mts through the VitePress config.
+# Publish the docs site to GitHub Pages: the guide, the reference and the component pages, the Kit
+# frame builds of both kits under kit/<kit>/, and each example of the playground registry (config
+# build.examples) under its base. The pages are committed, and `lw-docs gen --check` in the gate
+# keeps them current. The base path comes from tools/docs/site-url.mts through the VitePress config.
 name: docs-pages
 
 on:
@@ -9,6 +10,14 @@ on:
     paths:
       - "docs/site/**"
       - "tools/docs/**"
+      - "modules/ui/**"
+      - "modules/console/**"
+      - "modules/client/**"
+      - "modules/lab/**"
+      - "modules/build/**"
+      - "modules/http/**"
+      - "themes/default/**"
+      - "playground/**"
       - pnpm-lock.yaml
       - .github/workflows/docs-pages.yml
   workflow_dispatch:
@@ -27,7 +36,7 @@ env:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     # configure-pages reads the Pages site of the repository.
     permissions:
       contents: read
@@ -39,8 +48,22 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - run: pnpm install --frozen-lockfile --filter @launchwrighthq/docs-site
+      # The full workspace: the theme imports the Kit frame helpers of the lab module, and the frame
+      # and example builds run the CLI on the playground.
+      - run: pnpm install --frozen-lockfile
+      - run: tools/repo/cli-dist.sh
+      # VitePress empties its output folder, so the frame and example builds run after it.
       - run: pnpm --dir docs/site exec vitepress build .
+      - name: Build the Kit frames
+        working-directory: playground
+        run: |
+          for kit in react solid; do
+            node ../cli/dist/main.mjs lab kit build --kit "$kit" --base "/framework/kit/$kit/" --out "$GITHUB_WORKSPACE/docs/site/.vitepress/dist/kit/$kit"
+          done
+      - name: Build the examples of the registry
+        run: node --import tsx tools/docs/examples-publish.mts build docs/site/.vitepress/dist
+      - name: Show the size of the site
+        run: du -sh docs/site/.vitepress/dist docs/site/.vitepress/dist/kit docs/site/.vitepress/dist/examples
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:

@@ -1,0 +1,28 @@
+{
+  "method": "GET",
+  "path": "/v1/console/approvals/kinds",
+  "query": "",
+  "status": 200,
+  "body": [
+    {
+      "kind": "partners.bot",
+      "permission": "partners.bots"
+    },
+    {
+      "kind": "partners.bot_update",
+      "permission": "partners.bots"
+    },
+    {
+      "kind": "partners.broadcast",
+      "permission": "partners.broadcasts"
+    },
+    {
+      "kind": "partners.landing",
+      "permission": "landings.write"
+    },
+    {
+      "kind": "partners.payout",
+      "permission": "partners.settlement"
+    }
+  ]
+}

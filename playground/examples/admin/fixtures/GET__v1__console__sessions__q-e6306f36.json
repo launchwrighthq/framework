@@ -1,0 +1,26 @@
+{
+  "method": "GET",
+  "path": "/v1/console/sessions",
+  "query": "page=1&pageSize=25",
+  "status": 200,
+  "body": {
+    "rows": [
+      {
+        "id": "01a27cd3-8b6f-778e-9efa-166d4ce5545e",
+        "userId": "01a27cd3-7f41-74f6-bd4d-53f0765268d3",
+        "kind": "user",
+        "impersonatorId": null,
+        "method": "fake",
+        "device": null,
+        "ip": null,
+        "country": null,
+        "createdAt": "2026-11-16T03:10:04.000Z",
+        "lastSeenAt": "2026-11-16T03:10:04.000Z",
+        "expiresAt": "2026-12-16T03:10:04.000Z",
+        "current": true,
+        "audience": "default"
+      }
+    ],
+    "total": 1
+  }
+}

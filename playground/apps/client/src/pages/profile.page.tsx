@@ -3,6 +3,7 @@ import { createClientFetch, type RawApi } from '@launchwrighthq/client';
 import { loader, type PageProps, SessionGate } from '@launchwrighthq/client/solid';
 import { createResource, Show } from 'solid-js';
 import { watchedFetch } from '../release.mts';
+import { useHostBack } from '../components/host-back.tsx';
 
 /** The reader of `GET /me`. */
 interface Me {
@@ -37,6 +38,7 @@ function MiniName() {
 
 /** The account page: the `account` group (`locales: 'none'`, `auth: 'session'`). */
 export default function Profile(props: PageProps<typeof load>) {
+  useHostBack();
   return (
     <main>
       <h1>Profile</h1>

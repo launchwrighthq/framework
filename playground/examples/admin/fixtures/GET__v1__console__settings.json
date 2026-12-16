@@ -1,0 +1,192 @@
+{
+  "method": "GET",
+  "path": "/v1/console/settings",
+  "query": "",
+  "status": 200,
+  "body": [
+    {
+      "key": "abtests.notes.layout",
+      "module": "abtests",
+      "type": "object",
+      "nullable": false,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "weights": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            }
+          }
+        },
+        "required": [
+          "enabled",
+          "weights"
+        ],
+        "description": "A/B test notes.layout: The layout of the note list"
+      },
+      "default": {
+        "enabled": false,
+        "weights": {
+          "list": 50,
+          "cards": 50
+        }
+      },
+      "effective": {
+        "enabled": false,
+        "weights": {
+          "list": 50,
+          "cards": 50
+        }
+      },
+      "source": "default",
+      "invalid": false,
+      "description": "A/B test notes.layout: The layout of the note list",
+      "scope": "tenant",
+      "scopes": [
+        "tenant"
+      ],
+      "secret": false,
+      "bootOnly": false
+    },
+    {
+      "key": "notes.order",
+      "module": "notes",
+      "type": "enum",
+      "nullable": false,
+      "options": [
+        "newest",
+        "title"
+      ],
+      "schema": {
+        "type": "string",
+        "enum": [
+          "newest",
+          "title"
+        ],
+        "description": "The sort order of the note list"
+      },
+      "default": "newest",
+      "effective": "newest",
+      "source": "default",
+      "invalid": false,
+      "description": "The sort order of the note list",
+      "scope": "global",
+      "scopes": [],
+      "secret": false,
+      "bootOnly": false
+    },
+    {
+      "key": "notes.page_size",
+      "module": "notes",
+      "type": "integer",
+      "nullable": false,
+      "schema": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100,
+        "description": "Most notes in one list response"
+      },
+      "default": 20,
+      "effective": 20,
+      "source": "default",
+      "invalid": false,
+      "description": "Most notes in one list response",
+      "scope": "global",
+      "scopes": [],
+      "secret": false,
+      "bootOnly": false
+    },
+    {
+      "key": "notes.pinning",
+      "module": "notes",
+      "type": "flag",
+      "nullable": false,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "rollout": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "by": {
+                    "type": "string",
+                    "enum": [
+                      "tenant",
+                      "user"
+                    ]
+                  },
+                  "percent": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  }
+                },
+                "required": [
+                  "by",
+                  "percent"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "allow": {
+                    "maxItems": 10000,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                },
+                "required": [
+                  "allow"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "additionalProperties": false,
+        "description": "Pinned notes for a tenth of the users"
+      },
+      "default": {
+        "enabled": false,
+        "rollout": {
+          "by": "user",
+          "percent": 10
+        }
+      },
+      "effective": {
+        "enabled": false,
+        "rollout": {
+          "by": "user",
+          "percent": 10
+        }
+      },
+      "source": "default",
+      "invalid": false,
+      "description": "Pinned notes for a tenth of the users",
+      "scope": "global",
+      "scopes": [],
+      "secret": false,
+      "bootOnly": false
+    }
+  ]
+}

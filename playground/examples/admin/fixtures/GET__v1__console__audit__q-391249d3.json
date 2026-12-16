@@ -1,0 +1,10 @@
+{
+  "method": "GET",
+  "path": "/v1/console/audit",
+  "query": "limit=50&offset=0&order=-at",
+  "status": 200,
+  "body": {
+    "rows": [],
+    "nextCursor": null
+  }
+}

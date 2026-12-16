@@ -1,0 +1,10 @@
+{
+  "method": "GET",
+  "path": "/v1/console/preferences/grid.sessions",
+  "query": "",
+  "status": 200,
+  "body": {
+    "key": "grid.sessions",
+    "value": null
+  }
+}

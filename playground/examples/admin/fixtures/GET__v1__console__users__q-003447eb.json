@@ -1,0 +1,139 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users",
+  "query": "page=2&pageSize=25",
+  "status": 200,
+  "body": {
+    "rows": [
+      {
+        "id": "01a27cd3-7ecb-76b8-8609-146579c3dfc9",
+        "email": null,
+        "displayName": "Audience 25",
+        "locale": "en",
+        "status": "active",
+        "createdAt": "2026-10-23T00:10:00.658Z"
+      },
+      {
+        "id": "01a27cd3-7ece-73bf-9c2f-5498e9d114c0",
+        "email": null,
+        "displayName": "Audience 26",
+        "locale": "ru",
+        "status": "active",
+        "createdAt": "2026-10-21T23:10:00.658Z"
+      },
+      {
+        "id": "01a27cd3-7ed1-76a0-93e8-389713553010",
+        "email": null,
+        "displayName": "Audience 27",
+        "locale": "pt-BR",
+        "status": "active",
+        "createdAt": "2026-10-20T22:10:00.658Z"
+      },
+      {
+        "id": "01a27cd3-7ed6-7279-9937-9869e175b887",
+        "email": null,
+        "displayName": "Audience 28",
+        "locale": "en",
+        "status": "active",
+        "createdAt": "2026-10-19T21:10:00.658Z"
+      },
+      {
+        "id": "01a27cd3-7ed9-768d-90dd-3ddade809086",
+        "email": null,
+        "displayName": "Audience 29",
+        "locale": "ru",
+        "status": "active",
+        "createdAt": "2026-10-19T03:10:00.658Z"
+      },
+      {
+        "id": "01a27cd3-7ee0-7017-9060-18adaf04bec0",
+        "email": null,
+        "displayName": "Audience 30",
+        "locale": "pt-BR",
+        "status": "active",
+        "createdAt": "2026-10-18T02:10:00.658Z"
+      },
+      {
+        "id": "01a27cd3-7ee5-773a-9fff-57fff63a298c",
+        "email": null,
+        "displayName": "Audience 31",
+        "locale": "en",
+        "status": "active",
+        "createdAt": "2026-10-17T01:10:00.658Z"
+      },
+      {
+        "id": "01a27cd3-7ee8-749a-94f1-279d9b5e6bd1",
+        "email": null,
+        "displayName": "Audience 32",
+        "locale": "ru",
+        "status": "active",
+        "createdAt": "2026-10-16T00:10:00.658Z"
+      },
+      {
+        "id": "01a27cd3-7eeb-7768-a24e-41d635060ee6",
+        "email": null,
+        "displayName": "Audience 33",
+        "locale": "pt-BR",
+        "status": "active",
+        "createdAt": "2026-10-14T23:10:00.658Z"
+      },
+      {
+        "id": "01a27cd3-7eef-77f4-b357-fe22f10ef86f",
+        "email": null,
+        "displayName": "Audience 34",
+        "locale": "en",
+        "status": "active",
+        "createdAt": "2026-10-13T22:10:00.658Z"
+      },
+      {
+        "id": "01a27cd3-7ef2-77d3-a074-84254c221f58",
+        "email": null,
+        "displayName": "Audience 35",
+        "locale": "ru",
+        "status": "active",
+        "createdAt": "2026-10-12T21:10:00.658Z"
+      },
+      {
+        "id": "01a27cd3-7ef5-7207-9bd0-a5482b834015",
+        "email": null,
+        "displayName": "Audience 36",
+        "locale": "pt-BR",
+        "status": "active",
+        "createdAt": "2026-10-12T03:10:00.658Z"
+      },
+      {
+        "id": "01a27cd3-7ef9-72d3-bed7-8dfff344962b",
+        "email": null,
+        "displayName": "Audience 37",
+        "locale": "en",
+        "status": "active",
+        "createdAt": "2026-10-11T02:10:00.658Z"
+      },
+      {
+        "id": "01a27cd3-7efc-765d-8572-c613a305a255",
+        "email": null,
+        "displayName": "Audience 38",
+        "locale": "ru",
+        "status": "active",
+        "createdAt": "2026-10-10T01:10:00.658Z"
+      },
+      {
+        "id": "01a27cd3-7eff-7471-9640-40fb49f49960",
+        "email": null,
+        "displayName": "Audience 39",
+        "locale": "pt-BR",
+        "status": "active",
+        "createdAt": "2026-10-09T00:10:00.658Z"
+      },
+      {
+        "id": "01a27cd3-7f03-7372-bb01-f74d3c6cbb12",
+        "email": null,
+        "displayName": "Audience 40",
+        "locale": "en",
+        "status": "active",
+        "createdAt": "2026-10-07T23:10:00.658Z"
+      }
+    ],
+    "total": 41
+  }
+}

@@ -101,7 +101,9 @@ The console is the operator UI of a project: a React single-page app with no ser
 audit, settings and more. Your project adds pages for its own data. A page file exports `meta` and
 a component. The shell builds the sidebar and the route table from the `meta` of all pages and the
 permission leaves of the signed-in operator. A page whose leaf the operator does not hold is in
-neither one. This page adds an episodes page to the console of the `podcasts` project.
+neither one. This page adds an episodes page to the console of the `podcasts` project. The
+[Admin example](../examples/index.md) is the console of the playground on sample data, and
+[Example Apps](../clients-ui/examples.md) builds the same demo of your own console.
 
 ## Declaring Permissions {#declaring-permissions}
 

@@ -1,0 +1,10 @@
+{
+  "method": "GET",
+  "path": "/v1/console/preferences/grid.llm-prices",
+  "query": "",
+  "status": 200,
+  "body": {
+    "key": "grid.llm-prices",
+    "value": null
+  }
+}

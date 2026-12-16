@@ -69,7 +69,35 @@ export default defineConfig({
       // Moves the prefix, turns off a route and replaces a handler.
       routes: { prefix: '/account/auth', disable: ['password.sign-in'], replace: { 'magic-link.request': requestMagicLink } },
     },
-    build: {},
+    // The example registry of `lw example`: each app as a static demo on recorded API answers. The
+    // recorder starts examples/server.mts, a booted playground on PGlite with the seeds.
+    build: {
+      examples: {
+        admin: {
+          title: 'Admin example',
+          kind: 'console',
+          app: 'apps/console',
+          kit: 'react',
+          frame: 'desktop',
+          base: '/framework/examples/admin/',
+          server: { command: 'node --import tsx examples/server.mts admin', readyPath: '/__example/ready' },
+          signIn: '/__example/sign-in',
+        },
+        client: {
+          title: 'Client example',
+          kind: 'client',
+          app: 'apps/client',
+          kit: 'solid',
+          frame: 'phone',
+          platforms: ['web', 'telegram', 'pwa'],
+          base: '/framework/examples/client/app/',
+          // The profile page reads `/me`, outside the default API paths.
+          apiPattern: '^/(v1|account|auth|me)(/|$)',
+          server: { command: 'node --import tsx examples/server.mts client', readyPath: '/__example/ready' },
+          signIn: '/__example/sign-in',
+        },
+      },
+    },
     ci: { gate: [{ name: 'brand', cmd: 'lw brand check' }, { name: 'lab', cmd: 'lw lab check' }] },
     i18n: { locales: ['en', 'ru', 'pt-BR'], defaultLocale: 'en' },
     ui: { theme: 'default' },

@@ -1,0 +1,9 @@
+{
+  "method": "GET",
+  "path": "/me",
+  "query": "",
+  "status": 200,
+  "body": {
+    "displayName": "Demo Member"
+  }
+}

@@ -1,0 +1,81 @@
+{
+  "method": "GET",
+  "path": "/v1/console/audience/devices",
+  "query": "range=30d",
+  "status": 200,
+  "body": {
+    "groups": [
+      {
+        "group": "telegram",
+        "total": 10,
+        "rows": [
+          {
+            "os": "ios",
+            "users": 10
+          },
+          {
+            "os": "android",
+            "users": 0
+          },
+          {
+            "os": "desktop",
+            "users": 0
+          },
+          {
+            "os": "web",
+            "users": 0
+          },
+          {
+            "os": "other",
+            "users": 0
+          }
+        ]
+      },
+      {
+        "group": "pwa",
+        "total": 10,
+        "rows": [
+          {
+            "os": "ios",
+            "users": 0
+          },
+          {
+            "os": "android",
+            "users": 10
+          },
+          {
+            "os": "desktop",
+            "users": 0
+          },
+          {
+            "os": "other",
+            "users": 0
+          }
+        ]
+      },
+      {
+        "group": "web",
+        "total": 20,
+        "rows": [
+          {
+            "os": "desktop",
+            "users": 20
+          },
+          {
+            "os": "android",
+            "users": 0
+          },
+          {
+            "os": "ios",
+            "users": 0
+          },
+          {
+            "os": "other",
+            "users": 0
+          }
+        ]
+      }
+    ],
+    "computedAt": "2026-11-16T03:10:00.856Z"
+  }
+}

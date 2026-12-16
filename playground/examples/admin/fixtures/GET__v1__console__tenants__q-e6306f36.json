@@ -1,0 +1,18 @@
+{
+  "method": "GET",
+  "path": "/v1/console/tenants",
+  "query": "page=1&pageSize=25",
+  "status": 200,
+  "body": {
+    "rows": [
+      {
+        "id": "00000000-0000-0000-0000-000000000000",
+        "slug": "default",
+        "name": "Default",
+        "status": "active",
+        "createdAt": "2026-11-16T03:10:00.519Z"
+      }
+    ],
+    "total": 1
+  }
+}

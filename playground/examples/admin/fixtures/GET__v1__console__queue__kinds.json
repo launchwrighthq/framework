@@ -1,0 +1,7 @@
+{
+  "method": "GET",
+  "path": "/v1/console/queue/kinds",
+  "query": "",
+  "status": 200,
+  "body": []
+}

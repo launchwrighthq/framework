@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "path": "/v1/console/audience/options",
+  "query": "",
+  "status": 200,
+  "body": {
+    "ranges": [
+      "today",
+      "yesterday",
+      "7d",
+      "30d",
+      "all"
+    ],
+    "defaultRange": "30d"
+  }
+}

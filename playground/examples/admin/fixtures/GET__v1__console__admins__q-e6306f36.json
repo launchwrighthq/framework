@@ -1,0 +1,23 @@
+{
+  "method": "GET",
+  "path": "/v1/console/admins",
+  "query": "page=1&pageSize=25",
+  "status": 200,
+  "body": {
+    "rows": [
+      {
+        "userId": "01a27cd3-7f41-74f6-bd4d-53f0765268d3",
+        "roles": [
+          {
+            "id": "01a27cd3-7f45-74a2-8602-5fa64dddd356",
+            "slug": "demo-operator",
+            "label": "Demo operator",
+            "tenantId": null,
+            "global": true
+          }
+        ]
+      }
+    ],
+    "total": 1
+  }
+}

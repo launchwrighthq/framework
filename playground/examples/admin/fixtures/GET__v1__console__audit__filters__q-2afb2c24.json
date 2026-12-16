@@ -1,0 +1,9 @@
+{
+  "method": "GET",
+  "path": "/v1/console/audit/filters",
+  "query": "field=action",
+  "status": 200,
+  "body": {
+    "values": []
+  }
+}

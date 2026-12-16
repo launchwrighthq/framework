@@ -1,0 +1,30 @@
+{
+  "method": "GET",
+  "path": "/v1/console/abtests",
+  "query": "",
+  "status": 200,
+  "body": [
+    {
+      "name": "notes.layout",
+      "summary": "The layout of the note list",
+      "groups": [
+        "list",
+        "cards"
+      ],
+      "actions": [
+        "open"
+      ],
+      "goals": [
+        "opened"
+      ],
+      "split": {
+        "enabled": false,
+        "weights": {
+          "list": 50,
+          "cards": 50
+        }
+      },
+      "exposed": 0
+    }
+  ]
+}

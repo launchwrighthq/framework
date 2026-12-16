@@ -1,0 +1,10 @@
+{
+  "method": "POST",
+  "path": "/account/auth/totp/enroll",
+  "query": "",
+  "status": 200,
+  "body": {
+    "secret": "JBSWY3DPEHPK3PXP",
+    "uri": "otpauth://totp/Launchwright%3ADemo%20Member?secret=JBSWY3DPEHPK3PXP&issuer=Launchwright&algorithm=SHA1&digits=6&period=30"
+  }
+}

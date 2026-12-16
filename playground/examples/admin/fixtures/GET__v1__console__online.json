@@ -1,0 +1,10 @@
+{
+  "method": "GET",
+  "path": "/v1/console/online",
+  "query": "",
+  "status": 200,
+  "body": {
+    "count": 0,
+    "rows": []
+  }
+}
