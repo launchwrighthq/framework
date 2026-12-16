@@ -41,6 +41,10 @@ Partners: the partner organisation with members who hold leaves, the partner con
 | `googleServiceAccount.client_email` | `string` | optional | `{ client_email, private_key }` of the Google service account that sends Ads conversions, and no other field. Map env `PARTNERS_GOOGLE_SERVICE_ACCOUNT` (the key file JSON) with `googleServiceAccountOf`. Without it, the Ads half of a Google integration closes each delivery. |
 | `googleServiceAccount.private_key` | `string` | optional | `{ client_email, private_key }` of the Google service account that sends Ads conversions, and no other field. Map env `PARTNERS_GOOGLE_SERVICE_ACCOUNT` (the key file JSON) with `googleServiceAccountOf`. Without it, the Ads half of a Google integration closes each delivery. |
 | `host` | `string` | optional | The host of the partner console. A host equal to `console.host` fails boot with `console.kind.host`. |
+| `landings.builder.generationsPerDay` | `integer` | `5` | The generations per UTC day of a partner whose terms name none. |
+| `landings.builder.locales` | `array` | `["en"]` | The languages of every page. A words run writes the first; a translate run the rest. |
+| `landings.builder.runsPerGeneration` | `integer` | `6` | The done runs of one generation of the landing builder. |
+| `landings.builder.sweepEveryMs` | `integer` | `60000` | How often the sweep fails a builder run whose lease ended. |
 | `money.ledgerEveryMs` | `integer \| null` | `60000` | How often the ledger job runs; `null` runs none. |
 | `money.ledgerLookbackMs` | `integer` | `172800000` | How far back the ledger job reads payments. |
 | `money.minRequestMinor` | `integer` | `5000` | The smallest payout request in minor units, when the terms name none. |
@@ -82,6 +86,7 @@ Partners: the partner organisation with members who hold leaves, the partner con
 - `partners.integration_goals`
 - `partners.integration_links`
 - `partners.integrations`
+- `partners.landing_access`
 - `partners.landing_build_runs`
 - `partners.landing_builds`
 - `partners.landing_events`

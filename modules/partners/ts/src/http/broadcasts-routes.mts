@@ -1,6 +1,6 @@
 // Mounts the twin routes of the Broadcasts page and of its composer.
 import type { TwinBuilder } from '@launchwrighthq/console';
-import { broadcastOptions, countAudience, listTemplates, previewBroadcast, removeTemplate, saveTemplate, translateBroadcast } from './broadcasts-compose.mts';
+import { broadcastOptions, countAudience, listTemplates, previewBroadcast, removeTemplate, saveTemplate, translateBroadcast, uploadBroadcastArt } from './broadcasts-compose.mts';
 import { cancelBroadcast, createBroadcast, getBroadcast, listBroadcasts, requestBroadcast, updateBroadcast } from './broadcasts.mts';
 
 /** The feature switch of the Broadcasts pages and routes: column `broadcasts_enabled`. */
@@ -20,6 +20,7 @@ export function mountBroadcastTwins(t: TwinBuilder): void {
   t.mountTwin('/broadcasts/audience', countAudience, write);
   t.mountTwin('/broadcasts/preview', previewBroadcast, read);
   t.mountTwin('/broadcasts/translate', translateBroadcast, write);
+  t.mountTwin('/broadcasts/art', uploadBroadcastArt, write);
   t.mountTwin('/broadcasts/templates', listTemplates, read);
   t.mountTwin('/broadcasts/templates', saveTemplate, write);
   t.mountTwin('/broadcasts/templates/:id', removeTemplate, write);

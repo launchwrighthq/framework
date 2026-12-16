@@ -17,12 +17,13 @@ sources:
   - modules/storage/ts/src/http/index.mts
   - modules/storage/ts/src/http/routes.mts
   - modules/storage/ts/src/testing/index.mts
+  - modules/storage/ts/src/testing/conditional-put-contract.mts
   - modules/storage/py/src/launchwright/storage/services/manager.py
   - modules/storage/py/src/launchwright/storage/services/keys.py
   - contracts/storage-keys.schema.json
 synced:
-  commit: 29ff05ad0
-  hash: sha256:fc953c2ada4d1d22f32dbc0566f219e044fff447147a3b0363acf3e7580ec59a
+  commit: 5c58d9720
+  hash: sha256:d54c87f48f576f1be90698065b613a9dfc9e0eea9679de5b1c3c66e2607835e2
 ---
 
 # File Storage
@@ -101,10 +102,10 @@ explains.
 
 | Driver | Capabilities | Use |
 |---|---|---|
-| `local` | `copyServerSide`, `stream`; `presign` with `baseUrl` and `signingKey` | Development and tests. Objects are files under `drivers.local.root`. |
-| `s3` | `presign`, `multipart`, `copyServerSide`, `stream` | AWS S3, Cloudflare R2, Garage, Hetzner and Contabo. `endpoint` picks the store. |
+| `local` | `copyServerSide`, `stream`, `conditionalPut`; `presign` with `baseUrl` and `signingKey` | Development and tests. Objects are files under `drivers.local.root`. |
+| `s3` | `presign`, `multipart`, `copyServerSide`, `stream`, `conditionalPut` | AWS S3, Cloudflare R2, Garage, Hetzner and Contabo. `endpoint` picks the store. |
 | `bunny` | none | Bunny Storage. `copy` reads the object and writes it again through your process. |
-| `fake` | `presign`, `multipart`, `copyServerSide` | Tests. Objects stay in memory. |
+| `fake` | `presign`, `multipart`, `copyServerSide`, `conditionalPut` | Tests. Objects stay in memory. |
 
 The client deploys of the `edge` module keep old chunks in the default driver of the deploy
 environment, under the key prefix `edge.retention.prefix` (default `chunk-archive`). The implicit `local` default does not count,
@@ -260,7 +261,7 @@ driver has the same calls:
 
 | Call | What it does |
 |---|---|
-| `put(key, body, opts?)` | Stores a `Uint8Array`, a string (UTF-8) or a `Readable`. `opts` has `contentType`, `cacheControl` and `metadata`. |
+| `put(key, body, opts?)` | Stores a `Uint8Array`, a string (UTF-8) or a `Readable`. `opts` has `contentType`, `cacheControl`, `metadata` and `ifAbsent`. |
 | `get(key)` | The body as a `Readable`, or `null` for a missing key. |
 | `head(key)` | `{ key, size, contentType, etag, lastModified, metadata }`, or `null`. |
 | `delete(key)` | Deletes one object. A missing key is not an error. |
@@ -298,6 +299,32 @@ one dot and may hold `=`, so `t1/dt=2026-11-20/a.parquet` and `t1/.thumbs/a.jpg`
 such as `../x`, `t1/.` or `t1/p.g0.jpg` throws `storage.key.invalid`. The `local` driver keeps its
 own folders `.lw-meta` and `.lw-tmp` under the root, so a key that starts with one of them throws
 `storage.key.invalid` there.
+
+`put` with `ifAbsent: true` writes only when no object has the key, and throws `storage.exists`
+when one has. Two writers cannot both pass, so the option can hold a lock, as the `s3` run store of
+the `deploy` module does. It needs the capability `conditionalPut`. `s3` sends `If-None-Match: *`
+and throws `storage.exists` on HTTP 412, and on HTTP 409 when another conditional write of the key
+is in flight. `local` creates the file with `link()`, and `fake` checks its map. `bunny` lacks the capability
+and throws `storage.capability.missing`. The Python drivers have no `ifAbsent`.
+
+```ts
+import { LaunchwrightError } from '@launchwrighthq/kernel';
+import type { StorageDriver } from '@launchwrighthq/storage';
+
+/** True when this worker took the lock of the nightly export, false when another worker holds it. */
+async function takeExportLock(driver: StorageDriver, host: string): Promise<boolean> {
+  try {
+    await driver.put('t1/locks/nightly-export.json', JSON.stringify({ host }), { ifAbsent: true });
+    return true;
+  } catch (e) {
+    if (e instanceof LaunchwrightError && e.code === 'storage.exists') return false;
+    throw e;
+  }
+}
+```
+
+A store that ignores `If-None-Match` on a put writes the object a second time. AWS S3 honors it.
+Check another S3-compatible store before you rely on the option.
 
 `copy` takes three options, in TS and in Python:
 
@@ -480,7 +507,7 @@ describe('episode files', () => {
 ```
 
 `@launchwrighthq/storage/testing` exports `storageContract`, the suite that every driver passes,
-and `FakeStorageDriver`. No test of the module calls a live service: the `s3` tests use
+`storageConditionalPutContract`, the suite of `put` with `ifAbsent`, and `FakeStorageDriver`. No test of the module calls a live service: the `s3` tests use
 `aws-sdk-client-mock`, and the `bunny` tests replay recorded responses.
 
 ## Reference {#reference}

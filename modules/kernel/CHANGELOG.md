@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.32.0 (2026-12-15)
+
+### Other changes
+- hold the one Ed25519 initData check and call it from auth (ade336c)
+
 ## 0.26.0 (2026-12-13)
 
 ### Features

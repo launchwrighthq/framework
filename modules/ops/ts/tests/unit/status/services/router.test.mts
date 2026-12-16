@@ -1,8 +1,10 @@
 import type { Db } from '@launchwrighthq/db';
 import { createTestDb } from '@launchwrighthq/db/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { FetchLike } from '../../../../src/index.mts';
 import { opsTables } from '../../../../src/schema.mts';
 import { FOLD_AFTER, statusTables, TELEGRAM_TEXT_LIMIT } from '../../../../src/status/index.mts';
+import { FakeBotApi } from '../../../support/bot-api.mts';
 import { GROUP, HOME, makeEvent, type RouterRig, routerRig } from '../../../support/router.mts';
 
 const HOUR_MS = 3_600_000;
@@ -42,7 +44,7 @@ describe('StatusRouter', () => {
     await rig.router.route(makeEvent({ source: 'uptime', key: 'uptime.api-prod', severity: 'critical', title: 'api-prod is down' }));
     await rig.router.route(makeEvent({ source: 'probe', key: 'probe.runpod/main.auth', severity: 'critical', title: 'runpod key refused' }));
     await rig.router.route(makeEvent({ source: 'uptime', key: 'uptime.www', severity: 'warning', title: 'www is slow' }));
-    expect(rig.bot.sends(GROUP).map(textOf)).toEqual(['<b>CRITICAL</b> uptime: api-prod is down']);
+    expect(rig.bot.sends(GROUP).map(textOf)).toEqual(['🔴 <b>CRITICAL</b>  #uptime\n<b>api-prod is down</b>\n<code>uptime.api-prod</code>']);
     expect(rig.bot.sends(HOME)).toHaveLength(3);
   });
 
@@ -74,18 +76,21 @@ describe('StatusRouter', () => {
     expect(critical.delivered).toEqual([HOME, GROUP]);
   });
 
-  it('replies to the firing message and edits it to resolved', async () => {
+  it('replies to the firing message with the fault time and edits it to resolved with its text kept', async () => {
     const rig = routerRig(db);
-    const firing = await rig.router.route(makeEvent({ severity: 'critical' }));
+    const firing = await rig.router.route(makeEvent({ severity: 'critical', body: '12.00 USD left' }));
     const messageId = rig.bot.sends(HOME)[0]?.messageId;
+    await rig.clock.advance(6 * 60_000);
     const resolved = await rig.router.route(makeEvent({ state: 'resolved', severity: 'info', title: 'vast: balance back above 20' }));
     expect(resolved.delivered).toEqual([HOME]);
     const reply = rig.bot.sends(HOME)[1];
     expect(reply?.params.reply_parameters).toEqual({ message_id: messageId, allow_sending_without_reply: true });
-    expect(textOf(reply)).toBe('<b>RESOLVED</b> probe: vast: balance back above 20');
+    expect(textOf(reply)).toBe(['✅ <b>RESOLVED</b>  #billing', '<b>vast: balance back above 20</b>', 'Down for 6 min, 12:00 to 12:06 UTC'].join('\n'));
     const [edit] = rig.bot.edits();
     expect(edit?.params.message_id).toBe(messageId);
-    expect(textOf(edit)).toBe('<b>RESOLVED</b> probe: vast: balance below 20');
+    expect(textOf(edit)).toBe(
+      ['✅ <s>CRITICAL</s> <b>RESOLVED</b>  #billing', '<b>vast: balance below 20</b>', '12.00 USD left', '<code>probe.vast/main.balance</code>', '<i>✅ Resolved 12:06 UTC, after 6 min</i>'].join('\n'),
+    );
     expect((await rig.events.get(firing.eventId))?.resolvedAt).toEqual(rig.clock.date());
   });
 
@@ -130,7 +135,7 @@ describe('StatusRouter', () => {
     const sends = rig.bot.sends(HOME);
     expect(sends).toHaveLength(FOLD_AFTER + 1);
     for (const s of sends) expect(textOf(s).length).toBeLessThanOrEqual(TELEGRAM_TEXT_LIMIT);
-    expect(textOf(sends[FOLD_AFTER]).split('\n')[0]).toBe(`<b>${events.length - FOLD_AFTER} more events</b>`);
+    expect(textOf(sends[FOLD_AFTER]).split('\n').slice(0, 2)).toEqual([`📦 <b>${events.length - FOLD_AFTER} more events</b>`, '🟠 #billing supplier 10 failed']);
     expect((await rig.events.get(results[24]?.eventId ?? ''))?.routing.folded).toEqual([HOME]);
   });
 
@@ -141,5 +146,72 @@ describe('StatusRouter', () => {
     expect(await rig.events.ofKey(makeEvent().key)).toEqual([]);
     rig.bot.failing.delete(HOME);
     expect(await rig.router.route(makeEvent())).toMatchObject({ held: false, delivered: [HOME] });
+  });
+});
+
+/** Holds the first `sendMessage` of `bot` until `release()`, so a resolve runs while the firing send waits. */
+function holdFirstSend(bot: FakeBotApi): { fetch: FetchLike; sending: Promise<void>; release: () => void } {
+  let started: () => void = () => undefined;
+  let release: () => void = () => undefined;
+  const sending = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  const open = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let held = false;
+  const fetch: FetchLike = async (url, init) => {
+    if (!held && url.endsWith('/sendMessage')) {
+      held = true;
+      started();
+      await open;
+    }
+    return bot.fetch(url, init);
+  };
+  return { fetch, sending, release };
+}
+
+/** Two replicas on one database and one Bot API: the first sends the firing alert, the second takes the resolve. */
+function replicas(): { bot: FakeBotApi; held: ReturnType<typeof holdFirstSend>; firing: RouterRig; resolving: RouterRig } {
+  const bot = new FakeBotApi();
+  const held = holdFirstSend(bot);
+  const firing = routerRig(db, {}, { bot, fetch: held.fetch });
+  return { bot, held, firing, resolving: routerRig(db, {}, { bot, clock: firing.clock }) };
+}
+
+const RESOLVED = { state: 'resolved', severity: 'info', title: 'vast: balance back above 20' } as const;
+
+describe('StatusRouter resolve during the firing send', () => {
+  it('edits the alert and replies once the firing send stores its message id', async () => {
+    const { bot, held, firing, resolving } = replicas();
+    const sent = firing.router.route(makeEvent({ severity: 'critical', body: '12.00 USD left' }));
+    await held.sending;
+    await firing.clock.advance(6 * 60_000);
+    const resolved = await resolving.router.route(makeEvent(RESOLVED));
+    expect(resolved.delivered).toEqual([]);
+    held.release();
+    expect((await sent).delivered).toEqual([HOME]);
+
+    const [alert, reply] = bot.sends(HOME);
+    expect(reply?.params.reply_parameters).toEqual({ message_id: alert?.messageId, allow_sending_without_reply: true });
+    expect(textOf(reply)).toBe(['✅ <b>RESOLVED</b>  #billing', '<b>vast: balance back above 20</b>', 'Down for 6 min, 12:00 to 12:06 UTC'].join('\n'));
+    const [edit] = bot.edits();
+    expect(edit?.params.message_id).toBe(alert?.messageId);
+    expect(textOf(edit).split('\n')[0]).toBe('✅ <s>CRITICAL</s> <b>RESOLVED</b>  #billing');
+    const row = await firing.events.get(resolved.eventId);
+    expect({ chats: row?.routing.chats, messages: row?.messages }).toEqual({ chats: [HOME], messages: { [HOME]: reply?.messageId } });
+  });
+
+  it('keeps a firing row that the resolve closed when its send fails, so no retry sends it', async () => {
+    const { bot, held, firing, resolving } = replicas();
+    const sent = firing.router.route(makeEvent({ severity: 'critical' }));
+    await held.sending;
+    await resolving.router.route(makeEvent(RESOLVED));
+    bot.failing.add(HOME);
+    held.release();
+    expect(await sent).toMatchObject({ delivered: [] });
+    const rows = await firing.events.ofKey(makeEvent().key);
+    expect(rows.map((r) => `${r.event.state} ${r.resolvedAt === null ? 'open' : 'closed'}`).sort()).toEqual(['firing closed', 'resolved open']);
+    expect(bot.sends(HOME)).toHaveLength(1);
   });
 });

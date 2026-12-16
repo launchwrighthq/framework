@@ -1,5 +1,6 @@
 // The two request kinds of custom bots on the queue of `approvals`. `partners.bot` approves a new
-// bot for creation and rejects it with a reason; the partner withdraws it by deleting the bot.
+// bot for creation and stays open until the lease activates the bot (`keepOpen`); it rejects with
+// a reason, and the partner withdraws it by deleting the bot.
 // `partners.bot_update` carries the whole proposed face of a live bot: approval applies it,
 // rejection keeps the bot as it is, and the partner may withdraw it. Each step is a compare-and-set
 // on the state of the bot, so a bot that moved meanwhile answers 409.
@@ -41,10 +42,14 @@ async function move(p: BotPayload, ctx: KindContext, from: readonly BotState[], 
   return row;
 }
 
-/** The kind `partners.bot`. Approve leaves the bot waiting for a Telegram bot; activation makes it live. */
-export function botKind(source: () => BotReviewSource): PartnerRequestKind<BotPayload> {
+/**
+ * The kind `partners.bot`. Approve leaves the bot waiting for a Telegram bot and keeps the request
+ * open; activation makes the bot live and closes the request.
+ */
+export function botKind(source: () => BotReviewSource): PartnerRequestKind<BotPayload> & { readonly keepOpen: true } {
   return {
     kind: BOT_KIND,
+    keepOpen: true,
     schema: botPayload,
     permission: BOTS_LEAF,
     orgLeaf: BOTS_PARTNER_LEAF,

@@ -49,6 +49,16 @@ The commands of the `lw` CLI, grouped by module.
 | `lw api import` | module api: lw api import |
 | `lw contract` | module api: lw contract |
 
+## assets {#assets}
+
+| Command | Summary |
+|---|---|
+| `lw assets lock` | module assets: lw assets status\|pull\|push\|lock\|verify |
+| `lw assets pull` | module assets: lw assets status\|pull\|push\|lock\|verify |
+| `lw assets push` | module assets: lw assets status\|pull\|push\|lock\|verify |
+| `lw assets status` | module assets: lw assets status\|pull\|push\|lock\|verify |
+| `lw assets verify` | module assets: lw assets status\|pull\|push\|lock\|verify |
+
 ## audience {#audience}
 
 | Command | Summary |
@@ -126,17 +136,18 @@ The commands of the `lw` CLI, grouped by module.
 
 | Command | Summary |
 |---|---|
-| `lw deploy apply` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run |
-| `lw deploy apps` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run |
-| `lw deploy backup` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run |
-| `lw deploy cloudflare-ips` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run |
-| `lw deploy plan` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run |
-| `lw deploy rollback` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run |
-| `lw deploy run` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run |
-| `lw deploy services` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run |
-| `lw deploy static` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run |
-| `lw deploy status` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run |
-| `lw deploy tenant` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run |
+| `lw deploy apply` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run\|runs |
+| `lw deploy apps` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run\|runs |
+| `lw deploy backup` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run\|runs |
+| `lw deploy cloudflare-ips` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run\|runs |
+| `lw deploy plan` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run\|runs |
+| `lw deploy rollback` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run\|runs |
+| `lw deploy run` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run\|runs |
+| `lw deploy runs` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run\|runs |
+| `lw deploy services` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run\|runs |
+| `lw deploy static` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run\|runs |
+| `lw deploy status` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run\|runs |
+| `lw deploy tenant` | module deploy: lw deploy plan\|apply\|status\|rollback\|apps\|services\|tenant\|backup\|cloudflare-ips\|static\|run\|runs |
 
 ## dev {#dev}
 

@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { ENV_REGISTRY, type EnvKey, type EnvKeyScope } from '@launchwrighthq/env';
 import { type App, createApp } from '@launchwrighthq/kernel';
 import { fakeClock, tmpDir } from '@launchwrighthq/testing';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -24,6 +25,7 @@ const GATEWAYS = [
 const HOSTS = ['h0', '198.51.100.1', '198.51.100.3'];
 const KEYS = ['PRIMARY_DOMAIN', 'MAIL_IP_ROUTES', 'STALWART_ADMIN_TOKEN'];
 const toml = (value: unknown): string => JSON.stringify(value).replace(/"(\w+)":/g, '$1 = ');
+const registryKey = (name: string, scope: EnvKeyScope): EnvKey => ({ name, type: 'string', secret: true, required: false, summary: 's', block: 'Mail', scope });
 
 const TARGETS = [
   'project = "acme"',
@@ -148,6 +150,28 @@ describe('HostEnvStep', () => {
     const ctx = w.ctx(['main'], earlier(ROUTES, ['env.MAIL_IP_ROUTES']));
     const plan = await w.step({ path: PATH, keys: KEYS }).plan(ctx);
     expect([plan.state, ctx.lines, w.ssh.connects]).toEqual(['planned', ['env waits for mail-routes.env.MAIL_IP_ROUTES'], []]);
+  });
+
+  it('leaves the keys of scope operator and tool out of keys all', async () => {
+    const w = await world();
+    w.app.instance(ENV_REGISTRY, { keys: [registryKey('UNLISTED_KEY', 'tool'), registryKey('HOST_ROLE', 'operator')], environments: {} });
+    const step = w.step({ path: PATH, keys: 'all' });
+    const ctx = w.ctx(['main']);
+    await step.apply(await step.plan(ctx), ctx);
+    const lines = (nodeHost(w.ssh, 'h0').files.get(PATH) ?? '').split('\n').map((l) => l.split('=')[0]);
+    expect(lines).toEqual(['MAIL_IP_ROUTES', 'PRIMARY_DOMAIN', 'STALWART_ADMIN_TOKEN', '']);
+  });
+
+  it('fails with deploy.step.host-env.tool for a listed key of scope tool, names the key only and writes nothing', async () => {
+    const w = await world();
+    w.app.instance(ENV_REGISTRY, { keys: [registryKey('STALWART_ADMIN_TOKEN', 'tool')], environments: {} });
+    const error = await w
+      .step({ path: PATH, keys: KEYS })
+      .plan(w.ctx(['main']))
+      .catch((e: unknown) => e);
+    expect(error).toMatchObject({ code: 'deploy.step.host-env.tool', context: { target: 'main', keys: ['STALWART_ADMIN_TOKEN'] } });
+    expect(JSON.stringify({ message: (error as Error).message, context: (error as { context: unknown }).context })).not.toContain(SECRET_MARK);
+    expect(nodeHost(w.ssh, 'h0').files.has(PATH)).toBe(false);
   });
 
   it('refuses a relative path, a key named twice and a bad owner', async () => {

@@ -17,6 +17,7 @@ import { type ConsoleLimit, ConsoleLinkService } from './services/console-links.
 import { ConsoleSessionService } from './services/console-sessions.mts';
 import { DeviceService } from './services/devices.mts';
 import { FoldHookRegistry, rbacFoldHook } from './services/fold-hooks.mts';
+import { InitDataBotRegistry } from './services/init-data-bots.mts';
 import { permissionGuard, requestTenant, sessionGuardFor } from './services/guard.mts';
 import { LinkTokenService } from './services/link-tokens.mts';
 import { erasurePurgeJob } from './jobs/erasure-purge.job.mts';
@@ -26,7 +27,7 @@ import { assertMailFeaturesOff } from './services/mail-rule.mts';
 import { AccountMerger } from './services/merger.mts';
 import { limitAttempt } from './services/rate.mts';
 import { AuthMethodManager } from './services/methods.mts';
-import { mailPeer, notifyPeer, type PeerMailManager, queuePeer } from './services/peers.mts';
+import { mailPeer, notifyPeer, type PeerMailManager, queuePeer, telegramMiniAppPeer } from './services/peers.mts';
 import { authRecipients } from './services/recipients.mts';
 import { SecondFactorManager } from './services/second-factor.mts';
 import { SessionService, type SessionSettings } from './services/sessions.mts';
@@ -50,6 +51,7 @@ import {
   CONSOLE_LINKS,
   CONSOLE_SESSIONS,
   DEVICES,
+  INIT_DATA_BOTS,
   LINK_TOKENS,
   SESSIONS,
   TOTP,
@@ -102,6 +104,7 @@ export const authProvider = provider({
     if (!app.has(AUTH_FOLD_HOOKS)) app.instance(AUTH_FOLD_HOOKS, new FoldHookRegistry().register(rbacFoldHook));
     if (!app.has(USER_LIST_FILTERS)) app.instance(USER_LIST_FILTERS, new UserListFilters());
     if (!app.has(USER_CREATED_HOOKS)) app.instance(USER_CREATED_HOOKS, new UserCreatedHookRegistry());
+    if (!app.has(INIT_DATA_BOTS)) app.instance(INIT_DATA_BOTS, new InitDataBotRegistry());
     if (!app.has(AUTH_USER_DATA_HOOKS)) app.instance(AUTH_USER_DATA_HOOKS, new UserDataHookRegistry<Db>().register(authUserDataHook).register(auditUserDataHook));
     app.singleton(
       USER_DATA_SERVICE,
@@ -197,6 +200,7 @@ export const authProvider = provider({
     await bindMail(app);
     await bindRecipients(app);
     await bindQueue(app);
+    await bindMiniAppBots(app);
   },
   shutdown(app) {
     unschedulePurge.get(app)?.();
@@ -250,6 +254,18 @@ function busSink(app: App): EventSink {
   const sink: EventSink = (tx, name, payload) => app.events.emit(defineEvent(name), payload, { tx });
   sinks.add(sink);
   return sink;
+}
+
+/**
+ * When `telegram` binds `MINIAPP_BOTS` (with `telegram.managed.enabled`), registers it as the
+ * resolver `telegram.managed` of `INIT_DATA_BOTS`: the Mini App of the bot of an active lease signs
+ * in by Telegram's signature. `telegram` is an optional peer, so a missing package is not an error.
+ */
+async function bindMiniAppBots(app: App): Promise<void> {
+  const telegram = await telegramMiniAppPeer();
+  const resolver = telegram?.MINIAPP_BOTS;
+  if (resolver === undefined || !app.has(resolver)) return;
+  app.get(INIT_DATA_BOTS).register({ name: 'telegram.managed', allows: (tenantId, botId) => app.get(resolver).allows(tenantId, botId) });
 }
 
 /**

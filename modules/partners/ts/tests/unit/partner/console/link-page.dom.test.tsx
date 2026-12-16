@@ -1,11 +1,12 @@
 /** @jsxImportSource react */
 // The link page of the partner console in jsdom: the chips, the counters and the strip of
 // `GET /links/:id/page`, the cards that read the Overview parts of the link over their own range,
-// the landing section of a landing link only, and the way back to the grid.
+// the landing section of a landing link only, the bot card of a bot link, and the way back to the grid.
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { LinkPageView } from '../../../../src/http/link-page.mts';
 import { type Answers, mountPartner } from '../../../support/console.tsx';
+import { BOT_ID, BOT_PAGE, makeBot } from '../../../support/console/bot-pages.mts';
 import { TAGS } from '../../../support/console/integration-pages.mts';
 import { ALL_LEAVES, LINK_OPTIONS, makeLink, makeOverview } from '../../../support/console/partner-pages.mts';
 
@@ -19,6 +20,7 @@ function makePage(overrides: Partial<LinkPageView> = {}): LinkPageView {
     currency: 'USD',
     counters: { newUsers: 301, returningUsers: 88, earnedMinor: 110250 },
     strip: { landsOn: { label: 'Podcast', title: 'Night Shift', position: 90, telegram: true }, registered: 301, day0: 150, nextDay: 75, returned: 60 },
+    botId: null,
     ...overrides,
   };
 }
@@ -80,6 +82,24 @@ describe('Link page', () => {
     mountPartner(`/links?open=${landing.id}`, ALL_LEAVES, answers(makePage({ link: landing })));
     expect(await screen.findByRole('heading', { name: 'Landing' })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Bot' })).toBeNull();
+  });
+
+  it('draws the bot card of a bot link with the figures of the bot over the page range', async () => {
+    const link = makeLink({ kind: 'bot' });
+    const bot = makeBot({ state: 'suspended', reason: 'Telegram froze the bot.' });
+    const calls = mountPartner(`/links?open=${link.id}`, ALL_LEAVES, { ...answers(makePage({ link, botId: BOT_ID })), [`GET /bots/${BOT_ID}`]: { ...BOT_PAGE, bot } });
+    const card = await screen.findByRole('region', { name: 'Bot' });
+    await waitFor(() => expect(within(card).getByText('Midnight Files')).toBeTruthy());
+    expect(within(card).getByText('@midnightfiles_bot')).toBeTruthy();
+    expect(within(card).getByRole('button', { name: 'Copy @midnightfiles_bot' })).toBeTruthy();
+    expect(within(card).getByText('Suspended')).toBeTruthy();
+    expect(within(card).getByText('Telegram froze the bot.')).toBeTruthy();
+    const figures = within(card).getByRole('group', { name: 'Bot figures' });
+    expect(within(figures).getByRole('region', { name: 'Starts' }).textContent).toContain('1,284');
+    expect(within(figures).getByRole('region', { name: 'Opens' }).textContent).toContain('1,102');
+    expect(within(figures).getByRole('region', { name: 'Registered' }).textContent).toContain('412');
+    fireEvent.change(screen.getByLabelText('Range of the counters'), { target: { value: '7d' } });
+    await waitFor(() => expect(calls.some((c) => c.path === `/bots/${BOT_ID}` && c.query.range === '7d')).toBe(true));
   });
 
   it('opens from Open of the row menu and goes back to the grid', async () => {

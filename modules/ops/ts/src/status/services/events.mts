@@ -1,7 +1,7 @@
 // The event rows of the status app, in table `ops_status_event`.
 import { type Db, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { type Clock, systemClock } from '@launchwrighthq/kernel';
-import { and, desc, eq, inArray, isNull, lt } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
 import type { Severity } from '../../drivers/alerts/contract.mts';
 import { type EventRouting, statusEvents } from '../schema.mts';
 import type { EventState, StatusEvent } from './event.mts';
@@ -112,6 +112,42 @@ export class StatusEventStore {
   async delivered(id: string, routing: EventRouting, messages: Record<string, number>, opts: WriteOptions = {}): Promise<void> {
     if (opts.tx) return withTx(this, opts.tx).delivered(id, routing, messages);
     await this.db.update(statusEvents).set({ routing, messages }).where(eq(statusEvents.id, id));
+  }
+
+  /**
+   * Stores the routing and the message ids of a firing row, and gives the row with the resolved
+   * event that closed it while its send ran, else undefined. The update waits for the row lock of
+   * a resolve (`openFiring`), so either the resolve sees the message ids or this sees the close.
+   */
+  async deliveredFiring(id: string, routing: EventRouting, messages: Record<string, number>, opts: WriteOptions = {}): Promise<{ firing: StoredEvent; closer: StoredEvent } | undefined> {
+    const db = opts.tx ?? this.db;
+    const [row] = await db.update(statusEvents).set({ routing, messages }).where(eq(statusEvents.id, id)).returning();
+    if (row === undefined || row.resolvedAt === null) return undefined;
+    const [closer] = await db
+      .select()
+      .from(statusEvents)
+      .where(and(eq(statusEvents.key, row.key), eq(statusEvents.state, 'resolved'), sql`${statusEvents.routing}->'inFlight' @> ${JSON.stringify([id])}::jsonb`))
+      .orderBy(desc(statusEvents.createdAt))
+      .limit(1);
+    return closer === undefined ? undefined : { firing: stored(row), closer: stored(closer) };
+  }
+
+  /** Adds the chats and the message ids of a late resolved reply to a row, and keeps the ones it holds. */
+  async addDelivered(id: string, chats: readonly string[], messages: Record<string, number>, opts: WriteOptions = {}): Promise<void> {
+    const db = opts.tx ?? this.db;
+    await db
+      .update(statusEvents)
+      .set({
+        routing: sql`jsonb_set(${statusEvents.routing}, '{chats}', coalesce(${statusEvents.routing}->'chats', '[]'::jsonb) || ${JSON.stringify(chats)}::jsonb)`,
+        messages: sql`${statusEvents.messages} || ${JSON.stringify(messages)}::jsonb`,
+      })
+      .where(eq(statusEvents.id, id));
+  }
+
+  /** True when a resolve closed the row of `id`, read under its row lock until `tx` ends. */
+  async closed(id: string, opts: { tx: Db }): Promise<boolean> {
+    const [row] = await opts.tx.select({ resolvedAt: statusEvents.resolvedAt }).from(statusEvents).where(eq(statusEvents.id, id)).for('update');
+    return row !== undefined && row.resolvedAt !== null;
   }
 
   async delete(id: string, opts: WriteOptions = {}): Promise<void> {

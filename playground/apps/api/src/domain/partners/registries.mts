@@ -1,5 +1,6 @@
 // The partner program entries of the playground product, a podcast app: the episode content
-// target with its asset source for landings, the welcome credits offer, the "episodes heard" goal
+// target with its asset source for landings, the episodes that online users play now, the brand
+// arts of partner bots, the welcome credits offer, the "episodes heard" goal
 // condition and usage counter, the listening funnel and the plan names of payments. No module holds these words; the provider
 // registers them after `partnersProvider`, and every partner page reads them from the registries.
 import { type Db, sql } from '@launchwrighthq/db';
@@ -7,7 +8,9 @@ import { optionalPeer, provider, type Token, z } from '@launchwrighthq/kernel';
 import {
   ASSET_SOURCES,
   type AssetSource,
+  CONTENT_NOW,
   CONTENT_TARGETS,
+  type ContentNowProvider,
   type ContentTarget,
   facts,
   FUNNELS,
@@ -16,6 +19,7 @@ import {
   type GoalCondition,
   OFFER_KINDS,
   type OfferKind,
+  PARTNER_BRAND_ARTS,
   PAYMENT_LABELS,
   type PaymentLabel,
   USAGE_COUNTERS,
@@ -138,6 +142,26 @@ export const episodeTarget: ContentTarget = {
   completed: (ctx) => episodesHeard(ctx.db, ctx.tenantId, ctx.userId),
 };
 
+/** The episode that each online user plays: the `episode` key of the meta of its last presence beat. */
+export const episodesNow: ContentNowProvider = {
+  name: 'podcast_episode',
+  label: 'Podcast episode',
+  now: async ({ users }) => {
+    const counts = new Map<string, number>();
+    for (const u of users) {
+      const key = u.meta['episode'];
+      if (typeof key === 'string') counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return EPISODES.filter((e) => counts.has(e.key)).map((e) => ({ key: e.key, title: e.title, art: e.art, count: counts.get(e.key) ?? 0 }));
+  },
+};
+
+/** The brand arts that a partner may pick as the welcome art of a bot. */
+export const BRAND_ARTS = [
+  { key: 'night-studio', title: 'Night studio', imageUrl: 'https://playground.test/arts/night-studio.png' },
+  { key: 'open-road', title: 'Open road', imageUrl: 'https://playground.test/arts/open-road.png' },
+] as const;
+
 /** Grants the credits of the offer once: the referral claim id keys the grant. */
 export const welcomeCredits: OfferKind = {
   name: 'welcome_credits',
@@ -185,6 +209,8 @@ export const podcastPartnerProvider = provider({
   requires: ['partners'],
   register(app) {
     app.get(CONTENT_TARGETS).register(episodeTarget);
+    app.get(CONTENT_NOW).register(episodesNow);
+    for (const art of BRAND_ARTS) app.get(PARTNER_BRAND_ARTS).register(art);
     app.get(ASSET_SOURCES).register(episodeAssets);
     app.get(OFFER_KINDS).register(welcomeCredits);
     app.get(GOAL_CONDITIONS).register(episodesHeardCondition);

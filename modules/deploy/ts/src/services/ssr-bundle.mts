@@ -122,11 +122,10 @@ export async function servedFolders(tree: CommitTree, apps: readonly DeployApp[]
 /**
  * Throws `deploy.images.ssr_bundle` when the Dockerfile of node app `node` at the commit does not
  * build the server bundle of each web app of `rendered`: it needs a `lw build` command that names
- * the web app or no app.
+ * the web app or no app. `file` is the Dockerfile of the app, default `<app path>/Dockerfile`.
  */
-export async function checkSsrBundle(tree: CommitTree, node: DeployApp, rendered: readonly RenderedWebApp[]): Promise<void> {
+export async function checkSsrBundle(tree: CommitTree, node: DeployApp, rendered: readonly RenderedWebApp[], file = `${node.path}/Dockerfile`): Promise<void> {
   if (rendered.length === 0) return;
-  const file = `${node.path}/Dockerfile`;
   const builds = dockerfileBuilds(await tree.read(file));
   const missing = rendered.filter((web) => !builds.some((b) => b === '' || b === web.app.name));
   if (missing.length === 0) return;
@@ -145,11 +144,11 @@ function buildFolders(web: DeployApp): string[] {
 /**
  * Throws `deploy.images.web_build` when the Dockerfile of node app `node` at the commit holds no
  * build of the client-rendered web app `web`: it needs a `lw build` command that names the web app
- * or no app, or a `COPY` of `<web app>/dist` or of `dist/<web app>`.
+ * or no app, or a `COPY` of `<web app>/dist` or of `dist/<web app>`. `file` is the Dockerfile of
+ * the app, default `<app path>/Dockerfile`.
  */
-export async function checkWebBuild(tree: CommitTree, node: DeployApp, web: DeployApp | undefined): Promise<void> {
+export async function checkWebBuild(tree: CommitTree, node: DeployApp, web: DeployApp | undefined, file = `${node.path}/Dockerfile`): Promise<void> {
   if (web === undefined) return;
-  const file = `${node.path}/Dockerfile`;
   const text = await tree.read(file);
   if (dockerfileBuilds(text).some((b) => b === '' || b === web.name)) return;
   const folders = buildFolders(web);

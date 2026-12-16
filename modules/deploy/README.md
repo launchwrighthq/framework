@@ -23,7 +23,8 @@ There is no Python side.
 | Deploy service | `DEPLOY` token, `DeployService`: plan, apply, status, rollback, tenants, autoscaler |
 | Deploy steps | `DEPLOY_STEPS` token, `DeployStepManager`, `DeployStep` (kind `deploy.step`, spec version `1`), `outputsOf`, the step classes `TailscaleStep`, `InfraStep`, `ImagesStep`, `MigrateStep`, `PrepareStep`, `ReleaseStep`, `VerifyStep`, `CommandStep`, `FakeStep` |
 | Environments file | `ENVIRONMENTS_FILE`, `loadEnvironments`, `parseEnvironments`, `pickEnvironment` |
-| Deploy run | `deployRun`, `runEnvironment`, `selectSteps`, `missingRunKeys`, `RunRecord`, `RunStore`, `gitRunStore`, `rollbackRun`, `checkCommit` |
+| Deploy run | `deployRun`, `runEnvironment`, `selectSteps`, `missingRunKeys`, `RunRecord`, `RunCi`, `rollbackRun`, `runVerdict`, `RunVerdict`, `currentStep`, `newestRuns`, `checkCommit` |
+| Run store | `RunStoreManager` (kind `deploy.runStore`, spec version `1`), `RunStore`, `RunLock`, `RunLog`, `RUN_STORE_CAPABILITIES`, the drivers `GitRunStore` (and `gitRunStore(git, remote)`), `S3RunStore`, `LocalRunStore`, `FakeRunStore` with their config schemas, `runRef`, `runRecordRef`, `RUN_LOG_FILE`, `RUN_RECORD_FILE`, `LOCAL_RUN_DIR`, the defaults `RUN_HEARTBEAT_MS`, `RUN_FLUSH_MS`, `RUN_LOST_MS`, `KEEP_RUNS`, and the driver helpers `storeName`, `storeError`, `lockedError`, `refuseYoungLock`, `parseRecord` |
 | Image inputs | `appInputs`, `inputHash`, `checkImageCoverage`, `COVERAGE_ROOTS`, `dockerRegistry`, `REGISTRY_KEYS` |
 | Rollout | `rollout(plan, ops, gate)` over a `NodeOps` interface |
 | Fleet file | `targetsFile` zod schema, `loadTargets`, `parseTargets` |
@@ -31,8 +32,8 @@ There is no Python side.
 | Autoscaler | `Autoscaler`, `LoadSignal` |
 | Terraform | `TerraformRunner`, `CliTerraformRunner`, `refuseLocalState` |
 | SSH | `SshClient`, `Ssh2Client` (on `ssh2`) |
-| Command | `deployCommand`: `lw deploy run <environment>`, `lw deploy plan\|apply\|status\|rollback [target]`, `lw deploy tenant`, `lw deploy node prepare` |
-| Testing | `@launchwrighthq/deploy/testing`: `runDeployStepContract`, `runTargetContract`, `stepContext`, `targetContract`, `serverContract`, `FakeSshClient`, `FakeDockerHost`, `fakeNodes`, `FakeTerraform`, `FixedLoadSignal`, `FakeRegistry`, `FakeDocker`, `FakeProcesses`, `FakeTailnet`, `FakeMigrations` |
+| Command | `deployCommand`: `lw deploy run <environment>`, `lw deploy runs [environment]`, `lw deploy plan\|apply\|status\|rollback [target]`, `lw deploy tenant`, `lw deploy node prepare` |
+| Testing | `@launchwrighthq/deploy/testing`: `runDeployStepContract`, `runTargetContract`, `runRunStoreContract`, `runStoreContract`, `memoryRunStore` (a `FakeRunStore`), `MemoryRunLock`, `MemoryRunLog`, `stepContext`, `targetContract`, `serverContract`, `FakeSshClient`, `FakeDockerHost`, `fakeNodes`, `FakeTerraform`, `FixedLoadSignal`, `FakeRegistry`, `FakeDocker`, `FakeProcesses`, `FakeTailnet`, `FakeMigrations` |
 
 ## Deploy runs
 
@@ -99,7 +100,7 @@ settings of its entry. An unknown kind fails with `deploy.step.kind`, and a bad 
 | `infra` | For each root: refuses a local `terraform.tfstate` and a root with no `backend` or `cloud` block (not with `localState`), then `terraform init` and `terraform plan` to a saved plan file. | `terraform apply` of each saved plan. The outputs of root `<folder>` go to later steps as `infra.<folder>.<output>`. | `roots` (required), `backend` (each entry `-backend-config=key=value`), `localState` (default `false`), `requires`, `terraformTimeoutMs` (default 3600000, the budget of one Terraform call) | The keys of `requires` |
 | `images` | The input hash of each app of the release targets, and whether the registry holds the tag. See "Images". | Builds and pushes the missing images only. | `repository` (required), `registry` (`ghcr` or `docr`, default `ghcr`), `platforms` (default `["linux/amd64"]`), `inputs`, `build`, `extra`, `ignore`, `check` (see "Pre-push image check"), `targetsFile` | `GHCR_USER`, `GHCR_TOKEN`, or `DIGITALOCEAN_TOKEN` for `docr` |
 | `migrate` | `lw db pending`: exit 0 is `unchanged`, exit 1 lists the pending migrations, and exit 3 fails with `deploy.step.migrate.unknown`, because the database holds a migration that the commit lacks. | `lw db migrate`. | `lw` (default `["npx", "--no-install", "lw"]`), `database` (an `infra.<root>.<output>` that holds the database URL) | `DATABASE_URL`, or none with `database` |
-| `prepare` | For each fixed node of each target with the `prepare` capability: the pinned Docker and the target folder, and the registry login for pulls. On an `ssh-nodes` target, it checks SSH and `sudo -n true` on each node and installs nothing. | Installs Docker as `lw deploy node prepare` does, and runs `docker login` on the node with the read token on stdin. | `registry` (default `ghcr.io`), `login` (default `true`) | `DEPLOY_SSH_KEY`, `DEPLOY_HOST_KEYS`, and `GHCR_USER` with `GHCR_READ_TOKEN` when `login` is true |
+| `prepare` | For each fixed node of each target with the `prepare` capability: the pinned Docker and the target folder, and the registry login for pulls. On an `ssh-nodes` target, it checks SSH and `sudo -n true` on each node and installs nothing. | Installs Docker as `lw deploy node prepare` does, and runs `docker login` on the node with the read token on stdin. | `registry` (default `ghcr.io`), `login` (default `true`), `install` (default `true`; `false` leaves Docker to a node that keeps it itself, and the step only logs in) | `DEPLOY_SSH_KEY`, `DEPLOY_HOST_KEYS`, and `GHCR_USER` with `GHCR_READ_TOKEN` when `login` is true |
 | `release` | `DeployService.plan` for each target, in the environment order, with the ref and the digest of each app from the `images` step. A target with no compose stack (`ssh-nodes`) prints `<target>: no compose stack`. | `DeployService.apply` and then `status`, one target at a time. A stopped rollout fails the step with `deploy.step.release.stopped`, and the targets after it stay as they were. | `services` (see "Release phases") | The keys of the target drivers, see below |
 | `verify` | The same checks as apply. `unchanged` when every check holds and every tag is in place. | Checks that every node runs the release digest of each app, and that each `health` URL answers 200. Then it moves the environment tag to each released digest. | `health`, `tag` (default: the environment name), `targetsFile` | none |
 | `host-script` | Lists each script and node. It contacts a node only for the `creates` check. | Copies the files to each node and runs the scripts in order over the SSH of the target. See "Host scripts". | `scripts` (required), `files`, `base`, `env`, `dir`, `outputs`, `secretOutputs` | `DEPLOY_SSH_KEY`, `DEPLOY_HOST_KEYS` |
@@ -138,24 +139,27 @@ lw deploy run production --rollback              # return to the last good run
 1. Read the environments file, the targets file and the key set. Print the name of each key that
    the shell replaced.
 2. Check the commit rule. Build the selected steps. Collect the keys that each selected step
-   `requires`, and the keys of the target drivers. A missing or empty key fails with
-   `deploy.run.keys`, which names each key and prints no value.
-3. With `--apply`, take the lock of the environment.
+   `requires`, the keys of the target drivers and, with `--apply` or `--rollback`, the keys of
+   the run store. A missing or empty key fails with `deploy.run.keys`, which names each key and
+   prints no value.
+3. With `--apply`, take the lock of the environment in the run store, and write the live record.
 4. For each step in order, run `plan`. With `--apply`, run `apply` for a step whose plan is
    `planned`. Print one step line: the name, the state, the duration and a summary. Each output
    line of a step follows, indented by two spaces.
 5. On the first `failed` step, stop. The later steps print `skipped`. Standard error names the
    step and its error code and message.
-6. Append the record to the log and drop the lock, also after a failure. Print the record as one
-   JSON line, the last line of standard output.
+6. Write the final record, append it to the log, remove the old runs of the store and drop the
+   lock, also after a failure. Print the record as one JSON line, the last line of standard
+   output.
 
-The states are `unchanged`, `planned`, `changed`, `failed` and `skipped`. A second `--apply` with
-no change prints `unchanged` for every step. With `--json`, the step lines go to standard error,
-and standard output holds the record only.
+The states of a step line are `unchanged`, `planned`, `changed`, `failed` and `skipped`. A live
+record also holds `queued` and `running` (see "Lock, log and record"). A second `--apply` with no
+change prints `unchanged` for every step. With `--json`, the step lines go to standard error, and
+standard output holds the record only.
 
 | Flag | What it does |
 |---|---|
-| `--apply` | Applies the steps, takes the lock and appends the record. |
+| `--apply` | Applies the steps, takes the lock, writes the live record and the step logs, and appends the final record. |
 | `--only a,b`, `--skip a`, `--from x` | Select steps by name, in file order. An unknown name fails with `deploy.run.select`. |
 | `--commit <sha>` | Deploys another commit. The default is `HEAD`. |
 | `--env-file <path>` | Reads the keys from this file in place of `.env.ci`. |
@@ -220,7 +224,10 @@ on the server, the Dockerfile needs a `lw build` line that names the web app or 
 plan fails with `deploy.images.ssr_bundle`. When the node app renders the documents of none of its web
 apps and the commit holds the folder of its first web app, the Dockerfile needs that
 `lw build` line or a `COPY` of `<app path>/dist` or `dist/<app>`, else the plan fails with
-`deploy.images.web_build`.
+`deploy.images.web_build`. The Dockerfile is the one of the app's `build` entry, else
+`<app path>/Dockerfile`. A web app that an extra image names in `serves`, while a release target
+lists that image, needs no build in the node app: the extra image holds and serves it, for
+example a console in its own nginx image.
 
 The outputs of the step are `{ registry, images: { <app>: { ref, digest, action } } }`. A reused
 image keeps the stamp of the commit that built it. The run record holds the deploy commit.
@@ -300,27 +307,142 @@ declare fails with `deploy.images.extra`, and so does an extra image with the na
 
 ### Lock, log and record
 
-One run per environment holds the lock at a time. The lock is a commit object at
-`refs/lw/deploy/<environment>/lock` on origin. It holds the run id, the host, the commit and the
-start time. A second run fails with `deploy.run.locked`, which names the holder and its start
-time. `--break-lock` deletes a lock older than 2 hours, and refuses a younger lock with
-`deploy.run.lock-young`. A token that cannot push to origin fails with `deploy.run.origin` before
-step 1.
+An apply run and a rollback keep their lock, their records and their step logs in the run store of
+the project. A plan run takes no lock and writes nothing. The run store is a driver kind of this
+module (`run-store`, manager kind `deploy.runStore`, spec version `1`), and
+`deploy.runStore.default` picks the driver. CI and every workstation of a project write to that
+one store, so a reader on any machine sees every run.
 
-Each apply run appends its record to `runs.jsonl` in the ref `refs/lw/deploy/<environment>/log`
-on origin. A run that finds a newer log fetches it and appends again. A plan run takes no lock
-and writes no record. The record:
+| Store | Where | Capability `shared` | Use |
+|---|---|---|---|
+| `git` (default) | Refs on the remote `drivers.git.remote` (default `origin`) | yes | A project with a remote. It needs no key: the run pushes with the token that pushes the code. |
+| `s3` | Objects under `drivers.s3.prefix` (default `deploy-runs`) in a bucket, through the `s3` driver of the `storage` module | yes | A project that keeps deploy data out of git. The project needs `@launchwrighthq/storage`. |
+| `local` | Files under `drivers.local.dir`. Empty (the default) is `<git common dir>/lw/deploy-runs` | no | A project with no remote. Every worktree of one checkout shares the default folder. A reader on another machine sees nothing. |
+| `fake` | The memory of the process | no | Tests. |
+
+No store drops a record, and a run never falls back to another store. No store requires a run
+key. The `s3` store reads the bucket and its credentials from `drivers.s3`. A `drivers.s3` without
+`bucket`, or with one access key and not the other, stops an apply run or a rollback before step 1
+with `deploy.run.store`, which names the missing config key. A plan run builds no store, so it
+runs also when the store cannot start. A store that cannot start, such as `s3` without the storage
+package, fails with `deploy.run.store`, which names the store and the reason.
+A store that the run cannot reach at the lock also stops the run with `deploy.run.store` before
+step 1. For `git`, that is a token that cannot push to the remote.
+
+#### The lock
+
+One run per environment holds the lock at a time. The lock holds the run id, the host, the commit
+and the start time. A second run fails with `deploy.run.locked`, which names the holder and its
+start time. `--break-lock` deletes a lock older than `deploy.lockTimeoutMs` (2 hours), and refuses
+a younger lock with `deploy.run.lock-young`. The lock of a lost run (see the verdicts below) stays
+until then.
+
+#### The live record
+
+An apply run writes its record to the store while it runs:
+
+| Moment | Record change |
+|---|---|
+| After the lock | `result` `running`, every selected step `queued`. |
+| A step starts | That step `running`. |
+| A step ends | That step's state, duration, summary and error. |
+| Every `heartbeatMs` (30 seconds) | No other change. |
+| The end | `result` `ok` or `failed`, `finishedAt`. A step that is still `queued` or `running` leaves the record. |
+
+Each write sets `heartbeatAt` to the time of the write. The writes of one run go through one queue
+in call order, and a step never waits for a write. A queued write with a newer write of the same
+record or step log behind it is skipped. At the end, the run waits for the queue, then appends the
+final record to the log of the environment. Then it removes the runs past the newest `keepRuns`
+(20) from the store, and drops the lock. The log keeps every final record, so a rollback still
+finds a removed run.
+
+A failed live write prints `deploy: live record not written: <masked reason>` to standard error
+once, and the run goes on. The next heartbeat or log flush is the retry. A failed append still
+fails with `deploy.run.log`. A failed removal of old runs prints `deploy: old runs not pruned:
+<masked reason>` and does not fail the run.
+
+The final record keeps every field of a record from an older version, so a rollback reads both:
 
 ```json
 {"run":"r-20261127-1012-a1b2","environment":"production","commit":"<40 hex>","host":"ci",
  "result":"ok","apply":true,"startedAt":"2026-11-27T10:12:03.000Z",
+ "heartbeatAt":"2026-11-27T10:14:31.000Z","finishedAt":"2026-11-27T10:14:31.000Z",
+ "ci":{"provider":"github","runId":"12345678901","url":"https://github.com/acme/podcasts/actions/runs/12345678901"},
  "steps":[{"name":"images","kind":"images","state":"changed","ms":81234,"summary":"build web; reuse api",
  "images":{"api":"reuse in-3f9c0a1b2c4d","web":"build in-77ab01c3d9e2"}}],
  "releases":{"control":"c-1a2b3c4d5e6f","web":"c-1a2b3c4d5e6f"}}
 ```
 
-`host` is `ci` in a CI job (`CI=true`), else the host name. `allowUnpushed` and `rollback` appear
-when they apply. `deploy/releases/<target>.jsonl` still gets a line for each target apply.
+`host` is `ci` in a CI job (`CI=true`), else the host name. `ci` appears when the run keys hold
+`GITHUB_RUN_ID`, `GITHUB_SERVER_URL` and `GITHUB_REPOSITORY`. `allowUnpushed` and `rollback`
+appear when they apply. Every write masks the values of the run, as the screen does.
+`deploy/releases/<target>.jsonl` still gets a line for each target apply.
+
+#### The step log
+
+The run keeps each line that a step logs through `ctx.log`, masked as on the screen, in a log per
+step. It writes the log every `flushMs` (10 seconds) while the step has new lines, and once at the
+step end. Past 1 MiB, the log keeps the first 512 KiB and the last 512 KiB, with the line
+`... <n> bytes cut ...` between them. The screen still gets every line. A step that logs nothing
+has no stored log.
+
+#### The verdicts
+
+A reader gives each record a verdict at the time it reads:
+
+| Record | Verdict |
+|---|---|
+| `result` `ok` | `ok` |
+| `result` `failed` | `failed`, at the failed step |
+| `result` `running`, `heartbeatAt` at most `lostMs` (120 seconds) old | `running`, at the `running` step, else the first `queued` step |
+| `result` `running`, `heartbeatAt` older than `lostMs` | `lost`. A run that was killed, or a laptop that closed, leaves this record. |
+
+A running record with no `heartbeatAt` counts from `startedAt`. `runVerdict(record, now, lostMs)`
+gives the verdict, and `currentStep(record)` the step of a running record.
+
+#### Store layouts
+
+| Store | Lock | Final records | One run |
+|---|---|---|---|
+| `git` | The ref `refs/lw/deploy/<env>/lock` | `runs.jsonl` in the ref `refs/lw/deploy/<env>/log` | The ref `refs/lw/deploy/<env>/runs/<run>`, with `run.json` and `logs/<step>.log` |
+| `s3` | `<prefix>/<env>/lock.json`, put only when absent | `<prefix>/<env>/log/<run>.json` | `<prefix>/<env>/runs/<run>/run.json` and `logs/<step>.log` |
+| `local` | `<dir>/<env>/lock.json`, created only when absent | `<dir>/<env>/runs.jsonl` | `<dir>/<env>/runs/<run>/run.json` and `logs/<step>.log` |
+
+In the `git` store, each write is a new commit on the run ref, then a push. Only one run writes a
+run ref, so the push never conflicts. A run that finds a newer log ref fetches it and appends
+again. The removal of old runs deletes their run refs in one push. `runs` lists the run refs with
+one `git ls-remote` and fetches the newest. A finished run whose ref is gone reads from
+`runs.jsonl`, with no step log.
+
+The `s3` store needs a storage driver with the capability `conditionalPut`, and refuses another
+one with `deploy.run.store`. The key of the bucket needs put, get, list and delete on the prefix.
+Release and break of the lock read the lock and then delete it, in two calls. A store that ignores
+the `If-None-Match` header of a put lets two runs take one lock, so use AWS S3 or a store that
+honors it.
+
+#### Reading the runs
+
+`lw deploy runs` reads the configured store:
+
+```bash
+lw deploy runs                                      # the newest 10 runs of each environment
+lw deploy runs production --limit 20                # one environment
+lw deploy runs production --run r-20261215-1012-a1b2              # one run, step by step
+lw deploy runs production --run r-20261215-1012-a1b2 --log migrate  # the stored log of a step
+lw deploy runs --json                               # the records with a verdict field
+```
+
+One line per run gives the run id, the environment, the verdict, the step, the host, the short
+commit, the start time and the duration. The step is the current step of a `running` or `lost`
+run, the failed step of a `failed` run, else `-`. The duration of a lost run ends at its last
+heartbeat. The line of a `failed` run ends with the error of the failed step, and the line of a
+`lost` run with `heartbeat <time>`, the time of its last heartbeat. `--run` adds one line per step, as `lw deploy run` prints them, and needs the
+environment. It finds a run that the store removed in the log. `--log` prints the stored log of
+the step. `--json` prints one JSON array of records, each with `verdict`, and takes no `--log`.
+
+`lw deploy runs` reads only the configured store. After a move from `git` to `s3`, the old runs
+stay on the remote and the command does not show them. A rollback to a run before the move needs
+the old store set back for that run.
 
 ### Rollback
 
@@ -403,8 +525,8 @@ The rollout of `rolling` targets:
 
 0. The key check. A release names the env keys each node must hold (`requiredKeys`): the
    required keys of the app in the env registry, the target's `requiredKeys`, and the
-   `keyName` of a `[backup]` unit. The list leaves out an operator-only key: a key of scope
-   `operator`, or a key with no scope that a module of the app gives scope `operator`. A key of
+   `keyName` of a `[backup]` unit. The list leaves out a key that no app reads: a key of scope
+   `operator` or `tool`, or a key with no scope that a module of the app gives one of them. A key of
    scope `both` stays in the list. The list also leaves out a registry key whose `environments`
    list does not name the target's environment (its `env` field, default `production`). The
    target's `requiredKeys` and the backup key stay in the list in every environment, because the
@@ -460,6 +582,7 @@ The `compose-ssh` and `digitalocean` targets read these keys of `[targets.<name>
 | `caddy.cloudflareOnly` | `false` | Each site closes the connection of a peer outside the ranges of Cloudflare before the proxy runs, and Caddy reads the client address from `Cf-Connecting-Ip` of a Cloudflare peer only. The ranges come from `cloudflare-ips.json` in the folder of `deploy.file` (`deploy/cloudflare-ips.json` by default); a target without the file is refused. |
 | `hostEnv` | none | An env file the host keeps itself, for example `/etc/app/app.env`. The app services read it after the release `.env`. |
 | `prune` | `false` | `true` runs `docker image prune -f` on each node after an applied rollout. A failed prune leaves the release applied and shows in the node detail. A stopped rollout prunes nothing. |
+| `sudo` | `false` | `true` runs every command of the target on the node as root with `sudo -n bash -c`: Docker, the release files, the registry login and the host scripts. For a node where root owns the folder and the SSH user is not in the `docker` group. The SSH user needs sudo without a password. `prepare` then gives a new folder to root, and the registry login is root's. |
 | `requiredKeys` | `[]` | Env key names each node must hold before a rollout. |
 | `backup` | none | The encrypted backup unit of `lw deploy backup`, see below. |
 
@@ -1009,7 +1132,9 @@ keys = ["PRIMARY_DOMAIN", "HOST_ROLE", "BLOB_S3_ENDPOINT", "STALWART_ADMIN_TOKEN
 Each value comes from the store of `[secrets]`, else from `[environments.<env>]` of the env
 registry, else from the key default. A computed key of a compute step of the run wins. The file
 holds `KEY=value` lines in the listed order. `keys = "all"` writes every key of the env source in
-name order, without the registry keys of scope `operator`. The file has mode 0600 and the SSH user
+name order, without the registry keys of scope `operator` or `tool`. A `keys` list that names a
+key of scope `tool` fails with `deploy.step.host-env.tool`, which names the key and no value. The
+file has mode 0600 and the SSH user
 owns it. With `owner = "user"` or `"user:group"`, the step writes and reads it with `sudo -n` and
 gives it to that owner. The content goes over the stdin of the SSH channel, never in a command
 line, and lands by an atomic rename. The plan prints `unchanged` for a node whose file matches the
@@ -1192,12 +1317,21 @@ Section `deploy`. Credentials only. The fleet is in the targets file.
 | `server.drivers.<name>` | `{}` | The config of each server provider (see the driver keys below). |
 | `lockTimeoutMs` | `7200000` | The age past which `--break-lock` deletes the run lock of an environment (2 hours). |
 | `holdMaxMinutes` | `45` | The longest hold of scale-in. A rollout holds the pools of its target for this time. |
+| `runStore.default` | `git` | The run store of `lw deploy run --apply`, `--rollback` and `lw deploy runs`: `git`, `s3`, `local` or `fake`. See "Lock, log and record". |
+| `runStore.heartbeatMs` | `30000` | The interval of the heartbeat write of a live record. |
+| `runStore.flushMs` | `10000` | The interval of a step log write while the step has new lines. |
+| `runStore.lostMs` | `120000` | The heartbeat age past which a reader gives a running record the verdict `lost`. |
+| `runStore.keepRuns` | `20` | The runs per environment whose live record and step logs the store keeps. The log keeps every final record. |
+| `runStore.drivers.git.remote` | `origin` | The remote of the refs of the `git` store. |
+| `runStore.drivers.local.dir` | empty | The folder of the `local` store, from the project root. Empty is `<git common dir>/lw/deploy-runs`. |
+| `runStore.drivers.s3.prefix` | `deploy-runs` | The folder of the `s3` store in the bucket. |
+| `runStore.drivers.s3` | none | The other keys are those of the `s3` driver of the `storage` module: `bucket`, `region`, `endpoint`, `forcePathStyle`, `credentials`, `accessKeyId`, `secretAccessKey`, `sessionToken`, `partSize`, `timeoutMs`. The store checks `bucket` and the access key pair when it is built, and fails with `deploy.run.store` that names the missing key. Without both access keys, the storage driver uses the AWS credential chain. That driver checks the other keys on the first call of a run. |
 
 Driver keys. Each is a key of `<kind>.drivers.<driver>`:
 
 | Kind | Driver | Keys |
 |---|---|---|
-| `target` | `compose-ssh` | `privateKey` (required), `passphrase`, `user` (default `deploy`), `hostKeys` (`SHA256:...` by node name or host), `acceptUnknownHostKeys` (default false), `readyTimeoutMs` |
+| `target` | `compose-ssh` | `privateKey` (required), `passphrase`, `user` (default `deploy`), `hostKeys` (`SHA256:...` by node name or host), `acceptUnknownHostKeys` (default false), `readyTimeoutMs`, `connectAttempts` (default 6) and `connectRetryMs` (default 10000): a refused connection, as from a host that rate-limits SSH, is tried again |
 | `target` | `aws` | `region` (required), `accessKeyId` with `secretAccessKey`, `sessionToken`, `terraformBinary`, `terraformTimeoutMs` (default 3600000, the budget of one Terraform call) |
 | `target` | `digitalocean` | `token` (required) and the keys of `compose-ssh` |
 | `target` | `digitalocean-app` | `token` (required). The target settings: `appId` (required), `components`, `wait.attempts` (90), `wait.intervalMs` (10000). |
@@ -1217,9 +1351,10 @@ environment. A store without `list` cannot find such a member, so a family of th
 the release with `deploy.env.family`, which names the family and the store.
 
 A required key of the app with no value fails the release with `deploy.env.missing`, which names
-the keys and no value. An operator-only key is not required in the release env, because no app
-reads it. An operator-only key that has a value in the release env fails with
-`deploy.env.operator`. The value of a key comes from the store, then from `[environments.<env>]`,
+the keys and no value. A key of scope `operator` or `tool` is not required in the release env,
+because no app reads it. An operator-only key that has a value in the release env fails with
+`deploy.env.operator`. A `tool` key that has a value there fails with `deploy.env.tool`. An extra
+service that maps one of these keys fails with the same codes. Each names the keys and no value. The value of a key comes from the store, then from `[environments.<env>]`,
 then from its `default`, and never from its `example`.
 
 The release env of environment E leaves out a key whose `environments` list in `env.toml` does not
@@ -1235,6 +1370,7 @@ no store `list`, so it gives no `deploy.env.family`. The keys of `extraEnv` and 
 |---|---|
 | `lw deploy run <environment> [--apply] [--only a,b] [--skip a] [--from x] [--commit <sha>] [--env-file <path>] [--allow-unpushed] [--break-lock] [--json]` | 0 when every step passed, 1 when a step failed, 2 for a refusal before step 1. See "Deploy runs" |
 | `lw deploy run <environment> --rollback [--to <run id>] [--break-lock] [--json]` | As above. Runs the `release` and `verify` steps only |
+| `lw deploy runs [environment] [--run <run id> [--log <step>]] [--limit <n>] [--json]` | 0 when the store answers, 1 when the store cannot start or be read, or holds no such run or step log, 2 for a usage error. Reads the run store. See "Lock, log and record" |
 | `lw deploy plan [target] --image <ref> --digest <sha256:...> [--id <id>] [--json]` | 0 |
 | `lw deploy apply [target] --image <ref> --digest <sha256:...> [--id <id>] [--json]` | 0 applied, 1 stopped |
 | `lw deploy plan\|apply [target] --app-image <app>=<ref>@<sha256:...> ... [--id <id>] [--json]` | As above, for a target with `apps`: one flag per app |
@@ -1310,7 +1446,10 @@ if (result.status === 'stopped') throw new Error(`${result.code}: ${result.reaso
 
 The `lw-deploy-status` skill ships in the `agent-harness` package. It runs `ah deploy-status`,
 which reads the CI runs of `deploy.yml` (which `lw ci workflows` writes) and reads each target through
-`lw deploy status <target> --json`.
+`lw deploy status <target> --json`. In a project with `deploy/environments.toml`, `lw harness sync`
+writes `[deploy] runsCommand = ["npx", "--no-install", "lw", "deploy", "runs"]`. `ah deploy-status`
+then runs it with `--json`, and merges a record into the GitHub run of its `ci.runId`. A record
+with no CI run prints as a workstation run with its host.
 
 ## Tests
 
@@ -1335,8 +1474,12 @@ and the skills read files, so they are `guards` tests. The contract case names a
 `fixtures/contract/step.cases.json`. `tests/contract/step.test.mts` runs `runDeployStepContract` on
 the fake step, every built-in step and a project step added with `extend`. The steps run their
 child processes through `FakeProcesses`, `FakeTailnet` and `FakeMigrations`, and the registry through
-`FakeRegistry` and `FakeDocker`. The run store runs against an in-memory origin in unit tests and
-against a bare git repository in its `integration` test.
+`FakeRegistry` and `FakeDocker`. `tests/contract/run-store.test.mts` runs `runRunStoreContract` on
+the `fake`, `local` and `s3` stores, the last one over the `fake` storage driver. Its cases are in
+`fixtures/contract/run-store.cases.json`. The `git` store passes the same suite against an
+in-memory remote in a unit test, and against a bare git repository in its `integration` test. A
+project store passes `runRunStoreContract(factory, { unreachable })`, where `unreachable` gives a
+store that cannot reach its backend.
 
 ## Links
 

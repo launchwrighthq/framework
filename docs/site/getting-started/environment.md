@@ -25,8 +25,8 @@ sources:
   - cli/src/scaffold.mts
   - contracts/env.schema.json
 synced:
-  commit: "741358380"
-  hash: sha256:1d49254986009600b1f96fd5c2c252b1ee809eb23a0b24248ef186f5d95b09dc
+  commit: c03c8aede
+  hash: sha256:c0ff001ca2133779527a2e8b7e2155d5dff2a76527b96ba846492e018fd36aa3
 ---
 
 # Environment
@@ -94,8 +94,9 @@ An app can declare the keys that only it reads in a file of its own. `lw add app
 status` writes `apps/status/env.toml` and sets `env.files` to
 `['apps/status/env.toml', 'env.toml']`, so the project file stays last. The values of those keys
 stay in the env files of the project root, as every other value. An env file under `apps/` fails
-the check of [Misplaced Env Files](#misplaced-env-files). The `.env.example` that `lw env
-template` writes reads the project `env.toml` only, so it lists no key of an app file.
+the check of [Misplaced Env Files](#misplaced-env-files). `lw env template` with no file and
+`lw env check` read every file of `env.files` that exists, so `.env.example` also lists the keys of
+an app file. `lw add app --template` writes `.env.example` again from those files.
 
 ### Key Fields {#key-fields}
 
@@ -112,7 +113,7 @@ After the merge, every key must have `type`, `secret`, `summary` and `block`.
 | `apps` | The apps, or the processes as `<app>.<process>`, that get the key in their slice beside the apps of its modules. |
 | `summary` | One line. The template writes it as the comment above the key line. |
 | `block` | The header of the block in the template: one to three words, no trailing colon. |
-| `scope` | `app` (the default), `operator` or `both`: who reads the key. See [Key Scope](#key-scope). |
+| `scope` | `app` (the default), `operator`, `both` or `tool`: who reads the key. See [Key Scope](#key-scope). |
 | `launcher` | `true` when a launcher sets the key. No template and no env file holds it. The default is `false`. The registry refuses `launcher` with `required = true`. |
 | `environments` | The environments that hold the key, such as `["production"]`. The default is every environment. See [Values per Environment](#values-per-environment). |
 
@@ -164,9 +165,9 @@ REDIS_URL url secret optional apps=api,ai
 RABBITMQ_URL url secret optional apps=api,ai
 SQS_QUEUE_URL url plain optional apps=api
 SQS_DEAD_LETTER_QUEUE_URL url plain optional apps=api
-AWS_REGION string plain optional apps=api
-AWS_ACCESS_KEY_ID string secret optional apps=api
-AWS_SECRET_ACCESS_KEY string secret optional apps=api
+AWS_REGION string plain optional apps=api,status
+AWS_ACCESS_KEY_ID string secret optional apps=api,status
+AWS_SECRET_ACCESS_KEY string secret optional apps=api,status
 NGROK_AUTHTOKEN string secret optional apps=
 ```
 
@@ -233,7 +234,8 @@ a member that no list names yet. Add the part to `members` before `lw env check`
 ### Key Scope {#key-scope}
 
 `scope` says who reads a key. An `app` key reaches the apps. An `operator` key is for the deploy
-run and CI only, such as the SSH key of the servers. A `both` key reaches the two:
+run and CI only, such as the SSH key of the servers. A `both` key reaches the two. A `tool` key is
+for the commands of a workstation and CI only, such as the credentials of an asset store:
 
 ```toml
 [keys.DEPLOY_SSH_KEY]
@@ -244,15 +246,27 @@ block = "Deploy"
 summary = "SSH private key of the compose-ssh target; lw deploy reads it, no app gets it"
 ```
 
-| Scope | `.env.example` | `.env.ci.example` | A release env |
-|---|---|---|---|
-| `app` | yes | no | allowed |
-| `operator` | no | yes | refused with `deploy.env.operator`, which names the key |
-| `both` | yes | yes | allowed |
+| Scope | `.env.example` | `.env.local.example` | `.env.ci.example` | A release env |
+|---|---|---|---|---|
+| `app` | yes | yes | no | allowed |
+| `operator` | no | no | yes | refused with `deploy.env.operator`, which names the key |
+| `both` | yes | yes | yes | allowed |
+| `tool` | yes | yes | yes | refused with `deploy.env.tool`, which names the key |
 
 The `deploy` module gives `DEPLOY_SSH_KEY`, `DEPLOY_HOST_KEYS`, `GHCR_USER`, `GHCR_TOKEN`,
 `GHCR_READ_TOKEN` and `TAILSCALE_AUTHKEY` scope `operator`. `DIGITALOCEAN_TOKEN` and the `AWS_*`
 keys are `both`. The `scope` of the project `env.toml` wins over the scope of a module file.
+
+A `tool` key has three rules:
+
+- The templates list it in `.env.example`, `.env.local.example` and `.env.ci.example`, and in no
+  other environment template. So a developer sets it in `.env.local`, and CI in `.env.ci`.
+- No env slice of an app or a process holds it, in TS and in Python. An `apps` list and a module
+  of the app do not change that. A settings field that reads a required `tool` key fails with
+  `env.settings.not_in_slice`.
+- A deploy refuses it. A release env or an extra service that would hold a value of it fails with
+  `deploy.env.tool`. A `host-env` step that lists it fails with `deploy.step.host-env.tool`, and
+  `keys = "all"` leaves it out. Each error names the key and never a value.
 
 ### Values per Environment {#values-per-environment}
 
@@ -349,7 +363,7 @@ layout of the master. A key whose [`environments` list](#values-per-environment)
 `staging` is not in it. A secret stays blank, and every other key gets its `[environments.staging]` value, else its default,
 else its example.
 
-`lw env check` compares `.env.example` with the template of `env.toml`, line by line. The first
+`lw env check` compares `.env.example` with the template of the `env.toml` files, line by line. The first
 line that differs is the finding `env.master.drift`. It names a key, never a value:
 
 ```text
@@ -361,9 +375,10 @@ The master leaves out every `operator` key, so no app env file asks for one. No 
 
 ### The Operator Template {#the-operator-template}
 
-`.env.ci` holds the keys of `lw deploy run`: the `operator` and `both` keys. Git ignores it. Its
+`.env.ci` holds the keys of `lw deploy run`: the `operator` and `both` keys. It also holds the
+`tool` keys of the commands that CI runs. Git ignores it. Its
 template is `.env.ci.example`. `lw env template --write` writes it beside the master when a key has
-scope `operator` or `both`, or when the file exists. `lw env template --ci --write` writes only that
+scope `operator`, `both` or `tool`, or when the file exists. `lw env template --ci --write` writes only that
 file. As in the master, the summary of each key is the comment line above its key line:
 
 ```dotenv
@@ -480,8 +495,8 @@ the usage and exits 2. A refused request, such as a missing env file, exits 1.
 
 ## Env Slices per App {#env-slices}
 
-Each app gets only the keys that list it in `apps`, and the keys with no `apps` field. In
-`podcasts`, the API gets `DATABASE_URL`, `REDIS_URL` and `PODCAST_INDEX_KEY`. The AI app gets
+Each app gets only the keys that list it in `apps`, and the keys with no `apps` field. A key of
+[scope](#key-scope) `tool` reaches no app. In `podcasts`, the API gets `DATABASE_URL`, `REDIS_URL` and `PODCAST_INDEX_KEY`. The AI app gets
 `DATABASE_URL` and `REDIS_URL`. `--app` filters the registry by app. `--app ai.worker` lists the
 keys whose `apps` names `ai` or `ai.worker`, as the Python loader slices that process:
 

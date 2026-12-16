@@ -17,6 +17,9 @@
   ],
   "references": [
     {
+      "path": "../../analytics/ts"
+    },
+    {
       "path": "../../api/ts"
     },
     {

@@ -1,7 +1,8 @@
 // The host-env step: chosen keys of the release env, written as one env file on each node.
-import { declaredKey, ENV_REGISTRY, type EnvRegistry, keyInEnvironment, scopeOf } from '@launchwrighthq/env';
+import { declaredKey, ENV_REGISTRY, type EnvRegistry, keyInEnvironment } from '@launchwrighthq/env';
 import { BaseDriver, type Container, LaunchwrightError, safeEqual, z } from '@launchwrighthq/kernel';
 import type { SecretsDriver } from '@launchwrighthq/secrets';
+import { type NoAppScope, noAppScope } from '../../services/app-env.mts';
 import { COMPUTE_KIND, computedEnv } from '../../services/computed-env.mts';
 import type { DeployService } from '../../services/deployer.mts';
 import { contentDigest, NODE_FILE_MODE } from '../../services/node-files.mts';
@@ -40,9 +41,15 @@ export interface HostEnvService {
   values(name: string, keys: readonly string[] | 'all'): Promise<Record<string, string>>;
 }
 
+/** The scope of `name` in the registry when no app reads it: `operator` or `tool`. */
+function keyNoAppScope(registry: EnvRegistry | undefined, name: string): NoAppScope | undefined {
+  const declared = registry ? declaredKey(registry, name) : undefined;
+  return declared === undefined ? undefined : noAppScope(declared);
+}
+
 /**
  * Every key that the env source gives environment `env`: `[secrets] keys`, else the keys of the
- * store but `exclude`, then the registry keys of `env`. A registry key of scope `operator` stays out.
+ * store but `exclude`, then the registry keys of `env`. A registry key of scope `operator` or `tool` stays out.
  */
 async function sourceKeys(secrets: NonNullable<TargetsFile['secrets']>, store: SecretsDriver, registry: EnvRegistry | undefined, env: string): Promise<string[]> {
   if (secrets.keys === undefined && store.list === undefined && registry === undefined) {
@@ -52,8 +59,16 @@ async function sourceKeys(secrets: NonNullable<TargetsFile['secrets']>, store: S
   }
   const stored = secrets.keys ?? (store.list ? await store.list('') : []);
   const declared = (registry?.keys ?? []).filter((k) => keyInEnvironment(k, env)).map((k) => k.name);
-  const operator = (name: string): boolean => (registry ? scopeOf(declaredKey(registry, name) ?? {}) === 'operator' : false);
-  return [...new Set([...stored.filter((k) => !secrets.exclude.includes(k)), ...declared, ...Object.keys(registry?.environments[env] ?? {})])].filter((k) => !operator(k));
+  return [...new Set([...stored.filter((k) => !secrets.exclude.includes(k)), ...declared, ...Object.keys(registry?.environments[env] ?? {})])].filter((k) => keyNoAppScope(registry, k) === undefined);
+}
+
+/** Throws `deploy.step.host-env.tool` when `keys` lists a key of scope `tool`, which no host gets. It names the keys, never a value. */
+function refuseToolKeys(registry: EnvRegistry | undefined, target: string, keys: readonly string[]): void {
+  const tool = keys.filter((k) => keyNoAppScope(registry, k) === 'tool');
+  if (tool.length === 0) return;
+  throw new LaunchwrightError('deploy.step.host-env.tool', `${target}: host-env lists the tool keys ${tool.join(', ')}, which no app and no deploy reads; remove them from keys`, {
+    context: { target, keys: tool },
+  });
 }
 
 /**
@@ -72,9 +87,10 @@ export function deployHostEnvService(deploy: Pick<DeployService, 'target' | 'run
       const file = await deploy.file();
       const entry = file.targets[name];
       if (entry === undefined) throw new LaunchwrightError('deploy.step.host-env.target', `host-env names target ${name}, which is not in deploy/targets.toml`, { context: { target: name } });
+      const registry = c.has(ENV_REGISTRY) ? c.get(ENV_REGISTRY) : undefined;
+      if (keys !== 'all') refuseToolKeys(registry, name, keys);
       if (file.secrets === undefined) return {};
       const store = deploy.secretStore(file.secrets);
-      const registry = c.has(ENV_REGISTRY) ? c.get(ENV_REGISTRY) : undefined;
       const plain = registry?.environments[entry.env] ?? {};
       const names = keys === 'all' ? await sourceKeys(file.secrets, store, registry, entry.env) : keys;
       const out: Record<string, string> = {};

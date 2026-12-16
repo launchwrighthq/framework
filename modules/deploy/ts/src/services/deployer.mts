@@ -5,7 +5,7 @@ import { FileSecretsDriver, SECRETS, type SecretsDriver } from '@launchwrighthq/
 import type { EarlierStep, TargetScope } from '../drivers/step/contract.mts';
 import { type AppRelease, type ApplyHooks, type ApplyResult, type DeployTarget, type NodePrepareResult, type NodeStatus, type Plan, type Release, runsStack } from '../drivers/target/contract.mts';
 import type { DeployConfig } from '../config.mts';
-import { type AppSlice, appSlice, operatorOnly, reachesApp, targetKeyApps } from './app-env.mts';
+import { type AppSlice, appSlice, noAppReads, reachesApp, targetKeyApps } from './app-env.mts';
 import { type ImageRef, releaseImages } from './app-release.mts';
 import { appServices, checkProcessApps, type DeployApp, deployableApp, deployedProcesses, processesOf, readApps } from './apps.mts';
 import { composeSettings } from './compose.mts';
@@ -270,7 +270,9 @@ export class DeployService {
     for (const name of target.entry.apps) {
       const app = deployableApp(apps, name, target.name);
       const processes = deployedProcesses(app, target.name, target.entry.processes?.[name]).map((p) => p.name);
-      out.set(name, appSlice(app, await this.appModuleKeys(app), processes, await appOperatorKeys(this.root, app, this.moduleEnvFinder())));
+      const find = this.moduleEnvFinder();
+      const scopes = { operatorKeys: await appOperatorKeys(this.root, app, find), toolKeys: await appOperatorKeys(this.root, app, find, 'tool') };
+      out.set(name, appSlice(app, await this.appModuleKeys(app), processes, scopes));
     }
     return out;
   }
@@ -316,12 +318,12 @@ export class DeployService {
 
   /**
    * The env key names each node must hold for `app` in environment `env`: the required keys of the
-   * app in the env registry that are not operator-only and that `env` gets, and `targetKeys`, the
+   * app in the env registry that an app reads (`noAppReads`) and that `env` gets, and `targetKeys`, the
    * target-level keys that `targetKeyApps` gives the app.
    */
   private requiredKeys(app: string, env: string, slice: AppSlice | undefined, targetKeys: string[]): string[] {
     const keys = new Set(targetKeys);
-    for (const k of this.registry?.keys ?? []) if (k.required && keyInEnvironment(k, env) && reachesApp(k, app, slice) && !operatorOnly(k, slice)) keys.add(k.name);
+    for (const k of this.registry?.keys ?? []) if (k.required && keyInEnvironment(k, env) && reachesApp(k, app, slice) && !noAppReads(k, slice)) keys.add(k.name);
     return [...keys].sort();
   }
 

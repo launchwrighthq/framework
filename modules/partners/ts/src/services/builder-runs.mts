@@ -249,6 +249,21 @@ export class BuilderRunService {
     });
   }
 
+  /**
+   * Fails each running run whose worker went silent for `RUN_LEASE_MS`, as `worker_lost`, so its
+   * build takes a new run. A failed run uses no run of the cap. A late end of such a run finds it
+   * failed and writes nothing. Gives the ids of the failed runs.
+   */
+  async sweep(): Promise<string[]> {
+    const now = this.deps.clock.date();
+    const rows = await this.db
+      .update(landingBuildRuns)
+      .set({ status: 'failed', error: 'worker_lost', errorDetail: 'The worker stopped answering.', usesRun: false, finishedAt: now })
+      .where(and(eq(landingBuildRuns.status, 'running'), lt(landingBuildRuns.startedAt, new Date(now.getTime() - RUN_LEASE_MS))))
+      .returning({ id: landingBuildRuns.id });
+    return rows.map((r) => r.id);
+  }
+
   /** The generations that a partner started since 00:00 UTC of `now`. */
   async generationsToday(db: Db, partnerId: string, now: Date): Promise<number> {
     const day = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));

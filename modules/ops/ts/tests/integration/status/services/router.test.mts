@@ -35,9 +35,7 @@ describe('StatusRouter on two replicas', () => {
       makeEvent({ source: 'mail', key: 'mail.disk', title: 'disk full', mail: { from: 'am@example.com', subject: 'disk full', messageId: '<d1@example.com>' } }),
     ];
     await both(rigs, events);
-    expect(bot.sends(HOME).map((c) => String(c.params.text)).sort()).toEqual(
-      events.map((e) => `<b>WARNING</b> ${e.source}: ${e.title}`).sort(),
-    );
+    expect(bot.sends(HOME).map((c) => String(c.params.text).split('\n')[1]).sort()).toEqual(events.map((e) => `<b>${e.title}</b>`).sort());
   });
 
   it('sends one resolved reply when both replicas route the resolve', async () => {

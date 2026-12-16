@@ -25,6 +25,7 @@ const PAGE: LinkPageView = {
   currency: 'USD',
   counters: { newUsers: 412, returningUsers: 96, earnedMinor: 56160 },
   strip: { landsOn: { label: 'Podcast', title: 'Midnight Files', position: null, telegram: false }, registered: 412, day0: 206, nextDay: 103, returned: 82 },
+  botId: null,
 };
 const ANSWERS: Answers = {
   'GET /links': { rows: [LINK], live: 1, max: 100, missingParams: 0, currency: 'USD' },

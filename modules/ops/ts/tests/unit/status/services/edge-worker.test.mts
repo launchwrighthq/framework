@@ -34,7 +34,7 @@ function fakeNet(state: { appUp: boolean; telegramUp: boolean }) {
     if (url === 'https://web.example.test/') return new Response('maintenance', { status: 503 });
     throw new TypeError(`no route for ${url}`);
   };
-  const sent = () => calls.filter((c) => c.url.includes('/sendMessage')).map((c) => (JSON.parse(String(c.init.body)) as { chat_id: string; text: string }));
+  const sent = () => calls.filter((c) => c.url.includes('/sendMessage')).map((c) => (JSON.parse(String(c.init.body)) as { chat_id: string; text: string; parse_mode: string }));
   return { calls, fetch, sent };
 }
 
@@ -106,11 +106,14 @@ describe('the status Worker cron', () => {
     await t.minute(6);
     expect(sentAfter).toEqual([0, 0, 1, 1, 1]);
     const sent = t.net.sent();
-    expect(sent.map((m) => [m.chat_id, m.text.split('\n')[0]])).toEqual([
-      [CHAT, 'CRITICAL status app'],
-      [CHAT, 'RESOLVED status app'],
+    expect(sent.map((m) => [m.chat_id, m.parse_mode])).toEqual([
+      [CHAT, 'HTML'],
+      [CHAT, 'HTML'],
     ]);
-    expect(sent[0]?.text).toContain('for 3 minutes in a row');
+    expect(sent.map((m) => m.text)).toEqual([
+      '🚨 <b>CRITICAL</b>  #statusapp\n<b>The status app is down</b>\nNo answer from status.example.test on GET /health for 3 min\n<i>Sent by the edge Worker.</i>',
+      '✅ <b>RESOLVED</b>  #statusapp\n<b>The status app is up</b>\nstatus.example.test answers GET /health again, down for 5 min\n<i>Sent by the edge Worker.</i>',
+    ]);
     expect(sent.map((m) => m.text).join('\n')).not.toContain(TOKEN);
     // A run start, the alert and the recovery: the failed minutes between them write nothing.
     expect(t.kv.writes()).toBe(3);
@@ -186,8 +189,16 @@ describe('the status Worker email handler', () => {
     await t.worker.email(rawMessage(eml, rejects), t.env);
     const sent = t.net.sent();
     expect(sent.map((m) => m.chat_id)).toEqual([CHAT]);
-    expect(sent[0]?.text.split('\n').slice(0, 3)).toEqual(['WARNING mail', '[FIRING:1] EndpointDown api-prod (critical) état', 'From: alertmanager@monitor.example.test']);
-    expect(sent[0]?.text).toContain('Source (https://vmalert.example.test/vmalert/alert?group_id=7&alert_id=42)');
+    expect(sent[0]?.parse_mode).toBe('HTML');
+    expect(sent[0]?.text.split('\n').slice(0, 4)).toEqual([
+      '🚨 <b>WARNING</b>  #mail',
+      '<b>[FIRING:1] EndpointDown api-prod (critical) état</b>',
+      'From alertmanager@monitor.example.test',
+      '<blockquote expandable>[FIRING:1] EndpointDown',
+    ]);
+    expect(sent[0]?.text).toContain('Summary: api-prod does not answer &amp; returns 502 for 5 minutes');
+    expect(sent[0]?.text).toContain('Source (https://vmalert.example.test/vmalert/alert?group_id=7&amp;alert_id=42)');
+    expect(sent[0]?.text.split('\n').slice(-2)).toEqual(['Sent by Alertmanager</blockquote>', '<i>Sent by the edge Worker: the status app did not take this mail.</i>']);
     expect(rejects).toEqual([]);
   });
 

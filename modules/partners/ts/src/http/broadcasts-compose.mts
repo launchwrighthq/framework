@@ -1,11 +1,14 @@
 // The twin routes of the broadcast composer: its options, the live count of an audience, the
-// preview of the words in each locale, the translation draft and the templates of the partner.
+// preview of the words in each locale, the translation draft, the upload of its picture and the
+// templates of the partner.
+import { randomUUID } from 'node:crypto';
 import { twinEndpoints } from '@launchwrighthq/console';
 import { DB } from '@launchwrighthq/db';
-import { z } from '@launchwrighthq/kernel';
+import { CLOCK, z } from '@launchwrighthq/kernel';
 import { and, asc, eq, isNull } from 'drizzle-orm';
 import { type PartnerOrg, partnerRow, scopeActor } from '../partner/services/kind.mts';
 import { links, partnerBots, type PartnerBroadcastTemplateRow } from '../schema.mts';
+import { BROADCAST_ART, broadcastArtPrefix, PARTNER_BROADCAST_ART } from '../services/broadcasts-art.mts';
 import { BROADCAST_ART_SOURCES, BROADCAST_DESTINATIONS } from '../services/broadcasts-registries.mts';
 import { audienceFields, BROADCAST_CHANNELS, draftSchema, FORBIDDEN_CRITERIA } from '../services/broadcasts-rules.mts';
 import { PARTNER_BROADCAST_TEMPLATES, PARTNER_BROADCASTS } from '../services/broadcasts-setup.mts';
@@ -15,6 +18,29 @@ import { partnerOnly } from './broadcasts.mts';
 import { optionsSchema, previewSchema, quotaOf, templateSchema } from './broadcasts-schema.mts';
 
 const twin = twinEndpoints<PartnerOrg>();
+
+const EXTENSIONS: Record<(typeof BROADCAST_ART.types)[number], string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+
+export const uploadBroadcastArt = twin({
+  id: 'broadcasts.art',
+  method: 'POST',
+  summary: 'An upload address for the picture of a broadcast: JPEG, PNG or WebP up to 5 MB',
+  description: 'PUT the file to `uploadUrl` with its content type, then put `url` in the art of the draft as `{ kind: "upload", url }`.',
+  input: z.object({ contentType: z.string().max(100), bytes: z.number().int().min(1) }),
+  output: z.object({ uploadUrl: z.string(), expiresAt: z.string(), url: z.string() }),
+  async handle({ ctx, scope, input }) {
+    partnerOnly(scope);
+    const type = BROADCAST_ART.types.find((t) => t === input.contentType);
+    if (type === undefined) throw partnerError(400, 'partners.broadcast.art_type', `The picture is one of ${BROADCAST_ART.types.join(', ')}.`, { contentType: input.contentType });
+    if (input.bytes > BROADCAST_ART.maxBytes) throw partnerError(400, 'partners.broadcast.art_size', `The picture is ${BROADCAST_ART.maxBytes / 1024 / 1024} MB at most.`, { bytes: input.bytes });
+    if (!ctx.container.has(PARTNER_BROADCAST_ART)) throw partnerError(409, 'partners.broadcast.no_storage', 'The app keeps no uploads: give a picture address or pick an art of the product.');
+    const partner = await partnerRow(ctx, scope);
+    const store = ctx.get(PARTNER_BROADCAST_ART);
+    const key = `${broadcastArtPrefix(partner.id)}${randomUUID()}.${EXTENSIONS[type]}`;
+    const uploadUrl = await store.presign(key, { method: 'PUT', expiresIn: BROADCAST_ART.uploadTtlS, contentType: type });
+    return { uploadUrl, expiresAt: new Date(ctx.get(CLOCK).now() + BROADCAST_ART.uploadTtlS * 1_000).toISOString(), url: store.publicUrl(key) };
+  },
+});
 
 export const broadcastOptions = twin({
   id: 'broadcasts.options',
@@ -38,6 +64,7 @@ export const broadcastOptions = twin({
       bots,
       links: own,
       quota: await quotaOf(ctx, partner),
+      upload: ctx.container.has(PARTNER_BROADCAST_ART),
       translate: ports.translator !== undefined,
     };
   },

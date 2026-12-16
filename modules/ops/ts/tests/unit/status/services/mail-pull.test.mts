@@ -32,7 +32,7 @@ describe('MailPull', () => {
   it('routes the unread mail since the start time, oldest first, and marks it read', async () => {
     const { rig, inbox, pull } = pullRig([makeMail(2), makeMail(1), makeMail(0, { date: '2026-12-12T23:00:00.000Z' })]);
     expect((await pull.run()).read).toBe(2);
-    expect(rig.bot.sends(HOME).map((c) => String(c.params.text).split('\n')[0])).toEqual(['<b>WARNING</b> mail: Backup 1 failed', '<b>WARNING</b> mail: Backup 2 failed']);
+    expect(rig.bot.sends(HOME).map((c) => String(c.params.text).split('\n')[1])).toEqual(['<b>Backup 1 failed</b>', '<b>Backup 2 failed</b>']);
     expect([...inbox.seen]).toEqual(['m1', 'm2']);
     expect((await pull.run()).read).toBe(0);
   });

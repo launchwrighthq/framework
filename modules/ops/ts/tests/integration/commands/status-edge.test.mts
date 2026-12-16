@@ -42,6 +42,7 @@ describe('lw ops status edge', () => {
       'worker shop-status',
       'cron * * * * *',
       'email handler',
+      'account needs a workers.dev subdomain for the cron trigger; deploy checks it before the upload',
       'kv STATUS_KV -> namespace shop-status-kv',
       'var STATUS_APP_URL https://status.example.test',
       'var STATUS_TARGETS: 2 targets',
@@ -108,6 +109,20 @@ describe('lw ops status edge', () => {
       out: [],
       err: [
         'lw ops status edge deploy: Email Routing is off for the Cloudflare zone example.test, so mail to alerts@example.test cannot reach the Worker. Turn on Email Routing for the zone in the Cloudflare dashboard, then deploy again.',
+      ],
+    });
+    replay.assertDone();
+  });
+
+  it('fails with exit 1 before the upload when the Cloudflare account has no workers.dev subdomain', async () => {
+    const replay = replayFetch(readReplayFile(CLOUDFLARE_REPLAY).cases['deploy stops before the upload when the account has no workers.dev subdomain'] ?? []);
+    const config = edgeConfig.parse({ capabilities: { compute: 'cloudflare' }, providers: { cloudflare: { apiToken: 'test-cloudflare-token', accountId: '01a7362d577a6c3019a474fd6f485823' } } });
+    const r = await run(['deploy'], { edge: new EdgeManager(config, undefined, { fetch: replay.fetch }) });
+    expect({ code: r.code, out: r.out, err: r.err }).toEqual({
+      code: 1,
+      out: [],
+      err: [
+        'lw ops status edge deploy: The Cloudflare account has no workers.dev subdomain, and the cron triggers of worker shop-status need one. Create it in the Cloudflare dashboard (Workers & Pages, then the workers.dev subdomain) or with PUT /accounts/01a7362d577a6c3019a474fd6f485823/workers/subdomain {"subdomain": "<name>"}, then deploy again.',
       ],
     });
     replay.assertDone();

@@ -38,6 +38,11 @@ const extraImage = z.strictObject({
   inputs: z.array(z.string().min(1)).default([]),
   /** Named build contexts, as for an app: name to a folder from the repository root. Each folder is an input of the image tag. */
   contexts: z.record(z.string().regex(NAME), repoPath).default({}),
+  /**
+   * The web apps whose build this image holds and serves, for example a console in its own nginx
+   * image. While a release target lists the image, the node app need not hold their build.
+   */
+  serves: z.array(z.string().regex(NAME)).default([]),
 });
 
 export const imagesStepConfig = z
@@ -149,6 +154,7 @@ export class ImagesStep extends BaseDriver implements DeployStep {
     const all = await treeApps(tree);
     const apps = await imageApps(tree);
     const packages = await workspacePackages(tree);
+    const servedByExtra = new Set(allExtraImages(release).flatMap((name) => this.cfg.extra[name]?.serves ?? []));
     const out: Array<{ app: string; ref: string }> = [];
     for (const app of allApps(release)) {
       const found = apps.get(app);
@@ -166,8 +172,10 @@ export class ImagesStep extends BaseDriver implements DeployStep {
         ...(build?.context === undefined ? {} : { context: build.context }),
         contexts: build?.contexts ?? {},
       });
-      await checkSsrBundle(tree, found, await renderedWebApps(tree, all, app));
-      await checkWebBuild(tree, found, await clientWebApp(tree, all, app));
+      const dockerfile = build?.dockerfile ?? `${found.path}/Dockerfile`;
+      await checkSsrBundle(tree, found, await renderedWebApps(tree, all, app), dockerfile);
+      const web = await clientWebApp(tree, all, app);
+      await checkWebBuild(tree, found, web !== undefined && servedByExtra.has(web.name) ? undefined : web, dockerfile);
       out.push({ app, ref: `${this.cfg.repository}/${release.project}-${app}:${inputs.tag}` });
     }
     for (const name of allExtraImages(release)) {

@@ -11,7 +11,7 @@ import { dependsOnKeys, networkJoin, networksKeys, runtimeKeys, runtimeShape } f
 import type { HostScriptRequest } from '../drivers/step/host-script.mts';
 import { runNodeScripts } from './node-scripts.mts';
 import type { DigestGate, NodeOps } from './rollout.mts';
-import { lastLines, shq, type SshClient, type SshHost, type SshSession, writeRemote } from './ssh.mts';
+import { lastLines, rootSession, shq, type SshClient, type SshHost, type SshSession, writeRemote } from './ssh.mts';
 import { extraEnvTable } from './targets.mts';
 
 const NAME = /^[a-z0-9][a-z0-9_-]*$/;
@@ -138,6 +138,12 @@ export const composeSettings = z
     hostEnv: z.string().startsWith('/').optional(),
     /** Removes the dangling images of each node after a successful release, with `docker image prune -f`. */
     prune: z.boolean().optional(),
+    /**
+     * Runs every command of the target on the node as root, with `sudo -n`: Docker, the files of
+     * the folder and the host scripts. For a node where root owns the folder and the SSH user is
+     * not in the `docker` group. The folder then stays root's, and `prepare` gives it to root.
+     */
+    sudo: z.boolean().default(false),
   })
   .superRefine((s, ctx) => {
     for (const name of Object.keys(s.extras)) {
@@ -436,7 +442,8 @@ export class ComposeNodes implements NodeOps {
     if (open) return open;
     const host = this.hosts.get(node);
     if (!host) throw new LaunchwrightError('deploy.target.node', `${this.s.target}: no node ${node}`, { context: { target: this.s.target, node } });
-    const session = await this.ssh.connect(host);
+    const opened = await this.ssh.connect(host);
+    const session = this.s.sudo ? rootSession(opened) : opened;
     this.sessions.set(node, session);
     return session;
   }
@@ -635,7 +642,7 @@ export class ComposeNodes implements NodeOps {
       await this.verifyCompose(node);
       return { node, outcome: 'unchanged', engine: before.engine as string, compose: before.compose as string };
     }
-    const owner = this.hosts.get(node)?.user ?? 'deploy';
+    const owner = this.s.sudo ? 'root' : (this.hosts.get(node)?.user ?? 'deploy');
     const script = prepareScriptPath(this.s.project);
     await writeRemote(session, script, renderNodePrepareScript(), node);
     await this.run(node, `sudo -n bash ${shq(script)} ${shq(pin.engineVersion)} ${shq(pin.composeVersion)} ${shq(dir)} ${shq(owner)}`, 'prepare the node');

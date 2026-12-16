@@ -9,3 +9,4 @@ dist/
 /.claude/state/
 /.claude/agent-harness/**/__pycache__/
 /.build/
+/data/

@@ -4,6 +4,21 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.33.0 (2026-12-15)
+
+### Features
+- read realtime through the partner API and audit OAuth consent and app revokes (ce6b7c1)
+
+## 0.32.0 (2026-12-15)
+
+### Features
+- set the partner bot avatar from its art and count refunds from refund facts for every partner (c5437e9)
+- add offer caps, refuse duplicate widgets and pages, draw the bot card, add the refunded figure and use the kit world map (7c73c22)
+- add realtime and its widgets, keep bot requests open, attribute bot launches, serve links on their domain, and close the landing gaps (a75c490)
+
+### Fixes
+- send the bot avatar as a square JPEG and show a photo error on the bot sheet (cae60aa)
+
 ## 0.31.0 (2026-12-14)
 
 ### Features

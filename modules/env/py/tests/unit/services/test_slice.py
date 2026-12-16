@@ -108,6 +108,36 @@ def test_leaves_out_a_key_that_no_module_declares_and_no_apps_list_names(
         assert "SITE_NAME" not in sliced
 
 
+TOOL_KEYS = """
+[keys.ASSETS_TOKEN]
+type = "string"
+secret = true
+block = "Assets"
+scope = "tool"
+apps = ["reports", "reports.worker"]
+summary = "Token of the asset store"
+
+[families."ASSETS_<STORE>_ACCESS_KEY_ID"]
+type = "string"
+secret = true
+block = "Assets"
+scope = "tool"
+summary = "Access key of a store"
+"""
+
+
+def test_gives_no_process_a_key_or_family_member_of_scope_tool(tmp_path: Path) -> None:
+    (tmp_path / "env.toml").write_text(PROJECT + TOOL_KEYS, encoding="utf-8")
+    registry = load_env_registry([tmp_path / "env.toml"])
+    owned = {**OWNED, "assets": frozenset({"ASSETS_TOKEN", "ASSETS_<STORE>_ACCESS_KEY_ID"})}
+    values = {**VALUES, "ASSETS_TOKEN": "t", "ASSETS_GL_ACCESS_KEY_ID": "g"}
+    worker = AppTarget("reports", "worker", ("db", "queue", "assets"), PROJECT_MODULES)
+    sliced = slice_process(registry, worker, values, owned)
+    assert "ASSETS_TOKEN" not in sliced
+    assert "ASSETS_GL_ACCESS_KEY_ID" not in sliced
+    assert sliced["DATABASE_URL"] == VALUES["DATABASE_URL"]
+
+
 def test_finds_the_env_toml_inside_a_module_package(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

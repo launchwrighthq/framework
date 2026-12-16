@@ -68,20 +68,22 @@ export class FakeClone implements GitRunner {
         return this.commitTree(rest);
       case 'push':
         return this.push(rest);
-      case 'ls-remote': {
-        const sha = this.remote.refs.get(rest[1] as string);
-        return ok(sha === undefined ? '' : `${sha}\t${rest[1]}\n`);
-      }
+      case 'ls-remote':
+        return ok(this.lsRemote(rest[1] as string));
       case 'fetch': {
-        const ref = rest.at(-1) as string;
-        if (!ref.startsWith('refs/lw/') && this.fallback) return this.fallback.git(argv, input);
-        const sha = this.remote.refs.get(ref);
-        if (sha === undefined) return fail(`fatal: couldn't find remote ref ${ref}\n`);
-        copy(this.remote.objects, this.objects, sha);
+        const refs = rest.filter((a) => !a.startsWith('-')).slice(1);
+        if (refs.some((ref) => !ref.startsWith('refs/lw/')) && this.fallback) return this.fallback.git(argv, input);
+        for (const ref of refs) {
+          const sha = this.remote.refs.get(ref);
+          if (sha === undefined) return fail(`fatal: couldn't find remote ref ${ref}\n`);
+          copy(this.remote.objects, this.objects, sha);
+        }
         return ok();
       }
       case 'cat-file':
         return this.catFile(rest[1] as string);
+      case 'ls-tree':
+        return this.lsTree(rest.at(-1) as string);
       case 'log':
         return this.body(rest.at(-1) as string);
       default:
@@ -110,29 +112,73 @@ export class FakeClone implements GitRunner {
     return ok(`${store(this.objects, { type: 'commit', tree, parents, message: `${messages.join('\n\n')}\n` })}\n`);
   }
 
+  /** Each refspec after the remote name, in order. A refused refspec stops the push. */
   private async push(rest: string[]): Promise<GitResult> {
     const lease = rest.find((a) => a.startsWith('--force-with-lease='))?.split('=')[1]?.split(':');
-    const [src, dst] = (rest.at(-1) as string).split(':') as [string, string];
     if (this.remote.denyPush !== null) return fail(this.remote.denyPush);
-    await this.remote.beforePush?.(dst);
-    const current = this.remote.refs.get(dst);
-    if (lease !== undefined && current !== lease[1]) return fail(` ! [rejected]        ${dst} (stale info)\n`, 1);
-    if (src === '') {
-      this.remote.refs.delete(dst);
-      return ok();
+    for (const refspec of rest.filter((a) => !a.startsWith('-')).slice(1)) {
+      const [src, dst] = refspec.split(':') as [string, string];
+      await this.remote.beforePush?.(dst);
+      const current = this.remote.refs.get(dst);
+      if (lease !== undefined && current !== lease[1]) return fail(` ! [rejected]        ${dst} (stale info)\n`, 1);
+      if (src === '') {
+        this.remote.refs.delete(dst);
+        continue;
+      }
+      if (current !== undefined && lease === undefined && !reaches(this.objects, src, current)) return fail(` ! [rejected]        ${src} -> ${dst} (fetch first)\nerror: failed to push some refs\n`, 1);
+      copy(this.objects, this.remote.objects, src);
+      this.remote.refs.set(dst, src);
     }
-    if (current !== undefined && lease === undefined && !reaches(this.objects, src, current)) return fail(` ! [rejected]        ${src} -> ${dst} (fetch first)\nerror: failed to push some refs\n`, 1);
-    copy(this.objects, this.remote.objects, src);
-    this.remote.refs.set(dst, src);
     return ok();
   }
 
-  private catFile(spec: string): GitResult {
-    const [rev, path] = spec.split(':') as [string, string];
+  /** The refs of the remote that `pattern` names: a full ref, or a prefix that ends in `*`. */
+  private lsRemote(pattern: string): string {
+    const match = pattern.endsWith('*') ? (ref: string) => ref.startsWith(pattern.slice(0, -1)) : (ref: string) => ref === pattern;
+    return [...this.remote.refs]
+      .filter(([ref]) => match(ref))
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([ref, sha]) => `${sha}\t${ref}\n`)
+      .join('');
+  }
+
+  /** The object at `path` below the tree of commit `rev`, or undefined. */
+  private at(rev: string, path: string): GitObject | undefined {
     const commit = this.objects.get(rev);
-    const tree = commit?.type === 'commit' ? this.objects.get(commit.tree) : undefined;
-    const blob = tree?.type === 'tree' && tree.entries[path] !== undefined ? this.objects.get(tree.entries[path] as string) : undefined;
+    let o = commit?.type === 'commit' ? this.objects.get(commit.tree) : undefined;
+    for (const part of path.split('/')) {
+      const sha = o?.type === 'tree' ? o.entries[part] : undefined;
+      o = sha === undefined ? undefined : this.objects.get(sha);
+    }
+    return o;
+  }
+
+  /** `cat-file blob <sha>` or `cat-file blob <rev>:<path>`. */
+  private catFile(spec: string): GitResult {
+    if (!spec.includes(':')) {
+      const o = this.objects.get(spec);
+      return o?.type === 'blob' ? ok(o.data) : fail(`fatal: Not a valid object name ${spec}\n`);
+    }
+    const [rev, path] = spec.split(':') as [string, string];
+    const blob = this.at(rev, path);
     return blob?.type === 'blob' ? ok(blob.data) : fail(`fatal: path '${path}' does not exist in '${rev}'\n`);
+  }
+
+  /** `ls-tree -r <commit>`: one line per blob, with its full path. */
+  private lsTree(rev: string): GitResult {
+    const commit = this.objects.get(rev);
+    if (commit?.type !== 'commit') return fail(`fatal: not a tree object\n`);
+    const lines: string[] = [];
+    const walk = (treeSha: string, prefix: string): void => {
+      const tree = this.objects.get(treeSha);
+      if (tree?.type !== 'tree') return;
+      for (const [name, sha] of Object.entries(tree.entries)) {
+        if (this.objects.get(sha)?.type === 'tree') walk(sha, `${prefix}${name}/`);
+        else lines.push(`100644 blob ${sha}\t${prefix}${name}\n`);
+      }
+    };
+    walk(commit.tree, '');
+    return ok(lines.join(''));
   }
 
   private body(rev: string): GitResult {

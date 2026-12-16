@@ -37,8 +37,8 @@ sources:
   - playground/apps/client/src/root.tsx
   - playground/launchwright.config.ts
 synced:
-  commit: e610f2b18
-  hash: sha256:8b1e9fd8859ab4884e742b32ad427bd8a526d26f303aff46d04d843d50a00d88
+  commit: a9b2dfb8d
+  hash: sha256:5b69dbdb55ebdaa2c1814a773a8cff41bc33cfc4018a55180a9d09759464827b
 ---
 
 # Client Apps
@@ -350,8 +350,9 @@ Config `client.ssr.miniSdk: false` leaves the SDK script out of the document.
 
 The generated client entry of the Mini App calls `startClient` with `mini`. `startClient` calls
 `startMiniApp`, which sets the Telegram platform and syncs the theme and the header colours. It
-calls `ready()` and `expand()`, and posts `{ initData }` to the sign-in route. `useMiniApp()` gives
-the Mini App and its session.
+calls `ready()` and `expand()`, and posts `{ initData }` to the sign-in route. A partner bot opens
+the Mini App at `?bot=<id>`, and `startMiniApp` then posts `{ initData, bot }`. `useMiniApp()`
+gives the Mini App and its session.
 
 A start parameter routes on the client, because Telegram puts it in the URL hash. After the
 hydration, `startClient` reads `tgWebAppStartParam` of the hash, else `start_param` of `initData`,

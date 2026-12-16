@@ -39,6 +39,13 @@ export function notFound(key: string, driver: string): LaunchwrightError {
   });
 }
 
+/** The error `storage.exists` for a put with `ifAbsent` of a key that an object already has. */
+export function alreadyExists(key: string, driver: string): LaunchwrightError {
+  return new LaunchwrightError('storage.exists', `An object "${key}" already exists in storage driver "${driver}"`, {
+    context: { key, driver },
+  });
+}
+
 /** The error `storage.capability.missing` for a driver that lacks a capability. */
 export function missingCapability(driver: string, capability: string): LaunchwrightError {
   return new LaunchwrightError(

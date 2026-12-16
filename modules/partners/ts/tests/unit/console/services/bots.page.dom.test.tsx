@@ -55,6 +55,15 @@ describe('Operator Bots page', () => {
     await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === `/partner-bots/${WAITING_ID}/retry`)).toBe(true));
   });
 
+  it('shows the photo error of a profile step that passed without the photo', async () => {
+    const note = 'telegram.profile.photo_format: The profile photo is image/png, and Telegram takes a static profile photo only as a JPEG.';
+    const steps = { done: ['token', 'webhook', 'profile', 'commands'], failed: { step: 'menu', message: 'setChatMenuButton answered 502.' }, photo: { message: note } };
+    const row = { ...FAILED, lease: { state: 'attached', creatingBy: null, botId: '7002', steps } };
+    mountOperator('/partner-bots', LEAVES, { ...ANSWERS, [`GET /partner-bots/${WAITING_ID}`]: reviewOf(row) });
+    const sheet = await openRow('Northbeam Weekly');
+    expect(await within(sheet).findByText(`Photo not set: ${note}`)).toBeTruthy();
+  });
+
   it('assigns a free bot of the pool to an approved bot that waits', async () => {
     const waiting = { ...REQUESTED, state: 'approved' as const, lease: null };
     const calls = mountOperator('/partner-bots', LEAVES, { ...ANSWERS, [`GET /partner-bots/${REQUESTED_ID}`]: reviewOf(waiting), [`POST /partner-bots/${REQUESTED_ID}/assign`]: reviewOf(waiting) });

@@ -1,7 +1,7 @@
 // The Telegram feature of the status bot: the group join and leave, and the commands of the chats.
 // A command answers in the chat where it ran. An owner command checks the sender against
 // `opsStatus.owners` through the telegram access policy, and refuses others with one line.
-import type { Clock } from '@launchwrighthq/kernel';
+import { type Clock, escapeHtml } from '@launchwrighthq/kernel';
 import type { OpsStatusConfig } from '../config.mts';
 import type { StatusApp } from './app.mts';
 import { ALERTS_USAGE, alertsPatch, chatSummary, durationMs, timeIn } from './bot-alerts.mts';
@@ -11,8 +11,10 @@ import type { StatusChatStore, StatusMuteStore } from './chats.mts';
 
 /** The name of the status bot: features select it by this name. */
 export const STATUS_BOT = 'status';
-export const NOT_OWNER = 'Only an owner can run this command.';
-export const JOIN_HINT = 'An owner can turn alerts on with /alerts on';
+export const NOT_OWNER = '⛔ Only an owner can run this command.';
+export const JOIN_HINT = '👋 <b>Status bot is here. Alerts are off.</b>\nAn owner turns them on with /alerts on';
+/** Every reply of the status bot is HTML with each value escaped. */
+export const REPLY_HTML = { parse_mode: 'HTML', link_preview_options: { is_disabled: true } } as const;
 /** The longest mute. */
 export const MUTE_MAX_MS = 7 * 86_400_000;
 
@@ -38,6 +40,8 @@ interface CommandSpec {
   usage: string;
   does: string;
   owner: boolean;
+  /** The heading of the command in /help. */
+  group: 'Alerts' | 'Mutes' | 'Status';
   run: (ctx: StatusBotCtx, args: string, deps: StatusBotDeps) => Promise<string | undefined>;
 }
 
@@ -45,14 +49,14 @@ const MUTE_USAGE = 'Usage: /mute <key-pattern> <duration>, for example /mute pro
 
 /** The commands in /help order. `run` gives the reply, or undefined when it answered itself. */
 const COMMANDS: Record<string, CommandSpec> = {
-  alerts: { usage: '/alerts on|off|level|sources|quiet', does: 'set what this chat gets', owner: true, run: alerts },
-  mute: { usage: '/mute <key-pattern> <duration>', does: 'hold back matching events in every chat', owner: true, run: mute },
-  unmute: { usage: '/unmute <key-pattern>', does: 'end a mute', owner: true, run: unmute },
-  mutes: { usage: '/mutes', does: 'list the active mutes', owner: false, run: listMutes },
-  status: { usage: '/status', does: 'post the board here', owner: false, run: board },
-  sweep: { usage: '/sweep', does: 'probe every supplier now', owner: true, run: sweep },
-  errors: { usage: '/errors [window]', does: 'the most frequent error lines per service', owner: true, run: errors },
-  help: { usage: '/help', does: 'the commands that you may run', owner: false, run: help },
+  alerts: { usage: '/alerts on|off|level|sources|quiet', does: 'set what this chat gets', owner: true, group: 'Alerts', run: alerts },
+  mute: { usage: '/mute <key-pattern> <duration>', does: 'hold back matching events in every chat', owner: true, group: 'Mutes', run: mute },
+  unmute: { usage: '/unmute <key-pattern>', does: 'end a mute', owner: true, group: 'Mutes', run: unmute },
+  mutes: { usage: '/mutes', does: 'list the active mutes', owner: false, group: 'Mutes', run: listMutes },
+  status: { usage: '/status', does: 'post the board here', owner: false, group: 'Status', run: board },
+  sweep: { usage: '/sweep', does: 'probe every supplier now', owner: true, group: 'Status', run: sweep },
+  errors: { usage: '/errors [window]', does: 'the most frequent error lines per service', owner: true, group: 'Status', run: errors },
+  help: { usage: '/help', does: 'the commands that you may run', owner: false, group: 'Status', run: help },
 };
 
 /** The chat row of a command, made when the chat has none or the bot was removed from it. */
@@ -69,30 +73,32 @@ async function chatOf(ctx: StatusBotCtx, deps: StatusBotDeps): Promise<string> {
 
 async function alerts(ctx: StatusBotCtx, args: string, deps: StatusBotDeps): Promise<string> {
   const patch = alertsPatch(args);
-  if (!patch) return ALERTS_USAGE;
+  if (!patch) return escapeHtml(ALERTS_USAGE);
   const chat = await deps.chats.update(await chatOf(ctx, deps), patch);
-  return chat ? chatSummary(chat, deps.config.timezone) : ALERTS_USAGE;
+  return chat ? chatSummary(chat, deps.config.timezone, patch) : escapeHtml(ALERTS_USAGE);
 }
 
 async function mute(ctx: StatusBotCtx, args: string, deps: StatusBotDeps): Promise<string> {
   const [pattern, duration, ...rest] = args.trim().split(/\s+/);
   const ms = duration === undefined ? undefined : durationMs(duration);
-  if (!pattern || ms === undefined || ms > MUTE_MAX_MS || rest.length > 0 || ctx.userId === undefined) return MUTE_USAGE;
+  if (!pattern || ms === undefined || ms > MUTE_MAX_MS || rest.length > 0 || ctx.userId === undefined) return escapeHtml(MUTE_USAGE);
   const until = new Date(deps.clock.date().getTime() + ms);
   await deps.mutes.add(pattern, until, ctx.userId);
-  return `Muted ${pattern} until ${timeIn(until, deps.config.timezone)}.`;
+  return `🔕 Muted <code>${escapeHtml(pattern)}</code> until ${escapeHtml(timeIn(until, deps.config.timezone))}.`;
 }
 
 async function unmute(_ctx: StatusBotCtx, args: string, deps: StatusBotDeps): Promise<string> {
   const pattern = args.trim();
-  if (pattern === '' || /\s/.test(pattern)) return 'Usage: /unmute <key-pattern>';
-  return (await deps.mutes.remove(pattern)) ? `Unmuted ${pattern}.` : `No mute has the pattern ${pattern}.`;
+  if (pattern === '' || /\s/.test(pattern)) return escapeHtml('Usage: /unmute <key-pattern>');
+  const code = `<code>${escapeHtml(pattern)}</code>`;
+  return (await deps.mutes.remove(pattern)) ? `🔔 Unmuted ${code}.` : `No mute has the pattern ${code}.`;
 }
 
 async function listMutes(_ctx: StatusBotCtx, _args: string, deps: StatusBotDeps): Promise<string> {
   const active = await deps.mutes.active(deps.clock.date());
   if (active.length === 0) return 'No mute is active.';
-  return ['Active mutes:', ...active.map((m) => `${m.pattern} until ${timeIn(m.until, deps.config.timezone)}, set by ${m.setBy}`)].join('\n');
+  const line = (m: (typeof active)[number]): string => `<code>${escapeHtml(m.pattern)}</code> until ${escapeHtml(timeIn(m.until, deps.config.timezone))}, set by ${m.setBy}`;
+  return ['🔕 <b>Active mutes</b>', ...active.map(line)].join('\n');
 }
 
 async function board(ctx: StatusBotCtx, _args: string, deps: StatusBotDeps): Promise<undefined> {
@@ -108,16 +114,18 @@ async function sweep(_ctx: StatusBotCtx, _args: string, deps: StatusBotDeps): Pr
 
 async function errors(_ctx: StatusBotCtx, args: string, deps: StatusBotDeps): Promise<string> {
   const window = errorsWindow(args);
-  if (!window) return ERRORS_USAGE;
+  if (!window) return escapeHtml(ERRORS_USAGE);
   return errorsReply(await deps.logs(), deps.config.errorsQuery, window, deps.clock);
 }
 
 async function help(ctx: StatusBotCtx, _args: string, deps: StatusBotDeps): Promise<string> {
   const owner = await ctx.allows(ownerRule(deps.config.owners));
-  const lines = Object.values(COMMANDS)
-    .filter((c) => owner || !c.owner)
-    .map((c) => `${c.usage}: ${c.does}`);
-  return ['Commands:', ...lines].join('\n');
+  const shown = Object.values(COMMANDS).filter((c) => owner || !c.owner);
+  const out = ['ℹ️ <b>Commands</b>'];
+  for (const group of [...new Set(shown.map((c) => c.group))]) {
+    out.push('', `<b>${group}</b>`, ...shown.filter((c) => c.group === group).map((c) => escapeHtml(`${c.usage}: ${c.does}`)));
+  }
+  return out.join('\n');
 }
 
 /** One command: the owner check, then the command, then its reply in the same chat. */
@@ -125,11 +133,11 @@ function handler(spec: CommandSpec, deps: StatusBotDeps): StatusBotHandler {
   return async (ctx) => {
     if (ctx.chatId === undefined) return;
     if (spec.owner && !(await ctx.allows(ownerRule(deps.config.owners)))) {
-      await ctx.reply(NOT_OWNER);
+      await ctx.reply(NOT_OWNER, REPLY_HTML);
       return;
     }
     const reply = await spec.run(ctx, ctx.command?.args ?? '', deps);
-    if (reply !== undefined) await ctx.reply(reply);
+    if (reply !== undefined) await ctx.reply(reply, REPLY_HTML);
   };
 }
 
@@ -150,7 +158,7 @@ async function membership(ctx: StatusBotCtx, deps: StatusBotDeps): Promise<void>
     return;
   }
   const { joined } = await deps.chats.join(id, update.chat.title ?? null);
-  if (joined) await ctx.reply(JOIN_HINT);
+  if (joined) await ctx.reply(JOIN_HINT, REPLY_HTML);
 }
 
 /** The feature of the status bot. It runs on the bot `STATUS_BOT` only. */

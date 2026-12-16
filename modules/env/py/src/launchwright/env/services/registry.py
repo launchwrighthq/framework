@@ -18,9 +18,10 @@ from typing import Any, Literal, cast
 from launchwright.kernel import STAMP_VARS, LaunchwrightError
 
 EnvKeyType = Literal["string", "int", "bool", "url", "enum", "json", "float", "decimal", "path"]
-# Who reads a key: the apps, the deploy run and CI (operator), or both. None means app.
-EnvKeyScope = Literal["app", "operator", "both"]
-SCOPES: tuple[str, ...] = ("app", "operator", "both")
+# Who reads a key: the apps, the deploy run and CI (operator), both of them, or the commands of a
+# workstation and CI only (tool). None means app. No app slice holds a tool key.
+EnvKeyScope = Literal["app", "operator", "both", "tool"]
+SCOPES: tuple[str, ...] = ("app", "operator", "both", "tool")
 
 TYPES: tuple[str, ...] = (
     "string",
@@ -505,19 +506,21 @@ def slice_env(registry: EnvRegistry, app: str, values: Mapping[str, str]) -> dic
     """The values that `app` gets, in registry order, then the unlisted family members, sorted.
 
     A family member that no `members` list names, such as BOT_TOKEN_EAST, comes after the
-    registry keys. A key without `apps` goes to every app. A value whose key the registry does not
-    declare, as a key or as a family member, is dropped. Missing values are not filled from
-    defaults: the config layer applies defaults.
+    registry keys. A key without `apps` goes to every app. A key of scope `tool` goes to no app.
+    A value whose key the registry does not declare, as a key or as a family member, is dropped.
+    Missing values are not filled from defaults: the config layer applies defaults.
     """
+
+    def reaches(key: EnvKey) -> bool:
+        return key.scope != "tool" and (key.apps is None or app in key.apps)
+
     sliced = {
-        key.name: values[key.name]
-        for key in registry.keys
-        if (key.apps is None or app in key.apps) and key.name in values
+        key.name: values[key.name] for key in registry.keys if reaches(key) and key.name in values
     }
     listed = {key.name for key in registry.keys}
     for name in sorted(n for n in values if n not in listed):
         key = declared_key(registry, name)
-        if key is None or key.family is None or (key.apps is not None and app not in key.apps):
+        if key is None or key.family is None or not reaches(key):
             continue
         sliced[name] = values[name]
     return sliced

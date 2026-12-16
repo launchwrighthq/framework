@@ -1,0 +1,24 @@
+{
+  "name": "@launchwrighthq/assets",
+  "version": "0.0.0",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mts"
+  },
+  "scripts": {
+    "test": "node --import tsx ../../../tools/repo/test.mts .",
+    "typecheck": "tsc -b"
+  },
+  "dependencies": {
+    "@launchwrighthq/env": "workspace:*",
+    "@launchwrighthq/kernel": "workspace:*",
+    "@launchwrighthq/storage": "workspace:*"
+  },
+  "devDependencies": {
+    "@launchwrighthq/testing": "workspace:*",
+    "@types/node": "^22.19.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.0"
+  }
+}

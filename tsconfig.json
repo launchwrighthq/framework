@@ -8,6 +8,7 @@
     { "path": "./modules/analytics/ts" },
     { "path": "./modules/api/ts" },
     { "path": "./modules/approvals/ts" },
+    { "path": "./modules/assets/ts" },
     { "path": "./modules/audience/ts" },
     { "path": "./modules/audit/ts" },
     { "path": "./modules/auth/ts" },

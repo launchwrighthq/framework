@@ -17,6 +17,7 @@ import { PROJECT_MARKER, findProjectRoot, notFoundMessage } from '../project.mts
 import { CliError, type CliContext, type CommandSpec, defaultRequires, modulePackage } from '../registry.mts';
 import {
   addDependencies,
+  addGitignoreLines,
   addPythonRequirements,
   appResolveOptions,
   clientKind,
@@ -24,6 +25,7 @@ import {
   hasRuntimePackage,
   installPackages,
   mergedEnvToml,
+  moduleGitignore,
   npmPackages,
   packageRange,
   pythonModules,
@@ -425,6 +427,7 @@ export function addCommand(ctx: ProjectCommandContext): CommandSpec {
           report(io, m, states);
         }
       }
+      for (const line of await addGitignoreLines(root, fresh.flatMap((m) => moduleGitignore(catalogue, m)))) io.out(`added    ${line} to .gitignore`);
       if (fresh.some((m) => catalogue.modules.get(m)?.envToml)) {
         await writeFile(join(root, 'env.toml'), await mergedEnvToml(catalogue, fresh, join(root, 'env.toml')));
         io.out('updated  env.toml');

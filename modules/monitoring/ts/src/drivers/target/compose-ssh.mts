@@ -8,9 +8,10 @@ import { type ApplyResult, type StackBundle, type StackTarget, TARGET_SPEC_VERSI
 
 /**
  * The `compose-ssh` stack target config. The SSH keys (`privateKey`, `passphrase`, `hostKeys`,
- * `acceptUnknownHostKeys`, `readyTimeoutMs`) sit in the same driver config. The `deploy` module's
- * `sshCredentials` schema is their one check: the provider parses the driver config with it when
- * it builds the target at boot. This schema only accepts the key names.
+ * `acceptUnknownHostKeys`, `readyTimeoutMs`, `connectAttempts`, `connectRetryMs`) sit in the same
+ * driver config. The `deploy` module's `sshCredentials` schema is their one check: the provider
+ * parses the driver config with it when it builds the target at boot. This schema only accepts
+ * the key names.
  */
 export const composeSshTargetConfig = z.strictObject({
   privateKey: z.unknown().optional(),
@@ -18,6 +19,8 @@ export const composeSshTargetConfig = z.strictObject({
   hostKeys: z.unknown().optional(),
   acceptUnknownHostKeys: z.unknown().optional(),
   readyTimeoutMs: z.unknown().optional(),
+  connectAttempts: z.unknown().optional(),
+  connectRetryMs: z.unknown().optional(),
   /** The SSH host, for example a tailnet name such as `ops-1.tail1234.ts.net`. */
   host: z.string().min(1),
   port: z.number().int().positive().default(22),

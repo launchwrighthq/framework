@@ -2,11 +2,13 @@
 // holds `partners.bots` and has a Telegram identity creates the bots in Telegram: a `managed_bot`
 // update that no lease waits for fills the pool, and one that a creating lease waits for activates
 // that partner bot. Each step goes through the services and the bot updates, as in production.
+// A listener who opens the bot link on the web and signs up gives the bot one user.
 import { identities, USERS } from '@launchwrighthq/auth';
 import { AUDIT } from '@launchwrighthq/audit';
 import { DB, DEFAULT_TENANT_ID } from '@launchwrighthq/db';
 import { type Actor, type App, type Provider, provider } from '@launchwrighthq/kernel';
 import {
+  type BotArt,
   type LinkRow,
   PARTNER_BOT_LEASES,
   PARTNER_BOT_LINKS,
@@ -19,11 +21,15 @@ import {
   type PartnerRow,
   setBroadcastTerms,
 } from '@launchwrighthq/partners';
+import { OUTBOX } from '@launchwrighthq/queue';
 import { RBAC } from '@launchwrighthq/rbac';
+import { solidPng } from '@launchwrighthq/renderer';
 import { TELEGRAM, TELEGRAM_BOTS, TELEGRAM_FETCH, TELEGRAM_VAULT } from '@launchwrighthq/telegram';
 import type { FakeTokenVault } from '@launchwrighthq/telegram/bots';
 import { type FakeBotApi, makeUpdate } from '@launchwrighthq/telegram/testing';
+import { BRAND_ARTS } from '../../apps/api/src/domain/partners/registries.mts';
 import projectConfig from '../../launchwright.config.ts';
+import { arrive, join } from './partners-seed.mts';
 import { configWith, SYSTEM } from './playground.mts';
 
 const TENANT = DEFAULT_TENANT_ID;
@@ -39,12 +45,23 @@ export function fakeVaultConfig(): Record<string, unknown> {
   });
 }
 
-/** Sends every Bot API call to `fake`, and puts the tokens of the config bots in the fake vault at boot. */
+/** The picture that a brand art address answers in the tests: a wide PNG with a colour from the length of the address. */
+export function brandArtBytes(url: string): Uint8Array<ArrayBuffer> {
+  return new Uint8Array(solidPng(32, 16, [url.length % 256, 90, 160, 255]));
+}
+
+/**
+ * Sends every Bot API call to `fake`, answers each brand art address of the playground with a PNG of
+ * `brandArtBytes`, and puts the tokens of the config bots in the fake vault at boot.
+ */
 export function fakeTelegram(fake: FakeBotApi): Provider {
+  const arts = new Set<string>(BRAND_ARTS.map((a) => a.imageUrl));
+  const fetch = async (input: string, init?: RequestInit): Promise<Response> =>
+    arts.has(input) ? new Response(brandArtBytes(input), { headers: { 'content-type': 'image/png' } }) : fake.fetch(input, init);
   return provider({
     name: 'test-fake-telegram',
     requires: ['telegram'],
-    register: (app) => app.instance(TELEGRAM_FETCH, fake.fetch),
+    register: (app) => app.instance(TELEGRAM_FETCH, fetch),
     async boot(app) {
       const vault = app.get(TELEGRAM_VAULT).driver() as FakeTokenVault;
       for (const [name, bot] of Object.entries(projectConfig.modules.telegram.bots)) await vault.store({ id: Number(bot.token.split(':')[0]), name }, bot.token);
@@ -111,9 +128,9 @@ async function requestOf(app: App, bot: PartnerBotRow): Promise<string> {
  * A partner bot from its request to an active lease: the request, the approval, the creation link
  * that the operator opens, and the `managed_bot` update of the new bot. Gives the bot row.
  */
-export async function activeBot(app: App, partner: PartnerRow, owner: Actor, operator: BotOperator, bot: { id: number; username: string; name: string }): Promise<PartnerBotRow> {
+export async function activeBot(app: App, partner: PartnerRow, owner: Actor, operator: BotOperator, bot: { id: number; username: string; name: string; art?: BotArt | null }): Promise<PartnerBotRow> {
   const bots = app.get(PARTNER_BOTS);
-  const requested = await bots.request(partner, { face: { name: bot.name, welcomeText: null, welcomeButton: null, art: null }, suggestedUsername: bot.username }, owner);
+  const requested = await bots.request(partner, { face: { name: bot.name, welcomeText: null, welcomeButton: null, art: bot.art ?? null }, suggestedUsername: bot.username }, owner);
   await app.get(PARTNER_REQUEST_QUEUE).review(await requestOf(app, requested), 'approve', operator.actor);
   await app.get(PARTNER_BOT_LEASES).creating(TENANT, requested.id, operator.actor);
   await createdInTelegram(app, operator, { id: bot.id, username: bot.username });
@@ -131,6 +148,8 @@ export interface SeededBots {
   active: PartnerBotRow;
   link: LinkRow;
   readers: number[];
+  /** The app user who signed up through the bot link. */
+  listener: string;
   /** The Telegram bot in the pool. */
   pooled: { id: number; username: string };
   /** The broadcast draft through the active bot. */
@@ -139,7 +158,8 @@ export interface SeededBots {
 
 /**
  * The bots seed of one partner: a pooled bot, a bot request, an active bot with a bot link and
- * three starts (two through the link, one bare), and a broadcast draft through the active bot.
+ * three starts (two through the link, one bare), a listener who signs up through the link, and a
+ * broadcast draft through the active bot.
  */
 export async function seedBots(app: App, partner: PartnerRow, owner: Actor): Promise<SeededBots> {
   runs += 1;
@@ -157,6 +177,8 @@ export async function seedBots(app: App, partner: PartnerRow, owner: Actor): Pro
   await startIn(app, ids.active, first, link.token);
   await startIn(app, ids.active, second, link.token);
   await startIn(app, ids.active, third);
+  const listener = await join(app, await arrive(app, `https://playground.test/?ref=${link.token}`), 'Bot listener');
+  while ((await app.get(OUTBOX).relay()) > 0);
   const broadcast = await app.get(PARTNER_BROADCASTS).create(on, { channel: 'telegram', body: 'A new episode is out tonight.', title: 'New episode', bot: active.id }, owner);
-  return { partner: on, operator, requested, active, link, readers: ids.readers, pooled, broadcast };
+  return { partner: on, operator, requested, active, link, readers: ids.readers, listener, pooled, broadcast };
 }

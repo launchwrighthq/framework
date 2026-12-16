@@ -6,10 +6,16 @@ import { type EnvKey, type EnvRegistry, keyInEnvironment, scopeOf } from './regi
 /** A key that a launcher sets. No template lists it. */
 export const launcherKey = (key: EnvKey): boolean => key.launcher === true;
 
-/** A key that an app reads: scope `app` or `both`. The app templates list only these. */
-const appKey = (key: EnvKey): boolean => scopeOf(key) !== 'operator' && !launcherKey(key);
+/** A key that an app reads: scope `app` or `both`. */
+const appKey = (key: EnvKey): boolean => (scopeOf(key) === 'app' || scopeOf(key) === 'both') && !launcherKey(key);
 
-/** A key that the deploy run and CI read: scope `operator` or `both`. */
+/** A key that the commands of a workstation and CI read: scope `tool`. */
+const toolKey = (key: EnvKey): boolean => scopeOf(key) === 'tool' && !launcherKey(key);
+
+/** The environment whose template lists the `tool` keys besides the app keys. */
+const TOOL_ENVIRONMENT = 'local';
+
+/** A key that CI reads: scope `operator`, `both` or `tool`. */
 export const operatorKey = (key: EnvKey): boolean => scopeOf(key) !== 'app';
 
 /** The value that a template shows: the default, else the example, else nothing. */
@@ -28,19 +34,21 @@ export interface CiExtraLine {
 
 /**
  * The template of one environment: a plain file in the layout of the master (L4), with every
- * app key of the registry that the environment holds. A secret key is blank. Another key holds its
+ * app key of the registry that the environment holds. The template of `local` also lists the
+ * `tool` keys. A secret key is blank. Another key holds its
  * `[environments.<env>]` value, else its default, else its example, else nothing. It is the
  * checklist an operator fills for that environment.
  */
 export function renderEnvTemplate(reg: EnvRegistry, env: string): string {
   const values: Record<string, string> = {};
   const own = reg.environments[env] ?? {};
-  for (const key of reg.keys.filter((k) => appKey(k) && keyInEnvironment(k, env))) values[key.name] = key.secret ? '' : (own[key.name] ?? shownValue(key));
+  const listed = (k: EnvKey): boolean => appKey(k) || (env === TOOL_ENVIRONMENT && toolKey(k));
+  for (const key of reg.keys.filter((k) => listed(k) && keyInEnvironment(k, env))) values[key.name] = key.secret ? '' : (own[key.name] ?? shownValue(key));
   return renderEnvFile(reg, values);
 }
 
 /**
- * `.env.ci.example`: the example of the `.env.ci` pair, with the operator and both keys in the
+ * `.env.ci.example`: the example of the `.env.ci` pair, with the operator, both and tool keys in the
  * blocks and the order of the declarations. Each key has its summary on the line above it, as in
  * the master. A secret key is blank, another key holds its default, else its example. A launcher
  * key is left out. `extra` holds the key lines of an existing file that the registry gives no
@@ -68,13 +76,13 @@ export const TEMPLATE_TOP = [
 ].join('\n');
 
 /**
- * One block per registry block, in the order of first declaration, for the app keys only. Each key
+ * One block per registry block, in the order of first declaration, for the app and tool keys. Each key
  * has its summary on the line above it. A key's value is its default, else its example. With
  * `secretsBlank`, a secret key is always blank. Environment values never go into the template.
  */
 export function renderTemplate(reg: EnvRegistry, opts: { secretsBlank: boolean }): string {
   const blocks = new Map<string, string[]>();
-  for (const key of reg.keys.filter(appKey)) {
+  for (const key of reg.keys.filter((k) => appKey(k) || toolKey(k))) {
     const value = opts.secretsBlank && key.secret ? '' : shownValue(key);
     const lines = blocks.get(key.block) ?? [`# ${key.block}`];
     lines.push(`# ${key.summary}`, `${key.name}=${value}`);

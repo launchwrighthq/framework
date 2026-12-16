@@ -22,6 +22,7 @@
     "@launchwrighthq/analytics": "workspace:*",
     "@launchwrighthq/api": "workspace:*",
     "@launchwrighthq/approvals": "workspace:*",
+    "@launchwrighthq/assets": "workspace:*",
     "@launchwrighthq/audience": "workspace:*",
     "@launchwrighthq/audit": "workspace:*",
     "@launchwrighthq/auth": "workspace:*",

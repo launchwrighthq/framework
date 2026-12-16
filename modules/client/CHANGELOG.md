@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.32.0 (2026-12-15)
+
+### Features
+- send the bot of a Mini App launch at sign-in (50f5a01)
+
 ## 0.21.0 (2026-12-10)
 
 ### Breaking changes

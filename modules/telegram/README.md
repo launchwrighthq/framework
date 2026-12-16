@@ -16,7 +16,7 @@ Campaigns to many readers are the `broadcasts` module: it sends through the `tel
 | `./bot-api` | `BotApi`, its options, `TelegramApiError` and the Bot API types. It imports only the kernel. |
 | `./menu` | `MenuSync`, `ProfileSync`, `ReleaseMenuSync` |
 | `./bots` | `BotRegistry`, the token vault drivers, the BotFather checklist, the managed bot manager (`ManagedBotManager`, `LeaseStore`, `Activation`, `ManagedBotSync`) |
-| `./miniapp` | `verifyInitData`, `verifyInitDataSignature`, the `startapp` codec. No other import. |
+| `./miniapp` | `verifyInitData`, `verifyInitDataSignature`, the `startapp` codec, the token `MINIAPP_BOTS`. No import beyond the kernel. |
 | `./stars` | `telegramStarsProvider`, `starsFeature`, `sendStarsCheckout` (needs `payments`) |
 | `./mtproto` | `connectUserClient` (needs the npm package `telegram`, GramJS) |
 | `./console` | `telegramConsole`, the wire schemas of the console answers (needs `console` and `api`) |
@@ -42,6 +42,11 @@ kernel event bus after the change, and only when a row changed.
   an LF. A `"`, a CR or an LF of a file name is percent-encoded. Each call has a random boundary. A
   content type with a line break throws `telegram.api.multipart`. A call without a file is JSON.
   `FakeBotApi` of `./testing` reads that body.
+- **Profile photo.** `setMyProfilePhoto({ type: 'static', photo })` or
+  `setMyProfilePhoto({ type: 'animated', animation, mainFrameTimestamp })` uploads an `inputFile` as
+  the profile photo of the bot of the client. The file goes as the part `profile_photo`, and the
+  `InputProfilePhoto` names it `attach://profile_photo`: Telegram takes only a new upload.
+  `removeMyProfilePhoto()` removes the photo.
 - **Errors.** Every failed call is a `TelegramApiError` with one classification: `retry` (`rate_limited`
   with `afterMs`, `server`, `not_connected`, `maybe_sent`) or `permanent` (`blocked`, `forbidden`, `not_found`, `migrated`,
   `not_modified`, `bad_request`, `unauthorized`, `conflict`, `too_large`, `unknown`). No error holds
@@ -200,7 +205,22 @@ lease ties one of them to an owner of another module by `owner_kind` and `owner_
 - **Send path.** `deliver(leaseId, method, params)` sends through the bot of an active lease with
   the sender of the module, for a broadcast. A lease that is not active gives `lease_inactive`.
 - **Sync.** Job `telegram.managed_sync` reads `getMe` of each managed bot under leader lock
-  `telegram.managed_sync` and writes `username`, `first_name` and `synced_at`.
+  `telegram.managed_sync` and writes `username`, `first_name` and `synced_at`, then calls the
+  `synced` hook of the owner of the active lease of the bot.
+- **Profile again.** `refreshProfile(leaseId)` sets the profile of the bot of an active lease from
+  the owner `profile` hook, for example after the owner changed the name. False for a lease that
+  is not active. The profile step and `refreshProfile` set an empty description and short
+  description when the profile has none, so an earlier text does not stay in Telegram. A `photo`
+  of the owner profile (`{ type: 'static' | 'animated', bytes, contentType }`) uploads through the
+  token of the leased bot with `setMyProfilePhoto`. `photo: null` removes the photo, and a profile
+  without `photo` leaves it. `photo` can also be a function that reads the photo when the step
+  runs. A static photo must be a JPEG (Bot API `InputProfilePhotoStatic`). A photo that is not a
+  JPEG, whose read throws, or that Telegram refuses fails no step: the lease steps keep the
+  scrubbed error in `steps.photo.message`, and a later photo that Telegram takes sets
+  `steps.photo` to null.
+- **Mini App sign-in.** With `managed.enabled`, the provider binds `MINIAPP_BOTS` of `./miniapp` to
+  `serves(tenantId, botId)`: true while the bot holds an active lease of that tenant. `auth`
+  registers it as its resolver `telegram.managed` and checks the Ed25519 form of `initData`.
 
 | Hook | Where | What it does |
 |---|---|---|
@@ -211,7 +231,8 @@ lease ties one of them to an owner of another module by `owner_kind` and `owner_
 | `activated(lease, { tx })` | `registerOwner` | Runs in the transaction that makes the lease active. |
 | `suspended(leases, reason)` | `registerOwner` | The leases that an owner change suspended. |
 | `started(lease, start)` and `membership(lease, change)` | `registerOwner` | A reader started, blocked or unblocked the bot of an active lease. |
-| `profile(lease)` | `registerOwner` | The profile of the profile step. Default: `dbBots.profile` with the lease name. |
+| `profile(lease)` | `registerOwner` | The profile of the profile step and of `refreshProfile`. Default: `dbBots.profile` with the lease name. |
+| `synced(lease, { username, firstName })` | `registerOwner` | The names that the `getMe` sync read for the bot of an active lease, after their write. |
 
 `registerCommand({ command, description, route, text, button })` adds a command of every leased
 bot. Register the hooks and the commands in `register()` or `boot()`: after the leased bot feature
@@ -281,8 +302,10 @@ A missing key fails `app.boot()` with `BootError` that names it and the env file
   priority and logs `telegram.menu.capped` with the dropped ones. `MenuSync.sync(bot)` sets the "/" menu of the default scope in the default language and
   in each other language of `i18n`, then a chat scope for each privileged user whose menu differs.
   A hash per scope and language skips an unchanged menu. A chat scope that is no longer needed is
-  deleted. `ProfileSync.sync(bot, profile)` sets the name, the descriptions and the menu button the
-  same way.
+  deleted. `ProfileSync.sync(bot, profile)` sets the name, the descriptions, the profile photo and
+  the menu button the same way. The hash of the photo covers its type and its bytes. A photo that
+  fails gives the result `action: 'failed'` with its `error`, stores no hash, and the other fields
+  still sync.
 - **bots.** `BotRegistry` holds config bots, `db` bots (`add({ token, name })`) and `managed` bots. A
   manager bot adopts a bot from its `managed_bot` update: `getManagedBotToken`, a `telegram_bots`
   row, and the token in the vault. A client is cached until Telegram answers 401.
@@ -300,7 +323,8 @@ A missing key fails `app.boot()` with `BootError` that names it and the env file
   `telegram_blocked`) learns each chat that answers 403 `blocked`.
 - **miniapp.** `verifyInitData(raw, botToken, { maxAgeSec, futureSkewSec })` checks the HMAC form
   (`HMAC_SHA256("WebAppData", token)` as the key). `verifyInitDataSignature(raw, botId)` checks the
-  Ed25519 form with Telegram's public key. Errors are `telegram.initdata.malformed`, `signature`,
+  Ed25519 form with Telegram's public key. Both call the check of `@launchwrighthq/kernel/crypto`,
+  the same check as `auth`, and read the fields here. Errors are `telegram.initdata.malformed`, `signature`,
   `expired`, `future` and `no_user`. `encodeStartApp` and `decodeStartApp` keep a `startapp` value
   in 512 characters of `A-Z a-z 0-9 _ -`, and throw instead of truncating.
 - **stars.** The `payments` module owns Stars: its `telegram-stars` driver makes invoices (30-day
@@ -418,7 +442,9 @@ pnpm --filter @launchwrighthq/telegram typecheck
 ```
 
 No test calls Telegram. Every Bot API call goes to `FakeBotApi`, a fake at the `fetch` level that
-records calls and plays scripted answers (429 with `retry_after`, 403, 5xx, network failures). The
+records calls and plays scripted answers (429 with `retry_after`, 403, 5xx, network failures).
+`profilePhotoOf(botId)` of the `./testing` class gives the type and the file of the last
+`setMyProfilePhoto` of a bot, or undefined after `removeMyProfilePhoto`. The
 database tests use PGlite. The contract suites run on every driver of the three kinds. The GramJS
 case runs only when the `telegram` package is installed. `tests/integration/provider.test.mts`
 boots replicas on the test Postgres against `serveFakeTelegram`: `/version` and the menu sync of

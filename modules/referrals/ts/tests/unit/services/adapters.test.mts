@@ -3,6 +3,7 @@ import { botAdapter, landingAdapter, parseStartPayload, telegramAdapter, webAdap
 
 const PREFIX = 'r_';
 const TOKEN = 'r_a1B2c3D4e5';
+const LANDING = '0b6f3c1e-9a2d-4c5e-8f70-1a2b3c4d5e6f';
 
 describe('webAdapter', () => {
   const web = webAdapter(PREFIX);
@@ -17,6 +18,16 @@ describe('webAdapter', () => {
 
   it('keeps the other query keys as params', () => {
     expect(web.parse({ kind: 'web', url: `/landing?ref=${TOKEN}&utm_source=fb&sub1=7` })).toEqual({ token: TOKEN, params: { utm_source: 'fb', sub1: '7' } });
+  });
+
+  it('reads the landing and the variant of a landing door, and keeps them out of the params', () => {
+    const url = `/?ref=${TOKEN}&c=ck1&landing=${LANDING}&variant=b&utm_source=fb`;
+    expect(web.parse({ kind: 'web', url })).toEqual({ token: TOKEN, clickId: 'ck1', landingId: LANDING, variant: 'b', params: { utm_source: 'fb' } });
+  });
+
+  it('reads no landing when the landing id or the variant has another shape', () => {
+    expect(web.parse({ kind: 'web', url: `/?ref=${TOKEN}&landing=nope&variant=b` })).toEqual({ token: TOKEN });
+    expect(web.parse({ kind: 'web', url: `/?ref=${TOKEN}&landing=${LANDING}&variant=bb` })).toEqual({ token: TOKEN });
   });
 
   it.each([
@@ -38,6 +49,8 @@ describe('telegramAdapter', () => {
     ['a code and a token', `c12__${TOKEN}`, { token: TOKEN, code: 12 }],
     ['a token and a click', `${TOKEN}__c_abc`, { token: TOKEN, clickId: 'abc' }],
     ['a code, a token and a click with a separator inside', `c3__${TOKEN}__c_k__42`, { token: TOKEN, code: 3, clickId: 'k__42' }],
+    ['a landing group and a click', `c3__${TOKEN}__l_${LANDING.replaceAll('-', '')}a__c_k1`, { token: TOKEN, code: 3, landingId: LANDING, variant: 'a', clickId: 'k1' }],
+    ['a landing group of another shape, left out', `${TOKEN}__l_zz`, { token: TOKEN }],
   ])('reads %s from the start payload', (_case, startParam, want) => {
     expect(tg.parse({ kind: 'telegram', startParam })).toEqual(want);
   });

@@ -70,8 +70,15 @@ export interface LeaseOwner {
   started?(lease: Lease, start: LeaseStart): Promise<void>;
   /** A reader blocked (`kicked`) or unblocked (`member`) the bot of an active lease. */
   membership?(lease: Lease, change: { userId: number; status: 'kicked' | 'member' }): Promise<void>;
-  /** The profile that the profile step sets. Default: config `dbBots.profile` with the lease name. */
+  /**
+   * The profile that the profile step sets. Default: config `dbBots.profile` with the lease name.
+   * `ManagedBotManager.refreshProfile` sets it again on a live bot, for example after an edit. A
+   * `photo` uploads as the profile photo of the bot through its own token; null removes it. A
+   * static photo must be a JPEG. A photo error fails no step: the lease steps keep it in `photo`.
+   */
   profile?(lease: Lease): Promise<BotProfile | undefined>;
+  /** The names of the bot of an active lease as the `getMe` sync read them, after their write. */
+  synced?(lease: Lease, me: { username: string | null; firstName: string | null }): Promise<void>;
 }
 
 /** The hooks of the product. */

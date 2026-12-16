@@ -1,5 +1,5 @@
 import { LaunchwrightError } from '@launchwrighthq/kernel';
-import { fakeClock } from '@launchwrighthq/testing';
+import { type FakeClock, fakeClock } from '@launchwrighthq/testing';
 import { describe, expect, it } from 'vitest';
 import { type Environment, FakeStep, type RunInput, type RunRecord, runEnvironment, selectSteps } from '../../../src/index.mts';
 import { memoryRunStore } from '../../../src/testing/index.mts';
@@ -10,6 +10,7 @@ interface World {
   environment: Environment;
   steps: Map<string, FakeStep>;
   store: ReturnType<typeof memoryRunStore>;
+  clock: FakeClock;
   out: string[];
   err: string[];
   input(over?: Partial<RunInput>): RunInput;
@@ -27,6 +28,7 @@ function world(specs: Record<string, Record<string, unknown>>, values: Record<st
     environment,
     steps,
     store,
+    clock,
     out,
     err,
     input: (over = {}) => ({
@@ -337,5 +339,151 @@ describe('runEnvironment nodesFrom that waits', () => {
     ]);
     const applied = await runEnvironment(w.input({ apply: true }));
     expect([applied.code, applied.record.steps[0]?.state]).toEqual([1, 'failed']);
+  });
+});
+
+/** A fake step whose apply logs `before`, waits `waitMs` on the run clock, logs `after`, and gives `summary`. */
+class SlowStep extends FakeStep {
+  constructor(
+    private readonly clock: FakeClock,
+    private readonly waitMs: number,
+    private readonly lines: { before?: string[]; after?: string[]; summary?: string } = {},
+  ) {
+    super();
+  }
+
+  override async apply(plan: Parameters<FakeStep['apply']>[0], ctx: Parameters<FakeStep['apply']>[1]) {
+    for (const line of this.lines.before ?? []) ctx.log(line);
+    await this.clock.sleep(this.waitMs);
+    for (const line of this.lines.after ?? []) ctx.log(line);
+    const result = await super.apply(plan, ctx);
+    return this.lines.summary === undefined ? result : { ...result, summary: this.lines.summary };
+  }
+}
+
+const progress = (r: RunRecord): string => `${r.result} ${r.steps.map((s) => `${s.name}:${s.state}`).join(',')}`;
+
+describe('runEnvironment live record', () => {
+  it('writes the record after the lock, at each step start and end, then the final record before the log', async () => {
+    const w = world({ a: {}, b: {}, c: {} });
+    const { code } = await runEnvironment(w.input({ apply: true }));
+    const logged = await w.store.log.read('production');
+    expect(code).toBe(0);
+    expect(w.store.writes.map((x) => progress(x.record))).toEqual([
+      'running a:queued,b:queued,c:queued',
+      'running a:running,b:queued,c:queued',
+      'running a:changed,b:queued,c:queued',
+      'running a:changed,b:running,c:queued',
+      'running a:changed,b:changed,c:queued',
+      'running a:changed,b:changed,c:running',
+      'running a:changed,b:changed,c:changed',
+      'ok a:changed,b:changed,c:changed',
+    ]);
+    expect(logged).toEqual([w.store.writes.at(-1)?.record]);
+    expect(logged[0]).toMatchObject({ result: 'ok', startedAt: '2026-11-27T10:12:00.000Z', finishedAt: '2026-11-27T10:12:00.000Z' });
+  });
+
+  it('writes the heartbeat time alone every heartbeatMs while a step runs', async () => {
+    const w = world({ a: {} });
+    w.steps.set('a', new SlowStep(w.clock, 30_001));
+    const run = runEnvironment(w.input({ apply: true, live: { heartbeatMs: 30_000 } }));
+    await w.clock.advance(30_001);
+    await run;
+    expect(w.store.writes.map((x) => `${progress(x.record)} ${x.record.heartbeatAt}`)).toEqual([
+      'running a:queued 2026-11-27T10:12:00.000Z',
+      'running a:running 2026-11-27T10:12:00.000Z',
+      'running a:running 2026-11-27T10:12:30.000Z',
+      'running a:changed 2026-11-27T10:12:30.001Z',
+      'ok a:changed 2026-11-27T10:12:30.001Z',
+    ]);
+  });
+
+  it('stores the step log on a flush with new lines and again at the step end', async () => {
+    const w = world({ a: {} });
+    w.steps.set('a', new SlowStep(w.clock, 10_001, { before: ['one', 'two', 'three'], after: ['four', 'five'] }));
+    const run = runEnvironment(w.input({ apply: true, live: { flushMs: 10_000 } }));
+    await w.clock.advance(10_001);
+    await run;
+    expect(w.store.logWrites.map((x) => [x.run, x.step, x.text])).toEqual([
+      ['r-20261127-1012-a1b2', 'a', 'one\ntwo\nthree\n'],
+      ['r-20261127-1012-a1b2', 'a', 'one\ntwo\nthree\nfour\nfive\n'],
+    ]);
+    expect(w.out.slice(0, 5)).toEqual(['  one', '  two', '  three', '  four', '  five']);
+  });
+
+  it('cuts the middle of a step log past 1 MiB and still prints every line', async () => {
+    // 1100 lines of 1024 bytes each, the newline included: 76 lines past 1 MiB.
+    const lines = Array.from({ length: 1100 }, (_, i) => `${String(i).padStart(4, '0')}${'x'.repeat(1019)}`);
+    const w = world({ a: { print: lines } });
+    await runEnvironment(w.input({ apply: true }));
+    const stored = w.store.stepLogs.get('production/r-20261127-1012-a1b2/a')?.split('\n') ?? [];
+    expect([stored[0], stored[511], stored[512], stored[513], stored.at(-2)]).toEqual([lines[0], lines[511], `... ${76 * 1024} bytes cut ...`, lines[588], lines[1099]]);
+    expect(w.out.filter((l) => l.startsWith('  ')).length).toBe(1100);
+  });
+
+  it('masks an operator value in every stored log line, summary and record', async () => {
+    const secret = 'ghp_0123456789abcdef';
+    const w = world({ a: {} }, { GHCR_TOKEN: secret });
+    w.steps.set('a', new SlowStep(w.clock, 0, { before: [`login with ${secret}`], summary: `pushed with ${secret}` }));
+    await runEnvironment(w.input({ apply: true }));
+    expect(JSON.stringify([w.store.writes, w.store.logWrites, await w.store.log.read('production')])).not.toContain(secret);
+    expect([w.store.logWrites.map((x) => x.text), w.store.writes.at(-1)?.record.steps[0]?.summary]).toEqual([['login with ***\n'], 'pushed with ***']);
+  });
+
+  it('prints one line per failed live write and still ends ok with its final record', async () => {
+    const w = world({ a: { print: ['one'] }, b: {} });
+    w.store.failWrites = 'offline';
+    const { code } = await runEnvironment(w.input({ apply: true }));
+    // Seven writes are queued: the start, two per step, the log of step a and the final record. The
+    // record at the end of step a is skipped, because the start of step b queues behind it while the
+    // log write of step a runs.
+    expect(w.err).toEqual(Array.from({ length: 6 }, () => 'deploy: live record not written: run store fake: offline'));
+    expect([code, (await w.store.log.read('production')).map(progress), w.store.lock.holders.size]).toEqual([0, ['ok a:changed,b:changed'], 0]);
+  });
+
+  it('stops the timers and appends a failed record when the run stops on an error', async () => {
+    const w = world({ a: {}, b: {} });
+    const out = (line: string): void => {
+      if (line.startsWith('a ')) throw new LaunchwrightError('test.screen', 'the screen closed');
+    };
+    await expect(runEnvironment(w.input({ apply: true, out }))).rejects.toMatchObject({ code: 'test.screen' });
+    const writes = w.store.writes.length;
+    await w.clock.advance(10 * 30_000);
+    expect([w.store.writes.length, w.store.lock.holders.size, (await w.store.log.read('production')).map(progress)]).toEqual([writes, 0, ['failed a:changed']]);
+  });
+
+  it('writes no live record and no step log in a plan run', async () => {
+    const w = world({ a: { print: ['one'] } });
+    await runEnvironment(w.input());
+    expect([w.store.writes, w.store.logWrites]).toEqual([[], []]);
+  });
+
+  it('removes the live records past keepRuns at the end of a run and keeps every logged record', async () => {
+    const w = world({ a: {} });
+    const runs = ['r-20261127-1012-aaaa', 'r-20261127-1013-bbbb', 'r-20261127-1014-cccc'];
+    for (const runId of runs) await runEnvironment(w.input({ apply: true, runId, live: { keepRuns: 2 } }));
+    expect([[...(w.store.live.get('production')?.keys() ?? [])].sort(), (await w.store.log.read('production')).map((r) => r.run)]).toEqual([runs.slice(1), runs]);
+  });
+
+  it('puts the ci block in each live write and in the final record', async () => {
+    const w = world({ a: {} });
+    const ci = { provider: 'github' as const, runId: '4242', url: 'https://github.com/acme/app/actions/runs/4242' };
+    const { record } = await runEnvironment(w.input({ apply: true, ciRun: ci }));
+    expect([...new Set(w.store.writes.map((x) => JSON.stringify(x.record.ci)))]).toEqual([JSON.stringify(ci)]);
+    expect(record.ci).toEqual(ci);
+  });
+
+  it('rolls back to a record of the live engine and to a record of the old shape', async () => {
+    const w = world({ release: { releases: { web: 'rel-2' } }, verify: {} });
+    w.environment.steps = ['release', 'verify'].map((kind) => ({ kind, name: kind, settings: {} }));
+    // The old engine wrote no heartbeatAt, finishedAt or ci.
+    const old: RunRecord = { run: 'r-old', environment: 'production', commit: SHA, host: 'ci', result: 'ok', apply: true, startedAt: '2026-11-26T10:00:00.000Z', steps: [], releases: { web: 'rel-1' } };
+    await w.store.log.append('production', old);
+    await runEnvironment(w.input({ apply: true, runId: 'r-20261127-1012-new0' }));
+    await w.store.log.append('production', { ...old, run: 'r-newest', startedAt: '2026-11-27T11:00:00.000Z', releases: { web: 'rel-3' } });
+    const back = await runEnvironment(w.input({ rollback: {}, runId: 'r-20261127-1013-back' }));
+    const older = await runEnvironment(w.input({ rollback: { to: 'r-old' }, runId: 'r-20261127-1014-olds' }));
+    expect([back.record.rollback, older.record.rollback]).toEqual(['r-20261127-1012-new0', 'r-old']);
+    expect(w.steps.get('release')?.contexts.map((c) => c.rollback?.releases)).toEqual([undefined, { web: 'rel-2' }, { web: 'rel-1' }]);
   });
 });

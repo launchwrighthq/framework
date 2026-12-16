@@ -11,6 +11,7 @@ import { StatusChatStore, StatusMuteStore } from './services/chats.mts';
 import { StatusEventStore } from './services/events.mts';
 import { StatusRouter, type StatusRouterDeps } from './services/router.mts';
 import { StatusAlertSink } from './services/sink.mts';
+import { StatusTargetStore } from './services/uptime-store.mts';
 import { statusEventJob } from './jobs/event.job.mts';
 import { statusRetentionJob } from './jobs/retention.job.mts';
 import { HTTP_MODULE_ROUTES } from '@launchwrighthq/http';
@@ -108,7 +109,7 @@ export function statusRouterFrom(c: Container, overrides: Partial<StatusRouterDe
 
 /**
  * Builds the status app from the container: config `opsStatus`, the ops monitor, the event router,
- * the store, the logger, and the bot token from the secrets store. `overrides` replaces a part,
+ * the store, the uptime target rows, the logger, and the bot token from the secrets store. `overrides` replaces a part,
  * for example the Bot API transport in a test.
  */
 export function statusAppFrom(c: Container, overrides: Partial<StatusAppDeps> = {}): StatusApp {
@@ -120,6 +121,7 @@ export function statusAppFrom(c: Container, overrides: Partial<StatusAppDeps> = 
     // Resolved at each send, so the app builds before the router binds.
     router: { route: (e) => c.get(OPS_STATUS_ROUTER).route(e), routeMany: (es) => c.get(OPS_STATUS_ROUTER).routeMany(es) },
     store: c.get(OPS_STATUS_STORE),
+    targets: new StatusTargetStore(c.get(DB)),
     log: c.get(LOGGER).child({ module: 'ops.status' }),
     token: () => readBotToken(c, cfg),
     now: () => clock.date(),

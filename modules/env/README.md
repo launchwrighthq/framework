@@ -25,7 +25,7 @@ required = true         # default false
 block = "Database"      # the block header in the template: 1 to 3 words
 apps = ["api", "ai"]    # apps or <app>.<process> that get the key beside the apps of its modules
 summary = "Postgres connection URL"
-scope = "both"          # app (default), operator or both
+scope = "both"          # app (default), operator, both or tool
 
 [environments.local]
 DATABASE_URL = "postgres://lw:lw@127.0.0.1:5432/app"
@@ -33,7 +33,9 @@ DATABASE_URL = "postgres://lw:lw@127.0.0.1:5432/app"
 
 `scope` says who reads a key. An `app` key goes into `.env.example`. An `operator` key goes into
 `.env.ci.example` only: the deploy run and CI read it, and a release env refuses it with
-`deploy.env.operator`. A `both` key goes into the two templates.
+`deploy.env.operator`. A `both` key goes into the two templates. A `tool` key goes into
+`.env.example`, `.env.local.example` and `.env.ci.example`: the commands of a workstation and CI
+read it, no app slice holds it, and a deploy refuses it with `deploy.env.tool`.
 
 Two more fields control what the templates show:
 
@@ -138,23 +140,31 @@ for them.
 
 ## Operator keys and `.env.ci`
 
-`scope` takes `app` (the default), `operator` or `both`. A family takes `scope` too, and its
-members get it. The project env.toml wins over a module file for the scope of a key, as for every
-field. A value outside the three fails the registry, in TS and in Python.
+`scope` takes `app` (the default), `operator`, `both` or `tool`. A family takes `scope` too, and
+its members get it. The project env.toml wins over a module file for the scope of a key, as for
+every field. A value outside the four fails the registry, in TS and in Python.
 
-| Scope | `.env.example` | `.env.ci.example` | A release env of `deploy` |
-|---|---|---|---|
-| `app` | yes | no | allowed |
-| `operator` | no | yes | refused with `deploy.env.operator`, which names the key |
-| `both` | yes | yes | allowed |
+| Scope | `.env.example` | `.env.local.example` | `.env.ci.example` | A release env of `deploy` |
+|---|---|---|---|---|
+| `app` | yes | yes | no | allowed |
+| `operator` | no | no | yes | refused with `deploy.env.operator`, which names the key |
+| `both` | yes | yes | yes | allowed |
+| `tool` | yes | yes | yes | refused with `deploy.env.tool`, which names the key |
+
+A `tool` key is for the commands of a workstation and CI, such as the credentials of an asset
+store. `renderEnvTemplate` lists it for the environment `local` only. `sliceEnv` (TS) and
+`slice_env`, `slice_process` and `load_settings` (Python) leave it out of every app and process
+slice, also when an `apps` list or a module of the app names it. The deploy module refuses it in
+a release env and an extra service (`deploy.env.tool`) and in the `keys` list of a `host-env` step
+(`deploy.step.host-env.tool`).
 
 The deploy module gives `DEPLOY_SSH_KEY`, `DEPLOY_HOST_KEYS`, `GHCR_USER`, `GHCR_TOKEN`,
 `GHCR_READ_TOKEN` and `TAILSCALE_AUTHKEY` scope `operator`. `DIGITALOCEAN_TOKEN` and the `AWS_*`
 keys are `both`, because the autoscaler of the `api` app reads them too.
 
 `.env.ci` holds the values of the operator keys for `lw deploy run`. `lw env template --write`
-writes `.env.ci.example` beside `.env.example` when a key has scope `operator` or `both`, or when
-the file exists. It keeps the blocks and the order of the declarations, and writes the summary of
+writes `.env.ci.example` beside `.env.example` when a key has scope `operator`, `both` or `tool`,
+or when the file exists. It keeps the blocks and the order of the declarations, and writes the summary of
 each key as a `# <summary>` line above the key line, as in the master. A key with an empty summary
 gets no comment line. `.env.ci.example` is the example of the `.env.ci` pair, so the layout check
 accepts one comment line directly above a key line there. The plain `.env.ci` holds header and key
@@ -182,10 +192,10 @@ plain keys.
 | TS | Python | What it does |
 |---|---|---|
 | `loadEnvRegistry(paths)` | `load_env_registry(paths)` | Merges the files. Throws `EnvRegistryError` (`.problems`) with every problem. It is a `LaunchwrightError` with code `env.registry.invalid`. |
-| `renderTemplate(reg, { secretsBlank })` | | Writes the master `.env.example`: a generated top block, one block per `block`, the summary above each key. A key shows its `default`, else its `example`. It leaves out a key of scope `operator` and a `launcher` key. |
+| `renderTemplate(reg, { secretsBlank })` | | Writes the master `.env.example`: a generated top block, one block per `block`, the summary above each key. A key shows its `default`, else its `example`. It leaves out a key of scope `operator` and a `launcher` key, and lists a key of scope `tool`. |
 | `renderCiTemplate(reg, extra)`, `ciTemplateText(reg, existing)` | | Writes `.env.ci.example`: the `operator` and `both` keys, the summary above each key, without a `launcher` key. `ciTemplateText` keeps the extra key lines of an existing file, each with the comment line directly above it, except the line of a `launcher` key. |
-| `appOperatorKeys(root, app, find)` | | The key and family names that the module env.toml files of an app give scope `operator`. The deploy module refuses them in a release env. |
-| `scopeOf(key)`, `operatorKey(key)` | | The scope of a key, `app` when it sets none, and whether the deploy run reads it: scope `operator` or `both`. |
+| `appOperatorKeys(root, app, find, scope?)` | | The key and family names that the module env.toml files of an app give scope `operator`, or `scope` (`tool`). The deploy module refuses them in a release env. |
+| `scopeOf(key)`, `operatorKey(key)` | | The scope of a key, `app` when it sets none, and whether `.env.ci.example` lists it: scope `operator`, `both` or `tool`. |
 | `runKeySet({ file, shell, environment })` | | The key set of a deploy run: `values`, the `sources` of each key, `shellReplaced`, `environmentReplaced` and `operatorKeys`, the keys whose values a run masks. It never prints a value. |
 | `parseCiSecrets(text)`, `CI_SECRETS_KEY`, `environmentSuffix(environment)` | | The values of `LW_CI_SECRETS`, which throws `env.ci-secrets.invalid` with no cause, and the suffix of the keys of an environment. |
 | `isEnvironmentKey(reg, name, environments)`, `deployEnvironments(root)` | | Whether `name` is `<KEY>_<ENVIRONMENT>` of a declared key, and the environment names of `deploy/environments.toml` (none for a missing file). |
@@ -305,8 +315,8 @@ An `apps` list of env.toml may name a process as `<app>.<process>`. The TS regis
 | Command | What it does |
 |---|---|
 | `lw env check [DIR ...]` | Prints one line per finding, `path:line Ln message`. When DIR holds `env.toml` and `.env.example`, it also renders `lw env template` and reports the first line that differs as `env.master.drift`, with no value. When DIR holds `.env.ci.example`, it reports its first differing line as `env.ci.drift`, and lists each kept key that is no operator or both key as `env.ci.extra`. A `<KEY>_<ENVIRONMENT>` key of a declared key and an environment of `deploy/environments.toml` is no extra. Then it reports `env.file.misplaced` for each file outside the DIRs whose name starts with `.env` (see "Misplaced env files"). Exit 1 on a finding, 0 on none, 2 for a DIR that does not exist. An `env.ci.extra` line alone does not fail. |
-| `lw env template [FILE ...] [--write]` | Prints the master template from the env.toml files (default `./env.toml`). Secrets are always blank. `--write` writes it to `.env.example`, and writes `.env.ci.example` when a key has scope `operator` or `both` or the file exists. The master leaves out the `operator` keys and the `launcher` keys, and shows the `example` of a key with no `default`. |
-| `lw env template --ci [FILE ...] [--write]` | Prints the operator template: the `operator` and `both` keys in the blocks and order of the declarations, a `# <summary>` line above each key, a secret blank. The key lines of a hand-written `.env.ci.example` that the registry does not give stay in their blocks, each with the comment line directly above it. `--write` writes `.env.ci.example` only. |
+| `lw env template [FILE ...] [--write]` | Prints the master template from the env.toml files (default `./env.toml`). Secrets are always blank. `--write` writes it to `.env.example`, and writes `.env.ci.example` when a key has scope `operator`, `both` or `tool` or the file exists. The master leaves out the `operator` keys and the `launcher` keys, lists the `tool` keys, and shows the `example` of a key with no `default`. |
+| `lw env template --ci [FILE ...] [--write]` | Prints the operator template: the `operator`, `both` and `tool` keys in the blocks and order of the declarations, a `# <summary>` line above each key, a secret blank. The key lines of a hand-written `.env.ci.example` that the registry does not give stay in their blocks, each with the comment line directly above it. `--write` writes `.env.ci.example` only. |
 | `lw env keys [--app APP]` | Prints one line per registry key: name, type, `secret` or `plain`, `required` or `optional`, and the apps. `--app reports.worker` lists the keys whose `apps` names `reports` or `reports.worker`, as the Python loader slices them. |
 | `lw env diff [--all]` | Prints `KEY: only in the file`, `KEY: only in the store` or `KEY: differs` for each secret key. Exit 1 on a difference. |
 | `lw env push [--all] [--dry-run] [--marker NAME]` | Sends the secret keys of the env file to the secret store, or every key with `--env ci`. It skips a key whose stored value is equal. |

@@ -1,0 +1,10 @@
+{
+  "kind": "storage.conditional-put",
+  "specVersion": "1",
+  "cases": [
+    { "name": "a put with ifAbsent writes a new key and refuses an existing one with storage.exists" },
+    { "name": "a put with ifAbsent writes again after a delete" },
+    { "name": "two puts with ifAbsent at once let exactly one write" },
+    { "name": "a driver without conditionalPut refuses ifAbsent and writes nothing" }
+  ]
+}

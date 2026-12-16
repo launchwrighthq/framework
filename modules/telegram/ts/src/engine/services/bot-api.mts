@@ -18,6 +18,7 @@ export {
   type InlineKeyboardMarkup,
   type InputFile,
   inputFile,
+  type InputProfilePhoto,
   type MenuButton,
   type ReplyMarkup,
   type TgBotInfo,

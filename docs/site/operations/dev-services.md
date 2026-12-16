@@ -33,8 +33,8 @@ sources:
   - modules/dev/ts/src/services/envfiles.mts
   - modules/dev/ts/src/services/test-services.mts
 synced:
-  commit: "3400e7124"
-  hash: sha256:3ba501ae4714acb80e50d26ba236ca6b37c7e246dbea1efc479ef8a6b0a6dd0d
+  commit: 20d3cbd2c
+  hash: sha256:84fcea24cc02dcce418aa0d909abea86a8cd627c56ef822d057b4737c9c7b928
 ---
 
 # Dev Services
@@ -360,7 +360,9 @@ when = "fleet != off"
 
 `{config}` is a private JSON file of the run (mode 0600). It holds the config sections of the
 module and of each module it requires. The process also gets the env keys that the env.toml of
-those modules declares, and no other key. `dev.processes.<module>.<name>` sets the same surface
+those modules declares, and no other key. The scope of a key in the project `env.toml` wins over
+the scope in the module file, so a key that the project gives scope `tool` is not in the slice.
+`dev.processes.<module>.<name>` sets the same surface
 keys as for an app process, such as `{ 'gpu.broker': { port: 4300 } }`. A bad `[dev]` table fails
 the run with `dev.module.manifest`, which names the file and each bad key.
 
@@ -513,7 +515,7 @@ A run reads one env file: `.env.local` (`envFiles.local`), or `.env.local-<name>
 missing local file gives no values. A surface with `envSlice` gets only the keys of that app in
 `env.toml`, and the run removes every other key of the env file from the environment that the surface
 inherits. A surface without `envSlice` gets every value. The API of `podcasts` therefore never sees
-the keys of the web app.
+the keys of the web app. A key of scope `tool` is in no slice.
 
 Each surface gets its slice as an env file in a private temporary folder (mode 0600), and the
 variables `PORT`, `LW_SURFACE`, `LW_ENV`, `LW_ENV_FILE`, `LW_REPLICA` (a copy only) and
@@ -523,8 +525,12 @@ the run started, it also gets `LW_SERVICE_POSTGRES_URL`, `LW_SERVICE_REDIS_URL`,
 `LW_SERVICE_RABBITMQ_URL` or `LW_SERVICE_MINIO_URL` with the configured user, password, database
 and vhost. With MinIO, it also gets `LW_SERVICE_MINIO_CREDENTIALS=static`, the value for
 `storage.drivers.<name>.credentials` (see
-[File Storage](../digging-deeper/file-storage.md#choosing-a-driver)). When the project has a `.venv/bin` folder, it comes first on `PATH`, so a Python app
-command runs without `uv run`. A change of the env file restarts each surface whose values
+[File Storage](../digging-deeper/file-storage.md#choosing-a-driver)).
+
+The run puts the tool folders of the project first on `PATH`, each one only when it exists:
+`node_modules/.bin` of the surface folder, `node_modules/.bin` of the project root, then
+`.venv/bin` (`.venv\Scripts` on Windows). So a command such as `vite` runs without `pnpm exec` or
+`uv run`. On Windows, the run keeps the name that the variable has, such as `Path`. A change of the env file restarts each surface whose values
 change, after 300 ms without a further change. Set
 `restartOnEnvChange: false` to turn this off. [Environment](../getting-started/environment.md#env-slices)
 describes env slices.

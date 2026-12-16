@@ -23,7 +23,8 @@ Deploy targets (compose over SSH, AWS, DigitalOcean droplets and App Platform), 
 | Deploy service | `DEPLOY` token, `DeployService`: plan, apply, status, rollback, tenants, autoscaler |
 | Deploy steps | `DEPLOY_STEPS` token, `DeployStepManager`, `DeployStep` (kind `deploy.step`, spec version `1`), `outputsOf`, the step classes `TailscaleStep`, `InfraStep`, `ImagesStep`, `MigrateStep`, `PrepareStep`, `ReleaseStep`, `VerifyStep`, `CommandStep`, `FakeStep` |
 | Environments file | `ENVIRONMENTS_FILE`, `loadEnvironments`, `parseEnvironments`, `pickEnvironment` |
-| Deploy run | `deployRun`, `runEnvironment`, `selectSteps`, `missingRunKeys`, `RunRecord`, `RunStore`, `gitRunStore`, `rollbackRun`, `checkCommit` |
+| Deploy run | `deployRun`, `runEnvironment`, `selectSteps`, `missingRunKeys`, `RunRecord`, `RunCi`, `rollbackRun`, `runVerdict`, `RunVerdict`, `currentStep`, `newestRuns`, `checkCommit` |
+| Run store | `RunStoreManager` (kind `deploy.runStore`, spec version `1`), `RunStore`, `RunLock`, `RunLog`, `RUN_STORE_CAPABILITIES`, the drivers `GitRunStore` (and `gitRunStore(git, remote)`), `S3RunStore`, `LocalRunStore`, `FakeRunStore` with their config schemas, `runRef`, `runRecordRef`, `RUN_LOG_FILE`, `RUN_RECORD_FILE`, `LOCAL_RUN_DIR`, the defaults `RUN_HEARTBEAT_MS`, `RUN_FLUSH_MS`, `RUN_LOST_MS`, `KEEP_RUNS`, and the driver helpers `storeName`, `storeError`, `lockedError`, `refuseYoungLock`, `parseRecord` |
 | Image inputs | `appInputs`, `inputHash`, `checkImageCoverage`, `COVERAGE_ROOTS`, `dockerRegistry`, `REGISTRY_KEYS` |
 | Rollout | `rollout(plan, ops, gate)` over a `NodeOps` interface |
 | Fleet file | `targetsFile` zod schema, `loadTargets`, `parseTargets` |
@@ -31,8 +32,8 @@ Deploy targets (compose over SSH, AWS, DigitalOcean droplets and App Platform), 
 | Autoscaler | `Autoscaler`, `LoadSignal` |
 | Terraform | `TerraformRunner`, `CliTerraformRunner`, `refuseLocalState` |
 | SSH | `SshClient`, `Ssh2Client` (on `ssh2`) |
-| Command | `deployCommand`: `lw deploy run <environment>`, `lw deploy plan\|apply\|status\|rollback [target]`, `lw deploy tenant`, `lw deploy node prepare` |
-| Testing | `@launchwrighthq/deploy/testing`: `runDeployStepContract`, `runTargetContract`, `stepContext`, `targetContract`, `serverContract`, `FakeSshClient`, `FakeDockerHost`, `fakeNodes`, `FakeTerraform`, `FixedLoadSignal`, `FakeRegistry`, `FakeDocker`, `FakeProcesses`, `FakeTailnet`, `FakeMigrations` |
+| Command | `deployCommand`: `lw deploy run <environment>`, `lw deploy runs [environment]`, `lw deploy plan\|apply\|status\|rollback [target]`, `lw deploy tenant`, `lw deploy node prepare` |
+| Testing | `@launchwrighthq/deploy/testing`: `runDeployStepContract`, `runTargetContract`, `runRunStoreContract`, `runStoreContract`, `memoryRunStore` (a `FakeRunStore`), `MemoryRunLock`, `MemoryRunLog`, `stepContext`, `targetContract`, `serverContract`, `FakeSshClient`, `FakeDockerHost`, `fakeNodes`, `FakeTerraform`, `FixedLoadSignal`, `FakeRegistry`, `FakeDocker`, `FakeProcesses`, `FakeTailnet`, `FakeMigrations` |
 
 ## Config keys {#config-keys}
 
@@ -42,6 +43,24 @@ Deploy targets (compose over SSH, AWS, DigitalOcean droplets and App Platform), 
 | `holdMaxMinutes` | `integer` | `45` | The longest hold of scale-in. A rollout holds the pools of its target for this time. |
 | `lockTimeoutMs` | `integer` | `7200000` | The age past which `--break-lock` deletes the run lock of an environment (2 hours). |
 | `root` | `string` | `"."` | The project root. |
+| `runStore.default` | `git \| s3 \| local \| fake` | `"git"` | The run store of `lw deploy run --apply`, `--rollback` and `lw deploy runs`: `git`, `s3`, `local` or `fake`. See "Lock, log and record". |
+| `runStore.drivers.git.remote` | `string` | `"origin"` | The remote of the refs of the `git` store. |
+| `runStore.drivers.local.dir` | `string` | `""` | The folder of the `local` store, from the project root. Empty is `<git common dir>/lw/deploy-runs`. |
+| `runStore.drivers.s3.accessKeyId` | `custom` | optional | The other keys are those of the `s3` driver of the `storage` module: `bucket`, `region`, `endpoint`, `forcePathStyle`, `credentials`, `accessKeyId`, `secretAccessKey`, `sessionToken`, `partSize`, `timeoutMs`. The store checks `bucket` and the access key pair when it is built, and fails with `deploy.run.store` that names the missing key. Without both access keys, the storage driver uses the AWS credential chain. That driver checks the other keys on the first call of a run. |
+| `runStore.drivers.s3.bucket` | `custom` | optional | The other keys are those of the `s3` driver of the `storage` module: `bucket`, `region`, `endpoint`, `forcePathStyle`, `credentials`, `accessKeyId`, `secretAccessKey`, `sessionToken`, `partSize`, `timeoutMs`. The store checks `bucket` and the access key pair when it is built, and fails with `deploy.run.store` that names the missing key. Without both access keys, the storage driver uses the AWS credential chain. That driver checks the other keys on the first call of a run. |
+| `runStore.drivers.s3.credentials` | `custom` | optional | The other keys are those of the `s3` driver of the `storage` module: `bucket`, `region`, `endpoint`, `forcePathStyle`, `credentials`, `accessKeyId`, `secretAccessKey`, `sessionToken`, `partSize`, `timeoutMs`. The store checks `bucket` and the access key pair when it is built, and fails with `deploy.run.store` that names the missing key. Without both access keys, the storage driver uses the AWS credential chain. That driver checks the other keys on the first call of a run. |
+| `runStore.drivers.s3.endpoint` | `custom` | optional | The other keys are those of the `s3` driver of the `storage` module: `bucket`, `region`, `endpoint`, `forcePathStyle`, `credentials`, `accessKeyId`, `secretAccessKey`, `sessionToken`, `partSize`, `timeoutMs`. The store checks `bucket` and the access key pair when it is built, and fails with `deploy.run.store` that names the missing key. Without both access keys, the storage driver uses the AWS credential chain. That driver checks the other keys on the first call of a run. |
+| `runStore.drivers.s3.forcePathStyle` | `custom` | optional | The other keys are those of the `s3` driver of the `storage` module: `bucket`, `region`, `endpoint`, `forcePathStyle`, `credentials`, `accessKeyId`, `secretAccessKey`, `sessionToken`, `partSize`, `timeoutMs`. The store checks `bucket` and the access key pair when it is built, and fails with `deploy.run.store` that names the missing key. Without both access keys, the storage driver uses the AWS credential chain. That driver checks the other keys on the first call of a run. |
+| `runStore.drivers.s3.partSize` | `custom` | optional | The other keys are those of the `s3` driver of the `storage` module: `bucket`, `region`, `endpoint`, `forcePathStyle`, `credentials`, `accessKeyId`, `secretAccessKey`, `sessionToken`, `partSize`, `timeoutMs`. The store checks `bucket` and the access key pair when it is built, and fails with `deploy.run.store` that names the missing key. Without both access keys, the storage driver uses the AWS credential chain. That driver checks the other keys on the first call of a run. |
+| `runStore.drivers.s3.prefix` | `string` | `"deploy-runs"` | The folder of the `s3` store in the bucket. |
+| `runStore.drivers.s3.region` | `custom` | optional | The other keys are those of the `s3` driver of the `storage` module: `bucket`, `region`, `endpoint`, `forcePathStyle`, `credentials`, `accessKeyId`, `secretAccessKey`, `sessionToken`, `partSize`, `timeoutMs`. The store checks `bucket` and the access key pair when it is built, and fails with `deploy.run.store` that names the missing key. Without both access keys, the storage driver uses the AWS credential chain. That driver checks the other keys on the first call of a run. |
+| `runStore.drivers.s3.secretAccessKey` | `custom` | optional | The other keys are those of the `s3` driver of the `storage` module: `bucket`, `region`, `endpoint`, `forcePathStyle`, `credentials`, `accessKeyId`, `secretAccessKey`, `sessionToken`, `partSize`, `timeoutMs`. The store checks `bucket` and the access key pair when it is built, and fails with `deploy.run.store` that names the missing key. Without both access keys, the storage driver uses the AWS credential chain. That driver checks the other keys on the first call of a run. |
+| `runStore.drivers.s3.sessionToken` | `custom` | optional | The other keys are those of the `s3` driver of the `storage` module: `bucket`, `region`, `endpoint`, `forcePathStyle`, `credentials`, `accessKeyId`, `secretAccessKey`, `sessionToken`, `partSize`, `timeoutMs`. The store checks `bucket` and the access key pair when it is built, and fails with `deploy.run.store` that names the missing key. Without both access keys, the storage driver uses the AWS credential chain. That driver checks the other keys on the first call of a run. |
+| `runStore.drivers.s3.timeoutMs` | `custom` | optional | The other keys are those of the `s3` driver of the `storage` module: `bucket`, `region`, `endpoint`, `forcePathStyle`, `credentials`, `accessKeyId`, `secretAccessKey`, `sessionToken`, `partSize`, `timeoutMs`. The store checks `bucket` and the access key pair when it is built, and fails with `deploy.run.store` that names the missing key. Without both access keys, the storage driver uses the AWS credential chain. That driver checks the other keys on the first call of a run. |
+| `runStore.flushMs` | `integer` | `10000` | The interval of a step log write while the step has new lines. |
+| `runStore.heartbeatMs` | `integer` | `30000` | The interval of the heartbeat write of a live record. |
+| `runStore.keepRuns` | `integer` | `20` | The runs per environment whose live record and step logs the store keeps. The log keeps every final record. |
+| `runStore.lostMs` | `integer` | `120000` | The heartbeat age past which a reader gives a running record the verdict `lost`. |
 | `server.default` | `string` | `"fake"` | The default server provider. |
 | `server.drivers.<name>` | `object` | `{}` | The config of each server provider (see the driver keys below). |
 | `target.default` | `string` | `"fake"` | The default target driver. |
@@ -51,7 +70,7 @@ Deploy targets (compose over SSH, AWS, DigitalOcean droplets and App Platform), 
 
 | Kind | Driver | Keys |
 |---|---|---|
-| `target` | `compose-ssh` | `privateKey` (required), `passphrase`, `user` (default `deploy`), `hostKeys` (`SHA256:...` by node name or host), `acceptUnknownHostKeys` (default false), `readyTimeoutMs` |
+| `target` | `compose-ssh` | `privateKey` (required), `passphrase`, `user` (default `deploy`), `hostKeys` (`SHA256:...` by node name or host), `acceptUnknownHostKeys` (default false), `readyTimeoutMs`, `connectAttempts` (default 6) and `connectRetryMs` (default 10000): a refused connection, as from a host that rate-limits SSH, is tried again |
 | `target` | `aws` | `region` (required), `accessKeyId` with `secretAccessKey`, `sessionToken`, `terraformBinary`, `terraformTimeoutMs` (default 3600000, the budget of one Terraform call) |
 | `target` | `digitalocean` | `token` (required) and the keys of `compose-ssh` |
 | `target` | `digitalocean-app` | `token` (required). The target settings: `appId` (required), `components`, `wait.attempts` (90), `wait.intervalMs` (10000). |
@@ -89,6 +108,7 @@ Deploy targets (compose over SSH, AWS, DigitalOcean droplets and App Platform), 
 - `lw deploy plan`
 - `lw deploy rollback`
 - `lw deploy run`
+- `lw deploy runs`
 - `lw deploy services`
 - `lw deploy static`
 - `lw deploy status`
@@ -96,6 +116,7 @@ Deploy targets (compose over SSH, AWS, DigitalOcean droplets and App Platform), 
 
 ## Driver kinds {#driver-kinds}
 
+- [`run-store`](/reference/drivers/deploy-run-store): Where `lw deploy run --apply` keeps its lock, its live and final records and its step logs.
 - [`server`](/reference/drivers/deploy-server): Rents and lists servers at one provider.
 - [`step`](/reference/drivers/deploy-step): One step kind of a deploy pipeline.
 - [`target`](/reference/drivers/deploy-target): A deploy target.

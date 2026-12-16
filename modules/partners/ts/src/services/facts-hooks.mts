@@ -4,6 +4,8 @@
 //   The offer of the link goes to the user in the same transaction.
 // - checkout.started: `payments.checkout_started` of a user of a partner, once per order.
 // - user.paid_first, user.paid: `payments.settled` of a user of a partner.
+// - user.refunded: `payments.refunded` in full or `payments.disputed` lost, of a payment with a
+//   `user.paid` fact, once per payment.
 // - user.returning: `auth.user_active` on a day after the day of the claim.
 // - content.started_first, content.completed: the content events that the product reports.
 // After each one, and after an identity, a device or a merge of a user, the goals of the user run.
@@ -12,6 +14,7 @@ import { visitors } from '@launchwrighthq/auth/schema';
 import type { Db } from '@launchwrighthq/db';
 import type { ArrivalContext, CaptureHook } from '@launchwrighthq/referrals';
 import { and, eq } from 'drizzle-orm';
+import { facts } from '../schema.mts';
 import { attributionOf, type FactService } from './facts.mts';
 import type { GoalEvaluator } from './goals-evaluator.mts';
 import type { PartnerLinkService } from './links.mts';
@@ -78,7 +81,7 @@ export class FactHooks {
 
   /** The user-created hook: it runs after the claim hook of `referrals` (order 50), in the transaction of the user. */
   userCreatedHook(): UserCreatedHook {
-    return { module: 'partners', order: 60, created: (ctx) => this.registered(ctx.tx, ctx.tenantId, ctx.userId) };
+    return { module: 'partners', order: 60, created: (ctx) => this.registered(ctx.tx, ctx.tenantId, ctx.userId, ctx.visitorId) };
   }
 
   /** The capture hook of `referrals`: the click of a partner link. */
@@ -86,13 +89,17 @@ export class FactHooks {
     return { name: 'partners.click', arrived: (ctx) => this.arrived(ctx) };
   }
 
-  /** `user.registered` of a new user with a claim through a partner link, the offer of the link, then the goals of the user. */
-  async registered(tx: Db, tenantId: string, userId: string): Promise<void> {
+  /**
+   * `user.registered` of a new user with a claim through a partner link, the offer of the link,
+   * then the goals of the user. `visitorId` is the visitor that signed up: the landing hold that it
+   * claimed as a guest gives the offer of a landing link.
+   */
+  async registered(tx: Db, tenantId: string, userId: string, visitorId: string | null = null): Promise<void> {
     const found = await attributionOf(tx, tenantId, userId);
     if (found === null) return;
     const payload = { ...(found.clickId !== null ? { clickId: found.clickId } : {}), ...(found.params !== null ? { params: found.params } : {}) };
     await this.deps.facts.record({ tenantId, partnerId: found.partnerId, userId, kind: 'user.registered', linkId: found.linkId, payload }, { tx });
-    await this.deps.offers.take(tenantId, userId, found, { tx });
+    await this.deps.offers.take(tenantId, userId, found, { tx, visitorId });
     await this.deps.evaluator.evaluate(tx, { tenantId, partnerId: found.partnerId, userId, linkId: found.linkId });
   }
 
@@ -129,6 +136,23 @@ export class FactHooks {
       await this.deps.facts.record({ ...base, kind: 'user.paid', subject: p.paymentId, payload }, { tx });
       await this.deps.facts.record({ ...base, kind: 'user.paid_first', payload }, { tx });
       await this.deps.evaluator.evaluate(tx, { tenantId, partnerId: found.partnerId, userId: p.subject.id, linkId: found.linkId });
+    });
+  }
+
+  /**
+   * `user.refunded` once per payment that a full refund or a lost dispute took back, with the user,
+   * the link and the amount of its `user.paid` fact. A payment with no such fact writes nothing.
+   */
+  async refunded(tenantId: string, paymentId: string, via: 'refund' | 'dispute', at: Date): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      const [paid] = await tx
+        .select()
+        .from(facts)
+        .where(and(eq(facts.tenantId, tenantId), eq(facts.kind, 'user.paid'), eq(facts.subject, paymentId)))
+        .limit(1);
+      if (paid === undefined) return;
+      const payload = { paymentId, via, amountMinor: Number(paid.payload.amountMinor ?? 0), currency: String(paid.payload.currency ?? '') };
+      await this.deps.facts.record({ tenantId, partnerId: paid.partnerId, userId: paid.userId, linkId: paid.linkId, kind: 'user.refunded', subject: paymentId, payload, at }, { tx });
     });
   }
 
@@ -178,6 +202,14 @@ export class FactHooks {
         const t = tenant(env);
         if (t !== null) await this.paid(t, env.payload, new Date(env.occurred_at));
       }, { name: 'partners.facts.paid' }),
+      outbox.on<{ paymentId: string; full: boolean }>('payments.refunded', async (env) => {
+        const t = tenant(env);
+        if (t !== null && env.payload.full) await this.refunded(t, env.payload.paymentId, 'refund', new Date(env.occurred_at));
+      }, { name: 'partners.facts.refunded' }),
+      outbox.on<{ paymentId: string; state: string }>('payments.disputed', async (env) => {
+        const t = tenant(env);
+        if (t !== null && env.payload.state === 'lost') await this.refunded(t, env.payload.paymentId, 'dispute', new Date(env.occurred_at));
+      }, { name: 'partners.facts.dispute-lost' }),
       outbox.on<CheckoutLike>('payments.checkout_started', async (env) => {
         const t = tenant(env);
         if (t !== null) await this.checkout(t, env.payload, new Date(env.occurred_at));

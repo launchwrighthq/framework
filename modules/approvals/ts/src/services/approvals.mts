@@ -7,6 +7,7 @@ import { desc, eq, inArray, type SQL } from 'drizzle-orm';
 import { type ApprovalsConfig, approvalsConfig } from '../config.mts';
 import { requestApproved, requestCancelled, type RequestChangedPayload, requestCreated, requestRejected } from '../events.mts';
 import { requests } from '../schema.mts';
+import { heldError, heldRow, holdRow, isHeld } from './held.mts';
 import { KindRegistry } from './kinds.mts';
 import type { Actor, ApprovalFilter, ApprovalKind, ApprovalRequest, Approvals, ApprovalState, ReviewDecision, ReviewOptions, WithdrawOptions } from './types.mts';
 
@@ -155,6 +156,7 @@ export class ApprovalService implements Approvals {
     }
     const before = await this.require(actor.tenantId, id);
     const kind = this.registry.get(before.kind);
+    if (isHeld(before)) throw heldError(before);
     await this.authorize(actor, kind, before);
     const changes: Changes = { reviewedBy: actor.userId, reason: reason ?? null };
     if (decision === 'approve') return this.approve(kind, before, actor, changes, reviewInput(kind, before, opts.input));
@@ -180,6 +182,17 @@ export class ApprovalService implements Approvals {
       await this.audit('approvals.withdraw', actor, before, after, tx);
       return this.changed(requestCancelled, after, tx);
     });
+  }
+
+  async close(kind: string, subject: string, actor: Actor, opts: WriteOptions = {}): Promise<ApprovalRequest | undefined> {
+    const run = async (tx: Db): Promise<ApprovalRequest | undefined> => {
+      const held = await heldRow(this.table(tx, actor.tenantId), kind, subject);
+      if (!held) return undefined;
+      const after = await this.transition(tx, held.id, 'pending', 'approved', actor);
+      await this.audit('approvals.close', actor, toRequest(held), after, tx);
+      return this.changed(requestApproved, after, tx);
+    };
+    return opts.tx ? run(opts.tx) : this.deps.db.transaction(run);
   }
 
   async load(request: ApprovalRequest): Promise<unknown> {
@@ -240,7 +253,7 @@ export class ApprovalService implements Approvals {
         context: { userId: actor.userId, permission: 'approvals.read' },
       });
     }
-    const counted = kinds ?? (await this.reviewableKinds(actor));
+    const counted = kinds ?? (await this.registry.reviewable((permission) => this.deps.rbac.can(actor, permission, actor.tenantId)));
     if (counted.length === 0) return 0;
     return table.count(eq(requests.state, 'pending'), inArray(requests.kind, counted));
   }
@@ -276,13 +289,14 @@ export class ApprovalService implements Approvals {
     let applying = false;
     try {
       return await this.deps.db.transaction(async (tx) => {
-        const approved = await this.transition(tx, id, 'pending', 'approved', actor, { ...changes, lastError: null, lastErrorAt: null });
+        const recorded = { ...changes, lastError: null, lastErrorAt: null };
+        const approved = kind.keepOpen === true ? toRequest(await holdRow(this.table(tx, actor.tenantId), id, recorded)) : await this.transition(tx, id, 'pending', 'approved', actor, recorded);
         applying = true;
         const payload = kind.schema.parse(approved.payload);
         await kind.apply(payload, { db: tx, actor, tenantId: approved.tenantId, request: approved, ...(input !== undefined ? { input } : {}) });
         applying = false;
         await this.audit('approvals.approve', actor, before, approved, tx);
-        return this.changed(requestApproved, approved, tx);
+        return kind.keepOpen === true ? approved : this.changed(requestApproved, approved, tx);
       });
     } catch (cause) {
       if (!applying) throw cause;
@@ -355,17 +369,6 @@ export class ApprovalService implements Approvals {
   /** True when the actor holds `approvals.read` in their tenant, so sees every request of it. */
   protected async canRead(actor: Actor): Promise<boolean> {
     return this.deps.rbac.can(actor, 'approvals.read', actor.tenantId);
-  }
-
-  /** The registered kinds whose review permission the actor holds in their tenant. */
-  protected async reviewableKinds(actor: Actor): Promise<string[]> {
-    const held = new Map<string, boolean>();
-    const names: string[] = [];
-    for (const kind of this.registry.all()) {
-      if (!held.has(kind.permission)) held.set(kind.permission, await this.deps.rbac.can(actor, kind.permission, actor.tenantId));
-      if (held.get(kind.permission)) names.push(kind.kind);
-    }
-    return names;
   }
 
   protected table(db: Db, tenantId: string): ScopedQuery<typeof requests> {

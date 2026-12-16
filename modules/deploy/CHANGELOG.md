@@ -4,6 +4,22 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.34.0 (2026-12-15)
+
+### Features
+- try a refused SSH connection again (379290d)
+
+## 0.33.0 (2026-12-15)
+
+### Fixes
+- check web builds in the app's own Dockerfile, and let an extra image serve a web app (9bfb64c)
+
+## 0.32.0 (2026-12-15)
+
+### Features
+- let the prepare step leave Docker to the node (2ffde3c)
+- run a compose target as root with sudo (5fb2c2a)
+
 ## 0.31.0 (2026-12-14)
 
 ### Features

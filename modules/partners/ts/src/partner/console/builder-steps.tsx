@@ -6,6 +6,7 @@ import { Alert, Badge, Button, Card, Checkbox, Input, RadioGroup, Select, Toggle
 import { type ReactNode, useState } from 'react';
 import type { BuildMoment, BuildSelection, BuildVariant } from '../../schema.mts';
 import type { BuilderStatusView, BuildView } from './landing-data.tsx';
+import { usePartnerScope } from './scope.tsx';
 
 /** What a step may do: write the build, start a run, and how many runs are left. */
 export interface StepActions {
@@ -151,7 +152,9 @@ const CUT_STATE: Record<string, string> = { queued: 'Queued', running: 'Cutting'
 export function CutsStep({ build, act }: StepProps): ReactNode {
   const s = build.selection ?? EMPTY_SELECTION;
   const moments = (build.proposals?.moments ?? []).filter((m) => s.kept.includes(m.id));
-  const cut = new Set(build.files.filter((f) => f.role === 'still' && f.locale === '').map((f) => f.moment));
+  const scope = usePartnerScope();
+  const stills = new Map(build.files.filter((f) => f.role === 'still' && f.locale === '').map((f) => [f.moment, f.id]));
+  const cut = new Set(stills.keys());
   const run = lastRun(build, 'cut');
   const missing = moments.filter((m) => !cut.has(m.id)).length;
   return (
@@ -163,6 +166,7 @@ export function CutsStep({ build, act }: StepProps): ReactNode {
           <tr>
             <th>Moment</th>
             <th>State</th>
+            <th>Still</th>
           </tr>
         </thead>
         <tbody>
@@ -173,6 +177,7 @@ export function CutsStep({ build, act }: StepProps): ReactNode {
                 <small>{` ${s.hero === m.id ? 'Hero' : roleOf(m, s) === 'rail' ? 'Rail' : `Beat ${roleOf(m, s)}`}`}</small>
               </td>
               <td>{cut.has(m.id) ? 'Cut' : (CUT_STATE[run?.progress[m.id] ?? ''] ?? 'Not cut')}</td>
+              <td>{stills.has(m.id) ? <img className="lw-partners-still" width={96} alt={`Still of ${momentLabel(m, s.nudges[m.id] ?? 0)}`} src={scope.href(`/landings/builds/${build.id}/files/${stills.get(m.id) ?? ''}`)} /> : null}</td>
             </tr>
           ))}
         </tbody>

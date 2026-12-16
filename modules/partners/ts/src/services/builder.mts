@@ -1,6 +1,7 @@
 // The landing builder of a partner: a new generation under the day's quota, the state of a build as
 // every step draws it, the choices of the partner, and the publish through the landings. The builder
-// is AI only: with no model it is off, and the partner picks a landing from the gallery.
+// is AI only: with no model it is off, and the partner picks a landing from the gallery. A partner
+// builds only with the templates of its landing access.
 import type { AuditLog } from '@launchwrighthq/audit';
 import type { Db } from '@launchwrighthq/db';
 import { type Actor, token } from '@launchwrighthq/kernel';
@@ -20,6 +21,7 @@ import type { BuildContent, BuilderLandings, BuilderTemplate, BuildSubject, Page
 import { type BuilderRunService, lockBuild, runsUsed } from './builder-runs.mts';
 import { beatsOf, HOOKS, NUDGE_MAX, planOf, publishGaps, type StepFacts, stepRefusal, stepsOf, VARIANTS_MAX, variantsOf } from './builder-steps.mts';
 import { partnerError } from './errors.mts';
+import { landingAccessOf, refuseTemplate } from './landing-access.mts';
 import { lockPartner } from './links-rules.mts';
 
 const DAY_MS = 86_400_000;
@@ -139,7 +141,8 @@ export class BuilderService {
   /** Whether a partner may build, its generations today and the templates of the product. With the builder off, no quota. */
   async status(partner: PartnerRow, now: Date): Promise<BuilderStatus> {
     const reason = this.offReason(partner);
-    const templates = reason === null ? this.deps.runs.templates() : [];
+    const allowed = (await landingAccessOf(this.db, partner.id)).templates;
+    const templates = reason === null ? this.deps.runs.templates().filter((t) => allowed === null || allowed.includes(t.name)) : [];
     return {
       on: reason === null,
       reason,
@@ -159,6 +162,7 @@ export class BuilderService {
       if (q.used >= q.total) refuse(429, 'generation_cap', `This partner has used its ${q.total} generations today.`, { total: q.total, resetsAt: q.resetsAt.toISOString() });
       const landing = await this.landingOf(tx, landings, partner, input, actor);
       const template = this.deps.runs.template(landing);
+      refuseTemplate(await landingAccessOf(tx, partner.id), template.name);
       if (template.steps.length === 0) refuse(400, 'template', `The template ${template.name} has no builder step.`);
       const [taken] = await tx
         .select({ id: landingBuilds.id })

@@ -1,6 +1,6 @@
 // The uptime target rows of the status app, in table `ops_status_target`.
 import type { Db } from '@launchwrighthq/db';
-import { and, eq } from 'drizzle-orm';
+import { and, asc, eq, gte } from 'drizzle-orm';
 import { statusTargets } from '../schema.mts';
 import type { TargetCounts } from './uptime-state.mts';
 
@@ -21,6 +21,8 @@ export interface StoredTarget extends TargetCounts {
   name: string;
   url: string;
 }
+
+const storedOf = (r: Row): StoredTarget => ({ name: r.name, url: r.url, ...countsOf(r) });
 
 /** The target rows. Each change is one transaction that locks the row of its target. */
 export class StatusTargetStore {
@@ -52,8 +54,14 @@ export class StatusTargetStore {
       .where(and(eq(statusTargets.name, name), eq(statusTargets.lastBatchAt, at)));
   }
 
+  /** The targets that a Worker batch reached at `since` or later, by name. A target that left the Worker list stops there. */
+  async seenSince(since: Date): Promise<StoredTarget[]> {
+    const rows = await this.db.select().from(statusTargets).where(gte(statusTargets.lastBatchAt, since)).orderBy(asc(statusTargets.name));
+    return rows.map(storedOf);
+  }
+
   async get(name: string): Promise<StoredTarget | undefined> {
     const [row] = await this.db.select().from(statusTargets).where(eq(statusTargets.name, name)).limit(1);
-    return row === undefined ? undefined : { name: row.name, url: row.url, ...countsOf(row) };
+    return row === undefined ? undefined : storedOf(row);
   }
 }

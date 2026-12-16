@@ -337,7 +337,9 @@ async function specBuilder(
   live: Live,
 ): Promise<{ build: () => Promise<ProcessSpec[]>; fleetFiles: Record<string, string>; fleetCodes: Record<string, string> }> {
   const sliceOf = await processSlices(ctx, p);
-  const moduleSlice = await moduleSlices(ctx.root, Object.values(p.processes), ctx.moduleEnv);
+  const procs = Object.values(p.processes);
+  const project = procs.length === 0 ? null : (started.registryOfEnv ?? (await projectRegistry(ctx.root, p.config)));
+  const moduleSlice = await moduleSlices(ctx.root, procs, ctx.moduleEnv, project);
   let stamp: Stamp | undefined;
   const stampOf = (): Stamp => (stamp ??= projectStamp({ root: ctx.root, vars: ctx.env, now: (ctx.clock ?? systemClock).date() }));
   const forward = JSON.stringify(forwardTargets(p.targets, p.names, portOf));

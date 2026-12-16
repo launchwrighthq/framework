@@ -1,7 +1,27 @@
 {
-  "source": "Cloudflare API v4 Workers script upload with a kv_namespace binding (https://developers.cloudflare.com/api/resources/workers/subresources/scripts/methods/update/), the KV namespace list and create (https://developers.cloudflare.com/api/resources/kv/subresources/namespaces/) and the cron triggers of a script (https://developers.cloudflare.com/api/resources/workers/subresources/scripts/subresources/schedules/methods/update/), in the envelope shape. Ids, etags and times are fixture values.",
+  "source": "Cloudflare API v4 Workers script upload with a kv_namespace binding (https://developers.cloudflare.com/api/resources/workers/subresources/scripts/methods/update/), the KV namespace list and create (https://developers.cloudflare.com/api/resources/kv/subresources/namespaces/), the cron triggers of a script (https://developers.cloudflare.com/api/resources/workers/subresources/scripts/subresources/schedules/methods/update/) and the workers.dev subdomain of the account (https://developers.cloudflare.com/api/resources/workers/subresources/subdomains/methods/get/), in the envelope shape. Ids, etags, times and the error body of the 404 are fixture values.",
   "cases": {
     "deploy creates the KV namespace, binds it and sets the cron triggers": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/workers/subdomain",
+          "headers": {
+            "authorization": "Bearer test-cloudflare-token"
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "success": true,
+            "errors": [],
+            "messages": [],
+            "result": {
+              "subdomain": "example-team"
+            }
+          }
+        }
+      },
       {
         "request": {
           "method": "GET",
@@ -178,6 +198,31 @@
               "id": "lw-edge",
               "etag": "7c2f0a4e9b1d3c5e7f9a1b3c5d7e9f1a"
             }
+          }
+        }
+      }
+    ],
+    "deploy stops before any write when the account has no workers.dev subdomain": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.cloudflare.com/client/v4/accounts/01a7362d577a6c3019a474fd6f485823/workers/subdomain",
+          "headers": {
+            "authorization": "Bearer test-cloudflare-token"
+          }
+        },
+        "response": {
+          "status": 404,
+          "body": {
+            "success": false,
+            "errors": [
+              {
+                "code": 10007,
+                "message": "workers.dev subdomain not found"
+              }
+            ],
+            "messages": [],
+            "result": null
           }
         }
       }

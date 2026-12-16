@@ -30,6 +30,7 @@ function per state machine) describe it. The module is TS only.
 | `review(id, 'approve' \| 'reject', actor, reason?)` | Checks the permissions, then approves or rejects. |
 | `cancel(id, actor)` | Cancels a pending request. Only the requester can cancel. |
 | `withdraw(id, actor, { org? })` | Cancels a pending request of a kind with `withdraw`, for its organisation side, and runs the hook in the transaction. |
+| `close(kind, subject, actor, { tx? })` | Moves the approved open request of a `keepOpen` kind and subject to `approved`, with the audit row `approvals.close` and the event `approvals.request_approved`. `undefined` when none is open. |
 | `load(request)` | The review detail of the kind's `load`, or `null`. |
 | `get(actor, id, { org? })` | One request of `actor.tenantId`, or `undefined`. With `org`, any request of that organisation. |
 | `list(actor, filter?)` | Requests of `actor.tenantId`, newest first. Filters: `state`, `kinds`, `requestedBy`, `orgId`, `subject`, `limit`, `offset`. |
@@ -49,6 +50,7 @@ A kind of an organisation, such as a partner, adds optional parts to `defineAppr
 | `reject(payload, ctx)` | Runs in the transaction of a rejection. |
 | `withdraw(payload, ctx)` | Present when the organisation may withdraw a request; runs in its transaction. Without it, `withdraw` throws `approvals.withdraw.unsupported`. |
 | `load(payload, ctx)` | The review detail of a request. |
+| `keepOpen` | True: an approval runs `apply` and records the reviewer, but the request stays `pending` until the requesting side calls `close`, for example when a bot goes live. A second review throws `approvals.held.conflict`. It needs `subject`, else `defineApprovalKind` throws `approvals.kind.keep_open`. |
 
 ## Table `approvals_requests`
 
@@ -120,7 +122,8 @@ Error codes: `approvals.kind.malformed`, `approvals.kind.permission`, `approvals
 `approvals.review.self`, `approvals.denied`, `approvals.cancel.denied`,
 `approvals.transition.invalid`, `approvals.transition.conflict`, `approvals.apply.failed`,
 `approvals.audit.failed`, `approvals.list.offset`, `approvals.list.state`, `approvals.kind.org`,
-`approvals.request.open`, `approvals.input.invalid`, `approvals.withdraw.unsupported`. A page limit outside 1 to
+`approvals.request.open`, `approvals.input.invalid`, `approvals.withdraw.unsupported`, `approvals.kind.keep_open`,
+`approvals.held.conflict`. A page limit outside 1 to
 `maxLimit` throws `db.page.invalid`.
 
 ## Console

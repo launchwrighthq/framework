@@ -18,7 +18,7 @@ export type PixelType = (typeof PIXEL_TYPES)[number];
 export const isPixelType = (type: string): type is PixelType => (PIXEL_TYPES as readonly string[]).includes(type);
 
 /** The fact kinds of a payment. A payment kind leaves only for a partner with the payments switch. */
-export const PAYMENT_KINDS: readonly string[] = ['user.paid_first', 'user.paid'];
+export const PAYMENT_KINDS: readonly string[] = ['user.paid_first', 'user.paid', 'user.refunded'];
 
 /** The drivers of each vendor, bound with their fetch and clock. */
 export interface PixelDrivers {

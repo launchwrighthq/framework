@@ -1,8 +1,9 @@
 /** @jsxImportSource react */
-// The welcome art of a bot request: automatic, a brand art, or an upload. A picture goes through a
-// 16:9 crop with a zoom and is saved at 1280 by 720; a video is an MP4. The limits match the checks
-// of the upload route, which refuses the same files.
-import { useConsole, useWrite } from '@launchwrighthq/console/react';
+// The welcome art of a bot request: automatic, a brand art of the product ("Brand art 1" to "Brand
+// art n" from `GET /bots/brand-arts`), or an upload. A picture goes through a 16:9 crop with a zoom
+// and is saved at 1280 by 720; a video is an MP4. The limits match the checks of the upload route,
+// which refuses the same files.
+import { useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
 import { Button, Dialog, Input, Select } from '@launchwrighthq/ui/react';
 import { type ChangeEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { BOT_REFUSALS, type BotWire } from './bot-parts.tsx';
@@ -109,6 +110,30 @@ const MODES = [
 
 const modeOf = (c: ArtChoice): string => (c.art === null ? 'auto' : c.art.kind);
 
+/** One brand art of the product, as `GET /bots/brand-arts` gives it. */
+export interface BrandArtRow {
+  key: string;
+  title: string;
+  imageUrl: string;
+}
+
+/** The brand arts as "Brand art 1" to "Brand art n", in the order of the product. */
+function BrandArtSelect({ value, onChange }: ArtFieldProps): ReactNode {
+  const { client } = useConsole();
+  const scope = usePartnerScope();
+  const read = usePoll((signal) => client.get<{ rows: BrandArtRow[] }>(scope.path('/bots/brand-arts'), undefined, signal), null, { key: scope.path('') });
+  const rows = read.data?.rows;
+  if (rows === undefined) return read.error !== null ? <p role="alert">{read.error.message}</p> : null;
+  if (rows.length === 0) return <p className="lw-partners-muted">The product has no brand art. Pick Auto or Custom.</p>;
+  const key = value.art?.kind === 'brand' ? value.art.key : '';
+  const options = [{ value: '', label: 'Pick an art' }, ...rows.map((r, i) => ({ value: r.key, label: `Brand art ${i + 1}` }))];
+  const pick = (next: string): void => {
+    const row = rows.find((r) => r.key === next);
+    onChange(row === undefined ? { art: null, preview: null, fileName: null } : { art: { kind: 'brand', key: row.key }, preview: row.imageUrl, fileName: null });
+  };
+  return <Select label="Brand art" options={options} value={key} onChange={(e) => pick(e.target.value)} />;
+}
+
 interface Upload {
   file: Blob;
   name: string;
@@ -137,7 +162,7 @@ export interface ArtFieldProps {
   onChange: (next: ArtChoice) => void;
 }
 
-/** The welcome art field: Auto, a brand art by its key, or an upload with its crop. */
+/** The welcome art field: Auto, a brand art of the product, or an upload with its crop. */
 export function ArtField({ value, onChange }: ArtFieldProps): ReactNode {
   const [mode, setMode] = useState(modeOf(value));
   const [cropping, setCropping] = useState<{ src: string; name: string } | null>(null);
@@ -169,14 +194,7 @@ export function ArtField({ value, onChange }: ArtFieldProps): ReactNode {
     <fieldset className="lw-partners-fieldset">
       <Select label="Welcome art" options={MODES} value={mode} onChange={(e) => choose(e.target.value)} />
       {mode === 'auto' ? <p className="lw-partners-muted">The art of the product on each start.</p> : null}
-      {mode === 'brand' ? (
-        <Input
-          label="Brand art"
-          hint="The key of an art of the product, such as brand-1."
-          value={value.art?.kind === 'brand' ? value.art.key : ''}
-          onChange={(e) => onChange({ art: e.currentTarget.value.trim() === '' ? null : { kind: 'brand', key: e.currentTarget.value.trim() }, preview: null, fileName: null })}
-        />
-      ) : null}
+      {mode === 'brand' ? <BrandArtSelect value={value} onChange={onChange} /> : null}
       {mode === 'upload' ? (
         <>
           <Input label="Picture or video" type="file" accept={[...ART_LIMITS.photoTypes, ...ART_LIMITS.videoTypes].join(',')} disabled={busy} onChange={(e) => void pick(e)} />

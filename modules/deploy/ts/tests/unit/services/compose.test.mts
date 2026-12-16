@@ -405,6 +405,40 @@ describe('node prepare', () => {
   });
 });
 
+describe('sudo', () => {
+  it('leaves sudo off when the target does not set it', () => {
+    expect(composeSettings.parse(composeConfig()).sudo).toBe(false);
+  });
+
+  it('runs every command of a rollout as root, with the env file on stdin', async () => {
+    const { target, ssh } = composeWorld({ sudo: true });
+    const r1 = CONTRACT_RELEASES[0];
+    const release = { ...r1, env: { DATABASE_URL: 'postgres://db/app' } };
+    expect((await target.apply(await target.plan(release))).status).toBe('applied');
+    const h = ssh.host('h1');
+    expect(h.commands.length).toBeGreaterThan(0);
+    expect(h.rootCommands).toEqual(h.commands);
+    expect(h.files.get(`/srv/app/releases/${release.id}/.env`)).toBe('DATABASE_URL=postgres://db/app\n');
+    expect(h.commands.some((c) => c.includes('up -d --remove-orphans'))).toBe(true);
+  });
+
+  it('logs the registry in as root and gives a new folder to root', async () => {
+    const { target, ssh } = composeWorld({ sudo: true });
+    await target.prepareNode('app-1');
+    await target.registryLogin('app-1', { registry: 'ghcr.io', user: 'bot', token: 'read-token' }, false);
+    const h = ssh.host('h1');
+    expect(h.rootCommands.find((c) => c.startsWith('sudo -n bash '))?.endsWith(" '/srv/app' 'root'")).toBe(true);
+    expect(h.rootCommands.some((c) => c.startsWith("docker login 'ghcr.io'"))).toBe(true);
+    expect(h.logins).toEqual(['ghcr.io bot']);
+  });
+
+  it('sends no command through sudo when it is off', async () => {
+    const { target, ssh } = composeWorld();
+    await target.apply(await target.plan(CONTRACT_RELEASES[0]));
+    expect(ssh.host('h1').rootCommands).toEqual([]);
+  });
+});
+
 /** The port of the services below. Caddy proxies to it; no test listens on it. */
 const WEB_PORT = 3000;
 

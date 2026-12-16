@@ -57,6 +57,7 @@
         "abtests",
         "broadcasts",
         "lab",
+        "assets",
         "audience"
       ],
       "processes": {

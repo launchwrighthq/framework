@@ -1,7 +1,7 @@
 // Env slices per app, and a value read from an env file that never prints the value.
 import { readFile } from 'node:fs/promises';
 import { EnvFileError, parseEnvText } from './envfile.mts';
-import { declaredKey, type EnvRegistry } from './registry.mts';
+import { declaredKey, type EnvKey, type EnvRegistry, scopeOf } from './registry.mts';
 
 /**
  * The slice of one process. With `process` or `moduleKeys`, a key
@@ -26,24 +26,30 @@ function reaches(name: string, apps: string[] | undefined, app: string, opts: Sl
   return apps.includes(app) || (opts.process !== undefined && apps.includes(`${app}.${opts.process}`));
 }
 
+/** True when the key is in the slice of `app`. A key of scope `tool` is in no slice. */
+function sliced(key: EnvKey, app: string, opts: SliceOptions): boolean {
+  return scopeOf(key) !== 'tool' && reaches(key.family ?? key.name, key.apps, app, opts);
+}
+
 /**
  * The values that `app` gets, in registry order, then the members of a family that no `members`
  * list names (such as `BOT_TOKEN_EAST`), sorted. A key reaches the app when its `apps` names the
- * app or `<app>.<process>`, or when a module of the app declares it (`opts.moduleKeys`). A value
- * whose key the registry does not declare, as a key or as a family member, is dropped. Missing
- * values are not filled from defaults: the config layer applies defaults.
+ * app or `<app>.<process>`, or when a module of the app declares it (`opts.moduleKeys`). A key of
+ * scope `tool` never reaches an app. A value whose key the registry does not declare, as a key or
+ * as a family member, is dropped. Missing values are not filled from defaults: the config layer
+ * applies defaults.
  */
 export function sliceEnv(reg: EnvRegistry, app: string, values: Record<string, string>, opts: SliceOptions = {}): Record<string, string> {
   const slice: Record<string, string> = {};
   const listed = new Set<string>();
   for (const key of reg.keys) {
     listed.add(key.name);
-    if (!reaches(key.family ?? key.name, key.apps, app, opts)) continue;
+    if (!sliced(key, app, opts)) continue;
     if (Object.hasOwn(values, key.name)) slice[key.name] = values[key.name]!;
   }
   for (const name of Object.keys(values).filter((n) => !listed.has(n)).sort()) {
     const key = declaredKey(reg, name);
-    if (key?.family === undefined || !reaches(key.family, key.apps, app, opts)) continue;
+    if (key?.family === undefined || !sliced(key, app, opts)) continue;
     slice[name] = values[name]!;
   }
   return slice;

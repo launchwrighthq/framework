@@ -41,6 +41,7 @@ import { Sender } from './engine/services/sender.mts';
 import { I18nTranslator, PlainTranslator } from './engine/services/translator.mts';
 import { DbInboundDedupe, MemoryInboundDedupe } from './engine/services/transport.mts';
 import { MenuSync } from './menu/services/menu-sync.mts';
+import { MINIAPP_BOTS } from './miniapp/services/bots.mts';
 import { ProfileSync } from './menu/services/profile-sync.mts';
 import { RELEASE_MENU_LOCK, ReleaseMenuSync } from './menu/services/release-sync.mts';
 import { telegramPermissions } from './permissions.mts';
@@ -241,8 +242,18 @@ function bindManaged(app: App, cfg: TelegramConfig): void {
   });
   app.singleton(
     TELEGRAM_MANAGED_SYNC,
-    (c) => new ManagedBotSync({ db: () => c.get(DB), registry: c.get(TELEGRAM_BOTS), lock: () => leader(MANAGED_SYNC_LOCK, c.get(DB)), clock: c.get(CLOCK), ...logOpt(app) }),
+    (c) =>
+      new ManagedBotSync({
+        db: () => c.get(DB),
+        registry: c.get(TELEGRAM_BOTS),
+        lock: () => leader(MANAGED_SYNC_LOCK, c.get(DB)),
+        owners: { hooks: c.get(TELEGRAM_MANAGED_HOOKS), leases: c.get(TELEGRAM_MANAGED).leases },
+        clock: c.get(CLOCK),
+        ...logOpt(app),
+      }),
   );
+  // The Mini App of a leased bot signs in by Telegram's signature: `auth` asks this resolver.
+  if (cfg.managed.enabled) app.singleton(MINIAPP_BOTS, (c) => ({ allows: (tenantId, botId) => c.get(TELEGRAM_MANAGED).serves(tenantId, botId) }));
   if (cfg.managed.enabled && cfg.managed.sync.enabled) unscheduleManaged.set(app, schedule(MANAGED_SYNC_LOCK, cfg.managed.sync.cron, managedSyncJob));
 }
 

@@ -50,8 +50,8 @@ sources:
   - modules/telegram/ts/src/testing/index.mts
   - modules/telegram/stubs/apps/api/src/telegram/start.feature.mts
 synced:
-  commit: 19793253c
-  hash: sha256:8a92f3f7c916e63d6b543836cbe46165441d70b08605171bef23362e3b1bec9c
+  commit: f2d65213a
+  hash: sha256:4f14778507a34feac088962ca5876ddfdbb2b290e8f3e64ae4f2639054e49837
 ---
 
 # Telegram
@@ -662,7 +662,8 @@ const data = verifyInitData(raw, botToken, { maxAgeSec: 3600 });
 ```
 
 `verifyInitData` checks the HMAC form. `verifyInitDataSignature(raw, botId)` checks the Ed25519
-form with the public key of Telegram. Each failure has a code: `telegram.initdata.malformed`,
+form with the public key of Telegram. Both call the one check of `@launchwrighthq/kernel/crypto`,
+which the `auth` module calls too. Each failure has a code: `telegram.initdata.malformed`,
 `signature`, `expired`, `future` or `no_user`. `encodeStartApp` and `decodeStartApp` keep a
 `startapp` value in 512 characters and throw instead of cutting it.
 
@@ -728,6 +729,33 @@ The `link` step calls the `link` hook of the owner once per lease. The `activate
 row, checks the owner of the bot again, and runs the `activated` hook in the same transaction. A
 throw there keeps the lease `attached`.
 
+`refreshProfile(leaseId)` of `ManagedBotManager` sets the profile of an active lease again from the
+`profile` hook, for example after the owner renamed the bot. It gives false for a lease that is not
+active.
+
+The profile step and `refreshProfile` set the whole profile. A profile without a description or a
+short description sets an empty one, so the text of an earlier face or an earlier owner of a
+pooled bot does not stay in Telegram.
+
+An owner profile can also give a `photo`: `{ type: 'static' | 'animated', bytes, contentType }`.
+The step uploads it as the profile photo through the token of the leased bot, with
+`setMyProfilePhoto` of the Bot API client. `photo: null` calls `removeMyProfilePhoto`, and a profile
+without `photo` leaves the photo as it is. Telegram takes a profile photo only as a new upload, so
+the owner gives the bytes each time. The `photo` can also be a function that reads the bytes when
+the step runs.
+
+Telegram takes a static profile photo only as a JPEG. The step skips a static photo that is not a
+JPEG. A photo that is skipped, whose read throws, or that Telegram refuses fails no step: the bot
+goes live without it. The lease steps keep the error, scrubbed of tokens, in `steps.photo.message`.
+The next profile write tries the photo again, and a photo that Telegram takes sets `steps.photo` to
+null.
+
+The Mini App of a leased bot signs in without the token of that bot. With `managed.enabled`, the
+provider binds `MINIAPP_BOTS` of `@launchwrighthq/telegram/miniapp`, and
+`ManagedBotManager.serves(tenantId, botId)` answers it: true while the bot holds an active lease of
+that tenant. The `auth` module registers it as the resolver `telegram.managed`, then checks the
+Ed25519 signature of Telegram ([Authentication](../security/authentication.md#mini-app-of-another-bot)).
+
 ### Owner Hooks {#managed-owner-hooks}
 
 A module that leases bots registers its owner kind in `register()` or `boot()`. The product sets
@@ -755,7 +783,8 @@ hooks.registerOwner({
 | `activated(lease, { tx })` | `registerOwner` | Runs in the transaction that makes the lease active. |
 | `suspended(leases, reason)` | `registerOwner` | The leases that an owner change suspended. |
 | `started(lease, start)`, `membership(lease, change)` | `registerOwner` | A reader started, blocked or unblocked the bot. |
-| `profile(lease)` | `registerOwner` | The profile of the `profile` step. |
+| `profile(lease)` | `registerOwner` | The profile of the `profile` step and of `refreshProfile`. Default: the lease name. |
+| `synced(lease, { username, firstName })` | `registerOwner` | The names that the `getMe` sync read for the bot of an active lease, after their write. |
 
 The `partners` module registers the owner kind `partner` through `partnerBotsTelegram(app)`, as
 [Partners](../payments-growth/partners.md#custom-bots) shows.
@@ -771,7 +800,8 @@ its Mini App route. Keep the features of your own bot on that bot with `bots: ['
 `deliver(leaseId, method, params)` sends one Bot API call through the bot of an active lease, with
 the rate gate and the 429 wait of the sender. A broadcast row with a `sender` goes out this way.
 A lease that is not active gives `lease_inactive`. Job `telegram.managed_sync` reads `getMe` of each
-managed bot every 6 hours under a leader lock, and keeps the username and the name.
+managed bot every 6 hours under a leader lock, and keeps the username and the name. Then it calls
+the `synced` hook of the owner of the active lease.
 
 ## Operations {#operations}
 

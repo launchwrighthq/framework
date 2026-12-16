@@ -10,6 +10,7 @@ export const FRAMEWORK_FACT_KINDS: readonly FactKind[] = [
   { name: 'checkout.started', label: 'Pressed buy' },
   { name: 'user.paid_first', label: 'First payment', once: true },
   { name: 'user.paid', label: 'Payment' },
+  { name: 'user.refunded', label: 'Refund' },
   { name: 'content.started_first', label: 'Started content', once: true },
   { name: 'content.completed', label: 'Completed content' },
 ];

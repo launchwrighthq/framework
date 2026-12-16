@@ -37,7 +37,10 @@ on a box and starts them. The stack receives what the `observe` drivers send.
 | `caddy` | `caddy:2.11.6` | 80, 443 | none | with `proxy.mode: bundled` |
 
 Each service has a pinned image, `restart: unless-stopped`, a `mem_limit`, log rotation and a
-health check. Each port is published on `bind` (default `127.0.0.1`). The bundled Caddy is the
+Docker health check, except `victorialogs`. Its image holds the binary only: no shell, no `wget`
+and no health check flag. So its check is off (`healthcheck: { disable: true }`), `vmalert-logs`
+waits for `service_started`, and the `victorialogs` scrape job fires `TargetDown` when the store
+stops answering. Each port is published on `bind` (default `127.0.0.1`). The bundled Caddy is the
 only service that opens 80 and 443. A config with `latest` or with no tag fails at boot.
 
 One vmalert reads one datasource. So `vmalert` reads VictoriaMetrics, and `vmalert-logs` runs the
@@ -189,7 +192,7 @@ capability `start` means `apply` also runs `docker compose up -d`.
 | Driver | Config keys | What it does |
 |---|---|---|
 | `local` | `dir` (absolute, required), `start` (`true`), `compose` (`["docker", "compose"]`), `commandTimeoutMs` (`900000`) | Writes the files and `.env` to `dir` and runs compose there. It refuses a `dir` inside a git work tree. |
-| `compose-ssh` | `host` (required), `port` (`22`), `user` (`deploy`), `dir` (`/opt/monitoring`), `start` (`true`), `compose`, and the SSH keys of the `deploy` module: `privateKey` (required), `passphrase`, `hostKeys`, `acceptUnknownHostKeys`, `readyTimeoutMs` | Runs the stack on a remote box. Needs `@launchwrighthq/deploy`. |
+| `compose-ssh` | `host` (required), `port` (`22`), `user` (`deploy`), `dir` (`/opt/monitoring`), `start` (`true`), `compose`, and the SSH keys of the `deploy` module: `privateKey` (required), `passphrase`, `hostKeys`, `acceptUnknownHostKeys`, `readyTimeoutMs`, `connectAttempts`, `connectRetryMs` | Runs the stack on a remote box. Needs `@launchwrighthq/deploy`. |
 | `fake` | `start` (`true`) | Keeps the files and env in memory. |
 
 `compose-ssh` talks to the box through the `deploy` module's `SshClient`. The `deploy` package is

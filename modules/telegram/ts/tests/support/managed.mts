@@ -10,7 +10,7 @@ import { type LeasedCommand, type LeaseOwner, type LeaseStart, type ManagedBotHo
 import { ManagedBotManager } from '../../src/bots/services/manager.mts';
 import { DefaultAccessPolicy } from '../../src/engine/services/access.mts';
 import { MenuSync } from '../../src/menu/services/menu-sync.mts';
-import { ProfileSync } from '../../src/menu/services/profile-sync.mts';
+import { type BotProfile, ProfileSync } from '../../src/menu/services/profile-sync.mts';
 import type { TgUser } from '../../src/engine/services/types.mts';
 import { makeUpdate, TEST_USER } from '../../src/testing/index.mts';
 import { BOT_B, type Harness, harness } from './harness.mts';
@@ -29,6 +29,7 @@ export interface OwnerLog {
   suspended: Array<{ ids: string[]; reason: string }>;
   starts: Array<{ lease: string; start: LeaseStart }>;
   membership: Array<{ lease: string; userId: number; status: string }>;
+  synced: Array<{ lease: string; username: string | null; firstName: string | null }>;
 }
 
 export interface ManagedStack {
@@ -41,6 +42,8 @@ export interface ManagedStack {
   allowed: Set<number>;
   /** Owner hooks that throw once, by name. */
   failOnce: Set<'link' | 'activated'>;
+  /** What the owner `profile` hook gives; undefined gives the default profile. */
+  face: { profile?: BotProfile };
 }
 
 export interface StackOptions {
@@ -49,7 +52,7 @@ export interface StackOptions {
   duties?: Partial<ActivationDuties>;
 }
 
-function recordingOwner(log: OwnerLog, failOnce: Set<'link' | 'activated'>): LeaseOwner {
+function recordingOwner(log: OwnerLog, failOnce: Set<'link' | 'activated'>, face: { profile?: BotProfile }): LeaseOwner {
   return {
     kind: 'partner',
     async link(lease: Lease) {
@@ -70,6 +73,12 @@ function recordingOwner(log: OwnerLog, failOnce: Set<'link' | 'activated'>): Lea
     async membership(lease, change) {
       log.membership.push({ lease: lease.id, ...change });
     },
+    async profile() {
+      return face.profile;
+    },
+    async synced(lease, me) {
+      log.synced.push({ lease: lease.id, ...me });
+    },
   };
 }
 
@@ -78,9 +87,10 @@ export function managedStack(db: Db, opts: StackOptions = {}): ManagedStack {
   const hooks = new ManagedBotRegistry();
   const allowed = new Set<number>([OPERATOR]);
   const failOnce = new Set<'link' | 'activated'>();
-  const log: OwnerLog = { links: [], activated: [], suspended: [], starts: [], membership: [] };
+  const log: OwnerLog = { links: [], activated: [], suspended: [], starts: [], membership: [], synced: [] };
+  const face: { profile?: BotProfile } = {};
   hooks.configure({ allowedOwner: async ({ userId }) => allowed.has(userId), ...opts.hooks });
-  hooks.registerOwner(recordingOwner(log, failOnce));
+  hooks.registerOwner(recordingOwner(log, failOnce, face));
   for (const command of opts.commands ?? []) hooks.registerCommand(command);
   const leases = new LeaseStore(() => db);
   const syncDeps = { api: (botId: number) => h.registry.api(botId), translator: () => h.translator, store: () => h.sessions };
@@ -107,7 +117,7 @@ export function managedStack(db: Db, opts: StackOptions = {}): ManagedStack {
   holder.manager = manager;
   h.features.add(managedBotsFeature(() => h.registry, h.registry.managers(), (bot, update) => self().onManagedBot(bot, update)));
   h.features.add(leasedBotsFeature(self, hooks.seal()));
-  return { h, hooks, leases, manager, log, allowed, failOnce };
+  return { h, hooks, leases, manager, log, allowed, failOnce, face };
 }
 
 /** Opens a lease, marks it creating by the operator, and sends the manager bot the creation of its bot. */

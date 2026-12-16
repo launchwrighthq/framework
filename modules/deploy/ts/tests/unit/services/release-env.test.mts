@@ -118,3 +118,45 @@ describe('releaseEnv', () => {
     expect(await releaseEnv({ registry, store, app: 'api', env: 'production', slice })).toEqual({ GHCR_TOKEN: 'ghcr-value' });
   });
 });
+
+describe('the tool scope in a deploy', () => {
+  const TOKEN = 'assets-sekret';
+
+  it('refuses a tool key that holds a value with deploy.env.tool, which names the key and no value', async () => {
+    const store = new FakeSecretsDriver({ values: { ASSETS_TOKEN: TOKEN, PORT: '8080' } });
+    const registry = { keys: [key('ASSETS_TOKEN', { scope: 'tool' }), key('PORT')], environments: {} };
+    const err = await releaseEnv({ registry, store, app: 'api', env: 'production' }).catch((e: unknown) => e);
+    expect(err).toMatchObject({ code: 'deploy.env.tool', context: { app: 'api', env: 'production', keys: ['ASSETS_TOKEN'] } });
+    expect((err as Error).message).toContain('tool keys ASSETS_TOKEN');
+    expect(JSON.stringify(err)).not.toContain(TOKEN);
+    expect((err as Error).message).not.toContain(TOKEN);
+  });
+
+  it('refuses a family member of scope tool that a plain environment value gives', async () => {
+    const family = { ...key('ASSETS_<STORE>_ACCESS_KEY_ID', { scope: 'tool' }), members: [] };
+    const registry = { keys: [key('PORT')], families: [family], environments: { production: { ASSETS_GL_ACCESS_KEY_ID: TOKEN, PORT: '8080' } } };
+    const err = await releaseEnv({ registry, store: new FakeSecretsDriver(), app: 'api', env: 'production' }).catch((e: unknown) => e);
+    expect(err).toMatchObject({ code: 'deploy.env.tool', context: { keys: ['ASSETS_GL_ACCESS_KEY_ID'] } });
+    expect((err as Error).message).not.toContain(TOKEN);
+  });
+
+  it('refuses a key with no scope that a module of the app gives scope tool', async () => {
+    const store = new FakeSecretsDriver({ values: { ASSETS_TOKEN: TOKEN } });
+    const registry = { keys: [key('ASSETS_TOKEN')], environments: {} };
+    const slice = { processes: ['web'], moduleKeys: new Set(['ASSETS_TOKEN']), toolKeys: new Set(['ASSETS_TOKEN']) };
+    await expect(releaseEnv({ registry, store, app: 'api', env: 'production', slice })).rejects.toMatchObject({ code: 'deploy.env.tool', context: { keys: ['ASSETS_TOKEN'] } });
+  });
+
+  it('passes over a required tool key with no value and gives the app keys', async () => {
+    const registry = { keys: [key('ASSETS_TOKEN', { scope: 'tool', required: true }), key('PORT', { required: true })], environments: { production: { PORT: '8080' } } };
+    expect(await releaseEnv({ registry, store: new FakeSecretsDriver(), app: 'api', env: 'production' })).toEqual({ PORT: '8080' });
+  });
+
+  it('refuses a store key of scope tool in an extra service with deploy.env.tool', async () => {
+    const store = new FakeSecretsDriver({ values: { RABBITMQ_USER: 'acme', RABBITMQ_PASSWORD: TOKEN } });
+    const registry = { keys: [key('RABBITMQ_USER'), key('RABBITMQ_PASSWORD', { scope: 'tool' })], environments: {} };
+    const err = await extraServiceEnv({ store, env: 'production', registry, table: TABLE }).catch((e: unknown) => e);
+    expect(err).toMatchObject({ code: 'deploy.env.tool', context: { extra: 'rabbitmq', env: 'production', keys: ['RABBITMQ_PASSWORD'] } });
+    expect(JSON.stringify(err)).not.toContain(TOKEN);
+  });
+});

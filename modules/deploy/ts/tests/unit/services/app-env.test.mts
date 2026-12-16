@@ -5,7 +5,7 @@ import { ENV_REGISTRY, type EnvKey, type EnvRegistry } from '@launchwrighthq/env
 import { type App, CONFIG, createApp, resolveApps } from '@launchwrighthq/kernel';
 import { secretsProvider } from '@launchwrighthq/secrets';
 import { describe, expect, it } from 'vitest';
-import { appSlice, ComposeSshTarget, type DeployConfig, DeployService, deployCommand, deployProvider, DEPLOY, DEPLOY_SERVERS, DEPLOY_TARGETS, FakeTarget, type ModuleEnvFinder, reachesApp } from '../../../src/index.mts';
+import { appSlice, ComposeSshTarget, type DeployConfig, DeployService, deployCommand, deployProvider, DEPLOY, DEPLOY_SERVERS, DEPLOY_TARGETS, FakeTarget, type ModuleEnvFinder, noAppReads, noAppScope, operatorOnly, reachesApp } from '../../../src/index.mts';
 import { FakeSshClient } from '../../../src/testing/index.mts';
 import { noSleep } from '../../support/worlds.mts';
 
@@ -189,6 +189,46 @@ describe('the operator keys of a release', () => {
     expect(err).toMatchObject({ code: 'deploy.env.operator', context: { app: 'processing', env: 'production', keys: ['QUEUE_URL'] } });
     expect(JSON.stringify(err)).not.toContain(VALUES.QUEUE_URL);
     expect((err as Error).message).not.toContain(VALUES.QUEUE_URL);
+  });
+
+  it('refuses the release of an app whose module gives a stored key scope tool, and names the key', async () => {
+    const { app, root } = await project();
+    const service = withModuleEnv(app, root);
+    writeFileSync(join(root, 'queue.env.toml'), `${moduleKey('QUEUE_URL', 'Queue')}scope = "tool"\n`);
+    const err = await service.plan('production', { apps: R1, build: BUILD }).catch((e: unknown) => e);
+    expect(err).toMatchObject({ code: 'deploy.env.tool', context: { app: 'processing', env: 'production', keys: ['QUEUE_URL'] } });
+    expect(JSON.stringify(err)).not.toContain(VALUES.QUEUE_URL);
+    expect((err as Error).message).not.toContain(VALUES.QUEUE_URL);
+  });
+
+  it('refuses the release of a stored key that the project registry gives scope tool and an apps list', async () => {
+    const registry = { keys: [{ ...key('ADMIN_KEY', false, ['admin']), scope: 'tool' as const }], environments: {} };
+    const { app } = await project('compose-ssh', [], '', registry);
+    const err = await app.get(DEPLOY).plan('production', { apps: R1, build: BUILD }).catch((e: unknown) => e);
+    expect(err).toMatchObject({ code: 'deploy.env.tool', context: { app: 'admin', keys: ['ADMIN_KEY'] } });
+    expect(JSON.stringify(err)).not.toContain(VALUES.ADMIN_KEY);
+  });
+});
+
+describe('noAppScope', () => {
+  const processing = APPS.find((a) => a.name === 'processing')!;
+
+  it('gives the key scope first, then the module scope, and undefined for a key that an app reads', () => {
+    const slice = appSlice(processing, new Set(['QUEUE_URL', 'LLM_KEY']), undefined, { operatorKeys: new Set(['QUEUE_URL']), toolKeys: new Set(['LLM_KEY']) });
+    expect(noAppScope({ name: 'QUEUE_URL' }, slice)).toBe('operator');
+    expect(noAppScope({ name: 'LLM_KEY' }, slice)).toBe('tool');
+    expect(noAppScope({ name: 'LLM_KEY', scope: 'both' }, slice)).toBeUndefined();
+    expect(noAppScope({ name: 'SHARED', scope: 'tool' })).toBe('tool');
+    expect(noAppScope({ name: 'SHARED' })).toBeUndefined();
+    expect(noAppReads({ name: 'LLM_KEY' }, slice)).toBe(true);
+  });
+
+  it('keeps the earlier forms: appSlice with a set of operator keys, and operatorOnly', () => {
+    const slice = appSlice(processing, new Set(['QUEUE_URL', 'LLM_KEY']), undefined, new Set(['QUEUE_URL']));
+    expect(slice).toEqual({ processes: ['worker', 'control'], moduleKeys: new Set(['QUEUE_URL', 'LLM_KEY']), operatorKeys: new Set(['QUEUE_URL']) });
+    expect([operatorOnly({ name: 'QUEUE_URL' }, slice), operatorOnly({ name: 'LLM_KEY' }, slice)]).toEqual([true, false]);
+    expect([operatorOnly({ name: 'X', scope: 'operator' }), operatorOnly({ name: 'X', scope: 'tool' }), operatorOnly({ name: 'QUEUE_URL', scope: 'both' }, slice)]).toEqual([true, false, false]);
+    expect(appSlice(processing, new Set(), undefined, undefined)).toEqual({ processes: ['worker', 'control'], moduleKeys: new Set() });
   });
 });
 

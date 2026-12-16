@@ -156,6 +156,28 @@ export async function mergedEnvToml(catalogue: Catalogue, modules: string[], cur
   return `${ENV_HEADER}${body}`;
 }
 
+/** The `.gitignore` lines of `[contributes] gitignore` of module `m`. Throws CliError for a value that is no list of strings. */
+export function moduleGitignore(catalogue: Catalogue, m: string): string[] {
+  const own = catalogue.modules.get(m)?.manifest.contributes?.gitignore;
+  if (own === undefined) return [];
+  if (!Array.isArray(own) || !own.every((line) => typeof line === 'string' && line.trim() !== '' && !line.includes('\n'))) {
+    throw new CliError(`module ${m}: [contributes] gitignore must be a list of one-line patterns`, { exitCode: 1 });
+  }
+  return own as string[];
+}
+
+/** Appends each line of `lines` that the `.gitignore` at `root` lacks, and makes the file when there is none. Returns the lines it added. */
+export async function addGitignoreLines(root: string, lines: readonly string[]): Promise<string[]> {
+  const file = join(root, '.gitignore');
+  const text = (await isFile(file)) ? await readFile(file, 'utf8') : '';
+  const present = new Set(text.split(/\r?\n/).map((line) => line.trim()));
+  const added = [...new Set(lines)].filter((line) => !present.has(line));
+  if (added.length === 0) return [];
+  const sep = text === '' || text.endsWith('\n') ? '' : '\n';
+  await writeFile(file, `${text}${sep}${added.join('\n')}\n`);
+  return added;
+}
+
 interface PackageJson {
   dependencies?: Record<string, string>;
   devDependencies?: Record<string, string>;

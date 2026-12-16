@@ -22,20 +22,38 @@ presigned URLs inside the rules of each template. Spec sections 2.6 and 2.11.2 d
 | `checkPresign(template, request)` | `check_presign(template, request)` | Checks a presign request against the rules. Returns the life of the URL. |
 | `verifyLocalSignature(url, key, { secret })` | `verify_local_signature(url, key, secret=)` | Checks a URL of the `local` driver. Returns the grant or null. |
 | `storageContract` (`./testing`) | `STORAGE_CONTRACT` (`.testing`) | The contract suite. A project driver runs it too. |
+| `storageConditionalPutContract` (`./testing`) | none | The suite of `put` with `ifAbsent`. A driver with `conditionalPut` passes it, and a driver without it must refuse the option. |
 
 ## Drivers
 
 | Driver | TS | Python | Capabilities |
 |---|---|---|---|
-| `local` | yes | yes | `copyServerSide`, `stream`; `presign` with `baseUrl` and `signingKey` |
-| `s3` | yes | yes | `presign`, `multipart`, `copyServerSide`, `stream`; Python also `checksum` |
-| `bunny` | yes | yes | none: `copy` reads the object and writes it again through the process |
-| `fake` | yes | yes | `presign`, `multipart`, `copyServerSide`; Python also `checksum` |
+| `local` | yes | yes | `copyServerSide`, `stream`, TS `conditionalPut`; `presign` with `baseUrl` and `signingKey` |
+| `s3` | yes | yes | `presign`, `multipart`, `copyServerSide`, `stream`; TS also `conditionalPut`, Python also `checksum` |
+| `bunny` | yes | yes | none: `copy` reads the object and writes it again through the process, and a put with `ifAbsent` throws `storage.capability.missing` |
+| `fake` | yes | yes | `presign`, `multipart`, `copyServerSide`; TS also `conditionalPut`, Python also `checksum` |
 
 A driver has `put`, `get`, `head`, `delete`, `deletePrefix`, `copy`, `list` and `presign`. `get`
 and `head` give null for a missing key. `delete` ignores a missing key. `deletePrefix('')` throws,
 because it selects every object. Every key must follow the `key` rule of the contract, so a key
 such as `../x`, `t1/.` or `t1/p.g0.jpg` throws `storage.key.invalid`.
+
+## Conditional put
+
+TS `put(key, body, { ifAbsent: true })` writes only when no object has the key, in one step that
+two writers cannot both pass. When an object has the key, it throws `storage.exists`. It needs the
+capability `conditionalPut`, and a driver without it throws `storage.capability.missing`. The
+`deploy` module takes the lock of its `s3` run store this way.
+
+| Driver | How |
+|---|---|
+| `s3` | One `PutObject` with `If-None-Match: *`. HTTP 412 `PreconditionFailed` and HTTP 409 `ConditionalRequestConflict` (another conditional write of the key is in flight) become `storage.exists`. A stream body is read to bytes first, with no multipart upload. Without `ifAbsent`, a 412 stays `storage.s3.request`. |
+| `local` | Writes a temp file, then `link()` creates the file of the key only when it is absent. |
+| `fake` | Checks its map. |
+| `bunny` | No capability. |
+
+AWS S3 honors `If-None-Match` on a put. A store that ignores it writes the object a second time,
+so check the store before you rely on the option. The Python drivers have no `ifAbsent`.
 
 ## Keys and templates
 
@@ -232,6 +250,12 @@ the recorded responses of `fixtures/bunny/responses.json`. The Python suite
 multipart case sends two parts of `MIN_PART_SIZE` and a last part of 3 bytes, so a real S3 store
 accepts it. `S3Emulator` refuses a part under `MIN_PART_SIZE` before the last with
 `EntityTooSmall`, as S3 does.
+
+The TS suite `storageConditionalPutContract` (cases in `fixtures/contract/conditional-put.cases.json`)
+runs on `fake`, `local`, `s3` and `bunny`. The s3 emulator of the TS tests honors `If-None-Match`
+and answers 412 `PreconditionFailed`. `s3-conditional.test.mts` runs the real S3 client against
+the answers of `fixtures/s3/conditional-put.json` (200, 412 and 409), which follow the documented AWS
+answer format.
 
 ## Links
 

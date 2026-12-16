@@ -30,8 +30,8 @@ sources:
   - modules/edge/ts/src/testing/index.mts
   - modules/deploy/ts/src/commands/deploy.command.mts
 synced:
-  commit: d700fcb22
-  hash: sha256:15f93ff48e061522488ee52253ee49f65d9c95750990e04b4026c6e545e5eb60
+  commit: 2c7b3ab00
+  hash: sha256:95baa9977cf93cd7099283ebebc9b32e1c61e8cabb2cb4be0d6fbadfece414c7
 ---
 
 # Edge
@@ -524,7 +524,10 @@ handler also gets `env`, the vars, secrets and bindings of the Worker.
 
 `lw edge build --target workers` prints a `cron` line per expression and an `email handler` line.
 A `fastly` or `bunny` build of an app with a handler throws `edge.build.handlers`. `lw edge deploy`
-sets the cron triggers of the Worker after the upload. The deploy does not route an address to the
+sets the cron triggers of the Worker after the upload. A cron trigger needs a `workers.dev`
+subdomain on the Cloudflare account, so the deploy checks it before the upload. Without one it
+stops with `edge.compute.subdomain` and writes nothing. Create the subdomain once in the Cloudflare
+dashboard (Workers & Pages), or with `PUT /accounts/{id}/workers/subdomain`. The deploy does not route an address to the
 Worker: set the Email Routing rule in Cloudflare. The [status app](status-app.md) deploys its Worker
 with both handlers through `lw ops status edge deploy`.
 

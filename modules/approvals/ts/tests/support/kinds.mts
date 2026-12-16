@@ -32,3 +32,15 @@ export const sendBroadcast = defineApprovalKind({
     control.applies += 1;
   },
 });
+
+/** A kind whose approval stays open until the requester closes it, as a bot waits for its activation. */
+export const openBot = defineApprovalKind({
+  kind: 'bots.open',
+  schema: z.object({ bot: z.string().min(1) }),
+  permission: 'broadcasts.approve',
+  subject: (p) => p.bot,
+  keepOpen: true,
+  async apply(payload, ctx) {
+    await scopedQuery(ctx.db, effects, tenantScope(ctx.tenantId)).insert({ note: `approved ${payload.bot}` });
+  },
+});

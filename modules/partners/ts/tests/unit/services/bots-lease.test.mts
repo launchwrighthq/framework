@@ -37,6 +37,28 @@ afterEach(async () => {
   await t.close();
 });
 
+describe('BotLeaseService profile and sync', () => {
+  it('gives the profile step the name and the custom welcome of the bot', async () => {
+    const id = await liveBot();
+    await t.db.update(partnerBots).set({ name: 'Night Tales', welcomeText: 'New stories every night' }).where(eq(partnerBots.id, id));
+    const row = await stateOf(id);
+    expect(await t.app.get(PARTNER_BOT_LEASES).refreshProfile(row as NonNullable<typeof row>)).toBe(true);
+    expect(t.manager.profiles.map((p) => p.profile)).toEqual([{ name: 'Night Tales', description: 'New stories every night', shortDescription: 'New stories every night' }]);
+  });
+
+  it('sets the new face in Telegram when an operator edits a live bot', async () => {
+    const id = await liveBot();
+    await t.app.get(PARTNER_BOT_LEASES).edit(TENANT, id, { ...face('Night Tales'), welcomeText: null, welcomeButton: null, art: null }, OPERATOR);
+    expect(t.manager.profiles.map((p) => p.profile)).toEqual([{ name: 'Night Tales' }]);
+  });
+
+  it('copies the username that the getMe sync read', async () => {
+    const id = await liveBot();
+    await t.manager.synced(BOT.id, 'night_tales_bot');
+    expect(await stateOf(id)).toMatchObject({ username: 'night_tales_bot', syncedAt: t.clock.date() });
+  });
+});
+
 describe('BotLeaseService', () => {
   it('suspends a live bot whose owner left the allowed set, and activation lifts it', async () => {
     const id = await liveBot();

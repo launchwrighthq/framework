@@ -45,6 +45,7 @@ Tracked events, hourly and daily rollups, realtime counters and presence on the 
 | `pixels.dedupeTtlMs` | `integer` | `172800000` | How long an event id that a driver took is remembered. |
 | `pixels.default` | `string` | `"fake"` | The driver of `AD_PIXELS.driver()`. |
 | `pixels.drivers.<name>` | `object` | `{}` | The config of each pixel driver. `send` uses every name here. |
+| `presence.historyMs` | `integer` | `1800000` | How far back `presence.slots` reads, and how long the cache keeps a roster slot. |
 | `presence.maxTtlMs` | `integer` | `300000` | The longest beat TTL. |
 | `presence.slotMs` | `integer` | `60000` | The length of one roster slot. |
 | `stats.cron` | `string \| null` | `null` | With `queue`: the cron of job `analytics.stats`. Null: not scheduled. |
