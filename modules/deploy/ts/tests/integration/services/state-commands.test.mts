@@ -43,4 +43,30 @@ describe('restoreState (stub terraform)', () => {
     expect([...p.storage.objects.values()].filter((o) => Buffer.from(o.bytes).includes(MARK))).toEqual([]);
     expect(filesHolding(tmpdir(), MARK, [stubDir])).toEqual([]);
   });
+
+  it('keeps the lineage of the source when it restores into an empty primary', async () => {
+    const p = await stateProject({ copies: [{ serial: 4 }] });
+    const stubDir = await tmpDir();
+    const binary = join(stubDir, 'terraform');
+    copyFileSync(STUB, binary);
+    const log = join(stubDir, 'calls.log');
+    const primary = join(stubDir, 'primary.tfstate');
+    const result = await restoreState(
+      'production',
+      { root: 'app', source: { mirror: 'copy' }, force: false, confirm: async () => true },
+      {
+        root: p.root,
+        env: { TFSTATE_SEAL_KEY: SEAL },
+        run: 'r-restore',
+        log: () => undefined,
+        awsTarget: async () => undefined,
+        terraform: () => new CliTerraformRunner({ binary, env: { TF_STUB_LOG: log, TF_STUB_STATE: primary, TF_STUB_PUSH: 'terraform' } }),
+        state: { storageFor: () => p.storage },
+      },
+    );
+    const held = JSON.parse(readFileSync(primary, 'utf8')) as { lineage: string; serial: number };
+    // Terraform gives the first push into an empty store a new lineage; the second, forced push puts the source lineage back.
+    expect([held.lineage, held.serial, result.serial, readFileSync(`${log}.push`, 'utf8').trim().split('\n')]).toEqual(['lineage-a', 6, 6, ['no-force', 'force']]);
+    expect(result.writes.map((w) => `${w.mirror} ${w.status} ${w.serial}`)).toEqual(['copy written 6']);
+  });
 });

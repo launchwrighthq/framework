@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { lastLines } from './ssh.mts';
+import { isNoState } from './state-file.mts';
 
 /** The result of `terraform plan`. `summary` is the `Plan: ...` line or `No changes.`. */
 export interface TerraformPlan {
@@ -183,7 +184,7 @@ export class CliTerraformRunner implements TerraformRunner {
   /** `state pull` and `state push` take neither `-input` nor `-no-color`. */
   async statePull(dir: string): Promise<Uint8Array | null> {
     const r = await this.call('state-pull', dir, ['state', 'pull']);
-    return r.stdout.trim() === '' ? null : new TextEncoder().encode(r.stdout);
+    return isNoState(r.stdout) ? null : new TextEncoder().encode(r.stdout);
   }
 
   async statePush(dir: string, state: Uint8Array, opts: { force?: boolean } = {}): Promise<void> {
