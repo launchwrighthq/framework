@@ -1156,12 +1156,16 @@ It exits 1 when a required mirror is not `ok`.
    each mirror, or the serial of the source when that is higher. The lineage stays. Each store then
    sees the restore as its newest version, so no mirror reads as `diverged`. An optional mirror
    that cannot be listed logs a line and does not count. A required one fails the restore. The
-   command prints `the restored state gets serial <n>`.
+   command prints `the restored state gets serial <n> or above`: Terraform adds 1 to the serial of
+   a state that it pushes into a store that holds one.
 5. Asks for the confirmation. `--yes` answers it without a terminal. `--force` always asks on the
    terminal.
 6. Runs `terraform state push -` against the primary under its lock, with the state on standard
    input. No temp file holds the state. `--force` passes `-force`. A Terraform process that exits
    before it reads the state fails with `deploy.terraform.stdin`, or with its exit code error.
+   Terraform gives a state that it pushes into an empty store a new lineage and serial 1. So a
+   restore into an empty primary pushes a second time with `-force`, which puts the lineage of the
+   source back. A primary that then holds another lineage fails with `deploy.state.restore`.
 7. Writes the state that the primary then holds to each mirror, as a plan does.
 
 It exits 0 when the state is pushed and 1 when the confirmation is not given.

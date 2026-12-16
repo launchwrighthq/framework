@@ -298,6 +298,25 @@ async function restoredSerial(scope: StateScope, ref: StateRef, source: StateFac
 }
 
 /**
+ * Pushes the restored state and returns what the primary then holds. Terraform gives a state that
+ * it pushes into an empty store a new lineage and serial 1, and keeps the pushed lineage only on a
+ * store that holds a state. So a restore into an empty primary pushes a second time with -force.
+ */
+async function pushRestored(scope: StateScope, dir: string, body: Uint8Array, lineage: string, opts: { force: boolean; empty: boolean }): Promise<Uint8Array> {
+  await scope.tf.statePush(dir, body, { force: opts.force });
+  let pushed = (await scope.tf.statePull(dir)) ?? body;
+  if (opts.empty && parseState(pushed).lineage !== lineage) {
+    await scope.tf.statePush(dir, body, { force: true });
+    pushed = (await scope.tf.statePull(dir)) ?? body;
+  }
+  const held = parseState(pushed).lineage;
+  if (held !== lineage) {
+    throw new LaunchwrightError('deploy.state.restore', `The primary holds lineage ${held} after the push, not the lineage ${lineage} of the source`, { context: { lineage, held } });
+  }
+  return pushed;
+}
+
+/**
  * Restores the state of one root: reads the source, prints the source and the primary lineage and
  * serial, asks for the confirmation, pushes the source with the next serial to the primary, then
  * writes the state that the primary holds to each mirror. The state goes to Terraform on stdin.
@@ -314,11 +333,10 @@ export async function restoreState(name: string, input: StateRestoreInput, opts:
     opts.log(primary === null ? 'primary: no state' : `primary: lineage ${primary.lineage}, serial ${primary.serial}`);
     checkPush(facts, primary, ref, input.force);
     const next = await restoredSerial(scope, ref, facts, primary, opts.log);
-    opts.log(`the restored state gets serial ${next}`);
+    opts.log(`the restored state gets serial ${next} or above`);
     if (!(await input.confirm())) return { status: 'cancelled', root: ref.root, writes: [] };
     const body = next === facts.serial ? source.bytes : withSerial(source.bytes, next);
-    await scope.tf.statePush(dir, body, { force: input.force });
-    const pushed = (await scope.tf.statePull(dir)) ?? body;
+    const pushed = await pushRestored(scope, dir, body, facts.lineage, { force: input.force, empty: primary === null });
     const serial = parseState(pushed).serial;
     opts.log(`pushed ${source.label} to the primary of root ${ref.root}: serial ${serial}`);
     const writes = await syncMirrors(scope.run.mirrors, ref, pushed, opts.run);
