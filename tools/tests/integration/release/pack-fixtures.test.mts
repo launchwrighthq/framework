@@ -23,7 +23,7 @@ describe('tools/release/pack.mjs fixtures', () => {
   const wheel = (m: string): Buffer => readFileSync(result.wheels.find((w) => w.module === m)?.file ?? '');
 
   it('puts the listed fixtures in each npm package and no other fixture', () => {
-    expect(files('storage').filter((f) => f.startsWith('fixtures/'))).toEqual(['fixtures/contract/storage.cases.json', 'fixtures/contract/upload.cases.json']);
+    expect(files('storage').filter((f) => f.startsWith('fixtures/'))).toEqual(['fixtures/contract/conditional-put.cases.json', 'fixtures/contract/storage.cases.json', 'fixtures/contract/upload.cases.json']);
     expect(files('proxy')).toEqual(expect.arrayContaining(['fixtures/contract/proxy.cases.json', 'fixtures/geo/country-centroids.json']));
     expect(files('proxy').filter((f) => f.startsWith('fixtures/routes/') || f.startsWith('fixtures/cases/'))).toEqual([]);
   });

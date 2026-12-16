@@ -3,8 +3,11 @@ import type { Driver } from '@launchwrighthq/kernel';
 /** The version of the deploy step interface. A breaking change bumps it. */
 export const STEP_SPEC_VERSION = '1';
 
-/** The state of a step in a run line and in the run record. */
-export type StepState = 'unchanged' | 'planned' | 'changed' | 'failed' | 'skipped';
+/**
+ * The state of a step in a run line and in the run record. `queued` and `running` appear only in
+ * a live record: a finished record holds the other states.
+ */
+export type StepState = 'queued' | 'running' | 'unchanged' | 'planned' | 'changed' | 'failed' | 'skipped';
 
 /** What a step gives later steps: free JSON values, such as image digests or Terraform outputs. */
 export type StepOutputs = Record<string, unknown>;

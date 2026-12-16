@@ -77,7 +77,7 @@ The run gives each step one `RunContext`:
 | `rollback` | The run and the release ids that a rollback run returns to. Set in a rollback run only. |
 | `run` | The run id. A Terraform state mirror records it with each copy. |
 | `allowEmptyState` | True with `--allow-empty-state`: a plan passes the empty-primary guard of a Terraform state. |
-| `log(line)` | Prints one line of step output. The run masks every operator value in it. |
+| `log(line)` | Prints one line of step output. The run masks every operator value in it. An apply run also keeps the masked line in the stored log of the step, which `lw deploy runs <environment> --run <run id> --log <step>` prints. |
 | `addSecrets(values)` | Adds secret values to the mask of the run. Each later log line, step summary, error text and the run record show `***` for them. Optional. |
 
 `outputsOf(ctx, kind)` gives the outputs of the last earlier step of a kind, or `undefined`. The

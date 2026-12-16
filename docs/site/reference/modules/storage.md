@@ -25,6 +25,7 @@ Object storage drivers (local, s3, bunny), presigned URLs and key templates with
 | `checkPresign(template, request)` | `check_presign(template, request)` | Checks a presign request against the rules. Returns the life of the URL. |
 | `verifyLocalSignature(url, key, { secret })` | `verify_local_signature(url, key, secret=)` | Checks a URL of the `local` driver. Returns the grant or null. |
 | `storageContract` (`./testing`) | `STORAGE_CONTRACT` (`.testing`) | The contract suite. A project driver runs it too. |
+| `storageConditionalPutContract` (`./testing`) | none | The suite of `put` with `ifAbsent`. A driver with `conditionalPut` passes it, and a driver without it must refuse the option. |
 
 ## Config keys {#config-keys}
 

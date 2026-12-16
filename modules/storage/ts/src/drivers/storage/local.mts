@@ -1,11 +1,11 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, link, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { BaseDriver, LaunchwrightError, safeEqual, systemClock, z } from '@launchwrighthq/kernel';
-import { missingCapability, notFound, toReadable } from '../../services/body.mts';
+import { alreadyExists, missingCapability, notFound, toReadable } from '../../services/body.mts';
 import { assertExpiresIn, assertKey, assertPrefix } from '../../services/keys.mts';
 import {
   STORAGE_SPEC_VERSION,
@@ -151,7 +151,7 @@ export class LocalStorageDriver extends BaseDriver implements StorageDriver {
 
   constructor(cfg: Record<string, unknown>, deps: { clock?: () => Date } = {}) {
     const config = localConfig.parse(cfg);
-    const caps = ['copyServerSide', 'stream', ...(config.baseUrl !== undefined ? ['presign'] : [])];
+    const caps = ['copyServerSide', 'stream', 'conditionalPut', ...(config.baseUrl !== undefined ? ['presign'] : [])];
     super('local', STORAGE_SPEC_VERSION, caps);
     this.config = config;
     this.root = resolve(config.root);
@@ -174,7 +174,7 @@ export class LocalStorageDriver extends BaseDriver implements StorageDriver {
       await mkdir(dirname(tmp), { recursive: true });
       await pipeline(toReadable(body), createWriteStream(tmp));
       await mkdir(dirname(file), { recursive: true });
-      await rename(tmp, file);
+      await this.place(tmp, file, key, opts.ifAbsent === true);
       const meta: LocalMeta = {
         ...(opts.contentType !== undefined ? { contentType: opts.contentType } : {}),
         ...(opts.cacheControl !== undefined ? { cacheControl: opts.cacheControl } : {}),
@@ -185,6 +185,25 @@ export class LocalStorageDriver extends BaseDriver implements StorageDriver {
       await rm(tmp, { force: true });
       if (cause instanceof LaunchwrightError) throw cause;
       throw ioError('write', key, cause);
+    }
+  }
+
+  /**
+   * Moves the written temp file to the file of the key. With `ifAbsent`, `link` creates the file
+   * only when no file has its name, so two writers never both pass.
+   */
+  private async place(tmp: string, file: string, key: string, ifAbsent: boolean): Promise<void> {
+    if (!ifAbsent) {
+      await rename(tmp, file);
+      return;
+    }
+    try {
+      await link(tmp, file);
+    } catch (cause) {
+      if ((cause as NodeJS.ErrnoException).code === 'EEXIST') throw alreadyExists(key, this.name);
+      throw cause;
+    } finally {
+      await rm(tmp, { force: true });
     }
   }
 

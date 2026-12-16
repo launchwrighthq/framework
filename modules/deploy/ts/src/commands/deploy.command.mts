@@ -1,9 +1,9 @@
-// `lw deploy plan|apply|status|rollback|apps|services [target]`, `lw deploy run <environment>`,
+// `lw deploy plan|apply|status|rollback|apps|services [target]`, `lw deploy run <environment>`, `lw deploy runs`,
 // `lw deploy backup restore <copy>`, `lw deploy state status|restore` and `lw deploy tenant list|enable|disable`.
 import { hostname } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
-import { type App, CLOCK, CONFIG, LaunchwrightError } from '@launchwrighthq/kernel';
+import { type App, CLOCK, CONFIG, LaunchwrightError, messageOf } from '@launchwrighthq/kernel';
 import { type CommandArgs, parseCommandArgs, UsageError } from '@launchwrighthq/kernel/args';
 import { bindEnvRegistry } from '@launchwrighthq/env';
 import { DIGEST_PATTERN, withoutEnv } from '../drivers/target/contract.mts';
@@ -12,9 +12,10 @@ import type { ImageRef } from '../services/app-release.mts';
 import { execGit, type GitRunner } from '../services/commit-rule.mts';
 import { restoreBackup } from '../services/backup-restore.mts';
 import { deployRun } from '../services/deploy-run.mts';
-import { gitRunStore } from '../services/git-run-store.mts';
 import type { RunKeys } from '../services/run-engine.mts';
 import { runId, type RunStore } from '../services/run-record.mts';
+import { RunStoreManager, type RunStoreDeps } from '../services/managers.mts';
+import { runLine, runStepLines, storeRun, storeRuns, withVerdicts } from '../services/run-view.mts';
 import { awsTargetOf, type StateRestoreSource, restoreState, type StateCommandOptions, type StateStatusRow, stateStatus } from '../services/state-commands.mts';
 import { nodeVerdict, planJson, renderEvent, renderPlan, renderResult, renderStatus, statusVerdict } from '../services/render.mts';
 import { renderServiceList } from '../services/service-list.mts';
@@ -42,7 +43,7 @@ export interface DeployCommandOptions {
   runKeys?: RunKeys & { shellReplaced?: readonly string[] };
   /** The git of `lw deploy run`. Tests pass a fake. */
   git?: GitRunner;
-  /** The lock and the log of `lw deploy run --apply` and `--rollback`. Default: the refs on origin, through `git`. */
+  /** The run store of `lw deploy run --apply`, `--rollback` and `lw deploy runs`. Default: the store of `deploy.runStore`. */
   runStore?: RunStore;
   /** The host name that a laptop run records. */
   hostname?: string;
@@ -93,6 +94,7 @@ const USAGE = [
   '       lw deploy rollback [target] [--to <release id>] [--env-file <path>] [--json]',
   '       lw deploy run <environment> [--apply] [--only a,b] [--skip a] [--from x] [--commit <sha>] [--env-file <path>] [--allow-unpushed] [--break-lock] [--allow-empty-state] [--json]',
   '       lw deploy run <environment> --rollback [--to <run id>] [--break-lock] [--json]',
+  '       lw deploy runs [environment] [--run <run id> [--log <step>]] [--limit <n>] [--json]   read the runs of the run store',
   '       lw deploy tenant list [--env <env>]',
   '       lw deploy tenant enable|disable <slug> --env <env>',
   '       lw deploy backup [target]',
@@ -124,7 +126,7 @@ interface Flags {
 }
 
 const SPEC = {
-  values: ['image', 'digest', 'id', 'to', 'env', 'project', 'provider', 'branch', 'node', 'only', 'skip', 'from', 'commit', 'env-file', 'into', 'key-name', 'root', 'serial', 'file'],
+  values: ['image', 'digest', 'id', 'to', 'env', 'project', 'provider', 'branch', 'node', 'only', 'skip', 'from', 'commit', 'env-file', 'into', 'key-name', 'root', 'serial', 'file', 'run', 'log', 'limit'],
   switches: ['json', 'check', 'include-ignored', 'no-retain', 'apply', 'allow-unpushed', 'rollback', 'break-lock', 'replace', 'allow-empty-state', 'force', 'yes'],
   repeated: ['app-image'],
 } as const;
@@ -311,6 +313,16 @@ function names(value: string | undefined): string[] | undefined {
   return value === undefined ? undefined : value.split(',').map((n) => n.trim()).filter((n) => n !== '');
 }
 
+/** The store of `deploy.runStore.default`. Throws `deploy.run.store` that names the store when it cannot start. */
+function runStoreOf(config: DeployConfig['runStore'], app: App, deps: RunStoreDeps): RunStore {
+  try {
+    return new RunStoreManager(config, app, deps).driver();
+  } catch (cause) {
+    if (cause instanceof LaunchwrightError && cause.code === 'deploy.run.store') throw cause;
+    throw new LaunchwrightError('deploy.run.store', `run store ${config.default} cannot start: ${messageOf(cause)}`, { cause, context: { store: config.default } });
+  }
+}
+
 /**
  * `lw deploy run <environment>`: the steps of `deploy/environments.toml` in order. One line per
  * step, then the JSON record. With `--json`, the step lines go to stderr and stdout holds the record.
@@ -329,6 +341,9 @@ async function runCmd(f: Flags, opts: DeployCommandOptions): Promise<number> {
   const skipNames = names(skip);
   const git = opts.git ?? execGit(svc.root);
   const section = opts.app.get(CONFIG).section<DeployConfig>('deploy');
+  const { heartbeatMs, flushMs, keepRuns } = section.runStore;
+  // A plan run takes no lock and writes nothing, so it builds no store that could fail to start.
+  const store = opts.runStore ?? (f.apply || f.rollback ? runStoreOf(section.runStore, opts.app, { git, root: svc.root }) : undefined);
   const outcome = await deployRun({
     environment,
     apply: f.apply,
@@ -344,7 +359,8 @@ async function runCmd(f: Flags, opts: DeployCommandOptions): Promise<number> {
     lockTimeoutMs: section.lockTimeoutMs,
     steps: opts.app.get(DEPLOY_STEPS),
     git,
-    store: opts.runStore ?? gitRunStore(git),
+    ...(store ? { store } : {}),
+    live: { heartbeatMs, flushMs, keepRuns },
     clock: opts.app.get(CLOCK),
     hostname: opts.hostname ?? hostname(),
     out: f.json ? opts.err : opts.out,
@@ -412,6 +428,68 @@ async function stateRestoreCmd(name: string, f: Flags, base: StateCommandOptions
   return 0;
 }
 
+/** The runs that `lw deploy runs` prints per environment when no `--limit` is given. */
+const RUNS_LIMIT = 10;
+
+interface RunsQuery {
+  environment?: string;
+  run?: string;
+  log?: string;
+  limit: number;
+  json: boolean;
+}
+
+/** The query of `lw deploy runs`, or a usage problem. */
+function runsQuery(f: Flags): RunsQuery | string {
+  const [environment, extra] = f.positional;
+  if (extra !== undefined) return `unexpected argument ${extra}`;
+  const { run, log, limit } = f.values;
+  if (log !== undefined && run === undefined) return '--log needs --run';
+  if (run !== undefined && environment === undefined) return '--run needs the environment';
+  if (log !== undefined && f.json) return '--log prints the stored log as text; it takes no --json';
+  if (limit !== undefined && !/^[1-9][0-9]*$/.test(limit)) return `--limit must be a whole number above 0, got ${limit}`;
+  return {
+    ...(environment !== undefined ? { environment } : {}),
+    ...(run !== undefined ? { run } : {}),
+    ...(log !== undefined ? { log } : {}),
+    limit: limit === undefined ? RUNS_LIMIT : Number(limit),
+    json: f.json,
+  };
+}
+
+/** Prints the stored log of one step, or names what the store lacks. Exit 1 when it holds no log. */
+async function printStepLog(store: RunStore, environment: string, run: string, step: string, opts: DeployCommandOptions): Promise<number> {
+  const text = await store.stepLog(environment, run, step);
+  if (text === null) {
+    opts.err(`run store ${store.name} holds no log of step ${step} of run ${run} in ${environment}`);
+    return 1;
+  }
+  if (text !== '') for (const line of text.replace(/\n$/, '').split('\n')) opts.out(line);
+  return 0;
+}
+
+/** Prints the runs of the query: one line per run, the step lines of `--run`, or the JSON array. */
+async function printRuns(store: RunStore, q: RunsQuery, cfg: DeployConfig['runStore'], opts: DeployCommandOptions): Promise<number> {
+  const now = opts.app.get(CLOCK).date();
+  if (q.environment !== undefined && q.run !== undefined) {
+    if (q.log !== undefined) return printStepLog(store, q.environment, q.run, q.log, opts);
+    const found = await storeRun(store, q.environment, q.run, cfg.keepRuns);
+    if (found === undefined) {
+      opts.err(`run store ${store.name} holds no run ${q.run} in ${q.environment}`);
+      return 1;
+    }
+    const viewed = withVerdicts([found], now, cfg.lostMs);
+    if (q.json) opts.out(JSON.stringify(viewed));
+    else for (const line of [...viewed.map((r) => runLine(r, now)), ...runStepLines(found)]) opts.out(line);
+    return 0;
+  }
+  const viewed = withVerdicts(await storeRuns(store, q.environment, q.limit), now, cfg.lostMs);
+  if (q.json) opts.out(JSON.stringify(viewed));
+  else if (viewed.length === 0) opts.out(`run store ${store.name} holds no run${q.environment === undefined ? '' : ` of ${q.environment}`}`);
+  else for (const r of viewed) opts.out(runLine(r, now));
+  return 0;
+}
+
 /**
  * `lw deploy state status|restore <environment|target>`. The store keys and the seal key come from
  * the run key set. Exit 1 for a required mirror that is not ok, a Terraform failure, or a failed
@@ -444,6 +522,31 @@ async function stateCmd(f: Flags, opts: DeployCommandOptions): Promise<number> {
   }
 }
 
+/**
+ * `lw deploy runs [environment]`: the runs of the run store with a verdict, newest first.
+ * `--run` adds the step lines of one run, `--log` prints a stored step log, `--json` prints the
+ * records with `verdict`. Exit 1 when the store cannot be built or read; the error names it.
+ */
+async function runsCmd(f: Flags, opts: DeployCommandOptions): Promise<number> {
+  const q = runsQuery(f);
+  if (typeof q === 'string') return usage(opts, q);
+  const section = opts.app.get(CONFIG).section<DeployConfig>('deploy');
+  let store: RunStore | undefined = opts.runStore;
+  try {
+    if (store === undefined) {
+      const root = opts.app.get(DEPLOY).root;
+      store = runStoreOf(section.runStore, opts.app, { git: opts.git ?? execGit(root), root });
+    }
+    return await printRuns(store, q, section.runStore, opts);
+  } catch (e) {
+    // A bad name is the caller's input: the command handler gives it exit 2.
+    if (!(e instanceof LaunchwrightError) || !e.code.startsWith('deploy.run.') || e.code === 'deploy.run.store-name') throw e;
+    const name = store?.name ?? section.runStore.default;
+    opts.err(`${e.code}: ${e.message.startsWith('run store ') ? e.message : `run store ${name}: ${e.message}`}`);
+    return 1;
+  }
+}
+
 async function run(args: string[], opts: DeployCommandOptions): Promise<number> {
   const [verb, ...rest] = args;
   const f = parse(rest);
@@ -452,6 +555,7 @@ async function run(args: string[], opts: DeployCommandOptions): Promise<number> 
   if (verb === 'static') return staticSite(f, opts);
   if (verb === 'node') return nodeCmd(f, opts);
   if (verb === 'run') return runCmd(f, opts);
+  if (verb === 'runs') return runsCmd(f, opts);
   if (verb === 'backup' && f.positional[0] === 'restore') return restoreCmd(f, opts);
   if (verb === 'state') return stateCmd(f, opts);
   const svc = opts.app.get(DEPLOY);
@@ -521,7 +625,8 @@ async function run(args: string[], opts: DeployCommandOptions): Promise<number> 
 
 /**
  * The command spec. The CLI registers it under its name. `run` returns the exit code:
- * 0 done, 1 a stopped rollout or a status that is not ok, 2 a usage error or a setup error
+ * 0 done, 1 a stopped rollout, a status that is not ok or a run store that `lw deploy runs` cannot
+ * read, 2 a usage error or a setup error
  * (`deploy.targets.*`, `deploy.target.*`, `deploy.release.*`, `deploy.apps.*`, `deploy.tenant.*`, `deploy.releases.*`,
  * `deploy.run.*`, `deploy.environments.*`, `deploy.step.*`, `deploy.restore.*`, `deploy.state.*`, `env.ci-secrets.*`).
  */
@@ -533,6 +638,8 @@ export const deployCommand = {
     static: { withModules: ['edge'], optionalModules: ['storage'], needs: [{ need: 'edge', as: 'staticSite' }, 'archive'] },
     // Register only: a boot builds every target driver, and the run names a missing key first.
     run: { app: 'register' as const, needs: ['runKeyConfig', { need: 'runKeySet', as: 'runKeys' }] },
+    // Register only: a reader builds no target driver and needs no target key.
+    runs: { app: 'register' as const },
     backup: { needs: [{ need: 'envFileValues', as: 'envValues' }] },
     // The run key set gives the store keys and the seal key, as for `run`.
     state: { app: 'register' as const, needs: ['runKeyConfig', { need: 'runKeySet', as: 'runKeys' }] },

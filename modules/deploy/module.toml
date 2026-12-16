@@ -6,7 +6,7 @@ languages = ["ts"]
 
 [contributes]
 providers = ["deployProvider"]
-commands  = ["lw deploy plan", "lw deploy apply", "lw deploy status", "lw deploy rollback", "lw deploy apps", "lw deploy services", "lw deploy tenant", "lw deploy backup", "lw deploy cloudflare-ips", "lw deploy static", "lw deploy run", "lw deploy state"]
+commands  = ["lw deploy plan", "lw deploy apply", "lw deploy status", "lw deploy rollback", "lw deploy apps", "lw deploy services", "lw deploy tenant", "lw deploy backup", "lw deploy cloudflare-ips", "lw deploy static", "lw deploy run", "lw deploy runs", "lw deploy state"]
 harness   = ["skills/lw-deploy-compose-ssh", "skills/lw-deploy-aws", "skills/lw-deploy-digitalocean", "skills/lw-deploy-digitalocean-app", "skills/lw-deploy-ssh-nodes"]
 # The backend block that a state driver writes into each Terraform root, and the state files of the local state driver.
 gitignore = ["lw_state_override.tf.json", ".lw/tfstate/"]

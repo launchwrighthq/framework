@@ -1,13 +1,13 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ENV_REGISTRY } from '@launchwrighthq/env';
-import { type App, createApp, LaunchwrightError } from '@launchwrighthq/kernel';
+import { type App, CLOCK, createApp, LaunchwrightError } from '@launchwrighthq/kernel';
 import { FakeStorageDriver } from '@launchwrighthq/storage';
-import { tmpDir } from '@launchwrighthq/testing';
+import { fakeClock, tmpDir } from '@launchwrighthq/testing';
 import { afterEach, describe, expect, it } from 'vitest';
-import { DEPLOY, DEPLOY_STEPS, DEPLOY_TARGETS, deployCommand, deployProvider, FakeStep, type GitRunner, type RunRecord, type StaticSiteHost } from '../../../src/index.mts';
+import { DEPLOY, DEPLOY_STEPS, DEPLOY_TARGETS, deployCommand, deployProvider, FakeStep, type GitRunner, LocalRunStore, type RunRecord, type StaticSiteHost, stepLine } from '../../../src/index.mts';
 import { AwsTarget } from '../../../src/services/aws-drivers.mts';
-import { gitRunStore, runRef } from '../../../src/services/git-run-store.mts';
+import { gitRunStore, runRecordRef, runRef } from '../../../src/drivers/run-store/git.mts';
 import { FakeTerraform, memoryRunStore } from '../../../src/testing/index.mts';
 import { ecsWorld, noSleep } from '../../support/worlds.mts';
 import { fakeGit, HEAD_SHA } from '../../support/fake-git.mts';
@@ -142,13 +142,13 @@ describe('lw deploy run', () => {
   });
 
   /** A project folder with both files, an app on it, and the fake steps that the run builds, by step name. */
-  async function project(): Promise<{ app: App; built: Map<string, FakeStep[]> }> {
+  async function project(runStore?: Record<string, unknown>): Promise<{ app: App; built: Map<string, FakeStep[]> }> {
     const root = await tmpDir();
     await mkdir(join(root, 'deploy'));
     await writeFile(join(root, 'deploy', 'environments.toml'), ENVIRONMENTS);
     await writeFile(join(root, 'deploy', 'targets.toml'), TARGETS);
     await writeFile(join(root, 'env.toml'), ENV_TOML);
-    const app = createApp({ providers: [deployProvider], config: { deploy: { root }, env: { files: [join(root, 'env.toml')] } } });
+    const app = createApp({ providers: [deployProvider], config: { deploy: { root, ...(runStore ? { runStore } : {}) }, env: { files: [join(root, 'env.toml')] } } });
     await app.boot();
     apps.push(app);
     const built = new Map<string, FakeStep[]>();
@@ -245,12 +245,12 @@ describe('lw deploy run', () => {
     expect([r.code, r.err.at(-1)]).toEqual([2, 'deploy.run.dirty: the working tree differs from HEAD in apps/api/src/main.mts. Commit or restore them, then run again.']);
   });
 
-  it('keeps the lock and the log in refs on origin by default', async () => {
+  it('keeps the lock, the log and the live record in refs on origin by default', async () => {
     const { app } = await project();
     const remote = new FakeRemote();
     const r = await runIn(app, ['production', '--apply'], { store: null, git: remote.clone(fakeGit()) });
     expect(r.code).toBe(0);
-    expect([...remote.refs.keys()]).toEqual([runRef('production', 'log')]);
+    expect([...remote.refs.keys()].sort()).toEqual([runRef('production', 'log'), runRecordRef('production', r.record.run)]);
     expect((await gitRunStore(remote.clone()).log.read('production')).map((x) => x.run)).toEqual([r.record.run]);
   });
 
@@ -268,9 +268,48 @@ describe('lw deploy run', () => {
     const remote = new FakeRemote();
     remote.denyPush = 'remote: Permission to acme/app.git denied to bot.\n';
     const r = await runIn(app, ['production', '--apply'], { store: null, git: remote.clone(fakeGit()) });
-    expect([r.code, r.err.at(-1)?.split(':')[0]]).toEqual([2, 'deploy.run.origin']);
+    expect([r.code, r.err.at(-1)?.split(':')[0]]).toEqual([2, 'deploy.run.store']);
     expect(r.err.at(-1)).toContain('Permission to acme/app.git denied to bot.');
     expect([...built.values()].flat().flatMap((s) => s.calls)).toEqual([]);
+  });
+
+  it('keeps the lock and the log in the store that deploy.runStore names', async () => {
+    const dir = await tmpDir();
+    const { app } = await project({ default: 'local', drivers: { local: { dir } } });
+    const r = await runIn(app, ['production', '--apply'], { store: null });
+    const store = new LocalRunStore({ dir }, { git: fakeGit(), root: app.get(DEPLOY).root });
+    expect([r.code, (await store.log.read('production')).map((x) => x.run)]).toEqual([0, [r.record.run]]);
+  });
+
+  it('stops before step 1 with deploy.run.store when the configured store cannot start', async () => {
+    const { app, built } = await project({ default: 's3' });
+    const r = await runIn(app, ['production', '--apply'], { store: null });
+    expect([r.code, r.err.at(-1)]).toEqual([2, 'deploy.run.store: run store s3: deploy.runStore.drivers.s3.bucket is not set. Set it in the deploy config section before the run.']);
+    expect([...built.values()].flat().flatMap((s) => s.calls)).toEqual([]);
+  });
+
+  it('plans with no store built, so a store that cannot start does not stop a plan run', async () => {
+    const { app, built } = await project({ default: 's3' });
+    const r = await runIn(app, ['production'], { store: null });
+    expect([r.code, r.record.apply, [...built.values()].flat().flatMap((s) => s.calls)]).toEqual([0, false, ['plan', 'plan']]);
+  });
+
+  it('gives the engine the keepRuns of deploy.runStore, so the store keeps that many runs', async () => {
+    // The default keeps 20 runs, so two runs stay unless the override reaches the prune.
+    const { app } = await project({ keepRuns: 1 });
+    const store = memoryRunStore();
+    await runIn(app, ['production', '--apply'], { store });
+    await runIn(app, ['production', '--apply'], { store });
+    expect([store.log.records.get('production')?.length, store.live.get('production')?.size]).toEqual([2, 1]);
+  });
+
+  it('counts the keys of the run store as required keys of an apply run', async () => {
+    const { app, built } = await project();
+    const store = memoryRunStore({ requires: ['RUNS_BUCKET_KEY'] });
+    const plan = await runIn(app, ['production'], { store });
+    const applied = await runIn(app, ['production', '--apply'], { store });
+    expect([plan.code, applied.code, applied.err.at(-1)]).toEqual([0, 2, 'deploy.run.keys: missing keys: RUNS_BUCKET_KEY. Set them in .env.ci, the --env-file, LW_CI_SECRETS or the shell.']);
+    expect([...built.values()].flat().flatMap((s) => s.calls)).toEqual(['plan', 'plan']);
   });
 
   it('runs a project step kind that a provider adds with DeployStepManager.extend', async () => {
@@ -483,5 +522,207 @@ describe('lw deploy plan, apply and rollback of an aws target with a state table
     expect((await awsIn(p, ['apply', 'cloud', ...release('a')], keys)).code).toBe(0);
     expect(await awsIn(p, ['status', 'cloud'], {})).toMatchObject({ code: 2, failed: 'deploy.state.env' });
     expect(await awsIn(p, ['status', 'cloud'], keys)).toMatchObject({ code: 0 });
+  });
+});
+
+const COMMIT = 'abcdef1234567890abcdef1234567890abcdef12';
+
+function makeRunRecord(run: string, environment: string, fields: Partial<RunRecord>): RunRecord {
+  return { run, environment, commit: COMMIT, host: 'ci', result: 'ok', apply: true, startedAt: '2026-12-15T10:00:00.000Z', steps: [], releases: {}, ...fields };
+}
+
+/** A live run at `migrate` with a heartbeat 30 seconds old at the clock of the app. */
+const RUNNING = makeRunRecord('r-20261215-1012-a1b2', 'production', {
+  host: 'laptop',
+  result: 'running',
+  startedAt: '2026-12-15T10:12:00.000Z',
+  heartbeatAt: '2026-12-15T10:19:30.000Z',
+  steps: [
+    { name: 'images', kind: 'images', state: 'changed', ms: 4000, summary: 'one change' },
+    { name: 'migrate', kind: 'migrate', state: 'running', ms: 0 },
+    { name: 'release', kind: 'release', state: 'queued', ms: 0 },
+  ],
+});
+/** A live run whose last heartbeat is 75 minutes old. */
+const LOST = makeRunRecord('r-20261215-0900-c3d4', 'production', {
+  host: 'laptop',
+  result: 'running',
+  startedAt: '2026-12-15T09:00:00.000Z',
+  heartbeatAt: '2026-12-15T09:05:00.000Z',
+  steps: [{ name: 'migrate', kind: 'migrate', state: 'running', ms: 0 }],
+});
+const FAILED = makeRunRecord('r-20261214-1500-e5f6', 'staging', {
+  result: 'failed',
+  startedAt: '2026-12-14T15:00:00.000Z',
+  finishedAt: '2026-12-14T15:01:05.000Z',
+  steps: [
+    { name: 'images', kind: 'images', state: 'changed', ms: 30000 },
+    { name: 'release', kind: 'release', state: 'failed', ms: 35000, error: 'deploy.target.unreachable: web is down' },
+  ],
+});
+/** A record of the engine before live writes: no finish time, so the step times give the duration. */
+const OLD_OK = makeRunRecord('r-20261213-0800-0007', 'staging', {
+  startedAt: '2026-12-13T08:00:00.000Z',
+  steps: [
+    { name: 'images', kind: 'images', state: 'unchanged', ms: 2000 },
+    { name: 'release', kind: 'release', state: 'changed', ms: 3000 },
+  ],
+});
+
+/** A store that holds the four runs, and a log of step migrate of the running run. */
+async function filledStore(): Promise<ReturnType<typeof memoryRunStore>> {
+  const store = memoryRunStore();
+  await store.write('production', RUNNING);
+  await store.write('production', LOST);
+  await store.log.append('staging', OLD_OK);
+  await store.log.append('staging', FAILED);
+  await store.writeLog('production', RUNNING.run, 'migrate', 'applying 0042_users\napplied 0042_users\n');
+  return store;
+}
+
+describe('lw deploy runs', () => {
+  const apps: App[] = [];
+  afterEach(async () => {
+    for (const app of apps.splice(0)) await app.shutdown();
+  });
+
+  async function project(runStore?: Record<string, unknown>): Promise<App> {
+    const root = await tmpDir();
+    await mkdir(join(root, 'deploy'));
+    await writeFile(join(root, 'deploy', 'targets.toml'), 'project = "acme"\n\n[targets.web]\ndriver = "fake"\n');
+    const app = createApp({ providers: [deployProvider], config: { deploy: { root, ...(runStore ? { runStore } : {}) } } });
+    app.instance(CLOCK, fakeClock('2026-12-15T10:20:00Z'));
+    await app.boot();
+    apps.push(app);
+    return app;
+  }
+
+  async function runs(app: App, args: string[], store?: ReturnType<typeof memoryRunStore> | null) {
+    const out: string[] = [];
+    const err: string[] = [];
+    const code = await deployCommand.run(['runs', ...args], {
+      app,
+      out: (l) => out.push(l),
+      err: (l) => err.push(l),
+      git: fakeGit(),
+      ...(store === null || store === undefined ? {} : { runStore: store }),
+    });
+    return { code, out, err, words: out.map((l) => l.split(/\s+/)) };
+  }
+
+  it('prints one line per run of every environment, newest first, with verdict, step, host, commit, start and duration', async () => {
+    const r = await runs(await project(), [], await filledStore());
+    expect([r.code, r.err]).toEqual([0, []]);
+    expect(r.words).toEqual([
+      [RUNNING.run, 'production', 'running', 'migrate', 'laptop', 'abcdef1', RUNNING.startedAt, '8m00s'],
+      [LOST.run, 'production', 'lost', 'migrate', 'laptop', 'abcdef1', LOST.startedAt, '5m00s', 'heartbeat', LOST.heartbeatAt],
+      [FAILED.run, 'staging', 'failed', 'release', 'ci', 'abcdef1', FAILED.startedAt, '1m05s', ...(FAILED.steps[1]?.error ?? '').split(' ')],
+      [OLD_OK.run, 'staging', 'ok', '-', 'ci', 'abcdef1', OLD_OK.startedAt, '5s'],
+    ]);
+  });
+
+  it('ends the line of a failed run with the error of its failed step', async () => {
+    const r = await runs(await project(), ['staging'], await filledStore());
+    expect(r.out[0]?.split(' 1m05s ')[1]).toBe(FAILED.steps[1]?.error);
+  });
+
+  it('ends the line of a lost run with the time of its last heartbeat', async () => {
+    const r = await runs(await project(), ['production'], await filledStore());
+    expect(r.out[1]?.split(' 5m00s ')[1]).toBe(`heartbeat ${LOST.heartbeatAt}`);
+  });
+
+  it('reads one environment and keeps the newest --limit runs', async () => {
+    const r = await runs(await project(), ['production', '--limit', '1'], await filledStore());
+    expect([r.code, r.words.map((w) => w[0])]).toEqual([0, [RUNNING.run]]);
+  });
+
+  it('prints one JSON array of the records, each with its verdict, with --json', async () => {
+    const r = await runs(await project(), ['--json'], await filledStore());
+    expect([r.code, r.out.length]).toEqual([0, 1]);
+    const read = JSON.parse(r.out[0] ?? '') as Array<RunRecord & { verdict: string }>;
+    expect(read.map((x) => [x.run, x.result, x.verdict])).toEqual([
+      [RUNNING.run, 'running', 'running'],
+      [LOST.run, 'running', 'lost'],
+      [FAILED.run, 'failed', 'failed'],
+      [OLD_OK.run, 'ok', 'ok'],
+    ]);
+    expect(read[0]).toEqual({ ...RUNNING, verdict: 'running' });
+  });
+
+  it('adds one line per step of the run that --run names, as lw deploy run prints them', async () => {
+    const r = await runs(await project(), ['production', '--run', RUNNING.run], await filledStore());
+    expect(r.code).toBe(0);
+    expect(r.words[0]?.slice(0, 4)).toEqual([RUNNING.run, 'production', 'running', 'migrate']);
+    expect(r.out.slice(1)).toEqual([stepLine('images', 'changed', 4000, 'one change'), stepLine('migrate', 'running', 0), stepLine('release', 'queued', null)]);
+  });
+
+  it('prints the error of a failed step in its step line', async () => {
+    const r = await runs(await project(), ['staging', '--run', FAILED.run], await filledStore());
+    expect(r.out.at(-1)).toBe(stepLine('release', 'failed', 35000, 'deploy.target.unreachable: web is down'));
+  });
+
+  it('finds a finished run in the log past the runs that the store keeps', async () => {
+    const r = await runs(await project({ keepRuns: 1 }), ['staging', '--run', OLD_OK.run, '--json'], await filledStore());
+    expect([r.code, (JSON.parse(r.out[0] ?? '') as RunRecord[]).map((x) => x.run)]).toEqual([0, [OLD_OK.run]]);
+  });
+
+  it('prints the stored log of a step with --log', async () => {
+    const r = await runs(await project(), ['production', '--run', RUNNING.run, '--log', 'migrate'], await filledStore());
+    expect([r.code, r.out]).toEqual([0, ['applying 0042_users', 'applied 0042_users']]);
+  });
+
+  it('exits 1 and names the store when it holds no such run or step log', async () => {
+    const app = await project();
+    const store = await filledStore();
+    const run = await runs(app, ['production', '--run', 'r-20261201-0000-ffff'], store);
+    const log = await runs(app, ['production', '--run', RUNNING.run, '--log', 'release'], store);
+    expect([run.code, run.err]).toEqual([1, ['run store fake holds no run r-20261201-0000-ffff in production']]);
+    expect([log.code, log.err]).toEqual([1, [`run store fake holds no log of step release of run ${RUNNING.run} in production`]]);
+  });
+
+  it('says that the store holds no run, and prints an empty array with --json', async () => {
+    const app = await project();
+    expect((await runs(app, [], memoryRunStore())).out).toEqual(['run store fake holds no run']);
+    expect((await runs(app, ['production', '--json'], memoryRunStore())).out).toEqual(['[]']);
+  });
+
+  it.each([
+    [['--log', 'migrate'], '--log needs --run'],
+    [['--run', RUNNING.run], '--run needs the environment'],
+    [['production', '--run', RUNNING.run, '--log', 'migrate', '--json'], '--log prints the stored log as text; it takes no --json'],
+    [['--limit', '0'], '--limit must be a whole number above 0, got 0'],
+    [['production', 'staging'], 'unexpected argument staging'],
+  ])('refuses %j as a usage error with exit 2', async (args, problem) => {
+    const r = await runs(await project(), args, await filledStore());
+    expect([r.code, r.err[0]]).toEqual([2, problem]);
+  });
+
+  it('exits 1 and names the store when the store cannot read a file', async () => {
+    // A folder where the log file belongs makes the read fail with EISDIR.
+    const dir = await tmpDir();
+    await mkdir(join(dir, 'production', 'runs.jsonl'), { recursive: true });
+    const r = await runs(await project({ default: 'local', drivers: { local: { dir } } }), ['production'], null);
+    expect([r.code, r.err.length, r.err[0]?.startsWith(`deploy.run.store: run store local: cannot read ${join(dir, 'production', 'runs.jsonl')}`)]).toEqual([1, 1, true]);
+  });
+
+  it('exits 1 and adds the store name to a store error that lacks it', async () => {
+    const dir = await tmpDir();
+    await mkdir(join(dir, 'production'), { recursive: true });
+    await writeFile(join(dir, 'production', 'runs.jsonl'), 'not json\n');
+    const r = await runs(await project({ default: 'local', drivers: { local: { dir } } }), ['production'], null);
+    expect([r.code, r.err]).toEqual([1, [`deploy.run.record-read: run store local: line 1 of ${join(dir, 'production', 'runs.jsonl')} holds no JSON run record`]]);
+  });
+
+  it('exits 1 with deploy.run.store when the configured store cannot start', async () => {
+    const r = await runs(await project({ default: 's3' }), [], null);
+    expect([r.code, r.err]).toEqual([1, ['deploy.run.store: run store s3: deploy.runStore.drivers.s3.bucket is not set. Set it in the deploy config section before the run.']]);
+  });
+
+  it('reads the store that deploy.runStore names', async () => {
+    const dir = await tmpDir();
+    const app = await project({ default: 'local', drivers: { local: { dir } } });
+    await new LocalRunStore({ dir }, { git: fakeGit(), root: dir }).write('production', RUNNING);
+    const r = await runs(app, ['--json'], null);
+    expect([r.code, (JSON.parse(r.out[0] ?? '') as RunRecord[]).map((x) => x.run)]).toEqual([0, [RUNNING.run]]);
   });
 });

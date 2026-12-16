@@ -1,8 +1,9 @@
 import { fakeClock } from '@launchwrighthq/testing';
 import { describe, expect, it } from 'vitest';
-import { type Environment, FakeStep, type LockHolder, LOCK_TIMEOUT_MS, type RunRecord, runEnvironment } from '../../../src/index.mts';
-import { gitRunStore, runRef } from '../../../src/services/git-run-store.mts';
-import { FakeRemote } from '../../support/fake-remote.mts';
+import { type Environment, FakeStep, type GitRunner, type LockHolder, LOCK_TIMEOUT_MS, type RunRecord, runEnvironment } from '../../../../src/index.mts';
+import { gitRunStore, runRecordRef, runRef } from '../../../../src/drivers/run-store/git.mts';
+import { runRunStoreContract } from '../../../../src/testing/index.mts';
+import { FakeRemote } from '../../../support/fake-remote.mts';
 
 const SHA = 'a'.repeat(40);
 const LOCK = 'refs/lw/deploy/production/lock';
@@ -30,6 +31,22 @@ const rejection = (p: Promise<unknown>): Promise<unknown> =>
 describe('runRef', () => {
   it('names the lock and log refs of an environment', () => {
     expect([runRef('staging', 'lock'), runRef('staging', 'log')]).toEqual(['refs/lw/deploy/staging/lock', 'refs/lw/deploy/staging/log']);
+  });
+});
+
+describe('runRecordRef', () => {
+  it('names the ref of one run below its environment', () => {
+    expect(runRecordRef('staging', 'r-20261215-1012-a1b2')).toBe('refs/lw/deploy/staging/runs/r-20261215-1012-a1b2');
+  });
+});
+
+describe('gitRunStore on a fake remote', () => {
+  runRunStoreContract(() => gitRunStore(new FakeRemote().clone()), {
+    unreachable: () => {
+      const remote = new FakeRemote();
+      remote.denyPush = 'fatal: unable to access the remote\n';
+      return gitRunStore(remote.clone());
+    },
   });
 });
 
@@ -90,10 +107,64 @@ describe('gitRunStore lock', () => {
     const w = world();
     w.remote.denyPush = "remote: Permission to acme/app.git denied to bot.\nfatal: unable to access 'https://x-access-token:ghs_sekret@github.com/acme/app.git/': The requested URL returned error: 403\n";
     const err = (await rejection(w.a.lock.acquire('production', HOLDER))) as Error & { code: string };
-    expect(err.code).toBe('deploy.run.origin');
+    expect(err.code).toBe('deploy.run.store');
     expect(err.message).toContain('Permission to acme/app.git denied to bot.');
     expect(err.message).toContain('https://***@github.com/acme/app.git/');
     expect(err.message).not.toContain('ghs_sekret');
+  });
+});
+
+describe('gitRunStore live records', () => {
+  it('commits each write on the tip of the run ref and keeps the step logs', async () => {
+    const w = world();
+    const live = record('r-20261127-1012-a1b2', { result: 'running' });
+    const ref = runRecordRef('production', live.run);
+    await w.a.write('production', live);
+    const first = w.remote.refs.get(ref);
+    await w.a.writeLog('production', live.run, 'release', 'line 1\n');
+    await w.a.write('production', { ...live, result: 'ok' });
+    const tip = w.remote.refs.get(ref) as string;
+    const parents = (sha: string): string[] => {
+      const o = w.remote.objects.get(sha);
+      return o?.type === 'commit' ? o.parents : [];
+    };
+    expect([parents(parents(tip)[0] as string), await w.b.stepLog('production', live.run, 'release'), (await w.b.runs('production', 1))[0]?.result]).toEqual([[first], 'line 1\n', 'ok']);
+  });
+
+  it('fails a write with deploy.run.store when the remote refuses the push', async () => {
+    const w = world();
+    w.remote.denyPush = 'remote: Permission to acme/app.git denied to bot.\n';
+    await expect(w.a.write('production', record('r-1', { result: 'running' }))).rejects.toMatchObject({ code: 'deploy.run.store', context: { store: 'git', run: 'r-1' } });
+  });
+
+  it('reads the remote tip again after a push that reached origin but reported a failure', async () => {
+    const w = world();
+    let report: string | null = null;
+    // A clone whose next push lands on origin and then exits 1, as a push whose answer is lost does.
+    const git: GitRunner = {
+      async git(argv, input) {
+        const r = await w.laptop.git(argv, input);
+        if (report === null || argv[0] !== 'push') return r;
+        const stderr = report;
+        report = null;
+        return { code: 1, stdout: '', stderr };
+      },
+    };
+    const store = gitRunStore(git);
+    const live = record('r-20261127-1012-a1b2', { result: 'running' });
+    await store.write('production', live);
+    report = 'error: RPC failed; curl 92 HTTP/2 stream 0 was not closed cleanly\n';
+    await expect(store.write('production', { ...live, heartbeatAt: '2026-11-27T10:12:30.000Z' })).rejects.toMatchObject({ code: 'deploy.run.store' });
+    await store.write('production', { ...live, result: 'ok' });
+    expect((await w.b.runs('production', 1))[0]?.result).toBe('ok');
+  });
+
+  it('deletes the old run refs in one push when it prunes', async () => {
+    const w = world();
+    for (const run of ['r-20261127-1001-aaaa', 'r-20261127-1002-aaaa', 'r-20261127-1003-aaaa']) await w.a.write('production', record(run, { result: 'running' }));
+    const pushes = w.laptop.calls.filter((c) => c.startsWith('push')).length;
+    expect(await w.a.prune('production', 1)).toEqual(['r-20261127-1002-aaaa', 'r-20261127-1001-aaaa']);
+    expect([w.laptop.calls.filter((c) => c.startsWith('push')).length - pushes, [...w.remote.refs.keys()]]).toEqual([1, [runRecordRef('production', 'r-20261127-1003-aaaa')]]);
   });
 });
 
