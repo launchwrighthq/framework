@@ -1,5 +1,5 @@
 import { LaunchwrightError, messageOf, systemClock } from '@launchwrighthq/kernel';
-import { type ApplyHooks, type ApplyResult, missingKeys, type NodeResult, type Plan, type Release, type RolloutEvent } from '../drivers/target/contract.mts';
+import { type ApplyHooks, type ApplyResult, missingKeys, type NodeResult, type OnceRequest, type OnceResult, type Plan, type Release, type RolloutEvent } from '../drivers/target/contract.mts';
 import { sameDigest } from './digest.mts';
 
 /**
@@ -38,6 +38,8 @@ export interface NodeOps {
   digestGate?(release: Release): DigestGate;
   /** Removes the unused images of a node after the rollout. */
   prune?(node: string): Promise<void>;
+  /** Runs a command once in a one-off container of a service of `release`, on `node`. A target with the `once` capability has it. */
+  runOnce?(node: string, release: Release, request: OnceRequest): Promise<OnceResult>;
 }
 
 /** The first app of a release whose digest in `found` differs from its build digest, or null. */

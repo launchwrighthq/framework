@@ -16,7 +16,7 @@ export const TARGET_SPEC_VERSION = '1';
  * - `env`: plan() compares a digest of the rendered release env with the digest the node stores, so
  *   a changed env plans a change even when the image digest and health are the same.
  */
-export const TARGET_CAPABILITIES = ['rolling', 'digest', 'rollback', 'apps', 'prepare', 'env'] as const;
+export const TARGET_CAPABILITIES = ['rolling', 'digest', 'rollback', 'apps', 'prepare', 'env', 'once'] as const;
 export type TargetCapability = (typeof TARGET_CAPABILITIES)[number];
 
 /**
@@ -123,6 +123,37 @@ export interface Release {
   extraEnv?: Record<string, Record<string, string>>;
   /** The services that the release pulls, starts and gates, by name. Absent: every service. */
   services?: readonly string[];
+  /** A command that runs once in a one-off container of the release, before the first node starts it. */
+  migrate?: ReleaseMigrate;
+}
+
+/**
+ * The migration of a release: `command` in a one-off container of `service`, built from the
+ * release's own files on one node (`node`, else the first node that the plan updates), after every
+ * node pulled the release and before the first one starts it.
+ */
+export interface ReleaseMigrate {
+  service: string;
+  command: readonly string[];
+  node?: string;
+  timeoutMs: number;
+}
+
+/** One run of a command in a one-off container of a service of a release, on one node. */
+export interface OnceRequest {
+  service: string;
+  command: readonly string[];
+  /** The container name, so a timeout can remove the container. */
+  name: string;
+  timeoutMs: number;
+  /** Gets each output line of the command. */
+  log(line: string): void;
+}
+
+/** The exit code of a one-off run, and its last output lines. */
+export interface OnceResult {
+  exit: number;
+  tail: string[];
 }
 
 /**
