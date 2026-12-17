@@ -26,7 +26,7 @@ async function rejection(p: Promise<unknown>): Promise<LaunchwrightError> {
 
 describe('HcpStateDriver', () => {
   it('seeds an empty workspace with the lineage of the state under the lock, then unlocks', async () => {
-    // A state push into an empty workspace gets a new lineage that HCP then refuses to change (2026-12-16).
+    // A state push into an empty workspace gets a new lineage that HCP then refuses to change.
     const http = replay(fixture, 'primary-seed');
     const sent: string[] = [];
     const d = new HcpStateDriver({ organization: 'acme' }, { request: (url, init) => (sent.push(`${init.method} ${new URL(url).pathname}`), http.fetch(url, init)) });

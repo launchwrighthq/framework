@@ -37,7 +37,7 @@ describe('parseState', () => {
   });
 
   it('gives one hash to two pulls that order check_results and the keys differently', () => {
-    // Terraform writes check_results from a map, so two pulls of serial 2 differed in bytes on 2026-12-16.
+    // Terraform writes check_results from a map, so two pulls of one state can differ in bytes.
     const a = { name: 'aws_instance.web', kind: 'resource', status: 'pass', objects: [{ address: 'b', status: 'pass' }, { address: 'a', status: 'pass' }] };
     const b = { name: 'var.region', kind: 'var', status: 'pass', objects: null };
     const first = encode({ version: 4, serial: 2, lineage: 'l-1', resources: [], check_results: [a, b] });
