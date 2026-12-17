@@ -21,6 +21,7 @@ sources:
   - modules/gpu/py/src/launchwright/gpu/placement/services/passes.py
   - modules/gpu/py/src/launchwright/gpu/agent/services/agent.py
   - modules/gpu/py/src/launchwright/gpu/agent/services/process.py
+  - modules/gpu/py/src/launchwright/gpu/agent/services/orphans.py
   - modules/gpu/py/src/launchwright/gpu/broker/services/app.py
   - modules/gpu/py/src/launchwright/gpu/broker/services/broker.py
   - modules/gpu/py/src/launchwright/gpu/broker/services/overlay.py
@@ -39,8 +40,8 @@ sources:
   - modules/gpu/py/src/launchwright/gpu/__init__.py
   - cli/src/commands/python.mts
 synced:
-  commit: 35e97e73f
-  hash: sha256:cb3fa29cb57fd46c017989efe7983d2b74cc114b409923776a5781b18cd8d912
+  commit: a9a640c22
+  hash: sha256:91ec4491c881d1efc37010a21d7aa4105b37f414484068a8aec435e131c45c9b
 ---
 
 # GPU Fleet
@@ -925,7 +926,15 @@ stableSeconds = 600
 ```
 
 The wait doubles from `backoffSeconds` up to `backoffMaxSeconds`. After `maxRestarts` restarts, the
-replica stays down until the agent starts again. Each beat also carries the VRAM of the host in
+replica stays down until the agent starts again.
+
+A replica can outlive its agent, for example after an OOM kill of the agent, and keep its GPU
+memory. On Linux, a replica gets SIGTERM when its agent dies. Its engine children do not get it.
+So at each start, before its first spawn, the agent ends what an earlier run of it left. Each
+replica carries `LW_GPU_AGENT` (the `stateDir` of its agent) and `LW_GPU_AGENT_RUN` (an id of the
+agent start) in its env. The agent sends SIGTERM to the process group of each process of its user
+with its own `stateDir` and another run id. After `reapGraceSeconds` (10) it sends SIGKILL, and it
+logs one line for each group. Two agents on one host need two `stateDir` folders. Each beat also carries the VRAM of the host in
 MiB, from `nvidia-smi` or else `torch.cuda.mem_get_info` in a child interpreter.
 
 Two services of one family can run with other settings. A service takes `env`, `args` and
