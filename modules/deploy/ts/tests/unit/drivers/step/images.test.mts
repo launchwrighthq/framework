@@ -52,6 +52,15 @@ describe('ImagesStep', () => {
     expect(builds(w.registry.calls.slice(calls))).toEqual([after.outputs?.images.web?.ref]);
   });
 
+  it('reports a reuse in the plan and the start and push of each build in the apply', async () => {
+    const w = world();
+    const first = w.git.commit(projectFiles());
+    await w.deploy(first);
+    const after = await w.deploy(w.git.commit({ 'apps/web/src/main.mts': 'export const page = 2;\n' }, first));
+    const images = after.outputs?.images;
+    expect([w.step.title, after.ctx.milestones]).toEqual(['Building images', [`api: reused ${images?.api?.digest}`, 'web: build started', `web: pushed ${images?.web?.digest}`]]);
+  });
+
   it('rebuilds each app that depends on a changed workspace package and no other app', async () => {
     const w = world();
     const first = w.git.commit(projectFiles());

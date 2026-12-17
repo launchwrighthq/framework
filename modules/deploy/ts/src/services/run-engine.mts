@@ -5,7 +5,9 @@ import type { DeployStep, EarlierStep, RollbackTo, RunContext, StepOutputs, Step
 import type { Environment, StepEntry } from './environments.mts';
 import { LiveRun, type LiveSettings } from './live-run.mts';
 import { type GrowingMasker, type Masker, growingMasker, maskDeep } from './mask.mts';
-import { LOCK_TIMEOUT_MS, rollbackRun, type RunCi, type RunRecord, type RunStore, type StepRecord } from './run-record.mts';
+import { MILESTONE_PREFIX, milestoneLines, progressText, recordedMilestone } from './progress.mts';
+import { LOCK_TIMEOUT_MS, rollbackRun, type RunCi, type RunRecord, type RunStore, type StepProgress, type StepRecord } from './run-record.mts';
+import { endSummary, stepLine, type StepTexts, stepTexts } from './step-lines.mts';
 
 /** The step kinds of a rollback run. */
 const ROLLBACK_KINDS = new Set(['release', 'verify']);
@@ -82,15 +84,6 @@ export function missingRunKeys(steps: readonly DeployStep[], targetKeys: readonl
   return [...required].filter((k) => (values[k] ?? '') === '').sort();
 }
 
-function seconds(ms: number): string {
-  return `${(ms / 1000).toFixed(1)}s`;
-}
-
-/** One step line: name, state, duration and the summary. */
-export function stepLine(name: string, state: StepState, ms: number | null, summary?: string): string {
-  return [name.padEnd(12), state.padEnd(9), (ms === null ? '' : seconds(ms)).padStart(7), ...(summary ? [summary] : [])].join(' ').trimEnd();
-}
-
 interface Prepared {
   entries: StepEntry[];
   steps: DeployStep[];
@@ -135,14 +128,16 @@ export async function runEnvironment(input: RunInput): Promise<RunOutcome> {
   const mask = growingMasker(operatorValues);
   const prepared = await prepare(input, mask);
   const apply = input.apply || prepared.rollback !== undefined;
-  const record = newRecord(input, prepared, apply);
+  const record = newRecord(input, prepared, apply, mask);
   const store = apply ? lockStore(input) : undefined;
   if (store) await takeLock(input, store, record);
   const live = store ? new LiveRun({ store, record, mask, clock: input.clock, ...input.live, err: input.err }) : undefined;
   live?.start();
   let ended = false;
+  // A GitHub Actions log folds each step between its start and end lines.
+  const groups = input.keys.values.GITHUB_ACTIONS === 'true';
   try {
-    await runSteps(input, prepared, { apply, record, mask, ...(live ? { live } : {}) });
+    await runSteps(input, prepared, { apply, record, mask, groups, ...(live ? { live } : {}) });
     ended = true;
   } finally {
     endRecord(record, input.clock, ended);
@@ -151,8 +146,8 @@ export async function runEnvironment(input: RunInput): Promise<RunOutcome> {
   return { code: record.result === 'ok' ? 0 : 1, record: maskDeep(record, mask) };
 }
 
-/** The record at the start: result `running` and every selected step `queued`. */
-function newRecord(input: RunInput, prepared: Prepared, apply: boolean): RunRecord {
+/** The record at the start: result `running` and every selected step `queued`, with its title. */
+function newRecord(input: RunInput, prepared: Prepared, apply: boolean, mask: Masker): RunRecord {
   return {
     run: input.runId,
     environment: input.environment.name,
@@ -162,7 +157,7 @@ function newRecord(input: RunInput, prepared: Prepared, apply: boolean): RunReco
     apply,
     startedAt: input.clock.date().toISOString(),
     ...(input.ciRun ? { ci: input.ciRun } : {}),
-    steps: prepared.entries.map((e) => ({ name: e.name, kind: e.kind, state: 'queued' as const, ms: 0 })),
+    steps: prepared.entries.map((e, i) => ({ name: e.name, kind: e.kind, state: 'queued' as const, ms: 0, title: stepTexts(e, prepared.steps[i] as DeployStep, mask).title })),
     releases: {},
     ...(input.allowUnpushed ? { allowUnpushed: true as const } : {}),
     ...(prepared.rollback ? { rollback: prepared.rollback.run } : {}),
@@ -213,7 +208,64 @@ interface Running {
   apply: boolean;
   record: RunRecord;
   mask: GrowingMasker;
+  /** True in a GitHub Actions job: each step prints between `::group::` and `::endgroup::`. */
+  groups: boolean;
   live?: LiveRun;
+}
+
+/** What a step reported while it ran: its latest milestone. */
+interface Reported {
+  latest?: StepProgress;
+}
+
+/** Prints a line of a step and keeps it in the step log. */
+function stepPrint(input: RunInput, run: Running, step: string, line: string): void {
+  input.out(line);
+  run.live?.log(step, line);
+}
+
+/** The run context of one step. Its milestones go to the screen, the step log and `reported`. */
+function runContext(input: RunInput, prepared: Prepared, run: Running, entry: StepEntry, earlier: readonly EarlierStep[], reported: Reported): RunContext {
+  const { apply, mask, live } = run;
+  const progress = (text: string): void => {
+    for (const line of milestoneLines(mask(text))) {
+      stepPrint(input, run, entry.name, `${MILESTONE_PREFIX}${line}`);
+      reported.latest = { text: recordedMilestone(line), at: input.clock.date().toISOString() };
+      live?.progress(entry.name, reported.latest);
+    }
+  };
+  return {
+    environment: input.environment.name,
+    commit: input.commit,
+    apply,
+    ci: input.ci,
+    root: input.root,
+    env: input.keys.values,
+    targets: stepScope(input.environment, entry, prepared.rollback !== undefined),
+    earlier: [...earlier],
+    ...(prepared.rollback ? { rollback: prepared.rollback } : {}),
+    run: input.runId,
+    ...(input.allowEmptyState === true ? { allowEmptyState: true } : {}),
+    log: (line) => {
+      const text = progressText(line);
+      if (text !== undefined) {
+        progress(text);
+        return;
+      }
+      const masked = mask(line);
+      input.out(`  ${masked}`);
+      // One more space keeps an output line that looks like a milestone out of the milestone reader.
+      live?.log(entry.name, masked.startsWith(MILESTONE_PREFIX) ? ` ${masked}` : masked);
+    },
+    progress,
+    addSecrets: (values) => mask.add(values),
+  };
+}
+
+/** Opens the group of a step in a GitHub Actions job, then prints its start line. */
+function printStart(input: RunInput, run: Running, entry: StepEntry, texts: StepTexts): void {
+  if (run.groups) input.out(`::group::${entry.name}: ${texts.title}`);
+  stepPrint(input, run, entry.name, stepLine(entry.name, 'started', null, texts.start));
 }
 
 async function runSteps(input: RunInput, prepared: Prepared, run: Running): Promise<void> {
@@ -242,38 +294,33 @@ async function stepsInOrder(input: RunInput, prepared: Prepared, run: Running, s
   const earlier: EarlierStep[] = [];
   let failed = false;
   for (const [i, entry] of prepared.entries.entries()) {
+    const step = prepared.steps[i] as DeployStep;
+    const texts = stepTexts(entry, step, mask);
     if (failed) {
-      record.steps[i] = { name: entry.name, kind: entry.kind, state: 'skipped', ms: 0 };
+      record.steps[i] = { name: entry.name, kind: entry.kind, state: 'skipped', ms: 0, title: texts.title };
       input.out(stepLine(entry.name, 'skipped', null));
       continue;
     }
-    const ctx: RunContext = {
-      environment: input.environment.name,
-      commit: input.commit,
-      apply,
-      ci: input.ci,
-      root: input.root,
-      env: input.keys.values,
-      targets: stepScope(input.environment, entry, prepared.rollback !== undefined),
-      earlier: [...earlier],
-      ...(prepared.rollback ? { rollback: prepared.rollback } : {}),
-      run: input.runId,
-      ...(input.allowEmptyState === true ? { allowEmptyState: true } : {}),
-      log: (line) => {
-        const masked = mask(line);
-        input.out(`  ${masked}`);
-        live?.log(entry.name, masked);
-      },
-      addSecrets: (values) => mask.add(values),
-    };
-    const step = prepared.steps[i] as DeployStep;
+    const reported: Reported = {};
+    const ctx = runContext(input, prepared, run, entry, earlier, reported);
     started.push({ name: entry.name, step, ctx });
-    record.steps[i] = { name: entry.name, kind: entry.kind, state: 'running', ms: 0 };
+    record.steps[i] = { name: entry.name, kind: entry.kind, state: 'running', ms: 0, title: texts.title };
     live?.stepStarted(entry.name);
+    printStart(input, run, entry, texts);
     const t0 = input.clock.now();
     const done = waitsForInfra(await runStep(step, ctx, apply), apply, earlier);
     const ms = input.clock.now() - t0;
-    const entryRecord: StepRecord = { ...done.record, name: entry.name, kind: entry.kind, state: done.state, ms, ...(done.summary ? { summary: mask(done.summary) } : {}) };
+    const entryRecord: StepRecord = {
+      ...done.record,
+      name: entry.name,
+      kind: entry.kind,
+      state: done.state,
+      ms,
+      title: texts.title,
+      ...(done.summary ? { summary: mask(done.summary) } : {}),
+      ...(reported.latest ? { progress: reported.latest } : {}),
+      ...(done.state === 'changed' && texts.done !== undefined ? { done: texts.done } : {}),
+    };
     if (done.error !== undefined) {
       failed = true;
       record.result = 'failed';
@@ -281,6 +328,8 @@ async function stepsInOrder(input: RunInput, prepared: Prepared, run: Running, s
     }
     record.steps[i] = entryRecord;
     Object.assign(record.releases, done.releases ?? {});
+    const endLine = mask(stepLine(entry.name, done.state, ms, endSummary(texts, done.state, entryRecord.summary, entryRecord.error)));
+    live?.log(entry.name, endLine);
     live?.stepEnded();
     earlier.push({
       name: entry.name,
@@ -290,7 +339,8 @@ async function stepsInOrder(input: RunInput, prepared: Prepared, run: Running, s
       ...(done.pending ? { pending: done.pending } : {}),
       ...(done.secretOutputs ? { secretOutputs: done.secretOutputs } : {}),
     });
-    input.out(stepLine(entry.name, done.state, ms, entryRecord.summary));
+    if (run.groups) input.out('::endgroup::');
+    input.out(endLine);
     if (done.error !== undefined) input.err(`step ${entry.name} failed: ${entryRecord.error}`);
   }
 }

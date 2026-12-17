@@ -3,7 +3,7 @@ import type { Clock } from '@launchwrighthq/kernel';
 import { RUN_FLUSH_MS, RUN_HEARTBEAT_MS } from '../drivers/run-store/contract.mts';
 import { LiveWriteQueue } from './live-queue.mts';
 import { type Masker, maskDeep } from './mask.mts';
-import type { RunRecord, RunStore } from './run-record.mts';
+import type { RunRecord, RunStore, StepProgress } from './run-record.mts';
 import { StepLogBuffer } from './step-log.mts';
 
 /** The intervals of the live writes and the runs that a store keeps (config `deploy.runStore`). */
@@ -28,6 +28,8 @@ interface RunningStep {
   name: string;
   log: StepLogBuffer;
   flush: AbortController;
+  /** The latest milestone that the record does not hold yet. */
+  progress?: StepProgress;
 }
 
 /** Calls `tick` every `ms` until `signal` aborts. */
@@ -45,7 +47,8 @@ async function every(clock: Clock, ms: number, signal: AbortSignal, tick: () => 
 
 /**
  * Writes the record of a run at its start, at each step event, on each heartbeat and at its end,
- * and the log of each step on each flush and at the step end. No call waits for the store.
+ * and the log of each step on each flush and at the step end. A milestone reaches the record at
+ * the next flush or step end, so it makes no write of its own. No call waits for the store.
  */
 export class LiveRun {
   private readonly queue: LiveWriteQueue;
@@ -65,11 +68,11 @@ export class LiveRun {
 
   /** Writes the record with the step running, and starts the log flush of the step. */
   stepStarted(name: string): void {
-    this.endStep();
+    this.closeStep();
     const step: RunningStep = { name, log: new StepLogBuffer(), flush: new AbortController() };
     this.step = step;
     this.write();
-    this.loops.push(every(this.o.clock, this.o.flushMs ?? RUN_FLUSH_MS, step.flush.signal, () => this.flushLog(step)));
+    this.loops.push(every(this.o.clock, this.o.flushMs ?? RUN_FLUSH_MS, step.flush.signal, () => this.flush(step)));
   }
 
   /** Keeps one masked line of `step` while it runs. A line after its end stays on the screen only. */
@@ -77,27 +80,61 @@ export class LiveRun {
     if (this.step?.name === step) this.step.log.add(line);
   }
 
-  /** Stores the new lines of the running step and writes the record with its final entry. */
+  /** Keeps the latest milestone of `step` while it runs, for the record at the next flush. */
+  progress(step: string, milestone: StepProgress): void {
+    if (this.step?.name === step) this.step.progress = milestone;
+  }
+
+  /**
+   * Writes the record with the final entry of the running step, then stores its new log lines.
+   * The record goes first: a reader needs the end of the step more than its last log lines, and a
+   * write that queues behind the log write can give way to the next record write.
+   */
   stepEnded(): void {
-    this.endStep();
+    const step = this.endStep();
     this.write();
+    if (step !== undefined) this.flushLog(step);
   }
 
   /** Stops the timers, writes the record and waits until every write ran. */
   async finish(): Promise<void> {
-    this.endStep();
+    this.closeStep();
     this.stop.abort();
     await Promise.all(this.loops);
     this.write();
     await this.queue.drain();
   }
 
-  private endStep(): void {
+  /** Stops the flush of the running step and puts its milestone in the record. The caller writes the record. */
+  private endStep(): RunningStep | undefined {
     const step = this.step;
-    if (step === undefined) return;
+    if (step === undefined) return undefined;
     this.step = undefined;
     step.flush.abort();
+    this.takeProgress(step);
+    return step;
+  }
+
+  /** Ends the running step and stores its new log lines. */
+  private closeStep(): void {
+    const step = this.endStep();
+    if (step !== undefined) this.flushLog(step);
+  }
+
+  /** Stores the new log lines of `step`, and writes the record when a new milestone came. */
+  private flush(step: RunningStep): void {
     this.flushLog(step);
+    if (this.takeProgress(step)) this.write();
+  }
+
+  /** Puts the pending milestone of `step` in its record entry. True when there was one. */
+  private takeProgress(step: RunningStep): boolean {
+    const milestone = step.progress;
+    if (milestone === undefined) return false;
+    delete step.progress;
+    const entry = this.o.record.steps.find((s) => s.name === step.name);
+    if (entry !== undefined) entry.progress = milestone;
+    return true;
   }
 
   /** Queues the record, with `heartbeatAt` now. */

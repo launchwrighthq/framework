@@ -82,6 +82,22 @@ describe('HostScriptStep', () => {
     expect(ctx.lines).toContain('web/h2: ran ./setup.sh');
   });
 
+  it('reports the run of each script live, then the lw-progress lines and the end of each node', async () => {
+    const { ssh, step, ctx } = await world({ ...SETTINGS, scripts: [{ path: 'host/setup.sh' }, { path: 'host/bootstrap.sh' }] });
+    ssh.host('h1').prints.set('setup.sh', 'lw-progress Seeded 4 of 8 rows\n');
+    await step.apply(await step.plan(ctx), ctx);
+    const node = (n: string, ...lines: string[]) => [`${n}: run host/setup.sh`, `${n}: run host/bootstrap.sh`, ...lines, `${n}: scripts done`];
+    const h1 = node('control/h1', 'control/h1: Seeded 4 of 8 rows');
+    expect([step.title, ctx.milestones, ctx.lines.filter((l) => l.includes('lw-progress'))]).toEqual(['Running host scripts', [...h1, ...node('web/h2'), ...node('web/h3')], []]);
+  });
+
+  it('stops the milestones of a node at the script that fails', async () => {
+    const { ssh, step, ctx } = await world();
+    ssh.host('h1').failScript = 'setup.sh';
+    await expect(step.apply(await step.plan(ctx), ctx)).rejects.toMatchObject({ code: 'deploy.step.host-script' });
+    expect(ctx.milestones).toEqual(['control/h1: run sudo host/setup.sh']);
+  });
+
   it('plans unchanged after the apply in the same run', async () => {
     const { step, ctx } = await world();
     await step.apply(await step.plan(ctx), ctx);

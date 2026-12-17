@@ -58,6 +58,7 @@ interface RootPlan {
  * `lw_state_override.tf.json`, and the plan and the apply copy each state version to the mirrors.
  */
 export class InfraStep extends BaseDriver implements DeployStep {
+  readonly title = 'Infrastructure';
   private readonly cfg: z.infer<typeof infraStepConfig>;
   private readonly runner: (env: Readonly<Record<string, string>>) => TerraformRunner;
   private readonly stateOpts: InfraStepOptions['state'];
@@ -95,10 +96,11 @@ export class InfraStep extends BaseDriver implements DeployStep {
       const name = basename(root);
       const dir = resolve(ctx.root, root);
       const ref = opened === undefined ? undefined : { project: opened.project, environment: ctx.environment, root: name };
+      ctx.progress(`${name}: planning`);
       await this.initRoot(tf, dir, root, ref);
       const planFile = join(this.tmp, `${name}.tfplan`);
       const p = await tf.plan(dir, {}, planFile);
-      ctx.log(`${name}: ${p.summary}`);
+      ctx.progress(`${name}: ${p.summary}`);
       summaries[name] = p.summary;
       this.plans.set(name, { name, dir, planFile, changes: p.changes, ...(ref ? { ref } : {}) });
       if (!p.changes) Object.assign(outputs, outputKeys(name, await tf.output(dir)));
@@ -119,8 +121,9 @@ export class InfraStep extends BaseDriver implements DeployStep {
     for (const p of this.plans.values()) {
       if (this.state !== undefined && p.ref !== undefined) await this.state.ensureInit(tf, p.dir, p.ref);
       if (p.changes) {
+        ctx.progress(`${p.name}: applying`);
         await tf.apply(p.dir, p.planFile);
-        ctx.log(`${p.name}: applied`);
+        ctx.progress(`${p.name}: applied`);
         if (this.state !== undefined && p.ref !== undefined) {
           await this.state.ensureInit(tf, p.dir, p.ref);
           await this.state.afterApply(tf, p.dir, p.ref);

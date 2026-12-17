@@ -131,6 +131,7 @@ interface NodeWrite {
  * the plan and the result name keys and never a value.
  */
 export class HostEnvStep extends BaseDriver implements DeployStep {
+  readonly title = 'Writing host env files';
   private readonly cfg: z.infer<typeof hostEnvStepConfig>;
   private readonly targets: HostEnvService;
 
@@ -220,7 +221,7 @@ export class HostEnvStep extends BaseDriver implements DeployStep {
     const writes = await this.writes(ctx, await this.files(ctx));
     for (const { file, node } of writes) {
       await file.driver.writeNodeFile(node, { path: this.cfg.path, content: file.content, mode: NODE_FILE_MODE, ...(this.cfg.owner !== undefined ? { owner: this.cfg.owner } : {}) });
-      ctx.log(`${file.target}/${node}: wrote ${this.cfg.path} with ${file.keys.length} keys`);
+      ctx.progress(`${file.target}/${node}: wrote ${this.cfg.path} with ${file.keys.length} keys`);
     }
     if (writes.length === 0) return { state: 'unchanged', summary: `${this.cfg.path} unchanged` };
     return { state: 'changed', summary: `wrote ${this.cfg.path} on ${writes.map((w) => `${w.file.target}/${w.node}`).join(', ')}`, record: this.record(writes) };

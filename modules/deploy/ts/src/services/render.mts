@@ -23,6 +23,15 @@ export function renderEvent(e: RolloutEvent): string {
   return `  ${e.ok ? 'ok  ' : 'FAIL'} ${(e.node ?? '*').padEnd(24)} ${e.step}${e.detail ? `: ${e.detail}` : ''}`;
 }
 
+/**
+ * The milestone of a rollout event in a deploy run: `<target>/<node>: <step> ok`, or
+ * `<step> failed: <detail>`. An event of the whole target names the target only.
+ */
+export function eventMilestone(target: string, e: RolloutEvent): string {
+  const where = e.node === null ? target : `${target}/${e.node}`;
+  return `${where}: ${e.step} ${e.ok ? 'ok' : `failed${e.detail ? `: ${e.detail}` : ''}`}`;
+}
+
 /** The text of an apply or rollback result. */
 export function renderResult(r: ApplyResult): string[] {
   const lines = [`${r.status === 'applied' ? 'applied' : 'STOPPED'} release ${r.release} on ${r.target}${r.code ? ` (${r.code})` : ''}`];

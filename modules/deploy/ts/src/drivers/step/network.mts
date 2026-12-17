@@ -26,6 +26,7 @@ export interface NetworkStepOptions {
  * file of mode 0600, never argv. A CI run that joined leaves the tailnet when the run ends.
  */
 export class TailscaleStep extends BaseDriver implements DeployStep {
+  readonly title = 'Network';
   private readonly cfg: z.infer<typeof networkStepConfig>;
   private readonly run: ProcessRunner;
   /** True after this step joined the tailnet in this run. */

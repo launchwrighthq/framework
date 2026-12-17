@@ -132,6 +132,7 @@ function parseResult(run: string, stdout: string): z.infer<typeof computeResult>
  * take the `{node.*}` values of each node. The log names keys and paths, never a value.
  */
 export class ComputeStep extends BaseDriver implements DeployStep {
+  readonly title = 'Writing computed files';
   private readonly cfg: z.infer<typeof computeStepConfig>;
   private readonly targets: ComputeTargetService;
   private readonly spawn: ProcessRunner;
@@ -250,7 +251,7 @@ export class ComputeStep extends BaseDriver implements DeployStep {
     const written: string[] = [];
     for (const w of got.writes.filter((x) => x.change)) {
       await w.writer.writeNodeFile(w.node, w.file);
-      ctx.log(`${w.target}/${w.node}: wrote ${w.file.path}`);
+      ctx.progress(`${w.target}/${w.node}: wrote ${w.file.path}`);
       written.push(`${w.target}/${w.node}:${w.file.path}`);
     }
     this.computed = undefined;

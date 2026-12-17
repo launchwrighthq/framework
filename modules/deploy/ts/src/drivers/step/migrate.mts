@@ -5,6 +5,9 @@ import { type DeployStep, outputsOf, type RunContext, STEP_SPEC_VERSION, type St
 /** The exit code of `lw db pending` when the database holds a migration that the checkout lacks. */
 export const DB_UNKNOWN_EXIT = 3;
 
+/** The lines that `lw db migrate` prints around each migration: `applying <name>` and `applied <name> in <s>s`. */
+const MIGRATION_LINE = /^(applying \S+|applied \S+ in \d+(?:\.\d+)?s)$/;
+
 export const migrateStepConfig = z.strictObject({
   /** The `lw` command and its leading arguments. */
   lw: z.array(z.string().min(1)).min(1).default(['npx', '--no-install', 'lw']),
@@ -25,6 +28,7 @@ export interface MigrateStepOptions {
  * have no compose stack runs nothing.
  */
 export class MigrateStep extends BaseDriver implements DeployStep {
+  readonly title = 'Database migration';
   private readonly cfg: z.infer<typeof migrateStepConfig>;
   private readonly spawn: ProcessRunner;
   private readonly stack: MigrateStepOptions['stack'];
@@ -62,26 +66,35 @@ export class MigrateStep extends BaseDriver implements DeployStep {
     return { ...ctx.env, DATABASE_URL: value };
   }
 
+  /** Runs `lw <args>`. An `applying` or `applied` line of a migration is a milestone, any other line a log line. */
   private lw(ctx: RunContext, args: string[]): Promise<ProcessResult> {
     const [command, ...lead] = this.cfg.lw as [string, ...string[]];
-    return this.spawn({ command, args: [...lead, ...args], cwd: ctx.root, env: this.env(ctx) }, (line) => ctx.log(line));
+    const line = (text: string): void => (MIGRATION_LINE.test(text.trimEnd()) ? ctx.progress(text.trimEnd()) : ctx.log(text));
+    return this.spawn({ command, args: [...lead, ...args], cwd: ctx.root, env: this.env(ctx) }, line);
   }
 
   async plan(ctx: RunContext): Promise<StepPlan> {
     if (await this.noStack(ctx)) return { state: 'unchanged', summary: 'no target runs a compose stack' };
+    ctx.progress('checking pending migrations');
     const r = await this.lw(ctx, ['db', 'pending']);
-    if (r.code === 0) return { state: 'unchanged', summary: 'no pending migrations' };
+    if (r.code === 0) {
+      ctx.progress('no pending migrations');
+      return { state: 'unchanged', summary: 'no pending migrations' };
+    }
     if (r.code === DB_UNKNOWN_EXIT) {
       throw new LaunchwrightError('deploy.step.migrate.unknown', `the database holds a migration that commit ${ctx.commit.slice(0, 12)} lacks: ${failureLine(r)}`, { context: { commit: ctx.commit } });
     }
     if (r.code !== 1) throw new LaunchwrightError('deploy.step.migrate.pending', `lw db pending failed (exit ${r.code}): ${failureLine(r)}`, { context: { code: r.code } });
     const pending = r.stdout.split('\n').map((l) => l.trim()).filter((l) => l !== '');
-    return { state: 'planned', summary: `${pending.length} pending: ${pending.join(', ')}`, record: { pending } };
+    const summary = `${pending.length} pending: ${pending.join(', ')}`;
+    ctx.progress(summary);
+    return { state: 'planned', summary, record: { pending } };
   }
 
   async apply(_plan: StepPlan, ctx: RunContext): Promise<StepResult> {
     const r = await this.lw(ctx, ['db', 'migrate']);
     if (r.code !== 0) throw new LaunchwrightError('deploy.step.migrate.apply', `lw db migrate failed (exit ${r.code}): ${failureLine(r)}`, { context: { code: r.code } });
-    return { state: 'changed', summary: r.stdout.trim().split('\n').at(-1) ?? 'migrated' };
+    const applied = r.stdout.split('\n').filter((l) => l.startsWith('applied ') && MIGRATION_LINE.test(l.trimEnd())).length;
+    return { state: 'changed', summary: applied > 0 ? `${applied} applied` : (r.stdout.trim().split('\n').at(-1) ?? 'migrated') };
   }
 }

@@ -1,6 +1,7 @@
 import { BaseDriver, LaunchwrightError, messageOf, z } from '@launchwrighthq/kernel';
 import type { ReleaseInput } from '../../services/deployer.mts';
-import type { ApplyResult, MirrorBehind, NodeStatus, Plan } from '../target/contract.mts';
+import { eventMilestone } from '../../services/render.mts';
+import type { ApplyHooks, ApplyResult, MirrorBehind, NodeStatus, Plan, RolloutEvent } from '../target/contract.mts';
 import { type DeployStep, outputsOf, type RecordedRelease, type RunContext, STEP_SPEC_VERSION, type StepPlan, type StepResult, type TargetScope } from './contract.mts';
 
 /** The image of one app that the `images` step gives. */
@@ -22,9 +23,9 @@ export interface ReleaseService {
   /** False for a target with no compose stack, which the step skips. Absent: every target runs one. */
   hasStack?(name: string, scope?: TargetScope): Promise<boolean>;
   plan(name: string, input: ReleaseInput, scope?: TargetScope): Promise<{ plan: Plan }>;
-  apply(name: string, input: ReleaseInput, scope?: TargetScope): Promise<{ result: ApplyResult }>;
+  apply(name: string, input: ReleaseInput, scope?: TargetScope & ApplyHooks): Promise<{ result: ApplyResult }>;
   status(name: string, scope?: TargetScope): Promise<{ nodes: NodeStatus[] }>;
-  rollback(name: string, to: string, scope?: TargetScope): Promise<{ result: ApplyResult }>;
+  rollback(name: string, to: string, scope?: TargetScope & ApplyHooks): Promise<{ result: ApplyResult }>;
   /** The app services and the extra services of a compose target. The step reads it when it sets `services`. */
   services?(name: string): Promise<{ services: Readonly<Record<string, unknown>>; extras: Readonly<Record<string, unknown>> }>;
   /** The compute outputs that the computed release keys wait for in a plan run. Absent: none. */
@@ -64,6 +65,7 @@ interface TargetPlan {
  * `services`, a release starts those services of each target only. A rollback returns the whole target.
  */
 export class ReleaseStep extends BaseDriver implements DeployStep {
+  readonly title = 'Releasing';
   private readonly deploy: ReleaseService;
   private readonly services: string[] | undefined;
   private planned: TargetPlan[] = [];
@@ -183,7 +185,10 @@ export class ReleaseStep extends BaseDriver implements DeployStep {
     const behind: Array<MirrorBehind & { target: string }> = [];
     for (const t of this.planned) {
       if (t.change) {
-        const { result } = t.input ? await this.deploy.apply(t.name, t.input, planScope(ctx)) : await this.deploy.rollback(t.name, t.id, { earlier: ctx.earlier, env: ctx.env });
+        const onEvent = (e: RolloutEvent): void => ctx.progress(eventMilestone(t.name, e));
+        const { result } = t.input
+          ? await this.deploy.apply(t.name, t.input, { ...planScope(ctx), onEvent })
+          : await this.deploy.rollback(t.name, t.id, { earlier: ctx.earlier, env: ctx.env, onEvent });
         for (const n of result.nodes) ctx.log(`${t.name}: ${n.node} ${n.outcome}${n.detail ? ` (${n.detail})` : ''}`);
         behind.push(...(result.mirrorsBehind ?? []).map((m) => ({ target: t.name, ...m })));
         if (result.status === 'stopped') {

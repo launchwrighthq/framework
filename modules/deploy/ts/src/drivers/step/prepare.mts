@@ -48,7 +48,7 @@ export function deployPrepareService(deploy: Pick<DeployService, 'target' | 'run
 async function checkNodes(target: string, found: { checker: NodeChecker; nodes: string[] }, ctx: RunContext): Promise<void> {
   for (const node of found.nodes) {
     await found.checker.checkNode(node);
-    ctx.log(`${target}/${node}: SSH and sudo ready, no compose stack`);
+    ctx.progress(`${target}/${node}: SSH and sudo ready, no compose stack`);
   }
 }
 
@@ -68,6 +68,7 @@ interface NodeWork {
  * With `install` false, it leaves Docker to the node and only logs in.
  */
 export class PrepareStep extends BaseDriver implements DeployStep {
+  readonly title = 'Preparing nodes';
   private readonly cfg: z.infer<typeof prepareStepConfig>;
   private readonly targets: PrepareService;
   private work: NodeWork[] = [];
@@ -126,7 +127,9 @@ export class PrepareStep extends BaseDriver implements DeployStep {
         await w.driver.registryLogin(w.node, this.loginOf(ctx), false);
         ctx.log(`${w.target}/${w.node}: logged in to ${this.cfg.registry}`);
       }
-      if (w.install || w.login) done.push(`${w.target}/${w.node}`);
+      if (!w.install && !w.login) continue;
+      ctx.progress(`${w.target}/${w.node}: ready`);
+      done.push(`${w.target}/${w.node}`);
     }
     return { state: 'changed', summary: `prepared ${done.join(', ')}` };
   }

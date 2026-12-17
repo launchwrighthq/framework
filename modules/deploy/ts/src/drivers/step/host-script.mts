@@ -3,6 +3,7 @@ import { basename, join, relative } from 'node:path';
 import { BaseDriver, LaunchwrightError, z } from '@launchwrighthq/kernel';
 import type { DeployService } from '../../services/deployer.mts';
 import { type GrowingMasker, growingMasker, MASK } from '../../services/mask.mts';
+import { progressText } from '../../services/progress.mts';
 import { fillStepValues, type NodeScope, type StepValuesScope } from '../../services/step-values.mts';
 import type { RunNode } from '../../services/targets.mts';
 import type { DeployTarget, NodeFileWriter } from '../target/contract.mts';
@@ -93,6 +94,8 @@ export interface HostScriptRequest {
    * filled value that holds `{dir}` or `{}` stays as it is.
    */
   env: Record<string, ScriptEnvPart[]>;
+  /** Called with the index of a script in `runs` when it starts (`run`) and when it exits 0 (`done`). */
+  onScript?: (index: number, state: 'run' | 'done') => void;
 }
 
 /** One part of a script variable: final text, or a target placeholder that the target driver fills on the node. */
@@ -198,6 +201,7 @@ function outputLine(line: string): { name: string; value: string } | null {
  * with `deploy.step.host-script`, and the scripts after it do not run on that node.
  */
 export class HostScriptStep extends BaseDriver implements DeployStep {
+  readonly title = 'Running host scripts';
   private readonly cfg: z.infer<typeof hostScriptStepConfig>;
   private readonly targets: HostScriptService;
   /** The outputs of the apply in this run, set after the scripts ran: a later plan says `unchanged` and gives them again. */
@@ -349,15 +353,22 @@ export class HostScriptStep extends BaseDriver implements DeployStep {
     const given: StepOutputs = {};
     const shown: StepOutputs = {};
     const mask = growingMasker([]);
+    const names = this.names();
     for (const t of await this.reach(ctx)) {
       if (t.driver === null) continue;
       for (const node of t.nodes) {
         const where = `${t.target}/${node.name}`;
-        const lines = await t.driver.runHostScripts(node.name, this.nodeRequest(ctx, base, node));
+        // The output of a node arrives when its last script ends, so its `lw-progress` lines and the
+        // end milestone follow the live `run` milestones.
+        const onScript = (i: number, state: 'run' | 'done'): void => {
+          if (state === 'run') ctx.progress(`${where}: run ${names[i] ?? `script ${i + 1}`}`);
+        };
+        const lines = await t.driver.runHostScripts(node.name, { ...this.nodeRequest(ctx, base, node), onScript });
         for (const [name, value] of this.nodeOutputs(ctx, where, lines, mask)) {
           addOutput(given, node.name, name, value);
           addOutput(shown, node.name, name, this.cfg.secretOutputs.includes(name) ? MASK : value);
         }
+        ctx.progress(`${where}: scripts done`);
         done.push(where);
         nodes.push(node.name);
       }
@@ -369,7 +380,8 @@ export class HostScriptStep extends BaseDriver implements DeployStep {
 
   /**
    * Logs the output lines of one node and returns the values of its `lw-output` lines that
-   * `outputs` lists; the last line of a name wins. Each secret value goes to `mask` and to the run
+   * `outputs` lists; the last line of a name wins. A line `lw-progress <text>` becomes the
+   * milestone `<target>/<node>: <text>` and does not print as it is. Each secret value goes to `mask` and to the run
    * (`ctx.addSecrets`) before the lines print, so the lines of this node, of each later node and of
    * each later step print it masked. Throws `deploy.step.host-script.output` when a listed name has
    * no line.
@@ -385,6 +397,11 @@ export class HostScriptStep extends BaseDriver implements DeployStep {
     mask.add(secrets);
     if (secrets.length > 0) ctx.addSecrets?.(secrets);
     for (const line of lines) {
+      const progress = progressText(line);
+      if (progress !== undefined) {
+        ctx.progress(`${where}: ${mask(progress)}`);
+        continue;
+      }
       const out = outputLine(line);
       ctx.log(`${where}: ${out !== null && secret(out.name) ? `lw-output ${out.name}=${MASK}` : mask(line)}`);
     }

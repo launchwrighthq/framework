@@ -92,6 +92,12 @@ describe('PrepareStep', () => {
     expect((await w.step.plan(rotated)).summary).toBe('prepare web/h2, web/h3, control/h1');
   });
 
+  it('reports each prepared node as ready, in the environment order', async () => {
+    const w = await world();
+    await w.step.apply(await w.step.plan(w.ctx), w.ctx);
+    expect([w.step.title, w.ctx.milestones]).toEqual(['Preparing nodes', ['web/h2: ready', 'web/h3: ready', 'control/h1: ready']]);
+  });
+
   it('fails with deploy.node.login when the registry refuses the token', async () => {
     const w = await world();
     w.ssh.host('h2').registryPassword = 'another-token';
