@@ -9,6 +9,8 @@ import { copyStatus, parseState, stateText } from './state-file.mts';
 export const DEFAULT_MIRROR_KEEP = 50;
 
 const SUFFIX = '.tfstate.sealed';
+/** The `hash` metadata of a copy whose `sha256` is the sha256 of the canonical state. */
+const CANONICAL = 'canonical-1';
 const NAME = /^(\d{10})-([0-9a-f]{16})\.tfstate\.sealed$/;
 
 export interface ObjectMirrorOptions {
@@ -78,7 +80,7 @@ export class ObjectStateMirror implements StateMirror {
     );
     if (status === 'present') return 'present';
     const key = mirrorObjectKey(this.opts.prefix, ref.root, facts.serial, facts.sha256);
-    const metadata = { lineage: facts.lineage, serial: String(facts.serial), sha256: facts.sha256, run: meta.run };
+    const metadata = { lineage: facts.lineage, serial: String(facts.serial), sha256: facts.sha256, hash: CANONICAL, run: meta.run };
     await this.opts.storage.put(key, this.opts.box.seal(stateText(state), aad(ref.root, facts.serial)), {
       contentType: 'text/plain',
       ...(this.opts.metadata === false ? {} : { metadata }),
@@ -105,14 +107,18 @@ export class ObjectStateMirror implements StateMirror {
     return out.sort(bySerial);
   }
 
-  /** The facts of one copy: from the object metadata, else from the opened copy. The time comes from the list, else from `head`. */
+  /**
+   * The facts of one copy: from the object metadata, else from the opened copy. A copy whose
+   * metadata holds the sha256 of its bytes, not of the canonical state, opens too. The time comes
+   * from the list, else from `head`.
+   */
   private async facts(ref: StateRef, entry: Entry): Promise<StateVersion> {
     let time = entry.time;
     if (this.opts.metadata !== false) {
       const info = await this.opts.storage.head(entry.key);
       time ??= info?.lastModified?.toISOString();
       const meta = info?.metadata;
-      if (meta?.lineage !== undefined && meta.sha256 !== undefined) return { lineage: meta.lineage, serial: entry.serial, sha256: meta.sha256, ...(time ? { time } : {}) };
+      if (meta?.lineage !== undefined && meta.sha256 !== undefined && meta.hash === CANONICAL) return { lineage: meta.lineage, serial: entry.serial, sha256: meta.sha256, ...(time ? { time } : {}) };
     }
     const facts = parseState(await this.open(ref, entry));
     return { lineage: facts.lineage, serial: facts.serial, sha256: facts.sha256, ...(time ? { time } : {}) };

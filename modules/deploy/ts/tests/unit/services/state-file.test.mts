@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { describe, expect, it } from 'vitest';
 import { copyStatus, isNoState, parseState, withSerial } from '../../../src/services/state-file.mts';
@@ -34,7 +33,25 @@ describe('isNoState', () => {
 describe('parseState', () => {
   it('reads the lineage, serial, resource count and hash', () => {
     const bytes = makeState({ lineage: 'l-1', serial: 7, resources: 3 });
-    expect(parseState(bytes)).toEqual({ lineage: 'l-1', serial: 7, resources: 3, sha256: createHash('sha256').update(bytes).digest('hex') });
+    expect(parseState(bytes)).toEqual({ lineage: 'l-1', serial: 7, resources: 3, sha256: expect.stringMatching(/^[0-9a-f]{64}$/) });
+  });
+
+  it('gives one hash to two pulls that order check_results and the keys differently', () => {
+    // Terraform writes check_results from a map, so two pulls of serial 2 differed in bytes on 2026-12-16.
+    const a = { name: 'aws_instance.web', kind: 'resource', status: 'pass', objects: [{ address: 'b', status: 'pass' }, { address: 'a', status: 'pass' }] };
+    const b = { name: 'var.region', kind: 'var', status: 'pass', objects: null };
+    const first = encode({ version: 4, serial: 2, lineage: 'l-1', resources: [], check_results: [a, b] });
+    const second = encode({ lineage: 'l-1', serial: 2, version: 4, resources: [], check_results: [b, { ...a, objects: [...a.objects].reverse() }] });
+    const changed = encode({ version: 4, serial: 2, lineage: 'l-1', resources: [], check_results: [{ ...a, status: 'fail' }, b] });
+    expect(new TextDecoder().decode(first) === new TextDecoder().decode(second)).toBe(false);
+    expect([parseState(first).sha256 === parseState(second).sha256, parseState(first).sha256 === parseState(changed).sha256]).toEqual([true, false]);
+  });
+
+  it('keeps the order of the resources in the hash', () => {
+    const r = (name: string) => ({ mode: 'managed', type: 'null_resource', name, instances: [] });
+    const first = encode({ version: 4, serial: 2, lineage: 'l-1', resources: [r('a'), r('b')] });
+    const second = encode({ version: 4, serial: 2, lineage: 'l-1', resources: [r('b'), r('a')] });
+    expect(parseState(first).sha256 === parseState(second).sha256).toBe(false);
   });
 
   it('counts zero resources for a state without the list', () => {

@@ -9,7 +9,11 @@ export interface StateFacts {
   serial: number;
   /** The number of entries of `resources`. */
   resources: number;
-  /** The sha256 of the state bytes, in hex. */
+  /**
+   * The sha256 of the canonical state, in hex: every object with its keys sorted, and every list
+   * under `check_results` sorted. Terraform writes `check_results` in a random order, so two pulls of
+   * one state differ in bytes and agree here.
+   */
   sha256: string;
 }
 
@@ -35,6 +39,19 @@ function parseJson(text: string, bytes: number): unknown {
   }
 }
 
+const byText = (a: [unknown, string], b: [unknown, string]): number => (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0);
+
+/** The value with the keys of each object sorted, and each list sorted when `sortLists` is set. */
+function canonical(value: unknown, sortLists: boolean): unknown {
+  if (Array.isArray(value)) {
+    const items = value.map((v) => canonical(v, sortLists));
+    return sortLists ? items.map((v): [unknown, string] => [v, JSON.stringify(v)]).sort(byText).map(([v]) => v) : items;
+  }
+  if (typeof value !== 'object' || value === null) return value;
+  const obj = value as Record<string, unknown>;
+  return Object.fromEntries(Object.keys(obj).sort().map((k) => [k, canonical(obj[k], sortLists || k === 'check_results')]));
+}
+
 /** The lineage, serial, resource count and sha256 of a state. A bad state throws `deploy.state.parse`. */
 export function parseState(bytes: Uint8Array): StateFacts {
   const doc = parseJson(stateText(bytes), bytes.byteLength);
@@ -45,7 +62,7 @@ export function parseState(bytes: Uint8Array): StateFacts {
   if (resources !== undefined && !Array.isArray(resources)) {
     throw new LaunchwrightError('deploy.state.parse', 'The resources of the Terraform state are not a list', { context: { bytes: bytes.byteLength } });
   }
-  return { lineage, serial, resources: resources?.length ?? 0, sha256: sha256(bytes) };
+  return { lineage, serial, resources: resources?.length ?? 0, sha256: sha256(JSON.stringify(canonical(doc, false))) };
 }
 
 /**
