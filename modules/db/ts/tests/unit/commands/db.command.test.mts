@@ -89,7 +89,9 @@ describe('lw db', () => {
     expect(await dbCommand.run(['pending'], opts)).toBe(1);
     expect(out.at(-1)).toBe('0000_init.sql');
     expect(await dbCommand.run(['migrate'], opts)).toBe(0);
-    expect(out.at(-1)).toBe('applied 0000_init.sql');
+    expect(out.slice(-2)).toEqual(['applying 0000_init.sql', expect.stringMatching(/^applied 0000_init\.sql in \d+\.\ds$/)]);
+    expect(await dbCommand.run(['migrate'], opts)).toBe(0);
+    expect(out.at(-1)).toBe('no pending migrations');
     expect(await dbCommand.run(['pending'], opts)).toBe(0);
 
     const renamed = { ...opts, config: { db: { driver: 'pglite', tables: { app: { articles: 'entries' } } } } };
@@ -181,7 +183,12 @@ describe('lw db', () => {
     const code = await dbCommand.run(['migrate'], opts);
     expect(err).toEqual([]);
     expect(code).toBe(0);
-    expect(out.at(-1)).toBe('applied 0000_init.sql, 0001_backfill_names.sql');
+    expect(out.slice(-4)).toEqual([
+      'applying 0000_init.sql',
+      expect.stringMatching(/^applied 0000_init\.sql in \d+\.\ds$/),
+      'applying 0001_backfill_names.sql',
+      expect.stringMatching(/^applied 0001_backfill_names\.sql in \d+\.\ds$/),
+    ]);
     expect(await dbCommand.run(['create'], opts)).toBe(2);
     expect(await dbCommand.run(['create', 'Bad-Name'], opts)).toBe(1);
     expect(err.at(-1)).toMatch(/^db\.diff\.name: /);
@@ -260,7 +267,11 @@ describe('lw db', () => {
     expect(await dbCommand.run(['diff', 'notes_archived'], opts)).toBe(0);
     expect(out.at(-1)).toBe('wrote packages/db/migrations/0000_notes_archived.sql (1 statements)');
     expect(await dbCommand.run(['migrate'], opts)).toBe(0);
-    expect(out.slice(-2)).toEqual([`adopted the drizzle-kit history: baseline ${KIT_BASELINE}, ran 0 drizzle-kit migrations`, 'applied 0000_notes_archived.sql']);
+    expect(out.slice(-3)).toEqual([
+      'applying 0000_notes_archived.sql',
+      expect.stringMatching(/^applied 0000_notes_archived\.sql in \d+\.\ds$/),
+      `adopted the drizzle-kit history: baseline ${KIT_BASELINE}, ran 0 drizzle-kit migrations`,
+    ]);
     expect(await dbCommand.run(['reset'], { ...opts, env: 'test' })).toBe(0);
     expect(out.slice(-2)).toEqual([
       `adopted the drizzle-kit history: baseline ${KIT_BASELINE}, ran ${KIT_TAGS.length} drizzle-kit migrations`,
@@ -321,7 +332,7 @@ describe('lw db import', () => {
     expect(await dbCommand.run(['diff', 'again'], opts)).toBe(0);
     expect(lines.at(-1)).toBe('no schema change, no migration written');
     expect(await dbCommand.run(['migrate'], opts)).toBe(0);
-    expect(lines.at(-1)).toBe('applied 0000_types.sql, 0001_baseline.sql');
+    expect(lines.slice(-4).filter((l) => l.startsWith('applied '))).toEqual([expect.stringMatching(/^applied 0000_types\.sql in /), expect.stringMatching(/^applied 0001_baseline\.sql in /)]);
     expect(err).toEqual([]);
   });
 
