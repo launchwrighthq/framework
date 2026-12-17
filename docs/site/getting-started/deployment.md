@@ -955,7 +955,13 @@ production spaces-copy: ok, serial 42, lineage 0c7e2a9b-3f41-4d2e-9a55-6b1f0e8d7
 The restore gives the state the next serial above the primary and every mirror, so each store
 keeps it as its newest version. It sends the state to `terraform state push` on standard input,
 and no temp file holds it. Without `--force`, it refuses a copy with another lineage, a lower
-serial than the primary, or the serial of the primary with other content.
+serial than the primary, or the serial of the primary with other content. `--force` asks on the
+terminal. In CI, `--force --yes --confirm-lineage <lineage|none>` runs it without a terminal, and
+stops when the primary holds another lineage than the confirmed one.
+
+An empty `hcp` workspace gets its first state version through the HCP Terraform API, with the
+lineage of the source. HCP Terraform never changes the lineage of a workspace, so a restore of
+another lineage into an `hcp` workspace that holds a state needs a new empty workspace.
 
 To move the state to another primary, add a mirror and run a plan. Then change the `state` table
 to the new primary and run `lw deploy state restore` from the mirror for each root. A root with
