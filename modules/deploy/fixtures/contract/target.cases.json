@@ -9,6 +9,7 @@
     { "name": "a release without a sha256 digest is refused before anything runs" },
     { "name": "digest: a pulled digest that differs from the build stops the rollout before the first node changes" },
     { "name": "rolling: the rollout stops at the first unhealthy node, puts it back, and leaves the rest on the old release" },
-    { "name": "env: a changed release env plans a change, apply writes it, and the stored env digest moves" }
+    { "name": "env: a changed release env plans a change, apply writes it, and the stored env digest moves" },
+    { "name": "once: a one-off run of a service of the release gives the exit code of its command and its last lines, and changes no running node" }
   ]
 }

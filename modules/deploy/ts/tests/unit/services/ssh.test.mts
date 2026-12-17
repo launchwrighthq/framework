@@ -127,6 +127,14 @@ describe('Ssh2Client against an in-process ssh2 server', () => {
     }
   });
 
+  it('gives each chunk of stdout and stderr to onOutput as it arrives', async () => {
+    const session = await new Ssh2Client(creds({ hostKeys: { 'box-1': hostFingerprint } })).connect(host());
+    open.push(session);
+    const got = { stdout: '', stderr: '' };
+    await session.exec('migrate', { onOutput: (text, stream) => void (got[stream] += text) });
+    expect(got).toEqual({ stdout: 'ran:migrate:', stderr: 'warn' });
+  });
+
   it('refuses a host key that does not match hostKeys', async () => {
     const wrong = `SHA256:${'A'.repeat(43)}`;
     await expect(new Ssh2Client(creds({ hostKeys: { '127.0.0.1': wrong } })).connect(host())).rejects.toMatchObject({ code: 'deploy.ssh.host-key' });

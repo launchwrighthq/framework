@@ -18,6 +18,7 @@ function arrangeFake(d: DeployTarget, s: TargetScenario): void {
   const fake = d as FakeTarget;
   fake.pullAs = s === 'mismatch' ? OTHER_DIGEST : null;
   fake.unhealthy.clear();
+  fake.onceExit = s === 'once-exit' ? 3 : 0;
   if (s === 'unhealthy') fake.unhealthy.add([...fake.nodes.keys()][1] as string);
 }
 
