@@ -19,6 +19,8 @@
   "dependencies": {
     "@launchwrighthq/kernel": "workspace:*",
     "@material/material-color-utilities": "~0.3.0",
+    "lucide-react": "^1.90.0",
+    "lucide-solid": "^1.90.0",
     "qrcode-generator": "^2.0.4"
   },
   "peerDependencies": {

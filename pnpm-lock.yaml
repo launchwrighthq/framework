@@ -1094,6 +1094,9 @@ importers:
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@electric-sql/pglite@0.5.16)(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
+      lucide-react:
+        specifier: ^1.90.0
+        version: 1.93.0(@types/react@19.3.0)(react@19.3.1)
       topojson-client:
         specifier: ^3.1.0
         version: 3.1.0
@@ -2962,6 +2965,12 @@ importers:
       '@material/material-color-utilities':
         specifier: ~0.3.0
         version: 0.3.0
+      lucide-react:
+        specifier: ^1.90.0
+        version: 1.93.0(@types/react@19.3.0)(react@19.3.1)
+      lucide-solid:
+        specifier: ^1.90.0
+        version: 1.93.0(solid-js@1.9.18)
       qrcode-generator:
         specifier: ^2.0.4
         version: 2.0.4
@@ -3598,6 +3607,64 @@ importers:
       vite:
         specifier: ^8.4.1
         version: 8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)
+
+  playground/apps/media:
+    dependencies:
+      '@launchwrighthq/analytics':
+        specifier: workspace:*
+        version: link:../../../modules/analytics/ts
+      '@launchwrighthq/auth':
+        specifier: workspace:*
+        version: link:../../../modules/auth/ts
+      '@launchwrighthq/client':
+        specifier: workspace:*
+        version: link:../../../modules/client/ts
+      '@launchwrighthq/http':
+        specifier: workspace:*
+        version: link:../../../modules/http/ts
+      '@launchwrighthq/i18n':
+        specifier: workspace:*
+        version: link:../../../modules/i18n/ts
+      '@launchwrighthq/theme-default':
+        specifier: workspace:*
+        version: link:../../../themes/default
+      '@solidjs/router':
+        specifier: ^1.0.3
+        version: 1.0.3(solid-js@1.9.18)
+      lucide-solid:
+        specifier: ^1.90.0
+        version: 1.93.0(solid-js@1.9.18)
+      solid-js:
+        specifier: ~1.9.18
+        version: 1.9.18
+    devDependencies:
+      '@launchwrighthq/build':
+        specifier: workspace:*
+        version: link:../../../modules/build/ts
+      '@launchwrighthq/db':
+        specifier: workspace:*
+        version: link:../../../modules/db/ts
+      '@launchwrighthq/qa-adapter':
+        specifier: workspace:*
+        version: link:../../../modules/qa/ts
+      '@launchwrighthq/telegram':
+        specifier: workspace:*
+        version: link:../../../modules/telegram/ts
+      '@types/node':
+        specifier: ^22.19.0
+        version: 22.20.5
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+      vite:
+        specifier: ^8.4.1
+        version: 8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)
+      vite-plugin-solid:
+        specifier: ~2.11.15
+        version: 2.11.15(solid-js@1.9.18)(supports-color@7.2.0)(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
+      vitest:
+        specifier: ^5.1.0
+        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(jsdom@31.0.0)(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
 
   playground/apps/status:
     dependencies:
@@ -7285,6 +7352,20 @@ packages:
 
   lru-cache@5.1.1:
     resolution: {integrity: sha512-KpNARQA3Iwv+jTA0utUVVbrh+Jlrr1Fv0e56GGzAFOXN7dk/FviaDW8LHmK52DlcH4WP2n6gI8vN1aesBFgo9w==}
+
+  lucide-react@1.93.0:
+    resolution: {integrity: sha512-/G3G0jHhAYLAvx693YoDupWHSZlheTIF66t25dnhxi8vfd2DrT6DcsuF1toZyst6iQLLGDp15Q6PKDb7tdwoyQ==}
+    peerDependencies:
+      '@types/react': '*'
+      react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+
+  lucide-solid@1.93.0:
+    resolution: {integrity: sha512-PCoM2TVYrraXFaP0Javymam1TSCra4yMSxC+vvE/OZHWERJ6bH/kZbqdVATso1hodjQG0G/mvbLh6yEsT/T+zw==}
+    peerDependencies:
+      solid-js: ^1.4.7
 
   luxon@3.7.2:
     resolution: {integrity: sha512-vtEhXh/gNjI9Yg1u4jX/0YVPMvxzHuGgCm6tC5kZyb08yjGWGnqAjGJvcXbqQR2P3MyMEFnRbpcdFS6PBcLqew==}
@@ -12364,6 +12445,16 @@ snapshots:
   lru-cache@5.1.1:
     dependencies:
       yallist: 3.1.1
+
+  lucide-react@1.93.0(@types/react@19.3.0)(react@19.3.1):
+    dependencies:
+      react: 19.3.1
+    optionalDependencies:
+      '@types/react': 19.3.0
+
+  lucide-solid@1.93.0(solid-js@1.9.18):
+    dependencies:
+      solid-js: 1.9.18
 
   luxon@3.7.2: {}
 
