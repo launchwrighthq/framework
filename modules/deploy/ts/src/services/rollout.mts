@@ -125,7 +125,8 @@ export async function rollout(plan: Plan, ops: NodeOps, gate: GateOptions, hooks
     ...(run.migrated ? { migrate: run.migrated } : {}),
   });
   const todo = plan.nodes.filter((n) => n.action === 'update').map((n) => n.node);
-  const stop = checkMigrate(run, todo) ?? (await checkKeys(run, todo)) ?? (await prepareNodes(run, todo)) ?? (await checkPulled(run, todo)) ?? (await migrateOnce(run, todo));
+  const staged = stagedNodes(plan.release, todo);
+  const stop = checkMigrate(run, todo) ?? (await checkKeys(run, staged)) ?? (await prepareNodes(run, staged)) ?? (await checkPulled(run, staged)) ?? (await migrateOnce(run, todo));
   if (stop) return done('stopped', stop);
   for (const node of todo) {
     const problem = await rollNode(run, node);
@@ -204,6 +205,16 @@ async function checkPulled(run: Run, todo: readonly string[]): Promise<Stop | nu
 /** The node of the migration: `migrate.node`, else the first node to update. */
 function migrateNode(release: Release, todo: readonly string[]): string | undefined {
   return release.migrate?.node ?? todo[0];
+}
+
+/**
+ * The nodes that get the key check, the release files and the pull: the nodes to update, and the
+ * node of the migration when the plan keeps it. Its one-off container needs the files of the new
+ * release, and the rollout never switches it.
+ */
+function stagedNodes(release: Release, todo: readonly string[]): readonly string[] {
+  const node = release.migrate === undefined || todo.length === 0 ? undefined : migrateNode(release, todo);
+  return node === undefined || todo.includes(node) ? todo : [...todo, node];
 }
 
 /** Before step 0: the migration names a node of the plan, and the ops can run a one-off container. */

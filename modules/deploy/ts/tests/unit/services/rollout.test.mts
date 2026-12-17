@@ -32,6 +32,13 @@ describe('rollout with a migration', () => {
     expect(ops.once.map((c) => c.node)).toEqual(['b']);
   });
 
+  it('prepares a named migration node that the plan keeps, runs the migration there and never switches it', async () => {
+    // Its one-off container needs the Compose file of the new release, which only the prepare writes.
+    const ops = fakeNodeOps();
+    const result = await rollout(planOf({ ...RELEASE, migrate: { ...MIGRATE, node: 'b' } }, { a: 'update', b: 'keep' }), ops, GATE);
+    expect([result.status, ops.calls]).toEqual(['applied', ['prepare a', 'prepare b', 'digest a', 'digest b', 'once b', 'switch a']]);
+  });
+
   it('runs no migration when no node is to update', async () => {
     const ops = fakeNodeOps();
     const result = await rollout(planOf(RELEASE, { a: 'keep', b: 'keep' }), ops, GATE);

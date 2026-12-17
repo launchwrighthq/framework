@@ -349,6 +349,12 @@ describe('ReleaseStep migrate', () => {
     expect(w.inputs).toEqual([]);
   });
 
+  it('refuses the table for a target with no compose stack, which the plan would skip', async () => {
+    const w = migrateWorld({ capabilities: ['rolling'] });
+    const deploy: ReleaseService = { ...w.deploy, hasStack: async () => false };
+    await expect(new ReleaseStep({ migrate: MIGRATE }, { deploy }).plan(w.ctx())).rejects.toMatchObject({ code: 'deploy.step.config', context: { target: 'web' } });
+  });
+
   it('refuses a service that is no app service of the target with deploy.step.config', async () => {
     const w = migrateWorld({ services: ['web'] });
     await expect(new ReleaseStep({ migrate: MIGRATE }, { deploy: w.deploy }).plan(w.ctx())).rejects.toMatchObject({

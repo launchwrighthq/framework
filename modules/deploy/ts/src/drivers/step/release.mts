@@ -105,6 +105,8 @@ export class ReleaseStep extends BaseDriver implements DeployStep {
   }
 
   async plan(ctx: RunContext): Promise<StepPlan> {
+    // Before the stack filter: a target with no compose stack, such as ssh-nodes, refuses the table too.
+    if (this.migrate !== undefined && !ctx.rollback) for (const name of ctx.targets) await this.checkOnce(name, ctx);
     const targets = await stackTargets(this.deploy, ctx);
     this.planned = ctx.rollback ? await this.planRollback(ctx, targets, ctx.rollback.releases) : await this.planRelease(ctx, targets);
     const changed = this.planned.filter((t) => t.change).map((t) => t.name);
@@ -188,12 +190,17 @@ export class ReleaseStep extends BaseDriver implements DeployStep {
     }
   }
 
-  /** Throws `deploy.step.config` when target `name` has no one-off runs, or no app service of the name in `migrate`. */
-  private async checkMigrate(name: string, migrate: ReleaseMigrate, ctx: RunContext): Promise<void> {
-    const { service } = migrate;
+  /** Throws `deploy.step.config` when target `name` cannot run a one-off container. */
+  private async checkOnce(name: string, ctx: RunContext): Promise<void> {
     if (this.deploy.supports === undefined || !(await this.deploy.supports(name, 'once', { earlier: ctx.earlier }))) {
       throw new LaunchwrightError('deploy.step.config', `target ${name} cannot run a one-off container (capability once), so it cannot run the migration of the release step`, { context: { target: name } });
     }
+  }
+
+  /** Throws `deploy.step.config` when target `name` has no one-off runs, or no app service of the name in `migrate`. */
+  private async checkMigrate(name: string, migrate: ReleaseMigrate, ctx: RunContext): Promise<void> {
+    const { service } = migrate;
+    await this.checkOnce(name, ctx);
     const known = (await this.serviceNames(name, 'deploy.step.config', 'has a migrate table')).services;
     if (!known.includes(service)) {
       throw new LaunchwrightError('deploy.step.config', `target ${name} has no app service ${service} for the migration (app services: ${known.join(', ') || 'none'})`, { context: { target: name, service } });

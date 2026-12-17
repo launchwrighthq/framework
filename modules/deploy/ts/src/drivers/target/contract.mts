@@ -356,6 +356,8 @@ export interface DeployTarget extends Driver {
    * or null when no node runs a release. A key that those files lack is absent. Never logs a value.
    */
   releaseEnvValues?(keys: readonly string[]): Promise<Record<string, string> | null>;
+  /** Runs a command once in a one-off container of a service of `release` on `node`. A target with the `once` capability has it. */
+  runOnce?(node: string, release: Release, request: OnceRequest): Promise<OnceResult>;
 }
 
 /** Throws `deploy.release.invalid` for a release without an id, an image or a sha256 digest. */
