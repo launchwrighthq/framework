@@ -14,7 +14,7 @@ export const REF = { project: 'acme', environment: 'production', root: 'app' };
 /** The time that the fake mirror store gives each object it holds. */
 export const STORED_AT = new Date('2026-12-15T10:00:00.000Z');
 
-const ENVIRONMENTS = (required: boolean): string => `
+const ENVIRONMENTS = (required: boolean, extra: string): string => `
 [environments.production]
 
 [[environments.production.steps]]
@@ -25,7 +25,7 @@ roots = ["infra/app"]
 driver = "fake"
 dir = "state"
 project = "acme"
-
+${extra}
 [[environments.production.steps.state.mirrors]]
 name = "copy"
 driver = "fake"
@@ -40,12 +40,15 @@ export interface StateProject {
   mirror: ObjectStateMirror;
 }
 
-/** The project folder, a primary that holds `primary` and a mirror that holds the copies of `copies`. */
-export async function stateProject(opts: { required?: boolean; primary?: StateInput | null; copies?: StateInput[] } = {}): Promise<StateProject> {
+/**
+ * The project folder, a primary that holds `primary` and a mirror that holds the copies of
+ * `copies`. `stateSettings` adds lines to the state table of the primary, such as `seed = true`.
+ */
+export async function stateProject(opts: { required?: boolean; primary?: StateInput | null; copies?: StateInput[]; stateSettings?: string } = {}): Promise<StateProject> {
   const root = await tmpDir();
   await mkdir(join(root, 'deploy'), { recursive: true });
   await mkdir(join(root, 'infra', 'app'), { recursive: true });
-  await writeFile(join(root, 'deploy', 'environments.toml'), ENVIRONMENTS(opts.required ?? true));
+  await writeFile(join(root, 'deploy', 'environments.toml'), ENVIRONMENTS(opts.required ?? true, opts.stateSettings ?? ''));
   await writeFile(join(root, 'deploy', 'targets.toml'), 'project = "acme"\n\n[targets.web]\ndriver = "fake"\n');
   const tf = new FakeTerraform();
   tf.state = opts.primary === null ? null : makeState(opts.primary ?? { serial: 5 });

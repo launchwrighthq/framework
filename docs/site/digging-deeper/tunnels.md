@@ -53,8 +53,8 @@ sources:
   - playground/apps/vite.tunnel.ts
   - modules/dev/ts/src/config.mts
 synced:
-  commit: 5c58d9720
-  hash: sha256:f68e05daa67830afd88600cdac0b86972aeae91b942aa2aaed54d6cbc7f47fee
+  commit: 519a574e2
+  hash: sha256:26ad0fdc4425bc7de7e1ca63f65ec57fe12f643560b5f7d45029cfa7af98eaf0
 ---
 
 # Tunnels
@@ -472,7 +472,7 @@ most.
 
 | Platform | Service |
 |---|---|
-| Linux | A systemd system unit that runs as your account, with the capability to bind port 443 and no other privilege. |
+| Linux | A systemd system unit that runs as your account, with the capability to bind port 443 and no other privilege. At boot it starts again every 5 seconds, with no limit, until tailscaled adds the tailnet address. |
 | macOS | A launchd daemon that runs as your account. launchd holds the sockets and starts the program once per connection. A second daemon adds `local.address` to `lo0` at boot. |
 | Windows | A Task Scheduler task at your logon, with no raised privilege. |
 

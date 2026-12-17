@@ -33,6 +33,8 @@ export interface MirrorScan {
   skipped: Skipped[];
   /** Store keys that pull refuses: no plain repository path. */
   refused: Skipped[];
+  /** Local files that push refuses: the name looks like a secret. */
+  secrets: Skipped[];
 }
 
 interface Listed {
@@ -91,12 +93,15 @@ export async function scanMirror(globs: readonly string[], input: ScanInput): Pr
     const key = objectKey(store.prefix, link ? `${entry.path}${LINK_SUFFIX}` : entry.path);
     rows.set(key, { path: entry.path, key, folder: entry.folder, link, local: { entry, digest: await localDigest(entry) }, status: 'only-local' });
   }
+  const secrets = new Set(discovery.refused.map((s) => s.path));
   for (const [key, item] of listed) {
+    // A pull must not write over the local secret file that the scan left out.
+    if (secrets.has(item.path)) continue;
     const row = rows.get(key) ?? { path: item.path, key, folder: item.folder, link: item.link, status: 'only-store' as const };
     rows.set(key, { ...row, remote: item.facts });
   }
   for (const row of rows.values()) await settle(store, state, row);
-  return { rows: [...rows.values()].sort((a, b) => (a.path < b.path ? -1 : 1)), skipped: [...discovery.skipped, ...skipped], refused };
+  return { rows: [...rows.values()].sort((a, b) => (a.path < b.path ? -1 : 1)), skipped: [...discovery.skipped, ...skipped], refused, secrets: discovery.refused };
 }
 
 async function settle(store: StoreHandle, state: SyncState, row: MirrorRow): Promise<void> {

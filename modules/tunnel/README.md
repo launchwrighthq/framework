@@ -352,7 +352,7 @@ The service per platform (`serviceParts`):
 
 | Platform | Service | Port 443 |
 |---|---|---|
-| Linux | The systemd system unit `launchwright-tailnet.service` with `User=` the developer, `AmbientCapabilities=CAP_NET_BIND_SERVICE` and `NoNewPrivileges=true`. | The capability. |
+| Linux | The systemd system unit `launchwright-tailnet.service` with `User=` the developer, `AmbientCapabilities=CAP_NET_BIND_SERVICE` and `NoNewPrivileges=true`. At boot it retries every 5 seconds with no start limit (`RestartSec=5`, `StartLimitIntervalSec=0`) until tailscaled adds the tailnet address. | The capability. |
 | macOS | The launchd daemon `dev.launchwright.tailnet` with `UserName` the developer. launchd holds each socket and starts the program once per connection (`inetdCompatibility`). The second daemon `dev.launchwright.tailnet.address` adds `local.address` to `lo0` at boot with `/sbin/ifconfig`. | launchd, because macOS refuses a user the bind of a port below 1024 on a loopback address. |
 | Windows | The Task Scheduler task `launchwright-tailnet` at logon of the developer, with run level `LeastPrivilege`. The machine folder keeps the task text as `launchwright-tailnet-task.xml`. | No privilege is necessary. |
 

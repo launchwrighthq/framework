@@ -30,8 +30,8 @@ sources:
   - modules/edge/ts/src/testing/index.mts
   - modules/deploy/ts/src/commands/deploy.command.mts
 synced:
-  commit: c3a807d04
-  hash: sha256:a99ed8468f6550e8a7955a64e1b460ad49096f7195dad214bb6c6b198cc9538e
+  commit: 44ebaa0be
+  hash: sha256:48c45511cd1274d93ea9ed2abd9d596d0ca5d150ebdfaafef13b16dc86427063
 ---
 
 # Edge

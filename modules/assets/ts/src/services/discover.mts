@@ -3,7 +3,7 @@ import type { Dirent } from 'node:fs';
 import { readdir, readlink, realpath, stat } from 'node:fs/promises';
 import { isAbsolute, join, posix, sep } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
-import { pathKind } from '@launchwrighthq/kernel/fs';
+import { looksSecret, pathKind } from '@launchwrighthq/kernel/fs';
 import { folderMatches } from './paths.mts';
 
 /** The suffix of a part file of a download, and of the object that carries a symlink. */
@@ -36,7 +36,11 @@ export interface Skipped {
 export interface Discovery {
   entries: LocalEntry[];
   skipped: Skipped[];
+  /** Files whose name looks like a key or a secret. No command uploads one, and push reports each. */
+  refused: Skipped[];
 }
+
+const SECRET_REASON = 'the name looks like a key or a secret, and push never uploads it';
 
 async function listDir(abs: string): Promise<Dirent[]> {
   try {
@@ -93,8 +97,10 @@ async function walk(repo: string, folder: string, rel: string, out: Discovery & 
   for (const entry of await listDir(join(repo, rel))) {
     const path = `${rel}/${entry.name}`;
     const abs = join(repo, path);
-    if (entry.name.startsWith('.') || out.tracked.has(path)) continue;
-    if (entry.name.endsWith(PART_SUFFIX)) out.skipped.push({ path, reason: 'a part file of a download that did not finish' });
+    if (out.tracked.has(path)) continue;
+    if (!entry.isDirectory() && looksSecret(path)) out.refused.push({ path, reason: SECRET_REASON });
+    else if (entry.name.startsWith('.')) continue;
+    else if (entry.name.endsWith(PART_SUFFIX)) out.skipped.push({ path, reason: 'a part file of a download that did not finish' });
     else if (entry.name.endsWith(LINK_SUFFIX)) out.skipped.push({ path, reason: `the suffix ${LINK_SUFFIX} names a symlink object` });
     else if (entry.isSymbolicLink()) await addLink(folder, path, abs, out);
     else if (entry.isDirectory()) await walk(repo, folder, path, out);
@@ -114,17 +120,18 @@ async function addLink(folder: string, path: string, abs: string, out: Discovery
  * path in `tracked`, a file that git tracks, is no part of the set.
  */
 export async function discoverSet(repo: string, globs: readonly string[], tracked: ReadonlySet<string>): Promise<Discovery> {
-  const out: Discovery = { entries: [], skipped: [] };
+  const out: Discovery = { entries: [], skipped: [], refused: [] };
   const seen = new Set<string>();
   for (const glob of globs) {
     for (const folder of await matchFolders(repo, glob)) {
-      const found = { entries: [] as LocalEntry[], skipped: [] as Skipped[], tracked };
+      const found = { entries: [] as LocalEntry[], skipped: [] as Skipped[], refused: [] as Skipped[], tracked };
       await walk(repo, folder, folder, found);
       for (const entry of found.entries.filter((e) => !seen.has(e.path))) {
         seen.add(entry.path);
         out.entries.push(entry);
       }
       out.skipped.push(...found.skipped.filter((s) => !out.skipped.some((o) => o.path === s.path)));
+      out.refused.push(...found.refused.filter((s) => !out.refused.some((o) => o.path === s.path)));
     }
   }
   out.entries.sort((a, b) => (a.path < b.path ? -1 : 1));

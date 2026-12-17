@@ -123,7 +123,11 @@ function unitWord(value: string): string {
   return /[\s']/.test(escaped) ? `"${escaped}"` : escaped;
 }
 
-/** The systemd system unit. Only the iptables lines run as root (the `+` prefix). */
+/**
+ * The systemd system unit. Only the iptables lines run as root (the `+` prefix). At boot the
+ * tailnet address comes up after the unit starts, so each bind fails until tailscaled adds it:
+ * the unit retries every 5 seconds with no start limit.
+ */
 export function systemdUnit(s: ServiceSettings): string {
   const rules = firewallRules(s).length === 0 ? [] : s.lan.allow.map((entry) => iptablesRule(s, entry).map(unitWord).join(' '));
   const iptables = unitWord(s.iptables ?? '');
@@ -132,6 +136,7 @@ export function systemdUnit(s: ServiceSettings): string {
     'Description=Launchwright dev tailnet local access',
     'After=network-online.target',
     'Wants=network-online.target',
+    'StartLimitIntervalSec=0',
     '',
     '[Service]',
     `User=${s.user}`,
@@ -141,6 +146,7 @@ export function systemdUnit(s: ServiceSettings): string {
     `ExecStart=${programCommand(s).map(unitWord).join(' ')}`,
     ...rules.map((rule) => `ExecStopPost=+-${iptables} -D ${rule}`),
     'Restart=on-failure',
+    'RestartSec=5',
     '',
     '[Install]',
     'WantedBy=multi-user.target',

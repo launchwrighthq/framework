@@ -41,8 +41,8 @@ sources:
   - modules/ci/ts/src/services/doctor.mts
   - cli/src/commands/new.mts
 synced:
-  commit: c3a807d04
-  hash: sha256:b7b1330839421c3e2d8019afdbb6aa26a5e657018f741c16c578b197f289cd30
+  commit: 44ebaa0be
+  hash: sha256:c9fd8f4fc25022c16cf0edaa8a20ae1e2e7f720ab8b6f38cd519b7682b02fd64
 ---
 
 # Deployment
@@ -959,7 +959,13 @@ production spaces-copy: ok, serial 42, lineage 0c7e2a9b-3f41-4d2e-9a55-6b1f0e8d7
 The restore gives the state the next serial above the primary and every mirror, so each store
 keeps it as its newest version. It sends the state to `terraform state push` on standard input,
 and no temp file holds it. Without `--force`, it refuses a copy with another lineage, a lower
-serial than the primary, or the serial of the primary with other content.
+serial than the primary, or the serial of the primary with other content. `--force` asks on the
+terminal. In CI, `--force --yes --confirm-lineage <lineage|none>` runs it without a terminal, and
+stops when the primary holds another lineage than the confirmed one.
+
+An empty `hcp` workspace gets its first state version through the HCP Terraform API, with the
+lineage of the source. HCP Terraform never changes the lineage of a workspace, so a restore of
+another lineage into an `hcp` workspace that holds a state needs a new empty workspace.
 
 To move the state to another primary, add a mirror and run a plan. Then change the `state` table
 to the new primary and run `lw deploy state restore` from the mirror for each root. A root with

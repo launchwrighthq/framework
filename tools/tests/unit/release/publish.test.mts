@@ -1,5 +1,5 @@
 // The publish of a framework tag from a workstation or the workflow.
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpDir } from '@launchwrighthq/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -105,7 +105,20 @@ describe('publish', () => {
     expect(published.map((c) => c.args[1])).toEqual([join(root, 'dist/release/tarballs/a.tgz')]);
     expect(lines).toContain('skip @launchwrighthq/b@1.2.3: the registry holds it');
     const [release] = named('gh', 'release').filter((c) => c.args[1] === 'create');
-    expect(release?.args).toEqual(expect.arrayContaining([TAG, join(root, 'dist/release/wheels/launchwright_kernel-1.2.3-py3-none-any.whl'), '--notes-file', '--verify-tag']));
+    expect(release?.args).toEqual(
+      expect.arrayContaining([
+        TAG,
+        join(root, 'dist/release/wheels/launchwright_kernel-1.2.3-py3-none-any.whl'),
+        join(root, 'dist/release/tarballs/a.tgz'),
+        join(root, 'dist/release/tarballs/b.tgz'),
+        join(root, 'dist/release/SHA256SUMS'),
+        '--notes-file',
+        '--verify-tag',
+      ]),
+    );
+    // Each attached file has a line in the sha256sum format; the test files are empty.
+    const empty = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
+    expect(readFileSync(join(root, 'dist/release/SHA256SUMS'), 'utf8')).toBe(`${empty}  launchwright_kernel-1.2.3-py3-none-any.whl\n${empty}  a.tgz\n${empty}  b.tgz\n`);
     const notes = calls.find((c) => c.args.some((a) => a.endsWith('tools/release/notes.mts')));
     expect(notes?.args).toEqual(expect.arrayContaining([TAG, '--out']));
     expect(lines.at(-1)).toBe(`published ${TAG}`);
@@ -156,7 +169,7 @@ describe('publish', () => {
     expect(named('sh', '-c')).toEqual([]);
     expect(named('npm', 'publish')).toEqual([]);
     expect(named('gh', 'release').filter((c) => c.args[1] === 'create')).toEqual([]);
-    expect(lines).toEqual(expect.arrayContaining(['would publish @launchwrighthq/a@1.2.3', `would create the GitHub release ${TAG} with 1 wheels`, `checked ${TAG}`]));
+    expect(lines).toEqual(expect.arrayContaining(['would publish @launchwrighthq/a@1.2.3', `would create the GitHub release ${TAG} with 1 wheels and 2 npm tarballs`, `checked ${TAG}`]));
   });
 
   it('keeps an existing GitHub release', () => {
