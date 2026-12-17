@@ -109,6 +109,23 @@ describe('parseEnvironments step targets', () => {
   });
 });
 
+describe('parseEnvironments migrations', () => {
+  const RELEASE_MIGRATE = '[[environments.production.steps]]\nkind = "release"\n[environments.production.steps.migrate]\nservice = "api"\ncommand = ["node", "migrate.mjs"]\n';
+
+  it('refuses a migrate step beside a release step with a migrate table', () => {
+    const text = `[environments.production]\n[[environments.production.steps]]\nkind = "migrate"\n${RELEASE_MIGRATE}`;
+    expect(codeOf(() => parseEnvironments(text, 'f.toml'))).toBe(
+      'deploy.environments.migrate: f.toml: environment production runs migrations twice: step migrate and the migrate table of step release. Keep one of them.',
+    );
+  });
+
+  it('keeps the migrate table of a release step in its settings', () => {
+    expect(parseEnvironments(`[environments.production]\n${RELEASE_MIGRATE}`).environments.production?.steps).toEqual([
+      { kind: 'release', name: 'release', settings: { migrate: { service: 'api', command: ['node', 'migrate.mjs'] } } },
+    ]);
+  });
+});
+
 describe('pickEnvironment', () => {
   it('names the known environments for an unknown name', () => {
     expect(codeOf(() => pickEnvironment(parseEnvironments(TWO, 'f.toml'), 'prod'))).toBe('deploy.environments.unknown: f.toml has no environment prod (known: production, staging)');

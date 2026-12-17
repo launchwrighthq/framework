@@ -105,6 +105,18 @@ function stepTargets(path: string, environment: string, step: string, scope: rea
   return targets.filter((t) => scope.includes(t));
 }
 
+/** Throws `deploy.environments.migrate` for a `migrate` step beside a release step with a `migrate` table: two runs of one migration. */
+function checkOneMigration(path: string, environment: string, steps: readonly StepEntry[]): void {
+  const step = steps.find((s) => s.kind === 'migrate');
+  const release = steps.find((s) => s.kind === 'release' && s.settings.migrate !== undefined);
+  if (step === undefined || release === undefined) return;
+  throw new LaunchwrightError(
+    'deploy.environments.migrate',
+    `${path}: environment ${environment} runs migrations twice: step ${step.name} and the migrate table of step ${release.name}. Keep one of them.`,
+    { context: { file: path, environment, steps: [step.name, release.name] } },
+  );
+}
+
 function resolveEnvironment(all: Record<string, EnvironmentEntry>, name: string, path: string): Environment {
   const flat = flatten(all, name, path);
   const steps: StepEntry[] = [];
@@ -120,6 +132,7 @@ function resolveEnvironment(all: Record<string, EnvironmentEntry>, name: string,
     steps.push({ kind, name: stepName, settings, ...(scope ? { targets: stepTargets(path, name, stepName, scope, targets) } : {}) });
   }
   if (steps.length === 0) throw invalid(path, `environments.${name}.steps`, 'the environment has no step', { environment: name, field: 'steps' });
+  checkOneMigration(path, name, steps);
   return { name, ...(flat.branch !== undefined ? { branch: flat.branch } : {}), runner: flat.runner ?? 'github', targets: flat.targets ?? [], steps };
 }
 

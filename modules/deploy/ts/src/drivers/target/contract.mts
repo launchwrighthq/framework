@@ -245,7 +245,7 @@ export interface NodeResult {
  * The result of apply() or rollback(). A stopped rollout is a result, not a throw: `code` and
  * `reason` say why, and `nodes` says where each node stands.
  * Codes: `deploy.rollout.keys`, `deploy.rollout.prepare`, `deploy.rollout.digest`, `deploy.rollout.unhealthy`,
- * `deploy.rollout.switch`, `deploy.rollout.terraform`.
+ * `deploy.rollout.switch`, `deploy.rollout.terraform`, `deploy.release.migrate`, `deploy.release.migrate-timeout`, `deploy.step.config`.
  */
 export interface ApplyResult {
   target: string;
@@ -258,6 +258,16 @@ export interface ApplyResult {
   envDigest?: string;
   /** The state mirrors that the apply left behind, for a target that keeps Terraform state. The run record keeps them. */
   mirrorsBehind?: MirrorBehind[];
+  /** The migration of the release, when one ran to an exit code. */
+  migrate?: MigrateRun;
+}
+
+/** One migration of a rollout: its node and service, its exit code and its run time in milliseconds. */
+export interface MigrateRun {
+  node: string;
+  service: string;
+  exit: number;
+  ms: number;
 }
 
 /** A state mirror that a failed write left behind at the serial of an apply. */
@@ -268,7 +278,7 @@ export interface MirrorBehind {
   code: string;
 }
 
-export type RolloutStep = 'keys' | 'write' | 'pull' | 'digest' | 'switch' | 'health' | 'verify' | 'revert' | 'terraform';
+export type RolloutStep = 'keys' | 'write' | 'pull' | 'digest' | 'migrate' | 'switch' | 'health' | 'verify' | 'revert' | 'terraform';
 
 /** One step of a rollout, for progress output. `node` is null for a step of the whole target. */
 export interface RolloutEvent {
