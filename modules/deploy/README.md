@@ -1586,7 +1586,9 @@ command = ["npx", "--no-install", "lw", "db", "migrate"]
 
 The rollout of each target runs the command once, after every node to update pulled the release
 and passed the digest check, and before the first node switches. It runs on `node`, else on the
-first node that the plan updates. A plan that updates no node runs no migration. A rollback runs
+first node that the plan updates. A `node` that the plan keeps gets the key check, the release files
+and the pull too, so its one-off container has the new release, and it never switches. A plan
+that updates no node runs no migration. A rollback runs
 no migration. A release phase (`services`) with the table runs the migration before that phase
 starts.
 
