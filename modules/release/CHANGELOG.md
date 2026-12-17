@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.36.0 (2026-12-17)
+
+### Features
+- attach the npm tarballs and SHA256SUMS to the GitHub release (2ea02df)
+
 ## 0.28.1 (2026-12-14)
 
 ### Features

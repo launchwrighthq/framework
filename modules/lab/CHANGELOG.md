@@ -4,6 +4,12 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.36.0 (2026-12-17)
+
+### Features
+- build the Kit frames as static pages and load the story catalogue in Node (77a92bf)
+- add the Kit section that browses component stories with live props (658d578)
+
 ## 0.16.2 (2026-12-02)
 
 The first public release. Earlier versions were not published.

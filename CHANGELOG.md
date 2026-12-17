@@ -4,6 +4,29 @@ This file lists the releases of the framework. Each module keeps its own changel
 `modules/<module>/CHANGELOG.md`. The upgrade notes of a release with a breaking change are in
 `docs/upgrading/<version>.md`.
 
+## 0.36.0 (2026-12-17)
+
+### Features
+- docs: generate the example pages and screenshots with lw-docs gen (299f561)
+- playground: add the Admin and Client examples, their fixtures and the Pages build (31b981a)
+- docs: generate a page per component story for the React and Solid kits (ed82dbb)
+
+| Module | Version | Changelog |
+|---|---|---|
+| `assets` | 0.36.0 | [CHANGELOG.md](modules/assets/CHANGELOG.md) |
+| `build` | 0.36.0 | [CHANGELOG.md](modules/build/CHANGELOG.md) |
+| `client` | 0.36.0 | [CHANGELOG.md](modules/client/CHANGELOG.md) |
+| `console` | 0.36.0 | [CHANGELOG.md](modules/console/CHANGELOG.md) |
+| `db` | 0.36.0 | [CHANGELOG.md](modules/db/CHANGELOG.md) |
+| `deploy` | 0.36.0 | [CHANGELOG.md](modules/deploy/CHANGELOG.md) |
+| `http` | 0.36.0 | [CHANGELOG.md](modules/http/CHANGELOG.md) |
+| `kernel` | 0.36.0 | [CHANGELOG.md](modules/kernel/CHANGELOG.md) |
+| `lab` | 0.36.0 | [CHANGELOG.md](modules/lab/CHANGELOG.md) |
+| `lora` | 0.36.0 | [CHANGELOG.md](modules/lora/CHANGELOG.md) |
+| `release` | 0.36.0 | [CHANGELOG.md](modules/release/CHANGELOG.md) |
+| `tunnel` | 0.36.0 | [CHANGELOG.md](modules/tunnel/CHANGELOG.md) |
+| `ui` | 0.36.0 | [CHANGELOG.md](modules/ui/CHANGELOG.md) |
+
 ## 0.35.0 (2026-12-16)
 
 | Module | Version | Changelog |

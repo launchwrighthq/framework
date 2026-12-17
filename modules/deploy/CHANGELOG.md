@@ -4,6 +4,19 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.36.0 (2026-12-17)
+
+### Features
+- run the migration of a release step once before the first switch (ddd4a30)
+- run a command once in a one-off container of a Compose release (959fc7e)
+- step start and end lines, titles and milestones (c3a807d)
+- add the one-off run and the release migration to the target contract (521ffd9)
+
+### Fixes
+- prepare a kept migration node and refuse a migration on a stackless target (9052c66)
+- seed an empty HCP primary through the API on restore (4c895fe)
+- compare Terraform state copies by a canonical hash (97e0328)
+
 ## 0.35.0 (2026-12-16)
 
 ### Features
