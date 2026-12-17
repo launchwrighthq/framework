@@ -100,7 +100,7 @@ const USAGE = [
   '       lw deploy backup [target]',
   '       lw deploy backup restore <copy.dump.gpg> --into <database url> [--replace] [--key-name <KEY>] [--image <postgres image>] [--env <env>]',
   '       lw deploy state status <environment|target> [--env-file <path>] [--json]',
-  '       lw deploy state restore <environment|target> --root <root> (--from <mirror> [--serial <n>] | --file <path>) [--force] [--yes] [--env-file <path>] [--json]',
+  '       lw deploy state restore <environment|target> --root <root> (--from <mirror> [--serial <n>] | --file <path>) [--force] [--yes] [--confirm-lineage <primary lineage|none>] [--env-file <path>] [--json]',
   '       lw deploy node prepare [target] [--node <name>]   install Docker and make the folder on a fresh node',
   '       lw deploy cloudflare-ips [--check]',
   '       lw deploy static <folder> --project <name> [--provider <edge provider>] [--branch <branch>] [--include-ignored] [--no-retain] [--json]',
@@ -126,7 +126,7 @@ interface Flags {
 }
 
 const SPEC = {
-  values: ['image', 'digest', 'id', 'to', 'env', 'project', 'provider', 'branch', 'node', 'only', 'skip', 'from', 'commit', 'env-file', 'into', 'key-name', 'root', 'serial', 'file', 'run', 'log', 'limit'],
+  values: ['image', 'digest', 'id', 'to', 'env', 'project', 'provider', 'branch', 'node', 'only', 'skip', 'from', 'commit', 'env-file', 'into', 'key-name', 'root', 'serial', 'file', 'run', 'log', 'limit', 'confirm-lineage'],
   switches: ['json', 'check', 'include-ignored', 'no-retain', 'apply', 'allow-unpushed', 'rollback', 'break-lock', 'replace', 'allow-empty-state', 'force', 'yes'],
   repeated: ['app-image'],
 } as const;
@@ -385,12 +385,14 @@ function terminalPrompt(): ((question: string) => Promise<string>) | undefined {
 
 /**
  * The confirmation of `state restore`, or a usage problem. `--yes` answers it without a terminal.
- * `--force` always asks on the terminal, also with `--yes`.
+ * `--force` asks on the terminal, unless `--yes` comes with `--confirm-lineage`, which names the
+ * lineage that the primary holds now, so no forced push overwrites a state that nobody looked at.
  */
 function restoreConfirm(f: Flags, opts: DeployCommandOptions): (() => Promise<boolean>) | string {
-  if (f.yes && !f.force) return async () => true;
+  if (f.values['confirm-lineage'] !== undefined && !(f.force && f.yes)) return '--confirm-lineage goes with --force --yes';
+  if (f.yes && (!f.force || f.values['confirm-lineage'] !== undefined)) return async () => true;
   const prompt = opts.prompt ?? terminalPrompt();
-  if (prompt === undefined) return f.force ? 'state restore --force needs the confirmation on a terminal' : 'state restore needs a terminal for the confirmation, or --yes';
+  if (prompt === undefined) return f.force ? 'state restore --force needs the confirmation on a terminal, or --yes with --confirm-lineage <primary lineage|none>' : 'state restore needs a terminal for the confirmation, or --yes';
   const question = f.force ? 'Replace the primary state with -force? Type yes: ' : 'Push this state to the primary? Type yes: ';
   return async () => (await prompt(question)).trim() === 'yes';
 }
@@ -418,7 +420,8 @@ async function stateRestoreCmd(name: string, f: Flags, base: StateCommandOptions
   if (typeof source === 'string') return usage(opts, source);
   const confirm = restoreConfirm(f, opts);
   if (typeof confirm === 'string') return usage(opts, confirm);
-  const r = await restoreState(name, { root, source, force: f.force, confirm }, base);
+  const expect = f.values['confirm-lineage'];
+  const r = await restoreState(name, { root, source, force: f.force, confirm, ...(expect !== undefined ? { expectPrimary: expect } : {}) }, base);
   if (r.status === 'cancelled') {
     opts.err('state restore: not confirmed, nothing was pushed');
     return 1;

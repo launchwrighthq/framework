@@ -24,7 +24,7 @@ describe('ObjectStateMirror', () => {
     const key = mirrorObjectKey('acme/production', 'app', 3, facts.sha256);
     expect([[...storage.objects.keys()], storage.objects.get(key)?.metadata]).toEqual([
       [`acme/production/app/0000000003-${facts.sha256.slice(0, 16)}.tfstate.sealed`],
-      { lineage: 'lineage-a', serial: '3', sha256: facts.sha256, run: 'r1' },
+      { lineage: 'lineage-a', serial: '3', sha256: facts.sha256, hash: 'canonical-1', run: 'r1' },
     ]);
   });
 
@@ -48,6 +48,24 @@ describe('ObjectStateMirror', () => {
     const state = makeState({ serial: 5 });
     await m.write(REF, state, { run: 'r1' });
     expect([await m.write(REF, state, { run: 'r2' }), storage.objects.size]).toEqual(['present', 1]);
+  });
+
+  it('reads a copy that holds the same state in another check_results order as present', async () => {
+    const { storage, mirror: m } = mirror();
+    const checks = [{ config_addr: 'var.a', status: 'pass' }, { config_addr: 'var.b', status: 'pass' }];
+    const state = (order: typeof checks) => new TextEncoder().encode(JSON.stringify({ version: 4, serial: 5, lineage: 'lineage-a', resources: [], check_results: order }));
+    await m.write(REF, state(checks), { run: 'r1' });
+    expect([await m.write(REF, state([...checks].reverse()), { run: 'r2' }), storage.objects.size]).toEqual(['present', 1]);
+  });
+
+  it('opens a copy whose metadata holds the hash of its bytes, and reads it as present', async () => {
+    // Version 0.35.0 wrote the sha256 of the bytes and no `hash` field; such a copy opens once to compare.
+    const { storage, mirror: m } = mirror();
+    const state = makeState({ serial: 5 });
+    await m.write(REF, state, { run: 'r1' });
+    const [key, object] = [...storage.objects.entries()][0] as [string, { metadata?: Record<string, string> }];
+    object.metadata = { lineage: 'lineage-a', serial: '5', sha256: 'f'.repeat(64), run: 'r1' };
+    expect([await m.write(REF, state, { run: 'r2' }), [...storage.objects.keys()]]).toEqual(['present', [key]]);
   });
 
   it('refuses the same serial with another hash', async () => {

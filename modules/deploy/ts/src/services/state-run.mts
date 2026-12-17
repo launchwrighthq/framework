@@ -82,6 +82,19 @@ export class StateRun {
     return this.#opts.mirrors;
   }
 
+  /** True when the primary refuses a state of another lineage once it holds a state. */
+  get fixedLineage(): boolean {
+    return this.#opts.driver.fixedLineage === true;
+  }
+
+  /** Writes the first state of an empty primary through the API of the store. False when the driver has no such write. */
+  async seed(ref: StateRef, state: Uint8Array): Promise<boolean> {
+    const { driver, env, run } = this.#opts;
+    if (driver.seed === undefined) return false;
+    await driver.seed(ref, env, state, { run });
+    return true;
+  }
+
   /** The keys of the driver in the run env, for the env of the Terraform child: an HCP token, for example. */
   childEnv(): Record<string, string> {
     const out: Record<string, string> = {};
