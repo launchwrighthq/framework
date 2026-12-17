@@ -76,6 +76,20 @@ describe('lw assets and the files that git tracks', () => {
   });
 });
 
+describe('lw assets push and the files that look like secrets', () => {
+  it('uploads notes.md, refuses .env and a key file and exits 1', async () => {
+    const root = await makeCheckout({ 'lab/a/runs/notes.md': 'notes\n', 'lab/a/runs/.env': `FAKE_KEY=${SECRET}\n`, 'lab/a/runs/tls/server.pem': `${SECRET}\n` });
+    const store = new FakeStorageDriver();
+    const result = await runAssets(root, ['push', '--apply', 'runs'], SECTION, store);
+    expect([result.code, [...store.objects.keys()]]).toEqual([1, ['team/lab/a/runs/notes.md']]);
+    expect(result.out).toEqual(expect.arrayContaining([
+      '  refused   lab/a/runs/.env  the name looks like a key or a secret, and push never uploads it',
+      '  refused   lab/a/runs/tls/server.pem  the name looks like a key or a secret, and push never uploads it',
+    ]));
+    expect([...result.out, ...result.err].join('\n')).not.toContain(SECRET);
+  });
+});
+
 describe('lw assets in a worktree', () => {
   it('reads the store keys from the env file of the main checkout when its own file has none', async () => {
     const main = await makeCheckout();

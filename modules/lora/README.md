@@ -91,6 +91,9 @@ the LoRA file, its sha256 and size, the last step and the final loss.
   tqdm reading is one reading. Other bars (a latent cache bar) are skipped.
 - The child gets a new process group and an environment of only `inheritEnv` names plus `env`.
   So a database URL or a store key of the worker never reaches the trainer.
+- The trainer does not outlive the worker. An exception in the wait, such as
+  `KeyboardInterrupt` or `SystemExit`, stops it before `train` raises again. On Linux the trainer
+  gets SIGTERM when the worker dies with no cleanup, for example on SIGKILL.
 - Errors: `lora.job.invalid` (with `field`), `lora.base.unknown`, `lora.base.unsupported`,
   `lora.trainer.start`, `lora.trainer.failed` (exit code and the last 20 log lines),
   `lora.trainer.timeout`, `lora.trainer.output` (exit 0 but no file).

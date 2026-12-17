@@ -96,3 +96,14 @@ export async function hashFile(path: string): Promise<string> {
   }
   return hash.digest('hex');
 }
+
+/** The base name of an env file, a private key, a certificate store or a login file. */
+const SECRET_NAME = /^\.env(\.|$)|\.(pem|key|p12|pfx|secret)$|^id_(rsa|ed25519|ecdsa)$|^\.(npmrc|netrc|git-credentials)$|^credentials\.json$/i;
+/** An env template such as `.env.example` or `.env.ci.example`. It holds key names, not values. */
+const ENV_TEMPLATE = /^\.env(\..+)?\.example$/i;
+
+/** True for a path whose name looks like a credential file. A tool that uploads files refuses or skips it. */
+export function looksSecret(path: string): boolean {
+  const name = path.split('/').pop() ?? '';
+  return (SECRET_NAME.test(name) && !ENV_TEMPLATE.test(name)) || /(^|\/)\.git\/config$/.test(path);
+}

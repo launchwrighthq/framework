@@ -43,7 +43,7 @@ export async function mirrorStatus(name: string, globs: readonly string[], run: 
     entry.bytes += bytes;
     if (row.status !== 'same') lines.push(pathLine(STATUS_WORDS[row.status] as string, row.path, formatBytes(bytes)));
   }
-  lines.push(...scan.skipped.map((s) => pathLine('skipped', s.path, s.reason)), ...scan.refused.map((s) => pathLine('refused', s.path, s.reason)));
+  lines.push(...scan.skipped.map((s) => pathLine('skipped', s.path, s.reason)), ...[...scan.refused, ...scan.secrets].map((s) => pathLine('refused', s.path, s.reason)));
   const part = (status: string, word: string): string => `${count[status]?.n ?? 0} ${word} (${formatBytes(count[status]?.bytes ?? 0)})`;
   const summary = [part('only-local', 'new local'), part('only-store', 'new in store'), part('local-changed', 'changed local'), part('store-changed', 'changed in store'), part('same', 'same'), part('conflict', 'in conflict')].join(', ');
   return { set: name, lines, summary, moves: 0, bytes: 0, problems: 0 };
@@ -85,7 +85,7 @@ export async function mirrorTransfer(name: string, globs: readonly string[], com
   const moving = planned.filter((p) => (p.action === 'upload' || p.action === 'download') && !blocked.has(p));
   const conflicts = planned.filter((p) => p.action === 'conflict').length;
   const lines = [...planLines(planned.filter((p) => !blocked.has(p))), ...scan.skipped.map((s) => pathLine('skipped', s.path, s.reason))];
-  const refused = [...(command === 'pull' ? scan.refused : []), ...[...blocked].map(([p, link]) => ({ path: p.row.path, reason: symlinkReason(link) }))];
+  const refused = [...(command === 'pull' ? scan.refused : scan.secrets), ...[...blocked].map(([p, link]) => ({ path: p.row.path, reason: symlinkReason(link) }))];
   lines.push(...refused.map((s) => pathLine('refused', s.path, s.reason)));
   const sizeOf = (p: Planned): number => (p.action === 'download' ? (p.row.remote?.size ?? 0) : (p.row.local?.digest.size ?? 0));
   if (!run.apply) {
