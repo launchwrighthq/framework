@@ -28,6 +28,7 @@ export {
   parseRecord,
   refuseYoungLock,
   RUN_FLUSH_MS,
+  RUN_PROGRESS_MS,
   RUN_HEARTBEAT_MS,
   RUN_LOST_MS,
   RUN_STORE_CAPABILITIES,

@@ -438,7 +438,7 @@ An apply run writes its record to the store while it runs:
 |---|---|
 | After the lock | `result` `running`, every selected step `queued` with its `title`. |
 | A step starts | That step `running`. |
-| A log flush with a new milestone | That step's `progress`. A milestone makes no write of its own. |
+| A new milestone | That step's `progress`: at once when no record write ran in the last `progressMs` (2 seconds), else `progressMs` after the last one. A burst of milestones makes one write. |
 | A step ends | That step's state, duration, summary, error and latest `progress`. |
 | Every `heartbeatMs` (30 seconds) | No other change. |
 | The end | `result` `ok` or `failed`, `finishedAt`. A step that is still `queued` or `running` leaves the record. |
@@ -1931,6 +1931,7 @@ Section `deploy`. Credentials only. The fleet is in the targets file.
 | `runStore.default` | `git` | The run store of `lw deploy run --apply`, `--rollback` and `lw deploy runs`: `git`, `s3`, `local` or `fake`. See "Lock, log and record". |
 | `runStore.heartbeatMs` | `30000` | The interval of the heartbeat write of a live record. |
 | `runStore.flushMs` | `10000` | The interval of a step log write while the step has new lines. |
+| `runStore.progressMs` | `2000` | The most time between a milestone and the live record write that holds it. Milestones closer together share one write. |
 | `runStore.lostMs` | `120000` | The heartbeat age past which a reader gives a running record the verdict `lost`. |
 | `runStore.keepRuns` | `20` | The runs per environment whose live record and step logs the store keeps. The log keeps every final record. |
 | `runStore.drivers.git.remote` | `origin` | The remote of the refs of the `git` store. |

@@ -343,7 +343,7 @@ async function runCmd(f: Flags, opts: DeployCommandOptions): Promise<number> {
   const skipNames = names(skip);
   const git = opts.git ?? execGit(svc.root);
   const section = opts.app.get(CONFIG).section<DeployConfig>('deploy');
-  const { heartbeatMs, flushMs, keepRuns } = section.runStore;
+  const { heartbeatMs, flushMs, progressMs, keepRuns } = section.runStore;
   // A plan run takes no lock and writes nothing, so it builds no store that could fail to start.
   const store = opts.runStore ?? (f.apply || f.rollback ? runStoreOf(section.runStore, opts.app, { git, root: svc.root }) : undefined);
   const outcome = await deployRun({
@@ -362,7 +362,7 @@ async function runCmd(f: Flags, opts: DeployCommandOptions): Promise<number> {
     steps: opts.app.get(DEPLOY_STEPS),
     git,
     ...(store ? { store } : {}),
-    live: { heartbeatMs, flushMs, keepRuns },
+    live: { heartbeatMs, flushMs, progressMs, keepRuns },
     clock: opts.app.get(CLOCK),
     hostname: opts.hostname ?? hostname(),
     out: f.json ? opts.err : opts.out,

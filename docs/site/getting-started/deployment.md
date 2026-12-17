@@ -1203,8 +1203,8 @@ store too, masked as on the screen, every 10 seconds and at the step end. These 
 line, its output, its milestones and its end line.
 
 Each step entry of the record holds the `title` of the step. A step that reports milestones also
-holds `progress`, its latest milestone with its time. The milestone reaches the record at the next
-10-second flush or at the step end, so a milestone makes no store write of its own.
+holds `progress`, its latest milestone with its time. The milestone reaches the record within 2
+seconds (`deploy.runStore.progressMs`), and milestones closer together share one store write.
 
 A step never waits for a write to the store. A failed write prints
 `deploy: live record not written: <reason>` and the run goes on, so a store outage never stops a

@@ -378,6 +378,24 @@ class SlowStep extends FakeStep {
   }
 }
 
+/** A fake step that waits, then logs a line, for each pair of its list. */
+class TimedStep extends FakeStep {
+  constructor(
+    private readonly clock: FakeClock,
+    private readonly lines: ReadonlyArray<readonly [number, string]>,
+  ) {
+    super();
+  }
+
+  override async apply(plan: Parameters<FakeStep['apply']>[0], ctx: Parameters<FakeStep['apply']>[1]) {
+    for (const [ms, line] of this.lines) {
+      await this.clock.sleep(ms);
+      ctx.log(line);
+    }
+    return super.apply(plan, ctx);
+  }
+}
+
 const progress = (r: RunRecord): string => `${r.result} ${r.steps.map((s) => `${s.name}:${s.state}`).join(',')}`;
 
 describe('runEnvironment live record', () => {
@@ -649,19 +667,29 @@ describe('runEnvironment milestones', () => {
     expect(JSON.stringify([w.out, w.store.writes, w.store.logWrites])).not.toContain(secret);
   });
 
-  it('puts a milestone in the live record at the next flush and makes no record write of its own', async () => {
+  it('writes a milestone progressMs after the last record write and makes one write for a burst', async () => {
     const w = world({ a: {} });
-    w.steps.set('a', new SlowStep(w.clock, 10_001, { before: ['lw-progress Seeded 40 of 120 categories'] }));
-    const run = runEnvironment(w.input({ apply: true, live: { flushMs: 10_000 } }));
-    await w.clock.advance(10_001);
+    w.steps.set('a', new SlowStep(w.clock, 10_001, { before: ['lw-progress Seeded 40 of 120', 'lw-progress Seeded 80 of 120'] }));
+    const run = runEnvironment(w.input({ apply: true, live: { flushMs: 10_000, progressMs: 2_000 } }));
+    await w.clock.advance(1_999);
+    const early = milestoneWrites(w);
+    await w.clock.advance(8_002);
     await run;
-    expect(milestoneWrites(w)).toEqual([
-      'queued -',
-      'running -',
-      'running Seeded 40 of 120 categories',
-      'changed Seeded 40 of 120 categories',
-      'changed Seeded 40 of 120 categories',
+    expect([early, milestoneWrites(w)]).toEqual([
+      ['queued -', 'running -'],
+      ['queued -', 'running -', 'running Seeded 80 of 120', 'changed Seeded 80 of 120', 'changed Seeded 80 of 120'],
     ]);
+  });
+
+  it('writes a milestone at once when no record write ran in the last progressMs', async () => {
+    const w = world({ a: {} });
+    w.steps.set('a', new TimedStep(w.clock, [[5_000, 'lw-progress Seeded 40 of 120'], [5_000, 'done']]));
+    const run = runEnvironment(w.input({ apply: true, live: { flushMs: 60_000, progressMs: 2_000 } }));
+    await w.clock.advance(5_000);
+    const atLine = milestoneWrites(w);
+    await w.clock.advance(5_000);
+    await run;
+    expect(atLine).toEqual(['queued -', 'running -', 'running Seeded 40 of 120']);
   });
 
   it('writes no record on a flush without a new milestone', async () => {

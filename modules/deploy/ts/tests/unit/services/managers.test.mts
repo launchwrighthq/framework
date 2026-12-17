@@ -1,6 +1,6 @@
 import { BaseDriver, createContainer } from '@launchwrighthq/kernel';
 import { describe, expect, it } from 'vitest';
-import { type DeployStep, deployConfig, KEEP_RUNS, RUN_FLUSH_MS, RUN_HEARTBEAT_MS, RUN_LOST_MS, DeployStepManager, FakeRunStore, FakeStep, GitRunStore, LocalRunStore, RunStoreManager, S3RunStore, s3RunStoreConfig, STEP_SPEC_VERSION, type StepPlan, type StepResult } from '../../../src/index.mts';
+import { type DeployStep, deployConfig, KEEP_RUNS, RUN_FLUSH_MS, RUN_HEARTBEAT_MS, RUN_LOST_MS, RUN_PROGRESS_MS, DeployStepManager, FakeRunStore, FakeStep, GitRunStore, LocalRunStore, RunStoreManager, S3RunStore, s3RunStoreConfig, STEP_SPEC_VERSION, type StepPlan, type StepResult } from '../../../src/index.mts';
 import { fakeGit } from '../../support/fake-git.mts';
 
 /** A project step kind, as a provider would add it. */
@@ -80,6 +80,6 @@ describe('RunStoreManager', () => {
   });
 
   it('gives the run store defaults of the config section', () => {
-    expect(deployConfig.parse({}).runStore).toEqual({ default: 'git', heartbeatMs: RUN_HEARTBEAT_MS, flushMs: RUN_FLUSH_MS, lostMs: RUN_LOST_MS, keepRuns: KEEP_RUNS, drivers: { git: { remote: 'origin' }, s3: s3RunStoreConfig.parse({}), local: { dir: '' } } });
+    expect(deployConfig.parse({}).runStore).toEqual({ default: 'git', heartbeatMs: RUN_HEARTBEAT_MS, flushMs: RUN_FLUSH_MS, progressMs: RUN_PROGRESS_MS, lostMs: RUN_LOST_MS, keepRuns: KEEP_RUNS, drivers: { git: { remote: 'origin' }, s3: s3RunStoreConfig.parse({}), local: { dir: '' } } });
   });
 });
