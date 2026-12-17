@@ -9,7 +9,7 @@ import { ROOT } from '../../../repo/framework-config.mts';
 
 const TS_NAMES = [
   'messageOf', 'optionalPeer', 'escapeHtml', 'camel', 'pascal', 'snake', 'kebab', 'compareVersions', 'shq',
-  'readTextOrNull', 'readTextOrNullSync', 'readJsonOrNull', 'readTomlOrNull', 'pathKind', 'pathKindSync', 'sha256', 'hashFile',
+  'readTextOrNull', 'readTextOrNullSync', 'readJsonOrNull', 'readTomlOrNull', 'pathKind', 'pathKindSync', 'sha256', 'hashFile', 'looksSecret',
   'retryAfterMs', 'safeUrl', 'parseCommandArgs', 'safeEqual', 'hmacHex', 'hmacBase64', 'parseSignatureHeader', 'checkTimestamp',
   'sigv4', 'amzDate', 'signingKey', 'keyWords', 'keyMatcher', 'redactValue', 'runCommand', 'tsType', 'errorCode', 'childLines', 'importSource',
   'encodeCursor', 'decodeCursor', 'deleteInChunks', 'runInChunks',

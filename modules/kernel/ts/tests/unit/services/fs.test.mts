@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpDir } from '../../../src/testing/index.mts';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { hashFile, pathKind, pathKindSync, readJsonOrNull, readTextOrNull, readTextOrNullSync, readTomlOrNull, sha256 } from '../../../src/services/fs.mts';
+import { hashFile, looksSecret, pathKind, pathKindSync, readJsonOrNull, readTextOrNull, readTextOrNullSync, readTomlOrNull, sha256 } from '../../../src/services/fs.mts';
 
 let dir: string;
 
@@ -77,4 +77,30 @@ describe('hashFile', () => {
   it('throws kernel.fs.read for a missing file', async () => {
     await expect(hashFile(join(dir, 'none.txt'))).rejects.toMatchObject({ code: 'kernel.fs.read' });
   });
+});
+
+describe('looksSecret', () => {
+  it.each([
+    'a/.env',
+    'a/.env.production',
+    'certs/server.pem',
+    'certs/server.key',
+    'certs/client.p12',
+    'certs/client.pfx',
+    'home/.ssh/id_rsa',
+    'home/.ssh/id_ed25519',
+    'home/.netrc',
+    'home/.git-credentials',
+    'gcloud/credentials.json',
+    'a/token.secret',
+  ])('takes %s for a secret file', (path) => {
+    expect(looksSecret(path)).toBe(true);
+  });
+
+  it.each(['a/.env.example', 'a/.env.ci.example', 'home/.ssh/id_rsa.pub', 'a/notes.md', 'a/keys.json', 'a/environment.txt'])(
+    'takes %s for a plain file',
+    (path) => {
+      expect(looksSecret(path)).toBe(false);
+    },
+  );
 });

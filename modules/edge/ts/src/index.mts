@@ -12,7 +12,8 @@ export { canonical, diffState, type EdgeChange, type EdgeState, type Json, showV
 export { buildEdgeApp, configStamp, EDGE_TARGETS, type EdgeBuildOptions, type EdgeBuildResult, type EdgeTarget, stampVars, triggerLines } from './services/build.mts';
 export { type DesiredEntry, type DesiredStack, parseDesiredStack, readDesiredStacks } from './services/desired.mts';
 export { applyStack, type ApplyResult, formatPlan, type PlanItem, type PlanSummary, planStack, type StackPlan, summarize } from './services/plan.mts';
-export { isIgnoredPath, looksSecret, readStaticFolder, type StaticFolderOptions } from './services/static-folder.mts';
+export { looksSecret } from '@launchwrighthq/kernel/fs';
+export { isIgnoredPath, readStaticFolder, type StaticFolderOptions } from './services/static-folder.mts';
 export { FrameworkSignedUrlDriver } from './services/signed-url-driver.mts';
 export { ASSET_PREFIX, type WorkerAssetsConfig, workerAssetsConfig } from './services/asset-config.mts';
 export { type ProbeCheck, type ProbeOptions, type ProbeResult, probeSite } from './services/probe.mts';
