@@ -1,18 +1,21 @@
 """Runs a trainer command as a child process: log file, line callback, timeout, stop.
 
 The child gets a new process group, so a stop reaches the trainer and every process that it
-started. Its environment holds only the names of ``inherit_env`` plus ``env`` from the driver
-config. So a database URL or a store key of the worker never reaches the trainer.
+started. On Linux the child also gets SIGTERM when the caller dies with no cleanup. Its
+environment holds only the names of ``inherit_env`` plus ``env`` from the driver config. So a
+database URL or a store key of the worker never reaches the trainer.
 """
 
 from __future__ import annotations
 
+import ctypes
 import os
 import re
 import shlex
 import shutil
 import signal
 import subprocess
+import sys
 import threading
 from collections import deque
 from collections.abc import Callable, Sequence
@@ -41,6 +44,8 @@ DEFAULT_INHERIT_ENV = (
 #: The log lines that a failure keeps in its context.
 TAIL_LINES = 20
 _SPLIT = re.compile(rb"[\r\n]")
+#: The prctl option of linux/prctl.h that sets the signal a child gets when its parent dies.
+_PR_SET_PDEATHSIG = 1
 
 
 class TrainerConfig(BaseModel):
@@ -102,6 +107,27 @@ def stop(proc: subprocess.Popen[Any], grace: float) -> None:
             continue
 
 
+def _die_with_parent() -> Callable[[], None] | None:
+    """A ``preexec_fn`` that gives the child SIGTERM when the caller dies, or None off Linux.
+
+    The kernel sends the signal when the thread that started the child ends. ``run_command``
+    waits on that thread, so the thread ends only with the run or with the process. The
+    function calls only prctl and getppid, so it takes no lock between fork and exec.
+    """
+    if sys.platform != "linux":
+        return None
+    prctl = ctypes.CDLL(None, use_errno=True).prctl
+    parent = os.getpid()
+
+    def arm() -> None:
+        if prctl(_PR_SET_PDEATHSIG, int(signal.SIGTERM)) != 0:
+            raise OSError(ctypes.get_errno(), "prctl(PR_SET_PDEATHSIG) failed")
+        if os.getppid() != parent:
+            os._exit(1)  # the caller died before prctl, so no signal comes
+
+    return arm
+
+
 def run_command(
     argv: Sequence[str],
     *,
@@ -135,6 +161,7 @@ def run_command(
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 start_new_session=True,
+                preexec_fn=_die_with_parent(),
             )
         except OSError as error:
             raise LaunchwrightError(
@@ -182,6 +209,10 @@ def run_command(
                 f"trainer '{trainer}' ran past {config.timeout_seconds:g} s and was stopped",
                 context={**context, "tail": list(tail)},
             ) from error
+        except BaseException:
+            stop(proc, config.stop_grace_seconds)
+            reader.join(timeout=10)
+            raise
         reader.join()
         if proc.stdout is not None:
             proc.stdout.close()
