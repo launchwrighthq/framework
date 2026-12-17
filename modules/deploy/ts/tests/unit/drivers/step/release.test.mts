@@ -48,9 +48,9 @@ async function world() {
   const deploy: ReleaseService = {
     targetApps: (name) => svc.targetApps(name),
     plan: (name, input) => (calls.push(`plan ${name}`), svc.plan(name, input)),
-    apply: (name, input) => (calls.push(`apply ${name}`), svc.apply(name, input)),
+    apply: (name, input, scope) => (calls.push(`apply ${name}`), svc.apply(name, input, scope?.onEvent ? { onEvent: scope.onEvent } : {})),
     status: (name) => svc.status(name),
-    rollback: (name, to) => (calls.push(`rollback ${name} ${to}`), svc.rollback(name, to)),
+    rollback: (name, to, scope) => (calls.push(`rollback ${name} ${to}`), svc.rollback(name, to, scope?.onEvent ? { onEvent: scope.onEvent } : {})),
   };
   const fake = async (name: string): Promise<FakeTarget> => (await svc.target(name)).driver as FakeTarget;
   const ctx = (over: Parameters<typeof stepContext>[0] = {}) =>
@@ -73,6 +73,35 @@ describe('ReleaseStep', () => {
     expect(w.calls).toEqual(['plan control', 'plan web', 'apply control', 'apply web']);
     const id = commitReleaseId(COMMIT_1);
     expect(result?.releases).toEqual({ control: id, web: id });
+  });
+
+  it('reports each rollout event of a target as a milestone', async () => {
+    const w = await world();
+    const ctx = w.ctx({ targets: ['control'] });
+    await release(w.deploy, ctx);
+    expect(ctx.milestones).toEqual(['control/c1: pull ok', 'control/c1: digest ok', 'control/c1: switch ok', 'control/c1: health ok', 'control/c1: verify ok']);
+  });
+
+  it('reports the failed rollout event of a stopped target as a milestone', async () => {
+    const w = await world();
+    (await w.fake('control')).unhealthy.add('c1');
+    const step = new ReleaseStep({}, { deploy: w.deploy });
+    const ctx = w.ctx({ targets: ['control'] });
+    await expect(step.apply(await step.plan(ctx), ctx)).rejects.toMatchObject({ code: 'deploy.step.release.stopped' });
+    expect(ctx.milestones).toContain('control/c1: health failed');
+  });
+
+  it('reports the rollout events of a rollback as milestones', async () => {
+    const w = await world();
+    await release(w.deploy, w.ctx({ targets: ['control'] }));
+    await release(w.deploy, w.ctx({ targets: ['control'], commit: COMMIT_2, earlier: [{ name: 'images', kind: 'images', state: 'changed', outputs: images('b') }] }));
+    const ctx = w.ctx({ earlier: [], targets: ['control'], rollback: { run: 'r-20261127-1012-a1b2', releases: { control: commitReleaseId(COMMIT_1) } } });
+    await release(w.deploy, ctx);
+    expect(ctx.milestones).toEqual(['control/c1: pull ok', 'control/c1: digest ok', 'control/c1: switch ok', 'control/c1: health ok', 'control/c1: verify ok']);
+  });
+
+  it('has the title Releasing', async () => {
+    expect(new ReleaseStep({}, { deploy: (await world()).deploy }).title).toBe('Releasing');
   });
 
   it('pins each app of a target to the ref and digest of the images step', async () => {

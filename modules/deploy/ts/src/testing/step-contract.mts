@@ -2,11 +2,22 @@ import { moduleFixture } from '@launchwrighthq/kernel';
 import { defineContract } from '@launchwrighthq/kernel/testing';
 import { expect } from 'vitest';
 import { type DeployStep, type RunContext, STEP_SPEC_VERSION } from '../drivers/step/contract.mts';
+import { milestoneLines, progressText } from '../services/progress.mts';
 import { SECRET_MARK } from './contract.mts';
 
-/** A run context for a step test. Every env value holds `SECRET_MARK`; `lines` collects the log. */
-export function stepContext(overrides: Partial<RunContext> = {}): RunContext & { lines: string[] } {
+/** The context of a step test: `lines` collects the log, `milestones` each milestone. */
+export type StepTestContext = RunContext & { lines: string[]; milestones: string[] };
+
+/**
+ * A run context for a step test. Every env value holds `SECRET_MARK`. As in a run, a log line
+ * `lw-progress <text>` goes to `milestones` and not to `lines`.
+ */
+export function stepContext(overrides: Partial<RunContext> = {}): StepTestContext {
   const lines: string[] = [];
+  const milestones: string[] = [];
+  const progress = (text: string): void => {
+    milestones.push(...milestoneLines(text));
+  };
   return {
     environment: 'production',
     commit: '1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d',
@@ -16,9 +27,15 @@ export function stepContext(overrides: Partial<RunContext> = {}): RunContext & {
     env: { DEPLOY_TOKEN: `token-${SECRET_MARK}-1` },
     targets: [],
     earlier: [],
-    log: (line) => lines.push(line),
+    log: (line) => {
+      const text = progressText(line);
+      if (text === undefined) lines.push(line);
+      else progress(text);
+    },
+    progress,
     ...overrides,
     lines,
+    milestones,
   };
 }
 
@@ -54,7 +71,8 @@ export function stepContract(opts: { context?: (d: DeployStep) => RunContext & {
           const ctx = contextOf(d);
           const plan = await d.plan(ctx);
           const result = plan.state === 'planned' ? await d.apply(plan, ctx) : null;
-          expect(JSON.stringify({ lines: ctx.lines, plan, result })).not.toContain(SECRET_MARK);
+          const milestones = 'milestones' in ctx ? ctx.milestones : [];
+          expect(JSON.stringify({ lines: ctx.lines, milestones, plan, result })).not.toContain(SECRET_MARK);
         },
       },
     ],

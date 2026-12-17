@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { NodeStatus, Plan } from '../../../src/drivers/target/contract.mts';
 import type { ReleaseRecord } from '../../../src/services/releases.mts';
-import { renderPlan, renderStatus, statusVerdict } from '../../../src/services/render.mts';
+import { eventMilestone, renderPlan, renderStatus, statusVerdict } from '../../../src/services/render.mts';
 
 const DIGEST = `sha256:${'a'.repeat(64)}`;
 const ENV_A = `sha256:${'1'.repeat(64)}`;
@@ -44,5 +44,20 @@ describe('render env digest', () => {
       envDigest: ENV_B,
     };
     expect(renderPlan(plan, []).join('\n')).toMatch(/env \S+ -> \S+/);
+  });
+});
+
+describe('eventMilestone', () => {
+  it('names the target and node of a passed rollout step', () => {
+    expect(eventMilestone('production', { node: 'node-1', step: 'pull', ok: true, detail: 'pulled' })).toBe('production/node-1: pull ok');
+  });
+
+  it('gives the detail of a failed rollout step', () => {
+    expect(eventMilestone('production', { node: 'node-1', step: 'health', ok: false, detail: 'GET /health 503' })).toBe('production/node-1: health failed: GET /health 503');
+    expect(eventMilestone('production', { node: 'node-1', step: 'keys', ok: false })).toBe('production/node-1: keys failed');
+  });
+
+  it('names the target only for an event of the whole target', () => {
+    expect(eventMilestone('web', { node: null, step: 'switch', ok: true, detail: 'spec pinned' })).toBe('web: switch ok');
   });
 });

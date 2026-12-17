@@ -1,6 +1,7 @@
 import { fakeClock } from '@launchwrighthq/testing';
 import { describe, expect, it } from 'vitest';
 import { CommandStep } from '../../../../src/drivers/step/command.mts';
+import type { DeployStep } from '../../../../src/drivers/step/contract.mts';
 import { type Environment, FakeStep, MASK, runEnvironment } from '../../../../src/index.mts';
 import { FakeProcesses } from '../../../../src/testing/fake-process.mts';
 import { memoryRunStore } from '../../../../src/testing/run-store.mts';
@@ -38,6 +39,19 @@ describe('CommandStep', () => {
     expect(sh.calls).toEqual([{ command: 'sh', args: ['-c', 'echo $CLOUDFLARE_API_TOKEN'], cwd: ctx.root, env: ctx.env }]);
     expect(ctx.lines).toEqual(['$ echo $CLOUDFLARE_API_TOKEN', `token is ${MASK}`]);
     expect((await step.plan(ctx)).state).toBe('unchanged');
+  });
+
+  it('gives each masked lw-progress line of the command as a milestone and not as a log line', async () => {
+    const sh = new FakeProcesses().on((call) => ({ stdout: `seeding\nlw-progress Seeded 40 of 120 with ${call.env.CLOUDFLARE_API_TOKEN ?? ''}\n` }));
+    const step = new CommandStep({ run: 'npx lw seed tags', requires: ['CLOUDFLARE_API_TOKEN'] }, { run: sh.run });
+    const ctx = stepContext({ env: { CLOUDFLARE_API_TOKEN: TOKEN } });
+    await step.apply(await step.plan(ctx), ctx);
+    expect({ lines: ctx.lines, milestones: ctx.milestones }).toEqual({ lines: ['$ npx lw seed tags', 'seeding'], milestones: [`Seeded 40 of 120 with ${MASK}`] });
+  });
+
+  it('has no title of its own, so the run names it by its step name', () => {
+    const step: DeployStep = new CommandStep({ run: 'true' });
+    expect(step.title).toBeUndefined();
   });
 
   it('fails with deploy.step.command and the masked last error line on a non-zero exit', async () => {

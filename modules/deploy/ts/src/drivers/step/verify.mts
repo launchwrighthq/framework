@@ -55,6 +55,7 @@ interface Check {
  * The plan reads the same facts and says `unchanged` when all of them hold.
  */
 export class VerifyStep extends BaseDriver implements DeployStep {
+  readonly title = 'Verifying the release';
   private readonly cfg: z.infer<typeof verifyStepConfig>;
   /** The targets whose `no compose stack` line the step printed. */
   private readonly told = new Set<string>();
@@ -118,19 +119,32 @@ export class VerifyStep extends BaseDriver implements DeployStep {
     return out;
   }
 
-  private async nodeFindings(byTarget: Record<string, Want>, ctx: RunContext): Promise<string[]> {
+  /** The node findings of every target. With `report`, each target gives the milestone `<target>: healthy`, else one per finding. */
+  private async nodeFindings(byTarget: Record<string, Want>, ctx: RunContext, report?: (text: string) => void): Promise<string[]> {
     const findings: string[] = [];
     for (const [target, want] of Object.entries(byTarget)) {
-      const nodes = await this.deps.status(target, { earlier: ctx.earlier });
-      if (nodes.length === 0) findings.push(`target ${target} reports no node`);
-      const digests = Object.entries(want.digests ?? {}).filter(([, d]) => d !== '');
-      const single = Object.keys(want.digests ?? {}).length === 1;
-      for (const node of nodes) {
-        if (want.release !== undefined && node.release !== want.release) findings.push(`target ${target} node ${node.node} runs release ${node.release ?? 'none'}, and the rollback release is ${want.release}`);
-        for (const [app, digest] of digests) {
-          const runs = node.digests?.[app] ?? (single ? node.digest : null);
-          if (!sameDigest(runs, digest)) findings.push(`target ${target} node ${node.node} runs ${app} at ${runs ?? 'no digest'}, and the release is ${digest}`);
-        }
+      const found = await this.targetFindings(target, want, ctx);
+      if (report !== undefined) {
+        if (found.length === 0) report(`${target}: healthy`);
+        for (const f of found) report(`${target}: ${f}`);
+      }
+      findings.push(...found.map((f) => `target ${target} ${f}`));
+    }
+    return findings;
+  }
+
+  /** The problems of the nodes of one target, each without the target name. */
+  private async targetFindings(target: string, want: Want, ctx: RunContext): Promise<string[]> {
+    const findings: string[] = [];
+    const nodes = await this.deps.status(target, { earlier: ctx.earlier });
+    if (nodes.length === 0) findings.push('reports no node');
+    const digests = Object.entries(want.digests ?? {}).filter(([, d]) => d !== '');
+    const single = Object.keys(want.digests ?? {}).length === 1;
+    for (const node of nodes) {
+      if (want.release !== undefined && node.release !== want.release) findings.push(`node ${node.node} runs release ${node.release ?? 'none'}, and the rollback release is ${want.release}`);
+      for (const [app, digest] of digests) {
+        const runs = node.digests?.[app] ?? (single ? node.digest : null);
+        if (!sameDigest(runs, digest)) findings.push(`node ${node.node} runs ${app} at ${runs ?? 'no digest'}, and the release is ${digest}`);
       }
     }
     return findings;
@@ -170,9 +184,10 @@ export class VerifyStep extends BaseDriver implements DeployStep {
     return withRegistry(this.deps.registry ?? dockerRegistry(), images.registry, ctx.env, (s) => fn(s.registry));
   }
 
-  private async check(ctx: RunContext, registry: Registry | null): Promise<Check> {
+  /** The findings and the tag moves. With `report`, the node check of each target gives milestones. */
+  private async check(ctx: RunContext, registry: Registry | null, report?: (text: string) => void): Promise<Check> {
     const expected = await this.expected(ctx);
-    const findings = [...expected.findings, ...(await this.nodeFindings(expected.byTarget, ctx)), ...(await this.healthFindings())];
+    const findings = [...expected.findings, ...(await this.nodeFindings(expected.byTarget, ctx, report)), ...(await this.healthFindings())];
     return { findings, moves: registry === null ? [] : await this.pendingMoves(ctx, registry) };
   }
 
@@ -186,7 +201,7 @@ export class VerifyStep extends BaseDriver implements DeployStep {
   async apply(_plan: StepPlan, ctx: RunContext): Promise<StepResult> {
     const tag = this.tagOf(ctx);
     const moved = await this.withImagesRegistry(ctx, async (registry) => {
-      const { findings, moves } = await this.check(ctx, registry);
+      const { findings, moves } = await this.check(ctx, registry, (text) => ctx.progress(text));
       if (findings.length > 0) throw new LaunchwrightError('deploy.verify.failed', findings.join('; '), { context: { findings } });
       if (registry === null) ctx.log(`no images step in this run: tag ${tag} stays`);
       for (const m of moves) {
@@ -194,7 +209,7 @@ export class VerifyStep extends BaseDriver implements DeployStep {
         if (!sameDigest(got, m.digest)) {
           throw new LaunchwrightError('deploy.verify.tag', `tag ${m.repository}:${tag} names ${got} after the copy, and the release digest is ${m.digest}`, { context: { tag: `${m.repository}:${tag}`, app: m.app } });
         }
-        ctx.log(`tag ${m.repository}:${tag} -> ${m.digest}`);
+        ctx.progress(`tag ${m.repository}:${tag} -> ${m.digest}`);
       }
       return moves;
     });

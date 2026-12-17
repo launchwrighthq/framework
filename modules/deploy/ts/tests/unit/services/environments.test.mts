@@ -126,6 +126,31 @@ describe('parseEnvironments migrations', () => {
   });
 });
 
+describe('parseEnvironments step messages', () => {
+  const SEED = '[environments.production]\n[[environments.production.steps]]\nkind = "command"\nname = "seed-tags"\nrun = "npx lw seed tags"\n';
+
+  it('keeps title, start, done and failed apart from the settings of the step factory', () => {
+    const text = `${SEED}title = "Seeding tags"\nstart = "Starting seeding.."\ndone = "Seeded categories successfully"\nfailed = "Seeding failed"\n`;
+    expect(parseEnvironments(text).environments.production?.steps).toEqual([
+      { kind: 'command', name: 'seed-tags', settings: { run: 'npx lw seed tags' }, messages: { title: 'Seeding tags', start: 'Starting seeding..', done: 'Seeded categories successfully', failed: 'Seeding failed' } },
+    ]);
+  });
+
+  it.each([
+    ['an empty title', 'title = ""', 'title'],
+    ['a title of 121 characters', `title = "${'t'.repeat(121)}"`, 'title'],
+    ['a start text of two lines', 'start = "one\\ntwo"', 'start'],
+    ['a done field that is no text', 'done = 3', 'done'],
+  ])('refuses %s and names the step', (_case, line, field) => {
+    expect(codeOf(() => parseEnvironments(`${SEED}${line}\n`, 'f.toml'))).toBe(`deploy.environments.invalid: f.toml: environments.production.steps.0.${field}: step seed-tags: ${field} must be one line of 1 to 120 characters`);
+  });
+
+  it('takes a title of 120 characters', () => {
+    const title = 't'.repeat(120);
+    expect(parseEnvironments(`${SEED}title = "${title}"\n`).environments.production?.steps[0]?.messages).toEqual({ title });
+  });
+});
+
 describe('pickEnvironment', () => {
   it('names the known environments for an unknown name', () => {
     expect(codeOf(() => pickEnvironment(parseEnvironments(TWO, 'f.toml'), 'prod'))).toBe('deploy.environments.unknown: f.toml has no environment prod (known: production, staging)');

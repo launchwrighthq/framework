@@ -286,6 +286,24 @@ instance in the scope, `get` throws `db.tenant.missing`, unless `defaultTenant` 
    { lockTimeoutMs, attempts, retryMs, clock, log })` changes these values. Applied files are in
    table `db_migrations` (key `migrations` of module `db`). A changed applied file fails with
    `db.migration.changed`.
+
+   The command prints one line before and one line after each file, as the file runs:
+
+   ```text
+   applying 0012_tags.sql
+   applied 0012_tags.sql in 0.4s
+   applying 0013_slugs.sql
+   applied 0013_slugs.sql in 2.9s
+   ```
+
+   The duration has one decimal, in seconds. A failed file gets its `applying` line and no
+   `applied` line. With nothing to apply, the command prints `no pending migrations`. With
+   `db.adopt`, the `adopted the drizzle-kit history: ...` line comes after the migration lines. The
+   `migrate` step of the deploy module turns each `applying` and `applied` line into a milestone of
+   the run. `migrate(db, dir, { onMigration })` gets the same events in code:
+   `{ name, state: 'applying' }` before a file runs, and `{ name, state: 'applied', ms }` after it.
+   The duration comes from `clock`. An adopted baseline gives no event. `lw db reset` prints no
+   per-file lines: it ends with one line, `reset the <env> database; applied <names>`.
 4. `lw db pending` lists the pending files and exits 1 when there is one. When the database holds
    a migration that the folder lacks, it prints `db.migrations.unknown` with the names and exits 3.
    `unknownMigrations(db, dir)` gives those names. `lw db diff --check`

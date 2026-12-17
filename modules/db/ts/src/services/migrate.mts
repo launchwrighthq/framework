@@ -25,7 +25,7 @@ export interface MigrateOptions {
   attempts?: number;
   /** The pause between two attempts. Default 15000 ms. */
   retryMs?: number;
-  /** The clock of the pause. Default `systemClock`. */
+  /** The clock of the pause and of the duration of each migration. Default `systemClock`. */
   clock?: Clock;
   /** Gets one `db.migration.lock_retry` line per retry. */
   log?: Logger;
@@ -34,6 +34,16 @@ export interface MigrateOptions {
    * the run refuses to start it on a database that already has tables (`db.adopt.baseline`).
    */
   adopt?: AdoptConfig | undefined;
+  /** Gets each migration file when it starts and when it is applied. */
+  onMigration?: (event: MigrationEvent) => void;
+}
+
+/** A migration file of a `migrate()` run: before it runs, and after it ran, with its duration in ms. */
+export type MigrationEvent = { name: string; state: 'applying' } | { name: string; state: 'applied'; ms: number };
+
+/** The line that `lw db migrate` prints for a `MigrationEvent`: `applying <name>` or `applied <name> in <s>s`. */
+export function migrationLine(event: MigrationEvent): string {
+  return event.state === 'applying' ? `applying ${event.name}` : `applied ${event.name} in ${(event.ms / 1000).toFixed(1)}s`;
 }
 
 /** The line that `lw db migrate` and `lw dev` print for the `adopted` part of a `MigrateResult`. */
@@ -232,7 +242,8 @@ async function adoptHistory(conn: Db, table: string, done: Applied[], history: K
 
 /**
  * Applies the pending migrations in `dir`, in name order. With `adopt`,
- * the baseline of the drizzle-kit history comes first, under the same lock.
+ * the baseline of the drizzle-kit history comes first, under the same lock. `onMigration` gets
+ * each file before it runs and after it is applied.
  *
  * The run holds the session advisory lock `MIGRATION_LOCK` on one connection. That wait has no timeout, so a
  * second runner waits, then finds nothing to apply. Each file then runs in its own transaction with
@@ -248,6 +259,7 @@ export async function migrate(db: Db, dir: string, opts: MigrateOptions = {}): P
   const history = kit ? await readKitHistory(kit.folder) : undefined;
   const table = migrationsTable(db.tables);
   const o = { ...MIGRATE_DEFAULTS, ...opts };
+  const clock = o.clock ?? systemClock;
   return inTurn(db.orm, () =>
     db.connection(async (conn) => {
       // The session defaults of `db.session` must not end the wait for the run lock.
@@ -265,7 +277,10 @@ export async function migrate(db: Db, dir: string, opts: MigrateOptions = {}): P
         for (const file of files) {
           if (names.has(file.name)) continue;
           const apply = (tx: Db): Promise<void> => runStatements(tx, file.statements, 'db.migration.failed', file.name);
+          const started = clock.now();
+          o.onMigration?.({ name: file.name, state: 'applying' });
           await retryOnLockFailure(() => inMigration(conn, table, file, o.lockTimeoutMs, apply), file.name, o);
+          o.onMigration?.({ name: file.name, state: 'applied', ms: clock.now() - started });
           run.push(file.name);
         }
         return adopted ? { applied: run, adopted } : { applied: run };

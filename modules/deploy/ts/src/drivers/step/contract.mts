@@ -79,8 +79,16 @@ export interface RunContext {
   run?: string;
   /** `--allow-empty-state`: a plan passes the empty-primary guard of a Terraform state. */
   allowEmptyState?: boolean;
-  /** Prints one line of step output. The run masks every operator value in it. */
+  /**
+   * Prints one line of step output. The run masks every operator value in it. A line
+   * `lw-progress <text>` becomes a milestone, as with `progress`, and does not print as it is.
+   */
   log(line: string): void;
+  /**
+   * Reports where the step is: one short line that the run prints as `  > <text>`, keeps in the
+   * step log and stores as the latest milestone of the step. Each line of `text` is one milestone.
+   */
+  progress(text: string): void;
   /**
    * Adds secret values, such as a secret script output, that the run masks from now on in every
    * log line, step summary, error text and the run record. A step calls it as soon as it reads one.
@@ -121,6 +129,8 @@ export interface StepResult {
  * `kind` and `name`. A step must be idempotent: a plan after an apply says `unchanged`.
  */
 export interface DeployStep extends Driver {
+  /** The plain name of the step in its start and end lines. Absent: the step name. */
+  readonly title?: string;
   /** The env keys the step needs. The run refuses to start when one is missing. */
   requires(): string[];
   plan(ctx: RunContext): Promise<StepPlan>;

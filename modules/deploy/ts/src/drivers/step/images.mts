@@ -111,6 +111,7 @@ export function imagesOutputs(outputs: Record<string, unknown> | undefined): Ima
  * the registry holds for every platform is reused; a missing one is built from `git archive`.
  */
 export class ImagesStep extends BaseDriver implements DeployStep {
+  readonly title = 'Building images';
   private readonly cfg: ImagesSettings;
 
   constructor(
@@ -211,6 +212,7 @@ export class ImagesStep extends BaseDriver implements DeployStep {
         const found = await registry.lookup(w.ref);
         const complete = found !== null && this.cfg.platforms.every((p) => found.platforms.includes(p));
         images[w.app] = complete ? { ref: w.ref, digest: found.digest, action: 'reuse' } : { ref: w.ref, digest: '', action: 'build' };
+        if (complete) ctx.progress(`${w.app}: reused ${found.digest}`);
       }
     });
     const builds = Object.values(images).some((i) => i.action === 'build');
@@ -239,11 +241,14 @@ export class ImagesStep extends BaseDriver implements DeployStep {
         const where = this.locate(app, apps);
         const tag = image.ref.slice(image.ref.lastIndexOf(':') + 1);
         ctx.log(`build ${app} ${tag}`);
+        ctx.progress(`${app}: build started`);
         const buildArgs = { LW_APP_PATH: apps.get(app)?.path ?? where.context, ...stamp, LW_COMMIT: ctx.commit };
         const req = { ref: image.ref, archive, ...where, platforms: this.cfg.platforms, buildArgs };
         const check = this.cfg.check[app];
         if (check !== undefined) await checkImage(session.registry, req, app, check, ctx, this.deps.run ?? spawnProcess);
+        // One buildx call builds and pushes, so the digest comes only from the push.
         const digest = await session.registry.build(req, ctx.log);
+        ctx.progress(`${app}: pushed ${digest}`);
         images[app] = { ...image, digest };
       }
     });

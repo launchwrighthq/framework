@@ -109,7 +109,7 @@ describe('ssh-nodes in a run', () => {
     const w = await world();
     const ctx = w.ctx();
     const plan = await w.step('prepare', { login: false }).plan(ctx);
-    expect([plan.state, ctx.lines]).toEqual(['unchanged', NODES.map((n) => `gateways/${n.name}: SSH and sudo ready, no compose stack`)]);
+    expect([plan.state, ctx.milestones]).toEqual(['unchanged', NODES.map((n) => `gateways/${n.name}: SSH and sudo ready, no compose stack`)]);
     expect(NODES.flatMap((n) => nodeHost(w.ssh, n.host).commands)).toEqual(['sudo -n true', 'sudo -n true']);
   });
 

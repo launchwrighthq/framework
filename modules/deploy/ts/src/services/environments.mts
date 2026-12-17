@@ -29,15 +29,34 @@ const environmentEntry = z.strictObject({
 
 type EnvironmentEntry = z.infer<typeof environmentEntry>;
 
+/** The texts of a step entry for its start and end lines. The engine reads them; the step factory never does. */
+export interface StepMessages {
+  /** The plain name of the step. Absent: the title of the step kind, else the step name. */
+  title?: string;
+  /** The text of the start line. Absent: the title. */
+  start?: string;
+  /** The text of the end line of an apply that changed something. */
+  done?: string;
+  /** The text before the error in the end line of a failed step. Absent: `<title> failed`. */
+  failed?: string;
+}
+
+const MESSAGE_FIELDS = ['title', 'start', 'done', 'failed'] as const;
+
+/** The most characters of one message field. */
+const MESSAGE_MAX_CHARS = 120;
+
 /** One step of an environment: its kind, its unique name and its own settings. */
 export interface StepEntry {
   kind: string;
   /** The `name` of the entry, else its kind. */
   name: string;
-  /** The settings of the step factory, without `kind`, `name` and `targets`. */
+  /** The settings of the step factory, without `kind`, `name`, `targets` and the message fields. */
   settings: Record<string, unknown>;
   /** The targets the step runs over, in the environment order. Absent: every target of the environment. */
   targets?: string[];
+  /** Set when the entry gives one of `title`, `start`, `done` and `failed`. */
+  messages?: StepMessages;
 }
 
 /** One environment after `extends`. */
@@ -117,19 +136,40 @@ function checkOneMigration(path: string, environment: string, steps: readonly St
   );
 }
 
+/**
+ * The message fields of a step entry, and the settings without them. Throws
+ * `deploy.environments.invalid` that names the step for a field that is not one line of 1 to 120
+ * characters.
+ */
+function splitMessages(path: string, environment: string, at: string, step: string, fields: Record<string, unknown>): { messages?: StepMessages; settings: Record<string, unknown> } {
+  const settings = { ...fields };
+  const messages: StepMessages = {};
+  for (const field of MESSAGE_FIELDS) {
+    if (!Object.hasOwn(settings, field)) continue;
+    const value = settings[field];
+    delete settings[field];
+    if (typeof value !== 'string' || value.trim() === '' || /[\r\n]/.test(value) || [...value].length > MESSAGE_MAX_CHARS) {
+      throw invalid(path, `${at}.${field}`, `step ${step}: ${field} must be one line of 1 to ${MESSAGE_MAX_CHARS} characters`, { environment, field, step });
+    }
+    messages[field] = value;
+  }
+  return Object.keys(messages).length === 0 ? { settings } : { messages, settings };
+}
+
 function resolveEnvironment(all: Record<string, EnvironmentEntry>, name: string, path: string): Environment {
   const flat = flatten(all, name, path);
   const steps: StepEntry[] = [];
   const seen = new Set<string>();
   const targets = flat.targets ?? [];
   for (const [i, entry] of (flat.steps ?? []).entries()) {
-    const { kind, name: given, targets: scope, ...settings } = entry;
+    const { kind, name: given, targets: scope, ...fields } = entry;
     const stepName = given ?? kind;
     if (seen.has(stepName)) {
       throw invalid(path, `environments.${name}.steps.${i}.name`, `step name ${stepName} is taken; give each step of one kind its own name`, { environment: name, field: `steps.${i}.name` });
     }
     seen.add(stepName);
-    steps.push({ kind, name: stepName, settings, ...(scope ? { targets: stepTargets(path, name, stepName, scope, targets) } : {}) });
+    const { messages, settings } = splitMessages(path, name, `environments.${name}.steps.${i}`, stepName, fields);
+    steps.push({ kind, name: stepName, settings, ...(scope ? { targets: stepTargets(path, name, stepName, scope, targets) } : {}), ...(messages ? { messages } : {}) });
   }
   if (steps.length === 0) throw invalid(path, `environments.${name}.steps`, 'the environment has no step', { environment: name, field: 'steps' });
   checkOneMigration(path, name, steps);

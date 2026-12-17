@@ -1,6 +1,7 @@
 import { BaseDriver, LaunchwrightError, messageOf, z } from '@launchwrighthq/kernel';
 import type { ReleaseInput } from '../../services/deployer.mts';
-import { APP_NAME, type ApplyHooks, type ApplyResult, type MigrateRun, type MirrorBehind, type NodeStatus, type Plan, type ReleaseMigrate, type TargetCapability } from '../target/contract.mts';
+import { eventMilestone } from '../../services/render.mts';
+import { APP_NAME, type ApplyHooks, type ApplyResult, type MigrateRun, type MirrorBehind, type NodeStatus, type Plan, type ReleaseMigrate, type RolloutEvent, type TargetCapability } from '../target/contract.mts';
 import { type DeployStep, outputsOf, type RecordedRelease, type RunContext, STEP_SPEC_VERSION, type StepPlan, type StepResult, type TargetScope } from './contract.mts';
 
 /** The image of one app that the `images` step gives. */
@@ -26,7 +27,7 @@ export interface ReleaseService {
   plan(name: string, input: ReleaseInput, scope?: TargetScope): Promise<{ plan: Plan }>;
   apply(name: string, input: ReleaseInput, scope?: TargetScope & ApplyHooks): Promise<{ result: ApplyResult }>;
   status(name: string, scope?: TargetScope): Promise<{ nodes: NodeStatus[] }>;
-  rollback(name: string, to: string, scope?: TargetScope): Promise<{ result: ApplyResult }>;
+  rollback(name: string, to: string, scope?: TargetScope & ApplyHooks): Promise<{ result: ApplyResult }>;
   /** The app services and the extra services of a compose target. The step reads it when it sets `services`. */
   services?(name: string): Promise<{ services: Readonly<Record<string, unknown>>; extras: Readonly<Record<string, unknown>> }>;
   /** The compute outputs that the computed release keys wait for in a plan run. Absent: none. */
@@ -83,6 +84,7 @@ interface TargetPlan {
  * A rollback runs no migration.
  */
 export class ReleaseStep extends BaseDriver implements DeployStep {
+  readonly title = 'Releasing';
   private readonly deploy: ReleaseService;
   private readonly services: string[] | undefined;
   private readonly migrate: ReleaseMigrate | undefined;
@@ -240,7 +242,11 @@ export class ReleaseStep extends BaseDriver implements DeployStep {
     const migrations: Array<MigrateRun & { target: string }> = [];
     for (const t of this.planned) {
       if (t.change) {
-        const { result } = t.input ? await this.deploy.apply(t.name, t.input, { ...planScope(ctx), ...migrateLog(t.name, ctx) }) : await this.deploy.rollback(t.name, t.id, { earlier: ctx.earlier, env: ctx.env });
+        // Migration output goes to the masked step log; every other event is a progress milestone.
+        const onEvent = (e: RolloutEvent): void => (e.step === 'migrate' ? logMigrate(t.name, e, ctx) : ctx.progress(eventMilestone(t.name, e)));
+        const { result } = t.input
+          ? await this.deploy.apply(t.name, t.input, { ...planScope(ctx), onEvent })
+          : await this.deploy.rollback(t.name, t.id, { earlier: ctx.earlier, env: ctx.env, onEvent });
         for (const n of result.nodes) ctx.log(`${t.name}: ${n.node} ${n.outcome}${n.detail ? ` (${n.detail})` : ''}`);
         behind.push(...(result.mirrorsBehind ?? []).map((m) => ({ target: t.name, ...m })));
         if (result.migrate) migrations.push({ target: t.name, ...result.migrate });
@@ -290,13 +296,9 @@ function migrateLine(name: string, migrate: ReleaseMigrate, plan: Plan | null): 
   return `migrate on ${migrate.node ?? first.node}: ${what}`;
 }
 
-/** The rollout hooks that print each migration event of target `name` in the step log, which the run masks. */
-function migrateLog(name: string, ctx: RunContext): ApplyHooks {
-  return {
-    onEvent: (e) => {
-      if (e.step === 'migrate') ctx.log(`${name}: migrate on ${e.node ?? name}: ${e.detail ?? (e.ok ? 'ok' : 'failed')}`);
-    },
-  };
+/** Prints one migration event of target `name` in the step log, which the run masks. */
+function logMigrate(name: string, e: RolloutEvent, ctx: RunContext): void {
+  ctx.log(`${name}: migrate on ${e.node ?? name}: ${e.detail ?? (e.ok ? 'ok' : 'failed')}`);
 }
 
 /** The release input of each target that runs the release of its plan, for a later rollback. */

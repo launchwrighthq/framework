@@ -181,7 +181,13 @@ describe('lw deploy run', () => {
     const { app, built } = await project();
     const r = await runIn(app, ['production']);
     expect(r.code).toBe(0);
-    expect(r.out.slice(0, -1)).toEqual(['  pushing with ***', 'images       planned      0.0s one change', 'release      planned      0.0s one change']);
+    expect(r.out.slice(0, -1)).toEqual([
+      stepLine('images', 'started', null, 'images'),
+      '  pushing with ***',
+      stepLine('images', 'planned', 0, 'images: one change'),
+      stepLine('release', 'started', null, 'release'),
+      stepLine('release', 'planned', 0, 'release: one change'),
+    ]);
     expect(r.record).toMatchObject({ environment: 'production', commit: HEAD_SHA, host: 'laptop', result: 'ok', apply: false, steps: [{ name: 'images', state: 'planned' }, { name: 'release', state: 'planned' }] });
     expect([...built.values()].flat().map((s) => s.calls)).toEqual([['plan'], ['plan']]);
   });
@@ -550,6 +556,25 @@ const RUNNING = makeRunRecord('r-20261215-1012-a1b2', 'production', {
     { name: 'release', kind: 'release', state: 'queued', ms: 0 },
   ],
 });
+/** A live run of the new engine: titles, and a milestone of the running step. */
+const SEEDING = makeRunRecord('r-20261215-1015-0a0b', 'production', {
+  host: 'laptop',
+  result: 'running',
+  startedAt: '2026-12-15T10:15:00.000Z',
+  heartbeatAt: '2026-12-15T10:19:50.000Z',
+  steps: [
+    { name: 'migrate', kind: 'migrate', state: 'changed', ms: 4200, title: 'Database migration', summary: '3 applied', progress: { text: 'applied 0014_index', at: '2026-12-15T10:15:04.000Z' } },
+    { name: 'seed-tags', kind: 'command', state: 'running', ms: 0, title: 'Seeding tags', progress: { text: 'Seeded 40 of 120 categories', at: '2026-12-15T10:19:42.000Z' } },
+    { name: 'release', kind: 'release', state: 'queued', ms: 0, title: 'Releasing' },
+  ],
+});
+/** A failed run of the new engine, with the last milestone of its failed step. */
+const FAILED_AT = makeRunRecord('r-20261215-0930-cd34', 'production', {
+  result: 'failed',
+  startedAt: '2026-12-15T09:30:00.000Z',
+  finishedAt: '2026-12-15T09:31:00.000Z',
+  steps: [{ name: 'migrate', kind: 'migrate', state: 'failed', ms: 60000, title: 'Database migration', error: 'lw db migrate failed (exit 1)', progress: { text: 'applying 0013_slugs', at: '2026-12-15T09:30:30.000Z' } }],
+});
 /** A live run whose last heartbeat is 75 minutes old. */
 const LOST = makeRunRecord('r-20261215-0900-c3d4', 'production', {
   host: 'laptop',
@@ -660,12 +685,74 @@ describe('lw deploy runs', () => {
     const r = await runs(await project(), ['production', '--run', RUNNING.run], await filledStore());
     expect(r.code).toBe(0);
     expect(r.words[0]?.slice(0, 4)).toEqual([RUNNING.run, 'production', 'running', 'migrate']);
-    expect(r.out.slice(1)).toEqual([stepLine('images', 'changed', 4000, 'one change'), stepLine('migrate', 'running', 0), stepLine('release', 'queued', null)]);
+    expect(r.out.slice(1)).toEqual([stepLine('images', 'changed', 4000, 'one change'), stepLine('migrate', 'running', null), stepLine('release', 'queued', null)]);
   });
 
   it('prints the error of a failed step in its step line', async () => {
     const r = await runs(await project(), ['staging', '--run', FAILED.run], await filledStore());
     expect(r.out.at(-1)).toBe(stepLine('release', 'failed', 35000, 'deploy.target.unreachable: web is down'));
+  });
+
+  /** The store of the four runs, with the two runs of the new engine and the step logs of SEEDING. */
+  async function milestoneStore(): Promise<ReturnType<typeof memoryRunStore>> {
+    const store = await filledStore();
+    await store.write('production', SEEDING);
+    await store.log.append('production', FAILED_AT);
+    await store.writeLog('production', SEEDING.run, 'migrate', `${stepLine('migrate', 'started', null, 'Database migration')}\n  > applying 0014_index\nraw output\n  > applied 0014_index\n`);
+    await store.writeLog('production', SEEDING.run, 'seed-tags', `${stepLine('seed-tags', 'started', null, 'Seeding tags')}\n  > Seeded 40 of 120 categories\n`);
+    return store;
+  }
+
+  it('names the latest milestone of a running and of a failed step in the run line', async () => {
+    const r = await runs(await project(), ['production'], await milestoneStore());
+    const line = (run: string): string => r.out.find((l) => l.startsWith(run)) ?? '';
+    expect(line(SEEDING.run)).toContain(` running seed-tags: Seeded 40 of 120 categories ${'laptop'.padEnd(12)} `);
+    expect(line(FAILED_AT.run)).toContain(` failed  migrate: applying 0013_slugs ${'ci'.padEnd(12)} `);
+  });
+
+  it('prints the latest milestone of each step in the view of one run', async () => {
+    const r = await runs(await project(), ['production', '--run', SEEDING.run], await milestoneStore());
+    expect(r.out.slice(1)).toEqual([
+      stepLine('migrate', 'changed', 4200, 'Database migration: 3 applied'),
+      stepLine('seed-tags', 'running', null, 'Seeded 40 of 120 categories'),
+      stepLine('release', 'queued', null),
+    ]);
+  });
+
+  it('prints the done text of a changed step in the view of one run', async () => {
+    const store = await milestoneStore();
+    const steps = SEEDING.steps.map((s) => (s.name === 'migrate' ? { ...s, done: 'Database migration success' } : s));
+    await store.write('production', { ...SEEDING, steps });
+    const r = await runs(await project(), ['production', '--run', SEEDING.run], store);
+    expect(r.out[1]).toBe(stepLine('migrate', 'changed', 4200, 'Database migration success'));
+  });
+
+  it('prints the error after the latest milestone of a failed step in the view of one run', async () => {
+    const r = await runs(await project(), ['production', '--run', FAILED_AT.run], await milestoneStore());
+    expect(r.out.at(-1)).toBe(stepLine('migrate', 'failed', 60000, 'after "applying 0013_slugs": lw db migrate failed (exit 1)'));
+  });
+
+  it('prints every milestone of each step under its line with --milestones', async () => {
+    const r = await runs(await project(), ['production', '--run', SEEDING.run, '--milestones'], await milestoneStore());
+    expect(r.out.slice(1)).toEqual([
+      stepLine('migrate', 'changed', 4200, 'Database migration: 3 applied'),
+      '  > applying 0014_index',
+      '  > applied 0014_index',
+      stepLine('seed-tags', 'running', null, 'Seeded 40 of 120 categories'),
+      '  > Seeded 40 of 120 categories',
+      stepLine('release', 'queued', null),
+    ]);
+  });
+
+  it('adds the milestones of each step to the JSON record with --json --milestones', async () => {
+    const r = await runs(await project(), ['production', '--run', SEEDING.run, '--milestones', '--json'], await milestoneStore());
+    const read = JSON.parse(r.out[0] ?? '') as Array<RunRecord & { steps: Array<{ name: string; milestones: Array<{ text: string }> }> }>;
+    expect(read[0]?.steps.map((s) => [s.name, s.milestones])).toEqual([
+      ['migrate', [{ text: 'applying 0014_index' }, { text: 'applied 0014_index' }]],
+      ['seed-tags', [{ text: 'Seeded 40 of 120 categories' }]],
+      ['release', []],
+    ]);
+    expect(read[0]?.steps[1]).toMatchObject({ title: 'Seeding tags', progress: SEEDING.steps[1]?.progress });
   });
 
   it('finds a finished run in the log past the runs that the store keeps', async () => {
@@ -698,6 +785,8 @@ describe('lw deploy runs', () => {
     [['--run', RUNNING.run], '--run needs the environment'],
     [['production', '--run', RUNNING.run, '--log', 'migrate', '--json'], '--log prints the stored log as text; it takes no --json'],
     [['--limit', '0'], '--limit must be a whole number above 0, got 0'],
+    [['production', '--milestones'], '--milestones needs --run'],
+    [['production', '--run', RUNNING.run, '--log', 'migrate', '--milestones'], '--milestones and --log do not go together'],
     [['production', 'staging'], 'unexpected argument staging'],
   ])('refuses %j as a usage error with exit 2', async (args, problem) => {
     const r = await runs(await project(), args, await filledStore());

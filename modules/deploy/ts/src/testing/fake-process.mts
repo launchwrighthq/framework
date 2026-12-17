@@ -96,7 +96,7 @@ export class FakeMigrations extends FakeProcesses {
       }
       if (call.args[at + 1] === 'migrate') {
         this.applied.push(...pending);
-        return { stdout: pending.length > 0 ? `applied ${pending.join(', ')}\n` : 'no pending migrations\n' };
+        return { stdout: pending.length > 0 ? pending.map((n) => `applying ${n}\napplied ${n} in 0.1s\n`).join('') : 'no pending migrations\n' };
       }
       return undefined;
     });

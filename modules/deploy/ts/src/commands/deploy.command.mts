@@ -15,7 +15,7 @@ import { deployRun } from '../services/deploy-run.mts';
 import type { RunKeys } from '../services/run-engine.mts';
 import { runId, type RunStore } from '../services/run-record.mts';
 import { RunStoreManager, type RunStoreDeps } from '../services/managers.mts';
-import { runLine, runStepLines, storeRun, storeRuns, withVerdicts } from '../services/run-view.mts';
+import { runLine, runMilestones, runStepLines, storeRun, storeRuns, withMilestones, withVerdicts } from '../services/run-view.mts';
 import { awsTargetOf, type StateRestoreSource, restoreState, type StateCommandOptions, type StateStatusRow, stateStatus } from '../services/state-commands.mts';
 import { nodeVerdict, planJson, renderEvent, renderPlan, renderResult, renderStatus, statusVerdict } from '../services/render.mts';
 import { renderServiceList } from '../services/service-list.mts';
@@ -94,7 +94,7 @@ const USAGE = [
   '       lw deploy rollback [target] [--to <release id>] [--env-file <path>] [--json]',
   '       lw deploy run <environment> [--apply] [--only a,b] [--skip a] [--from x] [--commit <sha>] [--env-file <path>] [--allow-unpushed] [--break-lock] [--allow-empty-state] [--json]',
   '       lw deploy run <environment> --rollback [--to <run id>] [--break-lock] [--json]',
-  '       lw deploy runs [environment] [--run <run id> [--log <step>]] [--limit <n>] [--json]   read the runs of the run store',
+  '       lw deploy runs [environment] [--run <run id> [--log <step> | --milestones]] [--limit <n>] [--json]   read the runs of the run store',
   '       lw deploy tenant list [--env <env>]',
   '       lw deploy tenant enable|disable <slug> --env <env>',
   '       lw deploy backup [target]',
@@ -121,13 +121,14 @@ interface Flags {
   allowEmptyState: boolean;
   force: boolean;
   yes: boolean;
+  milestones: boolean;
   /** The values of each `--app-image`, in order. */
   appImages: string[];
 }
 
 const SPEC = {
   values: ['image', 'digest', 'id', 'to', 'env', 'project', 'provider', 'branch', 'node', 'only', 'skip', 'from', 'commit', 'env-file', 'into', 'key-name', 'root', 'serial', 'file', 'run', 'log', 'limit', 'confirm-lineage'],
-  switches: ['json', 'check', 'include-ignored', 'no-retain', 'apply', 'allow-unpushed', 'rollback', 'break-lock', 'replace', 'allow-empty-state', 'force', 'yes'],
+  switches: ['json', 'check', 'include-ignored', 'no-retain', 'apply', 'allow-unpushed', 'rollback', 'break-lock', 'replace', 'allow-empty-state', 'force', 'yes', 'milestones'],
   repeated: ['app-image'],
 } as const;
 
@@ -161,6 +162,7 @@ function parse(args: string[]): Flags | string {
     allowEmptyState: on('allow-empty-state'),
     force: on('force'),
     yes: on('yes'),
+    milestones: on('milestones'),
     appImages: parsed.lists['app-image'],
   };
 }
@@ -440,6 +442,8 @@ interface RunsQuery {
   log?: string;
   limit: number;
   json: boolean;
+  /** `--milestones`: every milestone of each step of the run, read from its step logs. */
+  milestones: boolean;
 }
 
 /** The query of `lw deploy runs`, or a usage problem. */
@@ -450,6 +454,8 @@ function runsQuery(f: Flags): RunsQuery | string {
   if (log !== undefined && run === undefined) return '--log needs --run';
   if (run !== undefined && environment === undefined) return '--run needs the environment';
   if (log !== undefined && f.json) return '--log prints the stored log as text; it takes no --json';
+  if (f.milestones && run === undefined) return '--milestones needs --run';
+  if (f.milestones && log !== undefined) return '--milestones and --log do not go together';
   if (limit !== undefined && !/^[1-9][0-9]*$/.test(limit)) return `--limit must be a whole number above 0, got ${limit}`;
   return {
     ...(environment !== undefined ? { environment } : {}),
@@ -457,6 +463,7 @@ function runsQuery(f: Flags): RunsQuery | string {
     ...(log !== undefined ? { log } : {}),
     limit: limit === undefined ? RUNS_LIMIT : Number(limit),
     json: f.json,
+    milestones: f.milestones,
   };
 }
 
@@ -482,8 +489,9 @@ async function printRuns(store: RunStore, q: RunsQuery, cfg: DeployConfig['runSt
       return 1;
     }
     const viewed = withVerdicts([found], now, cfg.lostMs);
-    if (q.json) opts.out(JSON.stringify(viewed));
-    else for (const line of [...viewed.map((r) => runLine(r, now)), ...runStepLines(found)]) opts.out(line);
+    const milestones = q.milestones ? await runMilestones(store, found) : undefined;
+    if (q.json) opts.out(JSON.stringify(milestones ? withMilestones(viewed, milestones) : viewed));
+    else for (const line of [...viewed.map((r) => runLine(r, now)), ...runStepLines(found, milestones)]) opts.out(line);
     return 0;
   }
   const viewed = withVerdicts(await storeRuns(store, q.environment, q.limit), now, cfg.lostMs);
@@ -527,8 +535,8 @@ async function stateCmd(f: Flags, opts: DeployCommandOptions): Promise<number> {
 
 /**
  * `lw deploy runs [environment]`: the runs of the run store with a verdict, newest first.
- * `--run` adds the step lines of one run, `--log` prints a stored step log, `--json` prints the
- * records with `verdict`. Exit 1 when the store cannot be built or read; the error names it.
+ * `--run` adds the step lines of one run, `--milestones` the milestones of each of its steps,
+ * `--log` prints a stored step log, `--json` prints the records with `verdict`. Exit 1 when the store cannot be built or read; the error names it.
  */
 async function runsCmd(f: Flags, opts: DeployCommandOptions): Promise<number> {
   const q = runsQuery(f);

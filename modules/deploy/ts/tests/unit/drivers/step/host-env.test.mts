@@ -80,6 +80,15 @@ describe('HostEnvStep', () => {
     expect(ctx.lines).toContain('edge: the driver writes no node file');
   });
 
+  it('reports each node write as a milestone with the key count', async () => {
+    const w = await world();
+    const step = w.step({ path: PATH, keys: KEYS });
+    const ctx = w.ctx();
+    await step.apply(await step.plan(ctx), ctx);
+    const wrote = ['main/host-0', 'gateways/gw1', 'gateways/gw2'].map((n) => `${n}: wrote ${PATH} with ${KEYS.length} keys`);
+    expect([step.title, ctx.milestones]).toEqual(['Writing host env files', wrote]);
+  });
+
   it('sends the content over stdin only, and names keys and never a value in the log, the plan and the result', async () => {
     const w = await world();
     const step = w.step({ path: PATH, keys: KEYS });

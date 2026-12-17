@@ -12,6 +12,7 @@ import {
   STATEMENT_BREAKPOINT,
   type TableMap,
 } from '../../../src/index.mts';
+import { type MigrationEvent, migrationLine } from '../../../src/services/migrate.mts';
 import { ARCHIVED_COLUMN, drizzleKitMigrate, KIT_BASELINE, KIT_HISTORY, KIT_TAGS, kitHistoryCopy } from '../../support/drizzle-kit.mts';
 import { generatedMigrations, migrationDir, rows } from '../../support/migrations.mts';
 
@@ -73,6 +74,20 @@ describe('migrate on pglite', () => {
     await expect(migrate(db, dir)).rejects.toMatchObject({ code: 'db.migration.failed', context: { migration: '0002_bad.sql' } });
     expect(await pendingMigrations(db, dir)).toEqual(['0002_bad.sql']);
     expect(await rows(db, sql`select id from notes order by id`)).toEqual([{ id: 1 }]);
+  });
+
+  it('reports each file before it runs and after it is applied, with its duration', async () => {
+    const dir = await migrationDir({ ...FILES, '0002_bad.sql': 'SELECT nope;\n' });
+    let t = 0;
+    const clock = { now: () => (t += 400), date: () => new Date(t), sleep: async () => undefined };
+    const events: MigrationEvent[] = [];
+    await expect(migrate(pglite(), dir, { clock, onMigration: (e) => events.push(e) })).rejects.toMatchObject({ code: 'db.migration.failed' });
+    expect(events.map(migrationLine)).toEqual(['applying 0000_init.sql', 'applied 0000_init.sql in 0.4s', 'applying 0001_seed.sql', 'applied 0001_seed.sql in 0.4s', 'applying 0002_bad.sql']);
+  });
+
+  it('prints a migration duration in seconds with one decimal', () => {
+    expect(migrationLine({ name: '0003_index.sql', state: 'applied', ms: 2949 })).toBe('applied 0003_index.sql in 2.9s');
+    expect(migrationLine({ name: '0003_index.sql', state: 'applied', ms: 12 })).toBe('applied 0003_index.sql in 0.0s');
   });
 
   it('uses the migration table name from the table map', async () => {
