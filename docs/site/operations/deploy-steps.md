@@ -235,6 +235,10 @@ behind in `mirrorsBehind` of the result, and the `release` step records them. Th
 key of a project target driver before step 1. The optional method `releaseEnvValues(keys)` reads keys from
 the env of the release that runs on a node, or gives null when no node runs one. The release plan
 reads a key of `[secrets] computed` through it when no compute step of the run gives the key.
+A driver that declares the capability `once` has a method `runOnce(node, release, request)`. It
+runs `request.command` once in a one-off container of `request.service` of the release on that
+node, gives each output line to `request.log`, and returns `{ exit, tail }`. The `migrate` table of
+the `release` step needs it.
 
 ## Testing {#testing}
 
@@ -281,7 +285,8 @@ describe('MediaBucketStep', () => {
 
 `runTargetContract(factory, { arrange })` gives a target driver of your own the suite that every
 built-in target passes. `arrange` sets the scenario of each case on the world of the driver, such
-as a fake host or a stubbed API.
+as a fake host or a stubbed API. The scenarios are `healthy`, `mismatch`, `unhealthy` and
+`once-exit`. A driver with `once` makes each one-off run exit 3 under `once-exit`.
 
 `fakeNodes({ <node>: { services, digests, release, envDigest } })` gives the SSH client of a
 `compose-ssh` target for a test with no machine. `digests` holds the image digest of each running

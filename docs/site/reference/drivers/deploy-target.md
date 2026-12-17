@@ -29,6 +29,7 @@ A driver names the capabilities that it gives. Code checks one with `driver.supp
 | `apps` | yes | no | the target runs one image per app (`apps` in `deploy/targets.toml`). The deploy service gives it one service per process of each app in `services`, and the primary app in `primaryApp`. |
 | `prepare` | yes | no | the target installs Docker and makes its folder on a fresh node (`prepareNode`). |
 | `env` | yes | no | plan() compares a digest of the rendered release env with the digest the node stores, so a changed env plans a change even when the image digest and health are the same. |
+| `once` | yes | no |  |
 
 ## Drivers {#drivers}
 
