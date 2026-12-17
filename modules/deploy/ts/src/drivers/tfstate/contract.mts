@@ -33,6 +33,14 @@ export interface TfStateDriver extends Driver {
   minTerraform(): string | undefined;
   /** A check before `init` that needs the network, such as the HCP workspace mode. */
   preflight?(ref: StateRef, env: Readonly<Record<string, string>>): Promise<void>;
+  /**
+   * Writes the first state of an empty store with the lineage and serial of `state`, through the
+   * API of the store. A store that gives a pushed state a new lineage and then refuses to change it,
+   * such as HCP Terraform, has it, so a restore keeps the lineage of its source.
+   */
+  seed?(ref: StateRef, env: Readonly<Record<string, string>>, state: Uint8Array, meta: { run: string }): Promise<void>;
+  /** True when the store refuses a state of another lineage once it holds a state. */
+  readonly fixedLineage?: boolean;
 }
 
 /** One state version, as a mirror lists it. */

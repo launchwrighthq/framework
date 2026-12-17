@@ -11,6 +11,7 @@ const UNIT = `[Unit]
 Description=Launchwright dev tailnet local access
 After=network-online.target
 Wants=network-online.target
+StartLimitIntervalSec=0
 
 [Service]
 User=dev
@@ -22,6 +23,7 @@ ExecStart=/usr/bin/node /machine/local-access.mjs --config /machine/local-access
 ExecStopPost=+-/usr/sbin/iptables -D ${RULE_ONE}
 ExecStopPost=+-/usr/sbin/iptables -D ${RULE_TWO}
 Restart=on-failure
+RestartSec=5
 
 [Install]
 WantedBy=multi-user.target

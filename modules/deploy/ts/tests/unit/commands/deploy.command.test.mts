@@ -390,6 +390,12 @@ describe('lw deploy state', () => {
     expect([r.code, r.pushes, questions]).toEqual([0, [true], ['Replace the primary state with -force? Type yes: ']]);
   });
 
+  it('runs a forced restore without a terminal when --confirm-lineage names the lineage of the primary', async () => {
+    const p = await stateProject({ primary: { serial: 9 }, copies: [{ serial: 4 }] });
+    const r = await stateIn(p, ['restore', 'production', '--root', 'app', '--from', 'copy', '--force', '--yes', '--confirm-lineage', 'lineage-a']);
+    expect([r.code, r.pushes]).toEqual([0, [true]]);
+  });
+
   it('pushes nothing and exits 1 when the answer is not yes', async () => {
     const p = await stateProject({ primary: { serial: 3 }, copies: [{ serial: 4 }] });
     const r = await stateIn(p, ['restore', 'production', '--root', 'app', '--from', 'copy'], { prompt: async () => 'no' });
@@ -412,7 +418,8 @@ describe('lw deploy state', () => {
     [['restore', 'production', '--root', 'app', '--file', 'x.tfstate', '--serial', '3', '--yes'], '--serial goes with --from'],
     [['restore', 'production', '--root', 'app', '--from', 'copy', '--serial', 'x', '--yes'], '--serial must be a whole number'],
     [['restore', 'production', '--root', 'app', '--from', 'copy'], 'state restore needs a terminal for the confirmation, or --yes'],
-    [['restore', 'production', '--root', 'app', '--from', 'copy', '--force', '--yes'], 'state restore --force needs the confirmation on a terminal'],
+    [['restore', 'production', '--root', 'app', '--from', 'copy', '--force', '--yes'], 'state restore --force needs the confirmation on a terminal, or --yes with --confirm-lineage <primary lineage|none>'],
+    [['restore', 'production', '--root', 'app', '--from', 'copy', '--yes', '--confirm-lineage', 'none'], '--confirm-lineage goes with --force --yes'],
   ])('refuses the arguments %j with a usage error', async (args, problem) => {
     const p = await stateProject({ copies: [{ serial: 4 }] });
     const r = await stateIn(p, args);
