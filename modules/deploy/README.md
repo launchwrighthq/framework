@@ -232,7 +232,7 @@ The titles and milestones of the built-in kinds:
 | `prepare` | Preparing nodes | `<target>/<node>: ready` per prepared node. On an `ssh-nodes` target, `<target>/<node>: SSH and sudo ready, no compose stack` in the plan. |
 | `host-env` | Writing host env files | `<target>/<node>: wrote <path> with <n> keys` |
 | `compute` | Writing computed files | `<target>/<node>: wrote <path>` in the apply |
-| `host-script` | Running host scripts | `<target>/<node>: run <script>` and `<target>/<node>: done <script>`, and `<target>/<node>: <text>` for each `lw-progress` line of a script. The output of a node arrives when the node is done, so these lines come at the end of each node. |
+| `host-script` | Running host scripts | `<target>/<node>: run <script>` as each script starts. The output of a node arrives when its last script ends, so `<target>/<node>: <text>` for each `lw-progress` line of the node and `<target>/<node>: scripts done` come then. |
 | `migrate` | Database migration | `checking pending migrations`, then `<n> pending: <names>` or `no pending migrations` in the plan. `applying <name>` and `applied <name> in <s>s` in the apply. |
 | `release` | Releasing | `<target>/<node>: <event> ok` or `<target>/<node>: <event> failed: <detail>` for each rollout event (`keys`, `pull`, `digest`, `switch`, `health`, `verify`), in the apply and the rollback. An event of the whole target gives `<target>: <event> ok`. |
 | `verify` | Verifying the release | `<target>: healthy` or `<target>: <finding>` per problem, then `tag <repository>:<tag> -> <digest>` per moved tag, in the apply |

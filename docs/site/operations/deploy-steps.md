@@ -16,7 +16,7 @@ sources:
   - modules/deploy/ts/src/testing/target-contract-suite.mts
   - modules/deploy/fixtures/contract/step.cases.json
 synced:
-  commit: f3159f2d1
+  commit: 07455b766
   hash: sha256:4f24884f962e04c836a52757e3f9e00f5f9968ba794d81d926c5632242ddc5c9
 ---
 
