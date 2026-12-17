@@ -63,6 +63,7 @@ Deploy targets (compose over SSH, AWS, DigitalOcean droplets and App Platform), 
 | `runStore.heartbeatMs` | `integer` | `30000` | The interval of the heartbeat write of a live record. |
 | `runStore.keepRuns` | `integer` | `20` | The runs per environment whose live record and step logs the store keeps. The log keeps every final record. |
 | `runStore.lostMs` | `integer` | `120000` | The heartbeat age past which a reader gives a running record the verdict `lost`. |
+| `runStore.progressMs` | `integer` | `2000` | The most time between a milestone and the live record write that holds it. Milestones closer together share one write. |
 | `server.default` | `string` | `"fake"` | The default server provider. |
 | `server.drivers.<name>` | `object` | `{}` | The config of each server provider (see the driver keys below). |
 | `target.default` | `string` | `"fake"` | The default target driver. |
