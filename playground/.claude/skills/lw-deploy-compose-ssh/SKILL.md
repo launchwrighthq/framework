@@ -32,6 +32,17 @@ a tag can move after the build.
 Exit 0 means every node runs the release. Exit 1 means the rollout stopped: read the `STOPPED`
 line and the per-node outcomes.
 
+## Migrations on the node
+
+When the database admits only the app host, use the `migrate` table of the `release` step in
+`deploy/environments.toml`, not the `migrate` step: `service`, `command`, optional `node` and
+`timeoutMs` (default 1800000). Between steps 2 and 3, one node runs `docker compose run --rm
+--no-deps -T --name lw-migrate-<id> <service> <command>` from the new release's Compose file, so
+the container has every env file and `environment` key of the service. A nonzero exit stops the
+rollout with `deploy.release.migrate`, and a timeout with `deploy.release.migrate-timeout`. No
+node changed. The command must be safe to run twice. Read the masked output in the step log
+(`lw deploy runs <env> --run <run id> --log <step>`).
+
 ## Procedure for a stopped rollout
 
 1. `deploy.rollout.digest`: the registry served another image than the build pushed. Check the

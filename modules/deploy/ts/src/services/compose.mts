@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
 import { LaunchwrightError, safeEqual, type Stamp, stampConfig, z } from '@launchwrighthq/kernel';
-import { type ContainerStatus, type NodePrepareResult, type NodeStatus, pinnedImage, type RegistryLogin, type Release, repositoryOf } from '../drivers/target/contract.mts';
+import { type ContainerStatus, type NodePrepareResult, type NodeStatus, type OnceRequest, type OnceResult, pinnedImage, type RegistryLogin, type Release, repositoryOf } from '../drivers/target/contract.mts';
 import { backupPaths, backupSettings, renderBackupScript, renderBackupService, renderBackupTimer } from './backup.mts';
 import { caddyNetworkNames, caddySettings, extraHostEntry, hasCaddy, hostsOf, pathsOn, renderCaddyfile, servesHost, siteKeys } from './caddyfile.mts';
 import { appDigests, countsForDigest, envFileOf, extraEnvFile, serviceApps, serviceEnvFiles, serviceRelease } from './compose-apps.mts';
+import { onceCommand, runOnceOn } from './compose-once.mts';
 import { containersHealthy, phaseDigestGate, phaseServices, phaseUpCommand, serviceArgs } from './compose-phase.mts';
 import { releaseEnvDigest } from './env-digest.mts';
 import { ADDRESSES_COMMAND, composeMount, hostPaths, hostPortOf, isHostPath, mountsOf, parseAddresses, portsOf, publishAddresses, publishClashes, publishList } from './compose-host.mts';
@@ -588,6 +589,12 @@ export class ComposeNodes implements NodeOps {
     const back = layout(this.s, prev);
     await this.run(node, `cd ${shq(p.dir)} && ${this.compose(back.compose)} up -d --remove-orphans && printf '%s' ${shq(prev)} > current`, 'docker compose up (revert)');
     return prev;
+  }
+
+  /** Runs a command once in a one-off container of a service, from the Compose file that prepare wrote for `release`. */
+  async runOnce(node: string, release: Release, request: OnceRequest): Promise<OnceResult> {
+    const p = layout(this.s, release.id);
+    return runOnceOn(await this.session(node), node, onceCommand(p.dir, this.compose(p.compose), request), request);
   }
 
   digestGate(release: Release): DigestGate {

@@ -2,7 +2,7 @@ import { BaseDriver, LaunchwrightError, z } from '@launchwrighthq/kernel';
 import { type FetchLike, globalFetch, readBody, requestJson } from '../../services/http.mts';
 import { type SshClient, sshCredentials } from '../../services/ssh.mts';
 import { ComposeSshTarget } from './compose-ssh.mts';
-import { type ApplyHooks, type ApplyResult, checkRelease, type DeployTarget, type NodePrepareResult, type NodePreparer, type NodeStatus, type Plan, type RegistryLogin, type Release, TARGET_SPEC_VERSION } from './contract.mts';
+import { type ApplyHooks, type ApplyResult, checkRelease, type DeployTarget, type NodePrepareResult, type NodePreparer, type NodeStatus, type OnceRequest, type OnceResult, type Plan, type RegistryLogin, type Release, TARGET_SPEC_VERSION } from './contract.mts';
 
 export const digitaloceanTargetConfig = z
   .object({
@@ -47,7 +47,7 @@ export class DigitaloceanTarget extends BaseDriver implements DeployTarget, Node
   private readonly opts: { ssh?: SshClient; sleep?: (ms: number) => Promise<void> };
 
   constructor(cfg: Record<string, unknown>, opts: { fetch?: FetchLike; ssh?: SshClient; sleep?: (ms: number) => Promise<void> } = {}) {
-    super('digitalocean', TARGET_SPEC_VERSION, ['rolling', 'digest', 'rollback', 'apps', 'prepare', 'env']);
+    super('digitalocean', TARGET_SPEC_VERSION, ['rolling', 'digest', 'rollback', 'apps', 'prepare', 'env', 'once']);
     this.cfg = digitaloceanTargetConfig.parse(cfg);
     this.fetchFn = opts.fetch ?? globalFetch;
     this.opts = { ...(opts.ssh ? { ssh: opts.ssh } : {}), ...(opts.sleep ? { sleep: opts.sleep } : {}) };
@@ -112,6 +112,11 @@ export class DigitaloceanTarget extends BaseDriver implements DeployTarget, Node
   /** Installs the pinned Docker Engine and compose plugin on a droplet, as `compose-ssh` does. */
   async prepareNode(node: string): Promise<NodePrepareResult> {
     return (await this.inner()).prepareNode(node);
+  }
+
+  /** Runs a command once in a one-off container of a service of `release` on a droplet, as `compose-ssh` does. */
+  async runOnce(node: string, release: Release, request: OnceRequest): Promise<OnceResult> {
+    return (await this.inner()).runOnce(node, release, request);
   }
 
   async nodeReady(node: string): Promise<boolean> {

@@ -102,9 +102,9 @@ settings of its entry. An unknown kind fails with `deploy.step.kind`, and a bad 
 | `network` | `tailscale status --json`. `unchanged` when this machine is on the tailnet. | `tailscale up --auth-key=file:<file>`, from a temporary file of mode 0600. A CI run that joined runs `tailscale logout` at the end of the run. | `tailscale` (default `["tailscale"]`), `hostname` | `TAILSCALE_AUTHKEY` |
 | `infra` | For each root: refuses a local `terraform.tfstate`. With `state`, it inits against the block of the state driver, then copies the state to each mirror. Without `state`, it refuses a root with no `backend` or `cloud` block (not with `localState`), then runs `terraform init`. Then `terraform plan` to a saved plan file. | `terraform apply` of each saved plan, then the new state to each mirror. The outputs of root `<folder>` go to later steps as `infra.<folder>.<output>`. | `roots` (required), `state` (see "Terraform state"), `backend` (each entry `-backend-config=key=value`), `localState` (default `false`), `requires`, `terraformTimeoutMs` (default 3600000, the budget of one Terraform call). `state` beside `backend` or `localState` fails with `deploy.state.conflict`. | The keys of `requires`. The run key check does not see the store keys and the seal key of `state`: the plan of the step fails on a missing one. |
 | `images` | The input hash of each app of the release targets, and whether the registry holds the tag. See "Images". | Builds and pushes the missing images only. | `repository` (required), `registry` (`ghcr` or `docr`, default `ghcr`), `platforms` (default `["linux/amd64"]`), `inputs`, `build`, `extra`, `ignore`, `check` (see "Pre-push image check"), `targetsFile` | `GHCR_USER`, `GHCR_TOKEN`, or `DIGITALOCEAN_TOKEN` for `docr` |
-| `migrate` | `lw db pending`: exit 0 is `unchanged`, exit 1 lists the pending migrations, and exit 3 fails with `deploy.step.migrate.unknown`, because the database holds a migration that the commit lacks. | `lw db migrate`. Its `applying <name>` and `applied <name> in <s>s` lines become milestones, and the summary is `<n> applied`. | `lw` (default `["npx", "--no-install", "lw"]`), `database` (an `infra.<root>.<output>` that holds the database URL) | `DATABASE_URL`, or none with `database` |
+| `migrate` | `lw db pending`: exit 0 is `unchanged`, exit 1 lists the pending migrations, and exit 3 fails with `deploy.step.migrate.unknown`, because the database holds a migration that the commit lacks. | `lw db migrate`, on the deploy machine. Its `applying <name>` and `applied <name> in <s>s` lines become milestones, and the summary is `<n> applied`. For a database that admits only the app host, see "Migrations on the target". | `lw` (default `["npx", "--no-install", "lw"]`), `database` (an `infra.<root>.<output>` that holds the database URL) | `DATABASE_URL`, or none with `database` |
 | `prepare` | For each fixed node of each target with the `prepare` capability: the pinned Docker and the target folder, and the registry login for pulls. On an `ssh-nodes` target, it checks SSH and `sudo -n true` on each node and installs nothing. | Installs Docker as `lw deploy node prepare` does, and runs `docker login` on the node with the read token on stdin. | `registry` (default `ghcr.io`), `login` (default `true`), `install` (default `true`; `false` leaves Docker to a node that keeps it itself, and the step only logs in) | `DEPLOY_SSH_KEY`, `DEPLOY_HOST_KEYS`, and `GHCR_USER` with `GHCR_READ_TOKEN` when `login` is true |
-| `release` | `DeployService.plan` for each target, in the environment order, with the ref and the digest of each app from the `images` step. A target with no compose stack (`ssh-nodes`) prints `<target>: no compose stack`. | `DeployService.apply` and then `status`, one target at a time. A stopped rollout fails the step with `deploy.step.release.stopped`, and the targets after it stay as they were. | `services` (see "Release phases") | The keys of the target drivers, see below |
+| `release` | `DeployService.plan` for each target, in the environment order, with the ref and the digest of each app from the `images` step. A target with no compose stack (`ssh-nodes`) prints `<target>: no compose stack`. | `DeployService.apply` and then `status`, one target at a time. A stopped rollout fails the step with `deploy.step.release.stopped`, and the targets after it stay as they were. | `services` (see "Release phases"), `migrate` (see "Migrations on the target") | The keys of the target drivers, see below |
 | `verify` | The same checks as apply. `unchanged` when every check holds and every tag is in place. | Checks that every node runs the release digest of each app, and that each `health` URL answers 200. Then it moves the environment tag to each released digest. | `health`, `tag` (default: the environment name), `targetsFile` | none |
 | `host-script` | Lists each script and node. It contacts a node only for the `creates` check. | Copies the files to each node and runs the scripts in order over the SSH of the target. See "Host scripts". | `scripts` (required), `files`, `base`, `env`, `dir`, `outputs`, `secretOutputs` | `DEPLOY_SSH_KEY`, `DEPLOY_HOST_KEYS` |
 | `compute` | Runs the local command when every read output is known, and compares each file with its node. | Writes the files that differ. See "The compute step and computed keys". | `run` (required), `reads` | none |
@@ -634,12 +634,22 @@ checks that `requires` names keys in upper snake case, that a plan after an appl
 `stepContext(overrides)` gives a run context for a unit test: `lines` collects the log lines and
 `milestones` the milestones. A log line `lw-progress <text>` goes to `milestones`, as in a run. `runTargetContract(factory,
 { arrange })` gives a project target driver the suite that every built-in target passes.
+`arrange(target, scenario)` sets one of the scenarios `healthy`, `mismatch`, `unhealthy` and
+`once-exit`. A target that declares the `once` capability has a method `runOnce(node, release,
+request)`, and the `once` case checks it: exit 0 with the last logged lines in `tail`, no change
+in `status()`, and exit 3 under `once-exit`. Its `arrange` must make each one-off run exit 3 in
+that scenario.
 
 `fakeNodes({ <node>: { services, digests, release, envDigest } })` gives the SSH client of a
 `compose-ssh` target for a test with no machine. `digests` holds the image digest of each running
 service by service name. `new ComposeSshTarget(settings, { ssh: fakeNodes(nodes) })` needs no
 `privateKey`, and its `plan()` compares digests as on a real host. A node keeps its release only
 when `envDigest` equals `releaseEnvDigest(target.settings, release)`.
+
+`FakeDockerHost` answers the `docker compose run` line of a one-off run and `docker rm -f`.
+`onceOutput` and `onceExit` set the output lines and the exit code of each run. With `onceHangs`,
+a run ends only when `docker rm -f` removes its container. `onceRuns` holds each run line, and
+`removed` each removed container name.
 
 ## Deploy targets
 
@@ -653,11 +663,11 @@ steers it. `aws` and `digitalocean-app` leave `reports` out.
 
 | Driver | Capabilities | What it does |
 |---|---|---|
-| `compose-ssh` | `rolling`, `digest`, `rollback`, `env` | Docker Compose and Caddy on any host over SSH. A tailnet host is a plain SSH host. |
-| `digitalocean` | `rolling`, `digest`, `rollback`, `env` | The droplets with one tag, as compose-ssh nodes. Status adds the managed database cluster. |
+| `compose-ssh` | `rolling`, `digest`, `rollback`, `apps`, `prepare`, `env`, `once` | Docker Compose and Caddy on any host over SSH. A tailnet host is a plain SSH host. |
+| `digitalocean` | `rolling`, `digest`, `rollback`, `apps`, `prepare`, `env`, `once` | The droplets with one tag, as compose-ssh nodes. Status adds the managed database cluster. |
 | `digitalocean-app` | `rollback` | An App Platform app. Apply pins each image component of the spec to the build digest and waits for the deployment; a failed deployment leaves the active one serving. Status reads the digest of the active deployment per component. |
 | `aws` | `rollback` (fargate); `rolling`, `digest`, `rollback` (ec2) | The bundled Terraform: ECS Fargate with the shared ALB, or one EC2 box. Terraform runs through `TerraformRunner`. |
-| `fake` | `rolling`, `digest`, `rollback` | Nodes in memory with the real rollout. |
+| `fake` | `rolling`, `digest`, `rollback`, `env`, `once` | Nodes in memory with the real rollout. A one-off run gives `onceOutput` and exits `onceExit`. With `onceTimesOut`, it throws `deploy.release.migrate-timeout`. `onceRuns` and `calls` record each run and each node call. |
 | `ssh-nodes` | none | Servers with no compose stack that run host scripts and take node files over SSH. See "Script nodes". |
 
 The rollout of `rolling` targets:
@@ -678,7 +688,10 @@ The rollout of `rolling` targets:
    (`deploy.rollout.prepare`).
 2. Every node's pulled digest must equal the build digest. One mismatch stops the rollout before
    the first node changes (`deploy.rollout.digest`).
-3. One node at a time: `docker compose up -d`, the health gate (containers run, each `health`
+3. With `release.migrate`, one node runs the command once in a one-off container of the new
+   release (`runOnce`). A nonzero exit or a timeout stops the rollout before the first node
+   changes. See "Migrations on the target".
+4. One node at a time: `docker compose up -d`, the health gate (containers run, each `health`
    path answers on 127.0.0.1), the running digest check. The first node that fails goes back to
    its earlier release and the rollout stops (`deploy.rollout.unhealthy`). The nodes after it
    keep the release they ran.
@@ -1684,6 +1697,88 @@ changes. A phase writes the release folder and keeps `current`, so status and th
 the release of the last full start. A failed health gate of a phase starts the named services again
 from the earlier release. The run record keeps one release id per target, from the last release
 step. A rollback returns the whole target.
+
+### Migrations on the target
+
+The `migrate` step runs `lw db migrate` on the deploy machine. A database whose firewall admits
+only the app host refuses that connection. The `migrate` table of a `release` step entry runs the
+command on a node of the target instead:
+
+```toml
+[[environments.production.steps]]
+kind = "release"
+
+[environments.production.steps.migrate]
+service = "api"
+command = ["npx", "--no-install", "lw", "db", "migrate"]
+```
+
+| Setting | Default | Rule |
+|---|---|---|
+| `service` | none | Required. An app service of each target of the step. |
+| `command` | none | Required, one or more arguments. Each argument goes to the node shell-quoted. |
+| `node` | the first node that the plan updates | A node of the target. |
+| `timeoutMs` | `1800000` (30 minutes) | A whole number above 0. |
+
+The rollout of each target runs the command once, after every node to update pulled the release
+and passed the digest check, and before the first node switches. It runs on `node`, else on the
+first node that the plan updates. A `node` that the plan keeps gets the key check, the release files
+and the pull too, so its one-off container has the new release, and it never switches. A plan
+that updates no node runs no migration. A rollback runs
+no migration. A release phase (`services`) with the table runs the migration before that phase
+starts.
+
+The node runs a Compose one-off container of the service from the Compose file of the new release,
+in the target folder `dir`:
+
+```bash
+cd '<dir>' && docker compose -p '<project>' -f '<dir>/releases/<id>/compose.yaml' run --rm --no-deps -T --name 'lw-migrate-<id>' 'api' 'npx' '--no-install' 'lw' 'db' 'migrate'
+```
+
+The container gets the new image, every env file of the service and its `environment` keys, and
+its networks. `--no-deps` leaves the running services alone. The host env file of `hostEnv` alone
+misses the `environment` keys, so a `host-script` with `docker run --env-file` is not the same.
+
+The plan prints `migrate on <node>: <service> <command>` for each target. With no node to update,
+it prints `migrate on <target>: nothing to update, no migration`. While the images still build, it
+prints `migrate on the first node to update: <service> <command>`. The apply logs each output line
+as `<target>: migrate on <node>: <line>`, through the masker of the run, so a key value reaches the
+log as `***`. The last line is `<service> exited <code> after <ms> ms`. The run record of the step
+gets `migrate: [{ target, node, service, exit, ms }]`.
+
+| Case | Result |
+|---|---|
+| Exit 0 | The rollout goes on with the first switch. |
+| Another exit code | The rollout stops with `deploy.release.migrate`, and no node switches. The reason names the node, the service, the exit code and the last 20 lines of output. |
+| No exit within `timeoutMs` | `docker rm -f lw-migrate-<id>`, then `deploy.release.migrate-timeout`. No node switches. |
+| SSH fails | No node switches. A connection that drops during the run gives exit 255 and `deploy.release.migrate`. A failed connect or start gives `deploy.ssh.connect` or `deploy.ssh.exec`. |
+
+The step fails with `deploy.step.release.stopped`, and its message holds the code of the rollout.
+The old release keeps serving. A migration that ran stays: nothing rolls it back.
+
+When the config loads, the run checks the shape of the table only. The plan of the release step
+checks the rest. A target whose driver lacks the `once` capability, a service that is no app
+service of the target, and a `node` that the target lacks each fail with `deploy.step.config`. The
+rollout checks the node again before any write. `compose-ssh`, `digitalocean` and `fake` have `once`. The
+service check lists the services of `compose-ssh` and `digitalocean` targets only, so a `fake`
+target fails it. An environment with a `migrate` step and a release `migrate` table fails the
+config with `deploy.environments.migrate`, because both run one migration.
+
+Pick the `migrate` step when the deploy machine reaches the database. Its plan runs `lw db
+pending`, which refuses a database that holds a migration that the commit lacks. Pick the release
+`migrate` table when only the app host reaches the database. To move, remove the `migrate` step
+and add the table to the first release step entry.
+
+The command must be safe to run twice, as `lw db migrate` is. A run that stops after the migration
+and before the first switch runs it again next time. The plan does not run `lw db pending` on the
+target, because the node holds no new image before the prepare. A project that wants that guard
+puts it in the command:
+
+```toml
+command = ["sh", "-c", "npx --no-install lw db pending; test $? -ne 3 && npx --no-install lw db migrate"]
+```
+
+The rollout waits for the migration, up to `timeoutMs`, while the old release serves.
 
 ### Pre-push image check
 

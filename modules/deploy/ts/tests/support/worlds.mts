@@ -36,6 +36,7 @@ export function arrangeHosts(ssh: FakeSshClient, s: TargetScenario): void {
   for (const h of hosts) {
     h.pullAs = s === 'mismatch' ? OTHER_DIGEST : null;
     h.unhealthyDigests.clear();
+    h.onceExit = s === 'once-exit' ? 3 : 0;
   }
   if (s === 'unhealthy') {
     const second = hosts[1]!;

@@ -1,17 +1,20 @@
 import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { type App, createApp } from '@launchwrighthq/kernel';
-import { tmpDir } from '@launchwrighthq/testing';
+import { fakeClock, tmpDir } from '@launchwrighthq/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { commitReleaseId, type ReleaseService, ReleaseStep, type StepImage } from '../../../../src/drivers/step/release.mts';
-import { DEPLOY, type DeployService, deployProvider, FakeTarget } from '../../../../src/index.mts';
+import { DEPLOY, DEPLOY_STEPS, type DeployService, deployProvider, FakeTarget } from '../../../../src/index.mts';
 import type { TargetScope } from '../../../../src/drivers/step/contract.mts';
 import { ComposeSshTarget } from '../../../../src/drivers/target/compose-ssh.mts';
-import type { Release } from '../../../../src/drivers/target/contract.mts';
+import type { NodeAction, OnceResult, Release, TargetCapability } from '../../../../src/drivers/target/contract.mts';
 import { AwsTarget } from '../../../../src/services/aws-drivers.mts';
 import type { ReleaseInput } from '../../../../src/services/deployer.mts';
+import { masker } from '../../../../src/services/mask.mts';
+import { rollout } from '../../../../src/services/rollout.mts';
 import { FakeTerraform } from '../../../../src/testing/index.mts';
 import { stepContext } from '../../../../src/testing/step-contract.mts';
+import { type OnceCall, fakeNodeOps, planOf } from '../../../support/node-ops.mts';
 import { phaseClient, phaseHost } from '../../../support/phase-host.mts';
 import { composeConfig, ecsWorld, noSleep } from '../../../support/worlds.mts';
 
@@ -52,12 +55,12 @@ async function world() {
   const fake = async (name: string): Promise<FakeTarget> => (await svc.target(name)).driver as FakeTarget;
   const ctx = (over: Parameters<typeof stepContext>[0] = {}) =>
     stepContext({ root, commit: COMMIT_1, targets: ['control', 'web'], earlier: [{ name: 'images', kind: 'images', state: 'changed', outputs: images('a') }], ...over });
-  return { root, svc, deploy, calls, fake, ctx };
+  return { root, app, svc, deploy, calls, fake, ctx };
 }
 
 /** Plans and applies one release step, as a run does. */
-async function release(deploy: ReleaseService, ctx: ReturnType<typeof stepContext>) {
-  const step = new ReleaseStep({}, { deploy });
+async function release(deploy: ReleaseService, ctx: ReturnType<typeof stepContext>, settings: Record<string, unknown> = {}) {
+  const step = new ReleaseStep(settings, { deploy });
   const plan = await step.plan(ctx);
   return { plan, result: plan.state === 'planned' ? await step.apply(plan, ctx) : null };
 }
@@ -308,5 +311,135 @@ describe('ReleaseStep services', () => {
     const deploy: ReleaseService = { ...w.deploy };
     delete deploy.services;
     await expect(new ReleaseStep({ services: ['stalwart'] }, { deploy }).plan(w.ctx())).rejects.toMatchObject({ code: 'deploy.step.release.services' });
+  });
+});
+
+describe('ReleaseStep migrate', () => {
+  const MIGRATE = { service: 'api', command: ['node', 'migrate.mjs'] };
+  /** The default time limit of a migration: 30 minutes. */
+  const DEFAULT_TIMEOUT_MS = 1_800_000;
+  /** The time that each one-off run takes on the fake clock. */
+  const RUN_MS = 2500;
+  const SECRET = 'pg-sekret-password-0001';
+
+  /**
+   * Target web over node ops in memory. `actions` gives the plan of each node, `capabilities` the
+   * driver capabilities, `services` the app services and `answer` the result of each one-off run.
+   */
+  function migrateWorld(opts: { actions?: Record<string, NodeAction>; capabilities?: TargetCapability[]; services?: string[]; answer?: (call: OnceCall) => Promise<OnceResult> } = {}) {
+    const clock = fakeClock();
+    const ops = fakeNodeOps(opts.answer ?? (async () => (await clock.advance(RUN_MS), { exit: 0, tail: [] })));
+    const inputs: ReleaseInput[] = [];
+    const releaseOf = (input: ReleaseInput): Release => ({ id: input.id ?? '', image: input.apps?.api?.image ?? '', digest: input.apps?.api?.digest ?? '', ...(input.migrate ? { migrate: input.migrate } : {}) });
+    const plan = (input: ReleaseInput) => planOf(releaseOf(input), opts.actions ?? { a: 'update', b: 'update' });
+    const capabilities = opts.capabilities ?? ['rolling', 'once'];
+    const deploy: ReleaseService = {
+      targetApps: async () => [{ name: 'api' }],
+      supports: async (_name, capability) => capabilities.includes(capability),
+      services: async () => ({ services: Object.fromEntries((opts.services ?? ['api']).map((s) => [s, {}])), extras: { redis: {} } }),
+      plan: async (_name, input) => (inputs.push(input), { plan: plan(input) }),
+      apply: async (_name, input, scope) => ({ result: await rollout(plan(input), ops, { attempts: 1, intervalMs: 0, sleep: async () => undefined, now: () => clock.now() }, scope) }),
+      status: async () => ({ nodes: [] }),
+      rollback: async () => {
+        throw new Error('no rollback in this world');
+      },
+    };
+    const lines: string[] = [];
+    const mask = masker([SECRET]);
+    const ctx = (over: Parameters<typeof stepContext>[0] = {}) =>
+      stepContext({ commit: COMMIT_1, targets: ['web'], earlier: [{ name: 'images', kind: 'images', state: 'changed', outputs: images('a') }], log: (line) => lines.push(mask(line)), ...over });
+    return { ops, inputs, deploy, lines, ctx };
+  }
+
+  it.each([
+    ['an empty command', { ...MIGRATE, command: [] }],
+    ['an empty service', { ...MIGRATE, service: '' }],
+    ['a time limit of 0', { ...MIGRATE, timeoutMs: 0 }],
+    ['a time limit that is no whole number', { ...MIGRATE, timeoutMs: 1.5 }],
+    ['an unknown key', { ...MIGRATE, on: 'web' }],
+    ['no command', { service: 'api' }],
+  ])('refuses a migrate table with %s with deploy.step.config', async (_case, migrate) => {
+    const w = await world();
+    expect(() => w.app.get(DEPLOY_STEPS).forStep('production', 'release', 'release', { migrate })).toThrow(expect.objectContaining({ code: 'deploy.step.config' }));
+  });
+
+  it('gives the release a time limit of 30 minutes when the migrate table names none', async () => {
+    const w = migrateWorld();
+    await new ReleaseStep({ migrate: MIGRATE }, { deploy: w.deploy }).plan(w.ctx());
+    expect(w.inputs[0]?.migrate).toEqual({ ...MIGRATE, timeoutMs: DEFAULT_TIMEOUT_MS });
+  });
+
+  it('refuses a target without one-off runs with deploy.step.config before its plan', async () => {
+    const w = migrateWorld({ capabilities: ['rolling'] });
+    await expect(new ReleaseStep({ migrate: MIGRATE }, { deploy: w.deploy }).plan(w.ctx())).rejects.toMatchObject({
+      code: 'deploy.step.config',
+      message: 'target web cannot run a one-off container (capability once), so it cannot run the migration of the release step',
+    });
+    expect(w.inputs).toEqual([]);
+  });
+
+  it('refuses the table for a target with no compose stack, which the plan would skip', async () => {
+    const w = migrateWorld({ capabilities: ['rolling'] });
+    const deploy: ReleaseService = { ...w.deploy, hasStack: async () => false };
+    await expect(new ReleaseStep({ migrate: MIGRATE }, { deploy }).plan(w.ctx())).rejects.toMatchObject({ code: 'deploy.step.config', context: { target: 'web' } });
+  });
+
+  it('refuses a service that is no app service of the target with deploy.step.config', async () => {
+    const w = migrateWorld({ services: ['web'] });
+    await expect(new ReleaseStep({ migrate: MIGRATE }, { deploy: w.deploy }).plan(w.ctx())).rejects.toMatchObject({
+      code: 'deploy.step.config',
+      message: 'target web has no app service api for the migration (app services: web)',
+    });
+  });
+
+  it('prints the migration on the first node to update in the plan', async () => {
+    const w = migrateWorld();
+    await new ReleaseStep({ migrate: MIGRATE }, { deploy: w.deploy }).plan(w.ctx());
+    expect(w.lines).toContain('migrate on a: api node migrate.mjs');
+  });
+
+  it('prints the migration on the node that the migrate table names', async () => {
+    const w = migrateWorld();
+    await new ReleaseStep({ migrate: { ...MIGRATE, node: 'b' } }, { deploy: w.deploy }).plan(w.ctx());
+    expect(w.lines).toContain('migrate on b: api node migrate.mjs');
+  });
+
+  it('refuses a migrate node that the plan of the target lacks with deploy.step.config', async () => {
+    const w = migrateWorld();
+    await expect(new ReleaseStep({ migrate: { ...MIGRATE, node: 'z' } }, { deploy: w.deploy }).plan(w.ctx())).rejects.toMatchObject({
+      code: 'deploy.step.config',
+      message: 'the migrate table names node z, which target web lacks (nodes: a, b)',
+    });
+  });
+
+  it('prints no migration for a target with no node to update', async () => {
+    const w = migrateWorld({ actions: { a: 'keep', b: 'keep' } });
+    const plan = await new ReleaseStep({ migrate: MIGRATE }, { deploy: w.deploy }).plan(w.ctx());
+    expect([plan.state, w.lines.filter((l) => l.startsWith('migrate'))]).toEqual(['unchanged', ['migrate on web: nothing to update, no migration']]);
+  });
+
+  it('prints the migration on the first node to update while the images still build', async () => {
+    const w = migrateWorld();
+    const building = { images: { api: { ref: `ghcr.io/acme/acme-api:in-${'b'.repeat(12)}`, digest: '', action: 'build' } } };
+    await new ReleaseStep({ migrate: MIGRATE }, { deploy: w.deploy }).plan(w.ctx({ apply: false, earlier: [{ name: 'images', kind: 'images', state: 'planned', outputs: building }] }));
+    expect(w.lines).toContain('migrate on the first node to update: api node migrate.mjs');
+  });
+
+  it('records the target, node, service, exit code and run time of the migration', async () => {
+    const w = migrateWorld();
+    const { result } = await release(w.deploy, w.ctx(), { migrate: MIGRATE });
+    expect([w.ops.once.length, result?.record?.migrate]).toEqual([1, [{ target: 'web', node: 'a', service: 'api', exit: 0, ms: RUN_MS }]]);
+  });
+
+  it('logs each output line of the migration through the masker of the run', async () => {
+    const w = migrateWorld({ answer: async ({ request }) => (request.log(`connect postgres://app:${SECRET}@db/app`), { exit: 0, tail: [] }) });
+    await release(w.deploy, w.ctx(), { migrate: MIGRATE });
+    expect([w.lines.filter((l) => l.includes('postgres://')), w.lines.some((l) => l.includes(SECRET))]).toEqual([['web: migrate on a: connect postgres://app:***@db/app'], false]);
+  });
+
+  it('fails with deploy.step.release.stopped and the migrate code when the migration exits nonzero', async () => {
+    const w = migrateWorld({ answer: async () => ({ exit: 1, tail: ['boom'] }) });
+    await expect(release(w.deploy, w.ctx(), { migrate: MIGRATE })).rejects.toMatchObject({ code: 'deploy.step.release.stopped', context: { code: 'deploy.release.migrate' } });
+    expect(w.ops.calls.filter((c) => c.startsWith('switch'))).toEqual([]);
   });
 });
