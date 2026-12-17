@@ -17,8 +17,8 @@ sources:
   - cli/src/commands/upgrade.mts
   - playground/packages/db/migrations/0000_init.sql
 synced:
-  commit: 2a8fa7438
-  hash: sha256:f1ffec2fb90e6e2854fcbd66ea74e2194e837a7bf6e038903a43986cd484f473
+  commit: c3a807d04
+  hash: sha256:166f2ee34d5656027d4b3b471c199bbea07216edbc70ec2cc74687be9ef4a484
 ---
 
 # Migrations
@@ -192,13 +192,16 @@ section of the environment of the command (see
 lw db migrate
 ```
 
+The command prints one line before and one line after each file, with the time the file took.
 With one pending file, the output is:
 
 ```text
-applied 0000_init.sql
+applying 0000_init.sql
+applied 0000_init.sql in 0.1s
 ```
 
-With nothing to apply, the output is `no pending migrations`. A file that you change after it ran
+A file that fails gets its `applying` line and no `applied` line. With nothing to apply, the
+output is `no pending migrations`. A file that you change after it ran
 fails the next run with `db.migration.changed`. Restore the file and put the change in a new
 migration.
 
@@ -313,9 +316,13 @@ its row, by `created_at` and by the sha256 of the file. On a database that holds
 the run writes one baseline row and runs no statement of the history:
 
 ```text
+applying 0000_add_episode_rating.sql
+applied 0000_add_episode_rating.sql in 0.1s
 adopted the drizzle-kit history: baseline drizzle-kit:0002_episode_notes, ran 0 drizzle-kit migrations
-applied 0000_add_episode_rating.sql
 ```
+
+The `adopted` line comes after the migration lines, because the command prints it when the run
+ends.
 
 On an empty database, the run applies the whole history in one transaction first, so a new dev or
 test database gets the same schema. Any other state fails and writes nothing:

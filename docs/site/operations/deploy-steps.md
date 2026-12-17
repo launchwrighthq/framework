@@ -7,6 +7,8 @@ sources:
   - modules/deploy/ts/src/services/managers.mts
   - modules/deploy/ts/src/services/run-engine.mts
   - modules/deploy/ts/src/services/mask.mts
+  - modules/deploy/ts/src/services/progress.mts
+  - modules/deploy/ts/src/services/step-lines.mts
   - modules/deploy/ts/src/tokens.mts
   - modules/deploy/ts/src/testing/index.mts
   - modules/deploy/ts/src/testing/step-contract.mts
@@ -14,8 +16,8 @@ sources:
   - modules/deploy/ts/src/testing/target-contract-suite.mts
   - modules/deploy/fixtures/contract/step.cases.json
 synced:
-  commit: cb38bc6be
-  hash: sha256:9719d7ad3eb10d2dfe823e04f3ac3e0ce2562c92214eb727d5237f19a19702e9
+  commit: c3a807d04
+  hash: sha256:4f24884f962e04c836a52757e3f9e00f5f9968ba794d81d926c5632242ddc5c9
 ---
 
 # Write a Deploy Step
@@ -49,6 +51,7 @@ A step is a driver of the kind `deploy.step`, spec version `1`. It implements `D
 
 ```ts
 interface DeployStep extends Driver {
+  readonly title?: string;
   requires(): string[];
   plan(ctx: RunContext): Promise<StepPlan>;
   apply(plan: StepPlan, ctx: RunContext): Promise<StepResult>;
@@ -59,6 +62,9 @@ interface DeployStep extends Driver {
 `requires()` names the env keys of the step. Before step 1, the run collects the keys of every
 selected step and stops with `deploy.run.keys` when one is missing or empty. The message names
 each key and no value.
+
+`title` is the plain name of the step in its start and end lines, such as "Database migration".
+A kind without a title uses the step name. The `title` field of a step entry overrides both.
 
 ### The Run Context {#the-run-context}
 
@@ -77,7 +83,8 @@ The run gives each step one `RunContext`:
 | `rollback` | The run and the release ids that a rollback run returns to. Set in a rollback run only. |
 | `run` | The run id. A Terraform state mirror records it with each copy. |
 | `allowEmptyState` | True with `--allow-empty-state`: a plan passes the empty-primary guard of a Terraform state. |
-| `log(line)` | Prints one line of step output. The run masks every operator value in it. An apply run also keeps the masked line in the stored log of the step, which `lw deploy runs <environment> --run <run id> --log <step>` prints. |
+| `log(line)` | Prints one line of step output. The run masks every operator value in it. An apply run also keeps the masked line in the stored log of the step, which `lw deploy runs <environment> --run <run id> --log <step>` prints. A line `lw-progress <text>` becomes a milestone, as with `progress`, and does not print as it is. |
+| `progress(text)` | Reports a milestone: one short line that says where the step is. The run masks it, prints it as `  > <text>`, keeps it in the step log, and stores it as the latest milestone of the step in the run record, cut at 200 characters. Each line of `text` is one milestone, and an empty text gives none. |
 | `addSecrets(values)` | Adds secret values to the mask of the run. Each later log line, step summary, error text and the run record show `***` for them. Optional. |
 
 `outputsOf(ctx, kind)` gives the outputs of the last earlier step of a kind, or `undefined`. The
@@ -121,6 +128,7 @@ const mediaBucketConfig = z.strictObject({
 });
 
 export class MediaBucketStep extends BaseDriver implements DeployStep {
+  readonly title = 'Media buckets';
   private readonly cfg: z.infer<typeof mediaBucketConfig>;
 
   constructor(settings: Record<string, unknown>, private readonly api: BucketApi) {
@@ -147,7 +155,7 @@ export class MediaBucketStep extends BaseDriver implements DeployStep {
     const missing = await this.missing(ctx);
     for (const name of missing) {
       await this.api.create(ctx.env['MEDIA_API_TOKEN'] ?? '', name);
-      ctx.log(`created bucket ${name}`);
+      ctx.progress(`created bucket ${name}`);
     }
     return { state: 'changed', summary: `created ${missing.join(', ')}`, outputs: { buckets: this.cfg.buckets } };
   }
@@ -156,7 +164,8 @@ export class MediaBucketStep extends BaseDriver implements DeployStep {
 
 The constructor parses the settings with zod. A bad setting then fails the run before step 1 with
 `deploy.step.config`, which names the environment, the step and the setting. The apply reads the
-storage again, so it creates only what is still missing.
+storage again, so it creates only what is still missing. Each created bucket is a milestone, so
+`lw deploy runs` shows how far a slow apply got.
 
 ## Registering the Kind {#registering-the-kind}
 
@@ -201,11 +210,24 @@ kind = "release"
 ```
 
 Add `MEDIA_API_TOKEN` to `env.toml` with `scope = "operator"`, so `.env.ci.example` lists it and no
-release env gets it. The plan of a run then prints a line for the step:
+release env gets it. The plan of a run then prints a start line and an end line for the step:
 
 ```text
-buckets      planned      0.4s create artwork
+buckets      started           Media buckets
+buckets      planned      0.4s Media buckets: create artwork
 ```
+
+The apply prints one milestone per bucket between the two lines:
+
+```text
+buckets      started           Media buckets
+  > created bucket artwork
+buckets      changed      1.2s Media buckets: created artwork
+```
+
+The entry takes the optional fields `title`, `start`, `done` and `failed` for its own words in
+these lines. [Adding Your Own Deploy Step](../getting-started/deployment.md#add-your-own-deploy-step)
+shows them, and the `command` route that needs no code.
 
 A later step reads the outputs with `outputsOf(ctx, 'media-bucket')`.
 
@@ -217,7 +239,9 @@ A later step reads the outputs with `outputsOf(ctx, 'media-bucket')`.
 - No key value reaches a log line, a summary, an output or an error. The run masks each value of
   `.env.ci` and `LW_CI_SECRETS`. The step masks a value that it derives from a key itself.
 - A step that runs a child process gives it `ctx.env` as its env, and writes each output line
-  through `ctx.log`.
+  through `ctx.log`. A `lw-progress <text>` line of the child then becomes a milestone.
+- A long step reports a milestone at each real checkpoint with `ctx.progress`. A raw output line,
+  such as a Docker layer, stays a `ctx.log` line.
 - A failure throws a `LaunchwrightError` with a code and the cause. The run prints the code and the
   message.
 - The `command` kind runs a shell line with no code of your own. Use it for a one-line task, such
@@ -240,7 +264,8 @@ reads a key of `[secrets] computed` through it when no compute step of the run g
 
 `@launchwrighthq/deploy/testing` gives the contract suite that every built-in step passes.
 `runDeployStepContract(factory)` registers three cases: `requires` names each key in upper snake
-case, a plan after an apply says `unchanged`, and no log line, plan or result holds a key value.
+case, a plan after an apply says `unchanged`, and no log line, milestone, plan or result holds a
+key value.
 The default context gives each required key a value that holds a mark, and the last case looks for
 that mark. The test of `media-bucket` is `apps/api/tests/contract/deploy-step.test.mts`:
 
@@ -261,7 +286,8 @@ at the start. `factory` gives a new step for each case.
 world, such as earlier outputs or targets.
 
 `stepContext(overrides)` gives a run context for a unit test. Its `lines` field collects each log
-line:
+line, and its `milestones` field each milestone. As in a run, a `lw-progress <text>` log line goes
+to `milestones` and not to `lines`:
 
 ```ts
 import { stepContext } from '@launchwrighthq/deploy/testing';
@@ -275,6 +301,13 @@ describe('MediaBucketStep', () => {
     const step = new MediaBucketStep({ buckets: ['episodes', 'artwork'] }, api);
     const plan = await step.plan(stepContext({ env: { MEDIA_API_TOKEN: 'media-token-1' } }));
     expect([plan.state, plan.summary]).toEqual(['planned', 'create artwork']);
+  });
+
+  it('reports one milestone per created bucket', async () => {
+    const ctx = stepContext({ env: { MEDIA_API_TOKEN: 'media-token-1' } });
+    const step = new MediaBucketStep({ buckets: ['episodes', 'artwork'] }, new MemoryBuckets(['episodes']));
+    await step.apply(await step.plan(ctx), ctx);
+    expect(ctx.milestones).toEqual(['created bucket artwork']);
   });
 });
 ```

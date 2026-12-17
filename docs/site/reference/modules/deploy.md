@@ -22,8 +22,9 @@ Deploy targets (compose over SSH, AWS, DigitalOcean droplets and App Platform), 
 | Server providers | `DEPLOY_SERVERS` token, `ServerManager`, `ServerProvider` (kind `server`, spec version `1`) |
 | Deploy service | `DEPLOY` token, `DeployService`: plan, apply, status, rollback, tenants, autoscaler |
 | Deploy steps | `DEPLOY_STEPS` token, `DeployStepManager`, `DeployStep` (kind `deploy.step`, spec version `1`), `outputsOf`, the step classes `TailscaleStep`, `InfraStep`, `ImagesStep`, `MigrateStep`, `PrepareStep`, `ReleaseStep`, `VerifyStep`, `CommandStep`, `FakeStep` |
-| Environments file | `ENVIRONMENTS_FILE`, `loadEnvironments`, `parseEnvironments`, `pickEnvironment` |
-| Deploy run | `deployRun`, `runEnvironment`, `selectSteps`, `missingRunKeys`, `RunRecord`, `RunCi`, `rollbackRun`, `runVerdict`, `RunVerdict`, `currentStep`, `newestRuns`, `checkCommit` |
+| Environments file | `ENVIRONMENTS_FILE`, `loadEnvironments`, `parseEnvironments`, `pickEnvironment`, `StepEntry`, `StepMessages` |
+| Deploy run | `deployRun`, `runEnvironment`, `selectSteps`, `missingRunKeys`, `RunRecord`, `RunCi`, `rollbackRun`, `runVerdict`, `RunVerdict`, `currentStep`, `newestRuns`, `checkCommit`, `stepLine`, `StepLineState` |
+| Progress lines | `deployProgress`, `PROGRESS_MAX_CHARS`, `StepProgress`, `progressOf` |
 | Run store | `RunStoreManager` (kind `deploy.runStore`, spec version `1`), `RunStore`, `RunLock`, `RunLog`, `RUN_STORE_CAPABILITIES`, the drivers `GitRunStore` (and `gitRunStore(git, remote)`), `S3RunStore`, `LocalRunStore`, `FakeRunStore` with their config schemas, `runRef`, `runRecordRef`, `RUN_LOG_FILE`, `RUN_RECORD_FILE`, `LOCAL_RUN_DIR`, the defaults `RUN_HEARTBEAT_MS`, `RUN_FLUSH_MS`, `RUN_LOST_MS`, `KEEP_RUNS`, and the driver helpers `storeName`, `storeError`, `lockedError`, `refuseYoungLock`, `parseRecord` |
 | Image inputs | `appInputs`, `inputHash`, `checkImageCoverage`, `COVERAGE_ROOTS`, `dockerRegistry`, `REGISTRY_KEYS` |
 | Rollout | `rollout(plan, ops, gate)` over a `NodeOps` interface |
