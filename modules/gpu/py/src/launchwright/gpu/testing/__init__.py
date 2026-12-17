@@ -15,7 +15,13 @@ from .contract import (
 )
 from .copies import FakeCopyHosts
 from .join_contract import HOST_JOIN_CONTRACT
-from .processes import FakeBrokerClient, FakeProbe, FakeProcess, FakeSpawner
+from .processes import (
+    FakeBrokerClient,
+    FakeProbe,
+    FakeProcess,
+    FakeProcessTable,
+    FakeSpawner,
+)
 from .storage_urls import BROKER_URL, FakeStorageUrls, broker_client
 
 __all__ = [
@@ -33,6 +39,7 @@ __all__ = [
     "FakeCopyHosts",
     "FakeProbe",
     "FakeProcess",
+    "FakeProcessTable",
     "FakeSpawner",
     "FakeStorageUrls",
     "broker_client",

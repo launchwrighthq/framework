@@ -7,7 +7,16 @@ from collections.abc import Iterator
 import pytest
 import respx
 
+from .support.children import Children
 from .support.routes import Recorded, route_loader
+
+
+@pytest.fixture
+def children() -> Iterator[Children]:
+    """Real child interpreters; the teardown kills each process group that a test started."""
+    started = Children()
+    yield started
+    started.close()
 
 
 @pytest.fixture

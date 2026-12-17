@@ -4,15 +4,20 @@ A replica runs the services of one agent entry in the interpreter of its family 
 family). It reads them with ``replica_services()`` and claims the calls of each. It writes
 its progress file: the mtime is its last sign of life, and the content ``1`` means that it holds
 a call. ``SubprocessSpawner`` starts each replica in its own process group, so a kill also ends
-the children of the replica.
+the children of the replica. On Linux, a replica gets SIGTERM when the agent dies.
 """
 
 from __future__ import annotations
 
+import ctypes
+import errno
+import functools
 import os
 import signal
 import subprocess
-from collections.abc import Mapping, Sequence
+import sys
+import threading
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
@@ -29,6 +34,8 @@ PROGRESS_ENV = "LW_REPLICA_PROGRESS"
 SERVICE_ENV = "LW_REPLICA_SERVICE"
 #: The services of a replica, joined with commas.
 SERVICES_ENV = "LW_REPLICA_SERVICES"
+#: The ``prctl`` option that sets the signal of a child when its parent dies.
+PR_SET_PDEATHSIG = 1
 
 
 @dataclass(frozen=True)
@@ -143,6 +150,36 @@ class SubprocessReplica:
             return False
 
 
+@functools.cache
+def _libc() -> ctypes.CDLL:
+    return ctypes.CDLL(None, use_errno=True)
+
+
+def die_with_agent() -> Callable[[], None] | None:
+    """The ``preexec_fn`` that gives a replica SIGTERM when the agent dies, or None.
+
+    Linux sends the signal when the thread that forked the child ends, not the process. So only
+    a spawn on the main thread gets it: the asyncio loop of ``lw-gpu-agent`` runs there, and the
+    main thread lives as long as the agent. The hook calls only ``prctl``, which the parent
+    looked up, and ``getppid``, so the child takes no import or logging lock of another thread.
+    """
+    if not sys.platform.startswith("linux"):
+        return None
+    if threading.current_thread() is not threading.main_thread():
+        return None
+    prctl = _libc().prctl
+    agent = os.getpid()
+
+    def hook() -> None:
+        if prctl(PR_SET_PDEATHSIG, ctypes.c_ulong(signal.SIGTERM)) != 0:
+            raise OSError(ctypes.get_errno(), "prctl(PR_SET_PDEATHSIG) failed")
+        if os.getppid() != agent:
+            # The agent died before the prctl call, so no signal comes.
+            raise OSError(errno.ESRCH, "the host agent ended before the replica started")
+
+    return hook
+
+
 class SubprocessSpawner:
     """Starts each replica as ``<interpreter> -c <bootstrap> <entry>`` in a new session."""
 
@@ -160,8 +197,14 @@ class SubprocessSpawner:
         try:
             # No timeout: a replica serves until the agent stops it. The agent kills a replica
             # whose progress file stays silent past ``stallSeconds``.
-            process = subprocess.Popen(list(argv), env=env, cwd=self.cwd, start_new_session=True)
-        except OSError as error:
+            process = subprocess.Popen(
+                list(argv),
+                env=env,
+                cwd=self.cwd,
+                start_new_session=True,
+                preexec_fn=die_with_agent(),
+            )
+        except (OSError, subprocess.SubprocessError) as error:
             raise LaunchwrightError(
                 "gpu.agent.spawn",
                 f"cannot start a replica of {spec.service}",
