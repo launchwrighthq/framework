@@ -22,8 +22,8 @@ between the checkout and a store, which is a `storage` driver.
 
 No set name means every set. `pull` and `push` are a dry run without `--apply`, and the report
 ends with the count of files to move. No command deletes an object or a file. An unknown set name
-exits 2 and lists the sets. A conflict, a missing credential, a missing blob, a refused key or a
-failed transfer exits 1.
+exits 2 and lists the sets. A conflict, a missing credential, a missing blob, a refused key or
+file, or a failed transfer exits 1.
 
 ## Config
 
@@ -50,6 +50,11 @@ modules: {
 - A file or folder whose name starts with `.` is never part of a set, and neither is a file that
   git tracks. The set syncs its other files. Each command reads the tracked files with one
   `git ls-files` call. A store object at a tracked path is skipped and listed.
+- A file whose name looks like a key or a secret is never part of a set either: `.env` and
+  `.env.*` (not a `.env*.example` template), `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.secret`,
+  `id_rsa`, `id_ed25519`, `id_ecdsa`, `.netrc`, `.npmrc`, `.git-credentials` and
+  `credentials.json` (`looksSecret` of `@launchwrighthq/kernel/fs`). `status`, `push` and `lock`
+  list each one as refused, and `push` and `lock` exit 1. A pull never writes over one.
 
 | Key | Default | Meaning |
 |---|---|---|

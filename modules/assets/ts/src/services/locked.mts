@@ -26,12 +26,13 @@ export async function lockSet(repo: string, name: string, set: { paths: readonly
   const lines = [
     ...discovery.entries.filter((e) => e.kind === 'symlink').map((e) => pathLine('skipped', e.path, 'a locked set holds files only, not symlinks')),
     ...discovery.skipped.map((s) => pathLine('skipped', s.path, s.reason)),
+    ...discovery.refused.map((s) => pathLine('refused', s.path, s.reason)),
   ];
   if (locked.length === 0) {
     throw new LaunchwrightError('assets.lock.empty', `set ${name} has no files under ${set.paths.join(', ')}; a locked set needs at least one file`, { context: { set: name } });
   }
   const bytes = locked.reduce((n, f) => n + f.size, 0);
-  const report = { set: name, lines, summary: `locked ${files(locked.length)} (${formatBytes(bytes)})`, moves: 0, bytes: 0, problems: 0 };
+  const report = { set: name, lines, summary: `locked ${files(locked.length)} (${formatBytes(bytes)})`, moves: 0, bytes: 0, problems: discovery.refused.length };
   return { locked: { name, source: lockSource(set.store), files: locked }, report };
 }
 
