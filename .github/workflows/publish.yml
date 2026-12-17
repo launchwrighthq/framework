@@ -3,9 +3,9 @@
 # That script resolves every launchwright-* package from the tag and packs one tarball per npm
 # package (modules, CLI, themes), the wheels and the notes of CHANGELOG.md. The publish job then
 # runs tools/release/publish-dist.mjs on the uploaded files: it publishes each tarball to
-# npmjs.com as @launchwrighthq/* and attaches the wheels to the GitHub release. The publish job
-# installs no dependency and restores no cache, so only pinned actions run with its publish
-# identity. A rerun skips each version npm already holds. `pnpm lw-publish <tag>` runs the same
+# npmjs.com as @launchwrighthq/* and attaches the wheels, the npm tarballs and their SHA256SUMS to
+# the GitHub release. The publish job installs no dependency and restores no cache, so only pinned
+# actions run with its publish identity. A rerun skips each version npm already holds. `pnpm lw-publish <tag>` runs the same
 # publish on a workstation, with no workflow.
 name: publish
 

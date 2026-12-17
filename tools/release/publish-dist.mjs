@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 // The publish half of a framework release: it publishes each npm tarball of dist/release/tarballs
-// to npmjs.com and makes the GitHub release with the wheels and dist/release/release-notes.md.
+// to npmjs.com and makes the GitHub release with the wheels, the npm tarballs, their SHA256SUMS
+// and dist/release/release-notes.md.
 // It imports node built-ins only, so the publish job of publish.yml runs it with no dependency
 // install and no cache. tools/release/publish.mts packs, then calls the same functions.
 //   node tools/release/publish-dist.mjs v<X.Y.Z> [--dry-run]
 import { spawnSync } from 'node:child_process';
-import { readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const REGISTRY = 'https://registry.npmjs.org/';
@@ -79,17 +81,37 @@ export function publishTarballs(o, dist) {
   }
 }
 
-/** Makes the GitHub release of the tag with the wheels and the notes, unless it exists. */
+/** The files of a folder that end in `ext`, sorted, as paths. */
+const filesOf = (dir, ext) => (existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(ext)).sort().map((f) => join(dir, f)) : []);
+
+/**
+ * Writes `<dist>/SHA256SUMS` for the files, in the format of `sha256sum`, so a project that vendors
+ * a tarball or a wheel checks it with `sha256sum -c`.
+ */
+function writeSums(dist, files) {
+  const file = join(dist, 'SHA256SUMS');
+  writeFileSync(file, files.map((f) => `${createHash('sha256').update(readFileSync(f)).digest('hex')}  ${basename(f)}\n`).join(''));
+  return file;
+}
+
+/**
+ * Makes the GitHub release of the tag with the wheels, the npm tarballs, their SHA256SUMS and the
+ * notes, unless it exists. A project that vendors the npm packages takes the tarballs from there.
+ */
 export function githubRelease(o, dist, notes) {
   const auth = { GH_TOKEN: githubToken(o) };
   if (o.run('gh', ['release', 'view', o.tag], { env: auth, quiet: true }).status === 0) {
     o.out(`skip the GitHub release: ${o.tag} exists`);
     return;
   }
-  const wheels = join(dist, 'wheels');
-  const files = readdirSync(wheels).filter((f) => f.endsWith('.whl')).sort().map((f) => join(wheels, f));
-  if (o.dryRun) o.out(`would create the GitHub release ${o.tag} with ${files.length} wheels`);
-  else must(o, 'GitHub release', 'gh', ['release', 'create', o.tag, ...files, '--title', o.tag, '--notes-file', notes, '--verify-tag'], { env: auth });
+  const wheels = filesOf(join(dist, 'wheels'), '.whl');
+  const tarballs = filesOf(join(dist, 'tarballs'), '.tgz');
+  if (o.dryRun) {
+    o.out(`would create the GitHub release ${o.tag} with ${wheels.length} wheels and ${tarballs.length} npm tarballs`);
+    return;
+  }
+  const files = [...wheels, ...tarballs];
+  must(o, 'GitHub release', 'gh', ['release', 'create', o.tag, ...files, writeSums(dist, files), '--title', o.tag, '--notes-file', notes, '--verify-tag'], { env: auth });
 }
 
 /** Publishes the packed release in `dist`: the npm tarballs, then the GitHub release. */

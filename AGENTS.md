@@ -188,7 +188,7 @@ A pushed tag publishes through `.github/workflows/publish.yml`. `pnpm lw-publish
 [--no-gate] [--dry-run]` runs the same publish from a workstation, with no workflow: check out the
 tag first. It runs the land gate, checks that the uv git dependencies of the tag resolve, packs,
 publishes each npm package to npmjs.com with public access, and makes the GitHub release with the
-wheels. It skips a version that the registry holds. On a workstation, npm reads its token from the
+wheels, the npm tarballs and their `SHA256SUMS`. It skips a version that the registry holds. On a workstation, npm reads its token from the
 npm config (`npm login`). The workflow holds no npm secret: npm trusted publishing gives it a
 publish token for each package that names `publish.yml` as its trusted publisher on npmjs.com.
 Run `npm trust github <package> --repo launchwrighthq/framework --file publish.yml --allow-publish`
