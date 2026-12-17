@@ -472,7 +472,7 @@ most.
 
 | Platform | Service |
 |---|---|
-| Linux | A systemd system unit that runs as your account, with the capability to bind port 443 and no other privilege. |
+| Linux | A systemd system unit that runs as your account, with the capability to bind port 443 and no other privilege. At boot it starts again every 5 seconds, with no limit, until tailscaled adds the tailnet address. |
 | macOS | A launchd daemon that runs as your account. launchd holds the sockets and starts the program once per connection. A second daemon adds `local.address` to `lo0` at boot. |
 | Windows | A Task Scheduler task at your logon, with no raised privilege. |
 
