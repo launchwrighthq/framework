@@ -1013,8 +1013,12 @@ table). It holds one sealed object per state version:
 <prefix>/<root>/<serial padded to 10 digits>-<first 16 hex of sha256>.tfstate.sealed
 ```
 
-The object metadata holds `lineage`, `serial`, `sha256` and `run`. A `bunny` zone keeps no
-metadata, so the run opens a copy to read its facts. The newest copy of a root is the object with
+The object metadata holds `lineage`, `serial`, `sha256`, `hash` and `run`. The `sha256` is the
+hash of the canonical state: every object with its keys sorted, and every list under
+`check_results` sorted. Terraform writes `check_results` in a random order, so two pulls of one
+state differ in bytes and agree in this hash. The sealed copy keeps the bytes as Terraform gave
+them. A copy without `hash = "canonical-1"`, which 0.35.0 wrote with the sha256 of its bytes, opens
+once to read its hash. A `bunny` zone keeps no metadata, so the run opens a copy to read its facts. The newest copy of a root is the object with
 the highest serial in the list of `<prefix>/<root>/`. The list is the index, so two runs that write
 at once never overwrite one index file.
 
@@ -1142,7 +1146,7 @@ gives none. With `--json`, each row carries `time` when the store gives one.
 It exits 1 when a required mirror is not `ok`.
 
 `lw deploy state restore <environment|target> --root <root> (--from <mirror> [--serial <n>] |
---file <path>) [--force] [--yes] [--env-file <path>] [--json]`:
+--file <path>) [--force] [--yes] [--confirm-lineage <lineage|none>] [--env-file <path>] [--json]`:
 
 1. Reads the newest copy of the mirror, or the copy of `--serial`, and opens it. Or it reads
    `--file`. `--root` names the folder name of one root, else `deploy.state.root`. A mirror that
@@ -1159,14 +1163,22 @@ It exits 1 when a required mirror is not `ok`.
    that cannot be listed logs a line and does not count. A required one fails the restore. The
    command prints `the restored state gets serial <n> or above`: Terraform adds 1 to the serial of
    a state that it pushes into a store that holds one.
-5. Asks for the confirmation. `--yes` answers it without a terminal. `--force` always asks on the
-   terminal.
+5. Asks for the confirmation. `--yes` answers it without a terminal. `--force` asks on the
+   terminal, unless `--yes` comes with `--confirm-lineage <lineage|none>`, which names the lineage
+   that the primary holds now (`none` for an empty primary). A primary with another lineage stops
+   the restore with `deploy.state.restore` before the push, so a forced restore in CI never
+   overwrites a state that nobody looked at.
 6. Runs `terraform state push -` against the primary under its lock, with the state on standard
    input. No temp file holds the state. `--force` passes `-force`. A Terraform process that exits
    before it reads the state fails with `deploy.terraform.stdin`, or with its exit code error.
-   Terraform gives a state that it pushes into an empty store a new lineage and serial 1. So a
-   restore into an empty primary pushes a second time with `-force`, which puts the lineage of the
+   Terraform gives a state that it pushes into an empty store a new lineage and serial 1. An
+   empty `hcp` workspace gets its first state version through the HCP Terraform API instead, with
+   the lineage and the serial of the source, under the workspace lock, and the unlock runs after a
+   failed write too: HCP Terraform refuses to change the lineage of a workspace, also with
+   `-force`. Another empty primary gets a second push with `-force`, which puts the lineage of the
    source back. A primary that then holds another lineage fails with `deploy.state.restore`.
+   An `hcp` primary that holds a state of another lineage than the source fails with
+   `deploy.state.restore` before the push, also with `--force`: restore into a new empty workspace.
 7. Writes the state that the primary then holds to each mirror, as a plan does.
 
 It exits 0 when the state is pushed and 1 when the confirmation is not given.
@@ -1751,7 +1763,7 @@ no store `list`, so it gives no `deploy.env.family`. The keys of `extraEnv` and 
 | `lw deploy backup restore <copy.dump.gpg> --into <url> [--replace] [--key-name <KEY>] [--image <image>] [--env <env>]` | 0 when the copy is restored; 1 when gpg or pg_restore fails; 2 for `deploy.restore.*` setup errors |
 | `lw deploy node prepare [target] [--node <name>]` | 0. Installs the pinned Docker Engine and compose plugin, makes the `dir` and checks `docker compose version` on each fixed node, or the named one. Prints `prepared` or `unchanged` per node, with the versions; `--json` gives `{ target, nodes }`. A driver without the `prepare` capability exits 2 |
 | `lw deploy state status <environment\|target> [--env-file <path>] [--json]` | 0 when every required mirror is `ok`, 1 when one is not or Terraform fails. See "Terraform state" |
-| `lw deploy state restore <environment\|target> --root <root> (--from <mirror> [--serial <n>] \| --file <path>) [--force] [--yes] [--env-file <path>] [--json]` | 0 pushed, 1 not confirmed, a Terraform failure or a failed required mirror. A usage error and another error of `deploy.state` exit 2 |
+| `lw deploy state restore <environment\|target> --root <root> (--from <mirror> [--serial <n>] \| --file <path>) [--force] [--yes] [--confirm-lineage <lineage\|none>] [--env-file <path>] [--json]` | 0 pushed, 1 not confirmed, a Terraform failure or a failed required mirror. A usage error and another error of `deploy.state` exit 2 |
 | `lw deploy cloudflare-ips [--check]` | Writes `cloudflare-ips.json` in the folder of `deploy.file` (`deploy/cloudflare-ips.json` by default) from `https://api.cloudflare.com/client/v4/ips` (no token). `--check` writes nothing and exits 1 when the file is stale or missing. |
 | `lw deploy static <folder> --project <name> [--provider <edge provider>] [--branch <branch>] [--include-ignored] [--no-retain] [--json]` | Uploads a static site folder (the `out` of `client` `prerender()`) through the `staticSite` capability of the `edge` module (`EdgeManager.deployStatic`). The CLI boots `edge` for it, and `storage` when the project installs it. Without `edge` it exits 2. Dot files, `node_modules` and Pages Functions inputs stay out unless `--include-ignored`. It runs the chunk retention and the probe of the `edge` README (Client deploys): the retention and probe lines print before the `deployed` line, or on standard error with `--json`. `--no-retain` turns retention off for one run. `--json` adds `retention`, `probe` and `failures`. With the `cloudflare` provider, a folder with the asset folder and no `404.html` gives a `warn` line. 0 when deployed. 1 for an `edge.*` error (`<code>: <message>`), or for a failure after the upload (a failed probe, a failed archive with `edge.retention.required`): the site is live then. |
 

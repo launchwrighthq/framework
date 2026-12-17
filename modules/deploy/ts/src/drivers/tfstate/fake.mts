@@ -1,3 +1,4 @@
+import { mkdir, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 import { BaseDriver, type LaunchwrightError, z } from '@launchwrighthq/kernel';
 import { envKeyName, parseSettings, readSecretKeys, type StateDriverOptions } from '../../services/tfstate-settings.mts';
@@ -12,11 +13,15 @@ export const fakeStateSettings = z.strictObject({
   minTerraform: z.string().min(1).optional(),
   /** Lines that `warnings` gives, with `<root>` filled in. */
   warnings: z.array(z.string()).default([]),
+  /** Gives the driver a `seed` that writes the state file of the root, as the API of a store does. */
+  seed: z.boolean().default(false),
+  /** The store refuses another lineage once it holds a state, as HCP Terraform does. */
+  fixedLineage: z.boolean().default(false),
 });
 
 /** One call that the fake driver saw. */
 export interface FakeStateCall {
-  call: 'block' | 'secretSettings' | 'warnings' | 'preflight';
+  call: 'block' | 'secretSettings' | 'warnings' | 'preflight' | 'seed';
   root?: string;
 }
 
@@ -25,6 +30,9 @@ export class FakeStateDriver extends BaseDriver implements TfStateDriver {
   readonly calls: FakeStateCall[] = [];
   /** When set, `preflight` rejects with it. */
   failPreflight: LaunchwrightError | undefined;
+  readonly fixedLineage: boolean;
+  /** Present with the `seed` setting: writes the state file of the root. */
+  readonly seed?: (ref: StateRef, env: Readonly<Record<string, string>>, state: Uint8Array) => Promise<void>;
   private readonly cfg: z.infer<typeof fakeStateSettings>;
   private readonly dir: string;
 
@@ -32,11 +40,24 @@ export class FakeStateDriver extends BaseDriver implements TfStateDriver {
     super('fake', TFSTATE_SPEC_VERSION, []);
     this.cfg = parseSettings(fakeStateSettings, 'fake', settings);
     this.dir = isAbsolute(this.cfg.dir) ? this.cfg.dir : resolve(opts.projectRoot ?? '/', this.cfg.dir);
+    this.fixedLineage = this.cfg.fixedLineage;
+    if (this.cfg.seed) {
+      this.seed = async (ref, _env, state) => {
+        this.calls.push({ call: 'seed', root: ref.root });
+        await mkdir(join(this.dir, ref.environment), { recursive: true });
+        await writeFile(this.statePath(ref), state);
+      };
+    }
+  }
+
+  /** The state file of a root: `<dir>/<environment>/<root>.tfstate`. */
+  statePath(ref: StateRef): string {
+    return join(this.dir, ref.environment, `${ref.root}.tfstate`);
   }
 
   block(ref: StateRef): BackendBlock {
     this.calls.push({ call: 'block', root: ref.root });
-    return { kind: 'backend', type: 'local', settings: { path: join(this.dir, ref.environment, `${ref.root}.tfstate`) } };
+    return { kind: 'backend', type: 'local', settings: { path: this.statePath(ref) } };
   }
 
   secretSettings(env: Readonly<Record<string, string>>): Record<string, string> {

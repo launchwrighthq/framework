@@ -25,6 +25,15 @@ async function rejection(p: Promise<unknown>): Promise<LaunchwrightError> {
 }
 
 describe('HcpStateDriver', () => {
+  it('seeds an empty workspace with the lineage of the state under the lock, then unlocks', async () => {
+    // A state push into an empty workspace gets a new lineage that HCP then refuses to change (2026-12-16).
+    const http = replay(fixture, 'primary-seed');
+    const sent: string[] = [];
+    const d = new HcpStateDriver({ organization: 'acme' }, { request: (url, init) => (sent.push(`${init.method} ${new URL(url).pathname}`), http.fetch(url, init)) });
+    await d.seed(ref, env, Buffer.from((fixture as unknown as { state: string }).state), { run: 'r-seed' });
+    expect([d.fixedLineage, sent.map((s) => s.split('/').at(-1)), http.remaining()]).toEqual([true, ['acme-production-app', 'current-state-version', 'lock', 'state-versions', 'unlock'], 0]);
+  });
+
   it('passes the preflight of a workspace in local execution mode', async () => {
     await expect(driver('workspace-local').preflight(ref, env)).resolves.toBeUndefined();
   });

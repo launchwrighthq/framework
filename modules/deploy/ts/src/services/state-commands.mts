@@ -75,6 +75,8 @@ export interface StateRestoreInput {
   force: boolean;
   /** Asks the operator after the summary lines. False stops the restore before the push. */
   confirm(): Promise<boolean>;
+  /** The lineage that the primary must hold now, or `none` for an empty primary. Another one stops the restore. */
+  expectPrimary?: string;
 }
 
 export interface StateRestoreResult {
@@ -299,21 +301,46 @@ async function restoredSerial(scope: StateScope, ref: StateRef, source: StateFac
 
 /**
  * Pushes the restored state and returns what the primary then holds. Terraform gives a state that
- * it pushes into an empty store a new lineage and serial 1, and keeps the pushed lineage only on a
- * store that holds a state. So a restore into an empty primary pushes a second time with -force.
+ * it pushes into an empty store a new lineage and serial 1. A driver with a `seed` writes the first
+ * state of an empty store through the API of the store instead, with the lineage of the source.
+ * Another empty store keeps the pushed lineage only once it holds a state, so the restore pushes a
+ * second time with -force.
  */
-async function pushRestored(scope: StateScope, dir: string, body: Uint8Array, lineage: string, opts: { force: boolean; empty: boolean }): Promise<Uint8Array> {
+async function pushRestored(scope: StateScope, target: { ref: StateRef; dir: string }, body: Uint8Array, lineage: string, opts: { force: boolean; empty: boolean }): Promise<Uint8Array> {
+  const { ref, dir } = target;
+  if (opts.empty && (await scope.run.seed(ref, body))) {
+    const held = (await scope.tf.statePull(dir)) ?? body;
+    return checkLineage(held, lineage);
+  }
   await scope.tf.statePush(dir, body, { force: opts.force });
   let pushed = (await scope.tf.statePull(dir)) ?? body;
   if (opts.empty && parseState(pushed).lineage !== lineage) {
     await scope.tf.statePush(dir, body, { force: true });
     pushed = (await scope.tf.statePull(dir)) ?? body;
   }
+  return checkLineage(pushed, lineage);
+}
+
+/** The state the primary holds, or `deploy.state.restore` when it holds another lineage than the source. */
+function checkLineage(pushed: Uint8Array, lineage: string): Uint8Array {
   const held = parseState(pushed).lineage;
   if (held !== lineage) {
     throw new LaunchwrightError('deploy.state.restore', `The primary holds lineage ${held} after the push, not the lineage ${lineage} of the source`, { context: { lineage, held } });
   }
   return pushed;
+}
+
+/**
+ * Refuses a source of another lineage than a primary that keeps its lineage, such as an HCP
+ * Terraform workspace, before any push. Its refusal would come after Terraform took the lock.
+ */
+function checkFixedLineage(scope: StateScope, ref: StateRef, source: StateFacts, primary: StateFacts | null): void {
+  if (primary === null || primary.lineage === source.lineage || !scope.run.fixedLineage) return;
+  throw new LaunchwrightError(
+    'deploy.state.restore',
+    `State of root ${ref.root}: the primary keeps lineage ${primary.lineage} and refuses lineage ${source.lineage} of the source, also with --force. Restore into a new empty workspace, which takes the lineage of the source.`,
+    { context: { root: ref.root, lineage: source.lineage, primaryLineage: primary.lineage } },
+  );
 }
 
 /**
@@ -331,12 +358,19 @@ export async function restoreState(name: string, input: StateRestoreInput, opts:
     opts.log(`root ${ref.root}`);
     opts.log(`source ${source.label}: lineage ${facts.lineage}, serial ${facts.serial}`);
     opts.log(primary === null ? 'primary: no state' : `primary: lineage ${primary.lineage}, serial ${primary.serial}`);
+    const held = primary?.lineage ?? 'none';
+    if (input.expectPrimary !== undefined && input.expectPrimary !== held) {
+      throw new LaunchwrightError('deploy.state.restore', `State of root ${ref.root}: the primary holds lineage ${held}, not the confirmed lineage ${input.expectPrimary}. Nothing was pushed.`, {
+        context: { root: ref.root, held, confirmed: input.expectPrimary },
+      });
+    }
     checkPush(facts, primary, ref, input.force);
+    checkFixedLineage(scope, ref, facts, primary);
     const next = await restoredSerial(scope, ref, facts, primary, opts.log);
     opts.log(`the restored state gets serial ${next} or above`);
     if (!(await input.confirm())) return { status: 'cancelled', root: ref.root, writes: [] };
     const body = next === facts.serial ? source.bytes : withSerial(source.bytes, next);
-    const pushed = await pushRestored(scope, dir, body, facts.lineage, { force: input.force, empty: primary === null });
+    const pushed = await pushRestored(scope, { ref, dir }, body, facts.lineage, { force: input.force, empty: primary === null });
     const serial = parseState(pushed).serial;
     opts.log(`pushed ${source.label} to the primary of root ${ref.root}: serial ${serial}`);
     const writes = await syncMirrors(scope.run.mirrors, ref, pushed, opts.run);

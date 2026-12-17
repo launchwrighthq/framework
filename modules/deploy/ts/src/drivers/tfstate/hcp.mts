@@ -1,6 +1,7 @@
 import { BaseDriver, LaunchwrightError, z } from '@launchwrighthq/kernel';
 import type { ProviderFetch } from '@launchwrighthq/kernel/fetch';
 import { HcpApi } from '../../services/hcp-api.mts';
+import { HcpStateMirror } from '../../services/state-mirror-hcp.mts';
 import { hcpTokenKey, parseSettings, readSecretKeys, type StateDriverOptions } from '../../services/tfstate-settings.mts';
 import { type BackendBlock, type StateLock, type StateRef, TFSTATE_SPEC_VERSION, type TfStateDriver } from './contract.mts';
 
@@ -59,11 +60,27 @@ export class HcpStateDriver extends BaseDriver implements TfStateDriver {
     return '1.1.0';
   }
 
+  /** HCP Terraform refuses a state version of another lineage once the workspace holds one. */
+  readonly fixedLineage = true;
+
+  /**
+   * Writes the first state version of an empty workspace through the HCP API, with the lineage and
+   * serial of `state`, under the workspace lock, and unlocks also after a failed write. A
+   * `terraform state push` would give it a new lineage that HCP then refuses to change.
+   */
+  async seed(ref: StateRef, env: Readonly<Record<string, string>>, state: Uint8Array, meta: { run: string }): Promise<void> {
+    const primary = new HcpStateMirror({ name: 'primary', api: this.api(env), organization: this.cfg.organization, workspace: this.workspace(ref) });
+    await primary.write(ref, state, meta);
+  }
+
+  private api(env: Readonly<Record<string, string>>): HcpApi {
+    const { token } = readSecretKeys('hcp', env, { token: hcpTokenKey(this.cfg.hostname) });
+    return new HcpApi({ hostname: this.cfg.hostname, token: token as string, ...(this.request ? { fetch: this.request } : {}) });
+  }
+
   /** Reads the workspace. Throws `deploy.state.hcp-workspace` when it is missing and `deploy.state.hcp-mode` when it does not run locally. */
   async preflight(ref: StateRef, env: Readonly<Record<string, string>>): Promise<void> {
-    const key = hcpTokenKey(this.cfg.hostname);
-    const { token } = readSecretKeys('hcp', env, { token: key });
-    const api = new HcpApi({ hostname: this.cfg.hostname, token: token as string, ...(this.request ? { fetch: this.request } : {}) });
+    const api = this.api(env);
     const name = this.workspace(ref);
     const context = { driver: 'hcp', organization: this.cfg.organization, workspace: name, root: ref.root };
     const ws = await api.workspace(this.cfg.organization, name);

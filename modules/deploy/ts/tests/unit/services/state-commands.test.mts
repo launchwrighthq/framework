@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { sha256 } from '@launchwrighthq/kernel/fs';
@@ -6,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import type { StateVersion } from '../../../src/drivers/tfstate/contract.mts';
 import { awsTargetConfig } from '../../../src/services/aws-target-config.mts';
 import { compareCopies, type StateRestoreInput, restoreState, type StateCommandOptions, stateStatus } from '../../../src/services/state-commands.mts';
-import { withSerial } from '../../../src/services/state-file.mts';
+import { parseState, withSerial } from '../../../src/services/state-file.mts';
 import { syncMirrors } from '../../../src/services/state-mirrors.mts';
 import { makeState } from '../../support/state-files.mts';
 import { REF, SEAL, STORED_AT, type StateProject, stateProject } from '../../support/state-project.mts';
@@ -150,6 +151,34 @@ describe('restoreState', () => {
     await writeFile(file, makeState({ serial: 7 }));
     const r = await restoreState('production', restore({ source: { file } }), options(p));
     expect([r.writes, (await p.mirror.versions(REF)).map((x) => x.serial)]).toEqual([[{ mirror: 'copy', root: 'app', serial: 7, status: 'written' }], [7]]);
+  });
+
+  it('seeds an empty primary through its store with the source lineage, and pushes nothing', async () => {
+    const p = await stateProject({ primary: null, copies: [{ serial: 4, lineage: 'l-src' }], stateSettings: 'seed = true\nfixedLineage = true' });
+    const r = await restoreState('production', restore({ source: { mirror: 'copy' } }), options(p));
+    const seeded = parseState(readFileSync(join(p.root, 'state', 'production', 'app.tfstate')));
+    expect([r.status, p.tf.calls.some((c) => c.verb === 'state-push'), seeded.lineage, seeded.serial, r.writes.map((w) => `${w.mirror} ${w.status} ${w.serial}`)]).toEqual([
+      'pushed',
+      false,
+      'l-src',
+      5,
+      ['copy written 5'],
+    ]);
+  });
+
+  it('refuses a forced restore of another lineage into a primary that keeps its lineage, before any push', async () => {
+    const p = await stateProject({ primary: { serial: 3, lineage: 'l-held' }, copies: [{ serial: 4, lineage: 'l-src' }], stateSettings: 'fixedLineage = true' });
+    const r = restoreState('production', restore({ source: { mirror: 'copy' }, force: true }), options(p));
+    await expect(r).rejects.toMatchObject({ code: 'deploy.state.restore', context: { lineage: 'l-src', primaryLineage: 'l-held' } });
+    expect(p.tf.calls.some((c) => c.verb === 'state-push')).toBe(false);
+  });
+
+  it('pushes a confirmed forced restore only when the primary holds the confirmed lineage', async () => {
+    const p = await stateProject({ primary: { serial: 3, lineage: 'l-held' }, copies: [{ serial: 4, lineage: 'l-src' }] });
+    const wrong = restoreState('production', restore({ source: { mirror: 'copy' }, force: true, expectPrimary: 'none' }), options(p));
+    await expect(wrong).rejects.toMatchObject({ code: 'deploy.state.restore', context: { held: 'l-held', confirmed: 'none' } });
+    const r = await restoreState('production', restore({ source: { mirror: 'copy' }, force: true, expectPrimary: 'l-held' }), options(p));
+    expect([r.status, p.tf.calls.filter((c) => c.verb === 'state-push').length]).toEqual(['pushed', 1]);
   });
 
   it('pushes nothing when the operator does not confirm', async () => {
