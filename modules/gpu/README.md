@@ -582,6 +582,7 @@ updateTimeoutSeconds = 1800   # a run of updateCommand past this is killed
 probeTimeoutSeconds = 5       # the time limit of one readiness probe
 vramTimeoutSeconds = 10       # the time limit of one nvidia-smi or torch VRAM reading
 vramTorchTtlSeconds = 60      # a torch VRAM reading stays this long
+reapGraceSeconds = 10         # SIGTERM to SIGKILL for a replica of an earlier agent run
 
 [families]
 speech = "/opt/svc/speech/bin/python"
@@ -636,7 +637,8 @@ daemonStopSeconds = 10  # the longest wait for tailscaled to end after its stop 
   `gpu-image`).
 - The agent reads `LW_BROKER_URL` and `LW_BROKER_TOKEN`, the values of the env policy. A replica
   gets the env of the agent and `LW_RELEASE_ROOT`, then the `env` of its service, then
-  `LW_REPLICA_SERVICES`, `LW_REPLICA_SERVICE` and `LW_REPLICA_PROGRESS`.
+  `LW_GPU_AGENT`, `LW_GPU_AGENT_RUN`, `LW_REPLICA_SERVICES`, `LW_REPLICA_SERVICE` and
+  `LW_REPLICA_PROGRESS`.
 - An entry takes `name` (one service) or `services` (1 to 64 names, each once, no comma). An
   entry with `services` runs one replica process for every listed service, so one model server
   serves them. The process gets `LW_REPLICA_SERVICES` (the names joined with commas) and no
@@ -662,7 +664,18 @@ daemonStopSeconds = 10  # the longest wait for tailscaled to end after its stop 
   `RUNPOD_POD_ID` and a pod-scoped `RUNPOD_API_KEY`, vast sets `CONTAINER_ID` and a per-instance
   `CONTAINER_API_KEY`. `LW_GPU_PROVIDER` (`runpod` or `vast`) and `LW_MACHINE_ID` override the
   detection. A provider without `selfDestroy` fails with `gpu.host.provider`.
-- `--once` makes one pass: the agent registers and ticks once; the watchdog checks once.
+- A replica outlives an agent that dies by SIGKILL, an OOM kill or a crash, and it keeps its
+  GPU memory. Two things end it. On Linux, each replica that the agent spawns on its main thread
+  gets SIGTERM when the agent dies (`PR_SET_PDEATHSIG`). The signal reaches the replica process
+  only, not its engine children. And each replica gets `LW_GPU_AGENT` (the absolute `stateDir`)
+  and `LW_GPU_AGENT_RUN` (an id new at each agent start) in its env. Before its first spawn, the
+  agent sends SIGTERM to the process group of each process of its user that has its own
+  `LW_GPU_AGENT` and another run id. It sends SIGKILL to what is left after `reapGraceSeconds`
+  (10). It logs one line per group, with the pid and the service, and skips a process that it
+  cannot read. Two agents on one host need two `stateDir` folders, so one never ends the
+  replicas of the other. The reap runs with `SubprocessSpawner` on Linux only.
+- `--once` makes one pass: the agent registers and ticks once; the watchdog checks once. Its
+  replicas get SIGTERM when the agent exits.
 - Each beat carries the VRAM of every GPU of the host, summed, as `vram_total_mb` and
   `vram_free_mb` (MiB). One unreadable `nvidia-smi` row gives no reading.
   `VramReader` asks `nvidia-smi` first. Without it, `torch.cuda.mem_get_info` answers in a child
