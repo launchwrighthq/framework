@@ -41,8 +41,8 @@ sources:
   - modules/ci/ts/src/services/doctor.mts
   - cli/src/commands/new.mts
 synced:
-  commit: 44ebaa0be
-  hash: sha256:c9fd8f4fc25022c16cf0edaa8a20ae1e2e7f720ab8b6f38cd519b7682b02fd64
+  commit: 251d75cb2
+  hash: sha256:18d2171dd4e87da737972a87d92131d67b7e26574f61183d201bc542aa6bd02e
 ---
 
 # Deployment
@@ -68,6 +68,7 @@ synced:
 - [Checking and Rolling Back](#checking-and-rolling-back)
 - [Deploying an Environment](#deploying-an-environment)
   - [The Environments File](#the-environments-file)
+  - [Migrations on the Target](#migrations-on-the-target)
   - [Script Nodes and Computed Files](#script-nodes)
   - [Terraform State](#terraform-state)
   - [Operator Keys](#operator-keys)
@@ -194,11 +195,11 @@ a command without a target name.
 
 | Driver | Capabilities | What it does |
 |---|---|---|
-| `compose-ssh` | `rolling`, `digest`, `rollback`, `apps`, `prepare`, `env` | Docker Compose and Caddy on any host over SSH. A tailnet host is a plain SSH host. |
-| `digitalocean` | `rolling`, `digest`, `rollback`, `apps`, `prepare`, `env` | The droplets with one tag, as `compose-ssh` nodes. |
+| `compose-ssh` | `rolling`, `digest`, `rollback`, `apps`, `prepare`, `env`, `once` | Docker Compose and Caddy on any host over SSH. A tailnet host is a plain SSH host. |
+| `digitalocean` | `rolling`, `digest`, `rollback`, `apps`, `prepare`, `env`, `once` | The droplets with one tag, as `compose-ssh` nodes. |
 | `digitalocean-app` | `rollback` | An App Platform app. Apply pins each image component to the build digest. |
 | `aws` | `rollback` (Fargate); `rolling`, `digest`, `rollback` (EC2) | ECS Fargate with the shared ALB, or one EC2 box, through Terraform. |
-| `fake` | `rolling`, `digest`, `rollback` | Nodes in memory with the real rollout. For a first try and for tests. |
+| `fake` | `rolling`, `digest`, `rollback`, `env`, `once` | Nodes in memory with the real rollout. For a first try and for tests. |
 | `ssh-nodes` | none | Servers with no compose stack. They run host scripts and take node files over SSH. See [Script Nodes and Computed Files](#script-nodes). |
 
 The `aws` target and the `aws` server provider load the AWS SDK on their first call. Import the
@@ -678,6 +679,10 @@ The lines above follow the four steps of a rolling target:
 The nodes after a failed node keep the release that they ran. While a rollout runs, the
 autoscaler releases no member of the pools of the target.
 
+A release with a migration adds one step (`migrate`) between the digest check and the first
+switch. One node runs the migration once, and a failed migration stops the rollout before any node
+changes. See [Migrations on the Target](#migrations-on-the-target).
+
 ## Checking and Rolling Back {#checking-and-rolling-back}
 
 `lw deploy status` reads the containers of each node. It exits 0 when every node is healthy and
@@ -754,9 +759,9 @@ a `name` that defaults to the kind. Two steps of one kind need two names.
 | `network` | Joins the tailnet with `TAILSCALE_AUTHKEY`, because the servers of `podcasts` are tailnet hosts. A laptop that is on the tailnet reports `unchanged`. |
 | `infra` | Plans and applies each Terraform root of `roots`, with remote state only. Its `state` table names the store of the state and its copies. See [Terraform State](#terraform-state). |
 | `images` | Builds and pushes the image of each app whose build inputs changed, and reuses the others. |
-| `migrate` | Runs `lw db pending`, then `lw db migrate`. It refuses a database that holds a migration that the commit lacks. |
+| `migrate` | Runs `lw db pending`, then `lw db migrate`, on the machine of the run. It refuses a database that holds a migration that the commit lacks. |
 | `prepare` | Installs Docker on each node of a target that has the `prepare` capability, and logs the node in to the registry. On an `ssh-nodes` target, it checks SSH and `sudo` only. |
-| `release` | Plans and applies the release of each target, with the image digests of the `images` step. `services` limits it to some services of each target. |
+| `release` | Plans and applies the release of each target, with the image digests of the `images` step. `services` limits it to some services of each target. `migrate` runs a migration on a node before the first switch. |
 | `verify` | Checks that every node runs the release digest, and that each `health` URL answers 200. Then it moves the environment tag of each image. |
 | `command` | Runs a shell line of the project. |
 | `host-script` | Copies project scripts to each node of a target over SSH and runs them in order. |
@@ -771,6 +776,73 @@ lockfiles, the workspace packages that the app depends on and `vendor/`. A node 
 web app also takes the folder of that web app ([Web Apps in the Image](#web-apps-in-the-image)). A tag that the registry
 holds is reused with no build. So a commit that changes only another app rebuilds only that app.
 The README of the `deploy` module lists every setting of each kind.
+
+### Migrations on the Target {#migrations-on-the-target}
+
+The `migrate` step connects to the database from the machine of the run. Suppose the `podcasts`
+database admits only the app servers. Then that connection fails. Remove the `migrate` step, and
+give the `release` step a `migrate` table instead:
+
+```toml
+[[environments.production.steps]]
+kind = "release"
+
+[environments.production.steps.migrate]
+service = "api"
+command = ["npx", "--no-install", "lw", "db", "migrate"]
+```
+
+`service` names an app service of each target of the step, and `command` is the argument list.
+`node` names the node that runs the migration. Without it, the first node that the plan updates
+runs it. `timeoutMs` limits the run, and the default is 1800000 (30 minutes).
+
+The rollout of each target runs the command once. It runs after every node pulled the release and
+passed the digest check, and before the first node switches. The node starts a Compose one-off
+container of the service from the Compose file of the new release:
+
+```bash
+docker compose -p 'podcasts' -f '<dir>/releases/c-1a2b3c4d5e6f/compose.yaml' run --rm --no-deps -T --name 'lw-migrate-c-1a2b3c4d5e6f' 'api' 'npx' '--no-install' 'lw' 'db' 'migrate'
+```
+
+So the container has the new image, the env files and the `environment` keys of `api`, and its
+networks. `--no-deps` leaves the running services alone. A plan that updates no node runs no
+migration, and a rollback runs none.
+
+The plan of the run shows the migration of each target, after the node count of the target:
+
+```text
+  production: 2 of 2 nodes to update to c-1a2b3c4d5e6f
+  migrate on web-1: api npx --no-install lw db migrate
+release      planned      0.4s release production
+```
+
+While the images still build, the line reads `migrate on the first node to update: ...`. A target
+with no node to update prints `migrate on production: nothing to update, no migration`.
+
+The apply logs each output line of the container through the masker of the run, so a key value
+shows as `***`. The run record of the step gets `migrate: [{ target, node, service, exit, ms }]`.
+
+A nonzero exit stops the rollout with `deploy.release.migrate`, and the reason holds the last 20
+output lines. A run past `timeoutMs` removes the container with `docker rm -f` and stops with
+`deploy.release.migrate-timeout`. In both cases no node switches, and the old release keeps
+serving. The step then fails with `deploy.step.release.stopped`.
+
+> [!WARNING]
+> The command must be safe to run twice. A run that stops after the migration and before the first
+> switch runs it again next time. `lw db migrate` is safe to run twice.
+
+The target needs a driver with the capability `once`, a one-off run on a node: `compose-ssh` or
+`digitalocean`. Another driver, an unknown service or an unknown node fails the plan with
+`deploy.step.config`. An
+environment with both a `migrate` step and a `migrate` table fails with
+`deploy.environments.migrate`.
+
+The plan does not run `lw db pending` on the target, so nothing refuses a database that holds a
+migration that the commit lacks. To keep that guard, run it first in the command:
+
+```toml
+command = ["sh", "-c", "npx --no-install lw db pending; test $? -ne 3 && npx --no-install lw db migrate"]
+```
 
 ### Script Nodes and Computed Files {#script-nodes}
 
@@ -1620,7 +1692,9 @@ gives `{ target, driver, nodes, pools, services, extras }`, with the variable na
 
 `@launchwrighthq/deploy/testing` gives more test parts: `targetContract` and `serverContract`
 for a driver of your own, `FakeSshClient` and `FakeDockerHost` for a compose target,
-`FakeTerraform` and `FixedLoadSignal`. Every driver of the module passes its contract suite, and
+`FakeTerraform` and `FixedLoadSignal`. The `fake` target runs the migration of a release input with
+`migrate`: set `onceExit`, `onceOutput` or `onceTimesOut` on it, and read `onceRuns` and `calls`
+after the apply. Every driver of the module passes its contract suite, and
 the real providers replay recorded HTTP. Only the `live` test of the `contabo` server provider calls
 the real API, with `pnpm lw-test --live contabo`. It reads the servers of the account and changes
 nothing.

@@ -2,7 +2,7 @@ import { LaunchwrightError, moduleFixture } from '@launchwrighthq/kernel';
 import { defineContract } from '@launchwrighthq/kernel/testing';
 import { expect } from 'vitest';
 import { SERVER_SPEC_VERSION, type ServerProvider, type ServerSpec } from '../drivers/server/contract.mts';
-import { type DeployTarget, type Release, TARGET_SPEC_VERSION } from '../drivers/target/contract.mts';
+import { type DeployTarget, type OnceRequest, type OnceResult, type Release, TARGET_SPEC_VERSION } from '../drivers/target/contract.mts';
 import { sameDigest } from '../services/digest.mts';
 
 /** The cases file of a kind: `fixtures/contract/<kind>.cases.json` of the module. */
@@ -38,9 +38,13 @@ export const CONTRACT_RELEASES: [Release, Release, Release] = [
  * What a contract case asks the target's world to do.
  * - `healthy`: every node pulls the pinned digest and passes the health gate;
  * - `mismatch`: every node pulls another digest than the build;
- * - `unhealthy`: the second node fails the health gate on any release it switches to next.
+ * - `unhealthy`: the second node fails the health gate on any release it switches to next;
+ * - `once-exit`: every one-off run exits 3.
  */
-export type TargetScenario = 'healthy' | 'mismatch' | 'unhealthy';
+export type TargetScenario = 'healthy' | 'mismatch' | 'unhealthy' | 'once-exit';
+
+/** A target with the `once` capability: it runs a command in a one-off container of a service of a release. */
+type OnceTarget = DeployTarget & { runOnce(node: string, release: Release, request: OnceRequest): Promise<OnceResult> };
 
 /**
  * The deploy target contract. `arrange` sets the scenario of the driver's world: a fake host, a
@@ -164,6 +168,26 @@ export function targetContract(opts: { arrange(d: DeployTarget, s: TargetScenari
           expect(digest).toMatch(/^sha256:[a-f0-9]{64}$/);
           expectNoSecret(digest);
         }
+      },
+    },
+    {
+      name: 'once: a one-off run of a service of the release gives the exit code of its command and its last lines, and changes no running node',
+      async run(d) {
+        if (!d.supports('once')) return;
+        const target = d as OnceTarget;
+        await opts.arrange(d, 'healthy');
+        await d.apply(await d.plan(r1));
+        const before = await d.status();
+        const first = before.find((n) => n.containers.length > 0);
+        expect(first).toBeDefined();
+        const lines: string[] = [];
+        const request: OnceRequest = { service: first!.containers[0]!.service, command: ['lw', 'db', 'migrate'], name: 'lw-migrate-r1', timeoutMs: 60_000, log: (line) => lines.push(line) };
+        const ran = await target.runOnce(first!.node, r1, request);
+        expect(ran).toEqual({ exit: 0, tail: lines.slice(-20) });
+        expect(await d.status()).toEqual(before);
+        await opts.arrange(d, 'once-exit');
+        expect((await target.runOnce(first!.node, r1, request)).exit).toBe(3);
+        expectNoSecret({ lines, ran });
       },
     },
   ], { casesFile: casesFile('target') });

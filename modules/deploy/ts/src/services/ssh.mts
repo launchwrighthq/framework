@@ -17,9 +17,15 @@ export interface ExecResult {
   stderr: string;
 }
 
-/** One open connection. exec() runs one shell command. `stdin` is sent and closed. */
+/** The options of one command. `stdin` is sent and closed. `onOutput` gets each chunk of output as it arrives. */
+export interface ExecOptions {
+  stdin?: string;
+  onOutput?(text: string, stream: 'stdout' | 'stderr'): void;
+}
+
+/** One open connection. exec() runs one shell command. */
 export interface SshSession {
-  exec(command: string, opts?: { stdin?: string }): Promise<ExecResult>;
+  exec(command: string, opts?: ExecOptions): Promise<ExecResult>;
   close(): Promise<void>;
 }
 
@@ -164,8 +170,16 @@ function session(client: Client, node: string): SshSession {
           }
           let stdout = '';
           let stderr = '';
-          stream.on('data', (d: Buffer) => (stdout += d.toString('utf8')));
-          stream.stderr.on('data', (d: Buffer) => (stderr += d.toString('utf8')));
+          stream.on('data', (d: Buffer) => {
+            const text = d.toString('utf8');
+            stdout += text;
+            opts.onOutput?.(text, 'stdout');
+          });
+          stream.stderr.on('data', (d: Buffer) => {
+            const text = d.toString('utf8');
+            stderr += text;
+            opts.onOutput?.(text, 'stderr');
+          });
           stream.on('close', (code: number | null) => resolve({ code: code ?? 255, stdout, stderr }));
           stream.end(opts.stdin ?? undefined);
         });

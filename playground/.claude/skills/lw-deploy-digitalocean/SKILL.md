@@ -22,6 +22,12 @@ lw deploy status do
 4. With `database` (a cluster id), status adds a `database:<name>` line. It is healthy when the
    cluster reads `online`.
 
+A managed database that admits only the droplets needs the `migrate` table of the `release` step
+(`service`, `command`, optional `node` and `timeoutMs`), not the `migrate` step. One droplet runs
+the command once in a Compose one-off container of the new release, after the digest check and
+before the first switch. A failure stops the rollout with `deploy.release.migrate` or
+`deploy.release.migrate-timeout`, and no droplet changes. See `lw-deploy-compose-ssh`.
+
 An App Platform app is the `digitalocean-app` target: see `lw-deploy-digitalocean-app`. Spaces
 buckets belong to the `storage` module.
 
