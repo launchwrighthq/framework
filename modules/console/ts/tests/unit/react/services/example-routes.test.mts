@@ -1,7 +1,7 @@
 // The routes that the example recorder visits, from the page list of a console app.
 import { describe, expect, it } from 'vitest';
 import { consolePage, type ConsolePageInput, type PageEntry } from '../../../../src/react/index.mts';
-import { exampleRoutes, sidebarRoutes } from '../../../../src/react/services/example-routes.mts';
+import { exampleRoutes, sectionTabRoutes, sidebarRoutes } from '../../../../src/react/services/example-routes.mts';
 
 const View = (): null => null;
 
@@ -30,9 +30,33 @@ describe('sidebarRoutes', () => {
   });
 });
 
+const SECTION: PageEntry[] = [
+  entry({ path: '/referrals', permission: 'referrals.read', nav: { group: 'growth', label: 'Referrals' }, section: 'Referrals', tab: { label: 'Claims', order: 10 } }, 'referrals'),
+  entry({ path: '/referrals/network', permission: 'referrals.read', section: 'Referrals', tab: { label: 'Network', order: 30 } }, 'referrals'),
+  entry({ path: '/referrals/rates', permission: 'referrals.read', section: 'Referrals', tab: { label: 'Rates', order: 20 } }, 'referrals'),
+  entry({ path: '/payouts/:view?', permission: 'payouts.read', section: 'Payouts', tab: { label: 'All' } }),
+  entry({ path: '/payouts/:id/lines', permission: 'payouts.read', section: 'Payouts', tab: { label: 'Lines' } }),
+  entry({ path: '/links/stats', permission: 'links.read', kinds: ['partner'], section: 'Links', tab: { label: 'Stats' } }),
+];
+
+describe('sectionTabRoutes', () => {
+  it('gives each tab page of each section bar in bar order, with no path param', () => {
+    expect(sectionTabRoutes({ pages: SECTION })).toEqual(['/referrals', '/referrals/rates', '/referrals/network', '/payouts']);
+  });
+
+  it('follows the kind of the app', () => {
+    expect(sectionTabRoutes({ pages: SECTION, kind: 'partner' })).toEqual(['/links/stats']);
+  });
+});
+
 describe('exampleRoutes', () => {
   it('adds the UI elements page of each story group after the sidebar links', () => {
     const stories = [{ group: 'Inputs' }, { group: 'Controls' }, { group: 'Inputs' }, { group: 'Shop Widgets' }];
     expect(exampleRoutes({ pages: PAGES.slice(0, 2) }, stories)).toEqual(['/', '/users', '/ui-elements/controls', '/ui-elements/inputs', '/ui-elements/shop-widgets']);
+  });
+
+  it('adds each section tab page that no sidebar link opens after the sidebar links', () => {
+    const routes = exampleRoutes({ pages: [...PAGES.slice(0, 2), ...SECTION] }, [{ group: 'Inputs' }]);
+    expect(routes).toEqual(['/', '/users', '/referrals', '/referrals/rates', '/referrals/network', '/payouts', '/ui-elements/inputs']);
   });
 });
