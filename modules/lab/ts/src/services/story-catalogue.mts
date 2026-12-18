@@ -37,10 +37,12 @@ function storiesOf(mod: Record<string, unknown>, file: string): Story[] {
 export async function loadStoryCatalogue(opts: StoryCatalogueOptions): Promise<StoryCatalogueEntry[]> {
   const { findKitApp, sharedConfig } = await import('../ui/services/kit-app.mts');
   const { projectStoryFiles, resolveFirst } = await import('../ui/services/kit-mount.mts');
-  const { createServer } = await import('vite');
+  const { createServer, mergeConfig } = await import('vite');
   const app = await findKitApp(opts.root, opts.apps ?? appConfigs(labConfig.parse({})), opts.kit, { command: 'serve', mode: 'development', isSsrBuild: true, isPreview: false });
   const server = await createServer({
-    ...sharedConfig(app),
+    // lucide-solid ships JSX source under the solid condition; outside the Vite transform the
+    // loader takes its DOM build, which throws "Client-only API called on the server side".
+    ...mergeConfig(sharedConfig(app), { ssr: { noExternal: ['lucide-solid'] } }),
     configFile: false,
     root: app.appDir,
     appType: 'custom',

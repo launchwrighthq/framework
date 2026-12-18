@@ -34,7 +34,7 @@ export const KIT_PARTS = {
   'info-tooltip': ['root'],
   'overflow-text': ['root'],
   'page-header': ['root', 'titles', 'title', 'description', 'actions'],
-  'empty-state': ['root', 'title', 'description', 'actions'],
+  'empty-state': ['root', 'icon', 'title', 'description', 'actions'],
   timeline: ['root', 'item', 'marker', 'time', 'title', 'body'],
   'stat-card': ['root', 'label', 'corner', 'icon', 'value', 'hint'],
   'status-badge': ['root', 'dot'],

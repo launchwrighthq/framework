@@ -19,7 +19,7 @@ import { SEARCH_KEY, STATIC_ROWS_WARN, staticPage, staticRows, valueText } from 
 import { GridToolbar } from './grid-toolbar.tsx';
 import { ACTIONS_WIDTH, SELECT_WIDTH } from './grid-widths.mts';
 import { english, type Translate } from './i18n.mts';
-import { Icon } from './icons.tsx';
+import { type ConsoleIconName, Icon } from './icons.tsx';
 import { LoadFailure } from './load-failure.tsx';
 import type { PreferenceState } from './preferences.mts';
 import { useSearchParams } from './router.tsx';
@@ -94,6 +94,10 @@ export interface DataGridCommonProps<R> {
   plain?: boolean;
   /** The text of an empty table. Default "No rows." */
   emptyText?: string;
+  /** The icon above the empty text. */
+  emptyIcon?: ConsoleIconName;
+  /** The next step of an empty table with no filter, for example the create button of the page. */
+  emptyAction?: ReactNode;
 }
 
 export interface DataGridSourceProps<R> extends DataGridCommonProps<R> {
@@ -322,18 +326,30 @@ interface GridViewProps<R> {
   size: PreferenceState<number> | null;
 }
 
-/** The empty state: a filtered grid offers to clear its filters. */
-function GridEmpty({ text, filtered, t, clear }: { text: string | undefined; filtered: boolean; t: Translate; clear: () => void }): ReactNode {
+interface GridEmptyProps {
+  text: string | undefined;
+  icon: ConsoleIconName | undefined;
+  action: ReactNode;
+  filtered: boolean;
+  t: Translate;
+  clear: () => void;
+}
+
+/** The empty state: a filtered grid offers to clear its filters, an unfiltered one shows its next step. */
+function GridEmpty({ text, icon, action, filtered, t, clear }: GridEmptyProps): ReactNode {
   return (
     <EmptyState
       className="lw-console-empty"
+      icon={icon === undefined ? undefined : <Icon name={icon} size={24} />}
       title={filtered ? t('console.grid.filteredEmpty') : (text ?? t('console.grid.empty'))}
       actions={
         filtered ? (
           <Button variant="secondary" size="sm" onClick={clear}>
             {t('console.grid.clearFilters')}
           </Button>
-        ) : undefined
+        ) : (
+          action
+        )
       }
     />
   );
@@ -375,7 +391,14 @@ function GridView<R>({ props, layout, params, setParams, size }: GridViewProps<R
       {data.error ? <LoadFailure error={data.error} onRetry={data.refresh} t={t} className="lw-console-grid-error" /> : null}
       <GridTable {...parts} data={data} />
       {!data.loading && !data.firstLoad && data.rows.length === 0 && !data.error ? (
-        <GridEmpty text={props.emptyText} filtered={Object.keys(state.filters).length > 0} t={t} clear={() => go({ ...state, filters: {}, page: 1, cursor: null })} />
+        <GridEmpty
+          text={props.emptyText}
+          icon={props.emptyIcon}
+          action={props.emptyAction}
+          filtered={Object.keys(state.filters).length > 0}
+          t={t}
+          clear={() => go({ ...state, filters: {}, page: 1, cursor: null })}
+        />
       ) : null}
       {plain || data.firstLoad ? null : (
         <GridPager

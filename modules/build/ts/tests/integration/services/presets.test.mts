@@ -2,9 +2,10 @@ import { execFileSync } from 'node:child_process';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { resolveConfig } from 'vite';
 import { describe, expect, it } from 'vitest';
 import { BROWSER_FLOOR, consolePreset, miniAppPreset, ssrPreset, webPreset } from '../../../src/index.mts';
-import { listFiles, outDir, rejection, text, viteBuild } from '../../support/build.mts';
+import { FIXTURES, listFiles, outDir, rejection, text, viteBuild } from '../../support/build.mts';
 
 /** Calls `render()` of a built server bundle in a plain Node process, as a production server does. */
 function renderWithNode(file: string): string {
@@ -50,6 +51,12 @@ describe('webPreset', () => {
     expect(await listFiles(dir)).toEqual([expect.stringMatching(/^assets\/core-[\w-]+\.js$|^assets\/index-[\w-]+\.js$/), 'index.html']);
     const err = await rejection(viteBuild('solid', webPreset({ outDir: await outDir(), ssr: false, budget: { scriptKbBrotli: 1 } })));
     expect(err.message).toContain('index.html is over budget');
+  });
+
+  it('compiles lucide-solid for the server in a Solid preset', async () => {
+    // lucide-solid ships JSX source under the solid condition; the server must load it through Vite.
+    const resolved = await resolveConfig({ ...webPreset({ ui: 'solid', ssr: false }), root: join(FIXTURES, 'solid'), configFile: false, logLevel: 'silent' }, 'serve');
+    expect(resolved.ssr.noExternal).toEqual(expect.arrayContaining(['lucide-solid']));
   });
 
   it('merges overrides over the preset', () => {

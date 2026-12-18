@@ -15,6 +15,10 @@ const OPERATOR_WIDGET = 'console.operator';
 
 const pathOf = (r: Request): string => new URL(r.url()).pathname;
 const rangeOf = (r: Request): string | null => new URL(r.url()).searchParams.get('range');
+/** The range that the New users widget of the console module always reads, on the same endpoint. */
+const FIXED_RANGE = '30d';
+/** A read of the shared notes widget after its range left the default. */
+const sharesRead = (r: Request): boolean => pathOf(r) === ACQUISITION && rangeOf(r) !== FIXED_RANGE;
 
 /** The `data-widget` key of each widget on the board. */
 async function widgetKeys(page: Page): Promise<string[]> {
@@ -36,7 +40,9 @@ test('mounts the console parts of the audit module on the board and in the sideb
   await page.goto('/');
   await expect(page.locator('[data-widget="audit.recent"]')).toBeVisible();
   const nav = page.getByRole('navigation', { name: 'Console navigation' });
-  await nav.getByRole('link', { name: 'Audit log', exact: true }).click();
+  await nav.getByRole('link', { name: 'Operations', exact: true }).click();
+  // The audit log is a tab of the Operations entry, under the page title.
+  await page.getByRole('navigation', { name: 'Operations' }).getByRole('link', { name: 'Audit log', exact: true }).click();
   await expect(page).toHaveURL(/\/audit$/);
 });
 
@@ -57,7 +63,7 @@ test('keeps the range of one widget in its request and across a reload', async (
   await expect(audit.locator('.lw-console-widget-body ul')).toBeAttached();
   const auditReadsBefore = auditReads.length;
 
-  const picked = page.waitForRequest((r) => pathOf(r) === ACQUISITION);
+  const picked = page.waitForRequest(sharesRead);
   const saved = preferenceSaved(page, 'dashboard.layout');
   await shares.getByLabel('Users from shared notes: Range').selectOption('7d');
   expect(rangeOf(await picked)).toBe('7d');
@@ -66,7 +72,7 @@ test('keeps the range of one widget in its request and across a reload', async (
   expect(auditReads.length).toBe(auditReadsBefore);
   await expect(audit.getByLabel('Recent changes: Range')).toHaveValue('all');
 
-  const reloaded = page.waitForRequest((r) => pathOf(r) === ACQUISITION);
+  const reloaded = page.waitForRequest(sharesRead);
   const auditReloaded = page.waitForRequest((r) => pathOf(r) === AUDIT);
   await page.reload();
   expect(rangeOf(await reloaded)).toBe('7d');

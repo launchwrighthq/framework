@@ -12,24 +12,6 @@ import { uiElementPages } from '../../src/react/services/ui-elements.tsx';
 
 const MODULES = fileURLToPath(new URL('../../../../', import.meta.url));
 
-/**
- * The icons that two entries of one console share today, as `<kind>:<lucide name>`. The pages get
- * their top entries and icons in their own change; this list only shrinks.
- */
-const SHARED_TODAY: readonly string[] = [
-  'operator:activity',
-  'operator:bell',
-  'operator:bot',
-  'operator:credit-card',
-  'operator:globe',
-  'operator:key',
-  'operator:link',
-  'operator:list',
-  'partner:activity',
-  'partner:credit-card',
-  'partner:users',
-];
-
 function pageFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     if (e.name === 'node_modules' || e.name === 'stubs' || e.name === 'fixtures') return [];
@@ -69,7 +51,6 @@ function sharedIcons(pages: readonly PageEntry[]): string[] {
 describe('the icons of the console sidebar', () => {
   it('give no two top entries of one console the same icon', async () => {
     const shared = sharedIcons([...(await modulePages()), ...uiElementPages(stories)]).sort();
-    expect(shared.filter((s) => !SHARED_TODAY.includes(s))).toEqual([]);
-    expect(SHARED_TODAY.filter((s) => !shared.includes(s))).toEqual([]);
+    expect(shared).toEqual([]);
   });
 });

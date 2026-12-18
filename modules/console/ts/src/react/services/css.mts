@@ -5,6 +5,7 @@
 // The console owns the document, so the text also sets the margin, ground and font of `body`.
 import { BAR_LIST_CSS } from './bar-list-css.mts';
 import { PAGE_KIT_CSS } from './page-kit-css.mts';
+import { PAGE_PARTS_CSS } from './page-parts-css.mts';
 import { WIDGET_CSS } from './widget-css.mts';
 import { WORLD_MAP_CSS } from './world-map-css.mts';
 
@@ -302,4 +303,4 @@ body { background: var(--lw-color-surface-container-lowest); color: var(--lw-con
   .lw-console-screen-card { padding: 24px 20px; }
 }
 @media (prefers-reduced-motion: reduce) { .lw-console-sidebar { transition: none; } .lw-console-grid-progress::after { width: 100%; animation: none; } .lw-console-table tbody[data-stale="true"] { transition: none; } }
-${BAR_LIST_CSS}${WIDGET_CSS}${WORLD_MAP_CSS}${PAGE_KIT_CSS}`;
+${BAR_LIST_CSS}${WIDGET_CSS}${WORLD_MAP_CSS}${PAGE_KIT_CSS}${PAGE_PARTS_CSS}`;

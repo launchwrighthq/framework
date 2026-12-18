@@ -115,12 +115,13 @@ test('leaves out the search console cards with no engine configured', async ({ p
 });
 
 test('opens the users page filtered from See who', async ({ page }) => {
-  const filtered = page.waitForRequest((r) => new URL(r.url()).pathname === '/v1/console/users');
+  // The stat strip of the users page counts with reads of page size 1; the grid read is the other one.
+  const filtered = page.waitForRequest((r) => new URL(r.url()).pathname === '/v1/console/users' && new URL(r.url()).searchParams.get('pageSize') !== '1');
   await page.locator('[data-card="reach"]').getByRole('link', { name: 'See who: None' }).click();
   await expect(page).toHaveURL(/\/users\?telegram=none$/);
   const request = await filtered;
   expect(new URL(request.url()).searchParams.get('telegram')).toBe('none');
   expect((await request.response())?.ok()).toBe(true);
   await expect(page.getByLabel('Telegram', { exact: true })).toHaveValue('none');
-  await expect(page.getByRole('table', { name: 'Users' }).getByRole('cell', { name: /^Audience \d+$/ }).first()).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Users' }).getByRole('link', { name: /Audience \d+/ }).first()).toBeVisible();
 });

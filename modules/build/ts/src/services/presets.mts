@@ -4,7 +4,7 @@
  */
 import { DEFAULT_MINI_APP_MOUNT, SERVER_ENTRY_FILE } from '@launchwrighthq/kernel';
 import react from '@vitejs/plugin-react';
-import { mergeConfig, type PluginOption, type Rolldown, type UserConfig } from 'vite';
+import { mergeConfig, type Plugin, type PluginOption, type Rolldown, type UserConfig } from 'vite';
 import solid from 'vite-plugin-solid';
 import { browserFloor, BROWSER_FLOOR } from './browser-floor.mts';
 import { buildStamp } from './build-stamp.mts';
@@ -98,9 +98,20 @@ export interface SsrPresetOptions {
   overrides?: UserConfig;
 }
 
+/**
+ * The Solid packages that ship JSX source under the `solid` condition. Outside the Vite transform the
+ * server loads their DOM build, which throws "Client-only API called on the server side".
+ */
+const SOLID_SERVER_PACKAGES: readonly string[] = ['lucide-solid'];
+
+/** Compiles `SOLID_SERVER_PACKAGES` for the server, in a dev server and in a server build. */
+function solidServerPackages(): Plugin {
+  return { name: 'lw-solid-server-packages', config: () => ({ ssr: { noExternal: [...SOLID_SERVER_PACKAGES] } }) };
+}
+
 function uiPlugin(ui: UiLibrary, ssr: boolean): PluginOption {
   // `ssr: true` makes Solid emit hydratable client code and SSR server code from the same source.
-  return ui === 'solid' ? solid({ ssr }) : react();
+  return ui === 'solid' ? [solid({ ssr }), solidServerPackages()] : react();
 }
 
 /** The plugins of a client build: stamp, floor, HTML squeeze, budget, source maps and the Partytown copy. */

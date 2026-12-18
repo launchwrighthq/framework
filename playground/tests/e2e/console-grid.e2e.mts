@@ -1,7 +1,8 @@
 // The console DataGrid in Chromium: the width rules of the columns, the skeleton rows of the first
 // load, the tooltip of a cut cell, the row menu and the saved page size. The users page has two
-// unsized text columns (Email and Name); the API keys page has the 48 px row menu column.
+// unsized text columns (Language and Status); the API keys page has the 48 px row menu column.
 import { randomUUID } from 'node:crypto';
+import type { Page } from '@playwright/test';
 import { expect, test } from '@launchwrighthq/testing/playwright/test';
 import { holdRequests, preferenceSaved, signInOperator } from '../support/e2e-console.mts';
 
@@ -25,8 +26,22 @@ const HEADERS = `Array.from(document.querySelector('table[aria-label="API keys"]
   label: th.textContent, scroll: th.scrollWidth, client: th.clientWidth, width: th.getBoundingClientRect().width,
 }))`;
 
+/** Creates an API key in the create sheet and closes the dialog that shows the key once. */
+async function createKey(page: Page, name: string): Promise<void> {
+  await page.getByRole('button', { name: 'Create key', exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: 'New API key' });
+  await sheet.getByLabel('Name', { exact: true }).fill(name);
+  await sheet.getByRole('group', { name: 'Scopes' }).getByRole('button').first().click();
+  await sheet.getByRole('button', { name: 'Create key', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Copy the key now' })).toBeVisible();
+  await page.keyboard.press('Escape');
+}
+
 test('keeps every header whole beside the row menu column', async ({ page }) => {
   await signInOperator(page);
+  // With no key, the page shows its empty state in place of the grid.
+  await page.goto('/api-keys');
+  await createKey(page, `Headers ${randomUUID().slice(0, 8)}`);
   for (const viewport of [
     { width: 1440, height: 900 },
     { width: 800, height: 900 },
@@ -45,11 +60,7 @@ test('shows the row menu over the grid and runs the clicked item', async ({ page
   const name = `Row menu ${randomUUID().slice(0, 8)}`;
   await signInOperator(page);
   await page.goto('/api-keys');
-  await page.getByLabel('Name', { exact: true }).fill(name);
-  await page.getByRole('group', { name: 'Scopes' }).getByRole('checkbox').first().check();
-  await page.getByRole('button', { name: 'Create key' }).click();
-  await expect(page.getByRole('dialog', { name: 'Copy the key now' })).toBeVisible();
-  await page.keyboard.press('Escape');
+  await createKey(page, name);
 
   const row = page.getByRole('table', { name: 'API keys' }).getByRole('row').filter({ hasText: name });
   await row.getByRole('button', { name: 'Row actions' }).click();
@@ -65,9 +76,9 @@ test('gives two unsized text columns the same width', async ({ page }) => {
   await page.goto('/users');
   const table = page.getByRole('table', { name: 'Users' });
   await expect(table).toHaveAttribute('data-state', 'ready');
-  const email = await table.getByRole('columnheader', { name: 'Email', exact: true }).boundingBox();
-  const name = await table.getByRole('columnheader', { name: 'Name', exact: true }).boundingBox();
-  expect(Math.abs((email?.width ?? 0) - (name?.width ?? -2))).toBeLessThanOrEqual(1);
+  const language = await table.getByRole('columnheader', { name: 'Language', exact: true }).boundingBox();
+  const status = await table.getByRole('columnheader', { name: 'Status', exact: true }).boundingBox();
+  expect(Math.abs((language?.width ?? 0) - (status?.width ?? -2))).toBeLessThanOrEqual(1);
 });
 
 test('draws each skeleton bar inside its column', async ({ page }) => {
@@ -119,7 +130,7 @@ test('shows no tooltip on a cell that fits', async ({ page }) => {
   await expect(table).toHaveAttribute('data-state', 'ready');
   await page.clock.pauseAt(Date.now() + 60_000);
 
-  const fits = table.getByRole('cell', { name: 'Audience 1', exact: true }).locator('.lw-console-cut');
+  const fits = table.locator('.lw-console-person .lw-console-cut').filter({ hasText: /^Audience 1$/ });
   await fits.locator('.lw-console-cut-text').hover();
   await page.clock.runFor(TOOLTIP_MS * 2);
   await expect(fits.getByRole('tooltip')).toHaveCount(0);
@@ -135,7 +146,8 @@ test('keeps 50 rows per page across a reload', async ({ page }) => {
 
   await page.goto('/users');
   await expect(size).toHaveValue('50');
-  const reloaded = page.waitForRequest((r) => new URL(r.url()).pathname === '/v1/console/users');
+  // The stat strip of the users page counts with reads of page size 1; the grid read is the other one.
+  const reloaded = page.waitForRequest((r) => new URL(r.url()).pathname === '/v1/console/users' && new URL(r.url()).searchParams.get('pageSize') !== '1');
   await page.reload();
   expect(new URL((await reloaded).url()).searchParams.get('pageSize')).toBe('50');
   await expect(size).toHaveValue('50');

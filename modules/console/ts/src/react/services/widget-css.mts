@@ -2,7 +2,7 @@
 // the range picker and the filters move to a second row under the title, and the menu stays at the
 // right end of the title line. A refetch dims the body; the kit card rules draw the progress bar.
 export const WIDGET_CSS = `
-.lw-console-widget-frame { container: lw-console-widget / inline-size; position: relative; gap: 12px; padding: 16px 20px; }
+.lw-console-widget-frame { container: lw-console-widget / inline-size; position: relative; gap: 12px; padding: 20px; }
 .lw-console-widget-top { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .lw-console-widget-top > .lw-section-head { flex: 1; }
 .lw-console-widget-grip { display: inline-grid; place-items: center; flex: none; width: 20px; height: 32px; margin-left: -8px; border-radius: var(--lw-radius-sm); color: var(--lw-color-on-surface-variant); cursor: grab; }
@@ -20,7 +20,7 @@ export const WIDGET_CSS = `
   .lw-console-widget-head .lw-section-head__actions { justify-content: flex-start; margin-top: 8px; }
   .lw-console-widget-head .lw-section-head__actions:not(:has(> :not(.lw-console-widget-menu))) { margin-top: 0; }
   .lw-console-widget-head .lw-section-head__line { padding-right: 36px; }
-  /* The 32 px trigger centred on the 20 px title line under the 16 px top padding. */
-  .lw-console-widget-head .lw-console-widget-menu { position: absolute; top: 10px; right: 20px; }
+  /* The 32 px trigger centred on the 20 px title line under the 20 px card padding. */
+  .lw-console-widget-head .lw-console-widget-menu { position: absolute; top: 14px; right: 20px; }
 }
 `;

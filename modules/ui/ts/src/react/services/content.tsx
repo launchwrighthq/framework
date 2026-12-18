@@ -37,6 +37,8 @@ export function PageHeader({ title, description, breadcrumb, actions, className 
 }
 
 export interface EmptyStateProps {
+  /** A picture above the title, for example a lucide icon. The kit hides it from assistive technology. */
+  icon?: ReactNode;
   title: ReactNode;
   description?: ReactNode;
   /** A next step, for example "Clear the filters". */
@@ -45,10 +47,15 @@ export interface EmptyStateProps {
 }
 
 /** What a list or a page shows when it has nothing: a title, a reason and a next step. */
-export function EmptyState({ title, description, actions, className }: EmptyStateProps): ReactNode {
+export function EmptyState({ icon, title, description, actions, className }: EmptyStateProps): ReactNode {
   const k = useKitClass('empty-state');
   return (
     <div className={cx(k('root'), className)} role="status">
+      {icon ? (
+        <span className={k('icon')} aria-hidden="true">
+          {icon}
+        </span>
+      ) : null}
       <p className={k('title')}>{title}</p>
       {description ? <p className={k('description')}>{description}</p> : null}
       {actions ? <div className={k('actions')}>{actions}</div> : null}

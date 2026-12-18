@@ -51,7 +51,7 @@ test.beforeEach(async ({ page }) => {
 test('draws the Audience page on the seeded data', async ({ page }) => {
   await page.goto('/audience');
   await settled(page);
-  await expect(page.locator('[data-card="geo"] .lw-audience-map svg')).toBeVisible();
+  await expect(page.locator('[data-card="geo"] .lw-console-map svg')).toBeVisible();
   await expect(page.locator('[data-card="geo"] li.lw-console-bar-row').first()).toBeVisible();
   await capture(page, 'desktop-audience');
 });
@@ -94,7 +94,7 @@ test('draws the users grid skeleton while the rows load', async ({ page }) => {
   await hold.release();
 });
 
-test('draws the sidebar on a section tab, with a parent open and closed, and as a rail', async ({ page }) => {
+test('draws the sidebar on a section tab, on a parent entry, with a closed group and as a rail', async ({ page }) => {
   await fixtureConsole(page);
   const sidebar = page.locator('#lw-console-sidebar');
   const shots: Array<{ label: string; png: Buffer }> = [];
@@ -110,15 +110,18 @@ test('draws the sidebar on a section tab, with a parent open and closed, and as 
   await settings.scrollIntoViewIfNeeded();
   await shoot('Section tab: Settings stays lit');
 
-  const parent = page.getByRole('button', { name: 'Reports', exact: true });
+  const nav = page.getByRole('navigation', { name: 'Console navigation' });
+  const parent = nav.getByRole('link', { name: 'Reports', exact: true });
   await parent.click();
   await expect(page).toHaveURL(/\/e2e-reports\/daily$/);
-  await expect(parent).toHaveAttribute('aria-expanded', 'true');
-  await shoot('Open parent: the child is lit');
+  await expect(parent).toHaveAttribute('aria-current', 'page');
+  await shoot('Parent entry: its pages show as tabs');
 
-  await parent.click();
-  await expect(parent).toHaveAttribute('aria-expanded', 'false');
-  await shoot('Closed parent: the parent is lit');
+  const group = nav.getByRole('button', { name: 'Content', exact: true });
+  await group.click();
+  await expect(group).toHaveAttribute('aria-expanded', 'false');
+  await expect(parent).toHaveAttribute('aria-current', 'page');
+  await shoot('Closed group: the lit entry stays');
 
   await page.getByRole('button', { name: 'Show icons only' }).click();
   await expect.poll(async () => (await sidebar.boundingBox())?.width).toBe(RAIL_WIDTH);

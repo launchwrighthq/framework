@@ -42,6 +42,8 @@ export function PageHeader(props: PageHeaderProps): JSX.Element {
 }
 
 export interface EmptyStateProps {
+  /** A picture above the title, for example a lucide icon. The kit hides it from assistive technology. */
+  icon?: JSX.Element;
   title: JSX.Element;
   description?: JSX.Element;
   /** A next step, for example "Clear the filters". */
@@ -54,6 +56,11 @@ export function EmptyState(props: EmptyStateProps): JSX.Element {
   const k = useKitClass('empty-state');
   return (
     <div class={cx(k('root'), props.class)} role="status">
+      <Show when={props.icon}>
+        <span class={k('icon')} aria-hidden="true">
+          {props.icon}
+        </span>
+      </Show>
       <p class={k('title')}>{props.title}</p>
       <Show when={props.description}>
         <p class={k('description')}>{props.description}</p>

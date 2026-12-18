@@ -1,10 +1,10 @@
 // The world of the kit world map, projected once: the countries of the Natural Earth 110m atlas
 // without Antarctica, each with its SVG path and its ISO 3166 alpha-2 code. Only the lazy map chunk
 // imports this file, so the atlas (about 100 KB) stays out of every other screen.
-import { LaunchwrightError } from '@launchwrighthq/kernel/errors';
 import { geoNaturalEarth1, geoPath } from 'd3-geo';
 import { feature } from 'topojson-client';
 import world from 'world-atlas/countries-110m.json' with { type: 'json' };
+import { ConsoleKitError } from './kit-error.mts';
 import { WORLD_MAP_HEIGHT, WORLD_MAP_WIDTH } from './world-map-size.mts';
 import { SMALL_COUNTRIES } from './world-small-countries.mts';
 /** ISO 3166-1 numeric: Antarctica is a fifth of the map and holds nobody. */
@@ -53,7 +53,7 @@ type Topology = Parameters<typeof feature>[0];
 
 function worldOf(topology: Topology): { countries: AtlasCountry[]; small: SmallCountry[] } {
   const object = topology.objects['countries'];
-  if (object?.type !== 'GeometryCollection') throw new LaunchwrightError('console.world_map.atlas', 'world-atlas/countries-110m.json has no countries collection.');
+  if (object?.type !== 'GeometryCollection') throw new ConsoleKitError('console.world_map.atlas', 'world-atlas/countries-110m.json has no countries collection.');
   const shapes = feature(topology, object).features.filter((shape) => shape.id !== ANTARCTICA);
   const projection = geoNaturalEarth1().fitSize([WORLD_MAP_WIDTH, WORLD_MAP_HEIGHT], { type: 'FeatureCollection', features: shapes });
   const draw = geoPath(projection);

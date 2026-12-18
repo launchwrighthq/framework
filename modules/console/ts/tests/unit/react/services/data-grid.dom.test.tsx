@@ -1,7 +1,7 @@
 // DataGrid: the state in the URL drives the source, and each control writes the URL.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createMemoryHistory, DataGrid, type GridPage, type GridQuery, KIND_MIN_WIDTH } from '../../../../src/react/index.mts';
+import { createMemoryHistory, DataGrid, EndpointGrid, type GridPage, type GridQuery, KIND_MIN_WIDTH } from '../../../../src/react/index.mts';
 import { HEADER_PADDING, headerEstimate } from '../../../../src/react/services/grid-widths.mts';
 import { fakeApi, meOf, preferenceRoutes, type Route, WithConsole } from '../../../support/dom.tsx';
 
@@ -354,6 +354,42 @@ describe('DataGrid with rows', () => {
     cleanup();
     mountRows([], true);
     expect(await screen.findByText('Nobody here.')).toBeTruthy();
+  });
+});
+
+describe('EndpointGrid empty state', () => {
+  function mountEmpty(path: string) {
+    const rows: Route = (c) => (c.path === '/keys' ? { body: { rows: [], total: 0 } } : undefined);
+    render(
+      <WithConsole me={meOf(['console.enter'])} client={fakeApi([rows, preferenceRoutes]).client} history={createMemoryHistory(path)}>
+        <EndpointGrid<Row>
+          id="keys"
+          label="Keys"
+          module="apikeys"
+          path="/keys"
+          rowKey={(r) => r.id}
+          filters={[{ key: 'state', label: 'State', type: 'select', options: [{ value: '', label: 'Any' }, { value: 'open', label: 'Open' }] }]}
+          emptyText="No key yet."
+          emptyIcon="key"
+          emptyAction={<button type="button">Create key</button>}
+          columns={[{ key: 'name', label: 'Name' }]}
+        />
+      </WithConsole>,
+    );
+  }
+
+  it('shows the icon, the text and the next step of an empty endpoint', async () => {
+    mountEmpty('/keys');
+    const empty = (await screen.findByText('No key yet.')).closest('.lw-empty-state');
+    expect(empty?.querySelector('.lw-empty-state__icon svg')).not.toBeNull();
+    expect(within(empty as HTMLElement).getByRole('button', { name: 'Create key' })).toBeTruthy();
+  });
+
+  it('offers to clear the filters in place of the next step when a filter is on', async () => {
+    mountEmpty('/keys?state=open');
+    const empty = (await screen.findByRole('button', { name: 'Clear filters' })).closest('.lw-empty-state');
+    expect(within(empty as HTMLElement).queryByRole('button', { name: 'Create key' })).toBeNull();
+    expect(empty?.querySelector('.lw-empty-state__icon svg')).not.toBeNull();
   });
 });
 

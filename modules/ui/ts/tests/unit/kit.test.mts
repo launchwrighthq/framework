@@ -257,7 +257,10 @@ describe.each(kits)('%s kit parts on the server', (_kit, render) => {
   });
 
   it('EmptyState, StatusBadge and Alert carry their roles and tones', () => {
-    expect(one(render('emptyState'), '.lw-empty-state').getAttribute('role')).toBe('status');
+    const empty = one(render('emptyState'), '.lw-empty-state');
+    expect(empty.getAttribute('role')).toBe('status');
+    const icon = one(empty.ownerDocument, '.lw-empty-state > .lw-empty-state__icon:first-child');
+    expect([icon.getAttribute('aria-hidden'), icon.querySelector('svg') === null]).toEqual(['true', false]);
     expect(classes(one(render('statusBadge'), '.lw-status-badge'))).toContain('lw-status-badge--success');
     const alert = one(render('alert'), '.lw-alert');
     expect(alert.getAttribute('role')).toBe('alert');

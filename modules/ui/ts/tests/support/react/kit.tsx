@@ -236,7 +236,7 @@ export const cases: Record<string, () => ReactNode> = {
       actions={<Button>Invite</Button>}
     />
   ),
-  emptyState: () => <EmptyState title="No users" description="Nobody matches the filters" actions={<Button>Clear filters</Button>} />,
+  emptyState: () => <EmptyState icon={<Plus aria-hidden="true" />} title="No users" description="Nobody matches the filters" actions={<Button>Clear filters</Button>} />,
   timeline: () => <Timeline label="History" events={CASE_DATA.events} formatTime={(at) => at.toISOString().slice(11, 16)} />,
   statCard: () => <StatCard label="Revenue" value="1,200" hint="Last 7 days" corner={<span>+4%</span>} icon={<svg data-glyph="revenue" />} />,
   statCardLoading: () => <StatCard label="Revenue" value="1,200" loading />,

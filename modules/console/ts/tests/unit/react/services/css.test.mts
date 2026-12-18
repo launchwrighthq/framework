@@ -90,6 +90,41 @@ describe('CONSOLE_CSS', () => {
     expect(CONSOLE_CSS.match(/#(1a40c2|3b5bdb|2563eb|3b82f6)\b/gi)).toBeNull();
   });
 
+  it('gives each part that the module pages draw a rule', () => {
+    const parts = [
+      'card-row',
+      'page-empty-icon',
+      'page-empty-title',
+      'dns-record',
+      'facts',
+      'device',
+      'device-icon',
+      'pills',
+      'leaf-areas',
+      'leaf-area',
+      'recent',
+      'chart-card',
+      'map-card',
+      'checklist',
+      'person-link',
+      'form-dialog',
+      'toolbar',
+    ];
+    const ruled = (part: string): boolean => new RegExp(`\\.lw-console-${part}(?![a-z0-9-])[^\\n{]*\\{`).test(CONSOLE_CSS);
+    expect(parts.filter((part) => !ruled(part))).toEqual([]);
+  });
+
+  it('draws the copy button beside an id as an icon with a hidden label', () => {
+    // The label names the whole id, which is wider than a phone.
+    expect(rule('.lw-console-cell-copy .lw-copy-button')).toContain('width: 32px; padding: 0; gap: 0; font-size: 0;');
+  });
+
+  it('puts the cards of a two-column row side by side above 1024 px only', () => {
+    const wide = CONSOLE_CSS.slice(CONSOLE_CSS.lastIndexOf('@media (min-width: 1025px)'));
+    expect(wide).toContain('.lw-console-card-row[data-columns="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }');
+    expect(rule('.lw-console-card-row')).toContain('grid-template-columns: minmax(0, 1fr)');
+  });
+
   it('moves the header items to a row of their own under 1024 px', () => {
     const narrow = CONSOLE_CSS.slice(CONSOLE_CSS.indexOf('@media (max-width: 1024px)'));
     const line = narrow.split('\n').find((l) => l.trim().startsWith('.lw-console-header-items {'));
