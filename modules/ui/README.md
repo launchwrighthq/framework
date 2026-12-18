@@ -60,8 +60,20 @@ text field (`phraseLabel`, default `typeToConfirm` of the kit text) that takes t
 confirm button stays off until the typed text equals the phrase exactly. `AlertDialog` has one button
 (`okLabel`, default `ok` of the kit text) that calls `onClose`. The Cancel label is `cancelLabel`,
 default `cancel` of the kit text. `Dialog` takes `role` (`dialog` or `alertdialog`).
-The tab list of `Tabs` keeps one row and scrolls inside itself when its tabs overflow. The items
+The tab list of `Tabs` keeps one row and scrolls inside itself when its tabs overflow. Then the
+root gets `data-overflow` (`start`, `end` or `both`: the sides with hidden tabs), the list fades
+on those sides, and a scroll button (`lw-tabs__scroll`, `data-side`) shows on each. The scroll
+buttons are hidden from assistive technology and stay out of the Tab order, because the arrow keys
+reach every tab. A selected tab that the list cuts scrolls into view in the list only. The items
 of a `ToggleGroup` wrap in a narrow parent.
+
+The open list of `Menu` and the open panel of `Popover` show in the top layer
+(`popover="manual"`) with `position: fixed` at the trigger, so a table cell, a scroll box or a
+`Sheet` does not clip them. The panel goes 4 px under the trigger at its left
+edge, at its right edge when the panel would cross the right viewport edge, above it when the
+panel would cross the bottom edge and the space above is larger, and 8 px from each viewport edge.
+The panel follows its trigger on each scroll and resize, and carries the sides it took in
+`data-side` (`below`, `above`) and `data-align` (`start`, `end`).
 `QrCode` draws `value` as one SVG image (`role="img"`, `aria-label` from `label`), dark modules on
 a white square with a 4-module quiet zone, so a scanner reads it in both colour modes. It takes
 `size` (CSS pixels, default 192) and `level` (`L`, `M`, `Q`, `H`, default `M`). `qrShape(text,

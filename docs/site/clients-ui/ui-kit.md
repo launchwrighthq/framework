@@ -16,6 +16,8 @@ sources:
   - modules/ui/ts/src/services/stale-reload.mts
   - modules/ui/ts/src/services/kit-rules.mts
   - modules/ui/ts/src/services/kit-css.mts
+  - modules/ui/ts/src/services/anchor.mts
+  - modules/ui/ts/src/services/tab-scroll.mts
   - modules/ui/ts/src/solid/services/context.tsx
   - modules/ui/ts/src/solid/services/controls.tsx
   - modules/ui/ts/src/solid/services/inputs.tsx
@@ -287,8 +289,10 @@ import { ReasonDialog } from '@launchwrighthq/ui/solid';
 
 `Sheet` is a modal panel on one edge. `side` is `right` (default), `left` or `bottom`, and
 `closeLabel` names the close button. `Popover` is not modal: a pointer press outside or Escape
-closes it, and Escape gives the focus back to the trigger. `Tooltip`, `InfoTooltip` and
-`OverflowText` are the small overlays.
+closes it, and Escape gives the focus back to the trigger. The open panel shows in the top layer
+at the trigger, so a scroll box or a `Sheet` does not clip it. It moves above the trigger near the
+bottom edge, and to the right edge of the trigger near the right edge. `Tooltip`, `InfoTooltip`
+and `OverflowText` are the small overlays.
 
 ### Overlay Rules {#overlay-rules}
 
@@ -446,9 +450,12 @@ import { Card, ListSkeleton } from '@launchwrighthq/ui/solid';
 
 `Tabs` takes `items` (`{ id, label, content, disabled? }`), a `label` for the tab list, and either
 `value` (the parent owns the selection) or `defaultValue`. The arrow keys, Home and End move the
-focus and select the tab, and only the selected tab is in the Tab order. `Menu` is a menu button.
-Escape and a pointer press outside close an open menu, also when every item is disabled and no
-item takes the focus. `Breadcrumb`, `Pager` and `Stepper` show where the reader is. `pageWindow` is the rule that
+focus and select the tab, and only the selected tab is in the Tab order. A tab list wider than
+its box scrolls in one row: the side with hidden tabs fades and shows a scroll button, and the
+root carries that side in `data-overflow` (`start`, `end` or `both`). `Menu` is a menu button.
+Its open list shows in the top layer at the trigger, like the `Popover` panel, so a row menu in a
+table cell or a menu in a `Sheet` header shows in full. Escape and a pointer press outside close an
+open menu, also when every item is disabled and no item takes the focus. `Breadcrumb`, `Pager` and `Stepper` show where the reader is. `pageWindow` is the rule that
 `Pager` uses to choose the page numbers.
 
 ## Styling the Components {#styling-the-components}
