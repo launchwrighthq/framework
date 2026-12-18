@@ -1,7 +1,10 @@
-// A write of a demo build changes the list in memory of its path and answers like the API: a POST
-// on the list creates a row, a PATCH, PUT or POST on `<list>/<id>` changes the row, a DELETE removes
-// it, and a write on `<list>/<id>/<action>` changes the fields of the row that the body names.
+// A write of a demo build answers with its recorded answer and changes the list in memory of its
+// path. A POST on the list adds a row, a DELETE on `<list>/<id>` removes it, and another write on
+// `<list>/<id>` or `<list>/<id>/<action>` changes the row: the fields that the recorded write
+// changed, then the posted fields that the row has. The answer is the recorded one with its row
+// replaced by the row of the request.
 import { type DemoAnswer, type DemoCollection, findCollection, rowMissing } from './collections.mts';
+import { type DemoFixture } from './fixtures.mts';
 import { type DemoRequest, type DemoRow, rowId } from './match.mts';
 
 function isRecord(value: unknown): value is DemoRow {
@@ -37,54 +40,98 @@ function newestFirst(rows: readonly DemoRow[]): boolean {
   return rows.length > 1 && typeof first === 'string' && typeof last === 'string' && first > last;
 }
 
-function create(c: DemoCollection, body: DemoRow, now: Date): DemoAnswer {
-  const sample = c.rows[0] ?? {};
-  const row: DemoRow = {};
-  for (const [key, value] of Object.entries(sample)) row[key] = emptyLike(value);
-  for (const key of ['createdAt', 'updatedAt']) if (key in sample) row[key] = now.toISOString();
-  Object.assign(row, body, { id: newId(c) });
-  if (newestFirst(c.rows)) c.rows.unshift(row);
-  else c.rows.push(row);
-  return { status: 201, body: structuredClone(row) };
+/** The row of an answer: the answer itself when it has an `id`, else its first object field that has one. */
+interface RowSlot {
+  row: DemoRow;
+  /** The field that holds the row, or undefined for the answer itself. */
+  key?: string;
 }
 
-function change(c: DemoCollection, index: number, fields: DemoRow, now: Date): DemoAnswer {
+function rowSlot(body: unknown): RowSlot | undefined {
+  if (!isRecord(body)) return undefined;
+  if (rowId(body) !== undefined) return { row: body };
+  const found = Object.entries(body).find(([, v]) => isRecord(v) && rowId(v) !== undefined);
+  return found === undefined ? undefined : { row: found[1] as DemoRow, key: found[0] };
+}
+
+function withRow(body: unknown, slot: RowSlot, row: DemoRow): unknown {
+  return slot.key === undefined ? row : { ...(body as DemoRow), [slot.key]: row };
+}
+
+/** The fields of `fields` whose key `target` has, without `id`. */
+function known(fields: DemoRow, target: DemoRow): DemoRow {
+  return Object.fromEntries(Object.entries(fields).filter(([k]) => k in target && k !== 'id'));
+}
+
+/** The recorded answer with the posted fields on its row, or on its top level when it has no row. */
+function overlay(body: unknown, posted: DemoRow, row?: DemoRow): unknown {
+  const slot = rowSlot(body);
+  if (slot !== undefined) return withRow(body, slot, { ...slot.row, ...known(posted, slot.row), ...row });
+  return isRecord(body) ? { ...body, ...known(posted, body) } : body;
+}
+
+function create(c: DemoCollection, recorded: DemoFixture, posted: DemoRow, now: Date): DemoAnswer {
+  const answer = rowSlot(recorded.body);
+  const sample = c.rows[0] ?? answer?.row ?? {};
+  const source: DemoRow = { ...answer?.row, ...posted };
+  const row: DemoRow = {};
+  for (const [key, value] of Object.entries(sample)) row[key] = key in source ? source[key] : emptyLike(value);
+  for (const key of ['createdAt', 'updatedAt']) if (key in sample) row[key] = now.toISOString();
+  row.id = newId(c);
+  if (newestFirst(c.rows)) c.rows.unshift(row);
+  else c.rows.push(row);
+  c.changed = true;
+  const stamps = Object.fromEntries(['createdAt', 'updatedAt'].filter((k) => k in (answer?.row ?? {})).map((k) => [k, now.toISOString()]));
+  return { status: recorded.status, body: overlay(recorded.body, posted, { ...stamps, id: row.id }) };
+}
+
+/** The fields of the recorded answer row that differ from the recorded list row of the same id. */
+function changedFields(c: DemoCollection, answer: DemoRow): DemoRow {
+  const before = c.original.get(rowId(answer) ?? '');
+  if (before === undefined) return {};
+  return Object.fromEntries(Object.entries(answer).filter(([k, v]) => k in before && k !== 'id' && JSON.stringify(v) !== JSON.stringify(before[k])));
+}
+
+function change(c: DemoCollection, index: number, recorded: DemoFixture, posted: DemoRow, now: Date): DemoAnswer {
   const row = c.rows[index] as DemoRow;
-  const id = rowId(row) as string;
-  const update: DemoRow = { ...fields, id: row.id };
-  if ('updatedAt' in row && !('updatedAt' in fields)) update.updatedAt = now.toISOString();
+  const answer = rowSlot(recorded.body);
+  const update: DemoRow = { ...(answer === undefined ? {} : known(changedFields(c, answer.row), row)), ...known(posted, { ...answer?.row, ...row }) };
+  if ('updatedAt' in row && !('updatedAt' in update)) update.updatedAt = now.toISOString();
   Object.assign(row, update);
+  const id = rowId(row) as string;
   c.patches.set(id, { ...c.patches.get(id), ...update });
-  return { status: 200, body: structuredClone(row) };
+  c.changed = true;
+  const body = answer === undefined ? overlay(recorded.body, posted) : withRow(recorded.body, answer, { ...answer.row, ...structuredClone(row) });
+  return { status: recorded.status, body };
+}
+
+/** The index of the row that a path segment names: by `id`, else by `slug`. */
+function rowIndex(c: DemoCollection, segment: string): number {
+  const byId = c.rows.findIndex((r) => rowId(r) === segment);
+  return byId >= 0 ? byId : c.rows.findIndex((r) => r.slug === segment);
 }
 
 /**
- * Applies a POST, PUT, PATCH or DELETE to the list in memory of its path. Undefined: no recorded
- * list holds the path, or the write is on the list path with another method than POST.
+ * Applies a POST, PUT, PATCH or DELETE with its recorded answer to the list in memory of its path.
+ * A path that no list holds gets the recorded answer with the posted fields overlaid.
  */
-export function applyWrite(collections: ReadonlyMap<string, DemoCollection>, req: DemoRequest, body: unknown, now: Date): DemoAnswer | undefined {
+export function applyWrite(collections: ReadonlyMap<string, DemoCollection>, req: DemoRequest, body: unknown, recorded: DemoFixture, now: Date): DemoAnswer {
+  const posted = isRecord(body) ? body : {};
   const found = findCollection(collections, req.path);
-  if (found === undefined) return undefined;
-  const { collection: c, rest } = found;
   const method = req.method.toUpperCase();
-  const fields = isRecord(body) ? body : {};
-  if (rest.length === 0) {
-    if (method !== 'POST') return undefined;
-    c.changed = true;
-    return create(c, fields, now);
-  }
+  if (found === undefined || (found.rest.length === 0 && method !== 'POST')) return { status: recorded.status, body: overlay(structuredClone(recorded.body), posted) };
+  const { collection: c, rest } = found;
+  if (rest.length === 0) return create(c, structuredClone(recorded), posted, now);
   const id = rest[0] as string;
-  const index = c.rows.findIndex((r) => rowId(r) === id);
+  const index = rowIndex(c, id);
   if (index < 0) return rowMissing(c.path, id);
-  c.changed = true;
   if (rest.length === 1 && method === 'DELETE') {
-    c.rows.splice(index, 1);
-    c.removed.add(id);
-    c.patches.delete(id);
-    return { status: 204, body: undefined };
+    const [gone] = c.rows.splice(index, 1);
+    const goneId = rowId(gone as DemoRow) as string;
+    c.removed.add(goneId);
+    c.patches.delete(goneId);
+    c.changed = true;
+    return { status: recorded.status, body: structuredClone(recorded.body) };
   }
-  if (rest.length === 1) return change(c, index, fields, now);
-  if (method === 'DELETE') return { status: 204, body: undefined };
-  const row = c.rows[index] as DemoRow;
-  return change(c, index, Object.fromEntries(Object.entries(fields).filter(([k]) => k in row && k !== 'id')), now);
+  return change(c, index, structuredClone(recorded), posted, now);
 }

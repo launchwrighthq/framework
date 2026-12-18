@@ -31,6 +31,7 @@ interface PwPage {
   waitForLoadState(state: 'networkidle'): Promise<void>;
   locator(selector: string): { first(): { count(): Promise<number>; click(): Promise<void> } };
   screenshot(options: { type: 'png' }): Promise<Uint8Array>;
+  evaluate<R, A>(fn: (arg: A) => Promise<R>, arg: A): Promise<R>;
 }
 
 interface PwBrowser {
@@ -45,6 +46,28 @@ interface PlaywrightModule {
 export interface LaunchChromiumOptions {
   /** A Chromium binary to run in place of the one that Playwright pins, such as a `chrome-headless-shell` of the browser cache. */
   executablePath?: string;
+}
+
+/** The double-submit CSRF cookie and header of `http`, which the recorder repeats on each action. */
+const CSRF = { cookie: '__Host-lw_csrf', header: 'x-csrf-token' } as const;
+
+interface SendArg {
+  method: string;
+  url: string;
+  body: string | null;
+  csrf: typeof CSRF;
+}
+
+/** Runs in the page: a same-origin fetch with the CSRF header. It may use no name of this module. */
+async function sendInPage(arg: SendArg): Promise<{ status: number; contentType: string; text: string }> {
+  const prefix = `${arg.csrf.cookie}=`;
+  const page = globalThis as unknown as { document: { cookie: string } };
+  const cookie = page.document.cookie.split('; ').find((c) => c.startsWith(prefix));
+  const headers: Record<string, string> = { accept: 'application/json' };
+  if (arg.body !== null) headers['content-type'] = 'application/json';
+  if (cookie !== undefined) headers[arg.csrf.header] = decodeURIComponent(cookie.slice(prefix.length));
+  const res = await fetch(arg.url, { method: arg.method, headers, credentials: 'same-origin', ...(arg.body === null ? {} : { body: arg.body }) });
+  return { status: res.status, contentType: res.headers.get('content-type') ?? '', text: await res.text() };
 }
 
 function seen(response: PwResponse): SeenResponse {
@@ -71,6 +94,10 @@ function recorderPage(page: PwPage): RecorderPage {
       return true;
     },
     screenshot: () => page.screenshot({ type: 'png' }),
+    async send({ method, url, body }) {
+      const answer = await page.evaluate(sendInPage, { method, url, body: body === undefined ? null : JSON.stringify(body), csrf: CSRF });
+      return { method, url, status: answer.status, contentType: answer.contentType, text: async () => answer.text };
+    },
   };
 }
 

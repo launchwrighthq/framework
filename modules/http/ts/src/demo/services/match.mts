@@ -59,6 +59,26 @@ export function findExact(index: FixtureIndex, req: DemoRequest): DemoFixture | 
   return index.exact.get(requestKey(method, req.path, req.query)) ?? index.masked.get(maskedKey(method, req.path, req.query));
 }
 
+/** The path segment of a recorded write that stands for any one segment: the row of the action. */
+export const ROW_SEGMENT = ':id';
+
+function segmentsMatch(pattern: string, path: string): boolean {
+  const want = normalizePath(pattern).split('/');
+  const have = path.split('/');
+  return want.length === have.length && want.every((s, i) => s === ROW_SEGMENT || s === have[i]);
+}
+
+/**
+ * The recorded write of a request: the fixture of the same method, path and query, else a write
+ * fixture of the same method whose path names `:id` where the request names a row.
+ */
+export function findWrite(index: FixtureIndex, writes: readonly DemoFixture[], req: DemoRequest): DemoFixture | undefined {
+  const exact = findExact(index, req);
+  if (exact !== undefined) return exact;
+  const method = req.method.toUpperCase();
+  return writes.find((f) => f.method.toUpperCase() === method && f.path.includes(ROW_SEGMENT) && segmentsMatch(f.path, req.path));
+}
+
 /** True for a list answer: an array of objects, or an object with a `rows` array of objects. */
 export function isListAnswer(body: unknown): boolean {
   const rows = Array.isArray(body) ? body : typeof body === 'object' && body !== null ? (body as { rows?: unknown }).rows : undefined;

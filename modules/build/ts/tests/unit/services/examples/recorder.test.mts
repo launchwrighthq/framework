@@ -81,6 +81,48 @@ describe('recordCaptures', () => {
   });
 });
 
+describe('recordCaptures actions', () => {
+  const domains: FakeAnswer = { url: `${ORIGIN}/v1/console/domains`, body: '{"rows":[{"id":"d1","host":"shop.example.com","state":"pending"}]}' };
+  const add = { page: '/domains', label: 'Add domain', method: 'POST' as const, path: '/v1/console/domains', body: { host: 'docs.example.com' } };
+  const verify = { page: '/domains', label: 'Verify', method: 'POST' as const, path: '/v1/console/domains/:id/verify', row: { list: '/v1/console/domains', where: { state: 'pending' }, key: 'id' } };
+  const answers = {
+    [`POST ${ORIGIN}/v1/console/domains`]: { url: `${ORIGIN}/v1/console/domains`, status: 201, body: '{"id":"d2","host":"docs.example.com","record":{"type":"TXT"}}' },
+    [`POST ${ORIGIN}/v1/console/domains/d1/verify`]: { url: `${ORIGIN}/v1/console/domains/d1/verify`, body: '{"id":"d1","state":"verified"}' },
+  };
+
+  it('sends each action once after the visits with the row id of a recorded list', async () => {
+    const browser = fakeBrowser({ [`${ORIGIN}/domains`]: [domains] }, {}, answers);
+    await recordCaptures(options(browser, { entry: makeExampleEntry(), routes: ['/domains'], actions: [add, verify] }));
+    expect(browser.sent).toEqual([
+      { method: 'POST', url: `${ORIGIN}/v1/console/domains`, body: { host: 'docs.example.com' } },
+      { method: 'POST', url: `${ORIGIN}/v1/console/domains/d1/verify` },
+    ]);
+  });
+
+  it('captures each action answer once under the action path with :id', async () => {
+    const browser = fakeBrowser({ [`${ORIGIN}/domains`]: [domains] }, {}, answers);
+    const { captures } = await recordCaptures(options(browser, { entry: makeExampleEntry(), routes: ['/domains'], actions: [add, verify] }));
+    expect(captures.slice(1)).toEqual([
+      { method: 'POST', path: '/v1/console/domains', query: '', status: 201, body: { id: 'd2', host: 'docs.example.com', record: { type: 'TXT' } }, route: '/domains' },
+      { method: 'POST', path: '/v1/console/domains/:id/verify', query: '', status: 200, body: { id: 'd1', state: 'verified' }, route: '/domains' },
+    ]);
+  });
+
+  it('fails the record when an action answers 400 or above', async () => {
+    const browser = fakeBrowser({ [`${ORIGIN}/domains`]: [domains] });
+    await expect(recordExample(options(browser, { entry: makeExampleEntry(), routes: ['/domains'], actions: [add] }))).rejects.toMatchObject({
+      code: 'build.example.api',
+      message: 'Example admin: 1 API calls failed:\nPOST /v1/console/domains answered 404 on route /domains',
+    });
+  });
+
+  it('writes a fixture file of each action answer', async () => {
+    const browser = fakeBrowser({ [`${ORIGIN}/domains`]: [domains] }, {}, answers);
+    const { files } = await recordExample(options(browser, { entry: makeExampleEntry(), routes: ['/domains'], actions: [verify] }));
+    expect(JSON.parse(files.get('POST_v1_console_domains_:id_verify.json') ?? '{}')).toEqual({ method: 'POST', path: '/v1/console/domains/:id/verify', query: '', status: 200, body: { id: 'd1', state: 'verified' } });
+  });
+});
+
 describe('failedCalls', () => {
   it('names each answer of 400 or above with its route', () => {
     const ok = { method: 'GET', path: '/v1/a', query: '', status: 200, body: {}, route: '/' };

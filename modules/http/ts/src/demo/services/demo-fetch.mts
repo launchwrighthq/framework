@@ -1,13 +1,13 @@
 // A `fetch` that answers from recorded fixtures in the browser, for a static demo build. Reads come
-// from the fixtures and from the lists in memory; writes change the lists in memory only, so a new
-// `demoFetch` (a reload) starts from the fixtures again.
+// from the fixtures and from the lists in memory. A write answers with its recorded answer and
+// changes the lists in memory only, so a new `demoFetch` (a reload) starts from the fixtures again.
 import { systemClock } from '@launchwrighthq/kernel/clock';
 import { type DemoAnswer, buildCollections, readFromMemory } from './collections.mts';
 import { type DemoFixture } from './fixtures.mts';
-import { type DemoRequest, findExact, indexFixtures, splitUrl } from './match.mts';
+import { type DemoRequest, findExact, findWrite, indexFixtures, splitUrl } from './match.mts';
 import { applyWrite } from './mutate.mts';
 
-/** Why `demoFetch` had no recorded answer: a read with no fixture, or a write on no recorded list. */
+/** Why `demoFetch` had no recorded answer: a read with no fixture, or a write with no recorded answer. */
 export interface DemoMiss extends DemoRequest {
   reason: 'no-fixture' | 'unknown-write';
 }
@@ -55,18 +55,19 @@ async function readRequest(input: string | URL | Request, init: RequestInit | un
 }
 
 function warnMiss(miss: DemoMiss): void {
-  const what = miss.reason === 'no-fixture' ? 'no recorded answer; the answer is 404' : 'no recorded list holds the path; the answer is 200 {}';
+  const what = miss.reason === 'no-fixture' ? 'no recorded answer; the answer is 404' : 'no recorded write answer; the answer is 501';
   console.warn(`demoFetch: ${miss.method} ${miss.path}${miss.query ? `?${miss.query}` : ''} has ${what}`);
 }
 
 /**
  * A `fetch` over `fixtures`. A GET or HEAD gets its exact fixture, else a list answer of the same path
- * filtered, sorted and paged in memory, else 404. A write with a fixture of its method, path and
- * query gets that fixture; another write changes the list in memory of its path.
+ * filtered, sorted and paged in memory, else 404. A write gets its recorded answer with the posted
+ * fields overlaid and changes the list in memory of its path, else 501: the example cannot save it.
  */
 export function demoFetch(fixtures: readonly DemoFixture[], options: DemoFetchOptions = {}): typeof fetch {
   const own = structuredClone([...fixtures]);
   const index = indexFixtures(own);
+  const writes = own.filter((f) => f.method.toUpperCase() !== 'GET' && f.method.toUpperCase() !== 'HEAD');
   const collections = buildCollections(own);
   const now = options.now ?? (() => systemClock.date());
   const miss = options.onMiss ?? warnMiss;
@@ -82,13 +83,11 @@ export function demoFetch(fixtures: readonly DemoFixture[], options: DemoFetchOp
       miss({ method: req.method, path: req.path, query: req.query, reason: 'no-fixture' });
       return respond({ status: 404, body: { error: { code: 'http.demo.no_fixture', message: `No recorded answer for ${req.method} ${req.path}` } } }, { head });
     }
-    // A recorded write, such as a TOTP enrolment, answers as the API did and changes no list.
-    const recorded = findExact(index, req);
-    if (recorded !== undefined) return replay(recorded, false);
-    const written = applyWrite(collections, req, req.body, now());
-    if (written !== undefined) return respond(written, { head: false });
+    const recorded = findWrite(index, writes, req);
+    if (recorded !== undefined) return respond(applyWrite(collections, req, req.body, recorded, now()), { head: false, ...(recorded.headers ? { headers: recorded.headers } : {}) });
     miss({ method: req.method, path: req.path, query: req.query, reason: 'unknown-write' });
-    return respond({ status: 200, body: {} }, { head: false });
+    const message = `This example has no recorded answer for ${req.method} ${req.path}, so it cannot save this change.`;
+    return respond({ status: 501, body: { error: { code: 'http.demo.no_recording', message } } }, { head: false });
   };
   return answer as typeof fetch;
 }

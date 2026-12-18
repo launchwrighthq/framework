@@ -28,13 +28,14 @@ export function sortedQuery(search: string): string {
 }
 
 /**
- * The fixture files of the JSON captures, by file name in name order. The dates of all bodies move
- * by one offset so the newest equals `now`. A later capture of the same file wins.
+ * The fixture files of the JSON captures and of every write, by file name in name order. A write
+ * with no JSON answer, such as a 204, keeps a null body, so a demo build can answer it. The dates
+ * of all bodies move by one offset so the newest equals `now`. A later capture of the same file wins.
  */
 export function fixtureFiles(captures: readonly ApiCapture[], opts: { now: number; fileName: FixtureNamer }): Map<string, string> {
-  const json = captures.filter((c) => c.body !== undefined);
+  const json = captures.filter((c) => c.body !== undefined || (c.method !== 'GET' && c.method !== 'HEAD'));
   const bodies = shiftDates(
-    json.map((c) => c.body),
+    json.map((c) => c.body ?? null),
     opts.now,
   );
   const files = new Map<string, string>();

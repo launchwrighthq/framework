@@ -1,0 +1,5 @@
+{
+  "actions": [
+    { "page": "/profile", "label": "Sign out", "method": "POST", "path": "/account/auth/sign-out" }
+  ]
+}

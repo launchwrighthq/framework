@@ -41,9 +41,17 @@ export function seenResponse(answer: FakeAnswer): SeenResponse {
   };
 }
 
-/** A browser whose page answers each visited URL with `answers[url]`, and each next-page click with `pages[url]`. */
-export function fakeBrowser(answers: Record<string, FakeAnswer[]>, pages: Record<string, FakeAnswer[]> = {}): RecorderBrowser & { visits: string[]; closed: boolean } {
-  const state = { visits: [] as string[], closed: false };
+/**
+ * A browser whose page answers each visited URL with `answers[url]`, each next-page click with
+ * `pages[url]`, and each sent write with `writes['<METHOD> <url>']`, else 404. A sent write also
+ * reaches the response listeners, as a page fetch does in Chromium.
+ */
+export function fakeBrowser(
+  answers: Record<string, FakeAnswer[]>,
+  pages: Record<string, FakeAnswer[]> = {},
+  writes: Record<string, FakeAnswer> = {},
+): RecorderBrowser & { visits: string[]; sent: Array<{ method: string; url: string; body?: unknown }>; closed: boolean } {
+  const state = { visits: [] as string[], sent: [] as Array<{ method: string; url: string; body?: unknown }>, closed: false };
   const listeners: Array<(r: SeenResponse) => void> = [];
   let current = '';
   const page: RecorderPage = {
@@ -61,6 +69,13 @@ export function fakeBrowser(answers: Record<string, FakeAnswer[]>, pages: Record
       return true;
     },
     screenshot: async () => new TextEncoder().encode(`png of ${current}`),
+    async send(request) {
+      state.sent.push(request);
+      const recorded = writes[`${request.method} ${request.url}`];
+      const answer = seenResponse({ ...(recorded ?? { url: request.url, status: 404 }), method: request.method });
+      for (const l of listeners) l(answer);
+      return answer;
+    },
   };
   return Object.assign(state, {
     open: async () => page,

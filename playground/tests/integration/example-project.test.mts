@@ -1,8 +1,8 @@
 // A project of `lw new` builds its own example with `lw example record` and `lw example build`.
 // The project sits in the OS temp folder and installs against this checkout with no network. It
-// gets the console app and the recorder server of fixtures/example-project, and one entry of
-// `build.examples`. The two slow lw commands run once, each in its own beforeAll.
-import { cp, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+// gets the console app and the recorder server of fixtures/example-project, one entry of
+// `build.examples` and one primary action. The two slow lw commands run once, each in its own beforeAll.
+import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fixtureFileName } from '@launchwrighthq/http/demo';
@@ -12,6 +12,8 @@ import { BROWSERS_PATH, linkWorkspace, lw, PLAYGROUND } from '../support/playgro
 const NAME = 'notes';
 const BASE = '/acme/examples/notes/';
 const FIXTURE = join(PLAYGROUND, 'fixtures', 'example-project');
+/** The primary action of the example. The recorder server answers each method of `/v1/notes` with the notes answer. */
+const ACTION = { page: '/', label: 'Add note', method: 'POST', path: '/v1/notes', body: { title: 'Groceries' } };
 const ENTRY = [
   'build: {',
   '      examples: {',
@@ -51,6 +53,8 @@ async function exampleProject(): Promise<string> {
   const text = await readFile(config, 'utf8');
   if (!text.includes('build: {},')) throw new Error(`${config} has no empty build section`);
   await writeFile(config, text.replace('build: {},', ENTRY));
+  await mkdir(join(project, 'examples', NAME), { recursive: true });
+  await writeFile(join(project, 'examples', NAME, 'actions.json'), JSON.stringify({ actions: [ACTION] }));
   await linkWorkspace(project);
   await linkWorkspace(join(project, 'apps', 'console'));
   return project;
@@ -80,10 +84,16 @@ afterAll(async () => {
 });
 
 describe('lw example in a project of lw new', () => {
-  it('records one fixture file per API answer of the recorder server', async () => {
+  it('records one fixture file per API answer and per action of the recorder server', async () => {
     expect(recorded?.status, output(recorded)).toBe(0);
     const files = await readdir(join(root, 'examples', NAME, 'fixtures'));
-    expect(files.sort()).toEqual([fixtureFileName('GET', '/auth/demo', ''), fixtureFileName('GET', '/v1/notes', 'page=1')].sort());
+    expect(files.sort()).toEqual([fixtureFileName('GET', '/auth/demo', ''), fixtureFileName('GET', '/v1/notes', 'page=1'), fixtureFileName('POST', '/v1/notes', '')].sort());
+  });
+
+  it('keeps the answer of the action as a write fixture', async () => {
+    expect(recorded?.status, output(recorded)).toBe(0);
+    const fixture = JSON.parse(await readFile(join(root, 'examples', NAME, 'fixtures', fixtureFileName('POST', '/v1/notes', '')), 'utf8')) as unknown;
+    expect(fixture).toEqual({ method: 'POST', path: '/v1/notes', query: '', status: 200, body: (await answers()).notes });
   });
 
   it('keeps the answer of the recorder server in the notes fixture', async () => {

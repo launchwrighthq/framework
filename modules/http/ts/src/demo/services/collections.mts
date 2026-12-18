@@ -11,6 +11,8 @@ export interface DemoCollection {
   /** The recorded answer of the first page with no filter: the shape of each list answer. */
   template: unknown;
   rows: DemoRow[];
+  /** The recorded rows by id, as the fixtures hold them: a recorded write answer differs from them in the fields it changed. */
+  original: Map<string, DemoRow>;
   page: PageOptions;
   /** True after a write: each GET of the path then answers from `rows`. */
   changed: boolean;
@@ -90,6 +92,7 @@ export function buildCollections(fixtures: readonly DemoFixture[]): Map<string, 
       path,
       template: structuredClone(base.body),
       rows,
+      original: new Map(rows.flatMap((r) => (rowId(r) === undefined ? [] : [[rowId(r) as string, structuredClone(r)] as const]))),
       page: { defaultSize: size, cursorOffsets },
       changed: false,
       patches: new Map(),

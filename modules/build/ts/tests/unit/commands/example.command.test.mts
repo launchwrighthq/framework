@@ -13,10 +13,14 @@ const CONFIG = { build: { examples: { admin: ADMIN } } };
 
 /** The record parts on fakes: the adapter routes `/`, and the page of each route answers one list call. */
 function recordParts(): Partial<ExampleParts> {
-  const browser = fakeBrowser({
-    [`${ORIGIN}/`]: [{ url: `${ORIGIN}/v1/console/me`, body: '{"id":"u1"}' }],
-    [`${ORIGIN}/users`]: [{ url: `${ORIGIN}/v1/users?page=1`, body: '{"items":[],"at":"2026-01-01T00:00:00Z"}' }],
-  });
+  const browser = fakeBrowser(
+    {
+      [`${ORIGIN}/`]: [{ url: `${ORIGIN}/v1/console/me`, body: '{"id":"u1"}' }],
+      [`${ORIGIN}/users`]: [{ url: `${ORIGIN}/v1/users?page=1`, body: '{"items":[],"at":"2026-01-01T00:00:00Z"}' }],
+    },
+    {},
+    { [`POST ${ORIGIN}/v1/users`]: { url: `${ORIGIN}/v1/users`, status: 201, body: '{"id":"u2","name":"Ada"}' } },
+  );
   return {
     adapter: async () => makeAdapter(['/']),
     startServer: async () => ({ url: ORIGIN, stop: async () => undefined }),
@@ -70,6 +74,16 @@ describe('lw example record', () => {
       '  changed GET /v1/users?page=1: 200 {at:string,items:string} became 200 {at:string,items:[]}',
     ]);
     expect(await readdir(dir)).toEqual(['GET_v1_old.json', 'GET_v1_users__page=1.json']);
+  });
+
+  it('records the answer of each action of actions.json, and --check finds a new one', async () => {
+    const root = await tmpDir();
+    await run(['record', 'admin'], root, recordParts());
+    const action = { page: '/users', label: 'Add user', method: 'POST', path: '/v1/users', body: { name: 'Ada' } };
+    await writeFile(join(root, 'examples/admin/actions.json'), JSON.stringify({ actions: [action] }));
+    const check = await run(['record', 'admin', '--check'], root, recordParts());
+    expect([check.code, check.err.slice(1)]).toEqual([1, ['  added POST /v1/users']]);
+    expect((await run(['record', 'admin'], root, recordParts())).out).toEqual(['recorded admin: 3 files in examples/admin/fixtures']);
   });
 
   it('exits 1 with build.example.fixture for a committed fixture that is not a fixture', async () => {

@@ -4,6 +4,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { type Clock, systemClock } from '@launchwrighthq/kernel';
 import { parseCommandArgs, UsageError } from '@launchwrighthq/kernel/args';
 import { BASE_PATH, EXAMPLE_NAME } from '../config.mts';
+import { actionsPath, loadActions } from '../services/examples/actions.mts';
 import { type ExampleAdapter, loadExampleAdapter } from '../services/examples/adapter.mts';
 import { buildExample, type BuildExampleOptions } from '../services/examples/build-example.mts';
 import { launchChromium, loadFixtureNamer } from '../services/examples/chromium.mts';
@@ -35,9 +36,13 @@ export interface ExampleParts {
   clock: Clock;
 }
 
+/** The time an example server has to answer its ready path, in ms. */
+const EXAMPLE_READY_MS = 600_000;
+
 const DEFAULT_PARTS: ExampleParts = {
   adapter: loadExampleAdapter,
-  startServer: (opts) => startExampleServer({ ...opts, env: process.env }),
+  // An example server seeds its data before it answers, which takes minutes on a slow host.
+  startServer: (opts) => startExampleServer({ ...opts, env: process.env, readyMs: EXAMPLE_READY_MS }),
   launchBrowser: launchChromium,
   fileName: loadFixtureNamer,
   clock: systemClock,
@@ -69,7 +74,7 @@ function changeLine(c: CallChange): string {
   return c.change === 'changed' ? `  changed ${c.call}: ${c.was ?? ''} became ${c.now ?? ''}` : `  ${c.change} ${c.call}`;
 }
 
-/** `lw example record <name> [--check]`. */
+/** `lw example record <name> [--check]`. The primary actions come from `actions.json` beside the fixture folder. */
 export async function runRecord(args: string[], opts: ExampleCommandOptions): Promise<number> {
   const parsed = parseCommandArgs({ switches: ['check'] }, args);
   const entry = exampleEntry(opts.config ?? {}, nameOf(parsed.positionals, 'record'));
@@ -80,6 +85,7 @@ export async function runRecord(args: string[], opts: ExampleCommandOptions): Pr
     root,
     entry,
     routes: await exampleRoutes(root, entry, adapter),
+    actions: await loadActions(actionsPath(root, entry)),
     startServer: parts.startServer,
     launchBrowser: () => parts.launchBrowser(root),
     fileName: await parts.fileName(root, entry),

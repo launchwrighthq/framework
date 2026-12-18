@@ -30,6 +30,11 @@ describe('fixtureFiles', () => {
     expect(JSON.parse(files.get('GET_v1_users.json') ?? '')).toEqual({ method: 'GET', path: '/v1/users', query: '', status: 200, body: { items: [{ at: '2026-12-16T12:00:00Z' }] } });
   });
 
+  it('keeps a write with no JSON answer as a null body', () => {
+    const files = fixtureFiles([makeCapture({ method: 'POST', path: '/auth/sign-out', status: 204, body: undefined })], { now: NOW, fileName });
+    expect(JSON.parse(files.get('POST_auth_sign-out.json') ?? '')).toEqual({ method: 'POST', path: '/auth/sign-out', query: '', status: 204, body: null });
+  });
+
   it('leaves out an answer that is not JSON and keeps the last of two equal calls', () => {
     const files = fixtureFiles(
       [makeCapture({ body: { n: 1 } }), makeCapture({ path: '/v1/logo', body: undefined }), makeCapture({ body: { n: 2 } }), makeCapture({ query: 'page=2', body: { n: 3 } })],

@@ -1,5 +1,5 @@
 // The app server of `lw example record <name>`: the booted playground on its own PGlite database with
-// the console seed, and the app of the example on a Vite dev server, on one origin and the port in
+// the showcase seed, and the app of the example on a Vite dev server, on one origin and the port in
 // `PORT`. `GET /__example/sign-in` sets the session cookie of the demo user: an operator who holds
 // every leaf for `admin`, a member for `client`. The client app runs with no server render, so each
 // page loader calls the API from the browser, where the recorder sees the answer.
@@ -15,9 +15,10 @@ import { PERMISSIONS, RBAC } from '@launchwrighthq/rbac';
 import { FakeBotApi } from '@launchwrighthq/telegram/testing';
 import { createServer as createVite, type InlineConfig, type ViteDevServer } from 'vite';
 import projectConfig from '../launchwright.config.ts';
-import { fakeTelegram, fakeVaultConfig } from '../tests/support/bots-seed.mts';
-import { E2E_POSTBACKS, seedConsoleData } from '../tests/support/e2e-fixtures.mts';
-import { bootPlayground, PLAYGROUND, SYSTEM } from '../tests/support/playground.mts';
+import { fakeTelegram } from '../tests/support/bots-seed.mts';
+import { E2E_POSTBACKS } from '../tests/support/e2e-fixtures.mts';
+import { bootPlayground, configWith, PLAYGROUND, SYSTEM } from '../tests/support/playground.mts';
+import { BEAT_TTL_MS, beatOnline, seedShowcase, showcaseProviders } from './showcase/index.mts';
 
 /** The name of the demo operator, as the sidebar footer shows it. */
 const OPERATOR = 'Demo Operator';
@@ -31,6 +32,11 @@ const NO_PATH = '(?!)';
 const TOTP_ENROLL = '/account/auth/totp/enroll';
 /** The public example key of the RFC 4648 base32 docs, so no fixture holds a generated TOTP key. */
 const DEMO_TOTP = 'JBSWY3DPEHPK3PXP';
+/** The other signed-in devices of the demo user, so the session lists have more than the current one. */
+const OTHER_DEVICES = [
+  { device: 'Safari on iPhone', country: 'DE', city: 'Berlin', ip: '198.51.100.40' },
+  { device: 'Chrome on Windows', country: 'NL', city: 'Utrecht', ip: '198.51.100.41' },
+];
 
 interface Entry {
   app: string;
@@ -39,7 +45,7 @@ interface Entry {
 }
 
 const name = process.argv[2] ?? '';
-const entry = (projectConfig.modules.build.examples as Record<string, Entry>)[name];
+const entry = (projectConfig.modules.build.examples as unknown as Record<string, Entry>)[name];
 if (entry === undefined) throw new Error(`examples/server.mts takes the name of an entry of build.examples, not "${name}"`);
 const port = Number(process.env['PORT']);
 if (!Number.isInteger(port) || port <= 0) throw new Error(`PORT must be a port number, not "${process.env['PORT']}"`);
@@ -47,15 +53,24 @@ if (!Number.isInteger(port) || port <= 0) throw new Error(`PORT must be a port n
 /** The paths that the playground API answers. Every other path goes to the app. */
 const api = new RegExp(`${entry.apiPattern ?? '^/(v1|account|auth)/'}|^/__example/`);
 
-const booted = await bootPlayground({ config: fakeVaultConfig(), logger: jsonLogger({ write: () => undefined }), extra: [E2E_POSTBACKS.provider, fakeTelegram(new FakeBotApi())] });
-await seedConsoleData(booted.app);
+/** The project config with a token vault for added bots, and a fake DNS that holds the TXT records of the verified domains. */
+const config = configWith((c) => {
+  c.modules['telegram'] = { ...c.modules['telegram'], vault: { default: 'fake' } };
+  c.modules['tenancy'] = { ...c.modules['tenancy'], dns: { default: 'fake', drivers: { fake: {} } } };
+});
+const showcase = showcaseProviders();
+const booted = await bootPlayground({ config, logger: jsonLogger({ write: () => undefined }), extra: [E2E_POSTBACKS.provider, fakeTelegram(new FakeBotApi()), ...showcase.providers] });
+const seeded = await seedShowcase(booted.app, showcase.clock);
+// This server is one process for one recording, so a local timer keeps the seeded people online.
+const beats = setInterval(() => void beatOnline(booted.app, seeded.people, seeded.staff), BEAT_TTL_MS / 2);
 
 /**
  * The demo user, made before the server listens. The operator holds every leaf through a global
  * role, because the shared tables of some modules (the llm prices) refuse a role of one tenant.
  */
 async function demoUser(app: App): Promise<string> {
-  const user = await app.get(USERS).create(DEFAULT_TENANT_ID, { displayName: name === 'admin' ? OPERATOR : MEMBER });
+  const user = await app.get(USERS).create(DEFAULT_TENANT_ID, { email: name === 'admin' ? 'demo.operator@example.com' : 'demo.member@example.com', displayName: name === 'admin' ? OPERATOR : MEMBER });
+  for (const place of OTHER_DEVICES) await app.get(SESSIONS).create({ tenantId: DEFAULT_TENANT_ID, userId: user.id, method: 'email-otp', place });
   if (name !== 'admin') return user.id;
   const rbac = app.get(RBAC);
   const role = await rbac.createRole(SYSTEM, { slug: 'demo-operator', label: 'Demo operator' });
@@ -151,6 +166,7 @@ const server = createServer((req, res) => {
 server.listen(port, '127.0.0.1');
 
 async function stop(): Promise<void> {
+  clearInterval(beats);
   server.close();
   await vite.close();
   await booted.app.shutdown();

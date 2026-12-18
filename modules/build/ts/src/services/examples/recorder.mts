@@ -1,7 +1,9 @@
 // `lw example record`: starts the server of an example, visits each route of its app in a browser,
-// turns each API answer into a fixture file, and takes a screenshot of the first route. The server and
-// the browser come in as starters, so a test runs the visit with fakes.
+// sends each primary action of the example once, turns each API answer into a fixture file, and
+// takes a screenshot of the first route. The server and the browser come in as starters, so a test
+// runs the visit with fakes.
 import { type Clock, LaunchwrightError } from '@launchwrighthq/kernel';
+import { actionUrlPath, type ExampleAction } from './actions.mts';
 import type { ExampleEntry } from './entries.mts';
 import { type ApiCapture, fixtureFiles, type FixtureNamer, sortedQuery } from './fixtures.mts';
 import type { ExampleServer, StartServerOptions } from './server.mts';
@@ -25,6 +27,11 @@ export interface RecorderPage {
   nextPage(): Promise<boolean>;
   /** A PNG of the viewport as the page shows it now. */
   screenshot(): Promise<Uint8Array>;
+  /**
+   * Sends one API write from the page, with its cookies and the CSRF header of its CSRF cookie, and
+   * gives the answer. The response listener does not get it.
+   */
+  send(request: { method: string; url: string; body?: unknown }): Promise<SeenResponse>;
 }
 
 export interface RecorderBrowser {
@@ -38,6 +45,8 @@ export interface RecordOptions {
   entry: ExampleEntry;
   /** The routes to visit, in order. */
   routes: readonly string[];
+  /** The primary actions to send once after the route visits. Default none. */
+  actions?: readonly ExampleAction[];
   startServer(opts: Pick<StartServerOptions, 'command' | 'cwd' | 'readyPath'>): Promise<ExampleServer>;
   launchBrowser(): Promise<RecorderBrowser>;
   fileName: FixtureNamer;
@@ -59,10 +68,10 @@ export interface RecordedExample {
 }
 
 /** The capture of one response, or null when its path is not an API path. Throws `build.example.body` for a JSON answer that does not parse. */
-async function capture(response: SeenResponse, api: RegExp, route: string): Promise<ApiCapture | null> {
+async function capture(response: SeenResponse, api: RegExp, route: string, recordedPath?: string): Promise<ApiCapture | null> {
   const url = new URL(response.url);
   if (!api.test(url.pathname)) return null;
-  const base = { method: response.method.toUpperCase(), path: url.pathname, query: sortedQuery(url.search), status: response.status, route };
+  const base = { method: response.method.toUpperCase(), path: recordedPath ?? url.pathname, query: sortedQuery(url.search), status: response.status, route };
   const json = /\bjson\b/i.test(response.contentType) && (response.status < 300 || response.status >= 400);
   if (!json) return { ...base, body: undefined };
   const text = await response.text();
@@ -78,12 +87,40 @@ export function failedCalls(captures: readonly ApiCapture[]): string[] {
   return captures.filter((c) => c.status >= 400).map((c) => `${c.method} ${c.path}${c.query === '' ? '' : `?${c.query}`} answered ${c.status} on route ${c.route}`);
 }
 
-/** Visits the sign-in path, then each route and its second list page. The screenshot shows the first route before its pager. */
+/** Throws the first failure of `settled`, else gives its captures. */
+function capturesOf(settled: readonly Settled[]): ApiCapture[] {
+  const failed = settled.find((s) => !s.ok);
+  if (failed !== undefined && !failed.ok) throw failed.error;
+  return settled.flatMap((s) => (s.ok && s.capture !== null ? [s.capture] : []));
+}
+
+/**
+ * Sends each action once and captures its answer under the action path, so `:id` stays in the
+ * fixture. Throws `build.example.action` for an action whose path is not an API path.
+ */
+async function sendActions(page: RecorderPage, origin: string, api: RegExp, reads: readonly ApiCapture[], actions: readonly ExampleAction[]): Promise<ApiCapture[]> {
+  const out: ApiCapture[] = [];
+  for (const action of actions) {
+    const response = await page.send({ method: action.method, url: `${origin}${actionUrlPath(action, reads)}`, ...(action.body === undefined ? {} : { body: action.body }) });
+    const captured = await capture(response, api, action.page, action.path);
+    if (captured === null) throw new LaunchwrightError('build.example.action', `Action "${action.label}" calls ${action.path}, which the API paths of the example do not match.`, { context: { label: action.label, path: action.path } });
+    out.push(captured);
+  }
+  return out;
+}
+
+/**
+ * Visits the sign-in path, then each route and its second list page, then sends the actions. The
+ * screenshot shows the first route before its pager. The answers that come after the visits are
+ * not kept, so a write never changes a recorded read.
+ */
 async function visitRoutes(page: RecorderPage, origin: string, opts: RecordOptions): Promise<RecordedVisit> {
   const api = new RegExp(opts.entry.apiPattern);
   const pending: Array<Promise<Settled>> = [];
+  let visiting = true;
   let route = opts.entry.signIn ?? opts.routes[0] ?? '/';
   page.onResponse((response) => {
+    if (!visiting) return;
     pending.push(capture(response, api, route).then((c) => ({ ok: true, capture: c }) as const, (error: unknown) => ({ ok: false, error }) as const));
   });
   if (opts.entry.signIn !== undefined) await page.visit(`${origin}${opts.entry.signIn}`);
@@ -94,10 +131,10 @@ async function visitRoutes(page: RecorderPage, origin: string, opts: RecordOptio
     screenshot ??= await page.screenshot();
     await page.nextPage();
   }
-  const settled = await Promise.all(pending);
-  const failed = settled.find((s) => !s.ok);
-  if (failed !== undefined && !failed.ok) throw failed.error;
-  return { captures: settled.flatMap((s) => (s.ok && s.capture !== null ? [s.capture] : [])), screenshot: screenshot ?? new Uint8Array() };
+  visiting = false;
+  const reads = capturesOf(await Promise.all(pending));
+  const writes = await sendActions(page, origin, api, reads, opts.actions ?? []);
+  return { captures: [...reads, ...writes], screenshot: screenshot ?? new Uint8Array() };
 }
 
 /** Every API answer of the visit and the screenshot. The server and the browser always stop. */
