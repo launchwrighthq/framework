@@ -316,7 +316,7 @@ function ParentTabs({ parent, active }: { parent: NavParent; active: NavItem | n
   return (
     <nav className="lw-console-parent-tabs" aria-label={t(parent.label)}>
       {parent.items.map((item) => (
-        <Link key={item.href} to={item.href} aria-current={item === active ? 'page' : undefined}>
+        <Link key={item.href} to={item.href} className="lw-console-parent-tab" aria-current={item === active ? 'page' : undefined}>
           {t(item.label)}
         </Link>
       ))}
@@ -333,7 +333,9 @@ function usePageLabels(table: RouteTable, route: ConsoleRoute | undefined, activ
   const parent = navParentOf(table, active);
   const title = head?.title ?? (tabs !== null ? t(tabs.label) : own);
   const group = active?.group ?? meta?.nav?.group;
-  const crumbs = [group ? t(`console.nav.group.${group}`) : '', parent ? t(parent.label) : '', active ? t(active.label) : '', tabs !== null ? '' : (head?.title ?? own)];
+  const crumbs = [group ? t(`console.nav.group.${group}`) : '', parent ? t(parent.label) : '', active ? t(active.label) : '', tabs !== null ? '' : (head?.title ?? own)].filter(
+    (crumb, i, all) => crumb === '' || all.indexOf(crumb) === i,
+  );
   const description = head?.description ?? (meta?.description ? t(meta.description) : '');
   return { title, description, crumbs, tabs };
 }

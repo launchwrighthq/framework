@@ -15,10 +15,10 @@ export const PAGE_KIT_CSS = `
 .lw-console-resize::after { content: ""; position: absolute; top: 50%; right: 2px; width: 1px; height: 16px; transform: translateY(-50%); background: var(--lw-color-outline-variant); }
 .lw-console-table th:last-child .lw-console-resize::after { display: none; }
 .lw-console-parent-tabs { display: flex; gap: 4px; margin-top: -8px; overflow-x: auto; scrollbar-width: none; }
-.lw-console-parent-tabs a { padding: 8px 12px; border-bottom: 2px solid transparent; color: var(--lw-color-on-surface-variant); font: 500 14px/20px var(--lw-font-sans); text-decoration: none; white-space: nowrap; }
-.lw-console-parent-tabs a:hover { color: var(--lw-console-ink); }
-.lw-console-parent-tabs a[aria-current="page"] { border-bottom-color: var(--lw-console-ink); color: var(--lw-console-ink); }
-.lw-console-parent-tabs a:focus-visible { outline: none; box-shadow: var(--lw-focus-ring); border-radius: 8px; }
+.lw-console-parent-tab { padding: 8px 12px; border-bottom: 2px solid transparent; color: var(--lw-color-on-surface-variant); font: 500 14px/20px var(--lw-font-sans); text-decoration: none; white-space: nowrap; }
+.lw-console-parent-tab:hover { color: var(--lw-console-ink); }
+.lw-console-parent-tab[aria-current="page"] { border-bottom-color: var(--lw-console-ink); color: var(--lw-console-ink); }
+.lw-console-parent-tab:focus-visible { outline: none; box-shadow: var(--lw-focus-ring); border-radius: 8px; }
 .lw-console-header-counters { display: inline-flex; gap: 16px; align-items: center; }
 .lw-console-header-counters:empty { display: none; }
 .lw-console-header-counter { display: inline-flex; gap: 4px; align-items: center; font: 600 13px/1 var(--lw-font-sans); font-variant-numeric: tabular-nums; color: var(--lw-console-ink); }
@@ -71,7 +71,8 @@ export const PAGE_KIT_CSS = `
 .lw-console-field-count[data-over="true"] { color: var(--lw-color-error); }
 .lw-console-typed-field { display: grid; gap: 6px; }
 .lw-console-json-editor { display: grid; gap: 6px; justify-items: start; }
-.lw-console-json-editor textarea { min-height: 160px; padding: 10px 12px; font: 13px/1.5 var(--lw-font-mono); resize: vertical; }
+.lw-console-json-editor textarea { box-sizing: border-box; justify-self: stretch; min-height: 160px; padding: 10px 12px; font: 13px/1.5 var(--lw-font-mono); resize: vertical; }
+.lw-console-form > [data-wide="true"] { grid-column: 1 / -1; }
 .lw-console-sticky-footer { position: sticky; bottom: 0; z-index: 10; grid-column: 1 / -1; display: flex; gap: 8px; justify-content: flex-end; align-items: center; margin: 0 -32px -48px; padding: 12px 32px; border-top: 1px solid var(--lw-color-outline-variant); background: var(--lw-color-surface-container-lowest); }
 .lw-console-overlay-form { max-width: none; }
 .lw-console-overlay-actions { padding-top: 8px; }

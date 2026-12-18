@@ -1261,7 +1261,7 @@ body {
   gap: 12px;
 }
 
-.media .media-settings__row .lw-select select {
+.media .media-settings__row .lw-select__control {
   max-width: 60%;
 }
 

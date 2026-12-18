@@ -140,6 +140,13 @@ describe('ConsoleApp shell', () => {
     expect(lit?.getAttribute('href')).toBe('/settings');
   });
 
+  it('names a label once when the page title repeats its top entry', async () => {
+    // The online page is the one page of the Realtime top entry, and its title is "Realtime" too.
+    await mount(FULL, '/online');
+    const crumbs = await screen.findByRole('navigation', { name: 'Breadcrumb' });
+    expect([...crumbs.querySelectorAll('span')].map((s) => s.textContent)).toEqual(['Overview', 'Realtime', 'Online users']);
+  });
+
   it('opens the drawer with the menu button and closes it on navigation', async () => {
     const { nav, history } = await mount(FULL, '/');
     const menu = screen.getByRole('button', { name: 'Open the menu' });
