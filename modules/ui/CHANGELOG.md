@@ -4,6 +4,15 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.36.0 (2026-12-17)
+
+### Features
+- add stories for every kit component in Solid and React (074ed79)
+
+### Fixes
+- wrap stepper steps in a narrow card and report the Kit frame height for one story (251cef5)
+- style the menu trigger and let overflow text shrink inside its tooltip (1111599)
+
 ## 0.28.1 (2026-12-14)
 
 ### Fixes

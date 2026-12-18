@@ -11,6 +11,15 @@ from .services.agent import (
 )
 from .services.client import BROKER_PROXY, BrokerClient, HttpBrokerClient
 from .services.join import JoinTools, TailnetJoin
+from .services.orphans import (
+    AGENT_ENV,
+    RUN_ENV,
+    HostProcess,
+    LinuxProcessTable,
+    OrphanReaper,
+    ProcessTable,
+    Reaped,
+)
 from .services.process import (
     PROGRESS_ENV,
     SERVICE_ENV,
@@ -26,18 +35,25 @@ from .services.readiness import HttpProbe, Probe, RestartPolicy, restart_delay
 from .services.vram import VramReader, VramReading, parse_nvidia_smi
 
 __all__ = [
+    "AGENT_ENV",
     "BROKER_PROXY",
     "PROGRESS_ENV",
+    "RUN_ENV",
     "SERVICES_ENV",
     "SERVICE_ENV",
     "AgentSettings",
     "BrokerClient",
     "HostAgent",
+    "HostProcess",
     "HttpBrokerClient",
     "HttpProbe",
     "JoinTools",
+    "LinuxProcessTable",
+    "OrphanReaper",
     "Probe",
     "ProcessSpawner",
+    "ProcessTable",
+    "Reaped",
     "Replica",
     "ReplicaProcess",
     "ReplicaSpec",

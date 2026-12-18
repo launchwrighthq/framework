@@ -18,6 +18,10 @@ describe('TailscaleStep', () => {
     expect(world().step.requires()).toEqual(['TAILSCALE_AUTHKEY']);
   });
 
+  it('has the title Network', () => {
+    expect(world().step.title).toBe('Network');
+  });
+
   it('reports unchanged on a laptop that is on the tailnet already', async () => {
     const { net, step, ctx } = world({ online: true });
     expect(await step.plan(ctx)).toEqual({ state: 'unchanged', summary: 'on the tailnet' });

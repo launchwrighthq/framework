@@ -178,6 +178,22 @@ class AppsFixtureTarget extends FakeTarget {
   }
 }
 
+describe('DeployService migrations', () => {
+  const r1 = { admin: appImage('admin', 'r1', '1'), processing: appImage('processing', 'r1', '2') };
+
+  it('gives the migrate table of the input to the release of the target', async () => {
+    const { svc } = await appsProject();
+    const migrate = { service: 'admin-serve', command: ['node', 'migrate.mjs'], node: 'h1', timeoutMs: 600_000 };
+    const { plan } = await svc.plan('production', { apps: r1, build: BUILD, migrate });
+    expect(plan.release.migrate).toEqual(migrate);
+  });
+
+  it('says whether the driver of a target has a capability', async () => {
+    const { svc } = await appsProject();
+    expect(await svc.supports('production', 'apps')).toBe(true);
+  });
+});
+
 describe('DeployService with operator keys', () => {
   const r1 = { admin: appImage('admin', 'r1', '1'), processing: appImage('processing', 'r1', '2') };
 

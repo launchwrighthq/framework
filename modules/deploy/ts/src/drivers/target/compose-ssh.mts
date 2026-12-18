@@ -14,6 +14,8 @@ import {
   type NodePrepareResult,
   type NodePreparer,
   type NodeStatus,
+  type OnceRequest,
+  type OnceResult,
   type Plan,
   type RegistryLogin,
   type Release,
@@ -47,7 +49,7 @@ export class ComposeSshTarget extends BaseDriver implements DeployTarget, NodePr
   private readonly sleep: ((ms: number) => Promise<void>) | undefined;
 
   constructor(cfg: Record<string, unknown>, opts: ComposeSshOptions = {}) {
-    super('compose-ssh', TARGET_SPEC_VERSION, ['rolling', 'digest', 'rollback', 'apps', 'prepare', 'env']);
+    super('compose-ssh', TARGET_SPEC_VERSION, ['rolling', 'digest', 'rollback', 'apps', 'prepare', 'env', 'once']);
     // A given client opens the sessions itself, so the config needs no private key then.
     const parsed = opts.ssh === undefined ? composeSshConfig.parse(cfg) : givenClientConfig.parse(cfg);
     this.settings = composeSettings.parse(parsed);
@@ -151,6 +153,11 @@ export class ComposeSshTarget extends BaseDriver implements DeployTarget, NodePr
   /** True when the node runs the pinned Docker and holds the folder. Changes nothing. */
   async nodeReady(node: string): Promise<boolean> {
     return this.onNode((nodes) => nodes.nodeReady(node));
+  }
+
+  /** Runs a command once in a one-off container of a service of `release`, which the node holds already. */
+  async runOnce(node: string, release: Release, request: OnceRequest): Promise<OnceResult> {
+    return this.onNode((nodes) => nodes.runOnce(node, release, request));
   }
 
   /** Copies the files of a host-script request to the node and runs its scripts in order. Returns the output lines. */

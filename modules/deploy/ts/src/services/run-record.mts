@@ -4,12 +4,24 @@ import type { StepState } from '../drivers/step/contract.mts';
 
 export type { RunLock, RunLog, RunStore } from '../drivers/run-store/contract.mts';
 
+/** The latest milestone of a step: its first 200 characters, masked, and its ISO time. */
+export interface StepProgress {
+  text: string;
+  at: string;
+}
+
 /** One step of a run record. The step adds its own fields, such as `images`. */
 export interface StepRecord {
   name: string;
   kind: string;
   state: StepState;
   ms: number;
+  /** The plain name of the step. A record of an older run has none. */
+  title?: string;
+  /** The latest milestone of the step. A step that reported none has none. */
+  progress?: StepProgress;
+  /** The `done` text of the entry, kept when the step ended `changed` and the entry sets one. */
+  done?: string;
   /** One line of the plan or apply. */
   summary?: string;
   /** The error code and message of a failed step, masked. */
@@ -99,6 +111,12 @@ export function runVerdict(record: RunRecord, now: Date, lostMs: number): RunVer
   if (record.result !== 'running') return record.result;
   const age = now.getTime() - Date.parse(record.heartbeatAt ?? record.startedAt);
   return age <= lostMs ? 'running' : 'lost';
+}
+
+/** The latest milestone of a step entry, or undefined when the entry holds none that reads. */
+export function progressOf(step: StepRecord): StepProgress | undefined {
+  const p = step.progress as Partial<StepProgress> | undefined;
+  return typeof p?.text === 'string' && typeof p.at === 'string' ? { text: p.text, at: p.at } : undefined;
 }
 
 /** The step that a live record is at: the `running` step, else the first `queued` one. */

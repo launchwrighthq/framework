@@ -3,19 +3,23 @@ export { deployConfig, type DeployConfig, type RunStoreConfig } from './config.m
 export { deployProvider } from './provider.mts';
 export { DEPLOY, DEPLOY_SERVERS, DEPLOY_STEPS, DEPLOY_TARGETS } from './tokens.mts';
 export { DeployStepManager, RunStoreManager, type RunStoreDeps, ServerManager, TargetManager, targetConfigError } from './services/managers.mts';
-export { type Environment, ENVIRONMENTS_FILE, type EnvironmentsFile, loadEnvironments, parseEnvironments, pickEnvironment, type StepEntry } from './services/environments.mts';
-export { missingRunKeys, type RunInput, type RunKeys, type RunOutcome, runEnvironment, selectSteps, type StepSelection, stepLine } from './services/run-engine.mts';
+export { type Environment, ENVIRONMENTS_FILE, type EnvironmentsFile, loadEnvironments, parseEnvironments, pickEnvironment, type StepEntry, type StepMessages } from './services/environments.mts';
+export { missingRunKeys, type RunInput, type RunKeys, type RunOutcome, runEnvironment, selectSteps, type StepSelection } from './services/run-engine.mts';
+export { type StepLineState, stepLine } from './services/step-lines.mts';
+export { deployProgress, PROGRESS_MAX_CHARS } from './services/progress.mts';
 export {
   currentStep,
   LOCK_TIMEOUT_MS,
   type LockHolder,
   newestRuns,
+  progressOf,
   rollbackRun,
   type RunCi,
   runId,
   type RunRecord,
   type RunVerdict,
   runVerdict,
+  type StepProgress,
   type StepRecord,
 } from './services/run-record.mts';
 export {
@@ -24,6 +28,7 @@ export {
   parseRecord,
   refuseYoungLock,
   RUN_FLUSH_MS,
+  RUN_PROGRESS_MS,
   RUN_HEARTBEAT_MS,
   RUN_LOST_MS,
   RUN_STORE_CAPABILITIES,

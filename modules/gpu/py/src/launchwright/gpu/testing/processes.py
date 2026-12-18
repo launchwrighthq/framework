@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import itertools
+import signal
 from dataclasses import dataclass, field
 
 from launchwright.kernel import LaunchwrightError
 
+from ..agent.services.orphans import HostProcess
 from ..agent.services.process import ReplicaSpec
 from ..agent.services.vram import VramReading
 from ..broker.services.wire import BeatReply, CodeReport, RegisterReply, ServiceBeat
@@ -54,6 +56,35 @@ class FakeSpawner:
 
     def live(self, service: str) -> list[FakeProcess]:
         return [p for p in self.processes if p.spec.service == service and p.exit_code is None]
+
+
+@dataclass
+class FakeProcessTable:
+    """The processes of a host that a test sets in ``rows``. A signal ends each process it
+    reaches, except SIGTERM to a pid in ``stubborn``. ``signals`` lists each signal as
+    ``(kind, number, name)``, where kind is ``group`` or ``pid``."""
+
+    rows: list[HostProcess] = field(default_factory=list)
+    stubborn: set[int] = field(default_factory=set)
+    own_pid: int = 100
+    own_group: int = 100
+    signals: list[tuple[str, int, str]] = field(default_factory=list)
+
+    def processes(self) -> list[HostProcess]:
+        return list(self.rows)
+
+    def signal_group(self, group: int, sig: signal.Signals) -> None:
+        self.signals.append(("group", group, sig.name))
+        self._end([p for p in self.rows if p.group == group], sig)
+
+    def signal_process(self, pid: int, sig: signal.Signals) -> None:
+        self.signals.append(("pid", pid, sig.name))
+        self._end([p for p in self.rows if p.pid == pid], sig)
+
+    def _end(self, reached: list[HostProcess], sig: signal.Signals) -> None:
+        for process in reached:
+            if sig is signal.SIGKILL or process.pid not in self.stubborn:
+                self.rows.remove(process)
 
 
 class FakeBrokerClient:

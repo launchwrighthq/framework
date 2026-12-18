@@ -16,6 +16,9 @@ Each ``tick``:
    replica gets SIGTERM, ends its call and exits, and step 3 spawns it on the new code at once;
 8. a beat that names another code starts the update hook once for that code.
 
+Before its first spawn, the agent ends the replicas that an earlier run of it left behind
+(``orphans.py``).
+
 The agent runs only the services that both its settings and the broker registration name. An
 entry with ``services`` runs one process for every listed service: the process claims the
 calls of each, so one model server serves them. A replica gets ``replica_env``, the ``env`` of
@@ -51,6 +54,7 @@ from ...fleet.services.env import SECRET_VALUE
 from ...watchdog.services.watchdog import BeatFile
 from .client import BrokerClient
 from .join import JoinTools
+from .orphans import GRACE_SECONDS, OrphanReaper
 from .process import ProcessSpawner, ReplicaProcess, ReplicaSpec
 from .readiness import (
     PROBE_TIMEOUT_SECONDS,
@@ -187,6 +191,8 @@ class AgentSettings(BaseModel):
     restart: RestartPolicy = Field(default_factory=RestartPolicy)
     #: The binaries of the host join. The agent runs them only with a join key.
     join: JoinTools = Field(default_factory=JoinTools)
+    #: The wait between SIGTERM and SIGKILL to a replica that an earlier agent run left.
+    reap_grace_seconds: float = Field(default=GRACE_SECONDS, ge=0)
 
     @model_validator(mode="after")
     def _families(self) -> AgentSettings:
@@ -258,6 +264,7 @@ class HostAgent:
         update: Callable[[str], None] | None = None,
         vram: Callable[[], VramReading] | None = None,
         probe: Probe | None = None,
+        reaper: OrphanReaper | None = None,
     ) -> None:
         self.client = client
         self.spawner = spawner
@@ -273,6 +280,7 @@ class HostAgent:
         self.update = update
         self.vram = vram
         self.probe: Probe = probe or HttpProbe(settings.probe_timeout_seconds)
+        self.reaper = reaper
         self.running = self.read_code()
         #: The last code that the update hook started to take.
         self.requested: str | None = None
@@ -349,8 +357,10 @@ class HostAgent:
         return beats
 
     async def start(self) -> None:
-        """Register with the broker and report the running code and the services. The broker
-        names the services that the token allows."""
+        """End the replicas of an earlier run, then register with the broker and report the
+        running code and the services. The broker names the services that the token allows."""
+        if self.reaper is not None:
+            await self.reaper.reap()
         self.running = self.read_code()
         reply = await self.client.register(
             self.report(self.running), services=self.service_beats()
@@ -365,12 +375,13 @@ class HostAgent:
     def _spec(self, service: ServiceSpec, index: int) -> ReplicaSpec:
         """The replica claims only the services of the entry that the registration allows."""
         progress = Path(self.settings.state_dir) / "progress" / f"{service.replica_key}-{index}"
+        marker = self.reaper.marker if self.reaper is not None else {}
         return ReplicaSpec(
             service=service.replica_key,
             index=index,
             interpreter=self.settings.families[service.family],
             entry=service.entry,
-            env={**self.replica_env, **service.env},
+            env={**self.replica_env, **service.env, **marker},
             progress_file=progress,
             args=tuple(service.args),
             services=tuple(n for n in service.names if n in self.allowed),

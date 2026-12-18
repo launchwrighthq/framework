@@ -12,7 +12,7 @@ from typing import Any
 
 import httpx
 import pytest
-from launchwright.gpu.agent import AgentSettings, HostAgent, VramReading
+from launchwright.gpu.agent import AGENT_ENV, RUN_ENV, AgentSettings, HostAgent, VramReading
 from launchwright.gpu.commands.host_command import (
     DESTROYED_EXIT,
     agent_main,
@@ -31,7 +31,7 @@ from launchwright.gpu.fleet import (
     RunpodGpuProvider,
     VastGpuProvider,
 )
-from launchwright.gpu.testing import FakeBrokerClient, FakeSpawner
+from launchwright.gpu.testing import FakeBrokerClient, FakeProcessTable, FakeSpawner
 from launchwright.kernel import LaunchwrightError
 
 SPEECH = "speech.transcribe"
@@ -161,6 +161,28 @@ async def test_run_agent_once_registers_beats_and_spawns_with_the_broker_token(
     assert spawner.processes[0].spec.env["LW_RELEASE_ROOT"] == str(root)
     assert agent.running.code == CODE_A
     assert (tmp_path / "state" / "broker-beat").exists()
+
+
+async def test_run_agent_marks_each_replica_with_its_state_folder_and_run(
+    tmp_path: Path,
+) -> None:
+    root = release_root(tmp_path)
+    settings = load_agent_settings(write_config(tmp_path, root))
+    spawner = FakeSpawner()
+    env = {"LW_BROKER_URL": "https://broker.example.com", "LW_BROKER_TOKEN": "lwb.h1.secret"}
+    agent = await run_agent(
+        settings,
+        env,
+        once=True,
+        transport=broker_transport([]),
+        spawner=spawner,
+        vram=lambda: VramReading(81_920, 40_000),
+        processes=FakeProcessTable(),
+    )
+    assert agent.reaper is not None
+    replica_env = spawner.processes[0].spec.env
+    assert replica_env[AGENT_ENV] == str(tmp_path / "state")
+    assert replica_env[RUN_ENV] == agent.reaper.run
 
 
 async def test_a_new_release_restarts_every_replica_on_the_new_code(tmp_path: Path) -> None:

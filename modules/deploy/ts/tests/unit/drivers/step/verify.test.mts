@@ -56,6 +56,21 @@ describe('VerifyStep', () => {
     expect(w.registry.calls.filter((c) => c.startsWith('copy '))).toEqual([`copy ${REPO}/acme-api@${API} ${REPO}/acme-api:production`, `copy ${REPO}/acme-web@${WEB} ${REPO}/acme-web:production`]);
   });
 
+  it('reports a healthy target and each tag move in the apply, and nothing in the plan', async () => {
+    const w = world();
+    const plan = await w.step.plan(w.ctx);
+    const planned = [...w.ctx.milestones];
+    await w.step.apply(plan, w.ctx);
+    const moves = [`tag ${REPO}/acme-api:production -> ${API}`, `tag ${REPO}/acme-web:production -> ${WEB}`];
+    expect([w.step.title, planned, w.ctx.milestones]).toEqual(['Verifying the release', [], ['web: healthy', ...moves]]);
+  });
+
+  it('reports what failed on a target before the apply fails', async () => {
+    const w = world({ nodes: [node('n1', { api: API, web: WEB }), node('n2', { api: OLD, web: WEB })] });
+    await expect(w.step.apply(await w.step.plan(w.ctx), w.ctx)).rejects.toMatchObject({ code: 'deploy.verify.failed' });
+    expect(w.ctx.milestones).toEqual([`web: node n2 runs api at ${OLD}, and the release is ${API}`]);
+  });
+
   it('plans unchanged once every node runs the release and the tags moved', async () => {
     const w = world();
     await w.step.apply(await w.step.plan(w.ctx), w.ctx);

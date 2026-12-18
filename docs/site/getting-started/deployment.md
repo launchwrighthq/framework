@@ -41,8 +41,8 @@ sources:
   - modules/ci/ts/src/services/doctor.mts
   - cli/src/commands/new.mts
 synced:
-  commit: 579a12401
-  hash: sha256:bd0480d55d08d334117ac9311e4b86e600d7eb2c5bfac0e3b346d89d1e358ad6
+  commit: c6a05cfff
+  hash: sha256:38a551c9532a4cc2c63df5d7f6ef6f9c49fcef5d6f5d29660cd31432885a29cb
 ---
 
 # Deployment
@@ -68,6 +68,7 @@ synced:
 - [Checking and Rolling Back](#checking-and-rolling-back)
 - [Deploying an Environment](#deploying-an-environment)
   - [The Environments File](#the-environments-file)
+  - [Migrations on the Target](#migrations-on-the-target)
   - [Script Nodes and Computed Files](#script-nodes)
   - [Terraform State](#terraform-state)
   - [Operator Keys](#operator-keys)
@@ -80,6 +81,10 @@ synced:
   - [When a Job Does Not Start](#job-does-not-start)
 - [A Second Environment](#a-second-environment)
 - [Rolling Back a Run](#rolling-back-a-run)
+- [Adding Your Own Deploy Step](#add-your-own-deploy-step)
+  - [A Command Step With Its Own Words](#command-step-words)
+  - [Milestones From a Command](#milestones-from-a-command)
+  - [A Step Kind in Code](#step-kind-in-code)
 - [Tenants](#tenants)
 - [Backups](#backups)
 - [Testing](#testing)
@@ -190,11 +195,11 @@ a command without a target name.
 
 | Driver | Capabilities | What it does |
 |---|---|---|
-| `compose-ssh` | `rolling`, `digest`, `rollback`, `apps`, `prepare`, `env` | Docker Compose and Caddy on any host over SSH. A tailnet host is a plain SSH host. |
-| `digitalocean` | `rolling`, `digest`, `rollback`, `apps`, `prepare`, `env` | The droplets with one tag, as `compose-ssh` nodes. |
+| `compose-ssh` | `rolling`, `digest`, `rollback`, `apps`, `prepare`, `env`, `once` | Docker Compose and Caddy on any host over SSH. A tailnet host is a plain SSH host. |
+| `digitalocean` | `rolling`, `digest`, `rollback`, `apps`, `prepare`, `env`, `once` | The droplets with one tag, as `compose-ssh` nodes. |
 | `digitalocean-app` | `rollback` | An App Platform app. Apply pins each image component to the build digest. |
 | `aws` | `rollback` (Fargate); `rolling`, `digest`, `rollback` (EC2) | ECS Fargate with the shared ALB, or one EC2 box, through Terraform. |
-| `fake` | `rolling`, `digest`, `rollback` | Nodes in memory with the real rollout. For a first try and for tests. |
+| `fake` | `rolling`, `digest`, `rollback`, `env`, `once` | Nodes in memory with the real rollout. For a first try and for tests. |
 | `ssh-nodes` | none | Servers with no compose stack. They run host scripts and take node files over SSH. See [Script Nodes and Computed Files](#script-nodes). |
 
 The `aws` target and the `aws` server provider load the AWS SDK on their first call. Import the
@@ -674,6 +679,10 @@ The lines above follow the four steps of a rolling target:
 The nodes after a failed node keep the release that they ran. While a rollout runs, the
 autoscaler releases no member of the pools of the target.
 
+A release with a migration adds one step (`migrate`) between the digest check and the first
+switch. One node runs the migration once, and a failed migration stops the rollout before any node
+changes. See [Migrations on the Target](#migrations-on-the-target).
+
 ## Checking and Rolling Back {#checking-and-rolling-back}
 
 `lw deploy status` reads the containers of each node. It exits 0 when every node is healthy and
@@ -750,9 +759,9 @@ a `name` that defaults to the kind. Two steps of one kind need two names.
 | `network` | Joins the tailnet with `TAILSCALE_AUTHKEY`, because the servers of `podcasts` are tailnet hosts. A laptop that is on the tailnet reports `unchanged`. |
 | `infra` | Plans and applies each Terraform root of `roots`, with remote state only. Its `state` table names the store of the state and its copies. See [Terraform State](#terraform-state). |
 | `images` | Builds and pushes the image of each app whose build inputs changed, and reuses the others. |
-| `migrate` | Runs `lw db pending`, then `lw db migrate`. It refuses a database that holds a migration that the commit lacks. |
+| `migrate` | Runs `lw db pending`, then `lw db migrate`, on the machine of the run. It refuses a database that holds a migration that the commit lacks. |
 | `prepare` | Installs Docker on each node of a target that has the `prepare` capability, and logs the node in to the registry. On an `ssh-nodes` target, it checks SSH and `sudo` only. |
-| `release` | Plans and applies the release of each target, with the image digests of the `images` step. `services` limits it to some services of each target. |
+| `release` | Plans and applies the release of each target, with the image digests of the `images` step. `services` limits it to some services of each target. `migrate` runs a migration on a node before the first switch. |
 | `verify` | Checks that every node runs the release digest, and that each `health` URL answers 200. Then it moves the environment tag of each image. |
 | `command` | Runs a shell line of the project. |
 | `host-script` | Copies project scripts to each node of a target over SSH and runs them in order. |
@@ -767,6 +776,76 @@ lockfiles, the workspace packages that the app depends on and `vendor/`. A node 
 web app also takes the folder of that web app ([Web Apps in the Image](#web-apps-in-the-image)). A tag that the registry
 holds is reused with no build. So a commit that changes only another app rebuilds only that app.
 The README of the `deploy` module lists every setting of each kind.
+
+### Migrations on the Target {#migrations-on-the-target}
+
+The `migrate` step connects to the database from the machine of the run. Suppose the `podcasts`
+database admits only the app servers. Then that connection fails. Remove the `migrate` step, and
+give the `release` step a `migrate` table instead:
+
+```toml
+[[environments.production.steps]]
+kind = "release"
+
+[environments.production.steps.migrate]
+service = "api"
+command = ["npx", "--no-install", "lw", "db", "migrate"]
+```
+
+`service` names an app service of each target of the step, and `command` is the argument list.
+`node` names the node that runs the migration. Without it, the first node that the plan updates
+runs it. `timeoutMs` limits the run, and the default is 1800000 (30 minutes).
+
+The rollout of each target runs the command once. It runs after every node pulled the release and
+passed the digest check, and before the first node switches. The node starts a Compose one-off
+container of the service from `compose.once.yaml`, which it writes beside the Compose file of the
+new release:
+
+```bash
+docker compose -p 'podcasts' -f '<dir>/releases/c-1a2b3c4d5e6f/compose.once.yaml' run --rm --no-deps -T --name 'lw-migrate-c-1a2b3c4d5e6f' 'api' 'npx' '--no-install' 'lw' 'db' 'migrate'
+```
+
+So the container has the new image, the env files and the `environment` keys of `api`, its
+volumes, and its networks. The once file drops the fixed addresses, the container name and the
+ports of `api`, so a service with `ipv4Address` can run a migration while it serves. `--no-deps`
+leaves the running services alone. A plan that updates no node runs no
+migration, and a rollback runs none.
+
+The plan of the run shows the migration of each target, after the node count of the target:
+
+```text
+  production: 2 of 2 nodes to update to c-1a2b3c4d5e6f
+  migrate on web-1: api npx --no-install lw db migrate
+release      planned      0.4s release production
+```
+
+While the images still build, the line reads `migrate on the first node to update: ...`. A target
+with no node to update prints `migrate on production: nothing to update, no migration`.
+
+The apply logs each output line of the container through the masker of the run, so a key value
+shows as `***`. The run record of the step gets `migrate: [{ target, node, service, exit, ms }]`.
+
+A nonzero exit stops the rollout with `deploy.release.migrate`, and the reason holds the last 20
+output lines. A run past `timeoutMs` removes the container with `docker rm -f` and stops with
+`deploy.release.migrate-timeout`. In both cases no node switches, and the old release keeps
+serving. The step then fails with `deploy.step.release.stopped`.
+
+> [!WARNING]
+> The command must be safe to run twice. A run that stops after the migration and before the first
+> switch runs it again next time. `lw db migrate` is safe to run twice.
+
+The target needs a driver with the capability `once`, a one-off run on a node: `compose-ssh` or
+`digitalocean`. Another driver, an unknown service or an unknown node fails the plan with
+`deploy.step.config`. An
+environment with both a `migrate` step and a `migrate` table fails with
+`deploy.environments.migrate`.
+
+The plan does not run `lw db pending` on the target, so nothing refuses a database that holds a
+migration that the commit lacks. To keep that guard, run it first in the command:
+
+```toml
+command = ["sh", "-c", "npx --no-install lw db pending; test $? -ne 3 && npx --no-install lw db migrate"]
+```
 
 ### Script Nodes and Computed Files {#script-nodes}
 
@@ -1012,19 +1091,32 @@ Before step 1, the run checks the commit and the keys. A tracked file that diffe
 stops the run with `deploy.run.dirty`, which names the files. A missing key stops it with
 `deploy.run.keys`, which names each key and no value. The command then exits 2.
 
-The run prints one line per step: the name, the state, the duration and a summary. The output lines
-of a step come before its line, indented by two spaces. The plan of the first deploy of `podcasts`
-reads:
+The run prints two lines per step. The start line gives the name, `started` and the title of the
+step, such as "Database migration". The end line gives the name, the state, the duration, the
+title and a summary. The lines between them are the step's own output, indented by two spaces. A
+line that starts with `  > ` is a milestone: one short line that says where the step is. The plan
+of the first deploy of `podcasts` reads:
 
 ```text
-network      unchanged    0.6s on the tailnet
-images       planned      3.4s build api
-  0007_episode_chapters
-migrate      planned      2.9s 1 pending: 0007_episode_chapters
+network      started           Network
+network      unchanged    0.6s Network: on the tailnet
+images       started           Building images
+images       planned      3.4s Building images: build api
+migrate      started           Database migration
+  > checking pending migrations
+  0007_episode_chapters.sql
+  > 1 pending: 0007_episode_chapters.sql
+migrate      planned      2.9s Database migration: 1 pending: 0007_episode_chapters.sql
+release      started           Releasing
   production: the release of c-1a2b3c4d5e6f waits for the build of api
-release      planned      0.2s release production
-verify       planned      1.8s check 1 targets and 0 health URLs
+release      planned      0.2s Releasing: release production
+verify       started           Verifying the release
+verify       planned      1.8s Verifying the release: check 1 targets and 0 health URLs
 ```
+
+Each built-in step kind has a title and reports milestones at its checkpoints. The README of the
+`deploy` module lists them. [Adding Your Own Deploy Step](#add-your-own-deploy-step) gives a step
+of the project its own words.
 
 The last line of the output is the JSON record of the run. The release id is `c-` and the first 12
 hex of the commit, one id for every target of the run.
@@ -1041,14 +1133,38 @@ starts `waits for step <infra step>:` and keeps the error. With `--apply`, the f
 lw deploy run production --apply
 ```
 
-Without the output lines of the steps, the apply prints:
+An apply run plans each step too, so a step also prints the milestones of its plan. Without the
+raw output lines of the steps, the apply prints:
 
 ```text
-network      unchanged    0.5s on the tailnet
-images       changed     84.2s build api
-migrate      changed      3.1s applied 0007_episode_chapters
-release      changed     41.7s released production c-1a2b3c4d5e6f
-verify       changed      2.2s tag production on api
+network      started           Network
+network      unchanged    0.5s Network: on the tailnet
+images       started           Building images
+  > api: build started
+  > api: pushed sha256:4be1c0d2
+images       changed     84.2s Building images: build api
+migrate      started           Database migration
+  > checking pending migrations
+  > 1 pending: 0007_episode_chapters.sql
+  > applying 0007_episode_chapters.sql
+  > applied 0007_episode_chapters.sql in 0.4s
+migrate      changed      3.1s Database migration: 1 applied
+release      started           Releasing
+  > production/web-1: pull ok
+  > production/web-2: pull ok
+  > production/web-1: digest ok
+  > production/web-2: digest ok
+  > production/web-1: switch ok
+  > production/web-1: health ok
+  > production/web-1: verify ok
+  > production/web-2: switch ok
+  > production/web-2: health ok
+  > production/web-2: verify ok
+release      changed     41.7s Releasing: released production c-1a2b3c4d5e6f
+verify       started           Verifying the release
+  > production: healthy
+  > tag ghcr.io/acme/podcasts-api:production -> sha256:4be1c0d2
+verify       changed      2.2s Verifying the release: tag production on api
 ```
 
 The `verify` step moves the tag `ghcr.io/acme/podcasts-api:production` to the released digest. A
@@ -1085,8 +1201,13 @@ the end of the run, also after a failed step. A run that was killed leaves its l
 The run writes its record to the store while it runs, not only at the end. The record starts with
 `result` `running` and every selected step `queued`. It changes when a step starts and ends, and
 every 30 seconds it gets a new `heartbeatAt`. At the end, it gets `ok` or `failed` and
-`finishedAt`, and the run appends it to the log of the environment. The lines that a step logs go
-to the store too, masked as on the screen, every 10 seconds and at the step end.
+`finishedAt`, and the run appends it to the log of the environment. The lines of a step go to the
+store too, masked as on the screen, every 10 seconds and at the step end. These are its start
+line, its output, its milestones and its end line.
+
+Each step entry of the record holds the `title` of the step. A step that reports milestones also
+holds `progress`, its latest milestone with its time. The milestone reaches the record within 2
+seconds (`deploy.runStore.progressMs`), and milestones closer together share one store write.
 
 A step never waits for a write to the store. A failed write prints
 `deploy: live record not written: <reason>` and the run goes on, so a store outage never stops a
@@ -1132,23 +1253,41 @@ lw deploy runs
 ```
 
 ```text
-r-20261215-1012-a1b2 production   running migrate      ci           1a2b3c4 2026-12-15T10:12:03.000Z 2m14s
+r-20261215-1012-a1b2 production   running migrate: applying 0007_episode_chapters.sql ci           1a2b3c4 2026-12-15T10:12:03.000Z 2m14s
 r-20261214-1630-9f0e production   ok      -            laptop-1     0f9e8d7 2026-12-14T16:30:41.000Z 3m02s
 ```
 
 | Verdict | When |
 |---|---|
-| `running` | The run has not ended, and its last heartbeat is at most 120 seconds old. The step column names the step that runs. |
-| `lost` | The run has not ended, and its last heartbeat is older than 120 seconds (`deploy.runStore.lostMs`). A killed run or a closed laptop gives this verdict. The line ends with `heartbeat <time>`. Its lock stays until `--break-lock`. |
+| `running` | The run has not ended, and its last heartbeat is at most 120 seconds old. The step column names the step that runs, with its latest milestone. |
+| `lost` | The run has not ended, and its last heartbeat is older than 120 seconds (`deploy.runStore.lostMs`). A killed run or a closed laptop gives this verdict. The step column names the step and its latest milestone. The line ends with `heartbeat <time>`. Its lock stays until `--break-lock`. |
 | `ok` | The run ended and every step passed. |
-| `failed` | The run ended on a failed step. The step column names it, and the line ends with its error. |
+| `failed` | The run ended on a failed step. The step column names it with its latest milestone, so you see how far it got. The line ends with its error. |
+
+The step column reads `<step>: <milestone>`. A step that reported no milestone shows its name only.
 
 One run, step by step, and the stored log of one step:
 
 ```bash
 lw deploy runs production --run r-20261215-1012-a1b2
+lw deploy runs production --run r-20261215-1012-a1b2 --milestones
 lw deploy runs production --run r-20261215-1012-a1b2 --log migrate
 ```
+
+`--run` prints the run line, then one line per step. An ended step shows its title and summary, a
+running step its latest milestone, and a failed step `after "<milestone>": <error>`. A queued step
+shows its name and state only:
+
+```text
+images       changed     84.2s Building images: build api
+migrate      running           applying 0007_episode_chapters.sql
+release      queued
+verify       queued
+```
+
+`--milestones` adds every milestone of each step under its line. It reads them from the stored
+step logs, so it adds no write to a run. With `--json`, each step entry gets
+`milestones: [{ "text": ... }]`. `--milestones` needs `--run` and does not go with `--log`.
 
 `--limit 20` reads more runs of each environment, and `--json` prints the records with a `verdict`
 field. A stored step log keeps at most 1 MiB: past that, it keeps the first and the last 512 KiB,
@@ -1198,6 +1337,11 @@ branch. The job of `production` runs on a push to `main` or a manual dispatch th
 
 A failed upload of the record does not fail the job (`continue-on-error`). The run store holds
 the record too, with the id and the link of the CI run in its `ci` field.
+
+In a GitHub Actions job (`GITHUB_ACTIONS=true`), the run folds each step. It prints
+`::group::<step>: <title>` before the start line and `::endgroup::` after the output, then the end
+line outside the group. The Actions log then shows one folded group per step, and every end line
+stays in view.
 
 A job installs tailscale when its environment has a `network` step, and terraform when it has an
 `infra` step. The YAML holds no key list and no deploy step. A new step or a new key needs no change of the
@@ -1302,6 +1446,159 @@ The `release` step returns each target with `DeployService.rollback`, which read
 targets. A rollback run has no compute step, so each key of `[secrets] computed` comes from the
 release env on the node.
 
+## Adding Your Own Deploy Step {#add-your-own-deploy-step}
+
+A project adds a step of its own in two ways. A `command` entry in `deploy/environments.toml` runs
+a shell line, with no code. A step kind in code is a class that the project registers. Both give
+their own start and end lines and report milestones. The `podcasts` deploy seeds its categories
+after the migrations, and this section adds that step both ways.
+
+### A Command Step With Its Own Words {#command-step-words}
+
+Every step entry of any kind takes four optional text fields. The run reads them, and the step
+never gets them as settings:
+
+```toml
+[[environments.production.steps]]
+kind = "command"
+name = "seed-categories"
+title = "Seeding categories"
+run = "npx lw db seed categories"
+start = "Starting seeding.."
+done = "Seeded categories successfully"
+failed = "Seeding failed"
+```
+
+| Field | Line | Default |
+|---|---|---|
+| `title` | The plain name of the step, in the record and in the readers. | The title of the step kind, else the step name. A `command` step has no kind title. |
+| `start` | The text of the start line. | The title. |
+| `done` | The text of the end line of an apply that changed something. A step that ends `unchanged` or `planned` ignores it. | `<title>: <summary>` |
+| `failed` | The text before the error in the end line of a failed step. | `<title> failed` |
+
+Each field is one line of 1 to 120 characters. An empty field, a blank field, a line break or a
+longer text stops the run before step 1 with `deploy.environments.invalid`. The message names the
+step: `step seed-categories: title must be one line of 1 to 120 characters`. The run masks every
+text, as it masks every log line.
+
+The fields work on a built-in kind too:
+
+```toml
+[[environments.production.steps]]
+kind = "migrate"
+start = "Database migration preparing.."
+done = "Database migration success"
+```
+
+### Milestones From a Command {#milestones-from-a-command}
+
+A line `lw-progress <text>` in the output of a command becomes a milestone of the step. The run
+prints it as `  > <text>`, and not as a raw line. The seed of `podcasts` writes one line per batch
+through the `out` function of `lw db seed`:
+
+```ts
+// packages/db/seeds/categories.mts
+import { CATEGORY_NAMES } from '../data/categories.mts';
+import { categories } from '../schema.mts';
+
+const BATCH = 40;
+
+export default async ({ db, out }) => {
+  for (let i = 0; i < CATEGORY_NAMES.length; i += BATCH) {
+    await db.insert(categories).values(CATEGORY_NAMES.slice(i, i + BATCH).map((name) => ({ name })));
+    out(`lw-progress Seeded ${Math.min(i + BATCH, CATEGORY_NAMES.length)} of ${CATEGORY_NAMES.length} categories`);
+  }
+};
+```
+
+A shell script prints the line with `echo "lw-progress Seeded 40 of 120 categories"`. A Node
+script calls `deployProgress(text)` of `@launchwrighthq/deploy`, which writes
+`lw-progress <text>` to standard output. Outside a deploy run, the line prints as it is. Every step
+that writes child output through the run log reads `lw-progress` lines the same way, such as
+`migrate` and `infra`. A `host-script` step gives the milestone `<target>/<node>: <text>`. It
+reads the output of a node when the node is done, so these milestones come at the end of each
+node, not while the script runs.
+
+Without the raw output lines, the apply of `podcasts` now prints:
+
+```text
+images       started           Building images
+  > api: build started
+  > api: pushed sha256:4be1c0d2
+images       changed     84.2s Building images: build api
+migrate      started           Database migration preparing..
+  > checking pending migrations
+  > 2 pending: 0007_episode_chapters.sql, 0008_category_slugs.sql
+  > applying 0007_episode_chapters.sql
+  > applied 0007_episode_chapters.sql in 0.4s
+  > applying 0008_category_slugs.sql
+  > applied 0008_category_slugs.sql in 2.9s
+migrate      changed      4.2s Database migration success
+seed-categories started           Starting seeding..
+  > Seeded 40 of 120 categories
+  > Seeded 80 of 120 categories
+  > Seeded 120 of 120 categories
+seed-categories changed      9.8s Seeded categories successfully
+```
+
+A step name longer than 12 characters pushes its line to the right, as `seed-categories` does
+here. While the seed runs, `lw deploy runs` prints `running seed-categories: Seeded 80 of 120
+categories`.
+
+### A Step Kind in Code {#step-kind-in-code}
+
+A step kind is a class that implements `DeployStep`. Its optional `title` field gives the default
+title, and `ctx.progress(text)` reports a milestone:
+
+```ts
+// apps/api/src/domain/deploy/seed-step.mts
+import { type DeployStep, type RunContext, STEP_SPEC_VERSION, type StepPlan, type StepResult } from '@launchwrighthq/deploy';
+import { BaseDriver } from '@launchwrighthq/kernel';
+
+/** The calls of the category table that the step makes. */
+export interface CategoryStore {
+  missing(databaseUrl: string): Promise<string[][]>;
+  insert(databaseUrl: string, batch: string[]): Promise<void>;
+}
+
+export class SeedStep extends BaseDriver implements DeployStep {
+  readonly title = 'Seeding categories';
+
+  constructor(private readonly store: CategoryStore) {
+    super('seed', STEP_SPEC_VERSION, []);
+  }
+
+  requires(): string[] {
+    return ['DATABASE_URL'];
+  }
+
+  async plan(ctx: RunContext): Promise<StepPlan> {
+    const batches = await this.store.missing(ctx.env['DATABASE_URL'] ?? '');
+    if (batches.length === 0) return { state: 'unchanged', summary: 'every category exists' };
+    return { state: 'planned', summary: `${batches.length} batches to seed` };
+  }
+
+  async apply(_plan: StepPlan, ctx: RunContext): Promise<StepResult> {
+    const url = ctx.env['DATABASE_URL'] ?? '';
+    const batches = await this.store.missing(url);
+    for (const [i, batch] of batches.entries()) {
+      await this.store.insert(url, batch);
+      ctx.progress(`Seeded ${i + 1} of ${batches.length} batches`);
+    }
+    return { state: 'changed', summary: `seeded ${batches.length} batches` };
+  }
+}
+```
+
+The run prints `seed         started           Seeding categories`, then one milestone line per
+batch, such as `  > Seeded 1 of 3 batches`. The end line reads
+`seed         changed      2.1s Seeding categories: seeded 3 batches`.
+
+`DeployStepManager.extend('seed', factory)` registers the kind in `register()` of a project
+provider. The environment then names it with `kind = "seed"`, and the four text fields work on it
+too. [Write a Deploy Step](../operations/deploy-steps.md) shows the provider, the rules of a step
+and its contract suite.
+
 ## Tenants {#tenants}
 
 A tenant is a folder `deploy/tenants/<slug>/<env>/`. It is on in an environment only when
@@ -1398,13 +1695,16 @@ gives `{ target, driver, nodes, pools, services, extras }`, with the variable na
 
 `@launchwrighthq/deploy/testing` gives more test parts: `targetContract` and `serverContract`
 for a driver of your own, `FakeSshClient` and `FakeDockerHost` for a compose target,
-`FakeTerraform` and `FixedLoadSignal`. Every driver of the module passes its contract suite, and
+`FakeTerraform` and `FixedLoadSignal`. The `fake` target runs the migration of a release input with
+`migrate`: set `onceExit`, `onceOutput` or `onceTimesOut` on it, and read `onceRuns` and `calls`
+after the apply. Every driver of the module passes its contract suite, and
 the real providers replay recorded HTTP. Only the `live` test of the `contabo` server provider calls
 the real API, with `pnpm lw-test --live contabo`. It reads the servers of the account and changes
 nothing.
 
 A run of an environment takes fakes too. `FakeRegistry` stands in for the registry of the `images`
-and `verify` steps, and `fake` steps replace the steps that reach a host. `memoryRunStore()` gives the
+and `verify` steps, and `fake` steps replace the steps that reach a host. A `fake` step takes
+`progress = [...]`, the milestones that each apply reports. `memoryRunStore()` gives the
 `fake` run store, which keeps the lock, the records and the step logs in memory, and lists each
 live write in `writes` and `logWrites`. `runDeployStepContract`
 and `runTargetContract` check a step kind or a target driver of your own. [Write a Deploy

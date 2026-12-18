@@ -7,9 +7,16 @@ import os
 from pathlib import Path
 
 import pytest
-from launchwright.gpu.agent import AgentSettings, HostAgent
+from launchwright.gpu.agent import (
+    AGENT_ENV,
+    RUN_ENV,
+    AgentSettings,
+    HostAgent,
+    HostProcess,
+    OrphanReaper,
+)
 from launchwright.gpu.broker import CodeReport
-from launchwright.gpu.testing import FakeBrokerClient, FakeSpawner
+from launchwright.gpu.testing import FakeBrokerClient, FakeProcessTable, FakeSpawner
 from launchwright.gpu_image import RunningCode
 from launchwright.testing import FakeClock
 
@@ -216,3 +223,22 @@ async def test_restarts_the_replicas_when_the_running_code_changes(tmp_path: Pat
 def test_defaults_the_update_timeout_to_thirty_minutes() -> None:
     settings = AgentSettings.model_validate({"families": {}, "services": []})
     assert settings.update_timeout_seconds == 1800
+
+
+def test_defaults_the_reap_grace_to_ten_seconds() -> None:
+    settings = AgentSettings.model_validate({"families": {}, "services": []})
+    assert settings.reap_grace_seconds == 10.0
+
+
+async def test_ends_the_replicas_of_an_earlier_run_before_the_first_spawn(tmp_path: Path) -> None:
+    table = FakeProcessTable(rows=[HostProcess(200, 200, {AGENT_ENV: "k", RUN_ENV: "old"})])
+    spawner, clock = FakeSpawner(), FakeClock()
+    reaper = OrphanReaper(table, "k", run="new", clock=clock)
+    client = FakeBrokerClient([SPEECH, IMAGE])
+    agent = HostAgent(client, spawner, settings(tmp_path), clock=clock, reaper=reaper)
+    await agent.start()
+    assert table.signals == [("group", 200, "SIGTERM")]
+    assert spawner.processes == []
+    await agent.tick()
+    marker = {AGENT_ENV: "k", RUN_ENV: "new"}
+    assert [p.spec.env for p in spawner.processes] == [marker, marker, marker]

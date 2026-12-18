@@ -1,5 +1,5 @@
 import { z } from '@launchwrighthq/kernel';
-import { KEEP_RUNS, RUN_FLUSH_MS, RUN_HEARTBEAT_MS, RUN_LOST_MS } from './drivers/run-store/contract.mts';
+import { KEEP_RUNS, RUN_FLUSH_MS, RUN_HEARTBEAT_MS, RUN_LOST_MS, RUN_PROGRESS_MS } from './drivers/run-store/contract.mts';
 import { gitRunStoreConfig } from './drivers/run-store/git.mts';
 import { localRunStoreConfig } from './drivers/run-store/local.mts';
 import { s3RunStoreConfig } from './drivers/run-store/s3.mts';
@@ -13,6 +13,8 @@ const runStoreConfig = z
     default: z.enum(['git', 's3', 'local', 'fake']).default('git'),
     heartbeatMs: z.number().int().positive().default(RUN_HEARTBEAT_MS),
     flushMs: z.number().int().positive().default(RUN_FLUSH_MS),
+    /** The most time between a milestone and the live record write that holds it. */
+    progressMs: z.number().int().positive().default(RUN_PROGRESS_MS),
     lostMs: z.number().int().positive().default(RUN_LOST_MS),
     keepRuns: z.number().int().positive().default(KEEP_RUNS),
     drivers: z

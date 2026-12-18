@@ -23,7 +23,8 @@ async function scriptEnv(env: Readonly<Record<string, readonly ScriptEnvPart[]>>
  * Copies the files of a host-script request to `req.dir` (mode 0644) and runs each script in
  * order with `bash` in that folder, with `sudo -n` when the script asks for it. A script with
  * `creates` runs only when that path is absent on the node, and else gives the line
- * `skip ./<name>, <path> exists`. It returns the output lines. A non-zero exit throws
+ * `skip ./<name>, <path> exists`. It calls `req.onScript` before and after each script that
+ * runs. It returns the output lines. A non-zero exit throws
  * `deploy.step.host-script` and stops the node.
  */
 export async function runNodeScripts(session: SshSession, node: string, req: HostScriptRequest, placeholders: ScriptPlaceholders): Promise<string[]> {
@@ -35,17 +36,19 @@ export async function runNodeScripts(session: SshSession, node: string, req: Hos
   for (const f of req.files) await writeRemote(session, `${req.dir}/${f.name}`, f.content, node, '022');
   const vars = await scriptEnv(req.env, placeholders);
   const out: string[] = [];
-  for (const r of req.runs) {
+  for (const [i, r] of req.runs.entries()) {
     if (r.creates !== undefined && (await pathExists(session, node, r.creates, { sudo: r.sudo }))) {
       out.push(`skip ./${r.name}, ${r.creates} exists`);
       continue;
     }
+    req.onScript?.(i, 'run');
     const argv = [`./${r.name}`, ...r.args].map(shq).join(' ');
     const res = await session.exec(`cd ${shq(req.dir)} && ${r.sudo ? 'sudo -n ' : ''}${vars}bash ${argv}`);
     out.push(...[...res.stdout.split('\n'), ...res.stderr.split('\n')].filter((l) => l.trim() !== ''));
     if (res.code !== 0) {
       throw new LaunchwrightError('deploy.step.host-script', `${node}: ${r.name} exited ${res.code}: ${lastLines(res.stderr)}`, { context: { node, script: r.name, code: res.code } });
     }
+    req.onScript?.(i, 'done');
   }
   return out;
 }

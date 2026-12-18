@@ -1,7 +1,9 @@
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { type FakeClock, fakeClock } from '@launchwrighthq/testing';
 import { describe, expect, it } from 'vitest';
-import { type Environment, FakeStep, type RunInput, type RunRecord, runEnvironment, selectSteps } from '../../../src/index.mts';
+import { type Environment, FakeStep, type RunInput, type RunRecord, runEnvironment, selectSteps, stepLine } from '../../../src/index.mts';
+import { logMilestones } from '../../../src/services/progress.mts';
+import { STEP_LOG_MAX_BYTES } from '../../../src/services/step-log.mts';
 import { memoryRunStore } from '../../../src/testing/index.mts';
 
 const SHA = 'a'.repeat(40);
@@ -138,10 +140,15 @@ describe('runEnvironment', () => {
     expect([...w.steps.values()].map((s) => s.applied)).toEqual([1, 1, 1, 1, 1]);
   });
 
-  it('prints one line per step with its name, state and duration, then nothing else on stdout', async () => {
+  it('prints a start line and an end line per step with the title, state and duration, then nothing else on stdout', async () => {
     const w = world({ images: {}, release: {} });
     await runEnvironment(w.input());
-    expect(w.out).toEqual(['images       planned      0.0s one change', 'release      planned      0.0s one change']);
+    expect(w.out).toEqual([
+      'images       started           images',
+      'images       planned      0.0s images: one change',
+      'release      started           release',
+      'release      planned      0.0s release: one change',
+    ]);
   });
 
   it('gives each step the outputs of the earlier steps', async () => {
@@ -170,7 +177,7 @@ describe('runEnvironment', () => {
     const secret = 'ghp_0123456789abcdef';
     const w = world({ images: { print: [`login with ${secret}`], fail: 'apply', message: `push refused for ${secret}` } }, { GHCR_TOKEN: secret });
     const { record } = await runEnvironment(w.input({ apply: true }));
-    expect(w.out[0]).toBe('  login with ***');
+    expect(w.out[1]).toBe('  login with ***');
     expect(w.err).toEqual(['step images failed: deploy.step.fake: push refused for ***']);
     expect(JSON.stringify([record, await w.store.log.read('production')])).not.toContain(secret);
   });
@@ -371,6 +378,24 @@ class SlowStep extends FakeStep {
   }
 }
 
+/** A fake step that waits, then logs a line, for each pair of its list. */
+class TimedStep extends FakeStep {
+  constructor(
+    private readonly clock: FakeClock,
+    private readonly lines: ReadonlyArray<readonly [number, string]>,
+  ) {
+    super();
+  }
+
+  override async apply(plan: Parameters<FakeStep['apply']>[0], ctx: Parameters<FakeStep['apply']>[1]) {
+    for (const [ms, line] of this.lines) {
+      await this.clock.sleep(ms);
+      ctx.log(line);
+    }
+    return super.apply(plan, ctx);
+  }
+}
+
 const progress = (r: RunRecord): string => `${r.result} ${r.steps.map((s) => `${s.name}:${s.state}`).join(',')}`;
 
 describe('runEnvironment live record', () => {
@@ -414,11 +439,13 @@ describe('runEnvironment live record', () => {
     const run = runEnvironment(w.input({ apply: true, live: { flushMs: 10_000 } }));
     await w.clock.advance(10_001);
     await run;
+    const start = stepLine('a', 'started', null, 'a');
+    const end = stepLine('a', 'changed', 10_001, 'a: one change');
     expect(w.store.logWrites.map((x) => [x.run, x.step, x.text])).toEqual([
-      ['r-20261127-1012-a1b2', 'a', 'one\ntwo\nthree\n'],
-      ['r-20261127-1012-a1b2', 'a', 'one\ntwo\nthree\nfour\nfive\n'],
+      ['r-20261127-1012-a1b2', 'a', `${start}\none\ntwo\nthree\n`],
+      ['r-20261127-1012-a1b2', 'a', `${start}\none\ntwo\nthree\nfour\nfive\n${end}\n`],
     ]);
-    expect(w.out.slice(0, 5)).toEqual(['  one', '  two', '  three', '  four', '  five']);
+    expect(w.out.slice(0, 7)).toEqual([start, '  one', '  two', '  three', '  four', '  five', end]);
   });
 
   it('cuts the middle of a step log past 1 MiB and still prints every line', async () => {
@@ -426,8 +453,12 @@ describe('runEnvironment live record', () => {
     const lines = Array.from({ length: 1100 }, (_, i) => `${String(i).padStart(4, '0')}${'x'.repeat(1019)}`);
     const w = world({ a: { print: lines } });
     await runEnvironment(w.input({ apply: true }));
+    const start = stepLine('a', 'started', null, 'a');
+    const end = stepLine('a', 'changed', 0, 'a: one change');
+    const written = Buffer.byteLength([start, ...lines, end].map((l) => `${l}\n`).join(''));
     const stored = w.store.stepLogs.get('production/r-20261127-1012-a1b2/a')?.split('\n') ?? [];
-    expect([stored[0], stored[511], stored[512], stored[513], stored.at(-2)]).toEqual([lines[0], lines[511], `... ${76 * 1024} bytes cut ...`, lines[588], lines[1099]]);
+    expect([stored[0], stored[1], stored.at(-3), stored.at(-2)]).toEqual([start, lines[0], lines[1099], end]);
+    expect(stored.filter((l) => l.startsWith('... '))).toEqual([`... ${written - STEP_LOG_MAX_BYTES} bytes cut ...`]);
     expect(w.out.filter((l) => l.startsWith('  ')).length).toBe(1100);
   });
 
@@ -437,24 +468,24 @@ describe('runEnvironment live record', () => {
     w.steps.set('a', new SlowStep(w.clock, 0, { before: [`login with ${secret}`], summary: `pushed with ${secret}` }));
     await runEnvironment(w.input({ apply: true }));
     expect(JSON.stringify([w.store.writes, w.store.logWrites, await w.store.log.read('production')])).not.toContain(secret);
-    expect([w.store.logWrites.map((x) => x.text), w.store.writes.at(-1)?.record.steps[0]?.summary]).toEqual([['login with ***\n'], 'pushed with ***']);
+    const lines = [stepLine('a', 'started', null, 'a'), 'login with ***', stepLine('a', 'changed', 0, 'a: pushed with ***')];
+    expect([w.store.logWrites.map((x) => x.text), w.store.writes.at(-1)?.record.steps[0]?.summary]).toEqual([[`${lines.join('\n')}\n`], 'pushed with ***']);
   });
 
   it('prints one line per failed live write and still ends ok with its final record', async () => {
     const w = world({ a: { print: ['one'] }, b: {} });
     w.store.failWrites = 'offline';
     const { code } = await runEnvironment(w.input({ apply: true }));
-    // Seven writes are queued: the start, two per step, the log of step a and the final record. The
-    // record at the end of step a is skipped, because the start of step b queues behind it while the
-    // log write of step a runs.
-    expect(w.err).toEqual(Array.from({ length: 6 }, () => 'deploy: live record not written: run store fake: offline'));
+    // Eight writes are queued and each one fails: the start, two records and one log per step, and
+    // the final record. The record of a step end goes before its log, so no record write gives way.
+    expect(w.err).toEqual(Array.from({ length: 8 }, () => 'deploy: live record not written: run store fake: offline'));
     expect([code, (await w.store.log.read('production')).map(progress), w.store.lock.holders.size]).toEqual([0, ['ok a:changed,b:changed'], 0]);
   });
 
   it('stops the timers and appends a failed record when the run stops on an error', async () => {
     const w = world({ a: {}, b: {} });
     const out = (line: string): void => {
-      if (line.startsWith('a ')) throw new LaunchwrightError('test.screen', 'the screen closed');
+      if (line === stepLine('a', 'changed', 0, 'a: one change')) throw new LaunchwrightError('test.screen', 'the screen closed');
     };
     await expect(runEnvironment(w.input({ apply: true, out }))).rejects.toMatchObject({ code: 'test.screen' });
     const writes = w.store.writes.length;
@@ -495,5 +526,178 @@ describe('runEnvironment live record', () => {
     const older = await runEnvironment(w.input({ rollback: { to: 'r-old' }, runId: 'r-20261127-1014-olds' }));
     expect([back.record.rollback, older.record.rollback]).toEqual(['r-20261127-1012-new0', 'r-old']);
     expect(w.steps.get('release')?.contexts.map((c) => c.rollback?.releases)).toEqual([undefined, { web: 'rel-2' }, { web: 'rel-1' }]);
+  });
+});
+
+/** A fake step kind with a title of its own. */
+class TitledStep extends FakeStep {
+  readonly title = 'Seeding tags';
+}
+
+/** The record writes of a run as `<state of step a> <its milestone>` per write. */
+const milestoneWrites = (w: World): string[] => w.store.writes.map((x) => `${x.record.steps[0]?.state} ${x.record.steps[0]?.progress?.text ?? '-'}`);
+
+describe('runEnvironment step lines', () => {
+  it('prints the start, done and failed texts of the entry, and the error after the failed text', async () => {
+    const w = world({ seed: {}, broken: { fail: 'apply', message: 'no database' }, after: {} });
+    w.environment.steps = [
+      { kind: 'fake', name: 'seed', settings: {}, messages: { start: 'Starting seeding..', done: 'Seeded categories successfully' } },
+      { kind: 'fake', name: 'broken', settings: {}, messages: { failed: 'Seeding failed' } },
+      { kind: 'fake', name: 'after', settings: {} },
+    ];
+    await runEnvironment(w.input({ apply: true }));
+    expect(w.out).toEqual([
+      stepLine('seed', 'started', null, 'Starting seeding..'),
+      stepLine('seed', 'changed', 0, 'Seeded categories successfully'),
+      stepLine('broken', 'started', null, 'broken'),
+      stepLine('broken', 'failed', 0, 'Seeding failed: deploy.step.fake: no database'),
+      stepLine('after', 'skipped', null),
+    ]);
+  });
+
+  it('ends an unchanged step with its title and summary and leaves out its done text', async () => {
+    const w = world({ seed: { unchanged: true } });
+    w.environment.steps = [{ kind: 'fake', name: 'seed', settings: {}, messages: { title: 'Seeding tags', done: 'Seeded categories successfully' } }];
+    await runEnvironment(w.input({ apply: true }));
+    expect(w.out).toEqual([stepLine('seed', 'started', null, 'Seeding tags'), stepLine('seed', 'unchanged', 0, 'Seeding tags: nothing to do')]);
+  });
+
+  it('ends a failed step without a failed text with the title and failed', async () => {
+    const w = world({ seed: { fail: 'plan', message: 'no database' } });
+    await runEnvironment(w.input());
+    expect(w.out.at(-1)).toBe(stepLine('seed', 'failed', 0, 'seed failed: deploy.step.fake: no database'));
+  });
+
+  it('takes the title of the step kind, and the title of the entry over it', async () => {
+    const w = world({ kind: {}, entry: {} });
+    w.steps.set('kind', new TitledStep());
+    w.steps.set('entry', new TitledStep());
+    w.environment.steps = [
+      { kind: 'fake', name: 'kind', settings: {} },
+      { kind: 'fake', name: 'entry', settings: {}, messages: { title: 'Seeding categories' } },
+    ];
+    const { record } = await runEnvironment(w.input({ apply: true }));
+    expect([w.out[0], w.out[2], record.steps.map((s) => s.title)]).toEqual([
+      stepLine('kind', 'started', null, 'Seeding tags'),
+      stepLine('entry', 'started', null, 'Seeding categories'),
+      ['Seeding tags', 'Seeding categories'],
+    ]);
+  });
+
+  it('puts the title of each step in the queued, running and final record', async () => {
+    const w = world({ a: {}, b: {} });
+    w.steps.set('a', new TitledStep());
+    await runEnvironment(w.input({ apply: true }));
+    expect(w.store.writes.slice(0, 2).map((x) => x.record.steps.map((s) => `${s.state} ${s.title}`))).toEqual([
+      ['queued Seeding tags', 'queued b'],
+      ['running Seeding tags', 'queued b'],
+    ]);
+    expect((await w.store.log.read('production'))[0]?.steps.map((s) => s.title)).toEqual(['Seeding tags', 'b']);
+  });
+
+  it('masks an operator value in each text of the entry', async () => {
+    const secret = 'ghp_0123456789abcdef';
+    const w = world({ seed: {} }, { GHCR_TOKEN: secret });
+    w.environment.steps = [{ kind: 'fake', name: 'seed', settings: {}, messages: { title: `Seeding ${secret}`, start: `Starting ${secret}`, done: `Done ${secret}` } }];
+    const { record } = await runEnvironment(w.input({ apply: true }));
+    expect([w.out, record.steps[0]?.title]).toEqual([[stepLine('seed', 'started', null, 'Starting ***'), stepLine('seed', 'changed', 0, 'Done ***')], 'Seeding ***']);
+  });
+
+  it('folds each step in a GitHub Actions job and prints its end line after the group', async () => {
+    const w = world({ a: { print: ['one'] }, b: { fail: 'plan' }, c: {} });
+    await runEnvironment(w.input({ keys: { values: { GITHUB_ACTIONS: 'true' }, operatorKeys: [] } }));
+    expect(w.out).toEqual([
+      '::group::a: a',
+      stepLine('a', 'started', null, 'a'),
+      '  one',
+      '::endgroup::',
+      stepLine('a', 'planned', 0, 'a: one change'),
+      '::group::b: b',
+      stepLine('b', 'started', null, 'b'),
+      '::endgroup::',
+      stepLine('b', 'failed', 0, 'b failed: deploy.step.fake: the fake step failed'),
+      stepLine('c', 'skipped', null),
+    ]);
+  });
+});
+
+describe('runEnvironment milestones', () => {
+  it('prints each milestone, keeps it in the step log and puts the last one in the record', async () => {
+    const w = world({ a: { progress: ['Seeded 40 of 120', 'Seeded 80 of 120', 'Seeded 120 of 120'] } });
+    const { record } = await runEnvironment(w.input({ apply: true }));
+    const milestones = ['  > Seeded 40 of 120', '  > Seeded 80 of 120', '  > Seeded 120 of 120'];
+    expect(w.out.slice(1, 4)).toEqual(milestones);
+    expect(w.store.stepLogs.get('production/r-20261127-1012-a1b2/a')?.split('\n').slice(1, 4)).toEqual(milestones);
+    expect(record.steps[0]?.progress).toEqual({ text: 'Seeded 120 of 120', at: '2026-11-27T10:12:00.000Z' });
+  });
+
+  it('gives one milestone per line of a text and none for a blank text', async () => {
+    const w = world({ a: { progress: ['first\nsecond', '', '  '] } });
+    await runEnvironment(w.input({ apply: true }));
+    expect(w.out.slice(1, -1)).toEqual(['  > first', '  > second']);
+  });
+
+  it('turns a lw-progress line of step output into a milestone and does not print the line', async () => {
+    const w = world({ a: { print: ['building', 'lw-progress Seeded 40 of 120 categories'] } });
+    const { record } = await runEnvironment(w.input());
+    expect([w.out.slice(1, -1), record.steps[0]?.progress?.text]).toEqual([['  building', '  > Seeded 40 of 120 categories'], 'Seeded 40 of 120 categories']);
+  });
+
+  it('stores an output line that looks like a milestone with one more space in the step log', async () => {
+    const w = world({ a: { print: ['  > pkg@1.0.0 seed'] } });
+    await runEnvironment(w.input({ apply: true }));
+    const log = w.store.stepLogs.get('production/r-20261127-1012-a1b2/a') ?? '';
+    expect([w.out[1], log.split('\n')[1], logMilestones(log)]).toEqual(['    > pkg@1.0.0 seed', '   > pkg@1.0.0 seed', []]);
+  });
+
+  it('keeps the done text of the entry in the record of a changed step', async () => {
+    const w = world({ seed: {} });
+    w.environment.steps = [{ kind: 'fake', name: 'seed', settings: {}, messages: { done: 'Seeded categories successfully' } }];
+    const { record } = await runEnvironment(w.input({ apply: true }));
+    expect(record.steps[0]?.done).toBe('Seeded categories successfully');
+  });
+
+  it('masks a milestone and keeps 200 characters of it in the record and the whole line in the step log', async () => {
+    const secret = 'ghp_0123456789abcdef';
+    const w = world({ a: { progress: [`${secret} ${'x'.repeat(279)}`] } }, { GHCR_TOKEN: secret });
+    const { record } = await runEnvironment(w.input({ apply: true }));
+    const masked = `*** ${'x'.repeat(279)}`;
+    expect([w.out[1], record.steps[0]?.progress?.text]).toEqual([`  > ${masked}`, masked.slice(0, 200)]);
+    expect(w.store.stepLogs.get('production/r-20261127-1012-a1b2/a')?.split('\n')[1]).toBe(`  > ${masked}`);
+    expect(JSON.stringify([w.out, w.store.writes, w.store.logWrites])).not.toContain(secret);
+  });
+
+  it('writes a milestone progressMs after the last record write and makes one write for a burst', async () => {
+    const w = world({ a: {} });
+    w.steps.set('a', new SlowStep(w.clock, 10_001, { before: ['lw-progress Seeded 40 of 120', 'lw-progress Seeded 80 of 120'] }));
+    const run = runEnvironment(w.input({ apply: true, live: { flushMs: 10_000, progressMs: 2_000 } }));
+    await w.clock.advance(1_999);
+    const early = milestoneWrites(w);
+    await w.clock.advance(8_002);
+    await run;
+    expect([early, milestoneWrites(w)]).toEqual([
+      ['queued -', 'running -'],
+      ['queued -', 'running -', 'running Seeded 80 of 120', 'changed Seeded 80 of 120', 'changed Seeded 80 of 120'],
+    ]);
+  });
+
+  it('writes a milestone at once when no record write ran in the last progressMs', async () => {
+    const w = world({ a: {} });
+    w.steps.set('a', new TimedStep(w.clock, [[5_000, 'lw-progress Seeded 40 of 120'], [5_000, 'done']]));
+    const run = runEnvironment(w.input({ apply: true, live: { flushMs: 60_000, progressMs: 2_000 } }));
+    await w.clock.advance(5_000);
+    const atLine = milestoneWrites(w);
+    await w.clock.advance(5_000);
+    await run;
+    expect(atLine).toEqual(['queued -', 'running -', 'running Seeded 40 of 120']);
+  });
+
+  it('writes no record on a flush without a new milestone', async () => {
+    const w = world({ a: {} });
+    w.steps.set('a', new SlowStep(w.clock, 20_001, { before: ['one'] }));
+    const run = runEnvironment(w.input({ apply: true, live: { flushMs: 10_000 } }));
+    await w.clock.advance(20_001);
+    await run;
+    expect(milestoneWrites(w)).toEqual(['queued -', 'running -', 'changed -', 'changed -']);
   });
 });

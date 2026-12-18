@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.36.0 (2026-12-17)
+
+### Fixes
+- retry the Linux local access unit until the tailnet address exists (519a574)
+
 ## 0.35.0 (2026-12-16)
 
 ### Fixes

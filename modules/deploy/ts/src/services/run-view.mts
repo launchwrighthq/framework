@@ -1,7 +1,8 @@
 // What `lw deploy runs` reads from a run store, and the lines it prints.
 import type { RunStore } from '../drivers/run-store/contract.mts';
-import { stepLine } from './run-engine.mts';
-import { currentStep, type RunRecord, runVerdict, type RunVerdict } from './run-record.mts';
+import { logMilestones, MILESTONE_PREFIX } from './progress.mts';
+import { currentStep, progressOf, type RunRecord, runVerdict, type RunVerdict, type StepRecord } from './run-record.mts';
+import { stepLine } from './step-lines.mts';
 
 /** A record with the verdict of a reader at one time, as `lw deploy runs --json` prints it. */
 export type ViewedRun = RunRecord & { verdict: RunVerdict };
@@ -27,10 +28,17 @@ export async function storeRun(store: RunStore, environment: string, run: string
   return (await store.runs(environment, recent)).find((r) => r.run === run) ?? (await store.log.read(environment)).find((r) => r.run === run);
 }
 
+/** A step of a run line with its latest milestone: `<step>: <milestone>`, else the step name. */
+function withMilestone(step: StepRecord | undefined): string {
+  if (step === undefined) return '-';
+  const latest = progressOf(step)?.text;
+  return latest === undefined ? step.name : `${step.name}: ${latest}`;
+}
+
 /** The step a run line names: where a running or lost run is, the failed step of a failed run. */
 function stepOf(run: ViewedRun): string {
-  if (run.verdict === 'running' || run.verdict === 'lost') return currentStep(run)?.name ?? '-';
-  if (run.verdict === 'failed') return run.steps.find((s) => s.state === 'failed')?.name ?? '-';
+  if (run.verdict === 'running' || run.verdict === 'lost') return withMilestone(currentStep(run));
+  if (run.verdict === 'failed') return withMilestone(run.steps.find((s) => s.state === 'failed'));
   return '-';
 }
 
@@ -76,7 +84,46 @@ export function runLine(run: ViewedRun, now: Date): string {
   ].join(' ');
 }
 
-/** One line per step of a run, as `lw deploy run` prints them. A queued step has no duration. */
-export function runStepLines(run: RunRecord): string[] {
-  return run.steps.map((s) => stepLine(s.name, s.state, s.state === 'queued' ? null : s.ms, s.summary ?? s.error));
+/** The milestones of each step of a run, read from its step logs. A step without a log has none. */
+export async function runMilestones(store: RunStore, run: RunRecord): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  for (const s of run.steps) {
+    const log = await store.stepLog(run.environment, run.run, s.name);
+    out.set(s.name, log === null ? [] : logMilestones(log));
+  }
+  return out;
+}
+
+/**
+ * The text of the step line of one step in the view of a run. A running step gives its latest
+ * milestone, a failed step the error after its latest milestone, an ended step its `done` text,
+ * else its title and summary. A record of an older run has no title and no milestone, and reads
+ * as before.
+ */
+function viewText(s: StepRecord): string | undefined {
+  const latest = progressOf(s)?.text;
+  if (s.state === 'running') return latest ?? s.title;
+  if (s.state === 'failed') {
+    const error = s.error ?? s.summary;
+    return latest === undefined ? error : `after "${latest}"${error === undefined ? '' : `: ${error}`}`;
+  }
+  if (s.state === 'queued' || s.state === 'skipped') return undefined;
+  if (s.state === 'changed' && s.done !== undefined) return s.done;
+  return s.title !== undefined && s.summary ? `${s.title}: ${s.summary}` : (s.summary ?? s.title);
+}
+
+/**
+ * One line per step of a run. A queued or running step has no duration. With `milestones`, each
+ * milestone of a step follows its line as `  > <text>`.
+ */
+export function runStepLines(run: RunRecord, milestones?: ReadonlyMap<string, readonly string[]>): string[] {
+  return run.steps.flatMap((s) => [
+    stepLine(s.name, s.state, s.state === 'queued' || s.state === 'running' ? null : s.ms, viewText(s)),
+    ...(milestones?.get(s.name) ?? []).map((text) => `${MILESTONE_PREFIX}${text}`),
+  ]);
+}
+
+/** The records with `milestones: [{ text }]` in each step entry, as `--json --milestones` prints them. */
+export function withMilestones<R extends RunRecord>(runs: readonly R[], milestones: ReadonlyMap<string, readonly string[]>): R[] {
+  return runs.map((r) => ({ ...r, steps: r.steps.map((s) => ({ ...s, milestones: (milestones.get(s.name) ?? []).map((text) => ({ text })) })) }));
 }

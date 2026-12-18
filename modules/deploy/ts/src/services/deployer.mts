@@ -3,7 +3,7 @@ import { appModuleKeys, appOperatorKeys, ENV_REGISTRY, type EnvRegistry, findMod
 import { CLOCK, type Clock, CONFIG, type Container, DEV_RELEASE, LaunchwrightError, RELEASE_ID, type Stamp, systemClock } from '@launchwrighthq/kernel';
 import { FileSecretsDriver, SECRETS, type SecretsDriver } from '@launchwrighthq/secrets';
 import type { EarlierStep, TargetScope } from '../drivers/step/contract.mts';
-import { type AppRelease, type ApplyHooks, type ApplyResult, type DeployTarget, type NodePrepareResult, type NodeStatus, type Plan, type Release, runsStack } from '../drivers/target/contract.mts';
+import { type AppRelease, type ApplyHooks, type ApplyResult, type DeployTarget, type NodePrepareResult, type NodeStatus, type Plan, type Release, type ReleaseMigrate, runsStack, type TargetCapability } from '../drivers/target/contract.mts';
 import type { DeployConfig } from '../config.mts';
 import { type AppSlice, appSlice, noAppReads, reachesApp, targetKeyApps } from './app-env.mts';
 import { type ImageRef, releaseImages } from './app-release.mts';
@@ -43,6 +43,8 @@ export interface ReleaseInput {
   build?: Build;
   /** The services that the release starts. Absent: every service. */
   services?: readonly string[];
+  /** The command that the release runs once in a one-off container before the first node starts it. */
+  migrate?: ReleaseMigrate;
 }
 
 /**
@@ -187,8 +189,19 @@ export class DeployService {
     const picked = pickTarget(file, name);
     const entry = file.targets[picked]!;
     if (STACK_DRIVERS.has(entry.driver)) return true;
-    const target = entry.nodesFrom ? await this.built(file, picked, entry, []) : await this.target(picked, scope);
-    return runsStack(target.driver);
+    return runsStack(await this.driverOf(file, picked, entry, scope));
+  }
+
+  /** True when the driver of target `name` has `capability`. A target with `nodesFrom` needs no output for the answer. */
+  async supports(name: string, capability: TargetCapability, scope: TargetScope = {}): Promise<boolean> {
+    const file = await this.file();
+    const picked = pickTarget(file, name);
+    return (await this.driverOf(file, picked, file.targets[picked]!, scope)).supports(capability);
+  }
+
+  /** The driver of a target, for a question about the driver: a target with `nodesFrom` gets one over no node. */
+  private async driverOf(file: TargetsFile, picked: string, entry: TargetEntry, scope: TargetScope): Promise<DeployTarget> {
+    return (entry.nodesFrom ? await this.built(file, picked, entry, []) : await this.target(picked, scope)).driver;
   }
 
   /**
@@ -424,7 +437,7 @@ export class DeployService {
     const primary = await part(primaryApp, { image: images.image, digest: images.digest });
     const top: AppRelease = { ...primary };
     delete top.processEnv;
-    const release: Release = { id: images.id, ...top, image: images.image, digest: images.digest, ...build, ...(await this.extraEnv(target)), ...(input.services ? { services: [...input.services] } : {}) };
+    const release: Release = { id: images.id, ...top, image: images.image, digest: images.digest, ...build, ...(await this.extraEnv(target)), ...(input.services ? { services: [...input.services] } : {}), ...(input.migrate ? { migrate: { ...input.migrate, command: [...input.migrate.command] } } : {}) };
     if (!images.apps) return release;
     const apps: Record<string, AppRelease> = {};
     const extraImages = new Set(target.entry.images ?? []);

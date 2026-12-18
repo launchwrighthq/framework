@@ -1,6 +1,7 @@
 import { BaseDriver, LaunchwrightError, NO_VERSION, type Stamp, z } from '@launchwrighthq/kernel';
 import { checkPlanTarget, type NodeOps, rollout } from '../../services/rollout.mts';
-import { type ApplyHooks, type ApplyResult, checkRelease, type DeployTarget, type NodeStatus, type Plan, type Release, TARGET_SPEC_VERSION } from './contract.mts';
+import { type ApplyHooks, type ApplyResult, checkRelease, type DeployTarget, type NodeStatus, type OnceRequest, type OnceResult, type Plan, type Release, TARGET_SPEC_VERSION } from './contract.mts';
+import { ONCE_TAIL_LINES, onceTimeoutError } from '../../services/compose-once.mts';
 import { sameDigest } from '../../services/digest.mts';
 import { releaseEnvDigest } from '../../services/env-digest.mts';
 
@@ -25,6 +26,15 @@ interface FakeNode {
   pulled: Map<string, string>;
 }
 
+/** One one-off run that the fake target got. */
+export interface FakeOnceRun {
+  node: string;
+  release: string;
+  service: string;
+  command: readonly string[];
+  name: string;
+}
+
 /** The build time that a fake node reports when the release names none. */
 const FAKE_BUILT_AT = '2026-01-01T00:00:00.000Z';
 
@@ -37,7 +47,9 @@ function stampOf(release: Release): Stamp {
  * A target that keeps its nodes in memory and runs the real rollout engine. Tests steer it:
  * `pullAs` makes every node pull another digest than the build (a moved tag or a bad mirror),
  * `unhealthy` names nodes that fail the health gate after a switch, and `reportAs` sets the release
- * id that the app of a node answers on `GET /version` (null: no answer).
+ * id that the app of a node answers on `GET /version` (null: no answer). A one-off run gives
+ * `onceOutput` and exits `onceExit`, or with `onceTimesOut` removes its container and throws the
+ * timeout error.
  */
 export class FakeTarget extends BaseDriver implements DeployTarget {
   readonly target: string;
@@ -50,9 +62,21 @@ export class FakeTarget extends BaseDriver implements DeployTarget {
   readonly reportAs = new Map<string, string | null>();
   /** Every switch, in order: `node:release`. */
   readonly switches: string[] = [];
+  /** Every node call of a rollout, in order: `prepare:<node>`, `digest:<node>`, `once:<node>`, `switch:<node>`. */
+  readonly calls: string[] = [];
+  /** Every one-off run, in order. */
+  readonly onceRuns: FakeOnceRun[] = [];
+  /** The container names that a timed-out one-off run removed. */
+  readonly onceRemoved: string[] = [];
+  /** The exit code of each one-off run. */
+  onceExit = 0;
+  /** The output lines of each one-off run. */
+  onceOutput: string[] = [];
+  /** When true, each one-off run passes its timeout. */
+  onceTimesOut = false;
 
   constructor(cfg: Record<string, unknown> = {}) {
-    super('fake', TARGET_SPEC_VERSION, ['rolling', 'digest', 'rollback', 'env']);
+    super('fake', TARGET_SPEC_VERSION, ['rolling', 'digest', 'rollback', 'env', 'once']);
     const parsed = fakeTargetConfig.parse(cfg);
     this.target = parsed.target;
     for (const n of parsed.nodes) this.nodes.set(n, { release: null, digest: null, envDigest: null, stamp: null, previous: null, pulled: new Map() });
@@ -73,9 +97,17 @@ export class FakeTarget extends BaseDriver implements DeployTarget {
 
   private ops(): NodeOps {
     return {
-      prepare: async (name, release) => void this.node(name).pulled.set(release.id, this.pullAs ?? release.digest),
-      pulledDigest: async (name, release) => this.node(name).pulled.get(release.id) ?? null,
+      prepare: async (name, release) => {
+        this.calls.push(`prepare:${name}`);
+        this.node(name).pulled.set(release.id, this.pullAs ?? release.digest);
+      },
+      pulledDigest: async (name, release) => {
+        this.calls.push(`digest:${name}`);
+        return this.node(name).pulled.get(release.id) ?? null;
+      },
+      runOnce: (name, release, request) => this.runOnce(name, release, request),
       switchTo: async (name, release) => {
+        this.calls.push(`switch:${name}`);
         const n = this.node(name);
         if (n.release && n.digest) n.previous = { release: n.release, digest: n.digest, envDigest: n.envDigest, stamp: n.stamp };
         n.release = release.id;
@@ -96,6 +128,19 @@ export class FakeTarget extends BaseDriver implements DeployTarget {
         return n.release;
       },
     };
+  }
+
+  /** Records a one-off run, logs `onceOutput` and gives `onceExit`. With `onceTimesOut`, removes the container and throws. */
+  async runOnce(name: string, release: Release, request: OnceRequest): Promise<OnceResult> {
+    this.node(name);
+    this.calls.push(`once:${name}`);
+    this.onceRuns.push({ node: name, release: release.id, service: request.service, command: [...request.command], name: request.name });
+    if (this.onceTimesOut) {
+      this.onceRemoved.push(request.name);
+      throw onceTimeoutError(name, request);
+    }
+    for (const line of this.onceOutput) request.log(line);
+    return { exit: this.onceExit, tail: this.onceOutput.slice(-ONCE_TAIL_LINES) };
   }
 
   async plan(release: Release): Promise<Plan> {

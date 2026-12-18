@@ -1,5 +1,5 @@
 import { LaunchwrightError, messageOf, systemClock } from '@launchwrighthq/kernel';
-import { type ApplyHooks, type ApplyResult, missingKeys, type NodeResult, type Plan, type Release, type RolloutEvent } from '../drivers/target/contract.mts';
+import { type ApplyHooks, type ApplyResult, type MigrateRun, missingKeys, type NodeResult, type OnceRequest, type OnceResult, type Plan, type Release, type RolloutEvent } from '../drivers/target/contract.mts';
 import { sameDigest } from './digest.mts';
 
 /**
@@ -38,6 +38,8 @@ export interface NodeOps {
   digestGate?(release: Release): DigestGate;
   /** Removes the unused images of a node after the rollout. */
   prune?(node: string): Promise<void>;
+  /** Runs a command once in a one-off container of a service of `release`, on `node`. A target with the `once` capability has it. */
+  runOnce?(node: string, release: Release, request: OnceRequest): Promise<OnceResult>;
 }
 
 /** The first app of a release whose digest in `found` differs from its build digest, or null. */
@@ -61,6 +63,8 @@ export interface GateOptions {
   attempts: number;
   intervalMs: number;
   sleep?: (ms: number) => Promise<void>;
+  /** The clock of the migration run time, in milliseconds. Absent: the system clock. */
+  now?: () => number;
 }
 
 /** Why a rollout stopped. */
@@ -76,6 +80,8 @@ interface Run {
   gate: GateOptions;
   digests: DigestGate;
   results: Map<string, NodeResult>;
+  /** The migration that ran to an exit code. */
+  migrated?: MigrateRun;
   emit(e: RolloutEvent): void;
   fail(node: string, detail: string): void;
 }
@@ -88,12 +94,15 @@ interface Run {
  * 1. Prepare: every node to update writes the release and pulls its images. Nothing stops.
  * 2. Digest: every node's pulled digest must equal the built digest, for the image of each app
  *    too. One that differs stops the rollout here, before the first node changes.
- * 3. Roll: node by node, switch, then the health gate, then the running digest. The first node that
+ * 3. Migrate: with `release.migrate`, one node runs the command once in a one-off container
+ *    (`ops.runOnce`). A failed run stops the rollout here, before the first node changes.
+ * 4. Roll: node by node, switch, then the health gate, then the running digest. The first node that
  *    fails goes back to its earlier release, and the rollout stops. The nodes after it are not
  *    touched and run the release they ran before.
- * 4. Prune: after the last node, each updated node removes its unused images, when its ops can.
+ * 5. Prune: after the last node, each updated node removes its unused images, when its ops can.
  *
- * `ops.digestGate` narrows the digest checks of steps 2 and 3. A stopped rollout returns
+ * A migration that cannot run stops the rollout before step 0. No node to update runs no migration.
+ * `ops.digestGate` narrows the digest checks of steps 2 and 4. A stopped rollout returns
  * `status: 'stopped'` with a code and a reason. It does not throw.
  */
 export async function rollout(plan: Plan, ops: NodeOps, gate: GateOptions, hooks: ApplyHooks = {}): Promise<ApplyResult> {
@@ -113,9 +122,11 @@ export async function rollout(plan: Plan, ops: NodeOps, gate: GateOptions, hooks
     status,
     nodes: plan.nodes.map((n) => results.get(n.node) as NodeResult),
     ...(stop ?? {}),
+    ...(run.migrated ? { migrate: run.migrated } : {}),
   });
   const todo = plan.nodes.filter((n) => n.action === 'update').map((n) => n.node);
-  const stop = (await checkKeys(run, todo)) ?? (await prepareNodes(run, todo)) ?? (await checkPulled(run, todo));
+  const staged = stagedNodes(plan.release, todo);
+  const stop = checkMigrate(run, todo) ?? (await checkKeys(run, staged)) ?? (await prepareNodes(run, staged)) ?? (await checkPulled(run, staged)) ?? (await migrateOnce(run, todo));
   if (stop) return done('stopped', stop);
   for (const node of todo) {
     const problem = await rollNode(run, node);
@@ -191,7 +202,59 @@ async function checkPulled(run: Run, todo: readonly string[]): Promise<Stop | nu
   return null;
 }
 
-/** Step 3 for one node: switch, health gate, running digest, and a revert when one of them fails. */
+/** The node of the migration: `migrate.node`, else the first node to update. */
+function migrateNode(release: Release, todo: readonly string[]): string | undefined {
+  return release.migrate?.node ?? todo[0];
+}
+
+/**
+ * The nodes that get the key check, the release files and the pull: the nodes to update, and the
+ * node of the migration when the plan keeps it. Its one-off container needs the files of the new
+ * release, and the rollout never switches it.
+ */
+function stagedNodes(release: Release, todo: readonly string[]): readonly string[] {
+  const node = release.migrate === undefined || todo.length === 0 ? undefined : migrateNode(release, todo);
+  return node === undefined || todo.includes(node) ? todo : [...todo, node];
+}
+
+/** Before step 0: the migration names a node of the plan, and the ops can run a one-off container. */
+function checkMigrate(run: Run, todo: readonly string[]): Stop | null {
+  const { release, target } = run.plan;
+  const node = migrateNode(release, todo);
+  if (release.migrate === undefined || todo.length === 0 || node === undefined) return null;
+  const nodes = run.plan.nodes.map((n) => n.node);
+  if (!nodes.includes(node)) return { code: 'deploy.step.config', reason: `the migration names node ${node}, which target ${target} lacks (nodes: ${nodes.join(', ')}); no node changed` };
+  if (run.ops.runOnce === undefined) return { code: 'deploy.step.config', reason: `target ${target} cannot run a one-off container, so it cannot run the migration; no node changed` };
+  return null;
+}
+
+/** Step 3: the migration runs once on its node. Null when it exits 0, or when the release has none. */
+async function migrateOnce(run: Run, todo: readonly string[]): Promise<Stop | null> {
+  const { release } = run.plan;
+  const migrate = release.migrate;
+  const node = migrateNode(release, todo);
+  if (migrate === undefined || todo.length === 0 || node === undefined || run.ops.runOnce === undefined) return null;
+  const now = run.gate.now ?? (() => systemClock.now());
+  const started = now();
+  const log = (line: string): void => run.emit({ node, step: 'migrate', ok: true, detail: line });
+  const request: OnceRequest = { service: migrate.service, command: migrate.command, name: `lw-migrate-${release.id}`, timeoutMs: migrate.timeoutMs, log };
+  let result: OnceResult;
+  try {
+    result = await run.ops.runOnce(node, release, request);
+  } catch (err) {
+    run.emit({ node, step: 'migrate', ok: false, detail: messageOf(err) });
+    run.fail(node, `migration failed: ${messageOf(err)}`);
+    return { code: err instanceof LaunchwrightError ? err.code : 'deploy.release.migrate', reason: `${node}: the migration in service ${migrate.service} failed, no node changed: ${messageOf(err)}` };
+  }
+  const ms = now() - started;
+  run.migrated = { node, service: migrate.service, exit: result.exit, ms };
+  run.emit({ node, step: 'migrate', ok: result.exit === 0, detail: `${migrate.service} exited ${result.exit} after ${ms} ms` });
+  if (result.exit === 0) return null;
+  run.fail(node, `migration exited ${result.exit}`);
+  return { code: 'deploy.release.migrate', reason: `${node}: the migration in service ${migrate.service} exited ${result.exit}, no node changed. Last lines:\n${result.tail.join('\n')}` };
+}
+
+/** Step 4 for one node: switch, health gate, running digest, and a revert when one of them fails. */
 async function rollNode(run: Run, node: string): Promise<Stop | null> {
   const problem = await switchAndGate(run, node);
   if (!problem) return null;
@@ -244,7 +307,7 @@ async function healthGate(run: Run, node: string): Promise<Stop | null> {
   return { code: 'deploy.rollout.unhealthy', reason: `${node} did not pass the health gate after ${run.gate.attempts} probes${lastError ? ` (last error: ${lastError})` : ''}` };
 }
 
-/** Step 4: each updated node removes its unused images. A failed prune stays in the node detail; the release stands. */
+/** Step 5: each updated node removes its unused images. A failed prune stays in the node detail; the release stands. */
 async function pruneNodes(run: Run, todo: readonly string[]): Promise<void> {
   if (run.ops.prune === undefined) return;
   for (const node of todo) {

@@ -8,9 +8,10 @@ export const RUN_STORE_SPEC_VERSION = '1';
 export const RUN_STORE_CAPABILITIES = ['shared'] as const;
 export type RunStoreCapability = (typeof RUN_STORE_CAPABILITIES)[number];
 
-/** Defaults of the config keys `deploy.runStore.heartbeatMs`, `flushMs`, `lostMs` and `keepRuns`. */
+/** Defaults of the config keys `deploy.runStore.heartbeatMs`, `flushMs`, `progressMs`, `lostMs` and `keepRuns`. */
 export const RUN_HEARTBEAT_MS = 30_000;
 export const RUN_FLUSH_MS = 10_000;
+export const RUN_PROGRESS_MS = 2_000;
 export const RUN_LOST_MS = 120_000;
 export const KEEP_RUNS = 20;
 

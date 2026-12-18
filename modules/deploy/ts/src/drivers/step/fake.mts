@@ -12,6 +12,8 @@ export const fakeStepConfig = z.strictObject({
   unchanged: z.boolean().default(false),
   /** Each plan prints these lines through the run logger. */
   print: z.array(z.string()).default([]),
+  /** Each apply reports these milestones through the run, in order. */
+  progress: z.array(z.string()).default([]),
   /** Outputs of the apply. */
   outputs: z.record(z.string(), z.unknown()).default({}),
   /** The release id per target that the apply reports. */
@@ -50,8 +52,9 @@ export class FakeStep extends BaseDriver implements DeployStep {
     return unchanged ? { state: 'unchanged', summary: 'nothing to do' } : { state: 'planned', summary: 'one change' };
   }
 
-  async apply(_plan: StepPlan, _ctx: RunContext): Promise<StepResult> {
+  async apply(_plan: StepPlan, ctx: RunContext): Promise<StepResult> {
     this.calls.push('apply');
+    for (const text of this.cfg.progress) ctx.progress(text);
     if (this.cfg.fail === 'apply') throw new LaunchwrightError('deploy.step.fake', this.cfg.message);
     this.applied++;
     return { state: 'changed', outputs: { ...this.cfg.outputs }, ...(Object.keys(this.cfg.releases).length > 0 ? { releases: { ...this.cfg.releases } } : {}) };

@@ -104,6 +104,16 @@ describe('ComputeStep', () => {
     expect(JSON.stringify([ctx.lines, plan.record, plan.summary])).not.toContain('198.51.100.1=gw1');
   });
 
+  it('reports each written file as a milestone and nothing in the plan', async () => {
+    const w = await world();
+    const ctx = w.ctx();
+    const step = w.step();
+    const plan = await step.plan(ctx);
+    const planned = [...ctx.milestones];
+    await step.apply(plan, ctx);
+    expect([step.title, planned, ctx.milestones]).toEqual(['Writing computed files', [], [`main/host-0: wrote ${FILE}`]]);
+  });
+
   it('keeps the outputs and the env key names in the record of the apply, never a value', async () => {
     const w = await world();
     const ctx = w.ctx();

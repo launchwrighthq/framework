@@ -10,7 +10,7 @@ import { adoptBaseline, type ScratchDb } from '../services/baseline.mts';
 import { createDb, type Db } from '../services/client.mts';
 import { checkMigrationName, createMigration, pendingDiff, writeDiff } from '../services/diff.mts';
 import { type ImportRunner, parseImported, readGroups, uvImporterWith } from '../services/importer.mts';
-import { adoptedLine, migrate, type MigrateResult, migrationsTable, pendingMigrations, resetSchema, unknownMigrations } from '../services/migrate.mts';
+import { adoptedLine, migrate, type MigrateResult, migrationLine, migrationsTable, pendingMigrations, resetSchema, unknownMigrations } from '../services/migrate.mts';
 import { pgDump, scratchDatabase } from '../services/pg-tools.mts';
 import { runSeeds, seedNames } from '../services/seed.mts';
 import { type RenameBy, type TableMap } from '../services/names.mts';
@@ -333,10 +333,10 @@ async function run(args: string[], opts: DbCommandOptions): Promise<number> {
   if (subcommand === 'migrate') {
     parseRest(rest, {});
     const adopt = adoptOf(opts);
-    const result = await withDb(opts, (db) => migrate(db, migrationsDir(opts), { adopt }));
+    const result = await withDb(opts, (db) => migrate(db, migrationsDir(opts), { adopt, onMigration: (e) => opts.out(migrationLine(e)) }));
     if (typeof result === 'number') return result;
     printAdopted(result, opts);
-    opts.out(result.applied.length > 0 ? `applied ${result.applied.join(', ')}` : 'no pending migrations');
+    if (result.applied.length === 0) opts.out('no pending migrations');
     return 0;
   }
   if (subcommand === 'create') {

@@ -4,6 +4,7 @@ import { recordedFetch } from '@launchwrighthq/testing';
 import { describe, expect, it } from 'vitest';
 import { composeSettings, fetchCloudflareRanges, renderCaddyfile, renderCompose, renderEnv, renderNodePrepareScript, type RolloutEvent, versionPath } from '../../../src/index.mts';
 import { ComposeSshTarget } from '../../../src/drivers/target/compose-ssh.mts';
+import { renderOnceCompose } from '../../../src/services/compose.mts';
 import { CONTRACT_RELEASES } from '../../../src/testing/index.mts';
 import { phaseClient, phaseHost } from '../../support/phase-host.mts';
 import { composeConfig, composeWorld, noSleep, OTHER_DIGEST } from '../../support/worlds.mts';
@@ -29,6 +30,48 @@ describe('compose files', () => {
   it('refuses an env value with a line break, and names the key only', () => {
     expect(() => renderEnv({ A: 'x\nB=injected' })).toThrow(/env key A/);
     expect(() => renderEnv({ A: 'x\nB=injected' })).not.toThrow(/injected/);
+  });
+});
+
+describe('the Compose file of a one-off run', () => {
+  const API_PORT = 4000;
+  const s = composeSettings.parse(
+    composeConfig({
+      networks: { core: { ipam: { config: [{ subnet: '10.231.250.0/24' }] } } },
+      volumes: { uploads: {} },
+      hostEnv: '/etc/app/app.env',
+      services: {
+        web: { ...(composeConfig().services as { web: Record<string, unknown> }).web, networks: { core: { ipv4Address: '10.231.250.20' } } },
+        api: {
+          port: API_PORT,
+          networks: { core: { ipv4Address: '10.231.250.10', gwPriority: 1 } },
+          environment: { LOG_LEVEL: 'info' },
+          volumes: [{ source: 'uploads', target: '/data', readOnly: false }],
+        },
+      },
+    }),
+  );
+  type Doc = { name: string; services: Record<string, Record<string, unknown>>; networks: unknown; volumes: unknown };
+
+  it('keeps the image, env files, environment, networks and volumes of the service, and drops its fixed address and ports', () => {
+    const full = JSON.parse(renderCompose(s, r1)) as Doc;
+    const once = JSON.parse(renderOnceCompose(s, r1, 'api')) as Doc;
+    expect(full.services.api).toMatchObject({ ports: [`127.0.0.1:${API_PORT}:${API_PORT}`], networks: { core: { ipv4_address: '10.231.250.10', gw_priority: 1 } } });
+    // toEqual reads a key set to undefined as an absent key, so ports must be absent from the once file.
+    expect(once.services.api).toEqual({ ...full.services.api, ports: undefined, networks: { core: { gw_priority: 1 } } });
+    expect(once.services.api).toMatchObject({ image: `ghcr.io/acme/app@${r1.digest}`, env_file: ['.env', '/etc/app/app.env'], environment: { LOG_LEVEL: 'info' }, volumes: [{ type: 'volume', source: 'uploads', target: '/data', read_only: false }] });
+    expect([once.name, once.networks, once.volumes]).toEqual([full.name, full.networks, full.volumes]);
+  });
+
+  it('leaves every other service as the release Compose file has it', () => {
+    const full = JSON.parse(renderCompose(s, r1)) as Doc;
+    const once = JSON.parse(renderOnceCompose(s, r1, 'api')) as Doc;
+    expect(once.services.web).toEqual(full.services.web);
+    expect(once.services.caddy).toEqual(full.services.caddy);
+  });
+
+  it('refuses a service that the release Compose file lacks', () => {
+    expect(() => renderOnceCompose(s, r1, 'worker')).toThrow(expect.objectContaining({ code: 'deploy.release.migrate', context: { service: 'worker' } }));
   });
 });
 

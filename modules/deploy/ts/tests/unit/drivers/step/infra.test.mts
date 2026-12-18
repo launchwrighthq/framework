@@ -82,6 +82,19 @@ describe('InfraStep', () => {
     expect(tf.at(join(root, ROOTS[1] as string)).applied).toEqual({});
   });
 
+  it('reports the plan and the apply of each root as milestones', async () => {
+    const root = project();
+    const tf = terraform(root);
+    const ctx = stepContext({ root });
+    const step = infra({ roots: ROOTS }, { terraform: tf.factory });
+    await step.apply(await step.plan(ctx), ctx);
+    const planned = 'Plan: 0 to add, 1 to change, 0 to destroy.';
+    expect([step.title, ctx.milestones]).toEqual([
+      'Infrastructure',
+      ['data: planning', `data: ${planned}`, 'app: planning', `app: ${planned}`, 'data: applying', 'data: applied', 'app: applying', 'app: applied'],
+    ]);
+  });
+
   it('plans unchanged after the apply and gives the outputs in the plan', async () => {
     const root = project();
     const tf = terraform(root);

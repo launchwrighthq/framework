@@ -16,7 +16,7 @@ export const TARGET_SPEC_VERSION = '1';
  * - `env`: plan() compares a digest of the rendered release env with the digest the node stores, so
  *   a changed env plans a change even when the image digest and health are the same.
  */
-export const TARGET_CAPABILITIES = ['rolling', 'digest', 'rollback', 'apps', 'prepare', 'env'] as const;
+export const TARGET_CAPABILITIES = ['rolling', 'digest', 'rollback', 'apps', 'prepare', 'env', 'once'] as const;
 export type TargetCapability = (typeof TARGET_CAPABILITIES)[number];
 
 /**
@@ -123,6 +123,37 @@ export interface Release {
   extraEnv?: Record<string, Record<string, string>>;
   /** The services that the release pulls, starts and gates, by name. Absent: every service. */
   services?: readonly string[];
+  /** A command that runs once in a one-off container of the release, before the first node starts it. */
+  migrate?: ReleaseMigrate;
+}
+
+/**
+ * The migration of a release: `command` in a one-off container of `service`, built from the
+ * release's own files on one node (`node`, else the first node that the plan updates), after every
+ * node pulled the release and before the first one starts it.
+ */
+export interface ReleaseMigrate {
+  service: string;
+  command: readonly string[];
+  node?: string;
+  timeoutMs: number;
+}
+
+/** One run of a command in a one-off container of a service of a release, on one node. */
+export interface OnceRequest {
+  service: string;
+  command: readonly string[];
+  /** The container name, so a timeout can remove the container. */
+  name: string;
+  timeoutMs: number;
+  /** Gets each output line of the command. */
+  log(line: string): void;
+}
+
+/** The exit code of a one-off run, and its last output lines. */
+export interface OnceResult {
+  exit: number;
+  tail: string[];
 }
 
 /**
@@ -214,7 +245,7 @@ export interface NodeResult {
  * The result of apply() or rollback(). A stopped rollout is a result, not a throw: `code` and
  * `reason` say why, and `nodes` says where each node stands.
  * Codes: `deploy.rollout.keys`, `deploy.rollout.prepare`, `deploy.rollout.digest`, `deploy.rollout.unhealthy`,
- * `deploy.rollout.switch`, `deploy.rollout.terraform`.
+ * `deploy.rollout.switch`, `deploy.rollout.terraform`, `deploy.release.migrate`, `deploy.release.migrate-timeout`, `deploy.step.config`.
  */
 export interface ApplyResult {
   target: string;
@@ -227,6 +258,16 @@ export interface ApplyResult {
   envDigest?: string;
   /** The state mirrors that the apply left behind, for a target that keeps Terraform state. The run record keeps them. */
   mirrorsBehind?: MirrorBehind[];
+  /** The migration of the release, when one ran to an exit code. */
+  migrate?: MigrateRun;
+}
+
+/** One migration of a rollout: its node and service, its exit code and its run time in milliseconds. */
+export interface MigrateRun {
+  node: string;
+  service: string;
+  exit: number;
+  ms: number;
 }
 
 /** A state mirror that a failed write left behind at the serial of an apply. */
@@ -237,7 +278,7 @@ export interface MirrorBehind {
   code: string;
 }
 
-export type RolloutStep = 'keys' | 'write' | 'pull' | 'digest' | 'switch' | 'health' | 'verify' | 'revert' | 'terraform';
+export type RolloutStep = 'keys' | 'write' | 'pull' | 'digest' | 'migrate' | 'switch' | 'health' | 'verify' | 'revert' | 'terraform';
 
 /** One step of a rollout, for progress output. `node` is null for a step of the whole target. */
 export interface RolloutEvent {
@@ -315,6 +356,8 @@ export interface DeployTarget extends Driver {
    * or null when no node runs a release. A key that those files lack is absent. Never logs a value.
    */
   releaseEnvValues?(keys: readonly string[]): Promise<Record<string, string> | null>;
+  /** Runs a command once in a one-off container of a service of `release` on `node`. A target with the `once` capability has it. */
+  runOnce?(node: string, release: Release, request: OnceRequest): Promise<OnceResult>;
 }
 
 /** Throws `deploy.release.invalid` for a release without an id, an image or a sha256 digest. */

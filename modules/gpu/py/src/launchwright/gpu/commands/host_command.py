@@ -46,6 +46,7 @@ from pydantic import ValidationError
 from ..agent.services.agent import UPDATE_TIMEOUT, AgentSettings, HostAgent
 from ..agent.services.client import BROKER_PROXY, HttpBrokerClient
 from ..agent.services.join import TailnetJoin, free_port
+from ..agent.services.orphans import LinuxProcessTable, OrphanReaper, ProcessTable
 from ..agent.services.process import ProcessSpawner, SubprocessSpawner
 from ..agent.services.vram import VramReader, VramReading, run_tool
 from ..fleet.drivers.gpu_provider.contract import SELF_DESTROY, GpuProvider, HostKeys
@@ -218,9 +219,11 @@ async def run_agent(
     stop: asyncio.Event | None = None,
     vram: Callable[[], VramReading] | None = None,
     join_port: Callable[[], int] = free_port,
+    processes: ProcessTable | None = None,
 ) -> HostAgent:
     """Runs the agent until ``stop`` and the drain end, or for one tick with ``once``.
-    ``join_port`` gives the port of the HTTP proxy of a host join."""
+    ``join_port`` gives the port of the HTTP proxy of a host join. ``processes`` is the process
+    table of the orphan reaper; without it, only the subprocess spawner on Linux reaps."""
     url, token = _required(env, "LW_BROKER_URL"), _required(env, "LW_BROKER_TOKEN")
     join = host_join(settings, env, join_port)
     # A replica and the update command never see the join key.
@@ -228,7 +231,7 @@ async def run_agent(
     proxy = await join.start() if join is not None else None
     client = HttpBrokerClient(url, token, transport=transport, proxy=proxy)
     try:
-        agent = _host_agent(settings, own_env, client, spawner, vram, proxy)
+        agent = _host_agent(settings, own_env, client, spawner, vram, proxy, processes)
         if once:
             await agent.start()
             await agent.tick()
@@ -251,10 +254,23 @@ def _host_agent(
     spawner: ProcessSpawner | None,
     vram: Callable[[], VramReading] | None,
     proxy: str | None,
+    processes: ProcessTable | None,
 ) -> HostAgent:
     if spawner is None:
         current = settings.current
         spawner = SubprocessSpawner(dict(env), cwd=str(current) if current.is_dir() else None)
+        if processes is None and sys.platform.startswith("linux"):
+            processes = LinuxProcessTable()
+    # The state folder names the agent: two agents of one host need two state folders.
+    reaper = (
+        OrphanReaper(
+            processes,
+            os.path.abspath(settings.state_dir),
+            grace=settings.reap_grace_seconds,
+        )
+        if processes is not None
+        else None
+    )
     update = (
         CommandUpdate(settings.update_command, env, settings.update_timeout_seconds)
         if settings.update_command
@@ -270,6 +286,7 @@ def _host_agent(
         replica_env=replica_env,
         update=update,
         vram=vram_reader(settings) if vram is None else vram,
+        reaper=reaper,
     )
 
 
