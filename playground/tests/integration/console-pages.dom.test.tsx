@@ -1,7 +1,18 @@
 // Every generic console page of an installed module mounts in jsdom for an operator who holds
 // its leaf, against the real console API of the booted playground, and renders its title with no
 // error. A planted page that throws on mount is the control: the check reports it.
-import { ConsoleApp, consolePage, createConsoleClient, createMemoryHistory, english, type PageEntry } from '@launchwrighthq/console/react';
+import {
+  activeNavItem,
+  buildRouteTable,
+  ConsoleApp,
+  consolePage,
+  createConsoleClient,
+  createMemoryHistory,
+  english,
+  type PageEntry,
+  sectionPages,
+  tabParentOf,
+} from '@launchwrighthq/console/react';
 import { act, Component, createElement, type ErrorInfo, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createServer, type ViteDevServer } from 'vite';
@@ -112,7 +123,7 @@ describe('console pages mount', () => {
     const pages = await consolePages();
     const leaves = [...new Set(pages.map((p) => p.page.meta.permission).filter((p): p is string => p !== null))];
     const { cookie, held } = await api.signIn(leaves);
-    const me = JSON.parse((await api.request('/v1/console/me', { method: 'GET', headers: { cookie } })).body) as { modules: string[] };
+    const me = JSON.parse((await api.request('/v1/console/me', { method: 'GET', headers: { cookie } })).body) as { modules: string[]; permissions: string[] };
 
     const generic = pages.filter((p) => p.module !== undefined);
     const installed = generic.filter((p) => me.modules.includes(p.module as string));
@@ -124,7 +135,10 @@ describe('console pages mount', () => {
       const { path, permission, scope, title, nav } = entry.page.meta;
       if (permission !== null && !held.includes(permission)) continue;
       const result = await mountAt(concrete(path), pages, cookie, scope === 'tenant');
-      const heading = title ?? nav?.label;
+      // A page that shows the tabs of its top entry takes the label of that entry as its heading.
+      const table = buildRouteTable({ pages: sectionPages(pages), permissions: me.permissions, modules: me.modules, tenant: scope === 'tenant' });
+      const tabs = tabParentOf(table, activeNavItem({ pathname: concrete(path) }, table), path);
+      const heading = tabs?.label ?? title ?? nav?.label;
       mounted.push({ path, errors: result.errors.map((e) => e.message), notFound: result.notFound, title: result.title });
       // A page without a title or a nav label has no heading to compare.
       expected.push({ path, errors: [], notFound: false, title: heading === undefined ? result.title : english(heading) });

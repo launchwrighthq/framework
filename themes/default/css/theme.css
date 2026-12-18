@@ -664,6 +664,8 @@
 .lw-page-header__description { margin: 4px 0 0; color: var(--lw-color-on-surface-variant); }
 .lw-page-header__actions, .lw-empty-state__actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .lw-empty-state { display: grid; justify-items: center; gap: 8px; padding: 32px 16px; text-align: center; font: 14px/1.5 var(--lw-font-sans); color: var(--lw-color-on-surface-variant); }
+.lw-empty-state__icon { display: inline-grid; place-items: center; width: 48px; height: 48px; margin-bottom: 4px; border-radius: 50%; background: var(--lw-color-surface-container); color: var(--lw-color-on-surface-variant); }
+.lw-empty-state__icon svg { width: 24px; height: 24px; }
 .lw-empty-state__title { margin: 0; font-size: 16px; font-weight: 500; color: var(--lw-color-on-surface); }
 .lw-empty-state__description { margin: 0; }
 .lw-timeline { margin: 0; padding: 0; list-style: none; font: 14px/1.5 var(--lw-font-sans); color: var(--lw-color-on-surface); }
