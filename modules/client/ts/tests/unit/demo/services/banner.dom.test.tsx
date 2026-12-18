@@ -2,9 +2,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { drawTelegramBackButton } from '../../../../src/demo/services/back-button.mts';
 import { DEMO_BANNER_TEXT, DEMO_DOCS_URL, mountDemoBanner } from '../../../../src/demo/services/banner.mts';
+import { drawPwaStatus } from '../../../../src/demo/services/pwa-status.mts';
 
 afterEach(() => {
   document.body.replaceChildren();
+  document.documentElement.removeAttribute('style');
 });
 
 describe('mountDemoBanner', () => {
@@ -24,5 +26,11 @@ describe('mountDemoBanner', () => {
     const drawn = drawTelegramBackButton(document, 'light');
     const banner = mountDemoBanner(document);
     expect(drawn.bar.nextElementSibling).toBe(banner);
+  });
+
+  it('goes after the status area of the installed app', () => {
+    const status = drawPwaStatus(document, 'dark');
+    const banner = mountDemoBanner(document);
+    expect(status.nextElementSibling).toBe(banner);
   });
 });

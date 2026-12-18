@@ -1,7 +1,7 @@
 // The demo entry of a client example and its document. The entry starts the demo (platform,
 // recorded API, banner, UI elements pages and payload), then `startClient` renders the page of the
 // URL in the browser. Every import is an absolute path or a package that the app resolves.
-import { CLIENT_ENTRY_URL } from '@launchwrighthq/kernel';
+import { CLIENT_ENTRY_URL, ownModuleScript } from '@launchwrighthq/kernel';
 import type { ClientRoute } from '../../services/document.mts';
 
 /** The URL of the demo entry in the document. */
@@ -73,14 +73,19 @@ export function demoEntrySource(o: DemoEntryOptions): string {
   ].join('\n');
 }
 
+/** A `<script>` element with no content. */
+const EMPTY_SCRIPT = /<script\b[^>]*>\s*<\/script>/gi;
+
 /**
  * The document of the demo build: the page element at `<!--ssr-body-->` and the demo entry at
- * `<!--ssr-scripts-->`, else both before `</body>`. The other markers and the generated entry go.
+ * `<!--ssr-scripts-->`, else both before `</body>`. The other markers go, and so do the generated
+ * entry and an own entry of the app (`src/main.tsx`): the demo entry starts the pages itself.
  */
 export function demoHtml(html: string): string {
   const app = '<div id="app"></div>';
   const script = `<script type="module" src="${DEMO_ENTRY_URL}"></script>`;
-  let out = html.replace(new RegExp(`<script[^>]*src="${CLIENT_ENTRY_URL}"[^>]*></script>`, 'g'), '').replace('<!--ssr-head-->', '');
+  const isEntry = (tag: string): boolean => tag.includes(`src="${CLIENT_ENTRY_URL}"`) || ownModuleScript(tag);
+  let out = html.replace(EMPTY_SCRIPT, (tag) => (isEntry(tag) ? '' : tag)).replace('<!--ssr-head-->', '');
   out = out.includes('<!--ssr-body-->') ? out.replace('<!--ssr-body-->', app) : out.replace('</body>', `${app}</body>`);
   return out.includes('<!--ssr-scripts-->') ? out.replace('<!--ssr-scripts-->', script) : out.replace('</body>', `${script}</body>`);
 }

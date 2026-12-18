@@ -74,6 +74,14 @@ export function groupHref(base: string, group: UiElementGroup): string {
   return `${base.replace(/\/+$/, '')}${UI_ELEMENTS_PATH}/${group.slug}`;
 }
 
+/**
+ * The stage of one case. A story wider than a phone scrolls inside its stage, so the page keeps
+ * the width of the screen.
+ */
+const STAGE = 'min-width:0;max-width:100%;overflow-x:auto';
+/** A group link: a chip that wraps to the next row on a narrow screen. */
+const GROUP_LINK = 'display:inline-block;padding:4px 12px;border:1px solid transparent;border-radius:999px;color:inherit;white-space:nowrap';
+
 function storyCard(el: ElementFactory, story: Story): unknown {
   const component = story.render ?? story.component;
   const cases = storyCases(story).map((c) =>
@@ -81,13 +89,13 @@ function storyCard(el: ElementFactory, story: Story): unknown {
       'div',
       { class: 'lw-demo-ui__case', 'data-preset': c.name, style: 'display:grid;gap:8px;min-width:0' },
       el('h3', { class: 'lw-demo-ui__preset', style: 'margin:0;font-size:12px;opacity:.7' }, c.name),
-      el('div', { class: 'lw-demo-ui__stage', 'data-layout': story.layout, style: story.layout === 'fill' ? 'min-width:0' : 'display:flex;align-items:flex-start;min-width:0' }, el(component, c.props)),
+      el('div', { class: 'lw-demo-ui__stage', 'data-layout': story.layout, style: story.layout === 'fill' ? STAGE : `display:flex;align-items:flex-start;${STAGE}` }, el(component, c.props)),
     ),
   );
   return el(
     'article',
-    { class: 'lw-card lw-demo-ui__story', 'data-story': story.id, style: 'display:grid;gap:12px;padding:16px;min-width:0' },
-    el('h2', { style: 'margin:0;font-size:18px' }, story.title),
+    { class: 'lw-card lw-demo-ui__story', 'data-story': story.id, style: 'display:grid;gap:12px;padding:16px;min-width:0;max-width:100%;box-sizing:border-box' },
+    el('h2', { style: 'margin:0;font-size:18px;overflow-wrap:anywhere' }, story.title),
     ...(story.about === '' ? [] : [el('p', { style: 'margin:0;opacity:.8' }, story.about)]),
     el('div', { style: 'display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr))' }, ...cases),
   );
@@ -95,10 +103,10 @@ function storyCard(el: ElementFactory, story: Story): unknown {
 
 function groupNav(opts: UiElementsOptions, groups: readonly UiElementGroup[], current: UiElementGroup | undefined): unknown {
   const links = groups.map((g) => {
-    const attrs = g === current ? { 'aria-current': 'page', style: 'margin-right:12px;font-weight:600' } : { style: 'margin-right:12px' };
+    const attrs = g === current ? { 'aria-current': 'page', style: `${GROUP_LINK};font-weight:600;border-color:currentColor` } : { style: GROUP_LINK };
     return opts.el('a', { href: groupHref(opts.base, g), ...attrs }, g.name);
   });
-  return opts.el('nav', { class: 'lw-demo-ui__groups', 'aria-label': 'UI element groups' }, ...links);
+  return opts.el('nav', { class: 'lw-demo-ui__groups', 'aria-label': 'UI element groups', style: 'display:flex;flex-wrap:wrap;gap:8px;min-width:0' }, ...links);
 }
 
 /** The group of the slug `slug`: no slug gives the first group, an unknown slug none. */
@@ -116,7 +124,7 @@ export function uiElementsPage(opts: UiElementsOptions): PageModule {
       group === undefined
         ? [opts.el('p', { role: 'alert' }, `The kit has no story group ${slug ?? ''}.`)]
         : [opts.el('h1', {}, group.name), ...group.stories.map((story) => storyCard(opts.el, story))];
-    return opts.el('section', { class: 'lw-demo-ui', 'data-lw-ui-elements': group?.slug ?? '', style: 'display:grid;gap:16px' }, groupNav(opts, groups, group), ...body);
+    return opts.el('section', { class: 'lw-demo-ui', 'data-lw-ui-elements': group?.slug ?? '', style: 'display:grid;grid-template-columns:minmax(0,1fr);gap:16px;min-width:0;padding:0 16px 24px' }, groupNav(opts, groups, group), ...body);
   };
   const head = (args: { params: Record<string, string> }): { title: string } => {
     const group = groupOf(groups, args.params.group);

@@ -46,6 +46,15 @@ describe('uiElementsPage', () => {
     expect(host.querySelectorAll('nav a').length).toBe(uiElementGroups(stories).length);
   });
 
+  it('wraps the group links and scrolls a wide story inside its stage', () => {
+    const host = renderGroup('navigation');
+    const nav = host.querySelector<HTMLElement>('nav.lw-demo-ui__groups');
+    expect([nav?.style.display, nav?.style.flexWrap]).toEqual(['flex', 'wrap']);
+    const stages = [...host.querySelectorAll<HTMLElement>('.lw-demo-ui__stage')];
+    expect(stages.length).toBeGreaterThan(0);
+    expect(stages.every((s) => s.style.overflowX === 'auto' && s.style.maxWidth === '100%')).toBe(true);
+  });
+
   it('says so for an unknown group', () => {
     const host = renderGroup('charts');
     expect(host.querySelector('[role="alert"]')?.textContent).toBe('The kit has no story group charts.');

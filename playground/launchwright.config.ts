@@ -86,7 +86,7 @@ export default defineConfig({
         client: {
           title: 'Client example',
           kind: 'client',
-          app: 'apps/client',
+          app: 'apps/media',
           kit: 'solid',
           frame: 'phone',
           platforms: ['web', 'telegram', 'pwa'],
@@ -188,6 +188,8 @@ export default defineConfig({
     api: { runtime: 'node', path: 'apps/api' },
     client: { runtime: 'web', path: 'apps/client', servedBy: 'api', miniApp: { mount: '/tg/' } },
     console: { runtime: 'web', path: 'apps/console', servedBy: 'api', ssr: false },
+    // The media client template: no server render, its own entry, and the app of the client example.
+    media: { runtime: 'web', path: 'apps/media', servedBy: 'api', ssr: false },
     ai: { runtime: 'python', path: 'apps/ai' },
     status: { runtime: 'node', path: 'apps/status', modules: ['db', 'queue', 'secrets', 'http', 'telegram', 'observe', 'ops'] },
   },

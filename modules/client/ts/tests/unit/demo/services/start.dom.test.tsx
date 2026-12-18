@@ -55,6 +55,7 @@ afterEach(() => {
   demo = undefined;
   resetPlatform();
   document.body.replaceChildren();
+  document.title = '';
   window.history.replaceState(null, '', '/');
 });
 
@@ -83,6 +84,31 @@ describe('startDemo', () => {
     expect(platform().name).toBe('telegram');
     expect(document.documentElement.dataset.lwPlatform).toBe('telegram');
     expect(document.querySelector('[data-lw-telegram-bar] button[aria-label="Back"]')).not.toBeNull();
+  });
+
+  it('names the app in the Telegram bar with the title of the document', async () => {
+    document.title = 'Stories';
+    await start(`${BASE}?platform=telegram`);
+    expect(document.querySelector('[data-lw-telegram-bar] strong')?.textContent).toBe('Stories');
+  });
+
+  it('draws the status area for the pwa platform and no Telegram bar', async () => {
+    await start(`${BASE}?platform=pwa`);
+    expect(document.body.firstElementChild?.hasAttribute('data-lw-pwa-status')).toBe(true);
+    expect(document.querySelector('[data-lw-telegram-bar]')).toBeNull();
+  });
+
+  it('draws no host chrome on the web', async () => {
+    await start(`${BASE}?platform=web`);
+    expect(document.querySelector('[data-lw-telegram-bar], [data-lw-pwa-status]')).toBeNull();
+    expect(document.documentElement.style.getPropertyValue('--lw-host-top')).toBe('');
+  });
+
+  it('removes the host chrome and its offset when the demo stops', async () => {
+    await start(`${BASE}?platform=pwa`);
+    demo?.stop();
+    expect(document.querySelector('[data-lw-pwa-status]')).toBeNull();
+    expect(document.documentElement.style.getPropertyValue('--lw-host-top')).toBe('');
   });
 
   it('shows the banner before the page with a link to the UI elements', async () => {

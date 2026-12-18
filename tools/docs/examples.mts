@@ -158,13 +158,31 @@ A change stays until you reload the page. On a phone, this page opens the app fu
 `;
 }
 
+/** One entry of a VitePress sidebar. `_self` makes a full page load, for an example app. */
+export interface SidebarItem {
+  text: string;
+  link?: string;
+  target?: string;
+  items?: SidebarItem[];
+}
+
+/** The sidebar of the pages under `/examples/`: the index, then one link per example. */
+export function examplesSidebar(entries: readonly Pick<ExampleDocsEntry, 'name' | 'title'>[]): SidebarItem[] {
+  const items = entries.map((entry) => ({ text: entry.title, link: `/examples/${entry.name}/`, target: '_self' }));
+  return [{ text: 'Examples', items: [{ text: 'All examples', link: '/examples/' }, ...items] }];
+}
+
 /**
- * The generated files under `docs/site/examples/`: the index, and the frame page of each phone
- * example. `images` holds the names of the files of `exampleImages`.
+ * The generated files under `docs/site/examples/`: the index, the frame page of each phone
+ * example and the sidebar of the examples pages. `images` holds the names of the files of
+ * `exampleImages`.
  */
 export function exampleFiles(entries: readonly ExampleDocsEntry[], images: ReadonlySet<string> = new Set()): Map<string, string> {
   for (const entry of entries) exampleSitePath(entry);
-  const files = new Map<string, string>([['index.md', examplesIndex(entries, images)]]);
+  const files = new Map<string, string>([
+    ['index.md', examplesIndex(entries, images)],
+    ['sidebar.json', `${JSON.stringify(examplesSidebar(entries), null, 2)}\n`],
+  ]);
   for (const entry of entries) if (entry.frame === 'phone') files.set(`${entry.name}/index.md`, phonePage(entry));
   return files;
 }

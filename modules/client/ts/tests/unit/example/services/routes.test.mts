@@ -37,11 +37,12 @@ describe('pageFiles', () => {
 });
 
 describe('exampleClientRoutes', () => {
-  it('takes the page routes of the project tables whose page the app holds', async () => {
+  it('takes the page routes of the project tables and routes each other page by its name', async () => {
     expect(await exampleClientRoutes(await project(), ENTRY)).toEqual([
       { path: '/', page: 'home', locales: 'prefix' },
       { path: '/sign-in', page: 'auth/sign-in', locales: 'none' },
       { path: '/profile', page: 'profile', locales: 'none' },
+      { path: '/discover', page: 'discover', locales: 'none' },
     ]);
   });
 
@@ -55,6 +56,14 @@ describe('clientRoutesOf', () => {
   it('routes each page by its name when no table routes one', () => {
     expect(clientRoutesOf([], ['home', 'notes/list'])).toEqual([nameRoute('home'), { path: '/notes/list', page: 'notes/list', locales: 'none' }]);
     expect(nameRoute('home').path).toBe('/');
+  });
+
+  it('gives no name route at a path that a table route holds', () => {
+    const entries = [{ kind: 'page', path: '/browse', page: 'catalogue', locales: 'none' as const }];
+    expect(clientRoutesOf(entries, ['catalogue', 'browse', 'plans'])).toEqual([
+      { path: '/browse', page: 'catalogue', locales: 'none' },
+      { path: '/plans', page: 'plans', locales: 'none' },
+    ]);
   });
 });
 

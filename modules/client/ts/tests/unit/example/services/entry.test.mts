@@ -51,4 +51,10 @@ describe('demoHtml', () => {
     const html = `<html><body><script type="module" src="${CLIENT_ENTRY_URL}"></script></body></html>`;
     expect(demoHtml(html)).toBe(`<html><body><div id="app"></div><script type="module" src="${DEMO_ENTRY_URL}"></script></body></html>`);
   });
+
+  it('replaces the own entry of an app and keeps a script of another origin', () => {
+    const other = '<script type="module" src="https://cdn.example.com/x.js"></script>';
+    const html = `<html><body>${other}<script type="module" src="/src/main.tsx"></script></body></html>`;
+    expect(demoHtml(html)).toBe(`<html><body>${other}<div id="app"></div><script type="module" src="${DEMO_ENTRY_URL}"></script></body></html>`);
+  });
 });

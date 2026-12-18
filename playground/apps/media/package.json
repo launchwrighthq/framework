@@ -1,0 +1,32 @@
+{
+  "name": "@playground/media",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "lw build media",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@launchwrighthq/analytics": "workspace:*",
+    "@launchwrighthq/auth": "workspace:*",
+    "@launchwrighthq/client": "workspace:*",
+    "@launchwrighthq/http": "workspace:*",
+    "@launchwrighthq/i18n": "workspace:*",
+    "@launchwrighthq/theme-default": "workspace:*",
+    "@launchwrighthq/ui": "workspace:*",
+    "@solidjs/router": "^1.0.3",
+    "lucide-solid": "^1.90.0",
+    "solid-js": "~1.9.18"
+  },
+  "devDependencies": {
+    "@launchwrighthq/build": "workspace:*",
+    "@launchwrighthq/db": "workspace:*",
+    "@launchwrighthq/qa-adapter": "workspace:*",
+    "@launchwrighthq/telegram": "workspace:*",
+    "@types/node": "^22.19.0",
+    "typescript": "~6.0.3",
+    "vite": "^8.4.1",
+    "vite-plugin-solid": "~2.11.15",
+    "vitest": "^5.1.0"
+  }
+}

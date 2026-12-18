@@ -1,0 +1,21 @@
+[
+  {
+    "text": "Examples",
+    "items": [
+      {
+        "text": "All examples",
+        "link": "/examples/"
+      },
+      {
+        "text": "Admin example",
+        "link": "/examples/admin/",
+        "target": "_self"
+      },
+      {
+        "text": "Client example",
+        "link": "/examples/client/",
+        "target": "_self"
+      }
+    ]
+  }
+]

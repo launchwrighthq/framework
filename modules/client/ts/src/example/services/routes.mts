@@ -1,6 +1,6 @@
 // The page routes of a client app for its example: the page routes of the route tables of the
-// project (`apps/<app>/src/routes.mts`) whose page the client app holds, else one route per page
-// file by its name. The recorder visits them, and the demo build matches them in the browser.
+// project (`apps/<app>/src/routes.mts`) whose page the client app holds, and one route per other
+// page file by its name. The recorder visits them, and the demo build matches them in the browser.
 import { readdir } from 'node:fs/promises';
 import { join, relative, resolve, sep } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel/errors';
@@ -87,18 +87,24 @@ export function nameRoute(page: string): ClientRoute {
   return { path, page, locales: 'none' };
 }
 
-/** The routes of `entries` whose page `pages` holds, once per path. With none, one route per page by its name. */
+/**
+ * The routes of `entries` whose page `pages` holds, once per path, then the route by its name of
+ * each page that no entry routes.
+ */
 export function clientRoutesOf(entries: readonly PageEntry[], pages: readonly string[]): ClientRoute[] {
   const known = new Set(pages);
   const seen = new Set<string>();
+  const routed = new Set<string>();
   const out: ClientRoute[] = [];
   for (const e of entries) {
     const key = `${e.locales} ${e.path}`;
     if (e.page === undefined || !known.has(e.page) || seen.has(key)) continue;
     seen.add(key);
+    routed.add(e.page);
     out.push({ path: e.path, page: e.page, locales: e.locales });
   }
-  return out.length > 0 ? out : pages.map(nameRoute);
+  const paths = new Set(out.map((r) => r.path));
+  return [...out, ...pages.filter((p) => !routed.has(p)).map(nameRoute).filter((r) => !paths.has(r.path))];
 }
 
 /** The page routes of the client app of `entry`. Throws `client.example.pages` when the app has no page file. */

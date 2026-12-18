@@ -18,10 +18,22 @@ const CLIENT: ExampleDocsEntry = {
 const SHOP: ExampleDocsEntry = { name: 'shop', title: 'Shop example', kind: 'console', kit: 'react', frame: 'desktop', base: '/framework/examples/shop/' };
 
 describe('exampleFiles', () => {
-  it('writes the index and a phone frame page for each phone example only', () => {
-    expect([...exampleFiles([ADMIN, CLIENT]).keys()]).toEqual(['index.md', 'client/index.md']);
+  it('writes the index, the sidebar and a phone frame page for each phone example only', () => {
+    expect([...exampleFiles([ADMIN, CLIENT]).keys()]).toEqual(['index.md', 'sidebar.json', 'client/index.md']);
   });
 
+  it('gives the examples pages a sidebar of the examples, with a full page load for each app', () => {
+    expect(JSON.parse(exampleFiles([ADMIN, CLIENT]).get('sidebar.json') ?? '')).toEqual([
+      {
+        text: 'Examples',
+        items: [
+          { text: 'All examples', link: '/examples/' },
+          { text: 'Admin example', link: '/examples/admin/', target: '_self' },
+          { text: 'Client example', link: '/examples/client/', target: '_self' },
+        ],
+      },
+    ]);
+  });
   it('shows the app of a phone example in a frame with each platform', () => {
     const page = exampleFiles([CLIENT]).get('client/index.md') ?? '';
     expect(page).toContain('`/framework/examples/client/app/?platform=${platform.value}');

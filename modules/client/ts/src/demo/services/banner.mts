@@ -1,6 +1,7 @@
 // The banner at the top of a demo build. It says that the data is a sample and that a write stays
 // in memory until a reload, and it links to the framework docs.
 import { TELEGRAM_BAR_ATTR } from './back-button.mts';
+import { PWA_STATUS_ATTR } from './pwa-status.mts';
 
 export const DEMO_BANNER_TEXT = 'Example with sample data. Changes stay until you reload.';
 export const DEMO_DOCS_URL = 'https://launchwrighthq.github.io/framework/';
@@ -23,7 +24,7 @@ function link(doc: Document, href: string, label: string): HTMLAnchorElement {
 }
 
 /**
- * Puts the banner before the first child of the body that is not a host bar, and gives it. The docs
+ * Puts the banner after the host chrome at the start of the body, and gives it. The docs
  * link opens a new tab; the other links stay in the app.
  */
 export function mountDemoBanner(doc: Document, links: readonly BannerLink[] = []): HTMLElement {
@@ -37,7 +38,7 @@ export function mountDemoBanner(doc: Document, links: readonly BannerLink[] = []
   docs.target = '_blank';
   docs.rel = 'noopener external';
   banner.append(text, docs, ...links.map((l) => link(doc, l.href, l.label)));
-  const bar = doc.body.querySelector(`:scope > [${TELEGRAM_BAR_ATTR}]`);
+  const bar = doc.body.querySelector(`:scope > [${TELEGRAM_BAR_ATTR}], :scope > [${PWA_STATUS_ATTR}]`);
   if (bar === null) doc.body.prepend(banner);
   else bar.after(banner);
   return banner;

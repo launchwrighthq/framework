@@ -112,6 +112,24 @@
         "stream": true
       }
     },
+    "media": {
+      "runtime": "web",
+      "path": "apps/media",
+      "modules": [],
+      "processes": {
+        "media": {
+          "command": "vite --configLoader runner",
+          "port": true,
+          "lanes": [],
+          "count": 1
+        }
+      },
+      "servedBy": "api",
+      "ssr": {
+        "enabled": false,
+        "stream": true
+      }
+    },
     "ai": {
       "runtime": "python",
       "path": "apps/ai",

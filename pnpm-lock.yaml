@@ -3628,6 +3628,9 @@ importers:
       '@launchwrighthq/theme-default':
         specifier: workspace:*
         version: link:../../../themes/default
+      '@launchwrighthq/ui':
+        specifier: workspace:*
+        version: link:../../../modules/ui/ts
       '@solidjs/router':
         specifier: ^1.0.3
         version: 1.0.3(solid-js@1.9.18)

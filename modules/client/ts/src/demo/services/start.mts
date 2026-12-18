@@ -7,11 +7,12 @@ import type { Story } from '@launchwrighthq/ui/stories';
 import type { ClientRoute, PagePayload } from '../../services/document.mts';
 import type { PageModule } from '../../services/page.mts';
 import { type Platform, setPlatform } from '../../services/platform.mts';
-import { drawTelegramBackButton, TELEGRAM_BAR_ATTR } from './back-button.mts';
+import { drawTelegramBackButton, HOST_TOP_VAR, TELEGRAM_BAR_ATTR } from './back-button.mts';
 import { type BannerLink, mountDemoBanner } from './banner.mts';
 import { routeDemoFetch } from './fetch.mts';
 import { browserFacts, demoPayload, demoRoutes, writeDemoPayload } from './payload.mts';
 import { DEMO_PLATFORMS, platformFromQuery, platformQuery } from './platform.mts';
+import { drawPwaStatus, PWA_STATUS_ATTR } from './pwa-status.mts';
 import { type ElementFactory, UI_ELEMENTS_PATH, uiElementRoutes, uiElementsPages } from './ui-elements.mts';
 
 export interface StartDemoOptions {
@@ -37,16 +38,21 @@ export interface StartedDemo {
   /** The pages that the demo adds to the page map of the app. */
   pages: Record<string, () => Promise<PageModule>>;
   platform: Platform;
-  /** Puts the real `fetch` back and removes the banner and the host bar. */
+  /** Puts the real `fetch` back and removes the banner and the host chrome. */
   stop(): void;
 }
 
-/** The platform of the query, set for the app. Telegram gets its header bar with the back button. */
+/**
+ * The platform of the query, set for the app, and its host chrome: Telegram gets its header bar
+ * with the title of the document, and the PWA the status area of a standalone app.
+ */
 function startPlatform(doc: Document, win: Window, platforms: readonly string[]): Platform {
   const query = platformQuery(win.location.search);
   const name = platforms.includes(query.platform) ? query.platform : (platforms[0] ?? 'web');
   if (new URLSearchParams(win.location.search).has('theme')) doc.documentElement.setAttribute('data-theme', query.theme);
-  const webApp = name === 'telegram' ? { backButton: drawTelegramBackButton(doc, query.theme) } : {};
+  const title = doc.title.trim();
+  const webApp = name === 'telegram' ? { backButton: drawTelegramBackButton(doc, query.theme, title === '' ? {} : { title }) } : {};
+  if (name === 'pwa') drawPwaStatus(doc, query.theme);
   const platform = platformFromQuery({ ...query, platform: name }, { webApp });
   setPlatform(platform);
   doc.documentElement.dataset.lwPlatform = platform.name;
@@ -83,7 +89,8 @@ export function startDemo(opts: StartDemoOptions): StartedDemo {
   const stop = (): void => {
     win.fetch = real;
     banner.remove();
-    doc.body.querySelector(`:scope > [${TELEGRAM_BAR_ATTR}]`)?.remove();
+    for (const chrome of doc.body.querySelectorAll(`:scope > [${TELEGRAM_BAR_ATTR}], :scope > [${PWA_STATUS_ATTR}]`)) chrome.remove();
+    doc.documentElement.style.removeProperty(HOST_TOP_VAR);
   };
   return { pages: opts.uiElements === undefined ? {} : uiElementsPages({ ...opts.uiElements, base: opts.base }), platform, stop };
 }
