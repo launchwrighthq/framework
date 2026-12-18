@@ -5,12 +5,15 @@ export const needsCommand = {
   needs: [{ need: 'installedModules', as: 'modules' }, 'schemaSources'],
   subcommands: {
     booted: { app: 'boot', needs: ['installedModules'] },
+    dependents: { app: 'register', dependents: true },
     unknown: { needs: ['noSuchNeed'] },
     early: { needs: ['configRegistry'] },
   },
   async run(_args, opts) {
     const { modules, schemaSources, installedModules, app } = opts;
-    opts.out(JSON.stringify({ modules, schemaSources, installedModules, app: app !== undefined }));
+    const out = { modules, schemaSources, installedModules, app: app !== undefined };
+    if (_args[0] === 'dependents') out.dependentBooted = globalThis.__lwNeedsUserBooted === true;
+    opts.out(JSON.stringify(out));
     return 0;
   },
 };

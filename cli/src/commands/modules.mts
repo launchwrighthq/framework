@@ -206,11 +206,27 @@ export async function buildApp(
     providers.push(...loaded.providers);
   }
   providers.push(...picked);
-  const list = mode === 'boot' ? providers : providers.map((p) => ({ name: p.name, ...(p.requires ? { requires: p.requires } : {}), ...(p.config ? { config: p.config } : {}), register: p.register.bind(p) }));
+  // Register mode keeps `shutdown`, so a pool that a command opened, such as the Db, closes and the process exits.
+  const list =
+    mode === 'boot'
+      ? providers
+      : providers.map((p) => ({
+          name: p.name,
+          ...(p.requires ? { requires: p.requires } : {}),
+          ...(p.config ? { config: p.config } : {}),
+          register: p.register.bind(p),
+          ...(p.shutdown ? { shutdown: p.shutdown.bind(p) } : {}),
+        }));
   const kernel = await importFrom(project.root, '@launchwrighthq/kernel');
   const createApp = kernel.createApp as (opts: { providers: unknown[]; config: Record<string, unknown>; env?: string }) => AppLike;
   const app = createApp({ providers: list, config: project.sections, env: project.env });
-  await app.boot();
+  try {
+    await app.boot();
+  } catch (cause) {
+    // A provider that booted keeps its timers and pools open, so the command would not exit.
+    await app.shutdown();
+    throw cause;
+  }
   return { app, namespaces };
 }
 
@@ -240,6 +256,7 @@ async function runDeclared(
   Object.assign(opts, await fillNeeds('data', declared.needs, ctx));
   if (declared.app === 'none') return spec.run(args, opts);
   const extraModules = [...declared.withModules, ...declared.optionalModules.filter((m) => installed.some((i) => i.name === m))];
+  if (declared.dependents && module !== null) extraModules.push(...installed.filter((m) => defaultRequires(m.manifest).includes(module.name)).map((m) => m.name));
   const { app, namespaces } = await buildApp(project, installed, module, declared.app, extraModules);
   try {
     Object.assign(opts, { app }, await fillNeeds('app', declared.needs, { ...ctx, app, namespaces }));
