@@ -1,0 +1,11 @@
+{
+  "method": "POST",
+  "path": "/v1/console/queue/jobs/:id/pause",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a28748-235b-733f-8f91-11c661ae6523",
+    "state": "paused",
+    "cancelRequested": false
+  }
+}

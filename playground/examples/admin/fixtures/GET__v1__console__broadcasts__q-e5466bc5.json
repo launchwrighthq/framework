@@ -4,7 +4,488 @@
   "query": "pageSize=100",
   "status": 200,
   "body": {
-    "rows": [],
-    "total": 0
+    "rows": [
+      {
+        "id": "01a28748-1dac-746d-80fb-377a350108f0",
+        "name": "Weekly digest 4",
+        "state": "draft",
+        "channels": [
+          "in-app"
+        ],
+        "audience": {
+          "criteria": {}
+        },
+        "words": {
+          "byLocale": {
+            "en": {
+              "text": "Your week in review: new this week."
+            }
+          },
+          "fallback": "en"
+        },
+        "abtest": null,
+        "groupWords": null,
+        "sendAt": null,
+        "startedAt": null,
+        "pausedAt": null,
+        "finishedAt": null,
+        "recipientCount": 0,
+        "queuedCount": 0,
+        "createdAt": "2026-12-18T03:53:00.488Z"
+      },
+      {
+        "id": "01a28748-1da9-760a-8af4-8e9c9087172d",
+        "name": "Product tips",
+        "state": "draft",
+        "channels": [
+          "in-app"
+        ],
+        "audience": {
+          "criteria": {}
+        },
+        "words": {
+          "byLocale": {
+            "en": {
+              "text": "Three short tips to get more from your plan."
+            }
+          },
+          "fallback": "en"
+        },
+        "abtest": null,
+        "groupWords": null,
+        "sendAt": null,
+        "startedAt": null,
+        "pausedAt": null,
+        "finishedAt": null,
+        "recipientCount": 0,
+        "queuedCount": 0,
+        "createdAt": "2026-12-18T03:53:00.484Z"
+      },
+      {
+        "id": "01a28748-1d9f-7444-a23b-44691719235e",
+        "name": "Holiday hours",
+        "state": "scheduled",
+        "channels": [
+          "in-app"
+        ],
+        "audience": {
+          "criteria": {}
+        },
+        "words": {
+          "byLocale": {
+            "en": {
+              "text": "Support answers within one day over the holidays."
+            }
+          },
+          "fallback": "en"
+        },
+        "abtest": null,
+        "groupWords": null,
+        "sendAt": "2026-12-21T03:53:00.477Z",
+        "startedAt": null,
+        "pausedAt": null,
+        "finishedAt": null,
+        "recipientCount": 0,
+        "queuedCount": 0,
+        "createdAt": "2026-12-18T03:53:00.475Z"
+      },
+      {
+        "id": "01a28748-1d88-76c7-8bf8-d4bcd1e70f1f",
+        "name": "Referral bonus",
+        "state": "paused",
+        "channels": [
+          "in-app"
+        ],
+        "audience": {
+          "criteria": {}
+        },
+        "words": {
+          "byLocale": {
+            "en": {
+              "text": "Invite a friend and you both get a free week."
+            }
+          },
+          "fallback": "en"
+        },
+        "abtest": null,
+        "groupWords": null,
+        "sendAt": "2026-12-16T03:53:00.456Z",
+        "startedAt": "2026-12-16T03:53:00.456Z",
+        "pausedAt": "2026-12-16T03:53:00.468Z",
+        "finishedAt": null,
+        "recipientCount": 0,
+        "queuedCount": 0,
+        "createdAt": "2026-12-18T03:53:00.451Z"
+      },
+      {
+        "id": "01a28748-1d76-701d-8afb-294eb1fcfb1e",
+        "name": "Maintenance notice",
+        "state": "cancelled",
+        "channels": [
+          "in-app"
+        ],
+        "audience": {
+          "criteria": {}
+        },
+        "words": {
+          "byLocale": {
+            "en": {
+              "text": "A short maintenance window is planned for Sunday."
+            }
+          },
+          "fallback": "en"
+        },
+        "abtest": null,
+        "groupWords": null,
+        "sendAt": "2026-12-13T03:53:00.438Z",
+        "startedAt": "2026-12-13T03:53:00.438Z",
+        "pausedAt": null,
+        "finishedAt": "2026-12-13T03:53:00.447Z",
+        "recipientCount": 0,
+        "queuedCount": 0,
+        "createdAt": "2026-12-18T03:53:00.434Z"
+      },
+      {
+        "id": "01a28748-1d73-7545-ae82-01dfd037aace",
+        "name": "Weekly digest 3",
+        "state": "draft",
+        "channels": [
+          "in-app"
+        ],
+        "audience": {
+          "criteria": {}
+        },
+        "words": {
+          "byLocale": {
+            "en": {
+              "text": "Your week in review: the most saved items."
+            }
+          },
+          "fallback": "en"
+        },
+        "abtest": null,
+        "groupWords": null,
+        "sendAt": null,
+        "startedAt": null,
+        "pausedAt": null,
+        "finishedAt": null,
+        "recipientCount": 0,
+        "queuedCount": 0,
+        "createdAt": "2026-12-18T03:53:00.431Z"
+      },
+      {
+        "id": "01a28748-1d5f-7307-9cd3-e513b666e91b",
+        "name": "Annual plan offer",
+        "state": "sending",
+        "channels": [
+          "in-app"
+        ],
+        "audience": {
+          "criteria": {}
+        },
+        "words": {
+          "byLocale": {
+            "en": {
+              "text": "Save 30 percent with the annual plan this week."
+            }
+          },
+          "fallback": "en"
+        },
+        "abtest": null,
+        "groupWords": null,
+        "sendAt": "2026-12-18T03:53:00.419Z",
+        "startedAt": "2026-12-18T03:53:00.419Z",
+        "pausedAt": null,
+        "finishedAt": null,
+        "recipientCount": 0,
+        "queuedCount": 0,
+        "createdAt": "2026-12-18T03:53:00.412Z"
+      },
+      {
+        "id": "01a28748-11f0-759b-b8be-20ab819fa187",
+        "name": "Weekly digest 2",
+        "state": "done",
+        "channels": [
+          "in-app"
+        ],
+        "audience": {
+          "criteria": {}
+        },
+        "words": {
+          "byLocale": {
+            "en": {
+              "text": "Your week in review: new collections are live."
+            }
+          },
+          "fallback": "en"
+        },
+        "abtest": null,
+        "groupWords": null,
+        "sendAt": "2026-12-04T03:52:57.493Z",
+        "startedAt": "2026-12-04T03:52:57.493Z",
+        "pausedAt": null,
+        "finishedAt": "2026-12-18T03:53:00.405Z",
+        "recipientCount": 131,
+        "queuedCount": 131,
+        "createdAt": "2026-12-18T03:52:57.483Z"
+      },
+      {
+        "id": "01a28748-11ec-71c4-8bff-40332c918504",
+        "name": "Survey invite",
+        "state": "draft",
+        "channels": [
+          "in-app"
+        ],
+        "audience": {
+          "criteria": {}
+        },
+        "words": {
+          "byLocale": {
+            "en": {
+              "text": "Tell us how we are doing. It takes two minutes."
+            }
+          },
+          "fallback": "en"
+        },
+        "abtest": null,
+        "groupWords": null,
+        "sendAt": null,
+        "startedAt": null,
+        "pausedAt": null,
+        "finishedAt": null,
+        "recipientCount": 0,
+        "queuedCount": 0,
+        "createdAt": "2026-12-18T03:52:57.480Z"
+      },
+      {
+        "id": "01a28747-acc3-7365-bf8b-4b9190819b80",
+        "name": "Weekly digest 1",
+        "state": "done",
+        "channels": [
+          "in-app"
+        ],
+        "audience": {
+          "criteria": {}
+        },
+        "words": {
+          "byLocale": {
+            "en": {
+              "text": "Your week in review: five picks for you."
+            }
+          },
+          "fallback": "en"
+        },
+        "abtest": null,
+        "groupWords": null,
+        "sendAt": "2026-11-27T03:52:31.590Z",
+        "startedAt": "2026-11-27T03:52:31.590Z",
+        "pausedAt": null,
+        "finishedAt": "2026-12-18T03:52:57.476Z",
+        "recipientCount": 131,
+        "queuedCount": 131,
+        "createdAt": "2026-12-18T03:52:31.583Z"
+      },
+      {
+        "id": "01a28747-90a5-74d2-928b-5b4c57d9b31e",
+        "name": "Spring release",
+        "state": "done",
+        "channels": [
+          "in-app"
+        ],
+        "audience": {
+          "criteria": {}
+        },
+        "words": {
+          "byLocale": {
+            "en": {
+              "text": "The spring release is out: faster search and new filters."
+            }
+          },
+          "fallback": "en"
+        },
+        "abtest": null,
+        "groupWords": null,
+        "sendAt": "2026-11-24T03:52:24.390Z",
+        "startedAt": "2026-11-24T03:52:24.390Z",
+        "pausedAt": null,
+        "finishedAt": "2026-12-18T03:52:31.575Z",
+        "recipientCount": 131,
+        "queuedCount": 131,
+        "createdAt": "2026-12-18T03:52:24.384Z"
+      },
+      {
+        "id": "01a28747-8438-736f-966d-84e4f59526c4",
+        "name": "Welcome series",
+        "state": "done",
+        "channels": [
+          "in-app"
+        ],
+        "audience": {
+          "criteria": {}
+        },
+        "words": {
+          "byLocale": {
+            "en": {
+              "text": "Welcome aboard. Here are three things to try first."
+            }
+          },
+          "fallback": "en"
+        },
+        "abtest": null,
+        "groupWords": null,
+        "sendAt": "2026-11-21T03:52:21.209Z",
+        "startedAt": "2026-11-21T03:52:21.209Z",
+        "pausedAt": null,
+        "finishedAt": "2026-12-18T03:52:24.347Z",
+        "recipientCount": 131,
+        "queuedCount": 131,
+        "createdAt": "2026-12-18T03:52:21.204Z"
+      },
+      {
+        "id": "01a28745-c3c0-705d-abdf-41a737bd7660",
+        "name": "harbor-reviews: New episode",
+        "state": "draft",
+        "channels": [
+          "telegram"
+        ],
+        "audience": {
+          "scope": {
+            "key": "partners.partner",
+            "value": {
+              "bot": "01a28745-c245-77b7-a433-fe86801ce810",
+              "partnerId": "01a28745-c043-772e-bef0-1e2d9d7c19f0"
+            }
+          },
+          "criteria": {}
+        },
+        "words": {
+          "byLocale": {
+            "en": {
+              "text": "A new episode is out tonight.",
+              "title": "New episode"
+            }
+          },
+          "fallback": "en"
+        },
+        "abtest": null,
+        "groupWords": null,
+        "sendAt": null,
+        "startedAt": null,
+        "pausedAt": null,
+        "finishedAt": null,
+        "recipientCount": 0,
+        "queuedCount": 0,
+        "createdAt": "2026-12-18T03:50:26.394Z"
+      },
+      {
+        "id": "01a28745-c02f-72f6-b66e-a82015060284",
+        "name": "pine-labs: New episode",
+        "state": "draft",
+        "channels": [
+          "telegram"
+        ],
+        "audience": {
+          "scope": {
+            "key": "partners.partner",
+            "value": {
+              "bot": "01a28745-bea2-7538-afb0-5f318ae792ea",
+              "partnerId": "01a28745-b941-7612-ab4e-4185262456be"
+            }
+          },
+          "criteria": {}
+        },
+        "words": {
+          "byLocale": {
+            "en": {
+              "text": "A new episode is out tonight.",
+              "title": "New episode"
+            }
+          },
+          "fallback": "en"
+        },
+        "abtest": null,
+        "groupWords": null,
+        "sendAt": null,
+        "startedAt": null,
+        "pausedAt": null,
+        "finishedAt": null,
+        "recipientCount": 0,
+        "queuedCount": 0,
+        "createdAt": "2026-12-18T03:50:25.482Z"
+      },
+      {
+        "id": "01a28745-b930-778f-b414-a0a4a3017fbd",
+        "name": "bluebird-studio: New episode",
+        "state": "draft",
+        "channels": [
+          "telegram"
+        ],
+        "audience": {
+          "scope": {
+            "key": "partners.partner",
+            "value": {
+              "bot": "01a28745-b784-74ba-925a-b885b0b34879",
+              "partnerId": "01a28745-b3a7-71fc-96f6-39a0643c5b61"
+            }
+          },
+          "criteria": {}
+        },
+        "words": {
+          "byLocale": {
+            "en": {
+              "text": "A new episode is out tonight.",
+              "title": "New episode"
+            }
+          },
+          "fallback": "en"
+        },
+        "abtest": null,
+        "groupWords": null,
+        "sendAt": null,
+        "startedAt": null,
+        "pausedAt": null,
+        "finishedAt": null,
+        "recipientCount": 0,
+        "queuedCount": 0,
+        "createdAt": "2026-12-18T03:50:23.691Z"
+      },
+      {
+        "id": "01a28745-b381-749f-8944-1b42de933cc5",
+        "name": "northwind-media: New episode",
+        "state": "draft",
+        "channels": [
+          "telegram"
+        ],
+        "audience": {
+          "scope": {
+            "key": "partners.partner",
+            "value": {
+              "bot": "01a28745-b1d8-7274-ae9e-6ce199bad363",
+              "partnerId": "01a28745-af64-70f9-b20b-94061aab72cf"
+            }
+          },
+          "criteria": {}
+        },
+        "words": {
+          "byLocale": {
+            "en": {
+              "text": "A new episode is out tonight.",
+              "title": "New episode"
+            }
+          },
+          "fallback": "en"
+        },
+        "abtest": null,
+        "groupWords": null,
+        "sendAt": null,
+        "startedAt": null,
+        "pausedAt": null,
+        "finishedAt": null,
+        "recipientCount": 0,
+        "queuedCount": 0,
+        "createdAt": "2026-12-18T03:50:22.234Z"
+      }
+    ],
+    "total": 16
   }
 }

@@ -1,0 +1,9 @@
+{
+  "method": "PUT",
+  "path": "/v1/console/settings/:id",
+  "query": "",
+  "status": 200,
+  "body": {
+    "key": "notes.page_size"
+  }
+}

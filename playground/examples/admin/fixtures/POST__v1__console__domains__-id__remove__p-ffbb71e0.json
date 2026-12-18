@@ -1,0 +1,9 @@
+{
+  "method": "POST",
+  "path": "/v1/console/domains/:id/remove",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a28745-9f7f-72d5-a63f-9986391930d2"
+  }
+}

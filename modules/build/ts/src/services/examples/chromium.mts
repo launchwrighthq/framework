@@ -32,6 +32,43 @@ interface PwPage {
   locator(selector: string): { first(): { count(): Promise<number>; click(): Promise<void> } };
   screenshot(options: { type: 'png' }): Promise<Uint8Array>;
   evaluate<R, A>(fn: (arg: A) => Promise<R>, arg: A): Promise<R>;
+  waitForFunction<A>(fn: (arg: A) => boolean, arg: A, options: { polling: number; timeout: number }): Promise<unknown>;
+}
+
+/** How long the page loads no resource before a list page counts as done, in milliseconds. */
+const QUIET_MS = 500;
+/** How long a click of the pager may load nothing at all, for a list that pages in memory, in milliseconds. */
+const NO_LOAD_MS = 2000;
+/** The longest wait for a list page to settle, in milliseconds. */
+const PAGE_WAIT_MS = 30_000;
+
+interface QuietArg {
+  before: number;
+  clickedAt: number;
+  quiet: number;
+  noLoad: number;
+}
+
+/** Runs in the page: the resource count and the time, before a click. It may use no name of this module. */
+async function resourceMark(): Promise<{ before: number; clickedAt: number }> {
+  performance.setResourceTimingBufferSize(100_000);
+  return { before: performance.getEntriesByType('resource').length, clickedAt: performance.now() };
+}
+
+/**
+ * Runs in the page: true once a resource came in after the click and then none for `quiet`, or
+ * none came in for `noLoad`. `waitForLoadState('networkidle')` returns at once on a page that was
+ * idle before the click, so the next visit cut the reads of the new page off. It may use no name of this module.
+ */
+function quietAfterClick(arg: QuietArg): boolean {
+  const count = performance.getEntriesByType('resource').length;
+  const now = performance.now();
+  const seen = (globalThis as unknown as { lwRecorderQuiet?: { count: number; at: number } }).lwRecorderQuiet;
+  if (seen === undefined || seen.count !== count) {
+    (globalThis as unknown as { lwRecorderQuiet: { count: number; at: number } }).lwRecorderQuiet = { count, at: now };
+    return false;
+  }
+  return count > arg.before ? now - seen.at >= arg.quiet : now - arg.clickedAt >= arg.noLoad;
 }
 
 interface PwBrowser {
@@ -89,7 +126,9 @@ function recorderPage(page: PwPage): RecorderPage {
     async nextPage() {
       const next = page.locator(NEXT_PAGE_SELECTOR).first();
       if ((await next.count()) === 0) return false;
+      const mark = await page.evaluate(resourceMark, undefined);
       await next.click();
+      await page.waitForFunction(quietAfterClick, { ...mark, quiet: QUIET_MS, noLoad: NO_LOAD_MS }, { polling: 100, timeout: PAGE_WAIT_MS });
       await page.waitForLoadState('networkidle');
       return true;
     },

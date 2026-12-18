@@ -82,11 +82,14 @@ async function visitor(app: App, firstTouch: Record<string, unknown>, url?: stri
   return row.id;
 }
 
+/** The IP of device `n` of person `i`, in the documentation range of RFC 5737. */
+const deviceIp = (i: number, n: number): string => `203.0.113.${(i * 7 + n) % 250}`;
+
 /** A user of `visitorId`, made as a sign-up makes one: the user-created hooks run in its transaction. */
-async function signUp(app: App, visitorId: string, name: string, locale: string, now: Date): Promise<string> {
+async function signUp(app: App, visitorId: string, name: string, locale: string, now: Date, place: Record<string, string>): Promise<string> {
   return app.get(DB).transaction(async (tx) => {
     const user = await app.get(USERS).create(TENANT, { email: emailOf(name), displayName: name, locale }, { tx });
-    for (const hook of app.get(USER_CREATED_HOOKS).list()) await hook.created({ tx, tenantId: TENANT, userId: user.id, visitorId, provider: 'email', place: {}, now });
+    for (const hook of app.get(USER_CREATED_HOOKS).list()) await hook.created({ tx, tenantId: TENANT, userId: user.id, visitorId, provider: 'email', place, now });
     return user.id;
   });
 }
@@ -98,7 +101,7 @@ async function useApp(app: App, clock: ShowcaseClock, userId: string, i: number,
   for (const [n, d] of (DEVICE_MIX[i % DEVICE_MIX.length] as DeviceSeed[]).entries()) {
     clock.at(new Date(joinedAt.getTime() + n * 3_600_000));
     const report = { deviceKey: `showcase-${userId.slice(-12)}-${n}`, surface: d.surface, timezone: place.timezone, ...(d.tgPlatform ? { tgPlatform: d.tgPlatform } : {}) };
-    const where = { country: place.country, city: place.city, timezone: place.timezone, ip: `203.0.113.${(i * 7 + n) % 250}`, device: d.device, userAgent: d.userAgent };
+    const where = { country: place.country, city: place.city, timezone: place.timezone, ip: deviceIp(i, n), device: d.device, userAgent: d.userAgent };
     const { device } = await app.get(DEVICES).seen({ tenantId: TENANT, userId }, report, where);
     await app.get(SESSIONS).create({ tenantId: TENANT, userId, method: 'email-otp', place: where, deviceId: device.id, surface: d.surface });
   }
@@ -109,7 +112,8 @@ async function useApp(app: App, clock: ShowcaseClock, userId: string, i: number,
 
 /**
  * Seeds the people, the oldest first. A person after the first six may come through the referral
- * link of an earlier person, which `inviteUrl` gives. Every ninth person ends blocked.
+ * link of an earlier person, which `inviteUrl` gives. Every fourth of them signs up from the IP of
+ * the inviter, so the referral claim is held. Every ninth person ends blocked.
  */
 export async function seedPeople(app: App, clock: ShowcaseClock, inviteUrl: (inviterId: string) => Promise<string>): Promise<Person[]> {
   const out: Person[] = [];
@@ -120,7 +124,8 @@ export async function seedPeople(app: App, clock: ShowcaseClock, inviteUrl: (inv
     const inviter = i >= 6 && i % 3 === 0 ? out[i % 6] : undefined;
     const url = inviter === undefined ? undefined : await inviteUrl(inviter.id);
     const visitorId = await visitor(app, DOORS[i % DOORS.length] as Record<string, unknown>, url);
-    const id = await signUp(app, visitorId, name, LOCALES[i % LOCALES.length] as string, joinedAt);
+    const place = inviter !== undefined && i % 4 === 0 ? { ip: deviceIp(i % 6, 0) } : {};
+    const id = await signUp(app, visitorId, name, LOCALES[i % LOCALES.length] as string, joinedAt, place);
     await useApp(app, clock, id, i, joinedAt, daysAgo);
     if (i % 9 === 8) await app.get(USERS).setStatus(TENANT, id, 'blocked');
     out.push({ id, name, email: emailOf(name), joinedAt });

@@ -1,0 +1,10 @@
+{
+  "method": "POST",
+  "path": "/v1/console/admins/assign",
+  "query": "",
+  "status": 200,
+  "body": {
+    "userId": "01a28745-9ef3-7556-beae-73fe17d4a3e5",
+    "roleId": "01a28745-9605-73df-a348-52e9db1dc84d"
+  }
+}

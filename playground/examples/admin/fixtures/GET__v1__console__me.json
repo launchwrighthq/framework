@@ -5,7 +5,7 @@
   "status": 200,
   "body": {
     "actor": {
-      "userId": "01a27d15-1758-7220-98c5-f939ad64283c",
+      "userId": "01a28748-2360-7038-be69-d536fdc9cb9a",
       "tenantId": "00000000-0000-0000-0000-000000000000",
       "via": "session",
       "impersonatorId": null
@@ -127,11 +127,12 @@
       "renderer",
       "secrets",
       "seo",
+      "showcase-clock",
+      "showcase-webhooks-io",
       "storage",
       "telegram",
       "tenancy",
       "test-fake-telegram",
-      "test-postback-sink",
       "test-sizing",
       "tunnel",
       "ui",
@@ -139,7 +140,7 @@
     ],
     "operator": {
       "name": "Demo Operator",
-      "email": null,
+      "email": "demo.operator@example.com",
       "role": "Demo operator"
     }
   }

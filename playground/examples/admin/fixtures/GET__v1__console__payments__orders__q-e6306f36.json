@@ -1,0 +1,636 @@
+{
+  "method": "GET",
+  "path": "/v1/console/payments/orders",
+  "query": "page=1&pageSize=25",
+  "status": 200,
+  "body": {
+    "rows": [
+      {
+        "id": "01a28745-df7e-73cc-be70-4c931ab22b8d",
+        "subjectType": "user",
+        "subjectId": "01a28745-df69-728c-848e-e2c14e56ef8e",
+        "state": "paid",
+        "mode": "payment",
+        "driver": "fake",
+        "amount": "999",
+        "currency": "USD",
+        "title": "Pro",
+        "features": [
+          {
+            "feature": "pro"
+          }
+        ],
+        "periodDays": null,
+        "planRef": null,
+        "subscriptionRef": null,
+        "subscriptionState": null,
+        "subscriptionPeriodEnd": null,
+        "paidPaymentId": "01a28745-df80-7734-96d0-1e8a68dd0a97",
+        "metadata": null,
+        "createdAt": "2026-12-18T03:50:33.497Z",
+        "paidAt": "2026-12-17T22:50:33.509Z"
+      },
+      {
+        "id": "01a28745-dee3-73c5-aee8-14ced2fc5855",
+        "subjectType": "user",
+        "subjectId": "01a28745-ded1-741a-8917-3e03a9e6fe3b",
+        "state": "paid",
+        "mode": "payment",
+        "driver": "fake",
+        "amount": "7900",
+        "currency": "USD",
+        "title": "Annual",
+        "features": [
+          {
+            "feature": "annual"
+          }
+        ],
+        "periodDays": null,
+        "planRef": null,
+        "subscriptionRef": null,
+        "subscriptionState": null,
+        "subscriptionPeriodEnd": null,
+        "paidPaymentId": "01a28745-dee4-705b-b17b-7695f21cc69a",
+        "metadata": null,
+        "createdAt": "2026-12-18T03:50:33.342Z",
+        "paidAt": "2026-12-17T00:50:33.352Z"
+      },
+      {
+        "id": "01a28745-de3c-746f-a56d-69237dc7d911",
+        "subjectType": "user",
+        "subjectId": "01a28745-de2b-724a-8553-187541018eb3",
+        "state": "paid",
+        "mode": "payment",
+        "driver": "fake",
+        "amount": "7900",
+        "currency": "USD",
+        "title": "Annual",
+        "features": [
+          {
+            "feature": "annual"
+          }
+        ],
+        "periodDays": null,
+        "planRef": null,
+        "subscriptionRef": null,
+        "subscriptionState": null,
+        "subscriptionPeriodEnd": null,
+        "paidPaymentId": "01a28745-de3e-751c-a62f-0b55fc905489",
+        "metadata": null,
+        "createdAt": "2026-12-18T03:50:33.175Z",
+        "paidAt": "2026-12-16T01:50:33.189Z"
+      },
+      {
+        "id": "01a28745-ddb0-700d-afa8-f5f1a515c4ed",
+        "subjectType": "user",
+        "subjectId": "01a28745-dd92-72b0-aa7b-4793ee4252bb",
+        "state": "paid",
+        "mode": "payment",
+        "driver": "fake",
+        "amount": "7900",
+        "currency": "USD",
+        "title": "Annual",
+        "features": [
+          {
+            "feature": "annual"
+          }
+        ],
+        "periodDays": null,
+        "planRef": null,
+        "subscriptionRef": null,
+        "subscriptionState": null,
+        "subscriptionPeriodEnd": null,
+        "paidPaymentId": "01a28745-ddb2-77d1-bd09-987f9d44870d",
+        "metadata": null,
+        "createdAt": "2026-12-18T03:50:33.035Z",
+        "paidAt": "2026-12-15T02:50:33.049Z"
+      },
+      {
+        "id": "01a28745-dcf1-75b6-84aa-e80835d4318b",
+        "subjectType": "user",
+        "subjectId": "01a28745-dcd3-7684-8605-b546c2a574be",
+        "state": "paid",
+        "mode": "payment",
+        "driver": "fake",
+        "amount": "999",
+        "currency": "USD",
+        "title": "Pro",
+        "features": [
+          {
+            "feature": "pro"
+          }
+        ],
+        "periodDays": null,
+        "planRef": null,
+        "subscriptionRef": null,
+        "subscriptionState": null,
+        "subscriptionPeriodEnd": null,
+        "paidPaymentId": "01a28745-dcf4-7445-ba69-07ccc25ed461",
+        "metadata": null,
+        "createdAt": "2026-12-18T03:50:32.844Z",
+        "paidAt": "2026-12-18T01:50:32.860Z"
+      },
+      {
+        "id": "01a28745-dc09-7262-98fd-88cb40d1e9c2",
+        "subjectType": "user",
+        "subjectId": "01a28745-dbe9-718e-9ab0-ed6a4330fcd7",
+        "state": "paid",
+        "mode": "payment",
+        "driver": "fake",
+        "amount": "7900",
+        "currency": "USD",
+        "title": "Annual",
+        "features": [
+          {
+            "feature": "annual"
+          }
+        ],
+        "periodDays": null,
+        "planRef": null,
+        "subscriptionRef": null,
+        "subscriptionState": null,
+        "subscriptionPeriodEnd": null,
+        "paidPaymentId": "01a28745-dc0c-77ce-82de-b63233274c7f",
+        "metadata": null,
+        "createdAt": "2026-12-18T03:50:32.612Z",
+        "paidAt": "2026-12-14T03:50:32.627Z"
+      },
+      {
+        "id": "01a28745-db03-70da-aa7f-ecf7cadf3d7d",
+        "subjectType": "user",
+        "subjectId": "01a28745-dae2-71ca-9323-9dcd23c90684",
+        "state": "paid",
+        "mode": "payment",
+        "driver": "fake",
+        "amount": "2900",
+        "currency": "USD",
+        "title": "Team",
+        "features": [
+          {
+            "feature": "team"
+          }
+        ],
+        "periodDays": null,
+        "planRef": null,
+        "subscriptionRef": null,
+        "subscriptionState": null,
+        "subscriptionPeriodEnd": null,
+        "paidPaymentId": "01a28745-db06-7255-ad53-cc4af4a8c97c",
+        "metadata": null,
+        "createdAt": "2026-12-18T03:50:32.349Z",
+        "paidAt": "2026-12-14T01:50:32.364Z"
+      },
+      {
+        "id": "01a28745-da3d-779d-baf6-4686b04be734",
+        "subjectType": "user",
+        "subjectId": "01a28745-da1e-7146-9051-25ba3421d446",
+        "state": "paid",
+        "mode": "payment",
+        "driver": "fake",
+        "amount": "499",
+        "currency": "USD",
+        "title": "Starter",
+        "features": [
+          {
+            "feature": "starter"
+          }
+        ],
+        "periodDays": null,
+        "planRef": null,
+        "subscriptionRef": null,
+        "subscriptionState": null,
+        "subscriptionPeriodEnd": null,
+        "paidPaymentId": "01a28745-da3f-760d-abbf-80edfe59ec58",
+        "metadata": null,
+        "createdAt": "2026-12-18T03:50:32.151Z",
+        "paidAt": "2026-12-18T00:50:32.168Z"
+      },
+      {
+        "id": "01a28745-d972-7051-a497-f826aa21f84f",
+        "subjectType": "user",
+        "subjectId": "01a28745-d95b-70aa-986b-67a864af1f81",
+        "state": "paid",
+        "mode": "payment",
+        "driver": "fake",
+        "amount": "2900",
+        "currency": "USD",
+        "title": "Team",
+        "features": [
+          {
+            "feature": "team"
+          }
+        ],
+        "periodDays": null,
+        "planRef": null,
+        "subscriptionRef": null,
+        "subscriptionState": null,
+        "subscriptionPeriodEnd": null,
+        "paidPaymentId": "01a28745-d973-77d1-a720-b8e3ad495bc8",
+        "metadata": null,
+        "createdAt": "2026-12-18T03:50:31.949Z",
+        "paidAt": "2026-12-13T02:50:31.960Z"
+      },
+      {
+        "id": "01a28745-d889-755b-bd3e-251d5f04c823",
+        "subjectType": "user",
+        "subjectId": "01a28745-d86b-73fb-8a21-7dcbe8a0f179",
+        "state": "paid",
+        "mode": "payment",
+        "driver": "fake",
+        "amount": "2900",
+        "currency": "USD",
+        "title": "Team",
+        "features": [
+          {
+            "feature": "team"
+          }
+        ],
+        "periodDays": null,
+        "planRef": null,
+        "subscriptionRef": null,
+        "subscriptionState": null,
+        "subscriptionPeriodEnd": null,
+        "paidPaymentId": "01a28745-d88b-7635-93d1-6efe24b72bef",
+        "metadata": null,
+        "createdAt": "2026-12-18T03:50:31.715Z",
+        "paidAt": "2026-12-12T03:50:31.730Z"
+      },
+      {
+        "id": "01a28745-d777-739c-8d2f-b733ae7aafb7",
+        "subjectType": "user",
+        "subjectId": "01a28745-d763-7103-825e-e94c5ee709da",
+        "state": "paid",
+        "mode": "payment",
+        "driver": "fake",
+        "amount": "999",
+        "currency": "USD",
+        "title": "Pro",
+        "features": [
+          {
+            "feature": "pro"
+          }
+        ],
+        "periodDays": null,
+        "planRef": null,
+        "subscriptionRef": null,
+        "subscriptionState": null,
+        "subscriptionPeriodEnd": null,
+        "paidPaymentId": "01a28745-d779-736b-adb5-70dc85e684ac",
+        "metadata": null,
+        "createdAt": "2026-12-18T03:50:31.442Z",
+        "paidAt": "2026-12-11T02:50:31.451Z"
+      },
+      {
+        "id": "01a28745-d6ef-7617-81a3-946fc95617b1",
+        "subjectType": "user",
+        "subjectId": "01a28745-d6d3-7776-ba8b-f381b135af03",
+        "state": "paid",
+        "mode": "payment",
+        "driver": "fake",
+        "amount": "999",
+        "currency": "USD",
+        "title": "Pro",
+        "features": [
+          {
+            "feature": "pro"
+          }
+        ],
+        "periodDays": null,
+        "planRef": null,
+        "subscriptionRef": null,
+        "subscriptionState": null,
+        "subscriptionPeriodEnd": null,
+        "paidPaymentId": "01a28745-d6f2-774b-86c0-6e601c14ba87",
+        "metadata": null,
+        "createdAt": "2026-12-18T03:50:31.306Z",
+        "paidAt": "2026-12-10T03:50:31.320Z"
+      },
+      {
+        "id": "01a28745-d634-74d6-9114-5ffdfc389d24",
+        "subjectType": "user",
+        "subjectId": "01a28745-d61e-73b8-ac3a-619f8036d594",
+        "state": "paid",
+        "mode": "payment",
+        "driver": "fake",
+        "amount": "2900",
+        "currency": "USD",
+        "title": "Team",
+        "features": [
+          {
+            "feature": "team"
+          }
+        ],
+        "periodDays": null,
+        "planRef": null,
+        "subscriptionRef": null,
+        "subscriptionState": null,
+        "subscriptionPeriodEnd": null,
+        "paidPaymentId": "01a28745-d635-751e-a9da-3db070df2c35",
+        "metadata": null,
+        "createdAt": "2026-12-18T03:50:31.118Z",
+        "paidAt": "2026-12-16T22:50:31.132Z"
+      },
+      {
+        "id": "01a28745-d56a-76db-802f-349513b57e24",
+        "subjectType": "user",
+        "subjectId": "01a28745-d54c-7766-a9ad-a167a8cceb44",
+        "state": "paid",
+        "mode": "payment",
+        "driver": "fake",
+        "amount": "499",
+        "currency": "USD",
+        "title": "Starter",
+        "features": [
+          {
+            "feature": "starter"
+          }
+        ],
+        "periodDays": null,
+        "planRef": null,
+        "subscriptionRef": null,
+        "subscriptionState": null,
+        "subscriptionPeriodEnd": null,
+        "paidPaymentId": "01a28745-d56c-71fe-933e-52bf36df71d9",
+        "metadata": null,
+        "createdAt": "2026-12-18T03:50:30.916Z",
+        "paidAt": "2026-12-11T00:50:30.936Z"
+      },
+      {
+        "id": "01a28745-d475-7555-be27-c28311889b29",
+        "subjectType": "user",
+        "subjectId": "01a28745-d44e-77f9-b07b-efafe4ab2ccc",
+        "state": "paid",
+        "mode": "payment",
+        "driver": "fake",
+        "amount": "499",
+        "currency": "USD",
+        "title": "Starter",
+        "features": [
+          {
+            "feature": "starter"
+          }
+        ],
+        "periodDays": null,
+        "planRef": null,
+        "subscriptionRef": null,
+        "subscriptionState": null,
+        "subscriptionPeriodEnd": null,
+        "paidPaymentId": "01a28745-d477-76e8-b8c2-5b5a8c448175",
+        "metadata": null,
+        "createdAt": "2026-12-18T03:50:30.671Z",
+        "paidAt": "2026-12-10T01:50:30.687Z"
+      },
+      {
+        "id": "01a28745-d3bf-736e-93c6-acc09cbbde74",
+        "subjectType": "user",
+        "subjectId": "01a28745-d3a8-7526-a052-195a46b51eeb",
+        "state": "paid",
+        "mode": "payment",
+        "driver": "fake",
+        "amount": "499",
+        "currency": "USD",
+        "title": "Starter",
+        "features": [
+          {
+            "feature": "starter"
+          }
+        ],
+        "periodDays": null,
+        "planRef": null,
+        "subscriptionRef": null,
+        "subscriptionState": null,
+        "subscriptionPeriodEnd": null,
+        "paidPaymentId": "01a28745-d3c2-73a6-aca0-41981f7c643b",
+        "metadata": null,
+        "createdAt": "2026-12-18T03:50:30.490Z",
+        "paidAt": "2026-12-09T02:50:30.508Z"
+      },
+      {
+        "id": "01a28745-d32d-725f-aace-a03e947ed2fc",
+        "subjectType": "user",
+        "subjectId": "01a28745-d316-74bc-9f57-53964df31bc4",
+        "state": "paid",
+        "mode": "payment",
+        "driver": "fake",
+        "amount": "2900",
+        "currency": "USD",
+        "title": "Team",
+        "features": [
+          {
+            "feature": "team"
+          }
+        ],
+        "periodDays": null,
+        "planRef": null,
+        "subscriptionRef": null,
+        "subscriptionState": null,
+        "subscriptionPeriodEnd": null,
+        "paidPaymentId": "01a28745-d32f-7520-8061-568b75582f35",
+        "metadata": null,
+        "createdAt": "2026-12-18T03:50:30.344Z",
+        "paidAt": "2026-12-14T01:50:30.355Z"
+      },
+      {
+        "id": "01a28745-d260-73ed-bcdd-252c77605bd4",
+        "subjectType": "user",
+        "subjectId": "01a28745-d249-71e9-9a19-029f90e98405",
+        "state": "paid",
+        "mode": "payment",
+        "driver": "fake",
+        "amount": "499",
+        "currency": "USD",
+        "title": "Starter",
+        "features": [
+          {
+            "feature": "starter"
+          }
+        ],
+        "periodDays": null,
+        "planRef": null,
+        "subscriptionRef": null,
+        "subscriptionState": null,
+        "subscriptionPeriodEnd": null,
+        "paidPaymentId": "01a28745-d262-7471-a4c5-0ea4724ab40b",
+        "metadata": null,
+        "createdAt": "2026-12-18T03:50:30.139Z",
+        "paidAt": "2026-12-08T03:50:30.150Z"
+      },
+      {
+        "id": "01a28745-d16a-746c-9aa9-f64451041801",
+        "subjectType": "user",
+        "subjectId": "01a28745-d147-765f-9b5a-c9f32681ff55",
+        "state": "paid",
+        "mode": "payment",
+        "driver": "fake",
+        "amount": "7900",
+        "currency": "USD",
+        "title": "Annual",
+        "features": [
+          {
+            "feature": "annual"
+          }
+        ],
+        "periodDays": null,
+        "planRef": null,
+        "subscriptionRef": null,
+        "subscriptionState": null,
+        "subscriptionPeriodEnd": null,
+        "paidPaymentId": "01a28745-d16c-7205-b0e1-1db65bce16d4",
+        "metadata": null,
+        "createdAt": "2026-12-18T03:50:29.893Z",
+        "paidAt": "2026-12-08T01:50:29.917Z"
+      },
+      {
+        "id": "01a28745-d090-76e3-8c0b-a1b2cd96ccac",
+        "subjectType": "user",
+        "subjectId": "01a28745-d06c-71b5-b29e-955989551f4b",
+        "state": "paid",
+        "mode": "payment",
+        "driver": "fake",
+        "amount": "999",
+        "currency": "USD",
+        "title": "Pro",
+        "features": [
+          {
+            "feature": "pro"
+          }
+        ],
+        "periodDays": null,
+        "planRef": null,
+        "subscriptionRef": null,
+        "subscriptionState": null,
+        "subscriptionPeriodEnd": null,
+        "paidPaymentId": "01a28745-d093-71a6-9eb7-e3bd1e587ca2",
+        "metadata": null,
+        "createdAt": "2026-12-18T03:50:29.674Z",
+        "paidAt": "2026-12-13T00:50:29.691Z"
+      },
+      {
+        "id": "01a28745-cf97-76c7-b864-2eae3de3f751",
+        "subjectType": "user",
+        "subjectId": "01a28745-cf79-7760-bbb3-3268e945bc22",
+        "state": "paid",
+        "mode": "payment",
+        "driver": "fake",
+        "amount": "7900",
+        "currency": "USD",
+        "title": "Annual",
+        "features": [
+          {
+            "feature": "annual"
+          }
+        ],
+        "periodDays": null,
+        "planRef": null,
+        "subscriptionRef": null,
+        "subscriptionState": null,
+        "subscriptionPeriodEnd": null,
+        "paidPaymentId": "01a28745-cf9e-7118-9491-7731b01b1596",
+        "metadata": null,
+        "createdAt": "2026-12-18T03:50:29.425Z",
+        "paidAt": "2026-12-07T02:50:29.448Z"
+      },
+      {
+        "id": "01a28745-ce8a-760e-b9db-47988e11b679",
+        "subjectType": "user",
+        "subjectId": "01a28745-ce5e-7356-841d-2063ecbc067a",
+        "state": "paid",
+        "mode": "payment",
+        "driver": "fake",
+        "amount": "7900",
+        "currency": "USD",
+        "title": "Annual",
+        "features": [
+          {
+            "feature": "annual"
+          }
+        ],
+        "periodDays": null,
+        "planRef": null,
+        "subscriptionRef": null,
+        "subscriptionState": null,
+        "subscriptionPeriodEnd": null,
+        "paidPaymentId": "01a28745-ce8d-71d9-8c56-ea405cc8fbd8",
+        "metadata": null,
+        "createdAt": "2026-12-18T03:50:29.156Z",
+        "paidAt": "2026-12-06T03:50:29.176Z"
+      },
+      {
+        "id": "01a28745-cd1b-7102-950b-b6c65853c5bd",
+        "subjectType": "user",
+        "subjectId": "01a28745-ccf9-7522-8c18-26259081d5e1",
+        "state": "paid",
+        "mode": "payment",
+        "driver": "fake",
+        "amount": "2900",
+        "currency": "USD",
+        "title": "Team",
+        "features": [
+          {
+            "feature": "team"
+          }
+        ],
+        "periodDays": null,
+        "planRef": null,
+        "subscriptionRef": null,
+        "subscriptionState": null,
+        "subscriptionPeriodEnd": null,
+        "paidPaymentId": "01a28745-cd1e-719d-a786-985d0c1f8254",
+        "metadata": null,
+        "createdAt": "2026-12-18T03:50:28.790Z",
+        "paidAt": "2026-12-05T02:50:28.812Z"
+      },
+      {
+        "id": "01a28745-cc4c-7799-9dd3-48588cfe935f",
+        "subjectType": "user",
+        "subjectId": "01a28745-cc2a-7380-bfa2-3c8ca70835fb",
+        "state": "paid",
+        "mode": "payment",
+        "driver": "fake",
+        "amount": "2900",
+        "currency": "USD",
+        "title": "Team",
+        "features": [
+          {
+            "feature": "team"
+          }
+        ],
+        "periodDays": null,
+        "planRef": null,
+        "subscriptionRef": null,
+        "subscriptionState": null,
+        "subscriptionPeriodEnd": null,
+        "paidPaymentId": "01a28745-cc4f-7553-9333-c1de82945426",
+        "metadata": null,
+        "createdAt": "2026-12-18T03:50:28.583Z",
+        "paidAt": "2026-12-04T03:50:28.601Z"
+      },
+      {
+        "id": "01a28745-cb3b-7703-8aa3-ec9f9e844ab5",
+        "subjectType": "user",
+        "subjectId": "01a28745-cb1e-74b1-b442-87c60a4db60b",
+        "state": "paid",
+        "mode": "payment",
+        "driver": "fake",
+        "amount": "7900",
+        "currency": "USD",
+        "title": "Annual",
+        "features": [
+          {
+            "feature": "annual"
+          }
+        ],
+        "periodDays": null,
+        "planRef": null,
+        "subscriptionRef": null,
+        "subscriptionState": null,
+        "subscriptionPeriodEnd": null,
+        "paidPaymentId": "01a28745-cb3e-7625-bfbb-ee8d5330c184",
+        "metadata": null,
+        "createdAt": "2026-12-18T03:50:28.309Z",
+        "paidAt": "2026-12-10T22:50:28.330Z"
+      }
+    ],
+    "total": 104
+  }
+}

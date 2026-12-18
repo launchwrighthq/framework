@@ -1,0 +1,10 @@
+{
+  "method": "GET",
+  "path": "/v1/console/preferences/grid.payments-orders.page-size",
+  "query": "",
+  "status": 200,
+  "body": {
+    "key": "grid.payments-orders.page-size",
+    "value": null
+  }
+}

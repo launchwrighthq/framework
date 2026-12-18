@@ -1,10 +1,99 @@
 {
   "method": "GET",
   "path": "/v1/console/audit",
-  "query": "limit=5&to=2026-12-16T04%3A21%3A08.534Z",
+  "query": "limit=5&to=2026-12-18T03%3A53%3A07.841Z",
   "status": 200,
   "body": {
-    "rows": [],
-    "nextCursor": null
+    "rows": [
+      {
+        "id": "01a28748-221a-77d8-a498-2f369b8dc253",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:53:01.622Z",
+        "actorId": "01a28745-965e-7172-a221-140b065b41a1",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "users.block",
+        "entity": "auth.user",
+        "entityId": "01a28745-9b12-725f-9b40-0643b2b42323",
+        "before": {
+          "status": "active"
+        },
+        "after": {
+          "status": "blocked"
+        },
+        "meta": null,
+        "reason": "Asked by the user",
+        "ip": "198.51.100.35"
+      },
+      {
+        "id": "01a28748-2218-74d8-be8c-3a68d203a15a",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:53:01.619Z",
+        "actorId": "01a28745-9647-74a1-9d6c-3f02d5f11728",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "users.export",
+        "entity": "auth.user",
+        "entityId": "01a28745-9aee-74a1-827b-d7a62d03365d",
+        "before": {},
+        "after": {},
+        "meta": null,
+        "reason": null,
+        "ip": "198.51.100.34"
+      },
+      {
+        "id": "01a28748-2215-7086-8f62-8bebb6a16ba7",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:53:01.617Z",
+        "actorId": "01a28745-96c3-73c5-958c-4140a383f260",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "users.sign_out",
+        "entity": "auth.user",
+        "entityId": "01a28745-9abe-7686-9a93-abb19c017a3e",
+        "before": {},
+        "after": {},
+        "meta": null,
+        "reason": null,
+        "ip": "198.51.100.33"
+      },
+      {
+        "id": "01a28748-2213-7590-b626-1717ac08f9e4",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:53:01.615Z",
+        "actorId": "01a28745-96a2-72a2-b948-2a268226ef89",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "users.note",
+        "entity": "auth.user",
+        "entityId": "01a28745-9a65-72f3-b0fb-b789c1266a48",
+        "before": {},
+        "after": {},
+        "meta": null,
+        "reason": "Asked by the user",
+        "ip": "198.51.100.32"
+      },
+      {
+        "id": "01a28748-2212-7097-abc3-3c7d192a6c42",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:53:01.613Z",
+        "actorId": "01a28745-9691-75bf-96a3-faa025e76d67",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "users.block",
+        "entity": "auth.user",
+        "entityId": "01a28745-9a3b-743b-b0c6-2941d76ca2fb",
+        "before": {
+          "status": "active"
+        },
+        "after": {
+          "status": "blocked"
+        },
+        "meta": null,
+        "reason": null,
+        "ip": "198.51.100.31"
+      }
+    ],
+    "nextCursor": "WyIyMDI2LTEyLTE4IDAzOjUzOjAxLjIwMiswMCIsIjAxYTI4NzQ4LTIyMTItNzA5Ny1hYmMzLTNjN2QxOTJhNmM0MiJd"
   }
 }

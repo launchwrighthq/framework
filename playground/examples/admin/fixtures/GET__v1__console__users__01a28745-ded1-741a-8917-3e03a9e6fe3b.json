@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a28745-ded1-741a-8917-3e03a9e6fe3b",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a28745-ded1-741a-8917-3e03a9e6fe3b",
+    "email": "quinn.moore@example.com",
+    "displayName": "Quinn Moore",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-17T00:50:33.324Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

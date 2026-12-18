@@ -1,0 +1,10 @@
+{
+  "method": "PUT",
+  "path": "/v1/console/preferences/:id",
+  "query": "",
+  "status": 200,
+  "body": {
+    "key": "sidebar.rail",
+    "value": true
+  }
+}

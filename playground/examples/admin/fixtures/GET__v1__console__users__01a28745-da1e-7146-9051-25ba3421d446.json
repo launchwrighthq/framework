@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a28745-da1e-7146-9051-25ba3421d446",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a28745-da1e-7146-9051-25ba3421d446",
+    "email": "sam.moore@example.com",
+    "displayName": "Sam Moore",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-18T00:50:32.121Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

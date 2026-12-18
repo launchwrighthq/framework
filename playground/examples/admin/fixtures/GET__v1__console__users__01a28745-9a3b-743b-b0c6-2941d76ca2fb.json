@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a28745-9a3b-743b-b0c6-2941d76ca2fb",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a28745-9a3b-743b-b0c6-2941d76ca2fb",
+    "email": "leo.sanders@example.com",
+    "displayName": "Leo Sanders",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-11-28T03:50:15.763Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

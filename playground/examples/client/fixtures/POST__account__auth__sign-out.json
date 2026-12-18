@@ -1,0 +1,7 @@
+{
+  "method": "POST",
+  "path": "/account/auth/sign-out",
+  "query": "",
+  "status": 204,
+  "body": null
+}

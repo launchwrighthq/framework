@@ -4,7 +4,1212 @@
   "query": "limit=50&offset=0&order=-at",
   "status": 200,
   "body": {
-    "rows": [],
-    "nextCursor": null
+    "rows": [
+      {
+        "id": "01a28748-221a-77d8-a498-2f369b8dc253",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:53:01.622Z",
+        "actorId": "01a28745-965e-7172-a221-140b065b41a1",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "users.block",
+        "entity": "auth.user",
+        "entityId": "01a28745-9b12-725f-9b40-0643b2b42323",
+        "before": {
+          "status": "active"
+        },
+        "after": {
+          "status": "blocked"
+        },
+        "meta": null,
+        "reason": "Asked by the user",
+        "ip": "198.51.100.35"
+      },
+      {
+        "id": "01a28748-2218-74d8-be8c-3a68d203a15a",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:53:01.619Z",
+        "actorId": "01a28745-9647-74a1-9d6c-3f02d5f11728",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "users.export",
+        "entity": "auth.user",
+        "entityId": "01a28745-9aee-74a1-827b-d7a62d03365d",
+        "before": {},
+        "after": {},
+        "meta": null,
+        "reason": null,
+        "ip": "198.51.100.34"
+      },
+      {
+        "id": "01a28748-2215-7086-8f62-8bebb6a16ba7",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:53:01.617Z",
+        "actorId": "01a28745-96c3-73c5-958c-4140a383f260",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "users.sign_out",
+        "entity": "auth.user",
+        "entityId": "01a28745-9abe-7686-9a93-abb19c017a3e",
+        "before": {},
+        "after": {},
+        "meta": null,
+        "reason": null,
+        "ip": "198.51.100.33"
+      },
+      {
+        "id": "01a28748-2213-7590-b626-1717ac08f9e4",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:53:01.615Z",
+        "actorId": "01a28745-96a2-72a2-b948-2a268226ef89",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "users.note",
+        "entity": "auth.user",
+        "entityId": "01a28745-9a65-72f3-b0fb-b789c1266a48",
+        "before": {},
+        "after": {},
+        "meta": null,
+        "reason": "Asked by the user",
+        "ip": "198.51.100.32"
+      },
+      {
+        "id": "01a28748-2212-7097-abc3-3c7d192a6c42",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:53:01.613Z",
+        "actorId": "01a28745-9691-75bf-96a3-faa025e76d67",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "users.block",
+        "entity": "auth.user",
+        "entityId": "01a28745-9a3b-743b-b0c6-2941d76ca2fb",
+        "before": {
+          "status": "active"
+        },
+        "after": {
+          "status": "blocked"
+        },
+        "meta": null,
+        "reason": null,
+        "ip": "198.51.100.31"
+      },
+      {
+        "id": "01a28748-220f-7375-865c-ce3c2316d20d",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:53:01.611Z",
+        "actorId": "01a28745-9686-7058-aa9c-92f16b0f5884",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "users.export",
+        "entity": "auth.user",
+        "entityId": "01a28745-99f6-72ce-ae30-9dce950578cf",
+        "before": {},
+        "after": {},
+        "meta": null,
+        "reason": null,
+        "ip": "198.51.100.30"
+      },
+      {
+        "id": "01a28748-220d-7574-9b23-f9c0016e3b16",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:53:01.609Z",
+        "actorId": "01a28745-9672-75ba-a4db-b0412a2f9bb9",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "users.sign_out",
+        "entity": "auth.user",
+        "entityId": "01a28745-999e-70cd-b618-00cb94089640",
+        "before": {},
+        "after": {},
+        "meta": null,
+        "reason": "Asked by the user",
+        "ip": "198.51.100.29"
+      },
+      {
+        "id": "01a28748-220b-7245-b675-48547154019c",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:53:01.606Z",
+        "actorId": "01a28745-965e-7172-a221-140b065b41a1",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "users.note",
+        "entity": "auth.user",
+        "entityId": "01a28745-995e-7061-b87c-bd54a403d85f",
+        "before": {},
+        "after": {},
+        "meta": null,
+        "reason": null,
+        "ip": "198.51.100.28"
+      },
+      {
+        "id": "01a28748-2208-7510-8b3f-08e3b1523c89",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:53:01.604Z",
+        "actorId": "01a28745-9647-74a1-9d6c-3f02d5f11728",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "users.block",
+        "entity": "auth.user",
+        "entityId": "01a28745-9932-75f5-9a4a-d679a7975d69",
+        "before": {
+          "status": "active"
+        },
+        "after": {
+          "status": "blocked"
+        },
+        "meta": null,
+        "reason": null,
+        "ip": "198.51.100.27"
+      },
+      {
+        "id": "01a28748-2206-77e0-93ae-4e644891dffb",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:53:01.601Z",
+        "actorId": "01a28745-96c3-73c5-958c-4140a383f260",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "users.export",
+        "entity": "auth.user",
+        "entityId": "01a28745-98cc-7028-a798-8fd7a4dd0c92",
+        "before": {},
+        "after": {},
+        "meta": null,
+        "reason": "Asked by the user",
+        "ip": "198.51.100.26"
+      },
+      {
+        "id": "01a28748-2203-7333-a7ee-8a6662897e2a",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:53:01.599Z",
+        "actorId": "01a28745-96a2-72a2-b948-2a268226ef89",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "users.sign_out",
+        "entity": "auth.user",
+        "entityId": "01a28745-988c-7020-9c62-48100923a0be",
+        "before": {},
+        "after": {},
+        "meta": null,
+        "reason": null,
+        "ip": "198.51.100.25"
+      },
+      {
+        "id": "01a28748-2201-73f3-b4bf-9c8519a75f6e",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:53:01.596Z",
+        "actorId": "01a28745-9691-75bf-96a3-faa025e76d67",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "users.note",
+        "entity": "auth.user",
+        "entityId": "01a28745-9841-754a-a3ef-22c01034cb3b",
+        "before": {},
+        "after": {},
+        "meta": null,
+        "reason": null,
+        "ip": "198.51.100.24"
+      },
+      {
+        "id": "01a28748-21fe-7028-8a6f-5f808617e84e",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:53:01.594Z",
+        "actorId": "01a28745-9686-7058-aa9c-92f16b0f5884",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "users.block",
+        "entity": "auth.user",
+        "entityId": "01a28745-97e3-755d-a6e7-c9ae4363eb84",
+        "before": {
+          "status": "active"
+        },
+        "after": {
+          "status": "blocked"
+        },
+        "meta": null,
+        "reason": "Asked by the user",
+        "ip": "198.51.100.23"
+      },
+      {
+        "id": "01a28748-21fc-745c-8db6-141cca6ac79f",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:53:01.591Z",
+        "actorId": "01a28745-9672-75ba-a4db-b0412a2f9bb9",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "users.export",
+        "entity": "auth.user",
+        "entityId": "01a28745-97b1-7459-8005-952c805c0794",
+        "before": {},
+        "after": {},
+        "meta": null,
+        "reason": null,
+        "ip": "198.51.100.22"
+      },
+      {
+        "id": "01a28748-21f9-7305-8614-9036d17059b8",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:53:01.589Z",
+        "actorId": "01a28745-965e-7172-a221-140b065b41a1",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "users.sign_out",
+        "entity": "auth.user",
+        "entityId": "01a28745-9769-70c6-82f7-349f7d99bfc9",
+        "before": {},
+        "after": {},
+        "meta": null,
+        "reason": null,
+        "ip": "198.51.100.21"
+      },
+      {
+        "id": "01a28748-21f7-736e-98c2-7d2b46131bf7",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:53:01.586Z",
+        "actorId": "01a28745-9647-74a1-9d6c-3f02d5f11728",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "users.note",
+        "entity": "auth.user",
+        "entityId": "01a28745-96e3-7608-b225-0e6c0ad898e8",
+        "before": {},
+        "after": {},
+        "meta": null,
+        "reason": "Asked by the user",
+        "ip": "198.51.100.20"
+      },
+      {
+        "id": "01a28745-e06a-7108-aaa0-3af03ad1dda9",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:50:33.720Z",
+        "actorId": "01a28745-9672-75ba-a4db-b0412a2f9bb9",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "approvals.reject",
+        "entity": "approvals.request",
+        "entityId": "01a28745-d1f8-72f4-9d4c-1d9d6a42b8d2",
+        "before": {
+          "state": "pending",
+          "reason": null,
+          "decidedAt": null,
+          "updatedAt": "2026-12-18T03:50:30.179Z",
+          "reviewedBy": null
+        },
+        "after": {
+          "state": "rejected",
+          "reason": "The wallet address does not match the contract.",
+          "decidedAt": "2026-12-18T03:50:33.720Z",
+          "updatedAt": "2026-12-18T03:50:33.720Z",
+          "reviewedBy": "01a28745-9672-75ba-a4db-b0412a2f9bb9"
+        },
+        "meta": {
+          "kind": "partners.payout"
+        },
+        "reason": null,
+        "ip": null
+      },
+      {
+        "id": "01a28745-e067-72d7-b403-a0cfa9eecb72",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:50:33.720Z",
+        "actorId": "01a28745-9672-75ba-a4db-b0412a2f9bb9",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "partners.payout.reject",
+        "entity": "partners.payout",
+        "entityId": "01a28745-d1f2-7003-969e-34790e27c344",
+        "before": {
+          "state": "pending"
+        },
+        "after": {
+          "state": "rejected",
+          "reason": "The wallet address does not match the contract."
+        },
+        "meta": null,
+        "reason": null,
+        "ip": null
+      },
+      {
+        "id": "01a28745-e051-70ca-b512-801730384fbd",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:50:33.698Z",
+        "actorId": "01a28745-9672-75ba-a4db-b0412a2f9bb9",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "approvals.approve",
+        "entity": "approvals.request",
+        "entityId": "01a28745-d810-76c2-8718-b24e08375c47",
+        "before": {
+          "state": "pending",
+          "decidedAt": null,
+          "updatedAt": "2026-12-18T03:50:31.767Z",
+          "reviewedBy": null
+        },
+        "after": {
+          "state": "approved",
+          "decidedAt": "2026-12-18T03:50:33.698Z",
+          "updatedAt": "2026-12-18T03:50:33.699Z",
+          "reviewedBy": "01a28745-9672-75ba-a4db-b0412a2f9bb9"
+        },
+        "meta": {
+          "kind": "partners.payout"
+        },
+        "reason": null,
+        "ip": null
+      },
+      {
+        "id": "01a28745-e04e-7710-8c5f-6287c28631f9",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:50:33.698Z",
+        "actorId": "01a28745-9672-75ba-a4db-b0412a2f9bb9",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "partners.payout.pay",
+        "entity": "partners.payout",
+        "entityId": "01a28745-d80a-70fd-9994-2b4a99b6a551",
+        "before": {
+          "state": "pending",
+          "txHash": null
+        },
+        "after": {
+          "state": "paid",
+          "txHash": "1e5ff37ace38ed38cd36a86092bb4d8cde7149159980af55130317e23d618914"
+        },
+        "meta": null,
+        "reason": null,
+        "ip": null
+      },
+      {
+        "id": "01a28745-e03b-7608-aa8a-23bb46c0e613",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:50:33.674Z",
+        "actorId": "01a28745-9672-75ba-a4db-b0412a2f9bb9",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "approvals.approve",
+        "entity": "approvals.request",
+        "entityId": "01a28745-db8b-74ba-bd21-8d7497e72070",
+        "before": {
+          "state": "pending",
+          "decidedAt": null,
+          "updatedAt": "2026-12-18T03:50:32.654Z",
+          "reviewedBy": null
+        },
+        "after": {
+          "state": "approved",
+          "decidedAt": "2026-12-18T03:50:33.675Z",
+          "updatedAt": "2026-12-18T03:50:33.675Z",
+          "reviewedBy": "01a28745-9672-75ba-a4db-b0412a2f9bb9"
+        },
+        "meta": {
+          "kind": "partners.payout"
+        },
+        "reason": null,
+        "ip": null
+      },
+      {
+        "id": "01a28745-e039-7400-86c2-be216838c30d",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:50:33.674Z",
+        "actorId": "01a28745-9672-75ba-a4db-b0412a2f9bb9",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "partners.payout.pay",
+        "entity": "partners.payout",
+        "entityId": "01a28745-db84-702c-b12c-99001754d479",
+        "before": {
+          "state": "pending",
+          "txHash": null
+        },
+        "after": {
+          "state": "paid",
+          "txHash": "81025bcc91c1ab1a6dbf4502215ba1fea48d1ea2ab72a63453a7243f15aacd56"
+        },
+        "meta": null,
+        "reason": null,
+        "ip": null
+      },
+      {
+        "id": "01a28745-e010-753d-acaf-7d79c8843527",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:50:33.626Z",
+        "actorId": "seed",
+        "impersonatorId": null,
+        "via": "system",
+        "action": "auth.console.access-end",
+        "entity": "principal",
+        "entityId": "01a28745-dba2-71e4-a28d-f5a25377a33b",
+        "before": null,
+        "after": {
+          "links": 0,
+          "sessions": 0
+        },
+        "meta": {
+          "consoleKind": "partner",
+          "principalId": "01a28745-dba2-71e4-a28d-f5a25377a33b"
+        },
+        "reason": null,
+        "ip": null
+      },
+      {
+        "id": "01a28745-e007-736b-bc9e-6cd146ccd2fd",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:50:33.626Z",
+        "actorId": "seed",
+        "impersonatorId": null,
+        "via": "system",
+        "action": "partners.partner.deactivate",
+        "entity": "partners.partner",
+        "entityId": "01a28745-dba2-71e4-a28d-f5a25377a33b",
+        "before": {
+          "status": "active"
+        },
+        "after": {
+          "status": "inactive"
+        },
+        "meta": null,
+        "reason": null,
+        "ip": null
+      },
+      {
+        "id": "01a28745-dec0-713f-a6f7-594b202fa94e",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:50:33.300Z",
+        "actorId": "01a28745-db97-73b1-bb72-bc922cb0bc05",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "partners.link.create",
+        "entity": "partners.link",
+        "entityId": "377dbca6-d168-4374-a4b9-00e27ecdbe25",
+        "before": null,
+        "after": {
+          "code": 4,
+          "kind": "direct",
+          "name": "Blog review",
+          "offer": null,
+          "params": [
+            {
+              "name": "click_id",
+              "enabled": true,
+              "required": false
+            }
+          ],
+          "target": null,
+          "archived": false
+        },
+        "meta": null,
+        "reason": null,
+        "ip": null
+      },
+      {
+        "id": "01a28745-de1d-7326-bf0b-979e62617e2a",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:50:33.139Z",
+        "actorId": "01a28745-db97-73b1-bb72-bc922cb0bc05",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "partners.link.create",
+        "entity": "partners.link",
+        "entityId": "6464cbd8-95e6-4372-b9c0-99fe8d1b1ffc",
+        "before": null,
+        "after": {
+          "code": 3,
+          "kind": "direct",
+          "name": "Channel post",
+          "offer": null,
+          "params": [
+            {
+              "name": "click_id",
+              "enabled": true,
+              "required": false
+            }
+          ],
+          "target": null,
+          "archived": false
+        },
+        "meta": null,
+        "reason": null,
+        "ip": null
+      },
+      {
+        "id": "01a28745-dd7c-7282-9b1d-a5c6e2e3b420",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:50:32.973Z",
+        "actorId": "01a28745-db97-73b1-bb72-bc922cb0bc05",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "partners.link.create",
+        "entity": "partners.link",
+        "entityId": "8c9661bf-fc2a-4d1c-aad9-daf27921a87a",
+        "before": null,
+        "after": {
+          "code": 2,
+          "kind": "direct",
+          "name": "Newsletter",
+          "offer": null,
+          "params": [
+            {
+              "name": "click_id",
+              "enabled": true,
+              "required": false
+            }
+          ],
+          "target": null,
+          "archived": false
+        },
+        "meta": null,
+        "reason": null,
+        "ip": null
+      },
+      {
+        "id": "01a28745-dbd0-73b9-9331-2f359fb5c40a",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:50:32.546Z",
+        "actorId": "01a28745-db97-73b1-bb72-bc922cb0bc05",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "partners.link.create",
+        "entity": "partners.link",
+        "entityId": "dcc8d184-45df-4a7d-b356-8fa6e745c08b",
+        "before": null,
+        "after": {
+          "code": 1,
+          "kind": "direct",
+          "name": "Video description",
+          "offer": null,
+          "params": [
+            {
+              "name": "click_id",
+              "enabled": true,
+              "required": false
+            }
+          ],
+          "target": null,
+          "archived": false
+        },
+        "meta": null,
+        "reason": null,
+        "ip": null
+      },
+      {
+        "id": "01a28745-dbc4-75be-a764-012936138c47",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:50:32.532Z",
+        "actorId": "01a28745-db97-73b1-bb72-bc922cb0bc05",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "partners.goal.create",
+        "entity": "partners.goal",
+        "entityId": "01a28745-dbc2-777f-af85-915e9ebae884",
+        "before": null,
+        "after": {
+          "name": "First payment",
+          "number": 1,
+          "condition": {
+            "kind": "paid",
+            "params": {}
+          }
+        },
+        "meta": null,
+        "reason": null,
+        "ip": null
+      },
+      {
+        "id": "01a28745-dbb6-768c-9c6d-18497b4b9943",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:50:32.519Z",
+        "actorId": "seed",
+        "impersonatorId": null,
+        "via": "system",
+        "action": "partners.terms.set",
+        "entity": "partners.partner",
+        "entityId": "01a28745-dba2-71e4-a28d-f5a25377a33b",
+        "before": {
+          "rail": null,
+          "model": "off",
+          "address": null,
+          "goalPrices": {},
+          "minRequestMinor": null
+        },
+        "after": {
+          "rail": "usdt_trc20",
+          "model": "cpa",
+          "address": "set",
+          "goalPrices": {
+            "1": 2500
+          },
+          "minRequestMinor": 1000
+        },
+        "meta": {
+          "reason": "showcase"
+        },
+        "reason": null,
+        "ip": null
+      },
+      {
+        "id": "01a28745-dba6-7333-9a3d-0d6054211e66",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:50:32.502Z",
+        "actorId": "seed",
+        "impersonatorId": null,
+        "via": "system",
+        "action": "partners.partner.create",
+        "entity": "partners.partner",
+        "entityId": "01a28745-dba2-71e4-a28d-f5a25377a33b",
+        "before": null,
+        "after": {
+          "name": "Copper Notes",
+          "slug": "copper-notes",
+          "house": false,
+          "status": "active",
+          "ownerId": "01a28745-db97-73b1-bb72-bc922cb0bc05"
+        },
+        "meta": null,
+        "reason": null,
+        "ip": null
+      },
+      {
+        "id": "01a28745-db95-740c-97c7-bf19d0176e18",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:50:32.471Z",
+        "actorId": "01a28745-d821-747b-a196-e48a21f86509",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "partners.payout.request",
+        "entity": "partners.payout",
+        "entityId": "01a28745-db84-702c-b12c-99001754d479",
+        "before": null,
+        "after": {
+          "rail": "usdt_trc20",
+          "state": "pending",
+          "txHash": null,
+          "currency": "USD",
+          "amountMinor": 10000
+        },
+        "meta": null,
+        "reason": null,
+        "ip": null
+      },
+      {
+        "id": "01a28745-db8e-73c7-87a7-dc38f2153cb7",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:50:32.471Z",
+        "actorId": "01a28745-d821-747b-a196-e48a21f86509",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "approvals.request",
+        "entity": "approvals.request",
+        "entityId": "01a28745-db8b-74ba-bd21-8d7497e72070",
+        "before": null,
+        "after": {
+          "id": "01a28745-db8b-74ba-bd21-8d7497e72070",
+          "kind": "partners.payout",
+          "orgId": "01a28745-d82c-73a0-84c4-31a7681fe1a8",
+          "state": "pending",
+          "reason": null,
+          "payload": {
+            "payoutId": "01a28745-db84-702c-b12c-99001754d479",
+            "partnerId": "01a28745-d82c-73a0-84c4-31a7681fe1a8"
+          },
+          "subject": "01a28745-d82c-73a0-84c4-31a7681fe1a8",
+          "tenantId": "00000000-0000-0000-0000-000000000000",
+          "createdAt": "2026-12-18T03:50:32.471Z",
+          "decidedAt": null,
+          "lastError": null,
+          "updatedAt": "2026-12-18T03:50:32.471Z",
+          "reviewedBy": null,
+          "lastErrorAt": null,
+          "requestedBy": "01a28745-d821-747b-a196-e48a21f86509"
+        },
+        "meta": {
+          "kind": "partners.payout"
+        },
+        "reason": null,
+        "ip": null
+      },
+      {
+        "id": "01a28745-dacc-72e7-84ed-9a23a5256950",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:50:32.285Z",
+        "actorId": "01a28745-d821-747b-a196-e48a21f86509",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "partners.link.create",
+        "entity": "partners.link",
+        "entityId": "86b87861-ec23-46cd-b5c0-fe7c0d5ee28c",
+        "before": null,
+        "after": {
+          "code": 3,
+          "kind": "direct",
+          "name": "Channel post",
+          "offer": null,
+          "params": [
+            {
+              "name": "click_id",
+              "enabled": true,
+              "required": false
+            }
+          ],
+          "target": null,
+          "archived": false
+        },
+        "meta": null,
+        "reason": null,
+        "ip": null
+      },
+      {
+        "id": "01a28745-d947-7197-b6c1-959525728319",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:50:31.897Z",
+        "actorId": "01a28745-d821-747b-a196-e48a21f86509",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "partners.link.create",
+        "entity": "partners.link",
+        "entityId": "9c7267b5-e2d2-4ded-a891-1f39e8a9558f",
+        "before": null,
+        "after": {
+          "code": 2,
+          "kind": "direct",
+          "name": "Newsletter",
+          "offer": null,
+          "params": [
+            {
+              "name": "click_id",
+              "enabled": true,
+              "required": false
+            }
+          ],
+          "target": null,
+          "archived": false
+        },
+        "meta": null,
+        "reason": null,
+        "ip": null
+      },
+      {
+        "id": "01a28745-d855-7312-9651-4bab7ddc245e",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:50:31.655Z",
+        "actorId": "01a28745-d821-747b-a196-e48a21f86509",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "partners.link.create",
+        "entity": "partners.link",
+        "entityId": "63cf7b63-32aa-4852-bb75-2400808fa12a",
+        "before": null,
+        "after": {
+          "code": 1,
+          "kind": "direct",
+          "name": "Video description",
+          "offer": null,
+          "params": [
+            {
+              "name": "click_id",
+              "enabled": true,
+              "required": false
+            }
+          ],
+          "target": null,
+          "archived": false
+        },
+        "meta": null,
+        "reason": null,
+        "ip": null
+      },
+      {
+        "id": "01a28745-d84a-70fc-a3a2-298e7ad2be99",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:50:31.646Z",
+        "actorId": "01a28745-d821-747b-a196-e48a21f86509",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "partners.goal.create",
+        "entity": "partners.goal",
+        "entityId": "01a28745-d848-75d2-8d12-b0869f2b9f6c",
+        "before": null,
+        "after": {
+          "name": "First payment",
+          "number": 1,
+          "condition": {
+            "kind": "paid",
+            "params": {}
+          }
+        },
+        "meta": null,
+        "reason": null,
+        "ip": null
+      },
+      {
+        "id": "01a28745-d840-7594-8882-9b91beab0052",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:50:31.633Z",
+        "actorId": "seed",
+        "impersonatorId": null,
+        "via": "system",
+        "action": "partners.terms.set",
+        "entity": "partners.partner",
+        "entityId": "01a28745-d82c-73a0-84c4-31a7681fe1a8",
+        "before": {
+          "rail": null,
+          "model": "off",
+          "address": null,
+          "goalPrices": {},
+          "minRequestMinor": null
+        },
+        "after": {
+          "rail": "usdt_trc20",
+          "model": "cpa",
+          "address": "set",
+          "goalPrices": {
+            "1": 2500
+          },
+          "minRequestMinor": 1000
+        },
+        "meta": {
+          "reason": "showcase"
+        },
+        "reason": null,
+        "ip": null
+      },
+      {
+        "id": "01a28745-d830-73e4-b15d-0d68deea1999",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:50:31.616Z",
+        "actorId": "seed",
+        "impersonatorId": null,
+        "via": "system",
+        "action": "partners.partner.create",
+        "entity": "partners.partner",
+        "entityId": "01a28745-d82c-73a0-84c4-31a7681fe1a8",
+        "before": null,
+        "after": {
+          "name": "Willow Tech",
+          "slug": "willow-tech",
+          "house": false,
+          "status": "active",
+          "ownerId": "01a28745-d821-747b-a196-e48a21f86509"
+        },
+        "meta": null,
+        "reason": null,
+        "ip": null
+      },
+      {
+        "id": "01a28745-d81d-7106-8961-5c05328bfd76",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:50:31.581Z",
+        "actorId": "01a28745-d697-74e0-bd22-78f7d2fa2840",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "partners.payout.request",
+        "entity": "partners.payout",
+        "entityId": "01a28745-d80a-70fd-9994-2b4a99b6a551",
+        "before": null,
+        "after": {
+          "rail": "usdt_trc20",
+          "state": "pending",
+          "txHash": null,
+          "currency": "USD",
+          "amountMinor": 5000
+        },
+        "meta": null,
+        "reason": null,
+        "ip": null
+      },
+      {
+        "id": "01a28745-d812-7194-b2bb-9cf3cbc77041",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:50:31.581Z",
+        "actorId": "01a28745-d697-74e0-bd22-78f7d2fa2840",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "approvals.request",
+        "entity": "approvals.request",
+        "entityId": "01a28745-d810-76c2-8718-b24e08375c47",
+        "before": null,
+        "after": {
+          "id": "01a28745-d810-76c2-8718-b24e08375c47",
+          "kind": "partners.payout",
+          "orgId": "01a28745-d6a0-7577-a0de-f91bdc09de77",
+          "state": "pending",
+          "reason": null,
+          "payload": {
+            "payoutId": "01a28745-d80a-70fd-9994-2b4a99b6a551",
+            "partnerId": "01a28745-d6a0-7577-a0de-f91bdc09de77"
+          },
+          "subject": "01a28745-d6a0-7577-a0de-f91bdc09de77",
+          "tenantId": "00000000-0000-0000-0000-000000000000",
+          "createdAt": "2026-12-18T03:50:31.581Z",
+          "decidedAt": null,
+          "lastError": null,
+          "updatedAt": "2026-12-18T03:50:31.581Z",
+          "reviewedBy": null,
+          "lastErrorAt": null,
+          "requestedBy": "01a28745-d697-74e0-bd22-78f7d2fa2840"
+        },
+        "meta": {
+          "kind": "partners.payout"
+        },
+        "reason": null,
+        "ip": null
+      },
+      {
+        "id": "01a28745-d755-71de-ab2a-8a11cf349a64",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:50:31.402Z",
+        "actorId": "01a28745-d697-74e0-bd22-78f7d2fa2840",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "partners.link.create",
+        "entity": "partners.link",
+        "entityId": "d98e320d-b48c-4dc8-baf9-09f8e0807034",
+        "before": null,
+        "after": {
+          "code": 2,
+          "kind": "direct",
+          "name": "Newsletter",
+          "offer": null,
+          "params": [
+            {
+              "name": "click_id",
+              "enabled": true,
+              "required": false
+            }
+          ],
+          "target": null,
+          "archived": false
+        },
+        "meta": null,
+        "reason": null,
+        "ip": null
+      },
+      {
+        "id": "01a28745-d6be-7778-a048-341b78ce416e",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:50:31.252Z",
+        "actorId": "01a28745-d697-74e0-bd22-78f7d2fa2840",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "partners.link.create",
+        "entity": "partners.link",
+        "entityId": "394417f4-defc-4266-bcbc-1346cc023f59",
+        "before": null,
+        "after": {
+          "code": 1,
+          "kind": "direct",
+          "name": "Video description",
+          "offer": null,
+          "params": [
+            {
+              "name": "click_id",
+              "enabled": true,
+              "required": false
+            }
+          ],
+          "target": null,
+          "archived": false
+        },
+        "meta": null,
+        "reason": null,
+        "ip": null
+      },
+      {
+        "id": "01a28745-d6b7-7355-a5d0-416b2d2dcb3b",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:50:31.244Z",
+        "actorId": "01a28745-d697-74e0-bd22-78f7d2fa2840",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "partners.goal.create",
+        "entity": "partners.goal",
+        "entityId": "01a28745-d6b6-70ec-a445-3f0e64f3147c",
+        "before": null,
+        "after": {
+          "name": "First payment",
+          "number": 1,
+          "condition": {
+            "kind": "paid",
+            "params": {}
+          }
+        },
+        "meta": null,
+        "reason": null,
+        "ip": null
+      },
+      {
+        "id": "01a28745-d6af-7110-8f06-04440896e655",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:50:31.236Z",
+        "actorId": "seed",
+        "impersonatorId": null,
+        "via": "system",
+        "action": "partners.terms.set",
+        "entity": "partners.partner",
+        "entityId": "01a28745-d6a0-7577-a0de-f91bdc09de77",
+        "before": {
+          "rail": null,
+          "model": "off",
+          "address": null,
+          "goalPrices": {},
+          "minRequestMinor": null
+        },
+        "after": {
+          "rail": "usdt_trc20",
+          "model": "cpa",
+          "address": "set",
+          "goalPrices": {
+            "1": 2500
+          },
+          "minRequestMinor": 1000
+        },
+        "meta": {
+          "reason": "showcase"
+        },
+        "reason": null,
+        "ip": null
+      },
+      {
+        "id": "01a28745-d6a3-763f-9662-531715871500",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:50:31.221Z",
+        "actorId": "seed",
+        "impersonatorId": null,
+        "via": "system",
+        "action": "partners.partner.create",
+        "entity": "partners.partner",
+        "entityId": "01a28745-d6a0-7577-a0de-f91bdc09de77",
+        "before": null,
+        "after": {
+          "name": "Atlas Picks",
+          "slug": "atlas-picks",
+          "house": false,
+          "status": "active",
+          "ownerId": "01a28745-d697-74e0-bd22-78f7d2fa2840"
+        },
+        "meta": null,
+        "reason": null,
+        "ip": null
+      },
+      {
+        "id": "01a28745-d535-7669-92a1-489c99546e24",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:50:30.855Z",
+        "actorId": "01a28745-d205-70d9-9e68-7015ae130e38",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "partners.link.create",
+        "entity": "partners.link",
+        "entityId": "39f07701-070f-4d90-a639-11e4356e151e",
+        "before": null,
+        "after": {
+          "code": 4,
+          "kind": "direct",
+          "name": "Blog review",
+          "offer": null,
+          "params": [
+            {
+              "name": "click_id",
+              "enabled": true,
+              "required": false
+            }
+          ],
+          "target": null,
+          "archived": false
+        },
+        "meta": null,
+        "reason": null,
+        "ip": null
+      },
+      {
+        "id": "01a28745-d43a-75e2-8dd7-5d712a38513f",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:50:30.605Z",
+        "actorId": "01a28745-d205-70d9-9e68-7015ae130e38",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "partners.link.create",
+        "entity": "partners.link",
+        "entityId": "c2cb29d9-6aeb-442d-8264-e0b6caae1799",
+        "before": null,
+        "after": {
+          "code": 3,
+          "kind": "direct",
+          "name": "Channel post",
+          "offer": null,
+          "params": [
+            {
+              "name": "click_id",
+              "enabled": true,
+              "required": false
+            }
+          ],
+          "target": null,
+          "archived": false
+        },
+        "meta": null,
+        "reason": null,
+        "ip": null
+      },
+      {
+        "id": "01a28745-d396-748f-a7cb-e474b2c9698b",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:50:30.442Z",
+        "actorId": "01a28745-d205-70d9-9e68-7015ae130e38",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "partners.link.create",
+        "entity": "partners.link",
+        "entityId": "73841fb0-296e-4877-808b-9c8756be5f39",
+        "before": null,
+        "after": {
+          "code": 2,
+          "kind": "direct",
+          "name": "Newsletter",
+          "offer": null,
+          "params": [
+            {
+              "name": "click_id",
+              "enabled": true,
+              "required": false
+            }
+          ],
+          "target": null,
+          "archived": false
+        },
+        "meta": null,
+        "reason": null,
+        "ip": null
+      },
+      {
+        "id": "01a28745-d235-750e-9082-be0865ce68fb",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "at": "2026-12-18T03:50:30.088Z",
+        "actorId": "01a28745-d205-70d9-9e68-7015ae130e38",
+        "impersonatorId": null,
+        "via": "session",
+        "action": "partners.link.create",
+        "entity": "partners.link",
+        "entityId": "90dc058c-783d-4b73-9812-7cd7a9bb9eff",
+        "before": null,
+        "after": {
+          "code": 1,
+          "kind": "direct",
+          "name": "Video description",
+          "offer": null,
+          "params": [
+            {
+              "name": "click_id",
+              "enabled": true,
+              "required": false
+            }
+          ],
+          "target": null,
+          "archived": false
+        },
+        "meta": null,
+        "reason": null,
+        "ip": null
+      }
+    ],
+    "nextCursor": "WyIyMDI2LTEyLTE4IDAzOjUwOjI5LjY3NyswMCIsIjAxYTI4NzQ1LWQyMzUtNzUwZS05MDgyLWJlMDg2NWNlNjhmYiJd"
   }
 }

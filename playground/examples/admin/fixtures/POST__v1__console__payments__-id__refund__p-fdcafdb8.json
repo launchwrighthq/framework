@@ -1,0 +1,28 @@
+{
+  "method": "POST",
+  "path": "/v1/console/payments/:id/refund",
+  "query": "",
+  "status": 200,
+  "body": {
+    "status": "succeeded",
+    "payment": {
+      "id": "01a28745-dcf4-7445-ba69-07ccc25ed461",
+      "orderId": "01a28745-dcf1-75b6-84aa-e80835d4318b",
+      "driver": "fake",
+      "providerRef": "fake_01a28745-dcf4-7445-ba69-07ccc25ed461",
+      "chargeRef": null,
+      "state": "refunded",
+      "amount": "999",
+      "currency": "USD",
+      "received": "999",
+      "refunded": "999",
+      "refunds": [
+        "fake_refund_10"
+      ],
+      "expiresAt": "2026-12-18T02:20:32.851Z",
+      "settledAt": "2026-12-18T01:50:32.860Z",
+      "lastError": null,
+      "createdAt": "2026-12-18T01:50:32.847Z"
+    }
+  }
+}

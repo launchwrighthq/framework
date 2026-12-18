@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { USER_CREATED_HOOKS, USERS, VISITORS } from '@launchwrighthq/auth';
 import { DB, DEFAULT_TENANT_ID } from '@launchwrighthq/db';
 import { type Actor, type App, CLOCK } from '@launchwrighthq/kernel';
-import { PARTNER_GOALS, PARTNER_PAYOUTS, PARTNER_TERMS, PARTNER_TRACKING_LINKS, PARTNERS, type PartnerRow, partners } from '@launchwrighthq/partners';
+import { PARTNER_BOTS, PARTNER_GOALS, PARTNER_PAYOUTS, PARTNER_TERMS, PARTNER_TRACKING_LINKS, PARTNERS, type PartnerRow, partners } from '@launchwrighthq/partners';
 import { PAYMENTS } from '@launchwrighthq/payments';
 import { OUTBOX } from '@launchwrighthq/queue';
 import { REFERRAL_CAPTURE } from '@launchwrighthq/referrals';
@@ -131,7 +131,8 @@ async function seedPartner(app: App, clock: ShowcaseClock, i: number, readerNo: 
 
 /**
  * The partners: two thirds file a payout request, which waits in the approvals; the first four
- * get custom bots on the fake Bot API; the last one is turned off.
+ * get custom bots on the fake Bot API, and the first asks to change the face of its live bot; the
+ * last one is turned off.
  */
 export async function seedPartners(app: App, clock: ShowcaseClock): Promise<PartnerRow[]> {
   const out: PartnerRow[] = [];
@@ -141,7 +142,8 @@ export async function seedPartners(app: App, clock: ShowcaseClock): Promise<Part
     // The goal earnings carry the database time, so a request at an earlier clock time finds no balance.
     clock.reset();
     if (i % 3 !== 2) await app.get(PARTNER_PAYOUTS).request(partner, owner);
-    if (i < 4) await seedBots(app, partner, owner);
+    const bots = i < 4 ? await seedBots(app, partner, owner) : undefined;
+    if (i === 0 && bots !== undefined) await app.get(PARTNER_BOTS).edit(partner, bots.active.id, { face: { name: 'Night Shift Live', welcomeText: 'The late show starts at ten.', welcomeButton: 'Listen', art: null } }, owner);
     if (i === PARTNER_NAMES.length - 1) await app.get(PARTNERS).setActive(TENANT, partner.id, { active: false }, SYSTEM);
     out.push(partner);
   }

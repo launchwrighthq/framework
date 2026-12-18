@@ -22,8 +22,116 @@
         "transport": "webhook",
         "source": "config",
         "state": "active"
+      },
+      {
+        "id": 7100000002,
+        "name": "alerts_bot",
+        "username": "bot7100000002_bot",
+        "kind": "db",
+        "transport": "webhook",
+        "source": "db",
+        "state": "active"
+      },
+      {
+        "id": 7000112,
+        "name": "morning_cast_1_bot",
+        "username": "morning_cast_1_bot",
+        "kind": "managed",
+        "transport": "webhook",
+        "source": "db",
+        "state": "active"
+      },
+      {
+        "id": 7000212,
+        "name": "morning_cast_2_bot",
+        "username": "morning_cast_2_bot",
+        "kind": "managed",
+        "transport": "webhook",
+        "source": "db",
+        "state": "active"
+      },
+      {
+        "id": 7000312,
+        "name": "morning_cast_3_bot",
+        "username": "morning_cast_3_bot",
+        "kind": "managed",
+        "transport": "webhook",
+        "source": "db",
+        "state": "active"
+      },
+      {
+        "id": 7000412,
+        "name": "morning_cast_4_bot",
+        "username": "morning_cast_4_bot",
+        "kind": "managed",
+        "transport": "webhook",
+        "source": "db",
+        "state": "active"
+      },
+      {
+        "id": 7100000003,
+        "name": "news_bot",
+        "username": "bot7100000003_bot",
+        "kind": "db",
+        "transport": "polling",
+        "source": "db",
+        "state": "active"
+      },
+      {
+        "id": 7100000001,
+        "name": "orders_bot",
+        "username": "bot7100000001_bot",
+        "kind": "db",
+        "transport": "webhook",
+        "source": "db",
+        "state": "active"
+      },
+      {
+        "id": 7000111,
+        "name": "pod_pool_1_bot",
+        "username": "pod_pool_1_bot",
+        "kind": "managed",
+        "transport": "webhook",
+        "source": "db",
+        "state": "active"
+      },
+      {
+        "id": 7000211,
+        "name": "pod_pool_2_bot",
+        "username": "pod_pool_2_bot",
+        "kind": "managed",
+        "transport": "webhook",
+        "source": "db",
+        "state": "active"
+      },
+      {
+        "id": 7000311,
+        "name": "pod_pool_3_bot",
+        "username": "pod_pool_3_bot",
+        "kind": "managed",
+        "transport": "webhook",
+        "source": "db",
+        "state": "active"
+      },
+      {
+        "id": 7000411,
+        "name": "pod_pool_4_bot",
+        "username": "pod_pool_4_bot",
+        "kind": "managed",
+        "transport": "webhook",
+        "source": "db",
+        "state": "active"
+      },
+      {
+        "id": 7100000000,
+        "name": "support_bot",
+        "username": "bot7100000000_bot",
+        "kind": "db",
+        "transport": "webhook",
+        "source": "db",
+        "state": "active"
       }
     ],
-    "total": 2
+    "total": 14
   }
 }

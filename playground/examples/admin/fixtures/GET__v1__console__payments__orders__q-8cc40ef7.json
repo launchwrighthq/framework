@@ -1,0 +1,36 @@
+{
+  "method": "GET",
+  "path": "/v1/console/payments/orders",
+  "query": "page=1&pageSize=1&state=refunded",
+  "status": 200,
+  "body": {
+    "rows": [
+      {
+        "id": "01a28745-aefb-756b-a43b-d8367539ecac",
+        "subjectType": "user",
+        "subjectId": "01a28745-9ef3-7556-beae-73fe17d4a3e5",
+        "state": "refunded",
+        "mode": "payment",
+        "driver": "fake",
+        "amount": "7900",
+        "currency": "USD",
+        "title": "Annual",
+        "features": [
+          {
+            "feature": "annual"
+          }
+        ],
+        "periodDays": null,
+        "planRef": null,
+        "subscriptionRef": null,
+        "subscriptionState": null,
+        "subscriptionPeriodEnd": null,
+        "paidPaymentId": "01a28745-aefd-723b-b5e9-c1fe7fde3d39",
+        "metadata": null,
+        "createdAt": "2026-12-18T03:50:21.077Z",
+        "paidAt": "2026-12-17T12:50:21.089Z"
+      }
+    ],
+    "total": 5
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "method": "GET",
+  "path": "/v1/console/approvals",
+  "query": "page=1&pageSize=1&state=rejected",
+  "status": 200,
+  "body": {
+    "rows": [
+      {
+        "id": "01a28745-d1f8-72f4-9d4c-1d9d6a42b8d2",
+        "kind": "partners.payout",
+        "payload": {
+          "payoutId": "01a28745-d1f2-7003-969e-34790e27c344",
+          "partnerId": "01a28745-ce15-745c-addd-92abe0806a9e"
+        },
+        "state": "rejected",
+        "requestedBy": "01a28745-ce08-72a7-ad5a-e2ae3323bb1e",
+        "reviewedBy": "01a28745-9672-75ba-a4db-b0412a2f9bb9",
+        "reason": "The wallet address does not match the contract.",
+        "lastError": null,
+        "createdAt": "2026-12-18T03:50:30.020Z",
+        "decidedAt": "2026-12-18T03:50:33.720Z"
+      }
+    ],
+    "total": 1
+  }
+}

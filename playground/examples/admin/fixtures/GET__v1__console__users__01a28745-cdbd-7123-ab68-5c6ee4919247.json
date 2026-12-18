@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a28745-cdbd-7123-ab68-5c6ee4919247",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a28745-cdbd-7123-ab68-5c6ee4919247",
+    "email": "drew.lane@example.com",
+    "displayName": "Drew Lane",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-08T01:50:28.952Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "method": "POST",
+  "path": "/v1/console/webhooks/:id/delete",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a28745-e0a0-72b9-aca8-a0ff50aa8b5a"
+  }
+}

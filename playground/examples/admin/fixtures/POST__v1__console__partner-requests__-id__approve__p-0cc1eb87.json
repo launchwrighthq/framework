@@ -1,0 +1,48 @@
+{
+  "method": "POST",
+  "path": "/v1/console/partner-requests/:id/approve",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a28745-cdf9-7040-9386-b57a4d36e48c",
+    "kind": "partners.payout",
+    "label": "Payout",
+    "state": "approved",
+    "partner": {
+      "id": "01a28745-cbdc-752f-9cb8-147d35c7e908",
+      "slug": "orbit-deals",
+      "name": "Orbit Deals"
+    },
+    "payload": {
+      "payoutId": "01a28745-cdf1-75f9-8d6d-af215d4f147c",
+      "partnerId": "01a28745-cbdc-752f-9cb8-147d35c7e908"
+    },
+    "requestedBy": "01a28745-cbcf-721c-a919-7469936d1ddb",
+    "reviewedBy": "01a28748-2360-7038-be69-d536fdc9cb9a",
+    "reason": "Paid on Friday",
+    "lastError": null,
+    "createdAt": "2026-12-18T03:50:28.995Z",
+    "decidedAt": "2026-12-18T03:54:15.664Z",
+    "detail": {
+      "payout": {
+        "id": "01a28745-cdf1-75f9-8d6d-af215d4f147c",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "partnerId": "01a28745-cbdc-752f-9cb8-147d35c7e908",
+        "requestId": "01a28745-cdf9-7040-9386-b57a4d36e48c",
+        "amountMinor": 5000,
+        "currency": "USD",
+        "rail": "usdt_trc20",
+        "address": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+        "state": "paid",
+        "requestedBy": "01a28745-cbcf-721c-a919-7469936d1ddb",
+        "requestedAt": "2026-12-18T03:50:29.004Z",
+        "decidedBy": "01a28748-2360-7038-be69-d536fdc9cb9a",
+        "decidedAt": "2026-12-18T03:54:15.672Z",
+        "txHash": "4f1c2a7d9e3b5c8a0d6f2e4b7a9c1d3e5f7a9b2c4d6e8f0a1b3c5d7e9f2a4b6c",
+        "note": "Paid on Friday",
+        "reason": null
+      },
+      "balanceMinor": 0
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a28745-de2b-724a-8553-187541018eb3",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a28745-de2b-724a-8553-187541018eb3",
+    "email": "jamie.moore@example.com",
+    "displayName": "Jamie Moore",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-16T01:50:33.157Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

@@ -97,7 +97,7 @@
       },
       "default": 20,
       "effective": 20,
-      "source": "default",
+      "source": "global",
       "invalid": false,
       "description": "Most notes in one list response",
       "scope": "global",

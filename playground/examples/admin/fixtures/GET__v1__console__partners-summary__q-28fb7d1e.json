@@ -4,9 +4,19 @@
   "query": "range=30d",
   "status": 200,
   "body": {
-    "claims": 0,
-    "confirmed": 0,
-    "earned": [],
-    "owed": []
+    "claims": 76,
+    "confirmed": 48,
+    "earned": [
+      {
+        "currency": "USD",
+        "minor": 120000
+      }
+    ],
+    "owed": [
+      {
+        "currency": "USD",
+        "minor": 70000
+      }
+    ]
   }
 }

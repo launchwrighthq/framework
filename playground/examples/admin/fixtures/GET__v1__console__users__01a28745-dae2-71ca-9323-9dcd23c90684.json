@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a28745-dae2-71ca-9323-9dcd23c90684",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a28745-dae2-71ca-9323-9dcd23c90684",
+    "email": "jordan.moore@example.com",
+    "displayName": "Jordan Moore",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-14T01:50:32.317Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

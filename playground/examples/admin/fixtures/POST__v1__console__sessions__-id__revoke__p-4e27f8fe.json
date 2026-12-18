@@ -1,0 +1,21 @@
+{
+  "method": "POST",
+  "path": "/v1/console/sessions/:id/revoke",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a28748-2367-71d9-94cd-b38bdbbdf95c",
+    "userId": "01a28748-2360-7038-be69-d536fdc9cb9a",
+    "kind": "user",
+    "impersonatorId": null,
+    "method": "email-otp",
+    "device": "Chrome on Windows",
+    "ip": "198.51.100.41",
+    "country": "NL",
+    "createdAt": "2026-12-18T03:53:01.954Z",
+    "lastSeenAt": "2026-12-18T03:53:01.954Z",
+    "expiresAt": "2027-01-17T03:53:01.954Z",
+    "current": false,
+    "audience": "default"
+  }
+}

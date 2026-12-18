@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a28745-cf40-7414-a754-66fcc702bbcb",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a28745-cf40-7414-a754-66fcc702bbcb",
+    "email": "alex.fox@example.com",
+    "displayName": "Alex Fox",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-09T02:50:29.339Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

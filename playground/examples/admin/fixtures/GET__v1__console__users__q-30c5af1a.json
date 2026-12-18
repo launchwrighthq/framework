@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users",
+  "query": "page=1&pageSize=1",
+  "status": 200,
+  "body": {
+    "rows": [
+      {
+        "id": "01a28748-2360-7038-be69-d536fdc9cb9a",
+        "email": "demo.operator@example.com",
+        "displayName": "Demo Operator",
+        "locale": "en",
+        "status": "active",
+        "createdAt": "2026-12-18T03:53:01.948Z"
+      }
+    ],
+    "total": 136
+  }
+}

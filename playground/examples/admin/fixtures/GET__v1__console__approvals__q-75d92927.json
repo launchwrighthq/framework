@@ -1,0 +1,26 @@
+{
+  "method": "GET",
+  "path": "/v1/console/approvals",
+  "query": "page=1&pageSize=1&state=pending",
+  "status": 200,
+  "body": {
+    "rows": [
+      {
+        "id": "01a28745-cdf9-7040-9386-b57a4d36e48c",
+        "kind": "partners.payout",
+        "payload": {
+          "payoutId": "01a28745-cdf1-75f9-8d6d-af215d4f147c",
+          "partnerId": "01a28745-cbdc-752f-9cb8-147d35c7e908"
+        },
+        "state": "pending",
+        "requestedBy": "01a28745-cbcf-721c-a919-7469936d1ddb",
+        "reviewedBy": null,
+        "reason": null,
+        "lastError": null,
+        "createdAt": "2026-12-18T03:50:28.995Z",
+        "decidedAt": null
+      }
+    ],
+    "total": 10
+  }
+}

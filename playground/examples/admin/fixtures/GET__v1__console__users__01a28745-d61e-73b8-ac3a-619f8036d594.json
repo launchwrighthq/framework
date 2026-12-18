@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a28745-d61e-73b8-ac3a-619f8036d594",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a28745-d61e-73b8-ac3a-619f8036d594",
+    "email": "taylor.wells@example.com",
+    "displayName": "Taylor Wells",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-16T22:50:31.096Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "method": "GET",
+  "path": "/v1/console/approvals",
+  "query": "page=1&pageSize=1&state=approved",
+  "status": 200,
+  "body": {
+    "rows": [
+      {
+        "id": "01a28745-db8b-74ba-bd21-8d7497e72070",
+        "kind": "partners.payout",
+        "payload": {
+          "payoutId": "01a28745-db84-702c-b12c-99001754d479",
+          "partnerId": "01a28745-d82c-73a0-84c4-31a7681fe1a8"
+        },
+        "state": "approved",
+        "requestedBy": "01a28745-d821-747b-a196-e48a21f86509",
+        "reviewedBy": "01a28745-9672-75ba-a4db-b0412a2f9bb9",
+        "reason": null,
+        "lastError": null,
+        "createdAt": "2026-12-18T03:50:32.471Z",
+        "decidedAt": "2026-12-18T03:50:33.675Z"
+      }
+    ],
+    "total": 6
+  }
+}

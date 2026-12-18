@@ -5,9 +5,59 @@
   "status": 200,
   "body": [
     {
+      "id": "01a28745-9f07-7509-8080-51d116a6fca1",
+      "name": "Acme Studio",
+      "slug": "acme-studio"
+    },
+    {
+      "id": "01a28745-9f0a-73cc-a425-4f9ec26e633e",
+      "name": "Bright Books",
+      "slug": "bright-books"
+    },
+    {
+      "id": "01a28745-9f0e-766d-bda2-aed7d9faa7e6",
+      "name": "Cobalt Coffee",
+      "slug": "cobalt-coffee"
+    },
+    {
       "id": "00000000-0000-0000-0000-000000000000",
       "name": "Default",
       "slug": "default"
+    },
+    {
+      "id": "01a28745-9f10-70a2-979d-f5760e42c0c5",
+      "name": "Delta Fitness",
+      "slug": "delta-fitness"
+    },
+    {
+      "id": "01a28745-9f1b-772d-b5e5-a68a37d58fa8",
+      "name": "Fable Games",
+      "slug": "fable-games"
+    },
+    {
+      "id": "01a28745-9f23-72c4-8a69-908004045588",
+      "name": "Granite Legal",
+      "slug": "granite-legal"
+    },
+    {
+      "id": "01a28745-9f27-7111-ab81-d39d4acd7bab",
+      "name": "Horizon Travel",
+      "slug": "horizon-travel"
+    },
+    {
+      "id": "01a28745-9f2c-71d9-9969-e6506fbba50e",
+      "name": "Indigo Health",
+      "slug": "indigo-health"
+    },
+    {
+      "id": "01a28745-9f38-74d4-8d0f-ccfbe8d9e94d",
+      "name": "Kite Labs",
+      "slug": "kite-labs"
+    },
+    {
+      "id": "01a28745-9f3c-7752-b18d-e8e1d6fa440f",
+      "name": "Lantern Media",
+      "slug": "lantern-media"
     }
   ]
 }

@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a28745-d316-74bc-9f57-53964df31bc4",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a28745-d316-74bc-9f57-53964df31bc4",
+    "email": "jamie.fox@example.com",
+    "displayName": "Jamie Fox",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-14T01:50:30.321Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

@@ -4,6 +4,31 @@
   "query": "",
   "status": 200,
   "body": {
-    "rows": []
+    "rows": [
+      {
+        "telegramBotId": "7000111",
+        "username": "pod_pool_1_bot",
+        "ownerTgId": "7000101",
+        "freeSince": null
+      },
+      {
+        "telegramBotId": "7000211",
+        "username": "pod_pool_2_bot",
+        "ownerTgId": "7000201",
+        "freeSince": null
+      },
+      {
+        "telegramBotId": "7000311",
+        "username": "pod_pool_3_bot",
+        "ownerTgId": "7000301",
+        "freeSince": null
+      },
+      {
+        "telegramBotId": "7000411",
+        "username": "pod_pool_4_bot",
+        "ownerTgId": "7000401",
+        "freeSince": null
+      }
+    ]
   }
 }

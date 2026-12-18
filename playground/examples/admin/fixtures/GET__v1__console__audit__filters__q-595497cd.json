@@ -4,6 +4,17 @@
   "query": "field=entity",
   "status": 200,
   "body": {
-    "values": []
+    "values": [
+      "approvals.request",
+      "auth.user",
+      "partners.bot",
+      "partners.broadcast",
+      "partners.goal",
+      "partners.link",
+      "partners.partner",
+      "partners.payout",
+      "payments.payment",
+      "principal"
+    ]
   }
 }

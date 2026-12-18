@@ -1,0 +1,12 @@
+{
+  "method": "POST",
+  "path": "/v1/console/roles/:id/grant",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a28745-9638-7261-9e25-6ffb03fe3208",
+    "permissions": [
+      "audit.read"
+    ]
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "method": "GET",
+  "path": "/v1/console/llm/calls",
+  "query": "page=1&pageSize=1&status=error",
+  "status": 200,
+  "body": {
+    "rows": [
+      {
+        "id": "01a28748-1e75-760e-a9c9-f92b1dfde6bd",
+        "startedAt": "2026-12-10T17:53:00.688Z",
+        "task": "i18n.translate",
+        "modality": "chat",
+        "profile": "default",
+        "driver": "openai",
+        "model": "gpt-4.1-mini",
+        "chainPosition": 0,
+        "attempt": 1,
+        "status": "error",
+        "inputTokens": 1970,
+        "outputTokens": 0,
+        "cacheReadTokens": null,
+        "cacheWriteTokens": null,
+        "thinkingTokens": null,
+        "images": 0,
+        "audioMs": null,
+        "latencyMs": 2810,
+        "costUsd": null,
+        "promptName": null,
+        "promptHash": null,
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "actor": "01a28745-99f6-72ce-ae30-9dce950578cf",
+        "jobId": null,
+        "httpStatus": 529,
+        "errorKind": "overloaded",
+        "error": "The provider answered 529: overloaded",
+        "stopReason": null
+      }
+    ],
+    "total": 3,
+    "estimated": false,
+    "totals": {
+      "calls": 3,
+      "errors": 3,
+      "inputTokens": 5631,
+      "outputTokens": 0,
+      "costUsd": 0
+    }
+  }
+}

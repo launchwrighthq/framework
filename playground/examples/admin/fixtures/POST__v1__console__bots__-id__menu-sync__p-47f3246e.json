@@ -1,0 +1,55 @@
+{
+  "method": "POST",
+  "path": "/v1/console/bots/:id/menu-sync",
+  "query": "",
+  "status": 200,
+  "body": {
+    "results": [
+      {
+        "scope": "default",
+        "language": "",
+        "action": "set"
+      },
+      {
+        "scope": "default",
+        "language": "ru",
+        "action": "set"
+      },
+      {
+        "scope": "default",
+        "language": "pt",
+        "action": "set"
+      },
+      {
+        "scope": "all_group_chats",
+        "language": "",
+        "action": "set"
+      },
+      {
+        "scope": "all_chat_administrators",
+        "language": "",
+        "action": "set"
+      },
+      {
+        "scope": "all_group_chats",
+        "language": "ru",
+        "action": "set"
+      },
+      {
+        "scope": "all_chat_administrators",
+        "language": "ru",
+        "action": "set"
+      },
+      {
+        "scope": "all_group_chats",
+        "language": "pt",
+        "action": "set"
+      },
+      {
+        "scope": "all_chat_administrators",
+        "language": "pt",
+        "action": "set"
+      }
+    ]
+  }
+}

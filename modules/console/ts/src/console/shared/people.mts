@@ -12,12 +12,15 @@ export function canReadPeople(modules: readonly string[], can: (leaf: string) =>
   return modules.includes('auth') && can('users.read');
 }
 
+/** A user id of `auth`. An actor such as a job or a seed has a name in its place, which `GET /users/:id` refuses with 400. */
+const USER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
- * The person of each distinct id. An id that `auth` does not know, such as an API key or a user of
- * another tenant, has no entry; any other failure of a read goes up.
+ * The person of each distinct user id. An id that `auth` does not know, such as an API key or a
+ * user of another tenant, has no entry; any other failure of a read goes up.
  */
 export async function lookupPeople(client: ConsoleClient, ids: readonly (string | null | undefined)[], signal?: AbortSignal): Promise<Map<string, Person>> {
-  const distinct = [...new Set(ids.filter((id): id is string => typeof id === 'string' && id !== ''))];
+  const distinct = [...new Set(ids.filter((id): id is string => typeof id === 'string' && USER_ID.test(id)))];
   const found = await Promise.all(
     distinct.map(async (id) => {
       try {

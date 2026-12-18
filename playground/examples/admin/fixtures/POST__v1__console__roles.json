@@ -1,0 +1,14 @@
+{
+  "method": "POST",
+  "path": "/v1/console/roles",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a28749-47dd-726e-ac4b-28b41ce3fd54",
+    "slug": "auditor",
+    "label": "Auditor",
+    "tenantId": "00000000-0000-0000-0000-000000000000",
+    "permissions": [],
+    "owner": false
+  }
+}

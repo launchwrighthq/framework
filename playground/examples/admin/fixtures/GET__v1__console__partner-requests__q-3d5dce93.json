@@ -4,7 +4,224 @@
   "query": "page=1&pageSize=25&state=pending",
   "status": 200,
   "body": {
-    "rows": [],
-    "total": 0
+    "rows": [
+      {
+        "id": "01a28745-cdf9-7040-9386-b57a4d36e48c",
+        "kind": "partners.payout",
+        "label": "Payout",
+        "state": "pending",
+        "partner": {
+          "id": "01a28745-cbdc-752f-9cb8-147d35c7e908",
+          "slug": "orbit-deals",
+          "name": "Orbit Deals"
+        },
+        "payload": {
+          "payoutId": "01a28745-cdf1-75f9-8d6d-af215d4f147c",
+          "partnerId": "01a28745-cbdc-752f-9cb8-147d35c7e908"
+        },
+        "requestedBy": "01a28745-cbcf-721c-a919-7469936d1ddb",
+        "reviewedBy": null,
+        "reason": null,
+        "lastError": null,
+        "createdAt": "2026-12-18T03:50:28.995Z",
+        "decidedAt": null
+      },
+      {
+        "id": "01a28745-c72c-7178-8469-d4b868a9b98e",
+        "kind": "partners.payout",
+        "label": "Payout",
+        "state": "pending",
+        "partner": {
+          "id": "01a28745-c3d2-765a-9a73-3fec309be276",
+          "slug": "summit-daily",
+          "name": "Summit Daily"
+        },
+        "payload": {
+          "payoutId": "01a28745-c726-7610-aad0-503cd5e6b667",
+          "partnerId": "01a28745-c3d2-765a-9a73-3fec309be276"
+        },
+        "requestedBy": "01a28745-c3c8-77bf-875f-a55e244eac3c",
+        "reviewedBy": null,
+        "reason": null,
+        "lastError": null,
+        "createdAt": "2026-12-18T03:50:27.258Z",
+        "decidedAt": null
+      },
+      {
+        "id": "01a28745-c235-7287-b5fa-e39e52385c33",
+        "kind": "partners.bot",
+        "label": "Bot",
+        "state": "pending",
+        "partner": {
+          "id": "01a28745-c043-772e-bef0-1e2d9d7c19f0",
+          "slug": "harbor-reviews",
+          "name": "Harbor Reviews"
+        },
+        "payload": {
+          "botId": "01a28745-c231-720d-aa4d-ceb8214ae4ec",
+          "partnerId": "01a28745-c043-772e-bef0-1e2d9d7c19f0"
+        },
+        "requestedBy": "01a28745-c037-7153-9a21-711273db4496",
+        "reviewedBy": null,
+        "reason": null,
+        "lastError": null,
+        "createdAt": "2026-12-18T03:50:25.991Z",
+        "decidedAt": null
+      },
+      {
+        "id": "01a28745-c1f2-73d5-b105-76fbb486edeb",
+        "kind": "partners.payout",
+        "label": "Payout",
+        "state": "pending",
+        "partner": {
+          "id": "01a28745-c043-772e-bef0-1e2d9d7c19f0",
+          "slug": "harbor-reviews",
+          "name": "Harbor Reviews"
+        },
+        "payload": {
+          "payoutId": "01a28745-c1ee-7323-89b5-fc3b7b3da257",
+          "partnerId": "01a28745-c043-772e-bef0-1e2d9d7c19f0"
+        },
+        "requestedBy": "01a28745-c037-7153-9a21-711273db4496",
+        "reviewedBy": null,
+        "reason": null,
+        "lastError": null,
+        "createdAt": "2026-12-18T03:50:25.923Z",
+        "decidedAt": null
+      },
+      {
+        "id": "01a28745-be87-7718-ab81-b5df8f601722",
+        "kind": "partners.bot",
+        "label": "Bot",
+        "state": "pending",
+        "partner": {
+          "id": "01a28745-b941-7612-ab4e-4185262456be",
+          "slug": "pine-labs",
+          "name": "Pine Labs"
+        },
+        "payload": {
+          "botId": "01a28745-be7d-700c-af66-2eddb4e63a61",
+          "partnerId": "01a28745-b941-7612-ab4e-4185262456be"
+        },
+        "requestedBy": "01a28745-b937-707c-a009-6d681e8a3a08",
+        "reviewedBy": null,
+        "reason": null,
+        "lastError": null,
+        "createdAt": "2026-12-18T03:50:25.039Z",
+        "decidedAt": null
+      },
+      {
+        "id": "01a28745-b765-737f-9feb-04e1e60713e0",
+        "kind": "partners.bot",
+        "label": "Bot",
+        "state": "pending",
+        "partner": {
+          "id": "01a28745-b3a7-71fc-96f6-39a0643c5b61",
+          "slug": "bluebird-studio",
+          "name": "Bluebird Studio"
+        },
+        "payload": {
+          "botId": "01a28745-b760-76da-bb85-323449cd6f0e",
+          "partnerId": "01a28745-b3a7-71fc-96f6-39a0643c5b61"
+        },
+        "requestedBy": "01a28745-b39e-75fc-a222-45002717f2fd",
+        "reviewedBy": null,
+        "reason": null,
+        "lastError": null,
+        "createdAt": "2026-12-18T03:50:23.218Z",
+        "decidedAt": null
+      },
+      {
+        "id": "01a28745-b70a-717f-8efd-3026b7c3bb31",
+        "kind": "partners.payout",
+        "label": "Payout",
+        "state": "pending",
+        "partner": {
+          "id": "01a28745-b3a7-71fc-96f6-39a0643c5b61",
+          "slug": "bluebird-studio",
+          "name": "Bluebird Studio"
+        },
+        "payload": {
+          "payoutId": "01a28745-b702-71dd-a058-22f25000bc14",
+          "partnerId": "01a28745-b3a7-71fc-96f6-39a0643c5b61"
+        },
+        "requestedBy": "01a28745-b39e-75fc-a222-45002717f2fd",
+        "reviewedBy": null,
+        "reason": null,
+        "lastError": null,
+        "createdAt": "2026-12-18T03:50:23.123Z",
+        "decidedAt": null
+      },
+      {
+        "id": "01a28745-b396-7748-9472-8675bf049163",
+        "kind": "partners.bot_update",
+        "label": "Bot edit",
+        "state": "pending",
+        "partner": {
+          "id": "01a28745-af64-70f9-b20b-94061aab72cf",
+          "slug": "northwind-media",
+          "name": "Northwind Media"
+        },
+        "payload": {
+          "face": {
+            "art": null,
+            "name": "Night Shift Live",
+            "welcomeText": "The late show starts at ten.",
+            "welcomeButton": "Listen"
+          },
+          "botId": "01a28745-b1d8-7274-ae9e-6ce199bad363",
+          "partnerId": "01a28745-af64-70f9-b20b-94061aab72cf"
+        },
+        "requestedBy": "01a28745-af58-7198-acb5-61ba8124354d",
+        "reviewedBy": null,
+        "reason": null,
+        "lastError": null,
+        "createdAt": "2026-12-18T03:50:22.252Z",
+        "decidedAt": null
+      },
+      {
+        "id": "01a28745-b1bb-7500-9da8-00f70ac5e37f",
+        "kind": "partners.bot",
+        "label": "Bot",
+        "state": "pending",
+        "partner": {
+          "id": "01a28745-af64-70f9-b20b-94061aab72cf",
+          "slug": "northwind-media",
+          "name": "Northwind Media"
+        },
+        "payload": {
+          "botId": "01a28745-b1b5-761f-b880-423d3b9221b6",
+          "partnerId": "01a28745-af64-70f9-b20b-94061aab72cf"
+        },
+        "requestedBy": "01a28745-af58-7198-acb5-61ba8124354d",
+        "reviewedBy": null,
+        "reason": null,
+        "lastError": null,
+        "createdAt": "2026-12-18T03:50:21.766Z",
+        "decidedAt": null
+      },
+      {
+        "id": "01a28745-b146-7632-beda-3136dc945f8b",
+        "kind": "partners.payout",
+        "label": "Payout",
+        "state": "pending",
+        "partner": {
+          "id": "01a28745-af64-70f9-b20b-94061aab72cf",
+          "slug": "northwind-media",
+          "name": "Northwind Media"
+        },
+        "payload": {
+          "payoutId": "01a28745-b13b-74ad-9dbe-c4e9a2105433",
+          "partnerId": "01a28745-af64-70f9-b20b-94061aab72cf"
+        },
+        "requestedBy": "01a28745-af58-7198-acb5-61ba8124354d",
+        "reviewedBy": null,
+        "reason": null,
+        "lastError": null,
+        "createdAt": "2026-12-18T03:50:21.637Z",
+        "decidedAt": null
+      }
+    ],
+    "total": 10
   }
 }

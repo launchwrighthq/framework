@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a28745-9691-75bf-96a3-faa025e76d67",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a28745-9691-75bf-96a3-faa025e76d67",
+    "email": "hana.sato@example.com",
+    "displayName": "Hana Sato",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-02T03:50:14.829Z",
+    "identities": [],
+    "sessions": {
+      "live": 2,
+      "lastSeenAt": "2026-12-14T03:50:14.838Z"
+    }
+  }
+}

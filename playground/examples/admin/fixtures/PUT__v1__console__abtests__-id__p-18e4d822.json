@@ -1,0 +1,9 @@
+{
+  "method": "PUT",
+  "path": "/v1/console/abtests/:id",
+  "query": "",
+  "status": 200,
+  "body": {
+    "ok": true
+  }
+}

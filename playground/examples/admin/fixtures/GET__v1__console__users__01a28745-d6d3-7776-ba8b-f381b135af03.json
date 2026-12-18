@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a28745-d6d3-7776-ba8b-f381b135af03",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a28745-d6d3-7776-ba8b-f381b135af03",
+    "email": "casey.wells@example.com",
+    "displayName": "Casey Wells",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-10T03:50:31.277Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

@@ -6,13 +6,97 @@
   "body": {
     "rows": [
       {
+        "id": "01a28745-9f3c-7752-b18d-e8e1d6fa440f",
+        "slug": "lantern-media",
+        "name": "Lantern Media",
+        "status": "active",
+        "createdAt": "2026-12-18T03:50:17.047Z"
+      },
+      {
+        "id": "01a28745-9f38-74d4-8d0f-ccfbe8d9e94d",
+        "slug": "kite-labs",
+        "name": "Kite Labs",
+        "status": "active",
+        "createdAt": "2026-12-18T03:50:17.044Z"
+      },
+      {
+        "id": "01a28745-9f31-7335-be0f-5df8bdc62e97",
+        "slug": "juniper-shop",
+        "name": "Juniper Shop",
+        "status": "suspended",
+        "createdAt": "2026-12-18T03:50:17.036Z"
+      },
+      {
+        "id": "01a28745-9f2c-71d9-9969-e6506fbba50e",
+        "slug": "indigo-health",
+        "name": "Indigo Health",
+        "status": "active",
+        "createdAt": "2026-12-18T03:50:17.032Z"
+      },
+      {
+        "id": "01a28745-9f27-7111-ab81-d39d4acd7bab",
+        "slug": "horizon-travel",
+        "name": "Horizon Travel",
+        "status": "active",
+        "createdAt": "2026-12-18T03:50:17.027Z"
+      },
+      {
+        "id": "01a28745-9f23-72c4-8a69-908004045588",
+        "slug": "granite-legal",
+        "name": "Granite Legal",
+        "status": "active",
+        "createdAt": "2026-12-18T03:50:17.022Z"
+      },
+      {
+        "id": "01a28745-9f1b-772d-b5e5-a68a37d58fa8",
+        "slug": "fable-games",
+        "name": "Fable Games",
+        "status": "active",
+        "createdAt": "2026-12-18T03:50:17.015Z"
+      },
+      {
+        "id": "01a28745-9f13-71ae-92e9-d00f34268793",
+        "slug": "evergreen-school",
+        "name": "Evergreen School",
+        "status": "suspended",
+        "createdAt": "2026-12-18T03:50:17.006Z"
+      },
+      {
+        "id": "01a28745-9f10-70a2-979d-f5760e42c0c5",
+        "slug": "delta-fitness",
+        "name": "Delta Fitness",
+        "status": "active",
+        "createdAt": "2026-12-18T03:50:17.004Z"
+      },
+      {
+        "id": "01a28745-9f0e-766d-bda2-aed7d9faa7e6",
+        "slug": "cobalt-coffee",
+        "name": "Cobalt Coffee",
+        "status": "active",
+        "createdAt": "2026-12-18T03:50:17.001Z"
+      },
+      {
+        "id": "01a28745-9f0a-73cc-a425-4f9ec26e633e",
+        "slug": "bright-books",
+        "name": "Bright Books",
+        "status": "active",
+        "createdAt": "2026-12-18T03:50:16.997Z"
+      },
+      {
+        "id": "01a28745-9f07-7509-8080-51d116a6fca1",
+        "slug": "acme-studio",
+        "name": "Acme Studio",
+        "status": "active",
+        "createdAt": "2026-12-18T03:50:16.994Z"
+      },
+      {
         "id": "00000000-0000-0000-0000-000000000000",
         "slug": "default",
         "name": "Default",
         "status": "active",
-        "createdAt": "2026-12-16T04:21:34.526Z"
+        "createdAt": "2026-12-18T03:50:14.479Z"
       }
     ],
-    "total": 1
+    "total": 13
   }
 }

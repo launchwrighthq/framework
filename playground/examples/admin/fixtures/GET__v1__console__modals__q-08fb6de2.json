@@ -1,9 +1,50 @@
 {
   "method": "GET",
   "path": "/v1/console/modals",
-  "query": "from=2026-12-09T04%3A21%3A11.495Z&to=2026-12-16T04%3A21%3A11.495Z",
+  "query": "from=2026-12-11T03%3A53%3A31.557Z&to=2026-12-18T03%3A53%3A31.557Z",
   "status": 200,
   "body": {
-    "rows": []
+    "rows": [
+      {
+        "modal": "new-feature",
+        "shown": 24,
+        "primary": 4,
+        "secondary": 5,
+        "close": 5,
+        "left": 5,
+        "replaced": 0,
+        "none": 5
+      },
+      {
+        "modal": "rate-app",
+        "shown": 24,
+        "primary": 4,
+        "secondary": 5,
+        "close": 5,
+        "left": 5,
+        "replaced": 0,
+        "none": 5
+      },
+      {
+        "modal": "upgrade-offer",
+        "shown": 24,
+        "primary": 4,
+        "secondary": 6,
+        "close": 4,
+        "left": 5,
+        "replaced": 0,
+        "none": 5
+      },
+      {
+        "modal": "welcome",
+        "shown": 24,
+        "primary": 5,
+        "secondary": 5,
+        "close": 4,
+        "left": 5,
+        "replaced": 0,
+        "none": 5
+      }
+    ]
   }
 }

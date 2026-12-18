@@ -3,5 +3,24 @@
   "path": "/v1/console/notifications/rates",
   "query": "",
   "status": 200,
-  "body": []
+  "body": [
+    {
+      "type": "approvals.request_new",
+      "sent": 63,
+      "opened": 0,
+      "convertible": 0,
+      "converted": 0,
+      "openRate": 0,
+      "conversionRate": null
+    },
+    {
+      "type": "broadcasts.message",
+      "sent": 524,
+      "opened": 0,
+      "convertible": 0,
+      "converted": 0,
+      "openRate": 0,
+      "conversionRate": null
+    }
+  ]
 }

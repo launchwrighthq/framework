@@ -1,0 +1,22 @@
+{
+  "method": "POST",
+  "path": "/v1/console/api-keys",
+  "query": "",
+  "status": 200,
+  "body": {
+    "key": "lw_AvicY855x4i5W6jE_xYh-20cWv-pVNvYQXobTAE5vpes",
+    "record": {
+      "id": "01a28749-4420-763e-b922-0a3989256f32",
+      "userId": "01a28748-2360-7038-be69-d536fdc9cb9a",
+      "name": "Nightly export",
+      "prefix": "lw_AvicY855x4i5",
+      "scopes": [
+        "audit.read"
+      ],
+      "lastUsedAt": null,
+      "expiresAt": null,
+      "revokedAt": null,
+      "createdAt": "2026-12-18T03:54:15.868Z"
+    }
+  }
+}

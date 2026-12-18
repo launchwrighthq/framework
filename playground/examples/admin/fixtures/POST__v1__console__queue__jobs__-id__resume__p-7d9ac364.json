@@ -1,0 +1,11 @@
+{
+  "method": "POST",
+  "path": "/v1/console/queue/jobs/:id/resume",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a28748-234d-76d2-b49a-01094e539ff8",
+    "state": "queued",
+    "cancelRequested": false
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "method": "GET",
+  "path": "/v1/console/queue/jobs",
+  "query": "page=1&pageSize=1&state=queued",
+  "status": 200,
+  "body": {
+    "rows": [
+      {
+        "id": "01a28748-235b-733f-8f91-11c661ae6523",
+        "kind": "queue.retention",
+        "state": "queued",
+        "attempts": 0,
+        "maxAttempts": 5,
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "runAt": "2026-12-18T03:53:01.942Z",
+        "createdAt": "2026-12-18T03:53:01.942Z",
+        "updatedAt": "2026-12-18T03:53:01.942Z",
+        "lastError": null,
+        "cancelRequestedAt": null
+      }
+    ],
+    "total": 33
+  }
+}

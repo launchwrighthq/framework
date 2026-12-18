@@ -6,10 +6,142 @@
   "body": {
     "rows": [
       {
-        "userId": "01a27d15-1758-7220-98c5-f939ad64283c",
+        "userId": "01a28745-9647-74a1-9d6c-3f02d5f11728",
         "roles": [
           {
-            "id": "01a27d15-175c-704b-80e3-ef545e544d42",
+            "id": "01a28745-95e4-73eb-a956-aff0acd8a9fe",
+            "slug": "admin",
+            "label": "Admin",
+            "tenantId": null,
+            "global": true
+          }
+        ]
+      },
+      {
+        "userId": "01a28745-965e-7172-a221-140b065b41a1",
+        "roles": [
+          {
+            "id": "01a28745-9605-73df-a348-52e9db1dc84d",
+            "slug": "support",
+            "label": "Support",
+            "tenantId": null,
+            "global": true
+          }
+        ]
+      },
+      {
+        "userId": "01a28745-9672-75ba-a4db-b0412a2f9bb9",
+        "roles": [
+          {
+            "id": "01a28745-960e-74fe-aae9-20efeebc6829",
+            "slug": "finance",
+            "label": "Finance",
+            "tenantId": null,
+            "global": true
+          }
+        ]
+      },
+      {
+        "userId": "01a28745-9686-7058-aa9c-92f16b0f5884",
+        "roles": [
+          {
+            "id": "01a28745-9617-7628-a8c0-0cd9a6d3ec6b",
+            "slug": "marketing",
+            "label": "Marketing",
+            "tenantId": null,
+            "global": true
+          }
+        ]
+      },
+      {
+        "userId": "01a28745-9691-75bf-96a3-faa025e76d67",
+        "roles": [
+          {
+            "id": "01a28745-9624-71ac-9976-5d60b467a669",
+            "slug": "developer",
+            "label": "Developer",
+            "tenantId": null,
+            "global": true
+          }
+        ]
+      },
+      {
+        "userId": "01a28745-96a2-72a2-b948-2a268226ef89",
+        "roles": [
+          {
+            "id": "01a28745-9605-73df-a348-52e9db1dc84d",
+            "slug": "support",
+            "label": "Support",
+            "tenantId": null,
+            "global": true
+          }
+        ]
+      },
+      {
+        "userId": "01a28745-96c3-73c5-958c-4140a383f260",
+        "roles": [
+          {
+            "id": "01a28745-9638-7261-9e25-6ffb03fe3208",
+            "slug": "viewer",
+            "label": "Viewer",
+            "tenantId": null,
+            "global": true
+          }
+        ]
+      },
+      {
+        "userId": "01a28745-b168-7382-b0f1-c4aa2f1f4775",
+        "roles": [
+          {
+            "id": "01a28745-b16c-779c-9f46-f5f844cc5712",
+            "slug": "bots-2f1f4775",
+            "label": "Bot operator",
+            "tenantId": "00000000-0000-0000-0000-000000000000",
+            "global": false
+          }
+        ]
+      },
+      {
+        "userId": "01a28745-b72c-74c9-9ae8-ebcdf539b07d",
+        "roles": [
+          {
+            "id": "01a28745-b730-7562-8a92-a2256e031298",
+            "slug": "bots-f539b07d",
+            "label": "Bot operator",
+            "tenantId": "00000000-0000-0000-0000-000000000000",
+            "global": false
+          }
+        ]
+      },
+      {
+        "userId": "01a28745-be4c-76de-a7b1-43002a4cd6ff",
+        "roles": [
+          {
+            "id": "01a28745-be4f-7704-92c0-f263cbd2bc0f",
+            "slug": "bots-2a4cd6ff",
+            "label": "Bot operator",
+            "tenantId": "00000000-0000-0000-0000-000000000000",
+            "global": false
+          }
+        ]
+      },
+      {
+        "userId": "01a28745-c20d-732c-a45f-7a2e91fb524b",
+        "roles": [
+          {
+            "id": "01a28745-c211-7097-8303-7d202f9db6b3",
+            "slug": "bots-91fb524b",
+            "label": "Bot operator",
+            "tenantId": "00000000-0000-0000-0000-000000000000",
+            "global": false
+          }
+        ]
+      },
+      {
+        "userId": "01a28748-2360-7038-be69-d536fdc9cb9a",
+        "roles": [
+          {
+            "id": "01a28748-236d-7788-a270-90dfdea92ecc",
             "slug": "demo-operator",
             "label": "Demo operator",
             "tenantId": null,
@@ -18,6 +150,6 @@
         ]
       }
     ],
-    "total": 1
+    "total": 12
   }
 }

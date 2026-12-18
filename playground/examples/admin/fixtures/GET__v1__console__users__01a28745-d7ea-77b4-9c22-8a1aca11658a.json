@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a28745-d7ea-77b4-9c22-8a1aca11658a",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a28745-d7ea-77b4-9c22-8a1aca11658a",
+    "email": "morgan.wells@example.com",
+    "displayName": "Morgan Wells",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-14T01:50:31.556Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

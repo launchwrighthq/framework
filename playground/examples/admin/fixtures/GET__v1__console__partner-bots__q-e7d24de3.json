@@ -4,8 +4,69 @@
   "query": "filter=open&page=1&pageSize=25",
   "status": 200,
   "body": {
-    "rows": [],
-    "total": 0,
+    "rows": [
+      {
+        "id": "01a28745-c231-720d-aa4d-ceb8214ae4ec",
+        "name": "Night Shift",
+        "state": "requested",
+        "reason": null,
+        "suggestedUsername": "night_shift_4_bot",
+        "username": null,
+        "partner": {
+          "id": "01a28745-c043-772e-bef0-1e2d9d7c19f0",
+          "slug": "harbor-reviews",
+          "name": "Harbor Reviews"
+        },
+        "lease": null,
+        "createdAt": "2026-12-18T03:50:25.991Z"
+      },
+      {
+        "id": "01a28745-be7d-700c-af66-2eddb4e63a61",
+        "name": "Night Shift",
+        "state": "requested",
+        "reason": null,
+        "suggestedUsername": "night_shift_3_bot",
+        "username": null,
+        "partner": {
+          "id": "01a28745-b941-7612-ab4e-4185262456be",
+          "slug": "pine-labs",
+          "name": "Pine Labs"
+        },
+        "lease": null,
+        "createdAt": "2026-12-18T03:50:25.039Z"
+      },
+      {
+        "id": "01a28745-b760-76da-bb85-323449cd6f0e",
+        "name": "Night Shift",
+        "state": "requested",
+        "reason": null,
+        "suggestedUsername": "night_shift_2_bot",
+        "username": null,
+        "partner": {
+          "id": "01a28745-b3a7-71fc-96f6-39a0643c5b61",
+          "slug": "bluebird-studio",
+          "name": "Bluebird Studio"
+        },
+        "lease": null,
+        "createdAt": "2026-12-18T03:50:23.218Z"
+      },
+      {
+        "id": "01a28745-b1b5-761f-b880-423d3b9221b6",
+        "name": "Night Shift",
+        "state": "requested",
+        "reason": null,
+        "suggestedUsername": "night_shift_1_bot",
+        "username": null,
+        "partner": {
+          "id": "01a28745-af64-70f9-b20b-94061aab72cf",
+          "slug": "northwind-media",
+          "name": "Northwind Media"
+        },
+        "lease": null,
+        "createdAt": "2026-12-18T03:50:21.766Z"
+      }
+    ],
+    "total": 4,
     "manager": true
   }
 }

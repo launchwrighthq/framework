@@ -129,6 +129,32 @@ async function withDemoKey(answer: Response): Promise<Response> {
   return Response.json({ secret: DEMO_TOTP, uri: enrol.uri.replaceAll(enrol.secret, DEMO_TOTP) }, { status: answer.status });
 }
 
+/** A value of an `actions.json` body that names a seeded row: `$role:<slug>` or `$user:<email>`. */
+const SEEDED_REF = /^\$(role|user):(.+)$/;
+
+/** The id of the seeded role or user that `ref` names. Throws when the seed has none. */
+async function seededId(app: App, kind: string, key: string): Promise<string> {
+  const id = kind === 'role' ? (await app.get(RBAC).listRoles(SYSTEM)).find((r) => r.slug === key)?.id : (await app.get(USERS).findByEmail(DEFAULT_TENANT_ID, key))?.id;
+  if (id === undefined) throw new Error(`examples/server.mts: the showcase seed has no ${kind} "${key}"`);
+  return id;
+}
+
+/**
+ * The body of a write with each top field that names a seeded row replaced by its id. The ids of
+ * the seed change on each run, so an action of `actions.json` names a role by slug and a user by email.
+ */
+async function withSeededIds(app: App, sent: Uint8Array<ArrayBuffer> | undefined): Promise<Uint8Array<ArrayBuffer> | undefined> {
+  if (sent === undefined) return sent;
+  const text = new TextDecoder().decode(sent);
+  if (!text.includes('"$')) return sent;
+  const fields = JSON.parse(text) as Record<string, unknown>;
+  for (const [key, value] of Object.entries(fields)) {
+    const ref = typeof value === 'string' ? SEEDED_REF.exec(value) : null;
+    if (ref !== null) fields[key] = await seededId(app, ref[1] as string, ref[2] as string);
+  }
+  return new Uint8Array(Buffer.from(JSON.stringify(fields)));
+}
+
 /** The answer of the playground API, or of the sign-in and ready paths. */
 async function answerOf(req: IncomingMessage): Promise<Response> {
   const path = req.url ?? '/';
@@ -136,7 +162,8 @@ async function answerOf(req: IncomingMessage): Promise<Response> {
   if (path === SIGN_IN) return signIn(booted.app);
   const headers = new Headers();
   for (const [key, value] of Object.entries(req.headers)) if (typeof value === 'string') headers.set(key, value);
-  const sent = req.method === 'GET' || req.method === 'HEAD' ? undefined : await body(req);
+  const sent = req.method === 'GET' || req.method === 'HEAD' ? undefined : await withSeededIds(booted.app, await body(req));
+  if (sent !== undefined) headers.delete('content-length');
   const answer = await booted.hono.fetch(new Request(`http://127.0.0.1:${port}${path}`, { method: req.method ?? 'GET', headers, ...(sent ? { body: sent } : {}) }));
   return path === TOTP_ENROLL && answer.ok ? withDemoKey(answer) : answer;
 }

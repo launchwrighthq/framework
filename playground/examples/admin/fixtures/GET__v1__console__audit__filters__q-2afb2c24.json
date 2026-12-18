@@ -4,6 +4,33 @@
   "query": "field=action",
   "status": 200,
   "body": {
-    "values": []
+    "values": [
+      "approvals.approve",
+      "approvals.close",
+      "approvals.reject",
+      "approvals.request",
+      "auth.console.access-end",
+      "partners.bot.active",
+      "partners.bot.approve",
+      "partners.bot.creating",
+      "partners.bot.request",
+      "partners.bot.update_request",
+      "partners.broadcast.create",
+      "partners.goal.create",
+      "partners.link.create",
+      "partners.partner.create",
+      "partners.partner.deactivate",
+      "partners.payout.pay",
+      "partners.payout.reject",
+      "partners.payout.request",
+      "partners.terms.bots",
+      "partners.terms.broadcasts",
+      "partners.terms.set",
+      "payments.refund",
+      "users.block",
+      "users.export",
+      "users.note",
+      "users.sign_out"
+    ]
   }
 }

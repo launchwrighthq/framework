@@ -1,0 +1,23 @@
+{
+  "method": "GET",
+  "path": "/v1/console/notifications/deliveries",
+  "query": "page=1&pageSize=1&state=pending",
+  "status": 200,
+  "body": {
+    "rows": [
+      {
+        "id": "01a28745-e3cf-70c1-85d5-dd083d5eb031",
+        "type": "approvals.request_new",
+        "userId": "01a28745-c20d-732c-a45f-7a2e91fb524b",
+        "channel": "telegram",
+        "state": "pending",
+        "attempts": 5,
+        "lastError": "telegram not_connected",
+        "availableAt": "2026-12-18T03:53:36.990Z",
+        "sentAt": null,
+        "createdAt": "2026-12-18T03:50:34.341Z"
+      }
+    ],
+    "total": 11
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "method": "GET",
+  "path": "/v1/console/payments/orders",
+  "query": "page=1&pageSize=1&state=paid",
+  "status": 200,
+  "body": {
+    "rows": [
+      {
+        "id": "01a28745-df7e-73cc-be70-4c931ab22b8d",
+        "subjectType": "user",
+        "subjectId": "01a28745-df69-728c-848e-e2c14e56ef8e",
+        "state": "paid",
+        "mode": "payment",
+        "driver": "fake",
+        "amount": "999",
+        "currency": "USD",
+        "title": "Pro",
+        "features": [
+          {
+            "feature": "pro"
+          }
+        ],
+        "periodDays": null,
+        "planRef": null,
+        "subscriptionRef": null,
+        "subscriptionState": null,
+        "subscriptionPeriodEnd": null,
+        "paidPaymentId": "01a28745-df80-7734-96d0-1e8a68dd0a97",
+        "metadata": null,
+        "createdAt": "2026-12-18T03:50:33.497Z",
+        "paidAt": "2026-12-17T22:50:33.509Z"
+      }
+    ],
+    "total": 85
+  }
+}

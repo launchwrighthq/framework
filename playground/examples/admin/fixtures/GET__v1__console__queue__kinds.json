@@ -3,5 +3,16 @@
   "path": "/v1/console/queue/kinds",
   "query": "",
   "status": 200,
-  "body": []
+  "body": [
+    "broadcasts.expand",
+    "notify.deliver",
+    "notify.route",
+    "partners.builder.run",
+    "partners.deliver",
+    "queue.outbox_relay",
+    "queue.retention",
+    "referrals.sweep",
+    "renderer.render",
+    "webhooks.deliver"
+  ]
 }

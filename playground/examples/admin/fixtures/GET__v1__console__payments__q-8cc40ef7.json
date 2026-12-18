@@ -1,0 +1,30 @@
+{
+  "method": "GET",
+  "path": "/v1/console/payments",
+  "query": "page=1&pageSize=1&state=refunded",
+  "status": 200,
+  "body": {
+    "rows": [
+      {
+        "id": "01a28745-ac53-77dc-b4eb-31fe132101e6",
+        "orderId": "01a28745-ac50-70be-95c0-44eb360fe40a",
+        "driver": "fake",
+        "providerRef": "fake_01a28745-ac53-77dc-b4eb-31fe132101e6",
+        "chargeRef": null,
+        "state": "refunded",
+        "amount": "7900",
+        "currency": "USD",
+        "received": "7900",
+        "refunded": "7900",
+        "refunds": [
+          "fake_refund_7"
+        ],
+        "expiresAt": "2026-12-17T21:20:20.402Z",
+        "settledAt": "2026-12-17T20:50:20.410Z",
+        "lastError": null,
+        "createdAt": "2026-12-17T20:50:20.397Z"
+      }
+    ],
+    "total": 5
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a28745-c836-76a0-8f76-fab9ced94953",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a28745-c836-76a0-8f76-fab9ced94953",
+    "email": "quinn.hill@example.com",
+    "displayName": "Quinn Hill",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-08T01:50:27.536Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

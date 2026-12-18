@@ -1,0 +1,11 @@
+{
+  "method": "POST",
+  "path": "/v1/console/queue/jobs/:id/replay",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a28748-22fc-7353-a8da-567e5f57db94",
+    "state": "queued",
+    "cancelRequested": false
+  }
+}

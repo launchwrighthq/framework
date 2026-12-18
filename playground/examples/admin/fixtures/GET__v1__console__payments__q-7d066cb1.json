@@ -1,0 +1,28 @@
+{
+  "method": "GET",
+  "path": "/v1/console/payments",
+  "query": "page=1&pageSize=1&state=failed",
+  "status": 200,
+  "body": {
+    "rows": [
+      {
+        "id": "01a28745-ac0a-71b9-967b-6d9ad6500864",
+        "orderId": "01a28745-ac07-7283-8f07-30c4960260f1",
+        "driver": "fake",
+        "providerRef": "fake_01a28745-ac0a-71b9-967b-6d9ad6500864",
+        "chargeRef": null,
+        "state": "failed",
+        "amount": "2900",
+        "currency": "USD",
+        "received": null,
+        "refunded": "0",
+        "refunds": [],
+        "expiresAt": "2026-12-17T22:20:20.328Z",
+        "settledAt": null,
+        "lastError": null,
+        "createdAt": "2026-12-17T21:50:20.325Z"
+      }
+    ],
+    "total": 5
+  }
+}

@@ -6,206 +6,206 @@
   "body": {
     "rows": [
       {
-        "id": "01a27d15-1758-7220-98c5-f939ad64283c",
-        "email": null,
+        "id": "01a28748-2360-7038-be69-d536fdc9cb9a",
+        "email": "demo.operator@example.com",
         "displayName": "Demo Operator",
         "locale": "en",
         "status": "active",
-        "createdAt": "2026-12-16T04:21:34.906Z"
+        "createdAt": "2026-12-18T03:53:01.948Z"
       },
       {
-        "id": "01a27d15-1670-71e7-8e91-f2bdb4a338d1",
+        "id": "01a28745-c348-709c-a835-5321a7e3be99",
         "email": null,
-        "displayName": "Audience 1",
+        "displayName": "Bot listener",
         "locale": "en",
         "status": "active",
-        "createdAt": "2026-12-16T04:21:34.673Z"
+        "createdAt": "2026-12-18T03:50:26.275Z"
       },
       {
-        "id": "01a27d15-167a-7503-b5d2-97052d2dbf12",
+        "id": "01a28745-c20d-732c-a45f-7a2e91fb524b",
         "email": null,
-        "displayName": "Audience 2",
-        "locale": "ru",
-        "status": "active",
-        "createdAt": "2026-12-15T03:21:34.673Z"
-      },
-      {
-        "id": "01a27d15-167e-7318-89a0-fdb81ef5ac49",
-        "email": null,
-        "displayName": "Audience 3",
-        "locale": "pt-BR",
-        "status": "active",
-        "createdAt": "2026-12-14T02:21:34.673Z"
-      },
-      {
-        "id": "01a27d15-1684-700f-936e-d614f81449d6",
-        "email": null,
-        "displayName": "Audience 4",
+        "displayName": "Bot operator",
         "locale": "en",
         "status": "active",
-        "createdAt": "2026-12-13T01:21:34.673Z"
+        "createdAt": "2026-12-18T03:50:25.960Z"
       },
       {
-        "id": "01a27d15-1689-75dd-b112-759b7e2a35a2",
+        "id": "01a28745-bfca-73af-9197-91befd0b0922",
         "email": null,
-        "displayName": "Audience 5",
-        "locale": "ru",
-        "status": "active",
-        "createdAt": "2026-12-12T00:21:34.673Z"
-      },
-      {
-        "id": "01a27d15-168e-711d-a7ba-3705bed02e84",
-        "email": null,
-        "displayName": "Audience 6",
-        "locale": "pt-BR",
-        "status": "active",
-        "createdAt": "2026-12-10T23:21:34.673Z"
-      },
-      {
-        "id": "01a27d15-1693-75ae-be09-b355c8e2d91b",
-        "email": null,
-        "displayName": "Audience 7",
+        "displayName": "Bot listener",
         "locale": "en",
         "status": "active",
-        "createdAt": "2026-12-09T22:21:34.673Z"
+        "createdAt": "2026-12-18T03:50:25.381Z"
       },
       {
-        "id": "01a27d15-1697-779c-a7ef-ca4b1d037fa0",
+        "id": "01a28745-be4c-76de-a7b1-43002a4cd6ff",
         "email": null,
-        "displayName": "Audience 8",
-        "locale": "ru",
-        "status": "active",
-        "createdAt": "2026-12-09T04:21:34.673Z"
-      },
-      {
-        "id": "01a27d15-169a-736a-9561-0a5a7fe51201",
-        "email": null,
-        "displayName": "Audience 9",
-        "locale": "pt-BR",
-        "status": "active",
-        "createdAt": "2026-12-08T03:21:34.673Z"
-      },
-      {
-        "id": "01a27d15-169e-731c-b7cf-ae8a7b8cdcaa",
-        "email": null,
-        "displayName": "Audience 10",
+        "displayName": "Bot operator",
         "locale": "en",
         "status": "active",
-        "createdAt": "2026-12-07T02:21:34.673Z"
+        "createdAt": "2026-12-18T03:50:24.999Z"
       },
       {
-        "id": "01a27d15-16a7-7033-addc-1f081c60f269",
+        "id": "01a28745-b8bb-76cc-bac4-e349252d8b8d",
         "email": null,
-        "displayName": "Audience 11",
-        "locale": "ru",
-        "status": "active",
-        "createdAt": "2026-12-06T01:21:34.673Z"
-      },
-      {
-        "id": "01a27d15-16ac-718e-8309-30f37e79e748",
-        "email": null,
-        "displayName": "Audience 12",
-        "locale": "pt-BR",
-        "status": "active",
-        "createdAt": "2026-12-05T00:21:34.673Z"
-      },
-      {
-        "id": "01a27d15-16b1-731e-8e9f-fe42c04602c8",
-        "email": null,
-        "displayName": "Audience 13",
+        "displayName": "Bot listener",
         "locale": "en",
         "status": "active",
-        "createdAt": "2026-12-03T23:21:34.673Z"
+        "createdAt": "2026-12-18T03:50:23.573Z"
       },
       {
-        "id": "01a27d15-16b6-70d1-ab28-253531bb8a13",
+        "id": "01a28745-b72c-74c9-9ae8-ebcdf539b07d",
         "email": null,
-        "displayName": "Audience 14",
-        "locale": "ru",
-        "status": "active",
-        "createdAt": "2026-12-02T22:21:34.673Z"
-      },
-      {
-        "id": "01a27d15-16ba-7436-9fd3-fa6c40fedaa1",
-        "email": null,
-        "displayName": "Audience 15",
-        "locale": "pt-BR",
-        "status": "active",
-        "createdAt": "2026-12-02T04:21:34.673Z"
-      },
-      {
-        "id": "01a27d15-16c0-724f-ae2e-591133a905a4",
-        "email": null,
-        "displayName": "Audience 16",
+        "displayName": "Bot operator",
         "locale": "en",
         "status": "active",
-        "createdAt": "2026-12-01T03:21:34.673Z"
+        "createdAt": "2026-12-18T03:50:23.175Z"
       },
       {
-        "id": "01a27d15-16c3-77c4-8fd1-b5c1cbd1748b",
+        "id": "01a28745-b31b-7486-9afb-58ddd3215f61",
         "email": null,
-        "displayName": "Audience 17",
-        "locale": "ru",
-        "status": "active",
-        "createdAt": "2026-11-30T02:21:34.673Z"
-      },
-      {
-        "id": "01a27d15-16c8-743d-a8c2-879968d99428",
-        "email": null,
-        "displayName": "Audience 18",
-        "locale": "pt-BR",
-        "status": "active",
-        "createdAt": "2026-11-29T01:21:34.673Z"
-      },
-      {
-        "id": "01a27d15-16cc-75b2-9341-258a0bb1b5b5",
-        "email": null,
-        "displayName": "Audience 19",
+        "displayName": "Bot listener",
         "locale": "en",
         "status": "active",
-        "createdAt": "2026-11-28T00:21:34.673Z"
+        "createdAt": "2026-12-18T03:50:22.134Z"
       },
       {
-        "id": "01a27d15-16cf-7360-8213-2c624523ba11",
+        "id": "01a28745-b168-7382-b0f1-c4aa2f1f4775",
         "email": null,
-        "displayName": "Audience 20",
-        "locale": "ru",
-        "status": "active",
-        "createdAt": "2026-11-26T23:21:34.673Z"
-      },
-      {
-        "id": "01a27d15-16d4-74ed-9e71-3b41ccc89dc4",
-        "email": null,
-        "displayName": "Audience 21",
-        "locale": "pt-BR",
-        "status": "active",
-        "createdAt": "2026-11-25T22:21:34.673Z"
-      },
-      {
-        "id": "01a27d15-16d9-7347-aed1-02d95919e52f",
-        "email": null,
-        "displayName": "Audience 22",
+        "displayName": "Bot operator",
         "locale": "en",
         "status": "active",
-        "createdAt": "2026-11-25T04:21:34.673Z"
+        "createdAt": "2026-12-18T03:50:21.700Z"
       },
       {
-        "id": "01a27d15-16dc-7350-8051-afe0d0b0d139",
-        "email": null,
-        "displayName": "Audience 23",
+        "id": "01a28745-dcd3-7684-8605-b546c2a574be",
+        "email": "riley.moore@example.com",
+        "displayName": "Riley Moore",
+        "locale": "en",
+        "status": "active",
+        "createdAt": "2026-12-18T01:50:32.813Z"
+      },
+      {
+        "id": "01a28745-de9e-7030-a17c-c5ab1505af6c",
+        "email": "drew.moore@example.com",
+        "displayName": "Drew Moore",
+        "locale": "en",
+        "status": "active",
+        "createdAt": "2026-12-18T00:50:33.273Z"
+      },
+      {
+        "id": "01a28745-da1e-7146-9051-25ba3421d446",
+        "email": "sam.moore@example.com",
+        "displayName": "Sam Moore",
+        "locale": "en",
+        "status": "active",
+        "createdAt": "2026-12-18T00:50:32.121Z"
+      },
+      {
+        "id": "01a28745-df42-7639-83e6-9125dd2c3fc5",
+        "email": "alex.dale@example.com",
+        "displayName": "Alex Dale",
+        "locale": "en",
+        "status": "active",
+        "createdAt": "2026-12-17T23:50:33.437Z"
+      },
+      {
+        "id": "01a28745-df69-728c-848e-e2c14e56ef8e",
+        "email": "sam.dale@example.com",
+        "displayName": "Sam Dale",
+        "locale": "en",
+        "status": "active",
+        "createdAt": "2026-12-17T22:50:33.476Z"
+      },
+      {
+        "id": "01a28745-9ef3-7556-beae-73fe17d4a3e5",
+        "email": "victor.shaw@example.com",
+        "displayName": "Victor Shaw",
+        "locale": "en",
+        "status": "blocked",
+        "createdAt": "2026-12-17T17:50:16.971Z"
+      },
+      {
+        "id": "01a28745-dca8-747e-9de9-732ef554e923",
+        "email": "casey.moore@example.com",
+        "displayName": "Casey Moore",
+        "locale": "en",
+        "status": "active",
+        "createdAt": "2026-12-17T02:50:32.771Z"
+      },
+      {
+        "id": "01a28745-ded1-741a-8917-3e03a9e6fe3b",
+        "email": "quinn.moore@example.com",
+        "displayName": "Quinn Moore",
+        "locale": "en",
+        "status": "active",
+        "createdAt": "2026-12-17T00:50:33.324Z"
+      },
+      {
+        "id": "01a28745-d61e-73b8-ac3a-619f8036d594",
+        "email": "taylor.wells@example.com",
+        "displayName": "Taylor Wells",
+        "locale": "en",
+        "status": "active",
+        "createdAt": "2026-12-16T22:50:31.096Z"
+      },
+      {
+        "id": "01a28745-9ecd-70de-acc7-11b5ea4a42aa",
+        "email": "alice.rivera@example.com",
+        "displayName": "Alice Rivera",
         "locale": "ru",
         "status": "active",
-        "createdAt": "2026-11-24T03:21:34.673Z"
+        "createdAt": "2026-12-16T22:50:16.932Z"
       },
       {
-        "id": "01a27d15-16de-75f2-8694-1f2899bbbb32",
-        "email": null,
-        "displayName": "Audience 24",
+        "id": "01a28745-9e9f-7151-9888-50c79b9eaf97",
+        "email": "oscar.bell@example.com",
+        "displayName": "Oscar Bell",
+        "locale": "en",
+        "status": "active",
+        "createdAt": "2026-12-16T03:50:16.878Z"
+      },
+      {
+        "id": "01a28745-de2b-724a-8553-187541018eb3",
+        "email": "jamie.moore@example.com",
+        "displayName": "Jamie Moore",
+        "locale": "en",
+        "status": "active",
+        "createdAt": "2026-12-16T01:50:33.157Z"
+      },
+      {
+        "id": "01a28745-d9ea-7287-a515-be4e0678a2e8",
+        "email": "alex.moore@example.com",
+        "displayName": "Alex Moore",
+        "locale": "en",
+        "status": "active",
+        "createdAt": "2026-12-16T01:50:32.069Z"
+      },
+      {
+        "id": "01a28745-dd92-72b0-aa7b-4793ee4252bb",
+        "email": "morgan.moore@example.com",
+        "displayName": "Morgan Moore",
+        "locale": "en",
+        "status": "active",
+        "createdAt": "2026-12-15T02:50:33.005Z"
+      },
+      {
+        "id": "01a28745-d91f-7501-b3f7-ee16f8656001",
+        "email": "drew.wells@example.com",
+        "displayName": "Drew Wells",
+        "locale": "en",
+        "status": "active",
+        "createdAt": "2026-12-15T02:50:31.866Z"
+      },
+      {
+        "id": "01a28745-9e6f-70fd-b316-a97e1ba0e831",
+        "email": "iris.cooper@example.com",
+        "displayName": "Iris Cooper",
         "locale": "pt-BR",
         "status": "active",
-        "createdAt": "2026-11-23T02:21:34.673Z"
+        "createdAt": "2026-12-14T21:50:16.838Z"
       }
     ],
-    "total": 41
+    "total": 136
   }
 }

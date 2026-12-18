@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a28745-caed-71fc-b99b-d684d7480fff",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a28745-caed-71fc-b99b-d684d7480fff",
+    "email": "casey.lane@example.com",
+    "displayName": "Casey Lane",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-07T23:50:28.231Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

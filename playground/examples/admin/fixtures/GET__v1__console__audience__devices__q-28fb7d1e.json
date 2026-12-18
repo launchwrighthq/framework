@@ -7,11 +7,11 @@
     "groups": [
       {
         "group": "telegram",
-        "total": 10,
+        "total": 12,
         "rows": [
           {
             "os": "ios",
-            "users": 10
+            "users": 12
           },
           {
             "os": "android",
@@ -33,7 +33,7 @@
       },
       {
         "group": "pwa",
-        "total": 10,
+        "total": 12,
         "rows": [
           {
             "os": "ios",
@@ -41,7 +41,7 @@
           },
           {
             "os": "android",
-            "users": 10
+            "users": 12
           },
           {
             "os": "desktop",
@@ -55,11 +55,11 @@
       },
       {
         "group": "web",
-        "total": 20,
+        "total": 23,
         "rows": [
           {
             "os": "desktop",
-            "users": 20
+            "users": 23
           },
           {
             "os": "android",
@@ -76,6 +76,6 @@
         ]
       }
     ],
-    "computedAt": "2026-12-16T04:21:34.881Z"
+    "computedAt": "2026-12-18T03:53:01.679Z"
   }
 }

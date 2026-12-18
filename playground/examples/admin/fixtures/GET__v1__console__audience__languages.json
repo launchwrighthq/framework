@@ -8,23 +8,23 @@
       {
         "key": "interface",
         "label": "Interface",
-        "chosenBy": 40,
-        "total": 40,
+        "chosenBy": 131,
+        "total": 131,
         "rows": [
           {
             "key": "en",
-            "value": 14,
-            "share": 0.35
-          },
-          {
-            "key": "pt-BR",
-            "value": 13,
-            "share": 0.325
+            "value": 118,
+            "share": 0.9008
           },
           {
             "key": "ru",
-            "value": 13,
-            "share": 0.325
+            "value": 7,
+            "share": 0.0534
+          },
+          {
+            "key": "pt-BR",
+            "value": 6,
+            "share": 0.0458
           }
         ]
       },
@@ -32,26 +32,26 @@
         "key": "bot",
         "label": "Bot",
         "chosenBy": 0,
-        "total": 40,
+        "total": 131,
         "rows": [
           {
             "key": "en",
-            "value": 14,
-            "share": 0.35
-          },
-          {
-            "key": "pt-BR",
-            "value": 13,
-            "share": 0.325
+            "value": 118,
+            "share": 0.9008
           },
           {
             "key": "ru",
-            "value": 13,
-            "share": 0.325
+            "value": 7,
+            "share": 0.0534
+          },
+          {
+            "key": "pt-BR",
+            "value": 6,
+            "share": 0.0458
           }
         ]
       }
     ],
-    "computedAt": "2026-12-16T04:21:34.900Z"
+    "computedAt": "2026-12-18T03:53:01.718Z"
   }
 }

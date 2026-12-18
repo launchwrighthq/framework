@@ -1,0 +1,22 @@
+{
+  "method": "POST",
+  "path": "/v1/console/llm/prices",
+  "query": "",
+  "status": 200,
+  "body": {
+    "driver": "openai",
+    "model": "gpt-4.1-nano",
+    "effectiveFrom": "2026-12-18T03:54:16.247Z",
+    "inputUsdPerMtok": 0.1,
+    "outputUsdPerMtok": 0.4,
+    "cacheReadUsdPerMtok": null,
+    "cacheWriteUsdPerMtok": null,
+    "usdPerImage": null,
+    "usdPerKchars": null,
+    "usdPerMinute": null,
+    "source": "",
+    "inForce": true,
+    "id": "openai/gpt-4.1-nano",
+    "reason": "Price list of the provider"
+  }
+}

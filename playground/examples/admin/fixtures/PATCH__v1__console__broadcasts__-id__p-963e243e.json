@@ -1,0 +1,34 @@
+{
+  "method": "PATCH",
+  "path": "/v1/console/broadcasts/:id",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a28748-1dac-746d-80fb-377a350108f0",
+    "name": "Weekend picks",
+    "state": "draft",
+    "channels": [
+      "in-app"
+    ],
+    "audience": {
+      "criteria": {}
+    },
+    "words": {
+      "byLocale": {
+        "en": {
+          "text": "Five picks for your weekend."
+        }
+      },
+      "fallback": "en"
+    },
+    "abtest": null,
+    "groupWords": null,
+    "sendAt": null,
+    "startedAt": null,
+    "pausedAt": null,
+    "finishedAt": null,
+    "recipientCount": 0,
+    "queuedCount": 0,
+    "createdAt": "2026-12-18T03:53:00.488Z"
+  }
+}

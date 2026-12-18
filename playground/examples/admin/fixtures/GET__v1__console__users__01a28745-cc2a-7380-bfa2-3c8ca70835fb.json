@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a28745-cc2a-7380-bfa2-3c8ca70835fb",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a28745-cc2a-7380-bfa2-3c8ca70835fb",
+    "email": "morgan.lane@example.com",
+    "displayName": "Morgan Lane",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-04T03:50:28.548Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

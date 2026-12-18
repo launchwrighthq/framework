@@ -7,19 +7,19 @@
     "channels": {
       "telegram": 0,
       "webpush": 0,
-      "email": 0,
+      "email": 123,
       "all-off": 0
     },
     "telegram": {
       "started": 0,
       "allowed": 0,
-      "none": 40
+      "none": 131
     },
     "prompt": {
       "asked": 0,
       "granted": 0,
       "denied": 0
     },
-    "computedAt": "2026-12-16T04:21:34.885Z"
+    "computedAt": "2026-12-18T03:53:01.693Z"
   }
 }

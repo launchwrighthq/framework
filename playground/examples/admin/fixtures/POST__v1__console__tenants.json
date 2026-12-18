@@ -1,0 +1,13 @@
+{
+  "method": "POST",
+  "path": "/v1/console/tenants",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a28749-47b0-72aa-a1de-a8cb1241b405",
+    "slug": "maple-books",
+    "name": "Maple Books",
+    "status": "active",
+    "createdAt": "2026-12-18T03:54:16.780Z"
+  }
+}

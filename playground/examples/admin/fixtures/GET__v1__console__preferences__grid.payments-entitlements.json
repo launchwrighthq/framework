@@ -1,0 +1,10 @@
+{
+  "method": "GET",
+  "path": "/v1/console/preferences/grid.payments-entitlements",
+  "query": "",
+  "status": 200,
+  "body": {
+    "key": "grid.payments-entitlements",
+    "value": null
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a28745-c809-77fd-8c26-9e20b05f3ae0",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a28745-c809-77fd-8c26-9e20b05f3ae0",
+    "email": "drew.hill@example.com",
+    "displayName": "Drew Hill",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-05T02:50:27.492Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

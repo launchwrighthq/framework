@@ -1,0 +1,10 @@
+{
+  "method": "GET",
+  "path": "/v1/console/preferences/grid.roles.page-size",
+  "query": "",
+  "status": 200,
+  "body": {
+    "key": "grid.roles.page-size",
+    "value": null
+  }
+}

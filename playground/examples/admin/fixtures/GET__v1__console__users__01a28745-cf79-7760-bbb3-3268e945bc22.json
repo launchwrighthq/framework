@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a28745-cf79-7760-bbb3-3268e945bc22",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a28745-cf79-7760-bbb3-3268e945bc22",
+    "email": "sam.fox@example.com",
+    "displayName": "Sam Fox",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-07T02:50:29.395Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

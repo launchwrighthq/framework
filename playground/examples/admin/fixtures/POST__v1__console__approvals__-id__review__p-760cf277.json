@@ -1,0 +1,27 @@
+{
+  "method": "POST",
+  "path": "/v1/console/approvals/:id/review",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a28745-b396-7748-9472-8675bf049163",
+    "kind": "partners.bot_update",
+    "payload": {
+      "face": {
+        "art": null,
+        "name": "Night Shift Live",
+        "welcomeText": "The late show starts at ten.",
+        "welcomeButton": "Listen"
+      },
+      "botId": "01a28745-b1d8-7274-ae9e-6ce199bad363",
+      "partnerId": "01a28745-af64-70f9-b20b-94061aab72cf"
+    },
+    "state": "rejected",
+    "requestedBy": "01a28745-af58-7198-acb5-61ba8124354d",
+    "reviewedBy": "01a28748-2360-7038-be69-d536fdc9cb9a",
+    "reason": "The new welcome text names another brand.",
+    "lastError": null,
+    "createdAt": "2026-12-18T03:50:22.252Z",
+    "decidedAt": "2026-12-18T03:54:16.198Z"
+  }
+}

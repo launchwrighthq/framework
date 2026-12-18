@@ -3,5 +3,84 @@
   "path": "/v1/console/domains",
   "query": "",
   "status": 200,
-  "body": []
+  "body": [
+    {
+      "id": "01a28745-9f4a-7020-9320-d5e7b0620840",
+      "hostname": "app.example.com",
+      "state": "verified",
+      "record": {
+        "type": "TXT",
+        "name": "_lw-verify.app.example.com",
+        "value": "lw-verify=n-ZP5rWQ01m404XNkyclPLxM2g9lqrmo"
+      },
+      "checkedAt": "2026-12-18T03:50:17.070Z",
+      "verifiedAt": "2026-12-18T03:50:17.070Z",
+      "createdAt": "2026-12-18T03:50:17.061Z"
+    },
+    {
+      "id": "01a28745-9f7f-72d5-a63f-9986391930d2",
+      "hostname": "docs.example.net",
+      "state": "failed",
+      "record": {
+        "type": "TXT",
+        "name": "_lw-verify.docs.example.net",
+        "value": "lw-verify=U7mnLtMj639Ah8cSBCxCNlfvYzdnvJds"
+      },
+      "checkedAt": "2026-12-26T03:50:17.120Z",
+      "verifiedAt": null,
+      "createdAt": "2026-12-18T03:50:17.114Z"
+    },
+    {
+      "id": "01a28745-9f97-7513-8b3d-2778af53ed9e",
+      "hostname": "go.example.com",
+      "state": "verified",
+      "record": {
+        "type": "TXT",
+        "name": "_lw-verify.go.example.com",
+        "value": "lw-verify=k8QipCyWlXKRRaLryd6DpSq2MtEdN8Vs"
+      },
+      "checkedAt": "2026-12-18T03:50:17.145Z",
+      "verifiedAt": "2026-12-18T03:50:17.145Z",
+      "createdAt": "2026-12-18T03:50:17.138Z"
+    },
+    {
+      "id": "01a28745-9f76-708d-ac94-c4e05e6b47b4",
+      "hostname": "help.example.com",
+      "state": "pending",
+      "record": {
+        "type": "TXT",
+        "name": "_lw-verify.help.example.com",
+        "value": "lw-verify=dfxtf7qMxbd2arYAIivheCZqQorrkqKO"
+      },
+      "checkedAt": null,
+      "verifiedAt": null,
+      "createdAt": "2026-12-18T03:50:17.105Z"
+    },
+    {
+      "id": "01a28745-9f63-74ed-afdf-7f7b6ba98cbb",
+      "hostname": "shop.example.com",
+      "state": "verified",
+      "record": {
+        "type": "TXT",
+        "name": "_lw-verify.shop.example.com",
+        "value": "lw-verify=Lm1zbk5sO5G7AYMPsqA3boL1Zg9AXv1V"
+      },
+      "checkedAt": "2026-12-18T03:50:17.092Z",
+      "verifiedAt": "2026-12-18T03:50:17.092Z",
+      "createdAt": "2026-12-18T03:50:17.086Z"
+    },
+    {
+      "id": "01a28745-9f8e-76cc-82c0-8a0dab88af8d",
+      "hostname": "status.example.org",
+      "state": "pending",
+      "record": {
+        "type": "TXT",
+        "name": "_lw-verify.status.example.org",
+        "value": "lw-verify=5FFcF7X0NcQhwqIULlRVAiW2VU_aYom6"
+      },
+      "checkedAt": null,
+      "verifiedAt": null,
+      "createdAt": "2026-12-18T03:50:17.129Z"
+    }
+  ]
 }

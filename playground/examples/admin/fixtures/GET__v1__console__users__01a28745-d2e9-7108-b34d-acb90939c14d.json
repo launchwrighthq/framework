@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a28745-d2e9-7108-b34d-acb90939c14d",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a28745-d2e9-7108-b34d-acb90939c14d",
+    "email": "morgan.fox@example.com",
+    "displayName": "Morgan Fox",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-11T02:50:30.275Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

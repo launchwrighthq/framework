@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a28745-dca8-747e-9de9-732ef554e923",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a28745-dca8-747e-9de9-732ef554e923",
+    "email": "casey.moore@example.com",
+    "displayName": "Casey Moore",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-17T02:50:32.771Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

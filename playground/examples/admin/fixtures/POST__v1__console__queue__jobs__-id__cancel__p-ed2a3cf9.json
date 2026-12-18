@@ -1,0 +1,11 @@
+{
+  "method": "POST",
+  "path": "/v1/console/queue/jobs/:id/cancel",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a28748-22e3-75b7-a4d0-8041bdf971ce",
+    "state": "cancelled",
+    "cancelRequested": false
+  }
+}
