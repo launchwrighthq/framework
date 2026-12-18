@@ -1,4 +1,4 @@
-import { Badge, Button, Card, Input, Select, Toggle } from '@launchwrighthq/ui/react';
+import { Badge, Button, Input, Select, Toggle } from '@launchwrighthq/ui/react';
 import { type ReactNode, useMemo, useState } from 'react';
 import { z, type ZodType } from 'zod';
 import type { SettingView } from '../../services/wire.mts';
@@ -6,6 +6,8 @@ import { useConfirm } from '../../react/services/confirm.tsx';
 import { useConsole } from '../../react/services/context.tsx';
 import { usePoll, useWrite } from '../../react/services/data.mts';
 import { Form, useZodForm, type ZodForm } from '../../react/services/form.tsx';
+import { ChipPicker, FormField, FormSection } from '../../react/services/form-layout.tsx';
+import { JsonEditor, type TypedField, TypedFields } from '../../react/services/json-editor.tsx';
 import { consolePage } from '../../react/services/page.mts';
 import { errorText } from '../../react/services/client.mts';
 
@@ -13,7 +15,7 @@ export const meta = consolePage({
   path: '/settings',
   permission: 'console.settings.read',
   scope: 'platform',
-  nav: { group: 'settings', label: 'console.nav.settings', icon: 'settings', order: 10 },
+  nav: { group: 'setup', parent: 'settings', label: 'console.nav.general', icon: 'settings', order: 10 },
 });
 
 interface Draft extends Record<string, unknown> {
@@ -126,14 +128,70 @@ const flagDraftSchema = z
     return { enabled: d.enabled, rollout: { by: d.mode, percent } };
   });
 
-/** The text of a value in a text field: JSON for arrays, objects and `json`, else the plain text. A flag gives its draft. */
-export function fieldText(field: Pick<SettingView, 'type'>, value: unknown): unknown {
+/** The JSON schema of one property that a typed field reads. */
+interface PropertySchema {
+  type?: unknown;
+  title?: unknown;
+  description?: unknown;
+  enum?: unknown;
+  minimum?: unknown;
+  maximum?: unknown;
+  maxLength?: unknown;
+}
+
+/** The most choices of an enum property that show as chips. */
+const CHIP_CHOICES = 6;
+
+function typedProperty(key: string, schema: PropertySchema): TypedField | null {
+  const base = { key, label: typeof schema.title === 'string' ? schema.title : key, ...(typeof schema.description === 'string' ? { info: schema.description } : {}) };
+  if (Array.isArray(schema.enum) && schema.enum.length <= CHIP_CHOICES && schema.enum.every((v) => typeof v === 'string')) {
+    return { ...base, kind: 'choice', options: (schema.enum as string[]).map((v) => ({ value: v, label: v })) };
+  }
+  if (schema.type === 'string') return { ...base, kind: 'text', ...(typeof schema.maxLength === 'number' ? { max: schema.maxLength } : {}) };
+  if (schema.type === 'boolean') return { ...base, kind: 'boolean' };
+  if (schema.type === 'number' || schema.type === 'integer') {
+    return {
+      ...base,
+      kind: 'number',
+      ...(typeof schema.minimum === 'number' ? { min: schema.minimum } : {}),
+      ...(typeof schema.maximum === 'number' ? { max: schema.maximum } : {}),
+      ...(schema.type === 'integer' ? { step: 1 } : {}),
+    };
+  }
+  return null;
+}
+
+/**
+ * The typed fields of an object setting whose schema lists flat properties of a known type: text,
+ * number, switch or a few choices. Null for any other value, which the JSON editor takes.
+ */
+export function typedShape(field: Pick<SettingView, 'type' | 'schema'>): TypedField[] | null {
+  if (field.type !== 'object') return null;
+  const properties = field.schema.properties;
+  if (typeof properties !== 'object' || properties === null) return null;
+  const fields = Object.entries(properties as Record<string, PropertySchema>).map(([key, schema]) => typedProperty(key, schema));
+  return fields.length > 0 && fields.every((f) => f !== null) ? (fields as TypedField[]) : null;
+}
+
+/** The text of a value in a text field: JSON for arrays, objects and `json`, else the plain text. A flag gives its draft, a typed object its copy. */
+export function fieldText(field: Pick<SettingView, 'type' | 'schema'>, value: unknown): unknown {
   if (field.type === 'flag') return flagDraft(value);
+  if (typedShape(field) !== null) return typeof value === 'object' && value !== null ? { ...value } : {};
   if (field.type === 'boolean') return value === true;
   if (value === null || value === undefined) return '';
   if (field.type === 'array' || field.type === 'object' || field.type === 'json') return JSON.stringify(value, null, 2);
   return String(value);
 }
+
+/** A JSON text that turns into its value. */
+const jsonText = z.string().transform((text, ctx) => {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch (err) {
+    ctx.addIssue({ code: 'custom', message: `This is not JSON: ${errorText(err)}` });
+    return z.NEVER;
+  }
+});
 
 /** The zod schema of the form of one key. It turns the field text into the JSON value. */
 export function draftSchema(field: SettingField): ZodType<Draft> {
@@ -157,21 +215,28 @@ export function draftSchema(field: SettingField): ZodType<Draft> {
     case 'flag':
       value = flagDraftSchema;
       break;
+    case 'object':
+      if (typedShape(field) !== null) {
+        value = z.record(z.string(), z.unknown());
+        break;
+      }
+      value = jsonText;
+      break;
     default:
-      value = z.string().transform((text, ctx) => {
-        try {
-          return JSON.parse(text) as unknown;
-        } catch (err) {
-          ctx.addIssue({ code: 'custom', message: `This is not JSON: ${errorText(err)}` });
-          return z.NEVER;
-        }
-      });
+      value = jsonText;
   }
   if (field.nullable && field.type !== 'boolean' && field.type !== 'flag') value = z.union([z.literal('').transform(() => null), value]);
   return z.object({ value, reason: z.string().trim().min(1, 'Give the reason for the change'), scope: z.string().min(1) }) as unknown as ZodType<Draft>;
 }
 
 type DraftForm = ZodForm<Draft>;
+
+const ROLLOUTS = [
+  { value: 'all', label: 'Every user' },
+  { value: 'user', label: 'A share of the users' },
+  { value: 'tenant', label: 'A share of the tenants' },
+  { value: 'allow', label: 'Listed ids' },
+];
 
 /** The input of the value: a flag editor, a toggle, a select, a JSON text area or a text field. */
 function ValueInput({ field, form, writable }: { field: SettingField; form: DraftForm; writable: boolean }): ReactNode {
@@ -182,18 +247,11 @@ function ValueInput({ field, form, writable }: { field: SettingField; form: Draf
     return (
       <>
         <Toggle label="On" checked={d.enabled} disabled={!writable} onChange={(on) => setFlag({ enabled: on })} />
-        <Select
-          label="Rollout"
-          value={d.mode}
-          disabled={!writable}
-          options={[
-            { value: 'all', label: 'Every user' },
-            { value: 'user', label: 'A share of the users' },
-            { value: 'tenant', label: 'A share of the tenants' },
-            { value: 'allow', label: 'Listed user or tenant ids' },
-          ]}
-          onChange={(e) => setFlag({ mode: e.target.value as FlagMode })}
-        />
+        {writable ? (
+          <FormField label="Rollout" info="A share keeps each user or tenant in the same group on every request.">
+            {() => <ChipPicker label="Rollout" options={ROLLOUTS} value={d.mode} onChange={(mode) => setFlag({ mode: mode as FlagMode })} />}
+          </FormField>
+        ) : null}
         {d.mode === 'user' || d.mode === 'tenant' ? (
           <Input
             label="Percent"
@@ -211,6 +269,13 @@ function ValueInput({ field, form, writable }: { field: SettingField; form: Draf
     );
   }
   if (field.type === 'boolean') return <Toggle label="Value" checked={v === true} disabled={!writable} onChange={(on) => form.set('value', on)} />;
+  if (field.type === 'enum' && writable && (field.options ?? []).length <= CHIP_CHOICES) {
+    return (
+      <FormField label="Value">
+        {() => <ChipPicker label="Value" options={(field.options ?? []).map((o) => ({ value: String(o), label: String(o) }))} value={String(v)} onChange={(next) => form.set('value', next)} />}
+      </FormField>
+    );
+  }
   if (field.type === 'enum') {
     return (
       <Select
@@ -222,13 +287,23 @@ function ValueInput({ field, form, writable }: { field: SettingField; form: Draf
       />
     );
   }
+  const shape = typedShape(field);
+  if (shape !== null) {
+    if (!writable) return <pre className="lw-console-json">{JSON.stringify(v, null, 2)}</pre>;
+    const errors = Object.fromEntries(Object.entries(form.errors).flatMap(([path, message]) => (path.startsWith('value.') ? [[path.slice('value.'.length), message]] : [])));
+    return <TypedFields fields={shape} value={v as Record<string, unknown>} errors={errors} onChange={(next) => form.set('value', next)} />;
+  }
   if (field.type === 'array' || field.type === 'object' || field.type === 'json') {
+    if (!writable) return <pre className="lw-console-json">{String(v)}</pre>;
     return (
-      <label className="lw-console-textarea">
-        Value (JSON)
-        <textarea rows={6} value={String(v)} disabled={!writable} onChange={(e) => form.set('value', e.target.value)} aria-invalid={form.errors.value ? 'true' : undefined} />
-        {form.errors.value ? <span className="lw-console-form-error">{form.errors.value}</span> : null}
-      </label>
+      <>
+        <JsonEditor label="Value (JSON)" value={String(v)} onChange={(text) => form.set('value', text)} rows={6} />
+        {form.errors.value ? (
+          <p className="lw-console-form-error" role="alert">
+            {form.errors.value}
+          </p>
+        ) : null}
+      </>
     );
   }
   return (
@@ -319,7 +394,7 @@ function SettingForm({ field, pick, onSaved }: { field: SettingField; pick: Scop
           <ValueInput field={field} form={form} writable={writable} />
           {writable ? <Input label="Reason" value={form.values.reason} error={form.errors.reason} onChange={(e) => form.set('reason', e.target.value)} /> : null}
           {writable && options.length > 1 ? (
-            <Select label="Applies to" value={form.values.scope} options={options} onChange={(e) => form.set('scope', e.target.value)} />
+            <FormField label="Applies to">{() => <ChipPicker label="Applies to" options={options} value={form.values.scope} onChange={(scope) => form.set('scope', scope)} />}</FormField>
           ) : null}
           {writable && !isFamily && field.source !== 'default' ? (
             <Button
@@ -349,13 +424,19 @@ function ScopePicker({ scopes, onPick }: { scopes: string[]; onPick: (pick: Scop
   const [scope, setScope] = useState(scopes[0] ?? '');
   const [id, setId] = useState('');
   return (
-    <Card title="Scope">
+    <FormSection
+      title="Scope"
+      info="The values of one custom scope id, for example one team."
+      columns={2}
+      actions={
+        <Button size="sm" variant="secondary" onClick={() => onPick(id.trim() === '' ? null : { scope, id: id.trim() })}>
+          Show values
+        </Button>
+      }
+    >
       <Select label="Custom scope" value={scope} options={scopes.map((s) => ({ value: s, label: s }))} onChange={(e) => setScope(e.target.value)} />
       <Input label="Scope id" value={id} onChange={(e) => setId(e.target.value)} />
-      <Button size="sm" onClick={() => onPick(id.trim() === '' ? null : { scope, id: id.trim() })}>
-        Show values
-      </Button>
-    </Card>
+    </FormSection>
   );
 }
 
@@ -374,11 +455,11 @@ export default function Settings(): ReactNode {
     <>
       {scopes.length > 0 ? <ScopePicker scopes={scopes} onPick={setPick} /> : null}
       {modules.map(([module, fields]) => (
-        <Card key={module} title={module} className="lw-console-settings-group">
+        <FormSection key={module} title={module}>
           {fields.map((f) => (
             <SettingForm key={`${f.key}:${JSON.stringify(f.effective)}:${pick?.scope ?? ''}:${pick?.id ?? ''}`} field={f} pick={pick} onSaved={poll.refresh} />
           ))}
-        </Card>
+        </FormSection>
       ))}
     </>
   );

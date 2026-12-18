@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PLATFORM_PAGES } from '../../../src/console/platform/index.mts';
-import { consolePage, ConsoleApiError, createConsoleClient, GENERIC_MODULES, genericPages, SHARED_PAGES } from '../../../src/react/index.mts';
+import { CONSOLE_TOP_ENTRIES, consolePage, ConsoleApiError, createConsoleClient, GENERIC_MODULES, genericPages, SHARED_PAGES } from '../../../src/react/index.mts';
 
 describe('generic page catalogue', () => {
   it('keys every page by its module and keeps the platform pages in the platform folder', async () => {
@@ -10,13 +10,28 @@ describe('generic page catalogue', () => {
     expect(Object.keys(GENERIC_MODULES).sort()).toEqual(all.map((e) => e.page.meta.path).sort());
     for (const entry of SHARED_PAGES) expect(entry.page.meta.scope).not.toBe('platform');
     for (const entry of PLATFORM_PAGES) expect(entry.page.meta.scope).toBe('platform');
-    expect(PLATFORM_PAGES.map((e) => e.page.meta.path).sort()).toEqual(['/llm/calls', '/llm/prices', '/llm/prompts', '/online', '/payments', '/settings', '/tenants']);
+    expect(PLATFORM_PAGES.map((e) => e.page.meta.path).sort()).toEqual(['/entitlements', '/llm/calls', '/llm/prices', '/llm/prompts', '/online', '/orders', '/payments', '/settings', '/tenants']);
   });
 
   it('has the pages of the plan', async () => {
     const labels = (await genericPages()).flatMap((e) => (e.page.meta.nav ? [e.page.meta.nav.label] : []));
-    for (const name of ['dashboard', 'users', 'admins', 'roles', 'sessions', 'settings', 'audit', 'approvals', 'online', 'apiKeys', 'webhooks', 'domains', 'notifications', 'payments', 'bots', 'llmCalls', 'llmPrices', 'llmPrompts']) {
+    for (const name of ['dashboard', 'users', 'operators', 'roles', 'sessions', 'general', 'audit', 'approvals', 'online', 'apiKeys', 'webhooks', 'domains', 'notifications', 'payments', 'orders', 'entitlements', 'bots', 'queue', 'tenants', 'llmCalls', 'llmPrices', 'llmPrompts']) {
       expect(labels).toContain(`console.nav.${name}`);
+    }
+  });
+});
+
+describe('the top entries of the generic pages', () => {
+  it('puts every sidebar page under its top entry in the tab order of the entry', async () => {
+    for (const entry of await genericPages()) {
+      const nav = entry.page.meta.nav;
+      if (nav === undefined) continue;
+      const top = CONSOLE_TOP_ENTRIES.find((t) => t.id === nav.parent);
+      expect(top, `${entry.page.meta.path} names a top entry`).toBeDefined();
+      const index = top?.pages.findIndex((p) => p.path === entry.page.meta.path) ?? -1;
+      expect(index, `${entry.page.meta.path} is a page of ${nav.parent}`).toBeGreaterThanOrEqual(0);
+      expect(nav.label).toBe(top?.pages[index]?.tab);
+      expect(nav.order).toBe((index + 1) * 10);
     }
   });
 });

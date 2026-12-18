@@ -1,17 +1,21 @@
-import { Badge, type BadgeTone, Button, Card, Dialog, Input } from '@launchwrighthq/ui/react';
+import { CopyButton, Dialog, Sheet } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import { z } from 'zod';
-import { useConfirm } from '../../react/services/confirm.tsx';
 import { useConsole } from '../../react/services/context.tsx';
 import { useWrite } from '../../react/services/data.mts';
 import { EndpointGrid } from '../../react/services/endpoint-grid.tsx';
-import { Form, useZodForm } from '../../react/services/form.tsx';
+import { FormDialog } from '../../react/services/form-dialog.tsx';
+import { useZodForm } from '../../react/services/form.tsx';
+import { type PillTone, StatePill, TimeCell } from '../../react/services/grid-cells.tsx';
+import type { RowAction } from '../../react/services/grid-row-actions.tsx';
 import { consolePage } from '../../react/services/page.mts';
+import { PageHeader } from '../../react/services/page-header.tsx';
+import { ZodFields } from './zod-fields.tsx';
 
 export const meta = consolePage({
   path: '/webhooks',
   permission: 'webhooks.read',
-  nav: { group: 'integrations', label: 'console.nav.webhooks', icon: 'link', order: 20 },
+  nav: { group: 'platform', parent: 'integrations', label: 'console.nav.webhooks', icon: 'webhook', order: 20 },
 });
 
 // Local copies of `EndpointView` and `DeliveryView` of `@launchwrighthq/webhooks/console`: the
@@ -40,30 +44,34 @@ interface DeliveryView {
   createdAt: string;
 }
 
-const STATUS_TONE: Record<DeliveryStatus, BadgeTone> = { pending: 'warning', delivered: 'success', failed: 'error' };
+const STATUS_TONE: Record<DeliveryStatus, PillTone> = { pending: 'warning', delivered: 'success', failed: 'error' };
+const DESCRIPTION_MAX = 500;
 
 const createSchema = z.object({
   url: z.string().trim().url('Give an https URL'),
   events: z.string().trim().min(1, 'Give at least one event, or *'),
-  description: z.string().trim().max(500),
+  description: z.string().trim().max(DESCRIPTION_MAX),
 });
 type CreateEndpoint = z.infer<typeof createSchema>;
+const EMPTY: CreateEndpoint = { url: '', events: '*', description: '' };
 
-function CreateEndpoint({ onCreated }: { onCreated: (secret: string) => void }): ReactNode {
+function CreateEndpointDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (secret: string) => void }): ReactNode {
   const { client } = useConsole();
-  const empty: CreateEndpoint = { url: '', events: '*', description: '' };
-  const form = useZodForm<CreateEndpoint>(createSchema, empty);
+  const form = useZodForm<CreateEndpoint>(createSchema, EMPTY);
   const write = useWrite(
     (v: CreateEndpoint) =>
       client.post<{ secret: string }>('/webhooks', {
         url: v.url,
-        events: v.events.split(',').map((e) => e.trim()).filter(Boolean),
+        events: v.events
+          .split(',')
+          .map((e) => e.trim())
+          .filter(Boolean),
         ...(v.description ? { description: v.description } : {}),
       }),
     {
       done: false,
       onDone: (created) => {
-        form.reset(empty);
+        form.reset(EMPTY);
         onCreated(created.secret);
       },
       refusals: {
@@ -73,19 +81,21 @@ function CreateEndpoint({ onCreated }: { onCreated: (secret: string) => void }):
     },
   );
   return (
-    <Card title="New endpoint">
-      <Form form={form} busy={write.busy} submitLabel="Add endpoint" onSubmit={(v) => write.run(v)}>
-        <Input label="URL" value={form.values.url} error={form.errors.url} onChange={(e) => form.set('url', e.target.value)} />
-        <Input label="Events (comma separated)" value={form.values.events} error={form.errors.events} onChange={(e) => form.set('events', e.target.value)} />
-        <Input label="Description" value={form.values.description} error={form.errors.description} onChange={(e) => form.set('description', e.target.value)} />
-      </Form>
-    </Card>
+    <FormDialog open={open} onClose={onClose} title="Add endpoint" description="The endpoint gets a signed POST for each event." form={form} busy={write.busy} submitLabel="Add endpoint" onSubmit={(v) => write.run(v)}>
+      <ZodFields
+        form={form}
+        fields={[
+          { key: 'url', label: 'URL', kind: 'text', hint: 'A public https address.' },
+          { key: 'events', label: 'Events', kind: 'text', info: 'A dotted name such as payments.succeeded, a prefix such as payments.*, or * for every event.', hint: 'Separate the events with commas.' },
+          { key: 'description', label: 'Description', kind: 'text', max: DESCRIPTION_MAX },
+        ]}
+      />
+    </FormDialog>
   );
 }
 
 function Deliveries({ endpoint, version, onResent }: { endpoint: EndpointView; version: number; onResent: () => void }): ReactNode {
   const { client, can } = useConsole();
-  const confirm = useConfirm();
   const resend = useWrite((id: string) => client.post(`/webhooks/deliveries/${id}/resend`), {
     onDone: onResent,
     refusals: {
@@ -93,6 +103,19 @@ function Deliveries({ endpoint, version, onResent }: { endpoint: EndpointView; v
       'webhooks.endpoint.inactive': 'Turn the endpoint on before a resend.',
     },
   });
+  const actions = (r: DeliveryView): RowAction[] =>
+    can('webhooks.write') && r.status !== 'pending'
+      ? [
+          {
+            id: 'resend',
+            label: 'Resend',
+            confirm: { title: `Resend ${r.event}?`, body: 'The receiver gets the same delivery id and body again.' },
+            run: async () => {
+              await resend.run(r.id);
+            },
+          },
+        ]
+      : [];
   return (
     <EndpointGrid<DeliveryView>
       key={`${endpoint.id}:${version}`}
@@ -102,13 +125,14 @@ function Deliveries({ endpoint, version, onResent }: { endpoint: EndpointView; v
       module="webhooks"
       path={`/webhooks/${endpoint.id}/deliveries`}
       rowKey={(r) => r.id}
+      rowActions={actions}
       filters={[
         {
           key: 'status',
           label: 'Status',
-          type: 'select',
+          type: 'chips',
           options: [
-            { value: '', label: 'Any status' },
+            { value: '', label: 'All' },
             { value: 'pending', label: 'Pending' },
             { value: 'delivered', label: 'Delivered' },
             { value: 'failed', label: 'Failed' },
@@ -116,42 +140,53 @@ function Deliveries({ endpoint, version, onResent }: { endpoint: EndpointView; v
         },
       ]}
       columns={[
-        { key: 'event', label: 'Event' },
-        { key: 'status', label: 'Status', render: (r) => <Badge tone={STATUS_TONE[r.status]}>{r.status}</Badge> },
-        { key: 'attempt', label: 'Attempts' },
-        { key: 'responseCode', label: 'HTTP' },
+        { key: 'event', label: 'Event', render: (r) => <code>{r.event}</code> },
+        { key: 'status', label: 'Status', render: (r) => <StatePill tone={STATUS_TONE[r.status]}>{r.status}</StatePill> },
+        { key: 'attempt', label: 'Attempts', kind: 'number' },
+        { key: 'responseCode', label: 'HTTP', kind: 'number' },
         { key: 'error', label: 'Error' },
-        { key: 'createdAt', label: 'Created', kind: 'datetime' },
-        {
-          key: 'resend',
-          label: '',
-          render: (r) =>
-            can('webhooks.write') && r.status !== 'pending' ? (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={async () => {
-                  if (await confirm({ title: `Resend ${r.event}?`, body: 'The receiver gets the same delivery id and body again.' })) await resend.run(r.id);
-                }}
-              >
-                Resend
-              </Button>
-            ) : null,
-        },
+        { key: 'createdAt', label: 'Sent', render: (r) => <TimeCell at={r.createdAt} /> },
       ]}
     />
   );
 }
 
-/** The outbound webhook endpoints of the tenant. A row shows its delivery log. A new secret shows once. */
+/** The state pill of an endpoint: off, failing with its failure count, or on. */
+function EndpointState({ endpoint }: { endpoint: EndpointView }): ReactNode {
+  if (!endpoint.active) return <StatePill tone="neutral">Off</StatePill>;
+  if (endpoint.failing) return <StatePill tone="error">{`Failing (${endpoint.consecutiveFailures})`}</StatePill>;
+  return <StatePill tone="success">On</StatePill>;
+}
+
+/** The outbound webhook endpoints of the tenant. A row opens its delivery log in a sheet. A new secret shows once. */
 export default function Webhooks(): ReactNode {
-  const { can } = useConsole();
+  const { client, can } = useConsole();
   const [selected, setSelected] = useState<EndpointView | null>(null);
+  const [creating, setCreating] = useState(false);
   const [version, setVersion] = useState(0);
   const [secret, setSecret] = useState<string | null>(null);
   const refresh = (): void => setVersion((v) => v + 1);
+  const remove = useWrite((id: string) => client.post<{ id: string }>(`/webhooks/${id}/delete`), { onDone: refresh });
+  const write = can('webhooks.write');
+  const actions = (r: EndpointView): RowAction[] => [
+    { id: 'deliveries', label: 'Deliveries', run: () => setSelected(r) },
+    ...(write
+      ? [
+          {
+            id: 'delete',
+            label: 'Delete',
+            danger: true,
+            confirm: { title: `Delete ${r.url}?`, body: 'The endpoint and its delivery log go away.', danger: true },
+            run: async () => {
+              await remove.run(r.id);
+            },
+          },
+        ]
+      : []),
+  ];
   return (
     <>
+      <PageHeader primary={{ label: 'Add endpoint', onClick: () => setCreating(true), disabled: !write }} />
       <EndpointGrid<EndpointView>
         key={version}
         id="webhooks"
@@ -160,32 +195,37 @@ export default function Webhooks(): ReactNode {
         path="/webhooks"
         rowKey={(r) => r.id}
         onRowClick={setSelected}
+        rowActions={actions}
+        emptyText="No endpoint yet. Add one to send events to another system."
         columns={[
-          { key: 'url', label: 'URL' },
+          { key: 'url', label: 'URL', grow: true, render: (r) => <code>{r.url}</code> },
           { key: 'events', label: 'Events', render: (r) => r.events.join(', ') },
-          {
-            key: 'active',
-            label: 'State',
-            render: (r) =>
-              !r.active ? <Badge tone="neutral">off</Badge> : r.failing ? <Badge tone="error">failing</Badge> : <Badge tone="success">on</Badge>,
-          },
+          { key: 'active', label: 'State', render: (r) => <EndpointState endpoint={r} /> },
           { key: 'description', label: 'Description' },
-          { key: 'createdAt', label: 'Created', kind: 'datetime' },
+          { key: 'createdAt', label: 'Added', render: (r) => <TimeCell at={r.createdAt} /> },
         ]}
       />
-      {selected ? <Deliveries endpoint={selected} version={version} onResent={refresh} /> : null}
-      {can('webhooks.write') ? (
-        <CreateEndpoint
+      <Sheet open={selected !== null} onClose={() => setSelected(null)} title={selected ? selected.url : ''} description="The deliveries of the endpoint, newest first." closeLabel="Close" className="lw-console-form-sheet">
+        {selected ? <Deliveries endpoint={selected} version={version} onResent={refresh} /> : null}
+      </Sheet>
+      {write ? (
+        <CreateEndpointDialog
+          open={creating}
+          onClose={() => setCreating(false)}
           onCreated={(s) => {
+            setCreating(false);
             setSecret(s);
             refresh();
           }}
         />
       ) : null}
       <Dialog open={secret !== null} onClose={() => setSecret(null)} title="Copy the signing secret now" description="The console shows it once.">
-        <pre className="lw-console-json" data-testid="console-new-webhook-secret">
-          {secret}
-        </pre>
+        <div className="lw-console-cell-copy">
+          <pre className="lw-console-json" data-testid="console-new-webhook-secret">
+            {secret}
+          </pre>
+          {secret === null ? null : <CopyButton text={secret} label="Copy the secret" />}
+        </div>
       </Dialog>
     </>
   );

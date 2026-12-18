@@ -1,5 +1,5 @@
 // The notifications page: the rates grid above the delivery log, in its loading, ready and empty states.
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import Notifications from '../../../../src/console/shared/notifications.page.tsx';
 import { type ConsoleClient, createMemoryHistory, formatCell, type Query } from '../../../../src/react/index.mts';
@@ -51,6 +51,13 @@ describe('Notifications page', () => {
       formatCell('number', RATE.converted),
       formatCell('percent', RATE.conversionRate),
     ]);
+  });
+
+  it('sums the rates of every type in the stat strip', async () => {
+    mount([RATE, { ...RATE, type: 'order.paid', sent: 60, opened: 15 }]);
+    const strip = await screen.findByRole('group', { name: 'Notifications, last 30 days' });
+    await waitFor(() => expect(within(strip).getByText('100')).toBeTruthy());
+    expect(within(strip).getByText('25%')).toBeTruthy();
   });
 
   it('shows the empty text when no notification was sent', async () => {

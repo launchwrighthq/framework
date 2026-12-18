@@ -11,6 +11,7 @@ import Settings, {
   memberKey,
   type SettingField,
   scopeOptions,
+  typedShape,
 } from '../../../../src/console/platform/settings.page.tsx';
 import { createMemoryHistory } from '../../../../src/react/index.mts';
 import type { SettingView } from '../../../../src/services/wire.mts';
@@ -85,7 +86,7 @@ describe('Settings page with a flag', () => {
     expect(api.calls.filter((c) => c.method === 'PUT')).toEqual([]);
 
     fireEvent.click(toggle);
-    fireEvent.change(within(card).getByLabelText('Rollout'), { target: { value: 'tenant' } });
+    fireEvent.click(within(card).getByRole('button', { name: 'A share of the tenants' }));
     fireEvent.change(within(card).getByLabelText('Percent'), { target: { value: '150' } });
     fireEvent.change(within(card).getByLabelText('Reason'), { target: { value: 'wider beta' } });
     fireEvent.click(within(card).getByRole('button', { name: /save/i }));
@@ -99,7 +100,7 @@ describe('Settings page with a flag', () => {
       body: { value: { enabled: true, rollout: { by: 'tenant', percent: 40 } }, reason: 'wider beta', scope: 'global' },
     });
 
-    fireEvent.change(within(card).getByLabelText('Rollout'), { target: { value: 'allow' } });
+    fireEvent.click(within(card).getByRole('button', { name: 'Listed ids' }));
     fireEvent.change(within(card).getByLabelText('Ids'), { target: { value: 'tenant-a, user-b' } });
     fireEvent.change(within(card).getByLabelText('Reason'), { target: { value: 'pilot only' } });
     fireEvent.click(within(card).getByRole('button', { name: /save/i }));
@@ -184,7 +185,7 @@ describe('Settings page with a key family and a custom scope', () => {
     fireEvent.change(within(card).getByLabelText('Key part provider'), { target: { value: 'resend' } });
     fireEvent.change(within(card).getByLabelText('Value'), { target: { value: '0.8' } });
     fireEvent.change(within(card).getByLabelText('Reason'), { target: { value: 'pilot' } });
-    fireEvent.change(within(card).getByLabelText('Applies to'), { target: { value: 'team' } });
+    fireEvent.click(within(card).getByRole('button', { name: 'This team (a1)' }));
     fireEvent.click(within(card).getByRole('button', { name: /save/i }));
     await waitFor(() => expect(api.calls.filter((c) => c.method === 'PUT')).toHaveLength(1));
     expect(api.calls.find((c) => c.method === 'PUT')).toMatchObject({
@@ -200,5 +201,53 @@ describe('Settings page with a key family and a custom scope', () => {
     fireEvent.click(within(card).getByRole('button', { name: /save/i }));
     expect(await within(card).findByText('Give each key part in lower case letters, digits, "_" or "-"')).toBeTruthy();
     expect(api.calls.filter((c) => c.method === 'PUT')).toEqual([]);
+  });
+});
+
+const BRAND: SettingField = {
+  key: 'brand.theme',
+  module: 'brand',
+  type: 'object',
+  nullable: false,
+  schema: { type: 'object', properties: { name: { type: 'string', maxLength: 40 }, dark: { type: 'boolean' }, mode: { type: 'string', enum: ['plain', 'season'] } } },
+  default: { name: 'Plain', dark: false, mode: 'plain' },
+  effective: { name: 'Plain', dark: false, mode: 'plain' },
+  source: 'default',
+  invalid: false,
+  description: 'The theme of the brand',
+  scope: 'global',
+  secret: false,
+  bootOnly: false,
+};
+
+describe('typedShape', () => {
+  it('gives typed fields for flat known properties and null for a free object', () => {
+    expect(typedShape(BRAND)?.map((field) => [field.key, field.kind])).toEqual([
+      ['name', 'text'],
+      ['dark', 'boolean'],
+      ['mode', 'choice'],
+    ]);
+    expect(typedShape({ type: 'object', schema: { properties: { nested: { type: 'object' } } } })).toBeNull();
+    expect(typedShape({ type: 'json', schema: {} })).toBeNull();
+  });
+});
+
+describe('Settings page with an object of a known shape', () => {
+  it('edits the object in typed fields and saves the object', async () => {
+    const api = fakeApi([
+      (c) => (c.method === 'GET' && c.path === '/settings' ? { body: [BRAND] } : undefined),
+      (c) => (c.method === 'PUT' && c.path === '/settings/brand.theme' ? { body: { key: 'brand.theme' } } : undefined),
+    ]);
+    render(
+      <WithConsole me={meOf(WRITER)} client={api.client} history={createMemoryHistory('/settings')}>
+        <Settings />
+      </WithConsole>,
+    );
+    const card = (await screen.findByText('The theme of the brand')).closest('section') as HTMLElement;
+    fireEvent.change(within(card).getByLabelText('name'), { target: { value: 'Winter' } });
+    fireEvent.click(within(card).getByRole('button', { name: 'season' }));
+    fireEvent.change(within(card).getByLabelText('Reason'), { target: { value: 'winter look' } });
+    fireEvent.click(within(card).getByRole('button', { name: /save/i }));
+    await waitFor(() => expect(api.calls.find((c) => c.method === 'PUT')?.body).toEqual({ value: { name: 'Winter', dark: false, mode: 'season' }, reason: 'winter look', scope: 'global' }));
   });
 });

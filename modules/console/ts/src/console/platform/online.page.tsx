@@ -1,56 +1,73 @@
-import { StatCard } from '@launchwrighthq/ui/react';
 import type { ReactNode } from 'react';
+import { StatStrip } from '../../react/services/charts.tsx';
 import { useConsole } from '../../react/services/context.tsx';
 import { DataGrid } from '../../react/services/data-grid.tsx';
 import { usePoll } from '../../react/services/data.mts';
+import { TimeCell } from '../../react/services/grid-cells.tsx';
+import { HeaderCounter } from '../../react/services/header-items.tsx';
 import { consolePage } from '../../react/services/page.mts';
-
-/**
- * The fields of `GET /online` that this page reads. The endpoint file imports the optional peer
- * `@launchwrighthq/analytics`, so a type import of it fails the type check of a project without
- * the peer.
- */
-interface PresenceRow {
-  actorId: string;
-  meta: Record<string, unknown>;
-  lastBeatAt: string;
-}
-
-interface PresenceView {
-  count: number;
-  rows: readonly PresenceRow[];
-}
+import { HeaderSlot } from '../../react/services/page-actions.tsx';
+import { ActorCell } from '../shared/actor-cell.tsx';
+import { PageEmpty } from '../shared/page-empty.tsx';
+import { canReadPeople, lookupPeople, type Person } from '../shared/people.mts';
+import { countBy, metaText, OnlineByPage, OnlineMap, type PresenceRow, useOnline } from '../shared/realtime.tsx';
 
 export const meta = consolePage({
   path: '/online',
   permission: 'console.analytics.read',
   scope: 'platform',
-  nav: { group: 'overview', label: 'console.nav.online', icon: 'activity', order: 10 },
+  title: 'console.nav.realtime',
+  nav: { group: 'overview', parent: 'realtime', label: 'console.nav.online', icon: 'radar', order: 10 },
 });
 
-/** The users online now (presence of the `analytics` module). Reads again every 10 s. */
+const regions = new Intl.DisplayNames(['en'], { type: 'region' });
+const countryName = (code: string | null): string => (code && /^[A-Z]{2}$/.test(code) ? (regions.of(code) ?? code) : (code ?? '-'));
+
+/** The users online now (presence of the `analytics` module): the figures, the map, the pages and the list. */
 export default function Online(): ReactNode {
-  const { client } = useConsole();
-  const poll = usePoll((signal) => client.get<PresenceView>('/online', undefined, signal), 10_000);
+  const { client, can, me } = useConsole();
+  const online = useOnline();
+  const rows = online.data?.rows;
+  const ids = (rows ?? []).map((r) => r.actorId).join(',');
+  const peopleOn = canReadPeople(me.modules, can);
+  const people = usePoll((signal) => (peopleOn && ids !== '' ? lookupPeople(client, ids.split(','), signal) : Promise.resolve(new Map<string, Person>())), null, { key: ids });
+  const loading = online.data === undefined && online.error === null;
   return (
     <>
-      <div className="lw-console-stat-strip">
-        <StatCard label="Online now" value={poll.data?.count ?? '…'} hint="Users with a heartbeat in the presence window" />
-      </div>
-      <DataGrid<PresenceRow>
-        id="online"
-        label="Online users"
-        rows={poll.data?.rows}
-        error={poll.error}
-        onRetry={poll.refresh}
-        rowKey={(r) => r.actorId}
-        emptyText="Nobody is online now."
-        columns={[
-          { key: 'actorId', label: 'User', kind: 'id' },
-          { key: 'lastBeatAt', label: 'Last beat', kind: 'relative' },
-          { key: 'meta', label: 'Details', grow: true, render: (r) => (Object.keys(r.meta).length > 0 ? JSON.stringify(r.meta) : '') },
+      <HeaderSlot>
+        <HeaderCounter icon="activity" value={online.data?.count} label="Online now" />
+      </HeaderSlot>
+      <StatStrip
+        label="Online now"
+        loading={loading}
+        cells={[
+          { key: 'online', label: 'Online now', value: String(online.data?.count ?? 0), hint: 'Users with a heartbeat in the presence window' },
+          { key: 'countries', label: 'Countries', value: String(countBy(rows ?? [], 'country').length) },
+          { key: 'pages', label: 'Pages', value: String(countBy(rows ?? [], 'page').length) },
         ]}
       />
+      <div className="lw-console-card-row" data-columns="2">
+        <OnlineMap online={online} />
+        <OnlineByPage online={online} />
+      </div>
+      {rows !== undefined && rows.length === 0 && online.error === null ? (
+        <PageEmpty icon="radar" title="Nobody is online now." text="A user shows here while the app sends a heartbeat." />
+      ) : (
+        <DataGrid<PresenceRow>
+          id="online"
+          label="Online users"
+          rows={rows}
+          error={online.error}
+          onRetry={online.refresh}
+          rowKey={(r) => r.actorId}
+          columns={[
+            { key: 'actorId', label: 'User', grow: true, minWidth: 220, render: (r) => <ActorCell id={r.actorId} person={people.data?.get(r.actorId)} /> },
+            { key: 'country', label: 'Country', render: (r) => countryName(metaText(r, 'country')) },
+            { key: 'page', label: 'Page', render: (r) => metaText(r, 'page') ?? '-' },
+            { key: 'lastBeatAt', label: 'Last beat', sortable: true, render: (r) => <TimeCell at={r.lastBeatAt} /> },
+          ]}
+        />
+      )}
     </>
   );
 }

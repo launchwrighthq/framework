@@ -34,9 +34,11 @@ function mount(hold = false) {
   );
 }
 
-/** Opens the details dialog of the bot from its row. */
+/** Opens the details dialog of the bot from the menu of its row. */
 async function openDetails(): Promise<HTMLElement> {
-  fireEvent.click(await screen.findByRole('button', { name: 'Details' }));
+  const row = (await screen.findByText(BOT.name)).closest('tr') as HTMLElement;
+  fireEvent.click(within(row).getByRole('button', { name: 'Row actions' }));
+  fireEvent.click(within(row).getByRole('menuitem', { name: 'Details' }));
   return screen.findByRole('dialog', { name: `Bot ${BOT.name}` });
 }
 

@@ -45,7 +45,9 @@ describe('User page', () => {
     expect(await screen.findByText('ann@example.com')).toBeTruthy();
     expect(await tabNames()).toEqual(['Devices']);
     const row = (await screen.findByText(DEVICE.name)).closest('tr');
-    expect([...(row?.querySelectorAll('td') ?? [])].map((c) => c.textContent)).toEqual([DEVICE.name, DEVICE.surface, String(DEVICE.sessionCount), DEVICE.lastSeenAt]);
+    const cells = [...(row?.querySelectorAll('td') ?? [])];
+    expect(cells.slice(0, 3).map((c) => c.textContent)).toEqual([DEVICE.name, DEVICE.surface, String(DEVICE.sessionCount)]);
+    expect(cells[3]?.querySelector('time')?.getAttribute('datetime')).toBe(DEVICE.lastSeenAt);
   });
 
   it('adds the tab of an installed module in tab order and opens it', async () => {
@@ -83,6 +85,8 @@ describe('User page', () => {
   it('opens the tab that the query names', async () => {
     mount(['users.read', 'auth.revoke'], MODULES, `/users/${USER}?tab=sessions`);
     const row = (await screen.findByText(SESSION.ip)).closest('tr');
-    expect([...(row?.querySelectorAll('td') ?? [])].map((c) => c.textContent)).toEqual([SESSION.device, SESSION.ip, SESSION.country, SESSION.method, SESSION.lastSeenAt]);
+    const cells = [...(row?.querySelectorAll('td') ?? [])];
+    expect(cells.slice(0, 4).map((c) => c.textContent)).toEqual([SESSION.device, SESSION.ip, SESSION.country, SESSION.method]);
+    expect(cells[4]?.querySelector('time')?.getAttribute('datetime')).toBe(SESSION.lastSeenAt);
   });
 });

@@ -1,26 +1,31 @@
 import type { NewTenantInput, TenantView } from '../../services/wire.mts';
-import { Badge, Button, Dialog, Input } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import { z } from 'zod';
 import { useConsole } from '../../react/services/context.tsx';
 import { refreshAll, useWrite } from '../../react/services/data.mts';
 import { EndpointGrid } from '../../react/services/endpoint-grid.tsx';
-import { Form, useZodForm } from '../../react/services/form.tsx';
+import { FormDialog } from '../../react/services/form-dialog.tsx';
+import { useZodForm } from '../../react/services/form.tsx';
+import { StatePill, TimeCell } from '../../react/services/grid-cells.tsx';
 import { consolePage } from '../../react/services/page.mts';
+import { PageHeader } from '../../react/services/page-header.tsx';
+import { ZodFields } from '../shared/zod-fields.tsx';
 
 export const meta = consolePage({
   path: '/tenants',
   permission: 'tenancy.read',
   scope: 'platform',
-  nav: { group: 'access', label: 'console.nav.tenants', icon: 'list', order: 40 },
+  nav: { group: 'setup', parent: 'tenants', label: 'console.nav.tenants', icon: 'building-2', order: 10 },
 });
 
+const SLUG_MAX = 63;
+const NAME_MAX = 200;
 const createSchema = z.object({
   slug: z
     .string()
     .trim()
     .regex(/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/, 'Use lower case letters, digits and "-", 1 to 63 characters'),
-  name: z.string().trim().min(1, 'Give a name').max(200),
+  name: z.string().trim().min(1, 'Give a name').max(NAME_MAX),
 });
 const EMPTY: NewTenantInput = { slug: '', name: '' };
 
@@ -36,12 +41,15 @@ function CreateDialog({ open, onClose }: { open: boolean; onClose: () => void })
     refusals: { 'tenancy.tenant.exists': 'A tenant with this slug exists.', 'tenancy.tenant.slug': 'This is not a tenant slug.' },
   });
   return (
-    <Dialog open={open} onClose={onClose} title="Create a tenant">
-      <Form form={form} busy={write.busy} submitLabel="Create tenant" onSubmit={(v) => write.run(v)}>
-        <Input label="Slug" value={form.values.slug} error={form.errors.slug} onChange={(e) => form.set('slug', e.target.value)} />
-        <Input label="Name" value={form.values.name} error={form.errors.name} onChange={(e) => form.set('name', e.target.value)} />
-      </Form>
-    </Dialog>
+    <FormDialog open={open} onClose={onClose} title="New tenant" form={form} busy={write.busy} submitLabel="Create tenant" onSubmit={(v) => write.run(v)}>
+      <ZodFields
+        form={form}
+        fields={[
+          { key: 'name', label: 'Name', kind: 'text', max: NAME_MAX },
+          { key: 'slug', label: 'Slug', kind: 'text', max: SLUG_MAX, info: 'The slug names the tenant in addresses and in the API. It cannot change.' },
+        ]}
+      />
+    </FormDialog>
   );
 }
 
@@ -52,19 +60,19 @@ export default function Tenants(): ReactNode {
   const write = can('tenancy.write');
   return (
     <>
+      <PageHeader primary={{ label: 'New tenant', onClick: () => setOpen(true), disabled: !write }} />
       <EndpointGrid<TenantView>
         id="tenants"
         label="Tenants"
         module="tenancy"
         path="/tenants"
         rowKey={(r) => r.id}
-        filters={[{ key: 'q', label: 'Slug or name', type: 'text' }]}
-        toolbar={write ? <Button onClick={() => setOpen(true)}>Create a tenant</Button> : null}
+        search="tenants"
         columns={[
-          { key: 'slug', label: 'Slug' },
-          { key: 'name', label: 'Name' },
-          { key: 'status', label: 'Status', render: (r) => <Badge tone={r.status === 'active' ? 'success' : 'error'}>{r.status}</Badge> },
-          { key: 'createdAt', label: 'Created', kind: 'datetime' },
+          { key: 'name', label: 'Name', grow: true },
+          { key: 'slug', label: 'Slug', render: (r) => <code>{r.slug}</code> },
+          { key: 'status', label: 'Status', render: (r) => <StatePill tone={r.status === 'active' ? 'success' : 'error'}>{r.status}</StatePill> },
+          { key: 'createdAt', label: 'Created', render: (r) => <TimeCell at={r.createdAt} /> },
         ]}
       />
       {write ? <CreateDialog open={open} onClose={() => setOpen(false)} /> : null}

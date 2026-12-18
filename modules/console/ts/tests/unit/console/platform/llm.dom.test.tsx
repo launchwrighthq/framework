@@ -43,14 +43,16 @@ describe('LLM prices page', () => {
   it('asks for a reason, then posts the rates with the reason', async () => {
     const api = mountPrices(['console.enter', 'llm.prices.read', 'llm.prices.write']);
     await screen.findByText('m1');
-    fireEvent.change(screen.getByLabelText('Driver of the rate'), { target: { value: 'anthropic' } });
-    fireEvent.change(screen.getByLabelText('Model of the rate (* for every model of the driver)'), { target: { value: 'm1' } });
-    fireEvent.change(screen.getByLabelText('Input, USD per million tokens'), { target: { value: '4' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add rate' }));
-    expect(await screen.findByText('Give the reason for the change')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'New rate' }));
+    const sheet = await screen.findByRole('dialog', { name: 'New rate' });
+    fireEvent.change(within(sheet).getByLabelText('Driver'), { target: { value: 'anthropic' } });
+    fireEvent.change(within(sheet).getByLabelText('Model'), { target: { value: 'm1' } });
+    fireEvent.change(within(sheet).getByLabelText('Input, USD per million tokens'), { target: { value: '4' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Add rate' }));
+    expect(await within(sheet).findByText('Give the reason for the change')).toBeTruthy();
     expect(api.calls.some((c) => c.method === 'POST')).toBe(false);
-    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'price cut' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add rate' }));
+    fireEvent.change(within(sheet).getByLabelText('Reason'), { target: { value: 'price cut' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Add rate' }));
     await waitFor(() => expect(api.calls.some((c) => c.method === 'POST')).toBe(true));
     const post = api.calls.find((c) => c.method === 'POST');
     expect(post?.body).toEqual({
@@ -70,7 +72,7 @@ describe('LLM prices page', () => {
   it('shows no form to a reader', async () => {
     mountPrices(['console.enter', 'llm.prices.read']);
     await screen.findByText('m1');
-    expect(screen.queryByRole('button', { name: 'Add rate' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'New rate' })).toBeNull();
   });
 });
 

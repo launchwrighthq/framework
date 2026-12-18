@@ -1,15 +1,16 @@
-import { Badge, BlockSkeleton, Button, Dialog } from '@launchwrighthq/ui/react';
+import { BlockSkeleton, Dialog } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
-import { useConfirm } from '../../react/services/confirm.tsx';
 import { useConsole } from '../../react/services/context.tsx';
 import { refreshAll, usePoll, useWrite } from '../../react/services/data.mts';
 import { EndpointGrid } from '../../react/services/endpoint-grid.tsx';
+import { CellLines, StatePill } from '../../react/services/grid-cells.tsx';
+import type { RowAction } from '../../react/services/grid-row-actions.tsx';
 import { consolePage } from '../../react/services/page.mts';
 
 export const meta = consolePage({
   path: '/bots',
   permission: 'telegram.bots.read',
-  nav: { group: 'integrations', label: 'console.nav.bots', icon: 'bot', order: 30 },
+  nav: { group: 'platform', parent: 'integrations', label: 'console.nav.bots', icon: 'bot', order: 30 },
 });
 
 // Local copies of `BotView` and `BotDetailView` of `@launchwrighthq/telegram/console`: the console
@@ -47,14 +48,14 @@ function BotDetails({ id }: { id: number }): ReactNode {
       {bot.remoteError ? <p className="lw-console-form-error">{bot.remoteError}</p> : null}
       {bot.webhook ? (
         <p>
-          Webhook <Badge tone={bot.webhook.ok ? 'success' : 'error'}>{bot.webhook.ok ? 'ok' : 'wrong'}</Badge> {bot.webhook.url || 'none'}, {bot.webhook.pendingUpdateCount} pending
+          Webhook <StatePill tone={bot.webhook.ok ? 'success' : 'error'}>{bot.webhook.ok ? 'ok' : 'wrong'}</StatePill> {bot.webhook.url || 'none'}, {bot.webhook.pendingUpdateCount} pending
           {bot.webhook.lastErrorMessage ? `, last error: ${bot.webhook.lastErrorMessage}` : ''}
         </p>
       ) : null}
-      <ul>
+      <ul className="lw-console-checklist">
         {bot.checklist.map((c) => (
           <li key={c.key}>
-            <Badge tone={STATUS_TONE[c.status]}>{c.status}</Badge> {c.label}: {c.want ? 'on' : 'off'} (BotFather: {c.path})
+            <StatePill tone={STATUS_TONE[c.status]}>{c.status}</StatePill> {c.label}: {c.want ? 'on' : 'off'} (BotFather: {c.path})
           </li>
         ))}
       </ul>
@@ -66,12 +67,52 @@ function BotDetails({ id }: { id: number }): ReactNode {
 /** The Telegram bots of the tenant: state, checklist, menu sync, webhook and turn off. */
 export default function Bots(): ReactNode {
   const { client, can } = useConsole();
-  const confirm = useConfirm();
   const [open, setOpen] = useState<BotRow | null>(null);
   const sync = useWrite((id: number) => client.post(`/bots/${id}/menu-sync`, {}));
   const webhook = useWrite((id: number) => client.post(`/bots/${id}/webhook`, {}));
   const disable = useWrite((id: number) => client.post(`/bots/${id}/disable`, {}), { onDone: refreshAll });
   const write = can('telegram.bots.write');
+  const actions = (r: BotRow): RowAction[] => {
+    const live = write && r.state === 'active';
+    return [
+      { id: 'details', label: 'Details', run: () => setOpen(r) },
+      ...(live
+        ? [
+            {
+              id: 'sync',
+              label: 'Sync menu',
+              run: async () => {
+                await sync.run(r.id);
+              },
+            },
+          ]
+        : []),
+      ...(live && r.transport === 'webhook'
+        ? [
+            {
+              id: 'webhook',
+              label: 'Set webhook',
+              run: async () => {
+                await webhook.run(r.id);
+              },
+            },
+          ]
+        : []),
+      ...(live && r.source === 'db'
+        ? [
+            {
+              id: 'disable',
+              label: 'Turn off',
+              danger: true,
+              confirm: { title: `Turn off ${r.name}?`, body: 'Its webhook stops answering.', danger: true },
+              run: async () => {
+                await disable.run(r.id);
+              },
+            },
+          ]
+        : []),
+    ];
+  };
   return (
     <>
       <EndpointGrid<BotRow>
@@ -80,46 +121,14 @@ export default function Bots(): ReactNode {
         module="telegram"
         path="/bots"
         rowKey={(r) => String(r.id)}
+        onRowClick={setOpen}
+        rowActions={actions}
         columns={[
-          { key: 'name', label: 'Name' },
-          { key: 'username', label: 'Bot', render: (r) => (r.username ? `@${r.username}` : '') },
+          { key: 'name', label: 'Bot', grow: true, render: (r) => <CellLines lines={[r.name, r.username ? `@${r.username}` : null]} /> },
+          { key: 'kind', label: 'Kind', render: (r) => <code>{r.kind}</code> },
           { key: 'transport', label: 'Transport' },
-          { key: 'source', label: 'Source' },
-          { key: 'state', label: 'State', render: (r) => <Badge tone={r.state === 'active' ? 'success' : 'neutral'}>{r.state}</Badge> },
-          {
-            key: 'actions',
-            label: '',
-            render: (r) => (
-              <div className="lw-console-actions">
-                <Button size="sm" variant="ghost" onClick={() => setOpen(r)}>
-                  Details
-                </Button>
-                {write && r.state === 'active' ? (
-                  <>
-                    <Button variant="secondary" size="sm" loading={sync.busy} onClick={() => void sync.run(r.id)}>
-                      Sync menu
-                    </Button>
-                    {r.transport === 'webhook' ? (
-                      <Button variant="secondary" size="sm" loading={webhook.busy} onClick={() => void webhook.run(r.id)}>
-                        Set webhook
-                      </Button>
-                    ) : null}
-                  </>
-                ) : null}
-                {write && r.state === 'active' && r.source === 'db' ? (
-                  <Button
-                    size="sm"
-                    variant="danger"
-                    onClick={async () => {
-                      if (await confirm({ title: `Turn off ${r.name}?`, body: 'Its webhook stops answering.', danger: true })) await disable.run(r.id);
-                    }}
-                  >
-                    Turn off
-                  </Button>
-                ) : null}
-              </div>
-            ),
-          },
+          { key: 'source', label: 'Source', render: (r) => (r.source === 'db' ? 'Console' : 'Config') },
+          { key: 'state', label: 'State', render: (r) => <StatePill tone={r.state === 'active' ? 'success' : 'neutral'}>{r.state}</StatePill> },
         ]}
       />
       <Dialog open={open !== null} onClose={() => setOpen(null)} title={open ? `Bot ${open.name}` : ''}>

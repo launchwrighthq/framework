@@ -1,31 +1,61 @@
 import type { QueueActionView, QueueJobRowView, QueueJobView } from '../../services/queue-wire.mts';
-import { Badge, type BadgeTone, Button, Card, CodePanel, Input } from '@launchwrighthq/ui/react';
+import { Button, Card, CodePanel, Input } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import { actionApplies, JOB_STATES, type JobAction, type QueueJobState } from '../../services/queue-rules.mts';
+import { StatStrip } from '../../react/services/charts.tsx';
 import { useConfirm } from '../../react/services/confirm.tsx';
 import { useConsole } from '../../react/services/context.tsx';
 import { usePoll, useWrite } from '../../react/services/data.mts';
 import { EndpointGrid } from '../../react/services/endpoint-grid.tsx';
+import { type PillTone, StatePill, TimeCell } from '../../react/services/grid-cells.tsx';
 import { consolePage } from '../../react/services/page.mts';
+import { ActionButton, PageHeader } from '../../react/services/page-header.tsx';
 import { useSearchParams } from '../../react/services/router.tsx';
+import { useListTotals } from './list-totals.mts';
 import { EffectCard, EscalatedEffects, json } from './queue-effects.tsx';
 
 export const meta = consolePage({
   path: '/queue',
   permission: 'console.queue.read',
-  nav: { group: 'operations', label: 'Queue', icon: 'activity', order: 20 },
+  nav: { group: 'platform', parent: 'operations', label: 'console.nav.queue', icon: 'list-checks', order: 10 },
 });
 
-const JOB_TONE: Record<QueueJobState, BadgeTone> = {
-  queued: 'info',
-  running: 'primary',
+export const JOB_TONE: Record<QueueJobState, PillTone> = {
+  queued: 'warning',
+  running: 'info',
   succeeded: 'success',
-  failed: 'warning',
+  failed: 'error',
   dead: 'error',
   cancelled: 'neutral',
-  waiting: 'secondary',
-  paused: 'tertiary',
+  waiting: 'warning',
+  paused: 'neutral',
 };
+
+/** The states of the stat strip over the jobs, with their card labels. */
+const FIGURES: ReadonlyArray<{ state: QueueJobState; label: string }> = [
+  { state: 'queued', label: 'Queued' },
+  { state: 'running', label: 'Running' },
+  { state: 'waiting', label: 'Waiting' },
+  { state: 'failed', label: 'Failed' },
+  { state: 'dead', label: 'Dead' },
+  { state: 'succeeded', label: 'Done' },
+];
+
+function QueueFigures(): ReactNode {
+  const totals = useListTotals(
+    '/queue/jobs',
+    'state',
+    FIGURES.map((f) => f.state),
+    15_000,
+  );
+  return (
+    <StatStrip
+      label="Jobs by state"
+      loading={totals.data === undefined && totals.error === null}
+      cells={FIGURES.map((f) => ({ key: f.state, label: f.label, value: new Intl.NumberFormat('en-US').format(totals.data?.[f.state] ?? 0) }))}
+    />
+  );
+}
 
 /** The order of the buttons. `cancel` on a running job asks the worker to stop. `release` frees a job that a lease loss held. */
 const ACTIONS: readonly { action: JobAction; label: string; danger: boolean }[] = [
@@ -70,9 +100,14 @@ function JobDetail({ id, onClose }: { id: string; onClose: () => void }): ReactN
   const job = poll.data;
   return (
     <>
-      <Button variant="ghost" onClick={onClose}>
-        Back to the jobs
-      </Button>
+      <PageHeader
+        {...(job ? { title: job.kind, description: `Job ${job.id}` } : {})}
+        actions={
+          <ActionButton icon="chevron-left" variant="secondary" onClick={onClose}>
+            Back to the jobs
+          </ActionButton>
+        }
+      />
       {poll.error ? (
         <p className="lw-console-form-error" role="alert">
           {poll.error.message}
@@ -80,9 +115,9 @@ function JobDetail({ id, onClose }: { id: string; onClose: () => void }): ReactN
       ) : null}
       {job ? (
         <>
-          <Card title={job.kind} description={`Job ${job.id}`}>
+          <Card title="Job">
             <p>
-              <Badge tone={JOB_TONE[job.state]}>{job.state}</Badge> Attempt {job.attempts} of {job.maxAttempts}, lease lost {job.leaseLosses} times
+              <StatePill tone={JOB_TONE[job.state]}>{job.state}</StatePill> Attempt {job.attempts} of {job.maxAttempts}, lease lost {job.leaseLosses} times
               {job.pausedFrom ? `, paused from ${job.pausedFrom}` : ''}
               {job.state === 'waiting' && job.leaseOwner ? `, waits on ${job.leaseOwner}` : ''}
               {job.cancelRequestedAt ? `, stop asked at ${job.cancelRequestedAt}` : ''}
@@ -119,6 +154,7 @@ export default function Queue(): ReactNode {
   if (open !== null) return <JobDetail id={open} onClose={() => select(null)} />;
   return (
     <>
+      <QueueFigures />
       <EscalatedEffects open={select} />
       <EndpointGrid<QueueJobRowView>
         id="queue-jobs"
@@ -133,12 +169,12 @@ export default function Queue(): ReactNode {
           { key: 'kind', label: 'Kind', type: 'select', options: [{ value: '', label: 'Any kind' }, ...(kinds.data ?? []).map((k) => ({ value: k, label: k }))] },
         ]}
         columns={[
-          { key: 'kind', label: 'Kind' },
-          { key: 'state', label: 'State', render: (r) => <Badge tone={JOB_TONE[r.state]}>{r.state}</Badge> },
+          { key: 'kind', label: 'Job' },
+          { key: 'state', label: 'State', render: (r) => <StatePill tone={JOB_TONE[r.state]}>{r.state}</StatePill> },
           { key: 'attempts', label: 'Attempts', render: (r) => `${r.attempts} of ${r.maxAttempts}` },
-          { key: 'runAt', label: 'Run at', kind: 'datetime' },
-          { key: 'createdAt', label: 'Created', kind: 'datetime' },
-          { key: 'lastError', label: 'Last error' },
+          { key: 'runAt', label: 'Run at', render: (r) => <TimeCell at={r.runAt} /> },
+          { key: 'createdAt', label: 'Age', render: (r) => <TimeCell at={r.createdAt} /> },
+          { key: 'lastError', label: 'Last error', grow: true },
         ]}
       />
     </>

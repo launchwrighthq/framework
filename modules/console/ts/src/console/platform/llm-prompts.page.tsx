@@ -1,10 +1,11 @@
-import { Badge, Button, Card, Input } from '@launchwrighthq/ui/react';
+import { Button, Card, Input, Sheet, Textarea } from '@launchwrighthq/ui/react';
 import type { ReactNode } from 'react';
 import { z } from 'zod';
 import { useConsole } from '../../react/services/context.tsx';
 import { DataGrid } from '../../react/services/data-grid.tsx';
 import { usePoll, useWrite } from '../../react/services/data.mts';
 import { Form, useZodForm } from '../../react/services/form.tsx';
+import { StatePill, TimeCell } from '../../react/services/grid-cells.tsx';
 import { consolePage } from '../../react/services/page.mts';
 import { useSearchParams } from '../../react/services/router.tsx';
 
@@ -12,7 +13,7 @@ export const meta = consolePage({
   path: '/llm/prompts',
   permission: 'llm.prompts.read',
   scope: 'platform',
-  nav: { group: 'operations', label: 'console.nav.llmPrompts', icon: 'list', order: 32 },
+  nav: { group: 'platform', parent: 'llm', label: 'console.nav.llmPrompts', icon: 'file-text', order: 30 },
 });
 
 // Local copies of the wire types `PromptFolderView` and `PromptVersionsView` of `@launchwrighthq/llm/console`.
@@ -73,11 +74,7 @@ function NewVersion({ path, body, enabled, onSaved }: { path: string; body: stri
   return (
     <Card title="New version">
       <Form form={form} busy={save.busy} submitLabel="Save version" onSubmit={(d) => save.run(d)}>
-        <label className="lw-console-textarea">
-          Text
-          <textarea rows={14} value={form.values.body} onChange={(e) => form.set('body', e.target.value)} aria-invalid={form.errors.body ? 'true' : undefined} />
-          {form.errors.body ? <span className="lw-console-form-error">{form.errors.body}</span> : null}
-        </label>
+        <Textarea label="Text" rows={14} spellCheck={false} value={form.values.body} error={form.errors.body} onChange={(e) => form.set('body', e.target.value)} />
         <Input label="Reason" value={form.values.reason} error={form.errors.reason} onChange={(e) => form.set('reason', e.target.value)} />
       </Form>
     </Card>
@@ -90,8 +87,7 @@ function Versions({ path, overrides, onSaved }: { path: string; overrides: boole
   const versions = poll.data?.versions ?? [];
   const current = versions.find((v) => v.current);
   return (
-    <section aria-label={`Versions of ${path}`} className="lw-console-page">
-      <h2>{path}</h2>
+    <section aria-label={`Versions of ${path}`} className="lw-console-stack">
       <DataGrid<PromptVersion>
         id="llm-prompt-versions"
         label="Versions"
@@ -102,14 +98,14 @@ function Versions({ path, overrides, onSaved }: { path: string; overrides: boole
         rowKey={(v) => String(v.version)}
         columns={[
           { key: 'version', label: 'Version', kind: 'number', render: (v) => (v.version === 0 ? '0 (file)' : v.version) },
-          { key: 'createdAt', label: 'Saved', render: (v) => v.createdAt ?? '' },
+          { key: 'createdAt', label: 'Saved', render: (v) => (v.createdAt ? <TimeCell at={v.createdAt} /> : 'From the file') },
           { key: 'hashes', label: 'Hash of each call that reads it', grow: true, render: (v) => hashList(v.hashes) },
           {
             key: 'current',
             label: 'State',
             render: (v) => (
               <>
-                {v.current ? <Badge tone="primary">in force</Badge> : null} {v.faults.length > 0 ? <Badge tone="error">{v.faults.join('; ')}</Badge> : null}
+                {v.current ? <StatePill tone="success">in force</StatePill> : null} {v.faults.length > 0 ? <StatePill tone="error">{v.faults.join('; ')}</StatePill> : null}
               </>
             ),
           },
@@ -142,6 +138,11 @@ export default function LlmPrompts(): ReactNode {
     next.set('path', path);
     setParams(next);
   };
+  const close = (): void => {
+    const next = new URLSearchParams(params);
+    next.delete('path');
+    setParams(next);
+  };
   return (
     <>
       <DataGrid<PromptFile>
@@ -154,7 +155,7 @@ export default function LlmPrompts(): ReactNode {
         rowKey={(f) => f.path}
         emptyText="The prompt folder holds no file."
         columns={[
-          { key: 'path', label: 'File', grow: true },
+          { key: 'path', label: 'File', grow: true, render: (f) => <code>{f.path}</code> },
           { key: 'kind', label: 'Kind' },
           { key: 'version', label: 'Version', kind: 'number', render: (f) => (f.version === 0 ? 'file' : f.version) },
           { key: 'hash', label: 'Hash', kind: 'id', render: (f) => f.hash ?? '' },
@@ -163,7 +164,7 @@ export default function LlmPrompts(): ReactNode {
             label: 'Read by',
             render: (f) => (
               <>
-                {f.usedBy.join(', ')} {f.faults.length > 0 ? <Badge tone="error">{f.faults.join('; ')}</Badge> : null}
+                {f.usedBy.join(', ')} {f.faults.length > 0 ? <StatePill tone="error">{f.faults.join('; ')}</StatePill> : null}
               </>
             ),
           },
@@ -179,7 +180,9 @@ export default function LlmPrompts(): ReactNode {
           },
         ]}
       />
-      {open !== null ? <Versions path={open} overrides={poll.data?.overrides ?? false} onSaved={poll.refresh} /> : null}
+      <Sheet open={open !== null} onClose={close} title={open ?? ''} description="The versions of the file, the hash of each call that reads it, and a new version." closeLabel="Close" className="lw-console-form-sheet">
+        {open !== null ? <Versions path={open} overrides={poll.data?.overrides ?? false} onSaved={poll.refresh} /> : null}
+      </Sheet>
     </>
   );
 }

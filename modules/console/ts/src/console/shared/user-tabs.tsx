@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { useConsole } from '../../react/services/context.tsx';
 import { usePoll } from '../../react/services/data.mts';
 import { DataGrid } from '../../react/services/data-grid.tsx';
+import { TimeCell } from '../../react/services/grid-cells.tsx';
 import { defineUserTab, type UserTabDef } from '../../react/services/user-tabs.tsx';
 
 /** `DeviceView` of `@launchwrighthq/auth/console`. A local copy: the console package does not depend on `auth`. */
@@ -49,7 +50,7 @@ function Devices({ userId }: { userId: string }): ReactNode {
         { key: 'name', label: 'Device', grow: true, render: (d) => d.name ?? ([d.browser, d.os].filter(Boolean).join(' on ') || '-') },
         { key: 'surface', label: 'Surface' },
         { key: 'sessionCount', label: 'Sessions', kind: 'number' },
-        { key: 'lastSeenAt', label: 'Last seen' },
+        { key: 'lastSeenAt', label: 'Last seen', render: (r) => <TimeCell at={r.lastSeenAt} /> },
       ]}
     />
   );
@@ -73,7 +74,7 @@ function Sessions({ userId }: { userId: string }): ReactNode {
         { key: 'ip', label: 'Address', render: (r) => r.ip ?? '-' },
         { key: 'country', label: 'Country', render: (r) => r.country ?? '-' },
         { key: 'method', label: 'Method' },
-        { key: 'lastSeenAt', label: 'Last seen' },
+        { key: 'lastSeenAt', label: 'Last seen', render: (r) => <TimeCell at={r.lastSeenAt} /> },
       ]}
     />
   );

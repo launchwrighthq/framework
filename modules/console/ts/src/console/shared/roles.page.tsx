@@ -1,18 +1,24 @@
-import { Badge, Button, Card, Checkbox, Input, Select } from '@launchwrighthq/ui/react';
+import { Button, Input, Sheet } from '@launchwrighthq/ui/react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { z } from 'zod';
-import type { RoleList, RoleView } from '../../services/wire.mts';
+import type { AdminView, RoleList, RoleView } from '../../services/wire.mts';
 import { useConfirm } from '../../react/services/confirm.tsx';
 import { useConsole } from '../../react/services/context.tsx';
 import { usePoll, useWrite } from '../../react/services/data.mts';
-import { Form, useZodForm } from '../../react/services/form.tsx';
+import { DataGrid } from '../../react/services/data-grid.tsx';
+import { FormDialog } from '../../react/services/form-dialog.tsx';
+import { ChipMultiPicker, ChipPicker, FormField } from '../../react/services/form-layout.tsx';
+import { useZodForm } from '../../react/services/form.tsx';
+import { CellLines, StatePill } from '../../react/services/grid-cells.tsx';
+import type { RowAction } from '../../react/services/grid-row-actions.tsx';
 import { useUnsavedChanges } from '../../react/services/leave-guard.tsx';
 import { consolePage } from '../../react/services/page.mts';
+import { PageHeader } from '../../react/services/page-header.tsx';
 
 export const meta = consolePage({
   path: '/roles',
   permission: 'roles.read',
-  nav: { group: 'access', label: 'console.nav.roles', icon: 'key', order: 20 },
+  nav: { group: 'setup', parent: 'admins', label: 'console.nav.roles', icon: 'key', order: 20 },
 });
 
 /** Leaves grouped by area: `roles.read` is in `roles`, `telegram.bots.read` in `telegram.bots`. */
@@ -25,8 +31,17 @@ export function byArea(leaves: readonly string[]): Array<[string, string[]]> {
   return [...out.entries()].sort(([a], [b]) => (a < b ? -1 : 1));
 }
 
-function Grid({ role, catalogue, onSaved }: { role: RoleView; catalogue: string[]; onSaved: () => void }): ReactNode {
+/** The operators per role id, from one page of the admins list. */
+export function operatorsPerRole(admins: readonly AdminView[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const admin of admins) for (const role of new Set(admin.roles.map((r) => r.id))) out.set(role, (out.get(role) ?? 0) + 1);
+  return out;
+}
+
+/** The leaf editor of one role in a sheet: one chip group per area, then delete, undo and save. */
+function LeafEditor({ role, catalogue, onClose, onSaved }: { role: RoleView; catalogue: string[]; onClose: () => void; onSaved: () => void }): ReactNode {
   const { client, can } = useConsole();
+  const confirm = useConfirm();
   const [held, setHeld] = useState(() => new Set(role.permissions));
   useEffect(() => setHeld(new Set(role.permissions)), [role]);
   const added = [...held].filter((p) => !role.permissions.includes(p));
@@ -41,9 +56,11 @@ function Grid({ role, catalogue, onSaved }: { role: RoleView; catalogue: string[
     },
     { onDone: onSaved, refusals: { 'rbac.grant.not-held': 'You can only grant leaves that you hold.', 'rbac.revoke.not-held': 'You can only revoke leaves that you hold.' } },
   );
-  const confirm = useConfirm();
   const remove = useWrite((force: boolean) => client.post(`/roles/${role.id}/delete`, { force }), {
-    onDone: onSaved,
+    onDone: () => {
+      onClose();
+      onSaved();
+    },
     refusals: {
       'rbac.role.assigned': 'Users still hold this role. Take it back first, or delete with force.',
       'rbac.delete.not-held': 'You can only delete a role whose leaves you hold.',
@@ -53,32 +70,34 @@ function Grid({ role, catalogue, onSaved }: { role: RoleView; catalogue: string[
     if (await confirm({ title: `Delete role ${role.label}?`, body: 'Users that hold the role lose it.', danger: true })) await remove.run(true);
   };
   return (
-    <Card title={`${role.label} (${role.slug})`}>
-      {role.owner ? <p>The owner holds every leaf.</p> : null}
-      <div className="lw-console-leaf-grid">
+    <Sheet open onClose={onClose} title={role.label} description={role.owner ? 'The owner holds every leaf.' : `${role.slug}, ${held.size} of ${catalogue.length} leaves`} closeLabel="Close" className="lw-console-form-sheet">
+      <div className="lw-console-leaf-areas">
         {byArea(catalogue).map(([area, leaves]) => (
-          <fieldset key={area} className="lw-console-leaves">
-            <legend>{area}</legend>
-            {leaves.map((leaf) => (
-              <Checkbox
-                key={leaf}
-                label={leaf.slice(area.length + 1)}
-                aria-label={leaf}
-                checked={role.owner || held.has(leaf)}
-                disabled={!editable}
-                onChange={(e) => {
-                  const next = new Set(held);
-                  if (e.target.checked) next.add(leaf);
-                  else next.delete(leaf);
-                  setHeld(next);
-                }}
+          <div key={area} className="lw-console-leaf-area">
+            <h3>{area}</h3>
+            {editable ? (
+              <ChipMultiPicker
+                label={area}
+                options={leaves.map((leaf) => ({ value: leaf, label: leaf.slice(area.length + 1) }))}
+                value={leaves.filter((leaf) => held.has(leaf))}
+                onChange={(on) => setHeld(new Set([...[...held].filter((leaf) => !leaves.includes(leaf)), ...on]))}
               />
-            ))}
-          </fieldset>
+            ) : (
+              <span className="lw-console-pills">
+                {leaves
+                  .filter((leaf) => role.owner || held.has(leaf))
+                  .map((leaf) => (
+                    <StatePill key={leaf} tone="neutral">
+                      {leaf.slice(area.length + 1)}
+                    </StatePill>
+                  ))}
+              </span>
+            )}
+          </div>
         ))}
       </div>
       {editable ? (
-        <div className="lw-console-actions">
+        <div className="lw-console-overlay-actions lw-console-actions">
           <Button variant="danger" loading={remove.busy} onClick={() => void askDelete()}>
             Delete role
           </Button>
@@ -86,11 +105,11 @@ function Grid({ role, catalogue, onSaved }: { role: RoleView; catalogue: string[
             Undo
           </Button>
           <Button disabled={!dirty} loading={save.busy} onClick={() => void save.run()}>
-            Save leaves
+            Save permissions
           </Button>
         </div>
       ) : null}
-    </Card>
+    </Sheet>
   );
 }
 
@@ -100,58 +119,78 @@ const createSchema = z.object({
   scope: z.enum(['tenant', 'global']),
 });
 type CreateRole = z.infer<typeof createSchema>;
+const EMPTY: CreateRole = { slug: '', label: '', scope: 'tenant' };
 
-function CreateRoleForm({ onDone }: { onDone: () => void }): ReactNode {
+function CreateRoleDialog({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: () => void }): ReactNode {
   const { client } = useConsole();
-  const empty: CreateRole = { slug: '', label: '', scope: 'tenant' };
-  const form = useZodForm<CreateRole>(createSchema, empty);
+  const form = useZodForm<CreateRole>(createSchema, EMPTY);
   const write = useWrite((v: CreateRole) => client.post<RoleView>('/roles', v), {
     onDone: () => {
-      form.reset(empty);
+      form.reset(EMPTY);
+      onClose();
       onDone();
     },
     refusals: { 'rbac.role.exists': 'A role with this slug exists.' },
   });
   return (
-    <Card title="New role">
-      <Form form={form} busy={write.busy} submitLabel="Create role" onSubmit={(v) => write.run(v)}>
-        <Input label="Slug" value={form.values.slug} error={form.errors.slug} onChange={(e) => form.set('slug', e.target.value)} />
-        <Input label="Label" value={form.values.label} error={form.errors.label} onChange={(e) => form.set('label', e.target.value)} />
-        <Select
-          label="Scope"
-          value={form.values.scope}
-          options={[
-            { value: 'tenant', label: 'This tenant' },
-            { value: 'global', label: 'Every tenant' },
-          ]}
-          onChange={(e) => form.set('scope', e.target.value as CreateRole['scope'])}
-        />
-      </Form>
-    </Card>
+    <FormDialog open={open} onClose={onClose} title="New role" description="Give it leaves after you create it." form={form} busy={write.busy} submitLabel="Create role" onSubmit={(v) => write.run(v)}>
+      <Input label="Label" value={form.values.label} error={form.errors.label} onChange={(e) => form.set('label', e.target.value)} />
+      <Input label="Slug" value={form.values.slug} error={form.errors.slug} onChange={(e) => form.set('slug', e.target.value)} />
+      <FormField label="Scope" info="A role of every tenant needs a global role of your own.">
+        {() => (
+          <ChipPicker
+            label="Scope"
+            options={[
+              { value: 'tenant', label: 'This tenant' },
+              { value: 'global', label: 'Every tenant' },
+            ]}
+            value={form.values.scope}
+            onChange={(scope) => form.set('scope', scope as CreateRole['scope'])}
+          />
+        )}
+      </FormField>
+    </FormDialog>
   );
 }
 
-/** Roles of the tenant and their leaves. The columns of the grid come from the permission registry. */
+/** The roles of the tenant with their leaf and operator counts. A row opens the leaf editor. */
 export default function Roles(): ReactNode {
   const { client, can } = useConsole();
   const poll = usePoll((signal) => client.get<RoleList>('/roles', undefined, signal), null);
+  const admins = usePoll((signal) => client.get<{ rows: AdminView[] }>('/admins', { page: 1, pageSize: 100 }, signal), null);
   const [chosen, setChosen] = useState<string | null>(null);
-  const rows = poll.data?.rows ?? [];
-  const role = useMemo(() => rows.find((r) => r.id === chosen) ?? rows[0], [rows, chosen]);
+  const [creating, setCreating] = useState(false);
+  const rows = poll.data?.rows;
+  const catalogue = poll.data?.catalogue ?? [];
+  const role = useMemo(() => rows?.find((r) => r.id === chosen), [rows, chosen]);
+  const holders = useMemo(() => operatorsPerRole(admins.data?.rows ?? []), [admins.data]);
+  const refresh = (): void => {
+    poll.refresh();
+    admins.refresh();
+  };
+  const actions = (r: RoleView): RowAction[] => [{ id: 'edit', label: can('roles.write') && !r.owner ? 'Edit permissions' : 'See permissions', run: () => setChosen(r.id) }];
   return (
     <>
-      <ul className="lw-console-role-list" aria-label="Roles">
-        {rows.map((r) => (
-          <li key={r.id}>
-            <Button variant={r.id === role?.id ? 'secondary' : 'ghost'} aria-pressed={r.id === role?.id} onClick={() => setChosen(r.id)}>
-              {r.label}
-            </Button>{' '}
-            <Badge>{r.tenantId === null ? 'global' : 'tenant'}</Badge> <Badge>{r.permissions.length}</Badge>
-          </li>
-        ))}
-      </ul>
-      {role ? <Grid role={role} catalogue={poll.data?.catalogue ?? []} onSaved={poll.refresh} /> : null}
-      {can('roles.write') ? <CreateRoleForm onDone={poll.refresh} /> : null}
+      <PageHeader primary={{ label: 'New role', onClick: () => setCreating(true), disabled: !can('roles.write') }} />
+      <DataGrid<RoleView>
+        id="roles"
+        label="Roles"
+        rows={rows}
+        error={poll.error}
+        onRetry={poll.refresh}
+        rowKey={(r) => r.id}
+        onRowClick={(r) => setChosen(r.id)}
+        rowActions={actions}
+        search="roles"
+        columns={[
+          { key: 'label', label: 'Role', grow: true, sortable: true, render: (r) => <CellLines lines={[r.label, r.slug]} /> },
+          { key: 'permissions', label: 'Permissions', render: (r) => (r.owner ? 'Every leaf' : `${r.permissions.length} of ${catalogue.length}`) },
+          { key: 'operators', label: 'Operators', kind: 'number', render: (r) => holders.get(r.id) ?? 0 },
+          { key: 'scope', label: 'Scope', render: (r) => <StatePill tone={r.tenantId === null ? 'primary' : 'neutral'}>{r.tenantId === null ? 'Every tenant' : 'This tenant'}</StatePill> },
+        ]}
+      />
+      {role ? <LeafEditor role={role} catalogue={catalogue} onClose={() => setChosen(null)} onSaved={refresh} /> : null}
+      {can('roles.write') ? <CreateRoleDialog open={creating} onClose={() => setCreating(false)} onDone={refresh} /> : null}
     </>
   );
 }

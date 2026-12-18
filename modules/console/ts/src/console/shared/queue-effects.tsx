@@ -1,48 +1,39 @@
 // The effects of the queue page: one effect with the operator decision on an `uncertain` one, and
 // the escalated effects across jobs.
 import type { EffectDecisionView, EscalatedEffectPageView, QueueEffectView } from '../../services/queue-wire.mts';
-import { Badge, type BadgeTone, Button, Card, CodePanel, Input, Textarea } from '@launchwrighthq/ui/react';
+import { Button, Card, CodePanel, Input } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import type { QueueEffectState } from '../../services/queue-rules.mts';
-import { errorText } from '../../react/services/client.mts';
 import { useConfirm } from '../../react/services/confirm.tsx';
 import { useConsole } from '../../react/services/context.tsx';
 import { usePoll, useWrite } from '../../react/services/data.mts';
+import { type PillTone, StatePill } from '../../react/services/grid-cells.tsx';
+import { checkJson, JsonEditor } from '../../react/services/json-editor.tsx';
 
-const EFFECT_TONE: Record<QueueEffectState, BadgeTone> = { reserved: 'neutral', submitted: 'info', confirmed: 'success', failed: 'error', uncertain: 'warning' };
+const EFFECT_TONE: Record<QueueEffectState, PillTone> = { reserved: 'neutral', submitted: 'info', confirmed: 'success', failed: 'error', uncertain: 'warning' };
 
 export const json = (value: unknown): string => JSON.stringify(value ?? null, null, 2);
-
-function parseResult(text: string): { value?: unknown; error?: string } {
-  if (text.trim() === '') return {};
-  try {
-    return { value: JSON.parse(text) as unknown };
-  } catch (err) {
-    return { error: `The result is not JSON: ${errorText(err)}` };
-  }
-}
 
 function EffectDecision({ effect, onDone }: { effect: QueueEffectView; onDone: () => void }): ReactNode {
   const { client } = useConsole();
   const confirm = useConfirm();
   const [reason, setReason] = useState('');
   const [result, setResult] = useState('');
-  const [bad, setBad] = useState<string | undefined>(undefined);
   const decide = useWrite((body: Record<string, unknown>) => client.post<EffectDecisionView>(`/queue/effects/${effect.id}/decide`, body), {
     onDone,
     refusals: { 'queue.effect.state': 'The effect was settled first. The page shows its state now.' },
   });
   const ask = async (decision: 'confirmed' | 'failed'): Promise<void> => {
-    const parsed = decision === 'confirmed' ? parseResult(result) : {};
-    setBad(parsed.error);
-    if (parsed.error !== undefined) return;
+    // The editor shows the parse error under the text, so a bad result only stops the confirm.
+    const parsed = decision === 'confirmed' && result.trim() !== '' ? checkJson(result) : null;
+    if (parsed !== null && !parsed.ok) return;
     const title = decision === 'confirmed' ? `Mark ${effect.name} as done at the provider?` : `Mark ${effect.name} as not done?`;
-    if (await confirm({ title, danger: decision === 'failed' })) await decide.run({ decision, reason, ...('value' in parsed ? { result: parsed.value } : {}) });
+    if (await confirm({ title, danger: decision === 'failed' })) await decide.run({ decision, reason, ...(parsed?.ok ? { result: parsed.value } : {}) });
   };
   return (
     <>
       <Input label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} error={decide.fields.reason?.[0]} />
-      <Textarea label="Result for a confirm (JSON, optional)" value={result} onChange={(e) => setResult(e.target.value)} error={bad} />
+      <JsonEditor label="Result for a confirm (JSON, optional)" value={result} onChange={setResult} rows={4} />
       <div className="lw-console-actions">
         <Button variant="danger" loading={decide.busy} onClick={() => void ask('failed')}>
           Mark not done
@@ -60,7 +51,7 @@ export function EffectCard({ effect, onDone, children }: { effect: QueueEffectVi
   return (
     <Card title={effect.name} description={`Key ${effect.key}, policy ${effect.policy}`}>
       <p>
-        <Badge tone={EFFECT_TONE[effect.state]}>{effect.state}</Badge> {effect.escalated ? <Badge tone="error">escalated</Badge> : null} Calls {effect.calls}, checks{' '}
+        <StatePill tone={EFFECT_TONE[effect.state]}>{effect.state}</StatePill> {effect.escalated ? <StatePill tone="error">escalated</StatePill> : null} Calls {effect.calls}, checks{' '}
         {effect.checks}
         {effect.settledAt ? `, settled at ${effect.settledAt}` : ''}
       </p>

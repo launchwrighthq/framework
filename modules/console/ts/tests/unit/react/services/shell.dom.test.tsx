@@ -57,19 +57,17 @@ describe('ConsoleApp shell', () => {
   it('shows the pages of the held leaves in the sidebar and opens one', async () => {
     const { nav } = await mount(FULL, '/roles');
     const links = linkNames(nav);
-    expect(links).toEqual(expect.arrayContaining(['Dashboard', 'Admins', 'Roles and permissions', 'Audit log', 'Settings', 'Online users']));
-    expect(links).not.toContain('API keys');
-    expect(links).not.toContain('Approvals');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Roles and permissions' })).toBeTruthy();
-    expect(await screen.findByRole('button', { name: 'Editor' })).toBeTruthy();
-    expect(within(nav).getByRole('link', { name: 'Roles and permissions' }).getAttribute('aria-current')).toBe('page');
+    expect(links).toEqual(expect.arrayContaining(['Dashboard', 'Realtime', 'Operations', 'Admins', 'Settings']));
+    expect(links).not.toContain('Integrations');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Admins' })).toBeTruthy();
+    expect(await screen.findByText('Editor')).toBeTruthy();
+    expect(within(nav).getByRole('link', { name: 'Admins' }).getAttribute('aria-current')).toBe('page');
   });
 
   it('leaves a page out of the sidebar and the route table without its leaf', async () => {
     const { nav, api } = await mount(NO_ROLES, '/roles');
-    expect(linkNames(nav)).not.toContain('Roles and permissions');
     expect(linkNames(nav)).not.toContain('Admins');
-    expect(linkNames(nav)).toContain('Audit log');
+    expect(linkNames(nav)).toContain('Operations');
     expect(await screen.findByTestId('console-not-found')).toBeTruthy();
     expect(api.calls.some((c) => c.path === '/roles')).toBe(false);
   });
@@ -98,8 +96,8 @@ describe('ConsoleApp shell', () => {
 
   it('leaves platform pages out of the tenant console', async () => {
     const { nav } = await mount(FULL, '/settings', { tenant: true });
-    expect(linkNames(nav)).not.toContain('Settings');
-    expect(linkNames(nav)).toContain('Roles and permissions');
+    expect(within(nav).getByRole('link', { name: 'Settings' }).getAttribute('href')).toBe('/sessions');
+    expect(linkNames(nav)).toContain('Admins');
     expect(await screen.findByTestId('console-not-found')).toBeTruthy();
   });
 
@@ -113,7 +111,7 @@ describe('ConsoleApp shell', () => {
 
   it('navigates with the sidebar and shows the environment badge', async () => {
     const { nav, history } = await mount(FULL, '/');
-    fireEvent.click(within(nav).getByRole('link', { name: 'Audit log' }));
+    fireEvent.click(within(nav).getByRole('link', { name: 'Operations' }));
     await waitFor(() => expect(history.location().pathname).toBe('/audit'));
     expect(await screen.findByRole('table', { name: 'Audit log' })).toBeTruthy();
     expect(screen.getByText('production').getAttribute('data-environment')).toBe('production');
@@ -123,7 +121,7 @@ describe('ConsoleApp shell', () => {
   it('shows the sidebar group and the page title in the breadcrumb', async () => {
     await mount(FULL, '/roles');
     const crumbs = await screen.findByRole('navigation', { name: 'Breadcrumb' });
-    expect(crumbs.textContent).toBe('AccessRoles and permissions');
+    expect(crumbs.textContent).toBe('SetupAdminsRoles and permissions');
   });
 
   it('names the group, the lit section entry and the tab title in the breadcrumb', async () => {
@@ -136,7 +134,10 @@ describe('ConsoleApp shell', () => {
     const { nav } = await mount(NO_ROLES, '/settings/connections', { pages: [tab('/settings', 'General', true), tab('/settings/connections', 'Connections', false)] });
     const crumbs = await screen.findByRole('navigation', { name: 'Breadcrumb' });
     expect([...crumbs.querySelectorAll('span')].map((s) => s.textContent)).toEqual(['Access', 'Settings', 'Connections']);
-    expect(within(nav).getByRole('link', { name: 'Settings' }).getAttribute('aria-current')).toBe('page');
+    const lit = within(nav)
+      .getAllByRole('link', { name: 'Settings' })
+      .find((a) => a.getAttribute('aria-current') === 'page');
+    expect(lit?.getAttribute('href')).toBe('/settings');
   });
 
   it('opens the drawer with the menu button and closes it on navigation', async () => {
@@ -146,7 +147,7 @@ describe('ConsoleApp shell', () => {
     fireEvent.click(menu);
     expect(menu.getAttribute('aria-expanded')).toBe('true');
     expect(shell?.getAttribute('data-nav')).toBe('open');
-    fireEvent.click(within(nav).getByRole('link', { name: 'Audit log' }));
+    fireEvent.click(within(nav).getByRole('link', { name: 'Operations' }));
     await waitFor(() => expect(history.location().pathname).toBe('/audit'));
     await waitFor(() => expect(shell?.getAttribute('data-nav')).toBe('closed'));
   });

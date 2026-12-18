@@ -80,6 +80,15 @@ function mount(permissions: string[], path = '/queue', extra: Route[] = []) {
 const posts = (api: ReturnType<typeof fakeApi>) => api.calls.filter((c) => c.method === 'POST').map((c) => [c.path, c.body]);
 
 describe('Queue page', () => {
+  it('counts the jobs of each state over the grid', async () => {
+    const totals: Record<string, number> = { queued: 14, running: 3, waiting: 2, failed: 5, dead: 1, succeeded: 912 };
+    const counts: Route = (c) => (c.path === '/queue/jobs' && c.search.get('pageSize') === '1' ? { body: { rows: [], total: totals[c.search.get('state') ?? ''] ?? 0 } } : undefined);
+    mount([], '/queue', [counts]);
+    const strip = await screen.findByRole('group', { name: 'Jobs by state' });
+    await waitFor(() => expect(within(strip).getByText('912')).toBeTruthy());
+    expect(within(strip).getByText('14')).toBeTruthy();
+  });
+
   it('lists the jobs and asks again with the state filter', async () => {
     const { api } = mount([]);
     expect(await screen.findByText('report.send', { selector: 'td .lw-console-cut-text' })).toBeTruthy();
