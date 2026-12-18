@@ -18,9 +18,9 @@ function columns(rows: readonly string[][]): string[] {
   return rows.map((r) => r.map((cell, i) => cell.padEnd(widths[i]!)).join('  ').trimEnd());
 }
 
-export async function statsStatus(json: boolean, opts: StatsCommandOptions): Promise<number> {
+export async function statsStatus(format: 'table' | 'json', opts: StatsCommandOptions): Promise<number> {
   const status = await opts.app.get(STATS).status();
-  if (json) opts.out(JSON.stringify(status, null, 2));
+  if (format === 'json') opts.out(JSON.stringify(status, null, 2));
   else if (status.length === 0) opts.out('no stats source is registered');
   else for (const line of columns([HEADER, ...status.map(cells)])) opts.out(line);
   return 0;

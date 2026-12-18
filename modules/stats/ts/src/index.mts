@@ -14,7 +14,7 @@ export { type RunReport, type SourceStatus, StatsEngine, type StatsEngineDeps, t
 export type { DimWarning } from './services/engine-state.mts';
 export { statsFoldHook, type StatsDriverList, statsUserDataHook } from './services/hooks.mts';
 export { type Snapshot, type SnapshotSpec, SnapshotStore, STALE_CADENCES } from './services/snapshots.mts';
-export { SNAPSHOTS, STATS } from './tokens.mts';
+export { addStatSource, SNAPSHOTS, STAT_SOURCES, STATS } from './tokens.mts';
 export {
   ceilHour,
   DAY_MS,

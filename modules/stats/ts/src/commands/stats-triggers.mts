@@ -85,7 +85,7 @@ function owedBlocks(db: Db, rollups: readonly DeclaredRollup[], recorded: Readon
 }
 
 /** Exit 0 when nothing is owed or the migration is written; 1 with `--check` when a migration is owed. */
-export async function statsTriggers(check: boolean, opts: StatsCommandOptions): Promise<number> {
+export async function statsTriggers(mode: 'write' | 'check', opts: StatsCommandOptions): Promise<number> {
   const db = opts.app.get(DB);
   const engine: StatsEngine = opts.app.get(STATS);
   const rollups = engine.sources().filter((s): s is DeclaredRollup => s instanceof DeclaredRollup);
@@ -95,7 +95,7 @@ export async function statsTriggers(check: boolean, opts: StatsCommandOptions): 
     opts.out('no trigger change');
     return 0;
   }
-  if (check) {
+  if (mode === 'check') {
     opts.err(`stats.triggers.pending: ${blocks.map((b) => b.key).join(', ')}. Run lw stats triggers, then lw db migrate.`);
     return 1;
   }

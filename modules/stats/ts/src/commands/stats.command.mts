@@ -23,11 +23,11 @@ async function dispatch(args: string[], opts: StatsCommandOptions): Promise<numb
   };
   if (sub === 'triggers') {
     allow(['check'], 0);
-    return statsTriggers(parsed.switches.has('check'), opts);
+    return statsTriggers(parsed.switches.has('check') ? 'check' : 'write', opts);
   }
   if (sub === 'status') {
     allow(['json'], 0);
-    return statsStatus(parsed.switches.has('json'), opts);
+    return statsStatus(parsed.switches.has('json') ? 'json' : 'table', opts);
   }
   if (sub === 'run') {
     allow([], 1);
@@ -40,7 +40,8 @@ async function dispatch(args: string[], opts: StatsCommandOptions): Promise<numb
 export const statsCommand = {
   name: 'stats',
   summary: 'Write the trigger migration of the declared rollups, print the status of each source, run the sources once',
-  app: 'boot' as const,
+  app: 'register' as const,
+  dependents: true,
   run(args: string[], opts: StatsCommandOptions): Promise<number> {
     return runCommand(() => dispatch(args, opts), { err: opts.err, lines: USAGE, prefix: 'lw stats: ', format: (e) => `lw stats: ${e.code}: ${e.message}` });
   },

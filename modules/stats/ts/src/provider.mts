@@ -7,7 +7,7 @@ import { StatsEngine } from './services/engine.mts';
 import { statsFoldHook, statsUserDataHook } from './services/hooks.mts';
 import { queuePeer, type StatsQueuePeer } from './services/peers.mts';
 import { SnapshotStore } from './services/snapshots.mts';
-import { SNAPSHOTS, STATS } from './tokens.mts';
+import { SNAPSHOTS, STAT_SOURCES, STATS } from './tokens.mts';
 
 /** The schedules that this provider added per app, removed at the shutdown of that app. */
 const unschedules = new WeakMap<App, Array<() => void>>();
@@ -15,11 +15,12 @@ const unschedules = new WeakMap<App, Array<() => void>>();
 const section = (c: Container): StatsConfig => c.get(CONFIG).section<StatsConfig>('stats');
 
 /**
- * Binds `STATS`, `SNAPSHOTS` and `STATS_DRIVERS`. It needs the `db` provider. Boot builds the
- * default driver and every driver of `stats.drivers`, so a bad driver name fails boot with the key
- * named. When the app binds `ACCOUNT_FOLD_HOOKS` and `USER_DATA`, boot registers the fold and
- * erasure hooks of the person rows. With `queue`, boot schedules the jobs `stats.run` and
- * `stats.snapshots` on `stats.cron` and `stats.snapshotsCron`, each one unless its cron is null.
+ * Binds `STATS` (with each source of `STAT_SOURCES`), `SNAPSHOTS` and `STATS_DRIVERS`. It needs
+ * the `db` provider. Boot builds the default driver and every driver of `stats.drivers`, so a bad
+ * driver name fails boot with the key named. When the app binds `ACCOUNT_FOLD_HOOKS` and
+ * `USER_DATA`, boot registers the fold and erasure hooks of the person rows. With `queue`, boot
+ * schedules the jobs `stats.run` and `stats.snapshots` on `stats.cron` and `stats.snapshotsCron`,
+ * each one unless its cron is null.
  */
 export const statsProvider = provider({
   name: 'stats',
@@ -30,7 +31,9 @@ export const statsProvider = provider({
     app.singleton(STATS, (c) => {
       const cfg = section(c);
       const drivers = c.get(STATS_DRIVERS);
-      return new StatsEngine({ db: c.get(DB), clock: c.get(CLOCK), driver: (name) => drivers.driver(name), defaultDriver: cfg.driver, maxDimValues: cfg.maxDimValues });
+      const engine = new StatsEngine({ db: c.get(DB), clock: c.get(CLOCK), driver: (name) => drivers.driver(name), defaultDriver: cfg.driver, maxDimValues: cfg.maxDimValues });
+      for (const source of c.has(STAT_SOURCES) ? c.get(STAT_SOURCES) : []) engine.register(source);
+      return engine;
     });
     app.singleton(SNAPSHOTS, (c) => new SnapshotStore(c.get(DB), c.get(CLOCK)));
   },
