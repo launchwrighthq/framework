@@ -1,15 +1,21 @@
-// The campaign list and the stats drawer.
-import { consolePage, DataGrid, type GridColumn, Link, type RowAction, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
-import { Sheet } from '@launchwrighthq/ui/react';
+// The campaign list with its stat strip, and the stats drawer.
+import { consolePage, DataGrid, type GridColumn, Icon, PageHeader, PrimaryAction, type RowAction, StatePill, StatStrip, type StatStripCell, TimeCell, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
+import { EmptyState, Sheet, useNow } from '@launchwrighthq/ui/react';
 import { type ReactNode, useCallback, useState } from 'react';
 import type { CampaignView, StatsView } from '../../http/campaigns.mts';
+import { STATE_PILLS } from './campaign-states.mts';
 
 export const meta = consolePage({
   path: '/broadcasts',
   permission: 'broadcasts.read',
-  title: 'Broadcasts',
-  nav: { group: 'content', label: 'console.nav.broadcasts', icon: 'bell', order: 60 },
+  nav: { group: 'engage', parent: 'notifications', label: 'console.nav.broadcasts', icon: 'bell', order: 20 },
 });
+
+type CampaignState = CampaignView['state'];
+
+const STATE_OPTIONS = [{ value: '', label: 'Any state' }, ...Object.entries(STATE_PILLS).map(([value, pill]) => ({ value, label: pill.label }))];
+
+const DAY_MS = 86_400_000;
 
 /** The figure columns of the stats drawer, in table order. */
 export const STAT_FIGURES = [
@@ -47,12 +53,52 @@ const GROUP_COLUMNS: GridColumn<GroupStats>[] = [{ key: 'group', label: 'Group' 
 const CHANNEL_COLUMNS: GridColumn<ChannelStats>[] = [{ key: 'channel', label: 'Channel' }, ...figureColumns<ChannelStats>()];
 
 const CAMPAIGN_COLUMNS: GridColumn<CampaignView>[] = [
-  { key: 'name', label: 'Name', kind: 'link', grow: true, cell: { href: (r) => `/broadcasts/${r.id}` } },
-  { key: 'state', label: 'State' },
+  { key: 'name', label: 'Name', kind: 'link', grow: true, sortable: true, cell: { href: (r) => `/broadcasts/${r.id}` } },
+  { key: 'state', label: 'State', sortable: true, render: (r) => <StatePill tone={STATE_PILLS[r.state].tone}>{STATE_PILLS[r.state].label}</StatePill> },
   { key: 'channels', label: 'Channels', render: (r) => r.channels.join(', ') },
-  { key: 'recipientCount', label: 'Recipients', kind: 'number' },
-  { key: 'sendAt', label: 'Send time', render: (r) => r.sendAt ?? '-' },
+  { key: 'recipientCount', label: 'Recipients', kind: 'number', sortable: true },
+  { key: 'sendAt', label: 'Send time', sortable: true, render: (r) => <TimeCell at={r.sendAt ?? r.startedAt} /> },
+  { key: 'createdAt', label: 'Created', sortable: true, hidden: true, render: (r) => <TimeCell at={r.createdAt} /> },
 ];
+
+/** The time a campaign went out or goes out, in milliseconds, or null for a draft. */
+const sendMs = (c: CampaignView): number | null => {
+  const at = c.startedAt ?? c.sendAt;
+  return at === null ? null : Date.parse(at);
+};
+
+/** The cards over the list: the campaigns, the scheduled and the sending ones, and the recipients of the last 7 days against the 7 days before. */
+export function campaignFigures(rows: readonly CampaignView[], now: number): StatStripCell[] {
+  const count = (state: CampaignState): number => rows.filter((r) => r.state === state).length;
+  const reached = (fromDays: number, toDays: number): number =>
+    rows.reduce((sum, r) => {
+      const at = sendMs(r);
+      return at !== null && at <= now - fromDays * DAY_MS && at > now - toDays * DAY_MS ? sum + r.recipientCount : sum;
+    }, 0);
+  const week = reached(0, 7);
+  return [
+    { key: 'campaigns', label: 'Campaigns', value: rows.length.toLocaleString('en-US') },
+    { key: 'scheduled', label: 'Scheduled', value: count('scheduled').toLocaleString('en-US') },
+    { key: 'sending', label: 'Sending now', value: count('sending').toLocaleString('en-US') },
+    { key: 'recipients', label: 'Recipients, last 7 days', value: week.toLocaleString('en-US'), delta: { current: week, prior: reached(7, 14) } },
+  ];
+}
+
+/** The page of a tenant with no campaign: the action opens the composer. */
+function NoCampaigns({ writer }: { writer: boolean }): ReactNode {
+  return (
+    <EmptyState
+      className="lw-console-empty"
+      title={
+        <>
+          <Icon name="megaphone" size={20} /> No campaign yet.
+        </>
+      }
+      description="A campaign sends one message to an audience, now or at a set time."
+      actions={writer ? <PrimaryAction label="New broadcast" to="/broadcasts/new" /> : undefined}
+    />
+  );
+}
 
 function groupRows(s: StatsView): GroupStats[] {
   const all: GroupStats = { id: 'all', group: 'All', recipients: s.recipients, ...s.totals };
@@ -86,6 +132,25 @@ export function StatsDrawer({ campaign, onClose }: { campaign: CampaignView | nu
   );
 }
 
+/** The grid of the campaigns, with a state filter and a search by name. */
+function CampaignGrid({ rows, error, onRetry, actions }: { rows: CampaignView[] | undefined; error: Error | null; onRetry: () => void; actions: (r: CampaignView) => RowAction[] }): ReactNode {
+  return (
+    <DataGrid<CampaignView>
+      id="broadcasts"
+      label="Campaigns"
+      rows={rows}
+      error={error}
+      onRetry={onRetry}
+      rowKey={(r) => r.id}
+      search="campaigns"
+      filters={[{ key: 'state', label: 'State', type: 'select', options: STATE_OPTIONS }]}
+      defaultSort={{ key: 'createdAt', dir: 'desc' }}
+      columns={CAMPAIGN_COLUMNS}
+      rowActions={actions}
+    />
+  );
+}
+
 /** The campaigns of the tenant, newest first, with their state actions and the stats drawer. */
 export default function Broadcasts(): ReactNode {
   const { client, can } = useConsole();
@@ -96,42 +161,35 @@ export default function Broadcasts(): ReactNode {
     onDone: () => poll.refresh(),
     refusals: { 'broadcasts.campaign.state': 'The campaign changed state. The list shows it now.' },
   });
+  const now = useNow({ tickMs: 0 });
   const rows = poll.data?.rows;
   const sender = can('broadcasts.send');
+  const writer = can('broadcasts.write');
+  const actions = (r: CampaignView): RowAction[] => [
+    { id: 'stats', label: 'Stats', run: () => setOpen(r) },
+    ...(sender
+      ? (ACTIONS[r.state] ?? []).map(([verb, label]): RowAction => ({
+          id: verb,
+          label,
+          danger: verb === 'cancel',
+          disabled: act.busy,
+          run: async () => {
+            await act.run(r, verb);
+          },
+        }))
+      : []),
+  ];
   return (
     <>
-      {can('broadcasts.write') ? (
-        <div className="lw-console-actions">
-          <Link to="/broadcasts/new" className="lw-button lw-button--primary lw-button--md">
-            New campaign
-          </Link>
-        </div>
-      ) : null}
-      <DataGrid<CampaignView>
-        id="broadcasts"
-        label="Campaigns"
-        plain
-        rows={rows}
-        error={rows === undefined ? poll.error : null}
-        onRetry={poll.refresh}
-        rowKey={(r) => r.id}
-        emptyText="No campaign yet."
-        columns={CAMPAIGN_COLUMNS}
-        rowActions={(r) => [
-          { id: 'stats', label: 'Stats', run: () => setOpen(r) },
-          ...(sender
-            ? (ACTIONS[r.state] ?? []).map(([verb, label]): RowAction => ({
-                id: verb,
-                label,
-                danger: verb === 'cancel',
-                disabled: act.busy,
-                run: async () => {
-                  await act.run(r, verb);
-                },
-              }))
-            : []),
-        ]}
-      />
+      {writer ? <PageHeader primary={{ label: 'New broadcast', to: '/broadcasts/new' }} /> : null}
+      {rows?.length === 0 ? (
+        <NoCampaigns writer={writer} />
+      ) : (
+        <>
+          <StatStrip label="Campaign figures" cells={campaignFigures(rows ?? [], now)} loading={rows === undefined} />
+          <CampaignGrid rows={rows} error={rows === undefined ? poll.error : null} onRetry={poll.refresh} actions={actions} />
+        </>
+      )}
       <StatsDrawer campaign={open} onClose={() => setOpen(null)} />
     </>
   );

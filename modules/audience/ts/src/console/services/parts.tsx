@@ -9,12 +9,12 @@ import type { FigureRowView } from './wire.mts';
 
 /**
  * The range select of one card, in the ghost style of a card head. Its name carries the card title,
- * so two cards never share a name. It is disabled until the options of the page answer.
+ * so two cards never share a name. It takes no input until the options of the page answer.
  */
 export function CardRangeSelect({ card, value, onChange, ranges }: { card: string; value: CardRange; onChange: (r: CardRange) => void; ranges: readonly CardRange[] }): ReactNode {
   const { ready } = useContext(AudienceScopeContext);
   return (
-    <fieldset className="lw-audience-range" disabled={!ready}>
+    <div className="lw-audience-range" inert={!ready}>
       <RangeSelect
         variant="ghost"
         label={`${card} range`}
@@ -22,7 +22,7 @@ export function CardRangeSelect({ card, value, onChange, ranges }: { card: strin
         ranges={ranges}
         onChange={(r: ConsoleRange) => onChange((ranges as readonly string[]).includes(r) ? (r as CardRange) : value)}
       />
-    </fieldset>
+    </div>
   );
 }
 

@@ -154,21 +154,21 @@ describe('Audience page', () => {
     const heads = [...document.querySelectorAll('.lw-audience-slot h2')].map((h) => h.textContent);
     expect(heads).toEqual(['Geo', 'Users by search engine', 'Users by social media', 'Users by source', 'Users by channel', 'Devices', 'Notifications', 'Languages', 'SEO keywords', 'Pages by SEO']);
     const select = screen.getByRole('combobox', { name: 'Geo range' }) as HTMLSelectElement;
-    // The select shows the page default and waits, in a disabled fieldset, for the configured ranges.
+    // The select shows the page default and waits, in an inert box, for the configured ranges.
     expect([select.value, offered(select)]).toEqual(['30d', ['30d']]);
-    expect(select.closest('fieldset')?.disabled).toBe(true);
+    expect(select.closest('.lw-audience-range')?.hasAttribute('inert')).toBe(true);
     expect(calls.filter((u) => u.pathname.startsWith('/v1/console/audience/') && !u.pathname.endsWith('/options'))).toEqual([]);
     await act(async () => answer({ ranges: ['7d', 'all'], defaultRange: '7d' }));
-    await waitFor(() => expect(select.closest('fieldset')?.disabled).toBe(false));
+    await waitFor(() => expect(select.closest('.lw-audience-range')?.hasAttribute('inert')).toBe(false));
     expect([select.value, offered(select)]).toEqual(['7d', ['7d', 'all']]);
     await screen.findByRole('list', { name: 'Users by source' });
     const ranged = ['/audience/geo', '/audience/acquisition', '/audience/devices', '/audience/seo/queries'].flatMap((path) => callsTo(calls, path));
     expect(new Set(ranged.map((u) => u.searchParams.get('range')))).toEqual(new Set(['7d']));
   });
 
-  it('adds the page to the sidebar as Audience', async () => {
+  it('adds the page to the sidebar under the Users top entry', async () => {
     mountAudience();
-    const links = await screen.findAllByRole('link', { name: 'Audience' });
+    const links = await screen.findAllByRole('link', { name: 'Users' });
     expect(links.map((a) => a.getAttribute('href'))).toContain('/audience');
   });
 });

@@ -18,8 +18,10 @@ describe('UserModals', () => {
       </WithConsole>,
     );
     const table = await screen.findByRole('table', { name: 'Modals of the user' });
-    const row = (await within(table).findByText('offer')).closest('tr');
-    expect([...(row?.querySelectorAll('td') ?? [])].map((c) => c.textContent)).toEqual([SHOW.at, 'offer', 'b', 'secondary', 'telegram']);
+    const row = (await within(table).findByText('offer')).closest('tr') as HTMLElement;
+    expect([...row.querySelectorAll('td')].slice(1).map((c) => c.textContent)).toEqual(['offer', 'b', 'secondary', 'telegram']);
+    expect(row.querySelector('time')?.getAttribute('datetime')).toBe(SHOW.at);
+    expect(row.querySelector('.lw-console-pill')?.getAttribute('data-tone')).toBe('info');
   });
 
   it('says so when the user saw no modal', async () => {

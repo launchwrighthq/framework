@@ -2,35 +2,40 @@
 // The Claims tab of the Referrals page: every claim of the tenant by state and search, and the
 // review of a claim. An operator with `referrals.write` releases a held claim or rejects a claim
 // with a reason.
-import { consolePage, EndpointGrid, Link, refreshAll, shortId, useConsole, useWrite } from '@launchwrighthq/console/react';
-import { Button, ReasonDialog, type StatusTone } from '@launchwrighthq/ui/react';
+import { consolePage, EndpointGrid, Link, type PillTone, refreshAll, shortId, StatePill, TimeCell, useConsole, useWrite } from '@launchwrighthq/console/react';
+import { Button, CopyButton, ReasonDialog } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import type { ClaimView } from '../http/claims.mts';
 
 export const meta = consolePage({
   path: '/referrals',
   permission: 'referrals.read',
-  nav: { group: 'growth', label: 'Referrals', icon: 'link', order: 10 },
+  nav: { group: 'engage', parent: 'growth', label: 'console.nav.referrals', icon: 'trending-up', order: 10 },
   section: 'Referrals',
   tab: { label: 'Claims', order: 10 },
 });
 
-const TONES: Record<ClaimView['state'], StatusTone> = { pending: 'info', confirmed: 'success', held: 'warning', rejected: 'error' };
+const TONES: Record<ClaimView['state'], PillTone> = { pending: 'info', confirmed: 'success', held: 'warning', rejected: 'error' };
+const LABELS: Record<ClaimView['state'], string> = { pending: 'Pending', confirmed: 'Confirmed', held: 'Held', rejected: 'Rejected' };
 
 const STATES = [
-  { value: '', label: 'Any state' },
+  { value: '', label: 'All' },
   { value: 'pending', label: 'Pending' },
   { value: 'held', label: 'Held' },
   { value: 'confirmed', label: 'Confirmed' },
   { value: 'rejected', label: 'Rejected' },
 ];
 
-/** A user id that opens the Network tab of that user. */
+/** A user as a short id that opens the Network tab of that user, and a button that copies the full id. */
 function UserCell({ id }: { id: string }): ReactNode {
+  const { t } = useConsole();
   return (
-    <Link to={`/referrals/network?user=${encodeURIComponent(id)}`} title={id} onClick={(event) => event.stopPropagation()}>
-      {shortId(id)}
-    </Link>
+    <span className="lw-console-cell-copy">
+      <Link to={`/referrals/network?user=${encodeURIComponent(id)}`} title={id} onClick={(event) => event.stopPropagation()}>
+        {shortId(id)}
+      </Link>
+      <CopyButton text={id} label={t('console.cell.copy')} copiedLabel={t('console.cell.copied')} />
+    </span>
   );
 }
 
@@ -39,7 +44,7 @@ function ClaimActions({ claim, onReject, release }: { claim: ClaimView; onReject
   return (
     <span className="lw-console-row-actions">
       {claim.state === 'held' ? (
-        <Button size="sm" onClick={() => void release(claim.id)}>
+        <Button size="sm" variant="secondary" onClick={() => void release(claim.id)}>
           Release
         </Button>
       ) : null}
@@ -66,17 +71,16 @@ export default function ReferralClaims(): ReactNode {
         module="referrals"
         path="/referrals/claims"
         rowKey={(r) => r.id}
-        filters={[
-          { key: 'state', label: 'State', type: 'select', options: STATES },
-          { key: 'q', label: 'User id or link', type: 'text' },
-        ]}
+        search="claims by user id or link"
+        emptyText="No one joined through a referral link yet."
+        filters={[{ key: 'state', label: 'State', type: 'chips', options: STATES }]}
         columns={[
           { key: 'inviterId', label: 'Inviter', render: (r) => <UserCell id={r.inviterId} /> },
           { key: 'inviteeId', label: 'Invitee', render: (r) => <UserCell id={r.inviteeId} /> },
-          { key: 'linkToken', label: 'Link' },
-          { key: 'state', label: 'State', kind: 'status', cell: { tone: (v) => TONES[v as ClaimView['state']] ?? 'neutral' } },
-          { key: 'signals', label: 'Signals', render: (r) => r.signals.join(', ') },
-          { key: 'claimedAt', label: 'Claimed at', kind: 'datetime' },
+          { key: 'linkToken', label: 'Link', kind: 'copy' },
+          { key: 'state', label: 'State', render: (r) => <StatePill tone={TONES[r.state]}>{LABELS[r.state]}</StatePill> },
+          { key: 'signals', label: 'Signals', render: (r) => (r.signals.length === 0 ? '-' : r.signals.join(', ')) },
+          { key: 'claimedAt', label: 'Claimed', render: (r) => <TimeCell at={r.claimedAt} /> },
           { key: 'reason', label: 'Reason', hidden: true },
           ...(writer ? [{ key: 'actions', label: '', render: (r: ClaimView) => <ClaimActions claim={r} onReject={setRejecting} release={release.run} /> }] : []),
         ]}

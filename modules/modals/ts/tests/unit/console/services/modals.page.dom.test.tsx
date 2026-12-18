@@ -1,5 +1,5 @@
 // The "All modals" page: the counts of each modal over the chosen range.
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import Modals from '../../../../src/console/services/modals.page.tsx';
 import { fakeConsole, WithConsole } from '../../../support/console.tsx';
@@ -33,5 +33,18 @@ describe('Modals page', () => {
     const from = Date.parse(call?.search.get('from') ?? '');
     const to = Date.parse(call?.search.get('to') ?? '');
     expect(to - from).toBe(7 * 86_400_000);
+  });
+
+  it('shows the empty state with an icon, and its action reads all time', async () => {
+    const api = fakeConsole({ '/modals': { rows: [] } });
+    render(
+      <WithConsole client={api.client}>
+        <Modals />
+      </WithConsole>,
+    );
+    const empty = (await screen.findByText('No modal showed in this range.')).closest('.lw-console-empty') as HTMLElement;
+    expect(empty.querySelector('svg[data-icon="layers"]')).not.toBeNull();
+    fireEvent.click(within(empty).getByRole('button', { name: 'Show all time' }));
+    await waitFor(() => expect(api.calls.filter((c) => c.path === '/modals').some((c) => !c.search.has('from'))).toBe(true));
   });
 });

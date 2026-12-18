@@ -1,9 +1,9 @@
 /** @jsxImportSource react */
 // The rate limits page of the console in jsdom: the policies, and the buckets of the policy that
-// `?policy=` opens.
+// `?policy=` opens in a sheet.
 import { ConsoleApp, createConsoleClient, createMemoryHistory, type Me } from '@launchwrighthq/console/react';
 import { createToastStore } from '@launchwrighthq/ui/react';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { PoliciesView } from '../../../../src/console/index.mts';
 import { RATELIMIT_PAGES } from '../../../../src/console/services/pages.mts';
@@ -29,7 +29,7 @@ const VIEW: PoliciesView = {
   ],
 };
 
-function mount(path: string): void {
+function mount(path: string, view: PoliciesView = VIEW): void {
   const me: Me = {
     actor: { userId: 'u-1', tenantId: TENANT, via: 'session', impersonatorId: null },
     permissions: ['console.enter', 'ratelimit.read'],
@@ -39,7 +39,7 @@ function mount(path: string): void {
     release: 'r1',
     modules: ['console', 'ratelimit'],
   };
-  const answers: Record<string, unknown> = { 'GET /me': me, 'GET /ratelimit/policies': VIEW };
+  const answers: Record<string, unknown> = { 'GET /me': me, 'GET /ratelimit/policies': view };
   const fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const key = `${init?.method ?? 'GET'} ${new URL(String(input), 'http://console.test').pathname.replace(/^\/v1\/console/, '')}`;
     if (key in answers) return Response.json(answers[key]);
@@ -63,7 +63,23 @@ describe('Ratelimit page', () => {
   it('shows the buckets of the policy that the query opens', async () => {
     mount('/ratelimit?policy=api.default');
     const buckets = await screen.findByRole('table', { name: 'Buckets of api.default' });
-    expect(cells(within(buckets).getByText('key:k1').closest('tr'))).toEqual(['key:k1', '598', '2026-12-02T10:01:00.000Z']);
+    const row = within(buckets).getByText('key:k1').closest('tr') as HTMLElement;
+    expect(cells(row).slice(0, 2)).toEqual(['key:k1', '598']);
+    expect(row.querySelector('time')?.getAttribute('datetime')).toBe('2026-12-02T10:01:00.000Z');
+  });
+
+  it('closes the sheet of the buckets and drops the policy from the URL', async () => {
+    mount('/ratelimit?policy=api.default');
+    await screen.findByRole('table', { name: 'Buckets of api.default' });
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('table', { name: 'Buckets of api.default' })).toBeNull());
+  });
+
+  it('shows the empty state with an icon when the app has no policy', async () => {
+    mount('/ratelimit', { policies: [] });
+    const empty = (await screen.findByText('The app has no rate limit policy.')).closest('.lw-console-empty') as HTMLElement;
+    expect(empty.querySelector('svg[data-icon="gauge"]')).not.toBeNull();
+    expect(within(empty).getByRole('button', { name: 'Refresh' })).toBeTruthy();
   });
 
   it('says so for a store that cannot list its buckets', async () => {

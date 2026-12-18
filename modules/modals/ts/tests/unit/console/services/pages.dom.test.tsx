@@ -42,8 +42,9 @@ describe('modalsUserTabs', () => {
       ['Devices', 'false'],
       ['Modals', 'true'],
     ]);
-    const row = (await screen.findByText(SHOW.modal)).closest('tr');
-    expect([...(row?.querySelectorAll('td') ?? [])].map((c) => c.textContent)).toEqual([SHOW.at, SHOW.modal, SHOW.variant, SHOW.outcome, SHOW.surface]);
+    const row = (await screen.findByText(SHOW.modal)).closest('tr') as HTMLElement;
+    expect([...row.querySelectorAll('td')].slice(1).map((c) => c.textContent)).toEqual([SHOW.modal, SHOW.variant, SHOW.outcome, SHOW.surface]);
+    expect(row.querySelector('time')?.getAttribute('datetime')).toBe(SHOW.at);
   });
 
   it('adds no tab when modals is not installed', async () => {

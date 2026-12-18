@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// The mail outbox page of the console in jsdom: the rows, the state filter, and "Send again" on a
+// The mail outbox page of the console in jsdom: the rows, the state chips, and "Send again" on a
 // failed row for an operator with mail.send.
 import { ConsoleApp, createConsoleClient, createMemoryHistory, type Me } from '@launchwrighthq/console/react';
 import { createToastStore } from '@launchwrighthq/ui/react';
@@ -34,7 +34,7 @@ interface Call {
   query: string;
 }
 
-function mount(permissions: string[], path = '/mail'): Call[] {
+function mount(permissions: string[], path = '/mail', outbox: OutboxRowView[] = [SENT, FAILED]): Call[] {
   const me: Me = {
     actor: { userId: 'u-1', tenantId: TENANT, via: 'session', impersonatorId: null },
     permissions: ['console.enter', ...permissions],
@@ -52,7 +52,7 @@ function mount(permissions: string[], path = '/mail'): Call[] {
     if (call.path === '/me') return Response.json(me);
     if (call.method === 'GET' && call.path === '/mail/outbox') {
       const state = url.searchParams.get('state');
-      const rows = state === null ? [SENT, FAILED] : [SENT, FAILED].filter((r) => r.state === state);
+      const rows = state === null ? outbox : outbox.filter((r) => r.state === state);
       return Response.json({ rows, total: rows.length });
     }
     if (call.method === 'POST' && call.path === `/mail/outbox/${FAILED.id}/resend`) return Response.json({ ...FAILED, state: 'pending' });
@@ -73,9 +73,23 @@ async function rowOf(recipient: string): Promise<HTMLElement> {
 }
 
 describe('Mail page', () => {
-  it('lists the outbox rows with their state and last error', async () => {
+  it('lists the outbox rows with a state pill, the last error and the relative time of each', async () => {
     mount(['mail.read']);
-    expect(cells(await rowOf(FAILED.recipient))).toEqual([FAILED.kind, FAILED.recipient, 'failed', '3', 'smtp 550', FAILED.createdAt]);
+    const failed = await rowOf(FAILED.recipient);
+    expect(cells(failed).slice(0, 5)).toEqual([FAILED.kind, FAILED.recipient, 'Failed', '3', 'smtp 550']);
+    expect(failed.querySelector('.lw-console-pill')?.getAttribute('data-tone')).toBe('error');
+    expect(failed.querySelector('time')?.getAttribute('datetime')).toBe(FAILED.createdAt);
+  });
+
+  it('draws the states as chips, the one of the query pressed', async () => {
+    mount(['mail.read'], '/mail?state=failed');
+    const chips = await screen.findByRole('group', { name: 'State' });
+    expect(within(chips).getAllByRole('button').map((b) => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([
+      ['All', 'false'],
+      ['Pending', 'false'],
+      ['Sent', 'false'],
+      ['Failed', 'true'],
+    ]);
   });
 
   it('asks the server for the rows of the state that the query names', async () => {
@@ -99,8 +113,11 @@ describe('Mail page', () => {
     expect(within(failed).queryByRole('button', { name: 'Row actions' })).toBeNull();
   });
 
-  it('says so when the outbox has no mail', async () => {
-    mount(['mail.read'], '/mail?state=pending');
-    expect(await screen.findByText('The outbox has no mail.')).toBeTruthy();
+  it('shows the empty state with an icon and a refresh when the outbox has no mail', async () => {
+    mount(['mail.read'], '/mail', []);
+    const empty = (await screen.findByText('The outbox has no mail.')).closest('.lw-console-empty') as HTMLElement;
+    expect(empty.querySelector('svg[data-icon="mail"]')).not.toBeNull();
+    expect(within(empty).getByRole('button', { name: 'Refresh' })).toBeTruthy();
+    expect(screen.queryByRole('table', { name: 'Mail outbox' })).toBeNull();
   });
 });

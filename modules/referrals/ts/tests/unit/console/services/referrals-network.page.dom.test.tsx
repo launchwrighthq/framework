@@ -44,6 +44,7 @@ describe('Referral network page', () => {
     const calls = mountReferrals('/referrals/network', ['referrals.read'], answers);
     const field = await screen.findByLabelText('User id');
     expect(calls.some((c) => c.path.startsWith('/referrals/network/'))).toBe(false);
+    expect(screen.getByText('Pick a user to see the network.').closest('.lw-console-empty')?.querySelector('svg[data-icon="users"]')).not.toBeNull();
     fireEvent.change(field, { target: { value: ` ${USER} ` } });
     fireEvent.click(screen.getByRole('button', { name: 'Show network' }));
     expect(await screen.findByRole('table', { name: 'Network levels' })).toBeTruthy();

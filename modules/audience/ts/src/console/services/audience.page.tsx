@@ -21,7 +21,7 @@ import { SeoQueriesCard } from './seo-queries-card.tsx';
 export const meta = consolePage({
   path: '/audience',
   permission: 'audience.read',
-  nav: { group: 'people', label: 'Audience', icon: 'globe', order: 5 },
+  nav: { group: 'overview', parent: 'users', label: 'console.nav.audience', icon: 'users', order: 20 },
   description: 'Where users come from, on which devices, and how to reach them.',
 });
 
