@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { sharedConfig } from 'solid-js';
 import { createServer, type ViteDevServer } from 'vite';
 import solid from 'vite-plugin-solid';
-import { SOLID_FILES } from '../../vitest.plugins.mts';
+import { LUCIDE_SSR, SOLID_FILES } from '../../vitest.plugins.mts';
 import type { renderDocument as RenderDocument } from './server.mts';
 
 const tsRoot = join(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -27,6 +27,7 @@ export async function startSolidSsr(): Promise<SolidSsr> {
     logLevel: 'silent',
     appType: 'custom',
     server: { middlewareMode: true, hmr: false, watch: null },
+    ssr: LUCIDE_SSR,
     plugins: [solid({ ssr: true, include: SOLID_FILES })],
   });
   const mod = (await server.ssrLoadModule('/tests/support/solid/server.mts')) as { renderDocument: typeof RenderDocument };

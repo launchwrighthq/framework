@@ -1,10 +1,12 @@
-// The sidebar of the console: a parent keeps its open state and the rail mode keeps its width
-// across a reload, the active item stays lit on section tabs and detail pages, the breadcrumb names
-// group, item and page, and the footer names the operator. The fixture console adds a parent
-// "Reports" and a Settings section in the group Admin (`tests/support/e2e-console-main.tsx`).
-import type { Locator } from '@playwright/test';
+// The sidebar of the console: a top entry with pages links to its first page and shows its pages
+// as tabs under the title, a closed group and the rail mode stay across a reload, the active item
+// stays lit on section tabs and detail pages, the breadcrumb names group, item and page, and the
+// footer names the operator. The fixture console adds a top entry "Reports" with the pages Daily
+// and Weekly in the group Content, and a Settings section in the group Admin
+// (`tests/support/e2e-console-main.tsx`).
+import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '@launchwrighthq/testing/playwright/test';
-import { fixtureConsole, OPERATOR_NAME, OPERATOR_ROLE, preferenceSaved, signInOperator } from '../support/e2e-console.mts';
+import { fixtureConsole, gotoWithPreference, OPERATOR_NAME, OPERATOR_ROLE, preferenceSaved, signInOperator } from '../support/e2e-console.mts';
 
 /** The viewport height in CSS pixels: the fixture nav in rail mode is taller than the space above the footer. */
 const VIEW_HEIGHT = 900;
@@ -20,29 +22,60 @@ test.beforeEach(async ({ page }) => {
   await signInOperator(page);
 });
 
-test('keeps an open parent open across a reload', async ({ page }) => {
+/** The sidebar navigation of the console. */
+const sideNav = (page: Page): Locator => page.getByRole('navigation', { name: 'Console navigation' });
+
+test('opens the first page of a top entry and shows its pages as tabs under the title', async ({ page }) => {
   await page.goto('/');
-  const parent = page.getByRole('button', { name: 'Reports', exact: true });
-  await expect(parent).toHaveAttribute('aria-expanded', 'false');
-
-  const saved = preferenceSaved(page, 'sidebar.open');
-  await parent.click();
-  await saved;
+  const entry = sideNav(page).getByRole('link', { name: 'Reports', exact: true });
+  await expect(sideNav(page).getByRole('link', { name: 'Weekly' })).toHaveCount(0);
+  await entry.click();
   await expect(page).toHaveURL(/\/e2e-reports\/daily$/);
-  await page.reload();
-  await expect(parent).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.getByRole('link', { name: 'Weekly' })).toBeVisible();
+  await expect(page.locator('.lw-console-title')).toHaveText('Reports');
+  const tabs = page.locator('.lw-console-parent-tabs');
+  await expect(tabs.getByRole('link')).toHaveText(['Daily', 'Weekly']);
+  await expect(tabs.getByRole('link', { name: 'Daily' })).toHaveAttribute('aria-current', 'page');
 
-  const closed = preferenceSaved(page, 'sidebar.open');
-  await parent.click();
+  await tabs.getByRole('link', { name: 'Weekly' }).click();
+  await expect(page).toHaveURL(/\/e2e-reports\/weekly$/);
+  await expect(tabs.getByRole('link', { name: 'Weekly' })).toHaveAttribute('aria-current', 'page');
+  await expect(entry).toHaveAttribute('aria-current', 'page');
+});
+
+test('keeps a closed group closed across a reload', async ({ page }) => {
+  await gotoWithPreference(page, '/', 'sidebar.closed');
+  const heading = sideNav(page).getByRole('button', { name: 'Content', exact: true });
+  const entry = sideNav(page).getByRole('link', { name: 'Reports', exact: true });
+  await expect(heading).toHaveAttribute('aria-expanded', 'true');
+
+  const closed = preferenceSaved(page, 'sidebar.closed');
+  await heading.click();
   await closed;
+  await expect(entry).toHaveCount(0);
   await page.reload();
-  await expect(parent).toHaveAttribute('aria-expanded', 'false');
-  await expect(page.getByRole('link', { name: 'Weekly' })).toHaveCount(0);
+  await expect(heading).toHaveAttribute('aria-expanded', 'false');
+  await expect(entry).toHaveCount(0);
+
+  const opened = preferenceSaved(page, 'sidebar.closed');
+  await heading.click();
+  await opened;
+  await page.reload();
+  await expect(heading).toHaveAttribute('aria-expanded', 'true');
+  await expect(entry).toBeVisible();
+});
+
+test('keeps the lit entry of a closed group on show', async ({ page }) => {
+  await gotoWithPreference(page, '/e2e-reports/weekly', 'sidebar.closed');
+  const heading = sideNav(page).getByRole('button', { name: 'Content', exact: true });
+  const saved = preferenceSaved(page, 'sidebar.closed');
+  await heading.click();
+  await saved;
+  await expect(heading).toHaveAttribute('aria-expanded', 'false');
+  await expect(sideNav(page).getByRole('link', { name: 'Reports', exact: true })).toHaveAttribute('aria-current', 'page');
 });
 
 test('keeps the 64 px rail across a reload', async ({ page }) => {
-  await page.goto('/');
+  await gotoWithPreference(page, '/', 'sidebar.rail');
   const sidebar = page.locator('#lw-console-sidebar');
   const saved = preferenceSaved(page, 'sidebar.rail');
   await page.getByRole('button', { name: 'Show icons only' }).click();
@@ -58,7 +91,7 @@ test('keeps the 64 px rail across a reload', async ({ page }) => {
 });
 
 test('scrolls the rail nav above the footer and keeps the lit item and the popups in view', async ({ page }) => {
-  await page.goto('/');
+  await gotoWithPreference(page, '/', 'sidebar.rail');
   const saved = preferenceSaved(page, 'sidebar.rail');
   await page.getByRole('button', { name: 'Show icons only' }).click();
   await saved;
@@ -91,20 +124,18 @@ test('scrolls the rail nav above the footer and keeps the lit item and the popup
   await last.scrollIntoViewIfNeeded();
   expect(inside(await box(last), await box(nav))).toBe(true);
 
-  // The tooltip and the parent menu sit right of the rail, outside the scroll box of the nav.
-  await nav.getByRole('link', { name: 'Head check', exact: true }).hover();
-  const tip = page.getByRole('tooltip', { name: 'Head check' });
-  await expect(tip).toBeVisible();
-  expect((await box(tip)).x).toBeGreaterThan(RAIL_WIDTH);
-  await nav.getByRole('button', { name: 'Reports' }).click();
-  const menu = page.getByRole('menu');
-  await expect(menu).toBeVisible();
-  expect((await box(menu)).x).toBeGreaterThan(RAIL_WIDTH);
-  await expect(page.getByRole('menuitem', { name: 'Weekly' })).toBeVisible();
+  // The tooltips sit right of the rail, outside the scroll box of the nav. A top entry with pages
+  // is one link in the rail too, and its tooltip names the entry.
+  for (const name of ['Head check', 'Reports']) {
+    await nav.getByRole('link', { name, exact: true }).hover();
+    const tip = page.getByRole('tooltip', { name });
+    await expect(tip).toBeVisible();
+    expect((await box(tip)).x).toBeGreaterThan(RAIL_WIDTH);
+  }
 });
 
 test('lights Settings on every tab of its section', async ({ page }) => {
-  // The group Settings of the framework holds a page "Settings" too, so the link is the one of the group Admin.
+  // The framework has a top entry "Settings" in the group Setup too, so the link is the one of the group Admin.
   const item = page.getByRole('navigation', { name: 'Console navigation' }).getByRole('region', { name: 'Admin' }).getByRole('link', { name: 'Settings', exact: true });
   // The tabs share no path prefix, so only the section of the page can light the item.
   for (const path of ['/e2e-settings', '/e2e-connections', '/e2e-team']) {
@@ -124,7 +155,7 @@ test('lights Users on the detail page of a user', async ({ page }) => {
   await page.goto(`/users/${userId}`);
   const nav = page.getByRole('navigation', { name: 'Console navigation' });
   await expect(nav.getByRole('link', { name: 'Users', exact: true })).toHaveAttribute('aria-current', 'page');
-  await expect(page.getByRole('navigation', { name: 'Breadcrumb' }).locator(':scope > span')).toHaveText(['People', 'Users', 'User']);
+  await expect(page.getByRole('navigation', { name: 'Breadcrumb' }).locator(':scope > span')).toHaveText(['Overview', 'Users', 'User']);
 });
 
 test('shows the initials, name and role in the footer', async ({ page }) => {

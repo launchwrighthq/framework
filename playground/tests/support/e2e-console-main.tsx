@@ -1,8 +1,8 @@
 // The playground console with fixture pages, for the e2e checks of parts that no playground page
-// has: a title row with `PageActions`, a sidebar parent, a Settings section whose tabs share no
+// has: a title row with `PageActions`, a top entry with two tab pages, a Settings section whose tabs share no
 // path prefix, and the landing page of a slug (`/e2e-landing?slug=`) drawn from its page JSON. `fixtureConsole` of `e2e-console.mts` loads this file in place of `src/main.tsx`.
 import '../../../themes/default/css/theme.css';
-import { CONSOLE_CSS, ConsoleApp, consolePage, createConsoleSignInClient, PageActions, type PageEntry, type Translate } from '@launchwrighthq/console/react';
+import { CONSOLE_CSS, ConsoleApp, consolePage, createConsoleSignInClient, type NavMeta, PageActions, type PageEntry, type Translate } from '@launchwrighthq/console/react';
 import { createPartnersClient } from '@launchwrighthq/partners/client';
 import { LandingView, useLanding } from '@launchwrighthq/partners/client/react';
 import { Button, Card } from '@launchwrighthq/ui/react';
@@ -39,7 +39,7 @@ function LandingFixture(): ReactNode {
 
 const page = (meta: Parameters<typeof consolePage>[0], component: () => ReactNode = TextPage): PageEntry => ({ page: { meta: consolePage(meta), default: component } });
 
-const SETTINGS = { group: 'admin', label: 'Settings', icon: 'settings' };
+const SETTINGS: NavMeta = { group: 'admin', label: 'Settings', icon: 'settings' };
 
 export const FIXTURE_PAGES: readonly PageEntry[] = [
   page({ path: '/e2e-head', permission: null, title: 'Reports', description: 'One line under the page title.', nav: { group: 'operations', label: 'Head check', icon: 'file' } }, HeadPage),

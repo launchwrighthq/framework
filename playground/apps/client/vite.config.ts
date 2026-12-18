@@ -18,6 +18,9 @@ export default defineConfig(
     overrides: {
       plugins: [browserNodeStubs(), qaStatesPage({ framework: 'solid', components: STATE_COMPONENTS })],
       server: tunnelServer(process.env),
+      // The Solid kit draws lucide-solid icons. Outside the Vite transform the server loads their
+      // DOM build, which throws "Client-only API called on the server side".
+      ssr: { noExternal: ['lucide-solid'] },
     },
   }),
 );

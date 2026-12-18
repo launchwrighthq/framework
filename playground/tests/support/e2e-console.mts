@@ -88,6 +88,19 @@ export async function preferenceSaved(page: Page, key: string): Promise<void> {
   if (!saved.ok()) throw new Error(`PUT ${path} answered ${saved.status()}`);
 }
 
+/**
+ * Opens `path` and resolves when the console has read the preference `key`. A click before the
+ * read ends is lost: the read answer replaces the saved value on screen.
+ */
+export async function gotoWithPreference(page: Page, path: string, key: string): Promise<void> {
+  const prefPath = `/v1/console/preferences/${encodeURIComponent(key)}`;
+  const read = page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname === prefPath);
+  await page.goto(path);
+  const answer = await read;
+  if (!answer.ok()) throw new Error(`GET ${prefPath} answered ${answer.status()}`);
+  await answer.finished();
+}
+
 export interface Hold {
   /** The requests held so far. */
   requests(): Request[];

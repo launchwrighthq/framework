@@ -17,7 +17,15 @@ export const SOLID_FILES = [
   /\/auth\/(ts\/)?src\/ui\/services\/solid\/.*\.tsx$/,
   /\/ui\/(ts\/)?src\/solid\/.*\.tsx$/,
   /\/@solidjs\/router\/dist\/.*\.jsx$/,
+  /[\\/]lucide-solid[\\/]dist[\\/]source[\\/].*\.jsx$/,
 ];
+
+/**
+ * The `ssr` options of a Vite server that renders the Solid kit. lucide-solid ships its icons as
+ * JSX source, so Vite compiles them and Node never loads them as they are.
+ */
+export const LUCIDE_SSR = { noExternal: ['lucide-solid'] };
+const lucideInline = { name: 'lucide-inline', config: () => ({ ssr: LUCIDE_SSR, test: { server: { deps: { inline: [/lucide-solid/] } } } }) };
 
 /** The `plugins` and `oxc` of a playground test project, for the Node or the jsdom environment. */
 export function playgroundPlugins(env: string): Pick<TestProjectInlineConfiguration, 'plugins' | 'oxc'> {
@@ -25,6 +33,7 @@ export function playgroundPlugins(env: string): Pick<TestProjectInlineConfigurat
     plugins: [
       env === 'dom' ? solid({ include: SOLID_FILES, solid: { hydratable: true } }) : solid({ ssr: true, include: SOLID_FILES }),
       pageDiscovery({ dir: 'apps/console/src' }),
+      lucideInline,
     ],
     oxc: { jsx: { runtime: 'automatic', importSource: 'react' } },
   };

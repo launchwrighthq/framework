@@ -9,7 +9,7 @@ registry = "ghcr"
 repository = "ghcr.io/launchwrighthq"
 inputs = { api = ["packages/db"] }
 # The status app has its own target, status, which this environment does not deploy.
-ignore = ["apps/ai", "apps/client", "apps/console", "apps/status", "packages/contract"]
+ignore = ["apps/ai", "apps/client", "apps/console", "apps/media", "apps/status", "packages/contract"]
 
 [[environments.test.steps]]
 kind = "fake"

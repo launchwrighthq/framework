@@ -13,7 +13,7 @@ import solid from 'vite-plugin-solid';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as root from '../../apps/client/src/root.tsx';
 import { pages } from '../support/client-pages.mts';
-import { SOLID_FILES } from '../support/vite-plugins.mts';
+import { LUCIDE_SSR, SOLID_FILES } from '../support/vite-plugins.mts';
 import { reactPages } from '../support/react-pages.tsx';
 
 // The React client waits for its own commit, so it runs outside `act`: React schedules the work.
@@ -40,6 +40,7 @@ beforeAll(async () => {
     appType: 'custom',
     server: { middlewareMode: true, hmr: false, watch: null },
     oxc: { jsx: { runtime: 'automatic', importSource: 'react' } },
+    ssr: LUCIDE_SSR,
     plugins: [solid({ ssr: true, include: SOLID_FILES })],
   });
   ssr = (await server.ssrLoadModule('/tests/support/ssr-server.mts')) as typeof ssr;

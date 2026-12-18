@@ -112,7 +112,7 @@ test.describe('the built Admin example app', () => {
   test('keeps a new tenant in the grid until a reload', async ({ page }) => {
     const problems = watch(page);
     await page.goto(`${origin()}${base}tenants`);
-    await page.getByRole('button', { name: 'Create a tenant' }).click();
+    await page.getByRole('button', { name: 'New tenant' }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel('Slug', { exact: true }).fill('demo-two');
     await dialog.getByLabel('Name', { exact: true }).fill('Demo two');
