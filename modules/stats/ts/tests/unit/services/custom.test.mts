@@ -5,7 +5,7 @@ import { and, eq, gte, lt, sql } from 'drizzle-orm';
 import { integer, text } from 'drizzle-orm/pg-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type CustomSourceDef, defineSource, personRow, statRow } from '../../../src/services/custom.mts';
-import type { StatWindow } from '../../../src/types.mts';
+import type { StatWindow } from '../../../src/services/types.mts';
 
 const T1 = '0190f0f0-0000-7000-8000-000000000001';
 

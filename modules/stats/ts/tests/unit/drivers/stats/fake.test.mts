@@ -5,7 +5,7 @@ import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { statsTables } from '../../../../src/schema/index.mts';
 import { CONTRACT_TENANT, contractSource, FakeStatsDriver } from '../../../../src/testing/index.mts';
-import type { StatSource } from '../../../../src/types.mts';
+import type { StatSource } from '../../../../src/services/types.mts';
 
 const SPAN = { from: new Date('2026-11-10T00:00:00Z'), to: new Date('2026-11-11T00:00:00Z') };
 const OTHER: StatSource = { ...contractSource, key: 'contract_other' };

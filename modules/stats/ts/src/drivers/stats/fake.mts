@@ -14,7 +14,7 @@ import {
   type StatSource,
   type StatWindow,
   windowsOf,
-} from '../../types.mts';
+} from '../../services/types.mts';
 import { type DriverHeld, type ReadContext, STATS_SPEC_VERSION, type StatsDriver } from './contract.mts';
 
 /** Config of the `fake` driver. It takes no key. */

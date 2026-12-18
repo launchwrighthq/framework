@@ -3,7 +3,7 @@
 import type { Db } from '@launchwrighthq/db';
 import { BaseDriver, z } from '@launchwrighthq/kernel';
 import type { SQLWrapper } from 'drizzle-orm';
-import type { PeopleAnswer, PeopleQuery, ReadAnswer, ReadQuery, StatSource, StatWindow } from '../../types.mts';
+import type { PeopleAnswer, PeopleQuery, ReadAnswer, ReadQuery, StatSource, StatWindow } from '../../services/types.mts';
 import { type DriverHeld, type ReadContext, STATS_SPEC_VERSION, type StatsDriver } from './contract.mts';
 import { readPeople } from './postgres-people.mts';
 import { readStats } from './postgres-read.mts';

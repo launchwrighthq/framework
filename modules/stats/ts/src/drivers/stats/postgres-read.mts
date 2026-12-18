@@ -4,7 +4,7 @@
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { type SQL, sql } from 'drizzle-orm';
 import { statsBuckets, statsDays } from '../../schema/index.mts';
-import { ceilHour, floorDay, floorHour, type Grain, HOUR_MS, type ReadAnswer, type ReadQuery, type StatSource, type StatWindow, windowsOf } from '../../types.mts';
+import { ceilHour, floorDay, floorHour, type Grain, HOUR_MS, type ReadAnswer, type ReadQuery, type StatSource, type StatWindow, windowsOf } from '../../services/types.mts';
 import type { ReadContext } from './contract.mts';
 import { ceilDay, inWindows, prefixOf, resultRows, utcTrunc } from './postgres-write.mts';
 

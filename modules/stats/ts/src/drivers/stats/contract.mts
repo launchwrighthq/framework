@@ -4,7 +4,7 @@
 import type { Db } from '@launchwrighthq/db';
 import type { Driver } from '@launchwrighthq/kernel';
 import type { SQLWrapper } from 'drizzle-orm';
-import type { PeopleAnswer, PeopleQuery, ReadAnswer, ReadQuery, StatSource, StatWindow } from '../../types.mts';
+import type { PeopleAnswer, PeopleQuery, ReadAnswer, ReadQuery, StatSource, StatWindow } from '../../services/types.mts';
 
 /** The version of the StatsDriver interface. A breaking change bumps it. */
 export const STATS_SPEC_VERSION = '1';

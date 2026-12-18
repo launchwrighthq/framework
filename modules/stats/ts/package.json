@@ -8,6 +8,11 @@
     "./schema": "./src/schema/index.mts",
     "./testing": "./src/testing/index.mts"
   },
+  "launchwright": {
+    "fixtures": [
+      "contract"
+    ]
+  },
   "scripts": {
     "test": "node --import tsx ../../../tools/repo/test.mts .",
     "typecheck": "tsc -b"

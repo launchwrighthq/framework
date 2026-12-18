@@ -5,7 +5,7 @@ import { type Db, LW_TABLE, type TableIdentity } from '@launchwrighthq/db';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { Column, getTableColumns, getTableName, is, SQL, sql, Subquery, Table, View } from 'drizzle-orm';
 import { getTableConfig, type PgColumn, PgDialect, type PgTable } from 'drizzle-orm/pg-core';
-import { HOUR_MS, type StatSource, type StatWindow, type TriggerSql } from '../types.mts';
+import { HOUR_MS, type StatSource, type StatWindow, type TriggerSql } from './types.mts';
 import { firstAt, projectPeople, projectRows, type RollupPlan } from './projection.mts';
 import { rollupTriggerSql } from './triggers.mts';
 

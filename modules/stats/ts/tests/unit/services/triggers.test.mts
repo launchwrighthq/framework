@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { statsTables } from '../../../src/schema/index.mts';
 import { count, rollupOf, sum } from '../../../src/services/declare.mts';
 import { triggerName } from '../../../src/services/triggers.mts';
-import { DAY_MS, floorHour, HOUR_MS } from '../../../src/types.mts';
+import { DAY_MS, floorHour, HOUR_MS } from '../../../src/services/types.mts';
 
 const T1 = '0190f0f0-0000-7000-8000-000000000001';
 

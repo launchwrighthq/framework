@@ -3,7 +3,7 @@
 import type { Db } from '@launchwrighthq/db';
 import { type SQL, sql, type SQLWrapper } from 'drizzle-orm';
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
-import type { StatWindow } from '../types.mts';
+import type { StatWindow } from './types.mts';
 
 export interface MeasurePlan {
   name: string;

@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { type Db, LW_TABLE, STATEMENT_BREAKPOINT, type TableIdentity } from '@launchwrighthq/db';
 import { getTableName } from 'drizzle-orm';
 import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
-import type { TriggerSql } from '../types.mts';
+import type { TriggerSql } from './types.mts';
 import type { RollupPlan } from './projection.mts';
 
 /** Postgres keeps 63 bytes of an identifier. */

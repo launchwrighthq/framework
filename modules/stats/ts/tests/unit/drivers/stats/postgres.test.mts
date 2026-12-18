@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReadContext } from '../../../../src/drivers/stats/contract.mts';
 import { PostgresStatsDriver } from '../../../../src/drivers/stats/postgres.mts';
 import { statsTables } from '../../../../src/schema/index.mts';
-import { floorHour, type StatSource, type StatWindow } from '../../../../src/types.mts';
+import { floorHour, type StatSource, type StatWindow } from '../../../../src/services/types.mts';
 
 const T1 = '0190f0f0-0000-7000-8000-000000000001';
 const T2 = '0190f0f0-0000-7000-8000-000000000002';

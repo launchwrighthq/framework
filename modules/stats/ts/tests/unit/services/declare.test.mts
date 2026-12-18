@@ -5,7 +5,7 @@ import { eq, isNotNull, sql } from 'drizzle-orm';
 import { doublePrecision, integer, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { count, type DeclaredRollup, rollupOf, sum } from '../../../src/services/declare.mts';
-import type { ReadQuery } from '../../../src/types.mts';
+import type { ReadQuery } from '../../../src/services/types.mts';
 
 const T1 = '0190f0f0-0000-7000-8000-000000000001';
 const id = (n: number) => `0190f0f0-0000-7000-8000-0000000001${String(n).padStart(2, '0')}`;

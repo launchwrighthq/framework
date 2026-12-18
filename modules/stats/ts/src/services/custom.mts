@@ -3,7 +3,7 @@
 import type { Db } from '@launchwrighthq/db';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { type SQL, sql, type SQLWrapper } from 'drizzle-orm';
-import type { StatSource, StatWindow } from '../types.mts';
+import type { StatSource, StatWindow } from './types.mts';
 import { SOURCE_KEY } from './declare.mts';
 import { dimText, utcHour } from './projection.mts';
 

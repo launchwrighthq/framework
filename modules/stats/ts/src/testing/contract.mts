@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import type { Db } from '@launchwrighthq/db';
 import { createTestDb } from '@launchwrighthq/db/testing';
-import { LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
+import { LaunchwrightError, moduleFixture, systemClock } from '@launchwrighthq/kernel';
 import { defineContract } from '@launchwrighthq/kernel/testing';
 import { type SQL, sql } from 'drizzle-orm';
 import { type ReadContext, STATS_SPEC_VERSION, type StatsDriver } from '../drivers/stats/contract.mts';
 import { statsTables } from '../schema/index.mts';
-import { HOUR_MS, type StatSource, type StatWindow } from '../types.mts';
+import { HOUR_MS, type StatSource, type StatWindow } from '../services/types.mts';
 
 export const CONTRACT_TENANT = '0190f0f0-0000-7000-8000-0000000000a1';
 const OTHER_TENANT = '0190f0f0-0000-7000-8000-0000000000a2';
@@ -351,4 +351,4 @@ export const statsContract = defineContract<StatsDriver>('stats', STATS_SPEC_VER
       });
     },
   },
-]);
+], { casesFile: moduleFixture(import.meta.url, 'contract/stats.cases.json') });

@@ -4,7 +4,7 @@
 import type { Db } from '@launchwrighthq/db';
 import { type SQL, sql, type SQLWrapper } from 'drizzle-orm';
 import { statsBuckets, statsDays, statsPersonDays } from '../../schema/index.mts';
-import { ceilHour, DAY_MS, floorDay, floorHour, type StatSource, type StatWindow } from '../../types.mts';
+import { ceilHour, DAY_MS, floorDay, floorHour, type StatSource, type StatWindow } from '../../services/types.mts';
 
 type Table = typeof statsBuckets | typeof statsDays | typeof statsPersonDays;
 
