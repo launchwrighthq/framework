@@ -20,7 +20,7 @@ export const statsBuckets = table(
     value: value(),
     updatedAt: col.updatedAt(),
   },
-  (t) => [primaryKey({ columns: [t.tenantId, t.metric, t.hour, t.d1, t.d2, t.d3, t.d4] })],
+  (t) => [primaryKey({ columns: [t.tenantId, t.metric, t.hour, t.d1, t.d2, t.d3, t.d4] }), index('stats_buckets_hour_idx').on(t.hour)],
 );
 
 /** The hourly buckets of one UTC day, summed. `day` is the UTC midnight. */
@@ -38,7 +38,7 @@ export const statsDays = table(
     value: value(),
     updatedAt: col.updatedAt(),
   },
-  (t) => [primaryKey({ columns: [t.tenantId, t.metric, t.day, t.d1, t.d2, t.d3, t.d4] })],
+  (t) => [primaryKey({ columns: [t.tenantId, t.metric, t.day, t.d1, t.d2, t.d3, t.d4] }), index('stats_days_day_idx').on(t.day)],
 );
 
 /** An append-only log of hours that a late write changed. A run reads the rows, then deletes the ones it read. */
