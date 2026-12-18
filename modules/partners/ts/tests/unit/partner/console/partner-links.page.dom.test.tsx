@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 // The Links page of the partner console in jsdom: the count and the cap, the warning of a missing
-// parameter, the tags and the address cell, the Tags filter, the link dialog and the row menu.
+// parameter, the tags and the address cell, the Tags filter, the empty grid, the link dialog and the
+// row menu.
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type Answers, mountPartner, shownCells } from '../../../support/console.tsx';
@@ -74,6 +75,17 @@ describe('Links page', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'All addresses of YouTube description' }));
     const dialog = await screen.findByRole('dialog', { name: 'Addresses of YouTube description' });
     expect(within(dialog).getByText('https://t.me/podcasts_bot/app?startapp=r_p_abc')).toBeTruthy();
+  });
+
+  it('shows the empty grid with the link icon and New link, and no New link under a tag filter', async () => {
+    mountPartner('/links', ALL_LEAVES, { ...ANSWERS, 'GET /links': { ...LIST, rows: [], live: 0, missingParams: 0 } });
+    const empty = (await screen.findByText('No links yet.')).closest('.lw-console-empty') as HTMLElement;
+    expect(empty.querySelector('.lw-empty-state__icon svg[data-icon="link"]')).not.toBeNull();
+    expect(within(empty).getByRole('button', { name: 'New link' })).toBeTruthy();
+    const filter = screen.getByLabelText('Tags');
+    await waitFor(() => expect(within(filter).getAllByRole('option').map((o) => o.textContent)).toContain('q4'));
+    fireEvent.change(filter, { target: { value: 'q4' } });
+    await waitFor(() => expect(within(screen.getByText('No links yet.').closest('.lw-console-empty') as HTMLElement).queryByRole('button', { name: 'New link' })).toBeNull());
   });
 
   it('hides the writes from a member without links.write', async () => {

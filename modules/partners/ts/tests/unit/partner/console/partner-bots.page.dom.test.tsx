@@ -32,8 +32,9 @@ describe('Bots tab', () => {
 
   it('shows the empty state with Request a bot when the partner has no bot', async () => {
     mountPartner('/links/bots', ALL_LEAVES, { 'GET /bots': { ...BOTS, rows: [], live: 0 } }, BOTS_ON);
-    expect(await screen.findByText('No bots yet.')).toBeTruthy();
-    expect(screen.getAllByRole('button', { name: 'Request a bot' }).length).toBeGreaterThan(0);
+    const empty = (await screen.findByText('No bots yet.')).closest('.lw-console-empty') as HTMLElement;
+    expect(empty.querySelector('.lw-empty-state__icon svg[data-icon="bot"]')).not.toBeNull();
+    expect(within(empty).getByRole('button', { name: 'Request a bot' })).toBeTruthy();
   });
 
   it('withdraws a request from the row menu after a confirm', async () => {

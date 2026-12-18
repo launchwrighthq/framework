@@ -50,7 +50,8 @@ describe('Online page', () => {
 
   it('shows the empty state when nobody is online', async () => {
     mount([]);
-    expect(await screen.findByText('Nobody is online now.', { selector: '.lw-console-page-empty-title' })).toBeTruthy();
+    const empty = (await screen.findByText('Nobody is online now.', { selector: '.lw-empty-state__title' })).closest('.lw-console-empty') as HTMLElement;
+    expect(empty.querySelector('.lw-empty-state__icon svg[data-icon="radar"]')).not.toBeNull();
   });
 });
 

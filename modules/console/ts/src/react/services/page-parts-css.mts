@@ -1,4 +1,4 @@
-// The CSS of the small parts that the console pages draw: the card row, the page empty state, the
+// The CSS of the small parts that the console pages draw: the card row, the
 // term lists, the device cell, the pill row, the role leaves, the recent list, the checklist and
 // the form dialog. Cards keep the 20 px radius and the card shadow of the page kit. The copy button
 // beside an id shows its icon only; its label stays the accessible name.
@@ -6,9 +6,6 @@ export const PAGE_PARTS_CSS = `
 .lw-console-card-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: stretch; }
 .lw-console-chart-card, .lw-console-map-card { box-sizing: border-box; min-width: 0; height: 100%; }
 .lw-console-map-card .lw-console-map { flex: 1; }
-.lw-console-page-empty .lw-empty-state__title { display: grid; justify-items: center; gap: 12px; }
-.lw-console-page-empty-icon { display: inline-grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--lw-color-surface-container); color: var(--lw-color-on-surface-variant); }
-.lw-console-page-empty-title { color: var(--lw-console-ink); font-size: 16px; font-weight: 500; }
 .lw-console-facts, .lw-console-dns-record { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 10px 24px; align-items: center; margin: 0; }
 .lw-console-facts dt, .lw-console-dns-record dt { color: var(--lw-color-on-surface-variant); font-size: 13px; }
 .lw-console-facts dd, .lw-console-dns-record dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }

@@ -2,10 +2,9 @@
 // The Goals page of the partner console: the numbered goals with their condition and the users who
 // met each, "Show removed", and the goal sheet over the condition registry. A met goal is locked:
 // only its name changes. The server refuses a removal that an integration needs.
-import { consolePage, DataGrid, FormField, type RowAction, StatePill, TimeCell, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
+import { consolePage, DataGrid, FormField, PrimaryAction, type RowAction, StatePill, TimeCell, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
 import { Button, Checkbox, Input, RadioGroup, Sheet, useKitClass } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
-import { EmptyPanel } from './empty-panel.tsx';
 import { count } from './figures.tsx';
 import { useIntegrations } from './integrations-data.tsx';
 import { PanelHead } from './panel-head.tsx';
@@ -149,38 +148,37 @@ export function GoalsPanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {
   return (
     <>
       <PanelHead level={level} title="Goals" status={live !== undefined ? <StatePill tone="neutral">{`${live} live`}</StatePill> : null} {...(create === undefined ? {} : { primary: create })} />
-      {list.data !== undefined && list.data.rows.length === 0 && !removed ? (
-        <EmptyPanel icon="circle-check" title="No goals yet" description="A goal counts the users who reach a step, such as a first payment." {...(create === undefined ? {} : { action: create })} />
-      ) : (
-        <DataGrid<GoalRow>
-          id="partner-goals"
-          label="Goals"
-          rows={list.data?.rows}
-          error={list.error}
-          onRetry={list.refresh}
-          rowKey={(g) => String(g.number)}
-          emptyText="No goals yet."
-          rowActions={actions}
-          toolbar={<Checkbox label="Show removed" checked={removed} onChange={(e) => setRemoved(e.target.checked)} />}
-          columns={[
-            { key: 'number', label: '#', width: 56, sortable: true },
-            {
-              key: 'name',
-              label: 'Name',
-              sortable: true,
-              render: (g) => (
-                <span>
-                  {g.name} {g.locked ? <StatePill tone="info">Locked</StatePill> : null} {g.removed ? <StatePill tone="error">Removed</StatePill> : null}
-                </span>
-              ),
-            },
-            { key: 'condition', label: 'Condition', grow: true, render: (g) => conditionText(g.condition, known) },
-            { key: 'met', label: 'Met by', sortable: true, render: (g) => count(g.met) },
-            { key: 'integrations', label: 'Integrations', render: reporters },
-            { key: 'createdAt', label: 'Created', sortable: true, render: (g) => <TimeCell at={g.createdAt} /> },
-          ]}
-        />
-      )}
+      <DataGrid<GoalRow>
+        id="partner-goals"
+        label="Goals"
+        rows={list.data?.rows}
+        error={list.error}
+        onRetry={list.refresh}
+        rowKey={(g) => String(g.number)}
+        emptyText="No goals yet."
+        emptyIcon="circle-check"
+        emptyDescription="A goal counts the users who reach a step, such as a first payment."
+        emptyAction={create === undefined || removed ? undefined : <PrimaryAction {...create} />}
+        rowActions={actions}
+        toolbar={<Checkbox label="Show removed" checked={removed} onChange={(e) => setRemoved(e.target.checked)} />}
+        columns={[
+          { key: 'number', label: '#', width: 56, sortable: true },
+          {
+            key: 'name',
+            label: 'Name',
+            sortable: true,
+            render: (g) => (
+              <span>
+                {g.name} {g.locked ? <StatePill tone="info">Locked</StatePill> : null} {g.removed ? <StatePill tone="error">Removed</StatePill> : null}
+              </span>
+            ),
+          },
+          { key: 'condition', label: 'Condition', grow: true, render: (g) => conditionText(g.condition, known) },
+          { key: 'met', label: 'Met by', sortable: true, render: (g) => count(g.met) },
+          { key: 'integrations', label: 'Integrations', render: reporters },
+          { key: 'createdAt', label: 'Created', sortable: true, render: (g) => <TimeCell at={g.createdAt} /> },
+        ]}
+      />
       {sheet !== null ? (
         <GoalSheet
           conditions={known}

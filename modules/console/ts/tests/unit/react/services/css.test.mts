@@ -93,8 +93,6 @@ describe('CONSOLE_CSS', () => {
   it('gives each part that the module pages draw a rule', () => {
     const parts = [
       'card-row',
-      'page-empty-icon',
-      'page-empty-title',
       'dns-record',
       'facts',
       'device',

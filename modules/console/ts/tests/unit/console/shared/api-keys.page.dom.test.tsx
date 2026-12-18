@@ -40,7 +40,8 @@ describe('API keys page', () => {
 
   it('offers the first key on an empty list', async () => {
     mount([]);
-    expect(await screen.findByText('No API key yet')).toBeTruthy();
+    const empty = (await screen.findByText('No API key yet')).closest('.lw-console-empty') as HTMLElement;
+    expect(empty.querySelector('.lw-empty-state__icon svg[data-icon="key-round"]')).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Create the first key' }));
     expect(await screen.findByRole('dialog', { name: 'New API key' })).toBeTruthy();
   });

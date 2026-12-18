@@ -111,6 +111,6 @@ describe('Abtests page', () => {
   it('shows the empty state with an icon when the catalog has no test', async () => {
     mount(['abtests.read'], '/abtests', []);
     const empty = (await screen.findByText('The catalog has no A/B test.')).closest('.lw-console-empty') as HTMLElement;
-    expect(empty.querySelector('svg[data-icon="flask-conical"]')).not.toBeNull();
+    expect(empty.querySelector('.lw-empty-state__icon svg[data-icon="flask-conical"]')).not.toBeNull();
   });
 });

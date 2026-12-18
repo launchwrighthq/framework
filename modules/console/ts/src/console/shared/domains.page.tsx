@@ -11,7 +11,6 @@ import { type PillTone, StatePill, TimeCell } from '../../react/services/grid-ce
 import type { RowAction } from '../../react/services/grid-row-actions.tsx';
 import { consolePage } from '../../react/services/page.mts';
 import { ActionButton, PageHeader } from '../../react/services/page-header.tsx';
-import { PageEmpty } from './page-empty.tsx';
 
 export const meta = consolePage({
   path: '/domains',
@@ -117,57 +116,51 @@ export default function Domains(): ReactNode {
       },
     },
   ];
-  const rows = poll.data;
   const openAdd = (): void => setAdding(true);
   return (
     <>
       <PageHeader primary={{ label: 'Add domain', onClick: openAdd, disabled: !write }} />
-      {rows !== undefined && rows.length === 0 && poll.error === null ? (
-        <PageEmpty
-          icon="globe"
-          title="No custom domain yet"
-          text="Add a domain, then create its TXT record at your DNS provider."
-          action={
-            write ? (
-              <ActionButton icon="plus" variant="secondary" onClick={openAdd}>
-                Add your first domain
-              </ActionButton>
-            ) : undefined
-          }
-        />
-      ) : (
-        <DataGrid<DomainRow>
-          id="domains"
-          label="Custom domains"
-          rows={rows}
-          error={poll.error}
-          onRetry={poll.refresh}
-          rowKey={(d) => d.id}
-          search="domains"
-          filters={[
-            {
-              key: 'state',
-              label: 'State',
-              type: 'chips',
-              options: [
-                { value: '', label: 'All' },
-                { value: 'verified', label: 'Live' },
-                { value: 'pending', label: 'Waiting' },
-                { value: 'failed', label: 'Failed' },
-              ],
-            },
-          ]}
-          defaultSort={{ key: 'createdAt', dir: 'desc' }}
-          columns={[
-            { key: 'hostname', label: 'Hostname', sortable: true, grow: true, render: (d) => <code>{d.hostname}</code> },
-            { key: 'record', label: 'DNS record', minWidth: 280, render: (d) => <DnsRecordCell record={d.record} /> },
-            { key: 'state', label: 'State', sortable: true, render: (d) => <StatePill tone={DOMAIN_STATES[d.state].tone}>{DOMAIN_STATES[d.state].label}</StatePill> },
-            { key: 'checkedAt', label: 'Checked', sortable: true, render: (d) => <TimeCell at={d.checkedAt} /> },
-            { key: 'createdAt', label: 'Added', sortable: true, render: (d) => <TimeCell at={d.createdAt} /> },
-          ]}
-          {...(write ? { rowActions: actions } : {})}
-        />
-      )}
+      <DataGrid<DomainRow>
+        id="domains"
+        label="Custom domains"
+        rows={poll.data}
+        error={poll.error}
+        onRetry={poll.refresh}
+        rowKey={(d) => d.id}
+        search="domains"
+        emptyText="No custom domain yet"
+        emptyIcon="globe"
+        emptyDescription="Add a domain, then create its TXT record at your DNS provider."
+        emptyAction={
+          write ? (
+            <ActionButton icon="plus" variant="secondary" onClick={openAdd}>
+              Add your first domain
+            </ActionButton>
+          ) : undefined
+        }
+        filters={[
+          {
+            key: 'state',
+            label: 'State',
+            type: 'chips',
+            options: [
+              { value: '', label: 'All' },
+              { value: 'verified', label: 'Live' },
+              { value: 'pending', label: 'Waiting' },
+              { value: 'failed', label: 'Failed' },
+            ],
+          },
+        ]}
+        defaultSort={{ key: 'createdAt', dir: 'desc' }}
+        columns={[
+          { key: 'hostname', label: 'Hostname', sortable: true, grow: true, render: (d) => <code>{d.hostname}</code> },
+          { key: 'record', label: 'DNS record', minWidth: 280, render: (d) => <DnsRecordCell record={d.record} /> },
+          { key: 'state', label: 'State', sortable: true, render: (d) => <StatePill tone={DOMAIN_STATES[d.state].tone}>{DOMAIN_STATES[d.state].label}</StatePill> },
+          { key: 'checkedAt', label: 'Checked', sortable: true, render: (d) => <TimeCell at={d.checkedAt} /> },
+          { key: 'createdAt', label: 'Added', sortable: true, render: (d) => <TimeCell at={d.createdAt} /> },
+        ]}
+        {...(write ? { rowActions: actions } : {})}
+      />
       {write ? (
         <AddDomain
           open={adding}

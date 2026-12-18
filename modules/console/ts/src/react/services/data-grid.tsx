@@ -96,6 +96,8 @@ export interface DataGridCommonProps<R> {
   emptyText?: string;
   /** The icon above the empty text. */
   emptyIcon?: ConsoleIconName;
+  /** The sentence under the empty text of a table with no filter: what a row is and how one starts. */
+  emptyDescription?: string;
   /** The next step of an empty table with no filter, for example the create button of the page. */
   emptyAction?: ReactNode;
 }
@@ -329,6 +331,7 @@ interface GridViewProps<R> {
 interface GridEmptyProps {
   text: string | undefined;
   icon: ConsoleIconName | undefined;
+  description: string | undefined;
   action: ReactNode;
   filtered: boolean;
   t: Translate;
@@ -336,12 +339,13 @@ interface GridEmptyProps {
 }
 
 /** The empty state: a filtered grid offers to clear its filters, an unfiltered one shows its next step. */
-function GridEmpty({ text, icon, action, filtered, t, clear }: GridEmptyProps): ReactNode {
+function GridEmpty({ text, icon, description, action, filtered, t, clear }: GridEmptyProps): ReactNode {
   return (
     <EmptyState
       className="lw-console-empty"
       icon={icon === undefined ? undefined : <Icon name={icon} size={24} />}
       title={filtered ? t('console.grid.filteredEmpty') : (text ?? t('console.grid.empty'))}
+      description={filtered ? undefined : description}
       actions={
         filtered ? (
           <Button variant="secondary" size="sm" onClick={clear}>
@@ -394,6 +398,7 @@ function GridView<R>({ props, layout, params, setParams, size }: GridViewProps<R
         <GridEmpty
           text={props.emptyText}
           icon={props.emptyIcon}
+          description={props.emptyDescription}
           action={props.emptyAction}
           filtered={Object.keys(state.filters).length > 0}
           t={t}

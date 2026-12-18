@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 // The Settlements page of the partner console in jsdom: the tiles, the wallet, the earnings, the
-// requests with the explorer link, the confirm dialog of a request and the reason it is off.
+// requests with the explorer link, the confirm dialog of a request, the reason it is off, and the
+// empty panel before the payout terms.
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type Answers, cells, mountPartner } from '../../../support/console.tsx';
@@ -25,6 +26,13 @@ describe('Settlements page', () => {
     expect(screen.getByText('TQ5kF8vJr3xWq9Lm2Rz9wXaPb7Nc4Hd6Ue')).toBeTruthy();
     const earnings = screen.getByRole('table', { name: 'Earnings' });
     expect(cells(earnings.querySelector('tbody tr'))).toEqual(['Dec 7 to Dec 13', '38', '0', '$296.40', '$0.00', '$296.40', '$296.40', '$0.00']);
+  });
+
+  it('shows the empty panel with the wallet icon while the manager has set no payout terms', async () => {
+    mountPartner('/settlements', ALL_LEAVES, { ...ANSWERS, 'GET /settlements': makeSettlements({ visible: false }) });
+    const empty = (await screen.findByText('No payouts yet')).closest('.lw-empty-state') as HTMLElement;
+    expect(empty.querySelector('.lw-empty-state__icon svg[data-icon="wallet"]')).not.toBeNull();
+    expect(within(empty).getByText('Your manager has not set payout terms.')).toBeTruthy();
   });
 
   it('links a paid request to the explorer of its network', async () => {

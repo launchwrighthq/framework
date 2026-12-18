@@ -7,7 +7,6 @@ import type { z } from '@launchwrighthq/kernel';
 import { Alert, Button, CopyButton, Dialog, InfoTooltip, Input, type StatusTone, Tooltip } from '@launchwrighthq/ui/react';
 import { type ReactNode, useEffect, useState } from 'react';
 import type { domainSchema } from '../../http/domains.mts';
-import { EmptyPanel } from './empty-panel.tsx';
 import { count } from './figures.tsx';
 import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
@@ -216,34 +215,28 @@ export function DomainsPanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {
     <>
       <PanelHead level={level} title="Domains" status={list !== undefined ? <StatePill tone="neutral">{`${list.used} of ${list.max}`}</StatePill> : null} actions={write && list !== undefined ? <AddButton list={list} onAdd={() => setAdding(true)} /> : null} />
       {list !== undefined && !list.enabled ? <Alert tone="info">{list.reason ?? 'Own domains are off for this program.'}</Alert> : null}
-      {list !== undefined && list.rows.length === 0 ? (
-        <EmptyPanel
-          icon="globe"
-          title="No domains yet"
-          description="Your links use the domains of the brand. Add a domain of your own to show it in your links."
-          {...(write && list.used < list.max ? { action: { label: 'Add domain', onClick: () => setAdding(true) } } : {})}
-        />
-      ) : (
-        <DataGrid<DomainView>
-          id="partner-domains"
-          label="Domains"
-          rows={list?.rows.filter((d) => inSegment(d, segment))}
-          error={read.error}
-          onRetry={read.refresh}
-          rowKey={(d) => d.id}
-          search="hostname"
-          emptyText="No domains in this state."
-          onRowClick={setOpen}
-          rowActions={actions}
-          toolbar={<FilterChips label="State" options={SEGMENTS.map((s) => ({ ...s, count: list?.rows.filter((d) => inSegment(d, s.value)).length ?? 0 }))} value={segment} onChange={setSegment} />}
-          columns={[
-            { key: 'hostname', label: 'Hostname', grow: true, sortable: true },
-            { key: 'state', label: 'State', render: (d) => <DomainState domain={d} /> },
-            { key: 'liveLinks', label: 'Used by', sortable: true, render: (d) => count(d.liveLinks) },
-            { key: 'addedAt', label: 'Added', sortable: true, render: (d) => <TimeCell at={d.addedAt} /> },
-          ]}
-        />
-      )}
+      <DataGrid<DomainView>
+        id="partner-domains"
+        label="Domains"
+        rows={list?.rows.filter((d) => inSegment(d, segment))}
+        error={read.error}
+        onRetry={read.refresh}
+        rowKey={(d) => d.id}
+        search="hostname"
+        emptyText={segment === 'all' ? 'No domains yet' : 'No domains in this state.'}
+        emptyIcon="globe"
+        {...(segment === 'all' ? { emptyDescription: 'Your links use the domains of the brand. Add a domain of your own to show it in your links.' } : {})}
+        emptyAction={segment === 'all' && write && list !== undefined && list.used < list.max ? <PrimaryAction label="Add domain" onClick={() => setAdding(true)} /> : undefined}
+        onRowClick={setOpen}
+        rowActions={actions}
+        toolbar={<FilterChips label="State" options={SEGMENTS.map((s) => ({ ...s, count: list?.rows.filter((d) => inSegment(d, s.value)).length ?? 0 }))} value={segment} onChange={setSegment} />}
+        columns={[
+          { key: 'hostname', label: 'Hostname', grow: true, sortable: true },
+          { key: 'state', label: 'State', render: (d) => <DomainState domain={d} /> },
+          { key: 'liveLinks', label: 'Used by', sortable: true, render: (d) => count(d.liveLinks) },
+          { key: 'addedAt', label: 'Added', sortable: true, render: (d) => <TimeCell at={d.addedAt} /> },
+        ]}
+      />
       {adding ? (
         <AddDialog
           onClose={() => setAdding(false)}

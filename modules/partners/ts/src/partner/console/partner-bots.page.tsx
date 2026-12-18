@@ -2,11 +2,10 @@
 // The Bots tab of the Links page: each bot of the partner with its state and reason, its default
 // link, and its starts, opens and new users; the row menu (Open bot page, Edit, Withdraw or
 // Delete), "Request a bot" and the empty state. It mounts while the bots switch is on.
-import { consolePage, DataGrid, type GridColumn, type RowAction, StatePill, TimeCell, useConsole, useNavigate } from '@launchwrighthq/console/react';
+import { consolePage, DataGrid, type GridColumn, PrimaryAction, type RowAction, StatePill, TimeCell, useConsole, useNavigate } from '@launchwrighthq/console/react';
 import { type ReactNode, useState } from 'react';
 import { BotCell, BotState, type BotWire, useBots } from './bot-parts.tsx';
 import { BotRequestDialog } from './bot-request-dialog.tsx';
-import { EmptyPanel } from './empty-panel.tsx';
 import { count } from './figures.tsx';
 import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
@@ -80,22 +79,21 @@ export function BotsPanel({ level = 1, onOpen }: BotsPanelProps): ReactNode {
   return (
     <>
       <PanelHead level={level} title="Bots" status={data !== undefined ? <StatePill tone="neutral">{`${data.live} of ${data.max} bots`}</StatePill> : null} {...(request === undefined ? {} : { primary: request })} />
-      {data !== undefined && data.rows.length === 0 ? (
-        <EmptyPanel icon="bot" title="No bots yet." description="A bot of your own greets your readers and opens the app." {...(request === undefined ? {} : { action: request })} />
-      ) : (
-        <DataGrid<BotWire>
-          id="partner-bots"
-          label="Bots"
-          rows={data?.rows}
-          error={list.error}
-          onRetry={list.refresh}
-          rowKey={(b) => b.id}
-          emptyText="No bots yet."
-          columns={COLUMNS}
-          onRowClick={open}
-          rowActions={rowActions}
-        />
-      )}
+      <DataGrid<BotWire>
+        id="partner-bots"
+        label="Bots"
+        rows={data?.rows}
+        error={list.error}
+        onRetry={list.refresh}
+        rowKey={(b) => b.id}
+        emptyText="No bots yet."
+        emptyIcon="bot"
+        emptyDescription="A bot of your own greets your readers and opens the app."
+        emptyAction={request === undefined ? undefined : <PrimaryAction {...request} />}
+        columns={COLUMNS}
+        onRowClick={open}
+        rowActions={rowActions}
+      />
       {editing !== null ? (
         <BotRequestDialog
           {...(editing === 'new' ? {} : { bot: editing })}

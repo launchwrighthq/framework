@@ -12,7 +12,6 @@ import { StatePill, TimeCell } from '../../react/services/grid-cells.tsx';
 import type { RowAction } from '../../react/services/grid-row-actions.tsx';
 import { consolePage } from '../../react/services/page.mts';
 import { ActionButton, PageHeader } from '../../react/services/page-header.tsx';
-import { PageEmpty } from './page-empty.tsx';
 import { ZodFields } from './zod-fields.tsx';
 
 export const meta = consolePage({
@@ -73,42 +72,36 @@ export default function ApiKeys(): ReactNode {
           },
         ];
   const openCreate = (): void => setCreating(true);
-  const rows = poll.data;
   return (
     <>
       <PageHeader primary={{ label: 'Create key', onClick: openCreate, disabled: !write }} />
-      {rows !== undefined && rows.length === 0 && poll.error === null ? (
-        <PageEmpty
-          icon="key-round"
-          title="No API key yet"
-          text="A key lets a script call the console API with a part of your leaves."
-          action={
-            write ? (
-              <ActionButton icon="plus" variant="secondary" onClick={openCreate}>
-                Create the first key
-              </ActionButton>
-            ) : undefined
-          }
-        />
-      ) : (
-        <DataGrid<ApiKeyView>
-          id="api-keys"
-          label="API keys"
-          plain
-          rows={rows}
-          error={poll.error}
-          onRetry={poll.refresh}
-          rowKey={(k) => k.id}
-          columns={[
-            { key: 'name', label: 'Name', grow: true },
-            { key: 'prefix', label: 'Prefix', kind: 'id', render: (k) => <code>{k.prefix}</code> },
-            { key: 'scopes', label: 'Scopes', render: (k) => k.scopes.join(', ') },
-            { key: 'lastUsedAt', label: 'Last used', render: (k) => (k.lastUsedAt ? <TimeCell at={k.lastUsedAt} /> : 'Never') },
-            { key: 'state', label: 'State', render: (k) => (k.revokedAt ? <StatePill tone="error">revoked</StatePill> : <StatePill tone="success">live</StatePill>) },
-          ]}
-          {...(write ? { rowActions: revokeAction } : {})}
-        />
-      )}
+      <DataGrid<ApiKeyView>
+        id="api-keys"
+        label="API keys"
+        plain
+        rows={poll.data}
+        error={poll.error}
+        onRetry={poll.refresh}
+        rowKey={(k) => k.id}
+        emptyText="No API key yet"
+        emptyIcon="key-round"
+        emptyDescription="A key lets a script call the console API with a part of your leaves."
+        emptyAction={
+          write ? (
+            <ActionButton icon="plus" variant="secondary" onClick={openCreate}>
+              Create the first key
+            </ActionButton>
+          ) : undefined
+        }
+        columns={[
+          { key: 'name', label: 'Name', grow: true },
+          { key: 'prefix', label: 'Prefix', kind: 'id', render: (k) => <code>{k.prefix}</code> },
+          { key: 'scopes', label: 'Scopes', render: (k) => k.scopes.join(', ') },
+          { key: 'lastUsedAt', label: 'Last used', render: (k) => (k.lastUsedAt ? <TimeCell at={k.lastUsedAt} /> : 'Never') },
+          { key: 'state', label: 'State', render: (k) => (k.revokedAt ? <StatePill tone="error">revoked</StatePill> : <StatePill tone="success">live</StatePill>) },
+        ]}
+        {...(write ? { rowActions: revokeAction } : {})}
+      />
       {write ? (
         <CreateKeySheet
           open={creating}

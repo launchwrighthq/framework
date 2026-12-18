@@ -32,11 +32,8 @@ function NoShows({ range, onAll }: { range: ConsoleRange; onAll: () => void }): 
   return (
     <EmptyState
       className="lw-console-empty"
-      title={
-        <>
-          <Icon name="layers" size={20} /> No modal showed in this range.
-        </>
-      }
+      icon={<Icon name="layers" size={24} />}
+      title="No modal showed in this range."
       description="A modal counts here once the app shows it to a user."
       actions={
         range === 'all' ? undefined : (

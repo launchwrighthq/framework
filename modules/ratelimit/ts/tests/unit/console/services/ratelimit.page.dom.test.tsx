@@ -78,7 +78,7 @@ describe('Ratelimit page', () => {
   it('shows the empty state with an icon when the app has no policy', async () => {
     mount('/ratelimit', { policies: [] });
     const empty = (await screen.findByText('The app has no rate limit policy.')).closest('.lw-console-empty') as HTMLElement;
-    expect(empty.querySelector('svg[data-icon="gauge"]')).not.toBeNull();
+    expect(empty.querySelector('.lw-empty-state__icon svg[data-icon="gauge"]')).not.toBeNull();
     expect(within(empty).getByRole('button', { name: 'Refresh' })).toBeTruthy();
   });
 

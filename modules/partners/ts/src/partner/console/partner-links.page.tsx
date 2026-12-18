@@ -3,11 +3,10 @@
 // required parameter, the filters (range, tags, deleted), one row per link with its tags, its first
 // address and its figures, the row menu (Open, Edit, All addresses, Delete, Restore, Delete for
 // good) and the link dialog. Open and `?open=<id>` show the link page.
-import { consolePage, DataGrid, type GridColumn, RangeSelect, type RowAction, StatePill, TimeCell, useConsole, usePoll, useSearchParams } from '@launchwrighthq/console/react';
+import { consolePage, DataGrid, type GridColumn, PrimaryAction, RangeSelect, type RowAction, StatePill, TimeCell, useConsole, usePoll, useSearchParams } from '@launchwrighthq/console/react';
 import { Alert, Button, Checkbox, CopyButton, Dialog } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import type { LinkView } from '../../http/links.mts';
-import { EmptyPanel } from './empty-panel.tsx';
 import { count, money, partnerRange, PARTNER_RANGES } from './figures.tsx';
 import { Addresses, LinkDialog, type LinkOptions } from './link-dialog.tsx';
 import { LinkPage } from './link-page.tsx';
@@ -140,34 +139,33 @@ export function LinksPanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {
       {data !== undefined && data.missingParams > 0 ? (
         <Alert tone="warning">{`${count(data.missingParams)} users came without a required parameter.`}</Alert>
       ) : null}
-      {data !== undefined && data.rows.length === 0 && !deleted && tag === '' ? (
-        <EmptyPanel icon="link" title="No links yet" description="A link counts the people who open it, join and pay." {...(newLink === undefined ? {} : { action: newLink })} />
-      ) : (
-        <DataGrid<LinkView>
-          id="partner-links"
-          label="Links"
-          rows={data?.rows}
-          error={list.error}
-          onRetry={list.refresh}
-          rowKey={(l) => l.id}
-          search="links"
-          emptyText="No links yet."
-          columns={data === undefined ? [] : columns(data, options.data?.offers ?? [], setFaces, tagCell)}
-          rowActions={(l) => rowActions(l)}
-          toolbar={
-            <>
-              <RangeSelect variant="ghost" label="Range of the figures" ranges={PARTNER_RANGES} value={range} onChange={(r) => setRange(partnerRange(r))} />
-              <TagFilter tags={tags.data?.rows ?? []} value={tag} onChange={setTag} />
-              <Checkbox label="Show deleted" checked={deleted} onChange={(e) => setDeleted(e.target.checked)} />
-              {scope.canWrite('links.write') ? (
-                <Button variant="ghost" size="sm" onClick={() => setManage(true)}>
-                  Manage tags
-                </Button>
-              ) : null}
-            </>
-          }
-        />
-      )}
+      <DataGrid<LinkView>
+        id="partner-links"
+        label="Links"
+        rows={data?.rows}
+        error={list.error}
+        onRetry={list.refresh}
+        rowKey={(l) => l.id}
+        search="links"
+        emptyText="No links yet."
+        emptyIcon="link"
+        emptyDescription="A link counts the people who open it, join and pay."
+        emptyAction={newLink === undefined || deleted || tag !== '' ? undefined : <PrimaryAction {...newLink} />}
+        columns={data === undefined ? [] : columns(data, options.data?.offers ?? [], setFaces, tagCell)}
+        rowActions={(l) => rowActions(l)}
+        toolbar={
+          <>
+            <RangeSelect variant="ghost" label="Range of the figures" ranges={PARTNER_RANGES} value={range} onChange={(r) => setRange(partnerRange(r))} />
+            <TagFilter tags={tags.data?.rows ?? []} value={tag} onChange={setTag} />
+            <Checkbox label="Show deleted" checked={deleted} onChange={(e) => setDeleted(e.target.checked)} />
+            {scope.canWrite('links.write') ? (
+              <Button variant="ghost" size="sm" onClick={() => setManage(true)}>
+                Manage tags
+              </Button>
+            ) : null}
+          </>
+        }
+      />
       {editing !== null && options.data !== undefined ? (
         <LinkDialog
           options={options.data}

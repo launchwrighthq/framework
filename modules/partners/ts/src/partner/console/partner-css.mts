@@ -146,7 +146,6 @@ export const PARTNERS_CSS = `
 .lw-partners-chat-menu { padding: 2px 10px; border-radius: 12px; background: #3390ec; color: #ffffff; font-weight: 600; }
 .lw-partners-id { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
 .lw-partners-empty { display: grid; justify-items: center; gap: 4px; padding: 40px 24px; border: 1px solid var(--lw-color-outline-variant); border-radius: var(--lw-console-card-radius, 20px); background: var(--lw-color-surface-container-lowest); box-shadow: var(--lw-console-card-shadow, none); text-align: center; }
-.lw-partners-empty-icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 12px; background: color-mix(in srgb, var(--lw-color-primary) 10%, transparent); color: var(--lw-color-primary); }
 .lw-partners-empty .lw-empty-state { border: 0; padding: 0; }
 .lw-partners-field-group { display: grid; gap: 8px; min-width: 0; }
 .lw-partners-field-group-head { justify-content: space-between; }

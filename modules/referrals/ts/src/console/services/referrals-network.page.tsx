@@ -87,11 +87,8 @@ function NoUser(): ReactNode {
   return (
     <EmptyState
       className="lw-console-empty"
-      title={
-        <>
-          <Icon name="users" size={20} /> Pick a user to see the network.
-        </>
-      }
+      icon={<Icon name="users" size={24} />}
+      title="Pick a user to see the network."
       description="Type the id of a user above, or open a user from the Claims tab."
     />
   );

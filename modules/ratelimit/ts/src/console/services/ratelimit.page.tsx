@@ -69,11 +69,8 @@ function NoPolicies(): ReactNode {
   return (
     <EmptyState
       className="lw-console-empty"
-      title={
-        <>
-          <Icon name="gauge" size={20} /> The app has no rate limit policy.
-        </>
-      }
+      icon={<Icon name="gauge" size={24} />}
+      title="The app has no rate limit policy."
       description="A module or the app declares its policies in code."
       actions={
         <Button variant="secondary" size="sm" onClick={refreshAll}>

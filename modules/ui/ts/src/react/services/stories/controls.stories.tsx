@@ -12,7 +12,7 @@ const PLANS: SelectOption[] = [
   { value: 'enterprise', label: 'Enterprise', disabled: true },
 ];
 
-function ButtonStory({ icon, ...props }: Omit<ComponentProps<typeof Button>, 'icon'> & { icon: 'none' | 'plus' }): ReactNode {
+function ButtonStory({ icon, ...props }: Omit<ComponentProps<typeof Button>, 'icon'> & { icon: '' | 'plus' }): ReactNode {
   return <Button {...props} icon={icon === 'plus' ? <Plus aria-hidden="true" /> : undefined} />;
 }
 
@@ -53,7 +53,8 @@ export const controlStories: Story[] = [
     about: 'A button that starts one action. The variant gives the weight of the action, and loading blocks a second click.',
     controls: {
       children: text('Save changes', { about: 'The button text.' }),
-      icon: select(['none', 'plus'], 'none', { type: 'ReactNode', about: 'A leading lucide icon, such as the plus icon of a create action.' }),
+      // The empty option is no icon: the generated usage leaves an empty value out.
+      icon: select(['', 'plus'], '', { type: 'ReactNode', about: 'A leading lucide icon, such as the plus icon of a create action.' }),
       variant: select(['primary', 'secondary', 'ghost', 'danger'], 'primary', { type: 'ButtonVariant', about: 'The weight of the action. Danger is for a destructive action.' }),
       size: select(['sm', 'md', 'lg'], 'md', { type: 'ButtonSize', about: 'The height and the text size.' }),
       loading: boolean(false, { about: 'Marks the button busy (aria-busy) and blocks clicks.' }),

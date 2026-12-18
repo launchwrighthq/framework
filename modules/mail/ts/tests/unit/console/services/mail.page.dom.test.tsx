@@ -116,7 +116,7 @@ describe('Mail page', () => {
   it('shows the empty state with an icon and a refresh when the outbox has no mail', async () => {
     mount(['mail.read'], '/mail', []);
     const empty = (await screen.findByText('The outbox has no mail.')).closest('.lw-console-empty') as HTMLElement;
-    expect(empty.querySelector('svg[data-icon="mail"]')).not.toBeNull();
+    expect(empty.querySelector('.lw-empty-state__icon svg[data-icon="mail"]')).not.toBeNull();
     expect(within(empty).getByRole('button', { name: 'Refresh' })).toBeTruthy();
     expect(screen.queryByRole('table', { name: 'Mail outbox' })).toBeNull();
   });

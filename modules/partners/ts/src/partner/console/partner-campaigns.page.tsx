@@ -2,7 +2,7 @@
 // The Campaigns page of the partner console: the performance tiles of the listed campaigns in a
 // range, one row per campaign with its costs and returns, the search, the links and tags filters,
 // Show archived, the row menu (Open, Edit, Import spend), the campaign dialog and the spend import.
-import { consolePage, DataGrid, type GridColumn, type RowAction, RangeSelect, TimeCell, useConsole, useNavigate, usePoll, useSearchParams } from '@launchwrighthq/console/react';
+import { consolePage, DataGrid, type GridColumn, PrimaryAction, type RowAction, RangeSelect, TimeCell, useConsole, useNavigate, usePoll, useSearchParams } from '@launchwrighthq/console/react';
 import { Checkbox, SectionHead, Select } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import type { z } from '@launchwrighthq/kernel';
@@ -10,7 +10,6 @@ import type { campaignListSchema, CampaignWire } from '../../http/campaigns-sche
 import { CampaignDialog, useImportSave } from './campaign-dialog.tsx';
 import { percentBp, signedPercentBp, usd } from './campaign-money.mts';
 import { CampaignDays, CampaignState, CampaignTiles, NoLeadNote } from './campaign-parts.tsx';
-import { EmptyPanel } from './empty-panel.tsx';
 import { count, partnerRange, PARTNER_RANGES } from './figures.tsx';
 import { useLinks } from './grid-filters.tsx';
 import { PanelHead } from './panel-head.tsx';
@@ -119,29 +118,28 @@ export function CampaignsPanel({ level = 1, onOpen }: CampaignsPanelProps): Reac
       <PanelHead level={level} title="Campaigns" {...(create === undefined ? {} : { primary: create })} />
       <SectionHead level={2} title="Performance" actions={<RangeSelect variant="ghost" label="Range of the figures" ranges={PARTNER_RANGES} value={range} onChange={(r) => setRange(partnerRange(r))} />} />
       {data !== undefined ? <CampaignTiles label="Performance" figures={data.totals.range} prior={data.totals.prior} range={range} spendHint={`${count(data.rows.length)} campaigns`} /> : null}
-      {data !== undefined && data.rows.length === 0 && !archived && tag === '' ? (
-        <EmptyPanel icon="megaphone" title="No campaigns yet" description="A campaign puts the spend of an ad push beside the leads and the money of its links." {...(create === undefined ? {} : { action: create })} />
-      ) : (
-        <DataGrid<CampaignWire>
-          id="partner-campaigns"
-          label="Campaigns"
-          rows={rows}
-          error={list.error}
-          onRetry={list.refresh}
-          rowKey={(c) => c.id}
-          search="campaigns"
-          emptyText="No campaigns yet."
-          columns={columns(tagCell)}
-          rowActions={rowActions}
-          toolbar={
-            <>
-              <Select label="Links" options={[{ value: '', label: 'All links' }, ...links.map((l) => ({ value: l.id, label: `c${l.code} ${l.name}` }))]} value={link} onChange={(e) => setLink(e.currentTarget.value)} />
-              <TagFilter tags={tags.data?.rows ?? []} value={tag} onChange={setTag} />
-              <Checkbox label="Show archived" checked={archived} onChange={(e) => setArchived(e.target.checked)} />
-            </>
-          }
-        />
-      )}
+      <DataGrid<CampaignWire>
+        id="partner-campaigns"
+        label="Campaigns"
+        rows={rows}
+        error={list.error}
+        onRetry={list.refresh}
+        rowKey={(c) => c.id}
+        search="campaigns"
+        emptyText="No campaigns yet."
+        emptyIcon="megaphone"
+        emptyDescription="A campaign puts the spend of an ad push beside the leads and the money of its links."
+        emptyAction={create === undefined || archived || tag !== '' || link !== '' ? undefined : <PrimaryAction {...create} />}
+        columns={columns(tagCell)}
+        rowActions={rowActions}
+        toolbar={
+          <>
+            <Select label="Links" options={[{ value: '', label: 'All links' }, ...links.map((l) => ({ value: l.id, label: `c${l.code} ${l.name}` }))]} value={link} onChange={(e) => setLink(e.currentTarget.value)} />
+            <TagFilter tags={tags.data?.rows ?? []} value={tag} onChange={setTag} />
+            <Checkbox label="Show archived" checked={archived} onChange={(e) => setArchived(e.target.checked)} />
+          </>
+        }
+      />
       {editing !== null ? <CampaignDialog campaign={editing === 'new' ? null : editing} links={links} onClose={() => setEditing(null)} onDone={done} /> : null}
       {importInto !== null ? (
         <SpendImportDialog

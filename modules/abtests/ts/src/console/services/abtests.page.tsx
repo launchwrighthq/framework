@@ -178,11 +178,8 @@ function NoTests(): ReactNode {
   return (
     <EmptyState
       className="lw-console-empty"
-      title={
-        <>
-          <Icon name="flask-conical" size={20} /> The catalog has no A/B test.
-        </>
-      }
+      icon={<Icon name="flask-conical" size={24} />}
+      title="The catalog has no A/B test."
       description="The app declares its tests in code. A new test shows here after the next deploy."
       actions={
         <Button variant="secondary" size="sm" onClick={refreshAll}>

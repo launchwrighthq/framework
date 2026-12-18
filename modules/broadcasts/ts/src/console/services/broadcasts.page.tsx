@@ -89,11 +89,8 @@ function NoCampaigns({ writer }: { writer: boolean }): ReactNode {
   return (
     <EmptyState
       className="lw-console-empty"
-      title={
-        <>
-          <Icon name="megaphone" size={20} /> No campaign yet.
-        </>
-      }
+      icon={<Icon name="megaphone" size={24} />}
+      title="No campaign yet."
       description="A campaign sends one message to an audience, now or at a set time."
       actions={writer ? <PrimaryAction label="New broadcast" to="/broadcasts/new" /> : undefined}
     />

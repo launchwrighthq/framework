@@ -8,7 +8,6 @@ import { HeaderCounter } from '../../react/services/header-items.tsx';
 import { consolePage } from '../../react/services/page.mts';
 import { HeaderSlot } from '../../react/services/page-actions.tsx';
 import { ActorCell } from '../shared/actor-cell.tsx';
-import { PageEmpty } from '../shared/page-empty.tsx';
 import { canReadPeople, lookupPeople, type Person } from '../shared/people.mts';
 import { countBy, metaText, OnlineByPage, OnlineMap, type PresenceRow, useOnline } from '../shared/realtime.tsx';
 
@@ -50,24 +49,23 @@ export default function Online(): ReactNode {
         <OnlineMap online={online} />
         <OnlineByPage online={online} />
       </div>
-      {rows !== undefined && rows.length === 0 && online.error === null ? (
-        <PageEmpty icon="radar" title="Nobody is online now." text="A user shows here while the app sends a heartbeat." />
-      ) : (
-        <DataGrid<PresenceRow>
-          id="online"
-          label="Online users"
-          rows={rows}
-          error={online.error}
-          onRetry={online.refresh}
-          rowKey={(r) => r.actorId}
-          columns={[
-            { key: 'actorId', label: 'User', grow: true, minWidth: 220, render: (r) => <ActorCell id={r.actorId} person={people.data?.get(r.actorId)} /> },
-            { key: 'country', label: 'Country', render: (r) => countryName(metaText(r, 'country')) },
-            { key: 'page', label: 'Page', render: (r) => metaText(r, 'page') ?? '-' },
-            { key: 'lastBeatAt', label: 'Last beat', sortable: true, render: (r) => <TimeCell at={r.lastBeatAt} /> },
-          ]}
-        />
-      )}
+      <DataGrid<PresenceRow>
+        id="online"
+        label="Online users"
+        rows={rows}
+        error={online.error}
+        onRetry={online.refresh}
+        rowKey={(r) => r.actorId}
+        emptyText="Nobody is online now."
+        emptyIcon="radar"
+        emptyDescription="A user shows here while the app sends a heartbeat."
+        columns={[
+          { key: 'actorId', label: 'User', grow: true, minWidth: 220, render: (r) => <ActorCell id={r.actorId} person={people.data?.get(r.actorId)} /> },
+          { key: 'country', label: 'Country', render: (r) => countryName(metaText(r, 'country')) },
+          { key: 'page', label: 'Page', render: (r) => metaText(r, 'page') ?? '-' },
+          { key: 'lastBeatAt', label: 'Last beat', sortable: true, render: (r) => <TimeCell at={r.lastBeatAt} /> },
+        ]}
+      />
     </>
   );
 }

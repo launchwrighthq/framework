@@ -66,7 +66,8 @@ describe('Domains page', () => {
 
   it('offers the add action on an empty list', async () => {
     mount([], LIVE);
-    expect(await screen.findByText('No custom domain yet')).toBeTruthy();
+    const empty = (await screen.findByText('No custom domain yet')).closest('.lw-console-empty') as HTMLElement;
+    expect(empty.querySelector('.lw-empty-state__icon svg[data-icon="globe"]')).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Add your first domain' }));
     await waitFor(() => expect(screen.getByRole('dialog', { name: 'Add domain' })).toBeTruthy());
   });

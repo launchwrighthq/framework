@@ -36,11 +36,8 @@ function NoMail(): ReactNode {
   return (
     <EmptyState
       className="lw-console-empty"
-      title={
-        <>
-          <Icon name="mail" size={20} /> The outbox has no mail.
-        </>
-      }
+      icon={<Icon name="mail" size={24} />}
+      title="The outbox has no mail."
       description="Each mail of the app waits here until a driver sends it."
       actions={
         <Button variant="secondary" size="sm" onClick={refreshAll}>

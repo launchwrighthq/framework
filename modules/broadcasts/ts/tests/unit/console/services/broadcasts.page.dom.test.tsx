@@ -91,7 +91,7 @@ describe('Broadcasts page', () => {
       </WithConsole>,
     );
     const empty = (await screen.findByText('No campaign yet.')).closest('.lw-console-empty') as HTMLElement;
-    expect(empty.querySelector('svg[data-icon="megaphone"]')).not.toBeNull();
+    expect(empty.querySelector('.lw-empty-state__icon svg[data-icon="megaphone"]')).not.toBeNull();
     expect(within(empty).getByRole('button', { name: 'New broadcast' })).toBeTruthy();
     expect(screen.queryByRole('table', { name: 'Campaigns' })).toBeNull();
   });

@@ -43,7 +43,7 @@ describe('Modals page', () => {
       </WithConsole>,
     );
     const empty = (await screen.findByText('No modal showed in this range.')).closest('.lw-console-empty') as HTMLElement;
-    expect(empty.querySelector('svg[data-icon="layers"]')).not.toBeNull();
+    expect(empty.querySelector('.lw-empty-state__icon svg[data-icon="layers"]')).not.toBeNull();
     fireEvent.click(within(empty).getByRole('button', { name: 'Show all time' }));
     await waitFor(() => expect(api.calls.filter((c) => c.path === '/modals').some((c) => !c.search.has('from'))).toBe(true));
   });

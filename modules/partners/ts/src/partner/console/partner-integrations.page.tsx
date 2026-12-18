@@ -2,10 +2,9 @@
 // The Integrations page of the partner console: each integration with its tags, type, postbacks,
 // goals, links, last delivery and status; the filters links and tags; the row menu (Edit, Send
 // test event, Rotate secret, Recent deliveries, Remove); the wizard and the setup guide download.
-import { ActionButton, consolePage, DataGrid, type GridColumn, type RowAction, StatePill, TimeCell, useConsole, useNavigate, useWrite } from '@launchwrighthq/console/react';
+import { ActionButton, consolePage, DataGrid, type GridColumn, PrimaryAction, type RowAction, StatePill, TimeCell, useConsole, useNavigate, useWrite } from '@launchwrighthq/console/react';
 import { Dialog, Select } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
-import { EmptyPanel } from './empty-panel.tsx';
 import { IdCell, useLinks } from './grid-filters.tsx';
 import { IntegrationWizard } from './integration-wizard.tsx';
 import { INTEGRATION_REFUSALS, type IntegrationRow, inTestMode, OutcomeBadge, TYPE_LABELS, useIntegrations, vendorLine } from './integrations-data.tsx';
@@ -172,27 +171,26 @@ export function IntegrationsPanel({ level = 1, onDeliveries }: IntegrationsPanel
         }
         {...(create === undefined ? {} : { primary: create })}
       />
-      {data !== undefined && data.rows.length === 0 ? (
-        <EmptyPanel icon="plug" title="No integrations yet" description="An integration sends your events to a tracker or an ad network." {...(create === undefined ? {} : { action: create })} />
-      ) : (
-        <DataGrid<IntegrationRow>
-          id="partner-integrations"
-          label="Integrations"
-          rows={shown}
-          error={list.error}
-          onRetry={list.refresh}
-          rowKey={(i) => i.id}
-          emptyText="No integrations yet."
-          columns={columns(codes, tagCell)}
-          rowActions={actions}
-          toolbar={
-            <>
-              <Select label="Link" options={[{ value: '', label: 'All links' }, ...links.map((l) => ({ value: l.id, label: l.name }))]} value={link} onChange={(e) => setLink(e.currentTarget.value)} />
-              <TagFilter tags={tags.data?.rows ?? []} value={tag} onChange={setTag} />
-            </>
-          }
-        />
-      )}
+      <DataGrid<IntegrationRow>
+        id="partner-integrations"
+        label="Integrations"
+        rows={shown}
+        error={list.error}
+        onRetry={list.refresh}
+        rowKey={(i) => i.id}
+        emptyText="No integrations yet."
+        emptyIcon="plug"
+        emptyDescription="An integration sends your events to a tracker or an ad network."
+        emptyAction={create === undefined || link !== '' || tag !== '' ? undefined : <PrimaryAction {...create} />}
+        columns={columns(codes, tagCell)}
+        rowActions={actions}
+        toolbar={
+          <>
+            <Select label="Link" options={[{ value: '', label: 'All links' }, ...links.map((l) => ({ value: l.id, label: l.name }))]} value={link} onChange={(e) => setLink(e.currentTarget.value)} />
+            <TagFilter tags={tags.data?.rows ?? []} value={tag} onChange={setTag} />
+          </>
+        }
+      />
       {wizard !== null && data !== undefined ? (
         <IntegrationWizard
           {...(wizard === 'new' ? {} : { integration: wizard })}
