@@ -511,8 +511,13 @@ table of `/v1/partner` (`app.get(PARTNER_API).table`) out of the operator catalo
 | `console.partners.bots.creating`, `.create`, `.cancel`, `.assign`, `.retry`, `.update`, `.delete` | POST, PATCH, DELETE | `/v1/console/partner-bots/:id/...` | `partners.bots` |
 
 The list takes `state` (`live`, the default, `active`, `inactive`, `removed`, `all`), `q`, `page`
-and `pageSize`. The figures of later parts of the program (integrations, offers) read 0 until those
-parts count them.
+and `pageSize`. Each row gives the figures of the partner: `links` (the links that are not deleted),
+`users` (the claims through its links that are not rejected, as on the Users tab), `integrations`
+(the names of the active ones), `offers` (the labels of the offer kinds of its live links; empty for
+a house partner or with the offers switch off), and `grossMinor` and `netMinor` in the partner
+currency. Gross sums every `user.paid` fact of all time, the figure that the Payments page shows as
+Net revenue. Net takes off the payments with a `user.refunded` fact. The list reads each figure
+in one query for the whole page.
 
 ## Pages
 

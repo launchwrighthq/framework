@@ -20,9 +20,9 @@ const MILA: PartnerView = {
   ownerEmail: null,
   members: 2,
   features: [],
-  links: 0,
-  users: 0,
-  integrations: [],
+  links: 3,
+  users: 41,
+  integrations: ['Night tracker'],
   offers: [],
   netMinor: 1248020,
   grossMinor: 1410200,
@@ -44,6 +44,8 @@ describe('Partners page', () => {
     const strip = await screen.findByRole('group', { name: 'Partner program, last 30 days' });
     await waitFor(() => expect(within(strip).getByText('1,200.00 USD')).toBeTruthy());
     expect(within(strip).getByText('9 active now')).toBeTruthy();
+    // The strip label holds the period, so each cell label stays short enough for a desktop card.
+    for (const label of ['New partners', 'Claims', 'Confirmed', 'Earned']) expect(within(strip).getByText(label)).toBeTruthy();
     expect(await within(strip).findByText('4')).toBeTruthy();
     // New partners 3 against 2, claims 48 against 40, earned 1,200 against 1,500; confirmed did not change.
     expect(within(strip).getByLabelText('+50.0% against the prior period')).toBeTruthy();
@@ -59,12 +61,16 @@ describe('Partners page', () => {
     expect(within(strip).queryByText('Open requests')).toBeNull();
   });
 
-  it('lists each partner with its owner, its state and its net and gross revenue', async () => {
+  it('lists each partner with its owner, its state, its links, users and integrations, and its net and gross revenue', async () => {
     mountOperator('/partners', ['partners.read'], { 'GET /partners': { rows: [MILA], total: 1 } });
     const grid = await screen.findByRole('table', { name: 'Partners' });
     const row = (await within(grid).findByText('Mila Reads')).closest('tr') as HTMLElement;
     expect(within(row).getByText('Mila Reyes')).toBeTruthy();
     expect(within(row).getByText('Active')).toBeTruthy();
+    expect(within(row).getByText('3')).toBeTruthy();
+    expect(within(row).getByText('41')).toBeTruthy();
+    expect(within(row).getByText('Night tracker')).toBeTruthy();
+    expect(within(row).getByText('Off')).toBeTruthy();
     expect(within(row).getByText('12,480.20 USD')).toBeTruthy();
     expect(within(row).getByText('gross 14,102.00 USD')).toBeTruthy();
   });

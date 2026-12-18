@@ -124,8 +124,8 @@ sources:
   - modules/partners/ts/src/services/builder-runs.mts
   - modules/partners/ts/src/http/builder.mts
 synced:
-  commit: bd47ddd8c
-  hash: sha256:675b6f8811399b32a08e23d6b663a964fcfadd32d89e6fb1f95c618d1ced91c6
+  commit: 61131f160
+  hash: sha256:e8a59506614c6bca8b97437111e8cef02646c29a2b9b0e7bb49307438ccbb7c8
 ---
 
 # Partners
@@ -1289,8 +1289,12 @@ partner tabs draw the partner pages. Partners, Partner requests and Partner bots
 entry of the sidebar. The Partners page opens with a stat strip of the last 30 days: new
 partners, claims, confirmed claims and earnings, each with its change against the 30 days before.
 With `approvals.read` the strip adds the open requests of now. Then the page lists the partners
-with a state filter and a search, and has New partner. Partner requests lists the payout
-requests, and the sidebar shows a count badge of the pending ones. The page of one partner
+with a state filter and a search, and has New partner. Each row shows the owner, the live links,
+the active integrations, the offer of the links (Off when none), the users who came through the
+links, the net revenue of all time with the gross under it, the creation time and the state.
+Gross sums the payments of the users in the partner currency, the Net revenue of the Payments
+page. Net takes off the payments that a full refund or a lost dispute took back. Partner requests
+lists the payout requests, and the sidebar shows a count badge of the pending ones. The page of one partner
 has the active switch, a tab for each partner page through the twin routes, Terms with the Payouts
 card, the Fact kinds card and the Spend card, and Settings with the sign-in link, Log in as and
 Remove. The Campaigns tab needs `campaigns.read` and opens one campaign with `?campaign=<id>`.

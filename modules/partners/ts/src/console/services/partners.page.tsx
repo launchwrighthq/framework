@@ -52,11 +52,11 @@ const deltaOf = (current: number, prior: number | undefined): Delta => (prior ==
 /** The earnings of the period in the currency with the most of them, and the change in that currency. */
 function earnedCell(f: PartnerFiguresView | undefined): StatStripCell {
   const main = [...(f?.current.earned ?? [])].sort((a, b) => b.minor - a.minor)[0];
-  if (f === undefined || main === undefined) return { key: 'earned', label: 'Earned, 30 days', value: f === undefined ? '-' : '0', hint: 'By every partner' };
+  if (f === undefined || main === undefined) return { key: 'earned', label: 'Earned', value: f === undefined ? '-' : '0', hint: 'By every partner' };
   const others = f.current.earned.filter((m) => m.currency !== main.currency).map((m) => money(m.minor, m.currency));
   return {
     key: 'earned',
-    label: 'Earned, 30 days',
+    label: 'Earned',
     value: money(main.minor, main.currency),
     hint: others.length > 0 ? `and ${others.join(', ')}` : 'By every partner',
     ...deltaOf(main.minor, f.prior.earned.find((m) => m.currency === main.currency)?.minor ?? 0),
@@ -71,9 +71,9 @@ function PartnerFigures(): ReactNode {
   const requests = usePoll((signal) => client.get<{ total: number }>('/partner-requests', { state: 'pending', page: 1, pageSize: 1 }, signal), 60_000, { skip: !can('approvals.read') });
   const f = figures.data;
   const cells: StatStripCell[] = [
-    { key: 'partners', label: 'New partners, 30 days', value: f === undefined ? '-' : count(f.current.partners), hint: f === undefined ? undefined : `${count(f.active)} active now`, ...deltaOf(f?.current.partners ?? 0, f?.prior.partners) },
-    { key: 'claims', label: 'Claims, 30 days', value: f === undefined ? '-' : count(f.current.claims), hint: 'Through partner links', ...deltaOf(f?.current.claims ?? 0, f?.prior.claims) },
-    { key: 'confirmed', label: 'Confirmed, 30 days', value: f === undefined ? '-' : count(f.current.confirmed), hint: 'Claims that count', ...deltaOf(f?.current.confirmed ?? 0, f?.prior.confirmed) },
+    { key: 'partners', label: 'New partners', value: f === undefined ? '-' : count(f.current.partners), hint: f === undefined ? undefined : `${count(f.active)} active now`, ...deltaOf(f?.current.partners ?? 0, f?.prior.partners) },
+    { key: 'claims', label: 'Claims', value: f === undefined ? '-' : count(f.current.claims), hint: 'Through partner links', ...deltaOf(f?.current.claims ?? 0, f?.prior.claims) },
+    { key: 'confirmed', label: 'Confirmed', value: f === undefined ? '-' : count(f.current.confirmed), hint: 'Claims that count', ...deltaOf(f?.current.confirmed ?? 0, f?.prior.confirmed) },
     earnedCell(f),
     ...(can('approvals.read') ? [{ key: 'requests', label: 'Open requests', value: requests.data === undefined ? '-' : count(requests.data.total), hint: 'Now', loading: requests.data === undefined && requests.error === null }] : []),
   ];
