@@ -63,11 +63,31 @@ describe('CONSOLE_CSS', () => {
     expect(narrow).toContain('.lw-console-rail-button { display: none; }');
   });
 
-  it('indents the entries of a parent by 44 px and keeps the footer under a scrolling nav', () => {
-    expect(rule('.lw-console-nav-children a')).toContain('padding-left: 44px');
+  it('keeps the footer under a scrolling nav', () => {
     expect(rule('.lw-console-nav')).toContain('flex: 1 1 auto');
     expect(rule('.lw-console-nav')).toContain('overflow-y: auto');
     expect(rule('.lw-console-operator')).toContain('flex: none');
+  });
+
+  it('sets the measured token values on the nav, the title, the grid and the controls', () => {
+    // The values are the computed styles of the reference console, measured at 1440 x 900.
+    expect(rule('.lw-console-nav a')).toContain('padding: 8px 12px; border: 0; border-radius: var(--lw-console-radius); background: transparent; color: inherit; font: 500 14px/20px');
+    expect(rule('.lw-console-title')).toContain('font-weight: 500');
+    expect(rule('.lw-console-table th, .lw-console-page table:not([class]) th')).toContain('height: var(--lw-console-row); padding-top: 0; padding-bottom: 0; font-size: 12px; font-weight: 600; color: var(--lw-console-head-text)');
+    const tokens = CONSOLE_CSS.split('\n')
+      .filter((l) => l.startsWith('.lw-console {') || l.startsWith(':root {'))
+      .join(' ');
+    for (const value of ['--lw-console-radius: 12px', '--lw-console-card-radius: 20px', '--lw-console-row: 48px', '--lw-console-input-line: light-dark(#878787', '--lw-console-head-text: light-dark(#595959', '--lw-console-ink: light-dark(#0a0a0a']) {
+      expect(tokens).toContain(value);
+    }
+    expect(rule('.lw-console-grid-toolbar :is(.lw-button, .lw-input__field, .lw-select__field, .lw-toggle-group__item)')).toContain('height: 32px');
+    expect(rule(':where(.lw-console) :is(.lw-card, .lw-stat-card)')).toContain('padding: 20px; border-radius: var(--lw-console-card-radius); box-shadow: var(--lw-console-card-shadow)');
+  });
+
+  it('takes the accent from the theme and never names a blue', () => {
+    expect(rule('.lw-console-nav a[aria-current="page"]')).toContain('color: var(--lw-console-chrome-accent)');
+    expect(CONSOLE_CSS).toContain('--lw-console-chrome-accent: color-mix(in srgb, var(--lw-color-primary) 72%, #ffffff)');
+    expect(CONSOLE_CSS.match(/#(1a40c2|3b5bdb|2563eb|3b82f6)\b/gi)).toBeNull();
   });
 
   it('moves the header items to a row of their own under 1024 px', () => {

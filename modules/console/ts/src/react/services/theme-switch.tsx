@@ -2,12 +2,12 @@
 // <html>, which the theme CSS reads, and stays in this browser's localStorage.
 import { type ReactNode, useEffect, useState } from 'react';
 import { useConsole } from './context.tsx';
-import { Icon } from './icons.tsx';
+import { type ConsoleIconName, Icon } from './icons.tsx';
 
 export type ThemeChoice = 'system' | 'light' | 'dark';
 
 const KEY = 'lw-console-theme';
-const CHOICES: readonly { value: ThemeChoice; icon: string }[] = [
+const CHOICES: readonly { value: ThemeChoice; icon: ConsoleIconName }[] = [
   { value: 'system', icon: 'monitor' },
   { value: 'light', icon: 'sun' },
   { value: 'dark', icon: 'moon' },

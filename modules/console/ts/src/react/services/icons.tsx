@@ -1,46 +1,336 @@
-// The console icons: 24 x 24 outline paths drawn with `currentColor`. An unknown name gives a dot.
-import type { ReactNode } from 'react';
+// The console icons: lucide icons, one import per icon, so a bundle holds only the registered set.
+// A name outside the set fails the type check, and `Icon` refuses it at run time.
+import Activity from 'lucide-react/icons/activity';
+import AppWindow from 'lucide-react/icons/app-window';
+import ArrowDown from 'lucide-react/icons/arrow-down';
+import ArrowUp from 'lucide-react/icons/arrow-up';
+import ArrowUpDown from 'lucide-react/icons/arrow-up-down';
+import BadgePercent from 'lucide-react/icons/badge-percent';
+import Bell from 'lucide-react/icons/bell';
+import Bot from 'lucide-react/icons/bot';
+import Brain from 'lucide-react/icons/brain';
+import Building2 from 'lucide-react/icons/building-2';
+import Calendar from 'lucide-react/icons/calendar';
+import ChartColumn from 'lucide-react/icons/chart-column';
+import Check from 'lucide-react/icons/check';
+import ChevronDown from 'lucide-react/icons/chevron-down';
+import ChevronLeft from 'lucide-react/icons/chevron-left';
+import ChevronRight from 'lucide-react/icons/chevron-right';
+import CircleAlert from 'lucide-react/icons/circle-alert';
+import CircleCheck from 'lucide-react/icons/circle-check';
+import Clock from 'lucide-react/icons/clock';
+import Columns3 from 'lucide-react/icons/columns-3';
+import Compass from 'lucide-react/icons/compass';
+import Component from 'lucide-react/icons/component';
+import Copy from 'lucide-react/icons/copy';
+import CreditCard from 'lucide-react/icons/credit-card';
+import Download from 'lucide-react/icons/download';
+import Ellipsis from 'lucide-react/icons/ellipsis';
+import ExternalLink from 'lucide-react/icons/external-link';
+import Eye from 'lucide-react/icons/eye';
+import File from 'lucide-react/icons/file';
+import FileText from 'lucide-react/icons/file-text';
+import Filter from 'lucide-react/icons/filter';
+import FlaskConical from 'lucide-react/icons/flask-conical';
+import Gauge from 'lucide-react/icons/gauge';
+import Gift from 'lucide-react/icons/gift';
+import Globe from 'lucide-react/icons/globe';
+import Handshake from 'lucide-react/icons/handshake';
+import Image from 'lucide-react/icons/image';
+import Inbox from 'lucide-react/icons/inbox';
+import Info from 'lucide-react/icons/info';
+import Key from 'lucide-react/icons/key';
+import KeyRound from 'lucide-react/icons/key-round';
+import Layers from 'lucide-react/icons/layers';
+import LayoutDashboard from 'lucide-react/icons/layout-dashboard';
+import LayoutGrid from 'lucide-react/icons/layout-grid';
+import LayoutTemplate from 'lucide-react/icons/layout-template';
+import Link from 'lucide-react/icons/link';
+import List from 'lucide-react/icons/list';
+import ListChecks from 'lucide-react/icons/list-checks';
+import Lock from 'lucide-react/icons/lock';
+import LogOut from 'lucide-react/icons/log-out';
+import Mail from 'lucide-react/icons/mail';
+import Megaphone from 'lucide-react/icons/megaphone';
+import Menu from 'lucide-react/icons/menu';
+import MessageCircle from 'lucide-react/icons/message-circle';
+import MessageSquareWarning from 'lucide-react/icons/message-square-warning';
+import Monitor from 'lucide-react/icons/monitor';
+import Moon from 'lucide-react/icons/moon';
+import PanelLeft from 'lucide-react/icons/panel-left';
+import PanelLeftClose from 'lucide-react/icons/panel-left-close';
+import Pencil from 'lucide-react/icons/pencil';
+import Play from 'lucide-react/icons/play';
+import Plug from 'lucide-react/icons/plug';
+import Plus from 'lucide-react/icons/plus';
+import Radar from 'lucide-react/icons/radar';
+import Receipt from 'lucide-react/icons/receipt';
+import RefreshCw from 'lucide-react/icons/refresh-cw';
+import ScrollText from 'lucide-react/icons/scroll-text';
+import Search from 'lucide-react/icons/search';
+import Send from 'lucide-react/icons/send';
+import ServerCog from 'lucide-react/icons/server-cog';
+import Settings from 'lucide-react/icons/settings';
+import Shield from 'lucide-react/icons/shield';
+import ShieldCheck from 'lucide-react/icons/shield-check';
+import SlidersHorizontal from 'lucide-react/icons/sliders-horizontal';
+import Smartphone from 'lucide-react/icons/smartphone';
+import Sparkles from 'lucide-react/icons/sparkles';
+import SquarePlay from 'lucide-react/icons/square-play';
+import Sun from 'lucide-react/icons/sun';
+import Table from 'lucide-react/icons/table';
+import Tag from 'lucide-react/icons/tag';
+import TextCursorInput from 'lucide-react/icons/text-cursor-input';
+import Ticket from 'lucide-react/icons/ticket';
+import Trash2 from 'lucide-react/icons/trash-2';
+import TrendingUp from 'lucide-react/icons/trending-up';
+import TriangleAlert from 'lucide-react/icons/triangle-alert';
+import Upload from 'lucide-react/icons/upload';
+import UserCog from 'lucide-react/icons/user-cog';
+import UserPlus from 'lucide-react/icons/user-plus';
+import UserRound from 'lucide-react/icons/user-round';
+import Users from 'lucide-react/icons/users';
+import Wallet from 'lucide-react/icons/wallet';
+import Webhook from 'lucide-react/icons/webhook';
+import X from 'lucide-react/icons/x';
+import type { ComponentType, ReactNode, SVGAttributes } from 'react';
+import { ConsoleKitError } from './kit-error.mts';
 
-export const ICONS: Readonly<Record<string, string>> = {
-  dashboard: 'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z',
-  users: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a6 6 0 0 1 12 0v1M16 3.5a4 4 0 0 1 0 7M22 21v-1a6 6 0 0 0-4-5.6',
-  shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
-  key: 'M14 10a4 4 0 1 0-1.2 2.8L21 21M17 17l2-2',
-  clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
-  settings: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12l2-1-1-3-2 .3-1.4-1.4L17 5l-3-1-1 2h-2L10 4 7 5l.4 2L6 8.4 4 8 3 11l2 1v0l-2 1 1 3 2-.3 1.4 1.4L7 19l3 1 1-2h2l1 2 3-1-.4-2 1.4-1.4 2 .4 1-3z',
-  list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
-  check: 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9',
-  activity: 'M3 12h4l3-8 4 16 3-8h4',
-  link: 'M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1',
-  globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18',
-  flask: 'M9 3h6M10 3v6L4 19a1 1 0 0 0 1 2h14a1 1 0 0 0 1-2l-6-10V3',
-  bell: 'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21a2 2 0 0 0 4 0',
-  card: 'M3 6h18v12H3zM3 10h18',
-  bot: 'M5 9h14v10H5zM12 5v4M9 13h.01M15 13h.01M2 13v3M22 13v3',
-  file: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h6',
-  menu: 'M4 6h16M4 12h16M4 18h16',
-  refresh: 'M20 11a8 8 0 0 0-14.6-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.6 4.5L20 16M20 20v-4h-4',
-  monitor: 'M3 4h18v12H3zM8 20h8M12 16v4',
-  sun: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
-  moon: 'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z',
-  chevron: 'M9 6l6 6-6 6',
-  'log-out': 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
-  'chevron-left': 'M15 6l-6 6 6 6',
-  'panel-left': 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM9 3v18',
-  'panel-left-close': 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM9 3v18M16 15l-3-3 3-3',
-  lock: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4',
-  alert: 'M12 3l10 18H2zM12 10v5M12 18h.01',
-  search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5',
-  columns: 'M4 4h16v16H4zM9.5 4v16M14.5 4v16',
-  inbox: 'M3 13l3-9h12l3 9v7H3zM3 13h5l1 3h6l1-3h5',
-  calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
+type IconComponent = ComponentType<SVGAttributes<SVGSVGElement> & { size?: number | string; 'data-icon'?: string }>;
+
+/** The lucide names of the set. */
+type LucideName =
+  | 'activity'
+  | 'app-window'
+  | 'arrow-down'
+  | 'arrow-up'
+  | 'arrow-up-down'
+  | 'badge-percent'
+  | 'bell'
+  | 'bot'
+  | 'brain'
+  | 'building-2'
+  | 'calendar'
+  | 'chart-column'
+  | 'check'
+  | 'chevron-down'
+  | 'chevron-left'
+  | 'chevron-right'
+  | 'circle-alert'
+  | 'circle-check'
+  | 'clock'
+  | 'columns-3'
+  | 'compass'
+  | 'component'
+  | 'copy'
+  | 'credit-card'
+  | 'download'
+  | 'ellipsis'
+  | 'external-link'
+  | 'eye'
+  | 'file'
+  | 'file-text'
+  | 'filter'
+  | 'flask-conical'
+  | 'gauge'
+  | 'gift'
+  | 'globe'
+  | 'handshake'
+  | 'image'
+  | 'inbox'
+  | 'info'
+  | 'key'
+  | 'key-round'
+  | 'layers'
+  | 'layout-dashboard'
+  | 'layout-grid'
+  | 'layout-template'
+  | 'link'
+  | 'list'
+  | 'list-checks'
+  | 'lock'
+  | 'log-out'
+  | 'mail'
+  | 'megaphone'
+  | 'menu'
+  | 'message-circle'
+  | 'message-square-warning'
+  | 'monitor'
+  | 'moon'
+  | 'panel-left'
+  | 'panel-left-close'
+  | 'pencil'
+  | 'play'
+  | 'plug'
+  | 'plus'
+  | 'radar'
+  | 'receipt'
+  | 'refresh-cw'
+  | 'scroll-text'
+  | 'search'
+  | 'send'
+  | 'server-cog'
+  | 'settings'
+  | 'shield'
+  | 'shield-check'
+  | 'sliders-horizontal'
+  | 'smartphone'
+  | 'sparkles'
+  | 'square-play'
+  | 'sun'
+  | 'table'
+  | 'tag'
+  | 'text-cursor-input'
+  | 'ticket'
+  | 'trash-2'
+  | 'trending-up'
+  | 'triangle-alert'
+  | 'upload'
+  | 'user-cog'
+  | 'user-plus'
+  | 'user-round'
+  | 'users'
+  | 'wallet'
+  | 'webhook'
+  | 'x';
+
+const LUCIDE: Readonly<Record<LucideName, IconComponent>> = {
+  activity: Activity,
+  'app-window': AppWindow,
+  'arrow-down': ArrowDown,
+  'arrow-up': ArrowUp,
+  'arrow-up-down': ArrowUpDown,
+  'badge-percent': BadgePercent,
+  bell: Bell,
+  bot: Bot,
+  brain: Brain,
+  'building-2': Building2,
+  calendar: Calendar,
+  'chart-column': ChartColumn,
+  check: Check,
+  'chevron-down': ChevronDown,
+  'chevron-left': ChevronLeft,
+  'chevron-right': ChevronRight,
+  'circle-alert': CircleAlert,
+  'circle-check': CircleCheck,
+  clock: Clock,
+  'columns-3': Columns3,
+  compass: Compass,
+  component: Component,
+  copy: Copy,
+  'credit-card': CreditCard,
+  download: Download,
+  ellipsis: Ellipsis,
+  'external-link': ExternalLink,
+  eye: Eye,
+  file: File,
+  'file-text': FileText,
+  filter: Filter,
+  'flask-conical': FlaskConical,
+  gauge: Gauge,
+  gift: Gift,
+  globe: Globe,
+  handshake: Handshake,
+  image: Image,
+  inbox: Inbox,
+  info: Info,
+  key: Key,
+  'key-round': KeyRound,
+  layers: Layers,
+  'layout-dashboard': LayoutDashboard,
+  'layout-grid': LayoutGrid,
+  'layout-template': LayoutTemplate,
+  link: Link,
+  list: List,
+  'list-checks': ListChecks,
+  lock: Lock,
+  'log-out': LogOut,
+  mail: Mail,
+  megaphone: Megaphone,
+  menu: Menu,
+  'message-circle': MessageCircle,
+  'message-square-warning': MessageSquareWarning,
+  monitor: Monitor,
+  moon: Moon,
+  'panel-left': PanelLeft,
+  'panel-left-close': PanelLeftClose,
+  pencil: Pencil,
+  play: Play,
+  plug: Plug,
+  plus: Plus,
+  radar: Radar,
+  receipt: Receipt,
+  'refresh-cw': RefreshCw,
+  'scroll-text': ScrollText,
+  search: Search,
+  send: Send,
+  'server-cog': ServerCog,
+  settings: Settings,
+  shield: Shield,
+  'shield-check': ShieldCheck,
+  'sliders-horizontal': SlidersHorizontal,
+  smartphone: Smartphone,
+  sparkles: Sparkles,
+  'square-play': SquarePlay,
+  sun: Sun,
+  table: Table,
+  tag: Tag,
+  'text-cursor-input': TextCursorInput,
+  ticket: Ticket,
+  'trash-2': Trash2,
+  'trending-up': TrendingUp,
+  'triangle-alert': TriangleAlert,
+  upload: Upload,
+  'user-cog': UserCog,
+  'user-plus': UserPlus,
+  'user-round': UserRound,
+  users: Users,
+  wallet: Wallet,
+  webhook: Webhook,
+  x: X,
 };
 
-export function Icon({ name, size = 18 }: { name: string | undefined; size?: number }): ReactNode {
-  const d = name === undefined ? undefined : ICONS[name];
-  return (
-    <svg className="lw-console-icon" viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" focusable="false">
-      {d === undefined ? <circle cx="12" cy="12" r="3" fill="currentColor" /> : <path d={d} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />}
-    </svg>
-  );
+/** The names of the hand-drawn set before lucide. Each draws the lucide icon it maps to. */
+export const ICON_ALIASES = {
+  alert: 'triangle-alert',
+  card: 'credit-card',
+  chevron: 'chevron-right',
+  columns: 'columns-3',
+  dashboard: 'layout-dashboard',
+  flask: 'flask-conical',
+  refresh: 'refresh-cw',
+} as const satisfies Record<string, LucideName>;
+
+/** An icon name of the console: a registered lucide name, or an old name of `ICON_ALIASES`. */
+export type ConsoleIconName = LucideName | keyof typeof ICON_ALIASES;
+
+/** The lucide names of the set, without the aliases. */
+export const ICON_NAMES = Object.keys(LUCIDE) as readonly LucideName[];
+
+/** Every icon name, the aliases included, with the lucide icon it draws. */
+export const ICONS: Readonly<Record<ConsoleIconName, IconComponent>> = {
+  ...LUCIDE,
+  ...(Object.fromEntries(Object.entries(ICON_ALIASES).map(([alias, name]) => [alias, LUCIDE[name]])) as Record<keyof typeof ICON_ALIASES, IconComponent>),
+};
+
+export function isConsoleIcon(name: unknown): name is ConsoleIconName {
+  return typeof name === 'string' && Object.hasOwn(ICONS, name);
+}
+
+/** The lucide name that `name` draws: the target of an alias, else the name. */
+export function lucideName(name: ConsoleIconName): LucideName {
+  return Object.hasOwn(ICON_ALIASES, name) ? ICON_ALIASES[name as keyof typeof ICON_ALIASES] : (name as LucideName);
+}
+
+/** Gives `name` back, or throws `console.icon.unknown` for a caller that skips the type check. */
+export function checkIcon(name: string, where: string): ConsoleIconName {
+  if (isConsoleIcon(name)) return name;
+  throw new ConsoleKitError('console.icon.unknown', `${where}: "${name}" is not a console icon. Use a lucide name of ICON_NAMES, such as "layout-dashboard" or "users".`, { icon: name });
+}
+
+/** A console icon in `currentColor`. No name gives an empty box of the same size, so the labels stay in line. */
+export function Icon({ name, size = 18 }: { name: ConsoleIconName | undefined; size?: number }): ReactNode {
+  if (name === undefined) return <svg className="lw-console-icon" viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" focusable="false" />;
+  const Glyph = ICONS[checkIcon(name, 'Icon')];
+  return <Glyph className="lw-console-icon" data-icon={lucideName(name)} size={size} strokeWidth={1.8} aria-hidden="true" focusable="false" />;
 }

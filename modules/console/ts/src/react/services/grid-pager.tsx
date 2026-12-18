@@ -21,12 +21,12 @@ export function usePageSizePreference(id: string): PreferenceState<number> {
 }
 
 /** A step button of the pager: a chevron with the step name as its label. */
-function PagerStep({ label, icon, disabled, onClick, text }: { label: string; icon: string; disabled: boolean; onClick: () => void; text?: boolean }): ReactNode {
+function PagerStep({ label, icon, disabled, onClick, text }: { label: string; icon: 'chevron-left' | 'chevron-right'; disabled: boolean; onClick: () => void; text?: boolean }): ReactNode {
   return (
     <Button variant="ghost" size="sm" className="lw-console-pager-step" aria-label={label} title={label} disabled={disabled} onClick={onClick}>
-      {icon === 'chevron' ? null : <Icon name={icon} size={16} />}
+      {icon === 'chevron-right' ? null : <Icon name={icon} size={16} />}
       {text ? <span>{label}</span> : null}
-      {icon === 'chevron' ? <Icon name={icon} size={16} /> : null}
+      {icon === 'chevron-right' ? <Icon name={icon} size={16} /> : null}
     </Button>
   );
 }
@@ -66,7 +66,7 @@ function PageSteps({ state, pages, hasNext, to, t }: { state: GridState; pages: 
           ),
         )
       )}
-      <PagerStep label={t('console.grid.next')} icon="chevron" disabled={!hasNext} onClick={() => to(state.page + 1)} />
+      <PagerStep label={t('console.grid.next')} icon="chevron-right" disabled={!hasNext} onClick={() => to(state.page + 1)} />
     </span>
   );
 }
@@ -109,7 +109,7 @@ export function GridPager(props: GridPagerProps): ReactNode {
       {cursor ? (
         <span className="lw-console-pager-steps">
           <PagerStep label={t('console.grid.first')} icon="chevron-left" text disabled={state.cursor === null} onClick={() => go({ ...state, cursor: null })} />
-          <PagerStep label={t('console.grid.next')} icon="chevron" text disabled={!props.hasNext} onClick={() => go({ ...state, cursor: props.nextCursor })} />
+          <PagerStep label={t('console.grid.next')} icon="chevron-right" text disabled={!props.hasNext} onClick={() => go({ ...state, cursor: props.nextCursor })} />
         </span>
       ) : single ? null : (
         <PageSteps state={state} pages={props.pages} hasNext={props.hasNext} to={(page) => go({ ...state, page })} t={t} />

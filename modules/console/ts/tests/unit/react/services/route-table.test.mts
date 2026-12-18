@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildRouteTable, type ConsolePageInput, consolePage, landingPath, type PageEntry } from '../../../../src/react/index.mts';
+import { buildRouteTable, type ConsolePageInput, consolePage, landingPath, type PageEntry, topEntry } from '../../../../src/react/index.mts';
 import { MODULES } from '../../../support/dom.tsx';
 
 function page(meta: ConsolePageInput): PageEntry {
@@ -34,6 +34,26 @@ describe('buildRouteTable sidebar parents', () => {
       tenant: false,
     });
     expect(table.nav[0]?.items.map((i) => i.href)).toEqual(['/admins', '/admins?tab=roles%20%26%20more']);
+  });
+});
+
+describe('buildRouteTable top entries', () => {
+  it('takes the label, the icon, the group and the place of a known top entry', () => {
+    const table = buildRouteTable({
+      pages: [
+        page({ path: '/', permission: null, nav: { group: 'overview', label: 'Board', icon: 'gauge', order: 50 } }),
+        page({ path: '/roles', permission: null, nav: { group: 'access', label: 'Roles', parent: 'admins', order: 20 } }),
+        page({ path: '/admins', permission: null, nav: { group: 'access', label: 'Operators', parent: 'admins', order: 10 } }),
+      ],
+      permissions: [],
+      modules: MODULES,
+      tenant: false,
+    });
+    const admins = topEntry('admins');
+    expect(table.nav.map((g) => g.group)).toEqual(['overview', admins?.group]);
+    const line = table.nav[1]?.entries[0];
+    const parent = line !== undefined && 'parent' in line ? line.parent : null;
+    expect([parent?.label, parent?.icon, parent?.href, parent?.items.map((i) => i.label)]).toEqual([admins?.label, admins?.icon, '/admins', ['Operators', 'Roles']]);
   });
 });
 

@@ -19,6 +19,7 @@ import { SEARCH_KEY, STATIC_ROWS_WARN, staticPage, staticRows, valueText } from 
 import { GridToolbar } from './grid-toolbar.tsx';
 import { ACTIONS_WIDTH, SELECT_WIDTH } from './grid-widths.mts';
 import { english, type Translate } from './i18n.mts';
+import { Icon } from './icons.tsx';
 import { LoadFailure } from './load-failure.tsx';
 import type { PreferenceState } from './preferences.mts';
 import { useSearchParams } from './router.tsx';
@@ -47,8 +48,9 @@ export interface GridColumn<R> {
 export interface GridFilter {
   key: string;
   label: string;
-  type: 'text' | 'select';
-  /** The choices of a `select` filter. An empty choice (`''`) means no filter. */
+  /** `chips` draws segmented chips, for two to four choices; `select` a select, for more. */
+  type: 'text' | 'select' | 'chips';
+  /** The choices of a `select` or `chips` filter. An empty choice (`''`) means no filter. */
   options?: SelectOption[];
 }
 
@@ -218,7 +220,9 @@ function GridHead<R>({ props, state, go, t, layout, selection, rows }: GridParts
               {c.sortable ? (
                 <button type="button" className="lw-console-sort" onClick={() => go({ ...state, sort: nextSort(state.sort, c.key), page: 1, cursor: null })}>
                   {label}
-                  {sorted ? <span aria-hidden="true">{sorted === 'asc' ? ' ▲' : ' ▼'}</span> : null}
+                  <span className="lw-console-sort-icon" data-sorted={sorted ?? undefined} aria-hidden="true">
+                    <Icon name={sorted === 'asc' ? 'arrow-up' : sorted === 'desc' ? 'arrow-down' : 'arrow-up-down'} size={13} />
+                  </span>
                 </button>
               ) : (
                 label

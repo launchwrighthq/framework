@@ -2,7 +2,7 @@
 // loading. It centers one column on the page ground, with the brand above it.
 import { Spinner } from '@launchwrighthq/ui/react';
 import type { ReactNode } from 'react';
-import { Icon } from './icons.tsx';
+import { type ConsoleIconName, Icon } from './icons.tsx';
 
 /** The brand mark and name of a screen. A string brand gives its first letter as the mark. */
 export function ScreenBrand({ brand }: { brand: ReactNode }): ReactNode {
@@ -33,7 +33,7 @@ export function ScreenFrame({ brand, testId, children }: { brand?: ReactNode; te
 export interface StatusScreenProps {
   brand?: ReactNode;
   testId: string;
-  icon: string;
+  icon: ConsoleIconName;
   title: string;
   text?: string;
   /** `alert` for a failure, `status` otherwise. */

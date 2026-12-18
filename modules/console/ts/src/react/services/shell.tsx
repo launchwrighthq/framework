@@ -1,19 +1,19 @@
-// The shell: the sidebar from the route table, the header with the breadcrumb, the header items,
-// the tenant switcher, the environment badge, the refresh button and the theme switch, the page
-// title row and the page in an error boundary, the toasts, and the impersonation and release
-// banners.
+// The shell: the sidebar from the route table, the header with the breadcrumb, the page counters,
+// the header items, the last update time, the tenant switcher, the environment pill, the refresh
+// button and the theme switch, the page title row with the tabs of a top entry, the page in an
+// error boundary, the toasts, and the impersonation and release banners.
 import { Badge, type BadgeTone, Button, SectionHead, Select, Toaster } from '@launchwrighthq/ui/react';
 import { Component, createContext, Fragment, type ReactNode, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { bundleRelease } from './bundle-stamp.mts';
 import { errorText } from './client.mts';
 import { useConsole } from './context.tsx';
 import { clearPollCache, refreshAll, usePoll } from './data.mts';
-import { HeaderItems } from './header-items.tsx';
+import { HeaderItems, LastUpdate } from './header-items.tsx';
 import { Icon } from './icons.tsx';
-import { activeNavItem, crumbTrail } from './nav-active.mts';
+import { activeNavItem, crumbTrail, navParentOf, tabParentOf } from './nav-active.mts';
 import { Landing } from './landing.tsx';
-import { PageActionsContext, usePageActionsSlot } from './page-actions.tsx';
-import { landingPath, resolveRoute, type RouteTable } from './route-table.mts';
+import { HeaderSlotContext, type PageHead, PageHeadContext, PageActionsContext, usePageActionsSlot } from './page-actions.tsx';
+import { type ConsoleRoute, landingPath, type NavItem, type NavParent, resolveRoute, type RouteTable } from './route-table.mts';
 import { Link, RouteParams, useLocation } from './router.tsx';
 import { SIDEBAR_ID, Sidebar, useSidebarRail } from './sidebar.tsx';
 import { isStaleChunk, type StaleBundleReload } from './stale-bundle.mts';
@@ -64,16 +64,17 @@ export function environmentTone(env: string): BadgeTone {
   return 'neutral';
 }
 
-/** The environment, then the version and the release id of the server stamp. */
+/** The environment as a coloured pill. The version and the release id of the server stamp are its title and hidden text. */
 export function EnvironmentBadge(): ReactNode {
   const { me } = useConsole();
+  const stamp = `${me.version} (${me.release})`;
   return (
-    <span className="lw-console-environment">
-      <Badge tone={environmentTone(me.environment)} data-environment={me.environment}>
+    <span className="lw-console-environment" title={stamp}>
+      <Badge tone={environmentTone(me.environment)} className="lw-console-env-pill" data-environment={me.environment}>
         {me.environment}
       </Badge>
       <span className="lw-console-version" data-release={me.release}>
-        {`${me.version} (${me.release})`}
+        {stamp}
       </span>
     </span>
   );
@@ -237,7 +238,7 @@ function CrashScreen({ error, reset, staleBundle }: { error: Error; reset: () =>
   return (
     <div className="lw-console-screen-card lw-console-screen-message lw-console-crash" role="alert" data-testid="console-crash">
       <span className="lw-console-screen-icon" aria-hidden="true">
-        <Icon name="alert" size={24} />
+        <Icon name="triangle-alert" size={24} />
       </span>
       <h2 className="lw-console-screen-title">{t('console.screen.crash')}</h2>
       <p className="lw-console-screen-text">{t('console.shell.crash')}</p>
@@ -271,10 +272,10 @@ export interface ShellProps {
   signOut?: (() => Promise<void>) | null;
 }
 
-/** The header trail: the sidebar group, the lit sidebar entry, then the page title. */
-function Crumbs({ group, item, title }: { group: string | undefined; item: string; title: string }): ReactNode {
+/** The header trail: the sidebar group, the top entry, the lit entry, then the page title. Equal neighbours show once. */
+function Crumbs({ labels }: { labels: readonly string[] }): ReactNode {
   const { t } = useConsole();
-  const trail = crumbTrail([group ? t(`console.nav.group.${group}`) : '', item, title]);
+  const trail = crumbTrail(labels);
   const last = trail.length - 1;
   return (
     <nav className="lw-console-crumbs" aria-label={t('console.shell.breadcrumb')}>
@@ -286,7 +287,7 @@ function Crumbs({ group, item, title }: { group: string | undefined; item: strin
         ) : (
           <Fragment key={i}>
             <span>{label}</span>
-            <Icon name="chevron" size={14} />
+            <Icon name="chevron-right" size={14} />
           </Fragment>
         ),
       )}
@@ -309,6 +310,34 @@ function TitleRow({ title, description, actions, setTarget }: { title: string; d
   );
 }
 
+/** The pages of a top entry as tabs under the title. Each tab is a link, so the path of each page stays its own. */
+function ParentTabs({ parent, active }: { parent: NavParent; active: NavItem | null }): ReactNode {
+  const { t } = useConsole();
+  return (
+    <nav className="lw-console-parent-tabs" aria-label={t(parent.label)}>
+      {parent.items.map((item) => (
+        <Link key={item.href} to={item.href} aria-current={item === active ? 'page' : undefined}>
+          {t(item.label)}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+/** The labels of the page: its title, its description, the breadcrumb and the top entry whose tabs it shows. */
+function usePageLabels(table: RouteTable, route: ConsoleRoute | undefined, active: NavItem | null, head: PageHead | null): { title: string; description: string; crumbs: string[]; tabs: NavParent | null } {
+  const { t } = useConsole();
+  const meta = route?.meta;
+  const own = meta ? t(meta.title ?? meta.nav?.label ?? '') : '';
+  const tabs = tabParentOf(table, active, route?.path);
+  const parent = navParentOf(table, active);
+  const title = head?.title ?? (tabs !== null ? t(tabs.label) : own);
+  const group = active?.group ?? meta?.nav?.group;
+  const crumbs = [group ? t(`console.nav.group.${group}`) : '', parent ? t(parent.label) : '', active ? t(active.label) : '', tabs !== null ? '' : (head?.title ?? own)];
+  const description = head?.description ?? (meta?.description ? t(meta.description) : '');
+  return { title, description, crumbs, tabs };
+}
+
 /** Closes the drawer on navigation and on Escape. */
 function useDrawer(pathname: string): [boolean, (open: boolean | ((open: boolean) => boolean)) => void] {
   const [open, setOpen] = useState(false);
@@ -324,22 +353,54 @@ function useDrawer(pathname: string): [boolean, (open: boolean | ((open: boolean
   return [open, setOpen];
 }
 
+/** The head that a page set with `PageHeader`. A head belongs to its path, so a new path shows none. */
+function usePageHead(pathname: string): [PageHead | null, (head: PageHead | null) => void] {
+  const [state, setState] = useState<{ path: string; head: PageHead | null }>({ path: pathname, head: null });
+  const setHead = useCallback((head: PageHead | null) => setState({ path: pathname, head }), [pathname]);
+  return [state.path === pathname ? state.head : null, setHead];
+}
+
+/** The header bar: the menu button, the breadcrumb, the page counters, the header items and the tools. */
+function HeaderBar({ crumbs, navOpen, onMenu, setCounters }: { crumbs: readonly string[]; navOpen: boolean; onMenu: () => void; setCounters: (el: HTMLElement | null) => void }): ReactNode {
+  const { t } = useConsole();
+  return (
+    <header className="lw-console-header">
+      <button type="button" className="lw-console-icon-button lw-console-menu" aria-label={t('console.shell.menu')} aria-controls={SIDEBAR_ID} aria-expanded={navOpen} onClick={onMenu}>
+        <Icon name="menu" size={20} />
+      </button>
+      <Crumbs labels={crumbs} />
+      <div className="lw-console-tools">
+        <HeaderItems />
+        <span ref={setCounters} className="lw-console-header-counters" />
+        <LastUpdate />
+        <TenantSwitcher />
+        <button type="button" className="lw-console-icon-button" aria-label={t('console.shell.refresh')} title={t('console.shell.refresh')} onClick={refreshAll}>
+          <Icon name="refresh-cw" />
+        </button>
+        <EnvironmentBadge />
+        <ThemeSwitch />
+      </div>
+    </header>
+  );
+}
+
 /**
  * The shell around the page of the current URL. A page that throws shows the crash screen in its
  * frame. Under 1024 px the sidebar is a drawer that the menu button of the header opens.
  */
 export function Shell({ table, brand, staleBundle, signOut }: ShellProps): ReactNode {
-  const { t, toasts } = useConsole();
+  const { toasts } = useConsole();
   const location = useLocation();
   const { pathname } = location;
   const [navOpen, setNavOpen] = useDrawer(pathname);
+  const [head, setHead] = usePageHead(pathname);
   const { rail, setRail } = useSidebarRail();
   const actions = usePageActionsSlot();
+  const counters = usePageActionsSlot();
   const match = resolveRoute(table, pathname);
   const Page = match?.route.component;
-  const meta = match?.route.meta;
   const active = useMemo(() => activeNavItem(location, table), [location, table]);
-  const title = meta ? t(meta.title ?? meta.nav?.label ?? '') : '';
+  const labels = usePageLabels(table, match?.route, active, head);
   const landing = pathname === '/' && match === null ? landingPath(table) : null;
   return (
     <div className="lw-console" data-nav={navOpen ? 'open' : 'closed'} data-rail={rail ? 'true' : undefined}>
@@ -348,43 +409,27 @@ export function Shell({ table, brand, staleBundle, signOut }: ShellProps): React
       <div className="lw-console-main">
         <ImpersonationBanner signOut={signOut ?? null} />
         <ReleaseToast />
-        <header className="lw-console-header">
-          <button
-            type="button"
-            className="lw-console-icon-button lw-console-menu"
-            aria-label={t('console.shell.menu')}
-            aria-controls={SIDEBAR_ID}
-            aria-expanded={navOpen}
-            onClick={() => setNavOpen((open) => !open)}
-          >
-            <Icon name="menu" size={20} />
-          </button>
-          <Crumbs group={active?.group ?? meta?.nav?.group} item={active ? t(active.label) : ''} title={title} />
-          <div className="lw-console-tools">
-            <HeaderItems />
-            <TenantSwitcher />
-            <EnvironmentBadge />
-            <button type="button" className="lw-console-icon-button" aria-label={t('console.shell.refresh')} title={t('console.shell.refresh')} onClick={refreshAll}>
-              <Icon name="refresh" />
-            </button>
-            <ThemeSwitch />
-          </div>
-        </header>
+        <HeaderBar crumbs={labels.crumbs} navOpen={navOpen} onMenu={() => setNavOpen((open) => !open)} setCounters={counters.setTarget} />
         <main className="lw-console-page">
-          <PageActionsContext.Provider value={actions.slot}>
-            <TitleRow title={title} description={meta?.description ? t(meta.description) : ''} actions={actions.wanted} setTarget={actions.setTarget} />
-            {Page && match ? (
-              <PageBoundary key={pathname} fallback={(error, reset) => <CrashScreen error={error} reset={reset} staleBundle={staleBundle ?? null} />}>
-                <RouteParams params={match.params}>
-                  <Page />
-                </RouteParams>
-              </PageBoundary>
-            ) : landing !== null ? (
-              <Landing to={landing} />
-            ) : (
-              <NotFound />
-            )}
-          </PageActionsContext.Provider>
+          <HeaderSlotContext.Provider value={counters.slot}>
+            <PageHeadContext.Provider value={setHead}>
+              <PageActionsContext.Provider value={actions.slot}>
+                <TitleRow title={labels.title} description={labels.description} actions={actions.wanted} setTarget={actions.setTarget} />
+                {labels.tabs !== null ? <ParentTabs parent={labels.tabs} active={active} /> : null}
+                {Page && match ? (
+                  <PageBoundary key={pathname} fallback={(error, reset) => <CrashScreen error={error} reset={reset} staleBundle={staleBundle ?? null} />}>
+                    <RouteParams params={match.params}>
+                      <Page />
+                    </RouteParams>
+                  </PageBoundary>
+                ) : landing !== null ? (
+                  <Landing to={landing} />
+                ) : (
+                  <NotFound />
+                )}
+              </PageActionsContext.Provider>
+            </PageHeadContext.Provider>
+          </HeaderSlotContext.Provider>
         </main>
       </div>
       <Toaster store={toasts} />

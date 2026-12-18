@@ -70,6 +70,28 @@ export function clearPollCache(): void {
   sharedRequests.clear();
 }
 
+/** The time of the last good answer of any poll in this tab, for "Last update" in the header. */
+let lastAnswerAt: number | null = null;
+const answerListeners = new Set<() => void>();
+const answerClock: () => number = Date.now;
+
+function noteAnswer(): void {
+  lastAnswerAt = answerClock();
+  for (const l of [...answerListeners]) l();
+}
+
+function subscribeAnswers(listener: () => void): () => void {
+  answerListeners.add(listener);
+  return () => answerListeners.delete(listener);
+}
+
+const readLastAnswer = (): number | null => lastAnswerAt;
+
+/** The time of the last good answer of any poll in this tab, in milliseconds since the epoch, or null before the first. */
+export function useLastAnswer(): number | null {
+  return useSyncExternalStore(subscribeAnswers, readLastAnswer, readLastAnswer);
+}
+
 let tick = 0;
 const bus = new Set<() => void>();
 
@@ -132,6 +154,7 @@ export function usePoll<T>(load: (signal: AbortSignal) => Promise<T>, intervalMs
           inFlight = false;
           if (cacheKey !== undefined && started === generation) lastAnswers.set(cacheKey, value);
           if (!live) return;
+          noteAnswer();
           setLoading(false);
           if (seq <= shown.current) return;
           shown.current = seq;

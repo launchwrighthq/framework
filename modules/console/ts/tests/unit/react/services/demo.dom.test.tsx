@@ -86,8 +86,9 @@ describe('DemoConsole', () => {
     renderDemo();
     await screen.findByText('Ada');
     expect(screen.getByRole('link', { name: 'Home' }).getAttribute('href')).toBe(BASE);
-    expect(screen.getByRole('link', { name: 'Controls' }).getAttribute('href')).toBe(`${BASE}ui-elements/controls`);
-    fireEvent.click(screen.getByRole('link', { name: 'Controls' }));
+    const entry = screen.getByRole('link', { name: 'UI elements' });
+    expect(entry.getAttribute('href')).toBe(`${BASE}ui-elements/controls`);
+    fireEvent.click(entry);
     expect(await screen.findByText('Hello')).toBeTruthy();
     expect(window.location.pathname).toBe(`${BASE}ui-elements/controls`);
   });

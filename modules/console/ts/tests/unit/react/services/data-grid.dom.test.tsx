@@ -356,3 +356,51 @@ describe('DataGrid with rows', () => {
     expect(await screen.findByText('Nobody here.')).toBeTruthy();
   });
 });
+
+describe('DataGrid header and chips filter', () => {
+  interface Job {
+    id: string;
+    state: string;
+  }
+  const JOBS: Job[] = [
+    { id: 'j1', state: 'queued' },
+    { id: 'j2', state: 'failed' },
+    { id: 'j3', state: 'queued' },
+  ];
+
+  function mountJobs(path: string) {
+    const history = createMemoryHistory(path);
+    render(
+      <WithConsole me={meOf(['console.enter'])} client={fakeApi([preferenceRoutes]).client} history={history}>
+        <DataGrid<Job>
+          id="jobs"
+          label="Jobs"
+          rows={JOBS}
+          rowKey={(r) => r.id}
+          filters={[{ key: 'state', label: 'State', type: 'chips', options: [{ value: '', label: 'All' }, { value: 'queued', label: 'Queued' }, { value: 'failed', label: 'Failed' }] }]}
+          columns={[
+            { key: 'id', label: 'Job', sortable: true },
+            { key: 'state', label: 'State' },
+          ]}
+        />
+      </WithConsole>,
+    );
+    return { history };
+  }
+
+  it('draws a sort icon on each sortable header that follows the sort', async () => {
+    mountJobs('/jobs?sort=-id');
+    const header = await screen.findByRole('columnheader', { name: /^Job/ });
+    expect(header.querySelector('.lw-console-sort-icon svg')?.getAttribute('data-icon')).toBe('arrow-down');
+    expect(screen.getByRole('columnheader', { name: 'State' }).querySelector('.lw-console-sort-icon')).toBeNull();
+    expect(header.querySelector('.lw-console-resize')).not.toBeNull();
+  });
+
+  it('filters the rows with the chips of a chips filter and writes the URL', async () => {
+    const { history } = mountJobs('/jobs');
+    const table = await screen.findByRole('table', { name: 'Jobs' });
+    fireEvent.click(within(screen.getByRole('group', { name: 'State' })).getByRole('button', { name: 'Queued' }));
+    await waitFor(() => expect(search(history)).toEqual({ state: 'queued' }));
+    expect(within(table).getAllByRole('row').slice(1).map((r) => r.textContent)).toEqual(['j1queued', 'j3queued']);
+  });
+});

@@ -3,7 +3,7 @@
 export { ConsoleApp, type ConsoleAppProps, type ConsoleEnterRoute, type ConsoleSignInRoute, type ConsoleSignOut } from './services/app.tsx';
 export { browserFragment, ConsoleEnter, type ConsoleEnterClient, type ConsoleEnterProps, ENTER_PATH, type FragmentSource, fragmentToken } from './services/enter.tsx';
 export { browserReturnStore, rememberReturn, RETURN_KEY, RETURN_MAX_AGE_MS, type ReturnOptions, type ReturnStore, returnPath } from './services/enter-return.mts';
-export { HeaderItemContext, type HeaderItemDef, HeaderItems } from './services/header-items.tsx';
+export { HeaderCounter, type HeaderCounterProps, HeaderItemContext, type HeaderItemDef, HeaderItems, LastUpdate } from './services/header-items.tsx';
 export { type BulkAction, BulkBar, type BulkBarProps } from './services/bulk-bar.tsx';
 export { type RowSelection, useRowSelection } from './services/grid-selection.tsx';
 export { discoveredPages, type PageFile, pageModuleOf } from './services/page-discovery.mts';
@@ -71,7 +71,7 @@ export { FunnelChart, type FunnelChartProps, type FunnelStep } from './services/
 export { WORLD_MAP_HEIGHT, WORLD_MAP_WIDTH } from './services/world-map-size.mts';
 export { type ConsoleRange, isConsoleRange, RANGES, type RangeSpan, rangeSpan, type Span, startOfUtcDay } from './services/ranges.mts';
 export { CONSOLE_CSS } from './services/css.mts';
-export { clearPollCache, type Poll, type PollOptions, refreshAll, usePoll, useWrite, type Write, type WriteOptions } from './services/data.mts';
+export { clearPollCache, type Poll, type PollOptions, refreshAll, useLastAnswer, usePoll, useWrite, type Write, type WriteOptions } from './services/data.mts';
 export {
   DataGrid,
   type DataGridCommonProps,
@@ -83,7 +83,19 @@ export {
   type GridPage,
   type GridQuery,
 } from './services/data-grid.tsx';
-export { CellLines, CUT_TOOLTIP_MS, CutText, type CutTextProps } from './services/grid-cells.tsx';
+export {
+  CellLines,
+  CUT_TOOLTIP_MS,
+  CutText,
+  type CutTextProps,
+  PersonCell,
+  type PersonCellProps,
+  type PillTone,
+  StatePill,
+  TimeCell,
+  type TimeCellProps,
+} from './services/grid-cells.tsx';
+export { type FilterChip, FilterChips, type FilterChipsProps } from './services/filter-chips.tsx';
 export { PAGE_SIZES, pageSizeKey } from './services/grid-pager.tsx';
 export { type RowAction } from './services/grid-row-actions.tsx';
 export { SEARCH_KEY, staticPage, staticRows } from './services/grid-static.mts';
@@ -91,6 +103,26 @@ export { SEARCH_DEBOUNCE_MS } from './services/grid-toolbar.tsx';
 export { ACTIONS_WIDTH, columnWidths, KIND_MIN_WIDTH, TEXT_MAX_WIDTH, type WidthSpec } from './services/grid-widths.mts';
 export { EndpointGrid, type EndpointGridProps, gridQuery } from './services/endpoint-grid.tsx';
 export { Form, type FormProps, useZodForm, type ZodForm } from './services/form.tsx';
+export { FormDialog, type FormDialogProps, FormSheet } from './services/form-dialog.tsx';
+export {
+  ChipMultiPicker,
+  type ChipMultiPickerProps,
+  type ChipOption,
+  ChipPicker,
+  type ChipPickerProps,
+  type FormControlProps,
+  FormField,
+  type FormFieldProps,
+  FormLayout,
+  type FormLayoutProps,
+  FormSection,
+  type FormSectionProps,
+  StickyFooter,
+} from './services/form-layout.tsx';
+export { DateField, type DateFieldProps } from './services/date-field.tsx';
+export { type CalendarDay, type CalendarMonth, monthGrid, splitDateValue } from './services/date-grid.mts';
+export { checkJson, type JsonCheck, JsonEditor, type JsonEditorProps, type TypedField, TypedFields, type TypedFieldsProps } from './services/json-editor.tsx';
+export { PhonePreview, type PhonePreviewProps } from './services/phone-preview.tsx';
 export { CELL_KINDS, type CellFormat, type CellKind, formatCell, isBlank, NUMERIC_KINDS, numberOf, shortId } from './services/cell-format.mts';
 export { type CellOptions, renderCell } from './services/cells.tsx';
 export {
@@ -110,7 +142,9 @@ export {
   writeGridState,
 } from './services/grid-state.mts';
 export { EN, english, format, type Translate } from './services/i18n.mts';
-export { Icon, ICONS } from './services/icons.tsx';
+export { ConsoleKitError } from './services/kit-error.mts';
+export { checkIcon, type ConsoleIconName, Icon, ICON_ALIASES, ICON_NAMES, ICONS, isConsoleIcon, lucideName } from './services/icons.tsx';
+export { CONSOLE_TOP_ENTRIES, TOP_GROUPS, type TopEntry, type TopEntryPage, topEntry } from './services/top-entries.mts';
 export { useUnsavedChanges } from './services/leave-guard.tsx';
 export {
   type ConsolePageInput,
@@ -118,15 +152,17 @@ export {
   type ConsolePageModule,
   consolePage,
   type ConsoleTab,
+  type NavCount,
   type NavMeta,
   type NavTabMeta,
   OPERATOR_KIND,
   type PageEntry,
   type PageScope,
 } from './services/page.mts';
-export { PageActions, PageActionsContext, type PageActionsSlot } from './services/page-actions.tsx';
-export { activeNavItem, crumbTrail, type NavLocation, navParentOf } from './services/nav-active.mts';
-export { OperatorFooter, RAIL_QUERY, Sidebar, SIDEBAR_ID, SIDEBAR_OPEN_KEY, SIDEBAR_RAIL_KEY, type SidebarProps, useSidebarRail } from './services/sidebar.tsx';
+export { HeaderSlot, HeaderSlotContext, PageActions, PageActionsContext, type PageActionsSlot, type PageHead, PageHeadContext } from './services/page-actions.tsx';
+export { ActionButton, type ActionButtonProps, PageHeader, type PageHeaderProps, PrimaryAction, type PrimaryActionProps } from './services/page-header.tsx';
+export { activeNavItem, crumbTrail, type NavLocation, navParentOf, tabParentOf } from './services/nav-active.mts';
+export { NAV_COUNT_MS, OperatorFooter, RAIL_QUERY, Sidebar, SIDEBAR_CLOSED_KEY, SIDEBAR_ID, SIDEBAR_RAIL_KEY, type SidebarProps, useSidebarRail } from './services/sidebar.tsx';
 export { isMissingEndpoint, PendingModule } from './services/pending.tsx';
 export { type PreferenceState, usePreference } from './services/preferences.mts';
 export { defineReview, JsonReview, type ReviewComponent, ReviewContext, type ReviewProps, useReviewComponent } from './services/review.tsx';

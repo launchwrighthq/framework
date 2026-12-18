@@ -9,8 +9,8 @@ export const SEARCH_KEY = 'q';
 export const STATIC_ROWS_WARN = 1000;
 
 export interface StaticOptions {
-  /** The type of each filter key. A `select` filter matches the whole value, a `text` filter a part. */
-  filterTypes: Readonly<Record<string, 'text' | 'select'>>;
+  /** The type of each filter key. A `select` or `chips` filter matches the whole value, a `text` filter a part. */
+  filterTypes: Readonly<Record<string, 'text' | 'select' | 'chips'>>;
   /** The keys the search box reads. */
   searchKeys: readonly string[];
 }
@@ -29,7 +29,8 @@ function matches(row: unknown, filters: Readonly<Record<string, string>>, opts: 
     const want = value.toLowerCase();
     if (key === SEARCH_KEY) return opts.searchKeys.some((k) => valueText(field(row, k)).toLowerCase().includes(want));
     const text = valueText(field(row, key)).toLowerCase();
-    return opts.filterTypes[key] === 'select' ? text === want : text.includes(want);
+    const type = opts.filterTypes[key];
+    return type === 'select' || type === 'chips' ? text === want : text.includes(want);
   });
 }
 

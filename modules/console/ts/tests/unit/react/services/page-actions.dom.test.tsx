@@ -3,7 +3,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ConsoleApp, consolePage, createMemoryHistory, PageActions, type PageEntry } from '../../../../src/react/index.mts';
+import { ConsoleApp, consolePage, createMemoryHistory, HeaderCounter, HeaderSlot, PageActions, type PageEntry } from '../../../../src/react/index.mts';
 import { fakeApi, meOf, preferenceRoutes } from '../../../support/dom.tsx';
 
 afterEach(cleanup);
@@ -25,6 +25,16 @@ function Counter() {
 const PAGES: PageEntry[] = [
   { page: { meta: consolePage({ path: '/accounts', permission: null, title: 'Accounts', description: 'The accounts of the workspace.' }), default: Counter } },
   { page: { meta: consolePage({ path: '/plain', permission: null, title: 'Plain' }), default: () => <p>plain page</p> } },
+  {
+    page: {
+      meta: consolePage({ path: '/live', permission: null, title: 'Live' }),
+      default: () => (
+        <HeaderSlot>
+          <HeaderCounter icon="activity" value={1284} label="Online now" />
+        </HeaderSlot>
+      ),
+    },
+  },
 ];
 
 function mount(path: string) {
@@ -63,5 +73,13 @@ describe('PageActions', () => {
       </PageActions>,
     );
     expect(screen.getByRole('button', { name: 'Alone' })).toBeTruthy();
+  });
+});
+
+describe('HeaderSlot', () => {
+  it('draws the counters of a page in the header before the tools', async () => {
+    mount('/live');
+    const counter = await screen.findByRole('img', { name: 'Online now: 1,284' });
+    expect(counter.closest('.lw-console-header-counters')?.parentElement?.className).toBe('lw-console-tools');
   });
 });

@@ -3,7 +3,7 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ConsoleApp, consolePage, createMemoryHistory, type HeaderItemDef, type PageEntry } from '../../../../src/react/index.mts';
+import { ConsoleApp, consolePage, createMemoryHistory, type HeaderItemDef, type PageEntry, usePoll } from '../../../../src/react/index.mts';
 import { fakeApi, meOf, preferenceRoutes } from '../../../support/dom.tsx';
 
 afterEach(() => {
@@ -75,5 +75,22 @@ describe('ConsoleApp headerItems', () => {
     expect(() => render(<ConsoleApp pages={[HOME]} client={api.client} history={createMemoryHistory('/')} headerItems={[pause, { ...pause }]} />)).toThrow(
       'console.header.duplicate',
     );
+  });
+});
+
+describe('LastUpdate', () => {
+  function Reading() {
+    const poll = usePoll(async () => 'read', null);
+    return <p>{poll.data ?? 'reading'}</p>;
+  }
+
+  it('shows the clock time of the last good answer of a page read', async () => {
+    const api = fakeApi([(c) => (c.path === '/me' ? { body: meOf(['console.enter']) } : undefined), preferenceRoutes]);
+    const page: PageEntry = { page: { meta: consolePage({ path: '/', permission: null }), default: Reading } };
+    render(<ConsoleApp pages={[page]} client={api.client} history={createMemoryHistory('/')} staleBundle={false} />);
+    await screen.findByText('read');
+    const stamp = await screen.findByTestId('console-last-update');
+    expect(stamp.textContent).toMatch(/^Last update: \d{2}:\d{2}:\d{2}$/);
+    expect(stamp.closest('.lw-console-tools')).not.toBeNull();
   });
 });

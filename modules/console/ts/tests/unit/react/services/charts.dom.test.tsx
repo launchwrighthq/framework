@@ -145,6 +145,16 @@ describe('StatStrip', () => {
     expect(cards[1]?.getAttribute('aria-busy')).toBe('true');
     expect(cards[0]?.querySelector('.lw-stat-card__value')?.textContent).toBe('12');
   });
+
+  it('draws the delta of a cell against the prior period in its corner', () => {
+    render(<StatStrip label="Revenue" cells={[{ key: 'paid', label: 'Paid', value: '150', delta: { current: 150, prior: 120 } }, { key: 'refunds', label: 'Refunds', value: '9', delta: { current: 9, prior: 6, inverse: true } }]} />);
+    const corners = [...screen.getByRole('group', { name: 'Revenue' }).querySelectorAll('.lw-console-compare')];
+    expect(corners.map((c) => [c.getAttribute('data-trend'), c.getAttribute('data-good')])).toEqual([
+      ['up', 'true'],
+      ['up', 'false'],
+    ]);
+    expect(screen.getByRole('group', { name: 'Revenue' }).getAttribute('data-cells')).toBe('2');
+  });
 });
 
 function RangeHarness(): ReactNode {

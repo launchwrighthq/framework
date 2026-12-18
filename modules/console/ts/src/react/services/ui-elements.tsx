@@ -6,6 +6,7 @@ import { presetProps, type Story } from '@launchwrighthq/ui/stories';
 import { Component, type ComponentType, createElement, type ReactNode } from 'react';
 import { errorText } from './client.mts';
 import { useConsole } from './context.tsx';
+import type { ConsoleIconName } from './icons.tsx';
 import { consolePage, type PageEntry } from './page.mts';
 import { storyGroups, UI_ELEMENTS_GROUP, uiElementsPath } from './story-groups.mts';
 
@@ -73,11 +74,33 @@ function groupPage(stories: readonly Story[]): ComponentType {
   };
 }
 
-/** One page per story group of `stories`, in the sidebar group `ui-elements`. The pages need no leaf and no module. */
+/** The icon of each story group of the kit. A group the kit adds later gets `layers` until it has its own. */
+export const STORY_GROUP_ICONS: Readonly<Record<string, ConsoleIconName>> = {
+  Controls: 'sliders-horizontal',
+  Inputs: 'text-cursor-input',
+  Overlays: 'app-window',
+  Content: 'layout-template',
+  Navigation: 'compass',
+  Feedback: 'message-square-warning',
+  Charts: 'chart-column',
+  Grid: 'table',
+  Dashboard: 'layout-grid',
+  Client: 'smartphone',
+};
+
+/**
+ * One page per story group of `stories`, each a tab of the top entry `ui-elements`. The pages need
+ * no leaf and no module.
+ */
 export function uiElementPages(stories: readonly Story[]): PageEntry[] {
   return storyGroups(stories).map((group, i) => ({
     page: {
-      meta: consolePage({ path: uiElementsPath(group), permission: null, title: group, nav: { group: UI_ELEMENTS_GROUP, label: group, icon: 'columns', order: i } }),
+      meta: consolePage({
+        path: uiElementsPath(group),
+        permission: null,
+        title: group,
+        nav: { group: UI_ELEMENTS_GROUP, parent: 'ui-elements', label: group, icon: STORY_GROUP_ICONS[group] ?? 'layers', order: i },
+      }),
       default: groupPage(stories.filter((s) => s.group === group)),
     },
   }));

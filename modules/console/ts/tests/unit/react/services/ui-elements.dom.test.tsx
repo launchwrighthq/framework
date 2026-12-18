@@ -44,6 +44,13 @@ describe('uiElementPages', () => {
     expect(pages[0]?.page.meta.path).toBe('/ui-elements/controls');
   });
 
+  it('gives each group page its own icon under the UI elements top entry', () => {
+    const navs = uiElementPages(stories).map((p) => p.page.meta.nav);
+    const icons = navs.map((nav) => nav?.icon);
+    expect(icons.filter((icon, i) => icon === undefined || icons.indexOf(icon) !== i)).toEqual([]);
+    expect(navs.every((nav) => nav?.parent === 'ui-elements')).toBe(true);
+  });
+
   it('renders each story of a group at its defaults and at each preset', () => {
     renderPage('/ui-elements/controls');
     for (const story of stories.filter((s) => s.group === 'Controls')) {

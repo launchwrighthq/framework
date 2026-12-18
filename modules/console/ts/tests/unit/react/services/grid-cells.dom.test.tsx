@@ -4,7 +4,7 @@
 import { fakeTimers } from '@launchwrighthq/testing';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CellLines, CUT_TOOLTIP_MS, CutText } from '../../../../src/react/index.mts';
+import { CellLines, CUT_TOOLTIP_MS, CutText, PersonCell, StatePill, TimeCell } from '../../../../src/react/index.mts';
 
 const LONG = 'a value of forty characters, cut in a box';
 
@@ -62,5 +62,37 @@ describe('CellLines', () => {
     expect(screen.queryByRole('tooltip')).toBeNull();
     await hover(LONG, CUT_TOOLTIP_MS);
     expect(screen.getByRole('tooltip').textContent).toBe(LONG);
+  });
+});
+
+describe('TimeCell', () => {
+  it('shows the relative time and the exact time in a tooltip on hover', () => {
+    // The clock stands one hour after the value, so the text is fixed.
+    const at = Date.UTC(2026, 11, 17, 20, 0);
+    render(<TimeCell at={at} now={() => at + 3_600_000} />);
+    const time = screen.getByText('1 hour ago');
+    fireEvent.mouseEnter(time.parentElement as HTMLElement);
+    expect(screen.getByRole('tooltip').textContent).toMatch(/2026/);
+  });
+
+  it('shows a dash for no time', () => {
+    render(<TimeCell at={null} />);
+    expect(screen.getByText('-').className).toBe('lw-console-cell-blank');
+  });
+});
+
+describe('PersonCell', () => {
+  it('shows the initials, the name and the handle', () => {
+    render(<PersonCell name="Ada Marlowe" handle="@ada_m" />);
+    expect(screen.getByRole('img', { name: 'Ada Marlowe' }).textContent).toBe('AM');
+    expect([...document.querySelectorAll('.lw-console-cut-text')].map((e) => e.textContent)).toEqual(['Ada Marlowe', '@ada_m']);
+  });
+});
+
+describe('StatePill', () => {
+  it('draws the state word in a pill of its tone', () => {
+    render(<StatePill tone="primary">superadmin</StatePill>);
+    const pill = screen.getByText('superadmin');
+    expect([pill.getAttribute('data-tone'), pill.classList.contains('lw-console-pill')]).toEqual(['primary', true]);
   });
 });

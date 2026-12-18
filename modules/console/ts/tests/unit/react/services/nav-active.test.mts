@@ -2,7 +2,7 @@
 // `sectionPages`, so a section tab keeps its section.
 import { describe, expect, it } from 'vitest';
 import { buildRouteTable, type ConsolePageInput, consolePage, type PageEntry, sectionPages } from '../../../../src/react/index.mts';
-import { activeNavItem, crumbTrail, navParentOf } from '../../../../src/react/services/nav-active.mts';
+import { activeNavItem, crumbTrail, navParentOf, tabParentOf } from '../../../../src/react/services/nav-active.mts';
 import { MODULES } from '../../../support/dom.tsx';
 
 function page(meta: ConsolePageInput): PageEntry {
@@ -70,5 +70,31 @@ describe('crumbTrail', () => {
     expect(crumbTrail(['Admin', 'Settings', 'Connections'])).toEqual(['Admin', 'Settings', 'Connections']);
     expect(crumbTrail(['Access', 'Roles', 'Roles'])).toEqual(['Access', 'Roles']);
     expect(crumbTrail(['', '', 'Not found'])).toEqual(['Not found']);
+  });
+});
+
+describe('tabParentOf', () => {
+  const table = buildRouteTable({
+    pages: [
+      page({ path: '/admins', permission: null, nav: { group: 'g', label: 'Operators', parent: 'admins', order: 10 } }),
+      page({ path: '/roles', permission: null, nav: { group: 'g', label: 'Roles', parent: 'admins', order: 20 } }),
+      page({ path: '/admins/:id', permission: null }),
+      page({ path: '/tenants', permission: null, nav: { group: 'g', label: 'Tenants', parent: 'tenants' } }),
+    ],
+    permissions: [],
+    modules: MODULES,
+    tenant: false,
+  });
+  const at = (pathname: string, route: string): string[] | null => tabParentOf(table, activeNavItem({ pathname }, table), route)?.items.map((i) => i.label) ?? null;
+
+  it('gives the pages of the parent on each of its pages', () => {
+    expect([at('/admins', '/admins'), at('/roles', '/roles')]).toEqual([
+      ['Operators', 'Roles'],
+      ['Operators', 'Roles'],
+    ]);
+  });
+
+  it('gives no tabs on a detail page and under a parent of one page', () => {
+    expect([at('/admins/a1', '/admins/:id'), at('/tenants', '/tenants')]).toEqual([null, null]);
   });
 });

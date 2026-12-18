@@ -232,7 +232,7 @@ function ConsoleSession({ app, client, t, toasts, staleBundle, signInPath, signO
     return (
       <StatusScreen
         brand={app.brand}
-        icon="alert"
+        icon="triangle-alert"
         role="alert"
         title={t('console.screen.failed')}
         text={t('console.shell.failed', { message: me.error.message })}

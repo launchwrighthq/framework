@@ -356,6 +356,8 @@ export interface StatStripCell {
   hint?: ReactNode;
   /** Level with the label on the right, for example a `Compare`. */
   corner?: ReactNode;
+  /** The change against the prior period, drawn as a `Compare` in the corner when there is no `corner`. */
+  delta?: Omit<CompareProps, 'sentence'>;
   /** This cell alone is still out. */
   loading?: boolean;
 }
@@ -368,12 +370,19 @@ export interface StatStripProps {
   label?: string;
 }
 
-/** A row of stat cards that wraps on a narrow screen. */
+/** A row of stat cards, one column per card up to 6, that wraps on a narrow screen. A page strip holds 3 to 6 cards. */
 export function StatStrip({ cells, loading, label }: StatStripProps): ReactNode {
   return (
     <div className="lw-console-stat-strip" role="group" aria-label={label} data-cells={cells.length}>
       {cells.map((cell) => (
-        <StatCard key={cell.key} label={cell.label} value={cell.value} hint={cell.hint} corner={cell.corner} loading={(loading ?? false) || (cell.loading ?? false)} />
+        <StatCard
+          key={cell.key}
+          label={cell.label}
+          value={cell.value}
+          hint={cell.hint}
+          corner={cell.corner ?? (cell.delta === undefined ? undefined : <Compare {...cell.delta} />)}
+          loading={(loading ?? false) || (cell.loading ?? false)}
+        />
       ))}
     </div>
   );

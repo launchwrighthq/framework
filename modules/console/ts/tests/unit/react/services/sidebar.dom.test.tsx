@@ -1,22 +1,27 @@
-// The sidebar inside the real shell: the operator footer, the parents and their open state, and the
-// rail mode. A preference store that keeps each PUT stands in for the server across a remount.
+// The sidebar inside the real shell: the operator footer, the top entries with their tabs and count
+// badges, the closed groups, and the rail mode. A preference store that keeps each PUT stands in for
+// the server across a remount.
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ConsoleApp, type ConsolePageInput, consolePage, createMemoryHistory, type Me, type PageEntry } from '../../../../src/react/index.mts';
-import { ICONS } from '../../../../src/react/services/icons.tsx';
-import { SIDEBAR_OPEN_KEY, SIDEBAR_RAIL_KEY } from '../../../../src/react/services/sidebar.tsx';
+import { clearPollCache, ConsoleApp, type ConsolePageInput, consolePage, createMemoryHistory, type Me, type PageEntry } from '../../../../src/react/index.mts';
+import { SIDEBAR_CLOSED_KEY, SIDEBAR_RAIL_KEY } from '../../../../src/react/services/sidebar.tsx';
 import { fakeApi, meOf, preferenceStore, type Route } from '../../../support/dom.tsx';
 
 afterEach(cleanup);
+afterEach(clearPollCache);
 
 function page(meta: ConsolePageInput, text: string): PageEntry {
   return { page: { meta: consolePage(meta), default: () => <p>{text}</p> } };
 }
 
+/** The requests of the Network entry that wait, from `navCount` of its two pages. */
+const WAITING = { proxies: 3, gateways: 4 };
+
 const PAGES: PageEntry[] = [
-  page({ path: '/', permission: null, nav: { group: 'overview', label: 'Overview', icon: 'dashboard' } }, 'overview page'),
-  page({ path: '/network/proxies', permission: null, nav: { group: 'infra', label: 'Proxies', parent: 'Network', icon: 'globe', order: 10 } }, 'proxies page'),
-  page({ path: '/network/gateways', permission: null, nav: { group: 'infra', label: 'Gateways', parent: 'Network', order: 20 } }, 'gateways page'),
+  page({ path: '/', permission: null, nav: { group: 'overview', label: 'Overview', icon: 'gauge' } }, 'overview page'),
+  page({ path: '/network/proxies', permission: null, navCount: async () => WAITING.proxies, nav: { group: 'infra', label: 'Proxies', parent: 'Network', icon: 'globe', order: 10 } }, 'proxies page'),
+  page({ path: '/network/gateways', permission: null, navCount: async () => WAITING.gateways, nav: { group: 'infra', label: 'Gateways', parent: 'Network', order: 20 } }, 'gateways page'),
+  page({ path: '/machines', permission: null, nav: { group: 'infra', label: 'Machines', icon: 'server-cog', order: 30 } }, 'machines page'),
 ];
 
 const OPERATOR: Me['operator'] = { name: 'Anna Kowalska', email: 'anna@example.test', role: 'owner' };
@@ -65,35 +70,60 @@ describe('Sidebar footer', () => {
   });
 });
 
-describe('Sidebar parents', () => {
-  it('opens a closed parent on its first entry when the operator is away from its pages', async () => {
+describe('Sidebar top entries', () => {
+  it('shows a parent as one link to its first page and no link per page', async () => {
     const { history } = await mount('/');
-    const parent = await within(sidebar()).findByRole('button', { name: 'Network' });
-    expect(parent.getAttribute('aria-expanded')).toBe('false');
-    fireEvent.click(parent);
+    const entry = await within(sidebar()).findByRole('link', { name: /^Network/ });
+    expect(within(sidebar()).queryByRole('link', { name: 'Gateways' })).toBeNull();
+    fireEvent.click(entry);
     await waitFor(() => expect(history.location().pathname).toBe('/network/proxies'));
-    expect(parent.getAttribute('aria-expanded')).toBe('true');
-    expect(within(sidebar()).getByRole('link', { name: 'Proxies' }).getAttribute('aria-current')).toBe('page');
+    expect(entry.getAttribute('aria-current')).toBe('page');
   });
 
-  it('lights a closed parent that holds the active entry and not an open one', async () => {
-    await mount('/network/gateways');
-    const parent = await within(sidebar()).findByRole('button', { name: 'Network' });
-    expect(parent.getAttribute('data-active')).toBe('true');
-    fireEvent.click(parent);
-    expect(parent.getAttribute('data-active')).toBeNull();
-    expect(within(sidebar()).getByRole('link', { name: 'Gateways' }).getAttribute('aria-current')).toBe('page');
+  it('shows the pages of the lit parent as tabs that keep their own paths', async () => {
+    const { history } = await mount('/network/gateways');
+    const tabs = await screen.findByRole('navigation', { name: 'Network' });
+    expect(within(tabs).getAllByRole('link').map((a) => [a.textContent, a.getAttribute('aria-current')])).toEqual([
+      ['Proxies', null],
+      ['Gateways', 'page'],
+    ]);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Network');
+    fireEvent.click(within(tabs).getByRole('link', { name: 'Proxies' }));
+    await waitFor(() => expect(history.location().pathname).toBe('/network/proxies'));
   });
 
-  it('keeps the open parents across a remount through the sidebar.open preference', async () => {
+  it('badges a parent with the sum of the counts of its pages', async () => {
+    await mount('/');
+    const badge = await within(sidebar()).findByLabelText(`${WAITING.proxies + WAITING.gateways} to handle`);
+    expect(badge.textContent).toBe(String(WAITING.proxies + WAITING.gateways));
+  });
+
+  it('draws the lucide icon that each entry names', async () => {
+    await mount('/');
+    const machines = await within(sidebar()).findByRole('link', { name: 'Machines' });
+    expect(machines.querySelector('svg')?.getAttribute('data-icon')).toBe('server-cog');
+  });
+});
+
+describe('Sidebar groups', () => {
+  it('closes a group to its lit entry and keeps it closed across a remount', async () => {
     const store = preferenceStore();
-    const first = await mount('/network/gateways', { store });
-    fireEvent.click(await within(sidebar()).findByRole('button', { name: 'Network' }));
-    await waitFor(() => expect(first.api.calls.some((c) => c.method === 'PUT' && c.path === `/preferences/${SIDEBAR_OPEN_KEY}`)).toBe(true));
+    const first = await mount('/machines', { store });
+    const heading = await within(sidebar()).findByRole('button', { name: 'console.nav.group.infra' });
+    fireEvent.click(heading);
+    expect(heading.getAttribute('aria-expanded')).toBe('false');
+    expect(within(sidebar()).queryByRole('link', { name: /^Network/ })).toBeNull();
+    expect(within(sidebar()).getByRole('link', { name: 'Machines' })).toBeTruthy();
+    await waitFor(() => expect(first.api.calls.some((c) => c.method === 'PUT' && c.path === `/preferences/${SIDEBAR_CLOSED_KEY}`)).toBe(true));
     first.view.unmount();
-    await mount('/network/gateways', { store });
-    await waitFor(() => expect(within(sidebar()).getByRole('button', { name: 'Network' }).getAttribute('aria-expanded')).toBe('true'));
-    expect(within(sidebar()).getByRole('link', { name: 'Gateways' })).toBeTruthy();
+    await mount('/machines', { store });
+    await waitFor(() => expect(within(sidebar()).getByRole('button', { name: 'console.nav.group.infra' }).getAttribute('aria-expanded')).toBe('false'));
+  });
+
+  it('gives the first group no heading', async () => {
+    await mount('/');
+    const region = await within(sidebar()).findByRole('region', { name: 'Overview' });
+    expect(within(region).queryByRole('heading')).toBeNull();
   });
 });
 
@@ -102,10 +132,10 @@ describe('Sidebar rail mode', () => {
     const store = preferenceStore();
     const first = await mount('/', { store });
     const on = await within(sidebar()).findByRole('button', { name: 'Show icons only' });
-    expect(on.querySelector('path')?.getAttribute('d')).toBe(ICONS['panel-left-close']);
+    expect(on.querySelector('svg')?.getAttribute('data-icon')).toBe('panel-left-close');
     fireEvent.click(on);
     await waitFor(() => expect(sidebar().getAttribute('data-rail')).toBe('true'));
-    expect(within(sidebar()).getByRole('button', { name: 'Show the full sidebar' }).querySelector('path')?.getAttribute('d')).toBe(ICONS['panel-left']);
+    expect(within(sidebar()).getByRole('button', { name: 'Show the full sidebar' }).querySelector('svg')?.getAttribute('data-icon')).toBe('panel-left');
     expect(sidebar().closest('.lw-console')?.getAttribute('data-rail')).toBe('true');
     first.view.unmount();
     await mount('/', { store });
@@ -114,14 +144,11 @@ describe('Sidebar rail mode', () => {
     expect(first.api.calls.some((c) => c.method === 'PUT' && c.path === `/preferences/${SIDEBAR_RAIL_KEY}`)).toBe(true);
   });
 
-  it('gives each entry a tooltip with its label and opens a parent as a menu', async () => {
-    const { history } = await mount('/', { store: preferenceStore(new Map([[SIDEBAR_RAIL_KEY, true]])) });
+  it('gives each entry a tooltip with its label', async () => {
+    await mount('/', { store: preferenceStore(new Map([[SIDEBAR_RAIL_KEY, true]])) });
     await waitFor(() => expect(sidebar().getAttribute('data-rail')).toBe('true'));
     const overview = within(sidebar()).getByRole('link', { name: 'Overview' });
     fireEvent.mouseEnter(overview);
     expect(screen.getByRole('tooltip').textContent).toBe('Overview');
-    fireEvent.click(within(sidebar()).getByRole('button', { name: 'Network' }));
-    fireEvent.click(await within(sidebar()).findByRole('menuitem', { name: 'Gateways' }));
-    await waitFor(() => expect(history.location().pathname).toBe('/network/gateways'));
   });
 });

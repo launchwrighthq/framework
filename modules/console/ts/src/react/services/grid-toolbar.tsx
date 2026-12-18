@@ -4,6 +4,7 @@
 import { Button, Input, Popover, Select, VIEWPORT_FROM } from '@launchwrighthq/ui/react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { GridFilter } from './data-grid.tsx';
+import { FilterChips } from './filter-chips.tsx';
 import { SEARCH_KEY } from './grid-static.mts';
 import { type GridState, withFilter } from './grid-state.mts';
 import type { Translate } from './i18n.mts';
@@ -106,7 +107,9 @@ function FilterControls({ filters, search, state, go, t }: Pick<GridToolbarProps
         />
       )}
       {filters.map((f) =>
-        f.type === 'select' ? (
+        f.type === 'chips' ? (
+          <FilterChips key={f.key} className="lw-console-filter" label={f.label} options={f.options ?? []} value={state.filters[f.key] ?? ''} onChange={(value) => commit(f.key, value)} />
+        ) : f.type === 'select' ? (
           <Select key={f.key} className="lw-console-filter" label={f.label} options={f.options ?? []} value={state.filters[f.key] ?? ''} onChange={(e) => commit(f.key, e.target.value)} />
         ) : (
           <DebouncedInput
@@ -159,7 +162,7 @@ export function GridToolbar(props: GridToolbarProps): ReactNode {
         {props.tools}
         <div className="lw-console-grid-menu">
           <Button variant="secondary" size="sm" aria-expanded={menu.open} aria-controls={menu.id} onClick={menu.toggle}>
-            <Icon name="columns" size={16} />
+            <Icon name="columns-3" size={16} />
             {t('console.grid.columns')}
           </Button>
           {menu.body}

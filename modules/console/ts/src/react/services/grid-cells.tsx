@@ -1,6 +1,7 @@
-// The text of a DataGrid cell on one line. A cut value ends with an ellipsis, and a hover of
-// `CUT_TOOLTIP_MS` shows the full value in the kit tooltip. A value that fits shows no tooltip.
-import { cx, Tooltip } from '@launchwrighthq/ui/react';
+// The cells of a DataGrid. A text cell stays on one line: a cut value ends with an ellipsis, and a
+// hover of `CUT_TOOLTIP_MS` shows the full value in the kit tooltip. The time, person and state
+// cells give a grid the relative time, the initials with the name and handle, and a coloured pill.
+import { Avatar, Badge, type BadgeTone, cx, RelativeTime, type StatusTone, Tooltip, useLocale, useTimeZone } from '@launchwrighthq/ui/react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 /** The hover time before the tooltip of a cut cell shows, in milliseconds. */
@@ -66,5 +67,62 @@ export function CellLines({ lines }: { lines: ReadonlyArray<string | null | unde
         <CutText key={`${i}:${text}`} text={text} />
       ))}
     </span>
+  );
+}
+
+export interface TimeCellProps {
+  /** An ISO time, a `Date` or milliseconds. Null or an empty text shows a dash. */
+  at: string | number | Date | null | undefined;
+  /** The clock in milliseconds. Default: the clock of the kit. */
+  now?: () => number;
+}
+
+/** "5 minutes ago", with the exact time in a tooltip. */
+export function TimeCell({ at, now }: TimeCellProps): ReactNode {
+  const locale = useLocale();
+  const timeZone = useTimeZone();
+  const ms = at === null || at === undefined || at === '' ? Number.NaN : new Date(at).getTime();
+  if (Number.isNaN(ms)) return <span className="lw-console-cell-blank">-</span>;
+  const exact = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'medium', timeZone }).format(ms);
+  return (
+    <Tooltip content={exact} className="lw-console-time-cell">
+      {(trigger) => (
+        <span {...trigger} tabIndex={0}>
+          <RelativeTime at={ms} {...(now === undefined ? {} : { now })} />
+        </span>
+      )}
+    </Tooltip>
+  );
+}
+
+export interface PersonCellProps {
+  name: string;
+  /** The second line, for example `@ada_m` or an email. */
+  handle?: string | null | undefined;
+  /** An image of the person. Absent: the initials. */
+  avatar?: string | null | undefined;
+}
+
+/** A person: the initials (or the image), the name, and the handle under it. */
+export function PersonCell({ name, handle, avatar }: PersonCellProps): ReactNode {
+  return (
+    <span className="lw-console-person">
+      <Avatar name={name} size="sm" className="lw-console-person-avatar" {...(avatar ? { src: avatar } : {})} />
+      <CellLines lines={[name, handle]} />
+    </span>
+  );
+}
+
+/** The colour of a state pill. `primary` is the brand accent, for the state that matters most. */
+export type PillTone = StatusTone | 'primary';
+
+const PILL_BADGE: Readonly<Record<PillTone, BadgeTone>> = { neutral: 'neutral', info: 'info', success: 'success', warning: 'warning', error: 'error', primary: 'primary' };
+
+/** A state as a coloured pill, for example a role or "Pending". The word carries the meaning, not the colour. */
+export function StatePill({ tone, children }: { tone: PillTone; children: ReactNode }): ReactNode {
+  return (
+    <Badge tone={PILL_BADGE[tone]} className="lw-console-pill" data-tone={tone}>
+      {children}
+    </Badge>
   );
 }

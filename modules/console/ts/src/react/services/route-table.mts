@@ -1,8 +1,10 @@
 // The route table and the sidebar of the console, built from page meta, the operator's leaves,
 // the installed modules and the console kind. Both come from one filter, so they cannot drift.
 import type { ComponentType } from 'react';
-import { type ConsolePageMeta, type NavMeta, OPERATOR_KIND, type PageEntry } from './page.mts';
+import type { ConsoleIconName } from './icons.tsx';
+import { type ConsolePageMeta, type NavCount, type NavMeta, OPERATOR_KIND, type PageEntry } from './page.mts';
 import { matchPath } from './router.tsx';
+import { TOP_GROUPS, topEntry } from './top-entries.mts';
 
 export interface ConsoleRoute {
   readonly path: string;
@@ -18,15 +20,19 @@ export interface NavItem extends NavMeta {
   readonly href: string;
   /** The section of the page, when the page is in one. */
   readonly section?: string;
+  /** The count of the badge, from `navCount` of the page. */
+  readonly count?: NavCount;
 }
 
-/** A sidebar parent: the entries of one group that name the same `parent`. */
+/** A top entry with pages: the entries that name the same `parent`. Its pages are the tabs under the page title. */
 export interface NavParent {
-  /** `<group>:<parent>`, the key of its open state. */
+  /** `<group>:<parent>`. */
   readonly id: string;
   readonly label: string;
-  /** The icon of its first entry. */
-  readonly icon?: string;
+  /** The icon of the top entry of `CONSOLE_TOP_ENTRIES`, else the icon of its first page. */
+  readonly icon?: ConsoleIconName;
+  /** The link of the entry: its first page. */
+  readonly href: string;
   readonly items: readonly NavItem[];
 }
 
@@ -37,7 +43,7 @@ export interface NavGroup {
   readonly group: string;
   /** Every entry of the group, in order, the entries of a parent included. */
   readonly items: readonly NavItem[];
-  /** The lines of the group: a parent stands at the place of its first entry. */
+  /** The lines of the group: a known top entry stands at its `order`, another parent at the place of its first page. */
   readonly entries: readonly NavEntry[];
 }
 
@@ -63,7 +69,8 @@ export interface RouteTable {
   readonly nav: readonly NavGroup[];
 }
 
-export const DEFAULT_GROUP_ORDER = ['overview', 'people', 'access', 'operations', 'content', 'integrations', 'commerce', 'growth', 'settings'];
+/** The groups of the top entries first, then the groups of pages that name no top entry yet. */
+export const DEFAULT_GROUP_ORDER = [...TOP_GROUPS, 'people', 'access', 'operations', 'content', 'integrations', 'commerce', 'growth', 'settings'];
 
 /** The console kind and the switches that are on, for `exclusion`. */
 export interface KindFilter {
@@ -115,36 +122,45 @@ export function buildRouteTable(input: RouteTableInput): RouteTable {
   return { routes, nav };
 }
 
-/** The sidebar entries of a route: its `nav`, then each of its `navTabs`. */
+/** The sidebar entries of a route: its `nav`, then each of its `navTabs`. A page under a known top entry takes the group of the entry. */
 function navItems(r: ConsoleRoute): NavItem[] {
   const metas = [...(r.meta.nav ? [r.meta.nav] : []), ...(r.meta.navTabs ?? [])];
   return metas.map((nav) => ({
     ...nav,
+    group: (nav.parent === undefined ? undefined : topEntry(nav.parent)?.group) ?? nav.group,
     path: r.path,
     order: nav.order ?? 100,
     href: nav.tab === undefined ? r.path : `${r.path}?tab=${encodeURIComponent(nav.tab)}`,
     ...(r.meta.section !== undefined ? { section: r.meta.section } : {}),
+    ...(r.meta.navCount !== undefined ? { count: r.meta.navCount } : {}),
   }));
 }
 
-/** The lines of a group: the entries with one `parent` fold into one parent at the place of the first. */
+/** A parent from its pages: a known top entry gives the label, the icon and the place. */
+function navParent(group: string, name: string, items: NavItem[]): { parent: NavParent; order: number } {
+  const top = topEntry(name);
+  const first = items[0] as NavItem;
+  const icon = top?.icon ?? first.icon;
+  return {
+    parent: { id: `${group}:${name}`, label: top?.label ?? name, ...(icon !== undefined ? { icon } : {}), href: first.href, items },
+    order: top?.order ?? first.order,
+  };
+}
+
+/** The lines of a group: the entries with one `parent` fold into one top entry, in the place of the entry. */
 function navGroup(group: string, items: readonly NavItem[]): NavGroup {
-  const entries: NavEntry[] = [];
-  const parents = new Map<string, NavItem[]>();
-  for (const item of items) {
-    if (item.parent === undefined) {
-      entries.push({ item });
-      continue;
-    }
-    const children = parents.get(item.parent);
-    if (children !== undefined) {
-      children.push(item);
-      continue;
-    }
-    const own = [item];
-    parents.set(item.parent, own);
-    entries.push({ parent: { id: `${group}:${item.parent}`, label: item.parent, ...(item.icon !== undefined ? { icon: item.icon } : {}), items: own } });
+  const lines: Array<{ entry: NavEntry; order: number; index: number }> = [];
+  const parents = new Map<string, { index: number; items: NavItem[] }>();
+  items.forEach((item, index) => {
+    if (item.parent === undefined) lines.push({ entry: { item }, order: item.order, index });
+    else if (parents.has(item.parent)) parents.get(item.parent)?.items.push(item);
+    else parents.set(item.parent, { index, items: [item] });
+  });
+  for (const [name, own] of parents) {
+    const { parent, order } = navParent(group, name, own.items);
+    lines.push({ entry: { parent }, order, index: own.index });
   }
+  const entries = lines.sort((a, b) => a.order - b.order || a.index - b.index).map((line) => line.entry);
   return { group, items, entries };
 }
 

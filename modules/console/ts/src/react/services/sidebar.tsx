@@ -1,22 +1,27 @@
-// The sidebar: the brand row with the rail button, the groups with their parents, and the operator
-// footer with the sign-out button. The open parents and the rail choice are operator preferences.
-import { Avatar, Menu, Tooltip, type TooltipTriggerProps } from '@launchwrighthq/ui/react';
-import { type ReactNode, type RefObject, useCallback, useEffect, useId, useRef, useSyncExternalStore } from 'react';
+// The sidebar: the brand row with the rail button, the groups of top entries, and the operator
+// footer with the sign-out button. A top entry with pages links to its first page; its pages are
+// the tabs under the page title. The closed groups and the rail choice are operator preferences.
+import { Avatar, Tooltip, type TooltipTriggerProps } from '@launchwrighthq/ui/react';
+import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import { useConsole } from './context.tsx';
+import { usePoll } from './data.mts';
 import { Icon } from './icons.tsx';
 import { placeEntry, placeEntryOf, showLitEntry } from './nav-scroll.mts';
+import type { NavCount } from './page.mts';
 import type { NavGroup, NavItem, NavParent } from './route-table.mts';
-import { Link, useLocation, useNavigate } from './router.tsx';
+import { Link, useLocation } from './router.tsx';
 import { SignOutButton } from './sign-out.tsx';
 import { usePreference } from './preferences.mts';
 
 export const SIDEBAR_ID = 'lw-console-sidebar';
-/** The preference with the ids of the open parents. */
-export const SIDEBAR_OPEN_KEY = 'sidebar.open';
+/** The preference with the ids of the closed groups. */
+export const SIDEBAR_CLOSED_KEY = 'sidebar.closed';
 /** The preference with the rail choice. */
 export const SIDEBAR_RAIL_KEY = 'sidebar.rail';
 /** Where the drawer ends and the rail mode can start. */
 export const RAIL_QUERY = '(min-width: 1025px)';
+/** How often the badges of the sidebar read their counts again, in milliseconds. */
+export const NAV_COUNT_MS = 60_000;
 
 function isStringList(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((v) => typeof v === 'string');
@@ -93,94 +98,100 @@ function BrandRow({ brand, rail, onRail }: { brand: ReactNode; rail: boolean; on
   );
 }
 
+/** The sum of the counts of the entries, read again each `NAV_COUNT_MS`. Null while no count is above 0. */
+function useNavCount(id: string, counts: readonly NavCount[]): number | null {
+  const { client } = useConsole();
+  const poll = usePoll(
+    async (signal) => {
+      const values = await Promise.all(counts.map((count) => count(client, signal)));
+      return values.reduce<number>((sum, value) => sum + (value ?? 0), 0);
+    },
+    NAV_COUNT_MS,
+    { skip: counts.length === 0, cacheKey: `nav-count:${id}` },
+  );
+  return poll.data !== undefined && poll.data > 0 ? poll.data : null;
+}
+
+/** The count badge of an entry. The label names the count for assistive technology. */
+function NavBadge({ id, items }: { id: string; items: readonly NavItem[] }): ReactNode {
+  const { t } = useConsole();
+  const count = useNavCount(id, items.flatMap((item) => (item.count === undefined ? [] : [item.count])));
+  if (count === null) return null;
+  return (
+    <span className="lw-console-nav-badge" aria-label={t('console.shell.navCount', { count })}>
+      {count > 99 ? '99+' : count}
+    </span>
+  );
+}
+
 /** In rail mode, a tooltip with the label; otherwise the bare trigger. */
 function RailTip({ rail, label, children }: { rail: boolean; label: string; children: (tip: Partial<TooltipTriggerProps>) => ReactNode }): ReactNode {
   return rail ? <Tooltip content={label}>{children}</Tooltip> : children({});
 }
 
-function NavLink({ item, lit, rail, child }: { item: NavItem; lit: boolean; rail: boolean; child?: boolean }): ReactNode {
+/** One top entry: a page, or a parent that links to its first page. A parent with two pages or more shows a chevron. */
+function EntryLink({ line, active, rail }: { line: NavItem | NavParent; active: NavItem | null; rail: boolean }): ReactNode {
   const { t } = useConsole();
-  const label = t(item.label);
+  const parent = 'items' in line ? line : null;
+  const items = parent === null ? [line as NavItem] : parent.items;
+  const lit = active !== null && items.includes(active);
+  const label = t(line.label);
   return (
     <RailTip rail={rail} label={label}>
       {(tip) => (
-        <Link to={item.href} aria-current={lit ? 'page' : undefined} {...tip}>
-          {child ? null : <Icon name={item.icon} />}
+        <Link to={line.href} aria-current={lit ? 'page' : undefined} {...tip}>
+          <Icon name={line.icon} />
           <span className="lw-console-nav-label">{label}</span>
+          <NavBadge id={parent?.id ?? line.href} items={items} />
+          {items.length > 1 ? (
+            <span className="lw-console-nav-chevron" aria-hidden="true">
+              <Icon name="chevron-right" size={16} />
+            </span>
+          ) : null}
         </Link>
       )}
     </RailTip>
   );
 }
 
-interface ParentProps {
-  parent: NavParent;
+interface GroupProps {
+  group: NavGroup;
   active: NavItem | null;
-  open: boolean;
-  onOpen: (open: boolean) => void;
+  rail: boolean;
+  /** False for the first group, which shows no heading. */
+  heading: boolean;
+  closed: boolean;
+  onClose: (closed: boolean) => void;
 }
 
 /**
- * A parent with its entries. A closed parent with the active entry is lit; an open one shows the
- * lit entry. Opening a closed parent away from its pages goes to its first entry.
+ * A group of top entries under a heading button that closes and opens it. A closed group keeps the
+ * lit entry on show. In rail mode the heading is a rule and the group stays open.
  */
-function ParentEntry({ parent, active, open, onOpen }: ParentProps): ReactNode {
+function Group({ group, active, rail, heading, closed, onClose }: GroupProps): ReactNode {
   const { t } = useConsole();
-  const navigate = useNavigate();
-  const listId = useId();
-  const holdsActive = active !== null && parent.items.includes(active);
-  const toggle = (): void => {
-    const first = parent.items[0];
-    if (!open && !holdsActive && first !== undefined) void navigate(first.href);
-    onOpen(!open);
-  };
+  const label = t(`console.nav.group.${group.group}`);
+  const shut = closed && !rail;
+  const lines = group.entries
+    .map((entry) => ('item' in entry ? entry.item : entry.parent))
+    .filter((line) => !shut || (active !== null && ('items' in line ? line.items.includes(active) : line === active)));
   return (
-    <>
-      <button
-        type="button"
-        className="lw-console-nav-parent"
-        aria-expanded={open}
-        aria-controls={open ? listId : undefined}
-        data-active={!open && holdsActive ? 'true' : undefined}
-        onClick={toggle}
-      >
-        <Icon name={parent.icon} />
-        <span className="lw-console-nav-label">{t(parent.label)}</span>
-        <span className="lw-console-nav-chevron" aria-hidden="true">
-          <Icon name="chevron" size={16} />
-        </span>
-      </button>
-      {open ? (
-        <ul id={listId} className="lw-console-nav-children">
-          {parent.items.map((item) => (
-            <li key={item.href}>
-              <NavLink item={item} lit={item === active} rail={false} child />
-            </li>
-          ))}
-        </ul>
+    <section aria-label={label} data-closed={shut ? 'true' : undefined}>
+      {heading ? (
+        <h2>
+          <button type="button" className="lw-console-nav-group" aria-expanded={!shut} onClick={() => onClose(!closed)} disabled={rail}>
+            {label}
+          </button>
+        </h2>
       ) : null}
-    </>
-  );
-}
-
-/** A parent in rail mode: its icon opens its entries as a menu, and it is lit while it holds the active entry. */
-function RailParent({ parent, active }: { parent: NavParent; active: NavItem | null }): ReactNode {
-  const { t } = useConsole();
-  const navigate = useNavigate();
-  const label = t(parent.label);
-  const items = parent.items.map((item) => ({ id: item.href, label: t(item.label), onSelect: () => void navigate(item.href) }));
-  return (
-    <div className="lw-console-nav-rail-parent" data-active={active !== null && parent.items.includes(active) ? 'true' : undefined}>
-      <Menu
-        label={
-          <>
-            <Icon name={parent.icon} />
-            <span className="lw-console-sr-only">{label}</span>
-          </>
-        }
-        items={items}
-      />
-    </div>
+      <ul>
+        {lines.map((line) => (
+          <li key={'items' in line ? line.id : line.href}>
+            <EntryLink line={line} active={active} rail={rail} />
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -190,7 +201,7 @@ interface NavScroll {
 }
 
 /**
- * Shows the lit entry on load, on a new lit entry, on a mode change and when the open parents load.
+ * Shows the lit entry on load, on a new lit entry, on a mode change and when the closed groups load.
  * In rail mode the entry under the pointer or the focus, and the last one on a scroll, gets its place.
  */
 function useNavScroll({ lit, rail, ready }: { lit: NavItem | null; rail: boolean; ready: boolean }): NavScroll {
@@ -225,36 +236,25 @@ export interface SidebarProps {
 export function Sidebar({ nav, brand, active, signOut, rail = false, onRailChange }: SidebarProps): ReactNode {
   const { t } = useConsole();
   const { pathname } = useLocation();
-  const open = usePreference(SIDEBAR_OPEN_KEY, isStringList);
+  const closed = usePreference(SIDEBAR_CLOSED_KEY, isStringList);
   const lit = active !== undefined ? active : (nav.flatMap((g) => g.items).find((i) => i.path === pathname) ?? null);
-  const openIds = open.value ?? [];
-  const setOpen = (id: string, next: boolean): void => open.save(next ? [...openIds.filter((x) => x !== id), id] : openIds.filter((x) => x !== id));
-  const { navRef, popups } = useNavScroll({ lit, rail, ready: open.ready });
+  const closedIds = closed.value ?? [];
+  const setClosed = (id: string, next: boolean): void => closed.save(next ? [...closedIds.filter((x) => x !== id), id] : closedIds.filter((x) => x !== id));
+  const { navRef, popups } = useNavScroll({ lit, rail, ready: closed.ready });
   return (
     <aside className="lw-console-sidebar" id={SIDEBAR_ID} data-rail={rail ? 'true' : undefined}>
       <BrandRow brand={brand} rail={rail} onRail={onRailChange} />
       <nav ref={navRef} className="lw-console-nav" aria-label={t('console.shell.navigation')} {...popups}>
-        {nav.map((g) => (
-          <section key={g.group} aria-label={t(`console.nav.group.${g.group}`)}>
-            <h2>{t(`console.nav.group.${g.group}`)}</h2>
-            <ul>
-              {g.entries.map((entry) =>
-                'item' in entry ? (
-                  <li key={entry.item.href}>
-                    <NavLink item={entry.item} lit={entry.item === lit} rail={rail} />
-                  </li>
-                ) : (
-                  <li key={entry.parent.id}>
-                    {rail ? (
-                      <RailParent parent={entry.parent} active={lit} />
-                    ) : (
-                      <ParentEntry parent={entry.parent} active={lit} open={openIds.includes(entry.parent.id)} onOpen={(next) => setOpen(entry.parent.id, next)} />
-                    )}
-                  </li>
-                ),
-              )}
-            </ul>
-          </section>
+        {nav.map((g, i) => (
+          <Group
+            key={g.group}
+            group={g}
+            active={lit}
+            rail={rail}
+            heading={i > 0}
+            closed={closedIds.includes(g.group)}
+            onClose={(next) => setClosed(g.group, next)}
+          />
         ))}
       </nav>
       <OperatorFooter signOut={signOut} />

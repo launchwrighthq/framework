@@ -2,6 +2,9 @@
 // permission check. A page whose permission the operator does not hold is in neither the
 // sidebar nor the route table.
 import type { ComponentType } from 'react';
+import type { ConsoleClient } from './client.mts';
+import { checkIcon, type ConsoleIconName } from './icons.tsx';
+import { ConsoleKitError } from './kit-error.mts';
 
 const LEAF = /^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)+$/;
 const KIND = /^[a-z][a-z0-9-]*$/;
@@ -19,15 +22,22 @@ export interface NavMeta {
   group: string;
   /** A label or an i18n key such as `console.nav.audit`. */
   label: string;
-  /** An icon name of the console icon set. */
-  icon?: string;
+  /** An icon of the console set. A name outside the set fails the type check and `consolePage`. */
+  icon?: ConsoleIconName;
   /** The place in the group, smaller first. Default 100. */
   order?: number;
-  /** A label or an i18n key. Entries of one group with the same parent fold under one sidebar parent. */
+  /**
+   * The top entry that holds the page: an id of `CONSOLE_TOP_ENTRIES`, or a label of a product
+   * entry. The sidebar shows the top entry only, and its pages show as tabs under the page title,
+   * each with its `label`. A page with no parent is a top entry of its own.
+   */
   parent?: string;
   /** The value of the `tab` query key: the entry opens the page at `?tab=<tab>`. */
   tab?: string;
 }
+
+/** Reads the count of the badge of a sidebar entry, for example the requests that wait. Null shows no badge. */
+export type NavCount = (client: ConsoleClient, signal: AbortSignal) => Promise<number | null>;
 
 /** A sidebar entry that opens its page on one tab. */
 export type NavTabMeta = NavMeta & { tab: string };
@@ -62,14 +72,20 @@ export interface ConsolePageMeta {
   readonly kinds?: readonly string[];
   /** A feature switch of the organisation (`me.features`). Off: the page is in neither the sidebar nor the route table. */
   readonly feature?: string;
+  /** The count of the badge on the sidebar entry of the page. A top entry shows the sum of its pages. */
+  readonly navCount?: NavCount;
 }
 
 export type ConsolePageInput = Omit<ConsolePageMeta, 'scope'> & { scope?: PageScope };
 
-/** Throws for an empty `parent` or `tab` of a sidebar entry, and for a `navTabs` entry without `tab`. */
+/** Throws for an empty `parent` or `tab` of a sidebar entry, an icon outside the set, a `navTabs` entry without `tab` and a `navCount` that is no function. */
 function checkNav(meta: ConsolePageInput): void {
   for (const nav of [...(meta.nav ? [meta.nav] : []), ...(meta.navTabs ?? [])]) {
     if (nav.parent === '' || nav.tab === '') throw new Error(`Console page ${meta.path}: a sidebar entry has an empty "parent" or "tab".`);
+    if (nav.icon !== undefined) checkIcon(nav.icon, `Console page ${meta.path}`);
+  }
+  if (meta.navCount !== undefined && typeof meta.navCount !== 'function') {
+    throw new ConsoleKitError('console.page.nav_count', `Console page ${meta.path}: "navCount" is a function that reads the count of the badge.`);
   }
   if ((meta.navTabs ?? []).some((nav) => nav.tab === undefined)) throw new Error(`Console page ${meta.path}: each "navTabs" entry needs a "tab".`);
 }
@@ -77,8 +93,8 @@ function checkNav(meta: ConsolePageInput): void {
 /**
  * Declares the meta of a page. Throws for a path that is not `/a/b/:id` (with an optional last
  * `/:tab?`), for a permission that is not a leaf such as `area.verb`, for `section` without
- * `tab` or `tab` without `section`, for a sidebar entry with an empty `parent` or `tab`, for an
- * empty or bad `kinds` list, and for an empty `feature`. The bundler takes a call as pure, so a
+ * `tab` or `tab` without `section`, for a sidebar entry with an empty `parent` or `tab` or an
+ * unknown icon, for an empty or bad `kinds` list, and for an empty `feature`. The bundler takes a call as pure, so a
  * page module that no entry of a bundle uses leaves the bundle.
  */
 /* @__NO_SIDE_EFFECTS__ */
