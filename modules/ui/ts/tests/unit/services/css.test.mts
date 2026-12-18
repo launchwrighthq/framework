@@ -125,6 +125,24 @@ describe('KIT_CSS', () => {
     expect([list.get('overflow-x'), list.get('flex-wrap')]).toEqual(['auto', undefined]);
   });
 
+  it('fades the side of a tab list with hidden tabs and shows the scroll button of that side', () => {
+    expect(rule(KIT_CSS, '.lw-tabs__scroll').get('display')).toBe('none');
+    expect(rule(KIT_CSS, '.lw-tabs[data-overflow="end"] > .lw-tabs__list').get('mask-image')).toBe('linear-gradient(to right, black calc(100% - 48px), transparent)');
+    expect(KIT_CSS).toContain('.lw-tabs[data-overflow="end"] > .lw-tabs__scroll[data-side="end"], .lw-tabs[data-overflow="both"] > .lw-tabs__scroll[data-side="end"] { display: flex; }');
+  });
+
+  it('fixes the menu list and the popover panel at the place the script gives', () => {
+    // The UA style of a popover sets inset 0 and margin auto, which centre the panel without these.
+    const placed = ['.lw-menu__list', '.lw-popover__panel'].map((part) => {
+      const css = rule(KIT_CSS, part);
+      return [css.get('position'), css.get('inset'), css.get('margin'), css.get('top'), css.get('left')];
+    });
+    expect(placed).toEqual([
+      ['fixed', 'auto', '0', undefined, undefined],
+      ['fixed', 'auto', '0', undefined, undefined],
+    ]);
+  });
+
   it('centres the actions of a section head on the title line, in grid row 1', () => {
     const layout = rule(KIT_CSS, '.lw-section-head__layout');
     expect([layout.get('display'), layout.get('align-items'), layout.get('grid-template-areas')]).toEqual(['grid', 'center', '"line actions" "description description"']);

@@ -1,8 +1,12 @@
 /** @jsxImportSource react */
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import ChevronLeft from 'lucide-react/icons/chevron-left';
+import ChevronRight from 'lucide-react/icons/chevron-right';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { anchorPanel } from '../../services/anchor.mts';
 import { applyKey } from '../../services/machines/machine.mts';
 import { MenuMachine } from '../../services/machines/menu.mts';
 import { TabsMachine } from '../../services/machines/tabs.mts';
+import { overflowSide, revealTab, scrollTabs, watchOverflow, type TabOverflow } from '../../services/tab-scroll.mts';
 import { cx, useKitClass } from './context.tsx';
 import { useKitMachine } from './machine.mts';
 
@@ -27,7 +31,8 @@ export interface TabsProps {
 
 /**
  * Tabs with automatic activation: the arrow keys, Home and End move the focus and select the tab.
- * Only the selected tab is in the Tab order (roving `tabindex`).
+ * Only the selected tab is in the Tab order (roving `tabindex`). A list wider than its box scrolls:
+ * the root gets `data-overflow`, the hidden side fades and shows a scroll button.
  */
 export function Tabs({ items, label, value, defaultValue, onChange, className }: TabsProps): ReactNode {
   const k = useKitClass('tabs');
@@ -35,6 +40,20 @@ export function Tabs({ items, label, value, defaultValue, onChange, className }:
   const m = useKitMachine({ items, value, defaultValue, onChange }, (p) => new TabsMachine(p));
   const selected = m.selected();
   const tabs = useRef<Array<HTMLButtonElement | null>>([]);
+  const list = useRef<HTMLDivElement>(null);
+  const [overflow, setOverflow] = useState<TabOverflow | null>(null);
+
+  const selectedIndex = items.findIndex((item) => item.id === selected);
+  const count = items.length;
+
+  useEffect(() => (list.current ? watchOverflow(list.current, setOverflow) : undefined), []);
+  useEffect(() => {
+    const el = list.current;
+    const tab = tabs.current[selectedIndex];
+    if (!el) return;
+    if (tab) revealTab(el, tab);
+    setOverflow(overflowSide(el));
+  }, [selectedIndex, count]);
 
   const onKeyDown = (event: { key: string; preventDefault(): void }) => {
     const next = m.key(event.key);
@@ -44,8 +63,8 @@ export function Tabs({ items, label, value, defaultValue, onChange, className }:
   };
 
   return (
-    <div className={cx(k('root'), className)}>
-      <div role="tablist" aria-label={label} className={k('list')} onKeyDown={onKeyDown}>
+    <div className={cx(k('root'), className)} data-overflow={overflow ?? undefined}>
+      <div ref={list} role="tablist" aria-label={label} className={k('list')} onKeyDown={onKeyDown}>
         {items.map((item, index) => (
           <button
             key={item.id}
@@ -66,6 +85,11 @@ export function Tabs({ items, label, value, defaultValue, onChange, className }:
           </button>
         ))}
       </div>
+      {(['start', 'end'] as const).map((side) => (
+        <button key={side} type="button" className={k('scroll')} data-side={side} aria-hidden="true" tabIndex={-1} onClick={() => list.current && scrollTabs(list.current, side)}>
+          {side === 'start' ? <ChevronLeft aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
+        </button>
+      ))}
       {items.map((item) => (
         <div
           key={item.id}
@@ -100,7 +124,7 @@ export interface MenuProps {
 /**
  * A menu button. Enter, Space and ArrowDown open the menu on the first item, ArrowUp on the last.
  * In the menu the arrow keys, Home and End move, Enter and Space choose, Escape closes and returns
- * the focus to the trigger, Tab closes.
+ * the focus to the trigger, Tab closes. The open list shows in the top layer at the trigger.
  */
 export function Menu({ label, items, className }: MenuProps): ReactNode {
   const k = useKitClass('menu');
@@ -110,7 +134,10 @@ export function Menu({ label, items, className }: MenuProps): ReactNode {
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
   const m = useKitMachine(items, (p) => new MenuMachine(p, () => trigger.current?.focus()));
   const { open, active } = m.state();
+  const list = useRef<HTMLUListElement>(null);
 
+  // A layout effect, so the list is in the top layer before the focus effect below moves into it.
+  useLayoutEffect(() => (open && trigger.current && list.current ? anchorPanel(trigger.current, list.current) : undefined), [open]);
   useEffect(() => {
     if (open) refs.current[active]?.focus();
   }, [open, active]);
@@ -146,7 +173,7 @@ export function Menu({ label, items, className }: MenuProps): ReactNode {
       >
         {label}
       </button>
-      <ul role="menu" id={`${base}-menu`} aria-labelledby={`${base}-trigger`} className={k('list')} hidden={!open} onKeyDown={(event) => applyKey(event, m.listKey(event.key))}>
+      <ul ref={list} role="menu" id={`${base}-menu`} aria-labelledby={`${base}-trigger`} className={k('list')} hidden={!open} onKeyDown={(event) => applyKey(event, m.listKey(event.key))}>
         {items.map((item, index) => (
           <li key={item.id} role="none">
             <button
