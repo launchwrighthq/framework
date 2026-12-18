@@ -4,6 +4,12 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.37.0 (2026-12-18)
+
+### Features
+- recorded reads, row answers by list, and writes to paths that are no row (7122082)
+- record example writes and seed showcase data (d660ace)
+
 ## 0.36.0 (2026-12-17)
 
 ### Features

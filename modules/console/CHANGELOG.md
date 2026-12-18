@@ -4,6 +4,21 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.37.0 (2026-12-18)
+
+### Features
+- example routes visit the section tab pages (0f655fe)
+- stat strips with the change against the prior period (91a8f5c)
+- console pages on the grouped navigation and the shared page parts (54ea19a)
+- lucide nav icons, grouped navigation and shared page parts (977363e)
+
+### Fixes
+- list the orders and entitlements pages in the console manifest (bd47ddd)
+- allow the peer imports of the new console parts, rebuild the theme CSS, and expect the top entry heading (86d4282)
+- grey page tabs, a full-row JSON editor, one label per crumb, and the select arrow (031ec5d)
+- empty grids show their icon, sentence and next step in the grid (494dbd3)
+- styles for the new page parts, empty grid icons, and early preference saves (be7a31e)
+
 ## 0.36.0 (2026-12-17)
 
 ### Features

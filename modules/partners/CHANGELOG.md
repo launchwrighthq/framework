@@ -4,6 +4,14 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.37.0 (2026-12-18)
+
+### Features
+- partner and operator pages on the grouped navigation (f6e6792)
+
+### Fixes
+- the operator partner list counts links, users, integrations, offers and revenue (5e8f76c)
+
 ## 0.33.0 (2026-12-15)
 
 ### Features

@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.37.0 (2026-12-18)
+
+### Features
+- composer with phone preview, and module pages on the new navigation (dea5426)
+
 ## 0.31.0 (2026-12-14)
 
 ### Features
