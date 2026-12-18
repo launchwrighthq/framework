@@ -400,12 +400,12 @@ async function openUser(page: Page): Promise<void> {
   await expect(page.getByRole('tab', { name: 'Devices' })).toBeVisible();
 }
 
-/** Opens the sheet of the requested partner bot that actions.json names. */
 async function openVersions(page: Page, path: string): Promise<void> {
   await row(page, path).getByRole('button', { name: 'Versions' }).click();
   await expect(overlay(page, path).locator('table.lw-console-table tbody tr').first()).toBeVisible();
 }
 
+/** Opens the sheet of the requested partner bot that actions.json names. */
 async function openBot(page: Page): Promise<Locator> {
   await row(page, 'night_shift_2_bot').locator('td').first().click();
   const sheet = page.getByRole('dialog', { name: 'Night Shift' });
