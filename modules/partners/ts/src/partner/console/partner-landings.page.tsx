@@ -3,23 +3,24 @@
 // search, state, template), the gallery of the partner's own landings and the public ones, the
 // sheet of one landing and the builder. With the builder off (no `llm`, or the switch), the
 // partner picks from the gallery only.
-import { consolePage, useConsole, usePoll } from '@launchwrighthq/console/react';
-import { Alert, Badge, Button, EmptyState, Input, ListSkeleton, Select, ToggleGroup, Tooltip } from '@launchwrighthq/ui/react';
+import { consolePage, FilterChips, PrimaryAction, useConsole, usePoll } from '@launchwrighthq/console/react';
+import { Alert, Badge, Button, Input, ListSkeleton, Select, Tooltip } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
+import { EmptyPanel } from './empty-panel.tsx';
 import { LandingBuilder } from './landing-builder.tsx';
 import { type BuilderStatusView, cardLine, GenerationsPill, type LandingCard, type LandingList, LandingPillBadge, templateLabel, useBuilderStatus } from './landing-data.tsx';
 import { LandingSheet, useLandingWrite } from './landing-sheet.tsx';
 import { LinkDialog, type LinkOptions } from './link-dialog.tsx';
 import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
+import { partnerNav } from './top-entries.mts';
 
 export const meta = consolePage({
   path: '/links/landings',
   permission: 'links.read',
   kinds: ['partner'],
   title: 'Links',
-  section: 'Links',
-  tab: { label: 'Landings', order: 20 },
+  nav: partnerNav('links', { label: 'Landings', index: 1 }),
 });
 
 const SCOPES = [
@@ -60,13 +61,13 @@ function Card({ card, status, onOpen }: { card: LandingCard; status: BuilderStat
 
 function NewLanding({ status, onNew }: { status: BuilderStatusView; onNew: () => void }): ReactNode {
   const g = status.generations;
-  if (g !== null && g.used < g.total) return <Button onClick={onNew}>New landing</Button>;
+  if (g !== null && g.used < g.total) return <PrimaryAction label="New landing" onClick={onNew} />;
   return (
     <Tooltip content="You used every generation of today. A new day starts at 00:00 UTC.">
       {(trigger) => (
-        <Button {...trigger} variant="secondary" disabled>
-          New landing
-        </Button>
+        <span {...trigger} tabIndex={0}>
+          <PrimaryAction label="New landing" disabled />
+        </span>
       )}
     </Tooltip>
   );
@@ -92,7 +93,7 @@ function Filters({ value, onChange, status, templates }: { value: Filter; onChan
   const set = (patch: Partial<Filter>): void => onChange({ ...value, ...patch });
   return (
     <div className="lw-partners-pick" role="group" aria-label="Filters">
-      {status?.reason !== 'llm' ? <ToggleGroup label="Scope" items={SCOPES} value={value.owner} onChange={(owner) => set({ owner })} /> : null}
+      {status?.reason !== 'llm' ? <FilterChips label="Scope" options={SCOPES} value={value.owner} onChange={(owner) => set({ owner })} /> : null}
       <Input label="Search" placeholder="Item or landing id" value={value.q} onChange={(e) => set({ q: e.currentTarget.value })} />
       <Select label="Status" options={STATES} value={value.pill} onChange={(e) => set({ pill: e.target.value })} />
       <Select label="Template" options={[{ value: '', label: 'Any template' }, ...templates.map((t) => ({ value: t, label: templateLabel(status, t) }))]} value={value.template} onChange={(e) => set({ template: e.target.value })} />
@@ -138,7 +139,14 @@ export function LandingsPanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {
       <Filters value={filter} onChange={setFilter} status={s} templates={templates} />
       {list.error !== null ? <Alert tone="error" action={<Button variant="ghost" size="sm" onClick={list.refresh}>Retry</Button>}>The landings did not load.</Alert> : null}
       {list.data === undefined && list.error === null ? <ListSkeleton rows={4} /> : null}
-      {list.data !== undefined && list.data.rows.length === 0 ? <EmptyState title="No landings here" description={canBuild ? 'Make one with New landing, or pick a public one.' : 'Public landings show here once an operator approves them.'} /> : null}
+      {list.data !== undefined && list.data.rows.length === 0 ? (
+        <EmptyPanel
+          icon="layout-template"
+          title="No landings here"
+          description={canBuild ? 'Make one with New landing, or pick a public one.' : 'Public landings show here once an operator approves them.'}
+          {...(canBuild && s !== undefined && s.generations !== null && s.generations.used < s.generations.total ? { action: { label: 'New landing', onClick: () => setBuilding({ id: null, title: '' }) } } : {})}
+        />
+      ) : null}
       <ul className="lw-partners-landings" aria-label="Landings">
         {(list.data?.rows ?? []).map((c) => (
           <Card key={c.id} card={c} status={s} onOpen={() => setOpen(c.id)} />

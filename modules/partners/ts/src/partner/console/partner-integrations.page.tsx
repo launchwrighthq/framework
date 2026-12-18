@@ -2,11 +2,11 @@
 // The Integrations page of the partner console: each integration with its tags, type, postbacks,
 // goals, links, last delivery and status; the filters links and tags; the row menu (Edit, Send
 // test event, Rotate secret, Recent deliveries, Remove); the wizard and the setup guide download.
-import { consolePage, DataGrid, type GridColumn, type RowAction, useConsole, useNavigate, useWrite } from '@launchwrighthq/console/react';
-import { Badge, Button, Dialog, Select, StatusBadge } from '@launchwrighthq/ui/react';
+import { ActionButton, consolePage, DataGrid, type GridColumn, type RowAction, StatePill, TimeCell, useConsole, useNavigate, useWrite } from '@launchwrighthq/console/react';
+import { Dialog, Select } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
-import { dayTime } from './figures.tsx';
-import { useLinks } from './grid-filters.tsx';
+import { EmptyPanel } from './empty-panel.tsx';
+import { IdCell, useLinks } from './grid-filters.tsx';
 import { IntegrationWizard } from './integration-wizard.tsx';
 import { INTEGRATION_REFUSALS, type IntegrationRow, inTestMode, OutcomeBadge, TYPE_LABELS, useIntegrations, vendorLine } from './integrations-data.tsx';
 import { PanelHead, saveText } from './panel-head.tsx';
@@ -15,15 +15,14 @@ import { SecretDialog } from './secret-dialog.tsx';
 import { setupGuide } from './setup-guide.mts';
 import { ManageTagsDialog, TagCell, TagFilter, useTags } from './tags.tsx';
 import { TestSend } from './test-send.tsx';
+import { partnerNav } from './top-entries.mts';
 
 export const meta = consolePage({
   path: '/integrations',
   permission: 'integrations.read',
   kinds: ['partner'],
   title: 'Integrations',
-  section: 'Integrations',
-  tab: { label: 'Integrations', order: 10 },
-  nav: { group: 'setup', label: 'Integrations', icon: 'key', order: 10 },
+  nav: partnerNav('integrations', { label: 'Integrations', index: 0 }),
 });
 
 /** The page of the Deliveries tab in the partner console. */
@@ -52,14 +51,15 @@ function PostbacksCell({ i }: { i: IntegrationRow }): ReactNode {
 
 function columns(codes: ReadonlyMap<string, number>, tagCell: (i: IntegrationRow) => ReactNode): GridColumn<IntegrationRow>[] {
   return [
-    { key: 'id', label: 'ID', kind: 'id' },
+    { key: 'id', label: 'ID', render: (i) => <IdCell id={i.id} /> },
     {
       key: 'name',
       label: 'Name',
       grow: true,
+      sortable: true,
       render: (i) => (
         <span>
-          {i.name} {inTestMode(i) ? <Badge tone="error">TEST</Badge> : null}
+          {i.name} {inTestMode(i) ? <StatePill tone="error">TEST</StatePill> : null}
         </span>
       ),
     },
@@ -77,11 +77,13 @@ function columns(codes: ReadonlyMap<string, number>, tagCell: (i: IntegrationRow
         ) : (
           <span className="lw-partners-stack">
             <OutcomeBadge outcome={i.lastDelivery.outcome} />
-            <small>{dayTime(i.lastDelivery.at)}</small>
+            <small>
+              <TimeCell at={i.lastDelivery.at} />
+            </small>
           </span>
         ),
     },
-    { key: 'active', label: 'Status', render: (i) => <StatusBadge tone={i.active ? 'success' : 'neutral'}>{i.active ? 'Active' : 'Off'}</StatusBadge> },
+    { key: 'active', label: 'Status', render: (i) => <StatePill tone={i.active ? 'success' : 'neutral'}>{i.active ? 'Active' : 'Off'}</StatePill> },
   ];
 }
 
@@ -156,38 +158,41 @@ export function IntegrationsPanel({ level = 1, onDeliveries }: IntegrationsPanel
   const tagCell = (i: IntegrationRow): ReactNode => (
     <TagCell kind="integrations" rowId={i.id} rowName={i.name} current={i.tags} tags={tags.data?.rows ?? []} canWrite={write} onChanged={refreshTags} onManage={() => setManage(true)} />
   );
+  const create = write && data !== undefined && data.rows.length < data.max ? { label: 'Create integration', onClick: () => setWizard('new') } : undefined;
   return (
     <>
       <PanelHead
         level={level}
         title="Integrations"
-        status={live !== undefined ? <Badge>{`${live} active`}</Badge> : null}
+        status={live !== undefined ? <StatePill tone="neutral">{`${live} active`}</StatePill> : null}
         actions={
-          <>
-            <Button variant="secondary" onClick={guide}>
-              Setup guide
-            </Button>
-            {write && data !== undefined && data.rows.length < data.max ? <Button onClick={() => setWizard('new')}>Create integration</Button> : null}
-          </>
+          <ActionButton icon="download" variant="secondary" onClick={guide}>
+            Setup guide
+          </ActionButton>
         }
+        {...(create === undefined ? {} : { primary: create })}
       />
-      <DataGrid<IntegrationRow>
-        id="partner-integrations"
-        label="Integrations"
-        rows={shown}
-        error={list.error}
-        onRetry={list.refresh}
-        rowKey={(i) => i.id}
-        emptyText="No integrations yet."
-        columns={columns(codes, tagCell)}
-        rowActions={actions}
-        toolbar={
-          <>
-            <Select label="Link" options={[{ value: '', label: 'All links' }, ...links.map((l) => ({ value: l.id, label: l.name }))]} value={link} onChange={(e) => setLink(e.currentTarget.value)} />
-            <TagFilter tags={tags.data?.rows ?? []} value={tag} onChange={setTag} />
-          </>
-        }
-      />
+      {data !== undefined && data.rows.length === 0 ? (
+        <EmptyPanel icon="plug" title="No integrations yet" description="An integration sends your events to a tracker or an ad network." {...(create === undefined ? {} : { action: create })} />
+      ) : (
+        <DataGrid<IntegrationRow>
+          id="partner-integrations"
+          label="Integrations"
+          rows={shown}
+          error={list.error}
+          onRetry={list.refresh}
+          rowKey={(i) => i.id}
+          emptyText="No integrations yet."
+          columns={columns(codes, tagCell)}
+          rowActions={actions}
+          toolbar={
+            <>
+              <Select label="Link" options={[{ value: '', label: 'All links' }, ...links.map((l) => ({ value: l.id, label: l.name }))]} value={link} onChange={(e) => setLink(e.currentTarget.value)} />
+              <TagFilter tags={tags.data?.rows ?? []} value={tag} onChange={setTag} />
+            </>
+          }
+        />
+      )}
       {wizard !== null && data !== undefined ? (
         <IntegrationWizard
           {...(wizard === 'new' ? {} : { integration: wizard })}

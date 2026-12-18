@@ -3,24 +3,25 @@
 // required parameter, the filters (range, tags, deleted), one row per link with its tags, its first
 // address and its figures, the row menu (Open, Edit, All addresses, Delete, Restore, Delete for
 // good) and the link dialog. Open and `?open=<id>` show the link page.
-import { consolePage, DataGrid, type GridColumn, RangeSelect, type RowAction, useConsole, usePoll, useSearchParams } from '@launchwrighthq/console/react';
-import { Alert, Badge, Button, Checkbox, CopyButton, Dialog, SectionHead } from '@launchwrighthq/ui/react';
+import { consolePage, DataGrid, type GridColumn, RangeSelect, type RowAction, StatePill, TimeCell, useConsole, usePoll, useSearchParams } from '@launchwrighthq/console/react';
+import { Alert, Button, Checkbox, CopyButton, Dialog } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import type { LinkView } from '../../http/links.mts';
-import { count, money, partnerRange, PARTNER_RANGES, shortDay } from './figures.tsx';
+import { EmptyPanel } from './empty-panel.tsx';
+import { count, money, partnerRange, PARTNER_RANGES } from './figures.tsx';
 import { Addresses, LinkDialog, type LinkOptions } from './link-dialog.tsx';
 import { LinkPage } from './link-page.tsx';
+import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
 import { ManageTagsDialog, TagCell, TagFilter, useTags } from './tags.tsx';
+import { partnerNav } from './top-entries.mts';
 
 export const meta = consolePage({
   path: '/links',
   permission: 'links.read',
   kinds: ['partner'],
   title: 'Links',
-  section: 'Links',
-  tab: { label: 'Links', order: 10 },
-  nav: { group: 'grow', label: 'Links', icon: 'link', order: 10 },
+  nav: partnerNav('links', { label: 'Links', index: 0 }),
 });
 
 interface LinkList {
@@ -60,10 +61,11 @@ function columns(list: LinkList, offers: LinkOptions['offers'], showAll: (l: Lin
       key: 'name',
       label: 'Name',
       grow: true,
+      sortable: true,
       render: (l) => (
         <span className="lw-partners-stack">
           <span>
-            {l.name} {l.archivedAt !== null ? <Badge tone="error">Deleted</Badge> : null}
+            {l.name} {l.archivedAt !== null ? <StatePill tone="error">Deleted</StatePill> : null}
           </span>
           <small>c{l.code}</small>
         </span>
@@ -76,8 +78,8 @@ function columns(list: LinkList, offers: LinkOptions['offers'], showAll: (l: Lin
     { key: 'newUsers', label: 'New users', render: (l) => count(l.counts.newUsers) },
     { key: 'goalMet', label: 'Goal met', render: (l) => count(l.counts.goalMet) },
     { key: 'revenue', label: 'Net revenue', render: (l) => money(l.counts.revenueMinor, list.currency) },
-    { key: 'lastEventAt', label: 'Last event', render: (l) => (l.counts.lastEventAt === null ? '-' : shortDay(l.counts.lastEventAt)) },
-    { key: 'createdAt', label: 'Created', render: (l) => shortDay(l.createdAt) },
+    { key: 'lastEventAt', label: 'Last event', render: (l) => <TimeCell at={l.counts.lastEventAt} /> },
+    { key: 'createdAt', label: 'Created', sortable: true, render: (l) => <TimeCell at={l.createdAt} /> },
   ];
 }
 
@@ -130,42 +132,42 @@ export function LinksPanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {
   const tagCell = (l: LinkView): ReactNode => (
     <TagCell kind="links" rowId={l.id} rowName={l.name} current={l.tags} tags={tags.data?.rows ?? []} canWrite={scope.canWrite('links.write')} onChanged={refreshTags} onManage={() => setManage(true)} />
   );
+  const newLink = scope.canWrite('links.write') && options.data !== undefined ? { label: 'New link', onClick: () => setEditing('new') } : undefined;
   if (opened !== null) return <LinkPage id={opened} level={level} onBack={() => setOpened(null)} />;
   return (
     <>
-      <SectionHead
-        level={level}
-        title="Tracking links"
-        status={data !== undefined ? <Badge>{`${data.live} of ${data.max}`}</Badge> : null}
-        actions={scope.canWrite('links.write') && options.data !== undefined ? <Button onClick={() => setEditing('new')}>New link</Button> : null}
-      />
+      <PanelHead level={level} title="Tracking links" status={data !== undefined ? <StatePill tone="neutral">{`${data.live} of ${data.max}`}</StatePill> : null} {...(newLink === undefined ? {} : { primary: newLink })} />
       {data !== undefined && data.missingParams > 0 ? (
         <Alert tone="warning">{`${count(data.missingParams)} users came without a required parameter.`}</Alert>
       ) : null}
-      <DataGrid<LinkView>
-        id="partner-links"
-        label="Links"
-        rows={data?.rows}
-        error={list.error}
-        onRetry={list.refresh}
-        rowKey={(l) => l.id}
-        search="links"
-        emptyText="No links yet."
-        columns={data === undefined ? [] : columns(data, options.data?.offers ?? [], setFaces, tagCell)}
-        rowActions={(l) => rowActions(l)}
-        toolbar={
-          <>
-            <RangeSelect variant="ghost" label="Range of the figures" ranges={PARTNER_RANGES} value={range} onChange={(r) => setRange(partnerRange(r))} />
-            <TagFilter tags={tags.data?.rows ?? []} value={tag} onChange={setTag} />
-            <Checkbox label="Show deleted" checked={deleted} onChange={(e) => setDeleted(e.target.checked)} />
-            {scope.canWrite('links.write') ? (
-              <Button variant="ghost" size="sm" onClick={() => setManage(true)}>
-                Manage tags
-              </Button>
-            ) : null}
-          </>
-        }
-      />
+      {data !== undefined && data.rows.length === 0 && !deleted && tag === '' ? (
+        <EmptyPanel icon="link" title="No links yet" description="A link counts the people who open it, join and pay." {...(newLink === undefined ? {} : { action: newLink })} />
+      ) : (
+        <DataGrid<LinkView>
+          id="partner-links"
+          label="Links"
+          rows={data?.rows}
+          error={list.error}
+          onRetry={list.refresh}
+          rowKey={(l) => l.id}
+          search="links"
+          emptyText="No links yet."
+          columns={data === undefined ? [] : columns(data, options.data?.offers ?? [], setFaces, tagCell)}
+          rowActions={(l) => rowActions(l)}
+          toolbar={
+            <>
+              <RangeSelect variant="ghost" label="Range of the figures" ranges={PARTNER_RANGES} value={range} onChange={(r) => setRange(partnerRange(r))} />
+              <TagFilter tags={tags.data?.rows ?? []} value={tag} onChange={setTag} />
+              <Checkbox label="Show deleted" checked={deleted} onChange={(e) => setDeleted(e.target.checked)} />
+              {scope.canWrite('links.write') ? (
+                <Button variant="ghost" size="sm" onClick={() => setManage(true)}>
+                  Manage tags
+                </Button>
+              ) : null}
+            </>
+          }
+        />
+      )}
       {editing !== null && options.data !== undefined ? (
         <LinkDialog
           options={options.data}

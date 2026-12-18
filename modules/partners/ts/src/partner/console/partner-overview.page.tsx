@@ -2,18 +2,20 @@
 // The Overview page of the partner console: the bot filter and the dashboard board. The bot filter
 // narrows every widget to the links of one bot and lives in the address (`?bot=`).
 import { consolePage, useConsole, usePoll, useSearchParams } from '@launchwrighthq/console/react';
-import { SectionHead, Select } from '@launchwrighthq/ui/react';
+import { Select } from '@launchwrighthq/ui/react';
 import type { ReactNode } from 'react';
 import { OverviewBot } from './figures.tsx';
 import { PartnerBoard } from './overview-board.tsx';
+import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
+import { partnerNav } from './top-entries.mts';
 
 export const meta = consolePage({
   path: '/',
   permission: 'overview.read',
   kinds: ['partner'],
   title: 'Overview',
-  nav: { group: 'overview', label: 'Overview', icon: 'dashboard', order: 10 },
+  nav: partnerNav('overview'),
 });
 
 function BotFilter({ value, onChange }: { value: string; onChange: (bot: string) => void }): ReactNode {
@@ -37,7 +39,7 @@ export function OverviewPanel({ level = 1, readOnly = false }: { level?: 1 | 2; 
   };
   return (
     <OverviewBot.Provider value={bot === '' ? null : bot}>
-      <SectionHead level={level} title="Overview" description={level === 1 ? (me.operator?.name ?? undefined) : undefined} />
+      <PanelHead level={level} title="Overview" {...(level === 1 && me.operator?.name ? { description: me.operator.name } : {})} />
       <PartnerBoard readOnly={readOnly} lead={<BotFilter value={bot} onChange={pick} />} />
     </OverviewBot.Provider>
   );

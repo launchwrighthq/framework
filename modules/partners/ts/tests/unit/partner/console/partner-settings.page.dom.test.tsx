@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The General tab of the partner console in jsdom: the language, the time format and the time zone
 // are one saved preference of the signed-in person.
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { GENERAL_KEY } from '../../../../src/partner/console/pages.mts';
 import { mountPartner } from '../../../support/console.tsx';
@@ -11,7 +11,7 @@ afterEach(() => cleanup());
 describe('General tab', () => {
   it('saves the time format and the time zone as one preference', async () => {
     const calls = mountPartner('/settings', ['members.read'], { [`PUT /preferences/${GENERAL_KEY}`]: { key: GENERAL_KEY, value: null } });
-    fireEvent.change(await screen.findByLabelText('Time format'), { target: { value: '12h' } });
+    fireEvent.click(within(await screen.findByRole('group', { name: 'Time format' })).getByRole('button', { name: '12 hours, 2:05 PM' }));
     fireEvent.change(screen.getByLabelText('Time zone'), { target: { value: 'Europe/Lisbon' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() =>

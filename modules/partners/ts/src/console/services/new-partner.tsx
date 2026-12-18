@@ -60,12 +60,14 @@ export function NewPartnerDialog({ onClose, onCreated, owner = '' }: NewPartnerD
       <Input label="Name" maxLength={80} value={form.name} onChange={(e) => setForm({ ...form, name: e.currentTarget.value })} />
       {brand !== null ? <Input label="Brand" hint="The partner belongs to the brand of this console. Switch the brand in the header." value={brand} disabled readOnly /> : null}
       {create.error ? <p className="lw-console-form-error">{create.error.message}</p> : null}
-      <Button variant="secondary" onClick={onClose}>
-        Cancel
-      </Button>
-      <Button onClick={() => void create.run()} disabled={!ready || create.busy}>
-        Create
-      </Button>
+      <div className="lw-console-actions lw-partners-dialog-actions">
+        <Button variant="secondary" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button onClick={() => void create.run()} disabled={!ready || create.busy}>
+          Create
+        </Button>
+      </div>
     </Dialog>
   );
 }

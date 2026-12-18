@@ -246,8 +246,7 @@ export function BotPanel({ id, level = 1, onBack }: BotPanelProps): ReactNode {
   );
   return (
     <div className="lw-partners-bot-page">
-      <PanelHead level={level} title={bot.name} actions={actions} />
-      {level === 1 ? <h2 className="lw-partners-bot-title">{bot.name}</h2> : null}
+      <PanelHead level={level} title={bot.name} record actions={actions} />
       <Head bot={bot} />
       {bot.pendingEdit !== null ? <Alert tone="info">{`An edit waits for review: ${bot.pendingEdit.name}.`}</Alert> : null}
       <div className="lw-partners-bot-grid">

@@ -1,9 +1,10 @@
 /** @jsxImportSource react */
-// The dialog of a new campaign and of a campaign edit: name, links as removable chips, start, end or
-// live, the "no lead on these days" warning, the spend (spread evenly over a budget, or per day) in a
-// currency of the fx list with its rate and the USD total, Import, and Archive after a confirm.
-import { ConsoleApiError, useConfirm, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
-import { Alert, Badge, Button, Dialog, Input, SearchableSelect, Select, Toggle } from '@launchwrighthq/ui/react';
+// The dialog of a new campaign and of a campaign edit, in the form layout: the details (name, links
+// as removable chips), the days (start, end or live, the "no lead on these days" warning), the spend
+// (spread evenly over a budget, or per day) in a currency of the fx list with its rate and the USD
+// total, Import, and the footer with Archive after a confirm.
+import { ChipPicker, ConsoleApiError, DateField, FormField, FormLayout, FormSection, useConfirm, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
+import { Alert, Badge, Button, Dialog, Input, SearchableSelect, Toggle, useKitClass } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import type { z } from '@launchwrighthq/kernel';
 import type { CampaignWire, previewSchema } from '../../http/campaigns-schema.mts';
@@ -49,8 +50,8 @@ function LinkPick({ links, held, value, onChange, error }: { links: readonly Lin
   const names = new Map<string, string>([...held.map((l) => [l.id, `c${l.code} ${l.name}`] as const), ...links.map((l) => [l.id, `c${l.code} ${l.name}`] as const)]);
   const free = links.filter((l) => l.archivedAt === null && !value.includes(l.id));
   return (
-    <fieldset className="lw-partners-fieldset" aria-label="Links">
-      <legend>Links</legend>
+    <div className="lw-console-field lw-partners-field-group" role="group" aria-label="Links" data-wide="true">
+      <span className="lw-console-field-head">Links</span>
       <span className="lw-partners-chips">
         {value.map((id) => (
           <Badge key={id}>
@@ -63,7 +64,7 @@ function LinkPick({ links, held, value, onChange, error }: { links: readonly Lin
       </span>
       <SearchableSelect label="Add a link" options={free.map((l) => ({ value: l.id, label: `c${l.code} ${l.name}` }))} value={null} emptyText="No other live link." onChange={(id) => onChange([...value, id])} />
       {error !== null ? <p className="lw-console-form-error">{error}</p> : null}
-    </fieldset>
+    </div>
   );
 }
 
@@ -130,32 +131,42 @@ function TotalLine({ d, preview, stored }: { d: CampaignDraft; preview: PreviewW
 
 function SpendFields({ d, today, set, onImport }: { d: CampaignDraft; today: string; set: (patch: Partial<CampaignDraft>) => void; onImport: (() => void) | null }): ReactNode {
   return (
-    <fieldset className="lw-partners-fieldset" aria-label="Spend">
-      <legend className="lw-partners-legend-row">
-        Spend
-        {onImport !== null ? (
-          <Button variant="ghost" size="sm" onClick={onImport}>
-            Import
-          </Button>
-        ) : null}
-      </legend>
-      <Select
-        label="Split"
-        options={[
-          { value: 'even', label: 'Spread evenly' },
-          { value: 'daily', label: 'Per day' },
-        ]}
-        value={d.split}
-        onChange={(e) => set({ split: e.currentTarget.value === 'daily' ? 'daily' : 'even' })}
-      />
-      <div className="lw-partners-two">
-        {d.split === 'even' ? (
-          <Input label={d.live ? 'Spent so far' : 'Budget'} inputMode="decimal" value={d.amount} error={d.amount.trim() !== '' && typedMinor(d.amount, d.currency) === null ? 'Not a sum' : undefined} onChange={(e) => set({ amount: e.currentTarget.value })} />
-        ) : null}
-        <SearchableSelect label="Currency" options={CURRENCY_OPTIONS} value={d.currency} onChange={(currency) => set({ currency })} />
+    <FormSection
+      title="Spend"
+      info="The spend sits beside the leads and the money of the links, in USD at the rate of each day."
+      columns={2}
+      {...(onImport === null
+        ? {}
+        : {
+            actions: (
+              <Button variant="ghost" size="sm" onClick={onImport}>
+                Import
+              </Button>
+            ),
+          })}
+    >
+      <div className="lw-console-field" data-wide="true">
+        <span className="lw-console-field-head">Split</span>
+        <ChipPicker
+          label="Split"
+          options={[
+            { value: 'even', label: 'Spread evenly' },
+            { value: 'daily', label: 'Per day' },
+          ]}
+          value={d.split}
+          onChange={(split) => set({ split: split === 'daily' ? 'daily' : 'even' })}
+        />
       </div>
-      {d.split === 'daily' ? <DayInputs d={d} today={today} set={set} /> : null}
-    </fieldset>
+      {d.split === 'even' ? (
+        <Input label={d.live ? 'Spent so far' : 'Budget'} inputMode="decimal" value={d.amount} error={d.amount.trim() !== '' && typedMinor(d.amount, d.currency) === null ? 'Not a sum' : undefined} onChange={(e) => set({ amount: e.currentTarget.value })} />
+      ) : null}
+      <SearchableSelect label="Currency" options={CURRENCY_OPTIONS} value={d.currency} onChange={(currency) => set({ currency })} />
+      {d.split === 'daily' ? (
+        <div className="lw-console-field" data-wide="true">
+          <DayInputs d={d} today={today} set={set} />
+        </div>
+      ) : null}
+    </FormSection>
   );
 }
 
@@ -183,6 +194,7 @@ export function CampaignDialog({ campaign, links, onClose, onDone }: CampaignDia
   const scope = usePartnerScope();
   const confirm = useConfirm();
   const today = useToday();
+  const inputClass = useKitClass('input');
   const [d, setD] = useState<CampaignDraft>(() => draftOf(campaign, today));
   const [importing, setImporting] = useState(false);
   const set = (patch: Partial<CampaignDraft>): void => setD((was) => ({ ...was, ...patch }));
@@ -212,32 +224,48 @@ export function CampaignDialog({ campaign, links, onClose, onDone }: CampaignDia
   }
   const editable = campaign === null || campaign.source !== 'imported';
   return (
-    <Dialog open onClose={onClose} title={campaign === null ? 'New campaign' : 'Edit campaign'} className="lw-partners-wide-dialog">
-      <Input label="Name" maxLength={CAMPAIGN_NAME_MAX} value={d.name} onChange={(e) => set({ name: e.currentTarget.value })} />
-      <LinkPick links={links} held={campaign?.links ?? []} value={d.linkIds} onChange={(linkIds) => set({ linkIds })} error={overlap} />
-      <div className="lw-partners-two">
-        <Input label="Start" type="date" value={d.startsOn} onChange={(e) => set({ startsOn: e.currentTarget.value })} />
-        <div className="lw-partners-stack">
-          <Toggle label="Live" checked={d.live} onChange={(live) => set({ live })} />
-          <Input label="End" type="date" value={d.live ? '' : d.endsOn} disabled={d.live} error={endBeforeStart(d) ? 'The end is before the start.' : undefined} onChange={(e) => set({ endsOn: e.currentTarget.value })} />
-        </div>
-      </div>
-      <LeadsWarning preview={preview} onStart={(startsOn) => set({ startsOn })} />
-      {editable ? <SpendFields d={d} today={today} set={set} onImport={draftDays(d, today).length > 0 ? () => setImporting(true) : null} /> : null}
-      <TotalLine d={d} preview={preview} stored={campaign?.spendMinor ?? null} />
-      <div className="lw-console-actions lw-partners-dialog-actions">
-        {campaign !== null ? (
-          <Button variant="ghost" onClick={() => void askArchive()} disabled={archive.busy}>
-            Archive
-          </Button>
-        ) : null}
-        <Button variant="ghost" onClick={onClose}>
-          Cancel
-        </Button>
-        <Button onClick={() => void save.run()} disabled={save.busy || body === null}>
-          {campaign === null ? 'Create' : 'Save'}
-        </Button>
-      </div>
+    <Dialog open onClose={onClose} title={campaign === null ? 'New campaign' : 'Edit campaign'} className="lw-partners-wide-dialog lw-partners-form-dialog">
+      <FormLayout
+        footer={
+          <>
+            {campaign !== null ? (
+              <Button variant="ghost" onClick={() => void askArchive()} disabled={archive.busy}>
+                Archive
+              </Button>
+            ) : null}
+            <Button variant="secondary" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button onClick={() => void save.run()} disabled={save.busy || body === null}>
+              {campaign === null ? 'Create' : 'Save'}
+            </Button>
+          </>
+        }
+      >
+        <FormSection title="Details" info="The name shows in the list and in the reports. The links share the spend of the campaign.">
+          <FormField label="Name" hint="1 to 60 characters." count={{ length: d.name.length, max: CAMPAIGN_NAME_MAX }}>
+            {(control) => <input {...control} className={inputClass('field')} maxLength={CAMPAIGN_NAME_MAX} value={d.name} onChange={(e) => set({ name: e.currentTarget.value })} />}
+          </FormField>
+          <LinkPick links={links} held={campaign?.links ?? []} value={d.linkIds} onChange={(linkIds) => set({ linkIds })} error={overlap} />
+        </FormSection>
+        <FormSection title="Days" info="A live campaign runs until you give it an end." columns={2}>
+          <DateField label="Start" value={d.startsOn} onChange={(startsOn) => set({ startsOn })} />
+          <div className="lw-console-field">
+            <Toggle label="Live" checked={d.live} onChange={(live) => set({ live })} />
+            {d.live ? null : <DateField label="End" value={d.endsOn} onChange={(endsOn) => set({ endsOn })} />}
+            {!d.live && endBeforeStart(d) ? (
+              <p className="lw-console-field-error" role="alert">
+                The end is before the start.
+              </p>
+            ) : null}
+          </div>
+          <div className="lw-console-field" data-wide="true">
+            <LeadsWarning preview={preview} onStart={(startsOn) => set({ startsOn })} />
+          </div>
+        </FormSection>
+        {editable ? <SpendFields d={d} today={today} set={set} onImport={draftDays(d, today).length > 0 ? () => setImporting(true) : null} /> : null}
+        <TotalLine d={d} preview={preview} stored={campaign?.spendMinor ?? null} />
+      </FormLayout>
     </Dialog>
   );
 }

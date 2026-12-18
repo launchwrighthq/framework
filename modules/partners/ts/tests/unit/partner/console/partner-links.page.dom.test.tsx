@@ -3,7 +3,7 @@
 // parameter, the tags and the address cell, the Tags filter, the link dialog and the row menu.
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { type Answers, cells, mountPartner } from '../../../support/console.tsx';
+import { type Answers, mountPartner, shownCells } from '../../../support/console.tsx';
 import { TAGS } from '../../../support/console/integration-pages.mts';
 import { ALL_LEAVES, LINK_OPTIONS, makeLink } from '../../../support/console/partner-pages.mts';
 
@@ -31,7 +31,7 @@ describe('Links page', () => {
     mountPartner('/links', ALL_LEAVES, ANSWERS);
     const grid = await screen.findByRole('table', { name: 'Links' });
     const row = (await within(grid).findByText('YouTube description')).closest('tr');
-    expect(cells(row).slice(1, 9)).toEqual(['Direct, main page', 'tracker', 'https://podcasts.example/?ref=p_abcCopy+1', 'Free month, 0 taken', '301', '214', '$4,410.75', 'Dec 12']);
+    expect(shownCells(row).slice(1, 9)).toEqual(['Direct, main page', 'tracker', 'https://podcasts.example/?ref=p_abcCopy+1', 'Free month, 0 taken', '301', '214', '$4,410.75', 'Dec 12, 2026, 10:00:00 AM']);
   });
 
   it('asks the server for the links of the tag that the Tags filter names', async () => {

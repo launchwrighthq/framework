@@ -8,6 +8,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import type { PostbackRow } from './integrations-data.tsx';
 import { usePartnerScope } from './scope.tsx';
 import { TestSend } from './test-send.tsx';
+import { FieldGroup } from './field-group.tsx';
 
 export type ParamDraft = PostbackRow['params'][number];
 
@@ -187,8 +188,7 @@ function PostbackEditor({ draft, index, integrationId, fields, kinds, onChange, 
           ))}
         </div>
       )}
-      <fieldset className="lw-partners-fieldset">
-        <legend>{`Parameters, sent as the ${draft.method === 'GET' ? 'query string' : 'JSON body'}`}</legend>
+      <FieldGroup className="lw-partners-fieldset" label={`Parameters, sent as the ${draft.method === 'GET' ? 'query string' : 'JSON body'}`}>
         {draft.params.map((p, i) => (
           <ParamRow
             key={i}
@@ -202,7 +202,7 @@ function PostbackEditor({ draft, index, integrationId, fields, kinds, onChange, 
         <Button variant="ghost" size="sm" onClick={() => set({ params: [...draft.params, { name: '', source: 'value', value: '' }] })}>
           Add parameter
         </Button>
-      </fieldset>
+      </FieldGroup>
       <RequestPreview draft={draft} kinds={kinds} />
       {integrationId !== null && draft.id !== null ? <TestSend integrationId={integrationId} postbackId={draft.id} kinds={mapKinds} /> : <p className="lw-partners-muted">The test send comes after the first save.</p>}
     </Card>

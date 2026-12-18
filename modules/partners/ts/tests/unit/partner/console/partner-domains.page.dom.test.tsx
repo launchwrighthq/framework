@@ -4,7 +4,7 @@
 // domain, Add with a refusal under the field, and the cap.
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { type Answers, cells, mountPartner } from '../../../support/console.tsx';
+import { type Answers, mountPartner, shownCells } from '../../../support/console.tsx';
 import { DOMAINS, makeDomain } from '../../../support/console/landing-pages.mts';
 import { ALL_LEAVES } from '../../../support/console/partner-pages.mts';
 
@@ -24,14 +24,14 @@ describe('Domains page', () => {
     expect(await screen.findByText(`${DOMAINS.used} of ${DOMAINS.max}`)).toBeTruthy();
     const grid = await screen.findByRole('table', { name: 'Domains' });
     const row = (await within(grid).findByText('pods.milareads.net')).closest('tr');
-    expect(cells(row).slice(0, 4)).toEqual(['pods.milareads.net', 'Waiting for DNS', '0', 'Nov 12']);
+    expect(shownCells(row).slice(0, 4)).toEqual(['pods.milareads.net', 'Waiting for DNS', '0', 'Nov 12, 2026, 10:00:00 AM']);
   });
 
   it('keeps only the waiting domains in the Waiting segment', async () => {
     mountPartner('/domains', ALL_LEAVES, ANSWERS);
     const grid = await screen.findByRole('table', { name: 'Domains' });
     await within(grid).findByText('go.milareads.com');
-    fireEvent.click(screen.getByRole('button', { name: 'Waiting' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Waiting/ }));
     await waitFor(() => expect(within(grid).queryByText('go.milareads.com')).toBeNull());
     expect(within(grid).getByText('listen.milareads.com')).toBeTruthy();
     expect(within(grid).getByText('pods.milareads.net')).toBeTruthy();

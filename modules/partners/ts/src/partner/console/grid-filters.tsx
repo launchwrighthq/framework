@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
 // The shared filters and cells of the partner grids: the range filter, the link filter with the
-// links of the partner, and the user cell that opens the user drawer.
-import { useConsole, usePoll } from '@launchwrighthq/console/react';
+// links of the partner, the user cell that opens the user drawer, and a short id with a copy button.
+import { shortId, useConsole, usePoll } from '@launchwrighthq/console/react';
+import { CopyButton } from '@launchwrighthq/ui/react';
 import type { ReactNode } from 'react';
 import type { LinkView } from '../../http/links.mts';
 import { PARTNER_RANGES } from './figures.tsx';
@@ -24,8 +25,20 @@ export function UserCell({ userId, name, onOpen }: { userId: string | null; name
         onOpen(userId);
       }}
     >
-      {name ?? userId.slice(0, 8)}
+      {name ?? shortId(userId)}
     </button>
+  );
+}
+
+/** A long id as its two ends, with the full id in a tooltip and a button that copies it. */
+export function IdCell({ id }: { id: string }): ReactNode {
+  return (
+    <span className="lw-partners-id" title={id}>
+      <span className="lw-partners-mono">{shortId(id)}</span>
+      <span className="lw-partners-id-copy" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+        <CopyButton text={id} label={`Copy ${id}`} />
+      </span>
+    </span>
   );
 }
 

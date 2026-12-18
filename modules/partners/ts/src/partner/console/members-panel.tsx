@@ -2,11 +2,12 @@
 // The Members page of a partner: the owner first with every leaf, then each member with its leaves.
 // Add, edit and remove grant only leaves that the viewer holds; the server refuses the rest too.
 // The operator console shows the same panel through the twin routes of one partner.
-import { DataGrid, type GridColumn, type RowAction, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
-import { Badge, Button, CopyButton, Dialog, Input, SectionHead } from '@launchwrighthq/ui/react';
+import { DataGrid, type GridColumn, PersonCell, type RowAction, shortId, StatePill, TimeCell, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
+import { Badge, Button, CopyButton, Dialog, Input } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import type { AddedMemberView, RosterRowView, RosterView } from '../http/members.mts';
 import { LeafGrid } from './leaf-grid.tsx';
+import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
 
 const REFUSALS = {
@@ -19,7 +20,7 @@ const REFUSALS = {
   'partners.member.empty': 'Tick at least one permission.',
 };
 
-const who = (r: RosterRowView): string => r.name ?? r.email ?? r.userId;
+const who = (r: RosterRowView): string => r.name ?? r.email ?? shortId(r.userId);
 
 function Chips({ row, all }: { row: RosterRowView; all: number }): ReactNode {
   if (row.owner || row.permissions.length === all) return <Badge>All</Badge>;
@@ -39,14 +40,15 @@ function columns(all: number): GridColumn<RosterRowView>[] {
       label: 'Account',
       grow: true,
       render: (r) => (
-        <span>
-          {who(r)} {r.owner ? <Badge tone="secondary">Owner</Badge> : null}
+        <span className="lw-partners-head-actions">
+          <PersonCell name={who(r)} handle={r.name === null ? null : r.email} />
+          {r.owner ? <StatePill tone="primary">Owner</StatePill> : null}
         </span>
       ),
     },
-    { key: 'addedAt', label: 'Added', kind: 'date' },
+    { key: 'addedAt', label: 'Added', render: (r) => <TimeCell at={r.addedAt} /> },
     { key: 'permissions', label: 'Permissions', render: (r) => <Chips row={r} all={all} /> },
-    { key: 'lastSeenAt', label: 'Last seen', kind: 'relative' },
+    { key: 'lastSeenAt', label: 'Last seen', render: (r) => <TimeCell at={r.lastSeenAt} /> },
   ];
 }
 
@@ -105,12 +107,14 @@ function MemberDialog({ roster, editing, onClose, onDone }: MemberDialogProps): 
       <p className="lw-partners-hint">You can grant only the permissions you hold.</p>
       <LeafGrid leaves={roster.leaves} grantable={grantable} value={leaves} onChange={setLeaves} />
       {write.error ? <p className="lw-console-form-error">{write.error.message}</p> : null}
-      <Button variant="secondary" onClick={onClose}>
-        Cancel
-      </Button>
-      <Button onClick={() => void write.run()} disabled={!ready || write.busy}>
-        {editing === undefined ? 'Add' : 'Save'}
-      </Button>
+      <div className="lw-console-actions lw-partners-dialog-actions">
+        <Button variant="secondary" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button onClick={() => void write.run()} disabled={!ready || write.busy}>
+          {editing === undefined ? 'Add' : 'Save'}
+        </Button>
+      </div>
     </Dialog>
   );
 }
@@ -139,17 +143,11 @@ export function MembersPanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {
         ];
   return (
     <>
-      <SectionHead
+      <PanelHead
         level={level}
         title="Members"
         description="Who opens this console, and what each person can do."
-        actions={
-          writer && roster ? (
-            <Button onClick={() => setDialog({})} disabled={roster.held.length === 0}>
-              Add member
-            </Button>
-          ) : null
-        }
+        {...(writer && roster ? { primary: { label: 'Add member', onClick: () => setDialog({}), disabled: roster.held.length === 0 } } : {})}
       />
       <DataGrid<RosterRowView>
         id="partners.members"

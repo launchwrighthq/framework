@@ -6,6 +6,7 @@ import { useConsole, useWrite } from '@launchwrighthq/console/react';
 import { Button, Card, Checkbox, ToggleGroup } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import type { TermsCardView } from '../../http/terms.mts';
+import { FieldGroup } from '../../partner/console/field-group.tsx';
 
 type FactKinds = TermsCardView['factKinds'];
 
@@ -32,12 +33,11 @@ export function FactKindsCard({ slug, value, onSaved }: { slug: string; value: F
       {chosen === null ? (
         <p className="lw-partners-muted">Every event of the app, also an event that the app adds later.</p>
       ) : (
-        <fieldset className="lw-partners-fieldset">
-          <legend>Chosen kinds</legend>
+        <FieldGroup className="lw-partners-fieldset" label="Chosen kinds">
           {value.kinds.map((k) => (
             <Checkbox key={k.name} label={k.label} checked={chosen.includes(k.name)} disabled={!writer} onChange={(e) => flip(k.name, e.currentTarget.checked)} />
           ))}
-        </fieldset>
+        </FieldGroup>
       )}
       {writer ? (
         <div className="lw-console-actions">

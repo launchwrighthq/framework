@@ -3,7 +3,7 @@
 // its filters as the query, and the drawer with each attempt and Send again.
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { type Answers, cells, mountPartner } from '../../../support/console.tsx';
+import { type Answers, mountPartner, shownCells } from '../../../support/console.tsx';
 import { DELIVERY_ID, INTEGRATIONS, makeAttempt, makeDelivery, POSTBACKS_ID } from '../../../support/console/integration-pages.mts';
 import { ALL_LEAVES, KINDS, makeLink } from '../../../support/console/partner-pages.mts';
 
@@ -29,7 +29,7 @@ describe('Deliveries page', () => {
     mountPartner('/integrations/deliveries', ALL_LEAVES, ANSWERS);
     const grid = await screen.findByRole('table', { name: 'Deliveries' });
     const row = (await within(grid).findByText('Goal met: 3 episodes')).closest('tr');
-    expect(cells(row).slice(3, 9)).toEqual(['fb.1.17024.8812', 'YouTube description (c1)', 'Mila trackert.milareads.net', 'Retrying', '3', 'Dec 13, 09:12']);
+    expect(shownCells(row).slice(3, 9)).toEqual(['fb.1.17024.8812', 'YouTube description (c1)', 'Mila trackert.milareads.net', 'Retrying', '3', 'Dec 13, 2026, 9:12:00 AM']);
   });
 
   it('sends the integration and outcome filters and a click id search as the query', async () => {

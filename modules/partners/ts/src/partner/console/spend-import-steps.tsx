@@ -7,6 +7,7 @@ import { type ReactNode, useRef } from 'react';
 import { campaignDay, CURRENCY_OPTIONS, usd } from './campaign-money.mts';
 import { IMPORT_ACCEPT, type ImportDay, REPORT_NETWORKS, type ReportNetwork, type ReportTable, SPEND_FIELDS, type SpendField, withField } from './spend-import/index.mts';
 import type { SpendImport } from './spend-import-state.tsx';
+import { FieldGroup } from './field-group.tsx';
 
 export const NETWORK_LABELS: Record<ReportNetwork, string> = {
   meta: 'Meta',
@@ -106,19 +107,17 @@ function NamePick({ imp }: { imp: SpendImport }): ReactNode {
   const picked = analysis.campaigns.filter((c) => selection.campaigns.includes(c.name) && c.adSets.length > 0);
   return (
     <>
-      <fieldset className="lw-partners-fieldset lw-partners-pick">
-        <legend>Campaigns</legend>
+      <FieldGroup className="lw-partners-fieldset lw-partners-pick" label="Campaigns">
         {analysis.campaigns.map((c) => (
           <Checkbox key={c.name} label={c.name === '' ? 'No campaign name' : c.name} checked={selection.campaigns.includes(c.name)} onChange={(e) => flipCampaign(c.name, e.currentTarget.checked)} />
         ))}
-      </fieldset>
+      </FieldGroup>
       {picked.length > 0 ? (
-        <fieldset className="lw-partners-fieldset lw-partners-pick">
-          <legend>Ad sets</legend>
+        <FieldGroup className="lw-partners-fieldset lw-partners-pick" label="Ad sets">
           {picked.flatMap((c) =>
             c.adSets.map((a) => <Checkbox key={`${c.name}:${a}`} label={a} checked={(selection.adSets[c.name] ?? []).includes(a)} onChange={(e) => flipAdSet(c.name, a, e.currentTarget.checked)} />),
           )}
-        </fieldset>
+        </FieldGroup>
       ) : null}
     </>
   );

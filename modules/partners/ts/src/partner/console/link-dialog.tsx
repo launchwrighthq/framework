@@ -12,6 +12,7 @@ import { BOT_REFUSALS, useBots } from './bot-parts.tsx';
 import { LANDING_REFUSALS, type LandingCard, type LandingList } from './landing-data.tsx';
 import { DomainPick, type DomainOption, domainValue, draftOfLanding, draftOfPlacement, LandingFields, placementBody, type PlacementDraft, placementProblem, usePlacement } from './landing-link.tsx';
 import { usePartnerScope } from './scope.tsx';
+import { FieldGroup } from './field-group.tsx';
 
 export interface LinkOptions {
   targets: Array<{ name: string; label: string; position: { label: string; max: number } | null }>;
@@ -136,8 +137,7 @@ const ASKS = [
 function PromptPick({ options, value, onChange }: { options: LinkOptions; value: Prompt | null; onChange: (p: Prompt | null) => void }): ReactNode {
   const set = (patch: Partial<Prompt>): void => onChange({ ask: value?.ask ?? 'pwa', perDay: value?.perDay ?? 2, rank: value?.rank ?? 0, gate: value?.gate ?? null, ...patch });
   return (
-    <fieldset className="lw-partners-fieldset">
-      <legend>Goal prompt</legend>
+    <FieldGroup className="lw-partners-fieldset" label="Goal prompt">
       <Select label="Ask the user to" options={ASKS} value={value?.ask ?? ''} onChange={(e) => (e.target.value === '' ? onChange(null) : set({ ask: e.target.value as Prompt['ask'] }))} />
       {value !== null ? (
         <>
@@ -154,15 +154,14 @@ function PromptPick({ options, value, onChange }: { options: LinkOptions; value:
           ) : null}
         </>
       ) : null}
-    </fieldset>
+    </FieldGroup>
   );
 }
 
 function ParamRows({ rows, onChange }: { rows: Param[]; onChange: (rows: Param[]) => void }): ReactNode {
   const set = (i: number, patch: Partial<Param>): void => onChange(rows.map((r, at) => (at === i ? { ...r, ...patch } : r)));
   return (
-    <fieldset className="lw-partners-fieldset">
-      <legend>Parameters</legend>
+    <FieldGroup className="lw-partners-fieldset" label="Parameters">
       {rows.map((r, i) => (
         <div className="lw-partners-param" key={i}>
           <Checkbox label={`Pass parameter ${i + 1}`} checked={r.enabled} onChange={(e) => set(i, { enabled: e.target.checked })} />
@@ -174,7 +173,7 @@ function ParamRows({ rows, onChange }: { rows: Param[]; onChange: (rows: Param[]
       <Button variant="ghost" size="sm" onClick={() => onChange([...rows, { name: '', enabled: true, required: false }])}>
         Add parameter
       </Button>
-    </fieldset>
+    </FieldGroup>
   );
 }
 

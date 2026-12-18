@@ -3,7 +3,7 @@
 // label of the product, and the payments switch that mounts the page.
 import { cleanup, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { type Answers, cells, mountPartner } from '../../../support/console.tsx';
+import { type Answers, mountPartner, shownCells } from '../../../support/console.tsx';
 import { ALL_LEAVES, makeLink, USER_ID } from '../../../support/console/partner-pages.mts';
 
 afterEach(() => cleanup());
@@ -19,7 +19,7 @@ describe('Payments page', () => {
     mountPartner('/payments', ALL_LEAVES, ANSWERS, { features: ['payments'] });
     const grid = await screen.findByRole('table', { name: 'Payments' });
     const row = (await within(grid).findByText('Plus month')).closest('tr');
-    expect(cells(row)).toEqual(['Dec 13, 09:12', 'Dan Kim', 'YouTube description', 'Plus month', 'stripe', '$9.99', '1']);
+    expect(shownCells(row)).toEqual(['Dec 13, 2026, 9:12:00 AM', 'Dan Kim', 'YouTube description', 'Plus month', 'stripe', '$9.99', '1']);
     expect(within(screen.getByRole('group', { name: 'Payment tiles' })).getByText('$19,249.60')).toBeTruthy();
   });
 

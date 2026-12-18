@@ -3,8 +3,8 @@
 // time, audience with a live count), the phone preview, "What this sends", the requests of today
 // against the daily cap, Save draft and Send for approval, the logs with their figures, and the
 // templates. An operator reads the logs through the twin routes and writes nothing.
-import { consolePage, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
-import { Alert, Badge, Button, Tooltip, useNow } from '@launchwrighthq/ui/react';
+import { ActionButton, consolePage, FormLayout, StatePill, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
+import { Alert, Button, Tooltip, useNow } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import { type ComposerOptions, MessageCard, WhenCard, WhoCard } from './broadcast-fields.tsx';
 import { BROADCAST_REFUSALS, type BroadcastView, type ComposeForm, draftOf, EMPTY_FORM, formErrors, formOf } from './broadcast-form.mts';
@@ -12,6 +12,7 @@ import { BroadcastLogs, SaveTemplateDialog, TemplatePick, type TemplateView } fr
 import { PreviewCard, useLiveCount, usePreview, WhatThisSends } from './broadcast-side.tsx';
 import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
+import { partnerNav } from './top-entries.mts';
 
 export const meta = consolePage({
   path: '/broadcasts',
@@ -19,7 +20,7 @@ export const meta = consolePage({
   kinds: ['partner'],
   title: 'Broadcasts',
   feature: 'broadcasts',
-  nav: { group: 'audience', label: 'Broadcasts', icon: 'bell', order: 20 },
+  nav: partnerNav('broadcasts'),
 });
 
 interface BroadcastList {
@@ -33,7 +34,7 @@ const CAP_REACHED = "The day's request cap is reached. Try again after midnight 
 
 function QuotaBadge({ quota }: { quota: BroadcastList['quota'] }): ReactNode {
   const full = quota.used >= quota.perDay;
-  return <Badge tone={full ? 'error' : 'neutral'}>{`Requests today: ${quota.used} of ${quota.perDay}`}</Badge>;
+  return <StatePill tone={full ? 'error' : 'neutral'}>{`Requests today: ${quota.used} of ${quota.perDay}`}</StatePill>;
 }
 
 /** Save draft keeps the draft; Send for approval saves it and files the request. */
@@ -92,9 +93,9 @@ function Composer({ level, options, quota, templates, form, setForm, onChanged, 
     if (valid) void write.run();
   };
   const sendButton = (
-    <Button onClick={() => run(send)} disabled={full || send.busy}>
+    <ActionButton icon="send" onClick={() => run(send)} disabled={full || send.busy}>
       Send for approval
-    </Button>
+    </ActionButton>
   );
   const actions = (
     <>
@@ -117,17 +118,18 @@ function Composer({ level, options, quota, templates, form, setForm, onChanged, 
       <PanelHead level={level} title="Broadcasts" actions={actions} />
       {full ? <Alert tone="warning">{CAP_REACHED}</Alert> : null}
       {form.id !== null ? <Alert tone="info">You edit a saved draft.</Alert> : null}
-      <div className="lw-partners-composer">
-        <div className="lw-partners-fieldset">
-          <MessageCard form={form} set={set} options={options} errors={shown} templates={templatePick} />
-          <WhenCard form={form} set={set} errors={shown} />
-          <WhoCard form={form} set={set} options={options} errors={shown} reach={reach} />
-        </div>
-        <div className="lw-partners-fieldset">
-          <PreviewCard form={form} options={options} preview={preview} />
-          <WhatThisSends form={form} options={options} reach={reach} />
-        </div>
-      </div>
+      <FormLayout
+        aside={
+          <div className="lw-partners-aside">
+            <PreviewCard form={form} options={options} preview={preview} />
+            <WhatThisSends form={form} options={options} reach={reach} />
+          </div>
+        }
+      >
+        <MessageCard form={form} set={set} options={options} errors={shown} templates={templatePick} />
+        <WhenCard form={form} set={set} errors={shown} />
+        <WhoCard form={form} set={set} options={options} errors={shown} reach={reach} />
+      </FormLayout>
       {saving ? (
         <SaveTemplateDialog
           draft={draftOf(form)}

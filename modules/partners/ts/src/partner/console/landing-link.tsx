@@ -8,6 +8,7 @@ import { type ReactNode, useState } from 'react';
 import { count, FIRST_RANGE, PARTNER_RANGES, partnerRange } from './figures.tsx';
 import type { LandingCard } from './landing-data.tsx';
 import { usePartnerScope } from './scope.tsx';
+import { FieldGroup } from './field-group.tsx';
 
 export type Door = 'web' | 'pwa' | 'telegram';
 
@@ -93,8 +94,7 @@ function VariantRows({ draft, card, set }: { draft: PlacementDraft; card: Landin
   const free = live.find((v) => !draft.variants.some((x) => x.variant === v));
   const change = (i: number, patch: Partial<PlacementDraft['variants'][number]>): void => set({ variants: draft.variants.map((v, at) => (at === i ? { ...v, ...patch } : v)) });
   return (
-    <fieldset className="lw-partners-fieldset">
-      <legend>Variants</legend>
+    <FieldGroup className="lw-partners-fieldset" label="Variants">
       {draft.variants.map((v, i) => (
         <div className="lw-partners-param" key={i}>
           <Select label={`Variant ${i + 1}`} options={live.map((x) => ({ value: x, label: `Variant ${x.toUpperCase()}` }))} value={v.variant} onChange={(e) => change(i, { variant: e.target.value })} />
@@ -112,7 +112,7 @@ function VariantRows({ draft, card, set }: { draft: PlacementDraft; card: Landin
         </Button>
       ) : null}
       <small className="lw-partners-muted">The same visitor always sees the same variant.</small>
-    </fieldset>
+    </FieldGroup>
   );
 }
 
@@ -131,7 +131,7 @@ export function LandingFields({ draft, onChange, landings, placement }: LandingF
   const problem = placementProblem(draft);
   const pick = (id: string): void => onChange({ ...draftOfLanding(landings.find((l) => l.id === id)), door: draft.door, secondaryDoor: draft.secondaryDoor, opensIn: draft.opensIn, offerDelayS: draft.offerDelayS, offerHours: draft.offerHours, language: draft.language });
   return (
-    <fieldset className="lw-partners-fieldset">
+    <div className="lw-partners-fieldset">
       <Select
         label="Landing"
         placeholder="Pick a landing"
@@ -162,7 +162,7 @@ export function LandingFields({ draft, onChange, landings, placement }: LandingF
       <ToggleGroup label="Web buttons open" items={[{ value: 'same', label: 'Same tab' }, { value: 'new', label: 'New tab' }]} value={draft.opensIn} onChange={(v) => set({ opensIn: v as 'same' | 'new' })} />
       <Input label="Show the offer after, seconds" hint="Seconds on the page, from 0 to 600." type="number" min={0} max={600} value={draft.offerDelayS} onChange={(e) => set({ offerDelayS: Number(e.currentTarget.value) })} />
       <Input label="Hold a claimed offer, hours" hint="Empty: no end." type="number" min={1} max={720} value={draft.offerHours ?? ''} onChange={(e) => set({ offerHours: e.currentTarget.value === '' ? null : Number(e.currentTarget.value) })} />
-    </fieldset>
+    </div>
   );
 }
 

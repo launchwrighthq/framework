@@ -2,14 +2,14 @@
 // The Payments page of the partner console: the tiles of the range and the payments of the users of
 // the partner, each with the payment label of the product. It mounts only while the payments
 // switch of the partner is on.
-import { consolePage, DataGrid, type GridQuery, useConsole } from '@launchwrighthq/console/react';
-import { SectionHead } from '@launchwrighthq/ui/react';
+import { consolePage, DataGrid, type GridQuery, StatStrip, TimeCell, useConsole } from '@launchwrighthq/console/react';
 import { type ReactNode, useState } from 'react';
-import { count, dayTime, money, partnerRange } from './figures.tsx';
+import { count, money, partnerRange } from './figures.tsx';
 import { linkFilter, RANGE_FILTER, UserCell, useLinks } from './grid-filters.tsx';
-import { Tile } from './overview-widgets.tsx';
+import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
 import { UserDrawer } from './user-drawer.tsx';
+import { partnerNav } from './top-entries.mts';
 
 export const meta = consolePage({
   path: '/payments',
@@ -17,7 +17,7 @@ export const meta = consolePage({
   feature: 'payments',
   kinds: ['partner'],
   title: 'Payments',
-  nav: { group: 'money', label: 'Payments', icon: 'card', order: 10 },
+  nav: partnerNav('payments'),
 });
 
 export interface PaymentRow {
@@ -59,16 +59,18 @@ export function PaymentsPanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {
   };
   return (
     <>
-      <SectionHead level={level} title="Payments" />
-      {tiles !== null ? (
-        <div className="lw-partners-tiles" role="group" aria-label="Payment tiles">
-          <Tile label="Payments" value={count(tiles.payments)} />
-          <Tile label="Net revenue" value={money(tiles.amountMinor, tiles.currency)} />
-          <Tile label="Refunded" value={money(tiles.refundedMinor, tiles.currency)} />
-          <Tile label="Paying users" value={count(tiles.payingUsers)} />
-          <Tile label="Renewals" value={count(tiles.renewals)} />
-        </div>
-      ) : null}
+      <PanelHead level={level} title="Payments" />
+      <StatStrip
+        label="Payment tiles"
+        loading={tiles === null}
+        cells={[
+          { key: 'amount', label: 'Net revenue', value: tiles === null ? '' : money(tiles.amountMinor, tiles.currency), hint: tiles === null ? undefined : `${count(tiles.payments)} payments` },
+          { key: 'refunded', label: 'Refunded', value: tiles === null ? '' : money(tiles.refundedMinor, tiles.currency) },
+          { key: 'payments', label: 'Payments', value: tiles === null ? '' : count(tiles.payments) },
+          { key: 'renewals', label: 'Renewals', value: tiles === null ? '' : count(tiles.renewals) },
+          { key: 'paying', label: 'Paying users', value: tiles === null ? '' : count(tiles.payingUsers) },
+        ]}
+      />
       <DataGrid<PaymentRow>
         id="partner-payments"
         label="Payments"
@@ -78,7 +80,7 @@ export function PaymentsPanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {
         emptyText="No payments in this range."
         filters={[RANGE_FILTER, linkFilter(links)]}
         columns={[
-          { key: 'paidAt', label: 'Paid at', render: (p) => dayTime(p.paidAt) },
+          { key: 'paidAt', label: 'Paid at', render: (p) => <TimeCell at={p.paidAt} /> },
           { key: 'user', label: 'User', grow: true, render: (p) => <UserCell userId={p.userId} name={p.name} onOpen={setUser} /> },
           { key: 'link', label: 'Link', render: (p) => (p.linkId === null ? '-' : (names.get(p.linkId) ?? `c${p.linkCode ?? ''}`)) },
           { key: 'label', label: 'Kind' },

@@ -76,3 +76,16 @@ export function mountOperator(url: string, permissions: string[], answers: Answe
 
 /** The text of each cell of a table row. */
 export const cells = (row: Element | null): string[] => [...(row?.querySelectorAll('td') ?? [])].map((c) => c.textContent ?? '');
+
+/**
+ * The text of each cell as the grid means it: a time cell gives its exact time (the relative time
+ * moves with the clock), and a person cell drops the initials of its avatar.
+ */
+export function shownCells(row: Element | null): string[] {
+  return [...(row?.querySelectorAll('td') ?? [])].map((cell) => {
+    const copy = cell.cloneNode(true) as Element;
+    for (const avatar of copy.querySelectorAll('.lw-console-person-avatar')) avatar.remove();
+    for (const time of copy.querySelectorAll('.lw-console-time-cell')) time.replaceWith(time.querySelector('[role="tooltip"]')?.textContent ?? '');
+    return copy.textContent ?? '';
+  });
+}

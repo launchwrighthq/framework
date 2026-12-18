@@ -3,7 +3,7 @@
 // the "no lead on these days" note, the filters, the row menu and the tags of a row.
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { type Answers, cells, mountPartner } from '../../../support/console.tsx';
+import { type Answers, mountPartner, shownCells } from '../../../support/console.tsx';
 import { CAMPAIGN_ID, CAMPAIGN_LIST, ENDED, LINK_2, makeCampaignPage } from '../../../support/console/campaign-pages.mts';
 import { TAGS } from '../../../support/console/integration-pages.mts';
 import { ALL_LEAVES, makeLink } from '../../../support/console/partner-pages.mts';
@@ -37,7 +37,7 @@ describe('Campaigns page', () => {
     mountPartner('/campaigns', ALL_LEAVES, ANSWERS);
     const grid = await screen.findByRole('table', { name: 'Campaigns' });
     const row = (await within(grid).findByText('Winter push')).closest('tr');
-    expect(cells(row).slice(2, 14)).toEqual(['Running', 'Nov 20 to now25 days', '2', '$1,860.00', '412', '$4.51', '58', '$32.07', '$2,104.60', '+13.2%', '113.2%', 'Nov 19']);
+    expect(shownCells(row).slice(2, 14)).toEqual(['Running', 'Nov 20 to now25 days', '2', '$1,860.00', '412', '$4.51', '58', '$32.07', '$2,104.60', '+13.2%', '113.2%', 'Nov 19, 2026, 10:00:00 AM']);
   });
 
   it('explains a campaign with no lead whose links had leads outside its days', async () => {

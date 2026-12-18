@@ -42,7 +42,7 @@ export function LeafGrid({ leaves, grantable, value, onChange }: LeafGridProps):
         const free = own.filter((l) => grantable.has(l));
         const ticked = own.filter((l) => value.has(l)).length;
         return (
-          <fieldset key={group} className="lw-partners-leaf-group">
+          <div key={group} className="lw-partners-leaf-group">
             <Checkbox
               label={title(group)}
               aria-label={`All of ${group}`}
@@ -55,7 +55,7 @@ export function LeafGrid({ leaves, grantable, value, onChange }: LeafGridProps):
                 <Checkbox label={leaf.slice(group.length + 1)} aria-label={leaf} checked={value.has(leaf)} disabled={!grantable.has(leaf)} onChange={(e) => toggle([leaf], e.currentTarget.checked)} />
               </span>
             ))}
-          </fieldset>
+          </div>
         );
       })}
     </div>

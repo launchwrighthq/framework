@@ -51,7 +51,10 @@ describe('Broadcasts page', () => {
     const calls = mountPartner('/broadcasts', ALL_LEAVES, ANSWERS, ON);
     await screen.findByLabelText('Body');
     fireEvent.click(screen.getByRole('button', { name: 'At a time' }));
-    fireEvent.change(screen.getByLabelText('Send at (UTC)'), { target: { value: '2020-01-01T10:00' } });
+    // A day of the month before the current one is in the past, so it is never five minutes ahead.
+    fireEvent.click(screen.getByRole('button', { name: /^Send at \(UTC\):/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Previous month' }));
+    fireEvent.click(within(document.querySelector('.lw-console-calendar-grid') as HTMLElement).getAllByRole('button').find((b) => b.getAttribute('data-out') === null) as HTMLElement);
     fireEvent.click(screen.getByRole('button', { name: 'Send for approval' }));
     expect(await screen.findByText('Write the message.')).toBeTruthy();
     expect(screen.getByText('Pick a time five minutes to 90 days ahead.')).toBeTruthy();

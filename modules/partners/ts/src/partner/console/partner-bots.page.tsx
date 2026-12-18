@@ -2,23 +2,23 @@
 // The Bots tab of the Links page: each bot of the partner with its state and reason, its default
 // link, and its starts, opens and new users; the row menu (Open bot page, Edit, Withdraw or
 // Delete), "Request a bot" and the empty state. It mounts while the bots switch is on.
-import { consolePage, DataGrid, type GridColumn, type RowAction, useConsole, useNavigate } from '@launchwrighthq/console/react';
-import { Badge, Button, EmptyState } from '@launchwrighthq/ui/react';
+import { consolePage, DataGrid, type GridColumn, type RowAction, StatePill, TimeCell, useConsole, useNavigate } from '@launchwrighthq/console/react';
 import { type ReactNode, useState } from 'react';
 import { BotCell, BotState, type BotWire, useBots } from './bot-parts.tsx';
 import { BotRequestDialog } from './bot-request-dialog.tsx';
-import { count, shortDay } from './figures.tsx';
+import { EmptyPanel } from './empty-panel.tsx';
+import { count } from './figures.tsx';
 import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
+import { partnerNav } from './top-entries.mts';
 
 export const meta = consolePage({
   path: '/links/bots',
   permission: 'links.read',
   kinds: ['partner'],
   title: 'Links',
-  section: 'Links',
-  tab: { label: 'Bots', order: 30 },
   feature: 'bots',
+  nav: partnerNav('links', { label: 'Bots', index: 2 }),
 });
 
 /** A figure of a bot that is not live yet shows a dash. */
@@ -31,7 +31,7 @@ const COLUMNS: GridColumn<BotWire>[] = [
   { key: 'starts', label: 'Starts', render: (b) => figure(b, b.figures.starts) },
   { key: 'opens', label: 'Opens', render: (b) => figure(b, b.figures.opens) },
   { key: 'registered', label: 'Registered', render: (b) => figure(b, b.figures.registered) },
-  { key: 'createdAt', label: 'Created', render: (b) => shortDay(b.createdAt) },
+  { key: 'createdAt', label: 'Created', sortable: true, render: (b) => <TimeCell at={b.createdAt} /> },
 ];
 
 /** The row menu of a bot. The writes need `links.write`. */
@@ -76,12 +76,12 @@ export function BotsPanel({ level = 1, onOpen }: BotsPanelProps): ReactNode {
   const open = (b: BotWire): void => (onOpen === undefined ? void navigate(`/links/bots/${b.id}`) : onOpen(b.id));
   const rowActions = useRowActions(list.refresh, open, setEditing);
   const data = list.data;
-  const request = scope.canWrite('links.write') ? <Button onClick={() => setEditing('new')}>Request a bot</Button> : null;
+  const request = scope.canWrite('links.write') ? { label: 'Request a bot', onClick: () => setEditing('new') } : undefined;
   return (
     <>
-      <PanelHead level={level} title="Bots" status={data !== undefined ? <Badge>{`${data.live} of ${data.max} bots`}</Badge> : null} actions={request} />
+      <PanelHead level={level} title="Bots" status={data !== undefined ? <StatePill tone="neutral">{`${data.live} of ${data.max} bots`}</StatePill> : null} {...(request === undefined ? {} : { primary: request })} />
       {data !== undefined && data.rows.length === 0 ? (
-        <EmptyState title="No bots yet." description="A bot of your own greets your readers and opens the app." actions={request} />
+        <EmptyPanel icon="bot" title="No bots yet." description="A bot of your own greets your readers and opens the app." {...(request === undefined ? {} : { action: request })} />
       ) : (
         <DataGrid<BotWire>
           id="partner-bots"

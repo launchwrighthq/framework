@@ -2,24 +2,24 @@
 // The Deliveries tab of the Integrations page: each postback and pixel delivery with its outcome,
 // the filters range, event, integration, outcome and a search over the user id and the click id,
 // the banner of a queue that a 429 paused, and the delivery drawer.
-import { consolePage, DataGrid, type GridQuery, useConsole } from '@launchwrighthq/console/react';
-import { Alert, Badge } from '@launchwrighthq/ui/react';
+import { consolePage, DataGrid, type GridQuery, shortId, StatePill, TimeCell, useConsole } from '@launchwrighthq/console/react';
+import { Alert } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import { DeliveryDrawer } from './delivery-drawer.tsx';
 import { count, dayTime, partnerRange } from './figures.tsx';
-import { RANGE_FILTER, useLinks } from './grid-filters.tsx';
+import { IdCell, RANGE_FILTER, useLinks } from './grid-filters.tsx';
 import { type DeliveryRow, OutcomeBadge, outcomeLabel, useIntegrationKinds, useIntegrations } from './integrations-data.tsx';
 import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
 import { factLabel } from './user-drawer.tsx';
+import { partnerNav } from './top-entries.mts';
 
 export const meta = consolePage({
   path: '/integrations/deliveries',
   permission: 'integrations.read',
   kinds: ['partner'],
   title: 'Integrations',
-  section: 'Integrations',
-  tab: { label: 'Deliveries', order: 20 },
+  nav: partnerNav('integrations', { label: 'Deliveries', index: 1 }),
 });
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -75,7 +75,7 @@ export function DeliveriesPanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {
   };
   return (
     <>
-      <PanelHead level={level} title="Deliveries" status={total !== null ? <Badge>{`${count(total)} in range`}</Badge> : null} />
+      <PanelHead level={level} title="Deliveries" status={total !== null ? <StatePill tone="neutral">{`${count(total)} in range`}</StatePill> : null} />
       {pause !== null ? (
         <Alert tone="warning">{`${pause.reason ?? 'A receiver asked to wait'}. Deliveries of this partner resume at ${dayTime(pause.until)}.`}</Alert>
       ) : null}
@@ -95,15 +95,15 @@ export function DeliveriesPanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {
           { key: 'outcome', label: 'Outcome', type: 'select', options: [{ value: '', label: 'Any outcome' }, ...OUTCOMES.map((o) => ({ value: o, label: outcomeLabel(o) }))] },
         ]}
         columns={[
-          { key: 'id', label: 'ID', kind: 'id' },
+          { key: 'id', label: 'ID', render: (d) => <IdCell id={d.id} /> },
           { key: 'event', label: 'Event', render: (d) => factLabel(d.event, kinds) },
-          { key: 'userId', label: 'User', render: (d) => (d.userId === null ? 'Visitor' : d.userId.slice(0, 8)) },
+          { key: 'userId', label: 'User', render: (d) => (d.userId === null ? 'Visitor' : <span title={d.userId}>{shortId(d.userId)}</span>) },
           { key: 'clickId', label: 'Click ID', render: (d) => d.clickId ?? '-' },
           { key: 'linkId', label: 'Link', render: (d) => linkName(d.linkId) },
           { key: 'postback', label: 'Postback', render: (d) => <PostbackCell d={d} /> },
           { key: 'outcome', label: 'Outcome', render: (d) => <OutcomeBadge outcome={d.outcome} /> },
           { key: 'attempts', label: 'Attempts', kind: 'number' },
-          { key: 'createdAt', label: 'Created', render: (d) => dayTime(d.createdAt) },
+          { key: 'createdAt', label: 'Created', render: (d) => <TimeCell at={d.createdAt} /> },
         ]}
       />
       {open !== null ? <DeliveryDrawer deliveryId={open} linkName={linkName} onClose={() => setOpen(null)} /> : null}

@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The side of the broadcast composer: the live count of the audience, the preview of the message
 // with the examples of the markup tokens, and "What this sends", which the operator reads too.
-import { useConsole, usePoll } from '@launchwrighthq/console/react';
+import { PhonePreview, useConsole, usePoll } from '@launchwrighthq/console/react';
 import { Card } from '@launchwrighthq/ui/react';
 import { type ReactNode, useEffect, useState } from 'react';
 import type { ComposerOptions } from './broadcast-fields.tsx';
@@ -68,11 +68,7 @@ export function PreviewCard({ form, options, preview }: { form: ComposeForm; opt
       {form.channel === 'telegram' ? (
         <ChatPreview label="Message preview" name={bot?.name ?? 'The app bot'} start={null} card={{ image: message?.image ?? null, artTitle: message?.title ?? form.title, text, button }} />
       ) : (
-        <section className="lw-partners-push" aria-label="Message preview">
-          <strong>{message?.title ?? form.title}</strong>
-          <p>{text ?? 'Write the message.'}</p>
-          {button !== null ? <span className="lw-partners-chat-button">{button}</span> : null}
-        </section>
+        <PhonePreview label="Message preview" title={message?.title ?? form.title} body={text ?? ''} image={message?.image ?? null} buttons={button === null ? [] : [button]} emptyText="Write the message." />
       )}
     </Card>
   );

@@ -3,8 +3,8 @@
 // through the twin routes (Links holds Links and Landings, Integrations its four pages, Campaigns
 // its campaign pages, Bots its bot pages under the leaf `partners.bots`), plus Terms (the Payouts
 // card) and Settings: the name, the owner, the sign-in link, Log in as and the removal. The Overview tab shows the default board, read only.
-import { consolePage, useConfirm, useConsole, useNavigate, useParams, usePoll, useSearchParams, useWrite } from '@launchwrighthq/console/react';
-import { Button, Card, CopyButton, Dialog, Input, SectionHead, Tabs, Toggle } from '@launchwrighthq/ui/react';
+import { consolePage, PageHeader, shortId, useConfirm, useConsole, useNavigate, useParams, usePoll, useSearchParams, useWrite } from '@launchwrighthq/console/react';
+import { Button, Card, CopyButton, Dialog, Input, Tabs, Toggle } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import { MembersPanel } from '../../partner/console/members-panel.tsx';
 import { BotPanel } from '../../partner/console/partner-bot.page.tsx';
@@ -216,12 +216,15 @@ export default function PartnerDetail(): ReactNode {
   };
   return (
     <>
-      <SectionHead
-        level={1}
+      <PageHeader
         title={p.name}
-        description={`${p.slug}, owner ${p.ownerName ?? p.ownerEmail ?? p.ownerId}`}
-        status={<StateBadge status={p.status} />}
-        actions={can('partners.write') ? <Toggle label="Active" checked={p.status === 'active'} disabled={active.busy} onChange={(on) => void flip(on)} /> : null}
+        description={`${p.slug}, owner ${p.ownerName ?? p.ownerEmail ?? shortId(p.ownerId)}`}
+        actions={
+          <span className="lw-partners-head-actions">
+            <StateBadge status={p.status} />
+            {can('partners.write') ? <Toggle label="Active" checked={p.status === 'active'} disabled={active.busy} onChange={(on) => void flip(on)} /> : null}
+          </span>
+        }
       />
       <Tabs
         label="Partner pages"

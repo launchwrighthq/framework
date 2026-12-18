@@ -191,7 +191,7 @@ export function ArtField({ value, onChange }: ArtFieldProps): ReactNode {
     if (next === 'brand') onChange({ art: null, preview: null, fileName: null });
   };
   return (
-    <fieldset className="lw-partners-fieldset">
+    <div className="lw-partners-fieldset">
       <Select label="Welcome art" options={MODES} value={mode} onChange={(e) => choose(e.target.value)} />
       {mode === 'auto' ? <p className="lw-partners-muted">The art of the product on each start.</p> : null}
       {mode === 'brand' ? <BrandArtSelect value={value} onChange={onChange} /> : null}
@@ -214,6 +214,6 @@ export function ArtField({ value, onChange }: ArtFieldProps): ReactNode {
           }}
         />
       ) : null}
-    </fieldset>
+    </div>
   );
 }

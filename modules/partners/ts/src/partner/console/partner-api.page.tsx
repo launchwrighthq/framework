@@ -3,22 +3,21 @@
 // the keys (a new or rotated key shows once), the MCP address with the setup steps of the common
 // clients, and the apps that people of the partner connected through OAuth. The tab shows with the
 // switch off, so a person can still revoke a key or an app.
-import { consolePage, DataGrid, type RowAction, useConfirm, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
+import { consolePage, DataGrid, PrimaryAction, type RowAction, shortId, TimeCell, useConfirm, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
 import { Alert, Badge, Button, Card, CopyButton, Dialog, Input, Toggle, ToggleGroup } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
-import { shortDay } from './figures.tsx';
 import { McpSteps } from './mcp-steps.tsx';
 import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
 import { SecretDialog } from './secret-dialog.tsx';
+import { partnerNav } from './top-entries.mts';
 
 export const meta = consolePage({
   path: '/integrations/api',
   permission: 'integrations.read',
   kinds: ['partner'],
   title: 'Integrations',
-  section: 'Integrations',
-  tab: { label: 'API and apps', order: 30 },
+  nav: partnerNav('integrations', { label: 'API and apps', index: 2 }),
 });
 
 /** The answer of `GET /api-access`. */
@@ -65,7 +64,7 @@ const KEY_REFUSALS: Record<string, string> = {
 
 const accessLabel = (a: string): string => (a === 'write' ? 'Read and write' : 'Read');
 const AccessBadge = ({ access }: { access: string }): ReactNode => <Badge tone={access === 'write' ? 'primary' : 'neutral'}>{accessLabel(access)}</Badge>;
-const lastUsed = (at: string | null): string => (at === null ? 'Never' : shortDay(at));
+const lastUsed = (at: string | null): ReactNode => (at === null ? 'Never' : <TimeCell at={at} />);
 
 function Address({ label, value }: { label: string; value: string }): ReactNode {
   return (
@@ -158,7 +157,7 @@ function KeysCard({ access, onChanged }: { access: Access; onChanged: () => void
   ];
   const canMake = write && !scope.operator && access.enabled && (rows?.length ?? access.keys.live) < access.keys.max;
   return (
-    <Card title="Keys" status={<Badge>{`${rows?.length ?? access.keys.live} of ${access.keys.max}`}</Badge>} actions={canMake ? <Button onClick={() => setMaking(true)}>Create key</Button> : null}>
+    <Card title="Keys" status={<Badge>{`${rows?.length ?? access.keys.live} of ${access.keys.max}`}</Badge>} actions={canMake ? <PrimaryAction label="Create key" onClick={() => setMaking(true)} /> : null}>
       <DataGrid<KeyRow>
         id="partner-api-keys"
         label="Keys"
@@ -172,8 +171,8 @@ function KeysCard({ access, onChanged }: { access: Access; onChanged: () => void
         columns={[
           { key: 'name', label: 'Name', grow: true },
           { key: 'access', label: 'Access', render: (k) => <AccessBadge access={k.access} /> },
-          { key: 'createdByName', label: 'Created by', render: (k) => k.createdByName ?? k.createdBy.slice(0, 8) },
-          { key: 'createdAt', label: 'Created', render: (k) => shortDay(k.createdAt) },
+          { key: 'createdByName', label: 'Created by', render: (k) => k.createdByName ?? shortId(k.createdBy) },
+          { key: 'createdAt', label: 'Created', render: (k) => <TimeCell at={k.createdAt} /> },
           { key: 'lastUsedAt', label: 'Last used', render: (k) => lastUsed(k.lastUsedAt) },
         ]}
       />
@@ -224,8 +223,8 @@ function AppsCard(): ReactNode {
         columns={[
           { key: 'clientName', label: 'App', grow: true },
           { key: 'access', label: 'Access', render: (a) => <AccessBadge access={a.access} /> },
-          { key: 'personName', label: 'Connected by', render: (a) => a.personName ?? a.personId.slice(0, 8) },
-          { key: 'createdAt', label: 'Connected', render: (a) => shortDay(a.createdAt) },
+          { key: 'personName', label: 'Connected by', render: (a) => a.personName ?? shortId(a.personId) },
+          { key: 'createdAt', label: 'Connected', render: (a) => <TimeCell at={a.createdAt} /> },
           { key: 'lastUsedAt', label: 'Last used', render: (a) => lastUsed(a.lastUsedAt) },
         ]}
       />

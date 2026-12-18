@@ -3,24 +3,25 @@
 // filters range, event, link and a search over the user id and the click id, and the state of
 // each delivery of a fact as a chip. A row opens the event drawer with its deliveries; a user
 // opens the user drawer on its Events tab.
-import { consolePage, DataGrid, type GridQuery, useConsole } from '@launchwrighthq/console/react';
-import { SectionHead } from '@launchwrighthq/ui/react';
+import { consolePage, DataGrid, type GridQuery, TimeCell, useConsole } from '@launchwrighthq/console/react';
 import { type ReactNode, useState } from 'react';
 import type { FactView } from '../../http/events.mts';
 import { DeliveryDrawer } from './delivery-drawer.tsx';
 import { EventDrawer } from './event-drawer.tsx';
-import { dayTime, partnerRange } from './figures.tsx';
-import { linkFilter, RANGE_FILTER, UserCell, useLinks } from './grid-filters.tsx';
+import { partnerRange } from './figures.tsx';
+import { IdCell, linkFilter, RANGE_FILTER, UserCell, useLinks } from './grid-filters.tsx';
 import { DeliveryChip, type DeliveryRow } from './integrations-data.tsx';
+import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
 import { factLabel, useFactKinds, UserDrawer } from './user-drawer.tsx';
+import { partnerNav } from './top-entries.mts';
 
 export const meta = consolePage({
   path: '/events',
   permission: 'events.read',
   kinds: ['partner'],
   title: 'Events',
-  nav: { group: 'grow', label: 'Events', icon: 'activity', order: 40 },
+  nav: partnerNav('events'),
 });
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -65,7 +66,7 @@ export function EventsPanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {
   };
   return (
     <>
-      <SectionHead level={level} title="Events" />
+      <PanelHead level={level} title="Events" />
       <DataGrid<FactView>
         id="partner-events"
         label="Events"
@@ -81,13 +82,13 @@ export function EventsPanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {
           linkFilter(links),
         ]}
         columns={[
-          { key: 'id', label: 'ID', kind: 'id' },
+          { key: 'id', label: 'ID', render: (f) => <IdCell id={f.id} /> },
           { key: 'kind', label: 'Event', render: (f) => factLabel(f.kind, kinds) },
           { key: 'user', label: 'User', render: (f) => <UserCell userId={f.userId} name={f.name} onOpen={setUser} /> },
           { key: 'clickId', label: 'Click ID', render: (f) => f.clickId ?? '-' },
           { key: 'linkId', label: 'Link', render: (f) => linkName(f.linkId) },
           { key: 'postbacks', label: 'Postbacks', render: chips },
-          { key: 'createdAt', label: 'Created', render: (f) => dayTime(f.createdAt) },
+          { key: 'createdAt', label: 'Created', render: (f) => <TimeCell at={f.createdAt} /> },
         ]}
       />
       {event !== null ? (

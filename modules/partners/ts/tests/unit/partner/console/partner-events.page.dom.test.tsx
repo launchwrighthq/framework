@@ -4,7 +4,7 @@
 // timeline of one user in the drawer.
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { type Answers, cells, mountPartner } from '../../../support/console.tsx';
+import { type Answers, mountPartner, shownCells } from '../../../support/console.tsx';
 import { DELIVERY_ID, makeAttempt, makeDelivery } from '../../../support/console/integration-pages.mts';
 import { ALL_LEAVES, KINDS, makeFact, makeLink, makeUser, USER_ID } from '../../../support/console/partner-pages.mts';
 
@@ -25,7 +25,7 @@ describe('Events page', () => {
     mountPartner('/events', ALL_LEAVES, ANSWERS);
     const grid = await screen.findByRole('table', { name: 'Events' });
     const row = (await within(grid).findByText('Goal met: 3 episodes')).closest('tr');
-    expect(cells(row).slice(1, 7)).toEqual(['Goal met: 3 episodes', 'Dan Kim', 'fb.1.17024', 'YouTube description', 'Mila tracker: retrying', 'Dec 13, 09:12']);
+    expect(shownCells(row).slice(1, 7)).toEqual(['Goal met: 3 episodes', 'Dan Kim', 'fb.1.17024', 'YouTube description', 'Mila tracker: retrying', 'Dec 13, 2026, 9:12:00 AM']);
   });
 
   it('sends a user id search as the user filter and a range of 30 days', async () => {

@@ -8,6 +8,7 @@ import { type ReactNode, useState } from 'react';
 import { MarkdownView } from './markdown-view.tsx';
 import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
+import { partnerNav } from './top-entries.mts';
 
 export const meta = consolePage({
   path: '/integrations/docs',
@@ -15,8 +16,7 @@ export const meta = consolePage({
   kinds: ['partner'],
   feature: 'api',
   title: 'Integrations',
-  section: 'Integrations',
-  tab: { label: 'API docs', order: 40 },
+  nav: partnerNav('integrations', { label: 'API docs', index: 3 }),
 });
 
 /** A route of `GET /api-docs`. */

@@ -2,19 +2,22 @@
 // The Goals page of the partner console: the numbered goals with their condition and the users who
 // met each, "Show removed", and the goal sheet over the condition registry. A met goal is locked:
 // only its name changes. The server refuses a removal that an integration needs.
-import { consolePage, DataGrid, type RowAction, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
-import { Badge, Button, Checkbox, Input, RadioGroup, SectionHead, Sheet } from '@launchwrighthq/ui/react';
+import { consolePage, DataGrid, FormField, type RowAction, StatePill, TimeCell, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
+import { Button, Checkbox, Input, RadioGroup, Sheet, useKitClass } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
-import { count, shortDay } from './figures.tsx';
+import { EmptyPanel } from './empty-panel.tsx';
+import { count } from './figures.tsx';
 import { useIntegrations } from './integrations-data.tsx';
+import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
+import { partnerNav } from './top-entries.mts';
 
 export const meta = consolePage({
   path: '/goals',
   permission: 'goals.read',
   kinds: ['partner'],
   title: 'Goals',
-  nav: { group: 'grow', label: 'Goals', icon: 'check', order: 30 },
+  nav: partnerNav('goals'),
 });
 
 export interface GoalRow {
@@ -33,6 +36,8 @@ interface Condition {
   /** The JSON schema of the parameters. */
   params: { properties?: Record<string, { type?: string; minimum?: number; maximum?: number; description?: string }>; required?: string[] };
 }
+
+const GOAL_NAME_MAX = 40;
 
 export const GOAL_REFUSALS: Record<string, string> = {
   'partners.goal.locked': 'Somebody met this goal: only its name changes.',
@@ -76,6 +81,7 @@ function GoalSheet({ conditions, goal, onClose, onDone }: { conditions: readonly
   const [kind, setKind] = useState(goal?.condition.kind ?? conditions[0]?.name ?? '');
   const [params, setParams] = useState<Record<string, unknown>>(goal?.condition.params ?? {});
   const [name, setName] = useState<string | null>(goal?.name ?? null);
+  const inputClass = useKitClass('input');
   const condition = conditions.find((c) => c.name === kind);
   const shownName = name ?? (condition === undefined ? '' : conditionText({ kind, params }, conditions).slice(0, 40));
   const save = useWrite(
@@ -103,8 +109,10 @@ function GoalSheet({ conditions, goal, onClose, onDone }: { conditions: readonly
           {condition !== undefined ? <ParamFields condition={condition} value={params} onChange={setParams} /> : null}
         </>
       )}
-      <Input label="Name" maxLength={40} hint="Filled from the condition until you type. 1 to 40 characters." value={shownName} onChange={(e) => setName(e.currentTarget.value)} />
-      <div className="lw-console-actions">
+      <FormField label="Name" info="Filled from the condition until you type." hint="1 to 40 characters." count={{ length: shownName.length, max: GOAL_NAME_MAX }}>
+        {(control) => <input {...control} className={inputClass('field')} maxLength={GOAL_NAME_MAX} value={shownName} onChange={(e) => setName(e.currentTarget.value)} />}
+      </FormField>
+      <div className="lw-console-actions lw-partners-sheet-actions">
         <Button onClick={() => void save.run()} disabled={save.busy || shownName.trim() === '' || kind === ''}>
           Save
         </Button>
@@ -137,41 +145,42 @@ export function GoalsPanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {
             },
           },
         ];
+  const create = write && known.length > 0 && (live ?? 0) < (list.data?.max ?? 0) ? { label: 'New goal', onClick: () => setSheet('new') } : undefined;
   return (
     <>
-      <SectionHead
-        level={level}
-        title="Goals"
-        status={live !== undefined ? <Badge>{`${live} live`}</Badge> : null}
-        actions={write && known.length > 0 && (live ?? 0) < (list.data?.max ?? 0) ? <Button onClick={() => setSheet('new')}>New goal</Button> : null}
-      />
-      <DataGrid<GoalRow>
-        id="partner-goals"
-        label="Goals"
-        rows={list.data?.rows}
-        error={list.error}
-        onRetry={list.refresh}
-        rowKey={(g) => String(g.number)}
-        emptyText="No goals yet."
-        rowActions={actions}
-        toolbar={<Checkbox label="Show removed" checked={removed} onChange={(e) => setRemoved(e.target.checked)} />}
-        columns={[
-          { key: 'number', label: '#', width: 56 },
-          {
-            key: 'name',
-            label: 'Name',
-            render: (g) => (
-              <span>
-                {g.name} {g.locked ? <Badge>Locked</Badge> : null} {g.removed ? <Badge tone="error">Removed</Badge> : null}
-              </span>
-            ),
-          },
-          { key: 'condition', label: 'Condition', grow: true, render: (g) => conditionText(g.condition, known) },
-          { key: 'met', label: 'Met by', render: (g) => count(g.met) },
-          { key: 'integrations', label: 'Integrations', render: reporters },
-          { key: 'createdAt', label: 'Created', render: (g) => shortDay(g.createdAt) },
-        ]}
-      />
+      <PanelHead level={level} title="Goals" status={live !== undefined ? <StatePill tone="neutral">{`${live} live`}</StatePill> : null} {...(create === undefined ? {} : { primary: create })} />
+      {list.data !== undefined && list.data.rows.length === 0 && !removed ? (
+        <EmptyPanel icon="circle-check" title="No goals yet" description="A goal counts the users who reach a step, such as a first payment." {...(create === undefined ? {} : { action: create })} />
+      ) : (
+        <DataGrid<GoalRow>
+          id="partner-goals"
+          label="Goals"
+          rows={list.data?.rows}
+          error={list.error}
+          onRetry={list.refresh}
+          rowKey={(g) => String(g.number)}
+          emptyText="No goals yet."
+          rowActions={actions}
+          toolbar={<Checkbox label="Show removed" checked={removed} onChange={(e) => setRemoved(e.target.checked)} />}
+          columns={[
+            { key: 'number', label: '#', width: 56, sortable: true },
+            {
+              key: 'name',
+              label: 'Name',
+              sortable: true,
+              render: (g) => (
+                <span>
+                  {g.name} {g.locked ? <StatePill tone="info">Locked</StatePill> : null} {g.removed ? <StatePill tone="error">Removed</StatePill> : null}
+                </span>
+              ),
+            },
+            { key: 'condition', label: 'Condition', grow: true, render: (g) => conditionText(g.condition, known) },
+            { key: 'met', label: 'Met by', sortable: true, render: (g) => count(g.met) },
+            { key: 'integrations', label: 'Integrations', render: reporters },
+            { key: 'createdAt', label: 'Created', sortable: true, render: (g) => <TimeCell at={g.createdAt} /> },
+          ]}
+        />
+      )}
       {sheet !== null ? (
         <GoalSheet
           conditions={known}

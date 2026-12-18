@@ -7,6 +7,7 @@ import type { LinkView } from '../../http/links.mts';
 import { INTEGRATION_TYPES, type IntegrationType, TYPE_HINTS, TYPE_LABELS } from './integrations-data.tsx';
 import type { MapRow } from './pixel-options.mts';
 import type { PostbackDraft } from './postback-step.tsx';
+import { FieldGroup } from './field-group.tsx';
 
 /** What the wizard writes. `credential` stays undefined until the person types a new one. */
 export interface IntegrationDraft {
@@ -60,12 +61,11 @@ export function NameStep({ draft, links, onChange }: { draft: IntegrationDraft; 
       {draft.allLinks ? (
         <p className="lw-partners-muted">Every link of the partner, also a link that you add later.</p>
       ) : (
-        <fieldset className="lw-partners-fieldset">
-          <legend>Chosen links</legend>
+        <FieldGroup className="lw-partners-fieldset" label="Chosen links">
           {links.map((l) => (
             <Checkbox key={l.id} label={`${l.name} (c${l.code})`} checked={draft.linkIds.includes(l.id)} onChange={(e) => onChange({ linkIds: flip(draft.linkIds, l.id, e.currentTarget.checked) })} />
           ))}
-        </fieldset>
+        </FieldGroup>
       )}
     </>
   );
@@ -74,8 +74,7 @@ export function NameStep({ draft, links, onChange }: { draft: IntegrationDraft; 
 export function GoalsStep({ draft, goals, onChange }: { draft: IntegrationDraft; goals: ReadonlyArray<{ number: number; name: string }>; onChange: DraftChange }): ReactNode {
   if (goals.length === 0) return <p className="lw-partners-muted">The partner has no goals yet. Add one on the Goals page to report it.</p>;
   return (
-    <fieldset className="lw-partners-fieldset">
-      <legend>Goals that the integration reports</legend>
+    <FieldGroup className="lw-partners-fieldset" label="Goals that the integration reports">
       {goals.map((g) => (
         <Checkbox
           key={g.number}
@@ -84,6 +83,6 @@ export function GoalsStep({ draft, goals, onChange }: { draft: IntegrationDraft;
           onChange={(e) => onChange({ goals: e.currentTarget.checked ? [...draft.goals, g.number].sort((a, b) => a - b) : draft.goals.filter((n) => n !== g.number) })}
         />
       ))}
-    </fieldset>
+    </FieldGroup>
   );
 }

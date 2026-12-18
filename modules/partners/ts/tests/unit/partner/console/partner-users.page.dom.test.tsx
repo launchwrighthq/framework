@@ -3,7 +3,7 @@
 // them, the count in range, the filters as the query and the drawer of one user.
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { type Answers, cells, mountPartner } from '../../../support/console.tsx';
+import { type Answers, mountPartner, shownCells } from '../../../support/console.tsx';
 import { ALL_LEAVES, GOALS, KINDS, makeFact, makeLink, makeUser, USER_ID } from '../../../support/console/partner-pages.mts';
 
 afterEach(() => cleanup());
@@ -21,7 +21,7 @@ describe('Users page', () => {
     mountPartner('/users', ALL_LEAVES, ANSWERS);
     const grid = await screen.findByRole('table', { name: 'Users' });
     const row = (await within(grid).findByText('Dan Kim')).closest('tr');
-    expect(cells(row)).toEqual(['Dan Kimdan@example.com', 'Dec 12', 'YouTube description', 'fb.1.17024', 'DE', 'Goal met: 2', 'facebook / cpc', '$9.99', '14']);
+    expect(shownCells(row)).toEqual(['Dan Kimdan@example.com', 'Dec 12, 2026, 8:58:00 PM', 'YouTube description', 'fb.1.17024', 'DE', 'Goal met: 2', 'facebook / cpc', '$9.99', '14']);
     expect(screen.getByText('1,284 in range')).toBeTruthy();
   });
 

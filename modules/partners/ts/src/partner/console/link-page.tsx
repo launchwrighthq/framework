@@ -3,8 +3,8 @@
 // strip over one range, then the cards of users, conversion, daily, geo and payments, each over its
 // own range. A landing link adds its landing section; a bot link adds the card of its bot, with
 // the figures of the bot over the range of the page.
-import { BarList, type ConsoleRange, RangeSelect, StackedBars, TimeSeries, useConsole, usePoll } from '@launchwrighthq/console/react';
-import { Alert, Badge, Button, Card, EmptyState, ListSkeleton, SectionHead, ToggleGroup } from '@launchwrighthq/ui/react';
+import { BarList, type ConsoleRange, RangeSelect, StackedBars, StatStrip, TimeSeries, useConsole, usePoll } from '@launchwrighthq/console/react';
+import { Alert, Badge, Button, Card, EmptyState, ListSkeleton, ToggleGroup } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import type { BotWire } from '../../http/bots-schema.mts';
 import type { LinkPageView } from '../../http/link-page.mts';
@@ -13,6 +13,7 @@ import { BotCell, BotState } from './bot-parts.tsx';
 import { count, FIRST_RANGE, money, PARTNER_RANGES, partnerRange, shortDay, useOverviewPart } from './figures.tsx';
 import { LandingSection } from './landing-link.tsx';
 import { Tile } from './overview-widgets.tsx';
+import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
 
 const KINDS: Record<LinkPageView['link']['kind'], string> = { direct: 'Direct link', landing: 'Landing link', bot: 'Bot link' };
@@ -208,7 +209,7 @@ export function LinkPage({ id, onBack, level = 1 }: { id: string; onBack: () => 
   if (page.error !== null) {
     return (
       <>
-        <SectionHead level={level} title="Link" actions={back} />
+        <PanelHead level={level} title="Link" record actions={back} />
         <Alert tone="error" action={<Button variant="ghost" size="sm" onClick={page.refresh}>Retry</Button>}>
           The link did not load.
         </Alert>
@@ -220,9 +221,10 @@ export function LinkPage({ id, onBack, level = 1 }: { id: string; onBack: () => 
   const { link, counters } = data;
   return (
     <section className="lw-partners-stack" style={{ gap: 16 }} aria-label={`Link ${link.name}`}>
-      <SectionHead
+      <PanelHead
         level={level}
         title={link.name}
+        record
         status={<Chips link={link} />}
         actions={
           <>
@@ -231,11 +233,14 @@ export function LinkPage({ id, onBack, level = 1 }: { id: string; onBack: () => 
           </>
         }
       />
-      <div className="lw-partners-tiles" role="group" aria-label="Counters">
-        <Tile label="New users" value={count(counters.newUsers)} />
-        <Tile label="Returning users" value={count(counters.returningUsers)} />
-        {counters.earnedMinor !== null ? <Tile label="Earned" value={money(counters.earnedMinor, data.currency)} hint="on the users of this link" /> : null}
-      </div>
+      <StatStrip
+        label="Counters"
+        cells={[
+          { key: 'new', label: 'New users', value: count(counters.newUsers) },
+          { key: 'returning', label: 'Returning users', value: count(counters.returningUsers) },
+          ...(counters.earnedMinor !== null ? [{ key: 'earned', label: 'Earned', value: money(counters.earnedMinor, data.currency), hint: 'on the users of this link' }] : []),
+        ]}
+      />
       <Strip strip={data.strip} />
       {link.kind === 'landing' ? <LandingSection linkId={id} /> : null}
       {link.kind === 'bot' ? <BotCard botId={data.botId} range={range} /> : null}

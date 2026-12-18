@@ -37,7 +37,7 @@ describe('Link page', () => {
   it('shows the chips, the counters and the strip of the link', async () => {
     mountPartner(`/links?open=${LINK.id}`, ALL_LEAVES, answers(makePage()));
     const page = await screen.findByRole('region', { name: 'Link YouTube description' });
-    const chips = within(page).getByRole('list', { name: 'Link facts' });
+    const chips = screen.getByRole('list', { name: 'Link facts' });
     expect(within(chips).getByText('Direct link')).toBeTruthy();
     expect(within(chips).getByText('c1')).toBeTruthy();
     expect(within(chips).getByText('tracker')).toBeTruthy();

@@ -8,6 +8,7 @@ import { type Answers, mountPartner } from '../../../support/console.tsx';
 import { CAMPAIGN_ID, CAMPAIGN_LIST, LINK_2, makeCampaign, previewOf } from '../../../support/console/campaign-pages.mts';
 import { TAGS } from '../../../support/console/integration-pages.mts';
 import { ALL_LEAVES, makeLink } from '../../../support/console/partner-pages.mts';
+import { dateText, pickDate } from '../../../support/date-field.mts';
 
 afterEach(() => cleanup());
 
@@ -39,8 +40,8 @@ async function fillEven(dialog: HTMLElement): Promise<void> {
   await waitFor(() => expect(within(dialog).getByRole('combobox', { name: 'Add a link' })).toBeTruthy());
   pick(dialog, 'Add a link', 'Instagram', 'c5 Instagram bio');
   fireEvent.click(within(dialog).getByRole('switch', { name: 'Live' }));
-  fireEvent.change(within(dialog).getByLabelText('Start'), { target: { value: '2026-12-14' } });
-  fireEvent.change(within(dialog).getByLabelText('End'), { target: { value: '2026-12-14' } });
+  pickDate(dialog, 'Start', '2026-12-14');
+  pickDate(dialog, 'End', '2026-12-14');
   fireEvent.change(within(dialog).getByLabelText('Budget'), { target: { value: '1,500.00' } });
   pick(dialog, 'Currency', 'EUR', 'EUR, Euro');
 }
@@ -72,7 +73,7 @@ describe('CampaignDialog', () => {
     const { dialog } = await openNew({ 'POST /campaigns/preview': previewOf([{ day: '2026-12-14', amountMinor: 150000 }], leads) });
     await fillEven(dialog);
     fireEvent.click(await within(dialog).findByRole('button', { name: /^Start on Dec 10/ }));
-    await waitFor(() => expect((within(dialog).getByLabelText('Start') as HTMLInputElement).value).toBe('2026-12-10'));
+    await waitFor(() => expect(dateText(dialog, 'Start')).toContain('Dec 10, 2026'));
   });
 
   it('shows the overlap refusal of the server under the links', async () => {
@@ -88,7 +89,7 @@ describe('CampaignDialog', () => {
   it('sends the typed days of a daily campaign in nanotons', async () => {
     const { calls, dialog } = await openNew();
     await fillEven(dialog);
-    fireEvent.change(within(dialog).getByLabelText('Split'), { target: { value: 'daily' } });
+    fireEvent.click(within(within(dialog).getByRole('group', { name: 'Split' })).getByRole('button', { name: 'Per day' }));
     pick(dialog, 'Currency', 'TON', 'TON, Toncoin');
     fireEvent.change(within(dialog).getByLabelText('Spend on Dec 14, TON'), { target: { value: '8.40' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));

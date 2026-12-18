@@ -5,7 +5,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import { afterEach, describe, expect, it } from 'vitest';
 import { PARTNER_LEAF_NAMES } from '../../../../src/services/leaves.mts';
 import type { AddedMemberView, RosterView } from '../../../../src/partner/index.mts';
-import { cells, mountPartner } from '../../../support/console.tsx';
+import { mountPartner, shownCells } from '../../../support/console.tsx';
 
 afterEach(() => cleanup());
 
@@ -32,10 +32,10 @@ describe('Members page', () => {
   it('lists the owner first with every permission and each member with its permissions', async () => {
     mountPartner('/members', ['members.read'], { 'GET /members': ROSTER });
     const grid = await screen.findByRole('table', { name: 'Members' });
-    const rows = [...grid.querySelectorAll('tbody tr')].map(cells);
-    expect(rows[0]?.[0]).toBe('Mila Reyes Owner');
+    const rows = [...grid.querySelectorAll('tbody tr')].map(shownCells);
+    expect(rows[0]?.[0]).toBe('Mila ReyesOwner');
     expect(rows[0]?.[2]).toBe('All');
-    expect(rows[1]?.[0]).toBe('Dan Kim ');
+    expect(rows[1]?.[0]).toBe('Dan Kimdan@example.com');
     expect(rows[1]?.[2]).toBe('members.readmembers.write');
   });
 

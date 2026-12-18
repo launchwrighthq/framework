@@ -6,6 +6,7 @@ import { useConsole, useWrite } from '@launchwrighthq/console/react';
 import { Button, Card, Checkbox, ToggleGroup } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import type { TermsCardView } from '../../http/terms.mts';
+import { FieldGroup } from '../../partner/console/field-group.tsx';
 
 type Access = NonNullable<TermsCardView['landing']>;
 
@@ -28,12 +29,11 @@ export function LandingAccessCard({ slug, value, onSaved }: { slug: string; valu
   const changed = JSON.stringify([...doors].sort()) !== JSON.stringify([...value.doors].sort()) || JSON.stringify(templates) !== JSON.stringify(value.templates);
   return (
     <Card title="Landing access" description="The doors that the landing links of the partner open, and the templates of its landing builder.">
-      <fieldset className="lw-partners-fieldset">
-        <legend>Doors</legend>
+      <FieldGroup className="lw-partners-fieldset" label="Doors">
         {value.choices.doors.map((d) => (
           <Checkbox key={d} label={DOOR_LABELS[d] ?? d} checked={doors.includes(d)} disabled={!writer} onChange={(e) => setDoors(flipped(doors, d, e.currentTarget.checked))} />
         ))}
-      </fieldset>
+      </FieldGroup>
       <ToggleGroup
         label="Templates"
         value={templates === null ? 'all' : 'chosen'}
@@ -46,12 +46,11 @@ export function LandingAccessCard({ slug, value, onSaved }: { slug: string; valu
       {templates === null ? (
         <p className="lw-partners-muted">Every template of the app, also a template that the app adds later.</p>
       ) : (
-        <fieldset className="lw-partners-fieldset">
-          <legend>Chosen templates</legend>
+        <FieldGroup className="lw-partners-fieldset" label="Chosen templates">
           {value.choices.templates.map((t) => (
             <Checkbox key={t.name} label={t.label} checked={templates.includes(t.name)} disabled={!writer} onChange={(e) => setTemplates(flipped(templates, t.name, e.currentTarget.checked))} />
           ))}
-        </fieldset>
+        </FieldGroup>
       )}
       {writer ? (
         <div className="lw-console-actions">

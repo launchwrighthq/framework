@@ -14,6 +14,7 @@ import { CampaignChips, CampaignTiles } from './campaign-parts.tsx';
 import { ByLinkTable, CampaignFunnels, LeadDayTable, NetworkStrip } from './campaign-tables.tsx';
 import { partnerRange, PARTNER_RANGES } from './figures.tsx';
 import { useLinks } from './grid-filters.tsx';
+import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
 
 export const meta = consolePage({
@@ -71,13 +72,14 @@ export function CampaignPanel({ id, level = 1, onBack }: CampaignPanelProps): Re
   const editable = scope.canWrite('campaigns.write') && c.status !== 'archived' && c.source === 'manual';
   return (
     <div className="lw-partners-campaign">
-      <SectionHead
+      <PanelHead
         level={level}
         title={c.name}
-        status={<CampaignChips c={c} operator={scope.operator} />}
-        description={
+        record
+        description={`${dayRange(c.startsOn, c.endsOn)}, ${c.days} days`}
+        status={
           <span className="lw-partners-chips">
-            {`${dayRange(c.startsOn, c.endsOn)}, ${c.days} days`}
+            <CampaignChips c={c} operator={scope.operator} />
             {c.tags.map((t) => (
               <Badge key={t.id}>{t.name}</Badge>
             ))}

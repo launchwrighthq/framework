@@ -2,21 +2,23 @@
 // The Settlements page of the partner console: the terms, the balances, the payout wallet that the
 // manager sets, Request payout with a confirm dialog, the earnings table and the payout requests.
 // The operator sees the same panel through the twin route and never requests.
-import { consolePage, RangeSelect, useConsole, usePoll, useSearchParams, useWrite } from '@launchwrighthq/console/react';
-import { Alert, Badge, Button, Card, Dialog, EmptyState, SectionHead, Select, Tooltip } from '@launchwrighthq/ui/react';
+import { consolePage, RangeSelect, StatStrip, useConsole, usePoll, useSearchParams, useWrite } from '@launchwrighthq/console/react';
+import { Alert, Badge, Button, Card, Dialog, SectionHead, Select, Tooltip } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import type { PayoutLineView, SettlementsView } from '../../http/settlements.mts';
+import { EmptyPanel } from './empty-panel.tsx';
 import { FIRST_RANGE, money, partnerRange, PARTNER_RANGES, shortDay } from './figures.tsx';
-import { Tile } from './overview-widgets.tsx';
+import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
 import { EarningsTable, RequestsGrid, termsLine } from './settlements-parts.tsx';
+import { partnerNav } from './top-entries.mts';
 
 export const meta = consolePage({
   path: '/settlements',
   permission: 'settlements.read',
   kinds: ['partner'],
   title: 'Settlements',
-  nav: { group: 'money', label: 'Settlements', icon: 'card', order: 20 },
+  nav: partnerNav('settlements'),
 });
 
 interface Quote {
@@ -90,14 +92,15 @@ function Tiles({ page, onRequest }: { page: SettlementsView; onRequest: () => vo
   const cash = (n: number) => money(n, page.terms.currency);
   const wait = page.terms.model === 'cpa' ? `each goal waits ${page.terms.cpaHoldDays} days` : `each payment waits ${page.terms.payoutDays} days`;
   return (
-    <div className="lw-partners-tiles" role="group" aria-label="Balances">
-      <Tile label="Terms" value={termsLine(page.terms)} hint={wait} />
-      <Tile label="Available" value={cash(page.balance.availableMinor)} hint={`Pending ${cash(page.balance.pendingMinor)}`}>
-        <RequestButton page={page} onOpen={onRequest} />
-      </Tile>
-      <Tile label="Total withdrawn" value={cash(page.withdrawn.minor)} hint={page.withdrawn.lastAt === null ? 'nothing yet' : `last on ${shortDay(page.withdrawn.lastAt)}`} />
-      <Tile label="Total earned" value={cash(page.earned.totalMinor)} hint="net of refunds" />
-    </div>
+    <StatStrip
+      label="Balances"
+      cells={[
+        { key: 'terms', label: 'Terms', value: termsLine(page.terms), hint: wait },
+        { key: 'available', label: 'Available', value: cash(page.balance.availableMinor), hint: `Pending ${cash(page.balance.pendingMinor)}`, corner: <RequestButton page={page} onOpen={onRequest} /> },
+        { key: 'withdrawn', label: 'Total withdrawn', value: cash(page.withdrawn.minor), hint: page.withdrawn.lastAt === null ? 'nothing yet' : `last on ${shortDay(page.withdrawn.lastAt)}` },
+        { key: 'earned', label: 'Total earned', value: cash(page.earned.totalMinor), hint: 'net of refunds' },
+      ]}
+    />
   );
 }
 
@@ -132,13 +135,13 @@ export function SettlementsPanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {
     setParams(next);
   };
   const page = poll.data;
-  const head = <SectionHead level={level} title="Settlements" description="Your earnings, your payout wallet and your requests." />;
+  const head = <PanelHead level={level} title="Settlements" description="Your earnings, your payout wallet and your requests." />;
   if (page === undefined) return poll.error === null ? head : <Alert tone="error">{poll.error.message}</Alert>;
   if (!page.visible) {
     return (
       <>
         {head}
-        <EmptyState title="No payouts yet" description="Your manager has not set payout terms." />
+        <EmptyPanel icon="wallet" title="No payouts yet" description="Your manager has not set payout terms." />
       </>
     );
   }

@@ -2,10 +2,11 @@
 // The Sessions tab of the Settings page of the partner console: the devices signed in to this
 // console. Each other session signs out from its row; this device signs out from the sidebar
 // footer. An operator's Log in as session never shows here.
-import { consolePage, DataGrid, type GridColumn, useConsole, useConfirm, usePoll, useWrite } from '@launchwrighthq/console/react';
-import { Badge, Button, SectionHead } from '@launchwrighthq/ui/react';
+import { ActionButton, consolePage, DataGrid, type GridColumn, PageHeader, StatePill, TimeCell, useConsole, useConfirm, usePoll, useWrite } from '@launchwrighthq/console/react';
+import { Button } from '@launchwrighthq/ui/react';
 import type { ReactNode } from 'react';
 import type { PartnerSessionView } from '../http/session.mts';
+import { partnerNav } from './top-entries.mts';
 
 export const meta = consolePage({
   path: '/settings/sessions',
@@ -13,8 +14,7 @@ export const meta = consolePage({
   kinds: ['partner'],
   title: 'Settings',
   description: 'Your language, your time and the devices signed in here.',
-  section: 'Settings',
-  tab: { label: 'Sessions', order: 20 },
+  nav: partnerNav('settings', { label: 'Sessions', index: 1 }),
 });
 
 export default function PartnerSessions(): ReactNode {
@@ -31,15 +31,15 @@ export default function PartnerSessions(): ReactNode {
   const columns: GridColumn<PartnerSessionView>[] = [
     { key: 'device', label: 'Device', grow: true, render: (s) => s.device ?? 'Unknown device' },
     { key: 'place', label: 'Place', render: (s) => [s.place, s.timezone !== null ? `Time zone: ${s.timezone}` : null].filter(Boolean).join(', ') || 'Unknown' },
-    { key: 'lastSeenAt', label: 'Last active', kind: 'relative' },
-    { key: 'createdAt', label: 'Signed in', kind: 'datetime' },
+    { key: 'lastSeenAt', label: 'Last active', render: (s) => <TimeCell at={s.lastSeenAt} /> },
+    { key: 'createdAt', label: 'Signed in', render: (s) => <TimeCell at={s.createdAt} /> },
     {
       key: 'action',
       label: '',
       width: 150,
       render: (s) =>
         s.current ? (
-          <Badge tone="primary">This device</Badge>
+          <StatePill tone="primary">This device</StatePill>
         ) : (
           <Button variant="secondary" onClick={() => void one.run(s.id)} disabled={one.isBusy(s.id)}>
             Sign out
@@ -52,14 +52,12 @@ export default function PartnerSessions(): ReactNode {
   };
   return (
     <>
-      <SectionHead
-        level={2}
-        title="Sessions"
+      <PageHeader
         description="The devices signed in to this console. A session ends when it stays unused too long."
         actions={
-          <Button variant="secondary" onClick={() => void ask()} disabled={others.busy}>
+          <ActionButton icon="log-out" variant="secondary" onClick={() => void ask()} disabled={others.busy}>
             Sign out all other sessions
-          </Button>
+          </ActionButton>
         }
       />
       <DataGrid<PartnerSessionView> id="partners.sessions" label="Sessions" plain rows={poll.data?.rows} error={poll.error} onRetry={poll.refresh} rowKey={(s) => s.id} columns={columns} />
