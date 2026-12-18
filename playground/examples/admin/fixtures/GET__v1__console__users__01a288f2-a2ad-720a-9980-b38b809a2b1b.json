@@ -1,0 +1,29 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a288f2-a2ad-720a-9980-b38b809a2b1b",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a288f2-a2ad-720a-9980-b38b809a2b1b",
+    "email": null,
+    "displayName": "Bot operator",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-18T11:38:52.255Z",
+    "identities": [
+      {
+        "id": "01a288f2-a2b8-7280-9370-b8cae2ec1e3b",
+        "provider": "telegram",
+        "subject": "7000401",
+        "email": null,
+        "emailVerified": false,
+        "createdAt": "2026-12-18T11:38:52.266Z",
+        "lastUsedAt": null
+      }
+    ],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

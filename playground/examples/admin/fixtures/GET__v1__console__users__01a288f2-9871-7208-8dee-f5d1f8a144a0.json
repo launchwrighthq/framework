@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a288f2-9871-7208-8dee-f5d1f8a144a0",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a288f2-9871-7208-8dee-f5d1f8a144a0",
+    "email": "rosa.diaz@example.com",
+    "displayName": "Rosa Diaz",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-11-02T11:38:49.635Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a288f2-8ddc-7369-9e46-d1e834a1e5c1",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a288f2-8ddc-7369-9e46-d1e834a1e5c1",
+    "email": "emma.reed@example.com",
+    "displayName": "Emma Reed",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-11-21T07:38:46.925Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

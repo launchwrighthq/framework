@@ -7,139 +7,139 @@
     "count": 15,
     "rows": [
       {
-        "actorId": "01a28895-6c08-76ce-a000-0656708b099d",
+        "actorId": "01a288f2-8d2f-7112-bdb9-302b14ee1337",
         "meta": {
           "country": "DE",
           "page": "console"
         },
-        "lastBeatAt": "2026-12-18T09:59:26.437Z",
-        "expiresAt": "2026-12-18T10:04:26.437Z"
+        "lastBeatAt": "2026-12-18T11:40:49.499Z",
+        "expiresAt": "2026-12-18T11:45:49.499Z"
       },
       {
-        "actorId": "01a28895-6c15-71ec-b1eb-682101a52cb4",
+        "actorId": "01a288f2-8d3c-73e8-b551-db9973cfa582",
         "meta": {
           "country": "DE",
           "page": "console"
         },
-        "lastBeatAt": "2026-12-18T09:59:26.437Z",
-        "expiresAt": "2026-12-18T10:04:26.437Z"
+        "lastBeatAt": "2026-12-18T11:40:49.499Z",
+        "expiresAt": "2026-12-18T11:45:49.499Z"
       },
       {
-        "actorId": "01a28895-6c1e-72f2-b6a0-bf04f2ec0a36",
+        "actorId": "01a288f2-8d46-7479-b17e-2392f3f0ac42",
         "meta": {
           "country": "DE",
           "page": "console"
         },
-        "lastBeatAt": "2026-12-18T09:59:26.437Z",
-        "expiresAt": "2026-12-18T10:04:26.437Z"
+        "lastBeatAt": "2026-12-18T11:40:49.499Z",
+        "expiresAt": "2026-12-18T11:45:49.499Z"
       },
       {
-        "actorId": "01a28895-6c51-7417-87a8-54936428f089",
-        "meta": {
-          "country": "US",
-          "page": "home"
-        },
-        "lastBeatAt": "2026-12-18T09:59:26.437Z",
-        "expiresAt": "2026-12-18T10:04:26.437Z"
-      },
-      {
-        "actorId": "01a28895-6c82-753e-a7dc-a278807d5ba8",
-        "meta": {
-          "country": "DE",
-          "page": "browse"
-        },
-        "lastBeatAt": "2026-12-18T09:59:26.437Z",
-        "expiresAt": "2026-12-18T10:04:26.437Z"
-      },
-      {
-        "actorId": "01a28895-6c9c-719c-bd7b-b68bed8a47ad",
-        "meta": {
-          "country": "BR",
-          "page": "home"
-        },
-        "lastBeatAt": "2026-12-18T09:59:26.437Z",
-        "expiresAt": "2026-12-18T10:04:26.437Z"
-      },
-      {
-        "actorId": "01a28895-6cb0-7276-920a-9a8e271f4b48",
-        "meta": {
-          "country": "GB",
-          "page": "library"
-        },
-        "lastBeatAt": "2026-12-18T09:59:26.437Z",
-        "expiresAt": "2026-12-18T10:04:26.437Z"
-      },
-      {
-        "actorId": "01a28895-6cd6-76b4-98e0-17cc9d054ae9",
-        "meta": {
-          "country": "IN",
-          "page": "detail"
-        },
-        "lastBeatAt": "2026-12-18T09:59:26.437Z",
-        "expiresAt": "2026-12-18T10:04:26.437Z"
-      },
-      {
-        "actorId": "01a28895-6cf2-74cc-aac1-40c618a60d7a",
-        "meta": {
-          "country": "FR",
-          "page": "home"
-        },
-        "lastBeatAt": "2026-12-18T09:59:26.437Z",
-        "expiresAt": "2026-12-18T10:04:26.437Z"
-      },
-      {
-        "actorId": "01a28895-6d09-7630-874e-12a29f77198b",
+        "actorId": "01a288f2-8e35-722b-bd59-bec4117a2c00",
         "meta": {
           "country": "ES",
           "page": "plans"
         },
-        "lastBeatAt": "2026-12-18T09:59:26.437Z",
-        "expiresAt": "2026-12-18T10:04:26.437Z"
+        "lastBeatAt": "2026-12-18T11:40:49.499Z",
+        "expiresAt": "2026-12-18T11:45:49.499Z"
       },
       {
-        "actorId": "01a28895-6d36-7255-9701-11c9e051db25",
+        "actorId": "01a288f2-8e66-7665-b991-d7479fbe4dc8",
         "meta": {
           "country": "US",
           "page": "browse"
         },
-        "lastBeatAt": "2026-12-18T09:59:26.437Z",
-        "expiresAt": "2026-12-18T10:04:26.437Z"
+        "lastBeatAt": "2026-12-18T11:40:49.499Z",
+        "expiresAt": "2026-12-18T11:45:49.499Z"
       },
       {
-        "actorId": "01a28895-6d4b-7712-bf1d-89cc20ae50e4",
+        "actorId": "01a288f2-8e80-73a9-8843-81ee29379dc6",
         "meta": {
           "country": "DE",
           "page": "rewards"
         },
-        "lastBeatAt": "2026-12-18T09:59:26.437Z",
-        "expiresAt": "2026-12-18T10:04:26.437Z"
+        "lastBeatAt": "2026-12-18T11:40:49.499Z",
+        "expiresAt": "2026-12-18T11:45:49.499Z"
       },
       {
-        "actorId": "01a28895-6d64-7715-9e9c-0c1a281d3cd8",
+        "actorId": "01a288f2-8e9a-72e3-87e6-7d6013d7da02",
         "meta": {
           "country": "BR",
           "page": "detail"
         },
-        "lastBeatAt": "2026-12-18T09:59:26.437Z",
-        "expiresAt": "2026-12-18T10:04:26.437Z"
+        "lastBeatAt": "2026-12-18T11:40:49.499Z",
+        "expiresAt": "2026-12-18T11:45:49.499Z"
       },
       {
-        "actorId": "01a28895-6d84-777d-8d96-67bf70ab3abd",
+        "actorId": "01a288f2-8ebb-74b1-a51d-11de66fb0975",
         "meta": {
           "country": "MX",
           "page": "home"
         },
-        "lastBeatAt": "2026-12-18T09:59:26.437Z",
-        "expiresAt": "2026-12-18T10:04:26.437Z"
+        "lastBeatAt": "2026-12-18T11:40:49.499Z",
+        "expiresAt": "2026-12-18T11:45:49.499Z"
       },
       {
-        "actorId": "01a28895-6d9f-7286-9414-744a457eaea1",
+        "actorId": "01a288f2-8ed6-72a0-ac03-470df43713f8",
         "meta": {
           "country": "US",
           "page": "profile"
         },
-        "lastBeatAt": "2026-12-18T09:59:26.437Z",
-        "expiresAt": "2026-12-18T10:04:26.437Z"
+        "lastBeatAt": "2026-12-18T11:40:49.499Z",
+        "expiresAt": "2026-12-18T11:45:49.499Z"
+      },
+      {
+        "actorId": "01a288f2-8d7a-75cb-b2c3-ee2d62a9d028",
+        "meta": {
+          "country": "US",
+          "page": "home"
+        },
+        "lastBeatAt": "2026-12-18T11:40:49.498Z",
+        "expiresAt": "2026-12-18T11:45:49.498Z"
+      },
+      {
+        "actorId": "01a288f2-8dae-707a-abfd-8353f192be10",
+        "meta": {
+          "country": "DE",
+          "page": "browse"
+        },
+        "lastBeatAt": "2026-12-18T11:40:49.498Z",
+        "expiresAt": "2026-12-18T11:45:49.498Z"
+      },
+      {
+        "actorId": "01a288f2-8dc8-74b1-8d22-45afc5e7ad11",
+        "meta": {
+          "country": "BR",
+          "page": "home"
+        },
+        "lastBeatAt": "2026-12-18T11:40:49.498Z",
+        "expiresAt": "2026-12-18T11:45:49.498Z"
+      },
+      {
+        "actorId": "01a288f2-8ddc-7369-9e46-d1e834a1e5c1",
+        "meta": {
+          "country": "GB",
+          "page": "library"
+        },
+        "lastBeatAt": "2026-12-18T11:40:49.498Z",
+        "expiresAt": "2026-12-18T11:45:49.498Z"
+      },
+      {
+        "actorId": "01a288f2-8e01-71d1-81e0-14237a5c55d4",
+        "meta": {
+          "country": "IN",
+          "page": "detail"
+        },
+        "lastBeatAt": "2026-12-18T11:40:49.498Z",
+        "expiresAt": "2026-12-18T11:45:49.498Z"
+      },
+      {
+        "actorId": "01a288f2-8e1d-7164-887e-5964df6c95c0",
+        "meta": {
+          "country": "FR",
+          "page": "home"
+        },
+        "lastBeatAt": "2026-12-18T11:40:49.498Z",
+        "expiresAt": "2026-12-18T11:45:49.498Z"
       }
     ]
   }

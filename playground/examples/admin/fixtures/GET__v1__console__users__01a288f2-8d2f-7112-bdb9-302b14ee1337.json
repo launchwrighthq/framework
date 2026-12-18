@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a288f2-8d2f-7112-bdb9-302b14ee1337",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a288f2-8d2f-7112-bdb9-302b14ee1337",
+    "email": "elena.brooks@example.com",
+    "displayName": "Elena Brooks",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-11-20T11:38:46.754Z",
+    "identities": [],
+    "sessions": {
+      "live": 1,
+      "lastSeenAt": "2026-12-18T11:38:46.763Z"
+    }
+  }
+}

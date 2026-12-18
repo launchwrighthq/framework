@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a288f2-8d46-7479-b17e-2392f3f0ac42",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a288f2-8d46-7479-b17e-2392f3f0ac42",
+    "email": "priya.shah@example.com",
+    "displayName": "Priya Shah",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-11-26T11:38:46.777Z",
+    "identities": [],
+    "sessions": {
+      "live": 3,
+      "lastSeenAt": "2026-12-16T11:38:46.781Z"
+    }
+  }
+}

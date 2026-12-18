@@ -1,6 +1,6 @@
 import { consolePage, EndpointGrid, FormField, type GridPage, PageHeader, refreshAll, useConsole, useWrite } from '@launchwrighthq/console/react';
 import { Button, Dialog, useKitClass } from '@launchwrighthq/ui/react';
-import { type FormEvent, type ReactNode, useState } from 'react';
+import { type ReactNode, type SubmitEvent, useState } from 'react';
 
 export const meta = consolePage({
   path: '/notes',
@@ -35,7 +35,7 @@ function NewNoteDialog({ onClose }: { onClose: () => void }): ReactNode {
       onClose();
     },
   });
-  const submit = (event: FormEvent): void => {
+  const submit = (event: SubmitEvent<HTMLFormElement>): void => {
     event.preventDefault();
     if (ready) void write.run();
   };
@@ -76,7 +76,7 @@ export default function Notes(): ReactNode {
         emptyText="The tenant has no note yet."
         columns={[
           { key: 'title', label: 'Title', grow: true },
-          { key: 'id', label: 'Id', kind: 'copy' },
+          { key: 'id', label: 'Id', kind: 'id' },
         ]}
       />
       {open && writer ? <NewNoteDialog onClose={() => setOpen(false)} /> : null}

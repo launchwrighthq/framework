@@ -4,16 +4,16 @@
   "query": "",
   "status": 200,
   "body": {
-    "id": "01a28895-7fa9-7534-abf8-96b7c9a2e181",
-    "inviterId": "01a28895-7e19-739b-a2af-2d016ded6b25",
-    "inviteeId": "01a28895-7fa6-7056-a403-6120bc76be05",
-    "linkToken": "r_FXI9kKjaHe",
-    "partnerLinkId": "b04a1a9e-625a-448e-a8b6-3e5541037bb1",
+    "id": "01a288f2-a35f-73ee-a5fb-e04ec324fe0f",
+    "inviterId": "01a288f2-a1b5-7791-9aa0-563bbd026885",
+    "inviteeId": "01a288f2-a35b-775f-9aeb-53c709768058",
+    "linkToken": "r_qQ0fjPyYWG",
+    "partnerLinkId": "1101fa92-fc80-4092-8170-bfe19043883e",
     "state": "rejected",
     "signals": [],
     "clickId": null,
-    "claimedAt": "2026-12-18T09:57:08.682Z",
-    "settledAt": "2026-12-18T10:00:18.160Z",
+    "claimedAt": "2026-12-18T11:38:52.432Z",
+    "settledAt": "2026-12-18T11:41:42.180Z",
     "reason": "The same device signed up twice."
   }
 }
