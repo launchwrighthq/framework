@@ -95,3 +95,26 @@ export function rowId(row: DemoRow): string | undefined {
   const id = row.id;
   return typeof id === 'string' || typeof id === 'number' ? String(id) : undefined;
 }
+
+export function isRecord(value: unknown): value is DemoRow {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** The row of an answer: the answer itself when it has an `id`, else its first object field that has one. */
+export interface RowSlot {
+  row: DemoRow;
+  /** The field that holds the row, or undefined for the answer itself. */
+  key?: string;
+}
+
+export function rowSlot(body: unknown): RowSlot | undefined {
+  if (!isRecord(body)) return undefined;
+  if (rowId(body) !== undefined) return { row: body };
+  const found = Object.entries(body).find(([, v]) => isRecord(v) && rowId(v) !== undefined);
+  return found === undefined ? undefined : { row: found[1] as DemoRow, key: found[0] };
+}
+
+/** `body` with `row` in the place of `slot`. */
+export function withRow(body: unknown, slot: RowSlot, row: DemoRow): unknown {
+  return slot.key === undefined ? row : { ...(body as DemoRow), [slot.key]: row };
+}

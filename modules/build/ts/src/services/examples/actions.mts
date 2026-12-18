@@ -1,6 +1,8 @@
 // The primary actions of an example: `actions.json` beside its fixture folder. The recorder sends
 // each one once after the route visits and keeps its answer as a write fixture under the action
-// path, where `:id` stands for the row, so a demo build answers the action on any row.
+// path, where `:id` stands for the row, so a demo build answers the action on any row. The `reads`
+// of the file are GET calls that no route visit makes, such as the row that a sheet opens on a
+// click. The recorder sends each one before the actions and keeps its answer under its own path.
 import { readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { LaunchwrightError, z } from '@launchwrighthq/kernel';
@@ -36,20 +38,25 @@ export const exampleAction = z
   .strict();
 export type ExampleAction = z.infer<typeof exampleAction>;
 
-const actionsFile = z.object({ actions: z.array(exampleAction) }).strict();
+/** One GET call of an example page that no route visit makes. `label` names what the page shows. */
+export const exampleRead = exampleAction.omit({ method: true, body: true });
+export type ExampleRead = z.infer<typeof exampleRead>;
+
+const actionsFile = z.object({ actions: z.array(exampleAction), reads: z.array(exampleRead).default([]) }).strict();
+type ActionsFile = z.infer<typeof actionsFile>;
 
 /** The file of the actions of an example: `actions.json` beside its fixture folder. */
 export function actionsPath(root: string, entry: ExampleEntry): string {
   return join(dirname(resolve(root, entry.fixtures)), 'actions.json');
 }
 
-/** The actions of `file`, or none when it does not exist. Throws `build.example.actions` for a bad file. */
-export async function loadActions(file: string): Promise<ExampleAction[]> {
+/** The calls of `file`, or none when it does not exist. Throws `build.example.actions` for a bad file. */
+async function readActionsFile(file: string): Promise<ActionsFile> {
   let text: string;
   try {
     text = await readFile(file, 'utf8');
   } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    if ((cause as NodeJS.ErrnoException).code === 'ENOENT') return { actions: [], reads: [] };
     throw new LaunchwrightError('build.example.actions', `Cannot read ${file}.`, { cause, context: { file } });
   }
   let json: unknown;
@@ -60,13 +67,23 @@ export async function loadActions(file: string): Promise<ExampleAction[]> {
   }
   const parsed = actionsFile.safeParse(json);
   if (!parsed.success) throw new LaunchwrightError('build.example.actions', `${file} is not an actions file: ${parsed.error.message}`, { cause: parsed.error, context: { file } });
-  for (const action of parsed.data.actions) {
-    const needsRow = action.path.split('/').includes(ROW_SEGMENT);
-    if (needsRow && action.id === undefined && action.row === undefined) {
-      throw new LaunchwrightError('build.example.actions', `Action "${action.label}" of ${file} names ${ROW_SEGMENT} and has no id or row.`, { context: { file, label: action.label } });
+  for (const call of [...parsed.data.actions, ...parsed.data.reads]) {
+    const needsRow = call.path.split('/').includes(ROW_SEGMENT);
+    if (needsRow && call.id === undefined && call.row === undefined) {
+      throw new LaunchwrightError('build.example.actions', `Action "${call.label}" of ${file} names ${ROW_SEGMENT} and has no id or row.`, { context: { file, label: call.label } });
     }
   }
-  return parsed.data.actions;
+  return parsed.data;
+}
+
+/** The actions of `file`, or none when it does not exist. Throws `build.example.actions` for a bad file. */
+export async function loadActions(file: string): Promise<ExampleAction[]> {
+  return (await readActionsFile(file)).actions;
+}
+
+/** The reads of `file`, or none when it does not exist. Throws `build.example.actions` for a bad file. */
+export async function loadReads(file: string): Promise<ExampleRead[]> {
+  return (await readActionsFile(file)).reads;
 }
 
 /** The rows of a list answer: the answer array, its `rows`, else its first array field, such as `sessions`. */
@@ -77,7 +94,7 @@ function rowsOf(body: unknown): Array<Record<string, unknown>> {
 }
 
 /** The value of `:id` of `action`: its `id`, or the key of the first recorded row that matches. */
-function rowValue(action: ExampleAction, reads: readonly ApiCapture[]): string {
+function rowValue(action: ExampleRead | ExampleAction, reads: readonly ApiCapture[]): string {
   if (action.id !== undefined) return action.id;
   const row = action.row;
   if (row === undefined) return '';
@@ -93,7 +110,7 @@ function rowValue(action: ExampleAction, reads: readonly ApiCapture[]): string {
 }
 
 /** The API path that the recorder sends for `action`, with `:id` filled from the recorded reads. */
-export function actionUrlPath(action: ExampleAction, reads: readonly ApiCapture[]): string {
+export function actionUrlPath(action: ExampleRead | ExampleAction, reads: readonly ApiCapture[]): string {
   if (!action.path.split('/').includes(ROW_SEGMENT)) return action.path;
   const value = rowValue(action, reads);
   return action.path

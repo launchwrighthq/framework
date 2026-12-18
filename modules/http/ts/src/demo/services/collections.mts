@@ -1,9 +1,9 @@
 // The lists in memory of one `demoFetch`: one per path that has a recorded list answer. The rows of
 // every recorded page and query of the path join into one list, so a grid can page, sort and filter
 // past what the recorder saw. A write changes the list; the fixtures stay as they are.
-import { type DemoFixture } from './fixtures.mts';
+import { type DemoFixture, maskQuery } from './fixtures.mts';
 import { listAnswer, type PageOptions } from './list-query.mts';
-import { type DemoRequest, type DemoRow, findExact, type FixtureIndex, isListAnswer, listRows, normalizePath, rowId } from './match.mts';
+import { type DemoRequest, type DemoRow, findExact, type FixtureIndex, isListAnswer, isRecord, listRows, normalizePath, rowId, rowSlot, withRow } from './match.mts';
 
 /** The list of one path. */
 export interface DemoCollection {
@@ -118,10 +118,6 @@ export function rowMissing(path: string, id: string): DemoAnswer {
   return { status: 404, body: { error: { code: 'http.demo.not_found', message: `No row ${id} in ${path}` } } };
 }
 
-function isRecord(value: unknown): value is DemoRow {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 /** The recorded answer of one row with the fields that writes changed, at the top or one level down. */
 function patched(body: unknown, id: string, patch: DemoRow): unknown {
   if (!isRecord(body)) return body;
@@ -130,9 +126,40 @@ function patched(body: unknown, id: string, patch: DemoRow): unknown {
   return key === undefined ? body : { ...body, [key]: { ...(body[key] as DemoRow), ...patch } };
 }
 
+/** The index of the row that a path segment names: by `id`, else by `slug`. -1 for none. */
+export function rowIndex(c: DemoCollection, segment: string): number {
+  const byId = c.rows.findIndex((r) => rowId(r) === segment);
+  return byId >= 0 ? byId : c.rows.findIndex((r) => r.slug === segment);
+}
+
 /**
- * A GET of a list path or of one row under it, from memory. Undefined leaves the request to the
- * exact fixture: a list that no write changed, or a row with no change.
+ * The recorded GET answer of `<list>/<other row>/<tail>` with the same query, where the other row
+ * is a row of the list. The recorder opens one row of a list, and each other row reads its shape.
+ */
+function siblingAnswer(c: DemoCollection, index: FixtureIndex, req: DemoRequest, segment: string, tail: readonly string[]): DemoFixture | undefined {
+  const query = maskQuery(req.query);
+  for (const f of index.exact.values()) {
+    if (f.method.toUpperCase() !== 'GET' || f.status < 200 || f.status > 299 || maskQuery(f.query) !== query) continue;
+    const path = normalizePath(f.path);
+    if (!path.startsWith(`${c.path}/`)) continue;
+    const rest = path.slice(c.path.length + 1).split('/').map((s) => decodeURIComponent(s));
+    if (rest.length !== tail.length + 1 || rest[0] === segment || rowIndex(c, rest[0] as string) < 0) continue;
+    if (tail.every((s, i) => rest[i + 1] === s)) return f;
+  }
+  return undefined;
+}
+
+/** The answer of a row read: `body` with the fields of `row` on its row, at the top or one level down. */
+function withOwnRow(body: unknown, row: DemoRow): unknown {
+  const slot = rowSlot(body);
+  if (slot === undefined) return body;
+  return withRow(body, slot, { ...slot.row, ...Object.fromEntries(Object.entries(row).filter(([k]) => k in slot.row)) });
+}
+
+/**
+ * A GET of a list path or of a row under it, from memory. Undefined leaves the request to the
+ * exact fixture: a list that no write changed, or a row with no change. A row that the recorder
+ * did not open answers with the recorded answer of another row of the list and its own fields.
  */
 export function readFromMemory(collections: ReadonlyMap<string, DemoCollection>, index: FixtureIndex, req: DemoRequest): DemoAnswer | undefined {
   const exact = findExact(index, req);
@@ -143,11 +170,19 @@ export function readFromMemory(collections: ReadonlyMap<string, DemoCollection>,
     if (exact !== undefined && !c.changed) return undefined;
     return { status: 200, body: listAnswer(c.template, c.rows, req.query, c.page) };
   }
-  if (rest.length !== 1 || req.query !== '') return undefined;
-  const id = rest[0] as string;
-  if (c.removed.has(id)) return rowMissing(c.path, id);
-  const patch = c.patches.get(id);
-  if (exact !== undefined) return patch === undefined ? undefined : { status: exact.status, body: patched(exact.body, id, patch) };
-  const row = c.rows.find((r) => rowId(r) === id);
-  return row === undefined ? undefined : { status: 200, body: structuredClone(row) };
+  const segment = rest[0] as string;
+  const tail = rest.slice(1);
+  const at = rowIndex(c, segment);
+  const row = c.rows[at];
+  const id = row === undefined ? segment : (rowId(row) ?? segment);
+  const own = tail.length === 0 && req.query === '';
+  if (own && c.removed.has(id)) return rowMissing(c.path, id);
+  if (exact !== undefined) {
+    const patch = own ? c.patches.get(id) : undefined;
+    return patch === undefined ? undefined : { status: exact.status, body: patched(exact.body, id, patch) };
+  }
+  if (row === undefined) return undefined;
+  const sibling = siblingAnswer(c, index, req, segment, tail);
+  if (sibling !== undefined) return { status: sibling.status, body: tail.length === 0 ? withOwnRow(structuredClone(sibling.body), row) : structuredClone(sibling.body) };
+  return own ? { status: 200, body: structuredClone(row) } : undefined;
 }

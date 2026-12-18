@@ -108,6 +108,15 @@ describe('recordCaptures actions', () => {
     ]);
   });
 
+  it('sends each read before the actions and captures it under its own path', async () => {
+    const open = { page: '/domains', label: 'Open domain', path: '/v1/console/domains/:id', row: { list: '/v1/console/domains', where: {}, key: 'id' } };
+    const withRead = { ...answers, [`GET ${ORIGIN}/v1/console/domains/d1`]: { url: `${ORIGIN}/v1/console/domains/d1`, body: '{"id":"d1","records":[]}' } };
+    const browser = fakeBrowser({ [`${ORIGIN}/domains`]: [domains] }, {}, withRead);
+    const { captures } = await recordCaptures(options(browser, { entry: makeExampleEntry(), routes: ['/domains'], reads: [open], actions: [verify] }));
+    expect(browser.sent.map((s) => `${s.method} ${s.url}`)).toEqual([`GET ${ORIGIN}/v1/console/domains/d1`, `POST ${ORIGIN}/v1/console/domains/d1/verify`]);
+    expect(captures[1]).toEqual({ method: 'GET', path: '/v1/console/domains/d1', query: '', status: 200, body: { id: 'd1', records: [] }, route: '/domains' });
+  });
+
   it('fails the record when an action answers 400 or above', async () => {
     const browser = fakeBrowser({ [`${ORIGIN}/domains`]: [domains] });
     await expect(recordExample(options(browser, { entry: makeExampleEntry(), routes: ['/domains'], actions: [add] }))).rejects.toMatchObject({

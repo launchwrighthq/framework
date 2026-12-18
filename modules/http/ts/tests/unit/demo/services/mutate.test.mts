@@ -57,8 +57,17 @@ describe('applyWrite', () => {
     expect(read('/v1/console/users/2')?.status).toBe(404);
   });
 
-  it('answers 404 for a row that the list does not hold', () => {
-    expect(setup().write('POST', '/v1/console/users/77/block', blocked)).toEqual({ status: 404, body: { error: { code: 'http.demo.not_found', message: 'No row 77 in /v1/console/users' } } });
+  it('answers 404 for a write on a row that an earlier delete removed', () => {
+    const { write } = setup();
+    write('DELETE', '/v1/console/users/2', removed);
+    expect(write('POST', '/v1/console/users/2/block', blocked)).toEqual({ status: 404, body: { error: { code: 'http.demo.not_found', message: 'No row 2 in /v1/console/users' } } });
+  });
+
+  it('answers the recorded answer and keeps the list for a path that is not a row of it', () => {
+    const { write, read } = setup();
+    const assigned: DemoFixture = { method: 'POST', path: '/v1/console/users/assign', query: '', status: 200, body: { userId: 'u-1', roleId: 'r-1', global: false } };
+    expect(write('POST', '/v1/console/users/assign', assigned, { userId: 'u-7', extra: 1 })).toEqual({ status: 200, body: { userId: 'u-7', roleId: 'r-1', global: false } });
+    expect(read('/v1/console/users')).toBeUndefined();
   });
 
   it('overlays the posted fields that the answer has on a path that no list holds', () => {

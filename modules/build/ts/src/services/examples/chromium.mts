@@ -1,7 +1,7 @@
 // The recorder browser: headless Chromium of the `@playwright/test` that the project resolves, and
 // the fixture file names of the `@launchwrighthq/http` that the app resolves.
 import { join } from 'node:path';
-import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { type Clock, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
 import { importFromProject } from './app-import.mts';
 import type { ExampleEntry } from './entries.mts';
 import type { FixtureNamer } from './fixtures.mts';
@@ -32,7 +32,6 @@ interface PwPage {
   locator(selector: string): { first(): { count(): Promise<number>; click(): Promise<void> } };
   screenshot(options: { type: 'png' }): Promise<Uint8Array>;
   evaluate<R, A>(fn: (arg: A) => Promise<R>, arg: A): Promise<R>;
-  waitForFunction<A>(fn: (arg: A) => boolean, arg: A, options: { polling: number; timeout: number }): Promise<unknown>;
 }
 
 /** How long the page loads no resource before a list page counts as done, in milliseconds. */
@@ -42,33 +41,32 @@ const NO_LOAD_MS = 2000;
 /** The longest wait for a list page to settle, in milliseconds. */
 const PAGE_WAIT_MS = 30_000;
 
-interface QuietArg {
-  before: number;
-  clickedAt: number;
-  quiet: number;
-  noLoad: number;
-}
+/** How often the wait for a list page reads the resource count, in milliseconds. */
+const POLL_MS = 100;
 
-/** Runs in the page: the resource count and the time, before a click. It may use no name of this module. */
-async function resourceMark(): Promise<{ before: number; clickedAt: number }> {
+/** Runs in the page: the count of the resources that it loaded. It may use no name of this module. */
+async function resourceCount(): Promise<number> {
   performance.setResourceTimingBufferSize(100_000);
-  return { before: performance.getEntriesByType('resource').length, clickedAt: performance.now() };
+  return performance.getEntriesByType('resource').length;
 }
 
 /**
- * Runs in the page: true once a resource came in after the click and then none for `quiet`, or
- * none came in for `noLoad`. `waitForLoadState('networkidle')` returns at once on a page that was
- * idle before the click, so the next visit cut the reads of the new page off. It may use no name of this module.
+ * Waits until a resource came in after the click and then none for `QUIET_MS`, or none came in for
+ * `NO_LOAD_MS`. `waitForLoadState('networkidle')` returns at once on a page that was idle before the
+ * click, so the next visit cut the reads of the new page off. `count` reads the resource count of the
+ * page. Throws `build.example.page` when the page does not settle in `PAGE_WAIT_MS`.
  */
-function quietAfterClick(arg: QuietArg): boolean {
-  const count = performance.getEntriesByType('resource').length;
-  const now = performance.now();
-  const seen = (globalThis as unknown as { lwRecorderQuiet?: { count: number; at: number } }).lwRecorderQuiet;
-  if (seen === undefined || seen.count !== count) {
-    (globalThis as unknown as { lwRecorderQuiet: { count: number; at: number } }).lwRecorderQuiet = { count, at: now };
-    return false;
+export async function waitForQuiet(count: () => Promise<number>, clock: Clock, before: number): Promise<void> {
+  const clickedAt = clock.now();
+  let seen = { count: before, at: clickedAt };
+  for (;;) {
+    const now = clock.now();
+    const current = await count();
+    if (current !== seen.count) seen = { count: current, at: now };
+    else if (current > before ? now - seen.at >= QUIET_MS : now - clickedAt >= NO_LOAD_MS) return;
+    if (now - clickedAt >= PAGE_WAIT_MS) throw new LaunchwrightError('build.example.page', `The list page did not settle within ${PAGE_WAIT_MS} ms of the pager click.`);
+    await clock.sleep(POLL_MS);
   }
-  return count > arg.before ? now - seen.at >= arg.quiet : now - arg.clickedAt >= arg.noLoad;
 }
 
 interface PwBrowser {
@@ -83,6 +81,8 @@ interface PlaywrightModule {
 export interface LaunchChromiumOptions {
   /** A Chromium binary to run in place of the one that Playwright pins, such as a `chrome-headless-shell` of the browser cache. */
   executablePath?: string;
+  /** The clock of the wait for a list page. Default: the system clock. */
+  clock?: Clock;
 }
 
 /** The double-submit CSRF cookie and header of `http`, which the recorder repeats on each action. */
@@ -117,7 +117,7 @@ function seen(response: PwResponse): SeenResponse {
   };
 }
 
-function recorderPage(page: PwPage): RecorderPage {
+function recorderPage(page: PwPage, clock: Clock): RecorderPage {
   return {
     onResponse: (listener) => page.on('response', (r) => listener(seen(r))),
     async visit(url) {
@@ -126,9 +126,10 @@ function recorderPage(page: PwPage): RecorderPage {
     async nextPage() {
       const next = page.locator(NEXT_PAGE_SELECTOR).first();
       if ((await next.count()) === 0) return false;
-      const mark = await page.evaluate(resourceMark, undefined);
+      const count = (): Promise<number> => page.evaluate(resourceCount, undefined);
+      const before = await count();
       await next.click();
-      await page.waitForFunction(quietAfterClick, { ...mark, quiet: QUIET_MS, noLoad: NO_LOAD_MS }, { polling: 100, timeout: PAGE_WAIT_MS });
+      await waitForQuiet(count, clock, before);
       await page.waitForLoadState('networkidle');
       return true;
     },
@@ -151,7 +152,7 @@ export async function launchChromium(root: string, options: LaunchChromiumOption
   return {
     async open({ frame }) {
       const context = await browser.newContext({ viewport: VIEWPORTS[frame] });
-      return recorderPage(await context.newPage());
+      return recorderPage(await context.newPage(), options.clock ?? systemClock);
     },
     close: () => browser.close(),
   };

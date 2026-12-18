@@ -2,7 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpDir } from '@launchwrighthq/kernel/testing';
 import { describe, expect, it } from 'vitest';
-import { actionsPath, actionUrlPath, type ExampleAction, loadActions } from '../../../../src/services/examples/actions.mts';
+import { actionsPath, actionUrlPath, type ExampleAction, loadActions, loadReads } from '../../../../src/services/examples/actions.mts';
 import type { ApiCapture } from '../../../../src/services/examples/fixtures.mts';
 import { makeExampleEntry } from '../../../support/examples.mts';
 
@@ -51,6 +51,22 @@ describe('loadActions', () => {
   it('refuses a method that does not write', async () => {
     const file = await actionsFile(JSON.stringify({ actions: [{ page: '/', label: 'Read', method: 'GET', path: '/v1/x' }] }));
     await expect(loadActions(file)).rejects.toMatchObject({ code: 'build.example.actions' });
+  });
+});
+
+describe('loadReads', () => {
+  it('reads the GET calls of the file with the row defaults set', async () => {
+    const file = await actionsFile(JSON.stringify({ actions: [], reads: [{ page: '/approvals', label: 'Open approval', path: '/v1/console/approvals/:id', row: { list: '/v1/console/approvals' } }] }));
+    expect(await loadReads(file)).toEqual([{ page: '/approvals', label: 'Open approval', path: '/v1/console/approvals/:id', row: { list: '/v1/console/approvals', where: {}, key: 'id' } }]);
+  });
+
+  it('gives no read when the file names only actions', async () => {
+    expect(await loadReads(await actionsFile(JSON.stringify({ actions: [approve] })))).toEqual([]);
+  });
+
+  it('refuses a read that sends a body', async () => {
+    const file = await actionsFile(JSON.stringify({ actions: [], reads: [{ page: '/', label: 'Open', path: '/v1/x', body: {} }] }));
+    await expect(loadReads(file)).rejects.toMatchObject({ code: 'build.example.actions' });
   });
 });
 

@@ -3,7 +3,7 @@
 // takes a screenshot of the first route. The server and the browser come in as starters, so a test
 // runs the visit with fakes.
 import { type Clock, LaunchwrightError } from '@launchwrighthq/kernel';
-import { actionUrlPath, type ExampleAction } from './actions.mts';
+import { actionUrlPath, type ExampleAction, type ExampleRead } from './actions.mts';
 import type { ExampleEntry } from './entries.mts';
 import { type ApiCapture, fixtureFiles, type FixtureNamer, sortedQuery } from './fixtures.mts';
 import type { ExampleServer, StartServerOptions } from './server.mts';
@@ -45,6 +45,8 @@ export interface RecordOptions {
   entry: ExampleEntry;
   /** The routes to visit, in order. */
   routes: readonly string[];
+  /** The GET calls to send once after the route visits, before the actions. Default none. */
+  reads?: readonly ExampleRead[];
   /** The primary actions to send once after the route visits. Default none. */
   actions?: readonly ExampleAction[];
   startServer(opts: Pick<StartServerOptions, 'command' | 'cwd' | 'readyPath'>): Promise<ExampleServer>;
@@ -94,25 +96,29 @@ function capturesOf(settled: readonly Settled[]): ApiCapture[] {
   return settled.flatMap((s) => (s.ok && s.capture !== null ? [s.capture] : []));
 }
 
+/** The capture of one call that the recorder sends. Throws `build.example.action` for a path that is not an API path. */
+async function sendCall(page: RecorderPage, origin: string, api: RegExp, request: { method: string; path: string; body?: unknown }, call: ExampleRead, recordedPath?: string): Promise<ApiCapture> {
+  const response = await page.send({ method: request.method, url: `${origin}${request.path}`, ...(request.body === undefined ? {} : { body: request.body }) });
+  const captured = await capture(response, api, call.page, recordedPath);
+  if (captured === null) throw new LaunchwrightError('build.example.action', `Action "${call.label}" calls ${call.path}, which the API paths of the example do not match.`, { context: { label: call.label, path: call.path } });
+  return captured;
+}
+
 /**
- * Sends each action once and captures its answer under the action path, so `:id` stays in the
- * fixture. Throws `build.example.action` for an action whose path is not an API path.
+ * Sends each read, then each action, once. A read keeps its own path; an action answer keeps the
+ * action path, so `:id` stays in the fixture.
  */
-async function sendActions(page: RecorderPage, origin: string, api: RegExp, reads: readonly ApiCapture[], actions: readonly ExampleAction[]): Promise<ApiCapture[]> {
+async function sendCalls(page: RecorderPage, origin: string, api: RegExp, visits: readonly ApiCapture[], opts: RecordOptions): Promise<ApiCapture[]> {
   const out: ApiCapture[] = [];
-  for (const action of actions) {
-    const response = await page.send({ method: action.method, url: `${origin}${actionUrlPath(action, reads)}`, ...(action.body === undefined ? {} : { body: action.body }) });
-    const captured = await capture(response, api, action.page, action.path);
-    if (captured === null) throw new LaunchwrightError('build.example.action', `Action "${action.label}" calls ${action.path}, which the API paths of the example do not match.`, { context: { label: action.label, path: action.path } });
-    out.push(captured);
-  }
+  for (const read of opts.reads ?? []) out.push(await sendCall(page, origin, api, { method: 'GET', path: actionUrlPath(read, visits) }, read));
+  for (const action of opts.actions ?? []) out.push(await sendCall(page, origin, api, { method: action.method, path: actionUrlPath(action, visits), body: action.body }, action, action.path));
   return out;
 }
 
 /**
- * Visits the sign-in path, then each route and its second list page, then sends the actions. The
- * screenshot shows the first route before its pager. The answers that come after the visits are
- * not kept, so a write never changes a recorded read.
+ * Visits the sign-in path, then each route and its second list page, then sends the reads and the
+ * actions. The screenshot shows the first route before its pager. The page answers that come after
+ * the visits are not kept, so a write never changes a recorded read.
  */
 async function visitRoutes(page: RecorderPage, origin: string, opts: RecordOptions): Promise<RecordedVisit> {
   const api = new RegExp(opts.entry.apiPattern);
@@ -132,9 +138,9 @@ async function visitRoutes(page: RecorderPage, origin: string, opts: RecordOptio
     await page.nextPage();
   }
   visiting = false;
-  const reads = capturesOf(await Promise.all(pending));
-  const writes = await sendActions(page, origin, api, reads, opts.actions ?? []);
-  return { captures: [...reads, ...writes], screenshot: screenshot ?? new Uint8Array() };
+  const visits = capturesOf(await Promise.all(pending));
+  const sent = await sendCalls(page, origin, api, visits, opts);
+  return { captures: [...visits, ...sent], screenshot: screenshot ?? new Uint8Array() };
 }
 
 /** Every API answer of the visit and the screenshot. The server and the browser always stop. */
