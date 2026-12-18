@@ -36,8 +36,8 @@ sources:
   - modules/referrals/ts/src/console/services/pages.mts
   - modules/referrals/ts/src/testing/index.mts
 synced:
-  commit: 4fac7aa2b
-  hash: sha256:81b3a96bd220a2aaa88dc57b358cdf5ded1499ec84d029c24fa94a7b4b0e3bb2
+  commit: e734cad3e
+  hash: sha256:de3344c217fb62de153cd17af4ca956c786d94af36c7d1a12676a0cea35ee838
 ---
 
 # Referrals
@@ -319,7 +319,8 @@ const claim = useClaimRewards(referrals);
 ## Console Pages {#console-pages}
 
 Pass `referralsConsole` to `consoleRoutes` and add `REFERRALS_PAGES` to the console page list. The
-Referrals page sits in the Growth group of the sidebar and has three tabs:
+Referrals page is the first tab of the Growth entry of the sidebar, and it has three tabs of its
+own:
 
 - Claims lists the claims with a state filter and a search. A writer releases a held claim or
   rejects a claim with a reason.
@@ -369,4 +370,4 @@ it('pays the two levels above the buyer', async () => {
 - [Module referrals](../reference/modules/referrals.md): the config keys, the tables and the routes.
 - [Payments](payments.md): the `payments.settled` and `payments.refunded` events.
 - [Authorization](../security/authorization.md): the leaves `referrals.read` and `referrals.write`.
-- [Console Pages](../basics/console-pages.md): the Growth group of the sidebar.
+- [Console Pages](../basics/console-pages.md#parents-and-tab-entries): the Growth entry of the sidebar.

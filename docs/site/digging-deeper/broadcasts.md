@@ -20,8 +20,8 @@ sources:
   - modules/broadcasts/ts/src/services/campaign-sending.mts
   - modules/broadcasts/ts/src/testing/index.mts
 synced:
-  commit: 19793253c
-  hash: sha256:f1ca7a4b2558cd998ee2a221616c77915c6a3d615cc9cd8c3ad85f015a36b038
+  commit: e734cad3e
+  hash: sha256:e9f34479e99b4404b54ef0b8f42c382a6a0c5daaa5cf5b47c7b69d6711c3ebb6
 ---
 
 # Broadcasts
@@ -398,9 +398,12 @@ The list and `BROADCASTS.list(tenantId, { state, page, pageSize })` take `page` 
 `GET /broadcasts/options` (the criteria with the JSON Schema of each value, the channels and the
 states), `POST /broadcasts/audience/count` (the live count) and `POST /broadcasts/translate`. The
 templates have their own endpoints. `broadcastsPages` of `@launchwrighthq/broadcasts/console/react`
-holds the page `/broadcasts` (the list with pause, resume, cancel and a stats drawer) and the
-composer `/broadcasts/:id` (words per locale, channels, criteria with the live count, A/B words,
-templates and the send time). Mount the endpoints with `consoleRoutes(app, { extensions: [broadcastsConsole] })`. Pass the pages to `ConsoleApp`:
+holds the page `/broadcasts` (the list with a stat strip, state pills, pause, resume, cancel and a
+stats drawer) and the composer `/broadcasts/:id`. The list is a tab of the Notifications entry of
+the sidebar. The composer uses the [form layout](../basics/console-pages.md#the-form-layout): words
+per locale with counters and a live phone preview, the channels as chips, the criteria as fields
+or JSON with the live count, A/B words, templates, the send time in a date field, and the actions
+in a sticky footer. Mount the endpoints with `consoleRoutes(app, { extensions: [broadcastsConsole] })`. Pass the pages to `ConsoleApp`:
 
 ```tsx
 <ConsoleApp pages={[...genericPages(), ...broadcastsPages]} />

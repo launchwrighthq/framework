@@ -108,23 +108,55 @@ set, for the docs tooling.
 `lw example record <name>` records the fixtures of an example:
 
 1. It starts `server.command` of the entry in the project root, with env `PORT` on a free port, and
-   waits until `server.readyPath` answers below 500. The server serves the app and the API on one
-   origin.
+   waits up to 600 seconds until `server.readyPath` answers below 500. The server serves the app
+   and the API on one origin. A slower server fails with `build.example.server`.
 2. It opens headless Chromium of the `@playwright/test` that the project resolves. It opens
    `signIn` first when the entry sets it.
 3. It visits each route of the adapter, then each route of `routes`, and waits until the network
    is idle. When the page shows a next-page control, it clicks it once.
-4. It keeps each answer whose path matches `apiPattern`. An answer of 400 or above fails the
+4. It sends each action of `actions.json` once, from the page, with its cookies and the CSRF
+   header. The answers that come after the visits are not kept, so a write never changes a
+   recorded read. See the action file below.
+5. It keeps each answer whose path matches `apiPattern`. An answer of 400 or above fails the
    command with `build.example.api`, which names the call and the route.
-5. It writes one JSON file per method, path and sorted query into the fixture folder, in the
+6. It writes one JSON file per method, path and sorted query into the fixture folder, in the
    `DemoFixture` shape of `@launchwrighthq/http/demo`, named by its `fixtureFileName`. The name
    masks each date in the query, so a date range of the browser keeps one name. Each ISO
    date-time of all bodies moves by one offset, so the newest date that is not after the record
    time becomes the record time. A future date, such as a session expiry, moves by the same
-   offset. It deletes each other `.json` file of the folder.
-6. It writes a PNG of the first route, before its next-page click, to `screenshot.png` beside the
+   offset. A write with no JSON answer, such as a 204, keeps a `null` body. It deletes each other
+   `.json` file of the folder.
+7. It writes a PNG of the first route, before its next-page click, to `screenshot.png` beside the
    fixture folder. The viewport is 1440 x 900 CSS pixels for frame `desktop` and 390 x 844 for
    `phone`.
+
+The action file is `actions.json` beside the fixture folder, by default
+`examples/<name>/actions.json`. It lists the primary actions of the pages of the example. With no
+file, the recorder sends no action:
+
+```json
+{
+  "actions": [
+    { "page": "/domains", "label": "Add domain", "method": "POST", "path": "/v1/console/domains", "body": { "hostname": "blog.example.com" } },
+    { "page": "/domains", "label": "Verify", "method": "POST", "path": "/v1/console/domains/:id/verify", "row": { "list": "/v1/console/domains", "where": { "state": "pending" } } }
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `page` | The app route of the page that shows the action. An error names it. |
+| `label` | The button text. An error names it. |
+| `method` | `POST`, `PUT`, `PATCH` or `DELETE`. |
+| `path` | The API path. The segment `:id` stands for one row. |
+| `id` | The value of `:id`, for a row that the action names by a fixed key. |
+| `row` | `{ list, where, key }`: the value of `:id` is field `key` (default `id`) of the first recorded row of GET `list` whose fields equal `where`. |
+| `body` | The JSON body. |
+
+The fixture of an action keeps `:id` in its path, so a demo build answers the action on any row of
+the list. A path with `:id` and no `id` or `row`, or a file that does not parse, fails with
+`build.example.actions`. A `row` that matches no recorded row, or a `path` outside `apiPattern`,
+fails with `build.example.action`.
 
 The server and the browser always stop. `--check` records, writes nothing, and exits 1 when a
 wire change shows: a call that comes or goes, or a call whose status or answer shape changes. A

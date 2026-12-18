@@ -521,6 +521,11 @@ parts count them.
   switch `broadcasts`).
 - Partner console, Realtime (`overview.read`): the users online now, per minute, on a map, by
   source and Content now. The operator sees the same panel (`RealtimePanel`) on the Realtime tab.
+- Partner console sidebar: top entries in the groups `overview`, `grow`, `audience`, `money` and
+  `setup` (`PARTNER_GROUPS`), each with an icon of its own: Overview, Realtime, Links (with tabs),
+  Campaigns, Goals, Events, Users, Broadcasts, Payments, Settlements, Integrations (with tabs),
+  Domains, Members and Settings (with tabs). The pages of an entry with tabs show as tabs under
+  the title of the entry.
 - Partner console: Overview (`overview.read`, a board of widgets with a range each, saved as
   the preference `partner.dashboard`, with the Campaigns and Campaign widgets and Payment totals
   with the refunded sum of the `user.refunded` facts), Links with one link page (a bot link adds the Bot card), Campaigns
@@ -538,9 +543,11 @@ parts count them.
   names the package to install. `spendImportAssets()` of `@launchwrighthq/partners/vite` serves
   the OCR worker, cores and language data under `/lw-ocr/` of the console origin in dev and emits
   them into the bundle; `SpendImportOcr` reads them there by default.
-- Operator console: Partners (Growth group) with New partner, Partner requests (the payout
-  queue), the summary widget `PARTNERS_WIDGETS`, and one partner with the active switch, a tab per
-  partner page through the twin routes, Campaigns with one campaign through `?campaign=<id>`
+- Operator console: Partners, Partner requests and Partner bots are tabs of the top entry Growth
+  (`nav.parent: 'growth'`). Partners has New partner, and Partner requests (the payout queue) has
+  a count badge of the pending requests (`navCount`). The pages draw no second title. The module also gives
+  the summary widget `PARTNERS_WIDGETS`, and one partner with the active switch, a tab per partner
+  page through the twin routes, Campaigns with one campaign through `?campaign=<id>`
   (operator leaf `campaigns.read`), Integrations with its four pages and the API switch, Terms
   with the Payouts card, the Fact kinds card, the Spend card (the campaigns switch), the Broadcasts
   card (the switch and the daily cap), the Offers card (the switch and the caps) and the Bots card

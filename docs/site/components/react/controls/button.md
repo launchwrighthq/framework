@@ -15,7 +15,7 @@ A button that starts one action. The variant gives the weight of the action, and
 ```tsx
 import { Button } from '@launchwrighthq/ui/react';
 
-<Button variant="primary" size="md">Save changes</Button>
+<Button icon="none" variant="primary" size="md">Save changes</Button>
 ```
 
 ### Danger
@@ -25,7 +25,7 @@ import { Button } from '@launchwrighthq/ui/react';
 ```tsx
 import { Button } from '@launchwrighthq/ui/react';
 
-<Button variant="danger" size="md">Delete project</Button>
+<Button icon="none" variant="danger" size="md">Delete project</Button>
 ```
 
 ### Loading
@@ -35,7 +35,7 @@ import { Button } from '@launchwrighthq/ui/react';
 ```tsx
 import { Button } from '@launchwrighthq/ui/react';
 
-<Button variant="primary" size="md" loading>Saving</Button>
+<Button icon="none" variant="primary" size="md" loading>Saving</Button>
 ```
 
 ### Disabled
@@ -45,7 +45,7 @@ import { Button } from '@launchwrighthq/ui/react';
 ```tsx
 import { Button } from '@launchwrighthq/ui/react';
 
-<Button variant="primary" size="md" disabled>Save changes</Button>
+<Button icon="none" variant="primary" size="md" disabled>Save changes</Button>
 ```
 
 ### Small
@@ -55,7 +55,17 @@ import { Button } from '@launchwrighthq/ui/react';
 ```tsx
 import { Button } from '@launchwrighthq/ui/react';
 
-<Button variant="secondary" size="sm">Export</Button>
+<Button icon="none" variant="secondary" size="sm">Export</Button>
+```
+
+### With icon
+
+<KitExample kit="react" story="button" preset="with icon" />
+
+```tsx
+import { Button } from '@launchwrighthq/ui/react';
+
+<Button icon="plus" variant="primary" size="md">New item</Button>
 ```
 
 ## Props
@@ -63,6 +73,7 @@ import { Button } from '@launchwrighthq/ui/react';
 | Name | Type | Default | Description |
 |---|---|---|---|
 | `children` | `string` | `"Save changes"` | The button text. |
+| `icon` | `ReactNode` | `"none"` | A leading lucide icon, such as the plus icon of a create action. |
 | `variant` | `ButtonVariant` | `"primary"` | The weight of the action. Danger is for a destructive action. |
 | `size` | `ButtonSize` | `"md"` | The height and the text size. |
 | `loading` | `boolean` | `false` | Marks the button busy (aria-busy) and blocks clicks. |

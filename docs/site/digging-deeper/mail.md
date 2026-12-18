@@ -363,8 +363,9 @@ tenant or without a tenant. `enqueue(..., { userId })` fills the nullable column
 on a mail without a tenant: a row without a tenant whose `user_id` names another user stays,
 because a user of another tenant can hold the same address.
 
-The console page Mail outbox (`/mail`) lists the rows of the tenant of the operator, newest first,
-with a state filter. An operator with `mail.send` gets "Send again" in the row menu of a failed
+The console page Mail outbox (`/mail`) is a tab of the Notifications entry of the sidebar. It lists
+the rows of the tenant of the operator, newest first, with state chips, a state pill per row, and
+the created and sent times. An empty outbox shows an empty state with a Refresh button. An operator with `mail.send` gets "Send again" in the row menu of a failed
 row, which calls `resend`. The page needs `mail.read`. Pass `mailConsole` from `@launchwrighthq/mail/console` to
 `consoleRoutes`, and add `MAIL_PAGES` from `@launchwrighthq/mail/console/react` to the pages of
 `ConsoleApp`. See [Console Pages](../basics/console-pages.md#mounting-the-routes).

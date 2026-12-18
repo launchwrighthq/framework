@@ -128,7 +128,7 @@ sign-in with a visitor cookie moves the rows of the visitor to the user (`adoptV
 | `GET /v1/console/modals?from&to` | `{ rows }`: per modal, `shown` and the counts of `primary`, `secondary`, `close`, `left`, `replaced` and `none`. The ids of `modals.ids` come first, with zero rows too. `from` absent: all time; `to` absent: now. `from` not before `to`: 400 `modals.span.invalid`. |
 | `GET /v1/console/users/:id/modals` | `{ rows }`: the last 20 shows of the user, newest first, with group, outcome and surface. |
 
-`modalsPages` holds the page `/modals` ("All modals", sidebar group `overview`, a range select
+`modalsPages` holds the page `/modals` ("All modals", a tab of the top entry Content, a range select
 with the last 7 days first) and `/users/:id/modals` (the modals of one user on a page of its own).
 Pass the pages to `ConsoleApp`: `pages={[...genericPages(), ...modalsPages]}`.
 

@@ -81,10 +81,17 @@ The client adapters export the same names. `browserTimeZone`, `viewportOfWidth`,
 The kit CSS colours each status tone with its status roles (see Tokens): `error` takes the
 `danger` roles, and so does the `danger` button.
 
+Both kits draw their glyphs with lucide (`lucide-react`, `lucide-solid`), one import per icon, so
+a bundle holds only the icons it uses. `Button` takes `icon`, a leading icon such as `<Plus />` of
+lucide on a create action. A single `Select` hides the arrow of the browser and draws a lucide chevron
+(part `chevron`) in its part `control`. `Alert` draws the icon of its tone (part `icon`). `Breadcrumb` puts a chevron
+(part `separator`) between two items, `Pager` puts chevrons on Previous and Next, a done step of
+`Stepper` shows a check, `CopyButton` shows a copy icon and then a check, and the close buttons
+of `Sheet` and `Toaster` and the `InfoTooltip` button draw lucide icons.
+
 `StatCard` takes `icon`: a glyph in a 40 px tile, tinted with the primary role, on the right of
 the card. The kit CSS spaces the blocks of a container: a `Tabs` panel puts 20 px between its
-children, and a `Card` body puts 16 px. A product block in either needs no margin of its own. A
-single `Select` hides the arrow of the browser and draws a chevron in the text colour. A badge
+children, and a `Card` body puts 16 px. A product block in either needs no margin of its own. A badge
 has 6 px corners, and a disabled control shows at 0.5 opacity.
 
 ### Overlays
@@ -177,13 +184,19 @@ The error names each pair, its mode and its ratio.
 `renderCss(tokens, scale)` declares `--lw-color-<role>` for each role. Light applies on `:root` and
 under `[data-theme="light"]`. Dark applies under `prefers-color-scheme: dark`, unless `<html>` has
 `data-theme="light"`, and always under `[data-theme="dark"]`. It also declares the radii, the
-fonts, the shadows and the focus ring. `tailwindTheme(tokens)` writes an `@theme inline` block, so
+fonts, the shadows and the focus ring. `--lw-shadow-card` is the soft shadow of a card
+(`0 1px 3px` at 10 %), and the focus ring is a 1 px primary line in a 4 px halo of the primary at
+25 %. `tailwindTheme(tokens)` writes an `@theme inline` block, so
 `bg-primary` and `text-on-surface` follow the mode.
 
 ### Themes
 
-A theme is a package. It exports `defineTheme({ name, seed, variant, contrast?, neutral?, scale?,
-fontImports?, components?, mail?, og? })` and `themeProvider(theme)`. Each `fontImports` entry
+A theme is a package. It exports `defineTheme({ name, seed, variant, contrast?, neutral?, roles?, scale?,
+fontImports?, components?, mail?, og? })` and `themeProvider(theme)`. `roles` (`RoleOverrides`,
+`{ light?, dark? }`) sets some colour roles of a mode to exact `#rrggbb` values over the roles of
+the seed, such as a brand `primary`. The contrast check then runs on the result. An unknown role
+or a value that is not `#rrggbb` throws `ui.tokens.invalid`, and a pair that fails after the
+change throws `ui.tokens.contrast`. Each `fontImports` entry
 becomes one `@import` at the top of the theme CSS, so the font of `scale.font` loads. A theme
 package lists each imported font package as a dependency. The `mail` and `og` layouts come from the
 light roles; the `mail` and `renderer` modules read them. `@launchwrighthq/theme-default`

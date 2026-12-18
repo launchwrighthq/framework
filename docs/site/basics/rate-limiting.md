@@ -25,8 +25,8 @@ sources:
   - modules/api/README.md
   - playground/launchwright.config.ts
 synced:
-  commit: 6a19ea6e1
-  hash: sha256:020d646d6c4b998c7073d3344bce90046736803adcef085525ce0cea698adea8
+  commit: e734cad3e
+  hash: sha256:ac03391c308c587a51260e920bebaa77a81fd001fb44831b7e6bd046daec7f6a
 ---
 
 # Rate Limiting
@@ -462,8 +462,9 @@ lw ratelimit status
 lw ratelimit status episodes.upload podcastId=p1
 ```
 
-The console page Rate limits (`/ratelimit`) lists each policy with its algorithm, limit,
-window, keys, store and store error rule. A click on a policy shows its current buckets. The page
+The console page Rate limits (`/ratelimit`) is a tab of the Operations entry of the sidebar. It
+lists each policy with its algorithm, limit, window, keys, store and store error rule. A click on a
+policy opens its current buckets in a sheet, with the time each bucket is full again. The page
 reads `GET /v1/console/ratelimit/policies`. It needs the leaf `ratelimit.read` through a global
 role, because all tenants share the buckets. Pass `ratelimitConsole` from
 `@launchwrighthq/ratelimit/console` to `consoleRoutes`, and add `RATELIMIT_PAGES` from

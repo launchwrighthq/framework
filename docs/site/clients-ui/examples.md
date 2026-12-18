@@ -8,16 +8,22 @@ sources:
   - modules/build/ts/src/services/examples/recorder.mts
   - modules/build/ts/src/services/examples/fixtures.mts
   - modules/build/ts/src/services/examples/build-example.mts
+  - modules/build/ts/src/services/examples/actions.mts
   - modules/http/ts/src/demo/index.mts
+  - modules/http/ts/src/demo/services/mutate.mts
   - modules/console/ts/src/example/index.mts
   - modules/client/ts/src/example/index.mts
   - modules/client/ts/src/demo/index.mts
+  - modules/client/ts/src/demo/services/back-button.mts
+  - modules/client/ts/src/demo/services/pwa-status.mts
   - tools/docs/examples.mts
   - tools/docs/examples-publish.mts
   - playground/examples/server.mts
+  - playground/examples/showcase/index.mts
+  - playground/apps/media/src/screens.mts
 synced:
-  commit: 6a19ea6e1
-  hash: sha256:d42175137d1bf2653b096901d9bb9588c053ce443233b9789116321415b55ad0
+  commit: e734cad3e
+  hash: sha256:1d82abb750e3fc90435689ff8f3b6506c721de46bf4c4efb6bb46057300b87fe
 ---
 
 # Example Apps
@@ -25,14 +31,18 @@ synced:
 - [Introduction](#introduction)
 - [The Example Registry](#the-example-registry)
 - [The Recorder Server](#the-recorder-server)
+  - [The Showcase Seed](#the-showcase-seed)
 - [Recording the Fixtures](#recording-the-fixtures)
+  - [Recording the Writes](#recording-the-writes)
 - [Building an Example](#building-an-example)
   - [Writes in the Browser](#writes-in-the-browser)
   - [The UI Elements Pages](#the-ui-elements-pages)
   - [The Client Platforms](#the-client-platforms)
+- [The Client Template](#the-client-template)
 - [Publishing on GitHub Pages](#publishing-on-github-pages)
   - [Deep Links](#deep-links)
   - [The Workflow](#the-workflow)
+  - [The Examples Sidebar](#the-examples-sidebar)
 - [Testing](#testing)
 - [Reference](#reference)
 
@@ -40,7 +50,7 @@ synced:
 
 An example app is a static build of a project app that runs in the browser on recorded API
 answers, with no server. A visitor clicks through every page with sample data, and a change stays
-until a reload. `lw example record` opens the real app in headless Chromium and saves each API
+until a reload. Each primary action of a page answers with a recorded answer of the real API. `lw example record` opens the real app in headless Chromium and saves each API
 answer as a fixture file. `lw example build` builds the app with a fetch that answers from those
 files. This page publishes the console and the web client of the `podcasts` project. The framework
 publishes the [Admin example and the Client example](../examples/index.md) of its playground the same way.
@@ -121,6 +131,22 @@ entry of `demoViteConfig` from `@launchwrighthq/client/example`, with an empty f
 an `apiPattern` that matches no path. Each page `load` then calls the real API from the browser.
 `playground/examples/server.mts` is the full server of the playground.
 
+### The Showcase Seed {#the-showcase-seed}
+
+The fixtures show what the seed holds, so a seed made for test assertions gives near-empty pages.
+Give the recorder server a seed made for a reader: lists of 12 to 40 rows, 30 days of events,
+every state of every pill, and people with names and emails on `example.com`. Use invented names
+only. Write the seed through the services of each module, so its rows have the shape of real
+rows.
+
+The playground keeps its seed beside the example server, in `playground/examples/showcase/`.
+`seedShowcase(app, clock)` fills every console page and client screen. A seed step moves its clock
+into the past, so a service that stamps its rows from `CLOCK` writes 30 days of history. The
+server then runs on the real time again. A seed under `packages/db/seeds/` gets only the database,
+and these steps need the booted app. `beatOnline` marks the seeded people online again on a timer
+of the server, so the realtime pages and the header counters show values above zero. Only the
+example server and `lw example record` run the seed.
+
 ## Recording the Fixtures {#recording-the-fixtures}
 
 ```bash
@@ -165,6 +191,33 @@ The check exits 1 when a call comes, goes, or changes its status or its shape. I
 per call: `added <call>`, `removed <call>`, or `changed <call>: <was> became <now>`. A committed
 file that is not a fixture fails with `build.example.fixture`.
 
+### Recording the Writes {#recording-the-writes}
+
+A write of a real server adds fields that the form never posts, such as the DNS record of a new
+domain. A page that reads such a field needs the recorded answer. List the primary actions of each
+page in `actions.json` beside the fixture folder, by default `examples/<name>/actions.json`:
+
+```json
+{
+  "actions": [
+    { "page": "/episodes", "label": "New episode", "method": "POST", "path": "/v1/console/episodes", "body": { "title": "Pilot" } },
+    { "page": "/episodes", "label": "Publish", "method": "POST", "path": "/v1/console/episodes/:id/publish", "row": { "list": "/v1/console/episodes", "where": { "state": "draft" } } }
+  ]
+}
+```
+
+After the visits, the recorder sends each action once from the page, with the session cookie and
+the CSRF header. `:id` takes `id` of the action, or field `key` (default `id`) of the first
+recorded row of `row.list` whose fields equal `row.where`. The fixture keeps `:id` in its path, so
+the example answers the action on any row of the list. The answers of the actions do not change
+the recorded reads.
+
+An action with `:id` and no `id` or `row` fails with `build.example.actions`. A `row` that matches
+no recorded row fails with `build.example.action`: seed such a row, or visit the page that lists
+it. An action that answers 400 or above fails the record like a failed read. The playground lists
+the actions of its examples in `playground/examples/admin/actions.json` and
+`playground/examples/client/actions.json`.
+
 ## Building an Example {#building-an-example}
 
 ```bash
@@ -184,13 +237,18 @@ fixture of its method, path and query. When the query differs from the recorded 
 values only, the GET still gets that fixture, because the browser puts the visit time in a date
 range. Else `demoFetch` filters, sorts and pages a list answer of the same path in memory.
 
-A POST, PATCH or DELETE changes the list in memory and answers with the changed row. In the
-`podcasts` admin, a new episode shows in the grid until the visitor reloads the page. A write that
-has a fixture of its own method, path and query replays that answer and changes no list. A TOTP
-enrolment works this way.
+A POST, PUT, PATCH or DELETE gets its recorded write: the fixture of its method, path and query,
+else the write fixture of its method whose path has `:id` where the request names a row. The
+answer is the recorded answer, with the posted fields on its row. The write also changes the list
+in memory: a POST adds a row with a new id, a DELETE on `<list>/<id>` removes the row, and another
+write changes the row. In the `podcasts` admin, a new episode shows in the grid until the visitor
+reloads the page. The full rules are in the
+[HTTP module reference](../reference/modules/http.md).
 
-A GET with no fixture answers 404 and logs `demoFetch:` with the call on the console. A write on
-a path that no recorded list holds answers 200 with `{}` and logs the same line.
+A write with no recorded write answers 501 with the code `http.demo.no_recording`, and the page
+shows the error. `demoFetch` never echoes the posted body as the answer, because the page then
+misses each field that the server adds. A GET with no fixture answers 404. Both log `demoFetch:`
+with the call on the console. To fix a 501, add the action to `actions.json` and record again.
 
 ### The UI Elements Pages {#the-ui-elements-pages}
 
@@ -201,10 +259,42 @@ the stories of the kit, so a new story shows with no page change. They exist in 
 ### The Client Platforms {#the-client-platforms}
 
 A client example reads its host from the query: `?platform=web`, `?platform=telegram` or
-`?platform=pwa`, and `&theme=light` or `&theme=dark`. On `telegram`, the app runs on a fake
-`TelegramWebApp` and draws the Telegram header bar. Its back button shows while a page holds a
-handler of `platform().onBack`. The docs site shows the app in a phone frame with a platform
-switch, and a phone opens the app full screen.
+`?platform=pwa`, and `&theme=light` or `&theme=dark`. The demo draws the chrome of the host above
+the app:
+
+| Platform | Chrome |
+|---|---|
+| `web` | None. The app draws its own top bar. |
+| `telegram` | The app runs on a fake `TelegramWebApp`. A Telegram header bar of 56 px shows the close button, the title of the document and the menu dots, in the Telegram colours of the theme. The back button takes the place of the close button while a page holds a handler of `platform().onBack`. |
+| `pwa` | The status area of a standalone app, 36 px high: a clock and the signal, Wi-Fi and battery glyphs, in the `theme-color` of the app. |
+
+The chrome sets the CSS variable `--lw-host-top` to its height. A sticky top bar of the app sets
+`top: var(--lw-host-top, 0px)`, so it stays below the chrome. The docs site shows the app in a
+phone frame with a platform switch, and a phone opens the app full screen.
+
+## The Client Template {#the-client-template}
+
+The Client example of the framework runs a template app, `playground/apps/media`: a media library
+for a phone, built from the Solid kit. Copy it to start the client of your product. It has a top
+bar with search, a tab bar of five tabs (Home, Browse, Library, Rewards and Profile) and eight
+screens:
+
+| Screen | Content |
+|---|---|
+| Home `/` | A hero carousel and three rails of poster cards. |
+| Browse `/browse` | Filter chips and a two-column poster grid with badges. |
+| Detail `/story` | Hero art, title, tag chips, counters, a synopsis with "Read more", and two actions. |
+| Library `/library` | Saved and History tabs, an empty state with art, and a list of items. |
+| Ranking `/ranking` | Period chips and a numbered list. |
+| Plans `/plans` | A plan picker with a selected row, the savings and a pay action. |
+| Rewards `/rewards` | The balance, reward cards with progress and a claim action. |
+| Profile `/profile` | The avatar, settings rows, the language and Sign out. |
+
+The content is invented, and the poster art is drawn in code as SVG, with no photo and no face. A
+product replaces `src/catalogue.mts` with its own content API. The app config sets `ssr: false`,
+and the app keeps its own entry, `src/main.tsx`. A demo build drops that entry, because the demo
+entry starts the pages. A screen below Home registers a handler of `platform().onBack`, so the
+Telegram header bar shows the back button there.
 
 ## Publishing on GitHub Pages {#publishing-on-github-pages}
 
@@ -243,6 +333,13 @@ the registry, and copies the `examples/<name>/screenshot.png` of each example to
 `docs/site/public/examples/<name>.png` for its card on the index. `pnpm lw-docs gen --check` fails
 when one of these files differs.
 
+### The Examples Sidebar {#the-examples-sidebar}
+
+`pnpm lw-docs gen` also writes `docs/site/examples/sidebar.json`: an Examples group with the index
+and one link per example. The pages under `/examples/` show this sidebar in place of the guide
+sidebar. A link to an example app makes a full page load, so the browser leaves the docs site and
+opens the static build.
+
 ## Testing {#testing}
 
 Three tests of the playground keep the examples working. `tests/integration/example-fixtures.test.mts`
@@ -258,6 +355,9 @@ bundle.
 the path rules of GitHub Pages. Each route must open with no failed request, no page error and no
 `demoFetch:` miss. The test also creates a tenant and reloads, reloads a deep link, opens each
 platform of the client and counts the cases of each UI elements page.
+`tests/e2e/media-template.e2e.mts` opens the eight screens of the Client template on each platform
+at 390 x 844 pixels. It fails on a page error or a horizontal scroll, and it checks the Telegram
+header bar with back below Home and the PWA status area.
 
 ## Reference {#reference}
 

@@ -486,19 +486,24 @@ fixtures, or a module whose `default` is one of the two. A bad fixture throws `h
 |---|---|
 | GET or HEAD with a fixture of the same method, path and sorted query, or of a query that differs in its date values only. | The fixture, with its status and headers. |
 | GET of a list path with another query. A list answer is an array of objects or an object with a `rows` array. | The rows of every recorded page of the path, filtered, sorted and paged in memory, in the shape of the first page. `q` searches the string and number fields, `sort` sorts (`-key` descends), `page`, `pageSize` and `cursor` page, and another key is an equality filter on the rows that have it. `total` and `nextCursor` come back only when the recorded answer has them. |
-| POST, PUT, PATCH or DELETE with a fixture of the same method, path and sorted query. | The fixture, with its status and headers. No list in memory changes. |
-| POST on a list path. | 201 with a new row: the fields of the body, a new `id`, and `createdAt` and `updatedAt` when the rows have them. The row goes first in a list that is newest first by `createdAt`, else last. |
-| PATCH, PUT or POST on `<list>/<id>`. | 200 with the row, the body merged in. A later GET of the list or of `<list>/<id>` shows it. |
-| DELETE on `<list>/<id>`. | 204. A later GET of `<list>/<id>` answers 404. |
-| A write on `<list>/<id>/<action>`. | 200 with the row; only the fields that the row has change. DELETE answers 204. |
+| POST on a list path, with a recorded write. | The status of the recorded write, and its answer with the posted fields that its row has. A new row joins the list: the fields of the recorded row and of the body, a new `id`, and `createdAt` and `updatedAt` when the rows have them. It goes first in a list that is newest first by `createdAt`, else last. |
+| PATCH, PUT or POST on `<list>/<id>` or `<list>/<id>/<action>`, with a recorded write. | The recorded answer with its row replaced by the changed row. The row takes the fields that the recorded write changed, then the posted fields that it has. A later GET of the list or of `<list>/<id>` shows it. |
+| DELETE on `<list>/<id>`, with a recorded write. | The recorded status and body. A later GET of `<list>/<id>` answers 404. |
+| A recorded write on a path that no list holds, or a PUT, PATCH or DELETE on a list path. | The recorded answer with the posted fields that it has. No list changes. |
 | A row id that the list does not hold. | 404 `http.demo.not_found`. |
 | A GET with no fixture and no list. | 404 `http.demo.no_fixture`, and a miss. |
-| Another write. | 200 `{}`, and a miss. |
+| A write with no recorded write. | 501 `http.demo.no_recording`, whose message says that the example cannot save the change, and a miss. |
+
+The recorded write of a request is the fixture of the same method, path and sorted query. Else it
+is a write fixture of the same method whose path holds `:id` where the request names a row, as
+`lw example record` writes the actions of `actions.json`. The `<id>` segment finds a row by `id`,
+else by `slug`. `demoFetch` never echoes a posted body: the server adds fields that a form never
+posts, such as the DNS record of a new domain, and only a recorded answer holds them.
 
 A miss goes to `onMiss` with `{ method, path, query, reason }`, or to `console.warn` without it.
-`baseUrl` comes off the front of each URL before the match. `now` gives the time of a new or
-changed row. The writes change a copy in memory only: a new `demoFetch`, after a reload, starts
-from the fixtures again.
+The reason is `no-fixture` for a read and `unknown-write` for a write. `baseUrl` comes off the
+front of each URL before the match. `now` gives the time of a new or changed row. The writes
+change a copy in memory only: a new `demoFetch`, after a reload, starts from the fixtures again.
 
 ## Config keys
 

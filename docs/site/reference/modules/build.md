@@ -55,6 +55,15 @@ Vite presets per app type, generated SSR entries, lw build, the dev SSR server, 
 | `ssr: false`, on the generated entries | `dist/<app>/client` and `dist/<app>/server/entry-server.mjs`. The server sends each page with its `fallback`, and a group or page with `ssr: true` renders on the server. |
 | `ssr: false`, with own entries | `dist/<app>/client`, a client-only build |
 | `miniApp` | also `dist/<app>/mini/client` and `dist/<app>/mini/server`, with base `miniApp.mount` and `miniAppShell()` of `@launchwrighthq/client` |
+| Field | Meaning |
+|---|---|
+| `page` | The app route of the page that shows the action. An error names it. |
+| `label` | The button text. An error names it. |
+| `method` | `POST`, `PUT`, `PATCH` or `DELETE`. |
+| `path` | The API path. The segment `:id` stands for one row. |
+| `id` | The value of `:id`, for a row that the action names by a fixed key. |
+| `row` | `{ list, where, key }`: the value of `:id` is field `key` (default `id`) of the first recorded row of GET `list` whose fields equal `where`. |
+| `body` | The JSON body. |
 | Member | What it does |
 |---|---|
 | `middleware(req, res, next)` | Serves the modules, the assets and the hot updates. A document goes to `next`. |

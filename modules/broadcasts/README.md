@@ -171,10 +171,14 @@ Each write writes an `audit` row.
 | `POST /broadcasts/translate` | `broadcasts.write` | `{ drafts }`; 501 `broadcasts.translate.unavailable` without a translator |
 | `GET`, `POST /broadcasts/templates`, `PATCH`, `DELETE /broadcasts/templates/:id` | `broadcasts.read`, `broadcasts.templates.write` | the templates |
 
-`broadcastsPages` holds `/broadcasts` (the campaign list with pause, resume and cancel, and the
-stats drawer) and `/broadcasts/:id` (the composer: words per locale with a translation draft,
-channels, criteria with the live count, A/B words, templates, and the send time; `new` makes a
-campaign). Pass the pages to `ConsoleApp`: `pages={[...genericPages(), ...broadcastsPages]}`.
+`broadcastsPages` holds `/broadcasts` (the campaign list with a stat strip of campaign figures,
+state pills, pause, resume and cancel, and the stats drawer) and `/broadcasts/:id` (the composer;
+`new` makes a campaign). The list is a tab of the top entry Notifications of the console. The
+composer uses the form layout of `console`: the words per locale with a translation draft and a
+character counter, a live `PhonePreview` of the message, the channels and the language as chip
+pickers, the send time in a `DateField`, the criteria as fields or in a `JsonEditor` with the live
+count, the A/B words, the templates, and the actions in a sticky footer. Pass the pages to
+`ConsoleApp`: `pages={[...genericPages(), ...broadcastsPages]}`.
 
 ## Accounts
 

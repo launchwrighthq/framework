@@ -30,8 +30,8 @@ sources:
   - modules/ui/ts/src/solid/services/qr.tsx
   - modules/ui/ts/src/stories/index.mts
 synced:
-  commit: 6a19ea6e1
-  hash: sha256:9607e4e9a12c923ae29ab353218a6fce6b82c53f80a423d04def30b47474f4fa
+  commit: e734cad3e
+  hash: sha256:91e4e9eb90be13ecb60b5f0b13a459388790940d0a0287ffbe4ca9ad2e5a52ef
 ---
 
 # UI Kit
@@ -42,6 +42,7 @@ synced:
   - [Loading the Styles](#loading-the-styles)
 - [Controls](#controls)
   - [Buttons and Inputs](#buttons-and-inputs)
+  - [Icons](#icons)
   - [Choice Controls](#choice-controls)
 - [Dialogs and Overlays](#dialogs-and-overlays)
   - [Confirming an Action](#confirming-an-action)
@@ -119,10 +120,11 @@ import '@launchwrighthq/theme-default/tailwind.css';
 
 ### Buttons and Inputs {#buttons-and-inputs}
 
-`Button` takes `variant` (`primary`, `secondary`, `ghost` or `danger`), `size` (`sm`, `md` or `lg`)
-and `loading`. A `primary` button fills with the primary role. A `secondary` button is a surface
+`Button` takes `variant` (`primary`, `secondary`, `ghost` or `danger`), `size` (`sm`, `md` or `lg`),
+`loading` and `icon`, a leading icon such as the plus of a create action. A `primary` button fills with the primary role. A `secondary` button is a surface
 with a grey outline, and a `ghost` button has no fill until hover. Buttons and fields use the `sm`
-radius. A loading button is `aria-busy` and blocks clicks. `Input`, `Textarea` and `Select`
+radius, 12 pixels in the default theme, and a card uses `md`, 20 pixels, with the soft card
+shadow. A loading button is `aria-busy` and blocks clicks. `Input`, `Textarea` and `Select`
 take a `label`, and `Input` and `Textarea` also take a `hint` and an `error`. An `error` sets
 `aria-invalid` and is announced. `Checkbox` and `Toggle` are the other basic controls. `Field`
 puts a label, a hint and an error around any control that is not an `Input`:
@@ -156,6 +158,43 @@ export function RenameEpisode(props: { error?: string; save: () => void }) {
 ```
 
 :::
+
+### Icons {#icons}
+
+Both kits draw their glyphs with lucide: `lucide-solid` in the Solid kit and `lucide-react` in the
+React kit. Each file imports one icon, so a bundle holds only the icons it uses. Import the icons
+of your app the same way, one path per icon, and list the lucide package in the dependencies of
+the app:
+
+::: code-group
+
+```tsx [Solid]
+import Plus from 'lucide-solid/icons/plus';
+import { Button } from '@launchwrighthq/ui/solid';
+
+<Button variant="primary" icon={<Plus size={16} aria-hidden="true" />}>New episode</Button>;
+```
+
+```tsx [React]
+import Plus from 'lucide-react/icons/plus';
+import { Button } from '@launchwrighthq/ui/react';
+
+<Button variant="primary" icon={<Plus size={16} aria-hidden="true" />}>New episode</Button>;
+```
+
+:::
+
+The kit parts that draw a lucide icon:
+
+| Component | Icon |
+|---|---|
+| `Select` | A chevron in the part `chevron`, inside the part `control`, for a single select. |
+| `Alert` | The icon of its tone in the part `icon`: info, a check, a triangle or a circle. |
+| `Breadcrumb` | A chevron in the part `separator` between two items. |
+| `Pager` | A chevron on Previous and on Next. |
+| `Stepper` | A check on each done step. |
+| `CopyButton` | A copy icon, then a check after the copy. |
+| `Sheet`, `Toaster`, `InfoTooltip` | The close mark and the info mark. |
 
 ### Choice Controls {#choice-controls}
 

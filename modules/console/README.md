@@ -94,8 +94,8 @@ items take a second row under the bar (`.lw-console-header-items`).
 />
 ```
 
-The header has a sign-out button after the theme switch (icon `log-out`, label
-`console.shell.signOut`). It posts `/auth/sign-out` with the CSRF header through `signOut()` of
+The footer of the sidebar has a sign-out button (icon `log-out`, label
+`console.shell.signOut`); the header has none. It posts `/auth/sign-out` with the CSRF header through `signOut()` of
 the sign-in client. A 401 answer counts as signed out. Then the shell opens the sign-in route.
 With `signIn={false}`, the shell shows the signed-out screen and calls `onUnauthorized`. A
 failure keeps the page and shows the error toast `console.shell.signOutFailed`.
@@ -134,6 +134,65 @@ export default function Articles() {
   that one list. A later page with the same path replaces an earlier one, so a project page
   replaces a generic page.
 - `me` is read again every 30 s (`meIntervalMs`), so a revoked leaf removes its page.
+
+### Navigation
+
+The sidebar shows top entries in four groups (`TOP_GROUPS`): `overview`, `engage`, `platform` and
+`setup`. The first group has no heading. A click on a group heading closes or opens the group, and
+a closed group keeps its lit entry on show. The sidebar keeps the ids of the closed groups in the
+preference `sidebar.closed` (`SIDEBAR_CLOSED_KEY`).
+
+A page joins a top entry with `nav.parent`, an id of `CONSOLE_TOP_ENTRIES`:
+
+| Top entry (id) | Group | Pages, in tab order |
+|---|---|---|
+| Dashboard (`dashboard`) | `overview` | `/` |
+| Realtime (`realtime`) | `overview` | `/online` |
+| Users (`users`) | `overview` | `/users`, `/audience` |
+| Payments (`payments`) | `overview` | `/payments`, `/orders`, `/entitlements` |
+| Notifications (`notifications`) | `engage` | `/notifications`, `/broadcasts`, `/mail` |
+| Content (`content`) | `engage` | `/notes`, `/modals`, `/abtests` |
+| Growth (`growth`) | `engage` | `/referrals`, `/partners`, `/partner-requests`, `/partner-bots` |
+| Integrations (`integrations`) | `platform` | `/api-keys`, `/webhooks`, `/bots` |
+| Operations (`operations`) | `platform` | `/queue`, `/approvals`, `/audit`, `/ratelimit` |
+| LLM (`llm`) | `platform` | `/llm/calls`, `/llm/prices`, `/llm/prompts` |
+| Admins (`admins`) | `setup` | `/admins`, `/roles` |
+| Tenants (`tenants`) | `setup` | `/tenants` |
+| Settings (`settings`) | `setup` | `/settings`, `/sessions`, `/domains` |
+| UI elements (`ui-elements`) | `setup` | one page per story group, in a demo build |
+
+The top entry gives the label, the icon, the group and the place of its pages, and it links to its
+first page. With two pages or more, it shows a chevron, and its pages show as tabs under the page
+title. Each tab is a link with the `nav.label` of its page, so each page keeps its own path. A page
+with another `parent` label makes a product top entry: its group and its icon come from its first
+page. A page with no `parent` is a top entry of its own in its `nav.group`.
+
+```tsx
+export const meta = consolePage({
+  path: '/approvals',
+  permission: 'approvals.read',
+  nav: { group: 'platform', parent: 'operations', label: 'console.nav.approvals', icon: 'circle-check', order: 20 },
+  navCount: async (client, signal) => (await client.get<{ pending: number }>('/approvals/count', undefined, signal)).pending,
+});
+```
+
+`navCount(client, signal)` reads the count of the badge of the entry, and null shows no badge. A
+top entry shows the sum of its pages, read again every `NAV_COUNT_MS` (60 000). A count above 99
+shows `99+`. A count of 0 shows no badge.
+
+`nav.icon` is a `ConsoleIconName`: a lucide name of `ICON_NAMES`, such as `layout-dashboard`, or
+an old name of `ICON_ALIASES` (`alert`, `card`, `chevron`, `columns`, `dashboard`, `flask`,
+`refresh`). The console imports each lucide icon on its own, so a bundle holds the set only. A
+name outside the set fails the type check, and `consolePage` and `Icon` throw
+`console.icon.unknown`, whose message names `ICON_NAMES`. A guard of the module fails when two top
+entries of one console kind draw one icon. A `navCount` that is no function throws
+`console.page.nav_count`.
+
+The footer of the sidebar shows the operator: the initials, the name (else the email, else the
+user id), the role and the sign-out button. The header shows the breadcrumb (group, top entry,
+page), the header items, the counters of the page (`HeaderSlot` with `HeaderCounter`), the time
+of the last good answer (`LastUpdate`, "Last update: 21:19:00"), the tenant switcher, the refresh
+button, the environment pill and the theme switch.
 
 ### Page discovery
 
@@ -341,9 +400,18 @@ The settings endpoints refuse a bad scope or key with these codes:
 
 | Part | Does |
 |---|---|
-| `DataGrid` | Server pages (`offset` with a total, or `cursor`), sort and filters in the URL (`page`, `size`, `sort=-key`, `cursor`, one key per filter; `prefix` for two grids). The column order, the hidden columns and the column widths are saved per operator as preference `grid.<id>` (`{ order, hidden, widths? }`). A column takes `width` and `minWidth`; the operator drags the edge of a header, or types a width in the columns menu (48 to 1200 px), and "Reset the column widths" drops them. A column takes `kind` and `cell` options (see Cell kinds). The grid has four states in `data-state`: `loading` (a skeleton until the first answer), `error` (an alert with "Try again"), `empty` (an empty state, with "Clear filters" when a filter is set) and `ready`. `bulkActions` (`{ id, label, permission?, danger?, confirm?(rows), run(rows) }`) adds a check box per row and one in the header for the rows of the page. The selection holds rows across pages, and a change of the filters, the sort or the page size clears it. The bulk bar shows the count, one button per action whose leaf the operator holds, and "Clear the selection". An action runs once with every selected row, after its confirm dialog when it has one. On success the grid clears the selection and reads again; on a failure the bar shows the error and keeps the selection. An operator who may run no action gets no check boxes. The toolbar holds one compact control per filter: the label stays for assistive technology and is hidden on screen, and a text filter shows it as the placeholder. "Columns" opens the column menu as a popover under the button. The pager shows the row range (`1 to 25 of 240`), the page window of `pageWindow` and chevron buttons; with one page it shows the range only. A row action is a secondary small button, or a danger small button when it destroys. The grid stays the console's own table. |
+| `DataGrid` | Server pages (`offset` with a total, or `cursor`), sort and filters in the URL (`page`, `size`, `sort=-key`, `cursor`, one key per filter; `prefix` for two grids). The column order, the hidden columns and the column widths are saved per operator as preference `grid.<id>` (`{ order, hidden, widths? }`). A column takes `width` and `minWidth`; the operator drags the edge of a header, or types a width in the columns menu (48 to 1200 px), and "Reset the column widths" drops them. A column takes `kind` and `cell` options (see Cell kinds). The grid has four states in `data-state`: `loading` (a skeleton until the first answer), `error` (an alert with "Try again"), `empty` (an empty state, with "Clear filters" when a filter is set) and `ready`. `bulkActions` (`{ id, label, permission?, danger?, confirm?(rows), run(rows) }`) adds a check box per row and one in the header for the rows of the page. The selection holds rows across pages, and a change of the filters, the sort or the page size clears it. The bulk bar shows the count, one button per action whose leaf the operator holds, and "Clear the selection". An action runs once with every selected row, after its confirm dialog when it has one. On success the grid clears the selection and reads again; on a failure the bar shows the error and keeps the selection. An operator who may run no action gets no check boxes. A sortable header shows a sort icon: an up and down arrow, or one arrow for the sort that is on. A filter has `type` `text`, `select` or `chips` (`FilterChips`, for two to four choices). The toolbar holds one compact control per filter: the label stays for assistive technology and is hidden on screen, and a text filter shows it as the placeholder. "Columns" opens the column menu as a popover under the button. The pager shows the row range (`1 to 25 of 240`), the page window of `pageWindow` and chevron buttons; with one page it shows the range only. A row action is a secondary small button, or a danger small button when it destroys. The grid stays the console's own table. |
 | `EndpointGrid` | A DataGrid over one console endpoint. The grid state becomes the query. |
 | `useZodForm`, `Form` | A zod schema checks the form; `serverErrors` shows the field errors of a refused write. A dirty `Form` turns on the leave guard. `Form` takes `className` (added to `lw-console-form`), `actionsClassName` (added to `lw-console-actions`), `actions` (content of the actions row before the submit button, such as a Cancel button) and `submitWhenClean` (default true; false keeps the submit button off while `form.dirty` is false). |
+| `PageHeader`, `PrimaryAction`, `ActionButton` | The title row of a page. `PageHeader({ title?, description?, actions?, primary? })` draws its buttons in the title row of the shell, and its `title` and `description` replace those of the meta, so a page never draws its title a second time. Outside the shell it draws the whole head. `PrimaryAction({ label, icon?, onClick?, to? })` is a primary button with a leading icon, `plus` by default. `ActionButton` is a kit `Button` with a leading console icon. |
+| `HeaderSlot`, `HeaderCounter`, `LastUpdate` | `HeaderSlot` draws its children in the header bar. `HeaderCounter({ icon, value, label })` is a live figure there, with `label` as its tooltip. `LastUpdate` shows the time of the last good answer of any poll (`useLastAnswer`). |
+| `FilterChips` | Segmented chips of one filter, two to four choices, each with an optional `count`. A grid filter of type `chips` draws them in the toolbar, before the other filters. More choices: a `select` filter. |
+| `TimeCell`, `PersonCell`, `StatePill` | Grid cells. `TimeCell({ at })` shows "5 minutes ago" with the exact time in a tooltip. `PersonCell({ name, handle?, avatar? })` shows the initials or the image, the name and the handle under it. `StatePill({ tone })` is a coloured pill; `tone` is a status tone or `primary`. |
+| `FormDialog`, `FormSheet` | A create form in a modal dialog (up to 4 fields) or in a sheet on the right edge (more). Each takes `open`, `onClose`, `title`, `description?`, `form` of `useZodForm`, `onSubmit`, `submitLabel?` and `busy?`, and has a Cancel button. The leave guard stays off. |
+| `FormLayout`, `FormSection`, `FormField`, `ChipPicker`, `ChipMultiPicker`, `StickyFooter` | The layout of a long form. `FormLayout({ aside?, footer? })` holds the sections, a preview column that stays in view, and the actions in a footer that sticks to the bottom of the window. `FormSection({ title, info?, actions?, columns })` is a card with 1 or 2 columns of fields. `FormField({ label, info?, hint?, error?, count?, wide? })` gives its render function the `id` and ARIA props of the control, and shows a character counter `count` of `max`. The chip pickers take one choice or many of a few. |
+| `DateField` | A date, or with `mode="datetime"` a date and a time, picked in a popover month calendar, in place of a native date input. The value is `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm` in UTC, and `''` is no date. The minutes go in steps of 5. `monthGrid` and `splitDateValue` are its date rules. |
+| `JsonEditor`, `TypedFields`, `checkJson` | `JsonEditor({ label, value, onChange, schema? })` is a monospace JSON box that shows the parse or `schema` error under it and has a Format button. `TypedFields({ fields, value, onChange, errors? })` gives one input per field of a known shape: `text`, `number`, `boolean`, `choice` or `date`. Use it in place of a raw JSON box when the shape is known. |
+| `PhonePreview` | A phone frame with one message as a chat bubble: `sender`, `image`, `title`, `body` and `buttons`. A form beside it updates it on each key press. |
 | `useUnsavedChanges(dirty)` | The leave guard: a confirm dialog before the page changes. |
 | `useConfirm()` | `await confirm({ title, body, danger })`. With `phrase`, the confirm button stays off until the operator types that exact text; `phraseLabel` names the field (default `Type <phrase> to confirm`). |
 | `usePoll(load, intervalMs, { key, cacheKey })` | Reads, keeps the last good answer through a failed read, `amend` for a write's answer. `refreshAll()` re-runs every mounted poll. A beat of the interval is skipped while the read before it is out. An answer shows only when it is newer than the one on screen: a read that started before an `amend`, a `refresh` or a new `key` is dropped. `cacheKey` names the read in the poll cache of the tab: a new mount shows the last answer at once, and two polls of one key at one time share one request. `clearPollCache()` empties the cache. |
@@ -358,9 +426,9 @@ The settings endpoints refuse a bad scope or key with these codes:
 | `CounterGroup` | A row of counters (`{ key, label, value, prior?, inverse?, points?, format?, hint?, loading? }`) over one `range`. Each counter with a `prior` shows its change, in a sentence that names the prior period of the range (`console.counters.vsPrior.<range>`). `compare={false}` or the range `all` hides the changes. With `onRangeChange` (and `onCompareChange`), a `RangeSelect` drives the range (and the compare). `loading` keeps the labels over skeletons; `error` with `loading` shows the sentence and a retry button. |
 | `defineWidget`, `WidgetBoard` | Widgets with a leaf and a module; the board saves the order and the hidden set. |
 | `defineUserTab`, `visibleUserTabs`, `GENERIC_USER_TABS` | The tabs of the user page, with a leaf and a module. `ConsoleApp` prop `userTabs` adds tabs after `GENERIC_USER_TABS`. |
-| `EnvironmentBadge`, `ReleaseToast`, `useTenantSwitch` | Header parts. The environment badge shows the environment, then the version and the release id of the server stamp (`me.version`, `me.release`). The release banner compares the release that `consolePreset` of `build` stamps into the bundle (`import.meta.env.LW_RELEASE`) with the server release: the last `x-lw-release` answer header, else `me.release`. It shows while the two differ, a rollback too, so a stale bundle that loads after a deploy shows it at once. A `dev` bundle (a dev server or no stamp) shows nothing (`isBundleStale`). The tenant switcher shows when the app gives `tenants` (`{ list, switchTo }`) with two or more tenants. |
+| `EnvironmentBadge`, `ReleaseToast`, `useTenantSwitch` | Header parts. The environment badge is a coloured pill with the environment. The version and the release id of the server stamp (`me.version`, `me.release`) are its title and hidden text. The release banner compares the release that `consolePreset` of `build` stamps into the bundle (`import.meta.env.LW_RELEASE`) with the server release: the last `x-lw-release` answer header, else `me.release`. It shows while the two differ, a rollback too, so a stale bundle that loads after a deploy shows it at once. A `dev` bundle (a dev server or no stamp) shows nothing (`isBundleStale`). The tenant switcher shows when the app gives `tenants` (`{ list, switchTo }`) with two or more tenants. |
 | `ImpersonationBanner` | Shows over every page while `me.actor.impersonatorId` is set. With the `auth` module its button posts `/impersonate/stop`, then reads `me` again. |
-| Shell layout | The sidebar is dark in both modes and shows the brand with a round mark. The header shows the breadcrumb (sidebar group, then page title), the tenant switcher, the environment badge, the refresh button and the theme switch. The page body opens with the page title as `h1`. Under 1024 px the sidebar is a drawer: the menu button of the header opens it, and a link, the scrim or Escape closes it. A table scrolls inside its card, so the page never scrolls sideways. `CONSOLE_CSS` also sets the margin, the ground and the font of `body`, so the console owns the page. A form (`Form`, `.lw-console-form`) lays its fields out in a grid of 240 px columns, and in a card it takes the card width. |
+| Shell layout | The sidebar is dark in both modes and shows the brand with a round mark. The header shows the breadcrumb (sidebar group, top entry, page title), the header items, the page counters, the last update time, the tenant switcher, the refresh button, the environment pill and the theme switch. The page body opens with the page title as `h1`, then the tabs of its top entry. The console sizes follow the default theme: 12 px radius for controls and sidebar entries, 20 px radius and a soft shadow for cards, 48 px grid rows and grid headers of 12 px at weight 600. Under 1024 px the sidebar is a drawer: the menu button of the header opens it, and a link, the scrim or Escape closes it. A table scrolls inside its card, so the page never scrolls sideways. `CONSOLE_CSS` also sets the margin, the ground and the font of `body`, so the console owns the page. A form (`Form`, `.lw-console-form`) lays its fields out in a grid of 240 px columns, and in a card it takes the card width. |
 | `ThemeSwitch` | System, light or dark. It sets `data-theme` on `<html>` (none for system) and keeps the choice in the browser's `localStorage` key `lw-console-theme`. |
 | Page error boundary | A page that throws shows the crash screen in the page frame, with "Try again" and a link to the start page. The sidebar and the header stay. A new path resets the boundary. |
 | `createStaleBundleReload`, `isStaleChunk` | A page whose lazy chunk is gone after a deploy reloads the tab once. Vite's `vite:preloadError` event does the same. The reload loads `<path>?b=<ms>` with `location.replace`, and `arm()` removes `b` from the address bar. A `sessionStorage` flag allows one reload per tab until a document lives 15 s, so a broken deploy cannot loop. It runs on `createStaleReload` of `ui`. The test hook `navigate(url)` replaces the load. |
@@ -660,15 +728,18 @@ code. `consoleDemo` replaces that file with an import of the demo chunk and defi
 banner shows. In a demo build, `ConsoleApp` renders the project props with these changes:
 
 - The client is `createConsoleClient({ fetch: demoFetch(fixtures) })` of `@launchwrighthq/http/demo`.
-  A write changes the lists in memory, and a reload restores the fixtures.
+  A write gets its recorded answer and changes the lists in memory, and a reload restores the
+  fixtures. A write with no recording answers 501 `http.demo.no_recording`, and the page shows
+  the error of a failed write.
 - The history is `createBrowserHistory(window, { base })`. Copy `index.html` to `404.html` on a
   static host, so a deep link opens the app.
 - No sign-in or enter route and no stale bundle reload. The recorded `me` signs in the operator.
   Sign-out opens the first page.
 - A banner over the shell: "Example with sample data. Changes stay until you reload.", with a link
   to the docs (`DEMO_DOCS_URL`). The labels are `console.demo.banner` and `console.demo.docs`.
-- The sidebar group `ui-elements` (label `console.nav.group.ui-elements`): one page per story
-  group of `@launchwrighthq/ui/react/stories`, at `/ui-elements/<group>`. Each page shows a card
+- The top entry `ui-elements` (label `console.nav.uiElements`): one page per story group of
+  `@launchwrighthq/ui/react/stories`, at `/ui-elements/<group>`, each a tab with an icon of its
+  own. Each page shows a card
   per story with the component at its defaults and at each preset. An action gets an empty
   function, and an overlay story (a boolean `open` control) renders closed, so its trigger opens
   it. A story that throws shows `console.elements.failed` in its cell, and the other cells stay.

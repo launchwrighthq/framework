@@ -148,8 +148,8 @@ built-in rate.
 `referralsConsole` adds these endpoints under `/v1/console/referrals`: `GET /claims`,
 `POST /claims/:id/release`, `POST /claims/:id/reject`, `GET /rates`, `GET /rates/history`,
 `PUT /rates` and `GET /network/:userId`. A read needs `referrals.read`, a write
-`referrals.write`, and each write adds an audit row. `REFERRALS_PAGES` is the Referrals page in
-the Growth group, with the tabs Claims, Rates and Network.
+`referrals.write`, and each write adds an audit row. `REFERRALS_PAGES` is the Referrals page, the
+first tab of the top entry Growth, with the tabs Claims, Rates and Network.
 
 ## Config keys
 

@@ -18,6 +18,15 @@ sources:
   - modules/console/ts/src/react/services/sidebar.tsx
   - modules/console/ts/src/react/services/nav-scroll.mts
   - modules/console/ts/src/react/services/nav-active.mts
+  - modules/console/ts/src/react/services/top-entries.mts
+  - modules/console/ts/src/react/services/icons.tsx
+  - modules/console/ts/src/react/services/page-header.tsx
+  - modules/console/ts/src/react/services/filter-chips.tsx
+  - modules/console/ts/src/react/services/form-layout.tsx
+  - modules/console/ts/src/react/services/form-dialog.tsx
+  - modules/console/ts/src/react/services/date-field.tsx
+  - modules/console/ts/src/react/services/json-editor.tsx
+  - modules/console/ts/src/react/services/phone-preview.tsx
   - modules/console/ts/src/react/services/widgets.tsx
   - modules/console/ts/src/react/services/widget-frame.tsx
   - modules/console/ts/src/react/services/bar-list.tsx
@@ -45,8 +54,8 @@ sources:
   - playground/apps/console/src/main.tsx
   - playground/apps/console/src/pages/notes.page.tsx
 synced:
-  commit: 6a19ea6e1
-  hash: sha256:f252f41c69f66ae439bb95ef03f94668413b69fdef7fda7bc6f4ed9c8ed6331e
+  commit: e734cad3e
+  hash: sha256:72cee20cdba399c698c6163a1880ed6993bc30c71b53384f9b689bd0c662743b
 ---
 
 # Console Pages
@@ -57,18 +66,30 @@ synced:
   - [The Page Meta](#the-page-meta)
   - [The Title Row](#the-title-row)
   - [Navigation](#navigation)
+  - [Icons](#icons)
   - [Section Tabs](#section-tabs)
   - [Bulk Actions](#bulk-actions)
   - [Pages for One Console](#pages-for-one-console)
 - [The Data Grid](#the-data-grid)
   - [Column Widths and Cells](#column-widths-and-cells)
+  - [Person, Time and State Cells](#person-time-state-cells)
   - [Row Actions](#row-actions)
   - [Search and Page Size](#search-and-page-size)
+  - [Filter Chips](#filter-chips)
   - [Rows Without an Endpoint](#rows-without-an-endpoint)
   - [Loading](#grid-loading)
+- [Page Anatomy](#page-anatomy)
+  - [The Stat Strip](#the-stat-strip)
+- [Forms](#forms)
+  - [Create Dialogs](#create-dialogs)
+  - [The Form Layout](#the-form-layout)
+  - [Dates](#dates)
+  - [JSON Values](#json-values)
+  - [The Phone Preview](#the-phone-preview)
 - [Dashboard Widgets](#dashboard-widgets)
 - [The Sidebar](#the-sidebar)
   - [Parents and Tab Entries](#parents-and-tab-entries)
+  - [Groups and Count Badges](#groups-and-count-badges)
   - [Rail Mode](#rail-mode)
   - [The Footer](#the-sidebar-footer)
   - [The Active Item](#the-active-item)
@@ -136,7 +157,7 @@ import { consolePage, EndpointGrid } from '@launchwrighthq/console/react';
 export const meta = consolePage({
   path: '/episodes',
   permission: 'episodes.read',
-  nav: { group: 'content', label: 'Episodes', icon: 'file', order: 10 },
+  nav: { group: 'engage', label: 'Episodes', icon: 'square-play', order: 40 },
 });
 
 interface Row {
@@ -191,44 +212,51 @@ const publish = useWrite((row: Row) => publishEpisode(row.id), { key: (row) => r
 |---|---|
 | `path` | The route of the page, such as `/episodes` or `/episodes/:id`. |
 | `permission` | The leaf that opens the page, or `null` for any operator with `console.enter`. |
-| `nav` | The sidebar entry. Without it, the page has a route and no sidebar entry, as a detail page has. |
-| `title` | The last item of the header breadcrumb and the `h1` that opens the page. The default is the label of `nav`. A page does not render its own `h1`. |
+| `nav` | The sidebar entry. Without it, the page has a route and no sidebar entry, as a detail page has. `nav.parent` puts the page under a top entry, as a tab. |
+| `title` | The last item of the header breadcrumb and the `h1` that opens the page. The default is the label of `nav`, and on a page with tabs the label of its top entry. A page does not render its own `h1`. |
 | `description` | One muted line under the title. A text or a translation key. |
 | `navTabs` | More sidebar entries of the page, each with a `tab`. See [Parents and Tab Entries](#parents-and-tab-entries). |
+| `navCount` | `(client, signal) => Promise<number \| null>`: the count of the badge on the sidebar entry. See [Groups and Count Badges](#groups-and-count-badges). |
 | `scope` | `both` (default), `platform` or `tenant`. See [The Tenant Console](#the-tenant-console). |
 
 ### The Title Row {#the-title-row}
 
 The shell draws the title row of each page with the kit `SectionHead` at level 1: the title, the
-`description` under it, and the buttons of the page on the title line. Put the buttons in
-`PageActions`. They render in the page, so they keep its state and handlers, and a portal draws
-them in the title row:
+`description` under it, and the buttons of the page on the title line. Give the buttons with
+`PageHeader`. They render in the page, so they keep its state and handlers, and a portal draws
+them in the title row. `primary` is the main action of the page: a primary button with a leading
+icon, the plus by default:
 
 ```tsx
-import { consolePage, PageActions } from '@launchwrighthq/console/react';
-import { Button } from '@launchwrighthq/ui/react';
+import { consolePage, PageHeader } from '@launchwrighthq/console/react';
 
 export const meta = consolePage({
   path: '/episodes',
   permission: 'episodes.read',
   description: 'Every episode of every show, newest first.',
-  nav: { group: 'content', label: 'Episodes', icon: 'file', order: 10 },
+  nav: { group: 'engage', label: 'Episodes', icon: 'square-play', order: 40 },
 });
 
 export default function Episodes() {
   return (
     <>
-      <PageActions>
-        <Button onClick={() => void openNewEpisode()}>New episode</Button>
-      </PageActions>
+      <PageHeader primary={{ label: 'New episode', onClick: () => openNewEpisode() }} />
       <EpisodesGrid />
     </>
   );
 }
 ```
 
+`PageHeader` takes `title`, `description`, `actions` (the other buttons, before the primary one)
+and `primary` (`{ label, icon?, onClick?, to?, disabled? }`). With `to` and no `onClick`, the
+primary button opens that console path. A `title` or a `description` replaces the one of the meta,
+for example with the name of the record on a detail page. So a page never draws its title a second
+time. `ActionButton` is a kit `Button` with a leading console `icon`, and `PageActions` draws any
+children in the title row.
+
 The buttons are centred on the title line. Below 480 pixels of width they move under the title.
-Outside the shell, `PageActions` draws its children in place. A `Card` with a `title` draws its head
+Outside the shell, `PageActions` draws its children in place, and `PageHeader` draws the whole
+head. A `Card` with a `title` draws its head
 with `SectionHead` at level 2, so a card head and the page head share one layout. `SectionHead`
 takes `title`, `level`, `description`, `hint`, `status` and `actions`.
 
@@ -236,11 +264,22 @@ takes `title`, `level`, `description`, `hint`, `status` and `actions`.
 
 `nav` has `group`, `label`, `icon` and `order`, and the optional `parent` and `tab` of
 [Parents and Tab Entries](#parents-and-tab-entries). Pages with one `group` share a sidebar section.
-The shell sorts known groups in this order: `overview`, `people`, `access`, `operations`,
-`content`, `integrations`, `commerce`, `growth` and `settings`. A group outside the list comes
-after them, by name. `order` sorts the entries in a group, smaller first, and defaults to 100.
+The sidebar holds at most 14 top entries of the framework, in four groups (`TOP_GROUPS`):
+`overview`, `engage`, `platform` and `setup`. The first group shows no heading. A group of an
+older page, such as `content` or `settings`, comes after them, and a group outside every list
+comes last, by name. `order` sorts the entries in a group, smaller first, and defaults to 100.
 `label` is a text or a translation key. A detail page, such as `/episodes/:id`, has no `nav`. Link
 to it from the grid with `onRowClick` or with a `link` column.
+
+### Icons {#icons}
+
+`nav.icon` is a lucide icon name, such as `layout-dashboard`, `users` or `square-play`. The type
+`ConsoleIconName` holds the names of `ICON_NAMES`, and the console imports each icon on its own, so
+the bundle holds this set only. The old names of `ICON_ALIASES` still work: `alert`, `card`,
+`chevron`, `columns`, `dashboard`, `flask` and `refresh` draw the lucide icon they map to. A name
+outside the set fails the type check. `consolePage` and `Icon` throw `console.icon.unknown` for
+it, and the message names `ICON_NAMES`. Give each top entry an icon of its own: a guard of the
+framework fails when two top entries of one console draw one icon.
 
 ### Section Tabs {#section-tabs}
 
@@ -320,6 +359,27 @@ such as a name over an email, and each line cuts on its own:
 { key: 'author', label: 'Author', render: (row) => <CellLines lines={[row.authorName, row.authorEmail]} /> }
 ```
 
+### Person, Time and State Cells {#person-time-state-cells}
+
+Three cells give a grid the look of the framework pages. `PersonCell` shows the initials (or the
+`avatar` image), the name, and the handle or the email under it. `TimeCell` shows a relative time,
+such as "5 minutes ago", with the exact time in a tooltip. `StatePill` shows a state as a coloured
+pill. Its `tone` is a status tone (`neutral`, `info`, `success`, `warning` or `error`) or `primary`
+for the state that matters most. The word carries the meaning, so the colour is never the only
+sign:
+
+```tsx
+import { PersonCell, StatePill, TimeCell } from '@launchwrighthq/console/react';
+
+columns={[
+  { key: 'host', label: 'Host', grow: true, render: (row) => <PersonCell name={row.hostName} handle={row.hostEmail} /> },
+  { key: 'state', label: 'State', render: (row) => <StatePill tone={row.state === 'live' ? 'success' : 'neutral'}>{row.state}</StatePill> },
+  { key: 'publishedAt', label: 'Published', render: (row) => <TimeCell at={row.publishedAt} /> },
+]}
+```
+
+A sortable header shows a sort icon: an up and down arrow, or one arrow for the sort that is on.
+
 ### Row Actions {#row-actions}
 
 `rowActions(row)` adds a 48 pixel column at the end with a menu button, three dots in a row. Its
@@ -346,6 +406,19 @@ A rows-per-page select sits in the footer, with `pageSizes` (default 10, 25, 50 
 keeps the choice per operator in the preference `grid.<id>.page-size`, so a reload keeps it. Below
 1024 pixels the search box and the filters fold into a "Filters" popover.
 
+### Filter Chips {#filter-chips}
+
+A filter of two to four choices is a row of segmented chips. Give it `type: 'chips'`. The chips
+come first in the toolbar, and the chip that is on has `aria-pressed`. The empty value is the
+choice with no filter, such as "All". Use a `select` filter for more choices:
+
+```tsx
+filters={[{ key: 'state', label: 'State', type: 'chips', options: [{ value: '', label: 'All' }, { value: 'live', label: 'Live' }, { value: 'draft', label: 'Draft' }] }]}
+```
+
+`FilterChips({ label, options, value, onChange })` draws the same chips over a board or a chart.
+An option can carry a `count`, which shows after its label.
+
 ### Rows Without an Endpoint {#rows-without-an-endpoint}
 
 A grid can take its rows directly with `rows` instead of an endpoint. It then filters, sorts,
@@ -371,6 +444,115 @@ chart height, with no visible text, and its screen-reader name stays `<label>: l
 `BarList` takes `loading` and draws a `ListSkeleton` of `loadingRows` rows (default `top`). The
 [UI kit](../clients-ui/ui-kit.md#loading-placeholders) lists every placeholder, and a repo guard
 fails a framework page that draws a loader of its own.
+
+## Page Anatomy {#page-anatomy}
+
+Every framework page follows one layout, and a product page reads the same way when it uses the
+same parts:
+
+| Part | Rule |
+|---|---|
+| Title row | The title on the left, the actions on the right, and the primary action with an icon (`PageHeader`). |
+| Stat strip | A page with a count worth watching opens with 3 to 6 stat cards, each with a change against the prior period. |
+| Filters | Two to four choices: filter chips. More: a select. The search box sits after the filters. |
+| Grid | A sort icon on each sortable header, `TimeCell` for times, `StatePill` for states, `PersonCell` for people. |
+| Create | A `FormDialog` for up to 4 fields. A `FormSheet` or a page with the form layout above that. |
+| Empty | A real empty state has an icon, a sentence and the primary action. |
+
+### The Stat Strip {#the-stat-strip}
+
+`StatStrip` draws a row of stat cards that wraps on a narrow screen. A cell is
+`{ key, label, value, hint?, corner?, delta?, loading? }`. `delta` takes
+`{ current, prior, inverse?, points? }` and draws the change against the prior figure in the
+corner:
+
+```tsx
+import { StatStrip } from '@launchwrighthq/console/react';
+
+<StatStrip
+  label="Episode figures"
+  loading={rows === undefined}
+  cells={[
+    { key: 'live', label: 'Live', value: 42, delta: { current: 42, prior: 37 } },
+    { key: 'draft', label: 'Drafts', value: 6 },
+    { key: 'plays', label: 'Plays, 7 days', value: '18,240', delta: { current: 18240, prior: 16100 } },
+  ]}
+/>;
+```
+
+`CounterGroup` is a stat strip over one range with a range select, for figures that the page reads
+per range.
+
+## Forms {#forms}
+
+### Create Dialogs {#create-dialogs}
+
+A create flow opens in an overlay and keeps the page in place. `FormDialog` holds a form of up to 4
+fields in a modal dialog. `FormSheet` holds a longer form in a sheet on the right edge. Both take
+`open`, `onClose`, `title`, `description`, `form` (a `useZodForm`), `onSubmit`, `submitLabel` and
+`busy`, and both have a Cancel button. Escape and Cancel close them. The leave guard stays off,
+because the overlay holds the whole form:
+
+```tsx
+<FormDialog open={open} onClose={close} title="New episode" form={form} submitLabel="Create" onSubmit={(input) => createEpisode(input)}>
+  <EpisodeTitleField form={form} />
+</FormDialog>
+```
+
+### The Form Layout {#the-form-layout}
+
+A long form, such as a message composer, uses the form layout. `FormLayout` holds the sections,
+an `aside` column that stays in view while the form scrolls, and a `footer` with the actions that
+sticks to the bottom of the window. `FormSection` is a card with a title, an optional `info` tip,
+`actions` on the right of its head, and one or two `columns` of fields. `FormField` gives its
+control the `id` and the ARIA props, and shows the label, an `info` tip, a `hint` or an `error`,
+and a character counter. `wide` makes a field take the whole row of a two-column section:
+
+```tsx
+import { ChipPicker, FormField, FormLayout, FormSection, PhonePreview } from '@launchwrighthq/console/react';
+import { Button } from '@launchwrighthq/ui/react';
+
+<FormLayout aside={<PhonePreview title={title} body={text} />} footer={<Button variant="primary" onClick={save}>Save</Button>}>
+  <FormSection title="Message" columns={2}>
+    <FormField label="Title" wide count={{ length: title.length, max: 60 }}>
+      {(control) => <input {...control} value={title} onChange={(e) => setTitle(e.currentTarget.value)} />}
+    </FormField>
+    <ChipPicker label="Channel" options={[{ value: 'push', label: 'Push' }, { value: 'mail', label: 'Mail' }]} value={channel} onChange={setChannel} />
+  </FormSection>
+</FormLayout>;
+```
+
+A counter over its `max` shows as an error. `ChipPicker` takes one choice of a few, and
+`ChipMultiPicker` any number of them, in the order of the options. `StickyFooter` is the footer
+bar alone.
+
+### Dates {#dates}
+
+`DateField` takes the place of a native date input: a button with the date that opens a month
+calendar in a popover. `mode="datetime"` adds the hour and the minute, in steps of 5 minutes. The
+value is `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm`, read as UTC, and an empty text is no date:
+
+```tsx
+<DateField label="Publish at (UTC)" mode="datetime" value={publishAt} onChange={setPublishAt} />
+```
+
+### JSON Values {#json-values}
+
+A value of a known shape gets one input per field. `TypedFields` takes `fields`, each with `key`,
+`label` and a `kind`: `text`, `number`, `boolean`, `choice` (chips) or `date`. It also takes
+`value`, `onChange` and `errors` by key. A free value gets `JsonEditor`: a monospace box that shows
+the parse error, or the error of its zod `schema`, under it, and a Format button.
+`checkJson(text, schema)` is the same check outside the editor:
+
+```tsx
+<JsonEditor label="Criteria" value={text} onChange={setText} schema={Criteria} />
+```
+
+### The Phone Preview {#the-phone-preview}
+
+`PhonePreview` draws one message in a phone frame as a chat bubble: the `sender`, the `image`, the
+`title`, the `body` and the `buttons`. Put it in the `aside` of a form that writes a message, so
+each key press updates the preview. With no title and no body it shows `emptyText`.
 
 ## Dashboard Widgets {#dashboard-widgets}
 
@@ -431,38 +613,90 @@ them.
 
 ## The Sidebar {#the-sidebar}
 
-The sidebar groups the pages by `nav.group`, under a muted label per group. Under 1024 pixels it
-is a drawer that the menu button opens.
+The sidebar groups the top entries by `nav.group`, under a muted label per group. Under 1024
+pixels it is a drawer that the menu button opens.
 
 ### Parents and Tab Entries {#parents-and-tab-entries}
 
-Entries of one group with the same `nav.parent` fold under one parent. The parent stands at the
-place of its first child and takes its icon. It has a chevron that turns when it is open, and its
-children are indented. A click on a closed parent, away from its pages, opens its first child. The
-sidebar keeps the open parents in the preference `sidebar.open`:
+A page names its top entry in `nav.parent`. The framework top entries are the ids of
+`CONSOLE_TOP_ENTRIES`. The top entry gives the label, the icon, the group and the place in the
+sidebar, so the `group` of the page does not count:
+
+| Top entry (id) | Group | Pages, in tab order |
+|---|---|---|
+| Dashboard (`dashboard`) | `overview` | `/` |
+| Realtime (`realtime`) | `overview` | `/online` |
+| Users (`users`) | `overview` | `/users`, `/audience` |
+| Payments (`payments`) | `overview` | `/payments`, `/orders`, `/entitlements` |
+| Notifications (`notifications`) | `engage` | `/notifications`, `/broadcasts`, `/mail` |
+| Content (`content`) | `engage` | `/notes`, `/modals`, `/abtests` |
+| Growth (`growth`) | `engage` | `/referrals`, `/partners`, `/partner-requests`, `/partner-bots` |
+| Integrations (`integrations`) | `platform` | `/api-keys`, `/webhooks`, `/bots` |
+| Operations (`operations`) | `platform` | `/queue`, `/approvals`, `/audit`, `/ratelimit` |
+| LLM (`llm`) | `platform` | `/llm/calls`, `/llm/prices`, `/llm/prompts` |
+| Admins (`admins`) | `setup` | `/admins`, `/roles` |
+| Tenants (`tenants`) | `setup` | `/tenants` |
+| Settings (`settings`) | `setup` | `/settings`, `/sessions`, `/domains` |
+| UI elements (`ui-elements`) | `setup` | one page per story group, in a demo build |
+
+A top entry links to its first page. With two pages or more, it shows a chevron, and its pages
+show as tabs under the page title. Each tab is a link with the `nav.label` of its page, so each
+page keeps its own path, and the page title is the label of the top entry. A page of a module that
+is not installed is left out. This page adds a Shows tab to the Content entry:
 
 ```tsx
 export const meta = consolePage({
   path: '/shows',
   permission: 'episodes.read',
-  nav: { group: 'content', label: 'Shows', icon: 'list', parent: 'Catalogue' },
-  navTabs: [{ group: 'content', label: 'Archived shows', icon: 'list', parent: 'Catalogue', tab: 'archived' }],
+  nav: { group: 'engage', parent: 'content', label: 'Shows', icon: 'list', order: 40 },
 });
 ```
 
-`nav.tab` and each entry of `navTabs` open the page at `?tab=<tab>`. Read the value with
-`useSearchParams()`.
+A `parent` that is no id of the table makes a product top entry with that label. Its group and its
+icon come from its first page, and it stands at the place of that page. A page with no `parent` is
+a top entry of its own. `nav.tab` and each entry of `navTabs` open the page at `?tab=<tab>`. Read
+the value with `useSearchParams()`:
+
+```tsx
+export const meta = consolePage({
+  path: '/shows',
+  permission: 'episodes.read',
+  nav: { group: 'engage', label: 'Shows', icon: 'list', parent: 'Catalogue' },
+  navTabs: [{ group: 'engage', label: 'Archived shows', icon: 'list', parent: 'Catalogue', tab: 'archived' }],
+});
+```
+
+### Groups and Count Badges {#groups-and-count-badges}
+
+A click on the heading of a group closes or opens the group. A closed group keeps its lit entry on
+show. The sidebar keeps the ids of the closed groups in the preference `sidebar.closed`
+(`SIDEBAR_CLOSED_KEY`). In rail mode every group stays open.
+
+`navCount` of a page reads the count of the badge on its sidebar entry. A top entry shows the sum
+of the counts of its pages, read again every 60 seconds (`NAV_COUNT_MS`). A count of 0 or null
+shows no badge, and a count above 99 shows `99+`. The approvals page counts the requests that wait:
+
+```tsx
+export const meta = consolePage({
+  path: '/approvals',
+  permission: 'approvals.read',
+  nav: { group: 'platform', parent: 'operations', label: 'console.nav.approvals', icon: 'circle-check', order: 20 },
+  navCount: async (client, signal) => (await client.get<{ pending: number }>('/approvals/count', undefined, signal)).pending,
+});
+```
+
+`consolePage` throws `console.page.nav_count` for a `navCount` that is no function.
 
 ### Rail Mode {#rail-mode}
 
 From 1025 pixels of width, a button with a panel icon in the brand row narrows the sidebar to 64
 pixels. In rail mode the brand mark stays at the top, and the button sits under it. Each entry
-shows its icon and its label in a tooltip, and a parent opens its children as a menu. The sidebar
+shows its icon and its label in a tooltip, and a group heading is a rule. The sidebar
 keeps the choice in the preference `sidebar.rail`.
 
 In both modes the entries scroll between the brand row and the footer, so the footer always
-shows. On load the sidebar scrolls the lit entry into view. In rail mode the tooltip and the
-parent menu are fixed to the window, so the scroll box of the entries does not cut them.
+shows. On load the sidebar scrolls the lit entry into view. In rail mode the tooltip is fixed
+to the window, so the scroll box of the entries does not cut it.
 
 ### The Footer {#the-sidebar-footer}
 
@@ -477,9 +711,9 @@ an `operator(ctx, actor)` hook gives the name and the email; `authConsole` of `a
 pick. The first match wins: the entry of the current page, then the entry of the page's
 `section`, then the entry with the longest path that is a prefix of the current path. Among the
 entries of one page, the `tab` query value picks the entry. So every tab of a section lights its
-entry, and `/episodes/e1` lights Episodes. A closed parent with an active child is lit; an open
-parent is not, and its child is. The breadcrumb reads the group, the entry and the page title,
-such as "Content › Episodes › Episode".
+entry, and `/episodes/e1` lights Episodes. A top entry is lit when one of its pages is
+active. The breadcrumb reads the group, the top entry, the entry and the page title, and a label
+equal to the one before it shows once, such as "Engage › Content › Shows".
 
 The Audience page of the [`audience` module](../payments-growth/audience.md) adds product cards
 through the `audienceCards` prop of `ConsoleApp`. `BarList` draws its ranked rows with an
@@ -698,12 +932,23 @@ Give each item an id, an optional leaf and a component:
 />
 ```
 
+The header also shows the counters of the page and the time of the last good answer of any read
+("Last update: 21:19:00", `LastUpdate`). A page puts a live figure in the header with `HeaderSlot`
+and `HeaderCounter({ icon, value, label })`:
+
+```tsx
+<HeaderSlot>
+  <HeaderCounter icon="radar" value={online} label="Online now" />
+</HeaderSlot>
+```
+
 An item with a leaf shows only to an operator who holds it. Each item has its own error boundary: an
 item that throws disappears, the rest of the header stays, and the browser log gets
 `console.header.failed` with the id. Two items with one id throw `console.header.duplicate` when the
 app starts. Under 1024 pixels the items move to a second row under the bar.
 
-The sign-out button sits in the [sidebar footer](#the-sidebar-footer); the header has none. It
+The environment shows as a coloured pill, with the version and the release in its tooltip. The
+sign-out button sits in the [sidebar footer](#the-sidebar-footer); the header has none. It
 posts `/auth/sign-out` and then opens the sign-in route. With `signIn={false}` it shows the
 signed-out screen and calls `onUnauthorized`. When the sign-out fails, the page stays and an error
 toast says why. A project with its own sign-out page sets `signOut={false}` to remove the button.
@@ -920,14 +1165,16 @@ plugin of `@launchwrighthq/console/vite` to the build. A normal bundle holds no 
 In a demo build, `ConsoleApp` renders your props with these changes:
 
 - The client answers from the fixtures through `demoFetch` of `@launchwrighthq/http/demo`. A write
-  changes the lists in memory, and a reload restores the fixtures.
+  gets its recorded answer and changes the lists in memory, and a reload restores the fixtures. A
+  write with no recording answers 501, and the page shows the error.
 - The history serves the console under the base path of the build.
 - No sign-in route, no enter route and no stale bundle reload. The recorded `me` signs in the
   operator, and the sign-out opens the first page.
 - A banner over the shell says "Example with sample data. Changes stay until you reload." and links
   to the docs. The labels are `console.demo.banner` and `console.demo.docs`.
-- The sidebar group `ui-elements` has one page per story group of `@launchwrighthq/ui/react/stories`,
-  at `/ui-elements/<group>`. Each page shows each story at its defaults and at each preset.
+- The top entry UI elements (`ui-elements`) has one tab per story group of
+  `@launchwrighthq/ui/react/stories`, at `/ui-elements/<group>`, each with an icon of its own. Each
+  page shows each story at its defaults and at each preset.
 
 The base path works outside a demo build too. `createBrowserHistory(window, { base })` serves the
 console under a path such as `/podcasts/admin/`:

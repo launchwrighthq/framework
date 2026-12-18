@@ -124,8 +124,8 @@ sources:
   - modules/partners/ts/src/services/builder-runs.mts
   - modules/partners/ts/src/http/builder.mts
 synced:
-  commit: 629745c71
-  hash: sha256:7b284d8b0b5595204f05c30b726ec6fbc3bbf96808cc732c484272286ed5bb01
+  commit: e734cad3e
+  hash: sha256:a2c1a8d050ebd556f340ee0d00aafe7aff0782442616c38a91aafae59c4d3206
 ---
 
 # Partners
@@ -1285,8 +1285,10 @@ const widgets = [...PARTNERS_WIDGETS];
 ```
 
 Load `PARTNERS_CSS` of `@launchwrighthq/partners/partner/react` after `CONSOLE_CSS`, because the
-partner tabs draw the partner pages. The Partners page lists the partners with a state filter and a
-search, and has New partner. Partner requests lists the payout requests. The page of one partner
+partner tabs draw the partner pages. Partners, Partner requests and Partner bots are tabs of the Growth
+entry of the sidebar. The Partners page lists the partners with a state filter and a search, and
+has New partner. Partner requests lists the payout requests, and the sidebar shows a count badge
+of the pending ones. The page of one partner
 has the active switch, a tab for each partner page through the twin routes, Terms with the Payouts
 card, the Fact kinds card and the Spend card, and Settings with the sign-in link, Log in as and
 Remove. The Campaigns tab needs `campaigns.read` and opens one campaign with `?campaign=<id>`.
