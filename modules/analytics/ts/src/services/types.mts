@@ -15,7 +15,7 @@ export type PropsSchema = z.ZodType<Record<string, unknown>, Record<string, unkn
 export interface TrackedEvent<T extends Record<string, unknown> = Record<string, unknown>> {
   readonly name: string;
   readonly schema: PropsSchema;
-  /** The prop names that `rollup` counts by. Empty: one count per bucket. */
+  /** The dims given to `defineTrackedEvent`. `series` filters by the props of config `analytics.eventDims`. */
   readonly dims: readonly string[];
   /** `track(name, props, actor, at)` with typed props. */
   track(props: T, actor: Actor, at?: Date): Promise<TrackedRow>;
@@ -33,23 +33,14 @@ export interface TrackedRow {
 
 export type Bucket = 'hour' | 'day';
 
-/** What one `rollup` run wrote. `from` and `to` are aligned to the bucket. */
-export interface RollupResult {
-  bucket: Bucket;
-  from: Date;
-  to: Date;
-  /** The rollup rows written or updated. */
-  rows: number;
-}
-
-/** A filter of `series`. `from` is included, `to` is excluded. */
+/** A filter of `series`: the buckets whose start is in `[from, to)`. */
 export interface SeriesQuery {
   tenantId: string;
   name: string;
   bucket: Bucket;
   from: Date;
   to: Date;
-  /** Only rows whose dims hold these values, for example `{ plan: 'pro' }`. */
+  /** Only events whose props hold these values, for example `{ plan: 'pro' }`. Each prop is one of `analytics.eventDims`. */
   dims?: Record<string, unknown>;
 }
 
@@ -111,13 +102,11 @@ export interface Counters {
 
 /** The analytics service of the app (token `ANALYTICS`). */
 export interface Analytics {
-  /** Registers a zod schema and the rollup dims for one event name. */
+  /** Registers a zod schema and the dims for one event name. */
   defineTrackedEvent<S extends PropsSchema>(name: string, schema: S, opts?: { dims?: string[] }): TrackedEvent<z.input<S>>;
   /** Stores one event of the actor's tenant. `at` defaults to now. */
   track(name: string, props: Record<string, unknown>, actor: Actor, at?: Date): Promise<TrackedRow>;
-  /** Counts the events of `[from, to)` per tenant, name, bucket and dims, with an upsert. */
-  rollup(from: Date, to: Date, bucket: Bucket, opts?: { tenantId?: string }): Promise<RollupResult>;
-  /** The rollup counts of one event name per bucket, summed over the dims that match. */
+  /** The event counts of one name per bucket, from `STATS.read` on the event rollup `analytics-events`. */
   series(q: SeriesQuery): Promise<SeriesPoint[]>;
   readonly presence: Presence;
   readonly counters: Counters;

@@ -27,18 +27,10 @@ export { type GoogleConfig, googleConfig, GooglePixelDriver } from './drivers/pi
 export { type MetaCapiConfig, metaCapiConfig, MetaCapiPixelDriver } from './drivers/pixel/meta-capi.mts';
 export { judgeTiktok, type TiktokConfig, tiktokConfig, TiktokPixelDriver } from './drivers/pixel/tiktok.mts';
 export { collectGa4, type Ga4CollectBody, ga4CollectBody, ga4CollectRoutes, GA4_COLLECT_ROUTE } from './http/ga4-collect.mts';
-export { type AnalyticsJob, type RollupPayload, rollupJob, rollupPayload } from './jobs/rollup.job.mts';
 export { analyticsProvider } from './provider.mts';
-export {
-  analyticsDirtyHours,
-  analyticsEvents,
-  analyticsRollups,
-  analyticsRollupState,
-  analyticsSnapshots,
-  analyticsStatBuckets,
-  analyticsTables,
-} from './schema/index.mts';
+export { analyticsEvents, analyticsTables } from './schema/index.mts';
 export { AnalyticsService, type AnalyticsDeps } from './services/analytics.mts';
+export { EVENTS_ROLLUP, eventRollup } from './services/event-rollup.mts';
 export { CacheCounters, WINDOW_MS } from './services/counters.mts';
 export {
   GA4_MAX_AGE_MS,
@@ -71,24 +63,6 @@ export { normalEmail, phoneDigits, phoneE164, sha256 } from './services/pixel-wi
 export { analyticsFoldHook, type FoldHookOptions, type FoldPayload, foldPayload, moveEvents } from './services/fold.mts';
 export { CachePresence } from './services/presence.mts';
 export { dropEmptyExposures, type RetireOutcome } from './services/retire.mts';
-export { bucketCeil, bucketStart } from './services/rollups.mts';
-export { type Snapshot, type SnapshotSpec, SnapshotStore, STALE_CADENCES } from './services/snapshots.mts';
-export {
-  BACKFILL_DAYS,
-  DAY_MS,
-  eventsSource,
-  floorHour,
-  HOUR_MS,
-  RollupEngine,
-  type RollupReport,
-  type RollupSource,
-  runsOf,
-  type StatPoint,
-  type StatQuery,
-  statRow,
-  type StatWindow,
-  TRAILING_HOURS,
-} from './services/stats.mts';
 export type {
   Actor,
   Analytics,
@@ -100,10 +74,9 @@ export type {
   PresenceEntry,
   PresenceSlot,
   PropsSchema,
-  RollupResult,
   SeriesPoint,
   SeriesQuery,
   TrackedEvent,
   TrackedRow,
 } from './services/types.mts';
-export { AD_PIXELS, ANALYTICS, GA4, SNAPSHOTS, STATS } from './tokens.mts';
+export { AD_PIXELS, ANALYTICS, GA4 } from './tokens.mts';

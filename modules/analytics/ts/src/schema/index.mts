@@ -1,9 +1,7 @@
 // The analytics tables. Physical names come from the table map.
-import { analyticsEvents, analyticsRollups } from './events.mts';
-import { analyticsDirtyHours, analyticsRollupState, analyticsSnapshots, analyticsStatBuckets } from './stats.mts';
+import { analyticsEvents } from './events.mts';
 
-export { analyticsEvents, analyticsRollups } from './events.mts';
-export { analyticsDirtyHours, analyticsRollupState, analyticsSnapshots, analyticsStatBuckets } from './stats.mts';
+export { analyticsEvents } from './events.mts';
 
 /** Every table of the module, for `createTables` and the schema merge. */
-export const analyticsTables = [analyticsEvents, analyticsRollups, analyticsStatBuckets, analyticsDirtyHours, analyticsRollupState, analyticsSnapshots];
+export const analyticsTables = [analyticsEvents];

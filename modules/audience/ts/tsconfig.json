@@ -24,6 +24,7 @@
     { "path": "../../queue/ts" },
     { "path": "../../rbac/ts" },
     { "path": "../../secrets/ts" },
+    { "path": "../../stats/ts" },
     { "path": "../../telegram/ts" },
     { "path": "../../testing/ts" },
     { "path": "../../ui/ts" }

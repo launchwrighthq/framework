@@ -1,9 +1,9 @@
 // The figures of the Audience page. Each answer goes through the shared answer cache. Devices,
 // reach and languages come from snapshots that job `audience.snapshots` refreshes; the
-// acquisition cards read the rollup sources of `STATS`.
-import type { RollupEngine, SnapshotStore } from '@launchwrighthq/analytics';
+// acquisition cards read the custom sources of `STATS`.
 import type { Db } from '@launchwrighthq/db';
 import type { Clock } from '@launchwrighthq/kernel';
+import type { SnapshotStore, StatsEngine } from '@launchwrighthq/stats';
 import type { AudienceConfig } from '../config.mts';
 import { type AcquisitionBy, type AcquisitionFigures, acquisitionFigures, type AcquisitionMode } from './acquisition-figures.mts';
 import type { AcquisitionService } from './acquisitions.mts';
@@ -26,7 +26,7 @@ const NOW = 'now';
 
 export interface AudienceDeps {
   db: Db;
-  stats: RollupEngine;
+  stats: StatsEngine;
   /** A store of the audience snapshots only, so the refresh computes no other module's snapshot. */
   snapshots: SnapshotStore;
   answers: AnswerCache;

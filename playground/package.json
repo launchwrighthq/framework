@@ -65,6 +65,7 @@
     "@launchwrighthq/renderer": "workspace:*",
     "@launchwrighthq/secrets": "workspace:*",
     "@launchwrighthq/seo": "workspace:*",
+    "@launchwrighthq/stats": "workspace:*",
     "@launchwrighthq/storage": "workspace:*",
     "@launchwrighthq/telegram": "workspace:*",
     "@launchwrighthq/tenancy": "workspace:*",

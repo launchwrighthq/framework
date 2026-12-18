@@ -3,7 +3,7 @@ import { ACCOUNT_FOLD_HOOKS, DB, dbProvider, FoldHookRegistry } from '@launchwri
 import { createTables } from '@launchwrighthq/db/testing';
 import { type App, BootError, createApp, createContainer, jsonLogger, provider } from '@launchwrighthq/kernel';
 import { FakeCacheDriver } from '@launchwrighthq/cache';
-import { queueProvider, registeredSchedules } from '@launchwrighthq/queue';
+import { STATS, statsProvider, statsTables } from '@launchwrighthq/stats';
 import { sql } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -13,9 +13,9 @@ import {
   analyticsConfig,
   analyticsProvider,
   analyticsTables,
+  EVENTS_ROLLUP,
   FakePixelDriver,
   MetaCapiPixelDriver,
-  rollupJob,
 } from '../../src/index.mts';
 import { contractEvent } from '../../src/testing/index.mts';
 import { loadFixture, recordedFetch } from '../support/recorded.mts';
@@ -34,23 +34,11 @@ async function boot(analytics: Record<string, unknown> = {}, extra: Record<strin
   return app;
 }
 
-/** Apps that a test boots with the queue; `afterEach` stops each one the test did not stop. */
-const queued: App[] = [];
+/** Apps that a test booted; `afterEach` stops each one. */
+const booted: App[] = [];
 afterEach(async () => {
-  for (const app of queued.splice(0)) await app.shutdown();
+  for (const app of booted.splice(0)) await app.shutdown();
 });
-
-async function bootWithQueue(analytics: Record<string, unknown>): Promise<App> {
-  const app = createApp({
-    providers: [dbProvider, cacheProvider, queueProvider, analyticsProvider],
-    config: { db: { driver: 'pglite' }, cache: { default: 'memory' }, analytics },
-    env: 'local',
-    logger: silent,
-  });
-  await app.boot();
-  queued.push(app);
-  return app;
-}
 
 async function bootError(analytics: Record<string, unknown>): Promise<BootError> {
   const err = await boot(analytics).then(
@@ -124,16 +112,33 @@ describe('analyticsProvider', () => {
     await app.shutdown();
   });
 
-  it('keeps the stats schedules of one app when another app stops', async () => {
-    const stats = { cron: '5 * * * *', snapshotsCron: '7 0 * * *' };
-    await bootWithQueue({ stats });
-    const other = await bootWithQueue({ stats });
-    queued.splice(queued.indexOf(other), 1);
-    await other.shutdown();
-    expect(registeredSchedules().filter((s) => s.name.startsWith('analytics.')).map((s) => [s.name, s.cron])).toEqual([
-      ['analytics.stats', stats.cron],
-      ['analytics.snapshots', stats.snapshotsCron],
-    ]);
+  it('registers the event rollup on STATS and answers series through it', async () => {
+    const app = createApp({
+      providers: [dbProvider, cacheProvider, statsProvider, analyticsProvider],
+      config: { db: { driver: 'pglite' }, cache: { default: 'memory' }, analytics: { eventDims: ['plan'] } },
+      env: 'local',
+      logger: silent,
+    });
+    await app.boot();
+    booted.push(app);
+    expect(app.get(STATS).source(EVENTS_ROLLUP).dims).toEqual(['name', 'plan']);
+    await createTables(app.get(DB), [...analyticsTables, ...statsTables]);
+    const a = app.get(ANALYTICS);
+    await a.track('order.paid', { plan: 'pro' }, { userId: 'u1', tenantId: T1 }, new Date('2026-11-11T08:30:00Z'));
+    await a.track('order.paid', { plan: 'free' }, { userId: 'u1', tenantId: T1 }, new Date('2026-11-11T08:40:00Z'));
+    const q = { tenantId: T1, name: 'order.paid', bucket: 'hour' as const, from: new Date('2026-11-11T00:00:00Z'), to: new Date('2026-11-12T00:00:00Z'), dims: { plan: 'pro' } };
+    expect(await a.series(q)).toEqual([{ bucketStart: new Date('2026-11-11T08:00:00Z'), count: 1 }]);
+  });
+
+  it('refuses series in an app without the stats module', async () => {
+    const app = await boot();
+    booted.push(app);
+    const q = { tenantId: T1, name: 'page.view', bucket: 'hour' as const, from: new Date('2026-11-11T00:00:00Z'), to: new Date('2026-11-12T00:00:00Z') };
+    await expect(app.get(ANALYTICS).series(q)).rejects.toMatchObject({ code: 'analytics.series.stats' });
+  });
+
+  it('fails boot with stats.config.moved for the old key analytics.stats', async () => {
+    await expect(boot({ stats: { cron: '5 * * * *' } })).rejects.toMatchObject({ code: 'stats.config.moved' });
   });
 
   it('fails at createApp when the cache provider is missing', () => {
@@ -145,21 +150,6 @@ describe('analyticsProvider', () => {
     }
     expect(error).toBeInstanceOf(BootError);
     expect(error).toMatchObject({ code: 'kernel.provider.missing', context: { module: 'analytics', missing: 'cache' } });
-  });
-
-  it('runs the rollup job from a container, from the previous bucket to now by default', async () => {
-    const app = await boot();
-    await createTables(app.get(DB), analyticsTables);
-    const a = app.get(ANALYTICS);
-    await a.track('page.view', {}, { userId: 'u1', tenantId: T1 }, new Date('2026-11-11T08:30:00Z'));
-    await a.track('page.view', {}, { userId: 'u1', tenantId: T1 }, new Date('2026-11-11T09:10:00Z'));
-    expect(rollupJob.kind).toBe('analytics.rollup');
-    const r = await rollupJob.handle({}, app, new Date('2026-11-11T09:20:00Z'));
-    expect(r).toMatchObject({ bucket: 'hour', from: new Date('2026-11-11T08:00:00Z'), to: new Date('2026-11-11T10:00:00Z'), rows: 2 });
-    const day = await rollupJob.handle({ bucket: 'day', from: '2026-11-11T00:00:00Z', to: '2026-11-12T00:00:00Z', tenantId: T1 }, app);
-    expect(day.rows).toBe(1);
-    expect(() => rollupJob.schema.parse({ bucket: 'week' })).toThrow();
-    await app.shutdown();
   });
 });
 

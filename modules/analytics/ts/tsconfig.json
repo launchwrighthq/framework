@@ -11,6 +11,7 @@
     { "path": "../../kernel/ts" },
     { "path": "../../observe/ts" },
     { "path": "../../queue/ts" },
+    { "path": "../../stats/ts" },
     { "path": "../../testing/ts" }
   ]
 }

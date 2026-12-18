@@ -1,4 +1,4 @@
-import { analyticsSnapshots } from '@launchwrighthq/analytics';
+import { statsSnapshots } from '@launchwrighthq/stats';
 import { T1 } from '@launchwrighthq/console/testing';
 import { jsonLogger, type PeerJobContext } from '@launchwrighthq/kernel';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -25,7 +25,7 @@ describe('audience.snapshots', () => {
   it('stores devices per range, reach and languages, then waits for the next cadence', async () => {
     await seedUser(t.db, { tenantId: T1, createdAt: ago(1), devices: [{ surface: 'browser', os: 'Android' }] });
     await snapshotsJob.handle(undefined, ctx());
-    const rows = await t.db.select({ key: analyticsSnapshots.key, range: analyticsSnapshots.range }).from(analyticsSnapshots);
+    const rows = await t.db.select({ key: statsSnapshots.key, range: statsSnapshots.range }).from(statsSnapshots);
     expect(rows.map((r) => `${r.key} ${r.range}`).sort()).toEqual([...RANGES.map((r) => `audience.devices ${r}`), 'audience.languages now', 'audience.reach now'].sort());
     await snapshotsJob.handle(undefined, ctx());
     await t.clock.advance(SNAPSHOT_EVERY_MS);

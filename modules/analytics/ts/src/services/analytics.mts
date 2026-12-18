@@ -1,26 +1,15 @@
-// The analytics service: one object for events, rollups, presence, counters and pixels.
+// The analytics service: one object for events, series, presence, counters and pixels.
 import type { CacheDriver } from '@launchwrighthq/cache';
 import type { Db } from '@launchwrighthq/db';
-import { systemClock, type z } from '@launchwrighthq/kernel';
+import { LaunchwrightError, systemClock, type z } from '@launchwrighthq/kernel';
+import type { StatsEngine } from '@launchwrighthq/stats';
 import type { AnalyticsConfig } from '../config.mts';
 import { CacheCounters } from './counters.mts';
+import { eventSeries } from './event-rollup.mts';
 import type { AdPixelManager } from './pixels.mts';
 import { CachePresence } from './presence.mts';
-import { readSeries, runRollup } from './rollups.mts';
 import { Tracking } from './tracking.mts';
-import type {
-  Actor,
-  Analytics,
-  Bucket,
-  Counters,
-  Presence,
-  PropsSchema,
-  RollupResult,
-  SeriesPoint,
-  SeriesQuery,
-  TrackedEvent,
-  TrackedRow,
-} from './types.mts';
+import type { Actor, Analytics, Counters, Presence, PropsSchema, SeriesPoint, SeriesQuery, TrackedEvent, TrackedRow } from './types.mts';
 
 export interface AnalyticsDeps {
   db: Db;
@@ -29,6 +18,8 @@ export interface AnalyticsDeps {
   pixels: AdPixelManager;
   /** The time in Unix milliseconds. The provider passes `CLOCK`; the default is `systemClock`. */
   now?: () => number;
+  /** The engine that holds the event rollup `analytics-events`, for `series`. */
+  stats?: StatsEngine;
 }
 
 /** The `Analytics` of the app. The provider binds it to `ANALYTICS`. */
@@ -37,6 +28,7 @@ export class AnalyticsService implements Analytics {
   readonly counters: Counters;
   readonly pixels: AdPixelManager;
   private readonly tracking: Tracking;
+  private readonly eventDims: readonly string[];
 
   constructor(
     private readonly deps: AnalyticsDeps,
@@ -48,6 +40,7 @@ export class AnalyticsService implements Analytics {
     this.presence = new CachePresence(deps.cache, { ...cfg.presence, now });
     this.counters = new CacheCounters(deps.cache, { ...cfg.counters, now });
     this.pixels = deps.pixels;
+    this.eventDims = cfg.eventDims;
   }
 
   defineTrackedEvent<S extends PropsSchema>(name: string, schema: S, opts?: { dims?: string[] }): TrackedEvent<z.input<S>> {
@@ -58,11 +51,11 @@ export class AnalyticsService implements Analytics {
     return this.tracking.track(name, props, actor, at);
   }
 
-  rollup(from: Date, to: Date, bucket: Bucket, opts?: { tenantId?: string }): Promise<RollupResult> {
-    return runRollup(this.deps.db, from, to, bucket, this.tracking.dimmed(), opts);
-  }
-
-  series(q: SeriesQuery): Promise<SeriesPoint[]> {
-    return readSeries(this.deps.db, q);
+  /** Throws `analytics.series.stats` when the service has no stats engine. */
+  async series(q: SeriesQuery): Promise<SeriesPoint[]> {
+    if (this.deps.stats === undefined) {
+      throw new LaunchwrightError('analytics.series.stats', 'series() reads the event rollup of the stats module. Add the stats module to the app.', { context: { name: q.name } });
+    }
+    return eventSeries(this.deps.stats, q, this.eventDims);
   }
 }

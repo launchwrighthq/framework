@@ -1,7 +1,8 @@
 // The acquisition cards: users by engine, social network, source or channel, New or Active, with
-// one bucket per hour or day. The buckets come from the rollup sources of `STATS`.
-import { analyticsEvents as ev, type RollupEngine, type StatPoint } from '@launchwrighthq/analytics';
+// one bucket per hour or day. The buckets come from the custom sources of `STATS`.
+import { analyticsEvents as ev } from '@launchwrighthq/analytics';
 import type { Db } from '@launchwrighthq/db';
+import type { ReadRow, StatsEngine } from '@launchwrighthq/stats';
 import { sql } from 'drizzle-orm';
 import { audienceAcquisitions as acq } from '../schema.mts';
 import type { RangeWindow } from './ranges.mts';
@@ -33,7 +34,9 @@ export interface AcquisitionFigures {
 }
 
 /** The dim filter and the grouping dim of each `by`. */
-const SLICES: Record<AcquisitionBy, { where?: Record<string, string>; dim: 'source' | 'channel' }> = {
+type Dim = 'source' | 'channel';
+
+const SLICES: Record<AcquisitionBy, { where?: Partial<Record<Dim, string>>; dim: Dim }> = {
   engine: { where: { source: 'search' }, dim: 'channel' },
   social: { where: { source: 'social' }, dim: 'channel' },
   source: { dim: 'source' },
@@ -56,36 +59,36 @@ export function rankRows(values: ReadonlyMap<string, number>): { total: number; 
 
 /** The figures of one acquisition card over `tenantIds`. */
 export async function acquisitionFigures(
-  deps: { db: Db; stats: RollupEngine },
+  deps: { db: Db; stats: StatsEngine },
   q: { by: AcquisitionBy; mode: AcquisitionMode; window: RangeWindow; tenantIds: readonly string[] },
 ): Promise<AcquisitionFigures> {
   const slice = SLICES[q.by];
   const { from, to, grain } = q.window;
-  const points: StatPoint[] = [];
+  const rows: Array<ReadRow<AcquisitionMode, Dim>> = [];
   for (const tenantId of q.tenantIds) {
-    points.push(
-      ...(await deps.stats.read({
-        source: q.mode === 'new' ? ACQUISITIONS_SOURCE : ACTIVE_DAYS_SOURCE,
-        measure: q.mode,
-        tenantId,
-        from,
-        to,
-        grain,
-        groupBy: [slice.dim],
-        ...(slice.where === undefined ? {} : { where: slice.where }),
-      })),
-    );
+    const answer = await deps.stats.read<AcquisitionMode, Dim>(q.mode === 'new' ? ACQUISITIONS_SOURCE : ACTIVE_DAYS_SOURCE, {
+      tenantId,
+      measures: [q.mode],
+      from,
+      to,
+      grain,
+      groupBy: [slice.dim],
+      ...(slice.where === undefined ? {} : { where: slice.where }),
+    });
+    rows.push(...answer.current);
   }
   const step = STEP_MS[grain];
   const buckets = new Map<number, Record<string, number>>();
   for (let at = Math.floor(from.getTime() / step) * step; at < to.getTime(); at += step) buckets.set(at, {});
   const summed = new Map<string, number>();
-  for (const p of points) {
-    const key = p.dims[slice.dim] ?? '';
-    const values = buckets.get(p.at.getTime()) ?? {};
-    values[key] = (values[key] ?? 0) + p.value;
-    buckets.set(p.at.getTime(), values);
-    summed.set(key, (summed.get(key) ?? 0) + p.value);
+  for (const row of rows) {
+    const key = row[slice.dim] ?? '';
+    const value = row[q.mode];
+    const at = (row.at as Date).getTime();
+    const values = buckets.get(at) ?? {};
+    values[key] = (values[key] ?? 0) + value;
+    buckets.set(at, values);
+    summed.set(key, (summed.get(key) ?? 0) + value);
   }
   const ranked = rankRows(q.mode === 'new' ? summed : await activeUsers(deps.db, q.by, from, to, q.tenantIds));
   return {

@@ -30,8 +30,8 @@ sources:
   - playground/apps/console/src/components/note-shares-card.tsx
   - playground/packages/db/seeds/audience.mts
 synced:
-  commit: a9b2dfb8d
-  hash: sha256:bd27f08490f4efcec11ab26b9bde7a9ba8835d6094dab3b77a2b8e4c0e57c89c
+  commit: a80aa1268
+  hash: sha256:0122f5845144de90820168540ecafdc2d0888a9190649efeb7614cbd74071fe5
 ---
 
 # Audience
@@ -70,10 +70,10 @@ episode links.
 lw add audience
 ```
 
-The module needs `auth`, `analytics`, `db`, `cache` and `console`. It reads `payments`, `notify`,
-`telegram` and `tenancy` when the project has them: without `payments` the Geo card has no Paying
-and Net revenue switch, and without `notify` and `telegram` the Notifications card is gone. Mount
-the console extension on the server and the page in the console app:
+The module needs `auth`, `analytics`, `stats`, `db`, `cache` and `console`. It reads `payments`,
+`notify`, `telegram` and `tenancy` when the project has them: without `payments` the Geo card has
+no Paying and Net revenue switch, and without `notify` and `telegram` the Notifications card is
+gone. Mount the console extension on the server and the page in the console app:
 
 ```ts
 // apps/api/src/main.mts
@@ -425,5 +425,7 @@ cd playground && LW_TEST_AUDIENCE_VOLUME=1 lw test tests/integration/audience-vo
 - [Module audience](../reference/modules/audience.md): every config key, export and table.
 - [Driver kind search-console](../reference/drivers/audience-search-console.md): the drivers and
   their config.
-- [Analytics](analytics.md): the events and rollups that the Active figures read.
+- [Analytics](analytics.md): the events that the Active figures read.
+- [Rollups](../database/rollups.md): the `stats` module that counts the acquisitions and the active
+  days.
 - [Console Pages](../basics/console-pages.md): the page shell, the data grid and the widgets.

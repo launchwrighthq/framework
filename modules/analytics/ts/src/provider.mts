@@ -2,6 +2,7 @@ import { CACHE } from '@launchwrighthq/cache';
 import { ACCOUNT_FOLD_HOOKS, DB, type Db, type FoldHookRegistry } from '@launchwrighthq/db';
 import { HTTP_MODULE_ROUTES } from '@launchwrighthq/http';
 import { type App, BootError, CLOCK, CONFIG, type Container, messageOf, type ObservePeer, optionalPeer, provider } from '@launchwrighthq/kernel';
+import { addStatSource, STATS } from '@launchwrighthq/stats';
 import { type AnalyticsConfig, analyticsConfig } from './config.mts';
 import { ga4Tags } from './ga4/config.mts';
 import { addGa4SettingsPart } from './ga4/services/client-part.mts';
@@ -14,24 +15,20 @@ import { AnalyticsService } from './services/analytics.mts';
 import { analyticsFoldHook, type FoldHookOptions } from './services/fold.mts';
 import { type AnalyticsQueuePeer, queuePeer } from './services/peers.mts';
 import { AdPixelManager } from './services/pixels.mts';
-import { SnapshotStore } from './services/snapshots.mts';
-import { RollupEngine } from './services/stats.mts';
-import { AD_PIXELS, ANALYTICS, GA4, SNAPSHOTS, STATS } from './tokens.mts';
+import { eventRollup, EVENTS_ROLLUP } from './services/event-rollup.mts';
+import { AD_PIXELS, ANALYTICS, GA4 } from './tokens.mts';
 
 type JobPayload = Parameters<Ga4SendJob['handle']>[0];
 const OBSERVE_PEER = '@launchwrighthq/observe';
 
-/** The schedules that this provider added per app, removed at the shutdown of that app. */
-const unschedules = new WeakMap<App, Array<() => void>>();
-
 /**
- * Binds `ANALYTICS`, `AD_PIXELS`, `STATS`, `SNAPSHOTS` and `GA4`. It needs the `db` and `cache`
- * providers. Boot builds every pixel driver of `analytics.pixels`, so a missing driver key fails
- * boot with the key named. When `auth` binds `ACCOUNT_FOLD_HOOKS`, boot registers the fold hook of `analytics`
- * (job `analytics.fold` with `queue`). With `queue`, boot schedules the jobs `analytics.stats` and
- * `analytics.snapshots` on `analytics.stats.cron` and `analytics.stats.snapshotsCron` when set.
- * Register adds the public GA4 settings to the client settings parts. Boot checks the GA4 routing
- * and, outside `client` mode with a GA4 tag, the ga4 drivers, and mounts the collect route.
+ * Binds `ANALYTICS`, `AD_PIXELS` and `GA4`. It needs the `db` and `cache` providers. Boot builds
+ * every pixel driver of `analytics.pixels`, so a missing driver key fails boot with the key named.
+ * When `auth` binds `ACCOUNT_FOLD_HOOKS`, boot registers the fold hook of `analytics` (job
+ * `analytics.fold` with `queue`). Register adds the event rollup `analytics-events`, with the props
+ * of `analytics.eventDims`, to the stats sources, and the public GA4 settings to the client
+ * settings parts. Boot checks the GA4 routing and, outside `client` mode with a GA4 tag, the ga4
+ * drivers, and mounts the collect route.
  */
 export const analyticsProvider = provider({
   name: 'analytics',
@@ -46,12 +43,12 @@ export const analyticsProvider = provider({
     app.singleton(ANALYTICS, (c) => {
       const a = cfg(c);
       const clock = c.get(CLOCK);
-      return new AnalyticsService({ db: c.get(DB), cache: c.get(CACHE).driver(a.cache), pixels: c.get(AD_PIXELS), now: () => clock.now() }, a);
+      const stats = c.has(STATS) ? { stats: c.get(STATS) } : {};
+      return new AnalyticsService({ db: c.get(DB), cache: c.get(CACHE).driver(a.cache), pixels: c.get(AD_PIXELS), now: () => clock.now(), ...stats }, a);
     });
-    app.singleton(STATS, (c) => new RollupEngine(c.get(DB), c.get(CLOCK)));
-    app.singleton(SNAPSHOTS, (c) => new SnapshotStore(c.get(DB), c.get(CLOCK)));
     app.singleton(GA4, (c) => ga4Service(c, new Ga4DriverManager(cfg(c).ga4, c)));
     addGa4SettingsPart(app, cfg(app).ga4);
+    addStatSource(app, eventRollup({ key: EVENTS_ROLLUP, dims: cfg(app).eventDims }));
   },
   async boot(app) {
     const config = app.get(CONFIG);
@@ -70,12 +67,7 @@ export const analyticsProvider = provider({
     app.get(ANALYTICS);
     const queue = await queuePeer();
     await bindFoldHook(app, queue);
-    await scheduleStats(app, queue);
     await bootGa4(app, queue);
-  },
-  shutdown(app) {
-    for (const off of unschedules.get(app) ?? []) off();
-    unschedules.delete(app);
   },
 });
 
@@ -93,22 +85,6 @@ async function bindFoldHook(app: App, queue: AnalyticsQueuePeer | undefined): Pr
     opts.dispatch = (tx, payload) => app.get(queue.QUEUE).dispatch(foldJob, payload, { tx });
   }
   (app.get(ACCOUNT_FOLD_HOOKS) as FoldHookRegistry<Db>).register(analyticsFoldHook(opts));
-}
-
-/** Schedules the rollup and snapshot jobs on their crons, when set and when the app has the queue. */
-async function scheduleStats(app: App, queue: AnalyticsQueuePeer | undefined): Promise<void> {
-  const { stats } = app.get(CONFIG).section<AnalyticsConfig>('analytics');
-  if (queue === undefined || !app.has(queue.QUEUE) || (stats.cron === null && stats.snapshotsCron === null)) return;
-  const offs: Array<() => void> = [];
-  unschedules.set(app, offs);
-  if (stats.cron !== null) {
-    const { statsJob } = await import('./jobs/stats.job.mts');
-    offs.push(queue.schedule('analytics.stats', stats.cron, statsJob));
-  }
-  if (stats.snapshotsCron !== null) {
-    const { snapshotsJob } = await import('./jobs/snapshots.job.mts');
-    offs.push(queue.schedule('analytics.snapshots', stats.snapshotsCron, snapshotsJob));
-  }
 }
 
 /** The GA4 service over `drivers`. `analytics.ga4.validate` absent: validate when the env is `local` or `test`. */

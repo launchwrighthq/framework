@@ -13,6 +13,7 @@
         "ai-media",
         "analytics",
         "rbac",
+        "stats",
         "secrets",
         "audit",
         "api",

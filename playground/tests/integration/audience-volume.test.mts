@@ -3,7 +3,7 @@
 // test Postgres; without it, 1 000 users on PGlite, so the gate stays fast. Each request clears the
 // answer cache first. The readings print as `audience-volume <pass> <ms> <path>` lines.
 import { ACQUISITIONS, ACQUISITIONS_SOURCE, ACTIVE_DAYS_SOURCE, AUDIENCE, sourceInputOf } from '@launchwrighthq/audience';
-import { analyticsRollupState, analyticsSnapshots, STATS } from '@launchwrighthq/analytics';
+import { STATS, statsSnapshots, statsState } from '@launchwrighthq/stats';
 import { CACHE } from '@launchwrighthq/cache';
 import { DB, openDb, sql } from '@launchwrighthq/db';
 import { serverUrl, sourceTemplate, workerDatabase } from '@launchwrighthq/db/testing';
@@ -99,8 +99,8 @@ async function completeRollups(): Promise<void> {
 /** Forgets the audience snapshots and the coverage of the audience rollups: every read counts live. */
 async function forgetJobs(): Promise<void> {
   const db = booted.app.get(DB);
-  await db.execute(sql`delete from ${analyticsSnapshots} where ${analyticsSnapshots.key} like 'audience.%'`);
-  await db.execute(sql`delete from ${analyticsRollupState} where ${analyticsRollupState.source} in (${sql.join(ROLLUP_SOURCES.map((s) => sql`${s}`), sql`, `)})`);
+  await db.execute(sql`delete from ${statsSnapshots} where ${statsSnapshots.key} like 'audience.%'`);
+  await db.execute(sql`delete from ${statsState} where ${statsState.source} in (${sql.join(ROLLUP_SOURCES.map((s) => sql`${s}`), sql`, `)})`);
 }
 
 async function readings(pass: string, before: () => Promise<void>): Promise<Array<{ path: string; ms: number }>> {

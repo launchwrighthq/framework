@@ -1,9 +1,10 @@
-import { ANALYTICS, SnapshotStore, STATS } from '@launchwrighthq/analytics';
+import { ANALYTICS } from '@launchwrighthq/analytics';
 import { USER_LIST_FILTERS } from '@launchwrighthq/auth';
 import { CACHE } from '@launchwrighthq/cache';
 import { DB } from '@launchwrighthq/db';
 import { type App, CLOCK, CONFIG, provider, z } from '@launchwrighthq/kernel';
 import { PERMISSIONS } from '@launchwrighthq/rbac';
+import { addStatSource, SnapshotStore, STATS } from '@launchwrighthq/stats';
 import { type AudienceConfig, audienceConfig } from './config.mts';
 import { audiencePermissions } from './permissions.mts';
 import { AcquisitionService } from './services/acquisitions.mts';
@@ -26,9 +27,9 @@ const releases = new WeakMap<App, Array<() => void>>();
 
 /**
  * Registers the leaf `audience.read` and binds `AUDIENCE_SOURCES` (unless an earlier provider
- * bound it), `ACQUISITIONS` and `AUDIENCE`. Boot binds
- * `AUDIENCE_MODULES` (which of `notify`, `payments` and `telegram` is on), registers the rollup
- * sources `audience-acquisitions` and `audience-active-days` on `STATS`, defines the analytics
+ * bound it), `ACQUISITIONS` and `AUDIENCE`, and adds the custom sources `audience-acquisitions`
+ * and `audience-active-days` to the stats sources. Boot binds `AUDIENCE_MODULES` (which of
+ * `notify`, `payments` and `telegram` is on), defines the analytics
  * event `auth.user.active`, adds the `reach` and `telegram` filters to `USER_LIST_FILTERS`,
  * listens to the auth events `auth.user_created`, `auth.visitor_attached` and `auth.user_active`,
  * and with `queue` schedules job `audience.snapshots` on `audience.snapshotsCron`. It binds
@@ -37,13 +38,15 @@ const releases = new WeakMap<App, Array<() => void>>();
  */
 export const audienceProvider = provider({
   name: 'audience',
-  requires: ['kernel', 'db', 'rbac', 'auth', 'analytics', 'cache'],
+  requires: ['kernel', 'db', 'rbac', 'auth', 'analytics', 'stats', 'cache'],
   config: { section: 'audience', schema: audienceConfig },
   register(app) {
     app.get(PERMISSIONS).register(audiencePermissions);
     const cfg = app.get(CONFIG).section<AudienceConfig>('audience');
     if (!app.has(AUDIENCE_SOURCES)) app.instance(AUDIENCE_SOURCES, new SourceRuleRegistry());
     const registered = app.get(AUDIENCE_SOURCES);
+    addStatSource(app, acquisitionsSource);
+    addStatSource(app, activeDaysSource);
     app.singleton(
       ACQUISITIONS,
       (c) =>
@@ -84,8 +87,6 @@ export const audienceProvider = provider({
   },
   async boot(app) {
     app.instance(AUDIENCE_MODULES, await modulesOn(app));
-    const stats = app.get(STATS);
-    for (const source of [acquisitionsSource, activeDaysSource]) if (!stats.sources().some((s) => s.key === source.key)) stats.register(source);
     app.get(ANALYTICS).defineTrackedEvent(ACTIVE_EVENT, z.object({}));
     const modules = app.get(AUDIENCE_MODULES);
     const filters = app.get(USER_LIST_FILTERS);

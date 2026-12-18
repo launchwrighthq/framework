@@ -5,7 +5,7 @@
 Where users come from, on which devices, how to reach them and in which language: one acquisition record per user from ordered source rules, active days, devices by surface and OS, notification reach, languages, search console keywords and pages, cached console endpoints and snapshots
 
 - Languages: `ts`
-- Required modules: `kernel`, `db`, `http`, `api`, `rbac`, `auth`, `analytics`, `cache`, `console`
+- Required modules: `kernel`, `db`, `http`, `api`, `rbac`, `auth`, `analytics`, `stats`, `cache`, `console`
 - Optional peers: none
 
 ## Packages {#packages}

@@ -71,11 +71,6 @@ export class Tracking {
     };
   }
 
-  /** The registered events with dims, for `rollup`. */
-  dimmed(): Array<{ name: string; dims: readonly string[] }> {
-    return [...this.defs.values()].filter((d) => d.dims.length > 0).map(({ name, dims }) => ({ name, dims }));
-  }
-
   async track(name: string, props: Record<string, unknown>, actor: Actor, at?: Date, opts: WriteOptions = {}): Promise<TrackedRow> {
     if (opts.tx) return withTx(this, opts.tx).track(name, props, actor, at);
     checkEventName(name);

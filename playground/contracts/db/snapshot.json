@@ -176,67 +176,6 @@
     },
     {
       "module": "analytics",
-      "key": "dirty_hours",
-      "identifier": "analytics_dirty_hours",
-      "name": "analytics_dirty_hours",
-      "tenantScoped": false,
-      "columns": [
-        {
-          "key": "source",
-          "name": "source",
-          "type": "text",
-          "notNull": true,
-          "primaryKey": false,
-          "unique": false,
-          "default": null
-        },
-        {
-          "key": "hour",
-          "name": "hour",
-          "type": "timestamp with time zone",
-          "notNull": true,
-          "primaryKey": false,
-          "unique": false,
-          "default": null
-        },
-        {
-          "key": "until",
-          "name": "until",
-          "type": "timestamp with time zone",
-          "notNull": true,
-          "primaryKey": false,
-          "unique": false,
-          "default": null
-        },
-        {
-          "key": "markedAt",
-          "name": "marked_at",
-          "type": "timestamp with time zone",
-          "notNull": true,
-          "primaryKey": false,
-          "unique": false,
-          "default": null
-        },
-        {
-          "key": "countedMark",
-          "name": "counted_mark",
-          "type": "timestamp with time zone",
-          "notNull": false,
-          "primaryKey": false,
-          "unique": false,
-          "default": null
-        }
-      ],
-      "primaryKey": [
-        "source",
-        "hour"
-      ],
-      "indexes": [],
-      "uniques": [],
-      "foreignKeys": []
-    },
-    {
-      "module": "analytics",
       "key": "events",
       "identifier": "analytics_events",
       "name": "analytics_events",
@@ -325,377 +264,6 @@
             "tenant_id",
             "actor_id",
             "at"
-          ],
-          "unique": false
-        }
-      ],
-      "uniques": [],
-      "foreignKeys": []
-    },
-    {
-      "module": "analytics",
-      "key": "rollup_state",
-      "identifier": "analytics_rollup_state",
-      "name": "analytics_rollup_state",
-      "tenantScoped": false,
-      "columns": [
-        {
-          "key": "source",
-          "name": "source",
-          "type": "text",
-          "notNull": true,
-          "primaryKey": true,
-          "unique": false,
-          "default": null
-        },
-        {
-          "key": "version",
-          "name": "version",
-          "type": "integer",
-          "notNull": true,
-          "primaryKey": false,
-          "unique": false,
-          "default": null
-        },
-        {
-          "key": "coveredFrom",
-          "name": "covered_from",
-          "type": "timestamp with time zone",
-          "notNull": true,
-          "primaryKey": false,
-          "unique": false,
-          "default": null
-        },
-        {
-          "key": "coveredTo",
-          "name": "covered_to",
-          "type": "timestamp with time zone",
-          "notNull": true,
-          "primaryKey": false,
-          "unique": false,
-          "default": null
-        },
-        {
-          "key": "complete",
-          "name": "complete",
-          "type": "boolean",
-          "notNull": true,
-          "primaryKey": false,
-          "unique": false,
-          "default": "false"
-        },
-        {
-          "key": "lastRunAt",
-          "name": "last_run_at",
-          "type": "timestamp with time zone",
-          "notNull": true,
-          "primaryKey": false,
-          "unique": false,
-          "default": null
-        },
-        {
-          "key": "lastRows",
-          "name": "last_rows",
-          "type": "integer",
-          "notNull": true,
-          "primaryKey": false,
-          "unique": false,
-          "default": "0"
-        },
-        {
-          "key": "lastMs",
-          "name": "last_ms",
-          "type": "integer",
-          "notNull": true,
-          "primaryKey": false,
-          "unique": false,
-          "default": "0"
-        }
-      ],
-      "primaryKey": [],
-      "indexes": [],
-      "uniques": [],
-      "foreignKeys": []
-    },
-    {
-      "module": "analytics",
-      "key": "rollups",
-      "identifier": "analytics_rollups",
-      "name": "analytics_rollups",
-      "tenantScoped": true,
-      "columns": [
-        {
-          "key": "id",
-          "name": "id",
-          "type": "uuid",
-          "notNull": true,
-          "primaryKey": true,
-          "unique": false,
-          "default": "gen_random_uuid()",
-          "runtimeDefault": "uuidv7"
-        },
-        {
-          "key": "tenantId",
-          "name": "tenant_id",
-          "type": "uuid",
-          "notNull": true,
-          "primaryKey": false,
-          "unique": false,
-          "default": null
-        },
-        {
-          "key": "name",
-          "name": "name",
-          "type": "text",
-          "notNull": true,
-          "primaryKey": false,
-          "unique": false,
-          "default": null
-        },
-        {
-          "key": "bucket",
-          "name": "bucket",
-          "type": "text",
-          "notNull": true,
-          "primaryKey": false,
-          "unique": false,
-          "default": null
-        },
-        {
-          "key": "bucketStart",
-          "name": "bucket_start",
-          "type": "timestamp with time zone",
-          "notNull": true,
-          "primaryKey": false,
-          "unique": false,
-          "default": null
-        },
-        {
-          "key": "dimsHash",
-          "name": "dims_hash",
-          "type": "text",
-          "notNull": true,
-          "primaryKey": false,
-          "unique": false,
-          "default": null
-        },
-        {
-          "key": "dims",
-          "name": "dims",
-          "type": "jsonb",
-          "notNull": true,
-          "primaryKey": false,
-          "unique": false,
-          "default": null
-        },
-        {
-          "key": "count",
-          "name": "count",
-          "type": "bigint",
-          "notNull": true,
-          "primaryKey": false,
-          "unique": false,
-          "default": null
-        },
-        {
-          "key": "updatedAt",
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "notNull": true,
-          "primaryKey": false,
-          "unique": false,
-          "default": "now()"
-        }
-      ],
-      "primaryKey": [],
-      "indexes": [
-        {
-          "name": null,
-          "columns": [
-            "tenant_id"
-          ],
-          "unique": false
-        },
-        {
-          "name": null,
-          "columns": [
-            "tenant_id",
-            "name",
-            "bucket",
-            "bucket_start"
-          ],
-          "unique": false
-        }
-      ],
-      "uniques": [
-        {
-          "name": "analytics_rollups_tenant_id_name_bucket_bucket_start_dims_hash_unique",
-          "columns": [
-            "tenant_id",
-            "name",
-            "bucket",
-            "bucket_start",
-            "dims_hash"
-          ]
-        }
-      ],
-      "foreignKeys": []
-    },
-    {
-      "module": "analytics",
-      "key": "snapshots",
-      "identifier": "analytics_snapshots",
-      "name": "analytics_snapshots",
-      "tenantScoped": false,
-      "columns": [
-        {
-          "key": "key",
-          "name": "key",
-          "type": "text",
-          "notNull": true,
-          "primaryKey": false,
-          "unique": false,
-          "default": null
-        },
-        {
-          "key": "range",
-          "name": "range",
-          "type": "text",
-          "notNull": true,
-          "primaryKey": false,
-          "unique": false,
-          "default": null
-        },
-        {
-          "key": "computedAt",
-          "name": "computed_at",
-          "type": "timestamp with time zone",
-          "notNull": true,
-          "primaryKey": false,
-          "unique": false,
-          "default": null
-        },
-        {
-          "key": "value",
-          "name": "value",
-          "type": "jsonb",
-          "notNull": true,
-          "primaryKey": false,
-          "unique": false,
-          "default": null
-        }
-      ],
-      "primaryKey": [
-        "key",
-        "range"
-      ],
-      "indexes": [],
-      "uniques": [],
-      "foreignKeys": []
-    },
-    {
-      "module": "analytics",
-      "key": "stat_buckets",
-      "identifier": "analytics_stat_buckets",
-      "name": "analytics_stat_buckets",
-      "tenantScoped": true,
-      "columns": [
-        {
-          "key": "tenantId",
-          "name": "tenant_id",
-          "type": "uuid",
-          "notNull": true,
-          "primaryKey": false,
-          "unique": false,
-          "default": null
-        },
-        {
-          "key": "metric",
-          "name": "metric",
-          "type": "text",
-          "notNull": true,
-          "primaryKey": false,
-          "unique": false,
-          "default": null
-        },
-        {
-          "key": "hour",
-          "name": "hour",
-          "type": "timestamp with time zone",
-          "notNull": true,
-          "primaryKey": false,
-          "unique": false,
-          "default": null
-        },
-        {
-          "key": "d1",
-          "name": "d1",
-          "type": "text",
-          "notNull": true,
-          "primaryKey": false,
-          "unique": false,
-          "default": "''"
-        },
-        {
-          "key": "d2",
-          "name": "d2",
-          "type": "text",
-          "notNull": true,
-          "primaryKey": false,
-          "unique": false,
-          "default": "''"
-        },
-        {
-          "key": "d3",
-          "name": "d3",
-          "type": "text",
-          "notNull": true,
-          "primaryKey": false,
-          "unique": false,
-          "default": "''"
-        },
-        {
-          "key": "d4",
-          "name": "d4",
-          "type": "text",
-          "notNull": true,
-          "primaryKey": false,
-          "unique": false,
-          "default": "''"
-        },
-        {
-          "key": "value",
-          "name": "value",
-          "type": "bigint",
-          "notNull": true,
-          "primaryKey": false,
-          "unique": false,
-          "default": null
-        },
-        {
-          "key": "updatedAt",
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "notNull": true,
-          "primaryKey": false,
-          "unique": false,
-          "default": "now()"
-        }
-      ],
-      "primaryKey": [
-        "tenant_id",
-        "metric",
-        "hour",
-        "d1",
-        "d2",
-        "d3",
-        "d4"
-      ],
-      "indexes": [
-        {
-          "name": null,
-          "columns": [
-            "tenant_id"
           ],
           "unique": false
         }
@@ -18793,6 +18361,578 @@
           "expression": "depth >= 1"
         }
       ]
+    },
+    {
+      "module": "stats",
+      "key": "buckets",
+      "identifier": "stats_buckets",
+      "name": "stats_buckets",
+      "tenantScoped": true,
+      "columns": [
+        {
+          "key": "tenantId",
+          "name": "tenant_id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "metric",
+          "name": "metric",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "hour",
+          "name": "hour",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "d1",
+          "name": "d1",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "''"
+        },
+        {
+          "key": "d2",
+          "name": "d2",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "''"
+        },
+        {
+          "key": "d3",
+          "name": "d3",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "''"
+        },
+        {
+          "key": "d4",
+          "name": "d4",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "''"
+        },
+        {
+          "key": "value",
+          "name": "value",
+          "type": "bigint",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "updatedAt",
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "now()"
+        }
+      ],
+      "primaryKey": [
+        "tenant_id",
+        "metric",
+        "hour",
+        "d1",
+        "d2",
+        "d3",
+        "d4"
+      ],
+      "indexes": [
+        {
+          "name": null,
+          "columns": [
+            "tenant_id"
+          ],
+          "unique": false
+        },
+        {
+          "name": "stats_buckets_hour_idx",
+          "columns": [
+            "hour"
+          ],
+          "unique": false
+        }
+      ],
+      "uniques": [],
+      "foreignKeys": []
+    },
+    {
+      "module": "stats",
+      "key": "days",
+      "identifier": "stats_days",
+      "name": "stats_days",
+      "tenantScoped": true,
+      "columns": [
+        {
+          "key": "tenantId",
+          "name": "tenant_id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "metric",
+          "name": "metric",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "day",
+          "name": "day",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "d1",
+          "name": "d1",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "''"
+        },
+        {
+          "key": "d2",
+          "name": "d2",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "''"
+        },
+        {
+          "key": "d3",
+          "name": "d3",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "''"
+        },
+        {
+          "key": "d4",
+          "name": "d4",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "''"
+        },
+        {
+          "key": "value",
+          "name": "value",
+          "type": "bigint",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "updatedAt",
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "now()"
+        }
+      ],
+      "primaryKey": [
+        "tenant_id",
+        "metric",
+        "day",
+        "d1",
+        "d2",
+        "d3",
+        "d4"
+      ],
+      "indexes": [
+        {
+          "name": null,
+          "columns": [
+            "tenant_id"
+          ],
+          "unique": false
+        },
+        {
+          "name": "stats_days_day_idx",
+          "columns": [
+            "day"
+          ],
+          "unique": false
+        }
+      ],
+      "uniques": [],
+      "foreignKeys": []
+    },
+    {
+      "module": "stats",
+      "key": "marks",
+      "identifier": "stats_marks",
+      "name": "stats_marks",
+      "tenantScoped": false,
+      "columns": [
+        {
+          "key": "id",
+          "name": "id",
+          "type": "bigserial",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "source",
+          "name": "source",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "hour",
+          "name": "hour",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "until",
+          "name": "until",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "markedAt",
+          "name": "marked_at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "now()"
+        }
+      ],
+      "primaryKey": [],
+      "indexes": [
+        {
+          "name": "stats_marks_source_idx",
+          "columns": [
+            "source",
+            "id"
+          ],
+          "unique": false
+        }
+      ],
+      "uniques": [],
+      "foreignKeys": []
+    },
+    {
+      "module": "stats",
+      "key": "person_days",
+      "identifier": "stats_person_days",
+      "name": "stats_person_days",
+      "tenantScoped": true,
+      "columns": [
+        {
+          "key": "tenantId",
+          "name": "tenant_id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "fact",
+          "name": "fact",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "day",
+          "name": "day",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "subject",
+          "name": "subject",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "d1",
+          "name": "d1",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "''"
+        },
+        {
+          "key": "d2",
+          "name": "d2",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "''"
+        },
+        {
+          "key": "at",
+          "name": "at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        }
+      ],
+      "primaryKey": [
+        "tenant_id",
+        "fact",
+        "day",
+        "subject",
+        "d1",
+        "d2"
+      ],
+      "indexes": [
+        {
+          "name": null,
+          "columns": [
+            "tenant_id"
+          ],
+          "unique": false
+        },
+        {
+          "name": "stats_person_days_subject_idx",
+          "columns": [
+            "subject"
+          ],
+          "unique": false
+        }
+      ],
+      "uniques": [],
+      "foreignKeys": []
+    },
+    {
+      "module": "stats",
+      "key": "snapshots",
+      "identifier": "stats_snapshots",
+      "name": "stats_snapshots",
+      "tenantScoped": false,
+      "columns": [
+        {
+          "key": "key",
+          "name": "key",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "range",
+          "name": "range",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "computedAt",
+          "name": "computed_at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "value",
+          "name": "value",
+          "type": "jsonb",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        }
+      ],
+      "primaryKey": [
+        "key",
+        "range"
+      ],
+      "indexes": [],
+      "uniques": [],
+      "foreignKeys": []
+    },
+    {
+      "module": "stats",
+      "key": "state",
+      "identifier": "stats_state",
+      "name": "stats_state",
+      "tenantScoped": false,
+      "columns": [
+        {
+          "key": "source",
+          "name": "source",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "kind",
+          "name": "kind",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "version",
+          "name": "version",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "fingerprint",
+          "name": "fingerprint",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "coveredFrom",
+          "name": "covered_from",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "coveredTo",
+          "name": "covered_to",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "complete",
+          "name": "complete",
+          "type": "boolean",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "false"
+        },
+        {
+          "key": "touchedFrom",
+          "name": "touched_from",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "lastRunAt",
+          "name": "last_run_at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "lastRows",
+          "name": "last_rows",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "0"
+        },
+        {
+          "key": "lastMs",
+          "name": "last_ms",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "0"
+        },
+        {
+          "key": "warnings",
+          "name": "warnings",
+          "type": "jsonb",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "'[]'::jsonb"
+        }
+      ],
+      "primaryKey": [],
+      "indexes": [],
+      "uniques": [],
+      "foreignKeys": []
     },
     {
       "module": "telegram",
