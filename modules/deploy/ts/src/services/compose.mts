@@ -4,7 +4,7 @@ import { type ContainerStatus, type NodePrepareResult, type NodeStatus, type Onc
 import { backupPaths, backupSettings, renderBackupScript, renderBackupService, renderBackupTimer } from './backup.mts';
 import { caddyNetworkNames, caddySettings, extraHostEntry, hasCaddy, hostsOf, pathsOn, renderCaddyfile, servesHost, siteKeys } from './caddyfile.mts';
 import { appDigests, countsForDigest, envFileOf, extraEnvFile, serviceApps, serviceEnvFiles, serviceRelease } from './compose-apps.mts';
-import { onceCommand, runOnceOn } from './compose-once.mts';
+import { onceCommand, oneOffService, runOnceOn } from './compose-once.mts';
 import { containersHealthy, phaseDigestGate, phaseServices, phaseUpCommand, serviceArgs } from './compose-phase.mts';
 import { releaseEnvDigest } from './env-digest.mts';
 import { ADDRESSES_COMMAND, composeMount, hostPaths, hostPortOf, isHostPath, mountsOf, parseAddresses, portsOf, publishAddresses, publishClashes, publishList } from './compose-host.mts';
@@ -236,7 +236,7 @@ export function layout(s: ComposeSettings, releaseId?: string) {
   const dir = s.dir ?? `/srv/${s.project}`;
   const rel = releaseId ? `${dir}/releases/${releaseId}` : '';
   const caddy = `${dir}/caddy`;
-  return { dir, release: rel, compose: `${rel}/compose.yaml`, env: `${rel}/.env`, meta: `${rel}/release.json`, caddy, caddyfile: `${caddy}/Caddyfile`, current: `${dir}/current`, previous: `${dir}/previous` };
+  return { dir, release: rel, compose: `${rel}/compose.yaml`, once: `${rel}/compose.once.yaml`, env: `${rel}/.env`, meta: `${rel}/release.json`, caddy, caddyfile: `${caddy}/Caddyfile`, current: `${dir}/current`, previous: `${dir}/previous` };
 }
 
 /** The `release.json` of a node: the release id, the images, the env digest and the service names. Never an env value. */
@@ -247,6 +247,28 @@ function releaseMeta(s: ComposeSettings, release: Release): string {
 
 /** The Compose file of a release, as JSON (a YAML parser reads JSON). */
 export function renderCompose(s: ComposeSettings, release: Release): string {
+  return `${JSON.stringify(composeDocument(s, release), null, 2)}\n`;
+}
+
+/**
+ * The Compose file of a one-off run of `service`: the Compose file of the release with
+ * `oneOffService` applied to that service, so its container can run beside the running one.
+ * The other services, the networks and the volumes stay as they are, so Compose finds the
+ * networks of the running project unchanged. Throws `deploy.release.migrate` for an unknown service.
+ */
+export function renderOnceCompose(s: ComposeSettings, release: Release, service: string): string {
+  const doc = composeDocument(s, release);
+  const services = doc.services as Record<string, Record<string, unknown>>;
+  const svc = services[service];
+  if (svc === undefined) {
+    throw new LaunchwrightError('deploy.release.migrate', `release ${release.id} has no service ${service} for a one-off run (services: ${Object.keys(services).join(', ')})`, { context: { service } });
+  }
+  services[service] = oneOffService(svc);
+  return `${JSON.stringify(doc, null, 2)}\n`;
+}
+
+/** The Compose document of a release, before it becomes the text of a file. */
+function composeDocument(s: ComposeSettings, release: Release): Record<string, unknown> {
   const paths = layout(s, release.id);
   const services: Record<string, unknown> = {};
   for (const [name, svc] of Object.entries(s.services)) {
@@ -285,7 +307,7 @@ export function renderCompose(s: ComposeSettings, release: Release): string {
   }
   if (Object.keys(volumes).length > 0) doc.volumes = volumes;
   if (Object.keys(s.networks).length > 0) doc.networks = s.networks;
-  return `${JSON.stringify(doc, null, 2)}\n`;
+  return doc;
 }
 
 /** The services Caddy waits for: every app service as a list, or the long form when `caddy.dependsOn` adds entries. */
@@ -591,10 +613,16 @@ export class ComposeNodes implements NodeOps {
     return prev;
   }
 
-  /** Runs a command once in a one-off container of a service, from the Compose file that prepare wrote for `release`. */
+  /**
+   * Runs a command once in a one-off container of a service of `release`. It first writes the once
+   * file of that service into the release folder that prepare wrote, and runs it under the same
+   * project name, so the container joins the networks of the running project.
+   */
   async runOnce(node: string, release: Release, request: OnceRequest): Promise<OnceResult> {
     const p = layout(this.s, release.id);
-    return runOnceOn(await this.session(node), node, onceCommand(p.dir, this.compose(p.compose), request), request);
+    const session = await this.session(node);
+    await writeRemote(session, p.once, renderOnceCompose(this.s, release, request.service), node);
+    return runOnceOn(session, node, onceCommand(p.dir, this.compose(p.once), request), request);
   }
 
   digestGate(release: Release): DigestGate {

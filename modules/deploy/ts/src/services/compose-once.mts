@@ -6,6 +6,30 @@ import { type ExecResult, lastLines, shq, type SshSession } from './ssh.mts';
 /** The number of last output lines that a one-off run gives back in `tail`. */
 export const ONCE_TAIL_LINES = 20;
 
+/** The keys of a Compose service that only one container may hold. */
+const FIXED_SERVICE_KEYS = ['container_name', 'ports', 'mac_address'];
+/** The keys of a network entry of a service that only one container may hold. */
+const FIXED_NETWORK_KEYS = ['ipv4_address', 'ipv6_address', 'mac_address'];
+
+function without(entry: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(entry).filter(([key]) => !keys.includes(key)));
+}
+
+/**
+ * A rendered Compose service for a one-off container that runs beside the running one. It keeps the
+ * image, the env files, `environment`, the volumes and each network with its aliases, and drops the
+ * fixed addresses, the container name and the ports, which the running container holds.
+ */
+export function oneOffService(service: Record<string, unknown>): Record<string, unknown> {
+  const out = without(service, FIXED_SERVICE_KEYS);
+  const networks = service.networks;
+  if (typeof networks !== 'object' || networks === null || Array.isArray(networks)) return out;
+  out.networks = Object.fromEntries(
+    Object.entries(networks as Record<string, unknown>).map(([name, join]) => [name, typeof join === 'object' && join !== null ? without(join as Record<string, unknown>, FIXED_NETWORK_KEYS) : join]),
+  );
+  return out;
+}
+
 /** The shell line of a one-off run in `dir`: `<compose> run --rm --no-deps -T --name <name> <service> <command>`, each value quoted. */
 export function onceCommand(dir: string, compose: string, request: Pick<OnceRequest, 'service' | 'command' | 'name'>): string {
   const args = [request.service, ...request.command].map(shq).join(' ');

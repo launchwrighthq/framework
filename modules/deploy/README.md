@@ -1728,15 +1728,18 @@ that updates no node runs no migration. A rollback runs
 no migration. A release phase (`services`) with the table runs the migration before that phase
 starts.
 
-The node runs a Compose one-off container of the service from the Compose file of the new release,
-in the target folder `dir`:
+The node writes `releases/<id>/compose.once.yaml` beside the Compose file of the new release, and
+runs a Compose one-off container of the service from it, in the target folder `dir`:
 
 ```bash
-cd '<dir>' && docker compose -p '<project>' -f '<dir>/releases/<id>/compose.yaml' run --rm --no-deps -T --name 'lw-migrate-<id>' 'api' 'npx' '--no-install' 'lw' 'db' 'migrate'
+cd '<dir>' && docker compose -p '<project>' -f '<dir>/releases/<id>/compose.once.yaml' run --rm --no-deps -T --name 'lw-migrate-<id>' 'api' 'npx' '--no-install' 'lw' 'db' 'migrate'
 ```
 
-The container gets the new image, every env file of the service and its `environment` keys, and
-its networks. `--no-deps` leaves the running services alone. The host env file of `hostEnv` alone
+The container gets the new image, every env file of the service and its `environment` keys, its
+volumes, and its networks with their aliases. The once file drops the fixed addresses of the
+service (`ipv4_address`, `ipv6_address`, `mac_address`), its container name and its ports. So a
+service with `ipv4Address` can run a migration while its running container holds that address.
+`--no-deps` leaves the running services alone. The host env file of `hostEnv` alone
 misses the `environment` keys, so a `host-script` with `docker run --env-file` is not the same.
 
 The plan prints `migrate on <node>: <service> <command>` for each target. With no node to update,

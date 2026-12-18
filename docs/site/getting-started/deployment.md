@@ -798,14 +798,17 @@ runs it. `timeoutMs` limits the run, and the default is 1800000 (30 minutes).
 
 The rollout of each target runs the command once. It runs after every node pulled the release and
 passed the digest check, and before the first node switches. The node starts a Compose one-off
-container of the service from the Compose file of the new release:
+container of the service from `compose.once.yaml`, which it writes beside the Compose file of the
+new release:
 
 ```bash
-docker compose -p 'podcasts' -f '<dir>/releases/c-1a2b3c4d5e6f/compose.yaml' run --rm --no-deps -T --name 'lw-migrate-c-1a2b3c4d5e6f' 'api' 'npx' '--no-install' 'lw' 'db' 'migrate'
+docker compose -p 'podcasts' -f '<dir>/releases/c-1a2b3c4d5e6f/compose.once.yaml' run --rm --no-deps -T --name 'lw-migrate-c-1a2b3c4d5e6f' 'api' 'npx' '--no-install' 'lw' 'db' 'migrate'
 ```
 
-So the container has the new image, the env files and the `environment` keys of `api`, and its
-networks. `--no-deps` leaves the running services alone. A plan that updates no node runs no
+So the container has the new image, the env files and the `environment` keys of `api`, its
+volumes, and its networks. The once file drops the fixed addresses, the container name and the
+ports of `api`, so a service with `ipv4Address` can run a migration while it serves. `--no-deps`
+leaves the running services alone. A plan that updates no node runs no
 migration, and a rollback runs none.
 
 The plan of the run shows the migration of each target, after the node count of the target:
