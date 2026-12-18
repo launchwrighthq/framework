@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "path": "/v1/console/referrals/rates",
+  "query": "",
+  "status": 200,
+  "body": {
+    "depth": 2,
+    "rates": [
+      1200,
+      600
+    ],
+    "source": "history",
+    "fromAt": "2026-12-18T09:59:26.240Z"
+  }
+}

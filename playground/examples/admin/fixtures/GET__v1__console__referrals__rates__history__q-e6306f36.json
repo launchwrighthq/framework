@@ -1,0 +1,22 @@
+{
+  "method": "GET",
+  "path": "/v1/console/referrals/rates/history",
+  "query": "page=1&pageSize=25",
+  "status": 200,
+  "body": {
+    "rows": [
+      {
+        "id": "01a28897-98fe-77b0-b440-83626e88cd98",
+        "rates": [
+          1200,
+          600
+        ],
+        "fromAt": "2026-12-18T09:59:26.240Z",
+        "actorId": "01a28895-6c08-76ce-a000-0656708b099d",
+        "reason": "Higher rates for the spring promotion",
+        "createdAt": "2026-12-18T09:59:26.240Z"
+      }
+    ],
+    "total": 1
+  }
+}

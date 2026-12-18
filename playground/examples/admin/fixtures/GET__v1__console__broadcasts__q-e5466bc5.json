@@ -6,7 +6,7 @@
   "body": {
     "rows": [
       {
-        "id": "01a287a1-1394-7047-8c0e-8184ba997950",
+        "id": "01a28897-96f4-7742-8903-d37191507442",
         "name": "Weekly digest 4",
         "state": "draft",
         "channels": [
@@ -31,10 +31,10 @@
         "finishedAt": null,
         "recipientCount": 0,
         "queuedCount": 0,
-        "createdAt": "2026-12-18T05:30:09.926Z"
+        "createdAt": "2026-12-18T09:59:25.718Z"
       },
       {
-        "id": "01a287a1-138b-76ce-a4e2-78d9d0403f67",
+        "id": "01a28897-96f1-7774-9ddb-b3b885507fd4",
         "name": "Product tips",
         "state": "draft",
         "channels": [
@@ -59,10 +59,10 @@
         "finishedAt": null,
         "recipientCount": 0,
         "queuedCount": 0,
-        "createdAt": "2026-12-18T05:30:09.915Z"
+        "createdAt": "2026-12-18T09:59:25.716Z"
       },
       {
-        "id": "01a287a1-137f-7577-b7f2-47c81ede143e",
+        "id": "01a28897-96ec-7238-8fe1-518741505166",
         "name": "Holiday hours",
         "state": "scheduled",
         "channels": [
@@ -81,16 +81,16 @@
         },
         "abtest": null,
         "groupWords": null,
-        "sendAt": "2026-12-21T05:30:09.907Z",
+        "sendAt": "2026-12-21T09:59:25.712Z",
         "startedAt": null,
         "pausedAt": null,
         "finishedAt": null,
         "recipientCount": 0,
         "queuedCount": 0,
-        "createdAt": "2026-12-18T05:30:09.904Z"
+        "createdAt": "2026-12-18T09:59:25.710Z"
       },
       {
-        "id": "01a287a1-1368-7787-a483-345eb4c8efc0",
+        "id": "01a28897-96da-7775-9cae-262880783a3c",
         "name": "Referral bonus",
         "state": "paused",
         "channels": [
@@ -109,16 +109,16 @@
         },
         "abtest": null,
         "groupWords": null,
-        "sendAt": "2026-12-16T05:30:09.886Z",
-        "startedAt": "2026-12-16T05:30:09.886Z",
-        "pausedAt": "2026-12-16T05:30:09.897Z",
+        "sendAt": "2026-12-16T09:59:25.695Z",
+        "startedAt": "2026-12-16T09:59:25.695Z",
+        "pausedAt": "2026-12-16T09:59:25.707Z",
         "finishedAt": null,
         "recipientCount": 0,
         "queuedCount": 0,
-        "createdAt": "2026-12-18T05:30:09.880Z"
+        "createdAt": "2026-12-18T09:59:25.692Z"
       },
       {
-        "id": "01a287a1-134f-70dc-bfce-702b88f7b6a1",
+        "id": "01a28897-96ce-76c3-95a0-2d2a671b161c",
         "name": "Maintenance notice",
         "state": "cancelled",
         "channels": [
@@ -137,16 +137,16 @@
         },
         "abtest": null,
         "groupWords": null,
-        "sendAt": "2026-12-13T05:30:09.861Z",
-        "startedAt": "2026-12-13T05:30:09.861Z",
+        "sendAt": "2026-12-13T09:59:25.683Z",
+        "startedAt": "2026-12-13T09:59:25.683Z",
         "pausedAt": null,
-        "finishedAt": "2026-12-13T05:30:09.874Z",
+        "finishedAt": "2026-12-13T09:59:25.689Z",
         "recipientCount": 0,
         "queuedCount": 0,
-        "createdAt": "2026-12-18T05:30:09.856Z"
+        "createdAt": "2026-12-18T09:59:25.681Z"
       },
       {
-        "id": "01a287a1-134b-76c2-a2a0-2d4cd0dde7c0",
+        "id": "01a28897-96cc-7626-be4b-4fdfcaf276c8",
         "name": "Weekly digest 3",
         "state": "draft",
         "channels": [
@@ -171,10 +171,10 @@
         "finishedAt": null,
         "recipientCount": 0,
         "queuedCount": 0,
-        "createdAt": "2026-12-18T05:30:09.851Z"
+        "createdAt": "2026-12-18T09:59:25.679Z"
       },
       {
-        "id": "01a287a1-1337-7306-8ff1-466c7c51cb8b",
+        "id": "01a28897-96c5-7217-b0db-f33b4e68f951",
         "name": "Annual plan offer",
         "state": "sending",
         "channels": [
@@ -193,16 +193,16 @@
         },
         "abtest": null,
         "groupWords": null,
-        "sendAt": "2026-12-18T05:30:09.838Z",
-        "startedAt": "2026-12-18T05:30:09.838Z",
+        "sendAt": "2026-12-18T09:59:25.674Z",
+        "startedAt": "2026-12-18T09:59:25.674Z",
         "pausedAt": null,
         "finishedAt": null,
         "recipientCount": 0,
         "queuedCount": 0,
-        "createdAt": "2026-12-18T05:30:09.832Z"
+        "createdAt": "2026-12-18T09:59:25.671Z"
       },
       {
-        "id": "01a287a0-b6c7-728d-bc6c-71fcb3cf619a",
+        "id": "01a28897-910a-720f-ad9b-d152f625c6d3",
         "name": "Weekly digest 2",
         "state": "done",
         "channels": [
@@ -221,16 +221,16 @@
         },
         "abtest": null,
         "groupWords": null,
-        "sendAt": "2026-12-04T05:29:46.174Z",
-        "startedAt": "2026-12-04T05:29:46.174Z",
+        "sendAt": "2026-12-04T09:59:24.207Z",
+        "startedAt": "2026-12-04T09:59:24.207Z",
         "pausedAt": null,
-        "finishedAt": "2026-12-18T05:30:09.826Z",
+        "finishedAt": "2026-12-18T09:59:25.544Z",
         "recipientCount": 131,
         "queuedCount": 131,
-        "createdAt": "2026-12-18T05:29:46.168Z"
+        "createdAt": "2026-12-18T09:59:24.204Z"
       },
       {
-        "id": "01a287a0-b6c3-730c-9bd5-f0f220390c51",
+        "id": "01a28897-9108-7021-b9c1-b5db24302eb3",
         "name": "Survey invite",
         "state": "draft",
         "channels": [
@@ -255,10 +255,10 @@
         "finishedAt": null,
         "recipientCount": 0,
         "queuedCount": 0,
-        "createdAt": "2026-12-18T05:29:46.163Z"
+        "createdAt": "2026-12-18T09:59:24.202Z"
       },
       {
-        "id": "01a287a0-a9b6-7332-ac36-0d3fc3ea0d95",
+        "id": "01a28897-3729-726e-b69f-8abfd7b96453",
         "name": "Weekly digest 1",
         "state": "done",
         "channels": [
@@ -277,23 +277,27 @@
         },
         "abtest": null,
         "groupWords": null,
-        "sendAt": "2026-11-27T05:29:42.828Z",
-        "startedAt": "2026-11-27T05:29:42.828Z",
+        "sendAt": "2026-11-27T09:59:01.198Z",
+        "startedAt": "2026-11-27T09:59:01.198Z",
         "pausedAt": null,
-        "finishedAt": "2026-12-18T05:29:46.158Z",
+        "finishedAt": "2026-12-18T09:59:24.095Z",
         "recipientCount": 131,
         "queuedCount": 131,
-        "createdAt": "2026-12-18T05:29:42.823Z"
+        "createdAt": "2026-12-18T09:59:01.195Z"
       },
       {
-        "id": "01a287a0-7a8e-7225-b545-ad9629b08f7c",
+        "id": "01a28897-22dc-7027-ad9c-6a87d4bfd535",
         "name": "Spring release",
         "state": "done",
         "channels": [
           "in-app"
         ],
         "audience": {
-          "criteria": {}
+          "criteria": {
+            "locales": [
+              "en"
+            ]
+          }
         },
         "words": {
           "byLocale": {
@@ -305,16 +309,16 @@
         },
         "abtest": null,
         "groupWords": null,
-        "sendAt": "2026-11-24T05:29:30.755Z",
-        "startedAt": "2026-11-24T05:29:30.755Z",
+        "sendAt": "2026-11-10T09:58:56.001Z",
+        "startedAt": "2026-11-10T09:58:56.001Z",
         "pausedAt": null,
-        "finishedAt": "2026-12-18T05:29:42.817Z",
-        "recipientCount": 131,
-        "queuedCount": 131,
-        "createdAt": "2026-12-18T05:29:30.750Z"
+        "finishedAt": "2026-12-18T09:59:01.098Z",
+        "recipientCount": 118,
+        "queuedCount": 118,
+        "createdAt": "2026-12-18T09:58:55.998Z"
       },
       {
-        "id": "01a287a0-6e07-731f-ae80-dedbf4514d47",
+        "id": "01a28897-1cd7-709c-a5d1-cf8e61034f40",
         "name": "Welcome series",
         "state": "done",
         "channels": [
@@ -333,16 +337,16 @@
         },
         "abtest": null,
         "groupWords": null,
-        "sendAt": "2026-11-21T05:29:27.550Z",
-        "startedAt": "2026-11-21T05:29:27.550Z",
+        "sendAt": "2026-11-03T09:58:54.460Z",
+        "startedAt": "2026-11-03T09:58:54.460Z",
         "pausedAt": null,
-        "finishedAt": "2026-12-18T05:29:30.746Z",
+        "finishedAt": "2026-12-18T09:58:55.880Z",
         "recipientCount": 131,
         "queuedCount": 131,
-        "createdAt": "2026-12-18T05:29:27.543Z"
+        "createdAt": "2026-12-18T09:58:54.457Z"
       },
       {
-        "id": "01a2879e-d456-744e-b0a5-acd2b9e0ac7f",
+        "id": "01a28895-7fe1-7390-af0a-e4bc2f45ff4e",
         "name": "harbor-reviews: New episode",
         "state": "draft",
         "channels": [
@@ -352,8 +356,8 @@
           "scope": {
             "key": "partners.partner",
             "value": {
-              "bot": "01a2879e-d2e7-75d9-9e35-e2abac8efc09",
-              "partnerId": "01a2879e-d0ee-75ba-b95a-4a7033dc8070"
+              "bot": "01a28895-7f21-7364-a9f5-62b3b5091807",
+              "partnerId": "01a28895-7e1e-7637-9bc2-d87dd574ee21"
             }
           },
           "criteria": {}
@@ -375,10 +379,10 @@
         "finishedAt": null,
         "recipientCount": 0,
         "queuedCount": 0,
-        "createdAt": "2026-12-18T05:27:42.662Z"
+        "createdAt": "2026-12-18T09:57:08.738Z"
       },
       {
-        "id": "01a2879e-d0d6-754e-b4da-be49f5763528",
+        "id": "01a28895-7e15-744b-b18a-393012f5dc6f",
         "name": "pine-labs: New episode",
         "state": "draft",
         "channels": [
@@ -388,8 +392,8 @@
           "scope": {
             "key": "partners.partner",
             "value": {
-              "bot": "01a2879e-cf94-77a9-b732-915fb24b0cec",
-              "partnerId": "01a2879e-cb7f-75ab-9de6-40e6ebe20565"
+              "bot": "01a28895-7d5b-7483-85bc-b9f1ae55480d",
+              "partnerId": "01a28895-7afe-7277-8f34-0d3733690d76"
             }
           },
           "criteria": {}
@@ -411,10 +415,10 @@
         "finishedAt": null,
         "recipientCount": 0,
         "queuedCount": 0,
-        "createdAt": "2026-12-18T05:27:41.765Z"
+        "createdAt": "2026-12-18T09:57:08.279Z"
       },
       {
-        "id": "01a2879e-cb6d-71dd-ba66-acaf23a73d34",
+        "id": "01a28895-7af4-7689-a75f-9950aa38f201",
         "name": "bluebird-studio: New episode",
         "state": "draft",
         "channels": [
@@ -424,8 +428,8 @@
           "scope": {
             "key": "partners.partner",
             "value": {
-              "bot": "01a2879e-c9f0-7506-b0c5-3c8af4ff8bde",
-              "partnerId": "01a2879e-c643-71a8-9cf5-24887ef72c86"
+              "bot": "01a28895-7a31-7331-b992-3f2aa19b24e1",
+              "partnerId": "01a28895-786e-73a5-b45f-e7b6a9c106d4"
             }
           },
           "criteria": {}
@@ -447,10 +451,10 @@
         "finishedAt": null,
         "recipientCount": 0,
         "queuedCount": 0,
-        "createdAt": "2026-12-18T05:27:40.380Z"
+        "createdAt": "2026-12-18T09:57:07.478Z"
       },
       {
-        "id": "01a2879e-c615-739f-87b3-4ad98abc250a",
+        "id": "01a28895-785b-72c4-8530-f5cf2bd239dd",
         "name": "northwind-media: New episode",
         "state": "draft",
         "channels": [
@@ -460,8 +464,8 @@
           "scope": {
             "key": "partners.partner",
             "value": {
-              "bot": "01a2879e-c470-7728-9023-a02013d20b7f",
-              "partnerId": "01a2879e-c213-75e6-9ff8-a0fa8e7a2cd9"
+              "bot": "01a28895-7783-72ab-b4cd-0860eca0ff73",
+              "partnerId": "01a28895-7654-712e-9def-272e38c257c5"
             }
           },
           "criteria": {}
@@ -483,7 +487,7 @@
         "finishedAt": null,
         "recipientCount": 0,
         "queuedCount": 0,
-        "createdAt": "2026-12-18T05:27:39.011Z"
+        "createdAt": "2026-12-18T09:57:06.812Z"
       }
     ],
     "total": 16

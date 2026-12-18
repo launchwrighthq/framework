@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a28895-6c9c-719c-bd7b-b68bed8a47ad",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a28895-6c9c-719c-bd7b-b68bed8a47ad",
+    "email": "noah.brooks@example.com",
+    "displayName": "Noah Brooks",
+    "locale": "pt-BR",
+    "status": "active",
+    "createdAt": "2026-11-19T23:57:03.805Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

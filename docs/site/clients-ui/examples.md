@@ -22,8 +22,8 @@ sources:
   - playground/examples/showcase/index.mts
   - playground/apps/media/src/screens.mts
 synced:
-  commit: 989a78477
-  hash: sha256:758aa725125e3772f5ddb29a0286ce9ad1bd954edffaaee51ceb846af83ac433
+  commit: bd47ddd8c
+  hash: sha256:12dac2d734020525058cb1e362c9a1e89dc6f15af2494092c795dcb876c11493
 ---
 
 # Example Apps
@@ -159,7 +159,9 @@ lw example record client
 ```
 
 The recorder starts the server, opens the sign-in path, then visits each route of the adapter and
-each route of `routes`. It waits until the network is idle on each route. On a list page it also
+each route of `routes`. The routes of the `console` adapter are the sidebar links, then each tab
+page of a section bar that no sidebar link opens, then the UI elements pages. A route with a path
+param is left out. The recorder waits until the network is idle on each route. On a list page it also
 clicks the next-page control once. Each JSON answer on an API path becomes one file:
 `GET__v1__console__users__q-1a2b3c4d.json` holds the method, the path, the sorted query, the status
 and the body. The hash in the name reads the query with each date value masked, so a date range
@@ -368,6 +370,10 @@ call, a missing call, or a field that comes, goes or changes its type fails the 
 record again. The seed takes longer than the hook limit of Vitest, so no test holds the check. In
 a project, run the same command in a CI step of its own.
 
+After the check, the step runs the three e2e tests below with
+`lw test <files> --tier e2e --target local` in `playground/`. The default tiers leave `e2e` out, so
+the `playground` step does not run them.
+
 `tests/integration/example-project.test.mts` makes a project with `lw new`, adds a console app, a
 recorder server and one entry, then runs `lw example record` and `lw example build`. It checks the
 fixture files, the `404.html` copy, the base path of the scripts and the recorded answer in the
@@ -379,8 +385,9 @@ the path rules of GitHub Pages. Each route must open with no failed request, no 
 platform of the client and counts the cases of each UI elements page.
 `tests/e2e/example-parity.e2e.mts` opens each page of the Admin example at 1440 x 900 pixels and
 each screen of the Client example at 390 x 844 pixels on each platform. A page must show its
-data with no page error, no failed request and no `demoFetch:` miss. The test presses each primary
-action of `actions.json` in the Admin example, and the action must complete.
+data with no page error, no failed request and no `demoFetch:` miss. An empty grid or an empty
+state fails the page. The test presses each primary action and each read of `actions.json` in the
+Admin example, and each one must complete.
 `tests/e2e/media-template.e2e.mts` opens the eight screens of the Client template on each platform
 at 390 x 844 pixels. It fails on a page error or a horizontal scroll, and it checks the Telegram
 header bar with back below Home and the PWA status area.

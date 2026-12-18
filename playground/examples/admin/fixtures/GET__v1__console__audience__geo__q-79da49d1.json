@@ -7,47 +7,47 @@
     "metric": "new",
     "currency": null,
     "currencies": [],
-    "total": 136,
+    "total": 112,
     "rows": [
       {
         "key": "unknown",
-        "value": 100,
-        "share": 0.7353
+        "value": 76,
+        "share": 0.6786
       },
       {
         "key": "US",
         "value": 6,
-        "share": 0.0441
+        "share": 0.0536
       },
       {
         "key": "BR",
         "value": 5,
-        "share": 0.0368
+        "share": 0.0446
       },
       {
         "key": "DE",
         "value": 5,
-        "share": 0.0368
+        "share": 0.0446
       },
       {
         "key": "ES",
         "value": 5,
-        "share": 0.0368
+        "share": 0.0446
       },
       {
         "key": "FR",
         "value": 5,
-        "share": 0.0368
+        "share": 0.0446
       },
       {
         "key": "GB",
         "value": 5,
-        "share": 0.0368
+        "share": 0.0446
       },
       {
         "key": "IN",
         "value": 5,
-        "share": 0.0368
+        "share": 0.0446
       }
     ]
   }

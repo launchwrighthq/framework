@@ -124,7 +124,7 @@ export async function seedPeople(app: App, clock: ShowcaseClock, inviteUrl: (inv
     const inviter = i >= 6 && i % 3 === 0 ? out[i % 6] : undefined;
     const url = inviter === undefined ? undefined : await inviteUrl(inviter.id);
     const visitorId = await visitor(app, DOORS[i % DOORS.length] as Record<string, unknown>, url);
-    const place = inviter !== undefined && i % 4 === 0 ? { ip: deviceIp(i % 6, 0) } : {};
+    const place: Record<string, string> = inviter !== undefined && i % 4 === 0 ? { ip: deviceIp(i % 6, 0) } : {};
     const id = await signUp(app, visitorId, name, LOCALES[i % LOCALES.length] as string, joinedAt, place);
     await useApp(app, clock, id, i, joinedAt, daysAgo);
     if (i % 9 === 8) await app.get(USERS).setStatus(TENANT, id, 'blocked');

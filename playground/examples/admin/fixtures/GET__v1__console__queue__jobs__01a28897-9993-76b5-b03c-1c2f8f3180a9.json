@@ -1,0 +1,30 @@
+{
+  "method": "GET",
+  "path": "/v1/console/queue/jobs/01a28897-9993-76b5-b03c-1c2f8f3180a9",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a28897-9993-76b5-b03c-1c2f8f3180a9",
+    "kind": "renderer.render",
+    "state": "failed",
+    "attempts": 1,
+    "maxAttempts": 5,
+    "tenantId": "00000000-0000-0000-0000-000000000000",
+    "runAt": "2026-12-18T10:13:50.392Z",
+    "createdAt": "2026-12-18T09:59:26.389Z",
+    "updatedAt": "2026-12-18T09:59:26.392Z",
+    "lastError": "Error: the receiver answered 503",
+    "cancelRequestedAt": null,
+    "payload": {
+      "item": 21
+    },
+    "result": null,
+    "priority": 0,
+    "dedupeKey": null,
+    "leaseOwner": null,
+    "leaseUntil": null,
+    "leaseLosses": 0,
+    "pausedFrom": null,
+    "effects": []
+  }
+}

@@ -4,7 +4,7 @@
   "query": "",
   "status": 200,
   "body": {
-    "id": "01a287a1-1368-7787-a483-345eb4c8efc0",
+    "id": "01a28897-96da-7775-9cae-262880783a3c",
     "name": "Referral bonus",
     "state": "sending",
     "channels": [
@@ -23,12 +23,12 @@
     },
     "abtest": null,
     "groupWords": null,
-    "sendAt": "2026-12-16T05:30:09.886Z",
-    "startedAt": "2026-12-16T05:30:09.886Z",
+    "sendAt": "2026-12-16T09:59:25.695Z",
+    "startedAt": "2026-12-16T09:59:25.695Z",
     "pausedAt": null,
     "finishedAt": null,
     "recipientCount": 0,
     "queuedCount": 0,
-    "createdAt": "2026-12-18T05:30:09.880Z"
+    "createdAt": "2026-12-18T09:59:25.692Z"
   }
 }

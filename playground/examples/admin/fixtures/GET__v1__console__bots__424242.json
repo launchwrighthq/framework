@@ -1,0 +1,67 @@
+{
+  "method": "GET",
+  "path": "/v1/console/bots/424242",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": 424242,
+    "name": "brand",
+    "username": "bot424242_bot",
+    "kind": "static",
+    "transport": "webhook",
+    "source": "config",
+    "state": "active",
+    "checklist": [
+      {
+        "key": "mainMiniApp",
+        "label": "Main Mini App",
+        "path": "Bot Settings > Configure Mini App > Enable Mini App",
+        "want": true,
+        "actual": false,
+        "status": "todo"
+      },
+      {
+        "key": "groups",
+        "label": "Allow groups",
+        "path": "Bot Settings > Allow Groups?",
+        "want": false,
+        "actual": true,
+        "status": "todo"
+      },
+      {
+        "key": "groupPrivacy",
+        "label": "Group privacy",
+        "path": "Bot Settings > Group Privacy",
+        "want": true,
+        "actual": true,
+        "status": "done"
+      },
+      {
+        "key": "splashScreen",
+        "label": "Splash screen",
+        "path": "Bot Settings > Configure Mini App > Configure Splash Screen",
+        "want": true,
+        "actual": null,
+        "status": "manual"
+      },
+      {
+        "key": "mediaPreviews",
+        "label": "Media previews",
+        "path": "Edit Bot > Edit Media Previews",
+        "want": true,
+        "actual": null,
+        "status": "manual"
+      }
+    ],
+    "unknownChecklistKeys": [],
+    "webhook": {
+      "url": "",
+      "expectedUrl": "https://playground.test/tg/bots/424242",
+      "ok": false,
+      "pendingUpdateCount": 0,
+      "lastErrorMessage": null,
+      "lastErrorAt": null
+    },
+    "remoteError": null
+  }
+}

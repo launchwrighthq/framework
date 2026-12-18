@@ -8,10 +8,10 @@
 # (two modules have no ts/, most have no py/) refuses the whole file.
 #
 # The gate builds the CLI once. The cli step builds cli/dist through tools/repo/cli-dist.sh, which
-# writes a stamp of the CLI sources. ts:tools and playground run after it and call the same script,
-# which finds the stamp and reuses cli/dist. A step that devbox carries leaves no cli/dist in a new
-# workspace, so there the first of them builds it. after= keeps two builds from writing cli/dist at
-# once.
+# writes a stamp of the CLI sources. ts:tools, examples and playground run after it and call the
+# same script, which finds the stamp and reuses cli/dist. A step that devbox carries leaves no
+# cli/dist in a new workspace, so there the first of them builds it. after= keeps two builds from
+# writing cli/dist at once: examples and playground wait for ts:tools.
 #
 # The steps of a module whose module.toml [testing] services name redis share the one Redis of
 # the workspace, and worker <n> of each step flushes database <n - 1>. after= runs them one after
@@ -41,8 +41,10 @@ targets                 -- tools/repo/gate.sh --only targets
 consumer-types memory=4G -- tools/repo/gate.sh --only consumer-types
 cli                     -- tools/repo/gate.sh --only cli,module-check,harness
 # The examples step records both examples on the showcase seed and compares the calls and answer
-# shapes with the committed fixtures. Its answers come from the modules, the playground and the theme.
-examples     memory=4G inputs=modules/,playground/,themes/,pnpm-lock.yaml -- tools/repo/gate.sh --only examples
+# shapes with the committed fixtures. Then lw test runs the e2e tests of the built examples, which
+# build each example with tools/docs/examples-publish.mts. Its answers come from the modules, the
+# playground and the theme, and lw test comes from the CLI.
+examples     after=ts:tools memory=4G inputs=modules/,playground/,themes/,cli/,skeleton/,templates/,codemods/,tools/docs/,tools/repo/gate.sh,pnpm-lock.yaml -- tools/repo/gate.sh --only examples
 playground   after=ts:tools runner=vitest narrow=failed memory=2G workers=4 dir=playground/ inputs=* -- ../tools/repo/gate.sh --only cli,playground --
 ts:cli       runner=vitest memory=2G dir=cli/ -- ../node_modules/.bin/vitest run --config ../vitest.config.mts --project '@launchwrighthq/cli:*'
 ts:tools     after=cli runner=vitest memory=2G dir=tools/ -- ../tools/repo/cli-dist.sh && ../node_modules/.bin/vitest run --config ../vitest.config.mts --project '@launchwrighthq/tools:*'

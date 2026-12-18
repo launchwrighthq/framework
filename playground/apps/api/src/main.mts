@@ -81,6 +81,7 @@ import { uiProvider } from '@launchwrighthq/ui';
 import { webhooksProvider } from '@launchwrighthq/webhooks';
 import projectConfig from '../../../launchwright.config.ts';
 import appProvider from './providers/app.provider.mts';
+import { notesConsole } from './http/notes-console.mts';
 import { notesProvider } from './modules/notes/index.mts';
 import { notificationsProvider } from './modules/notifications/index.mts';
 import { podcastPartnerProvider } from './domain/partners/registries.mts';
@@ -250,6 +251,7 @@ export function playgroundTables(app: App): Array<RouteTable | ModuleRouteTable>
     ...(installed.has('payments') ? [paymentsConsole] : []),
     ...(installed.has('telegram') ? [telegramConsole] : []),
     ...(installed.has('webhooks') ? [webhooksConsole] : []),
+    notesConsole,
   ];
   const console = consoleRoutes(app, { extensions });
   const catalogue = buildCatalogue([...own, console]);

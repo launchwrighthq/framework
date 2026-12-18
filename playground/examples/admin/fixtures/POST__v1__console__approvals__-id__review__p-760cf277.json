@@ -4,7 +4,7 @@
   "query": "",
   "status": 200,
   "body": {
-    "id": "01a2879e-c62c-73fe-9c9e-bce1fae6476f",
+    "id": "01a28895-7864-7190-8e95-55aaa25ebcd9",
     "kind": "partners.bot_update",
     "payload": {
       "face": {
@@ -13,15 +13,15 @@
         "welcomeText": "The late show starts at ten.",
         "welcomeButton": "Listen"
       },
-      "botId": "01a2879e-c470-7728-9023-a02013d20b7f",
-      "partnerId": "01a2879e-c213-75e6-9ff8-a0fa8e7a2cd9"
+      "botId": "01a28895-7783-72ab-b4cd-0860eca0ff73",
+      "partnerId": "01a28895-7654-712e-9def-272e38c257c5"
     },
     "state": "rejected",
-    "requestedBy": "01a2879e-c207-71df-abdf-059801033038",
-    "reviewedBy": "01a287a1-1a2b-70c3-abe5-bc37afc31a0c",
+    "requestedBy": "01a28895-764d-70df-8c54-068da432edc7",
+    "reviewedBy": "01a28897-99c4-718b-aebf-45f518ea1b39",
     "reason": "The new welcome text names another brand.",
     "lastError": null,
-    "createdAt": "2026-12-18T05:27:39.031Z",
-    "decidedAt": "2026-12-18T05:31:37.512Z"
+    "createdAt": "2026-12-18T09:57:06.820Z",
+    "decidedAt": "2026-12-18T10:00:18.704Z"
   }
 }

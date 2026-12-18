@@ -263,7 +263,14 @@ step_consumer_types() { (cd "$root" && node tools/repo/consumer-types.mjs); }
 
 # The example fixtures: `lw example record <name> --check` of each example of the playground, on
 # the showcase seed. The seed takes longer than the hook limit of Vitest, so a test cannot hold it.
-step_examples() { (cd "$root/playground" && node --import tsx examples/check.mts); }
+# Then the e2e tests of the built examples through lw test, which needs cli/dist: cli-dist.sh
+# reuses the build of the cli step, or builds it where devbox carried that step.
+example_e2e=(tests/e2e/example-parity.e2e.mts tests/e2e/examples.e2e.mts tests/e2e/media-template.e2e.mts)
+step_examples() {
+  (cd "$root/playground" && node --import tsx examples/check.mts) &&
+    "$root/tools/repo/cli-dist.sh" &&
+    (cd "$root/playground" && node "$root/cli/dist/main.mjs" test "${example_e2e[@]}" --tier e2e --target local)
+}
 
 # The playground gate: lw check, the test types, then lw test of the playground on the lwVitest
 # preset with the guards: every synthetic check that runs locally and the Python tests.

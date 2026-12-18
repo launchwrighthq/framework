@@ -1,0 +1,22 @@
+{
+  "method": "GET",
+  "path": "/v1/console/llm/prompts/versions",
+  "query": "path=chat%2Freply.prompt",
+  "status": 200,
+  "body": {
+    "path": "chat/reply.prompt",
+    "kind": "call",
+    "versions": [
+      {
+        "version": 0,
+        "createdAt": null,
+        "body": "---\ndescription: The reply in a chat.\ntask: chat.reply\nvariables:\n  name: the display name of the speaker\n  mood: a key of chat/labels\n  lines: the earlier lines of the chat\n---\n{% block system %}\nYou are {{ name }}. {% include \"chat/_tone.prompt\" %}\n{% endblock %}\n{% block user %}\n{{ table(\"chat/labels\")[mood] }}\n{% for line in lines %}\n- {{ line }}\n{% endfor %}\n{% endblock %}\n",
+        "hashes": {
+          "chat/reply": "197a395d0322"
+        },
+        "current": true,
+        "faults": []
+      }
+    ]
+  }
+}

@@ -6,23 +6,23 @@
   "body": {
     "status": "succeeded",
     "payment": {
-      "id": "01a2879e-e96e-75b5-8591-9b5005628e3d",
-      "orderId": "01a2879e-e96a-76cb-a0bc-f50b591a3ccd",
+      "id": "01a28895-8ad9-708a-94d0-1c98797ccec2",
+      "orderId": "01a28895-8ad8-721b-8c11-85062fdadbd9",
       "driver": "fake",
-      "providerRef": "fake_01a2879e-e96e-75b5-8591-9b5005628e3d",
+      "providerRef": "fake_01a28895-8ad9-708a-94d0-1c98797ccec2",
       "chargeRef": null,
       "state": "refunded",
-      "amount": "999",
+      "amount": "7900",
       "currency": "USD",
-      "received": "999",
-      "refunded": "999",
+      "received": "7900",
+      "refunded": "7900",
       "refunds": [
         "fake_refund_10"
       ],
-      "expiresAt": "2026-12-18T03:57:48.066Z",
-      "settledAt": "2026-12-18T03:27:48.074Z",
+      "expiresAt": "2026-12-18T10:27:11.549Z",
+      "settledAt": "2026-12-18T09:57:11.552Z",
       "lastError": null,
-      "createdAt": "2026-12-18T03:27:48.062Z"
+      "createdAt": "2026-12-18T09:57:11.547Z"
     }
   }
 }

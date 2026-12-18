@@ -1,7 +1,8 @@
 // The parity inventory of the built examples on a static server with the path rules of GitHub
 // Pages. Each page of the Admin example at 1440x900 and each screen of the Client example at
 // 390x844 on each platform must show its data with no crash, no failed request and no raw control.
-// Each primary action of actions.json is pressed in the Admin example and must complete.
+// The pages are the sidebar links and the section tab pages. Each primary action and each read
+// of actions.json is pressed in the Admin example and must complete.
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -40,7 +41,9 @@ async function routesOf(name: string): Promise<string[]> {
 
 const ADMIN_ROUTES = await routesOf('admin');
 const CLIENT_ROUTES = await routesOf('client');
-const ACTIONS = (JSON.parse(readFileSync(join(PLAYGROUND, 'examples', 'admin', 'actions.json'), 'utf8')) as { actions: Action[] }).actions;
+const ACTIONS_FILE = JSON.parse(readFileSync(join(PLAYGROUND, 'examples', 'admin', 'actions.json'), 'utf8')) as { actions: Action[]; reads: Array<Omit<Action, 'method'>> };
+/** The actions, then the reads as GET calls, each pressed the same way. */
+const ACTIONS: Action[] = [...ACTIONS_FILE.actions, ...ACTIONS_FILE.reads.map((read) => ({ ...read, method: 'GET' }))];
 
 let scratch = '';
 let site: PagesSite | undefined;
@@ -84,14 +87,20 @@ function layoutFaults(page: Page): Promise<string[]> {
   });
 }
 
-/** The faults of the data and the title of an admin page: an empty grid, a stat strip of zeros, a second title. */
+/** The empty states that ask the operator for input: the page before its first use. */
+const INPUT_PROMPTS = ['Pick a user to see the network.'];
+
+/** The faults of the data and the title of an admin page: an empty grid or page, a stat strip of zeros, a second title. */
 function adminFaults(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
+  return page.evaluate((prompts) => {
     const out: string[] = [];
     const main = document.querySelector('main.lw-console-page');
     if (main === null) return ['no page'];
     for (const grid of main.querySelectorAll('table.lw-console-table[data-state="empty"]')) out.push(`empty grid ${grid.getAttribute('aria-label') ?? ''}`);
-    for (const empty of main.querySelectorAll('.lw-console-page-empty')) out.push(`empty page: ${empty.textContent?.trim() ?? ''}`);
+    for (const empty of main.querySelectorAll('.lw-console-page-empty, .lw-console-empty')) {
+      const text = empty.textContent?.trim() ?? '';
+      if (!prompts.some((prompt) => text.startsWith(prompt))) out.push(`empty page: ${text}`);
+    }
     for (const strip of main.querySelectorAll('.lw-console-stat-strip')) {
       const values = [...strip.children].map((card) => card.querySelector('[class*="value"]')?.textContent ?? '');
       if (values.length > 0 && values.every((v) => !/[1-9]/.test(v))) out.push(`stat strip ${strip.getAttribute('aria-label') ?? ''} shows zeros only`);
@@ -100,7 +109,7 @@ function adminFaults(page: Page): Promise<string[]> {
     const copies = [...main.querySelectorAll('h1, h2, h3, h4, [class*="title"]')].filter((el) => el.closest('.lw-console-title') === null && el.querySelector('.lw-console-title') === null && el.textContent?.trim() === title);
     if (title !== '' && copies.length > 0) out.push(`the title "${title}" shows ${copies.length + 1} times`);
     return out;
-  });
+  }, INPUT_PROMPTS);
 }
 
 /** Opens `path` of the Admin example and waits until its grids and its network are done. */
@@ -328,7 +337,69 @@ const PRESSES: Record<string, Press> = {
     await rowItem(page, 'Failed', 'Remove');
     await confirm(page);
   },
+  'PUT /v1/console/referrals/rates': async (page) => {
+    await page.getByRole('button', { name: 'Change rates' }).click();
+    const dialog = overlay(page, 'Change the rates');
+    await fill(dialog, { 'Level 1 (%)': '15.00', 'Level 2 (%)': '5.00', Reason: 'Raise the first level for the summer promotion' });
+    await dialog.getByRole('button', { name: 'Save rates' }).click();
+  },
+  'POST /v1/console/notes': async (page) => {
+    await page.getByRole('button', { name: 'New note' }).click();
+    const dialog = overlay(page, 'New note');
+    await fill(dialog, { Title: 'Team offsite agenda' });
+    await dialog.getByRole('button', { name: 'Create note' }).click();
+  },
+  'GET /v1/console/broadcasts/:id': openDraft,
+  'GET /v1/console/queue/jobs/:id': async (page) => {
+    await filterSelect(page, 'State', 'failed');
+    await row(page, 'failed').locator('td').first().click();
+    await expect(page.getByRole('button', { name: 'Cancel', exact: true })).toBeVisible();
+  },
+  'GET /v1/console/partner-bots/:id': async (page) => {
+    await openBot(page);
+  },
+  'GET /v1/console/llm/prompts/versions?path=chat/reply.prompt': async (page) => {
+    await row(page, 'chat/reply.prompt').getByRole('button', { name: 'Versions' }).click();
+    await expect(overlay(page, 'chat/reply.prompt').locator('table.lw-console-table tbody tr').first()).toBeVisible();
+  },
+  'GET /v1/console/broadcasts/:id/stats': async (page) => {
+    await rowItem(page, 'Sending', 'Stats');
+    await expect(page.getByRole('dialog', { name: /^Stats of / }).locator('table.lw-console-table tbody tr').first()).toBeVisible();
+  },
+  'GET /v1/console/abtests/:id': async (page) => {
+    await page.getByRole('link', { name: 'notes.layout', exact: true }).click();
+    await expect(page.locator('table.lw-console-table[aria-label="People of notes.layout"] tbody tr').first()).toBeVisible();
+  },
+  'GET /v1/console/bots/:id': async (page) => {
+    await row(page, /./).locator('td').first().click();
+    await expect(page.getByRole('dialog', { name: /^Bot / }).locator('.lw-console-checklist li').first()).toBeVisible();
+  },
+  'GET /v1/console/approvals/:id': async (page) => {
+    await filterSelect(page, 'Kind', 'partners.bot_update');
+    await row(page, 'partners.bot_update').locator('td').first().click();
+    await expect(page.getByRole('button', { name: 'Reject', exact: true })).toBeVisible();
+  },
+  'GET /v1/console/partner-requests/:id': async (page) => {
+    for (const type of ['Payout', 'Bot']) {
+      await filterSelect(page, 'Type', type);
+      await row(page, 'Open').locator('td').first().click();
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await page.keyboard.press('Escape');
+    }
+  },
+  'GET /v1/console/users/:id': openUser,
+  'GET /v1/console/users/:id/devices': openUser,
+  'GET /v1/console/referrals/network/:id': async (page) => {
+    await row(page, /./).getByRole('link').first().click();
+    await expect(page.getByText(/^Network of /)).toBeVisible();
+  },
 };
+
+/** Opens the user of actions.json from the user list, on the Devices tab. */
+async function openUser(page: Page): Promise<void> {
+  await row(page, 'victor.shaw@example.com').getByRole('link').first().click();
+  await expect(page.getByRole('tab', { name: 'Devices' })).toBeVisible();
+}
 
 /** Opens the sheet of the requested partner bot that actions.json names. */
 async function openBot(page: Page): Promise<Locator> {

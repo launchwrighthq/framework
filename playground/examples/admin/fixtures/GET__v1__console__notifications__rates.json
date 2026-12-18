@@ -15,11 +15,11 @@
     },
     {
       "type": "broadcasts.message",
-      "sent": 524,
-      "opened": 0,
+      "sent": 262,
+      "opened": 131,
       "convertible": 0,
       "converted": 0,
-      "openRate": 0,
+      "openRate": 0.5,
       "conversionRate": null
     }
   ]

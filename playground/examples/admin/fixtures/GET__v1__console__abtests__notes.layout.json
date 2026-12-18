@@ -1,0 +1,55 @@
+{
+  "method": "GET",
+  "path": "/v1/console/abtests/notes.layout",
+  "query": "",
+  "status": 200,
+  "body": {
+    "test": "notes.layout",
+    "groups": [
+      {
+        "group": "list",
+        "exposed": 24,
+        "impressions": 24,
+        "actions": {
+          "open": 12
+        }
+      },
+      {
+        "group": "cards",
+        "exposed": 0,
+        "impressions": 0,
+        "actions": {
+          "open": 0
+        }
+      }
+    ],
+    "goals": [
+      {
+        "goal": "opened",
+        "groups": [
+          {
+            "group": "list",
+            "reached": 12,
+            "rate": 0.5,
+            "interval": {
+              "low": 0.31427131627763083,
+              "high": 0.6857286837223692
+            },
+            "difference": null
+          },
+          {
+            "group": "cards",
+            "reached": 0,
+            "rate": 0,
+            "interval": {
+              "low": 0,
+              "high": 0
+            },
+            "difference": null
+          }
+        ],
+        "stillOpen": 0
+      }
+    ]
+  }
+}

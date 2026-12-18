@@ -1,0 +1,10 @@
+{
+  "method": "GET",
+  "path": "/v1/console/preferences/grid.notes.page-size",
+  "query": "",
+  "status": 200,
+  "body": {
+    "key": "grid.notes.page-size",
+    "value": null
+  }
+}

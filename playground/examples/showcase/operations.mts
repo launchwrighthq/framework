@@ -1,13 +1,14 @@
 // The operations of the showcase: webhook endpoints with deliveries, the review of some payout
-// requests, more audit rows, and queue jobs in every state. The queue jobs come last: no worker
-// runs after them, so each keeps its state.
+// requests, more audit rows, and queue jobs in every state, with jobs that ended on the day before.
+// The queue jobs come last: no worker runs after them, so each keeps its state.
 import { randomBytes } from 'node:crypto';
 import { APPROVALS } from '@launchwrighthq/approvals';
 import { AUDIT } from '@launchwrighthq/audit';
-import { DEFAULT_TENANT_ID } from '@launchwrighthq/db';
+import { DB, DEFAULT_TENANT_ID } from '@launchwrighthq/db';
 import { type App, LaunchwrightError } from '@launchwrighthq/kernel';
-import { QUEUE, type QueueDriver } from '@launchwrighthq/queue';
+import { jobs, QUEUE, type QueueDriver } from '@launchwrighthq/queue';
 import { WEBHOOKS, type WebhookIo } from '@launchwrighthq/webhooks';
+import { eq } from 'drizzle-orm';
 import { ago, type ShowcaseClock } from './clock.mts';
 import { pump } from './messages.mts';
 import type { Person } from './people.mts';
@@ -76,9 +77,14 @@ export async function seedAudit(app: App, clock: ShowcaseClock, staff: Staff, pe
 
 type ControlledDriver = QueueDriver & { pause(id: string): Promise<void>; cancel(id: string): Promise<unknown> };
 
-/** One job of `kind` in `state`, through the queue driver as a worker and an operator move it. */
-async function jobIn(d: ControlledDriver, kind: string, state: string, n: number): Promise<void> {
+/** One job of `kind` in `state`, through the queue driver as a worker and an operator move it. Gives its id. */
+async function jobIn(d: ControlledDriver, kind: string, state: string, n: number): Promise<string> {
   const id = await d.enqueue({ kind, payload: { item: n }, tenantId: TENANT, maxAttempts: state === 'dead' ? 1 : 5, ...(state === 'scheduled' ? { runAt: ago(-1, -n) } : {}) });
+  await moveJob(d, id, kind, state, n);
+  return id;
+}
+
+async function moveJob(d: ControlledDriver, id: string, kind: string, state: string, n: number): Promise<void> {
   if (state === 'queued' || state === 'scheduled') return;
   if (state === 'paused') return d.pause(id);
   if (state === 'cancelled') return void (await d.cancel(id));
@@ -92,14 +98,28 @@ async function jobIn(d: ControlledDriver, kind: string, state: string, n: number
 }
 
 const JOB_STATES = ['succeeded', 'succeeded', 'running', 'failed', 'dead', 'waiting', 'cancelled', 'paused', 'scheduled', 'queued'] as const;
+/** The jobs that ended on the day before, so the ended counts of the queue page have a prior period. */
+const DAY_BEFORE = ['succeeded', 'succeeded', 'succeeded', 'succeeded', 'failed', 'failed', 'failed', 'failed', 'dead', 'dead'] as const;
 
-/** Thirty jobs over the registered kinds: the claimed states first, the queued ones last. */
+/**
+ * Moves the end time of a job to `at`. The queue driver stamps the database time, which the
+ * showcase clock does not move, so this one typed update puts an ended job on the day before.
+ */
+async function endedAt(app: App, id: string, at: Date): Promise<void> {
+  await app.get(DB).update(jobs).set({ updatedAt: at }).where(eq(jobs.id, id));
+}
+
+/** Forty jobs over the registered kinds: the jobs of the day before and the claimed states first, the queued ones last. */
 export async function seedQueue(app: App): Promise<void> {
   const queue = app.get(QUEUE);
   const kinds = [...queue.jobs().keys()].slice(0, 6);
   if (kinds.length === 0) throw new LaunchwrightError('showcase.queue', 'The queue has no registered job kind to show.');
   const d = queue.driver() as ControlledDriver;
   let n = 0;
+  for (const [i, state] of DAY_BEFORE.entries()) {
+    await endedAt(app, await jobIn(d, kinds[n % kinds.length] as string, state, n), ago(1, 2 + i * 2));
+    n += 1;
+  }
   for (const state of JOB_STATES) {
     for (let k = 0; k < 3; k += 1) {
       await jobIn(d, kinds[(n + k) % kinds.length] as string, state, n);

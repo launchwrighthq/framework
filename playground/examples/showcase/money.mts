@@ -1,14 +1,15 @@
 // The money of the showcase: payments of the people in every state, and partners with terms, a
 // goal, links, users who came through the links and paid, and payout requests. Payments go through
-// the fake payment driver; a settled payment reaches the partners through the outbox.
+// the fake payment driver; a settled payment reaches the partners through the outbox. The partners
+// join over the last 46 days, so the partner figures have a prior period.
 import { randomBytes } from 'node:crypto';
 import { USER_CREATED_HOOKS, USERS, VISITORS } from '@launchwrighthq/auth';
 import { DB, DEFAULT_TENANT_ID } from '@launchwrighthq/db';
 import { type Actor, type App, CLOCK } from '@launchwrighthq/kernel';
-import { PARTNER_BOTS, PARTNER_GOALS, PARTNER_PAYOUTS, PARTNER_TERMS, PARTNER_TRACKING_LINKS, PARTNERS, type PartnerRow, partners } from '@launchwrighthq/partners';
+import { goalKind, PARTNER_BOTS, PARTNER_FACTS, PARTNER_GOALS, PARTNER_PAYOUTS, PARTNER_TERMS, PARTNER_TRACKING_LINKS, PARTNERS, type PartnerRow, partners } from '@launchwrighthq/partners';
 import { PAYMENTS } from '@launchwrighthq/payments';
 import { OUTBOX } from '@launchwrighthq/queue';
-import { REFERRAL_CAPTURE } from '@launchwrighthq/referrals';
+import { REFERRAL_CAPTURE, REFERRAL_CLAIMS } from '@launchwrighthq/referrals';
 import { eq } from 'drizzle-orm';
 import { seedBots } from '../../tests/support/bots-seed.mts';
 import { SYSTEM } from '../../tests/support/playground.mts';
@@ -101,29 +102,49 @@ async function terms(app: App, partner: PartnerRow): Promise<void> {
   );
 }
 
-/** One partner with its links and the users who came through them, over the last 30 days. */
+/**
+ * Records goal 1 of a reader at the clock time and confirms the referral claim, as the goal
+ * evaluator does at a payment. The evaluator stamps the database time, so the showcase does it
+ * first; the evaluator then finds the goal held, and the CPA line carries the day of the payment.
+ */
+async function goalMet(app: App, partner: PartnerRow, userId: string, linkId: string): Promise<void> {
+  await app.get(PARTNER_FACTS).record({ tenantId: TENANT, partnerId: partner.id, userId, kind: goalKind(1), linkId, payload: { goal: 1 }, at: app.get(CLOCK).date() });
+  const claims = app.get(REFERRAL_CLAIMS);
+  const claim = await claims.ofInvitee(TENANT, userId);
+  if (claim?.state === 'pending') await claims.confirm(TENANT, claim.id);
+}
+
+/** The day a partner joins: from 46 days ago to 2 days ago, four days apart. */
+const madeDaysAgo = (i: number): number => 46 - i * 4;
+
+/** One partner with its links and the users who came through them, from its join day on. */
 async function seedPartner(app: App, clock: ShowcaseClock, i: number, readerNo: { n: number }): Promise<{ partner: PartnerRow; owner: Actor }> {
   const name = PARTNER_NAMES[i] as string;
-  clock.at(ago(29 - i * 2));
+  const madeAt = ago(madeDaysAgo(i));
+  clock.at(madeAt);
   const ownerName = OWNERS[i] as string;
   const ownerId = (await app.get(USERS).create(TENANT, { email: emailOf(ownerName), displayName: ownerName })).id;
-  await backdate(app, ownerId, ago(29 - i * 2));
+  await backdate(app, ownerId, madeAt);
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   const made = await app.get(PARTNERS).create({ tenantId: TENANT, ownerId, slug, name }, SYSTEM);
-  // The Payments tab of a partner shows behind the switch `paymentsVisible`, which an operator turns on.
-  await app.get(DB).update(partners).set({ paymentsVisible: true }).where(eq(partners.id, made.id));
-  const partner = { ...made, paymentsVisible: true };
+  // The Payments tab of a partner shows behind the switch `paymentsVisible`, which an operator turns
+  // on. The service stamps the database time, so the same typed update puts the partner on its join day.
+  await app.get(DB).update(partners).set({ paymentsVisible: true, createdAt: madeAt }).where(eq(partners.id, made.id));
+  const partner = { ...made, paymentsVisible: true, createdAt: madeAt };
   const owner: Actor = { userId: ownerId, tenantId: TENANT, via: 'session' };
   await terms(app, partner);
   await app.get(PARTNER_GOALS).create(partner, { name: 'First payment', condition: { kind: 'paid' } }, owner);
   for (const [k, linkName] of LINKS.slice(0, 2 + (i % 3)).entries()) {
     const link = await app.get(PARTNER_TRACKING_LINKS).create(partner, { name: linkName }, owner);
     for (let j = 0; j < 1 + ((i + k) % 3); j += 1) {
-      clock.at(ago(Math.max(0, 26 - i * 2 - j * 3 - k), j + k));
+      clock.at(ago(Math.max(0, madeDaysAgo(i) - 2 - j * 3 - k), j + k));
       const reader = `${READERS[readerNo.n % READERS.length]} ${READER_LAST[Math.floor(readerNo.n / READERS.length) % READER_LAST.length]}`;
       readerNo.n += 1;
       const userId = await joinThrough(app, `https://playground.test/?ref=${link.token}&c=click-${readerNo.n}`, reader);
-      if (j % 2 === 0) await pay(app, userId, PLANS[(i + j) % PLANS.length] as (typeof PLANS)[number], 'succeeded');
+      if (j % 2 === 0) {
+        await goalMet(app, partner, userId, link.id);
+        await pay(app, userId, PLANS[(i + j) % PLANS.length] as (typeof PLANS)[number], 'succeeded');
+      }
     }
   }
   return { partner, owner };
@@ -139,7 +160,7 @@ export async function seedPartners(app: App, clock: ShowcaseClock): Promise<Part
   const readerNo = { n: 0 };
   for (let i = 0; i < PARTNER_NAMES.length; i += 1) {
     const { partner, owner } = await seedPartner(app, clock, i, readerNo);
-    // The goal earnings carry the database time, so a request at an earlier clock time finds no balance.
+    // The request runs on the real time, after every earning of the partner.
     clock.reset();
     if (i % 3 !== 2) await app.get(PARTNER_PAYOUTS).request(partner, owner);
     const bots = i < 4 ? await seedBots(app, partner, owner) : undefined;

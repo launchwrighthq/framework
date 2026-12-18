@@ -1,0 +1,32 @@
+{
+  "method": "GET",
+  "path": "/v1/console/partners-figures",
+  "query": "",
+  "status": 200,
+  "body": {
+    "days": 30,
+    "active": 11,
+    "current": {
+      "partners": 7,
+      "claims": 57,
+      "confirmed": 35,
+      "earned": [
+        {
+          "currency": "USD",
+          "minor": 87500
+        }
+      ]
+    },
+    "prior": {
+      "partners": 5,
+      "claims": 19,
+      "confirmed": 13,
+      "earned": [
+        {
+          "currency": "USD",
+          "minor": 32500
+        }
+      ]
+    }
+  }
+}

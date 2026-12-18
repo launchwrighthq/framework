@@ -6,16 +6,16 @@
   "body": {
     "rows": [
       {
-        "id": "01a2879e-efe2-73ee-8834-244b50507d79",
+        "id": "01a28895-8ed1-7010-9782-312aaab2ac5b",
         "type": "approvals.request_new",
-        "userId": "01a2879e-d29d-704f-9609-520fe75d4c3d",
+        "userId": "01a28895-7efa-72eb-8904-dbd553890ee5",
         "channel": "telegram",
         "state": "pending",
         "attempts": 5,
         "lastError": "telegram not_connected",
-        "availableAt": "2026-12-18T05:31:09.431Z",
+        "availableAt": "2026-12-18T10:00:27.391Z",
         "sentAt": null,
-        "createdAt": "2026-12-18T05:27:49.478Z"
+        "createdAt": "2026-12-18T09:57:12.409Z"
       }
     ],
     "total": 11

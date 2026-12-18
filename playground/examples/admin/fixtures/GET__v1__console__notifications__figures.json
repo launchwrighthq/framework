@@ -1,0 +1,21 @@
+{
+  "method": "GET",
+  "path": "/v1/console/notifications/figures",
+  "query": "",
+  "status": 200,
+  "body": {
+    "days": 30,
+    "current": {
+      "sent": 325,
+      "opened": 131,
+      "converted": 0,
+      "failed": 0
+    },
+    "prior": {
+      "sent": 249,
+      "opened": 113,
+      "converted": 0,
+      "failed": 0
+    }
+  }
+}

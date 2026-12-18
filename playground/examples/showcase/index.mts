@@ -4,14 +4,15 @@
 import { ACQUISITIONS, AUDIENCE } from '@launchwrighthq/audience';
 import { DEFAULT_TENANT_ID } from '@launchwrighthq/db';
 import { type App, provider, type Provider } from '@launchwrighthq/kernel';
-import { REFERRAL_LINKS } from '@launchwrighthq/referrals';
+import { REFERRAL_LINKS, REFERRAL_RATES } from '@launchwrighthq/referrals';
 import { WEBHOOKS_IO } from '@launchwrighthq/webhooks';
 import { clockProvider, type ShowcaseClock, showcaseClock } from './clock.mts';
 import { seedCampaigns } from './messages.mts';
 import { seedPartners, seedPayments } from './money.mts';
+import { seedNotes } from './notes.mts';
 import { seedAudit, seedQueue, seedReviews, seedWebhooks, showcaseWebhookIo } from './operations.mts';
 import { type Person, seedPeople } from './people.mts';
-import { beatOnline, seedAbtests, seedBots, seedDomains, seedLlm, seedModals, seedNotes, seedTenants } from './platform.mts';
+import { beatOnline, seedAbtests, seedBots, seedDomains, seedLlm, seedModals, seedTenants } from './platform.mts';
 import { seedApiKeys, seedSettings, seedStaff, type Staff } from './staff.mts';
 
 export { BEAT_TTL_MS, beatOnline } from './platform.mts';
@@ -31,6 +32,11 @@ export function showcaseProviders(clock: ShowcaseClock = showcaseClock()): { clo
 async function inviteUrl(app: App, inviterId: string): Promise<string> {
   const link = await app.get(REFERRAL_LINKS).getOrCreate(DEFAULT_TENANT_ID, inviterId);
   return `https://playground.test/?ref=${link.token}`;
+}
+
+/** One rate change of the owner, so the Rates tab of the Referrals page shows a history row. */
+async function seedRateChange(app: App, staff: Staff): Promise<void> {
+  await app.get(REFERRAL_RATES).set(DEFAULT_TENANT_ID, [1200, 600], { actorId: staff.owner.userId, reason: 'Higher rates for the spring promotion' });
 }
 
 /**
@@ -55,6 +61,7 @@ export async function seedShowcase(app: App, clock: ShowcaseClock): Promise<Show
   await seedAbtests(app, people);
   await seedModals(app, people);
   await seedNotes(app);
+  await seedRateChange(app, staff);
   await seedAudit(app, clock, staff, people);
   await app.get(ACQUISITIONS).backfill();
   await app.get(AUDIENCE).refreshSnapshots();

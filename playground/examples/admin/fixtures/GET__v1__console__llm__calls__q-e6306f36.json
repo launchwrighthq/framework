@@ -6,8 +6,8 @@
   "body": {
     "rows": [
       {
-        "id": "01a287a1-146e-750b-9824-90a574532609",
-        "startedAt": "2026-12-18T05:30:10.141Z",
+        "id": "01a28897-975f-742a-8a2c-437baca329a0",
+        "startedAt": "2026-12-18T09:59:25.825Z",
         "task": "chat.reply",
         "modality": "chat",
         "profile": "default",
@@ -28,7 +28,7 @@
         "promptName": "chat/reply",
         "promptHash": null,
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "actor": "01a2879e-afa7-72f6-99ee-b2dad463934a",
+        "actor": "01a28895-6c51-7417-87a8-54936428f089",
         "jobId": null,
         "httpStatus": 200,
         "errorKind": null,
@@ -36,8 +36,8 @@
         "stopReason": "end_turn"
       },
       {
-        "id": "01a287a1-1472-7510-a2f0-ee47fbc2fd4a",
-        "startedAt": "2026-12-18T04:30:10.146Z",
+        "id": "01a28897-9761-7516-b1ef-b1034213e5f9",
+        "startedAt": "2026-12-18T08:59:25.827Z",
         "task": "i18n.translate",
         "modality": "chat",
         "profile": "default",
@@ -58,7 +58,7 @@
         "promptName": null,
         "promptHash": null,
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "actor": "01a2879e-aff6-7351-8c34-233f8e37869e",
+        "actor": "01a28895-6c82-753e-a7dc-a278807d5ba8",
         "jobId": null,
         "httpStatus": 200,
         "errorKind": null,
@@ -66,8 +66,8 @@
         "stopReason": "end_turn"
       },
       {
-        "id": "01a287a1-1474-71da-8a14-ad12fd774268",
-        "startedAt": "2026-12-17T03:30:10.148Z",
+        "id": "01a28897-9762-7094-9318-d651adb70245",
+        "startedAt": "2026-12-17T07:59:25.828Z",
         "task": "partners.landings",
         "modality": "chat",
         "profile": "default",
@@ -88,7 +88,7 @@
         "promptName": null,
         "promptHash": null,
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "actor": "01a2879e-b01d-777d-95f0-6deac8e1385f",
+        "actor": "01a28895-6c9c-719c-bd7b-b68bed8a47ad",
         "jobId": null,
         "httpStatus": 200,
         "errorKind": null,
@@ -96,8 +96,8 @@
         "stopReason": "end_turn"
       },
       {
-        "id": "01a287a1-1479-72fd-a7bb-66d7590c9101",
-        "startedAt": "2026-12-16T02:30:10.150Z",
+        "id": "01a28897-9763-7700-a60a-63eb7ac89344",
+        "startedAt": "2026-12-16T06:59:25.828Z",
         "task": "chat.reply",
         "modality": "chat",
         "profile": "default",
@@ -118,7 +118,7 @@
         "promptName": "chat/reply",
         "promptHash": null,
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "actor": "01a2879e-b042-704a-b81e-41edc2298ee5",
+        "actor": "01a28895-6cb0-7276-920a-9a8e271f4b48",
         "jobId": null,
         "httpStatus": 200,
         "errorKind": null,
@@ -126,8 +126,8 @@
         "stopReason": "end_turn"
       },
       {
-        "id": "01a287a1-147b-7331-b8a4-69511222f9cb",
-        "startedAt": "2026-12-15T01:30:10.155Z",
+        "id": "01a28897-9763-7701-8203-034f962dee94",
+        "startedAt": "2026-12-15T05:59:25.829Z",
         "task": "i18n.translate",
         "modality": "chat",
         "profile": "default",
@@ -148,7 +148,7 @@
         "promptName": null,
         "promptHash": null,
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "actor": "01a2879e-b07b-7373-a6d0-76aca0e3b5e9",
+        "actor": "01a28895-6cd6-76b4-98e0-17cc9d054ae9",
         "jobId": null,
         "httpStatus": 200,
         "errorKind": null,
@@ -156,8 +156,8 @@
         "stopReason": "end_turn"
       },
       {
-        "id": "01a287a1-147e-70ff-9e62-ac24ed9a340b",
-        "startedAt": "2026-12-15T00:30:10.157Z",
+        "id": "01a28897-9764-76c8-ac00-a4ea3224e9c6",
+        "startedAt": "2026-12-15T04:59:25.830Z",
         "task": "partners.landings",
         "modality": "chat",
         "profile": "default",
@@ -178,7 +178,7 @@
         "promptName": null,
         "promptHash": null,
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "actor": "01a2879e-b0a2-7695-be5f-fa1648963180",
+        "actor": "01a28895-6cf2-74cc-aac1-40c618a60d7a",
         "jobId": null,
         "httpStatus": 200,
         "errorKind": null,
@@ -186,8 +186,8 @@
         "stopReason": "end_turn"
       },
       {
-        "id": "01a287a1-1480-7324-944c-de97db591211",
-        "startedAt": "2026-12-13T23:30:10.160Z",
+        "id": "01a28897-9765-754c-8403-332a5285d324",
+        "startedAt": "2026-12-14T03:59:25.831Z",
         "task": "chat.reply",
         "modality": "chat",
         "profile": "default",
@@ -208,7 +208,7 @@
         "promptName": "chat/reply",
         "promptHash": null,
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "actor": "01a2879e-b0cd-70b6-8bcc-16a43290752a",
+        "actor": "01a28895-6d09-7630-874e-12a29f77198b",
         "jobId": null,
         "httpStatus": 200,
         "errorKind": null,
@@ -216,8 +216,8 @@
         "stopReason": "end_turn"
       },
       {
-        "id": "01a287a1-1482-74ae-978a-35af526d861f",
-        "startedAt": "2026-12-12T22:30:10.162Z",
+        "id": "01a28897-9766-7185-8cff-de525895a7b1",
+        "startedAt": "2026-12-13T02:59:25.832Z",
         "task": "i18n.translate",
         "modality": "chat",
         "profile": "default",
@@ -238,7 +238,7 @@
         "promptName": null,
         "promptHash": null,
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "actor": "01a2879e-b113-7207-81ce-2e7e0c3c3cc9",
+        "actor": "01a28895-6d36-7255-9701-11c9e051db25",
         "jobId": null,
         "httpStatus": 200,
         "errorKind": null,
@@ -246,8 +246,8 @@
         "stopReason": "end_turn"
       },
       {
-        "id": "01a287a1-1485-740f-ac94-d2291d6ca7d9",
-        "startedAt": "2026-12-11T21:30:10.164Z",
+        "id": "01a28897-9767-771a-9feb-728ed7e3fcfe",
+        "startedAt": "2026-12-12T01:59:25.833Z",
         "task": "partners.landings",
         "modality": "chat",
         "profile": "default",
@@ -268,7 +268,7 @@
         "promptName": null,
         "promptHash": null,
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "actor": "01a2879e-b131-7513-a9ad-3e2f90f9e8ee",
+        "actor": "01a28895-6d4b-7712-bf1d-89cc20ae50e4",
         "jobId": null,
         "httpStatus": 200,
         "errorKind": null,
@@ -276,8 +276,8 @@
         "stopReason": "end_turn"
       },
       {
-        "id": "01a287a1-1487-7207-b8d6-183106502448",
-        "startedAt": "2026-12-11T20:30:10.166Z",
+        "id": "01a28897-9767-771b-a243-7bfca821fd5f",
+        "startedAt": "2026-12-12T00:59:25.833Z",
         "task": "chat.reply",
         "modality": "chat",
         "profile": "default",
@@ -298,7 +298,7 @@
         "promptName": "chat/reply",
         "promptHash": null,
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "actor": "01a2879e-b155-7504-9d15-74e46f6d5c1e",
+        "actor": "01a28895-6d64-7715-9e9c-0c1a281d3cd8",
         "jobId": null,
         "httpStatus": 200,
         "errorKind": null,
@@ -306,8 +306,8 @@
         "stopReason": "end_turn"
       },
       {
-        "id": "01a287a1-1489-77ca-a702-49e52d642dcd",
-        "startedAt": "2026-12-10T19:30:10.169Z",
+        "id": "01a28897-9768-740d-b9bb-0351a7d83b2c",
+        "startedAt": "2026-12-10T23:59:25.834Z",
         "task": "i18n.translate",
         "modality": "chat",
         "profile": "default",
@@ -328,7 +328,7 @@
         "promptName": null,
         "promptHash": null,
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "actor": "01a2879e-b199-7216-89b1-62f4055b14e4",
+        "actor": "01a28895-6d84-777d-8d96-67bf70ab3abd",
         "jobId": null,
         "httpStatus": 529,
         "errorKind": "overloaded",
@@ -336,8 +336,8 @@
         "stopReason": null
       },
       {
-        "id": "01a287a1-148b-763d-bf93-eb0841d4ce53",
-        "startedAt": "2026-12-09T18:30:10.171Z",
+        "id": "01a28897-9769-74b1-a2d9-a41272053ea6",
+        "startedAt": "2026-12-09T22:59:25.835Z",
         "task": "partners.landings",
         "modality": "chat",
         "profile": "default",
@@ -358,7 +358,7 @@
         "promptName": null,
         "promptHash": null,
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "actor": "01a2879e-b1cf-7357-8ecf-5551d50ea055",
+        "actor": "01a28895-6d9f-7286-9414-744a457eaea1",
         "jobId": null,
         "httpStatus": 200,
         "errorKind": null,
@@ -366,8 +366,8 @@
         "stopReason": "end_turn"
       },
       {
-        "id": "01a287a1-148f-747c-b894-72515efd5ce0",
-        "startedAt": "2026-12-09T05:30:10.175Z",
+        "id": "01a28897-976b-74dc-95eb-090ff7bcb9e4",
+        "startedAt": "2026-12-09T09:59:25.837Z",
         "task": "i18n.translate",
         "modality": "chat",
         "profile": "default",
@@ -388,7 +388,7 @@
         "promptName": null,
         "promptHash": null,
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "actor": "01a2879e-b227-733c-a6fd-f7f7ee711400",
+        "actor": "01a28895-6dd8-7313-a8d9-6b933c7f46f0",
         "jobId": null,
         "httpStatus": 200,
         "errorKind": null,
@@ -396,8 +396,8 @@
         "stopReason": "end_turn"
       },
       {
-        "id": "01a287a1-148d-756d-9b72-cb2a7a80fd5c",
-        "startedAt": "2026-12-08T17:30:10.173Z",
+        "id": "01a28897-976a-7464-ae9a-d4ab95e4a8cc",
+        "startedAt": "2026-12-08T21:59:25.836Z",
         "task": "chat.reply",
         "modality": "chat",
         "profile": "default",
@@ -418,7 +418,7 @@
         "promptName": "chat/reply",
         "promptHash": null,
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "actor": "01a2879e-b1ee-7035-87ad-3f36aa27ae8d",
+        "actor": "01a28895-6db2-7398-87af-87dc0ded83ba",
         "jobId": null,
         "httpStatus": 200,
         "errorKind": null,
@@ -426,8 +426,8 @@
         "stopReason": "end_turn"
       },
       {
-        "id": "01a287a1-1491-754f-909b-262a2df39a45",
-        "startedAt": "2026-12-08T04:30:10.177Z",
+        "id": "01a28897-976c-71c2-beb1-1ee7d9a536d3",
+        "startedAt": "2026-12-08T08:59:25.837Z",
         "task": "partners.landings",
         "modality": "chat",
         "profile": "default",
@@ -448,7 +448,7 @@
         "promptName": null,
         "promptHash": null,
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "actor": "01a2879e-b24b-7630-89b4-8a621e69833e",
+        "actor": "01a28895-6dea-70c0-8f5a-d724c6a63c6e",
         "jobId": null,
         "httpStatus": 200,
         "errorKind": null,
@@ -456,8 +456,8 @@
         "stopReason": "end_turn"
       },
       {
-        "id": "01a287a1-1494-75bf-b5f5-c37816aa497e",
-        "startedAt": "2026-12-07T03:30:10.179Z",
+        "id": "01a28897-976c-71c3-994d-c5b92a451a6a",
+        "startedAt": "2026-12-07T07:59:25.838Z",
         "task": "chat.reply",
         "modality": "chat",
         "profile": "default",
@@ -478,7 +478,7 @@
         "promptName": "chat/reply",
         "promptHash": null,
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "actor": "01a2879e-b26a-7535-9dae-1894ff915df0",
+        "actor": "01a28895-6dfc-71f5-b517-0eb13d540b98",
         "jobId": null,
         "httpStatus": 200,
         "errorKind": null,
@@ -486,8 +486,8 @@
         "stopReason": "end_turn"
       },
       {
-        "id": "01a287a1-1496-75fc-a678-d748e604f9d2",
-        "startedAt": "2026-12-06T02:30:10.181Z",
+        "id": "01a28897-976d-72ca-b38d-c883176e189b",
+        "startedAt": "2026-12-06T06:59:25.839Z",
         "task": "i18n.translate",
         "modality": "chat",
         "profile": "default",
@@ -508,7 +508,7 @@
         "promptName": null,
         "promptHash": null,
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "actor": "01a2879e-b298-757a-ad43-1a0ca1af61e2",
+        "actor": "01a28895-6e1b-7627-b6e2-a0026aede40f",
         "jobId": null,
         "httpStatus": 200,
         "errorKind": null,
@@ -516,8 +516,8 @@
         "stopReason": "end_turn"
       },
       {
-        "id": "01a287a1-1498-763d-af90-5b89c787b0db",
-        "startedAt": "2026-12-06T01:30:10.184Z",
+        "id": "01a28897-976e-709b-a446-9c968f0ca6ad",
+        "startedAt": "2026-12-06T05:59:25.840Z",
         "task": "partners.landings",
         "modality": "chat",
         "profile": "default",
@@ -538,7 +538,7 @@
         "promptName": null,
         "promptHash": null,
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "actor": "01a2879e-b2b9-77e6-9994-e8ffec20afc9",
+        "actor": "01a28895-6e31-7057-a8a2-f3a621ce877f",
         "jobId": null,
         "httpStatus": 200,
         "errorKind": null,
@@ -546,8 +546,8 @@
         "stopReason": "end_turn"
       },
       {
-        "id": "01a287a1-149a-7740-ba25-830ab193211f",
-        "startedAt": "2026-12-05T00:30:10.186Z",
+        "id": "01a28897-976f-7713-bead-3ff83faa93ca",
+        "startedAt": "2026-12-05T04:59:25.841Z",
         "task": "chat.reply",
         "modality": "chat",
         "profile": "default",
@@ -568,7 +568,7 @@
         "promptName": "chat/reply",
         "promptHash": null,
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "actor": "01a2879e-b2d2-77a5-ba08-648a807d7eb9",
+        "actor": "01a28895-6e43-722c-a900-0515d394ec17",
         "jobId": null,
         "httpStatus": 200,
         "errorKind": null,
@@ -576,8 +576,8 @@
         "stopReason": "end_turn"
       },
       {
-        "id": "01a287a1-149c-7048-ade8-f07f7c564bf6",
-        "startedAt": "2026-12-03T23:30:10.188Z",
+        "id": "01a28897-9770-7774-974c-548878bc9556",
+        "startedAt": "2026-12-04T03:59:25.842Z",
         "task": "i18n.translate",
         "modality": "chat",
         "profile": "default",
@@ -598,7 +598,7 @@
         "promptName": null,
         "promptHash": null,
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "actor": "01a2879e-b303-7194-b45c-f1b134f0a693",
+        "actor": "01a28895-6e65-75b1-b093-fd69f3eaf5f1",
         "jobId": null,
         "httpStatus": 200,
         "errorKind": null,
@@ -606,8 +606,8 @@
         "stopReason": "end_turn"
       },
       {
-        "id": "01a287a1-149e-7080-a1c8-6d62f4ba1b02",
-        "startedAt": "2026-12-02T22:30:10.190Z",
+        "id": "01a28897-9770-7775-97e8-4bd90a4f0622",
+        "startedAt": "2026-12-03T02:59:25.842Z",
         "task": "partners.landings",
         "modality": "chat",
         "profile": "default",
@@ -628,7 +628,7 @@
         "promptName": null,
         "promptHash": null,
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "actor": "01a2879e-b31e-75a6-945e-d18c64a9666f",
+        "actor": "01a28895-6e75-71c8-8501-876b0368c24f",
         "jobId": null,
         "httpStatus": 200,
         "errorKind": null,
@@ -636,8 +636,8 @@
         "stopReason": "end_turn"
       },
       {
-        "id": "01a287a1-14a0-7133-b4d4-108f4802acc5",
-        "startedAt": "2026-12-02T21:30:10.192Z",
+        "id": "01a28897-9771-701a-ab19-0c465db0d246",
+        "startedAt": "2026-12-03T01:59:25.843Z",
         "task": "chat.reply",
         "modality": "chat",
         "profile": "default",
@@ -658,7 +658,7 @@
         "promptName": "chat/reply",
         "promptHash": null,
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "actor": "01a2879e-b339-7067-b79d-13d2799738e8",
+        "actor": "01a28895-6e85-726d-9dcd-a52ae2fcbab9",
         "jobId": null,
         "httpStatus": 529,
         "errorKind": "overloaded",
@@ -666,8 +666,8 @@
         "stopReason": null
       },
       {
-        "id": "01a287a1-14a3-72f8-829e-69cda37a1211",
-        "startedAt": "2026-12-01T20:30:10.194Z",
+        "id": "01a28897-9772-76e8-945e-bdb1e06b9ff9",
+        "startedAt": "2026-12-02T00:59:25.844Z",
         "task": "i18n.translate",
         "modality": "chat",
         "profile": "default",
@@ -688,7 +688,7 @@
         "promptName": null,
         "promptHash": null,
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "actor": "01a2879e-b366-701c-b7fb-ced04ae4a87f",
+        "actor": "01a28895-6ea0-72a2-a96e-88334f5764db",
         "jobId": null,
         "httpStatus": 200,
         "errorKind": null,
@@ -696,8 +696,8 @@
         "stopReason": "end_turn"
       },
       {
-        "id": "01a287a1-14a5-73b3-b6f0-4b8f30ef3933",
-        "startedAt": "2026-11-30T19:30:10.196Z",
+        "id": "01a28897-9773-75c8-9b71-2fc8db06ecdf",
+        "startedAt": "2026-11-30T23:59:25.845Z",
         "task": "partners.landings",
         "modality": "chat",
         "profile": "default",
@@ -718,7 +718,7 @@
         "promptName": null,
         "promptHash": null,
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "actor": "01a2879e-b387-75ab-b273-a175c637a296",
+        "actor": "01a28895-6eb4-717c-aeff-71b8b8ed48c5",
         "jobId": null,
         "httpStatus": 200,
         "errorKind": null,
@@ -726,8 +726,8 @@
         "stopReason": "end_turn"
       },
       {
-        "id": "01a287a1-14a7-7444-8376-3ea43168b393",
-        "startedAt": "2026-11-29T18:30:10.198Z",
+        "id": "01a28897-9774-7305-bbdb-8c6e869ebdca",
+        "startedAt": "2026-11-29T22:59:25.846Z",
         "task": "chat.reply",
         "modality": "chat",
         "profile": "default",
@@ -748,7 +748,7 @@
         "promptName": "chat/reply",
         "promptHash": null,
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "actor": "01a2879e-b39c-701a-a1ea-2eb1498634e6",
+        "actor": "01a28895-6ec3-77b6-9714-29e8627a0cfe",
         "jobId": null,
         "httpStatus": 200,
         "errorKind": null,

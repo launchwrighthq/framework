@@ -1,0 +1,10 @@
+{
+  "method": "POST",
+  "path": "/v1/console/notes",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a28898-6725-7795-9ea2-4bda8f1d38fa",
+    "title": "Team offsite agenda"
+  }
+}

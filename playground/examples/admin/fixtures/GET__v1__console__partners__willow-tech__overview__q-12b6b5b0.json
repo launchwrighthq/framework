@@ -8,6 +8,24 @@
     "currency": "USD",
     "active": [
       {
+        "day": "2026-12-14",
+        "active": 1,
+        "new": 0,
+        "returning": 0
+      },
+      {
+        "day": "2026-12-15",
+        "active": 1,
+        "new": 0,
+        "returning": 0
+      },
+      {
+        "day": "2026-12-16",
+        "active": 1,
+        "new": 0,
+        "returning": 0
+      },
+      {
         "day": "2026-12-18",
         "active": 6,
         "new": 6,

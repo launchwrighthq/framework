@@ -1,16 +1,15 @@
 // The platform of the showcase: tenants, custom domains in every state, Telegram bots, LLM calls
-// with prices, A/B test exposures, modal shows, notes, and people online now.
+// with prices, A/B test exposures, modal shows, and people online now.
 import { randomUUID } from 'node:crypto';
 import { ABTEST_CATALOG, ABTESTS } from '@launchwrighthq/abtests';
 import { ANALYTICS } from '@launchwrighthq/analytics';
-import { DB, DEFAULT_TENANT_ID } from '@launchwrighthq/db';
+import { DEFAULT_TENANT_ID } from '@launchwrighthq/db';
 import type { App } from '@launchwrighthq/kernel';
 import { LLM_LEDGER } from '@launchwrighthq/llm';
 import { LLM_PRICES } from '@launchwrighthq/llm/store';
 import { MODAL_EVENTS } from '@launchwrighthq/modals';
 import { TELEGRAM_BOTS } from '@launchwrighthq/telegram';
 import { FakeDnsLookup, TENANCY_DNS, TENANT_DOMAINS, TENANTS } from '@launchwrighthq/tenancy';
-import { addNote } from '../../apps/api/src/modules/notes/index.mts';
 import { SYSTEM } from '../../tests/support/playground.mts';
 import { ago, DAY_MS, type ShowcaseClock } from './clock.mts';
 import type { Person } from './people.mts';
@@ -139,11 +138,6 @@ export async function seedModals(app: App, people: readonly Person[]): Promise<v
       if ((i + k) % 5 !== 4) await events.recordClosed(TENANT, subject, { event: 'closed', showId, modal, surface: i % 2 === 0 ? 'web' : 'telegram', outcome: OUTCOMES[(i + k) % OUTCOMES.length] as (typeof OUTCOMES)[number] });
     }
   }
-}
-
-export async function seedNotes(app: App): Promise<void> {
-  const titles = ['Release checklist', 'Support macros', 'Pricing questions', 'Onboarding script', 'Weekly metrics', 'Refund policy', 'Holiday schedule', 'Partner terms', 'Launch plan', 'Style guide', 'Incident review', 'Roadmap ideas'];
-  for (const title of titles) await addNote(app.get(DB), TENANT, title);
 }
 
 /** Countries and pages of the people online now, in the order of the people. */

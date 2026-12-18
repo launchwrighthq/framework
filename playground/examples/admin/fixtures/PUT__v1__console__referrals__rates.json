@@ -1,0 +1,17 @@
+{
+  "method": "PUT",
+  "path": "/v1/console/referrals/rates",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a28898-6716-7503-b684-6a1576e70634",
+    "rates": [
+      1500,
+      500
+    ],
+    "fromAt": "2026-12-18T10:00:19.000Z",
+    "actorId": "01a28897-99c4-718b-aebf-45f518ea1b39",
+    "reason": "Raise the first level for the summer promotion",
+    "createdAt": "2026-12-18T10:00:19.000Z"
+  }
+}

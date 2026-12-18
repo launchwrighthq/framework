@@ -38,11 +38,23 @@
     { "page": "/sessions", "label": "Sign out", "method": "POST", "path": "/v1/console/sessions/:id/revoke", "row": { "list": "/v1/console/sessions", "where": { "method": "email-otp" } } },
     { "page": "/domains", "label": "Add domain", "method": "POST", "path": "/v1/console/domains", "body": { "hostname": "blog.example.com" } },
     { "page": "/domains", "label": "Check now", "method": "POST", "path": "/v1/console/domains/:id/verify", "row": { "list": "/v1/console/domains", "where": { "state": "pending" } } },
-    { "page": "/domains", "label": "Remove", "method": "POST", "path": "/v1/console/domains/:id/remove", "row": { "list": "/v1/console/domains", "where": { "state": "failed" } } }
+    { "page": "/domains", "label": "Remove", "method": "POST", "path": "/v1/console/domains/:id/remove", "row": { "list": "/v1/console/domains", "where": { "state": "failed" } } },
+    { "page": "/referrals/rates", "label": "Save rates", "method": "PUT", "path": "/v1/console/referrals/rates", "body": { "rates": [1500, 500], "reason": "Raise the first level for the summer promotion" } },
+    { "page": "/notes", "label": "Create note", "method": "POST", "path": "/v1/console/notes", "body": { "title": "Team offsite agenda" } }
   ],
   "reads": [
     { "page": "/broadcasts", "label": "Open a draft", "path": "/v1/console/broadcasts/:id", "row": { "list": "/v1/console/broadcasts", "where": { "state": "draft" } } },
     { "page": "/queue", "label": "Open a job", "path": "/v1/console/queue/jobs/:id", "row": { "list": "/v1/console/queue/jobs", "where": { "state": "failed" } } },
-    { "page": "/partner-bots", "label": "Open a bot", "path": "/v1/console/partner-bots/:id", "row": { "list": "/v1/console/partner-bots", "where": { "suggestedUsername": "night_shift_2_bot" } } }
+    { "page": "/partner-bots", "label": "Open a bot", "path": "/v1/console/partner-bots/:id", "row": { "list": "/v1/console/partner-bots", "where": { "suggestedUsername": "night_shift_2_bot" } } },
+    { "page": "/llm/prompts", "label": "Versions", "path": "/v1/console/llm/prompts/versions?path=chat/reply.prompt" },
+    { "page": "/broadcasts", "label": "Stats", "path": "/v1/console/broadcasts/:id/stats", "row": { "list": "/v1/console/broadcasts", "where": { "state": "sending" } } },
+    { "page": "/abtests", "label": "Open a test", "path": "/v1/console/abtests/:id", "row": { "list": "/v1/console/abtests", "where": { "name": "notes.layout" }, "key": "name" } },
+    { "page": "/bots", "label": "Details", "path": "/v1/console/bots/:id", "row": { "list": "/v1/console/bots", "where": {} } },
+    { "page": "/approvals", "label": "Open a request", "path": "/v1/console/approvals/:id", "row": { "list": "/v1/console/approvals", "where": { "state": "pending", "kind": "partners.bot_update" } } },
+    { "page": "/partner-requests", "label": "Open a payout request", "path": "/v1/console/partner-requests/:id", "row": { "list": "/v1/console/partner-requests", "where": { "state": "pending", "kind": "partners.payout" } } },
+    { "page": "/partner-requests", "label": "Open a bot request", "path": "/v1/console/partner-requests/:id", "row": { "list": "/v1/console/partner-requests", "where": { "state": "pending", "kind": "partners.bot" } } },
+    { "page": "/users", "label": "Open a user", "path": "/v1/console/users/:id", "row": { "list": "/v1/console/users", "where": { "email": "victor.shaw@example.com" } } },
+    { "page": "/users", "label": "Open a user", "path": "/v1/console/users/:id/devices", "row": { "list": "/v1/console/users", "where": { "email": "victor.shaw@example.com" } } },
+    { "page": "/referrals", "label": "Open a network", "path": "/v1/console/referrals/network/:id", "row": { "list": "/v1/console/referrals/claims", "where": {}, "key": "inviterId" } }
   ]
 }

@@ -1,0 +1,22 @@
+{
+  "method": "GET",
+  "path": "/v1/console/queue/figures",
+  "query": "",
+  "status": 200,
+  "body": {
+    "hours": 24,
+    "queued": 33,
+    "running": 3,
+    "waiting": 3,
+    "current": {
+      "succeeded": 8,
+      "failed": 3,
+      "dead": 3
+    },
+    "prior": {
+      "succeeded": 6,
+      "failed": 4,
+      "dead": 2
+    }
+  }
+}

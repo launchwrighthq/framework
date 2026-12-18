@@ -55,9 +55,15 @@ if (!Number.isInteger(port) || port <= 0) throw new Error(`PORT must be a port n
 /** The paths that the playground API answers. Every other path goes to the app. */
 const api = new RegExp(`${entry.apiPattern ?? '^/(v1|account|auth)/'}|^/__example/`);
 
-/** The project config with a token vault for added bots, and a fake DNS that holds the TXT records of the verified domains. */
+/**
+ * The project config with a token vault for added bots, a BotFather checklist on the brand bot for
+ * its details dialog, and a fake DNS that holds the TXT records of the verified domains.
+ */
 const config = configWith((c) => {
-  c.modules['telegram'] = { ...c.modules['telegram'], vault: { default: 'fake' } };
+  const telegram = c.modules['telegram'] as { bots: Record<string, Record<string, unknown>> };
+  const checklist = { mainMiniApp: true, groups: false, groupPrivacy: true, splashScreen: true, mediaPreviews: true };
+  const bots = { ...telegram.bots, brand: { ...telegram.bots['brand'], checklist } };
+  c.modules['telegram'] = { ...telegram, bots, vault: { default: 'fake' } };
   c.modules['tenancy'] = { ...c.modules['tenancy'], dns: { default: 'fake', drivers: { fake: {} } } };
 });
 const showcase = showcaseProviders();
