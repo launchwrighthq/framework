@@ -2718,6 +2718,37 @@ importers:
         specifier: ^5.1.0
         version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(jsdom@31.0.0)(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
 
+  modules/stats/ts:
+    dependencies:
+      '@launchwrighthq/db':
+        specifier: workspace:*
+        version: link:../../db/ts
+      '@launchwrighthq/kernel':
+        specifier: workspace:*
+        version: link:../../kernel/ts
+      drizzle-orm:
+        specifier: ^0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.5.16)(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@launchwrighthq/queue':
+        specifier: workspace:*
+        version: link:../../queue/ts
+      '@launchwrighthq/testing':
+        specifier: workspace:*
+        version: link:../../testing/ts
+      '@types/node':
+        specifier: ^22.19.0
+        version: 22.20.5
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: ^5.1.0
+        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(jsdom@31.0.0)(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
+
   modules/storage/ts:
     dependencies:
       '@aws-sdk/client-s3':

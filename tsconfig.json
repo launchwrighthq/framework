@@ -52,6 +52,7 @@
     { "path": "./modules/renderer/ts" },
     { "path": "./modules/secrets/ts" },
     { "path": "./modules/seo/ts" },
+    { "path": "./modules/stats/ts" },
     { "path": "./modules/storage/ts" },
     { "path": "./modules/telegram/ts" },
     { "path": "./modules/tenancy/ts" },
