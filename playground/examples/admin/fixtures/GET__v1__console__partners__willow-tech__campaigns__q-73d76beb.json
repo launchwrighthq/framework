@@ -1,0 +1,29 @@
+{
+  "method": "GET",
+  "path": "/v1/console/partners/willow-tech/campaigns",
+  "query": "archived=true&range=all",
+  "status": 200,
+  "body": {
+    "rows": [],
+    "totals": {
+      "range": {
+        "spendMinor": 0,
+        "leads": 0,
+        "paying": 0,
+        "cplMinor": null,
+        "cacMinor": null,
+        "returnMinor": 0,
+        "ltvMinor": null,
+        "profitMinor": 0,
+        "roiBp": null,
+        "roasBp": null,
+        "our": {
+          "netMinor": 0,
+          "netPerLeadMinor": null,
+          "roasBp": null
+        }
+      },
+      "prior": null
+    }
+  }
+}

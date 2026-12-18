@@ -4,19 +4,19 @@
   "query": "",
   "status": 200,
   "body": {
-    "key": "lw_AvicY855x4i5W6jE_xYh-20cWv-pVNvYQXobTAE5vpes",
+    "key": "lw_WfJZeCPJkRWNNWthnj_HJ0qBxKDR8YHV7WT8WPQTRTRa",
     "record": {
-      "id": "01a28749-4420-763e-b922-0a3989256f32",
-      "userId": "01a28748-2360-7038-be69-d536fdc9cb9a",
+      "id": "01a287a2-68c5-73ef-b0fb-6ab04a9cf6db",
+      "userId": "01a287a1-1a2b-70c3-abe5-bc37afc31a0c",
       "name": "Nightly export",
-      "prefix": "lw_AvicY855x4i5",
+      "prefix": "lw_WfJZeCPJkRWN",
       "scopes": [
         "audit.read"
       ],
       "lastUsedAt": null,
       "expiresAt": null,
       "revokedAt": null,
-      "createdAt": "2026-12-18T03:54:15.868Z"
+      "createdAt": "2026-12-18T05:31:37.269Z"
     }
   }
 }

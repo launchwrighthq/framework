@@ -1,0 +1,9 @@
+{
+  "method": "GET",
+  "path": "/v1/console/partners/willow-tech/overview/bots",
+  "query": "",
+  "status": 200,
+  "body": {
+    "rows": []
+  }
+}

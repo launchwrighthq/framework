@@ -6,8 +6,8 @@
   "body": {
     "rows": [
       {
-        "id": "01a28748-1e68-744a-99a8-983914d14324",
-        "startedAt": "2026-12-18T03:53:00.674Z",
+        "id": "01a287a1-146e-750b-9824-90a574532609",
+        "startedAt": "2026-12-18T05:30:10.141Z",
         "task": "chat.reply",
         "modality": "chat",
         "profile": "default",
@@ -28,7 +28,7 @@
         "promptName": "chat/reply",
         "promptHash": null,
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "actor": "01a28745-96e3-7608-b225-0e6c0ad898e8",
+        "actor": "01a2879e-afa7-72f6-99ee-b2dad463934a",
         "jobId": null,
         "httpStatus": 200,
         "errorKind": null,

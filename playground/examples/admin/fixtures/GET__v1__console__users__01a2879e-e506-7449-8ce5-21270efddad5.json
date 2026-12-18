@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a2879e-e506-7449-8ce5-21270efddad5",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2879e-e506-7449-8ce5-21270efddad5",
+    "email": "riley.wells@example.com",
+    "displayName": "Riley Wells",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-11T04:27:46.934Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

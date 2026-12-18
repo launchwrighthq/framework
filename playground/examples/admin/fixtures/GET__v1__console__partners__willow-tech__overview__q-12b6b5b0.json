@@ -1,0 +1,18 @@
+{
+  "method": "GET",
+  "path": "/v1/console/partners/willow-tech/overview",
+  "query": "range=30d&section=active",
+  "status": 200,
+  "body": {
+    "section": "active",
+    "currency": "USD",
+    "active": [
+      {
+        "day": "2026-12-18",
+        "active": 6,
+        "new": 6,
+        "returning": 0
+      }
+    ]
+  }
+}

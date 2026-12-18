@@ -7,9 +7,9 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SESSIONS, USERS } from '@launchwrighthq/auth';
+import { identities, SESSIONS, USERS } from '@launchwrighthq/auth';
 import { DEMO_ENTRY_URL, demoViteConfig } from '@launchwrighthq/client/example';
-import { DEFAULT_TENANT_ID } from '@launchwrighthq/db';
+import { DB, DEFAULT_TENANT_ID } from '@launchwrighthq/db';
 import { type App, jsonLogger } from '@launchwrighthq/kernel';
 import { PERMISSIONS, RBAC } from '@launchwrighthq/rbac';
 import { FakeBotApi } from '@launchwrighthq/telegram/testing';
@@ -32,6 +32,8 @@ const NO_PATH = '(?!)';
 const TOTP_ENROLL = '/account/auth/totp/enroll';
 /** The public example key of the RFC 4648 base32 docs, so no fixture holds a generated TOTP key. */
 const DEMO_TOTP = 'JBSWY3DPEHPK3PXP';
+/** The Telegram account of the demo operator: the creation link of a partner bot goes to the account that opens it. */
+const OPERATOR_TELEGRAM_ID = 7999001;
 /** The other signed-in devices of the demo user, so the session lists have more than the current one. */
 const OTHER_DEVICES = [
   { device: 'Safari on iPhone', country: 'DE', city: 'Berlin', ip: '198.51.100.40' },
@@ -72,6 +74,7 @@ async function demoUser(app: App): Promise<string> {
   const user = await app.get(USERS).create(DEFAULT_TENANT_ID, { email: name === 'admin' ? 'demo.operator@example.com' : 'demo.member@example.com', displayName: name === 'admin' ? OPERATOR : MEMBER });
   for (const place of OTHER_DEVICES) await app.get(SESSIONS).create({ tenantId: DEFAULT_TENANT_ID, userId: user.id, method: 'email-otp', place });
   if (name !== 'admin') return user.id;
+  await app.get(DB).insert(identities).values({ tenantId: DEFAULT_TENANT_ID, userId: user.id, provider: 'telegram', subject: String(OPERATOR_TELEGRAM_ID) });
   const rbac = app.get(RBAC);
   const role = await rbac.createRole(SYSTEM, { slug: 'demo-operator', label: 'Demo operator' });
   await rbac.grant(SYSTEM, role.id, app.get(PERMISSIONS).all());

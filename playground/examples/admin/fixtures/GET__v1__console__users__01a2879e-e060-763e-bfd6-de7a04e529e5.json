@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a2879e-e060-763e-bfd6-de7a04e529e5",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2879e-e060-763e-bfd6-de7a04e529e5",
+    "email": "riley.fox@example.com",
+    "displayName": "Riley Fox",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-08T05:27:45.744Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

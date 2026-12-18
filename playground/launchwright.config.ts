@@ -82,6 +82,8 @@ export default defineConfig({
           base: '/framework/examples/admin/',
           server: { command: 'node --import tsx examples/server.mts admin', readyPath: '/__example/ready' },
           signIn: '/__example/sign-in',
+          // The composer of a new campaign and the page of one seeded partner, which no sidebar link opens.
+          routes: ['/broadcasts/new', '/partners/willow-tech'],
         },
         client: {
           title: 'Client example',

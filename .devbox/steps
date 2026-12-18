@@ -40,6 +40,9 @@ docs                    -- tools/repo/gate.sh --only docs
 targets                 -- tools/repo/gate.sh --only targets
 consumer-types memory=4G -- tools/repo/gate.sh --only consumer-types
 cli                     -- tools/repo/gate.sh --only cli,module-check,harness
+# The examples step records both examples on the showcase seed and compares the calls and answer
+# shapes with the committed fixtures. Its answers come from the modules, the playground and the theme.
+examples     memory=4G inputs=modules/,playground/,themes/,pnpm-lock.yaml -- tools/repo/gate.sh --only examples
 playground   after=ts:tools runner=vitest narrow=failed memory=2G workers=4 dir=playground/ inputs=* -- ../tools/repo/gate.sh --only cli,playground --
 ts:cli       runner=vitest memory=2G dir=cli/ -- ../node_modules/.bin/vitest run --config ../vitest.config.mts --project '@launchwrighthq/cli:*'
 ts:tools     after=cli runner=vitest memory=2G dir=tools/ -- ../tools/repo/cli-dist.sh && ../node_modules/.bin/vitest run --config ../vitest.config.mts --project '@launchwrighthq/tools:*'

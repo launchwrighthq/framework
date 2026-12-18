@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a2879e-db37-7309-b4cf-a45da8fa3e58",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2879e-db37-7309-b4cf-a45da8fa3e58",
+    "email": "riley.lane@example.com",
+    "displayName": "Riley Lane",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-11T00:27:44.423Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

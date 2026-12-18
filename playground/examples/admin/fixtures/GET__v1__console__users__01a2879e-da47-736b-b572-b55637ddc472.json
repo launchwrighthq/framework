@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a2879e-da47-736b-b572-b55637ddc472",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2879e-da47-736b-b572-b55637ddc472",
+    "email": "jordan.lane@example.com",
+    "displayName": "Jordan Lane",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-07T02:27:44.182Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

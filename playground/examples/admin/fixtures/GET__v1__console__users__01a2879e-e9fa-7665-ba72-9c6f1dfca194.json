@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a2879e-e9fa-7665-ba72-9c6f1dfca194",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2879e-e9fa-7665-ba72-9c6f1dfca194",
+    "email": "morgan.moore@example.com",
+    "displayName": "Morgan Moore",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-15T04:27:48.201Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

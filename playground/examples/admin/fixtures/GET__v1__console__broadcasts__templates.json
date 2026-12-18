@@ -1,0 +1,9 @@
+{
+  "method": "GET",
+  "path": "/v1/console/broadcasts/templates",
+  "query": "",
+  "status": 200,
+  "body": {
+    "rows": []
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a2879e-df95-7330-9def-442d3a6af32b",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2879e-df95-7330-9def-442d3a6af32b",
+    "email": "casey.fox@example.com",
+    "displayName": "Casey Fox",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-08T03:27:45.540Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

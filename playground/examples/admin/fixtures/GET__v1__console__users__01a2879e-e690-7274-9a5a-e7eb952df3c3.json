@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a2879e-e690-7274-9a5a-e7eb952df3c3",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2879e-e690-7274-9a5a-e7eb952df3c3",
+    "email": "drew.wells@example.com",
+    "displayName": "Drew Wells",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-15T04:27:47.328Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

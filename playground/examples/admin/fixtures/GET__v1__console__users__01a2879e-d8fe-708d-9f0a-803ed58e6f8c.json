@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a2879e-d8fe-708d-9f0a-803ed58e6f8c",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2879e-d8fe-708d-9f0a-803ed58e6f8c",
+    "email": "alex.lane@example.com",
+    "displayName": "Alex Lane",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-03T04:27:43.854Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

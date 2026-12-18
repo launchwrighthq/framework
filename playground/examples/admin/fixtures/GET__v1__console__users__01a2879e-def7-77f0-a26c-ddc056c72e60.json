@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a2879e-def7-77f0-a26c-ddc056c72e60",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2879e-def7-77f0-a26c-ddc056c72e60",
+    "email": "taylor.fox@example.com",
+    "displayName": "Taylor Fox",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-13T02:27:45.382Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "method": "GET",
+  "path": "/v1/console/preferences/partner.dashboard",
+  "query": "",
+  "status": 200,
+  "body": {
+    "key": "partner.dashboard",
+    "value": null
+  }
+}

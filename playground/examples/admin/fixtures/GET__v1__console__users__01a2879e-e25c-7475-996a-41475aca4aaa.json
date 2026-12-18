@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a2879e-e25c-7475-996a-41475aca4aaa",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2879e-e25c-7475-996a-41475aca4aaa",
+    "email": "quinn.fox@example.com",
+    "displayName": "Quinn Fox",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-10T03:27:46.252Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

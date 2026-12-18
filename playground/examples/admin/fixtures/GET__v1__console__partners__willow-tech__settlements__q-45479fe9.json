@@ -1,0 +1,77 @@
+{
+  "method": "GET",
+  "path": "/v1/console/partners/willow-tech/settlements",
+  "query": "earnings=today&range=30d",
+  "status": 200,
+  "body": {
+    "visible": true,
+    "enabled": true,
+    "terms": {
+      "model": "cpa",
+      "shareBp": 0,
+      "cpaRule": "each",
+      "payoutDays": 30,
+      "cpaHoldDays": 0,
+      "minRequestMinor": 1000,
+      "currency": "USD",
+      "goalPrices": {
+        "1": 2500
+      }
+    },
+    "balance": {
+      "availableMinor": 0,
+      "pendingMinor": 0,
+      "nextUnlockAt": null,
+      "minimumMinor": 1000
+    },
+    "earned": {
+      "totalMinor": 10000,
+      "inRangeMinor": 10000
+    },
+    "withdrawn": {
+      "minor": 10000,
+      "lastAt": "2026-12-18T05:27:48.970Z"
+    },
+    "wallet": {
+      "rail": "usdt_trc20",
+      "label": "USDT on TRC-20 (Tron)",
+      "address": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t"
+    },
+    "canRequest": false,
+    "usualWaitHours": 48,
+    "open": null,
+    "requests": [
+      {
+        "id": "01a2879e-e848-77cc-85ee-d3dead69e80d",
+        "requestId": "01a2879e-e84e-70f4-8108-d0ffa49a5b05",
+        "amountMinor": 10000,
+        "currency": "USD",
+        "rail": "usdt_trc20",
+        "railLabel": "USDT on TRC-20 (Tron)",
+        "address": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+        "state": "paid",
+        "requestedAt": "2026-12-18T05:27:47.768Z",
+        "decidedAt": "2026-12-18T05:27:48.970Z",
+        "txHash": "a8dc38b5f2c76365e992abf30845a86b77331d779b535becc4ed4095a0551dd2",
+        "explorerUrl": "https://tronscan.org/#/transaction/a8dc38b5f2c76365e992abf30845a86b77331d779b535becc4ed4095a0551dd2",
+        "note": null,
+        "reason": null
+      }
+    ],
+    "earnings": {
+      "group": "day",
+      "rows": [
+        {
+          "start": "2026-12-18",
+          "payments": 0,
+          "goals": 4,
+          "earnedMinor": 10000,
+          "refundsMinor": 0,
+          "netMinor": 10000,
+          "pendingMinor": 0,
+          "availableMinor": 10000
+        }
+      ]
+    }
+  }
+}

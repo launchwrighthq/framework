@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a2879e-e1d1-75d6-bda1-c5fc0a9a3f30",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2879e-e1d1-75d6-bda1-c5fc0a9a3f30",
+    "email": "drew.fox@example.com",
+    "displayName": "Drew Fox",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-09T04:27:46.112Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

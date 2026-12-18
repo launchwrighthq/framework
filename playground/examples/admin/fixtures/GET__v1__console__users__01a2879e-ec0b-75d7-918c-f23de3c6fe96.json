@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a2879e-ec0b-75d7-918c-f23de3c6fe96",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2879e-ec0b-75d7-918c-f23de3c6fe96",
+    "email": "alex.dale@example.com",
+    "displayName": "Alex Dale",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-18T01:27:48.731Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

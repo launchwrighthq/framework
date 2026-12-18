@@ -1,0 +1,39 @@
+{
+  "method": "GET",
+  "path": "/v1/console/partners/willow-tech/overview",
+  "query": "range=30d&section=links",
+  "status": 200,
+  "body": {
+    "section": "links",
+    "currency": "USD",
+    "links": [
+      {
+        "id": "8494de97-60f8-449a-b00f-e5a46ce78719",
+        "code": 2,
+        "name": "Newsletter",
+        "opens": 3,
+        "newUsers": 3,
+        "paying": 2,
+        "revenueMinor": 3399
+      },
+      {
+        "id": "c4f1ccf8-524e-426a-9cf8-daec7c02eeb8",
+        "code": 1,
+        "name": "Video description",
+        "opens": 2,
+        "newUsers": 2,
+        "paying": 1,
+        "revenueMinor": 2900
+      },
+      {
+        "id": "e434cd61-657f-4776-a952-768efe332fda",
+        "code": 3,
+        "name": "Channel post",
+        "opens": 1,
+        "newUsers": 1,
+        "paying": 1,
+        "revenueMinor": 2900
+      }
+    ]
+  }
+}

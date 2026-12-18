@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a2879e-e2fd-75c0-81e1-5ed774c56026",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2879e-e2fd-75c0-81e1-5ed774c56026",
+    "email": "sam.wells@example.com",
+    "displayName": "Sam Wells",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-11T02:27:46.413Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

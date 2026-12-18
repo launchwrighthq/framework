@@ -14,7 +14,7 @@
 #                                              playground step: --maxWorkers=<n>, the reporters
 #                                              and the test files, relative to playground/
 #
-# Steps: install deps cli typecheck test contracts ruff mypy lint docs module-check harness targets consumer-types playground
+# Steps: install deps cli typecheck test contracts ruff mypy lint docs module-check harness targets consumer-types examples playground
 #
 # A red run prints the result record last on stdout, one entry per failed step:
 #   verify: failures {"<step>": {"code": <exit code>, "attributable": <bool>, "failedFiles": [...]}}
@@ -22,7 +22,7 @@
 set -uo pipefail
 
 root=$(git rev-parse --show-toplevel)
-steps_all=(install deps cli typecheck test contracts ruff mypy lint docs module-check harness targets consumer-types playground)
+steps_all=(install deps cli typecheck test contracts ruff mypy lint docs module-check harness targets consumer-types examples playground)
 only=""
 skip=""
 modules_dir="$root/modules"
@@ -261,6 +261,10 @@ step_targets() { (cd "$root" && node --import tsx tools/repo/test.mts targets sy
 # and the @types/node range of tools/fixtures/consumer-types/, and no optional peer.
 step_consumer_types() { (cd "$root" && node tools/repo/consumer-types.mjs); }
 
+# The example fixtures: `lw example record <name> --check` of each example of the playground, on
+# the showcase seed. The seed takes longer than the hook limit of Vitest, so a test cannot hold it.
+step_examples() { (cd "$root/playground" && node --import tsx examples/check.mts); }
+
 # The playground gate: lw check, the test types, then lw test of the playground on the lwVitest
 # preset with the guards: every synthetic check that runs locally and the Python tests.
 # It runs from the playground root, because the config paths are relative to it. lw test of the
@@ -309,6 +313,7 @@ run_step module-check step_module_check
 run_step harness step_harness
 run_step targets step_targets
 run_step consumer-types step_consumer_types
+run_step examples step_examples
 run_step playground step_playground
 
 if [ "${#failed[@]}" -gt 0 ]; then

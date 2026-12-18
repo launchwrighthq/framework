@@ -6,15 +6,15 @@
   "body": {
     "rows": [
       {
-        "id": "01a28748-22b6-727d-ba7a-cc2b1c23a02e",
+        "id": "01a287a1-1975-7019-a4cb-b1f7a9078602",
         "kind": "queue.retention",
         "state": "succeeded",
         "attempts": 1,
         "maxAttempts": 5,
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "runAt": "2026-12-18T03:53:01.777Z",
-        "createdAt": "2026-12-18T03:53:01.777Z",
-        "updatedAt": "2026-12-18T03:53:01.783Z",
+        "runAt": "2026-12-18T05:30:11.429Z",
+        "createdAt": "2026-12-18T05:30:11.429Z",
+        "updatedAt": "2026-12-18T05:30:11.433Z",
         "lastError": null,
         "cancelRequestedAt": null
       }

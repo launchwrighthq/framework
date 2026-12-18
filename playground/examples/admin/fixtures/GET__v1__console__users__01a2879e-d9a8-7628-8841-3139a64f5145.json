@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a2879e-d9a8-7628-8841-3139a64f5145",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2879e-d9a8-7628-8841-3139a64f5145",
+    "email": "sam.lane@example.com",
+    "displayName": "Sam Lane",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-04T03:27:44.023Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

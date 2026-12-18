@@ -1,0 +1,75 @@
+{
+  "method": "POST",
+  "path": "/v1/console/partner-bots/:id/assign",
+  "query": "",
+  "status": 200,
+  "body": {
+    "bot": {
+      "id": "01a2879e-c9d3-7248-94d0-b2bb2a670f6b",
+      "state": "active",
+      "reason": null,
+      "suggestedUsername": "night_shift_2_bot",
+      "username": "pod_pool_1_bot",
+      "telegramBotId": "7000111",
+      "name": "Night Shift",
+      "welcomeText": "The late show starts here.",
+      "welcomeButton": "Listen",
+      "art": null,
+      "note": "For the late show",
+      "editMode": "request",
+      "requestId": null,
+      "pendingEdit": null,
+      "link": {
+        "id": "338020c7-5bc2-4520-bcdf-8c7c67e77b64",
+        "code": 6,
+        "urls": [
+          {
+            "kind": "start",
+            "url": "https://t.me/pod_pool_1_bot?start=r_t1h5rqI1Ph"
+          },
+          {
+            "kind": "startapp",
+            "url": "https://t.me/pod_pool_1_bot?startapp=r_t1h5rqI1Ph"
+          },
+          {
+            "kind": "bare",
+            "url": "https://t.me/pod_pool_1_bot"
+          }
+        ]
+      },
+      "figures": {
+        "starts": 0,
+        "blocked": 0,
+        "opens": 0,
+        "registered": 0
+      },
+      "createdAt": "2026-12-18T05:27:39.963Z",
+      "activatedAt": "2026-12-18T05:31:37.130Z",
+      "deletedAt": null
+    },
+    "lease": {
+      "state": "active",
+      "creatingBy": "7999001",
+      "steps": {
+        "done": [
+          "token",
+          "webhook",
+          "profile",
+          "commands",
+          "menu",
+          "link",
+          "activate"
+        ],
+        "failed": null,
+        "photo": null
+      },
+      "botId": "7000111"
+    },
+    "pooledMatch": null,
+    "partner": {
+      "id": "01a2879e-c643-71a8-9cf5-24887ef72c86",
+      "slug": "bluebird-studio",
+      "name": "Bluebird Studio"
+    }
+  }
+}

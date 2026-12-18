@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a2879e-dd1f-7034-b4d1-53d7c34e274a",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2879e-dd1f-7034-b4d1-53d7c34e274a",
+    "email": "ivan.petrov@example.com",
+    "displayName": "Ivan Petrov",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-03T05:27:44.912Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

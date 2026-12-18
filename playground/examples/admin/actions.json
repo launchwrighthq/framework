@@ -17,6 +17,8 @@
     { "page": "/partners", "label": "Turn off", "method": "POST", "path": "/v1/console/partners/:id/active", "row": { "list": "/v1/console/partners", "where": { "status": "active" }, "key": "slug" }, "body": { "active": false } },
     { "page": "/partner-requests", "label": "Approve", "method": "POST", "path": "/v1/console/partner-requests/:id/approve", "row": { "list": "/v1/console/partner-requests", "where": { "state": "pending", "kind": "partners.payout" } }, "body": { "txHash": "4f1c2a7d9e3b5c8a0d6f2e4b7a9c1d3e5f7a9b2c4d6e8f0a1b3c5d7e9f2a4b6c", "note": "Paid on Friday" } },
     { "page": "/partner-requests", "label": "Reject", "method": "POST", "path": "/v1/console/partner-requests/:id/reject", "row": { "list": "/v1/console/partner-requests", "where": { "state": "pending", "kind": "partners.bot" } }, "body": { "reason": "The bot name is taken by another brand." } },
+    { "page": "/partner-bots", "label": "Approve and create", "method": "POST", "path": "/v1/console/partner-bots/:id/create", "row": { "list": "/v1/console/partner-bots", "where": { "suggestedUsername": "night_shift_2_bot" } } },
+    { "page": "/partner-bots", "label": "Assign", "method": "POST", "path": "/v1/console/partner-bots/:id/assign", "row": { "list": "/v1/console/partner-bots", "where": { "suggestedUsername": "night_shift_2_bot" } }, "body": { "telegramBotId": "7000111" } },
     { "page": "/api-keys", "label": "Create key", "method": "POST", "path": "/v1/console/api-keys", "body": { "name": "Nightly export", "scopes": ["audit.read"] } },
     { "page": "/api-keys", "label": "Revoke", "method": "POST", "path": "/v1/console/api-keys/:id/revoke", "row": { "list": "/v1/console/api-keys", "where": { "name": "Status page" } } },
     { "page": "/queue", "label": "Pause", "method": "POST", "path": "/v1/console/queue/jobs/:id/pause", "row": { "list": "/v1/console/queue/jobs", "where": { "state": "queued" } } },
@@ -37,5 +39,10 @@
     { "page": "/domains", "label": "Add domain", "method": "POST", "path": "/v1/console/domains", "body": { "hostname": "blog.example.com" } },
     { "page": "/domains", "label": "Check now", "method": "POST", "path": "/v1/console/domains/:id/verify", "row": { "list": "/v1/console/domains", "where": { "state": "pending" } } },
     { "page": "/domains", "label": "Remove", "method": "POST", "path": "/v1/console/domains/:id/remove", "row": { "list": "/v1/console/domains", "where": { "state": "failed" } } }
+  ],
+  "reads": [
+    { "page": "/broadcasts", "label": "Open a draft", "path": "/v1/console/broadcasts/:id", "row": { "list": "/v1/console/broadcasts", "where": { "state": "draft" } } },
+    { "page": "/queue", "label": "Open a job", "path": "/v1/console/queue/jobs/:id", "row": { "list": "/v1/console/queue/jobs", "where": { "state": "failed" } } },
+    { "page": "/partner-bots", "label": "Open a bot", "path": "/v1/console/partner-bots/:id", "row": { "list": "/v1/console/partner-bots", "where": { "suggestedUsername": "night_shift_2_bot" } } }
   ]
 }

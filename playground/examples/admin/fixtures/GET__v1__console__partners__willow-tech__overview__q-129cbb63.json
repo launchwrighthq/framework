@@ -1,0 +1,26 @@
+{
+  "method": "GET",
+  "path": "/v1/console/partners/willow-tech/overview",
+  "query": "range=30d&section=tiles",
+  "status": 200,
+  "body": {
+    "section": "tiles",
+    "currency": "USD",
+    "tiles": {
+      "opens": 6,
+      "newUsers": 6,
+      "goalMet": 4,
+      "payingUsers": 4,
+      "payments": 4,
+      "revenueMinor": 9199
+    },
+    "prior": {
+      "opens": 0,
+      "newUsers": 0,
+      "goalMet": 0,
+      "payingUsers": 0,
+      "payments": 0,
+      "revenueMinor": 0
+    }
+  }
+}

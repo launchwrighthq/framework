@@ -50,7 +50,11 @@ const origin = (): string => (site as PagesSite).origin;
 function watch(page: Page): string[] {
   const problems: string[] = [];
   page.on('pageerror', (error) => void problems.push(`${page.url()}: ${error.message}`));
-  page.on('requestfailed', (request) => void problems.push(`${request.url()} failed: ${request.failure()?.errorText ?? ''}`));
+  // The site 404.html moves a deep link to the example base with location.replace, which can abort
+  // the 404 document while it still loads.
+  page.on('requestfailed', (request) => {
+    if (!(request.isNavigationRequest() && request.failure()?.errorText === 'net::ERR_ABORTED')) problems.push(`${request.url()} failed: ${request.failure()?.errorText ?? ''}`);
+  });
   page.on('console', (message) => {
     if (message.text().startsWith('demoFetch:')) problems.push(`${page.url()}: ${message.text()}`);
   });
@@ -214,7 +218,7 @@ const PRESSES: Record<string, Press> = {
   },
   'POST /v1/console/partners/:id/active': async (page) => {
     await row(page, 'Active').locator('td').first().click();
-    await page.getByLabel('Active', { exact: true }).click();
+    await page.getByRole('switch', { name: 'Active', exact: true }).click();
     await confirm(page, 'Turn off');
   },
   'POST /v1/console/partner-requests/:id/approve': async (page) => {
@@ -228,6 +232,16 @@ const PRESSES: Record<string, Press> = {
     await page.getByRole('dialog').getByRole('button', { name: 'Reject…' }).click();
     await fill(page.getByRole('dialog').last(), { Reason: 'The landing names another brand.' });
     await page.getByRole('dialog').last().getByRole('button', { name: 'Reject', exact: true }).click();
+  },
+  'POST /v1/console/partner-bots/:id/create': async (page) => {
+    const sheet = await openBot(page);
+    await sheet.getByRole('button', { name: 'Approve and create' }).click();
+    await expect(sheet.getByRole('region', { name: 'Create link' }).locator('code')).toBeVisible();
+  },
+  'POST /v1/console/partner-bots/:id/assign': async (page) => {
+    const sheet = await openBot(page);
+    await sheet.getByRole('button', { name: 'Approve and create' }).click();
+    await sheet.getByRole('region', { name: 'Free bots' }).getByRole('button', { name: 'Assign' }).first().click();
   },
   'POST /v1/console/api-keys': async (page) => {
     await page.getByRole('button', { name: 'Create key' }).click();
@@ -315,6 +329,14 @@ const PRESSES: Record<string, Press> = {
     await confirm(page);
   },
 };
+
+/** Opens the sheet of the requested partner bot that actions.json names. */
+async function openBot(page: Page): Promise<Locator> {
+  await row(page, 'night_shift_2_bot').locator('td').first().click();
+  const sheet = page.getByRole('dialog', { name: 'Night Shift' });
+  await expect(sheet).toBeVisible();
+  return sheet;
+}
 
 /** Opens the first job in `state` and presses `label` in its actions. */
 async function jobAction(page: Page, state: string, label: string): Promise<void> {

@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a2879e-da79-7455-8f25-03e4421006d8",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2879e-da79-7455-8f25-03e4421006d8",
+    "email": "taylor.lane@example.com",
+    "displayName": "Taylor Lane",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-05T02:27:44.232Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

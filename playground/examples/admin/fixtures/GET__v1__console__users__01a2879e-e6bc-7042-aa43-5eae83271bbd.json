@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a2879e-e6bc-7042-aa43-5eae83271bbd",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2879e-e6bc-7042-aa43-5eae83271bbd",
+    "email": "quinn.wells@example.com",
+    "displayName": "Quinn Wells",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-13T04:27:47.372Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

@@ -1,0 +1,131 @@
+{
+  "method": "GET",
+  "path": "/v1/console/partners/willow-tech/links",
+  "query": "deleted=false&range=all",
+  "status": 200,
+  "body": {
+    "rows": [
+      {
+        "id": "c4f1ccf8-524e-426a-9cf8-daec7c02eeb8",
+        "code": 1,
+        "name": "Video description",
+        "kind": "direct",
+        "target": null,
+        "opensTelegram": false,
+        "offer": null,
+        "goalPrompt": null,
+        "params": [
+          {
+            "name": "click_id",
+            "enabled": true,
+            "required": false
+          }
+        ],
+        "faces": [
+          {
+            "kind": "miniapp",
+            "url": "https://t.me/playground_bot?startapp=r_q80vqY6jje"
+          },
+          {
+            "kind": "bot",
+            "url": "https://t.me/playground_bot?start=r_q80vqY6jje"
+          }
+        ],
+        "domain": null,
+        "tags": [],
+        "counts": {
+          "opens": 2,
+          "newUsers": 2,
+          "goalMet": 1,
+          "revenueMinor": 2900,
+          "lastEventAt": "2026-12-18T05:27:47.328Z",
+          "missingParams": 0
+        },
+        "createdAt": "2026-12-18T05:27:47.164Z",
+        "archivedAt": null
+      },
+      {
+        "id": "8494de97-60f8-449a-b00f-e5a46ce78719",
+        "code": 2,
+        "name": "Newsletter",
+        "kind": "direct",
+        "target": null,
+        "opensTelegram": false,
+        "offer": null,
+        "goalPrompt": null,
+        "params": [
+          {
+            "name": "click_id",
+            "enabled": true,
+            "required": false
+          }
+        ],
+        "faces": [
+          {
+            "kind": "miniapp",
+            "url": "https://t.me/playground_bot?startapp=r_aUv7Y4tv7u"
+          },
+          {
+            "kind": "bot",
+            "url": "https://t.me/playground_bot?start=r_aUv7Y4tv7u"
+          }
+        ],
+        "domain": null,
+        "tags": [],
+        "counts": {
+          "opens": 3,
+          "newUsers": 3,
+          "goalMet": 2,
+          "revenueMinor": 3399,
+          "lastEventAt": "2026-12-18T05:27:47.591Z",
+          "missingParams": 0
+        },
+        "createdAt": "2026-12-18T05:27:47.348Z",
+        "archivedAt": null
+      },
+      {
+        "id": "e434cd61-657f-4776-a952-768efe332fda",
+        "code": 3,
+        "name": "Channel post",
+        "kind": "direct",
+        "target": null,
+        "opensTelegram": false,
+        "offer": null,
+        "goalPrompt": null,
+        "params": [
+          {
+            "name": "click_id",
+            "enabled": true,
+            "required": false
+          }
+        ],
+        "faces": [
+          {
+            "kind": "miniapp",
+            "url": "https://t.me/playground_bot?startapp=r_5QGzRrijLs"
+          },
+          {
+            "kind": "bot",
+            "url": "https://t.me/playground_bot?start=r_5QGzRrijLs"
+          }
+        ],
+        "domain": null,
+        "tags": [],
+        "counts": {
+          "opens": 1,
+          "newUsers": 1,
+          "goalMet": 1,
+          "revenueMinor": 2900,
+          "lastEventAt": "2026-12-18T05:27:47.707Z",
+          "missingParams": 0
+        },
+        "createdAt": "2026-12-18T05:27:47.628Z",
+        "archivedAt": null
+      }
+    ],
+    "live": 3,
+    "max": 100,
+    "missingParams": 0,
+    "currency": "USD"
+  }
+}

@@ -6,15 +6,15 @@
   "body": {
     "rows": [
       {
-        "id": "01a28745-d22b-77bd-a4b9-c17a8853c9d7",
+        "id": "01a2879e-e03e-7478-894f-2aad1c3d3cbe",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:30.079Z",
-        "actorId": "01a28745-d205-70d9-9e68-7015ae130e38",
+        "at": "2026-12-18T05:27:45.702Z",
+        "actorId": "01a2879e-e011-764e-9aeb-95a6bb048e16",
         "impersonatorId": null,
         "via": "session",
         "action": "partners.goal.create",
         "entity": "partners.goal",
-        "entityId": "01a28745-d229-71cd-a5c1-f98e9802dded",
+        "entityId": "01a2879e-e03c-7267-a31e-945fb482f848",
         "before": null,
         "after": {
           "name": "First payment",
@@ -29,15 +29,15 @@
         "ip": null
       },
       {
-        "id": "01a28745-d222-7249-ac80-ac2568344e2e",
+        "id": "01a2879e-e033-75a1-87c9-508ed0b328e6",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:30.066Z",
+        "at": "2026-12-18T05:27:45.683Z",
         "actorId": "seed",
         "impersonatorId": null,
         "via": "system",
         "action": "partners.terms.set",
         "entity": "partners.partner",
-        "entityId": "01a28745-d210-738a-8a6e-68d64ebd7971",
+        "entityId": "01a2879e-e01b-7445-a8aa-d3496ae94cd6",
         "before": {
           "rail": null,
           "model": "off",
@@ -61,37 +61,37 @@
         "ip": null
       },
       {
-        "id": "01a28745-d212-7116-a5cc-18b061240bd3",
+        "id": "01a2879e-e01e-771b-b256-7c1c47c8449b",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:30.053Z",
+        "at": "2026-12-18T05:27:45.668Z",
         "actorId": "seed",
         "impersonatorId": null,
         "via": "system",
         "action": "partners.partner.create",
         "entity": "partners.partner",
-        "entityId": "01a28745-d210-738a-8a6e-68d64ebd7971",
+        "entityId": "01a2879e-e01b-7445-a8aa-d3496ae94cd6",
         "before": null,
         "after": {
           "name": "Lumen Weekly",
           "slug": "lumen-weekly",
           "house": false,
           "status": "active",
-          "ownerId": "01a28745-d205-70d9-9e68-7015ae130e38"
+          "ownerId": "01a2879e-e011-764e-9aeb-95a6bb048e16"
         },
         "meta": null,
         "reason": null,
         "ip": null
       },
       {
-        "id": "01a28745-d203-7799-a887-0a5115235fac",
+        "id": "01a2879e-e00f-75b6-bcbb-139784fe6871",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:30.020Z",
-        "actorId": "01a28745-ce08-72a7-ad5a-e2ae3323bb1e",
+        "at": "2026-12-18T05:27:45.647Z",
+        "actorId": "01a2879e-dd1f-7034-b4d1-53d7c34e274a",
         "impersonatorId": null,
         "via": "session",
         "action": "partners.payout.request",
         "entity": "partners.payout",
-        "entityId": "01a28745-d1f2-7003-969e-34790e27c344",
+        "entityId": "01a2879e-e004-76ed-a735-094cc3bd8d0d",
         "before": null,
         "after": {
           "rail": "usdt_trc20",
@@ -105,35 +105,35 @@
         "ip": null
       },
       {
-        "id": "01a28745-d1fb-77cd-b2a9-2b8f1b6e7842",
+        "id": "01a2879e-e00b-775e-9e48-626c0d359b78",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:30.020Z",
-        "actorId": "01a28745-ce08-72a7-ad5a-e2ae3323bb1e",
+        "at": "2026-12-18T05:27:45.647Z",
+        "actorId": "01a2879e-dd1f-7034-b4d1-53d7c34e274a",
         "impersonatorId": null,
         "via": "session",
         "action": "approvals.request",
         "entity": "approvals.request",
-        "entityId": "01a28745-d1f8-72f4-9d4c-1d9d6a42b8d2",
+        "entityId": "01a2879e-e009-73e9-9378-0d2f7600bd46",
         "before": null,
         "after": {
-          "id": "01a28745-d1f8-72f4-9d4c-1d9d6a42b8d2",
+          "id": "01a2879e-e009-73e9-9378-0d2f7600bd46",
           "kind": "partners.payout",
-          "orgId": "01a28745-ce15-745c-addd-92abe0806a9e",
+          "orgId": "01a2879e-dd26-731f-8625-6c8d260ffedd",
           "state": "pending",
           "reason": null,
           "payload": {
-            "payoutId": "01a28745-d1f2-7003-969e-34790e27c344",
-            "partnerId": "01a28745-ce15-745c-addd-92abe0806a9e"
+            "payoutId": "01a2879e-e004-76ed-a735-094cc3bd8d0d",
+            "partnerId": "01a2879e-dd26-731f-8625-6c8d260ffedd"
           },
-          "subject": "01a28745-ce15-745c-addd-92abe0806a9e",
+          "subject": "01a2879e-dd26-731f-8625-6c8d260ffedd",
           "tenantId": "00000000-0000-0000-0000-000000000000",
-          "createdAt": "2026-12-18T03:50:30.020Z",
+          "createdAt": "2026-12-18T05:27:45.647Z",
           "decidedAt": null,
           "lastError": null,
-          "updatedAt": "2026-12-18T03:50:30.020Z",
+          "updatedAt": "2026-12-18T05:27:45.647Z",
           "reviewedBy": null,
           "lastErrorAt": null,
-          "requestedBy": "01a28745-ce08-72a7-ad5a-e2ae3323bb1e"
+          "requestedBy": "01a2879e-dd1f-7034-b4d1-53d7c34e274a"
         },
         "meta": {
           "kind": "partners.payout"
@@ -142,15 +142,15 @@
         "ip": null
       },
       {
-        "id": "01a28745-d131-7325-8095-570f60bd9856",
+        "id": "01a2879e-df87-724c-9683-b232e165fc6a",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:29.828Z",
-        "actorId": "01a28745-ce08-72a7-ad5a-e2ae3323bb1e",
+        "at": "2026-12-18T05:27:45.521Z",
+        "actorId": "01a2879e-dd1f-7034-b4d1-53d7c34e274a",
         "impersonatorId": null,
         "via": "session",
         "action": "partners.link.create",
         "entity": "partners.link",
-        "entityId": "a560cbd7-2fad-446a-9647-ec4b026c929c",
+        "entityId": "12439568-0582-4655-9c4a-53d9b5ab5708",
         "before": null,
         "after": {
           "code": 3,
@@ -172,15 +172,15 @@
         "ip": null
       },
       {
-        "id": "01a28745-cf62-74fb-9003-e5203c7f8566",
+        "id": "01a2879e-de1a-71b9-a051-620b78a1a816",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:29.365Z",
-        "actorId": "01a28745-ce08-72a7-ad5a-e2ae3323bb1e",
+        "at": "2026-12-18T05:27:45.154Z",
+        "actorId": "01a2879e-dd1f-7034-b4d1-53d7c34e274a",
         "impersonatorId": null,
         "via": "session",
         "action": "partners.link.create",
         "entity": "partners.link",
-        "entityId": "3f4067c9-6486-4328-a9a1-0616df905e93",
+        "entityId": "1070ab96-8c19-4549-9dab-16b8b89ec2ea",
         "before": null,
         "after": {
           "code": 2,
@@ -202,15 +202,15 @@
         "ip": null
       },
       {
-        "id": "01a28745-ce45-70e3-a0ea-dc94aa3d4aae",
+        "id": "01a2879e-dd49-7603-b254-9e90e759e44e",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:29.077Z",
-        "actorId": "01a28745-ce08-72a7-ad5a-e2ae3323bb1e",
+        "at": "2026-12-18T05:27:44.945Z",
+        "actorId": "01a2879e-dd1f-7034-b4d1-53d7c34e274a",
         "impersonatorId": null,
         "via": "session",
         "action": "partners.link.create",
         "entity": "partners.link",
-        "entityId": "cc0c2aac-fef8-4bec-8989-0e834156105b",
+        "entityId": "29c3e558-9235-4bdc-a1d8-c73f19bfcb92",
         "before": null,
         "after": {
           "code": 1,
@@ -232,15 +232,15 @@
         "ip": null
       },
       {
-        "id": "01a28745-ce37-700e-9998-3f5054051cb6",
+        "id": "01a2879e-dd3f-7793-8231-0f666b9b14d1",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:29.065Z",
-        "actorId": "01a28745-ce08-72a7-ad5a-e2ae3323bb1e",
+        "at": "2026-12-18T05:27:44.937Z",
+        "actorId": "01a2879e-dd1f-7034-b4d1-53d7c34e274a",
         "impersonatorId": null,
         "via": "session",
         "action": "partners.goal.create",
         "entity": "partners.goal",
-        "entityId": "01a28745-ce34-7153-9697-913a37bd9e7b",
+        "entityId": "01a2879e-dd3d-70bc-aa4c-0ce9b73d4b22",
         "before": null,
         "after": {
           "name": "First payment",
@@ -255,15 +255,15 @@
         "ip": null
       },
       {
-        "id": "01a28745-ce2b-7771-8256-1433d1eadf28",
+        "id": "01a2879e-dd37-71f7-90ee-6896087e5177",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:29.051Z",
+        "at": "2026-12-18T05:27:44.926Z",
         "actorId": "seed",
         "impersonatorId": null,
         "via": "system",
         "action": "partners.terms.set",
         "entity": "partners.partner",
-        "entityId": "01a28745-ce15-745c-addd-92abe0806a9e",
+        "entityId": "01a2879e-dd26-731f-8625-6c8d260ffedd",
         "before": {
           "rail": null,
           "model": "off",
@@ -287,37 +287,37 @@
         "ip": null
       },
       {
-        "id": "01a28745-ce19-7129-a945-31c8a00d4f56",
+        "id": "01a2879e-dd29-7592-99da-6885181215f0",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:29.031Z",
+        "at": "2026-12-18T05:27:44.913Z",
         "actorId": "seed",
         "impersonatorId": null,
         "via": "system",
         "action": "partners.partner.create",
         "entity": "partners.partner",
-        "entityId": "01a28745-ce15-745c-addd-92abe0806a9e",
+        "entityId": "01a2879e-dd26-731f-8625-6c8d260ffedd",
         "before": null,
         "after": {
           "name": "Cedar Guides",
           "slug": "cedar-guides",
           "house": false,
           "status": "active",
-          "ownerId": "01a28745-ce08-72a7-ad5a-e2ae3323bb1e"
+          "ownerId": "01a2879e-dd1f-7034-b4d1-53d7c34e274a"
         },
         "meta": null,
         "reason": null,
         "ip": null
       },
       {
-        "id": "01a28745-ce05-7682-9000-6a765b5cf879",
+        "id": "01a2879e-dd1e-76d1-8731-a516015e67bf",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:28.995Z",
-        "actorId": "01a28745-cbcf-721c-a919-7469936d1ddb",
+        "at": "2026-12-18T05:27:44.886Z",
+        "actorId": "01a2879e-db9f-778b-b7f2-0251053803e5",
         "impersonatorId": null,
         "via": "session",
         "action": "partners.payout.request",
         "entity": "partners.payout",
-        "entityId": "01a28745-cdf1-75f9-8d6d-af215d4f147c",
+        "entityId": "01a2879e-dd0f-749c-a592-35411a0a6dd7",
         "before": null,
         "after": {
           "rail": "usdt_trc20",
@@ -331,35 +331,35 @@
         "ip": null
       },
       {
-        "id": "01a28745-cdfc-7059-98f7-3ff772706c09",
+        "id": "01a2879e-dd17-72fc-a304-b40318e90091",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:28.995Z",
-        "actorId": "01a28745-cbcf-721c-a919-7469936d1ddb",
+        "at": "2026-12-18T05:27:44.886Z",
+        "actorId": "01a2879e-db9f-778b-b7f2-0251053803e5",
         "impersonatorId": null,
         "via": "session",
         "action": "approvals.request",
         "entity": "approvals.request",
-        "entityId": "01a28745-cdf9-7040-9386-b57a4d36e48c",
+        "entityId": "01a2879e-dd15-74b0-961c-7ca12b4b50e9",
         "before": null,
         "after": {
-          "id": "01a28745-cdf9-7040-9386-b57a4d36e48c",
+          "id": "01a2879e-dd15-74b0-961c-7ca12b4b50e9",
           "kind": "partners.payout",
-          "orgId": "01a28745-cbdc-752f-9cb8-147d35c7e908",
+          "orgId": "01a2879e-dba5-7444-9c6d-dfa6e88f741b",
           "state": "pending",
           "reason": null,
           "payload": {
-            "payoutId": "01a28745-cdf1-75f9-8d6d-af215d4f147c",
-            "partnerId": "01a28745-cbdc-752f-9cb8-147d35c7e908"
+            "payoutId": "01a2879e-dd0f-749c-a592-35411a0a6dd7",
+            "partnerId": "01a2879e-dba5-7444-9c6d-dfa6e88f741b"
           },
-          "subject": "01a28745-cbdc-752f-9cb8-147d35c7e908",
+          "subject": "01a2879e-dba5-7444-9c6d-dfa6e88f741b",
           "tenantId": "00000000-0000-0000-0000-000000000000",
-          "createdAt": "2026-12-18T03:50:28.995Z",
+          "createdAt": "2026-12-18T05:27:44.886Z",
           "decidedAt": null,
           "lastError": null,
-          "updatedAt": "2026-12-18T03:50:28.995Z",
+          "updatedAt": "2026-12-18T05:27:44.886Z",
           "reviewedBy": null,
           "lastErrorAt": null,
-          "requestedBy": "01a28745-cbcf-721c-a919-7469936d1ddb"
+          "requestedBy": "01a2879e-db9f-778b-b7f2-0251053803e5"
         },
         "meta": {
           "kind": "partners.payout"
@@ -368,15 +368,15 @@
         "ip": null
       },
       {
-        "id": "01a28745-cce1-77e9-a51e-89593b824c35",
+        "id": "01a2879e-dc54-7191-b73a-5c4fd8511356",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:28.723Z",
-        "actorId": "01a28745-cbcf-721c-a919-7469936d1ddb",
+        "at": "2026-12-18T05:27:44.701Z",
+        "actorId": "01a2879e-db9f-778b-b7f2-0251053803e5",
         "impersonatorId": null,
         "via": "session",
         "action": "partners.link.create",
         "entity": "partners.link",
-        "entityId": "496ffe62-e38b-41bc-898a-d01edfc44359",
+        "entityId": "cc227c93-1825-4c9d-b096-825e02f0350f",
         "before": null,
         "after": {
           "code": 2,
@@ -398,15 +398,15 @@
         "ip": null
       },
       {
-        "id": "01a28745-cc10-73a0-8af9-93974a4bd63b",
+        "id": "01a2879e-dbbc-770b-98f5-bd6225852c0c",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:28.513Z",
-        "actorId": "01a28745-cbcf-721c-a919-7469936d1ddb",
+        "at": "2026-12-18T05:27:44.549Z",
+        "actorId": "01a2879e-db9f-778b-b7f2-0251053803e5",
         "impersonatorId": null,
         "via": "session",
         "action": "partners.link.create",
         "entity": "partners.link",
-        "entityId": "f48bb6b8-3cd6-453f-b5dd-b43947a7eb8d",
+        "entityId": "e84660d0-14e0-4efa-903b-441c93208fee",
         "before": null,
         "after": {
           "code": 1,
@@ -428,15 +428,15 @@
         "ip": null
       },
       {
-        "id": "01a28745-cc03-763c-9ec2-d2c3c3b5bfca",
+        "id": "01a2879e-dbb4-75e5-a304-ae65c76eda8f",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:28.502Z",
-        "actorId": "01a28745-cbcf-721c-a919-7469936d1ddb",
+        "at": "2026-12-18T05:27:44.545Z",
+        "actorId": "01a2879e-db9f-778b-b7f2-0251053803e5",
         "impersonatorId": null,
         "via": "session",
         "action": "partners.goal.create",
         "entity": "partners.goal",
-        "entityId": "01a28745-cc01-73b4-90de-13a34d412d5e",
+        "entityId": "01a2879e-dbb3-72b7-a6f7-b329aeae1c67",
         "before": null,
         "after": {
           "name": "First payment",
@@ -451,15 +451,15 @@
         "ip": null
       },
       {
-        "id": "01a28745-cbf7-7559-b551-d1a5a735651c",
+        "id": "01a2879e-dbaf-75cb-b9ba-c90bbd47d4b8",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:28.481Z",
+        "at": "2026-12-18T05:27:44.538Z",
         "actorId": "seed",
         "impersonatorId": null,
         "via": "system",
         "action": "partners.terms.set",
         "entity": "partners.partner",
-        "entityId": "01a28745-cbdc-752f-9cb8-147d35c7e908",
+        "entityId": "01a2879e-dba5-7444-9c6d-dfa6e88f741b",
         "before": {
           "rail": null,
           "model": "off",
@@ -483,37 +483,37 @@
         "ip": null
       },
       {
-        "id": "01a28745-cbe0-70cb-8793-7fbd21bb4d9a",
+        "id": "01a2879e-dba7-719f-a7fb-841d31c909ed",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:28.462Z",
+        "at": "2026-12-18T05:27:44.530Z",
         "actorId": "seed",
         "impersonatorId": null,
         "via": "system",
         "action": "partners.partner.create",
         "entity": "partners.partner",
-        "entityId": "01a28745-cbdc-752f-9cb8-147d35c7e908",
+        "entityId": "01a2879e-dba5-7444-9c6d-dfa6e88f741b",
         "before": null,
         "after": {
           "name": "Orbit Deals",
           "slug": "orbit-deals",
           "house": false,
           "status": "active",
-          "ownerId": "01a28745-cbcf-721c-a919-7469936d1ddb"
+          "ownerId": "01a2879e-db9f-778b-b7f2-0251053803e5"
         },
         "meta": null,
         "reason": null,
         "ip": null
       },
       {
-        "id": "01a28745-ca24-7175-b7d5-757345b62eab",
+        "id": "01a2879e-da64-73b3-b12e-22ce6fa8143d",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:28.025Z",
-        "actorId": "01a28745-c736-7069-9670-7290ee3c0a3b",
+        "at": "2026-12-18T05:27:44.205Z",
+        "actorId": "01a2879e-d728-71f3-9be9-daf5f2863be2",
         "impersonatorId": null,
         "via": "session",
         "action": "partners.link.create",
         "entity": "partners.link",
-        "entityId": "59b9a5e6-13b5-4fca-8b6b-88f482a5cf29",
+        "entityId": "2d87bfd2-d677-485b-b21d-4401a96077ea",
         "before": null,
         "after": {
           "code": 4,
@@ -535,15 +535,15 @@
         "ip": null
       },
       {
-        "id": "01a28745-c967-70e5-a5a3-0673ba09bdfe",
+        "id": "01a2879e-d98f-7206-9ae7-af6d065cf32e",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:27.833Z",
-        "actorId": "01a28745-c736-7069-9670-7290ee3c0a3b",
+        "at": "2026-12-18T05:27:43.991Z",
+        "actorId": "01a2879e-d728-71f3-9be9-daf5f2863be2",
         "impersonatorId": null,
         "via": "session",
         "action": "partners.link.create",
         "entity": "partners.link",
-        "entityId": "0cc6fefc-6203-41ef-9251-1bd25a24dade",
+        "entityId": "64331ea4-12ee-447e-bad6-de85acbdf11a",
         "before": null,
         "after": {
           "code": 3,
@@ -565,15 +565,15 @@
         "ip": null
       },
       {
-        "id": "01a28745-c8ca-7675-93b5-ec51cb32f024",
+        "id": "01a2879e-d8eb-7645-9dbc-d436c9507a24",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:27.677Z",
-        "actorId": "01a28745-c736-7069-9670-7290ee3c0a3b",
+        "at": "2026-12-18T05:27:43.827Z",
+        "actorId": "01a2879e-d728-71f3-9be9-daf5f2863be2",
         "impersonatorId": null,
         "via": "session",
         "action": "partners.link.create",
         "entity": "partners.link",
-        "entityId": "ac98cf4d-1e02-4539-921b-51010ecc596a",
+        "entityId": "b07aa2b9-c275-49f2-a26e-3845e10b7f01",
         "before": null,
         "after": {
           "code": 2,
@@ -595,15 +595,15 @@
         "ip": null
       },
       {
-        "id": "01a28745-c75d-702e-bb80-38214f75873b",
+        "id": "01a2879e-d758-7097-a89f-25b24735b751",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:27.314Z",
-        "actorId": "01a28745-c736-7069-9670-7290ee3c0a3b",
+        "at": "2026-12-18T05:27:43.424Z",
+        "actorId": "01a2879e-d728-71f3-9be9-daf5f2863be2",
         "impersonatorId": null,
         "via": "session",
         "action": "partners.link.create",
         "entity": "partners.link",
-        "entityId": "98950899-1c28-4ce8-852c-11b17b64b340",
+        "entityId": "03f2b895-d293-4c51-a7bf-e1cf893fddb7",
         "before": null,
         "after": {
           "code": 1,
@@ -625,15 +625,15 @@
         "ip": null
       },
       {
-        "id": "01a28745-c755-75ee-a208-80315dedcc06",
+        "id": "01a2879e-d74e-7192-a8d0-54901c2385f5",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:27.307Z",
-        "actorId": "01a28745-c736-7069-9670-7290ee3c0a3b",
+        "at": "2026-12-18T05:27:43.415Z",
+        "actorId": "01a2879e-d728-71f3-9be9-daf5f2863be2",
         "impersonatorId": null,
         "via": "session",
         "action": "partners.goal.create",
         "entity": "partners.goal",
-        "entityId": "01a28745-c754-710d-bf6c-8bddd98f5c86",
+        "entityId": "01a2879e-d74c-769f-a6e7-99c4d402368c",
         "before": null,
         "after": {
           "name": "First payment",
@@ -648,15 +648,15 @@
         "ip": null
       },
       {
-        "id": "01a28745-c74e-7388-bee9-a9cb9b073266",
+        "id": "01a2879e-d745-709d-9d60-5f92b2b5dc38",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:27.297Z",
+        "at": "2026-12-18T05:27:43.403Z",
         "actorId": "seed",
         "impersonatorId": null,
         "via": "system",
         "action": "partners.terms.set",
         "entity": "partners.partner",
-        "entityId": "01a28745-c73e-761c-97fa-ae376ba04c2f",
+        "entityId": "01a2879e-d733-7108-80b3-76b683221cec",
         "before": {
           "rail": null,
           "model": "off",
@@ -680,37 +680,37 @@
         "ip": null
       },
       {
-        "id": "01a28745-c741-7224-b4ec-d0bafacc9aa1",
+        "id": "01a2879e-d736-7671-8c5a-3c65b5b3f4c6",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:27.284Z",
+        "at": "2026-12-18T05:27:43.387Z",
         "actorId": "seed",
         "impersonatorId": null,
         "via": "system",
         "action": "partners.partner.create",
         "entity": "partners.partner",
-        "entityId": "01a28745-c73e-761c-97fa-ae376ba04c2f",
+        "entityId": "01a2879e-d733-7108-80b3-76b683221cec",
         "before": null,
         "after": {
           "name": "Maple Podcasts",
           "slug": "maple-podcasts",
           "house": false,
           "status": "active",
-          "ownerId": "01a28745-c736-7069-9670-7290ee3c0a3b"
+          "ownerId": "01a2879e-d728-71f3-9be9-daf5f2863be2"
         },
         "meta": null,
         "reason": null,
         "ip": null
       },
       {
-        "id": "01a28745-c734-745d-a9d4-3d45a3b10b5a",
+        "id": "01a2879e-d725-72b9-9745-38925c3c0072",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:27.258Z",
-        "actorId": "01a28745-c3c8-77bf-875f-a55e244eac3c",
+        "at": "2026-12-18T05:27:43.351Z",
+        "actorId": "01a2879e-d45c-711c-9bce-94f8114b68df",
         "impersonatorId": null,
         "via": "session",
         "action": "partners.payout.request",
         "entity": "partners.payout",
-        "entityId": "01a28745-c726-7610-aad0-503cd5e6b667",
+        "entityId": "01a2879e-d713-74cb-b206-7e57763fd0d7",
         "before": null,
         "after": {
           "rail": "usdt_trc20",
@@ -724,35 +724,35 @@
         "ip": null
       },
       {
-        "id": "01a28745-c72e-7565-a094-67e6437d8262",
+        "id": "01a2879e-d71d-731f-8fe7-a22496bf0401",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:27.258Z",
-        "actorId": "01a28745-c3c8-77bf-875f-a55e244eac3c",
+        "at": "2026-12-18T05:27:43.351Z",
+        "actorId": "01a2879e-d45c-711c-9bce-94f8114b68df",
         "impersonatorId": null,
         "via": "session",
         "action": "approvals.request",
         "entity": "approvals.request",
-        "entityId": "01a28745-c72c-7178-8469-d4b868a9b98e",
+        "entityId": "01a2879e-d71a-7231-a9a7-a1af2a03a44f",
         "before": null,
         "after": {
-          "id": "01a28745-c72c-7178-8469-d4b868a9b98e",
+          "id": "01a2879e-d71a-7231-a9a7-a1af2a03a44f",
           "kind": "partners.payout",
-          "orgId": "01a28745-c3d2-765a-9a73-3fec309be276",
+          "orgId": "01a2879e-d464-723e-9f13-435641d0793b",
           "state": "pending",
           "reason": null,
           "payload": {
-            "payoutId": "01a28745-c726-7610-aad0-503cd5e6b667",
-            "partnerId": "01a28745-c3d2-765a-9a73-3fec309be276"
+            "payoutId": "01a2879e-d713-74cb-b206-7e57763fd0d7",
+            "partnerId": "01a2879e-d464-723e-9f13-435641d0793b"
           },
-          "subject": "01a28745-c3d2-765a-9a73-3fec309be276",
+          "subject": "01a2879e-d464-723e-9f13-435641d0793b",
           "tenantId": "00000000-0000-0000-0000-000000000000",
-          "createdAt": "2026-12-18T03:50:27.258Z",
+          "createdAt": "2026-12-18T05:27:43.351Z",
           "decidedAt": null,
           "lastError": null,
-          "updatedAt": "2026-12-18T03:50:27.258Z",
+          "updatedAt": "2026-12-18T05:27:43.351Z",
           "reviewedBy": null,
           "lastErrorAt": null,
-          "requestedBy": "01a28745-c3c8-77bf-875f-a55e244eac3c"
+          "requestedBy": "01a2879e-d45c-711c-9bce-94f8114b68df"
         },
         "meta": {
           "kind": "partners.payout"
@@ -761,15 +761,15 @@
         "ip": null
       },
       {
-        "id": "01a28745-c679-70ec-b460-2f4754c6483d",
+        "id": "01a2879e-d664-70ed-ac58-870445f725b2",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:27.084Z",
-        "actorId": "01a28745-c3c8-77bf-875f-a55e244eac3c",
+        "at": "2026-12-18T05:27:43.180Z",
+        "actorId": "01a2879e-d45c-711c-9bce-94f8114b68df",
         "impersonatorId": null,
         "via": "session",
         "action": "partners.link.create",
         "entity": "partners.link",
-        "entityId": "de44b407-0302-4ed6-8cb8-4136d19649dc",
+        "entityId": "b4dca20d-9609-40c1-ae88-6d885ddc11d1",
         "before": null,
         "after": {
           "code": 3,
@@ -791,15 +791,15 @@
         "ip": null
       },
       {
-        "id": "01a28745-c4de-7697-afbe-9d75974d2ab7",
+        "id": "01a2879e-d549-75d9-9c00-6435b5e3269f",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:26.674Z",
-        "actorId": "01a28745-c3c8-77bf-875f-a55e244eac3c",
+        "at": "2026-12-18T05:27:42.900Z",
+        "actorId": "01a2879e-d45c-711c-9bce-94f8114b68df",
         "impersonatorId": null,
         "via": "session",
         "action": "partners.link.create",
         "entity": "partners.link",
-        "entityId": "6d2f1b99-3ef7-4f70-bcdb-8bba647f6ab5",
+        "entityId": "85a86750-3d4a-4378-ab25-591a7bc6c5b4",
         "before": null,
         "after": {
           "code": 2,
@@ -821,15 +821,15 @@
         "ip": null
       },
       {
-        "id": "01a28745-c3fe-75d3-a496-4801ef273eb4",
+        "id": "01a2879e-d48d-7324-83b2-3f40b2c38bf3",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:26.449Z",
-        "actorId": "01a28745-c3c8-77bf-875f-a55e244eac3c",
+        "at": "2026-12-18T05:27:42.704Z",
+        "actorId": "01a2879e-d45c-711c-9bce-94f8114b68df",
         "impersonatorId": null,
         "via": "session",
         "action": "partners.link.create",
         "entity": "partners.link",
-        "entityId": "5707f2f9-f35f-4e62-a995-7d21866abcdd",
+        "entityId": "2e29f8f2-9496-41ba-915a-d3b5042db70c",
         "before": null,
         "after": {
           "code": 1,
@@ -851,15 +851,15 @@
         "ip": null
       },
       {
-        "id": "01a28745-c3f3-7660-9875-6e11a0b00e30",
+        "id": "01a2879e-d47e-7137-8864-9c41ccd4dbb2",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:26.439Z",
-        "actorId": "01a28745-c3c8-77bf-875f-a55e244eac3c",
+        "at": "2026-12-18T05:27:42.695Z",
+        "actorId": "01a2879e-d45c-711c-9bce-94f8114b68df",
         "impersonatorId": null,
         "via": "session",
         "action": "partners.goal.create",
         "entity": "partners.goal",
-        "entityId": "01a28745-c3f1-73c5-b022-c581702c1bc7",
+        "entityId": "01a2879e-d47c-757c-b5f2-e046abc59ab6",
         "before": null,
         "after": {
           "name": "First payment",
@@ -874,15 +874,15 @@
         "ip": null
       },
       {
-        "id": "01a28745-c3e9-7749-bc6c-b3bfeb883da2",
+        "id": "01a2879e-d474-74f8-888e-8608389ab6cb",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:26.425Z",
+        "at": "2026-12-18T05:27:42.683Z",
         "actorId": "seed",
         "impersonatorId": null,
         "via": "system",
         "action": "partners.terms.set",
         "entity": "partners.partner",
-        "entityId": "01a28745-c3d2-765a-9a73-3fec309be276",
+        "entityId": "01a2879e-d464-723e-9f13-435641d0793b",
         "before": {
           "rail": null,
           "model": "off",
@@ -906,41 +906,41 @@
         "ip": null
       },
       {
-        "id": "01a28745-c3d6-7427-91ae-4fb538933460",
+        "id": "01a2879e-d466-71ed-95d3-905191118f77",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:26.406Z",
+        "at": "2026-12-18T05:27:42.672Z",
         "actorId": "seed",
         "impersonatorId": null,
         "via": "system",
         "action": "partners.partner.create",
         "entity": "partners.partner",
-        "entityId": "01a28745-c3d2-765a-9a73-3fec309be276",
+        "entityId": "01a2879e-d464-723e-9f13-435641d0793b",
         "before": null,
         "after": {
           "name": "Summit Daily",
           "slug": "summit-daily",
           "house": false,
           "status": "active",
-          "ownerId": "01a28745-c3c8-77bf-875f-a55e244eac3c"
+          "ownerId": "01a2879e-d45c-711c-9bce-94f8114b68df"
         },
         "meta": null,
         "reason": null,
         "ip": null
       },
       {
-        "id": "01a28745-c3c5-764b-94ae-bb4dd6979dbc",
+        "id": "01a2879e-d45a-7375-b1e6-8de70d93668f",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:26.394Z",
-        "actorId": "01a28745-c037-7153-9a21-711273db4496",
+        "at": "2026-12-18T05:27:42.662Z",
+        "actorId": "01a2879e-d0e2-765f-916c-a20947c17062",
         "impersonatorId": null,
         "via": "session",
         "action": "partners.broadcast.create",
         "entity": "partners.broadcast",
-        "entityId": "01a28745-c3c4-72bc-a276-81caaa2158aa",
+        "entityId": "01a2879e-d459-7555-8cef-d3ffedeea022",
         "before": null,
         "after": {
           "draft": {
-            "bot": "01a28745-c245-77b7-a433-fe86801ce810",
+            "bot": "01a2879e-d2e7-75d9-9e35-e2abac8efc09",
             "body": "A new episode is out tonight.",
             "title": "New episode",
             "locale": "en",
@@ -953,18 +953,18 @@
         "ip": null
       },
       {
-        "id": "01a28745-c2f4-755e-bb46-bd9810685bd2",
+        "id": "01a2879e-d393-7226-83bc-541ec3383856",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:26.181Z",
-        "actorId": "01a28745-c037-7153-9a21-711273db4496",
+        "at": "2026-12-18T05:27:42.458Z",
+        "actorId": "01a2879e-d0e2-765f-916c-a20947c17062",
         "impersonatorId": null,
         "via": "session",
         "action": "partners.link.create",
         "entity": "partners.link",
-        "entityId": "6dcad226-1020-484f-a7f1-92414749f623",
+        "entityId": "a06ec1e5-b8e0-4310-90cf-1d4f6576c57f",
         "before": null,
         "after": {
-          "bot": "01a28745-c245-77b7-a433-fe86801ce810",
+          "bot": "01a2879e-d2e7-75d9-9e35-e2abac8efc09",
           "code": 4,
           "kind": "bot",
           "name": "Show notes",
@@ -975,15 +975,15 @@
         "ip": null
       },
       {
-        "id": "01a28745-c2e0-7410-8de8-11f750827abd",
+        "id": "01a2879e-d384-7617-ba6b-24278b18a5f4",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:26.153Z",
+        "at": "2026-12-18T05:27:42.436Z",
         "actorId": "partners.bots",
         "impersonatorId": null,
         "via": "system",
         "action": "partners.bot.active",
         "entity": "partners.bot",
-        "entityId": "01a28745-c245-77b7-a433-fe86801ce810",
+        "entityId": "01a2879e-d2e7-75d9-9e35-e2abac8efc09",
         "before": null,
         "after": {
           "state": "active",
@@ -995,24 +995,24 @@
         "ip": null
       },
       {
-        "id": "01a28745-c2dc-706f-bb15-e1bf53966c9a",
+        "id": "01a2879e-d380-729b-9cde-c112d72e29c3",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:26.153Z",
+        "at": "2026-12-18T05:27:42.436Z",
         "actorId": "partners.bots",
         "impersonatorId": null,
         "via": "system",
         "action": "approvals.close",
         "entity": "approvals.request",
-        "entityId": "01a28745-c248-75de-8d16-f2a690c5a86b",
+        "entityId": "01a2879e-d2ea-72f1-af94-611c6c5aad5b",
         "before": {
           "state": "pending",
           "decidedAt": null,
-          "updatedAt": "2026-12-18T03:50:26.031Z"
+          "updatedAt": "2026-12-18T05:27:42.310Z"
         },
         "after": {
           "state": "approved",
-          "decidedAt": "2026-12-18T03:50:26.164Z",
-          "updatedAt": "2026-12-18T03:50:26.164Z"
+          "decidedAt": "2026-12-18T05:27:42.446Z",
+          "updatedAt": "2026-12-18T05:27:42.446Z"
         },
         "meta": {
           "kind": "partners.bot"
@@ -1021,18 +1021,18 @@
         "ip": null
       },
       {
-        "id": "01a28745-c2c9-7407-8619-8a67bdac0f5b",
+        "id": "01a2879e-d36e-757c-875d-6869c9e4e6bf",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:26.134Z",
+        "at": "2026-12-18T05:27:42.413Z",
         "actorId": "partners.bots",
         "impersonatorId": null,
         "via": "system",
         "action": "partners.link.create",
         "entity": "partners.link",
-        "entityId": "98316136-5007-42d4-934d-ffa3d6fc7b3c",
+        "entityId": "c7c978c3-21b4-4d8e-8106-a1da4ee00a1f",
         "before": null,
         "after": {
-          "bot": "01a28745-c245-77b7-a433-fe86801ce810",
+          "bot": "01a2879e-d2e7-75d9-9e35-e2abac8efc09",
           "code": 3,
           "kind": "bot",
           "name": "Morning Cast",
@@ -1043,40 +1043,40 @@
         "ip": null
       },
       {
-        "id": "01a28745-c262-7714-8325-4c0300b0216f",
+        "id": "01a2879e-d307-715c-b6fe-0ddb07f6f791",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:26.046Z",
-        "actorId": "01a28745-c20d-732c-a45f-7a2e91fb524b",
+        "at": "2026-12-18T05:27:42.327Z",
+        "actorId": "01a2879e-d29d-704f-9609-520fe75d4c3d",
         "impersonatorId": null,
         "via": "session",
         "action": "partners.bot.creating",
         "entity": "partners.bot",
-        "entityId": "01a28745-c245-77b7-a433-fe86801ce810",
+        "entityId": "01a2879e-d2e7-75d9-9e35-e2abac8efc09",
         "before": null,
         "after": {
-          "lease": "01a28745-c25c-7307-9fc7-0a8586a37567"
+          "lease": "01a2879e-d300-713c-8d98-4349c479614a"
         },
         "meta": null,
         "reason": null,
         "ip": null
       },
       {
-        "id": "01a28745-c259-7788-8e58-895bac2318b6",
+        "id": "01a2879e-d2fc-72dd-93c7-cf786dc7da22",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:26.031Z",
-        "actorId": "01a28745-c20d-732c-a45f-7a2e91fb524b",
+        "at": "2026-12-18T05:27:42.309Z",
+        "actorId": "01a2879e-d29d-704f-9609-520fe75d4c3d",
         "impersonatorId": null,
         "via": "session",
         "action": "approvals.approve",
         "entity": "approvals.request",
-        "entityId": "01a28745-c248-75de-8d16-f2a690c5a86b",
+        "entityId": "01a2879e-d2ea-72f1-af94-611c6c5aad5b",
         "before": {
-          "updatedAt": "2026-12-18T03:50:26.010Z",
+          "updatedAt": "2026-12-18T05:27:42.289Z",
           "reviewedBy": null
         },
         "after": {
-          "updatedAt": "2026-12-18T03:50:26.031Z",
-          "reviewedBy": "01a28745-c20d-732c-a45f-7a2e91fb524b"
+          "updatedAt": "2026-12-18T05:27:42.310Z",
+          "reviewedBy": "01a2879e-d29d-704f-9609-520fe75d4c3d"
         },
         "meta": {
           "kind": "partners.bot"
@@ -1085,15 +1085,15 @@
         "ip": null
       },
       {
-        "id": "01a28745-c257-7482-a058-38d97f1e84bb",
+        "id": "01a2879e-d2fa-702b-aa4f-827bd0da08fe",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:26.031Z",
-        "actorId": "01a28745-c20d-732c-a45f-7a2e91fb524b",
+        "at": "2026-12-18T05:27:42.309Z",
+        "actorId": "01a2879e-d29d-704f-9609-520fe75d4c3d",
         "impersonatorId": null,
         "via": "session",
         "action": "partners.bot.approve",
         "entity": "partners.bot",
-        "entityId": "01a28745-c245-77b7-a433-fe86801ce810",
+        "entityId": "01a2879e-d2e7-75d9-9e35-e2abac8efc09",
         "before": {
           "state": "requested"
         },
@@ -1105,15 +1105,15 @@
         "ip": null
       },
       {
-        "id": "01a28745-c24c-744b-8c27-2da8cae70d6f",
+        "id": "01a2879e-d2ee-703b-a6f9-8bb5bd86be56",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:26.010Z",
-        "actorId": "01a28745-c037-7153-9a21-711273db4496",
+        "at": "2026-12-18T05:27:42.289Z",
+        "actorId": "01a2879e-d0e2-765f-916c-a20947c17062",
         "impersonatorId": null,
         "via": "session",
         "action": "partners.bot.request",
         "entity": "partners.bot",
-        "entityId": "01a28745-c245-77b7-a433-fe86801ce810",
+        "entityId": "01a2879e-d2e7-75d9-9e35-e2abac8efc09",
         "before": null,
         "after": {
           "name": "Morning Cast",
@@ -1127,35 +1127,35 @@
         "ip": null
       },
       {
-        "id": "01a28745-c249-764e-86d1-09bb5608168b",
+        "id": "01a2879e-d2eb-7641-82a5-7d477cf2013a",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:26.010Z",
-        "actorId": "01a28745-c037-7153-9a21-711273db4496",
+        "at": "2026-12-18T05:27:42.289Z",
+        "actorId": "01a2879e-d0e2-765f-916c-a20947c17062",
         "impersonatorId": null,
         "via": "session",
         "action": "approvals.request",
         "entity": "approvals.request",
-        "entityId": "01a28745-c248-75de-8d16-f2a690c5a86b",
+        "entityId": "01a2879e-d2ea-72f1-af94-611c6c5aad5b",
         "before": null,
         "after": {
-          "id": "01a28745-c248-75de-8d16-f2a690c5a86b",
+          "id": "01a2879e-d2ea-72f1-af94-611c6c5aad5b",
           "kind": "partners.bot",
-          "orgId": "01a28745-c043-772e-bef0-1e2d9d7c19f0",
+          "orgId": "01a2879e-d0ee-75ba-b95a-4a7033dc8070",
           "state": "pending",
           "reason": null,
           "payload": {
-            "botId": "01a28745-c245-77b7-a433-fe86801ce810",
-            "partnerId": "01a28745-c043-772e-bef0-1e2d9d7c19f0"
+            "botId": "01a2879e-d2e7-75d9-9e35-e2abac8efc09",
+            "partnerId": "01a2879e-d0ee-75ba-b95a-4a7033dc8070"
           },
-          "subject": "01a28745-c245-77b7-a433-fe86801ce810",
+          "subject": "01a2879e-d2e7-75d9-9e35-e2abac8efc09",
           "tenantId": "00000000-0000-0000-0000-000000000000",
-          "createdAt": "2026-12-18T03:50:26.010Z",
+          "createdAt": "2026-12-18T05:27:42.289Z",
           "decidedAt": null,
           "lastError": null,
-          "updatedAt": "2026-12-18T03:50:26.010Z",
+          "updatedAt": "2026-12-18T05:27:42.289Z",
           "reviewedBy": null,
           "lastErrorAt": null,
-          "requestedBy": "01a28745-c037-7153-9a21-711273db4496"
+          "requestedBy": "01a2879e-d0e2-765f-916c-a20947c17062"
         },
         "meta": {
           "kind": "partners.bot"
@@ -1164,15 +1164,15 @@
         "ip": null
       },
       {
-        "id": "01a28745-c239-76f2-b4c7-64cfc931a1b6",
+        "id": "01a2879e-d2da-75fd-aff0-a514e98a656b",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:25.991Z",
-        "actorId": "01a28745-c037-7153-9a21-711273db4496",
+        "at": "2026-12-18T05:27:42.262Z",
+        "actorId": "01a2879e-d0e2-765f-916c-a20947c17062",
         "impersonatorId": null,
         "via": "session",
         "action": "partners.bot.request",
         "entity": "partners.bot",
-        "entityId": "01a28745-c231-720d-aa4d-ceb8214ae4ec",
+        "entityId": "01a2879e-d2cd-705e-9a66-df9c7e644211",
         "before": null,
         "after": {
           "name": "Night Shift",
@@ -1186,35 +1186,35 @@
         "ip": null
       },
       {
-        "id": "01a28745-c236-7149-bd0a-bdefa4cdc47a",
+        "id": "01a2879e-d2d6-7450-8f40-61617ef6b15d",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:25.991Z",
-        "actorId": "01a28745-c037-7153-9a21-711273db4496",
+        "at": "2026-12-18T05:27:42.262Z",
+        "actorId": "01a2879e-d0e2-765f-916c-a20947c17062",
         "impersonatorId": null,
         "via": "session",
         "action": "approvals.request",
         "entity": "approvals.request",
-        "entityId": "01a28745-c235-7287-b5fa-e39e52385c33",
+        "entityId": "01a2879e-d2d3-7509-9d4a-1a79aca3205c",
         "before": null,
         "after": {
-          "id": "01a28745-c235-7287-b5fa-e39e52385c33",
+          "id": "01a2879e-d2d3-7509-9d4a-1a79aca3205c",
           "kind": "partners.bot",
-          "orgId": "01a28745-c043-772e-bef0-1e2d9d7c19f0",
+          "orgId": "01a2879e-d0ee-75ba-b95a-4a7033dc8070",
           "state": "pending",
           "reason": null,
           "payload": {
-            "botId": "01a28745-c231-720d-aa4d-ceb8214ae4ec",
-            "partnerId": "01a28745-c043-772e-bef0-1e2d9d7c19f0"
+            "botId": "01a2879e-d2cd-705e-9a66-df9c7e644211",
+            "partnerId": "01a2879e-d0ee-75ba-b95a-4a7033dc8070"
           },
-          "subject": "01a28745-c231-720d-aa4d-ceb8214ae4ec",
+          "subject": "01a2879e-d2cd-705e-9a66-df9c7e644211",
           "tenantId": "00000000-0000-0000-0000-000000000000",
-          "createdAt": "2026-12-18T03:50:25.991Z",
+          "createdAt": "2026-12-18T05:27:42.262Z",
           "decidedAt": null,
           "lastError": null,
-          "updatedAt": "2026-12-18T03:50:25.991Z",
+          "updatedAt": "2026-12-18T05:27:42.262Z",
           "reviewedBy": null,
           "lastErrorAt": null,
-          "requestedBy": "01a28745-c037-7153-9a21-711273db4496"
+          "requestedBy": "01a2879e-d0e2-765f-916c-a20947c17062"
         },
         "meta": {
           "kind": "partners.bot"
@@ -1223,15 +1223,15 @@
         "ip": null
       },
       {
-        "id": "01a28745-c206-7333-9fdf-1076d6808886",
+        "id": "01a2879e-d298-7158-aece-451217281700",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:25.948Z",
+        "at": "2026-12-18T05:27:42.210Z",
         "actorId": "seed",
         "impersonatorId": null,
         "via": "system",
         "action": "partners.terms.broadcasts",
         "entity": "partners.partner",
-        "entityId": "01a28745-c043-772e-bef0-1e2d9d7c19f0",
+        "entityId": "01a2879e-d0ee-75ba-b95a-4a7033dc8070",
         "before": {
           "on": false
         },
@@ -1245,15 +1245,15 @@
         "ip": null
       },
       {
-        "id": "01a28745-c1ff-7299-b492-132b16b0b0a1",
+        "id": "01a2879e-d290-7052-b2c3-2751007b3b26",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:25.941Z",
+        "at": "2026-12-18T05:27:42.201Z",
         "actorId": "seed",
         "impersonatorId": null,
         "via": "system",
         "action": "partners.terms.bots",
         "entity": "partners.partner",
-        "entityId": "01a28745-c043-772e-bef0-1e2d9d7c19f0",
+        "entityId": "01a2879e-d0ee-75ba-b95a-4a7033dc8070",
         "before": {
           "enabled": false
         },
@@ -1265,15 +1265,15 @@
         "ip": null
       },
       {
-        "id": "01a28745-c1f9-70f4-89b1-21e3b0190543",
+        "id": "01a2879e-d287-74fb-80a8-ed5cf605cf62",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:25.923Z",
-        "actorId": "01a28745-c037-7153-9a21-711273db4496",
+        "at": "2026-12-18T05:27:42.180Z",
+        "actorId": "01a2879e-d0e2-765f-916c-a20947c17062",
         "impersonatorId": null,
         "via": "session",
         "action": "partners.payout.request",
         "entity": "partners.payout",
-        "entityId": "01a28745-c1ee-7323-89b5-fc3b7b3da257",
+        "entityId": "01a2879e-d27a-75c0-bbe9-f8aca4015566",
         "before": null,
         "after": {
           "rail": "usdt_trc20",
@@ -1287,35 +1287,35 @@
         "ip": null
       },
       {
-        "id": "01a28745-c1f4-76e1-ba08-e77acf02be0e",
+        "id": "01a2879e-d281-748e-a653-288ea92d1f59",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:25.923Z",
-        "actorId": "01a28745-c037-7153-9a21-711273db4496",
+        "at": "2026-12-18T05:27:42.180Z",
+        "actorId": "01a2879e-d0e2-765f-916c-a20947c17062",
         "impersonatorId": null,
         "via": "session",
         "action": "approvals.request",
         "entity": "approvals.request",
-        "entityId": "01a28745-c1f2-73d5-b105-76fbb486edeb",
+        "entityId": "01a2879e-d27e-716c-8e2a-cf987825c1ea",
         "before": null,
         "after": {
-          "id": "01a28745-c1f2-73d5-b105-76fbb486edeb",
+          "id": "01a2879e-d27e-716c-8e2a-cf987825c1ea",
           "kind": "partners.payout",
-          "orgId": "01a28745-c043-772e-bef0-1e2d9d7c19f0",
+          "orgId": "01a2879e-d0ee-75ba-b95a-4a7033dc8070",
           "state": "pending",
           "reason": null,
           "payload": {
-            "payoutId": "01a28745-c1ee-7323-89b5-fc3b7b3da257",
-            "partnerId": "01a28745-c043-772e-bef0-1e2d9d7c19f0"
+            "payoutId": "01a2879e-d27a-75c0-bbe9-f8aca4015566",
+            "partnerId": "01a2879e-d0ee-75ba-b95a-4a7033dc8070"
           },
-          "subject": "01a28745-c043-772e-bef0-1e2d9d7c19f0",
+          "subject": "01a2879e-d0ee-75ba-b95a-4a7033dc8070",
           "tenantId": "00000000-0000-0000-0000-000000000000",
-          "createdAt": "2026-12-18T03:50:25.923Z",
+          "createdAt": "2026-12-18T05:27:42.180Z",
           "decidedAt": null,
           "lastError": null,
-          "updatedAt": "2026-12-18T03:50:25.923Z",
+          "updatedAt": "2026-12-18T05:27:42.180Z",
           "reviewedBy": null,
           "lastErrorAt": null,
-          "requestedBy": "01a28745-c037-7153-9a21-711273db4496"
+          "requestedBy": "01a2879e-d0e2-765f-916c-a20947c17062"
         },
         "meta": {
           "kind": "partners.payout"
@@ -1324,15 +1324,15 @@
         "ip": null
       },
       {
-        "id": "01a28745-c122-772c-a791-fae3891c16ff",
+        "id": "01a2879e-d1bc-70ac-9f20-76cb8945542c",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-18T03:50:25.715Z",
-        "actorId": "01a28745-c037-7153-9a21-711273db4496",
+        "at": "2026-12-18T05:27:41.987Z",
+        "actorId": "01a2879e-d0e2-765f-916c-a20947c17062",
         "impersonatorId": null,
         "via": "session",
         "action": "partners.link.create",
         "entity": "partners.link",
-        "entityId": "1d52aba4-a53b-41e5-9f82-f03a13159030",
+        "entityId": "8df724c4-b86c-4a9d-bf62-fe7c7eb080f0",
         "before": null,
         "after": {
           "code": 2,
@@ -1354,6 +1354,6 @@
         "ip": null
       }
     ],
-    "nextCursor": "WyIyMDI2LTEyLTE4IDAzOjUwOjI1LjMwNCswMCIsIjAxYTI4NzQ1LWMxMjItNzcyYy1hNzkxLWZhZTM4OTFjMTZmZiJd"
+    "nextCursor": "WyIyMDI2LTEyLTE4IDA1OjI3OjQyLjI1OSswMCIsIjAxYTI4NzllLWQxYmMtNzBhYy05ZjIwLTc2Y2I4OTQ1NTQyYyJd"
   }
 }

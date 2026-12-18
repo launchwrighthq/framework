@@ -1,0 +1,22 @@
+{
+  "method": "GET",
+  "path": "/v1/console/partners/willow-tech/overview",
+  "query": "range=30d&section=payments",
+  "status": 200,
+  "body": {
+    "section": "payments",
+    "currency": "USD",
+    "payments": {
+      "days": [
+        {
+          "day": "2026-12-18",
+          "payments": 4,
+          "revenueMinor": 9199,
+          "earnedMinor": 10000
+        }
+      ],
+      "model": "cpa",
+      "shareBp": 0
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "method": "GET",
+  "path": "/v1/console/partners/willow-tech/overview",
+  "query": "range=30d&section=geo",
+  "status": 200,
+  "body": {
+    "section": "geo",
+    "currency": "USD",
+    "geo": [
+      {
+        "country": null,
+        "users": 6,
+        "revenueMinor": 9199
+      }
+    ]
+  }
+}

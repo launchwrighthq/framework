@@ -6,15 +6,15 @@
   "body": {
     "rows": [
       {
-        "id": "01a28748-22cb-714e-b092-7e3ddf99c0df",
+        "id": "01a287a1-1985-71ff-83e8-4657b085f9d6",
         "kind": "partners.deliver",
         "state": "running",
         "attempts": 1,
         "maxAttempts": 5,
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "runAt": "2026-12-18T03:53:01.798Z",
-        "createdAt": "2026-12-18T03:53:01.798Z",
-        "updatedAt": "2026-12-18T03:53:01.800Z",
+        "runAt": "2026-12-18T05:30:11.446Z",
+        "createdAt": "2026-12-18T05:30:11.446Z",
+        "updatedAt": "2026-12-18T05:30:11.447Z",
         "lastError": null,
         "cancelRequestedAt": null
       }

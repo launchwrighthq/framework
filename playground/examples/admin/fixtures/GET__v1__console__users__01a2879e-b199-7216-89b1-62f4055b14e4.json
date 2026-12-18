@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a2879e-b199-7216-89b1-62f4055b14e4",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2879e-b199-7216-89b1-62f4055b14e4",
+    "email": "isla.murphy@example.com",
+    "displayName": "Isla Murphy",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-11-26T23:27:33.766Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

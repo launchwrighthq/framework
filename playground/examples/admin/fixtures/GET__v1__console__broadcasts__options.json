@@ -1,0 +1,120 @@
+{
+  "method": "GET",
+  "path": "/v1/console/broadcasts/options",
+  "query": "",
+  "status": 200,
+  "body": {
+    "criteria": [
+      {
+        "key": "locales",
+        "label": "Locale is one of",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 35
+          }
+        }
+      },
+      {
+        "key": "channels",
+        "label": "Can be reached on one of the channels",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      {
+        "key": "signupAge",
+        "label": "Signed up between minDays and maxDays ago",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "minDays": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 36500
+            },
+            "maxDays": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 36500
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "key": "lastSeen",
+        "label": "Last seen between minDays and maxDays ago",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "minDays": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 36500
+            },
+            "maxDays": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 36500
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "key": "tenants",
+        "label": "Belongs to one of the tenants",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        }
+      },
+      {
+        "key": "roles",
+        "label": "Holds one of the roles",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    ],
+    "channels": [
+      "in-app",
+      "telegram"
+    ],
+    "states": [
+      "draft",
+      "scheduled",
+      "sending",
+      "paused",
+      "done",
+      "cancelled"
+    ],
+    "translate": true,
+    "abtests": true
+  }
+}

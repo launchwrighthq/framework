@@ -1,0 +1,100 @@
+{
+  "method": "GET",
+  "path": "/v1/console/partners/willow-tech/overview",
+  "query": "range=30d&section=funnels",
+  "status": 200,
+  "body": {
+    "section": "funnels",
+    "currency": "USD",
+    "funnels": [
+      {
+        "name": "link",
+        "label": "Link",
+        "steps": [
+          {
+            "key": "opened",
+            "label": "Opened",
+            "people": 6
+          },
+          {
+            "key": "registered",
+            "label": "Registered",
+            "people": 6
+          },
+          {
+            "key": "checkout",
+            "label": "Pressed buy",
+            "people": 4
+          },
+          {
+            "key": "paid",
+            "label": "Paid",
+            "people": 4
+          },
+          {
+            "key": "paid_again",
+            "label": "Paid again",
+            "people": 0
+          },
+          {
+            "key": "goal.1",
+            "label": "First payment",
+            "people": 4
+          }
+        ]
+      },
+      {
+        "name": "landing",
+        "label": "Landing",
+        "steps": [
+          {
+            "key": "visitors",
+            "label": "Visitors",
+            "people": 0
+          },
+          {
+            "key": "tapped",
+            "label": "Tapped",
+            "people": 0
+          },
+          {
+            "key": "registered",
+            "label": "Registered",
+            "people": 0
+          },
+          {
+            "key": "paid",
+            "label": "Paid",
+            "people": 0
+          },
+          {
+            "key": "goal.1",
+            "label": "First payment",
+            "people": 0
+          }
+        ]
+      },
+      {
+        "name": "listening",
+        "label": "Listening",
+        "steps": [
+          {
+            "key": "started",
+            "label": "Started an episode",
+            "people": 0
+          },
+          {
+            "key": "finished",
+            "label": "Finished an episode",
+            "people": 0
+          },
+          {
+            "key": "goal.1",
+            "label": "First payment",
+            "people": 4
+          }
+        ]
+      }
+    ]
+  }
+}

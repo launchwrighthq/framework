@@ -32,7 +32,11 @@ const origin = (): string => (site as PagesSite).origin;
 function watch(page: Page): string[] {
   const problems: string[] = [];
   page.on('pageerror', (error) => void problems.push(`${page.url()}: ${error.message}`));
-  page.on('requestfailed', (request) => void problems.push(`${request.url()} failed`));
+  // The site 404.html moves a deep link to the example base with location.replace, which can abort
+  // the 404 document while it still loads.
+  page.on('requestfailed', (request) => {
+    if (!(request.isNavigationRequest() && request.failure()?.errorText === 'net::ERR_ABORTED')) problems.push(`${request.url()} failed`);
+  });
   page.on('console', (message) => {
     if (message.text().startsWith('demoFetch:')) problems.push(`${page.url()}: ${message.text()}`);
   });
@@ -125,11 +129,13 @@ test.describe('the built Admin example app', () => {
   });
 
   test('opens the users page on a reload of its deep link', async ({ page }) => {
+    // The person cell of the demo operator that examples/server.mts signs in: the name over the email.
+    const operator = page.locator('table.lw-console-table td .lw-console-person', { hasText: 'Demo Operator' }).locator('.lw-console-cut-text');
     await page.goto(`${origin()}${base}users`);
-    await expect(page.getByRole('cell', { name: 'Demo Operator', exact: true })).toBeVisible();
+    await expect(operator).toHaveText(['Demo Operator', 'demo.operator@example.com']);
     await page.reload();
     expect(new URL(page.url()).pathname).toBe(`${base}users`);
-    await expect(page.getByRole('cell', { name: 'Demo Operator', exact: true })).toBeVisible();
+    await expect(operator).toHaveText(['Demo Operator', 'demo.operator@example.com']);
   });
 
   test('shows each story of the admin kit at each preset in the UI elements pages', async ({ page }) => {

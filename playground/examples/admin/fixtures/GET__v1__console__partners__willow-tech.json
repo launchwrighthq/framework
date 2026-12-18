@@ -1,0 +1,31 @@
+{
+  "method": "GET",
+  "path": "/v1/console/partners/willow-tech",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2879e-e5d2-77e9-8be3-1bdd9af07b77",
+    "tenantId": "00000000-0000-0000-0000-000000000000",
+    "slug": "willow-tech",
+    "name": "Willow Tech",
+    "status": "active",
+    "house": false,
+    "ownerId": "01a2879e-e5ca-755e-b8a2-a1d788904895",
+    "ownerName": "Yuki Tanaka",
+    "ownerEmail": "yuki.tanaka@example.com",
+    "members": 0,
+    "features": [
+      "payments",
+      "campaigns"
+    ],
+    "links": 0,
+    "users": 0,
+    "integrations": [],
+    "offers": [],
+    "netMinor": 0,
+    "grossMinor": 0,
+    "currency": "USD",
+    "createdAt": "2026-12-18T05:27:47.133Z",
+    "removedAt": null
+  }
+}

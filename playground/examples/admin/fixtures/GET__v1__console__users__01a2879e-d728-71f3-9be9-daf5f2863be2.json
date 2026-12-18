@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a2879e-d728-71f3-9be9-daf5f2863be2",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2879e-d728-71f3-9be9-daf5f2863be2",
+    "email": "omar.haddad@example.com",
+    "displayName": "Omar Haddad",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-11-29T05:27:43.385Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

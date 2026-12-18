@@ -6,7 +6,7 @@
   "body": {
     "rows": [
       {
-        "id": "01a28745-95e4-73eb-a956-aff0acd8a9fe",
+        "id": "01a2879e-aea8-72ac-98f8-d806eb43ee49",
         "slug": "admin",
         "label": "Admin",
         "tenantId": null,
@@ -79,8 +79,8 @@
         "owner": false
       },
       {
-        "id": "01a28745-be4f-7704-92c0-f263cbd2bc0f",
-        "slug": "bots-2a4cd6ff",
+        "id": "01a2879e-c9a9-731b-a732-b95cfedaaf2a",
+        "slug": "bots-3878c514",
         "label": "Bot operator",
         "tenantId": "00000000-0000-0000-0000-000000000000",
         "permissions": [
@@ -93,8 +93,8 @@
         "owner": false
       },
       {
-        "id": "01a28745-b16c-779c-9f46-f5f844cc5712",
-        "slug": "bots-2f1f4775",
+        "id": "01a2879e-c407-7196-a58f-3ec363e93244",
+        "slug": "bots-9a951520",
         "label": "Bot operator",
         "tenantId": "00000000-0000-0000-0000-000000000000",
         "permissions": [
@@ -107,8 +107,8 @@
         "owner": false
       },
       {
-        "id": "01a28745-c211-7097-8303-7d202f9db6b3",
-        "slug": "bots-91fb524b",
+        "id": "01a2879e-cf53-70f2-a0fa-3e3ac4a15650",
+        "slug": "bots-9cc8c0e2",
         "label": "Bot operator",
         "tenantId": "00000000-0000-0000-0000-000000000000",
         "permissions": [
@@ -121,8 +121,8 @@
         "owner": false
       },
       {
-        "id": "01a28745-b730-7562-8a92-a2256e031298",
-        "slug": "bots-f539b07d",
+        "id": "01a2879e-d2a1-768c-828f-61705a1f08b3",
+        "slug": "bots-e75d4c3d",
         "label": "Bot operator",
         "tenantId": "00000000-0000-0000-0000-000000000000",
         "permissions": [
@@ -135,7 +135,7 @@
         "owner": false
       },
       {
-        "id": "01a28748-236d-7788-a270-90dfdea92ecc",
+        "id": "01a287a1-1a3a-7461-b369-ee9fc7e53c0c",
         "slug": "demo-operator",
         "label": "Demo operator",
         "tenantId": null,
@@ -208,7 +208,7 @@
         "owner": false
       },
       {
-        "id": "01a28745-9624-71ac-9976-5d60b467a669",
+        "id": "01a2879e-aeea-7030-ac78-bffd12aab47f",
         "slug": "developer",
         "label": "Developer",
         "tenantId": null,
@@ -229,7 +229,7 @@
         "owner": false
       },
       {
-        "id": "01a28745-960e-74fe-aae9-20efeebc6829",
+        "id": "01a2879e-aed0-7367-a120-2011d91bd5ed",
         "slug": "finance",
         "label": "Finance",
         "tenantId": null,
@@ -248,7 +248,7 @@
         "owner": false
       },
       {
-        "id": "01a28745-9617-7628-a8c0-0cd9a6d3ec6b",
+        "id": "01a2879e-aedd-7343-9aa4-d40bf6944a06",
         "slug": "marketing",
         "label": "Marketing",
         "tenantId": null,
@@ -267,7 +267,7 @@
         "owner": false
       },
       {
-        "id": "01a28745-9605-73df-a348-52e9db1dc84d",
+        "id": "01a2879e-aec2-7709-b227-c283ab5b2098",
         "slug": "support",
         "label": "Support",
         "tenantId": null,
@@ -284,7 +284,7 @@
         "owner": false
       },
       {
-        "id": "01a28745-9638-7261-9e25-6ffb03fe3208",
+        "id": "01a2879e-aefc-75c6-b99d-b3fe05e51b32",
         "slug": "viewer",
         "label": "Viewer",
         "tenantId": null,
