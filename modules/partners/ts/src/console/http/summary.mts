@@ -4,12 +4,10 @@
 import { endpoint, rbacActor } from '@launchwrighthq/api';
 import { DB } from '@launchwrighthq/db';
 import { CLOCK, z } from '@launchwrighthq/kernel';
-import { claims } from '@launchwrighthq/referrals/schema';
-import { and, eq, gte, inArray, isNotNull, lt, type SQL, sql, sum } from 'drizzle-orm';
-import type { PgColumn } from 'drizzle-orm/pg-core';
+import { eq, sum } from 'drizzle-orm';
 import { ledger } from '../../schema.mts';
-import { rangeField, rangeWindow, type Window } from '../../services/facts-range.mts';
-import { EARNING_KINDS } from '../../services/ledger-read.mts';
+import { rangeField, rangeWindow } from '../../services/facts-range.mts';
+import { byCurrency, claimCounts, earnedIn } from '../services/figures.mts';
 
 export const moneySchema = z.array(z.object({ currency: z.string(), minor: z.number().int() }));
 
@@ -25,13 +23,6 @@ export const summarySchema = z.object({
 });
 export type PartnerSummaryView = z.infer<typeof summarySchema>;
 
-export function inWindow(column: PgColumn, w: Window): SQL | undefined {
-  return and(w.from === null ? undefined : gte(column, w.from), w.to === null ? undefined : lt(column, w.to));
-}
-
-export const byCurrency = (rows: ReadonlyArray<{ currency: string; n: string | null }>): Money[] =>
-  rows.map((r) => ({ currency: r.currency, minor: Number(r.n ?? 0) })).sort((a, b) => a.currency.localeCompare(b.currency));
-
 export const partnerSummary = endpoint({
   summary: 'The partner program in a range: claims, confirmed claims, earned and owed',
   tags: ['console'],
@@ -42,22 +33,15 @@ export const partnerSummary = endpoint({
     const db = ctx.get(DB);
     const tenantId = rbacActor(ctx).tenantId;
     const w = rangeWindow(input.range, ctx.get(CLOCK).date());
-    const [counts] = await db
-      .select({ claims: sql<number>`count(*)::int`, confirmed: sql<number>`(count(*) filter (where ${claims.state} = 'confirmed'))::int` })
-      .from(claims)
-      .where(and(eq(claims.tenantId, tenantId), isNotNull(claims.partnerLinkId), inWindow(claims.claimedAt, w)));
-    const [earned, owed] = await Promise.all([
-      db
-        .select({ currency: ledger.currency, n: sum(ledger.amountMinor) })
-        .from(ledger)
-        .where(and(eq(ledger.tenantId, tenantId), inArray(ledger.kind, [...EARNING_KINDS]), inWindow(ledger.earnedAt, w)))
-        .groupBy(ledger.currency),
+    const [counts, earned, owed] = await Promise.all([
+      claimCounts(db, tenantId, w),
+      earnedIn(db, tenantId, w),
       db
         .select({ currency: ledger.currency, n: sum(ledger.amountMinor) })
         .from(ledger)
         .where(eq(ledger.tenantId, tenantId))
         .groupBy(ledger.currency),
     ]);
-    return { claims: counts?.claims ?? 0, confirmed: counts?.confirmed ?? 0, earned: byCurrency(earned), owed: byCurrency(owed) };
+    return { ...counts, earned, owed: byCurrency(owed) };
   },
 });

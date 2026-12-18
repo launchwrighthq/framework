@@ -5,12 +5,14 @@ import type { ConsoleExtension } from '@launchwrighthq/console';
 import { botConsoleEndpoints } from '../http/bots-pool.mts';
 import { campaignsAcross } from '../http/campaigns-across.mts';
 import { moneyConsoleEndpoints } from '../http/payouts.mts';
+import { partnersFigures } from './http/figures.mts';
 import { getLandingTerms, putLandingTerms } from './http/landing-terms.mts';
 import { createPartner, getPartner, listPartners, partnerOfUser, removePartner, setPartnerActive, setPartnerOwner, updatePartner } from './http/partners.mts';
 import { mintLoginAs, mintSignInLink } from './http/sign-in.mts';
 import { partnerSummary } from './http/summary.mts';
 import { partnersTotals } from './http/totals.mts';
 
+export { figuresSchema, type PartnerFiguresView } from './http/figures.mts';
 export { landingTermsSchema, type LandingTermsView } from './http/landing-terms.mts';
 export { partnerSchema, type PartnerView, partnerView } from './http/partners.mts';
 export { signInLinkSchema, type SignInLinkView } from './http/sign-in.mts';
@@ -29,6 +31,8 @@ export { partnersTotals, type PartnerTotalsView, totalsSchema } from './http/tot
  * - `GET /partners-summary` (`partners.read`, query `range`): the partner summary widget.
  * - `GET /partners-totals` (`partners.read`, query `range`): every partner with its claims, earned,
  *   owed and paid sums, and their totals. The admin MCP tool `partners_totals` gives the same.
+ * - `GET /partners-figures` (`partners.read`): the new partners, claims, confirmed claims and
+ *   earnings of the last 30 days and of the 30 days before, and the active partners now.
  * - `GET /partners-campaigns` (`campaigns.read`, query `range`, `archived`): the campaigns of every
  *   partner and of the program, also the MCP tool `partners_campaigns`.
  * - `GET /partners/:slug/landing-terms` (`partners.read`) and `PUT` (`partners.write`, body
@@ -53,6 +57,7 @@ export const partnersConsole: ConsoleExtension = {
     a.get('/partner-of/:userId', partnerOfUser, { id: 'console.partners.of-user' });
     a.get('/partners-summary', partnerSummary, { id: 'console.partners.summary' });
     a.get('/partners-totals', partnersTotals, { id: 'console.partners.totals' });
+    a.get('/partners-figures', partnersFigures, { id: 'console.partners.figures' });
     a.get('/partners-campaigns', campaignsAcross, { id: 'console.partners.campaigns' });
     a.get('/partners/:slug/landing-terms', getLandingTerms, { id: 'console.partners.landing-terms.get' });
     a.put('/partners/:slug/landing-terms', putLandingTerms, { id: 'console.partners.landing-terms.put' });

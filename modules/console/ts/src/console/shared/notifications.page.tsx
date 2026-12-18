@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { StatStrip } from '../../react/services/charts.tsx';
+import { StatStrip, type StatStripCell } from '../../react/services/charts.tsx';
 import { useConsole } from '../../react/services/context.tsx';
 import { DataGrid, type GridQuery } from '../../react/services/data-grid.tsx';
 import { type Poll, usePoll } from '../../react/services/data.mts';
@@ -46,27 +46,49 @@ interface TypeRates {
   conversionRate: number | null;
 }
 
+/** A local copy of `NotificationFiguresView` of `@launchwrighthq/notify/console`. */
+interface PeriodFigures {
+  sent: number;
+  opened: number;
+  converted: number;
+  failed: number;
+}
+interface Figures {
+  days: number;
+  current: PeriodFigures;
+  prior: PeriodFigures;
+}
+
 const count = (n: number): string => new Intl.NumberFormat('en-US').format(n);
 const percent = (part: number, whole: number): string => (whole === 0 ? '-' : new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 }).format(part / whole));
 
-/** The 30-day sums of the rates over every type, and the deliveries that wait or failed. */
-function NotificationFigures({ rates }: { rates: Poll<TypeRates[]> }): ReactNode {
-  const states = useListTotals('/notifications/deliveries', 'state', ['pending', 'failed'], 30_000);
-  const rows = rates.data ?? [];
-  const sent = rows.reduce((n, r) => n + r.sent, 0);
-  const opened = rows.reduce((n, r) => n + r.opened, 0);
-  const converted = rows.reduce((n, r) => n + r.converted, 0);
-  const ratesOut = rates.data === undefined && rates.error === null;
-  const statesOut = states.data === undefined && states.error === null;
+type Delta = Pick<StatStripCell, 'delta'>;
+
+/** The change of a count against the prior period. */
+const countDelta = (f: Figures | undefined, key: keyof PeriodFigures, inverse = false): Delta => (f === undefined ? {} : { delta: { current: f.current[key], prior: f.prior[key], inverse } });
+
+/** The change of a share of the sent rows, in percentage points. None when either period sent nothing. */
+const shareDelta = (f: Figures | undefined, key: 'opened' | 'converted'): Delta =>
+  f === undefined || f.current.sent === 0 || f.prior.sent === 0 ? {} : { delta: { current: f.current[key] / f.current.sent, prior: f.prior[key] / f.prior.sent, points: true } };
+
+/** The counts of the last 30 days against the 30 days before, and the deliveries that wait now. */
+function NotificationFigures(): ReactNode {
+  const { client } = useConsole();
+  const figures = usePoll((signal) => client.get<Figures>('/notifications/figures', undefined, signal), 60_000);
+  // Waiting is a count of now: a delivery waits until it is sent or fails, so it has no prior period.
+  const states = useListTotals('/notifications/deliveries', 'state', ['pending'], 30_000);
+  const f = figures.data;
+  const period = f?.current ?? { sent: 0, opened: 0, converted: 0, failed: 0 };
+  const out = figures.data === undefined && figures.error === null;
   return (
     <StatStrip
       label="Notifications, last 30 days"
       cells={[
-        { key: 'sent', label: 'Sent', value: count(sent), hint: 'Last 30 days', loading: ratesOut },
-        { key: 'opened', label: 'Opened', value: percent(opened, sent), hint: `${count(opened)} opened`, loading: ratesOut },
-        { key: 'converted', label: 'Converted', value: percent(converted, sent), hint: `${count(converted)} converted`, loading: ratesOut },
-        { key: 'pending', label: 'Waiting', value: count(states.data?.pending ?? 0), loading: statesOut },
-        { key: 'failed', label: 'Failed', value: count(states.data?.failed ?? 0), loading: statesOut },
+        { key: 'sent', label: 'Sent', value: count(period.sent), hint: 'Last 30 days', ...countDelta(f, 'sent'), loading: out },
+        { key: 'opened', label: 'Opened', value: percent(period.opened, period.sent), hint: `${count(period.opened)} opened`, ...shareDelta(f, 'opened'), loading: out },
+        { key: 'converted', label: 'Converted', value: percent(period.converted, period.sent), hint: `${count(period.converted)} converted`, ...shareDelta(f, 'converted'), loading: out },
+        { key: 'pending', label: 'Waiting', value: count(states.data?.pending ?? 0), hint: 'Now', loading: states.data === undefined && states.error === null },
+        { key: 'failed', label: 'Failed', value: count(period.failed), hint: 'Last 30 days', ...countDelta(f, 'failed', true), loading: out },
       ]}
     />
   );
@@ -112,7 +134,7 @@ export default function Notifications(): ReactNode {
   };
   return (
     <>
-      <NotificationFigures rates={rates} />
+      <NotificationFigures />
       <Rates rates={rates} />
       <DataGrid<DeliveryRow & { person: Person | null }>
         id="notifications"

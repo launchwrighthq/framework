@@ -4,14 +4,14 @@ import { endpoint, rbacActor } from '@launchwrighthq/api';
 import { AUDIT } from '@launchwrighthq/audit';
 import { DB, pageInput } from '@launchwrighthq/db';
 import { HttpError, type RequestContext } from '@launchwrighthq/http';
-import { z } from '@launchwrighthq/kernel';
+import { CLOCK, z } from '@launchwrighthq/kernel';
 import { definePermissions, RBAC } from '@launchwrighthq/rbac';
 import type { ConsoleExtension } from '../routes.mts';
 import { consoleSettings } from '../services/info.mts';
 import { decideEffect, type QueueActor, runJobAction } from '../services/queue-actions.mts';
-import { escalatedEffects, jobDetail, jobKinds, listJobs, type QueueScope } from '../services/queue-read.mts';
+import { escalatedEffects, jobDetail, jobFigures, jobKinds, listJobs, type QueueScope } from '../services/queue-read.mts';
 import { JOB_STATES, type JobAction } from '../services/queue-rules.mts';
-import { effectDecisionSchema, escalatedEffectPageSchema, queueActionSchema, queueJobPageSchema, queueJobSchema } from '../services/queue-wire.mts';
+import { effectDecisionSchema, escalatedEffectPageSchema, queueActionSchema, queueFiguresSchema, queueJobPageSchema, queueJobSchema } from '../services/queue-wire.mts';
 import { refusing } from '../services/refusals.mts';
 import { CONSOLE_QUEUE_WAKE } from '../tokens.mts';
 
@@ -57,6 +57,16 @@ export const queueKindsEndpoint = endpoint({
   permission: 'console.queue.read',
   async handle({ ctx }) {
     return jobKinds(ctx.get(DB), await scopeOf(ctx));
+  },
+});
+
+export const queueFiguresEndpoint = endpoint({
+  summary: 'Count the jobs that wait or run now, and the jobs that ended in the last 24 hours and in the 24 hours before',
+  tags: ['console'],
+  output: queueFiguresSchema,
+  permission: 'console.queue.read',
+  async handle({ ctx }) {
+    return jobFigures(ctx.get(DB), await scopeOf(ctx), ctx.get(CLOCK).date());
   },
 });
 
@@ -131,6 +141,7 @@ export const queueConsole: ConsoleExtension = {
   endpoints(a) {
     a.get('/queue/jobs', listQueueJobsEndpoint, { id: 'console.queue.jobs.list' });
     a.get('/queue/kinds', queueKindsEndpoint, { id: 'console.queue.kinds' });
+    a.get('/queue/figures', queueFiguresEndpoint, { id: 'console.queue.figures' });
     a.get('/queue/jobs/:id', getQueueJobEndpoint, { id: 'console.queue.jobs.get' });
     a.post('/queue/jobs/:id/cancel', cancelQueueJobEndpoint, { id: 'console.queue.jobs.cancel' });
     a.post('/queue/jobs/:id/pause', pauseQueueJobEndpoint, { id: 'console.queue.jobs.pause' });

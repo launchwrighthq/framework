@@ -426,7 +426,8 @@ await app.get(NOTIFY).quiet.set(userId, { timezone: 'Europe/Berlin', start: '22:
 
 `@launchwrighthq/notify/console` exports the extension `notifyConsole` and the wire schemas
 (`definitionSchema`, `preferencesSchema`, `preferenceCellSchema`, `inboxItemSchema`,
-`deliverySchema`) with their `...View` types. The paths are under `/v1/console`.
+`deliverySchema`, `typeRatesSchema`, `figuresSchema`) with their `...View` types. The paths are
+under `/v1/console`.
 
 | Route id | Method | Path | Leaf |
 |---|---|---|---|
@@ -437,9 +438,13 @@ await app.get(NOTIFY).quiet.set(userId, { timezone: 'Europe/Berlin', start: '22:
 | `console.notify.inbox.read` | `POST` | `/notifications/inbox/:id/read` | `notify.send` |
 | `console.notify.deliveries.list` | `GET` | `/notifications/deliveries?state=&type=&channel=&userId=&page=&pageSize=` | `notify.read` |
 | `console.notify.rates.list` | `GET` | `/notifications/rates?from=&to=` | `notify.read` |
+| `console.notify.figures` | `GET` | `/notifications/figures` | `notify.read` |
 
 - The definitions are the catalog: each type with its channels, the default mode of each channel,
   `digestible`, `urgent`, `permission` and `dedupe`.
+- The figures are the sent, opened, converted and failed counts over every type of the deliveries
+  created in the last 30 days (`current`) and in the 30 days before (`prior`). The stat strip of
+  the console Notifications page shows each with its change against `prior`.
 - The console reads the preferences of a user with `notify.read`, and changes them with
   `notify.send`. The operator's own preferences follow the same rule. A user changes their own
   preferences in the app, through `preferences.set`, with no leaf.

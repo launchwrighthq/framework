@@ -1,9 +1,28 @@
 /** @jsxImportSource react */
-// The Partners page of the operator console: every partner with its owner, its figures and its
-// state, the state chips and a search, and the New partner dialog.
-import { consolePage, EndpointGrid, type GridColumn, PageHeader, PersonCell, type PillTone, refreshAll, shortId, StatePill, TimeCell, useConsole, useNavigate } from '@launchwrighthq/console/react';
+// The Partners page of the operator console: the program of the last 30 days against the 30 days
+// before, every partner with its owner, its figures and its state, the state chips and a search,
+// and the New partner dialog.
+import {
+  consolePage,
+  EndpointGrid,
+  type GridColumn,
+  PageHeader,
+  PersonCell,
+  type PillTone,
+  refreshAll,
+  shortId,
+  StatePill,
+  StatStrip,
+  type StatStripCell,
+  TimeCell,
+  useConsole,
+  useNavigate,
+  usePoll,
+} from '@launchwrighthq/console/react';
 import { type ReactNode, useState } from 'react';
+import type { PartnerFiguresView } from '../http/figures.mts';
 import type { PartnerView } from '../http/partners.mts';
+import { count } from '../../partner/console/figures.tsx';
 import { NewPartnerDialog } from './new-partner.tsx';
 
 export const meta = consolePage({
@@ -25,6 +44,40 @@ export const money = (minor: number, currency: string): string =>
 
 export function StateBadge({ status }: { status: PartnerView['status'] }): ReactNode {
   return <StatePill tone={STATE[status].tone}>{STATE[status].label}</StatePill>;
+}
+
+type Delta = Pick<StatStripCell, 'delta'>;
+const deltaOf = (current: number, prior: number | undefined): Delta => (prior === undefined ? {} : { delta: { current, prior } });
+
+/** The earnings of the period in the currency with the most of them, and the change in that currency. */
+function earnedCell(f: PartnerFiguresView | undefined): StatStripCell {
+  const main = [...(f?.current.earned ?? [])].sort((a, b) => b.minor - a.minor)[0];
+  if (f === undefined || main === undefined) return { key: 'earned', label: 'Earned, 30 days', value: f === undefined ? '-' : '0', hint: 'By every partner' };
+  const others = f.current.earned.filter((m) => m.currency !== main.currency).map((m) => money(m.minor, m.currency));
+  return {
+    key: 'earned',
+    label: 'Earned, 30 days',
+    value: money(main.minor, main.currency),
+    hint: others.length > 0 ? `and ${others.join(', ')}` : 'By every partner',
+    ...deltaOf(main.minor, f.prior.earned.find((m) => m.currency === main.currency)?.minor ?? 0),
+  };
+}
+
+/** The new partners, the claims, the confirmed claims and the earnings of 30 days, and the open requests. */
+function PartnerFigures(): ReactNode {
+  const { client, can } = useConsole();
+  const figures = usePoll((signal) => client.get<PartnerFiguresView>('/partners-figures', undefined, signal), 60_000);
+  // The open requests are a count of now: a request leaves the queue at its review, so no prior period exists.
+  const requests = usePoll((signal) => client.get<{ total: number }>('/partner-requests', { state: 'pending', page: 1, pageSize: 1 }, signal), 60_000, { skip: !can('approvals.read') });
+  const f = figures.data;
+  const cells: StatStripCell[] = [
+    { key: 'partners', label: 'New partners, 30 days', value: f === undefined ? '-' : count(f.current.partners), hint: f === undefined ? undefined : `${count(f.active)} active now`, ...deltaOf(f?.current.partners ?? 0, f?.prior.partners) },
+    { key: 'claims', label: 'Claims, 30 days', value: f === undefined ? '-' : count(f.current.claims), hint: 'Through partner links', ...deltaOf(f?.current.claims ?? 0, f?.prior.claims) },
+    { key: 'confirmed', label: 'Confirmed, 30 days', value: f === undefined ? '-' : count(f.current.confirmed), hint: 'Claims that count', ...deltaOf(f?.current.confirmed ?? 0, f?.prior.confirmed) },
+    earnedCell(f),
+    ...(can('approvals.read') ? [{ key: 'requests', label: 'Open requests', value: requests.data === undefined ? '-' : count(requests.data.total), hint: 'Now', loading: requests.data === undefined && requests.error === null }] : []),
+  ];
+  return <StatStrip label="Partner program, last 30 days" loading={f === undefined && figures.error === null} cells={cells} />;
 }
 
 const COLUMNS: GridColumn<PartnerView>[] = [
@@ -65,6 +118,7 @@ export default function Partners(): ReactNode {
   return (
     <>
       <PageHeader description="Every partner, its owner, its links and its money." {...(can('partners.write') ? { primary: { label: 'New partner', onClick: () => setCreating(true) } } : {})} />
+      <PartnerFigures />
       <EndpointGrid<PartnerView>
         id="partners"
         label="Partners"

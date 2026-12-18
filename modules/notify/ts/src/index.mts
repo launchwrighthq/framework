@@ -53,6 +53,7 @@ export {
   notifyDeps,
   type NotifyOptions,
   NotifyService,
+  type PeriodFigures,
   type RouteResult,
   type TypeRates,
 } from './services/notify.mts';

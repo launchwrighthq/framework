@@ -4,7 +4,7 @@
 import type { Db } from '@launchwrighthq/db';
 import { sql, type SQL } from 'drizzle-orm';
 import type { QueueEffectState, QueueJobState } from './queue-rules.mts';
-import type { EscalatedEffectPageView, QueueEffectView, QueueJobPageView, QueueJobRowView, QueueJobView } from './queue-wire.mts';
+import type { EscalatedEffectPageView, QueueEffectView, QueueFiguresView, QueueJobPageView, QueueJobRowView, QueueJobView } from './queue-wire.mts';
 
 /** The jobs an operator may see: the jobs of the tenant, and the system jobs (no tenant) with `system`. */
 export interface QueueScope {
@@ -98,6 +98,39 @@ export async function listJobs(db: Db, scope: QueueScope, q: JobQuery): Promise<
   );
   const [count] = rowsOf(await db.execute(sql`select count(*)::int as n from ${jobsTable(db)} j where ${where}`));
   return { rows: rows.map(jobRow), total: Number(count?.n ?? 0) };
+}
+
+const HOUR_MS = 3_600_000;
+/** The hours of each period of `jobFigures`. */
+export const FIGURE_HOURS = 24;
+
+/**
+ * The jobs that wait or run now, and the jobs that ended as done, failed or dead in the last 24 hours
+ * and in the 24 hours before. The end time of a job is its `updated_at`.
+ */
+export async function jobFigures(db: Db, scope: QueueScope, now: Date): Promise<QueueFiguresView> {
+  const start = new Date(now.getTime() - FIGURE_HOURS * HOUR_MS);
+  const before = new Date(start.getTime() - FIGURE_HOURS * HOUR_MS);
+  const ended = (state: string, from: Date, to: Date): SQL =>
+    sql`(count(*) filter (where j.state = ${state} and j.updated_at >= ${from.toISOString()}::timestamptz and j.updated_at < ${to.toISOString()}::timestamptz))::int`;
+  const [r] = rowsOf(
+    await db.execute(sql`select
+      (count(*) filter (where j.state = 'queued'))::int as queued,
+      (count(*) filter (where j.state = 'running'))::int as running,
+      (count(*) filter (where j.state = 'waiting'))::int as waiting,
+      ${ended('succeeded', start, now)} as succeeded, ${ended('failed', start, now)} as failed, ${ended('dead', start, now)} as dead,
+      ${ended('succeeded', before, start)} as prior_succeeded, ${ended('failed', before, start)} as prior_failed, ${ended('dead', before, start)} as prior_dead
+      from ${jobsTable(db)} j where ${visible(scope)}`),
+  );
+  const n = (key: string): number => Number(r?.[key] ?? 0);
+  return {
+    hours: FIGURE_HOURS,
+    queued: n('queued'),
+    running: n('running'),
+    waiting: n('waiting'),
+    current: { succeeded: n('succeeded'), failed: n('failed'), dead: n('dead') },
+    prior: { succeeded: n('prior_succeeded'), failed: n('prior_failed'), dead: n('prior_dead') },
+  };
 }
 
 /** The job kinds the operator can see, for the kind filter. */

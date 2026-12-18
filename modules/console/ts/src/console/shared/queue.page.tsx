@@ -1,8 +1,8 @@
-import type { QueueActionView, QueueJobRowView, QueueJobView } from '../../services/queue-wire.mts';
+import type { QueueActionView, QueueFiguresView, QueueJobRowView, QueueJobView } from '../../services/queue-wire.mts';
 import { Button, Card, CodePanel, Input } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import { actionApplies, JOB_STATES, type JobAction, type QueueJobState } from '../../services/queue-rules.mts';
-import { StatStrip } from '../../react/services/charts.tsx';
+import { StatStrip, type StatStripCell } from '../../react/services/charts.tsx';
 import { useConfirm } from '../../react/services/confirm.tsx';
 import { useConsole } from '../../react/services/context.tsx';
 import { usePoll, useWrite } from '../../react/services/data.mts';
@@ -11,7 +11,6 @@ import { type PillTone, StatePill, TimeCell } from '../../react/services/grid-ce
 import { consolePage } from '../../react/services/page.mts';
 import { ActionButton, PageHeader } from '../../react/services/page-header.tsx';
 import { useSearchParams } from '../../react/services/router.tsx';
-import { useListTotals } from './list-totals.mts';
 import { EffectCard, EscalatedEffects, json } from './queue-effects.tsx';
 
 export const meta = consolePage({
@@ -31,28 +30,27 @@ export const JOB_TONE: Record<QueueJobState, PillTone> = {
   paused: 'neutral',
 };
 
-/** The states of the stat strip over the jobs, with their card labels. */
-const FIGURES: ReadonlyArray<{ state: QueueJobState; label: string }> = [
-  { state: 'queued', label: 'Queued' },
-  { state: 'running', label: 'Running' },
-  { state: 'waiting', label: 'Waiting' },
-  { state: 'failed', label: 'Failed' },
-  { state: 'dead', label: 'Dead' },
-  { state: 'succeeded', label: 'Done' },
-];
+const count = (n: number): string => new Intl.NumberFormat('en-US').format(n);
 
+/** The jobs that wait or run now, and the jobs that ended in the last 24 hours against the 24 hours before. */
 function QueueFigures(): ReactNode {
-  const totals = useListTotals(
-    '/queue/jobs',
-    'state',
-    FIGURES.map((f) => f.state),
-    15_000,
-  );
+  const { client } = useConsole();
+  const poll = usePoll((signal) => client.get<QueueFiguresView>('/queue/figures', undefined, signal), 15_000);
+  const f = poll.data;
+  // Queued, running and waiting are counts of now: a job leaves the state, so no prior period exists.
+  const snapshot = (key: 'queued' | 'running' | 'waiting', label: string): StatStripCell => ({ key, label, value: f === undefined ? '-' : count(f[key]), hint: 'Now' });
+  const ended = (key: 'failed' | 'dead' | 'succeeded', label: string): StatStripCell => ({
+    key,
+    label,
+    value: f === undefined ? '-' : count(f.current[key]),
+    hint: 'Last 24 hours',
+    ...(f === undefined ? {} : { delta: { current: f.current[key], prior: f.prior[key], inverse: key !== 'succeeded' } }),
+  });
   return (
     <StatStrip
       label="Jobs by state"
-      loading={totals.data === undefined && totals.error === null}
-      cells={FIGURES.map((f) => ({ key: f.state, label: f.label, value: new Intl.NumberFormat('en-US').format(totals.data?.[f.state] ?? 0) }))}
+      loading={f === undefined && poll.error === null}
+      cells={[snapshot('queued', 'Queued'), snapshot('running', 'Running'), snapshot('waiting', 'Waiting'), ended('failed', 'Failed'), ended('dead', 'Dead'), ended('succeeded', 'Done')]}
     />
   );
 }

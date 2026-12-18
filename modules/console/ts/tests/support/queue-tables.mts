@@ -30,6 +30,8 @@ export interface JobRow {
   lastError?: string | null;
   result?: unknown;
   createdAt?: string;
+  /** Default: the database time. */
+  updatedAt?: string;
   leaseLosses?: number;
   generation?: number;
   pausedFrom?: string | null;
@@ -38,10 +40,10 @@ export interface JobRow {
 
 export async function insertJob(db: Db, j: JobRow): Promise<void> {
   await db.execute(sql`insert into queue_jobs (id, kind, state, tenant_id, attempts, lease_owner, last_error, result, created_at,
-      lease_losses, generation, paused_from, notify)
+      updated_at, lease_losses, generation, paused_from, notify)
     values (${j.id}, ${j.kind ?? 'report.send'}, ${j.state ?? 'queued'}, ${j.tenantId ?? null}, ${j.attempts ?? 0}, ${j.leaseOwner ?? null},
       ${j.lastError ?? null}, ${j.result === undefined ? null : JSON.stringify(j.result)}::jsonb, ${j.createdAt ?? '2026-11-16T10:00:00Z'},
-      ${j.leaseLosses ?? 0}, ${j.generation ?? 0}, ${j.pausedFrom ?? null}, ${j.notify ?? null})`);
+      coalesce(${j.updatedAt ?? null}::timestamptz, now()), ${j.leaseLosses ?? 0}, ${j.generation ?? 0}, ${j.pausedFrom ?? null}, ${j.notify ?? null})`);
 }
 
 export interface EffectRow {

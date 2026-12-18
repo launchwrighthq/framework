@@ -18,7 +18,25 @@ export interface TypeRates {
   conversionRate: number | null;
 }
 
+/** The counts of every type in one period, for the console strip. */
+export interface PeriodFigures {
+  sent: number;
+  opened: number;
+  converted: number;
+  failed: number;
+}
+
 const HOUR = 3_600_000;
+
+/** The rows created in `[from, to)` of one tenant or all, without the digest rows. */
+function inPeriod(opts: { tenantId?: string; from: Date; to: Date }) {
+  return and(
+    opts.tenantId !== undefined ? eq(deliveries.tenantId, opts.tenantId) : undefined,
+    gte(deliveries.createdAt, opts.from),
+    lt(deliveries.createdAt, opts.to),
+    ne(deliveries.type, DIGEST_TYPE),
+  );
+}
 
 export class DeliveryTracking {
   constructor(
@@ -84,6 +102,20 @@ export class DeliveryTracking {
     return rows.length > 0;
   }
 
+  /** Sent, opened, converted and failed counts over every type, of rows created in `[from, to)`, in one tenant or all. */
+  async figures(opts: { tenantId?: string; from: Date; to: Date }): Promise<PeriodFigures> {
+    const [row] = await this.db()
+      .select({
+        sent: sql<number>`count(*) filter (where ${deliveries.state} = 'sent')::int`,
+        opened: sql<number>`count(*) filter (where ${deliveries.state} = 'sent' and ${deliveries.openedAt} is not null)::int`,
+        converted: sql<number>`count(*) filter (where ${deliveries.state} = 'sent' and ${deliveries.convertedAt} is not null)::int`,
+        failed: sql<number>`count(*) filter (where ${deliveries.state} = 'failed')::int`,
+      })
+      .from(deliveries)
+      .where(inPeriod(opts));
+    return { sent: Number(row?.sent ?? 0), opened: Number(row?.opened ?? 0), converted: Number(row?.converted ?? 0), failed: Number(row?.failed ?? 0) };
+  }
+
   /** Sent, opened and converted counts per type, of rows created in `[from, to)`, in one tenant or all. */
   async rates(opts: { tenantId?: string; from: Date; to: Date }): Promise<TypeRates[]> {
     const rows = await this.db()
@@ -95,14 +127,7 @@ export class DeliveryTracking {
         converted: sql<number>`count(*) filter (where ${deliveries.state} = 'sent' and ${deliveries.convertedAt} is not null)::int`,
       })
       .from(deliveries)
-      .where(
-        and(
-          opts.tenantId !== undefined ? eq(deliveries.tenantId, opts.tenantId) : undefined,
-          gte(deliveries.createdAt, opts.from),
-          lt(deliveries.createdAt, opts.to),
-          ne(deliveries.type, DIGEST_TYPE),
-        ),
-      )
+      .where(inPeriod(opts))
       .groupBy(deliveries.type)
       .orderBy(asc(deliveries.type));
     return rows.map((r) => {

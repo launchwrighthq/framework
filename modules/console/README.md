@@ -335,6 +335,10 @@ opens the job with its payload, result, attempts, lease losses and effects. Over
 lists the escalated effects across jobs: `uncertain` with no check planned, because the
 reconciler gave up or the policy is `manual`.
 
+The stat strip of the page reads `GET /queue/figures`: the queued, running and waiting jobs of now,
+and the jobs that ended as done, failed or dead in the last 24 hours (by `updated_at`) with the 24
+hours before. Only the ended counts show a change, because a state of now has no prior period.
+
 `queueConsole` reads the tables `queue.jobs` and `queue.effects` by SQL. `@launchwrighthq/queue`
 is an optional peer of console, and only the cancel action loads it, for `cancelJob`. Without the
 package, a cancel throws `console.queue.peer`. Pass
@@ -496,7 +500,7 @@ the code (`refusing` of `services/refusals.mts`).
 | `console.tenancy.domains.*` (`tenancyConsole`) | `/domains`, `/domains/:id/verify`, `/domains/:id/remove` | `tenancy.domains` |
 | `console.tenancy.tenants.*` (`tenancyConsole`) | `/tenants`, `/tenants/:id` (`tenancy.read`, `tenancy.write`), `/tenants/mine` (`console.enter`, for the tenant switcher) | see the paths |
 | `console.analytics.*` | `/online` | `console.analytics.read` |
-| `console.queue.jobs.list`, `.kinds`, `.jobs.get` (`queueConsole`) | `GET /queue/jobs`, `/queue/kinds`, `/queue/jobs/:id` | `console.queue.read` |
+| `console.queue.jobs.list`, `.kinds`, `.figures`, `.jobs.get` (`queueConsole`) | `GET /queue/jobs`, `/queue/kinds`, `/queue/figures`, `/queue/jobs/:id` | `console.queue.read` |
 | `console.queue.jobs.cancel`, `.pause`, `.resume`, `.replay`, `.release` (`queueConsole`) | `POST /queue/jobs/:id/<action>` with `{ reason? }` | `console.queue.write` |
 | `console.queue.effects.escalated` (`queueConsole`) | `GET /queue/effects/escalated` | `console.queue.read` |
 | `console.queue.effects.decide` (`queueConsole`) | `POST /queue/effects/:id/decide` with `{ decision, reason, result? }` | `console.queue.write` |

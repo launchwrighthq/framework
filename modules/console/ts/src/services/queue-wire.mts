@@ -65,6 +65,19 @@ export type EscalatedEffectPageView = z.infer<typeof escalatedEffectPageSchema>;
 export const queueJobPageSchema = z.object({ rows: z.array(queueJobRowSchema), total: z.number().int() });
 export type QueueJobPageView = z.infer<typeof queueJobPageSchema>;
 
+const endedSchema = z.object({ succeeded: z.number().int(), failed: z.number().int(), dead: z.number().int() });
+
+/** The jobs that wait or run now, and the jobs that ended in the last `hours` hours and in the `hours` hours before. */
+export const queueFiguresSchema = z.object({
+  hours: z.number().int(),
+  queued: z.number().int(),
+  running: z.number().int(),
+  waiting: z.number().int(),
+  current: endedSchema,
+  prior: endedSchema,
+});
+export type QueueFiguresView = z.infer<typeof queueFiguresSchema>;
+
 /** The answer of a job action. `cancelRequested`: a running job got a cancel request and stops at its next heartbeat. */
 export const queueActionSchema = z.object({ id: z.string(), state: z.enum(JOB_STATES), cancelRequested: z.boolean() });
 export type QueueActionView = z.infer<typeof queueActionSchema>;

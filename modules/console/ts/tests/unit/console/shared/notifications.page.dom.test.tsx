@@ -9,11 +9,13 @@ afterEach(() => cleanup());
 
 const RATES_LABEL = 'Open and conversion rates per type, last 30 days';
 const RATE = { type: 'order.shipped', sent: 40, opened: 10, converted: 2, openRate: 0.25, conversionRate: null };
+const FIGURES = { days: 30, current: { sent: 100, opened: 25, converted: 5, failed: 4 }, prior: { sent: 80, opened: 16, converted: 4, failed: 2 } };
 
 /** Mounts the page. With `rates` undefined, the read of the rates never answers. */
 function mount(rates: unknown[] | undefined): void {
   const api = fakeApi([
     (c) => (c.method === 'GET' && c.path === '/notifications/rates' ? { body: rates } : undefined),
+    (c) => (c.method === 'GET' && c.path === '/notifications/figures' ? { body: FIGURES } : undefined),
     (c) => (c.method === 'GET' && c.path === '/notifications/definitions' ? { body: [] } : undefined),
     (c) => (c.method === 'GET' && c.path === '/notifications/deliveries' ? { body: { rows: [], total: 0 } } : undefined),
     preferenceRoutes,
@@ -53,11 +55,16 @@ describe('Notifications page', () => {
     ]);
   });
 
-  it('sums the rates of every type in the stat strip', async () => {
-    mount([RATE, { ...RATE, type: 'order.paid', sent: 60, opened: 15 }]);
+  it('shows the counts of the last 30 days in the stat strip with their change against the 30 days before', async () => {
+    mount([RATE]);
     const strip = await screen.findByRole('group', { name: 'Notifications, last 30 days' });
     await waitFor(() => expect(within(strip).getByText('100')).toBeTruthy());
     expect(within(strip).getByText('25%')).toBeTruthy();
+    // Sent 100 against 80; the open rate 25% against 20%; failed 4 against 2, where a rise is bad news.
+    expect(within(strip).getByLabelText('+25.0% against the prior period')).toBeTruthy();
+    expect(within(strip).getByLabelText('+5.0 pt against the prior period')).toBeTruthy();
+    expect(within(strip).getByLabelText('+100.0% against the prior period').getAttribute('data-good')).toBe('false');
+    expect(strip.querySelectorAll('.lw-console-compare')).toHaveLength(3);
   });
 
   it('shows the empty text when no notification was sent', async () => {

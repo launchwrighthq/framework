@@ -54,8 +54,8 @@ sources:
   - playground/apps/console/src/main.tsx
   - playground/apps/console/src/pages/notes.page.tsx
 synced:
-  commit: 989a78477
-  hash: sha256:fb75201c4f7f06c70e60c3b83409dce895979f66e523f4e2363d1579ca8dfbd9
+  commit: bd47ddd8c
+  hash: sha256:38f6955c7cb0362c62ba2d68d908a0018ac93bbab1346b964482e0b8cb169d6f
 ---
 
 # Console Pages
@@ -1042,6 +1042,11 @@ take answers 409 `queue.job.state`. The result that an operator saves with a con
 `console.queue.result.size`. The leaves are `console.queue.read`, `console.queue.write` and
 `console.queue.system`. `console.queue.system` adds the jobs with no tenant.
 [Queues](../digging-deeper/queues.md#operator-controls) explains the states.
+
+The page opens with a stat strip from `GET /v1/console/queue/figures`. Queued, Running and Waiting
+count the jobs in that state now, so they have no prior period. Failed, Dead and Done count the
+jobs that entered the state in the last 24 hours, by `updated_at`, and show the change against
+the 24 hours before. A rise of Failed or Dead shows as bad news.
 
 ## How the Console Hides Pages {#how-the-console-hides-pages}
 

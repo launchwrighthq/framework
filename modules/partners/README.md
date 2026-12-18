@@ -497,6 +497,7 @@ table of `/v1/partner` (`app.get(PARTNER_API).table`) out of the operator catalo
 | `console.partners.login-as` | POST | `/v1/console/partners/:slug/login-as` | `partners.login_as` |
 | `console.partners.of-user` | GET | `/v1/console/partner-of/:userId` | `partners.read` |
 | `console.partners.summary` | GET | `/v1/console/partners-summary` | `partners.read` |
+| `console.partners.figures` | GET | `/v1/console/partners-figures`: new partners, claims, confirmed claims and earnings of the last 30 days and of the 30 days before, and the active partners now | `partners.read` |
 | `console.partners.campaigns` | GET | `/v1/console/partners-campaigns` (`range`, `archived`), MCP tool `partners_campaigns` | `campaigns.read` |
 | `console.partners.terms.get` | GET | `/v1/console/partners/:slug/terms` | `partners.read` |
 | `console.partners.terms.put` | PUT | `/v1/console/partners/:slug/terms`, with `campaigns` for the campaigns switch, `broadcasts` and `broadcastsPerDay` for the broadcasts switch and the daily cap | `partners.write` |
@@ -544,7 +545,8 @@ parts count them.
   the OCR worker, cores and language data under `/lw-ocr/` of the console origin in dev and emits
   them into the bundle; `SpendImportOcr` reads them there by default.
 - Operator console: Partners, Partner requests and Partner bots are tabs of the top entry Growth
-  (`nav.parent: 'growth'`). Partners has New partner, and Partner requests (the payout queue) has
+  (`nav.parent: 'growth'`). Partners opens with a stat strip of 30 days against the 30 days
+  before (`GET /partners-figures`) and has New partner, and Partner requests (the payout queue) has
   a count badge of the pending requests (`navCount`). The pages draw no second title. The module also gives
   the summary widget `PARTNERS_WIDGETS`, and one partner with the active switch, a tab per partner
   page through the twin routes, Campaigns with one campaign through `?campaign=<id>`

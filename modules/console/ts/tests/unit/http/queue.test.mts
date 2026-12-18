@@ -5,7 +5,7 @@ import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { queueConsole } from '../../../src/http/queue.mts';
 import type { WokenJob } from '../../../src/services/queue-actions.mts';
-import type { EscalatedEffectPageView, QueueJobPageView, QueueJobView } from '../../../src/services/queue-wire.mts';
+import type { EscalatedEffectPageView, QueueFiguresView, QueueJobPageView, QueueJobView } from '../../../src/services/queue-wire.mts';
 import { CONSOLE_QUEUE_WAKE } from '../../../src/tokens.mts';
 import { bootConsole, json, OUTSIDER, OWNER, SYSTEM, T1, T2, type TestConsole, VIEWER } from '../../support/console.mts';
 import { createQueueTables, insertEffect, insertJob } from '../../support/queue-tables.mts';
@@ -95,6 +95,26 @@ describe('GET /v1/console/queue/jobs', () => {
 
   it('lists the kinds that the operator can see', async () => {
     expect(await (await t.call(VIEWER.userId, `${BASE}/kinds`)).json()).toEqual(['mail.send', 'report.send']);
+  });
+});
+
+describe('GET /v1/console/queue/figures', () => {
+  it('counts the jobs of now and the jobs that ended in the last 24 hours and the 24 hours before', async () => {
+    const db = t.app.get(DB);
+    const hoursAgo = (h: number): string => new Date(Date.now() - h * 3_600_000).toISOString();
+    const ended = [
+      { state: 'succeeded', tenantId: T1, updatedAt: hoursAgo(2) },
+      { state: 'succeeded', tenantId: T1, updatedAt: hoursAgo(30) },
+      { state: 'succeeded', tenantId: T1, updatedAt: hoursAgo(40) },
+      { state: 'failed', tenantId: T1, updatedAt: hoursAgo(30) },
+      { state: 'dead', tenantId: T1, updatedAt: hoursAgo(50) },
+      { state: 'succeeded', tenantId: T2, updatedAt: hoursAgo(1) },
+    ];
+    for (const [i, j] of ended.entries()) await insertJob(db, { id: `0190f0f0-0000-7000-8000-0000000000c${i}`, ...j });
+    const figures = (await (await t.call(VIEWER.userId, `${BASE}/figures`)).json()) as QueueFiguresView;
+    // The seeded dead job ended at the database time, so it counts in the last 24 hours.
+    expect(figures).toEqual({ hours: 24, queued: 1, running: 1, waiting: 1, current: { succeeded: 1, failed: 0, dead: 1 }, prior: { succeeded: 2, failed: 1, dead: 0 } });
+    expect((await t.call(OUTSIDER.userId, `${BASE}/figures`)).status).toBe(403);
   });
 });
 

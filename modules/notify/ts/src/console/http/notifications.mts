@@ -78,6 +78,12 @@ export const typeRatesSchema = z.object({
 });
 export type TypeRatesView = z.infer<typeof typeRatesSchema>;
 
+const periodSchema = z.object({ sent: z.number().int(), opened: z.number().int(), converted: z.number().int(), failed: z.number().int() });
+
+/** The counts of the last `days` days and of the `days` days before, over every type. */
+export const figuresSchema = z.object({ days: z.number().int(), current: periodSchema, prior: periodSchema });
+export type NotificationFiguresView = z.infer<typeof figuresSchema>;
+
 const iso = (d: Date | null): string | null => (d === null ? null : d.toISOString());
 
 function inboxView(r: InboxItem): InboxItemView {
@@ -283,6 +289,28 @@ export const listRates = endpoint({
     const from = input.from !== undefined ? new Date(input.from) : new Date(to.getTime() - 30 * DAY);
     if (from.getTime() >= to.getTime()) throw new HttpError(400, 'notify.rates.range', 'from must be before to');
     return ctx.get(NOTIFY).rates({ tenantId: rbacActor(ctx).tenantId, from, to });
+  },
+});
+
+/** The days of each period of `notificationFigures`. */
+const FIGURE_DAYS = 30;
+
+/**
+ * The sent, opened, converted and failed counts of the actor's tenant, of the deliveries created in
+ * the last 30 days and in the 30 days before.
+ */
+export const notificationFigures = endpoint({
+  summary: 'Read the notification counts of the last 30 days and of the 30 days before',
+  tags: ['console'],
+  output: figuresSchema,
+  permission: 'notify.read',
+  async handle({ ctx }) {
+    const now = ctx.get(CLOCK).date();
+    const tenantId = rbacActor(ctx).tenantId;
+    const start = new Date(now.getTime() - FIGURE_DAYS * DAY);
+    const notify = ctx.get(NOTIFY);
+    const [current, prior] = await Promise.all([notify.figures({ tenantId, from: start, to: now }), notify.figures({ tenantId, from: new Date(start.getTime() - FIGURE_DAYS * DAY), to: start })]);
+    return { days: FIGURE_DAYS, current, prior };
   },
 });
 

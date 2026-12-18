@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, describe, expect, it } from 'vitest';
 import Queue from '../../../../src/console/shared/queue.page.tsx';
 import { createMemoryHistory } from '../../../../src/react/index.mts';
-import type { EscalatedEffectView, QueueEffectView, QueueJobRowView, QueueJobView } from '../../../../src/services/queue-wire.mts';
+import type { EscalatedEffectView, QueueEffectView, QueueFiguresView, QueueJobRowView, QueueJobView } from '../../../../src/services/queue-wire.mts';
 import { fakeApi, meOf, preferenceRoutes, type Route, T1, WithConsole } from '../../../support/dom.tsx';
 
 afterEach(() => cleanup());
@@ -80,13 +80,16 @@ function mount(permissions: string[], path = '/queue', extra: Route[] = []) {
 const posts = (api: ReturnType<typeof fakeApi>) => api.calls.filter((c) => c.method === 'POST').map((c) => [c.path, c.body]);
 
 describe('Queue page', () => {
-  it('counts the jobs of each state over the grid', async () => {
-    const totals: Record<string, number> = { queued: 14, running: 3, waiting: 2, failed: 5, dead: 1, succeeded: 912 };
-    const counts: Route = (c) => (c.path === '/queue/jobs' && c.search.get('pageSize') === '1' ? { body: { rows: [], total: totals[c.search.get('state') ?? ''] ?? 0 } } : undefined);
-    mount([], '/queue', [counts]);
+  it('counts the jobs of now and the ended jobs of the last 24 hours against the 24 hours before', async () => {
+    const figures: QueueFiguresView = { hours: 24, queued: 14, running: 3, waiting: 2, current: { succeeded: 912, failed: 5, dead: 1 }, prior: { succeeded: 760, failed: 4, dead: 1 } };
+    mount([], '/queue', [(c) => (c.method === 'GET' && c.path === '/queue/figures' ? { body: figures } : undefined)]);
     const strip = await screen.findByRole('group', { name: 'Jobs by state' });
     await waitFor(() => expect(within(strip).getByText('912')).toBeTruthy());
     expect(within(strip).getByText('14')).toBeTruthy();
+    // Done 912 against 760; failed 5 against 4, where a rise is bad news; dead did not change.
+    expect(within(strip).getByLabelText('+20.0% against the prior period').getAttribute('data-good')).toBe('true');
+    expect(within(strip).getByLabelText('+25.0% against the prior period').getAttribute('data-good')).toBe('false');
+    expect(strip.querySelectorAll('.lw-console-compare')).toHaveLength(2);
   });
 
   it('lists the jobs and asks again with the state filter', async () => {

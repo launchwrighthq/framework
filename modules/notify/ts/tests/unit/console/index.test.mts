@@ -95,6 +95,7 @@ describe('notifyConsole', () => {
         ['console.notify.inbox.list', 'GET', '/v1/console/notifications/inbox'],
         ['console.notify.inbox.read', 'POST', '/v1/console/notifications/inbox/:id/read'],
         ['console.notify.deliveries.list', 'GET', '/v1/console/notifications/deliveries'],
+        ['console.notify.figures', 'GET', '/v1/console/notifications/figures'],
       ]),
     );
   });
@@ -148,6 +149,19 @@ describe('notifyConsole', () => {
     expect(page.rows[0]).not.toHaveProperty('address');
     const failed = (await (await t.call(READER, '/v1/console/notifications/deliveries?state=failed&pageSize=1')).json()) as { rows: DeliveryView[]; total: number };
     expect(failed).toMatchObject({ total: 1, rows: [{ state: 'failed', userId: TARGET }] });
+  });
+
+  it('counts the deliveries of the actor tenant in the last 30 days and in the 30 days before', async () => {
+    await boot();
+    const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000);
+    const row = (n: number, tenantId: string, state: 'sent' | 'failed', d: number, opened = false) => ({ ...delivery(n, tenantId, state), createdAt: daysAgo(d), openedAt: opened ? daysAgo(d) : null });
+    await t.app
+      .get(DB)
+      .insert(deliveries)
+      .values([row(1, T1, 'sent', 2, true), row(2, T1, 'sent', 10), row(3, T1, 'failed', 3), row(4, T1, 'sent', 40, true), row(5, T1, 'failed', 45), row(6, T1, 'failed', 50), row(7, T1, 'sent', 70), row(8, T2, 'sent', 1)]);
+    const res = await t.call(READER, '/v1/console/notifications/figures');
+    expect(await res.json()).toEqual({ days: 30, current: { sent: 2, opened: 1, converted: 0, failed: 1 }, prior: { sent: 1, opened: 1, converted: 0, failed: 2 } });
+    expect((await t.call(PLAIN, '/v1/console/notifications/figures')).status).toBe(403);
   });
 
   it('reads and changes the preferences of a member of the tenant, with an audit row', async () => {

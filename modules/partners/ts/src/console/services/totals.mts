@@ -7,7 +7,8 @@ import { and, asc, eq, inArray, sql, sum } from 'drizzle-orm';
 import { ledger, links, partners, payouts } from '../../schema.mts';
 import type { Window } from '../../services/facts-range.mts';
 import { EARNING_KINDS } from '../../services/ledger-read.mts';
-import { byCurrency, inWindow, type Money } from '../http/summary.mts';
+import type { Money } from '../http/summary.mts';
+import { byCurrency, inWindow } from './figures.mts';
 
 export interface PartnerFigures {
   claims: number;

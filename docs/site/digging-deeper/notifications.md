@@ -26,8 +26,8 @@ sources:
   - modules/notify/ts/src/drivers/channel/telegram.mts
   - modules/notify/ts/src/testing/index.mts
 synced:
-  commit: 19793253c
-  hash: sha256:d4c206e3c8da5868665182c8b802074e86fc0502eeaa085d02554a7b969c6722
+  commit: bd47ddd8c
+  hash: sha256:facd845124541331906e91c2230d23575585d93ddb954a97a988579d62cf0838
 ---
 
 # Notifications
@@ -360,7 +360,9 @@ new item or the next stream. Config
 Each delivery row has an open mark. `ctx.track(url)` adds it to a link as `lw_n`. The client sends
 the mark to `POST /v1/notifications/opened`. `convert(userId, event)` marks the newest sent
 delivery of a type with a `conversion` as converted, and `rates({ tenantId, from, to })` gives the
-open and conversion rates of each type.
+open and conversion rates of each type. `figures({ tenantId, from, to })` gives the sent, opened,
+converted and failed counts over every type. The console route `GET /notifications/figures` gives
+them for the last 30 days and the 30 days before, and the Notifications page shows the change.
 
 ## Failed Deliveries {#failed-deliveries}
 

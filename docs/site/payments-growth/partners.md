@@ -124,8 +124,8 @@ sources:
   - modules/partners/ts/src/services/builder-runs.mts
   - modules/partners/ts/src/http/builder.mts
 synced:
-  commit: e734cad3e
-  hash: sha256:a2c1a8d050ebd556f340ee0d00aafe7aff0782442616c38a91aafae59c4d3206
+  commit: bd47ddd8c
+  hash: sha256:675b6f8811399b32a08e23d6b663a964fcfadd32d89e6fb1f95c618d1ced91c6
 ---
 
 # Partners
@@ -1286,9 +1286,11 @@ const widgets = [...PARTNERS_WIDGETS];
 
 Load `PARTNERS_CSS` of `@launchwrighthq/partners/partner/react` after `CONSOLE_CSS`, because the
 partner tabs draw the partner pages. Partners, Partner requests and Partner bots are tabs of the Growth
-entry of the sidebar. The Partners page lists the partners with a state filter and a search, and
-has New partner. Partner requests lists the payout requests, and the sidebar shows a count badge
-of the pending ones. The page of one partner
+entry of the sidebar. The Partners page opens with a stat strip of the last 30 days: new
+partners, claims, confirmed claims and earnings, each with its change against the 30 days before.
+With `approvals.read` the strip adds the open requests of now. Then the page lists the partners
+with a state filter and a search, and has New partner. Partner requests lists the payout
+requests, and the sidebar shows a count badge of the pending ones. The page of one partner
 has the active switch, a tab for each partner page through the twin routes, Terms with the Payouts
 card, the Fact kinds card and the Spend card, and Settings with the sign-in link, Log in as and
 Remove. The Campaigns tab needs `campaigns.read` and opens one campaign with `?campaign=<id>`.
@@ -1299,6 +1301,10 @@ page lists the bots of every partner with their activation steps and the free bo
 its claims, confirmed claims, earned, owed and paid sums, and the sums of all rows. The operator
 admin tool `partners_totals` gives the same body at `/v1/console/partner-api/totals`. A removed
 partner with no figures is left out.
+
+`GET /v1/console/partners-figures` (`partners.read`) gives the stat strip: `active`, the partners
+that are active now, and `current` and `prior`, each with the new partners, the claims through
+partner links, the confirmed claims and the earnings per currency of its 30 days.
 
 ## Bot Commands {#bot-commands}
 

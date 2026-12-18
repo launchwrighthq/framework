@@ -21,14 +21,14 @@ import { pruneNotify } from './retention.mts';
 import { type RouteResult, Router } from './routing.mts';
 import { type DeliverOutcome, DeliverySender } from './sending.mts';
 import { Subscriptions } from './subscriptions.mts';
-import { DeliveryTracking, type TypeRates } from './tracking.mts';
+import { DeliveryTracking, type PeriodFigures, type TypeRates } from './tracking.mts';
 
 export { CAP_LOCK, DEDUPE_LOCK, SUBSCRIPTION_LOCK } from './locks.mts';
 export { type NotifyDeps, notifyDeps } from './notify-deps.mts';
 export { defaultDigest, type DigestEntry, type DigestRenderer } from './rendering.mts';
 export type { RouteResult } from './routing.mts';
 export type { DeliverOutcome } from './sending.mts';
-export type { TypeRates } from './tracking.mts';
+export type { PeriodFigures, TypeRates } from './tracking.mts';
 
 export interface NotifyOptions {
   /** The caller's transaction. The request commits with the caller's state change. Default: its own commit. */
@@ -198,6 +198,11 @@ export class NotifyService {
   /** Sent, opened and converted counts per type, of rows created in `[from, to)`, in one tenant or all. */
   rates(opts: { tenantId?: string; from: Date; to: Date }): Promise<TypeRates[]> {
     return this.tracking.rates(opts);
+  }
+
+  /** Sent, opened, converted and failed counts over every type, of rows created in `[from, to)`, in one tenant or all. */
+  figures(opts: { tenantId?: string; from: Date; to: Date }): Promise<PeriodFigures> {
+    return this.tracking.figures(opts);
   }
 
   /**
