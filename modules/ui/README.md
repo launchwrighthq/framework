@@ -90,7 +90,8 @@ lucide on a create action. A single `Select` hides the arrow of the browser and 
 of `Sheet` and `Toaster` and the `InfoTooltip` button draw lucide icons.
 
 `StatCard` takes `icon`: a glyph in a 40 px tile, tinted with the primary role, on the right of
-the card. The kit CSS spaces the blocks of a container: a `Tabs` panel puts 20 px between its
+the card. `EmptyState` takes `icon`: a picture above the title (part `icon`), such as a lucide
+icon, hidden from assistive technology. The kit CSS spaces the blocks of a container: a `Tabs` panel puts 20 px between its
 children, and a `Card` body puts 16 px. A product block in either needs no margin of its own. A badge
 has 6 px corners, and a disabled control shows at 0.5 opacity.
 

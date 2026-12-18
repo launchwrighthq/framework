@@ -23,8 +23,8 @@ sources:
   - modules/mail/ts/src/console/index.mts
   - modules/mail/ts/src/console/services/mail.page.tsx
 synced:
-  commit: 39ecb531d
-  hash: sha256:4023d041279f18f6c024e0757c6830b08b9d90f1559c876189e42464725d2c16
+  commit: 989a78477
+  hash: sha256:415e875ed6de159a5b1514f3ae62d571c994a778df80d82e25cfaf72ed6c1bb5
 ---
 
 # Mail
@@ -65,8 +65,9 @@ lw add mail
 
 `lw add` adds the modules that `mail` requires, `kernel` and `db`. It writes the entry
 `modules.mail` in `launchwright.config.ts` and merges the env keys of the module into `env.toml`:
-`MAILGUN_API_KEY`, `MAILGUN_DOMAIN`, `RESEND_API_KEY` and `RAPIDMAIL_API_KEY`. Remove the keys of a
-provider that you do not use. Run `lw db schema`,
+`MAILGUN_API_KEY`, `MAILGUN_DOMAIN`, `RESEND_API_KEY` and `RAPIDMAIL_API_KEY`. `MAILGUN_API_KEY`
+and `RESEND_API_KEY` go to the `api` app and to the `status` app, whose status drivers read them.
+Remove the keys of a provider that you do not use. Run `lw db schema`,
 `lw db diff mail` and `lw db migrate` to create the tables `mail_templates`, `mail_suppressions`
 and `mail_outbox`.
 
@@ -364,9 +365,11 @@ on a mail without a tenant: a row without a tenant whose `user_id` names another
 because a user of another tenant can hold the same address.
 
 The console page Mail outbox (`/mail`) is a tab of the Notifications entry of the sidebar. It lists
-the rows of the tenant of the operator, newest first, with state chips, a state pill per row, and
-the created and sent times. An empty outbox shows an empty state with a Refresh button. An operator with `mail.send` gets "Send again" in the row menu of a failed
-row, which calls `resend`. The page needs `mail.read`. Pass `mailConsole` from `@launchwrighthq/mail/console` to
+the rows of the tenant of the operator, newest first, in a data grid with a search box and state
+chips. Each row shows the kind, the recipient, a state pill, the attempts, the last error, and the
+created and sent times. An empty outbox shows an empty state with a mail icon and a Refresh
+button. An operator with `mail.send` gets "Send again" in the row menu of a failed row, which
+calls `resend`. The page needs `mail.read`. Pass `mailConsole` from `@launchwrighthq/mail/console` to
 `consoleRoutes`, and add `MAIL_PAGES` from `@launchwrighthq/mail/console/react` to the pages of
 `ConsoleApp`. See [Console Pages](../basics/console-pages.md#mounting-the-routes).
 

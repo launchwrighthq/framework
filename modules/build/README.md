@@ -114,9 +114,9 @@ set, for the docs tooling.
    `signIn` first when the entry sets it.
 3. It visits each route of the adapter, then each route of `routes`, and waits until the network
    is idle. When the page shows a next-page control, it clicks it once.
-4. It sends each action of `actions.json` once, from the page, with its cookies and the CSRF
-   header. The answers that come after the visits are not kept, so a write never changes a
-   recorded read. See the action file below.
+4. It sends each read of `actions.json` once, then each action once, from the page, with its
+   cookies and the CSRF header. The page answers that come after the visits are not kept, so a
+   write never changes a recorded read. See the action file below.
 5. It keeps each answer whose path matches `apiPattern`. An answer of 400 or above fails the
    command with `build.example.api`, which names the call and the route.
 6. It writes one JSON file per method, path and sorted query into the fixture folder, in the
@@ -131,14 +131,18 @@ set, for the docs tooling.
    `phone`.
 
 The action file is `actions.json` beside the fixture folder, by default
-`examples/<name>/actions.json`. It lists the primary actions of the pages of the example. With no
-file, the recorder sends no action:
+`examples/<name>/actions.json`. It lists the primary actions of the pages of the example, and the
+reads that no route visit makes, such as the row that a sheet opens on a click. With no file, the
+recorder sends no read and no action:
 
 ```json
 {
   "actions": [
     { "page": "/domains", "label": "Add domain", "method": "POST", "path": "/v1/console/domains", "body": { "hostname": "blog.example.com" } },
     { "page": "/domains", "label": "Verify", "method": "POST", "path": "/v1/console/domains/:id/verify", "row": { "list": "/v1/console/domains", "where": { "state": "pending" } } }
+  ],
+  "reads": [
+    { "page": "/queue", "label": "Open a job", "path": "/v1/console/queue/jobs/:id", "row": { "list": "/v1/console/queue/jobs", "where": { "state": "failed" } } }
   ]
 }
 ```
@@ -153,9 +157,11 @@ file, the recorder sends no action:
 | `row` | `{ list, where, key }`: the value of `:id` is field `key` (default `id`) of the first recorded row of GET `list` whose fields equal `where`. |
 | `body` | The JSON body. |
 
-The fixture of an action keeps `:id` in its path, so a demo build answers the action on any row of
-the list. A path with `:id` and no `id` or `row`, or a file that does not parse, fails with
-`build.example.actions`. A `row` that matches no recorded row, or a `path` outside `apiPattern`,
+A read has the fields `page`, `label`, `path`, `id` and `row` of an action, and no `method` or
+`body`: it is a GET. `reads` is optional. The fixture of an action keeps `:id` in its path, so a
+demo build answers the action on any row of the list. The fixture of a read keeps the path that the
+recorder sent, with the row filled in. A path with `:id` and no `id` or `row`, in an action or a
+read, or a file that does not parse, fails with `build.example.actions`. A `row` that matches no recorded row, or a `path` outside `apiPattern`,
 fails with `build.example.action`.
 
 The server and the browser always stop. `--check` records, writes nothing, and exits 1 when a
@@ -283,7 +289,7 @@ not weighed.
 | `build.examples.<name>.platforms` | none | The client platforms that the example page offers: `web`, `telegram`, `pwa`. |
 | `build.examples.<name>.base` | `/` | The URL base path of the build. It starts and ends with `/`. |
 | `build.examples.<name>.signIn` | none | A path that the recorder opens first to get a session. |
-| `build.examples.<name>.routes` | `[]` | The routes that the recorder visits after the routes of the adapter. |
+| `build.examples.<name>.routes` | `[]` | The routes that the recorder visits after the routes of the adapter, such as the page of one seeded row that no sidebar link opens. Name the row by a fixed key of the seed, such as a slug. |
 | `build.examples.<name>.apiPattern` | `^/(v1\|account\|auth)/` | The regex source of the API paths that the recorder keeps. |
 | `build.examples.<name>.fixtures` | `examples/<name>/fixtures` | The fixture folder, relative to the project root. |
 

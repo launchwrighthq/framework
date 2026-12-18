@@ -30,8 +30,8 @@ sources:
   - modules/ui/ts/src/solid/services/qr.tsx
   - modules/ui/ts/src/stories/index.mts
 synced:
-  commit: e734cad3e
-  hash: sha256:91e4e9eb90be13ecb60b5f0b13a459388790940d0a0287ffbe4ca9ad2e5a52ef
+  commit: 989a78477
+  hash: sha256:bd77c860511d37a68e03ef9fd07cf03c40f3ea0d3475457c311187a816b107fb
 ---
 
 # UI Kit
@@ -350,7 +350,7 @@ replaces the English sentences of `TOAST_WORDS`, for example with a translation:
 
 | Component | Use |
 |---|---|
-| `Card`, `SectionHead`, `PageHeader`, `EmptyState`, `StatCard` | The structure of a page. `StatCard` takes `icon`, a glyph in a tinted tile on its right beside the label and the value, and `loading`, which shows a skeleton and sets `aria-busy`. The label and the hint stay on one line each and end in an ellipsis. |
+| `Card`, `SectionHead`, `PageHeader`, `EmptyState`, `StatCard` | The structure of a page. `StatCard` takes `icon`, a glyph in a tinted tile on its right beside the label and the value, and `loading`, which shows a skeleton and sets `aria-busy`. The label and the hint stay on one line each and end in an ellipsis. `EmptyState` takes `title`, `description`, `actions` and `icon`, a picture above the title such as a lucide icon, which the kit hides from assistive technology. |
 | `Timeline`, `Alert`, `StatusBadge`, `Badge` | State and history. |
 | `Avatar` | A person: an image, or the initials. |
 | `ListSkeleton`, `ChartSkeleton`, `TableSkeleton`, `MapSkeleton`, `BlockSkeleton` | The loading placeholder of one content shape. See [Loading Placeholders](#loading-placeholders). |

@@ -23,8 +23,8 @@ sources:
   - modules/build/ts/tests/support/build.mts
   - modules/build/ts/tests/integration/services/presets.test.mts
 synced:
-  commit: 6a19ea6e1
-  hash: sha256:ab07a865efe12eb09d344325b4a7cffd7d4912c7b3564269d2342adae591065f
+  commit: 989a78477
+  hash: sha256:84395a9e69b638bd43f1e15756f4256cf46e556183cda13c3088672e330d7a2c
 ---
 
 # Builds
@@ -101,7 +101,9 @@ A second copy of a framework package brings its own container tokens and request
 serving node app does not know. The bundle imports those files by a path relative to its folder,
 so the project tree of the build must stay as it is. The JSX kits
 (`@launchwrighthq/client/solid`, `/react` and the `ui` kits) go into the bundle, because Node
-cannot load JSX source.
+cannot load JSX source. A Solid preset also compiles `lucide-solid` for the server, in `lw dev` and
+in the server build (`ssr.noExternal`). The package ships JSX source, and its plain DOM build
+throws "Client-only API called on the server side" in Node.
 
 ### The Mini App and the Console {#the-mini-app-and-the-console}
 
@@ -404,9 +406,10 @@ lw example build admin --out dist/examples/admin  # the static app on those fixt
 ```
 
 Each entry of `build.examples` names an app, its kind (`console` or `client`), its kit, the
-server that the recorder starts, and the base path of the build. `lw example record admin
---check` compares the recorded calls and answer shapes with the committed fixtures and writes
-nothing. [Example Apps](examples.md) explains each field, the recorder server and the publish on
+server that the recorder starts, and the base path of the build. `lw example record` also sends
+the reads and the primary actions of `examples/<name>/actions.json` and keeps their answers.
+`lw example record admin --check` compares the recorded calls and answer shapes with the committed
+fixtures and writes nothing. [Example Apps](examples.md) explains each field, the recorder server and the publish on
 GitHub Pages.
 
 ## The Build Config Section {#the-build-config-section}

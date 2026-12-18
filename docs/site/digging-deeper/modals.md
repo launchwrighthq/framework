@@ -17,8 +17,8 @@ sources:
   - modules/modals/ts/src/http/events.mts
   - modules/modals/ts/src/testing/index.mts
 synced:
-  commit: 9f0160f6a
-  hash: sha256:05bb9452c2f11b2cde8a9ec51cd6d54d25466078191c8fabed8870287b85cbfb
+  commit: 989a78477
+  hash: sha256:ca1891160ccd82c5c941390a553d2c638e1dc58061680b35ec058685eb4b1f70
 ---
 
 # Modals
@@ -349,7 +349,8 @@ Mount the endpoints with `consoleRoutes(app, { extensions: [modalsConsole] })`. 
 <ConsoleApp pages={[...genericPages(), ...modalsPages]} userTabs={[...modalsUserTabs]} />
 ```
 
-`modalsPages` holds the page `/modals` ("All modals", with a range select) and `/users/:id/modals`.
+`modalsPages` holds the page `/modals` ("All modals", a tab of the Content entry of the sidebar,
+with a range select) and `/users/:id/modals`.
 `modalsUserTabs` adds the tab `modals` to the user page.
 
 ## Testing {#testing}

@@ -41,8 +41,8 @@ sources:
   - modules/lab/py/src/launchwright/lab/services/cost.py
   - modules/kernel/ts/src/services/intervals.mts
 synced:
-  commit: 31b981aa5
-  hash: sha256:d0ef6c3263d9bc3508de42b114843ac730d9d799c8907347c3678d71e2a01f18
+  commit: 989a78477
+  hash: sha256:93e490d5f1452db7ab13ebd9de78658b5fd82a7f08feca373caaa63e5bed1090
 ---
 
 # Lab
@@ -836,12 +836,14 @@ query of the page picks what it shows:
 
 Each form also takes `theme=light` or `theme=dark`, for example
 `/docs/kit/react/~kit/index.html?story=button&preset=danger&theme=dark`. The page posts its
-content height to the parent window as `{ source: 'lw-kit', type: 'height', px }` after each
-resize, so a parent page sizes its iframe to the example.
+content height to the parent window as `{ source: 'lw-kit', type: 'height', px }` when it opens
+and after each resize, in the single form and in the gallery form, so a parent page sizes its
+iframe to the example.
 
 A docs generator reads the stories of a kit in Node with `loadStoryCatalogue`. It loads the
 framework stories and the project stories of the kit through the Vite SSR loader, with the plugins
-of the app that renders the kit:
+of the app that renders the kit. The loader compiles `lucide-solid` too, because the package ships
+JSX source and its plain DOM build throws in Node:
 
 ```ts
 import { loadStoryCatalogue } from '@launchwrighthq/lab';

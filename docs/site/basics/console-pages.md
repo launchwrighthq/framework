@@ -54,8 +54,8 @@ sources:
   - playground/apps/console/src/main.tsx
   - playground/apps/console/src/pages/notes.page.tsx
 synced:
-  commit: e734cad3e
-  hash: sha256:72cee20cdba399c698c6163a1880ed6993bc30c71b53384f9b689bd0c662743b
+  commit: 989a78477
+  hash: sha256:fb75201c4f7f06c70e60c3b83409dce895979f66e523f4e2363d1579ca8dfbd9
 ---
 
 # Console Pages
@@ -78,6 +78,7 @@ synced:
   - [Filter Chips](#filter-chips)
   - [Rows Without an Endpoint](#rows-without-an-endpoint)
   - [Loading](#grid-loading)
+  - [The Empty Grid](#the-empty-grid)
 - [Page Anatomy](#page-anatomy)
   - [The Stat Strip](#the-stat-strip)
 - [Forms](#forms)
@@ -444,6 +445,39 @@ chart height, with no visible text, and its screen-reader name stays `<label>: l
 `BarList` takes `loading` and draws a `ListSkeleton` of `loadingRows` rows (default `top`). The
 [UI kit](../clients-ui/ui-kit.md#loading-placeholders) lists every placeholder, and a repo guard
 fails a framework page that draws a loader of its own.
+
+### The Empty Grid {#the-empty-grid}
+
+A grid with no rows shows the kit `EmptyState` in place of the rows. `emptyText` is its sentence,
+default "No rows.". `emptyIcon` takes a console icon name and draws the icon above the sentence.
+`emptyDescription` is a second line under the sentence: what a row is and how one starts.
+`emptyAction` is the next step, such as the create button of the page. A grid with a filter set
+shows "Clear filters" in place of the description and the action:
+
+```tsx
+<EndpointGrid<Row>
+  id="episodes"
+  label="Episodes"
+  module="app"
+  path="/episodes"
+  rowKey={(row) => row.id}
+  columns={[{ key: 'title', label: 'Title', sortable: true }]}
+  emptyText="No episode yet"
+  emptyIcon="square-play"
+  emptyDescription="An episode is one video of a series."
+  emptyAction={
+    canWrite ? (
+      <ActionButton icon="plus" variant="secondary" onClick={openCreate}>
+        Add your first episode
+      </ActionButton>
+    ) : undefined
+  }
+/>
+```
+
+With a filter set, the empty grid says "No rows match the filters." and shows a "Clear filters"
+button in place of `emptyAction`. The grid keeps its toolbar, so the operator can change the
+search or the filters. Do not draw a second empty state in the page.
 
 ## Page Anatomy {#page-anatomy}
 

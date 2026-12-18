@@ -102,7 +102,7 @@ Vite presets per app type, generated SSR entries, lw build, the dev SSR server, 
 | `build.examples.<name>.kind` |  |  | The title, the adapter kind (`console` or `client`), the app folder relative to the project root, the kit (`react` or `solid`) and the frame (`desktop` or `phone`). |
 | `build.examples.<name>.kit` |  |  | The title, the adapter kind (`console` or `client`), the app folder relative to the project root, the kit (`react` or `solid`) and the frame (`desktop` or `phone`). |
 | `build.examples.<name>.platforms` |  |  | The client platforms that the example page offers: `web`, `telegram`, `pwa`. |
-| `build.examples.<name>.routes` |  |  | The routes that the recorder visits after the routes of the adapter. |
+| `build.examples.<name>.routes` |  |  | The routes that the recorder visits after the routes of the adapter, such as the page of one seeded row that no sidebar link opens. Name the row by a fixed key of the seed, such as a slug. |
 | `build.examples.<name>.server` |  |  | `{ command, readyPath }`: the server that `lw example record` starts with env `PORT`. |
 | `build.examples.<name>.signIn` |  |  | A path that the recorder opens first to get a session. |
 | `build.examples.<name>.title` |  |  | The title, the adapter kind (`console` or `client`), the app folder relative to the project root, the kit (`react` or `solid`) and the frame (`desktop` or `phone`). |

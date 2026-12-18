@@ -486,11 +486,12 @@ fixtures, or a module whose `default` is one of the two. A bad fixture throws `h
 |---|---|
 | GET or HEAD with a fixture of the same method, path and sorted query, or of a query that differs in its date values only. | The fixture, with its status and headers. |
 | GET of a list path with another query. A list answer is an array of objects or an object with a `rows` array. | The rows of every recorded page of the path, filtered, sorted and paged in memory, in the shape of the first page. `q` searches the string and number fields, `sort` sorts (`-key` descends), `page`, `pageSize` and `cursor` page, and another key is an equality filter on the rows that have it. `total` and `nextCursor` come back only when the recorded answer has them. |
+| GET of `<list>/<id>` or `<list>/<id>/<tail>` with no fixture, for a row of the list. | The recorded answer of the same path under another row of the list, with the same query. For `<list>/<id>`, each field of the row that the recorded row has takes the value of the row. With no such answer, a GET of `<list>/<id>` with no query answers the row of the list. |
 | POST on a list path, with a recorded write. | The status of the recorded write, and its answer with the posted fields that its row has. A new row joins the list: the fields of the recorded row and of the body, a new `id`, and `createdAt` and `updatedAt` when the rows have them. It goes first in a list that is newest first by `createdAt`, else last. |
 | PATCH, PUT or POST on `<list>/<id>` or `<list>/<id>/<action>`, with a recorded write. | The recorded answer with its row replaced by the changed row. The row takes the fields that the recorded write changed, then the posted fields that it has. A later GET of the list or of `<list>/<id>` shows it. |
 | DELETE on `<list>/<id>`, with a recorded write. | The recorded status and body. A later GET of `<list>/<id>` answers 404. |
-| A recorded write on a path that no list holds, or a PUT, PATCH or DELETE on a list path. | The recorded answer with the posted fields that it has. No list changes. |
-| A row id that the list does not hold. | 404 `http.demo.not_found`. |
+| A recorded write on a path that is no row of a list, such as `/settings/<key>` or `/admins/assign`, or a PUT, PATCH or DELETE on a list path. | The recorded answer with the posted fields that it has. No list changes. |
+| A GET of `<list>/<id>` with no query, or a write on `<list>/<id>`, after a DELETE removed the row. | 404 `http.demo.not_found`. |
 | A GET with no fixture and no list. | 404 `http.demo.no_fixture`, and a miss. |
 | A write with no recorded write. | 501 `http.demo.no_recording`, whose message says that the example cannot save the change, and a miss. |
 

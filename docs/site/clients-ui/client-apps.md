@@ -37,8 +37,8 @@ sources:
   - playground/apps/client/src/root.tsx
   - playground/launchwright.config.ts
 synced:
-  commit: e734cad3e
-  hash: sha256:89b21a6a8093d3b0a66bbfa18d3e1cb40b5f988adf1f70a016854b4ef277ce78
+  commit: 989a78477
+  hash: sha256:a3e655b394ee20958e19036b320e918604e0d8bc93399ff2a7ea453049468136
 ---
 
 # Client Apps
@@ -678,11 +678,15 @@ A project writes none of this code. `demo.pages` holds the UI elements pages.
 
 `startDemo` does these steps:
 
-- It sets the platform from `?platform=web|telegram|pwa`, default `web`. On `telegram`, the app
-  runs on a fake `TelegramWebApp` in the colours of `?theme=light|dark`. A header bar draws the
-  back button while the app holds a `platform().onBack` handler.
+- It sets the platform from `?platform=web|telegram|pwa`, default `web`, and draws the chrome of
+  the host at the top. On `telegram`, the app runs on a fake `TelegramWebApp` in the colours of
+  `?theme=light|dark`, under a header bar of 56 pixels. The bar shows the back button while the
+  app holds a `platform().onBack` handler. On `pwa`, a status area of 36 pixels shows a clock and
+  the signal, Wi-Fi and battery glyphs. The chrome sets `--lw-host-top` to its height, so a
+  sticky app bar sets `top: var(--lw-host-top, 0px)`.
 - It sends each same-origin call on an `apiPattern` path to `demoFetch` of
-  `@launchwrighthq/http/demo`. A write changes the answers in memory until a reload.
+  `@launchwrighthq/http/demo`. A write gets its recorded answer and changes the answers in memory
+  until a reload. A write with no recording answers 501.
 - It shows the banner "Example with sample data. Changes stay until you reload."
 - It writes the page payload of the URL with `ssr: false`, so `startClient` runs each `load` in the
   browser. A path of no route moves to `base`.
