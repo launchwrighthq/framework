@@ -513,9 +513,10 @@ gives the verdict, and `currentStep(record)` the step of a running record.
 
 In the `git` store, each write is a new commit on the run ref, then a push. Only one run writes a
 run ref, so the push never conflicts. A run that finds a newer log ref fetches it and appends
-again. The removal of old runs deletes their run refs in one push. `runs` lists the run refs with
-one `git ls-remote` and fetches the newest. A finished run whose ref is gone reads from
-`runs.jsonl`, with no step log.
+again. The removal of old runs deletes their run refs in one push. `runs` lists the run refs and
+the log ref of the environment with one `git ls-remote`, and fetches the newest run refs and the
+log ref with one `git fetch`. A finished run whose ref is gone reads from `runs.jsonl`, with no
+step log.
 
 The `s3` store needs a storage driver with the capability `conditionalPut`, and refuses another
 one with `deploy.run.store`. The key of the bucket needs put, get, list and delete on the prefix.
