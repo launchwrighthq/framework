@@ -1,6 +1,9 @@
 /** @jsxImportSource solid-js */
 // Where am I and where can I go: Breadcrumb, Pager and Stepper of the Solid kit.
-import { For, type JSX } from 'solid-js';
+import Check from 'lucide-solid/icons/check';
+import ChevronLeft from 'lucide-solid/icons/chevron-left';
+import ChevronRight from 'lucide-solid/icons/chevron-right';
+import { For, Show, type JSX } from 'solid-js';
 import { pageWindow } from '../../services/kit-rules.mts';
 import { cx, useKitClass } from './context.tsx';
 
@@ -31,6 +34,9 @@ export function Breadcrumb(props: BreadcrumbProps): JSX.Element {
             const last = () => i() === props.items.length - 1;
             return (
               <li class={k('item')}>
+                <Show when={i() > 0}>
+                  <ChevronRight class={k('separator')} aria-hidden="true" />
+                </Show>
                 {last() || item.href === undefined ? (
                   <span class={k('current')} aria-current={last() ? 'page' : undefined}>
                     {item.label}
@@ -67,6 +73,7 @@ export function Pager(props: PagerProps): JSX.Element {
   return (
     <nav aria-label={props.label} class={cx(k('root'), props.class)}>
       <button type="button" class={k('item')} disabled={props.page <= 1} onClick={() => props.onChange(props.page - 1)}>
+        <ChevronLeft aria-hidden="true" />
         {props.previousLabel ?? 'Previous'}
       </button>
       <For each={pageWindow(props.page, props.pages)}>
@@ -90,6 +97,7 @@ export function Pager(props: PagerProps): JSX.Element {
       </For>
       <button type="button" class={k('item')} disabled={props.page >= props.pages} onClick={() => props.onChange(props.page + 1)}>
         {props.nextLabel ?? 'Next'}
+        <ChevronRight aria-hidden="true" />
       </button>
     </nav>
   );
@@ -112,7 +120,9 @@ export function Stepper(props: StepperProps): JSX.Element {
         {(step, i) => (
           <li class={k('step', i() < props.current && 'done', i() === props.current && 'current')} aria-current={i() === props.current ? 'step' : undefined}>
             <span class={k('index')} aria-hidden="true">
-              {i() + 1}
+              <Show when={i() < props.current} fallback={i() + 1}>
+                <Check />
+              </Show>
             </span>
             <span class={k('label')}>{step}</span>
           </li>

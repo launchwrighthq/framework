@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
-import type { ReactNode } from 'react';
+import Plus from 'lucide-react/icons/plus';
+import type { ComponentProps, ReactNode } from 'react';
 import { action, boolean, defineStory, json, number, select, type Story, text } from '../../../stories/index.mts';
 import { Button, Checkbox, Input, Select, type SelectOption, Textarea, Toggle } from '../controls.tsx';
 import { type Controlled, useControlled } from './panel.mts';
@@ -10,6 +11,10 @@ const PLANS: SelectOption[] = [
   { value: 'team', label: 'Team' },
   { value: 'enterprise', label: 'Enterprise', disabled: true },
 ];
+
+function ButtonStory({ icon, ...props }: Omit<ComponentProps<typeof Button>, 'icon'> & { icon: 'none' | 'plus' }): ReactNode {
+  return <Button {...props} icon={icon === 'plus' ? <Plus aria-hidden="true" /> : undefined} />;
+}
 
 interface CheckStoryProps {
   label: string;
@@ -40,13 +45,15 @@ const FIELD_CONTROLS = {
 };
 
 export const controlStories: Story[] = [
-  defineStory({
+  defineStory<unknown>({
     id: 'button',
     group: 'Controls',
     component: Button,
+    render: ButtonStory,
     about: 'A button that starts one action. The variant gives the weight of the action, and loading blocks a second click.',
     controls: {
       children: text('Save changes', { about: 'The button text.' }),
+      icon: select(['none', 'plus'], 'none', { type: 'ReactNode', about: 'A leading lucide icon, such as the plus icon of a create action.' }),
       variant: select(['primary', 'secondary', 'ghost', 'danger'], 'primary', { type: 'ButtonVariant', about: 'The weight of the action. Danger is for a destructive action.' }),
       size: select(['sm', 'md', 'lg'], 'md', { type: 'ButtonSize', about: 'The height and the text size.' }),
       loading: boolean(false, { about: 'Marks the button busy (aria-busy) and blocks clicks.' }),
@@ -58,6 +65,7 @@ export const controlStories: Story[] = [
       loading: { loading: true, children: 'Saving' },
       disabled: { disabled: true },
       small: { size: 'sm', variant: 'secondary', children: 'Export' },
+      'with icon': { icon: 'plus', children: 'New item' },
     },
   }),
   defineStory<unknown>({

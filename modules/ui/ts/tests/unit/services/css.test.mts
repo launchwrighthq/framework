@@ -158,10 +158,17 @@ describe('KIT_CSS', () => {
     expect([stepper.get('flex-wrap'), stepper.get('gap')]).toEqual(['wrap', '8px 16px']);
   });
 
-  it('draws the select chevron from the text colour and hides the native one', () => {
-    const select = rule(KIT_CSS, '.lw-select__field:not([multiple]):not([size])');
+  it('hides the native select arrow and lays the chevron icon over the field', () => {
+    const select = rule(KIT_CSS, '.lw-select__control > .lw-select__field');
     expect(select.get('appearance')).toBe('none');
-    expect(select.get('background-image')).toContain('currentColor');
+    const chevron = rule(KIT_CSS, '.lw-select__chevron');
+    expect([chevron.get('position'), chevron.get('pointer-events')]).toEqual(['absolute', 'none']);
+  });
+
+  it('gives the fields the outline border and the cards the card shadow', () => {
+    expect(rule(KIT_CSS, '.lw-input__field, .lw-select__field').get('border')).toBe('1px solid var(--lw-color-outline)');
+    expect(rule(KIT_CSS, '.lw-card').get('box-shadow')).toBe('var(--lw-shadow-card)');
+    expect(rule(KIT_CSS, '.lw-card').get('border-radius')).toBe('var(--lw-radius-md)');
   });
 
   it('colours each status part with the status role of its tone, never tertiary or secondary', () => {

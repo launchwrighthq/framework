@@ -3,7 +3,7 @@
 export { buildTokens, COLOR_ROLES, NEUTRALS, VARIANTS } from './services/scheme.mts';
 export { STATUS_BASES, STATUS_TONES } from './services/status.mts';
 export type { StatusRoleTone } from './services/status.mts';
-export type { ColorRole, ColorRoles, Neutral, ThemeTokens, TokenSource, Variant } from './services/scheme.mts';
+export type { ColorRole, ColorRoles, Neutral, RoleOverrides, ThemeTokens, TokenSource, Variant } from './services/scheme.mts';
 export { assertContrast, checkContrast, CONTRAST_PAIRS, contrastRatio, MIN_RATIO } from './services/contrast.mts';
 export type { ContrastFinding, ContrastKind, ContrastPair } from './services/contrast.mts';
 export { DEFAULT_SCALE, mergeScale, renderCss, tailwindTheme } from './services/css.mts';

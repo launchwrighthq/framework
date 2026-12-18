@@ -21,8 +21,14 @@ describe('@launchwrighthq/theme-default', () => {
   });
 
   it('takes the radii and the font of the admin kit', () => {
-    expect(defaultTheme.scale.radius).toEqual({ sm: '8px', md: '12px', lg: '16px', full: '9999px' });
+    expect(defaultTheme.scale.radius).toEqual({ sm: '12px', md: '20px', lg: '20px', full: '9999px' });
     expect(defaultTheme.scale.font.sans).toMatch(/^"Inter Variable"/);
+  });
+
+  it('has the red accent, the ink and the field border of the admin kit', () => {
+    const { light, dark } = defaultTheme.tokens;
+    expect([light.primary, light['on-primary'], light['on-surface'], light.outline]).toEqual(['#cf1717', '#ffffff', '#0a0a0a', '#878787']);
+    expect(dark.primary).toBe('#ff4d4d');
   });
 
   it('its provider makes it the active theme when config ui.theme is default', async () => {

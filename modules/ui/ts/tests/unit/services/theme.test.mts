@@ -1,6 +1,6 @@
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { describe, expect, it } from 'vitest';
-import { defineTheme, initialsOf, isTheme, KIT_CSS, kitClass, renderCss, tailwindTheme, themeCss, type Variant } from '../../../src/index.mts';
+import { defineTheme, initialsOf, isTheme, KIT_CSS, kitClass, renderCss, type RoleOverrides, tailwindTheme, themeCss, type Variant } from '../../../src/index.mts';
 
 describe('defineTheme', () => {
   const theme = defineTheme({ name: 'acme', seed: '#c2185b', variant: 'Vibrant' });
@@ -53,6 +53,29 @@ describe('defineTheme', () => {
 
   it('refuses a font import that spans two lines', () => {
     expect(() => defineTheme({ name: 'bad', seed: '#3b5bdb', variant: 'Fidelity', fontImports: ['a\nb'] })).toThrow(LaunchwrightError);
+  });
+
+  it('sets the roles of `roles` to their exact values and keeps the others from the seed', () => {
+    const plain = defineTheme({ name: 'red', seed: '#cf1717', variant: 'Fidelity' });
+    const pinned = defineTheme({ name: 'red', seed: '#cf1717', variant: 'Fidelity', roles: { light: { primary: '#CF1717' }, dark: { 'on-surface': '#f5f5f5' } } });
+    expect([pinned.tokens.light.primary, pinned.tokens.dark['on-surface']]).toEqual(['#cf1717', '#f5f5f5']);
+    expect(pinned.tokens.light.surface).toBe(plain.tokens.light.surface);
+    expect(pinned.mail.accent).toBe('#cf1717');
+    expect(renderCss(pinned.tokens)).toContain('  --lw-color-primary: #cf1717;\n');
+  });
+
+  it('refuses an unknown role, a bad value and a pinned role that fails the contrast check', () => {
+    const code = (roles: RoleOverrides): string | undefined => {
+      try {
+        defineTheme({ name: 'pinned', seed: '#cf1717', variant: 'Fidelity', roles });
+      } catch (e) {
+        return (e as LaunchwrightError).code;
+      }
+      return undefined;
+    };
+    expect(code({ light: { brand: '#cf1717' } as never })).toBe('ui.tokens.invalid');
+    expect(code({ light: { primary: 'red' } })).toBe('ui.tokens.invalid');
+    expect(code({ dark: { primary: '#ff4d4d', 'on-primary': '#ffffff' } })).toBe('ui.tokens.contrast');
   });
 
   it('refuses a bad name with ui.theme.invalid', () => {

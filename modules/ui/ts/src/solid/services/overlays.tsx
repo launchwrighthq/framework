@@ -1,4 +1,6 @@
 /** @jsxImportSource solid-js */
+import Info from 'lucide-solid/icons/info';
+import X from 'lucide-solid/icons/x';
 import { createEffect, createSignal, createUniqueId, For, on, onCleanup, onMount, Show, type Accessor, type JSX } from 'solid-js';
 import { focusInOtherModal, tabbables } from '../../services/focus.mts';
 import { applyKey } from '../../services/machines/machine.mts';
@@ -168,7 +170,7 @@ export function Sheet(props: SheetProps): JSX.Element {
               {props.title}
             </h2>
             <button type="button" class={k('close')} aria-label={props.closeLabel ?? 'Close'} onClick={() => props.onClose()}>
-              ×
+              <X aria-hidden="true" />
             </button>
           </div>
           <Show when={props.description}>
@@ -353,7 +355,7 @@ export function Toaster(props: ToasterProps): JSX.Element {
           <div class={k('root', toast.tone, toast.persistent && 'persistent')} role={toast.tone === 'error' || toast.tone === 'warning' ? 'alert' : 'status'} data-key={toast.key ?? undefined}>
             <span class={k('message')}>{toast.message}</span>
             <button type="button" class={k('close')} aria-label={props.dismissLabel ?? 'Dismiss'} onClick={() => props.store.dismiss(toast.id)}>
-              ×
+              <X aria-hidden="true" />
             </button>
           </div>
         )}
@@ -421,7 +423,7 @@ export function InfoTooltip(props: InfoTooltipProps): JSX.Element {
     <Tooltip content={props.text}>
       {(trigger) => (
         <button type="button" {...trigger} class={cx(k('root'), props.class)} aria-label={props.label ?? 'More information'}>
-          i
+          <Info aria-hidden="true" />
         </button>
       )}
     </Tooltip>

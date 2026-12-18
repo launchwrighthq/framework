@@ -63,6 +63,15 @@ describe.each(kits)('%s kit on the server', (_kit, render) => {
     expect(button.textContent).toBe('Save');
   });
 
+  it('Button: a leading icon before the text, hidden from assistive technology', () => {
+    const button = one(render('buttonIcon'), 'button');
+    const icon = one(button.ownerDocument, 'button > svg');
+    expect(button.firstElementChild).toBe(icon);
+    expect(classes(icon)).toContain('lucide-plus');
+    expect(icon.getAttribute('aria-hidden')).toBe('true');
+    expect(button.textContent).toBe('New item');
+  });
+
   it('Input: a label for the field, hint and error linked by aria-describedby, aria-invalid', () => {
     const doc = render('input');
     const field = one(doc, 'input');
@@ -77,7 +86,8 @@ describe.each(kits)('%s kit on the server', (_kit, render) => {
 
   it('Select: a labelled native select with a disabled placeholder and the options', () => {
     const doc = render('select');
-    const select = one(doc, 'select');
+    const select = one(doc, '.lw-select__control > select');
+    expect(classes(one(doc, '.lw-select__control > svg'))).toEqual(expect.arrayContaining(['lw-select__chevron', 'lucide-chevron-down']));
     expect(one(doc, 'label').getAttribute('for')).toBe(select.id);
     const options = Array.from(select.querySelectorAll('option'));
     expect(options.map((o) => o.textContent)).toEqual(['Pick one', 'Free', 'Pro', 'Team']);
@@ -192,6 +202,7 @@ describe.each(kits)('%s kit parts on the server', (_kit, render) => {
     expect(byId(doc, sheet.getAttribute('aria-labelledby')).textContent).toBe('Filters');
     expect(byId(doc, sheet.getAttribute('aria-describedby')).textContent).toBe('Narrow the list');
     expect(one(doc, '.lw-sheet__close').getAttribute('aria-label')).toBe('Close filters');
+    expect(classes(one(doc, '.lw-sheet__close > svg'))).toContain('lucide-x');
   });
 
   it('Popover: a collapsed trigger that controls a hidden panel', () => {
@@ -241,6 +252,8 @@ describe.each(kits)('%s kit parts on the server', (_kit, render) => {
     expect(one(doc, 'nav').getAttribute('aria-label')).toBe('Breadcrumb');
     expect(one(doc, '[aria-current="page"]').textContent).toBe('Users');
     expect(one(doc, 'nav a').getAttribute('href')).toBe('/');
+    const separators = doc.querySelectorAll('.lw-breadcrumb__item > svg.lw-breadcrumb__separator');
+    expect([separators.length, separators[0]?.getAttribute('aria-hidden')]).toEqual([1, 'true']);
   });
 
   it('EmptyState, StatusBadge and Alert carry their roles and tones', () => {
@@ -249,6 +262,7 @@ describe.each(kits)('%s kit parts on the server', (_kit, render) => {
     const alert = one(render('alert'), '.lw-alert');
     expect(alert.getAttribute('role')).toBe('alert');
     expect(classes(alert)).toContain('lw-alert--warning');
+    expect(classes(one(alert.ownerDocument, '.lw-alert > svg:first-child'))).toEqual(expect.arrayContaining(['lw-alert__icon', 'lucide-triangle-exclamation-point']));
   });
 
   it('Timeline: an ordered list with a time element per event', () => {
@@ -387,6 +401,8 @@ describe.each(kits)('%s kit parts on the server', (_kit, render) => {
     const doc = render('cardActions');
     expect(one(doc, '.lw-card__actions button').textContent).toBe('Export');
     expect(one(doc, '.lw-card__description').textContent).toBe('This month');
-    expect(one(render('infoTooltip'), 'button').getAttribute('aria-label')).toBe('More information');
+    const info = one(render('infoTooltip'), 'button');
+    expect(info.getAttribute('aria-label')).toBe('More information');
+    expect([info.textContent, classes(one(info.ownerDocument, 'button > svg'))]).toEqual(['', expect.arrayContaining(['lucide-info'])]);
   });
 });

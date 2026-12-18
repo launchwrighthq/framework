@@ -61,8 +61,9 @@ export function renderCss(tokens: ThemeTokens, scale: Scale = DEFAULT_SCALE, fon
     '--lw-state-pressed: 12%;',
     '--lw-shadow-1: 0 1px 2px color-mix(in srgb, var(--lw-color-shadow) 24%, transparent), 0 1px 3px 1px color-mix(in srgb, var(--lw-color-shadow) 12%, transparent);',
     '--lw-shadow-3: 0 4px 8px 3px color-mix(in srgb, var(--lw-color-shadow) 12%, transparent), 0 1px 3px color-mix(in srgb, var(--lw-color-shadow) 24%, transparent);',
+    '--lw-shadow-card: 0 1px 3px color-mix(in srgb, var(--lw-color-shadow) 10%, transparent), 0 1px 2px -1px color-mix(in srgb, var(--lw-color-shadow) 10%, transparent);',
     '--lw-scrim: color-mix(in srgb, var(--lw-color-scrim) 40%, transparent);',
-    '--lw-focus-ring: 0 0 0 2px var(--lw-color-surface), 0 0 0 4px var(--lw-color-primary);',
+    '--lw-focus-ring: 0 0 0 1px var(--lw-color-primary), 0 0 0 4px color-mix(in srgb, var(--lw-color-primary) 25%, transparent);',
   ];
   return (
     header(tokens) +

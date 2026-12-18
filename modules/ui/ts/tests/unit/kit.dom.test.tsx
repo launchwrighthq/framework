@@ -181,7 +181,7 @@ describe.each(kits)('%s kit keyboard', (_kit, mount) => {
     const titles = Array.from(container.querySelectorAll('[role="dialog"] h2')).map((h) => h.textContent);
     expect(titles).toEqual(['Other']);
     expect(openOverlayCount()).toBe(1);
-    expect(focused()).toBe('×');
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Close');
   });
 
   it('Popover: opens on click, counts as an overlay, and Escape returns the focus', async () => {

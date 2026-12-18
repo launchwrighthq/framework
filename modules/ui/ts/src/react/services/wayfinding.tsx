@@ -1,6 +1,9 @@
 /** @jsxImportSource react */
 // Where am I and where can I go: Breadcrumb, Pager and Stepper of the React kit.
 import type { ReactNode } from 'react';
+import Check from 'lucide-react/icons/check';
+import ChevronLeft from 'lucide-react/icons/chevron-left';
+import ChevronRight from 'lucide-react/icons/chevron-right';
 import { pageWindow } from '../../services/kit-rules.mts';
 import { cx, useKitClass } from './context.tsx';
 
@@ -30,6 +33,7 @@ export function Breadcrumb({ items, label, renderLink, className }: BreadcrumbPr
           const last = i === items.length - 1;
           return (
             <li key={i} className={k('item')}>
+              {i > 0 ? <ChevronRight className={k('separator')} aria-hidden="true" /> : null}
               {last || item.href === undefined ? (
                 <span className={k('current')} aria-current={last ? 'page' : undefined}>
                   {item.label}
@@ -65,6 +69,7 @@ export function Pager({ page, pages, onChange, label, previousLabel, nextLabel, 
   return (
     <nav aria-label={label} className={cx(k('root'), className)}>
       <button type="button" className={k('item')} disabled={page <= 1} onClick={() => onChange(page - 1)}>
+        <ChevronLeft aria-hidden="true" />
         {previousLabel ?? 'Previous'}
       </button>
       {pageWindow(page, pages).map((entry, i) =>
@@ -87,6 +92,7 @@ export function Pager({ page, pages, onChange, label, previousLabel, nextLabel, 
       )}
       <button type="button" className={k('item')} disabled={page >= pages} onClick={() => onChange(page + 1)}>
         {nextLabel ?? 'Next'}
+        <ChevronRight aria-hidden="true" />
       </button>
     </nav>
   );
@@ -108,7 +114,7 @@ export function Stepper({ steps, current, label, className }: StepperProps): Rea
       {steps.map((step, i) => (
         <li key={i} className={k('step', i < current && 'done', i === current && 'current')} aria-current={i === current ? 'step' : undefined}>
           <span className={k('index')} aria-hidden="true">
-            {i + 1}
+            {i < current ? <Check /> : i + 1}
           </span>
           <span className={k('label')}>{step}</span>
         </li>

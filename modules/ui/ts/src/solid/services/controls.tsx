@@ -1,4 +1,5 @@
 /** @jsxImportSource solid-js */
+import ChevronDown from 'lucide-solid/icons/chevron-down';
 import { createSignal, createUniqueId, For, Show, splitProps, type JSX } from 'solid-js';
 import { cx, useKitClass } from './context.tsx';
 
@@ -10,11 +11,13 @@ export interface ButtonProps extends JSX.ButtonHTMLAttributes<HTMLButtonElement>
   size?: ButtonSize;
   /** Marks the button busy (`aria-busy`) and blocks clicks. */
   loading?: boolean | undefined;
+  /** A leading icon, such as `<Plus />` of `lucide-solid` on a create action. */
+  icon?: JSX.Element;
 }
 
 export function Button(props: ButtonProps): JSX.Element {
   const k = useKitClass('button');
-  const [local, rest] = splitProps(props, ['variant', 'size', 'loading', 'class', 'type', 'disabled', 'children']);
+  const [local, rest] = splitProps(props, ['variant', 'size', 'loading', 'icon', 'class', 'type', 'disabled', 'children']);
   return (
     <button
       {...rest}
@@ -23,6 +26,7 @@ export function Button(props: ButtonProps): JSX.Element {
       disabled={local.disabled || local.loading}
       aria-busy={local.loading ? 'true' : undefined}
     >
+      {local.icon}
       {local.children}
     </button>
   );
@@ -114,20 +118,25 @@ export function Select(props: SelectProps): JSX.Element {
       <label class={k('label')} for={id}>
         {local.label}
       </label>
-      <select {...rest} id={id} class={k('field')}>
-        <Show when={local.placeholder}>
-          <option value="" disabled>
-            {local.placeholder}
-          </option>
-        </Show>
-        <For each={local.options}>
-          {(option) => (
-            <option value={option.value} disabled={option.disabled}>
-              {option.label}
+      <span class={k('control')}>
+        <select {...rest} id={id} class={k('field')}>
+          <Show when={local.placeholder}>
+            <option value="" disabled>
+              {local.placeholder}
             </option>
-          )}
-        </For>
-      </select>
+          </Show>
+          <For each={local.options}>
+            {(option) => (
+              <option value={option.value} disabled={option.disabled}>
+                {option.label}
+              </option>
+            )}
+          </For>
+        </select>
+        <Show when={!rest.multiple && !rest.size}>
+          <ChevronDown class={k('chevron')} aria-hidden="true" />
+        </Show>
+      </span>
     </div>
   );
 }

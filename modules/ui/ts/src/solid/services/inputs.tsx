@@ -1,6 +1,8 @@
 /** @jsxImportSource solid-js */
 // The composed inputs of the Solid kit: Field, SearchableSelect, MultiSelect, ToggleGroup,
 // RadioGroup, CodeInput and CopyButton.
+import Check from 'lucide-solid/icons/check';
+import Copy from 'lucide-solid/icons/copy';
 import { createUniqueId, For, onCleanup, Show, type JSX } from 'solid-js';
 import { ComboboxMachine } from '../../services/machines/combobox.mts';
 import { CopyMachine } from '../../services/machines/copy.mts';
@@ -325,6 +327,9 @@ export function CopyButton(props: CopyButtonProps): JSX.Element {
         void m.copy();
       }}
     >
+      <Show when={copied()} fallback={<Copy aria-hidden="true" />}>
+        <Check aria-hidden="true" />
+      </Show>
       {copied() ? (props.copiedLabel ?? 'Copied') : (props.label ?? 'Copy')}
     </button>
   );

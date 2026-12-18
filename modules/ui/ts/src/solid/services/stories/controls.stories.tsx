@@ -1,5 +1,6 @@
 /** @jsxImportSource solid-js */
-import type { JSX } from 'solid-js';
+import Plus from 'lucide-solid/icons/plus';
+import { type ComponentProps, type JSX, Show, splitProps } from 'solid-js';
 import { action, boolean, defineStory, json, number, select, type Story, text } from '../../../stories/index.mts';
 import { Button, Checkbox, Input, Select, type SelectOption, Textarea, Toggle } from '../controls.tsx';
 import { type Controlled, controlled, controlledValue } from './panel.mts';
@@ -10,6 +11,20 @@ const PLANS: SelectOption[] = [
   { value: 'team', label: 'Team' },
   { value: 'enterprise', label: 'Enterprise', disabled: true },
 ];
+
+function ButtonStory(props: Omit<ComponentProps<typeof Button>, 'icon'> & { icon: 'none' | 'plus' }): JSX.Element {
+  const [local, rest] = splitProps(props, ['icon']);
+  return (
+    <Button
+      {...rest}
+      icon={
+        <Show when={local.icon === 'plus'}>
+          <Plus aria-hidden="true" />
+        </Show>
+      }
+    />
+  );
+}
 
 interface CheckStoryProps {
   label: string;
@@ -40,13 +55,15 @@ const FIELD_CONTROLS = {
 };
 
 export const controlStories: Story[] = [
-  defineStory({
+  defineStory<unknown>({
     id: 'button',
     group: 'Controls',
     component: Button,
+    render: ButtonStory,
     about: 'A button that starts one action. The variant gives the weight of the action, and loading blocks a second click.',
     controls: {
       children: text('Save changes', { about: 'The button text.' }),
+      icon: select(['none', 'plus'], 'none', { type: 'JSX.Element', about: 'A leading lucide icon, such as the plus icon of a create action.' }),
       variant: select(['primary', 'secondary', 'ghost', 'danger'], 'primary', { type: 'ButtonVariant', about: 'The weight of the action. Danger is for a destructive action.' }),
       size: select(['sm', 'md', 'lg'], 'md', { type: 'ButtonSize', about: 'The height and the text size.' }),
       loading: boolean(false, { about: 'Marks the button busy (aria-busy) and blocks clicks.' }),
@@ -58,6 +75,7 @@ export const controlStories: Story[] = [
       loading: { loading: true, children: 'Saving' },
       disabled: { disabled: true },
       small: { size: 'sm', variant: 'secondary', children: 'Export' },
+      'with icon': { icon: 'plus', children: 'New item' },
     },
   }),
   defineStory<unknown>({

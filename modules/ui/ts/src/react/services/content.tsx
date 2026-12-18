@@ -2,6 +2,10 @@
 // The content parts of the React kit: page header, empty state, timeline, stat card, status
 // badge, alert, relative time, code panel and spinner.
 import { type ReactNode, useId } from 'react';
+import CircleExclamationPoint from 'lucide-react/icons/circle-exclamation-point';
+import CircleCheck from 'lucide-react/icons/circle-check';
+import Info from 'lucide-react/icons/info';
+import TriangleExclamationPoint from 'lucide-react/icons/triangle-exclamation-point';
 import { relativeTime, type StatusTone, timeOf } from '../../services/kit-rules.mts';
 import { cx, useKitClass } from './context.tsx';
 import { useLocale, useNow, useTimeZone } from './facts.tsx';
@@ -158,12 +162,16 @@ export interface AlertProps {
   className?: string;
 }
 
+const ALERT_ICONS = { neutral: Info, info: Info, success: CircleCheck, warning: TriangleExclamationPoint, error: CircleExclamationPoint } as const;
+
 /** A banner in the page flow. An `error` or `warning` banner is an `alert`, another one a polite `status`. */
 export function Alert({ tone, title, children, action, className }: AlertProps): ReactNode {
   const k = useKitClass('alert');
   const t = tone ?? 'info';
+  const Icon = ALERT_ICONS[t];
   return (
     <div className={cx(k('root', t), className)} role={t === 'error' || t === 'warning' ? 'alert' : 'status'}>
+      <Icon className={k('icon')} aria-hidden="true" />
       {title ? <p className={k('title')}>{title}</p> : null}
       {children ? <div className={k('body')}>{children}</div> : null}
       {action ? <div className={k('action')}>{action}</div> : null}

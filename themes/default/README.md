@@ -1,10 +1,13 @@
 # @launchwrighthq/theme-default
 
-The `default` theme of Launchwright. Its accent roles come from seed `#3b5bdb`
+The `default` theme of Launchwright. Its accent roles come from seed `#cf1717`
 and variant `Fidelity` through the token pipeline of `@launchwrighthq/ui`. Its surfaces are grey
-(`neutral: 'grey'`). Its font is Inter: `theme.css` imports `@fontsource-variable/inter`, so the
-bundler of the app ships the font files. Its radius scale is 8 px (`sm`, controls), 12 px (`md`,
-cards) and 16 px (`lg`, dialogs and screens).
+(`neutral: 'grey'`). Its `roles` option pins some roles to exact values: the primary red `#cf1717`
+(`#ff4d4d` in dark mode), its soft shade `primary-container`, the ink `#0a0a0a`, the muted text
+`#595959`, the field border `outline` `#878787` and the card border `outline-variant` `#c8c8cc`.
+Its font is Inter: `theme.css` imports `@fontsource-variable/inter`, so the bundler of the app
+ships the font files. Its radius scale is 12 px (`sm`: buttons, fields, chips and navigation
+items), 20 px (`md`: cards) and 20 px (`lg`: dialogs and screens).
 
 ## Use
 

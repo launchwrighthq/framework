@@ -5,7 +5,7 @@
 export const KIT_PARTS = {
   button: ['root'],
   input: ['root', 'label', 'field', 'hint', 'error'],
-  select: ['root', 'label', 'field'],
+  select: ['root', 'label', 'control', 'field', 'chevron'],
   checkbox: ['root', 'box', 'label'],
   toggle: ['root', 'track', 'thumb', 'label'],
   dialog: ['backdrop', 'root', 'title', 'description', 'body'],
@@ -38,7 +38,7 @@ export const KIT_PARTS = {
   timeline: ['root', 'item', 'marker', 'time', 'title', 'body'],
   'stat-card': ['root', 'label', 'corner', 'icon', 'value', 'hint'],
   'status-badge': ['root', 'dot'],
-  alert: ['root', 'title', 'body', 'action'],
+  alert: ['root', 'icon', 'title', 'body', 'action'],
   'relative-time': ['root'],
   'code-panel': ['root', 'header', 'label', 'code'],
   'table-skeleton': ['root', 'row', 'cell', 'bar'],
@@ -47,7 +47,7 @@ export const KIT_PARTS = {
   'map-skeleton': ['root', 'svg', 'land'],
   'block-skeleton': ['root', 'block'],
   spinner: ['root'],
-  breadcrumb: ['root', 'list', 'item', 'current'],
+  breadcrumb: ['root', 'list', 'item', 'separator', 'current'],
   pager: ['root', 'item', 'gap'],
   stepper: ['root', 'step', 'index', 'label'],
 } as const;

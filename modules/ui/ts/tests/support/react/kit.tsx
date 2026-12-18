@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
 // The React twin of ../solid/kit.tsx: the same cases under the same names.
+import Plus from 'lucide-react/icons/plus';
 import { useState, type ReactNode } from 'react';
 import { createToastStore } from '../../../src/services/toasts.mts';
 import {
@@ -285,6 +286,7 @@ export const cases: Record<string, () => ReactNode> = {
       Save
     </Button>
   ),
+  buttonIcon: () => <Button icon={<Plus aria-hidden="true" />}>New item</Button>,
   input: () => <Input id="email" type="email" label="Email" hint="We never share it" error="Required" />,
   select: () => <Select id="plan" label="Plan" placeholder="Pick one" options={CASE_DATA.plans} defaultValue="" />,
   checkbox: () => <Checkbox label="Accept" defaultChecked />,

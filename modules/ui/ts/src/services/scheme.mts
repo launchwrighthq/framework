@@ -219,3 +219,33 @@ export function buildTokens(input: TokenSource): ThemeTokens {
   assertContrast(tokens);
   return tokens;
 }
+
+/** Exact `#rrggbb` values for some colour roles, per mode. */
+export interface RoleOverrides {
+  light?: Partial<ColorRoles>;
+  dark?: Partial<ColorRoles>;
+}
+
+/**
+ * `tokens` with the roles of `roles` set to their exact values, then the contrast check again.
+ * Throws LaunchwrightError `ui.tokens.invalid` for an unknown role or a value that is not a
+ * `#rrggbb` hex, and `ui.tokens.contrast` when a pair fails after the change.
+ */
+export function overrideRoles(tokens: ThemeTokens, roles: RoleOverrides): ThemeTokens {
+  const apply = (mode: 'light' | 'dark'): ColorRoles => {
+    const out = { ...tokens[mode] };
+    for (const [role, value] of Object.entries(roles[mode] ?? {})) {
+      if (!(COLOR_ROLES as readonly string[]).includes(role)) {
+        throw new LaunchwrightError('ui.tokens.invalid', `role ${JSON.stringify(role)} is not a colour role`, { context: { role, mode } });
+      }
+      if (typeof value !== 'string' || !HEX.test(value)) {
+        throw new LaunchwrightError('ui.tokens.invalid', `role ${role} (${mode}) value ${JSON.stringify(value)} is not a #rrggbb hex colour`, { context: { role, mode } });
+      }
+      out[role as ColorRole] = value.toLowerCase();
+    }
+    return out;
+  };
+  const next: ThemeTokens = { source: tokens.source, light: apply('light'), dark: apply('dark') };
+  assertContrast(next);
+  return next;
+}

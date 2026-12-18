@@ -1,5 +1,6 @@
 // Each kit component in a small tree, for the SSR and the keyboard tests. The React twin is
 // ../react/kit.tsx: the same cases under the same names.
+import Plus from 'lucide-solid/icons/plus';
 import { createSignal, type JSX } from 'solid-js';
 import { createToastStore } from '../../../src/services/toasts.mts';
 import {
@@ -105,6 +106,7 @@ export const cases: Record<string, () => JSX.Element> = {
       Save
     </Button>
   ),
+  buttonIcon: () => <Button icon={<Plus aria-hidden="true" />}>New item</Button>,
   input: () => <Input id="email" type="email" label="Email" hint="We never share it" error="Required" />,
   select: () => <Select id="plan" label="Plan" placeholder="Pick one" options={CASE_DATA.plans} />,
   checkbox: () => <Checkbox label="Accept" checked />,

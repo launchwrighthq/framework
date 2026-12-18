@@ -8,6 +8,7 @@ import {
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from 'react';
+import ChevronDown from 'lucide-react/icons/chevron-down';
 import { cx, useKitClass } from './context.tsx';
 
 export interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
@@ -50,9 +51,11 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   size?: ButtonSize;
   /** Marks the button busy (`aria-busy`) and blocks clicks. */
   loading?: boolean | undefined;
+  /** A leading icon, such as `<Plus />` of `lucide-react` on a create action. */
+  icon?: ReactNode;
 }
 
-export function Button({ variant, size, loading, className, type, disabled, children, ...rest }: ButtonProps): ReactNode {
+export function Button({ variant, size, loading, icon, className, type, disabled, children, ...rest }: ButtonProps): ReactNode {
   const k = useKitClass('button');
   return (
     <button
@@ -62,6 +65,7 @@ export function Button({ variant, size, loading, className, type, disabled, chil
       disabled={disabled || loading}
       aria-busy={loading ? 'true' : undefined}
     >
+      {icon}
       {children}
     </button>
   );
@@ -121,18 +125,21 @@ export function Select({ label, options, placeholder, id, className, ...rest }: 
       <label className={k('label')} htmlFor={fieldId}>
         {label}
       </label>
-      <select {...rest} id={fieldId} className={k('field')}>
-        {placeholder ? (
-          <option value="" disabled>
-            {placeholder}
-          </option>
-        ) : null}
-        {options.map((option) => (
-          <option key={option.value} value={option.value} disabled={option.disabled}>
-            {option.label}
-          </option>
-        ))}
-      </select>
+      <span className={k('control')}>
+        <select {...rest} id={fieldId} className={k('field')}>
+          {placeholder ? (
+            <option value="" disabled>
+              {placeholder}
+            </option>
+          ) : null}
+          {options.map((option) => (
+            <option key={option.value} value={option.value} disabled={option.disabled}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        {rest.multiple || rest.size ? null : <ChevronDown className={k('chevron')} aria-hidden="true" />}
+      </span>
     </div>
   );
 }

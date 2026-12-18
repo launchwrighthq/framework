@@ -6,7 +6,7 @@ import { THEMES } from '../tokens.mts';
 import type { ComponentOverrides } from './classes.mts';
 import { mergeScale, renderCss, tailwindTheme, type Scale } from './css.mts';
 import { KIT_CSS } from './kit-css.mts';
-import { buildTokens, type Neutral, type ThemeTokens, type Variant } from './scheme.mts';
+import { buildTokens, overrideRoles, type Neutral, type RoleOverrides, type ThemeTokens, type Variant } from './scheme.mts';
 
 /** The email layout that the `mail` module reads: light colours, since most clients show light. */
 export interface MailLayout {
@@ -45,6 +45,8 @@ export interface ThemeInput {
   contrast?: number;
   /** `grey` gives the surfaces chroma 0 and keeps the seed in the accent roles. Default `tinted`. */
   neutral?: Neutral;
+  /** Exact values for some colour roles, over the roles from the seed, such as a brand `primary`. The contrast check runs on the result. */
+  roles?: RoleOverrides;
   scale?: { radius?: Partial<Scale['radius']>; font?: Partial<Scale['font']> };
   /** Stylesheets that load the fonts of `scale.font`, such as `@fontsource-variable/inter`. Each becomes one `@import` at the top of the theme CSS. */
   fontImports?: readonly string[];
@@ -79,6 +81,7 @@ export function defineTheme(input: ThemeInput): Theme {
   let tokens: ThemeTokens;
   try {
     tokens = buildTokens({ seed: input.seed, variant: input.variant, contrast: input.contrast ?? 0, neutral: input.neutral ?? 'tinted' });
+    if (input.roles !== undefined) tokens = overrideRoles(tokens, input.roles);
   } catch (cause) {
     const message = messageOf(cause);
     const code = cause instanceof LaunchwrightError ? cause.code : 'ui.theme.invalid';

@@ -1,7 +1,12 @@
 /** @jsxImportSource solid-js */
 // The content parts of the Solid kit: page header, empty state, timeline, stat card, status
 // badge, alert, relative time, code panel and spinner.
+import CircleExclamationPoint from 'lucide-solid/icons/circle-exclamation-point';
+import CircleCheck from 'lucide-solid/icons/circle-check';
+import Info from 'lucide-solid/icons/info';
+import TriangleExclamationPoint from 'lucide-solid/icons/triangle-exclamation-point';
 import { createUniqueId, For, Show, type JSX } from 'solid-js';
+import { Dynamic } from 'solid-js/web';
 import { relativeTime, type StatusTone, timeOf } from '../../services/kit-rules.mts';
 import { cx, useKitClass } from './context.tsx';
 import { useLocale, useNow, useTimeZone } from './facts.tsx';
@@ -176,12 +181,15 @@ export interface AlertProps {
   class?: string;
 }
 
+const ALERT_ICONS = { neutral: Info, info: Info, success: CircleCheck, warning: TriangleExclamationPoint, error: CircleExclamationPoint } as const;
+
 /** A banner in the page flow. An `error` or `warning` banner is an `alert`, another one a polite `status`. */
 export function Alert(props: AlertProps): JSX.Element {
   const k = useKitClass('alert');
   const tone = () => props.tone ?? 'info';
   return (
     <div class={cx(k('root', tone()), props.class)} role={tone() === 'error' || tone() === 'warning' ? 'alert' : 'status'}>
+      <Dynamic component={ALERT_ICONS[tone()]} class={k('icon')} aria-hidden="true" />
       <Show when={props.title}>
         <p class={k('title')}>{props.title}</p>
       </Show>

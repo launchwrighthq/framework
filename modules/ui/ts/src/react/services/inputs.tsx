@@ -2,6 +2,8 @@
 // The composed inputs of the React kit: Field, SearchableSelect, MultiSelect, ToggleGroup,
 // RadioGroup, CodeInput and CopyButton.
 import { type ReactNode, useEffect, useId } from 'react';
+import Check from 'lucide-react/icons/check';
+import Copy from 'lucide-react/icons/copy';
 import { ComboboxMachine } from '../../services/machines/combobox.mts';
 import { CopyMachine } from '../../services/machines/copy.mts';
 import { applyKey } from '../../services/machines/machine.mts';
@@ -302,6 +304,7 @@ export function CopyButton({ text, label, copiedLabel, copy, onError, className 
         void m.copy();
       }}
     >
+      {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
       {copied ? (copiedLabel ?? 'Copied') : (label ?? 'Copy')}
     </button>
   );

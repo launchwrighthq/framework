@@ -9,10 +9,10 @@ export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchw
   justify-content: center;
   gap: 8px;
   height: 36px;
-  padding: 0 14px;
+  padding: 0 16px;
   border: 1px solid transparent;
   border-radius: var(--lw-radius-sm);
-  font: 500 14px/1 var(--lw-font-sans);
+  font: 500 14px/20px var(--lw-font-sans);
   white-space: nowrap;
   text-decoration: none;
   cursor: pointer;
@@ -30,8 +30,9 @@ export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchw
 .lw-button--ghost:hover { background: var(--lw-color-surface-container); }
 .lw-button--danger { background: var(--lw-color-danger); color: var(--lw-color-on-danger); }
 .lw-button--danger:hover { background: color-mix(in srgb, var(--lw-color-danger), var(--lw-color-on-danger) var(--lw-state-hover)); }
-.lw-button--sm { height: 32px; padding: 0 12px; font-size: 13px; }
-.lw-button svg { flex: none; }
+.lw-button--sm { height: 32px; padding: 0 12px; }
+.lw-button svg { flex: none; width: 16px; height: 16px; }
+.lw-button--sm:has(> svg:first-child) { padding-left: 10px; }
 .lw-button--lg { height: 44px; padding: 0 20px; font-size: 15px; }
 
 .lw-input, .lw-select { display: grid; gap: 4px; font: 14px/1.4 var(--lw-font-sans); color: var(--lw-color-on-surface); }
@@ -39,23 +40,18 @@ export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchw
 .lw-input__field, .lw-select__field {
   height: 36px;
   padding: 0 12px;
-  border: 1px solid var(--lw-color-outline-variant);
+  border: 1px solid var(--lw-color-outline);
   border-radius: var(--lw-radius-sm);
   background: var(--lw-color-surface-container-lowest);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--lw-color-shadow) 5%, transparent);
   color: var(--lw-color-on-surface);
   font: inherit;
 }
-.lw-select__field:not([multiple]):not([size]) {
-  appearance: none;
-  padding-right: 36px;
-  background-image:
-    linear-gradient(45deg, transparent calc(50% - 0.8px), currentColor calc(50% - 0.8px), currentColor calc(50% + 0.8px), transparent calc(50% + 0.8px)),
-    linear-gradient(135deg, transparent calc(50% - 0.8px), currentColor calc(50% - 0.8px), currentColor calc(50% + 0.8px), transparent calc(50% + 0.8px));
-  background-position: calc(100% - 19px) 55%, calc(100% - 14px) 55%;
-  background-size: 5px 5px, 5px 5px;
-  background-repeat: no-repeat;
-  cursor: pointer;
-}
+.lw-input__field:focus-visible, .lw-select__field:focus-visible, .lw-textarea__field:focus-visible, .lw-combobox__field:focus-visible,
+.lw-code-input__field:focus-visible { border-color: var(--lw-color-primary); }
+.lw-select__control { position: relative; display: grid; }
+.lw-select__control > .lw-select__field { appearance: none; padding-right: 36px; cursor: pointer; }
+.lw-select__chevron { position: absolute; top: 50%; right: 12px; width: 16px; height: 16px; transform: translateY(-50%); color: var(--lw-color-on-surface-variant); pointer-events: none; }
 .lw-select__field:disabled, .lw-input__field:disabled { cursor: not-allowed; opacity: 0.5; }
 .lw-input__field::placeholder { color: var(--lw-color-on-surface-variant); }
 .lw-input__field[aria-invalid="true"] { border-color: var(--lw-color-error); }
@@ -111,7 +107,7 @@ export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchw
   box-shadow: var(--lw-shadow-3);
   font: 14px/1.5 var(--lw-font-sans);
 }
-.lw-dialog__title { margin: 0 0 12px; font-size: 18px; font-weight: 600; }
+.lw-dialog__title { margin: 0 0 12px; font-size: 18px; font-weight: 500; }
 .lw-dialog__description { margin: 0 0 16px; color: var(--lw-color-on-surface-variant); }
 
 .lw-toast__region { position: fixed; right: 16px; bottom: 16px; display: grid; gap: 8px; z-index: 60; }
@@ -131,7 +127,8 @@ export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchw
 .lw-toast--warning { background: var(--lw-color-warning-container); color: var(--lw-color-on-warning-container); }
 .lw-toast--info { background: var(--lw-color-info-container); color: var(--lw-color-on-info-container); }
 .lw-toast__message { flex: 1; }
-.lw-toast__close { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.lw-toast__close { display: inline-grid; place-items: center; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.lw-toast__close svg { width: 16px; height: 16px; }
 
 .lw-tooltip { position: relative; display: inline-flex; }
 .lw-tooltip:has(> .lw-overflow-text) { display: flex; min-width: 0; max-width: 100%; }
@@ -141,7 +138,7 @@ export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchw
   left: 50%;
   transform: translateX(-50%);
   padding: 4px 8px;
-  border-radius: var(--lw-radius-sm);
+  border-radius: 8px;
   background: var(--lw-color-inverse-surface);
   color: var(--lw-color-inverse-on-surface);
   font: 12px/1.4 var(--lw-font-sans);
@@ -182,7 +179,7 @@ export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchw
   left: 0;
   min-width: 180px;
   margin: 0;
-  padding: 8px 0;
+  padding: 4px;
   border: 1px solid var(--lw-color-outline-variant);
   border-radius: var(--lw-radius-sm);
   background: var(--lw-color-surface-container-lowest);
@@ -193,8 +190,9 @@ export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchw
 .lw-menu__item {
   display: block;
   width: 100%;
-  padding: 8px 16px;
+  padding: 6px 8px;
   border: 0;
+  border-radius: 8px;
   background: none;
   color: var(--lw-color-on-surface);
   font: 14px/1.4 var(--lw-font-sans);
@@ -210,19 +208,20 @@ export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchw
   gap: 4px;
   height: 20px;
   padding: 0 8px;
-  border-radius: 6px;
-  background: var(--lw-color-surface-container-high);
+  border-radius: var(--lw-radius-full);
+  background: var(--lw-color-surface-container-highest);
   white-space: nowrap;
   color: var(--lw-color-on-surface);
   font: 500 12px/1 var(--lw-font-sans);
 }
-.lw-badge--primary { background: var(--lw-color-primary-container); color: var(--lw-color-on-primary-container); }
+.lw-badge svg { width: 12px; height: 12px; }
+.lw-badge--primary { background: var(--lw-color-primary); color: var(--lw-color-on-primary); }
 .lw-badge--secondary { background: var(--lw-color-secondary-container); color: var(--lw-color-on-secondary-container); }
-.lw-badge--tertiary { background: var(--lw-color-tertiary-container); color: var(--lw-color-on-tertiary-container); }
-.lw-badge--error { background: var(--lw-color-danger-container); color: var(--lw-color-on-danger-container); }
-.lw-badge--success { background: var(--lw-color-success-container); color: var(--lw-color-on-success-container); }
-.lw-badge--warning { background: var(--lw-color-warning-container); color: var(--lw-color-on-warning-container); }
-.lw-badge--info { background: var(--lw-color-info-container); color: var(--lw-color-on-info-container); }
+.lw-badge--tertiary { background: var(--lw-color-tertiary); color: var(--lw-color-on-tertiary); }
+.lw-badge--error { background: var(--lw-color-danger); color: var(--lw-color-on-danger); }
+.lw-badge--success { background: var(--lw-color-success); color: var(--lw-color-on-success); }
+.lw-badge--warning { background: var(--lw-color-warning); color: var(--lw-color-on-warning); }
+.lw-badge--info { background: var(--lw-color-info); color: var(--lw-color-on-info); }
 
 .lw-avatar {
   display: inline-grid;
@@ -264,6 +263,7 @@ export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchw
   border: 1px solid var(--lw-color-outline-variant);
   border-radius: var(--lw-radius-md);
   background: var(--lw-color-surface-container-lowest);
+  box-shadow: var(--lw-shadow-card);
   color: var(--lw-color-on-surface);
   font: 14px/1.5 var(--lw-font-sans);
 }
@@ -306,7 +306,9 @@ export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchw
 .lw-sheet__header { display: flex; align-items: center; gap: 8px; }
 .lw-sheet__title { flex: 1; margin: 0; font-size: 20px; font-weight: 500; }
 .lw-sheet__description { margin: 0; color: var(--lw-color-on-surface-variant); }
-.lw-sheet__close { width: 32px; height: 32px; border: 0; border-radius: var(--lw-radius-full); background: none; color: inherit; font-size: 20px; cursor: pointer; }
+.lw-sheet__close { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--lw-radius-sm); background: none; color: inherit; cursor: pointer; }
+.lw-sheet__close:hover { background: var(--lw-color-surface-container); }
+.lw-sheet__close svg { width: 16px; height: 16px; }
 .lw-sheet__close:focus-visible, .lw-sheet:focus-visible, .lw-popover__trigger:focus-visible, .lw-menu__trigger:focus-visible, .lw-copy-button:focus-visible,
 .lw-info-tooltip:focus-visible, .lw-toggle-group__item:focus-visible, .lw-pager__item:focus-visible, .lw-textarea__field:focus-visible,
 .lw-combobox__field:focus-visible, .lw-code-input__field:focus-visible, .lw-overflow-text:focus-visible { outline: none; box-shadow: var(--lw-focus-ring); }
@@ -318,11 +320,13 @@ export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchw
   border-radius: var(--lw-radius-sm);
   background: transparent;
   color: var(--lw-color-on-surface);
-  font: 500 13px/1 var(--lw-font-sans);
+  font: 500 14px/1 var(--lw-font-sans);
   white-space: nowrap;
   flex: none;
   cursor: pointer;
 }
+.lw-copy-button, .lw-pager__item { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.lw-copy-button svg, .lw-pager__item svg { width: 16px; height: 16px; flex: none; }
 .lw-popover__trigger:hover, .lw-menu__trigger:hover, .lw-copy-button:hover, .lw-toggle-group__item:hover { background: var(--lw-color-surface-container); }
 .lw-popover__panel {
   position: absolute;
@@ -349,7 +353,7 @@ export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchw
 .lw-textarea__label, .lw-field__label, .lw-combobox__label, .lw-code-input__label { font-weight: 500; }
 .lw-textarea__field, .lw-combobox__field, .lw-code-input__field {
   padding: 8px 12px;
-  border: 1px solid var(--lw-color-outline-variant);
+  border: 1px solid var(--lw-color-outline);
   border-radius: var(--lw-radius-sm);
   background: var(--lw-color-surface-container-lowest);
   color: var(--lw-color-on-surface);
@@ -385,11 +389,9 @@ export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchw
 .lw-combobox__empty { padding: 8px 12px; color: var(--lw-color-on-surface-variant); }
 .lw-multi-select { display: inline-block; }
 .lw-multi-select__option { padding: 4px 0; }
-.lw-toggle-group { display: inline-flex; flex-wrap: wrap; gap: 0; }
-.lw-toggle-group__item { border-radius: 0; margin-left: -1px; }
-.lw-toggle-group__item:first-child { border-radius: var(--lw-radius-sm) 0 0 var(--lw-radius-sm); margin-left: 0; }
-.lw-toggle-group__item:last-child { border-radius: 0 var(--lw-radius-sm) var(--lw-radius-sm) 0; }
-.lw-toggle-group__item--on { background: var(--lw-color-secondary-container); color: var(--lw-color-on-secondary-container); }
+.lw-toggle-group { display: inline-flex; flex-wrap: wrap; gap: 8px; }
+.lw-toggle-group__item { font-weight: 400; }
+.lw-toggle-group__item--on, .lw-toggle-group__item--on:hover { border-color: var(--lw-color-primary); background: var(--lw-color-primary-container); color: var(--lw-color-on-primary-container); }
 .lw-radio-group { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; font: 14px/1.4 var(--lw-font-sans); color: var(--lw-color-on-surface); }
 .lw-radio-group__legend { margin-bottom: 4px; font-weight: 500; }
 .lw-radio-group__item { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
@@ -398,17 +400,17 @@ export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchw
 .lw-info-tooltip {
   display: inline-grid;
   place-items: center;
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   padding: 0;
-  border: 1.5px solid currentColor;
+  border: 0;
   border-radius: var(--lw-radius-full);
   background: none;
   color: var(--lw-color-on-surface-variant);
-  font: 700 9px/1 var(--lw-font-sans);
   cursor: help;
   vertical-align: middle;
 }
+.lw-info-tooltip svg { width: 14px; height: 14px; }
 .lw-info-tooltip:hover { color: var(--lw-color-on-surface); }
 .lw-overflow-text { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -417,7 +419,7 @@ export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchw
 .lw-section-head { container: lw-section-head / inline-size; min-width: 0; font: 14px/1.5 var(--lw-font-sans); color: var(--lw-color-on-surface); }
 .lw-section-head__layout { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "line actions" "description description"; align-items: center; column-gap: 16px; }
 .lw-section-head__line { grid-area: line; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
-.lw-section-head__title { margin: 0; min-width: 0; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.lw-section-head__title { margin: 0; min-width: 0; font-weight: 500; line-height: 1.25; overflow-wrap: anywhere; }
 .lw-section-head__title--h1 { font-size: 28px; }
 .lw-section-head__title--h2 { font-size: 20px; }
 .lw-section-head__title--h3 { font-size: 16px; }
@@ -432,11 +434,11 @@ export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchw
 /* Content. */
 .lw-page-header { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px; margin-bottom: 0; font-family: var(--lw-font-sans); color: var(--lw-color-on-surface); }
 .lw-page-header__titles { flex: 1; min-width: 0; }
-.lw-page-header__title { margin: 0; font-size: 24px; font-weight: 600; }
+.lw-page-header__title { margin: 0; font-size: 28px; font-weight: 500; line-height: 34px; }
 .lw-page-header__description { margin: 4px 0 0; color: var(--lw-color-on-surface-variant); }
 .lw-page-header__actions, .lw-empty-state__actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .lw-empty-state { display: grid; justify-items: center; gap: 8px; padding: 32px 16px; text-align: center; font: 14px/1.5 var(--lw-font-sans); color: var(--lw-color-on-surface-variant); }
-.lw-empty-state__title { margin: 0; font-size: 16px; font-weight: 600; color: var(--lw-color-on-surface); }
+.lw-empty-state__title { margin: 0; font-size: 16px; font-weight: 500; color: var(--lw-color-on-surface); }
 .lw-empty-state__description { margin: 0; }
 .lw-timeline { margin: 0; padding: 0; list-style: none; font: 14px/1.5 var(--lw-font-sans); color: var(--lw-color-on-surface); }
 .lw-timeline__item { position: relative; padding: 0 0 16px 24px; border-left: 2px solid var(--lw-color-outline-variant); margin-left: 6px; }
@@ -458,7 +460,7 @@ export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchw
   border: 1px solid var(--lw-color-outline-variant);
   border-radius: var(--lw-radius-md);
   background: var(--lw-color-surface-container-lowest);
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--lw-color-shadow) 5%, transparent);
+  box-shadow: var(--lw-shadow-card);
   color: var(--lw-color-on-surface);
   font: 14px/1.4 var(--lw-font-sans);
   transition: border-color 150ms ease;
@@ -466,7 +468,7 @@ export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchw
 .lw-stat-card:hover { border-color: color-mix(in srgb, var(--lw-color-primary) 20%, var(--lw-color-outline-variant)); }
 .lw-stat-card__label { grid-area: label; align-self: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--lw-color-on-surface-variant); font-size: 14px; font-weight: 500; }
 .lw-stat-card__corner { grid-area: corner; display: inline-flex; align-items: center; gap: 8px; margin-left: 12px; color: var(--lw-color-on-surface-variant); }
-.lw-stat-card__icon { grid-area: icon; display: inline-grid; margin-left: 12px; place-items: center; width: 40px; height: 40px; border-radius: var(--lw-radius-md); background: color-mix(in srgb, var(--lw-color-primary) 10%, transparent); color: var(--lw-color-primary); }
+.lw-stat-card__icon { grid-area: icon; display: inline-grid; margin-left: 12px; place-items: center; width: 40px; height: 40px; border-radius: var(--lw-radius-sm); background: color-mix(in srgb, var(--lw-color-primary) 10%, transparent); color: var(--lw-color-primary); }
 .lw-stat-card__icon svg { width: 20px; height: 20px; }
 .lw-stat-card__value { grid-area: value; font-size: 24px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .lw-stat-card__hint { grid-area: hint; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--lw-color-on-surface-variant); font-size: 13px; }
@@ -479,7 +481,7 @@ export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchw
 .lw-status-badge--info .lw-status-badge__dot { background: var(--lw-color-info); }
 .lw-alert {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 4px 12px;
   padding: 12px 16px;
@@ -494,9 +496,10 @@ export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchw
 .lw-alert--error { background: var(--lw-color-danger-container); color: var(--lw-color-on-danger-container); }
 .lw-alert--success { background: var(--lw-color-success-container); color: var(--lw-color-on-success-container); }
 .lw-alert--neutral { background: var(--lw-color-surface-container-high); color: var(--lw-color-on-surface); }
-.lw-alert__title { margin: 0; font-weight: 600; }
-.lw-alert__body { grid-column: 1; }
-.lw-alert__action { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+.lw-alert__icon { grid-column: 1; grid-row: 1 / span 2; align-self: start; width: 16px; height: 16px; margin-top: 3px; }
+.lw-alert__title { grid-column: 2; margin: 0; font-weight: 500; }
+.lw-alert__body { grid-column: 2; }
+.lw-alert__action { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
 .lw-relative-time { font-variant-numeric: tabular-nums; }
 .lw-code-panel { margin: 0; border: 1px solid var(--lw-color-outline-variant); border-radius: var(--lw-radius-sm); overflow: hidden; }
 .lw-code-panel__header { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px; background: var(--lw-color-surface-container); font: 500 12px/1.4 var(--lw-font-sans); }
@@ -551,9 +554,11 @@ polygon.lw-chart-skeleton__ghost { fill: var(--lw-color-surface-container-high);
 
 /* Wayfinding. */
 .lw-breadcrumb { font: 13px/1.4 var(--lw-font-sans); color: var(--lw-color-on-surface-variant); }
-.lw-breadcrumb__list { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.lw-breadcrumb__item + .lw-breadcrumb__item::before { content: "/"; margin-right: 4px; }
-.lw-breadcrumb__item a { color: var(--lw-color-primary); }
+.lw-breadcrumb__list { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.lw-breadcrumb__item { display: inline-flex; align-items: center; gap: 8px; }
+.lw-breadcrumb__separator { width: 14px; height: 14px; flex: none; }
+.lw-breadcrumb__item a { color: inherit; text-decoration: none; }
+.lw-breadcrumb__item a:hover { color: var(--lw-color-on-surface); }
 .lw-breadcrumb__current { color: var(--lw-color-on-surface); }
 .lw-pager { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .lw-pager__item { min-width: 32px; padding: 0 8px; font-variant-numeric: tabular-nums; }
@@ -572,6 +577,7 @@ polygon.lw-chart-skeleton__ghost { fill: var(--lw-color-surface-container-high);
   border-radius: var(--lw-radius-full);
   font-size: 12px;
 }
+.lw-stepper__index svg { width: 14px; height: 14px; }
 .lw-stepper__step--done .lw-stepper__index { background: var(--lw-color-success-container); color: var(--lw-color-on-success-container); border-color: transparent; }
 .lw-stepper__step--current { color: var(--lw-color-on-surface); font-weight: 500; }
 .lw-stepper__step--current .lw-stepper__index { background: var(--lw-color-primary); color: var(--lw-color-on-primary); border-color: transparent; }

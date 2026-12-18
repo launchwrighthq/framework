@@ -11,6 +11,8 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import Info from 'lucide-react/icons/info';
+import X from 'lucide-react/icons/x';
 import { focusInOtherModal, tabbables } from '../../services/focus.mts';
 import { applyKey } from '../../services/machines/machine.mts';
 import { DisclosureMachine, overlayKey, TooltipMachine } from '../../services/machines/overlay.mts';
@@ -155,7 +157,7 @@ export function Sheet({ open, onClose, title, description, side, exclusive, clos
             {title}
           </h2>
           <button type="button" className={k('close')} aria-label={closeLabel ?? 'Close'} onClick={onClose}>
-            ×
+            <X aria-hidden="true" />
           </button>
         </div>
         {description ? (
@@ -333,7 +335,7 @@ export function Toaster({ store, label, dismissLabel, placement }: ToasterProps)
         >
           <span className={k('message')}>{toast.message}</span>
           <button type="button" className={k('close')} aria-label={dismissLabel ?? 'Dismiss'} onClick={() => store.dismiss(toast.id)}>
-            ×
+            <X aria-hidden="true" />
           </button>
         </div>
       ))}
@@ -399,7 +401,7 @@ export function InfoTooltip({ text, label, className }: InfoTooltipProps): React
     <Tooltip content={text}>
       {(trigger) => (
         <button type="button" {...trigger} className={cx(k('root'), className)} aria-label={label ?? 'More information'}>
-          i
+          <Info aria-hidden="true" />
         </button>
       )}
     </Tooltip>
