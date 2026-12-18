@@ -27,6 +27,12 @@ export function runRecordRef(environment: string, run: string): string {
 
 const stepLogPath = (step: string): string => `logs/${step}.log`;
 
+/** The run refs of the environment among `refs`, newest run id first. */
+function runRefsOf(refs: Map<string, string>, environment: string): Map<string, string> {
+  const prefix = runRecordRef(storeName('environment', environment), '');
+  return new Map([...refs].filter(([ref]) => ref.startsWith(prefix)).sort(([a], [b]) => b.localeCompare(a)));
+}
+
 /** One run per environment, held by a commit at `refs/lw/deploy/<environment>/lock` on the remote. */
 class GitRunLock implements RunLock {
   constructor(private readonly origin: Origin) {}
@@ -117,7 +123,14 @@ class GitRunLog implements RunLog {
 
   async read(environment: string): Promise<RunRecord[]> {
     const ref = runRef(storeName('environment', environment), 'log');
-    const lines = (await this.text(ref, await this.origin.tip(ref))).split('\n').filter((l) => l.trim() !== '');
+    const tip = await this.origin.tip(ref);
+    if (tip !== null) await this.origin.fetchRefs(ref);
+    return this.recordsAt(ref, tip);
+  }
+
+  /** The records of the log at `tip`, which the local object store already holds. */
+  async recordsAt(ref: string, tip: string | null): Promise<RunRecord[]> {
+    const lines = (await this.textAt(tip)).split('\n').filter((l) => l.trim() !== '');
     return lines.map((line, i) => {
       try {
         return JSON.parse(line) as RunRecord;
@@ -128,9 +141,12 @@ class GitRunLog implements RunLog {
   }
 
   private async text(ref: string, tip: string | null): Promise<string> {
-    if (tip === null) return '';
-    await this.origin.fetchRefs(ref);
-    return this.origin.run('cat-file', ['cat-file', 'blob', `${tip}:${RUN_LOG_FILE}`]);
+    if (tip !== null) await this.origin.fetchRefs(ref);
+    return this.textAt(tip);
+  }
+
+  private async textAt(tip: string | null): Promise<string> {
+    return tip === null ? '' : this.origin.run('cat-file', ['cat-file', 'blob', `${tip}:${RUN_LOG_FILE}`]);
   }
 }
 
@@ -177,14 +193,11 @@ class GitRunRefs {
     return blob === undefined ? null : this.origin.text(blob);
   }
 
-  /** The live records of the newest `limit` run refs of the environment. */
-  async records(environment: string, limit: number): Promise<RunRecord[]> {
-    const refs = await this.list(environment);
-    const newest = [...refs.keys()].slice(0, Math.max(0, limit));
-    await this.origin.fetchRefs(...newest);
+  /** The live records of `newest`, whose tips in `tips` the local object store already holds. */
+  async recordsAt(newest: string[], tips: Map<string, string>): Promise<RunRecord[]> {
     const records: RunRecord[] = [];
     for (const ref of newest) {
-      const blob = (await this.origin.files(refs.get(ref) as string))[RUN_RECORD_FILE];
+      const blob = (await this.origin.files(tips.get(ref) as string))[RUN_RECORD_FILE];
       if (blob !== undefined) records.push(parseRecord(await this.origin.text(blob), `${ref}:${RUN_RECORD_FILE}`));
     }
     return records;
@@ -202,8 +215,7 @@ class GitRunRefs {
 
   /** The run refs of the environment, newest run id first. */
   private async list(environment: string): Promise<Map<string, string>> {
-    const refs = await this.origin.refs(`${runRecordRef(storeName('environment', environment), '')}*`);
-    return new Map([...refs].sort(([a], [b]) => b.localeCompare(a)));
+    return runRefsOf(await this.origin.refs(`${runRecordRef(storeName('environment', environment), '')}*`), environment);
   }
 
   private async load(ref: string): Promise<RunTree> {
@@ -238,6 +250,7 @@ class GitRunRefs {
 export class GitRunStore extends BaseDriver implements RunStore {
   readonly lock: RunLock;
   readonly log: RunLog;
+  private readonly runLog: GitRunLog;
   private readonly refs: GitRunRefs;
   private readonly origin: Origin;
 
@@ -245,7 +258,8 @@ export class GitRunStore extends BaseDriver implements RunStore {
     super('git', RUN_STORE_SPEC_VERSION, ['shared']);
     this.origin = new Origin(git, gitRunStoreConfig.parse(cfg).remote);
     this.lock = new GitRunLock(this.origin);
-    this.log = new GitRunLog(this.origin);
+    this.runLog = new GitRunLog(this.origin);
+    this.log = this.runLog;
     this.refs = new GitRunRefs(this.origin);
   }
 
@@ -262,7 +276,15 @@ export class GitRunStore extends BaseDriver implements RunStore {
   }
 
   async runs(environment: string, limit: number): Promise<RunRecord[]> {
-    return newestRuns(await this.refs.records(environment, limit), await this.log.read(environment), limit);
+    // One listing and one fetch for the run refs and the log ref: each call is a round trip to the remote.
+    const env = storeName('environment', environment);
+    const refs = await this.origin.refs(`refs/lw/deploy/${env}/*`);
+    const logRef = runRef(env, 'log');
+    const logTip = refs.get(logRef) ?? null;
+    const runRefs = runRefsOf(refs, environment);
+    const newest = [...runRefs.keys()].slice(0, Math.max(0, limit));
+    await this.origin.fetchRefs(...newest, ...(logTip === null ? [] : [logRef]));
+    return newestRuns(await this.refs.recordsAt(newest, runRefs), await this.runLog.recordsAt(logRef, logTip), limit);
   }
 
   async stepLog(environment: string, run: string, step: string): Promise<string | null> {

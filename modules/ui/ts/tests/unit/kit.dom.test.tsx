@@ -1,7 +1,10 @@
-// Keyboard behaviour of Dialog, Tabs and Menu in jsdom, for the Solid and the React kit.
+// Keyboard behaviour of Dialog, Tabs and Menu in jsdom, and the placement of the floating panels
+// and the tab overflow, for the Solid and the React kit.
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { hasOpenOverlay, isScrollLocked, openOverlayCount, qrShape } from '../../src/react/index.mts';
+import { ANCHOR_GAP } from '../../src/services/anchor.mts';
+import { REVEAL_SPACE, scrollStep } from '../../src/services/tab-scroll.mts';
 import { CASE_DATA, log } from '../support/cases.mts';
 import { kits, press, type } from '../support/kits.mts';
 
@@ -356,5 +359,124 @@ describe.each(kits)('%s kit keyboard', (_kit, mount) => {
     });
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
     expect(log).toEqual([]);
+  });
+});
+
+/** Gives `el` a fixed viewport box, as layout would. jsdom has no layout. */
+function setRect(el: Element, box: { left: number; top: number; width: number; height: number }): void {
+  const rect = { ...box, x: box.left, y: box.top, right: box.left + box.width, bottom: box.top + box.height };
+  el.getBoundingClientRect = () => ({ ...rect, toJSON: () => rect });
+}
+
+/** Gives a scroll box its widths and a writable scroll position. */
+function setScroll(el: Element, metrics: { scrollWidth: number; clientWidth: number; scrollLeft: number }): void {
+  for (const [key, value] of Object.entries(metrics)) Object.defineProperty(el, key, { configurable: true, writable: true, value });
+}
+
+async function fire(target: EventTarget, type: string): Promise<void> {
+  await act(async () => {
+    target.dispatchEvent(new Event(type));
+  });
+}
+
+describe.each(kits)('%s kit placement', (_kit, mount) => {
+  // jsdom has a 1024 x 768 window. The trigger sits near the right and the bottom edges.
+  const TRIGGER = { left: 950, top: 700, width: 32, height: 32 };
+  const PANEL = { left: 0, top: 0, width: 180, height: 120 };
+
+  it('Menu: the open list is fixed above a trigger near the bottom and aligned to its right edge', async () => {
+    unmount = await mount('menu', container);
+    const trigger = $('.lw-menu__trigger');
+    const list = $('[role="menu"]');
+    setRect(trigger, TRIGGER);
+    setRect(list, PANEL);
+
+    await click(trigger);
+    expect([list.style.top, list.style.left, list.dataset.side, list.dataset.align]).toEqual([
+      `${TRIGGER.top - ANCHOR_GAP - PANEL.height}px`,
+      `${TRIGGER.left + TRIGGER.width - PANEL.width}px`,
+      'above',
+      'end',
+    ]);
+  });
+
+  it('Menu: the open list follows its trigger when a scroll box moves it', async () => {
+    unmount = await mount('menu', container);
+    const trigger = $('.lw-menu__trigger');
+    const list = $('[role="menu"]');
+    setRect(trigger, TRIGGER);
+    setRect(list, PANEL);
+    await click(trigger);
+
+    setRect(trigger, { ...TRIGGER, left: 100, top: 100 });
+    await fire(container, 'scroll');
+    expect([list.style.top, list.style.left, list.dataset.side, list.dataset.align]).toEqual([`${100 + TRIGGER.height + ANCHOR_GAP}px`, '100px', 'below', 'start']);
+  });
+
+  it('Popover: the open panel is fixed at its trigger', async () => {
+    unmount = await mount('popover', container);
+    const trigger = $('.lw-popover__trigger');
+    const panel = byId(trigger.getAttribute('aria-controls'));
+    setRect(trigger, { ...TRIGGER, left: 100 });
+    setRect(panel, PANEL);
+
+    await click(trigger);
+    expect([panel.style.top, panel.style.left, panel.dataset.side]).toEqual([`${TRIGGER.top - ANCHOR_GAP - PANEL.height}px`, '100px', 'above']);
+  });
+
+  it('Menu: the open list is a manual popover in the top layer where the popover API exists', async () => {
+    unmount = await mount('menu', container);
+    const trigger = $('.lw-menu__trigger');
+    const list = $('[role="menu"]');
+    const calls: string[] = [];
+    list.showPopover = () => calls.push(`show ${list.getAttribute('popover')}`);
+    list.hidePopover = () => calls.push('hide');
+
+    await click(trigger);
+    await click(trigger);
+    expect([calls, list.hasAttribute('popover')]).toEqual([['show manual', 'hide'], false]);
+  });
+
+  it('Tabs: marks the side with hidden tabs and scrolls a step from its button', async () => {
+    unmount = await mount('tabs', container);
+    const list = $('[role="tablist"]');
+    const root = list.parentElement as HTMLElement;
+    expect(root.hasAttribute('data-overflow')).toBe(false);
+
+    setScroll(list, { scrollWidth: 600, clientWidth: 300, scrollLeft: 0 });
+    await fire(list, 'scroll');
+    expect(root.dataset.overflow).toBe('end');
+    const moves: unknown[] = [];
+    list.scrollBy = ((options: ScrollToOptions) => moves.push(options)) as unknown as typeof list.scrollBy;
+    await click($('.lw-tabs__scroll[data-side="end"]'));
+    expect(moves).toEqual([{ left: scrollStep('end', 300, 'ltr') }]);
+
+    list.scrollLeft = 150;
+    await fire(list, 'scroll');
+    expect(root.dataset.overflow).toBe('both');
+    list.scrollLeft = 300;
+    await fire(list, 'scroll');
+    expect(root.dataset.overflow).toBe('start');
+  });
+
+  it('Tabs: the scroll buttons stay out of the tab order and the accessibility tree', async () => {
+    unmount = await mount('tabs', container);
+    const buttons = Array.from(container.querySelectorAll<HTMLElement>('.lw-tabs__scroll'));
+    expect(buttons.map((b) => [b.dataset.side, b.getAttribute('aria-hidden'), b.tabIndex])).toEqual([
+      ['start', 'true', -1],
+      ['end', 'true', -1],
+    ]);
+  });
+
+  it('Tabs: selecting a tab that the list cuts scrolls the list to show it', async () => {
+    unmount = await mount('tabs', container);
+    const list = $('[role="tablist"]');
+    const team = Array.from(list.querySelectorAll<HTMLElement>('[role="tab"]')).find((t) => t.textContent === 'Team') as HTMLElement;
+    setScroll(list, { scrollWidth: 600, clientWidth: 300, scrollLeft: 0 });
+    setRect(list, { left: 0, top: 0, width: 300, height: 36 });
+    setRect(team, { left: 260, top: 0, width: 80, height: 36 });
+
+    await click(team);
+    expect(list.scrollLeft).toBe(340 - 300 + REVEAL_SPACE);
   });
 });

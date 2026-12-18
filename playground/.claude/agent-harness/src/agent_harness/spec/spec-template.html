@@ -149,7 +149,7 @@ main{padding:3.5rem clamp(1.25rem,4vw,4.5rem) 8rem;min-width:0}
    column, and .meta only wins the properties it names. */
 .meta{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;
   gap:.5rem;margin:0 0 1.6rem;padding:0;list-style:none}
-.meta .chip{flex:0 0 auto}
+.meta .chip{flex:0 1 auto;min-width:0;overflow-wrap:anywhere}
 .chip{
   font-family:var(--mono);font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;
   padding:.28rem .6rem;border:1px solid var(--rule);border-radius:3px;color:var(--ink-soft);background:var(--surface);
@@ -157,6 +157,7 @@ main{padding:3.5rem clamp(1.25rem,4vw,4.5rem) 8rem;min-width:0}
 .chip.is-live{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
 .standfirst{font-size:1.075rem;line-height:1.6;color:var(--ink-soft);margin:0;max-width:60ch}
 .standfirst strong{color:var(--ink);font-weight:600}
+.standfirst img{max-width:100%;height:auto;vertical-align:middle}
 
 article{max-width:none}
 article > *{max-width:var(--measure)}

@@ -159,6 +159,18 @@ describe('gitRunStore live records', () => {
     expect((await w.b.runs('production', 1))[0]?.result).toBe('ok');
   });
 
+  it('reads the runs of an environment with one listing and one fetch', async () => {
+    const w = world();
+    const finished = record('r-20261127-1001-aaaa');
+    await w.a.log.append('production', finished);
+    await w.a.write('production', record('r-20261127-1002-aaaa', { result: 'running' }));
+    const before = w.runner.calls.length;
+    const runs = await w.b.runs('production', 10);
+    // ls-remote and fetch each go to the remote, at about 2 s a call from a workstation.
+    const remote = w.runner.calls.slice(before).filter((c) => /^(ls-remote|fetch) /.test(c));
+    expect([runs.map((r) => r.run), remote.map((c) => c.split(' ')[0])]).toEqual([['r-20261127-1002-aaaa', 'r-20261127-1001-aaaa'], ['ls-remote', 'fetch']]);
+  });
+
   it('deletes the old run refs in one push when it prunes', async () => {
     const w = world();
     for (const run of ['r-20261127-1001-aaaa', 'r-20261127-1002-aaaa', 'r-20261127-1003-aaaa']) await w.a.write('production', record(run, { result: 'running' }));

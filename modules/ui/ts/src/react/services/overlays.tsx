@@ -7,12 +7,14 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
 } from 'react';
 import Info from 'lucide-react/icons/info';
 import X from 'lucide-react/icons/x';
+import { anchorPanel } from '../../services/anchor.mts';
 import { focusInOtherModal, tabbables } from '../../services/focus.mts';
 import { applyKey } from '../../services/machines/machine.mts';
 import { DisclosureMachine, overlayKey, TooltipMachine } from '../../services/machines/overlay.mts';
@@ -187,7 +189,8 @@ export interface PopoverProps {
 
 /**
  * A non-modal panel under a trigger button. A click outside or Escape closes it, and Escape gives
- * the focus back to the trigger. While open it is in the overlay stack.
+ * the focus back to the trigger. While open it is in the overlay stack, and the panel shows in the
+ * top layer at the trigger.
  */
 export function Popover({ label, children, title, open, onOpenChange, className, triggerClassName }: PopoverProps): ReactNode {
   const k = useKitClass('popover');
@@ -208,6 +211,7 @@ export function Popover({ label, children, title, open, onOpenChange, className,
     { modal: false },
   );
 
+  useLayoutEffect(() => (shown && trigger.current && panel.current ? anchorPanel(trigger.current, panel.current) : undefined), [shown]);
   useEffect(() => {
     if (!shown) return undefined;
     const outside = (event: Event): void => {

@@ -1,8 +1,12 @@
 /** @jsxImportSource solid-js */
-import { createEffect, createUniqueId, For, onCleanup, type JSX } from 'solid-js';
+import ChevronLeft from 'lucide-solid/icons/chevron-left';
+import ChevronRight from 'lucide-solid/icons/chevron-right';
+import { createEffect, createSignal, createUniqueId, For, on, onCleanup, onMount, type JSX } from 'solid-js';
+import { anchorPanel } from '../../services/anchor.mts';
 import { applyKey } from '../../services/machines/machine.mts';
 import { MenuMachine } from '../../services/machines/menu.mts';
 import { TabsMachine } from '../../services/machines/tabs.mts';
+import { overflowSide, revealTab, scrollTabs, watchOverflow, type TabOverflow } from '../../services/tab-scroll.mts';
 import { cx, useKitClass } from './context.tsx';
 import { bindKitMachine } from './machine.mts';
 
@@ -27,7 +31,8 @@ export interface TabsProps {
 
 /**
  * Tabs with automatic activation: the arrow keys, Home and End move the focus and select the tab.
- * Only the selected tab is in the Tab order (roving `tabindex`).
+ * Only the selected tab is in the Tab order (roving `tabindex`). A list wider than its box scrolls:
+ * the root gets `data-overflow`, the hidden side fades and shows a scroll button.
  */
 export function Tabs(props: TabsProps): JSX.Element {
   const k = useKitClass('tabs');
@@ -39,6 +44,20 @@ export function Tabs(props: TabsProps): JSX.Element {
     return m.selected();
   };
   const tabs: HTMLButtonElement[] = [];
+  let list: HTMLDivElement | undefined;
+  const [overflow, setOverflow] = createSignal<TabOverflow | null>(null);
+
+  onMount(() => {
+    if (list) onCleanup(watchOverflow(list, setOverflow));
+  });
+  createEffect(
+    on([selected, () => props.items.length], ([id]) => {
+      const tab = tabs[props.items.findIndex((item) => item.id === id)];
+      if (!list) return;
+      if (tab) revealTab(list, tab);
+      setOverflow(overflowSide(list));
+    }),
+  );
 
   const onKeyDown = (event: KeyboardEvent) => {
     const next = m.key(event.key);
@@ -48,8 +67,8 @@ export function Tabs(props: TabsProps): JSX.Element {
   };
 
   return (
-    <div class={cx(k('root'), props.class)}>
-      <div role="tablist" aria-label={props.label} class={k('list')} onKeyDown={onKeyDown}>
+    <div class={cx(k('root'), props.class)} data-overflow={overflow() ?? undefined}>
+      <div ref={list} role="tablist" aria-label={props.label} class={k('list')} onKeyDown={onKeyDown}>
         <For each={props.items}>
           {(item, index) => (
             <button
@@ -69,6 +88,13 @@ export function Tabs(props: TabsProps): JSX.Element {
           )}
         </For>
       </div>
+      <For each={['start', 'end'] as const}>
+        {(side) => (
+          <button type="button" class={k('scroll')} data-side={side} aria-hidden="true" tabIndex={-1} onClick={() => list && scrollTabs(list, side)}>
+            {side === 'start' ? <ChevronLeft aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
+          </button>
+        )}
+      </For>
       <For each={props.items}>
         {(item) => (
           <div
@@ -104,7 +130,7 @@ export interface MenuProps {
 /**
  * A menu button. Enter, Space and ArrowDown open the menu on the first item, ArrowUp on the last.
  * In the menu the arrow keys, Home and End move, Enter and Space choose, Escape closes and returns
- * the focus to the trigger, Tab closes.
+ * the focus to the trigger, Tab closes. The open list shows in the top layer at the trigger.
  */
 export function Menu(props: MenuProps): JSX.Element {
   const k = useKitClass('menu');
@@ -112,6 +138,7 @@ export function Menu(props: MenuProps): JSX.Element {
   const items: HTMLButtonElement[] = [];
   let root: HTMLDivElement | undefined;
   let trigger: HTMLButtonElement | undefined;
+  let list: HTMLUListElement | undefined;
   const m = new MenuMachine(
     () => props.items,
     () => trigger?.focus(),
@@ -119,6 +146,10 @@ export function Menu(props: MenuProps): JSX.Element {
   const state = bindKitMachine(m);
   const open = () => state().open;
 
+  // Made before the focus effect, so the list is in the top layer before the focus moves into it.
+  createEffect(() => {
+    if (open() && trigger && list) onCleanup(anchorPanel(trigger, list));
+  });
   createEffect(() => {
     if (open()) items[state().active]?.focus();
   });
@@ -154,7 +185,7 @@ export function Menu(props: MenuProps): JSX.Element {
       >
         {props.label}
       </button>
-      <ul role="menu" id={`${base}-menu`} aria-labelledby={`${base}-trigger`} class={k('list')} hidden={!open()} onKeyDown={(event) => applyKey(event, m.listKey(event.key))}>
+      <ul ref={list} role="menu" id={`${base}-menu`} aria-labelledby={`${base}-trigger`} class={k('list')} hidden={!open()} onKeyDown={(event) => applyKey(event, m.listKey(event.key))}>
         <For each={props.items}>
           {(item, index) => (
             <li role="none">
