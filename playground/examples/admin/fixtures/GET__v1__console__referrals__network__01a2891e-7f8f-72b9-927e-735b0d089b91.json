@@ -1,0 +1,27 @@
+{
+  "method": "GET",
+  "path": "/v1/console/referrals/network/01a2891e-7f8f-72b9-927e-735b0d089b91",
+  "query": "",
+  "status": 200,
+  "body": {
+    "userId": "01a2891e-7f8f-72b9-927e-735b0d089b91",
+    "invitedBy": null,
+    "levels": [
+      {
+        "depth": 1,
+        "rate": 1200,
+        "people": 9,
+        "pending": 3,
+        "earned": {}
+      },
+      {
+        "depth": 2,
+        "rate": 600,
+        "people": 0,
+        "pending": 0,
+        "earned": {}
+      }
+    ],
+    "totals": []
+  }
+}

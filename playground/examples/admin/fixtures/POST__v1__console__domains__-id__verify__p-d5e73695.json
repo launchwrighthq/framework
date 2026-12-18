@@ -5,17 +5,17 @@
   "status": 200,
   "body": {
     "domain": {
-      "id": "01a288f2-9108-7730-a1a9-a76b7133ea48",
+      "id": "01a2891e-60a6-729b-ac25-91f37f2a7a63",
       "hostname": "help.example.com",
       "state": "pending",
       "record": {
         "type": "TXT",
         "name": "_lw-verify.help.example.com",
-        "value": "lw-verify=RQHjrg8f4_4TPjpHvSaCEZBfjug0Kx9N"
+        "value": "lw-verify=f_SkoC-0oPituDP56uGjvR1tZj5xxHtL"
       },
-      "checkedAt": "2026-12-18T11:41:42.965Z",
+      "checkedAt": "2026-12-18T12:29:32.958Z",
       "verifiedAt": null,
-      "createdAt": "2026-12-18T11:38:47.738Z"
+      "createdAt": "2026-12-18T12:26:38.645Z"
     },
     "outcome": "pending"
   }

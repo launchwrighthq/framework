@@ -358,10 +358,9 @@ const PRESSES: Record<string, Press> = {
   'GET /v1/console/partner-bots/:id': async (page) => {
     await openBot(page);
   },
-  'GET /v1/console/llm/prompts/versions?path=chat/reply.prompt': async (page) => {
-    await row(page, 'chat/reply.prompt').getByRole('button', { name: 'Versions' }).click();
-    await expect(overlay(page, 'chat/reply.prompt').locator('table.lw-console-table tbody tr').first()).toBeVisible();
-  },
+  'GET /v1/console/llm/prompts/versions?path=chat/reply.prompt': (page) => openVersions(page, 'chat/reply.prompt'),
+  'GET /v1/console/llm/prompts/versions?path=chat/_tone.prompt': (page) => openVersions(page, 'chat/_tone.prompt'),
+  'GET /v1/console/llm/prompts/versions?path=chat/labels.yaml': (page) => openVersions(page, 'chat/labels.yaml'),
   'GET /v1/console/broadcasts/:id/stats': async (page) => {
     await rowItem(page, 'Sending', 'Stats');
     await expect(page.getByRole('dialog', { name: /^Stats of / }).locator('table.lw-console-table tbody tr').first()).toBeVisible();
@@ -402,6 +401,11 @@ async function openUser(page: Page): Promise<void> {
 }
 
 /** Opens the sheet of the requested partner bot that actions.json names. */
+async function openVersions(page: Page, path: string): Promise<void> {
+  await row(page, path).getByRole('button', { name: 'Versions' }).click();
+  await expect(overlay(page, path).locator('table.lw-console-table tbody tr').first()).toBeVisible();
+}
+
 async function openBot(page: Page): Promise<Locator> {
   await row(page, 'night_shift_2_bot').locator('td').first().click();
   const sheet = page.getByRole('dialog', { name: 'Night Shift' });

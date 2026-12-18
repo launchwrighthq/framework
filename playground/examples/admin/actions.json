@@ -47,6 +47,8 @@
     { "page": "/queue", "label": "Open a job", "path": "/v1/console/queue/jobs/:id", "row": { "list": "/v1/console/queue/jobs", "where": { "state": "failed" } } },
     { "page": "/partner-bots", "label": "Open a bot", "path": "/v1/console/partner-bots/:id", "row": { "list": "/v1/console/partner-bots", "where": { "suggestedUsername": "night_shift_2_bot" } } },
     { "page": "/llm/prompts", "label": "Versions", "path": "/v1/console/llm/prompts/versions?path=chat/reply.prompt" },
+    { "page": "/llm/prompts", "label": "Versions", "path": "/v1/console/llm/prompts/versions?path=chat/_tone.prompt" },
+    { "page": "/llm/prompts", "label": "Versions", "path": "/v1/console/llm/prompts/versions?path=chat/labels.yaml" },
     { "page": "/broadcasts", "label": "Stats", "path": "/v1/console/broadcasts/:id/stats", "row": { "list": "/v1/console/broadcasts", "where": { "state": "sending" } } },
     { "page": "/abtests", "label": "Open a test", "path": "/v1/console/abtests/:id", "row": { "list": "/v1/console/abtests", "where": { "name": "notes.layout" }, "key": "name" } },
     { "page": "/bots", "label": "Details", "path": "/v1/console/bots/:id", "row": { "list": "/v1/console/bots", "where": {} } },

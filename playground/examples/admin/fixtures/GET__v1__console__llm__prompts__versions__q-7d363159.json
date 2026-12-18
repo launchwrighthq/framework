@@ -1,0 +1,22 @@
+{
+  "method": "GET",
+  "path": "/v1/console/llm/prompts/versions",
+  "query": "path=chat%2F_tone.prompt",
+  "status": 200,
+  "body": {
+    "path": "chat/_tone.prompt",
+    "kind": "fragment",
+    "versions": [
+      {
+        "version": 0,
+        "createdAt": null,
+        "body": "---\ndescription: The tone of every chat reply.\nvariables:\n  name: the display name of the speaker\n---\nSpeak as {{ name }} in short sentences.\n",
+        "hashes": {
+          "chat/reply": "197a395d0322"
+        },
+        "current": true,
+        "faults": []
+      }
+    ]
+  }
+}

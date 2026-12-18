@@ -1,0 +1,22 @@
+{
+  "method": "GET",
+  "path": "/v1/console/llm/prompts/versions",
+  "query": "path=chat%2Flabels.yaml",
+  "status": 200,
+  "body": {
+    "path": "chat/labels.yaml",
+    "kind": "table",
+    "versions": [
+      {
+        "version": 0,
+        "createdAt": null,
+        "body": "calm: Answer calmly.\nwarm: Answer warmly.\n",
+        "hashes": {
+          "chat/reply": "197a395d0322"
+        },
+        "current": true,
+        "faults": []
+      }
+    ]
+  }
+}

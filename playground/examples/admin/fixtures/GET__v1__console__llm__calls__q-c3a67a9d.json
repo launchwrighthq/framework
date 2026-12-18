@@ -6,8 +6,8 @@
   "body": {
     "rows": [
       {
-        "id": "01a288f4-69f0-77ca-9bb6-1d9e120e7e60",
-        "startedAt": "2026-12-11T01:40:48.802Z",
+        "id": "01a28920-31c0-7487-a6cd-4a6289809ee7",
+        "startedAt": "2026-12-11T02:28:37.711Z",
         "task": "i18n.translate",
         "modality": "chat",
         "profile": "default",
@@ -28,7 +28,7 @@
         "promptName": null,
         "promptHash": null,
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "actor": "01a288f2-8ebb-74b1-a51d-11de66fb0975",
+        "actor": "01a2891e-5e4a-7573-ba23-0dea1fe275e5",
         "jobId": null,
         "httpStatus": 529,
         "errorKind": "overloaded",

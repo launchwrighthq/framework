@@ -1,0 +1,48 @@
+{
+  "method": "GET",
+  "path": "/v1/console/partner-requests/01a2891e-7878-7562-bb2a-4d6ba4ca0505",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2891e-7878-7562-bb2a-4d6ba4ca0505",
+    "kind": "partners.payout",
+    "label": "Payout",
+    "state": "pending",
+    "partner": {
+      "id": "01a2891e-77aa-707b-bec1-464f442c10b2",
+      "slug": "orbit-deals",
+      "name": "Orbit Deals"
+    },
+    "payload": {
+      "payoutId": "01a2891e-7875-76ed-9616-85f8e6427252",
+      "partnerId": "01a2891e-77aa-707b-bec1-464f442c10b2"
+    },
+    "requestedBy": "01a2891e-77a5-77d6-b257-cf27693a6ce2",
+    "reviewedBy": null,
+    "reason": null,
+    "lastError": null,
+    "createdAt": "2026-12-18T12:26:44.736Z",
+    "decidedAt": null,
+    "detail": {
+      "payout": {
+        "id": "01a2891e-7875-76ed-9616-85f8e6427252",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "partnerId": "01a2891e-77aa-707b-bec1-464f442c10b2",
+        "requestId": "01a2891e-7878-7562-bb2a-4d6ba4ca0505",
+        "amountMinor": 5000,
+        "currency": "USD",
+        "rail": "usdt_trc20",
+        "address": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+        "state": "pending",
+        "requestedBy": "01a2891e-77a5-77d6-b257-cf27693a6ce2",
+        "requestedAt": "2026-12-18T12:26:44.740Z",
+        "decidedBy": null,
+        "decidedAt": null,
+        "txHash": null,
+        "note": null,
+        "reason": null
+      },
+      "balanceMinor": 0
+    }
+  }
+}

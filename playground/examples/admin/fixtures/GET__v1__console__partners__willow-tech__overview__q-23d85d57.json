@@ -8,7 +8,7 @@
     "currency": "USD",
     "links": [
       {
-        "id": "9ed0636d-331d-4928-ac4b-d98cee0b49ce",
+        "id": "39db752d-c373-4851-bdc9-28fe9590ffa4",
         "code": 2,
         "name": "Newsletter",
         "opens": 3,
@@ -17,7 +17,7 @@
         "revenueMinor": 3399
       },
       {
-        "id": "8380818a-4467-4b3c-84d5-e6cee1a4261c",
+        "id": "7a754259-03c6-45a2-8aa3-57085d589f20",
         "code": 1,
         "name": "Video description",
         "opens": 2,
@@ -26,7 +26,7 @@
         "revenueMinor": 2900
       },
       {
-        "id": "d1a1de4c-0f66-4313-9820-225cf41c3b0b",
+        "id": "cdd6961f-c2ec-43ac-8a98-d0f57cee1933",
         "code": 3,
         "name": "Channel post",
         "opens": 1,

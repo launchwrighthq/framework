@@ -4,16 +4,16 @@
   "query": "",
   "status": 200,
   "body": {
-    "id": "01a288f5-3d71-76b9-b15a-8994a2e60594",
+    "id": "01a28921-097a-771e-8785-7c18d510384a",
     "hostname": "blog.example.com",
     "state": "pending",
     "record": {
       "type": "TXT",
       "name": "_lw-verify.blog.example.com",
-      "value": "lw-verify=gJPNt_xFoBSAysFM56cjuWsem2Mo8I4C"
+      "value": "lw-verify=2Ey-hrhH5ueFg6eez6jN9ESw2QNNZOzB"
     },
     "checkedAt": null,
     "verifiedAt": null,
-    "createdAt": "2026-12-18T11:41:42.947Z"
+    "createdAt": "2026-12-18T12:29:32.937Z"
   }
 }

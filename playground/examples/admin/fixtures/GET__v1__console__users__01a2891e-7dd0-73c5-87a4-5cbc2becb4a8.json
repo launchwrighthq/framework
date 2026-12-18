@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a2891e-7dd0-73c5-87a4-5cbc2becb4a8",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2891e-7dd0-73c5-87a4-5cbc2becb4a8",
+    "email": "yuki.tanaka@example.com",
+    "displayName": "Yuki Tanaka",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-12T12:26:46.111Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

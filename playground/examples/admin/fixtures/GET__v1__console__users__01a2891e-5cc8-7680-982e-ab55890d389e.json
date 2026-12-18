@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a2891e-5cc8-7680-982e-ab55890d389e",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2891e-5cc8-7680-982e-ab55890d389e",
+    "email": "marcus.lee@example.com",
+    "displayName": "Marcus Lee",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-11-23T12:26:37.656Z",
+    "identities": [],
+    "sessions": {
+      "live": 2,
+      "lastSeenAt": "2026-12-17T12:26:37.661Z"
+    }
+  }
+}

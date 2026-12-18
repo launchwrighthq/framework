@@ -5,37 +5,37 @@
   "status": 200,
   "body": [
     {
-      "id": "01a288f2-9148-734b-a867-4bb21bc69449",
-      "userId": "01a288f2-8d2f-7112-bdb9-302b14ee1337",
+      "id": "01a2891e-60e9-7446-b344-d3f576ab5617",
+      "userId": "01a2891e-5cba-73cb-b229-357edc8465c1",
       "name": "Mobile build",
-      "prefix": "lw_DXxyUJ5gDfTs",
+      "prefix": "lw_22CziiW9H1Ht",
       "scopes": [
         "abtests.read",
         "approvals.read"
       ],
       "lastUsedAt": null,
-      "expiresAt": "2026-12-23T11:38:47.798Z",
+      "expiresAt": "2026-12-23T12:26:38.708Z",
       "revokedAt": null,
-      "createdAt": "2026-12-18T11:38:47.803Z"
+      "createdAt": "2026-12-18T12:26:38.712Z"
     },
     {
-      "id": "01a288f2-9142-74cd-a8c1-b10f62a523ac",
-      "userId": "01a288f2-8d2f-7112-bdb9-302b14ee1337",
+      "id": "01a2891e-60e3-74b5-8c8c-417a1e322024",
+      "userId": "01a2891e-5cba-73cb-b229-357edc8465c1",
       "name": "Status page",
-      "prefix": "lw_e2p-1HH04z3C",
+      "prefix": "lw_6a0BBatiBe7V",
       "scopes": [
         "abtests.read"
       ],
       "lastUsedAt": null,
       "expiresAt": null,
       "revokedAt": null,
-      "createdAt": "2026-12-18T11:38:47.796Z"
+      "createdAt": "2026-12-18T12:26:38.706Z"
     },
     {
-      "id": "01a288f2-913e-7562-b69d-825410abc046",
-      "userId": "01a288f2-8d2f-7112-bdb9-302b14ee1337",
+      "id": "01a2891e-60df-764a-a96b-3650c93f715b",
+      "userId": "01a2891e-5cba-73cb-b229-357edc8465c1",
       "name": "Data warehouse",
-      "prefix": "lw_cmNH8RwYM0zP",
+      "prefix": "lw_Zrzp7Lmdbvl9",
       "scopes": [
         "abtests.read",
         "approvals.read",
@@ -45,13 +45,13 @@
       "lastUsedAt": null,
       "expiresAt": null,
       "revokedAt": null,
-      "createdAt": "2026-12-18T11:38:47.792Z"
+      "createdAt": "2026-12-18T12:26:38.702Z"
     },
     {
-      "id": "01a288f2-9135-743e-97e8-b9d185205b4e",
-      "userId": "01a288f2-8d2f-7112-bdb9-302b14ee1337",
+      "id": "01a2891e-60d5-7497-9df7-c3fe9e711651",
+      "userId": "01a2891e-5cba-73cb-b229-357edc8465c1",
       "name": "Support desk",
-      "prefix": "lw_PO2wFaT0SYGw",
+      "prefix": "lw_lfp5mLyZLc6V",
       "scopes": [
         "abtests.read",
         "approvals.read",
@@ -60,13 +60,13 @@
       "lastUsedAt": null,
       "expiresAt": null,
       "revokedAt": null,
-      "createdAt": "2026-12-18T11:38:47.783Z"
+      "createdAt": "2026-12-18T12:26:38.692Z"
     },
     {
-      "id": "01a288f2-912d-727a-a423-336be12420f6",
-      "userId": "01a288f2-8d2f-7112-bdb9-302b14ee1337",
+      "id": "01a2891e-60cb-71e5-b98f-a918d0ec78cc",
+      "userId": "01a2891e-5cba-73cb-b229-357edc8465c1",
       "name": "Billing sync",
-      "prefix": "lw_qQwkS3RPBMWq",
+      "prefix": "lw_wRLR0DHYhHiQ",
       "scopes": [
         "abtests.read",
         "approvals.read"
@@ -74,20 +74,20 @@
       "lastUsedAt": null,
       "expiresAt": null,
       "revokedAt": null,
-      "createdAt": "2026-12-18T11:38:47.775Z"
+      "createdAt": "2026-12-18T12:26:38.682Z"
     },
     {
-      "id": "01a288f2-9122-7671-9cf3-5c9e451ee536",
-      "userId": "01a288f2-8d2f-7112-bdb9-302b14ee1337",
+      "id": "01a2891e-60c1-71bd-9d84-4123769082ac",
+      "userId": "01a2891e-5cba-73cb-b229-357edc8465c1",
       "name": "Reporting export",
-      "prefix": "lw_3LCjSEC-wvpQ",
+      "prefix": "lw_N8fMfzSZPn70",
       "scopes": [
         "abtests.read"
       ],
       "lastUsedAt": null,
       "expiresAt": null,
       "revokedAt": null,
-      "createdAt": "2026-12-18T11:38:47.765Z"
+      "createdAt": "2026-12-18T12:26:38.672Z"
     }
   ]
 }

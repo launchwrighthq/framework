@@ -1,0 +1,34 @@
+{
+  "method": "GET",
+  "path": "/v1/console/broadcasts/01a28920-3144-7207-b1c4-d2c11158cd44",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a28920-3144-7207-b1c4-d2c11158cd44",
+    "name": "Weekly digest 4",
+    "state": "draft",
+    "channels": [
+      "in-app"
+    ],
+    "audience": {
+      "criteria": {}
+    },
+    "words": {
+      "byLocale": {
+        "en": {
+          "text": "Your week in review: new this week."
+        }
+      },
+      "fallback": "en"
+    },
+    "abtest": null,
+    "groupWords": null,
+    "sendAt": null,
+    "startedAt": null,
+    "pausedAt": null,
+    "finishedAt": null,
+    "recipientCount": 0,
+    "queuedCount": 0,
+    "createdAt": "2026-12-18T12:28:37.587Z"
+  }
+}
