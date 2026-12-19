@@ -54,6 +54,7 @@ export default defineConfig({
       },
     },
     rbac: {},
+    stats: {},
     secrets: {
       drivers: { fake: {} },
       sealed: { key: 'AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=', indexKey: 'AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=' },
@@ -100,7 +101,7 @@ export default defineConfig({
         },
       },
     },
-    ci: { gate: [{ name: 'brand', cmd: 'lw brand check' }, { name: 'lab', cmd: 'lw lab check' }] },
+    ci: { gate: [{ name: 'brand', cmd: 'lw brand check' }, { name: 'lab', cmd: 'lw lab check' }, { name: 'stats', cmd: 'lw stats triggers --check' }] },
     i18n: { locales: ['en', 'ru', 'pt-BR'], defaultLocale: 'en' },
     ui: { theme: 'default' },
     // The Mini App signs in through the auth route under `auth.routes.prefix`.

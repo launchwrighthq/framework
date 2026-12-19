@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { buildTokens, COLOR_ROLES, COMPONENTS, DEFAULT_SCALE, KIT_CSS, mergeScale, renderCss, tailwindTheme } from '../../../src/index.mts';
-import { REVEAL_MARGIN } from '../../../src/services/tab-scroll.mts';
 
 const tokens = buildTokens({ seed: '#3b5bdb', variant: 'TonalSpot' });
 
@@ -126,25 +125,30 @@ describe('KIT_CSS', () => {
     expect([list.get('overflow-x'), list.get('flex-wrap')]).toEqual(['auto', undefined]);
   });
 
-  it('hides the tab list scrollbar in every engine and fades a side with hidden tabs', () => {
-    expect(rule(KIT_CSS, '.lw-tabs__list').get('scrollbar-width')).toBe('none');
-    expect(rule(KIT_CSS, '.lw-tabs__list::-webkit-scrollbar').get('display')).toBe('none');
-    const mask = (selector: string) => rule(KIT_CSS, selector).get('mask-image');
-    expect([mask('.lw-tabs__bar--start > .lw-tabs__list'), mask('.lw-tabs__bar--end > .lw-tabs__list'), mask('.lw-tabs__bar--start.lw-tabs__bar--end > .lw-tabs__list')]).toEqual([
-      'linear-gradient(to right, transparent 0px, black 24px)',
-      'linear-gradient(to left, transparent 0px, black 24px)',
-      'linear-gradient(to right, transparent 0px, black 24px, black calc(100% - 24px), transparent calc(100% - 0px))',
-    ]);
+  it('fades the side of a tab list with hidden tabs and shows the scroll button of that side', () => {
+    expect(rule(KIT_CSS, '.lw-tabs__scroll').get('display')).toBe('none');
+    expect(rule(KIT_CSS, '.lw-tabs[data-overflow="end"] > .lw-tabs__list').get('mask-image')).toBe('linear-gradient(to right, black calc(100% - 48px), transparent)');
+    expect(KIT_CSS).toContain('.lw-tabs[data-overflow="end"] > .lw-tabs__scroll[data-side="end"], .lw-tabs[data-overflow="both"] > .lw-tabs__scroll[data-side="end"] { display: flex; }');
   });
 
-  it('shows the tab scroll arrows only to a fine pointer that hovers', () => {
-    expect(rule(KIT_CSS, '.lw-tabs__scroll').get('display')).toBe('none');
-    const query = '@media (hover: hover) and (pointer: fine) {';
-    const block = KIT_CSS.slice(KIT_CSS.indexOf(query));
-    expect(rule(block, '  .lw-tabs__scroll').get('display')).toBe('inline-grid');
-    // The reveal of a tab keeps REVEAL_MARGIN beside it, so the tab clears the arrow and the fade.
-    expect(rule(block, '  .lw-tabs__list').get('scroll-padding-inline')).toBe(`${REVEAL_MARGIN}px`);
-    expect(rule(block, '.lw-tabs__bar--start > .lw-tabs__list').get('mask-image')).toBe(`linear-gradient(to right, transparent 32px, black ${REVEAL_MARGIN}px)`);
+  it('shows the tab scroll buttons only to a hovering fine pointer and hides every scrollbar', () => {
+    // A touch screen swipes the list, so a button there only covers a tab.
+    const hover = KIT_CSS.indexOf('@media (hover: hover) and (pointer: fine) {');
+    expect(hover).toBeGreaterThan(-1);
+    expect(KIT_CSS.indexOf('> .lw-tabs__scroll[data-side="end"] { display: flex; }')).toBeGreaterThan(hover);
+    expect([rule(KIT_CSS, '.lw-tabs__list').get('scrollbar-width'), rule(KIT_CSS, '.lw-tabs__list::-webkit-scrollbar').get('display')]).toEqual(['none', 'none']);
+  });
+
+  it('fixes the menu list and the popover panel at the place the script gives', () => {
+    // The UA style of a popover sets inset 0 and margin auto, which centre the panel without these.
+    const placed = ['.lw-menu__list', '.lw-popover__panel'].map((part) => {
+      const css = rule(KIT_CSS, part);
+      return [css.get('position'), css.get('inset'), css.get('margin'), css.get('top'), css.get('left')];
+    });
+    expect(placed).toEqual([
+      ['fixed', 'auto', '0', undefined, undefined],
+      ['fixed', 'auto', '0', undefined, undefined],
+    ]);
   });
 
   it('centres the actions of a section head on the title line, in grid row 1', () => {

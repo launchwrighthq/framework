@@ -208,7 +208,10 @@ lw verify
 4. The command gets the project root, the output streams and the config sections, with the driver
    picks of the environment. It gets more only when its command spec declares it. `app: 'boot'`
    gives a booted app of the module, and `app: 'register'` an app that only registers, so it opens
-   no database connection. `withModules` adds modules to that app, and `optionalModules` adds each
+   no database connection. `dependents: true` adds every installed module that requires the module
+   of the command. `lw stats` uses it with `app: 'register'`, so it sees the rollups that those
+   modules and the project providers register, and boots no module. `withModules` adds modules
+   to that app, and `optionalModules` adds each
    one that the project has. `needs` names project data, such as `needs: ['schemaSources']`, and
    `subcommands` changes these fields for one subcommand. For example, `lw deploy static` boots
    `edge` too, and also `storage` when the project has it, so chunk retention

@@ -89,7 +89,8 @@
       { "text": "Migrations", "link": "/database/migrations" },
       { "text": "Models and Repositories", "link": "/database/models-repositories" },
       { "text": "Python Access", "link": "/database/python-access" },
-      { "text": "Soft Delete and Erasure", "link": "/database/soft-delete-erasure" }
+      { "text": "Soft Delete and Erasure", "link": "/database/soft-delete-erasure" },
+      { "text": "Rollups", "link": "/database/rollups" }
     ]
   },
   {

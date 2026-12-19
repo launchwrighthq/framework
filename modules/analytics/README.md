@@ -3,16 +3,15 @@
 Role: `ts` ([framework roles](../../docs/site/getting-started/project-structure.md#framework-roles)).
 
 `@launchwrighthq/analytics` gives product analytics to a Launchwright project: tracked events,
-hourly and daily rollups, realtime counters and presence on the cache, and server-side ad
-pixels, and Google Analytics 4 in the page and on the server. Spec section 2.11.4 (`analytics` row)
-describes it. The module is TS only.
+hourly and daily event counts on the `stats` module, realtime counters and presence on the cache,
+and server-side ad pixels, and Google Analytics 4 in the page and on the server. Spec section
+2.11.4 (`analytics` row) describes it. The module is TS only.
 
 | Part | Exports |
 |---|---|
 | Service | token `ANALYTICS` (`Analytics`), `AnalyticsService` |
 | Events | `defineTrackedEvent`, `track`, table `analyticsEvents` |
-| Rollups | `rollup`, `series`, `rollupJob` (`analytics.rollup`), table `analyticsRollups` |
-| Rollup engine | token `STATS` (`RollupEngine`), `statRow`, `eventsSource`, token `SNAPSHOTS` (`SnapshotStore`), tables `analyticsStatBuckets`, `analyticsDirtyHours`, `analyticsRollupState`, `analyticsSnapshots` |
+| Event rollup | `eventRollup`, `EVENTS_ROLLUP` (`analytics-events`), `series` of `ANALYTICS` |
 | Realtime | `presence` (`CachePresence`), `counters` (`CacheCounters`) |
 | Account merges | `analyticsFoldHook`, `moveEvents`, `foldPayload`, job `analytics.fold` |
 | Upgrade | `dropEmptyExposures` (the A/B table of v0.1) |
@@ -23,7 +22,7 @@ describes it. The module is TS only.
 | Components | `@launchwrighthq/analytics/react` and `@launchwrighthq/analytics/solid`: `Analytics`, `startAnalytics` |
 | Testing | `@launchwrighthq/analytics/testing`: `pixelContract`, `contractEvent`, `FakePixelDriver`, `ga4Contract`, `contractGa4Request`, `FakeGa4Driver` |
 
-The provider `analyticsProvider` needs the `db`, `cache` and `http` providers. `queue` and
+The provider `analyticsProvider` needs the `db`, `cache`, `http` and `stats` providers. `queue` and
 `observe` are optional peers. `react` and `solid-js` are optional peers of the component subpaths.
 
 ## Events
@@ -40,70 +39,41 @@ checks the props against it and stores the parsed props. A bad prop throws
 The table has the index `(tenant_id, name, at)` and the primary key `(id, at)`. It has no other
 unique constraint, so a project can make it a range partition on `at` in a hand-written migration.
 
-## Rollups
+## Event rollup
 
-`rollup(from, to, bucket)` counts the events of `[from, to)` per tenant, name, bucket (`hour` or
-`day`, in UTC) and dims. It widens the range to whole buckets. Each event name gets a total row
-per bucket with `dims` `{}`. The `dims` of an event definition name the props that also split the
-count, for example `dims: ['plan']`. Such an event also gets one row per value. A total never sums
-dim rows, so a process that rolls up without the definition cannot count an event twice.
+The rollup engine, the snapshots and their jobs live in the `stats` module
+([README](../stats/README.md)). `analytics` requires `stats` and declares one rollup on it.
 
-The write is an upsert on `(tenant_id, name, bucket, bucket_start, dims_hash)` that sets the count.
-So a second run over the same range gives the same rows, and a late event fixes its bucket on the
-next run. `series({ tenantId, name, bucket, from, to, dims? })` reads the counts per bucket: the
-total rows without `dims`, or the sum of the dim rows that hold `dims`.
-
-The `queue` module is not merged yet. `rollupJob` is `{ kind: 'analytics.rollup', schema, handle }`.
-`handle(payload, container)` runs one rollup. Without `from`, it starts at the previous bucket.
-Without `to`, it ends now. So a run each hour with `{}` also completes the hour that closed.
-
-## Rollup engine
-
-`STATS` (`RollupEngine`, v0.2 spec 2.14) keeps counts of any registered source current, with
-dirty hours and backfill.
+`eventRollup({ key, names?, dims? })` gives a declared rollup (`rollupOf` of `stats`) over
+`analytics_events`. It has the measure `events` (1 per event), the dim `name`, and one dim per
+prop of `dims`: the text of `props ->> '<prop>'`. `names` keeps only those event names. More than
+3 props, a prop name that is not letters, digits and `_`, or the prop `name` throws
+`analytics.rollup.dims`.
 
 ```ts
-const stats = app.get(STATS);
-stats.register({
-  key: 'orders',
-  version: 1,
-  dims: ['plan'],
-  measures: ['paid', 'revenue'],
-  rows: (db, w) => db.select(statRow({ tenantId: orders.tenantId, at: orders.paidAt, measure: 'paid', dims: [orders.plan] })).from(orders).where(and(gte(orders.paidAt, w.from), lt(orders.paidAt, w.to))),
-  first: async (db) => (await db.select({ at: min(orders.paidAt) }).from(orders))[0]?.at ?? null,
-});
-stats.register(eventsSource('events', { names: ['page.view'] })); // a ready source on analytics_events
-await stats.run('orders');
-await stats.markDirty('orders', [refundedOrder.paidAt], { db: tx }); // a late write to an old hour
-await stats.read({ source: 'orders', measure: 'paid', tenantId, from, to, grain: 'day', groupBy: ['plan'] });
+const plays = addStatSource(app, eventRollup({ key: 'plays', names: ['episode.played'], dims: ['show'] })); // in the register of a provider
+await app.get(STATS).read(plays, { tenantId, measures: ['events'], from, to, grain: 'day', groupBy: ['show'] });
 ```
 
-- A source answers rows of `(tenant_id, hour, measure, d1, d2, d3, d4, value)` for a window;
-  `statRow` builds them. At most 4 dims. The buckets are `analytics_stat_buckets`, one row per
-  tenant, metric `<key>.<measure>`, UTC hour and dims.
-- `run(key)` is one transaction. It counts again the trailing `trailingHours` (default 48) up to
-  now, every hour with a fresh mark in `analytics_dirty_hours`, and then backfills
-  `backfillDays` (default 7) before the covered range until it reaches `first()`. The state per
-  source is `analytics_rollup_state` (`covered_from`, `covered_to`, `complete`, last rows and ms).
-  A new `version` deletes the buckets of the source and counts the history again.
-- `markDirty(key, moments, { untilMs?, db? })` marks the hours older than the trailing window.
-  A mark written again moves `marked_at` forward, so a run that read the old mark leaves the new
-  one fresh. A counted mark past `until` is deleted.
-- `read(query)` rounds the range to whole hours, takes the buckets where the state covers it and
-  counts the rest live from `rows`. `where` filters and `groupBy` splits by dim name. One point per
-  `hour` or `day` (default).
-- `runAll()` runs every source. A failed source does not stop the others; the call then throws
-  `analytics.stats.failed` with the source keys.
+The register of the provider adds the rollup `analytics-events` (`EVENTS_ROLLUP`) over every
+event, with the props of `analytics.eventDims` as dims. Like each declared rollup, it needs its
+triggers on `analytics_events`: run `lw stats triggers`, then `lw db migrate`.
 
-`SNAPSHOTS` (`SnapshotStore`) keeps answers that no bucket holds, such as a top list, in
-`analytics_snapshots`: `register({ key, ranges, everyMs, everyMsFor?, compute })`, `get(key,
-range)` (the stored value, or one computed now), `read(key, range)` (null when older than three
-cadences) and `refresh(budgetMs?)` (the due ones, oldest first; failures throw
-`analytics.snapshot.failed` after the others ran).
+`series({ tenantId, name, bucket, from, to, dims? })` reads `analytics-events` through
+`STATS.read`. It gives the count of one event name per `hour` or `day` bucket whose UTC start is
+in `[from, to)`, as `{ bucketStart, count }`. A bucket with no event gives no point. `dims` keeps
+the events whose props hold the given values. Each prop of `dims` must be one of
+`analytics.eventDims`, else `analytics.series.dim`.
 
-With the `queue` module, `analytics.stats.cron` schedules job `analytics.stats` (`runAll`) and
-`analytics.stats.snapshotsCron` schedules job `analytics.snapshots` (`refresh`). Both are null by
-default, so nothing is scheduled.
+| Code | When |
+|---|---|
+| `analytics.rollup.bucket` | `bucket` is not `hour` or `day`. |
+| `analytics.rollup.range` | `from` or `to` is not a valid date, or `from` is not before `to`. |
+| `analytics.series.dim` | A prop of `dims` is not in `analytics.eventDims`, or its value is an object. |
+| `analytics.series.stats` | The app has no `stats` module. |
+
+The `dims` of `defineTrackedEvent` stay on the definition. They no longer split a count: list the
+props in `analytics.eventDims`.
 
 ## Presence and counters
 
@@ -477,8 +447,7 @@ Section `analytics`:
 | `pixels.default` | `fake` | The driver of `AD_PIXELS.driver()`. |
 | `pixels.drivers.<name>` | `{}` | The config of each pixel driver. `send` uses every name here. |
 | `pixels.dedupeTtlMs` | `172800000` | How long an event id that a driver took is remembered. |
-| `stats.cron` | `null` | With `queue`: the cron of job `analytics.stats`. Null: not scheduled. |
-| `stats.snapshotsCron` | `null` | With `queue`: the cron of job `analytics.snapshots`. Null: not scheduled. |
+| `eventDims` | `[]` | Up to 3 prop names. The event rollup `analytics-events` counts by them, so `series` can filter by their values. |
 | `ga4.measurementId` | none | The short form: one GA4 tag named `default` on every surface. Not with `ga4.tags`. |
 | `ga4.tags.<name>` | none | The named tags, each `{ measurementId, surfaces, kind, apiSecret, loader, campaign, events }`. |
 | `ga4.mode` | `hybrid` | `client`, `server` or `hybrid`: the transport of each event. |
@@ -499,6 +468,9 @@ Section `analytics`:
 | `ga4.drivers.<name>` | `{}` | The config of each ga4 driver. |
 | `ga4.server.collectPath` | `/v1/analytics/collect` | The path of the collect route. |
 | `ga4.server.ratePerMinute` | `120` | Collect requests per client and minute. |
+
+The old key `analytics.stats` fails the config check with `stats.config.moved`. Its crons are
+`stats.cron` and `stats.snapshotsCron` of the `stats` module now.
 
 Pixel driver keys:
 
@@ -544,7 +516,7 @@ await app.get(AD_PIXELS).send({ eventId: orderId, name: 'Purchase', at: new Date
 
 `analytics_events` holds the user or visitor id in `actor_id` and the `props` that the project
 tracks. The framework tracks no personal value in `props`. A project that tracks one binds a
-`USER_DATA` hook that wipes it. The rollups and the stat buckets hold counts only.
+`USER_DATA` hook that wipes it. The event rollup holds counts only.
 
 ## Tests
 
@@ -563,3 +535,4 @@ drivers run the `pixel` contract suite against them and never open a socket. The
 
 - Reference: [analytics](../../docs/site/reference/modules/analytics.md).
 - Guide: [Analytics](../../docs/site/payments-growth/analytics.md).
+- Rollups: [stats](../stats/README.md) and the guide [Rollups](../../docs/site/database/rollups.md).

@@ -34,18 +34,24 @@ async function siteFolder(files: Record<string, string>): Promise<string> {
 
 describe('commandNeeds', () => {
   it('gives the app and the needs of the spec when no subcommand entry matches', () => {
-    expect(commandNeeds(edgeCommand, ['purge', '--all'])).toEqual({ app: 'boot', needs: ['edge', 'archive'], withModules: [], optionalModules: [] });
+    expect(commandNeeds(edgeCommand, ['purge', '--all'])).toEqual({ app: 'boot', needs: ['edge', 'archive'], withModules: [], optionalModules: [], dependents: false });
   });
 
   it('lets a subcommand entry replace each field it sets and keep the others', () => {
-    expect(commandNeeds(edgeCommand, ['build', '--target', 'workers'])).toEqual({ app: 'none', needs: [], withModules: [], optionalModules: [] });
-    expect(commandNeeds(edgeCommand, ['deploy'])).toEqual({ app: 'boot', needs: ['edge', 'archive'], withModules: [], optionalModules: ['storage'] });
+    expect(commandNeeds(edgeCommand, ['build', '--target', 'workers'])).toEqual({ app: 'none', needs: [], withModules: [], optionalModules: [], dependents: false });
+    expect(commandNeeds(edgeCommand, ['deploy'])).toEqual({ app: 'boot', needs: ['edge', 'archive'], withModules: [], optionalModules: ['storage'], dependents: false });
   });
 
   it('gives no app to a spec that declares none and ignores a subcommand named like an object key', () => {
     const spec = { name: 'x', subcommands: { run: { app: 'boot' as const, withModules: ['llm'] } } };
-    expect(commandNeeds(spec, ['constructor'])).toEqual({ app: 'none', needs: [], withModules: [], optionalModules: [] });
-    expect(commandNeeds(spec, ['run'])).toEqual({ app: 'boot', needs: [], withModules: ['llm'], optionalModules: [] });
+    expect(commandNeeds(spec, ['constructor'])).toEqual({ app: 'none', needs: [], withModules: [], optionalModules: [], dependents: false });
+    expect(commandNeeds(spec, ['run'])).toEqual({ app: 'boot', needs: [], withModules: ['llm'], optionalModules: [], dependents: false });
+  });
+
+  it('gives dependents of the spec, and lets a subcommand entry turn it off', () => {
+    const spec = { name: 'x', app: 'register' as const, dependents: true, subcommands: { run: { dependents: false } } };
+    expect(commandNeeds(spec, ['status']).dependents).toBe(true);
+    expect(commandNeeds(spec, ['run']).dependents).toBe(false);
   });
 });
 

@@ -28,6 +28,8 @@ export interface CommandNeeds {
   withModules?: readonly string[];
   /** Modules that join the app when the project installs them. */
   optionalModules?: readonly string[];
+  /** Every installed module that requires the module of the command joins the app. */
+  dependents?: boolean;
 }
 
 /** The needs of a command spec. An entry of `subcommands` replaces each field it sets for `lw <word> <sub>`. */
@@ -44,6 +46,7 @@ export function commandNeeds(spec: CommandNeedsSpec, args: readonly string[]): R
     needs: sub?.needs ?? spec.needs ?? [],
     withModules: sub?.withModules ?? spec.withModules ?? [],
     optionalModules: sub?.optionalModules ?? spec.optionalModules ?? [],
+    dependents: sub?.dependents ?? spec.dependents ?? false,
   };
 }
 

@@ -99,6 +99,7 @@ ts:release      runner=vitest memory=2G dir=modules/release/ts/ -- ../../../node
 ts:renderer     runner=vitest memory=2G dir=modules/renderer/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/renderer:*'
 ts:secrets      runner=vitest memory=2G dir=modules/secrets/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/secrets:*'
 ts:seo          runner=vitest memory=2G dir=modules/seo/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/seo:*'
+ts:stats        runner=vitest memory=2G dir=modules/stats/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/stats:*'
 ts:storage      runner=vitest memory=2G dir=modules/storage/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/storage:*'
 ts:telegram     runner=vitest memory=2G dir=modules/telegram/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/telegram:*'
 ts:tenancy      runner=vitest memory=2G dir=modules/tenancy/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/tenancy:*'

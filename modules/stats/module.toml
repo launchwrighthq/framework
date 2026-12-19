@@ -1,0 +1,18 @@
+name = "stats"
+summary = "Hourly and daily rollups of any table, declared or by hand, with late writes caught by triggers, distinct people per day, stored snapshots and a storage driver kind"
+requires = ["kernel", "db"]
+role = "ts"
+languages = ["ts"]
+
+[contributes]
+providers = ["statsProvider"]
+schema    = "ts/src/schema/index.mts"
+commands  = ["lw stats triggers", "lw stats status", "lw stats run"]
+tables    = ["stats.buckets", "stats.days", "stats.marks", "stats.state", "stats.person_days", "stats.snapshots"]
+jobs      = ["stats.run", "stats.snapshots"]
+# `lw new` and `lw add ci` write this step into `modules.ci.gate` when the project has `ci`.
+gate      = [{ name = "stats", cmd = "lw stats triggers --check" }]
+
+[testing]
+services = ["postgres"]
+binaries = ["uv"]

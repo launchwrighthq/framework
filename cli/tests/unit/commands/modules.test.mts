@@ -12,14 +12,21 @@ import { capture, modproject } from '../../support/cli.mts';
 
 const fixture = fileURLToPath(new URL('../../../fixtures/needs-module', import.meta.url));
 
+const dependentFixture = fileURLToPath(new URL('../../../fixtures/needs-user-module', import.meta.url));
+
+/** Copies the fixture module `from` into the project as the dependency `name`. */
+async function install(root: string, from: string, name: string): Promise<void> {
+  await cp(from, join(root, 'node_modules', ...name.split('/')), { recursive: true });
+  const file = join(root, 'package.json');
+  const pkg = JSON.parse(await readFile(file, 'utf8')) as { dependencies: Record<string, string> };
+  pkg.dependencies[name] = '0.1.0';
+  await writeFile(file, `${JSON.stringify(pkg, null, 2)}\n`);
+}
+
 /** A copy of `fixtures/modproject` that also installs the fixture module `needs`. */
 async function needsProject(): Promise<string> {
   const root = await modproject();
-  await cp(fixture, join(root, 'node_modules', '@launchwrighthq', 'needs'), { recursive: true });
-  const file = join(root, 'package.json');
-  const pkg = JSON.parse(await readFile(file, 'utf8')) as { dependencies: Record<string, string> };
-  pkg.dependencies['@launchwrighthq/needs'] = '0.1.0';
-  await writeFile(file, `${JSON.stringify(pkg, null, 2)}\n`);
+  await install(root, fixture, '@launchwrighthq/needs');
   return root;
 }
 
@@ -30,6 +37,7 @@ function printed(out: string[]): Record<string, unknown> {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  delete (globalThis as { __lwNeedsUserBooted?: boolean }).__lwNeedsUserBooted;
 });
 
 describe('runModuleCommand', () => {
@@ -51,6 +59,17 @@ describe('runModuleCommand', () => {
     const io = capture();
     expect(await runModuleCommand(root, 'needs', ['booted'])).toBe(0);
     expect(printed(io.out)).toEqual({ installedModules: names, app: true });
+  });
+
+  it('adds each installed module that requires the module for dependents, and none without it', async () => {
+    const root = await needsProject();
+    await install(root, dependentFixture, '@launchwrighthq/needs-user');
+    const io = capture();
+    expect(await runModuleCommand(root, 'needs', ['booted'])).toBe(0);
+    expect((globalThis as { __lwNeedsUserBooted?: boolean }).__lwNeedsUserBooted).toBeUndefined();
+    io.out.length = 0;
+    expect(await runModuleCommand(root, 'needs', ['dependents'])).toBe(0);
+    expect(printed(io.out)).toMatchObject({ app: true, dependentBooted: true });
   });
 
   it('refuses a need that lw does not provide and names the need', async () => {

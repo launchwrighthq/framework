@@ -1,0 +1,42 @@
+{
+  "kind": "stats",
+  "specVersion": "1",
+  "cases": [
+    {
+      "name": "read sums totals, groups and a where filter"
+    },
+    {
+      "name": "read gives a zero row for an empty total and refuses an unknown name"
+    },
+    {
+      "name": "read gives one row per UTC hour or day of a series"
+    },
+    {
+      "name": "compare previous equals a read of the window before"
+    },
+    {
+      "name": "a repeated apply changes nothing"
+    },
+    {
+      "name": "a row missing from a later apply of the same hour is gone"
+    },
+    {
+      "name": "live rows outside the covered span are added"
+    },
+    {
+      "name": "people counts exact distinct subjects with a group"
+    },
+    {
+      "name": "erase removes every person row of a subject"
+    },
+    {
+      "name": "fold moves the rows of a subject onto the keeper"
+    },
+    {
+      "name": "reset drops the rows and keeps the hours before keepBefore"
+    },
+    {
+      "name": "asOf is not before the applied data and not after the answer"
+    }
+  ]
+}

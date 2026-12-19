@@ -297,12 +297,9 @@ body {
 }
 
 /* The kit tabs as two pills. */
-.media .media-pills .lw-tabs__bar {
-  border: 0;
-}
-
 .media .media-pills .lw-tabs__list {
   gap: 8px;
+  border: 0;
 }
 
 .media .media-pills .lw-tabs__tab {

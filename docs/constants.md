@@ -32,8 +32,6 @@ default of the key against the "Key default" column.
 |---|---|---|---|---|---|---|
 | abuse | `DOWNLOAD_TIMEOUT_MS` | `modules/abuse/ts/src/config.mts` | 60000 | policy | `abuse.disposable.downloadTimeoutMs` | 60000 |
 | analytics | `RATE_LIMITED` | `modules/analytics/ts/src/drivers/pixel/tiktok.mts` | 40100 | protocol | | |
-| analytics | `HOUR_MS` | `modules/analytics/ts/src/services/stats.mts` | 3600000 | protocol | | |
-| analytics | `DAY_MS` | `modules/analytics/ts/src/services/stats.mts` | 86400000 | protocol | | |
 | api | `BATCH_MAX` | `modules/api/ts/src/config.mts` | 100 | policy | `api.mcp.batchMax` | 100 |
 | api | `URI_MAX` | `modules/api/ts/src/services/oauth.mts` | 2048 | policy | `api.oauth.uriMax` | 2048 |
 | api | `METADATA_MAX_BYTES` | `modules/api/ts/src/config.mts` | 65536 | policy | `api.oauth.metadataMaxBytes` | 65536 |
@@ -196,6 +194,9 @@ default of the key against the "Key default" column.
 | secrets | `REFRESH_MS` | `modules/secrets/ts/src/services/instance-credentials.mts` | 300000 | policy | `secrets.drivers.<instance>.refreshMs` | 300000 |
 | secrets | `DEFAULT_BATCH_SIZE` | `modules/secrets/py/src/launchwright/secrets/settings.py` | 1000 | policy | `secrets.resealBatchSize` | 1000 |
 | secrets | `TIMEOUT_SECONDS` | `modules/secrets/py/src/launchwright/secrets/services/aws.py` | 10.0 | policy | `secrets.drivers.<aws-ssm or aws-secrets-manager>.timeoutSeconds (Python only)` | 10 |
+| stats | `HOUR_MS` | `modules/stats/ts/src/services/types.mts` | 3600000 | protocol | | |
+| stats | `DAY_MS` | `modules/stats/ts/src/services/types.mts` | 86400000 | protocol | | |
+| stats | `TOUCHED_MARGIN_MS` | `modules/stats/ts/src/services/engine-run.mts` | 60000 | policy | none | |
 | storage | `COPY_LIMIT` | `modules/storage/ts/src/drivers/storage/s3.mts` | 5368709120 | protocol | | |
 | storage | `COPY_LIMIT` | `modules/storage/py/src/launchwright/storage/drivers/storage/s3.py` | 5368709120 | protocol | | |
 | storage | `DEFAULT_STORAGE_TIMEOUT_MS` | `modules/storage/ts/src/services/s3-config.mts` | 30000 | policy | `storage.drivers.<name>.timeoutMs` | 30000 |

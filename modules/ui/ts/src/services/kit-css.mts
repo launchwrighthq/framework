@@ -12,21 +12,6 @@ const solid = (fill: string, state: 'hover' | 'pressed'): string =>
 // A fill of the state layer on any ground: on-surface at the state share over transparent.
 const layer = (state: 'hover' | 'pressed'): string => `color-mix(in srgb, var(--lw-color-on-surface) var(--lw-state-${state}), transparent)`;
 
-// The tab list: the width of a scroll arrow and of the fade beside it, in px.
-const TAB_ARROW = 32;
-const TAB_FADE = 24;
-// The masks of a tab list with hidden tabs on one or both sides. The first `clear` px of a side
-// hide under the arrow. A mask reads only the alpha, so black names no colour of the theme.
-const tabMasks = (clear: number, indent: string): string => {
-  const from = `transparent ${clear}px, black ${clear + TAB_FADE}px`;
-  const to = `black calc(100% - ${clear + TAB_FADE}px), transparent calc(100% - ${clear}px)`;
-  return [
-    `.lw-tabs__bar--start > .lw-tabs__list { mask-image: linear-gradient(to right, ${from}); }`,
-    `.lw-tabs__bar--end > .lw-tabs__list { mask-image: linear-gradient(to left, ${from}); }`,
-    `.lw-tabs__bar--start.lw-tabs__bar--end > .lw-tabs__list { mask-image: linear-gradient(to right, ${from}, ${to}); }`,
-  ].join(`\n${indent}`);
-};
-
 /** The kit stylesheet. `lw theme build` writes it after the theme variables. */
 export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchwrighthq/ui/react. */
 .lw-button {
@@ -186,39 +171,9 @@ export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchw
 }
 .lw-tooltip__bubble[hidden] { display: none; }
 
-.lw-tabs { font: 14px/1.4 var(--lw-font-sans); color: var(--lw-color-on-surface); }
-/* The bar draws the line under the tabs, so the fade of the list leaves the line whole. */
-.lw-tabs__bar { position: relative; border-bottom: 1px solid var(--lw-color-outline-variant); }
-/* One row that scrolls sideways without a scrollbar. A side with hidden tabs fades out. */
-.lw-tabs__list { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; scroll-padding-inline: ${TAB_FADE}px; }
+.lw-tabs { position: relative; font: 14px/1.4 var(--lw-font-sans); color: var(--lw-color-on-surface); }
+.lw-tabs__list { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--lw-color-outline-variant); }
 .lw-tabs__list::-webkit-scrollbar { display: none; }
-${tabMasks(0, '')}
-.lw-tabs__scroll {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  display: none;
-  place-items: center;
-  width: ${TAB_ARROW}px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--lw-radius-sm);
-  background: none;
-  color: var(--lw-color-on-surface-variant);
-  cursor: pointer;
-  transition: ${FEEDBACK};
-}
-.lw-tabs__scroll--start { left: 0; }
-.lw-tabs__scroll--end { right: 0; }
-.lw-tabs__scroll:hover { background: ${layer('hover')}; color: var(--lw-color-on-surface); }
-.lw-tabs__scroll:active { background: ${layer('pressed')}; }
-.lw-tabs__scroll svg { width: 16px; height: 16px; }
-/* A device that hovers with a fine pointer gets the arrows, each over a hidden strip before the fade. A touch device swipes. */
-@media (hover: hover) and (pointer: fine) {
-  .lw-tabs__list { scroll-padding-inline: ${TAB_ARROW + TAB_FADE}px; }
-  .lw-tabs__scroll { display: inline-grid; }
-  ${tabMasks(TAB_ARROW, '  ')}
-}
 .lw-tabs__tab {
   display: inline-flex;
   align-items: center;
@@ -245,18 +200,55 @@ ${tabMasks(0, '')}
 .lw-tabs__panel { min-width: 0; padding: 20px 0 0; }
 .lw-tabs__panel > * + * { margin-top: 20px; }
 .lw-tabs__panel .lw-tabs__tab { height: 32px; font-size: 13px; }
+.lw-tabs__scroll {
+  display: none;
+  position: absolute;
+  top: 0;
+  z-index: 1;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--lw-color-on-surface-variant);
+  cursor: pointer;
+}
+.lw-tabs__scroll[data-side="start"] { inset-inline-start: 0; }
+.lw-tabs__scroll[data-side="end"] { inset-inline-end: 0; }
+.lw-tabs__scroll:hover { color: var(--lw-color-on-surface); }
+.lw-tabs__scroll:active { background: ${layer('pressed')}; }
+.lw-tabs__scroll svg { width: 16px; height: 16px; }
+.lw-tabs__scroll:dir(rtl) svg { transform: scaleX(-1); }
+.lw-tabs__panel .lw-tabs__scroll { height: 32px; }
+/* The scroll buttons show only where the pointer hovers. On a touch screen the reader swipes. */
+@media (hover: hover) and (pointer: fine) {
+  .lw-tabs[data-overflow="start"] > .lw-tabs__scroll[data-side="start"], .lw-tabs[data-overflow="both"] > .lw-tabs__scroll[data-side="start"],
+  .lw-tabs[data-overflow="end"] > .lw-tabs__scroll[data-side="end"], .lw-tabs[data-overflow="both"] > .lw-tabs__scroll[data-side="end"] { display: flex; }
+}
+.lw-tabs[data-overflow="start"] > .lw-tabs__list { mask-image: linear-gradient(to right, transparent, black 48px); }
+.lw-tabs[data-overflow="end"] > .lw-tabs__list { mask-image: linear-gradient(to right, black calc(100% - 48px), transparent); }
+.lw-tabs[data-overflow="both"] > .lw-tabs__list { mask-image: linear-gradient(to right, transparent, black 48px, black calc(100% - 48px), transparent); }
+.lw-tabs[data-overflow="start"]:dir(rtl) > .lw-tabs__list { mask-image: linear-gradient(to left, transparent, black 48px); }
+.lw-tabs[data-overflow="end"]:dir(rtl) > .lw-tabs__list { mask-image: linear-gradient(to left, black calc(100% - 48px), transparent); }
+@media (prefers-reduced-motion: no-preference) {
+  .lw-tabs__list { scroll-behavior: smooth; }
+}
 
 .lw-menu { position: relative; display: inline-block; }
 .lw-menu__list {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
+  position: fixed;
+  inset: auto;
   min-width: 180px;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
   margin: 0;
   padding: 4px;
   border: 1px solid var(--lw-color-outline-variant);
   border-radius: var(--lw-radius-sm);
   background: var(--lw-color-surface-container-lowest);
+  color: var(--lw-color-on-surface);
   box-shadow: var(--lw-shadow-3);
   list-style: none;
   z-index: 40;
@@ -408,9 +400,9 @@ ${tabMasks(0, '')}
 .lw-popover__trigger:hover, .lw-menu__trigger:hover, .lw-copy-button:hover, .lw-toggle-group__item:hover { background: var(--lw-color-surface-container); }
 .lw-popover__trigger:active, .lw-menu__trigger:active, .lw-copy-button:active, .lw-toggle-group__item:active { background: var(--lw-color-surface-container-high); transform: translateY(1px); }
 .lw-popover__panel {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
+  position: fixed;
+  inset: auto;
+  margin: 0;
   min-width: 220px;
   padding: 12px;
   border: 1px solid var(--lw-color-outline-variant);

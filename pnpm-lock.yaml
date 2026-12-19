@@ -330,6 +330,9 @@ importers:
       '@launchwrighthq/kernel':
         specifier: workspace:*
         version: link:../../kernel/ts
+      '@launchwrighthq/stats':
+        specifier: workspace:*
+        version: link:../../stats/ts
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@electric-sql/pglite@0.5.16)(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
@@ -505,6 +508,9 @@ importers:
       '@launchwrighthq/rbac':
         specifier: workspace:*
         version: link:../../rbac/ts
+      '@launchwrighthq/stats':
+        specifier: workspace:*
+        version: link:../../stats/ts
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@electric-sql/pglite@0.5.16)(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
@@ -1317,8 +1323,8 @@ importers:
         specifier: ^22.19.0
         version: 22.20.5
       agent-harness:
-        specifier: github:launchwrighthq/agent-harness#v0.9.1
-        version: https://codeload.github.com/launchwrighthq/agent-harness/tar.gz/267e65779de790806f61e76e998b49af7bf0a242
+        specifier: github:launchwrighthq/agent-harness#v0.9.3
+        version: https://codeload.github.com/launchwrighthq/agent-harness/tar.gz/f1149d7d245dc9dbdfbce71838fd3667c645482b
       ajv:
         specifier: ^8.20.0
         version: 8.20.0
@@ -1373,8 +1379,8 @@ importers:
         specifier: ^22.19.0
         version: 22.20.5
       agent-harness:
-        specifier: github:launchwrighthq/agent-harness#v0.9.1
-        version: https://codeload.github.com/launchwrighthq/agent-harness/tar.gz/267e65779de790806f61e76e998b49af7bf0a242
+        specifier: github:launchwrighthq/agent-harness#v0.9.3
+        version: https://codeload.github.com/launchwrighthq/agent-harness/tar.gz/f1149d7d245dc9dbdfbce71838fd3667c645482b
       typescript:
         specifier: ~6.0.3
         version: 6.0.3
@@ -2718,6 +2724,37 @@ importers:
         specifier: ^5.1.0
         version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(jsdom@31.0.0)(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
 
+  modules/stats/ts:
+    dependencies:
+      '@launchwrighthq/db':
+        specifier: workspace:*
+        version: link:../../db/ts
+      '@launchwrighthq/kernel':
+        specifier: workspace:*
+        version: link:../../kernel/ts
+      drizzle-orm:
+        specifier: ^0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.5.16)(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@launchwrighthq/queue':
+        specifier: workspace:*
+        version: link:../../queue/ts
+      '@launchwrighthq/testing':
+        specifier: workspace:*
+        version: link:../../testing/ts
+      '@types/node':
+        specifier: ^22.19.0
+        version: 22.20.5
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: ^5.1.0
+        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(jsdom@31.0.0)(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
+
   modules/storage/ts:
     dependencies:
       '@aws-sdk/client-s3':
@@ -3207,6 +3244,9 @@ importers:
       '@launchwrighthq/seo':
         specifier: workspace:*
         version: link:../modules/seo/ts
+      '@launchwrighthq/stats':
+        specifier: workspace:*
+        version: link:../modules/stats/ts
       '@launchwrighthq/storage':
         specifier: workspace:*
         version: link:../modules/storage/ts
@@ -3427,6 +3467,9 @@ importers:
       '@launchwrighthq/seo':
         specifier: workspace:*
         version: link:../../../modules/seo/ts
+      '@launchwrighthq/stats':
+        specifier: workspace:*
+        version: link:../../../modules/stats/ts
       '@launchwrighthq/storage':
         specifier: workspace:*
         version: link:../../../modules/storage/ts
@@ -5969,9 +6012,9 @@ packages:
     resolution: {integrity: sha512-MnA+YT8fwfJPgBx3m60MNqakm30XOkyIoH1y6huTQvC0PwZG7ki8NacLBcrPbNoo8vEZy7Jpuk7+jMO+CUovTQ==}
     engines: {node: '>= 14'}
 
-  agent-harness@https://codeload.github.com/launchwrighthq/agent-harness/tar.gz/267e65779de790806f61e76e998b49af7bf0a242:
-    resolution: {gitHosted: true, integrity: sha512-YmhVRzc0fSHSur9QDyK0/1Cox568x1r7wTTvZ0Z6R8ihkf7aVW3ymXQcfOf2YiMnaBtRdkKzi65GodFd3DbCrA==, tarball: https://codeload.github.com/launchwrighthq/agent-harness/tar.gz/267e65779de790806f61e76e998b49af7bf0a242}
-    version: 0.9.1
+  agent-harness@https://codeload.github.com/launchwrighthq/agent-harness/tar.gz/f1149d7d245dc9dbdfbce71838fd3667c645482b:
+    resolution: {gitHosted: true, integrity: sha512-pMijxJnWCPOZOzVhsuNPXDAp+NuTorBGDViq9F48gNIf1noy7Nas2cHOy+ZAyNtwS4/hb4agHtIePD32C8hW4g==, tarball: https://codeload.github.com/launchwrighthq/agent-harness/tar.gz/f1149d7d245dc9dbdfbce71838fd3667c645482b}
+    version: 0.9.3
 
   ajv@6.15.0:
     resolution: {integrity: sha512-fgFx7Hfoq60ytK2c7DhnF8jIvzYgOMxfugjLOSMHjLIPgenqa7S7oaagATUq99mV6IYvN2tRmC0wnTYX6iPbMw==}
@@ -10975,7 +11018,7 @@ snapshots:
 
   agent-base@7.1.4: {}
 
-  agent-harness@https://codeload.github.com/launchwrighthq/agent-harness/tar.gz/267e65779de790806f61e76e998b49af7bf0a242: {}
+  agent-harness@https://codeload.github.com/launchwrighthq/agent-harness/tar.gz/f1149d7d245dc9dbdfbce71838fd3667c645482b: {}
 
   ajv@6.15.0:
     dependencies:

@@ -207,6 +207,10 @@
         "link": "/reference/modules/seo"
       },
       {
+        "text": "stats",
+        "link": "/reference/modules/stats"
+      },
+      {
         "text": "storage",
         "link": "/reference/modules/storage"
       },
@@ -498,6 +502,10 @@
       {
         "text": "secrets store",
         "link": "/reference/drivers/secrets-store"
+      },
+      {
+        "text": "stats stats",
+        "link": "/reference/drivers/stats-stats"
       },
       {
         "text": "storage storage",

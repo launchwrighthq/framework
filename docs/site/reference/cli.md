@@ -382,6 +382,14 @@ The commands of the `lw` CLI, grouped by module.
 |---|---|
 | `lw secrets reseal` | module secrets: lw secrets reseal |
 
+## stats {#stats}
+
+| Command | Summary |
+|---|---|
+| `lw stats run` | module stats: lw stats triggers\|status\|run |
+| `lw stats status` | module stats: lw stats triggers\|status\|run |
+| `lw stats triggers` | module stats: lw stats triggers\|status\|run |
+
 ## telegram {#telegram}
 
 | Command | Summary |

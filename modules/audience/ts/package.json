@@ -23,6 +23,7 @@
     "@launchwrighthq/http": "workspace:*",
     "@launchwrighthq/kernel": "workspace:*",
     "@launchwrighthq/rbac": "workspace:*",
+    "@launchwrighthq/stats": "workspace:*",
     "drizzle-orm": "^0.45.4"
   },
   "devDependencies": {

@@ -5,7 +5,7 @@ import sqlalchemy as sa
 from launchwright.db import uuidv7
 from sqlalchemy.dialects import postgresql
 
-__all__ = ['metadata', 'abtests_events', 'analytics_dirty_hours', 'analytics_events', 'analytics_rollup_state', 'analytics_rollups', 'analytics_snapshots', 'analytics_stat_buckets', 'api_idempotency', 'api_keys', 'api_oauth_clients', 'api_oauth_codes', 'api_oauth_grants', 'api_oauth_requests', 'api_oauth_tokens', 'approvals_requests', 'audience_acquisitions', 'audience_seo_pages', 'audience_seo_queries', 'audit_log', 'auth_console_links', 'auth_devices', 'auth_email_codes', 'auth_events', 'auth_identities', 'auth_link_tokens', 'auth_magic_links', 'auth_merges', 'auth_recovery_codes', 'auth_sessions', 'auth_totp', 'auth_trusted_browsers', 'auth_users', 'auth_visitors', 'broadcasts_campaigns', 'broadcasts_recipients', 'broadcasts_templates', 'cache_entries', 'config_audit', 'config_overrides', 'console_preferences', 'gpu_cost_ledger', 'gpu_hosts', 'gpu_machine_strikes', 'llm_calls', 'llm_prices', 'llm_prompts', 'lora_loras', 'mail_outbox', 'mail_suppressions', 'mail_templates', 'modals_events', 'notify_deliveries', 'notify_digest_items', 'notify_inbox', 'notify_mutes', 'notify_preferences', 'notify_push_prompts', 'notify_quiet_windows', 'notify_subscriptions', 'ops_alert_log', 'ops_status_chat', 'ops_status_event', 'ops_status_message', 'ops_status_mute', 'ops_status_target', 'partners_api_confirmations', 'partners_api_keys', 'partners_app_pixels', 'partners_bot_links', 'partners_bot_readers', 'partners_bot_terms', 'partners_bots', 'partners_broadcast_templates', 'partners_broadcasts', 'partners_campaign_ads', 'partners_campaign_links', 'partners_campaign_spend_days', 'partners_campaigns', 'partners_deliveries', 'partners_delivery_attempts', 'partners_delivery_pauses', 'partners_domain_links', 'partners_domains', 'partners_events', 'partners_goals', 'partners_integration_goals', 'partners_integration_links', 'partners_integrations', 'partners_landing_access', 'partners_landing_build_runs', 'partners_landing_builds', 'partners_landing_events', 'partners_landing_files', 'partners_landing_holds', 'partners_landing_placement_variants', 'partners_landing_placements', 'partners_landings', 'partners_ledger', 'partners_links', 'partners_members', 'partners_partners', 'partners_payouts', 'partners_postbacks', 'partners_tag_rows', 'partners_tags', 'partners_terms_history', 'payments_credits', 'payments_entitlements', 'payments_events', 'payments_fx_rates', 'payments_orders', 'payments_payments', 'payments_reversals', 'proxy_assignments', 'proxy_bans', 'proxy_exits', 'queue_effects', 'queue_inbound', 'queue_jobs', 'queue_outbox', 'queue_outbox_deliveries', 'queue_pauses', 'queue_schedules', 'ratelimit_buckets', 'ratelimit_quota_windows', 'ratelimit_reservations', 'rbac_role_permissions', 'rbac_roles', 'rbac_user_roles', 'referrals_claims', 'referrals_invite_counters', 'referrals_links', 'referrals_rate_history', 'referrals_reward_claims', 'referrals_reward_totals', 'referrals_rewards', 'telegram_blocked', 'telegram_bots', 'telegram_chats', 'telegram_leases', 'telegram_links', 'telegram_roles', 'telegram_sessions', 'telegram_state', 'telegram_users', 'tenancy_domains', 'tenancy_tenants', 'webhooks_deliveries', 'webhooks_endpoints']
+__all__ = ['metadata', 'abtests_events', 'analytics_events', 'api_idempotency', 'api_keys', 'api_oauth_clients', 'api_oauth_codes', 'api_oauth_grants', 'api_oauth_requests', 'api_oauth_tokens', 'approvals_requests', 'audience_acquisitions', 'audience_seo_pages', 'audience_seo_queries', 'audit_log', 'auth_console_links', 'auth_devices', 'auth_email_codes', 'auth_events', 'auth_identities', 'auth_link_tokens', 'auth_magic_links', 'auth_merges', 'auth_recovery_codes', 'auth_sessions', 'auth_totp', 'auth_trusted_browsers', 'auth_users', 'auth_visitors', 'broadcasts_campaigns', 'broadcasts_recipients', 'broadcasts_templates', 'cache_entries', 'config_audit', 'config_overrides', 'console_preferences', 'gpu_cost_ledger', 'gpu_hosts', 'gpu_machine_strikes', 'llm_calls', 'llm_prices', 'llm_prompts', 'lora_loras', 'mail_outbox', 'mail_suppressions', 'mail_templates', 'modals_events', 'notify_deliveries', 'notify_digest_items', 'notify_inbox', 'notify_mutes', 'notify_preferences', 'notify_push_prompts', 'notify_quiet_windows', 'notify_subscriptions', 'ops_alert_log', 'ops_status_chat', 'ops_status_event', 'ops_status_message', 'ops_status_mute', 'ops_status_target', 'partners_api_confirmations', 'partners_api_keys', 'partners_app_pixels', 'partners_bot_links', 'partners_bot_readers', 'partners_bot_terms', 'partners_bots', 'partners_broadcast_templates', 'partners_broadcasts', 'partners_campaign_ads', 'partners_campaign_links', 'partners_campaign_spend_days', 'partners_campaigns', 'partners_deliveries', 'partners_delivery_attempts', 'partners_delivery_pauses', 'partners_domain_links', 'partners_domains', 'partners_events', 'partners_goals', 'partners_integration_goals', 'partners_integration_links', 'partners_integrations', 'partners_landing_access', 'partners_landing_build_runs', 'partners_landing_builds', 'partners_landing_events', 'partners_landing_files', 'partners_landing_holds', 'partners_landing_placement_variants', 'partners_landing_placements', 'partners_landings', 'partners_ledger', 'partners_links', 'partners_members', 'partners_partners', 'partners_payouts', 'partners_postbacks', 'partners_tag_rows', 'partners_tags', 'partners_terms_history', 'payments_credits', 'payments_entitlements', 'payments_events', 'payments_fx_rates', 'payments_orders', 'payments_payments', 'payments_reversals', 'proxy_assignments', 'proxy_bans', 'proxy_exits', 'queue_effects', 'queue_inbound', 'queue_jobs', 'queue_outbox', 'queue_outbox_deliveries', 'queue_pauses', 'queue_schedules', 'ratelimit_buckets', 'ratelimit_quota_windows', 'ratelimit_reservations', 'rbac_role_permissions', 'rbac_roles', 'rbac_user_roles', 'referrals_claims', 'referrals_invite_counters', 'referrals_links', 'referrals_rate_history', 'referrals_reward_claims', 'referrals_reward_totals', 'referrals_rewards', 'stats_buckets', 'stats_days', 'stats_marks', 'stats_person_days', 'stats_snapshots', 'stats_state', 'telegram_blocked', 'telegram_bots', 'telegram_chats', 'telegram_leases', 'telegram_links', 'telegram_roles', 'telegram_sessions', 'telegram_state', 'telegram_users', 'tenancy_domains', 'tenancy_tenants', 'webhooks_deliveries', 'webhooks_endpoints']
 
 metadata = sa.MetaData()
 
@@ -33,17 +33,6 @@ sa.Index('abtests_events_exposure_unique', abtests_events.c['exposure_id'].asc()
 sa.Index('abtests_events_action_unique', abtests_events.c['exposure_id'].asc().nulls_last(), abtests_events.c['action'].asc().nulls_last(), unique=True, postgresql_where=sa.text("kind = 'action'"))
 sa.Index('abtests_events_visitor_id_index', abtests_events.c['visitor_id'].asc().nulls_last(), unique=False, postgresql_where=sa.text('visitor_id is not null'))
 
-analytics_dirty_hours = sa.Table(
-    'analytics_dirty_hours',
-    metadata,
-    sa.Column('source', sa.Text(), nullable=False),
-    sa.Column('hour', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('until', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('marked_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('counted_mark', sa.DateTime(timezone=True), nullable=True),
-    sa.PrimaryKeyConstraint('source', 'hour'),
-)
-
 analytics_events = sa.Table(
     'analytics_events',
     metadata,
@@ -57,62 +46,6 @@ analytics_events = sa.Table(
     sa.Index('analytics_events_tenant_id_index', 'tenant_id', unique=False),
     sa.Index('analytics_events_tenant_id_name_at_index', 'tenant_id', 'name', 'at', unique=False),
     sa.Index('analytics_events_tenant_id_actor_id_at_index', 'tenant_id', 'actor_id', 'at', unique=False),
-)
-
-analytics_rollup_state = sa.Table(
-    'analytics_rollup_state',
-    metadata,
-    sa.Column('source', sa.Text(), primary_key=True, nullable=False),
-    sa.Column('version', sa.Integer(), nullable=False),
-    sa.Column('covered_from', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('covered_to', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('complete', sa.Boolean(), nullable=False, server_default=sa.text('false')),
-    sa.Column('last_run_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('last_rows', sa.Integer(), nullable=False, server_default=sa.text('0')),
-    sa.Column('last_ms', sa.Integer(), nullable=False, server_default=sa.text('0')),
-)
-
-analytics_rollups = sa.Table(
-    'analytics_rollups',
-    metadata,
-    sa.Column('id', sa.Uuid(as_uuid=False), primary_key=True, nullable=False, server_default=sa.text('gen_random_uuid()'), default=uuidv7),
-    sa.Column('tenant_id', sa.Uuid(as_uuid=False), nullable=False),
-    sa.Column('name', sa.Text(), nullable=False),
-    sa.Column('bucket', sa.Text(), nullable=False),
-    sa.Column('bucket_start', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('dims_hash', sa.Text(), nullable=False),
-    sa.Column('dims', postgresql.JSONB(), nullable=False),
-    sa.Column('count', sa.BigInteger(), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
-    sa.UniqueConstraint('tenant_id', 'name', 'bucket', 'bucket_start', 'dims_hash', name='analytics_rollups_tenant_id_name_bucket_bucket_start_dims_hash_unique'),
-    sa.Index('analytics_rollups_tenant_id_index', 'tenant_id', unique=False),
-    sa.Index('analytics_rollups_tenant_id_name_bucket_bucket_start_index', 'tenant_id', 'name', 'bucket', 'bucket_start', unique=False),
-)
-
-analytics_snapshots = sa.Table(
-    'analytics_snapshots',
-    metadata,
-    sa.Column('key', sa.Text(), nullable=False),
-    sa.Column('range', sa.Text(), nullable=False),
-    sa.Column('computed_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('value', postgresql.JSONB(), nullable=False),
-    sa.PrimaryKeyConstraint('key', 'range'),
-)
-
-analytics_stat_buckets = sa.Table(
-    'analytics_stat_buckets',
-    metadata,
-    sa.Column('tenant_id', sa.Uuid(as_uuid=False), nullable=False),
-    sa.Column('metric', sa.Text(), nullable=False),
-    sa.Column('hour', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('d1', sa.Text(), nullable=False, server_default=sa.text("''")),
-    sa.Column('d2', sa.Text(), nullable=False, server_default=sa.text("''")),
-    sa.Column('d3', sa.Text(), nullable=False, server_default=sa.text("''")),
-    sa.Column('d4', sa.Text(), nullable=False, server_default=sa.text("''")),
-    sa.Column('value', sa.BigInteger(), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
-    sa.PrimaryKeyConstraint('tenant_id', 'metric', 'hour', 'd1', 'd2', 'd3', 'd4'),
-    sa.Index('analytics_stat_buckets_tenant_id_index', 'tenant_id', unique=False),
 )
 
 api_idempotency = sa.Table(
@@ -2614,6 +2547,93 @@ referrals_rewards = sa.Table(
     sa.Index('referrals_rewards_source_user', 'source_user_id', unique=False),
 )
 sa.Index('referrals_rewards_unfolded', referrals_rewards.c['created_at'].asc().nulls_last(), unique=False, postgresql_where=sa.text('folded_at is null'))
+
+stats_buckets = sa.Table(
+    'stats_buckets',
+    metadata,
+    sa.Column('tenant_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('metric', sa.Text(), nullable=False),
+    sa.Column('hour', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('d1', sa.Text(), nullable=False, server_default=sa.text("''")),
+    sa.Column('d2', sa.Text(), nullable=False, server_default=sa.text("''")),
+    sa.Column('d3', sa.Text(), nullable=False, server_default=sa.text("''")),
+    sa.Column('d4', sa.Text(), nullable=False, server_default=sa.text("''")),
+    sa.Column('value', sa.BigInteger(), nullable=False),
+    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
+    sa.PrimaryKeyConstraint('tenant_id', 'metric', 'hour', 'd1', 'd2', 'd3', 'd4'),
+    sa.Index('stats_buckets_tenant_id_index', 'tenant_id', unique=False),
+    sa.Index('stats_buckets_hour_idx', 'hour', unique=False),
+)
+
+stats_days = sa.Table(
+    'stats_days',
+    metadata,
+    sa.Column('tenant_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('metric', sa.Text(), nullable=False),
+    sa.Column('day', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('d1', sa.Text(), nullable=False, server_default=sa.text("''")),
+    sa.Column('d2', sa.Text(), nullable=False, server_default=sa.text("''")),
+    sa.Column('d3', sa.Text(), nullable=False, server_default=sa.text("''")),
+    sa.Column('d4', sa.Text(), nullable=False, server_default=sa.text("''")),
+    sa.Column('value', sa.BigInteger(), nullable=False),
+    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
+    sa.PrimaryKeyConstraint('tenant_id', 'metric', 'day', 'd1', 'd2', 'd3', 'd4'),
+    sa.Index('stats_days_tenant_id_index', 'tenant_id', unique=False),
+    sa.Index('stats_days_day_idx', 'day', unique=False),
+)
+
+stats_marks = sa.Table(
+    'stats_marks',
+    metadata,
+    sa.Column('id', sa.BigInteger(), primary_key=True, nullable=False),
+    sa.Column('source', sa.Text(), nullable=False),
+    sa.Column('hour', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('until', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('marked_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
+    sa.Index('stats_marks_source_idx', 'source', 'id', unique=False),
+)
+
+stats_person_days = sa.Table(
+    'stats_person_days',
+    metadata,
+    sa.Column('tenant_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('fact', sa.Text(), nullable=False),
+    sa.Column('day', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('subject', sa.Text(), nullable=False),
+    sa.Column('d1', sa.Text(), nullable=False, server_default=sa.text("''")),
+    sa.Column('d2', sa.Text(), nullable=False, server_default=sa.text("''")),
+    sa.Column('at', sa.DateTime(timezone=True), nullable=False),
+    sa.PrimaryKeyConstraint('tenant_id', 'fact', 'day', 'subject', 'd1', 'd2'),
+    sa.Index('stats_person_days_tenant_id_index', 'tenant_id', unique=False),
+    sa.Index('stats_person_days_subject_idx', 'subject', unique=False),
+)
+
+stats_snapshots = sa.Table(
+    'stats_snapshots',
+    metadata,
+    sa.Column('key', sa.Text(), nullable=False),
+    sa.Column('range', sa.Text(), nullable=False),
+    sa.Column('computed_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('value', postgresql.JSONB(), nullable=False),
+    sa.PrimaryKeyConstraint('key', 'range'),
+)
+
+stats_state = sa.Table(
+    'stats_state',
+    metadata,
+    sa.Column('source', sa.Text(), primary_key=True, nullable=False),
+    sa.Column('kind', sa.Text(), nullable=False),
+    sa.Column('version', sa.Text(), nullable=False),
+    sa.Column('fingerprint', sa.Text(), nullable=True),
+    sa.Column('covered_from', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('covered_to', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('complete', sa.Boolean(), nullable=False, server_default=sa.text('false')),
+    sa.Column('touched_from', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('last_run_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('last_rows', sa.Integer(), nullable=False, server_default=sa.text('0')),
+    sa.Column('last_ms', sa.Integer(), nullable=False, server_default=sa.text('0')),
+    sa.Column('warnings', postgresql.JSONB(), nullable=False, server_default=sa.text("'[]'::jsonb")),
+)
 
 telegram_blocked = sa.Table(
     'telegram_blocked',

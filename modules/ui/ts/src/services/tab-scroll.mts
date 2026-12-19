@@ -1,136 +1,102 @@
-// The sideways scroll of a tab list, for the Solid and the React kit. It needs the DOM, so only the
-// kits import it. The kits render the arrows and the fade from the edges that it reports.
+// The overflow of a tab list in both kits: which side holds hidden tabs, the scroll buttons and
+// the scroll that shows the selected tab. The root of the tabs carries the side in `data-overflow`.
 
-/** The sides of the list where more tabs hide. */
-export interface ScrollEdges {
-  start: boolean;
-  end: boolean;
+/** The side of the list that holds hidden tabs. */
+export type TabOverflow = 'start' | 'end' | 'both';
+
+/** Sub-pixel widths make an exact end position differ by up to 1 px. */
+const EDGE_TOLERANCE = 1;
+/** The space that the scroll to the selected tab keeps for the fade and the scroll button, in px. */
+export const REVEAL_SPACE = 40;
+
+export interface ScrollMetrics {
+  scrollLeft: number;
+  scrollWidth: number;
+  clientWidth: number;
 }
 
-export type ScrollSide = keyof ScrollEdges;
-
-/** The scroll state of one tab list. Stop it when the list leaves the page. */
-export interface TabScrollWatch {
-  /** Reads the edges again after a change of the tabs. */
-  update(): void;
-  /** Scrolls the tab into view. The first call jumps, a later call moves smoothly. */
-  reveal(tab: HTMLElement): void;
-  /** Scrolls by a step toward one side. */
-  step(side: ScrollSide): void;
-  stop(): void;
+/** The side that holds hidden content, or null when all of it shows. A right-to-left list has a negative `scrollLeft`. */
+export function overflowSide(m: ScrollMetrics): TabOverflow | null {
+  const hidden = m.scrollWidth - m.clientWidth;
+  if (hidden <= EDGE_TOLERANCE) return null;
+  const before = Math.abs(m.scrollLeft);
+  const start = before > EDGE_TOLERANCE;
+  const end = hidden - before > EDGE_TOLERANCE;
+  if (start && end) return 'both';
+  return start ? 'start' : end ? 'end' : null;
 }
 
-export const NO_EDGES: ScrollEdges = { start: false, end: false };
-
-/** Sub-pixel layout leaves a remainder of less than one pixel at an end. */
-const SLACK = 1;
-/** A step is this share of the visible width, so one tab of the old view stays in sight. */
-export const STEP_SHARE = 0.8;
-/** The room beside a revealed tab: the arrow (32 px) and the fade (24 px) of the kit CSS. */
-export const REVEAL_MARGIN = 56;
-/** The pixels of one wheel line, when the browser counts the wheel in lines (`deltaMode` 1). */
-export const WHEEL_LINE = 40;
-
-type ScrollBox = Pick<HTMLElement, 'scrollLeft' | 'scrollWidth' | 'clientWidth'>;
-type WheelInput = Pick<WheelEvent, 'deltaX' | 'deltaY' | 'deltaMode' | 'ctrlKey'>;
-
-/** The sides where the list can still scroll. A list without overflow has none. */
-export function scrollEdges(list: ScrollBox): ScrollEdges {
-  const max = list.scrollWidth - list.clientWidth;
-  if (max <= SLACK) return NO_EDGES;
-  return { start: list.scrollLeft > SLACK, end: list.scrollLeft < max - SLACK };
+/** The `scrollLeft` change of one press on the scroll button of `side`: 80% of the visible width, 80 px at least. */
+export function scrollStep(side: 'start' | 'end', clientWidth: number, direction: 'ltr' | 'rtl'): number {
+  const step = Math.max(Math.round(clientWidth * 0.8), 80);
+  return step * (side === 'end' ? 1 : -1) * (direction === 'rtl' ? -1 : 1);
 }
+
+/** The `scrollLeft` that shows all of `tab` in `list`, both as viewport boxes, or null when it shows already. */
+export function revealScroll(list: { left: number; right: number }, tab: { left: number; right: number }, scrollLeft: number): number | null {
+  if (tab.left < list.left) return scrollLeft - (list.left - tab.left) - REVEAL_SPACE;
+  if (tab.right > list.right) return scrollLeft + (tab.right - list.right) + REVEAL_SPACE;
+  return null;
+}
+
+/** The fields of a wheel event that `wheelShift` reads. */
+export interface WheelTurn {
+  deltaX: number;
+  deltaY: number;
+  /** 0 pixels, 1 lines, 2 pages, as in `WheelEvent.deltaMode`. */
+  deltaMode: number;
+  ctrlKey: boolean;
+}
+
+/** The pixels of one wheel line. Browsers that report lines use about this height. */
+const WHEEL_LINE = 16;
 
 /**
- * The sideways pixels for a vertical wheel turn over the list, or 0 when the page keeps the event:
- * a sideways swipe, a pinch zoom (`ctrlKey`), or a turn toward an end that the list has reached.
+ * The `scrollLeft` change of a vertical wheel turn over the list, or 0 to leave the turn to the page:
+ * a list that cannot move that way, a sideways swipe and a pinch zoom (`ctrlKey`) stay with the browser.
  */
-export function wheelShift(list: ScrollBox, event: WheelInput): number {
-  if (event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return 0;
-  const unit = event.deltaMode === 1 ? WHEEL_LINE : event.deltaMode === 2 ? list.clientWidth : 1;
-  const shift = event.deltaY * unit;
-  const edges = scrollEdges(list);
-  return (shift > 0 ? edges.end : edges.start) ? shift : 0;
+export function wheelShift(turn: WheelTurn, m: ScrollMetrics, direction: 'ltr' | 'rtl'): number {
+  if (turn.ctrlKey || Math.abs(turn.deltaX) >= Math.abs(turn.deltaY)) return 0;
+  const unit = turn.deltaMode === 1 ? WHEEL_LINE : turn.deltaMode === 2 ? m.clientWidth : 1;
+  const forward = turn.deltaY > 0;
+  const side = overflowSide(m);
+  const free = side === 'both' || side === (forward ? 'end' : 'start');
+  return free ? turn.deltaY * unit * (direction === 'rtl' ? -1 : 1) : 0;
 }
 
-/** The signed distance of one step toward `side`. */
-export function stepShift(list: ScrollBox, side: ScrollSide): number {
-  const distance = Math.round(list.clientWidth * STEP_SHARE);
-  return side === 'end' ? distance : -distance;
-}
-
-/** The shift that brings the tab into the list with REVEAL_MARGIN beside it, held inside the scroll range. */
-export function revealShift(list: ScrollBox & Pick<HTMLElement, 'getBoundingClientRect'>, tab: Pick<HTMLElement, 'getBoundingClientRect'>): number {
-  const max = list.scrollWidth - list.clientWidth;
-  if (max <= SLACK) return 0;
-  const view = list.getBoundingClientRect();
-  const box = tab.getBoundingClientRect();
-  const before = box.left - REVEAL_MARGIN - view.left;
-  const after = box.right + REVEAL_MARGIN - view.right;
-  const shift = before < 0 ? before : after > 0 ? after : 0;
-  return Math.min(Math.max(list.scrollLeft + shift, 0), max) - list.scrollLeft;
-}
-
-/** Smooth, unless the reader asks for reduced motion. */
-export function scrollMotion(): ScrollBehavior {
-  const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  return reduced ? 'auto' : 'smooth';
-}
-
-/**
- * Watches the list: scroll, resize of the list and its tabs, the wheel and the focus. Calls
- * `onEdges` each time the edges change. Without overflow the edges stay NO_EDGES.
- */
-export function watchTabScroll(list: HTMLElement, onEdges: (edges: ScrollEdges) => void): TabScrollWatch {
-  let last = NO_EDGES;
-  let revealed = false;
-  const report = (): void => {
-    const next = scrollEdges(list);
-    if (next.start === last.start && next.end === last.end) return;
-    last = next;
-    onEdges(next);
-  };
-  const shiftBy = (left: number, behavior: ScrollBehavior): void => {
-    if (Math.abs(left) > SLACK) list.scrollBy({ left, behavior });
-  };
-  const reveal = (tab: HTMLElement): void => {
-    shiftBy(revealShift(list, tab), revealed ? scrollMotion() : 'auto');
-    revealed = true;
-  };
+/** Calls `onChange` with the overflow side of `list` now, after each scroll and after each resize. Returns the stop call. */
+export function watchOverflow(list: HTMLElement, onChange: (side: TabOverflow | null) => void): () => void {
+  const measure = (): void => onChange(overflowSide(list));
+  measure();
+  list.addEventListener('scroll', measure, { passive: true });
+  // Not passive: a turn that moves the list must not also scroll the page.
   const onWheel = (event: WheelEvent): void => {
-    const left = wheelShift(list, event);
-    if (left === 0) return;
+    const shift = wheelShift(event, list, getComputedStyle(list).direction === 'rtl' ? 'rtl' : 'ltr');
+    if (shift === 0) return;
     event.preventDefault();
-    shiftBy(left, 'auto');
+    // Instant: a smooth scroll per wheel event lags behind a fast wheel.
+    if (typeof list.scrollTo === 'function') list.scrollTo({ left: list.scrollLeft + shift, behavior: 'instant' });
+    else list.scrollLeft += shift;
   };
-  const onFocus = (event: FocusEvent): void => {
-    const target = event.target as HTMLElement | null;
-    if (target !== null && target !== list) reveal(target);
-  };
-  const resize = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(report);
-  const observe = (): void => {
-    if (resize === undefined) return;
-    resize.disconnect();
-    resize.observe(list);
-    for (const child of Array.from(list.children)) resize.observe(child);
-  };
-  list.addEventListener('scroll', report, { passive: true });
   list.addEventListener('wheel', onWheel, { passive: false });
-  list.addEventListener('focusin', onFocus);
-  observe();
-  report();
-  return {
-    update: () => {
-      observe();
-      report();
-    },
-    reveal,
-    step: (side) => shiftBy(stepShift(list, side), scrollMotion()),
-    stop: () => {
-      list.removeEventListener('scroll', report);
-      list.removeEventListener('wheel', onWheel);
-      list.removeEventListener('focusin', onFocus);
-      resize?.disconnect();
-    },
+  const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : undefined;
+  observer?.observe(list);
+  return () => {
+    list.removeEventListener('scroll', measure);
+    list.removeEventListener('wheel', onWheel);
+    observer?.disconnect();
   };
+}
+
+/** Scrolls `list` by one step towards `side`. */
+export function scrollTabs(list: HTMLElement, side: 'start' | 'end'): void {
+  const delta = scrollStep(side, list.clientWidth, getComputedStyle(list).direction === 'rtl' ? 'rtl' : 'ltr');
+  if (typeof list.scrollBy === 'function') list.scrollBy({ left: delta });
+  else list.scrollLeft += delta;
+}
+
+/** Scrolls `list`, and only `list`, so that all of `tab` shows. */
+export function revealTab(list: HTMLElement, tab: HTMLElement): void {
+  const next = revealScroll(list.getBoundingClientRect(), tab.getBoundingClientRect(), list.scrollLeft);
+  if (next !== null) list.scrollLeft = next;
 }

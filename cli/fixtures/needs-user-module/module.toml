@@ -1,0 +1,7 @@
+name = "needs-user"
+summary = "A fixture module that requires the fixture module needs, so a command of needs with app dependents boots it"
+requires = ["kernel", "needs"]
+languages = ["ts"]
+
+[contributes]
+providers = ["needsUserProvider"]

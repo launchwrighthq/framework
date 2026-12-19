@@ -26,6 +26,7 @@
     "@launchwrighthq/db": "workspace:*",
     "@launchwrighthq/http": "workspace:*",
     "@launchwrighthq/kernel": "workspace:*",
+    "@launchwrighthq/stats": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "web-vitals": "6.2.3",
     "zod": "^4.6.7"

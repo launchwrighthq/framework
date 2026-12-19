@@ -2,10 +2,10 @@
 
 # Module analytics {#analytics}
 
-Tracked events, hourly and daily rollups, realtime counters and presence on the cache, AdPixel drivers (Meta CAPI, GA4 Measurement Protocol, TikTok Events API), a rollup engine over registered sources with dirty hours and snapshots, the account fold hook, browser GA4 with a consent store and ad pixel loaders
+Tracked events, event series from an event rollup of the stats module, realtime counters and presence on the cache, AdPixel drivers (Meta CAPI, GA4 Measurement Protocol, TikTok Events API), the account fold hook, browser GA4 with a consent store and ad pixel loaders
 
 - Languages: `ts`
-- Required modules: `kernel`, `db`, `cache`, `http`
+- Required modules: `kernel`, `db`, `cache`, `http`, `stats`
 - Optional peers: none
 
 ## Packages {#packages}
@@ -21,6 +21,7 @@ Tracked events, hourly and daily rollups, realtime counters and presence on the 
 | `cache` | `string` | optional | The cache driver for presence, counters and pixel dedupe. An unknown name fails boot with key `analytics.cache`. |
 | `counters.keep` | `integer` | `48` | The windows of each length that the cache keeps. |
 | `counters.windows` | `array` | `["minute","hour","day"]` | The windows of `counters.incr`. |
+| `eventDims` | `array` | `[]` | Up to 3 prop names. The event rollup `analytics-events` counts by them, so `series` can filter by their values. |
 | `ga4.allowEval` | `boolean` | `false` | Add `'unsafe-eval'` to the script sources of the worker loader. The directive covers the whole document, so a script that an HTML injection adds can then call `eval` on the main thread too. Only the Partytown worker needs it. |
 | `ga4.consentDefault` | `denied \| granted` | `"denied"` | The consent state of a visitor with no `lw_consent` cookie. |
 | `ga4.default` | `string` | `"fake"` | The ga4 driver: `measurement-protocol` or `fake`. |
@@ -48,8 +49,6 @@ Tracked events, hourly and daily rollups, realtime counters and presence on the 
 | `presence.historyMs` | `integer` | `1800000` | How far back `presence.slots` reads, and how long the cache keeps a roster slot. |
 | `presence.maxTtlMs` | `integer` | `300000` | The longest beat TTL. |
 | `presence.slotMs` | `integer` | `60000` | The length of one roster slot. |
-| `stats.cron` | `string \| null` | `null` | With `queue`: the cron of job `analytics.stats`. Null: not scheduled. |
-| `stats.snapshotsCron` | `string \| null` | `null` | With `queue`: the cron of job `analytics.snapshots`. Null: not scheduled. |
 | `strict` | `boolean` | `false` | Refuse an event name without a definition. |
 
 ## Env keys {#env-keys}
@@ -62,12 +61,7 @@ Tracked events, hourly and daily rollups, realtime counters and presence on the 
 
 ## Tables {#tables}
 
-- `analytics.dirty_hours`
 - `analytics.events`
-- `analytics.rollup_state`
-- `analytics.rollups`
-- `analytics.snapshots`
-- `analytics.stat_buckets`
 
 ## Commands {#commands}
 

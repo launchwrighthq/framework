@@ -155,12 +155,6 @@ describe.each(kits)('%s kit on the server', (_kit, render) => {
     expect(panels[0]?.textContent).toBe('General panel');
   });
 
-  it('Tabs: renders the tablist alone in the bar, without scroll arrows', () => {
-    // The server knows no width, so the arrows wait for the first measure in the browser.
-    const bar = one(render('tabs'), '.lw-tabs__bar');
-    expect(Array.from(bar.children, (child) => child.getAttribute('role'))).toEqual(['tablist']);
-  });
-
   it('Menu: a menu button that controls a hidden menu of menuitems', () => {
     const doc = render('menu');
     const trigger = one(doc, 'button.lw-menu__trigger');

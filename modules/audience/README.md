@@ -13,14 +13,14 @@ user, counts active days, and serves the console endpoints of the Audience page.
 | Figures | token `AUDIENCE` (`AudienceService`): `options`, `acquisition`, `geo`, `devices`, `reach`, `languages`, `refreshSnapshots` |
 | Routes | `audienceConsole`: pass it to `consoleRoutes(app, { extensions: [audienceConsole] })` |
 | Tables | `audienceAcquisitions`, `audienceSeoQueries`, `audienceSeoPages`, `audienceTables`; also `@launchwrighthq/audience/schema` |
-| Rollups | sources `audience-acquisitions` (measure `new`) and `audience-active-days` (measure `active`) on `STATS` |
+| Rollups | custom sources (`defineSource` of `stats`) `audience-acquisitions` (measure `new`) and `audience-active-days` (measure `active`) on `STATS` of `@launchwrighthq/stats` |
 | Job | `audience.snapshots` (every 10 minutes, on one replica) |
 | Command | `lw audience backfill [--tenant <id>]` |
 | Users list | the filters `reach` and `telegram` of `USER_LIST_FILTERS` of `auth`; `telegram` adds the Telegram handle to the search box |
 | Testing | `@launchwrighthq/audience/testing`: `makeAcquisition`, `insertAcquisitions`, `makeSourceInput`, `searchConsoleContract`, `SearchConsoleContractKit`, `SECRET_MARK`, `WINDOW` |
 
-The provider needs `db`, `rbac`, `auth`, `analytics` and `cache`. It uses `notify`, `payments`,
-`telegram` and `queue` when the app has them.
+The provider needs `db`, `rbac`, `auth`, `analytics`, `stats` and `cache`. It uses `notify`,
+`payments`, `telegram` and `queue` when the app has them.
 
 ## The acquisition record
 
@@ -72,7 +72,8 @@ registration, and before the framework rules. A second rule of one name throws
 
 `auth` emits `auth.user_active` on the request that moves `last_seen_at` of a user to a new UTC
 day. The module tracks it as the analytics event `auth.user.active`, once per user and day.
-The rollup source `audience-active-days` counts it by the acquisition of the user.
+The custom source `audience-active-days` of the `stats` module counts it by the acquisition of the
+user. The job `stats.run` keeps both sources current, and a read before its first run counts live.
 
 ## Endpoints
 

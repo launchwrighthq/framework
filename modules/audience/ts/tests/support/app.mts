@@ -1,4 +1,4 @@
-// A booted console with auth, analytics and audience on PGlite, a fake clock, and seed helpers
+// A booted console with auth, stats, analytics and audience on PGlite, a fake clock, and seed helpers
 // for users, visitors and devices.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { analyticsProvider, analyticsTables } from '@launchwrighthq/analytics';
@@ -11,6 +11,7 @@ import { type AnyLwTable, DB, type Db } from '@launchwrighthq/db';
 import { CLOCK, provider, type Provider } from '@launchwrighthq/kernel';
 import { mailProvider } from '@launchwrighthq/mail';
 import { secretsProvider } from '@launchwrighthq/secrets';
+import { statsProvider, statsTables } from '@launchwrighthq/stats';
 import { type FakeClock, fakeClock } from '@launchwrighthq/testing';
 import { audienceConsole, audienceProvider, audienceTables } from '../../src/index.mts';
 
@@ -42,8 +43,8 @@ export async function bootAudience(opts: AudienceTestOptions = {}): Promise<Audi
     },
   });
   const t = await bootConsoleTest({
-    providers: [clocked, secretsProvider, mailProvider, cacheProvider, authProvider, analyticsProvider, ...(opts.providers ?? []), audienceProvider],
-    tables: [...authTables, ...analyticsTables, ...audienceTables, ...(opts.tables ?? [])],
+    providers: [clocked, secretsProvider, mailProvider, cacheProvider, authProvider, statsProvider, analyticsProvider, ...(opts.providers ?? []), audienceProvider],
+    tables: [...authTables, ...analyticsTables, ...statsTables, ...audienceTables, ...(opts.tables ?? [])],
     extensions: [...(opts.mounted === false ? [] : [audienceConsole]), ...(opts.extensions ?? [])],
     config: {
       secrets: { default: 'fake', sealed: { key: randomBytes(32).toString('base64'), indexKey: randomBytes(32).toString('base64') } },

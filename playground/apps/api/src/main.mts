@@ -72,6 +72,7 @@ import { webhooksConsole } from '@launchwrighthq/webhooks/console';
 import { rendererProvider, rendererRoutes } from '@launchwrighthq/renderer';
 import { secretsProvider } from '@launchwrighthq/secrets';
 import { seoProvider, seoRoutes } from '@launchwrighthq/seo';
+import { statsProvider } from '@launchwrighthq/stats';
 import { storageProvider } from '@launchwrighthq/storage';
 import { defaultThemeProvider } from '@launchwrighthq/theme-default';
 import { telegramProvider, telegramRoutes } from '@launchwrighthq/telegram';
@@ -140,6 +141,7 @@ export const MODULE_PROVIDERS: Provider[] = [
   rendererProvider,
   secretsProvider,
   seoProvider,
+  statsProvider,
   storageProvider,
   telegramProvider,
   tenancyProvider,
