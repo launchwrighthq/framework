@@ -6,19 +6,19 @@
   "body": {
     "rows": [
       {
-        "id": "01a2891e-7a43-72ab-b960-d71f7fdc8441",
+        "id": "01a28e2a-37a2-7574-80a5-2adfe5273d3d",
         "kind": "partners.payout",
         "payload": {
-          "payoutId": "01a2891e-7a3f-70dc-996a-7fcb26ed0427",
-          "partnerId": "01a2891e-7886-764c-bc45-23cc4a226e1a"
+          "payoutId": "01a28e2a-379e-70d3-a7fe-d3881ddf4939",
+          "partnerId": "01a28e2a-35eb-7619-9753-d1f14c1cc881"
         },
         "state": "rejected",
-        "requestedBy": "01a2891e-7880-7311-82ad-f3424259939b",
-        "reviewedBy": "01a2891e-5cd2-7417-832a-62c6cdfad28b",
+        "requestedBy": "01a28e2a-35e6-7400-9c4e-0b587385607d",
+        "reviewedBy": "01a28e2a-17f7-730f-b782-2962ce3d9f73",
         "reason": "The wallet address does not match the contract.",
         "lastError": null,
-        "createdAt": "2026-12-18T12:26:45.194Z",
-        "decidedAt": "2026-12-18T12:26:47.270Z"
+        "createdAt": "2026-12-19T11:57:41.513Z",
+        "decidedAt": "2026-12-19T11:57:43.608Z"
       }
     ],
     "total": 1

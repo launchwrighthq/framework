@@ -4,7 +4,7 @@
   "query": "",
   "status": 200,
   "body": {
-    "id": "01a28920-3114-7345-9ca0-4b4b661c8ade",
+    "id": "01a28e2b-e12e-70bb-b333-dcb753b6ed41",
     "name": "Annual plan offer",
     "state": "paused",
     "channels": [
@@ -23,12 +23,12 @@
     },
     "abtest": null,
     "groupWords": null,
-    "sendAt": "2026-12-18T12:28:37.543Z",
-    "startedAt": "2026-12-18T12:28:37.543Z",
-    "pausedAt": "2026-12-18T12:29:32.140Z",
+    "sendAt": "2026-12-19T11:59:30.469Z",
+    "startedAt": "2026-12-19T11:59:30.469Z",
+    "pausedAt": "2026-12-19T12:00:37.972Z",
     "finishedAt": null,
     "recipientCount": 0,
     "queuedCount": 0,
-    "createdAt": "2026-12-18T12:28:37.540Z"
+    "createdAt": "2026-12-19T11:59:30.462Z"
   }
 }

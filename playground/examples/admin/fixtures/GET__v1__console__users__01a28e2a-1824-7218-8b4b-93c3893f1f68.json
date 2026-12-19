@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a28e2a-1824-7218-8b4b-93c3893f1f68",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a28e2a-1824-7218-8b4b-93c3893f1f68",
+    "email": "leo.martin@example.com",
+    "displayName": "Leo Martin",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-06T11:57:33.460Z",
+    "identities": [],
+    "sessions": {
+      "live": 3,
+      "lastSeenAt": "2026-12-19T11:57:33.470Z"
+    }
+  }
+}

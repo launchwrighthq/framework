@@ -7,139 +7,263 @@
     "count": 15,
     "rows": [
       {
-        "actorId": "01a2891e-5cba-73cb-b229-357edc8465c1",
+        "actorId": "01a28e2a-17db-776e-8907-376e6ee641c1",
         "meta": {
           "country": "DE",
           "page": "console"
         },
-        "lastBeatAt": "2026-12-18T12:28:38.382Z",
-        "expiresAt": "2026-12-18T12:33:38.382Z"
+        "lastBeatAt": "2026-12-19T11:59:31.996Z",
+        "expiresAt": "2026-12-19T12:04:31.996Z"
       },
       {
-        "actorId": "01a2891e-5cc8-7680-982e-ab55890d389e",
+        "actorId": "01a28e2a-17ec-7248-9442-52cf6f7ec53f",
         "meta": {
           "country": "DE",
           "page": "console"
         },
-        "lastBeatAt": "2026-12-18T12:28:38.382Z",
-        "expiresAt": "2026-12-18T12:33:38.382Z"
+        "lastBeatAt": "2026-12-19T11:59:31.996Z",
+        "expiresAt": "2026-12-19T12:04:31.996Z"
       },
       {
-        "actorId": "01a2891e-5cd2-7417-832a-62c6cdfad28b",
+        "actorId": "01a28e2a-17f7-730f-b782-2962ce3d9f73",
         "meta": {
           "country": "DE",
           "page": "console"
         },
-        "lastBeatAt": "2026-12-18T12:28:38.382Z",
-        "expiresAt": "2026-12-18T12:33:38.382Z"
+        "lastBeatAt": "2026-12-19T11:59:31.996Z",
+        "expiresAt": "2026-12-19T12:04:31.996Z"
       },
       {
-        "actorId": "01a2891e-5e28-76a8-9755-9221a56c8a76",
-        "meta": {
-          "country": "BR",
-          "page": "detail"
-        },
-        "lastBeatAt": "2026-12-18T12:28:38.382Z",
-        "expiresAt": "2026-12-18T12:33:38.382Z"
-      },
-      {
-        "actorId": "01a2891e-5e4a-7573-ba23-0dea1fe275e5",
-        "meta": {
-          "country": "MX",
-          "page": "home"
-        },
-        "lastBeatAt": "2026-12-18T12:28:38.382Z",
-        "expiresAt": "2026-12-18T12:33:38.382Z"
-      },
-      {
-        "actorId": "01a2891e-5e68-761d-b4f1-d8f15d1da8c4",
-        "meta": {
-          "country": "US",
-          "page": "profile"
-        },
-        "lastBeatAt": "2026-12-18T12:28:38.382Z",
-        "expiresAt": "2026-12-18T12:33:38.382Z"
-      },
-      {
-        "actorId": "01a2891e-5d0a-7269-8b78-86a3ff861176",
+        "actorId": "01a28e2a-1843-7599-a67c-f8975db35f5d",
         "meta": {
           "country": "US",
           "page": "home"
         },
-        "lastBeatAt": "2026-12-18T12:28:38.381Z",
-        "expiresAt": "2026-12-18T12:33:38.381Z"
+        "lastBeatAt": "2026-12-19T11:59:31.996Z",
+        "expiresAt": "2026-12-19T12:04:31.996Z"
       },
       {
-        "actorId": "01a2891e-5d40-71ec-891e-5412f9987bbf",
+        "actorId": "01a28e2a-187d-73b1-990e-ba0332ab59fa",
         "meta": {
           "country": "DE",
           "page": "browse"
         },
-        "lastBeatAt": "2026-12-18T12:28:38.381Z",
-        "expiresAt": "2026-12-18T12:33:38.381Z"
+        "lastBeatAt": "2026-12-19T11:59:31.996Z",
+        "expiresAt": "2026-12-19T12:04:31.996Z"
       },
       {
-        "actorId": "01a2891e-5d5f-70fc-8749-f12a37295592",
+        "actorId": "01a28e2a-189b-7000-a9b2-75ad331ad11b",
         "meta": {
           "country": "BR",
           "page": "home"
         },
-        "lastBeatAt": "2026-12-18T12:28:38.381Z",
-        "expiresAt": "2026-12-18T12:33:38.381Z"
+        "lastBeatAt": "2026-12-19T11:59:31.996Z",
+        "expiresAt": "2026-12-19T12:04:31.996Z"
       },
       {
-        "actorId": "01a2891e-5d74-742a-aaa3-11846b9d3518",
+        "actorId": "01a28e2a-18b1-71f0-9fa1-9c6020068cfc",
         "meta": {
           "country": "GB",
           "page": "library"
         },
-        "lastBeatAt": "2026-12-18T12:28:38.381Z",
-        "expiresAt": "2026-12-18T12:33:38.381Z"
+        "lastBeatAt": "2026-12-19T11:59:31.996Z",
+        "expiresAt": "2026-12-19T12:04:31.996Z"
       },
       {
-        "actorId": "01a2891e-5d9a-72a8-b586-cc3546d62b85",
+        "actorId": "01a28e2a-18dc-73aa-93e7-3935f2bda458",
         "meta": {
           "country": "IN",
           "page": "detail"
         },
-        "lastBeatAt": "2026-12-18T12:28:38.381Z",
-        "expiresAt": "2026-12-18T12:33:38.381Z"
+        "lastBeatAt": "2026-12-19T11:59:31.996Z",
+        "expiresAt": "2026-12-19T12:04:31.996Z"
       },
       {
-        "actorId": "01a2891e-5db5-7739-8b8a-db22b75a22b8",
+        "actorId": "01a28e2a-1902-7629-a558-de20c3e7bfbf",
         "meta": {
           "country": "FR",
           "page": "home"
         },
-        "lastBeatAt": "2026-12-18T12:28:38.381Z",
-        "expiresAt": "2026-12-18T12:33:38.381Z"
+        "lastBeatAt": "2026-12-19T11:59:31.996Z",
+        "expiresAt": "2026-12-19T12:04:31.996Z"
       },
       {
-        "actorId": "01a2891e-5dcd-7421-baa1-a8627b207c64",
+        "actorId": "01a28e2a-191d-7581-9bf6-64780a56e598",
         "meta": {
           "country": "ES",
           "page": "plans"
         },
-        "lastBeatAt": "2026-12-18T12:28:38.381Z",
-        "expiresAt": "2026-12-18T12:33:38.381Z"
+        "lastBeatAt": "2026-12-19T11:59:31.996Z",
+        "expiresAt": "2026-12-19T12:04:31.996Z"
       },
       {
-        "actorId": "01a2891e-5df9-7755-8bca-292d4fd779be",
+        "actorId": "01a28e2a-1950-752a-a743-a7cdb3037e0f",
         "meta": {
           "country": "US",
           "page": "browse"
         },
-        "lastBeatAt": "2026-12-18T12:28:38.381Z",
-        "expiresAt": "2026-12-18T12:33:38.381Z"
+        "lastBeatAt": "2026-12-19T11:59:31.996Z",
+        "expiresAt": "2026-12-19T12:04:31.996Z"
       },
       {
-        "actorId": "01a2891e-5e0e-7450-a153-650345fb8507",
+        "actorId": "01a28e2a-1968-77d3-89e2-e5371512c674",
         "meta": {
           "country": "DE",
           "page": "rewards"
         },
-        "lastBeatAt": "2026-12-18T12:28:38.381Z",
-        "expiresAt": "2026-12-18T12:33:38.381Z"
+        "lastBeatAt": "2026-12-19T11:59:31.996Z",
+        "expiresAt": "2026-12-19T12:04:31.996Z"
+      },
+      {
+        "actorId": "01a28e2a-1984-754b-8386-ed03d895d2bb",
+        "meta": {
+          "country": "BR",
+          "page": "detail"
+        },
+        "lastBeatAt": "2026-12-19T11:59:31.996Z",
+        "expiresAt": "2026-12-19T12:04:31.996Z"
+      },
+      {
+        "actorId": "01a28e2a-19a9-745f-9fc0-101c78c1457f",
+        "meta": {
+          "country": "MX",
+          "page": "home"
+        },
+        "lastBeatAt": "2026-12-19T11:59:31.996Z",
+        "expiresAt": "2026-12-19T12:04:31.996Z"
+      },
+      {
+        "actorId": "01a28e2a-19c9-7406-bd16-4e563edf3057",
+        "meta": {
+          "country": "US",
+          "page": "profile"
+        },
+        "lastBeatAt": "2026-12-19T11:59:31.996Z",
+        "expiresAt": "2026-12-19T12:04:31.996Z"
+      }
+    ],
+    "last30": 39,
+    "last5": 20,
+    "minutes": [
+      {
+        "at": "2026-12-19T11:30:00.367Z",
+        "users": 14
+      },
+      {
+        "at": "2026-12-19T11:31:00.367Z",
+        "users": 12
+      },
+      {
+        "at": "2026-12-19T11:32:00.367Z",
+        "users": 10
+      },
+      {
+        "at": "2026-12-19T11:33:00.367Z",
+        "users": 11
+      },
+      {
+        "at": "2026-12-19T11:34:00.367Z",
+        "users": 9
+      },
+      {
+        "at": "2026-12-19T11:35:00.367Z",
+        "users": 7
+      },
+      {
+        "at": "2026-12-19T11:36:00.367Z",
+        "users": 7
+      },
+      {
+        "at": "2026-12-19T11:37:00.367Z",
+        "users": 5
+      },
+      {
+        "at": "2026-12-19T11:38:00.367Z",
+        "users": 4
+      },
+      {
+        "at": "2026-12-19T11:39:00.367Z",
+        "users": 5
+      },
+      {
+        "at": "2026-12-19T11:40:00.367Z",
+        "users": 4
+      },
+      {
+        "at": "2026-12-19T11:41:00.367Z",
+        "users": 3
+      },
+      {
+        "at": "2026-12-19T11:42:00.367Z",
+        "users": 6
+      },
+      {
+        "at": "2026-12-19T11:43:00.367Z",
+        "users": 5
+      },
+      {
+        "at": "2026-12-19T11:44:00.367Z",
+        "users": 5
+      },
+      {
+        "at": "2026-12-19T11:45:00.367Z",
+        "users": 8
+      },
+      {
+        "at": "2026-12-19T11:46:00.367Z",
+        "users": 8
+      },
+      {
+        "at": "2026-12-19T11:47:00.367Z",
+        "users": 9
+      },
+      {
+        "at": "2026-12-19T11:48:00.367Z",
+        "users": 12
+      },
+      {
+        "at": "2026-12-19T11:49:00.367Z",
+        "users": 12
+      },
+      {
+        "at": "2026-12-19T11:50:00.367Z",
+        "users": 12
+      },
+      {
+        "at": "2026-12-19T11:51:00.367Z",
+        "users": 15
+      },
+      {
+        "at": "2026-12-19T11:52:00.367Z",
+        "users": 14
+      },
+      {
+        "at": "2026-12-19T11:53:00.367Z",
+        "users": 13
+      },
+      {
+        "at": "2026-12-19T11:54:00.367Z",
+        "users": 15
+      },
+      {
+        "at": "2026-12-19T11:55:00.367Z",
+        "users": 13
+      },
+      {
+        "at": "2026-12-19T11:56:00.367Z",
+        "users": 11
+      },
+      {
+        "at": "2026-12-19T11:57:00.367Z",
+        "users": 12
+      },
+      {
+        "at": "2026-12-19T11:58:00.367Z",
+        "users": 10
+      },
+      {
+        "at": "2026-12-19T11:59:00.367Z",
+        "users": 15
       }
     ]
   }

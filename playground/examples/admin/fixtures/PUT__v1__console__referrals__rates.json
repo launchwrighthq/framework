@@ -4,14 +4,14 @@
   "query": "",
   "status": 200,
   "body": {
-    "id": "01a28921-09b9-730d-9871-92f3690d4c71",
+    "id": "01a28e2c-ecea-7159-ba90-0cde205288ab",
     "rates": [
       1500,
       500
     ],
-    "fromAt": "2026-12-18T12:29:33.000Z",
-    "actorId": "01a28920-345f-76ee-bb41-4aecdea8afb1",
+    "fromAt": "2026-12-19T12:00:39.000Z",
+    "actorId": "01a28e2b-e72e-7601-8762-4ad1f9b84f33",
     "reason": "Raise the first level for the summer promotion",
-    "createdAt": "2026-12-18T12:29:33.000Z"
+    "createdAt": "2026-12-19T12:00:39.000Z"
   }
 }

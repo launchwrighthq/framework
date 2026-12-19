@@ -1,0 +1,27 @@
+{
+  "method": "GET",
+  "path": "/v1/console/approvals/01a28e2a-2789-7215-b437-c4f542b088e0",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a28e2a-2789-7215-b437-c4f542b088e0",
+    "kind": "partners.bot_update",
+    "payload": {
+      "face": {
+        "art": null,
+        "name": "Night Shift Live",
+        "welcomeText": "The late show starts at ten.",
+        "welcomeButton": "Listen"
+      },
+      "botId": "01a28e2a-267f-70ed-ae4d-828ba32237e5",
+      "partnerId": "01a28e2a-251c-761a-a102-86bc300135f1"
+    },
+    "state": "pending",
+    "requestedBy": "01a28e2a-2514-7610-bdb8-11b4f4442022",
+    "reviewedBy": null,
+    "reason": null,
+    "lastError": null,
+    "createdAt": "2026-12-19T11:57:37.397Z",
+    "decidedAt": null
+  }
+}

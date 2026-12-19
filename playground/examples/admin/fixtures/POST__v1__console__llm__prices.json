@@ -6,7 +6,7 @@
   "body": {
     "driver": "openai",
     "model": "gpt-4.1-nano",
-    "effectiveFrom": "2026-12-18T12:29:32.675Z",
+    "effectiveFrom": "2026-12-19T12:00:38.587Z",
     "inputUsdPerMtok": 0.1,
     "outputUsdPerMtok": 0.4,
     "cacheReadUsdPerMtok": null,

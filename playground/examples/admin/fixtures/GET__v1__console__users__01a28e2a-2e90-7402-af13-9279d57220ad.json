@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a28e2a-2e90-7402-af13-9279d57220ad",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a28e2a-2e90-7402-af13-9279d57220ad",
+    "email": "paul.meyer@example.com",
+    "displayName": "Paul Meyer",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-11-15T11:57:39.199Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

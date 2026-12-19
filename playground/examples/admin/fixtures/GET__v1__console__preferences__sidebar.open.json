@@ -1,0 +1,10 @@
+{
+  "method": "GET",
+  "path": "/v1/console/preferences/sidebar.open",
+  "query": "",
+  "status": 200,
+  "body": {
+    "key": "sidebar.open",
+    "value": null
+  }
+}

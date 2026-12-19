@@ -4,17 +4,17 @@
   "query": "",
   "status": 200,
   "body": {
-    "id": "01a2891e-5fa4-72e8-a601-a61fc9a8a48a",
-    "inviterId": "01a2891e-5d0a-7269-8b78-86a3ff861176",
-    "inviteeId": "01a2891e-5fa0-7258-a3e3-7ed47e47b22d",
-    "linkToken": "r_K8nncT28PW",
+    "id": "01a28e2a-1b35-7754-ba79-842ed2803564",
+    "inviterId": "01a28e2a-1843-7599-a67c-f8975db35f5d",
+    "inviteeId": "01a28e2a-1b2f-743e-8876-77858b3ce889",
+    "linkToken": "r_bIP5MfrjXD",
     "partnerLinkId": null,
     "state": "pending",
     "signals": [
       "linked_account"
     ],
     "clickId": null,
-    "claimedAt": "2026-12-08T02:26:38.385Z",
+    "claimedAt": "2026-12-09T01:57:34.241Z",
     "settledAt": null,
     "reason": null
   }

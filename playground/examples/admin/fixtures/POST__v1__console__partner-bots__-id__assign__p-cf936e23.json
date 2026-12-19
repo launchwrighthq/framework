@@ -5,7 +5,7 @@
   "status": 200,
   "body": {
     "bot": {
-      "id": "01a2891e-6d19-75aa-8a38-2d06400c1e6c",
+      "id": "01a28e2a-299b-732e-9b75-890888d6967b",
       "state": "active",
       "reason": null,
       "suggestedUsername": "night_shift_2_bot",
@@ -20,16 +20,16 @@
       "requestId": null,
       "pendingEdit": null,
       "link": {
-        "id": "f6892848-8e60-4434-8881-1ac5778d39f5",
+        "id": "a44c6b98-e2e6-41bf-94ff-249c21dd722f",
         "code": 6,
         "urls": [
           {
             "kind": "start",
-            "url": "https://t.me/pod_pool_1_bot?start=r_sYgPpkCYQZ"
+            "url": "https://t.me/pod_pool_1_bot?start=r_pYY5sNYl52"
           },
           {
             "kind": "startapp",
-            "url": "https://t.me/pod_pool_1_bot?startapp=r_sYgPpkCYQZ"
+            "url": "https://t.me/pod_pool_1_bot?startapp=r_pYY5sNYl52"
           },
           {
             "kind": "bare",
@@ -43,8 +43,8 @@
         "opens": 0,
         "registered": 0
       },
-      "createdAt": "2026-12-18T12:26:41.828Z",
-      "activatedAt": "2026-12-18T12:29:32.496Z",
+      "createdAt": "2026-12-19T11:57:37.925Z",
+      "activatedAt": "2026-12-19T12:00:38.376Z",
       "deletedAt": null
     },
     "lease": {
@@ -67,7 +67,7 @@
     },
     "pooledMatch": null,
     "partner": {
-      "id": "01a2891e-6b17-779e-9619-3594215be44a",
+      "id": "01a28e2a-2794-7701-8b78-55fbdc3607a4",
       "slug": "bluebird-studio",
       "name": "Bluebird Studio"
     }
