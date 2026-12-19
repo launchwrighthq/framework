@@ -12,8 +12,8 @@ importers:
   .:
     devDependencies:
       '@launchwrighthq/devbox-client':
-        specifier: github:launchwrighthq/devbox-client#v4.11.0
-        version: https://codeload.github.com/launchwrighthq/devbox-client/tar.gz/1a0123bc406bff4257aea969e15c2d4171a120eb
+        specifier: github:launchwrighthq/devbox-client#v4.14.0
+        version: https://codeload.github.com/launchwrighthq/devbox-client/tar.gz/c3e36d56ea76f74d209617f0b208450429d8933c
       '@launchwrighthq/testing':
         specifier: workspace:*
         version: link:modules/testing/ts
@@ -5082,9 +5082,9 @@ packages:
   '@keyv/serialize@1.1.1':
     resolution: {integrity: sha512-dXn3FZhPv0US+7dtJsIi2R+c7qWYiReoEh5zUntWCf4oSpMNib8FDhSoed6m3QyZdx5hK7iLFkYk3rNxwt8vTA==}
 
-  '@launchwrighthq/devbox-client@https://codeload.github.com/launchwrighthq/devbox-client/tar.gz/1a0123bc406bff4257aea969e15c2d4171a120eb':
-    resolution: {gitHosted: true, integrity: sha512-V71hxeqAzLhNYxgnq30R3IF01KpKvkNnwJ5oMraU81VIs0E3gEUC0xxyzhkAajoxOcvmrRDM+UVXGJE2rEMfCA==, tarball: https://codeload.github.com/launchwrighthq/devbox-client/tar.gz/1a0123bc406bff4257aea969e15c2d4171a120eb}
-    version: 4.11.0
+  '@launchwrighthq/devbox-client@https://codeload.github.com/launchwrighthq/devbox-client/tar.gz/c3e36d56ea76f74d209617f0b208450429d8933c':
+    resolution: {gitHosted: true, integrity: sha512-guR49WPgUItoq1eB9IJDt1Nr1tUx54dWNepTMLkVB4O4gkCchTzB7zHPARM/uW6MZmrLnF3RqwJXmwPZSUYmVg==, tarball: https://codeload.github.com/launchwrighthq/devbox-client/tar.gz/c3e36d56ea76f74d209617f0b208450429d8933c}
+    version: 4.14.0
     hasBin: true
 
   '@launchwrighthq/qa@https://codeload.github.com/launchwrighthq/qa/tar.gz/46c3b3f67b9c1302c7c43400853591f65d2c77ad':
@@ -10221,7 +10221,7 @@ snapshots:
 
   '@keyv/serialize@1.1.1': {}
 
-  '@launchwrighthq/devbox-client@https://codeload.github.com/launchwrighthq/devbox-client/tar.gz/1a0123bc406bff4257aea969e15c2d4171a120eb': {}
+  '@launchwrighthq/devbox-client@https://codeload.github.com/launchwrighthq/devbox-client/tar.gz/c3e36d56ea76f74d209617f0b208450429d8933c': {}
 
   '@launchwrighthq/qa@https://codeload.github.com/launchwrighthq/qa/tar.gz/46c3b3f67b9c1302c7c43400853591f65d2c77ad(@launchwrighthq/auth@modules+auth+ts)(@launchwrighthq/client@modules+client+ts)(@launchwrighthq/db@modules+db+ts)(@launchwrighthq/dev@modules+dev+ts)(@launchwrighthq/http@modules+http+ts)(@launchwrighthq/queue@modules+queue+ts)(@launchwrighthq/storage@modules+storage+ts)(@launchwrighthq/tunnel@modules+tunnel+ts)(@playwright/test@1.65.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(solid-js@1.9.18)(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))(vitest@5.1.0(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(jsdom@31.0.0)(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)))':
     dependencies:
