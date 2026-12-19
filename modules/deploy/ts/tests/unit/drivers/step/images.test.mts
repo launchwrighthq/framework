@@ -71,6 +71,25 @@ describe('ImagesStep', () => {
     expect(actions(after.plan)).toEqual({ api: 'build', web: 'reuse' });
   });
 
+  it('builds a reused image whose Dockerfile reads the release stamp when another image builds', async () => {
+    const w = world();
+    const first = w.git.commit({ ...projectFiles(), 'apps/api/Dockerfile': 'FROM node:22\nARG LW_RELEASE\n' });
+    const before = await w.deploy(first);
+    const after = await w.deploy(w.git.commit({ 'apps/web/src/main.mts': 'export const page = 2;\n' }, first));
+    expect(actions(after.plan)).toEqual({ api: 'build', web: 'build' });
+    expect(after.outputs?.images.api?.ref).toBe(before.outputs?.images.api?.ref);
+    expect(after.outputs?.images.api?.digest).not.toBe(before.outputs?.images.api?.digest);
+    expect(after.ctx.lines).toContain('build api again: its Dockerfile reads LW_RELEASE, and web builds');
+  });
+
+  it('reuses a stamped image when no image of the release builds', async () => {
+    const w = world();
+    const commit = w.git.commit({ ...projectFiles(), 'apps/api/Dockerfile': 'FROM node:22\nARG LW_COMMIT\n' });
+    await w.deploy(commit);
+    const again = await w.deploy(w.git.commit({ 'README.md': 'docs\n' }, commit));
+    expect(actions(again.plan)).toEqual({ api: 'reuse', web: 'reuse' });
+  });
+
   it('plans unchanged when the registry holds every tag for every platform', async () => {
     const w = world();
     const commit = w.git.commit(projectFiles());

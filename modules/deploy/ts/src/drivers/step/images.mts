@@ -5,6 +5,7 @@ import { type CommitTree, commitTree } from '../../services/commit-tree.mts';
 import { TARGETS_FILE } from '../../services/deploy-folder.mts';
 import { checkImage, checkLine, imageCheck } from '../../services/image-check.mts';
 import { appInputs, DEFAULT_PLATFORMS, extraInputs, imageApps, treeApps } from '../../services/image-inputs.mts';
+import { stampArgsOf } from '../../services/image-stamp.mts';
 import { REGISTRY_HOSTS, REGISTRY_KEYS, REGISTRY_KINDS, type RegistryKind, type RegistryOpener, dockerRegistry, withRegistry } from '../../services/registry.mts';
 import { allApps, allExtraImages, type ReleaseApps, readReleaseApps } from '../../services/release-apps.mts';
 import { failureLine, type ProcessRunner, spawnProcess } from '../../services/process-runner.mts';
@@ -203,6 +204,23 @@ export class ImagesStep extends BaseDriver implements DeployStep {
     return { dockerfile: build?.dockerfile ?? `${app.path}/Dockerfile`, context: build?.context ?? '.', ...namedContexts(build?.contexts ?? {}) };
   }
 
+  /**
+   * When one image builds, also builds each reused image whose Dockerfile reads the release stamp,
+   * so every stamped image of the release carries the stamp of the deploy commit.
+   */
+  private async rebuildStamped(tree: CommitTree, images: Record<string, ImageOutput>, ctx: RunContext): Promise<void> {
+    const built = Object.entries(images).filter(([, i]) => i.action === 'build').map(([app]) => app);
+    if (built.length === 0) return;
+    const apps = await imageApps(tree);
+    for (const [app, image] of Object.entries(images)) {
+      if (image.action !== 'reuse') continue;
+      const args = stampArgsOf(await tree.read(this.locate(app, apps).dockerfile));
+      if (args.length === 0) continue;
+      images[app] = { ref: image.ref, digest: '', action: 'build' };
+      ctx.log(`build ${app} again: its Dockerfile reads ${args.join(', ')}, and ${built.join(', ')} builds`);
+    }
+  }
+
   async plan(ctx: RunContext): Promise<StepPlan> {
     const tree = await commitTree(this.gitOf(ctx), ctx.commit);
     const wanted = await this.wanted(ctx, tree);
@@ -212,9 +230,10 @@ export class ImagesStep extends BaseDriver implements DeployStep {
         const found = await registry.lookup(w.ref);
         const complete = found !== null && this.cfg.platforms.every((p) => found.platforms.includes(p));
         images[w.app] = complete ? { ref: w.ref, digest: found.digest, action: 'reuse' } : { ref: w.ref, digest: '', action: 'build' };
-        if (complete) ctx.progress(`${w.app}: reused ${found.digest}`);
       }
     });
+    await this.rebuildStamped(tree, images, ctx);
+    for (const [app, i] of Object.entries(images)) if (i.action === 'reuse') ctx.progress(`${app}: reused ${i.digest}`);
     const builds = Object.values(images).some((i) => i.action === 'build');
     for (const [app, i] of Object.entries(images)) {
       const check = this.cfg.check[app];

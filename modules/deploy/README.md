@@ -325,6 +325,13 @@ example a console in its own nginx image.
 The outputs of the step are `{ registry, images: { <app>: { ref, digest, action } } }`. A reused
 image keeps the stamp of the commit that built it. The run record holds the deploy commit.
 
+When one image of the deploy builds, the plan also builds each image whose Dockerfile declares a
+stamp build arg in an `ARG` line: `LW_VERSION`, `LW_RELEASE`, `LW_COMMIT` or `LW_BUILT_AT`. The
+step log says `build <app> again: its Dockerfile reads <args>, and <apps> builds`. So the stamped
+images of a release carry one stamp. A client bundle that compares its `LW_RELEASE` with the
+`x-lw-release` header of the server then matches after the deploy. A deploy where no image builds
+reuses every image. An image with no stamp `ARG` keeps its reuse.
+
 Each registry session logs in with the declared keys in a new temporary `DOCKER_CONFIG` folder,
 with the password on stdin. `ghcr` takes `GHCR_USER` and `GHCR_TOKEN`. `docr` takes
 `DIGITALOCEAN_TOKEN` with the user name `lw-deploy`. The session deletes the folder at its end,

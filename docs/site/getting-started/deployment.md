@@ -775,6 +775,10 @@ a hash of the build inputs of the app at the deploy commit: the app folder, the 
 lockfiles, the workspace packages that the app depends on and `vendor/`. A node app that renders a
 web app also takes the folder of that web app ([Web Apps in the Image](#web-apps-in-the-image)). A tag that the registry
 holds is reused with no build. So a commit that changes only another app rebuilds only that app.
+An image whose Dockerfile declares a stamp build arg (`LW_VERSION`, `LW_RELEASE`, `LW_COMMIT` or
+`LW_BUILT_AT`) builds again whenever another image of the deploy builds. So every stamped image
+carries the release of the deploy commit, and the new-version notice of a client or a console
+clears after the reload.
 The README of the `deploy` module lists every setting of each kind.
 
 ### Migrations on the Target {#migrations-on-the-target}
