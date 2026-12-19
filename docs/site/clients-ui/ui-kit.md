@@ -30,8 +30,8 @@ sources:
   - modules/ui/ts/src/solid/services/qr.tsx
   - modules/ui/ts/src/stories/index.mts
 synced:
-  commit: 989a78477
-  hash: sha256:bd77c860511d37a68e03ef9fd07cf03c40f3ea0d3475457c311187a816b107fb
+  commit: e685b9ddd
+  hash: sha256:75a78d6c3dc711e9bae0548c1f72e0f428bb6bbdc6b543825049957f384187fb
 ---
 
 # UI Kit
@@ -124,7 +124,11 @@ import '@launchwrighthq/theme-default/tailwind.css';
 `loading` and `icon`, a leading icon such as the plus of a create action. A `primary` button fills with the primary role. A `secondary` button is a surface
 with a grey outline, and a `ghost` button has no fill until hover. Buttons and fields use the `sm`
 radius, 12 pixels in the default theme, and a card uses `md`, 20 pixels, with the soft card
-shadow. A loading button is `aria-busy` and blocks clicks. `Input`, `Textarea` and `Select`
+shadow. A loading button is `aria-busy` and blocks clicks. On hover, a solid fill moves toward
+the ink colour (`--lw-color-on-surface`) by twice `--lw-state-hover`, and a press moves it by twice
+`--lw-state-pressed` and 1 pixel down. A `secondary` fill moves one surface step per state, and
+a `ghost` fill takes the state share of the ink. A disabled or loading button keeps its look.
+Under `prefers-reduced-motion`, the colours change without a transition or a move. `Input`, `Textarea` and `Select`
 take a `label`, and `Input` and `Textarea` also take a `hint` and an `error`. An `error` sets
 `aria-invalid` and is announced. `Checkbox` and `Toggle` are the other basic controls. `Field`
 puts a label, a hint and an error around any control that is not an `Input`:
@@ -446,7 +450,10 @@ import { Card, ListSkeleton } from '@launchwrighthq/ui/solid';
 
 `Tabs` takes `items` (`{ id, label, content, disabled? }`), a `label` for the tab list, and either
 `value` (the parent owns the selection) or `defaultValue`. The arrow keys, Home and End move the
-focus and select the tab, and only the selected tab is in the Tab order. `Menu` is a menu button.
+focus and select the tab, and only the selected tab is in the Tab order. The tab list keeps one
+row and scrolls sideways with no scrollbar: a vertical mouse wheel scrolls it, a side with hidden
+tabs fades out, and the selected tab scrolls into view. A device with a fine pointer that hovers
+also shows a previous and a next arrow, which take no focus. `Menu` is a menu button.
 Escape and a pointer press outside close an open menu, also when every item is disabled and no
 item takes the focus. `Breadcrumb`, `Pager` and `Stepper` show where the reader is. `pageWindow` is the rule that
 `Pager` uses to choose the page numbers.

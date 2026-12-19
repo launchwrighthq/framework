@@ -1,6 +1,32 @@
 // The stylesheet of the Solid and the React kit. It names `--lw-*` variables only (renderCss),
 // so it holds no colour and follows the theme in light and dark.
 
+// The hover and press feedback of a clickable control. The last reduced-motion block turns it off.
+const FEEDBACK = 'background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease, color 120ms ease, transform 120ms ease';
+// A disabled or loading button takes no hover and no press.
+const LIVE = ':not(:disabled, [aria-disabled="true"], [aria-busy="true"])';
+// A solid fill moves toward the ink: darker in light mode, lighter in dark mode, where the text on
+// a solid fill is dark. Twice the state layer, so the change shows on a saturated fill.
+const solid = (fill: string, state: 'hover' | 'pressed'): string =>
+  `color-mix(in srgb, var(--lw-color-${fill}), var(--lw-color-on-surface) calc(var(--lw-state-${state}) * 2))`;
+// A fill of the state layer on any ground: on-surface at the state share over transparent.
+const layer = (state: 'hover' | 'pressed'): string => `color-mix(in srgb, var(--lw-color-on-surface) var(--lw-state-${state}), transparent)`;
+
+// The tab list: the width of a scroll arrow and of the fade beside it, in px.
+const TAB_ARROW = 32;
+const TAB_FADE = 24;
+// The masks of a tab list with hidden tabs on one or both sides. The first `clear` px of a side
+// hide under the arrow. A mask reads only the alpha, so black names no colour of the theme.
+const tabMasks = (clear: number, indent: string): string => {
+  const from = `transparent ${clear}px, black ${clear + TAB_FADE}px`;
+  const to = `black calc(100% - ${clear + TAB_FADE}px), transparent calc(100% - ${clear}px)`;
+  return [
+    `.lw-tabs__bar--start > .lw-tabs__list { mask-image: linear-gradient(to right, ${from}); }`,
+    `.lw-tabs__bar--end > .lw-tabs__list { mask-image: linear-gradient(to left, ${from}); }`,
+    `.lw-tabs__bar--start.lw-tabs__bar--end > .lw-tabs__list { mask-image: linear-gradient(to right, ${from}, ${to}); }`,
+  ].join(`\n${indent}`);
+};
+
 /** The kit stylesheet. `lw theme build` writes it after the theme variables. */
 export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchwrighthq/ui/react. */
 .lw-button {
@@ -18,18 +44,23 @@ export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchw
   cursor: pointer;
   background: var(--lw-color-primary);
   color: var(--lw-color-on-primary);
+  transition: ${FEEDBACK};
 }
-.lw-button:hover { background: color-mix(in srgb, var(--lw-color-primary), var(--lw-color-on-primary) var(--lw-state-hover)); }
+.lw-button:hover${LIVE} { background: ${solid('primary', 'hover')}; }
+.lw-button:active${LIVE} { background: ${solid('primary', 'pressed')}; transform: translateY(1px); }
 .lw-button:focus-visible, .lw-input__field:focus-visible, .lw-select__field:focus-visible, .lw-checkbox__box:focus-visible,
 .lw-toggle:focus-visible, .lw-tabs__tab:focus-visible, .lw-tabs__panel:focus-visible, .lw-menu__item:focus-visible,
 .lw-toast__close:focus-visible, .lw-dialog:focus-visible { outline: none; box-shadow: var(--lw-focus-ring); }
 .lw-button:disabled, .lw-button[aria-disabled="true"] { cursor: not-allowed; opacity: 0.5; }
 .lw-button--secondary { background: var(--lw-color-surface-container-lowest); color: var(--lw-color-on-surface); border-color: var(--lw-color-outline-variant); box-shadow: 0 1px 2px color-mix(in srgb, var(--lw-color-shadow) 5%, transparent); }
-.lw-button--secondary:hover { background: var(--lw-color-surface-container); }
+.lw-button--secondary:hover${LIVE} { background: var(--lw-color-surface-container); border-color: var(--lw-color-outline); }
+.lw-button--secondary:active${LIVE} { background: var(--lw-color-surface-container-high); }
 .lw-button--ghost { background: transparent; color: var(--lw-color-on-surface); }
-.lw-button--ghost:hover { background: var(--lw-color-surface-container); }
+.lw-button--ghost:hover${LIVE} { background: ${layer('hover')}; }
+.lw-button--ghost:active${LIVE} { background: ${layer('pressed')}; }
 .lw-button--danger { background: var(--lw-color-danger); color: var(--lw-color-on-danger); }
-.lw-button--danger:hover { background: color-mix(in srgb, var(--lw-color-danger), var(--lw-color-on-danger) var(--lw-state-hover)); }
+.lw-button--danger:hover${LIVE} { background: ${solid('danger', 'hover')}; }
+.lw-button--danger:active${LIVE} { background: ${solid('danger', 'pressed')}; }
 .lw-button--sm { height: 32px; padding: 0 12px; }
 .lw-button svg { flex: none; width: 16px; height: 16px; }
 .lw-button--sm:has(> svg:first-child) { padding-left: 10px; }
@@ -79,6 +110,7 @@ export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchw
   border: 2px solid var(--lw-color-outline);
   border-radius: var(--lw-radius-full);
   background: var(--lw-color-surface-container-highest);
+  transition: ${FEEDBACK};
 }
 .lw-toggle__thumb {
   position: absolute;
@@ -92,6 +124,10 @@ export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchw
 }
 .lw-toggle[aria-checked="true"] .lw-toggle__track { border-color: var(--lw-color-primary); background: var(--lw-color-primary); }
 .lw-toggle[aria-checked="true"] .lw-toggle__thumb { background: var(--lw-color-on-primary); transform: translateX(20px); }
+.lw-toggle:hover:not(:disabled) .lw-toggle__track { border-color: var(--lw-color-on-surface-variant); }
+.lw-toggle:active:not(:disabled) .lw-toggle__track { background: var(--lw-color-outline-variant); }
+.lw-toggle[aria-checked="true"]:hover:not(:disabled) .lw-toggle__track { border-color: ${solid('primary', 'hover')}; background: ${solid('primary', 'hover')}; }
+.lw-toggle[aria-checked="true"]:active:not(:disabled) .lw-toggle__track { border-color: ${solid('primary', 'pressed')}; background: ${solid('primary', 'pressed')}; }
 .lw-toggle:disabled { cursor: not-allowed; opacity: 0.5; }
 
 .lw-dialog__backdrop { position: fixed; inset: 0; display: grid; place-items: center; padding: 16px; background: var(--lw-scrim); z-index: 50; }
@@ -127,7 +163,9 @@ export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchw
 .lw-toast--warning { background: var(--lw-color-warning-container); color: var(--lw-color-on-warning-container); }
 .lw-toast--info { background: var(--lw-color-info-container); color: var(--lw-color-on-info-container); }
 .lw-toast__message { flex: 1; }
-.lw-toast__close { display: inline-grid; place-items: center; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.lw-toast__close { display: inline-grid; place-items: center; margin: -4px; padding: 4px; border: 0; border-radius: var(--lw-radius-sm); background: none; color: inherit; font: inherit; cursor: pointer; transition: ${FEEDBACK}; }
+.lw-toast__close:hover { background: color-mix(in srgb, currentColor calc(var(--lw-state-hover) * 2), transparent); }
+.lw-toast__close:active { background: color-mix(in srgb, currentColor calc(var(--lw-state-pressed) * 2), transparent); }
 .lw-toast__close svg { width: 16px; height: 16px; }
 
 .lw-tooltip { position: relative; display: inline-flex; }
@@ -149,7 +187,38 @@ export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchw
 .lw-tooltip__bubble[hidden] { display: none; }
 
 .lw-tabs { font: 14px/1.4 var(--lw-font-sans); color: var(--lw-color-on-surface); }
-.lw-tabs__list { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--lw-color-outline-variant); }
+/* The bar draws the line under the tabs, so the fade of the list leaves the line whole. */
+.lw-tabs__bar { position: relative; border-bottom: 1px solid var(--lw-color-outline-variant); }
+/* One row that scrolls sideways without a scrollbar. A side with hidden tabs fades out. */
+.lw-tabs__list { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; scroll-padding-inline: ${TAB_FADE}px; }
+.lw-tabs__list::-webkit-scrollbar { display: none; }
+${tabMasks(0, '')}
+.lw-tabs__scroll {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: none;
+  place-items: center;
+  width: ${TAB_ARROW}px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--lw-radius-sm);
+  background: none;
+  color: var(--lw-color-on-surface-variant);
+  cursor: pointer;
+  transition: ${FEEDBACK};
+}
+.lw-tabs__scroll--start { left: 0; }
+.lw-tabs__scroll--end { right: 0; }
+.lw-tabs__scroll:hover { background: ${layer('hover')}; color: var(--lw-color-on-surface); }
+.lw-tabs__scroll:active { background: ${layer('pressed')}; }
+.lw-tabs__scroll svg { width: 16px; height: 16px; }
+/* A device that hovers with a fine pointer gets the arrows, each over a hidden strip before the fade. A touch device swipes. */
+@media (hover: hover) and (pointer: fine) {
+  .lw-tabs__list { scroll-padding-inline: ${TAB_ARROW + TAB_FADE}px; }
+  .lw-tabs__scroll { display: inline-grid; }
+  ${tabMasks(TAB_ARROW, '  ')}
+}
 .lw-tabs__tab {
   display: inline-flex;
   align-items: center;
@@ -158,14 +227,19 @@ export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchw
   padding: 0 12px;
   border: 0;
   border-bottom: 2px solid transparent;
+  border-radius: var(--lw-radius-sm) var(--lw-radius-sm) 0 0;
   background: none;
   color: var(--lw-color-on-surface-variant);
   font: inherit;
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
+  transition: ${FEEDBACK};
 }
-.lw-tabs__tab:hover { color: var(--lw-color-on-surface); }
+.lw-tabs__tab:hover:not(:disabled) { background: ${layer('hover')}; color: var(--lw-color-on-surface); }
+.lw-tabs__tab:active:not(:disabled) { background: ${layer('pressed')}; }
+/* The list scrolls, so it clips an outer ring: the ring of a tab sits inside the tab. */
+.lw-tabs__tab:focus-visible { box-shadow: inset 0 0 0 1px var(--lw-color-primary), inset 0 0 0 4px color-mix(in srgb, var(--lw-color-primary) 25%, transparent); }
 .lw-tabs__tab[aria-selected="true"] { color: var(--lw-color-on-surface); border-bottom-color: var(--lw-color-on-surface); }
 .lw-tabs__tab:disabled { cursor: not-allowed; opacity: 0.5; }
 .lw-tabs__panel { min-width: 0; padding: 20px 0 0; }
@@ -198,8 +272,10 @@ export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchw
   font: 14px/1.4 var(--lw-font-sans);
   text-align: left;
   cursor: pointer;
+  transition: ${FEEDBACK};
 }
-.lw-menu__item:hover, .lw-menu__item:focus { background: color-mix(in srgb, var(--lw-color-on-surface) var(--lw-state-hover), transparent); outline: none; }
+.lw-menu__item:hover, .lw-menu__item:focus { background: ${layer('hover')}; outline: none; }
+.lw-menu__item:active:not(:disabled) { background: ${layer('pressed')}; }
 .lw-menu__item:disabled { cursor: not-allowed; opacity: 0.5; }
 
 .lw-badge {
@@ -306,8 +382,9 @@ export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchw
 .lw-sheet__header { display: flex; align-items: center; gap: 8px; }
 .lw-sheet__title { flex: 1; margin: 0; font-size: 20px; font-weight: 500; }
 .lw-sheet__description { margin: 0; color: var(--lw-color-on-surface-variant); }
-.lw-sheet__close { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--lw-radius-sm); background: none; color: inherit; cursor: pointer; }
+.lw-sheet__close { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--lw-radius-sm); background: none; color: inherit; cursor: pointer; transition: ${FEEDBACK}; }
 .lw-sheet__close:hover { background: var(--lw-color-surface-container); }
+.lw-sheet__close:active { background: var(--lw-color-surface-container-high); }
 .lw-sheet__close svg { width: 16px; height: 16px; }
 .lw-sheet__close:focus-visible, .lw-sheet:focus-visible, .lw-popover__trigger:focus-visible, .lw-menu__trigger:focus-visible, .lw-copy-button:focus-visible,
 .lw-info-tooltip:focus-visible, .lw-toggle-group__item:focus-visible, .lw-pager__item:focus-visible, .lw-textarea__field:focus-visible,
@@ -324,10 +401,12 @@ export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchw
   white-space: nowrap;
   flex: none;
   cursor: pointer;
+  transition: ${FEEDBACK};
 }
 .lw-copy-button, .lw-pager__item { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .lw-copy-button svg, .lw-pager__item svg { width: 16px; height: 16px; flex: none; }
 .lw-popover__trigger:hover, .lw-menu__trigger:hover, .lw-copy-button:hover, .lw-toggle-group__item:hover { background: var(--lw-color-surface-container); }
+.lw-popover__trigger:active, .lw-menu__trigger:active, .lw-copy-button:active, .lw-toggle-group__item:active { background: var(--lw-color-surface-container-high); transform: translateY(1px); }
 .lw-popover__panel {
   position: absolute;
   top: calc(100% + 4px);
@@ -384,6 +463,7 @@ export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchw
 .lw-combobox__list[hidden] { display: none; }
 .lw-combobox__option { padding: 8px 12px; cursor: pointer; }
 .lw-combobox__option--active, .lw-combobox__option:hover { background: color-mix(in srgb, var(--lw-color-on-surface) var(--lw-state-hover), transparent); }
+.lw-combobox__option:active:not([aria-disabled="true"]) { background: ${layer('pressed')}; }
 .lw-combobox__option[aria-selected="true"] { font-weight: 600; }
 .lw-combobox__option[aria-disabled="true"] { cursor: not-allowed; opacity: 0.5; }
 .lw-combobox__empty { padding: 8px 12px; color: var(--lw-color-on-surface-variant); }
@@ -391,7 +471,9 @@ export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchw
 .lw-multi-select__option { padding: 4px 0; }
 .lw-toggle-group { display: inline-flex; flex-wrap: wrap; gap: 8px; }
 .lw-toggle-group__item { font-weight: 400; }
-.lw-toggle-group__item--on, .lw-toggle-group__item--on:hover { border-color: var(--lw-color-primary); background: var(--lw-color-primary-container); color: var(--lw-color-on-primary-container); }
+.lw-toggle-group__item--on { border-color: var(--lw-color-primary); background: var(--lw-color-primary-container); color: var(--lw-color-on-primary-container); }
+.lw-toggle-group__item--on:hover { background: color-mix(in srgb, var(--lw-color-primary-container), var(--lw-color-on-primary-container) var(--lw-state-hover)); }
+.lw-toggle-group__item--on:active { background: color-mix(in srgb, var(--lw-color-primary-container), var(--lw-color-on-primary-container) var(--lw-state-pressed)); }
 .lw-radio-group { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; font: 14px/1.4 var(--lw-font-sans); color: var(--lw-color-on-surface); }
 .lw-radio-group__legend { margin-bottom: 4px; font-weight: 500; }
 .lw-radio-group__item { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
@@ -565,8 +647,10 @@ polygon.lw-chart-skeleton__ghost { fill: var(--lw-color-surface-container-high);
 .lw-pager { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .lw-pager__item { min-width: 32px; padding: 0 8px; font-variant-numeric: tabular-nums; }
 .lw-pager__item:hover:not(:disabled) { background: var(--lw-color-surface-container); }
+.lw-pager__item:active:not(:disabled) { background: var(--lw-color-surface-container-high); transform: translateY(1px); }
 .lw-pager__item:disabled { cursor: not-allowed; opacity: 0.5; }
 .lw-pager__item--current, .lw-pager__item--current:hover:not(:disabled) { background: var(--lw-color-on-surface); border-color: var(--lw-color-on-surface); color: var(--lw-color-surface-container-lowest); }
+.lw-pager__item--current:active:not(:disabled) { background: color-mix(in srgb, var(--lw-color-on-surface), var(--lw-color-surface-container-lowest) calc(var(--lw-state-pressed) * 2)); }
 .lw-pager__gap { padding: 0 4px; color: var(--lw-color-on-surface-variant); }
 .lw-stepper { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; padding: 0; list-style: none; font: 14px/1.4 var(--lw-font-sans); color: var(--lw-color-on-surface-variant); }
 .lw-stepper__step { display: inline-flex; align-items: center; gap: 8px; }
@@ -583,4 +667,11 @@ polygon.lw-chart-skeleton__ghost { fill: var(--lw-color-surface-container-high);
 .lw-stepper__step--done .lw-stepper__index { background: var(--lw-color-success-container); color: var(--lw-color-on-success-container); border-color: transparent; }
 .lw-stepper__step--current { color: var(--lw-color-on-surface); font-weight: 500; }
 .lw-stepper__step--current .lw-stepper__index { background: var(--lw-color-primary); color: var(--lw-color-on-primary); border-color: transparent; }
+/* Feedback without motion: the colours of hover and press stay, the transition and the move go. */
+@media (prefers-reduced-motion: reduce) {
+  .lw-button, .lw-toggle__track, .lw-toast__close, .lw-tabs__tab, .lw-tabs__scroll, .lw-menu__item, .lw-sheet__close,
+  .lw-popover__trigger, .lw-menu__trigger, .lw-copy-button, .lw-toggle-group__item, .lw-pager__item { transition: none; }
+  .lw-button:active${LIVE}, .lw-popover__trigger:active, .lw-menu__trigger:active, .lw-copy-button:active,
+  .lw-toggle-group__item:active, .lw-pager__item:active:not(:disabled) { transform: none; }
+}
 `;

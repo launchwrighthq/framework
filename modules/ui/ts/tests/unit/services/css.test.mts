@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildTokens, COLOR_ROLES, COMPONENTS, DEFAULT_SCALE, KIT_CSS, mergeScale, renderCss, tailwindTheme } from '../../../src/index.mts';
+import { REVEAL_MARGIN } from '../../../src/services/tab-scroll.mts';
 
 const tokens = buildTokens({ seed: '#3b5bdb', variant: 'TonalSpot' });
 
@@ -125,6 +126,27 @@ describe('KIT_CSS', () => {
     expect([list.get('overflow-x'), list.get('flex-wrap')]).toEqual(['auto', undefined]);
   });
 
+  it('hides the tab list scrollbar in every engine and fades a side with hidden tabs', () => {
+    expect(rule(KIT_CSS, '.lw-tabs__list').get('scrollbar-width')).toBe('none');
+    expect(rule(KIT_CSS, '.lw-tabs__list::-webkit-scrollbar').get('display')).toBe('none');
+    const mask = (selector: string) => rule(KIT_CSS, selector).get('mask-image');
+    expect([mask('.lw-tabs__bar--start > .lw-tabs__list'), mask('.lw-tabs__bar--end > .lw-tabs__list'), mask('.lw-tabs__bar--start.lw-tabs__bar--end > .lw-tabs__list')]).toEqual([
+      'linear-gradient(to right, transparent 0px, black 24px)',
+      'linear-gradient(to left, transparent 0px, black 24px)',
+      'linear-gradient(to right, transparent 0px, black 24px, black calc(100% - 24px), transparent calc(100% - 0px))',
+    ]);
+  });
+
+  it('shows the tab scroll arrows only to a fine pointer that hovers', () => {
+    expect(rule(KIT_CSS, '.lw-tabs__scroll').get('display')).toBe('none');
+    const query = '@media (hover: hover) and (pointer: fine) {';
+    const block = KIT_CSS.slice(KIT_CSS.indexOf(query));
+    expect(rule(block, '  .lw-tabs__scroll').get('display')).toBe('inline-grid');
+    // The reveal of a tab keeps REVEAL_MARGIN beside it, so the tab clears the arrow and the fade.
+    expect(rule(block, '  .lw-tabs__list').get('scroll-padding-inline')).toBe(`${REVEAL_MARGIN}px`);
+    expect(rule(block, '.lw-tabs__bar--start > .lw-tabs__list').get('mask-image')).toBe(`linear-gradient(to right, transparent 32px, black ${REVEAL_MARGIN}px)`);
+  });
+
   it('centres the actions of a section head on the title line, in grid row 1', () => {
     const layout = rule(KIT_CSS, '.lw-section-head__layout');
     expect([layout.get('display'), layout.get('align-items'), layout.get('grid-template-areas')]).toEqual(['grid', 'center', '"line actions" "description description"']);
@@ -182,5 +204,56 @@ describe('KIT_CSS', () => {
         expect(rule, selector).not.toMatch(/tertiary|secondary|--lw-color-primary/);
       }
     }
+  });
+
+  const live = ':not(:disabled, [aria-disabled="true"], [aria-busy="true"])';
+  const ink = (fill: string, state: string): string =>
+    `color-mix(in srgb, var(--lw-color-${fill}), var(--lw-color-on-surface) calc(var(--lw-state-${state}) * 2))`;
+
+  it('moves a solid button fill toward the ink on hover and further on press', () => {
+    // The ink is dark in light mode and light in dark mode, where the text on a solid fill is dark.
+    const fills = { '.lw-button': 'primary', '.lw-button--danger': 'danger' };
+    for (const [selector, fill] of Object.entries(fills)) {
+      expect(rule(KIT_CSS, `${selector}:hover${live}`).get('background')).toBe(ink(fill, 'hover'));
+      expect(rule(KIT_CSS, `${selector}:active${live}`).get('background')).toBe(ink(fill, 'pressed'));
+    }
+    expect(rule(KIT_CSS, `.lw-button:active${live}`).get('transform')).toBe('translateY(1px)');
+  });
+
+  it('moves a surface button fill one step on hover and one more on press', () => {
+    expect(rule(KIT_CSS, `.lw-button--secondary:hover${live}`).get('background')).toBe('var(--lw-color-surface-container)');
+    expect(rule(KIT_CSS, `.lw-button--secondary:active${live}`).get('background')).toBe('var(--lw-color-surface-container-high)');
+    const layer = (state: string): string => `color-mix(in srgb, var(--lw-color-on-surface) var(--lw-state-${state}), transparent)`;
+    expect(rule(KIT_CSS, `.lw-button--ghost:hover${live}`).get('background')).toBe(layer('hover'));
+    expect(rule(KIT_CSS, `.lw-button--ghost:active${live}`).get('background')).toBe(layer('pressed'));
+  });
+
+  it('keeps a disabled or loading button free of hover and press', () => {
+    const states = KIT_CSS.split('\n').filter((line) => /^\.lw-button[a-z-]*:(hover|active)/.test(line));
+    expect(states.length).toBe(8);
+    expect(states.filter((line) => !line.includes(live))).toEqual([]);
+  });
+
+  it('gives every clickable control a pressed state and a short transition', () => {
+    const controls = ['.lw-button', '.lw-tabs__tab', '.lw-menu__item', '.lw-sheet__close', '.lw-toast__close', '.lw-copy-button', '.lw-toggle-group__item', '.lw-pager__item', '.lw-popover__trigger', '.lw-menu__trigger'];
+    const pressed = controls.filter((selector) => !new RegExp(`\\${selector}:active[ :,{]`).test(KIT_CSS));
+    expect(pressed).toEqual([]);
+    const transition = rule(KIT_CSS, '.lw-button').get('transition') ?? '';
+    for (const property of ['background-color', 'border-color', 'box-shadow', 'transform']) expect(transition).toContain(`${property} 120ms ease`);
+  });
+
+  it('stops every transition and press move under reduced motion', () => {
+    const query = '@media (prefers-reduced-motion: reduce) {';
+    const last = KIT_CSS.slice(KIT_CSS.lastIndexOf(query) + query.length);
+    const block = last.slice(0, last.indexOf('\n}'));
+    for (const selector of ['.lw-button', '.lw-tabs__tab', '.lw-menu__item', '.lw-toast__close', '.lw-pager__item']) expect(block).toContain(selector);
+    expect(block).toContain('{ transition: none; }');
+    expect(block).toContain(`.lw-button:active${live}`);
+    expect(block).toContain('{ transform: none; }');
+  });
+
+  it('draws the focus ring of a tab inside the tab, because the tab list scrolls', () => {
+    const ring = rule(KIT_CSS, '.lw-tabs__tab:focus-visible').get('box-shadow') ?? '';
+    expect(ring.split(/, (?=inset)/).every((part) => part.startsWith('inset '))).toBe(true);
   });
 });

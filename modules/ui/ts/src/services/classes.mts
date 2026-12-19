@@ -11,7 +11,7 @@ export const KIT_PARTS = {
   dialog: ['backdrop', 'root', 'title', 'description', 'body'],
   toast: ['region', 'root', 'message', 'close'],
   tooltip: ['root', 'bubble'],
-  tabs: ['root', 'list', 'tab', 'panel'],
+  tabs: ['root', 'bar', 'list', 'tab', 'scroll', 'panel'],
   menu: ['root', 'trigger', 'list', 'item'],
   badge: ['root'],
   avatar: ['root', 'image', 'initials'],

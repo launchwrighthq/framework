@@ -25,6 +25,9 @@ const TABS: Entry[] = [
   { id: 'danger', label: 'Danger zone', disabled: true },
 ];
 
+/** More tabs than one row of a narrow panel holds. */
+const MANY_TABS: Entry[] = Array.from({ length: 12 }, (_, i) => ({ id: `section-${i + 1}`, label: `Section ${i + 1}` }));
+
 function MenuStory(props: { label: string; items: Entry[]; onSelect: (id: string) => void }): ReactNode {
   const items = props.items.map((item) => ({ ...item, onSelect: () => props.onSelect(item.id) }));
   return <Menu label={props.label} items={items} />;
@@ -56,13 +59,13 @@ export const navigationStories: Story[] = [
     group: 'Navigation',
     component: Tabs,
     render: TabsStory,
-    about: 'Tabs that select on focus. The arrow keys, Home and End move, and only the selected tab is in the Tab order.',
+    about: 'Tabs that select on focus. The arrow keys, Home and End move, and only the selected tab is in the Tab order. The list keeps one row: the wheel scrolls it sideways, a side with hidden tabs fades, and a fine pointer gets arrows.',
     controls: {
       label: text('Project settings', { about: 'The name of the tab list for assistive technology.' }),
       items: json(TABS, { type: 'TabItem[]', about: 'The tabs: id, label and disabled. The story adds the panel content.' }),
       value: text('general', { about: 'The id of the selected tab.' }),
       onChange: action('onChange', { about: 'Called with the id of the selected tab.' }),
     },
-    presets: { billing: { value: 'billing' }, 'two tabs': { items: TABS.slice(0, 2), value: 'general' } },
+    presets: { billing: { value: 'billing' }, 'two tabs': { items: TABS.slice(0, 2), value: 'general' }, 'many tabs': { items: MANY_TABS, value: 'section-9' } },
   }),
 ];

@@ -1,8 +1,11 @@
 /** @jsxImportSource solid-js */
-import { createEffect, createUniqueId, For, onCleanup, type JSX } from 'solid-js';
+import ChevronLeft from 'lucide-solid/icons/chevron-left';
+import ChevronRight from 'lucide-solid/icons/chevron-right';
+import { createEffect, createSignal, createUniqueId, For, on, onCleanup, onMount, Show, type JSX } from 'solid-js';
 import { applyKey } from '../../services/machines/machine.mts';
 import { MenuMachine } from '../../services/machines/menu.mts';
 import { TabsMachine } from '../../services/machines/tabs.mts';
+import { NO_EDGES, type ScrollEdges, type ScrollSide, type TabScrollWatch, watchTabScroll } from '../../services/tab-scroll.mts';
 import { cx, useKitClass } from './context.tsx';
 import { bindKitMachine } from './machine.mts';
 
@@ -26,8 +29,34 @@ export interface TabsProps {
 }
 
 /**
+ * The tab list scroll of one Tabs: the edges for the arrows and the fade, and the watch that moves
+ * the list. `bind` takes the list element.
+ */
+function createTabScroll(selectedTab: () => HTMLButtonElement | undefined, items: () => unknown) {
+  const [edges, setEdges] = createSignal<ScrollEdges>(NO_EDGES);
+  let list: HTMLDivElement | undefined;
+  let watch: TabScrollWatch | undefined;
+  onMount(() => {
+    if (list === undefined) return;
+    const w = watchTabScroll(list, setEdges);
+    watch = w;
+    onCleanup(() => {
+      w.stop();
+      watch = undefined;
+    });
+  });
+  createEffect(on(items, () => watch?.update(), { defer: true }));
+  createEffect(() => {
+    const tab = selectedTab();
+    if (tab) watch?.reveal(tab);
+  });
+  return { bind: (el: HTMLDivElement) => (list = el), edges, step: (side: ScrollSide) => watch?.step(side) };
+}
+
+/**
  * Tabs with automatic activation: the arrow keys, Home and End move the focus and select the tab.
- * Only the selected tab is in the Tab order (roving `tabindex`).
+ * Only the selected tab is in the Tab order (roving `tabindex`). The list keeps one row and scrolls
+ * sideways: the wheel scrolls it, a side with hidden tabs fades, and a fine pointer gets arrows.
  */
 export function Tabs(props: TabsProps): JSX.Element {
   const k = useKitClass('tabs');
@@ -39,6 +68,10 @@ export function Tabs(props: TabsProps): JSX.Element {
     return m.selected();
   };
   const tabs: HTMLButtonElement[] = [];
+  const scroll = createTabScroll(
+    () => tabs[props.items.findIndex((item) => item.id === selected())],
+    () => props.items.map((item) => item.id).join('\n'),
+  );
 
   const onKeyDown = (event: KeyboardEvent) => {
     const next = m.key(event.key);
@@ -46,28 +79,38 @@ export function Tabs(props: TabsProps): JSX.Element {
     event.preventDefault();
     tabs[next]?.focus();
   };
+  // The arrows are no tabs: the keyboard reaches every tab, so an arrow takes no focus.
+  const arrow = (side: ScrollSide, icon: JSX.Element) => (
+    <button type="button" tabIndex={-1} aria-hidden="true" class={k('scroll', side)} onMouseDown={(event) => event.preventDefault()} onClick={() => scroll.step(side)}>
+      {icon}
+    </button>
+  );
 
   return (
     <div class={cx(k('root'), props.class)}>
-      <div role="tablist" aria-label={props.label} class={k('list')} onKeyDown={onKeyDown}>
-        <For each={props.items}>
-          {(item, index) => (
-            <button
-              ref={(el) => (tabs[index()] = el)}
-              type="button"
-              role="tab"
-              id={`${base}-tab-${item.id}`}
-              aria-selected={selected() === item.id ? 'true' : 'false'}
-              aria-controls={`${base}-panel-${item.id}`}
-              tabIndex={selected() === item.id ? 0 : -1}
-              disabled={item.disabled}
-              class={k('tab')}
-              onClick={() => m.select(item.id)}
-            >
-              {item.label}
-            </button>
-          )}
-        </For>
+      <div class={k('bar', scroll.edges().start && 'start', scroll.edges().end && 'end')}>
+        <div ref={scroll.bind} role="tablist" aria-label={props.label} class={k('list')} onKeyDown={onKeyDown}>
+          <For each={props.items}>
+            {(item, index) => (
+              <button
+                ref={(el) => (tabs[index()] = el)}
+                type="button"
+                role="tab"
+                id={`${base}-tab-${item.id}`}
+                aria-selected={selected() === item.id ? 'true' : 'false'}
+                aria-controls={`${base}-panel-${item.id}`}
+                tabIndex={selected() === item.id ? 0 : -1}
+                disabled={item.disabled}
+                class={k('tab')}
+                onClick={() => m.select(item.id)}
+              >
+                {item.label}
+              </button>
+            )}
+          </For>
+        </div>
+        <Show when={scroll.edges().start}>{arrow('start', <ChevronLeft aria-hidden="true" />)}</Show>
+        <Show when={scroll.edges().end}>{arrow('end', <ChevronRight aria-hidden="true" />)}</Show>
       </div>
       <For each={props.items}>
         {(item) => (

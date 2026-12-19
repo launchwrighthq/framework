@@ -2,8 +2,10 @@
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { hasOpenOverlay, isScrollLocked, openOverlayCount, qrShape } from '../../src/react/index.mts';
+import { REVEAL_MARGIN, STEP_SHARE } from '../../src/services/tab-scroll.mts';
 import { CASE_DATA, log } from '../support/cases.mts';
 import { kits, press, type } from '../support/kits.mts';
+import { fakeScroll, place } from '../support/tab-layout.mts';
 
 let container: HTMLElement;
 let unmount: (() => void) | undefined;
@@ -98,6 +100,43 @@ describe.each(kits)('%s kit keyboard', (_kit, mount) => {
     expect(selected()).toBe('Team');
     await press('a');
     expect(selected()).toBe('Team');
+  });
+
+  it('Tabs: shows a scroll arrow only on a side with hidden tabs, outside the tablist', async () => {
+    unmount = await mount('tabs', container);
+    const list = $('[role="tablist"]');
+    const arrows = () => Array.from(container.querySelectorAll<HTMLElement>('.lw-tabs__scroll'));
+    expect(arrows()).toEqual([]);
+
+    fakeScroll(list, { scrollWidth: 600, clientWidth: 200, scrollLeft: 0 });
+    await act(async () => list.dispatchEvent(new Event('scroll')));
+    expect(arrows().map((a) => a.className)).toEqual(['lw-tabs__scroll lw-tabs__scroll--end']);
+    expect($('.lw-tabs__bar').className).toBe('lw-tabs__bar lw-tabs__bar--end');
+
+    list.scrollLeft = 150;
+    await act(async () => list.dispatchEvent(new Event('scroll')));
+    expect(arrows().map((a) => [a.className, a.tabIndex, a.getAttribute('aria-hidden'), a.closest('[role="tablist"]')])).toEqual([
+      ['lw-tabs__scroll lw-tabs__scroll--start', -1, 'true', null],
+      ['lw-tabs__scroll lw-tabs__scroll--end', -1, 'true', null],
+    ]);
+  });
+
+  it('Tabs: an arrow click scrolls a step and a new selected tab scrolls into view', async () => {
+    unmount = await mount('tabs', container);
+    const list = $('[role="tablist"]');
+    const scrollBy = fakeScroll(list, { scrollWidth: 600, clientWidth: 200, scrollLeft: 0 });
+    place(list, 0, 200);
+    await act(async () => list.dispatchEvent(new Event('scroll')));
+
+    await click($('.lw-tabs__scroll--end'));
+    expect(scrollBy).toHaveBeenLastCalledWith({ left: 200 * STEP_SHARE, behavior: 'smooth' });
+
+    const tabs = Array.from(container.querySelectorAll<HTMLElement>('[role="tab"]'));
+    place(tabs[2] as HTMLElement, 300, 360);
+    tabs[0]?.focus();
+    await press('ArrowRight');
+    expect(focused()).toBe('Team');
+    expect(scrollBy).toHaveBeenLastCalledWith({ left: 360 + REVEAL_MARGIN - 200, behavior: 'smooth' });
   });
 
   it('Menu: ArrowDown opens on the first item, arrows skip disabled items, Enter chooses', async () => {
