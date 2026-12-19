@@ -4,7 +4,7 @@
 
 Kit: Admin kit (React). Group: Navigation.
 
-Tabs that select on focus. The arrow keys, Home and End move, and only the selected tab is in the Tab order.
+Tabs that select on focus. The arrow keys, Home and End move, and only the selected tab is in the Tab order. The list keeps one row: the wheel scrolls it sideways, a side with hidden tabs fades, and a fine pointer gets arrows.
 
 ## Examples
 
@@ -47,6 +47,20 @@ import { Tabs } from '@launchwrighthq/ui/react';
   label="Project settings"
   items={[{"id":"general","label":"General"},{"id":"billing","label":"Billing"}]}
   value="general"
+ />
+```
+
+### Many tabs
+
+<KitExample kit="react" story="tabs" preset="many tabs" layout="fill" />
+
+```tsx
+import { Tabs } from '@launchwrighthq/ui/react';
+
+<Tabs
+  label="Project settings"
+  items={[{"id":"section-1","label":"Section 1"},{"id":"section-2","label":"Section 2"},{"id":"section-3","label":"Section 3"},{"id":"section-4","label":"Section 4"},{"id":"section-5","label":"Section 5"},{"id":"section-6","label":"Section 6"},{"id":"section-7","label":"Section 7"},{"id":"section-8","label":"Section 8"},{"id":"section-9","label":"Section 9"},{"id":"section-10","label":"Section 10"},{"id":"section-11","label":"Section 11"},{"id":"section-12","label":"Section 12"}]}
+  value="section-9"
  />
 ```
 
