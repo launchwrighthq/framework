@@ -927,8 +927,13 @@ a refresh button and a system, light or dark theme switch. Under 1024 pixels the
 drawer that the menu button opens.
 
 A text `brand` gets a round mark with its first letter. To show a logo, pass the name and the URL
-of a square image: `brand={{ name: 'Podcasts', logo: '/logo-mark.svg' }}`. The logo is the mark in
-the sidebar, in rail mode and on the sign-in and status screens.
+of a square image. The logo is the mark in the sidebar, in rail mode and on the sign-in and status
+screens.
+
+```tsx
+const brand = { name: 'Podcasts', logo: '/logo-mark.svg' };
+createRoot(root).render(<ConsoleApp pages={pages} brand={brand} />);
+```
 
 `genericPages()` registers a generic page only
 when its module is in `me.modules`: the `/audit` page appears when the `audit` module is installed,
