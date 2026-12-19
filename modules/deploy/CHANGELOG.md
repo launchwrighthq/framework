@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.38.0 (2026-12-19)
+
+### Other changes
+- read the runs of an environment with one listing and one fetch (4f636fa)
+
 ## 0.37.0 (2026-12-18)
 
 ### Fixes

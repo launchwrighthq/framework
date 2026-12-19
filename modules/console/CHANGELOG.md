@@ -4,6 +4,14 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.38.0 (2026-12-19)
+
+### Features
+- sidebar sub-items, a realtime map page, a brand logo and whole focus rings (7f0c213)
+
+### Fixes
+- allow the React imports of the new console screens, and regenerate the tabs pages (120f13f)
+
 ## 0.37.0 (2026-12-18)
 
 ### Features

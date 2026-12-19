@@ -4,6 +4,14 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.38.0 (2026-12-19)
+
+### Features
+- kit buttons react to hover and press, and a tab row scrolls on one line (c975a40)
+
+### Fixes
+- menu and popover panels in the top layer, and a sign for hidden tabs (268f3a0)
+
 ## 0.37.0 (2026-12-18)
 
 ### Features
