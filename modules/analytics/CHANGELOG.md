@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.38.0 (2026-12-19)
+
+### Breaking changes
+- move the rollup engine to stats, with eventRollup in place of rollup() (77fa7ec)
+
 ## 0.32.0 (2026-12-15)
 
 ### Features

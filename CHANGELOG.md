@@ -4,6 +4,19 @@ This file lists the releases of the framework. Each module keeps its own changel
 `modules/<module>/CHANGELOG.md`. The upgrade notes of a release with a breaking change are in
 `docs/upgrading/<version>.md`.
 
+## 0.38.0 (2026-12-19)
+
+### Features
+- cli: dependents field for module commands, shutdown in register mode and after a failed boot (c68bf2b)
+
+| Module | Version | Changelog |
+|---|---|---|
+| `analytics` | 0.38.0 | [CHANGELOG.md](modules/analytics/CHANGELOG.md) |
+| `console` | 0.38.0 | [CHANGELOG.md](modules/console/CHANGELOG.md) |
+| `deploy` | 0.38.0 | [CHANGELOG.md](modules/deploy/CHANGELOG.md) |
+| `stats` | 0.38.0 | [CHANGELOG.md](modules/stats/CHANGELOG.md) |
+| `ui` | 0.38.0 | [CHANGELOG.md](modules/ui/CHANGELOG.md) |
+
 ## 0.37.0 (2026-12-18)
 
 | Module | Version | Changelog |
