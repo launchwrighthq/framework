@@ -2,16 +2,12 @@
 // its leaf, against the real console API of the booted playground, and renders its title with no
 // error. A planted page that throws on mount is the control: the check reports it.
 import {
-  activeNavItem,
-  buildRouteTable,
   ConsoleApp,
   consolePage,
   createConsoleClient,
   createMemoryHistory,
   english,
   type PageEntry,
-  sectionPages,
-  tabParentOf,
 } from '@launchwrighthq/console/react';
 import { act, Component, createElement, type ErrorInfo, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -135,10 +131,7 @@ describe('console pages mount', () => {
       const { path, permission, scope, title, nav } = entry.page.meta;
       if (permission !== null && !held.includes(permission)) continue;
       const result = await mountAt(concrete(path), pages, cookie, scope === 'tenant');
-      // A page that shows the tabs of its top entry takes the label of that entry as its heading.
-      const table = buildRouteTable({ pages: sectionPages(pages), permissions: me.permissions, modules: me.modules, tenant: scope === 'tenant' });
-      const tabs = tabParentOf(table, activeNavItem({ pathname: concrete(path) }, table), path);
-      const heading = tabs?.label ?? title ?? nav?.label;
+      const heading = title ?? nav?.label;
       mounted.push({ path, errors: result.errors.map((e) => e.message), notFound: result.notFound, title: result.title });
       // A page without a title or a nav label has no heading to compare.
       expected.push({ path, errors: [], notFound: false, title: heading === undefined ? result.title : english(heading) });

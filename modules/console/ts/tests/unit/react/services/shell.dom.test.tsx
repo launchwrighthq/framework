@@ -51,7 +51,9 @@ async function mount(permissions: string[], path: string, opts: { tenant?: boole
   return { nav, history, api };
 }
 
-const linkNames = (nav: HTMLElement): string[] => within(nav).queryAllByRole('link').map((a) => a.textContent ?? '');
+/** The labels of the sidebar lines: the links, and the parent buttons that show the pages of a top entry. */
+const linkNames = (nav: HTMLElement): string[] =>
+  [...nav.querySelectorAll('a, .lw-console-nav-parent')].map((el) => el.querySelector('.lw-console-nav-label')?.textContent ?? el.textContent ?? '');
 
 describe('ConsoleApp shell', () => {
   it('shows the pages of the held leaves in the sidebar and opens one', async () => {
@@ -59,9 +61,10 @@ describe('ConsoleApp shell', () => {
     const links = linkNames(nav);
     expect(links).toEqual(expect.arrayContaining(['Dashboard', 'Realtime', 'Operations', 'Admins', 'Settings']));
     expect(links).not.toContain('Integrations');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Admins' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Roles and permissions' })).toBeTruthy();
     expect(await screen.findByText('Editor')).toBeTruthy();
-    expect(within(nav).getByRole('link', { name: 'Admins' }).getAttribute('aria-current')).toBe('page');
+    expect(within(nav).getByRole('button', { name: 'Admins' }).getAttribute('aria-expanded')).toBe('true');
+    expect(within(nav).getByRole('link', { name: 'Roles and permissions' }).getAttribute('aria-current')).toBe('page');
   });
 
   it('leaves a page out of the sidebar and the route table without its leaf', async () => {
@@ -192,6 +195,22 @@ describe('ConsoleApp shell', () => {
     const failed = await screen.findByTestId('console-failed');
     expect(within(failed).getByRole('alert').textContent).toContain('The console could not load: boom');
     expect(within(failed).getByRole('button', { name: 'Try again' })).toBeTruthy();
+  });
+
+  it('draws the logo of a brand as the mark of the sidebar and of the screens', async () => {
+    const brand = { name: 'Mailer', logo: '/logo-mark.svg' };
+    const api = fakeApi(routes(FULL));
+    render(<ConsoleApp pages={await genericPages()} client={api.client} history={createMemoryHistory('/roles')} brand={brand} />);
+    await screen.findByRole('navigation', { name: 'Console navigation' });
+    const row = document.querySelector('.lw-console-brand') as HTMLElement;
+    expect(row.querySelector('img.lw-console-mark')?.getAttribute('src')).toBe(brand.logo);
+    expect(row.querySelector('.lw-console-brand-name')?.textContent).toBe(brand.name);
+    cleanup();
+    const forbidden = fakeApi([(c) => (c.path === '/me' ? { status: 403, body: { error: { code: 'api.permission.denied', message: 'no' } } } : undefined)]);
+    render(<ConsoleApp pages={[]} client={forbidden.client} history={createMemoryHistory('/')} brand={brand} />);
+    const denied = await screen.findByTestId('console-no-access');
+    expect(denied.querySelector('.lw-console-screen-brand img')?.getAttribute('src')).toBe(brand.logo);
+    expect(denied.querySelector('.lw-console-screen-brand')?.textContent).toBe(brand.name);
   });
 
   it('shows the release banner when an answer brings a new release', async () => {

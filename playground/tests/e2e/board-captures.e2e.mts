@@ -111,16 +111,17 @@ test('draws the sidebar on a section tab, on a parent entry, with a closed group
   await shoot('Section tab: Settings stays lit');
 
   const nav = page.getByRole('navigation', { name: 'Console navigation' });
-  const parent = nav.getByRole('link', { name: 'Reports', exact: true });
+  const parent = nav.getByRole('button', { name: 'Reports', exact: true });
+  const daily = nav.getByRole('link', { name: 'Daily', exact: true });
   await parent.click();
   await expect(page).toHaveURL(/\/e2e-reports\/daily$/);
-  await expect(parent).toHaveAttribute('aria-current', 'page');
-  await shoot('Parent entry: its pages show as tabs');
+  await expect(daily).toHaveAttribute('aria-current', 'page');
+  await shoot('Parent entry: its pages show under it');
 
-  const group = nav.getByRole('button', { name: 'Content', exact: true });
+  const group = nav.getByRole('heading', { name: 'Content', exact: true }).getByRole('button');
   await group.click();
   await expect(group).toHaveAttribute('aria-expanded', 'false');
-  await expect(parent).toHaveAttribute('aria-current', 'page');
+  await expect(daily).toHaveAttribute('aria-current', 'page');
   await shoot('Closed group: the lit entry stays');
 
   await page.getByRole('button', { name: 'Show icons only' }).click();

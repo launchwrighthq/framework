@@ -3,6 +3,7 @@
 // `auth` sets the session cookie, and `ConsoleApp` reads `me` again after `onSignedIn`.
 import { Alert, Button, Input } from '@launchwrighthq/ui/react';
 import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from 'react';
+import type { ConsoleBrandOption } from './brand.tsx';
 import type { Translate } from './i18n.mts';
 import { ScreenFrame } from './screen.tsx';
 import type { ConsoleSignInClient, TotpProof } from './sign-in-client.mts';
@@ -13,7 +14,7 @@ export interface ConsoleSignInProps {
   t: Translate;
   /** Runs after `auth` set the session cookie. */
   onSignedIn: () => void;
-  brand?: ReactNode;
+  brand?: ConsoleBrandOption;
 }
 
 type Step = 'password' | 'totp';

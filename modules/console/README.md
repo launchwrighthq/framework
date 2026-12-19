@@ -19,7 +19,7 @@ server endpoints of those pages, and a Vite bundle guard for the tenant console.
 | `@launchwrighthq/console/sign-in` | browser, tests | `createConsoleSignInClient`, `cookieValue` and their types, with no JSX. A package with another JSX setup (Solid) imports the sign-in client from here. |
 | `@launchwrighthq/console/vite` | build | `bundleGuard({ forbid })`, `tenantConsole()`, `PLATFORM_PAGES`, `pageDiscovery()`, `PAGES_MODULE`, `consoleKind({ kind })`, `kindGuard`, `buildConsoleKind`, `consoleKindsPlugin` (ESLint), `consoleDemo({ base, fixtures })`, `demoDefines`, `demoHookCode`, `DEMO_DATA`, `DEMO_HOOK_FILE`, `DEMO_HOOK_MARKER` |
 | `@launchwrighthq/console/example` | build | The example adapter of kind `console` (default export `consoleExample`) for `lw example record` and `lw example build` of `build`, `appRoutes`, `appPropsOf`, `entryScript`, `captureRootPlugin`, `readExampleFixtures` |
-| `@launchwrighthq/console/analytics` | server | `analyticsConsole`: online users from `presence` of `analytics` |
+| `@launchwrighthq/console/analytics` | server | `analyticsConsole`: online users and the users of each minute of the last 30 minutes from `presence` of `analytics` |
 | `@launchwrighthq/console/audit` | server | `auditConsole`: the audit log viewer and its filter menus on `AUDIT` of `audit`. It registers the leaf `audit.read`. Schemas `auditRowSchema`, `auditPageSchema`, `auditFiltersSchema`, lists `AUDIT_ORDERS`, `AUDIT_FILTER_FIELDS` |
 | `@launchwrighthq/console/testing` | tests | `bootConsoleTest({ providers, tables, extensions })`: the console routes on PGlite, `call(user, path)`, `grant(userId, leaves)` |
 
@@ -144,7 +144,7 @@ preference `sidebar.closed` (`SIDEBAR_CLOSED_KEY`).
 
 A page joins a top entry with `nav.parent`, an id of `CONSOLE_TOP_ENTRIES`:
 
-| Top entry (id) | Group | Pages, in tab order |
+| Top entry (id) | Group | Pages, in sidebar order |
 |---|---|---|
 | Dashboard (`dashboard`) | `overview` | `/` |
 | Realtime (`realtime`) | `overview` | `/online` |
@@ -161,11 +161,19 @@ A page joins a top entry with `nav.parent`, an id of `CONSOLE_TOP_ENTRIES`:
 | Settings (`settings`) | `setup` | `/settings`, `/sessions`, `/domains` |
 | UI elements (`ui-elements`) | `setup` | one page per story group, in a demo build |
 
-The top entry gives the label, the icon, the group and the place of its pages, and it links to its
-first page. With two pages or more, it shows a chevron, and its pages show as tabs under the page
-title. Each tab is a link with the `nav.label` of its page, so each page keeps its own path. A page
-with another `parent` label makes a product top entry: its group and its icon come from its first
-page. A page with no `parent` is a top entry of its own in its `nav.group`.
+The top entry gives the label, the icon, the group and the place of its pages. With one page, it
+is a link to that page. With two pages or more, it is a parent: a button with a chevron that turns
+when the parent opens. An open parent shows its pages under it as indented child links, each with
+the `nav.label` of its page, so each page keeps its own path. The page shows no tab row of the
+top entry, only its own section tabs.
+
+The parent of the lit page opens on load and on a navigation to one of its pages. A click on a
+closed parent opens it, and goes to its first page when no page of the parent is lit. A click on
+an open parent only folds it. A closed parent that holds the lit page is lit itself. The sidebar
+keeps the ids of the open parents in the preference `sidebar.open` (`SIDEBAR_OPEN_KEY`).
+
+A page with another `parent` label makes a product top entry: its group and its icon come from its
+first page. A page with no `parent` is a top entry of its own in its `nav.group`.
 
 ```tsx
 export const meta = consolePage({
@@ -176,9 +184,10 @@ export const meta = consolePage({
 });
 ```
 
-`navCount(client, signal)` reads the count of the badge of the entry, and null shows no badge. A
-top entry shows the sum of its pages, read again every `NAV_COUNT_MS` (60 000). A count above 99
-shows `99+`. A count of 0 shows no badge.
+`navCount(client, signal)` reads the count of the pill of the entry, and null shows no pill. Each
+child link shows the count of its page, and a closed parent shows the sum of its pages. The counts
+are read again every `NAV_COUNT_MS` (60 000). A count above 99 shows `99+`. A count of 0 shows no
+pill. In rail mode a count is a dot on the icon, with no number.
 
 `nav.icon` is a `ConsoleIconName`: a lucide name of `ICON_NAMES`, such as `layout-dashboard`, or
 an old name of `ICON_ALIASES` (`alert`, `card`, `chevron`, `columns`, `dashboard`, `flask`,
@@ -426,13 +435,13 @@ The settings endpoints refuse a bad scope or key with these codes:
 | `StatStrip` | A row of `StatCard`s of `@launchwrighthq/ui/react` that wraps on a narrow screen; each cell can carry a `Compare` in its `corner`. |
 | `RangeSelect`, `rangeSpan`, `useRangePoll` | The ranges `today`, `yesterday`, `7d`, `30d`, `90d` and `all` in UTC days, with an optional compare check box (`all` has no prior period). `rangeSpan(range, now)` gives `{ from, to, prior }`. `useRangePoll(read, range, { compare, intervalMs, cacheKey, now })` reads `read(span, compare, signal)` again when the range or the compare flag changes, and its `data` stays undefined until the answer belongs to the range shown. |
 | `FunnelChart`, `funnelShapes`, `shareText` | A conversion funnel of `steps` (`{ key, label, value, prior?, hint? }`): one SVG slot per step, each narrowing from the step before (a nonzero step at least `FUNNEL_MIN_EDGE`, a step of 0 a `FUNNEL_ZERO_EDGE` rule). Under the shape, each step shows its count, its conversion from the step before, its share of the first step and, with `prior`, a `Compare`. A step that counts more than the step before is an alert, never clamped. `shareText` cuts a share to 0 decimals from 10%, 1 from 1% and 2 significant digits below, and a nonzero part never reads `0%`. |
-| `WorldMap` (subpath `./world-map`), `WORLD_MAP_WIDTH`, `WORLD_MAP_HEIGHT` | The kit world map: the Natural Earth 110m atlas without Antarctica in a 960 by 470 box, one path per country with `data-country` (the ISO 3166 alpha-2 code), shaded by the square root of its figure in `values`, and a dot for a country too small for the atlas. A hover shows the country (`countryName`), `formatValue` of its figure and its share under `metric`. `loading` draws the land as `MapSkeleton`. The subpath keeps the atlas in its own chunk: load it with `lazy`. `shade` and `dotRadius` give the scale. |
+| `WorldMap` (subpath `./world-map`), `WORLD_MAP_WIDTH`, `WORLD_MAP_HEIGHT` | The kit world map: the Natural Earth 110m atlas without Antarctica in a 960 by 470 box, one path per country with `data-country` (the ISO 3166 alpha-2 code), shaded by the square root of its figure in `values`, and a dot for a country too small for the atlas. A hover shows the country (`countryName`), `formatValue` of its figure and its share under `metric`. `loading` draws the land as `MapSkeleton`. The subpath keeps the atlas in its own chunk: load it with `lazy`. `shade` and `dotRadius` give the scale. `mode="bubbles"` draws plain land, one bubble per country and the names of the countries that fit; `zoom` adds zoom in, zoom out and reset buttons, and a drag pans a zoomed map. |
 | `CounterGroup` | A row of counters (`{ key, label, value, prior?, inverse?, points?, format?, hint?, loading? }`) over one `range`. Each counter with a `prior` shows its change, in a sentence that names the prior period of the range (`console.counters.vsPrior.<range>`). `compare={false}` or the range `all` hides the changes. With `onRangeChange` (and `onCompareChange`), a `RangeSelect` drives the range (and the compare). `loading` keeps the labels over skeletons; `error` with `loading` shows the sentence and a retry button. |
 | `defineWidget`, `WidgetBoard` | Widgets with a leaf and a module; the board saves the order and the hidden set. |
 | `defineUserTab`, `visibleUserTabs`, `GENERIC_USER_TABS` | The tabs of the user page, with a leaf and a module. `ConsoleApp` prop `userTabs` adds tabs after `GENERIC_USER_TABS`. |
 | `EnvironmentBadge`, `ReleaseToast`, `useTenantSwitch` | Header parts. The environment badge is a coloured pill with the environment. The version and the release id of the server stamp (`me.version`, `me.release`) are its title and hidden text. The release banner compares the release that `consolePreset` of `build` stamps into the bundle (`import.meta.env.LW_RELEASE`) with the server release: the last `x-lw-release` answer header, else `me.release`. It shows while the two differ, a rollback too, so a stale bundle that loads after a deploy shows it at once. A `dev` bundle (a dev server or no stamp) shows nothing (`isBundleStale`). The tenant switcher shows when the app gives `tenants` (`{ list, switchTo }`) with two or more tenants. |
 | `ImpersonationBanner` | Shows over every page while `me.actor.impersonatorId` is set. With the `auth` module its button posts `/impersonate/stop`, then reads `me` again. |
-| Shell layout | The sidebar is dark in both modes and shows the brand with a round mark. The header shows the breadcrumb (sidebar group, top entry, page title), the header items, the page counters, the last update time, the tenant switcher, the refresh button, the environment pill and the theme switch. The page body opens with the page title as `h1`, then the tabs of its top entry. The console sizes follow the default theme: 12 px radius for controls and sidebar entries, 20 px radius and a soft shadow for cards, 48 px grid rows and grid headers of 12 px at weight 600. Under 1024 px the sidebar is a drawer: the menu button of the header opens it, and a link, the scrim or Escape closes it. A table scrolls inside its card, so the page never scrolls sideways. `CONSOLE_CSS` also sets the margin, the ground and the font of `body`, so the console owns the page. A form (`Form`, `.lw-console-form`) lays its fields out in a grid of 240 px columns, and in a card it takes the card width. |
+| Shell layout | The sidebar is dark in both modes and shows the brand with a round mark. The header shows the breadcrumb (sidebar group, top entry, page title), the header items, the page counters, the last update time, the tenant switcher, the refresh button, the environment pill and the theme switch. The page body opens with the page title as `h1`. The console sizes follow the default theme: 12 px radius for controls and sidebar entries, 20 px radius and a soft shadow for cards, 48 px grid rows and grid headers of 12 px at weight 600. Under 1024 px the sidebar is a drawer: the menu button of the header opens it, and a link, the scrim or Escape closes it. A table scrolls inside its card, so the page never scrolls sideways. `CONSOLE_CSS` also sets the margin, the ground and the font of `body`, so the console owns the page. A form (`Form`, `.lw-console-form`) lays its fields out in a grid of 240 px columns, and in a card it takes the card width. |
 | `ThemeSwitch` | System, light or dark. It sets `data-theme` on `<html>` (none for system) and keeps the choice in the browser's `localStorage` key `lw-console-theme`. |
 | Page error boundary | A page that throws shows the crash screen in the page frame, with "Try again" and a link to the start page. The sidebar and the header stay. A new path resets the boundary. |
 | `createStaleBundleReload`, `isStaleChunk` | A page whose lazy chunk is gone after a deploy reloads the tab once. Vite's `vite:preloadError` event does the same. The reload loads `<path>?b=<ms>` with `location.replace`, and `arm()` removes `b` from the address bar. A `sessionStorage` flag allows one reload per tab until a document lives 15 s, so a broken deploy cannot loop. It runs on `createStaleReload` of `ui`. The test hook `navigate(url)` replaces the load. |

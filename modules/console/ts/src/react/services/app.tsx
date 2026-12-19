@@ -5,6 +5,7 @@ import { Button, createToastStore, KitProvider } from '@launchwrighthq/ui/react'
 import type { ToastStore } from '@launchwrighthq/ui/react';
 import { lazy, type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Me } from '../../services/wire.mts';
+import type { ConsoleBrandOption } from './brand.tsx';
 import { type ConsoleClient, ConsoleApiError, createConsoleClient } from './client.mts';
 import { ConfirmProvider } from './confirm.tsx';
 import { demoEntry } from './demo-hook.mts';
@@ -75,7 +76,7 @@ export interface ConsoleAppProps {
   /** Labels in another language. A key it gives back unchanged falls back to English. */
   translate?: Translate;
   /** The top of the sidebar: a wordmark or the product name. */
-  brand?: ReactNode;
+  brand?: ConsoleBrandOption;
   /** How often `me` is read again, so a revoked leaf removes its page. Default 30 s. */
   meIntervalMs?: number;
   toasts?: ToastStore;
@@ -107,7 +108,7 @@ export interface ConsoleSignOut {
  * The signed-out screen, with a button to the sign-in route that comes back to this page. A
  * console that signs in by link only remembers this page, and the enter route opens it again.
  */
-function SignedOut({ t, signInPath, brand, returns }: { t: Translate; signInPath: string | null; brand: ReactNode; returns: ReturnStore | null }): ReactNode {
+function SignedOut({ t, signInPath, brand, returns }: { t: Translate; signInPath: string | null; brand: ConsoleBrandOption; returns: ReturnStore | null }): ReactNode {
   const location = useLocation();
   const navigate = useNavigate();
   const here = `${location.pathname}${location.search}`;

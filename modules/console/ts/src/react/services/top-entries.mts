@@ -1,10 +1,10 @@
 // The top entries of the console sidebar. A page names a top entry in `nav.parent`, and the shell
-// takes the label, the icon, the group and the place of the entry from this list. The pages of one
-// entry show as tabs under the page title. A product adds an entry of its own with another
-// `parent` label: the group and the icon then come from its first page.
+// takes the label, the icon, the group and the place of the entry from this list. An entry with two
+// pages or more shows its pages as child links under it in the sidebar. A product adds an entry of
+// its own with another `parent` label: the group and the icon then come from its first page.
 import type { ConsoleIconName } from './icons.tsx';
 
-/** One page of a top entry: its path and its tab label (a label or an i18n key). */
+/** One page of a top entry: its path and the label of its child link (a label or an i18n key). */
 export interface TopEntryPage {
   readonly path: string;
   readonly tab: string;
@@ -20,7 +20,7 @@ export interface TopEntry {
   readonly group: string;
   /** The place in the group, smaller first. */
   readonly order: number;
-  /** The framework pages of the entry, in tab order. A page that a project does not install is left out. */
+  /** The framework pages of the entry, in sidebar order. A page that a project does not install is left out. */
   readonly pages: readonly TopEntryPage[];
 }
 

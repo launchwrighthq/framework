@@ -23,7 +23,7 @@ React operator console: shell, sidebar and routes from page meta and permissions
 | `@launchwrighthq/console/sign-in` | browser, tests | `createConsoleSignInClient`, `cookieValue` and their types, with no JSX. A package with another JSX setup (Solid) imports the sign-in client from here. |
 | `@launchwrighthq/console/vite` | build | `bundleGuard({ forbid })`, `tenantConsole()`, `PLATFORM_PAGES`, `pageDiscovery()`, `PAGES_MODULE`, `consoleKind({ kind })`, `kindGuard`, `buildConsoleKind`, `consoleKindsPlugin` (ESLint), `consoleDemo({ base, fixtures })`, `demoDefines`, `demoHookCode`, `DEMO_DATA`, `DEMO_HOOK_FILE`, `DEMO_HOOK_MARKER` |
 | `@launchwrighthq/console/example` | build | The example adapter of kind `console` (default export `consoleExample`) for `lw example record` and `lw example build` of `build`, `appRoutes`, `appPropsOf`, `entryScript`, `captureRootPlugin`, `readExampleFixtures` |
-| `@launchwrighthq/console/analytics` | server | `analyticsConsole`: online users from `presence` of `analytics` |
+| `@launchwrighthq/console/analytics` | server | `analyticsConsole`: online users and the users of each minute of the last 30 minutes from `presence` of `analytics` |
 | `@launchwrighthq/console/audit` | server | `auditConsole`: the audit log viewer and its filter menus on `AUDIT` of `audit`. It registers the leaf `audit.read`. Schemas `auditRowSchema`, `auditPageSchema`, `auditFiltersSchema`, lists `AUDIT_ORDERS`, `AUDIT_FILTER_FIELDS` |
 | `@launchwrighthq/console/testing` | tests | `bootConsoleTest({ providers, tables, extensions })`: the console routes on PGlite, `call(user, path)`, `grant(userId, leaves)` |
 

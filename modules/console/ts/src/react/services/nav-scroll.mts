@@ -13,9 +13,9 @@ export function placeEntry(entry: HTMLElement): void {
   entry.style.setProperty('--lw-console-pop-middle', `${box.top + box.height / 2}px`);
 }
 
-/** Places the entry (`li`) that holds the event target. Returns that entry, or null outside one. */
+/** Places the entry (`li`) that holds the event target. An item of a parent menu places its parent. Returns that entry, or null outside one. */
 export function placeEntryOf(target: EventTarget | null): HTMLElement | null {
-  const entry = target instanceof Element ? target.closest('li') : null;
+  const entry = target instanceof Element ? target.closest<HTMLElement>('li:not([role="none"])') : null;
   if (entry !== null) placeEntry(entry);
   return entry;
 }

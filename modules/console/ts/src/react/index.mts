@@ -1,6 +1,7 @@
 // @launchwrighthq/console/react: the React 19 console. Shell, own router, kit on top of
 // `@launchwrighthq/ui/react`, and the generic pages keyed by module. No SSR.
 export { ConsoleApp, type ConsoleAppProps, type ConsoleEnterRoute, type ConsoleSignInRoute, type ConsoleSignOut } from './services/app.tsx';
+export type { ConsoleBrand, ConsoleBrandOption } from './services/brand.tsx';
 export { browserFragment, ConsoleEnter, type ConsoleEnterClient, type ConsoleEnterProps, ENTER_PATH, type FragmentSource, fragmentToken } from './services/enter.tsx';
 export { browserReturnStore, rememberReturn, RETURN_KEY, RETURN_MAX_AGE_MS, type ReturnOptions, type ReturnStore, returnPath } from './services/enter-return.mts';
 export { HeaderCounter, type HeaderCounterProps, HeaderItemContext, type HeaderItemDef, HeaderItems, LastUpdate } from './services/header-items.tsx';
@@ -161,8 +162,8 @@ export {
 } from './services/page.mts';
 export { HeaderSlot, HeaderSlotContext, PageActions, PageActionsContext, type PageActionsSlot, type PageHead, PageHeadContext } from './services/page-actions.tsx';
 export { ActionButton, type ActionButtonProps, PageHeader, type PageHeaderProps, PrimaryAction, type PrimaryActionProps } from './services/page-header.tsx';
-export { activeNavItem, crumbTrail, type NavLocation, navParentOf, tabParentOf } from './services/nav-active.mts';
-export { NAV_COUNT_MS, OperatorFooter, RAIL_QUERY, Sidebar, SIDEBAR_CLOSED_KEY, SIDEBAR_ID, SIDEBAR_RAIL_KEY, type SidebarProps, useSidebarRail } from './services/sidebar.tsx';
+export { activeNavItem, crumbTrail, type NavLocation, navParentOf } from './services/nav-active.mts';
+export { NAV_COUNT_MS, OperatorFooter, RAIL_QUERY, Sidebar, SIDEBAR_CLOSED_KEY, SIDEBAR_ID, SIDEBAR_OPEN_KEY, SIDEBAR_RAIL_KEY, type SidebarProps, useSidebarRail } from './services/sidebar.tsx';
 export { isMissingEndpoint, PendingModule } from './services/pending.tsx';
 export { type PreferenceState, usePreference } from './services/preferences.mts';
 export { defineReview, JsonReview, type ReviewComponent, ReviewContext, type ReviewProps, useReviewComponent } from './services/review.tsx';

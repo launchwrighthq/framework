@@ -16,6 +16,7 @@ sources:
   - modules/console/ts/src/react/services/grid-widths.mts
   - modules/console/ts/src/react/services/page-actions.tsx
   - modules/console/ts/src/react/services/sidebar.tsx
+  - modules/console/ts/src/react/services/sidebar-entries.tsx
   - modules/console/ts/src/react/services/nav-scroll.mts
   - modules/console/ts/src/react/services/nav-active.mts
   - modules/console/ts/src/react/services/top-entries.mts
@@ -31,6 +32,11 @@ sources:
   - modules/console/ts/src/react/services/widget-frame.tsx
   - modules/console/ts/src/react/services/bar-list.tsx
   - modules/console/ts/src/react/services/world-map.tsx
+  - modules/console/ts/src/react/services/world-map-bubbles.tsx
+  - modules/console/ts/src/react/services/world-map-zoom.tsx
+  - modules/console/ts/src/console/platform/online.page.tsx
+  - modules/console/ts/src/console/shared/realtime-overview.tsx
+  - modules/console/ts/src/analytics/http/analytics.mts
   - modules/console/ts/src/react/services/audience-cards.tsx
   - modules/console/ts/src/services/info.mts
   - modules/ui/ts/src/react/services/section-head.tsx
@@ -54,8 +60,8 @@ sources:
   - playground/apps/console/src/main.tsx
   - playground/apps/console/src/pages/notes.page.tsx
 synced:
-  commit: bd47ddd8c
-  hash: sha256:38f6955c7cb0362c62ba2d68d908a0018ac93bbab1346b964482e0b8cb169d6f
+  commit: e685b9ddd
+  hash: sha256:54b37eded57f86d66a4d5b1723cfebe4d6a14086d6e9e42ca90c70ed5fc685d7
 ---
 
 # Console Pages
@@ -95,6 +101,7 @@ synced:
   - [The Footer](#the-sidebar-footer)
   - [The Active Item](#the-active-item)
   - [The World Map](#world-map)
+  - [The Realtime Page](#the-realtime-page)
 - [Giving the Page Data](#giving-the-page-data)
   - [The Console Endpoint](#the-console-endpoint)
   - [Mounting the Routes](#mounting-the-routes)
@@ -213,7 +220,7 @@ const publish = useWrite((row: Row) => publishEpisode(row.id), { key: (row) => r
 |---|---|
 | `path` | The route of the page, such as `/episodes` or `/episodes/:id`. |
 | `permission` | The leaf that opens the page, or `null` for any operator with `console.enter`. |
-| `nav` | The sidebar entry. Without it, the page has a route and no sidebar entry, as a detail page has. `nav.parent` puts the page under a top entry, as a tab. |
+| `nav` | The sidebar entry. Without it, the page has a route and no sidebar entry, as a detail page has. `nav.parent` puts the page under a top entry, as a child link. |
 | `title` | The last item of the header breadcrumb and the `h1` that opens the page. The default is the label of `nav`, and on a page with tabs the label of its top entry. A page does not render its own `h1`. |
 | `description` | One muted line under the title. A text or a translation key. |
 | `navTabs` | More sidebar entries of the page, each with a `tab`. See [Parents and Tab Entries](#parents-and-tab-entries). |
@@ -656,7 +663,7 @@ A page names its top entry in `nav.parent`. The framework top entries are the id
 `CONSOLE_TOP_ENTRIES`. The top entry gives the label, the icon, the group and the place in the
 sidebar, so the `group` of the page does not count:
 
-| Top entry (id) | Group | Pages, in tab order |
+| Top entry (id) | Group | Pages, in sidebar order |
 |---|---|---|
 | Dashboard (`dashboard`) | `overview` | `/` |
 | Realtime (`realtime`) | `overview` | `/online` |
@@ -673,10 +680,20 @@ sidebar, so the `group` of the page does not count:
 | Settings (`settings`) | `setup` | `/settings`, `/sessions`, `/domains` |
 | UI elements (`ui-elements`) | `setup` | one page per story group, in a demo build |
 
-A top entry links to its first page. With two pages or more, it shows a chevron, and its pages
-show as tabs under the page title. Each tab is a link with the `nav.label` of its page, so each
-page keeps its own path, and the page title is the label of the top entry. A page of a module that
-is not installed is left out. This page adds a Shows tab to the Content entry:
+A top entry with one page is a link to that page. A top entry with two pages or more is a parent:
+a button with its icon, its label and a chevron that turns 90 degrees when the parent opens. An
+open parent shows its pages under it as indented child links, each with the `nav.label` of its
+page, so each page keeps its own path. The page shows no tab row of the top entry, only its own
+section tabs. The breadcrumb names the group, the top entry and the page. A page of a module that
+is not installed is left out.
+
+The parent of the lit page opens on load and on a navigation to one of its pages. A click on a
+closed parent opens it, and goes to its first page when no page of the parent is lit. A click on
+an open parent only folds it. A closed parent that holds the lit page is lit itself. The sidebar
+keeps the ids of the open parents in the preference `sidebar.open` (`SIDEBAR_OPEN_KEY`). Under
+1024 pixels the drawer shows the same child links.
+
+This page adds a Shows page to the Content entry:
 
 ```tsx
 export const meta = consolePage({
@@ -706,9 +723,10 @@ A click on the heading of a group closes or opens the group. A closed group keep
 show. The sidebar keeps the ids of the closed groups in the preference `sidebar.closed`
 (`SIDEBAR_CLOSED_KEY`). In rail mode every group stays open.
 
-`navCount` of a page reads the count of the badge on its sidebar entry. A top entry shows the sum
-of the counts of its pages, read again every 60 seconds (`NAV_COUNT_MS`). A count of 0 or null
-shows no badge, and a count above 99 shows `99+`. The approvals page counts the requests that wait:
+`navCount` of a page reads the count of the pill on its sidebar entry. Each child link shows the
+count of its page, and a closed parent shows the sum of the counts of its pages. The counts are
+read again every 60 seconds (`NAV_COUNT_MS`). A count of 0 or null shows no pill, and a count
+above 99 shows `99+`. The approvals page counts the requests that wait:
 
 ```tsx
 export const meta = consolePage({
@@ -725,12 +743,14 @@ export const meta = consolePage({
 
 From 1025 pixels of width, a button with a panel icon in the brand row narrows the sidebar to 64
 pixels. In rail mode the brand mark stays at the top, and the button sits under it. Each entry
-shows its icon and its label in a tooltip, and a group heading is a rule. The sidebar
-keeps the choice in the preference `sidebar.rail`.
+shows its icon and its label in a tooltip, and a group heading is a rule. A parent icon opens a
+menu of its pages to the right of the rail, and the arrow keys, Enter and Escape work in the menu.
+A count shows as a dot on the icon, with no number. No label, chevron or pill shows in the rail.
+The sidebar keeps the choice in the preference `sidebar.rail`.
 
 In both modes the entries scroll between the brand row and the footer, so the footer always
-shows. On load the sidebar scrolls the lit entry into view. In rail mode the tooltip is fixed
-to the window, so the scroll box of the entries does not cut it.
+shows. On load the sidebar scrolls the lit entry into view. In rail mode the tooltip and the
+parent menu are fixed to the window, so the scroll box of the entries does not cut them.
 
 ### The Footer {#the-sidebar-footer}
 
@@ -776,6 +796,39 @@ const WorldMap = lazy(() => import('@launchwrighthq/console/world-map'));
 its figure, and a country too small for the atlas, such as Singapore, gets a dot. A hover shows
 the country (`countryName`, default its English name), the figure and its share. `loading` draws
 the land as the kit map placeholder.
+
+`mode="bubbles"` draws plain land and one bubble per country, at the centre of its largest
+landmass. The radius grows with the square root of the figure. The map names each country whose
+landmass is wider than its name, and hides the names under 560 pixels of map width. `zoom` adds
+zoom in, zoom out and reset buttons at the top right. A drag pans the map while it is zoomed in.
+The default mode, `shade`, stays the mode of the Geo card and the dashboard widget.
+
+```tsx
+<WorldMap mode="bubbles" zoom values={online} label="Users online now by country" metric="Online now" formatValue={String} />
+```
+
+### The Realtime Page {#the-realtime-page}
+
+The Realtime page (`/online`) reads `GET /v1/console/online` every 10 seconds. The answer holds
+the users online now (`count`, `rows`) and the figures of the last 30 minutes from the presence
+rosters of the `analytics` module:
+
+| Field | Value |
+|---|---|
+| `last30` | Distinct users with a beat in the last 30 minutes, or online now. |
+| `last5` | The same count for the last 5 minutes. |
+| `minutes` | 30 entries `{ at, users }`, oldest first. The last entry is the minute in progress. |
+
+A user online now also counts in the minute in progress, because a beat with a long TTL keeps a
+user online past the minute of the beat. The rosters live in the shared cache, so every replica
+gives the same answer.
+
+The page shows the Realtime users card first: the bubble map with zoom, and a card over its bottom
+left corner with the two figures and a bar per minute from -30 min to -1 min. Under 640 pixels of
+card width the figures card moves under the map. The Users by page and Users by country cards
+follow side by side, in one column under 600 pixels, and then the grid of the users online now.
+While the first read is out, the map, the figures and the bars show placeholders. A failed first
+read shows the alert of the page kit with a Try again button.
 
 ## Giving the Page Data {#giving-the-page-data}
 
@@ -872,6 +925,10 @@ Load the theme CSS first and `CONSOLE_CSS` second. The shell has a dark sidebar 
 and the operator footer, and a header with the breadcrumb, the header items, the environment badge,
 a refresh button and a system, light or dark theme switch. Under 1024 pixels the sidebar is a
 drawer that the menu button opens.
+
+A text `brand` gets a round mark with its first letter. To show a logo, pass the name and the URL
+of a square image: `brand={{ name: 'Podcasts', logo: '/logo-mark.svg' }}`. The logo is the mark in
+the sidebar, in rail mode and on the sign-in and status screens.
 
 `genericPages()` registers a generic page only
 when its module is in `me.modules`: the `/audit` page appears when the `audit` module is installed,
@@ -1211,7 +1268,7 @@ In a demo build, `ConsoleApp` renders your props with these changes:
   operator, and the sign-out opens the first page.
 - A banner over the shell says "Example with sample data. Changes stay until you reload." and links
   to the docs. The labels are `console.demo.banner` and `console.demo.docs`.
-- The top entry UI elements (`ui-elements`) has one tab per story group of
+- The top entry UI elements (`ui-elements`) has one page per story group of
   `@launchwrighthq/ui/react/stories`, at `/ui-elements/<group>`, each with an icon of its own. Each
   page shows each story at its defaults and at each preset.
 

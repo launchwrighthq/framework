@@ -24,14 +24,14 @@ export interface NavItem extends NavMeta {
   readonly count?: NavCount;
 }
 
-/** A top entry with pages: the entries that name the same `parent`. Its pages are the tabs under the page title. */
+/** A top entry with pages: the entries that name the same `parent`. With two pages or more, its pages are child links under it in the sidebar. */
 export interface NavParent {
   /** `<group>:<parent>`. */
   readonly id: string;
   readonly label: string;
   /** The icon of the top entry of `CONSOLE_TOP_ENTRIES`, else the icon of its first page. */
   readonly icon?: ConsoleIconName;
-  /** The link of the entry: its first page. */
+  /** Its first page: the link of an entry with one page, and the page that a parent opens. */
   readonly href: string;
   readonly items: readonly NavItem[];
 }

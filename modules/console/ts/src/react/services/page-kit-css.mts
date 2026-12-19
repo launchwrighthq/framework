@@ -1,7 +1,7 @@
-// The CSS of the console tokens on the kit controls and of the page building blocks: tabs of a top
-// entry, header counters, filter chips, grid cells, the form layout, the date field and the phone
-// preview. `:where(.lw-console)` keeps a token rule as weak as the kit rule it follows, so a rule of
-// a console part still wins over it.
+// The CSS of the console tokens on the kit controls and of the page building blocks: header
+// counters, filter chips, grid cells, the form layout, the date field and the phone preview.
+// `:where(.lw-console)` keeps a token rule as weak as the kit rule it follows, so a rule of a
+// console part still wins over it.
 export const PAGE_KIT_CSS = `
 :where(.lw-console) .lw-button { border-radius: var(--lw-console-radius); font-weight: 500; }
 :where(.lw-console) :is(.lw-input__field, .lw-select__field, .lw-textarea__field, .lw-console-date-trigger) { border-radius: var(--lw-console-radius); border-color: var(--lw-console-input-line); }
@@ -14,11 +14,6 @@ export const PAGE_KIT_CSS = `
 .lw-console-sort-icon[data-sorted] { color: var(--lw-console-ink); }
 .lw-console-resize::after { content: ""; position: absolute; top: 50%; right: 2px; width: 1px; height: 16px; transform: translateY(-50%); background: var(--lw-color-outline-variant); }
 .lw-console-table th:last-child .lw-console-resize::after { display: none; }
-.lw-console-parent-tabs { display: flex; gap: 4px; margin-top: -8px; overflow-x: auto; scrollbar-width: none; }
-.lw-console-parent-tab { padding: 8px 12px; border-bottom: 2px solid transparent; color: var(--lw-color-on-surface-variant); font: 500 14px/20px var(--lw-font-sans); text-decoration: none; white-space: nowrap; }
-.lw-console-parent-tab:hover { color: var(--lw-console-ink); }
-.lw-console-parent-tab[aria-current="page"] { border-bottom-color: var(--lw-console-ink); color: var(--lw-console-ink); }
-.lw-console-parent-tab:focus-visible { outline: none; box-shadow: var(--lw-focus-ring); border-radius: 8px; }
 .lw-console-header-counters { display: inline-flex; gap: 16px; align-items: center; }
 .lw-console-header-counters:empty { display: none; }
 .lw-console-header-counter { display: inline-flex; gap: 4px; align-items: center; font: 600 13px/1 var(--lw-font-sans); font-variant-numeric: tabular-nums; color: var(--lw-console-ink); }
@@ -34,11 +29,15 @@ export const PAGE_KIT_CSS = `
 }
 .lw-console-chips { gap: 2px; }
 .lw-console-chips .lw-toggle-group__item { height: 32px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; box-shadow: none; color: var(--lw-console-ink); font-weight: 500; }
+.lw-console-chips .lw-toggle-group__item:hover { background: color-mix(in srgb, var(--lw-color-on-surface) var(--lw-state-hover), transparent); }
+.lw-console-chips .lw-toggle-group__item:active { background: color-mix(in srgb, var(--lw-color-on-surface) var(--lw-state-pressed), transparent); }
 .lw-console-chips .lw-toggle-group__item--on, .lw-console-chips .lw-toggle-group__item--on:hover { background: var(--lw-color-surface-container-high); color: var(--lw-console-ink); }
+.lw-console-chips .lw-toggle-group__item--on:active { background: var(--lw-color-surface-container-highest); }
 .lw-console-chip-count { margin-left: 6px; color: var(--lw-color-on-surface-variant); font-variant-numeric: tabular-nums; }
 .lw-console-chip-picker { gap: 6px; }
 .lw-console-chip-picker .lw-toggle-group__item { height: 32px; padding: 0 12px; border-radius: 10px; }
 .lw-console-chip-picker .lw-toggle-group__item--on, .lw-console-chip-picker .lw-toggle-group__item--on:hover { border-color: var(--lw-color-primary); background: color-mix(in srgb, var(--lw-color-primary) 8%, transparent); color: var(--lw-color-primary); }
+.lw-console-chip-picker .lw-toggle-group__item--on:active { background: color-mix(in srgb, var(--lw-color-primary) 16%, transparent); }
 .lw-console-person { display: inline-flex; gap: 10px; align-items: center; min-width: 0; max-width: 100%; }
 .lw-console-person-avatar { flex: none; width: 28px; height: 28px; background: var(--lw-color-surface-container); color: var(--lw-console-ink); font-size: 11px; font-weight: 600; }
 .lw-console-person .lw-console-lines > .lw-console-cut:first-child { font-weight: 500; }
@@ -89,6 +88,7 @@ export const PAGE_KIT_CSS = `
 .lw-console-calendar-day { height: 34px; border: 0; border-radius: 10px; background: transparent; color: var(--lw-console-ink); font: inherit; font-variant-numeric: tabular-nums; cursor: pointer; }
 .lw-console-calendar-day[data-out="true"] { color: var(--lw-color-outline); }
 .lw-console-calendar-day:hover { background: var(--lw-color-surface-container); }
+.lw-console-calendar-day:active { background: var(--lw-color-surface-container-high); }
 .lw-console-calendar-day[aria-pressed="true"] { background: var(--lw-color-primary); color: var(--lw-color-on-primary); }
 .lw-console-calendar-day:focus-visible { outline: none; box-shadow: var(--lw-focus-ring); }
 .lw-console-date-time { display: flex; gap: 6px; align-items: end; margin-top: 8px; }

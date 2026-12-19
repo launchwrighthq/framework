@@ -53,16 +53,6 @@ export function navParentOf(table: RouteTable, item: NavItem | null): NavParent 
   return null;
 }
 
-/**
- * The top entry whose tabs show over the page at `routePath`: the parent of the lit entry with two
- * pages or more, when the route is one of them. A detail page under an entry shows no tabs.
- */
-export function tabParentOf(table: RouteTable, item: NavItem | null, routePath: string | undefined): NavParent | null {
-  const parent = navParentOf(table, item);
-  if (parent === null || parent.items.length < 2) return null;
-  return parent.items.some((i) => i.path === routePath) ? parent : null;
-}
-
 /** The breadcrumb labels: empty labels and a label equal to the one before it are left out. */
 export function crumbTrail(labels: readonly string[]): string[] {
   const trail: string[] = [];

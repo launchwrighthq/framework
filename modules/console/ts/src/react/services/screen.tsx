@@ -2,24 +2,22 @@
 // loading. It centers one column on the page ground, with the brand above it.
 import { Spinner } from '@launchwrighthq/ui/react';
 import type { ReactNode } from 'react';
+import { brandParts, type ConsoleBrandOption } from './brand.tsx';
 import { type ConsoleIconName, Icon } from './icons.tsx';
 
-/** The brand mark and name of a screen. A string brand gives its first letter as the mark. */
-export function ScreenBrand({ brand }: { brand: ReactNode }): ReactNode {
-  if (brand === undefined || brand === null || brand === '') return null;
+/** The brand mark and name of a screen. */
+export function ScreenBrand({ brand }: { brand: ConsoleBrandOption }): ReactNode {
+  const parts = brandParts(brand);
+  if (parts === null) return null;
   return (
     <div className="lw-console-screen-brand">
-      {typeof brand === 'string' ? (
-        <span className="lw-console-mark" aria-hidden="true">
-          {brand.slice(0, 1).toUpperCase()}
-        </span>
-      ) : null}
-      <span>{brand}</span>
+      {parts.mark}
+      <span>{parts.name}</span>
     </div>
   );
 }
 
-export function ScreenFrame({ brand, testId, children }: { brand?: ReactNode; testId: string; children: ReactNode }): ReactNode {
+export function ScreenFrame({ brand, testId, children }: { brand?: ConsoleBrandOption; testId: string; children: ReactNode }): ReactNode {
   return (
     <main className="lw-console-screen" data-testid={testId}>
       <div className="lw-console-screen-column">
@@ -31,7 +29,7 @@ export function ScreenFrame({ brand, testId, children }: { brand?: ReactNode; te
 }
 
 export interface StatusScreenProps {
-  brand?: ReactNode;
+  brand?: ConsoleBrandOption;
   testId: string;
   icon: ConsoleIconName;
   title: string;
@@ -58,7 +56,7 @@ export function StatusScreen({ brand, testId, icon, title, text, role = 'status'
 }
 
 /** The wait for `me`: the brand and a spinner, so the page does not jump when the shell comes. */
-export function LoadingScreen({ brand, label }: { brand?: ReactNode; label: string }): ReactNode {
+export function LoadingScreen({ brand, label }: { brand?: ConsoleBrandOption; label: string }): ReactNode {
   return (
     <ScreenFrame brand={brand} testId="console-loading">
       <div className="lw-console-screen-loading">

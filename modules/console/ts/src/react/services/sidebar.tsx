@@ -1,27 +1,30 @@
 // The sidebar: the brand row with the rail button, the groups of top entries, and the operator
-// footer with the sign-out button. A top entry with pages links to its first page; its pages are
-// the tabs under the page title. The closed groups and the rail choice are operator preferences.
-import { Avatar, Tooltip, type TooltipTriggerProps } from '@launchwrighthq/ui/react';
-import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
+// footer with the sign-out button. A top entry with two pages or more is a parent that shows its
+// pages as child links under it. The closed groups, the open parents and the rail choice are
+// operator preferences.
+import { Avatar } from '@launchwrighthq/ui/react';
+import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { brandParts, type ConsoleBrandOption } from './brand.tsx';
 import { useConsole } from './context.tsx';
-import { usePoll } from './data.mts';
 import { Icon } from './icons.tsx';
 import { placeEntry, placeEntryOf, showLitEntry } from './nav-scroll.mts';
-import type { NavCount } from './page.mts';
-import type { NavGroup, NavItem, NavParent } from './route-table.mts';
-import { Link, useLocation } from './router.tsx';
+import type { NavGroup, NavItem } from './route-table.mts';
+import { NavLine } from './sidebar-entries.tsx';
+import { useLocation } from './router.tsx';
 import { SignOutButton } from './sign-out.tsx';
 import { usePreference } from './preferences.mts';
+
+export { NAV_COUNT_MS } from './sidebar-entries.tsx';
 
 export const SIDEBAR_ID = 'lw-console-sidebar';
 /** The preference with the ids of the closed groups. */
 export const SIDEBAR_CLOSED_KEY = 'sidebar.closed';
+/** The preference with the ids of the open parents. */
+export const SIDEBAR_OPEN_KEY = 'sidebar.open';
 /** The preference with the rail choice. */
 export const SIDEBAR_RAIL_KEY = 'sidebar.rail';
 /** Where the drawer ends and the rail mode can start. */
 export const RAIL_QUERY = '(min-width: 1025px)';
-/** How often the badges of the sidebar read their counts again, in milliseconds. */
-export const NAV_COUNT_MS = 60_000;
 
 function isStringList(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((v) => typeof v === 'string');
@@ -77,80 +80,21 @@ export function OperatorFooter({ signOut }: { signOut?: (() => Promise<void>) | 
  * The brand row: a text brand gets a round mark with its first letter. The rail button sits at its
  * end, and in rail mode under the mark.
  */
-function BrandRow({ brand, rail, onRail }: { brand: ReactNode; rail: boolean; onRail: ((rail: boolean) => void) | undefined }): ReactNode {
+function BrandRow({ brand, rail, onRail }: { brand: ConsoleBrandOption; rail: boolean; onRail: ((rail: boolean) => void) | undefined }): ReactNode {
   const { t } = useConsole();
-  if (!brand && onRail === undefined) return null;
+  const parts = brandParts(brand);
+  if (parts === null && onRail === undefined) return null;
   const label = t(rail ? 'console.shell.railOff' : 'console.shell.railOn');
   return (
     <div className="lw-console-brand">
-      {typeof brand === 'string' && brand !== '' ? (
-        <span className="lw-console-mark" aria-hidden="true">
-          {brand.slice(0, 1).toUpperCase()}
-        </span>
-      ) : null}
-      {brand ? <span className="lw-console-brand-name">{brand}</span> : null}
+      {parts?.mark ?? null}
+      {parts ? <span className="lw-console-brand-name">{parts.name}</span> : null}
       {onRail ? (
         <button type="button" className="lw-console-rail-button" aria-label={label} title={label} aria-pressed={rail} onClick={() => onRail(!rail)}>
           <Icon name={rail ? 'panel-left' : 'panel-left-close'} size={16} />
         </button>
       ) : null}
     </div>
-  );
-}
-
-/** The sum of the counts of the entries, read again each `NAV_COUNT_MS`. Null while no count is above 0. */
-function useNavCount(id: string, counts: readonly NavCount[]): number | null {
-  const { client } = useConsole();
-  const poll = usePoll(
-    async (signal) => {
-      const values = await Promise.all(counts.map((count) => count(client, signal)));
-      return values.reduce<number>((sum, value) => sum + (value ?? 0), 0);
-    },
-    NAV_COUNT_MS,
-    { skip: counts.length === 0, cacheKey: `nav-count:${id}` },
-  );
-  return poll.data !== undefined && poll.data > 0 ? poll.data : null;
-}
-
-/** The count badge of an entry. The label names the count for assistive technology. */
-function NavBadge({ id, items }: { id: string; items: readonly NavItem[] }): ReactNode {
-  const { t } = useConsole();
-  const count = useNavCount(id, items.flatMap((item) => (item.count === undefined ? [] : [item.count])));
-  if (count === null) return null;
-  return (
-    <span className="lw-console-nav-badge" aria-label={t('console.shell.navCount', { count })}>
-      {count > 99 ? '99+' : count}
-    </span>
-  );
-}
-
-/** In rail mode, a tooltip with the label; otherwise the bare trigger. */
-function RailTip({ rail, label, children }: { rail: boolean; label: string; children: (tip: Partial<TooltipTriggerProps>) => ReactNode }): ReactNode {
-  return rail ? <Tooltip content={label}>{children}</Tooltip> : children({});
-}
-
-/** One top entry: a page, or a parent that links to its first page. A parent with two pages or more shows a chevron. */
-function EntryLink({ line, active, rail }: { line: NavItem | NavParent; active: NavItem | null; rail: boolean }): ReactNode {
-  const { t } = useConsole();
-  const parent = 'items' in line ? line : null;
-  const items = parent === null ? [line as NavItem] : parent.items;
-  const lit = active !== null && items.includes(active);
-  const label = t(line.label);
-  return (
-    <RailTip rail={rail} label={label}>
-      {(tip) => (
-        <Link to={line.href} aria-current={lit ? 'page' : undefined} {...tip}>
-          <Icon name={line.icon} />
-          <span className="lw-console-nav-label">{label}</span>
-          <NavBadge id={parent?.id ?? line.href} items={items} />
-          {items.length > 1 ? (
-            <span className="lw-console-nav-chevron" aria-hidden="true">
-              <Icon name="chevron-right" size={16} />
-            </span>
-          ) : null}
-        </Link>
-      )}
-    </RailTip>
   );
 }
 
@@ -162,13 +106,16 @@ interface GroupProps {
   heading: boolean;
   closed: boolean;
   onClose: (closed: boolean) => void;
+  /** The ids of the parents that show their pages. */
+  open: readonly string[];
+  onOpen: (id: string, open: boolean) => void;
 }
 
 /**
  * A group of top entries under a heading button that closes and opens it. A closed group keeps the
- * lit entry on show. In rail mode the heading is a rule and the group stays open.
+ * line of the lit page on show. In rail mode the heading is a rule and the group stays open.
  */
-function Group({ group, active, rail, heading, closed, onClose }: GroupProps): ReactNode {
+function Group({ group, active, rail, heading, closed, onClose, open, onOpen }: GroupProps): ReactNode {
   const { t } = useConsole();
   const label = t(`console.nav.group.${group.group}`);
   const shut = closed && !rail;
@@ -185,11 +132,14 @@ function Group({ group, active, rail, heading, closed, onClose }: GroupProps): R
         </h2>
       ) : null}
       <ul>
-        {lines.map((line) => (
-          <li key={'items' in line ? line.id : line.href}>
-            <EntryLink line={line} active={active} rail={rail} />
-          </li>
-        ))}
+        {lines.map((line) => {
+          const id = 'items' in line ? line.id : line.href;
+          return (
+            <li key={id}>
+              <NavLine line={line} active={active} rail={rail} open={open.includes(id)} onOpen={(next) => onOpen(id, next)} />
+            </li>
+          );
+        })}
       </ul>
     </section>
   );
@@ -220,9 +170,36 @@ function useNavScroll({ lit, rail, ready }: { lit: NavItem | null; rail: boolean
   return { navRef, popups: { onPointerOver: reach, onFocus: reach, onScroll } };
 }
 
+/** The id of the parent that holds `item`, or null. */
+function parentIdOf(nav: readonly NavGroup[], item: NavItem | null): string | null {
+  if (item === null) return null;
+  for (const group of nav) {
+    for (const entry of group.entries) if ('parent' in entry && entry.parent.items.includes(item)) return entry.parent.id;
+  }
+  return null;
+}
+
+/**
+ * The open parents: the ids of the preference, and the parent of the lit page. The parent of the
+ * lit page opens on load and on each new lit page, until the operator folds it.
+ */
+function useOpenParents(nav: readonly NavGroup[], lit: NavItem | null): { open: readonly string[]; setOpen: (id: string, open: boolean) => void } {
+  const pref = usePreference(SIDEBAR_OPEN_KEY, isStringList);
+  const [folded, setFolded] = useState<string | null>(null);
+  useEffect(() => setFolded(null), [lit]);
+  const litParent = parentIdOf(nav, lit);
+  const saved = pref.value ?? [];
+  const withLit = litParent === null || saved.includes(litParent) ? saved : [...saved, litParent];
+  const setOpen = (id: string, next: boolean): void => {
+    if (id === litParent) setFolded(next ? null : id);
+    if (saved.includes(id) !== next) pref.save(next ? [...saved, id] : saved.filter((x) => x !== id));
+  };
+  return { open: withLit.filter((x) => x !== folded), setOpen };
+}
+
 export interface SidebarProps {
   nav: readonly NavGroup[];
-  brand?: ReactNode;
+  brand?: ConsoleBrandOption;
   /** The lit entry. Default: the entry whose path is the current path. */
   active?: NavItem | null;
   /** The call of the footer sign-out button. Absent or null: no button. */
@@ -240,6 +217,7 @@ export function Sidebar({ nav, brand, active, signOut, rail = false, onRailChang
   const lit = active !== undefined ? active : (nav.flatMap((g) => g.items).find((i) => i.path === pathname) ?? null);
   const closedIds = closed.value ?? [];
   const setClosed = (id: string, next: boolean): void => closed.save(next ? [...closedIds.filter((x) => x !== id), id] : closedIds.filter((x) => x !== id));
+  const parents = useOpenParents(nav, lit);
   const { navRef, popups } = useNavScroll({ lit, rail, ready: closed.ready });
   return (
     <aside className="lw-console-sidebar" id={SIDEBAR_ID} data-rail={rail ? 'true' : undefined}>
@@ -254,6 +232,8 @@ export function Sidebar({ nav, brand, active, signOut, rail = false, onRailChang
             heading={i > 0}
             closed={closedIds.includes(g.group)}
             onClose={(next) => setClosed(g.group, next)}
+            open={parents.open}
+            onOpen={parents.setOpen}
           />
         ))}
       </nav>

@@ -1,5 +1,5 @@
 // The platform of the showcase: tenants, custom domains in every state, Telegram bots, LLM calls
-// with prices, A/B test exposures, modal shows, and people online now.
+// with prices, A/B test exposures, modal shows, people online now and their beats of the last 30 minutes.
 import { randomUUID } from 'node:crypto';
 import { ABTEST_CATALOG, ABTESTS } from '@launchwrighthq/abtests';
 import { ANALYTICS } from '@launchwrighthq/analytics';
@@ -157,4 +157,34 @@ export async function beatOnline(app: App, people: readonly Person[], staff: Sta
     await presence.beat({ userId: person.id, tenantId: TENANT, via: 'session' }, { ...ONLINE[i] }, BEAT_TTL_MS);
   }
   for (const op of staff.operators.slice(0, 3)) await presence.beat(op, { country: 'DE', page: 'console' }, BEAT_TTL_MS);
+}
+
+/** Config `analytics.presence.historyMs` keeps 30 minutes by default; the minute in progress comes from `beatOnline`. */
+const HISTORY_MINUTES = 29;
+const MINUTE_MS = 60_000;
+
+/**
+ * The people of the minute `minutesAgo` minutes back: a slow wave from 3 to 15, so the minute bars
+ * differ. The group moves one person per minute, so the last 5 minutes hold fewer people than the 30.
+ */
+function peopleOfMinute(people: readonly Person[], minutesAgo: number): Person[] {
+  const size = 8 + Math.round(5 * Math.sin(minutesAgo / 4)) + (minutesAgo % 3);
+  return Array.from({ length: size }, (_, k) => people[(minutesAgo + k) % people.length] as Person);
+}
+
+/**
+ * Beats of the last 29 minutes, one minute at a time on the showcase clock, so the Realtime page has
+ * a history. Presence stamps a beat from `CLOCK`, and the cache keeps each roster for the history.
+ */
+export async function beatHistory(app: App, clock: ShowcaseClock, people: readonly Person[]): Promise<void> {
+  const presence = app.get(ANALYTICS).presence;
+  const start = clock.now();
+  for (let minutesAgo = HISTORY_MINUTES; minutesAgo >= 1; minutesAgo -= 1) {
+    clock.at(new Date(start - minutesAgo * MINUTE_MS));
+    for (const person of peopleOfMinute(people, minutesAgo)) {
+      const place = ONLINE[people.indexOf(person) % ONLINE.length];
+      await presence.beat({ userId: person.id, tenantId: TENANT, via: 'session' }, { ...place }, MINUTE_MS);
+    }
+  }
+  clock.reset();
 }

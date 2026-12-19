@@ -71,7 +71,7 @@ describe('CONSOLE_CSS', () => {
 
   it('sets the measured token values on the nav, the title, the grid and the controls', () => {
     // The values are the computed styles of the reference console, measured at 1440 x 900.
-    expect(rule('.lw-console-nav a')).toContain('padding: 8px 12px; border: 0; border-radius: var(--lw-console-radius); background: transparent; color: inherit; font: 500 14px/20px');
+    expect(rule('.lw-console-nav a, .lw-console-nav-parent')).toContain('padding: 8px 12px; border: 0; border-radius: var(--lw-console-radius); background: transparent; color: inherit; font: 500 14px/20px');
     expect(rule('.lw-console-title')).toContain('font-weight: 500');
     expect(rule('.lw-console-table th, .lw-console-page table:not([class]) th')).toContain('height: var(--lw-console-row); padding-top: 0; padding-bottom: 0; font-size: 12px; font-weight: 600; color: var(--lw-console-head-text)');
     const tokens = CONSOLE_CSS.split('\n')
@@ -85,7 +85,7 @@ describe('CONSOLE_CSS', () => {
   });
 
   it('takes the accent from the theme and never names a blue', () => {
-    expect(rule('.lw-console-nav a[aria-current="page"]')).toContain('color: var(--lw-console-chrome-accent)');
+    expect(rule('.lw-console-nav a[aria-current="page"], .lw-console-nav-parent[data-active="true"]')).toContain('color: var(--lw-console-chrome-accent)');
     expect(CONSOLE_CSS).toContain('--lw-console-chrome-accent: color-mix(in srgb, var(--lw-color-primary) 72%, #ffffff)');
     expect(CONSOLE_CSS.match(/#(1a40c2|3b5bdb|2563eb|3b82f6)\b/gi)).toBeNull();
   });
@@ -128,5 +128,21 @@ describe('CONSOLE_CSS', () => {
     const line = narrow.split('\n').find((l) => l.trim().startsWith('.lw-console-header-items {'));
     expect(line).toContain('flex: 1 0 100%');
     expect(narrow).toContain('.lw-console-tools { display: contents; }');
+  });
+
+  it('gives each console button a pressed state, a hover and a transition that reduced motion stops', () => {
+    const buttons = ['.lw-console-icon-button', '.lw-console-theme button', '.lw-console-row-menu .lw-menu__trigger', '.lw-console-rail-button', '.lw-console-chips .lw-toggle-group__item', '.lw-console-calendar-day', '.lw-console-chip-remove'];
+    const lines = CONSOLE_CSS.split('\n');
+    const has = (selector: string, state: string): boolean => lines.some((l) => l.split(' {')[0]?.split(', ').some((s) => s.trim() === `${selector}:${state}`));
+    expect(buttons.filter((selector) => !has(selector, 'active'))).toEqual([]);
+    expect(rule('.lw-console-theme button:not([aria-pressed="true"]):hover')).toContain('var(--lw-color-surface-container)');
+    expect(rule('.lw-console-rail-button, .lw-console-icon-button, .lw-console-theme button, .lw-console-row-menu .lw-menu__trigger')).toContain('transform 120ms ease');
+    const reduced = CONSOLE_CSS.slice(CONSOLE_CSS.indexOf('.lw-console-row-menu .lw-menu__trigger { transition'));
+    expect(reduced.slice(0, reduced.indexOf('\n}'))).toContain('{ transform: none; }');
+  });
+
+  it('draws the focus ring of a sort header as a box shadow', () => {
+    // `--lw-focus-ring` is a box-shadow value, which `outline` refuses: the browser then draws no ring.
+    expect(rule('.lw-console-sort:focus-visible')).toContain('box-shadow: var(--lw-focus-ring)');
   });
 });

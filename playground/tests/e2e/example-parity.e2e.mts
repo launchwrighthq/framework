@@ -438,7 +438,9 @@ test.describe('the built Admin example at 1440x900', () => {
   test('shows at most 14 top nav entries, each with its own icon, with no sidebar scroll', async ({ page }) => {
     await openAdmin(page, '/');
     const nav = page.locator('nav.lw-console-nav');
-    const icons = await nav.locator('a').evaluateAll((links) => links.map((a) => `${a.querySelector('svg[data-icon]')?.getAttribute('data-icon') ?? 'none'} ${a.textContent?.trim() ?? ''}`));
+    const icons = await nav
+      .locator(':scope > section > ul > li > :is(a, button)')
+      .evaluateAll((lines) => lines.map((line) => `${line.querySelector('svg[data-icon]')?.getAttribute('data-icon') ?? 'none'} ${line.querySelector('.lw-console-nav-label')?.textContent?.trim() ?? ''}`));
     expect.soft(icons.length, icons.join('\n')).toBeLessThanOrEqual(MAX_TOP_ENTRIES);
     const byIcon = new Map<string, string[]>();
     for (const line of icons) byIcon.set(line.split(' ')[0] as string, [...(byIcon.get(line.split(' ')[0] as string) ?? []), line]);

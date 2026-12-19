@@ -28,8 +28,8 @@ export interface NavMeta {
   order?: number;
   /**
    * The top entry that holds the page: an id of `CONSOLE_TOP_ENTRIES`, or a label of a product
-   * entry. The sidebar shows the top entry only, and its pages show as tabs under the page title,
-   * each with its `label`. A page with no parent is a top entry of its own.
+   * entry. A top entry with two pages or more shows its pages as child links under it in the
+   * sidebar, each with its `label`. A page with no parent is a top entry of its own.
    */
   parent?: string;
   /** The value of the `tab` query key: the entry opens the page at `?tab=<tab>`. */
@@ -72,7 +72,7 @@ export interface ConsolePageMeta {
   readonly kinds?: readonly string[];
   /** A feature switch of the organisation (`me.features`). Off: the page is in neither the sidebar nor the route table. */
   readonly feature?: string;
-  /** The count of the badge on the sidebar entry of the page. A top entry shows the sum of its pages. */
+  /** The count of the pill on the sidebar entry of the page. A closed parent shows the sum of its pages. */
   readonly navCount?: NavCount;
 }
 

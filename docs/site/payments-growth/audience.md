@@ -30,8 +30,8 @@ sources:
   - playground/apps/console/src/components/note-shares-card.tsx
   - playground/packages/db/seeds/audience.mts
 synced:
-  commit: a9b2dfb8d
-  hash: sha256:bd27f08490f4efcec11ab26b9bde7a9ba8835d6094dab3b77a2b8e4c0e57c89c
+  commit: e685b9ddd
+  hash: sha256:d01763b37109cb5132f87c2344decab672b8694ff154823f45ecc675e16757fc
 ---
 
 # Audience

@@ -22,8 +22,8 @@ sources:
   - playground/examples/showcase/index.mts
   - playground/apps/media/src/screens.mts
 synced:
-  commit: bd47ddd8c
-  hash: sha256:12dac2d734020525058cb1e362c9a1e89dc6f15af2494092c795dcb876c11493
+  commit: e685b9ddd
+  hash: sha256:1fe46e9aba322a69456600ab9d2cdcc08e477ccba3f2318293af0d1d2bfdad60
 ---
 
 # Example Apps
@@ -148,8 +148,10 @@ The playground keeps its seed beside the example server, in `playground/examples
 into the past, so a service that stamps its rows from `CLOCK` writes 30 days of history. The
 server then runs on the real time again. A seed under `packages/db/seeds/` gets only the database,
 and these steps need the booted app. `beatOnline` marks the seeded people online again on a timer
-of the server, so the realtime pages and the header counters show values above zero. Only the
-example server and `lw example record` run the seed.
+of the server, so the realtime pages and the header counters show values above zero. Before it,
+`beatHistory` beats a different number of people in each of the last 29 minutes on the seed clock,
+so the bars per minute of the Realtime page are not flat. Only the example server and
+`lw example record` run the seed.
 
 ## Recording the Fixtures {#recording-the-fixtures}
 

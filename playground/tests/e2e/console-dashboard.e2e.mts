@@ -40,9 +40,9 @@ test('mounts the console parts of the audit module on the board and in the sideb
   await page.goto('/');
   await expect(page.locator('[data-widget="audit.recent"]')).toBeVisible();
   const nav = page.getByRole('navigation', { name: 'Console navigation' });
-  await nav.getByRole('link', { name: 'Operations', exact: true }).click();
-  // The audit log is a tab of the Operations entry, under the page title.
-  await page.getByRole('navigation', { name: 'Operations' }).getByRole('link', { name: 'Audit log', exact: true }).click();
+  await nav.getByRole('button', { name: 'Operations', exact: true }).click();
+  // The audit log is a page of the Operations entry, a child link under it in the sidebar.
+  await nav.getByRole('link', { name: 'Audit log', exact: true }).click();
   await expect(page).toHaveURL(/\/audit$/);
 });
 

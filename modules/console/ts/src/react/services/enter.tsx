@@ -3,6 +3,7 @@
 // the address bar, and posts it once. Every refusal draws one expired screen.
 import { Button } from '@launchwrighthq/ui/react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import type { ConsoleBrandOption } from './brand.tsx';
 import type { Translate } from './i18n.mts';
 import { LoadingScreen, StatusScreen } from './screen.tsx';
 
@@ -39,7 +40,7 @@ export interface ConsoleEnterProps {
   t: Translate;
   /** Opens the console after a good token. */
   onEntered: () => void;
-  brand?: ReactNode;
+  brand?: ConsoleBrandOption;
   /** The link of "Go home": the console when a session is live, else the home page of the product. Default `/`. */
   home?: string;
   fragment?: FragmentSource;

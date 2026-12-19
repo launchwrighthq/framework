@@ -1,6 +1,7 @@
 // The realtime cards of the online users page and the dashboard: the users online now by country on
-// the kit world map, and by page as a bar list. Both read the presence of the `analytics` module,
-// whose beat meta carries `country` (ISO alpha-2) and `page` when the client sends them.
+// the kit world map, and by page and by country as bar lists. They read the presence of the
+// `analytics` module, whose beat meta carries `country` (ISO alpha-2) and `page` when the client
+// sends them.
 import { BlockSkeleton, Card } from '@launchwrighthq/ui/react';
 import { lazy, type ReactNode, Suspense } from 'react';
 import { BarList, type BarRow } from '../../react/services/bar-list.tsx';
@@ -26,6 +27,11 @@ export interface PresenceRow {
 export interface PresenceView {
   count: number;
   rows: readonly PresenceRow[];
+  /** Distinct users of the last 30 minutes and of the last 5 minutes. */
+  last30: number;
+  last5: number;
+  /** The users of each minute of the last 30 minutes, oldest first. */
+  minutes: ReadonlyArray<{ at: string; users: number }>;
 }
 
 /** The online users, read again every 10 s. */
@@ -51,6 +57,12 @@ export function countBy(rows: readonly PresenceRow[], key: string): Array<{ key:
 }
 
 const count = (n: number): string => new Intl.NumberFormat('en-US').format(n);
+const regions = new Intl.DisplayNames(['en'], { type: 'region' });
+
+/** The English name of an ISO 3166 alpha-2 code, else the text as it is. */
+export function countryName(code: string): string {
+  return /^[A-Z]{2}$/.test(code) ? (regions.of(code) ?? code) : code;
+}
 
 /** The height of the map placeholder at a card width of 600 px. */
 export const MAP_PLACEHOLDER = <BlockSkeleton height={Math.round((WORLD_MAP_HEIGHT / WORLD_MAP_WIDTH) * 600)} />;
@@ -80,6 +92,16 @@ export function OnlineByPage({ online }: { online: Poll<PresenceView> }): ReactN
   return (
     <Card title="Users by page" description="Where the users online are now">
       <BarList label="Users online now by page" rows={rows} formatValue={count} emptyText="Nobody is online now." loading={online.data === undefined && online.error === null} />
+    </Card>
+  );
+}
+
+/** The users online now per country, with the English name of each country. */
+export function OnlineByCountry({ online }: { online: Poll<PresenceView> }): ReactNode {
+  const rows: BarRow[] = countBy(online.data?.rows ?? [], 'country').map((c) => ({ key: c.key, label: countryName(c.key), value: c.value, share: c.share }));
+  return (
+    <Card title="Users by country" description="Where the users online are from">
+      <BarList label="Users online now by country" rows={rows} formatValue={count} emptyText="Nobody is online now." loading={online.data === undefined && online.error === null} />
     </Card>
   );
 }

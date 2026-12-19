@@ -1,19 +1,20 @@
 // The shell: the sidebar from the route table, the header with the breadcrumb, the page counters,
 // the header items, the last update time, the tenant switcher, the environment pill, the refresh
-// button and the theme switch, the page title row with the tabs of a top entry, the page in an
-// error boundary, the toasts, and the impersonation and release banners.
+// button and the theme switch, the page title row, the page in an error boundary, the toasts, and
+// the impersonation and release banners.
 import { Badge, type BadgeTone, Button, SectionHead, Select, Toaster } from '@launchwrighthq/ui/react';
 import { Component, createContext, Fragment, type ReactNode, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import type { ConsoleBrandOption } from './brand.tsx';
 import { bundleRelease } from './bundle-stamp.mts';
 import { errorText } from './client.mts';
 import { useConsole } from './context.tsx';
 import { clearPollCache, refreshAll, usePoll } from './data.mts';
 import { HeaderItems, LastUpdate } from './header-items.tsx';
 import { Icon } from './icons.tsx';
-import { activeNavItem, crumbTrail, navParentOf, tabParentOf } from './nav-active.mts';
+import { activeNavItem, crumbTrail, navParentOf } from './nav-active.mts';
 import { Landing } from './landing.tsx';
 import { HeaderSlotContext, type PageHead, PageHeadContext, PageActionsContext, usePageActionsSlot } from './page-actions.tsx';
-import { type ConsoleRoute, landingPath, type NavItem, type NavParent, resolveRoute, type RouteTable } from './route-table.mts';
+import { type ConsoleRoute, landingPath, type NavItem, resolveRoute, type RouteTable } from './route-table.mts';
 import { Link, RouteParams, useLocation } from './router.tsx';
 import { SIDEBAR_ID, Sidebar, useSidebarRail } from './sidebar.tsx';
 import { isStaleChunk, type StaleBundleReload } from './stale-bundle.mts';
@@ -265,7 +266,7 @@ export function NotFound(): ReactNode {
 
 export interface ShellProps {
   table: RouteTable;
-  brand?: ReactNode;
+  brand?: ConsoleBrandOption;
   /** Reloads the tab once when a lazy chunk of a page is gone. Null turns it off. */
   staleBundle?: StaleBundleReload | null;
   /** The call of the sign-out button in the sidebar footer. Absent or null: no button. */
@@ -310,34 +311,19 @@ function TitleRow({ title, description, actions, setTarget }: { title: string; d
   );
 }
 
-/** The pages of a top entry as tabs under the title. Each tab is a link, so the path of each page stays its own. */
-function ParentTabs({ parent, active }: { parent: NavParent; active: NavItem | null }): ReactNode {
-  const { t } = useConsole();
-  return (
-    <nav className="lw-console-parent-tabs" aria-label={t(parent.label)}>
-      {parent.items.map((item) => (
-        <Link key={item.href} to={item.href} className="lw-console-parent-tab" aria-current={item === active ? 'page' : undefined}>
-          {t(item.label)}
-        </Link>
-      ))}
-    </nav>
-  );
-}
-
-/** The labels of the page: its title, its description, the breadcrumb and the top entry whose tabs it shows. */
-function usePageLabels(table: RouteTable, route: ConsoleRoute | undefined, active: NavItem | null, head: PageHead | null): { title: string; description: string; crumbs: string[]; tabs: NavParent | null } {
+/** The labels of the page: its title, its description and the breadcrumb (group, top entry, lit entry, page). */
+function usePageLabels(table: RouteTable, route: ConsoleRoute | undefined, active: NavItem | null, head: PageHead | null): { title: string; description: string; crumbs: string[] } {
   const { t } = useConsole();
   const meta = route?.meta;
   const own = meta ? t(meta.title ?? meta.nav?.label ?? '') : '';
-  const tabs = tabParentOf(table, active, route?.path);
   const parent = navParentOf(table, active);
-  const title = head?.title ?? (tabs !== null ? t(tabs.label) : own);
+  const title = head?.title ?? own;
   const group = active?.group ?? meta?.nav?.group;
-  const crumbs = [group ? t(`console.nav.group.${group}`) : '', parent ? t(parent.label) : '', active ? t(active.label) : '', tabs !== null ? '' : (head?.title ?? own)].filter(
+  const crumbs = [group ? t(`console.nav.group.${group}`) : '', parent ? t(parent.label) : '', active ? t(active.label) : '', title].filter(
     (crumb, i, all) => crumb === '' || all.indexOf(crumb) === i,
   );
   const description = head?.description ?? (meta?.description ? t(meta.description) : '');
-  return { title, description, crumbs, tabs };
+  return { title, description, crumbs };
 }
 
 /** Closes the drawer on navigation and on Escape. */
@@ -417,7 +403,6 @@ export function Shell({ table, brand, staleBundle, signOut }: ShellProps): React
             <PageHeadContext.Provider value={setHead}>
               <PageActionsContext.Provider value={actions.slot}>
                 <TitleRow title={labels.title} description={labels.description} actions={actions.wanted} setTarget={actions.setTarget} />
-                {labels.tabs !== null ? <ParentTabs parent={labels.tabs} active={active} /> : null}
                 {Page && match ? (
                   <PageBoundary key={pathname} fallback={(error, reset) => <CrashScreen error={error} reset={reset} staleBundle={staleBundle ?? null} />}>
                     <RouteParams params={match.params}>

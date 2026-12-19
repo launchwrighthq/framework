@@ -37,6 +37,10 @@ export interface AtlasCountry {
   alpha2: string | null;
   /** The name in the atlas. */
   name: string;
+  /** The centre of the largest landmass in map units: the bubble and the label of the country sit here. */
+  centre: readonly [number, number];
+  /** The width of the largest landmass in map units: a label shows only when it fits. */
+  span: number;
 }
 
 /** A country the atlas draws no shape for: the map marks it with a dot at `x`, `y` in map units. */
@@ -50,6 +54,14 @@ export interface SmallCountry {
 }
 
 type Topology = Parameters<typeof feature>[0];
+type Geometry = GeoJSON.Geometry;
+
+/** The largest polygon of a country with islands or overseas parts, so France centres on France. */
+function mainland(geometry: Geometry, area: (shape: Geometry) => number): Geometry {
+  if (geometry.type !== 'MultiPolygon') return geometry;
+  const parts: Geometry[] = geometry.coordinates.map((coordinates) => ({ type: 'Polygon', coordinates }));
+  return parts.reduce((best, part) => (area(part) > area(best) ? part : best));
+}
 
 function worldOf(topology: Topology): { countries: AtlasCountry[]; small: SmallCountry[] } {
   const object = topology.objects['countries'];
@@ -60,7 +72,9 @@ function worldOf(topology: Topology): { countries: AtlasCountry[]; small: SmallC
   const countries = shapes.map((shape) => {
     const name = String((shape.properties as { name?: unknown } | null)?.name ?? '');
     const id = shape.id === undefined ? null : String(shape.id);
-    return { key: id ?? name, d: draw(shape) ?? '', alpha2: (id === null ? BY_NAME[name] : ALPHA2.get(id)) ?? null, name };
+    const land = mainland(shape.geometry, (part) => draw.area(part));
+    const [[left], [right]] = draw.bounds(land);
+    return { key: id ?? name, d: draw(shape) ?? '', alpha2: (id === null ? BY_NAME[name] : ALPHA2.get(id)) ?? null, name, centre: draw.centroid(land), span: right - left };
   });
   // A code with a shape, such as Kosovo here, keeps its shape and gets no dot.
   const drawn = new Set(countries.map((c) => c.alpha2));
