@@ -1,7 +1,8 @@
 // DataGrid: the state in the URL drives the source, and each control writes the URL.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { FactsProvider } from '@launchwrighthq/ui/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createMemoryHistory, DataGrid, EndpointGrid, type GridPage, type GridQuery, KIND_MIN_WIDTH } from '../../../../src/react/index.mts';
+import { createMemoryHistory, DataGrid, EndpointGrid, formatCell, type GridPage, type GridQuery, KIND_MIN_WIDTH } from '../../../../src/react/index.mts';
 import { HEADER_PADDING, headerEstimate } from '../../../../src/react/services/grid-widths.mts';
 import { fakeApi, meOf, preferenceRoutes, type Route, WithConsole } from '../../../support/dom.tsx';
 
@@ -438,5 +439,41 @@ describe('DataGrid header and chips filter', () => {
     fireEvent.click(within(screen.getByRole('group', { name: 'State' })).getByRole('button', { name: 'Queued' }));
     await waitFor(() => expect(search(history)).toEqual({ state: 'queued' }));
     expect(within(table).getAllByRole('row').slice(1).map((r) => r.textContent)).toEqual(['j1queued', 'j3queued']);
+  });
+});
+
+describe('DataGrid date cells', () => {
+  interface Stamp {
+    id: string;
+    day: string;
+    time: string;
+    utc: string;
+  }
+  // 20:00 UTC is the next day in Pacific/Kiritimati (UTC+14).
+  const AT = '2026-12-01T20:00:00Z';
+  const ZONE = 'Pacific/Kiritimati';
+
+  it('formats date and datetime cells in the zone of useTimeZone unless the column sets one', async () => {
+    render(
+      <FactsProvider facts={{ now: Date.parse(AT), timeZone: ZONE, viewport: 'desktop' }} live={false}>
+        <WithConsole me={meOf(['console.enter'])} client={fakeApi([preferenceRoutes]).client} history={createMemoryHistory('/stamps')}>
+          <DataGrid<Stamp>
+            id="stamps"
+            label="Stamps"
+            rows={[{ id: 's1', day: AT, time: AT, utc: AT }]}
+            rowKey={(r) => r.id}
+            columns={[
+              { key: 'day', label: 'Day', kind: 'date' },
+              { key: 'time', label: 'Time', kind: 'datetime' },
+              { key: 'utc', label: 'UTC day', kind: 'date', cell: { timeZone: 'UTC' } },
+            ]}
+          />
+        </WithConsole>
+      </FactsProvider>,
+    );
+    const table = await screen.findByRole('table', { name: 'Stamps' });
+    const cells = within(table).getAllByRole('cell').map((c) => c.textContent);
+    expect(cells).toEqual([formatCell('date', AT, { timeZone: ZONE }), formatCell('datetime', AT, { timeZone: ZONE }), formatCell('date', AT, { timeZone: 'UTC' })]);
+    expect(cells[0]).not.toBe(cells[2]);
   });
 });

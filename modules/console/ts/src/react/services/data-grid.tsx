@@ -2,7 +2,7 @@
 // holds the rows and pages on the client. Page, page size, sort, cursor, search and filters live
 // in the URL; the column order, the hidden columns, the widths and the page size are saved per
 // operator. `plain` hides the toolbar and the pager for a short table and keeps its state local.
-import { Button, EmptyState, type SelectOption, TableSkeleton, type TableSkeletonColumn } from '@launchwrighthq/ui/react';
+import { Button, EmptyState, type SelectOption, TableSkeleton, type TableSkeletonColumn, useTimeZone } from '@launchwrighthq/ui/react';
 import { type ReactNode, useContext, useEffect, useId, useMemo, useState } from 'react';
 import { type BulkAction, BulkBar } from './bulk-bar.tsx';
 import { type CellKind, isBlank, NUMERIC_KINDS } from './cell-format.mts';
@@ -243,20 +243,24 @@ function GridHead<R>({ props, state, go, t, layout, selection, rows }: GridParts
   );
 }
 
-/** The cell of one column: a text value cuts on one line and shows its full value in a tooltip. */
-function cellOf<R>(c: GridColumn<R>, row: R, t: Translate): ReactNode {
+/**
+ * The cell of one column: a text value cuts on one line and shows its full value in a tooltip. A
+ * `date` or `datetime` cell takes `timeZone` when its column sets none.
+ */
+function cellOf<R>(c: GridColumn<R>, row: R, t: Translate, timeZone: string): ReactNode {
   if (c.render) {
     const out = c.render(row);
     return typeof out === 'string' || typeof out === 'number' ? <CutText text={String(out)} /> : out;
   }
   const value = (row as Record<string, unknown>)[c.key];
   if (c.kind === undefined || c.kind === 'text') return isBlank(value) ? valueText(value) : <CutText text={valueText(value)} />;
-  const node = renderCell(c.kind, value, row, c.cell ?? {}, t);
+  const node = renderCell(c.kind, value, row, { timeZone, ...c.cell }, t);
   return CUT_KINDS.has(c.kind) && !isBlank(value) ? <CutText text={valueText(value)}>{node}</CutText> : node;
 }
 
 /** The body rows: the select-row cell, one cell per shown column, then the row menu. */
 function GridBody<R>({ props, t, layout, selection, rows, stale }: Omit<GridParts<R>, 'state' | 'go'> & { rows: R[]; stale: boolean }): ReactNode {
+  const timeZone = useTimeZone();
   return (
     <tbody data-stale={stale ? 'true' : undefined}>
       {rows.map((row) => (
@@ -269,7 +273,7 @@ function GridBody<R>({ props, t, layout, selection, rows, stale }: Omit<GridPart
           {selection !== null ? <SelectRowCell row={row} id={props.rowKey(row)} selection={selection} t={t} /> : null}
           {layout.shown.map((c) => (
             <td key={c.key} className={numeric(c) ? 'lw-console-cell-end' : undefined} data-kind={c.kind}>
-              {cellOf(c, row, t)}
+              {cellOf(c, row, t, timeZone)}
             </td>
           ))}
           {props.rowActions !== undefined ? <RowActionsCell actions={props.rowActions(row)} t={t} /> : null}
