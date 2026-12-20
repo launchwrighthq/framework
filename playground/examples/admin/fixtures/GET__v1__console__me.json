@@ -5,7 +5,7 @@
   "status": 200,
   "body": {
     "actor": {
-      "userId": "01a28e2b-e72e-7601-8762-4ad1f9b84f33",
+      "userId": "01a29193-be8f-7564-a1fb-fa0c772268b9",
       "tenantId": "00000000-0000-0000-0000-000000000000",
       "via": "session",
       "impersonatorId": null
@@ -129,6 +129,7 @@
       "seo",
       "showcase-clock",
       "showcase-webhooks-io",
+      "stats",
       "storage",
       "telegram",
       "tenancy",

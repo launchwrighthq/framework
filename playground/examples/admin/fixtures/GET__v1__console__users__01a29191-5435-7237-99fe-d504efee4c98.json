@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a29191-5435-7237-99fe-d504efee4c98",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a29191-5435-7237-99fe-d504efee4c98",
+    "email": "tom.walsh@example.com",
+    "displayName": "Tom Walsh",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-11-08T03:49:09.771Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

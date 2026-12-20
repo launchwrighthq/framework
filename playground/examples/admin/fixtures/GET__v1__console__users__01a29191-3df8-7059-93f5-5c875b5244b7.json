@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a29191-3df8-7059-93f5-5c875b5244b7",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a29191-3df8-7059-93f5-5c875b5244b7",
+    "email": "victor.shaw@example.com",
+    "displayName": "Victor Shaw",
+    "locale": "en",
+    "status": "blocked",
+    "createdAt": "2026-12-19T17:49:04.073Z",
+    "identities": [],
+    "sessions": {
+      "live": 1,
+      "lastSeenAt": "2026-12-19T17:49:04.082Z"
+    }
+  }
+}

@@ -4,7 +4,7 @@
   "query": "",
   "status": 200,
   "body": {
-    "id": "01a28e2b-e193-75d8-8493-a3337f873ad3",
+    "id": "01a29193-b9c9-77c6-a104-3e924985d0ff",
     "name": "Weekend picks",
     "state": "sending",
     "channels": [
@@ -23,12 +23,12 @@
     },
     "abtest": null,
     "groupWords": null,
-    "sendAt": "2026-12-19T12:00:37.945Z",
-    "startedAt": "2026-12-19T12:00:37.945Z",
+    "sendAt": "2026-12-20T03:52:51.864Z",
+    "startedAt": "2026-12-20T03:52:51.864Z",
     "pausedAt": null,
     "finishedAt": null,
     "recipientCount": 0,
     "queuedCount": 0,
-    "createdAt": "2026-12-19T11:59:30.562Z"
+    "createdAt": "2026-12-20T03:51:46.848Z"
   }
 }

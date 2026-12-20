@@ -6,32 +6,32 @@
   "body": {
     "rows": [
       {
-        "id": "01a28e2a-1b9b-7203-acdd-f97f483db300",
-        "userId": "01a28e2a-1b8d-74f9-8c82-96108f4cfbec",
+        "id": "01a29191-3c61-77eb-b6af-0dbb4d4db7e1",
+        "userId": "01a29191-3c3a-7648-bbc0-716d01300c32",
         "kind": "user",
         "impersonatorId": null,
         "method": "email-otp",
         "device": "Chrome on Android",
         "ip": "203.0.113.197",
         "country": "US",
-        "createdAt": "2026-12-13T04:57:34.335Z",
-        "lastSeenAt": "2026-12-13T04:57:34.335Z",
-        "expiresAt": "2027-01-12T04:57:34.335Z",
+        "createdAt": "2026-12-13T20:49:03.638Z",
+        "lastSeenAt": "2026-12-13T20:49:03.638Z",
+        "expiresAt": "2027-01-12T20:49:03.638Z",
         "current": false,
         "audience": "default"
       },
       {
-        "id": "01a28e2a-1b93-77e0-ad95-3ffe4f0b63ae",
-        "userId": "01a28e2a-1b8d-74f9-8c82-96108f4cfbec",
+        "id": "01a29191-3c4a-742f-8340-68739958c8a3",
+        "userId": "01a29191-3c3a-7648-bbc0-716d01300c32",
         "kind": "user",
         "impersonatorId": null,
         "method": "email-otp",
         "device": "Chrome on Windows",
         "ip": "203.0.113.196",
         "country": "US",
-        "createdAt": "2026-12-13T03:57:34.332Z",
-        "lastSeenAt": "2026-12-13T03:57:34.332Z",
-        "expiresAt": "2027-01-12T03:57:34.332Z",
+        "createdAt": "2026-12-13T19:49:03.636Z",
+        "lastSeenAt": "2026-12-13T19:49:03.636Z",
+        "expiresAt": "2027-01-12T19:49:03.636Z",
         "current": false,
         "audience": "default"
       }
