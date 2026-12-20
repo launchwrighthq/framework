@@ -9,8 +9,8 @@ legs, records screenshots, videos and traces through one runner, and writes a re
 The QA engine is the public library `launchwrighthq/qa`, npm name `@launchwrighthq/qa`. This
 module is its adapter and publishes as `@launchwrighthq/qa-adapter` (`package` in `module.toml`).
 The adapter depends on the library under the alias `@launchwrighthq/qa-engine`
-(`github:launchwrighthq/qa#<tag>`). A framework app imports `@launchwrighthq/qa-adapter` and
-never the library itself. The adapter adds only the framework parts:
+(`npm:@launchwrighthq/qa@^<version>`, the npm package). A framework app imports
+`@launchwrighthq/qa-adapter` and never the library itself. The adapter adds only the framework parts:
 
 | Part | File |
 |---|---|
@@ -272,9 +272,11 @@ library and rewrite those imports.
 
 ## Moving the library pin
 
-1. Change the tag of `@launchwrighthq/qa-engine` in `ts/package.json`, in
+1. Change the version of `@launchwrighthq/qa-engine` in `ts/package.json`, in
    `modules/client/ts/package.json` (the states host) and in `modules/telegram/ts/package.json`
-   (the fake Bot API), then run `pnpm install`. `tools/repo/check-deps.mjs` fails on two tags.
+   (the fake Bot API), then run `pnpm install`. `tools/repo/check-deps.mjs` fails on two ranges.
+   Pin the npm package, never a git tag: pnpm 11 refuses a git dependency of a dependency, so a
+   project that installs the framework packages would need `blockExoticSubdeps: false`.
 2. Copy `harness.toml` and `harness/` from the library, rewrite its `@launchwrighthq/qa` imports
    to `@launchwrighthq/qa-adapter`, then run `pnpm harness sync` and
    `lw harness sync` in `playground/`.

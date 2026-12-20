@@ -22,7 +22,7 @@
     "@launchwrighthq/http": "workspace:*",
     "@launchwrighthq/i18n": "workspace:*",
     "@launchwrighthq/kernel": "workspace:*",
-    "@launchwrighthq/qa-engine": "github:launchwrighthq/qa#v0.4.0",
+    "@launchwrighthq/qa-engine": "npm:@launchwrighthq/qa@^0.4.1",
     "@launchwrighthq/ui": "workspace:*"
   },
   "peerDependencies": {

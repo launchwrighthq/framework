@@ -21,7 +21,7 @@
   },
   "dependencies": {
     "@launchwrighthq/kernel": "workspace:*",
-    "@launchwrighthq/qa-engine": "github:launchwrighthq/qa#v0.4.0"
+    "@launchwrighthq/qa-engine": "npm:@launchwrighthq/qa@^0.4.1"
   },
   "peerDependencies": {
     "@launchwrighthq/auth": "workspace:*",
