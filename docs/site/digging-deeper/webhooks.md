@@ -368,6 +368,7 @@ handler as the first argument, so a rolled-back handler does not mark the key.
 |---|---|---|---|
 | `lwSignature(secret, toleranceSec = 300)` | `Lw-Signature`, `Lw-Delivery` | `<t>.<Lw-Delivery>.<body>`, hex, entry `v2` | yes |
 | `hmacSha256Hex(header, secret, { idHeader? })` | the named header, `sha256=` prefix optional | `<body>`, hex | none |
+| `hmacSha256(header, secret, { encoding?, idHeader? })` | the named header, `sha256=` prefix optional | `<body>`, hex (default) or standard base64; an empty secret throws when the verifier is made | none |
 | `standardWebhooks(secret, toleranceSec = 300)` | `webhook-id`, `webhook-timestamp`, `webhook-signature` (or `svix-*`) | `<id>.<timestamp>.<body>`, base64, key from `whsec_<base64>` | yes |
 
 A timestamp of 13 digits or more counts as milliseconds, and the verified timestamp keeps the
@@ -426,7 +427,7 @@ async def hosting_hook(request: Request) -> None:
 | Part | Names |
 |---|---|
 | Check | `verify_inbound(raw_body, headers, verifier, now=, clock=)` gives a `VerifiedInbound` with `id`, `timestamp`, `body`, `dedupe_key`, `text()` and `json()`. |
-| Schemes | `lw_signature(secret, tolerance_sec=)`, `hmac_sha256_hex(header, secret, id_header=)`, `standard_webhooks(secret, tolerance_sec=)` and `DEFAULT_TOLERANCE_SEC` (300). |
+| Schemes | `lw_signature(secret, tolerance_sec=)`, `hmac_sha256(header, secret, encoding=, id_header=)`, `hmac_sha256_hex(header, secret, id_header=)`, `standard_webhooks(secret, tolerance_sec=)` and `DEFAULT_TOLERANCE_SEC` (300). |
 | Own scheme | `InboundVerifier`, `FunctionVerifier(name, check)`, `Verified`, `Refused`, `VerifyOutcome` and `VerifyFailure`. |
 
 `raw_body` is `bytes`, from `await request.body()`. A `str` or a parsed object raises

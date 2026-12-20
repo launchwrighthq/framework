@@ -19,7 +19,7 @@ TS.
 | Signing | `signLw(secret, t, deliveryId, body)`, `lwSignatureHeader(secret, t, deliveryId, body)`, `generateSecret`, `SIGNATURE_HEADER`, `SIGNATURE_VERSION`, `EVENT_HEADER`, `DELIVERY_HEADER`, `DELIVERY_ID`, `SECRET_PREFIX` |
 | One attempt | `attemptDelivery`, `outcomeOf`, `parseRetryAfter`, `RETRY_AFTER_CAP_MS`, `USER_AGENT` |
 | URL check | `checkEndpointUrl`, `endpointUrlShape`, `MAX_URL_LENGTH` |
-| Inbound | `verifyInbound`, `receiveInbound`, `lwSignature`, `hmacSha256Hex`, `standardWebhooks`, `InboundVerifier`, `dedupeInbound` (from `queue`) |
+| Inbound | `verifyInbound`, `receiveInbound`, `lwSignature`, `hmacSha256`, `hmacSha256Hex`, `standardWebhooks`, `InboundVerifier`, `dedupeInbound` (from `queue`) |
 | Tables | `endpoints`, `deliveries` (also from `@launchwrighthq/webhooks/schema`) |
 | Events | `endpointFailing` (`webhooks.endpoint_failing`), `endpointCreated`, `endpointUpdated`, `endpointDeleted`, `secretRotated` (`contracts/events/webhooks.json`). The endpoint events go through the kernel event bus in the transaction of the change and never hold the secret. The outbox row commits with the change, and an in-process handler runs after the commit. |
 | Provider | `webhooksProvider` (requires `db`, `queue`, `secrets`, `rbac`), config schema `webhooksConfig` |
@@ -270,10 +270,14 @@ object throws `webhooks.inbound.body`. Every compare uses `safeEqual`.
 |---|---|---|---|---|---|
 | `lwSignature(secret, toleranceSec = 300)` | `Lw-Signature`, `Lw-Delivery` | `<t>.<Lw-Delivery>.<body>`, hex, entry `v2` | yes | `Lw-Delivery` | `Lw-Delivery` (signed) |
 | `hmacSha256Hex(header, secret, { idHeader? })` | the named header, `sha256=` prefix optional | `<body>`, hex | none (no signed time) | the `idHeader` value, a label only | `sha256:<hex SHA-256 of the signature>` |
+| `hmacSha256(header, secret, { encoding?, idHeader? })` | the named header, `sha256=` prefix optional | `<body>`, `encoding` `hex` (default) or `base64` | none (no signed time) | the `idHeader` value, a label only | `sha256:<hex SHA-256 of the signature>` |
 | `standardWebhooks(secret, toleranceSec = 300)` | `webhook-id`, `webhook-timestamp`, `webhook-signature` (or `svix-*`) | `<id>.<timestamp>.<body>`, base64, key from `whsec_<base64>` | yes | `webhook-id` | `webhook-id` (signed) |
 
 A failure throws `webhooks.inbound.header`, `webhooks.inbound.timestamp` or
-`webhooks.inbound.signature`. The error never holds a secret or a signature value. A project can
+`webhooks.inbound.signature`. The error never holds a secret or a signature value.
+`hmacSha256` is `hmacSha256Hex` with a choice of encoding. A `base64` signature is standard base64
+with its padding, compared as it is. `hmacSha256` throws `webhooks.inbound.secret` for an empty
+secret, with which anyone can sign. `hmacSha256Hex` takes an empty secret, as before. A project can
 write its own `InboundVerifier` (`{ name, verify({ body, headers, nowSec }) }`). It returns
 `dedupeKey` only for a value that its signature covers.
 
@@ -306,7 +310,7 @@ needs no copied check code.
 | Part | Names |
 |---|---|
 | Check | `verify_inbound(raw_body, headers, verifier, now=, clock=)` gives a `VerifiedInbound` with `id`, `timestamp`, `body`, `dedupe_key`, `text()` and `json()` |
-| Schemes | `lw_signature(secret, tolerance_sec=)`, `hmac_sha256_hex(header, secret, id_header=)`, `standard_webhooks(secret, tolerance_sec=)`, `DEFAULT_TOLERANCE_SEC` (300) |
+| Schemes | `lw_signature(secret, tolerance_sec=)`, `hmac_sha256(header, secret, encoding=, id_header=)`, `hmac_sha256_hex(header, secret, id_header=)`, `standard_webhooks(secret, tolerance_sec=)`, `DEFAULT_TOLERANCE_SEC` (300) |
 | Own scheme | `InboundVerifier`, `FunctionVerifier(name, check)`, `Verified`, `Refused`, `VerifyOutcome`, `VerifyFailure` |
 
 `raw_body` is `bytes` (`await request.body()`). A `str` or a parsed object raises

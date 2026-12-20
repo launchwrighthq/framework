@@ -75,3 +75,35 @@ async def _missing_table_take(caplog: pytest.LogCaptureFixture) -> None:
 
 def test_a_failing_database_store_logs_no_key(caplog: pytest.LogCaptureFixture) -> None:
     asyncio.run(_missing_table_take(caplog))
+
+
+async def _charge_then_roll_back(
+    rl: RateLimiter, store: DatabaseRateStoreDriver, subject: dict[str, str]
+) -> None:
+    async with store.engine.begin() as conn:
+        assert (await rl.take("p", subject, conn=conn)).ok
+        assert (await rl.peek("p", subject, conn=conn)).remaining == 1
+        raise LaunchwrightError("test.rollback", "The caller rolls its transaction back.")
+
+
+async def _take_in_transaction() -> None:
+    store = database_store()
+    policy = {"limit": 2, "window": "1m", "by": ["user"]}
+    settings = RatelimitSettings.model_validate({"store": "database", "policies": {"p": policy}})
+    stores = RateStoreManager({"default": "database", "drivers": {}})
+    stores._cache["database"] = store
+    rl = RateLimiter(settings, stores, logging.getLogger("test"), now=lambda: 1_800_000_000_000)
+    subject = {"user": f"u-{uuid.uuid4().hex[:8]}"}
+    try:
+        with pytest.raises(LaunchwrightError, match="rolls its transaction back"):
+            await _charge_then_roll_back(rl, store, subject)
+        assert (await rl.peek("p", subject)).remaining == 2
+        async with store.engine.begin() as conn:
+            await rl.take("p", subject, conn=conn)
+        assert (await rl.peek("p", subject)).remaining == 1
+    finally:
+        await store.close()
+
+
+def test_a_take_on_the_connection_of_a_caller_rolls_back_with_it() -> None:
+    asyncio.run(_take_in_transaction())

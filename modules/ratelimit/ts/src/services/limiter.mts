@@ -1,3 +1,4 @@
+import type { Db } from '@launchwrighthq/db';
 import { formatIp, parseIp, parseRate, type RatePolicies, type RatePolicyRoute, type RateSubject, type RateTake, unmapIp } from '@launchwrighthq/http';
 import { BootError, type Clock, LaunchwrightError, type Logger, systemClock } from '@launchwrighthq/kernel';
 import { sha256 } from '@launchwrighthq/kernel/fs';
@@ -12,8 +13,17 @@ import type { RateStoreManager } from './stores.mts';
 export interface PolicyTake extends RateTake {
   /** True when the subject lacked a `by` field and the policy says `onMissing: 'skip'`. Nothing was counted. */
   skipped?: true;
-  /** The bucket of a passed take that a store counted: its key, the start of its window and the cost. */
-  bucket?: { readonly key: string; readonly start: number; readonly cost: number };
+  /**
+   * The bucket of a passed take that a store counted: its key, the start of its window and the
+   * cost. `limitKey` is the dynamic config key of the limit when a function of the subject gave it.
+   */
+  bucket?: { readonly key: string; readonly start: number; readonly cost: number; readonly limitKey?: string };
+}
+
+/** The options of `take`. With `tx`, the take commits or rolls back with that transaction. */
+export interface TakeOptions {
+  cost?: number;
+  tx?: Db;
 }
 
 /** One take of a reservation. */
@@ -142,13 +152,19 @@ export class RateLimiter implements RatePolicies {
 
   /**
    * The policy with its limit and window from dynamic config, clamped. A value that is missing or
-   * not a number or a window keeps the configured one.
+   * not a number or a window keeps the configured one. A limit key function reads the key of
+   * `subject`; without a subject, the configured limit stays.
    */
-  effective(p: Policy): Policy {
+  effective(p: Policy, subject?: RateSubject): Policy {
+    return this.resolve(p, limitKeyOf(p, subject));
+  }
+
+  /** `effective` with the limit read from the config key `limitKey`. */
+  private resolve(p: Policy, limitKey: string | undefined): Policy {
     const d = p.dynamic;
     if (d === undefined || this.settings === undefined) return p;
     const read = (key: string | undefined): unknown => (key === undefined ? undefined : this.settings?.(key));
-    const rawLimit = read(d.limitKey);
+    const rawLimit = read(limitKey);
     const rawWindow = read(d.windowKey);
     const limit = typeof rawLimit === 'number' && Number.isFinite(rawLimit) ? Math.min(d.maxLimit, Math.max(d.minLimit, Math.floor(rawLimit))) : p.limit;
     let windowMs = p.windowMs;
@@ -165,15 +181,23 @@ export class RateLimiter implements RatePolicies {
     return { ...p, limit, windowMs, capacity: burstSet ? p.capacity : limit };
   }
 
-  async take(name: string, subject: RateSubject, opts: { cost?: number } = {}): Promise<PolicyTake> {
-    const p = this.effective(this.policy(name));
+  /**
+   * Charges the bucket of `subject` under policy `name`. With `tx`, the take runs in that
+   * transaction and rolls back with it; a store without the `transaction` capability throws
+   * `ratelimit.store.capability`, and a store failure throws instead of the `onStoreError` answer.
+   */
+  async take(name: string, subject: RateSubject, opts: TakeOptions = {}): Promise<PolicyTake> {
+    const policy = this.policy(name);
+    const limitKey = limitKeyOf(policy, subject);
+    const p = this.resolve(policy, limitKey);
     const cost = opts.cost ?? 1;
     if (!Number.isSafeInteger(cost) || cost < 1) throw new LaunchwrightError('ratelimit.cost', `A take costs a positive integer, not ${String(cost)}.`);
     const s = stepOf(p, cost);
     const now = this.now();
     if (subjectPart(p, subject) === undefined && p.onMissing === 'skip') return this.skip(p, subject, now);
     const key = this.keyOf(p, subject);
-    const store = this.stores.driver(p.store);
+    const store = this.storeOf(p, opts.tx);
+    const keyed = typeof policy.dynamic?.limitKey === 'function' && limitKey !== undefined ? { limitKey } : {};
     try {
       const result = await store.take(key, s, now);
       return {
@@ -181,10 +205,10 @@ export class RateLimiter implements RatePolicies {
         policy: p.name,
         limit: p.capacity,
         ...outcome(s, result, now),
-        ...(result.ok ? { bucket: { key, start: result.state.start, cost } } : {}),
+        ...(result.ok ? { bucket: { key, start: result.state.start, cost, ...keyed } } : {}),
       };
     } catch (err) {
-      return this.storeFailed(p, store, err, now);
+      return this.storeFailed(p, store, err, now, opts.tx);
     }
   }
 
@@ -193,12 +217,13 @@ export class RateLimiter implements RatePolicies {
    * gets the cost back only while it is the window of the take, so a refund never erases a take of
    * a later window. Gives true when the store gave it back. A refused or skipped take, or one
    * answered by `onStoreError`, has no bucket and gives false. A store failure throws
-   * `ratelimit.refund.failed`.
+   * `ratelimit.refund.failed`. With `tx`, the refund runs in that transaction, as `take` does.
    */
-  async refund(take: PolicyTake): Promise<boolean> {
+  async refund(take: PolicyTake, opts: { tx?: Db } = {}): Promise<boolean> {
     if (take.bucket === undefined) return false;
-    const p = this.effective(this.policy(take.policy));
-    const store = this.stores.driver(p.store);
+    const policy = this.policy(take.policy);
+    const p = this.resolve(policy, take.bucket.limitKey ?? limitKeyOf(policy, undefined));
+    const store = this.storeOf(p, opts.tx);
     if (!store.supports('refund') || store.refund === undefined) {
       throw new LaunchwrightError('ratelimit.store.capability', `Store "${p.store}" cannot give a take back.`, { context: { store: p.store, policy: p.name } });
     }
@@ -238,21 +263,34 @@ export class RateLimiter implements RatePolicies {
     return back;
   }
 
-  async peek(name: string, subject: RateSubject): Promise<PolicyTake> {
-    const p = this.effective(this.policy(name));
+  /** The answer that a take of cost 1 would give, without a charge. With `tx`, it reads in that transaction. */
+  async peek(name: string, subject: RateSubject, opts: { tx?: Db } = {}): Promise<PolicyTake> {
+    const p = this.effective(this.policy(name), subject);
     const s = stepOf(p, 1);
     const now = this.now();
     if (subjectPart(p, subject) === undefined && p.onMissing === 'skip') return this.skip(p, subject, now);
     const key = this.keyOf(p, subject);
-    const store = this.stores.driver(p.store);
+    const store = this.storeOf(p, opts.tx);
     try {
       const state = await store.peek(key, s, now);
       const current = step({ ...s, cost: 0 }, state, now);
       const would = step(s, current.state, now);
       return { ok: would.ok, policy: p.name, limit: p.capacity, ...outcome(s, { ok: would.ok, state: current.state }, now) };
     } catch (err) {
-      return this.storeFailed(p, store, err, now);
+      return this.storeFailed(p, store, err, now, opts.tx);
     }
+  }
+
+  /** The store of `p`, bound to `tx` when one is given. Throws `ratelimit.store.capability` for a store that cannot run in it. */
+  private storeOf(p: Policy, tx: Db | undefined): RateStoreDriver {
+    const store = this.stores.driver(p.store);
+    if (tx === undefined) return store;
+    if (!store.supports('transaction') || store.inTransaction === undefined) {
+      throw new LaunchwrightError('ratelimit.store.capability', `Store "${p.store}" cannot run in the transaction of the caller. Use the database store.`, {
+        context: { store: p.store, policy: p.name },
+      });
+    }
+    return store.inTransaction(tx);
   }
 
   /** Removes the bucket of `subject`, for example after a good sign-in. */
@@ -392,8 +430,10 @@ export class RateLimiter implements RatePolicies {
     return { ok: true, skipped: true, policy: p.name, limit: p.capacity, remaining: p.capacity, resetAt: now + p.windowMs, retryAfterMs: 0 };
   }
 
-  private storeFailed(p: Policy, store: RateStoreDriver, err: unknown, now: number): RateTake {
+  private storeFailed(p: Policy, store: RateStoreDriver, err: unknown, now: number, tx: Db | undefined): RateTake {
     if (err instanceof LaunchwrightError && err.code === 'ratelimit.store.capability') throw err;
+    // A failed statement aborts the transaction of the caller, so an allow or deny answer would hide it.
+    if (tx !== undefined) throw err;
     const seen = this.warned.get(store.name);
     if (seen === undefined || now - seen.at >= this.config.logIntervalMs) {
       this.opts.log.warn('ratelimit.store.unavailable', {
@@ -418,6 +458,13 @@ export class RateLimiter implements RatePolicies {
 /** The step of one take of `p`. */
 export function stepOf(p: Policy, cost: number): Step {
   return { algorithm: p.algorithm, limit: p.limit, windowMs: p.windowMs, capacity: p.capacity, cost, ...(isAnchored(p) ? { anchor: 'first-hit' as const } : {}) };
+}
+
+/** The dynamic config key of the limit of `p` for `subject`. A key function without a subject gives none. */
+function limitKeyOf(p: Policy, subject: RateSubject | undefined): string | undefined {
+  const key = p.dynamic?.limitKey;
+  if (typeof key !== 'function') return key;
+  return subject === undefined ? undefined : key(subject);
 }
 
 /** A `by` field such as `ip/64`: the subject field and the IPv6 prefix length. */

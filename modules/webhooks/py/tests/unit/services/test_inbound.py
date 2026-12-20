@@ -14,6 +14,7 @@ from launchwright.webhooks import (
     Refused,
     Verified,
     VerifiedInbound,
+    hmac_sha256,
     hmac_sha256_hex,
     lw_signature,
     standard_webhooks,
@@ -87,6 +88,38 @@ def test_hmac_dedupe_key_is_the_signature_hash_and_the_id_is_a_label() -> None:
     two = verify_inbound(RAW, {"x-sig": sig.upper(), "x-id": "evt_2"}, verifier)
     assert (one.id, two.id) == ("evt_1", "evt_2")
     assert one.dedupe_key == two.dedupe_key == "sha256:" + hashlib.sha256(sig.encode()).hexdigest()
+
+
+def test_hmac_sha256_checks_a_base64_signature_with_an_optional_prefix() -> None:
+    sig = base64.b64encode(hmac.new(b"s", RAW, hashlib.sha256).digest()).decode()
+    verifier = hmac_sha256("X-Signature", "s", encoding="base64", id_header="x-id")
+    assert verifier.name == "hmac-sha256-base64"
+    for value in (sig, f"sha256={sig}", f" {sig} "):
+        out = verify_inbound(RAW, {"X-Signature": value, "x-id": "evt_3"}, verifier)
+        assert (out.id, out.dedupe_key) == (
+            "evt_3",
+            "sha256:" + hashlib.sha256(sig.encode()).hexdigest(),
+        )
+
+
+def test_hmac_sha256_refuses_base64_in_another_case_or_in_hex() -> None:
+    mac = hmac.new(b"s", RAW, hashlib.sha256)
+    verifier = hmac_sha256("x-signature", "s", encoding="base64")
+    for value in (base64.b64encode(mac.digest()).decode().lower(), mac.hexdigest()):
+        assert code(lambda v=value: verify_inbound(RAW, {"x-signature": v}, verifier)) == (
+            "webhooks.inbound.signature"
+        )
+    assert code(lambda: verify_inbound(RAW, {}, verifier)) == "webhooks.inbound.header"
+
+
+def test_hmac_sha256_checks_hex_by_default_and_refuses_an_empty_secret() -> None:
+    sig = hmac.new(b"s", RAW, hashlib.sha256).hexdigest()
+    verifier = hmac_sha256("x-sig", "s")
+    assert verifier.name == "hmac-sha256-hex"
+    out = verify_inbound(RAW, {"x-sig": f"sha256={sig.upper()}"}, verifier)
+    hex_only = verify_inbound(RAW, {"x-sig": sig}, hmac_sha256_hex("x-sig", "s"))
+    assert out.dedupe_key == hex_only.dedupe_key
+    assert code(lambda: hmac_sha256("x-sig", "", encoding="base64")) == "webhooks.inbound.secret"
 
 
 def test_a_string_or_a_parsed_object_is_refused() -> None:

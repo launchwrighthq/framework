@@ -29,7 +29,7 @@ export type VerifyOutcome =
   | { ok: true; id?: string | undefined; timestamp?: number | undefined; dedupeKey?: string | undefined }
   | { ok: false; reason: VerifyFailure; message: string };
 
-/** A signature scheme. `lwSignature`, `hmacSha256Hex` and `standardWebhooks` are the built-in ones. */
+/** A signature scheme. `lwSignature`, `hmacSha256`, `hmacSha256Hex` and `standardWebhooks` are the built-in ones. */
 export interface InboundVerifier {
   readonly name: string;
   verify(input: VerifyInput): VerifyOutcome;
@@ -156,15 +156,45 @@ function signatureKey(signature: string): string {
  * the body fixes. The `idHeader` value is only the label `id`: the signature does not cover it.
  */
 export function hmacSha256Hex(header: string, secret: string, opts: { idHeader?: string } = {}): InboundVerifier {
+  return bodyHmac(header, secret, 'hex', opts.idHeader);
+}
+
+/** The encoding of an `hmacSha256` signature: `hex` in any case, or standard base64 with its padding. */
+export type HmacEncoding = 'hex' | 'base64';
+
+/** The options of `hmacSha256`. */
+export interface HmacSha256Options {
+  /** `hex` (default) or `base64`. */
+  encoding?: HmacEncoding;
+  /** A header whose value becomes the label `id`. The signature does not cover it. */
+  idHeader?: string;
+}
+
+/**
+ * An HMAC-SHA256 of the raw body in one header, in hex or in standard base64. It is
+ * `hmacSha256Hex` with a choice of encoding, and it refuses an empty secret, with which anyone can
+ * sign: it throws `webhooks.inbound.secret`. The verifier name is `hmac-sha256-<encoding>`.
+ */
+export function hmacSha256(header: string, secret: string, opts: HmacSha256Options = {}): InboundVerifier {
+  if (secret === '') {
+    throw new LaunchwrightError('webhooks.inbound.secret', `The HMAC secret of the ${header} check is empty. Set the shared secret of the sender.`, {
+      context: { header },
+    });
+  }
+  return bodyHmac(header, secret, opts.encoding ?? 'hex', opts.idHeader);
+}
+
+function bodyHmac(header: string, secret: string, encoding: HmacEncoding, idHeader: string | undefined): InboundVerifier {
   return {
-    name: 'hmac-sha256-hex',
+    name: `hmac-sha256-${encoding}`,
     verify({ body, headers }) {
       const value = headers.get(header);
       if (value === null) return fail('header', `the ${header} header is missing`);
-      const given = value.trim().replace(/^sha256=/i, '').toLowerCase();
-      const expected = hmacHex(secret, body);
+      const signature = value.trim().replace(/^sha256=/i, '');
+      const given = encoding === 'hex' ? signature.toLowerCase() : signature;
+      const expected = encoding === 'hex' ? hmacHex(secret, body) : hmacBase64(secret, body);
       if (!safeEqual(given, expected)) return fail('signature', `the ${header} signature does not match the body`);
-      return { ok: true, id: opts.idHeader ? (headers.get(opts.idHeader) ?? undefined) : undefined, dedupeKey: signatureKey(expected) };
+      return { ok: true, id: idHeader ? (headers.get(idHeader) ?? undefined) : undefined, dedupeKey: signatureKey(expected) };
     },
   };
 }
