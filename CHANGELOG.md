@@ -4,6 +4,15 @@ This file lists the releases of the framework. Each module keeps its own changel
 `modules/<module>/CHANGELOG.md`. The upgrade notes of a release with a breaking change are in
 `docs/upgrading/<version>.md`.
 
+## 0.39.1 (2026-12-20)
+
+### Fixes
+- playground: keep each seeded showcase time inside its own UTC day (c6d4e16)
+
+| Module | Version | Changelog |
+|---|---|---|
+| `qa` | 0.39.1 | [CHANGELOG.md](modules/qa/CHANGELOG.md) |
+
 ## 0.39.0 (2026-12-20)
 
 | Module | Version | Changelog |
