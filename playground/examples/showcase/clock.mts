@@ -32,7 +32,13 @@ export function clockProvider(clock: ShowcaseClock): Provider {
   return provider({ name: 'showcase-clock', requires: [], register: (app) => app.instance(CLOCK, clock) });
 }
 
-/** The time `days` days and `hours` hours before now, on the system clock. */
+/**
+ * The time `days` days and `hours` hours before now, on the system clock. The hours stop at the UTC
+ * midnight of that day, so a seeded row stays in the day that `days` names, and a recorded example
+ * gives the same day buckets at any hour.
+ */
 export function ago(days: number, hours = 0): Date {
-  return new Date(systemClock.now() - days * DAY_MS - hours * 3_600_000);
+  const day = systemClock.now() - days * DAY_MS;
+  if (days < 0 || hours <= 0) return new Date(day - hours * 3_600_000);
+  return new Date(day - Math.min(hours * 3_600_000, day % DAY_MS));
 }
