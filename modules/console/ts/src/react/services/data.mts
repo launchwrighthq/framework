@@ -187,8 +187,11 @@ export function usePoll<T>(load: (signal: AbortSignal) => Promise<T>, intervalMs
 }
 
 export interface WriteOptions<T, A extends unknown[] = unknown[]> {
-  /** The toast after a good write. Default: the `console.write.done` label. False: no toast. */
-  done?: string | false;
+  /**
+   * The toast after a good write. Default: the `console.write.done` label. False: no toast. A
+   * function gets the result and the call arguments, and gives the sentence or false.
+   */
+  done?: string | false | ((result: T, ...args: A) => string | false);
   /** Runs after a good write, for example `poll.refresh`. */
   onDone?: (result: T) => void;
   /** A sentence per refusal code, for example `{ 'rbac.role.exists': 'That slug is taken.' }`. */
@@ -252,7 +255,8 @@ export function useWrite<A extends unknown[], T>(write: (...args: A) => Promise<
         setError(null);
         setFields({});
         const done = latest.current.opts.done;
-        if (done !== false) toasts?.push({ message: done ?? t('console.write.done') });
+        const sentence = typeof done === 'function' ? done(result, ...args) : done;
+        if (sentence !== false) toasts?.push({ message: sentence ?? t('console.write.done') });
         latest.current.opts.onDone?.(result);
         return result;
       } catch (err) {

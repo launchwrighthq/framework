@@ -214,6 +214,10 @@ const publish = useWrite((row: Row) => publishEpisode(row.id), { key: (row) => r
 <Button size="sm" variant="secondary" disabled={publish.isBusy(row.id)} onClick={() => void publish.run(row)}>Publish</Button>
 ```
 
+The `done` option of `useWrite` is the sentence of the toast after a good write, or `false` for
+none. A function gets the result and the call arguments, so the sentence can name the row, such
+as `done: (result, row) => row.title + ' is published.'`.
+
 ### The Page Meta {#the-page-meta}
 
 | Field | Meaning |
@@ -358,6 +362,9 @@ columns={[
   { key: 'publishedAt', label: 'Published', kind: 'date' },
 ]}
 ```
+
+A `date` or `datetime` cell shows the time in the zone of `useTimeZone()`, the zone of the
+browser. A column that sets `cell: { timeZone }` uses that zone instead.
 
 A text, id or link cell stays on one line with an ellipsis. A cut cell shows its full value in a
 tooltip after 500 milliseconds of hover; a cell that fits shows none. `CellLines` draws two lines,
@@ -531,8 +538,9 @@ per range.
 A create flow opens in an overlay and keeps the page in place. `FormDialog` holds a form of up to 4
 fields in a modal dialog. `FormSheet` holds a longer form in a sheet on the right edge. Both take
 `open`, `onClose`, `title`, `description`, `form` (a `useZodForm`), `onSubmit`, `submitLabel` and
-`busy`, and both have a Cancel button. Escape and Cancel close them. The leave guard stays off,
-because the overlay holds the whole form:
+`busy`, and both have a Cancel button. Escape, Cancel, the close button and the scrim close them.
+While the form is dirty, each one asks first (`closeGuard`, default true). The route leave guard
+stays off, because the overlay holds the whole form:
 
 ```tsx
 <FormDialog open={open} onClose={close} title="New episode" form={form} submitLabel="Create" onSubmit={(input) => createEpisode(input)}>

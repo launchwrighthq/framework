@@ -4,10 +4,13 @@ import {
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
+  createContext,
   useCallback,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -15,6 +18,7 @@ import {
 import Info from 'lucide-react/icons/info';
 import X from 'lucide-react/icons/x';
 import { anchorPanel } from '../../services/anchor.mts';
+import { type CloseGuard, type CloseGuards, createCloseGuards } from '../../services/close-guard.mts';
 import { focusInOtherModal, tabbables } from '../../services/focus.mts';
 import { applyKey } from '../../services/machines/machine.mts';
 import { DisclosureMachine, overlayKey, TooltipMachine } from '../../services/machines/overlay.mts';
@@ -68,6 +72,39 @@ function useLayer(open: boolean, onClose: () => void, panel: RefObject<HTMLEleme
   return (event: KeyboardEvent<HTMLElement>): void => applyKey(event, overlayKey(event, dismiss, panel.current, { modal }));
 }
 
+interface OverlayClose {
+  guards: CloseGuards;
+  close: () => void;
+}
+
+const OverlayCloseContext = createContext<OverlayClose | null>(null);
+
+/** The close guards of one overlay, and its close call that runs them before `onClose`. */
+function useGuardedClose(onClose: () => void): OverlayClose {
+  const latest = useRef(onClose);
+  latest.current = onClose;
+  const [guards] = useState(createCloseGuards);
+  const close = useCallback(() => guards.request(() => latest.current()), [guards]);
+  return useMemo(() => ({ guards, close }), [guards, close]);
+}
+
+/**
+ * Asks `guard` before the nearest `Dialog` or `Sheet` closes by Escape, its close button, the
+ * scrim or `useOverlayClose`. Null adds no guard. Outside an overlay it does nothing.
+ */
+export function useCloseGuard(guard: CloseGuard | null | undefined): void {
+  const overlay = useContext(OverlayCloseContext);
+  const latest = useRef(guard);
+  latest.current = guard;
+  const active = guard !== null && guard !== undefined;
+  useEffect(() => (overlay !== null && active ? overlay.guards.add(() => latest.current?.() ?? true) : undefined), [overlay, active]);
+}
+
+/** The close call of the nearest `Dialog` or `Sheet`, which asks its guards first. Undefined outside one. */
+export function useOverlayClose(): (() => void) | undefined {
+  return useContext(OverlayCloseContext)?.close;
+}
+
 export interface DialogProps {
   open: boolean;
   /** Called on Escape and on a click on the backdrop. The parent sets `open` to false. */
@@ -84,17 +121,18 @@ export interface DialogProps {
  * A modal dialog: `role="dialog"`, `aria-modal`, labelled by its title. On open the focus moves to
  * the first focusable element inside, Tab stays inside, Escape closes, and on close the focus goes
  * back to the element that had it before. While open it is in the overlay stack and the page does
- * not scroll.
+ * not scroll. Escape and the scrim ask the close guards of the content first (`useCloseGuard`).
  */
 export function Dialog({ open, onClose, title, description, className, children, role = 'dialog' }: DialogProps): ReactNode {
   const k = useKitClass('dialog');
   const id = useId();
   const panel = useRef<HTMLDivElement>(null);
-  const onKeyDown = useLayer(open, onClose, panel, { modal: true, lock: true, focus: true });
+  const guarded = useGuardedClose(onClose);
+  const onKeyDown = useLayer(open, guarded.close, panel, { modal: true, lock: true, focus: true });
 
   if (!open) return null;
   return (
-    <div className={k('backdrop')} onClick={(event) => event.target === event.currentTarget && onClose()}>
+    <div className={k('backdrop')} onClick={(event) => event.target === event.currentTarget && guarded.close()}>
       <div
         ref={panel}
         role={role}
@@ -113,7 +151,9 @@ export function Dialog({ open, onClose, title, description, className, children,
             {description}
           </p>
         ) : null}
-        <div className={k('body')}>{children}</div>
+        <div className={k('body')}>
+          <OverlayCloseContext.Provider value={guarded}>{children}</OverlayCloseContext.Provider>
+        </div>
       </div>
     </div>
   );
@@ -132,17 +172,18 @@ export interface SheetProps extends DialogProps {
 
 /**
  * A modal panel on one edge of the screen, with a scrim. It has the keyboard rules of `Dialog`,
- * a close button, the overlay stack record and the scroll lock.
+ * a close button, the overlay stack record, the scroll lock and the close guards.
  */
 export function Sheet({ open, onClose, title, description, side, exclusive, closeLabel, className, children }: SheetProps): ReactNode {
   const k = useKitClass('sheet');
   const id = useId();
   const panel = useRef<HTMLDivElement>(null);
-  const onKeyDown = useLayer(open, onClose, panel, { modal: true, lock: true, focus: true, exclusive: exclusive ?? false });
+  const guarded = useGuardedClose(onClose);
+  const onKeyDown = useLayer(open, guarded.close, panel, { modal: true, lock: true, focus: true, exclusive: exclusive ?? false });
 
   if (!open) return null;
   return (
-    <div className={k('backdrop')} onClick={(event) => event.target === event.currentTarget && onClose()}>
+    <div className={k('backdrop')} onClick={(event) => event.target === event.currentTarget && guarded.close()}>
       <div
         ref={panel}
         role="dialog"
@@ -158,7 +199,7 @@ export function Sheet({ open, onClose, title, description, side, exclusive, clos
           <h2 id={`${id}-title`} className={k('title')}>
             {title}
           </h2>
-          <button type="button" className={k('close')} aria-label={closeLabel ?? 'Close'} onClick={onClose}>
+          <button type="button" className={k('close')} aria-label={closeLabel ?? 'Close'} onClick={guarded.close}>
             <X aria-hidden="true" />
           </button>
         </div>
@@ -167,7 +208,9 @@ export function Sheet({ open, onClose, title, description, side, exclusive, clos
             {description}
           </p>
         ) : null}
-        <div className={k('body')}>{children}</div>
+        <div className={k('body')}>
+          <OverlayCloseContext.Provider value={guarded}>{children}</OverlayCloseContext.Provider>
+        </div>
       </div>
     </div>
   );

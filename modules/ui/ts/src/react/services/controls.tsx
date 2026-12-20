@@ -114,9 +114,11 @@ export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
   options: SelectOption[];
   /** A first, disabled option shown while nothing is chosen. */
   placeholder?: string;
+  /** An error message. It sets `aria-invalid` and is announced. */
+  error?: string | undefined;
 }
 
-export function Select({ label, options, placeholder, id, className, ...rest }: SelectProps): ReactNode {
+export function Select({ label, options, placeholder, error, id, className, ...rest }: SelectProps): ReactNode {
   const k = useKitClass('select');
   const auto = useId();
   const fieldId = id ?? auto;
@@ -126,7 +128,7 @@ export function Select({ label, options, placeholder, id, className, ...rest }: 
         {label}
       </label>
       <span className={k('control')}>
-        <select {...rest} id={fieldId} className={k('field')}>
+        <select {...rest} id={fieldId} className={k('field')} aria-invalid={error ? 'true' : undefined} aria-describedby={error ? `${fieldId}-error` : undefined}>
           {placeholder ? (
             <option value="" disabled>
               {placeholder}
@@ -140,6 +142,11 @@ export function Select({ label, options, placeholder, id, className, ...rest }: 
         </select>
         {rest.multiple || rest.size ? null : <ChevronDown className={k('chevron')} aria-hidden="true" />}
       </span>
+      {error ? (
+        <p id={`${fieldId}-error`} className={k('error')} role="alert">
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }

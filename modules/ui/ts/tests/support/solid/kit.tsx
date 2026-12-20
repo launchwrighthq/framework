@@ -52,8 +52,10 @@ import {
   Toggle,
   ToggleGroup,
   Tooltip,
+  useCloseGuard,
+  useOverlayClose,
 } from '../../../src/solid/index.mts';
-import { CASE_DATA, log } from '../cases.mts';
+import { CASE_DATA, closeGuard, log } from '../cases.mts';
 
 function toaster(): JSX.Element {
   const store = createToastStore({ setTimer: () => 0, clearTimer: () => undefined });
@@ -100,6 +102,19 @@ function confirmHarness(phrase?: string): JSX.Element {
   );
 }
 
+function GuardedPart(): JSX.Element {
+  useCloseGuard(() => {
+    log.push('asked');
+    return closeGuard.answer();
+  });
+  const close = useOverlayClose();
+  return (
+    <button id="cancel" onClick={() => close?.()}>
+      Cancel
+    </button>
+  );
+}
+
 export const cases: Record<string, () => JSX.Element> = {
   button: () => (
     <Button variant="danger" size="sm" loading>
@@ -109,6 +124,7 @@ export const cases: Record<string, () => JSX.Element> = {
   buttonIcon: () => <Button icon={<Plus aria-hidden="true" />}>New item</Button>,
   input: () => <Input id="email" type="email" label="Email" hint="We never share it" error="Required" />,
   select: () => <Select id="plan" label="Plan" placeholder="Pick one" options={CASE_DATA.plans} />,
+  selectError: () => <Select id="plan" label="Plan" options={CASE_DATA.plans} error="Choose a plan" />,
   checkbox: () => <Checkbox label="Accept" checked />,
   toggle: () => <Toggle label="Wi-Fi" defaultChecked />,
   dialog: () => (
@@ -196,6 +212,26 @@ export const cases: Record<string, () => JSX.Element> = {
         <Sheet open={other()} exclusive title="Other" onClose={() => setOther(false)}>
           <button>Other body</button>
         </Sheet>
+      </div>
+    );
+  },
+  guardHarness: () => {
+    const [sheet, setSheet] = createSignal(false);
+    const [dialog, setDialog] = createSignal(false);
+    return (
+      <div>
+        <button id="open-sheet" onClick={() => setSheet(true)}>
+          Sheet
+        </button>
+        <button id="open-dialog" onClick={() => setDialog(true)}>
+          Dialog
+        </button>
+        <Sheet open={sheet()} title="Draft" onClose={() => setSheet(false)}>
+          <GuardedPart />
+        </Sheet>
+        <Dialog open={dialog()} title="Rename" onClose={() => setDialog(false)}>
+          <GuardedPart />
+        </Dialog>
       </div>
     );
   },

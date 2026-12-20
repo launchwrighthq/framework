@@ -47,6 +47,21 @@ import { Select } from '@launchwrighthq/ui/react';
 <Select label="Plan" placeholder="Choose a plan" />
 ```
 
+### Error
+
+<KitExample kit="react" story="select" preset="error" layout="fill" />
+
+```tsx
+import { Select } from '@launchwrighthq/ui/react';
+
+<Select
+  label="Plan"
+  options={[{"value":"free","label":"Free"},{"value":"pro","label":"Pro"},{"value":"team","label":"Team"},{"value":"enterprise","label":"Enterprise","disabled":true}]}
+  placeholder="Choose a plan"
+  error="Choose a plan."
+ />
+```
+
 ### Disabled
 
 <KitExample kit="react" story="select" preset="disabled" layout="fill" />
@@ -71,6 +86,7 @@ import { Select } from '@launchwrighthq/ui/react';
 | `options` | `SelectOption[]` | `[{"value":"free","label":"Free"},{"value":"pro","label":"Pro"},{"value":"team","label":"Team"},{"value":"enterprise","label":"Enterprise","disabled":true}]` | The options: value, label and disabled. |
 | `value` | `string` | `""` | The chosen value. An empty value shows the placeholder. |
 | `placeholder` | `string` | `"Choose a plan"` | A first, disabled option shown while nothing is chosen. |
+| `error` | `string` | `""` | An error message. It sets aria-invalid and is announced. |
 | `disabled` | `boolean` | `false` | Turns the select off. |
 | `onChange` | `function` |  | Called with the chosen value. |
 

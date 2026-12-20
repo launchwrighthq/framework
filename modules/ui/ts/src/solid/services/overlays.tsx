@@ -1,8 +1,9 @@
 /** @jsxImportSource solid-js */
 import Info from 'lucide-solid/icons/info';
 import X from 'lucide-solid/icons/x';
-import { createEffect, createSignal, createUniqueId, For, on, onCleanup, onMount, Show, type Accessor, type JSX } from 'solid-js';
+import { createContext, createEffect, createSignal, createUniqueId, For, on, onCleanup, onMount, Show, useContext, type Accessor, type JSX } from 'solid-js';
 import { anchorPanel } from '../../services/anchor.mts';
+import { type CloseGuard, type CloseGuards, createCloseGuards } from '../../services/close-guard.mts';
 import { focusInOtherModal, tabbables } from '../../services/focus.mts';
 import { applyKey } from '../../services/machines/machine.mts';
 import { DisclosureMachine, overlayKey, TooltipMachine } from '../../services/machines/overlay.mts';
@@ -73,6 +74,33 @@ function createLayer(open: Accessor<boolean>, onClose: () => void, panel: () => 
   return (event: KeyboardEvent): void => applyKey(event, overlayKey(event, dismiss, panel(), { modal: opts.modal }));
 }
 
+interface OverlayClose {
+  guards: CloseGuards;
+  close: () => void;
+}
+
+const OverlayCloseContext = createContext<OverlayClose | null>(null);
+
+/** The close guards of one overlay, and its close call that runs them before `onClose`. */
+function createGuardedClose(onClose: () => void): OverlayClose {
+  const guards = createCloseGuards();
+  return { guards, close: () => guards.request(onClose) };
+}
+
+/**
+ * Asks `guard` before the nearest `Dialog` or `Sheet` closes by Escape, its close button, the
+ * scrim or `useOverlayClose`, for the life of the owner. Outside an overlay it does nothing.
+ */
+export function useCloseGuard(guard: CloseGuard): void {
+  const overlay = useContext(OverlayCloseContext);
+  if (overlay !== null) onCleanup(overlay.guards.add(guard));
+}
+
+/** The close call of the nearest `Dialog` or `Sheet`, which asks its guards first. Undefined outside one. */
+export function useOverlayClose(): (() => void) | undefined {
+  return useContext(OverlayCloseContext)?.close;
+}
+
 export interface DialogProps {
   open: boolean;
   /** Called on Escape and on a click on the backdrop. The parent sets `open` to false. */
@@ -89,17 +117,18 @@ export interface DialogProps {
  * A modal dialog: `role="dialog"`, `aria-modal`, labelled by its title. On open the focus moves to
  * the first focusable element inside, Tab stays inside, Escape closes, and on close the focus goes
  * back to the element that had it before. While open it is in the overlay stack and the page does
- * not scroll.
+ * not scroll. Escape and the scrim ask the close guards of the content first (`useCloseGuard`).
  */
 export function Dialog(props: DialogProps): JSX.Element {
   const k = useKitClass('dialog');
   const id = createUniqueId();
   let panel: HTMLDivElement | undefined;
-  const onKeyDown = createLayer(() => props.open, () => props.onClose(), () => panel, { modal: true, lock: true, focus: true });
+  const guarded = createGuardedClose(() => props.onClose());
+  const onKeyDown = createLayer(() => props.open, guarded.close, () => panel, { modal: true, lock: true, focus: true });
 
   return (
     <Show when={props.open}>
-      <div class={k('backdrop')} onClick={(event) => event.target === event.currentTarget && props.onClose()}>
+      <div class={k('backdrop')} onClick={(event) => event.target === event.currentTarget && guarded.close()}>
         <div
           ref={panel}
           role={props.role ?? 'dialog'}
@@ -118,7 +147,9 @@ export function Dialog(props: DialogProps): JSX.Element {
               {props.description}
             </p>
           </Show>
-          <div class={k('body')}>{props.children}</div>
+          <div class={k('body')}>
+            <OverlayCloseContext.Provider value={guarded}>{props.children}</OverlayCloseContext.Provider>
+          </div>
         </div>
       </div>
     </Show>
@@ -138,13 +169,14 @@ export interface SheetProps extends DialogProps {
 
 /**
  * A modal panel on one edge of the screen, with a scrim. It has the keyboard rules of `Dialog`,
- * a close button, the overlay stack record and the scroll lock.
+ * a close button, the overlay stack record, the scroll lock and the close guards.
  */
 export function Sheet(props: SheetProps): JSX.Element {
   const k = useKitClass('sheet');
   const id = createUniqueId();
   let panel: HTMLDivElement | undefined;
-  const onKeyDown = createLayer(() => props.open, () => props.onClose(), () => panel, {
+  const guarded = createGuardedClose(() => props.onClose());
+  const onKeyDown = createLayer(() => props.open, guarded.close, () => panel, {
     modal: true,
     lock: true,
     focus: true,
@@ -154,7 +186,7 @@ export function Sheet(props: SheetProps): JSX.Element {
 
   return (
     <Show when={props.open}>
-      <div class={k('backdrop')} onClick={(event) => event.target === event.currentTarget && props.onClose()}>
+      <div class={k('backdrop')} onClick={(event) => event.target === event.currentTarget && guarded.close()}>
         <div
           ref={panel}
           role="dialog"
@@ -170,7 +202,7 @@ export function Sheet(props: SheetProps): JSX.Element {
             <h2 id={`${id}-title`} class={k('title')}>
               {props.title}
             </h2>
-            <button type="button" class={k('close')} aria-label={props.closeLabel ?? 'Close'} onClick={() => props.onClose()}>
+            <button type="button" class={k('close')} aria-label={props.closeLabel ?? 'Close'} onClick={() => guarded.close()}>
               <X aria-hidden="true" />
             </button>
           </div>
@@ -179,7 +211,9 @@ export function Sheet(props: SheetProps): JSX.Element {
               {props.description}
             </p>
           </Show>
-          <div class={k('body')}>{props.children}</div>
+          <div class={k('body')}>
+            <OverlayCloseContext.Provider value={guarded}>{props.children}</OverlayCloseContext.Provider>
+          </div>
         </div>
       </div>
     </Show>

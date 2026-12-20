@@ -196,6 +196,34 @@ describe('data hooks', () => {
     fireEvent.click(screen.getByRole('button', { name: 'write' }));
     expect((await screen.findByRole('alert')).textContent).toContain('That slug is taken.');
   });
+
+  it('useWrite toasts the sentence that done gives from the result and the call arguments', async () => {
+    const asked: unknown[][] = [];
+    function Writer(): ReactNode {
+      const write = useWrite(async (host: string, on: boolean) => (on ? 2 : 0), {
+        done: (ended, host, on) => {
+          asked.push([ended, host, on]);
+          return on ? `${host} is on, ${ended} sessions ended.` : false;
+        },
+      });
+      return (
+        <>
+          <button type="button" onClick={() => void write.run('shop.example.com', true)}>
+            on
+          </button>
+          <button type="button" onClick={() => void write.run('shop.example.com', false)}>
+            off
+          </button>
+        </>
+      );
+    }
+    wrap(<Writer />);
+    fireEvent.click(screen.getByRole('button', { name: 'off' }));
+    await waitFor(() => expect(asked).toEqual([[0, 'shop.example.com', false]]));
+    fireEvent.click(screen.getByRole('button', { name: 'on' }));
+    expect(await screen.findByText('shop.example.com is on, 2 sessions ended.')).toBeTruthy();
+    expect(screen.queryByText('Saved.')).toBeNull();
+  });
 });
 
 describe('useWrite with a key', () => {
