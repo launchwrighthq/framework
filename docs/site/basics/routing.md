@@ -129,6 +129,7 @@ r.group({ name: 'account', locales: 'none', auth: 'session' }, (g) => {
 | `rateLimit` | A rate such as `60/min`, or the name of a `ratelimit` policy. See [Rate Limiting](rate-limiting.md). |
 | `cache` | A `Cache-Control` value for GET and HEAD answers that have none. |
 | `csrf` | `true`, `'origin'` or `false`. The default comes from config `http.csrf`. |
+| `csrfOrigin` | The `origins`, `sameHost` and `httpsHosts` of the `'origin'` check. Each key replaces the key of config `http.csrfOrigin`. |
 | `cors` | The CORS rules of the group, or `false` for none. They replace config `http.cors`. |
 | `bodyLimit`, `timeout` | The largest request body and the longest time for an answer, in milliseconds. |
 | `bodyLimitAfterMiddleware` | `true` runs `bodyLimit` after the route middleware, so a middleware of the group can answer an oversized request first. Default `false`. |

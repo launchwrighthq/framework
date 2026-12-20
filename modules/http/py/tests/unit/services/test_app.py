@@ -116,6 +116,21 @@ async def test_trusts_the_cloudflare_ranges_through_the_preset() -> None:
     assert res.json()["ip"] == "198.51.100.7"
 
 
+async def test_reads_the_client_address_header_from_its_peers_only() -> None:
+    header = {"name": "cf-connecting-ip", "peers": ["cloudflare", "10.0.0.0/8"]}
+    app, _ = build({"http": {"trustedProxies": ["10.0.0.0/8"], "clientIpHeader": header}})
+    sent = {"cf-connecting-ip": "198.51.100.23", "x-forwarded-for": "1.2.3.4"}
+    async with client(app, peer="10.0.0.5") as c:
+        res = await c.get("/visit/x", headers=sent)
+    assert res.json()["ip"] == "198.51.100.23"
+    async with client(app, peer="203.0.113.1") as c:
+        res = await c.get("/visit/x", headers=sent)
+    assert res.json()["ip"] == "203.0.113.1"
+    async with client(app, peer="10.0.0.5") as c:
+        res = await c.get("/visit/x", headers={**sent, "cf-connecting-ip": "unknown"})
+    assert res.json()["ip"] == "1.2.3.4"
+
+
 def test_a_bad_proxy_range_fails_boot_with_the_key() -> None:
     with pytest.raises(BootError) as e:
         make_container([HttpProvider()], {"http": {"trustedProxies": ["proxy.internal"]}})

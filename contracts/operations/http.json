@@ -58,6 +58,10 @@
       "ts": "clientIp",
       "py": "client_ip"
     },
+    "ClientIpHeaderSettings": {
+      "py": "ClientIpHeaderSettings",
+      "reason": "py-settings"
+    },
     "cors": {
       "ts": "cors",
       "reason": "ts-helper"

@@ -22,6 +22,24 @@ function valid(check: (v: never) => unknown): (v: unknown) => boolean {
 
 const size = z.union([z.number().int().positive(), z.string()]).refine(valid(parseSize), { message: 'must be a byte count or a size such as 1mb' });
 
+const proxyEntry = z.string().refine((v) => Object.hasOwn(TRUSTED_PROXY_PRESETS, v) || valid(parseCidr)(v), { message: 'must be an IP address, a CIDR range or a preset such as cloudflare' });
+
+const corsRule = {
+  origins: z.union([z.literal('*'), z.array(z.string().min(1))]),
+  methods: z.array(z.string()).optional(),
+  headers: z.array(z.string()).optional(),
+  /** Response headers that the browser may read. The default lists `x-lw-release`, which the client release watch reads. */
+  exposeHeaders: z.array(z.string()).default(['x-lw-release']),
+  credentials: z.boolean().default(false),
+  maxAge: z.number().int().nonnegative().default(600),
+  /** The status of a granted preflight. */
+  preflightStatus: z.number().int().min(200).max(299).default(204),
+  /** `empty` answers an OPTIONS request with no grant with `preflightStatus` and no CORS headers. */
+  ungranted: z.enum(['refuse', 'empty']).default('refuse'),
+  /** Also send the grant headers on the error answer of a step that throws after the CORS step. */
+  grantErrors: z.boolean().default(false),
+};
+
 /**
  * Config section `http`. `cors` turns CORS on for every request. The keys `storage` and `routes`
  * moved to `storage.http`, and a value there fails at boot with the new key.
@@ -31,9 +49,17 @@ export const httpConfig = z.strictObject({
    * Addresses, CIDR ranges or preset names of trusted proxies. `clientIp` reads `X-Forwarded-For`
    * only through them. The preset `cloudflare` gives the published Cloudflare ranges.
    */
-  trustedProxies: z
-    .array(z.string().refine((v) => Object.hasOwn(TRUSTED_PROXY_PRESETS, v) || valid(parseCidr)(v), { message: 'must be an IP address, a CIDR range or a preset such as cloudflare' }))
-    .default([]),
+  trustedProxies: z.array(proxyEntry).default([]),
+  /**
+   * A header that holds the client address, such as `cf-connecting-ip`. `clientIp` reads it only
+   * from a direct peer in `peers`, else it walks `X-Forwarded-For`.
+   */
+  clientIpHeader: z
+    .strictObject({
+      name: z.string().regex(/^[a-z0-9-]+$/, 'must be a lower case header name'),
+      peers: z.array(proxyEntry).min(1),
+    })
+    .optional(),
   /**
    * Origin auth from the edge: a request to a guarded path must carry `header` with one of
    * `secrets`. The health route is always exempt. Without `origin`, no request is checked.
@@ -52,21 +78,36 @@ export const httpConfig = z.strictObject({
   strictPath: z.boolean().default(false),
   /** The largest request body of a route without its own `bodyLimit`. */
   bodyLimit: size.default('1mb'),
+  /** The answer of the body limit to a body that is too large. */
+  bodyLimitRefusal: z
+    .strictObject({
+      status: z.number().int().min(400).max(499).default(413),
+      code: z.string().min(1).default('http.body.too_large'),
+      message: z.string().min(1).optional(),
+    })
+    .prefault({}),
   /** The longest time for a response of a route without its own `timeout`, in milliseconds. */
   timeoutMs: z.number().int().positive().default(30_000),
   /** The CSRF check of a route without its own `csrf` option: `true` (double submit), `'origin'` or `false`. */
   csrf: z.union([z.boolean(), z.literal('origin')]).default(true),
-  cors: z
+  /**
+   * The origin check of `csrf: 'origin'`. Without `origins`, the origins of the CORS rules of the
+   * route may write. `sameHost: false` refuses the request host, and `httpsHosts` takes only an
+   * `https` origin of those hosts.
+   */
+  csrfOrigin: z
     .strictObject({
-      origins: z.union([z.literal('*'), z.array(z.string().min(1))]),
-      methods: z.array(z.string()).optional(),
-      headers: z.array(z.string()).optional(),
-      /** Response headers that the browser may read. The default lists `x-lw-release`, which the client release watch reads. */
-      exposeHeaders: z.array(z.string()).default(['x-lw-release']),
-      credentials: z.boolean().default(false),
-      maxAge: z.number().int().nonnegative().default(600),
+      origins: z.array(z.string().min(1)).optional(),
+      sameHost: z.boolean().default(true),
+      httpsHosts: z.array(z.string().min(1)).default([]),
     })
-    .optional(),
+    .prefault({}),
+  cors: z.strictObject(corsRule).optional(),
+  /**
+   * CORS rules by path prefix, such as `/v1/`. The first rule with a prefix of the request path
+   * applies. A path that no rule matches gets `cors`.
+   */
+  corsRules: z.array(z.strictObject({ paths: z.array(z.string().regex(/^\//, 'must start with /')).min(1), ...corsRule })).default([]),
   storage: z.undefined({ message: 'moved to storage.http' }).optional(),
   /**
    * Admission classes. `classes.<name>.maxInFlight` caps the requests in flight per

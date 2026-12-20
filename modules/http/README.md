@@ -69,14 +69,14 @@ gives text. Any other value gives JSON. A thrown `HttpError` gives its status. A
 ### Group options
 
 `name`, `prefix`, `locales`, `auth`, `permission`, `middleware`, `ssr`, `app`, `rateLimit`, `cache`,
-`csrf`, `cors`, `bodyLimit`, `bodyLimitAfterMiddleware`, `timeout`, `admission` and `og`. A route can override `auth`, `permission`,
+`csrf`, `csrfOrigin`, `cors`, `bodyLimit`, `bodyLimitAfterMiddleware`, `timeout`, `admission` and `og`. A route can override `auth`, `permission`,
 `rateLimit`, `cache`, `csrf`, `bodyLimit`, `bodyLimitAfterMiddleware`, `timeout` and `admission`, and can add middleware. `r.api({ version: 'v1' })` puts its routes
 under `/v1` and gives each route `version`. The `api` module adds the 410, `Deprecation` and `Sunset`
 rules of spec 2.15.
 
 `cors` on a group sets the CORS rules of its routes (`CorsOptions`, or `false` for none). They
 replace config `http.cors` for these routes, also for the preflight: `buildHonoApp` mounts an
-`OPTIONS` route for each path of such a group. An inner group replaces the rules.
+`OPTIONS` route for each path of such a group. An inner group replaces the rules. See "CORS".
 
 `og` is the og:image option of spec 2.32: `{ template, props(data) }` and any other keys, typed
 `GroupOg`. Each route of the group carries it as `og`, and an inner group replaces it. `http` does
@@ -86,9 +86,12 @@ The middleware of a route runs in this order: `admission`, `timeout`, `rateLimit
 guards, the group middleware (outer group first), the route middleware, then the `cache` header.
 `bodyLimitAfterMiddleware: true` on a group or a route moves `bodyLimit` behind the route middleware.
 A middleware of the group can then answer an oversized request (for example 404 or 451) before the
-limit answers 413 `http.body.too_large`. The default is false.
+limit answers 413 `http.body.too_large`. The default is false. Config `http.bodyLimitRefusal`
+sets the answer of the limit, for example `{ status: 400, code: 'bad_request' }`. The option of
+`bodyLimit(size, refuse)` is `BodyLimitRefusal`.
 
-Before them, every request runs `clientIp`, `cors` (when configured) and `HTTP_MIDDLEWARE`.
+Before them, every request runs `clientIp`, the CORS rules of config (when configured) and
+`HTTP_MIDDLEWARE`.
 
 `auth` and `permission` each need a guard. A guard returns `{ middleware, enforces }`, where
 `enforces` lists `auth`, `permission` or both. A route that sets `auth` needs a guard that enforces
@@ -210,6 +213,13 @@ the edge. Paths under `origin.exempt` (a provider webhook, an admin caller) and 
 pass without it. Two secrets let a rotation run without a gap. Each value is compared with
 `safeEqual`.
 
+`http.clientIpHeader: { name, peers }` takes the client address from a header that the edge
+writes, such as `cf-connecting-ip`. `clientIp` reads it only when the direct peer is in `peers`
+(addresses, CIDR ranges or presets such as `cloudflare`) and the value is an IP address. Put the
+proxy that sits between the edge and the app in `peers` too. Any other request takes the
+`X-Forwarded-For` walk through `trustedProxies`. The option of `clientIp` is
+`header: ClientIpHeader`. `trustedProxies` alone decides the trace rules.
+
 `http.forwardedHost: true` sets `ctx.host` from `X-Forwarded-Host` when the peer is a trusted proxy
 or the request carries a valid origin secret. The last value of the header counts, because the
 nearest proxy wrote it. Without it, `ctx.host` is the host of the request URL. The `tenancy`
@@ -219,13 +229,39 @@ resolvers read `ctx.host`.
 backslash, `%2f`, `%5c`, `//`, or a `.` or `..` segment, raw or encoded. It reads the raw target on
 Node (`ctx.target`). The answer is 400 `http.path.ambiguous`.
 
+## CORS
+
+Config `http.cors` is one rule for every path. Config `http.corsRules` holds rules by path prefix
+(`CorsPathRule`: `paths` and the keys of `CorsOptions`). The first rule with a prefix of the
+request path applies, and a path that no rule matches gets `http.cors`. A prefix is plain text, so
+`/mcp` also matches `/mcpx`. A rule with `origins: []` grants no origin. A route group with `cors`
+skips both. Three keys of a rule change its answers:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `preflightStatus` | `204` | The status of a granted preflight, 200 to 299. Another value throws `http.cors.invalid`. |
+| `ungranted` | `'refuse'` | The answer to an `OPTIONS` with no grant: no `Origin`, another origin, or no `Access-Control-Request-Method`. `'refuse'` answers a preflight from another origin with 403 `http.cors.origin`, and the route answers the rest. `'empty'` answers `preflightStatus` with no CORS headers. |
+| `grantErrors` | `false` | `true` sends the grant headers on the error answer of a step that throws after the CORS step: a guard, a rate limit, the body limit, the CSRF check, a middleware or the handler. Without it, a group rule grants only an answer that a step returns, and a config rule also grants an error of the route chain, but not an error of `HTTP_MIDDLEWARE`. |
+
 ## CSRF modes
 
 | Mode | Check |
 |---|---|
 | `true` | The double-submit cookie: an unsafe request with cookies sends `x-csrf-token` equal to the `__Host-lw_csrf` cookie, else 403 `http.csrf.invalid`. |
-| `'origin'` | For clients that send no CSRF header. A write gets 403 `http.csrf.origin` when its `Origin` is not the request host (`ctx.host`) or an origin of the CORS list of the route, or when `Sec-Fetch-Site` is `cross-site`. A write with a body that is not JSON gets 415 `http.csrf.media_type`. |
+| `'origin'` | For clients that send no CSRF header. A write gets 403 `http.csrf.origin` when its `Origin` is not the request host (`ctx.host`) or an allowed origin, or when `Sec-Fetch-Site` is `cross-site`. A write with a body that is not JSON gets 415 `http.csrf.media_type`. |
 | `false` | No check. |
+
+Config `http.csrfOrigin` and the group option `csrfOrigin` (`CsrfOriginOptions`) set the origin
+check. A key of the group replaces the same key of config, and an inner group replaces the group.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `origins` | the origins of the CORS rule of the route | The origins that may write. When it is set, the CORS rules give no origin. |
+| `sameHost` | `true` | An origin of the request host may write, with any scheme. `false` admits only `origins`. |
+| `httpsHosts` | `[]` | Hosts, such as `admin.example.com`, whose origin may write only with the `https` scheme. |
+
+For example, `csrfOrigin: { sameHost: false, origins: ['https://admin.example.com'] }` on a
+console group admits that one origin, and refuses `http://admin.example.com` and another port.
 
 ## safeFetch
 
@@ -513,14 +549,19 @@ Config section `http`.
 | Key | Default | Meaning |
 |---|---|---|
 | `trustedProxies` | `[]` | Addresses, CIDR ranges or presets of trusted proxies. `clientIp` reads `X-Forwarded-For` from the right through them only. The preset `cloudflare` gives the published Cloudflare ranges (`TRUSTED_PROXY_PRESETS`). |
+| `clientIpHeader.name`, `clientIpHeader.peers` | none (off) | A header that holds the client address, such as `cf-connecting-ip`, and the direct peers whose header counts. See "Behind an edge". |
 | `origin.header`, `origin.secrets`, `origin.paths`, `origin.exempt` | none (off); `x-origin-auth`, required, `['/']`, `[]` | Origin auth from the edge. See "Behind an edge". |
 | `forwardedHost` | `false` | `ctx.host` from `X-Forwarded-Host` of a trusted proxy or of a request with a valid origin secret. |
 | `strictPath` | `false` | Refuses an ambiguous request path with 400 `http.path.ambiguous`. |
 | `bodyLimit` | `1mb` | The largest request body of a route without its own `bodyLimit`. |
+| `bodyLimitRefusal.status`, `bodyLimitRefusal.code`, `bodyLimitRefusal.message` | `413`, `http.body.too_large`, a message with the limit in bytes | The answer to a body over the limit. The status is 400 to 499. |
 | `timeoutMs` | `30000` | The longest time for a response of a route without its own `timeout`. |
 | `csrf` | `true` | The double-submit check (`__Host-lw_csrf` cookie, `x-csrf-token` header) for unsafe methods of requests with cookies. `'origin'` picks the origin check. See "CSRF modes". |
-| `cors.origins` | none | `*` or a list of origins. Without `cors`, no CORS headers are sent. |
+| `csrfOrigin.origins`, `csrfOrigin.sameHost`, `csrfOrigin.httpsHosts` | the CORS origins of the route, `true`, `[]` | The origin check of `csrf: 'origin'`. See "CSRF modes". |
+| `cors.origins` | none | `*` or a list of origins. Without `cors` and `corsRules`, no CORS headers are sent. |
 | `cors.credentials`, `cors.methods`, `cors.headers`, `cors.exposeHeaders`, `cors.maxAge` | `false`, all methods, the requested headers, `['x-lw-release']`, `600` | The other CORS answers. |
+| `cors.preflightStatus`, `cors.ungranted`, `cors.grantErrors` | `204`, `refuse`, `false` | The preflight status, the answer to an `OPTIONS` with no grant, and the grant on a thrown error. See "CORS". |
+| `corsRules` | `[]` | CORS rules by path prefix: `paths` and the keys of `cors`. The first match applies, and another path gets `cors`. See "CORS". |
 | `storage`, `routes` | none | Moved to `storage.http`. A value fails at boot. |
 | `admission.classes.<name>` | none | One admission class by name. Its key is `maxInFlight`. |
 | `admission.classes.<name>.maxInFlight` | `health` and `critical` 0, `default` and `bulk` from `HTTP_SIZING` | The cap of each admission class per process. 0 is no cap. |
@@ -571,12 +612,15 @@ The Python side is FastAPI glue with the same rules:
 - `create_app(container)` opens a dishka REQUEST scope per request, with the `Request` in its
   context. The scope sits in `request.state.dishka_container`, so dishka's FastAPI `inject` works.
   The container must hold `HttpProvider`. `HttpError` answers with the same JSON body as TS.
-  `trustedProxies` takes the same presets (`cloudflare`). Each answer gets `x-lw-release`
+  `trustedProxies` takes the same presets (`cloudflare`). `clientIpHeader` has the same rules
+  (`ClientIpHeaderSettings`), and `client_ip(peer, forwarded_for, trusted, header, header_peers)`
+  takes the header value and its peers. Each answer gets `x-lw-release`
   (`RELEASE_HEADER`) with the release id of the container `Stamp`. A 500 of an unhandled
   exception comes from Starlette outside the middleware and has no header.
   `create_app(container, version=True)` adds `GET /version`, which answers the stamp with
   `cache-control: no-store`. Without the option, the app serves no such route. The origin check, the
-  forwarded host, `strictPath`, the CSRF modes and `HTTP_ERROR_BODY` are TS only.
+  forwarded host, `strictPath`, the CSRF modes, CORS, the body limit and `HTTP_ERROR_BODY` are TS
+  only.
 - `safe_fetch(url, ...)` has the same address rules, the same pinned connection (an httpcore
   network backend) and the same redirect rules. It reads the body before it returns.
 - `rate_limit('60/min')` is a FastAPI dependency with the same parser, window, headers and 429 body.

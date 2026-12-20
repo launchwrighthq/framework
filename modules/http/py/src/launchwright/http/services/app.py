@@ -15,7 +15,7 @@ from launchwright.http.services.health import HealthMiddleware
 from launchwright.http.services.metrics import CounterSink, RequestMetricsMiddleware
 from launchwright.http.services.rate_register import check_rate_register
 from launchwright.http.services.trace import TraceMiddleware, trusted_networks
-from launchwright.http.settings import HttpSettings
+from launchwright.http.settings import HttpSettings, expand_trusted_proxies
 from launchwright.kernel import BootContext, Stamp, optional_import
 from starlette.types import ASGIApp, Message, Receive, Send
 from starlette.types import Scope as AsgiScope
@@ -29,16 +29,29 @@ def _unmap(ip: IpAddress) -> IpAddress:
     return ip
 
 
+def _within(ip: IpAddress, networks: Sequence[Network]) -> bool:
+    return any(ip.version == n.version and ip in n for n in networks)
+
+
 def client_ip(
-    peer: str | None, forwarded_for: str | None, trusted: Sequence[Network]
+    peer: str | None,
+    forwarded_for: str | None,
+    trusted: Sequence[Network],
+    header: str | None = None,
+    header_peers: Sequence[Network] = (),
 ) -> str | None:
-    """The client address: walk ``X-Forwarded-For`` from the right through trusted proxies."""
+    """The client address. ``header`` is the value of the client address header: it counts when
+    the peer is in ``header_peers`` and it holds an address. Else walk ``X-Forwarded-For`` from
+    the right through trusted proxies."""
     parsed = parse_ip(peer) if peer else None
     if parsed is None:
         return None
     current = _unmap(parsed)
+    sent = parse_ip(header.strip()) if header and _within(current, header_peers) else None
+    if sent is not None:
+        return str(_unmap(sent))
     chain = [s.strip() for s in (forwarded_for or "").split(",") if s.strip()]
-    while trusted and chain and any(current.version == n.version and current in n for n in trusted):
+    while trusted and chain and _within(current, trusted):
         hop = parse_ip(chain.pop())
         if hop is None:
             break
@@ -66,6 +79,7 @@ class RequestScopeMiddleware:
         self.container = container
         self.settings = settings
         self.trusted: list[Network] | None = None
+        self.header: tuple[str, list[Network]] | None = None
         self.release: bytes | None = None
 
     async def _release(self) -> bytes:
@@ -79,6 +93,10 @@ class RequestScopeMiddleware:
             if settings is None:
                 settings = await self.container.get(HttpSettings)
             self.trusted = trusted_networks(settings)
+            named = settings.client_ip_header
+            if named is not None:
+                ranges = expand_trusted_proxies(named.peers)
+                self.header = (named.name, [ipaddress.ip_network(r, strict=False) for r in ranges])
         return self.trusted
 
     async def __call__(self, scope: AsgiScope, receive: Receive, send: Send) -> None:
@@ -89,7 +107,14 @@ class RequestScopeMiddleware:
         state = scope.setdefault("state", {})
         peer = scope["client"][0] if scope.get("client") else None
         trusted = await self._trusted()
-        state["client_ip"] = client_ip(peer, request.headers.get("x-forwarded-for"), trusted)
+        name, header_peers = self.header if self.header is not None else ("", [])
+        state["client_ip"] = client_ip(
+            peer,
+            request.headers.get("x-forwarded-for"),
+            trusted,
+            request.headers.get(name) if name else None,
+            header_peers,
+        )
         release = await self._release()
 
         async def send_with_release(message: Message) -> None:
