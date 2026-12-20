@@ -96,7 +96,9 @@ The kit CSS colours each status tone with its status roles (see Tokens): `error`
 Both kits draw their glyphs with lucide (`lucide-react`, `lucide-solid`), one import per icon, so
 a bundle holds only the icons it uses. `Button` takes `icon`, a leading icon such as `<Plus />` of
 lucide on a create action. A single `Select` hides the arrow of the browser and draws a lucide chevron
-(part `chevron`) in its part `control`. `Alert` draws the icon of its tone (part `icon`). `Breadcrumb` puts a chevron
+(part `chevron`) in its part `control`. `Select` takes `error` as `Input` does: the message shows
+under the select (part `error`, `role="alert"`), and the select gets `aria-invalid` and
+`aria-describedby`. `Alert` draws the icon of its tone (part `icon`). `Breadcrumb` puts a chevron
 (part `separator`) between two items, `Pager` puts chevrons on Previous and Next, a done step of
 `Stepper` shows a check, `CopyButton` shows a copy icon and then a check, and the close buttons
 of `Sheet` and `Toaster` and the `InfoTooltip` button draw lucide icons.
@@ -123,6 +125,16 @@ for its gate. The root export `@launchwrighthq/ui` has the stack too, with no DO
 
 `Sheet` takes `side` (`right` by default, `left` or `bottom`) and `closeLabel`. `Popover` is not
 modal: a pointer press outside or Escape closes it, and Escape gives the focus back to the trigger.
+
+A part inside a `Dialog` or a `Sheet` can ask before the overlay closes, such as a form with
+unsaved changes. `useCloseGuard(guard)` adds a `CloseGuard`, `() => boolean | Promise<boolean>`,
+to the nearest `Dialog` or `Sheet`. Escape, the close button, the scrim, `exclusive` and the call of
+`useOverlayClose()` run the guards in order, and call `onClose` only when each one answers true. A
+promise holds the close until it settles, and a second close request while a guard waits does
+nothing. Without a guard the close is at once, as before. In React, `useCloseGuard(null)` adds no
+guard. In Solid, the guard stays for the life of its owner. `useOverlayClose()` gives the guarded
+close call of the nearest `Dialog` or `Sheet`, such as for a Cancel button, and `undefined` outside
+one. A parent that sets `open` to false itself, such as after a save, runs no guard.
 
 ### Toasts
 

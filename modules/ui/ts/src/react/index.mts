@@ -41,7 +41,7 @@ export type {
   TimelineEvent,
   TimelineProps,
 } from './services/content.tsx';
-export { Dialog, InfoTooltip, OverflowText, Popover, ReasonDialog, Sheet, Toaster, Tooltip, useHasOpenOverlay } from './services/overlays.tsx';
+export { Dialog, InfoTooltip, OverflowText, Popover, ReasonDialog, Sheet, Toaster, Tooltip, useCloseGuard, useHasOpenOverlay, useOverlayClose } from './services/overlays.tsx';
 export type {
   DialogProps,
   InfoTooltipProps,
@@ -61,6 +61,7 @@ export type { Toast, ToastableError, ToastInput, ToastPresets, ToastStore, Toast
 /** The overlay stack that both kits write and other code reads. */
 export { dismissOtherOverlays, hasOpenOverlay, isTopOverlay, openOverlayCount, subscribeOverlays, trackOverlay } from '../services/overlay-stack.mts';
 export type { TrackOverlayOptions } from '../services/overlay-stack.mts';
+export type { CloseGuard } from '../services/close-guard.mts';
 export { isScrollLocked, lockScroll, SCROLL_ROOT_ATTRIBUTE } from '../services/scroll-lock.mts';
 export { filterOptions, pageWindow, relativeTime } from '../services/kit-rules.mts';
 export type { PageWindowEntry, StatusTone } from '../services/kit-rules.mts';

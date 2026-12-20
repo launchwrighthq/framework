@@ -70,9 +70,9 @@ export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchw
 .lw-select__chevron { position: absolute; top: 50%; right: 12px; width: 16px; height: 16px; transform: translateY(-50%); color: var(--lw-color-on-surface-variant); pointer-events: none; }
 .lw-select__field:disabled, .lw-input__field:disabled { cursor: not-allowed; opacity: 0.5; }
 .lw-input__field::placeholder { color: var(--lw-color-on-surface-variant); }
-.lw-input__field[aria-invalid="true"] { border-color: var(--lw-color-error); }
+.lw-input__field[aria-invalid="true"], .lw-select__field[aria-invalid="true"] { border-color: var(--lw-color-error); }
 .lw-input__hint { color: var(--lw-color-on-surface-variant); font-size: 12px; }
-.lw-input__error { color: var(--lw-color-error); font-size: 12px; }
+.lw-input__error, .lw-select__error { color: var(--lw-color-error); font-size: 12px; }
 
 .lw-checkbox { display: inline-flex; align-items: center; gap: 8px; font: 14px/1.4 var(--lw-font-sans); color: var(--lw-color-on-surface); cursor: pointer; }
 .lw-checkbox__box { width: 18px; height: 18px; margin: 0; accent-color: var(--lw-color-primary); }

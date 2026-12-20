@@ -43,3 +43,6 @@ export const CASE_DATA = {
 
 /** The ids of the menu items that the fixtures chose, in order. Tests clear it. */
 export const log: string[] = [];
+
+/** The answer of the close guard of the guard cases. A test sets it before it closes. */
+export const closeGuard: { answer: () => boolean | Promise<boolean> } = { answer: () => true };

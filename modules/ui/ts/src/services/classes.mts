@@ -5,7 +5,7 @@
 export const KIT_PARTS = {
   button: ['root'],
   input: ['root', 'label', 'field', 'hint', 'error'],
-  select: ['root', 'label', 'control', 'field', 'chevron'],
+  select: ['root', 'label', 'control', 'field', 'chevron', 'error'],
   checkbox: ['root', 'box', 'label'],
   toggle: ['root', 'track', 'thumb', 'label'],
   dialog: ['backdrop', 'root', 'title', 'description', 'body'],
