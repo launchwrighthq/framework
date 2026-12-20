@@ -10,6 +10,10 @@
       "py": "FunctionVerifier",
       "reason": "The Python form of a verifier function. A TS verifier is a plain function of the InboundVerifier type."
     },
+    "hmacSha256": {
+      "ts": "hmacSha256",
+      "py": "hmac_sha256"
+    },
     "hmacSha256Hex": {
       "ts": "hmacSha256Hex",
       "py": "hmac_sha256_hex"

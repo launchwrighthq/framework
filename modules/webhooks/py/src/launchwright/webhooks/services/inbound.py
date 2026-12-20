@@ -41,6 +41,9 @@ DEFAULT_TOLERANCE_SEC = 300
 type VerifyFailure = Literal["header", "timestamp", "signature"]
 """Why a check failed. Each reason is one error code ``webhooks.inbound.<reason>``."""
 
+type HmacEncoding = Literal["hex", "base64"]
+"""The encoding of an ``hmac_sha256`` signature: hex in any case, or standard base64."""
+
 _SHA256_PREFIX = re.compile(r"^sha256=", re.IGNORECASE)
 
 
@@ -248,14 +251,46 @@ def hmac_sha256_hex(header: str, secret: str, *, id_header: str | None = None) -
     tolerance check. The dedupe key is the SHA-256 of the verified signature, which the body
     fixes. The ``id_header`` value is only the label ``id``: the signature does not cover it.
     """
+    return _body_hmac(header, secret, "hex", id_header)
+
+
+def hmac_sha256(
+    header: str,
+    secret: str,
+    *,
+    encoding: HmacEncoding = "hex",
+    id_header: str | None = None,
+) -> InboundVerifier:
+    """An HMAC-SHA256 of the raw body in one header, in hex or in standard base64.
+
+    It is ``hmac_sha256_hex`` with a choice of encoding, and it refuses an empty secret, with
+    which anyone can sign: it raises ``webhooks.inbound.secret``. The verifier name is
+    ``hmac-sha256-<encoding>``. The same as ``hmacSha256`` of the TS package.
+    """
+    if secret == "":
+        raise LaunchwrightError(
+            "webhooks.inbound.secret",
+            f"The HMAC secret of the {header} check is empty. Set the shared secret of the sender.",
+            context={"header": header},
+        )
+    return _body_hmac(header, secret, encoding, id_header)
+
+
+def _body_hmac(
+    header: str, secret: str, encoding: HmacEncoding, id_header: str | None
+) -> InboundVerifier:
     name = header.lower()
 
     def check(body: bytes, headers: Mapping[str, str], now_sec: int) -> VerifyOutcome:
         value = headers.get(name)
         if value is None:
             return Refused("header", f"the {header} header is missing")
-        given = _SHA256_PREFIX.sub("", value.strip()).lower()
-        expected = hmac.new(secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
+        signature = _SHA256_PREFIX.sub("", value.strip())
+        digest = hmac.new(secret.encode("utf-8"), body, hashlib.sha256)
+        if encoding == "hex":
+            given, expected = signature.lower(), digest.hexdigest()
+        else:
+            given, expected = signature, base64.b64encode(digest.digest()).decode("ascii")
         if not safe_equal(given, expected):
             return Refused("signature", f"the {header} signature does not match the body")
         return Verified(
@@ -263,7 +298,7 @@ def hmac_sha256_hex(header: str, secret: str, *, id_header: str | None = None) -
             dedupe_key=_signature_key(expected),
         )
 
-    return FunctionVerifier("hmac-sha256-hex", check)
+    return FunctionVerifier(f"hmac-sha256-{encoding}", check)
 
 
 def standard_webhooks(secret: str, tolerance_sec: int = DEFAULT_TOLERANCE_SEC) -> InboundVerifier:
