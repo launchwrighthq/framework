@@ -54,6 +54,8 @@ function mappedV4(ip: IpAddress): IpAddress | null {
 /**
  * Ranges that `safeFetch` refuses: loopback, private, link-local, CGNAT, documentation, multicast
  * and reserved. `2002::/16` (6to4) carries an IPv4 address that can be private, so all of it is refused.
+ * The local-use NAT64 prefix `64:ff9b:1::/48` (RFC 8215) and the SIIT form `::ffff:0:0:0/96` put the
+ * IPv4 address at a place that the operator chooses, so all of each is refused too.
  */
 export const BLOCKED_RANGES: readonly Cidr[] = [
   '0.0.0.0/8',
@@ -72,6 +74,8 @@ export const BLOCKED_RANGES: readonly Cidr[] = [
   '240.0.0.0/4',
   '::/128',
   '::1/128',
+  '::ffff:0:0:0/96',
+  '64:ff9b:1::/48',
   '100::/64',
   '2001:db8::/32',
   '2002::/16',
@@ -81,8 +85,22 @@ export const BLOCKED_RANGES: readonly Cidr[] = [
   'ff00::/8',
 ].map(parseCidr);
 
-/** True when the address is in a blocked range. An IPv4 address inside IPv6 is checked as IPv4. */
-export function isBlockedAddress(ip: IpAddress): boolean {
+/** The IPv6 rule of `isBlockedAddress`. */
+export interface AddressRules {
+  /**
+   * `'any'` (the default) checks the IPv4 address inside NAT64 `64:ff9b::/96` or `::a.b.c.d` as
+   * IPv4, so a host behind DNS64 still reaches a public IPv4-only host. `'global-unicast'` also
+   * refuses each IPv6 address outside `2000::/3`, all of `64:ff9b::/96` included. It still checks
+   * an IPv4-mapped `::ffff:a.b.c.d` as IPv4.
+   */
+  readonly ipv6?: 'any' | 'global-unicast';
+}
+
+const GLOBAL_UNICAST = parseCidr('2000::/3');
+
+/** True when the address is in a blocked range or breaks `rules.ipv6`. An IPv4 address inside IPv6 is checked as IPv4. */
+export function isBlockedAddress(ip: IpAddress, rules: AddressRules = {}): boolean {
+  if (rules.ipv6 === 'global-unicast' && unmapIp(ip).version === 6 && !inCidr(ip, GLOBAL_UNICAST)) return true;
   const v4 = mappedV4(ip);
   const check = v4 ?? ip;
   return BLOCKED_RANGES.some((r) => r.version === check.version && inCidr(check, r));
