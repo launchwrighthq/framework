@@ -15,6 +15,12 @@ export interface SafeFetchInit extends RequestInit {
   maxBytes?: number;
   /** The deadline of the whole fetch: DNS, each hop and the body. Default: `SAFE_FETCH_DEFAULTS.timeoutMs`. */
   timeoutMs?: number;
+  /**
+   * The longest TCP connect and TLS handshake of each hop. A slower connect fails with
+   * `http.fetch.timeout`, inside `timeoutMs`. Unset, the 10 s connect timeout of undici applies,
+   * and it fails with `http.fetch.failed`.
+   */
+  connectTimeoutMs?: number;
   /** The ports that a URL may name. Default: the `ports` of `createSafeFetch`, else 80 and 443. */
   ports?: readonly number[];
 }
@@ -48,6 +54,30 @@ function blocked(url: URL, reason: string, context: Record<string, unknown> = {}
 function tooLarge(url: URL, maxBytes: number): LaunchwrightError {
   return new LaunchwrightError('http.fetch.too_large', `safeFetch ${url.origin}${url.pathname}: the body is larger than ${maxBytes} bytes`, {
     context: { host: url.hostname, maxBytes },
+  });
+}
+
+/** The undici connect option of `connectTimeoutMs`. Unset gives none, so undici keeps its own default. */
+function connectTimeout(connectTimeoutMs: number | undefined): { timeout?: number } {
+  if (connectTimeoutMs === undefined) return {};
+  if (!(connectTimeoutMs > 0 && Number.isFinite(connectTimeoutMs))) {
+    throw new LaunchwrightError('http.fetch.invalid', `safeFetch connectTimeoutMs must be a positive number, got ${connectTimeoutMs}`, { context: { connectTimeoutMs } });
+  }
+  return { timeout: connectTimeoutMs };
+}
+
+/** True when undici gave up on the TCP connect or the TLS handshake. */
+function isConnectTimeout(err: unknown): boolean {
+  for (let e: unknown = err; e instanceof Error; e = e.cause) {
+    if ((e as { code?: unknown }).code === 'UND_ERR_CONNECT_TIMEOUT') return true;
+  }
+  return false;
+}
+
+function connectTimedOut(method: string, url: URL, connectTimeoutMs: number, cause: unknown): LaunchwrightError {
+  return new LaunchwrightError('http.fetch.timeout', `safeFetch ${method} ${url.origin}${url.pathname} did not connect within ${connectTimeoutMs} ms`, {
+    cause,
+    context: { host: url.hostname, connectTimeoutMs },
   });
 }
 
@@ -165,10 +195,12 @@ export function createSafeFetch(deps: SafeFetchDeps = {}): SafeFetch {
       maxRedirects = MAX_REDIRECTS,
       maxBytes = SAFE_FETCH_DEFAULTS.maxBytes,
       timeoutMs = SAFE_FETCH_DEFAULTS.timeoutMs,
+      connectTimeoutMs,
       ports = defaultPorts,
       signal: callerSignal,
       ...rest
     } = init;
+    const connect = connectTimeout(connectTimeoutMs);
     const limit = Math.min(Math.max(0, maxRedirects), MAX_REDIRECTS);
     const follow = (rest.redirect ?? 'follow') === 'follow';
     const deadline = AbortSignal.timeout(timeoutMs);
@@ -194,7 +226,7 @@ export function createSafeFetch(deps: SafeFetchDeps = {}): SafeFetch {
         if (deadline.aborted && !(err instanceof LaunchwrightError)) throw timedOut(err);
         throw err;
       }
-      const agent = new undici.Agent({ connect: { lookup: pinned(pin) as never } });
+      const agent = new undici.Agent({ connect: { lookup: pinned(pin) as never, ...connect } });
       let res: Awaited<ReturnType<typeof undici.fetch>>;
       try {
         res = await undici.fetch(url, {
@@ -209,6 +241,7 @@ export function createSafeFetch(deps: SafeFetchDeps = {}): SafeFetch {
       } catch (cause) {
         await agent.close();
         if (deadline.aborted) throw timedOut(cause);
+        if (connectTimeoutMs !== undefined && isConnectTimeout(cause)) throw connectTimedOut(method, url, connectTimeoutMs, cause);
         throw new LaunchwrightError('http.fetch.failed', `safeFetch ${method} ${url.origin}${url.pathname} failed`, { cause, context: { host: url.hostname } });
       }
       const location = res.headers.get('location');

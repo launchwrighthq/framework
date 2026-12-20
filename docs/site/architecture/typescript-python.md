@@ -423,7 +423,8 @@ The guard test `tools/tests/guards/repo/operations.test.mts` fails on an export 
 not list. `node --import tsx tools/repo/operations.mts --write` adds a stub entry for a new export.
 
 `contracts/drift/` holds shared vectors for behavior that both runtimes have: signed timestamps,
-`whsec_` secrets, API key formats, the `safe_fetch` deadline and `queue.effects.reconcileSeconds`.
+`whsec_` secrets, API key formats, the `safe_fetch` deadline and address rules, and
+`queue.effects.reconcileSeconds`.
 A test in each runtime reads the same file and gives the same result. For example, Python
 `safe_fetch` has the deadline of TS `safeFetch`: 10 seconds for the whole fetch (`timeout_ms`), then
 `http.fetch.timeout`.

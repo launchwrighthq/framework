@@ -178,6 +178,7 @@ async def safe_fetch(
     is_blocked: Callable[[IpAddress], bool] | None = None,
     ports: Iterable[int] = DEFAULT_PORTS,
     max_bytes: int = DEFAULT_MAX_BYTES,
+    connect_timeout_ms: int | None = None,
 ) -> httpx.Response:
     """Send one request with the address rules of the TS ``safeFetch``.
 
@@ -187,8 +188,16 @@ async def safe_fetch(
     origin. A URL may name only a port of ``ports``. A body longer than ``max_bytes`` raises
     ``http.fetch.too_large``. ``allow_private=True`` turns the address and the port checks off.
     The response body is read before return. The whole fetch has ``timeout_ms``, else it raises
-    ``http.fetch.timeout``.
+    ``http.fetch.timeout``. ``connect_timeout_ms`` bounds the TCP connect and the TLS handshake of
+    each hop, and a slower connect raises ``http.fetch.timeout`` too. Unset, only ``timeout_ms``
+    bounds the connect.
     """
+    if connect_timeout_ms is not None and not 0 < connect_timeout_ms < float("inf"):
+        raise LaunchwrightError(
+            "http.fetch.invalid",
+            f"safe_fetch connect_timeout_ms must be a positive number, got {connect_timeout_ms}",
+            context={"connectTimeoutMs": connect_timeout_ms},
+        )
     target = httpx.URL(url)
     try:
         async with asyncio.timeout(timeout_ms / 1000):
@@ -202,6 +211,7 @@ async def safe_fetch(
                 check=None if allow_private else (is_blocked or is_blocked_address),
                 ports=None if allow_private else frozenset(ports),
                 max_bytes=max_bytes,
+                connect_timeout_ms=connect_timeout_ms,
             )
     except TimeoutError as error:
         raise LaunchwrightError(
@@ -223,11 +233,15 @@ async def _fetch_hops(
     check: Callable[[IpAddress], bool] | None,
     ports: frozenset[int] | None,
     max_bytes: int,
+    connect_timeout_ms: int | None,
 ) -> httpx.Response:
     """The hops of ``safe_fetch``. ``limit`` -1 follows no redirect; ``ports`` None allows any."""
     body = content
     hdrs = headers
     hop = 0
+    timeout = httpx.Timeout(
+        None, connect=None if connect_timeout_ms is None else connect_timeout_ms / 1000
+    )
     while True:
         if current.scheme not in ("http", "https"):
             raise _blocked(current, f"the scheme {current.scheme}: is not http or https")
@@ -238,10 +252,17 @@ async def _fetch_hops(
             raise _blocked(current, f"the port {port} is not in the allow list", port=port)
         address = await _resolve(current, resolve, check)
         async with httpx.AsyncClient(
-            transport=_PinnedTransport(address), follow_redirects=False, timeout=None
+            transport=_PinnedTransport(address), follow_redirects=False, timeout=timeout
         ) as client:
             try:
                 res = await _send_capped(client, verb, current, hdrs, body, max_bytes)
+            except httpx.ConnectTimeout as e:
+                raise LaunchwrightError(
+                    "http.fetch.timeout",
+                    f"safe_fetch {verb} {current.scheme}://{current.host}{current.path} "
+                    f"did not connect within {connect_timeout_ms} ms",
+                    context={"host": current.host, "connectTimeoutMs": connect_timeout_ms},
+                ) from e
             except httpx.HTTPError as e:
                 raise LaunchwrightError(
                     "http.fetch.failed",

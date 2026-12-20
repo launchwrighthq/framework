@@ -274,7 +274,23 @@ console group admits that one origin, and refuses `http://admin.example.com` and
 - documentation `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24` and `2001:db8::/32`, and the
   discard prefix `100::/64`
 - all of 6to4 `2002::/16`, because it carries an IPv4 address that can be private
-- an IPv4 address inside IPv6 (`::ffff:a.b.c.d`, NAT64 `64:ff9b::/96`) in one of these ranges
+- all of the local-use NAT64 prefix `64:ff9b:1::/48` and of the SIIT form `::ffff:0:0:0/96`,
+  because the operator chooses where the IPv4 address sits
+- an IPv4 address inside IPv6 (`::ffff:a.b.c.d`, `::a.b.c.d`, NAT64 `64:ff9b::/96`) in one of
+  these ranges
+
+`BLOCKED_RANGES` holds the ranges, and `isBlockedAddress(ip, rules?)` is the check. The default
+lets a NAT64 `64:ff9b::/96` address with a public IPv4 address through, because a host on an
+IPv6-only network with DNS64 reaches each IPv4-only host at such an address. A caller that never
+runs behind DNS64 can refuse more:
+
+```ts
+const strict = createSafeFetch({ isBlocked: (ip) => isBlockedAddress(ip, { ipv6: 'global-unicast' }) });
+```
+
+`{ ipv6: 'global-unicast' }` (type `AddressRules`) also refuses each IPv6 address outside `2000::/3`.
+That is all of NAT64, `::a.b.c.d` and the unassigned space, such as `4000::1`. An IPv4-mapped
+`::ffff:a.b.c.d` is still checked as IPv4. Python: `is_blocked_address(ip, ipv6="global-unicast")`.
 
 It resolves each host once and connects to that address, so DNS cannot change the address after
 the check. It follows at most 5 redirects and checks each hop again. It drops `Authorization` and
@@ -285,11 +301,13 @@ the check. It follows at most 5 redirects and checks each hop again. It drops `A
 | `ports` | `[80, 443]` (`createSafeFetch({ ports })` sets another default) | The ports that a URL may name. Any other port gives `http.fetch.blocked`. |
 | `maxBytes` | 10 MiB | The largest body. A longer `Content-Length` fails at once; a longer stream errors at the cap. |
 | `timeoutMs` | `10000` | The deadline of the whole fetch: DNS, every hop and the body. It joins the `signal` of the call. |
+| `connectTimeoutMs` | unset | The longest TCP connect and TLS handshake of each hop. A slower connect gives `http.fetch.timeout` with `context.connectTimeoutMs`. A value that is not a positive number gives `http.fetch.invalid`. Unset, the 10 s connect timeout of undici applies and fails with `http.fetch.failed`. |
 | `allowPrivate` | `false` | `true` turns the address and the port checks off, for tests and internal calls. |
 
 Errors: `http.fetch.blocked`, `http.fetch.dns`, `http.fetch.redirects`, `http.fetch.failed`,
-`http.fetch.timeout`, `http.fetch.too_large`. The Python `safe_fetch` has the same ranges and the
-keywords `ports` and `max_bytes`; its `timeout` stays 30 s.
+`http.fetch.timeout`, `http.fetch.too_large`, `http.fetch.invalid`. The Python `safe_fetch` has
+the same ranges and the keywords `ports`, `max_bytes`, `timeout_ms` and `connect_timeout_ms`.
+Unset, its `connect_timeout_ms` leaves the connect bounded by `timeout_ms` only.
 
 ## Rate limits
 

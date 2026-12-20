@@ -28,7 +28,7 @@ export {
   HTTP_ERROR_BODY,
   WEB_DOCUMENT_HEADERS,
 } from './tokens.mts';
-export { type Cidr, type IpAddress, BLOCKED_RANGES, formatIp, inCidr, isBlockedAddress, parseCidr, parseIp, unmapIp } from './services/address.mts';
+export { type AddressRules, type Cidr, type IpAddress, BLOCKED_RANGES, formatIp, inCidr, isBlockedAddress, parseCidr, parseIp, unmapIp } from './services/address.mts';
 export { type AdmissionClass, Admission, defaultAdmissionClasses } from './services/admission.mts';
 export { buildHonoApp } from './services/app.mts';
 export { REQUEST_ID_HEADER, type RequestTrace, requestTrace, TRACEPARENT_HEADER, type TraceConfig, traceConfig, withRequestId } from './services/trace.mts';

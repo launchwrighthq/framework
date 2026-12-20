@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { type AddressInfo, createServer as createTcpServer, type Server as TcpServer, type Socket } from 'node:net';
 import { gzipSync } from 'node:zlib';
 import { sweep } from '@launchwrighthq/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -55,6 +55,8 @@ describe('safeFetch: address rules', () => {
     'http://[::ffff:127.0.0.1]/',
     'http://[::ffff:a9fe:a9fe]/',
     'http://[64:ff9b::a00:1]/',
+    'http://[64:ff9b:1::808:808]/',
+    'http://[::ffff:0:808:808]/',
       ],
       async (url) => {
         await expect(safeFetch(url)).rejects.toThrow(refused);
@@ -102,6 +104,11 @@ describe('safeFetch: address rules', () => {
         await expect(safeFetch(url)).rejects.toThrow(refused);
       },
     );
+  });
+
+  it('refuses all of NAT64 with the global-unicast rule as its address check', async () => {
+    const strict = createSafeFetch({ lookup, isBlocked: (ip) => isBlockedAddress(ip, { ipv6: 'global-unicast' }) });
+    await expect(strict('http://[64:ff9b::808:808]/')).rejects.toThrow(refused);
   });
 
   it('refuses a port outside the allow list before it connects', async () => {
@@ -243,6 +250,34 @@ describe('safeFetch: connection and redirects', () => {
     await expect(safeFetch(`http://public.test:${port}/`, { timeoutMs: 50 })).rejects.toThrow(expect.objectContaining({ code: 'http.fetch.timeout' }));
   });
 
+  it('ends a TLS handshake that outlasts connectTimeoutMs with http.fetch.timeout', async () => {
+    // The TCP server accepts and never answers, so the TLS handshake waits. The client resets the socket when it gives up.
+    const held: Socket[] = [];
+    const silent: TcpServer = createTcpServer((socket) => {
+      held.push(socket);
+      socket.on('error', () => socket.destroy());
+    });
+    await new Promise<void>((resolve) => silent.listen(0, '127.0.0.1', resolve));
+    const silentPort = (silent.address() as AddressInfo).port;
+    try {
+      // An address literal: the network guard of the test runner checks the host of `tls.connect` by name.
+      const safeFetch = createSafeFetch({ isBlocked, ports: [silentPort] });
+      await expect(safeFetch(`https://127.0.0.1:${silentPort}/`, { connectTimeoutMs: 100, timeoutMs: 5_000 })).rejects.toThrow(
+        expect.objectContaining({ code: 'http.fetch.timeout', context: expect.objectContaining({ connectTimeoutMs: 100 }) }),
+      );
+    } finally {
+      for (const socket of held) socket.destroy();
+      await new Promise<void>((resolve) => silent.close(() => resolve()));
+    }
+  });
+
+  it('refuses a connectTimeoutMs that is not a positive number', async () => {
+    const safeFetch = createSafeFetch({ lookup: fakeLookup({ 'public.test': ['127.0.0.1'] }), isBlocked, ports: [port] });
+    await sweep([0, -1, Number.NaN, Number.POSITIVE_INFINITY], async (connectTimeoutMs) => {
+      await expect(safeFetch(`http://public.test:${port}/`, { connectTimeoutMs })).rejects.toThrow(expect.objectContaining({ code: 'http.fetch.invalid' }));
+    });
+  });
+
   it('returns a redirect as it is with redirect: manual', async () => {
     const safeFetch = createSafeFetch({ lookup: fakeLookup({ 'public.test': ['127.0.0.1'] }), isBlocked, ports: [port] });
     const res = await safeFetch(`http://public.test:${port}/loop`, { redirect: 'manual' });
@@ -253,6 +288,7 @@ describe('safeFetch: connection and redirects', () => {
 interface SafeFetchVectors {
   defaults: { timeoutMs: number; maxBytes: number; ports: number[] };
   stall: { timeoutMs: number; code: string };
+  addresses: Record<'any' | 'global-unicast', { blocked: string[]; allowed: string[] }>;
 }
 
 /** The vectors that the Python `safe_fetch` reads too. */
@@ -266,5 +302,11 @@ describe('safeFetch drift vectors', () => {
   it('ends a fetch whose lookup never answers with the code that Python gives', async () => {
     const safeFetch = createSafeFetch({ lookup: () => new Promise(() => undefined) });
     await expect(safeFetch('https://stall.test/', { timeoutMs: VECTORS.stall.timeoutMs })).rejects.toThrow(expect.objectContaining({ code: VECTORS.stall.code }));
+  });
+
+  it.each(['any', 'global-unicast'] as const)('blocks the addresses that Python blocks under the IPv6 rule %s', (ipv6) => {
+    const { blocked, allowed } = VECTORS.addresses[ipv6];
+    expect(blocked.filter((a) => !isBlockedAddress(parseIp(a)!, { ipv6 }))).toEqual([]);
+    expect(allowed.filter((a) => isBlockedAddress(parseIp(a)!, { ipv6 }))).toEqual([]);
   });
 });
