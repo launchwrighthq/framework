@@ -4,6 +4,18 @@ This file lists the releases of the framework. Each module keeps its own changel
 `modules/<module>/CHANGELOG.md`. The upgrade notes of a release with a breaking change are in
 `docs/upgrading/<version>.md`.
 
+## 0.39.0 (2026-12-20)
+
+| Module | Version | Changelog |
+|---|---|---|
+| `auth` | 0.39.0 | [CHANGELOG.md](modules/auth/CHANGELOG.md) |
+| `console` | 0.39.0 | [CHANGELOG.md](modules/console/CHANGELOG.md) |
+| `http` | 0.39.0 | [CHANGELOG.md](modules/http/CHANGELOG.md) |
+| `ratelimit` | 0.39.0 | [CHANGELOG.md](modules/ratelimit/CHANGELOG.md) |
+| `secrets` | 0.39.0 | [CHANGELOG.md](modules/secrets/CHANGELOG.md) |
+| `ui` | 0.39.0 | [CHANGELOG.md](modules/ui/CHANGELOG.md) |
+| `webhooks` | 0.39.0 | [CHANGELOG.md](modules/webhooks/CHANGELOG.md) |
+
 ## 0.38.1 (2026-12-19)
 
 | Module | Version | Changelog |

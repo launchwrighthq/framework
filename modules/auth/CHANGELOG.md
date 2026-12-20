@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.39.0 (2026-12-20)
+
+### Features
+- export the TOTP helpers and the TOTP sealing context (2c634ff)
+
 ## 0.32.0 (2026-12-15)
 
 ### Features

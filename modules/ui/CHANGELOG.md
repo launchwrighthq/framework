@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.39.0 (2026-12-20)
+
+### Features
+- a close guard for a dirty form in a dialog or sheet, and an error on Select (b838611)
+
 ## 0.38.0 (2026-12-19)
 
 ### Features

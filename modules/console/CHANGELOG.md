@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.39.0 (2026-12-20)
+
+### Features
+- form dialogs guard their close, write sentences from the call, file answers, and date cells in the viewer's zone (f1b2299)
+
 ## 0.38.0 (2026-12-19)
 
 ### Features
