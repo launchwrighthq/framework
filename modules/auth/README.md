@@ -30,6 +30,7 @@ other modules.
 | Account ledger | token `ACCOUNT_LINKER`, `AccountLinker` (`plan`, `planUsers`, `claim`); token `ACCOUNT_MERGER`, `AccountMerger` (`decide`, `merge`, `resume`, `list`, `get`); token `AUTH_FOLD_HOOKS`, `FoldHookRegistry`, contract `AccountFoldHook`, `rbacFoldHook` |
 | Events | `userCreated`, `signedIn`, `deviceNew`, `sessionEnded`, `identityLinked`, `identityUnlinked`, `accountMerged`, `visitorAttached`; token `AUTH_ACTIVITY` (`auth_events`), token `AUTH_EVENT_SINK` |
 | Second factor | token `TOTP`, `TotpService`; token `AUTH_SECOND_FACTORS`, `SecondFactorManager`, contract `SecondFactorDriver`, drivers `TotpSecondFactor`, `FakeSecondFactor`; `requireStepUp` |
+| TOTP helpers | `newTotpSecret()`, `base32Encode(bytes)`, `base32Decode(text)`, `codeAt(secret, step)`, `stepAt(ms)`, `matchTotp(secret, code, nowMs, lastStep)`, `otpauthUri(secret, issuer, account)`, `STEP_SECONDS` (30); `newRecoveryCode()`, `normalRecoveryCode(text)`, `recoveryCodeHash(normal)`, `RECOVERY_CODE_COUNT` (10); `TOTP_AAD_TEMPLATE` (`auth_totp:{id}`), the AAD of a sealed TOTP secret. An app or a driver that keeps TOTP in its own store uses them. |
 | Place | `placeOf`, `parseUserAgent`, `deviceOf`, `decodeHeaderText`, `validTimezone`, `requestPlace`, `edgeTrusted` |
 | Guards | `sessionGuard`, `permissionGuard`, bound in `HTTP_GUARDS` |
 | Routes | `authRoutes(app)`, `authRouteTable`, `consoleKindRoutes(app, kind)`, `consoleKindRouteTable` |
@@ -464,7 +465,7 @@ delivery or its death. With `queue.outbox.relay` or `queue.retention.enabled` of
 ## Second factor
 
 - `POST /auth/totp/enroll` gives a base32 secret and an `otpauth://` URI. The secret is sealed by
-  `SEALED_BOX` with the AAD `auth_totp:<user id>`.
+  `SEALED_BOX` with the AAD `auth_totp:<user id>` (`TOTP_AAD_TEMPLATE`, the `--aad` of `lw secrets reseal`).
 - The first good code at `POST /auth/totp/verify` turns TOTP on and gives 10 recovery codes once.
   They are stored as SHA-256 of their normal form.
 - TOTP is RFC 6238: SHA-1, 6 digits, 30 seconds, one step of drift each way. The last used step

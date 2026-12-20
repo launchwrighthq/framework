@@ -33,6 +33,7 @@ One account across devices: identities, visitors, devices, sessions with place, 
 | Account ledger | token `ACCOUNT_LINKER`, `AccountLinker` (`plan`, `planUsers`, `claim`); token `ACCOUNT_MERGER`, `AccountMerger` (`decide`, `merge`, `resume`, `list`, `get`); token `AUTH_FOLD_HOOKS`, `FoldHookRegistry`, contract `AccountFoldHook`, `rbacFoldHook` |
 | Events | `userCreated`, `signedIn`, `deviceNew`, `sessionEnded`, `identityLinked`, `identityUnlinked`, `accountMerged`, `visitorAttached`; token `AUTH_ACTIVITY` (`auth_events`), token `AUTH_EVENT_SINK` |
 | Second factor | token `TOTP`, `TotpService`; token `AUTH_SECOND_FACTORS`, `SecondFactorManager`, contract `SecondFactorDriver`, drivers `TotpSecondFactor`, `FakeSecondFactor`; `requireStepUp` |
+| TOTP helpers | `newTotpSecret()`, `base32Encode(bytes)`, `base32Decode(text)`, `codeAt(secret, step)`, `stepAt(ms)`, `matchTotp(secret, code, nowMs, lastStep)`, `otpauthUri(secret, issuer, account)`, `STEP_SECONDS` (30); `newRecoveryCode()`, `normalRecoveryCode(text)`, `recoveryCodeHash(normal)`, `RECOVERY_CODE_COUNT` (10); `TOTP_AAD_TEMPLATE` (`auth_totp:{id}`), the AAD of a sealed TOTP secret. An app or a driver that keeps TOTP in its own store uses them. |
 | Place | `placeOf`, `parseUserAgent`, `deviceOf`, `decodeHeaderText`, `validTimezone`, `requestPlace`, `edgeTrusted` |
 | Guards | `sessionGuard`, `permissionGuard`, bound in `HTTP_GUARDS` |
 | Routes | `authRoutes(app)`, `authRouteTable`, `consoleKindRoutes(app, kind)`, `consoleKindRouteTable` |

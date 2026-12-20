@@ -84,7 +84,20 @@ export { type AudienceSettings, DEFAULT_AUDIENCE, routeAudience, sessionAudience
 export { attachSession, permissionGuard, requestTenant, sessionActorOf, sessionGuard, sessionGuardFor } from './services/guard.mts';
 export { AuthMethodManager } from './services/methods.mts';
 export { OidcMethod, oidcBaseConfig, pkceChallenge } from './services/oidc.mts';
-export { codeAt, matchTotp, newRecoveryCode, normalRecoveryCode, otpauthUri, stepAt } from './services/otp.mts';
+export {
+  base32Decode,
+  base32Encode,
+  codeAt,
+  matchTotp,
+  newRecoveryCode,
+  newTotpSecret,
+  normalRecoveryCode,
+  otpauthUri,
+  RECOVERY_CODE_COUNT,
+  recoveryCodeHash,
+  STEP_SECONDS,
+  stepAt,
+} from './services/otp.mts';
 export { decodeHeaderText, type DeviceForm, deviceOf, type EdgeHeaders, parseUserAgent, placeOf, type PlaceOptions, type UserAgentFacts, validTimezone } from './services/place.mts';
 export { type AuthRecipient, type AuthRecipientResolver, authRecipients } from './services/recipients.mts';
 export {
@@ -134,7 +147,7 @@ export { FakeSecondFactor } from './drivers/second-factor/fake.mts';
 export { TotpSecondFactor } from './drivers/second-factor/totp.mts';
 export * from './events.mts';
 export { ACCOUNTS_COOKIE } from './services/acting-account.mts';
-export { type Enrollment, TotpService } from './services/totp.mts';
+export { type Enrollment, TOTP_AAD_TEMPLATE, TotpService } from './services/totp.mts';
 export { type UserCreatedContext, type UserCreatedHook, UserCreatedHookRegistry } from './services/user-created-hooks.mts';
 export { InitDataBotRegistry, type InitDataBotResolver } from './services/init-data-bots.mts';
 export { type Identity, type Resolution, type User, type UserListFilter, UserListFilters, type UserListScope, type UserPageQuery, UserRepository } from './services/users.mts';
