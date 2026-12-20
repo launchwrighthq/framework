@@ -56,7 +56,7 @@ A policy object:
 | `onMissing` | `throw` | A subject without a `by` field: `throw` gives `ratelimit.subject.missing`, `skip` passes the take without a count and logs `ratelimit.subject.skipped` once per `logIntervalMs`. |
 | `hash` | `false` | Keys the bucket by the SHA-256 of the subject part, so no address or email sits in the store. |
 | `anchor` | `clock` | `first-hit`: a fixed window starts at the first take of the bucket. Only with `fixed-window`, on the `memory`, `fake` and `database` stores. |
-| `dynamic.limit`, `dynamic.window` | none | Keys of dynamic config (the `config` module) that set the limit and the window on each take. |
+| `dynamic.limit`, `dynamic.window` | none | Keys of dynamic config (the `config` module) that set the limit and the window on each take. `dynamic.limit` may also be a function of the subject that gives the key (`LimitKeyFn`). |
 | `dynamic.minLimit`, `dynamic.maxLimit`, `dynamic.minWindow`, `dynamic.maxWindow` | `1`, `limit`, `window`, none | The clamps of the dynamic values. By default config may only tighten the policy. |
 
 Boot builds every configured store. A missing key fails `app.boot()` with `BootError` that names
@@ -74,9 +74,20 @@ All three refuse a take without a change, so a refused caller does not use up th
 | `sliding-window` | the counts of the current and the previous window | The counter approximation: `prev * (W - elapsed) / W + count` must stay at `limit` or below. The previous window fades out over the current one. It is not a log of each take. |
 | `token-bucket` | the tokens and the time of the last take | The bucket holds `burst` tokens and gets `limit` tokens per window. A take needs one token. |
 
-`take(policy, subject, { cost? })` gives `{ ok, policy, limit, remaining, resetAt, retryAfterMs }`.
+`take(policy, subject, { cost?, tx? })` gives `{ ok, policy, limit, remaining, resetAt, retryAfterMs }`.
 `resetAt` is the time of a full bucket in milliseconds since the epoch. `retryAfterMs` is 0 when
-`ok`, else the wait before a take can pass. `peek` gives the same without a take.
+`ok`, else the wait before a take can pass. `peek(policy, subject, { tx? })` gives the same without
+a take.
+
+## Takes in the transaction of a caller
+
+`take`, `peek` and `refund` take `{ tx }`, a Drizzle transaction of the caller. The take then runs
+on that transaction, holds the row lock of its bucket until the transaction ends, and commits or
+rolls back with it. A charge inside a savepoint goes back when the savepoint rolls back. The store needs the
+`transaction` capability (`inTransaction(tx)` of the driver): only `database` has it, and another
+store throws `ratelimit.store.capability`. In a transaction, a store failure throws its error, for
+example `ratelimit.store.database`, and the `onStoreError` answer does not apply: the failed
+statement ends the transaction of the caller.
 
 ## Keys and subjects
 
@@ -98,7 +109,9 @@ address, also inside `::ffff:`, counts as itself. Any field and prefix length wo
 
 ## Refund, reserve and release
 
-`take` gives `bucket` (`key`, `start` of its window, `cost`) on a take that a store counted.
+`take` gives `bucket` (`key`, `start` of its window, `cost`) on a take that a store counted. With
+a limit key function, `bucket.limitKey` holds the key of the subject, so `refund` gives the take
+back with the limit of that subject.
 
 - `refund(take)` gives the cost back, for example after a sign-in failure that turned out a
   success. A window gets it back only while it is still the window of the take, so a refund
@@ -176,6 +189,17 @@ longer window. A missing or bad value keeps the configured one. The provider rea
 through `DYNAMIC_CONFIG` when the `config` module is installed and bound; boot fails with the key
 `ratelimit.policies.<name>.dynamic` without it. `useSettings(reader)` sets another reader.
 
+`dynamic.limit` can also be a function of the subject that gives the key (`LimitKeyFn`), so one
+policy serves subjects with different limits, for example one key per trust tier:
+
+```ts
+dynamic: { limit: (s) => (s.tier === '0' ? 'api.tier0_per_minute' : 'api.per_minute'), maxLimit: 10_000 },
+```
+
+The subject field `tier` is not a `by` field, so a subject keeps one bucket when its tier changes.
+A function that gives undefined keeps the configured limit. `effective(policy, subject?)` gives
+the policy for one subject; without a subject it keeps the configured limit.
+
 `rateLimitPolicy` and a route `rateLimit: '<policy>'` read the subject from the request
 (`subjectOf`): the route parameters, then `ip` (the client address), `user`, `tenant` and `api-key`
 from the actor, and `bot` from the route parameter `bot`. A policy keyed by `user`, `tenant`,
@@ -187,7 +211,7 @@ from the actor, and `bot` from the route parameter `bot`. A policy keyed by `use
 |---|---|---|---|
 | `memory` | one process | all three algorithms, `list` | yes |
 | `redis` | one Lua script per take on a hash (`c`, `p`, `s`) | all three, `list`, `shared` | yes, the same script text |
-| `database` | one `INSERT ... ON CONFLICT DO UPDATE` on `ratelimit_buckets` | all three, `list`, `shared` | yes, the same SQL |
+| `database` | one `INSERT ... ON CONFLICT DO UPDATE` on `ratelimit_buckets` | all three, `list`, `shared`, `transaction` | yes, the same SQL |
 | `cache` | `incr` of the `cache` module, one counter per window; a refused take subtracts its cost again | `fixed-window`, `sliding-window` | no |
 | `fake` | the memory store; records calls; `down = true` simulates an outage | all three, `list` | yes |
 
@@ -281,7 +305,9 @@ role of one tenant gives 403 `ratelimit.read.global`.
 The Python side has `take`, `peek` and `reset` on the `memory`, `redis`, `database` and `fake`
 stores, with the same keys, script and SQL as TS. It has `on_missing`, `hash` and the `ip/64`
 fields with the same keys. It has no `refund`, `reserve` or `release`, it counts with the static
-`limit` and `window` of a policy with `dynamic` keys, and it refuses `anchor: first-hit`. `RatelimitProvider` reads section `ratelimit`.
+`limit` and `window` of a policy with `dynamic` keys, and it refuses `anchor: first-hit`. `take`
+and `peek` take `conn=`, an `AsyncConnection` of the caller, on the `database` store
+(`in_transaction(conn)`). `RatelimitProvider` reads section `ratelimit`.
 The `database` store takes `ratelimit.drivers.database.url`, else `db.url`, and the table name of
 `db.tables.ratelimit.buckets`. The section `sweep` has the TS keys and defaults
 (`SweepSettings`: `enabled`, `cron`, `batch`, `quota_days`). See Python sweep.

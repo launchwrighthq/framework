@@ -1,3 +1,4 @@
+import type { Db } from '@launchwrighthq/db';
 import type { Driver } from '@launchwrighthq/kernel';
 import type { BucketState, Step, StepResult } from '../../services/algorithm.mts';
 
@@ -11,8 +12,9 @@ export const RATE_STORE_SPEC_VERSION = '1';
  * - `shared`: other processes see the same buckets.
  * - `anchored`: the store runs a fixed window that starts at the first take (`anchor: 'first-hit'`).
  * - `refund`: the store gives back a passed take (`refund`).
+ * - `transaction`: the store runs in the database transaction of a caller (`inTransaction`).
  */
-export type RateStoreCapability = 'fixed-window' | 'sliding-window' | 'token-bucket' | 'list' | 'shared' | 'anchored' | 'refund';
+export type RateStoreCapability = 'fixed-window' | 'sliding-window' | 'token-bucket' | 'list' | 'shared' | 'anchored' | 'refund' | 'transaction';
 
 /** The options of `sweep`. */
 export interface SweepOptions {
@@ -46,6 +48,11 @@ export interface RateStoreDriver extends Driver {
    * Needs the `refund` capability.
    */
   refund?(key: string, step: Step, start: number, now: number): Promise<boolean>;
+  /**
+   * The same store on the transaction `tx`: its writes commit or roll back with the transaction.
+   * Needs the `transaction` capability.
+   */
+  inTransaction?(tx: Db): RateStoreDriver;
   /** The live buckets whose key starts with `prefix`, at most `limit`. Needs the `list` capability. */
   list?(prefix: string, limit: number, now: number): Promise<StoredBucket[]>;
   /**

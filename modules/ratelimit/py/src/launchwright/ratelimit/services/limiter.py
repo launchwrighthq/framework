@@ -13,7 +13,7 @@ from typing import Literal
 from urllib.parse import quote
 
 from launchwright.kernel import LaunchwrightError
-from launchwright.ratelimit.drivers.store.contract import RateStoreDriver
+from launchwright.ratelimit.drivers.store.contract import TRANSACTION, RateStoreDriver
 from launchwright.ratelimit.services.algorithm import (
     ALGORITHM_TAG,
     Algorithm,
@@ -25,6 +25,7 @@ from launchwright.ratelimit.services.algorithm import (
 from launchwright.ratelimit.services.facts import error_facts
 from launchwright.ratelimit.services.stores import RateStoreManager
 from launchwright.ratelimit.settings import RatelimitSettings, default_on_store_error
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 Subject = Mapping[str, str | None]
 
@@ -181,7 +182,16 @@ class RateLimiter:
         )
         return Take(True, p.name, p.capacity, p.capacity, now + p.window_ms, 0, skipped=True)
 
-    async def take(self, name: str, subject: Subject, *, cost: int = 1) -> Take:
+    async def take(
+        self, name: str, subject: Subject, *, cost: int = 1, conn: AsyncConnection | None = None
+    ) -> Take:
+        """Charge the bucket of ``subject`` under policy ``name``.
+
+        With ``conn``, the take runs on that connection and commits or rolls back with the
+        transaction of the caller. A store without the ``transaction`` capability raises
+        ``ratelimit.store.capability``, and a store failure raises instead of the
+        ``on_store_error`` answer.
+        """
         p = self.policy(name)
         if cost < 1:
             raise LaunchwrightError(
@@ -192,25 +202,28 @@ class RateLimiter:
         if self._skips(p, subject):
             return self._skip(p, subject, now)
         key = self.key_of(p, subject)
-        store = self.stores.driver(p.store)
+        store = self._store_of(p, conn)
         try:
             result = await store.take(key, s, now)
         except Exception as error:  # noqa: BLE001 - an outage gives the policy's answer
-            return self._failed(p, store, error, now)
+            return self._failed(p, store, error, now, conn)
         return self._answer(p, s, result, now)
 
-    async def peek(self, name: str, subject: Subject) -> Take:
+    async def peek(
+        self, name: str, subject: Subject, *, conn: AsyncConnection | None = None
+    ) -> Take:
+        """The answer that a take of cost 1 would give. With ``conn``, it reads on it."""
         p = self.policy(name)
         s = p.step(1)
         now = self._now()
         if self._skips(p, subject):
             return self._skip(p, subject, now)
         key = self.key_of(p, subject)
-        store = self.stores.driver(p.store)
+        store = self._store_of(p, conn)
         try:
             state = await store.peek(key, s, now)
         except Exception as error:  # noqa: BLE001 - an outage gives the policy's answer
-            return self._failed(p, store, error, now)
+            return self._failed(p, store, error, now, conn)
         current = step(p.step(0), state, now)
         would = step(s, current.state, now)
         return self._answer(p, s, StepResult(would.ok, current.state), now)
@@ -219,12 +232,38 @@ class RateLimiter:
         p = self.policy(name)
         await self.stores.driver(p.store).reset(self.key_of(p, subject))
 
+    def _store_of(self, p: Policy, conn: AsyncConnection | None) -> RateStoreDriver:
+        """The store of ``p``, bound to ``conn`` when one is given."""
+        store = self.stores.driver(p.store)
+        if conn is None:
+            return store
+        bind = getattr(store, "in_transaction", None)
+        if not store.supports(TRANSACTION) or bind is None:
+            raise LaunchwrightError(
+                "ratelimit.store.capability",
+                f'Store "{p.store}" cannot run in the transaction of the caller. '
+                "Use the database store.",
+                context={"store": p.store, "policy": p.name},
+            )
+        bound: RateStoreDriver = bind(conn)
+        return bound
+
     @staticmethod
     def _answer(p: Policy, s: Step, result: StepResult, now: int) -> Take:
         o = outcome(s, result, now)
         return Take(result.ok, p.name, p.capacity, o.remaining, o.reset_at, o.retry_after_ms)
 
-    def _failed(self, p: Policy, store: RateStoreDriver, error: Exception, now: int) -> Take:
+    def _failed(
+        self,
+        p: Policy,
+        store: RateStoreDriver,
+        error: Exception,
+        now: int,
+        conn: AsyncConnection | None,
+    ) -> Take:
+        if conn is not None:
+            # A failed statement aborts the transaction of the caller: an answer would hide it.
+            raise error
         at, skipped = self._warned.get(store.name, (None, 0))
         if at is None or now - at >= self.settings.log_interval_ms:
             facts = error_facts(error)
