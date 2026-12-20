@@ -8,7 +8,7 @@ import { SHELL_TIMEOUT_MS } from '../config.mts';
 import { type Bump, type Commit, commitsSince, compareVersions, lastReleaseTag, nextVersion } from './commits.mts';
 import { type VersionCopy, writeCopies } from './copies.mts';
 import { commitOf, dirtyPaths, git, gitRun } from './git.mts';
-import { type ReleaseLayout, type ReleaseNotes, releaseNotes } from './release-notes.mts';
+import { type ChangelogWrite, type ReleaseLayout, type ReleaseNotes, releaseNotes } from './release-notes.mts';
 import { assertVersion } from './version-check.mts';
 
 /** Runs a shell command in `cwd` and gives its exit code. */
@@ -149,6 +149,15 @@ function checkUpgradeNote(root: string, version: string, commits: Commit[]): voi
   });
 }
 
+/** The upgrade note of the release with its `Date:` line set to the release date, or null when nothing changes. */
+function datedUpgradeNote(root: string, version: string, date: string): ChangelogWrite | null {
+  const file = `${UPGRADE_NOTES_DIR}/${version}.md`;
+  if (!existsSync(join(root, file))) return null;
+  const text = readFileSync(join(root, file), 'utf8');
+  const dated = text.replace(/^Date: .*$/m, `Date: ${date}.`);
+  return dated === text ? null : { file, text: dated };
+}
+
 /** A framework commit with a `BREAKING CHANGE:` footer has a `!` in its subject too, so the log shows it. */
 function checkBreakingMarks(commits: Commit[]): void {
   const unmarked = commits.filter((c) => c.unmarked);
@@ -188,12 +197,16 @@ export function planRelease(opts: ReleaseOptions): ReleasePlan {
   const next = nextVersion(from, commits, opts.bump);
   const tag = `v${next.version}`;
   const remote = checkTag(opts, tag);
-  if ((opts.layout ?? 'project') === 'framework') {
+  const framework = (opts.layout ?? 'project') === 'framework';
+  if (framework) {
     checkNotesAhead(opts.root, next.version);
     checkBreakingMarks(commits);
     checkUpgradeNote(opts.root, next.version, commits);
   }
-  const notes = releaseNotes(opts.root, opts.layout ?? 'project', next.version, opts.now.toISOString().slice(0, 10), commits);
+  const date = opts.now.toISOString().slice(0, 10);
+  const notes = releaseNotes(opts.root, opts.layout ?? 'project', next.version, date, commits);
+  const note = framework ? datedUpgradeNote(opts.root, next.version, date) : null;
+  if (note) notes.writes.push(note);
   return { from, to: next.version, tag, bump: next.bump, reason: next.reason, since, commits, copies, notes, lockfileCommands: lockfileCommands(opts.root, copies), remote };
 }
 

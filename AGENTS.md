@@ -175,8 +175,8 @@ The root `VERSION` holds the framework version, and only `pnpm lw-release` moves
 also writes the copies that `tools/repo/check-version.mts` names: three npm manifests and the
 observe Python version module, which a reader needs. Every other `package.json` and every
 `pyproject.toml` holds `0.0.0`, and the pack writes the release version into each packed
-`package.json` and wheel. A release commit changes `VERSION`, the changelogs and the four copies,
-and runs no `uv lock`, so `uv.lock` and the devbox step keys of the checks that read no version
+`package.json` and wheel. A release commit changes `VERSION`, the changelogs, the four copies and the `Date:` line of
+the upgrade note of its version, and runs no `uv lock`, so `uv.lock` and the devbox step keys of the checks that read no version
 stay the same.
 `pnpm lw-release [patch|minor|major|X.Y.Z] [--push] [--dry-run]` runs the release service of the
 `release` module with the framework layout. It writes `modules/<scope>/CHANGELOG.md` from the

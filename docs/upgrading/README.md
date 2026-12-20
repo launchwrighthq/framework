@@ -19,7 +19,8 @@ must be safe to run twice. A data backfill of a module is
 
 ## A page for a release
 
-Start each page with the version and its date. Then write one section per breaking change:
+Start each page with the version and the line `Date: not released yet.` The release commit
+writes the release date into that line. Then write one section per breaking change:
 
 | Part | Content |
 |---|---|

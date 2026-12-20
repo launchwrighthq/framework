@@ -269,6 +269,16 @@ describe('runRelease upgrade note', () => {
     expect(r.read('VERSION')).toBe('0.5.0\n');
   });
 
+  it('writes the release date on the Date line of the upgrade note in the release commit', async () => {
+    const r = await breaking();
+    r.commit('docs: add the 0.5.0 upgrade note', { 'docs/upgrading/0.5.0.md': '# Upgrade to 0.5.0\n\nDate: not released yet.\n\nRun lw add stats.\n' });
+    const opts = options(r, { layout: 'framework' });
+    runRelease(opts);
+    expect(r.read('docs/upgrading/0.5.0.md')).toBe('# Upgrade to 0.5.0\n\nDate: 2026-11-20.\n\nRun lw add stats.\n');
+    expect(r.git('show', '--name-only', '--format=', 'HEAD').split('\n')).toContain('docs/upgrading/0.5.0.md');
+    expect(opts.lines).toContain('writes docs/upgrading/0.5.0.md');
+  });
+
   it('refuses a framework patch while an upgrade note of a later version is committed', async () => {
     const r = await repo('0.4.1');
     r.git('tag', '-a', 'v0.4.1', '-m', 'v0.4.1');
