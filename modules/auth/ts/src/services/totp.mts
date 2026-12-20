@@ -22,7 +22,10 @@ export interface Enrollment {
   uri: string;
 }
 
-const aad = (userId: string): string => `auth_totp:${userId}`;
+/** The AAD template of a sealed TOTP secret; `{id}` is the user id. `lw secrets reseal --aad` takes the same form. */
+export const TOTP_AAD_TEMPLATE = 'auth_totp:{id}';
+
+const aad = (userId: string): string => TOTP_AAD_TEMPLATE.replaceAll('{id}', userId);
 
 export class TotpService {
   constructor(

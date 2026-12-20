@@ -80,8 +80,11 @@ export class LegacyBox {
   }
 }
 
+/** The legacy readers of config `secrets.legacy`, by name. */
+export type LegacyReaders = Readonly<Record<string, { layout: LegacyLayout; key: string; keyEncoding: LegacyKeyEncoding }>>;
+
 /** The reader `name` of config `secrets.legacy`. An unknown name throws `secrets.legacy.unknown`. */
-export function legacyBoxOf(legacy: Readonly<Record<string, { layout: LegacyLayout; key: string; keyEncoding: LegacyKeyEncoding }>>, name: string): LegacyBox {
+export function legacyBoxOf(legacy: LegacyReaders, name: string): LegacyBox {
   const cfg = legacy[name];
   if (cfg === undefined) {
     const known = Object.keys(legacy);

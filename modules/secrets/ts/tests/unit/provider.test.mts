@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type App, BootError, createApp, jsonLogger, LaunchwrightError, provider, redactLists, setRedactLists } from '@launchwrighthq/kernel';
-import { REDACTED, redact, SEALED_BOX, SealedBox, SECRETS, SECRETS_ENV, secretsProvider } from '../../src/index.mts';
+import { REDACTED, redact, SEALED_BOX, SealedBox, SECRETS, SECRETS_ENV, secretsConfig, secretsProvider } from '../../src/index.mts';
+import { LEGACY_KEY, sealNonceBodyTag } from '../support/legacy.mts';
 import { STORE_FILE } from '../support/paths.mts';
 
 const sealed = { key: Buffer.alloc(32, 1).toString('base64'), indexKey: Buffer.alloc(32, 2).toString('base64') };
@@ -45,6 +46,19 @@ describe('secretsProvider', () => {
     const box = app.get(SEALED_BOX);
     expect(box).toBeInstanceOf(SealedBox);
     expect(box.open(box.seal('x', 'a'), 'a')).toBe('x');
+  });
+
+  it('gives SEALED_BOX the legacy readers of config secrets.legacy', async () => {
+    const app = await boot({ sealed, legacy: { 'legacy-b': { layout: 'nonce-body-tag', key: LEGACY_KEY.toString('base64') } } });
+    expect(app.get(SEALED_BOX).openSealedOrLegacy(sealNonceBodyTag('JBSWY3DP'), 'totp:1', 'legacy-b')).toBe('JBSWY3DP');
+  });
+
+  it('refuses a configured column whose AAD does not match aadFixed', () => {
+    const column = { table: 'users', column: 'totp_secret' };
+    expect(secretsConfig.parse({ columns: { totp: { ...column, aad: 'users.totp:{id}' } } }).columns.totp).toEqual({ ...column, id: 'id', aad: 'users.totp:{id}', aadFixed: false, plain: 'utf8' });
+    for (const bad of [{ aad: 'totp' }, { aad: 'totp:{id}', aadFixed: true }, { aad: 'x:{id}', table: 'users; drop' }]) {
+      expect(secretsConfig.safeParse({ columns: { totp: { ...column, ...bad } } }).success).toBe(false);
+    }
   });
 
   it('a missing file path fails boot with BootError that names the key and the env file', async () => {

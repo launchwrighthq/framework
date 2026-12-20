@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { SealedBox, sealedKeyId } from '../../../src/index.mts';
-import { sealIvTagBody, sealNonceBodyTag } from '../../support/legacy.mts';
+import { LEGACY_KEY, sealIvTagBody, sealNonceBodyTag } from '../../support/legacy.mts';
 
 const KEY = Buffer.alloc(32, 1).toString('base64');
 const INDEX_KEY = Buffer.alloc(32, 2).toString('base64');
@@ -85,6 +85,24 @@ describe('SealedBox', () => {
     for (const value of [sealIvTagBody('JBSWY3DPEHPK3PXP'), sealNonceBodyTag('JBSWY3DPEHPK3PXP')]) {
       expect(() => box.open(value, 'integrations.api_token:42')).toThrow(expect.objectContaining({ code: 'secrets.sealed.foreign' }));
     }
+  });
+});
+
+describe('SealedBox.openSealedOrLegacy', () => {
+  const legacy = { 'legacy-a': { layout: 'iv-tag-body', key: LEGACY_KEY.toString('base64'), keyEncoding: 'base64' } } as const;
+  const withLegacy = new SealedBox({ key: KEY, legacy });
+
+  it('opens a framework value under its AAD and a foreign value with the named reader', () => {
+    expect(withLegacy.openSealedOrLegacy(withLegacy.seal('JBSWY3DP', 'totp:7'), 'totp:7', 'legacy-a')).toBe('JBSWY3DP');
+    expect(withLegacy.openSealedOrLegacy(sealIvTagBody('JBSWY3DP'), 'totp:7', 'legacy-a')).toBe('JBSWY3DP');
+    expect(() => withLegacy.openSealedOrLegacy(withLegacy.seal('x', 'totp:7'), 'totp:8', 'legacy-a')).toThrow(OPEN_FAILED);
+  });
+
+  it('checks the reader name for a foreign value only', () => {
+    expect(withLegacy.openSealedOrLegacy(withLegacy.seal('x', 'a'), 'a', 'gone')).toBe('x');
+    expect(() => withLegacy.openSealedOrLegacy(sealIvTagBody('x'), 'a', 'gone')).toThrow(expect.objectContaining({ code: 'secrets.legacy.unknown' }));
+    expect(() => box.openSealedOrLegacy(sealIvTagBody('x'), 'a', 'legacy-a')).toThrow(expect.objectContaining({ code: 'secrets.legacy.unknown' }));
+    expect(() => withLegacy.openSealedOrLegacy(sealIvTagBody('x', Buffer.alloc(32, 9)), 'a', 'legacy-a')).toThrow(expect.objectContaining({ code: 'secrets.legacy.open' }));
   });
 });
 

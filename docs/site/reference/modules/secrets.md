@@ -21,7 +21,8 @@ Secret store drivers (TS and a Python read side; a GitHub Actions write store in
 |---|---|---|
 | Store manager | `SECRETS` token, `SecretsManager` | `SecretsManager` (read side) |
 | Store drivers | `SecretsDriver` (kind `store`, spec version `1`) | `SecretsDriver`: `file`, `instance`, `aws-secrets-manager`, `aws-ssm`, `infisical`, `fake` |
-| Sealed box | `SEALED_BOX` token, `SealedBox` | `SealedBox` |
+| Sealed box | `SEALED_BOX` token, `SealedBox` (`openSealedOrLegacy` reads a foreign value too) | `SealedBox` |
+| Reseal | `lw secrets reseal`, `reseal`, `sealedColumnConfig` (config `secrets.columns`), `legacyBoxOf`, `LegacyReaders` | `reseal`, `lw-secrets-reseal` |
 | Redaction | `redact(value, keys, { allow })`, `keyWords` | `redact(value, keys, allow=...)`, `key_words` |
 | Provider | `secretsProvider`, the env slice token `SECRETS_ENV` | `SecretsProvider(env=...)` |
 | Contract suite | `storeContract`, `STORE_SEED` from `@launchwrighthq/secrets/testing` | `STORE_CONTRACT`, `STORE_SEED` from `launchwright.secrets.testing` |
@@ -30,6 +31,7 @@ Secret store drivers (TS and a Python read side; a GitHub Actions write store in
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
+| `columns.<name>` | `object` | `{}` | A sealed column for `lw secrets reseal --configured`: `table`, `column`, `id`, `aad`, `aadFixed`, `from`, `plain` (section Configured columns). |
 | `default` | `string` | `"file"` | The driver that `driver()` returns. `none` selects no store: a store read throws `secrets.store.none`. |
 | `drivers.<name>` | `object` | `{}` | The config of each driver. Boot builds each one. |
 | `legacy.<name>` | `object` | `{}` | A legacy reader: `layout`, `key`, `keyEncoding` (`base64`). |
