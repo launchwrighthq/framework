@@ -1,4 +1,5 @@
-import { formatIp, inCidr, parseCidr, parseIp, unmapIp } from './address.mts';
+import { type Cidr, formatIp, inCidr, type IpAddress, parseCidr, parseIp, unmapIp } from './address.mts';
+import type { RequestContext } from './context.mts';
 import type { Middleware } from './middleware.mts';
 
 /**
@@ -40,9 +41,22 @@ export function expandTrustedProxies(list: readonly string[]): string[] {
 /** The `ctx.vars` key that `originAuth` sets when the request carries a valid origin secret. */
 export const ORIGIN_VERIFIED = 'http.origin.verified';
 
+/** A header that holds the client address, such as `cf-connecting-ip`, and the peers that may send it. */
+export interface ClientIpHeader {
+  /** The lower case header name. */
+  name: string;
+  /** Addresses, CIDR ranges or preset names of the direct peers whose header counts. */
+  peers: readonly string[];
+}
+
 export interface ClientIpOptions {
   /** Addresses, CIDR ranges or preset names (`cloudflare`) of the proxies in front of the app. */
   trustedProxies?: readonly string[];
+  /**
+   * Take the client address from this header when the direct peer is one of `peers` and the
+   * value is an IP address. Else the `X-Forwarded-For` walk applies.
+   */
+  header?: ClientIpHeader;
   /**
    * Read the host from `X-Forwarded-Host` when the request comes from a trusted proxy or carries a
    * valid origin secret. The last value of the header counts: the nearest proxy wrote it.
@@ -63,18 +77,31 @@ function lastValue(header: string | null): string | undefined {
 /** A host such as `shop.example.com` or `shop.example.com:8443`, without a path or user part. */
 const HOST = /^(?:\[[0-9a-fA-F:.]+\]|[A-Za-z0-9.-]+)(?::\d{1,5})?$/;
 
+/** True when `ip` is in one of `ranges`. */
+function inRanges(ip: IpAddress, ranges: readonly Cidr[]): boolean {
+  return ranges.some((r) => inCidr(ip, r));
+}
+
+/** The address of `header` when `peer` is one of its peers, else undefined. */
+function headerAddress(ctx: RequestContext, peer: IpAddress, header: ClientIpHeader | undefined, peers: readonly Cidr[]): string | undefined {
+  if (header === undefined || !inRanges(peer, peers)) return undefined;
+  const ip = parseIp((ctx.req.headers.get(header.name) ?? '').trim());
+  return ip === null ? undefined : formatIp(unmapIp(ip));
+}
+
 /**
  * The client address of a request, from right to left: start at the peer address; while that
  * address is a trusted proxy, take the next address from the right end of `X-Forwarded-For`.
- * Without trusted proxies, the header is ignored. The result goes to `ctx.ip`. With
- * `forwardedHost`, a request from a trusted peer or with a valid origin secret sets `ctx.host`
- * from `X-Forwarded-Host`.
+ * Without trusted proxies, the header is ignored. With `header`, a request from one of its peers
+ * takes the address of that header first. The result goes to `ctx.ip`. With `forwardedHost`, a
+ * request from a trusted peer or with a valid origin secret sets `ctx.host` from `X-Forwarded-Host`.
  */
 export function clientIp(opts: ClientIpOptions = {}): Middleware {
   const trusted = expandTrustedProxies(opts.trustedProxies ?? []).map(parseCidr);
+  const headerPeers = expandTrustedProxies(opts.header?.peers ?? []).map(parseCidr);
   const isTrusted = (addr: string): boolean => {
     const ip = parseIp(addr);
-    return ip !== null && trusted.some((r) => inCidr(ip, r));
+    return ip !== null && inRanges(ip, trusted);
   };
   return (ctx, next) => {
     const peer = ctx.remoteAddr === undefined ? null : parseIp(ctx.remoteAddr);
@@ -84,6 +111,11 @@ export function clientIp(opts: ClientIpOptions = {}): Middleware {
       if (forwarded !== undefined && HOST.test(forwarded)) ctx.host = forwarded.toLowerCase();
     }
     if (peer === null) return next();
+    const fromHeader = headerAddress(ctx, peer, opts.header, headerPeers);
+    if (fromHeader !== undefined) {
+      ctx.ip = fromHeader;
+      return next();
+    }
     let current = formatIp(unmapIp(peer));
     const chain = (ctx.req.headers.get('x-forwarded-for') ?? '')
       .split(',')

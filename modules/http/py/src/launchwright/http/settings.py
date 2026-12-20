@@ -83,8 +83,35 @@ class TraceSettings(SectionModel):
     accept: Literal["proxy", "always", "never"] = "proxy"
 
 
+def _check_ranges(items: list[str]) -> list[str]:
+    for item in expand_trusted_proxies(items):
+        ipaddress.ip_network(item, strict=False)
+    return items
+
+
+class ClientIpHeaderSettings(SectionModel):
+    """Section ``http.clientIpHeader``, the same keys as the TS section.
+
+    ``name`` is a header that holds the client address, such as ``cf-connecting-ip``. The client
+    address comes from it only when the direct peer is in ``peers``: addresses, CIDR ranges or
+    presets.
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    name: str = Field(pattern=r"^[a-z0-9-]+$")
+    peers: list[str] = Field(min_length=1)
+
+    @field_validator("peers")
+    @classmethod
+    def _ranges(cls, value: list[str]) -> list[str]:
+        return _check_ranges(value)
+
+
 class HttpSettings(SectionModel):
     """``trusted_proxies``: addresses, CIDR ranges or presets (``cloudflare``) of proxies.
+
+    ``client_ip_header``: a header that holds the client address, read from its peers only.
 
     ``forward``: the forward route settings. None: ``current_actor``, ``require`` and
     ``ForwardGuard.from_settings`` raise ``http.forward.unconfigured``.
@@ -95,9 +122,12 @@ class HttpSettings(SectionModel):
         {
             "admission",
             "bodyLimit",
+            "bodyLimitRefusal",
             "client",
             "cors",
+            "corsRules",
             "csrf",
+            "csrfOrigin",
             "forwardedHost",
             "origin",
             "routes",
@@ -111,6 +141,7 @@ class HttpSettings(SectionModel):
     )
 
     trusted_proxies: list[str] = []
+    client_ip_header: ClientIpHeaderSettings | None = None
     forward: ForwardSettings | None = None
     health: HealthSettings = HealthSettings()
     trace: TraceSettings = TraceSettings()
@@ -118,6 +149,4 @@ class HttpSettings(SectionModel):
     @field_validator("trusted_proxies")
     @classmethod
     def _ranges(cls, value: list[str]) -> list[str]:
-        for item in expand_trusted_proxies(value):
-            ipaddress.ip_network(item, strict=False)
-        return value
+        return _check_ranges(value)

@@ -218,8 +218,9 @@ The global middleware runs for every request, also for an unknown path. In order
 
 1. `strictPath`, when `http.strictPath` is true.
 2. `originAuth`, when `http.origin` is set.
-3. `clientIp`, which finds `ctx.ip` and, with `http.forwardedHost`, `ctx.host`.
-4. `cors`, when `http.cors` is set and the route has no CORS rules of its own.
+3. `clientIp`, which finds `ctx.ip` (from `http.clientIpHeader` or `X-Forwarded-For`) and, with
+   `http.forwardedHost`, `ctx.host`.
+4. `cors`, when `http.cors` or `http.corsRules` is set and the route has no CORS rules of its own.
 5. The middleware of `HTTP_MIDDLEWARE`.
 
 ### Route Middleware and Guards {#route-middleware-and-guards}

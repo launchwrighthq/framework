@@ -2,6 +2,7 @@ import { CLOCK } from '@launchwrighthq/kernel';
 import { fakeClock } from '@launchwrighthq/testing';
 import { describe, expect, it } from 'vitest';
 import {
+  bodyLimit,
   buildHonoApp,
   inCidr,
   MemoryRateStore,
@@ -90,6 +91,19 @@ describe('bodyLimit', () => {
     const pass = async (_c: unknown, next: () => Promise<Response | void>) => next();
     const hono = buildHonoApp(app, [routes((r) => r.group({ prefix: '/after', middleware: [pass as never], bodyLimitAfterMiddleware: true }, (g) => g.post('/x', async ({ ctx }) => ctx.req.text())))]);
     expect((await hono.request('/after/x', { method: 'POST', body: '123456789' })).status).toBe(413);
+  });
+
+  it('answers with the status, code and message of config http.bodyLimitRefusal', async () => {
+    const refusal = { status: 400, code: 'bad_request', message: 'The body is too large.' };
+    const app = await bootApp({ http: { csrf: false, bodyLimit: 8, bodyLimitRefusal: refusal } });
+    const hono = buildHonoApp(app, [routes((r) => r.post('/echo', async ({ ctx }) => ctx.req.text()))]);
+    const res = await hono.request('/echo', { method: 'POST', body: '123456789' });
+    expect(res.status).toBe(refusal.status);
+    expect(await res.json()).toEqual({ error: { code: refusal.code, message: refusal.message } });
+  });
+
+  it('refuses a refusal status outside 4xx', () => {
+    expect(() => bodyLimit(8, { status: 500 })).toThrow(expect.objectContaining({ code: 'http.body.refusal' }));
   });
 
   it('parses a size with its unit into bytes', () => {

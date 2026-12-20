@@ -129,7 +129,7 @@ The `http` module answers these codes without your code:
 | 403 | `http.csrf.invalid`, `http.csrf.origin` | The CSRF check failed. |
 | 403 | `http.origin.denied` | A request to an origin-auth path without the edge secret. |
 | 404 | `http.not_found` | No route matches the path. |
-| 413 | `http.body.too_large` | The body is over `bodyLimit`. |
+| 413 | `http.body.too_large` | The body is over `bodyLimit`. Config `http.bodyLimitRefusal` changes the status and the code. |
 | 415 | `http.csrf.media_type` | A write with a body that is not JSON, in `'origin'` CSRF mode. |
 | 429 | `http.rate.limited` | An inline rate limit without the `ratelimit` module. With the module, the code is `ratelimit.limited`. See [Rate Limiting](rate-limiting.md). |
 | 500 | `http.internal` | An error that is not an `HttpError`. |

@@ -45,15 +45,19 @@ export function csrf(opts: CsrfOptions = {}): Middleware {
 }
 
 export interface CsrfOriginOptions {
-  /** More origins that may write, such as `https://app.example.com`. The request host is always allowed. */
-  origins?: readonly string[];
+  /** More origins that may write, such as `https://app.example.com`. */
+  origins?: readonly string[] | undefined;
+  /** An origin whose host is the request host (`ctx.host`) may write. The default is true. */
+  sameHost?: boolean | undefined;
+  /** Hosts, such as `admin.example.com`, whose origins may write only with the `https` scheme. */
+  httpsHosts?: readonly string[] | undefined;
 }
 
-/** The `host` of an http or https origin, lower case, or null for `null` and any other value. */
-function originHost(origin: string): string | null {
+/** An http or https origin as a URL, or null for `null` and any other value. */
+function webOrigin(origin: string): URL | null {
   if (!URL.canParse(origin)) return null;
   const url = new URL(origin);
-  return url.protocol === 'http:' || url.protocol === 'https:' ? url.host.toLowerCase() : null;
+  return url.protocol === 'http:' || url.protocol === 'https:' ? url : null;
 }
 
 /** True for `application/json` and any `application/<x>+json` type. */
@@ -62,22 +66,41 @@ function isJson(type: string): boolean {
   return base === 'application/json' || /^application\/[a-z0-9.+-]+\+json$/.test(base);
 }
 
+/** The origin rules of `csrfOrigin`, with lower case origins and hosts. */
+interface OriginRules {
+  allowed: ReadonlySet<string>;
+  httpsHosts: ReadonlySet<string>;
+  sameHost: boolean;
+}
+
+/** True when `origin` may write: an origin of `allowed`, or an origin of the request host. */
+function originAllowed(origin: string, requestHost: string, rules: OriginRules): boolean {
+  // The URL parser gives the host in lower case.
+  const url = webOrigin(origin);
+  if (url !== null && rules.httpsHosts.has(url.host) && url.protocol !== 'https:') return false;
+  if (rules.allowed.has(origin.toLowerCase())) return true;
+  return rules.sameHost && url !== null && url.host === requestHost.toLowerCase();
+}
+
 /**
  * The origin check of `csrf: 'origin'`, for clients that send no CSRF header. A write (`POST`,
  * `PUT`, `PATCH`, `DELETE`) gets 403 `http.csrf.origin` when its `Origin` is not the request host
- * (`ctx.host`) or one of `origins`, or when `Sec-Fetch-Site` is `cross-site`. A write with a body
- * or a content type that is not JSON gets 415 `http.csrf.media_type`, because a cross-site form
- * cannot send JSON without a preflight.
+ * (`ctx.host`, unless `sameHost` is false) or one of `origins`, when its host is one of
+ * `httpsHosts` and its scheme is not `https`, or when `Sec-Fetch-Site` is `cross-site`. A write
+ * with a body or a content type that is not JSON gets 415 `http.csrf.media_type`, because a
+ * cross-site form cannot send JSON without a preflight.
  */
 export function csrfOrigin(opts: CsrfOriginOptions = {}): Middleware {
-  const allowed = new Set((opts.origins ?? []).map((o) => o.toLowerCase()));
+  const rules: OriginRules = {
+    allowed: new Set((opts.origins ?? []).map((o) => o.toLowerCase())),
+    httpsHosts: new Set((opts.httpsHosts ?? []).map((h) => h.toLowerCase())),
+    sameHost: opts.sameHost !== false,
+  };
   return async (ctx, next) => {
     if (SAFE.has(ctx.req.method)) return next();
     const origin = ctx.req.headers.get('origin');
-    if (origin !== null) {
-      const host = originHost(origin);
-      const same = host !== null && host === (ctx.host ?? ctx.url.host).toLowerCase();
-      if (!same && !allowed.has(origin.toLowerCase())) throw new HttpError(403, 'http.csrf.origin', 'This origin may not write here.');
+    if (origin !== null && !originAllowed(origin, ctx.host ?? ctx.url.host, rules)) {
+      throw new HttpError(403, 'http.csrf.origin', 'This origin may not write here.');
     }
     if ((ctx.req.headers.get('sec-fetch-site') ?? '').trim().toLowerCase() === 'cross-site') {
       throw new HttpError(403, 'http.csrf.origin', 'A cross-site request may not write here.');

@@ -209,6 +209,17 @@ modules: {
 },
 ```
 
+An edge that writes the client address in its own header, such as `cf-connecting-ip`, needs
+`http.clientIpHeader`. `clientIp` reads the header only from a direct peer in `peers`, and a value
+that is not an IP address falls back to `X-Forwarded-For`. List the proxy between the edge and the
+app in `peers` too:
+
+```ts
+modules: {
+  http: { clientIpHeader: { name: 'cf-connecting-ip', peers: ['cloudflare', '172.18.0.0/16'] } },
+},
+```
+
 `ctx.host` is the host of the request URL. With `http.forwardedHost: true`, it is the last value of
 `X-Forwarded-Host`, but only when a trusted proxy or a valid origin secret sent the request.
 
@@ -230,7 +241,9 @@ A body over the limit answers 413 `http.body.too_large`. A `Content-Length` over
 once, and a stream fails when the count passes the limit. A route that takes longer than its
 timeout answers 504 `http.timeout`, and `ctx.signal` aborts so the handler can stop its work. The
 timeout reads time from the kernel `CLOCK`, so a fake clock that a test binds moves it. A
-size is a byte count or a text such as `1mb`. A bad size throws `http.size.invalid`.
+size is a byte count or a text such as `1mb`. A bad size throws `http.size.invalid`. Config
+`http.bodyLimitRefusal` changes the answer to a large body, for example
+`{ status: 400, code: 'bad_request' }`.
 
 The body limit runs before the group middleware. Set `bodyLimitAfterMiddleware: true` on a group or
 a route to run it after the route middleware. A middleware of the group can then answer an
@@ -272,6 +285,24 @@ header, so list the origins when you set it. `exposeHeaders` defaults to `['x-lw
 the release watch of the browser app reads the release id of each answer. A list of your own
 replaces the default, so add `x-lw-release` to it.
 
+Config `http.corsRules` sets rules by path prefix, also for the routes of other modules. The first
+rule with a prefix of the request path applies, and any other path gets `http.cors`:
+
+```ts
+modules: {
+  http: {
+    corsRules: [
+      { paths: ['/v1/'], origins: '*', exposeHeaders: ['ratelimit', 'retry-after'], grantErrors: true },
+      { paths: ['/api/'], origins: ['https://app.podcasts.example'], credentials: true, ungranted: 'empty' },
+    ],
+  },
+},
+```
+
+`grantErrors: true` sends the grant headers on a refusal that a guard, a rate limit or a middleware
+throws, so the browser app reads the 401 or the 429. `ungranted: 'empty'` answers an `OPTIONS` with
+no grant with an empty 204, and `preflightStatus` sets the status of a preflight answer.
+
 ## CSRF Checks {#csrf-checks}
 
 Config `http.csrf` sets the default mode of every route. A group or a route overrides it.
@@ -279,8 +310,19 @@ Config `http.csrf` sets the default mode of every route. A group or a route over
 | Mode | Check |
 |---|---|
 | `true` (default) | The double-submit cookie. An unsafe request with cookies sends `x-csrf-token` equal to the `__Host-lw_csrf` cookie, else it answers 403 `http.csrf.invalid`. |
-| `'origin'` | For clients that send no CSRF header. A write answers 403 `http.csrf.origin` when its `Origin` is not the request host or an origin of the CORS list. A write with a body that is not JSON answers 415 `http.csrf.media_type`. |
+| `'origin'` | For clients that send no CSRF header. A write answers 403 `http.csrf.origin` when its `Origin` is not the request host or an allowed origin. A write with a body that is not JSON answers 415 `http.csrf.media_type`. |
 | `false` | No check. Use it for a webhook that carries a signature. |
+
+The allowed origins of `'origin'` are the origins of the CORS rule of the route. Config
+`http.csrfOrigin` or the group option `csrfOrigin` sets them in its own list with `origins`.
+`sameHost: false` refuses the request host, and `httpsHosts` admits an origin of those hosts only
+with `https`. A console group that only its own site may write to:
+
+```ts
+r.group({ prefix: '/api/console', csrf: 'origin', csrfOrigin: { sameHost: false, origins: ['https://console.podcasts.example'] } }, (g) => {
+  g.post('/shows', shows.create, { id: 'shows.create' });
+});
+```
 
 ## Testing {#testing}
 
