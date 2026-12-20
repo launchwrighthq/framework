@@ -55,11 +55,11 @@
       },
       {
         "group": "web",
-        "total": 23,
+        "total": 24,
         "rows": [
           {
             "os": "desktop",
-            "users": 23
+            "users": 24
           },
           {
             "os": "android",
@@ -76,6 +76,6 @@
         ]
       }
     ],
-    "computedAt": "2026-12-20T03:51:47.822Z"
+    "computedAt": "2026-12-20T11:53:33.329Z"
   }
 }

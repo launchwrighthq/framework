@@ -4,17 +4,17 @@
   "query": "",
   "status": 200,
   "body": {
-    "id": "01a29193-be94-73d8-acfd-7525c4dee298",
-    "userId": "01a29193-be8f-7564-a1fb-fa0c772268b9",
+    "id": "01a2934c-cbec-73d5-919b-bcd7f4e07502",
+    "userId": "01a2934c-cbe9-743a-b8ff-cc31a9329f97",
     "kind": "user",
     "impersonatorId": null,
     "method": "email-otp",
     "device": "Chrome on Windows",
     "ip": "198.51.100.41",
     "country": "NL",
-    "createdAt": "2026-12-20T03:51:48.075Z",
-    "lastSeenAt": "2026-12-20T03:51:48.075Z",
-    "expiresAt": "2027-01-19T03:51:48.075Z",
+    "createdAt": "2026-12-20T11:53:33.498Z",
+    "lastSeenAt": "2026-12-20T11:53:33.498Z",
+    "expiresAt": "2027-01-19T11:53:33.498Z",
     "current": false,
     "audience": "default"
   }

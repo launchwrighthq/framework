@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a2934b-1244-74d2-beff-4ad3df27c589",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2934b-1244-74d2-beff-4ad3df27c589",
+    "email": "alice.rivera@example.com",
+    "displayName": "Alice Rivera",
+    "locale": "ru",
+    "status": "active",
+    "createdAt": "2026-12-19T06:51:40.432Z",
+    "identities": [],
+    "sessions": {
+      "live": 2,
+      "lastSeenAt": "2026-12-19T07:51:40.434Z"
+    }
+  }
+}

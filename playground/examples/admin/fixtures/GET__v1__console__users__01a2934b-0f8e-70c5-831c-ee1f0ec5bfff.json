@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a2934b-0f8e-70c5-831c-ee1f0ec5bfff",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2934b-0f8e-70c5-831c-ee1f0ec5bfff",
+    "email": "olivia.hayes@example.com",
+    "displayName": "Olivia Hayes",
+    "locale": "ru",
+    "status": "active",
+    "createdAt": "2026-11-24T02:51:39.738Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

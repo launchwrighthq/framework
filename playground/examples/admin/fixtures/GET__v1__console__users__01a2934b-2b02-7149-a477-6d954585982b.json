@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a2934b-2b02-7149-a477-6d954585982b",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2934b-2b02-7149-a477-6d954585982b",
+    "email": "marco.rossi@example.com",
+    "displayName": "Marco Rossi",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-10T11:51:46.768Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

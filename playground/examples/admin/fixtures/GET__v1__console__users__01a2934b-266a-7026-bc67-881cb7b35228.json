@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a2934b-266a-7026-bc67-881cb7b35228",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2934b-266a-7026-bc67-881cb7b35228",
+    "email": "lena.novak@example.com",
+    "displayName": "Lena Novak",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-11-28T11:51:45.592Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

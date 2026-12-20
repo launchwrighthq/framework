@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a2934b-1226-7312-bca7-be2b0b4440a8",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2934b-1226-7312-bca7-be2b0b4440a8",
+    "email": "iris.cooper@example.com",
+    "displayName": "Iris Cooper",
+    "locale": "pt-BR",
+    "status": "active",
+    "createdAt": "2026-12-17T05:51:40.403Z",
+    "identities": [],
+    "sessions": {
+      "live": 1,
+      "lastSeenAt": "2026-12-17T05:51:40.405Z"
+    }
+  }
+}

@@ -4,13 +4,13 @@
   "query": "",
   "status": 201,
   "body": {
-    "id": "01a29194-b84a-773b-b122-8c6eb945babf",
+    "id": "01a2934d-b1cd-775d-8413-79b411267ca1",
     "tenantId": "00000000-0000-0000-0000-000000000000",
     "slug": "maple-reads",
     "name": "Maple Reads",
     "status": "active",
     "house": false,
-    "ownerId": "01a29191-34c7-7509-aefe-be0dbb7af1b4",
+    "ownerId": "01a2934b-0eff-7487-b299-3883dcad7a84",
     "ownerName": "Ava Thompson",
     "ownerEmail": "ava.thompson@example.com",
     "members": 0,
@@ -24,7 +24,7 @@
     "netMinor": 0,
     "grossMinor": 0,
     "currency": "USD",
-    "createdAt": "2026-12-20T03:52:51.995Z",
+    "createdAt": "2026-12-20T11:54:32.343Z",
     "removedAt": null
   }
 }

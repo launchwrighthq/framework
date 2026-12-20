@@ -4,13 +4,13 @@
   "query": "",
   "status": 200,
   "body": {
-    "id": "01a29191-7b58-7503-8a3f-d5eaf2780a4f",
+    "id": "01a2934b-2bda-72f3-8101-1d0562a80437",
     "tenantId": "00000000-0000-0000-0000-000000000000",
     "slug": "willow-tech",
     "name": "Willow Tech",
     "status": "inactive",
     "house": false,
-    "ownerId": "01a29191-7b4e-7319-8d99-e86b127b8d19",
+    "ownerId": "01a2934b-2bd5-730a-ae2f-2bf3de7a83f9",
     "ownerName": "Yuki Tanaka",
     "ownerEmail": "yuki.tanaka@example.com",
     "members": 0,
@@ -25,7 +25,7 @@
     "netMinor": 9199,
     "grossMinor": 9199,
     "currency": "USD",
-    "createdAt": "2026-12-14T03:49:19.781Z",
+    "createdAt": "2026-12-14T11:51:46.979Z",
     "removedAt": null
   }
 }

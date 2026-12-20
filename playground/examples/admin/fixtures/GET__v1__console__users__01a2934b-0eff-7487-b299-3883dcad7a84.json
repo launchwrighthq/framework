@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a2934b-0eff-7487-b299-3883dcad7a84",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2934b-0eff-7487-b299-3883dcad7a84",
+    "email": "ava.thompson@example.com",
+    "displayName": "Ava Thompson",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-11-21T11:51:39.594Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

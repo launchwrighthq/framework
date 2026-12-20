@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a2934b-28cd-757e-a4dc-e888f4434cb8",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2934b-28cd-757e-a4dc-e888f4434cb8",
+    "email": "sara.lind@example.com",
+    "displayName": "Sara Lind",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-06T11:51:46.203Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

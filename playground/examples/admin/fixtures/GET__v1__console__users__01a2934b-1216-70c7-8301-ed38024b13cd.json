@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a2934b-1216-70c7-8301-ed38024b13cd",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2934b-1216-70c7-8301-ed38024b13cd",
+    "email": "samuel.ward@example.com",
+    "displayName": "Samuel Ward",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-16T10:51:40.387Z",
+    "identities": [],
+    "sessions": {
+      "live": 1,
+      "lastSeenAt": "2026-12-16T10:51:40.392Z"
+    }
+  }
+}

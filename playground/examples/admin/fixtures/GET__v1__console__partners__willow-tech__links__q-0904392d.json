@@ -6,7 +6,7 @@
   "body": {
     "rows": [
       {
-        "id": "61b7e561-1eed-4676-8d3f-d5414d13a212",
+        "id": "d16c1678-243e-40f7-b3d5-7e5cc6ab6939",
         "code": 1,
         "name": "Video description",
         "kind": "direct",
@@ -24,11 +24,11 @@
         "faces": [
           {
             "kind": "miniapp",
-            "url": "https://t.me/playground_bot?startapp=r_8cshnJZuaQ"
+            "url": "https://t.me/playground_bot?startapp=r_Ophcc1bWPN"
           },
           {
             "kind": "bot",
-            "url": "https://t.me/playground_bot?start=r_8cshnJZuaQ"
+            "url": "https://t.me/playground_bot?start=r_Ophcc1bWPN"
           }
         ],
         "domain": null,
@@ -38,14 +38,14 @@
           "newUsers": 2,
           "goalMet": 1,
           "revenueMinor": 2900,
-          "lastEventAt": "2026-12-20T03:49:20.061Z",
+          "lastEventAt": "2026-12-20T11:51:47.097Z",
           "missingParams": 0
         },
-        "createdAt": "2026-12-20T03:49:19.822Z",
+        "createdAt": "2026-12-20T11:51:46.999Z",
         "archivedAt": null
       },
       {
-        "id": "b6c6b83f-654e-405f-8c6d-4bc58c012c3e",
+        "id": "1c78a872-9a03-474f-a5e8-0f588d3e5373",
         "code": 2,
         "name": "Newsletter",
         "kind": "direct",
@@ -63,11 +63,11 @@
         "faces": [
           {
             "kind": "miniapp",
-            "url": "https://t.me/playground_bot?startapp=r_0BjL4XeMVw"
+            "url": "https://t.me/playground_bot?startapp=r_PQpp1NKCs8"
           },
           {
             "kind": "bot",
-            "url": "https://t.me/playground_bot?start=r_0BjL4XeMVw"
+            "url": "https://t.me/playground_bot?start=r_PQpp1NKCs8"
           }
         ],
         "domain": null,
@@ -77,14 +77,14 @@
           "newUsers": 3,
           "goalMet": 2,
           "revenueMinor": 3399,
-          "lastEventAt": "2026-12-20T03:49:20.422Z",
+          "lastEventAt": "2026-12-20T11:51:47.256Z",
           "missingParams": 0
         },
-        "createdAt": "2026-12-20T03:49:20.090Z",
+        "createdAt": "2026-12-20T11:51:47.110Z",
         "archivedAt": null
       },
       {
-        "id": "dd9e5d58-cda8-4b89-bf5e-16551a0a5b3d",
+        "id": "c696459f-4ff4-43c8-8d9f-ac1b84339a72",
         "code": 3,
         "name": "Channel post",
         "kind": "direct",
@@ -102,11 +102,11 @@
         "faces": [
           {
             "kind": "miniapp",
-            "url": "https://t.me/playground_bot?startapp=r_dEM7KcY07b"
+            "url": "https://t.me/playground_bot?startapp=r_uOGApEjHgX"
           },
           {
             "kind": "bot",
-            "url": "https://t.me/playground_bot?start=r_dEM7KcY07b"
+            "url": "https://t.me/playground_bot?start=r_uOGApEjHgX"
           }
         ],
         "domain": null,
@@ -116,10 +116,10 @@
           "newUsers": 1,
           "goalMet": 1,
           "revenueMinor": 2900,
-          "lastEventAt": "2026-12-20T03:49:20.614Z",
+          "lastEventAt": "2026-12-20T11:51:47.343Z",
           "missingParams": 0
         },
-        "createdAt": "2026-12-20T03:49:20.507Z",
+        "createdAt": "2026-12-20T11:51:47.293Z",
         "archivedAt": null
       }
     ],
