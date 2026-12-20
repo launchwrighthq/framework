@@ -16,8 +16,8 @@ sources:
   - modules/gpu-image/py/src/launchwright/gpu_image/services/running.py
   - modules/gpu-image/py/src/launchwright/gpu_image/services/versions.py
 synced:
-  commit: 6d25a3fcc
-  hash: sha256:e8db1680abe0f4f4816bb9ae5ef1b1dc828363b58a2a1d807b3da23371d1d5f3
+  commit: 6b372c81b
+  hash: sha256:a40f84fe09f21c458f23a28d8ea60408d31f2502ec1cb7ad321b4bdcaa609fe3
 ---
 
 # Versioning and Releases
@@ -191,6 +191,8 @@ The framework layout also needs an upgrade note for a breaking release. When a c
 last tag is breaking and `docs/upgrading/X.Y.Z.md` does not exist, the release refuses
 (`release.upgrade.missing`). The message names the file and each breaking commit, and the release
 writes nothing. `--dry-run` refuses too. Write and commit the note, then run the release again.
+The note can say `Date: not released yet.`: the release commit writes the release date into its
+`Date:` line.
 
 A breaking commit of the framework also carries a `!` in its subject. When a commit holds a
 `BREAKING CHANGE:` footer and no `!`, the release refuses with `release.breaking.unmarked` and

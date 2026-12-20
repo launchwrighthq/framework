@@ -130,6 +130,8 @@ framework repo:
 - `layout: 'framework'` also refuses a release with a breaking change when the commits hold no
   upgrade note `docs/upgrading/X.Y.Z.md` (`release.upgrade.missing`). The message names the
   file and each breaking commit, and nothing is written. A dry run refuses too.
+- `layout: 'framework'` writes the release date into the `Date:` line of the upgrade note
+  `docs/upgrading/X.Y.Z.md` when the note exists, in the release commit.
 - `layout: 'framework'` also refuses a release when a commit holds a `BREAKING CHANGE:` footer
   and no `!` in its subject (`release.breaking.unmarked`). The message names each commit. Reword
   the subject to `type(scope)!:`, so that the log shows the breaking change.
