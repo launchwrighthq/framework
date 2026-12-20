@@ -47,7 +47,7 @@ class SecretsSettings(ManagerConfig, SectionModel):
     ``--batch-size``."""
 
     model_config = ConfigDict(populate_by_name=True)
-    ts_keys = frozenset({"legacy", "resealTimeoutMs"})
+    ts_keys = frozenset({"columns", "legacy", "resealTimeoutMs"})
 
     default: str = "file"
     drivers: dict[str, dict[str, Any]] = Field(default_factory=dict)

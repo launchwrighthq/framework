@@ -1,7 +1,7 @@
 // Field encryption: AES-256-GCM with a bound AAD, and a blind index for lookups.
 import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:crypto';
 import { LaunchwrightError, safeEqual } from '@launchwrighthq/kernel';
-import { isForeignSealed } from './legacy-box.mts';
+import { isForeignSealed, type LegacyBox, legacyBoxOf, type LegacyReaders } from './legacy-box.mts';
 import { DEFAULT_KEY_ID, isKeyId, type KeyInput, keyBytes, type KeyRing, keyRing, type SealedKeyOptions } from './sealed-keys.mts';
 
 /** The tag of the layout with no key id. Its values open with the key id `default`. */
@@ -22,6 +22,8 @@ export type { KeyInput } from './sealed-keys.mts';
 export interface SealedBoxOptions extends SealedKeyOptions {
   /** Without it, `blindIndex` throws `secrets.sealed.no_index`. */
   indexKey?: KeyInput | undefined;
+  /** The readers of config `secrets.legacy` that `openSealedOrLegacy` names. Default: none. */
+  legacy?: LegacyReaders | undefined;
 }
 
 function openError(reason: string, cause?: unknown): LaunchwrightError {
@@ -54,9 +56,12 @@ function prefixOf(id: string): string {
 export class SealedBox {
   private readonly ring: KeyRing;
   private readonly indexKey: Buffer | undefined;
+  private readonly legacy: LegacyReaders;
+  private readonly legacyBoxes = new Map<string, LegacyBox>();
 
   constructor(opts: SealedBoxOptions) {
     this.ring = keyRing(opts);
+    this.legacy = opts.legacy ?? {};
     this.indexKey = opts.indexKey === undefined ? undefined : keyBytes(opts.indexKey, 'indexKey');
     for (const key of this.ring.keys.values()) {
       if (this.indexKey !== undefined && safeEqual(key, this.indexKey)) {
@@ -119,6 +124,21 @@ export class SealedBox {
     } catch (cause) {
       throw openError('the authentication failed (wrong key, wrong AAD or a changed value)', cause);
     }
+  }
+
+  /**
+   * Opens a value in a framework layout with `open` under `aad`, or a foreign `v1.` value with the
+   * legacy reader `legacyName`, read as UTF-8. A foreign value has no AAD. The reader name is
+   * checked only for a foreign value: an unknown one throws `secrets.legacy.unknown`.
+   */
+  openSealedOrLegacy(value: string, aad: string, legacyName: string): string {
+    if (!isForeignSealed(value)) return this.open(value, aad);
+    let reader = this.legacyBoxes.get(legacyName);
+    if (reader === undefined) {
+      reader = legacyBoxOf(this.legacy, legacyName);
+      this.legacyBoxes.set(legacyName, reader);
+    }
+    return reader.openText(value);
   }
 
   /** HMAC-SHA256 of the value with the index key, as lower-case hex. */

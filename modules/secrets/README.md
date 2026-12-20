@@ -21,7 +21,8 @@ The Python side gives `SealedBox`, `redact`, `SecretsProvider` and the read side
 |---|---|---|
 | Store manager | `SECRETS` token, `SecretsManager` | `SecretsManager` (read side) |
 | Store drivers | `SecretsDriver` (kind `store`, spec version `1`) | `SecretsDriver`: `file`, `instance`, `aws-secrets-manager`, `aws-ssm`, `infisical`, `fake` |
-| Sealed box | `SEALED_BOX` token, `SealedBox` | `SealedBox` |
+| Sealed box | `SEALED_BOX` token, `SealedBox` (`openSealedOrLegacy` reads a foreign value too) | `SealedBox` |
+| Reseal | `lw secrets reseal`, `reseal`, `sealedColumnConfig` (config `secrets.columns`), `legacyBoxOf`, `LegacyReaders` | `reseal`, `lw-secrets-reseal` |
 | Redaction | `redact(value, keys, { allow })`, `keyWords` | `redact(value, keys, allow=...)`, `key_words` |
 | Provider | `secretsProvider`, the env slice token `SECRETS_ENV` | `SecretsProvider(env=...)` |
 | Contract suite | `storeContract`, `STORE_SEED` from `@launchwrighthq/secrets/testing` | `STORE_CONTRACT`, `STORE_SEED` from `launchwright.secrets.testing` |
@@ -128,6 +129,17 @@ key. `legacyBoxOf(cfg.legacy, name).open(value)` returns the plain bytes, and a 
 throws `secrets.legacy.open`. `fixtures/legacy-box/samples.json` holds fake values sealed in each
 layout under a test key.
 
+Until the reseal has run, an app reads both forms with
+`SEALED_BOX.openSealedOrLegacy(value, aad, legacyName)`. It opens a framework value with `open`
+under `aad`, and a foreign value with the reader `secrets.legacy.<legacyName>` as UTF-8 text. A
+foreign value has no AAD. The reader name is checked for a foreign value only, so an unknown name
+throws `secrets.legacy.unknown` only when such a value arrives. A `SealedBox` built by hand takes
+the readers in its `legacy` option.
+
+```ts
+const secret = app.get(SEALED_BOX).openSealedOrLegacy(row.totpSecret, `users.totp_secret:${row.id}`, 'legacy-a');
+```
+
 ```bash
 lw secrets reseal --table integrations --column api_token --from legacy-a --aad 'integrations.api_token:{id}' [--id id] [--plain base32] [--dry-run]
 ```
@@ -153,10 +165,50 @@ opens in every row of the column, so prefer a template with `{id}` for new data.
 with a template that holds `{id}` is a usage error and exits 2. `--plan` does not take
 `--aad-fixed`.
 
-Both forms of `lw secrets reseal` read section `db` as `lw db` does. When a `pg` section has no
-`url` (the shell has no `DATABASE_URL`), the `DATABASE_URL` of the env file of `--env` fills it.
-`lw --env local` reads `.env.local`, and `lw --env staging` reads the file of `dev.envFiles.named`.
-The command never prints the URL.
+### Configured columns
+
+A project can declare its sealed columns once, in config `secrets.columns`. Each entry has a name
+and the fields of the column form:
+
+| Field | Default | Meaning |
+|---|---|---|
+| `table` | required | The table, a lower-case SQL name or `schema.table`. |
+| `column` | required | The sealed column. |
+| `id` | `id` | The column that identifies a row. |
+| `aad` | required | The AAD template with `{id}`, or one fixed AAD when `aadFixed` is true. |
+| `aadFixed` | `false` | Seal every row with `aad` as one fixed AAD. `aad` then holds no `{id}`. |
+| `from` | none | The reader of `secrets.legacy` for the foreign values. Without it, a foreign value fails its row with `secrets.sealed.foreign`. |
+| `plain` | `utf8` | How the opened bytes become text: `utf8`, `base32`, `hex` or `base64`. |
+
+An `aad` without `{id}` and no `aadFixed`, or with `{id}` and `aadFixed`, fails config validation.
+
+```ts
+secrets: {
+  legacy: { 'legacy-a': { layout: 'nonce-body-tag', key: env.OLD_TOTP_KEY } },
+  columns: { 'users-totp': { table: 'users', column: 'totp_secret', aad: 'users.totp_secret:{id}', from: 'legacy-a' } },
+},
+```
+
+```bash
+lw secrets reseal --configured [--only NAME]... [--dry-run]
+```
+
+`--configured` runs the column form on each entry of `secrets.columns`, in config order, or on each
+entry that `--only` names. It checks every reader and AAD before the first column runs. It seals
+each foreign value again, and each value with an older key id, so the same run also rotates a TS
+app to `sealed.current`. The output has the lines of the column form for each column, and the exit
+code is 1 when a row of any column fails. `--configured` does not take a column flag, `--only`
+without `--configured` is a usage error, and so is a name that `secrets.columns` does not hold.
+
+### The env file of `--env`
+
+Both forms of `lw secrets reseal` evaluate the project config with the env file of `--env`, with
+the shell env over it (CLI need `envFileConfig`). So `lw --env staging secrets reseal` reads the
+sealed key and the legacy reader keys from that file. The env key names of `sealed.keys` read the
+same values: the CLI gives the command option `envFileValues`, and the shell wins. The column form
+then reads section `db` as `lw db` does. When a `pg` section has no `url`, the `DATABASE_URL` of
+the env file of `--env` fills it. `lw --env local` reads `.env.local`, and `lw --env staging` reads
+the file of `dev.envFiles.named`. The command never prints a URL or a key.
 
 ## Key ids
 
@@ -356,6 +408,7 @@ Section `secrets`:
 | `sealed.deriveKey` | the only key id, else `default` | The key id of `derive`. Keep it when `current` changes. |
 | `sealed.indexKey` | none | 32 bytes, base64. The blind index key. It must differ from each key. Without it, `blindIndex` throws `secrets.sealed.no_index`. |
 | `legacy.<name>` | `{}` | A legacy reader: `layout`, `key`, `keyEncoding` (`base64`). |
+| `columns.<name>` | `{}` | A sealed column for `lw secrets reseal --configured`: `table`, `column`, `id`, `aad`, `aadFixed`, `from`, `plain` (section Configured columns). |
 | `redact.words` | `[]` | Terms that every redaction adds to its word rule (section Project lists). |
 | `redact.allow` | `[]` | Whole keys (any case) that the word rule of every redaction leaves out. |
 | `resealTimeoutMs` | `3600000` | The budget of one `lw secrets reseal --plan` run. A longer run gets SIGTERM and fails with `secrets.reseal.timeout`. |

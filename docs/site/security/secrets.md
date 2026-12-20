@@ -300,9 +300,24 @@ The command seals each row with the template as its AAD. It prints one line on s
 every row of the column, so use a template with `{id}` for new data. `--aad-fixed` with a template
 that holds `{id}` is a usage error, exit 2.
 
-Both forms of the command read the database as `lw db` does. When section `db` has no `url`
-because the shell has no `DATABASE_URL`, the `DATABASE_URL` of the env file of `--env` fills it.
-`lw --env local` reads `.env.local`. The command never prints the URL.
+A TS app declares its sealed columns once in config `secrets.columns`. Each entry takes `table`,
+`column`, `id`, `aad`, `aadFixed`, `from` (the legacy reader) and `plain`. Then one command seals
+every column again, or the columns that `--only` names:
+
+```bash
+lw secrets reseal --configured --dry-run
+lw secrets reseal --configured --only users-totp
+```
+
+An entry without `from` only rotates: a foreign value fails its row with `secrets.sealed.foreign`.
+Until the reseal has run, the app reads both forms with
+`SEALED_BOX.openSealedOrLegacy(value, aad, legacyName)`.
+
+The command evaluates the project config with the env file of `--env`, and the shell env wins. So
+the sealed key, the env keys of `sealed.keys` and the legacy reader keys come from that file. Both
+forms read the database as `lw db` does. When section `db` has no `url` because the shell has no
+`DATABASE_URL`, the `DATABASE_URL` of the env file fills it. `lw --env local` reads `.env.local`.
+The command never prints the URL.
 
 ### Reseal Plans {#reseal-plans}
 

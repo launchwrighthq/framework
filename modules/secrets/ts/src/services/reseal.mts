@@ -22,7 +22,8 @@ export interface ResealTarget {
 }
 
 export interface ResealOptions {
-  legacy: LegacyBox;
+  /** The reader of the foreign values. Without it, a foreign value fails its row with `secrets.sealed.foreign`. */
+  legacy?: LegacyBox | undefined;
   box: SealedBox;
   /** The AAD of a row, for example `integrations.api_token:<id>`. */
   aad: (id: string) => string;
@@ -118,7 +119,7 @@ export async function reseal(target: ResealTarget, opts: ResealOptions): Promise
  * A framework value with an older key id is opened and sealed again with the current key.
  */
 function sealAgain(value: string, aad: string, opts: ResealOptions): string | undefined {
-  if (!isForeignSealed(value)) {
+  if (!isForeignSealed(value) || opts.legacy === undefined) {
     const plain = opts.box.open(value, aad);
     return opts.box.isCurrent(value) ? undefined : sealChecked(plain, aad, opts.box);
   }
