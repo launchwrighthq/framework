@@ -1,9 +1,9 @@
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { createQueueTestDb } from '@launchwrighthq/queue/testing';
 import { afterEach, describe, expect, it } from 'vitest';
-import { hmacSha256Hex, lwSignature, lwSignatureHeader, receiveInbound, signLw, standardWebhooks, verifyInbound } from '../../../src/index.mts';
+import { hmacSha256, hmacSha256Hex, lwSignature, lwSignatureHeader, receiveInbound, signLw, standardWebhooks, verifyInbound } from '../../../src/index.mts';
 
 /** The databases that a test opens. afterEach closes them, also when the test fails. */
 const opened: Array<{ close(): Promise<void> }> = [];
@@ -173,6 +173,42 @@ describe('hmacSha256Hex', () => {
   it('refuses a missing header and a wrong secret', () => {
     expect(code(() => verifyInbound(body, {}, hmacSha256Hex('x-sig', SECRET)))).toBe('webhooks.inbound.header');
     expect(code(() => verifyInbound(body, { 'x-sig': hex }, hmacSha256Hex('x-sig', 'other')))).toBe('webhooks.inbound.signature');
+  });
+});
+
+describe('hmacSha256', () => {
+  const body = enc('payload');
+  const base64 = createHmac('sha256', SECRET).update('payload').digest('base64');
+  const hex = createHmac('sha256', SECRET).update('payload').digest('hex');
+
+  it('accepts a base64 signature with or without the sha256= prefix and gives the id label', () => {
+    const verifier = hmacSha256('x-signature', SECRET, { encoding: 'base64', idHeader: 'x-id' });
+    expect(verifier.name).toBe('hmac-sha256-base64');
+    for (const value of [base64, `sha256=${base64}`, ` ${base64} `]) {
+      const v = verifyInbound(body, { 'x-signature': value, 'x-id': 'evt_3' }, verifier);
+      expect(v).toMatchObject({ id: 'evt_3', dedupeKey: `sha256:${createHash('sha256').update(base64).digest('hex')}` });
+    }
+  });
+
+  it('refuses a base64 signature in another case, in hex, or of another body', () => {
+    const verifier = hmacSha256('x-signature', SECRET, { encoding: 'base64' });
+    for (const value of [base64.toLowerCase(), hex]) {
+      expect(code(() => verifyInbound(body, { 'x-signature': value }, verifier))).toBe('webhooks.inbound.signature');
+    }
+    expect(code(() => verifyInbound(enc('other'), { 'x-signature': base64 }, verifier))).toBe('webhooks.inbound.signature');
+    expect(code(() => verifyInbound(body, {}, verifier))).toBe('webhooks.inbound.header');
+  });
+
+  it('checks hex by default with the dedupe key of hmacSha256Hex', () => {
+    const verifier = hmacSha256('x-sig', SECRET);
+    expect(verifier.name).toBe('hmac-sha256-hex');
+    const v = verifyInbound(body, { 'x-sig': `sha256=${hex.toUpperCase()}` }, verifier);
+    expect(v.dedupeKey).toBe(verifyInbound(body, { 'x-sig': hex }, hmacSha256Hex('x-sig', SECRET)).dedupeKey);
+    expect(code(() => verifyInbound(body, { 'x-sig': base64 }, verifier))).toBe('webhooks.inbound.signature');
+  });
+
+  it('refuses an empty secret when it builds the verifier', () => {
+    expect(code(() => hmacSha256('x-sig', '', { encoding: 'base64' }))).toBe('webhooks.inbound.secret');
   });
 });
 

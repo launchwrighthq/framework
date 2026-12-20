@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a29191-3c3a-7648-bbc0-716d01300c32",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a29191-3c3a-7648-bbc0-716d01300c32",
+    "email": "clara.wood@example.com",
+    "displayName": "Clara Wood",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-13T19:49:03.629Z",
+    "identities": [],
+    "sessions": {
+      "live": 2,
+      "lastSeenAt": "2026-12-13T20:49:03.638Z"
+    }
+  }
+}

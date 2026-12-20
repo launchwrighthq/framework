@@ -131,8 +131,8 @@ the ink colour (`--lw-color-on-surface`) by twice `--lw-state-hover`, and a pres
 `--lw-state-pressed` and 1 pixel down. A `secondary` fill moves one surface step per state, and
 a `ghost` fill takes the state share of the ink. A disabled or loading button keeps its look.
 Under `prefers-reduced-motion`, the colours change without a transition or a move. `Input`, `Textarea` and `Select`
-take a `label`, and `Input` and `Textarea` also take a `hint` and an `error`. An `error` sets
-`aria-invalid` and is announced. `Checkbox` and `Toggle` are the other basic controls. `Field`
+take a `label`, and `Input` and `Textarea` also take a `hint` and an `error`. `Select` also takes
+an `error`. An `error` sets `aria-invalid` and is announced. `Checkbox` and `Toggle` are the other basic controls. `Field`
 puts a label, a hint and an error around any control that is not an `Input`:
 
 ::: code-group
@@ -314,6 +314,12 @@ Other code reads the stack with `hasOpenOverlay()`, `openOverlayCount()` and
 `createHasOpenOverlay()`. The modal arbiter of the `modals` module reads the stack for its gate,
 see [Modals](../digging-deeper/modals.md). The root export `@launchwrighthq/ui` has the stack too,
 with no DOM code.
+
+A part inside a `Dialog` or a `Sheet` can ask before the overlay closes, such as a form with
+unsaved changes. `useCloseGuard(guard)` adds a guard, `() => boolean | Promise<boolean>`, to the
+nearest `Dialog` or `Sheet`. Escape, the close button and the scrim run the guards, and call
+`onClose` only when each one answers true. `useOverlayClose()` gives the same guarded close for a
+Cancel button. A parent that sets `open` to false itself runs no guard.
 
 ## Toasts {#toasts}
 

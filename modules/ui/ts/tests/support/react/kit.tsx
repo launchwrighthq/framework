@@ -52,8 +52,10 @@ import {
   Toggle,
   ToggleGroup,
   Tooltip,
+  useCloseGuard,
+  useOverlayClose,
 } from '../../../src/react/index.mts';
-import { CASE_DATA, log } from '../cases.mts';
+import { CASE_DATA, closeGuard, log } from '../cases.mts';
 
 function ToasterCase(): ReactNode {
   const [store] = useState(() => {
@@ -114,6 +116,40 @@ function SheetHarness(): ReactNode {
       <Sheet open={other} exclusive title="Other" onClose={() => setOther(false)}>
         <button>Other body</button>
       </Sheet>
+    </div>
+  );
+}
+
+function GuardedPart(): ReactNode {
+  useCloseGuard(() => {
+    log.push('asked');
+    return closeGuard.answer();
+  });
+  const close = useOverlayClose();
+  return (
+    <button id="cancel" onClick={close}>
+      Cancel
+    </button>
+  );
+}
+
+function GuardHarness(): ReactNode {
+  const [sheet, setSheet] = useState(false);
+  const [dialog, setDialog] = useState(false);
+  return (
+    <div>
+      <button id="open-sheet" onClick={() => setSheet(true)}>
+        Sheet
+      </button>
+      <button id="open-dialog" onClick={() => setDialog(true)}>
+        Dialog
+      </button>
+      <Sheet open={sheet} title="Draft" onClose={() => setSheet(false)}>
+        <GuardedPart />
+      </Sheet>
+      <Dialog open={dialog} title="Rename" onClose={() => setDialog(false)}>
+        <GuardedPart />
+      </Dialog>
     </div>
   );
 }
@@ -215,6 +251,7 @@ export const cases: Record<string, () => ReactNode> = {
     </Sheet>
   ),
   sheetHarness: () => <SheetHarness />,
+  guardHarness: () => <GuardHarness />,
   popover: () => (
     <Popover label="Filters" title="Filter panel">
       <button id="inside">Apply</button>
@@ -289,6 +326,7 @@ export const cases: Record<string, () => ReactNode> = {
   buttonIcon: () => <Button icon={<Plus aria-hidden="true" />}>New item</Button>,
   input: () => <Input id="email" type="email" label="Email" hint="We never share it" error="Required" />,
   select: () => <Select id="plan" label="Plan" placeholder="Pick one" options={CASE_DATA.plans} defaultValue="" />,
+  selectError: () => <Select id="plan" label="Plan" options={CASE_DATA.plans} error="Choose a plan" />,
   checkbox: () => <Checkbox label="Accept" defaultChecked />,
   toggle: () => <Toggle label="Wi-Fi" defaultChecked />,
   dialog: () => (

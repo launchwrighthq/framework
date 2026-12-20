@@ -1,6 +1,7 @@
 // The public API of @launchwrighthq/ratelimit.
 export {
   type KeyFn,
+  type LimitKeyFn,
   type Policy,
   type PolicyConfig,
   type QuotaConfig,
@@ -50,6 +51,7 @@ export {
   type SettingsReader,
   stepOf,
   subjectPart,
+  type TakeOptions,
 } from './services/limiter.mts';
 export { type EffectQuota, quotaHolder } from './services/quota-holder.mts';
 export { checkQuotas, limitKey, limitOf, type PlannedLine, planLines, type QuotaItem } from './services/quota-plan.mts';

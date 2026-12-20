@@ -3,9 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openDb } from '@launchwrighthq/db';
 import { type SQL, sql } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { DbPeer, OrmPeer } from '../../../src/commands/secrets.command.mts';
-import { ROTATE_PLAN, SealedBox, secretsCommand } from '../../../src/index.mts';
+import { ROTATE_PLAN, SealedBox, secretsCommand, type SecretsCommandOptions } from '../../../src/index.mts';
 import { LEGACY_KEY, sealIvTagBody, sealNonceBodyTag } from '../../support/legacy.mts';
 
 const SEALED = { key: Buffer.alloc(32, 1).toString('base64'), indexKey: Buffer.alloc(32, 2).toString('base64') };
@@ -32,20 +32,21 @@ async function query<T>(text: ReturnType<typeof sql>): Promise<T[]> {
 
 const K2026 = Buffer.alloc(32, 5).toString('base64');
 
-async function lw(args: string[], sealed: Record<string, unknown> = SEALED) {
+async function lw(args: string[], sealed: Record<string, unknown> = SEALED, columns: Record<string, unknown> = {}, env: Partial<SecretsCommandOptions> = { processEnv: { LW_TEST_K2026: K2026 } }) {
   const out: string[] = [];
   const err: string[] = [];
   const config = {
     db: { driver: 'pglite', dataDir },
     secrets: {
       sealed,
+      columns,
       legacy: {
         'legacy-a': { layout: 'iv-tag-body', key: LEGACY_KEY.toString('hex'), keyEncoding: 'hex' },
         'legacy-b': { layout: 'nonce-body-tag', key: LEGACY_KEY.toString('base64') },
       },
     },
   };
-  const code = await secretsCommand.run(args, { out: (l) => out.push(l), err: (l) => err.push(l), config, processEnv: { LW_TEST_K2026: K2026 } });
+  const code = await secretsCommand.run(args, { out: (l) => out.push(l), err: (l) => err.push(l), config, ...env });
   return { code, out, err };
 }
 
@@ -109,6 +110,67 @@ describe('lw secrets reseal', () => {
     const r = await lw(['reseal', '--table', 'services; drop table services', '--column', 'token', '--from', 'legacy-a', '--aad', 'x:{id}']);
     expect(r.code).toBe(2);
     expect(r.err[0]).toBe('--table must be a lower-case SQL name (schema.table allowed), not services; drop table services');
+  });
+});
+
+describe('lw secrets reseal --configured', () => {
+  const KEYED = { ...SEALED, keys: { k2026: 'LW_TEST_K2026' }, current: 'k2026' };
+  const COLUMNS = {
+    'vault-token': { table: 'vault_a', column: 'token', aad: 'vault_a.token:{id}', from: 'legacy-b' },
+    'vault-seed': { table: 'vault_b', column: 'seed', id: 'code', aad: 'seed', aadFixed: true, from: 'legacy-a', plain: 'base32' },
+  };
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('seals each column of config secrets.columns again, or the columns that --only names', async () => {
+    await query(sql`create table vault_a (id integer primary key, token text)`);
+    await query(sql`create table vault_b (code text primary key, seed text)`);
+    await query(sql`insert into vault_a values (1, ${sealNonceBodyTag('fixture-token')})`);
+    await query(sql`insert into vault_b values ('c1', ${sealIvTagBody(Buffer.from('12345'))})`);
+    const only = await lw(['reseal', '--configured', '--only', 'vault-token', '--dry-run'], SEALED, COLUMNS);
+    expect(only).toEqual({ code: 0, out: ['would reseal vault_a.token id 1', 'would reseal 1 values of vault_a.token, 0 already sealed, 0 empty, 0 failed'], err: [] });
+    const all = await lw(['reseal', '--configured'], SEALED, COLUMNS);
+    expect(all).toEqual({
+      code: 0,
+      out: ['resealed vault_a.token id 1', 'resealed 1 values of vault_a.token, 0 already sealed, 0 empty, 0 failed', 'resealed vault_b.seed id c1', 'resealed 1 values of vault_b.seed, 0 already sealed, 0 empty, 0 failed'],
+      err: ['warning: a fixed AAD lets a sealed value move between rows'],
+    });
+    const [a] = await query<{ token: string }>(sql`select token from vault_a`);
+    const [b] = await query<{ seed: string }>(sql`select seed from vault_b`);
+    expect([box.open(a!.token, 'vault_a.token:1'), box.open(b!.seed, 'seed')]).toEqual(['fixture-token', 'GEZDGNBV']);
+  });
+
+  it('rotates a configured column without a legacy reader, with the env keys of the env file under the shell', async () => {
+    await query(sql`create table vault_c (id integer primary key, pw text)`);
+    await query(sql`insert into vault_c values (1, ${box.seal('pw-1', 'vault_c.pw:1')})`);
+    const columns = { pw: { table: 'vault_c', column: 'pw', aad: 'vault_c.pw:{id}' } };
+    vi.stubEnv('LW_TEST_K2026', Buffer.alloc(12, 5).toString('base64'));
+    const shell = await lw(['reseal', '--configured'], KEYED, columns, { envFileValues: { LW_TEST_K2026: K2026 } });
+    expect([shell.code, shell.err[0]]).toEqual([1, 'secrets.sealed.key: the keys.k2026 must be 32 bytes (base64), it is 12']);
+    vi.unstubAllEnvs();
+    const file = await lw(['reseal', '--configured'], KEYED, columns, { envFileValues: { LW_TEST_K2026: K2026 } });
+    expect(file.out).toEqual(['resealed vault_c.pw id 1', 'resealed 1 values of vault_c.pw, 0 already sealed, 0 empty, 0 failed']);
+    const [row] = await query<{ pw: string }>(sql`select pw from vault_c`);
+    expect(row!.pw).toMatch(/^v2\.k2026\./);
+  });
+
+  it('refuses a column flag, --only without --configured, an empty section and an unknown name', async () => {
+    const first = async (args: string[], columns: Record<string, unknown> = COLUMNS) => {
+      const r = await lw(['reseal', ...args], SEALED, columns);
+      return [r.code, r.err[0]];
+    };
+    expect(await first(['--configured', '--table', 't'])).toEqual([2, '--configured does not take --table']);
+    expect(await first(['--only', 'vault-token'])).toEqual([2, '--only goes with --configured']);
+    expect(await first(['--configured'], {})).toEqual([2, '--configured needs config secrets.columns, which declares no column']);
+    expect(await first(['--configured', '--only', 'gone'])).toEqual([2, '--only names no column of config secrets.columns: gone; known: vault-token, vault-seed']);
+    expect(await first(['--configured', '--plan', ROTATE_PLAN, '--app', 'worker'])).toEqual([2, '--plan does not take --configured']);
+  });
+
+  it('evaluates the config with the env file of --env before it reads the database section', () => {
+    expect(secretsCommand.needs.slice(0, 2)).toEqual(['envFileConfig', 'envFileDb']);
+    expect(secretsCommand.needs).toContain('envFileValues');
   });
 });
 

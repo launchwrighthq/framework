@@ -185,7 +185,9 @@ A middleware that calls `next()` twice throws `http.middleware.next`.
 ### Middleware Order {#middleware-order}
 
 Before the middleware of a route, every request runs `clientIp`, then `cors` when configured, then
-the global middleware. The middleware of one route runs in this order:
+the global middleware. A config rule grants a refusal that the route chain throws. A group rule, and
+a config rule for a refusal of the global middleware, grant a thrown refusal only with
+`grantErrors: true`. The middleware of one route runs in this order:
 
 1. `cors` of the group, when the group sets it.
 2. `admission`, then `timeout`.

@@ -21,7 +21,10 @@ export {
 export {
   DEFAULT_TOLERANCE_SEC,
   type HeaderInput,
+  type HmacEncoding,
+  hmacSha256,
   hmacSha256Hex,
+  type HmacSha256Options,
   type InboundVerifier,
   lwSignature,
   type ReceivedInbound,

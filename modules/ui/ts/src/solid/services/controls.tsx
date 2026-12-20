@@ -107,11 +107,13 @@ export interface SelectProps extends JSX.SelectHTMLAttributes<HTMLSelectElement>
   options: SelectOption[];
   /** A first, disabled option shown while nothing is chosen. */
   placeholder?: string;
+  /** An error message. It sets `aria-invalid` and is announced. */
+  error?: string | undefined;
 }
 
 export function Select(props: SelectProps): JSX.Element {
   const k = useKitClass('select');
-  const [local, rest] = splitProps(props, ['label', 'options', 'placeholder', 'id', 'class']);
+  const [local, rest] = splitProps(props, ['label', 'options', 'placeholder', 'error', 'id', 'class']);
   const id = local.id ?? createUniqueId();
   return (
     <div class={cx(k('root'), local.class)}>
@@ -119,7 +121,7 @@ export function Select(props: SelectProps): JSX.Element {
         {local.label}
       </label>
       <span class={k('control')}>
-        <select {...rest} id={id} class={k('field')}>
+        <select {...rest} id={id} class={k('field')} aria-invalid={local.error ? 'true' : undefined} aria-describedby={local.error ? `${id}-error` : undefined}>
           <Show when={local.placeholder}>
             <option value="" disabled>
               {local.placeholder}
@@ -137,6 +139,11 @@ export function Select(props: SelectProps): JSX.Element {
           <ChevronDown class={k('chevron')} aria-hidden="true" />
         </Show>
       </span>
+      <Show when={local.error}>
+        <p id={`${id}-error`} class={k('error')} role="alert">
+          {local.error}
+        </p>
+      </Show>
     </div>
   );
 }

@@ -56,6 +56,7 @@ from launchwright.http.services.trace import (
 )
 from launchwright.http.settings import (
     FORWARD_KEY_MIN,
+    ClientIpHeaderSettings,
     ForwardSettings,
     HealthSettings,
     HttpSettings,
@@ -84,6 +85,7 @@ __all__ = [
     "REQUEST_ID_HEADER",
     "SIGNATURE_HEADER",
     "TRACEPARENT_HEADER",
+    "ClientIpHeaderSettings",
     "CounterSink",
     "ForwardActor",
     "ForwardGuard",

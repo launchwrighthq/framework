@@ -30,6 +30,7 @@ A driver names the capabilities that it gives. Code checks one with `driver.supp
 | `shared` | yes | yes | other processes see the same buckets. |
 | `anchored` | yes | no | the store runs a fixed window that starts at the first take (`anchor: 'first-hit'`). |
 | `refund` | yes | no | the store gives back a passed take (`refund`). |
+| `transaction` | yes | yes | the store runs in the database transaction of a caller (`inTransaction`). |
 
 ## Drivers {#drivers}
 

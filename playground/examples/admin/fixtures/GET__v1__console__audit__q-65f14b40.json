@@ -1,20 +1,20 @@
 {
   "method": "GET",
   "path": "/v1/console/audit",
-  "query": "limit=5&to=2026-12-19T11%3A59%3A41.136Z",
+  "query": "limit=5&to=2026-12-20T03%3A51%3A53.051Z",
   "status": 200,
   "body": {
     "rows": [
       {
-        "id": "01a28e2b-e5b5-70c9-bfeb-3b30171b84ca",
+        "id": "01a29193-bd58-77d7-b161-078655ebbcf6",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-19T11:59:31.621Z",
-        "actorId": "01a28e2a-17ec-7248-9442-52cf6f7ec53f",
+        "at": "2026-12-20T03:51:47.759Z",
+        "actorId": "01a29191-342f-704f-858b-ea263234135c",
         "impersonatorId": null,
         "via": "session",
         "action": "users.block",
         "entity": "auth.user",
-        "entityId": "01a28e2a-1a36-75db-90b3-24bc41bd0d72",
+        "entityId": "01a29191-3970-73aa-8e68-ee678989b8c3",
         "before": {
           "status": "active"
         },
@@ -26,15 +26,15 @@
         "ip": "198.51.100.35"
       },
       {
-        "id": "01a28e2b-e5b3-73ef-a8c4-165f83382ef8",
+        "id": "01a29193-bd56-76ab-8d58-5a5d0c3733af",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-19T11:59:31.618Z",
-        "actorId": "01a28e2a-17db-776e-8907-376e6ee641c1",
+        "at": "2026-12-20T03:51:47.757Z",
+        "actorId": "01a29191-340f-77c8-9640-dac30674711d",
         "impersonatorId": null,
         "via": "session",
         "action": "users.export",
         "entity": "auth.user",
-        "entityId": "01a28e2a-1a20-777d-b0f3-c1583ea8f28a",
+        "entityId": "01a29191-393b-75cb-91fc-16b191f896d2",
         "before": {},
         "after": {},
         "meta": null,
@@ -42,15 +42,15 @@
         "ip": "198.51.100.34"
       },
       {
-        "id": "01a28e2b-e5b0-7669-82f1-0c621ddab775",
+        "id": "01a29193-bd54-74de-ad36-f5ad6f57c7d0",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-19T11:59:31.616Z",
-        "actorId": "01a28e2a-1837-70a6-ac07-5de79191c48f",
+        "at": "2026-12-20T03:51:47.755Z",
+        "actorId": "01a29191-34ae-76fc-b449-335512f4a740",
         "impersonatorId": null,
         "via": "session",
         "action": "users.sign_out",
         "entity": "auth.user",
-        "entityId": "01a28e2a-1a0a-72c2-a399-10cd5a1d3041",
+        "entityId": "01a29191-390f-7373-acf8-850af8246503",
         "before": {},
         "after": {},
         "meta": null,
@@ -58,15 +58,15 @@
         "ip": "198.51.100.33"
       },
       {
-        "id": "01a28e2b-e5ae-7741-992a-0f16de06769e",
+        "id": "01a29193-bd52-7612-8a23-87bdf91ac878",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-19T11:59:31.613Z",
-        "actorId": "01a28e2a-1824-7218-8b4b-93c3893f1f68",
+        "at": "2026-12-20T03:51:47.754Z",
+        "actorId": "01a29191-348d-743f-824e-7c5b197e91cc",
         "impersonatorId": null,
         "via": "session",
         "action": "users.note",
         "entity": "auth.user",
-        "entityId": "01a28e2a-19de-735b-bc4f-26f91e8b9203",
+        "entityId": "01a29191-38a7-72bd-b1a6-e35d5c32e08f",
         "before": {},
         "after": {},
         "meta": null,
@@ -74,15 +74,15 @@
         "ip": "198.51.100.32"
       },
       {
-        "id": "01a28e2b-e5a9-70c3-8912-348b89f092e0",
+        "id": "01a29193-bd51-73d2-889b-7ef1e2f911a8",
         "tenantId": "00000000-0000-0000-0000-000000000000",
-        "at": "2026-12-19T11:59:31.608Z",
-        "actorId": "01a28e2a-1818-71ea-ad2d-a3f6cabef9b5",
+        "at": "2026-12-20T03:51:47.752Z",
+        "actorId": "01a29191-3476-7762-933e-3b87c3ca3a6f",
         "impersonatorId": null,
         "via": "session",
         "action": "users.block",
         "entity": "auth.user",
-        "entityId": "01a28e2a-19c9-7406-bd16-4e563edf3057",
+        "entityId": "01a29191-3877-7532-9faa-a676ac319d87",
         "before": {
           "status": "active"
         },
@@ -94,6 +94,6 @@
         "ip": "198.51.100.31"
       }
     ],
-    "nextCursor": "WyIyMDI2LTEyLTE5IDExOjU5OjMxLjI0MSswMCIsIjAxYTI4ZTJiLWU1YTktNzBjMy04OTEyLTM0OGI4OWYwOTJlMCJd"
+    "nextCursor": "WyIyMDI2LTEyLTIwIDAzOjUxOjQ4LjMwNSswMCIsIjAxYTI5MTkzLWJkNTEtNzNkMi04ODliLTdlZjFlMmY5MTFhOCJd"
   }
 }

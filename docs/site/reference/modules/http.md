@@ -57,17 +57,29 @@ Route groups, middleware, the Hono app with a request scope, runtime entries, sa
 | `admission.classes.<name>.maxInFlight` |  |  | The cap of each admission class per process. 0 is no cap. |
 | `admission.retryAfterSeconds` | `integer` | `1` | `Retry-After` of a 503 from a full class. |
 | `bodyLimit` | `integer \| string` | `"1mb"` | The largest request body of a route without its own `bodyLimit`. |
+| `bodyLimitRefusal.code` | `string` | `"http.body.too_large"` | The answer to a body over the limit. The status is 400 to 499. |
+| `bodyLimitRefusal.message` | `string` | optional | The answer to a body over the limit. The status is 400 to 499. |
+| `bodyLimitRefusal.status` | `integer` | `413` | The answer to a body over the limit. The status is 400 to 499. |
 | `client.baseDelayMs` | `integer` | `200` | The retry rules of `HTTP_CLIENT`. |
 | `client.deadlineMs` | `integer` | `30000` | The retry rules of `HTTP_CLIENT`. |
 | `client.maxDelayMs` | `integer` | `5000` | The retry rules of `HTTP_CLIENT`. |
 | `client.retries` | `integer` | `3` | The retry rules of `HTTP_CLIENT`. |
+| `clientIpHeader.name` | `string` | optional | A header that holds the client address, such as `cf-connecting-ip`, and the direct peers whose header counts. See "Behind an edge". |
+| `clientIpHeader.peers` | `array` | optional | A header that holds the client address, such as `cf-connecting-ip`, and the direct peers whose header counts. See "Behind an edge". |
 | `cors.credentials` | `boolean` | `false` | The other CORS answers. |
 | `cors.exposeHeaders` | `array` | `["x-lw-release"]` | The other CORS answers. |
+| `cors.grantErrors` | `boolean` | `false` | The preflight status, the answer to an `OPTIONS` with no grant, and the grant on a thrown error. See "CORS". |
 | `cors.headers` | `array` | optional | The other CORS answers. |
 | `cors.maxAge` | `integer` | `600` | The other CORS answers. |
 | `cors.methods` | `array` | optional | The other CORS answers. |
-| `cors.origins` | `string \| array` | optional | `*` or a list of origins. Without `cors`, no CORS headers are sent. |
+| `cors.origins` | `string \| array` | optional | `*` or a list of origins. Without `cors` and `corsRules`, no CORS headers are sent. |
+| `cors.preflightStatus` | `integer` | `204` | The preflight status, the answer to an `OPTIONS` with no grant, and the grant on a thrown error. See "CORS". |
+| `cors.ungranted` | `refuse \| empty` | `"refuse"` | The preflight status, the answer to an `OPTIONS` with no grant, and the grant on a thrown error. See "CORS". |
+| `corsRules` | `array` | `[]` | CORS rules by path prefix: `paths` and the keys of `cors`. The first match applies, and another path gets `cors`. See "CORS". |
 | `csrf` | `boolean \| string` | `true` | The double-submit check (`__Host-lw_csrf` cookie, `x-csrf-token` header) for unsafe methods of requests with cookies. `'origin'` picks the origin check. See "CSRF modes". |
+| `csrfOrigin.httpsHosts` | `array` | `[]` | The origin check of `csrf: 'origin'`. See "CSRF modes". |
+| `csrfOrigin.origins` | `array` | optional | The origin check of `csrf: 'origin'`. See "CSRF modes". |
+| `csrfOrigin.sameHost` | `boolean` | `true` | The origin check of `csrf: 'origin'`. See "CSRF modes". |
 | `forward.auth` | `string` | `"hmac"` | The forward auth driver that signs the actor of a forward route. |
 | `forward.drivers.<name>` | `object` | `{}` | The config of each forward auth driver, keyed by driver name. |
 | `forward.key` | `string` | optional | The HMAC key of the actor signature of forward routes, 32 characters or more. See "Forward routes". |

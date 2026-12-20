@@ -28,6 +28,7 @@ py = [
   "VerifiedInbound",
   "VerifyFailure",
   "VerifyOutcome",
+  "hmac_sha256",
   "hmac_sha256_hex",
   "lw_signature",
   "standard_webhooks",

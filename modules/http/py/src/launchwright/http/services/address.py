@@ -1,6 +1,7 @@
 """IP address checks of ``safe_fetch``: the same ranges as the TS ``BLOCKED_RANGES``."""
 
 import ipaddress
+from typing import Literal
 
 IpAddress = ipaddress.IPv4Address | ipaddress.IPv6Address
 
@@ -23,6 +24,8 @@ BLOCKED_RANGES: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...] = tupl
         "240.0.0.0/4",
         "::/128",
         "::1/128",
+        "::ffff:0:0:0/96",
+        "64:ff9b:1::/48",
         "100::/64",
         "2001:db8::/32",
         "2002::/16",
@@ -35,6 +38,7 @@ BLOCKED_RANGES: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...] = tupl
 
 _NAT64 = ipaddress.ip_network("64:ff9b::/96")
 _COMPATIBLE = ipaddress.ip_network("::/96")
+_GLOBAL_UNICAST = ipaddress.ip_network("2000::/3")
 
 
 def parse_ip(text: str) -> IpAddress | None:
@@ -59,7 +63,20 @@ def embedded_v4(ip: IpAddress) -> ipaddress.IPv4Address | None:
     return None
 
 
-def is_blocked_address(ip: IpAddress) -> bool:
-    """True for a loopback, private, link-local, CGNAT, multicast or reserved address."""
+def is_blocked_address(ip: IpAddress, *, ipv6: Literal["any", "global-unicast"] = "any") -> bool:
+    """True for a loopback, private, link-local, CGNAT, multicast or reserved address.
+
+    ``ipv6="any"`` checks the IPv4 address inside NAT64 ``64:ff9b::/96`` or ``::a.b.c.d`` as
+    IPv4, so a host behind DNS64 still reaches a public IPv4-only host. ``"global-unicast"`` also
+    refuses each IPv6 address outside ``2000::/3``, all of ``64:ff9b::/96`` included, and still
+    checks an IPv4-mapped ``::ffff:a.b.c.d`` as IPv4.
+    """
+    if (
+        ipv6 == "global-unicast"
+        and isinstance(ip, ipaddress.IPv6Address)
+        and ip.ipv4_mapped is None
+        and ip not in _GLOBAL_UNICAST
+    ):
+        return True
     check: IpAddress = embedded_v4(ip) or ip
     return any(check.version == r.version and check in r for r in BLOCKED_RANGES)

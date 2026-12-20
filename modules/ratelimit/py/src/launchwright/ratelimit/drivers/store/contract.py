@@ -20,6 +20,9 @@ TOKEN_BUCKET = "token-bucket"
 SHARED = "shared"
 """Capability: other processes see the same buckets."""
 
+TRANSACTION = "transaction"
+"""Capability: the store runs on the connection of a caller (``in_transaction``)."""
+
 
 @runtime_checkable
 class RateStoreDriver(Driver, Protocol):

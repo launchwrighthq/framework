@@ -33,9 +33,19 @@ function ToggleStory(props: CheckStoryProps): ReactNode {
   return <Toggle label={props.label} checked={checked} disabled={props.disabled} onChange={flip} />;
 }
 
-function SelectStory(props: Controlled<string, { label: string; options: SelectOption[]; placeholder: string; disabled: boolean }>): ReactNode {
+function SelectStory(props: Controlled<string, { label: string; options: SelectOption[]; placeholder: string; error: string; disabled: boolean }>): ReactNode {
   const [value, choose] = useControlled(props);
-  return <Select label={props.label} options={props.options} placeholder={props.placeholder} disabled={props.disabled} value={value} onChange={(event) => choose(event.target.value)} />;
+  return (
+    <Select
+      label={props.label}
+      options={props.options}
+      placeholder={props.placeholder}
+      error={props.error}
+      disabled={props.disabled}
+      value={value}
+      onChange={(event) => choose(event.target.value)}
+    />
+  );
 }
 
 const FIELD_CONTROLS = {
@@ -113,10 +123,11 @@ export const controlStories: Story[] = [
       options: json(PLANS, { type: 'SelectOption[]', about: 'The options: value, label and disabled.' }),
       value: text('', { about: 'The chosen value. An empty value shows the placeholder.' }),
       placeholder: text('Choose a plan', { about: 'A first, disabled option shown while nothing is chosen.' }),
+      error: text('', { about: 'An error message. It sets aria-invalid and is announced.' }),
       disabled: boolean(false, { about: 'Turns the select off.' }),
       onChange: action('onChange', { about: 'Called with the chosen value.' }),
     },
-    presets: { chosen: { value: 'pro' }, empty: { options: [] }, disabled: { disabled: true, value: 'free' } },
+    presets: { chosen: { value: 'pro' }, empty: { options: [] }, error: { error: 'Choose a plan.' }, disabled: { disabled: true, value: 'free' } },
   }),
   defineStory({
     id: 'textarea',

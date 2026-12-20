@@ -154,6 +154,12 @@ export async function shapeError(res: Response, ctx: RequestContext, shape: Erro
   return new Response(JSON.stringify(body), { status: res.status, statusText: res.statusText, headers });
 }
 
+/**
+ * The `ctx.vars` key of the headers that the error answer of a thrown error carries, such as the
+ * CORS grant. A middleware sets it before it calls `next()`.
+ */
+export const ERROR_HEADERS = 'http.error.headers';
+
 /** Turns a thrown value into a response. An error that is not an `HttpError` gives 500 and one log line. */
 export function errorResponse(err: unknown, log: Logger, ctx?: RequestContext): Response {
   if (err instanceof HttpError) return errorBody(err.status, err.code, err.message, err.headers, err.fields);

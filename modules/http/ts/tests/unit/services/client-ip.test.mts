@@ -45,3 +45,35 @@ describe('clientIp: forwarded host', () => {
     expect(await res.json()).toMatchObject({ host: 'origin.internal' });
   });
 });
+
+describe('clientIp: client address header', () => {
+  const edge = { clientIpHeader: { name: 'cf-connecting-ip', peers: ['cloudflare', '10.0.0.0/8'] } };
+
+  it('takes the address of the header from a peer in its list', async () => {
+    const hono = buildHonoApp(await bootApp({ http: edge }), [table]);
+    const viaProxy = await hono.request('/who', { headers: { 'cf-connecting-ip': '198.51.100.23', 'x-forwarded-for': '1.2.3.4' } }, { lwRemoteAddr: '10.0.0.5' });
+    expect(await viaProxy.json()).toMatchObject({ ip: '198.51.100.23' });
+    const viaEdge = await hono.request('/who', { headers: { 'cf-connecting-ip': '2001:db8::7' } }, { lwRemoteAddr: '162.158.10.20' });
+    expect(await viaEdge.json()).toMatchObject({ ip: '2001:db8::7' });
+  });
+
+  it('ignores the header from a peer outside its list', async () => {
+    const hono = buildHonoApp(await bootApp({ http: edge }), [table]);
+    const res = await hono.request('/who', { headers: { 'cf-connecting-ip': '198.51.100.23' } }, { lwRemoteAddr: '93.184.216.34' });
+    expect(await res.json()).toMatchObject({ ip: '93.184.216.34' });
+  });
+
+  it('falls back to the X-Forwarded-For walk when the header holds no address', async () => {
+    const hono = buildHonoApp(await bootApp({ http: { ...edge, trustedProxies: ['10.0.0.0/8'] } }), [table]);
+    const missing = await hono.request('/who', { headers: { 'x-forwarded-for': '1.2.3.4' } }, { lwRemoteAddr: '10.0.0.5' });
+    expect(await missing.json()).toMatchObject({ ip: '1.2.3.4' });
+    const invalid = await hono.request('/who', { headers: { 'cf-connecting-ip': 'unknown', 'x-forwarded-for': '1.2.3.4' } }, { lwRemoteAddr: '10.0.0.5' });
+    expect(await invalid.json()).toMatchObject({ ip: '1.2.3.4' });
+  });
+
+  it('refuses a header entry with an unknown peer preset at boot', async () => {
+    await expect(bootApp({ http: { clientIpHeader: { name: 'cf-connecting-ip', peers: ['fastly'] } } })).rejects.toMatchObject({
+      message: expect.stringContaining('http.clientIpHeader.peers.0'),
+    });
+  });
+});

@@ -5,6 +5,7 @@ The SQL is the SQL of ``takeSql`` in ``database.mts``, with named parameters.
 
 from __future__ import annotations
 
+import copy
 import re
 from collections.abc import Mapping
 from datetime import UTC, datetime
@@ -18,6 +19,7 @@ from launchwright.ratelimit.drivers.store.contract import (
     SHARED,
     SLIDING_WINDOW,
     TOKEN_BUCKET,
+    TRANSACTION,
 )
 from launchwright.ratelimit.services.algorithm import (
     BucketState,
@@ -32,7 +34,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 TABLE_NAME = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 
@@ -129,12 +131,21 @@ class DatabaseRateStoreDriver(BaseDriver):
         super().__init__(
             "database",
             RATE_STORE_SPEC_VERSION,
-            [FIXED_WINDOW, SLIDING_WINDOW, TOKEN_BUCKET, SHARED],
+            [FIXED_WINDOW, SLIDING_WINDOW, TOKEN_BUCKET, SHARED, TRANSACTION],
         )
         cfg = DatabaseStoreConfig.model_validate(dict(config))
         self.table = cfg.table
         self._own = engine is None
         self.engine = engine or create_engine(cfg.url)
+        self._conn: AsyncConnection | None = None
+
+    def in_transaction(self, conn: AsyncConnection) -> DatabaseRateStoreDriver:
+        """The store on the connection ``conn`` of a caller. It never commits or rolls back, so
+        a take commits or rolls back with the transaction of the caller."""
+        bound = copy.copy(self)
+        bound._own = False
+        bound._conn = conn
+        return bound
 
     async def take(self, key: str, s: Step, now: int) -> StepResult:
         sql, params = take_sql(s, self.table, key, now)
@@ -161,16 +172,24 @@ class DatabaseRateStoreDriver(BaseDriver):
 
     async def _one(self, op: str, sql: str, params: dict[str, Any]) -> Mapping[str, Any] | None:
         try:
+            if self._conn is not None:
+                return await _first(self._conn, sql, params)
             async with self.engine.begin() as conn:
-                result = await conn.execute(text(sql), params)
-                row = result.mappings().first() if result.returns_rows else None
-                return None if row is None else dict(row)
+                return await _first(conn, sql, params)
         except SQLAlchemyError as error:
             raise LaunchwrightError(
                 "ratelimit.store.database",
                 f"Database rate store {op} failed ({facts_text(error)}).",
                 context={"op": op},
             ) from error
+
+
+async def _first(
+    conn: AsyncConnection, sql: str, params: dict[str, Any]
+) -> Mapping[str, Any] | None:
+    result = await conn.execute(text(sql), params)
+    row = result.mappings().first() if result.returns_rows else None
+    return None if row is None else dict(row)
 
 
 def _state(row: Mapping[str, Any]) -> BucketState:

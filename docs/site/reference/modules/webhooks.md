@@ -25,7 +25,7 @@ Outbound webhooks with HMAC signatures, SSRF guard, Retry-After, delivery log an
 | Signing | `signLw(secret, t, deliveryId, body)`, `lwSignatureHeader(secret, t, deliveryId, body)`, `generateSecret`, `SIGNATURE_HEADER`, `SIGNATURE_VERSION`, `EVENT_HEADER`, `DELIVERY_HEADER`, `DELIVERY_ID`, `SECRET_PREFIX` |
 | One attempt | `attemptDelivery`, `outcomeOf`, `parseRetryAfter`, `RETRY_AFTER_CAP_MS`, `USER_AGENT` |
 | URL check | `checkEndpointUrl`, `endpointUrlShape`, `MAX_URL_LENGTH` |
-| Inbound | `verifyInbound`, `receiveInbound`, `lwSignature`, `hmacSha256Hex`, `standardWebhooks`, `InboundVerifier`, `dedupeInbound` (from `queue`) |
+| Inbound | `verifyInbound`, `receiveInbound`, `lwSignature`, `hmacSha256`, `hmacSha256Hex`, `standardWebhooks`, `InboundVerifier`, `dedupeInbound` (from `queue`) |
 | Tables | `endpoints`, `deliveries` (also from `@launchwrighthq/webhooks/schema`) |
 | Events | `endpointFailing` (`webhooks.endpoint_failing`), `endpointCreated`, `endpointUpdated`, `endpointDeleted`, `secretRotated` (`contracts/events/webhooks.json`). The endpoint events go through the kernel event bus in the transaction of the change and never hold the secret. The outbox row commits with the change, and an in-process handler runs after the commit. |
 | Provider | `webhooksProvider` (requires `db`, `queue`, `secrets`, `rbac`), config schema `webhooksConfig` |

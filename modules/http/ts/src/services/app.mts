@@ -23,8 +23,8 @@ import {
 import { Admission, defaultAdmissionClasses } from './admission.mts';
 import { clientIp } from './client-ip.mts';
 import { callHandler, errorBody, errorResponse, HttpError, mergeInput, readBody, type RequestContext, toResponse, withHeaders } from './context.mts';
-import { cors, type CorsOptions } from './cors.mts';
-import { csrf, csrfOrigin } from './csrf.mts';
+import { cors, corsByPath, type CorsPathRule, corsRuleFor } from './cors.mts';
+import { csrf, csrfOrigin, type CsrfOriginOptions } from './csrf.mts';
 import { type Dispatch, type DispatchParts, type Final, makeDispatch } from './dispatch.mts';
 import { forwardFinal } from './forward.mts';
 import { type ForwardAuthManager, forwardAuthManager } from './forward-auth.mts';
@@ -53,9 +53,25 @@ function readConfig(app: App): HttpConfig {
   }
 }
 
-/** The origins of a CORS list that may also write under `csrf: 'origin'`. `*` gives none. */
-function corsOrigins(rules: CorsOptions | false | undefined): readonly string[] {
-  return rules === undefined || rules === false || rules.origins === '*' ? [] : rules.origins;
+/** The CORS rules of config: `http.corsRules`, then `http.cors` for every other path. */
+function configCorsRules(cfg: HttpConfig): CorsPathRule[] {
+  return [...cfg.corsRules, ...(cfg.cors !== undefined ? [{ ...cfg.cors, paths: ['/'] }] : [])];
+}
+
+/** The origins of the CORS rule of a route that may also write under `csrf: 'origin'`. `*` gives none. */
+function corsOrigins(route: RouteEntry, cfg: HttpConfig): readonly string[] {
+  const rule = route.cors ?? corsRuleFor(configCorsRules(cfg), route.path);
+  return rule === undefined || rule === false || rule.origins === '*' ? [] : rule.origins;
+}
+
+/** The options of the origin check of a route: the route group, then config `http.csrfOrigin`, then the CORS origins. */
+function originCheck(route: RouteEntry, cfg: HttpConfig): CsrfOriginOptions {
+  const own = route.csrfOrigin ?? {};
+  return {
+    origins: own.origins ?? cfg.csrfOrigin.origins ?? corsOrigins(route, cfg),
+    sameHost: own.sameHost ?? cfg.csrfOrigin.sameHost,
+    httpsHosts: own.httpsHosts ?? cfg.csrfOrigin.httpsHosts,
+  };
 }
 
 /** Sets `Cache-Control` on a GET or HEAD response that has none. */
@@ -108,9 +124,10 @@ function routeChain(route: RouteEntry, cfg: HttpConfig, guards: readonly HttpGua
   const limit = routeRateLimit(route, policies);
   if (limit !== undefined && !limit.afterGuards) list.push(limit.middleware);
   const limitAfter = route.bodyLimitAfterMiddleware === true;
-  if (!limitAfter) list.push(bodyLimit(route.bodyLimit ?? cfg.bodyLimit));
+  const limitBody = bodyLimit(route.bodyLimit ?? cfg.bodyLimit, cfg.bodyLimitRefusal);
+  if (!limitAfter) list.push(limitBody);
   const csrfMode = route.csrf ?? cfg.csrf;
-  if (csrfMode === 'origin') list.push(csrfOrigin({ origins: corsOrigins(route.cors ?? cfg.cors) }));
+  if (csrfMode === 'origin') list.push(csrfOrigin(originCheck(route, cfg)));
   else if (csrfMode) list.push(csrf());
   if (route.auth !== undefined || route.permission !== undefined) {
     const found = guards.map((g) => g(route)).filter((r): r is GuardResult => r !== undefined);
@@ -132,7 +149,7 @@ function routeChain(route: RouteEntry, cfg: HttpConfig, guards: readonly HttpGua
   }
   if (limit !== undefined && limit.afterGuards) list.push(limit.middleware);
   list.push(...route.middleware);
-  if (limitAfter) list.push(bodyLimit(route.bodyLimit ?? cfg.bodyLimit));
+  if (limitAfter) list.push(limitBody);
   if (route.cache !== undefined) list.push(cacheHeader(route.cache));
   return list;
 }
@@ -174,11 +191,12 @@ interface Parts extends DispatchParts {
 
 /** The middleware of every request: strict path, origin auth, client IP, CORS of config, then `HTTP_MIDDLEWARE`. */
 function globalChain(app: App, cfg: HttpConfig): Middleware[] {
-  const globalCors = cfg.cors === undefined ? undefined : cors(cfg.cors);
+  const rules = configCorsRules(cfg);
+  const globalCors = rules.length === 0 ? undefined : corsByPath(rules);
   return [
     ...(cfg.strictPath ? [strictPath()] : []),
     ...(cfg.origin !== undefined ? [originAuth({ ...cfg.origin, exempt: [...cfg.origin.exempt, ...probePaths(cfg)] })] : []),
-    clientIp({ trustedProxies: cfg.trustedProxies, forwardedHost: cfg.forwardedHost }),
+    clientIp({ trustedProxies: cfg.trustedProxies, forwardedHost: cfg.forwardedHost, ...(cfg.clientIpHeader !== undefined ? { header: cfg.clientIpHeader } : {}) }),
     // A route of a group with its own `cors` skips the CORS rules of config.
     ...(globalCors !== undefined ? [(ctx: RequestContext, next: () => Promise<Response>) => (ctx.route?.cors !== undefined ? next() : globalCors(ctx, next))] : []),
     ...(app.has(HTTP_MIDDLEWARE) ? app.get(HTTP_MIDDLEWARE) : []),

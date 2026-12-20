@@ -3,7 +3,7 @@ import gzip
 import json
 from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 from launchwright.http import IpAddress, is_blocked_address, parse_ip, safe_fetch
@@ -59,6 +59,8 @@ BLOCKED_LITERALS = [
     "http://[fe80::1]/",
     "http://[::ffff:127.0.0.1]/",
     "http://[64:ff9b::a00:1]/",
+    "http://[64:ff9b:1::808:808]/",
+    "http://[::ffff:0:808:808]/",
 ]
 
 
@@ -337,3 +339,62 @@ async def test_ends_a_fetch_whose_lookup_never_answers_with_the_code_that_ts_giv
             "https://stall.test/", lookup=stalled, timeout_ms=VECTORS["stall"]["timeoutMs"]
         )
     assert caught.value.code == VECTORS["stall"]["code"]
+
+
+@pytest.mark.parametrize("ipv6", ["any", "global-unicast"])
+def test_blocks_the_addresses_that_ts_blocks_under_each_ipv6_rule(
+    ipv6: Literal["any", "global-unicast"],
+) -> None:
+    vectors = VECTORS["addresses"][ipv6]
+
+    def blocked(text: str) -> bool:
+        ip = parse_ip(text)
+        assert ip is not None
+        return is_blocked_address(ip, ipv6=ipv6)
+
+    assert [a for a in vectors["blocked"] if not blocked(a)] == []
+    assert [a for a in vectors["allowed"] if blocked(a)] == []
+
+
+async def test_refuses_all_of_nat64_with_the_global_unicast_rule() -> None:
+    def strict(ip: IpAddress) -> bool:
+        return is_blocked_address(ip, ipv6="global-unicast")
+
+    with pytest.raises(LaunchwrightError) as e:
+        await safe_fetch("http://[64:ff9b::808:808]/", lookup=LOOKUP, is_blocked=strict)
+    assert e.value.code == "http.fetch.blocked"
+
+
+async def test_ends_a_tls_handshake_that_outlasts_connect_timeout_ms() -> None:
+    """The TCP server accepts and never answers, so the TLS handshake waits."""
+    held: list[asyncio.StreamWriter] = []
+
+    async def hold(_: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        held.append(writer)
+
+    srv = await asyncio.start_server(hold, "127.0.0.1", 0)
+    port = srv.sockets[0].getsockname()[1]
+    lookup, _ = fake_lookup({"public.test": ["127.0.0.1"]})
+    try:
+        with pytest.raises(LaunchwrightError) as e:
+            await safe_fetch(
+                f"https://public.test:{port}/",
+                lookup=lookup,
+                is_blocked=only_local,
+                ports=(port,),
+                connect_timeout_ms=100,
+                timeout_ms=5_000,
+            )
+        assert (e.value.code, e.value.context["connectTimeoutMs"]) == ("http.fetch.timeout", 100)
+    finally:
+        for writer in held:
+            writer.close()
+        srv.close()
+        await srv.wait_closed()
+
+
+async def test_refuses_a_connect_timeout_that_is_not_positive() -> None:
+    for bad in (0, -1):
+        with pytest.raises(LaunchwrightError) as e:
+            await safe_fetch("http://public.test/", lookup=LOOKUP, connect_timeout_ms=bad)
+        assert e.value.code == "http.fetch.invalid"

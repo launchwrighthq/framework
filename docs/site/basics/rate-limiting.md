@@ -168,7 +168,7 @@ policies: {
 | `onMissing` | `throw` | What to do when a `by` field is missing: `throw` or `skip`. |
 | `hash` | `false` | Keys the bucket by the SHA-256 of the subject, so no address or email sits in the store. |
 | `anchor` | `clock` | `first-hit` starts a fixed window at the first take of a bucket. |
-| `dynamic.limit`, `dynamic.window` | none | Keys of [dynamic config](../digging-deeper/dynamic-config.md) that set the limit and the window on each take. |
+| `dynamic.limit`, `dynamic.window` | none | Keys of [dynamic config](../digging-deeper/dynamic-config.md) that set the limit and the window on each take. `dynamic.limit` can be a function `(subject) => key`, so one policy and one bucket serve subjects with different limits. |
 
 A bad policy fails boot with its key, for example `ratelimit.policies.p.burst`. The
 [reference page](../reference/modules/ratelimit.md) lists every key.
@@ -261,6 +261,11 @@ if (!take.ok) {
 `resetAt` is the time of a full bucket in milliseconds since the epoch. `retryAfterMs` is 0 when
 `ok` is true. `peek(name, subject)` answers the same without a take, and `reset` clears a bucket.
 `take(name, subject, { cost: 3 })` charges more than one.
+
+`take(name, subject, { tx })`, `peek` and `refund` with `{ tx }` run on a Drizzle transaction of
+the caller, so a take rolls back with it. Only the `database` store can do this; another store
+throws `ratelimit.store.capability`. In a transaction, a store failure throws, and `onStoreError`
+does not apply. Python takes `conn=` on `take` and `peek`.
 
 ### Refunds and Reservations {#refunds-and-reservations}
 

@@ -3,7 +3,7 @@
 import { type App, type Clock, type Logger, messageOf, runWithTrace } from '@launchwrighthq/kernel';
 import type { Context } from 'hono';
 import { REQUEST } from '../tokens.mts';
-import { type ErrorBodyShaper, errorResponse, type RequestContext, shapeError } from './context.mts';
+import { ERROR_HEADERS, type ErrorBodyShaper, errorResponse, type RequestContext, shapeError, withHeaders } from './context.mts';
 import type { LocaleResolver } from './locale.mts';
 import { type HttpMetrics, type RequestStatusClass, type RequestVitals, statusClass } from './metrics.mts';
 import { type Middleware, runChain } from './middleware.mts';
@@ -89,18 +89,23 @@ function count(parts: DispatchParts, route: string, method: string, status: numb
 
 /** Runs the global chain, then the route chain and `final`. Any error becomes an error answer, shaped by `HTTP_ERROR_BODY`. */
 async function answer(parts: DispatchParts, ctx: RequestContext, chain: readonly Middleware[], final: Final): Promise<Response> {
+  const fail = (err: unknown): Response => {
+    const headers = ctx.vars.get(ERROR_HEADERS) as Record<string, string> | undefined;
+    const res = errorResponse(err, parts.log, ctx);
+    return headers === undefined ? res : withHeaders(res, headers);
+  };
   const inner = async (): Promise<Response> => {
     try {
       return await runChain(chain, ctx, () => final(ctx));
     } catch (err) {
-      return errorResponse(err, parts.log, ctx);
+      return fail(err);
     }
   };
   let res: Response;
   try {
     res = await runChain(parts.globalChain, ctx, inner);
   } catch (err) {
-    res = errorResponse(err, parts.log, ctx);
+    res = fail(err);
   }
   if (parts.shaper === undefined) return res;
   try {

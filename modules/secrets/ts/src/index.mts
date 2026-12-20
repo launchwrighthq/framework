@@ -14,6 +14,7 @@ export {
   type LegacyKeyEncoding,
   legacyKeyBytes,
   type LegacyLayout,
+  type LegacyReaders,
 } from './services/legacy-box.mts';
 export {
   aadTemplate,
@@ -53,6 +54,14 @@ export { REDACTED, redact, type RedactOptions } from './services/redact.mts';
 export { type KeyInput, KEYED_PREFIX, SEALED_PREFIX, SealedBox, type SealedBoxOptions, sealedKeyId } from './services/sealed-box.mts';
 export { DEFAULT_KEY_ID, ENV_KEY_PATTERN, KEY_ID_PATTERN, keysFromEnv, sealedOptionsFromEnv, type SealedKeyOptions } from './services/sealed-keys.mts';
 export { type PlanDeps, type PlanRun, type PlanSpawner, RESEAL_SCRIPT, ROTATE_PLAN, runPlan } from './services/reseal-plan.mts';
-export { type LegacyReaderConfig, legacyReaderConfig, redactListsConfig, type SecretsConfig, secretsConfig } from './config.mts';
+export {
+  type LegacyReaderConfig,
+  legacyReaderConfig,
+  redactListsConfig,
+  type SealedColumnConfig,
+  sealedColumnConfig,
+  type SecretsConfig,
+  secretsConfig,
+} from './config.mts';
 export { secretsProvider } from './provider.mts';
 export { SEALED_BOX, SECRETS, SECRETS_ENV } from './tokens.mts';

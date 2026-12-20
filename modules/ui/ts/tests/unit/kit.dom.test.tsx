@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { hasOpenOverlay, isScrollLocked, openOverlayCount, qrShape } from '../../src/react/index.mts';
 import { ANCHOR_GAP } from '../../src/services/anchor.mts';
 import { REVEAL_SPACE, scrollStep } from '../../src/services/tab-scroll.mts';
-import { CASE_DATA, log } from '../support/cases.mts';
+import { CASE_DATA, closeGuard, log } from '../support/cases.mts';
 import { kits, press, type } from '../support/kits.mts';
 
 let container: HTMLElement;
@@ -15,6 +15,7 @@ beforeEach(() => {
   container = document.createElement('div');
   document.body.append(container);
   log.length = 0;
+  closeGuard.answer = () => true;
 });
 
 afterEach(() => {
@@ -185,6 +186,38 @@ describe.each(kits)('%s kit keyboard', (_kit, mount) => {
     expect(titles).toEqual(['Other']);
     expect(openOverlayCount()).toBe(1);
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Close');
+  });
+
+  it('Sheet: a close guard that answers false keeps it open on Escape, the close button and the scrim', async () => {
+    unmount = await mount('guardHarness', container);
+    await click($('#open-sheet'));
+    closeGuard.answer = () => false;
+    await press('Escape');
+    await click($('button[aria-label="Close"]'));
+    await click($('.lw-sheet__backdrop'));
+    expect(log).toEqual(['asked', 'asked', 'asked']);
+    expect(openOverlayCount()).toBe(1);
+  });
+
+  it('Sheet: a close guard that answers true lets Escape close it', async () => {
+    unmount = await mount('guardHarness', container);
+    await click($('#open-sheet'));
+    await press('Escape');
+    expect(log).toEqual(['asked']);
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it('Dialog: the overlay close of the content waits for the promise of its guard', async () => {
+    unmount = await mount('guardHarness', container);
+    await click($('#open-dialog'));
+    let answer: (ok: boolean) => void = () => undefined;
+    closeGuard.answer = () => new Promise<boolean>((resolve) => (answer = resolve));
+    await click($('#cancel'));
+    await click($('.lw-dialog__backdrop'));
+    expect(log).toEqual(['asked']);
+    expect($('[role="dialog"] h2').textContent).toBe('Rename');
+    await act(async () => answer(true));
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
   });
 
   it('Popover: opens on click, counts as an overlay, and Escape returns the focus', async () => {

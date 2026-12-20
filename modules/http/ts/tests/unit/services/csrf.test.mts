@@ -59,3 +59,43 @@ describe("csrf: 'origin'", () => {
     expect(res.status).toBe(403);
   });
 });
+
+describe("csrf: 'origin' options", () => {
+  const write = (url: string, origin: string) => ({ url, init: { method: 'POST', headers: { ...json, origin }, body: '{}' } });
+  const status = async (hono: Awaited<ReturnType<typeof originApp>>, req: ReturnType<typeof write>) => (await hono.request(req.url, req.init)).status;
+
+  it('takes the origins of config http.csrfOrigin in place of the CORS origins', async () => {
+    const hono = await originApp({ cors: { origins: ['https://cors.example.com'] }, csrfOrigin: { origins: ['https://client.example.com'] } });
+    expect(await status(hono, write('https://api.example.com/api/items', 'https://client.example.com'))).toBe(200);
+    expect(await status(hono, write('https://api.example.com/api/items', 'https://cors.example.com'))).toBe(403);
+  });
+
+  it('refuses an origin of the request host when sameHost is false', async () => {
+    const hono = await originApp({ csrfOrigin: { sameHost: false, origins: ['https://admin.example.com'] } });
+    expect(await status(hono, write('https://api.example.com/api/items', 'https://api.example.com'))).toBe(403);
+    expect(await status(hono, write('https://api.example.com/api/items', 'https://admin.example.com'))).toBe(200);
+  });
+
+  it('admits an origin of an https host only with the https scheme', async () => {
+    const hono = await originApp({ csrfOrigin: { httpsHosts: ['admin.example.com'] } });
+    expect(await status(hono, write('http://admin.example.com/api/items', 'http://admin.example.com'))).toBe(403);
+    expect(await status(hono, write('https://admin.example.com/api/items', 'https://admin.example.com'))).toBe(200);
+  });
+
+  it('applies the csrfOrigin keys of a route group over config', async () => {
+    const table = routes((r) => {
+      r.group({ csrf: 'origin', csrfOrigin: { sameHost: false, origins: ['https://admin.example.com'] } }, (g) => g.post('/admin/items', () => ({ ok: true })));
+      r.group({ csrf: 'origin' }, (g) => g.post('/api/items', () => ({ ok: true })));
+    });
+    const hono = buildHonoApp(await bootApp({ http: { csrf: false, csrfOrigin: { origins: ['https://client.example.com'] } } }), [table]);
+    expect(await status(hono, write('https://api.example.com/admin/items', 'https://client.example.com'))).toBe(403);
+    expect(await status(hono, write('https://api.example.com/admin/items', 'https://admin.example.com'))).toBe(200);
+    expect(await status(hono, write('https://api.example.com/api/items', 'https://client.example.com'))).toBe(200);
+    expect(await status(hono, write('https://api.example.com/api/items', 'https://api.example.com'))).toBe(200);
+  });
+
+  it('takes the origins of the CORS path rule of the route', async () => {
+    const hono = await originApp({ corsRules: [{ paths: ['/api/'], origins: ['https://client.example.com'] }] });
+    expect(await status(hono, write('https://api.example.com/api/items', 'https://client.example.com'))).toBe(200);
+  });
+});

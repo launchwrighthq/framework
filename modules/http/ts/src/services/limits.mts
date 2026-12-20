@@ -20,19 +20,38 @@ export function parseSize(size: number | string): number {
   });
 }
 
-function tooLarge(max: number): Response {
-  return errorBody(413, 'http.body.too_large', `The request body is larger than ${max} bytes`);
+/** The answer of `bodyLimit` to a body that is too large. */
+export interface BodyLimitRefusal {
+  /** The status, 400 to 499. The default is 413. */
+  status?: number | undefined;
+  /** The error code. The default is `http.body.too_large`. */
+  code?: string | undefined;
+  /** The error message. The default names the limit in bytes. */
+  message?: string | undefined;
+}
+
+/** The refusal answer of `bodyLimit`. A status outside 400 to 499 throws `http.body.refusal`. */
+function refusal(max: number, opts: BodyLimitRefusal): () => Response {
+  const status = opts.status ?? 413;
+  if (!Number.isInteger(status) || status < 400 || status > 499) {
+    throw new LaunchwrightError('http.body.refusal', `The body limit refusal status ${status} must be a whole number from 400 to 499`, { context: { status } });
+  }
+  const code = opts.code ?? 'http.body.too_large';
+  const message = opts.message ?? `The request body is larger than ${max} bytes`;
+  return () => errorBody(status, code, message);
 }
 
 /**
- * Refuses a body larger than `size` with 413. A larger `Content-Length` fails at once. A body
- * without a length is counted while the handler reads it.
+ * Refuses a body larger than `size` with 413 `http.body.too_large`, or the answer of `refuse`. A
+ * larger `Content-Length` fails at once. A body without a length is counted while the handler
+ * reads it.
  */
-export function bodyLimit(size: number | string): Middleware {
+export function bodyLimit(size: number | string, refuse: BodyLimitRefusal = {}): Middleware {
   const max = parseSize(size);
+  const tooLarge = refusal(max, refuse);
   return async (ctx, next) => {
     const length = ctx.req.headers.get('content-length');
-    if (length !== null && Number(length) > max) return tooLarge(max);
+    if (length !== null && Number(length) > max) return tooLarge();
     const source = ctx.req.body;
     if (source === null) return next();
     let seen = 0;
@@ -52,9 +71,9 @@ export function bodyLimit(size: number | string): Middleware {
     ctx.req = new Request(original, { body: source.pipeThrough(counter), duplex: 'half' } as RequestInit);
     try {
       const res = await next();
-      return exceeded ? tooLarge(max) : res;
+      return exceeded ? tooLarge() : res;
     } catch (err) {
-      if (exceeded) return tooLarge(max);
+      if (exceeded) return tooLarge();
       throw err;
     }
   };

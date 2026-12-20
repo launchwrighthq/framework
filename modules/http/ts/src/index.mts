@@ -28,7 +28,7 @@ export {
   HTTP_ERROR_BODY,
   WEB_DOCUMENT_HEADERS,
 } from './tokens.mts';
-export { type Cidr, type IpAddress, BLOCKED_RANGES, formatIp, inCidr, isBlockedAddress, parseCidr, parseIp, unmapIp } from './services/address.mts';
+export { type AddressRules, type Cidr, type IpAddress, BLOCKED_RANGES, formatIp, inCidr, isBlockedAddress, parseCidr, parseIp, unmapIp } from './services/address.mts';
 export { type AdmissionClass, Admission, defaultAdmissionClasses } from './services/admission.mts';
 export { buildHonoApp } from './services/app.mts';
 export { REQUEST_ID_HEADER, type RequestTrace, requestTrace, TRACEPARENT_HEADER, type TraceConfig, traceConfig, withRequestId } from './services/trace.mts';
@@ -41,7 +41,7 @@ export { inProcessFetch } from './services/serve-role.mts';
 export { type DocumentHeaders, type StaticFallback, type StaticFilesOptions, staticFiles } from './services/static-files.mts';
 export { type DocumentCspSources, documentCsp } from './services/document-csp.mts';
 export { type Sizing, type SizingSource, hostSource, readSizing } from './services/sizing.mts';
-export { type ClientIpOptions, clientIp, expandTrustedProxies, ORIGIN_VERIFIED, TRUSTED_PROXY_PRESETS } from './services/client-ip.mts';
+export { type ClientIpHeader, type ClientIpOptions, clientIp, expandTrustedProxies, ORIGIN_VERIFIED, TRUSTED_PROXY_PRESETS } from './services/client-ip.mts';
 export { type OriginAuthOptions, originAuth } from './services/origin.mts';
 export { isAmbiguousPath, strictPath } from './services/strict-path.mts';
 export {
@@ -60,7 +60,7 @@ export {
   HttpError,
   toResponse,
 } from './services/context.mts';
-export { type CorsOptions, cors } from './services/cors.mts';
+export { type CorsOptions, type CorsPathRule, cors } from './services/cors.mts';
 export { ACTOR_HEADER, ACTOR_SIG_HEADER, API_KEY_VIA, actorHeaders, encodeActor, FORWARD_KEY_MIN, type ForwardActor, forwardActor, type SignatureVersion, signActor } from './services/forward-sign.mts';
 export { FORWARD_TARGETS_ENV, forwardTargets } from './services/forward-targets.mts';
 export { ForwardAuthManager, forwardAuthConfig, forwardAuthManager } from './services/forward-auth.mts';
@@ -70,7 +70,7 @@ export { FAKE_ACTOR_HEADER, FakeForwardAuth } from './drivers/forward-auth/fake.
 export { type ClientHeader, CLIENT_HEADER, parseClientHeader, RELEASE_HEADER, withRelease } from './services/release.mts';
 export { type CsrfOptions, type CsrfOriginOptions, csrf, csrfOrigin } from './services/csrf.mts';
 export { type LambdaHandler, type WorkersHandler, entries } from './services/entries.mts';
-export { bodyLimit, parseSize, timeout } from './services/limits.mts';
+export { type BodyLimitRefusal, bodyLimit, parseSize, timeout } from './services/limits.mts';
 export {
   type LocaleResolver,
   type LocaleResolverOptions,

@@ -2,8 +2,22 @@ import { DB } from '@launchwrighthq/db';
 import { sql } from 'drizzle-orm';
 import { type FakeClock, fakeClock } from '@launchwrighthq/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { codeAt, matchTotp, normalRecoveryCode, otpauthUri, stepAt } from '../../../src/index.mts';
-import { base32Encode } from '../../../src/services/otp.mts';
+import { createHash } from 'node:crypto';
+import { SEALED_BOX } from '@launchwrighthq/secrets';
+import {
+  base32Decode,
+  base32Encode,
+  codeAt,
+  matchTotp,
+  newTotpSecret,
+  normalRecoveryCode,
+  otpauthUri,
+  RECOVERY_CODE_COUNT,
+  recoveryCodeHash,
+  STEP_SECONDS,
+  stepAt,
+  TOTP_AAD_TEMPLATE,
+} from '../../../src/index.mts';
 import { Jar, lastLinkToken, type TestApp, testApp } from '../../support/app.mts';
 
 describe('TOTP codes (RFC 6238)', () => {
@@ -35,6 +49,15 @@ describe('TOTP codes (RFC 6238)', () => {
     expect(otpauthUri('JBSWY3DP', 'Acme', 'ada@example.com')).toBe(
       'otpauth://totp/Acme%3Aada%40example.com?secret=JBSWY3DP&issuer=Acme&algorithm=SHA1&digits=6&period=30',
     );
+  });
+
+  it('exports the secret, base32 and recovery code helpers that an app with its own store needs', () => {
+    const secret = newTotpSecret();
+    expect(secret).toMatch(/^[A-Z2-7]{32}$/);
+    expect(base32Encode(base32Decode(secret))).toBe(secret);
+    expect(base32Decode('gezd gnbv')).toEqual(Buffer.from('12345'));
+    expect(recoveryCodeHash('ABCDEFGHJ0')).toBe(createHash('sha256').update('ABCDEFGHJ0').digest('hex'));
+    expect([RECOVERY_CODE_COUNT, STEP_SECONDS, TOTP_AAD_TEMPLATE]).toEqual([10, 30, 'auth_totp:{id}']);
   });
 });
 
@@ -77,6 +100,12 @@ describe('second factor', () => {
     expect(dump).not.toContain(secret);
     for (const c of recovery) expect(dump).not.toContain(c.replace('-', ''));
     expect(dump).toContain('v1.');
+  });
+
+  it('seals the secret under the AAD of TOTP_AAD_TEMPLATE with the user id', async () => {
+    const { secret } = await enroll();
+    const [row] = (await t.app.get(DB).execute(sql`select user_id, secret from auth_totp`)).rows as Array<{ user_id: string; secret: string }>;
+    expect(t.app.get(SEALED_BOX).open(row!.secret, TOTP_AAD_TEMPLATE.replace('{id}', row!.user_id))).toBe(secret);
   });
 
   it('asks for the code after the link, refuses a used code, and signs in with the next one', async () => {

@@ -95,6 +95,17 @@ describe.each(kits)('%s kit on the server', (_kit, render) => {
     expect(options[3]?.hasAttribute('disabled')).toBe(true);
   });
 
+  it('Select: an error sets aria-invalid and describes the select with an announced message', () => {
+    const doc = render('selectError');
+    const select = one(doc, 'select');
+    expect(select.getAttribute('aria-invalid')).toBe('true');
+    expect(select.getAttribute('aria-describedby')).toBe('plan-error');
+    const error = one(doc, '#plan-error');
+    expect(classes(error)).toEqual(['lw-select__error']);
+    expect(error.getAttribute('role')).toBe('alert');
+    expect(error.textContent).toBe('Choose a plan');
+  });
+
   it('Checkbox: a checked checkbox inside its label', () => {
     const doc = render('checkbox');
     const box = one(doc, 'label.lw-checkbox > input');

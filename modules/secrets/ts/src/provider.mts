@@ -22,7 +22,7 @@ export function buildSealedBox(cfg: SecretsConfig, env: Env = NO_ENV): SealedBox
     });
   }
   try {
-    return new SealedBox(sealedOptionsFromEnv(cfg.sealed, env));
+    return new SealedBox({ ...sealedOptionsFromEnv(cfg.sealed, env), legacy: cfg.legacy });
   } catch (cause) {
     const key = cause instanceof LaunchwrightError && typeof cause.context.key === 'string' ? cause.context.key : 'key';
     throw new LaunchwrightError('secrets.sealed.key', `secrets.sealed.${key} is invalid: ${messageOf(cause)}`, {

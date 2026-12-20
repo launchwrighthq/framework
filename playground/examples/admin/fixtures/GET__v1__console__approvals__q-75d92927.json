@@ -6,18 +6,18 @@
   "body": {
     "rows": [
       {
-        "id": "01a28e2a-35e0-75bd-9d73-be2cad452681",
+        "id": "01a29191-704f-754f-986b-3440e69513e1",
         "kind": "partners.payout",
         "payload": {
-          "payoutId": "01a28e2a-35dc-7344-91c0-05f38bc39a63",
-          "partnerId": "01a28e2a-34fa-77e8-ad92-4d1516fa4e61"
+          "payoutId": "01a29191-7049-70f3-a0ea-c8a50947daab",
+          "partnerId": "01a29191-6e6c-7180-96f7-10ceda2bec3d"
         },
         "state": "pending",
-        "requestedBy": "01a28e2a-34f4-74a5-867f-840cc9286bdf",
+        "requestedBy": "01a29191-6e61-708e-b77e-41495a269546",
         "reviewedBy": null,
         "reason": null,
         "lastError": null,
-        "createdAt": "2026-12-19T11:57:41.062Z",
+        "createdAt": "2026-12-20T03:49:16.952Z",
         "decidedAt": null
       }
     ],

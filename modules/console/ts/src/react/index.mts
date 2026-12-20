@@ -22,7 +22,7 @@ export {
   type TotpProof,
 } from './services/sign-in-client.mts';
 export { nextPath, SIGN_IN_PATH, signInFailure, type SignInFailure, signInHref } from './services/sign-in-route.mts';
-export { CONSOLE_CSRF, ConsoleApiError, type ConsoleClient, type ConsoleClientOptions, createConsoleClient, type Query, RELEASE_HEADER, type RequestOptions } from './services/client.mts';
+export { CONSOLE_CSRF, ConsoleApiError, type ConsoleClient, type ConsoleClientOptions, type ConsoleFile, createConsoleClient, type Query, RELEASE_HEADER, type RequestOptions } from './services/client.mts';
 export { type Confirm, ConfirmProvider, type ConfirmRequest, useConfirm } from './services/confirm.tsx';
 export { ConsoleContext, type ConsoleContextValue, useCan, useConsole } from './services/context.tsx';
 export {
@@ -146,7 +146,7 @@ export { EN, english, format, type Translate } from './services/i18n.mts';
 export { ConsoleKitError } from './services/kit-error.mts';
 export { checkIcon, type ConsoleIconName, Icon, ICON_ALIASES, ICON_NAMES, ICONS, isConsoleIcon, lucideName } from './services/icons.tsx';
 export { CONSOLE_TOP_ENTRIES, TOP_GROUPS, type TopEntry, type TopEntryPage, topEntry } from './services/top-entries.mts';
-export { useUnsavedChanges } from './services/leave-guard.tsx';
+export { useUnsavedChanges, useUnsavedClose } from './services/leave-guard.tsx';
 export {
   type ConsolePageInput,
   type ConsolePageMeta,

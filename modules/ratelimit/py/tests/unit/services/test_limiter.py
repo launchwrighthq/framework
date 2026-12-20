@@ -2,6 +2,7 @@
 
 import hashlib
 import logging
+from typing import cast
 
 import pytest
 from launchwright.kernel import BootError, KernelProvider, LaunchwrightError, make_container
@@ -18,6 +19,7 @@ from launchwright.ratelimit import (
     subject_part,
 )
 from pydantic import ValidationError
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 T0 = 1_800_000_000_000
 
@@ -143,6 +145,15 @@ async def test_a_failing_store_logs_no_subject_value(caplog: pytest.LogCaptureFi
     line = next(r for r in caplog.records if r.msg == "ratelimit.store.unavailable")
     assert line.__dict__["error_class"] == "RuntimeError"
     assert "victim" not in " ".join(f"{r.getMessage()} {r.__dict__}" for r in caplog.records)
+
+
+async def test_refuses_a_connection_on_a_store_without_the_transaction_capability() -> None:
+    rl, _, _ = make({"p": {"limit": 2, "window": "1m"}})
+    conn = cast(AsyncConnection, object())
+    for call in (rl.take("p", {"ip": "a"}, conn=conn), rl.peek("p", {"ip": "a"}, conn=conn)):
+        with pytest.raises(LaunchwrightError) as e:
+            await call
+        assert e.value.code == "ratelimit.store.capability"
 
 
 async def test_raises_subject_missing_and_never_shares_one_bucket() -> None:

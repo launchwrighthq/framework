@@ -1,6 +1,7 @@
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import type { Handler } from './context.mts';
 import type { CorsOptions } from './cors.mts';
+import type { CsrfOriginOptions } from './csrf.mts';
 import type { Middleware } from './middleware.mts';
 
 /**
@@ -48,6 +49,11 @@ export interface GroupOptions {
   cache?: string;
   /** `false` turns the CSRF check off, `'origin'` picks the origin check. The default comes from config `http.csrf`. */
   csrf?: CsrfMode;
+  /**
+   * The options of the origin check (`csrf: 'origin'`) of the routes of the group. Each key set
+   * here replaces the key of config `http.csrfOrigin`. An inner group replaces it.
+   */
+  csrfOrigin?: CsrfOriginOptions;
   /**
    * The CORS rules of the routes of the group. They replace config `http.cors` for these routes,
    * also for a preflight. `false` sends no CORS headers for these routes. An inner group replaces it.
@@ -129,6 +135,8 @@ export interface RouteSettings {
   /** The API version of an `api()` group, for example `v1`. */
   readonly version?: string;
   readonly csrf?: CsrfMode;
+  /** The origin check options of the innermost group that sets `csrfOrigin`. */
+  readonly csrfOrigin?: CsrfOriginOptions;
   /** The CORS rules of the innermost group that sets `cors`. */
   readonly cors?: CorsOptions | false;
   readonly bodyLimit?: number | string;
@@ -253,6 +261,7 @@ function mergeGroup(parent: Frame, o: GroupOptions, version?: string): Frame {
         rateLimit: o.rateLimit,
         cache: o.cache,
         csrf: o.csrf,
+        csrfOrigin: o.csrfOrigin,
         cors: o.cors,
         bodyLimit: o.bodyLimit,
         bodyLimitAfterMiddleware: o.bodyLimitAfterMiddleware,

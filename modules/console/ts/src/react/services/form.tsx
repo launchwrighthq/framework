@@ -1,10 +1,11 @@
 // Forms with zod: one schema checks the form in the browser, and the field errors of a refused
-// write (`api.input.invalid`) show under the same fields. A dirty form turns on the leave guard.
+// write (`api.input.invalid`) show under the same fields. A dirty form turns on the leave guard,
+// and asks before the kit Dialog or Sheet that holds it closes.
 import { Button, cx } from '@launchwrighthq/ui/react';
 import { type FormEvent, type ReactNode, useCallback, useContext, useMemo, useState } from 'react';
 import type { ZodType } from 'zod';
 import { ConsoleContext } from './context.tsx';
-import { useUnsavedChanges } from './leave-guard.tsx';
+import { useUnsavedChanges, useUnsavedClose } from './leave-guard.tsx';
 
 export interface ZodForm<T extends Record<string, unknown>> {
   values: T;
@@ -84,6 +85,11 @@ export interface FormProps<T extends Record<string, unknown>> {
   busy?: boolean;
   /** Turns the leave guard on while the form is dirty. Default true. */
   guard?: boolean;
+  /**
+   * Asks before the kit `Dialog` or `Sheet` that holds the form closes (Escape, the close button,
+   * the scrim, `useOverlayClose`) while the form is dirty. Default true.
+   */
+  closeGuard?: boolean;
   /** More class names of the `<form>`, after `lw-console-form`. */
   className?: string;
   /** More class names of the actions row, after `lw-console-actions`. */
@@ -95,13 +101,14 @@ export interface FormProps<T extends Record<string, unknown>> {
   children: ReactNode;
 }
 
-/** A `<form>` with the leave guard, an actions row and a submit button. */
+/** A `<form>` with the leave guard, the close guard, an actions row and a submit button. */
 export function Form<T extends Record<string, unknown>>({
   form,
   onSubmit,
   submitLabel,
   busy,
   guard = true,
+  closeGuard = true,
   className,
   actionsClassName,
   actions,
@@ -110,6 +117,7 @@ export function Form<T extends Record<string, unknown>>({
 }: FormProps<T>): ReactNode {
   const t = useContext(ConsoleContext)?.t ?? ((key: string) => key);
   useUnsavedChanges(guard && form.dirty);
+  useUnsavedClose(closeGuard && form.dirty);
   return (
     <form className={cx('lw-console-form', className)} onSubmit={form.submit(onSubmit)} noValidate>
       {children}

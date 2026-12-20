@@ -76,6 +76,15 @@ describe('reseal', () => {
       { id: '2', code: 'secrets.sealed.open' },
     ]);
   });
+
+  it('rotates without a legacy reader and fails a foreign row with secrets.sealed.foreign', async () => {
+    const target = memory([
+      { id: '1', value: sealIvTagBody('x') },
+      { id: '2', value: box.seal('KEEP', 'integrations.api_token:2') },
+    ]);
+    const report = await reseal(target, { box, aad });
+    expect(report).toEqual({ resealed: [], current: 1, empty: 0, failed: [{ id: '1', code: 'secrets.sealed.foreign' }] });
+  });
 });
 
 describe('aadTemplate', () => {

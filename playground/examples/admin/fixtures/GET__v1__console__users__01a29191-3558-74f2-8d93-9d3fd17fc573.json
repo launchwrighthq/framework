@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a29191-3558-74f2-8d93-9d3fd17fc573",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a29191-3558-74f2-8d93-9d3fd17fc573",
+    "email": "liam.carter@example.com",
+    "displayName": "Liam Carter",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-11-20T22:49:01.867Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

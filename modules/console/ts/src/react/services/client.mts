@@ -1,6 +1,7 @@
-// The HTTP client of the console. Same origin, cookie auth, JSON. Each write repeats the CSRF
-// cookie of `http` in its header (double submit). Each answer can carry the deployed release in
-// `x-lw-release`; the client keeps the last one for the release toast.
+// The HTTP client of the console. Same origin, cookie auth, JSON, and a file answer on request
+// (`as: 'file'`). Each write repeats the CSRF cookie of `http` in its header (double submit). Each
+// answer can carry the deployed release in `x-lw-release`; the client keeps the last one for the
+// release toast.
 
 export const RELEASE_HEADER = 'x-lw-release';
 
@@ -43,6 +44,34 @@ export interface RequestOptions {
   body?: unknown;
   signal?: AbortSignal;
   idempotencyKey?: string;
+  /** `file`: the answer is a `ConsoleFile`, not parsed JSON, for example a CSV export. Default `json`. */
+  as?: 'json' | 'file';
+}
+
+/** A file answer of `request` with `as: 'file'`. */
+export interface ConsoleFile {
+  /** The file name of the `content-disposition` header, or null without one. */
+  name: string | null;
+  /** The `content-type` header. Default `application/octet-stream`. */
+  type: string;
+  /** The body. `await file.blob.text()` reads a text file. */
+  blob: Blob;
+}
+
+/** The file name of a `content-disposition` value: `filename*` (RFC 5987) first, then `filename`. */
+function dispositionName(header: string | null): string | null {
+  if (header === null) return null;
+  const extended = /filename\*\s*=\s*[^']*'[^']*'([^;]+)/i.exec(header);
+  if (extended?.[1] !== undefined) {
+    try {
+      return decodeURIComponent(extended[1].trim());
+    } catch (err) {
+      throw new ConsoleApiError(0, 'console.http.disposition', `the file name of the answer is not valid: ${errorText(err)}`);
+    }
+  }
+  const plain = /filename\s*=\s*(?:"([^"]*)"|([^;]+))/i.exec(header);
+  const name = (plain?.[1] ?? plain?.[2])?.trim();
+  return name === undefined || name === '' ? null : name;
 }
 
 export interface ConsoleClientOptions {
@@ -101,6 +130,14 @@ async function refusal(res: Response): Promise<ConsoleApiError> {
   return new ConsoleApiError(res.status, typeof error === 'string' ? error : `http.${res.status}`, `HTTP ${res.status}`);
 }
 
+async function fileOf(res: Response): Promise<ConsoleFile> {
+  return {
+    name: dispositionName(res.headers.get('content-disposition')),
+    type: res.headers.get('content-type') ?? 'application/octet-stream',
+    blob: await res.blob(),
+  };
+}
+
 export function createConsoleClient(opts: ConsoleClientOptions = {}): ConsoleClient {
   const base = opts.baseUrl ?? '/v1/console';
   const doFetch = opts.fetch ?? ((input: RequestInfo | URL, init?: RequestInit) => fetch(input, init));
@@ -111,7 +148,7 @@ export function createConsoleClient(opts: ConsoleClientOptions = {}): ConsoleCli
   const cookies = opts.cookies ?? (() => (typeof document === 'undefined' ? '' : document.cookie));
 
   const request = async <T,>(method: string, path: string, ro: RequestOptions = {}): Promise<T> => {
-    const headers: Record<string, string> = { accept: 'application/json', ...(opts.headers?.() ?? {}) };
+    const headers: Record<string, string> = { accept: ro.as === 'file' ? '*/*' : 'application/json', ...(opts.headers?.() ?? {}) };
     if (UNSAFE.has(method.toUpperCase())) {
       const token = cookieValue(cookies(), csrf.cookie);
       if (token !== undefined && token !== '') headers[csrf.header] = token;
@@ -136,6 +173,7 @@ export function createConsoleClient(opts: ConsoleClientOptions = {}): ConsoleCli
       for (const l of [...unauthorized]) l();
     }
     if (!res.ok) throw await refusal(res);
+    if (ro.as === 'file') return (await fileOf(res)) as T;
     if (res.status === 204) return undefined as T;
     return (await res.json()) as T;
   };

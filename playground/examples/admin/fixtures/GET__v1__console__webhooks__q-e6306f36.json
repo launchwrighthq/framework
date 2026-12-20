@@ -6,7 +6,7 @@
   "body": {
     "rows": [
       {
-        "id": "01a28e2a-3fe9-727c-ad61-38b2bda4df3e",
+        "id": "01a29191-84f2-70e7-b650-60164efbb2f5",
         "url": "https://partners.example.com/events",
         "events": [
           "partners.*"
@@ -16,12 +16,12 @@
         "failing": false,
         "consecutiveFailures": 0,
         "failingSince": null,
-        "createdBy": "01a28e2a-17db-776e-8907-376e6ee641c1",
-        "createdAt": "2026-12-19T11:57:43.640Z",
-        "updatedAt": "2026-12-19T11:57:43.640Z"
+        "createdBy": "01a29191-340f-77c8-9640-dac30674711d",
+        "createdAt": "2026-12-20T03:49:22.249Z",
+        "updatedAt": "2026-12-20T03:49:22.249Z"
       },
       {
-        "id": "01a28e2a-3fe4-719b-8353-b12d85bae466",
+        "id": "01a29191-84e9-744b-b297-805c6a140ea1",
         "url": "https://analytics.example.com/collect",
         "events": [
           "broadcasts.*",
@@ -32,12 +32,12 @@
         "failing": false,
         "consecutiveFailures": 0,
         "failingSince": null,
-        "createdBy": "01a28e2a-17db-776e-8907-376e6ee641c1",
-        "createdAt": "2026-12-19T11:57:43.636Z",
-        "updatedAt": "2026-12-19T11:57:43.636Z"
+        "createdBy": "01a29191-340f-77c8-9640-dac30674711d",
+        "createdAt": "2026-12-20T03:49:22.240Z",
+        "updatedAt": "2026-12-20T03:49:22.240Z"
       },
       {
-        "id": "01a28e2a-3fe0-7489-9d39-55f6d8eafa38",
+        "id": "01a29191-84df-732a-b92c-abc921649be8",
         "url": "https://failing.example.com/inbound",
         "events": [
           "*"
@@ -45,14 +45,14 @@
         "description": "Legacy receiver",
         "active": true,
         "failing": true,
-        "consecutiveFailures": 15,
-        "failingSince": "2026-12-19T11:59:17.519Z",
-        "createdBy": "01a28e2a-17db-776e-8907-376e6ee641c1",
-        "createdAt": "2026-12-19T11:57:43.631Z",
-        "updatedAt": "2026-12-19T11:59:17.934Z"
+        "consecutiveFailures": 27,
+        "failingSince": "2026-12-20T03:51:04.868Z",
+        "createdBy": "01a29191-340f-77c8-9640-dac30674711d",
+        "createdAt": "2026-12-20T03:49:22.231Z",
+        "updatedAt": "2026-12-20T03:51:36.677Z"
       },
       {
-        "id": "01a28e2a-3fdc-761c-9c84-5654ce574134",
+        "id": "01a29191-84d6-73e1-b4a6-4b6a675779db",
         "url": "https://crm.example.com/webhooks/users",
         "events": [
           "auth.user.created",
@@ -63,12 +63,12 @@
         "failing": false,
         "consecutiveFailures": 0,
         "failingSince": null,
-        "createdBy": "01a28e2a-17db-776e-8907-376e6ee641c1",
-        "createdAt": "2026-12-19T11:57:43.627Z",
-        "updatedAt": "2026-12-19T11:57:43.627Z"
+        "createdBy": "01a29191-340f-77c8-9640-dac30674711d",
+        "createdAt": "2026-12-20T03:49:22.222Z",
+        "updatedAt": "2026-12-20T03:49:22.222Z"
       },
       {
-        "id": "01a28e2a-3fd6-7642-830f-c1af5bf51c7d",
+        "id": "01a29191-84ca-7101-9862-5726fb175a4a",
         "url": "https://hooks.example.com/billing",
         "events": [
           "payments.*"
@@ -78,9 +78,9 @@
         "failing": false,
         "consecutiveFailures": 0,
         "failingSince": null,
-        "createdBy": "01a28e2a-17db-776e-8907-376e6ee641c1",
-        "createdAt": "2026-12-19T11:57:43.621Z",
-        "updatedAt": "2026-12-19T11:57:43.621Z"
+        "createdBy": "01a29191-340f-77c8-9640-dac30674711d",
+        "createdAt": "2026-12-20T03:49:22.210Z",
+        "updatedAt": "2026-12-20T03:49:22.210Z"
       }
     ],
     "total": 5

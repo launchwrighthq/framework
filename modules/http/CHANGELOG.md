@@ -4,6 +4,12 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.39.0 (2026-12-20)
+
+### Features
+- block the NAT64 prefixes, a global unicast check for IPv6, and a connect timeout for safe fetch (adbe23c)
+- client address header from trusted peers, CORS path rules and error grants, origin check options and the body limit refusal (c08dc03)
+
 ## 0.36.0 (2026-12-17)
 
 ### Features

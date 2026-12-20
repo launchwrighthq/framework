@@ -4,11 +4,23 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MemoryCacheDriver } from '@launchwrighthq/cache';
 import { formatIp, parseIp } from '@launchwrighthq/http';
-import { createContainer, jsonLogger } from '@launchwrighthq/kernel';
+import { createContainer, jsonLogger, LaunchwrightError } from '@launchwrighthq/kernel';
 import { fakeClock } from '@launchwrighthq/testing';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { Db } from '@launchwrighthq/db';
-import { CacheRateStoreDriver, DatabaseRateStoreDriver, defaultOnStoreError, FakeRateStoreDriver, hashPart, RateLimiter, ratelimitConfig, RateStoreManager, subjectPart } from '../../../src/index.mts';
+import { createTestDb } from '@launchwrighthq/db/testing';
+import {
+  CacheRateStoreDriver,
+  DatabaseRateStoreDriver,
+  defaultOnStoreError,
+  FakeRateStoreDriver,
+  hashPart,
+  RateLimiter,
+  ratelimitConfig,
+  ratelimitTables,
+  RateStoreManager,
+  subjectPart,
+} from '../../../src/index.mts';
 
 function limiter(policies: Record<string, unknown>, opts: { store?: string; logIntervalMs?: number } = {}) {
   const lines: Array<Record<string, unknown>> = [];
@@ -133,6 +145,57 @@ describe('RateLimiter', () => {
     await expect(new DatabaseRateStoreDriver(leaky).take('rl:x:fw:victim%40example.com', { algorithm: 'fixed-window', limit: 1, windowMs: 1000, capacity: 1, cost: 1 }, 0)).rejects.toSatisfy(
       (e: Error) => !e.message.includes('victim') && e.message === 'Database rate store take failed (DatabaseError 42P01).',
     );
+  });
+});
+
+describe('RateLimiter in the transaction of a caller', () => {
+  let db: Db | undefined;
+  afterEach(async () => {
+    await db?.close();
+    db = undefined;
+  });
+
+  async function onDatabase(policy: Record<string, unknown> = { limit: 2, window: '1m', by: ['user'] }) {
+    db = await createTestDb(ratelimitTables);
+    const made = limiter({ p: { ...policy, store: 'database' } });
+    const store = new DatabaseRateStoreDriver(db);
+    (made.rl as unknown as { stores: { extend: (n: string, f: () => unknown) => void } }).stores.extend('database', () => store);
+    return { ...made, db };
+  }
+
+  it('rolls a take and a refund back with the transaction, and keeps a committed take', async () => {
+    const { rl, db: handle } = await onDatabase();
+    const rollback = new LaunchwrightError('test.rollback', 'The caller rolls its transaction back.');
+    const seen: unknown[] = [];
+    const error = await handle
+      .transaction(async (tx) => {
+        seen.push((await rl.take('p', { user: 'u1' }, { tx })).ok);
+        const second = await rl.take('p', { user: 'u1' }, { tx });
+        seen.push((await rl.peek('p', { user: 'u1' }, { tx })).remaining, await rl.refund(second, { tx }));
+        throw rollback;
+      })
+      .catch((e: unknown) => e);
+    expect({ error, seen }).toEqual({ error: rollback, seen: [true, 0, true] });
+    expect((await rl.peek('p', { user: 'u1' })).remaining).toBe(2);
+    await handle.transaction(async (tx) => rl.take('p', { user: 'u1' }, { tx }));
+    expect((await rl.peek('p', { user: 'u1' })).remaining).toBe(1);
+  });
+
+  it('throws a store failure in the transaction instead of the onStoreError answer', async () => {
+    const { rl } = await onDatabase({ limit: 2, window: '1m', by: ['user'], onStoreError: 'allow' });
+    const broken = {
+      execute: () => {
+        throw Object.assign(new Error('current transaction is aborted'), { name: 'DatabaseError', code: '25P02' });
+      },
+    } as unknown as Db;
+    await expect(rl.take('p', { user: 'u1' }, { tx: broken })).rejects.toMatchObject({ code: 'ratelimit.store.database' });
+    expect((await rl.take('p', { user: 'u1' })).ok).toBe(true);
+  });
+
+  it('refuses a transaction on a store without the transaction capability', async () => {
+    const { rl } = limiter({ p: { limit: 2, window: '1m' } });
+    await expect(rl.take('p', { ip: 'a' }, { tx: {} as Db })).rejects.toMatchObject({ code: 'ratelimit.store.capability' });
+    await expect(rl.peek('p', { ip: 'a' }, { tx: {} as Db })).rejects.toMatchObject({ code: 'ratelimit.store.capability' });
   });
 });
 
@@ -298,6 +361,28 @@ describe('RateLimiter: limits from dynamic config', () => {
     rl.useSettings(() => 1);
     expect((await rl.take('p', { ip: 'a' })).ok).toBe(true);
     expect(await rl.take('p', { ip: 'a' })).toMatchObject({ ok: false, limit: 1 });
+  });
+
+  it('reads the limit key of each subject and keeps one bucket for every key', async () => {
+    const tierKey = (s: Readonly<Record<string, string | undefined>>) => (s.tier === '0' ? 'account.tier0_limit' : 'account.limit');
+    const { rl } = limiter({ account: { limit: 3, window: '1m', by: ['user'], dynamic: { limit: tierKey } } });
+    const values: Record<string, unknown> = { 'account.tier0_limit': 1, 'account.limit': 3 };
+    rl.useSettings((key) => values[key]);
+    expect(await rl.take('account', { user: 'u1', tier: '0' })).toMatchObject({ ok: true, limit: 1, bucket: { key: 'rl:account:fw:u1', limitKey: 'account.tier0_limit' } });
+    expect(await rl.take('account', { user: 'u1', tier: '0' })).toMatchObject({ ok: false, limit: 1 });
+    expect(await rl.take('account', { user: 'u1', tier: '1' })).toMatchObject({ ok: true, limit: 3, remaining: 1 });
+    expect(await rl.peek('account', { user: 'u1', tier: '1' })).toMatchObject({ limit: 3, remaining: 1 });
+    expect(rl.effective(rl.policy('account'))).toMatchObject({ limit: 3 });
+  });
+
+  it('gives a token back with the limit of the subject of the take', async () => {
+    // The subject limit (5) is above the configured one (2): a refund at the configured size would cut the bucket to 2.
+    const { rl } = limiter({ tb: { limit: 2, window: '1m', algorithm: 'token-bucket', dynamic: { limit: () => 'tb.wide', maxLimit: 10 } } });
+    rl.useSettings(() => 5);
+    const take = await rl.take('tb', { ip: 'a' });
+    expect(take).toMatchObject({ remaining: 4, bucket: { limitKey: 'tb.wide' } });
+    expect(await rl.refund(take)).toBe(true);
+    expect((await rl.peek('tb', { ip: 'a' })).remaining).toBe(5);
   });
 
   it('fails the boot check when a policy has dynamic keys and no reader', () => {

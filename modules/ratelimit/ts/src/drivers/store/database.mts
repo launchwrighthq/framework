@@ -104,7 +104,12 @@ export function refundSql(s: Step, key: string, start: number, now: number): SQL
  */
 export class DatabaseRateStoreDriver extends BaseDriver implements RateStoreDriver {
   constructor(private readonly db: Db) {
-    super('database', RATE_STORE_SPEC_VERSION, ['fixed-window', 'sliding-window', 'token-bucket', 'list', 'shared', 'anchored', 'refund']);
+    super('database', RATE_STORE_SPEC_VERSION, ['fixed-window', 'sliding-window', 'token-bucket', 'list', 'shared', 'anchored', 'refund', 'transaction']);
+  }
+
+  /** The store on the transaction `tx`. A take then holds its row lock until `tx` ends. */
+  inTransaction(tx: Db): DatabaseRateStoreDriver {
+    return new DatabaseRateStoreDriver(tx);
   }
 
   async refund(key: string, s: Step, start: number, now: number): Promise<boolean> {

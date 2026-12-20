@@ -192,6 +192,26 @@ describe('the runKeyConfig need', () => {
   });
 });
 
+describe('the envFileConfig need', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  /** The value of DEPLOY_FILE that the config saw under the needs of `lw secrets reseal`. */
+  async function seenWithEnvFile(root: string): Promise<unknown> {
+    const project = await loadNeededProject(['envFileConfig', 'envFileDb'], needContext(root, ['reseal']), () => loadProject(root));
+    return (project.sections.ci as { gate: Array<{ cmd: string }> }).gate[0]?.cmd;
+  }
+
+  it('evaluates the config with a key of the env file of --env, and the shell wins', async () => {
+    const root = await keyProject();
+    await writeFile(join(root, '.env.local'), '# Deploy\nDEPLOY_FILE=from-env-file\n');
+    expect(await seenWithEnvFile(root)).toBe('from-env-file');
+    vi.stubEnv('DEPLOY_FILE', 'from-shell');
+    expect(await seenWithEnvFile(root)).toBe('from-shell');
+  });
+});
+
 describe('the runKeySet need', () => {
   afterEach(() => {
     vi.unstubAllEnvs();

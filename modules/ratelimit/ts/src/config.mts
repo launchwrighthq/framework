@@ -33,6 +33,9 @@ export function parseWindow(value: string | number): number {
 /** A function that gives the bucket key part of a subject. */
 export type KeyFn = (subject: Readonly<Record<string, string | undefined>>) => string;
 
+/** A function that gives the dynamic config key of the limit for a subject. Undefined keeps the configured limit. */
+export type LimitKeyFn = (subject: Readonly<Record<string, string | undefined>>) => string | undefined;
+
 const windowSchema = z.union([z.string(), z.number()]).superRefine((v, ctx) => {
   try {
     parseWindow(v);
@@ -70,11 +73,12 @@ const policyObject = z
     /**
      * The limit and the window from keys of dynamic config (the `config` module), read on each
      * take. A value outside the clamps is clamped. By default config may only tighten the policy:
-     * `maxLimit` is `limit` and `minWindow` is `window`.
+     * `maxLimit` is `limit` and `minWindow` is `window`. `limit` may be a function of the subject
+     * that gives the key, so one policy and one bucket serve subjects with different limits.
      */
     dynamic: z
       .strictObject({
-        limit: z.string().min(1).optional(),
+        limit: z.union([z.string().min(1), z.custom<LimitKeyFn>((v) => typeof v === 'function', 'must be a config key or a function')]).optional(),
         window: z.string().min(1).optional(),
         minLimit: z.number().int().positive().default(1),
         maxLimit: z.number().int().positive().optional(),
@@ -187,7 +191,8 @@ export interface Policy {
 
 /** The dynamic config keys of a policy and the clamps of their values. */
 export interface DynamicLimits {
-  readonly limitKey?: string;
+  /** The config key of the limit, or a function that gives it for a subject. */
+  readonly limitKey?: string | LimitKeyFn;
   readonly windowKey?: string;
   readonly minLimit: number;
   readonly maxLimit: number;
