@@ -1,4 +1,4 @@
-// The bulk bar of the DataGrid: the count of selected rows, one button per
+// The bulk bar of the DataGrid, in its footer: the count of selected rows, one button per
 // bulk action and a clear button. An action runs once with every selected row.
 import { Button } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
@@ -6,6 +6,7 @@ import { type ConfirmRequest, useConfirm } from './confirm.tsx';
 import { errorText } from './client.mts';
 import type { ConsoleContextValue } from './context.tsx';
 import { type RowSelection, selectionLabel } from './grid-selection.tsx';
+import { type ConsoleIconName, Icon } from './icons.tsx';
 import './css/grid.css';
 
 export interface BulkAction<R> {
@@ -13,6 +14,8 @@ export interface BulkAction<R> {
   id: string;
   /** A label or an i18n key. */
   label: string;
+  /** An icon before the label. */
+  icon?: ConsoleIconName;
   /** The leaf the action needs, or null (default) for every operator. */
   permission?: string | null;
   /** A destructive action gets the danger button. */
@@ -61,7 +64,8 @@ export function BulkBar<R>({ actions, selection, ctx, onDone }: BulkBarProps<R>)
         <Button
           key={action.id}
           size="sm"
-          variant={action.danger ? 'danger' : 'secondary'}
+          variant={action.danger ? 'danger' : 'ghost'}
+          icon={action.icon === undefined ? undefined : <Icon name={action.icon} size={16} />}
           data-action={action.id}
           disabled={busy !== null}
           onClick={() => void start(action)}

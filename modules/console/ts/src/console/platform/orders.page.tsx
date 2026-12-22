@@ -41,7 +41,7 @@ export default function Orders(): ReactNode {
         module="payments"
         path="/payments/orders"
         rowKey={(r) => r.id}
-        filters={[{ key: 'state', label: 'State', type: 'select', options: [{ value: '', label: 'Any state' }, ...ORDER_STATES.map((v) => ({ value: v, label: v }))] }]}
+        filters={[{ key: 'state', label: 'State', type: 'select', options: ORDER_STATES.map((v) => ({ value: v, label: v })) }]}
         columns={[
           { key: 'createdAt', label: 'Time', render: (r) => <TimeCell at={r.createdAt} /> },
           { key: 'title', label: 'Order', grow: true, render: (r) => <CellLines lines={[r.title, `${r.subjectType} ${r.subjectId}`]} /> },

@@ -55,6 +55,12 @@ describe('codemod 0.40.0 kit subpaths', () => {
     expect(await page.read()).toBe(text);
   });
 
+  it('moves the dashboard board and leaves the widget definitions on the root', async () => {
+    const page = await project('src/d.tsx', "import { defineWidget, WidgetBoard, WidgetContext } from '@launchwrighthq/console/react';\n");
+    expect(await run(page.root)).toEqual(['0.40.0 kit subpaths: moved the names of 1 statement in src/d.tsx']);
+    expect(await page.read()).toBe("import { defineWidget, WidgetContext } from '@launchwrighthq/console/react';\nimport { WidgetBoard } from '@launchwrighthq/console/react/board';\n");
+  });
+
   it('reports a namespace import that reads a moved name', async () => {
     const page = await project('src/c.tsx', "import * as kit from '@launchwrighthq/ui/react';\nexport const Code = kit.QrCode;\n");
     expect(await run(page.root)).toEqual(['0.40.0 kit subpaths: src/c.tsx reads kit.QrCode: import it from @launchwrighthq/ui/react/qr by hand']);

@@ -158,8 +158,8 @@ export default function Queue(): ReactNode {
         onRowClick={(r) => select(r.id)}
         refreshMs={15_000}
         filters={[
-          { key: 'state', label: 'State', type: 'select', options: [{ value: '', label: 'Any state' }, ...JOB_STATES.map((s) => ({ value: s, label: s }))] },
-          { key: 'kind', label: 'Kind', type: 'select', options: [{ value: '', label: 'Any kind' }, ...(kinds.data ?? []).map((k) => ({ value: k, label: k }))] },
+          { key: 'state', label: 'State', type: 'select', options: JOB_STATES.map((s) => ({ value: s, label: s })) },
+          { key: 'kind', label: 'Kind', type: 'select', options: (kinds.data ?? []).map((k) => ({ value: k, label: k })) },
         ]}
         columns={[
           { key: 'kind', label: 'Job' },

@@ -122,8 +122,12 @@ describe('Composer', () => {
     const schedule = (await screen.findByRole('button', { name: 'Schedule' })) as HTMLButtonElement;
     expect(schedule.disabled).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'At a time' }));
-    expect(screen.getByRole('button', { name: /Send at \(UTC\)/ })).toBeTruthy();
+    const field = screen.getByRole('textbox', { name: 'Send at (UTC)' });
     expect(screen.getByRole('button', { name: 'Send now' })).toBeTruthy();
+    fireEvent.change(field, { target: { value: '2027-01-05 18:45' } });
+    fireEvent.blur(field);
+    expect(schedule.disabled).toBe(false);
+    expect(screen.getByText('2027-01-05 18:45 UTC')).toBeTruthy();
   });
 
   it('saves a new draft with the body of the form', async () => {

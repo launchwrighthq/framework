@@ -79,7 +79,7 @@ export async function withdrawnOf(db: Db, partnerId: string): Promise<{ minor: n
  * The earnings table: one row per day, week (from Monday) or month in UTC that holds an earning
  * line, newest first. `from` null reads every time.
  */
-export async function earningsOf(db: Db, partnerId: string, q: { group: EarningGroup; from: Date | null; now: Date }): Promise<EarningsRow[]> {
+export async function earningsOf(db: Db, partnerId: string, q: { group: EarningGroup; from: Date | null; to?: Date | null; now: Date }): Promise<EarningsRow[]> {
   if (!EARNING_GROUPS.includes(q.group)) throw new LaunchwrightError('partners.earnings.group', `An earnings group is one of ${EARNING_GROUPS.join(', ')}.`, { context: { group: q.group } });
   const start = sql<string>`to_char(date_trunc('${sql.raw(q.group)}', ${ledger.earnedAt} at time zone 'UTC'), 'YYYY-MM-DD')`;
   const rows = await db
@@ -92,7 +92,7 @@ export async function earningsOf(db: Db, partnerId: string, q: { group: EarningG
       pending: sql<string>`coalesce(sum(${ledger.amountMinor}) filter (where ${ledger.availableAt} > ${at(q.now)}), 0)`,
     })
     .from(ledger)
-    .where(and(eq(ledger.partnerId, partnerId), inArray(ledger.kind, [...EARNING_KINDS]), q.from === null ? undefined : gte(ledger.earnedAt, q.from), lte(ledger.earnedAt, q.now)))
+    .where(and(eq(ledger.partnerId, partnerId), inArray(ledger.kind, [...EARNING_KINDS]), q.from === null ? undefined : gte(ledger.earnedAt, q.from), lte(ledger.earnedAt, q.now), q.to ? lt(ledger.earnedAt, q.to) : undefined))
     .groupBy(start)
     .orderBy(sql`1 desc`);
   return rows.map((r) => {

@@ -81,12 +81,15 @@ export function nextSort(current: GridSort | null, column: string): GridSort | n
   return current.dir === 'asc' ? { key: column, dir: 'desc' } : null;
 }
 
+/** The state after a change of some filters, on the first page with no cursor. An empty value takes its filter away. */
+export function withFilters(state: GridState, patch: Readonly<Record<string, string>>): GridState {
+  const filters = Object.fromEntries(Object.entries({ ...state.filters, ...patch }).filter(([, value]) => value !== ''));
+  return { ...state, filters, page: 1, cursor: null };
+}
+
 /** A filter change goes back to the first page and drops the cursor. */
 export function withFilter(state: GridState, filter: string, value: string): GridState {
-  const filters = { ...state.filters };
-  if (value === '') delete filters[filter];
-  else filters[filter] = value;
-  return { ...state, filters, page: 1, cursor: null };
+  return withFilters(state, { [filter]: value });
 }
 
 /** The saved column layout of a grid per user (`grid.<id>` preference). */
@@ -97,6 +100,13 @@ export interface ColumnLayout {
   /** Column widths in pixels by key, set by the operator. A key without a width takes the column default. */
   widths?: Record<string, number>;
 }
+
+/** The layout that "Restore" saves: it names no column, so each one takes its default. The server refuses a null value. */
+export const DEFAULT_LAYOUT: ColumnLayout = { order: [], hidden: [] };
+
+/** True for a saved layout that changes the order, the visibility or a width. */
+export const isChangedLayout = (layout: ColumnLayout | null): boolean =>
+  layout !== null && (layout.order.length > 0 || layout.hidden.length > 0 || Object.keys(layout.widths ?? {}).length > 0);
 
 /** The narrowest and the widest column, in pixels. */
 export const COLUMN_WIDTH = { min: 48, max: 1200 } as const;
@@ -115,17 +125,34 @@ export function withWidth(layout: ColumnLayout, key: string, width: number | nul
   return Object.keys(widths).length === 0 ? rest : { ...rest, widths };
 }
 
-/** Applies a saved layout to the columns of the grid. A column the layout does not name keeps its default. */
+/** `keys` with the key at `from` moved to `to`. */
+export function movedKey(keys: readonly string[], from: number, to: number): string[] {
+  const next = [...keys];
+  next.splice(to, 0, ...next.splice(from, 1));
+  return next;
+}
+
+/** The hidden keys after a show or a hide. The last visible column stays, so a grid always has one. */
+export function hiddenAfter(columns: ReadonlyArray<{ key: string; visible: boolean }>, key: string, change: 'show' | 'hide'): string[] {
+  const next = columns.filter((c) => (c.key === key ? change === 'hide' : !c.visible)).map((c) => c.key);
+  return next.length === columns.length ? next.filter((other) => other !== key) : next;
+}
+
+/**
+ * Applies a saved layout to the columns of the grid. A column the layout does not name keeps its
+ * default. A layout that hides every column the grid still has shows the default columns.
+ */
 export function applyLayout<C extends { key: string; hidden?: boolean }>(columns: readonly C[], layout: ColumnLayout | null): Array<C & { visible: boolean }> {
   if (layout === null) return columns.map((c) => ({ ...c, visible: !c.hidden }));
   const byKey = new Map(columns.map((c) => [c.key, c]));
   const ordered = [...layout.order.filter((k) => byKey.has(k)), ...columns.map((c) => c.key).filter((k) => !layout.order.includes(k))];
   const hidden = new Set(layout.hidden);
-  return ordered.map((k) => {
+  const placed = ordered.map((k) => {
     const c = byKey.get(k) as C;
     const saved = layout.order.includes(k);
     return { ...c, visible: !hidden.has(k) && (saved || !c.hidden) };
   });
+  return placed.some((c) => c.visible) ? placed : placed.map((c) => ({ ...c, visible: !c.hidden }));
 }
 
 /** True for a value that has the shape of a `ColumnLayout`. */

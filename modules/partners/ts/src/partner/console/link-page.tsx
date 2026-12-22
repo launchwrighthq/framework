@@ -11,7 +11,7 @@ import type { BotWire } from '../../http/bots-schema.mts';
 import type { LinkPageView } from '../../http/link-page.mts';
 import type { OverviewSection, OverviewView } from '../../http/overview.mts';
 import { BotCell, BotState } from './bot-parts.tsx';
-import { count, FIRST_RANGE, money, PARTNER_RANGES, partnerRange, shortDay, useOverviewPart } from './figures.tsx';
+import { count, FIRST_RANGE, money, PARTNER_RANGES, partnerRange, shortDay, useOverviewPart, usePageRange } from './figures.tsx';
 import { LandingSection } from './landing-link.tsx';
 import { Tile } from './overview-widgets.tsx';
 import { PanelHead } from './panel-head.tsx';
@@ -199,7 +199,7 @@ function PaymentsBody(data: OverviewView): ReactNode {
 export function LinkPage({ id, onBack, level = 1 }: { id: string; onBack: () => void; level?: 1 | 2 }): ReactNode {
   const { client } = useConsole();
   const scope = usePartnerScope();
-  const [range, setRange] = useState<ConsoleRange>(FIRST_RANGE);
+  const [range, setRange] = usePageRange();
   const query = { range };
   const page = usePoll((signal) => client.get<LinkPageView>(scope.path(`/links/${id}/page`), query, signal), 60_000, { key: `${scope.path('')}:${id}:${range}` });
   const back = (
@@ -229,7 +229,7 @@ export function LinkPage({ id, onBack, level = 1 }: { id: string; onBack: () => 
         status={<Chips link={link} />}
         actions={
           <>
-            <RangeSelect variant="ghost" label="Range of the counters" ranges={PARTNER_RANGES} value={range} onChange={(r) => setRange(partnerRange(r))} />
+            <RangeSelect variant="ghost" label="Range of the counters" ranges={PARTNER_RANGES} value={range} onChange={setRange} />
             {back}
           </>
         }

@@ -73,6 +73,17 @@ describe('GET /v1/partner-console/overview', () => {
     expect(body.prior).toEqual({ opens: 0, newUsers: 0, goalMet: 0, payingUsers: 0, payments: 0, revenueMinor: 0 });
   });
 
+  it('counts the facts inside a custom range and gives its prior period', async () => {
+    await payingUser(await t.link(partner, 'Spring'), 'a');
+    const today = Date.parse(`${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`);
+    const over = (from: number, to: number) => part('tiles', `&${new URLSearchParams({ range: `${new Date(from).toISOString()}/${new Date(to).toISOString()}` })}`);
+    const day = 86_400_000;
+    const now = await over(today, today + day);
+    const before = await over(today - 7 * day, today);
+    expect([now.tiles.newUsers, before.tiles.newUsers]).toEqual([1, 0]);
+    expect(now.prior.newUsers).toBe(0);
+  });
+
   it('gives one row per day for the users, the sign-ups and the payments', async () => {
     const link = await t.link(partner, 'Spring');
     await payingUser(link, 'a');

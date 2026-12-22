@@ -55,7 +55,7 @@ export default function Approvals(): ReactNode {
         refreshMs={30_000}
         filters={[
           { key: 'state', label: 'State', type: 'chips', options: [{ value: '', label: 'All' }, ...STATES.map((s) => ({ value: s, label: STATE_LABEL[s] }))] },
-          { key: 'kind', label: 'Kind', type: 'select', options: [{ value: '', label: 'Any kind' }, ...(kinds.data ?? []).map((k) => ({ value: k.kind, label: k.kind }))] },
+          { key: 'kind', label: 'Kind', type: 'select', options: (kinds.data ?? []).map((k) => ({ value: k.kind, label: k.kind })) },
         ]}
         columns={[
           { key: 'kind', label: 'Kind', render: (r) => <code>{r.kind}</code> },

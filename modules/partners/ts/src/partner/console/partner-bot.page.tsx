@@ -11,7 +11,7 @@ import { BotChecklistDialog } from './bot-checklist.tsx';
 import { BOT_REFUSALS, BotState, type BotWire } from './bot-parts.tsx';
 import { BotRequestDialog } from './bot-request-dialog.tsx';
 import { ChatPreview } from './chat-preview.tsx';
-import { count, money, partnerRange, PARTNER_RANGES, shortDay } from './figures.tsx';
+import { count, money, PARTNER_RANGES, shortDay, usePageRange } from './figures.tsx';
 import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
 
@@ -208,7 +208,7 @@ export interface BotPanelProps {
 export function BotPanel({ id, level = 1, onBack }: BotPanelProps): ReactNode {
   const { client } = useConsole();
   const scope = usePartnerScope();
-  const [range, setRange] = useState<ConsoleRange>(partnerRange(null));
+  const [range, setRange] = usePageRange();
   const [dialog, setDialog] = useState<'edit' | 'link' | 'checklist' | null>(null);
   const read = usePoll((signal) => client.get<BotPageView>(scope.path(`/bots/${id}`), { range }, signal), 60_000, { key: `${scope.path('')}:${id}:${range}` });
   const page = read.data;

@@ -94,7 +94,7 @@ export const getSettlements = twin({
     const page = await settlementsPage(
       ctx.get(DB),
       await partnerRow(ctx, scope),
-      { earnedIn: earned.from === null ? null : { from: earned.from, to: earned.to ?? new Date(now.getTime() + DAY_MS) }, group: input.group, earningsFrom: rangeWindow(input.earnings, now).from, now },
+      { earnedIn: earned.from === null ? null : { from: earned.from, to: earned.to ?? new Date(now.getTime() + DAY_MS) }, group: input.group, earningsIn: rangeWindow(input.earnings, now), now },
       { terms: ctx.get(PARTNER_TERMS), payouts: ctx.get(PARTNER_PAYOUTS), rails: ctx.get(PARTNER_RAILS), usualWaitHours: ctx.get(PARTNER_MONEY_CONFIG).usualWaitHours },
     );
     return {

@@ -3,14 +3,19 @@ import {
   applyLayout,
   clampWidth,
   COLUMN_WIDTH,
+  DEFAULT_LAYOUT,
   type GridStateOptions,
+  hiddenAfter,
+  isChangedLayout,
   isColumnLayout,
+  movedKey,
   nextSort,
   readGridState,
   withFilter,
+  withFilters,
   withWidth,
   writeGridState,
-} from '../../../../src/react/index.mts';
+} from '../../../../src/react/services/grid-state.mts';
 
 const OPTS: GridStateOptions = {
   filterKeys: ['state', 'q'],
@@ -62,6 +67,8 @@ describe('grid state in the URL', () => {
   it('goes back to the first page on a filter change', () => {
     const s = withFilter({ page: 3, pageSize: 25, sort: null, cursor: 'c', filters: { q: 'a' } }, 'q', '');
     expect(s).toEqual({ page: 1, pageSize: 25, sort: null, cursor: null, filters: {} });
+    const two = withFilters({ page: 3, pageSize: 25, sort: null, cursor: 'c', filters: { q: 'a', from: '1' } }, { from: '', to: '9' });
+    expect(two).toEqual({ page: 1, pageSize: 25, sort: null, cursor: null, filters: { q: 'a', to: '9' } });
   });
 });
 
@@ -83,6 +90,30 @@ describe('column layout', () => {
       ['a', false],
       ['b', false],
     ]);
+  });
+
+  it('shows the default columns for a layout that hides every column', () => {
+    expect(applyLayout(cols, { order: ['c', 'b', 'a'], hidden: ['a', 'b', 'c'] }).map((c) => [c.key, c.visible])).toEqual([
+      ['c', true],
+      ['b', false],
+      ['a', true],
+    ]);
+  });
+
+  it('draws the default columns for the layout that a restore saves', () => {
+    expect(applyLayout(cols, DEFAULT_LAYOUT)).toEqual(applyLayout(cols, null));
+    expect([null, DEFAULT_LAYOUT, { order: ['a'], hidden: [] }].map(isChangedLayout)).toEqual([false, false, true]);
+  });
+
+  it('keeps the last visible column', () => {
+    const all = applyLayout(cols, { order: ['a', 'b', 'c'], hidden: ['b', 'c'] });
+    expect(hiddenAfter(all, 'a', 'hide')).toEqual(['b', 'c']);
+    expect(hiddenAfter(all, 'c', 'show')).toEqual(['b']);
+  });
+
+  it('moves a key up and down the order', () => {
+    expect(movedKey(['a', 'b', 'c'], 0, 2)).toEqual(['b', 'c', 'a']);
+    expect(movedKey(['a', 'b', 'c'], 2, 0)).toEqual(['c', 'a', 'b']);
   });
 
   it('checks the shape of a stored layout', () => {

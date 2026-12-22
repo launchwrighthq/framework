@@ -7,7 +7,7 @@ import { lastLeadOutside, type Lead } from './campaign-attribution.mts';
 import { type CampaignFigures, cumulative, figuresOf, type LeadCounts, ltvByAge, networkOf, NO_LEADS, paybackDay, plus, ratio, thinned } from './campaign-figures.mts';
 import { type CampaignData, type LinkRef, loadCampaigns, moneyOf, type UserMoney } from './campaign-figures-read.mts';
 import { addDays, type CampaignRates, daysBetween, daysFrom, spentToDate, utcDay } from './campaign-spend.mts';
-import type { Range } from './facts-range.mts';
+import { customSpan, type Range } from './facts-range.mts';
 import type { TagRef } from './tags.mts';
 
 /** Inclusive UTC days. */
@@ -71,6 +71,12 @@ export function dayWindowOf(range: Range, now: Date): DayWindow | null {
       return { from: addDays(today, -29), to: today };
     case 'all':
       return null;
+    default: {
+      const span = customSpan(range);
+      const from = utcDay(span.from);
+      const last = utcDay(new Date(span.to.getTime() - 1));
+      return { from, to: from <= today && last > today ? today : last };
+    }
   }
 }
 

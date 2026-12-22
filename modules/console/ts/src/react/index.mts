@@ -31,12 +31,26 @@ export { type AudienceCardDef, AudienceCardContext, type AudienceCardProps } fro
 export { BarList, type BarListProps, type BarRow, type BarTone, shareLabel } from './services/bar-list.tsx';
 /** The figures and the range controls draw without recharts. The charts are `@launchwrighthq/console/react/charts`. */
 export { Compare, type CompareProps } from './services/chart-compare.tsx';
-export { type RangePollOptions, RangeSelect, type RangeSelectProps, useRangePoll } from './services/chart-range.tsx';
+export { type RangeParamOptions, type RangePollOptions, RangeSelect, type RangeSelectProps, useRangeParam, useRangePoll } from './services/chart-range.tsx';
 export { ShareFigure, type ShareFigureProps } from './services/chart-share-figure.tsx';
 export { StatStrip, type StatStripCell, type StatStripProps } from './services/chart-stat-strip.tsx';
 export { type Counter, CounterGroup, type CounterGroupProps } from './services/counter-group.tsx';
 export { WORLD_MAP_HEIGHT, WORLD_MAP_WIDTH } from './services/world-map-size.mts';
-export { type ConsoleRange, isConsoleRange, RANGES, type RangeSpan, rangeSpan, type Span, startOfUtcDay } from './services/ranges.mts';
+export {
+  type ConsoleRange,
+  type CustomRange,
+  customRange,
+  customSpan,
+  isConsoleRange,
+  isCustomRange,
+  isRangePreset,
+  RANGES,
+  type RangePreset,
+  type RangeSpan,
+  rangeSpan,
+  type Span,
+  startOfUtcDay,
+} from './services/ranges.mts';
 export { CONSOLE_CSS } from './services/css.mts';
 export { clearPollCache, type Poll, type PollOptions, refreshAll, useLastAnswer, usePoll, useRefreshing, useWrite, type Write, type WriteOptions } from './services/data.mts';
 export {
@@ -47,8 +61,10 @@ export {
   type DataGridSourceProps,
   type GridColumn,
   type GridFilter,
+  type GridFilterType,
   type GridPage,
   type GridQuery,
+  type GridTotalRow,
 } from './services/data-grid.tsx';
 export {
   CellLines,
@@ -132,7 +148,7 @@ export { ActionButton, type ActionButtonProps, PageHeader, type PageHeaderProps,
 export { activeNavItem, crumbTrail, type NavLocation, navParentOf } from './services/nav-active.mts';
 export { NAV_COUNT_MS, OperatorFooter, RAIL_QUERY, Sidebar, SIDEBAR_CLOSED_KEY, SIDEBAR_ID, SIDEBAR_OPEN_KEY, SIDEBAR_RAIL_KEY, type SidebarProps, useSidebarRail } from './services/sidebar.tsx';
 export { isMissingEndpoint, PendingModule } from './services/pending.tsx';
-export { type PreferenceState, usePreference } from './services/preferences.mts';
+export { type PreferenceOptions, type PreferenceState, usePreference } from './services/preferences.mts';
 export { defineReview, JsonReview, type ReviewComponent, ReviewContext, type ReviewProps, useReviewComponent } from './services/review.tsx';
 export {
   buildRouteTable,
@@ -187,21 +203,25 @@ export {
   useTenantSwitch,
 } from './services/shell.tsx';
 export {
+  type BoardItem,
   type DashboardLayout,
   DASHBOARD_LAYOUT_KEY,
   defineWidget,
   isDashboardLayout,
+  type OrderedDashboardLayout,
   visibleWidgets,
-  WidgetBoard,
   type WidgetChoice,
   widgetChoice,
   WidgetContext,
   type WidgetDef,
+  type WidgetEntity,
   type WidgetFilter,
   type WidgetInput,
+  type WidgetPickerProps,
   type WidgetProps,
+  type WidgetSpan,
 } from './services/widgets.tsx';
-export { useWidgetData, widgetData, WidgetFrame, type WidgetFrameProps } from './services/widget-frame.tsx';
+export { useWidgetData, widgetData, WidgetFrame, type WidgetFrameEdit, type WidgetFrameProps } from './services/widget-frame.tsx';
 export { defineUserTab, UserTabContext, type UserTabDef, type UserTabInput, visibleUserTabs } from './services/user-tabs.tsx';
 export { canReadPeople, lookupPeople, type Person } from '../console/shared/people.mts';
 export { GENERIC_MODULES, GENERIC_USER_TABS, GENERIC_WIDGETS, genericPages, SHARED_PAGES } from '../console/catalogue.mts';

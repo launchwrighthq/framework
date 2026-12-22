@@ -138,7 +138,7 @@ describe('DataGrid', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Columns' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Id' }));
     expect(await within(table).findByRole('columnheader', { name: 'Id' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Move Email down' }));
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Move Email, place 2' }), { key: 'ArrowDown' });
     await waitFor(() => expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Name', 'Id', 'Email']));
     const puts = api.calls.filter((c) => c.method === 'PUT' && c.path === '/preferences/grid.people');
     expect(puts.at(-1)?.body).toEqual({ value: { order: ['name', 'id', 'email'], hidden: [] } });
@@ -165,7 +165,7 @@ describe('DataGrid', () => {
     expect(table.style.tableLayout).toBe('fixed');
     const puts = api.calls.filter((c) => c.method === 'PUT' && c.path === '/preferences/grid.people');
     expect(puts.at(-1)?.body).toEqual({ value: { order: ['name', 'email', 'id'], hidden: ['id'], widths: { email: 48 } } });
-    fireEvent.click(screen.getByRole('button', { name: 'Reset the column widths' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Restore the default columns' }));
     await waitFor(() => expect(table.querySelector('col[data-key="email"]')?.getAttribute('style')).toBe(`width: ${KIND_MIN_WIDTH.text}px;`));
   });
 

@@ -220,12 +220,7 @@ export function WhenCard({ form, set, errors }: Omit<FieldsProps, 'options'>): R
       </div>
       {form.when === 'at' ? (
         <div className="lw-console-field">
-          <DateField label="Send at (UTC)" mode="datetime" value={form.sendAt} onChange={(sendAt) => set({ sendAt })} />
-          {errors.sendAt !== undefined ? (
-            <p className="lw-console-field-error" role="alert">
-              {errors.sendAt}
-            </p>
-          ) : null}
+          <DateField label="Send at (UTC)" mode="datetime" value={form.sendAt} onChange={(sendAt) => set({ sendAt })} error={errors.sendAt} />
         </div>
       ) : null}
       <p className="lw-partners-muted" data-wide="true">
