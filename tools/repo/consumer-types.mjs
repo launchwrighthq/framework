@@ -1,20 +1,22 @@
 #!/usr/bin/env node
-// The gate step `consumer-types`: node tools/repo/consumer-types.mjs [package ...]
+// The gate step `consumer-types`: node tools/repo/consumer-types.mjs [--package <name> ...] [name ...]
 // A name without the scope, such as `auth` or `theme-default`, checks only that package.
 //
-// It packs each module and each theme as a release does. For each package, it makes one project
+// It packs each module and each theme as a release does. With names, it packs only the packages
+// that an install of the named ones brings in. For each package, it makes one project
 // from tools/fixtures/consumer-types/, installs the one tarball there with npm, and runs tsc on a
 // file that imports the root export. npm installs the dependencies and the required peers, and no
 // optional peer, so an import of an absent optional peer fails as it does in a project.
 // The fixture sets the compiler flags and the range of @types/node. The packages come from a local
 // registry of the pnpm store, so the step needs no network.
 import { spawn } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { defaultVersion, moduleNames, npmPackTarballs, PackError, packAll, packTheme, ROOT, themeNames } from '../release/pack.mjs';
-import { startRegistry } from '../release/registry.mjs';
+import { HOST_STORE_CACHE, startRegistry } from '../release/registry.mjs';
 
 const FIXTURE = join(ROOT, 'tools', 'fixtures', 'consumer-types');
 const TSC = join(ROOT, 'node_modules', 'typescript', 'bin', 'tsc');
@@ -22,12 +24,33 @@ const SCOPE = '@launchwrighthq/';
 // The limit of one npm install or one tsc run of a project. A stuck tool gets SIGKILL.
 const RUN_TIMEOUT_MS = 600_000;
 
-/** Packs every module with a TS package and every theme into `out`. Returns `{ name, source, tarball }` per package. */
-export function packPackages(out) {
+/** Every module with a TS package and every theme of `root`, as `{ name, source, module | theme, requires }`. */
+export function releasePackages(root = ROOT) {
+  const entry = (source, at) => {
+    const pkg = JSON.parse(readFileSync(join(root, source, 'package.json'), 'utf8'));
+    const peers = Object.keys(pkg.peerDependencies ?? {}).filter((name) => pkg.peerDependenciesMeta?.[name]?.optional !== true);
+    const requires = [...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.optionalDependencies ?? {}), ...peers];
+    return { name: pkg.name, source, ...at, requires: requires.filter((name) => name.startsWith(SCOPE)) };
+  };
+  const modules = moduleNames(root).filter((m) => existsSync(join(root, 'modules', m, 'ts', 'package.json')));
+  return [...modules.map((module) => entry(`modules/${module}/ts`, { module })), ...themeNames(root).map((theme) => entry(`themes/${theme}`, { theme }))];
+}
+
+/** `picks` and each package of `all` that an install of them brings in, in the order of `all`. */
+export function installClosure(all, picks) {
+  const wanted = new Set(picks.map((p) => p.name));
+  // A Set takes the names that the loop adds into the same loop.
+  for (const name of wanted) for (const required of all.find((p) => p.name === name)?.requires ?? []) wanted.add(required);
+  return all.filter((p) => wanted.has(p.name));
+}
+
+/** Packs `packages` into `out`. Returns `{ name, source, tarball }` per package. */
+function packPackages(packages, out) {
   const version = defaultVersion();
-  const modules = moduleNames().filter((m) => existsSync(join(ROOT, 'modules', m, 'ts', 'package.json')));
-  const packed = packAll({ modules, version, out, wheels: false, dryRun: false }).npm;
-  for (const theme of themeNames()) packed.push(packTheme(theme, { version, out, dryRun: false }));
+  const modules = packages.flatMap((p) => (p.module === undefined ? [] : [p.module]));
+  // packAll takes no name as every package.
+  const packed = modules.length === 0 ? [] : packAll({ modules, version, out, wheels: false, dryRun: false }).npm;
+  for (const { theme } of packages) if (theme !== undefined) packed.push(packTheme(theme, { version, out, dryRun: false }));
   const tarballs = npmPackTarballs(packed.map((p) => p.dir), join(out, 'tarballs'));
   return packed.map((p, i) => ({ name: p.name, source: p.module.startsWith('themes/') ? p.module : `modules/${p.module}/ts`, tarball: tarballs[i] }));
 }
@@ -91,9 +114,9 @@ function picked(packages, names) {
   return packages.filter((p) => names.includes(p.name.slice(SCOPE.length)));
 }
 
-/** Checks each package in its own project. Returns `{ name, errors }` per package. */
-async function checkPackages(packages, all, work) {
-  const registry = await startRegistry({ tarballs: all.map((p) => p.tarball), cacheDir: join(work, 'registry') });
+/** Checks each package in its own project against the packed `tarballs`. Returns `{ name, errors }` per package. */
+async function checkPackages(packages, tarballs, work) {
+  const registry = await startRegistry({ tarballs, cacheDir: HOST_STORE_CACHE });
   try {
     const env = npmEnv(registry.url, work);
     const workers = Number(process.env.DEVBOX_WORKERS) || Math.min(4, availableParallelism());
@@ -114,8 +137,11 @@ async function checkPackages(packages, all, work) {
 async function main(names) {
   const work = mkdtempSync(join(tmpdir(), 'lw-consumer-types-'));
   try {
-    const all = packPackages(join(work, 'pack'));
-    const results = await checkPackages(picked(all, names), all, work);
+    const all = releasePackages();
+    const picks = picked(all, names);
+    const packed = packPackages(installClosure(all, picks), join(work, 'pack'));
+    const checked = packed.filter((p) => picks.some((pick) => pick.name === p.name));
+    const results = await checkPackages(checked, packed.map((p) => p.tarball), work);
     const failed = results.filter((r) => r.errors !== '');
     for (const r of failed) console.error(`\n== ${r.name}\n${r.errors}`);
     console.log(`consumer-types: ${results.length - failed.length} of ${results.length} packages pass`);
@@ -127,7 +153,8 @@ async function main(names) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
-    process.exitCode = await main(process.argv.slice(2));
+    const { values, positionals } = parseArgs({ allowPositionals: true, options: { package: { type: 'string', multiple: true, default: [] } } });
+    process.exitCode = await main([...values.package, ...positionals]);
   } catch (error) {
     if (!(error instanceof PackError)) throw error;
     console.error(`consumer-types: ${error.message}`);

@@ -10,7 +10,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "rm -rf dist && esbuild main=src/bin.mts --bundle --splitting --platform=node --format=esm --target=node22 --outdir=dist --out-extension:.js=.mjs --chunk-names=chunks/[name]-[hash] --external:tsx --external:@launchwrighthq/db --banner:js=\"#!/usr/bin/env node\" && node scripts/catalogue.mjs",
+    "build": "rm -rf dist && mkdir -p node_modules/.cache && esbuild main=src/bin.mts --bundle --splitting --platform=node --format=esm --target=node22 --outdir=dist --metafile=node_modules/.cache/lw-cli-meta.json --out-extension:.js=.mjs --chunk-names=chunks/[name]-[hash] --external:tsx --external:@launchwrighthq/db --banner:js=\"#!/usr/bin/env node\" && node scripts/catalogue.mjs",
     "test": "node --import tsx ../tools/repo/test.mts .",
     "typecheck": "tsc -b"
   },

@@ -15,7 +15,7 @@ payment, edge, GPU and Bot API drivers), so its gate needs no credential and no 
 
 ```bash
 lw check                                  # the project anatomy
-lw test --all --target local              # tests/<tier>/ and apps/*/tests/<tier>/, TS and Python
+lw test --all --direct                    # tests/<tier>/ and apps/*/tests/<tier>/, TS and Python
 ```
 
 Run `lw test` from this folder: the paths in `launchwright.config.ts` are relative to it. The tests

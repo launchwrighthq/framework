@@ -39,8 +39,9 @@ package.
 
 `node_modules/.bin/devbox verify` is the land gate: `lw-land` runs it before it lands (the
 `gateCommand` of `tools/repo/framework-config.mts`). It runs the steps of `.devbox/steps` on a
-devbox host: one Vitest step and one pytest step per module, each in its own folder, and the other
-checks through `tools/repo/gate.sh --only <step>`. devbox carries a step whose inputs did not
+devbox host: one Vitest step and one pytest step per module, each in its own folder, one
+`typecheck:`, `lint:` and `consumer-types:` step per package, and the other checks through
+`tools/repo/gate.sh --only <step>`. devbox carries a step whose inputs did not
 change, and gives a test step only the test files that read a changed file. `devbox verify --plan`
 prints that plan and runs nothing. `devbox result` prints the newest record, and
 `devbox result --log <step>` the log of a failed step.
@@ -53,13 +54,28 @@ devbox gives each step `DEVBOX_WORKERS`, its share of the token grant. `gate.sh`
 of a step by it: `pnpm -r --workspace-concurrency`, `GOMAXPROCS` for esbuild and
 `RAYON_NUM_THREADS` for ruff.
 
-The `playground` step is a runner step: `runner=vitest narrow=failed dir=playground/`. devbox
-appends `--maxWorkers=<n>`, its ledger reporter and the test files after the `--` that ends the
-line. `gate.sh` gives `<n>` to `lw test` as `LW_TEST_WORKERS`. Of the test files, it selects the ones
-that `lw test --all --list` plans, and adds every pytest file of that plan. It passes the ledger
-reporter as `LW_TEST_VITEST_REPORTER`, which the `lwVitest` preset loads, so a rerun after a
-failure runs only the failed and changed test files. Its `workers=4` holds the step until 4
-workers fit, so a full gate never runs the suite on one worker.
+The `playground` step is a runner step: `runner=vitest narrow=failed dir=playground/`. devbox picks
+its Vitest files by what they read, and appends `--maxWorkers=<n>`, its ledger reporter and the files
+after the `--` that ends the line. `gate.sh` gives `<n>` to `lw test` as `LW_TEST_WORKERS` and passes
+the files on as they are. It leaves out only a file that `lw test --all --list` does not plan, and
+prints its name. It passes the ledger reporter as `LW_TEST_VITEST_REPORTER`, which the `lwVitest`
+preset loads. A rerun of one failed file runs that file alone. `workers=4` holds the step until 4
+workers fit. A playground test that starts the built CLI calls `builtLw()` or `lw()` of
+`playground/tests/support/playground.mts`, which puts the CLI sources in the read trace of the test.
+The steps `playground-check` (`lw check` and the test types) and `playground-python` (pytest) hold
+the rest of the playground checks.
+
+`.devbox/reach.json` is the reach budget: for each hub file, the number of test files that a change
+to it reruns. `devbox verify` compares the budget with its own reading when the file exists, and
+reports the step `reach-budget`. The step fails when a hub reaches more test files than the budget.
+
+```bash
+node_modules/.bin/devbox reach --hubs --check     # compare the budget with the newest reading
+node_modules/.bin/devbox reach --hubs --save      # accept the newest reading as the budget
+```
+
+Make the import narrower first. Save a wider reading only when a person accepts it, and commit the
+file. CI has no reading, so it skips the check. `lw test targets sync` never writes the file.
 
 CI runs the same steps: `.github/workflows/gate.yml` calls the shared workflow of the devbox
 client, which makes one job per entry of `devbox ci matrix`, caches the outputs of `DEVBOX_SETUP`,
@@ -74,8 +90,34 @@ A red `pnpm lw-test`, `lw verify` and `tools/repo/gate.sh` print one last stdout
 `verify: failures {"<step>": {"code": N, "attributable": bool, "failedFiles": [...]}}`, which the
 land command of agent-harness reads.
 
-A new test folder gets its line in `.devbox/steps`. `tools/tests/guards/repo/devbox-steps.test.mts`
-fails when a module, `cli`, `tools` or a theme has tests and no step.
+`pnpm lw-test targets sync` writes `.devbox/steps` down to the line `# devbox:custom`. Run it after
+you add a package, a test folder, a workspace dependency or a fixture that a package ships: the
+`targets` step fails until you do. The lines come from three places:
+
+| Lines | Source |
+|---|---|
+| `ts:<package>`, `py:<package>` | the test folders and `[testing] services` of each `module.toml` |
+| `typecheck:<package>`, `lint:<package>`, `consumer-types:<package>` | `tools/repo/package-checks.mts` |
+| `memory=`, `after=` and the command before a test run | `testing.targets.devbox.steps` in `tools/repo/framework-config.mts` |
+
+The steps that read the whole repository stay below the marker, by hand. Each step of `gate.sh` has
+its steps in `.devbox/steps`, and `tools/tests/guards/repo/devbox-steps.test.mts` checks the list:
+
+| Step of `gate.sh` | Steps of `.devbox/steps` |
+|---|---|
+| `typecheck` | `typecheck:<package>` for each project reference of the root, and `typecheck:playground-<app>` |
+| `lint` | `lint:<package>` for each module, `cli`, `tools` and each theme (ESLint), `lint:playground` (ESLint), `lint:python` and `lint:imports` |
+| `consumer-types` | `consumer-types:<package>` for each module and theme |
+| `test` and `contracts` | `ts:<package>` and `py:<package>` |
+| `cli`, `module-check` and `harness` | `cli` |
+| `playground` | `playground` (Vitest), `playground-check` and `playground-python` |
+| `deps`, `ruff`, `mypy`, `docs`, `targets` and `examples` | the step of that name |
+
+A `typecheck:` step runs `tools/repo/typecheck.mts <folder>`. It builds the declarations of the
+references first, each project under its own `flock`, so steps that run at once never write one
+output twice. Its inputs are the package, and of each reference the files outside `tests/`: an edit
+reruns the package and its dependents, and a test edit reruns the package alone. The step fails when
+tsc read a repository file that its inputs leave out.
 
 A new public export of a shared module or a surface needs an entry in
 `contracts/operations/<module>.json` (`tools/tests/guards/repo/operations.test.mts`). A provider
@@ -87,26 +129,27 @@ node_modules/.bin/devbox verify                   # the land gate, on a devbox h
 node_modules/.bin/devbox verify --plan            # what it would run, and why
 tools/repo/gate.sh                                # the full gate on this machine
 tools/repo/gate.sh --only typecheck,lint          # some steps
-pnpm lw-test <paths | modules>                    # lw test on a selection, on devbox (devbox run)
-pnpm lw-test --all                                # devbox verify through lw test (devbox-ssh)
-pnpm lw-test --all --target local                 # every test, on this machine
+pnpm lw-test                                      # devbox verify through lw test
+pnpm lw-test <paths | modules>                    # the same gate, only the steps or files named
+pnpm lw-test --failed                             # the failed files and steps of the last gate
+pnpm lw-test --local                              # devbox verify --local, on this machine
 node_modules/.bin/devbox run -- <command>         # one command on devbox, never on this machine
 ```
 
 Run tests, typecheck and every other check on devbox, not on a workstation. Parallel agent runs
-overload a workstation. `pnpm lw-test` sends a selection and a full run to devbox (`targets.default` and
-`targets.full` are `devbox-ssh`). Run the other checks through `devbox run`:
+overload a workstation. `pnpm lw-test` runs `devbox verify` (`targets.default` and `targets.full` are
+`devbox-ssh`), and devbox selects the tests. Run the other checks through `devbox run`:
 
 ```bash
 node_modules/.bin/devbox run -- pnpm typecheck
 node_modules/.bin/devbox run -- pnpm lw-docs stale
 ```
 
-Pass `--target local` only when devbox is down and the user approves.
+Pass `--local` or `--direct` only when devbox is down and the user approves.
 
-`pnpm lw-test` is `lw test` of the framework (`tools/repo/test.mts`). It plans the tests, runs
-Vitest and then pytest, and writes a run record. When the plan has the `integration` tier, it
-starts the test services (Postgres, Redis, RabbitMQ) through the `dev` module. Never run `vitest`
+`pnpm lw-test` is `lw test` of the framework (`tools/repo/test.mts`). With `--direct`, it plans the
+tests, runs Vitest and then pytest itself, and writes a run record. `gate.sh` and CI use that form: a
+gate step never starts a second devbox gate. When the plan has the `integration` tier, it starts the test services (Postgres, Redis, RabbitMQ) through the `dev` module. Never run `vitest`
 or `pytest` yourself: the `test-runner-guard` hook refuses them.
 
 In a project, `lw verify` runs the steps of `ci.gate` and then `lw test`. The framework has no
@@ -120,7 +163,7 @@ The steps of `tools/repo/gate.sh`, in order:
 | `deps` | `node tools/repo/check-deps.mjs`, `node tools/repo/check-imports.mjs`, then `node --import tsx tools/repo/check-version.mts` | Two workspace packages declare two ranges of one dependency, the workspace has a cycle, a file imports a package that its package does not list, a shipped file imports a dependency whose `@types` package is a dev dependency only, `cli/package.json`, `modules/ui/ts/package.json`, `modules/observe/ts/package.json` or the observe Python version module `modules/observe/py/src/launchwright/observe/services/package.py` holds a version other than the root `VERSION`, or another framework `package.json` or a `pyproject.toml` holds a version other than `0.0.0`. |
 | `cli` | `tools/repo/cli-dist.sh`: builds `cli/dist`, or reuses it when it matches the CLI sources | The CLI does not build. |
 | `typecheck` | `tsc -b` at the root (the project references of each package), then `typecheck` of each playground app | A package has a type error. |
-| `test` | `node --import tsx tools/repo/test.mts --all --target local` | A TS or Python test fails. |
+| `test` | `node --import tsx tools/repo/test.mts --all --direct` | A TS or Python test fails. |
 | `contracts` | Vitest on `modules/<m>/ts/tests/contract` of each module (the TS suites; the `test` step and the CI job `contracts-py` run the Python suites) | A driver fails its contract suite, or no module has a suite. The output names the module. |
 | `ruff` | `uv run --no-sync ruff check modules playground/apps/ai playground/tests` | A Python file breaks a ruff rule. |
 | `mypy` | `tools/repo/mypy-all.sh` (each module package), then `mypy --strict` on the playground AI app | A Python file has a type error. |
@@ -128,10 +171,10 @@ The steps of `tools/repo/gate.sh`, in order:
 | `docs` | `pnpm lw-docs gen --check`, `pnpm lw-docs build`, `ah lint` on the guide pages, `pnpm lw-docs stale` | A reference page or the README module table differs from the generator, a link is dead, or a guide page breaks the prose rules. |
 | `module-check` | `node cli/dist/main.mjs module check` | A module file sits outside the module layout, or a test sits outside its tier folder. |
 | `harness` | `node --import tsx tools/repo/harness.mts check`, then `lw harness check` in `playground/` | `.agents/harness.toml` differs from what sync writes, or an installed harness file differs from its lockfile hash (`ah check`). |
-| `targets` | `tools/repo/test.mts targets sync --check` | `.devbox/config.env` differs from what `lw test targets sync` writes, or the devbox client is not the pin (see below). |
+| `targets` | `tools/repo/test.mts targets sync --check` | `.devbox/config.env` or `.devbox/steps` differs from what `lw test targets sync` writes, or the devbox client is not the pin (see below). |
 | `consumer-types` | `node tools/repo/consumer-types.mjs`: packs each module and theme, installs each package alone in a copy of `tools/fixtures/consumer-types/` and runs `tsc` on a file that imports its root export | The source of a root export has a type error under the `@types/node` range of the fixture, with `exactOptionalPropertyTypes` on, or without an optional peer. |
-| `examples` | `node --import tsx examples/check.mts` in `playground/`: `lw example record --check` of the admin and client examples at the same time, on the showcase seed. Then `tools/repo/cli-dist.sh`, and `lw test --tier e2e --target local` in `playground/` on `tests/e2e/example-parity.e2e.mts`, `tests/e2e/examples.e2e.mts` and `tests/e2e/media-template.e2e.mts` | A recorded fixture of an example differs from a fresh recording, a route of an example answers no recording, or a page, an action or a read of a built example fails its e2e test. |
-| `playground` | `lw check`, `tsc` on `playground/tests`, then `lw test --all --target local` in `playground/` on the `lwVitest` preset. With runner files after `--`, `lw test` runs those of them that `--all` plans, the guards and the pytest files of that plan | Chromium, `ffmpeg` or `ffprobe` is missing, or a project file, a synthetic check or a playground test fails. |
+| `examples` | `node --import tsx examples/check.mts` in `playground/`: `lw example record --check` of the admin and client examples at the same time, on the showcase seed. Then `tools/repo/cli-dist.sh`, and `lw test --tier e2e --direct` in `playground/` on `tests/e2e/example-parity.e2e.mts`, `tests/e2e/examples.e2e.mts` and `tests/e2e/media-template.e2e.mts` | A recorded fixture of an example differs from a fresh recording, a route of an example answers no recording, or a page, an action or a read of a built example fails its e2e test. |
+| `playground` | `lw check`, `tsc` on `playground/tests`, then `lw test --all --direct` in `playground/` on the `lwVitest` preset. With runner words after `--`, only the named Vitest files run, or every planned Vitest file when the words name none | Chromium, `ffmpeg` or `ffprobe` is missing, or a project file, a synthetic check or a playground test fails. |
 
 The `test` step leaves `playground/` out (`testing.exclude` in `tools/repo/framework-config.mts`).
 The playground is a project of its own, and the `playground` step runs its tests.
@@ -150,7 +193,9 @@ dependency that its tests import. The playground and `tools/` are workspace pack
 root `package.json` lists the root tooling only. The tests of `kernel`, `env` and `dev`
 take `fakeClock`, `tmpDir` and `sweep` from `@launchwrighthq/kernel/testing`, because `testing` has
 them as peers.
-`lint.sh <module ...>` lints some modules and skips a Python-only one.
+`lint.sh <module ...>` lints some modules and skips a Python-only one. It also takes the folders `cli`,
+`tools`, `themes/<name>` and `modules/<name>/ts`. `node tools/repo/consumer-types.mjs --package <name>`
+packs and checks one package.
 
 The structure guards of `tools/tests/guards/repo/` each keep an allow list under `tools/fixtures/`
 that only shrinks. `function-length` fails a function over 100 lines. `class-size` fails a service

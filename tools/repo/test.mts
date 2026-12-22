@@ -7,13 +7,18 @@
  */
 import { testCommand } from '../../modules/testing/ts/src/commands/test.command.mts';
 import { FRAMEWORK_HARNESS, FRAMEWORK_TEST_CONFIG, ROOT } from './framework-config.mts';
+import { packageChecks } from './package-checks.mts';
 
-const code = await testCommand.run(process.argv.slice(2), {
+const args = process.argv.slice(2);
+// The steps of .devbox/steps come from ci.gate. Only `targets` reads them.
+const ci = args[0] === 'targets' ? { ...FRAMEWORK_TEST_CONFIG.ci, gate: packageChecks(ROOT) } : FRAMEWORK_TEST_CONFIG.ci;
+
+const code = await testCommand.run(args, {
   cwd: ROOT,
   here: process.cwd(),
   out: (line) => process.stdout.write(`${line}\n`),
   err: (line) => process.stderr.write(`${line}\n`),
   // `lw test rules` names the lw test command of the harness section.
-  config: { ...FRAMEWORK_TEST_CONFIG, harness: FRAMEWORK_HARNESS },
+  config: { ...FRAMEWORK_TEST_CONFIG, ci, harness: FRAMEWORK_HARNESS },
 });
 process.exitCode = code;

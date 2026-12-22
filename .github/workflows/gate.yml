@@ -89,7 +89,7 @@ jobs:
       - name: lw test
         env:
           LW_TEST_ARGS: ${{ inputs.lw_test_args }}
-        run: node --import tsx tools/repo/test.mts --target local --args-from-env
+        run: node --import tsx tools/repo/test.mts --args-from-env
       # .lw is a hidden folder, and upload-artifact leaves out hidden files by default.
       - name: keep the record
         if: always()
