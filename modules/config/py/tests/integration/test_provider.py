@@ -44,6 +44,25 @@ async def test_provides_a_loaded_reader(db_url: str, table: str) -> None:
     await container.close()
 
 
+@pytest.mark.parametrize(
+    ("section", "environment"), [({}, "staging"), ({"environment": "blue"}, "blue")]
+)
+async def test_takes_the_environment_of_the_env_file_or_of_the_setting(
+    db_url: str, table: str, section: dict[str, str], environment: str
+) -> None:
+    container = make_container(
+        [DbProvider(), ConfigProvider()],
+        {
+            "db": {"url": db_url},
+            "config": {"document": str(DOCUMENT), "table": table, **section},
+        },
+        env_file=".env.staging",
+    )
+    reader = await container.get(ConfigReader)
+    await container.close()
+    assert reader.environment == environment
+
+
 async def test_a_code_key_in_the_document_keeps_its_fallback(db_url: str, table: str) -> None:
     schema = {"type": "string", "enum": ["fast", "safe"], "description": "The feed ranking mode"}
     mode = config_key("feed.mode", schema, "The feed ranking mode", default="safe", fallback=fast)

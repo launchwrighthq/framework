@@ -5,7 +5,8 @@ import { bigserial, primaryKey } from 'drizzle-orm/pg-core';
 /**
  * One row per override: a key, its scope and the scope id. Only overrides are stored: the
  * default of a key lives in the registry. `scope_id` is `''` for a global row, the tenant id for
- * a tenant row and the machine id for a machine row. `value` is the JSON input value.
+ * a tenant row, the environment name for an environment row and the machine id for a machine row.
+ * `value` is the JSON input value.
  */
 export const configOverrides = table(
   'config',

@@ -9,10 +9,16 @@ import type { ConfigCache } from './cache.mts';
 import { type ConfigRegistry, defaultOf } from './registry.mts';
 import { type ConfigAuditRow, type ConfigField, type ConfigFieldType, type ConfigListRow, type ConfigScope, type OverrideRow, type ReadOptions, REDACTED, type ScopedConfig } from './shapes.mts';
 
+/** True when a branch of the `anyOf` or `oneOf` of `schema` takes JSON null. */
+function hasNullBranch(schema: Record<string, unknown>): boolean {
+  const branches = [schema.anyOf, schema.oneOf].flatMap((list) => (Array.isArray(list) ? (list as Array<Record<string, unknown>>) : []));
+  return branches.some((branch) => branch.type === 'null' || branch.const === null);
+}
+
 function typeOf(schema: Record<string, unknown>): { type: ConfigFieldType; nullable: boolean; options?: unknown[] } {
   const raw = schema.type;
   const types = Array.isArray(raw) ? (raw as string[]) : typeof raw === 'string' ? [raw] : [];
-  const nullable = types.includes('null');
+  const nullable = types.includes('null') || hasNullBranch(schema);
   const rest = types.filter((t) => t !== 'null');
   if (Array.isArray(schema.enum)) return { type: 'enum', nullable, options: schema.enum as unknown[] };
   if (rest.length === 1) {
@@ -28,6 +34,7 @@ export class ConfigReader {
     private readonly registry: ConfigRegistry,
     private readonly cache: ConfigCache,
     private readonly scopes: readonly string[],
+    private readonly environment: string | undefined,
   ) {}
 
   get<T = unknown>(key: string, opts: ReadOptions = {}): T | undefined {
@@ -54,8 +61,8 @@ export class ConfigReader {
   forScope(ids: Readonly<Record<string, string | undefined>>): ScopedConfig {
     const scopeIds: Record<string, string> = {};
     for (const [scope, id] of Object.entries(ids)) {
-      if (scope !== 'tenant' && !this.scopes.includes(scope)) {
-        throw new LaunchwrightError('config.scope.invalid', `Unknown config scope "${scope}" for a read. Use tenant or ${this.scopes.join(', ') || 'a scope of config.scopes'}.`, {
+      if (scope !== 'tenant' && scope !== 'environment' && !this.scopes.includes(scope)) {
+        throw new LaunchwrightError('config.scope.invalid', `Unknown config scope "${scope}" for a read. Use tenant, environment or ${this.scopes.join(', ') || 'a scope of config.scopes'}.`, {
           context: { scope },
         });
       }
@@ -109,6 +116,7 @@ export class ConfigReader {
   }
 
   describe(opts: ReadOptions = {}): ConfigField[] {
+    const environment = opts.scopeIds?.environment ?? this.environment;
     return this.list(opts).map((row) => {
       const entry = this.registry.entry(row.key);
       return {
@@ -123,6 +131,7 @@ export class ConfigReader {
         description: entry.summary,
         scope: entry.scope,
         scopes: [...entry.scopes],
+        ...(environment !== undefined && entry.scopes.includes('environment') ? { environment } : {}),
         ...(entry.family ? { family: entry.key } : {}),
         secret: entry.secret,
         bootOnly: entry.bootOnly,

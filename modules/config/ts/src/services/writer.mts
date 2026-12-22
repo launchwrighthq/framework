@@ -7,7 +7,7 @@ import { configAudit, configOverrides } from '../schema.mts';
 import type { ConfigCache } from './cache.mts';
 import { type ConfigEntry, type ConfigRegistry, entryTakes, zodMessage } from './registry.mts';
 import { slot } from './scopes.mts';
-import { type ChangeEventWriter, type ConfigScope, NO_ROW, SCOPES, type WriteOptions } from './shapes.mts';
+import { type ChangeEventWriter, type ConfigGuard, type ConfigScope, type ConfigWriteChange, NO_ROW, SCOPES, type WriteOptions } from './shapes.mts';
 
 const jsonb = (json: string): SQL => sql`${json}::jsonb`;
 
@@ -33,13 +33,21 @@ export interface ConfigWriterDeps {
   db: Db;
   registry: ConfigRegistry;
   machineId: string;
+  environment: string | undefined;
   scopes: readonly string[];
   channel: string;
   clock: Clock;
   cache: ConfigCache;
 }
 
+interface Guard {
+  prefix: string;
+  check: ConfigGuard;
+}
+
 export class ConfigWriter {
+  private readonly guards: Guard[] = [];
+
   constructor(
     private readonly deps: ConfigWriterDeps,
     private changeEvents: ChangeEventWriter | undefined,
@@ -47,6 +55,10 @@ export class ConfigWriter {
 
   useChangeEvents(writer: ChangeEventWriter | undefined): void {
     this.changeEvents = writer;
+  }
+
+  guard(prefix: string, check: ConfigGuard): void {
+    this.guards.push({ prefix, check });
   }
 
   async set(key: string, value: unknown, actor: string, reason: string, opts: WriteOptions = {}): Promise<void> {
@@ -66,6 +78,7 @@ export class ConfigWriter {
     }
     const expected = expectedJson(key, opts.expected);
     const updatedAt = await this.deps.db.transaction(async (tx) => {
+      await this.lockGuards(tx, key);
       const old = await this.lockRow(tx, key, scope, scopeId, expected);
       if (expected !== undefined) checkExpected(key, scope, scopeId, expected, old);
       const written = await tx
@@ -85,7 +98,9 @@ export class ConfigWriter {
         updatedBy: actor,
         reason,
       });
-      await opts.onWrite?.(tx, { key, scope, scopeId, oldValue: old?.value, newValue: JSON.parse(json) as unknown, reset: false, actor, reason });
+      const change: ConfigWriteChange = { key, scope, scopeId, oldValue: old?.value, newValue: JSON.parse(json) as unknown, reset: false, actor, reason };
+      await this.runGuards(tx, change);
+      await opts.onWrite?.(tx, change);
       await this.changeEvents?.(tx, { key, scope, scopeId, reset: false, value: JSON.parse(json) as unknown, flag: entry.flag, actor, reason });
       await this.notifyChannel(tx, key);
       return written[0]?.updatedAt ?? this.deps.clock.date();
@@ -100,18 +115,43 @@ export class ConfigWriter {
     const { scope, scopeId } = this.target(entry, key, opts);
     const expected = expectedJson(key, opts.expected);
     const existed = await this.deps.db.transaction(async (tx) => {
+      await this.lockGuards(tx, key);
       if (expected !== undefined) checkExpected(key, scope, scopeId, expected, await this.lockRow(tx, key, scope, scopeId, expected));
       const deleted = await tx.delete(configOverrides).where(this.rowWhere(key, scope, scopeId)).returning({ value: configOverrides.value });
       const old = deleted[0];
       if (!old) return false;
       await tx.insert(configAudit).values({ key, scope, scopeId, oldValue: jsonb(JSON.stringify(old.value)), newValue: null, updatedBy: actor, reason });
-      await opts.onWrite?.(tx, { key, scope, scopeId, oldValue: old.value, newValue: undefined, reset: true, actor, reason });
+      const change: ConfigWriteChange = { key, scope, scopeId, oldValue: old.value, newValue: undefined, reset: true, actor, reason };
+      await this.runGuards(tx, change);
+      await opts.onWrite?.(tx, change);
       await this.changeEvents?.(tx, { key, scope, scopeId, reset: true, flag: entry.flag, actor, reason });
       await this.notifyChannel(tx, key);
       return true;
     });
     if (existed && !entry.bootOnly) this.deps.cache.apply(key, undefined, slot(scope, scopeId));
     return existed;
+  }
+
+  private guardsOf(key: string): Guard[] {
+    return this.guards.filter((guard) => key.startsWith(guard.prefix));
+  }
+
+  /** Holds one lock per guarded prefix of `key` until the commit, in one order, so a guard sees every committed write under its prefix. */
+  private async lockGuards(tx: Db, key: string): Promise<void> {
+    const prefixes = [...new Set(this.guardsOf(key).map((guard) => guard.prefix))].sort();
+    for (const prefix of prefixes) await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`config.guard:${prefix}`}))`);
+  }
+
+  private async runGuards(tx: Db, change: ConfigWriteChange): Promise<void> {
+    const { key } = change;
+    for (const { prefix, check } of this.guardsOf(key)) {
+      try {
+        await check(change, { tx });
+      } catch (cause) {
+        if (!(cause instanceof LaunchwrightError)) throw cause;
+        throw new LaunchwrightError(cause.code, cause.message, { cause, context: { ...cause.context, key, guard: prefix } });
+      }
+    }
   }
 
   private writable(key: string, actor: string, reason: string): ConfigEntry {
@@ -134,15 +174,16 @@ export class ConfigWriter {
       return { scope, scopeId: '' };
     }
     if (scope === 'machine') return { scope, scopeId: opts.scopeId || this.deps.machineId };
-    if (scope !== 'tenant' && !this.deps.scopes.includes(scope)) {
+    if (scope !== 'tenant' && scope !== 'environment' && !this.deps.scopes.includes(scope)) {
       throw new LaunchwrightError('config.scope.invalid', `Unknown config scope "${String(scope)}". Use ${[...SCOPES, ...this.deps.scopes].join(', ')}.`, { context: { key } });
     }
     if (!entryTakes(entry, scope)) {
       const message = scope === 'tenant' ? `Config key "${key}" has scope "global". A tenant cannot override it.` : `Config key "${key}" takes no ${scope} row.`;
       throw new LaunchwrightError('config.scope.denied', message, { context: { key, scope } });
     }
-    if (!opts.scopeId) throw new LaunchwrightError('config.scope.invalid', `A ${scope} row of config key "${key}" needs the ${scope} id.`, { context: { key } });
-    return { scope, scopeId: opts.scopeId };
+    const scopeId = opts.scopeId || (scope === 'environment' ? this.deps.environment : undefined);
+    if (!scopeId) throw new LaunchwrightError('config.scope.invalid', `A ${scope} row of config key "${key}" needs the ${scope} id.`, { context: { key } });
+    return { scope, scopeId };
   }
 
   /** Locks the row of one scope. `same` is true when it holds `expected`. Undefined for no row. */

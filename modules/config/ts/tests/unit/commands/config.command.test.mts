@@ -7,7 +7,7 @@ import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { configCommand, type ConfigCommandOptions, type ConfigDocumentEntry, configTables, parseValue } from '../../../src/index.mts';
 import { contractErrors } from '../../support/paths.mts';
-import { BATCH_KEY, projectDocument, pythonEntries, writeDocument } from '../../support/python-document.mts';
+import { BATCH_KEY, DAILY_KEY, dailyEntry, projectDocument, pythonEntries, writeDocument } from '../../support/python-document.mts';
 import { registry } from '../../support/registry.mts';
 import { CUSTOM_SCOPES, PRECEDENCE, scopedRegistry } from '../../support/scoped.mts';
 
@@ -227,6 +227,22 @@ describe('lw config with the Python keys of the config document', () => {
     expect(await lw(['set', BATCH_KEY, '16', '--reason', 'bigger batches'], pythonConfig())).toMatchObject({ code: 0, out: [`set ${BATCH_KEY} (global)`] });
     expect((await lw(['get', BATCH_KEY], pythonConfig())).out).toEqual(['16']);
     expect((await lw(['list'], pythonConfig())).out).toContain(`${BATCH_KEY} = 16 (global)`);
+  });
+
+  it('sets an object, the text none and null per environment for an anyOf family of Python', async () => {
+    const daily = 'py/daily.json';
+    await writeDocument(join(cwd, daily), projectDocument(registry, [dailyEntry]));
+    const opts = { ...pythonConfig({ document: daily }), env: 'staging' };
+    const set = (value: string, ...rest: string[]) => lw(['set', DAILY_KEY, value, '--reason', 'r', '--scope', 'environment', ...rest], opts);
+    const get = async (...rest: string[]) => (await lw(['get', DAILY_KEY, ...rest], opts)).out;
+    expect(await set('{"amount":"20","currency":"USD"}')).toMatchObject({ code: 0, out: [`set ${DAILY_KEY} (environment)`] });
+    expect(await set('none', '--id', 'production')).toMatchObject({ code: 0 });
+    expect(await get()).toEqual(['{"amount":"20","currency":"USD"}']);
+    expect(await get('--for', 'environment=production')).toEqual(['"none"']);
+    expect(await get('--for', 'environment=preview')).toEqual(['null']);
+    expect(await set('null')).toMatchObject({ code: 0 });
+    expect(await get()).toEqual(['null']);
+    expect(await set('all')).toMatchObject({ code: 1, err: [expect.stringMatching(/^config\.value\.invalid:/)] });
   });
 
   it('fails with config.key.duplicate when the document declares a TS key again', async () => {

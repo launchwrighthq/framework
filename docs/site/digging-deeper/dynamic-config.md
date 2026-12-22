@@ -42,6 +42,7 @@ synced:
   - [Typed Accessors](#typed-accessors)
 - [Changing Values](#changing-values)
   - [Scopes](#scopes)
+  - [Guards](#guards)
   - [The Audit Trail](#the-audit-trail)
 - [Feature Flags](#feature-flags)
 - [Reacting to Changes](#reacting-to-changes)
@@ -89,8 +90,9 @@ The config section is `config`. It holds the settings of the module itself, not 
 | `listen` | `true` | Open `LISTEN` on Postgres. PGlite never listens. |
 | `channel` | `lw_config` | The NOTIFY channel: lower case letters, digits and `_`. |
 | `machineId` | the host name | The id that machine rows match. |
+| `environment` | the environment name of the run | The id that environment rows match, for example `production`. |
 | `scopes` | none | The custom scopes, for example `['show']`. |
-| `precedence` | machine, `scopes`, tenant, global | The read order of the scopes, the winner first. See [Precedence](#precedence). |
+| `precedence` | machine, `scopes`, tenant, environment, global | The read order of the scopes, the winner first. See [Precedence](#precedence). |
 | `pythonKeys` | none | The Python modules whose `config_key` entries join the config document. |
 | `pythonPath` | none | Folders, relative to the project root, that the Python key export imports from. |
 | `document` | `contracts/config.json` | The config document, relative to the project root. With `pythonKeys`, the service and `lw config` read the Python keys from it. |
@@ -135,7 +137,7 @@ and a type that JSON cannot hold, such as `z.date()`.
 | Flag | Default | What it does |
 |---|---|---|
 | `scope` | `global` | With `tenant`, a tenant row can override the global row. The same as `scopes: ['tenant']`. |
-| `scopes` | none | The scopes besides `global` and `machine` whose rows override the key: `tenant` or a custom scope of `config.scopes`. An undeclared name fails the service with `config.scope.unknown`. |
+| `scopes` | none | The scopes besides `global` and `machine` whose rows override the key: `environment`, `tenant` or a custom scope of `config.scopes`. An undeclared name fails the service with `config.scope.unknown`. |
 | `secret` | `false` | The key is never overridable. `set` and `reset` throw `config.secret`. `list` and the CLI show `[secret]`. |
 | `bootOnly` | `false` | The service reads the key once, at `start`. A write takes effect after a restart. |
 | `leaf` | `false` | Treat a plain `z.object()` as one value. |
@@ -199,11 +201,12 @@ The first row that applies wins. The default order is:
 1. The machine row whose scope id is this machine.
 2. The row of each custom scope, in the order of `config.scopes`, with the id in `scopeIds`.
 3. The tenant row of `tenantId`.
-4. The global row.
-5. The default of the member key, for a family with `defaults`.
-6. The default of the registry.
+4. The environment row of the environment of the app.
+5. The global row.
+6. The default of the member key, for a family with `defaults`.
+7. The default of the registry.
 
-A tenant or custom row applies only to a key whose scopes name that scope. Read with custom scope
+An environment, tenant or custom row applies only to a key whose scopes name that scope. Read with custom scope
 ids through `get(key, { tenantId, scopeIds })`, or through a scoped reader:
 
 ```ts
@@ -212,9 +215,9 @@ const limit = show.get<number>('episodes.downloads_per_day');
 ```
 
 `config.precedence` sets another order, for example `['show', 'machine', 'global']`. The list names
-`machine` and ends with `global`, and its other names are the custom scopes. Another list fails boot
-with `config.precedence.invalid`. A scope name that is not `tenant` or a custom scope throws
-`config.scope.invalid`.
+`machine` and ends with `global`. A missing `tenant` or `environment` comes just before `global`, and
+the other names are the custom scopes. Another list fails boot with `config.precedence.invalid`. A
+scope name that is not `tenant`, `environment` or a custom scope throws `config.scope.invalid`.
 
 A key with `merge: 'min'` reads the least valid value of the rows that apply, in place of the
 first row. `merge: 'max'` reads the greatest. On a tie, the row that comes first in precedence
@@ -277,9 +280,40 @@ await config.reset('episodes.downloads_per_day', 'admin:ann', 'campaign over', {
 
 ### Scopes {#scopes}
 
-`scope` is `global`, `tenant`, `machine` or a custom scope of `config.scopes`. A machine row
-without a `scopeId` is for this machine. A tenant row or a custom scope row needs a key whose scopes
-name that scope.
+`scope` is `global`, `environment`, `tenant`, `machine` or a custom scope of `config.scopes`. A
+machine row without a `scopeId` is for this machine. An environment row, a tenant row or a custom
+scope row needs a key whose scopes name that scope.
+
+Two environments can share one database. A key with `scopes: ['environment']` has one value per
+environment. The app reads the row of its own environment: `config.environment`, else the
+environment name of the run. A write without a `scopeId` goes to that environment:
+
+```ts
+await config.set('episodes.encoder_count', 2, 'admin:ann', 'pilot', { scope: 'environment' });
+await config.set('episodes.encoder_count', 8, 'admin:ann', 'launch', { scope: 'environment', scopeId: 'production' });
+
+const production = config.forScope({ environment: 'production' }).get<number>('episodes.encoder_count'); // 8
+```
+
+A global row applies to each environment that has no row of its own. `environment` is a built-in
+name, so `config.scopes` cannot hold it: the boot fails with `config.scope.invalid`.
+
+### Guards {#guards}
+
+`guard(prefix, check)` checks each change of the keys that start with `prefix`. Use it for a rule
+that a schema cannot hold, such as a value that depends on another key:
+
+```ts
+config.guard('episodes.', async (change, { tx }) => {
+  if (change.key === 'episodes.encoder_count' && !(await hasEncoders(tx, change.newValue))) {
+    throw new LaunchwrightError('episodes.encoders.missing', 'Not enough encoders are ready.');
+  }
+});
+```
+
+`check` runs in the transaction of the change. A throw rolls the change back, with its audit row and
+its event, and the console shows the message. The writes under one prefix run one at a time, on
+every replica. The Python writes, `lw config set` and `lw config import` run no guard.
 
 ### The Audit Trail {#the-audit-trail}
 
@@ -391,6 +425,8 @@ A value is JSON when it parses, and text otherwise. A negative number is a value
 `lw config set episodes.downloads_per_day -1` works. The command refuses any other word that starts with `-`
 and prints the usage: write `--expected=-x`, or put the value after `--`. The actor defaults to
 `cli:<os user>`.
+`--scope environment` writes the row of the environment of the run (`lw --env`), or of `--id`, and
+`--for environment=staging` reads with another environment.
 `unset` is another name for `reset`. `--expected <json>` makes `set` and `unset` a
 compare-and-set: the row of the scope must hold that value. `--expected-none` needs the scope to
 have no row. A mismatch prints `config.conflict` and exits 1, and both flags together exit 2:
@@ -472,7 +508,9 @@ same loop with `listen(reader)` in your own task.
 > `lw db migrate` and `lw config export` before a sync process starts.
 
 Python reads custom scopes with `reader.get(key, scope_ids={"show": "daily-news"})` or
-`reader.for_scope(show="daily-news")`. Python declares its own keys with
+`reader.for_scope(show="daily-news")`. `ConfigReader(..., environment="production")` names the
+environment of the reader. `ConfigProvider` takes it from `config.environment`, else from the name
+of the env file: `.env.production` gives `production`. Python declares its own keys with
 `config_key(key, schema, summary, default=, scopes=, restart=, fallback=, check=, parts=, defaults=,
 merge=)`. List the
 Python module in `config.pythonKeys`, and `lw config export` and `lw contract` merge those keys into

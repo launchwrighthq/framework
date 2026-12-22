@@ -512,3 +512,63 @@ async def test_run_refreshes_when_the_clock_passes_each_interval(
     await clock.advance(1)
     await running.refreshed.wait()
     assert running.get("abuse.signup_limit_per_hour") == 33
+
+
+MONEY = {
+    "type": "object",
+    "properties": {"amount": {"type": "string"}, "currency": {"type": "string"}},
+    "required": ["amount", "currency"],
+    "additionalProperties": False,
+}
+DAILY = config_key(
+    "gpu.group.{group}.daily",
+    {"anyOf": [MONEY, {"const": "none"}, {"type": "null"}]},
+    "The daily limit of one group",
+    default=None,
+    scopes=("environment",),
+)
+DAILY_VIDEO = "gpu.group.video.daily"
+
+
+def in_environment(
+    engine: AsyncEngine, table: str, audit: str, environment: str | None
+) -> ConfigReader:
+    return ConfigReader(
+        engine,
+        ConfigRegistry([DAILY]),
+        machine_id="m1",
+        environment=environment,
+        table=table,
+        audit_table=audit,
+    )
+
+
+async def test_keeps_the_rows_of_two_environments_apart(
+    engine: AsyncEngine, table: str, audit: str
+) -> None:
+    staging = in_environment(engine, table, audit, "staging")
+    production = in_environment(engine, table, audit, "production")
+    limit = {"amount": "20", "currency": "USD"}
+    await staging.set(DAILY_VIDEO, limit, "ops", "pilot", scope="environment")
+    await staging.refresh()
+    await production.refresh()
+    assert staging.get(DAILY_VIDEO) == limit
+    assert production.get(DAILY_VIDEO) is None
+    assert production.get(DAILY_VIDEO, scope_ids={"environment": "staging"}) == limit
+    await production.set(DAILY_VIDEO, "none", "ops", "every environment")
+    await staging.refresh()
+    assert staging.get(DAILY_VIDEO) == limit
+    assert staging.for_scope(environment="production").get(DAILY_VIDEO) == "none"
+
+
+async def test_writes_the_environment_row_that_the_caller_names(
+    engine: AsyncEngine, table: str, audit: str
+) -> None:
+    r = in_environment(engine, table, audit, None)
+    await r.refresh()
+    with pytest.raises(LaunchwrightError) as info:
+        await r.set(DAILY_VIDEO, "none", "ops", "why", scope="environment")
+    assert info.value.code == "config.scope.invalid"
+    await r.set(DAILY_VIDEO, "none", "ops", "why", scope="environment", scope_id="production")
+    assert r.get(DAILY_VIDEO) is None
+    assert r.for_scope(environment="production").get(DAILY_VIDEO) == "none"

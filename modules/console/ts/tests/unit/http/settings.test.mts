@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { AUDIT } from '@launchwrighthq/audit';
 import { CONFIG_REGISTRY, type ConfigDocument, configDocumentText, defineConfigRegistry, DYNAMIC_CONFIG } from '@launchwrighthq/config';
-import { provider, z } from '@launchwrighthq/kernel';
+import { LaunchwrightError, provider, z } from '@launchwrighthq/kernel';
 import { tmpDir } from '@launchwrighthq/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { SettingField } from '../../../src/http/settings.mts';
@@ -146,6 +146,64 @@ describe('the settings routes with a key that only Python declares', () => {
     const good = await t.call(OWNER.userId, `/v1/console/settings/${BATCH}`, json('PUT', { value: 16, reason: 'bigger batches' }));
     expect(good.status).toBe(200);
     expect((await fields()).find((f) => f.key === BATCH)).toMatchObject({ effective: 16, source: 'global' });
+  });
+});
+
+describe('the settings routes with a Python family per environment', () => {
+  const FAMILY_KEY = 'gpu.group.{group}.daily';
+  const MEMBER = 'gpu.group.video.daily';
+  const LIMIT = { amount: '20', currency: 'USD' };
+  const daily: ConfigDocument = {
+    version: 1,
+    entries: [
+      {
+        key: FAMILY_KEY,
+        module: 'gpu',
+        scope: 'global',
+        scopes: ['environment'],
+        schema: { anyOf: [{ type: 'object', properties: { amount: { type: 'string' }, currency: { type: 'string' } }, required: ['amount', 'currency'] }, { const: 'none' }, { type: 'null' }] },
+        default: null,
+        summary: 'The daily limit of one group',
+      },
+    ],
+  };
+
+  async function bootDaily(): Promise<TestConsole> {
+    const file = join(await tmpDir(), 'config.json');
+    await writeFile(file, configDocumentText(daily));
+    return bootConsole({ providers: [scopedProject], config: { config: { refreshMs: 0, listen: false, scopes: ['team'], pythonKeys: ['app.keys'], document: file } } });
+  }
+
+  const put = (body: Record<string, unknown>) => t.call(OWNER.userId, `/v1/console/settings/${MEMBER}`, json('PUT', { reason: 'pilot', scope: 'environment', ...body }));
+  const member = async (query = '') => (await fields(query)).find((f) => f.key === MEMBER);
+
+  it('writes an object, the text none and null to the environment of the app', async () => {
+    t = await bootDaily();
+    expect((await fields()).find((f) => f.key === FAMILY_KEY)).toMatchObject({ type: 'json', nullable: true, scopes: ['environment'], environment: 'test' });
+    for (const value of [LIMIT, 'none', null]) {
+      expect((await put({ value })).status).toBe(200);
+      expect(await member()).toMatchObject({ effective: value, source: 'environment', environment: 'test' });
+    }
+    expect((await put({ value: 'all' })).status).toBe(400);
+    const page = await t.app.get(AUDIT).query({ tenantId: T1, entity: 'config', limit: 1 });
+    expect(page.rows[0]?.meta).toEqual({ reason: 'pilot', scope: 'environment', scopeId: 'test' });
+  });
+
+  it('writes and reads the environment that the request names', async () => {
+    t = await bootDaily();
+    expect((await put({ value: LIMIT, id: 'production' })).status).toBe(200);
+    expect(await member('?scope=environment&id=production')).toMatchObject({ effective: LIMIT, source: 'environment', environment: 'production' });
+    expect(await member()).toMatchObject({ effective: null, source: 'default', environment: 'test' });
+  });
+
+  it('answers 400 with the message of a guard and writes no audit row', async () => {
+    t = await bootDaily();
+    t.app.get(DYNAMIC_CONFIG).guard('gpu.', () => Promise.reject(new LaunchwrightError('gpu.limit.shares', 'The shares are above the total.')));
+    const refused = await put({ value: LIMIT });
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toMatchObject({ error: { code: 'gpu.limit.shares', message: 'The shares are above the total.' } });
+    expect(await t.app.get(DYNAMIC_CONFIG).history(MEMBER)).toEqual([]);
+    expect((await t.app.get(AUDIT).query({ tenantId: T1, entity: 'config', limit: 10 })).rows).toEqual([]);
   });
 });
 

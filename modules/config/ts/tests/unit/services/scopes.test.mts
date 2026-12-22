@@ -13,18 +13,20 @@ const codeOf = (fn: () => unknown): unknown => {
 };
 
 describe('scopeOrder', () => {
-  it('pins the default order: machine, each custom scope, tenant, then global', () => {
-    expect(scopeOrder()).toEqual({ custom: [], order: ['machine', 'tenant', 'global'] });
-    expect(scopeOrder(CUSTOM_SCOPES)).toEqual({ custom: ['account', 'group'], order: ['machine', 'account', 'group', 'tenant', 'global'] });
+  it('pins the default order: machine, each custom scope, tenant, environment, then global', () => {
+    expect(scopeOrder()).toEqual({ custom: [], order: ['machine', 'tenant', 'environment', 'global'] });
+    expect(scopeOrder(CUSTOM_SCOPES)).toEqual({ custom: ['account', 'group'], order: ['machine', 'account', 'group', 'tenant', 'environment', 'global'] });
   });
 
-  it('keeps the order of config.precedence and puts a missing tenant just before global', () => {
-    expect(scopeOrder(CUSTOM_SCOPES, PRECEDENCE)).toEqual({ custom: ['account', 'group'], order: ['account', 'group', 'machine', 'tenant', 'global'] });
-    expect(scopeOrder(CUSTOM_SCOPES, ['tenant', 'group', 'machine', 'account', 'global']).order).toEqual(['tenant', 'group', 'machine', 'account', 'global']);
+  it('keeps the order of config.precedence and puts a missing tenant and environment just before global', () => {
+    expect(scopeOrder(CUSTOM_SCOPES, PRECEDENCE)).toEqual({ custom: ['account', 'group'], order: ['account', 'group', 'machine', 'tenant', 'environment', 'global'] });
+    expect(scopeOrder(CUSTOM_SCOPES, ['tenant', 'group', 'machine', 'account', 'global']).order).toEqual(['tenant', 'group', 'machine', 'account', 'environment', 'global']);
+    expect(scopeOrder([], ['environment', 'machine', 'global']).order).toEqual(['environment', 'machine', 'tenant', 'global']);
+    expect(scopeOrder([], ['machine', 'environment', 'global']).order).toEqual(['machine', 'tenant', 'environment', 'global']);
   });
 
   it('takes the custom scopes from config.precedence alone', () => {
-    expect(scopeOrder([], ['group', 'account', 'machine', 'global'])).toEqual({ custom: ['group', 'account'], order: ['group', 'account', 'machine', 'tenant', 'global'] });
+    expect(scopeOrder([], ['group', 'account', 'machine', 'global'])).toEqual({ custom: ['group', 'account'], order: ['group', 'account', 'machine', 'tenant', 'environment', 'global'] });
   });
 
   it('refuses a duplicate, a missing machine, a last scope other than global and other custom scopes', () => {
@@ -41,12 +43,29 @@ describe('scopeOrder', () => {
   });
 });
 
+describe('a custom scope with the name environment', () => {
+  it('fails with a message that names the scope and the fix', () => {
+    expect(() => scopeOrder(['environment'])).toThrow(
+      expect.objectContaining({ code: 'config.scope.invalid', context: { key: 'config.scopes', scope: 'environment' }, message: expect.stringMatching(/"environment" is built in.*Remove it from config\.scopes/) }),
+    );
+  });
+});
+
 describe('candidateSlots', () => {
+  it('takes the environment of the process unless the read names one', () => {
+    const own = { machineId: 'm1', environment: 'staging' };
+    const order = scopeOrder().order;
+    expect(candidateSlots(order, ['environment'], own, {})).toEqual(['machine:m1', 'environment:staging', 'global:']);
+    expect(candidateSlots(order, ['environment'], own, { scopeIds: { environment: 'production' } })).toEqual(['machine:m1', 'environment:production', 'global:']);
+    expect(candidateSlots(order, ['tenant'], own, {})).toEqual(['machine:m1', 'global:']);
+    expect(candidateSlots(order, ['environment'], { machineId: 'm1' }, {})).toEqual(['machine:m1', 'global:']);
+  });
+
   it('gives the slots of the scopes that the key takes and the read names, in order', () => {
     const read = { tenantId: 't1', scopeIds: { account: 'a1', group: 'g1' } };
-    expect(candidateSlots(PRECEDENCE, ['account', 'group'], 'm1', read)).toEqual(['account:a1', 'group:g1', 'machine:m1', 'global:']);
-    expect(candidateSlots(PRECEDENCE, ['group'], 'm1', read)).toEqual(['group:g1', 'machine:m1', 'global:']);
-    expect(candidateSlots(['machine', 'account', 'tenant', 'global'], ['account', 'tenant'], 'm1', { tenantId: 't1' })).toEqual(['machine:m1', 'tenant:t1', 'global:']);
+    expect(candidateSlots(PRECEDENCE, ['account', 'group'], { machineId: 'm1' }, read)).toEqual(['account:a1', 'group:g1', 'machine:m1', 'global:']);
+    expect(candidateSlots(PRECEDENCE, ['group'], { machineId: 'm1' }, read)).toEqual(['group:g1', 'machine:m1', 'global:']);
+    expect(candidateSlots(['machine', 'account', 'tenant', 'global'], ['account', 'tenant'], { machineId: 'm1' }, { tenantId: 't1' })).toEqual(['machine:m1', 'tenant:t1', 'global:']);
   });
 });
 

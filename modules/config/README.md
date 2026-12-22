@@ -20,7 +20,7 @@ The kernel token `CONFIG` is the static project config. This module's token is `
 | Families and scopes | `familyKey`, `familyParts`, `familyPartsOf`, `familyRegex`, `FamilyParts`, `isFamilyKey`, `FAMILY_PATTERN`, `scopeOrder`, `BUILTIN_SCOPES`, `SCOPE_NAME` |
 | Document | `exportConfigDocument`, `mergeConfigDocuments`, `configDocumentText`, `configDocumentDrift`, `isConfigDocument`, `DEFAULT_DOCUMENT_PATH`, `projectConfigDocument`, `pythonConfigDocument`, `ConfigDocument` |
 | Section schemas | `sectionJsonSchema`, `sectionSchemaDocument`, `sectionSchemaText`, `SectionSchemaDocument` (see Section schemas) |
-| Service | `ConfigService` with `get`, `getOrThrow`, `invalidRow`, `forScope`, `set`, `reset`, `list`, `describe`, `history`, `subscribe`, `refresh`, `start`, `stop`, `flags`, `useChangeEvents`; `NO_ROW` |
+| Service | `ConfigService` with `get`, `getOrThrow`, `invalidRow`, `forScope`, `set`, `reset`, `guard`, `list`, `describe`, `history`, `subscribe`, `refresh`, `start`, `stop`, `flags`, `useChangeEvents`; `NO_ROW` |
 | Legacy import | `importLegacyConfig`, `LEGACY_COLUMNS`, `LegacyColumn`, `ImportedRow`, `IMPORT_TEXT_REASON` |
 | Flags | `defineFlag`, `defineFlags`, `Flags` (`enabled`, `keys`), `flagBucket`, `flagOn`, `flagValueSchema`, `FlagActor`, `FlagValue` |
 | Buckets | `hashBucket(key, size)`, `pickWeighted(items, key)`: the stable bucket of a key (the first 4 bytes of SHA-256 modulo `size`) and the weighted pick that flag rollouts and the groups of `abtests` share. A bad size throws `config.bucket.size`, an empty list `config.bucket.empty` |
@@ -43,8 +43,9 @@ Section `config`:
 | `listen` | boolean | `true` | Open `LISTEN <channel>` on Postgres. PGlite never listens. |
 | `channel` | string | `lw_config` | The NOTIFY channel. Lower case letters, digits and `_`. |
 | `machineId` | string | the host name | The id that machine rows match. |
+| `environment` | string | the environment name of the run | The id that environment rows match, for example `production`. |
 | `scopes` | string[] | none | The custom scopes, for example `["account", "group"]`. |
-| `precedence` | string[] | machine, `scopes`, tenant, global | The read order of the scopes, the winner first (see Reads and precedence). |
+| `precedence` | string[] | machine, `scopes`, tenant, environment, global | The read order of the scopes, the winner first (see Reads and precedence). |
 | `pythonKeys` | string[] | none | The Python modules whose `config_key` entries join the config document. |
 | `pythonPath` | string[] | none | Folders, relative to the project root, that the Python key export imports from. |
 | `document` | string | `contracts/config.json` | The config document, relative to the project root. `lw config export` writes it. With `pythonKeys`, the provider and `lw config` read the Python keys from it. |
@@ -67,7 +68,7 @@ summary with `.describe()` and the flags with `.meta()`:
 | Flag | Default | Meaning |
 |---|---|---|
 | `scope` | `global` | `tenant`: a tenant row can override the global row. The same as `scopes: ['tenant']`. |
-| `scopes` | none | The scopes besides `global` and `machine` whose rows override the key: `tenant` or a custom scope of `config.scopes`. A name that the config does not declare fails the service with `config.scope.unknown`. |
+| `scopes` | none | The scopes besides `global` and `machine` whose rows override the key: `environment`, `tenant` or a custom scope of `config.scopes`. Another name that the config does not declare fails the service with `config.scope.unknown`. |
 | `secret` | `false` | Never overridable. `set` and `reset` throw `config.secret`. Stored rows are ignored. `list`, `describe` and the CLI show `[secret]`. The export leaves the key out. |
 | `bootOnly` | `false` | The service reads the key once, at `start`. A write is stored and takes effect after a restart. The export sets `restart: true`. |
 | `leaf` | `false` | Treat a plain `z.object()` as one value. A refined object is always one value. |
@@ -103,19 +104,21 @@ binds its own, in any provider: `app.instance(CONFIG_REGISTRY, mergeConfigRegist
 1. the machine row whose scope id is this machine,
 2. the row of each custom scope in the order of `config.scopes`, with the id in `scopeIds`,
 3. the tenant row of `tenantId`,
-4. the global row,
-5. the default.
+4. the environment row of the environment of the service, or of `scopeIds.environment`,
+5. the global row,
+6. the default.
 
-A tenant or custom row applies only to a key whose scopes name that scope. `config.precedence`
+An environment, tenant or custom row applies only to a key whose scopes name that scope. `config.precedence`
 sets another order, for example `['account', 'group', 'machine', 'global']`. The rules are the
 ones of the Python reader: the list names `machine` and ends with `global`, and its other names
 are the custom scopes, so `config.scopes` can stay empty. When `config.scopes` is set, it must
-name the same custom scopes. Without `tenant`, the tenant row comes just before the global row.
-Another list fails boot with `config.precedence.invalid` and the key `config.precedence`.
+name the same custom scopes. A missing `tenant` or `environment` comes just before the global row,
+tenant first. A custom scope with the name of a built-in scope, such as `environment`, fails boot
+with `config.scope.invalid`. Another list fails boot with `config.precedence.invalid` and the key `config.precedence`.
 `service.precedence` holds the full order, and `scopeOrder(scopes, precedence)` computes it.
 
 `forScope({ account: 'a1', group: 'g1', tenant: 't1' })` gives the reads of those ids: `get(key)`
-and `getOrThrow(key)`. A name other than `tenant` and the custom scopes throws
+and `getOrThrow(key)`. A name other than `tenant`, `environment` and the custom scopes throws
 `config.scope.invalid`. `ts/tests/unit/services/scopes.test.mts` and `service.test.mts` pin the
 order.
 
@@ -129,6 +132,23 @@ then reads as if the row did not exist: the next valid row, then the default of 
 then the default. `getOrThrow` throws `config.stored.invalid` when the invalid row would win, and
 `invalidRow(key, read)` gives that row with its `error` and its `stored` JSON value. `list` marks
 the key `invalid` with the `error`, and gives the value in force. Other keys keep working.
+
+### Environment rows
+
+Two environments can share one database. A key with `scopes: ['environment']` then has one value
+per environment. The service takes its environment from `config.environment`, else from the
+environment name of the run: `createApp({ env })` in TS, `lw --env` for `lw config`, and the env
+file in Python (`.env.production` gives `production`). A process with no environment name reads the
+global row, unless the read names an environment.
+
+```ts
+await config.set('gpu.limit.max_gpus', 4, 'ann', 'pilot', { scope: 'environment' }); // this environment
+await config.set('gpu.limit.max_gpus', 8, 'ann', 'launch', { scope: 'environment', scopeId: 'production' });
+config.get('gpu.limit.max_gpus'); // 4
+config.forScope({ environment: 'production' }).get('gpu.limit.max_gpus'); // 8
+```
+
+A global row applies to every environment that has no row of its own.
 
 ## Writes
 
@@ -150,6 +170,23 @@ clear never removes a value that another operator just set.
 change, after the override row and the audit row, with `{ key, scope, scopeId, oldValue,
 newValue, reset, actor, reason }` (`ConfigWriteChange`). A product writes its own audit row
 there. A throw rolls the change back.
+
+`guard(prefix, check)` adds a check for the keys that start with `prefix`, for a rule that a JSON
+Schema cannot hold, such as a limit that depends on another key:
+
+```ts
+config.guard('gpu.', async (change, { tx }) => {
+  if (await sharesAboveTotal(tx, change)) throw new LaunchwrightError('gpu.limit.shares', 'The shares are above the total.');
+});
+```
+
+`check` runs in the transaction of each `set` and `reset` that changes a row, after the override
+row and the audit row and before `onWrite`. A read through `tx` holds the change. A throw rolls the
+change back, with its audit row and its event. The error keeps its code and message, and its
+context gets `key` and `guard` (the prefix). The writes under one prefix run one at a time, on
+every replica, so two changes cannot pass the check together. A guard lives in its process: the
+Python writes, `lw config set` and `lw config import` run none, so the reader of the values must
+still refuse a bad one.
 
 ## Public keys
 
@@ -290,15 +327,18 @@ from (default `@launchwrighthq/config`). Run the command again after a registry 
 ## Console descriptor
 
 `describe({ tenantId, scopeIds })` gives one field per key: `type` (`boolean`, `integer`,
-`number`, `string`, `enum`, `array`, `object`, `json` or `flag`), `nullable`, `options` for an
-enum, the JSON `schema`, `default`, `effective`, `source` (`default`, `global`, `tenant`,
-`machine` or a custom scope), `invalid`, `description`, `scope`, `scopes`, `secret` and
+`number`, `string`, `enum`, `array`, `object`, `json` or `flag`), `nullable` (the type or a branch
+of `anyOf` or `oneOf` takes null), `options` for an
+enum, the JSON `schema`, `default`, `effective`, `source` (`default`, `global`, `environment`,
+`tenant`, `machine` or a custom scope), `invalid`, `description`, `scope`, `scopes`, `secret` and
 `bootOnly`. A family gives one field for its pattern and one field per member key with a stored
 row or a default of its own (`defaults`), each with `family` set to the pattern. The console builds its form from it. `list()` gives
 the operator view: the value in force, its source, and every stored row.
 
-The console settings page (`console` module) shows a scope picker when a key takes a custom
-scope. The operator gives a scope id, the page reads with it, and a change can go to that id. A
+A field of a key that takes `environment` also holds `environment`, the environment of the read.
+
+The console settings page (`console` module) shows a scope picker when a key takes `environment` or
+a custom scope. The operator gives a scope id, the page reads with it, and a change can go to that id. A
 family card asks for each `{name}` part and saves the member key.
 
 ## The config document
@@ -308,8 +348,8 @@ option `--out`). The format
 is `contracts/config.schema.json`: one entry per key with `key`, `module`, `scope`, the JSON
 Schema of the value, `default`, `summary` and `restart`. Machine rows are allowed for every
 key, so the document has no `machine` scope. Secret keys are not in the document. A family
-entry has the pattern as its key. A key with a custom scope also has `scopes`, every scope
-besides `global` and `machine`, sorted. A family with member defaults has `defaults`, and a key
+entry has the pattern as its key. A key with `environment` or a custom scope also has `scopes`,
+every scope besides `global` and `machine`, sorted. A family with member defaults has `defaults`, and a key
 with `merge` has `merge`.
 
 When `config.pythonKeys` names Python modules, the export also runs `uv run --no-sync python -I`
@@ -365,7 +405,7 @@ and `lw config export --check` in the gate.
 lw config export [--out <file>] [--check]
 lw config types [--out <file>] [--import <specifier>]
 lw config get <key> [--tenant <id>] [--for <scope>=<id>,...]
-lw config set <key> <value> --reason <text> [--actor <name>] [--scope global|tenant|machine|<custom>] [--id <scope id>]
+lw config set <key> <value> --reason <text> [--actor <name>] [--scope global|environment|tenant|machine|<custom>] [--id <scope id>]
                [--expected <json> | --expected-none]
 lw config reset|unset <key> --reason <text> [--actor <name>] [--scope ...] [--id <scope id>] [--expected <json> | --expected-none]
 lw config list [--tenant <id>] [--for <scope>=<id>,...]
@@ -381,8 +421,9 @@ and both flags together exit 2. `lw config get` of a key whose read skips an inv
 the stored value with `(invalid: <reason>)` and exits 0; `lw config list` prints the value in
 force with `invalid: <reason>`. The actor defaults to `cli:<os user>`. The command
 takes the project registry, the project config (sections `db` and `config`) and an optional
-`connect` function. `--for account=a1,group=g1` reads with custom scope ids. `--scope` takes a
-custom scope of the config, and the service refuses another name with `config.scope.invalid`.
+`connect` function. `--for account=a1,group=g1` reads with custom scope ids, and
+`--for environment=staging` with another environment. `--scope environment` writes the row of the
+environment of the run (`lw --env`), or of `--id`. `--scope` takes a custom scope of the config, and the service refuses another name with `config.scope.invalid`.
 
 A `pg` section `db` without `url` takes `DATABASE_URL` of the env file of `--env` (`dev.envFiles`),
 as `lw db` does. So `lw --env staging config get <key>` reads `.env.local-staging` by default, and
@@ -413,7 +454,8 @@ limit = reader.get("abuse.signup_limit_per_hour", tenant_id=tenant_id)
   finds a flag by its default: a key whose default is not a flag value raises
   `config.flag.unknown`.
 - `ConfigProvider` reads section `config` with the camel case keys of TS, and the snake case
-  names work too: `document` (required), `machineId`, `table` (default `config_overrides`),
+  names work too: `document` (required), `machineId`, `environment` (default the name in the env
+  file, `production` for `.env.production`), `table` (default `config_overrides`),
   `auditTable` (default `config_audit`), `channel` (default `lw_config`), `listen` (default
   true), `scopes` (default none), `precedence` (default the TS order), `refreshMs` (default
   30000) and `refreshSeconds` (no default; it wins over `refreshMs` when set). It needs the
@@ -502,14 +544,19 @@ families and custom scopes (see The registry).
 A custom scope is a name in `config.scopes`, for example `["account", "group"]`. A key takes a
 row of a custom scope when its `scopes` name it. The read gives the ids:
 `reader.get(key, scope_ids={"account": "a1", "group": "g1"})`. The default precedence is the machine
-row, then each custom scope in the order of `config.scopes`, then the tenant row, then the global
-row, then the default.
+row, then each custom scope in the order of `config.scopes`, then the tenant row, then the
+environment row, then the global row, then the default.
+
+`ConfigReader(..., environment="production")` names the environment of the reader. A key with
+`scopes=("environment",)` reads the row of that environment, or of
+`scope_ids={"environment": "staging"}`. `reader.set(..., scope="environment")` writes the row of the
+environment of the reader, or of `scope_id`.
 
 `config.precedence` sets another order, the winner first, for example
-`["account", "group", "machine", "global"]`. Its names other than `global`, `tenant` and
-`machine` are the custom scopes, so `config.scopes` can stay empty. When `config.scopes` is
+`["account", "group", "machine", "global"]`. Its names other than `global`, `environment`, `tenant`
+and `machine` are the custom scopes, so `config.scopes` can stay empty. When `config.scopes` is
 set, it must name the same custom scopes. The list must name `machine` and end with `global`.
-Without `tenant`, the tenant row comes just before the global row. Another list fails the boot
+A missing `tenant` or `environment` comes just before the global row, tenant first. Another list fails the boot
 with `config.precedence.invalid` and the key `config.precedence`. `reader.precedence` holds the
 full order.
 

@@ -2,7 +2,7 @@
 // the row in force, and the subscribers of each key.
 import { type Logger, messageOf } from '@launchwrighthq/kernel';
 import type { ConfigEntry, ConfigRegistry } from './registry.mts';
-import { candidateSlots, slot } from './scopes.mts';
+import { candidateSlots, type OwnScopeIds, slot } from './scopes.mts';
 import type { OverrideRow, ReadOptions } from './shapes.mts';
 
 /** The rows of every key, by slot. */
@@ -25,7 +25,7 @@ export class ConfigCache {
   constructor(
     private readonly registry: ConfigRegistry,
     private readonly log: Logger,
-    private readonly machineId: string,
+    private readonly own: OwnScopeIds,
     private readonly precedence: readonly string[],
   ) {}
 
@@ -48,7 +48,7 @@ export class ConfigCache {
   resolve(entry: ConfigEntry, key: string, read: ReadOptions): { row?: OverrideRow; skipped?: OverrideRow } {
     const rows = this.rows.get(key);
     if (entry.secret || !rows) return {};
-    const seen = candidateSlots(this.precedence, entry.scopes, this.machineId, read).flatMap((at) => rows.get(at) ?? []);
+    const seen = candidateSlots(this.precedence, entry.scopes, this.own, read).flatMap((at) => rows.get(at) ?? []);
     const valid = seen.filter((r) => !r.invalid);
     if (entry.merge === undefined) {
       return { ...(valid[0] ? { row: valid[0] } : {}), ...(seen[0]?.invalid ? { skipped: seen[0] } : {}) };

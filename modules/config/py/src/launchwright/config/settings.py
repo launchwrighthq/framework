@@ -10,14 +10,16 @@ class ConfigSettings(SectionModel):
 
     The keys are the ones of the TS section, in camel case, and the snake case names work too.
     ``document`` is the file that ``lw config export`` writes (default name
-    ``contracts/config.json``). ``machine_id`` defaults to the host name. ``table`` is the
+    ``contracts/config.json``). ``machine_id`` defaults to the host name. ``environment`` is
+    the id of the ``environment`` rows and defaults to the environment of the env file, for example
+    ``production`` for ``.env.production``. ``table`` is the
     physical name of the override table. ``refresh_ms`` is the interval refresh, as in TS; 0
     turns it off. ``refresh_seconds``, when set, wins over it. ``listen`` opens
     ``LISTEN <channel>``. ``audit_table`` is the physical name of the audit
     table. ``channel`` is the NOTIFY channel of a write. ``scopes`` names the custom scopes, first
     one first, for example ``["account", "group"]``. ``precedence`` orders every scope, the winner
     first, for example ``["account", "group", "machine", "global"]``. Its names other than
-    ``global``, ``tenant`` and ``machine`` are the custom scopes.
+    ``global``, ``environment``, ``tenant`` and ``machine`` are the custom scopes.
     """
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
@@ -25,6 +27,7 @@ class ConfigSettings(SectionModel):
 
     document: str
     machine_id: str | None = None
+    environment: str | None = Field(default=None, min_length=1)
     table: str = "config_overrides"
     audit_table: str = "config_audit"
     channel: str = "lw_config"
