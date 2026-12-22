@@ -76,16 +76,17 @@ describe('checkImageLayers', () => {
     expect(await keys({ Makefile: '', Dockerfile: copy('Makefile'), 'deploy/environments.toml': extra })).toEqual([]);
   });
 
-  it('reads the file of a build entry in place of the default file of the app', async () => {
+  it('reads the file of a build entry and the default file of the app', async () => {
     const toml = images('build = { api = { dockerfile = "Dockerfile.backend" } }');
-    const files = { 'apps/api/Dockerfile': NODE_WRONG, 'Dockerfile.backend': NODE_WRONG };
-    expect(await keys({ ...files, 'deploy/environments.toml': toml })).toEqual(['Dockerfile.backend image.layer-order']);
+    const files = { 'Dockerfile.backend': NODE_WRONG, 'deploy/environments.toml': toml };
+    expect(await keys({ ...files, 'apps/api/Dockerfile': NODE_WRONG })).toEqual(['Dockerfile.backend image.layer-order', 'apps/api/Dockerfile image.layer-order']);
+    expect(await keys(files)).toEqual(['Dockerfile.backend image.layer-order']);
   });
 
-  it('keeps the default file when another images step has no build entry for the app', async () => {
-    const toml = images('build = { api = { dockerfile = "Dockerfile.backend" } }') + images('', 'staging');
-    const files = { 'apps/api/Dockerfile': NODE_WRONG, 'Dockerfile.backend': NODE_WRONG };
-    expect(await keys({ ...files, 'deploy/environments.toml': toml })).toEqual(['Dockerfile.backend image.layer-order', 'apps/api/Dockerfile image.layer-order']);
+  it('reads the default file against the project root when a build entry names another file and context', async () => {
+    const toml = images('build = { api = { dockerfile = "api/Dockerfile", context = "api" } }');
+    const files = { 'api/Dockerfile': NODE_RIGHT, 'apps/api/Dockerfile': 'FROM node:22-slim\nCOPY lib ./lib\nRUN npm ci\n', 'lib/index.mjs': '' };
+    expect(await keys({ ...files, 'deploy/environments.toml': toml })).toEqual(['apps/api/Dockerfile image.layer-order']);
   });
 
   it('reads the default file against the context of a build entry that names no file', async () => {
