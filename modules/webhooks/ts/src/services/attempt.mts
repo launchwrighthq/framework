@@ -123,30 +123,44 @@ function attemptHeaders(req: AttemptRequest, timestampSec: number): Record<strin
   };
 }
 
+/** One more part of a body, or null at its end. A body that breaks off ends there. */
+async function nextPart(reader: ReadableStreamDefaultReader<Uint8Array>): Promise<Uint8Array | null> {
+  try {
+    return (await reader.read()).value ?? null;
+  } catch {
+    // eslint-disable-next-line no-restricted-syntax -- the status decides the attempt, and the body is only kept for the log.
+    return null;
+  }
+}
+
+/** A text without its NUL characters: Postgres stores none in a `text` or a `jsonb`. */
+const storable = (text: string): string => text.replaceAll('\u0000', '');
+
 /** The headers and the first `bytes` bytes of the body. The rest of the body is not read. */
 async function keepAnswer(res: Response, bytes: number): Promise<AttemptResponse> {
   const headers: Record<string, string> = {};
   res.headers.forEach((value, name) => {
-    headers[name] = value;
+    headers[name] = storable(value);
   });
   const reader = res.body?.getReader();
   if (reader === undefined) return { headers, body: '' };
   const parts: Uint8Array[] = [];
   let size = 0;
   while (size < bytes) {
-    const { done, value } = await reader.read();
-    if (done) break;
+    const value = await nextPart(reader);
+    if (value === null) break;
     parts.push(value);
     size += value.byteLength;
   }
-  await reader.cancel();
+  // eslint-disable-next-line no-restricted-syntax -- a body that broke off has nothing to cancel, and the answer is read.
+  await reader.cancel().catch(() => undefined);
   const all = new Uint8Array(size);
   let at = 0;
   for (const part of parts) {
     all.set(part, at);
     at += part.byteLength;
   }
-  return { headers, body: new TextDecoder('utf-8', { fatal: false }).decode(all.subarray(0, bytes)) };
+  return { headers, body: storable(new TextDecoder('utf-8', { fatal: false }).decode(all.subarray(0, bytes))) };
 }
 
 /** The outcome of a fetch that threw. The error names the host, never the path or the query. */
