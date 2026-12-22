@@ -325,8 +325,8 @@ project and needs `uv`. When the package does not load, the finding is a warning
 [Python Access](../database/python-access.md#the-tables-py-file).
 
 Config key `check.ignore` lists folders and files, relative to the project root, that `lw check`
-leaves out. The check reads no file below them: the anatomy rules, the test rules and the SSR rules
-skip them. Use it for a third-party app with a layout of its own, or for a file such as a
+leaves out. The anatomy rules, the test rules, the SSR rules and the image rules skip each file
+below them. Use it for a third-party app with a layout of its own, or for a file such as a
 migration runner in `packages/db/src/`. The default is an empty list:
 
 ```ts
