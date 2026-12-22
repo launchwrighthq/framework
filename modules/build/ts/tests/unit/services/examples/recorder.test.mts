@@ -55,6 +55,26 @@ describe('recordCaptures', () => {
     expect(captures.map((c) => `${c.path}?${c.query}`)).toEqual(['/v1/users?page=1', '/v1/users?page=2']);
   });
 
+  it('reads the last answer of a page before it opens the next route', async () => {
+    const browser = fakeBrowser({
+      [`${ORIGIN}/`]: [{ url: `${ORIGIN}/v1/online`, body: '{"count":1}' }],
+      [`${ORIGIN}/users`]: [{ url: `${ORIGIN}/v1/users`, body: '{"items":[]}' }],
+    });
+    const { captures } = await recordCaptures(options(browser, { entry: makeExampleEntry() }));
+    expect(captures.map((c) => c.body)).toEqual([{ count: 1 }, { items: [] }]);
+  });
+
+  it('leaves out a repeated answer whose body the browser dropped', async () => {
+    const browser = fakeBrowser({ [`${ORIGIN}/`]: [ME, { ...ME, lost: true }] });
+    const { captures } = await recordCaptures(options(browser, { entry: makeExampleEntry(), routes: ['/'] }));
+    expect(captures.map((c) => c.path)).toEqual(['/v1/console/me']);
+  });
+
+  it('refuses a dropped body when no other answer has the call', async () => {
+    const browser = fakeBrowser({ [`${ORIGIN}/`]: [{ ...ME, lost: true }] });
+    await expect(recordCaptures(options(browser, { entry: makeExampleEntry(), routes: ['/'] }))).rejects.toMatchObject({ code: 'build.example.lost' });
+  });
+
   it('keeps a non-JSON API answer without a body', async () => {
     const browser = fakeBrowser({ [`${ORIGIN}/`]: [{ method: 'post', url: `${ORIGIN}/v1/ping`, status: 204, contentType: '' }] });
     const { captures } = await recordCaptures(options(browser, { entry: makeExampleEntry(), routes: ['/'] }));

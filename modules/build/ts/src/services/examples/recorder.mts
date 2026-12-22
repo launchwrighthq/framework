@@ -55,7 +55,7 @@ export interface RecordOptions {
   clock: Clock;
 }
 
-type Settled = { ok: true; capture: ApiCapture | null } | { ok: false; error: unknown };
+type Settled = { ok: true; capture: ApiCapture | null } | { ok: false; error: unknown; call: string };
 
 /** What one visit of the routes saw: each API answer in order, and a PNG of the first route. */
 export interface RecordedVisit {
@@ -69,6 +69,12 @@ export interface RecordedExample {
   screenshot: Uint8Array;
 }
 
+/** The code of an answer whose body the browser dropped, because the page went to the next route. */
+const LOST_BODY = 'build.example.lost';
+
+/** One call, by method, path and sorted query. */
+const callOf = (method: string, path: string, query: string): string => `${method.toUpperCase()} ${path}?${query}`;
+
 /** The capture of one response, or null when its path is not an API path. Throws `build.example.body` for a JSON answer that does not parse. */
 async function capture(response: SeenResponse, api: RegExp, route: string, recordedPath?: string): Promise<ApiCapture | null> {
   const url = new URL(response.url);
@@ -76,7 +82,12 @@ async function capture(response: SeenResponse, api: RegExp, route: string, recor
   const base = { method: response.method.toUpperCase(), path: recordedPath ?? url.pathname, query: sortedQuery(url.search), status: response.status, route };
   const json = /\bjson\b/i.test(response.contentType) && (response.status < 300 || response.status >= 400);
   if (!json) return { ...base, body: undefined };
-  const text = await response.text();
+  let text: string;
+  try {
+    text = await response.text();
+  } catch (cause) {
+    throw new LaunchwrightError(LOST_BODY, `The body of ${base.method} ${url.pathname}${url.search} on route ${route} cannot be read: ${String(cause)}`, { cause, context: { path: url.pathname, route } });
+  }
   try {
     return { ...base, body: JSON.parse(text) as unknown };
   } catch (cause) {
@@ -89,10 +100,17 @@ export function failedCalls(captures: readonly ApiCapture[]): string[] {
   return captures.filter((c) => c.status >= 400).map((c) => `${c.method} ${c.path}${c.query === '' ? '' : `?${c.query}`} answered ${c.status} on route ${c.route}`);
 }
 
-/** Throws the first failure of `settled`, else gives its captures. */
+/**
+ * Throws the first failure of `settled`, else gives its captures. A poll that repeats a recorded call
+ * can answer while the page leaves, so a lost body fails only when no other answer has that call.
+ */
 function capturesOf(settled: readonly Settled[]): ApiCapture[] {
-  const failed = settled.find((s) => !s.ok);
-  if (failed !== undefined && !failed.ok) throw failed.error;
+  const read = new Set(settled.flatMap((s) => (s.ok && s.capture !== null ? [callOf(s.capture.method, s.capture.path, s.capture.query)] : [])));
+  for (const s of settled) {
+    if (s.ok) continue;
+    if (s.error instanceof LaunchwrightError && s.error.code === LOST_BODY && read.has(s.call)) continue;
+    throw s.error;
+  }
   return settled.flatMap((s) => (s.ok && s.capture !== null ? [s.capture] : []));
 }
 
@@ -127,11 +145,15 @@ async function visitRoutes(page: RecorderPage, origin: string, opts: RecordOptio
   let route = opts.entry.signIn ?? opts.routes[0] ?? '/';
   page.onResponse((response) => {
     if (!visiting) return;
-    pending.push(capture(response, api, route).then((c) => ({ ok: true, capture: c }) as const, (error: unknown) => ({ ok: false, error }) as const));
+    const url = new URL(response.url);
+    const call = callOf(response.method, url.pathname, sortedQuery(url.search));
+    pending.push(capture(response, api, route).then((c) => ({ ok: true, capture: c }) as const, (error: unknown) => ({ ok: false, error, call }) as const));
   });
   if (opts.entry.signIn !== undefined) await page.visit(`${origin}${opts.entry.signIn}`);
   let screenshot: Uint8Array | undefined;
   for (const next of opts.routes) {
+    // Chromium drops the bodies of a page that it left, such as the answer of a poll that came last.
+    await Promise.all(pending);
     route = next;
     await page.visit(`${origin}${next}`);
     screenshot ??= await page.screenshot();
