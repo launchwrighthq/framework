@@ -8,6 +8,7 @@ import { MenuMachine } from '../../services/machines/menu.mts';
 import { TabsMachine } from '../../services/machines/tabs.mts';
 import { overflowSide, revealTab, scrollTabs, watchOverflow, type TabOverflow } from '../../services/tab-scroll.mts';
 import { cx, useKitClass } from './context.tsx';
+import { Count } from './display.tsx';
 import { useKitMachine } from './machine.mts';
 
 export interface TabItem {
@@ -16,6 +17,8 @@ export interface TabItem {
   /** The panel content. Only the selected panel renders it. */
   content: () => ReactNode;
   disabled?: boolean;
+  /** A count after the label. Null draws a placeholder until the first answer. */
+  count?: number | null | undefined;
 }
 
 export interface TabsProps {
@@ -82,6 +85,8 @@ export function Tabs({ items, label, value, defaultValue, onChange, className }:
             onClick={() => m.select(item.id)}
           >
             {item.label}
+            {typeof item.count === 'number' ? ' ' : null}
+            <Count value={item.count} />
           </button>
         ))}
       </div>

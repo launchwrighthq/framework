@@ -11,6 +11,8 @@ const solid = (fill: string, state: 'hover' | 'pressed'): string =>
   `color-mix(in srgb, var(--lw-color-${fill}), var(--lw-color-on-surface) calc(var(--lw-state-${state}) * 2))`;
 // A fill of the state layer on any ground: on-surface at the state share over transparent.
 const layer = (state: 'hover' | 'pressed'): string => `color-mix(in srgb, var(--lw-color-on-surface) var(--lw-state-${state}), transparent)`;
+// Leaves out an element whose actions row belongs to a sheet nested in it.
+const OUTER = ':not(:has(.lw-sheet .lw-sheet__actions))';
 
 /** The kit stylesheet. `lw theme build` writes it after the theme variables. */
 export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchwrighthq/ui/react. */
@@ -291,6 +293,10 @@ export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchw
 .lw-badge--warning { background: var(--lw-color-warning); color: var(--lw-color-on-warning); }
 .lw-badge--info { background: var(--lw-color-info); color: var(--lw-color-on-info); }
 
+/* Both states align by the middle: the placeholder has no text, so its baseline would move the line. */
+.lw-count { position: relative; vertical-align: middle; font-variant-numeric: tabular-nums; }
+.lw-count__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
 .lw-avatar {
   display: inline-grid;
   place-items: center;
@@ -313,6 +319,7 @@ export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchw
   background: var(--lw-color-surface-container-highest);
 }
 .lw-skeleton--circle { border-radius: var(--lw-radius-full); }
+.lw-count--loading { display: inline-block; width: 32px; height: 20px; border-radius: var(--lw-radius-full); }
 /* The one shimmer of every loading placeholder. */
 .lw-skeleton, .lw-chart-skeleton__ghost, .lw-chart-skeleton__swatch, .lw-map-skeleton__land { animation: lw-shimmer 1.4s ease-in-out infinite; }
 @keyframes lw-shimmer { 50% { opacity: 0.5; } }
@@ -373,6 +380,35 @@ export const KIT_CSS = `/* Kit components: @launchwrighthq/ui/solid and @launchw
 }
 .lw-sheet--left { margin-left: 0; margin-right: auto; }
 .lw-sheet--bottom { width: 100%; max-height: 85vh; margin: auto 0 0; border-radius: var(--lw-radius-lg) var(--lw-radius-lg) 0 0; }
+.lw-sheet:is(.lw-sheet--sm, .lw-sheet--md, .lw-sheet--lg, .lw-sheet--xl, .lw-sheet--2xl, .lw-sheet--3xl) { box-sizing: border-box; }
+.lw-sheet--sm { width: min(384px, 100%); }
+.lw-sheet--md { width: min(448px, 100%); }
+.lw-sheet--lg { width: min(512px, 100%); }
+.lw-sheet--xl { width: min(576px, 100%); }
+.lw-sheet--2xl { width: min(672px, 100%); }
+.lw-sheet--3xl { width: min(768px, 100%); }
+/* The actions row may sit deep in the body, in a form. Each element from the panel down to the row
+   becomes a column that fills the panel, so the row reaches the bottom of a short body too. A sheet
+   that only holds another sheet with actions, and that other panel, stay out. */
+.lw-sheet:has(.lw-sheet__actions)${OUTER} { padding-bottom: 0; scroll-padding-bottom: 72px; }
+.lw-sheet__body:has(.lw-sheet__actions)${OUTER},
+.lw-sheet__body :has(.lw-sheet__actions):not(.lw-sheet, [hidden])${OUTER} { display: flex; flex: 1 0 auto; flex-direction: column; align-items: stretch; }
+.lw-sheet__body:has(> .lw-sheet__actions), .lw-sheet__body :has(> .lw-sheet__actions) { gap: 16px; }
+.lw-sheet__actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: auto -24px 0;
+  padding: 16px 24px;
+  border-top: 1px solid var(--lw-color-outline-variant);
+  background: var(--lw-color-surface-container-low);
+}
+.lw-sheet__actions > :is(p, span):first-child:not(.lw-tooltip) { min-width: 0; margin: 0 auto 0 0; color: var(--lw-color-on-surface-variant); }
 .lw-sheet__header { display: flex; align-items: center; gap: 8px; }
 .lw-sheet__title { flex: 1; margin: 0; font-size: 20px; font-weight: 500; }
 .lw-sheet__description { margin: 0; color: var(--lw-color-on-surface-variant); }
