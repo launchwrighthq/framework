@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { createSafeFetch, formatIp, isBlockedAddress } from '@launchwrighthq/http';
 import { fakeClock } from '@launchwrighthq/kernel/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { attemptDelivery, checkEndpointUrl, lwSignature, outcomeOf, parseRetryAfter, RETRY_AFTER_CAP_MS, signedContent, verifyInbound } from '../../../src/index.mts';
+import { attemptDelivery, checkEndpointUrl, lwSignature, outcomeOf, parseRetryAfter, RETRY_AFTER_CAP_MS, signedContent, USER_AGENT, verifyInbound } from '../../../src/index.mts';
 import { recordingFetch } from '../../../src/testing/index.mts';
 import { publicLookup } from '../../support/world.mts';
 
@@ -141,6 +141,18 @@ describe('attemptDelivery', () => {
     const v = verifyInbound(new TextEncoder().encode(query), call!.headers, lwSignature('lwsec_s'), { now: now() });
     expect(v.timestamp).toBe(1_800_000_000);
     expect(() => verifyInbound(new TextEncoder().encode(req.body), call!.headers, lwSignature('lwsec_s'), { now: now() })).toThrow();
+  });
+
+  it('sends a request with no signature, event or delivery header for a null signer', async () => {
+    const fetch = recordingFetch(() => new Response(null, { status: 204 }));
+    const url = 'https://hooks.example/pb?click=c1';
+    expect(await attemptDelivery(fetch, { ...req, method: 'GET', url, signer: null }, now)).toMatchObject({ kind: 'delivered', status: 204 });
+    expect(await attemptDelivery(fetch, { ...req, signer: null }, now)).toMatchObject({ kind: 'delivered', status: 204 });
+    const [get, post] = fetch.calls;
+    expect(get?.url).toBe(url);
+    expect(Object.fromEntries(get!.headers)).toEqual({ 'user-agent': USER_AGENT });
+    expect(Object.fromEntries(post!.headers)).toEqual({ 'user-agent': USER_AGENT, 'content-type': 'application/json' });
+    expect(post?.body).toBe(req.body);
   });
 
   it('keeps the headers and the first bytes of the answer only when asked', async () => {
