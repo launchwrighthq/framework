@@ -33,8 +33,8 @@ sources:
   - modules/dev/ts/src/services/envfiles.mts
   - modules/dev/ts/src/services/test-services.mts
 synced:
-  commit: 20d3cbd2c
-  hash: sha256:84fcea24cc02dcce418aa0d909abea86a8cd627c56ef822d057b4737c9c7b928
+  commit: da0b620ad
+  hash: sha256:6be02fb67bac5b5b52f7f94a360b2a4bbfc5fb6ca5472553b38c58ec331eb562
 ---
 
 # Dev Services
@@ -731,7 +731,8 @@ broker `gpu.broker` and the control loop `gpu.control`. The fleet mode decides w
 lw dev --rent speech=1
 ```
 
-`--rent` gives `rent` mode. `--fleet local` uses the GPU of this machine. In the config,
+`--rent` gives `rent` mode. `--fleet local` uses the GPU of this machine. In a plan with card types,
+that GPU is one more card, and each group whose smallest card needs no more VRAM can use it. In the config,
 `dev.fleet.mode` sets the mode of a run without `--fleet`, and `dev.fleet.rent` gives the pools of
 `rent` mode without `--rent`:
 
