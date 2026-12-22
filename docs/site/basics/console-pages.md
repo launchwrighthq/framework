@@ -918,18 +918,20 @@ console bundle with `x-lw-release` of each answer, so no config key or prop sets
 ```tsx
 // apps/console/src/main.tsx
 import '@launchwrighthq/theme-default/theme.css';
-import { CONSOLE_CSS, ConsoleApp, genericPages } from '@launchwrighthq/console/react';
+import { ConsoleApp, genericPages } from '@launchwrighthq/console/react';
 import { createRoot } from 'react-dom/client';
 import * as episodes from './pages/episodes.page.tsx';
 
-document.head.append(Object.assign(document.createElement('style'), { textContent: CONSOLE_CSS }));
 const root = document.getElementById('root');
 if (root === null) throw new Error('index.html has no #root element');
 const pages = [...(await genericPages()), { page: episodes }];
 createRoot(root).render(<ConsoleApp pages={pages} brand="Podcasts" />);
 ```
 
-Load the theme CSS first and `CONSOLE_CSS` second. The shell has a dark sidebar with the `brand`
+The console components bring their own CSS, so the entry loads the theme CSS alone. The rules sit in
+the cascade layer `components.lw-console`, and a rule of the project in no layer wins over them.
+
+The shell has a dark sidebar with the `brand`
 and the operator footer, and a header with the breadcrumb, the header items, the environment badge,
 a refresh button and a system, light or dark theme switch. Under 1024 pixels the sidebar is a
 drawer that the menu button opens.

@@ -16,18 +16,45 @@ sources:
   - modules/ui/ts/src/services/stale-reload.mts
   - modules/ui/ts/src/services/kit-rules.mts
   - modules/ui/ts/src/services/kit-css.mts
-  - modules/ui/ts/src/services/anchor.mts
+  - modules/ui/ts/src/services/placement.mts
   - modules/ui/ts/src/services/tab-scroll.mts
   - modules/ui/ts/src/solid/services/context.tsx
-  - modules/ui/ts/src/solid/services/controls.tsx
-  - modules/ui/ts/src/solid/services/inputs.tsx
-  - modules/ui/ts/src/solid/services/overlays.tsx
-  - modules/ui/ts/src/solid/services/dialogs.tsx
-  - modules/ui/ts/src/solid/services/content.tsx
-  - modules/ui/ts/src/solid/services/display.tsx
+  - modules/ui/ts/src/solid/services/button.tsx
+  - modules/ui/ts/src/solid/services/text-input.tsx
+  - modules/ui/ts/src/solid/services/select.tsx
+  - modules/ui/ts/src/solid/services/check-inputs.tsx
+  - modules/ui/ts/src/solid/services/field.tsx
+  - modules/ui/ts/src/solid/services/searchable-select.tsx
+  - modules/ui/ts/src/solid/services/multi-select.tsx
+  - modules/ui/ts/src/solid/services/toggle-group.tsx
+  - modules/ui/ts/src/solid/services/radio-group.tsx
+  - modules/ui/ts/src/solid/services/code-input.tsx
+  - modules/ui/ts/src/solid/services/copy-button.tsx
+  - modules/ui/ts/src/solid/services/dialog.tsx
+  - modules/ui/ts/src/solid/services/sheet.tsx
+  - modules/ui/ts/src/solid/services/popover.tsx
+  - modules/ui/ts/src/solid/services/tooltip.tsx
+  - modules/ui/ts/src/solid/services/toaster.tsx
+  - modules/ui/ts/src/solid/services/overlay-layer.tsx
+  - modules/ui/ts/src/solid/services/confirm.tsx
+  - modules/ui/ts/src/solid/services/reason.tsx
+  - modules/ui/ts/src/solid/services/page-header.tsx
+  - modules/ui/ts/src/solid/services/empty-state.tsx
+  - modules/ui/ts/src/solid/services/timeline.tsx
+  - modules/ui/ts/src/solid/services/stat-card.tsx
+  - modules/ui/ts/src/solid/services/status-badge.tsx
+  - modules/ui/ts/src/solid/services/alert.tsx
+  - modules/ui/ts/src/solid/services/relative-time.tsx
+  - modules/ui/ts/src/solid/services/code-panel.tsx
+  - modules/ui/ts/src/solid/services/spinner.tsx
+  - modules/ui/ts/src/solid/services/badge.tsx
+  - modules/ui/ts/src/solid/services/avatar.tsx
+  - modules/ui/ts/src/solid/services/card.tsx
+  - modules/ui/ts/src/solid/services/skeleton.tsx
   - modules/ui/ts/src/solid/services/section-head.tsx
   - modules/ui/ts/src/react/services/section-head.tsx
-  - modules/ui/ts/src/solid/services/navigation.tsx
+  - modules/ui/ts/src/solid/services/tabs.tsx
+  - modules/ui/ts/src/solid/services/menu.tsx
   - modules/ui/ts/src/solid/services/wayfinding.tsx
   - modules/ui/ts/src/solid/services/qr.tsx
   - modules/ui/ts/src/stories/index.mts
@@ -109,14 +136,23 @@ cache-busting reload after a deploy that the client and the console share.
 
 ### Loading the Styles {#loading-the-styles}
 
-The kit has no styles of its own. Import the theme CSS once in each app. It holds the `--lw-*`
-variables and the kit classes. With Tailwind 4, also import the map of colours:
+Each component imports its own rules, so the bundle of an app holds the CSS of the components that
+it uses. The rules read the `--lw-*` variables. Import the theme CSS, which holds the variables,
+once in each app. With Tailwind 4, also import the map of colours:
 
 ```tsx
 // apps/client/src/main.tsx
 import '@launchwrighthq/theme-default/theme.css';
 import '@launchwrighthq/theme-default/tailwind.css';
 ```
+
+The kit rules sit in the cascade layer `components.lw-kit`. A rule of the app that is in no layer
+wins over them, and so does a Tailwind utility class. The base styles of Tailwind stay under the
+kit. Each CSS file of the kit and of the theme states this order, so the import order does not
+matter. Put a reset such as `* { margin: 0 }` into `@layer base`, or it also resets the components.
+
+A page that uses the `lw-` classes with no component import, such as a server page or plain HTML,
+also loads `@launchwrighthq/theme-default/kit.css`. It holds every kit rule.
 
 ## Controls {#controls}
 
@@ -473,8 +509,8 @@ open menu, also when every item is disabled and no item takes the focus. `Breadc
 ## Styling the Components {#styling-the-components}
 
 Each component has class names from `kitClass`: `lw-<component>` for the root and
-`lw-<component>__<part>` for another part. `KIT_CSS` styles these classes, and the theme CSS
-includes it. A theme adds classes with a `components` map. The kit reads the map of the nearest
+`lw-<component>__<part>` for another part. Each component imports the rules of its classes.
+A theme adds classes with a `components` map. The kit reads the map of the nearest
 `KitProvider`:
 
 ::: code-group

@@ -1284,7 +1284,7 @@ const userTabs = [partnerUserTab];
 const widgets = [...PARTNERS_WIDGETS];
 ```
 
-Load `PARTNERS_CSS` of `@launchwrighthq/partners/partner/react` after `CONSOLE_CSS`, because the
+Load `PARTNERS_CSS` of `@launchwrighthq/partners/partner/react` in a `<style>` element, because the
 partner tabs draw the partner pages. Partners, Partner requests and Partner bots are tabs of the Growth
 entry of the sidebar. The Partners page opens with a stat strip of the last 30 days: new
 partners, claims, confirmed claims and earnings, each with its change against the 30 days before.
