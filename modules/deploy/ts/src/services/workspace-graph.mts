@@ -1,4 +1,4 @@
-// The workspace packages of a commit (pnpm and uv), and the packages that a folder depends on.
+// The workspace packages of a commit (pnpm, npm and uv), and the packages that a folder depends on.
 import { dirname, matchesGlob } from 'node:path';
 import { LaunchwrightError, messageOf } from '@launchwrighthq/kernel';
 import { parse as parseToml } from 'smol-toml';
@@ -53,14 +53,16 @@ function memberDirs(tree: CommitTree, manifest: string, include: readonly string
   return dirs.filter((d) => include.some((g) => matchesGlob(d, g)) && !exclude.some((g) => matchesGlob(d, g))).sort();
 }
 
-async function npmPackage(tree: CommitTree, dir: string): Promise<WorkspacePackage | null> {
-  const path = `${dir}/package.json`;
-  let json: Record<string, unknown>;
+async function jsonOf(tree: CommitTree, path: string): Promise<Record<string, unknown>> {
   try {
-    json = JSON.parse(await tree.read(path)) as Record<string, unknown>;
+    return JSON.parse(await tree.read(path)) as Record<string, unknown>;
   } catch (cause) {
     throw manifestError(path, cause);
   }
+}
+
+async function npmPackage(tree: CommitTree, dir: string): Promise<WorkspacePackage | null> {
+  const json = await jsonOf(tree, `${dir}/package.json`);
   if (typeof json.name !== 'string') return null;
   const deps = NPM_FIELDS.flatMap((f) => Object.keys((json[f] as Record<string, unknown> | undefined) ?? {}));
   return { key: `npm:${json.name}`, dir, deps: deps.map((d) => `npm:${d}`) };
@@ -96,15 +98,25 @@ async function pyPackage(tree: CommitTree, dir: string): Promise<WorkspacePackag
   return { key: `py:${normalizePy(project.name)}`, dir, deps: names.map((n) => `py:${n}`) };
 }
 
-/** Every package of the pnpm workspace and of the uv workspace of the commit. */
+/**
+ * The globs of `pnpm-workspace.yaml`, else the `workspaces` of the root `package.json`: a list, or an
+ * object with a `packages` list. A glob loses a leading `./` and a trailing `/`, which npm accepts.
+ */
+async function nodeGlobs(tree: CommitTree): Promise<string[]> {
+  if (tree.files.has('pnpm-workspace.yaml')) return pnpmGlobs(await tree.read('pnpm-workspace.yaml'));
+  if (!tree.files.has('package.json')) return [];
+  const { workspaces } = await jsonOf(tree, 'package.json');
+  const list = Array.isArray(workspaces) ? workspaces : (workspaces as { packages?: unknown } | undefined)?.packages;
+  return strings(list).map((g) => g.replace(/^(!?)\.\//, '$1').replace(/\/+$/, ''));
+}
+
+/** Every package of the pnpm or npm workspace and of the uv workspace of the commit. */
 export async function workspacePackages(tree: CommitTree): Promise<WorkspacePackage[]> {
   const out: Array<WorkspacePackage | null> = [];
-  if (tree.files.has('pnpm-workspace.yaml')) {
-    const globs = pnpmGlobs(await tree.read('pnpm-workspace.yaml'));
-    const include = globs.filter((g) => !g.startsWith('!'));
-    const exclude = globs.filter((g) => g.startsWith('!')).map((g) => g.slice(1));
-    for (const dir of memberDirs(tree, 'package.json', include, exclude)) out.push(await npmPackage(tree, dir));
-  }
+  const globs = await nodeGlobs(tree);
+  const include = globs.filter((g) => !g.startsWith('!'));
+  const exclude = globs.filter((g) => g.startsWith('!')).map((g) => g.slice(1));
+  for (const dir of memberDirs(tree, 'package.json', include, exclude)) out.push(await npmPackage(tree, dir));
   if (tree.files.has('pyproject.toml')) {
     const ws = ((((await tomlOf(tree, 'pyproject.toml')).tool as Toml | undefined)?.uv as Toml | undefined)?.workspace as Toml | undefined) ?? {};
     for (const dir of memberDirs(tree, 'pyproject.toml', strings(ws.members), strings(ws.exclude))) out.push(await pyPackage(tree, dir));

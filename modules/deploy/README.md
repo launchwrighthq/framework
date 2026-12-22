@@ -291,8 +291,8 @@ The `images` step tags each app image by a hash of its build inputs at the deplo
 | Input | Source |
 |---|---|
 | The app folder and its `Dockerfile` | The app path of `contracts/apps.json` at the commit. An app folder with no `Dockerfile` fails with `deploy.images.dockerfile`. |
-| Root manifests and lockfiles | `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `pyproject.toml`, `uv.lock`, `.dockerignore` |
-| Workspace packages | The packages of the pnpm workspace and the uv workspace that the app depends on, transitively |
+| Root manifests and lockfiles | `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `package-lock.json`, `pyproject.toml`, `uv.lock`, `.dockerignore` |
+| Workspace packages | The packages of the pnpm workspace (or of the npm `workspaces`) and the uv workspace that the app depends on, transitively. A dependency on a workspace package counts with any range. |
 | Vendored packages | `vendor/` |
 | Project additions | The globs of `inputs.<app>` |
 | Served web apps | The folder of each web app that the node app renders on the server, and of the client-rendered web app whose build it serves |
