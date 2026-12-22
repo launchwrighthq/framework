@@ -24,41 +24,18 @@ const day = (at: string | number): string => campaignDay(String(at));
 
 /** Spend and earned to date per day, and a dashed rule on the day that earned passes spend. */
 export function SpendEarnedChart({ days, paybackDay, height = 220 }: SpendEarnedProps): ReactNode {
-<<<<<<< HEAD
   const earns = shows(days, 'earnedMinor');
   const rows: ChartRow[] = days.map((d) => ({ at: d.day, spend: d.spendMinor, earned: d.earnedMinor ?? null }));
-  const domain = domainOf(rows, earns ? ['spend', 'earned'] : ['spend']);
-  const at = paybackDay === null ? -1 : days.findIndex((d) => d.day === paybackDay);
-  return (
-    <ChartFrame
-      label={earns ? 'Spend and earned' : 'Spend'}
-      height={height}
-      empty={rows.length === 0}
-      axis={{ top: usd(domain.max), bottom: usd(domain.min), first: campaignDay(days[0]?.day ?? ''), last: campaignDay(days.at(-1)?.day ?? '') }}
-      legend={<Legend items={[{ label: 'Spend', color: 1 }, ...(earns ? [{ label: 'Return', color: 2 }] : [])]} />}
-    >
-      <svg viewBox={`0 0 ${W} ${height}`} preserveAspectRatio="none" aria-hidden="true">
-        <path d={linePath(rows, 'spend', domain, W, height)} stroke={color(1)} strokeWidth={2} fill="none" vectorEffect="non-scaling-stroke" data-series="spend" />
-        {earns ? <path d={linePath(rows, 'earned', domain, W, height)} stroke={color(2)} strokeWidth={2} fill="none" vectorEffect="non-scaling-stroke" data-series="earned" /> : null}
-        {at >= 0 ? <line data-payback={paybackDay ?? ''} x1={xOf(at, rows.length)} x2={xOf(at, rows.length)} y1={0} y2={height} stroke="currentColor" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" /> : null}
-      </svg>
-    </ChartFrame>
-=======
-  const rows: ChartRow[] = days.map((d) => ({ at: d.day, spend: d.spendMinor, earned: d.earnedMinor }));
   return (
     <TimeSeries
-      label="Spend and earned"
+      label={earns ? 'Spend and earned' : 'Spend'}
       rows={rows}
-      series={[
-        { key: 'spend', label: 'Spend' },
-        { key: 'earned', label: 'Return' },
-      ]}
+      series={[{ key: 'spend', label: 'Spend' }, ...(earns ? [{ key: 'earned', label: 'Return' }] : [])]}
       formatValue={usd}
       formatTime={day}
       height={height}
-      {...(paybackDay === null ? {} : { mark: { at: paybackDay, label: 'Payback' } })}
+      {...(!earns || paybackDay === null ? {} : { mark: { at: paybackDay, label: 'Payback' } })}
     />
->>>>>>> main
   );
 }
 
