@@ -17,6 +17,13 @@ export function makeState(over: Partial<FleetState> = {}): FleetState {
   return { ...fleetStateSchema.parse(stateJson()), ...over };
 }
 
+/** The state as if its last pass was at `at`. Every other time moves with it, so a machine stays idle for as long as in the fixture. */
+export function makeStateAt(at: Date): FleetState {
+  const shift = at.getTime() - Date.parse(makeState().at);
+  const moved = JSON.stringify(stateJson()).replace(/"\d{4}-\d\d-\d\dT[\d:.]+Z"/g, (time) => JSON.stringify(new Date(Date.parse(JSON.parse(time) as string) + shift)));
+  return fleetStateSchema.parse(JSON.parse(moved));
+}
+
 /** The state with some fields of one limit row changed. */
 export function withLimit(state: FleetState, name: string, over: Partial<FleetState['limits'][number]>): FleetState {
   return { ...state, limits: state.limits.map((limit) => (limit.name === name ? { ...limit, ...over } : limit)) };
