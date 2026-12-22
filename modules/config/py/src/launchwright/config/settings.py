@@ -9,8 +9,8 @@ class ConfigSettings(SectionModel):
     """Where the reader finds the registry and the rows.
 
     The keys are the ones of the TS section, in camel case, and the snake case names work too.
-    ``document`` is the file that ``lw config export`` writes (default name
-    ``contracts/config.json``). ``machine_id`` defaults to the host name. ``environment`` is
+    ``document`` is the file that ``lw config export`` writes, with the default of the TS section.
+    ``machine_id`` defaults to the host name. ``environment`` is
     the id of the ``environment`` rows and defaults to the environment of the env file, for example
     ``production`` for ``.env.production``. ``table`` is the
     physical name of the override table. ``refresh_ms`` is the interval refresh, as in TS; 0
@@ -25,7 +25,7 @@ class ConfigSettings(SectionModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
     ts_keys = frozenset({"pythonKeys", "pythonPath"})
 
-    document: str
+    document: str = "contracts/config.json"
     machine_id: str | None = None
     environment: str | None = Field(default=None, min_length=1)
     table: str = "config_overrides"

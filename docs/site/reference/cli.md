@@ -219,7 +219,7 @@ The commands of the `lw` CLI, grouped by module.
 
 | Command | Summary |
 |---|---|
-| `lw fleet` | the GPU fleet (up, rent, release, down, status, shapes, quarantine, control) through uv run (lw-fleet) |
+| `lw fleet` | the GPU fleet (up, rent, release, down, status, config, groups, hold, stop, resume, shapes, quarantine, control) through uv run (lw-fleet) |
 | `lw-fleet config` | Python command of launchwright-gpu |
 | `lw-fleet control` | Python command of launchwright-gpu |
 | `lw-fleet down` | Python command of launchwright-gpu |

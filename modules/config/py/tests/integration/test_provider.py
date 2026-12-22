@@ -19,11 +19,11 @@ from sqlalchemy.pool import NullPool
 DOCUMENT = Path(__file__).parents[3] / "fixtures" / "registry" / "document.json"
 
 
-def test_missing_document_fails_boot_and_names_the_key() -> None:
+def test_bad_section_fails_boot_and_names_the_key_and_the_env_file() -> None:
     with pytest.raises(BootError) as caught:
         make_container(
             [DbProvider(), ConfigProvider()],
-            {"db": {"url": "postgresql://u:p@127.0.0.1:1/x"}, "config": {}},
+            {"db": {"url": "postgresql://u:p@127.0.0.1:1/x"}, "config": {"document": 3}},
             env_file=".env.production",
         )
     assert caught.value.key == "config.document"

@@ -438,20 +438,18 @@ holds:
 
 With the `config` module, an operator changes the fleet without a deploy. The control process reads
 the values at the start of each pass. Install the Python extra `launchwright-gpu[config]`, and set
-both keys of the `config` section:
+`pythonKeys` in the `config` section:
 
 ```ts
 modules: {
   // ...
   config: {
-    document: 'contracts/config.json',
     pythonKeys: ['launchwright.gpu.services.keys'],
   },
 },
 ```
 
-Then run `lw contract`. `pythonKeys` gives the TypeScript side the `gpu` keys, and the Python side
-needs `document`.
+Then run `lw contract`. `pythonKeys` gives the TypeScript side the `gpu` keys.
 
 | Key | Fields |
 |---|---|
@@ -670,7 +668,7 @@ paths = ["/usr/local/bin/tailscale", "/usr/local/bin/tailscaled"]
 ## Renting and Releasing {#renting-and-releasing}
 
 `lw fleet` runs the Python script `lw-fleet` through `uv run`. It writes the `gpu`, `queue`,
-`storage`, `db` and `stamp` sections of `launchwright.config.ts` to a private temp file and passes it
+`storage`, `db`, `config` and `stamp` sections of `launchwright.config.ts` to a private temp file and passes it
 as `--config`. An explicit `--config` wins. The subcommands are `up`, `rent`, `release`, `down`,
 `status`, `config`, `groups`, `hold`, `stop`, `resume`, `shapes`, `control` and `quarantine`.
 
@@ -715,10 +713,10 @@ time or `max`. The limits count it and stop it.
 `mode` of the whole environment, or of one `--group`, `--card` or `--supplier`:
 
 ```bash
-lw-fleet --config fleet.toml hold --group video --reason "supplier prices doubled"
-lw-fleet --config fleet.toml resume --group video --reason "prices are back"
-lw-fleet --config fleet.toml groups
-lw-fleet --config fleet.toml config --group video
+lw fleet hold --group video --reason "supplier prices doubled"
+lw fleet resume --group video --reason "prices are back"
+lw fleet groups
+lw fleet config --group video
 ```
 
 `--reason` is required, and `--actor` is `cli:<os user>` by default. The next pass uses the mode.
@@ -726,9 +724,8 @@ lw-fleet --config fleet.toml config --group video
 each value in force with its origin.
 
 > [!NOTE]
-> These commands need the [live settings](#live-settings), so the `--config` file must have a `config`
-> section. `lw fleet` writes no `config` section. `lw fleet hold`, `stop` and `resume` therefore fail
-> with `gpu.live.off`.
+> `hold`, `stop` and `resume` need the [live settings](#live-settings). Without a `config` section or the
+> Python extra, they fail with `gpu.live.off`.
 
 ### Host Events {#host-events}
 

@@ -727,7 +727,7 @@ The fleet state names one reason per pool, with a text and the time since which 
 ## Live settings
 
 With module `config`, an operator changes the fleet without a deploy. Install the Python extra
-`launchwright-gpu[config]` and give the container a `config` section with `document`. The control
+`launchwright-gpu[config]` and give the container a `config` section that is not empty. The control
 process reads the values at the start of each pass.
 
 | Key | Fields |
@@ -1162,10 +1162,9 @@ lw-fleet --config lw.toml down
 ```
 
 In a project, `lw fleet <subcommand>` runs `uv run lw-fleet`. It writes the `gpu`, `queue`,
-`storage`, `db` and `stamp` sections of `launchwright.config.ts` to a private temp file and passes it
-as `--config`. An explicit `--config` wins. The file has no `config` section, so `lw fleet` reads no
-live settings. Run `hold`, `stop`, `resume` and `config` with `lw-fleet --config FILE` and a file that
-has a `config` section.
+`storage`, `db`, `config` and `stamp` sections of `launchwright.config.ts` to a private temp file and passes it
+as `--config`. An explicit `--config` wins. With a `config` section in the project,
+`lw fleet` reads the live settings.
 
 ```bash
 lw fleet status
