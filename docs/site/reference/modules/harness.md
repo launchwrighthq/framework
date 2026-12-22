@@ -56,7 +56,7 @@ Agent harness consumer: writes .agents/harness.toml from the Launchwright config
 | `lint.commentExclude` | `array` | optional | The spec references that `ah lint --changed` finds in code comments and Python docstrings: row and decision IDs, spec sections, dates and "ported from". One regex per name, `""` turns one off. Needs agent-harness 0.4.0 or newer. |
 | `lint.commentPatterns.<name>` | `string` | optional | The spec references that `ah lint --changed` finds in code comments and Python docstrings: row and decision IDs, spec sections, dates and "ported from". One regex per name, `""` turns one off. Needs agent-harness 0.4.0 or newer. |
 | `lint.words` | `array` | `[]` | More banned words, and words this project allows. An allowed word is also never a spec reference, such as `R2`. |
-| `localRuns.dispatch` | `array` | `["lw test","lw verify"]` | The commands that `local-run-guard` lets pass, unless they carry `--target local`. |
+| `localRuns.dispatch` | `array` | `["lw test","lw verify"]` | The commands that `local-run-guard` lets pass, unless they carry `--local`, `--direct` or `--target local`. |
 | `localRuns.hint` | `string` | `"`lw verify` for the gate"` | Values of the resource guards. |
 | `memoryIndex` | `string` | `".claude/memory/memory.md"` | The index that `load-memory` injects. |
 | `plainEnvFiles` | `array` | `[]` | Exact env file names that an agent may read, because the project says that they hold no secret. An entry with `*` or `?` fails the config. A name that `guardedFiles` or `secretFiles` also matches stays refused. |
