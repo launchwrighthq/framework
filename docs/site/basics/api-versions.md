@@ -15,8 +15,8 @@ sources:
   - playground/apps/api/src/http/notes.mts
   - playground/launchwright.config.ts
 synced:
-  commit: 989a78477
-  hash: sha256:479d10af98f0ae4321175c114bf57d185b8a69bdd9032b7290bbe9ee69b43f95
+  commit: 45cf97413
+  hash: sha256:793f596d9d03070018469661e7e863394e4ecfffb9bd86a851f90906cd294fa9
 ---
 
 # API Versions
@@ -247,6 +247,14 @@ replaces `MCP_RESOURCES`, and `opts.prompts` adds `prompts/list` and `prompts/ge
 `OAuthService` gets its register and token routes from `registerHandlerOf(issuer)` and
 `tokenHandlerOf(issuer)`. The partner API of [Partners](../payments-growth/partners.md#partner-api)
 works this way.
+
+The second use of an authorization code ends the grant of the first use with every token of it.
+`OAuthService.revokeToken({ token, client_id })` lets a client end its own grant (RFC 7009). An
+unknown token counts as a success, and a token of another client gives `invalid_client`. The option
+`keeps(tenantId, userId)` ends the grant of a person who lost access.
+
+`KeyService` holds the key rules for the table of another module: `mint`, `verify`, `rotate` and
+`revoke`. `ApiKeyService` uses it for `api_keys`, and `partners` for the partner keys.
 
 ## Typed Clients {#typed-clients}
 

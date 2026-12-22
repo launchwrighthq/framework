@@ -117,8 +117,8 @@ export async function seedPartnerProgram(app: App, opts: ProgramOptions = {}): P
   await app.get(DB).update(partners).set({ paymentsVisible: true }).where(eq(partners.id, made.id));
   const partner = { ...made, paymentsVisible: true };
   const owner: Actor = { userId: ownerId, tenantId: TENANT, via: 'session' };
-  await seedTerms(app, partner);
   await app.get(PARTNER_GOALS).create(partner, { name: 'First payment', condition: { kind: 'paid' } }, owner);
+  await seedTerms(app, partner);
   const out: SeededPartner = { partner, ownerId, links: [], users: [], payers: [], payout: null, integrations: null };
   if (opts.sink !== undefined) out.integrations = await seedIntegrations(app, partner, owner);
   let n = 0;

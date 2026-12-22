@@ -18,6 +18,7 @@ sources:
   - modules/referrals/ts/src/services/qualifiers.mts
   - modules/referrals/ts/src/services/network.mts
   - modules/referrals/ts/src/services/reward-kinds.mts
+  - modules/referrals/ts/src/services/payment-recovery.mts
   - modules/referrals/ts/src/services/share-sources.mts
   - modules/referrals/ts/src/services/rewards.mts
   - modules/referrals/ts/src/services/rewards-fold.mts
@@ -36,8 +37,8 @@ sources:
   - modules/referrals/ts/src/console/services/pages.mts
   - modules/referrals/ts/src/testing/index.mts
 synced:
-  commit: e734cad3e
-  hash: sha256:de3344c217fb62de153cd17af4ca956c786d94af36c7d1a12676a0cea35ee838
+  commit: 45cf97413
+  hash: sha256:15da5087cf1447e6359ec6c197f7f0395d9cd4e38ead8f234bcf191951bf464d
 ---
 
 # Referrals
@@ -50,6 +51,7 @@ synced:
   - [Qualifiers and the Sweep](#qualifiers-and-the-sweep)
 - [The Network and Its Rates](#the-network-and-its-rates)
 - [Reward Kinds and Share Sources](#reward-kinds-and-share-sources)
+  - [Money That Goes Back](#money-that-goes-back)
   - [Registering a Reward Kind](#registering-a-reward-kind)
   - [Registering a Share Source](#registering-a-share-source)
   - [Folding and Claiming](#folding-and-claiming)
@@ -165,7 +167,7 @@ A claim moves only along these steps. Any other move answers 409 `referrals.clai
 | `pending` | A claim with no fired signal, or a release of a held claim. | `confirmed`, or `rejected` by an operator |
 | `confirmed` | The qualifier of a user link, or `ClaimService.confirm` for a partner link. | `rejected` by an operator |
 | `held` | A fired fraud signal. | `pending` or `rejected` by an operator |
-| `rejected` | An operator, with a reason. | none |
+| `rejected` | An operator, with a reason, or an account merge (`merged`). A rejection cancels each unclaimed reward that came through the claim. | none |
 
 Each change emits `referrals.claimed`, `referrals.confirmed` or `referrals.rejected` in the
 transaction of the change.
@@ -208,7 +210,26 @@ payment. For each earner, a base gives `floor(base × rate(level) / 10000)` of t
 The framework ships the kind `money`, in minor units of `referrals.rewards.currency` (USD). It has
 no payout writer, so nobody can claim it until a product registers a kind that pays. The framework
 source `payment` reads `payments.settled`. A payment of a user in that currency gives its amount
-as the base of `money`. A refund cancels the unclaimed rewards of that payment.
+as the base of `money`.
+
+### Money That Goes Back {#money-that-goes-back}
+
+A change of a payment changes the rewards that came from it:
+
+| Event | Rewards of the payment |
+|---|---|
+| Full refund, or a lost dispute | Cancelled. |
+| Partial refund | Each reward loses the same part. |
+| Dispute opened | They count as held, and nobody can claim them. |
+| Dispute won | Free again. |
+
+The result is the same in every order of the events. A claimed amount stays paid. The totals do not
+link a claim to a reward, so a refund of a claimed reward can lower a newer unclaimed one of the
+same kind.
+
+Boot adds the interval task `referrals.recover` when the app runs `payments`. Every minute it
+replays the payments of the last 2 days that miss a reward, a refund or a dispute. The keys
+`rewards.recoverEveryMs` (`null` runs none) and `rewards.recoverLookbackMs` set both times.
 
 ### Registering a Reward Kind {#registering-a-reward-kind}
 
@@ -259,12 +280,16 @@ await app.get(REFERRAL_REWARDS).accrue(
 ```
 
 Boot refuses a source that names a kind that `REWARD_KINDS` does not hold. A second accrue of one
-source writes nothing. A merge of two accounts cancels the unclaimed rewards of the merged account.
+source writes nothing.
+
+A merge of two accounts keeps the network. The claim that brought the closed account and the claims
+of its friends move to the kept account, and its invite link still resolves. Its unclaimed rewards
+are cancelled. A claim between the two accounts becomes `rejected` with the reason `merged`.
 
 ### Folding and Claiming {#folding-and-claiming}
 
 The fold task `referrals.fold` adds new rewards to the totals every `referrals.rewards.foldEveryMs`
-(2000 ms), under a leader lock. It is the only writer of `earned` and `cancelled`.
+(2000 ms), under a leader lock. It is the only writer of `earned`, `cancelled` and `held`.
 `RewardClaimService.claim(tenantId, userId, key)` pays each kind with a payout writer in one
 transaction. A retry with the same key gives the first claim back and pays nothing.
 

@@ -124,8 +124,8 @@ sources:
   - modules/partners/ts/src/services/builder-runs.mts
   - modules/partners/ts/src/http/builder.mts
 synced:
-  commit: 61131f160
-  hash: sha256:e8a59506614c6bca8b97437111e8cef02646c29a2b9b0e7bb49307438ccbb7c8
+  commit: 45cf97413
+  hash: sha256:7727f90e0548791d336f6c5da0e85fe324cc4bfe2d44530672c4c2f3d448b000
 ---
 
 # Partners
@@ -149,6 +149,10 @@ synced:
   - [Goals](#goals)
 - [Product Registries](#product-registries)
 - [Terms and the Ledger](#terms-and-ledger)
+  - [What a Share Counts From](#share-base)
+  - [Disputes](#ledger-disputes)
+  - [Recovery](#ledger-recovery)
+  - [Merges and Erasure](#merges-and-erasure)
 - [Payouts and the Request Queue](#payouts)
 - [The Overview Dashboard](#dashboard)
   - [Realtime](#realtime)
@@ -474,8 +478,14 @@ writes the CPA line of a goal fact.
 A partner has up to 20 goals. Each goal holds one condition of `GOAL_CONDITIONS`: `paid`,
 `paid_amount`, `content_consumed`, `content_completed`, `pwa_installed`, `email_added` or
 `telegram_linked`. When the condition holds for a user, the evaluator writes `goal.<number>` and
-locks the goal. After the first fact, only the name changes, else 409 `partners.goal.locked`. The
-first goal that a user meets confirms the pending claim of the user.
+locks the goal. After the first fact, only the name changes, else 409 `partners.goal.locked`. A
+goal with a price in the terms gives 409 `partners.goal.priced` for a new condition and for a
+removal by the partner. The first goal that a user meets confirms the pending claim of the user.
+
+The conditions `paid` and `paid_amount` read payments, so such a goal says who paid. A member needs
+`payments.read`, and the partner needs the switch `paymentsVisible`, to make one (403
+`partners.goal.payments`) and to see its events. A member with `settlements.read` also sees a goal
+with a price.
 
 A removal runs each guard of `GOAL_GUARDS`. A guard that answers no gives 409
 `partners.goal.needed`. The interval task `partners.goals` checks the users with a fact of the last
@@ -553,14 +563,65 @@ change of terms never moves a past line:
 | Line | Written by | Available |
 |---|---|---|
 | `share` | `payments.settled` of a user of the partner | after `payoutDays` (7 or more) |
-| `refund` | `payments.refunded` in full, or `payments.disputed` lost | at once |
+| `refund` | `payments.refunded`, for the refunded part of the share, or `payments.disputed` lost, for the rest | at once |
 | `cpa` | a goal fact, under `cpaRule` (`each`, `first` or `highest`) | after `cpaHoldDays` |
+| `cpa_reversal` | an account merge, for a goal that two accounts of one person met | with its `cpa` line |
 | `settlement`, `settlement_return` | a payout request, and its rejection | at once |
 
-The balance is the sum of the lines. A line before its date counts as pending. A unique key stops
-a second line of one payment or goal. The interval task `partners.ledger` runs every minute under
-its leader lock and writes the lines that a lost event missed. It reads `PARTNER_PAYMENT_FEED`,
-which your app binds from the tables of `payments`. Without the binding, the task does nothing.
+The balance is the sum of the lines. A line before its date counts as pending. A refund line counts
+at once, so the available balance can be below zero until its share is available. The refund lines
+of a payment never pass its share.
+
+### What a Share Counts From {#share-base}
+
+A share counts from the price less the fee of the provider. `payments` gives the fee when the
+driver names one or when the project binds `PAYMENT_FEE`. See [Payments](payments.md#payment-fees).
+Without a fee, the share counts from the price.
+
+A payment in another currency converts at the rate of the day that it settled, which the module
+`payments` reads. The line keeps `base_minor`, `base_currency`, `base_kind` (`net` or `price`),
+`rate` and `rate_day`. A payment without a rate waits in `partners_unearned`, and the Settlements
+page shows the count. The ledger job writes its share when the rate exists. Telegram Stars have no
+market rate, so config `payments.fx.fixed` names one.
+
+A payment earns only when the user had the claim of the partner at the time of the payment.
+
+### Disputes {#ledger-disputes}
+
+An open dispute holds every line of its payment out of the available balance. A won dispute ends
+the hold. A lost dispute takes back the rest of the share. A decided dispute never opens again.
+
+### Recovery {#ledger-recovery}
+
+A unique key stops a second line of one payment or goal. The interval task `partners.ledger` runs
+every minute under its leader lock. It pays the payments that got a rate, then writes the lines,
+the refunds and the disputes that a lost event missed in the last 2 days. It reads
+`PARTNER_PAYMENT_FEED`, which boot binds when the app runs `payments`. Without a feed, boot logs
+`partners.payments.no_feed`. One payment that fails does not stop the others.
+
+`lw partners repair` lists the rows that a merge or an owner change left on a closed account, and
+the past payments that earned nothing. It changes nothing without a switch:
+
+```bash
+lw partners repair
+lw partners repair --move
+lw partners repair --pay --confirm
+lw partners repair --pay --confirm --payment <id>
+```
+
+`--move` moves the rows to the kept accounts. `--pay` adds the missing lines of past payments. A
+payment that is older than a merge of its user needs a check first, so only `--payment` pays it.
+
+### Merges and Erasure {#merges-and-erasure}
+
+A merge of two accounts moves the claim, the facts, the goals and the memberships of the closed
+account to the kept one, in the transaction of the merge. The past lines stay with their partner.
+Two accounts that met one goal pay one price: the ledger writes a `cpa_reversal` line. When the
+closed account owns a partner, the kept account becomes its owner.
+
+An account that owns a partner is erased only when no money waits. Else the erasure gives 409
+`partners.erase.balance`, `partners.erase.payout` or `partners.erase.waiting`. An erasure pauses the
+partner and clears its wallet addresses.
 
 ## Payouts and the Request Queue {#payouts}
 
@@ -1235,6 +1296,9 @@ A person who opens `/oauth/authorize` signed out sees the signed-out screen. Aft
 link, for example from `/partner_login`, the partner console opens the consent screen again with
 the same request. The console keeps the page for 15 minutes and accepts only a path of the
 partner console.
+
+A connected app ends its own grant with `POST /v1/partner-console/oauth/revoke`. An operator in Log in
+as cannot allow an app (403 `partners.twin.read_only`).
 
 A member removal or a new owner revokes the keys and the apps of that person. A partner removal
 revokes every key. Switching a partner off keeps its keys and ends its apps.

@@ -49,3 +49,4 @@ Write and commit the page before you run the release.
 | 0.35.0 | [0.35.0.md](0.35.0.md) |
 | 0.37.0 | [0.37.0.md](0.37.0.md) |
 | 0.38.0 | [0.38.0.md](0.38.0.md) |
+| 0.40.0 | [0.40.0.md](0.40.0.md) |
