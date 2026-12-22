@@ -80,7 +80,7 @@ async function capture(response: SeenResponse, api: RegExp, route: string, recor
   const json = /\bjson\b/i.test(response.contentType) && (response.status < 300 || response.status >= 400);
   if (!json) return { ...base, body: undefined };
   const text = await response.text().catch((cause: unknown) => {
-    throw new LaunchwrightError('build.example.lost', `The page went on before the body of ${callName(base)} arrived on route ${route}.`, { cause, context: { call: callName(base), route } });
+    throw new LaunchwrightError('build.example.lost', `The page went on before the body of ${callName(base)} arrived on route ${route}.`, { cause, context: { call: callName(base), method: base.method, url: response.url, route } });
   });
   try {
     return { ...base, body: JSON.parse(text) as unknown };
@@ -95,16 +95,22 @@ export function failedCalls(captures: readonly ApiCapture[]): string[] {
 }
 
 /**
- * The captures of `settled`. Throws its first failure, except the lost body of a call that another
- * answer holds: a poll can answer while the recorder opens the next route.
+ * The captures of `settled`. A page can answer while the recorder opens the next route, and the
+ * browser then drops the body. A call that another answer holds needs no more, and a read is sent
+ * once more from the page. Throws each other failure, and a write that lost its body.
  */
-function capturesOf(settled: readonly Settled[]): ApiCapture[] {
+async function capturesOf(settled: readonly Settled[], page: RecorderPage, api: RegExp): Promise<ApiCapture[]> {
   const captures = settled.flatMap((s) => (s.ok && s.capture !== null ? [s.capture] : []));
   const held = new Set(captures.map(callName));
   for (const s of settled) {
     if (s.ok) continue;
-    const repeated = s.error instanceof LaunchwrightError && s.error.code === 'build.example.lost' && held.has(String(s.error.context['call']));
-    if (!repeated) throw s.error;
+    if (!(s.error instanceof LaunchwrightError) || s.error.code !== 'build.example.lost') throw s.error;
+    const { call, method, url, route } = s.error.context as { call: string; method: string; url: string; route: string };
+    if (held.has(call)) continue;
+    if (method !== 'GET') throw s.error;
+    held.add(call);
+    const again = await capture(await page.send({ method, url }), api, route);
+    if (again !== null) captures.push(again);
   }
   return captures;
 }
@@ -153,7 +159,7 @@ async function visitRoutes(page: RecorderPage, origin: string, opts: RecordOptio
     await page.nextPage();
   }
   visiting = false;
-  const visits = capturesOf(await Promise.all(pending));
+  const visits = await capturesOf(await Promise.all(pending), page, api);
   const sent = await sendCalls(page, origin, api, visits, opts);
   return { captures: [...visits, ...sent], screenshot: screenshot ?? new Uint8Array() };
 }
