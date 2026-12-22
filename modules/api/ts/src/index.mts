@@ -37,7 +37,7 @@ export {
 } from './services/endpoint.mts';
 export { type IdempotencyBegin, type IdempotencyStart, IdempotencyStore, type IdempotentResult, withIdempotency } from './services/idempotency.mts';
 export { keyEndpoints, type KeyEndpointOptions } from './services/key-endpoints.mts';
-export { API_KEY, type ApiKeyOptions, type ApiKeyRecord, ApiKeyService, apiKeyGuard, bearerOf, keyActor, KeyFormat, type KeyFormatConfig, type NewApiKey, suspended } from './services/keys.mts';
+export { API_KEY, type ApiKeyOptions, type ApiKeyRecord, ApiKeyService, apiKeyGuard, bearerOf, keyActor, KeyFormat, type KeyFormatConfig, type NewApiKey, suspended, wrongTenant } from './services/keys.mts';
 export {
   MCP_PROTOCOL_VERSIONS,
   type McpHost,

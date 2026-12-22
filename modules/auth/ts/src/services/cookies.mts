@@ -41,7 +41,7 @@ export function clearCookie(name: string): string {
 export function withCookies(res: Response, cookies: ReadonlyArray<string | undefined>): Response {
   const set = cookies.filter((c): c is string => c !== undefined);
   if (set.length === 0) return res;
-  const copy = new Response(res.body, res);
+  const copy = new Response(res.body, { status: res.status, statusText: res.statusText, headers: res.headers });
   for (const c of set) copy.headers.append('set-cookie', c);
   return copy;
 }

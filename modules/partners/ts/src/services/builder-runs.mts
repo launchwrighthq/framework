@@ -3,7 +3,7 @@
 // and ends it once: only the claim that wrote `started_at` may end it, and only that end writes the
 // tokens, the cost and the result.
 import type { AuditLog } from '@launchwrighthq/audit';
-import type { Db } from '@launchwrighthq/db';
+import { asTenant, type Db } from '@launchwrighthq/db';
 import { type Actor, type Clock, LaunchwrightError, messageOf, token } from '@launchwrighthq/kernel';
 import { and, count, eq, gte, inArray, lt, or } from 'drizzle-orm';
 import { type BuilderRunError, type BuilderStep, type LandingBuildRow, type LandingBuildRunRow, landingBuildRuns, landingBuilds, type PartnerRow } from '../schema.mts';
@@ -226,7 +226,7 @@ export class BuilderRunService {
       price: this.deps.price(),
       jobId,
       assets: async () => {
-        const found = assets === undefined ? null : await assets({ db: this.db, tenantId: build.tenantId }, build.subject);
+        const found = assets === undefined ? null : await asTenant(build.tenantId, () => assets({ db: this.db, tenantId: build.tenantId }, build.subject));
         if (found === null) throw new LaunchwrightError('partners.builder.assets', `The item ${build.subject.kind}:${build.subject.key} has no asset source for the builder.`, { context: { ...build.subject } });
         return found;
       },

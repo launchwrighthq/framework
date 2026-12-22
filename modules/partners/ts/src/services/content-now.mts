@@ -1,7 +1,7 @@
 // The Content now providers of the product: what the online users of a partner are on, such as the
 // item each one plays. A product registers one provider per content kind in `CONTENT_NOW` after
 // `partnersProvider`, so no module holds a product word. The Realtime page shows the rows.
-import type { Db } from '@launchwrighthq/db';
+import { asTenant, type Db } from '@launchwrighthq/db';
 import { LaunchwrightError, token } from '@launchwrighthq/kernel';
 import type { NamedRegistry } from '@launchwrighthq/referrals';
 
@@ -44,7 +44,7 @@ export async function contentNowOf(registry: NamedRegistry<ContentNowProvider>, 
   const lists = await Promise.all(
     registry.list().map(async (provider) => {
       try {
-        const items = await provider.now(ctx);
+        const items = await asTenant(ctx.tenantId, () => provider.now(ctx));
         return items.filter((i) => Number.isInteger(i.count) && i.count > 0).map((i) => ({ ...i, kind: provider.name, kindLabel: provider.label }));
       } catch (err) {
         throw new LaunchwrightError('partners.content_now.failed', `The Content now provider "${provider.name}" failed.`, { context: { provider: provider.name }, cause: err });

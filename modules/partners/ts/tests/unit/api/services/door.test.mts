@@ -1,9 +1,11 @@
 // The door of the partner API on HTTP: the status of each refusal, the hourly limits per cost
 // class, and the leaves that a key acts with.
+import { currentTenant, TENANT_SCOPE } from '@launchwrighthq/db';
+import { buildHonoApp, routes } from '@launchwrighthq/http';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { PARTNER_API_ACCESS } from '../../../../src/api/index.mts';
+import { PARTNER_API_ACCESS, PARTNER_API_AUTH, partnerApiKeys } from '../../../../src/api/index.mts';
 import { PARTNERS, type PartnerRow } from '../../../../src/index.mts';
-import { type ApiApp, apiApp, SYSTEM, TENANT } from '../../../support/partner-api.mts';
+import { type ApiApp, apiApp, OTHER_TENANT, SYSTEM, TENANT } from '../../../support/partner-api.mts';
 
 let t: ApiApp;
 let owner: string;
@@ -36,6 +38,27 @@ describe('partnerApiGuard', () => {
     const key = await t.key(partner, owner);
     await t.app.get(PARTNERS).setActive(TENANT, partner.id, { active: false }, SYSTEM);
     expect(await codeOf(await t.call('/v1/partner/links', { bearer: key }))).toEqual([403, 'partners.api.inactive']);
+  });
+});
+
+describe('partnerApiGuard on the host of a tenant', () => {
+  it('refuses a key of another tenant with 403 and leaves its last use alone', async () => {
+    const key = await t.key(partner, owner);
+    t.onHostOf(OTHER_TENANT);
+    expect(await codeOf(await t.call('/v1/partner/links', { bearer: key }))).toEqual([403, 'api.key.tenant']);
+    expect((await t.db.select({ at: partnerApiKeys.lastUsedAt }).from(partnerApiKeys)).map((r) => r.at)).toEqual([null]);
+  });
+
+  it('takes a key on the host of its own tenant', async () => {
+    const key = await t.key(partner, owner);
+    t.onHostOf(TENANT);
+    expect((await t.call('/v1/partner/links', { bearer: key })).status).toBe(200);
+  });
+
+  it('runs the handler as the tenant of the key, for the queries and for the scope', async () => {
+    const table = routes((r) => r.api({ version: 'v9', auth: PARTNER_API_AUTH }, (a) => a.get('/tenants', ({ ctx }) => ({ ambient: currentTenant(), scope: ctx.get(TENANT_SCOPE).tenantId }))));
+    const res = await buildHonoApp(t.app, [table]).request('/v9/tenants', { headers: { authorization: `Bearer ${await t.key(partner, owner)}` } });
+    expect(await res.json()).toEqual({ ambient: TENANT, scope: TENANT });
   });
 });
 

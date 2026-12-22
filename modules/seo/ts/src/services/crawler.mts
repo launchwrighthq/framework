@@ -40,7 +40,7 @@ function addVary(res: Response, value: string): Response {
   const vary = res.headers.get('vary');
   const list = (vary ?? '').split(',').map((v) => v.trim().toLowerCase());
   if (list.includes(value.toLowerCase()) || list.includes('*')) return res;
-  const copy = new Response(res.body, res);
+  const copy = new Response(res.body, { status: res.status, statusText: res.statusText, headers: res.headers });
   copy.headers.set('vary', vary === null || vary.trim() === '' ? value : `${vary}, ${value}`);
   return copy;
 }

@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { partnerOAuthConfig } from '../../../../src/api/index.mts';
 import type { PartnerRow } from '../../../../src/index.mts';
 import type { Jar } from '../../../support/app.mts';
-import { type ApiApp, apiApp, CONSOLE_HOST, PARTNER_HOST } from '../../../support/partner-api.mts';
+import { type ApiApp, apiApp, CONSOLE_HOST, OTHER_TENANT, PARTNER_HOST } from '../../../support/partner-api.mts';
 
 const REDIRECT = 'http://127.0.0.1:7777/callback';
 const ORIGIN = `https://${PARTNER_HOST}`;
@@ -101,6 +101,15 @@ describe('POST /v1/partner-console/oauth/token', () => {
     expect(tokens).toMatchObject({ token_type: 'Bearer', expires_in: partnerOAuthConfig().accessTtlSeconds, scope: 'partner.read partner.write' });
     const made = await t.rpc(PARTNER_HOST, tokens.access_token, 'tools/call', { name: 'links_create', arguments: { name: 'From agent' } });
     expect(made.body.result.structuredContent).toMatchObject({ name: 'From agent' });
+  });
+
+  it('gives a token that /mcp refuses on the host of another tenant', async () => {
+    const clientId = await register();
+    const { code, verifier } = await authorize(clientId);
+    const tokens = await (await exchange(clientId, code, verifier)).json();
+    t.onHostOf(OTHER_TENANT);
+    const out = await t.rpc(PARTNER_HOST, tokens.access_token, 'tools/list');
+    expect([out.status, out.body.error.code]).toEqual([403, 'api.key.tenant']);
   });
 
   it('refuses a wrong verifier and spends the code', async () => {

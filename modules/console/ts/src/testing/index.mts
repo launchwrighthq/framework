@@ -4,7 +4,7 @@
 import { apiProvider, apiTables } from '@launchwrighthq/api';
 import { auditLog, auditProvider } from '@launchwrighthq/audit';
 import { CONFIG_REGISTRY, configProvider, configTables, defineConfigRegistry } from '@launchwrighthq/config';
-import { type AnyLwTable, dbProvider, TENANT_SCOPE, tenantScope } from '@launchwrighthq/db';
+import { type AnyLwTable, bindRequestTenant, dbProvider } from '@launchwrighthq/db';
 import { snapshotDb, snapshotDbProvider } from '@launchwrighthq/db/testing';
 import { buildHonoApp, HTTP_MIDDLEWARE, httpProvider, type Middleware, type ModuleRouteTable } from '@launchwrighthq/http';
 import { fixedSizingProvider } from '@launchwrighthq/http/testing';
@@ -56,7 +56,7 @@ const testSession: Middleware = async (ctx, next) => {
     const tenantId = ctx.req.headers.get('x-test-tenant') ?? T1;
     const scopes = ctx.req.headers.get('x-test-scopes');
     ctx.actor = { id: userId, userId, tenantId, via: 'session', ...(scopes ? { scopes: scopes.split(',') } : {}) };
-    ctx.container.instance(TENANT_SCOPE, tenantScope(tenantId));
+    bindRequestTenant(ctx.container, tenantId);
   }
   return next();
 };

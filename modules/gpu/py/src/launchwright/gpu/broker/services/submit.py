@@ -70,7 +70,7 @@ def submit_call_sync(
     inbound_table: str = "queue_inbound",
 ) -> Submitted:
     """Add a typed call in the open transaction of ``session``. A live job of the same digest
-    returns its id and keeps its first ``notify``. ``wake`` runs after the commit of a
+    and tenant returns its id and keeps its first ``notify``. ``wake`` runs after the commit of a
     ``Session``. A reused result resumes ``notify`` at once in the same transaction."""
     prepared = prepare_call(objects, request)
     if isinstance(prepared, Submitted):
@@ -126,7 +126,7 @@ async def submit_call(
 
 class GpuCalls:
     """The caller side of typed calls. The job dedupe key is the digest, so two submits of one
-    request while its call is live share that call."""
+    request in one tenant share the call while it is live. Two tenants never share a call."""
 
     def __init__(self, queue: QueueDriver, objects: CallObjects, *, max_attempts: int = 5) -> None:
         self.queue = queue

@@ -64,6 +64,21 @@ def test_adds_the_job_in_the_transaction_of_the_caller(
     assert outside == (0,)
 
 
+def test_adds_one_job_per_tenant_for_one_request(
+    table: str, objects: CallObjects, sync_db: SyncSessions
+) -> None:
+    session = sync_db()
+    tenants = ("0190f0f0-0000-7000-8000-0000000000aa", "0190f0f0-0000-7000-8000-0000000000bb")
+    ids = [
+        submit_call_sync(session, REQUEST, objects=objects, table=table, tenant_id=tenant).call_id
+        for tenant in (*tenants, *tenants)
+    ]
+    assert ids[:2] == ids[2:]
+    query = sa.text(f'SELECT CAST(id AS text), CAST(tenant_id AS text) FROM "{table}"')
+    found = {row[0]: row[1] for row in session.execute(query).all()}
+    assert found == dict(zip(ids[:2], tenants, strict=True))
+
+
 def test_adds_no_job_for_a_reusable_result(
     table: str, objects: CallObjects, sync_db: SyncSessions
 ) -> None:

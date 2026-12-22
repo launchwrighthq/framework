@@ -1,11 +1,12 @@
 // The door of the partner API: who calls, for which partner, with which leaves. A key acts as the
 // person who made it, and an OAuth token as the person who granted it; the door reads the partner
 // and the person again on each call. Refusals: 401 an unknown key, token or person or the API switch
-// off, 403 a partner that is off, 404 a route that the caller may not see, 429 over a limit.
+// off, 403 a partner that is off or a key or token of another tenant than the host, 404 a route that the caller may not see, 429 over a limit.
 import { bearerOf } from '@launchwrighthq/api';
-import { TENANT_SCOPE, tenantScope } from '@launchwrighthq/db';
+import { bindRequestTenant } from '@launchwrighthq/db';
 import { type GuardResult, HttpError, type Middleware, RATE_STORE, type RequestContext, type RouteEntry } from '@launchwrighthq/http';
 import { CLOCK } from '@launchwrighthq/kernel';
+import { requestTenant } from '@launchwrighthq/rbac';
 import { orgOf, type PartnerScope } from '../../partner/services/kind.mts';
 import type { ApiKeyAccess, PartnerRow } from '../../schema.mts';
 import { partnerFeatures } from '../../services/access.mts';
@@ -58,7 +59,7 @@ async function callerFor(ctx: RequestContext, partner: PartnerRow | null, person
 
 /** The caller of a partner API key. */
 export async function keyCaller(ctx: RequestContext, key: string, via: PartnerCaller['via']): Promise<PartnerCaller> {
-  const row = await ctx.get(PARTNER_API_KEYS).verify(key);
+  const row = await ctx.get(PARTNER_API_KEYS).verify(key, requestTenant(ctx));
   if (row === undefined) throw unknownCaller();
   const partner = await ctx.get(PARTNERS).get(row.tenantId, row.partnerId);
   return callerFor(ctx, partner, row.createdBy, { access: row.access as ApiKeyAccess, via, keyId: row.id });
@@ -66,14 +67,14 @@ export async function keyCaller(ctx: RequestContext, key: string, via: PartnerCa
 
 /** The caller of an access token of the partner issuer, or undefined when the token is not one. */
 export async function tokenCaller(ctx: RequestContext, token: string): Promise<PartnerCaller | undefined> {
-  const actor = await ctx.get(PARTNER_OAUTH).verifyAccessToken(token);
+  const actor = await ctx.get(PARTNER_OAUTH).verifyAccessToken(token, requestTenant(ctx));
   if (actor === undefined) return undefined;
   const found = await ctx.get(PARTNERS).ofUser(actor.tenantId, actor.userId, { inactive: true });
   const access = (actor.scopes ?? []).includes('partner.write') ? 'write' : 'read';
   return callerFor(ctx, found?.partner ?? null, actor.userId, { access, via: 'mcp', ...(actor.clientId !== undefined ? { clientId: actor.clientId } : {}) });
 }
 
-/** Binds the caller to the request: the actor of the audit and the idempotency keys, and the tenant. */
+/** Binds the caller to the request: the actor of the audit and the idempotency keys, and the tenant of the queries and the scope. */
 export function enter(ctx: RequestContext, caller: PartnerCaller): void {
   const scopes = caller.access === 'write' ? ['partner.read', 'partner.write'] : ['partner.read'];
   ctx.actor = {
@@ -86,7 +87,7 @@ export function enter(ctx: RequestContext, caller: PartnerCaller): void {
     ...(caller.clientId !== undefined ? { clientId: caller.clientId } : {}),
   } as NonNullable<RequestContext['actor']>;
   ctx.vars.set(CALLER, caller);
-  ctx.container.instance(TENANT_SCOPE, tenantScope(caller.partner.tenantId));
+  bindRequestTenant(ctx.container, caller.partner.tenantId);
 }
 
 /** The caller of the request. A request that the door did not admit: 401. */

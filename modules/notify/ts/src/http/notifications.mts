@@ -2,9 +2,9 @@
 // stream, preferences, quiet hours, push subscriptions, devices, mutes and the open beacon.
 // Each route but the beacon and the visitor subscription needs a session: the user changes only
 // their own rows, with no permission leaf.
-import { TENANT_SCOPE } from '@launchwrighthq/db';
 import { type HandlerArgs, HttpError, type RequestContext } from '@launchwrighthq/http';
 import { CLOCK, type Clock, LaunchwrightError, systemClock, z } from '@launchwrighthq/kernel';
+import { requestTenant } from '@launchwrighthq/rbac';
 import { pushSubscription } from '../drivers/channel/webpush.mts';
 import type { InboxCursor, InboxItem } from '../services/inbox.mts';
 
@@ -35,16 +35,6 @@ function actorOf(ctx: RequestContext): SessionUser {
   const tenantId = ctx.actor?.tenantId;
   if (typeof userId !== 'string' || typeof tenantId !== 'string') throw new HttpError(401, 'notify.unauthenticated', 'Sign in first');
   return { userId, tenantId };
-}
-
-/** The tenant of the request scope, or null when no tenant applies. */
-export function requestTenant(ctx: RequestContext): string | null {
-  try {
-    return ctx.get(TENANT_SCOPE).tenantId;
-  } catch (err) {
-    if (err instanceof LaunchwrightError && (err.code === 'db.tenant.missing' || err.code === 'kernel.unbound')) return null;
-    throw err;
-  }
 }
 
 function service(ctx: RequestContext): NotifyService {
@@ -297,7 +287,7 @@ export async function addPushSubscription({ ctx, input }: HandlerArgs): Promise<
 export async function addVisitorPushSubscription({ ctx, input }: HandlerArgs): Promise<Response> {
   const visitorId = ctx.container.has(NOTIFY_ACCOUNTS) ? await ctx.get(NOTIFY_ACCOUNTS).visitorOf(ctx) : undefined;
   if (visitorId === undefined) throw new HttpError(401, 'notify.visitor.unknown', 'No visitor: open the app first');
-  return subscribeAs(ctx, { visitorId }, input, requestTenant(ctx));
+  return subscribeAs(ctx, { visitorId }, input, requestTenant(ctx) ?? null);
 }
 
 /** `DELETE /v1/notifications/push-subscriptions` `{ endpoint }` or `{ channel, token }`: removes a device of the user. */

@@ -249,8 +249,8 @@ or `await submit_call(session, request, objects=...)`. They take a `Session`, a 
 `AsyncSession` or an `AsyncConnection`, and `tenant_id`, `max_attempts` (5), `table`
 (`queue_jobs`) and `wake`. They run the steps of `submit` through `prepare_call(objects, request)`
 and add the job with `enqueue_sync` or `enqueue` of `launchwright.queue`. A live job of the same
-digest returns its id, and a reused result adds no job. The store reads run before the insert and
-hold no database lock. With `notify`, the end of the call resumes that wait event in the
+digest and tenant returns its id. Two tenants never share a job. A reused result adds no job. The
+store reads run before the insert and hold no database lock. With `notify`, the end of the call resumes that wait event in the
 transaction of the end. A reused result resumes it at once in the caller's transaction, and a
 live job of the same digest keeps its first `notify`. `GpuCalls.submit(request, notify=...)`
 takes it too. `objects` is `GpuCalls.objects` of the container, or

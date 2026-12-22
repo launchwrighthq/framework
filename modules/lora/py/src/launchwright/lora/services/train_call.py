@@ -179,8 +179,8 @@ async def submit_train_call(
 ) -> str:
     """Enqueue the call as a job of kind ``service`` and return the job id.
 
-    The dedupe key is ``<service>:<digest>``, so a second submit of the same call while the first
-    is live returns the first job on a queue driver with the ``dedupe`` capability.
+    The dedupe key is ``<service>:<digest>``, so a second submit of the same call in the same tenant
+    while the first is live returns the first job on a queue driver with ``dedupe``.
     """
     return await queue.enqueue(
         service,

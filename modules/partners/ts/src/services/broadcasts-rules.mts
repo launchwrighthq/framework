@@ -2,7 +2,7 @@
 // partner and the product registries, the words of `broadcasts` that it makes, and the scope that
 // keeps every send inside the users of the partner.
 import { users } from '@launchwrighthq/auth/schema';
-import type { Db } from '@launchwrighthq/db';
+import { asTenant, type Db } from '@launchwrighthq/db';
 import { z } from '@launchwrighthq/kernel';
 import type { NamedRegistry } from '@launchwrighthq/referrals';
 import { claims } from '@launchwrighthq/referrals/schema';
@@ -140,7 +140,8 @@ async function imageOf(deps: RuleDeps, partner: PartnerRow, draft: BroadcastDraf
   if (draft.art.kind === 'upload') return draft.art.url;
   const source = deps.art.find(draft.art.source);
   if (source === undefined) throw refuse('art', `No art source ${draft.art.source}.`, { source: draft.art.source });
-  const url = await source.resolve({ db: deps.db, tenantId: partner.tenantId, partnerId: partner.id }, draft.art.key ?? null);
+  const key = draft.art.key ?? null;
+  const url = await asTenant(partner.tenantId, () => source.resolve({ db: deps.db, tenantId: partner.tenantId, partnerId: partner.id }, key));
   if (url === null || !/^https?:\/\//.test(url)) throw refuse('art', `Art source ${source.name} has no picture for this key.`, { source: source.name });
   return url;
 }
@@ -164,7 +165,7 @@ async function urlOf(deps: RuleDeps, partner: PartnerRow, draft: BroadcastDraft,
   if (button.destination !== undefined) {
     const destination = deps.destinations.find(button.destination);
     if (destination === undefined) throw refuse('button', `No destination ${button.destination}.`, { destination: button.destination });
-    url = await destination.url({ db: deps.db, tenantId: partner.tenantId, partnerId: partner.id, offer: offer ?? null });
+    url = await asTenant(partner.tenantId, () => destination.url({ db: deps.db, tenantId: partner.tenantId, partnerId: partner.id, offer: offer ?? null }));
   }
   if (url === null || !SAFE_URL.test(url)) throw refuse('button', 'The button needs an http or https address or a path such as /shop.');
   return url;
