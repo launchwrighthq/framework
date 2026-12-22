@@ -4,7 +4,7 @@
 
 Kit: Client kit (Solid). Group: Overlays.
 
-A short text that describes its trigger. It shows on hover and on focus, and Escape hides it.
+A short text that describes its trigger. It shows on hover, on focus and on a tap. It flips when its side has no room, and Escape hides it.
 
 ## Examples
 
@@ -15,7 +15,37 @@ A short text that describes its trigger. It shows on hover and on focus, and Esc
 ```tsx
 import { Tooltip } from '@launchwrighthq/ui/solid';
 
-<Tooltip content="Archived projects stay readable.">Archive</Tooltip>
+<Tooltip content="Archived projects stay readable." side="top">Archive</Tooltip>
+```
+
+### Right
+
+<KitExample kit="solid" story="tooltip" preset="right" />
+
+```tsx
+import { Tooltip } from '@launchwrighthq/ui/solid';
+
+<Tooltip content="Archived projects stay readable." side="right">Archive</Tooltip>
+```
+
+### Bottom
+
+<KitExample kit="solid" story="tooltip" preset="bottom" />
+
+```tsx
+import { Tooltip } from '@launchwrighthq/ui/solid';
+
+<Tooltip content="Archived projects stay readable." side="bottom">Archive</Tooltip>
+```
+
+### Left
+
+<KitExample kit="solid" story="tooltip" preset="left" />
+
+```tsx
+import { Tooltip } from '@launchwrighthq/ui/solid';
+
+<Tooltip content="Archived projects stay readable." side="left">Archive</Tooltip>
 ```
 
 ### Long text
@@ -27,6 +57,7 @@ import { Tooltip } from '@launchwrighthq/ui/solid';
 
 <Tooltip
   content="The new name shows on every invoice, every reminder and every export of the project. Members see it at once, and old links keep working."
+  side="top"
 >Archive</Tooltip>
 ```
 
@@ -35,9 +66,10 @@ import { Tooltip } from '@launchwrighthq/ui/solid';
 | Name | Type | Default | Description |
 |---|---|---|---|
 | `content` | `string` | `"Archived projects stay readable."` | The text of the tooltip. |
+| `side` | `'top' \| 'right' \| 'bottom' \| 'left'` | `"top"` | The side of the trigger to try first. |
 | `children` | `string` | `"Archive"` | The trigger text in this story. |
 
 ## Links
 
 - <a href="/framework/examples/client/app/ui-elements/overlays" target="_self">Open in the Client example</a>
-- [The source of Tooltip on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/overlays.tsx)
+- [The source of Tooltip on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/tooltip.tsx)

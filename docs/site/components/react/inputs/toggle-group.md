@@ -4,7 +4,7 @@
 
 Kit: Admin kit (React). Group: Inputs.
 
-A row of buttons of which one is pressed, for a view or a period choice.
+A row of buttons of which one is pressed, for a view or a period choice. An item can show an icon, or say why it is not available.
 
 ## Examples
 
@@ -19,12 +19,14 @@ import { ToggleGroup } from '@launchwrighthq/ui/react';
   label="Period"
   items={[{"value":"day","label":"Day"},{"value":"week","label":"Week"},{"value":"month","label":"Month"},{"value":"year","label":"Year","disabled":true}]}
   value="week"
+  look="bar"
+  width={0}
  />
 ```
 
-### Day
+### Field
 
-<KitExample kit="react" story="toggle-group" preset="day" />
+<KitExample kit="react" story="toggle-group" preset="field" />
 
 ```tsx
 import { ToggleGroup } from '@launchwrighthq/ui/react';
@@ -32,7 +34,58 @@ import { ToggleGroup } from '@launchwrighthq/ui/react';
 <ToggleGroup
   label="Period"
   items={[{"value":"day","label":"Day"},{"value":"week","label":"Week"},{"value":"month","label":"Month"},{"value":"year","label":"Year","disabled":true}]}
-  value="day"
+  value="week"
+  look="field"
+  width={0}
+ />
+```
+
+### Icons
+
+<KitExample kit="react" story="toggle-group" preset="icons" />
+
+```tsx
+import { ToggleGroup } from '@launchwrighthq/ui/react';
+
+<ToggleGroup
+  label="Chart"
+  items={[{"value":"line","label":"Line chart"},{"value":"column","label":"Column chart"},{"value":"pie","label":"Pie chart","unavailable":"Needs a breakdown"}]}
+  value="line"
+  look="compact"
+  width={0}
+ />
+```
+
+### Unavailable
+
+<KitExample kit="react" story="toggle-group" preset="unavailable" />
+
+```tsx
+import { ToggleGroup } from '@launchwrighthq/ui/react';
+
+<ToggleGroup
+  label="Period"
+  items={[{"value":"day","label":"Day"},{"value":"week","label":"Week"},{"value":"month","label":"Month"},{"value":"live","label":"Live","unavailable":"Needs a running job"}]}
+  value="week"
+  look="bar"
+  width={0}
+ />
+```
+
+### Folded
+
+<KitExample kit="react" story="toggle-group" preset="folded" />
+
+```tsx
+import { ToggleGroup } from '@launchwrighthq/ui/react';
+
+<ToggleGroup
+  label="Period"
+  items={[{"value":"day","label":"Day"},{"value":"week","label":"Week"},{"value":"month","label":"Month"},{"value":"year","label":"Year","disabled":true}]}
+  value="week"
+  look="bar"
+  fold
+  width={140}
  />
 ```
 
@@ -47,6 +100,8 @@ import { ToggleGroup } from '@launchwrighthq/ui/react';
   label="Period"
   items={[{"value":"day","label":"Day"},{"value":"week","label":"Week"},{"value":"month","label":"Month"},{"value":"year","label":"Year","disabled":true}]}
   value="month"
+  look="bar"
+  width={0}
  />
 ```
 
@@ -55,11 +110,14 @@ import { ToggleGroup } from '@launchwrighthq/ui/react';
 | Name | Type | Default | Description |
 |---|---|---|---|
 | `label` | `string` | `"Period"` | The name of the group for assistive technology. |
-| `items` | `ChoiceItem[]` | `[{"value":"day","label":"Day"},{"value":"week","label":"Week"},{"value":"month","label":"Month"},{"value":"year","label":"Year","disabled":true}]` | The buttons: value, label and disabled. |
-| `value` | `'day' \| 'week' \| 'month' \| 'year'` | `"week"` | The pressed value. |
+| `items` | `ToggleItem[]` | `[{"value":"day","label":"Day"},{"value":"week","label":"Week"},{"value":"month","label":"Month"},{"value":"year","label":"Year","disabled":true}]` | The buttons: value, label, icon, name, unavailable and disabled. |
+| `value` | `string` | `"week"` | The pressed value. |
+| `look` | `'bar' \| 'field' \| 'compact'` | `"bar"` | bar for a filter bar, field for a form row, compact for icons. |
+| `fold` | `boolean` | `false` | Shows one select in place of the row when the row does not fit. |
+| `width` | `number` | `0` | The width of the place in px, for this story only. 0 means the full width. |
 | `onChange` | `function` |  | Called with the pressed value. |
 
 ## Links
 
 - <a href="/framework/examples/admin/ui-elements/inputs" target="_self">Open in the Admin example</a>
-- [The source of ToggleGroup on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/inputs.tsx)
+- [The source of ToggleGroup on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/toggle-group.tsx)

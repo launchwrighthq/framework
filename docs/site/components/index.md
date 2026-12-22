@@ -11,25 +11,25 @@ Each component page shows the examples of one component, the code of each exampl
 
 <KitGallery kit="react" group="Controls" slug="controls" />
 
-[Button](/components/react/controls/button), [Checkbox](/components/react/controls/checkbox), [Input](/components/react/controls/input), [Select](/components/react/controls/select), [Textarea](/components/react/controls/textarea), [Toggle](/components/react/controls/toggle).
+[Button](/components/react/controls/button), [Checkbox](/components/react/controls/checkbox), [Toggle](/components/react/controls/toggle), [Select](/components/react/controls/select), [Input](/components/react/controls/input), [Textarea](/components/react/controls/textarea).
 
 ### Inputs {#admin-kit-inputs}
 
 <KitGallery kit="react" group="Inputs" slug="inputs" />
 
-[Code Input](/components/react/inputs/code-input), [Copy Button](/components/react/inputs/copy-button), [Field](/components/react/inputs/field), [Multi Select](/components/react/inputs/multi-select), [Radio Group](/components/react/inputs/radio-group), [Searchable Select](/components/react/inputs/searchable-select), [Toggle Group](/components/react/inputs/toggle-group).
+[Code Input](/components/react/inputs/code-input), [Copy Button](/components/react/inputs/copy-button), [Field](/components/react/inputs/field), [Multi Select](/components/react/inputs/multi-select), [Radio Group](/components/react/inputs/radio-group), [Searchable Select](/components/react/inputs/searchable-select), [Toggle Group](/components/react/inputs/toggle-group), [Number Field](/components/react/inputs/number-field), [Form Section](/components/react/inputs/form-section).
 
 ### Overlays {#admin-kit-overlays}
 
 <KitGallery kit="react" group="Overlays" slug="overlays" />
 
-[Dialog](/components/react/overlays/dialog), [Sheet](/components/react/overlays/sheet), [Sheet Actions](/components/react/overlays/sheet-actions), [Popover](/components/react/overlays/popover), [Tooltip](/components/react/overlays/tooltip), [Info Tooltip](/components/react/overlays/info-tooltip), [Overflow Text](/components/react/overlays/overflow-text), [Reason Dialog](/components/react/overlays/reason-dialog), [Toaster](/components/react/overlays/toaster), [Confirm Dialog](/components/react/overlays/confirm-dialog), [Alert Dialog](/components/react/overlays/alert-dialog).
+[Dialog](/components/react/overlays/dialog), [Sheet](/components/react/overlays/sheet), [Popover](/components/react/overlays/popover), [Tooltip](/components/react/overlays/tooltip), [Info Tooltip](/components/react/overlays/info-tooltip), [Overflow Text](/components/react/overlays/overflow-text), [Reason Dialog](/components/react/overlays/reason-dialog), [Toaster](/components/react/overlays/toaster), [Confirm Dialog](/components/react/overlays/confirm-dialog), [Confirm Provider](/components/react/overlays/confirm-provider), [Alert Dialog](/components/react/overlays/alert-dialog), [Guarded](/components/react/overlays/guarded).
 
 ### Content {#admin-kit-content}
 
 <KitGallery kit="react" group="Content" slug="content" />
 
-[Avatar](/components/react/content/avatar), [Badge](/components/react/content/badge), [Count](/components/react/content/count), [Card](/components/react/content/card), [Section Head](/components/react/content/section-head), [Alert](/components/react/content/alert), [Code Panel](/components/react/content/code-panel), [Empty State](/components/react/content/empty-state), [Page Header](/components/react/content/page-header), [Relative Time](/components/react/content/relative-time), [Stat Card](/components/react/content/stat-card), [Status Badge](/components/react/content/status-badge), [Timeline](/components/react/content/timeline), [QR Code](/components/react/content/qr-code).
+[Avatar](/components/react/content/avatar), [Badge](/components/react/content/badge), [Count](/components/react/content/count), [Card](/components/react/content/card), [Section Head](/components/react/content/section-head), [Alert](/components/react/content/alert), [Code Panel](/components/react/content/code-panel), [Empty State](/components/react/content/empty-state), [Page Header](/components/react/content/page-header), [Relative Time](/components/react/content/relative-time), [Stat Card](/components/react/content/stat-card), [Status Badge](/components/react/content/status-badge), [Timeline](/components/react/content/timeline), [QR Code](/components/react/content/qr-code), [Collapsible](/components/react/content/collapsible), [Tag Chip](/components/react/content/tag-chip), [Detail List](/components/react/content/detail-list), [Detail Head](/components/react/content/detail-head), [List Group](/components/react/content/list-group), [Separator](/components/react/content/separator), [Count Up](/components/react/content/count-up), [Phone Frame](/components/react/content/phone-frame), [Desktop Frame](/components/react/content/desktop-frame), [Device Toggle](/components/react/content/device-toggle).
 
 ### Navigation {#admin-kit-navigation}
 
@@ -41,7 +41,7 @@ Each component page shows the examples of one component, the code of each exampl
 
 <KitGallery kit="react" group="Feedback" slug="feedback" />
 
-[Skeleton](/components/react/feedback/skeleton), [Spinner](/components/react/feedback/spinner), [Block Skeleton](/components/react/feedback/block-skeleton), [Chart Skeleton](/components/react/feedback/chart-skeleton), [List Skeleton](/components/react/feedback/list-skeleton), [Map Skeleton](/components/react/feedback/map-skeleton), [Table Skeleton](/components/react/feedback/table-skeleton).
+[Skeleton](/components/react/feedback/skeleton), [Spinner](/components/react/feedback/spinner), [Block Skeleton](/components/react/feedback/block-skeleton), [Chart Skeleton](/components/react/feedback/chart-skeleton), [List Skeleton](/components/react/feedback/list-skeleton), [Map Skeleton](/components/react/feedback/map-skeleton), [Table Skeleton](/components/react/feedback/table-skeleton), [Progress Bar](/components/react/feedback/progress-bar), [Loading Pill](/components/react/feedback/loading-pill), [Live Pill](/components/react/feedback/live-pill).
 
 ## Client kit (Solid) {#client-kit}
 
@@ -49,25 +49,25 @@ Each component page shows the examples of one component, the code of each exampl
 
 <KitGallery kit="solid" group="Controls" slug="controls" />
 
-[Button](/components/solid/controls/button), [Checkbox](/components/solid/controls/checkbox), [Input](/components/solid/controls/input), [Select](/components/solid/controls/select), [Textarea](/components/solid/controls/textarea), [Toggle](/components/solid/controls/toggle).
+[Button](/components/solid/controls/button), [Checkbox](/components/solid/controls/checkbox), [Toggle](/components/solid/controls/toggle), [Select](/components/solid/controls/select), [Input](/components/solid/controls/input), [Textarea](/components/solid/controls/textarea).
 
 ### Inputs {#client-kit-inputs}
 
 <KitGallery kit="solid" group="Inputs" slug="inputs" />
 
-[Code Input](/components/solid/inputs/code-input), [Copy Button](/components/solid/inputs/copy-button), [Field](/components/solid/inputs/field), [Multi Select](/components/solid/inputs/multi-select), [Radio Group](/components/solid/inputs/radio-group), [Searchable Select](/components/solid/inputs/searchable-select), [Toggle Group](/components/solid/inputs/toggle-group).
+[Code Input](/components/solid/inputs/code-input), [Copy Button](/components/solid/inputs/copy-button), [Field](/components/solid/inputs/field), [Multi Select](/components/solid/inputs/multi-select), [Radio Group](/components/solid/inputs/radio-group), [Searchable Select](/components/solid/inputs/searchable-select), [Toggle Group](/components/solid/inputs/toggle-group), [Number Field](/components/solid/inputs/number-field), [Form Section](/components/solid/inputs/form-section).
 
 ### Overlays {#client-kit-overlays}
 
 <KitGallery kit="solid" group="Overlays" slug="overlays" />
 
-[Dialog](/components/solid/overlays/dialog), [Sheet](/components/solid/overlays/sheet), [Sheet Actions](/components/solid/overlays/sheet-actions), [Popover](/components/solid/overlays/popover), [Tooltip](/components/solid/overlays/tooltip), [Info Tooltip](/components/solid/overlays/info-tooltip), [Overflow Text](/components/solid/overlays/overflow-text), [Reason Dialog](/components/solid/overlays/reason-dialog), [Toaster](/components/solid/overlays/toaster), [Confirm Dialog](/components/solid/overlays/confirm-dialog), [Alert Dialog](/components/solid/overlays/alert-dialog).
+[Dialog](/components/solid/overlays/dialog), [Sheet](/components/solid/overlays/sheet), [Popover](/components/solid/overlays/popover), [Tooltip](/components/solid/overlays/tooltip), [Info Tooltip](/components/solid/overlays/info-tooltip), [Overflow Text](/components/solid/overlays/overflow-text), [Reason Dialog](/components/solid/overlays/reason-dialog), [Toaster](/components/solid/overlays/toaster), [Confirm Dialog](/components/solid/overlays/confirm-dialog), [Confirm Provider](/components/solid/overlays/confirm-provider), [Alert Dialog](/components/solid/overlays/alert-dialog), [Guarded](/components/solid/overlays/guarded).
 
 ### Content {#client-kit-content}
 
 <KitGallery kit="solid" group="Content" slug="content" />
 
-[Avatar](/components/solid/content/avatar), [Badge](/components/solid/content/badge), [Count](/components/solid/content/count), [Card](/components/solid/content/card), [Section Head](/components/solid/content/section-head), [Alert](/components/solid/content/alert), [Code Panel](/components/solid/content/code-panel), [Empty State](/components/solid/content/empty-state), [Page Header](/components/solid/content/page-header), [Relative Time](/components/solid/content/relative-time), [Stat Card](/components/solid/content/stat-card), [Status Badge](/components/solid/content/status-badge), [Timeline](/components/solid/content/timeline), [QR Code](/components/solid/content/qr-code).
+[Avatar](/components/solid/content/avatar), [Badge](/components/solid/content/badge), [Count](/components/solid/content/count), [Card](/components/solid/content/card), [Section Head](/components/solid/content/section-head), [Alert](/components/solid/content/alert), [Code Panel](/components/solid/content/code-panel), [Empty State](/components/solid/content/empty-state), [Page Header](/components/solid/content/page-header), [Relative Time](/components/solid/content/relative-time), [Stat Card](/components/solid/content/stat-card), [Status Badge](/components/solid/content/status-badge), [Timeline](/components/solid/content/timeline), [QR Code](/components/solid/content/qr-code), [Collapsible](/components/solid/content/collapsible), [Tag Chip](/components/solid/content/tag-chip), [Detail List](/components/solid/content/detail-list), [Detail Head](/components/solid/content/detail-head), [List Group](/components/solid/content/list-group), [Separator](/components/solid/content/separator), [Count Up](/components/solid/content/count-up), [Phone Frame](/components/solid/content/phone-frame), [Desktop Frame](/components/solid/content/desktop-frame), [Device Toggle](/components/solid/content/device-toggle).
 
 ### Navigation {#client-kit-navigation}
 
@@ -79,7 +79,7 @@ Each component page shows the examples of one component, the code of each exampl
 
 <KitGallery kit="solid" group="Feedback" slug="feedback" />
 
-[Skeleton](/components/solid/feedback/skeleton), [Spinner](/components/solid/feedback/spinner), [Block Skeleton](/components/solid/feedback/block-skeleton), [Chart Skeleton](/components/solid/feedback/chart-skeleton), [List Skeleton](/components/solid/feedback/list-skeleton), [Map Skeleton](/components/solid/feedback/map-skeleton), [Table Skeleton](/components/solid/feedback/table-skeleton).
+[Skeleton](/components/solid/feedback/skeleton), [Spinner](/components/solid/feedback/spinner), [Block Skeleton](/components/solid/feedback/block-skeleton), [Chart Skeleton](/components/solid/feedback/chart-skeleton), [List Skeleton](/components/solid/feedback/list-skeleton), [Map Skeleton](/components/solid/feedback/map-skeleton), [Table Skeleton](/components/solid/feedback/table-skeleton), [Progress Bar](/components/solid/feedback/progress-bar), [Loading Pill](/components/solid/feedback/loading-pill), [Live Pill](/components/solid/feedback/live-pill).
 
 ### Notes {#client-kit-notes}
 

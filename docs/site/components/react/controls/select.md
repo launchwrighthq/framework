@@ -4,7 +4,7 @@
 
 Kit: Admin kit (React). Group: Controls.
 
-A native select with its label. A placeholder shows while nothing is chosen.
+A native select that opens its own list, with groups, icons, notes and counts. The arrow keys, Home, End and a letter move, Enter chooses and Escape closes. A form reads it as any select.
 
 ## Examples
 
@@ -34,6 +34,35 @@ import { Select } from '@launchwrighthq/ui/react';
   options={[{"value":"free","label":"Free"},{"value":"pro","label":"Pro"},{"value":"team","label":"Team"},{"value":"enterprise","label":"Enterprise","disabled":true}]}
   value="pro"
   placeholder="Choose a plan"
+ />
+```
+
+### Groups
+
+<KitExample kit="react" story="select" preset="groups" layout="fill" />
+
+```tsx
+import { Select } from '@launchwrighthq/ui/react';
+
+<Select
+  label="Role"
+  options={[{"value":"owner","label":"Owner","group":"Full access","note":"Billing, members and every setting"},{"value":"admin","label":"Admin","group":"Full access","note":"Members and every setting"},{"value":"editor","label":"Editor","group":"Limited access","note":"Changes content"},{"value":"viewer","label":"Viewer","group":"Limited access","note":"Reads content"},{"value":"guest","label":"Guest","group":"Limited access","note":"Off for this workspace","disabled":true}]}
+  value="editor"
+ />
+```
+
+### Any row
+
+<KitExample kit="react" story="select" preset="any row" layout="fill" />
+
+```tsx
+import { Select } from '@launchwrighthq/ui/react';
+
+<Select
+  label="Status"
+  labelHidden
+  options={[{"value":"active","label":"Active","count":1284},{"value":"waiting","label":"Waiting","count":36},{"value":"paused","label":"Paused","count":9}]}
+  anyLabel="Any status"
  />
 ```
 
@@ -83,8 +112,10 @@ import { Select } from '@launchwrighthq/ui/react';
 | Name | Type | Default | Description |
 |---|---|---|---|
 | `label` | `string` | `"Plan"` | The label above the select. |
-| `options` | `SelectOption[]` | `[{"value":"free","label":"Free"},{"value":"pro","label":"Pro"},{"value":"team","label":"Team"},{"value":"enterprise","label":"Enterprise","disabled":true}]` | The options: value, label and disabled. |
+| `labelHidden` | `boolean` | `false` | Keeps the label for a screen reader only, such as in a toolbar. |
+| `options` | `SelectOption[]` | `[{"value":"free","label":"Free"},{"value":"pro","label":"Pro"},{"value":"team","label":"Team"},{"value":"enterprise","label":"Enterprise","disabled":true}]` | The options: value, label, disabled, group, icon, note and count. |
 | `value` | `string` | `""` | The chosen value. An empty value shows the placeholder. |
+| `anyLabel` | `string` | `""` | A first row that clears the choice. |
 | `placeholder` | `string` | `"Choose a plan"` | A first, disabled option shown while nothing is chosen. |
 | `error` | `string` | `""` | An error message. It sets aria-invalid and is announced. |
 | `disabled` | `boolean` | `false` | Turns the select off. |
@@ -93,4 +124,4 @@ import { Select } from '@launchwrighthq/ui/react';
 ## Links
 
 - <a href="/framework/examples/admin/ui-elements/controls" target="_self">Open in the Admin example</a>
-- [The source of Select on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/controls.tsx)
+- [The source of Select on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/select.tsx)

@@ -21,6 +21,7 @@ import { ConfirmDialog } from '@launchwrighthq/ui/solid';
   confirmLabel="Delete"
   cancelLabel="Cancel"
   danger
+  size="md"
  />
 ```
 
@@ -38,6 +39,7 @@ import { ConfirmDialog } from '@launchwrighthq/ui/solid';
   confirmLabel="Delete"
   cancelLabel="Cancel"
   danger
+  size="md"
  />
 ```
 
@@ -56,6 +58,26 @@ import { ConfirmDialog } from '@launchwrighthq/ui/solid';
   cancelLabel="Cancel"
   danger
   phrase="website-redesign"
+  size="md"
+ />
+```
+
+### List
+
+<KitExample kit="solid" story="confirm-dialog" preset="list" />
+
+```tsx
+import { ConfirmDialog } from '@launchwrighthq/ui/solid';
+
+<ConfirmDialog
+  open
+  title="Delete 12 invoices?"
+  description="The clients can no longer open them. You cannot undo this."
+  confirmLabel="Delete 12 invoices"
+  cancelLabel="Cancel"
+  danger
+  list={[{"name":"INV-2026-0042","item":"Northwind Studio"},{"name":"INV-2026-0043","item":"Blue Harbor Ltd"},{"name":"INV-2026-0047","item":"Atelier Morel and Partners of Lyon"},{"name":"INV-2026-0051","item":"Kato Design"},{"name":"INV-2026-0052","item":"Fjord Labs"}]}
+  size="md"
  />
 ```
 
@@ -72,6 +94,7 @@ import { ConfirmDialog } from '@launchwrighthq/ui/solid';
   description="Every member can read it after this."
   confirmLabel="Publish"
   cancelLabel="Cancel"
+  size="md"
  />
 ```
 
@@ -86,10 +109,12 @@ import { ConfirmDialog } from '@launchwrighthq/ui/solid';
 | `cancelLabel` | `string` | `"Cancel"` | The label of the cancel button. |
 | `danger` | `boolean` | `true` | A destructive action: the confirm button is red. |
 | `phrase` | `string` | `""` | The confirm button stays off until the user types this text. Empty asks for none. |
+| `list` | `ConfirmRow[]` | `[]` | The rows the action touches: a name and an item beside it. |
+| `size` | `DialogSize` | `"md"` | The width of the dialog. |
 | `onConfirm` | `function` |  | Called on Confirm. The parent closes the dialog. |
 | `onClose` | `function` |  | Called on Escape and on a click on the backdrop. The parent sets open to false. |
 
 ## Links
 
 - <a href="/framework/examples/client/app/ui-elements/overlays" target="_self">Open in the Client example</a>
-- [The source of ConfirmDialog on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/dialogs.tsx)
+- [The source of ConfirmDialog on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/confirm.tsx)

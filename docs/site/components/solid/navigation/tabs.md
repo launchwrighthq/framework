@@ -19,6 +19,7 @@ import { Tabs } from '@launchwrighthq/ui/solid';
   label="Project settings"
   items={[{"id":"general","label":"General"},{"id":"billing","label":"Billing"},{"id":"members","label":"Members"},{"id":"danger","label":"Danger zone","disabled":true}]}
   value="general"
+  variant="line"
  />
 ```
 
@@ -33,6 +34,7 @@ import { Tabs } from '@launchwrighthq/ui/solid';
   label="Project settings"
   items={[{"id":"general","label":"General"},{"id":"billing","label":"Billing"},{"id":"members","label":"Members"},{"id":"danger","label":"Danger zone","disabled":true}]}
   value="billing"
+  variant="line"
  />
 ```
 
@@ -47,6 +49,7 @@ import { Tabs } from '@launchwrighthq/ui/solid';
   label="Project settings"
   items={[{"id":"general","label":"General"},{"id":"billing","label":"Billing"}]}
   value="general"
+  variant="line"
  />
 ```
 
@@ -61,6 +64,7 @@ import { Tabs } from '@launchwrighthq/ui/solid';
   label="Project settings"
   items={[{"id":"active","label":"Active","count":1240},{"id":"paused","label":"Paused","count":0},{"id":"archived","label":"Archived","count":null}]}
   value="active"
+  variant="line"
  />
 ```
 
@@ -75,6 +79,37 @@ import { Tabs } from '@launchwrighthq/ui/solid';
   label="Project settings"
   items={[{"id":"section-1","label":"Section 1"},{"id":"section-2","label":"Section 2"},{"id":"section-3","label":"Section 3"},{"id":"section-4","label":"Section 4"},{"id":"section-5","label":"Section 5"},{"id":"section-6","label":"Section 6"},{"id":"section-7","label":"Section 7"},{"id":"section-8","label":"Section 8"},{"id":"section-9","label":"Section 9"},{"id":"section-10","label":"Section 10"},{"id":"section-11","label":"Section 11"},{"id":"section-12","label":"Section 12"}]}
   value="section-9"
+  variant="line"
+ />
+```
+
+### Pills
+
+<KitExample kit="solid" story="tabs" preset="pills" layout="fill" />
+
+```tsx
+import { Tabs } from '@launchwrighthq/ui/solid';
+
+<Tabs
+  label="Project settings"
+  items={[{"id":"general","label":"General"},{"id":"billing","label":"Billing"},{"id":"members","label":"Members"}]}
+  value="general"
+  variant="pills"
+ />
+```
+
+### Vertical
+
+<KitExample kit="solid" story="tabs" preset="vertical" layout="fill" />
+
+```tsx
+import { Tabs } from '@launchwrighthq/ui/solid';
+
+<Tabs
+  label="Project settings"
+  items={[{"id":"general","label":"General"},{"id":"billing","label":"Billing"},{"id":"members","label":"Members"},{"id":"danger","label":"Danger zone","disabled":true}]}
+  value="general"
+  variant="vertical"
  />
 ```
 
@@ -86,8 +121,10 @@ import { Tabs } from '@launchwrighthq/ui/solid';
 | `items` | `TabItem[]` | `[{"id":"general","label":"General"},{"id":"billing","label":"Billing"},{"id":"members","label":"Members"},{"id":"danger","label":"Danger zone","disabled":true}]` | The tabs: id, label, disabled and count. The story adds the panel content. |
 | `value` | `string` | `"general"` | The id of the selected tab. |
 | `onChange` | `function` |  | Called with the id of the selected tab. |
+| `variant` | `'line' \| 'pills' \| 'vertical'` | `"line"` | Pills for two or three short views, vertical for settings. |
+| `keepPanels` | `boolean` | `false` | An opened panel stays mounted and keeps its state. |
 
 ## Links
 
 - <a href="/framework/examples/client/app/ui-elements/navigation" target="_self">Open in the Client example</a>
-- [The source of Tabs on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/navigation.tsx)
+- [The source of Tabs on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/tabs.tsx)

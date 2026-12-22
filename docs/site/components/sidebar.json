@@ -24,20 +24,20 @@
             "link": "/components/react/controls/checkbox"
           },
           {
-            "text": "Input",
-            "link": "/components/react/controls/input"
+            "text": "Toggle",
+            "link": "/components/react/controls/toggle"
           },
           {
             "text": "Select",
             "link": "/components/react/controls/select"
           },
           {
-            "text": "Textarea",
-            "link": "/components/react/controls/textarea"
+            "text": "Input",
+            "link": "/components/react/controls/input"
           },
           {
-            "text": "Toggle",
-            "link": "/components/react/controls/toggle"
+            "text": "Textarea",
+            "link": "/components/react/controls/textarea"
           }
         ]
       },
@@ -72,6 +72,14 @@
           {
             "text": "Toggle Group",
             "link": "/components/react/inputs/toggle-group"
+          },
+          {
+            "text": "Number Field",
+            "link": "/components/react/inputs/number-field"
+          },
+          {
+            "text": "Form Section",
+            "link": "/components/react/inputs/form-section"
           }
         ]
       },
@@ -86,10 +94,6 @@
           {
             "text": "Sheet",
             "link": "/components/react/overlays/sheet"
-          },
-          {
-            "text": "Sheet Actions",
-            "link": "/components/react/overlays/sheet-actions"
           },
           {
             "text": "Popover",
@@ -120,8 +124,16 @@
             "link": "/components/react/overlays/confirm-dialog"
           },
           {
+            "text": "Confirm Provider",
+            "link": "/components/react/overlays/confirm-provider"
+          },
+          {
             "text": "Alert Dialog",
             "link": "/components/react/overlays/alert-dialog"
+          },
+          {
+            "text": "Guarded",
+            "link": "/components/react/overlays/guarded"
           }
         ]
       },
@@ -184,6 +196,46 @@
           {
             "text": "QR Code",
             "link": "/components/react/content/qr-code"
+          },
+          {
+            "text": "Collapsible",
+            "link": "/components/react/content/collapsible"
+          },
+          {
+            "text": "Tag Chip",
+            "link": "/components/react/content/tag-chip"
+          },
+          {
+            "text": "Detail List",
+            "link": "/components/react/content/detail-list"
+          },
+          {
+            "text": "Detail Head",
+            "link": "/components/react/content/detail-head"
+          },
+          {
+            "text": "List Group",
+            "link": "/components/react/content/list-group"
+          },
+          {
+            "text": "Separator",
+            "link": "/components/react/content/separator"
+          },
+          {
+            "text": "Count Up",
+            "link": "/components/react/content/count-up"
+          },
+          {
+            "text": "Phone Frame",
+            "link": "/components/react/content/phone-frame"
+          },
+          {
+            "text": "Desktop Frame",
+            "link": "/components/react/content/desktop-frame"
+          },
+          {
+            "text": "Device Toggle",
+            "link": "/components/react/content/device-toggle"
           }
         ]
       },
@@ -244,6 +296,18 @@
           {
             "text": "Table Skeleton",
             "link": "/components/react/feedback/table-skeleton"
+          },
+          {
+            "text": "Progress Bar",
+            "link": "/components/react/feedback/progress-bar"
+          },
+          {
+            "text": "Loading Pill",
+            "link": "/components/react/feedback/loading-pill"
+          },
+          {
+            "text": "Live Pill",
+            "link": "/components/react/feedback/live-pill"
           }
         ]
       }
@@ -265,20 +329,20 @@
             "link": "/components/solid/controls/checkbox"
           },
           {
-            "text": "Input",
-            "link": "/components/solid/controls/input"
+            "text": "Toggle",
+            "link": "/components/solid/controls/toggle"
           },
           {
             "text": "Select",
             "link": "/components/solid/controls/select"
           },
           {
-            "text": "Textarea",
-            "link": "/components/solid/controls/textarea"
+            "text": "Input",
+            "link": "/components/solid/controls/input"
           },
           {
-            "text": "Toggle",
-            "link": "/components/solid/controls/toggle"
+            "text": "Textarea",
+            "link": "/components/solid/controls/textarea"
           }
         ]
       },
@@ -313,6 +377,14 @@
           {
             "text": "Toggle Group",
             "link": "/components/solid/inputs/toggle-group"
+          },
+          {
+            "text": "Number Field",
+            "link": "/components/solid/inputs/number-field"
+          },
+          {
+            "text": "Form Section",
+            "link": "/components/solid/inputs/form-section"
           }
         ]
       },
@@ -327,10 +399,6 @@
           {
             "text": "Sheet",
             "link": "/components/solid/overlays/sheet"
-          },
-          {
-            "text": "Sheet Actions",
-            "link": "/components/solid/overlays/sheet-actions"
           },
           {
             "text": "Popover",
@@ -361,8 +429,16 @@
             "link": "/components/solid/overlays/confirm-dialog"
           },
           {
+            "text": "Confirm Provider",
+            "link": "/components/solid/overlays/confirm-provider"
+          },
+          {
             "text": "Alert Dialog",
             "link": "/components/solid/overlays/alert-dialog"
+          },
+          {
+            "text": "Guarded",
+            "link": "/components/solid/overlays/guarded"
           }
         ]
       },
@@ -425,6 +501,46 @@
           {
             "text": "QR Code",
             "link": "/components/solid/content/qr-code"
+          },
+          {
+            "text": "Collapsible",
+            "link": "/components/solid/content/collapsible"
+          },
+          {
+            "text": "Tag Chip",
+            "link": "/components/solid/content/tag-chip"
+          },
+          {
+            "text": "Detail List",
+            "link": "/components/solid/content/detail-list"
+          },
+          {
+            "text": "Detail Head",
+            "link": "/components/solid/content/detail-head"
+          },
+          {
+            "text": "List Group",
+            "link": "/components/solid/content/list-group"
+          },
+          {
+            "text": "Separator",
+            "link": "/components/solid/content/separator"
+          },
+          {
+            "text": "Count Up",
+            "link": "/components/solid/content/count-up"
+          },
+          {
+            "text": "Phone Frame",
+            "link": "/components/solid/content/phone-frame"
+          },
+          {
+            "text": "Desktop Frame",
+            "link": "/components/solid/content/desktop-frame"
+          },
+          {
+            "text": "Device Toggle",
+            "link": "/components/solid/content/device-toggle"
           }
         ]
       },
@@ -485,6 +601,18 @@
           {
             "text": "Table Skeleton",
             "link": "/components/solid/feedback/table-skeleton"
+          },
+          {
+            "text": "Progress Bar",
+            "link": "/components/solid/feedback/progress-bar"
+          },
+          {
+            "text": "Loading Pill",
+            "link": "/components/solid/feedback/loading-pill"
+          },
+          {
+            "text": "Live Pill",
+            "link": "/components/solid/feedback/live-pill"
           }
         ]
       },

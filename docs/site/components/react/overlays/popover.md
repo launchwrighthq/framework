@@ -4,7 +4,7 @@
 
 Kit: Admin kit (React). Group: Overlays.
 
-A panel under a trigger button that does not block the page. A click outside or Escape closes it.
+A panel under a trigger button that does not block the page. It flips and moves to stay in the viewport. A click outside or Escape closes it.
 
 ## Examples
 
@@ -15,7 +15,7 @@ A panel under a trigger button that does not block the page. A click outside or 
 ```tsx
 import { Popover } from '@launchwrighthq/ui/react';
 
-<Popover label="Filters" title="Filters">Show only the invoices of this month.</Popover>
+<Popover label="Filters" title="Filters" side="bottom" align="start">Show only the invoices of this month.</Popover>
 ```
 
 ### Open
@@ -25,7 +25,33 @@ import { Popover } from '@launchwrighthq/ui/react';
 ```tsx
 import { Popover } from '@launchwrighthq/ui/react';
 
-<Popover label="Filters" title="Filters" open>Show only the invoices of this month.</Popover>
+<Popover
+  label="Filters"
+  title="Filters"
+  side="bottom"
+  align="start"
+  open
+>Show only the invoices of this month.</Popover>
+```
+
+### Right
+
+<KitExample kit="react" story="popover" preset="right" />
+
+```tsx
+import { Popover } from '@launchwrighthq/ui/react';
+
+<Popover label="Filters" title="Filters" side="right" align="start">Show only the invoices of this month.</Popover>
+```
+
+### Align end
+
+<KitExample kit="react" story="popover" preset="align end" />
+
+```tsx
+import { Popover } from '@launchwrighthq/ui/react';
+
+<Popover label="Filters" title="Filters" side="bottom" align="end">Show only the invoices of this month.</Popover>
 ```
 
 ## Props
@@ -35,10 +61,12 @@ import { Popover } from '@launchwrighthq/ui/react';
 | `label` | `string` | `"Filters"` | The text of the trigger button. |
 | `title` | `string` | `"Filters"` | The name of the panel for assistive technology. |
 | `children` | `string` | `"Show only the invoices of this month."` | The panel content. |
+| `side` | `'bottom' \| 'top' \| 'right' \| 'left'` | `"bottom"` | The side of the trigger to try first. |
+| `align` | `'start' \| 'center' \| 'end'` | `"start"` | The edge of the trigger that the panel lines up with. |
 | `open` | `boolean` | `false` | The state when the parent owns it. |
 | `onOpenChange` | `function` |  | Called with the new state. |
 
 ## Links
 
 - <a href="/framework/examples/admin/ui-elements/overlays" target="_self">Open in the Admin example</a>
-- [The source of Popover on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/overlays.tsx)
+- [The source of Popover on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/popover.tsx)

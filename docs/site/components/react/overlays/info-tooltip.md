@@ -18,6 +18,21 @@ import { InfoTooltip } from '@launchwrighthq/ui/react';
 <InfoTooltip
   text="Revenue counts paid invoices only."
   label="More information"
+  side="top"
+ />
+```
+
+### Right
+
+<KitExample kit="react" story="info-tooltip" preset="right" />
+
+```tsx
+import { InfoTooltip } from '@launchwrighthq/ui/react';
+
+<InfoTooltip
+  text="Revenue counts paid invoices only."
+  label="More information"
+  side="right"
  />
 ```
 
@@ -31,6 +46,7 @@ import { InfoTooltip } from '@launchwrighthq/ui/react';
 <InfoTooltip
   text="The new name shows on every invoice, every reminder and every export of the project. Members see it at once, and old links keep working."
   label="More information"
+  side="top"
  />
 ```
 
@@ -40,8 +56,9 @@ import { InfoTooltip } from '@launchwrighthq/ui/react';
 |---|---|---|---|
 | `text` | `string` | `"Revenue counts paid invoices only."` | The explanation. It is the tooltip and the description of the button. |
 | `label` | `string` | `"More information"` | The accessible name of the button. |
+| `side` | `'top' \| 'right' \| 'bottom' \| 'left'` | `"top"` | The side of the button to try first. |
 
 ## Links
 
 - <a href="/framework/examples/admin/ui-elements/overlays" target="_self">Open in the Admin example</a>
-- [The source of InfoTooltip on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/overlays.tsx)
+- [The source of InfoTooltip on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/tooltip.tsx)

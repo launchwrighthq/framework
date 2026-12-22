@@ -4,7 +4,7 @@
 
 Kit: Client kit (Solid). Group: Inputs.
 
-A combobox that filters its options as you type. The arrow keys move, Enter chooses and Escape closes the list.
+A field that opens a list with a search field, for one value or for several as chips. The arrow keys move, Enter chooses, Escape closes, and Backspace in the empty search field removes the last chip.
 
 ## Examples
 
@@ -18,7 +18,8 @@ import { SearchableSelect } from '@launchwrighthq/ui/solid';
 <SearchableSelect
   label="Country"
   options={[{"value":"ch","label":"Switzerland","keywords":["CH"]},{"value":"de","label":"Germany","keywords":["DE"]},{"value":"fr","label":"France","keywords":["FR"]},{"value":"it","label":"Italy","keywords":["IT"]},{"value":"es","label":"Spain","keywords":["ES"],"disabled":true}]}
-  placeholder="Search a country"
+  maxChips={2}
+  placeholder="Choose a country"
   emptyText="No match"
  />
 ```
@@ -34,7 +35,59 @@ import { SearchableSelect } from '@launchwrighthq/ui/solid';
   label="Country"
   options={[{"value":"ch","label":"Switzerland","keywords":["CH"]},{"value":"de","label":"Germany","keywords":["DE"]},{"value":"fr","label":"France","keywords":["FR"]},{"value":"it","label":"Italy","keywords":["IT"]},{"value":"es","label":"Spain","keywords":["ES"],"disabled":true}]}
   value="de"
-  placeholder="Search a country"
+  maxChips={2}
+  placeholder="Choose a country"
+  emptyText="No match"
+ />
+```
+
+### Multiple
+
+<KitExample kit="solid" story="searchable-select" preset="multiple" layout="fill" />
+
+```tsx
+import { SearchableSelect } from '@launchwrighthq/ui/solid';
+
+<SearchableSelect
+  label="Country"
+  options={[{"value":"ch","label":"Switzerland","keywords":["CH"]},{"value":"de","label":"Germany","keywords":["DE"]},{"value":"fr","label":"France","keywords":["FR"]},{"value":"it","label":"Italy","keywords":["IT"]},{"value":"es","label":"Spain","keywords":["ES"],"disabled":true}]}
+  value={["de","ch","fr","it"]}
+  multiple
+  maxChips={2}
+  placeholder="Choose a country"
+  emptyText="No match"
+ />
+```
+
+### Groups
+
+<KitExample kit="solid" story="searchable-select" preset="groups" layout="fill" />
+
+```tsx
+import { SearchableSelect } from '@launchwrighthq/ui/solid';
+
+<SearchableSelect
+  label="Region"
+  options={[{"value":"fra","label":"Frankfurt","group":"Europe","note":"12 ms, 3 zones"},{"value":"zrh","label":"Zurich","group":"Europe","note":"15 ms, 2 zones"},{"value":"par","label":"Paris","group":"Europe","note":"No free capacity","disabled":true},{"value":"iad","label":"Virginia","group":"North America","note":"92 ms, 6 zones"},{"value":"pdx","label":"Oregon","group":"North America","note":"148 ms, 4 zones"},{"value":"sin","label":"Singapore","group":"Asia","note":"171 ms, 3 zones"}]}
+  value="fra"
+  maxChips={2}
+  placeholder="Choose a region"
+  emptyText="No match"
+ />
+```
+
+### Server search
+
+<KitExample kit="solid" story="searchable-select" preset="server search" layout="fill" />
+
+```tsx
+import { SearchableSelect } from '@launchwrighthq/ui/solid';
+
+<SearchableSelect
+  label="Owner"
+  maxChips={2}
+  search
+  placeholder="Choose a person"
   emptyText="No match"
  />
 ```
@@ -48,7 +101,8 @@ import { SearchableSelect } from '@launchwrighthq/ui/solid';
 
 <SearchableSelect
   label="Country"
-  placeholder="Search a country"
+  maxChips={2}
+  placeholder="Choose a country"
   emptyText="No match"
  />
 ```
@@ -64,7 +118,8 @@ import { SearchableSelect } from '@launchwrighthq/ui/solid';
   label="Country"
   options={[{"value":"ch","label":"Switzerland","keywords":["CH"]},{"value":"de","label":"Germany","keywords":["DE"]},{"value":"fr","label":"France","keywords":["FR"]},{"value":"it","label":"Italy","keywords":["IT"]},{"value":"es","label":"Spain","keywords":["ES"],"disabled":true}]}
   value="ch"
-  placeholder="Search a country"
+  maxChips={2}
+  placeholder="Choose a country"
   emptyText="No match"
   disabled
  />
@@ -75,14 +130,17 @@ import { SearchableSelect } from '@launchwrighthq/ui/solid';
 | Name | Type | Default | Description |
 |---|---|---|---|
 | `label` | `string` | `"Country"` | The label above the field. |
-| `options` | `SearchOption[]` | `[{"value":"ch","label":"Switzerland","keywords":["CH"]},{"value":"de","label":"Germany","keywords":["DE"]},{"value":"fr","label":"France","keywords":["FR"]},{"value":"it","label":"Italy","keywords":["IT"]},{"value":"es","label":"Spain","keywords":["ES"],"disabled":true}]` | The options: value, label, keywords and disabled. |
-| `value` | `string \| null` | `""` | The chosen value. Empty means no choice. |
-| `placeholder` | `string` | `"Search a country"` | The text in the empty field. |
+| `options` | `SearchOption[]` | `[{"value":"ch","label":"Switzerland","keywords":["CH"]},{"value":"de","label":"Germany","keywords":["DE"]},{"value":"fr","label":"France","keywords":["FR"]},{"value":"it","label":"Italy","keywords":["IT"]},{"value":"es","label":"Spain","keywords":["ES"],"disabled":true}]` | The options: value, label, keywords, group, icon, note, count and disabled. |
+| `value` | `string \| null \| string[]` | `null` | The chosen value. With multiple it is a list. |
+| `multiple` | `boolean` | `false` | Takes several values, each one as a chip. |
+| `maxChips` | `number` | `2` | How many chips show with multiple. The others fold into one +N chip. |
+| `search` | `(query, signal) => Promise<SearchOption[]>` | `false` | Reads the options from a server. The story answers after 600 ms, and onEndReached reads the next page. |
+| `placeholder` | `string` | `"Choose a country"` | The text in the empty field. |
 | `emptyText` | `string` | `"No match"` | The text of an empty result. |
 | `disabled` | `boolean` | `false` | Turns the field off. |
-| `onChange` | `function` |  | Called with the chosen value. |
+| `onChange` | `function` |  | Called with the chosen value, or with the list of values. |
 
 ## Links
 
 - <a href="/framework/examples/client/app/ui-elements/inputs" target="_self">Open in the Client example</a>
-- [The source of SearchableSelect on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/inputs.tsx)
+- [The source of SearchableSelect on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/searchable-select.tsx)

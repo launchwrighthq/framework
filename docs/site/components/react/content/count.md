@@ -59,4 +59,4 @@ import { Count } from '@launchwrighthq/ui/react';
 ## Links
 
 - <a href="/framework/examples/admin/ui-elements/content" target="_self">Open in the Admin example</a>
-- [The source of Count on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/display.tsx)
+- [The source of Count on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/count.tsx)
