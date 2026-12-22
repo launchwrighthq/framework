@@ -60,7 +60,7 @@ Outbound webhooks with HMAC signatures, SSRF guard, Retry-After, delivery log an
 | `signer.envelope.data` | `string \| null` | `"data"` | The headers, the signed content and the body envelope of each attempt. |
 | `signer.envelope.delivery` | `string \| null` | `null` | The headers, the signed content and the body envelope of each attempt. |
 | `signer.envelope.id` | `string \| null` | `"id"` | The headers, the signed content and the body envelope of each attempt. |
-| `signer.envelope.type` | `string` | `"type"` | The headers, the signed content and the body envelope of each attempt. |
+| `signer.envelope.type` | `string \| null` | `"type"` | The headers, the signed content and the body envelope of each attempt. |
 | `signer.eventHeader` | `string` | `"Lw-Event"` | The headers, the signed content and the body envelope of each attempt. |
 | `signer.header` | `string` | `"Lw-Signature"` | The headers, the signed content and the body envelope of each attempt. |
 | `signer.userAgent` | `string` | `"Launchwright-Webhooks/1"` | The headers, the signed content and the body envelope of each attempt. |

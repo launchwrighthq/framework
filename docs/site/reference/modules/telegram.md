@@ -23,6 +23,7 @@ Telegram bot engine, command menus, bot registry, the shared send rate and block
 | `access.grantable` | `array` | `[]` | The role that may run the role commands, and the roles that `/grant` may give. |
 | `access.permissions.<name>` | `array` | `{}` | The config roles. |
 | `access.provider` | `config \| db` | `"config"` | `db` binds `DbRoleProvider` and adds `/grant`, `/revoke` and `/roles`. |
+| `access.refusals` | `reply \| silent` | `"reply"` | What a refused tap, wizard step or screen shows: the denied text (`reply`) or nothing (`silent`). |
 | `access.roles.<name>` | `array` | `{}` | The config roles. |
 | `accounts.identityWeight` | `integer` | `10` | The keeper weight of a user with a Telegram identity when two users merge. `0` gives none. |
 | `alerts.windowMs` | `integer` | `300000` | The mute window of a repeated alert of a sink that `TELEGRAM_ALERTS` makes. |
@@ -31,7 +32,7 @@ Telegram bot engine, command menus, bot registry, the shared send rate and block
 | `bots.<name>.checklist` |  |  | BotFather row key to on or off, for `lw tg checklist`. |
 | `bots.<name>.id` |  |  | The bot id. Required when the token is not in config. |
 | `bots.<name>.manager` |  |  | The bot adopts managed bots from its `managed_bot` updates. |
-| `bots.<name>.profile` |  |  | `name`, `description`, `shortDescription` (a text or `{ key }`), `menuButton`. |
+| `bots.<name>.profile` |  |  | `name`, `description`, `shortDescription` (a text or `{ key, values }`), `menuButton`. |
 | `bots.<name>.setup.account` |  |  | The label of the owner account. `--account` wins. |
 | `bots.<name>.setup.app` |  |  | The named Mini App: `shortName`, `title`, `description`, `photo` (640x360) and `url`. |
 | `bots.<name>.setup.descriptionPicture` |  |  | An image of 640x360, or an mp4 without sound of 320x180, 640x360 or 960x540. |
@@ -44,7 +45,7 @@ Telegram bot engine, command menus, bot registry, the shared send rate and block
 | `bots.<name>.setup.privacyUrl` |  |  | The `https` URL of the privacy policy. |
 | `bots.<name>.setup.splash` |  |  | `icon` (an SVG file) and `colour` (`#RRGGBB`) of the splash screen. |
 | `bots.<name>.setup.tokenKey` |  |  | The env key that the step `token` writes. |
-| `bots.<name>.token` |  |  | The token. Required with the `config` vault. |
+| `bots.<name>.token` |  |  | The token. Required with the `config` vault. With another vault, the bot uses it when the vault has no token of the bot. |
 | `bots.<name>.transport` |  |  | `webhook` or `polling`. |
 | `callbacks.refTtlMs` | `integer` | `2592000000` | The life of a callback ref. |
 | `chats.track` | `boolean` | `false` | `my_chat_member` writes the groups and channels of each bot to `telegram_chats`. |
@@ -65,7 +66,7 @@ Telegram bot engine, command menus, bot registry, the shared send rate and block
 | `loader.cadenceMs` | `integer` | `1500` | The ms between the animation edits of a `loader` without its own `cadenceMs`. A loader backs off at most `transport.floodCapSec`. |
 | `maintenance` | `boolean` | `false` | The default of the maintenance switch when the state store holds no flag. |
 | `managed.enabled` | `boolean` | `false` | The managed bot manager: the pool, the leases, activation and the leased bot feature. Needs `db`, `webhook.secret` and `webhook.baseUrl`. |
-| `managed.menuText` | `string \| object` | `"Open"` | The text of the menu button of a leased bot (a text or `{ key }`). |
+| `managed.menuText` | `string \| object` | `"Open"` | The text of the menu button of a leased bot (a text or `{ key, values }`). |
 | `managed.miniAppUrl` | `string` | optional | The Mini App that a leased bot opens. Required with `managed.enabled`. |
 | `managed.sync.cron` | `string` | `"0 */6 * * *"` | Job `telegram.managed_sync`: `getMe` of each managed bot. |
 | `managed.sync.enabled` | `boolean` | `true` | Job `telegram.managed_sync`: `getMe` of each managed bot. |
@@ -143,7 +144,5 @@ Telegram bot engine, command menus, bot registry, the shared send rate and block
 ## Guides {#guides}
 
 - [Soft Delete and Erasure](/database/soft-delete-erasure)
-- [Telegram](/digging-deeper/telegram)
-- [Telegram](/digging-deeper/telegram)
 - [Telegram](/digging-deeper/telegram)
 - [Userbots](/digging-deeper/userbots)
