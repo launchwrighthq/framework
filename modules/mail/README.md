@@ -76,8 +76,11 @@ characters at most. A control character, a CR or an LF fails with `mail.message.
 | `resend` | `apiKey`, `endpoint`, `from`, `timeoutMs` | attachments, headers, tags, idempotency | `POST /emails`. |
 | `rapidmail` | `apiKey`, `endpoint`, `from`, `timeoutMs`, `confirmMs` (25000), `confirmPollMs` (2500) | attachments, headers, tags, idempotency | rapidmail.work `POST /v1/emails` (not rapidmail.de). `to`, `cc` and `bcc` go as bare addresses. A 200 answer means only that the API took the email, so `send` reads `GET /v1/emails/:id` until an `email.queued`, `email.sent` or `email.delivered` event shows. An email still `failed` at the end of `confirmMs` throws `mail.transport.rejected` with code `submission_failed` (retryable). An email with no such event at the end (still `pending`) has not left, so it is not sent: it throws with code `unconfirmed` (retryable) and `context.messageId`, and the outbox retries the row. The outbox gives each row an `idempotencyKey`, so a retry of an email that left late sends nothing twice. A key without `emails:read` gives `providerMetadata.confirmed: 'unread'` and trusts the 200. `confirmMs: 0` skips the read. |
 | `smtp` | `host`, `port`, `security` (`tls`, `starttls`, `none`), `user`, `pass`, `from`, `timeoutMs` | attachments, headers | nodemailer. Bcc goes into the envelope only. |
-| `log` | `from`, `body` | all | Sends nothing. Writes one `mail.sent` line. The text part goes into the line only with `body: true`. |
+| `log` | `from`, `body` | all | Sends nothing. Writes one `mail.sent` line. The text part goes into the line only with `body: true`. In `local` and `test` the line holds the subject. In each other environment it holds `subjectLength`, because a subject can hold a sign-in code, and the first send writes one `mail.not_sent` warning. |
 | `fake` | `from`, `capabilities` | all, or the listed ones | Keeps each message in `sent`. `failNext(error)` makes the next send throw. |
+
+The environment of the `log` transport comes from the config, which reads `LW_ENV`. A server without
+`LW_ENV` counts as `local`, so its log holds the subjects. Set `LW_ENV` on each server.
 
 Errors: `mail.transport.rejected` for a refusal and `mail.transport.unreachable` for no answer.
 `context.status`, `context.code` and `context.retryable` (no answer, 429, 5xx, SMTP 4xx) say what

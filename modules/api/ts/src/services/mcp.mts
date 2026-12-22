@@ -10,7 +10,7 @@ import type { McpInstructions } from '../config.mts';
 import { actorScopes, rbacActor } from './actor.mts';
 import type { Catalogue, CatalogueEntry } from './catalogue.mts';
 import { apiSettings } from './endpoint.mts';
-import { errorFields, wireCode } from './errors.mts';
+import { errorFields, markMapped, wireCode } from './errors.mts';
 import { withIdempotency } from './idempotency.mts';
 import { scopesAllow } from './scopes.mts';
 import { idempotencyKeySchema, type JsonSchema, jsonSchema } from './openapi.mts';
@@ -287,6 +287,7 @@ export class McpServer {
     const fields = errorFields(err);
     const facts: ErrorFacts = { status: err.status, code: wireCode(apiSettings(ctx.container), err.code), message: err.message, fields };
     let body: unknown = { code: facts.code, message: facts.message, ...fields };
+    markMapped(ctx);
     if (ctx.container.has(HTTP_ERROR_BODY)) {
       try {
         const shaped = ctx.get(HTTP_ERROR_BODY)(facts, ctx);

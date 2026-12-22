@@ -294,6 +294,26 @@ def _raised() -> BaseException:
         return error
 
 
+async def _hides_url_secrets(
+    d: ErrorTracker, one: Callable[[ErrorTracker], dict[str, Any] | None]
+) -> None:
+    await d.capture(
+        RuntimeError("GET /login?token=tok-123&page=2 failed"),
+        {
+            "tags": {"target": "https://app.example.com/login?page=2&code=shh-456"},
+            "request": {"method": "GET", "url": "/login?token=tok-123&page=2"},
+        },
+    )
+    event = one(d)
+    if event is None:
+        return
+    value = event["exception"]["values"][0]["value"]
+    assert value == "GET /login?token=[scrubbed]&page=2 failed"
+    assert event["tags"]["target"] == "https://app.example.com/login?page=2&code=[scrubbed]"
+    assert event["request"] == {"method": "GET", "url": "/login?token=[scrubbed]&page=2"}
+    _no_secret(event)
+
+
 def errors_contract(
     sent: Callable[[ErrorTracker], list[dict[str, Any]]], stamp: Stamp | None = None
 ) -> ContractSuite[ErrorTracker]:
@@ -393,6 +413,9 @@ def errors_contract(
         }
         _no_secret(event)
 
+    async def url_params(d: ErrorTracker) -> None:
+        await _hides_url_secrets(d, one)
+
     async def lw_error(d: ErrorTracker) -> None:
         await d.capture(
             LaunchwrightError(
@@ -424,6 +447,9 @@ def errors_contract(
             ),
             ContractCase(
                 "redacts secret keys in extra, tags and request headers before it sends", redacts
+            ),
+            ContractCase(
+                "keeps the query of a URL and hides the value of each secret parameter", url_params
             ),
             ContractCase(
                 "a LaunchwrightError adds the tag error.code and its context as extra.errorContext",

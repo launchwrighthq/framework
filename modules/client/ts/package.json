@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.mts",
     "./server": "./src/services/server.mts",
+    "./qa": "./src/services/qa-states.mts",
     "./demo": "./src/demo/index.mts",
     "./example": "./src/example/index.mts",
     "./solid": "./src/solid/index.mts",

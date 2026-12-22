@@ -15444,6 +15444,15 @@
           "default": null
         },
         {
+          "key": "metadata",
+          "name": "metadata",
+          "type": "jsonb",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
           "key": "createdAt",
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -21053,6 +21062,504 @@
       "indexes": [],
       "uniques": [],
       "foreignKeys": []
+    },
+    {
+      "module": "userbots",
+      "key": "accounts",
+      "identifier": "userbots_accounts",
+      "name": "userbots_accounts",
+      "tenantScoped": false,
+      "columns": [
+        {
+          "key": "id",
+          "name": "id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "default": "gen_random_uuid()",
+          "runtimeDefault": "uuidv7"
+        },
+        {
+          "key": "label",
+          "name": "label",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "tgUserId",
+          "name": "tg_user_id",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "username",
+          "name": "username",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "phoneEnc",
+          "name": "phone_enc",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "phoneHint",
+          "name": "phone_hint",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "country",
+          "name": "country",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "state",
+          "name": "state",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "'active'"
+        },
+        {
+          "key": "sessionEnc",
+          "name": "session_enc",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "app",
+          "name": "app",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "leasedUntil",
+          "name": "leased_until",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "leasedBy",
+          "name": "leased_by",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "usageDay",
+          "name": "usage_day",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "lookupsToday",
+          "name": "lookups_today",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "0"
+        },
+        {
+          "key": "callsToday",
+          "name": "calls_today",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "0"
+        },
+        {
+          "key": "lastCallAt",
+          "name": "last_call_at",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "restUntil",
+          "name": "rest_until",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "lookupsPerDay",
+          "name": "lookups_per_day",
+          "type": "integer",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "callsPerDay",
+          "name": "calls_per_day",
+          "type": "integer",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "gapSeconds",
+          "name": "gap_seconds",
+          "type": "integer",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "lastOkAt",
+          "name": "last_ok_at",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "lastError",
+          "name": "last_error",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "lastErrorAt",
+          "name": "last_error_at",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "createdAt",
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "now()"
+        },
+        {
+          "key": "updatedAt",
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "now()"
+        }
+      ],
+      "primaryKey": [],
+      "indexes": [
+        {
+          "name": null,
+          "columns": [
+            "label"
+          ],
+          "unique": true
+        },
+        {
+          "name": null,
+          "columns": [
+            "tg_user_id"
+          ],
+          "unique": true
+        },
+        {
+          "name": null,
+          "columns": [
+            "state"
+          ],
+          "unique": false
+        }
+      ],
+      "uniques": [],
+      "foreignKeys": []
+    },
+    {
+      "module": "userbots",
+      "key": "logins",
+      "identifier": "userbots_logins",
+      "name": "userbots_logins",
+      "tenantScoped": false,
+      "columns": [
+        {
+          "key": "id",
+          "name": "id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "default": "gen_random_uuid()",
+          "runtimeDefault": "uuidv7"
+        },
+        {
+          "key": "label",
+          "name": "label",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "phoneEnc",
+          "name": "phone_enc",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "codeHashEnc",
+          "name": "code_hash_enc",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "sessionEnc",
+          "name": "session_enc",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "app",
+          "name": "app",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "accountId",
+          "name": "account_id",
+          "type": "uuid",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "createdBy",
+          "name": "created_by",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "expiresAt",
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "busyUntil",
+          "name": "busy_until",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "createdAt",
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "now()"
+        }
+      ],
+      "primaryKey": [],
+      "indexes": [
+        {
+          "name": null,
+          "columns": [
+            "expires_at"
+          ],
+          "unique": false
+        },
+        {
+          "name": null,
+          "columns": [
+            "account_id"
+          ],
+          "unique": false
+        }
+      ],
+      "uniques": [],
+      "foreignKeys": [
+        {
+          "columns": [
+            "account_id"
+          ],
+          "table": "userbots_accounts",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      ]
+    },
+    {
+      "module": "userbots",
+      "key": "peers",
+      "identifier": "userbots_peers",
+      "name": "userbots_peers",
+      "tenantScoped": false,
+      "columns": [
+        {
+          "key": "accountId",
+          "name": "account_id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "peerId",
+          "name": "peer_id",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "username",
+          "name": "username",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "kind",
+          "name": "kind",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "accessHash",
+          "name": "access_hash",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "resolvedAt",
+          "name": "resolved_at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        }
+      ],
+      "primaryKey": [
+        "account_id",
+        "peer_id"
+      ],
+      "indexes": [
+        {
+          "name": null,
+          "columns": [
+            "peer_id"
+          ],
+          "unique": false
+        },
+        {
+          "name": null,
+          "columns": [
+            "username"
+          ],
+          "unique": false
+        }
+      ],
+      "uniques": [],
+      "foreignKeys": [
+        {
+          "columns": [
+            "account_id"
+          ],
+          "table": "userbots_accounts",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      ]
     },
     {
       "module": "webhooks",

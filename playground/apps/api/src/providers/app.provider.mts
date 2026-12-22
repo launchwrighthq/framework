@@ -8,8 +8,10 @@ import { botDeps, partnerBotsTelegram, partnersFeature, telegramNoticeChannel } 
 import { PERMISSIONS } from '@launchwrighthq/rbac';
 import { REWARD_KINDS, SHARE_SOURCES } from '@launchwrighthq/referrals';
 import { TELEGRAM_FEATURES } from '@launchwrighthq/telegram';
+import { USERBOTS_TRANSPORT } from '@launchwrighthq/userbots';
 import { abtestsCatalog } from '../domain/abtests/catalog.mts';
 import { creditPackSource, creditsRewardKind } from '../domain/referrals/rewards.mts';
+import { demoTelegram } from '../domain/userbots/telegram.mts';
 import { playgroundConfig } from '../modules/settings/index.mts';
 import notesPermissions from '../permissions.mts';
 import startFeature from '../telegram/start.feature.mts';
@@ -18,7 +20,7 @@ import trialFeature from '../telegram/trial.feature.mts';
 /**
  * The bindings of playground: the product permission leaves, the dynamic config registry, the A/B
  * test catalog, the referral reward kind and share source, the fake pixel drivers of the partner
- * integrations, the partner bots on the managed bot manager, the Telegram features, with the
+ * integrations, the partner bots on the managed bot manager, the fake Telegram of `userbots`, the Telegram features, with the
  * partner commands when `partners` is on, and the channel of the staff notice of a new request:
  * `notify` when it is on, else the brand bot. The `tenancy` provider mounts the tenant middleware
  * itself, before the guards.
@@ -39,6 +41,7 @@ export default provider({
     if (app.has(PIXEL_DRIVERS)) {
       app.instance(PIXEL_DRIVERS, { meta: new FakePixel({ field: 'fbEvent' }), tiktok: new FakePixel({ field: 'ttEvent' }), googleAds: new FakePixel({ field: 'actionId' }), ga4: new FakePixel({ field: 'gaEvent' }) });
     }
+    if (app.has(USERBOTS_TRANSPORT)) app.instance(USERBOTS_TRANSPORT, demoTelegram.transport);
     // The partner bots run on the managed bot manager of telegram.
     if (app.has(PARTNERS)) partnerBotsTelegram(app);
   },

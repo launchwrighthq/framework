@@ -103,6 +103,8 @@ export interface RouteOptions {
   bodyLimitAfterMiddleware?: boolean;
   timeout?: number;
   admission?: string;
+  /** `raw`: the server parses no body, so `input` holds the query and the path values and the handler reads `ctx.req`. */
+  body?: 'raw';
   /** The `Content-Security-Policy` of this route, or `false` for none. */
   csp?: string | false;
 }
@@ -143,6 +145,8 @@ export interface RouteSettings {
   readonly bodyLimitAfterMiddleware?: boolean;
   readonly timeout?: number;
   readonly admission?: string;
+  /** `raw`: the handler reads the request body itself. */
+  readonly body?: 'raw';
   /** The `og` option of the innermost group that sets one. */
   readonly og?: GroupOg;
   /** The `Content-Security-Policy` of the route, or `false` for none. */
@@ -291,6 +295,7 @@ function routeSettings(s: RouteSettings, o: RouteOptions | undefined): RouteSett
       bodyLimitAfterMiddleware: o.bodyLimitAfterMiddleware,
       timeout: o.timeout,
       admission: o.admission,
+      body: o.body,
       csp: o.csp,
     }),
     middleware: [...s.middleware, ...(o.middleware ?? [])],

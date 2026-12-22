@@ -8,6 +8,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any
 
+from .apps import Target
 from .errors import BootError, LaunchwrightError
 from .health import HealthRegistry
 from .lifecycle import Lifecycle
@@ -34,7 +35,8 @@ def environment_of(env_file: str) -> str | None:
 
 
 class BootContext:
-    """What ``Provider.register`` and a boot rule read. ``make_container`` provides it."""
+    """What ``Provider.register`` and a boot rule read. ``make_container`` provides it.
+    ``target`` names the app and the process that the container runs."""
 
     def __init__(
         self,
@@ -43,11 +45,13 @@ class BootContext:
         lifecycle: Lifecycle,
         has: Callable[[Any], bool],
         health: HealthRegistry | None = None,
+        target: Target | None = None,
     ) -> None:
         self.settings = settings
         self.kernel = kernel
         self.lifecycle = lifecycle
         self.health = health if health is not None else HealthRegistry()
+        self.target = target if target is not None else Target()
         self.env = environment_of(settings.env_file)
         self._has = has
         self._rules: dict[str, tuple[str, BootRuleCheck]] = {}

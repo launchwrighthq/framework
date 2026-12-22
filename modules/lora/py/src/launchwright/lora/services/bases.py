@@ -21,6 +21,9 @@ LOADERS = frozenset({"diffusers", "comfyui"})
 
 Target = Literal["image", "video"]
 
+#: The noise scheduler of a flow-matching base model.
+DEFAULT_NOISE_SCHEDULER = "flowmatch"
+
 
 @dataclass(frozen=True)
 class MusubiArch:
@@ -75,6 +78,7 @@ class LoraBase:
 
     ``ai_toolkit`` is the ``model`` block of an ai-toolkit job, without ``name_or_path``.
     ``musubi`` holds ``arch`` (a key of ``MUSUBI_ARCHS``), and optional ``task`` and ``i2v``.
+    ``noise_scheduler`` is ``train.noise_scheduler`` of an ai-toolkit job.
     """
 
     key: str
@@ -83,6 +87,7 @@ class LoraBase:
     loaders: frozenset[str]
     ai_toolkit: Mapping[str, Any] = field(default_factory=dict)
     musubi: Mapping[str, Any] = field(default_factory=dict)
+    noise_scheduler: str = DEFAULT_NOISE_SCHEDULER
 
     def musubi_arch(self) -> MusubiArch:
         name = self.musubi.get("arch")
@@ -104,17 +109,24 @@ def _base(
     *,
     ai_toolkit: Mapping[str, Any] | None = None,
     musubi: Mapping[str, Any] | None = None,
+    noise_scheduler: str = DEFAULT_NOISE_SCHEDULER,
 ) -> LoraBase:
     return LoraBase(
-        key, target, frozenset(trainers), frozenset(loaders), ai_toolkit or {}, musubi or {}
+        key,
+        target,
+        frozenset(trainers),
+        frozenset(loaders),
+        ai_toolkit or {},
+        musubi or {},
+        noise_scheduler,
     )
 
 
 DEFAULT_BASES: Mapping[str, LoraBase] = {
     b.key: b
     for b in (
-        _base("sd15", "image", ["ai-toolkit"], ai_toolkit={"arch": "sd1"}),
-        _base("sdxl", "image", ["ai-toolkit"], ai_toolkit={"arch": "sdxl"}),
+        _base("sd15", "image", ["ai-toolkit"], ai_toolkit={"arch": "sd1"}, noise_scheduler="ddpm"),
+        _base("sdxl", "image", ["ai-toolkit"], ai_toolkit={"arch": "sdxl"}, noise_scheduler="ddpm"),
         _base("flux-dev", "image", ["ai-toolkit"], ai_toolkit={"arch": "flux", "quantize": True}),
         _base("flux2-dev", "image", ["ai-toolkit"], ai_toolkit={"arch": "flux2", "quantize": True}),
         _base(
@@ -216,7 +228,8 @@ class BaseTable:
 
 def base_from_config(key: str, raw: Mapping[str, Any]) -> LoraBase:
     """A ``LoraBase`` from a config entry (``target``, ``trainers``, ``loaders``, ``aiToolkit``,
-    ``musubi``). Raise ``lora.base.invalid`` for an unknown trainer, loader or target."""
+    ``musubi``, ``noiseScheduler``). Raise ``lora.base.invalid`` for an unknown trainer, loader or
+    target, and for a scheduler that is no name."""
     target = raw.get("target", "image")
     trainers = frozenset(raw.get("trainers", ()))
     loaders = frozenset(raw.get("loaders", ("diffusers", "comfyui")))
@@ -230,6 +243,9 @@ def base_from_config(key: str, raw: Mapping[str, Any]) -> LoraBase:
     musubi = dict(raw.get("musubi", {}))
     if "musubi-tuner" in trainers and str(musubi.get("arch")) not in MUSUBI_ARCHS:
         problems.append(f"musubi.arch must be one of {sorted(MUSUBI_ARCHS)}")
+    scheduler = raw.get("noiseScheduler", raw.get("noise_scheduler", DEFAULT_NOISE_SCHEDULER))
+    if not isinstance(scheduler, str) or not scheduler:
+        problems.append("noiseScheduler must be the name of a scheduler")
     if problems:
         raise LaunchwrightError(
             "lora.base.invalid",
@@ -243,4 +259,5 @@ def base_from_config(key: str, raw: Mapping[str, Any]) -> LoraBase:
         loaders,
         dict(raw.get("aiToolkit", raw.get("ai_toolkit", {}))),
         musubi,
+        scheduler,
     )

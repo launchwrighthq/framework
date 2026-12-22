@@ -7,7 +7,10 @@ import { bigint, date, index, numeric, primaryKey, uniqueIndex } from 'drizzle-o
 /** An amount in minor units, read as a `bigint`. Token base units of 18 decimals need more than 2^53. */
 const amount = () => bigint({ mode: 'bigint' });
 
-/** One feature that a paid order grants. `days` absent: the grant does not end (one-time orders). */
+/**
+ * One feature that a paid order grants. `days` absent: the grant does not end (one-time orders).
+ * A one-time grant with `days` starts at the end of the running grant of the subject and feature.
+ */
 export interface FeatureGrant {
   feature: string;
   days?: number;
@@ -171,6 +174,8 @@ export const entitlements = table(
     validFrom: col.timestamp().default(sql`now()`),
     validUntil: col.timestamp().nullable(),
     revokedAt: col.timestamp().nullable(),
+    /** Facts of the product. */
+    metadata: col.json<Record<string, unknown>>().nullable(),
     createdAt: col.createdAt(),
     updatedAt: col.updatedAt(),
   },

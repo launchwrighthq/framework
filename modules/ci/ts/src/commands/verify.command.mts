@@ -27,6 +27,12 @@ export interface VerifyCommandOptions {
   env?: Record<string, string | undefined> | string;
 }
 
+/**
+ * Tells an `lw` step to evaluate the config with the shell only, as `lw verify` does, and to leave the
+ * local env file out. `cli/src/env-file.mts` reads it.
+ */
+const STEP_ENV = { LW_SHELL_CONFIG: '1' };
+
 /** The name of the last gate step, and its key in the result record. */
 const TEST_STEP = 'lw test';
 
@@ -156,6 +162,7 @@ export async function gateCommand(args: string[], opts: VerifyCommandOptions): P
     parallel: cfg.parallel,
     all: all === true,
     record: true,
+    env: { ...process.env, ...STEP_ENV },
     ...(retry ? { retryFailed: retry } : {}),
     out: opts.out,
     err: opts.err,

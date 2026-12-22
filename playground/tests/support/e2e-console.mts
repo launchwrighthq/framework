@@ -14,6 +14,8 @@ export const OPERATOR_ROLE = 'Support lead';
 export const PARTNER_PATH = '/__e2e/partner';
 /** The path that makes a user of the visitor of the request and signs it in. */
 export const JOIN_PATH = '/__e2e/join';
+/** The path that seeds the Telegram accounts of the showcase. */
+export const USERBOTS_PATH = '/__e2e/userbots';
 /** The credits of the welcome credits offer of the `seed=offer` link. */
 export const OFFER_CREDITS = 25;
 /** Whose link the partner fixture mints: the owner, a new member, or an operator's Log in as. */

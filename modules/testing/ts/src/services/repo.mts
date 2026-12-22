@@ -65,10 +65,9 @@ interface Draft extends RepoPackage {
   rawDeps: string[];
 }
 
+/** Every dependency name: an npm workspace writes a plain range, and `repoPackages` keeps only the workspace packages. */
 function workspaceDeps(pkg: { dependencies?: Record<string, string>; devDependencies?: Record<string, string> }): string[] {
-  return Object.entries({ ...pkg.dependencies, ...pkg.devDependencies })
-    .filter(([, range]) => range.startsWith('workspace:'))
-    .map(([name]) => name);
+  return Object.keys({ ...pkg.dependencies, ...pkg.devDependencies });
 }
 
 /** The packages of the workspace. A module (a folder with `module.toml`) is one package with both sides. */

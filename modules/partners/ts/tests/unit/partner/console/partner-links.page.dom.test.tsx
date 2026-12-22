@@ -40,7 +40,7 @@ describe('Links page', () => {
     mountPartner('/links', ALL_LEAVES, { ...ANSWERS, 'GET /links': withoutKeys(LIST, PAYMENT_KEYS) });
     const grid = await screen.findByRole('table', { name: 'Links' });
     const row = (await within(grid).findByText('YouTube description')).closest('tr');
-    expect(shownCells(row).slice(5, 8)).toEqual(['301', '214', 'Dec 12, 2026, 10:00:00 AM']);
+    expect(shownCells(row).slice(5, 8)).toEqual(['301', '214', 'Dec 12, 2026, 10:00:00 AM UTC']);
     expect(within(grid).queryByText('Net revenue')).toBeNull();
   });
 

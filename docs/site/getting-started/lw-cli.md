@@ -98,11 +98,17 @@ A project can name another variable with `env.selector` of the config, for examp
 When the `pg` section `db` has no `url`, they take `DATABASE_URL` from that file, so the shell needs
 no `DATABASE_URL`.
 
-`lw deploy`, `lw monitoring` and `lw ops` evaluate `launchwright.config.ts` again with the values of
+Each module command and each project command evaluates `launchwright.config.ts` with the values of
 that env file under the shell environment, so a shell value wins. A config that reads
 `process.env` then sees the keys of the env file, and so does each project file that the config
-imports. A missing file gives no values. Every other command, such as `lw verify` and `lw test`,
-keeps a config that reads the shell only. `lw deploy run <environment>` evaluates the config with
+imports. A missing file gives no values.
+
+`lw` finds the name of the env file in the config, so it evaluates the config once with the shell
+only. The config must load without the env file: write `process.env.APP_URL ?? ''`, not a call that
+throws while the key is absent.
+
+These commands keep a config that reads the shell only, so each machine gives one result: `lw verify`
+with each `lw` step of the gate, `lw ci`, `lw test`, `lw contract` and `lw harness`. `lw deploy run <environment>` evaluates the config with
 its own key set: `.env.ci` or `--env-file`, then `LW_CI_SECRETS`, then the shell. See
 [Deployment](deployment.md#operator-keys). `lw deploy state status|restore` does the same.
 `lw deploy plan`, `apply` and `rollback` keep the config of the env file, and read the Terraform
@@ -152,7 +158,7 @@ the exit codes of its commands.
 | `lw add app <name> --runtime node\|python\|web` | Adds an app: its folder, its entry in the `apps` section and its workspace entry. See [Directory Structure](directory-structure.md#the-apps-section). |
 | `lw add app <name> --template status` | Adds the status app from its template, with its config section, its `env.toml` in `env.files` and a deploy target. See [Status App](../operations/status-app.md#adding-the-status-app). |
 | `lw install` | Runs the package install, then `uv sync --all-packages` when the project has a `pyproject.toml`, with `--locked` when `uv.lock` exists. Link mode and the restore after it sync without `--locked`. With `LW_FRAMEWORK_DIR`, it links a framework checkout. See [Linking a Framework Checkout](#linking-a-framework-checkout). |
-| `lw check [--baseline]` | Checks the project layout, the domain module rules, the `apps` section and `contracts/apps.json`, the lanes of `queue.lanes` and the version copies. It applies the two rules of [The SSR Rules](#ssr-rules) and the two of [The Image Rules](#image-rules). With the `tenancy` module, it reports a project table with no `tenant` option (`db.tenant.undeclared`) and raw SQL on a tenant table (`db.tenant.raw`). See [Tenancy](../security/tenancy.md#the-data-of-a-tenant). It warns about a listed module whose required modules the project does not list (`modules.requires`). `--baseline` writes `domains-baseline.json` with the current domain findings, so that `lw check` accepts them. See [Directory Structure](directory-structure.md#checking-the-layout) and [Project Structure](project-structure.md#adopting-modules). |
+| `lw check [--baseline]` | Checks the project layout, the domain module rules, the `apps` section and `contracts/apps.json`, the lanes of `queue.lanes`, the entries of `cli.commands` whose first word another command takes, and the version copies. It applies the two rules of [The SSR Rules](#ssr-rules) and the two of [The Image Rules](#image-rules). With the `tenancy` module, it reports a project table with no `tenant` option (`db.tenant.undeclared`) and raw SQL on a tenant table (`db.tenant.raw`). See [Tenancy](../security/tenancy.md#the-data-of-a-tenant). It warns about a listed module whose required modules the project does not list (`modules.requires`). `--baseline` writes `domains-baseline.json` with the current domain findings, so that `lw check` accepts them. See [Directory Structure](directory-structure.md#checking-the-layout) and [Project Structure](project-structure.md#adopting-modules). |
 | `lw apps contract [--check]` | Writes `contracts/apps.json` from the `apps` section and, with a Python app and an `env.toml`, the module sections and the overlay of each environment of `environments`. The Python env loader reads the file. Each app gets the modules that its modules require, and the command prints one `added` line per such app. `--check` writes nothing and exits 1 with the first difference. See [Environment](environment.md#using-the-values-in-code). |
 | `lw version [--env\|--json]` | Prints the stamp of the checkout: version, release id, commit and build time. See [Versioning and Releases](../operations/versioning.md). |
 | `lw release [patch\|minor\|major\|<X.Y.Z>] [--push] [--dry-run]` | Moves `VERSION`, writes the copies and the changelog, commits and tags. |
@@ -285,7 +291,9 @@ lw verify
    of the command. `lw stats` uses it with `app: 'register'`, so it sees the rollups that those
    modules and the project providers register, and boots no module. `withModules` adds modules
    to that app, and `optionalModules` adds each
-   one that the project has. `needs` names project data, such as `needs: ['schemaSources']`, and
+   one that the project has. `projectProviders: 'all'` adds every project provider with the
+   modules it requires: `lw tg menu sync` uses it, so it writes the commands of the product
+   features. `needs` names project data, such as `needs: ['schemaSources']`, and
    `subcommands` changes these fields for one subcommand. For example, `lw deploy static` boots
    `edge` too, and also `storage` when the project has it, so chunk retention
    ([Keeping Old Chunks](../operations/edge.md#keeping-old-chunks)) archives through the `storage`
@@ -309,8 +317,9 @@ project root:
 | `lw gpu weights ...` | `uv run lw-weights ...` | `weights` |
 | `lw fleet up\|rent\|release\|down\|status\|config\|groups\|hold\|stop\|resume\|shapes` | `uv run lw-fleet --config <file> ...` | `gpu` |
 
-The script gets the values of the local env file of the `dev` module (`dev.envFiles.local`,
-default `.env.local`). `lw fleet` writes the `gpu`, `queue`, `storage`, `db`, `config` and `stamp` sections
+The script gets the values of the env file of `lw --env <name>` (`dev.envFiles`, default
+`.env.local`) under the shell environment, so a shell value wins. The local file may be missing.
+Another environment without its file fails the command. `lw fleet` writes the `gpu`, `queue`, `storage`, `db`, `config` and `stamp` sections
 of the project config to a temporary file. Only you can read the file, and `lw fleet` deletes it after
 the run. Without uv on `PATH`, the command fails and names the uv install page.
 
@@ -382,9 +391,19 @@ cli: { commands: { 'podcasts reindex': { app: 'ai', command: 'podcasts-reindex',
 ```
 
 `lw podcasts reindex --full` runs `uv run podcasts-reindex --full` in the folder of the `python` app,
-with the project env. For a `node` app, it runs `npm exec --no -- <command>`. A `web` app runs no
-command. A name is lower case words with one space between them, and no name starts another. `lw`
-loads the config again when it changed, so a new entry runs at once.
+with the env file of `lw --env <name>` under the shell environment. For a `node` app, it runs
+`npm exec --no -- <command>`. A `web` app runs no command. A name is lower case words with one
+space between them, and no name starts another. `lw` loads the config again when it changed, so a
+new entry runs at once. `lw` leaves out an entry whose first word another command takes, and
+`lw check` reports it as `cli.commands`.
+
+An entry has three more options:
+
+| Option | Meaning |
+|---|---|
+| `command` as a list | One word per item, so a word can hold a space: `['podcasts-reindex', '--title', 'My Show']`. |
+| `cwd` | `app` (the default) runs in the app folder, and `root` in the project root with the program of the app (`uv run --project`, `npm exec --prefix`). |
+| `keys` | `app` (the default) gives the env file. `operator` gives the operator key set in place of it: `.env.ci`, then `LW_CI_SECRETS`, then the shell. See [Deployment](deployment.md#operator-keys). |
 
 ## Linking a Framework Checkout {#linking-a-framework-checkout}
 

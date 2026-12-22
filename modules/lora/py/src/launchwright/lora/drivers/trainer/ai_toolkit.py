@@ -63,7 +63,7 @@ def toolkit_job(job: TrainJob, base: LoraBase, device: str = "cuda:0") -> dict[s
             "train_unet": True,
             "train_text_encoder": False,
             "gradient_checkpointing": True,
-            "noise_scheduler": "flowmatch",
+            "noise_scheduler": base.noise_scheduler,
             "optimizer": "adamw8bit",
             "lr": job.learning_rate,
             "dtype": "bf16",

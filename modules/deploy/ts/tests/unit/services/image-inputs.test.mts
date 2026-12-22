@@ -30,6 +30,38 @@ describe('appInputs', () => {
     expect(inputs[0]).toEqual({ path: 'apps/api/Dockerfile', oid: blobId(files['apps/api/Dockerfile'] as string) });
   });
 
+  it.each([
+    ['a list', ['./apps/*', 'packages/*/', '!packages/util']],
+    ['an object with packages', { packages: ['apps/*', 'packages/core'] }],
+  ])('follows the npm workspaces of the root package.json: %s', async (_form, workspaces) => {
+    const files = projectFiles();
+    delete files['pnpm-workspace.yaml'];
+    delete files['pnpm-lock.yaml'];
+    files['package.json'] = JSON.stringify({ name: 'acme', private: true, workspaces });
+    files['package-lock.json'] = '{ "lockfileVersion": 3 }\n';
+    files['apps/api/package.json'] = JSON.stringify({ name: '@acme/api', dependencies: { '@acme/core': '^1.0.0' } });
+    files['packages/core/package.json'] = JSON.stringify({ name: '@acme/core', dependencies: { '@acme/util': '*' } });
+    const found = await inputsOf(files, 'api', 'apps/api');
+    expect(found.files.map((f) => f.path)).toEqual([
+      'apps/api/Dockerfile',
+      'apps/api/package.json',
+      'apps/api/src/main.mts',
+      'package-lock.json',
+      'package.json',
+      'packages/core/index.mts',
+      'packages/core/package.json',
+    ]);
+    const bumped = await inputsOf({ ...files, 'package-lock.json': '{ "lockfileVersion": 3, "packages": {} }\n' }, 'api', 'apps/api');
+    expect(bumped.tag).not.toBe(found.tag);
+  });
+
+  it('names the root package.json when it is no valid JSON', async () => {
+    const files = projectFiles();
+    delete files['pnpm-workspace.yaml'];
+    files['package.json'] = '{ "workspaces": [';
+    await expect(inputsOf(files, 'api', 'apps/api')).rejects.toMatchObject({ code: 'deploy.images.manifest', context: { file: 'package.json' } });
+  });
+
   it('hashes the recipe version, the platforms and each path with its object id', async () => {
     const found = await inputsOf(projectFiles(), 'web', 'apps/web');
     expect(found.hash).toBe(inputHash(['linux/amd64'], found.files));

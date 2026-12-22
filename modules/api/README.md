@@ -97,9 +97,11 @@ the endpoint is declared.
 Config `api.errorCodes` maps a module code to the code on the wire, for example
 `{ "api.scope.missing": "missing_scope" }`. Config `api.errorBody` sets the body shape: `nested`
 (`{ "error": { "code", "message", ...fields } }`, the default) or `flat` (`{ ...fields, "error":
-code }`). `errorBody.default` applies to every route; `errorBody.groups` names a route group or an
+code }`). `errorBody.default` applies to every API route; `errorBody.groups` names a route group or an
 API version, and the innermost group of a route wins. The endpoint, the `api-key` guard and the MCP
-server answer in this form. The fields of an input error are `fields`; an `HttpError` with an object
+server answer in this form. `apiProvider` also binds `HTTP_ERROR_BODY` of `http` when the app has
+none, so every other error of an API route has it too: a plain handler, a rate limit or a 500. An
+API route is a route of `r.api()`, of a group that `errorBody.groups` names, or with an endpoint. The fields of an input error are `fields`; an `HttpError` with an object
 `fields` property (the `http` extension) spreads it. Without these keys, every answer stays as in
 v0.1. `fixtures/wire/contract.json` holds a sample wire contract, `fixtures/wire/oauth.json`
 the OAuth flow, grants and metadata documents of a sample MCP server, and `fixtures/wire/mcp.json`

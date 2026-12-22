@@ -334,4 +334,20 @@ export const queueContract = defineContract<QueueDriver>('queue', QUEUE_SPEC_VER
       await d.complete(id);
     },
   },
+  {
+    name: 'a wake of a kind that the claim leaves out stays for a worker of that kind',
+    async run(d) {
+      const [mine, other] = [kind(), kind()];
+      const id = await d.enqueue({ kind: other, payload: {}, tenantId: null });
+      if (d.takeWake) {
+        // More rounds than the delivery limit of a broker: a wake that goes back is a new message.
+        for (let round = 0; round < 8; round++) expect(await d.takeWake([], [mine], 'w1', 5000, 0)).toBeNull();
+        expect(await d.takeWake([], [other], 'w2', 5000, 0)).toMatchObject({ id, attempts: 1 });
+      } else {
+        expect(await d.claim([mine], 'w1', 5000, 1)).toEqual([]);
+        expect(await claimUntil(d, [other], 1, { owner: 'w2' })).toMatchObject([{ id }]);
+      }
+      await d.complete(id);
+    },
+  },
 ], { casesFile: moduleFixture(import.meta.url, 'contract/queue.cases.json') });

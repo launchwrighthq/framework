@@ -5,6 +5,9 @@
 /** The text that replaces a scrubbed part of a string. */
 export const SCRUBBED = '[redacted]';
 
+/** The text that replaces the value of a secret URL parameter. It has no character that ends a value. */
+export const SCRUBBED_PARAM = '[scrubbed]';
+
 /**
  * The longest string that the scrubber keeps. A longer string is cut, and its last partial word
  * becomes `TRUNCATED`, so no half secret stays at the cut. Sentry also cuts long values.
@@ -27,6 +30,17 @@ const MAX_SCHEME = 32;
 const BEARER = /\b(Bearer)\s+[A-Za-z0-9._~+/=-]+/gi;
 /** A Telegram bot token, `<bot id>:<35 characters>`. In a Bot API URL it follows the letters `bot`. */
 const BOT_TOKEN = /(?<!\d)\d{5,12}:[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])/g;
+/**
+ * The name of a URL parameter, up to its `=`. It starts after `?`, `&` or `#`, or at the start of a
+ * query string with two parameters or more (`token=abc&page=2`). A delimiter of a URL inside a value
+ * is percent-encoded once per level: `%3F`, then `%253F`. `level` holds a `25` per level after the first.
+ */
+const PARAM =
+  /(?:[?&#](?:amp;)?|%(?:25)*(?:3F|26|23)|(?<![^\s"'<>])(?=[^\s"'<>?&#=]{1,256}=[^\s"<>&#]{0,2048}&[^\s"'<>?&#=]{1,256}=))(?<name>(?:(?!%(?:25)*(?:3F|26|23|3D))[^\s"'<>?&#=])+)(?:=|%(?<level>(?:25)*)3D)/gi;
+/** The end of a value. `encodeURIComponent` keeps an apostrophe, so one ends a value only as a closing quote. */
+const PARAM_END = /[\s"<>&#]|'(?=[,.;:)\]}]*(?:\s|$))|%(?<level>(?:25)*)(?:26|23)|$/g;
+/** One percent-encoded character of a name, at any level. */
+const ENCODED_CHAR = /%(?:25)*([0-9a-f]{2})/gi;
 /** The bound values that a Drizzle query error appends to its message. They are row values. */
 const QUERY_PARAMS = /\nparams: [\s\S]*$/;
 
@@ -81,13 +95,54 @@ export function scrubString(text: string): string {
   return cap(text).replace(QUERY_PARAMS, '').replace(WORD, urlPassword).replace(BEARER, `$1 ${SCRUBBED}`).replace(BOT_TOKEN, SCRUBBED);
 }
 
+/**
+ * The index where the value that starts at `from` ends. `level` is the encoding level of its `=`, or
+ * undefined for a plain `=`. A delimiter that is encoded deeper than the `=` is a part of the value.
+ */
+function valueEnd(text: string, from: number, level: string | undefined): number {
+  PARAM_END.lastIndex = from;
+  for (let m = PARAM_END.exec(text); m !== null; m = PARAM_END.exec(text)) {
+    const own = m.groups?.level;
+    if (own === undefined || (level !== undefined && own.length <= level.length)) return m.index;
+  }
+  return text.length;
+}
+
+/**
+ * Replaces the value of each URL parameter of `text` whose name `isSecret` matches, in a query and
+ * in a fragment. The rest of the URL stays. It also reads a percent-encoded URL inside a value.
+ */
+export function hideParamsIn(text: string, isSecret: (name: string) => boolean): string {
+  let out = '';
+  let pos = 0;
+  for (const m of text.matchAll(PARAM)) {
+    // A match inside a value that is hidden already.
+    if (m.index < pos) continue;
+    const { name, level } = m.groups as { name: string; level?: string };
+    if (!isSecret(name.replace(ENCODED_CHAR, (_, hex: string) => String.fromCharCode(Number.parseInt(hex, 16))))) continue;
+    const start = m.index + m[0].length;
+    const end = valueEnd(text, start, level);
+    if (end === start) continue;
+    out += text.slice(pos, start) + SCRUBBED_PARAM;
+    pos = end;
+  }
+  return out + text.slice(pos);
+}
+
 interface WalkOptions {
   dropKeys: boolean;
   cutUrls: boolean;
+  secretParam: ((name: string) => boolean) | undefined;
+}
+
+function scrubText(text: string, opts: WalkOptions): string {
+  const scrubbed = scrubString(text);
+  if (opts.cutUrls) return cutUrlsIn(scrubbed);
+  return opts.secretParam === undefined ? scrubbed : hideParamsIn(scrubbed, opts.secretParam);
 }
 
 function walk(value: unknown, depth: number, opts: WalkOptions): unknown {
-  if (typeof value === 'string') return opts.cutUrls ? cutUrlsIn(scrubString(value)) : scrubString(value);
+  if (typeof value === 'string') return scrubText(value, opts);
   if (depth > MAX_DEPTH || value === null || typeof value !== 'object') return value;
   if (Array.isArray(value)) return value.map((v) => walk(v, depth + 1, opts));
   const out: Record<string, unknown> = {};
@@ -101,10 +156,11 @@ function walk(value: unknown, depth: number, opts: WalkOptions): unknown {
 /**
  * Returns a copy of a plain value (the output of `redact`) with every string scrubbed. With
  * `dropKeys`, the keys of `DROPPED_KEYS` are left out at every level. With `cutUrls`, every URL
- * inside every string also loses its query and fragment (`cutUrlsIn`).
+ * inside every string also loses its query and fragment (`cutUrlsIn`). With `secretParam`, every
+ * URL keeps them, and only the value of a parameter that it matches is hidden (`hideParamsIn`).
  */
-export function scrubValue<T>(value: T, opts: { dropKeys?: boolean; cutUrls?: boolean } = {}): T {
-  return walk(value, 0, { dropKeys: opts.dropKeys ?? false, cutUrls: opts.cutUrls ?? false }) as T;
+export function scrubValue<T>(value: T, opts: { dropKeys?: boolean; cutUrls?: boolean; secretParam?: (name: string) => boolean } = {}): T {
+  return walk(value, 0, { dropKeys: opts.dropKeys ?? false, cutUrls: opts.cutUrls ?? false, secretParam: opts.secretParam }) as T;
 }
 
 /** A URL without its query and fragment. A fragment can hold a signed launch payload or a sign-in token. */

@@ -11,10 +11,15 @@ function missingSpecifier(message: string): string | undefined {
   return /['"]([^'"]+)['"]/.exec(message)?.[1];
 }
 
+/** The start of the error that a Vite SSR runner throws for a missing package. That error has no code. */
+const BUNDLER_MISSING = /^Could not resolve "[^"]+" imported by/;
+
 /** True when `cause` says that the peer itself is not installed, not a module that the peer imports. */
 function isMissingPeer(cause: unknown, name: string): boolean {
-  if ((cause as { code?: unknown } | null)?.code !== 'ERR_MODULE_NOT_FOUND') return false;
-  const missing = missingSpecifier(String((cause as { message?: unknown }).message ?? ''));
+  const { code, message } = (cause ?? {}) as { code?: unknown; message?: unknown };
+  const text = String(message ?? '');
+  if (code !== 'ERR_MODULE_NOT_FOUND' && !(code === undefined && BUNDLER_MISSING.test(text))) return false;
+  const missing = missingSpecifier(text);
   return missing === name || missing === packageOf(name);
 }
 

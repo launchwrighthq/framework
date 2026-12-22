@@ -106,6 +106,7 @@ ts:tenancy      runner=vitest memory=2G dir=modules/tenancy/ts/ -- ../../../node
 ts:testing      runner=vitest memory=2G dir=modules/testing/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/testing:*'
 ts:tunnel       runner=vitest memory=2G dir=modules/tunnel/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/tunnel:*'
 ts:ui           runner=vitest memory=2G dir=modules/ui/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/ui:*'
+ts:userbots     runner=vitest memory=2G dir=modules/userbots/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/userbots:*'
 ts:webhooks     runner=vitest memory=2G dir=modules/webhooks/ts/ -- ../../../node_modules/.bin/vitest run --config ../../../vitest.config.mts --project '@launchwrighthq/webhooks:*'
 py:ai-media     runner=pytest dir=modules/ai-media/py/ -- uv run --no-sync pytest
 py:audit        runner=pytest dir=modules/audit/py/ -- uv run --no-sync pytest

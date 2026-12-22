@@ -155,6 +155,7 @@ class PromptsSettings(SectionModel):
     model_config = _CONFIG
 
     dir: str | None = Field(default=None, min_length=1)
+    dirs: dict[str, str] = {}
     overrides: bool = False
     cache_ms: int = Field(default=30_000, ge=0)
 

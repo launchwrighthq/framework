@@ -35,6 +35,17 @@ def test_toolkit_job_holds_the_base_options_the_network_and_the_options(tmp_path
     assert process["sample"] == {"sample_every": 250}
 
 
+@pytest.mark.parametrize(
+    ("base", "scheduler"),
+    [("sd15", "ddpm"), ("sdxl", "ddpm"), ("flux-dev", "flowmatch"), ("qwen-image", "flowmatch")],
+)
+def test_toolkit_job_trains_with_the_noise_scheduler_of_the_base(
+    tmp_path: Path, base: str, scheduler: str
+) -> None:
+    body = toolkit_job(make_job(tmp_path, base=base), BaseTable().get(base))
+    assert body["config"]["process"][0]["train"]["noise_scheduler"] == scheduler
+
+
 def test_ai_toolkit_refuses_a_base_that_it_does_not_train(tmp_path: Path) -> None:
     job = make_job(tmp_path, base="hunyuan-video")
     error = raises("lora.base.unsupported", lambda: toolkit().train(job))

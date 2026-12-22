@@ -102,6 +102,32 @@ describe('IntervalRunner', () => {
     expect(runs).toBe(1);
   });
 
+  it('starts no run when stop comes while the run waits for its leader lock', async () => {
+    let open: () => void = () => undefined;
+    const free = new Promise<void>((resolve) => (open = resolve));
+    let statements = 0;
+    const db = {
+      dialect: 'pglite',
+      orm: {},
+      execute: async () => {
+        statements += 1;
+        await free;
+        return { rows: [{ ok: true }] };
+      },
+    } as unknown as Db;
+    const r = runner({ db });
+    let runs = 0;
+    r.every('late', 1_000, async () => void (runs += 1));
+    const tick = r.run('late');
+    const stopped = r.stop();
+    open();
+    expect(await tick).toBe('not_leader');
+    await stopped;
+    expect(runs).toBe(0);
+    // The take of the lock and its release.
+    expect(statements).toBe(2);
+  });
+
   it('logs a failed run and runs the next tick', async () => {
     const lines: Array<Record<string, unknown>> = [];
     const r = runner({ log: jsonLogger({ write: (l) => lines.push(JSON.parse(l) as Record<string, unknown>) }) });

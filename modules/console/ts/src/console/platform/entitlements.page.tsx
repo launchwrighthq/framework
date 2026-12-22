@@ -1,3 +1,4 @@
+import { useNow } from '@launchwrighthq/ui/react';
 import type { ReactNode } from 'react';
 import { EndpointGrid } from '../../react/services/endpoint-grid.tsx';
 import { CellLines, StatePill, TimeCell } from '../../react/services/grid-cells.tsx';
@@ -11,8 +12,18 @@ interface EntitlementRow {
   subjectId: string;
   feature: string;
   source: string;
+  validFrom: string;
   validUntil: string | null;
+  revokedAt: string | null;
   active: boolean;
+}
+
+/** A second purchase waits for the end of the first one, so a paid row can start later. */
+function State({ row }: { row: EntitlementRow }): ReactNode {
+  const now = useNow({ tickMs: 0 });
+  if (row.active) return <StatePill tone="success">active</StatePill>;
+  if (row.revokedAt === null && Date.parse(row.validFrom) > now) return <StatePill tone="info">upcoming</StatePill>;
+  return <StatePill tone="neutral">ended</StatePill>;
 }
 
 /** The features that the users and tenants hold (`GET /v1/console/payments/entitlements` of `payments`). */
@@ -32,8 +43,9 @@ export default function Entitlements(): ReactNode {
         { key: 'feature', label: 'Feature', render: (r) => <code>{r.feature}</code> },
         { key: 'subjectId', label: 'Holder', grow: true, render: (r) => <CellLines lines={[r.subjectId, r.subjectType]} /> },
         { key: 'source', label: 'Source' },
+        { key: 'validFrom', label: 'From', render: (r) => <TimeCell at={r.validFrom} /> },
         { key: 'validUntil', label: 'Until', render: (r) => (r.validUntil ? <TimeCell at={r.validUntil} /> : 'No end') },
-        { key: 'active', label: 'State', render: (r) => (r.active ? <StatePill tone="success">active</StatePill> : <StatePill tone="neutral">ended</StatePill>) },
+        { key: 'active', label: 'State', render: (r) => <State row={r} /> },
       ]}
     />
   );

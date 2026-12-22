@@ -12,6 +12,24 @@ async function put(root: string, files: Record<string, string>): Promise<void> {
   }
 }
 
+describe('repoPackages', () => {
+  it('follows a dependency of an npm workspace, whose range names no workspace protocol', async () => {
+    const root = await tmpDir();
+    await put(root, {
+      'package.json': '{ "name": "shop", "workspaces": ["apps/*", "packages/*"] }\n',
+      'package-lock.json': '{ "lockfileVersion": 3 }\n',
+      'apps/api/package.json': '{ "name": "@shop/api", "dependencies": { "@shop/core": "*", "hono": "^4.0.0" } }\n',
+      'packages/core/package.json': '{ "name": "@shop/core", "devDependencies": { "@shop/util": "^1.0.0" } }\n',
+      'packages/util/package.json': '{ "name": "@shop/util", "version": "1.0.0" }\n',
+    });
+    expect(repoPackages(root).map((p) => [p.name, p.deps])).toEqual([
+      ['@shop/api', ['@shop/core']],
+      ['@shop/core', ['@shop/util']],
+      ['@shop/util', []],
+    ]);
+  });
+});
+
 describe('repoTestFiles', () => {
   it('maps an e2e file of the e2e tier to Playwright and the plan of --tier e2e holds it', async () => {
     const root = await tmpDir();

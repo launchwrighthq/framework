@@ -1,4 +1,5 @@
-import type { EnvKey } from '@launchwrighthq/env';
+import { fileURLToPath } from 'node:url';
+import { type EnvKey, loadEnvRegistry, moduleKeys } from '@launchwrighthq/env';
 import { FakeSecretsDriver } from '@launchwrighthq/secrets';
 import { describe, expect, it } from 'vitest';
 import { extraServiceEnv, releaseEnv } from '../../../src/index.mts';
@@ -36,6 +37,8 @@ describe('extraServiceEnv', () => {
   });
 });
 
+const TELEGRAM_ENV = fileURLToPath(new URL('../../../../../telegram/env.toml', import.meta.url));
+
 /** DEPLOY_SSH_KEY is operator-only, AWS_REGION is a key of both, PORT an app key. None has an apps list, so each reaches the app. */
 const SCOPED = { keys: [key('DEPLOY_SSH_KEY', { scope: 'operator' }), key('AWS_REGION', { scope: 'both' }), key('PORT')], environments: { production: { PORT: '8080' } } };
 
@@ -47,6 +50,17 @@ describe('releaseEnv', () => {
     expect((err as Error).message).toContain('operator-only keys DEPLOY_SSH_KEY');
     expect(JSON.stringify(err)).not.toContain('ssh-sekret');
     expect((err as Error).message).not.toContain('ssh-sekret');
+  });
+
+  it.each(['SESSION', 'APP', 'USER_ID'])('refuses the %s key of a Telegram owner account, which module telegram declares', async (field) => {
+    const name = `TELEGRAM_ACCOUNT_MAIN_${field}`;
+    const registry = await loadEnvRegistry([TELEGRAM_ENV]);
+    // The app installs module telegram, so each key and family of the module is a key of the app.
+    const slice = { processes: ['web'], moduleKeys: moduleKeys([registry]) };
+    const store = new FakeSecretsDriver({ values: { [name]: 'account-sekret' } });
+    const err = await releaseEnv({ registry, store, app: 'api', env: 'production', slice }).catch((e: unknown) => e);
+    expect(err).toMatchObject({ code: 'deploy.env.operator', context: { app: 'api', keys: [name] } });
+    expect((err as Error).message).not.toContain('sekret');
   });
 
   it('gives an app the keys of scope both and app, and passes over an operator-only key with no value', async () => {

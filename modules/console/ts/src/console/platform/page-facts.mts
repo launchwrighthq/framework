@@ -65,3 +65,12 @@ export const tenantsFacts = consolePage({
   scope: 'platform',
   nav: { group: 'setup', parent: 'tenants', label: 'console.nav.tenants', icon: 'building-2', order: 10 },
 });
+
+// The accounts belong to the company, not to a tenant, so the page is not in the tenant console.
+export const userbotsFacts = consolePage({
+  path: '/userbots',
+  permission: 'userbots.read',
+  scope: 'platform',
+  description: 'console.userbots.lead',
+  nav: { group: 'platform', parent: 'integrations', label: 'console.nav.userbots', icon: 'user-round', order: 40 },
+});

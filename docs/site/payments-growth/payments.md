@@ -22,6 +22,7 @@ sources:
   - modules/payments/ts/src/services/proof-credits.mts
   - modules/payments/ts/src/services/credit-backfill.mts
   - modules/payments/ts/src/services/entitlements.mts
+  - modules/payments/ts/src/services/entitlement-window.mts
   - modules/payments/ts/src/services/transition.mts
   - modules/payments/ts/src/services/money.mts
   - modules/payments/ts/src/services/fold.mts
@@ -40,8 +41,8 @@ sources:
   - modules/payments/ts/src/jobs/fx-refresh.job.mts
   - modules/payments/ts/src/testing/fx-contract.mts
 synced:
-  commit: 45cf97413
-  hash: sha256:b5cec2f7198578416bd2f33e8496457622eb781ba86f718c6af4d594b0a0787a
+  commit: e02c81cec
+  hash: sha256:798f635ae4de5fc6619c1c3c5a1e2724b631e4fedfdc3a773ca8ccbfb8087958
 ---
 
 # Payments
@@ -441,12 +442,39 @@ A manual grant has the source `manual`. Pass `actor` to `grant` or `revoke` to w
 The change and its audit row commit in one transaction. A failed audit row throws
 `payments.audit.failed` and rolls the change back. The rules for the other sources:
 
-- A paid one-time order grants each feature for its `days`, or with no end.
+- A paid one-time order grants each feature for its `days`, or with no end. A second purchase of a
+  feature starts when the first one ends, so the buyer keeps all the days of both.
 - A paid subscription grants until the period end of the event, else for `periodDays`.
 - An `active` or `trialing` event moves the end later and never earlier, so a late event cannot
   shorten a period.
 - `past_due` keeps the paid period, and `canceled` ends the rows at the period end.
-- A full refund revokes the rows of the order.
+- A full refund revokes the rows of the order. The later rows of the feature keep their start.
+
+A row that waits for its start is not in `list`. Read it with `page(tenantId, { subject, feature })`,
+for example to show the last day that a buyer has paid for. `revoke` also ends the waiting rows.
+
+Three options of `grant` help with grants of your own. The next call adds 7 days after the days that
+the listener has, and only once for the promotion:
+
+```ts
+const now = new Date();
+await app.get(ENTITLEMENTS).grant({
+  subject: listener,
+  feature: 'pro',
+  validFrom: now,
+  validUntil: new Date(now.getTime() + 7 * 86_400_000),
+  after: 'running',
+  once: true,
+  sourceRef: `spring-promo:${listener.id}`,
+  metadata: { campaign: 'spring' },
+});
+```
+
+- `after: 'running'` moves the start to the end of the rows that have not ended, and keeps the
+  length. When one of those rows has no end, the grant starts at `validFrom`.
+- `once: true` returns the first row of the same tenant, feature, source and `sourceRef`, also when
+  that row is revoked. A call with no `sourceRef` throws `payments.entitlement.once`.
+- `metadata` stores facts of your product as JSON. The framework does not read them.
 
 ## Reacting to Events {#reacting-to-events}
 

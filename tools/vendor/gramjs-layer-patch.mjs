@@ -1,0 +1,77 @@
+// Rewrites an unpacked GramJS package onto the API schema of a TDLib commit: the schema text, LAYER,
+// the manifest and PATCHES.md. gramjs-layer.sh runs it and then generates the types again.
+//   node tools/vendor/gramjs-layer-patch.mjs <package folder> <td schema> <td commit> <layer> <version>
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+
+const NAME = '@launchwrighthq/gramjs';
+const FIRST_TYPE = 'inputPeerEmpty#';
+
+class PatchError extends Error {}
+
+/** The header of GramJS: the types that it declares before the first API constructor. */
+function gramjsHeader(text) {
+  const at = text.indexOf(`\n${FIRST_TYPE}`);
+  if (at < 0) throw new PatchError(`the GramJS schema has no ${FIRST_TYPE} line`);
+  return text.slice(0, at + 1);
+}
+
+/** The API types and functions of TDLib, without its own header of builtins and old types. */
+function tdBody(text) {
+  const mark = '---types---\n';
+  const at = text.indexOf(mark);
+  if (at < 0) throw new PatchError('the TDLib schema has no ---types--- line');
+  const body = text.slice(at + mark.length).replace(/^\n+/, '');
+  if (!body.startsWith(FIRST_TYPE)) throw new PatchError(`the TDLib types do not start with ${FIRST_TYPE}`);
+  return body;
+}
+
+function patches({ base, version, layer, commit }) {
+  return `# ${NAME} ${version}
+
+GramJS ${base} (npm package \`telegram\`), on API layer ${layer}. GramJS is MIT licensed. Its LICENSE
+file is unchanged.
+
+1. \`tl/apiTl.js\` holds the header of GramJS, then the types and functions of
+   \`td/generate/scheme/telegram_api.tl\` of tdlib/td ${commit},
+   without the header of TDLib.
+2. \`tl/static/api.tl\` and \`tl/static/schema.tl\` are new. They hold the text of \`tl/apiTl.js\` and
+   \`tl/schemaTl.js\`, which the type generator reads.
+3. \`tl/AllTLObjects.js\` sets \`LAYER = ${layer}\`, the \`MTPROTO_LAYER\` of that commit.
+4. \`tl/types-generator/generate.js\` wrote \`tl/api.d.ts\` again.
+5. \`package.json\` has the name \`${NAME}\`, the version ${version}, the repository that builds
+   the package, and \`publishConfig\`.
+
+No other file differs from \`telegram@${base}\`. \`tools/vendor/gramjs-layer.sh\` of
+launchwrighthq/framework builds the package.
+`;
+}
+
+const [pkg, schemaFile, commit, layer, version] = process.argv.slice(2);
+if (!version) throw new PatchError('usage: gramjs-layer-patch.mjs <package folder> <td schema> <td commit> <layer> <version>');
+const require = createRequire(import.meta.url);
+
+const schema = gramjsHeader(require(join(pkg, 'tl/apiTl.js'))) + tdBody(readFileSync(schemaFile, 'utf8'));
+if (/[`\\]|\$\{/.test(schema)) throw new PatchError('the schema holds a character that a template literal reads');
+writeFileSync(join(pkg, 'tl/apiTl.js'), `"use strict";\nmodule.exports = \`${schema}\`;\n`);
+mkdirSync(join(pkg, 'tl/static'), { recursive: true });
+writeFileSync(join(pkg, 'tl/static/api.tl'), schema);
+writeFileSync(join(pkg, 'tl/static/schema.tl'), require(join(pkg, 'tl/schemaTl.js')));
+
+const objects = join(pkg, 'tl/AllTLObjects.js');
+const before = readFileSync(objects, 'utf8');
+const after = before.replace(/exports\.LAYER = \d+;/, `exports.LAYER = ${Number(layer)};`);
+if (after === before) throw new PatchError('tl/AllTLObjects.js has no LAYER line to change');
+writeFileSync(objects, after);
+
+const manifestFile = join(pkg, 'package.json');
+const manifest = JSON.parse(readFileSync(manifestFile, 'utf8'));
+const base = manifest.version;
+manifest.name = NAME;
+manifest.version = version;
+manifest.repository = { type: 'git', url: 'git+https://github.com/launchwrighthq/framework.git', directory: 'tools/vendor' };
+manifest.publishConfig = { registry: 'https://registry.npmjs.org/', access: 'public' };
+writeFileSync(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`);
+writeFileSync(join(pkg, 'PATCHES.md'), patches({ base, version, layer, commit }));
+console.log(`patched GramJS ${base} to layer ${layer}: ${schema.split('\n').length} schema lines`);

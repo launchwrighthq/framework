@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { projectCommandFiles, runModuleCommand } from '../../../src/commands/modules.mts';
 import { installedModules } from '../../../src/installed.mts';
+import { setEnvFlag } from '../../../src/loader.mts';
 import { main } from '../../../src/main.mts';
 import { capture, modproject } from '../../support/cli.mts';
 
@@ -37,7 +38,54 @@ function printed(out: string[]): Record<string, unknown> {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  setEnvFlag(undefined);
   delete (globalThis as { __lwNeedsUserBooted?: boolean }).__lwNeedsUserBooted;
+  delete (globalThis as { __lwNeedsProduct?: boolean }).__lwNeedsProduct;
+});
+
+/** `needsProject` whose first gate command is LW_TEST_GATE, with one value per env file, and the product command `gate`. */
+async function envFileProject(): Promise<string> {
+  // `lw --env <name>` sets LW_ENV for the process; the unstub in afterEach removes it.
+  vi.stubEnv('LW_ENV', undefined);
+  const root = await needsProject();
+  const file = join(root, 'launchwright.config.ts');
+  await writeFile(file, (await readFile(file, 'utf8')).replace("cmd: 'echo gate-ran-$((20 + 22))'", "cmd: process.env.LW_TEST_GATE ?? 'none'"));
+  await put(root, {
+    '.env.local': '# App\nLW_TEST_GATE=from-local\n',
+    '.env.local-staging':'# App\nLW_TEST_GATE=from-staging\n',
+    'apps/api/src/commands/gate.command.mts': [
+      'export default {',
+      "  name: 'gate',",
+      "  summary: 'Print the first gate command',",
+      '  async run(_args: string[], opts: { out(line: string): void; config: { ci: { gate: Array<{ cmd: string }> } } }): Promise<number> {',
+      "    opts.out(opts.config.ci.gate[0]?.cmd ?? '');",
+      '    return 0;',
+      '  },',
+      '};',
+      '',
+    ].join('\n'),
+  });
+  return root;
+}
+
+describe('the env file of lw --env', () => {
+  it('reaches the config of a module command that declares no config need', async () => {
+    const root = await envFileProject();
+    const io = capture();
+    expect(await main(['needs', 'config'], { cwd: root })).toBe(0);
+    expect(await main(['--env', 'staging', 'needs', 'config'], { cwd: root })).toBe(0);
+    expect(io.out).toEqual(['from-local\n', 'from-staging\n']);
+  });
+
+  it('reaches the config of a project command, and the shell wins', async () => {
+    const root = await envFileProject();
+    const io = capture();
+    expect(await main(['--env', 'staging', 'gate'], { cwd: root })).toBe(0);
+    vi.stubEnv('LW_TEST_GATE', 'from-shell');
+    expect(await main(['--env', 'staging', 'gate'], { cwd: root })).toBe(0);
+    expect(io.out).toEqual(['from-staging\n', 'from-shell\n']);
+  });
 });
 
 describe('runModuleCommand', () => {
@@ -70,6 +118,35 @@ describe('runModuleCommand', () => {
     io.out.length = 0;
     expect(await runModuleCommand(root, 'needs', ['dependents'])).toBe(0);
     expect(printed(io.out)).toMatchObject({ app: true, dependentBooted: true });
+  });
+
+  it('boots a project provider with the modules it requires when the spec asks for all of them', async () => {
+    const root = await modproject();
+    await install(root, fixture, '@launchwrighthq/needs');
+    // The fixture provider needs a migrated database; this case needs none.
+    await rm(join(root, 'apps/api/src/providers/app.provider.mts'));
+    await put(root, {
+      'apps/api/src/providers/product.provider.mts':
+        "import { provider } from '@launchwrighthq/kernel';\nexport default provider({ name: 'product', requires: ['db'], register() {}, boot() { (globalThis as { __lwNeedsProduct?: boolean }).__lwNeedsProduct = true; } });\n",
+    });
+    const booted = (): boolean | undefined => (globalThis as { __lwNeedsProduct?: boolean }).__lwNeedsProduct;
+    capture();
+    expect(await runModuleCommand(root, 'needs', ['booted'])).toBe(0);
+    expect(booted()).toBeUndefined();
+    expect(await runModuleCommand(root, 'needs', ['product'])).toBe(0);
+    expect(booted()).toBe(true);
+  });
+
+  it('names the opt-in provider that a project provider requires and the project does not export', async () => {
+    const root = await needsProject();
+    await rm(join(root, 'apps/api/src/providers/app.provider.mts'));
+    await put(root, {
+      'apps/api/src/providers/product.provider.mts': "import { provider } from '@launchwrighthq/kernel';\nexport default provider({ name: 'product', requires: ['db.extra'], register() {} });\n",
+    });
+    capture();
+    await expect(runModuleCommand(root, 'needs', ['product'])).rejects.toThrowError(
+      'project provider product requires provider db.extra, an opt-in provider of module db; export it from a *.provider.mts file',
+    );
   });
 
   it('refuses a need that lw does not provide and names the need', async () => {

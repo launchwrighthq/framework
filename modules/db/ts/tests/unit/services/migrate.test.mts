@@ -109,6 +109,7 @@ describe('migrate on pglite', () => {
     const dir = await migrationDir({ ...FILES, '0002_bad.sql': `INSERT INTO "notes" VALUES (3, 'x');\n${STATEMENT_BREAKPOINT}\nSELECT nope;\n` });
     const db = pglite();
     await expect(migrate(db, dir)).rejects.toMatchObject({ code: 'db.migration.failed', context: { migration: '0002_bad.sql' } });
+    await expect(migrate(db, dir)).rejects.toThrow('Migration 0002_bad.sql failed: column "nope" does not exist');
     expect(await pendingMigrations(db, dir)).toEqual(['0002_bad.sql']);
     expect(await rows(db, sql`select id from notes order by id`)).toEqual([{ id: 1 }]);
   });

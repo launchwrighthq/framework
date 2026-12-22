@@ -158,7 +158,8 @@ export class IntervalRunner {
     const lock = task.leader && this.deps.db ? leader(task.lock(), this.deps.db) : undefined;
     let failure: unknown;
     try {
-      if (lock && !(await lock.acquire())) return 'not_leader';
+      // The runner can stop while the run waits for the lock. The work must not start then.
+      if (lock && (!(await lock.acquire()) || this.stopping.signal.aborted)) return 'not_leader';
       await task.work({ signal: this.stopping.signal });
     } catch (err) {
       failure = err;

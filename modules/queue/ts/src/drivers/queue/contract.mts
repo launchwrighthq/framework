@@ -52,7 +52,7 @@ export interface LostLease {
 /** Called by the sweep once per lost lease, after the change commits. */
 export type LeaseLostHook = (job: LostLease) => void | Promise<void>;
 
-/** A job that became claimable. The wake message of its lane carries `{ id, generation }`. */
+/** A job that became claimable. The wake message of its lane carries `{ id, generation, kind }`. */
 export interface Wake {
   kind: string;
   id: string;
@@ -202,6 +202,7 @@ export interface QueueDriver extends Driver {
   /**
    * Waits at most `timeoutMs` for one wake message of `lanes` (every lane when empty), claims its job
    * and commits, then acknowledges the message. Null for no message, a stale one or a poison one.
+   * A wake of a kind outside `kinds` goes back to its lane as a new message, and the wait goes on.
    */
   takeWake?(lanes: readonly string[], kinds: string[], owner: string, leaseMs: number, timeoutMs: number): Promise<ClaimedJob | null>;
   /** Lists the dead-letter set, oldest first. A driver with `deadLetter` has it. */

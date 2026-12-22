@@ -40,18 +40,24 @@ sources:
   - modules/telegram/ts/src/menu/services/menu-sync.mts
   - modules/telegram/ts/src/menu/services/release-sync.mts
   - modules/telegram/ts/src/commands/tg.command.mts
+  - modules/telegram/ts/src/commands/tg-account.mts
+  - modules/telegram/ts/src/commands/tg-setup.mts
   - modules/telegram/ts/src/miniapp/services/startapp.mts
+  - modules/telegram/ts/src/bots/services/checklist.mts
+  - modules/telegram/ts/src/bots/services/setup/*.mts
   - modules/telegram/ts/src/bots/services/manager.mts
   - modules/telegram/ts/src/bots/services/leases.mts
   - modules/telegram/ts/src/bots/services/activation.mts
   - modules/telegram/ts/src/bots/services/managed-hooks.mts
   - modules/telegram/ts/src/bots/services/leased-bot.mts
   - modules/telegram/ts/src/bots/services/managed-sync.mts
+  - modules/telegram/ts/src/mtproto/services/*.mts
   - modules/telegram/ts/src/testing/index.mts
+  - modules/telegram/ts/src/testing/fake-link.mts
   - modules/telegram/stubs/apps/api/src/telegram/start.feature.mts
 synced:
-  commit: f2d65213a
-  hash: sha256:4f14778507a34feac088962ca5876ddfdbb2b290e8f3e64ae4f2639054e49837
+  commit: cd7ec2955
+  hash: sha256:1317298a0e68ff4447ade3e79eb231b05d0462c166c53b1d509ff9b09689f15e
 ---
 
 # Telegram
@@ -83,6 +89,11 @@ synced:
   - [Activation](#managed-activation)
   - [Owner Hooks](#managed-owner-hooks)
   - [The Leased Bot](#managed-leased-bot)
+- [BotFather Setup](#botfather-setup)
+  - [Owner Accounts](#owner-accounts)
+  - [Running a Setup](#running-a-setup)
+  - [The Setup Receipt](#the-setup-receipt)
+- [User Accounts](#user-accounts)
 - [Operations](#operations)
 - [Telegram Commands](#telegram-commands)
 - [Testing](#testing)
@@ -111,7 +122,7 @@ files that your project owns: `apps/api/src/telegram/start.feature.mts` and
 
 The submodules `engine`, `menu`, `bots` and `miniapp` are on by default. The submodule `console`
 needs the modules `console` and `api`. The submodule `stars` needs `payments`. The submodule
-`mtproto` needs the npm package `telegram` (GramJS).
+`mtproto` needs the npm package `@launchwrighthq/gramjs`. [User Accounts](#user-accounts) explains it.
 
 ## Configuration {#configuration}
 
@@ -594,7 +605,7 @@ Environment: production
 ```
 
 For any other user, `/version` is an unknown command. A project feature with a command `version`
-replaces the built-in one.
+replaces the built-in one, also when it joins the registry after boot.
 
 ## Ready-made Commands {#ready-made-commands}
 
@@ -803,6 +814,144 @@ A lease that is not active gives `lease_inactive`. Job `telegram.managed_sync` r
 managed bot every 6 hours under a leader lock, and keeps the username and the name. Then it calls
 the `synced` hook of the owner of the active lease.
 
+## BotFather Setup {#botfather-setup}
+
+Some settings of a bot live in BotFather, and no Bot API method sets them: inline mode, groups, the Main
+Mini App, the pictures and more. `lw tg checklist` tells what is still to do. `lw tg setup` does it over
+an owner account.
+
+### Owner Accounts {#owner-accounts}
+
+An owner account is the Telegram account that owns the bots of your project. It must belong to your
+project, and the terms of Telegram apply to it. Register an app on <https://my.telegram.org> and set
+its pair, then sign the account in on your terminal:
+
+```text
+TELEGRAM_APP0_ID=
+TELEGRAM_APP0_HASH=
+```
+
+```bash
+pnpm add @launchwrighthq/gramjs
+lw tg account add owner
+```
+
+The command asks for the phone number, the code and the password. It writes three keys to `.env.ci` and
+prints no value: `TELEGRAM_ACCOUNT_OWNER_SESSION`, `TELEGRAM_ACCOUNT_OWNER_APP` and
+`TELEGRAM_ACCOUNT_OWNER_USER_ID`. The keys have the scope `operator`, so no app gets them. A label has 2 to
+16 lower case letters and digits.
+
+> [!WARNING]
+> The session gives full access to the account. `lw tg account rm owner` signs it out of Telegram, then
+> removes the three keys.
+
+### Running a Setup {#running-a-setup}
+
+Write the wanted values in `bots.<name>.setup`. A step with no value is skipped. File paths start at the
+project root:
+
+```ts
+bots: {
+  podcasts: {
+    token: process.env['TELEGRAM_BOT_TOKEN'],
+    username: 'podcasts_bot',
+    checklist: { mainMiniApp: true, groups: false, privacyLink: true, splashScreen: true },
+    setup: {
+      name: 'Podcasts',
+      groups: false,
+      mainApp: 'https://podcasts.example/tg/',
+      privacyUrl: 'https://podcasts.example/privacy',
+      splash: { icon: 'assets/telegram/icon.svg', colour: '#101418' },
+    },
+  },
+},
+```
+
+The first run is a dry run. It opens no connection and prints each step with its value and what is known.
+`--apply` sets the open steps in order:
+
+```bash
+lw --env staging tg setup podcasts
+lw --env staging tg setup podcasts --apply
+```
+
+| Step | Config key of `setup` | What it sets |
+|---|---|---|
+| `create` | `name` | The bot, when the account does not own it. An account owns 20 bots at most. |
+| `token` | `tokenKey` | The env key of the token, `TELEGRAM_BOT_TOKEN` by default. |
+| `inline`, `groups`, `group-privacy` | `inline`, `groups`, `groupPrivacy` | The switches. `inline` is the placeholder text, or `false`. |
+| `main-app`, `privacy-link` | `mainApp`, `privacyUrl` | The Main Mini App and the privacy policy. |
+| `description-picture`, `previews`, `splash` | `descriptionPicture`, `previews`, `splash` | The files. An mp4 file needs `ffprobe` on your machine. |
+| `app` | `app` | The named Mini App: `shortName`, `title`, `description`, `photo` and `url`. |
+
+An environment other than `local` and `test` asks for the username of the bot before the first write. A
+reply that a step does not expect stops the run. The run prints that reply without a token, and the
+command that continues:
+
+```text
+Continue with: lw --env staging tg setup podcasts --account owner --apply --from splash
+```
+
+The run waits 2 to 6 seconds between two messages. It waits for a flood wait of 60 seconds or less, and a
+longer one stops it. `lw tg setup` runs without an app, so it also works before the bot has a token.
+
+### The Setup Receipt {#the-setup-receipt}
+
+Telegram does not read every setting back. So each applied step goes into a receipt,
+`infra/telegram/<env>/<bot>.json`: the values, the sha256 of each file and the time. It holds no secret.
+Commit it. `telegram.receiptsDir` sets another folder of the project.
+
+`lw tg checklist` and the console bot page read the receipt. A row that it proves is `done`, and a row
+whose config changed after the receipt is `todo`:
+
+```text
+podcasts (@podcasts_bot)
+  [done] Main Mini App: on (receipt of 2026-12-22)
+  [done] Allow groups: off (BotFather: Bot Settings > Allow Groups?)
+  [done] Splash screen: on (receipt of 2026-12-22)
+  [done] Privacy policy: on (receipt of 2026-12-22)
+```
+
+A row with no proof is `manual`: check it in BotFather. A deployed console shows the proof of a receipt only
+when the image holds the receipts folder.
+
+## User Accounts {#user-accounts}
+
+The submodule `@launchwrighthq/telegram/mtproto` connects a user account of your project. Use the
+[Userbots](userbots.md) module for a pool of accounts that read public data: it adds the storage, the
+limits and one account per call. Use the submodule alone for one connection of your own:
+
+```ts
+import { allowOnly, connectLink, readSelf, telegramApps } from '@launchwrighthq/telegram/mtproto';
+
+const { app0 } = telegramApps(process.env);
+if (app0 === undefined) throw new Error('Set TELEGRAM_APP0_ID and TELEGRAM_APP0_HASH.');
+
+const link = allowOnly(await connectLink(app0, session), ['users.GetUsers']);
+try {
+  const me = await readSelf(link); // { id, username, firstName }
+} finally {
+  await link.close();
+}
+```
+
+`link.invoke(method, params)` sends one request, and a class outside the list of `allowOnly` throws
+`telegram.mtproto.method` before it is sent. A peer in `params` is an input object with its access hash. A
+connect ends after 15 seconds and a request after 10. A failed request throws `TelegramCallError` with
+`telegram`, the error name of Telegram, and `seconds`, the wait of a flood error. The link never sleeps
+through a flood wait.
+
+`loginSteps(app)` signs an account in by phone with `start`, `code` and `password`, and ends a session with
+`signOut`. A session gives full access to its account, so store it sealed.
+
+`connectUserClient(opts)` gives a wrapper with `history`, `messages`, `downloadMedia` and `sendMessage`. Its
+options `floodSleepThreshold`, `autoReconnect` and `logger` pass to GramJS.
+
+The client is GramJS, which loads on first use. Add the npm package `@launchwrighthq/gramjs`, which is
+GramJS on API layer 229. A project with the npm package `telegram` keeps working, but Telegram can refuse a
+phone sign-in from its older layer. The sign-in then logs `telegram.mtproto.old_layer`. With neither
+package, a call fails with `telegram.mtproto.missing`.
+
 ## Operations {#operations}
 
 Four helpers keep a bot safe to run with more than one replica.
@@ -838,9 +987,15 @@ redacts the bot token.
 | `lw tg menu sync [bot ...] [--force]` | Sets the menu and the profile of each bot. |
 | `lw tg webhook set [bot ...] [--drop]` | Sets the webhook of each webhook bot. `--drop` drops pending updates. |
 | `lw tg webhook info [bot ...]` | Prints `<bot> url=<url> pending=<count>` and the last error, if any. |
-| `lw tg checklist [bot ...]` | Prints the BotFather rows. Exits 1 when a row that `getMe` reads is still to do. |
+| `lw tg checklist [bot ...]` | Prints the BotFather rows of `bots.<name>.checklist`. Exits 1 when a row is still to do. |
+| `lw tg account add <label> [--app app<N>]` | Signs an owner account in and writes its three keys to `.env.ci`. |
+| `lw tg account list` | Prints each owner account, its app and its missing keys. |
+| `lw tg account check <label>` | Connects, and proves that the session works. |
+| `lw tg account rm <label>` | Signs the account out of Telegram and removes its keys. Without the `_APP` key it only removes the keys and says so. |
+| `lw tg setup <bot> [--account <label>]` | Prints what a setup would set. It opens no connection. |
+| `lw tg setup <bot> --apply` | Sets the open steps. `--step <step>` runs one step, and `--from <step>` starts at a step. |
 
-No command prints a token or a webhook secret. A bot name that is not in the registry fails with the
+No command prints a token, a session, a phone number or a webhook secret. A bot name that is not in the registry fails with the
 code `telegram.command.bot`.
 
 ## Testing {#testing}
@@ -889,7 +1044,6 @@ describe('the podcasts bot', () => {
     await app.boot();
     await createTelegramTables(app.get(DB));
     app.get(TELEGRAM_FEATURES).add(episodes);
-    app.get(TELEGRAM).reset();
 
     const response = await buildHonoApp(app, [telegramRoutes]).request('/tg/bots/111111', {
       method: 'POST',
@@ -916,6 +1070,18 @@ re-exports them from the library's `./telegram-fake` export with the same names.
 fake server keeps its `telegram.fake.*` code. It is an error class of the library, so match it by
 `code`, not with `instanceof LaunchwrightError`.
 
+A test of a user account opens no connection either. `fakeLinks(fakeSignIn())` gives `loginSteps` a
+scripted sign-in with the code `12345`, and `fakeTelegramLink(script)` answers single requests:
+
+```ts
+import { loginSteps } from '@launchwrighthq/telegram/mtproto';
+import { fakeLinks, fakeSignIn } from '@launchwrighthq/telegram/testing';
+
+const steps = loginSteps({ apiId: 10001, apiHash: 'test-hash' }, fakeLinks(fakeSignIn()));
+const { session, codeHash } = await steps.start('+447700900001');
+expect(await steps.code({ session, phone: '+447700900001', codeHash, code: '12345' })).toMatchObject({ done: true });
+```
+
 A managed bot test sends `makeUpdate.managedBot(operator, { id, username })` to the manager bot
 with `app.get(TELEGRAM).process(manager, update)`. The fake answers `getManagedBotToken` with a
 token of that bot id, and the `fake` vault keeps it. Then `/start` updates to the new bot reach the
@@ -931,6 +1097,7 @@ Transaction](../architecture/kernel-container.md#joining-a-transaction).
 - [Driver kind session](../reference/drivers/telegram-session.md): the session store contract.
 - [Driver kind rate-gate](../reference/drivers/telegram-rate-gate.md): the shared send slots.
 - [Driver kind state](../reference/drivers/telegram-state.md): the keyed state store behind a button.
+- [Userbots](userbots.md): a pool of user accounts that read public data.
 - [Notifications](notifications.md): the `telegram` channel that sends through `TELEGRAM_SENDER`.
 - [Broadcasts](broadcasts.md): campaigns to many chats at the rate of the bot.
 - [Localization](localization.md): the i18n keys of menu entries and replies.

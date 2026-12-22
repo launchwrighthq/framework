@@ -532,6 +532,7 @@ modules/queue/ts/src/drivers/queue/postgres.mts PostgresQueueDriver.get select j
 modules/queue/ts/src/drivers/queue/postgres.mts PostgresQueueDriver.liveByKey select jobs
 modules/queue/ts/src/drivers/queue/postgres.mts PostgresQueueDriver.running update jobs
 modules/queue/ts/src/drivers/queue/postgres.mts PostgresQueueDriver.stats select jobs
+modules/queue/ts/src/drivers/queue/postgres.mts PostgresQueueDriver.waitingWake sql jobs
 modules/queue/ts/src/services/cleanup.mts deadEvents sql outboxEvents
 modules/queue/ts/src/services/cleanup.mts deliveredEvents sql outboxEvents
 modules/queue/ts/src/services/cleanup.mts endedJobs sql jobs

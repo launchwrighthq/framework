@@ -244,14 +244,24 @@ so a consumer writes on its own key. The method checks no actor: call it from a 
 
 A subject is `{ tenantId, type: 'user' | 'org', id }`. A row holds one feature, its source
 (`order`, `subscription` or `manual`), the source ref (the order id), `valid_from`, `valid_until`
-(null: no end) and `revoked_at`.
+(null: no end), `revoked_at` and `metadata` (null, or facts of the product that the module never
+reads).
 
-- A paid one-time order grants each feature of `features` for its `days`, or with no end.
+- A paid one-time order grants each feature of `features` for its `days`, or with no end. With
+  `days`, the grant uses `after: 'running'`, so a second purchase adds its full days to the first.
+- `grant({ after: 'running' })` starts after the rows of the subject and feature that have not ended,
+  and keeps its length. It takes an earlier gap only when all of it fits there. With no such row, or
+  with a row that has no end, it starts at `validFrom`. Two grants at once wait for each other.
+- `grant({ once: true, sourceRef })` adds one row per tenant, feature, source and source ref. A second
+  call returns the first row, also a revoked one, and changes nothing. Without `sourceRef` it throws
+  `payments.entitlement.once`.
 - A paid subscription grants its features until the period end of the event, else for
   `periodDays`. `active` and `trialing` events move the end later and never earlier, so an old
   event that arrives late cannot shorten a period. `past_due` keeps the paid period. `canceled`
   ends the rows at the period end.
-- A full refund revokes the rows of the order.
+- A full refund revokes the rows of the order. The later rows of the feature keep their start.
+- `has` and `list` read the rows in force. A row that waits for its start is in `page` only.
+- `revoke` ends the active rows of the feature and the rows that wait for their start.
 - `grant` and `revoke` with `actor` write an audit row.
 
 ## Routes and permissions

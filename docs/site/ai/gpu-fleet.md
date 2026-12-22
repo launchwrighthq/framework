@@ -68,8 +68,8 @@ sources:
   - modules/gpu/ts/src/console/services/pages.mts
   - cli/src/commands/python.mts
 synced:
-  commit: da0b620ad
-  hash: sha256:5faa27534f8d6ad8521a7bc2847c096fa9cdbf51aadcf5b3bc2a780b3d50935d
+  commit: bd4ff6cb5
+  hash: sha256:6f51c20cef1e5a1e4e8eda4463108d48bb9b539abe42190aa5d9ff32c708d98f
 ---
 
 # GPU Fleet

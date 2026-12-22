@@ -129,6 +129,14 @@ describe('buildHonoApp: handlers', () => {
     expect(await res.json()).toEqual({ input: ['x'], body: ['x'] });
   });
 
+  it('leaves the body of a raw route unread, so bad JSON reaches the handler', async () => {
+    const app = await bootApp({ http: { csrf: false } });
+    const hono = buildHonoApp(app, [routes((r) => r.post('/items/:id', async ({ ctx, input, body }) => ({ input, parsed: body !== undefined, text: await ctx.req.text() }), { body: 'raw' }))]);
+    const res = await hono.request('/items/9?q=a', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{nope' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ input: { q: 'a', id: '9' }, parsed: false, text: '{nope' });
+  });
+
   it('gives the parsed body as body, apart from the merged input', async () => {
     const app = await bootApp({ http: { csrf: false } });
     const hono = buildHonoApp(app, [

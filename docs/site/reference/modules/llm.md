@@ -73,7 +73,8 @@ LLM chat drivers, profiles, task routing with failover, the usage ledger, prices
 | `profiles.<name>.providerOptions` |  |  | Provider options of every call of the profile. |
 | `profiles.<name>.timeoutMs` |  |  | The timeout of one HTTP request. |
 | `prompts.cacheMs` | `integer` | `30000` | How long the overrides stay in memory. |
-| `prompts.dir` | `string` | optional | The prompt folder. |
+| `prompts.dir` | `string` | optional | The prompt folder. A relative path starts at the project root: the folder of `launchwright.config.ts`, and in Python the folder that holds `contracts/apps.json`. |
+| `prompts.dirs.<name>` | `string` | `{}` | The prompt folder of one app by app name, such as `{ bot: 'apps/bot/prompts' }`. An app without an entry reads `prompts.dir`. `lw llm prompts list` and `check` read `prompts.dir` and each entry. |
 | `prompts.overrides` | `boolean` | `false` | Read `llm_prompts` rows over the files. |
 | `retry.attempts` | `integer` | `2` | Retries on one link, the backoff base and the longest wait. |
 | `retry.baseMs` | `integer` | `500` | Retries on one link, the backoff base and the longest wait. |

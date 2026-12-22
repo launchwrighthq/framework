@@ -10,6 +10,16 @@ describe('parseCliSection', () => {
     ]);
   });
 
+  it('keeps the words of a command list, the folder and the key set', () => {
+    const section = { commands: { report: { app: 'reports', command: ['acme-report', '--title', 'Q3 sales'], cwd: 'root', keys: 'operator' } } };
+    expect(parseCliSection(section)).toEqual([{ name: 'report', app: 'reports', command: ['acme-report', '--title', 'Q3 sales'], cwd: 'root', keys: 'operator' }]);
+  });
+
+  it('refuses an empty command list and an unknown folder', () => {
+    expect(() => parseCliSection({ commands: { acme: { app: 'a', command: [] } } })).toThrow(/cli\.commands\.acme\.command/);
+    expect(() => parseCliSection({ commands: { acme: { app: 'a', command: 'x', cwd: 'home' } } })).toThrow(/cli\.commands\.acme\.cwd/);
+  });
+
   it('gives no commands for a config without the section', () => {
     expect(parseCliSection(undefined)).toEqual([]);
   });

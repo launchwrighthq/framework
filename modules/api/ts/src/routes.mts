@@ -48,7 +48,7 @@ export function apiRoutes(app: Container, catalogue: Catalogue): ModuleRouteTabl
       g.get('/docs/:file', versionDocsHandler(catalogue, prefix), { id: 'docs' });
       g.get('/docs/:version/:file', endpointDocsHandler(catalogue), { id: 'docs.endpoint' });
       g.get('/llms.txt', llmsHandler(catalogue, prefix), { id: 'llms' });
-      g.post('/mcp', byHost('mcp', mcpHandler(tools, prefix)), { id: 'mcp' });
+      g.post('/mcp', byHost('mcp', mcpHandler(tools, prefix)), { id: 'mcp', body: 'raw' });
       g.get('/mcp', mcpGetHandler, { id: 'mcp.stream' });
       g.get('/.well-known/oauth-authorization-server', byHost('authorizationServer', authorizationServerHandler(prefix)), { id: 'oauth.metadata' });
       const resource = byHost('protectedResource', protectedResourceHandler(prefix));
