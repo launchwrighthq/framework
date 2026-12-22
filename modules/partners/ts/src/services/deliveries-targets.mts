@@ -41,13 +41,13 @@ export async function targetsOf(tx: Db, fact: FactRow, every: readonly string[])
   const live = await tx
     .select()
     .from(integrations)
-    .where(and(eq(integrations.partnerId, fact.partnerId), eq(integrations.active, true), isNull(integrations.removedAt)));
+    .where(and(eq(integrations.tenantId, fact.tenantId), eq(integrations.partnerId, fact.partnerId), eq(integrations.active, true), isNull(integrations.removedAt)));
   if (live.length === 0) return [];
   const ids = live.map((i) => i.id);
   const [covered, goalSets, posts, first] = await Promise.all([
-    fact.linkId === null ? [] : tx.select({ id: integrationLinks.integrationId }).from(integrationLinks).where(and(inArray(integrationLinks.integrationId, ids), eq(integrationLinks.linkId, fact.linkId))),
+    fact.linkId === null ? [] : tx.select({ id: integrationLinks.integrationId }).from(integrationLinks).where(and(eq(integrationLinks.tenantId, fact.tenantId), inArray(integrationLinks.integrationId, ids), eq(integrationLinks.linkId, fact.linkId))),
     goalsOfIntegrations(tx, ids),
-    tx.select().from(postbacks).where(and(inArray(postbacks.integrationId, ids), eq(postbacks.active, true), isNull(postbacks.removedAt))),
+    tx.select().from(postbacks).where(and(eq(postbacks.tenantId, fact.tenantId), inArray(postbacks.integrationId, ids), eq(postbacks.active, true), isNull(postbacks.removedAt))),
     isFirstPayment(tx, fact),
   ]);
   return live.filter((i) => i.allLinks || covered.some((c) => c.id === i.id)).flatMap((i) => targetsIn(i, posts, goalSets.get(i.id) ?? [], every, fact, first));

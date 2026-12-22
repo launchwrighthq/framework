@@ -123,10 +123,10 @@ export function checkCredential(def: { credential: 'required' | 'optional' } | n
 }
 
 /** Takes the kind of a goal out of the list of each live postback of its partner. The number of a deleted goal can come back for another goal. */
-export async function dropListedGoal(tx: Db, goal: Pick<GoalRow, 'partnerId' | 'number'>, at: Date): Promise<void> {
+export async function dropListedGoal(tx: Db, goal: Pick<GoalRow, 'tenantId' | 'partnerId' | 'number'>, at: Date): Promise<void> {
   const kind = goalKind(goal.number);
   await tx
     .update(postbacks)
     .set({ events: sql`${postbacks.events} - ${kind}::text`, updatedAt: at })
-    .where(and(eq(postbacks.partnerId, goal.partnerId), isNull(postbacks.removedAt), sql`${postbacks.events} @> ${JSON.stringify([kind])}::jsonb`));
+    .where(and(eq(postbacks.tenantId, goal.tenantId), eq(postbacks.partnerId, goal.partnerId), isNull(postbacks.removedAt), sql`${postbacks.events} @> ${JSON.stringify([kind])}::jsonb`));
 }

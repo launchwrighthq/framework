@@ -98,7 +98,7 @@ export class ClaimConfirmation {
     const [moved] = await tx
       .update(claims)
       .set({ state: 'confirmed', settledAt: this.now() })
-      .where(and(eq(claims.id, claim.id), eq(claims.state, 'pending')))
+      .where(and(eq(claims.tenantId, claim.tenantId), eq(claims.id, claim.id), eq(claims.state, 'pending')))
       .returning();
     if (moved === undefined) return false;
     await this.deps.events?.emit(referralConfirmed, payloadOf(moved), { tx });

@@ -55,7 +55,7 @@ export async function isFirstPayment(db: Db, fact: FactRow): Promise<boolean> {
   const [first] = await db
     .select({ id: facts.id })
     .from(facts)
-    .where(and(eq(facts.partnerId, fact.partnerId), eq(facts.userId, fact.userId), eq(facts.kind, 'user.paid_first'), sql`${facts.payload}->>'paymentId' = ${fact.subject}`))
+    .where(and(eq(facts.tenantId, fact.tenantId), eq(facts.partnerId, fact.partnerId), eq(facts.userId, fact.userId), eq(facts.kind, 'user.paid_first'), sql`${facts.payload}->>'paymentId' = ${fact.subject}`))
     .limit(1);
   return first !== undefined;
 }
@@ -140,7 +140,7 @@ export interface SendDeps {
   /** What the product adds. It wins over the rest. */
   identity?: IdentitySource;
   /** The page address of a link: the page of a Meta or TikTok event. Null when the app has no web address. */
-  pageAddress?: (linkId: string) => Promise<string | null>;
+  pageAddress?: (linkId: string, tenantId: string) => Promise<string | null>;
   credentialOf(row: IntegrationRow): string | null;
 }
 
@@ -174,7 +174,7 @@ async function sendPixelEvent(db: Db, c: AttemptContext, deps: SendDeps, every: 
   // A click id of the arrival brought the user to this partner, so it wins over a stored one.
   const identity = { ...known, ...base, ...extra, clickIds: { ...known.clickIds, ...base.clickIds, ...extra.clickIds } };
   const settings = Object.fromEntries(Object.entries(c.integration.settings).filter(([k]) => k !== 'events'));
-  const page = fact.linkId === null ? null : ((await deps.pageAddress?.(fact.linkId)) ?? null);
+  const page = fact.linkId === null ? null : ((await deps.pageAddress?.(fact.linkId, fact.tenantId)) ?? null);
   const event = pixelEvent(fact, c.delivery.event, identity, page === null ? {} : { sourceUrl: page });
   const { deliveredTo, ...outcome } = await sendPixel(def, { settings, credential: deps.credentialOf(c.integration), event }, row, c.delivery.deliveredTo);
   if (outcome.kind === 'permanent' && outcome.closedReason !== undefined && outcome.request === undefined) return { kind: 'closed', reason: outcome.closedReason, error: outcome.error };

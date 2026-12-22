@@ -151,7 +151,7 @@ export class BotAttributionService {
   /** Writes a launch on the row of the reader. `capture`: the first launch, or no app user is known yet. */
   protected async recordLaunch(tx: Db, bot: PartnerBotRow, launch: BotLaunch, named: { linkId: string | null; clickId: string | null }): Promise<{ reader: typeof botReaders.$inferSelect; capture: boolean }> {
     const tg = String(launch.tgUserId);
-    const mine = and(eq(botReaders.botId, bot.id), eq(botReaders.tgUserId, tg));
+    const mine = and(eq(botReaders.tenantId, bot.tenantId), eq(botReaders.botId, bot.id), eq(botReaders.tgUserId, tg));
     await tx.insert(botReaders).values({ tenantId: bot.tenantId, botId: bot.id, tgUserId: tg }).onConflictDoNothing();
     // The row lock makes a second launch of the reader wait, so one of the two is the first.
     const [before] = await tx.select().from(botReaders).where(mine).for('update');
@@ -166,7 +166,7 @@ export class BotAttributionService {
       await tx
         .update(facts)
         .set({ userId: launch.userId })
-        .where(and(eq(facts.partnerId, bot.partnerId), eq(facts.kind, 'bot.started'), eq(facts.subject, startSubject(bot.id, tg)), isNull(facts.userId)));
+        .where(and(eq(facts.tenantId, bot.tenantId), eq(facts.partnerId, bot.partnerId), eq(facts.kind, 'bot.started'), eq(facts.subject, startSubject(bot.id, tg)), isNull(facts.userId)));
     }
     return { reader: after ?? before, capture: before.launchedAt === null || (after?.userId ?? null) === null };
   }

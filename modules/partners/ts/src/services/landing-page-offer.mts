@@ -109,14 +109,14 @@ export class LandingHoldService {
    * The hold of link `linkId` that the referral of a visitor carried from a door, or null. It counts
    * when a guest claimed it, it has not ended and no user has it. A value that nobody signed gives null.
    */
-  async carriedBy(visitorId: string, linkId: string, tx: Db = this.db): Promise<LandingHoldRow | null> {
-    const [visitor] = await tx.select({ tenantId: visitors.tenantId, referral: visitors.referral }).from(visitors).where(eq(visitors.id, visitorId)).limit(1);
+  async carriedBy(tenantId: string, visitorId: string, linkId: string, tx: Db = this.db): Promise<LandingHoldRow | null> {
+    const [visitor] = await tx.select({ referral: visitors.referral }).from(visitors).where(and(eq(visitors.tenantId, tenantId), eq(visitors.id, visitorId))).limit(1);
     const value = UUID.safeParse(visitor?.referral?.holdId);
-    if (visitor === undefined || !value.success) return null;
+    if (!value.success) return null;
     const rows = await tx
       .select()
       .from(landingHolds)
-      .where(and(between(landingHolds.id, ...holdIdRange(value.data)), eq(landingHolds.tenantId, visitor.tenantId), eq(landingHolds.linkId, linkId), isNotNull(landingHolds.claimedAt), isNull(landingHolds.userId)));
+      .where(and(between(landingHolds.id, ...holdIdRange(value.data)), eq(landingHolds.tenantId, tenantId), eq(landingHolds.linkId, linkId), isNotNull(landingHolds.claimedAt), isNull(landingHolds.userId)));
     const now = this.now().getTime();
     return rows.find((r) => verifyHold(value.data, r) && (r.endsAt === null || r.endsAt.getTime() > now)) ?? null;
   }

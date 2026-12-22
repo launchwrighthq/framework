@@ -96,7 +96,7 @@ export class PostbackService {
   /** Writes a checked postback. The caller holds the lock of the partner. */
   private async insert(tx: Db, partner: PartnerRow, integrationId: string, input: PostbackInput, actor: Actor, writer?: IntegrationWriter): Promise<PostbackView> {
     const integration = await this.integration(tx, partner, integrationId);
-    const [held] = await tx.select({ n: count() }).from(postbacks).where(and(eq(postbacks.integrationId, integration.id), isNull(postbacks.removedAt)));
+    const [held] = await tx.select({ n: count() }).from(postbacks).where(and(eq(postbacks.tenantId, partner.tenantId), eq(postbacks.integrationId, integration.id), isNull(postbacks.removedAt)));
     if ((held?.n ?? 0) >= this.cap(partner)) refuse(409, 'cap', `An integration has ${this.cap(partner)} postbacks at most.`, { max: this.cap(partner) });
     const events = await this.checkEvents(tx, partner, integration.id, { allEvents: input.allEvents, events: input.events ?? [] });
     const next = { method: input.method, url: input.url, params: input.params ?? defaultParams(input.method), allEvents: input.allEvents, events, active: input.active ?? true };

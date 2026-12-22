@@ -50,26 +50,26 @@ const MADE_KINDS: readonly TrackingLinkKind[] = ['direct', 'landing'];
 const snapshot = (l: LinkRow): Record<string, unknown> => ({ code: l.code, name: l.name, kind: l.kind, target: l.target, offer: l.offer, params: l.params, archived: l.archivedAt !== null });
 
 /** Takes the partner row until the transaction ends and refuses a live link past the cap that this row holds. */
-async function takeLinkRoom(tx: Db, partnerId: string, capOf: (partner: PartnerRow) => number): Promise<void> {
-  const [row] = await tx.select().from(partners).where(eq(partners.id, partnerId)).for('update');
-  if (row === undefined) throw partnerMissing(partnerId);
+async function takeLinkRoom(tx: Db, { id, tenantId }: Pick<PartnerRow, 'id' | 'tenantId'>, capOf: (partner: PartnerRow) => number): Promise<void> {
+  const [row] = await tx.select().from(partners).where(and(eq(partners.tenantId, tenantId), eq(partners.id, id))).for('update');
+  if (row === undefined) throw partnerMissing(id);
   const cap = capOf(row);
   const [live] = await tx
     .select({ n: count() })
     .from(links)
-    .where(and(eq(links.partnerId, partnerId), isNull(links.archivedAt)));
+    .where(and(eq(links.tenantId, tenantId), eq(links.partnerId, id), isNull(links.archivedAt)));
   if ((live?.n ?? 0) >= cap) throw partnerError(409, 'partners.link.cap', `A partner has ${cap} links at most.`, { max: cap });
 }
 
 /** The next code of a partner, under the lock of its row. The row keeps the highest code that it gave, so no code comes back after a purge. */
-async function nextCode(tx: Db, partnerId: string): Promise<number> {
-  const top = sql`(select coalesce(max(l.code), 0) from ${links} l where l.partner_id = ${partnerId})`;
+async function nextCode(tx: Db, { id, tenantId }: Pick<PartnerRow, 'id' | 'tenantId'>): Promise<number> {
+  const top = sql`(select coalesce(max(l.code), 0) from ${links} l where l.tenant_id = ${tenantId} and l.partner_id = ${id})`;
   const [row] = await tx
     .update(partners)
     .set({ lastLinkCode: sql`greatest(${partners.lastLinkCode}, ${top}) + 1` })
-    .where(eq(partners.id, partnerId))
+    .where(and(eq(partners.tenantId, tenantId), eq(partners.id, id)))
     .returning({ code: partners.lastLinkCode });
-  if (row === undefined) throw partnerMissing(partnerId);
+  if (row === undefined) throw partnerMissing(id);
   return row.code;
 }
 
@@ -77,9 +77,9 @@ export type NewLink = Pick<LinkRow, 'name' | 'kind'> & Partial<Pick<LinkRow, 'ta
 
 /** Writes a new link of any kind in `tx`: the lock of the partner, the cap, the next code and the token of `referrals`. */
 export async function insertLink(tx: Db, deps: { referrals: LinkService; capOf: (partner: PartnerRow) => number }, partner: PartnerRow, link: NewLink, actor: Actor): Promise<LinkRow> {
-  await takeLinkRoom(tx, partner.id, deps.capOf);
+  await takeLinkRoom(tx, partner, deps.capOf);
   const id = randomUUID();
-  const code = await nextCode(tx, partner.id);
+  const code = await nextCode(tx, partner);
   const referral = await deps.referrals.createPartnerLink(partner.tenantId, { ownerId: partner.ownerId, partnerLinkId: id }, { tx });
   const [made] = await tx
     .insert(links)
@@ -194,7 +194,7 @@ export class PartnerLinkService {
 
   private write(before: LinkRow, set: Partial<LinkRow>, actor: Actor, action: string, capOf?: PartnerRow, also?: (tx: Db) => Promise<void>): Promise<LinkRow> {
     return this.db.transaction(async (tx) => {
-      if (capOf !== undefined) await takeLinkRoom(tx, capOf.id, (p) => this.cap(p));
+      if (capOf !== undefined) await takeLinkRoom(tx, capOf, (p) => this.cap(p));
       const [after] = await tx.update(links).set(set).where(eq(links.id, before.id)).returning();
       const out = after as LinkRow;
       await also?.(tx);

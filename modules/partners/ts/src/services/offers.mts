@@ -77,7 +77,7 @@ export class OfferService {
     const tx = opts.tx;
     const [row] = await tx.select({ kind: links.kind, offer: links.offer, target: links.target, partnerId: links.partnerId }).from(links).where(eq(links.id, found.linkId));
     const landing = row?.kind === 'landing';
-    const hold = landing ? await this.holdOf(tx, userId, found.linkId, opts.visitorId ?? null) : null;
+    const hold = landing ? await this.holdOf(tx, tenantId, userId, found.linkId, opts.visitorId ?? null) : null;
     if (landing && hold === null) return null;
     const offer = hold?.offer ?? row?.offer ?? null;
     const kind = offer === null ? undefined : this.deps.offers.find(offer.kind);
@@ -97,9 +97,9 @@ export class OfferService {
   }
 
   /** The claimed hold of the user on a landing link: its own one, else the one that its visitor carried from a door. */
-  private async holdOf(tx: Db, userId: string, linkId: string, visitorId: string | null): Promise<LandingHoldRow | null> {
+  private async holdOf(tx: Db, tenantId: string, userId: string, linkId: string, visitorId: string | null): Promise<LandingHoldRow | null> {
     const own = await this.holds().claimedBy(userId, { linkId, visitorId, tx });
-    return own ?? (visitorId === null ? null : this.holds().carriedBy(visitorId, linkId, tx));
+    return own ?? (visitorId === null ? null : this.holds().carriedBy(tenantId, visitorId, linkId, tx));
   }
 
   /**

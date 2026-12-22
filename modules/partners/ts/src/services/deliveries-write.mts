@@ -77,7 +77,7 @@ export async function pausePartner(tx: Db, d: DeliveryRow, until: Date, reason: 
 
 /** True when the first attempt of the delivery is `THROTTLED_MAX_MS` old or older. */
 async function throttledTooLong(tx: Db, d: DeliveryRow, now: Date): Promise<boolean> {
-  const [first] = await tx.select({ at: min(deliveryAttempts.at) }).from(deliveryAttempts).where(eq(deliveryAttempts.deliveryId, d.id));
+  const [first] = await tx.select({ at: min(deliveryAttempts.at) }).from(deliveryAttempts).where(and(eq(deliveryAttempts.tenantId, d.tenantId), eq(deliveryAttempts.deliveryId, d.id)));
   return first?.at != null && now.getTime() - first.at.getTime() >= THROTTLED_MAX_MS;
 }
 

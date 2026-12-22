@@ -156,7 +156,7 @@ export class NetworkService {
     );
     const ids = path.filter((c) => c.state === 'pending').map((c) => c.id);
     if (ids.length === 0) return [];
-    const rows = new Map((await tx.select().from(claims).where(inArray(claims.id, ids))).map((r) => [r.id, r]));
+    const rows = new Map((await tx.select().from(claims).where(and(eq(claims.tenantId, tenantId), inArray(claims.id, ids)))).map((r) => [r.id, r]));
     return ids.flatMap((id) => rows.get(id) ?? []);
   }
 

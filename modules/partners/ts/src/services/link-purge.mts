@@ -22,7 +22,7 @@ export async function purgeLink(tx: Db, deps: PurgeDeps, link: LinkRow): Promise
   const [bot] = await tx
     .select({ id: partnerBots.id })
     .from(partnerBots)
-    .where(and(eq(partnerBots.linkId, link.id), ne(partnerBots.state, 'deleted')))
+    .where(and(eq(partnerBots.tenantId, link.tenantId), eq(partnerBots.linkId, link.id), ne(partnerBots.state, 'deleted')))
     .limit(1);
   if (bot !== undefined) throw partnerError(409, 'partners.link.bot_default', 'A bot uses this link as its default link. Delete the bot first.', { link: link.id, bot: bot.id });
   // A sign-up holds the referral link until it commits. This delete waits for it, so the check after it sees the claim.
@@ -31,13 +31,13 @@ export async function purgeLink(tx: Db, deps: PurgeDeps, link: LinkRow): Promise
   await tx
     .update(partners)
     .set({ lastLinkCode: sql`greatest(${partners.lastLinkCode}, ${link.code})` })
-    .where(eq(partners.id, link.partnerId));
-  await tx.update(partnerBots).set({ linkId: null }).where(eq(partnerBots.linkId, link.id));
+    .where(and(eq(partners.tenantId, link.tenantId), eq(partners.id, link.partnerId)));
+  await tx.update(partnerBots).set({ linkId: null }).where(and(eq(partnerBots.tenantId, link.tenantId), eq(partnerBots.linkId, link.id)));
   // The readers have an index on the bot and none on the link.
-  await tx.update(botReaders).set({ linkId: null }).where(and(inArray(botReaders.botId, tx.select({ id: botLinks.botId }).from(botLinks).where(eq(botLinks.linkId, link.id))), eq(botReaders.linkId, link.id)));
-  await tx.delete(landingEvents).where(eq(landingEvents.linkId, link.id));
+  await tx.update(botReaders).set({ linkId: null }).where(and(eq(botReaders.tenantId, link.tenantId), inArray(botReaders.botId, tx.select({ id: botLinks.botId }).from(botLinks).where(and(eq(botLinks.tenantId, link.tenantId), eq(botLinks.linkId, link.id)))), eq(botReaders.linkId, link.id)));
+  await tx.delete(landingEvents).where(and(eq(landingEvents.tenantId, link.tenantId), eq(landingEvents.linkId, link.id)));
   // The holds have an index on the placement and none on the link.
-  await tx.delete(landingHolds).where(inArray(landingHolds.placementId, tx.select({ id: landingPlacements.id }).from(landingPlacements).where(eq(landingPlacements.linkId, link.id))));
-  await tx.delete(tagRows).where(and(eq(tagRows.kind, 'links'), eq(tagRows.rowId, link.id)));
-  await tx.delete(links).where(eq(links.id, link.id));
+  await tx.delete(landingHolds).where(and(eq(landingHolds.tenantId, link.tenantId), inArray(landingHolds.placementId, tx.select({ id: landingPlacements.id }).from(landingPlacements).where(and(eq(landingPlacements.tenantId, link.tenantId), eq(landingPlacements.linkId, link.id))))));
+  await tx.delete(tagRows).where(and(eq(tagRows.tenantId, link.tenantId), eq(tagRows.kind, 'links'), eq(tagRows.rowId, link.id)));
+  await tx.delete(links).where(and(eq(links.tenantId, link.tenantId), eq(links.id, link.id)));
 }

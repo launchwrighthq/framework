@@ -82,18 +82,18 @@ export class DeliveryService {
 
   /**
    * Takes a due, open delivery by its lease. Null: another worker holds it or it is not due.
-   * `busy`: the partner has the most deliveries that run. A lease in the future is a delivery that
+   * `busy`: the partner has the most deliveries that run; it holds the tenant. A lease in the future is a delivery that
    * runs, and the lock makes two replicas count one after the other.
    */
-  private async claim(id: string, now: Date): Promise<DeliveryRow | 'busy' | null> {
+  private async claim(id: string, now: Date): Promise<DeliveryRow | { busy: string } | null> {
     const free = and(eq(deliveries.id, id), openDeliveries, lte(deliveries.nextAttemptAt, now), or(isNull(deliveries.leaseUntil), lt(deliveries.leaseUntil, now)));
     return this.db.transaction(async (tx) => {
-      const [due] = await tx.select({ partnerId: deliveries.partnerId }).from(deliveries).where(free);
+      const [due] = await tx.select({ tenantId: deliveries.tenantId, partnerId: deliveries.partnerId }).from(deliveries).where(free);
       if (due === undefined) return null;
       await tx.execute(sql`select pg_advisory_xact_lock(${CLAIM_LOCK}::int, hashtext(${due.partnerId}))`);
-      const [running] = await tx.select({ n: count() }).from(deliveries).where(and(eq(deliveries.partnerId, due.partnerId), gt(deliveries.leaseUntil, now)));
-      if ((running?.n ?? 0) >= DELIVERIES_AT_ONCE) return 'busy';
-      const [row] = await tx.update(deliveries).set({ leaseUntil: new Date(now.getTime() + LEASE_MS) }).where(free).returning();
+      const [running] = await tx.select({ n: count() }).from(deliveries).where(and(eq(deliveries.tenantId, due.tenantId), eq(deliveries.partnerId, due.partnerId), gt(deliveries.leaseUntil, now)));
+      if ((running?.n ?? 0) >= DELIVERIES_AT_ONCE) return { busy: due.tenantId };
+      const [row] = await tx.update(deliveries).set({ leaseUntil: new Date(now.getTime() + LEASE_MS) }).where(and(eq(deliveries.tenantId, due.tenantId), free)).returning();
       return row ?? null;
     });
   }
@@ -102,11 +102,11 @@ export class DeliveryService {
    * Queues the job of a delivery again for a partner that is busy. The wait grows with the due
    * deliveries of the partner, so a long backlog does not poll the database all at once.
    */
-  private async postpone(id: string, now: Date): Promise<Date | null> {
+  private async postpone(tenantId: string, id: string, now: Date): Promise<Date | null> {
     return this.db.transaction(async (tx) => {
-      const [row] = await tx.update(deliveries).set({ queuedAt: now }).where(and(eq(deliveries.id, id), openDeliveries)).returning();
+      const [row] = await tx.update(deliveries).set({ queuedAt: now }).where(and(eq(deliveries.tenantId, tenantId), eq(deliveries.id, id), openDeliveries)).returning();
       if (row === undefined) return null;
-      const waiting = tx.select({ id: deliveries.id }).from(deliveries).where(and(eq(deliveries.partnerId, row.partnerId), openDeliveries, lte(deliveries.nextAttemptAt, now))).limit(BACKLOG_COUNTED).as('waiting');
+      const waiting = tx.select({ id: deliveries.id }).from(deliveries).where(and(eq(deliveries.tenantId, tenantId), eq(deliveries.partnerId, row.partnerId), openDeliveries, lte(deliveries.nextAttemptAt, now))).limit(BACKLOG_COUNTED).as('waiting');
       const [due] = await tx.select({ n: count() }).from(waiting);
       const step = Math.max(BUSY_WAIT_MS, (due?.n ?? 0) * BUSY_WAIT_EACH_MS);
       const runAt = new Date(now.getTime() + Math.round(step * (0.5 + 0.5 * this.deps.random())));
@@ -135,7 +135,7 @@ export class DeliveryService {
   async attempt(id: string): Promise<Date | null> {
     const claimed = await this.claim(id, this.now());
     if (claimed === null) return null;
-    if (claimed === 'busy') return this.postpone(id, this.now());
+    if ('busy' in claimed) return this.postpone(claimed.busy, id, this.now());
     const attempted = await this.run(claimed);
     return this.db.transaction((tx) => recordAttempt(tx, claimed, attempted, this.now(), this.deps));
   }
