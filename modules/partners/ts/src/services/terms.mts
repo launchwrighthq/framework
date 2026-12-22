@@ -3,7 +3,7 @@
 // writes a version with the time it takes force, and earning reads the version in force at the
 // time of the fact. A change never moves a line that the ledger wrote before it.
 import type { AuditLog } from '@launchwrighthq/audit';
-import type { Db, WriteOptions } from '@launchwrighthq/db';
+import { type Db, uuidv7, type WriteOptions } from '@launchwrighthq/db';
 import { type Actor, type Clock, systemClock } from '@launchwrighthq/kernel';
 import { and, desc, eq, lte } from 'drizzle-orm';
 import { CPA_RULES, type GoalPrices, ledger, type PartnerRow, partners, PAYOUT_MODELS, termsHistory, type TermsRow } from '../schema.mts';
@@ -119,10 +119,45 @@ export function checkTerms(t: PartnerTerms, rails: RailRegistry): PartnerTerms {
   return { ...t, address, goalPrices: cleanPrices(t.goalPrices) };
 }
 
+/** The goal prices in force now: those of the newest version of a partner. */
+export async function goalPricesOf(db: Db, partnerId: string): Promise<GoalPrices> {
+  const [row] = await db
+    .select({ goalPrices: termsHistory.goalPrices })
+    .from(termsHistory)
+    .where(eq(termsHistory.partnerId, partnerId))
+    .orderBy(desc(termsHistory.effectiveFrom), desc(termsHistory.id))
+    .limit(1);
+  return row?.goalPrices ?? {};
+}
+
 const same = (a: PartnerTerms, b: PartnerTerms): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 /** The terms in the audit row: the wallet address stays out, as it is personal data. */
 const auditView = (t: PartnerTerms): Record<string, unknown> => ({ ...t, address: t.address === null ? null : 'set' });
+
+export interface GoalPriceEnd {
+  goalNumber: number;
+  actor: Actor;
+  at: Date;
+  reason: string;
+}
+
+/**
+ * Ends the price of a goal: a copy of the newest version without it, in force from `at`. The rest
+ * of the terms stays as stored, so a payout rail that the app dropped refuses nothing here. The
+ * caller holds the partner row in `tx`. Nothing for a goal without a price. Writes `partners.terms.set`.
+ */
+export async function endGoalPrice(tx: Db, audit: AuditLog, p: Pick<PartnerRow, 'id' | 'tenantId'>, end: GoalPriceEnd): Promise<void> {
+  const [latest] = await tx.select().from(termsHistory).where(eq(termsHistory.partnerId, p.id)).orderBy(desc(termsHistory.effectiveFrom), desc(termsHistory.id)).limit(1);
+  const key = String(end.goalNumber);
+  if (latest === undefined || latest.goalPrices[key] === undefined) return;
+  const goalPrices = Object.fromEntries(Object.entries(latest.goalPrices).filter(([n]) => n !== key));
+  await tx.insert(termsHistory).values({ ...latest, id: uuidv7(), createdAt: end.at, goalPrices, effectiveFrom: end.at, actorId: end.actor.userId, reason: end.reason });
+  await audit.record(
+    { actor: end.actor, action: 'partners.terms.set', entity: 'partners.partner', entityId: p.id, before: { goalPrices: latest.goalPrices }, after: { goalPrices }, tenantId: p.tenantId, meta: { reason: end.reason } },
+    { tx },
+  );
+}
 
 export class TermsService {
   constructor(

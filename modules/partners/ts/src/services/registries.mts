@@ -88,6 +88,8 @@ export interface GoalCondition {
   readonly label: string;
   /** The parameters of the condition. An empty object for a condition without any. */
   readonly params: z.ZodType<Record<string, unknown>>;
+  /** The condition reads payments: who met such a goal tells who paid, so the goal is a payments figure. */
+  readonly payments?: boolean;
   met(ctx: ConditionContext, params: Record<string, unknown>): Promise<boolean>;
 }
 

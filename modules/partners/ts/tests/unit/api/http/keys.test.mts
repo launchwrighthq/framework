@@ -1,9 +1,12 @@
 // The API and apps page and the API docs page through their twin routes, and the API switch of a
 // person with integrations.write and of an operator.
+import { users } from '@launchwrighthq/auth/schema';
+import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { API_KEYS_MAX, API_LIMITS } from '../../../../src/api/index.mts';
-import type { PartnerRow } from '../../../../src/index.mts';
-import { type ApiApp, apiApp, PARTNER_HOST } from '../../../support/partner-api.mts';
+import { PARTNER_SIGN_IN, type PartnerRow } from '../../../../src/index.mts';
+import { Jar, tokenOf } from '../../../support/app.mts';
+import { type ApiApp, apiApp, PARTNER_HOST, TENANT } from '../../../support/partner-api.mts';
 
 let t: ApiApp;
 let owner: string;
@@ -23,6 +26,16 @@ async function operator(leaves: string[]): Promise<string> {
   return op.token;
 }
 
+/** A Log in as session: an operator acts as the owner. */
+async function loginAs(): Promise<Jar> {
+  const op = (await t.signUp('login-as-operator')).userId;
+  await t.grant(op, ['partners.login_as']);
+  const link = await t.app.get(PARTNER_SIGN_IN).loginAs(partner, { userId: op, tenantId: TENANT, via: 'session' });
+  const jar = new Jar();
+  await t.call('/auth/console/partner/enter', { host: PARTNER_HOST, json: { token: tokenOf(link.url) }, jar });
+  return jar;
+}
+
 describe('POST /v1/partner-console/api-keys', () => {
   it('shows a new key once and lists it without the key', async () => {
     const jar = await t.session(owner);
@@ -37,6 +50,34 @@ describe('POST /v1/partner-console/api-keys', () => {
     const token = await operator(['partners.read', 'partners.write']);
     const res = await t.call(`/v1/console/partners/${partner.slug}/api-keys`, { token, json: { name: 'Ops' } });
     expect([res.status, (await res.json()).error.code]).toEqual([403, 'partners.twin.read_only']);
+  });
+});
+
+describe('the creator of a key', () => {
+  it('has an email for a member who reads the members, and none for another member', async () => {
+    await t.key(partner, owner);
+    const created = async (leaves: string[]) => {
+      const { userId } = await t.signUp(`member-${leaves.length}`);
+      await t.member(partner, userId, leaves);
+      const list = await (await t.call('/v1/partner-console/api-keys', { host: PARTNER_HOST, jar: await t.session(userId) })).json();
+      return list.rows.map((r: { createdByName: string | null }) => r.createdByName);
+    };
+    await t.db.update(users).set({ email: 'owner@example.com' }).where(eq(users.id, owner));
+    expect(await created(['integrations.read', 'integrations.write'])).toEqual([null]);
+    expect(await created(['integrations.read', 'integrations.write', 'members.read'])).toEqual(['owner@example.com']);
+  });
+});
+
+describe('the keys in a Log in as session', () => {
+  it('refuses a new key and a rotation, and shows no key as rotatable', async () => {
+    const key = await t.key(partner, owner);
+    const jar = await loginAs();
+    const list = await (await t.call('/v1/partner-console/api-keys', { host: PARTNER_HOST, jar })).json();
+    expect(list.rows.map((r: { rotatable: boolean }) => r.rotatable)).toEqual([false]);
+    const made = await t.call('/v1/partner-console/api-keys', { host: PARTNER_HOST, jar, json: { name: 'Ops' } });
+    const rotated = await t.call(`/v1/partner-console/api-keys/${list.rows[0].id}/rotate`, { host: PARTNER_HOST, jar, json: {} });
+    expect([made.status, rotated.status, (await rotated.json()).error.code]).toEqual([403, 403, 'partners.twin.read_only']);
+    expect((await t.call('/v1/partner/links', { bearer: key })).status).toBe(200);
   });
 });
 

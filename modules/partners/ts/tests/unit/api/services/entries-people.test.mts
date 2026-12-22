@@ -1,5 +1,6 @@
 // The two-step payout request of the partner API: prepare quotes the request and gives a one-time
 // code; confirm spends the code once and files the request for the quoted amount.
+import { claims } from '@launchwrighthq/referrals/schema';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CONFIRMATION_MS } from '../../../../src/api/index.mts';
 import type { PartnerRow } from '../../../../src/index.mts';
@@ -16,7 +17,9 @@ let key: string;
 let buyers = 0;
 
 async function earn(): Promise<void> {
-  await t.app.get(PARTNER_LEDGER).earnGoal({ tenantId: TENANT, partnerId: partner.id, goalNumber: 1, userId: (await t.signUp(`buyer-${(buyers += 1)}`)).userId, at: t.clock.date() });
+  const userId = (await t.signUp(`buyer-${(buyers += 1)}`)).userId;
+  await t.db.insert(claims).values({ tenantId: TENANT, inviterId: owner, inviteeId: userId, linkToken: `p-${buyers}`, state: 'confirmed', claimedAt: t.clock.date() });
+  await t.app.get(PARTNER_LEDGER).earnGoal({ tenantId: TENANT, partnerId: partner.id, goalNumber: 1, userId, at: t.clock.date() });
 }
 
 beforeEach(async () => {

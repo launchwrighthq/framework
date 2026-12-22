@@ -2,17 +2,17 @@
 // for the operator at `/v1/console/partners/:slug/links`.
 import { AUTH } from '@launchwrighthq/auth';
 import type { TwinBuilder } from '@launchwrighthq/console';
-import { twinEndpoints } from '@launchwrighthq/console';
 import type { RequestContext } from '@launchwrighthq/http';
 import { DB } from '@launchwrighthq/db';
 import { CLOCK, CONFIG, z } from '@launchwrighthq/kernel';
 import type { ReferralsConfig } from '@launchwrighthq/referrals';
 import type { ShareOptions } from '@launchwrighthq/referrals/client';
-import { granterOf, type PartnerOrg, partnerRow } from '../partner/services/kind.mts';
+import { granterOf, partnerRow } from '../partner/services/kind.mts';
 import { type LinkRow, type PartnerRow, TRACKING_LINK_KINDS } from '../schema.mts';
 import type { LinkDomain } from '../services/domains-links.mts';
 import { PARTNER_DOMAINS } from '../services/domains-tokens.mts';
 import { rangeField, rangeWindow } from '../services/facts-range.mts';
+import { figureTwin, hiddenKinds, payments } from '../services/figure-marks.mts';
 import { directFaces, type LinkFace } from '../services/links-addresses.mts';
 import { type LinkCounts, linkCounts } from '../services/links-counts.mts';
 import { goalPromptSchema, LINK_NAME_MAX, linkOfferSchema, linkParamSchema, linkTargetSchema, SYSTEM_LINK_PARAMS } from '../services/links-rules.mts';
@@ -22,13 +22,13 @@ import { CONTENT_TARGETS, OFFER_KINDS, PARTNER_LINKS, PARTNER_OFFERS, USAGE_COUN
 import { PARTNER_TAGS } from '../services/integrations-tokens.mts';
 import { TAG_NAME_MAX, type TagRef } from '../services/tags.mts';
 
-const twin = twinEndpoints<PartnerOrg>();
+const twin = figureTwin;
 
 const countsSchema = z.object({
   opens: z.number().int(),
   newUsers: z.number().int(),
   goalMet: z.number().int(),
-  revenueMinor: z.number().int(),
+  revenueMinor: payments(z.number().int()),
   lastEventAt: z.string().nullable(),
   missingParams: z.number().int(),
 });
@@ -165,8 +165,9 @@ export const listLinks = twin({
       (l) => (input.kind === undefined || l.kind === input.kind) && (text === '' || l.name.toLowerCase().includes(text) || String(l.code) === text) && (tagged === null || tagged.has(l.id)),
     );
     const ids = rows.map((l) => l.id);
+    const hidden = await hiddenKinds(ctx, scope);
     const [counts, tags, taken, domains] = await Promise.all([
-      linkCounts(ctx.get(DB), partner, rows, rangeWindow(input.range, ctx.get(CLOCK).date())),
+      linkCounts(ctx.get(DB), partner, rows, rangeWindow(input.range, ctx.get(CLOCK).date()), hidden),
       tagsOf(ctx, rows),
       ctx.get(PARTNER_OFFERS).taken(ids),
       domainsOf(ctx, rows),
@@ -185,8 +186,9 @@ export const getLink = twin({
   output: linkSchema,
   async handle({ ctx, scope, input }) {
     const { partner, link } = await linkOf(ctx, scope, input.id);
+    const hidden = await hiddenKinds(ctx, scope);
     const [counts, tags, taken, domains] = await Promise.all([
-      linkCounts(ctx.get(DB), partner, [link], rangeWindow(input.range, ctx.get(CLOCK).date())),
+      linkCounts(ctx.get(DB), partner, [link], rangeWindow(input.range, ctx.get(CLOCK).date()), hidden),
       tagsOf(ctx, [link]),
       ctx.get(PARTNER_OFFERS).taken([link.id]),
       domainsOf(ctx, [link]),

@@ -5,7 +5,7 @@
 // - checkout.started: `payments.checkout_started` of a user of a partner, once per order.
 // - user.paid_first, user.paid: `payments.settled` of a user of a partner.
 // - user.refunded: `payments.refunded` in full or `payments.disputed` lost, of a payment with a
-//   `user.paid` fact, once per payment.
+//   `user.paid` fact, once per payment. A payment that settles after it went back writes both.
 // - user.returning: `auth.user_active` on a day after the day of the claim.
 // - content.started_first, content.completed: the content events that the product reports.
 // After each one, and after an identity, a device or a merge of a user, the goals of the user run.
@@ -15,8 +15,9 @@ import type { Db } from '@launchwrighthq/db';
 import type { ArrivalContext, CaptureHook } from '@launchwrighthq/referrals';
 import { and, eq } from 'drizzle-orm';
 import { facts } from '../schema.mts';
-import { attributionOf, type FactService } from './facts.mts';
+import { attributionOf, claimedBy, type FactService } from './facts.mts';
 import type { GoalEvaluator } from './goals-evaluator.mts';
+import type { RecordedPayment } from './ledger-feed.mts';
 import type { PartnerLinkService } from './links.mts';
 import type { OfferService } from './offers.mts';
 import type { TargetRef } from './registries.mts';
@@ -33,17 +34,45 @@ export interface FactOutbox {
   on<P>(event: string, handler: (env: FactEnvelope<P>) => Promise<void>, opts?: { name?: string }): () => void;
 }
 
-/** The fields of `payments.settled` that the payment facts read. */
+/** An amount of a payment event: minor units as a decimal string. */
+export interface MoneyLike {
+  currency: string;
+  minor: string;
+}
+
+/** The fields of `payments.settled` that the payment facts and the ledger read. */
 export interface SettledLike {
   paymentId: string;
   orderId: string;
   driver: string;
-  amount: { currency: string; minor: string };
+  amount: MoneyLike;
+  /** What the provider keeps of `amount`. Absent or null: nobody named a fee. */
+  fee?: MoneyLike | null;
   subject: { type: string; id: string };
   mode: string;
   duplicate: boolean;
   renewal: boolean;
   trial: boolean;
+  /** The whole payment went back before the settlement. */
+  reversed?: boolean;
+}
+
+/** The fields of `payments.refunded` that the ledger reads. */
+export interface RefundedLike {
+  paymentId: string;
+  refundRef: string;
+  refundedTotal: MoneyLike;
+  /** The price of the payment. Absent in an event of an older release. */
+  paymentAmount?: MoneyLike;
+  full: boolean;
+}
+
+/** The fields of `payments.disputed` that the ledger reads. */
+export interface DisputedLike {
+  paymentId: string;
+  disputeRef: string;
+  state: 'open' | 'won' | 'lost';
+  subject: { type: string; id: string };
 }
 
 /** The fields of `payments.checkout_started` that the checkout fact reads. */
@@ -125,18 +154,27 @@ export class FactHooks {
     await this.deps.facts.record({ tenantId: ctx.tenantId, partnerId: partner.id, userId, kind: 'link.clicked', subject, linkId: link.id, payload });
   }
 
-  /** `user.paid` per payment and `user.paid_first` once, for a user of a partner. A trial or a duplicate pays nothing. */
+  /** `user.paid` per payment and `user.paid_first` once, for a user of a partner. A trial, a duplicate or a payment before the claim gives nothing. */
   async paid(tenantId: string, p: SettledLike, at: Date): Promise<void> {
     if (p.subject.type !== 'user' || p.duplicate || p.trial || BigInt(p.amount.minor) <= 0n) return;
     await this.db.transaction(async (tx) => {
       const found = await attributionOf(tx, tenantId, p.subject.id);
-      if (found === null) return;
+      if (found === null || !claimedBy(found, at)) return;
       const base = { tenantId, partnerId: found.partnerId, userId: p.subject.id, linkId: found.linkId, at };
       const payload = { paymentId: p.paymentId, orderId: p.orderId, driver: p.driver, mode: p.mode, renewal: p.renewal, amountMinor: Number(p.amount.minor), currency: p.amount.currency };
       await this.deps.facts.record({ ...base, kind: 'user.paid', subject: p.paymentId, payload }, { tx });
       await this.deps.facts.record({ ...base, kind: 'user.paid_first', payload }, { tx });
+      if (p.reversed === true) await this.takenBack(tx, tenantId, p.paymentId, 'refund', at);
       await this.deps.evaluator.evaluate(tx, { tenantId, partnerId: found.partnerId, userId: p.subject.id, linkId: found.linkId });
     });
+  }
+
+  /** The payment facts that an event missed, from the payment as it is now. */
+  async recover(p: RecordedPayment): Promise<void> {
+    await this.paid(p.tenantId, { ...p.settled, reversed: false }, p.settledAt);
+    const full = p.refunds.find((r) => r.payload.full);
+    if (full !== undefined) await this.refunded(p.tenantId, p.paymentId, 'refund', full.at);
+    else if (p.dispute?.payload.state === 'lost') await this.refunded(p.tenantId, p.paymentId, 'dispute', p.dispute.at);
   }
 
   /**
@@ -144,16 +182,18 @@ export class FactHooks {
    * the link and the amount of its `user.paid` fact. A payment with no such fact writes nothing.
    */
   async refunded(tenantId: string, paymentId: string, via: 'refund' | 'dispute', at: Date): Promise<void> {
-    await this.db.transaction(async (tx) => {
-      const [paid] = await tx
-        .select()
-        .from(facts)
-        .where(and(eq(facts.tenantId, tenantId), eq(facts.kind, 'user.paid'), eq(facts.subject, paymentId)))
-        .limit(1);
-      if (paid === undefined) return;
-      const payload = { paymentId, via, amountMinor: Number(paid.payload.amountMinor ?? 0), currency: String(paid.payload.currency ?? '') };
-      await this.deps.facts.record({ tenantId, partnerId: paid.partnerId, userId: paid.userId, linkId: paid.linkId, kind: 'user.refunded', subject: paymentId, payload, at }, { tx });
-    });
+    await this.db.transaction((tx) => this.takenBack(tx, tenantId, paymentId, via, at));
+  }
+
+  private async takenBack(tx: Db, tenantId: string, paymentId: string, via: 'refund' | 'dispute', at: Date): Promise<void> {
+    const [paid] = await tx
+      .select()
+      .from(facts)
+      .where(and(eq(facts.tenantId, tenantId), eq(facts.kind, 'user.paid'), eq(facts.subject, paymentId)))
+      .limit(1);
+    if (paid === undefined) return;
+    const payload = { paymentId, via, amountMinor: Number(paid.payload.amountMinor ?? 0), currency: String(paid.payload.currency ?? '') };
+    await this.deps.facts.record({ tenantId, partnerId: paid.partnerId, userId: paid.userId, linkId: paid.linkId, kind: 'user.refunded', subject: paymentId, payload, at }, { tx });
   }
 
   /** `checkout.started` once per order of a user of a partner. */

@@ -12,6 +12,7 @@ import { CAMPAIGNS_FEATURE } from '../services/access.mts';
 import { type CampaignView, pageOf, totalsOf } from '../services/campaign-figures-views.mts';
 import { utcDay } from '../services/campaign-spend.mts';
 import type { Range } from '../services/facts-range.mts';
+import { settlements } from '../services/figure-marks.mts';
 import { campaignRows, campaignsOf, viewsOf } from './campaigns.mts';
 import { campaignFor, campaignSchema, figuresFor, figuresSchema } from './campaigns-schema.mts';
 
@@ -26,8 +27,8 @@ export const campaignWidgetFields = {
   campaign: z
     .object({
       campaign: campaignSchema,
-      cumulative: z.array(z.object({ day: z.string(), spendMinor: minor, earnedMinor: minor })),
-      paybackDay: z.string().nullable(),
+      cumulative: z.array(z.object({ day: z.string(), spendMinor: minor, earnedMinor: settlements(minor) })),
+      paybackDay: settlements(z.string().nullable()),
       leadDays: z.array(z.object({ day: z.string(), leads: minor, cplMinor: minor.nullable() })),
     })
     .nullable()

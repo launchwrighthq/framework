@@ -4,16 +4,16 @@
 // and the generations of a landing for its sheet.
 import { AUTH } from '@launchwrighthq/auth';
 import type { TwinBuilder } from '@launchwrighthq/console';
-import { twinEndpoints } from '@launchwrighthq/console';
 import { type RequestContext } from '@launchwrighthq/http';
 import { CLOCK, z } from '@launchwrighthq/kernel';
-import { granterOf, type PartnerOrg, partnerRow, type PartnerScope } from '../partner/services/kind.mts';
+import { granterOf, partnerRow, type PartnerScope } from '../partner/services/kind.mts';
 import { DB } from '@launchwrighthq/db';
 import { eq } from 'drizzle-orm';
 import { LANDING_DOORS, landingBuilds, type LandingPlacementRow, type LinkRow, type PartnerRow } from '../schema.mts';
 import { BUILDER_MODEL } from '../services/builder-ports.mts';
 import { partnerError } from '../services/errors.mts';
 import { rangeField, rangeWindow } from '../services/facts-range.mts';
+import { figureTwin, payments } from '../services/figure-marks.mts';
 import { signPreview } from '../services/landing-page-token.mts';
 import { GALLERY_MAX, type LandingCard, LANDING_PILLS } from '../services/landings-gallery.mts';
 import { LANDING_EVENTS, LANDING_FILES, LANDING_GALLERY, PARTNER_LANDINGS, PARTNER_PLACEMENTS } from '../services/landings-provider.mts';
@@ -22,7 +22,7 @@ import type { PlacementInput } from '../services/placements.mts';
 import { PARTNER_LINKS } from '../services/registries-tokens.mts';
 import { domainsOf } from './links.mts';
 
-const twin = twinEndpoints<PartnerOrg>();
+const twin = figureTwin;
 
 /** The path of a landing page in the app: `<origin>/l/<slug>`. */
 export const LANDING_PAGE_PATH = '/l';
@@ -268,7 +268,7 @@ export const linkLandingFunnel = twin({
   id: 'links.landing.funnel',
   summary: 'The landing section of the link page: the page funnel per variant in a range',
   input: idInput.extend({ range: rangeField }),
-  output: z.object({ rows: z.array(z.object({ landingId: z.string(), variant: z.string(), steps: z.record(z.string(), z.number().int()), registered: z.number().int(), paid: z.number().int() })) }),
+  output: z.object({ rows: z.array(z.object({ landingId: z.string(), variant: z.string(), steps: z.record(z.string(), z.number().int()), registered: z.number().int(), paid: payments(z.number().int()) })) }),
   async handle({ ctx, scope, input }) {
     const { link } = await linkOf(ctx, scope, input.id);
     return { rows: await ctx.get(LANDING_EVENTS).funnel(link.id, rangeWindow(input.range, ctx.get(CLOCK).date())) };

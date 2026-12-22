@@ -3,7 +3,7 @@
 // issuer: the app, the person the token acts as, what it reads and changes, read or read and
 // write, then Allow or Deny. A request that the server refuses draws one screen with the reason.
 import { ConsoleApiError, consolePage, Link, useConsole, useLocation, usePoll, useWrite } from '@launchwrighthq/console/react';
-import { Button, Card, ToggleGroup } from '@launchwrighthq/ui/react';
+import { Alert, Button, Card, ToggleGroup } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 
 export const meta = consolePage({
@@ -64,6 +64,7 @@ function Areas({ title, items }: { title: string; items: readonly string[] }): R
 function Decision({ view }: { view: ConsentView }): ReactNode {
   const { client } = useConsole();
   const [access, setAccess] = useState<'read' | 'write'>(view.access.includes('write') ? 'write' : 'read');
+  const operator = view.as.operatorId !== null;
   const person = view.as.name ?? view.as.email ?? 'you';
   const decide = useWrite((decision: 'allow' | 'deny') => client.post<{ redirect: string }>(`/oauth/consent/${view.request}`, { decision, access }), {
     done: false,
@@ -78,11 +79,12 @@ function Decision({ view }: { view: ConsentView }): ReactNode {
         <Areas title="What it reads" items={view.reads} />
         {access === 'write' ? <Areas title="It can change" items={view.changes} /> : null}
         <p className="lw-partners-muted">It acts with your own permissions and cannot read what your account cannot. Revoke it at any time in Integrations, API and apps.</p>
+        {operator ? <Alert tone="info">You are logged in as this person. Only the person can allow an app.</Alert> : null}
         <div className="lw-console-actions">
           <Button variant="secondary" disabled={decide.busy} onClick={() => void decide.run('deny')}>
             Deny
           </Button>
-          <Button disabled={decide.busy} onClick={() => void decide.run('allow')}>
+          <Button disabled={decide.busy || operator} onClick={() => void decide.run('allow')}>
             {`Allow as ${person}`}
           </Button>
         </div>

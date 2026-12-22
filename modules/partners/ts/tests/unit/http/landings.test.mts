@@ -1,7 +1,9 @@
 // The twin routes of landings on the partner host: the gallery, publish, the placement of a landing
 // link with its weights, and the landing section of the link page.
+import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { LinkRow, PartnerRow } from '../../../src/schema.mts';
+import { PARTNER_MEMBERS } from '../../../src/index.mts';
+import { type LinkRow, type PartnerRow, partners } from '../../../src/schema.mts';
 import { LANDING_EVENTS, PARTNER_LANDINGS, PARTNER_PLACEMENTS } from '../../../src/services/landings-provider.mts';
 import { actorOf, type Jar, type LandingsApp, landingsApp, PARTNER_HOST, samplePage, TENANT } from '../../support/landings.mts';
 
@@ -94,11 +96,28 @@ describe('PUT /links/:id/landing', () => {
     expect((await res.json()).error.code).toBe('partners.placement.weights');
   });
 
-  it('gives the funnel of the link per variant', async () => {
+  it('gives the funnel of the link per variant, and the paid people with the payments switch on', async () => {
     await send(`/links/${link.id}/landing`, { method: 'PUT', json: { variants: [{ landingId, variant: 'a', weight: 100 }] } });
     const found = await t.app.get(PARTNER_PLACEMENTS).ofLink(link.id);
     await t.app.get(LANDING_EVENTS).record({ tenantId: TENANT, placementId: found?.placement.id ?? '', landingId, variant: 'a', linkId: link.id, visitor: 'v1', kind: 'view' });
     const res = await send(`/links/${link.id}/landing/funnel?range=all`);
-    expect((await res.json()).rows).toMatchObject([{ landingId, variant: 'a', steps: { view: 1, cta: 0 }, registered: 0, paid: 0 }]);
+    const [row] = (await res.json()).rows;
+    expect(row).toMatchObject({ landingId, variant: 'a', steps: { view: 1, cta: 0 }, registered: 0 });
+    expect(row).not.toHaveProperty('paid');
+    await t.db.update(partners).set({ paymentsVisible: true }).where(eq(partners.id, partner.id));
+    expect((await (await send(`/links/${link.id}/landing/funnel?range=all`)).json()).rows[0].paid).toBe(0);
+  });
+});
+
+describe('POST /requests/:id/withdraw of a landing request', () => {
+  it('takes the request back for a member who holds landings.write only', async () => {
+    const member = (await t.signUp('member')).userId;
+    const held = new Set(['landings.write']);
+    await t.app.get(PARTNER_MEMBERS).add(partner, { account: member, permissions: [...held] }, { actor: { userId: partner.ownerId, tenantId: TENANT }, held });
+    const made = await t.app.get(PARTNER_LANDINGS).create({ tenantId: TENANT, partnerId: partner.id, subject: { kind: 'podcast', key: 'p1' }, template: 'generic', page: samplePage(['a']) }, actorOf(partner.ownerId));
+    const asked = await t.app.get(PARTNER_LANDINGS).publish(TENANT, made.id, 'public', actorOf(partner.ownerId));
+    jar = await t.session(member);
+    const res = await send(`/requests/${asked.requestId}/withdraw`, { json: {} });
+    expect([res.status, (await res.json()).state]).toEqual([200, 'cancelled']);
   });
 });

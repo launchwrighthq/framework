@@ -6,7 +6,7 @@
 import type { Db } from '@launchwrighthq/db';
 import { type Clock, systemClock } from '@launchwrighthq/kernel';
 import { and, asc, eq, gte, inArray, isNull } from 'drizzle-orm';
-import { appPixels, type FactRow, facts, integrationLinks, type IntegrationRow, integrations, partners } from '../schema.mts';
+import { appPixels, type FactRow, facts, integrationLinks, type IntegrationRow, integrations, type PartnerRow, partners } from '../schema.mts';
 import { type MapRow, PAGEVIEW, whereOf } from './event-map.mts';
 import { attributionOf } from './facts.mts';
 import { kindAllowed } from './integrations-rules.mts';
@@ -45,6 +45,8 @@ export interface AppPixel {
 
 export interface AppPixelDeps {
   clock?: Clock;
+  /** The goal kinds that the terms of the partner withhold. */
+  withheldGoals: (db: Db, partner: PartnerRow) => Promise<ReadonlySet<string>>;
 }
 
 const text = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
@@ -98,7 +100,7 @@ function pageviewOf(type: PixelType, rows: readonly MapRow[]): string | null {
 export class AppPixelService {
   constructor(
     protected readonly db: Db,
-    protected readonly deps: AppPixelDeps = {},
+    protected readonly deps: AppPixelDeps,
   ) {}
 
   /** The pixels of the partner that brought the user, each with the events that no earlier call gave. Empty for any other user. */
@@ -116,7 +118,8 @@ export class AppPixelService {
       .where(and(eq(facts.partnerId, found.partnerId), eq(facts.userId, userId), gte(facts.createdAt, since)))
       .orderBy(asc(facts.createdAt), asc(facts.id))
       .limit(APP_PIXEL_FACTS_MAX);
-    const allowed = recent.filter((f) => kindAllowed(partner, f.kind));
+    const withheld = await this.deps.withheldGoals(this.db, partner);
+    const allowed = recent.filter((f) => kindAllowed(partner, f.kind) && !withheld.has(f.kind));
     const drafts = pixels.map((p) => {
       const type = p.type as PixelType;
       const ids = idsOf(type, p.settings);

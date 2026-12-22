@@ -4,6 +4,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type Answers, mountPartner, shownCells } from '../../../support/console.tsx';
+import { PAYMENT_KEYS, withoutKeys } from '../../../support/console/hidden-figures.mts';
 import { ALL_LEAVES, GOALS, KINDS, makeFact, makeLink, makeUser, USER_ID } from '../../../support/console/partner-pages.mts';
 
 afterEach(() => cleanup());
@@ -23,6 +24,17 @@ describe('Users page', () => {
     const row = (await within(grid).findByText('Dan Kim')).closest('tr');
     expect(shownCells(row)).toEqual(['Dan Kimdan@example.com', 'Dec 12, 2026, 8:58:00 PM', 'YouTube description', 'fb.1.17024', 'DE', 'Goal met: 2', 'facebook / cpc', '$9.99', '14']);
     expect(screen.getByText('1,284 in range')).toBeTruthy();
+  });
+
+  it('draws no paid column and no paid row in the drawer for an answer without them', async () => {
+    mountPartner('/users', ALL_LEAVES, withoutKeys(ANSWERS, PAYMENT_KEYS));
+    const grid = await screen.findByRole('table', { name: 'Users' });
+    const row = (await within(grid).findByText('Dan Kim')).closest('tr');
+    expect(shownCells(row).slice(-2)).toEqual(['facebook / cpc', '14']);
+    fireEvent.click(within(grid).getByText('Dan Kim'));
+    const drawer = await screen.findByRole('dialog', { name: 'Dan Kim' });
+    await within(drawer).findByText('Episodes');
+    expect(within(drawer).queryByText('Paid')).toBeNull();
   });
 
   it('sends the link, the goal and the search as the query', async () => {

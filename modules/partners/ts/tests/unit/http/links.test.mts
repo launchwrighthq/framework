@@ -1,7 +1,8 @@
 // The twin routes of the Links page: one handler for the member on the partner host and for the
 // operator on the operator console.
+import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { PARTNER_SIGN_IN, PARTNER_TAGS, type PartnerRow } from '../../../src/index.mts';
+import { PARTNER_SIGN_IN, PARTNER_TAGS, type PartnerRow, partners } from '../../../src/index.mts';
 import { PARTNER_LINKS } from '../../../src/services/registries-tokens.mts';
 import { type Jar, tokenOf } from '../../support/app.mts';
 import { type GrowthApp, growthApp, PARTNER_HOST, TENANT } from '../../support/growth.mts';
@@ -13,6 +14,7 @@ beforeEach(async () => {
   t = await growthApp();
   owner = await t.signUp('owner');
   partner = await t.partner(owner.userId);
+  await t.db.update(partners).set({ paymentsVisible: true }).where(eq(partners.id, partner.id));
 });
 afterEach(async () => {
   await t.close();
@@ -62,6 +64,16 @@ describe('GET /v1/partner-console/links', () => {
     expect(op.status).toBe(200);
     expect((await op.json()).rows).toEqual(member.rows);
     expect(member).toMatchObject({ live: 1, max: 100, missingParams: 0, rows: [{ name: 'Spring', counts: { opens: 1, newUsers: 1 } }] });
+  });
+
+  it('leaves the revenue of each link out for a member without payments.read', async () => {
+    const link = await t.link(partner, 'Spring');
+    expect((await (await kind('/links?range=all', await session(owner.userId))).json()).rows[0].counts.revenueMinor).toBe(0);
+    const m = await t.signUp('member');
+    await t.member(partner, m.userId, ['links.read']);
+    const jar = await session(m.userId);
+    expect((await (await kind('/links?range=all', jar)).json()).rows[0].counts).not.toHaveProperty('revenueMinor');
+    expect((await (await kind(`/links/${link.id}`, jar)).json()).counts).not.toHaveProperty('revenueMinor');
   });
 
   it('counts the claims that lack a required parameter', async () => {

@@ -10,7 +10,7 @@ import { EmptyPanel } from './empty-panel.tsx';
 import { FIRST_RANGE, money, partnerRange, PARTNER_RANGES, shortDay } from './figures.tsx';
 import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
-import { EarningsTable, RequestsGrid, termsLine } from './settlements-parts.tsx';
+import { EarningsTable, RequestsGrid, shareBaseLine, termsLine, WaitingPayments } from './settlements-parts.tsx';
 import { partnerNav } from './top-entries.mts';
 
 export const meta = consolePage({
@@ -118,6 +118,12 @@ function Wallet({ wallet }: { wallet: SettlementsView['wallet'] }): ReactNode {
   );
 }
 
+/** What the shares count from, for a viewer who sees payments and a partner with shares. */
+function baseLine({ shareBases, terms }: SettlementsView): string | undefined {
+  if (shareBases === undefined) return undefined;
+  return terms.model === 'share' || shareBases.net + shareBases.price > 0 ? shareBaseLine(shareBases) : undefined;
+}
+
 /** The Settlements panel, for the partner console and the Settlements tab of the operator. */
 export function SettlementsPanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {
   const { client } = useConsole();
@@ -149,9 +155,11 @@ export function SettlementsPanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {
     <>
       {head}
       <Tiles page={page} onRequest={() => ask(true)} />
+      <WaitingPayments waiting={page.waiting} />
       <Wallet wallet={page.wallet} />
       <Card
         title="Earnings"
+        description={baseLine(page)}
         actions={
           <>
             <Select label="Group by" options={GROUPS} value={group} onChange={(e) => setGroup(e.target.value)} />
@@ -159,7 +167,7 @@ export function SettlementsPanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {
           </>
         }
       >
-        <EarningsTable earnings={page.earnings} currency={page.terms.currency} />
+        <EarningsTable earnings={page.earnings} currency={page.terms.currency} paid={page.shareBases !== undefined} />
       </Card>
       <SectionHead level={2} title="Requests" />
       <RequestsGrid rows={page.requests} />

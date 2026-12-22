@@ -2548,6 +2548,9 @@ importers:
       '@launchwrighthq/mail':
         specifier: workspace:*
         version: link:../../mail/ts
+      '@launchwrighthq/payments':
+        specifier: workspace:*
+        version: link:../../payments/ts
       '@launchwrighthq/ratelimit':
         specifier: workspace:*
         version: link:../../ratelimit/ts

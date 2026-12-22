@@ -93,6 +93,8 @@ export function makeSettlements(overrides: Partial<SettlementsView> = {}): Settl
     terms: { model: 'share', shareBp: 2500, cpaRule: 'each', payoutDays: 14, cpaHoldDays: 0, minRequestMinor: 5000, currency: 'USD', goalPrices: {} },
     balance: { availableMinor: 213015, pendingMinor: 116425, nextUnlockAt: null, minimumMinor: 5000 },
     earned: { totalMinor: 940680, inRangeMinor: 481240 },
+    shareBases: { net: 0, price: 38 },
+    waiting: { payments: 0, currencies: [] },
     withdrawn: { minor: 611240, lastAt: '2026-12-01T12:00:00.000Z' },
     wallet: { rail: 'usdt-trc20', label: 'USDT, TRC-20', address: 'TQ5kF8vJr3xWq9Lm2Rz9wXaPb7Nc4Hd6Ue' },
     canRequest: true,

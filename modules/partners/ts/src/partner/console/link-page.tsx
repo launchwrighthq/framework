@@ -10,7 +10,7 @@ import type { BotWire } from '../../http/bots-schema.mts';
 import type { LinkPageView } from '../../http/link-page.mts';
 import type { OverviewSection, OverviewView } from '../../http/overview.mts';
 import { BotCell, BotState } from './bot-parts.tsx';
-import { count, FIRST_RANGE, money, PARTNER_RANGES, partnerRange, shortDay, useOverviewPart } from './figures.tsx';
+import { count, FIRST_RANGE, money, PARTNER_RANGES, partnerRange, shortDay, shows, useOverviewPart } from './figures.tsx';
 import { LandingSection } from './landing-link.tsx';
 import { Tile } from './overview-widgets.tsx';
 import { PanelHead } from './panel-head.tsx';
@@ -101,10 +101,11 @@ function BotCard({ botId, range }: { botId: string | null; range: ConsoleRange }
   return <Card title="Bot">{body}</Card>;
 }
 
-/** A card of the link page with its own range. The body gets the part of `GET /overview` for the link. */
-function LinkCard({ title, section, link, children }: { title: string; section: OverviewSection; link: string; children: (data: OverviewView) => ReactNode }): ReactNode {
+/** A card of the link page with its own range. The body gets the part of `GET /overview` for the link. A part that `hidden` names shows no card. */
+function LinkCard({ title, section, link, hidden, children }: { title: string; section: OverviewSection; link: string; hidden?: (data: OverviewView) => boolean; children: (data: OverviewView) => ReactNode }): ReactNode {
   const [range, setRange] = useState<ConsoleRange>(FIRST_RANGE);
   const part = useOverviewPart(section, range, link);
+  if (part.data !== undefined && hidden?.(part.data) === true) return null;
   const body =
     part.error !== null ? (
       <Alert tone="error" action={<Button variant="ghost" size="sm" onClick={part.refresh}>Retry</Button>}>
@@ -153,7 +154,7 @@ function ConversionBody({ data }: { data: OverviewView }): ReactNode {
 }
 
 function DailyBody(data: OverviewView): ReactNode {
-  const rows = (data.daily ?? []).map((d) => ({ at: d.day, registered: d.registered, goalMet: d.goalMet, paidFirst: d.paidFirst }));
+  const rows = (data.daily ?? []).map((d) => ({ at: d.day, registered: d.registered, goalMet: d.goalMet, paidFirst: d.paidFirst ?? null }));
   if (rows.length === 0) return <EmptyState title="No sign-ups in this range" />;
   return (
     <TimeSeries
@@ -162,7 +163,7 @@ function DailyBody(data: OverviewView): ReactNode {
       series={[
         { key: 'registered', label: 'Registered' },
         { key: 'goalMet', label: 'Goal met' },
-        { key: 'paidFirst', label: 'Paid first' },
+        ...(shows(data.daily, 'paidFirst') ? [{ key: 'paidFirst', label: 'Paid first' }] : []),
       ]}
       formatTime={(at) => shortDay(String(at))}
     />
@@ -177,8 +178,8 @@ function GeoBody(data: OverviewView): ReactNode {
 }
 
 function PaymentsBody(data: OverviewView): ReactNode {
-  if (data.payments === null || data.payments === undefined) return <EmptyState title="Payments are hidden" description="Your manager turns payment figures on." />;
-  const rows = data.payments.days.map((d) => ({ at: d.day, revenue: d.revenueMinor, earned: d.earnedMinor }));
+  const days = data.payments?.days ?? [];
+  const rows = days.map((d) => ({ at: d.day, revenue: d.revenueMinor ?? null, earned: d.earnedMinor ?? null }));
   if (rows.length === 0) return <EmptyState title="No payments in this range" />;
   return (
     <TimeSeries
@@ -186,7 +187,7 @@ function PaymentsBody(data: OverviewView): ReactNode {
       rows={rows}
       series={[
         { key: 'revenue', label: 'Net revenue' },
-        { key: 'earned', label: 'Earned' },
+        ...(shows(days, 'earnedMinor') ? [{ key: 'earned', label: 'Earned' }] : []),
       ]}
       formatValue={(n) => money(n, data.currency)}
       formatTime={(at) => shortDay(String(at))}
@@ -238,7 +239,7 @@ export function LinkPage({ id, onBack, level = 1 }: { id: string; onBack: () => 
         cells={[
           { key: 'new', label: 'New users', value: count(counters.newUsers) },
           { key: 'returning', label: 'Returning users', value: count(counters.returningUsers) },
-          ...(counters.earnedMinor !== null ? [{ key: 'earned', label: 'Earned', value: money(counters.earnedMinor, data.currency), hint: 'on the users of this link' }] : []),
+          ...(counters.earnedMinor !== undefined ? [{ key: 'earned', label: 'Earned', value: money(counters.earnedMinor, data.currency), hint: 'on the users of this link' }] : []),
         ]}
       />
       <Strip strip={data.strip} />
@@ -256,7 +257,7 @@ export function LinkPage({ id, onBack, level = 1 }: { id: string; onBack: () => 
       <LinkCard title="Geo" section="geo" link={id}>
         {GeoBody}
       </LinkCard>
-      <LinkCard title="Payments" section="payments" link={id}>
+      <LinkCard title="Payments" section="payments" link={id} hidden={(d) => d.payments === undefined}>
         {PaymentsBody}
       </LinkCard>
     </section>

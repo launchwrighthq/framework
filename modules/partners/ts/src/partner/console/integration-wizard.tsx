@@ -16,8 +16,8 @@ import { GoalsStep, type IntegrationDraft, NameStep, TypeStep } from './wizard-s
 const idsOf = (settings: Record<string, unknown>): Record<string, string> =>
   Object.fromEntries(Object.entries(settings).flatMap(([k, v]) => (k !== 'events' && typeof v === 'string' ? [[k, v]] : [])));
 
-function draftFrom(i: IntegrationRow | undefined): IntegrationDraft {
-  if (i === undefined) return { type: 'postbacks', name: '', allLinks: true, linkIds: [], goals: [], ids: {}, rows: null, credential: undefined, postbacks: [newPostback()] };
+function draftFrom(i: IntegrationRow | undefined, canSendAll: boolean): IntegrationDraft {
+  if (i === undefined) return { type: 'postbacks', name: '', allLinks: true, linkIds: [], goals: [], ids: {}, rows: null, credential: undefined, postbacks: [newPostback({ allEvents: canSendAll })] };
   const events = i.settings.events;
   return {
     type: i.type,
@@ -87,14 +87,19 @@ export interface IntegrationWizardProps {
 export function IntegrationWizard({ integration, options, onClose, onDone }: IntegrationWizardProps): ReactNode {
   const { client } = useConsole();
   const scope = usePartnerScope();
-  const [draft, setDraft] = useState(() => draftFrom(integration));
+  // All events include the payments, so a writer who may not see them picks the events one by one.
+  const canSendAll = scope.canRead('payments.read');
+  const [draft, setDraft] = useState(() => draftFrom(integration, canSendAll));
   const steps = stepsOf(draft.type);
   const [step, setStep] = useState(integration === undefined ? 0 : steps.length - 1);
   const links = useLinks();
   const labels = new Map(options.kinds.map((k) => [k.name, k.label]));
   const kinds: KindOption[] = options.kinds.filter((k) => !k.name.startsWith('goal.') || draft.goals.includes(Number(k.name.slice(5)))).map((k) => ({ name: k.name, label: k.label }));
   const kindNames = options.kinds.map((k) => k.name).filter((k) => !k.startsWith('goal.'));
-  const rows = isPixelKind(draft.type) ? mapRows(options.pixel[draft.type], kindNames, draft.goals, draft.rows) : [];
+  const offered = kinds.filter((k) => canSendAll || k.name.startsWith('goal.') || options.allowed.includes(k.name) || draft.postbacks.some((p) => p.events.includes(k.name)));
+  // A default row starts off for a kind that the terms or the writer do not allow.
+  const withheld = (key: string): boolean => kindNames.includes(key) && !options.allowed.includes(key) && draft.rows?.some((r) => r.key === key) !== true;
+  const rows = isPixelKind(draft.type) ? mapRows(options.pixel[draft.type], kindNames, draft.goals, draft.rows).map((r) => (withheld(r.key) ? { ...r, on: false } : r)) : [];
   const change = (patch: Partial<IntegrationDraft>): void => setDraft((d) => ({ ...d, ...patch }));
   const save = useWrite(() => persist(client, scope.path, draft, rows, integration), {
     done: integration === undefined ? 'The integration is added.' : 'The integration is saved.',
@@ -103,10 +108,10 @@ export function IntegrationWizard({ integration, options, onClose, onDone }: Int
   });
   const last = step === steps.length - 1;
   const body = (): ReactNode => {
-    if (step === 0) return <TypeStep draft={draft} onChange={(p) => change({ ...p, postbacks: p.type === 'postbacks' ? [newPostback()] : [] })} />;
+    if (step === 0) return <TypeStep draft={draft} onChange={(p) => change({ ...p, postbacks: p.type === 'postbacks' ? [newPostback({ allEvents: canSendAll })] : [] })} />;
     if (step === 1) return <NameStep draft={draft} links={links} onChange={change} />;
     if (step === 2) return <GoalsStep draft={draft} goals={options.goals} onChange={change} />;
-    if (draft.type === 'postbacks') return <PostbackStep integrationId={integration?.id ?? null} drafts={draft.postbacks} fields={options.fields} kinds={kinds} onChange={(postbacks) => change({ postbacks })} />;
+    if (draft.type === 'postbacks') return <PostbackStep integrationId={integration?.id ?? null} drafts={draft.postbacks} fields={options.fields} kinds={offered} canSendAll={canSendAll} onChange={(postbacks) => change({ postbacks })} />;
     if (isPixelKind(draft.type)) {
       return (
         <PixelStep

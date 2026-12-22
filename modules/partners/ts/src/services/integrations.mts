@@ -21,6 +21,7 @@ import {
   checkLinks,
   checkName,
   checkType,
+  claimAdsCustomer,
   credentialAad,
   INTEGRATIONS_MAX,
   kindAllowed,
@@ -30,6 +31,7 @@ import {
   refuseIntegration,
 } from './integrations-rules.mts';
 import { lockPartner } from './links-rules.mts';
+import { guardGoals, guardMapInput, guardPixel, type IntegrationWriter, refusePayments, sendsWithheld } from './payment-writes.mts';
 import { isPixelType, type PixelType, type PixelTypeDef } from './pixels.mts';
 import type { FactKind } from './registries.mts';
 import type { TagService } from './tags.mts';
@@ -132,11 +134,12 @@ export class IntegrationService {
   }
 
   /** Adds an integration. A `postbacks` one gives its signing secret here and never again. */
-  async create(partner: PartnerRow, input: IntegrationInput, actor: Actor): Promise<{ integration: IntegrationView; secret: string | null }> {
+  async create(partner: PartnerRow, input: IntegrationInput, actor: Actor, writer?: IntegrationWriter): Promise<{ integration: IntegrationView; secret: string | null }> {
     const type = checkType(input.type);
     const name = checkName(input.name);
     const def = this.pixel(type);
     checkCredential(def, input.credential, { held: false });
+    if (def !== null) guardMapInput(null, input.settings, writer);
     const id = randomUUID();
     const secret = type === 'postbacks' ? newSigningSecret() : null;
     const plain = secret ?? input.credential ?? null;
@@ -147,7 +150,9 @@ export class IntegrationService {
       const linkIds = input.allLinks ? [] : await checkLinks(tx, partner.id, input.linkIds ?? []);
       const goalIds = await checkGoals(tx, partner.id, input.goals ?? []);
       const numbers = [...goalIds.keys()].sort((a, b) => a - b);
-      const settings = def === null ? {} : pixelSettings(def, input.settings, null, mapScope(this.deps.kinds, partner, numbers));
+      guardGoals([], numbers, writer);
+      const settings = def === null ? {} : pixelSettings(def, input.settings, null, mapScope(this.deps.kinds, partner, numbers, writer));
+      await claimAdsCustomer(tx, partner.id, settings);
       const credential = plain === null ? null : this.deps.box().seal(plain, credentialAad(id));
       const [row] = await tx.insert(integrations).values({ id, tenantId: partner.tenantId, partnerId: partner.id, type, name, allLinks: input.allLinks, settings, credential, createdBy: actor.userId }).returning();
       if (row === undefined) return refuseIntegration(500, 'insert', 'The integration insert gave no row.');
@@ -165,7 +170,7 @@ export class IntegrationService {
    * stays chosen (409 `partners.integration.goal_in_use`); a goal change remaps the event map.
    * Turning it off keeps its open deliveries, which wait.
    */
-  async update(partner: PartnerRow, id: string, patch: IntegrationPatch, actor: Actor): Promise<IntegrationView> {
+  async update(partner: PartnerRow, id: string, patch: IntegrationPatch, actor: Actor, writer?: IntegrationWriter): Promise<IntegrationView> {
     return this.db.transaction(async (tx) => {
       await lockPartner(tx, partner.id);
       const row = await this.row(tx, partner.id, id, { lock: true });
@@ -177,14 +182,20 @@ export class IntegrationService {
       const linkIds = allLinks ? [] : patch.linkIds !== undefined ? await checkLinks(tx, partner.id, patch.linkIds) : beforeLinks;
       const goalIds = patch.goals === undefined ? null : await checkGoals(tx, partner.id, patch.goals);
       const numbers = goalIds === null ? (beforeGoals.get(row.id) ?? []) : [...goalIds.keys()].sort((a, b) => a - b);
+      guardGoals(beforeGoals.get(row.id) ?? [], numbers, writer);
       if (goalIds !== null) await this.keepListedGoals(tx, row.id, numbers);
+      if (def !== null) guardMapInput(row.settings, patch.settings, writer);
       const remap = def !== null && (patch.settings !== undefined || goalIds !== null);
-      const settings = remap ? pixelSettings(def, patch.settings, row.settings, mapScope(this.deps.kinds, partner, numbers)) : row.settings;
+      const settings = remap ? pixelSettings(def, patch.settings, row.settings, mapScope(this.deps.kinds, partner, numbers, writer)) : row.settings;
+      if (settings.customerId !== row.settings.customerId) await claimAdsCustomer(tx, partner.id, settings);
+      const active = patch.active ?? row.active;
+      if (def !== null) guardPixel(row, { settings, active }, { credential: patch.credential !== undefined }, writer);
+      else if (active && !row.active && writer !== undefined) await this.refusePaymentPostbacks(tx, row.id, writer);
       const credential = patch.credential === undefined ? row.credential : patch.credential === null ? null : this.deps.box().seal(patch.credential, credentialAad(row.id));
       const name = patch.name === undefined ? row.name : checkName(patch.name);
       const [after] = await tx
         .update(integrations)
-        .set({ name, allLinks, active: patch.active ?? row.active, settings, credential, updatedAt: this.now() })
+        .set({ name, allLinks, active, settings, credential, updatedAt: this.now() })
         .where(eq(integrations.id, row.id))
         .returning();
       if (after === undefined) return refuseIntegration(404, 'unknown', `No integration ${id}.`, { id });
@@ -246,6 +257,12 @@ export class IntegrationService {
     const listed = rows.flatMap((r) => r.events.map(goalNumberOf)).filter((n): n is number => n !== null);
     const dropped = listed.find((n) => !numbers.includes(n));
     if (dropped !== undefined) refuseIntegration(409, 'goal_in_use', `A postback sends goal ${dropped}. Remove it from the postback first.`, { number: dropped });
+  }
+
+  /** Refuses to turn on an integration while a live postback of it sends kinds that the writer may not send. */
+  private async refusePaymentPostbacks(tx: Db, integrationId: string, writer: IntegrationWriter): Promise<void> {
+    const rows = await tx.select().from(postbacks).where(and(eq(postbacks.integrationId, integrationId), isNull(postbacks.removedAt)));
+    if (rows.some((r) => r.active && sendsWithheld(r, writer))) refusePayments('integration');
   }
 
   private async linkIds(db: Db, integrationId: string): Promise<string[]> {

@@ -65,6 +65,18 @@ describe('the partner writes of an operator', () => {
   });
 });
 
+describe('a new owner of a partner', () => {
+  it('needs partners.login_as beside partners.write', async () => {
+    const [owner, next] = [await t.signUp('owner'), await t.signUp('next')];
+    await t.partner(owner.userId);
+    const writer = await t.signUp('writer');
+    await t.grant(writer.userId, ['partners.read', 'partners.write']);
+    const change = (token: string) => t.call('/v1/console/partners/acme/owner', { token, method: 'PUT', json: { account: next.userId } });
+    expect((await change(writer.token)).status).toBe(403);
+    expect((await change(op.token)).status).toBe(200);
+  });
+});
+
 describe('the sign-in doors of an operator', () => {
   it('mints a sign-in link for the owner that opens the partner console', async () => {
     const owner = await t.signUp('owner');

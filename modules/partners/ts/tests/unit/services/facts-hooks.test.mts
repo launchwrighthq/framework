@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { facts, type LinkRow, type PartnerRow } from '../../../src/schema.mts';
 import type { CheckoutLike, FactEnvelope, SettledLike } from '../../../src/services/facts-hooks.mts';
 import { PARTNER_FACT_HOOKS, PARTNER_GOALS } from '../../../src/services/registries-tokens.mts';
+import { eventsOf } from '../../support/money.mts';
 import { type GrowthApp, growthApp, SYSTEM, TENANT } from '../../support/growth.mts';
 
 const AT = new Date('2026-12-13T10:00:00Z');
@@ -92,10 +93,47 @@ describe('FactHooks.paid', () => {
     expect((await t.app.get(REFERRAL_CLAIMS).ofInvitee(TENANT, userId))?.state).toBe('confirmed');
   });
 
+  it('writes the refund fact with the paid fact when the payment went back before it settled', async () => {
+    const userId = await joined();
+    await t.app.get(PARTNER_FACT_HOOKS).paid(TENANT, settled(userId, 'p1', { reversed: true }), AT);
+    expect(await kindsOf(userId)).toEqual(expect.arrayContaining(['user.paid:p1', 'user.refunded:p1']));
+  });
+
   it('writes nothing for a user of no partner', async () => {
     const other = (await t.signUp('stranger')).userId;
     await t.app.get(PARTNER_FACT_HOOKS).paid(TENANT, settled(other, 'p1'), AT);
     expect(await kindsOf(other)).toEqual([]);
+  });
+});
+
+describe('FactHooks.recover', () => {
+  it('writes the paid and the refunded fact of a payment as it is now, once', async () => {
+    const userId = await joined();
+    const usd = (minor: string) => ({ currency: 'USD', minor });
+    const back = new Date(AT.getTime() + 60_000);
+    const refund = { at: back, payload: { paymentId: 'p1', refundRef: 're-1', refundedTotal: usd('1500'), paymentAmount: usd('1500'), full: true } };
+    const lost = { at: back, payload: { paymentId: 'p2', disputeRef: 'dp-1', state: 'lost' as const, subject: { type: 'user', id: userId } } };
+    const hooks = t.app.get(PARTNER_FACT_HOOKS);
+    for (let run = 0; run < 2; run += 1) {
+      await hooks.recover({ tenantId: TENANT, paymentId: 'p1', settledAt: AT, settled: settled(userId, 'p1', { reversed: true }), refunds: [refund], dispute: null });
+      await hooks.recover({ tenantId: TENANT, paymentId: 'p2', settledAt: AT, settled: settled(userId, 'p2', { reversed: true }), refunds: [], dispute: lost });
+    }
+    const rows = await t.db.select().from(facts).where(and(eq(facts.userId, userId), eq(facts.kind, 'user.refunded'))).orderBy(asc(facts.subject));
+    expect(rows.map((r) => [r.subject, r.payload.via, r.createdAt])).toEqual([
+      ['p1', 'refund', back],
+      ['p2', 'dispute', back],
+    ]);
+  });
+});
+
+describe('partners.fact', () => {
+  it('leaves once with each new fact', async () => {
+    const userId = await joined();
+    const hooks = t.app.get(PARTNER_FACT_HOOKS);
+    await hooks.paid(TENANT, settled(userId, 'p1'), AT);
+    await hooks.paid(TENANT, settled(userId, 'p1'), AT);
+    const paid = (await eventsOf(t.db, 'partners.fact')).filter((p) => (p as { kind: string }).kind === 'user.paid');
+    expect(paid).toEqual([expect.objectContaining({ partnerId: partner.id, tenantId: TENANT, userId, kind: 'user.paid', subject: 'p1', linkId: link.id, at: AT.toISOString() })]);
   });
 });
 

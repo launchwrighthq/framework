@@ -1,8 +1,9 @@
 // The twin routes of the Users page: the users of the partner with the product columns, and one
 // user with its facts.
+import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PARTNER_SIGN_IN, type PartnerRow } from '../../../src/index.mts';
-import type { LinkRow } from '../../../src/schema.mts';
+import { type LinkRow, partners } from '../../../src/schema.mts';
 import { PARTNER_FACTS } from '../../../src/services/registries-tokens.mts';
 import { type Jar, tokenOf } from '../../support/app.mts';
 import { type GrowthApp, growthApp, PARTNER_HOST, TENANT } from '../../support/growth.mts';
@@ -15,6 +16,7 @@ beforeEach(async () => {
   t = await growthApp();
   const owner = await t.signUp('owner');
   partner = await t.partner(owner.userId);
+  await t.db.update(partners).set({ paymentsVisible: true }).where(eq(partners.id, partner.id));
   link = await t.link(partner, 'Spring');
   jar = (await t.enter(tokenOf((await t.app.get(PARTNER_SIGN_IN).forUser(TENANT, owner.userId)).url))).jar;
 });
@@ -40,6 +42,23 @@ describe('GET /v1/partner-console/users', () => {
     await t.app.get(PARTNER_FACTS).record({ tenantId: TENANT, partnerId: partner.id, userId: met, kind: 'goal.1' });
     expect((await (await kind('/users?range=all&goal=1')).json()).rows.map((r: { userId: string }) => r.userId)).toEqual([met]);
     expect((await (await kind('/users?range=all&q=ad-2')).json()).total).toBe(1);
+  });
+});
+
+describe('a users answer for a member without payments.read', () => {
+  it('leaves the paid sum and the payment facts of a user out', async () => {
+    const userId = await t.join('friend', (await t.arrive(`/?ref=${link.token}`)).cookie);
+    for (const paymentKind of ['checkout.started', 'user.paid', 'user.refunded']) {
+      await t.app.get(PARTNER_FACTS).record({ tenantId: TENANT, partnerId: partner.id, userId, kind: paymentKind, subject: 'p1', payload: { amountMinor: 999, currency: 'USD' } });
+    }
+    const before = await (await kind(`/users/${userId}`)).json();
+    expect(before.events.map((e: { kind: string }) => e.kind).sort()).toEqual(['checkout.started', 'user.paid', 'user.refunded', 'user.registered']);
+    const member = await t.signUp('viewer');
+    await t.member(partner, member.userId, ['users.read']);
+    jar = (await t.enter(tokenOf((await t.app.get(PARTNER_SIGN_IN).forUser(TENANT, member.userId)).url))).jar;
+    const text = JSON.stringify([await (await kind('/users?range=all')).json(), await (await kind(`/users/${userId}`)).json()]);
+    expect(text).toContain('user.registered');
+    for (const hidden of ['paidMinor', 'amountMinor', 'checkout.started', 'user.paid', 'user.refunded']) expect(text).not.toContain(hidden);
   });
 });
 

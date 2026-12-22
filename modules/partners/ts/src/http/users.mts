@@ -1,16 +1,17 @@
 // The twin routes of the Users page: the users of the partner with the filters range, link, goal and
 // search, and one user with its facts for the drawer.
 import type { TwinBuilder } from '@launchwrighthq/console';
-import { twinEndpoints } from '@launchwrighthq/console';
 import { pageInput } from '@launchwrighthq/db';
 import { CLOCK, z } from '@launchwrighthq/kernel';
-import { type PartnerOrg, partnerRow } from '../partner/services/kind.mts';
+import { partnerRow } from '../partner/services/kind.mts';
 import { rangeField, rangeWindow } from '../services/facts-range.mts';
+import { goalKind } from '../services/facts-kinds.mts';
+import { figureTwin, hiddenKinds, payments } from '../services/figure-marks.mts';
 import type { PartnerUserRow } from '../services/facts-users.mts';
 import { PARTNER_FACTS, PARTNER_USERS, USER_COLUMNS } from '../services/registries-tokens.mts';
 import { factSchema, factView } from './events.mts';
 
-const twin = twinEndpoints<PartnerOrg>();
+const twin = figureTwin;
 
 export const partnerUserSchema = z.object({
   userId: z.string(),
@@ -24,11 +25,11 @@ export const partnerUserSchema = z.object({
   country: z.string().nullable(),
   goals: z.array(z.number().int()),
   utm: z.record(z.string(), z.string()),
-  paidMinor: z.number().int(),
+  paidMinor: payments(z.number().int()),
   columns: z.record(z.string(), z.union([z.string(), z.number()])),
 });
 
-const userView = (u: PartnerUserRow): z.infer<typeof partnerUserSchema> => ({ ...u, joinedAt: u.joinedAt.toISOString() });
+const userView = (u: PartnerUserRow, hidden: ReadonlySet<string>): z.infer<typeof partnerUserSchema> => ({ ...u, joinedAt: u.joinedAt.toISOString(), goals: u.goals.filter((n) => !hidden.has(goalKind(n))) });
 
 export const listUsers = twin({
   id: 'users.list',
@@ -49,6 +50,9 @@ export const listUsers = twin({
   }),
   async handle({ ctx, scope, input }) {
     const partner = await partnerRow(ctx, scope);
+    const hidden = await hiddenKinds(ctx, scope);
+    const columns = ctx.get(USER_COLUMNS).list().map((c) => ({ name: c.name, label: c.label }));
+    if (input.goal !== undefined && hidden.has(goalKind(input.goal))) return { rows: [], total: 0, columns, currency: partner.currency };
     const out = await ctx.get(PARTNER_USERS).list(partner, {
       window: rangeWindow(input.range, ctx.get(CLOCK).date()),
       ...(input.linkId !== undefined ? { linkId: input.linkId } : {}),
@@ -57,8 +61,7 @@ export const listUsers = twin({
       page: input.page,
       pageSize: input.pageSize,
     });
-    const columns = ctx.get(USER_COLUMNS).list().map((c) => ({ name: c.name, label: c.label }));
-    return { rows: out.rows.map(userView), total: out.total, columns, currency: partner.currency };
+    return { rows: out.rows.map((u) => userView(u, hidden)), total: out.total, columns, currency: partner.currency };
   },
 });
 
@@ -70,9 +73,9 @@ export const getUser = twin({
   async handle({ ctx, scope, input }) {
     const partner = await partnerRow(ctx, scope);
     const user = await ctx.get(PARTNER_USERS).get(partner, input.userId);
-    const events = await ctx.get(PARTNER_FACTS).timeline(partner.id, input.userId);
+    const [events, hidden] = await Promise.all([ctx.get(PARTNER_FACTS).timeline(partner.id, input.userId), hiddenKinds(ctx, scope)]);
     const names = new Map([[user.userId, { name: user.name }]]);
-    return { user: userView(user), events: events.map((f) => factView(f, names)) };
+    return { user: userView(user, hidden), events: events.filter((f) => !hidden.has(f.kind)).map((f) => factView(f, names)) };
   },
 });
 

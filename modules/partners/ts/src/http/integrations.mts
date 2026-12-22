@@ -4,20 +4,28 @@
 // needs `integrations.read`, a write `integrations.write`. No answer holds a credential, and a
 // signing secret is in the answer of the create or the rotate that made it only.
 import type { TwinBuilder } from '@launchwrighthq/console';
-import { twinEndpoints } from '@launchwrighthq/console';
+import type { RequestContext } from '@launchwrighthq/http';
 import { z } from '@launchwrighthq/kernel';
-import { granterOf, type PartnerOrg, partnerRow } from '../partner/services/kind.mts';
+import { granterOf, partnerRow, type PartnerScope } from '../partner/services/kind.mts';
 import { INTEGRATION_TYPES, POSTBACK_METHODS } from '../schema.mts';
 import { MAP_WHERE } from '../services/event-map.mts';
 import { goalKind, goalNumberOf } from '../services/facts-kinds.mts';
+import { figureTwin, hiddenKinds, paymentNames } from '../services/figure-marks.mts';
 import type { IntegrationView, PostbackView } from '../services/integrations-read.mts';
 import { INTEGRATION_NAME_MAX } from '../services/integrations-rules.mts';
 import { PARTNER_DELIVERIES, PARTNER_INTEGRATIONS, PARTNER_POSTBACKS, PIXEL_DRIVERS } from '../services/integrations-tokens.mts';
+import { type IntegrationWriter, refusePayments, withheldFrom } from '../services/payment-writes.mts';
 import { PIXEL_TYPES, pixelOptions, pixelTypes } from '../services/pixels.mts';
 import { FACT_KINDS, PARTNER_GOALS } from '../services/registries-tokens.mts';
 import { POSTBACK_FIELDS, postbackParamSchema } from '../services/postbacks-request.mts';
 
-const twin = twinEndpoints<PartnerOrg>();
+const twin = figureTwin;
+
+/** What the writer may see. The payments switch of the partner is a term, and the terms have their own check. */
+async function writerOf(ctx: RequestContext, scope: PartnerScope): Promise<IntegrationWriter> {
+  const hidden = await hiddenKinds(ctx, scope);
+  return { payments: scope.operatorView || scope.permissions.has('payments.read'), goals: new Set([...hidden].filter((k) => goalNumberOf(k) !== null)) };
+}
 
 /** A parameter as stored: the output side names any field. */
 const storedParamSchema = z.discriminatedUnion('source', [
@@ -92,8 +100,8 @@ export const integrationListSchema = z.object({
     fields: z.array(z.string()),
     /** The fact kinds of the app, then one per live goal, with their labels. */
     kinds: z.array(z.object({ name: z.string(), label: z.string() })),
-    /** The fact kinds that the terms of the partner allow, goals left out. */
-    allowed: z.array(z.string()),
+    /** The fact kinds that the terms of the partner allow and the viewer may turn on, goals left out. */
+    allowed: z.array(paymentNames(z.string())),
     goals: z.array(z.object({ number: z.number().int(), name: z.string() })),
     pixel: z.object(Object.fromEntries(PIXEL_TYPES.map((t) => [t, pixelOptionsSchema])) as Record<(typeof PIXEL_TYPES)[number], typeof pixelOptionsSchema>),
 });
@@ -105,7 +113,8 @@ export const listIntegrations = twin({
   async handle({ ctx, scope }) {
     const partner = await partnerRow(ctx, scope);
     const service = ctx.get(PARTNER_INTEGRATIONS);
-    const [rows, goals] = await Promise.all([service.list(partner), ctx.get(PARTNER_GOALS).live(partner.id)]);
+    const [rows, live, hidden] = await Promise.all([service.list(partner), ctx.get(PARTNER_GOALS).live(partner.id), hiddenKinds(ctx, scope)]);
+    const goals = live.filter((g) => !hidden.has(goalKind(g.number)));
     const kinds = ctx
       .get(FACT_KINDS)
       .list()
@@ -144,7 +153,7 @@ export const createIntegration = twin({
   input: z.object({ type: z.enum(INTEGRATION_TYPES), ...common, linkIds: common.linkIds.optional(), goals: common.goals.optional(), tags: common.tags.optional(), settings: common.settings.optional(), credential: common.credential.optional() }),
   output: z.object({ integration: integrationSchema, secret: z.string().nullable() }),
   async handle({ ctx, scope, input }) {
-    const out = await ctx.get(PARTNER_INTEGRATIONS).create(await partnerRow(ctx, scope), input, granterOf(scope).actor);
+    const out = await ctx.get(PARTNER_INTEGRATIONS).create(await partnerRow(ctx, scope), input, granterOf(scope).actor, await writerOf(ctx, scope));
     return { integration: integrationOut(out.integration), secret: out.secret };
   },
 });
@@ -157,7 +166,7 @@ export const updateIntegration = twin({
   output: integrationSchema,
   async handle({ ctx, scope, input }) {
     const { id, ...patch } = input;
-    return integrationOut(await ctx.get(PARTNER_INTEGRATIONS).update(await partnerRow(ctx, scope), id, patch, granterOf(scope).actor));
+    return integrationOut(await ctx.get(PARTNER_INTEGRATIONS).update(await partnerRow(ctx, scope), id, patch, granterOf(scope).actor, await writerOf(ctx, scope)));
   },
 });
 
@@ -190,6 +199,7 @@ export const testIntegration = twin({
   input: z.object({ id: z.uuid(), kind: z.string().min(1).max(64), postbackId: z.uuid().optional() }),
   output: z.object({ deliveryId: z.string(), outcome: z.enum(['delivered', 'failed']), status: z.number().int().nullable(), error: z.string().nullable() }),
   async handle({ ctx, scope, input }) {
+    if (withheldFrom(await writerOf(ctx, scope), input.kind)) refusePayments('integration');
     return ctx.get(PARTNER_DELIVERIES).test(await partnerRow(ctx, scope), input.id, input.kind, input.postbackId ?? null);
   },
 });
@@ -202,7 +212,7 @@ export const createPostback = twin({
   output: postbackSchema,
   async handle({ ctx, scope, input }) {
     const { id, ...postback } = input;
-    return postbackOut(await ctx.get(PARTNER_POSTBACKS).create(await partnerRow(ctx, scope), id, postback, granterOf(scope).actor));
+    return postbackOut(await ctx.get(PARTNER_POSTBACKS).create(await partnerRow(ctx, scope), id, postback, granterOf(scope).actor, await writerOf(ctx, scope)));
   },
 });
 
@@ -214,7 +224,7 @@ export const updatePostback = twin({
   output: postbackSchema,
   async handle({ ctx, scope, input }) {
     const { postbackId, ...patch } = input;
-    return postbackOut(await ctx.get(PARTNER_POSTBACKS).update(await partnerRow(ctx, scope), postbackId, patch, granterOf(scope).actor));
+    return postbackOut(await ctx.get(PARTNER_POSTBACKS).update(await partnerRow(ctx, scope), postbackId, patch, granterOf(scope).actor, await writerOf(ctx, scope)));
   },
 });
 

@@ -10,7 +10,7 @@ import type { campaignListSchema, CampaignWire } from '../../http/campaigns-sche
 import { CampaignDialog, useImportSave } from './campaign-dialog.tsx';
 import { percentBp, signedPercentBp, usd } from './campaign-money.mts';
 import { CampaignDays, CampaignState, CampaignTiles, NoLeadNote } from './campaign-parts.tsx';
-import { count, partnerRange, PARTNER_RANGES } from './figures.tsx';
+import { count, partnerRange, PARTNER_RANGES, shows } from './figures.tsx';
 import { useLinks } from './grid-filters.tsx';
 import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
@@ -31,7 +31,18 @@ type CampaignList = z.infer<typeof campaignListSchema>;
 
 const signedRoi = (bp: number | null): ReactNode => <span data-sign={bp === null ? undefined : bp < 0 ? 'minus' : 'plus'}>{signedPercentBp(bp)}</span>;
 
-function columns(tagCell: (c: CampaignWire) => ReactNode): GridColumn<CampaignWire>[] {
+/** The columns of the grid. A figure that the viewer may not see has no column. */
+function columns(rows: readonly CampaignWire[], tagCell: (c: CampaignWire) => ReactNode): GridColumn<CampaignWire>[] {
+  const ranges = rows.map((c) => c.range);
+  const paid: GridColumn<CampaignWire>[] = [
+    { key: 'paying', label: 'Paying', render: (c) => count(c.range.paying ?? 0) },
+    { key: 'cac', label: 'CAC', render: (c) => usd(c.range.cacMinor ?? null) },
+  ];
+  const earned: GridColumn<CampaignWire>[] = [
+    { key: 'return', label: 'Return', render: (c) => usd(c.range.returnMinor ?? 0) },
+    { key: 'roi', label: 'ROI', render: (c) => signedRoi(c.range.roiBp ?? null) },
+    { key: 'roas', label: 'ROAS', render: (c) => percentBp(c.range.roasBp ?? null) },
+  ];
   return [
     { key: 'name', label: 'Campaign', grow: true, sortable: true, render: (c) => c.name },
     { key: 'tags', label: 'Tags', render: tagCell },
@@ -50,11 +61,8 @@ function columns(tagCell: (c: CampaignWire) => ReactNode): GridColumn<CampaignWi
       ),
     },
     { key: 'cpl', label: 'CPL', render: (c) => usd(c.range.cplMinor) },
-    { key: 'paying', label: 'Paying', render: (c) => count(c.range.paying) },
-    { key: 'cac', label: 'CAC', render: (c) => usd(c.range.cacMinor) },
-    { key: 'return', label: 'Return', render: (c) => usd(c.range.returnMinor) },
-    { key: 'roi', label: 'ROI', render: (c) => signedRoi(c.range.roiBp) },
-    { key: 'roas', label: 'ROAS', render: (c) => percentBp(c.range.roasBp) },
+    ...(shows(ranges, 'paying') ? paid : []),
+    ...(shows(ranges, 'returnMinor') ? earned : []),
     { key: 'createdAt', label: 'Created', sortable: true, render: (c) => <TimeCell at={c.createdAt} /> },
   ];
 }
@@ -130,7 +138,7 @@ export function CampaignsPanel({ level = 1, onOpen }: CampaignsPanelProps): Reac
         emptyIcon="megaphone"
         emptyDescription="A campaign puts the spend of an ad push beside the leads and the money of its links."
         emptyAction={create === undefined || archived || tag !== '' || link !== '' ? undefined : <PrimaryAction {...create} />}
-        columns={columns(tagCell)}
+        columns={columns(data?.rows ?? [], tagCell)}
         rowActions={rowActions}
         toolbar={
           <>

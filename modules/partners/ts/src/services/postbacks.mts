@@ -15,6 +15,7 @@ import { goalsOfIntegrations, type PostbackView, postbackView } from './integrat
 import { POSTBACKS_MAX } from './integrations-rules.mts';
 import type { PostbackTransport } from './integrations-tokens.mts';
 import { lockPartner } from './links-rules.mts';
+import { guardPostback, type IntegrationWriter } from './payment-writes.mts';
 import { buildRequest, checkPostback, defaultParams, postbackHost, type PostbackRequest, sampleValues } from './postbacks-request.mts';
 
 export interface PostbackInput {
@@ -85,7 +86,7 @@ export class PostbackService {
     return [...new Set(events)];
   }
 
-  async create(partner: PartnerRow, integrationId: string, input: PostbackInput, actor: Actor): Promise<PostbackView> {
+  async create(partner: PartnerRow, integrationId: string, input: PostbackInput, actor: Actor, writer?: IntegrationWriter): Promise<PostbackView> {
     const params = input.params ?? defaultParams(input.method);
     checkPostback({ url: input.url, params });
     await this.deps.transport().check(input.url);
@@ -95,6 +96,7 @@ export class PostbackService {
       const [held] = await tx.select({ n: count() }).from(postbacks).where(and(eq(postbacks.integrationId, integration.id), isNull(postbacks.removedAt)));
       if ((held?.n ?? 0) >= this.cap(partner)) refuse(409, 'cap', `An integration has ${this.cap(partner)} postbacks at most.`, { max: this.cap(partner) });
       const events = await this.checkEvents(tx, partner, integration.id, input.allEvents, input.events ?? []);
+      guardPostback(null, { method: input.method, url: input.url, params, allEvents: input.allEvents, events, active: input.active ?? true }, writer);
       const [row] = await tx
         .insert(postbacks)
         .values({ tenantId: partner.tenantId, partnerId: partner.id, integrationId: integration.id, method: input.method, url: input.url, allEvents: input.allEvents, events, params, active: input.active ?? true })
@@ -106,7 +108,7 @@ export class PostbackService {
   }
 
   /** Changes a postback. A field left out keeps its value; a new address passes both checks again. */
-  async update(partner: PartnerRow, id: string, patch: PostbackPatch, actor: Actor): Promise<PostbackView> {
+  async update(partner: PartnerRow, id: string, patch: PostbackPatch, actor: Actor, writer?: IntegrationWriter): Promise<PostbackView> {
     const current = await this.row(this.db, partner.id, id);
     const url = patch.url ?? current.url;
     const params = patch.params ?? current.params;
@@ -117,9 +119,11 @@ export class PostbackService {
       const row = await this.row(tx, partner.id, id, { lock: true });
       const allEvents = patch.allEvents ?? row.allEvents;
       const events = await this.checkEvents(tx, partner, row.integrationId, allEvents, patch.events ?? row.events);
+      const next = { method: patch.method ?? row.method, url, params, allEvents, events, active: patch.active ?? row.active };
+      guardPostback(row, next, writer);
       const [after] = await tx
         .update(postbacks)
-        .set({ method: patch.method ?? row.method, url, params, allEvents, events, active: patch.active ?? row.active, updatedAt: this.now() })
+        .set({ ...next, updatedAt: this.now() })
         .where(eq(postbacks.id, row.id))
         .returning();
       if (after === undefined) return refuse(404, 'unknown', `No postback ${id}.`, { id });

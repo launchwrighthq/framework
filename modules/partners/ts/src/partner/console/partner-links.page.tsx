@@ -76,7 +76,7 @@ function columns(list: LinkList, offers: LinkOptions['offers'], showAll: (l: Lin
     { key: 'offer', label: 'Offer', render: offerLabel },
     { key: 'newUsers', label: 'New users', render: (l) => count(l.counts.newUsers) },
     { key: 'goalMet', label: 'Goal met', render: (l) => count(l.counts.goalMet) },
-    { key: 'revenue', label: 'Net revenue', render: (l) => money(l.counts.revenueMinor, list.currency) },
+    ...(list.rows.some((l) => l.counts.revenueMinor !== undefined) ? [{ key: 'revenue', label: 'Net revenue', render: (l: LinkView) => money(l.counts.revenueMinor ?? 0, list.currency) }] : []),
     { key: 'lastEventAt', label: 'Last event', render: (l) => <TimeCell at={l.counts.lastEventAt} /> },
     { key: 'createdAt', label: 'Created', sortable: true, render: (l) => <TimeCell at={l.createdAt} /> },
   ];

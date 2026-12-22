@@ -6,7 +6,6 @@ import { DB } from '@launchwrighthq/db';
 import { HTTP_GUARDS, safeFetch } from '@launchwrighthq/http';
 import { ACCOUNTS, type App, CLOCK, CONFIG, type Container, EVENTS, LOGGER, provider } from '@launchwrighthq/kernel';
 import { INTERVALS } from '@launchwrighthq/queue';
-import type { RbacService } from '@launchwrighthq/rbac';
 import type { PartnersConfig } from '../config.mts';
 import type { AccessHook } from '../services/access-hooks.mts';
 import { PartnerApiAccess } from '../services/api-access.mts';
@@ -55,10 +54,10 @@ export const partnerOAuthConfig = (): ReturnType<typeof apiConfig.parse>['oauth'
   }).oauth;
 
 /** A person grants `partner.read` while a live person of an active partner, and `partner.write` with a write leaf. */
-function grantRule(c: Container): Pick<RbacService, 'can'> {
+function grantRule(c: Container): ConstructorParameters<typeof OAuthService>[1] {
   return {
-    async can(actor, leaf) {
-      const found = await c.get(PARTNERS).ofUser(actor.tenantId, actor.userId);
+    async can(actor, leaf, _tenantId, opts = {}) {
+      const found = await c.get(PARTNERS).ofUser(actor.tenantId, actor.userId, opts);
       if (found === null) return false;
       if (leaf === 'partner.read') return true;
       return leaf === 'partner.write' && (found.role === 'owner' || found.permissions.some((l) => l.endsWith('.write')));
@@ -71,21 +70,28 @@ function accessHook(c: Container): AccessHook {
   return async (tx, loss) => {
     const partner = await c.get(PARTNERS).get(loss.tenantId, loss.partnerId, { tx });
     if (partner === null) return;
-    if (loss.userId !== null || loss.reason === 'partner-removed') await c.get(PARTNER_API_KEYS).revokeOf(tx, loss.partnerId, loss.userId, loss.actor);
+    if (loss.userId !== null || loss.reason === 'partner-removed') await c.get(PARTNER_API_KEYS).revokeOf(tx, partner, loss.userId, loss.actor);
     await c.get(PARTNER_OAUTH_APPS).revokeOf(tx, partner, loss.userId, loss.reason);
   };
 }
 
 function bindServices(app: App): void {
   const clock = (c: Container) => c.get(CLOCK);
-  app.singleton(PARTNER_API_KEYS, (c) => new PartnerApiKeyService(c.get(DB), { audit: () => c.get(AUDIT), clock: clock(c) }));
+  const accountsOf = (c: Container) => () => (c.has(ACCOUNTS) ? c.get(ACCOUNTS) : undefined);
+  app.singleton(PARTNER_API_KEYS, (c) => new PartnerApiKeyService(c.get(DB), { audit: () => c.get(AUDIT), accounts: accountsOf(c), clock: clock(c) }));
   app.singleton(
     PARTNER_API_ACCESS,
     (c) => new PartnerApiAccess(c.get(DB), { audit: () => c.get(AUDIT), clock: clock(c), stamp: (id) => stampTwinScope(c.get(CACHE), PARTNER_KIND, id, clock(c).now()) }),
   );
   app.singleton(PARTNER_OAUTH, (c) => {
-    const accounts = () => (c.has(ACCOUNTS) ? c.get(ACCOUNTS) : undefined);
-    return new OAuthService(c.get(DB), grantRule(c), partnerOAuthConfig(), () => clock(c).date(), { accounts, fetch: safeFetch, events: c.get(EVENTS), ...(c.has(LOGGER) ? { log: c.get(LOGGER) } : {}) });
+    return new OAuthService(c.get(DB), grantRule(c), partnerOAuthConfig(), () => clock(c).date(), {
+      accounts: accountsOf(c),
+      // A partner that is off keeps its grants: the door refuses them until it is on again.
+      keeps: async (tenantId, userId) => (await c.get(PARTNERS).ofUser(tenantId, userId, { inactive: true })) !== null,
+      fetch: safeFetch,
+      events: c.get(EVENTS),
+      ...(c.has(LOGGER) ? { log: c.get(LOGGER) } : {}),
+    });
   });
   app.singleton(PARTNER_OAUTH_APPS, (c) => new PartnerOAuthApps(c.get(DB), () => c.get(PARTNER_OAUTH), () => c.get(AUDIT)));
   app.singleton(PARTNER_API_CONFIRMATIONS, (c) => new ApiConfirmations(c.get(DB), clock(c)));

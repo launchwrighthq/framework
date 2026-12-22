@@ -7,7 +7,7 @@ import { BlockSkeleton, ChartSkeleton, EmptyState, ListSkeleton, ToggleGroup } f
 import { type ReactNode, useState } from 'react';
 import type { OverviewView } from '../../http/overview.mts';
 import type { SettlementsView } from '../../http/settlements.mts';
-import { count, money, partnerRange, shortDay, useOverviewPart } from './figures.tsx';
+import { count, money, partnerRange, shortDay, shows, useOverviewPart } from './figures.tsx';
 import { usePartnerScope } from './scope.tsx';
 import { termsLine } from './settlements-parts.tsx';
 
@@ -15,6 +15,7 @@ export const CHART_PLACEHOLDER = <ChartSkeleton kind="bars" height={240} />;
 export const TILES_PLACEHOLDER = <BlockSkeleton height={88} />;
 export const LIST_PLACEHOLDER = <ListSkeleton rows={6} />;
 
+/** The counters of the tiles. A payment figure that the viewer may not see has no tile. */
 const tilesOf = (data: OverviewView, link: boolean) => {
   const t = data.tiles;
   const p = data.prior;
@@ -23,9 +24,9 @@ const tilesOf = (data: OverviewView, link: boolean) => {
     { key: 'opens', label: 'Opens', value: t?.opens ?? null, prior: p?.opens ?? null },
     { key: 'newUsers', label: 'New users', value: t?.newUsers ?? null, prior: p?.newUsers ?? null },
     { key: 'goalMet', label: 'Goal met', value: t?.goalMet ?? null, prior: p?.goalMet ?? null },
-    { key: 'payingUsers', label: 'Paying users', value: t?.payingUsers ?? null, prior: p?.payingUsers ?? null },
-    ...(link ? [] : [{ key: 'payments', label: 'Payments', value: t?.payments ?? null, prior: p?.payments ?? null }]),
-    { key: 'revenue', label: 'Net revenue', value: t?.revenueMinor ?? null, prior: p?.revenueMinor ?? null, format: cash },
+    ...(t?.payingUsers === undefined ? [] : [{ key: 'payingUsers', label: 'Paying users', value: t.payingUsers, prior: p?.payingUsers ?? null }]),
+    ...(link || t?.payments === undefined ? [] : [{ key: 'payments', label: 'Payments', value: t.payments, prior: p?.payments ?? null }]),
+    ...(t?.revenueMinor === undefined ? [] : [{ key: 'revenue', label: 'Net revenue', value: t.revenueMinor, prior: p?.revenueMinor ?? null, format: cash }]),
   ];
 };
 
@@ -106,7 +107,7 @@ export function ConversionWidget({ range, link }: WidgetProps & { link?: string 
 export function DailyWidget({ range }: WidgetProps): ReactNode {
   const data = useWidgetData(useOverviewPart('daily', range));
   if (data === undefined) return CHART_PLACEHOLDER;
-  const rows = (data.daily ?? []).map((d) => ({ at: d.day, registered: d.registered, goalMet: d.goalMet, paidFirst: d.paidFirst }));
+  const rows = (data.daily ?? []).map((d) => ({ at: d.day, registered: d.registered, goalMet: d.goalMet, paidFirst: d.paidFirst ?? null }));
   return (
     <TimeSeries
       label="Conversions per UTC day"
@@ -114,52 +115,56 @@ export function DailyWidget({ range }: WidgetProps): ReactNode {
       series={[
         { key: 'registered', label: 'Registered' },
         { key: 'goalMet', label: 'Goal met' },
-        { key: 'paidFirst', label: 'Paid first' },
+        ...(shows(data.daily, 'paidFirst') ? [{ key: 'paidFirst', label: 'Paid first' }] : []),
       ]}
       formatTime={(at) => shortDay(String(at))}
     />
   );
 }
 
-/** `partner.geo`: users or revenue by the country of the first device. */
+/** `partner.geo`: users by the country of the first device, or revenue for a viewer who sees payments. */
 export function GeoWidget({ range }: WidgetProps): ReactNode {
   const data = useWidgetData(useOverviewPart('geo', range));
-  const [by, setBy] = useState<'users' | 'revenue'>('users');
+  const [picked, setPicked] = useState<'users' | 'revenue'>('users');
   if (data === undefined) return LIST_PLACEHOLDER;
   const rows = data.geo ?? [];
-  const value = (r: (typeof rows)[number]) => (by === 'users' ? r.users : r.revenueMinor);
+  const revenue = shows(rows, 'revenueMinor');
+  const by = revenue ? picked : 'users';
+  const value = (r: (typeof rows)[number]) => (by === 'users' ? r.users : (r.revenueMinor ?? 0));
   const total = rows.reduce((n, r) => n + value(r), 0);
   const bars = rows.map((r) => ({ key: r.country ?? 'unknown', label: r.country ?? 'Unknown', value: value(r), share: total === 0 ? null : value(r) / total })).sort((a, b) => b.value - a.value);
   return (
     <>
-      <ToggleGroup
-        label="Geo by"
-        value={by}
-        onChange={(v) => setBy(v === 'revenue' ? 'revenue' : 'users')}
-        items={[
-          { value: 'users', label: 'Users' },
-          { value: 'revenue', label: 'Net revenue' },
-        ]}
-      />
+      {revenue ? (
+        <ToggleGroup
+          label="Geo by"
+          value={by}
+          onChange={(v) => setPicked(v === 'revenue' ? 'revenue' : 'users')}
+          items={[
+            { value: 'users', label: 'Users' },
+            { value: 'revenue', label: 'Net revenue' },
+          ]}
+        />
+      ) : null}
       <BarList label="Countries" rows={bars} formatValue={by === 'users' ? count : (n) => money(n, data.currency)} />
     </>
   );
 }
 
-/** `partner.payments`: net revenue and earned per UTC day; nothing while the viewer may not see payments. */
+/** `partner.payments`: net revenue per UTC day, and earned for a viewer with `settlements.read`; nothing while the viewer may not see payments. */
 export function PaymentsWidget({ range }: WidgetProps): ReactNode {
   const data = useWidgetData(useOverviewPart('payments', range));
   if (data === undefined) return CHART_PLACEHOLDER;
-  if (data.payments === null || data.payments === undefined) return <EmptyState title="Payments are hidden" description="Your manager turns payment figures on." />;
-  const share = data.payments.model === 'share' ? `, revenue share ${data.payments.shareBp / 100}%` : '';
-  const rows = data.payments.days.map((d) => ({ at: d.day, revenue: d.revenueMinor, earned: d.earnedMinor }));
+  if (data.payments === undefined) return <EmptyState title="Payments are hidden" description="Your manager turns payment figures on." />;
+  const share = data.payments.model === 'share' && data.payments.shareBp !== undefined ? `, revenue share ${data.payments.shareBp / 100}%` : '';
+  const rows = data.payments.days.map((d) => ({ at: d.day, revenue: d.revenueMinor ?? null, earned: d.earnedMinor ?? null }));
   return (
     <TimeSeries
       label="Payments per UTC day"
       rows={rows}
       series={[
         { key: 'revenue', label: 'Net revenue' },
-        { key: 'earned', label: `Earned${share}` },
+        ...(shows(data.payments.days, 'earnedMinor') ? [{ key: 'earned', label: `Earned${share}` }] : []),
       ]}
       formatValue={(n) => money(n, data.currency)}
       formatTime={(at) => shortDay(String(at))}
@@ -187,8 +192,8 @@ export function ByLinkWidget({ range }: WidgetProps): ReactNode {
         { key: 'name', label: 'Link', grow: true, render: (r) => (open ? <Link to={`/links?open=${r.id}`}>{r.name}</Link> : r.name) },
         { key: 'opens', label: 'Opens', kind: 'number' },
         { key: 'newUsers', label: 'New users', kind: 'number' },
-        { key: 'paying', label: 'Paying', kind: 'number' },
-        { key: 'revenueMinor', label: 'Net revenue', render: (r) => money(r.revenueMinor, data.currency) },
+        ...(shows(data.links, 'paying') ? [{ key: 'paying', label: 'Paying', kind: 'number' as const }] : []),
+        ...(shows(data.links, 'revenueMinor') ? [{ key: 'revenueMinor', label: 'Net revenue', render: (r: ByLinkRow) => money(r.revenueMinor ?? 0, data.currency) }] : []),
       ]}
     />
   );

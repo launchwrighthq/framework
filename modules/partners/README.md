@@ -59,13 +59,22 @@ the partner scope to its criteria. Without it, the broadcast routes answer 501
   `user.returning`, and `FactHooks.content` writes the content facts of the product. A fact is
   written once per kind, user and subject.
 - A goal holds one condition of `GOAL_CONDITIONS`. When it holds for a user, the evaluator writes
-  `goal.<number>` and locks the goal. The interval task `partners.goals` sweeps the facts of the
+  `goal.<number>` and locks the goal. A goal on payments needs `payments.read` to make and to see.
+  The interval task `partners.goals` sweeps the facts of the
   last 10 minutes every minute, under its leader lock.
 - The terms of a partner are dated versions. A ledger line uses the version in force when the
-  payment or the goal happened. `payments.settled` writes a `share` line, a full refund or a lost
-  dispute a `refund` line, and a goal fact a `cpa` line. The interval task `partners.ledger` reads
-  `PARTNER_PAYMENT_FEED` every minute, when the app binds it, and writes the lines that an event
-  missed. Unique keys stop a second line of one fact.
+  payment or the goal happened. `payments.settled` writes a `share` line of the price less the fee.
+  A refund writes a `refund` line of the same part of the share, a lost dispute one of the rest, and
+  a goal fact a `cpa` line. An open dispute holds the lines of its payment out of the balance.
+  Unique keys stop a second line of one fact.
+- A payment in another currency converts at the rate of its day (`PARTNER_LEDGER_RATES`, the `FX`
+  service of `payments` by default). Without a rate it waits in `partners_unearned`.
+- The interval task `partners.ledger` pays the payments that got a rate. It then reads
+  `PARTNER_PAYMENT_FEED`, which boot binds when the app runs `payments`, and writes the lines, the
+  refunds and the disputes that an event missed.
+- `lw partners repair [--tenant <id>] [--payment <id>] [--move] [--pay --confirm]` lists the rows of
+  closed accounts and the past payments that earned nothing. `--move` moves the rows, and
+  `--pay --confirm` adds the lines. Only `--payment` pays a payment older than a merge of its user.
 - A payout request takes the whole available balance. It writes the payout, a negative
   `settlement` line and the request `partners.payout` of `APPROVALS` in one transaction. Approve
   records the transaction hash of the rail. Reject writes a `settlement_return` line once.
@@ -415,7 +424,7 @@ in one transaction too. The link is `https://<partners.host>/enter#t=<token>`. W
 address. The resolver reads the partner and the member again on each request: an inactive partner,
 a removed member, or a Log in as operator without `partners.login_as` gets a bare 401. A Log in as
 session acts as the owner, names the operator as the actor of each write, and is not listed in the
-sessions of the owner.
+sessions of the owner. It cannot allow an OAuth app (403 `partners.twin.read_only`).
 
 ## Routes
 
@@ -490,7 +499,7 @@ table of `/v1/partner` (`app.get(PARTNER_API).table`) out of the operator catalo
 | `console.partners.create` | POST | `/v1/console/partners` | `partners.write` |
 | `console.partners.get` | GET | `/v1/console/partners/:slug` | `partners.read` |
 | `console.partners.update` | PATCH | `/v1/console/partners/:slug` | `partners.write` |
-| `console.partners.owner` | PUT | `/v1/console/partners/:slug/owner` | `partners.write` |
+| `console.partners.owner` | PUT | `/v1/console/partners/:slug/owner` | `partners.write` and `partners.login_as` |
 | `console.partners.active` | POST | `/v1/console/partners/:slug/active` | `partners.write` |
 | `console.partners.remove` | DELETE | `/v1/console/partners/:slug` | `partners.write` |
 | `console.partners.sign-in-link` | POST | `/v1/console/partners/:slug/sign-in-link` | `partners.login_as` |

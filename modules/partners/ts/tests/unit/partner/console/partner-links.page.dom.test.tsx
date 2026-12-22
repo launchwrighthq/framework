@@ -6,6 +6,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import { afterEach, describe, expect, it } from 'vitest';
 import { type Answers, mountPartner, shownCells } from '../../../support/console.tsx';
 import { TAGS } from '../../../support/console/integration-pages.mts';
+import { PAYMENT_KEYS, withoutKeys } from '../../../support/console/hidden-figures.mts';
 import { ALL_LEAVES, LINK_OPTIONS, makeLink } from '../../../support/console/partner-pages.mts';
 
 afterEach(() => cleanup());
@@ -33,6 +34,14 @@ describe('Links page', () => {
     const grid = await screen.findByRole('table', { name: 'Links' });
     const row = (await within(grid).findByText('YouTube description')).closest('tr');
     expect(shownCells(row).slice(1, 9)).toEqual(['Direct, main page', 'tracker', 'https://podcasts.example/?ref=p_abcCopy+1', 'Free month, 0 taken', '301', '214', '$4,410.75', 'Dec 12, 2026, 10:00:00 AM']);
+  });
+
+  it('draws no revenue column for rows without a revenue', async () => {
+    mountPartner('/links', ALL_LEAVES, { ...ANSWERS, 'GET /links': withoutKeys(LIST, PAYMENT_KEYS) });
+    const grid = await screen.findByRole('table', { name: 'Links' });
+    const row = (await within(grid).findByText('YouTube description')).closest('tr');
+    expect(shownCells(row).slice(5, 8)).toEqual(['301', '214', 'Dec 12, 2026, 10:00:00 AM']);
+    expect(within(grid).queryByText('Net revenue')).toBeNull();
   });
 
   it('asks the server for the links of the tag that the Tags filter names', async () => {

@@ -121,18 +121,20 @@ function MemberDialog({ roster, editing, onClose, onDone }: MemberDialogProps): 
 
 /** The Members page body. `level` 2 makes it a section of an operator tab. */
 export function MembersPanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {
-  const { client } = useConsole();
-  const { path, canWrite } = usePartnerScope();
+  const { client, can } = useConsole();
+  const { path, canWrite, operator } = usePartnerScope();
   const poll = usePoll((signal) => client.get<RosterView>(path('/members'), undefined, signal), null);
   const [dialog, setDialog] = useState<{ editing?: RosterRowView } | null>(null);
   const remove = useWrite((row: RosterRowView) => client.request('DELETE', path(`/members/${row.id}`)), { done: 'The member is removed.', onDone: poll.refresh });
   const roster = poll.data;
   const writer = canWrite('members.write');
+  // The link of a new member signs in to the partner, so an operator needs the leaf of Log in as.
+  const grants = writer && (!operator || can('partners.login_as'));
   const actions = (row: RosterRowView): readonly RowAction[] =>
     row.owner || !writer
       ? []
       : [
-          { id: 'edit', label: 'Edit permissions', run: () => setDialog({ editing: row }) },
+          ...(grants ? [{ id: 'edit', label: 'Edit permissions', run: () => setDialog({ editing: row }) }] : []),
           {
             id: 'remove',
             label: 'Remove',
@@ -147,7 +149,7 @@ export function MembersPanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {
         level={level}
         title="Members"
         description="Who opens this console, and what each person can do."
-        {...(writer && roster ? { primary: { label: 'Add member', onClick: () => setDialog({}), disabled: roster.held.length === 0 } } : {})}
+        {...(grants && roster ? { primary: { label: 'Add member', onClick: () => setDialog({}), disabled: roster.held.length === 0 } } : {})}
       />
       <DataGrid<RosterRowView>
         id="partners.members"

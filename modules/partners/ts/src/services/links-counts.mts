@@ -6,6 +6,7 @@ import { claims } from '@launchwrighthq/referrals/schema';
 import { and, count, eq, gte, inArray, lt, max, type SQL, sql } from 'drizzle-orm';
 import { facts, type LinkRow, type PartnerRow } from '../schema.mts';
 import type { Window } from './facts-range.mts';
+import { goalFacts } from './figure-marks.mts';
 
 export interface LinkCounts {
   opens: number;
@@ -38,7 +39,8 @@ async function missingOf(db: Db, link: LinkRow, w: Window): Promise<number> {
   return row?.n ?? 0;
 }
 
-export async function linkCounts(db: Db, partner: PartnerRow, rows: readonly LinkRow[], w: Window): Promise<Map<string, LinkCounts>> {
+/** The figures of each link. `hidden` names the fact kinds that the viewer may not see. */
+export async function linkCounts(db: Db, partner: PartnerRow, rows: readonly LinkRow[], w: Window, hidden: ReadonlySet<string>): Promise<Map<string, LinkCounts>> {
   const ids = rows.map((l) => l.id);
   const out = new Map<string, LinkCounts>(ids.map((id) => [id, { ...EMPTY }]));
   if (ids.length === 0) return out;
@@ -47,7 +49,7 @@ export async function linkCounts(db: Db, partner: PartnerRow, rows: readonly Lin
       .select({
         linkId: facts.linkId,
         opens: sql<number>`(count(*) filter (where ${facts.kind} = 'link.clicked'))::int`,
-        goalMet: sql<number>`(count(distinct ${facts.userId}) filter (where ${facts.kind} like 'goal.%'))::int`,
+        goalMet: sql<number>`(count(distinct ${facts.userId}) filter (where ${goalFacts(hidden)}))::int`,
         revenue: sql<string>`coalesce(sum((${facts.payload}->>'amountMinor')::bigint) filter (where ${facts.kind} = 'user.paid' and ${facts.payload}->>'currency' = ${partner.currency}), 0)`,
       })
       .from(facts)

@@ -5,7 +5,7 @@ import type { Db } from '@launchwrighthq/db';
 import { type Clock, systemClock } from '@launchwrighthq/kernel';
 import type { NamedRegistry } from '@launchwrighthq/referrals';
 import { and, eq, gte, isNotNull, isNull, like, sql } from 'drizzle-orm';
-import { facts, type GoalRow, goals } from '../schema.mts';
+import { facts, type GoalRow, goals, partners } from '../schema.mts';
 import { type FactService, attributionOf } from './facts.mts';
 import { goalKind } from './facts-kinds.mts';
 import type { GoalService } from './goals.mts';
@@ -68,11 +68,14 @@ export class GoalEvaluator {
   }
 
   /**
-   * Locks the goal for its first fact. The UPDATE waits for an edit or a removal of the goal and
+   * Locks the goal for its first fact. The partner row comes first, in the order of a goal write: a
+   * CPA line of the fact takes it too, and the other order can deadlock with that write. The UPDATE
+   * waits for an edit or a removal of the goal and
    * matches only the live row with the condition that this pass read, so a goal that changed in
    * the meantime gets no fact.
    */
   private async lock(tx: Db, goal: GoalRow): Promise<boolean> {
+    await tx.select({ id: partners.id }).from(partners).where(eq(partners.id, goal.partnerId)).for('share');
     const now = (this.deps.clock ?? systemClock).date().toISOString();
     const done = await tx
       .update(goals)

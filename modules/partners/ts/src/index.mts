@@ -1,6 +1,20 @@
 // The public API of @launchwrighthq/partners.
 export { googleServiceAccountOf, type PartnersConfig, partnersConfig, type PartnerSwitches, switchesConfig } from './config.mts';
-export { memberAdded, type MemberPayload, memberRemoved, partnerCreated, type PartnerPayload, partnerStateChanged, type PartnerStatePayload } from './events.mts';
+export {
+  type FactPayload,
+  factRecorded,
+  type LedgerLinePayload,
+  ledgerLineWritten,
+  memberAdded,
+  type MemberPayload,
+  memberRemoved,
+  partnerCreated,
+  type PartnerPayload,
+  partnerStateChanged,
+  type PartnerStatePayload,
+  payoutDecided,
+  type PayoutDecidedPayload,
+} from './events.mts';
 export { getGoalPrompt } from './http/app.mts';
 export { getPartnerMe, postConsoleLink } from './http/console-link.mts';
 export { getPendingPixels } from './http/pixels.mts';
@@ -47,7 +61,11 @@ export {
   tags,
 } from './schema.mts';
 export {
+  BASE_KINDS,
+  type BaseKind,
   CPA_RULES,
+  DISPUTE_STATES,
+  type DisputeState,
   facts,
   type FactRow,
   type GoalConditionValue,
@@ -73,6 +91,7 @@ export {
   partners,
   partnersTables,
   type PartnerStatus,
+  paymentDisputes,
   PAYOUT_MODELS,
   PAYOUT_STATES,
   type PayoutRow,
@@ -82,6 +101,12 @@ export {
   type TermsRow,
   TRACKING_LINK_KINDS,
   type TrackingLinkKind,
+  unearned,
+  UNEARNED_REASONS,
+  UNEARNED_STATES,
+  type UnearnedReason,
+  type UnearnedRow,
+  type UnearnedState,
 } from './schema.mts';
 export { LOGIN_AS_LEAF, partnerFeatures, type PartnerPrincipal, partnerResolver, type ResolverDeps } from './services/access.mts';
 export { type AccessHook, AccessHookRegistry, type AccessLoss } from './services/access-hooks.mts';
@@ -118,6 +143,8 @@ export { GOAL_NAME_MAX, type GoalGuard, type GoalInput, GoalService, GOALS_MAX, 
 export { FRAMEWORK_GOAL_CONDITIONS } from './services/goals-conditions.mts';
 export { GOAL_SWEEP_TASK, GoalEvaluator } from './services/goals-evaluator.mts';
 export { claimAttribution, LedgerService, type PartnerAttribution, type SharePayment } from './services/ledger.mts';
+export type { LedgerRates, RatedMinor } from './services/ledger-base.mts';
+export { type MissingQuery, paymentFeed, type PaymentTables, type RecordedPayment, type SettledReader } from './services/ledger-feed.mts';
 export { type Balance, balanceOf } from './services/ledger-read.mts';
 export { LEDGER_TASK, type PaymentEnvelope, type PaymentFeed, paymentHandlers, type RefundedPayment, runLedger } from './services/ledger-job.mts';
 export { type LinkInput, type LinkPatch, LINKS_MAX, PartnerLinkService } from './services/links.mts';
@@ -129,6 +156,7 @@ export {
   moneyConfig,
   PARTNER_ATTRIBUTION,
   PARTNER_LEDGER,
+  PARTNER_LEDGER_RATES,
   PARTNER_MONEY_CONFIG,
   PARTNER_PAYMENT_FEED,
   PARTNER_PAYOUTS,

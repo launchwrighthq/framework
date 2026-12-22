@@ -14,7 +14,7 @@ import { goals, links, type PartnerRow, partners, partnersTables } from '../../s
 import { DeliveryService } from '../../src/services/deliveries.mts';
 import { type FactHook, FactService } from '../../src/services/facts.mts';
 import { FRAMEWORK_FACT_KINDS } from '../../src/services/facts-kinds.mts';
-import { type GoalGuard, GoalService } from '../../src/services/goals.mts';
+import { type GoalGuard, GoalService, withheldGoals } from '../../src/services/goals.mts';
 import { FRAMEWORK_GOAL_CONDITIONS } from '../../src/services/goals-conditions.mts';
 import { IntegrationService } from '../../src/services/integrations.mts';
 import type { DeliveryJob, DeliveryQueue, PostbackSend, PostbackTransport, SendOutcome } from '../../src/services/integrations-tokens.mts';
@@ -88,7 +88,7 @@ export function services(db: Db, clock: FakeClock, opts: { transport?: FakeTrans
   const integrations = new IntegrationService(db, { kinds, pixels: types, box: () => box, tags, audit: () => audit, clock });
   const postbacks = new PostbackService(db, { integrations, transport: () => transport, audit: () => audit, clock });
   const random = (): number => 0.5;
-  const deliveries = new DeliveryService(db, { integrations, transport: () => transport, pixels: types, credentialOf: (row) => integrations.credentialOf(row), queue: () => queue, random, audit: () => audit, clock });
+  const deliveries = new DeliveryService(db, { integrations, transport: () => transport, pixels: types, credentialOf: (row) => integrations.credentialOf(row), withheldGoals: (on, partner) => withheldGoals(goalService, on, partner), queue: () => queue, random, audit: () => audit, clock });
   const hooks = partnersRegistry<FactHook>('fact_hook');
   hooks.register(deliveries.factHook());
   const facts = new FactService(db, { kinds, hooks });
@@ -123,11 +123,11 @@ export async function insertLink(db: Db, partner: PartnerRow, code = 1): Promise
   return row.id;
 }
 
-/** A live goal of the partner. */
-export async function insertGoal(db: Db, partner: PartnerRow, number: number): Promise<string> {
+/** A live goal of the partner, on payments unless told otherwise. */
+export async function insertGoal(db: Db, partner: PartnerRow, number: number, kind = 'paid'): Promise<string> {
   const [row] = await db
     .insert(goals)
-    .values({ tenantId: TENANT, partnerId: partner.id, number, name: `Goal ${number}`, condition: { kind: 'paid', params: {} }, createdBy: 'seed' })
+    .values({ tenantId: TENANT, partnerId: partner.id, number, name: `Goal ${number}`, condition: { kind, params: {} }, createdBy: 'seed' })
     .returning({ id: goals.id });
   if (row === undefined) throw new Error('insertGoal: no row');
   return row.id;

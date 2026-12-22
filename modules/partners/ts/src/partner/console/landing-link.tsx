@@ -5,7 +5,7 @@
 import { type ConsoleRange, RangeSelect, useConsole, usePoll } from '@launchwrighthq/console/react';
 import { Alert, Button, Card, CopyButton, EmptyState, Input, ListSkeleton, Select, ToggleGroup } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
-import { count, FIRST_RANGE, PARTNER_RANGES, partnerRange } from './figures.tsx';
+import { count, FIRST_RANGE, PARTNER_RANGES, partnerRange, shows } from './figures.tsx';
 import type { LandingCard } from './landing-data.tsx';
 import { usePartnerScope } from './scope.tsx';
 import { FieldGroup } from './field-group.tsx';
@@ -206,7 +206,8 @@ interface FunnelRow {
   variant: string;
   steps: Record<string, number>;
   registered: number;
-  paid: number;
+  /** Absent while the viewer may not see payments. */
+  paid?: number;
 }
 
 const share = (n: number, of: number): string => (of === 0 ? '-' : `${Math.round((n / of) * 100)}% of views`);
@@ -221,6 +222,7 @@ export function LandingSection({ linkId }: { linkId: string }): ReactNode {
   const rows = funnel.data?.rows ?? [];
   const sum = (kind: string): number => rows.reduce((n, r) => n + (r.steps[kind] ?? 0), 0);
   const views = sum('view');
+  const paid = shows(rows, 'paid');
   const weight = (r: FunnelRow): string => {
     const w = placement.data?.placement?.variants.find((v) => v.landingId === r.landingId && v.variant === r.variant)?.weight;
     return w === undefined ? 'Off' : `${w}%`;
@@ -255,7 +257,7 @@ export function LandingSection({ linkId }: { linkId: string }): ReactNode {
               <th className="lw-partners-num">Views</th>
               <th className="lw-partners-num">Tapped</th>
               <th className="lw-partners-num">Registered</th>
-              <th className="lw-partners-num">Paid</th>
+              {paid ? <th className="lw-partners-num">Paid</th> : null}
             </tr>
           </thead>
           <tbody>
@@ -266,7 +268,7 @@ export function LandingSection({ linkId }: { linkId: string }): ReactNode {
                 <td className="lw-partners-num">{count(r.steps.view ?? 0)}</td>
                 <td className="lw-partners-num">{count(r.steps.cta ?? 0)}</td>
                 <td className="lw-partners-num">{count(r.registered)}</td>
-                <td className="lw-partners-num">{count(r.paid)}</td>
+                {paid ? <td className="lw-partners-num">{count(r.paid ?? 0)}</td> : null}
               </tr>
             ))}
           </tbody>

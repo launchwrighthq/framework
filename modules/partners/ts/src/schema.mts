@@ -1,15 +1,15 @@
 // The tables of `partners`. Physical names come from the table map. User ids carry no foreign key:
-// the fold hooks of an account merge move them.
+// an account merge moves them in its own transaction.
 import { check, col, table } from '@launchwrighthq/db';
 import { sql } from 'drizzle-orm';
-import { index, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { bigint, date, index, numeric, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { landingAccessTables } from './schema/landing-access.mts';
 
 /** The states of a partner. `removed` is history: no command changes the row again. */
 export const PARTNER_STATUSES = ['active', 'inactive', 'removed'] as const;
 export type PartnerStatus = (typeof PARTNER_STATUSES)[number];
 
-/** How a partner earns: off, a share of the net revenue, or a price per goal. */
+/** How a partner earns: off, a share of each payment (net of its fee when the payment names one, else the price), or a price per goal. */
 export const PAYOUT_MODELS = ['off', 'share', 'cpa'] as const;
 /** Which goals of a user a CPA partner earns: each, the first, or the highest. */
 export const CPA_RULES = ['each', 'first', 'highest'] as const;
@@ -110,9 +110,13 @@ export type PartnerRow = typeof partners.$inferSelect;
 export type MemberRow = typeof members.$inferSelect;
 
 
-/** The kinds of a ledger line. A line is never changed or deleted after its insert. */
-export const LEDGER_KINDS = ['share', 'refund', 'cpa', 'settlement', 'settlement_return'] as const;
+/** The kinds of a ledger line. A line is never deleted, and only its user changes, in a merge of accounts. */
+export const LEDGER_KINDS = ['share', 'refund', 'cpa', 'cpa_reversal', 'settlement', 'settlement_return'] as const;
 export type LedgerKind = (typeof LEDGER_KINDS)[number];
+
+/** What a share counts from: the payment without its fee, or the price of a payment that names no fee. */
+export const BASE_KINDS = ['net', 'price'] as const;
+export type BaseKind = (typeof BASE_KINDS)[number];
 
 /** The states of a payout: open until an operator pays it or rejects it. */
 export const PAYOUT_STATES = ['pending', 'paid', 'rejected'] as const;
@@ -163,13 +167,30 @@ export const ledger = table(
     id: col.id(),
     tenantId: col.tenantId(),
     partnerId: uuid().notNull(),
-    /** `share`, `refund`, `cpa`, `settlement` or `settlement_return`. */
+    /** A kind of `LEDGER_KINDS`. */
     kind: col.text(),
     amountMinor: col.money(),
     currency: col.currency(),
     /** The payment of a `share` or `refund` line. */
     paymentId: col.text().nullable(),
-    /** The goal of a `cpa` line. */
+    /** The refund or the lost dispute of a `refund` line, as the payment provider names it. Empty on every other line. */
+    refundRef: col.text().default(''),
+    /**
+     * What a `share` or `refund` line counts from, in minor units of `base_currency`: the payment
+     * or the refunded part. A bigint, because a coin amount can pass the safe integers. Null on a
+     * line without a payment and on a line that was written before the column.
+     */
+    baseMinor: bigint({ mode: 'bigint' }),
+    baseCurrency: col.currency().nullable(),
+    /** `net` or `price`. */
+    baseKind: col.text().nullable(),
+    /** Units of `currency` for one unit of `base_currency`, a decimal. */
+    rate: numeric(),
+    /** The UTC day of the stored rate, `YYYY-MM-DD`. */
+    rateDay: date({ mode: 'string' }),
+    /** Where the rate comes from: `identity`, `fixed` or a rate source. */
+    rateSource: col.text().nullable(),
+    /** The goal of a `cpa` or `cpa_reversal` line. */
     goalNumber: col.integer().nullable(),
     /** The user whose payment or goal earned the line. */
     userId: uuid(),
@@ -182,12 +203,92 @@ export const ledger = table(
     createdAt: col.createdAt(),
   },
   (t) => [
-    uniqueIndex('partners_ledger_payment_kind').on(t.paymentId, t.kind).where(sql`payment_id is not null`),
+    uniqueIndex('partners_ledger_payment_kind').on(t.paymentId, t.kind, t.refundRef).where(sql`payment_id is not null`),
     uniqueIndex('partners_ledger_goal_user').on(t.partnerId, t.goalNumber, t.userId).where(sql`kind = 'cpa'`),
+    uniqueIndex('partners_ledger_goal_reversal').on(t.partnerId, t.goalNumber, t.userId).where(sql`kind = 'cpa_reversal'`),
     uniqueIndex('partners_ledger_payout_kind').on(t.payoutId, t.kind).where(sql`payout_id is not null`),
     index('partners_ledger_partner_available').on(t.partnerId, t.availableAt),
     index('partners_ledger_partner_earned').on(t.partnerId, t.earnedAt),
-    check('partners_ledger_kind', sql`kind in ('share', 'refund', 'cpa', 'settlement', 'settlement_return')`),
+    check('partners_ledger_kind', sql`kind in ('share', 'refund', 'cpa', 'cpa_reversal', 'settlement', 'settlement_return')`),
+    check('partners_ledger_refund_ref', sql`refund_ref = '' or kind = 'refund'`),
+    check('partners_ledger_base_kind', sql`base_kind in ('net', 'price')`),
+  ],
+);
+
+/** The states of a payment dispute. */
+export const DISPUTE_STATES = ['open', 'won', 'lost'] as const;
+export type DisputeState = (typeof DISPUTE_STATES)[number];
+
+/**
+ * The disputes of the payments that earn. While a row is `open`, the ledger lines of its payment
+ * are pending, whatever their `available_at`. `won` and `lost` are final: a late `open` changes nothing.
+ */
+export const paymentDisputes = table(
+  'partners',
+  'disputes',
+  {
+    id: col.id(),
+    tenantId: col.tenantId(),
+    paymentId: col.text(),
+    /** The dispute as the payment provider names it. */
+    disputeRef: col.text(),
+    /** `open`, `won` or `lost`. */
+    state: col.text().default('open'),
+    openedAt: col.timestamp(),
+    decidedAt: col.timestamp().nullable(),
+  },
+  (t) => [
+    uniqueIndex('partners_disputes_payment_ref').on(t.tenantId, t.paymentId, t.disputeRef),
+    index('partners_disputes_open').on(t.paymentId).where(sql`state = 'open'`),
+    check('partners_disputes_state', sql`state in ('open', 'won', 'lost')`),
+  ],
+);
+
+/** Why a payment earned no line yet: no stored rate from its currency to the currency of the terms. */
+export const UNEARNED_REASONS = ['no_rate'] as const;
+export type UnearnedReason = (typeof UNEARNED_REASONS)[number];
+
+/** `waiting` for its reason to end, `earned` with a ledger line, or `closed` because the whole payment went back. */
+export const UNEARNED_STATES = ['waiting', 'earned', 'closed'] as const;
+export type UnearnedState = (typeof UNEARNED_STATES)[number];
+
+/** The payments that a partner brought and that have no ledger line yet. One row per payment. */
+export const unearned = table(
+  'partners',
+  'unearned',
+  {
+    id: col.id(),
+    tenantId: col.tenantId(),
+    partnerId: uuid().notNull(),
+    userId: uuid().notNull(),
+    paymentId: col.text(),
+    /** What the share counts from, in minor units of `currency`, the currency of the payment. */
+    amountMinor: bigint({ mode: 'bigint' }).notNull(),
+    currency: col.currency(),
+    /** `net` or `price`: what `amount_minor` is. */
+    baseKind: col.text(),
+    /** The price of the payment and what went back so far, in minor units of `currency`. */
+    priceMinor: bigint({ mode: 'bigint' }).notNull(),
+    refundedMinor: bigint({ mode: 'bigint' }).notNull().default(sql`0`),
+    /** A reason of `UNEARNED_REASONS`. */
+    reason: col.text(),
+    /** `waiting`, `earned` or `closed`. */
+    state: col.text().default('waiting'),
+    /** The time of the settlement: its day names the rate, and its time the terms. */
+    settledAt: col.timestamp(),
+    createdAt: col.createdAt(),
+    /** Set when the row leaves `waiting`. */
+    resolvedAt: col.timestamp().nullable(),
+  },
+  (t) => [
+    uniqueIndex('partners_unearned_payment').on(t.tenantId, t.paymentId),
+    index('partners_unearned_partner').on(t.partnerId, t.state, t.settledAt),
+    index('partners_unearned_waiting').on(t.settledAt).where(sql`state = 'waiting'`),
+    index('partners_unearned_user').on(t.userId),
+    check('partners_unearned_state', sql`state in ('waiting', 'earned', 'closed')`),
+    check('partners_unearned_reason', sql`reason in ('no_rate')`),
+    check('partners_unearned_base_kind', sql`base_kind in ('net', 'price')`),
+    check('partners_unearned_amounts', sql`amount_minor >= 0 and price_minor >= amount_minor and refunded_minor between 0 and price_minor`),
   ],
 );
 
@@ -231,9 +332,11 @@ export const payouts = table(
 export type TermsRow = typeof termsHistory.$inferSelect;
 export type LedgerRow = typeof ledger.$inferSelect;
 export type PayoutRow = typeof payouts.$inferSelect;
+export type PaymentDisputeRow = typeof paymentDisputes.$inferSelect;
+export type UnearnedRow = typeof unearned.$inferSelect;
 
-/** The money tables: terms versions, ledger lines and payouts. */
-export const moneyTables = [termsHistory, ledger, payouts];
+/** The money tables: terms versions, ledger lines, payouts, disputes and the payments that wait. */
+export const moneyTables = [termsHistory, ledger, payouts, paymentDisputes, unearned];
 
 /** The kinds of a partner link. `landing` and `bot` links come with landings and custom bots. */
 export const TRACKING_LINK_KINDS = ['direct', 'landing', 'bot'] as const;
@@ -343,6 +446,7 @@ export const facts = table(
     index('partners_events_partner_kind').on(t.partnerId, t.kind, t.createdAt),
     index('partners_events_user').on(t.userId, t.partnerId),
     index('partners_events_link').on(t.linkId, t.createdAt).where(sql`link_id is not null`),
+    index('partners_events_paid_subject').on(t.tenantId, t.subject).where(sql`kind = 'user.paid'`),
   ],
 );
 
@@ -353,8 +457,10 @@ export interface GoalConditionValue {
 }
 
 /**
- * The numbered goals of a partner. A met goal writes the fact `goal.<number>` and is locked: after
- * the first fact only its name changes. A removed met goal keeps its row with `removed_at`.
+ * The numbered goals of a partner. A met goal writes the fact `goal.<number>` and sets `locked_at`:
+ * after the first fact only its name changes. A goal with a price in the terms in force is locked
+ * for the partner too; the terms hold that, not `locked_at`. A removed met goal keeps its row with
+ * `removed_at`.
  */
 export const goals = table(
   'partners',
@@ -383,7 +489,7 @@ export type GoalRow = typeof goals.$inferSelect;
 /** The tables of links, facts and goals. */
 export const growthTables = [links, facts, goals];
 
-/** The types of an integration: signed postbacks, the four pixel networks, and a test sink. */
+/** The types of an integration: signed postbacks, the three pixel networks, and a test sink. */
 export const INTEGRATION_TYPES = ['postbacks', 'meta', 'tiktok', 'google', 'test'] as const;
 export type IntegrationType = (typeof INTEGRATION_TYPES)[number];
 

@@ -1,9 +1,9 @@
 import { fakeClock } from '@launchwrighthq/testing';
 import { and, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { facts, integrations, type LinkRow, type PartnerRow } from '../../../src/schema.mts';
-import { PARTNER_APP_PIXELS, PARTNER_FACT_HOOKS } from '../../../src/services/registries-tokens.mts';
-import { type GrowthApp, growthApp, TENANT } from '../../support/growth.mts';
+import { facts, goals, integrationGoals, integrations, type LinkRow, type PartnerRow, partners } from '../../../src/schema.mts';
+import { PARTNER_APP_PIXELS, PARTNER_FACT_HOOKS, PARTNER_FACTS, PARTNER_GOALS } from '../../../src/services/registries-tokens.mts';
+import { type GrowthApp, growthApp, SYSTEM, TENANT } from '../../support/growth.mts';
 
 /** The facts of the test: the sign-up, then the checkout, both inside the 48 hours before the clock. */
 const REGISTERED_AT = new Date('2026-12-13T09:00:00Z');
@@ -51,7 +51,29 @@ async function joinedWithFacts(): Promise<{ userId: string; factOf: (kind: strin
 }
 
 describe('AppPixelService.pending', () => {
+  it('gives no checkout row while the payments switch of the partner is off', async () => {
+    await pixel('meta', { pixelId: '123456789012345', testCode: null, events: META_ROWS });
+    const { userId } = await joinedWithFacts();
+    const [pending] = await t.app.get(PARTNER_APP_PIXELS).pending(TENANT, userId);
+    expect(JSON.stringify(pending?.events)).toContain('CompleteRegistration');
+    expect(JSON.stringify(pending?.events)).not.toContain('InitiateCheckout');
+  });
+
+  it('gives no goal on payments while the payments switch of the partner is off', async () => {
+    await t.app.get(PARTNER_GOALS).create(partner, { name: 'Paid', condition: { kind: 'paid' } }, SYSTEM);
+    const id = await pixel('meta', { pixelId: '123456789012345', testCode: null, events: [{ key: 'goal.1', on: true, fbEvent: 'Subscribe', where: 'app' }] });
+    const [goal] = await t.db.select().from(goals).where(eq(goals.partnerId, partner.id));
+    await t.db.insert(integrationGoals).values({ tenantId: TENANT, integrationId: id, goalId: goal?.id ?? '' });
+    const { userId } = await joinedWithFacts();
+    await t.app.get(PARTNER_FACTS).record({ tenantId: TENANT, partnerId: partner.id, userId, kind: 'goal.1', at: AT });
+    const events = async () => JSON.stringify(await t.app.get(PARTNER_APP_PIXELS).pending(TENANT, userId));
+    expect(await events()).not.toContain('Subscribe');
+    await t.db.update(partners).set({ paymentsVisible: true }).where(eq(partners.id, partner.id));
+    expect(await events()).toContain('Subscribe');
+  });
+
   it('gives the browser rows of each pixel once with the fact id as the event id', async () => {
+    await t.db.update(partners).set({ paymentsVisible: true }).where(eq(partners.id, partner.id));
     const meta = await pixel('meta', { pixelId: '123456789012345', testCode: null, events: META_ROWS });
     const { userId, factOf } = await joinedWithFacts();
     const service = t.app.get(PARTNER_APP_PIXELS);
@@ -63,7 +85,7 @@ describe('AppPixelService.pending', () => {
         pageview: 'PageView',
         events: [
           { eventId: await factOf('user.registered'), name: 'CompleteRegistration' },
-          { eventId: await factOf('checkout.started'), name: 'InitiateCheckout' },
+          { eventId: await factOf('checkout.started'), name: 'InitiateCheckout', value: 5, currency: 'USD' },
         ],
       },
     ]);

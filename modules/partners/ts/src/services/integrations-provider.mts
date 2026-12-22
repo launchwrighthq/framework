@@ -17,6 +17,7 @@ import { RECONCILE_EVERY_MS, RECONCILE_TASK, runReconcile } from '../jobs/reconc
 import { RETENTION_EVERY_MS, RETENTION_TASK, runRetention } from '../jobs/retention.job.mts';
 import { DeliveryService } from './deliveries.mts';
 import { partnerError } from './errors.mts';
+import { withheldGoals } from './goals.mts';
 import { IntegrationService } from './integrations.mts';
 import {
   CREDENTIAL_BOX,
@@ -35,7 +36,7 @@ import {
 import { PARTNER_PAYMENT_FEED } from './payouts-setup.mts';
 import { pixelTypes } from './pixels.mts';
 import { PostbackService } from './postbacks.mts';
-import { FACT_HOOKS, FACT_KINDS, GOAL_GUARDS, PARTNER_FACT_HOOKS } from './registries-tokens.mts';
+import { FACT_HOOKS, FACT_KINDS, GOAL_GUARDS, PARTNER_FACT_HOOKS, PARTNER_GOALS } from './registries-tokens.mts';
 import { TagService } from './tags.mts';
 
 const WEBHOOKS_PEER = '@launchwrighthq/webhooks';
@@ -126,6 +127,7 @@ function bindServices(app: App): void {
       transport: transport(c),
       pixels: () => pixelTypes(c.get(PIXEL_DRIVERS)),
       ...(c.has(PIXEL_IDENTITY) ? { identity: c.get(PIXEL_IDENTITY) } : {}),
+      withheldGoals: (db, partner) => withheldGoals(c.get(PARTNER_GOALS), db, partner),
       credentialOf: (row) => integrations.credentialOf(row),
       queue: () => c.get(DELIVERY_QUEUE),
       random: () => Math.random(),
@@ -152,7 +154,6 @@ export async function bootIntegrations(app: App): Promise<void> {
   const intervals = app.get(INTERVALS);
   intervals.every(RECONCILE_TASK, RECONCILE_EVERY_MS, async () => {
     await runReconcile({
-      db: app.get(DB),
       deliveries: app.get(PARTNER_DELIVERIES),
       hooks: app.get(PARTNER_FACT_HOOKS),
       feed: app.has(PARTNER_PAYMENT_FEED) ? app.get(PARTNER_PAYMENT_FEED) : null,

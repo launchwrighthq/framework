@@ -31,6 +31,8 @@ export const ATTEMPT_BODY_DAYS = 30;
 
 export interface DeliveryDeps extends SendDeps, WriteDeps {
   integrations: IntegrationService;
+  /** The goal kinds that the terms of the partner withhold. */
+  withheldGoals: (db: Db, partner: PartnerRow) => Promise<ReadonlySet<string>>;
   audit: () => AuditLog;
   clock?: Clock;
 }
@@ -59,7 +61,7 @@ export class DeliveryService {
   /** Writes the deliveries of a fact and queues their jobs. A second call writes nothing. Gives the new ids. */
   async fanOut(tx: Db, fact: FactRow): Promise<string[]> {
     const [partner] = await tx.select().from(partners).where(eq(partners.id, fact.partnerId));
-    if (partner === undefined || partner.status === 'removed' || !kindAllowed(partner, fact.kind)) return [];
+    if (partner === undefined || partner.status === 'removed' || !kindAllowed(partner, fact.kind) || (await this.withheld(tx, partner, fact.kind))) return [];
     const targets = await this.targets(tx, partner, fact);
     if (targets.length === 0) return [];
     const now = this.now();
@@ -70,6 +72,11 @@ export class DeliveryService {
       .returning({ id: deliveries.id });
     if (made.length > 0) await this.deps.queue().enqueue(made.map((m) => ({ deliveryId: m.id, tenantId: fact.tenantId })), tx);
     return made.map((m) => m.id);
+  }
+
+  /** A goal on payments of a partner with the payments switch off does not leave. */
+  private async withheld(db: Db, partner: PartnerRow, kind: string): Promise<boolean> {
+    return goalNumberOf(kind) !== null && (await this.deps.withheldGoals(db, partner)).has(kind);
   }
 
   /** The active integrations and postbacks of the partner that cover the link of the fact and send its kind. */
@@ -122,6 +129,9 @@ export class DeliveryService {
     const context = await loadContext(this.db, claimed, this.now());
     if (context === null) {
       return this.db.transaction((tx) => recordAttempt(tx, claimed, { kind: 'closed', reason: 'integration gone', error: 'integration gone' }, this.now(), this.deps));
+    }
+    if (await this.withheld(this.db, context.partner, claimed.event)) {
+      return this.db.transaction((tx) => recordAttempt(tx, claimed, { kind: 'closed', reason: 'kind withdrawn', error: 'kind withdrawn' }, this.now(), this.deps));
     }
     const attempted = await attemptOnce(this.db, context, this.deps, this.deps.integrations.allowedKinds(context.partner), this.now());
     return this.db.transaction((tx) => recordAttempt(tx, claimed, attempted, this.now(), this.deps));

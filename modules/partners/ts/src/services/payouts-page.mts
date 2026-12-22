@@ -3,7 +3,8 @@
 // ledger and the payouts.
 import type { Db } from '@launchwrighthq/db';
 import type { PartnerRow, PayoutRow } from '../schema.mts';
-import { type Balance, balanceOf, type EarningGroup, earnedOf, earningsOf, type EarningsRow, withdrawnOf } from './ledger-read.mts';
+import { type Balance, balanceOf, type EarningGroup, earnedOf, earningsOf, type EarningsRow, type ShareBases, shareBasesOf, withdrawnOf } from './ledger-read.mts';
+import { waitingOf } from './ledger-waiting.mts';
 import { type PayoutService, payoutsVisible } from './payouts.mts';
 import type { RailRegistry } from './rails.mts';
 import type { PartnerTerms, TermsService } from './terms.mts';
@@ -27,13 +28,17 @@ export interface PayoutLine {
 }
 
 export interface SettlementsPage {
-  /** False when the partner has nothing to see: the model is off, no money is held and no request is open. */
+  /** False when the partner has nothing to see: the model is off, no money is held, no payment waits and no request is open. */
   visible: boolean;
   /** True while a model is on. */
   enabled: boolean;
   terms: Omit<PartnerTerms, 'rail' | 'address'>;
   balance: Balance & { minimumMinor: number };
   earned: { totalMinor: number; inRangeMinor: number };
+  /** How many shares count from the payment without its fee, and how many from its price. */
+  shareBases: ShareBases;
+  /** The payments with no exchange rate yet. They earn when the rate exists. */
+  waiting: { payments: number; currencies: string[] };
   withdrawn: { minor: number; lastAt: Date | null };
   wallet: { rail: string; label: string; address: string } | null;
   canRequest: boolean;
@@ -74,18 +79,20 @@ export function payoutLine(p: PayoutRow, rails: RailRegistry): PayoutLine {
 }
 
 export async function settlementsPage(db: Db, p: PartnerRow, q: SettlementsQuery, deps: { terms: TermsService; payouts: PayoutService; rails: RailRegistry; usualWaitHours: number }): Promise<SettlementsPage> {
-  const [terms, balance, earned, withdrawn, rows, earnings] = await Promise.all([
+  const [terms, balance, earned, withdrawn, rows, earnings, shareBases, waiting] = await Promise.all([
     deps.terms.current(p),
     balanceOf(db, p.id, q.now),
     earnedOf(db, p.id, q.earnedIn),
     withdrawnOf(db, p.id),
     deps.payouts.list(p.id),
     earningsOf(db, p.id, { group: q.group, from: q.earningsFrom, now: q.now }),
+    shareBasesOf(db, p.id),
+    waitingOf(db, p.id),
   ]);
   const requests = rows.map((r) => payoutLine(r, deps.rails));
   const open = requests.find((r) => r.state === 'pending') ?? null;
   const minimumMinor = deps.payouts.minimumOf(p);
-  const visible = payoutsVisible(terms.model, balance, open !== null);
+  const visible = payoutsVisible(terms.model, balance, open !== null) || waiting.payments > 0;
   const wallet = terms.rail !== null && terms.address !== null ? { rail: terms.rail, label: deps.rails.find(terms.rail)?.label ?? terms.rail, address: terms.address } : null;
   return {
     visible,
@@ -102,6 +109,8 @@ export async function settlementsPage(db: Db, p: PartnerRow, q: SettlementsQuery
     },
     balance: { ...balance, minimumMinor },
     earned,
+    shareBases,
+    waiting,
     withdrawn,
     wallet,
     canRequest: visible && open === null && wallet !== null && balance.availableMinor > 0 && balance.availableMinor >= minimumMinor,

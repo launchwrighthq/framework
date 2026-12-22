@@ -51,6 +51,18 @@ describe('IntegrationWizard', () => {
     expect(calls.find((c) => c.method === 'POST' && c.path === `/integrations/${NEW_ID}/postbacks`)?.body).toMatchObject({ method: 'GET', url: 'https://t.milareads.net/pb?cid={click_id}', allEvents: true });
   });
 
+  it('starts a new postback of a member without payments.read with chosen events, not all of them', async () => {
+    mountPartner('/integrations', ['integrations.read', 'integrations.write'], ANSWERS);
+    fireEvent.click(await screen.findByRole('button', { name: 'Create integration' }));
+    const sheet = await screen.findByRole('dialog', { name: 'New integration' });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Next' }));
+    fireEvent.change(within(sheet).getByLabelText('Name'), { target: { value: 'Spring tracker' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Next' }));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Next' }));
+    expect(within(sheet).getByLabelText('Address')).toBeTruthy();
+    expect(within(sheet).queryByRole('button', { name: 'All events' })).toBeNull();
+  });
+
   it('asks the preview for the first event that the draft sends', async () => {
     const calls = mountPartner('/integrations', ALL_LEAVES, ANSWERS);
     const sheet = await openRow('Mila tracker', 'Edit');

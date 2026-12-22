@@ -25,10 +25,18 @@ export function money(minor: number, currency: string): string {
 /** Minor units as a plain decimal for an input, `50.00`. */
 export const decimal = (minor: number, currency: string): string => (minor / 10 ** digitsOf(currency)).toFixed(digitsOf(currency));
 
-/** A decimal that a person typed, in minor units, or null for a text that is not a sum. */
+/**
+ * A decimal that a person typed, in minor units, or null for a text that is not one clear sum. More
+ * decimals than the currency has are no sum. A comma before three digits is none either: `1,000`
+ * can mean a thousand.
+ */
 export function minorOf(text: string, currency: string): number | null {
-  if (!/^\d+([.,]\d+)?$/.test(text.trim())) return null;
-  return Math.round(Number(text.trim().replace(',', '.')) * 10 ** digitsOf(currency));
+  const typed = /^\d+(?:([.,])(\d+))?$/.exec(text.trim());
+  if (typed === null) return null;
+  const [, mark, decimals = ''] = typed;
+  if (decimals.length > digitsOf(currency) || (mark === ',' && decimals.length === 3)) return null;
+  const minor = Math.round(Number(text.trim().replace(',', '.')) * 10 ** digitsOf(currency));
+  return Number.isSafeInteger(minor) ? minor : null;
 }
 
 /** `Dec 13`, in UTC like the days of the server. */
@@ -56,3 +64,9 @@ export function useOverviewPart(section: OverviewSection, range: ConsoleRange | 
   const key = `partners.overview:${scope.path('')}:${JSON.stringify(query)}`;
   return usePoll((signal) => client.get<OverviewView>(scope.path('/overview'), query, signal), 60_000, { key, cacheKey: key, skip: section === 'campaign' && campaign === undefined });
 }
+
+/**
+ * True when a row holds the figure. The server leaves out a figure that the viewer may not see,
+ * and the page then leaves out its column, series or toggle.
+ */
+export const shows = <T,>(rows: readonly T[] | undefined, key: keyof T): boolean => rows?.some((r) => r[key] !== undefined) === true;

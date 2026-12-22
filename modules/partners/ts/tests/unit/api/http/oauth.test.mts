@@ -2,14 +2,15 @@
 // the consent of a partner session, the code exchange with PKCE S256, an MCP call with the token,
 // the refresh, the end of a connected app, and the audit rows of the decision and of the end.
 import { randomBytes } from 'node:crypto';
-import { s256 } from '@launchwrighthq/api';
-import { auditLog } from '@launchwrighthq/audit';
+import { apiOauthGrants, s256 } from '@launchwrighthq/api';
+import { AUDIT, auditLog } from '@launchwrighthq/audit';
 import { eq } from 'drizzle-orm';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { partnerOAuthConfig } from '../../../../src/api/index.mts';
-import type { PartnerRow } from '../../../../src/index.mts';
-import type { Jar } from '../../../support/app.mts';
-import { type ApiApp, apiApp, CONSOLE_HOST, PARTNER_HOST } from '../../../support/partner-api.mts';
+import { PARTNER_SIGN_IN, PARTNERS, type PartnerRow } from '../../../../src/index.mts';
+import { members } from '../../../../src/schema.mts';
+import { Jar, tokenOf } from '../../../support/app.mts';
+import { type ApiApp, apiApp, CONSOLE_HOST, PARTNER_HOST, SYSTEM, TENANT } from '../../../support/partner-api.mts';
 
 const REDIRECT = 'http://127.0.0.1:7777/callback';
 const ORIGIN = `https://${PARTNER_HOST}`;
@@ -36,16 +37,16 @@ async function register(): Promise<string> {
 }
 
 /** A stored consent request of the client for a PKCE verifier. Gives its id. */
-async function consentRequest(clientId: string, verifier: string): Promise<string> {
+async function consentRequest(clientId: string, verifier: string, as = jar): Promise<string> {
   const query = new URLSearchParams({ client_id: clientId, redirect_uri: REDIRECT, response_type: 'code', code_challenge: s256(verifier), code_challenge_method: 'S256', state: 's-1' });
-  return (await (await t.call(`/v1/partner-console/oauth/consent?${query}`, { ...host, jar })).json()).request;
+  return (await (await t.call(`/v1/partner-console/oauth/consent?${query}`, { ...host, jar: as })).json()).request;
 }
 
 /** Consent and a code for a fresh PKCE pair. */
-async function authorize(clientId: string, access: 'read' | 'write' = 'write'): Promise<{ code: string; verifier: string }> {
+async function authorize(clientId: string, access: 'read' | 'write' = 'write', as = jar): Promise<{ code: string; verifier: string }> {
   const verifier = randomBytes(32).toString('base64url');
-  const request = await consentRequest(clientId, verifier);
-  const decided = await (await t.call(`/v1/partner-console/oauth/consent/${request}`, { ...host, jar, json: { decision: 'allow', access } })).json();
+  const request = await consentRequest(clientId, verifier, as);
+  const decided = await (await t.call(`/v1/partner-console/oauth/consent/${request}`, { ...host, jar: as, json: { decision: 'allow', access } })).json();
   const url = new URL(decided.redirect);
   return { code: url.searchParams.get('code') ?? '', verifier };
 }
@@ -69,6 +70,7 @@ describe('partner OAuth metadata', () => {
       authorization_endpoint: `${ORIGIN}/oauth/authorize`,
       token_endpoint: `${ORIGIN}/v1/partner-console/oauth/token`,
       registration_endpoint: `${ORIGIN}/v1/partner-console/oauth/register`,
+      revocation_endpoint: `${ORIGIN}/v1/partner-console/oauth/revoke`,
       code_challenge_methods_supported: ['S256'],
       scopes_supported: ['partner.read', 'partner.write'],
     });
@@ -93,6 +95,22 @@ describe('GET /v1/partner-console/oauth/consent', () => {
   });
 });
 
+describe('a Log in as session on the consent page', () => {
+  it('refuses to allow an app, and denies one', async () => {
+    const op = (await t.signUp('login-as-operator')).userId;
+    await t.grant(op, ['partners.login_as']);
+    const link = await t.app.get(PARTNER_SIGN_IN).loginAs(partner, { userId: op, tenantId: TENANT, via: 'session' });
+    const as = new Jar();
+    await t.call('/auth/console/partner/enter', { ...host, json: { token: tokenOf(link.url) }, jar: as });
+    const request = await consentRequest(await register(), 'v'.repeat(43), as);
+    const decide = (decision: string) => t.call(`/v1/partner-console/oauth/consent/${request}`, { ...host, jar: as, json: { decision, access: 'write' } });
+    const refused = await decide('allow');
+    expect([refused.status, (await refused.json()).error.code]).toEqual([403, 'partners.twin.read_only']);
+    expect(await t.db.select().from(apiOauthGrants)).toEqual([]);
+    expect((await decide('deny')).status).toBe(200);
+  });
+});
+
 describe('POST /v1/partner-console/oauth/token', () => {
   it('exchanges a code with its PKCE verifier for partner tokens that open /mcp', async () => {
     const clientId = await register();
@@ -108,6 +126,15 @@ describe('POST /v1/partner-console/oauth/token', () => {
     const { code, verifier } = await authorize(clientId);
     expect((await (await exchange(clientId, code, `${verifier}x`)).json()).error).toBe('invalid_grant');
     expect((await (await exchange(clientId, code, verifier)).json()).error).toBe('invalid_grant');
+  });
+
+  it('ends the grant and its tokens when a code comes a second time', async () => {
+    const clientId = await register();
+    const { code, verifier } = await authorize(clientId);
+    const tokens = await (await exchange(clientId, code, verifier)).json();
+    expect((await (await exchange(clientId, code, verifier)).json()).error).toBe('invalid_grant');
+    expect((await t.rpc(PARTNER_HOST, tokens.access_token, 'tools/list')).status).toBe(401);
+    expect((await t.db.select().from(apiOauthGrants)).map((g) => [g.revokedAt !== null, g.revokedReason])).toEqual([[true, 'code_reuse']]);
   });
 
   it('refuses a code after its 60 seconds', async () => {
@@ -147,7 +174,68 @@ describe('connected apps', () => {
   });
 });
 
+/** The tokens of a new app that a person with the session `as` connected. */
+async function connect(as = jar): Promise<{ clientId: string; access: string; refresh: string }> {
+  const clientId = await register();
+  const { code, verifier } = await authorize(clientId, 'write', as);
+  const tokens = await (await exchange(clientId, code, verifier)).json();
+  return { clientId, access: tokens.access_token, refresh: tokens.refresh_token };
+}
+
+const liveGrants = async () => (await t.db.select().from(apiOauthGrants)).filter((g) => g.revokedAt === null).map((g) => g.userId);
+
+describe('POST /v1/partner-console/oauth/revoke', () => {
+  const revoke = (json: unknown) => t.call('/v1/partner-console/oauth/revoke', { ...host, json });
+
+  it('ends the grant of the token, and answers 200 for an unknown token', async () => {
+    const app = await connect();
+    expect((await revoke({ token: 'lwpo_at_unknown', client_id: app.clientId })).status).toBe(200);
+    expect(await liveGrants()).toEqual([owner]);
+    expect((await revoke({ token: app.refresh, client_id: app.clientId })).status).toBe(200);
+    expect([await liveGrants(), (await t.rpc(PARTNER_HOST, app.access, 'tools/list')).status]).toEqual([[], 401]);
+  });
+
+  it('refuses the token of another client', async () => {
+    const app = await connect();
+    const res = await revoke({ token: app.access, client_id: await register() });
+    expect([res.status, (await res.json()).error]).toEqual([400, 'invalid_client']);
+    expect(await liveGrants()).toEqual([owner]);
+  });
+});
+
+describe('the grants of people who lose the partner', () => {
+  it('ends the apps of the owner and of every member when the partner is removed', async () => {
+    const member = (await t.signUp('member')).userId;
+    await t.member(partner, member, ['links.read', 'links.write']);
+    await connect();
+    await connect(await t.session(member));
+    expect((await liveGrants()).sort()).toEqual([owner, member].sort());
+    await t.app.get(PARTNERS).remove(TENANT, partner.id, SYSTEM);
+    expect(await liveGrants()).toEqual([]);
+  });
+
+  it('ends a grant at its next use when its person has no partner', async () => {
+    const member = (await t.signUp('member')).userId;
+    await t.member(partner, member, ['links.read', 'links.write']);
+    const app = await connect(await t.session(member));
+    await t.db.update(members).set({ removedAt: t.clock.date() }).where(eq(members.userId, member));
+    expect((await t.rpc(PARTNER_HOST, app.access, 'tools/list')).status).toBe(401);
+    expect(await liveGrants()).toEqual([]);
+  });
+});
+
 describe('audit of OAuth actions', () => {
+  it('keeps the request undecided when the audit row fails', async () => {
+    const clientId = await register();
+    const request = await consentRequest(clientId, randomBytes(32).toString('base64url'));
+    const decide = () => t.call(`/v1/partner-console/oauth/consent/${request}`, { ...host, jar, json: { decision: 'allow', access: 'read' } });
+    const failing = vi.spyOn(t.app.get(AUDIT), 'record').mockRejectedValueOnce(new Error('the audit table is locked'));
+    expect((await decide()).status).toBe(500);
+    failing.mockRestore();
+    expect((await decide()).status).toBe(200);
+    expect((await oauthAudit()).map((r) => r.action)).toEqual(['partners.oauth_app.allow']);
+  });
+
   it('writes one row for an allowed consent with the client and no token', async () => {
     const clientId = await register();
     const { code, verifier } = await authorize(clientId, 'read');

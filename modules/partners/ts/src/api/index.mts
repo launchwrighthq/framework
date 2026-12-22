@@ -3,7 +3,7 @@
 // the operator. Keys, OAuth apps and the API switch live in `../services`.
 export { setApiAccess } from './http/access.mts';
 export { apiDocs, apiDocsMarkdown, apiDocsOpenApi, createKey, getApiAccess, listApps, listKeys, mountApiTwins, revokeApp, revokeKey, rotateKey } from './http/keys.mts';
-export { decideConsent, getConsent, OAUTH_ROUTES, partnerRegisterHandler, partnerTokenHandler } from './http/oauth.mts';
+export { decideConsent, getConsent, OAUTH_ROUTES, partnerRegisterHandler, partnerRevokeHandler, partnerTokenHandler } from './http/oauth.mts';
 export { CONFIRMATIONS_PRUNE_TASK, partnerApiProvider, partnerOAuthConfig } from './provider.mts';
 export { partnerApiRoutes } from './routes.mts';
 export { ADMIN_PREFIX, buildPartnerApi, type PartnerApi, partnerApiEntries } from './services/build.mts';

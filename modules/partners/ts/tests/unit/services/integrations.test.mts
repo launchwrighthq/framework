@@ -50,6 +50,16 @@ describe('IntegrationService.create', () => {
     await expect(w.integrations.create(partner, { type: 'test', name: 'Two', allLinks: true }, ACTOR)).rejects.toMatchObject({ status: 409, code: 'partners.integration.cap' });
   });
 
+  it('refuses the Ads customer of another partner, and takes it for a second integration of the same one', async () => {
+    const [mine, other] = [await insertPartner(w.db), await insertPartner(w.db)];
+    const google = { type: 'google', name: 'G', allLinks: true, settings: { customerId: '1234567890' }, credential: 'token' };
+    await w.integrations.create(mine, google, ACTOR);
+    await w.integrations.create(mine, { ...google, name: 'G2' }, ACTOR);
+    await expect(w.integrations.create(other, google, ACTOR)).rejects.toMatchObject({ status: 409, code: 'partners.integration.account_taken' });
+    const { integration } = await w.integrations.create(other, { ...google, settings: { customerId: '9876543210' } }, ACTOR);
+    await expect(w.integrations.update(other, integration.id, { settings: google.settings }, ACTOR)).rejects.toMatchObject({ code: 'partners.integration.account_taken' });
+  });
+
   it('refuses a link or a goal of another partner', async () => {
     const [mine, other] = [await insertPartner(w.db), await insertPartner(w.db)];
     const foreign = await insertLink(w.db, other);

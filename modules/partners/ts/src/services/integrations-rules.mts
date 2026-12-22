@@ -3,12 +3,13 @@
 import { randomBytes } from 'node:crypto';
 import type { Db } from '@launchwrighthq/db';
 import type { NamedRegistry } from '@launchwrighthq/referrals';
-import { and, eq, inArray, isNull } from 'drizzle-orm';
-import { goals, INTEGRATION_TYPES, type IntegrationType, links, type PartnerRow } from '../schema.mts';
+import { and, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { goals, integrations, INTEGRATION_TYPES, type IntegrationType, links, type PartnerRow } from '../schema.mts';
 import { partnerError } from './errors.mts';
 import { checkRows, kindsOn, type MapScope } from './event-map.mts';
 import { goalNumberOf } from './facts-kinds.mts';
 import { checkSettings, PAYMENT_KINDS, type PixelTypeDef, splitInput, storedRows } from './pixels.mts';
+import type { IntegrationWriter } from './payment-writes.mts';
 import type { FactKind } from './registries.mts';
 
 export const INTEGRATION_NAME_MAX = 40;
@@ -73,9 +74,10 @@ export async function checkGoals(db: Db, partnerId: string, numbers: readonly nu
   return missing === undefined ? out : refuseIntegration(400, 'goal', `No live goal ${missing}.`, { number: missing });
 }
 
-/** The scope of an event map: the fact kinds of the app that are not goals, the goals and the terms. */
-export function mapScope(kinds: NamedRegistry<FactKind>, partner: PartnerRow, goalNumbers: readonly number[]): MapScope {
-  return { kinds: kinds.list().map((k) => k.name).filter((k) => goalNumberOf(k) === null), goals: goalNumbers, allowed: (kind) => kindAllowed(partner, kind) };
+/** The scope of an event map: the fact kinds of the app that are not goals, the goals, and what the terms and the writer allow. */
+export function mapScope(kinds: NamedRegistry<FactKind>, partner: PartnerRow, goalNumbers: readonly number[], writer?: IntegrationWriter): MapScope {
+  const allowed = (kind: string): boolean => kindAllowed(partner, kind) && (writer?.payments !== false || !PAYMENT_KINDS.includes(kind));
+  return { kinds: kinds.list().map((k) => k.name).filter((k) => goalNumberOf(k) === null), goals: goalNumbers, allowed };
 }
 
 /** The settings of a pixel type after a write: the vendor ids and the event map. */
@@ -85,6 +87,25 @@ export function pixelSettings(def: PixelTypeDef, input: Record<string, unknown> 
   const checked = checkSettings(def, ids, storedIds);
   const events = checkRows(def.rows, rows, current === null ? null : storedRows(current), scope);
   return { ...checked, events };
+}
+
+/** The lock class of a Google Ads customer: two writes that name one customer take turns. */
+const ADS_CUSTOMER_LOCK = 740_213;
+
+/**
+ * Refuses a Google Ads customer that a live integration of another partner holds, or 409. Every
+ * partner sends through one service account of the app, so the vendor cannot tell them apart.
+ */
+export async function claimAdsCustomer(tx: Db, partnerId: string, settings: Record<string, unknown>): Promise<void> {
+  const customerId = settings.customerId;
+  if (typeof customerId !== 'string') return;
+  await tx.execute(sql`select pg_advisory_xact_lock(${ADS_CUSTOMER_LOCK}::int, hashtext(${customerId}))`);
+  const [held] = await tx
+    .select({ id: integrations.id })
+    .from(integrations)
+    .where(and(ne(integrations.partnerId, partnerId), eq(integrations.type, 'google'), isNull(integrations.removedAt), eq(sql`${integrations.settings}->>'customerId'`, customerId)))
+    .limit(1);
+  if (held !== undefined) refuseIntegration(409, 'account_taken', 'Another partner sends to this Google Ads customer.', { customerId });
 }
 
 /** A credential of a write: a new value, null to clear it, or undefined to keep it. */

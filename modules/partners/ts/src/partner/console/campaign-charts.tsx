@@ -4,6 +4,7 @@
 import { ChartFrame, type ChartRow, domainOf, linePath } from '@launchwrighthq/console/react';
 import type { ReactNode } from 'react';
 import { campaignDay, usd } from './campaign-money.mts';
+import { shows } from './figures.tsx';
 
 const W = 600;
 
@@ -25,7 +26,8 @@ function Legend({ items }: { items: ReadonlyArray<{ label: string; color: number
 }
 
 export interface SpendEarnedProps {
-  days: ReadonlyArray<{ day: string; spendMinor: number; earnedMinor: number }>;
+  /** `earnedMinor` is absent while the viewer may not see what the partner earns. The chart then shows spend alone. */
+  days: ReadonlyArray<{ day: string; spendMinor: number; earnedMinor?: number | undefined }>;
   paybackDay: string | null;
   height?: number;
 }
@@ -39,20 +41,21 @@ export function paybackText(days: SpendEarnedProps['days'], paybackDay: string |
 
 /** Spend and earned to date per day, and a dashed rule on the day that earned passes spend. */
 export function SpendEarnedChart({ days, paybackDay, height = 220 }: SpendEarnedProps): ReactNode {
-  const rows: ChartRow[] = days.map((d) => ({ at: d.day, spend: d.spendMinor, earned: d.earnedMinor }));
-  const domain = domainOf(rows, ['spend', 'earned']);
+  const earns = shows(days, 'earnedMinor');
+  const rows: ChartRow[] = days.map((d) => ({ at: d.day, spend: d.spendMinor, earned: d.earnedMinor ?? null }));
+  const domain = domainOf(rows, earns ? ['spend', 'earned'] : ['spend']);
   const at = paybackDay === null ? -1 : days.findIndex((d) => d.day === paybackDay);
   return (
     <ChartFrame
-      label="Spend and earned"
+      label={earns ? 'Spend and earned' : 'Spend'}
       height={height}
       empty={rows.length === 0}
       axis={{ top: usd(domain.max), bottom: usd(domain.min), first: campaignDay(days[0]?.day ?? ''), last: campaignDay(days.at(-1)?.day ?? '') }}
-      legend={<Legend items={[{ label: 'Spend', color: 1 }, { label: 'Return', color: 2 }]} />}
+      legend={<Legend items={[{ label: 'Spend', color: 1 }, ...(earns ? [{ label: 'Return', color: 2 }] : [])]} />}
     >
       <svg viewBox={`0 0 ${W} ${height}`} preserveAspectRatio="none" aria-hidden="true">
         <path d={linePath(rows, 'spend', domain, W, height)} stroke={color(1)} strokeWidth={2} fill="none" vectorEffect="non-scaling-stroke" data-series="spend" />
-        <path d={linePath(rows, 'earned', domain, W, height)} stroke={color(2)} strokeWidth={2} fill="none" vectorEffect="non-scaling-stroke" data-series="earned" />
+        {earns ? <path d={linePath(rows, 'earned', domain, W, height)} stroke={color(2)} strokeWidth={2} fill="none" vectorEffect="non-scaling-stroke" data-series="earned" /> : null}
         {at >= 0 ? <line data-payback={paybackDay ?? ''} x1={xOf(at, rows.length)} x2={xOf(at, rows.length)} y1={0} y2={height} stroke="currentColor" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" /> : null}
       </svg>
     </ChartFrame>

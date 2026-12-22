@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { deliveries, deliveryAttempts, deliveryPauses, type PartnerRow } from '../../../src/schema.mts';
+import { deliveries, deliveryAttempts, deliveryPauses, type PartnerRow, partners } from '../../../src/schema.mts';
 import { deliveriesOfFacts, deliveryDetail, deliveryPage } from '../../../src/services/deliveries-read.mts';
 import { MAX_ATTEMPTS, RETRY_BASE_MS } from '../../../src/services/deliveries-write.mts';
 import { ACTOR, insertGoal, insertLink, insertPartner, world, type World } from '../../support/integrations.mts';
@@ -47,15 +47,40 @@ describe('DeliveryService.fanOut', () => {
     expect((await rowOf(w.queue.jobs[0]!.deliveryId)).integrationId).toBe(integration.id);
   });
 
-  it('writes deliveries only for the fact kinds of the terms, goals always and payments with the switch', async () => {
+  it('writes deliveries only for the fact kinds of the terms, goals with them and payments with the switch', async () => {
     const partner = await insertPartner(w.db, { factKinds: ['user.registered', 'user.paid'], paymentsVisible: false });
-    await insertGoal(w.db, partner, 1);
+    await insertGoal(w.db, partner, 1, 'email_added');
     await w.integrations.create(partner, { type: 'test', name: 'T', allLinks: true, goals: [1] }, ACTOR);
     const user = crypto.randomUUID();
     const kinds = ['link.clicked', 'user.registered', 'user.paid', 'goal.1'];
     for (const kind of kinds) await w.facts.record({ tenantId: partner.tenantId, partnerId: partner.id, userId: user, kind, subject: `s:${kind}`, payload: {} });
     const events = await Promise.all(w.queue.jobs.map(async (j) => (await rowOf(j.deliveryId)).event));
     expect(events.sort()).toEqual(['goal.1', 'user.registered']);
+  });
+
+  it('withholds a goal on payments while the payments switch is off, unless the terms price it', async () => {
+    const user = crypto.randomUUID();
+    const sent = async (partner: PartnerRow): Promise<number> => {
+      await insertGoal(w.db, partner, 1);
+      await w.integrations.create(partner, { type: 'test', name: 'T', allLinks: true, goals: [1] }, ACTOR);
+      const before = w.queue.jobs.length;
+      await w.facts.record({ tenantId: partner.tenantId, partnerId: partner.id, userId: user, kind: 'goal.1', payload: {} });
+      return w.queue.jobs.length - before;
+    };
+    expect(await sent(await insertPartner(w.db, { paymentsVisible: false }))).toBe(0);
+    expect(await sent(await insertPartner(w.db, { paymentsVisible: true }))).toBe(1);
+  });
+
+  it('closes a goal delivery when the payments switch goes off before the send', async () => {
+    const partner = await insertPartner(w.db);
+    await insertGoal(w.db, partner, 1);
+    await w.integrations.create(partner, { type: 'test', name: 'T', allLinks: true, goals: [1] }, ACTOR);
+    await w.facts.record({ tenantId: partner.tenantId, partnerId: partner.id, userId: crypto.randomUUID(), kind: 'goal.1', payload: {} });
+    await w.db.update(partners).set({ paymentsVisible: false }).where(eq(partners.id, partner.id));
+    const id = w.queue.jobs[0]!.deliveryId;
+    await w.deliveries.attempt(id);
+    expect((await rowOf(id)).closedReason).toBe('kind withdrawn');
+    expect(w.transport.sends).toEqual([]);
   });
 
   it('writes no pixel delivery for a row that only the app sends', async () => {
