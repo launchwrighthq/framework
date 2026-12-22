@@ -27,7 +27,7 @@ describe('withRouteLoading', () => {
     expect(loading.closest('main')?.className).toBe('lw-console-page');
     expect(loading.getAttribute('role')).toBe('status');
     expect(loading.textContent).toBe('Loading the page');
-    expect(loading.querySelector('.lw-console-loader-ring')).not.toBeNull();
+    expect(loading.querySelector('.lw-console-loader-ring')?.getAttribute('aria-busy')).toBe('true');
     expect(screen.getByRole('navigation', { name: 'Console navigation' })).toBeTruthy();
     page.load();
     const content = await screen.findByText('slow page');

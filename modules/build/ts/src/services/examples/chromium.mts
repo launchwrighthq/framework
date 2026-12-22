@@ -69,6 +69,43 @@ export async function waitForQuiet(count: () => Promise<number>, clock: Clock, b
   }
 }
 
+/** How long a page with a busy region may load nothing before it counts as done, in milliseconds. A demo of a loading state stays busy for good. */
+const BUSY_QUIET_MS = 5000;
+
+/** What a page shows: the count of the resources that it loaded, and whether a region is `aria-busy`. */
+export interface PageLoad {
+  resources: number;
+  busy: boolean;
+}
+
+/** Runs in the page. It may use no name of this module. */
+async function pageLoad(): Promise<PageLoad> {
+  performance.setResourceTimingBufferSize(100_000);
+  const page = globalThis as unknown as { document: { querySelector(selector: string): unknown } };
+  return { resources: performance.getEntriesByType('resource').length, busy: page.document.querySelector('[aria-busy="true"]') !== null };
+}
+
+/**
+ * Waits until no region of an idle page is busy. A page that loads its code first and its data after
+ * it leaves the network idle between the two on a slow host. Returns at once for a page with no busy
+ * region. Throws `build.example.page` when the page does not settle in `PAGE_WAIT_MS`.
+ */
+export async function waitForLoaded(read: () => Promise<PageLoad>, clock: Clock): Promise<void> {
+  const startedAt = clock.now();
+  let seen = await read();
+  if (!seen.busy) return;
+  let changedAt = startedAt;
+  for (;;) {
+    await clock.sleep(POLL_MS);
+    const now = clock.now();
+    const current = await read();
+    if (current.resources !== seen.resources || current.busy !== seen.busy) changedAt = now;
+    else if (now - changedAt >= (current.busy ? BUSY_QUIET_MS : QUIET_MS)) return;
+    seen = current;
+    if (now - startedAt >= PAGE_WAIT_MS) throw new LaunchwrightError('build.example.page', `The page did not settle within ${PAGE_WAIT_MS} ms.`);
+  }
+}
+
 interface PwBrowser {
   newContext(options: { viewport: { width: number; height: number } }): Promise<{ newPage(): Promise<PwPage> }>;
   close(): Promise<void>;
@@ -118,10 +155,12 @@ function seen(response: PwResponse): SeenResponse {
 }
 
 function recorderPage(page: PwPage, clock: Clock): RecorderPage {
+  const loaded = (): Promise<void> => waitForLoaded(() => page.evaluate(pageLoad, undefined), clock);
   return {
     onResponse: (listener) => page.on('response', (r) => listener(seen(r))),
     async visit(url) {
       await page.goto(url, { waitUntil: 'networkidle' });
+      await loaded();
     },
     async nextPage() {
       const next = page.locator(NEXT_PAGE_SELECTOR).first();
@@ -131,6 +170,7 @@ function recorderPage(page: PwPage, clock: Clock): RecorderPage {
       await next.click();
       await waitForQuiet(count, clock, before);
       await page.waitForLoadState('networkidle');
+      await loaded();
       return true;
     },
     screenshot: () => page.screenshot({ type: 'png' }),
