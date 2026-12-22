@@ -33,6 +33,7 @@ synced:
 - [Making the Client Testable](#making-the-client-testable)
 - [Checking Server Rendering](#checking-server-rendering)
 - [Worlds, States and Devices](#worlds-states-and-devices)
+- [Passes, Code Reviews and Spec Audits](#review-path)
 - [Reference](#reference)
 
 ## Introduction {#introduction}
@@ -424,6 +425,30 @@ After each settle, the crawl waits up to `overlayWaitMs` (default 0) for an over
 each `dismiss` entry in order. Each dismiss goes to `dismissals` in `targets.<leg>.json`. A crawl
 step has 30 s at most, and a step that fails or runs out is marked and skipped. After a crash, the
 crawl opens a new session and goes on. The route it worked on gets `crashed`, and the run exits 1.
+
+## Passes, Code Reviews and Spec Audits {#review-path}
+
+A pass is one of three checks of a change. Each one answers its own question, so none replaces
+another:
+
+| Question | Check | Proof |
+|---|---|---|
+| Is the changed code correct? | `/code-review`, which reads `REVIEW.md` of your project | A file and a line. |
+| Does the running app do it? | A QA pass, with the `lw-qa-pass` skill | A screenshot, a video or a trace in the ledger. |
+| Is each requirement built? | The `lw-spec-audit` skill | A row with evidence for each requirement. |
+
+The checks share their words. `CONFIRMED` means reproduced, and `SUSPECTED` means read from the code.
+The severities `critical` and `high` of a finding equal the level Important of a code review, and
+`medium` and `low` equal Nit. A code review marks a claim about a visible page as `SUSPECTED` until a
+row of a pass shows it.
+
+The config key `harness.verifySkill` names the skill that runs the app check. With the `qa` module
+enabled, `lw harness sync` sets it to `lw-qa-pass`. See
+[The App Check and the Gate Files](../getting-started/lw-cli.md#app-check-and-gate-files).
+
+> [!NOTE]
+> The framework repository checks its own changes in its playground. `pnpm lw-qa` runs rows there on
+> a devbox host and copies the evidence back. `playground/README.md` describes it.
 
 ## Reference {#reference}
 
