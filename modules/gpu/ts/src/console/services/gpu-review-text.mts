@@ -110,7 +110,11 @@ export function reviewEffects(state: FleetState, preview: PreviewView): Effect[]
     ),
     ...stopLine(stops.filter((s) => s.way === 'idle'), 'clock', (count, one) => `${count} ${one ? 'goes' : 'go'} when ${one ? 'its job ends' : 'their jobs end'}`, 'busy'),
   ];
-  const waiting = (queued: 'wait' | 'fail'): string[] => preview.groups.filter((group) => group.queued === queued).map((group) => group.name);
+  const withJobs = (name: string): string => {
+    const jobs = state.groups.find((group) => group.name === name)?.waiting;
+    return jobs === undefined ? name : `${name} (${jobs})`;
+  };
+  const waiting = (queued: 'wait' | 'fail'): string[] => preview.groups.filter((group) => group.queued === queued).map((group) => withJobs(group.name));
   if (waiting('wait').length > 0) lines.push({ icon: 'list-checks', text: `Waiting jobs of ${listText(waiting('wait'))} stay in the queue`, names: [] });
   if (waiting('fail').length > 0) lines.push({ icon: 'list-checks', text: `Waiting jobs of ${listText(waiting('fail'))} end with an error`, names: [] });
   if (stops.length === 0) lines.push({ icon: 'check', text: 'No machine stops', names: [] });

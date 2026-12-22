@@ -139,7 +139,7 @@ async def test_the_runner_releases_every_host_when_the_budget_is_reached() -> No
 
 async def test_the_stop_lifts_on_the_next_utc_day() -> None:
     clock = Clock()
-    f = fleet(plan(), clock, daily={"USD": 50})
+    f = fleet(plan(), clock, daily={"USD": 90})
     [host] = await f.rent("speech")
     clock.advance(hours=1)
     assert f.budget is not None

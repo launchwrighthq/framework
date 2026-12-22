@@ -8,7 +8,7 @@ remains and on exit. ``lw dev`` reads the file: the sleep lock holds, and the dr
 SIGKILL to a process that rents.
 
 After a gap (``grace.py``), a pass inside the grace applies no ``Release`` and no ``Drain`` and
-runs no reaper. A budget ``StopAll`` still destroys, and rents still run.
+runs no reaper. A limit still stops hosts, and rents still run.
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ from datetime import datetime
 from pathlib import Path
 
 from launchwright.kernel import LaunchwrightError
+from sqlalchemy.exc import SQLAlchemyError
 
 from ..placement.services.runner import Applied, PlacementRunner
 from ..settings import GpuSettings
@@ -51,17 +52,12 @@ class ControlPass:
 class RentMark:
     """The rent mark file. ``update`` writes it while a rented host lives, else removes it."""
 
-    def __init__(self, path: Path, owned: Collection[str], own_prefix: str) -> None:
+    def __init__(self, path: Path, owned: Collection[str]) -> None:
         self.path = path
         self.owned = frozenset(owned)
-        self.own_prefix = own_prefix
 
     def renting(self, hosts: Sequence[HostRecord]) -> list[HostRecord]:
-        return [
-            h
-            for h in hosts
-            if h.live and h.provider not in self.owned and h.label.startswith(self.own_prefix)
-        ]
+        return [h for h in hosts if h.live and h.provider not in self.owned]
 
     def update(self, hosts: Sequence[HostRecord]) -> bool:
         rented = self.renting(hosts)
@@ -93,6 +89,18 @@ class RentMark:
             ) from error
 
 
+def _pass_error(error: LaunchwrightError | SQLAlchemyError) -> LaunchwrightError:
+    if isinstance(error, LaunchwrightError):
+        return error
+    failure = LaunchwrightError(
+        "gpu.control.database",
+        "the fleet database did not answer; the next pass tries again",
+        context={"error": type(error).__name__},
+    )
+    failure.__cause__ = error
+    return failure
+
+
 class FleetControl:
     """The control loop over the placement runner of a container."""
 
@@ -106,12 +114,7 @@ class FleetControl:
     ) -> None:
         self.runner = runner
         self.settings = settings
-        fleet = runner.fleet
-        self.mark = (
-            None
-            if rent_mark is None
-            else RentMark(rent_mark, settings.budget.owned, fleet.settings.own_prefix)
-        )
+        self.mark = None if rent_mark is None else RentMark(rent_mark, settings.budget.owned)
         placement = settings.placement
         self.grace = ResumeGrace(placement.resume_grace_seconds, placement.gap, monotonic)
 
@@ -140,7 +143,8 @@ class FleetControl:
         return reaped, silent, slow
 
     async def run_pass(self) -> ControlPass:
-        """One pass. A ``LaunchwrightError`` of a step goes in ``errors``; the next step runs."""
+        """One pass. An error of a step goes in ``errors``, and the next step runs. A database
+        that does not answer ends the step only, so the loop goes on."""
         errors: list[LaunchwrightError] = []
         applied: list[Applied] = []
         reaped: list[str] = []
@@ -150,20 +154,21 @@ class FleetControl:
         try:
             until = await self._grace()
             applied = await self.runner.run_once(hold=until is not None)
-        except LaunchwrightError as error:
-            errors.append(error)
+            errors += self.runner.problems
+        except (LaunchwrightError, SQLAlchemyError) as error:
+            errors.append(_pass_error(error))
         owner = self.runner.owner is not False
         if owner and until is None:
             try:
                 reaped, silent, slow = await self._reap()
-            except LaunchwrightError as error:
-                errors.append(error)
+            except (LaunchwrightError, SQLAlchemyError) as error:
+                errors.append(_pass_error(error))
         renting = False
         if self.mark is not None:
             try:
-                renting = self.mark.update(await self.runner.fleet.store.hosts())
-            except LaunchwrightError as error:
-                errors.append(error)
+                renting = self.mark.update(await self.runner.fleet.own_hosts())
+            except (LaunchwrightError, SQLAlchemyError) as error:
+                errors.append(_pass_error(error))
         for failed in errors:
             log.warning(
                 "gpu.control.pass_failed", extra={"code": failed.code, "context": failed.context}

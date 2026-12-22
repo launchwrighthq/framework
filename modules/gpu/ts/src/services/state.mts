@@ -80,6 +80,8 @@ export const groupRowSchema = z.object({
   pools: z.array(z.string()),
   graceSeconds: z.number(),
   queued: z.enum(['wait', 'fail']),
+  /** The jobs that wait now. Absent when the pass did not count the group. */
+  waiting: z.number().optional(),
 });
 export type GroupRow = z.infer<typeof groupRowSchema>;
 

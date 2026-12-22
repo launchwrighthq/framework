@@ -63,11 +63,13 @@ class LimitSet:
 class LimitRefusal:
     """Why a machine cannot start. ``holders``: the groups whose unused shares hold the rest."""
 
-    level: Level | Literal["share"]
+    level: Level | Literal["share", "pool"]
     name: str
     kind: LimitKind
     text: str
     holders: tuple[str, ...] = ()
+    #: The mode that refuses, for the kind mode.
+    mode: Mode | None = None
 
 
 @dataclass(frozen=True)
@@ -224,10 +226,12 @@ def _daily_reached(row: _Row) -> list[Reached]:
 
 
 def _refuse_mode(rows: Sequence[_Row]) -> LimitRefusal | None:
-    for mode in ("stop", "hold"):
+    modes: tuple[Mode, ...] = ("stop", "hold")
+    for mode in modes:
         for row in rows:
             if row.limit.mode == mode:
-                return LimitRefusal(row.level, row.name, "mode", f"{row.text} is on {mode}")
+                text = f"{row.text} is on {mode}"
+                return LimitRefusal(row.level, row.name, "mode", text, mode=mode)
     return None
 
 

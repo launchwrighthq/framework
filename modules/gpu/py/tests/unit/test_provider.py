@@ -22,6 +22,7 @@ from launchwright.gpu import (
 from launchwright.gpu.placement import (
     Applied,
     CopyRules,
+    LeaderJobsLease,
     LeaderPlacementLease,
     Load,
     MemoryLeases,
@@ -31,6 +32,8 @@ from launchwright.gpu.placement import (
     lease_name,
 )
 from launchwright.gpu.placement.services.loads import LoadSource
+from launchwright.gpu.provider import LiveBinding
+from launchwright.gpu.services.live import ConfigLive
 from launchwright.gpu.testing import FakeCopyHosts
 from launchwright.gpu_image import HttpRegistry
 from launchwright.kernel import BootError, make_container
@@ -339,4 +342,76 @@ async def test_the_tables_take_the_configured_name_of_the_strike_table() -> None
     container = boot({"store": "memory", "tables": {"strikes": "lwg_strikes"}})
     tables = await container.get(GpuTables)
     assert tables.strikes.name == "lwg_strikes"
+    await container.close()
+
+
+POOL_PLAN = {
+    "shapes": {"a": {"vramGb": 24, "maxPriceMinor": 50}},
+    "pools": {"p": {"shape": "a", "services": ["speech.transcribe"]}},
+}
+
+
+@pytest.mark.parametrize(
+    ("gpu", "extra", "code", "key"),
+    [
+        ({"store": "sql", "plan": POOL_PLAN}, {}, "gpu.environment.missing", "fleet.environment"),
+        (
+            {"store": "sql", "fleet": {"environment": "prod"}},
+            {"config": {"document": "none.json", "environment": "staging"}},
+            "gpu.environment.mismatch",
+            "fleet.environment",
+        ),
+        (
+            {"store": "sql", "fleet": {"environment": "prod"}, "live": True},
+            {},
+            "gpu.live.config",
+            "live",
+        ),
+        (
+            {"store": "memory", "plan": {**POOL_PLAN, "groups": {"chat": {}}}},
+            {},
+            "gpu.group.no_cards",
+            "plan",
+        ),
+    ],
+)
+def test_boot_refuses_a_fleet_with_no_clear_environment_or_group(
+    gpu: dict[str, Any], extra: dict[str, Any], code: str, key: str
+) -> None:
+    with pytest.raises(BootError) as info:
+        make_container(
+            [QueueProvider(), StorageProvider(), GpuModuleProvider()],
+            {**BASE, "gpu": gpu, "db": {"url": NO_DATABASE}, **extra},
+        )
+    assert (info.value.code, info.value.key) == (code, f"gpu.{key}")
+
+
+async def test_a_run_with_no_named_fleet_takes_the_environment_of_its_env_file() -> None:
+    container = boot({"store": "sql", "plan": POOL_PLAN}, db={"url": NO_DATABASE})
+    fleet = await container.get(Fleet)
+    assert (fleet.environment, fleet.settings.own_prefix) == ("local", "lw-local-")
+    await container.close()
+
+
+@pytest.mark.parametrize(("live", "reads"), [(None, True), (False, False)])
+async def test_a_config_section_turns_the_live_settings_on(live: bool | None, reads: bool) -> None:
+    gpu = {"store": "sql", "fleet": {"environment": "prod"}, "live": live}
+    container = boot(gpu, db={"url": NO_DATABASE}, config={"document": "none.json"})
+    binding = await container.get(LiveBinding)
+    assert isinstance(binding.source, ConfigLive) is reads
+    await container.close()
+
+
+async def test_a_sql_runner_on_a_job_table_holds_its_lease_too() -> None:
+    container = make_container(
+        [QueueProvider(), StorageProvider(), GpuModuleProvider()],
+        {
+            "db": {"url": NO_DATABASE, "tables": {"queue": {"jobs": "jobs"}}},
+            "storage": {"default": "fake"},
+            "gpu": {"store": "sql", "fleet": {"environment": "prod"}},
+        },
+    )
+    jobs = (await container.get(PlacementRunner)).jobs
+    assert isinstance(jobs, LeaderJobsLease)
+    assert (jobs.table, jobs.lock.name) == ("jobs", "gpu.jobs.jobs")
     await container.close()

@@ -3,7 +3,7 @@
 With ``copies`` (a ``CopyHosts``) and ``models`` in the plan, a pass also places model copies:
 
 1. ``reconcile`` runs on the load of the services without a model, so it keeps the warm, min,
-   max and idle rules of each pool. At the budget cap the pass stops there.
+   max and idle rules of each pool. At a limit of the environment the pass stops there.
 2. ``plan_copies`` runs on the running hosts that the pass does not release, with the asks of
    the models. Its unloads come first, then its loads.
 3. A copy with no room rents a host (``copy_rents``) only after its oldest queued call waited
@@ -13,58 +13,69 @@ With ``copies`` (a ``CopyHosts``) and ``models`` in the plan, a pass also places
 With a ``lease``, a pass runs only while this runner holds the placement owner lease (``lease.py``);
 another runner of the environment plans and applies nothing. A pool with repeated failed rents
 (``suppress.py``) gets no ``Rent`` until its suppression ends: the step gives an ``Applied`` with
-``gpu.placement.rent_suppressed``. The runner logs that step once per suppression, and each
-pass still returns it.
+``gpu.placement.rent_suppressed``. With ``jobs``, only the environment that holds the job table
+rents. The runner logs a repeated error of a pool once, and each pass still returns it.
 
-With ``passes`` (a ``PassSource``, ``passes.py``), each pass first reads the plan, the daily cap
-and the broker URL. ``run_once(hold=True)`` applies no ``Release`` and no ``Drain``: the control
-loop holds them in its grace after a gap.
+With ``passes`` (``passes.py``), each pass first reads the values of the project, then the live
+settings. It stops what a limit stops (``limit_stops.py``), plans the rest and writes its report
+(``pass_report.py``). ``run_once(hold=True)`` applies no ``Release`` and no ``Drain`` of the plan:
+the control loop holds them in its grace after a gap. The stops of a limit still run.
 """
 
 from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
-from launchwright.kernel import LaunchwrightError
+from launchwright.kernel import EventBus, LaunchwrightError
+from launchwright.queue import QueueDriver
 
 from ...budget.services.budget import Budget
 from ...cost.services.cost import now_utc
+from ...services.errors import GROUP_NO_CARDS, JOBS_OWNED, LIMIT_REACHED
 from ...services.store import HostRecord
-from .copies import CopyHosts, CopyRules, Load, Unload, copy_rents, plan_copies, service_asks
-from .lease import PlacementLease
+from .copies import CopyHosts, CopyRules, copy_steps
+from .lease import JobsHold, JobsLease, PlacementLease
+from .limit_stops import environment_stop, hit_text, limit_steps
 from .loads import LoadSource
+from .pass_report import PassNotes, PassReporter, RentError
 from .passes import PassSource, apply_values, read_values
-from .reconcile import Action, Drain, Release, Rent, ServiceLoad, StopAll, reconcile
-from .suppress import Suppression, SuppressRules, suppressions
+from .plan import Pool
+from .reconcile import (
+    Drain,
+    PoolDemand,
+    Release,
+    Rent,
+    Resume,
+    ServiceLoad,
+    Stop,
+    StopAll,
+    current_hosts,
+    in_use,
+    planned,
+    pool_loads,
+    pool_target,
+    reconcile,
+    with_use,
+)
+from .rent_blocks import rent_block
+from .steps import Applied, Step, StepApplier, failed, jobs_owned
+from .suppress import SUPPRESSED, Suppression, SuppressRules, suppressions
+from .unclaimed_rows import claim_unclaimed
+from .waiting_jobs import WaitingJobs
 
 if TYPE_CHECKING:
     from ...fleet.services.fleet import Fleet
 
+__all__ = ["SUPPRESSED", "Applied", "PlacementRunner", "Step"]
+
 log = logging.getLogger("launchwright.gpu.placement")
 
-SUPPRESSED = "gpu.placement.rent_suppressed"
-
-type Step = Action | Load | Unload
-"""One step of a pass: a fleet action, or a copy load or unload."""
-
-
-@dataclass(frozen=True)
-class Applied:
-    """The result of one step. ``hosts`` are the host ids it rented, released, loaded or
-    unloaded."""
-
-    action: Step
-    hosts: tuple[str, ...] = ()
-    error: str | None = None
-    detail: dict[str, object] = field(default_factory=dict)
-
-    @property
-    def ok(self) -> bool:
-        return self.error is None
+#: The errors of a rent that repeat in each pass until their cause ends.
+_REPEATING = (SUPPRESSED, LIMIT_REACHED, JOBS_OWNED, GROUP_NO_CARDS, "gpu.budget.over")
 
 
 class PlacementRunner:
@@ -82,144 +93,174 @@ class PlacementRunner:
         lease: PlacementLease | None = None,
         suppress: SuppressRules | None = None,
         passes: PassSource | None = None,
+        jobs: JobsLease | None = None,
+        events: EventBus | None = None,
+        queue: QueueDriver | None = None,
+        interval_seconds: float = 30.0,
     ) -> None:
         self.fleet = fleet
         self.loads = loads
-        self.budget = budget
+        if budget is not None:
+            fleet.use_budget(budget)
         self.clock = clock
         self.copies = copies
         self.copy_rules = copy_rules or CopyRules()
         self.lease = lease
+        self.jobs = jobs
         self.suppress = suppress or SuppressRules()
         self.passes = passes
-        #: The pools that rent nothing, as of the last ``plan``.
-        self.suppressed: Mapping[str, Suppression] = {}
-        #: The end of the suppression that this process logged last, by pool. A log filter
-        #: only: another replica logs the same suppression once too.
+        #: What the project needs from the pools in this pass.
+        self.demand: Mapping[str, PoolDemand] = {}
+        #: The errors of the last pass that belong to no step.
+        self.problems: list[LaunchwrightError] = []
+        #: The last repeating error that this process logged, by pool. A log filter only: another
+        #: replica logs the same error once too.
         self._logged: dict[str, str] = {}
         #: Whether the last pass held the lease. None before the first pass.
         self.owner: bool | None = None
+        self._steps = StepApplier(fleet, copies)
+        self._notes = PassNotes()
+        self._reporter = PassReporter(
+            fleet,
+            events=events,
+            waiting=None if queue is None else WaitingJobs(queue, self._runs_at_a_limit),
+            interval_seconds=interval_seconds,
+        )
+
+    @property
+    def budget(self) -> Budget | None:
+        """The budget of the fleet. A fleet has one at most."""
+        return self.fleet.budget
+
+    @property
+    def suppressed(self) -> Mapping[str, Suppression]:
+        """The pools that rent nothing, as of the last ``plan``."""
+        return self._steps.suppressed
+
+    def _runs_at_a_limit(self, pool: Pool) -> bool:
+        """True for a pool of an owned provider: only its own mode stops its rents."""
+        suppliers = self.fleet.pool_suppliers(pool)
+        return pool.mode == "run" and bool(set(suppliers) & set(self.fleet.owned))
 
     async def plan(self) -> list[Step]:
-        plan = self.fleet.plan
+        """Every step of a pass on the hosts of this moment. It changes nothing."""
+        hosts, now = await self._hosts(), self.clock()
+        stops = await self._limit_steps(hosts, now)
+        return [*stops, *await self._placement_steps(self._rest(hosts, stops), stops, now)]
+
+    async def _hosts(self) -> list[HostRecord]:
+        return with_use(await self.fleet.planned_hosts(), in_use(self.demand))
+
+    async def _limit_steps(self, hosts: Sequence[HostRecord], now: datetime) -> list[Step]:
+        fleet = self.fleet
+        limits, usage = fleet.resolved.limits, await fleet.usage()
+        hit, text = environment_stop(limits, usage), ""
+        if hit is not None:
+            text = hit_text(hit)
+            if hit.kind == "daily" and fleet.budget is not None:
+                text = f"daily budget: {(await fleet.budget.check()).line()}"
+        return [*limit_steps(fleet.plan, limits, usage, hosts, now, text)]
+
+    def _rest(self, hosts: Sequence[HostRecord], stops: Sequence[Step]) -> list[HostRecord]:
+        """The hosts that serve after ``stops``."""
+        gone = {s.host_id for s in stops if isinstance(s, Release | Stop)}
+        if any(isinstance(s, StopAll) for s in stops):
+            gone |= {h.id for h in hosts if h.provider not in self.fleet.owned}
+        back = {s.host_id for s in stops if isinstance(s, Resume)}
+        return [replace(h, stop_at=None) if h.id in back else h for h in hosts if h.id not in gone]
+
+    async def _placement_steps(
+        self, hosts: Sequence[HostRecord], stops: Sequence[Step], now: datetime
+    ) -> list[Step]:
+        plan, notes = self.fleet.plan, self._notes
         kinds = sorted({s for p in plan.pools.values() for s in p.services})
         loads = await self.loads.loads(kinds)
-        hosts = await self.fleet.store.hosts()
-        state = await self.budget.check() if self.budget is not None else None
-        now = self.clock()
         copies = self.copies if plan.models else None
-        pool_loads = {k: v for k, v in loads.items() if copies is None or k not in plan.models}
-        steps: list[Step] = list(reconcile(plan, pool_loads, hosts, now, state))
+        # The copy planner places the plain jobs of a model. A grouped job drives its pool.
+        driving = {
+            kind: ServiceLoad(groups=load.groups)
+            if copies is not None and kind in plan.models
+            else load
+            for kind, load in loads.items()
+        }
+        steps = reconcile(plan, driving, hosts, now, demand=self.demand)
+        counted = planned(hosts)
+        notes.loads = loads
+        notes.targets = {
+            pool.name: pool_target(
+                pool,
+                pool_loads(plan, pool, driving),
+                current_hosts(pool, counted),
+                self.demand.get(pool.name, PoolDemand()),
+            )
+            for pool in plan.pools.values()
+        }
         await self._suppress(now)
-        if copies is None or any(isinstance(s, StopAll) for s in steps):
-            return steps
-        return steps + await self._copy_steps(copies, loads, hosts, steps, now)
+        notes.suppressed = self.suppressed
+        every: list[Step] = [*steps]
+        if copies is not None and not any(isinstance(s, StopAll) for s in stops):
+            every += await copy_steps(copies, plan, loads, hosts, steps, now, self.copy_rules)
+        return await self._allowed(every)
+
+    async def _allowed(self, steps: Sequence[Step]) -> list[Step]:
+        """``steps`` without the rents that cannot start. The state of the pass says why."""
+        if not any(isinstance(s, Rent) for s in steps):
+            return list(steps)
+        fleet, usage = self.fleet, await self.fleet.usage()
+        limits, jobs = fleet.resolved.limits, self._steps.jobs
+        waits = not jobs.held and jobs.owner is None
+
+        def starts(name: str) -> bool:
+            pool = fleet.plan.pool(name)
+            suppliers = fleet.pool_suppliers(pool)
+            block = rent_block(fleet.plan, pool, limits, usage, suppliers, fleet.owned)
+            return not waits and block is None
+
+        return [s for s in steps if not isinstance(s, Rent) or starts(s.pool)]
 
     async def _suppress(self, now: datetime) -> None:
         since = now - timedelta(seconds=self.suppress.window_seconds)
         recent = await self.fleet.store.hosts(live=False, since=since)
-        self.suppressed = suppressions(recent, now, self.suppress)
-
-    async def _copy_steps(
-        self,
-        copies: CopyHosts,
-        loads: Mapping[str, ServiceLoad],
-        hosts: Sequence[HostRecord],
-        fleet_steps: Sequence[Step],
-        now: datetime,
-    ) -> list[Step]:
-        plan = self.fleet.plan
-        released = {s.host_id for s in fleet_steps if isinstance(s, Release | Drain)}
-        running = [
-            h for h in hosts if h.state == "running" and not h.drain and h.id not in released
-        ]
-        result = plan_copies(
-            await copies.rooms(running), service_asks(plan, loads), now, self.copy_rules
-        )
-        live: dict[str, int] = {}
-        starting: dict[str, int] = {}
-        for h in hosts:
-            if h.live and not h.drain:
-                live[h.pool] = live.get(h.pool, 0) + 1
-                if h.state != "running":
-                    starting[h.pool] = starting.get(h.pool, 0) + 1
-        for s in fleet_steps:
-            if isinstance(s, Rent):
-                starting[s.pool] = starting.get(s.pool, 0) + s.count
-                live[s.pool] = live.get(s.pool, 0) + s.count
-        room = {name: max(0, p.max - live.get(name, 0)) for name, p in plan.pools.items()}
-
-        def waited(service: str) -> bool:
-            pool = plan.pool_of_service(service)
-            oldest = loads.get(service, ServiceLoad()).oldest_queued_seconds
-            return pool is not None and (oldest or 0.0) >= pool.rent_after_seconds
-
-        needs = [n for n in result.needs if waited(n.service)]
-        rents = copy_rents(plan, needs, starting=starting, room=room)
-        return [*result.unloads, *result.loads, *rents]
+        self._steps.suppressed = suppressions(recent, now, self.suppress)
 
     async def apply(self, actions: Sequence[Step]) -> list[Applied]:
         results: list[Applied] = []
         for action in actions:
             try:
-                results.append(await self._apply(action))
+                done = await self._steps.apply(action)
             except LaunchwrightError as error:
-                if self._log_once(error):
-                    log.warning(
-                        "placement action failed",
-                        extra={"action": type(action).__name__, "code": error.code},
-                    )
-                results.append(Applied(action, error=error.code, detail=dict(error.context)))
+                done = failed(action, error)
+            self._note(done)
+            results.append(done)
         return results
 
-    def _log_once(self, error: LaunchwrightError) -> bool:
-        """False for a suppression that this runner logged before. Each pass repeats the step
-        until the suppression ends, and one pool then fills the log."""
-        if error.code != SUPPRESSED:
-            return True
-        pool, until = str(error.context["pool"]), str(error.context["until"])
-        if self._logged.get(pool) == until:
-            return False
-        self._logged[pool] = until
-        return True
-
-    async def _apply(self, action: Step) -> Applied:
-        if isinstance(action, Load | Unload):
-            if self.copies is None:
-                raise LaunchwrightError(
-                    "gpu.placement.action", f"a copy step needs CopyHosts: {action!r}"
-                )
-            if isinstance(action, Load):
-                await self.copies.load(action.host_id, action.service)
-            else:
-                await self.copies.unload(action.host_id, action.service)
-            return Applied(action, (action.host_id,))
+    def _note(self, done: Applied) -> None:
+        """Keep the result of a rent for the report, and log a failure."""
+        action, notes = done.action, self._notes
         if isinstance(action, Rent):
-            held = self.suppressed.get(action.pool)
-            if held is not None:
-                raise LaunchwrightError(
-                    SUPPRESSED,
-                    f"pool {action.pool} failed {held.failures} rents in a row; no rent until "
-                    f"{held.until.isoformat()}",
-                    context={
-                        "pool": action.pool,
-                        "failures": held.failures,
-                        "until": held.until.isoformat(),
-                    },
-                )
-            rented = await self.fleet.rent(action.pool, count=action.count)
-            return Applied(action, tuple(h.id for h in rented))
-        if isinstance(action, Release):
-            released = await self.fleet.release(action.host_id, action.reason)
-            return Applied(action, (released.id,))
-        if isinstance(action, Drain):
-            drained = await self.fleet.drain(action.host_id)
-            return Applied(action, (drained.id,))
-        if isinstance(action, StopAll):
-            log.error("GPU fleet stop", extra={"reason": action.reason})
-            released_all = await self.fleet.down(action.reason)
-            return Applied(action, tuple(h.id for h in released_all))
-        raise LaunchwrightError("gpu.placement.action", f"unknown action {action!r}")
+            if done.hosts:
+                notes.rented.add(action.pool)
+                self._logged.pop(action.pool, None)
+            if done.error is not None:
+                kind = done.detail.get("limit")
+                limit = None if kind is None else str(kind)
+                notes.errors[action.pool] = RentError(done.error, done.message or "", limit)
+        if done.error is not None and self._log_once(done):
+            log.warning(
+                "placement action failed",
+                extra={"action": type(action).__name__, "code": done.error},
+            )
+
+    def _log_once(self, done: Applied) -> bool:
+        """False for a repeating error that this runner logged before. Each pass repeats the step
+        until the cause ends, and one pool then fills the log."""
+        if done.error not in _REPEATING or not isinstance(done.action, Rent):
+            return True
+        mark = f"{done.error} {done.detail.get('until', '')}"
+        if self._logged.get(done.action.pool) == mark:
+            return False
+        self._logged[done.action.pool] = mark
+        return True
 
     async def take_lease(self) -> bool:
         """True when this runner may act: it has no lease, or it holds the lease now."""
@@ -229,32 +270,75 @@ class PlacementRunner:
         self.owner = held
         return held
 
+    async def _hold_jobs(self) -> JobsHold:
+        """The jobs lease of this pass. A replica of this environment that still holds it is no
+        error: this runner waits for it."""
+        if self.jobs is None:
+            return JobsHold()
+        table = self.jobs.table
+        if await self.jobs.acquire():
+            return JobsHold(True, table)
+        owner = await self.fleet.store.jobs_owner(table)
+        return JobsHold(False, table, None if owner == self.fleet.environment else owner)
+
     async def close(self) -> None:
-        """Give the lease back, so another runner takes over at its next pass."""
+        """Give the leases back, so another runner takes over at its next pass."""
+        if self.jobs is not None:
+            await self.jobs.release()
         if self.lease is not None:
             await self.lease.release()
         self.owner = None
 
     async def read_passes(self) -> None:
-        """Put the values of the pass source in force. A source error raises, and the last
-        values stay."""
+        """Put the values of the pass source and the live settings in force. An error raises, and
+        the last values stay."""
         if self.passes is not None:
-            apply_values(await read_values(self.passes), self.fleet, self.budget)
+            values = await read_values(self.passes)
+            apply_values(values, self.fleet, self.budget)
+            self.demand = values.demand
+        await self.fleet.refresh()
 
     async def run_once(self, *, hold: bool = False) -> list[Applied]:
         """One pass. The fleet destroys at most ``maxDestroys`` machines in it; a release past
         the cap gives an ``Applied`` with ``gpu.fleet.destroy_cap`` and waits for the next pass.
         Without the lease, the pass does nothing and gives no step. ``hold`` drops every
-        ``Release`` and ``Drain``; a ``StopAll`` and the rents still run."""
+        ``Release`` and ``Drain`` of the plan; the stops of a limit and the rents still run."""
+        self.problems = []
         await self.read_passes()
         if not await self.take_lease():
+            if self.jobs is not None:
+                await self.jobs.release()
             return []
+        jobs = await self._hold_jobs()
+        if jobs.owner is not None:
+            self.problems.append(jobs_owned(jobs))
+        self._steps.jobs, self._steps.used = jobs, in_use(self.demand)
+        self._notes = PassNotes(demand=self.demand, jobs=jobs)
+        self._notes.unclaimed = await claim_unclaimed(self.fleet, places_jobs=jobs.held)
         own = self.fleet.begin_pass_if_none()
         try:
-            steps = await self.plan()
-            if hold:
-                steps = [s for s in steps if not isinstance(s, Release | Drain)]
-            return await self.apply(steps)
+            applied = await self._run_steps(hold)
         finally:
             if own:
                 self.fleet.end_pass()
+        try:
+            await self._reporter.report(self._notes, self.clock())
+        except LaunchwrightError as error:
+            self.problems.append(error)
+        return applied
+
+    async def _run_steps(self, hold: bool) -> list[Applied]:
+        now, used = self.clock(), self._steps.used
+        hosts: list[HostRecord] = []
+        for host in await self._hosts():
+            if host.id in used:
+                # The idle time of a host in use starts when the project stops naming it.
+                await self.fleet.store.update_host(host.id, last_work_at=now)
+                host = replace(host, last_work_at=now)
+            hosts.append(host)
+        stops = await self._limit_steps(hosts, now)
+        applied = await self.apply(stops)
+        steps = await self._placement_steps(self._rest(hosts, stops), stops, now)
+        if hold:
+            steps = [s for s in steps if not isinstance(s, Release | Drain)]
+        return applied + await self.apply(steps)

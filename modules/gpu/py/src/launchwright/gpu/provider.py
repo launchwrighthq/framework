@@ -20,7 +20,7 @@ from launchwright.kernel import (
     Settings,
     current_boot,
 )
-from launchwright.queue import QueueManager
+from launchwright.queue import JobTable, QueueManager
 from launchwright.storage import StorageManager
 
 from .broker.services.broker import Broker
@@ -30,20 +30,28 @@ from .cost.services.cost import CostMeter
 from .fleet.services.fleet import Fleet
 from .fleet.services.manager import GpuFleetManager, HostJoinManager
 from .placement.services.copies import CopyHosts, CopyRules
-from .placement.services.lease import LeaderPlacementLease
+from .placement.services.lease import JobsLease, LeaderJobsLease, LeaderPlacementLease
 from .placement.services.loads import LoadSource, queue_loads
 from .placement.services.passes import PassSourceBinding
-from .placement.services.plan import FleetPlan, load_plan, parse_plan
+from .placement.services.plan import FleetPlan, load_plan, merge_plans
 from .placement.services.quarantine import QuarantineRules
 from .placement.services.runner import PlacementRunner
 from .placement.services.suppress import SuppressRules
+from .services.boot_values import (
+    check_environment,
+    check_live,
+    config_live,
+    fleet_environment,
+    live_on,
+    named_fleet,
+)
+from .services.live import LiveSource
 from .services.sql_store import SqlFleetStore
 from .services.store import FleetStore, MemoryFleetStore
 from .settings import GpuSettings
 from .tables import GpuTables, gpu_tables
 
 SECTION = "gpu"
-PLAN_TABLES = ("shapes", "pools", "models")
 
 log = logging.getLogger("launchwright.gpu.placement")
 
@@ -59,17 +67,8 @@ class CopyHostsBinding:
 
 def fleet_plan(settings: GpuSettings) -> FleetPlan:
     """The plan of ``planFile`` with the inline ``plan`` on top of it."""
-    base: dict[str, Any] = {key: {} for key in PLAN_TABLES}
-    if settings.plan_file:
-        loaded = load_plan(settings.plan_file)
-        for key in PLAN_TABLES:
-            table: Mapping[str, Any] = getattr(loaded, key)
-            base[key] = {k: v.model_dump() for k, v in table.items()}
-    for key in PLAN_TABLES:
-        inline = settings.plan.get(key) or {}
-        if isinstance(inline, Mapping):
-            base[key] = {**base[key], **inline}
-    return parse_plan(base, source="gpu.plan")
+    file = load_plan(settings.plan_file) if settings.plan_file else None
+    return merge_plans(file, settings.plan)
 
 
 def check_driver_names(manager: GpuFleetManager, plan: FleetPlan) -> None:
@@ -100,30 +99,44 @@ def check_driver_names(manager: GpuFleetManager, plan: FleetPlan) -> None:
                 key=key,
                 context={"driver": source, "env": policy.env},
             )
-    for shape in plan.shapes.values():
-        for supplier in shape.suppliers:
-            if manager.factory_name(supplier) not in known:
-                raise BootError(
-                    "kernel.driver.unknown",
-                    f"a shape names the supplier '{supplier}', which is no {manager.kind} driver",
-                    key="gpu.plan.shapes",
-                    context={"driver": supplier, "known": sorted(known)},
-                )
+    for supplier in plan.used_suppliers():
+        if manager.factory_name(supplier) not in known:
+            raise BootError(
+                "kernel.driver.unknown",
+                f"the plan names the supplier '{supplier}', which is no {manager.kind} driver",
+                key="gpu.plan.shapes",
+                context={"driver": supplier, "known": sorted(known)},
+            )
 
 
 def fleet_manager(manager: GpuFleetManager, plan: FleetPlan) -> GpuFleetManager:
-    """``manager`` after it built every configured driver and every shape supplier, so a
+    """``manager`` after it built every configured driver and every supplier of the plan, so a
     missing supplier key fails at the first resolve of ``Fleet`` with the driver named."""
     manager.check_drivers()
-    for shape in plan.shapes.values():
-        for supplier in shape.suppliers:
-            manager.driver(supplier)
+    for supplier in plan.used_suppliers():
+        manager.driver(supplier)
     return manager
 
 
 def quarantine_rules(settings: GpuSettings) -> QuarantineRules:
     section = settings.placement.quarantine
     return QuarantineRules(window_seconds=section.window_seconds, steps=section.steps)
+
+
+@dataclass(frozen=True)
+class LiveBinding:
+    """The live settings of the fleet, or None for the values of the container."""
+
+    source: LiveSource | None = None
+
+
+def jobs_lease(settings: GpuSettings, queue: QueueManager) -> JobsLease | None:
+    """The lease on the job table. A driver with no table, and a store of one process, need none."""
+    job_table = getattr(queue.driver(), "job_table", None)
+    found = job_table() if callable(job_table) else None
+    if settings.store != "sql" or not isinstance(found, JobTable):
+        return None
+    return LeaderJobsLease(found.url, found.table)
 
 
 def db_url(settings: Settings) -> str | None:
@@ -136,7 +149,8 @@ class GpuModuleProvider(Provider):
     """Provides the fleet, the broker, typed calls, placement, budget and cost at APP scope.
 
     Boot checks the name of every configured provider driver and of every supplier that a shape
-    names, loads the plan, and checks that ``store = "sql"`` has ``db.url``. It builds no
+    names, loads the plan, and checks that ``store = "sql"`` has ``db.url`` and that a fleet in it
+    has an environment name (``services/boot_values.py``). It builds no
     driver: the ``fleet`` provider builds them, so a process that never resolves ``Fleet``, such
     as the broker, needs no supplier key.
     """
@@ -150,12 +164,17 @@ class GpuModuleProvider(Provider):
     def boot(self, settings: Settings) -> None:
         gpu = settings.section(SECTION, GpuSettings)
         try:
-            check_driver_names(GpuFleetManager(gpu.fleet), fleet_plan(gpu))
+            plan = fleet_plan(gpu)
+            check_driver_names(GpuFleetManager(gpu.fleet), plan)
+            check_environment(
+                gpu, settings, rents=bool(plan.pools) and db_url(settings) is not None
+            )
+            check_live(gpu, settings)
         except BootError as e:
             raise BootError(e.code, e.reason, module=self.name, key=e.key, context=e.context) from e
         except LaunchwrightError as e:
             key = None
-            if e.code.startswith("gpu.plan"):
+            if e.code.startswith(("gpu.plan", "gpu.group", "gpu.limit")):
                 key = "gpu.planFile" if e.context.get("path") else "gpu.plan"
             elif e.code == "kernel.driver.unknown":
                 key = "gpu.plan.shapes"
@@ -178,20 +197,39 @@ class GpuModuleProvider(Provider):
 
     @provide
     def tables(self, settings: GpuSettings) -> GpuTables:
-        return gpu_tables(settings.tables.hosts, settings.tables.ledger, settings.tables.strikes)
+        names = settings.tables
+        return gpu_tables(
+            names.hosts,
+            names.ledger,
+            names.strikes,
+            fleet_state=names.fleet_state,
+            limit_events=names.limit_events,
+        )
 
     @provide
     async def store(
         self, settings: GpuSettings, root: Settings, tables: GpuTables, events: EventBus
     ) -> AsyncIterator[FleetStore]:
+        environment = fleet_environment(settings, root)
         if settings.store == "memory":
-            yield MemoryFleetStore(events=events)
+            yield MemoryFleetStore(events=events, environment=environment)
             return
         url = db_url(root)
         if url is None:
             raise LaunchwrightError("gpu.store.url", "gpu.store is sql and db.url is not set")
         engine = create_engine(url)
-        yield SqlFleetStore(engine, tables, events=events)
+        yield SqlFleetStore(engine, tables, events=events, environment=environment)
+        await engine.dispose()
+
+    @provide
+    async def live(self, settings: GpuSettings, root: Settings) -> AsyncIterator[LiveBinding]:
+        """The live settings, read on a connection of their own at the start of each pass."""
+        environment, url = fleet_environment(settings, root), db_url(root)
+        if url is None or environment is None or not live_on(settings, root):
+            yield LiveBinding()
+            return
+        engine = create_engine(url)
+        yield LiveBinding(config_live(engine, root, environment))
         await engine.dispose()
 
     @provide
@@ -212,6 +250,8 @@ class GpuModuleProvider(Provider):
         meter: CostMeter,
         budget: Budget,
         clock: Clock,
+        live: LiveBinding,
+        root: Settings,
     ) -> Fleet:
         images = settings.images
         registry = (
@@ -227,13 +267,15 @@ class GpuModuleProvider(Provider):
             fleet_manager(manager, plan),
             store,
             plan,
-            settings.fleet,
+            named_fleet(settings, root),
             meter=meter,
             budget=budget,
             clock=clock.now,
             images=registry,
             quarantine=quarantine_rules(settings),
             join=HostJoinManager(settings.fleet.join, platform=sys.platform).driver(),
+            limit=settings.limit,
+            live=live.source,
         )
 
     @provide
@@ -264,7 +306,7 @@ class GpuModuleProvider(Provider):
     @provide
     def calls(self, broker: Broker) -> GpuCalls:
         """Typed calls on the job table and the call objects of the broker."""
-        return GpuCalls(broker.queue, broker.objects)
+        return GpuCalls(broker.queue, broker.objects, groups=broker.call_groups)
 
     @provide
     def loads(self, queue: QueueManager, clock: Clock) -> LoadSource:
@@ -290,8 +332,10 @@ class GpuModuleProvider(Provider):
         passes: PassSourceBinding,
         root: Settings,
         clock: Clock,
+        queue: QueueManager,
+        events: EventBus,
     ) -> AsyncIterator[PlacementRunner]:
-        """The runner of the app. The container close gives the owner lease back."""
+        """The runner of the app. The container close gives the leases back."""
         if fleet.plan.models and copies.hosts is None:
             log.warning(
                 "the plan has models and no CopyHostsBinding names hosts: no copy is placed",
@@ -307,12 +351,18 @@ class GpuModuleProvider(Provider):
             copy_rules=CopyRules(
                 rules.floor_mb, rules.idle_unload_seconds, rules.cheap_load_seconds
             ),
-            lease=None if url is None else LeaderPlacementLease(url, settings.fleet.environment),
+            lease=None
+            if url is None
+            else LeaderPlacementLease(url, fleet_environment(settings, root)),
             suppress=SuppressRules(
                 rules.rent_failures, rules.rent_failure_window_seconds, rules.rent_suppress_seconds
             ),
             clock=clock.now,
             passes=passes.source,
+            jobs=jobs_lease(settings, queue),
+            events=events,
+            queue=queue.driver(),
+            interval_seconds=rules.interval_seconds,
         )
         yield runner
         await runner.close()

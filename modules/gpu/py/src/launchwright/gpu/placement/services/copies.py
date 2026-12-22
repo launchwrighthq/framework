@@ -32,7 +32,7 @@ from typing import Protocol
 
 from ...services.store import HostRecord
 from .plan import FleetPlan
-from .reconcile import Rent, ServiceLoad
+from .reconcile import Action, Drain, Release, Rent, ServiceLoad
 
 
 @dataclass(frozen=True)
@@ -124,16 +124,18 @@ class CopyHosts(Protocol):
 
 
 def service_asks(plan: FleetPlan, loads: Mapping[str, ServiceLoad]) -> list[ServiceAsk]:
-    """The ask of each model of the plan, with the queued and running calls of its service."""
+    """The ask of each model of the plan, with the queued and running calls of its service. The
+    calls of each group count too."""
     asks: list[ServiceAsk] = []
     for model in plan.models.values():
         load = loads.get(model.name, ServiceLoad())
+        every = (load, *load.groups.values())
         asks.append(
             ServiceAsk(
                 model.name,
                 model.vram_mb,
-                queued=load.queued,
-                running=load.running,
+                queued=sum(part.queued for part in every),
+                running=sum(part.running for part in every),
                 per_copy=model.per_copy,
                 max_copies=model.max_copies,
                 warm=model.warm,
@@ -330,3 +332,43 @@ def copy_rents(
         if count > 0:
             rents.append(Rent(name, count, reason))
     return rents
+
+
+async def copy_steps(
+    copies: CopyHosts,
+    plan: FleetPlan,
+    loads: Mapping[str, ServiceLoad],
+    hosts: Sequence[HostRecord],
+    fleet_steps: Sequence[Action],
+    now: datetime,
+    rules: CopyRules,
+) -> list[Load | Unload | Rent]:
+    """The copy steps of a pass that also takes ``fleet_steps``."""
+    released = {s.host_id for s in fleet_steps if isinstance(s, Release | Drain)}
+    running = [
+        h
+        for h in hosts
+        if h.state == "running" and not h.drain and h.stop_at is None and h.id not in released
+    ]
+    result = plan_copies(await copies.rooms(running), service_asks(plan, loads), now, rules)
+    live: dict[str, int] = {}
+    starting: dict[str, int] = {}
+    for h in hosts:
+        if h.live and not h.drain:
+            live[h.pool] = live.get(h.pool, 0) + 1
+            if h.state != "running":
+                starting[h.pool] = starting.get(h.pool, 0) + 1
+    for s in fleet_steps:
+        if isinstance(s, Rent):
+            starting[s.pool] = starting.get(s.pool, 0) + s.count
+            live[s.pool] = live.get(s.pool, 0) + s.count
+    room = {name: max(0, p.max - live.get(name, 0)) for name, p in plan.pools.items()}
+
+    def waited(service: str) -> bool:
+        pool = plan.pool_of_service(service)
+        oldest = loads.get(service, ServiceLoad()).oldest_queued_seconds
+        return pool is not None and (oldest or 0.0) >= pool.rent_after_seconds
+
+    needs = [n for n in result.needs if waited(n.service)]
+    rents = copy_rents(plan, needs, starting=starting, room=room)
+    return [*result.unloads, *result.loads, *rents]

@@ -63,15 +63,19 @@ class ConfigLive:
         self._last = self._read()
         return self._last
 
+    async def save(self, key: str, value: Any, actor: str, reason: str) -> None:
+        """Save one value for this environment, with its author and its reason in the history."""
+        await self.reader.set(
+            key, value, actor, reason, scope="environment", scope_id=self.environment
+        )
+
     def _read(self) -> dict[str, Any]:
         scope = {"environment": self.environment}
         found: dict[str, Any] = {}
-        # The reader has no public list of its stored keys, and a key family names no member.
-        for key in self.reader._rows:
-            if key.startswith(PREFIX):
-                row = self.reader.winner(key, scope_ids=scope)
-                if row is not None:
-                    found[key] = row.value
+        for key in self.reader.stored_keys(PREFIX):
+            row = self.reader.winner(key, scope_ids=scope)
+            if row is not None:
+                found[key] = row.value
         return found
 
 

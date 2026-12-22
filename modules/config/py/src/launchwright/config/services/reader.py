@@ -329,6 +329,12 @@ class ConfigReader:
         """The entry of a key or of its family. Raise ``config.key.unknown``."""
         return self.registry.entry(key)
 
+    def stored_keys(self, prefix: str = "") -> list[str]:
+        """The keys with a stored row in the cache that start with ``prefix``, sorted. It also
+        names the member keys of a family, which the registry does not list. The row of a key can
+        belong to another scope id: ``winner`` tells which row is in force."""
+        return sorted(key for key in self._rows if key.startswith(prefix))
+
     def winner(
         self,
         key: str,

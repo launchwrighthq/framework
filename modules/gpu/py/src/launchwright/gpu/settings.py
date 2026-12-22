@@ -117,9 +117,16 @@ class BudgetSettings(SectionModel):
     model_config = _CONFIG
 
     #: The daily cap per currency in minor units, for example ``{"USD": 5000}`` for 50 dollars.
+    #: ``none`` says that there is no cap, as an empty table does. ``lw dev`` in rent mode asks
+    #: for one of the two answers.
     daily: dict[str, int] = {}
     #: The providers of owned machines. Their hosts cost nothing, so a zero price is no gap.
     owned: tuple[str, ...] = ("local-docker",)
+
+    @field_validator("daily", mode="before")
+    @classmethod
+    def _no_cap(cls, value: Any) -> Any:
+        return {} if value == "none" else value
 
 
 class LimitSettings(SectionModel):

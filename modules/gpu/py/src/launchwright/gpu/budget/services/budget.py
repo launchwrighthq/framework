@@ -67,7 +67,10 @@ class BudgetState:
 
 class Budget:
     """The daily cap and the limits of one environment. ``caps`` maps a currency to the daily cap
-    in minor units and is the daily limit of the environment in ``limits``. No cap: no limit."""
+    in minor units and is the daily limit of the environment in ``limits``. No cap: no limit.
+
+    ``file`` is the environment limit that the project gives, here or through ``caps``. A fleet
+    puts the resolved limits of its plan and of the live settings in ``limits`` at each pass."""
 
     def __init__(
         self,
@@ -80,6 +83,7 @@ class Budget:
     ) -> None:
         self.meter = meter
         self.limits = limits or LimitSet()
+        self.file = self.limits.environment
         if caps:
             self.caps = caps
         self.clock = clock
@@ -91,7 +95,9 @@ class Budget:
 
     @caps.setter
     def caps(self, caps: Mapping[str, int]) -> None:
-        environment = replace(self.limits.environment, daily=dict(caps) or None)
+        daily = dict(caps) or None
+        self.file = replace(self.file, daily=daily)
+        environment = replace(self.limits.environment, daily=daily)
         self.limits = replace(self.limits, environment=environment)
 
     async def usage(self) -> Usage:

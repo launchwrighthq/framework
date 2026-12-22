@@ -20,6 +20,8 @@ from datetime import datetime, timedelta
 from ...services.errors import CAPACITY, NO_OFFER
 from ...services.store import HostRecord
 
+#: The error code of a rent that the suppression holds back.
+SUPPRESSED = "gpu.placement.rent_suppressed"
 #: The ``release_reason`` prefix of a host whose create failed (``Fleet._create``).
 CREATE_FAILED = "create failed: "
 #: The ``release_reason`` of a host whose machine the provider reported dead (``Fleet.reap``).

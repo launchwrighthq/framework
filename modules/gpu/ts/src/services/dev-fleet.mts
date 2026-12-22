@@ -81,11 +81,14 @@ export async function readPlan(root: string, gpu: Table): Promise<PlanTables> {
   };
 }
 
-/** Throws `gpu.fleet.budget` when section `gpu` sets no daily cap: `rent` mode never runs without one. */
+/**
+ * Throws `gpu.fleet.budget` when section `gpu` does not answer the question of a daily cap: `rent`
+ * mode needs an amount, or `none` for a run with no limit.
+ */
 export function checkBudget(gpu: Table): void {
   const budget = isTable(gpu.budget) ? gpu.budget : {};
-  if (isTable(budget.daily) && Object.keys(budget.daily).length > 0) return;
-  throw new LaunchwrightError('gpu.fleet.budget', 'Fleet mode rent needs a daily cap. Set gpu.budget.daily, for example { USD: 500 } for 5 dollars a day.', { context: { key: 'gpu.budget.daily' } });
+  if (budget.daily === 'none' || (isTable(budget.daily) && Object.keys(budget.daily).length > 0)) return;
+  throw new LaunchwrightError('gpu.fleet.budget', 'Fleet mode rent needs a daily cap. Set gpu.budget.daily, for example { USD: 500 } for 5 dollars a day, or "none" for no limit.', { context: { key: 'gpu.budget.daily' } });
 }
 
 /** `fleet.join` of the run: the driver `tailscale` with the keys of `join` over those of the project. */
@@ -98,9 +101,13 @@ function joinSection(fleet: Table, join: NonNullable<FleetRun['join']>): Table {
   return { ...given, default: 'tailscale', drivers: { ...drivers, tailscale: { ...own, ...keys } } };
 }
 
-/** The pool of the run: `min`, `max` and `warm` of the mode, and the code of a publish. */
+/**
+ * The pool of the run: `min`, `max` and `warm` of the mode, and the code of a publish. In `local`
+ * mode, a pool that takes its suppliers from itself, its group or the defaults gets `local-docker`.
+ */
 function runPool(name: string, pool: Table, run: FleetRun): Table {
   const out: Table = { ...pool, min: 0, warm: 0 };
+  if (run.mode === 'local' && (pool.shape === undefined || pool.suppliers !== undefined)) out.suppliers = ['local-docker'];
   const count = run.rent[name];
   if (run.mode === 'serve' || (run.mode === 'rent' && count === undefined)) out.max = 0;
   if (count !== undefined) {
@@ -116,7 +123,8 @@ function runPool(name: string, pool: Table, run: FleetRun): Table {
  * `min`, `max` and `warm` of the mode, and the `local-docker` host of this machine. `local` mode
  * gives each shape the supplier `local-docker` only, so it rents no machine of a supplier.
  * `placement.resumeGraceSeconds` is `run.resumeGraceSeconds` (`dev.fleet.resumeGraceSeconds`)
- * unless the project sets it. With `run.join`, `fleet.join` selects the driver `tailscale` with
+ * unless the project sets it. In `serve` and `local` mode the live settings are off (`live`) unless
+ * the project sets it, because a saved `max` or supplier would rent a machine. With `run.join`, `fleet.join` selects the driver `tailscale` with
  * the keys of the run. Without it, `fleet.join` stays as the project gives it.
  */
 export function fleetSection(gpu: Table, plan: PlanTables, run: FleetRun): Table {
@@ -133,12 +141,13 @@ export function fleetSection(gpu: Table, plan: PlanTables, run: FleetRun): Table
   const pools = Object.fromEntries(Object.entries(plan.pools).map(([name, pool]) => [name, runPool(name, pool, run)]));
   const shapes = run.mode === 'local' ? Object.fromEntries(Object.entries(plan.shapes).map(([name, shape]) => [name, { ...shape, suppliers: ['local-docker'] }])) : undefined;
   const placement = { resumeGraceSeconds: run.resumeGraceSeconds, ...(isTable(gpu.placement) ? gpu.placement : {}) };
-  return { ...gpu, fleet, placement, plan: { ...inline, pools, ...(shapes ? { shapes } : {}) } };
+  const live = run.mode === 'rent' ? {} : { live: false };
+  return { ...live, ...gpu, fleet, placement, plan: { ...inline, pools, ...(shapes ? { shapes } : {}) } };
 }
 
 /**
  * The planner that `dev` loads: section `gpu`, the broker process `broker`, the plan with the
- * refusal `gpu.fleet.budget` for `rent` without a daily cap, and the code watch of `gpu-image`.
+ * refusal `gpu.fleet.budget` for `rent` without a daily cap or `none`, and the code watch of `gpu-image`.
  */
 export const fleetPlanner = {
   section: 'gpu',

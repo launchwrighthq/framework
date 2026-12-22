@@ -24,6 +24,8 @@ _AMOUNTS: dict[str, Any] = {
 }
 _COUNT: dict[str, Any] = {"type": ["integer", "null"], "minimum": 0}
 _POSITIVE: dict[str, Any] = {"type": ["integer", "null"], "minimum": 1}
+#: The broker takes at most this many copies of a service on one host.
+_COPIES: dict[str, Any] = {**_POSITIVE, "maximum": 16}
 _SECONDS: dict[str, Any] = {"type": ["number", "null"], "minimum": 0}
 _TIMEOUT: dict[str, Any] = {"type": ["number", "null"], "exclusiveMinimum": 0}
 _NAMES: dict[str, Any] = {
@@ -87,7 +89,7 @@ FIELDS: Mapping[str, tuple[dict[str, Any], str]] = {
     "max": (_COUNT, "The most machines of the pool"),
     "warm": (_COUNT, "The machines that the pool keeps with no demand"),
     "batch": (_POSITIVE, "The calls of one machine at once"),
-    "copies": (_POSITIVE, "The copies of the service on one machine"),
+    "copies": (_COPIES, "The copies of the service on one machine"),
     "ready_seconds": (_TIMEOUT, "The time that the service gets to become ready"),
     "stall_seconds": (_TIMEOUT, "A call with no progress for this long is a stalled call"),
 }

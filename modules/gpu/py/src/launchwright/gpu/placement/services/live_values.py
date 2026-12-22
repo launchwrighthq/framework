@@ -29,6 +29,8 @@ from .groups import (
 from .plan import FleetPlan
 
 Positive = Annotated[int, Field(strict=True, ge=1)]
+#: The most is the one of the key in ``keys.py``.
+Copies = Annotated[int, Field(strict=True, ge=1, le=16)]
 Percent = Annotated[int, Field(strict=True, ge=1, le=100)]
 Timeout = Annotated[float, Field(strict=True, gt=0, allow_inf_nan=False)]
 Names = Annotated[tuple[str, ...], Field(min_length=1)]
@@ -57,7 +59,7 @@ FIELD_TYPES: Mapping[str, TypeAdapter[Any]] = {
     "max": TypeAdapter(Count),
     "warm": TypeAdapter(Count),
     "batch": TypeAdapter(Positive),
-    "copies": TypeAdapter(Positive),
+    "copies": TypeAdapter(Copies),
     "ready_seconds": TypeAdapter(Timeout),
     "stall_seconds": TypeAdapter(Timeout),
 }

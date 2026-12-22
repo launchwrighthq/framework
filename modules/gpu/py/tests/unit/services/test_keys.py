@@ -30,6 +30,7 @@ BAD: list[tuple[str, Any]] = [
     ("min_reliability", 1.1),
     ("warn_percent", 0),
     ("batch", 0),
+    ("copies", 17),
     ("ready_seconds", 0),
     ("spot", "yes"),
 ]

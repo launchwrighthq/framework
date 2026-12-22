@@ -14,17 +14,10 @@ from launchwright.gpu.placement.services.resolve import FileLimits, resolve
 from launchwright.gpu.services.live import ConfigLive, gpu_registry
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from ...support.config_tables import CONFIG_TABLES
 from ...support.groups import PLAN
 
 IDLE = "gpu.group.chat.idle_seconds"
-TABLES = (
-    'create table "{name}" (key text, scope text, scope_id text default \'\', value jsonb, '
-    "updated_by text, reason text, updated_at timestamptz default now(), "
-    "primary key (key, scope, scope_id))",
-    'create table "{name}_audit" (id bigserial primary key, key text, scope text, scope_id text, '
-    "old_value jsonb, new_value jsonb, updated_by text, reason text, "
-    "created_at timestamptz default now())",
-)
 
 
 @pytest.fixture
@@ -33,7 +26,7 @@ async def rows(db_url: str) -> AsyncIterator[tuple[AsyncEngine, str]]:
     name = f"lwg_config_{uuid.uuid4().hex[:12]}"
     engine = create_engine(db_url)
     async with engine.begin() as conn:
-        for table in TABLES:
+        for table in CONFIG_TABLES:
             await conn.execute(sa.text(table.format(name=name)))
     yield engine, name
     async with engine.begin() as conn:

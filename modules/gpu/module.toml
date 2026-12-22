@@ -18,7 +18,7 @@ console = { requires = ["console", "api", "rbac", "config", "audit"] }
 providers = ["GpuModuleProvider"]
 permissions = ["gpu.read"]
 console   = ["gpu"]
-commands  = ["lw-fleet up", "lw-fleet rent", "lw-fleet release", "lw-fleet down", "lw-fleet status", "lw-fleet shapes", "lw-fleet control", "lw-fleet quarantine"]
+commands  = ["lw-fleet up", "lw-fleet rent", "lw-fleet release", "lw-fleet down", "lw-fleet status", "lw-fleet config", "lw-fleet groups", "lw-fleet hold", "lw-fleet stop", "lw-fleet resume", "lw-fleet shapes", "lw-fleet control", "lw-fleet quarantine"]
 tables    = ["gpu.hosts", "gpu.cost_ledger", "gpu.machine_strikes", "gpu.fleet_state", "gpu.limit_events"]
 
 # The fleet hook of a `lw dev` run (the `dev` module reads it): `stop` releases the hosts of the

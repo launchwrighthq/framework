@@ -116,6 +116,12 @@ def test_sets_no_limit_of_the_environment_and_no_live_switch_by_default() -> Non
     assert tables == ("gpu_fleet_state", "gpu_limit_events")
 
 
+def test_reads_none_as_no_daily_cap() -> None:
+    assert GpuSettings.model_validate({"budget": {"daily": "none"}}).budget.daily == {}
+    with pytest.raises(ValidationError):
+        GpuSettings.model_validate({"budget": {"daily": "any"}})
+
+
 def test_reads_the_limit_of_the_environment_in_camel_case() -> None:
     limit = {"mode": "hold", "maxGpus": "none", "graceSeconds": 0, "queued": "fail"}
     settings = GpuSettings.model_validate({"limit": {**limit, "warnPercent": 90}, "live": True})

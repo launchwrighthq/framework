@@ -4,7 +4,10 @@ The rules:
 
 - the calls of a pool are the queued and running jobs of its services; a service that several
   pools list drives only the first pool of the plan that lists it;
+- a job with a group drives the first pool of that group that lists its service;
 - a pool needs ``ceil(calls / batch)`` hosts, bounded by ``warm``, ``min`` and ``max``;
+- the demand of the project (``PoolDemand``) adds a wanted count with no wait, a cap beside
+  ``max`` and an idle time; a host that it names as in use counts as busy;
 - a rent waits until the oldest queued call of the pool waited ``rent_after_seconds``;
 - a host that carries no call and did no work for ``idle_seconds`` is released when the pool
   needs fewer hosts; a host that starts is not released for demand (the watchdog reaper ends a
@@ -14,14 +17,15 @@ The rules:
 - a host that reports another ``base`` than its pool (the ``untrusted`` variant for an untrusted
   host) drains, and a drained one with no call is released; the pool rents its replacement
   without the ``rent_after_seconds`` wait;
-- at the daily budget cap the result is one ``StopAll`` and no ``Rent``.
+- at the daily budget cap the result is one ``StopAll`` and no ``Rent``. The other limits stop
+  hosts in ``limit_stops.py``.
 """
 
 from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 
 from ...budget.services.budget import BudgetState
@@ -31,12 +35,28 @@ from .plan import FleetPlan, Pool
 
 @dataclass(frozen=True)
 class ServiceLoad:
-    """The jobs of one service (job kind). ``oldest_queued_seconds`` is the wait of the oldest
-    due queued job, or None."""
+    """The jobs of one service (job kind) with no group. ``oldest_queued_seconds`` is the wait of
+    the oldest due queued job, or None. ``groups`` holds the jobs of each group."""
 
     queued: int = 0
     running: int = 0
     oldest_queued_seconds: float | None = None
+    groups: Mapping[str, ServiceLoad] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class PoolDemand:
+    """What the project needs from a pool in one pass, apart from the queue. No value changes a
+    setting, and ``max`` and each limit still hold."""
+
+    #: The hosts that the project needs now. The pool rents them with no wait.
+    want: int | None = None
+    #: The most hosts of this pass.
+    cap: int | None = None
+    #: The idle time of this pass.
+    idle_seconds: float | None = None
+    #: The ids of hosts that hold work outside the queue.
+    in_use: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -64,12 +84,42 @@ class Drain:
 
 @dataclass(frozen=True)
 class StopAll:
-    """Release every live host. The runner applies it with ``Fleet.down``."""
+    """The environment reached its limit: release each host that counts under it. A busy host
+    first gets the grace of its group."""
 
     reason: str
 
 
-type Action = Rent | Release | Drain | StopAll
+@dataclass(frozen=True)
+class Stop:
+    """Let a busy host finish its calls at a limit. It takes no new one and ends at ``until``."""
+
+    host_id: str
+    pool: str
+    reason: str
+    until: datetime
+
+
+@dataclass(frozen=True)
+class Resume:
+    """Let a stopping host serve again, because no limit stops it now."""
+
+    host_id: str
+    pool: str
+
+
+type Action = Rent | Release | Drain | StopAll | Stop | Resume
+
+
+@dataclass(frozen=True)
+class Target:
+    """The hosts that a pool gets. ``want`` is the need before ``max`` and the cap, and ``cut``
+    says which of them lowered it."""
+
+    count: int
+    reason: str
+    want: int
+    cut: str | None = None
 
 
 def idle_seconds(host: HostRecord, now: datetime) -> float:
@@ -77,12 +127,56 @@ def idle_seconds(host: HostRecord, now: datetime) -> float:
     return (now - since).total_seconds()
 
 
-def _pool_loads(plan: FleetPlan, pool: Pool, loads: Mapping[str, ServiceLoad]) -> list[ServiceLoad]:
-    return [
-        loads.get(service, ServiceLoad())
-        for service in pool.services
-        if plan.pool_of_service(service) is pool
-    ]
+def pool_loads(plan: FleetPlan, pool: Pool, loads: Mapping[str, ServiceLoad]) -> list[ServiceLoad]:
+    """The jobs that drive ``pool``: those with no group and those of its group."""
+    found: list[ServiceLoad] = []
+    for service in pool.services:
+        load = loads.get(service, ServiceLoad())
+        if plan.pool_of_service(service) is pool:
+            found.append(load)
+        grouped = load.groups.get(pool.group)
+        if grouped is not None and plan.pool_of_service(service, pool.group) is pool:
+            found.append(grouped)
+    return found
+
+
+def in_use(demand: Mapping[str, PoolDemand]) -> frozenset[str]:
+    """The hosts that the project names as in use, in any pool."""
+    return frozenset(host for entry in demand.values() for host in entry.in_use)
+
+
+def with_use(hosts: Sequence[HostRecord], used: frozenset[str]) -> list[HostRecord]:
+    """The hosts, each one of ``used`` with one call at least."""
+    return [replace(h, busy=max(1, h.busy)) if h.id in used else h for h in hosts]
+
+
+def pool_target(
+    pool: Pool, loads: Sequence[ServiceLoad], current: int, demand: PoolDemand
+) -> Target:
+    """The hosts that ``pool`` needs for ``loads`` and ``demand``, with ``current`` hosts now."""
+    calls = sum(load.queued + load.running for load in loads)
+    count, reason = math.ceil(calls / pool.batch), "demand"
+    waited = any(
+        load.queued and (load.oldest_queued_seconds or 0.0) >= pool.rent_after_seconds
+        for load in loads
+    )
+    if count > current and not waited:
+        count, reason = current, "waiting"
+    for least, name in ((demand.want or 0, "want"), (pool.warm, "warm"), (pool.min, "min")):
+        if least > count:
+            count, reason = least, name
+    most, limit = pool.max, "max"
+    if demand.cap is not None and demand.cap < most:
+        most, limit = demand.cap, "the cap"
+    if count <= most:
+        return Target(count, reason, count)
+    return Target(most, "max", count, f"want {count} is above {limit} {most}")
+
+
+def planned(hosts: Sequence[HostRecord]) -> list[HostRecord]:
+    """The hosts that the planner may count and release. A person or a bench releases a host with
+    a ``purpose``, and a stopping host takes no new call."""
+    return [h for h in hosts if h.purpose is None and h.stop_at is None]
 
 
 def reconcile_pool(
@@ -91,6 +185,24 @@ def reconcile_pool(
     loads: Mapping[str, ServiceLoad],
     hosts: Sequence[HostRecord],
     now: datetime,
+    demand: PoolDemand | None = None,
+) -> list[Action]:
+    return _pool_actions(pool, pool_loads(plan, pool, loads), hosts, now, demand or PoolDemand())
+
+
+def current_hosts(pool: Pool, hosts: Sequence[HostRecord]) -> int:
+    """The live hosts of ``pool`` that the wait rule counts. A host on another base counts, so its
+    replacement does not wait."""
+    live = [h for h in hosts if h.pool == pool.name and h.live]
+    return sum(1 for h in live if not h.drain or pool.variant(h.trust).other_base(h.base))
+
+
+def _pool_actions(
+    pool: Pool,
+    loads: Sequence[ServiceLoad],
+    hosts: Sequence[HostRecord],
+    now: datetime,
+    demand: PoolDemand,
 ) -> list[Action]:
     live = [h for h in hosts if h.pool == pool.name and h.live]
     # A host runs the base of its own trust level (``Pool.untrusted``).
@@ -102,35 +214,22 @@ def reconcile_pool(
     ]
     mine = [h for h in live if not h.drain and h not in stale]
     active = len(mine)
-    # A host on another base still counts for the wait rule, so its replacement does not wait.
-    current = active + len(stale)
-    pool_loads = _pool_loads(plan, pool, loads)
-    calls = sum(load.queued + load.running for load in pool_loads)
-    target, reason = math.ceil(calls / pool.batch), "demand"
-    waited = any(
-        load.queued and (load.oldest_queued_seconds or 0.0) >= pool.rent_after_seconds
-        for load in pool_loads
-    )
-    if target > current and not waited:
-        target, reason = current, "waiting"
-    if pool.warm > target:
-        target, reason = pool.warm, "warm"
-    if pool.min > target:
-        target, reason = pool.min, "min"
-    if target > pool.max:
-        target, reason = pool.max, "max"
+    found = pool_target(pool, loads, current_hosts(pool, hosts), demand)
+    target = found.count
     if target > active:
-        return [*actions, Rent(pool.name, target - active, "replace" if stale else reason)]
+        return [*actions, Rent(pool.name, target - active, "replace" if stale else found.reason)]
     if target == active:
         return actions
-    over = _over_max(pool, mine, now)
+    most = pool.max if demand.cap is None else min(pool.max, demand.cap)
+    over = _over_max(mine, most, now)
+    idle_after = pool.idle_seconds if demand.idle_seconds is None else demand.idle_seconds
     idle = sorted(
         (
             h
             for h in mine
             if h.state == "running"
             and h.busy == 0
-            and idle_seconds(h, now) >= pool.idle_seconds
+            and idle_seconds(h, now) >= idle_after
             and h not in over
         ),
         key=lambda h: -idle_seconds(h, now),
@@ -142,12 +241,12 @@ def reconcile_pool(
     ]
 
 
-def _over_max(pool: Pool, mine: Sequence[HostRecord], now: datetime) -> list[HostRecord]:
-    """The hosts above ``max`` that carry no call, starting hosts first. A rent in flight
+def _over_max(mine: Sequence[HostRecord], most: int, now: datetime) -> list[HostRecord]:
+    """The hosts above ``most`` that carry no call, starting hosts first. A rent in flight
     (``requested``) is not among them."""
     free = [h for h in mine if h.busy == 0 and h.state in ("starting", "running")]
     free.sort(key=lambda h: (h.state == "running", -idle_seconds(h, now)))
-    return free[: max(0, len(mine) - pool.max)]
+    return free[: max(0, len(mine) - most)]
 
 
 def reconcile(
@@ -156,11 +255,18 @@ def reconcile(
     hosts: Sequence[HostRecord],
     now: datetime,
     budget: BudgetState | None = None,
+    *,
+    demand: Mapping[str, PoolDemand] | None = None,
 ) -> list[Action]:
-    """The actions that bring the fleet to the plan. At the budget cap: one ``StopAll``."""
+    """The actions that bring the fleet to the plan. At the budget cap: one ``StopAll``. A host
+    with a ``purpose`` or a ``stop_at`` stays out of the plan."""
     if budget is not None and budget.stopped:
         return [StopAll(f"daily budget: {budget.line()}")]
     actions: list[Action] = []
+    asks = demand or {}
+    used = in_use(asks)
+    counted = with_use(planned(hosts), used)
     for pool in plan.pools.values():
-        actions.extend(reconcile_pool(plan, pool, loads, hosts, now))
-    return actions
+        actions.extend(reconcile_pool(plan, pool, loads, counted, now, asks.get(pool.name)))
+    # An agent that drains ends its services, and with them the work that the project named.
+    return [a for a in actions if not (isinstance(a, Drain) and a.host_id in used)]

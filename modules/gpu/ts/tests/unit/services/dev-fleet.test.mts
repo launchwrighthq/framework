@@ -49,6 +49,11 @@ describe('checkBudget', () => {
     expect(() => checkBudget({ budget: { daily: {} } })).toThrow(expect.objectContaining({ code: 'gpu.fleet.budget' }));
     expect(() => checkBudget(GPU)).not.toThrow();
   });
+
+  it('accepts none as the answer that a run has no daily cap', () => {
+    expect(() => checkBudget({ budget: { daily: 'none' } })).not.toThrow();
+    expect(() => checkBudget({ budget: { daily: 'any' } })).toThrow(expect.objectContaining({ code: 'gpu.fleet.budget' }));
+  });
 });
 
 describe('fleetSection', () => {
@@ -75,6 +80,17 @@ describe('fleetSection', () => {
     expect((out.fleet as { drivers: Record<string, unknown> }).drivers['local-docker']).toEqual({ hosts: [{ ...LOCAL, network: 'host' }] });
     expect((out.plan as { shapes: unknown }).shapes).toEqual({ small: { vramGb: 24, suppliers: ['local-docker'] } });
     expect((out.plan as { pools: Record<string, { max: number }> }).pools.speech!.max).toBe(POOLS.speech.max);
+  });
+
+  it('gives local mode the local supplier in each pool that takes its suppliers from no shape', () => {
+    const pools = { speech: { ...POOLS.speech, suppliers: ['runpod'] }, chat: { group: 'chat', services: ['chat.reply'] }, shaped: POOLS.chat };
+    const out = fleetSection(GPU, { shapes: SHAPES, pools }, run({ mode: 'local', localHost: LOCAL })).plan as { pools: Record<string, { suppliers?: string[] }> };
+    expect(Object.values(out.pools).map((pool) => pool.suppliers)).toEqual([['local-docker'], ['local-docker'], undefined]);
+  });
+
+  it('turns the live settings off outside rent mode unless the project sets them', () => {
+    const live = (mode: FleetRun['mode'], gpu = {}): unknown => fleetSection({ ...GPU, ...gpu }, plan, run({ mode })).live;
+    expect([live('serve'), live('local'), live('rent'), live('serve', { live: true })]).toEqual([false, false, undefined, true]);
   });
 
   it('sets the code of a pool after a publish', () => {

@@ -54,7 +54,7 @@ async def test_register_and_beat_mark_the_host_running(rig: Rig) -> None:
     assert reply.status_code == 200
     assert reply.json()["services"] == [SERVICE, "speech.align"]
     beat = await rig.http.post("/v1/hosts/beat", json={"busy": 1}, headers=rig.auth())
-    assert beat.json() == {"drain": False, "code": None}
+    assert beat.json() == {"drain": False, "code": None, "services": {}}
     host = await rig.store.get_host(rig.host.id)
     assert host is not None
     assert host.state == "running"
@@ -233,7 +233,7 @@ async def test_a_draining_host_gets_drain_and_no_calls(rig: Rig) -> None:
     await dispatch(rig)
     await rig.store.update_host(rig.host.id, drain=True)
     beat = await rig.http.post("/v1/hosts/beat", json={}, headers=rig.auth())
-    assert beat.json() == {"drain": True, "code": None}
+    assert beat.json() == {"drain": True, "code": None, "services": {}}
     claim = await rig.http.post("/v1/calls/claim", json={}, headers=rig.auth())
     assert claim.json() == {"calls": []}
 
@@ -380,17 +380,17 @@ async def test_refuses_a_report_with_a_bad_release(rig: Rig) -> None:
 async def test_a_beat_names_the_pool_code_to_a_host_on_its_base(rig: Rig) -> None:
     body = {"busy": 0, "code": report()}
     beat = await rig.http.post("/v1/hosts/beat", json=body, headers=rig.auth())
-    assert beat.json() == {"drain": False, "code": POOL_CODE}
+    assert beat.json() == {"drain": False, "code": POOL_CODE, "services": {}}
     body = {"busy": 0, "code": report(code=POOL_CODE)}
     beat = await rig.http.post("/v1/hosts/beat", json=body, headers=rig.auth())
-    assert beat.json() == {"drain": False, "code": None}
+    assert beat.json() == {"drain": False, "code": None, "services": {}}
 
 
 @pytest.mark.parametrize("rig", [PINNED], indirect=True)
 async def test_a_beat_names_no_code_to_a_host_on_another_base(rig: Rig) -> None:
     body = {"busy": 0, "code": report(base=OLD_BASE)}
     beat = await rig.http.post("/v1/hosts/beat", json=body, headers=rig.auth())
-    assert beat.json() == {"drain": False, "code": None}
+    assert beat.json() == {"drain": False, "code": None, "services": {}}
 
 
 @pytest.mark.parametrize("rig", [PINNED], indirect=True)

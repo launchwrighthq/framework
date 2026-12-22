@@ -572,3 +572,16 @@ async def test_writes_the_environment_row_that_the_caller_names(
     await r.set(DAILY_VIDEO, "none", "ops", "why", scope="environment", scope_id="production")
     assert r.get(DAILY_VIDEO) is None
     assert r.for_scope(environment="production").get(DAILY_VIDEO) == "none"
+
+
+async def test_lists_the_stored_keys_of_a_prefix_with_the_members_of_a_family(
+    engine: AsyncEngine, table: str, audit: str
+) -> None:
+    r = writer(engine, table, audit)
+    await put(engine, table, "proxy.share.webshare", 70)
+    await put(engine, table, "proxy.share.iproyal", 30)
+    await put(engine, table, "feed.mode", "fast")
+    assert r.stored_keys() == []
+    await r.refresh()
+    assert r.stored_keys("proxy.") == ["proxy.share.iproyal", "proxy.share.webshare"]
+    assert r.stored_keys() == ["feed.mode", "proxy.share.iproyal", "proxy.share.webshare"]
