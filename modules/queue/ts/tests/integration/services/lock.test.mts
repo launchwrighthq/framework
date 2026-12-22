@@ -15,10 +15,23 @@ afterEach(async () => {
   for (const db of opened.splice(0)) await db.close();
 });
 
-async function open(max?: number): Promise<Db> {
-  const db = await createDb({ driver: 'pg', url: URL, ...(max === undefined ? {} : { pool: { max } }) });
+async function open(max?: number, statementTimeoutMs?: number): Promise<Db> {
+  const db = await createDb({
+    driver: 'pg',
+    url: URL,
+    ...(max === undefined ? {} : { pool: { max } }),
+    ...(statementTimeoutMs === undefined ? {} : { session: { statementTimeoutMs } }),
+  });
   opened.push(db);
   return db;
+}
+
+/** The sessions that wait for `key` on the server. */
+async function waiters(db: Db, key: string): Promise<number | undefined> {
+  // pg_locks shows a two-int4 advisory lock as classid (the class) and objid (the key as an oid).
+  const blocked = sql`select count(*)::int as n from pg_locks where locktype = 'advisory' and not granted
+    and classid::bigint = (${KEY_LOCK}::bigint & 4294967295) and objid::bigint = (hashtext(${key})::bigint & 4294967295)`;
+  return rowsOf<{ n: number }>(await db.execute(blocked))[0]?.n;
 }
 
 describe('withKeyLock', () => {
@@ -46,6 +59,29 @@ describe('withKeyLock', () => {
       expect(steps).toEqual(['a', 'b']);
     });
     await second;
+  });
+
+  it('waits longer than the statement timeout of the session and keeps that timeout for the callback', async () => {
+    const key = `test.key.${process.pid}.statement`;
+    const [a, b] = [await open(), await open(1, 200)];
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let started: () => void = () => undefined;
+    const inside = new Promise<void>((resolve) => (started = resolve));
+    const first = withKeyLock(a, key, 5_000, async () => {
+      started();
+      await held;
+    });
+    await inside;
+    const second = b
+      .transaction((tx) =>
+        withKeyLock(tx, key, 30_000, async () => rowsOf<{ value: string }>(await tx.execute(sql`select current_setting('statement_timeout') as value`))[0]?.value),
+      )
+      .catch((err: unknown) => err);
+    await vi.waitFor(async () => expect(await waiters(a, key)).toBe(1));
+    await a.execute(sql`select pg_sleep(0.4)`);
+    release();
+    await first;
+    expect(await second).toBe('200ms');
   });
 
   it('throws queue.lock.timeout when another process holds the key past the budget', async () => {
@@ -84,16 +120,13 @@ describe('withKeyLock', () => {
       await held;
     });
     await inside;
-    const waiters = ['b1', 'b2'].map((name) => withKeyLock(b, key, 10_000, async () => void steps.push(name)));
-    // pg_locks shows a two-int4 advisory lock as classid (the class) and objid (the key as an oid).
-    const blocked = sql`select count(*)::int as n from pg_locks where locktype = 'advisory' and not granted
-      and classid::bigint = (${KEY_LOCK}::bigint & 4294967295) and objid::bigint = (hashtext(${key})::bigint & 4294967295)`;
-    await vi.waitFor(async () => expect(rowsOf<{ n: number }>(await a.execute(blocked))[0]?.n).toBe(1));
+    const calls = ['b1', 'b2'].map((name) => withKeyLock(b, key, 10_000, async () => void steps.push(name)));
+    await vi.waitFor(async () => expect(await waiters(a, key)).toBe(1));
     expect(rowsOf<{ one: number }>(await b.execute(sql`select 1 as one`))[0]?.one).toBe(1);
     expect(steps).toEqual([]);
     release();
     await first;
-    await Promise.all(waiters);
+    await Promise.all(calls);
     expect(steps).toEqual(['b1', 'b2']);
   });
 });

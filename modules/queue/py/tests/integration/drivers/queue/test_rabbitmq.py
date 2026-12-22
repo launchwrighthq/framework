@@ -131,9 +131,9 @@ async def test_sends_the_wake_of_each_due_job_to_the_queue_of_its_lane() -> None
     queues = ("lwt.task", "lwt.task-api", "lwt.default")
     sent = {q: [json.loads(b) for b in stub.sent(q)] for q in queues}
     assert sent == {
-        "lwt.task": [{"id": ids[0], "generation": 0}],
-        "lwt.task-api": [{"id": ids[1], "generation": 0}],
-        "lwt.default": [{"id": ids[2], "generation": 0}],
+        "lwt.task": [{"id": ids[0], "generation": 0, "kind": task}],
+        "lwt.task-api": [{"id": ids[1], "generation": 0, "kind": api}],
+        "lwt.default": [{"id": ids[2], "generation": 0, "kind": other}],
     }
 
 
@@ -147,7 +147,7 @@ async def test_sends_no_wake_for_a_poll_only_kind_and_claims_it_by_poll() -> Non
     [claimed] = await d.claim([gpu], "w1", 5_000, 1)
     await d.fail(claimed.id, "Error: x", datetime.now(UTC) - timedelta(seconds=1), "w1")
     sent = {q: [json.loads(b) for b in stub.sent(q)] for q in stub.queues}
-    assert sent == {"lwt.default": [{"id": other_id, "generation": 0}]}
+    assert sent == {"lwt.default": [{"id": other_id, "generation": 0, "kind": other}]}
     [again] = await d.claim([gpu], "w2", 5_000, 1)
     assert (claimed.id, again.id) == (gpu_id, gpu_id)
 
@@ -196,6 +196,79 @@ async def test_drops_a_wake_whose_generation_is_older_than_the_row() -> None:
     assert (row["state"], row["generation"], stub.taken[0].outcome) == ("failed", 1, "ack")
 
 
+async def test_claims_for_a_wake_with_no_kind_and_drops_it_for_a_job_of_another_kind() -> None:
+    stub = WakeStub()
+    d = driver(stub)
+    mine, _, _ = kinds()
+    other, _, _ = kinds()
+    own_id = await d.enqueue(mine, {}, tenant_id=None)
+    other_id = await d.enqueue(other, {}, tenant_id=None)
+    stub.queues.clear()
+    for job_id in (other_id, own_id):
+        stub.channel().publish("lwt.task", json.dumps({"id": job_id, "generation": 0}).encode())
+    assert await d.wait_job(["task"], [mine], "w1", 5_000, 0) is None
+    job = await d.wait_job(["task"], [mine], "w1", 5_000, 0)
+    assert job is not None
+    assert (job.id, stub.sent("lwt.task")) == (own_id, [])
+    assert [t.outcome for t in stub.taken] == ["ack", "ack"]
+    row = await d.state(other_id)
+    assert row is not None
+    assert row["state"] == "queued"
+
+
+async def test_sends_the_wake_of_another_kind_again_and_claims_its_own_job_in_one_wait() -> None:
+    stub = WakeStub()
+    lanes = {"task": ["tenant.*"], "task-api": ["tenant.*[binding=api]"]}
+    d = RabbitMqQueueDriver({**config("amqp://stub"), "lanes": lanes}, wake=stub.channel)
+    mine, _, _ = kinds()
+    other, _, _ = kinds()
+    other_id = await d.enqueue(other, {"binding": "api"}, tenant_id=None)
+    own_id = await d.enqueue(mine, {"binding": "api"}, tenant_id=None)
+    job = await d.wait_job(["task-api"], [mine], "w1", 5_000, 30)
+    assert job is not None
+    assert job.id == own_id
+    assert [json.loads(b) for b in stub.sent("lwt.task-api")] == [
+        {"id": other_id, "generation": 0, "kind": other}
+    ]
+    assert [t.outcome for t in stub.taken] == ["ack", "ack"]
+
+
+async def test_reads_past_a_backlog_of_wakes_of_another_kind_without_a_sleep() -> None:
+    stub = WakeStub()
+    # One sleep takes longer than the wait, so the job is found only when none comes first.
+    d = RabbitMqQueueDriver({**config("amqp://stub"), "pollSliceMs": 60_000}, wake=stub.channel)
+    mine, _, _ = kinds()
+    other, _, _ = kinds()
+    for _ in range(20):
+        await d.enqueue(other, {}, tenant_id=None)
+    own_id = await d.enqueue(mine, {}, tenant_id=None)
+    job = await d.wait_job(["task"], [mine], "w1", 5_000, 20)
+    assert job is not None
+    assert (job.id, len(stub.sent("lwt.task"))) == (own_id, 20)
+
+
+async def test_reads_the_next_lane_after_a_lane_whose_only_wake_is_of_another_kind() -> None:
+    stub = WakeStub()
+    d = driver(stub)
+    other, mine, _ = kinds()
+    await d.enqueue(other, {}, tenant_id=None)
+    own_id = await d.enqueue(mine, {}, tenant_id=None)
+    job = await d.wait_job(["task", "task-api"], [mine], "w1", 5_000, 30)
+    assert job is not None
+    assert (job.id, len(stub.sent("lwt.task"))) == (own_id, 1)
+
+
+async def test_drops_the_wake_of_another_kind_whose_job_no_longer_waits() -> None:
+    stub = WakeStub()
+    d = driver(stub)
+    mine, _, _ = kinds()
+    other, _, _ = kinds()
+    await d.enqueue(other, {}, tenant_id=None)
+    assert len(await d.claim([other], "w2", 5_000, 1)) == 1
+    assert await d.wait_job(["task"], [mine], "w1", 5_000, 0) is None
+    assert (stub.sent("lwt.task"), [t.outcome for t in stub.taken]) == ([], ["ack"])
+
+
 async def test_leaves_the_message_unacknowledged_when_the_claim_fails() -> None:
     stub = WakeStub()
     broken = driver(stub, db_url="postgresql://nobody@127.0.0.1:1/none")
@@ -216,7 +289,9 @@ async def test_wakes_the_lane_when_an_event_resumes_a_job() -> None:
     await d.suspend(job.id, f"render:{job.id}")
     stub.queues.clear()
     assert await d.resume(f"render:{job.id}") == 1
-    assert [json.loads(b) for b in stub.sent("lwt.task")] == [{"id": job.id, "generation": 1}]
+    assert [json.loads(b) for b in stub.sent("lwt.task")] == [
+        {"id": job.id, "generation": 1, "kind": task}
+    ]
 
 
 async def test_keeps_the_saved_job_when_the_wake_channel_does_not_open() -> None:
@@ -297,3 +372,22 @@ async def test_claims_after_the_broker_closed_the_idle_connections(
     job = await worker.wait_job(["task"], [task], "w1", 5_000, 10)
     assert job is not None
     assert job.id == job_id
+
+
+async def test_leaves_the_wake_of_another_kind_on_the_real_broker_past_its_delivery_limit(
+    vhost: RabbitVhost, drivers: list[RabbitMqQueueDriver]
+) -> None:
+    mine_worker, other_worker = real(vhost, drivers), real(vhost, drivers)
+    mine, _, _ = kinds()
+    other, _, _ = kinds()
+    other_id = await mine_worker.enqueue(other, {}, tenant_id=None)
+    # Each call takes the wake at least once.
+    for _ in range(DELIVERY_LIMIT + 2):
+        assert await mine_worker.wait_job(["task"], [mine], "w1", 5_000, 0.2) is None
+    own_id = await mine_worker.enqueue(mine, {}, tenant_id=None)
+    own = await mine_worker.wait_job(["task"], [mine], "w1", 5_000, 10)
+    found = await other_worker.wait_job(["task"], [other], "w2", 5_000, 10)
+    assert own is not None
+    assert found is not None
+    assert (own.id, found.id) == (own_id, other_id)
+    assert await other_worker.wait_job(["task"], [other], "w2", 5_000, 0) is None

@@ -116,7 +116,7 @@ describe('BullMqQueueDriver', () => {
     const t = await d.enqueue(input('tenant.sync'));
     const [message, ...rest] = await probe.getJobs();
     expect(rest).toEqual([]);
-    expect(message).toMatchObject({ id: `${id}.0`, name: k, data: { id, generation: 0 }, opts: { attempts: 1, removeOnComplete: true, removeOnFail: true } });
+    expect(message).toMatchObject({ id: `${id}.0`, name: k, data: { id, generation: 0, kind: k }, opts: { attempts: 1, removeOnComplete: true, removeOnFail: true } });
     expect(await redis.lrange(`${prefix}:wake-task:wait`, 0, -1)).toEqual([`${t}.0`]);
   });
 
@@ -215,6 +215,39 @@ describe('BullMqQueueDriver', () => {
     expect(await d.takeWake([], [k], 'w1', 5_000, 0)).toBeNull();
     expect((await row(id))?.state).toBe('queued');
     expect(await messages()).toBe(0);
+  });
+
+  it('puts the wake of another kind behind the other messages of its lane', async () => {
+    const d = driver();
+    const [mine, other] = [kind(), kind()];
+    const theirs = await d.enqueue(input(other));
+    const own = await d.enqueue(input(mine));
+    expect(await d.takeWake([], [mine], 'w1', 5_000, 0)).toBeNull();
+    // BullMQ adds at the head of the list and takes from its tail.
+    expect(await redis.lrange(`${prefix}:wake-default:wait`, 0, -1)).toEqual([`${theirs}.0`, `${own}.0`]);
+    expect(await d.takeWake([], [mine], 'w1', 5_000, 0)).toMatchObject({ id: own });
+    expect(await d.takeWake([], [other], 'w2', 5_000, 0)).toMatchObject({ id: theirs });
+    expect(await messages()).toBe(0);
+  });
+
+  it('reads past a backlog of wakes of another kind in one wait', async () => {
+    const d = driver();
+    const [mine, other] = [kind(), kind()];
+    for (let n = 0; n < 20; n++) await d.enqueue(input(other));
+    const own = await d.enqueue(input(mine));
+    // With a sleep of pollSliceMs (100) after each wake, the 20 wakes take 2 seconds.
+    expect(await d.takeWake([], [mine], 'w1', 5_000, 1_500)).toMatchObject({ id: own });
+    expect(await messages()).toBe(20);
+  });
+
+  it('removes a wake with no kind whose job is of another kind', async () => {
+    const d = driver();
+    const id = await d.enqueue(input(kind()));
+    await probe.drain();
+    await probe.add('wake.old', { id, generation: 0 }, { jobId: `${id}.0` });
+    expect(await d.takeWake([], [kind()], 'w1', 5_000, 0)).toBeNull();
+    expect(await messages()).toBe(0);
+    expect((await row(id))?.state).toBe('queued');
   });
 
   it('logs queue.bullmq.poison for data that is not { id, generation } and removes the message', async () => {

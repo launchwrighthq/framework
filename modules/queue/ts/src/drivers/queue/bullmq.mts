@@ -4,6 +4,7 @@ import { type Clock, LaunchwrightError, type Logger, systemClock, z } from '@lau
 import type { Job, Queue, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
 import { DEFAULT_LANE, kindMatches, Lanes } from '../../services/lanes.mts';
+import { SentWakes, type WakeMessage, wakeMessage } from '../../services/wake.mts';
 import { type ClaimedJob, type EnqueueInput, errorText, type Wake } from './contract.mts';
 import { PostgresQueueDriver, pythonTableKeys } from './postgres.mts';
 
@@ -39,12 +40,6 @@ export const bullMqQueueConfig = z.strictObject({
 });
 export type BullMqQueueConfig = z.infer<typeof bullMqQueueConfig>;
 
-/** The data of a wake message. */
-export interface WakeData {
-  id: string;
-  generation: number;
-}
-
 /** The BullMQ classes and the Redis connection of a driver. `first` gives the error of the first connect, or undefined. */
 interface Sdk {
   Queue: typeof Queue;
@@ -55,15 +50,8 @@ interface Sdk {
 
 /** A wake message that this process holds under the lock of `token`. */
 interface Taken {
-  job: Job<WakeData>;
+  job: Job<WakeMessage>;
   token: string;
-}
-
-/** The job id and generation of wake message data, or undefined for data of another shape. */
-function wakeOf(data: unknown): WakeData | undefined {
-  const { id, generation } = (data ?? {}) as { id?: unknown; generation?: unknown };
-  if (typeof id !== 'string' || typeof generation !== 'number' || !Number.isInteger(generation)) return undefined;
-  return { id, generation };
 }
 
 /** Resolves when the connect that is open on `c` ends: with its error, or with undefined. */
@@ -83,7 +71,7 @@ function firstConnect(c: Redis): Promise<unknown> {
 
 /**
  * Jobs live in Postgres rows, as with the `postgres` driver. BullMQ carries a wake message
- * `{ id, generation }` per job that becomes claimable, on the BullMQ queue `wake-<lane>` of the
+ * `{ id, generation, kind }` per job that becomes claimable, on the BullMQ queue `wake-<lane>` of the
  * job kind, under the key prefix `prefix`. A worker takes the message, claims the row and commits,
  * then removes the message. The row stays the truth, and the claim poll finds a job whose wake was
  * lost. An enqueue in the caller's transaction sends no wake: the row is not visible before the commit.
@@ -94,8 +82,8 @@ export class BullMqQueueDriver extends PostgresQueueDriver {
   readonly cfg: BullMqQueueConfig;
   readonly lanes: Lanes;
   private sdk: Promise<Sdk> | undefined;
-  private readonly queues = new Map<string, Queue<WakeData>>();
-  private readonly workers = new Map<string, Worker<WakeData>>();
+  private readonly queues = new Map<string, Queue<WakeMessage>>();
+  private readonly workers = new Map<string, Worker<WakeMessage>>();
   /** When this process ran the stalled check of each lane, on the driver clock. Another replica keeps its own times, and Redis runs one check per interval. */
   private readonly checkedAt = new Map<string, number>();
 
@@ -169,11 +157,11 @@ export class BullMqQueueDriver extends PostgresQueueDriver {
     return sdk;
   }
 
-  private async queue(lane: string): Promise<Queue<WakeData>> {
+  private async queue(lane: string): Promise<Queue<WakeMessage>> {
     const sdk = await this.ready();
     let q = this.queues.get(lane);
     if (!q) {
-      q = new sdk.Queue<WakeData>(this.queueOf(lane), { connection: sdk.connection, prefix: this.cfg.prefix });
+      q = new sdk.Queue<WakeMessage>(this.queueOf(lane), { connection: sdk.connection, prefix: this.cfg.prefix });
       q.on('error', (err) => this.redisError(err));
       this.queues.set(lane, q);
     }
@@ -181,11 +169,11 @@ export class BullMqQueueDriver extends PostgresQueueDriver {
   }
 
   /** The BullMQ worker that reads the wake queue of `lane`. It runs no processor: `takeWake` fetches by hand. */
-  private async worker(lane: string): Promise<Worker<WakeData>> {
+  private async worker(lane: string): Promise<Worker<WakeMessage>> {
     const sdk = await this.ready();
     let w = this.workers.get(lane);
     if (!w) {
-      w = new sdk.Worker<WakeData>(this.queueOf(lane), null, {
+      w = new sdk.Worker<WakeMessage>(this.queueOf(lane), null, {
         connection: sdk.connection,
         prefix: this.cfg.prefix,
         autorun: false,
@@ -215,7 +203,7 @@ export class BullMqQueueDriver extends PostgresQueueDriver {
     try {
       const queue = await this.queue(this.lanes.laneOf(wake.kind, wake.payload));
       // A second wake of one job and generation has the same BullMQ id, so it adds nothing.
-      await queue.add(wake.kind, { id: wake.id, generation: wake.generation }, { jobId: `${wake.id}.${wake.generation}`, attempts: 1, removeOnComplete: true, removeOnFail: true });
+      await queue.add(wake.kind, { id: wake.id, generation: wake.generation, kind: wake.kind }, { jobId: `${wake.id}.${wake.generation}`, attempts: 1, removeOnComplete: true, removeOnFail: true });
     } catch (err) {
       this.forget(this.queues);
       this.log?.warn('queue.bullmq.publish_failed', { id: wake.id, error: errorText(err) });
@@ -246,7 +234,7 @@ export class BullMqQueueDriver extends PostgresQueueDriver {
   }
 
   /** Runs the BullMQ stalled check on the wake queue of `lane`, when `stalledIntervalMs` passed since the last one of this process. */
-  private async stalled(lane: string, w: Worker<WakeData>): Promise<void> {
+  private async stalled(lane: string, w: Worker<WakeMessage>): Promise<void> {
     const now = (this.clock ?? systemClock).now();
     const last = this.checkedAt.get(lane);
     if (last !== undefined && now - last < this.cfg.stalledIntervalMs) return;
@@ -277,7 +265,7 @@ export class BullMqQueueDriver extends PostgresQueueDriver {
         const w = await this.worker(lane);
         await this.stalled(lane, w);
         const token = `${owner}:${randomUUID()}`;
-        const job = (await w.getNextJob(token, { block: false })) as Job<WakeData> | undefined;
+        const job = (await w.getNextJob(token, { block: false })) as Job<WakeMessage> | undefined;
         // BullMQ gave up on a message that stalled twice. Only a worker with a processor fails it by itself.
         if (job?.deferredFailure) await this.settle({ job, token }, 'failed');
         else if (job) return { job, token };
@@ -299,29 +287,52 @@ export class BullMqQueueDriver extends PostgresQueueDriver {
   }
 
   async takeWake(lanes: readonly string[], kinds: string[], owner: string, leaseMs: number, timeoutMs: number): Promise<ClaimedJob | null> {
-    let taken: Taken | null;
+    const clock = this.clock ?? systemClock;
+    const end = clock.now() + timeoutMs;
+    let names = lanes.length > 0 ? lanes : this.lanes.names;
+    const sent = new SentWakes();
+    for (;;) {
+      const taken = await this.read(names, owner, end - clock.now());
+      if (!taken) return null;
+      const wake = wakeMessage(taken.job.data);
+      if (!wake) {
+        this.log?.warn('queue.bullmq.poison', { queue: taken.job.queueName, message: taken.job.id });
+        await this.settle(taken, 'removed');
+        return null;
+      }
+      if (wake.kind === undefined || kinds.includes(wake.kind)) return this.settleWake(taken, wake, () => this.claimOne(wake.id, wake.generation, kinds, owner, leaseMs));
+      const again = await this.settleWake(taken, wake, () => this.waitingWake(wake.id, wake.generation));
+      // The new message has the BullMQ id of the taken one, so it goes out after the removal.
+      if (again) await this.publish(again);
+      const left = end - clock.now();
+      if (left <= 0) return null;
+      // A lane that holds only wakes of other kinds must not hide the other lanes, nor make this loop spin.
+      names = [...names.slice(1), ...names.slice(0, 1)];
+      if (sent.cameAround(wake)) await clock.sleep(Math.min(this.cfg.pollSliceMs, left));
+    }
+  }
+
+  /** `next`, with a failed read as `queue.bullmq.consume`. */
+  private async read(lanes: readonly string[], owner: string, timeoutMs: number): Promise<Taken | null> {
     try {
-      taken = await this.next(lanes.length > 0 ? lanes : this.lanes.names, owner, timeoutMs);
+      return await this.next(lanes, owner, timeoutMs);
     } catch (cause) {
       this.forget(this.workers);
       throw new LaunchwrightError('queue.bullmq.consume', 'Cannot read the BullMQ wake queues.', { cause });
     }
-    if (!taken) return null;
-    const wake = wakeOf(taken.job.data);
-    if (!wake) {
-      this.log?.warn('queue.bullmq.poison', { queue: taken.job.queueName, message: taken.job.id });
-      await this.settle(taken, 'removed');
-      return null;
-    }
-    let job: ClaimedJob | null;
+  }
+
+  /** Runs `act` for a taken message, then removes it. A failure of `act` returns the message to wait. */
+  private async settleWake<T>(taken: Taken, wake: WakeMessage, act: () => Promise<T>): Promise<T> {
+    let done: T;
     try {
-      job = await this.claimOne(wake.id, wake.generation, kinds, owner, leaseMs);
+      done = await act();
     } catch (cause) {
       await this.settle(taken, 'wait');
       throw new LaunchwrightError('queue.bullmq.claim', `Cannot claim job ${wake.id} of a wake message. The message goes back to its queue.`, { cause, context: { id: wake.id } });
     }
     await this.settle(taken, 'removed');
-    return job;
+    return done;
   }
 
   async close(): Promise<void> {

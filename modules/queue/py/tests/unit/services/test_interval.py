@@ -1,6 +1,7 @@
 """The Python interval runner without a database: outcomes, overlap and the timer."""
 
 import asyncio
+from typing import Any
 
 import pytest
 from launchwright.kernel import LaunchwrightError
@@ -125,3 +126,78 @@ def test_keeps_the_last_good_interval_when_the_callable_raises() -> None:
     runner.every("a.live", lambda: settings["every"], lambda: None)
     del settings["every"]
     assert runner.interval("a.live") == 5.0
+
+
+class GatedConnection:
+    """A connection whose lock statement waits for ``free``, and then takes the lock."""
+
+    def __init__(self) -> None:
+        self.free = asyncio.Event()
+        self.waiting = asyncio.Event()
+        self.closed = False
+
+    async def execute(self, *_: object) -> "GatedConnection":
+        self.waiting.set()
+        await self.free.wait()
+        return self
+
+    async def fetchone(self) -> tuple[bool]:
+        return (True,)
+
+    async def close(self) -> None:
+        self.closed = True
+
+
+async def test_starts_no_run_when_stop_comes_during_the_wait_for_the_lock(
+    clock: FakeClock,
+) -> None:
+    conn = GatedConnection()
+
+    async def connect() -> Any:
+        return conn
+
+    runner = IntervalRunner(connect=connect, clock=clock)
+    runs: list[int] = []
+    runner.every("a.late", 10, lambda: runs.append(1), at_start=True)
+    stop = asyncio.Event()
+    serve = asyncio.create_task(runner.serve(stop))
+    await conn.waiting.wait()
+    stop.set()
+    for _ in range(3):
+        await asyncio.sleep(0)
+    conn.free.set()
+    await serve
+    assert (runs, conn.closed) == ([], True)
+
+
+async def test_gives_the_lock_back_when_a_sticky_runner_stops_during_the_wait_for_it(
+    clock: FakeClock,
+) -> None:
+    conn = GatedConnection()
+
+    async def connect() -> Any:
+        return conn
+
+    runner = IntervalRunner(connect=connect, clock=clock, sticky=True)
+    runs: list[int] = []
+    runner.every("a.late", 10, lambda: runs.append(1))
+    tick = asyncio.create_task(runner.tick("a.late"))
+    await conn.waiting.wait()
+    await runner.stop()
+    conn.free.set()
+    assert (await tick, runs, conn.closed) == ("not_leader", [], True)
+
+
+async def test_takes_no_lock_for_a_tick_after_stop(clock: FakeClock) -> None:
+    opened: list[int] = []
+
+    async def connect() -> Any:
+        opened.append(1)
+        conn = GatedConnection()
+        conn.free.set()
+        return conn
+
+    runner = IntervalRunner(connect=connect, clock=clock, sticky=True)
+    runner.every("a.late", 10, lambda: None)
+    await runner.stop()
+    assert (await runner.tick("a.late"), opened) == ("not_leader", [])

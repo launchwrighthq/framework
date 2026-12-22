@@ -160,15 +160,54 @@ type WakeHook = Callable[[Wake], Any]
 """Sends a wake message. A writer runner calls it after the commit of the caller."""
 
 
-def wake_ids(message: Any, code: str) -> tuple[str, int]:
-    """The job id and generation of a parsed wake message. Raise ``code`` for another shape."""
+@dataclass(frozen=True)
+class WakeMessage:
+    """A wake message as a worker reads it."""
+
+    id: str
+    generation: int
+    kind: str | None = None
+    """The job kind. A producer of an older release writes none."""
+
+    def left_out(self, kinds: list[str]) -> bool:
+        """True when the message names a kind that is not in ``kinds``."""
+        return self.kind is not None and self.kind not in kinds
+
+
+class SentWakes:
+    """The wakes of other kinds that one wait sent back to their lanes.
+
+    A lane can hold many of them, so the wait reads on without a sleep until one comes around
+    again. Then it saw them all, and it sleeps."""
+
+    def __init__(self) -> None:
+        self._keys: set[str] = set()
+
+    def came_around(self, wake: str) -> bool:
+        """True when ``wake``, a job id with its generation, came around. A new round then
+        starts at it."""
+        again = wake in self._keys
+        if again:
+            self._keys.clear()
+        self._keys.add(wake)
+        return again
+
+
+def wake_body(wake: Wake) -> dict[str, Any]:
+    """The JSON of the wake message of ``wake``, the same as in TS."""
+    return {"id": wake.id, "generation": wake.generation, "kind": wake.kind}
+
+
+def wake_message(message: Any, code: str) -> WakeMessage:
+    """The wake message in parsed JSON. Raise ``code`` for another shape."""
     try:
         job_id, generation = message["id"], message["generation"]
     except (TypeError, KeyError) as error:
         raise LaunchwrightError(code, "a wake message is not {id, generation} JSON") from error
     if not isinstance(job_id, str) or not isinstance(generation, int):
         raise LaunchwrightError(code, "a wake message is not {id, generation} JSON")
-    return job_id, generation
+    kind = message.get("kind")
+    return WakeMessage(job_id, generation, kind if isinstance(kind, str) else None)
 
 
 @dataclass(frozen=True)

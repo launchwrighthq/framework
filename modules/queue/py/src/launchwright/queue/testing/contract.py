@@ -270,6 +270,23 @@ async def wake_claim_without_kinds(d: QueueDriver) -> None:
     await d.complete(job_id)
 
 
+async def wake_of_another_kind(d: QueueDriver) -> None:
+    mine, other = _kind(), _kind()
+    job_id = await d.enqueue(other, {}, tenant_id=None)
+    wait_job = getattr(d, "wait_job", None)
+    if wait_job is not None:
+        # More rounds than the delivery limit of a broker: a wake that goes back is a new message.
+        for _ in range(8):
+            assert await wait_job(None, [mine], "w1", 5_000, 0) is None
+        job = await wait_job(None, [other], "w2", 5_000, 0)
+        assert job is not None
+    else:
+        assert await d.claim([mine], "w1", 5_000, 1) == []
+        [job] = await _claim_until(d, [other], 1, owner="w2")
+    assert (job.id, job.attempts) == (job_id, 1)
+    await d.complete(job_id)
+
+
 CASES = module_fixture("launchwright.queue", "contract")
 
 QUEUE_CONTRACT = define_contract(
@@ -320,6 +337,10 @@ QUEUE_CONTRACT = define_contract(
         ContractCase(
             "a wake claim with no kinds claims nothing and leaves the job queued",
             wake_claim_without_kinds,
+        ),
+        ContractCase(
+            "a wake of a kind that the claim leaves out stays for a worker of that kind",
+            wake_of_another_kind,
         ),
     ],
     cases_file=CASES / "queue.cases.json",

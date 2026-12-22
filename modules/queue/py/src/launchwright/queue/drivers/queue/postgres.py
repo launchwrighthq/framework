@@ -47,6 +47,7 @@ from .contract import (
     LeaseLostHook,
     LostLease,
     Wake,
+    WakeMessage,
     affinity_list,
     call_hook,
     check_event,
@@ -404,6 +405,20 @@ class PostgresQueueDriver(BaseDriver):
         async with self._conn() as conn:
             row = await (await conn.execute(query, params)).fetchone()
         return None if row is None else _claimed(row)
+
+    async def _waiting_wake(self, message: WakeMessage) -> Wake | None:
+        """The wake to send again for a message of a kind that the taker does not run. None when
+        the job no longer waits for a worker, so a wake that nobody needs leaves its lane. The
+        payload gives the lane."""
+        query = self._q(
+            "SELECT id, kind, generation, payload FROM {t} WHERE id = %(id)s"
+            " AND generation <= %(generation)s AND state IN ('queued', 'failed')"
+            f" AND run_at <= now() AND {_NOT_PAUSED}"
+        )
+        params = {"id": message.id, "generation": message.generation}
+        async with self._conn() as conn:
+            row = await (await conn.execute(query, params)).fetchone()
+        return None if row is None else _wake(row)
 
     async def _running(
         self,

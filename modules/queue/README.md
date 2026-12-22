@@ -100,11 +100,11 @@ read and write the same wake queues. A TS dispatch of a kind that a Python app o
 
 - `postgres` claims with `FOR UPDATE SKIP LOCKED`. Each state change is one guarded `UPDATE` that
   names the state it leaves, so a change outside `contracts/jobs/states.json` cannot happen.
-- `rabbitmq` keeps the jobs in Postgres rows. It sends a wake message `{ id, generation }` for
+- `rabbitmq` keeps the jobs in Postgres rows. It sends a wake message `{ id, generation, kind }` for
   each job that becomes claimable, on the quorum queue of the lane of the job kind (see Lanes). A
   lost wake message costs one poll interval. An enqueue in the caller's transaction sends no wake.
 - `bullmq` keeps the jobs in Postgres rows, as `rabbitmq` does. It sends a wake message
-  `{ id, generation }` for each job that becomes claimable, on the BullMQ queue `wake-<lane>` of
+  `{ id, generation, kind }` for each job that becomes claimable, on the BullMQ queue `wake-<lane>` of
   the lane of the job kind, on Redis. An idle worker takes the message, claims the row and
   commits, then removes the message. A lost wake message costs one poll interval, and a send that
   fails never fails the enqueue. An enqueue in the caller's transaction sends no wake. Retries,
@@ -275,12 +275,16 @@ With the `rabbitmq` driver, each lane has the quorum queue `<project>.<lane>` wi
 `x-delivery-limit` and the dead-letter exchange `<project>.dead`. An idle worker takes one wake
 message of its lanes, claims the row and commits, then acknowledges the message. A failed claim
 gives the message back unacknowledged. A wake whose generation is lower than the row's is dropped.
+A wake of a kind that the worker does not run goes back to the end of its lane as a new
+message while its job waits, so the delivery limit does not count it. The worker reads on at once,
+and sleeps `pollSliceMs` when a wake that it sent back comes around again. A wake with no kind, which an older release sends, is dropped instead.
 A message that fails to decode, or passes the delivery limit, goes to the dead-letter queue.
 
 With the `bullmq` driver, each lane has the BullMQ queue `wake-<lane>` under the key prefix
 `prefix`. An idle worker takes one wake message of its lanes, claims the row and commits, then
 removes the message. A failed claim returns the message to its queue. A wake whose generation is
-lower than the row's claims nothing and is removed. A message whose data is not
+lower than the row's claims nothing and is removed. A wake of a kind that the worker does not run
+goes back to the end of its lane, as with `rabbitmq`. A message whose data is not
 `{ id, generation }` logs `queue.bullmq.poison` and is removed. A lane name with a colon fails at
 construction with `queue.bullmq.lane`, because BullMQ refuses a colon in a queue name.
 
@@ -367,7 +371,8 @@ So a connection that the server ended never keeps `held` true while another proc
 `withKeyLock(db, key, waitMs, fn)` runs `fn` while it holds `key` alone, in this process and across
 processes. Callers in one process queue in arrival order and hold no connection. With `pg`, the
 first caller then waits on the server in `pg_advisory_lock(KEY_LOCK, hashtext(key))` with
-`lock_timeout` set to the time left. No loop runs on the connection. Every caller runs `fn`, one at
+`lock_timeout` set to the time left. `statement_timeout` is off for that one statement, so `waitMs`
+can be longer than `db.session.statementTimeoutMs`. No loop runs on the connection. Every caller runs `fn`, one at
 a time. A caller that waits longer than `waitMs` gets
 `LaunchwrightError('queue.lock.timeout')`, and `fn` does not run. With PGlite, the queue of the
 process is the whole lock.
@@ -392,7 +397,8 @@ app.get(INTERVALS).every('domains.check', () => settings.checkMinutes() * 60_000
   that throws, logs `queue.interval.every`, and the last good value stays.
 - A tick of a task whose last run is still open is skipped (`busy`), so a run never overlaps itself.
 - With `leader` (the default), each run takes leader lock `<name>`, or `lock` when given, and
-  gives it back after the run. A process without the lock skips the tick (`not_leader`).
+  gives it back after the run. A process without the lock skips the tick (`not_leader`). A run that
+  gets the lock after the runner stopped gives it back and does no work (`not_leader`).
 - No task runs before the app is `running`. `atStart` runs the task once as soon as it is.
 - On a process that does not run `jobs`, `every()` adds nothing.
 - A failed run logs `queue.interval.failed`. The next tick runs as usual.
@@ -850,11 +856,13 @@ driver is.
 
 `IntervalRunner(url=)` runs each task of `every(name, seconds, work, lock=)` under the leader lock
 of its name, or of `lock` (a string, or a function read at each run), as `interval.mts` does. A tick reports `ran`, `failed`, `busy`, `not_leader` or `not_ready`.
+A run that gets its lock after `serve` or `stop` ended the runner does no work.
 `serve(stop)` runs the tasks in an async process, and `serve_sync(stop)` in a sync one.
 
 - `IntervalRunner(sticky=True)` keeps each leader lock after a run, so one process stays the
   leader of a task. A lock name that changes gives the old lock back. `stop()`, and the end of
-  `serve`, give every kept lock back.
+  `serve`, give every kept lock back. Until the next `serve`, a tick of a task with a leader lock
+  then takes no lock and reports `not_leader`.
 - `every(name, seconds, work)` takes a number or a function. The runner reads a function before
   each wait, so a config change takes effect at the next run. A value that is not positive, or a
   function that raises, logs `queue.interval.every`, and the last good value stays. `interval(name)` gives the next wait.
@@ -871,7 +879,7 @@ when `outbox.relay` is true, the TS name and cron, so each slot runs once.
 ### Python `rabbitmq` driver
 
 The driver keeps the job rows in Postgres, as TS does, and sends a wake message
-`{id, generation}` for each job that becomes claimable. The message goes to the quorum queue
+`{id, generation, kind}` for each job that becomes claimable. The message goes to the quorum queue
 `<project>.<lane>` of the job kind, with `deliveryLimit` (5) and the dead-letter exchange
 `<project>.dead` (spec 2.6.1). `queue.lanes` maps each lane to its kind patterns, and the longest
 pattern wins. A kind that matches no pattern goes to `queue.defaultLane`. Config
@@ -881,7 +889,8 @@ when they are absent.
 
 An idle worker waits on the queues of its lanes. It claims the row and commits, then
 acknowledges the message. A failed claim gives the message back. A wake whose generation is lower
-than the row's is stale and dropped. A message that fails to decode goes to the dead-letter queue.
+than the row's is stale and dropped. A wake of a kind that the worker does not run goes back to its
+lane as a new message, as in TS. A message that fails to decode goes to the dead-letter queue.
 The row stays the truth, and the claim poll finds a job whose wake was lost.
 
 An idle pika connection sends no heartbeat, so the broker closes it after its heartbeat timeout.
@@ -913,7 +922,7 @@ Both languages write one wake message layout:
 |---|---|
 | Queue | One BullMQ queue per lane, named `wake-<lane>`, under key prefix `prefix`. |
 | Job name | The job kind. |
-| Job data | `{ "id": "<job id>", "generation": <integer> }`. |
+| Job data | `{ "id": "<job id>", "generation": <integer>, "kind": "<job kind>" }`. An older release writes no `kind`. |
 | BullMQ job id | `<job id>.<generation>`. A second wake of one job and generation adds nothing. |
 | BullMQ options | `jobId`, `attempts: 1`, `removeOnComplete: true`, `removeOnFail: true`. No delay and no priority. |
 | Lane | The lane of the kind and the payload, so a payload rule works, in TS and in Python. |
@@ -937,7 +946,8 @@ owner, lease and poll time:
 |---|---|
 | Take | The driver reads the wake queues of the lanes, every lane when none is named. It moves one message to active with a BullMQ lock of `wakeLockMs` (30 s), and never blocks on Redis. A worker with no job kind takes no message and sleeps until its poll time ends. With no message, it sleeps `pollSliceMs` and reads again until the poll time ends. |
 | Claim | It claims the row by id and generation, with the affinity and the lane routes in Python. It commits, then completes the message, which removes it. |
-| Stale message | A message whose generation is lower than the row's, or whose job is not claimable by this worker, claims nothing. The message is removed. |
+| Another kind | A message whose `kind` is not a kind of this worker claims nothing. The driver removes it and adds it again at the end of its lane while the job is due and its kind is not paused. It reads the next lane at once, and sleeps `pollSliceMs` when a wake that it sent back comes around again. |
+| Stale message | A message whose generation is lower than the row's, or whose job is not claimable by this worker, claims nothing. The message is removed. So is a message with no `kind` whose job is of another kind. |
 | Poison message | Data that is not `{ id, generation }` logs the warning `queue.bullmq.poison`. The message is removed. |
 | Failed claim | A database error returns the message to wait and raises `queue.bullmq.claim` with the cause. |
 | Failed send | A Redis outage logs the warning `queue.bullmq.publish_failed` with the job id. Any other error is a defect of the wake path: Python logs it as the error `queue.bullmq.publish_error` with its stack, and starts no pause. The enqueue or the resume returns as usual, because the row is saved. |

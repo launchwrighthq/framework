@@ -213,6 +213,18 @@ export class PostgresQueueDriver extends BaseDriver implements QueueDriver {
     return row === undefined ? null : claimed(row);
   }
 
+  /**
+   * The wake to send again for a message of a kind that the taker does not run. Null when the job
+   * no longer waits for a worker, so a wake that nobody needs leaves its lane. The payload gives the lane.
+   */
+  protected async waitingWake(id: string, generation: number): Promise<Wake | null> {
+    const [row] = rowsOf<{ kind: string; generation: number; payload: unknown }>(
+      await this.db.execute(sql`select kind, generation, payload from ${jobs} where id = ${id} and generation <= ${generation}
+        and state in ('queued', 'failed') and run_at <= ${this.now()} and ${notPaused(sql`kind`)}`),
+    );
+    return row === undefined ? null : { kind: row.kind, id, generation: Number(row.generation), payload: row.payload };
+  }
+
   /** The guarded change of a running job, in `db`. Throws `queue.job.state` when no running row matches. */
   private async running(db: Db, id: string, owner: string | undefined, action: string, set: Record<string, unknown>): Promise<JobRow> {
     const rows = await db
