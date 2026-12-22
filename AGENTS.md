@@ -132,7 +132,7 @@ Claude Code loads the rule files by itself. Codex does not load `.claude/rules/`
 | Core principles: truth over optimism, verify before done, ask before an uncertain change | every file | `.claude/rules/lw/core-principles.md` |
 | Tests: tiers, names, the rules for test content, timeouts and workers, and how to run lw test | `**/tests/**`, `**/testing/**` | `.claude/rules/lw/testing.md` |
 
-Skills: `lw-spec-write`, `lw-spec-audit`, `lw-spec-reconcile`, `lw-goal-spec`, `lw-work-status`, `lw-branch-audit`, `lw-land`, `lw-env`, `lw-deploy-status`, `lw-spec-mockup`, `lw-docs`, `lw-testing`. Claude Code runs one as `/<name>`, Codex as `$<name>`.
+Skills: `lw-spec-write`, `lw-spec-audit`, `lw-spec-reconcile`, `lw-goal-spec`, `lw-work-status`, `lw-branch-audit`, `lw-land`, `lw-env`, `lw-deploy-status`, `lw-spec-mockup`, `lw-docs`, `lw-verify`, `lw-testing`. Claude Code runs one as `/<name>`, Codex as `$<name>`.
 A skill reads project facts from `.agents/harness.toml` and free-text notes from `.claude/adapters/<skill name without lw->/`.
 
 <!-- lw-harness:end -->
