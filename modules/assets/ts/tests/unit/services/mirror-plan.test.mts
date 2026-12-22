@@ -44,6 +44,13 @@ describe('classify', () => {
     expect(classify(A, remoteFacts({ key: 'k', size: 3, etag: A.md5 }, PLAIN), undefined)).toBe('same');
   });
 
+  it('reads an unchanged store object from its sha256 when only its version is new', () => {
+    const copied = { ...remote('v2'), sha256: A.sha256 };
+    expect(classify(B, copied, { sha256: A.sha256, version: 'v1' })).toBe('local-changed');
+    expect(classify(A, copied, { sha256: A.sha256, version: 'v1' })).toBe('same');
+    expect(classify(A, { ...remote('v2'), sha256: C.sha256 }, { sha256: A.sha256, version: 'v1' })).toBe('store-changed');
+  });
+
   it('keeps a conflict when the record matches but the store sha256 differs', () => {
     expect(classify(A, { ...remote('v1'), sha256: C.sha256 }, { sha256: A.sha256, version: 'v1' })).toBe('conflict');
   });
