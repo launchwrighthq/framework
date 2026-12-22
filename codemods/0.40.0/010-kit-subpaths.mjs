@@ -1,5 +1,5 @@
 // 0.40.0 moves the exports with a heavy dependency out of the root of `ui` and `console`, so a
-// bundle that draws no chart, board, QR code or colour scheme loads none of that code. This codemod moves
+// bundle that draws no chart, QR code or colour scheme loads none of that code. This codemod moves
 // each named import and re-export of a moved name to its subpath, such as `StackedBars` to
 // `@launchwrighthq/console/react/charts`. A statement that also names other exports splits in two.
 // A namespace import that reads a moved name is reported for a manual edit. It is safe to run twice.
@@ -39,13 +39,12 @@ const CHARTS = [
   'TooltipNote',
   'ValueFormat',
 ];
-const BOARD = ['WidgetBoard'];
 const QR = ['QrCode', 'QrCodeProps', 'QrLevel', 'QrShape', 'qrShape'];
 const THEME = ['buildTokens', 'COLOR_ROLES', 'DEFAULT_SCALE', 'defineTheme', 'isTheme', 'mergeScale', 'NEUTRALS', 'renderCss', 'tailwindTheme', 'themeCss', 'themeProvider', 'VARIANTS'];
 
 /** The moved names of each import path, with the new path of each name. */
 const MOVES = {
-  '@launchwrighthq/console/react': new Map([...CHARTS.map((n) => [n, '@launchwrighthq/console/react/charts']), ...BOARD.map((n) => [n, '@launchwrighthq/console/react/board'])]),
+  '@launchwrighthq/console/react': new Map(CHARTS.map((n) => [n, '@launchwrighthq/console/react/charts'])),
   '@launchwrighthq/ui/react': new Map(QR.map((n) => [n, '@launchwrighthq/ui/react/qr'])),
   '@launchwrighthq/ui/solid': new Map(QR.map((n) => [n, '@launchwrighthq/ui/solid/qr'])),
   '@launchwrighthq/ui': new Map([...THEME.map((n) => [n, '@launchwrighthq/ui/theme']), ...['QrLevel', 'QrShape', 'qrShape'].map((n) => [n, '@launchwrighthq/ui/qr'])]),
