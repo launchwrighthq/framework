@@ -32,8 +32,8 @@ sources:
   - modules/ui/ts/src/solid/services/qr.tsx
   - modules/ui/ts/src/stories/index.mts
 synced:
-  commit: 279d25bcd
-  hash: sha256:e90ff2e580af1349c1cd2b76c5b1f85f4afea49b7a87009da3467b12e331cbaa
+  commit: 4dd507ed7
+  hash: sha256:660e4543b6fecc8bbd273073e9aaa9df5de6bbe9d148b6d99818c13943de8ba5
 ---
 
 # UI Kit
