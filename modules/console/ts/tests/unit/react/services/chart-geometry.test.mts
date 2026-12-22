@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { changeOf, FUNNEL_MIN_EDGE, FUNNEL_ZERO_EDGE, funnelNarrows, funnelSegment, funnelShapes, shareText } from '../../../../src/react/index.mts';
+import { changeOf, shareText } from '../../../../src/react/index.mts';
+import { FUNNEL_MIN_EDGE, FUNNEL_ZERO_EDGE, funnelNarrows, funnelSegment, funnelShapes } from '../../../../src/react/services/charts.tsx';
 
 describe('changeOf', () => {
   it('gives the signed percent against the prior size', () => {

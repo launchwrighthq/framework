@@ -58,4 +58,4 @@ import { CopyButton } from '@launchwrighthq/ui/react';
 ## Links
 
 - <a href="/framework/examples/admin/ui-elements/inputs" target="_self">Open in the Admin example</a>
-- [The source of CopyButton on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/inputs.tsx)
+- [The source of CopyButton on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/copy-button.tsx)

@@ -4,7 +4,7 @@
 
 Kit: Admin kit (React). Group: Overlays.
 
-The region that shows toasts from a toast store. An error or a warning toast is an alert, another toast is a polite status.
+The region that shows toasts from a toast store. An error or a warning toast is an alert, another toast is a polite status. The timers wait while the pointer or the focus is in the region.
 
 ## Examples
 
@@ -17,6 +17,39 @@ import { Toaster } from '@launchwrighthq/ui/react';
 
 <Toaster
   message="Changes saved"
+  placement="bottom-end"
+  label="Notifications"
+  dismissLabel="Dismiss"
+ />
+```
+
+### Action
+
+<KitExample kit="react" story="toaster" preset="action" />
+
+```tsx
+import { Toaster } from '@launchwrighthq/ui/react';
+
+<Toaster
+  message="Widget removed"
+  action="Undo"
+  placement="bottom-end"
+  label="Notifications"
+  dismissLabel="Dismiss"
+ />
+```
+
+### Detail
+
+<KitExample kit="react" story="toaster" preset="detail" />
+
+```tsx
+import { Toaster } from '@launchwrighthq/ui/react';
+
+<Toaster
+  message="Payment failed"
+  detail="The bank declined the card."
+  action="Retry"
   placement="bottom-end"
   label="Notifications"
   dismissLabel="Dismiss"
@@ -58,6 +91,8 @@ import { Toaster } from '@launchwrighthq/ui/react';
 | Name | Type | Default | Description |
 |---|---|---|---|
 | `message` | `string` | `"Changes saved"` | The text of the toasts that the buttons of this story push. |
+| `detail` | `string` | `""` | The second line of the toasts. |
+| `action` | `string` | `""` | The label of the action button of the toasts. |
 | `placement` | `ToastPlacement` | `"bottom-end"` | Where the region sits while no modal overlay is open. |
 | `label` | `string` | `"Notifications"` | The name of the region for assistive technology. |
 | `dismissLabel` | `string` | `"Dismiss"` | The label of each dismiss button. |
@@ -65,4 +100,4 @@ import { Toaster } from '@launchwrighthq/ui/react';
 ## Links
 
 - <a href="/framework/examples/admin/ui-elements/overlays" target="_self">Open in the Admin example</a>
-- [The source of Toaster on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/overlays.tsx)
+- [The source of Toaster on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/toaster.tsx)

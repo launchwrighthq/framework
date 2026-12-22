@@ -6,6 +6,7 @@ import type { GridState } from './grid-state.mts';
 import type { Translate } from './i18n.mts';
 import { Icon } from './icons.tsx';
 import { type PreferenceState, usePreference } from './preferences.mts';
+import './css/grid.css';
 
 /** The page sizes a grid offers when it names none. */
 export const PAGE_SIZES: readonly number[] = [10, 25, 50, 100];

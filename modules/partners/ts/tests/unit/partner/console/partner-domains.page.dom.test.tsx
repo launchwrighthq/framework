@@ -24,7 +24,7 @@ describe('Domains page', () => {
     expect(await screen.findByText(`${DOMAINS.used} of ${DOMAINS.max}`)).toBeTruthy();
     const grid = await screen.findByRole('table', { name: 'Domains' });
     const row = (await within(grid).findByText('pods.milareads.net')).closest('tr');
-    expect(shownCells(row).slice(0, 4)).toEqual(['pods.milareads.net', 'Waiting for DNS', '0', 'Nov 12, 2026, 10:00:00 AM']);
+    expect(shownCells(row).slice(0, 4)).toEqual(['pods.milareads.net', 'Waiting for DNS', '0', 'Nov 12, 2026, 10:00:00 AM UTC']);
   });
 
   it('keeps only the waiting domains in the Waiting segment', async () => {

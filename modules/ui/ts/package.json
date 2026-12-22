@@ -8,6 +8,10 @@
     "./brand": "./src/brand/index.mts",
     "./solid": "./src/solid/index.mts",
     "./react": "./src/react/index.mts",
+    "./theme": "./src/services/theme-entry.mts",
+    "./qr": "./src/services/qr.mts",
+    "./solid/qr": "./src/solid/services/qr.tsx",
+    "./react/qr": "./src/react/services/qr.tsx",
     "./stories": "./src/stories/index.mts",
     "./solid/stories": "./src/solid/services/stories/index.mts",
     "./react/stories": "./src/react/services/stories/index.mts"
@@ -18,6 +22,7 @@
     "typecheck": "tsc -b"
   },
   "dependencies": {
+    "@floating-ui/dom": "^1.8.1",
     "@launchwrighthq/kernel": "workspace:*",
     "@material/material-color-utilities": "~0.3.0",
     "lucide-react": "^1.90.0",

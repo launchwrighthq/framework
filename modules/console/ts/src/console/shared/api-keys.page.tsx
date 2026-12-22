@@ -10,15 +10,11 @@ import { ChipMultiPicker, FormField } from '../../react/services/form-layout.tsx
 import { useZodForm } from '../../react/services/form.tsx';
 import { StatePill, TimeCell } from '../../react/services/grid-cells.tsx';
 import type { RowAction } from '../../react/services/grid-row-actions.tsx';
-import { consolePage } from '../../react/services/page.mts';
 import { ActionButton, PageHeader } from '../../react/services/page-header.tsx';
 import { ZodFields } from './zod-fields.tsx';
+import '../../react/services/css/cell.css';
 
-export const meta = consolePage({
-  path: '/api-keys',
-  permission: 'console.keys.read',
-  nav: { group: 'platform', parent: 'integrations', label: 'console.nav.apiKeys', icon: 'key-round', order: 10 },
-});
+export { apiKeysFacts as meta } from './page-facts.mts';
 
 const NAME_MAX = 100;
 const createSchema = z.object({

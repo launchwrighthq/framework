@@ -2,23 +2,15 @@
 // The Bots tab of the Links page: each bot of the partner with its state and reason, its default
 // link, and its starts, opens and new users; the row menu (Open bot page, Edit, Withdraw or
 // Delete), "Request a bot" and the empty state. It mounts while the bots switch is on.
-import { consolePage, DataGrid, type GridColumn, PrimaryAction, type RowAction, StatePill, TimeCell, useConsole, useNavigate } from '@launchwrighthq/console/react';
+import { DataGrid, type GridColumn, PrimaryAction, type RowAction, StatePill, TimeCell, useConsole, useNavigate } from '@launchwrighthq/console/react';
 import { type ReactNode, useState } from 'react';
 import { BotCell, BotState, type BotWire, useBots } from './bot-parts.tsx';
 import { BotRequestDialog } from './bot-request-dialog.tsx';
 import { count } from './figures.tsx';
 import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
-import { partnerNav } from './top-entries.mts';
 
-export const meta = consolePage({
-  path: '/links/bots',
-  permission: 'links.read',
-  kinds: ['partner'],
-  title: 'Links',
-  feature: 'bots',
-  nav: partnerNav('links', { label: 'Bots', index: 2 }),
-});
+export { partnerBotsFacts as meta } from './page-facts.mts';
 
 /** A figure of a bot that is not live yet shows a dash. */
 const figure = (b: BotWire, n: number): string => (b.state === 'active' || b.state === 'suspended' ? count(n) : '-');

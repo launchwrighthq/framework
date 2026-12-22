@@ -194,6 +194,54 @@ test('shows the initials, name and role in the footer', async ({ page }) => {
   await expect(page.locator('.lw-console-header').getByRole('button', { name: 'Sign out' })).toHaveCount(0);
 });
 
+/** Where each colour of the sidebar shows: a part of it and the CSS property. */
+const COLOUR_PARTS = [
+  ['background', '#lw-console-sidebar', 'background-color'],
+  ['foreground', '#lw-console-sidebar', 'color'],
+  ['strong', '.lw-console-operator-name', 'color'],
+  ['muted', '.lw-console-operator-role', 'color'],
+  ['border', '.lw-console-operator', 'border-top-color'],
+  ['active', '.lw-console-nav a[aria-current="page"]', 'background-color'],
+  ['accent', '.lw-console-nav a[aria-current="page"]', 'color'],
+] as const;
+
+async function sidebarColours(page: Page): Promise<Record<string, string>> {
+  const read = COLOUR_PARTS.map(async ([role, part, property]) => [role, await page.locator(part).evaluate((el, name) => getComputedStyle(el).getPropertyValue(name), property)] as const);
+  return Object.fromEntries(await Promise.all(read));
+}
+
+test('takes each sidebar colour from its theme variable', async ({ page }) => {
+  await page.goto('/e2e-connections');
+  await expect(sideNav(page).locator('a[aria-current="page"]')).toBeVisible();
+  expect((await sidebarColours(page)).background).toBe('rgb(15, 15, 15)');
+  const colours = {
+    background: 'rgb(250, 249, 246)',
+    foreground: 'rgb(40, 41, 42)',
+    strong: 'rgb(1, 2, 3)',
+    muted: 'rgb(90, 91, 92)',
+    border: 'rgb(200, 201, 202)',
+    active: 'rgb(220, 221, 222)',
+    accent: 'rgb(9, 90, 180)',
+  };
+  const lines = Object.entries(colours).map(([role, value]) => `--lw-sidebar-${role}: ${value};`);
+  await page.addStyleTag({ content: `:root:root { ${lines.join(' ')} }` });
+  await expect.poll(() => sidebarColours(page)).toEqual(colours);
+});
+
+test('closes the phone drawer with its close button and skips its links while it is closed', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  const menu = page.getByRole('button', { name: 'Open the menu' });
+  await expect(menu).toBeVisible();
+  await expect(page.locator('#lw-console-sidebar')).toHaveAttribute('inert');
+  await menu.click();
+  const close = page.getByRole('button', { name: 'Close the menu' });
+  await expect(close).toBeInViewport();
+  await close.click();
+  await expect(page.locator('#lw-console-sidebar')).toHaveAttribute('inert');
+  await expect(menu).toBeFocused();
+});
+
 interface Box {
   x: number;
   y: number;

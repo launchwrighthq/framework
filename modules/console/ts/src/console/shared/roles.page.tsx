@@ -1,4 +1,4 @@
-import { Button, Input, Sheet, SheetActions } from '@launchwrighthq/ui/react';
+import { Button, Input, Sheet, SheetFooter } from '@launchwrighthq/ui/react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { z } from 'zod';
 import type { AdminView, RoleList, RoleView } from '../../services/wire.mts';
@@ -12,14 +12,10 @@ import { useZodForm } from '../../react/services/form.tsx';
 import { CellLines, StatePill } from '../../react/services/grid-cells.tsx';
 import type { RowAction } from '../../react/services/grid-row-actions.tsx';
 import { useUnsavedChanges } from '../../react/services/leave-guard.tsx';
-import { consolePage } from '../../react/services/page.mts';
 import { PageHeader } from '../../react/services/page-header.tsx';
+import '../../react/services/css/form.css';
 
-export const meta = consolePage({
-  path: '/roles',
-  permission: 'roles.read',
-  nav: { group: 'setup', parent: 'admins', label: 'console.nav.roles', icon: 'key', order: 20 },
-});
+export { rolesFacts as meta } from './page-facts.mts';
 
 /** Leaves grouped by area: `roles.read` is in `roles`, `telegram.bots.read` in `telegram.bots`. */
 export function byArea(leaves: readonly string[]): Array<[string, string[]]> {
@@ -97,7 +93,7 @@ function LeafEditor({ role, catalogue, onClose, onSaved }: { role: RoleView; cat
         ))}
       </div>
       {editable ? (
-        <SheetActions>
+        <SheetFooter>
           <Button variant="danger" loading={remove.busy} onClick={() => void askDelete()}>
             Delete role
           </Button>
@@ -107,7 +103,7 @@ function LeafEditor({ role, catalogue, onClose, onSaved }: { role: RoleView; cat
           <Button disabled={!dirty} loading={save.busy} onClick={() => void save.run()}>
             Save permissions
           </Button>
-        </SheetActions>
+        </SheetFooter>
       ) : null}
     </Sheet>
   );

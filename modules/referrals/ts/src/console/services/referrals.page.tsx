@@ -2,18 +2,12 @@
 // The Claims tab of the Referrals page: every claim of the tenant by state and search, and the
 // review of a claim. An operator with `referrals.write` releases a held claim or rejects a claim
 // with a reason.
-import { consolePage, EndpointGrid, Link, type PillTone, refreshAll, shortId, StatePill, TimeCell, useConsole, useWrite } from '@launchwrighthq/console/react';
+import { EndpointGrid, Link, type PillTone, refreshAll, shortId, StatePill, TimeCell, useConsole, useWrite } from '@launchwrighthq/console/react';
 import { Button, CopyButton, ReasonDialog } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import type { ClaimView } from '../http/claims.mts';
 
-export const meta = consolePage({
-  path: '/referrals',
-  permission: 'referrals.read',
-  nav: { group: 'engage', parent: 'growth', label: 'console.nav.referrals', icon: 'trending-up', order: 10 },
-  section: 'Referrals',
-  tab: { label: 'Claims', order: 10 },
-});
+export { referralsFacts as meta } from './page-facts.mts';
 
 const TONES: Record<ClaimView['state'], PillTone> = { pending: 'info', confirmed: 'success', held: 'warning', rejected: 'error' };
 const LABELS: Record<ClaimView['state'], string> = { pending: 'Pending', confirmed: 'Confirmed', held: 'Held', rejected: 'Rejected' };

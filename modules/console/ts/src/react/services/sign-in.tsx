@@ -8,6 +8,7 @@ import type { Translate } from './i18n.mts';
 import { ScreenFrame } from './screen.tsx';
 import type { ConsoleSignInClient, TotpProof } from './sign-in-client.mts';
 import { signInFailure, signInText } from './sign-in-route.mts';
+import './css/screen.css';
 
 export interface ConsoleSignInProps {
   client: ConsoleSignInClient;

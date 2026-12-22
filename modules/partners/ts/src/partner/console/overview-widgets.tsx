@@ -2,7 +2,8 @@
 // The widgets of the partner Overview. Each reads one part of `GET /overview` over its own range,
 // so a slow part fails alone in its frame. Payouts reads the Settlements page and Payment totals
 // the Payments page.
-import { BarList, CounterGroup, DataGrid, Link, StackedBars, TimeSeries, useConsole, usePoll, useWidgetData, type WidgetProps } from '@launchwrighthq/console/react';
+import { BarList, CounterGroup, DataGrid, Link, useConsole, usePoll, useWidgetData, type WidgetProps } from '@launchwrighthq/console/react';
+import { StackedBars, TimeSeries } from '@launchwrighthq/console/react/charts';
 import { BlockSkeleton, ChartSkeleton, EmptyState, ListSkeleton, ToggleGroup } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import type { OverviewView } from '../../http/overview.mts';

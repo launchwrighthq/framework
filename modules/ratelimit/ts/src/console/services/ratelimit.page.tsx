@@ -1,17 +1,12 @@
 /** @jsxImportSource react */
 // The rate limits page of the console: each policy with its algorithm, limit, window and store, and
 // the current buckets of the policy that `?policy=` opens, in a sheet.
-import { consolePage, CutText, DataGrid, type GridColumn, Icon, Link, refreshAll, StatePill, TimeCell, useConsole, usePoll, useSearchParams } from '@launchwrighthq/console/react';
+import { CutText, DataGrid, type GridColumn, Icon, Link, refreshAll, StatePill, TimeCell, useConsole, usePoll, useSearchParams } from '@launchwrighthq/console/react';
 import { Button, EmptyState, Sheet } from '@launchwrighthq/ui/react';
 import type { ReactNode } from 'react';
 import type { PoliciesView, PolicyRowView } from '../http/policies.mts';
 
-export const meta = consolePage({
-  path: '/ratelimit',
-  permission: 'ratelimit.read',
-  scope: 'platform',
-  nav: { group: 'platform', parent: 'operations', label: 'console.nav.ratelimit', icon: 'list-checks', order: 40 },
-});
+export { ratelimitFacts as meta } from './page-facts.mts';
 
 /** A window in its largest whole unit, for example `15 min`. */
 function windowText(ms: number): string {

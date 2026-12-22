@@ -1,9 +1,7 @@
 // The pieces that the parts of the kit stylesheet share. A part names `--lw-*` variables only
 // (renderCss), so it holds no colour and follows the theme in light and dark.
 import type { ComponentName } from '../classes.mts';
-
-/** The cascade layer of each part file, below the unlayered CSS of a product. */
-export const KIT_LAYER = 'lw-kit';
+import { KIT_LAYER, layeredCss } from '../css-layers.mts';
 
 // The hover and press feedback of a clickable control. The reduced-motion block of each part turns it off.
 export const FEEDBACK = 'background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease, color 120ms ease, transform 120ms ease';
@@ -15,6 +13,9 @@ export const solid = (fill: string, state: 'hover' | 'pressed'): string =>
   `color-mix(in srgb, var(--lw-color-${fill}), var(--lw-color-on-surface) calc(var(--lw-state-${state}) * 2))`;
 // A fill of the state layer on any ground: on-surface at the state share over transparent.
 export const layer = (state: 'hover' | 'pressed'): string => `color-mix(in srgb, var(--lw-color-on-surface) var(--lw-state-${state}), transparent)`;
+
+/** The fill of a raised surface, such as a toast. Light mode lifts it with a shadow, dark mode with a lighter grey. */
+export const RAISED = 'light-dark(var(--lw-color-surface-container-lowest), var(--lw-color-surface-container-high))';
 
 /** The focus ring of a control. */
 export const FOCUS_RING = '{ outline: none; box-shadow: var(--lw-focus-ring); }';
@@ -65,7 +66,7 @@ export interface KitCssPart {
   readonly css: string;
 }
 
-/** The text of the CSS file of `part`: its rules in the `lw-kit` layer. */
+/** The text of the CSS file of `part`: its rules in the kit layer. */
 export function kitCssFile(part: KitCssPart): string {
-  return `/* GENERATED from ${part.name}.mts by pnpm --filter @launchwrighthq/ui kit-css. Do not edit. */\n@layer ${KIT_LAYER} {\n${part.css}}\n`;
+  return `/* GENERATED from ${part.name}.mts by pnpm --filter @launchwrighthq/ui kit-css. Do not edit. */\n${layeredCss(KIT_LAYER, part.css)}`;
 }

@@ -1,50 +1,12 @@
 // Both kits render each component to a string on the server (solid-js/web renderToString and
 // react-dom/server). The same assertions run on both: roles, ARIA attributes and kit classes.
-import { JSDOM } from 'jsdom';
-import { createElement, Fragment } from 'react';
-import { renderToString as reactToString } from 'react-dom/server';
-import { renderToString as solidToString } from 'solid-js/web';
 import { describe, expect, it } from 'vitest';
 import { SHEET_SIZES } from '../support/cases.mts';
 import { cases as reactCases } from '../support/react/kit.tsx';
+import { byId, one, serverKits } from '../support/server.mts';
 import { cases as solidCases } from '../support/solid/kit.tsx';
 
-type Render = (name: string) => Document;
-
-function parse(html: string): Document {
-  return new JSDOM(`<!doctype html><body>${html}</body>`).window.document;
-}
-
-const kits: Array<[string, Render]> = [
-  [
-    'solid',
-    (name) => {
-      const build = solidCases[name];
-      if (build === undefined) throw new Error(`no solid case ${name}`);
-      return parse(solidToString(build));
-    },
-  ],
-  [
-    'react',
-    (name) => {
-      const build = reactCases[name];
-      if (build === undefined) throw new Error(`no react case ${name}`);
-      return parse(reactToString(createElement(Fragment, null, build())));
-    },
-  ],
-];
-
-function one(doc: Document, selector: string): Element {
-  const el = doc.querySelector(selector);
-  if (el === null) throw new Error(`no element ${selector} in ${doc.body.innerHTML}`);
-  return el;
-}
-
-function byId(doc: Document, id: string | null): Element {
-  const el = id === null ? null : doc.getElementById(id);
-  if (el === null) throw new Error(`no element with id ${id}`);
-  return el;
-}
+const kits = serverKits(solidCases, reactCases);
 
 function classes(el: Element): string[] {
   return (el.getAttribute('class') ?? '').split(' ').filter(Boolean);
@@ -73,22 +35,23 @@ describe.each(kits)('%s kit on the server', (_kit, render) => {
     expect(button.textContent).toBe('New item');
   });
 
-  it('Input: a label for the field, hint and error linked by aria-describedby, aria-invalid', () => {
+  it('Input: a label for the field, the error in the place of the hint linked by aria-describedby, aria-invalid', () => {
     const doc = render('input');
     const field = one(doc, 'input');
     expect(one(doc, 'label').getAttribute('for')).toBe('email');
     expect(field.id).toBe('email');
     expect(field.getAttribute('type')).toBe('email');
     expect(field.getAttribute('aria-invalid')).toBe('true');
-    expect(field.getAttribute('aria-describedby')).toBe('email-hint email-error');
-    expect(one(doc, '#email-hint').textContent).toBe('We never share it');
+    expect(field.getAttribute('aria-describedby')).toBe('email-error');
+    expect(doc.querySelector('#email-hint')).toBeNull();
+    expect(one(doc, '#email-error').textContent).toBe('Required');
     expect(one(doc, '#email-error').getAttribute('role')).toBe('alert');
   });
 
   it('Select: a labelled native select with a disabled placeholder and the options', () => {
     const doc = render('select');
     const select = one(doc, '.lw-select__control > select');
-    expect(classes(one(doc, '.lw-select__control > svg'))).toEqual(expect.arrayContaining(['lw-select__chevron', 'lucide-chevron-down']));
+    expect(classes(one(doc, '.lw-select__control > svg'))).toEqual(expect.arrayContaining(['lw-select__chevron', 'lucide-chevrons-up-down']));
     expect(one(doc, 'label').getAttribute('for')).toBe(select.id);
     const options = Array.from(select.querySelectorAll('option'));
     expect(options.map((o) => o.textContent)).toEqual(['Pick one', 'Free', 'Pro', 'Team']);
@@ -241,19 +204,19 @@ describe.each(kits)('%s kit parts on the server', (_kit, render) => {
     expect(classes(one(doc, '.lw-sheet__close > svg'))).toContain('lucide-x');
   });
 
-  it('Sheet: a size class on the left and right sides, none on the bottom side and none by default', () => {
+  it('Sheet: a size class on the left and right sides, none on the bottom side and md by default', () => {
     const sheets = Array.from(render('sheetSizes').querySelectorAll('[role="dialog"]'));
     expect(sheets.map((sheet) => classes(sheet).slice(1))).toEqual([
       ...SHEET_SIZES.map((size) => ['lw-sheet--right', `lw-sheet--${size}`]),
       ['lw-sheet--left', 'lw-sheet--lg'],
       ['lw-sheet--bottom'],
-      ['lw-sheet--right'],
+      ['lw-sheet--right', 'lw-sheet--md'],
     ]);
   });
 
-  it('SheetActions: a row in the form of a sheet with its children in order', () => {
-    const row = one(render('sheetActions'), '.lw-sheet__body > form > .lw-sheet__actions');
-    expect(classes(row)).toEqual(['lw-sheet__actions', 'mine']);
+  it('SheetFooter: a row in the form of a sheet with its children in order', () => {
+    const row = one(render('sheetFooter'), '.lw-sheet__body > form > .lw-sheet__footer');
+    expect(classes(row)).toEqual(['lw-sheet__footer', 'mine']);
     expect(Array.from(row.children).map((el) => el.textContent)).toEqual(['Step 1 of 2', 'Save']);
   });
 
@@ -266,12 +229,12 @@ describe.each(kits)('%s kit parts on the server', (_kit, render) => {
     expect(panel.getAttribute('aria-label')).toBe('Filter panel');
   });
 
-  it('Textarea: a labelled field with hint and error described', () => {
+  it('Textarea: a labelled field that its error describes', () => {
     const doc = render('textarea');
     const field = one(doc, 'textarea');
     expect(one(doc, 'label').getAttribute('for')).toBe('note');
     expect(field.getAttribute('aria-invalid')).toBe('true');
-    expect(field.getAttribute('aria-describedby')).toBe('note-hint note-error');
+    expect(field.getAttribute('aria-describedby')).toBe('note-error');
   });
 
   it('SearchableSelect: a collapsed combobox that shows the chosen label', () => {
@@ -288,7 +251,7 @@ describe.each(kits)('%s kit parts on the server', (_kit, render) => {
     const radios = Array.from(render('radioGroup').querySelectorAll('input[type="radio"]'));
     expect(radios.map((r) => r.hasAttribute('checked'))).toEqual([false, true, false]);
     expect(one(render('radioGroup'), 'legend').textContent).toBe('Plan');
-    expect(one(render('multiSelect'), '.lw-popover__trigger').textContent).toBe('Plans (1)');
+    expect(one(render('multiSelect'), '.lw-multi-select .lw-combobox__chip-label').textContent).toBe('Free');
   });
 
   it('CodeInput: a numeric one-time-code field with the length cap', () => {

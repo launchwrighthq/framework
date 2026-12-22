@@ -2,7 +2,7 @@
 // The Settlements page of the partner console: the terms, the balances, the payout wallet that the
 // manager sets, Request payout with a confirm dialog, the earnings table and the payout requests.
 // The operator sees the same panel through the twin route and never requests.
-import { consolePage, RangeSelect, StatStrip, useConsole, usePoll, useSearchParams, useWrite } from '@launchwrighthq/console/react';
+import { RangeSelect, StatStrip, useConsole, usePoll, useSearchParams, useWrite } from '@launchwrighthq/console/react';
 import { Alert, Badge, Button, Card, Dialog, SectionHead, Select, Tooltip } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import type { PayoutLineView, SettlementsView } from '../../http/settlements.mts';
@@ -11,15 +11,8 @@ import { FIRST_RANGE, money, partnerRange, PARTNER_RANGES, shortDay } from './fi
 import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
 import { EarningsTable, RequestsGrid, termsLine } from './settlements-parts.tsx';
-import { partnerNav } from './top-entries.mts';
 
-export const meta = consolePage({
-  path: '/settlements',
-  permission: 'settlements.read',
-  kinds: ['partner'],
-  title: 'Settlements',
-  nav: partnerNav('settlements'),
-});
+export { partnerSettlementsFacts as meta } from './page-facts.mts';
 
 interface Quote {
   amountMinor: number;

@@ -19,4 +19,8 @@ export const SCREEN_CSS = `
 .lw-console-screen-icon { display: inline-grid; place-items: center; width: 48px; height: 48px; border-radius: var(--lw-radius-md); background: color-mix(in srgb, var(--lw-color-primary) 10%, transparent); color: var(--lw-color-primary); }
 .lw-console-screen-message[role="alert"] .lw-console-screen-icon { background: color-mix(in srgb, var(--lw-color-danger) 10%, transparent); color: var(--lw-color-danger); }
 .lw-console-screen-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; margin-top: 8px; }
+@media (max-width: 480px) {
+  .lw-console-screen { padding: 40px 16px; }
+  .lw-console-screen-card { padding: 24px 20px; }
+}
 ${LOADER_CSS}`;

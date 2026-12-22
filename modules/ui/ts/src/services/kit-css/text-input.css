@@ -1,0 +1,81 @@
+/* GENERATED from text-input.mts by pnpm --filter @launchwrighthq/ui kit-css. Do not edit. */
+@layer theme, base, components.lw-kit, components.lw-console, utilities;
+@layer components.lw-kit {
+.lw-input__field:focus-visible, .lw-textarea__field:focus-visible { outline: none; box-shadow: var(--lw-focus-ring); }
+.lw-input { position: relative; display: grid; gap: 4px; font: 14px/1.4 var(--lw-font-sans); color: var(--lw-color-on-surface); }
+.lw-input { align-content: start; }
+.lw-input__label { font-weight: 500; }
+.lw-input__label--hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.lw-input__hint { margin: 0; color: var(--lw-color-on-surface-variant); font-size: 12px; line-height: 18px; }
+.lw-input__error { display: flex; gap: 5px; margin: 0; color: var(--lw-color-error); font-size: 12px; line-height: 18px; }
+.lw-input__error > svg { flex: none; width: 12px; height: 12px; margin-top: 3px; }
+.lw-input__error > span { min-width: 0; overflow-wrap: anywhere; }
+.lw-input__field {
+  box-sizing: border-box;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--lw-color-outline);
+  border-radius: var(--lw-radius-sm);
+  background: var(--lw-color-surface-container-lowest);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--lw-color-shadow) 5%, transparent);
+  color: var(--lw-color-on-surface);
+  font: inherit;
+}
+.lw-input__field:focus-visible, .lw-textarea__field:focus-visible { border-color: var(--lw-color-primary); }
+.lw-input__field:disabled, .lw-textarea__field:disabled { cursor: not-allowed; opacity: 0.5; }
+.lw-input__field::placeholder, .lw-textarea__field::placeholder { color: var(--lw-color-on-surface-variant); opacity: 1; }
+.lw-input__field--sm { height: 32px; }
+.lw-input__field--lg { height: 44px; }
+.lw-input__field[aria-invalid="true"] { border-color: var(--lw-color-error); }
+/* Without an addon the control has no box of its own, and the field draws the border. */
+.lw-input__control { display: contents; }
+.lw-input__control--framed {
+  box-sizing: border-box;
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  height: 36px;
+  overflow: hidden;
+  border: 1px solid var(--lw-color-outline);
+  border-radius: var(--lw-radius-sm);
+  background: var(--lw-color-surface-container-lowest);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--lw-color-shadow) 5%, transparent);
+}
+.lw-input__control--sm { height: 32px; }
+.lw-input__control--lg { height: 44px; }
+.lw-input__control--framed:has(> .lw-input__field[aria-invalid="true"]) { border-color: var(--lw-color-error); }
+.lw-input__control--framed:has(> .lw-input__field:focus-visible) { border-color: var(--lw-color-primary); box-shadow: var(--lw-focus-ring); }
+.lw-input__control--framed:has(> .lw-input__field:disabled) { cursor: not-allowed; opacity: 0.5; }
+.lw-input__control--framed > .lw-input__field { flex: 1 1 0; width: 100%; height: auto; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.lw-input__control--framed > .lw-input__field:disabled { opacity: 1; }
+.lw-input__prefix, .lw-input__suffix { display: flex; flex: none; align-items: center; padding: 0 12px; background: var(--lw-color-surface-container); color: var(--lw-color-on-surface-variant); white-space: nowrap; }
+.lw-input__prefix { border-inline-end: 1px solid var(--lw-color-outline-variant); }
+.lw-input__suffix { border-inline-start: 1px solid var(--lw-color-outline-variant); }
+/* The field runs under the icon, so a click on the icon puts the caret in the field. */
+.lw-input__icon { display: flex; flex: none; align-items: center; justify-content: center; width: 38px; margin-inline-end: -38px; color: var(--lw-color-on-surface-variant); pointer-events: none; }
+.lw-input__icon + .lw-input__field { padding-inline-start: 35px; }
+.lw-input__end { display: flex; flex: none; align-items: center; gap: 4px; padding-inline-end: 11px; color: var(--lw-color-on-surface-variant); }
+.lw-input__end:has(> button) { padding-inline-end: 5px; }
+.lw-input__icon svg, .lw-input__end svg { width: 16px; height: 16px; }
+.lw-textarea { position: relative; display: grid; gap: 4px; font: 14px/1.4 var(--lw-font-sans); color: var(--lw-color-on-surface); }
+.lw-textarea { align-content: start; }
+.lw-textarea__label { font-weight: 500; }
+.lw-textarea__label--hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.lw-textarea__hint { margin: 0; color: var(--lw-color-on-surface-variant); font-size: 12px; line-height: 18px; }
+.lw-textarea__error { display: flex; gap: 5px; margin: 0; color: var(--lw-color-error); font-size: 12px; line-height: 18px; }
+.lw-textarea__error > svg { flex: none; width: 12px; height: 12px; margin-top: 3px; }
+.lw-textarea__error > span { min-width: 0; overflow-wrap: anywhere; }
+.lw-textarea__field {
+  padding: 8px 12px;
+  border: 1px solid var(--lw-color-outline);
+  border-radius: var(--lw-radius-sm);
+  background: var(--lw-color-surface-container-lowest);
+  color: var(--lw-color-on-surface);
+  font: inherit;
+}
+.lw-textarea__field { box-sizing: border-box; min-width: 0; min-height: 88px; resize: vertical; }
+.lw-textarea__field--sm { min-height: 60px; padding: 5px 12px; }
+.lw-textarea__field--lg { min-height: 124px; padding: 11px 14px; }
+.lw-textarea__field[aria-invalid="true"] { border-color: var(--lw-color-error); }
+}

@@ -3,11 +3,11 @@
 // pages as child links under it. The closed groups, the open parents and the rail choice are
 // operator preferences.
 import { Avatar } from '@launchwrighthq/ui/react';
-import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { type MouseEvent, type ReactNode, type RefObject, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { brandParts, type ConsoleBrandOption } from './brand.tsx';
 import { useConsole } from './context.tsx';
 import { Icon } from './icons.tsx';
-import { placeEntry, placeEntryOf, showLitEntry } from './nav-scroll.mts';
+import { showLitEntry } from './nav-scroll.mts';
 import type { NavGroup, NavItem } from './route-table.mts';
 import { NavLine } from './sidebar-entries.tsx';
 import { useLocation } from './router.tsx';
@@ -76,14 +76,21 @@ export function OperatorFooter({ signOut }: { signOut?: (() => Promise<void>) | 
   );
 }
 
+interface BrandRowProps {
+  brand: ConsoleBrandOption;
+  rail: boolean;
+  onRail: ((rail: boolean) => void) | undefined;
+  onClose: (() => void) | undefined;
+}
+
 /**
  * The brand row: a text brand gets a round mark with its first letter. The rail button sits at its
- * end, and in rail mode under the mark.
+ * end, and in rail mode under the mark. In the drawer the close button takes the place of the rail button.
  */
-function BrandRow({ brand, rail, onRail }: { brand: ConsoleBrandOption; rail: boolean; onRail: ((rail: boolean) => void) | undefined }): ReactNode {
+function BrandRow({ brand, rail, onRail, onClose }: BrandRowProps): ReactNode {
   const { t } = useConsole();
   const parts = brandParts(brand);
-  if (parts === null && onRail === undefined) return null;
+  if (parts === null && onRail === undefined && onClose === undefined) return null;
   const label = t(rail ? 'console.shell.railOff' : 'console.shell.railOn');
   return (
     <div className="lw-console-brand">
@@ -92,6 +99,11 @@ function BrandRow({ brand, rail, onRail }: { brand: ConsoleBrandOption; rail: bo
       {onRail ? (
         <button type="button" className="lw-console-rail-button" aria-label={label} title={label} aria-pressed={rail} onClick={() => onRail(!rail)}>
           <Icon name={rail ? 'panel-left' : 'panel-left-close'} size={16} />
+        </button>
+      ) : null}
+      {onClose ? (
+        <button type="button" className="lw-console-drawer-close" aria-label={t('console.shell.menuClose')} title={t('console.shell.menuClose')} onClick={onClose}>
+          <Icon name="x" size={20} />
         </button>
       ) : null}
     </div>
@@ -145,29 +157,13 @@ function Group({ group, active, rail, heading, closed, onClose, open, onOpen }: 
   );
 }
 
-interface NavScroll {
-  navRef: RefObject<HTMLElement | null>;
-  popups: { onPointerOver?: (event: { target: EventTarget }) => void; onFocus?: (event: { target: EventTarget }) => void; onScroll?: () => void };
-}
-
-/**
- * Shows the lit entry on load, on a new lit entry, on a mode change and when the closed groups load.
- * In rail mode the entry under the pointer or the focus, and the last one on a scroll, gets its place.
- */
-function useNavScroll({ lit, rail, ready }: { lit: NavItem | null; rail: boolean; ready: boolean }): NavScroll {
+/** The ref of the nav. It shows the lit entry on load, on a new lit entry, on a mode change and when the closed groups load. */
+function useNavScroll({ lit, rail, ready }: { lit: NavItem | null; rail: boolean; ready: boolean }): RefObject<HTMLElement | null> {
   const navRef = useRef<HTMLElement>(null);
-  const last = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (navRef.current !== null) showLitEntry(navRef.current);
   }, [lit, rail, ready]);
-  if (!rail) return { navRef, popups: {} };
-  const reach = (event: { target: EventTarget }): void => {
-    last.current = placeEntryOf(event.target) ?? last.current;
-  };
-  const onScroll = (): void => {
-    if (last.current !== null) placeEntry(last.current);
-  };
-  return { navRef, popups: { onPointerOver: reach, onFocus: reach, onScroll } };
+  return navRef;
 }
 
 /** The id of the parent that holds `item`, or null. */
@@ -208,21 +204,38 @@ export interface SidebarProps {
   rail?: boolean;
   /** Turns rail mode on or off. Absent: no rail button. */
   onRailChange?: (rail: boolean) => void;
+  /** False while the drawer of a narrow window is closed: the focus then skips the sidebar. Default true. */
+  open?: boolean;
+  /** Closes the drawer of a narrow window: its close button and a click on a link call it. Absent: no close button. */
+  onClose?: () => void;
 }
 
-export function Sidebar({ nav, brand, active, signOut, rail = false, onRailChange }: SidebarProps): ReactNode {
+/** True for a click on a link of the nav, the link of the current page too. */
+function isLinkClick(event: MouseEvent): boolean {
+  return event.target instanceof Element && event.target.closest('a') !== null;
+}
+
+export function Sidebar({ nav, brand, active, signOut, rail = false, onRailChange, open = true, onClose }: SidebarProps): ReactNode {
   const { t } = useConsole();
   const { pathname } = useLocation();
+  const wide = useRailWidth();
   const closed = usePreference(SIDEBAR_CLOSED_KEY, isStringList);
   const lit = active !== undefined ? active : (nav.flatMap((g) => g.items).find((i) => i.path === pathname) ?? null);
   const closedIds = closed.value ?? [];
   const setClosed = (id: string, next: boolean): void => closed.save(next ? [...closedIds.filter((x) => x !== id), id] : closedIds.filter((x) => x !== id));
   const parents = useOpenParents(nav, lit);
-  const { navRef, popups } = useNavScroll({ lit, rail, ready: closed.ready });
+  const navRef = useNavScroll({ lit, rail, ready: closed.ready });
   return (
-    <aside className="lw-console-sidebar" id={SIDEBAR_ID} data-rail={rail ? 'true' : undefined}>
-      <BrandRow brand={brand} rail={rail} onRail={onRailChange} />
-      <nav ref={navRef} className="lw-console-nav" aria-label={t('console.shell.navigation')} {...popups}>
+    <aside className="lw-console-sidebar" id={SIDEBAR_ID} inert={!open && !wide} data-rail={rail ? 'true' : undefined}>
+      <BrandRow brand={brand} rail={rail} onRail={onRailChange} onClose={onClose} />
+      <nav
+        ref={navRef}
+        className="lw-console-nav"
+        aria-label={t('console.shell.navigation')}
+        onClick={(event) => {
+          if (isLinkClick(event)) onClose?.();
+        }}
+      >
         {nav.map((g, i) => (
           <Group
             key={g.group}

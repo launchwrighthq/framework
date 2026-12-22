@@ -2,14 +2,8 @@ import { useNow } from '@launchwrighthq/ui/react';
 import type { ReactNode } from 'react';
 import { EndpointGrid } from '../../react/services/endpoint-grid.tsx';
 import { CellLines, StatePill, TimeCell } from '../../react/services/grid-cells.tsx';
-import { consolePage } from '../../react/services/page.mts';
 
-export const meta = consolePage({
-  path: '/entitlements',
-  permission: 'payments.read',
-  scope: 'platform',
-  nav: { group: 'overview', parent: 'payments', label: 'console.nav.entitlements', icon: 'ticket', order: 30 },
-});
+export { entitlementsFacts as meta } from './page-facts.mts';
 
 // A local copy of the wire type `EntitlementView` of `@launchwrighthq/payments/console`.
 interface EntitlementRow {

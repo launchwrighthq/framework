@@ -544,8 +544,8 @@ in one query for the whole page.
   Settlements, Integrations with Deliveries, API and apps and API docs (`integrations.read`; API
   docs behind switch `api`, API and apps also with the switch off), the OAuth consent page `/oauth/authorize`, Members
   (`members.read`), Settings with General (language, time format, time zone,
-  saved as the preference `partners.general`) and Sessions. Load `PARTNERS_CSS` after
-  `CONSOLE_CSS`. Build the bundle with
+  saved as the preference `partners.general`) and Sessions. Add `PARTNERS_CSS` in a
+  `<style>` element. Build the bundle with
   `lw console build --kind partner` and `{ "partner": ["/partners/ts/src/partner/"] }` in
   `console-kinds.json`.
 - The spend import reads CSV and TSV with no peer. XLSX and XLS need the optional peer `xlsx` from

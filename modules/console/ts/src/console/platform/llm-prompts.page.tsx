@@ -6,15 +6,9 @@ import { DataGrid } from '../../react/services/data-grid.tsx';
 import { usePoll, useWrite } from '../../react/services/data.mts';
 import { Form, useZodForm } from '../../react/services/form.tsx';
 import { StatePill, TimeCell } from '../../react/services/grid-cells.tsx';
-import { consolePage } from '../../react/services/page.mts';
 import { useSearchParams } from '../../react/services/router.tsx';
 
-export const meta = consolePage({
-  path: '/llm/prompts',
-  permission: 'llm.prompts.read',
-  scope: 'platform',
-  nav: { group: 'platform', parent: 'llm', label: 'console.nav.llmPrompts', icon: 'file-text', order: 30 },
-});
+export { llmPromptsFacts as meta } from './page-facts.mts';
 
 // Local copies of the wire types `PromptFolderView` and `PromptVersionsView` of `@launchwrighthq/llm/console`.
 interface PromptFile {

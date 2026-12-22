@@ -5,7 +5,7 @@ import { BlockSkeleton } from '@launchwrighthq/ui/react';
 import { type ReactNode, useCallback } from 'react';
 import type { AuditPageView } from '../../audit/http/audit.mts';
 import { BarList } from '../../react/services/bar-list.tsx';
-import { useRangePoll } from '../../react/services/charts.tsx';
+import { useRangePoll } from '../../react/services/chart-range.tsx';
 import { useConsole } from '../../react/services/context.tsx';
 import { usePoll } from '../../react/services/data.mts';
 import { TimeCell } from '../../react/services/grid-cells.tsx';

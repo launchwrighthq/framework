@@ -12,6 +12,7 @@ import { Bubbles, CountryLabels } from './world-map-bubbles.tsx';
 import { WORLD_MAP_HEIGHT, WORLD_MAP_WIDTH } from './world-map-size.mts';
 import { viewBoxOf, WHOLE_MAP } from './world-map-view.mts';
 import { useMapZoom } from './world-map-zoom.tsx';
+import './css/world-map.css';
 
 /** The palest country with a value still reads as one against a country without. */
 const MIN_OPACITY = 0.25;

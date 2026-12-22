@@ -39,7 +39,7 @@ const kits: Array<[string, Record<string, unknown>, readonly Story[]]> = [
 ];
 
 describe.each(kits)('%s kit stories', (kitName, kit, stories) => {
-  const covered = new Set(stories.map((s) => s.component));
+  const covered = new Set(stories.flatMap((s) => [s.component, ...(s.parts ?? [])]));
 
   it('pass every check of checkStories', () => {
     expect(checkStories(stories)).toEqual([]);
@@ -67,7 +67,7 @@ describe('kit story parity', () => {
 describe('defineStory', () => {
   it('fills the title, the name and the empty parts from the id', () => {
     const story = defineStory({ id: 'confirm-dialog', group: 'Overlays', component: 'C' });
-    expect(story).toEqual({ id: 'confirm-dialog', group: 'Overlays', title: 'Confirm Dialog', name: 'ConfirmDialog', component: 'C', render: undefined, about: '', from: undefined, layout: 'centered', controls: {}, presets: {} });
+    expect(story).toEqual({ id: 'confirm-dialog', group: 'Overlays', title: 'Confirm Dialog', name: 'ConfirmDialog', component: 'C', parts: [], render: undefined, about: '', from: undefined, layout: 'centered', controls: {}, presets: {} });
   });
 
   it('keeps a given title and name', () => {

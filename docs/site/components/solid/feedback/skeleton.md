@@ -49,4 +49,4 @@ import { Skeleton } from '@launchwrighthq/ui/solid';
 ## Links
 
 - <a href="/framework/examples/client/app/ui-elements/feedback" target="_self">Open in the Client example</a>
-- [The source of Skeleton on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/display.tsx)
+- [The source of Skeleton on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/skeleton.tsx)

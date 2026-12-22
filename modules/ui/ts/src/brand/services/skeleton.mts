@@ -33,12 +33,12 @@ export function themeSkeleton(input: ThemeSkeletonInput): Array<{ path: string; 
     version: '0.1.0',
     private: true,
     type: 'module',
-    exports: { '.': './src/index.mts', './theme.css': './css/theme.css', './tailwind.css': './css/tailwind.css' },
+    exports: { '.': './src/index.mts', './theme.css': './css/theme.css', './kit.css': './css/kit.css', './tailwind.css': './css/tailwind.css' },
     dependencies: { '@launchwrighthq/ui': input.uiVersion },
   };
   const index = [
     `// The ${input.name} theme. Change the seed or the variant, then run \`lw theme build\`.`,
-    "import { defineTheme, themeProvider } from '@launchwrighthq/ui';",
+    "import { defineTheme, themeProvider } from '@launchwrighthq/ui/theme';",
     '',
     `export const ${id}Theme = defineTheme({ name: '${input.name}', seed: '${theme.tokens.source.seed}', variant: '${variant}' });`,
     '',
@@ -53,9 +53,10 @@ export function themeSkeleton(input: ThemeSkeletonInput): Array<{ path: string; 
     '',
     `The \`${input.name}\` theme for Launchwright. The colour roles come from seed \`${theme.tokens.source.seed}\` and variant \`${variant}\`.`,
     '',
-    '- Change the theme in `src/index.mts`, then run `lw theme build` to write `css/theme.css` and `css/tailwind.css`.',
+    '- Change the theme in `src/index.mts`, then run `lw theme build` to write `css/theme.css`, `css/kit.css` and `css/tailwind.css`.',
     `- Add \`${id}ThemeProvider\` to the app providers and set \`ui: { theme: '${input.name}' }\` in the config.`,
-    '- Import `css/theme.css` once in each app. With Tailwind 4, also import `css/tailwind.css`.',
+    '- Import `css/theme.css` once in each app. Each kit component brings its own rules. With Tailwind 4, also import `css/tailwind.css`.',
+    '- A plain HTML page also links `css/kit.css`, which holds every kit rule.',
     '',
   ].join('\n');
   return [

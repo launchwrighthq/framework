@@ -33,6 +33,26 @@ export function recorder(into: string[]): Plugin {
   };
 }
 
+export interface ChunkFiles {
+  /** The module ids of the chunk, with their query. */
+  ids: string[];
+  /** True for a chunk that the entry loads with static imports. */
+  first: boolean;
+}
+
+/** Records the files of every chunk of a build, and which chunks load first. */
+export function chunkRecorder(into: ChunkFiles[]): Plugin {
+  return {
+    name: 'test-chunk-recorder',
+    generateBundle(_o, bundle) {
+      const chunks = Object.values(bundle).filter((out) => out.type === 'chunk');
+      const first = new Set(chunks.filter((c) => c.isEntry).map((c) => c.fileName));
+      for (const name of first) for (const next of chunks.find((c) => c.fileName === name)?.imports ?? []) first.add(next);
+      into.push(...chunks.map((c) => ({ ids: c.moduleIds, first: first.has(c.fileName) })));
+    },
+  };
+}
+
 /** Builds `fixtures/<fixture>` into a temp folder, with `extra` merged over the console preset. */
 export async function viteBuild(fixture: string, extra: UserConfig): Promise<void> {
   const outDir = await tmpDir();

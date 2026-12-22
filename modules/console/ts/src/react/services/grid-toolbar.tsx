@@ -9,6 +9,7 @@ import { SEARCH_KEY } from './grid-static.mts';
 import { type GridState, withFilter } from './grid-state.mts';
 import type { Translate } from './i18n.mts';
 import { Icon } from './icons.tsx';
+import './css/grid.css';
 
 /** The wait after the last key press before a search or text filter value reaches the URL, in milliseconds. */
 export const SEARCH_DEBOUNCE_MS = 300;

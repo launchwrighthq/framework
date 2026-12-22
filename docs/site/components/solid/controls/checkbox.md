@@ -4,7 +4,7 @@
 
 Kit: Client kit (Solid). Group: Controls.
 
-A native check box with its label. A click on the label flips it.
+A check box with its label. A click on the label flips it. The mixed state is for a parent whose children are not all on.
 
 ## Examples
 
@@ -28,6 +28,26 @@ import { Checkbox } from '@launchwrighthq/ui/solid';
 <Checkbox label="Email me a weekly summary" checked />
 ```
 
+### Mixed
+
+<KitExample kit="solid" story="checkbox" preset="mixed" />
+
+```tsx
+import { Checkbox } from '@launchwrighthq/ui/solid';
+
+<Checkbox label="Email me a weekly summary" indeterminate />
+```
+
+### Invalid
+
+<KitExample kit="solid" story="checkbox" preset="invalid" />
+
+```tsx
+import { Checkbox } from '@launchwrighthq/ui/solid';
+
+<Checkbox label="Email me a weekly summary" invalid />
+```
+
 ### Disabled
 
 <KitExample kit="solid" story="checkbox" preset="disabled" />
@@ -44,10 +64,12 @@ import { Checkbox } from '@launchwrighthq/ui/solid';
 |---|---|---|---|
 | `label` | `string` | `"Email me a weekly summary"` | The text after the box. |
 | `checked` | `boolean` | `false` | The state of the box. |
+| `indeterminate` | `boolean` | `false` | Draws the mixed state. |
+| `invalid` | `boolean` | `false` | Marks the box invalid (aria-invalid). |
 | `disabled` | `boolean` | `false` | Turns the box off. |
 | `onChange` | `function` |  | Called with the new state. |
 
 ## Links
 
 - <a href="/framework/examples/client/app/ui-elements/controls" target="_self">Open in the Client example</a>
-- [The source of Checkbox on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/controls.tsx)
+- [The source of Checkbox on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/check-inputs.tsx)

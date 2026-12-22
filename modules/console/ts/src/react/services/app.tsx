@@ -30,6 +30,11 @@ import { createStaleBundleReload, type StaleBundleReload } from './stale-bundle.
 import { type UserTabDef, UserTabContext } from './user-tabs.tsx';
 import { type WidgetDef, WidgetContext } from './widgets.tsx';
 import { type AudienceCardDef, AudienceCardContext } from './audience-cards.tsx';
+import './css/sidebar.css';
+import './css/shell.css';
+import './css/page.css';
+import './css/read.css';
+import './css/screen.css';
 
 /** The enter route of a console that signs in by magic link (`/enter#t=<token>`). */
 export interface ConsoleEnterRoute {

@@ -33,7 +33,6 @@ import {
   PageHeader,
   Pager,
   Popover,
-  QrCode,
   RadioGroup,
   ReasonDialog,
   RelativeTime,
@@ -41,7 +40,7 @@ import {
   SectionHead,
   Select,
   Sheet,
-  SheetActions,
+  SheetFooter,
   Skeleton,
   Spinner,
   StatCard,
@@ -58,6 +57,7 @@ import {
   useCloseGuard,
   useOverlayClose,
 } from '../../../src/react/index.mts';
+import { QrCode } from '../../../src/react/services/qr.tsx';
 import { CASE_DATA, SHEET_SIZES, closeGuard, log } from '../cases.mts';
 
 function ToasterCase(): ReactNode {
@@ -263,13 +263,13 @@ export const cases: Record<string, () => ReactNode> = {
       <Sheet open title="none" onClose={() => undefined} />
     </>
   ),
-  sheetActions: () => (
+  sheetFooter: () => (
     <Sheet open title="New item" onClose={() => undefined}>
       <form>
-        <SheetActions className="mine">
+        <SheetFooter className="mine">
           <span>Step 1 of 2</span>
           <Button>Save</Button>
-        </SheetActions>
+        </SheetFooter>
       </form>
     </Sheet>
   ),

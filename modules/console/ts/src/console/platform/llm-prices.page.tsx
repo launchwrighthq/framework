@@ -8,16 +8,10 @@ import { FormSection } from '../../react/services/form-layout.tsx';
 import { useZodForm } from '../../react/services/form.tsx';
 import { StatePill, TimeCell } from '../../react/services/grid-cells.tsx';
 import type { TypedField } from '../../react/services/json-editor.tsx';
-import { consolePage } from '../../react/services/page.mts';
 import { PageHeader } from '../../react/services/page-header.tsx';
 import { ZodFields } from '../shared/zod-fields.tsx';
 
-export const meta = consolePage({
-  path: '/llm/prices',
-  permission: 'llm.prices.read',
-  scope: 'platform',
-  nav: { group: 'platform', parent: 'llm', label: 'console.nav.llmPrices', icon: 'badge-percent', order: 20 },
-});
+export { llmPricesFacts as meta } from './page-facts.mts';
 
 // A local copy of the wire type `PriceView` of `@launchwrighthq/llm/console`.
 interface PriceRow {

@@ -10,8 +10,9 @@ function startOf(html: string): string | undefined {
 afterEach(() => document.body.replaceChildren());
 
 describe('startControl', () => {
-  it('gives the first control of the panel', () => {
-    expect(startOf('<button id="close"></button><input id="host">')).toBe('close');
+  it('gives the first field of the panel, else its first control', () => {
+    expect(startOf('<button id="help"></button><input id="host">')).toBe('host');
+    expect(startOf('<button id="help"></button><button id="next"></button>')).toBe('help');
   });
 
   it('gives the first control of the marked fields', () => {

@@ -3,6 +3,7 @@
 // largest landmass, and the names of the countries that fit at the current zoom.
 import type { ReactNode } from 'react';
 import { COUNTRIES, SMALL } from './world-atlas.mts';
+import './css/world-map.css';
 
 /** The bubble radius in map units (960 wide): the least value and the largest. */
 const BUBBLE_MIN = 3;

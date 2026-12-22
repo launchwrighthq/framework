@@ -15,7 +15,7 @@ A busy indicator with an accessible name.
 ```tsx
 import { Spinner } from '@launchwrighthq/ui/solid';
 
-<Spinner label="Loading" />
+<Spinner size="md" label="Loading" />
 ```
 
 ### Saving
@@ -25,16 +25,37 @@ import { Spinner } from '@launchwrighthq/ui/solid';
 ```tsx
 import { Spinner } from '@launchwrighthq/ui/solid';
 
-<Spinner label="Saving" />
+<Spinner size="md" label="Saving" />
+```
+
+### Small
+
+<KitExample kit="solid" story="spinner" preset="small" />
+
+```tsx
+import { Spinner } from '@launchwrighthq/ui/solid';
+
+<Spinner size="sm" label="Loading" />
+```
+
+### Large
+
+<KitExample kit="solid" story="spinner" preset="large" />
+
+```tsx
+import { Spinner } from '@launchwrighthq/ui/solid';
+
+<Spinner size="lg" label="Loading" />
 ```
 
 ## Props
 
 | Name | Type | Default | Description |
 |---|---|---|---|
+| `size` | `'sm' \| 'md' \| 'lg'` | `"md"` | 16, 24 or 40 px. |
 | `label` | `string` | `"Loading"` | The accessible name. |
 
 ## Links
 
 - <a href="/framework/examples/client/app/ui-elements/feedback" target="_self">Open in the Client example</a>
-- [The source of Spinner on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/content.tsx)
+- [The source of Spinner on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/spinner.tsx)

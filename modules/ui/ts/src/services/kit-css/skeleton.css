@@ -1,5 +1,6 @@
 /* GENERATED from skeleton.mts by pnpm --filter @launchwrighthq/ui kit-css. Do not edit. */
-@layer lw-kit {
+@layer theme, base, components.lw-kit, components.lw-console, utilities;
+@layer components.lw-kit {
 .lw-skeleton {
   display: block;
   height: 1em;

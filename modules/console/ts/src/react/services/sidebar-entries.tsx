@@ -12,6 +12,9 @@ import { Link, useNavigate } from './router.tsx';
 /** How often the counts of the sidebar are read again, in milliseconds. */
 export const NAV_COUNT_MS = 60_000;
 
+/** From the 40 px entry in the middle of the 64 px rail to 8 px right of the rail, in CSS pixels. */
+const RAIL_TIP_GAP = 20;
+
 /** The count of each entry, read again each `NAV_COUNT_MS`. A count of 0 or no count is null. */
 function useNavCounts(id: string, items: readonly NavItem[]): Array<number | null> {
   const { client } = useConsole();
@@ -60,7 +63,7 @@ function NavIcon({ name, dot }: { name: ConsoleIconName | undefined; dot: boolea
 
 /** In rail mode, a tooltip with the label; otherwise the bare trigger. */
 function RailTip({ rail, label, children }: { rail: boolean; label: string; children: (tip: Partial<TooltipTriggerProps>) => ReactNode }): ReactNode {
-  return rail ? <Tooltip content={label}>{children}</Tooltip> : children({});
+  return rail ? <Tooltip content={label} side="right" gap={RAIL_TIP_GAP}>{children}</Tooltip> : children({});
 }
 
 /** A top entry with one page: a link with its icon, its label and its count. */
@@ -157,7 +160,7 @@ function RailParent({ parent, active }: { parent: NavParent; active: NavItem | n
   );
   return (
     <div className="lw-console-nav-rail-parent" data-active={holds ? 'true' : undefined}>
-      <Menu className="lw-console-nav-menu" label={trigger} items={items} />
+      <Menu className="lw-console-nav-menu" label={trigger} items={items} side="right" />
     </div>
   );
 }

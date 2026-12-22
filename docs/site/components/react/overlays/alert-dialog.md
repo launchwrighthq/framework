@@ -65,4 +65,4 @@ import { AlertDialog } from '@launchwrighthq/ui/react';
 ## Links
 
 - <a href="/framework/examples/admin/ui-elements/overlays" target="_self">Open in the Admin example</a>
-- [The source of AlertDialog on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/dialogs.tsx)
+- [The source of AlertDialog on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/confirm.tsx)

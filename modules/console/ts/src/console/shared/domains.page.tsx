@@ -9,14 +9,10 @@ import { FormSheet } from '../../react/services/form-dialog.tsx';
 import { useZodForm } from '../../react/services/form.tsx';
 import { type PillTone, StatePill, TimeCell } from '../../react/services/grid-cells.tsx';
 import type { RowAction } from '../../react/services/grid-row-actions.tsx';
-import { consolePage } from '../../react/services/page.mts';
 import { ActionButton, PageHeader } from '../../react/services/page-header.tsx';
+import '../../react/services/css/cell.css';
 
-export const meta = consolePage({
-  path: '/domains',
-  permission: 'tenancy.domains',
-  nav: { group: 'setup', parent: 'settings', label: 'console.nav.domains', icon: 'globe', order: 30 },
-});
+export { domainsFacts as meta } from './page-facts.mts';
 
 /** A domain as the page reads it. A write answer can come without its record, so the page never reads one blind. */
 export type DomainRow = Omit<DomainView, 'record'> & { record?: DomainView['record'] | null };

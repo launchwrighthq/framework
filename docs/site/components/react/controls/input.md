@@ -4,7 +4,7 @@
 
 Kit: Admin kit (React). Group: Controls.
 
-A text field with its label, a hint and an error message. The hint and the error describe the field for assistive technology.
+A text field with its label, a hint and an error message. A prefix and a suffix are tinted cells inside the border.
 
 ## Examples
 
@@ -15,7 +15,13 @@ A text field with its label, a hint and an error message. The hint and the error
 ```tsx
 import { Input } from '@launchwrighthq/ui/react';
 
-<Input label="Email" type="email" placeholder="ada@example.com" />
+<Input
+  label="Email"
+  type="email"
+  placeholder="ada@example.com"
+  size="md"
+  count={0}
+ />
 ```
 
 ### Error
@@ -30,6 +36,8 @@ import { Input } from '@launchwrighthq/ui/react';
   type="email"
   placeholder="ada@example.com"
   error="Enter a valid email address."
+  size="md"
+  count={0}
  />
 ```
 
@@ -45,6 +53,144 @@ import { Input } from '@launchwrighthq/ui/react';
   type="email"
   placeholder="ada@example.com"
   hint="We send the receipt to this address."
+  size="md"
+  count={0}
+ />
+```
+
+### Prefix
+
+<KitExample kit="react" story="input" preset="prefix" layout="fill" />
+
+```tsx
+import { Input } from '@launchwrighthq/ui/react';
+
+<Input
+  label="Website"
+  type="text"
+  placeholder="northwind.example"
+  size="md"
+  prefix="https://"
+  count={0}
+ />
+```
+
+### Suffix
+
+<KitExample kit="react" story="input" preset="suffix" layout="fill" />
+
+```tsx
+import { Input } from '@launchwrighthq/ui/react';
+
+<Input
+  label="Discount"
+  type="text"
+  placeholder="15"
+  size="md"
+  suffix="%"
+  count={0}
+ />
+```
+
+### Icons
+
+<KitExample kit="react" story="input" preset="icons" layout="fill" />
+
+```tsx
+import { Input } from '@launchwrighthq/ui/react';
+
+<Input
+  label="Email"
+  type="email"
+  placeholder="ada@example.com"
+  size="md"
+  icon="mail"
+  end="check"
+  count={0}
+ />
+```
+
+### Search
+
+<KitExample kit="react" story="input" preset="search" layout="fill" />
+
+```tsx
+import { Input } from '@launchwrighthq/ui/react';
+
+<Input
+  label="Search"
+  type="search"
+  placeholder="Search projects"
+  labelHidden
+  size="md"
+  icon="search"
+  count={0}
+ />
+```
+
+### Counter
+
+<KitExample kit="react" story="input" preset="counter" layout="fill" />
+
+```tsx
+import { Input } from '@launchwrighthq/ui/react';
+
+<Input
+  label="Subject"
+  type="text"
+  placeholder="Your December invoice"
+  tip="The first line that a reader sees."
+  size="md"
+  count={40}
+ />
+```
+
+### Aside
+
+<KitExample kit="react" story="input" preset="aside" layout="fill" />
+
+```tsx
+import { Input } from '@launchwrighthq/ui/react';
+
+<Input
+  label="Password"
+  type="password"
+  hint="12 characters or more."
+  aside="Forgot it?"
+  size="md"
+  count={0}
+ />
+```
+
+### Small
+
+<KitExample kit="react" story="input" preset="small" layout="fill" />
+
+```tsx
+import { Input } from '@launchwrighthq/ui/react';
+
+<Input
+  label="Email"
+  type="email"
+  placeholder="ada@example.com"
+  size="sm"
+  count={0}
+ />
+```
+
+### Large
+
+<KitExample kit="react" story="input" preset="large" layout="fill" />
+
+```tsx
+import { Input } from '@launchwrighthq/ui/react';
+
+<Input
+  label="Email"
+  type="email"
+  placeholder="ada@example.com"
+  size="lg"
+  count={0}
  />
 ```
 
@@ -59,7 +205,9 @@ import { Input } from '@launchwrighthq/ui/react';
   label="Email"
   type="email"
   placeholder="ada@example.com"
+  size="md"
   disabled
+  count={0}
  />
 ```
 
@@ -71,10 +219,20 @@ import { Input } from '@launchwrighthq/ui/react';
 | `type` | `'text' \| 'email' \| 'password' \| 'number' \| 'search' \| 'url' \| 'tel'` | `"email"` | The native input type. |
 | `placeholder` | `string` | `"ada@example.com"` | The text in the empty field. |
 | `hint` | `string` | `""` | A line under the field. It describes the field for assistive technology. |
-| `error` | `string` | `""` | An error message. It sets aria-invalid and is announced. |
+| `error` | `string` | `""` | An error message in the place of the hint. It sets aria-invalid and is announced. |
+| `tip` | `string` | `""` | The text of an (i) tooltip after the label. |
+| `aside` | `ReactNode` | `""` | At the right end of the label row, such as a link. |
+| `labelHidden` | `boolean` | `false` | Keeps the label for assistive technology only. |
+| `reserveLine` | `boolean` | `false` | Keeps the line under the field when it has no message. |
+| `size` | `TextInputSize` | `"md"` | The height of the field. |
 | `disabled` | `boolean` | `false` | Turns the field off. |
+| `prefix` | `ReactNode` | `""` | A tinted cell before the text. |
+| `suffix` | `ReactNode` | `""` | A tinted cell after the text. |
+| `icon` | `ReactNode` | `""` | An icon inside the field, before the text. |
+| `end` | `ReactNode` | `""` | An icon or a small icon button inside the field, after the text. |
+| `count` | `number` | `0` | The character limit of the counter. Leave it out for no counter. |
 
 ## Links
 
 - <a href="/framework/examples/admin/ui-elements/controls" target="_self">Open in the Admin example</a>
-- [The source of Input on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/controls.tsx)
+- [The source of Input on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/text-input.tsx)

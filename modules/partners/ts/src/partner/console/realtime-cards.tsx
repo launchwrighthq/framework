@@ -2,7 +2,8 @@
 // The parts of the Realtime page and of the realtime widgets: one read of `GET /realtime` every
 // 15 seconds that every card of a page shares, the live line, the counts with the minute bars, the
 // map, the sources and Content now.
-import { BarList, StackedBars, useConsole, usePoll, type Poll, WORLD_MAP_HEIGHT, WORLD_MAP_WIDTH } from '@launchwrighthq/console/react';
+import { BarList, useConsole, usePoll, type Poll, WORLD_MAP_HEIGHT, WORLD_MAP_WIDTH } from '@launchwrighthq/console/react';
+import { StackedBars } from '@launchwrighthq/console/react/charts';
 import { EmptyState, MapSkeleton, ToggleGroup } from '@launchwrighthq/ui/react';
 import { lazy, type ReactNode, Suspense, useContext, useState } from 'react';
 import type { RealtimeWire } from '../../http/realtime.mts';

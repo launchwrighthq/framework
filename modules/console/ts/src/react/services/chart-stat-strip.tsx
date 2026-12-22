@@ -1,8 +1,10 @@
 // StatStrip: a row of figures. `cards` draws one stat card per cell; `cells` draws hairline cells
 // whose columns follow the cell count and the width of the strip. With a title it is a card.
-import { BlockSkeleton, Card, InfoTooltip, StatCard, Tooltip } from '@launchwrighthq/ui/react';
+import { BlockSkeleton, Card, InfoTooltip, StatCard } from '@launchwrighthq/ui/react';
 import type { ReactNode } from 'react';
 import { Compare, type CompareProps } from './chart-compare.tsx';
+import { ShareFigure } from './chart-share-figure.tsx';
+import './css/chart.css';
 
 export interface StatStripCell {
   key: string;
@@ -46,20 +48,6 @@ export interface StatStripProps {
   action?: ReactNode;
   /** `cells` inside the caller's own card or box: the cells draw no box of their own. */
   bare?: boolean;
-}
-
-/** A share after a value: plain, or with its sentence as a tooltip on hover, focus and tap. */
-export function ShareFigure({ share, hint }: { share: string; hint?: string | undefined }): ReactNode {
-  if (hint === undefined) return <span className="lw-console-share">{share}</span>;
-  return (
-    <Tooltip content={hint}>
-      {(trigger) => (
-        <button type="button" className="lw-console-share" data-hint="true" {...trigger} aria-label={hint} onClick={trigger.onFocus}>
-          {share}
-        </button>
-      )}
-    </Tooltip>
-  );
 }
 
 function cornerOf(cell: StatStripCell): ReactNode {
