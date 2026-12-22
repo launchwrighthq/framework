@@ -100,8 +100,12 @@ describe('KIT_CSS', () => {
 
   it('keeps the label of each fixed-height control on one line in a narrow cell', () => {
     // Without nowrap, the label of a copy button in a narrow table cell wraps out of its fixed-height box.
-    const control = rule(KIT_CSS, '.lw-popover__trigger, .lw-menu__trigger, .lw-copy-button, .lw-toggle-group__item, .lw-pager__item');
-    expect([control.get('white-space'), control.get('flex')]).toEqual(['nowrap', 'none']);
+    const selectors = ['.lw-popover__trigger', '.lw-menu__trigger', '.lw-copy-button, .lw-toggle-group__item', '.lw-pager__item'];
+    const boxes = selectors.map((selector) => {
+      const control = rule(KIT_CSS, selector);
+      return [control.get('white-space'), control.get('flex')];
+    });
+    expect(boxes).toEqual(selectors.map(() => ['nowrap', 'none']));
   });
 
   it('keeps the stat card label and hint on one line beside the icon tile', () => {
@@ -248,8 +252,11 @@ describe('KIT_CSS', () => {
 
   it('stops every transition and press move under reduced motion', () => {
     const query = '@media (prefers-reduced-motion: reduce) {';
-    const last = KIT_CSS.slice(KIT_CSS.lastIndexOf(query) + query.length);
-    const block = last.slice(0, last.indexOf('\n}'));
+    // Each part has its own block, so the blocks together cover the kit.
+    const block = KIT_CSS.split(query)
+      .slice(1)
+      .map((rest) => rest.slice(0, rest.indexOf('\n}')))
+      .join('\n');
     for (const selector of ['.lw-button', '.lw-tabs__tab', '.lw-menu__item', '.lw-toast__close', '.lw-pager__item']) expect(block).toContain(selector);
     expect(block).toContain('{ transition: none; }');
     expect(block).toContain(`.lw-button:active${live}`);

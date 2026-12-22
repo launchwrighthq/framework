@@ -1,3 +1,4 @@
+/// <reference path="../../services/kit-css/css-imports.d.mts" />
 /** @jsxImportSource react */
 import { createContext, useContext, type ReactNode } from 'react';
 import type { ComponentName, ComponentOverrides, PartOf } from '../../services/classes.mts';

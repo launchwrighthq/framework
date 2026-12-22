@@ -13,6 +13,7 @@
     "./react/stories": "./src/react/services/stories/index.mts"
   },
   "scripts": {
+    "kit-css": "node --import tsx src/services/kit-css/sync.mts",
     "test": "node --import tsx ../../../tools/repo/test.mts .",
     "typecheck": "tsc -b"
   },
@@ -53,5 +54,7 @@
     "vite-plugin-solid": "~2.11.15",
     "vitest": "^5.1.0"
   },
-  "sideEffects": false
+  "sideEffects": [
+    "**/*.css"
+  ]
 }

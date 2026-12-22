@@ -1,3 +1,4 @@
+/// <reference path="../../services/kit-css/css-imports.d.mts" />
 /** @jsxImportSource solid-js */
 import { createContext, useContext, type JSX } from 'solid-js';
 import type { ComponentName, ComponentOverrides, PartOf } from '../../services/classes.mts';

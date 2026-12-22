@@ -28,6 +28,7 @@ import type { ToastStore } from '../../services/toasts.mts';
 import { cx, useKitClass } from './context.tsx';
 import { Button, Textarea } from './controls.tsx';
 import { useKitMachine } from './machine.mts';
+import '../../services/kit-css/overlays.css';
 
 /** True while any overlay of either kit is open. It renders again on each open and close. */
 export function useHasOpenOverlay(): boolean {

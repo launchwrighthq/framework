@@ -9,6 +9,7 @@ import { TabsMachine } from '../../services/machines/tabs.mts';
 import { overflowSide, revealTab, scrollTabs, watchOverflow, type TabOverflow } from '../../services/tab-scroll.mts';
 import { cx, useKitClass } from './context.tsx';
 import { useKitMachine } from './machine.mts';
+import '../../services/kit-css/navigation.css';
 
 export interface TabItem {
   id: string;
