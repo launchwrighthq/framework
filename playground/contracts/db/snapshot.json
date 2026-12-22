@@ -14817,6 +14817,15 @@
           "default": null
         },
         {
+          "key": "metadata",
+          "name": "metadata",
+          "type": "jsonb",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
           "key": "createdAt",
           "name": "created_at",
           "type": "timestamp with time zone",

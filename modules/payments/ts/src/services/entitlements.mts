@@ -5,6 +5,7 @@ import { type Clock, LaunchwrightError, systemClock } from '@launchwrighthq/kern
 import type { Actor } from '@launchwrighthq/rbac';
 import { and, asc, desc, eq, gt, isNull, lte, or, type SQL } from 'drizzle-orm';
 import { type EntitlementRow, entitlements } from '../schema.mts';
+import { afterRunning, type EntitlementWindow, lockGrant } from './entitlement-window.mts';
 
 /** Who holds an entitlement: a user or an org of one tenant. */
 export interface Subject {
@@ -25,6 +26,8 @@ export interface Entitlement {
   /** Null: the entitlement does not end. */
   validUntil: Date | null;
   revokedAt: Date | null;
+  /** Facts of the product. The framework stores them and reads none. */
+  metadata: Record<string, unknown> | null;
 }
 
 export interface GrantInput {
@@ -35,6 +38,18 @@ export interface GrantInput {
   sourceRef?: string | null;
   validFrom?: Date;
   validUntil?: Date | null;
+  /**
+   * `running`: the grant follows the rows of the same subject and feature that have not ended. It
+   * starts at their end and keeps its length. It starts at `validFrom` when no row overlaps it, or
+   * when a row has no end.
+   */
+  after?: 'running';
+  /**
+   * True: a second grant of the same tenant, feature, source and `sourceRef` adds nothing and returns
+   * the first row, also when that row is revoked or belongs to another subject. Needs `sourceRef`.
+   */
+  once?: boolean;
+  metadata?: Record<string, unknown> | null;
   /** When set, the grant writes an audit row with this actor. */
   actor?: Actor;
 }
@@ -42,7 +57,7 @@ export interface GrantInput {
 export interface RevokeInput {
   subject: Subject;
   feature: string;
-  /** Only rows of this source (and ref). Absent: every active row of the feature. */
+  /** Only rows of this source (and ref). Absent: every row of the feature that has not ended. */
   source?: EntitlementSource;
   sourceRef?: string;
   actor?: Actor;
@@ -93,12 +108,18 @@ function toEntitlement(row: EntitlementRow): Entitlement {
     validFrom: row.validFrom,
     validUntil: row.validUntil,
     revokedAt: row.revokedAt,
+    metadata: row.metadata,
   };
 }
 
 /** The condition of an entitlement that is in force at `at`. */
 function activeAt(at: Date): SQL {
-  return and(isNull(entitlements.revokedAt), lte(entitlements.validFrom, at), or(isNull(entitlements.validUntil), gt(entitlements.validUntil, at))) as SQL;
+  return and(lte(entitlements.validFrom, at), openAt(at)) as SQL;
+}
+
+/** The condition of an entitlement that is in force at `at`, or starts later. */
+function openAt(at: Date): SQL {
+  return and(isNull(entitlements.revokedAt), or(isNull(entitlements.validUntil), gt(entitlements.validUntil, at))) as SQL;
 }
 
 /** The entitlement store. `paymentsProvider` binds it as `ENTITLEMENTS`. */
@@ -109,7 +130,10 @@ export class EntitlementService {
     return (this.deps.clock ?? systemClock).date();
   }
 
-  /** Adds one entitlement row. With `actor`, the row and its audit row commit in one transaction. */
+  /**
+   * Adds one entitlement row, or returns the first one with `once`. With `actor`, the row and its
+   * audit row commit in one transaction. `after` and `once` hold a lock until the transaction ends.
+   */
   async grant(input: GrantInput, db: Db = this.deps.db): Promise<Entitlement> {
     checkSubject(input.subject);
     checkFeature(input.feature);
@@ -117,30 +141,37 @@ export class EntitlementService {
     if (input.validUntil && input.validUntil.getTime() <= validFrom.getTime()) {
       throw new LaunchwrightError('payments.entitlement.window', `The entitlement of "${input.feature}" must end after it starts.`, { context: { feature: input.feature } });
     }
+    if (input.once && !input.sourceRef) {
+      throw new LaunchwrightError('payments.entitlement.once', `A grant of "${input.feature}" with "once" needs a sourceRef.`, { context: { feature: input.feature } });
+    }
     const write = async (tx: Db): Promise<Entitlement> => {
+      const first = input.once ? await this.firstOfSource(tx, input) : undefined;
+      if (first) return first;
+      const wanted = { validFrom, validUntil: input.validUntil ?? null };
+      const window = input.after === 'running' ? await this.followRunning(tx, input, wanted) : wanted;
       const [row] = await this.table(tx, input.subject.tenantId).insert({
         subjectType: input.subject.type,
         subjectId: input.subject.id,
         feature: input.feature,
         source: input.source ?? 'manual',
         sourceRef: input.sourceRef ?? null,
-        validFrom,
-        validUntil: input.validUntil ?? null,
+        ...window,
+        metadata: input.metadata ?? null,
       });
       if (!row) throw new LaunchwrightError('payments.entitlement.insert', `The insert of entitlement "${input.feature}" returned no row.`);
       const granted = toEntitlement(row);
       if (input.actor) await this.audit(input.actor, 'payments.entitlement.grant', null, granted, tx);
       return granted;
     };
-    return input.actor && this.deps.audit ? db.transaction(write) : write(db);
+    return input.once || input.after || (input.actor && this.deps.audit) ? db.transaction(write) : write(db);
   }
 
-  /** Ends the active rows of a feature now. Returns the count. With `actor`, the rows and their audit rows commit in one transaction. */
+  /** Ends the rows of a feature now: the active ones, and those that start later. Returns the count. With `actor`, the rows and their audit rows commit in one transaction. */
   async revoke(input: RevokeInput, db: Db = this.deps.db): Promise<number> {
     checkSubject(input.subject);
     checkFeature(input.feature);
     const now = this.now();
-    const conditions = [this.ofSubject(input.subject), eq(entitlements.feature, input.feature), activeAt(now)];
+    const conditions = [this.ofSubject(input.subject), eq(entitlements.feature, input.feature), openAt(now)];
     if (input.source) conditions.push(eq(entitlements.source, input.source));
     if (input.sourceRef) conditions.push(eq(entitlements.sourceRef, input.sourceRef));
     const write = async (tx: Db): Promise<number> => {
@@ -234,6 +265,33 @@ export class EntitlementService {
   async revokeSource(db: Db, tenantId: string, sourceRef: string): Promise<number> {
     const rows = await this.table(db, tenantId).update({ revokedAt: this.now() }, eq(entitlements.sourceRef, sourceRef), isNull(entitlements.revokedAt));
     return rows.length;
+  }
+
+  /** The first row of the source reference of `input`, under the lock of that reference. */
+  protected async firstOfSource(tx: Db, input: GrantInput): Promise<Entitlement | undefined> {
+    const { tenantId } = input.subject;
+    const source = input.source ?? 'manual';
+    const sourceRef = input.sourceRef as string;
+    await lockGrant(tx, 'once', [tenantId, input.feature, source, sourceRef]);
+    const [row] = await tx
+      .select()
+      .from(entitlements)
+      .where(and(tenantScope(tenantId).of(entitlements), eq(entitlements.source, source), eq(entitlements.sourceRef, sourceRef), eq(entitlements.feature, input.feature)))
+      .orderBy(asc(entitlements.createdAt), asc(entitlements.id))
+      .limit(1);
+    return row && toEntitlement(row);
+  }
+
+  /** `wanted` moved after the rows of the subject and the feature, under the lock of both. */
+  protected async followRunning(tx: Db, input: GrantInput, wanted: EntitlementWindow): Promise<EntitlementWindow> {
+    const { subject, feature } = input;
+    await lockGrant(tx, 'running', [subject.tenantId, subject.type, subject.id, feature]);
+    const rows = await tx
+      .select({ validFrom: entitlements.validFrom, validUntil: entitlements.validUntil })
+      .from(entitlements)
+      .where(and(tenantScope(subject.tenantId).of(entitlements), this.ofSubject(subject), eq(entitlements.feature, feature), openAt(wanted.validFrom)))
+      .orderBy(asc(entitlements.validFrom));
+    return afterRunning(wanted, rows);
   }
 
   protected ofSubject(subject: Subject): SQL {

@@ -2044,6 +2044,7 @@ payments_entitlements = sa.Table(
     sa.Column('valid_from', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
     sa.Column('valid_until', sa.DateTime(timezone=True), nullable=True),
     sa.Column('revoked_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('metadata', postgresql.JSONB(), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
     sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
     sa.Index('payments_entitlements_tenant_id_index', 'tenant_id', unique=False),
