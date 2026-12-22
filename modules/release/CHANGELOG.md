@@ -4,6 +4,12 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.40.0 (2026-12-22)
+
+### Fixes
+- keep the node: prefix of a built-in in packed packages (ab3ea8c)
+- write the release date into the Date line of the framework upgrade note (0b5c593)
+
 ## 0.36.0 (2026-12-17)
 
 ### Features

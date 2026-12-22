@@ -4,6 +4,15 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.40.0 (2026-12-22)
+
+### Features
+- store the tenant of a job, an event and a schedule, and run them in it (71923a3)
+- let a claim take only jobs with an affinity (16149db)
+
+### Fixes
+- keep the wake of a job kind that the worker does not run (85232d4)
+
 ## 0.28.0 (2026-12-13)
 
 ### Features

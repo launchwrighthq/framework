@@ -4,6 +4,21 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.40.0 (2026-12-22)
+
+### Features
+- add the Userbots page (7fa2099)
+- load each page by route and the charts from a subpath (dee22b0)
+- split the CSS by component and take the sidebar colours from the theme (d1c4f49)
+- open each create flow in a drawer and count in the page title (67605b7)
+- draw the charts with recharts and center the loading screen (fa082b1)
+
+### Fixes
+- require a global role to save a value of a whole environment (bd98f93)
+
+### Other changes
+- move the chart and screen CSS into files of their own (8b5219b)
+
 ## 0.39.0 (2026-12-20)
 
 ### Features
