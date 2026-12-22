@@ -84,6 +84,35 @@ describe('CampaignService.send', () => {
     expect(await t.campaigns.startDue()).toBe(0);
   });
 
+  it('keeps a planned send time on a draft without starting it', async () => {
+    const t = await boot();
+    await t.user();
+    const planned = new Date(Date.UTC(2000, 0, 1));
+    const later = new Date(Date.UTC(2099, 0, 1));
+    const c = await draft(t, { sendAt: planned });
+    expect([c.state, c.sendAt]).toEqual(['draft', planned]);
+    expect(await t.campaigns.startDue()).toBe(0);
+    expect((await t.campaigns.update(TENANT, c.id, { name: 'Renamed' })).sendAt).toEqual(planned);
+    expect((await t.campaigns.update(TENANT, c.id, { sendAt: later })).sendAt).toEqual(later);
+    expect((await t.campaigns.update(TENANT, c.id, { sendAt: null })).sendAt).toBeNull();
+  });
+
+  it('sends a draft with a planned time now when send gets no time', async () => {
+    const t = await boot();
+    await t.user();
+    const c = await draft(t, { sendAt: new Date(Date.UTC(2099, 0, 1)) });
+    expect((await t.campaigns.send(TENANT, c.id)).state).toBe('sending');
+  });
+
+  it('keeps the new send time of a change that moves a scheduled campaign back to draft', async () => {
+    const t = await boot();
+    const later = new Date(Date.UTC(2099, 0, 2));
+    const c = await draft(t);
+    await t.campaigns.send(TENANT, c.id, { at: new Date(Date.UTC(2099, 0, 1)) });
+    const changed = await t.campaigns.update(TENANT, c.id, { sendAt: later });
+    expect([changed.state, changed.sendAt]).toEqual(['draft', later]);
+  });
+
   it('refuses to change a campaign that is sending', async () => {
     const t = await boot();
     await t.user();

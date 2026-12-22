@@ -54,7 +54,8 @@ export {
 export { broadcastsFoldHook, foldRecipients } from './services/fold-hook.mts';
 export { abtestGroups, type AbtestsService, type CampaignGroups } from './services/groups.mts';
 export { MESSAGE_TYPE, messageNotification, messagePayload, type MessagePayload } from './services/message.mts';
+export { definePageStep, type PageRecipient, type PageStep, type PageStepContext, PageStepRegistry } from './services/page-steps.mts';
 export { type TemplateInput, Templates } from './services/templates.mts';
 export { llmTranslator, TRANSLATE_TASK, type Translator } from './services/translate.mts';
 export { type Message, messageSchema, pickMessage, type Words, wordsOfGroup, wordsSchema } from './services/words.mts';
-export { BROADCAST_CRITERIA, BROADCAST_GROUPS, BROADCAST_MARKUP, BROADCAST_TEMPLATES, BROADCAST_TRANSLATOR, BROADCASTS } from './tokens.mts';
+export { BROADCAST_CRITERIA, BROADCAST_GROUPS, BROADCAST_MARKUP, BROADCAST_PAGE_STEPS, BROADCAST_TEMPLATES, BROADCAST_TRANSLATOR, BROADCASTS } from './tokens.mts';

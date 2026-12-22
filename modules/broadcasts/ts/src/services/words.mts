@@ -13,7 +13,7 @@ export const messageSchema = z.object({
   action: z
     .object({ label: z.string().min(1).max(64), url: z.string().min(1).max(2048).refine(isSafeLink, { message: 'must be an http or https URL or a path such as /a' }) })
     .optional(),
-  /** The address of a picture. The row carries it as `data.image` for a channel that shows one. */
+  /** The address of a picture: a photo on `telegram`, and `data.image` of the row for a channel that shows one. */
   image: z.url({ protocol: /^https?$/ }).max(2048).optional(),
 });
 /** One message in one locale. */
