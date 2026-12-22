@@ -13,6 +13,12 @@ export const CASE_DATA = {
     { id: 'billing', label: 'Billing', disabled: true },
     { id: 'team', label: 'Team' },
   ],
+  tabCounts: [
+    { id: 'active', label: 'Active', count: 1240 },
+    { id: 'paused', label: 'Paused', count: 0 },
+    { id: 'archived', label: 'Archived', count: null },
+    { id: 'plain', label: 'Plain' },
+  ],
   menu: [
     { id: 'copy', label: 'Copy' },
     { id: 'paste', label: 'Paste', disabled: true },
@@ -40,6 +46,8 @@ export const CASE_DATA = {
   /** The text that the confirm phrase case asks for. */
   phrase: 'delete lw_key',
 };
+
+export const SHEET_SIZES = ['sm', 'md', 'lg', 'xl', '2xl', '3xl'] as const;
 
 /** The ids of the menu items that the fixtures chose, in order. Tests clear it. */
 export const log: string[] = [];

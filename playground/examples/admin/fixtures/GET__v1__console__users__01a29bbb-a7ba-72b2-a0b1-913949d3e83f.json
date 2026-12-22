@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a29bbb-a7ba-72b2-a0b1-913949d3e83f",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a29bbb-a7ba-72b2-a0b1-913949d3e83f",
+    "email": "ben.adler@example.com",
+    "displayName": "Ben Adler",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-20T03:11:35.865Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

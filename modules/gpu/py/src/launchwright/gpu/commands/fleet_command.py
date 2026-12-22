@@ -1,12 +1,11 @@
-"""``lw fleet`` as functions, and the console script ``lw-fleet``.
+"""``lw fleet`` as functions, and the console script ``lw-fleet``. ``--help`` lists the options.
 
-    lw-fleet --config lw.toml up                  one placement pass: rent, release, stop
+    lw-fleet --config lw.toml up | control         one placement pass, or passes until SIGTERM
     lw-fleet --config lw.toml rent POOL [--count N]
-    lw-fleet --config lw.toml release HOST_ID
-    lw-fleet --config lw.toml down                release every live host
-    lw-fleet --config lw.toml status [--json]     live hosts with their code, and the budget
-    lw-fleet --config lw.toml shapes [--quote]    shapes, and with --quote the price per supplier
-    lw-fleet --config lw.toml control             placement and the reapers until SIGTERM
+    lw-fleet --config lw.toml release HOST_ID | down
+    lw-fleet --config lw.toml status [--json] | groups | config [--group G]
+    lw-fleet --config lw.toml hold | stop | resume --reason TEXT [--group G | --card C | ...]
+    lw-fleet --config lw.toml shapes [--quote]
     lw-fleet --config lw.toml quarantine [--json | add PROVIDER MACHINE | clear PROVIDER MACHINE]
 """
 
@@ -14,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import getpass
 import json
 import os
 import sys
@@ -29,18 +29,36 @@ from launchwright.queue import QueueProvider, uuid7
 from launchwright.storage import StorageProvider
 
 from ..budget.services.budget import Budget, BudgetState
+from ..budget.services.limits import Mode
 from ..fleet.services.fleet import Fleet, ShapeQuote
+from ..fleet.services.reap import other_machines
+from ..placement.services.operator_values import OperatorView, operator_view, put_in_force
+from ..placement.services.passes import PassSourceBinding
 from ..placement.services.quarantine import OPERATOR, Quarantine, QuarantineRules, quarantined
 from ..placement.services.runner import Applied, PlacementRunner
-from ..provider import GpuModuleProvider, quarantine_rules
+from ..provider import GpuModuleProvider, LiveBinding, quarantine_rules
 from ..services.control import ControlPass, FleetControl
+from ..services.fleet_mode import ModeTarget, set_mode
+from ..services.fleet_state import iso
 from ..services.store import HostRecord, StrikeRecord
 from ..settings import GpuSettings
+from .fleet_lines import (
+    account_lines,
+    config_lines,
+    group_lines,
+    limit_lines,
+    pool_lines,
+    view_lines,
+)
 from .signals import stop_on_signals
 
 #: The env key of the rent mark file that ``lw dev`` gives each surface. ``control`` writes it.
 RENT_MARK = "LW_RENT_MARK"
 OWNER_ELSEWHERE = "another placement runner holds the lease: this pass did nothing"
+#: The purpose of a host that a person rents. The planner never releases it for demand.
+MANUAL = "manual"
+#: The commands that set a mode.
+MODES: Mapping[str, Mode] = {"hold": "hold", "stop": "stop", "resume": "run"}
 
 
 async def fleet_up(runner: PlacementRunner) -> list[Applied]:
@@ -49,7 +67,8 @@ async def fleet_up(runner: PlacementRunner) -> list[Applied]:
 
 
 async def fleet_rent(fleet: Fleet, pool: str, count: int = 1) -> list[HostRecord]:
-    return await fleet.rent(pool, count=count)
+    """Rent hosts by hand, inside the limits in force. They stay until someone releases them."""
+    return await fleet.rent(pool, count=count, purpose=MANUAL)
 
 
 async def fleet_release(fleet: Fleet, host_id: str) -> HostRecord:
@@ -147,9 +166,26 @@ def host_json(h: HostRecord) -> dict[str, Any]:
     }
 
 
-def status_json(hosts: Sequence[HostRecord], budget: BudgetState) -> str:
-    """The output of ``status --json``: ``{"hosts": [...], "budget": "<budget line>"}``."""
-    return json.dumps({"hosts": [host_json(h) for h in hosts], "budget": budget.line()})
+def status_json(
+    hosts: Sequence[HostRecord], budget: BudgetState, view: OperatorView, problem: str | None = None
+) -> str:
+    """The output of ``status --json``: the hosts, the budget line, and the limits, the pools and
+    the notes of the fleet state. ``valuesError`` says why the live values are missing."""
+    state = view.state
+    return json.dumps(
+        {
+            "hosts": [host_json(h) for h in hosts],
+            "budget": budget.line(),
+            "reportedAt": None if view.reported is None else iso(view.reported),
+            "fresh": view.fresh,
+            "limits": state["limits"],
+            "pools": state["pools"],
+            "notes": state["notes"],
+            "pending": list(view.pending),
+            "unclaimedRows": state["unclaimedRows"],
+            "valuesError": problem,
+        }
+    )
 
 
 def quarantine_line(q: Quarantine) -> str:
@@ -238,13 +274,28 @@ def _parser() -> argparse.ArgumentParser:
     release = sub.add_parser("release", help="release one host")
     release.add_argument("host")
     sub.add_parser("down", help="release every live host")
-    status = sub.add_parser("status", help="live hosts and the budget")
+    status = sub.add_parser("status", help="live hosts, the budget and the limits")
     status.add_argument("--json", action="store_true", help="one JSON object with hosts and budget")
     shapes = sub.add_parser("shapes", help="the shapes of the plan")
     shapes.add_argument("--quote", action="store_true", help="ask each supplier for its price")
     sub.add_parser("control", help="placement and the reapers every placement.intervalSeconds")
+    config = sub.add_parser("config", help="each value in force with its source")
+    config.add_argument("--group", help="only the values of this group and of its pools")
+    sub.add_parser("groups", help="the spend, the limits and the state of each group")
+    _mode_parser(sub.add_parser("hold", help="rent nothing new"))
+    _mode_parser(sub.add_parser("stop", help="rent nothing new and end the machines"))
+    _mode_parser(sub.add_parser("resume", help="rent again after hold or stop"))
     _quarantine_parser(sub.add_parser("quarantine", help="the machines in quarantine"))
     return parser
+
+
+def _mode_parser(mode: argparse.ArgumentParser) -> None:
+    mode.description = "Without --group, --card or --supplier, it sets the whole environment."
+    target = mode.add_mutually_exclusive_group()
+    for level in ("group", "card", "supplier"):
+        target.add_argument(f"--{level}", metavar="NAME", help=f"only this {level}")
+    mode.add_argument("--reason", required=True, help="why, kept in the history of the setting")
+    mode.add_argument("--actor", help="who, by default cli:<os user>")
 
 
 def _quarantine_parser(quarantine: argparse.ArgumentParser) -> None:
@@ -311,6 +362,94 @@ async def run_quarantine(
     return 0
 
 
+def _target(args: argparse.Namespace) -> ModeTarget:
+    if args.group is not None:
+        return ModeTarget("group", args.group)
+    if args.card is not None:
+        return ModeTarget("card", args.card)
+    return ModeTarget() if args.supplier is None else ModeTarget("supplier", args.supplier)
+
+
+def _os_user() -> str:
+    """The OS user, or the uid in a container whose user has no name."""
+    try:
+        return getpass.getuser()
+    except (KeyError, OSError):
+        return str(os.getuid())
+
+
+async def run_mode(
+    args: argparse.Namespace, fleet: Fleet, live: LiveBinding, view: OperatorView, out: TextIO
+) -> int:
+    """Save the mode of ``hold``, ``stop`` or ``resume`` as a live setting."""
+    mode, target = MODES[args.command], _target(args)
+    actor = args.actor or f"cli:{_os_user()}"
+    await set_mode(live.source, view.state, target, mode, actor=actor, reason=args.reason)
+    what = f"{target.level} {target.name or fleet.environment}"
+    out.write(f"{what}: mode {mode}, saved by {actor}. The next pass uses it.\n")
+    await fleet.refresh()
+    above = fleet.resolved.limits.environment.mode
+    if target.level != "environment" and mode == "run" and above != "run":
+        out.write(f"environment {fleet.environment} is on {above}, so {what} waits for it\n")
+    return 0
+
+
+async def run_status(
+    as_json: bool, fleet: Fleet, budget: Budget, view: OperatorView, problem: str | None
+) -> list[str]:
+    """The lines of ``status``. A supplier that does not answer is one line, so the hosts show."""
+    hosts, state = await fleet_status(fleet, budget)
+    if as_json:
+        # No supplier call here: `lw dev` runs this form as its status hook.
+        return [status_json(hosts, state, view, problem)]
+    lines = [host_line(h) for h in hosts]
+    lines.append(f"budget: {state.line()}")
+    lines += [*limit_lines(view.state), *pool_lines(view.state), *view_lines(view)]
+    lines.append(f"host rows of no environment: {view.state['unclaimedRows']}")
+    if problem is not None:
+        lines.append(f"the live settings are not read, {problem}")
+    try:
+        lines += account_lines(await other_machines(fleet))
+    except LaunchwrightError as error:
+        lines.append(f"the supplier accounts are not read, {error.code}: {error.message}")
+    return lines
+
+
+async def run_view(
+    args: argparse.Namespace,
+    container: AsyncContainer,
+    fleet: Fleet,
+    out: TextIO,
+    problem: str | None = None,
+) -> int:
+    """The commands that read the fleet state. ``problem`` is why the live values are missing."""
+    settings = await container.get(GpuSettings)
+    view = await operator_view(fleet, settings.placement.interval_seconds)
+    if args.command in MODES:
+        return await run_mode(args, fleet, await container.get(LiveBinding), view, out)
+    if args.command == "status":
+        budget = await container.get(Budget)
+        lines = await run_status(args.json, fleet, budget, view, problem)
+    elif args.command == "config":
+        lines = config_lines(view, args.group)
+    else:
+        lines = group_lines(view)
+    out.write("".join(line + "\n" for line in lines))
+    return 0
+
+
+async def _use_values(fleet: Fleet, passes: PassSourceBinding, command: str) -> str | None:
+    """Put the values of the control process in force. When that fails, ``status`` goes on with
+    the values of the file and gets the reason."""
+    try:
+        await put_in_force(fleet, passes.source)
+    except LaunchwrightError as error:
+        if command != "status":
+            raise
+        return f"{error.code}: {error.message}"
+    return None
+
+
 async def run(
     args: argparse.Namespace,
     container: AsyncContainer,
@@ -321,9 +460,6 @@ async def run(
     if args.command == "control":
         return await fleet_control(container, out, rent_mark=rent_mark)
     fleet = await container.get(Fleet)
-    if args.command == "quarantine":
-        rules = quarantine_rules(await container.get(GpuSettings))
-        return await run_quarantine(args, fleet, rules, out)
     if args.command == "up":
         runner = await container.get(PlacementRunner)
         results = await fleet_up(runner)
@@ -332,10 +468,6 @@ async def run(
         for r in results:
             out.write(applied_line(r) + "\n")
         return 0 if all(r.ok for r in results) else 1
-    if args.command == "rent":
-        for h in await fleet_rent(fleet, args.pool, args.count):
-            out.write(host_line(h) + "\n")
-        return 0
     if args.command == "release":
         out.write(host_line(await fleet_release(fleet, args.host)) + "\n")
         return 0
@@ -343,17 +475,17 @@ async def run(
         released = await fleet_down(fleet)
         out.write(f"{len(released)} hosts released\n")
         return 0
-    if args.command == "status":
-        hosts, budget = await fleet_status(fleet, await container.get(Budget))
-        if args.json:
-            out.write(status_json(hosts, budget) + "\n")
-            return 0
-        for h in hosts:
+    problem = await _use_values(fleet, await container.get(PassSourceBinding), args.command)
+    if args.command == "quarantine":
+        rules = quarantine_rules(await container.get(GpuSettings))
+        return await run_quarantine(args, fleet, rules, out)
+    if args.command == "rent":
+        for h in await fleet_rent(fleet, args.pool, args.count):
             out.write(host_line(h) + "\n")
-        out.write(f"budget: {budget.line()}\n")
         return 0
-    rows = await fleet_shapes(fleet, args.quote)
-    for row in rows:
+    if args.command != "shapes":
+        return await run_view(args, container, fleet, out, problem)
+    for row in await fleet_shapes(fleet, args.quote):
         price = (
             f"{row.quote.price_minor}/{row.quote.currency}/h ({row.quote.offers} offers)"
             if row.quote

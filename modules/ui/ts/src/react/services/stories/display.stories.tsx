@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
 import type { ReactNode } from 'react';
-import { boolean, defineStory, select, type Story, text } from '../../../stories/index.mts';
+import { boolean, defineStory, json, select, type Story, text } from '../../../stories/index.mts';
 import { Button } from '../controls.tsx';
-import { Avatar, Badge, Card, Skeleton } from '../display.tsx';
+import { Avatar, Badge, Card, Count, Skeleton } from '../display.tsx';
 
 const BADGE_TONES = ['neutral', 'primary', 'secondary', 'tertiary', 'success', 'warning', 'error', 'info'];
 
@@ -60,6 +60,18 @@ export const displayStories: Story[] = [
       tone: select(BADGE_TONES, 'neutral', { type: 'BadgeTone', about: 'The colour of the badge.' }),
     },
     presets: { success: { tone: 'success', children: 'Paid' }, warning: { tone: 'warning', children: 'Due soon' }, error: { tone: 'error', children: 'Overdue' } },
+  }),
+  defineStory({
+    id: 'count',
+    group: 'Content',
+    component: Count,
+    about: 'A number in a neutral pill, beside a title or on a tab. A placeholder of the same height shows until the first answer.',
+    controls: {
+      value: json(1284, { type: 'number | null', about: 'The number. Null shows the placeholder, and undefined shows nothing.' }),
+      label: text('projects', { about: 'The unit for assistive technology.' }),
+      locale: text('en-US', { about: 'The locale of the digit grouping.' }),
+    },
+    presets: { zero: { value: 0 }, loading: { value: null }, german: { value: 1284000, locale: 'de-DE' } },
   }),
   defineStory<unknown>({
     id: 'card',

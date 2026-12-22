@@ -12,23 +12,34 @@ import pytest
 import sqlalchemy as sa
 from launchwright.db.testing import SyncSessions
 from launchwright.gpu.broker import (
+    CallGroups,
     CallKeys,
     CallObjects,
     CallOutcome,
     CallRequest,
     ObjectRef,
+    call_groups_sync,
     submit_call,
     submit_call_sync,
 )
+from launchwright.gpu.services.affinity import group_affinity
+from launchwright.gpu.tables import gpu_tables
+from launchwright.kernel import LaunchwrightError
 from launchwright.queue.testing import inbound_table_sql, jobs_table_sql
 from launchwright.storage import FakeStorageDriver
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Session
+
+from ....support.state import ENVIRONMENT, NOW, make_resolved, make_state
 
 SERVICE = "speech.transcribe"
 AUDIO = b"input audio bytes"
 TEXT = b"the transcript"
 INPUT = ObjectRef(key="uploads/a.wav", sha256=hashlib.sha256(AUDIO).hexdigest(), size=len(AUDIO))
 REQUEST = CallRequest(service=SERVICE, inputs=(INPUT,), params={"lang": "en"})
+#: The kind of ``REQUEST`` in the group ``chat``.
+SPEECH = {"speech": {"group": "chat", "services": [SERVICE]}}
+STOPPED = {"gpu.group.chat.mode": "stop", "gpu.group.chat.queued": "fail"}
 
 
 @pytest.fixture
@@ -124,3 +135,55 @@ def test_stores_notify_on_a_new_call(
     submitted = submit_call_sync(session, REQUEST, objects=objects, table=table, notify="e2")
     query = sa.text(f'SELECT CAST(id AS text), notify FROM "{table}"')
     assert [tuple(r) for r in session.execute(query).all()] == [(submitted.call_id, "e2")]
+
+
+def affinities(session: Session, table: str) -> list[str | None]:
+    return list(session.execute(sa.text(f'SELECT affinity FROM "{table}"')).scalars())
+
+
+def test_stores_the_affinity_of_the_group_in_the_transaction_of_the_caller(
+    table: str, objects: CallObjects, sync_db: SyncSessions
+) -> None:
+    session = sync_db()
+    groups = CallGroups(make_resolved(pools=SPEECH).plan)
+    submit_call_sync(session, REQUEST, objects=objects, table=table, group="chat", groups=groups)
+    assert affinities(session, table) == [group_affinity("chat")]
+
+
+async def test_stores_the_affinity_of_the_group_in_an_async_session(
+    table: str, objects: CallObjects, db: AsyncSession
+) -> None:
+    groups = CallGroups(make_resolved(pools=SPEECH).plan)
+    await submit_call(db, REQUEST, objects=objects, table=table, group="chat", groups=groups)
+    found = await db.execute(sa.text(f'SELECT affinity FROM "{table}"'))
+    assert list(found.scalars()) == [group_affinity("chat")]
+
+
+def test_refuses_a_submit_at_a_limit_that_the_state_of_its_own_environment_shows(
+    table: str, objects: CallObjects, sync_db: SyncSessions
+) -> None:
+    session = sync_db()
+    states = gpu_tables(fleet_state=f"{table}_state").fleet_state
+    states.create(session.connection())
+    resolved = make_resolved(STOPPED, pools=SPEECH)
+    row = {"environment": ENVIRONMENT, "at": NOW, "state": make_state(resolved)}
+    session.execute(sa.insert(states).values(**row))
+
+    def submit(environment: str) -> None:
+        groups = call_groups_sync(
+            session,
+            resolved.plan,
+            environment=environment,
+            state_table=states.name,
+            clock=lambda: NOW,
+        )
+        submit_call_sync(
+            session, REQUEST, objects=objects, table=table, group="chat", groups=groups
+        )
+
+    with pytest.raises(LaunchwrightError) as info:
+        submit(ENVIRONMENT)
+    assert info.value.code == "gpu.limit.reached"
+    assert affinities(session, table) == []
+    submit("staging")
+    assert affinities(session, table) == [group_affinity("chat")]

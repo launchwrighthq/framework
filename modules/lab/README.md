@@ -108,6 +108,16 @@ then closes the Vite server. `apps` defaults to the default `lab.client` and `la
 the kit fails with `lab.kit.app`, and a story file that does not load fails with
 `lab.kit.catalogue`.
 
+## Story check
+
+`lw lab check` runs `checkStories` of `@launchwrighthq/ui/stories` on each kit that has a project
+story in `lab/kit/<kit>/`. It loads the framework stories and the project stories of the kit with
+`loadStoryCatalogue`, through the apps of `lab.client` and `lab.apps` (`client` and `apps` of
+`CheckOptions`). A repeated id, an empty group, or a default or a preset value outside its control
+fails with the folder `lab/kit/<kit>`, the story id and the fix. A project story of a kit that no app
+renders fails with the `lab.kit.app` message, which names `lab.apps`. A kit with no project story
+loads nothing.
+
 ## Intervals
 
 The results of a question use `wilson` and `newcombe` from `@launchwrighthq/kernel`.

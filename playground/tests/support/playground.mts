@@ -70,6 +70,16 @@ export async function signedIn(app: App, leaves: string[], tenantId = DEFAULT_TE
   return { userId: user.id, cookie: `__Host-lw_session=${token}` };
 }
 
+/** `signedIn` with the leaves in a global role, for a page whose data belongs to no tenant. */
+export async function signedInGlobally(app: App, leaves: string[]): Promise<{ userId: string; cookie: string }> {
+  const operator = await signedIn(app, []);
+  const rbac = app.get(RBAC);
+  const role = await rbac.createRole(SYSTEM, { slug: `g-${operator.userId.slice(-8)}`, label: 'Test global role' });
+  await rbac.grant(SYSTEM, role.id, leaves);
+  await rbac.assign(SYSTEM, operator.userId, role.id);
+  return operator;
+}
+
 /** The path of the built `lw`, with its sources in the read trace of the test file. */
 export function builtLw(): string {
   touchCliSources(REPO);

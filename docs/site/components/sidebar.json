@@ -88,6 +88,10 @@
             "link": "/components/react/overlays/sheet"
           },
           {
+            "text": "Sheet Actions",
+            "link": "/components/react/overlays/sheet-actions"
+          },
+          {
             "text": "Popover",
             "link": "/components/react/overlays/popover"
           },
@@ -132,6 +136,10 @@
           {
             "text": "Badge",
             "link": "/components/react/content/badge"
+          },
+          {
+            "text": "Count",
+            "link": "/components/react/content/count"
           },
           {
             "text": "Card",
@@ -321,6 +329,10 @@
             "link": "/components/solid/overlays/sheet"
           },
           {
+            "text": "Sheet Actions",
+            "link": "/components/solid/overlays/sheet-actions"
+          },
+          {
             "text": "Popover",
             "link": "/components/solid/overlays/popover"
           },
@@ -365,6 +377,10 @@
           {
             "text": "Badge",
             "link": "/components/solid/content/badge"
+          },
+          {
+            "text": "Count",
+            "link": "/components/solid/content/count"
           },
           {
             "text": "Card",

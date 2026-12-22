@@ -74,9 +74,6 @@ export const PARTNERS_CSS = `
 .lw-partners-table tfoot td { font-weight: 600; border-bottom: 0; }
 [data-sign="minus"] { color: var(--lw-color-error); }
 [data-sign="plus"] { color: var(--lw-color-success, var(--lw-color-primary)); }
-.lw-partners-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
-.lw-partners-axis-right-top { top: 8px; right: 0; }
-.lw-partners-axis-right-bottom { bottom: 16px; right: 0; }
 .lw-partners-chip-remove { border: 0; background: none; padding: 0 0 0 4px; cursor: pointer; font: inherit; color: inherit; }
 .lw-partners-legend-row { display: flex; width: 100%; align-items: center; justify-content: space-between; font-weight: 600; }
 .lw-partners-day-inputs { display: grid; gap: 8px; max-height: 320px; overflow-y: auto; }

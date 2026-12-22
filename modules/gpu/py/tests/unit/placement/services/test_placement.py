@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 from typing import cast
@@ -11,6 +12,7 @@ from launchwright.gpu.budget import BudgetState
 from launchwright.gpu.fleet import FakeGpuProvider, Fleet
 from launchwright.gpu.placement import (
     Drain,
+    PassValues,
     PlacementRunner,
     Release,
     Rent,
@@ -24,7 +26,11 @@ from launchwright.gpu.placement import (
 from launchwright.gpu.services.store import HostRecord
 from launchwright.kernel import LaunchwrightError
 
+from ....support.control import make_node
+from ....support.control import waiting as grouped
 from ....support.fleet import Clock, fleet, plan
+from ....support.groups import groups_plan
+from ....support.state import make_host
 
 SERVICE = "speech.transcribe"
 BASE = "0123456789ab"
@@ -106,7 +112,7 @@ def test_a_service_in_two_pools_drives_the_first_pool_only() -> None:
 
 async def test_at_the_daily_cap_placement_rents_nothing_and_stops_all() -> None:
     clock = Clock()
-    f = fleet(plan(), clock, daily={"USD": 100})
+    f = fleet(plan(), clock)
     hosts = await f.rent("speech", count=2)
     over = BudgetState(clock(), {"USD": 100}, {"USD": 100}, ("USD",))
     actions = reconcile(f.plan, waiting(5), await f.store.hosts(), clock(), over)
@@ -118,12 +124,13 @@ async def test_at_the_daily_cap_placement_rents_nothing_and_stops_all() -> None:
 
 async def test_the_runner_releases_every_host_when_the_budget_is_reached() -> None:
     clock = Clock()
-    f = fleet(plan(), clock, daily={"USD": 100})
+    f = fleet(plan(), clock)
     hosts = await f.rent("speech", count=2)
+    assert f.budget is not None
+    f.budget.caps = {"USD": 100}
     runner = PlacementRunner(f, StaticLoads(waiting(5)), f.budget, clock)
     clock.advance(minutes=34)  # 2 hosts x 90 cents/h x 34 min = 102 cents
-    state = await f.budget.check() if f.budget else None
-    assert state is not None
+    state = await f.budget.check()
     assert state.stopped
     assert state.spent["USD"] == 102
     results = await runner.run_once()
@@ -139,7 +146,7 @@ async def test_the_runner_releases_every_host_when_the_budget_is_reached() -> No
 
 async def test_the_stop_lifts_on_the_next_utc_day() -> None:
     clock = Clock()
-    f = fleet(plan(), clock, daily={"USD": 50})
+    f = fleet(plan(), clock, daily={"USD": 90})
     [host] = await f.rent("speech")
     clock.advance(hours=1)
     assert f.budget is not None
@@ -265,3 +272,33 @@ def test_a_pool_variant_refuses_a_base_that_is_not_a_tag_half() -> None:
     with pytest.raises(LaunchwrightError) as info:
         plan(pool={"untrusted": {"base": "not-hex"}})
     assert info.value.code == "gpu.plan.invalid"
+
+
+async def test_a_free_machine_whose_card_left_the_list_is_released_and_a_busy_one_stays() -> None:
+    clock = Clock()
+    p = parse_plan(groups_plan(groups={"chat": {"cards": ["large"]}}))
+    row = make_host("h1", registered_at=clock())
+    cases = {
+        "free": (row, [Release("h1", "chat", "cards")]),
+        "busy": (replace(row, busy=1), []),
+        "allowed": (replace(row, card="large"), []),
+        "no card in the row": (replace(row, card=None), []),
+    }
+    for name, (held, wanted) in cases.items():
+        assert reconcile(p, {}, [held], clock()) == wanted, name
+    assert reconcile(p, {}, [row], clock(), owned=("vast",)) == []
+
+
+async def test_a_pool_that_moves_to_another_group_replaces_its_machines() -> None:
+    n = make_node(Clock())
+    [old] = await n.serve("chat")
+    moved = groups_plan(groups={"talk": {"cards": ["any"]}}, pools={"chat": {"group": "talk"}})
+    n.demand.next = PassValues(plan=parse_plan(moved))
+    n.loads.values = {"text.chat": grouped()}
+    result = await n.run()
+    assert Drain(old, "chat", "group") in [s.action for s in result.applied]
+    assert Rent("chat", 1, "replace") in [s.action for s in result.applied]
+    [new] = [h for h in await n.hosts("chat") if h.id != old]
+    assert new.group == "talk"
+    result = await n.run()
+    assert [s.action for s in result.applied] == [Release(old, "chat", "group")]

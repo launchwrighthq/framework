@@ -20,6 +20,9 @@ dependencies = [
   "cryptography>=44",
 ]
 
+[project.optional-dependencies]
+config = ["launchwright-config"]
+
 [project.scripts]
 lw-fleet = "launchwright.gpu.commands.fleet_command:main"
 lw-gpu-broker = "launchwright.gpu.commands.broker_command:main"
@@ -27,7 +30,7 @@ lw-gpu-agent = "launchwright.gpu.commands.host_command:agent_main"
 lw-gpu-watchdog = "launchwright.gpu.commands.host_command:watchdog_main"
 
 [dependency-groups]
-dev = ["respx>=0.22"]
+dev = ["respx>=0.22", "launchwright-config"]
 
 [build-system]
 requires = ["hatchling"]
@@ -42,6 +45,7 @@ packages = ["src/launchwright"]
 
 [tool.uv.sources]
 launchwright-kernel = { workspace = true }
+launchwright-config = { workspace = true }
 launchwright-db = { workspace = true }
 launchwright-gpu-image = { workspace = true }
 launchwright-queue = { workspace = true }

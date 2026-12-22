@@ -93,6 +93,26 @@ describe('KIT_CSS', () => {
     expect(KIT_CSS.match(/animation: lw-shimmer/g)).toHaveLength(1);
   });
 
+  it('gives the count pill and its placeholder one height and one alignment', () => {
+    expect([rule(KIT_CSS, '.lw-badge').get('height'), rule(KIT_CSS, '.lw-count--loading').get('height')]).toEqual(['20px', '20px']);
+    expect([rule(KIT_CSS, '.lw-count').get('vertical-align'), rule(KIT_CSS, '.lw-count').get('font-variant-numeric')]).toEqual(['middle', 'tabular-nums']);
+    // The placeholder rule must follow the skeleton rule, which has the same specificity.
+    expect(KIT_CSS.indexOf('\n.lw-count--loading {')).toBeGreaterThan(KIT_CSS.indexOf('\n.lw-skeleton {'));
+  });
+
+  it('gives each sheet size its width, and the full width on a narrower screen', () => {
+    const widths = { sm: 384, md: 448, lg: 512, xl: 576, '2xl': 672, '3xl': 768 };
+    for (const [size, px] of Object.entries(widths)) expect(rule(KIT_CSS, `\n.lw-sheet--${size}`).get('width')).toBe(`min(${px}px, 100%)`);
+    expect(rule(KIT_CSS, '\n.lw-sheet').get('width')).toBe('min(480px, 100%)');
+  });
+
+  it('keeps the sheet actions at the bottom edge on the surface of the sheet, over the full width', () => {
+    const row = rule(KIT_CSS, '\n.lw-sheet__actions');
+    expect([row.get('position'), row.get('bottom'), row.get('margin')]).toEqual(['sticky', '0', 'auto -24px 0']);
+    expect(rule(KIT_CSS, '\n.lw-sheet').get('padding')).toBe('24px');
+    expect(row.get('background')).toBe(rule(KIT_CSS, '\n.lw-sheet').get('background'));
+  });
+
   it('spaces the blocks of a tab panel and a card body', () => {
     expect(KIT_CSS).toContain('.lw-tabs__panel > * + * { margin-top: 20px; }');
     expect(KIT_CSS).toContain('.lw-card__body > * + * { margin-top: 16px; }');
@@ -100,8 +120,12 @@ describe('KIT_CSS', () => {
 
   it('keeps the label of each fixed-height control on one line in a narrow cell', () => {
     // Without nowrap, the label of a copy button in a narrow table cell wraps out of its fixed-height box.
-    const control = rule(KIT_CSS, '.lw-popover__trigger, .lw-menu__trigger, .lw-copy-button, .lw-toggle-group__item, .lw-pager__item');
-    expect([control.get('white-space'), control.get('flex')]).toEqual(['nowrap', 'none']);
+    const selectors = ['.lw-popover__trigger', '.lw-menu__trigger', '.lw-copy-button, .lw-toggle-group__item', '.lw-pager__item'];
+    const boxes = selectors.map((selector) => {
+      const control = rule(KIT_CSS, selector);
+      return [control.get('white-space'), control.get('flex')];
+    });
+    expect(boxes).toEqual(selectors.map(() => ['nowrap', 'none']));
   });
 
   it('keeps the stat card label and hint on one line beside the icon tile', () => {
@@ -248,8 +272,11 @@ describe('KIT_CSS', () => {
 
   it('stops every transition and press move under reduced motion', () => {
     const query = '@media (prefers-reduced-motion: reduce) {';
-    const last = KIT_CSS.slice(KIT_CSS.lastIndexOf(query) + query.length);
-    const block = last.slice(0, last.indexOf('\n}'));
+    // Each part has its own block, so the blocks together cover the kit.
+    const block = KIT_CSS.split(query)
+      .slice(1)
+      .map((rest) => rest.slice(0, rest.indexOf('\n}')))
+      .join('\n');
     for (const selector of ['.lw-button', '.lw-tabs__tab', '.lw-menu__item', '.lw-toast__close', '.lw-pager__item']) expect(block).toContain(selector);
     expect(block).toContain('{ transition: none; }');
     expect(block).toContain(`.lw-button:active${live}`);

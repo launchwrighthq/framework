@@ -9,9 +9,10 @@ URL and no store key.
 | Side | Package | Import |
 |---|---|---|
 | Python | `launchwright-gpu` | `from launchwright.gpu import Fleet, GpuModuleProvider, create_broker_app` |
-| TS | `@launchwrighthq/gpu` | `import { gpuHosts, gpuCostLedger, gpuMachineStrikes } from '@launchwrighthq/gpu/schema'` |
+| TS | `@launchwrighthq/gpu` | `import { gpuProvider } from '@launchwrighthq/gpu'`, the tables from `/schema`, the page from `/console` and `/console/react` |
 
-The TS side holds only the Drizzle tables (see Tables). Each Python submodule is a subpackage: `launchwright.gpu.fleet`, `.broker`,
+The TS side holds the Drizzle tables (see Tables), the check of a live setting and the console page.
+Each Python submodule is a subpackage: `launchwright.gpu.fleet`, `.broker`,
 `.agent`, `.placement`, `.budget`, `.watchdog` and `.cost`.
 
 ## What it gives
@@ -22,10 +23,10 @@ The TS side holds only the Drizzle tables (see Tables). Each Python submodule is
 | `broker` | `Broker`, `create_broker_app`, `mint`, `verify`, `GpuCalls`, `CallRequest`, `ObjectRef` | The FastAPI app of the hosts: register, beat, claim, renew, done, fail, weight URLs and weight write-back. Typed calls with an output check and digest reuse. |
 | `agent` | `HostAgent`, `AgentSettings`, `HttpBrokerClient`, `SubprocessSpawner`, `VramReader`, `RestartPolicy`, `HttpProbe`, `replica_services` | The host side loop: beat with the running code and the VRAM, one replica per agent entry in its family interpreter (one entry may serve several services), drain, kill on stall, readiness probe, restart backoff, take the code of the pool. The submodule requires `gpu-image` for `running_code`. |
 | `placement` | `FleetPlan`, `load_plan`, `plan_with_images`, `reconcile`, `PlacementRunner`, `PostgresLoads`, `LeaderPlacementLease`, `SuppressRules`, `QuarantineRules`, `Quarantine`, `quarantined` | Pools and shapes as TOML data. `reconcile` gives `Rent`, `Release` and `StopAll` actions; the runner applies them under the owner lease and holds the rents of a pool after repeated failed rents. `quarantined` gives the machines that a rent skips (see Machine quarantine). |
-| `budget` | `Budget`, `BudgetState` | The daily cap per currency in minor units. |
+| `budget` | `Budget`, `BudgetState` | The spend of the UTC day, and the daily cap of the environment per currency in minor units. The limits of groups, card types and suppliers read the same spend. |
 | `watchdog` | `HostWatchdog`, `BeatFile`, `reap_silent`, `reap_slow` | Host self destroy when the broker is silent; the control side reapers of a silent host and of a host that is not ready at its ready deadline. |
 | `cost` | `CostMeter`, `CostLine` | Machine minutes times the hourly price, call rows, monthly cost lines with basis `metered`. |
-| commands | `fleet_up`, `fleet_rent`, `fleet_release`, `fleet_down`, `fleet_status`, `fleet_shapes`, `fleet_control`, `fleet_quarantine`, `fleet_quarantine_add`, `fleet_quarantine_clear`, `lw-fleet` | `lw fleet up\|rent\|release\|down\|status\|shapes\|control\|quarantine`. `status` shows the machine of each host, and the `base`, `code` and `release` that each host reports, `-` before its first report. |
+| commands | `fleet_up`, `fleet_rent`, `fleet_release`, `fleet_down`, `fleet_status`, `fleet_shapes`, `fleet_control`, `fleet_quarantine`, `fleet_quarantine_add`, `fleet_quarantine_clear`, `lw-fleet` | `lw fleet up\|rent\|release\|down\|status\|config\|groups\|hold\|stop\|resume\|shapes\|control\|quarantine` (see The fleet commands). `status` shows the machine of each host, and the `base`, `code` and `release` that each host reports, `-` before its first report. |
 | control | `FleetControl`, `ControlPass`, `RentMark` (`launchwright.gpu.services.control`) | The control loop of `lw-fleet control` and the rent mark (see Control console scripts). |
 | broker command | `lw-gpu-broker` (`launchwright.gpu.commands.broker_command:main`) | Serves `create_broker_app` with uvicorn (see Control console scripts). |
 | host commands | `agent_main`, `watchdog_main`, `run_agent`, `build_watchdog`, `host_provider`, `load_agent_settings` | The console scripts `lw-gpu-agent` and `lw-gpu-watchdog` of a host (see Host console scripts). |
@@ -142,8 +143,9 @@ The fleet ends the life of each key and each node:
 
 - A `create` that fails without `uncertain` in its error context made no machine. The fleet calls
   `discard(key)` before it tries the next offer. A rent that walks 10 offers so leaves no live
-  key. An `uncertain` create keeps its key, because a machine may run with it. The reaper
-  destroys that machine and removes its node.
+  key. An `uncertain` create keeps its key, because a machine may run with it. Its host row stays
+  live and counts under the limits. The reaper destroys the machine with its label and removes its
+  node, or it ends the row at no cost after `fleet.orphanGraceSeconds`.
 - After each destroy, by `release`, `reap` or a host released while its create ran, the fleet
   calls `remove(label)`. It runs before the pull credential goes back.
 - The machine is already gone at that point, so a failed `remove` does not stop the release. It
@@ -184,8 +186,7 @@ With join driver `none`, the host env has the three broker keys only.
 | Route | Body | Does |
 |---|---|---|
 | `POST /v1/hosts/register` | `{ code?, services? }` | Marks the host `running` and stores its code report. Returns the services of the token. |
-| `POST /v1/hosts/beat` | `{ busy, code?, vram_total_mb?, vram_free_mb?, services? }` | Records the beat, the code report and the VRAM (MiB, 0 or more) in the host row. Returns `{ drain, code }`. |
-
+| `POST /v1/hosts/beat` | `{ busy, code?, vram_total_mb?, vram_free_mb?, services? }` | Records the beat, the code report and the VRAM (MiB, 0 or more) in the host row. Returns `{ drain, code, services }`. `services` holds the live settings by service name. |
 | `POST /v1/calls/claim` | `{ services?, limit }` | Claims jobs of the shared job table whose kind is a service of the host. For a service whose last `services` report names a `version`, it claims only the jobs whose `payload.version` reads that version. A typed call also has `digest`, `params`, `inputs` (presigned GETs) and `outputs` (8 presigned PUT slots). |
 | `POST /v1/calls/{id}/renew` | `{}` | Moves the lease end. |
 | `POST /v1/calls/{id}/done` | `{ service, seconds, outputs? }` | Checks each output (`{ key, sha256, size }`) in the store, completes the job and writes a `call` cost row. A missing or differing output answers 422 `gpu.call.output_invalid`, and the job stays running. |
@@ -215,7 +216,8 @@ and `broker.overlay.prefix`, which must match `gpu-image.overlay`.
 
 The lease owner is the host id, so a host ends only its own calls (409 for others). Every token
 refusal answers 401 with the same body. The store keeps only the sha256 of the secret, and
-`verify` compares it with `safe_equal`. A released host has no valid token.
+`verify` compares it with `safe_equal`. A released host has no valid token. A token of a host of
+another environment gets 401 too.
 
 With `broker.weights.signingKey` (the base64 32-byte Ed25519 seed, a secret), the broker signs
 each weight URL. The signed message is the UTF-8 text
@@ -261,6 +263,18 @@ that version. The broker passes `version_routes(kinds, host.service_states)` as 
 queue claim. A call of another version stays queued, and placement still counts it as load. An
 untyped job has no `version`, so such a host never claims one of that kind. A host with no report,
 or with no version for a service, claims every job of it.
+
+A call can belong to a group: `GpuCalls.submit(request, group="livestream")`. The job then carries the
+affinity `gpu.group:livestream`. Only a machine of that group claims it, and that group pays. A call
+with no group goes to any pool that serves it and is not `own-jobs-only`. A group with no pool for the
+service raises `gpu.group.no_pool`. A group with `queued = "fail"` at a limit raises
+`gpu.limit.reached`, unless a live machine of the group serves the call or the state is stale. A
+reused result is never refused. A live job of the same digest keeps its first group.
+
+`submit_call` and `submit_call_sync` take `group` and `groups`. `groups` holds the plan and the fleet
+state: `await calls.groups()` in async code, or `call_groups_sync(session, plan,
+environment="prod")` on the connection of the transaction. `group` without `groups` raises
+`gpu.call.groups`. `lora` takes `affinity=group_affinity("video")` in `submit_train_call`.
 
 On the host, a replica runs a typed call with `HttpBrokerClient`:
 
@@ -367,11 +381,13 @@ of every shape and pool supplier (`Fleet.supplier_names`).
 ### Pass values
 
 `PassSourceBinding(source)` gives the runner a `PassSource`, whose `values()` returns
-`PassValues(plan, daily, broker_url)`. `GpuModuleProvider` binds `PassSourceBinding()` with no
+`PassValues(plan, daily, broker_url, demand)`. `GpuModuleProvider` binds `PassSourceBinding()` with no
 source. A project provider after it binds its own, as with `CopyHostsBinding`.
 `PlacementRunner.run_once` reads the source first, and a value that is not None replaces
-`Fleet.plan`, the caps of `Budget` or `fleet.brokerUrl` until the next read. A source error fails
-the pass, and the last values stay. An error that is not a `LaunchwrightError` becomes
+`Fleet.plan`, the caps of `Budget` or `fleet.brokerUrl` until the next read. A source error before
+the first good read fails the pass. After a good read, the last values hold and the limits still
+stop machines, but the pass rents, releases and drains nothing for the plan. With `store = "sql"`,
+a runner with a source needs an environment name, also when the plan file has no pools. An error that is not a `LaunchwrightError` becomes
 `gpu.placement.pass_source`.
 
 The container `Broker` reads the same source for the target code of a beat and of
@@ -380,6 +396,12 @@ that is not None replaces `Broker.plan`. A source error logs `broker pass source
 code, and the last plan stays until the next interval. Each broker replica keeps only this copy,
 which it reads again from the source.
 
+`PassValues` also takes `demand`, a `PoolDemand(want, cap, idle_seconds, in_use)` per pool name.
+`want` is a machine count that the project needs now, `cap` lowers the count, `idle_seconds` replaces
+the idle time, and `in_use` names the hosts that work outside the queue. The demand holds for one
+pass. The order is settings first, then demand, then limits, so demand never passes a limit. A live
+setting wins over `plan` and `daily` of the source.
+
 ### The grace after a gap
 
 `FleetControl` holds a `ResumeGrace` (`services/grace.py`). With `placement.resumeGraceSeconds`
@@ -387,14 +409,14 @@ above 0, a gap opens a grace until `now + resumeGraceSeconds`: two passes more t
 `placement.gapSeconds` apart (default `max(120, 4 x intervalSeconds)`), a wall clock that moved
 that much more than the monotonic clock, or, at the first pass, a newest live beat older than
 `gapSeconds`. `FleetControl.hold_until(at)` opens one by hand. Inside it,
-`run_once(hold=True)` drops every `Release` and `Drain`, and the pass runs no reaper. A `StopAll`
-and the rents still run. `ControlPass.grace_until` names the end, and the loop logs
+`run_once(hold=True)` drops every `Release` and `Drain`, and the pass runs no reaper. The limit
+stops and the rents still run. `ControlPass.grace_until` names the end, and the loop logs
 `gpu.control.grace` once per grace. The `lw dev` planner writes `resumeGraceSeconds` from
 `dev.fleet.resumeGraceSeconds` (900) unless the project sets it.
 
-At the daily cap, `reconcile` returns one `StopAll` and no `Rent`. The runner applies `StopAll`
-with `Fleet.down`, which releases every live host of its own environment. `Fleet.rent` also
-raises `gpu.budget.over`, so no path rents at the cap. The spend is the cost of each host span inside the UTC day, so the
+At the daily cap of the environment, a pass gives one `StopAll` and no `Rent`. `StopAll` releases
+each idle host of its own environment, and gives each busy one the grace of its group (see Limits).
+`Fleet.rent` also raises `gpu.budget.over`, so no path rents at the cap. The spend is the cost of each host span inside the UTC day, so the
 stop lifts at 00:00 UTC.
 
 Gaps in the price never hide spend. A host of a provider in `budget.owned` costs nothing. Any
@@ -415,6 +437,11 @@ first. A runner without the lease plans nothing, applies nothing, gives `[]` and
 The container close calls it for the runner of `GpuModuleProvider`. Without the lease,
 `lw fleet up` prints `another placement runner holds the lease: this pass did nothing` and exits 0.
 `MemoryLeases` serves the tests of one process. With `store = "memory"` there is no lease.
+
+One job table belongs to one environment. The control process holds a second advisory lock on its
+job table for its whole life. A control process of another environment on that table rents nothing
+in a pass and reports `gpu.jobs.owned` with the `owner`. A second replica of the same environment
+waits, and takes over when the first one ends. `lw fleet rent` stays allowed.
 
 ### Rent suppression
 
@@ -497,7 +524,9 @@ copy, the queued and running calls, `per_copy`, `max_copies`, `warm`, `priority`
 
 The placement runner runs it in each pass. A plan table `[models."<service>"]` turns a service
 into model copies: `vram-mb` (required), `per-copy`, `max-copies`, `warm`, `priority` and
-`load-seconds` (`ModelSpec`). A model must be a service of a pool. Give the runner a `CopyHosts`
+`load-seconds` (`ModelSpec`). A model must be a service of a pool. Each group with calls gets its own
+copies on its own machines, `max-copies` at most per group. The `cap` of a `PoolDemand` also bounds
+the rents for copies. Give the runner a `CopyHosts`
 (`PlacementRunner(..., copies=, copy_rules=)`): `rooms(hosts)` reads the VRAM and the copies of
 the running hosts, and `load(host_id, service)` and `unload(host_id, service)` run on a host.
 Without `copies`, or with no `models`, the runner works as before. With both, one pass:
@@ -533,21 +562,252 @@ With `fleet.environment` set (for example `prod`, or `dev-<machine>` for a `lw d
 label is `<labelPrefix><environment>-<pool>-<id>`, and the fleet lists, reaps and destroys only
 labels under that prefix. `reap` takes a label only when the rest after the prefix is a pool of
 the plan and the last 12 hex digits of a host id (`Fleet.owns`). So environment `dev` never reaps
-a machine of environment `dev-laptop`. `Fleet.down` and `Fleet.status` take only the live hosts
-with an own label, so two environments can share one database and one supplier account. Before
+a machine of environment `dev-laptop`. A host row also names its `environment`. The planner, the
+watchdog, the budget, `Fleet.down` and `Fleet.status` take only the rows of their own environment, so two environments can share one database and one supplier account. Before
 `release` destroys a machine, it reads the machine label again: a machine with another label is never destroyed, the
 host goes to `dead`, and the call raises `gpu.fleet.label_mismatch`.
 
 `Fleet.reap()` destroys own machines that the provider reports dead, and orphans: own machines
 with no live host. An orphan goes only after `fleet.orphanGraceSeconds` (default 900) from its
-first sighting, so a create in flight is safe. One placement pass (`PlacementRunner.run_once`) or
+first sighting, so a create in flight is safe. The reaper lists every configured provider and every
+supplier of the plan file, also one that a live setting removed. One placement pass (`PlacementRunner.run_once`) or
 one `reap` destroys at most `fleet.maxDestroys` machines (default 20); the next destroy raises
 `gpu.fleet.destroy_cap` and waits for the next pass.
 
-Without `fleet.environment` the labels keep the v0.1 form. The bare `labelPrefix` then also
+With no `fleet.environment`, the environment of the run gives the name, for example `production`.
+With `store = "sql"` and a plan with pools, a process with neither name fails boot with
+`gpu.environment.missing`.
+
+A row of an older version has no environment. The first pass of the control process claims each such
+row by its label. A label with no environment goes to the process that owns the job table.
+`lw fleet status` prints the count of the rows that are left.
+
+`lw fleet rent` marks its host with the purpose `manual`. The planner never releases such a host for
+demand, idle time or `max`. The limits count it and stop it.
+
+Without any environment name (`store = "memory"`) the labels have no environment part. The bare `labelPrefix` then also
 matches the machines of every other environment on the supplier account. So `reap` destroys
 only a machine whose label is in the host records of this fleet (`tables.hosts`), dead or
 orphan. It never destroys a machine that this fleet did not create.
+
+## Groups, card types and limits
+
+A group is a part of the project that pays for its own machines, for example `chat` or `video`. A
+pool belongs to one group, by default to the built-in group `default`. The plan holds these tables
+beside `shapes`, `pools` and `models`:
+
+| Table | Holds |
+|---|---|
+| `[defaults]` | The values that each group inherits. It takes no `cards`. |
+| `[cards.<name>]` | One card type: `vram-gb`, `max-price-minor` for one GPU hour, and `names`, its names per supplier. Optional limits. |
+| `[card-sets]` | A short name for several card types. |
+| `[groups.<name>]` | `cards` (required), the values of the defaults, the limits, `share-daily` and `share-gpus`. |
+| `[suppliers.<driver name>]` | The limits of one supplier. |
+
+```toml
+[defaults]
+suppliers = ["runpod", "vast"]
+idle-seconds = 300
+image = "ghcr.io/acme/gpu@sha256:..."
+command = "serve --pool {pool}"   # {pool} becomes the name of the pool
+
+[cards.rtx-4090]
+vram-gb = 24
+max-price-minor = 60
+names = { runpod = ["NVIDIA GeForce RTX 4090"], vast = ["RTX 4090"] }
+
+[groups.chat]
+cards = ["rtx-4090"]
+daily = { USD = 4000 }
+max-gpus = 4
+share-daily = { USD = 3000 }
+
+[pools.chat]
+group = "chat"
+services = ["text.chat"]
+max = 2
+```
+
+- A pool needs no `shape`. The resolver makes one from the cards, the group and the defaults. With
+  a `shape`, the values of the shape stand between the group and the pool.
+- `cards` of a group is an allow list. `cards` of a pool can only narrow it. A group with no card
+  fails with `gpu.group.no_cards`.
+- A card matches an offer by its name at the supplier and by its VRAM, 10 % apart at most. A machine
+  that matches no card counts as the card `other`. Two cards that one offer can match fail the plan.
+- `gpus` of a pool is the GPU count of one machine. `max-price-minor` of a card, a pool, a group and
+  the defaults is for one GPU hour. `max-price-minor` of a shape is for the whole machine.
+- `own-jobs-only` makes a pool take only the jobs of its own group.
+- The price cap of a pool never goes above the caps of its cards.
+- To write a plan back to TOML or JSON, use `plan.model_dump(exclude_unset=True)`. A full dump sets
+  every value, so nothing inherits.
+
+### How a value resolves
+
+The levels, from general to specific, are built in, defaults, group, shape and pool. The nearest
+level that sets a value wins. At one level, a live value wins over the file. `grace-seconds` and
+`queued` also have an environment level (`gpu.limit`) between built in and defaults. An empty
+`suppliers` list counts as not set. An empty `geolocation` list means any country.
+
+`resolve(plan, file, live)` is a pure function. Its `Resolved` holds the effective plan, the
+`LimitSet`, each value with its level and its source, the notes and the unused live keys.
+
+### Limits
+
+A limit has a `mode`, a `daily` amount per currency and `max-gpus`. It applies at four levels: the
+environment, a group, a card type and a supplier. A machine counts at each of its levels, so every
+one of them must have room.
+
+| Field | Values | Effect |
+|---|---|---|
+| `mode` | `run`, `hold`, `stop` | `hold` rents nothing new. `stop` also ends the machines. The strictest mode of all levels wins. A pool takes a mode too. |
+| `daily` | minor units per currency, or `"none"` | The most spend since 00:00 UTC. |
+| `max-gpus` | a count, or `"none"` | The most GPUs at one time. |
+
+- No value means no limit. `"none"` removes a limit that a group inherits from the defaults. A limit
+  in the defaults applies to each group on its own. Each group has the whole amount.
+- A rent needs room for its first hour. With 30 minor units left, no machine of 40 an hour starts.
+  A rent also counts the rest of the first hour of each live machine. A stop counts the real spend only.
+- At a used-up `daily` or at `stop`, an idle machine goes in that pass. A busy one gets `stop_at`,
+  the time when the stop began. It takes no new call, and ends with its last call or at the end of
+  `grace-seconds` (600). The host gets no `drain`. Each pass uses the `grace-seconds` in force, so a
+  changed value reaches a machine that already stops, and 0 destroys at once. When the limit goes
+  away before the grace ends, the machine serves again.
+- A reached `max-gpus` ends no machine. When you lower it below the use, idle machines go first,
+  then the newest busy ones with their grace.
+- `queued` says what the waiting jobs of a stopped group do. `wait` keeps them. `fail` ends them with
+  `gpu.limit.reached` and refuses a new submit, unless a live machine still serves the call. A limit
+  of a card type or a supplier stops a group when it leaves the group no machine to rent.
+- A machine whose card left the list of its pool or group goes when it has no call. A machine whose
+  row names another group than its pool drains, and its replacement rents without the wait.
+- An owned machine (`budget.owned`) counts under no limit.
+- Limit stops run before the plan of the pass. They run in the grace after a gap too.
+
+### Shares
+
+`share-daily` and `share-gpus` keep a part of the environment limit for one group. Another group
+can rent only when the spend of all groups, the first hour of the new machine and the unused shares
+of the other groups fit in the environment limit. So a busy group never takes the share of a quiet
+one. A share needs an environment limit of the same kind.
+
+The shares together cannot pass the environment limit, and one share cannot pass the limit of its
+group. The console refuses a save that makes such an excess, or a larger one, with
+`gpu.limit.shares`. An excess of the plan can go down in steps. When the file or a `PassSource`
+lowers the environment limit below the shares, the fleet cuts each share in proportion and adds a
+note to the state.
+
+### Limit events
+
+`gpu.limit_warning` (`LIMIT_WARNING`) comes at `warnPercent` (80) of a daily limit, and
+`gpu.limit_reached` (`LIMIT_REACHED`) when it is used up. The payload of both is
+`{environment, level, name, currency, spent, limit, day}`, with the amounts in minor units. The
+table `gpu_limit_events` keeps one row per limit, day and kind, so each event comes once also with two
+control processes.
+
+### Why a pool rents nothing
+
+The fleet state names one reason per pool, with a text and the time since which it holds:
+
+| Reason | Meaning |
+|---|---|
+| `hold`, `stop` | A mode at one level of the pool. |
+| `limit` | A daily limit or a GPU limit has no room. |
+| `share` | The rest of the environment limit is the share of other groups. |
+| `no_card` | No allowed card is left for the pool. |
+| `no_credit` | The supplier account cannot pay. |
+| `no_capacity` | No supplier had an offer that fits. |
+| `suppressed` | Too many failed rents in a row (see Rent suppression). |
+
+### Errors of groups and limits
+
+| Code | When |
+|---|---|
+| `gpu.limit.reached` | A rent or a submit that a limit refuses. The context has `level`, `name` and `limit`. |
+| `gpu.budget.over` | A rent when the daily limit of the environment is used up. |
+| `gpu.limit.shares` | Shares above the environment limit, above the limit of the group, or with no environment limit. |
+| `gpu.environment.unknown` | A save for an environment with no fleet, while a fleet runs in another one. |
+| `gpu.group.no_cards` | A group, or a pool in it, with an empty card list. |
+| `gpu.group.no_pool` | A submit for a group that has no pool for the service. |
+| `gpu.call.groups` | `submit_call` with `group` and without `groups`. |
+| `gpu.environment.missing` | Boot: `store = "sql"`, pools in the plan, and no environment name. |
+| `gpu.environment.mismatch` | Boot: `config.environment` and `fleet.environment` differ, or a fleet gets the store of another environment. |
+| `gpu.jobs.owned` | A pass of an environment whose job table another environment places. The context has `owner`. |
+| `gpu.live.config` | Boot: `live` is true with no `config` section or without the extra `launchwright-gpu[config]`. |
+| `gpu.live.off` | `lw-fleet hold`, `stop` or `resume` in a fleet that reads no live settings. |
+| `gpu.group.unknown`, `gpu.card.unknown`, `gpu.supplier.unknown` | A name that the plan does not hold. |
+| `gpu.control.database` | A pass that the database did not answer. |
+| `gpu.plan.unresolved` | Code that asks a pool of the file for its shape before the plan is resolved. |
+
+## Live settings
+
+With module `config`, an operator changes the fleet without a deploy. Install the Python extra
+`launchwright-gpu[config]` and give the container a `config` section that is not empty. The control
+process reads the values at the start of each pass.
+
+| Key | Fields |
+|---|---|
+| `gpu.limit.<field>` | `mode`, `daily`, `max_gpus`, `grace_seconds`, `queued`, `warn_percent` |
+| `gpu.defaults.<field>` | the shared fields, `daily`, `max_gpus`, `grace_seconds`, `queued` |
+| `gpu.group.{group}.<field>` | `cards`, the shared fields, `mode`, `daily`, `max_gpus`, `grace_seconds`, `queued`, `share_daily`, `share_gpus` |
+| `gpu.pool.{pool}.<field>` | `cards`, the shared fields, `mode`, `min`, `max`, `warm`, `batch` |
+| `gpu.card.{card}.<field>` | `mode`, `daily`, `max_gpus`, `max_price_minor` |
+| `gpu.supplier.{supplier}.<field>` | `mode`, `daily`, `max_gpus` |
+| `gpu.service.{service}.<field>` | `copies` (16 at most), `ready_seconds`, `stall_seconds` |
+
+The shared fields are `suppliers`, `order`, `max_price_minor`, `idle_seconds`, `rent_after_seconds`,
+`ready_deadline_seconds`, `geolocation`, `min_reliability`, `min_inet_down_mbps` and `spot`. A service
+name takes dashes in place of dots, so `text.chat` is `text-chat`.
+
+- A row has the scope `environment`, or `global` for every environment. The environment row wins.
+- The TS registry gets the keys from Python: set `config.pythonKeys` to
+  `['launchwright.gpu.services.keys']` and run `lw contract`.
+- `gpu.live` turns the live settings on or off. With no value, they are on when a `config` section
+  exists and the store is `sql`.
+- When the database does not answer, the last values stay in force, and the process logs
+  `gpu.live.stale` once. A process that has read nothing yet rents nothing.
+- A value that breaks a rule of the plan is left out with a note. A value whose name left the plan
+  is listed as unused.
+- The TS provider `gpuProvider` binds a write guard on the `gpu.` keys. It checks each save of the
+  console and of `DYNAMIC_CONFIG` against the state of the environment. `lw config set` and a Python
+  write do not run it, so the resolver checks again.
+- The guard refuses a value for an environment with no state with `gpu.environment.unknown`, while a
+  fleet runs in another environment. The Settings page writes to `config.environment`, so set it to
+  the environment of the fleet. A global value is checked against each environment whose last pass
+  is less than 24 hours old.
+- A service setting reaches a host in the answer to its next beat. A new `copies` sends SIGTERM to
+  every replica of the service, and the new count starts when the last one ended. The two
+  time limits apply at once. An agent of an older image keeps the values of its file, and the state
+  marks the machine as waiting for a new image.
+
+## The console page
+
+`gpuConsole` of `@launchwrighthq/gpu/console` adds three endpoints, and `GPU_PAGES` of
+`@launchwrighthq/gpu/console/react` adds the page `/gpu` under Operations. The app needs
+`gpuProvider` for both.
+
+```ts
+import { gpuProvider } from '@launchwrighthq/gpu';
+import { gpuConsole } from '@launchwrighthq/gpu/console';
+
+consoleRoutes(app, { extensions: [gpuConsole] });
+```
+
+| Endpoint | Permission | Does |
+|---|---|---|
+| `GET /v1/console/gpu/state?environment=` | `gpu.read` | The state of the last pass, and who saved each live value with which reason. |
+| `POST /v1/console/gpu/preview` | `gpu.read` | The machines that a change stops, each with its time. |
+| `POST /v1/console/gpu/changes` | `gpu.read` and `console.settings.write` | Saves all changes or none, with one audit row per key. |
+
+The fleet serves every tenant, so both permissions must come from a global role. A role of one tenant
+gets 403 `gpu.read.global` or `console.settings.write.global`. The page shows the limits, the groups, the card types, the suppliers, the pools
+with the reason that they wait, and the machines. It warns when the last pass is older than three
+intervals.
+
+The preview follows the rules of the fleet on the state of the last pass:
+
+- `stop` on a pool also ends the machines of the project in it. A limit does not.
+- A machine whose card left the list of its group or pool goes when it is idle.
+- A lower idle time, `min` or `warm` releases a machine that was already idle for the new time.
+- A machine with no known price makes the daily limit of its currency used up.
 
 ## The watchdog
 
@@ -728,7 +988,7 @@ gives the code watch of the `gpu-image` targets (`imageCodeWatch`, `publishOverl
 | `lw-fleet --config FILE control` | `FleetControl`: every `placement.intervalSeconds` (30), one placement pass (`PlacementRunner.run_once`), then `Fleet.reap`, `reap_silent` and `reap_slow`. SIGTERM or SIGINT ends the current pass, and the script exits. | 0 stopped, 2 bad config |
 
 - `--config` of both is JSON when the file name ends in `.json`, else TOML. The top-level keys
-  are the config sections: `gpu`, `queue`, `storage`, `db`. A file that is not a table exits 2.
+  are the config sections: `gpu`, `queue`, `storage`, `db`, and `config` for the live settings. A file that is not a table exits 2.
 - `control` holds the placement owner lease as `lw fleet up` does. A pass without the lease
   plans nothing and reaps nothing, and prints
   `another placement runner holds the lease: this pass did nothing`.
@@ -744,6 +1004,24 @@ rented host: the host id and the provider. The script removes the file when no s
 and on exit. `lw dev` gives each surface `LW_RENT_MARK`. While the file exists, the sleep lock
 holds and the drain of the run sends no SIGKILL to `gpu.control`. A file that cannot be written
 fails the pass with `gpu.control.rent_mark`.
+
+### The fleet commands
+
+| Command | Does |
+|---|---|
+| `up` | One placement pass. |
+| `rent POOL [--count N]`, `release HOST_ID`, `down` | Rents hosts for a pool, releases one host, releases every live host of the environment. |
+| `status [--json]` | The hosts, the `budget:` line, one `limit` line per limit, and one line per pool that waits, with the reason. |
+| `config [--group G]` | Each value in force as `key  value  (origin)`, for example `(group video, live)`. A saved key that names nothing prints `unused: ...`. |
+| `groups` | Per group: the spend, the share with its kept part, the GPUs, the cards and the state. |
+| `hold`, `stop`, `resume` | Saves `mode` as a live setting of the environment, or of one `--group`, `--card` or `--supplier NAME`. `--reason TEXT` is required, and `--actor` is `cli:<os user>` by default. |
+| `shapes [--quote]`, `control`, `quarantine` | The shapes, the control loop, and the machines in quarantine. |
+
+- `hold`, `stop` and `resume` need the live settings, else they fail with `gpu.live.off`. The next
+  pass uses the mode. A `resume` of one group under a held environment says that the group waits.
+- `status --json` has `hosts`, `budget`, `reportedAt`, `fresh`, `limits`, `pools`, `notes`,
+  `pending`, `unclaimedRows` and `valuesError`. When the live values cannot be read, `status` goes on
+  with the values of the file and says so.
 
 ## Cost
 
@@ -763,7 +1041,7 @@ is headed `Python key`.
 | `fleet.default` | `fake` | The driver of a shape that names no supplier. |
 | `fleet.drivers.<name>` | `{ fake: {} }` | The config of each driver (see Drivers). |
 | `fleet.labelPrefix` | `lw-` | Every host label starts with it. |
-| `fleet.environment` | none | The environment in each label: lower-case letters, digits and `-`, 40 characters at most. The fleet touches only its own labels. |
+| `fleet.environment` | the environment of the run | The environment in each label and host row: lower-case letters, digits and `-`, 40 characters at most. Required with `store = "sql"` and pools when the run has no valid name. |
 | `fleet.orphanGraceSeconds` | 900 | How long an orphan machine stays before `reap` destroys it. |
 | `fleet.maxDestroys` | 20 | The most destroys in one placement pass or one `reap`. |
 | `fleet.brokerUrl` | none | The broker URL of the hosts. Required to rent. |
@@ -776,8 +1054,8 @@ is headed `Python key`.
 | `fleet.join.drivers.tailscale.keyTtlSeconds` | 900 | The life of a join key. A dev run sets it from the machine file. |
 | `fleet.join.drivers.tailscale.timeoutSeconds` | 30 | The time limit of one tailnet API request. |
 | `fleet.join.drivers.fake.loginServer`, `.keyPrefix`, `.fail`, `.failRemove` | `https://join.example.test`, `fake-join-key-`, `false`, `false` | The server, the key prefix and the two failure switches of the `fake` join. |
-| `plan` | `{}` | Inline `shapes`, `pools` and `models`. They replace those of `planFile` by name. |
-| `planFile` | none | A TOML file with `[shapes.<name>]`, `[pools.<name>]` and `[models."<service>"]`. |
+| `plan` | `{}` | The tables of `planFile` inline. An entry replaces the one of the same name. |
+| `planFile` | none | A TOML file with `[defaults]`, `[cards.<name>]`, `[card-sets]`, `[groups.<name>]`, `[suppliers.<name>]`, `[shapes.<name>]`, `[pools.<name>]` and `[models."<service>"]`. |
 | `placement.intervalSeconds` | 30 | The time between two passes of `lw-fleet control`. |
 | `placement.floorMb` | 1024 | The VRAM in MB that model copies leave free on each host. |
 | `placement.idleUnloadSeconds` | 600 | A copy idle this long unloads, or goes first in an eviction. |
@@ -798,12 +1076,18 @@ is headed `Python key`.
 | `broker.weights.uploadMaxBytes` | none | The largest blob in bytes that a host may write back. None: no limit. A larger blob gets 413 `gpu.broker.weight_too_large`. |
 | `broker.weights.signingKey` | none | The base64 Ed25519 seed that signs each weight URL. A secret. A key that is not 32 bytes fails boot. |
 | `broker.overlay.driver`, `.prefix` | storage default, `gpu-overlays` | The overlays of `GET /v1/overlay`: the values of `gpu-image.overlay`. |
-| `budget.daily.<currency>` | none | The daily cap in minor units. No cap means no limit. |
+| `budget.daily.<currency>` | none | The daily cap of the environment in minor units. No cap, or `budget.daily = "none"`, means no limit. `lw dev` in `rent` mode needs one of the two. |
 | `budget.owned` | `["local-docker"]` | Providers of owned machines. Their hosts cost nothing. |
+| `limit.mode` | `run` | `run`, `hold` or `stop` for the whole environment. |
+| `limit.maxGpus` | none | The most GPUs of the environment at one time. |
+| `limit.graceSeconds` | 600 | How long a busy machine may finish at a limit. |
+| `limit.queued` | `wait` | `wait` or `fail` for the waiting jobs of a group at a limit. |
+| `limit.warnPercent` | 80 | The part of a daily limit that sends `gpu.limit_warning`. |
+| `live` | on with a `config` section and `store = "sql"` | Read the live settings (see Live settings). |
 | `watchdog.deadlineSeconds`, `watchdog.bootGraceSeconds` | 900, 1200 | The silence that ends a host. |
 | `watchdog.readyDeadlineSeconds` | 2400 | A live host with no `ready_at` this long after its rent is released. 0 turns it off. |
 | `store` | `sql` | `sql` uses `db.url`; `memory` is for tests. |
-| `tables.hosts`, `tables.ledger`, `tables.strikes` | `gpu_hosts`, `gpu_cost_ledger`, `gpu_machine_strikes` | The table names. |
+| `tables.hosts`, `tables.ledger`, `tables.strikes`, `tables.fleetState`, `tables.limitEvents` | `gpu_hosts`, `gpu_cost_ledger`, `gpu_machine_strikes`, `gpu_fleet_state`, `gpu_limit_events` | The table names. |
 
 A bad key fails boot with `BootError` that names it, for example `gpu.budget.daily.USD`. Boot
 checks the name of each configured provider driver and each supplier that a shape names, and
@@ -815,17 +1099,23 @@ needs no supplier key. `store = "sql"` without `db.url` fails with the key `db.u
 Shape keys: `vramGb`, `gpus`, `gpuNames`, `diskGb`, `maxPriceMinor` (required, also for
 `local-docker`: write `0`), `currency`, `suppliers`, `order` (`listed` or `price`),
 `image`, `command`, `cudaVersions`, `minDriver`, `minReliability`, `minInetDownMbps`,
-`geolocation`, `minRamPerGpuGb`, `spot`. Pool keys: `shape`, `services`, `min`, `max`, `warm`,
+`geolocation`, `minRamPerGpuGb`, `spot`. Pool keys: `shape` (optional), `group`, `cards`, `gpus`,
+`ownJobsOnly`, `mode`, the machine values of the defaults, `services`, `min`, `max`, `warm`,
 `batch`, `rentAfterSeconds`, `idleSeconds`, `image`, `env`, `base`, `code`, `suppliers`,
 `untrusted` (`{ image?, base?, code? }`), `readyDeadlineSeconds`. A TOML file may use dashes (`vram-gb`).
 
 ## Tables
 
-Drizzle owns the schema. The TS side `@launchwrighthq/gpu/schema` exports `gpuHosts`,
-`gpuCostLedger` and `gpuMachineStrikes` (table keys `gpu.hosts`, `gpu.cost_ledger` and
-`gpu.machine_strikes`), so `lw db schema` and `lw db migrate` create `gpu_hosts`,
-`gpu_cost_ledger` and `gpu_machine_strikes`. The TS side has no other code: its
-provider `gpuProvider` binds nothing and reads no config.
+Drizzle owns the schema. `@launchwrighthq/gpu/schema` exports one table per row, so `lw db schema` and
+`lw db migrate` create them:
+
+| Export | Table | Holds |
+|---|---|---|
+| `gpuHosts` | `gpu_hosts` | One row per host. |
+| `gpuCostLedger` | `gpu_cost_ledger` | The `machine` and `call` cost rows, with `environment`, `group` and `card`. |
+| `gpuMachineStrikes` | `gpu_machine_strikes` | The strikes of the quarantine. |
+| `gpuFleetState` | `gpu_fleet_state` | One row per environment: the state of the last pass as JSON, and the job table that it owns. |
+| `gpuLimitEvents` | `gpu_limit_events` | One row per limit, day and kind that sent an event. |
 
 `gpu_tables()` gives the same tables in SQLAlchemy for the Python code. `fixtures/schema/snapshot.json`
 is the `db` module snapshot of the Drizzle tables. A TS test checks that the Drizzle tables give
@@ -836,7 +1126,9 @@ default and index of `gpu_tables()` against it. Change both sides and the fixtur
 `vram_total_mb` and `vram_free_mb` (integer, MiB) of the last beat with a VRAM reading, and the
 nullable JSON column `service_states`, the last `services` report of the agent. It also has the
 nullable columns `provider_machine` and `provider_owner` of the rented offer, and `ready_at`, the
-time of the first beat with every service ready. `gpu_machine_strikes` has `id` (the id of the
+time of the first beat with every service ready. For the limits it has the nullable columns
+`environment`, `group`, `card`, `gpus`, `purpose`, `stop_at` and `agent`, and an index on
+`(environment, released_at)`. `gpu_machine_strikes` has `id` (the id of the
 failed host, or `operator-<uuid7>`), `provider`, `machine`, `owner`, `reason`, `note`, `at` and
 `cleared_at`, and one index on `(provider, machine)`. In a
 project, `lw db schema` and `lw db diff <name>` give the migration: `ALTER TABLE "gpu_hosts" ADD
@@ -894,8 +1186,9 @@ lw-fleet --config lw.toml down
 ```
 
 In a project, `lw fleet <subcommand>` runs `uv run lw-fleet`. It writes the `gpu`, `queue`,
-`storage` and `db` sections of `launchwright.config.ts` to a private temp file and passes it as
-`--config`. An explicit `--config` wins.
+`storage`, `db`, `config` and `stamp` sections of `launchwright.config.ts` to a private temp file and passes it
+as `--config`. An explicit `--config` wins. With a `config` section in the project,
+`lw fleet` reads the live settings.
 
 ```bash
 lw fleet status

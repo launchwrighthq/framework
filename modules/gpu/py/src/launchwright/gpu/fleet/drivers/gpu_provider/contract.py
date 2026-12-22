@@ -99,6 +99,9 @@ class Offer:
     #: no machine.
     machine: str | None = None
     owner: str | None = None
+    #: The memory of one GPU in GiB, as the card is sold: a 24 GB card reports about 24. None:
+    #: the provider does not say.
+    vram_gb: float | None = None
 
 
 @dataclass(frozen=True)

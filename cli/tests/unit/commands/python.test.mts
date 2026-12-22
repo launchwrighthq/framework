@@ -70,7 +70,7 @@ describe('lw gpu', () => {
     expect(io.out.join('').split('\n').map((l) => l.split('\t')[0])).toEqual(expect.arrayContaining(['verify', 'fetch', 'lock']));
   });
 
-  it('runs lw fleet as uv run lw-fleet with the gpu, queue, storage, db and stamp sections as a private --config file', async () => {
+  it('runs lw fleet as uv run lw-fleet with the gpu, queue, storage, db, config and stamp sections as a private --config file', async () => {
     const root = await temp();
     await writeFile(join(root, 'launchwright.config.ts'), 'export default {};\n');
     await writeFile(join(root, 'package.json'), '{"name":"p","private":true,"dependencies":{"@launchwrighthq/gpu":"^0.1.0"}}\n');
@@ -83,7 +83,7 @@ describe('lw gpu', () => {
         return 0;
       },
       env: async () => ({}),
-      sections: async () => ({ gpu: { fleet: { default: 'fake' } }, queue: { default: 'memory' }, db: { url: 'postgresql://x', schema: null }, stamp: STAMP, mail: { from: 'a@b' } }),
+      sections: async () => ({ gpu: { fleet: { default: 'fake' } }, queue: { default: 'memory' }, db: { url: 'postgresql://x', schema: null }, config: { document: 'contracts/config.json' }, stamp: STAMP, mail: { from: 'a@b' } }),
     });
     const fleet = specs.find((s) => s.name === 'fleet')!;
     expect(specs.map((s) => s.name)).toEqual(['fleet']);
@@ -92,10 +92,10 @@ describe('lw gpu', () => {
     expect(calls[0]!.args.slice(0, 3)).toEqual(['run', 'lw-fleet', '--config']);
     expect(calls[0]!.args.at(-1)).toBe('status');
     expect(calls[0]!.mode).toBe(0o600);
-    expect(parseToml(calls[0]!.config!)).toEqual({ gpu: { fleet: { default: 'fake' } }, queue: { default: 'memory' }, db: { url: 'postgresql://x' }, stamp: { version: '1.4.0', release: '1842-a1b2c3d', builtAt: STAMP.builtAt } });
+    expect(parseToml(calls[0]!.config!)).toEqual({ gpu: { fleet: { default: 'fake' } }, queue: { default: 'memory' }, db: { url: 'postgresql://x' }, config: { document: 'contracts/config.json' }, stamp: { version: '1.4.0', release: '1842-a1b2c3d', builtAt: STAMP.builtAt } });
     expect(existsSync(calls[0]!.args[3] as string)).toBe(false);
     expect(calls[1]!.args).toEqual(['run', 'lw-fleet', '--config', 'own.toml', 'shapes']);
-    expect((await completion()).map((s) => s.name)).toEqual(['fleet', 'fleet up', 'fleet rent', 'fleet release', 'fleet down', 'fleet status', 'fleet shapes', 'fleet control', 'fleet quarantine']);
+    expect((await completion()).map((s) => s.name)).toEqual(['fleet', 'fleet up', 'fleet rent', 'fleet release', 'fleet down', 'fleet status', 'fleet config', 'fleet groups', 'fleet hold', 'fleet stop', 'fleet resume', 'fleet shapes', 'fleet control', 'fleet quarantine']);
     const io = capture();
     await main(['__complete', '--', 'fleet', ''], { cwd: root });
     expect(io.out.join('').split('\n').map((l) => l.split('\t')[0])).toEqual(expect.arrayContaining(['up', 'rent', 'release', 'down', 'status', 'shapes']));

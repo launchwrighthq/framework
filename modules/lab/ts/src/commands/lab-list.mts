@@ -65,6 +65,7 @@ export async function runCheck(args: string[], opts: LabCommandOptions): Promise
   const report = await checkLab(ctx.root, {
     maxFileBytes: ctx.cfg.maxFileBytes,
     client: ctx.cfg.client,
+    apps: ctx.cfg.apps,
     ...(opts.abtestNames === undefined ? {} : { abtestNames: opts.abtestNames }),
   });
   const folder = (slug: string): string => (slug === '' ? 'lab/' : `lab/${slug}`);

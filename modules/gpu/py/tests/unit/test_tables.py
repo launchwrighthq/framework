@@ -38,13 +38,16 @@ def _default(column: sa.Column[Any]) -> str | None:
 
 
 def _python_side(table: sa.Table) -> dict[str, Any]:
+    keys = [c.name for c in table.primary_key.columns]
     return {
+        # Drizzle puts a key of several columns on the table and a key of one on its column.
+        "primaryKey": keys if len(keys) > 1 else [],
         "columns": [
             {
                 "name": c.name,
                 "type": _type(c),
                 "notNull": not c.nullable,
-                "primaryKey": c.primary_key,
+                "primaryKey": keys == [c.name],
                 "default": _default(c),
             }
             for c in table.columns
@@ -58,6 +61,7 @@ def _python_side(table: sa.Table) -> dict[str, Any]:
 def _drizzle_side(entry: dict[str, Any]) -> dict[str, Any]:
     name = entry["name"]
     return {
+        "primaryKey": entry["primaryKey"],
         "columns": [
             {
                 "name": c["name"],
@@ -77,19 +81,22 @@ def _drizzle_side(entry: dict[str, Any]) -> dict[str, Any]:
 
 
 def test_snapshot_names_every_table() -> None:
-    assert sorted(_snapshot()) == ["gpu_cost_ledger", "gpu_hosts", "gpu_machine_strikes"]
+    assert sorted(_snapshot()) == sorted(gpu_tables().metadata.tables)
 
 
 def test_names_each_table_and_the_strike_index_by_the_given_names() -> None:
-    tables = gpu_tables("a_hosts", "a_ledger", "a_strikes")
-    assert sorted(tables.metadata.tables) == ["a_hosts", "a_ledger", "a_strikes"]
+    names = ["a_events", "a_hosts", "a_ledger", "a_state", "a_strikes"]
+    tables = gpu_tables(
+        "a_hosts", "a_ledger", "a_strikes", fleet_state="a_state", limit_events="a_events"
+    )
+    assert sorted(tables.metadata.tables) == names
     assert [i.name for i in tables.strikes.indexes] == ["a_strikes_provider_machine_index"]
 
 
 def test_sqlalchemy_tables_match_the_drizzle_snapshot() -> None:
     snapshot = _snapshot()
     tables = gpu_tables()
-    for table in (tables.hosts, tables.ledger, tables.strikes):
+    for table in tables.metadata.tables.values():
         assert _python_side(table) == _drizzle_side(snapshot[table.name]), table.name
 
 

@@ -11,6 +11,7 @@ import { cx, useKitClass } from './context.tsx';
 import { bindKitMachine } from './machine.mts';
 import { Checkbox, type SelectOption } from './controls.tsx';
 import { Popover } from './overlays.tsx';
+import '../../services/kit-css/inputs.css';
 
 /** The attributes that `Field` gives its control. Spread them on the input. */
 export interface FieldControlProps {

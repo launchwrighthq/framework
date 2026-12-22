@@ -1,0 +1,5 @@
+/* GENERATED from dialogs.mts by pnpm --filter @launchwrighthq/ui kit-css. Do not edit. */
+@layer lw-kit {
+.lw-confirm { display: grid; gap: 16px; }
+.lw-confirm__actions { display: flex; justify-content: flex-end; gap: 8px; }
+}

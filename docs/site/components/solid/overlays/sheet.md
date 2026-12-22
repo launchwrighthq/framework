@@ -71,6 +71,108 @@ import { Sheet } from '@launchwrighthq/ui/solid';
 >Type the new name and save.</Sheet>
 ```
 
+### Size sm
+
+<KitExample kit="solid" story="sheet" preset="size sm" />
+
+```tsx
+import { Sheet } from '@launchwrighthq/ui/solid';
+
+<Sheet
+  open
+  title="Invoice details"
+  description="The new name shows on every invoice of the project."
+  side="right"
+  size="sm"
+  closeLabel="Close"
+>Type the new name and save.</Sheet>
+```
+
+### Size md
+
+<KitExample kit="solid" story="sheet" preset="size md" />
+
+```tsx
+import { Sheet } from '@launchwrighthq/ui/solid';
+
+<Sheet
+  open
+  title="Invoice details"
+  description="The new name shows on every invoice of the project."
+  side="right"
+  size="md"
+  closeLabel="Close"
+>Type the new name and save.</Sheet>
+```
+
+### Size lg
+
+<KitExample kit="solid" story="sheet" preset="size lg" />
+
+```tsx
+import { Sheet } from '@launchwrighthq/ui/solid';
+
+<Sheet
+  open
+  title="Invoice details"
+  description="The new name shows on every invoice of the project."
+  side="right"
+  size="lg"
+  closeLabel="Close"
+>Type the new name and save.</Sheet>
+```
+
+### Size xl
+
+<KitExample kit="solid" story="sheet" preset="size xl" />
+
+```tsx
+import { Sheet } from '@launchwrighthq/ui/solid';
+
+<Sheet
+  open
+  title="Invoice details"
+  description="The new name shows on every invoice of the project."
+  side="right"
+  size="xl"
+  closeLabel="Close"
+>Type the new name and save.</Sheet>
+```
+
+### Size 2xl
+
+<KitExample kit="solid" story="sheet" preset="size 2xl" />
+
+```tsx
+import { Sheet } from '@launchwrighthq/ui/solid';
+
+<Sheet
+  open
+  title="Invoice details"
+  description="The new name shows on every invoice of the project."
+  side="right"
+  size="2xl"
+  closeLabel="Close"
+>Type the new name and save.</Sheet>
+```
+
+### Size 3xl
+
+<KitExample kit="solid" story="sheet" preset="size 3xl" />
+
+```tsx
+import { Sheet } from '@launchwrighthq/ui/solid';
+
+<Sheet
+  open
+  title="Invoice details"
+  description="The new name shows on every invoice of the project."
+  side="right"
+  size="3xl"
+  closeLabel="Close"
+>Type the new name and save.</Sheet>
+```
+
 ## Props
 
 | Name | Type | Default | Description |
@@ -81,6 +183,7 @@ import { Sheet } from '@launchwrighthq/ui/solid';
 | `children` | `string` | `"Type the new name and save."` | The body of the overlay. |
 | `onClose` | `function` |  | Called on Escape and on a click on the backdrop. The parent sets open to false. |
 | `side` | `SheetSide` | `"right"` | The edge the sheet comes from. |
+| `size` | `SheetSize` | `""` | The width of a left or right sheet, 384 to 768 px. Empty keeps 480 px. |
 | `exclusive` | `boolean` | `false` | Closes every other open overlay before the sheet opens. |
 | `closeLabel` | `string` | `"Close"` | The label of the close button. |
 

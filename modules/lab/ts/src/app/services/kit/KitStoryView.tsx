@@ -8,9 +8,9 @@ import { CodeView } from './CodeView.tsx';
 import { GalleryFrame } from './GalleryFrame.tsx';
 import { KitFrame } from './KitFrame.tsx';
 import { KitPanel, PropsTable } from './KitPanel.tsx';
+import { KIT_LABELS } from './kit-view.mts';
 import type { ActionCall } from './use-kit-messages.mts';
 
-const KIT_LABELS: Record<UiKitName, string> = { solid: 'Solid', react: 'React' };
 const PLATFORM_LABELS: Record<string, string> = { web: 'Web', telegram: 'Telegram', pwa: 'PWA' };
 const THEMES = [
   { value: 'light', label: 'Light' },

@@ -10,6 +10,7 @@ import {
 } from 'react';
 import ChevronDown from 'lucide-react/icons/chevron-down';
 import { cx, useKitClass } from './context.tsx';
+import '../../services/kit-css/controls.css';
 
 export interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
   label: ReactNode;

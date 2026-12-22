@@ -29,7 +29,7 @@ export interface PythonCommand {
 export const PYTHON_COMMANDS: PythonCommand[] = [
   { words: ['gpu', 'weights'], script: 'lw-weights', module: 'weights' },
   { words: ['gpu'], script: 'lw-gpu', module: 'gpu-image' },
-  { words: ['fleet'], script: 'lw-fleet', module: 'gpu', sections: ['gpu', 'queue', 'storage', 'db', 'stamp'] },
+  { words: ['fleet'], script: 'lw-fleet', module: 'gpu', sections: ['gpu', 'queue', 'storage', 'db', 'config', 'stamp'] },
 ];
 
 /** The `timeoutMs` of a command that runs as long as the user wants it to. The call site says why. */
@@ -159,7 +159,7 @@ export interface PythonCommandOptions {
 
 const SUMMARIES: Record<string, string> = {
   gpu: 'GPU images and weights through uv run',
-  fleet: 'the GPU fleet (up, rent, release, down, status, shapes, quarantine, control) through uv run',
+  fleet: 'the GPU fleet (up, rent, release, down, status, config, groups, hold, stop, resume, shapes, quarantine, control) through uv run',
 };
 
 /** `value` without null and undefined entries, at any depth, so TOML can hold it. */

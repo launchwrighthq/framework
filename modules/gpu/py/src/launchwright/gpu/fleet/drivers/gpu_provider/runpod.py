@@ -214,6 +214,7 @@ class RunpodGpuProvider(BaseDriver):
                     price_minor(price) * shape.gpus,
                     "USD",
                     gpu_name=str(card["id"]),
+                    vram_gb=memory,
                 )
             )
         return under_cap(found, shape)

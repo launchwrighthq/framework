@@ -6,7 +6,7 @@ import LlmCalls from '../../../../src/console/platform/llm-calls.page.tsx';
 import LlmPrices from '../../../../src/console/platform/llm-prices.page.tsx';
 import LlmPrompts from '../../../../src/console/platform/llm-prompts.page.tsx';
 import { createMemoryHistory } from '../../../../src/react/index.mts';
-import { fakeApi, meOf, preferenceRoutes, WithConsole } from '../../../support/dom.tsx';
+import { alertsAfterRefusal, fakeApi, meOf, preferenceRoutes, refusePost, type Route, Toasts, WithConsole } from '../../../support/dom.tsx';
 
 afterEach(() => cleanup());
 
@@ -25,8 +25,9 @@ const PRICE = {
   inForce: true,
 };
 
-function mountPrices(permissions: string[]) {
+function mountPrices(permissions: string[], first: Route[] = []) {
   const api = fakeApi([
+    ...first,
     preferenceRoutes,
     (c) => (c.method === 'GET' && c.path === '/llm/prices' ? { body: { rows: [PRICE], total: 1 } } : undefined),
     (c) => (c.method === 'POST' && c.path === '/llm/prices' ? { body: { ...PRICE, id: 'anthropic/m1', reason: 'cut' } } : undefined),
@@ -34,6 +35,7 @@ function mountPrices(permissions: string[]) {
   render(
     <WithConsole me={meOf(permissions, { modules: ['llm'] })} client={api.client} history={createMemoryHistory('/llm/prices')}>
       <LlmPrices />
+      <Toasts />
     </WithConsole>,
   );
   return api;
@@ -67,6 +69,19 @@ describe('LLM prices page', () => {
       usdPerMinute: null,
       reason: 'price cut',
     });
+  });
+
+  it('shows a refused rate once in the sheet and keeps the input', async () => {
+    mountPrices(['llm.prices.read', 'llm.prices.write'], [refusePost('/llm/prices', 'llm.prices.global')]);
+    fireEvent.click(await screen.findByRole('button', { name: 'New rate' }));
+    const sheet = await screen.findByRole('dialog', { name: 'New rate' });
+    expect(sheet.getAttribute('data-side')).toBe('right');
+    fireEvent.change(within(sheet).getByLabelText('Driver'), { target: { value: 'anthropic' } });
+    fireEvent.change(within(sheet).getByLabelText('Model'), { target: { value: 'm1' } });
+    fireEvent.change(within(sheet).getByLabelText('Reason'), { target: { value: 'price cut' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Add rate' }));
+    expect(await alertsAfterRefusal(sheet)).toEqual(['The price table is shared by every tenant. Ask for llm.prices.write in a global role.']);
+    expect(within(sheet).getByLabelText<HTMLInputElement>('Reason').value).toBe('price cut');
   });
 
   it('shows no form to a reader', async () => {
