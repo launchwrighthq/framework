@@ -4,7 +4,7 @@ import { CACHE, cacheProvider } from '@launchwrighthq/cache';
 import { buildHonoApp, type RequestContext } from '@launchwrighthq/http';
 import { type App, provider, z } from '@launchwrighthq/kernel';
 import { afterEach, describe, expect, it } from 'vitest';
-import { CONSOLE_KINDS, type KindSession, type TwinOrg, twinEndpoint, twinEndpoints, twinRoutes } from '../../../src/index.mts';
+import { CONSOLE_KINDS, type KindSession, markedField, markedRow, type TwinOrg, twinEndpoint, twinEndpoints, twinRoutes } from '../../../src/index.mts';
 import { bootConsole, json, OWNER, type TestConsole, VIEWER } from '../../support/console.mts';
 
 interface Org extends TwinOrg {
@@ -54,6 +54,8 @@ function kindProvider(world: World) {
 }
 
 const orgEndpoint = twinEndpoints<Org>();
+/** The class `sales`: the operator sees it, and a member with the leaf `reports.read` too. */
+const salesEndpoint = twinEndpoints<Org>({ sees: (scope, mark) => mark === 'sales' && (scope.operatorView || scope.permissions.has('reports.read')) });
 
 function twins(app: App, world: World) {
   const list = orgEndpoint({
@@ -78,7 +80,16 @@ function twins(app: App, world: World) {
     },
   });
   const reports = orgEndpoint({ id: 'reports.get', summary: 'Read the reports', handle: ({ scope }) => ({ org: scope.org.slug }) });
+  const figures = salesEndpoint({
+    id: 'figures.get',
+    summary: 'Read the figures',
+    output: z.object({ visits: z.number(), soldMinor: markedField('sales', z.number()) }),
+    handle: () => ({ visits: 3, soldMinor: 500 }),
+  });
+  const sale = salesEndpoint({ id: 'sales.get', summary: 'Read one sale', output: markedRow('sales', z.object({ id: z.string() }), () => true), handle: () => ({ id: 's1' }) });
   return twinRoutes(app, { kind: 'member', module: 'members' }, (t) => {
+    t.mountTwin('/figures', figures, { leaf: 'notes.read', operator: 'roles.read' });
+    t.mountTwin('/sale', sale, { leaf: 'notes.read', operator: 'roles.read' });
     t.mountTwin('/notes', list, { leaf: 'notes.read', operator: 'roles.read' });
     t.mountTwin('/notes', add, { leaf: 'notes.write', operator: 'console.settings.write' });
     t.mountTwin('/reports', reports, { leaf: 'reports.read', operator: 'roles.read', feature: 'reports' });
@@ -117,13 +128,40 @@ describe('twinRoutes', () => {
   it('mounts one handler at the kind route and at the operator route', async () => {
     const { table } = await boot();
     expect(table.routes.map((r) => `${r.method} ${r.path} ${r.id}`)).toEqual([
+      'GET /v1/member-console/figures console.member.figures.get',
+      'GET /v1/member-console/sale console.member.sales.get',
       'GET /v1/member-console/notes console.member.notes.list',
       'POST /v1/member-console/notes console.member.notes.add',
       'GET /v1/member-console/reports console.member.reports.get',
+      'GET /v1/console/orgs/:slug/figures console.member.operator.figures.get',
+      'GET /v1/console/orgs/:slug/sale console.member.operator.sales.get',
       'GET /v1/console/orgs/:slug/notes console.member.operator.notes.list',
       'POST /v1/console/orgs/:slug/notes console.member.operator.notes.add',
       'GET /v1/console/orgs/:slug/reports console.member.operator.reports.get',
     ]);
+  });
+
+  it('leaves a marked field out for a scope that does not see its class, also from the cache', async () => {
+    const { call } = await boot();
+    const figures = async (who: { member?: string; user?: string }, path = '/v1/member-console/figures') => (await call(who, path)).json();
+    expect(await figures({ member: 'reader' })).toEqual({ visits: 3 });
+    expect(await figures({ member: 'reader' })).toEqual({ visits: 3 });
+    expect(await figures({ member: 'writer' })).toEqual({ visits: 3, soldMinor: 500 });
+    expect(await figures({ user: OWNER.userId }, '/v1/console/orgs/acme/figures')).toEqual({ visits: 3, soldMinor: 500 });
+  });
+
+  it('answers 404 when the whole answer belongs to a class that the scope does not see', async () => {
+    const { call } = await boot();
+    expect((await call({ member: 'reader' }, '/v1/member-console/sale')).status).toBe(404);
+    expect(await (await call({ user: OWNER.userId }, '/v1/console/orgs/acme/sale')).json()).toEqual({ id: 's1' });
+  });
+
+  it('refuses to mount an output with marks for a handler without a sees rule', async () => {
+    await boot();
+    const app = (open as TestConsole).app;
+    const unruled = orgEndpoint({ id: 'figures.unruled', summary: 'Read the figures', output: z.object({ soldMinor: markedField('sales', z.number()) }), handle: () => ({ soldMinor: 1 }) });
+    const mount = () => twinRoutes(app, { kind: 'member', module: 'members' }, (t) => t.mountTwin('/unruled', unruled, { leaf: 'notes.read', operator: 'roles.read' }));
+    expect(mount).toThrow(expect.objectContaining({ code: 'console.twin.mark' }));
   });
 
   it('gives the member and the operator the same body, each in its own scope', async () => {
