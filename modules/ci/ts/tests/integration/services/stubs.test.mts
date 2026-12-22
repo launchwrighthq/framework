@@ -49,6 +49,20 @@ async function stub(file: string): Promise<{ file: string; text: string }> {
   return found;
 }
 
+/** The script names of `apps/api/package.json` after the `manifests` stage of the image stub of a node app. */
+async function reducedScripts(app: object, root: object = {}): Promise<string[]> {
+  const dir = mkdtempSync(join(tmpdir(), 'lw-ci-manifests-'));
+  await writeDockerfiles(dir, [{ name: 'api', runtime: 'node', path: 'apps/api' }]);
+  const reduce = /^RUN node <<'EOF'\n(.*?)^EOF$/ms.exec(readFileSync(join(dir, DOCKERFILE_STUB), 'utf8'))?.[1];
+  writeFileSync(join(dir, 'package-lock.json'), JSON.stringify({ packages: { '': {}, 'apps/api': {} } }));
+  writeFileSync(join(dir, 'package.json'), JSON.stringify(root));
+  writeFileSync(join(dir, 'apps/api/package.json'), JSON.stringify(app));
+  const run = spawnSync(process.execPath, ['-'], { cwd: dir, input: reduce ?? 'process.exit(9)', encoding: 'utf8' });
+  expect(run.stderr).toBe('');
+  expect(run.status).toBe(0);
+  return Object.keys((JSON.parse(readFileSync(join(dir, 'apps/api/package.json'), 'utf8')) as { scripts: object }).scripts);
+}
+
 describe('the workflow stubs', () => {
   it.each([
     [{ runner: 'github' }, 'ubuntu-24.04'],
@@ -175,8 +189,15 @@ describe('the workflow stubs', () => {
     ]) {
       expect(call).toContain(arg);
     }
-    expect([...call.matchAll(/--tag (\S+)/g)].map((m) => m[1])).toEqual([`ghcr.io/acme/app/api:${STAMP.LW_RELEASE}`]);
+    expect([...call.matchAll(/--tag (\S+)/g)].map((m) => m[1])).toEqual([`ghcr.io/acme/app/api:${STAMP.LW_RELEASE}`, 'ghcr.io/acme/app/api:buildcache']);
     expect(output.split('\n')[0]).toBe(`image=ghcr.io/acme/app/api@${DIGEST}`);
+  });
+
+  it('images.yml imports the layer cache of the last push and exports it inline under a tag that lw ci prune keeps', async () => {
+    const { call } = await buildStep();
+    expect(call).toContain('--cache-from type=registry,ref=ghcr.io/acme/app/api:buildcache');
+    expect(call).toContain('--cache-to type=inline');
+    expect('buildcache').not.toMatch(new RegExp(ciConfig.parse({}).registry.buildTag));
   });
 
   it('images.yml builds the matrix of the apps with an image', async () => {
@@ -226,6 +247,24 @@ describe('the workflow stubs', () => {
       { file: DOCKERFILE_STUB, state: 'same' },
       { file: DOCKERIGNORE_STUB, state: 'same' },
     ]);
+  });
+
+  it.each([
+    ['npm run', { prepare: 'npm run gen', gen: 'echo gen' }, ['gen', 'prepare']],
+    ['npm run-script in quotes', { postinstall: 'sh -c "npm run-script gen"', gen: 'echo gen' }, ['gen', 'postinstall']],
+    ['pnpm run and yarn run', { preinstall: 'pnpm run a&&yarn run b', a: 'echo a', b: 'echo b' }, ['a', 'b', 'preinstall']],
+    ['npm-run-all with a wildcard', { prepare: 'npm-run-all clean "gen:*"', clean: 'echo clean', 'gen:db': 'echo db', 'gen:api': 'echo api' }, ['clean', 'gen:api', 'gen:db', 'prepare']],
+    ['run-p with a leading wildcard', { prepare: 'run-p *:gen', 'db:gen': 'echo db' }, ['db:gen', 'lint', 'prepare']],
+    ['a chain with pre and post forms', { prepare: 'npm run a', a: 'npm run b', prea: 'npm run c', postb: 'echo b', b: 'echo b', c: 'echo c' }, ['a', 'b', 'c', 'postb', 'prea', 'prepare']],
+    ['a call in a circle', { prepare: 'npm run a', a: 'npm run prepare' }, ['a', 'prepare']],
+    ['the other scripts that npm ci runs at the root', { prepublish: 'npm run gen', gen: 'echo gen', dependencies: 'echo installed', prepublishOnly: 'echo publish' }, ['dependencies', 'gen', 'prepublish']],
+    ['a shell test, which names no script', { prepare: '[ -d .git ] && ! husky || true' }, ['prepare']],
+  ])('keeps the scripts that an install script calls: %s', async (_name, scripts, kept) => {
+    expect(await reducedScripts({ scripts: { ...scripts, lint: 'eslint .' } })).toEqual(kept);
+  });
+
+  it('keeps a script that an install script of another workspace calls', async () => {
+    expect(await reducedScripts({ scripts: { gen: 'echo gen', lint: 'eslint .' } }, { scripts: { prepare: 'npm run gen --workspace apps/api' } })).toEqual(['gen']);
   });
 
   it('keeps the installed packages, the lw state and every env file but the example out of the build context', async () => {
