@@ -61,7 +61,7 @@ describe('OfferService.take for a landing link', () => {
   it('gives nothing for a claimed hold that ended before the sign-up', async () => {
     const { jar, holdId } = await visit({ hold: true });
     await claim(jar, holdId as string);
-    await t.clock.advance(HOURS * 3_600_000);
+    t.clock.set(new Date(t.clock.now() + HOURS * 3_600_000).toISOString());
     expect(await offerOf((await t.join('late', jar)).userId)).toBeNull();
   });
 
@@ -129,16 +129,22 @@ describe('OfferService.take for a hold that a door carries', () => {
     expect(await offerOf((await t.join('thief', await arrive(forged.toString()))).userId)).toBeNull();
   });
 
-  it('gives nothing while the hold has no claim, after its end, or through another link', async () => {
+  it('gives nothing while the hold has no claim', async () => {
     const unclaimed = await visit({ hold: true });
     const page = (await (await t.call(`/v1/landing/${placement.slug}`, { jar: unclaimed.jar })).json()) as LandingPageAnswer;
     expect(await offerOf((await t.join('early', await arrive(page.cta as string))).userId)).toBeNull();
+  });
+
+  it('gives nothing through another link', async () => {
     const other = await t.landingLink(partner, { offer: OFFER });
     const moved = new URL((await claimedPage()).page.secondary?.url as string);
     moved.searchParams.set('ref', other.token);
     expect(await offerOf((await t.join('mover', await arrive(moved.toString()))).userId)).toBeNull();
+  });
+
+  it('gives nothing after the end of the hold', async () => {
     const late = await claimedPage();
-    await t.clock.advance(HOURS * 3_600_000);
+    t.clock.set(new Date(t.clock.now() + HOURS * 3_600_000).toISOString());
     expect(await offerOf((await t.join('late', await arrive(late.page.cta as string))).userId)).toBeNull();
   });
 });

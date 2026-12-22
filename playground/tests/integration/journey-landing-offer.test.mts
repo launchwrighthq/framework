@@ -1,7 +1,7 @@
 // A guest reads a landing page, claims its offer before any sign-up and goes on to Telegram. The
 // Telegram account has no cookie of the page, so the button carries the hold, and the sign-up there
 // gets the credits once.
-import { DEFAULT_TENANT_ID } from '@launchwrighthq/db';
+import { asTenant, DEFAULT_TENANT_ID } from '@launchwrighthq/db';
 import { PARTNER_LANDINGS } from '@launchwrighthq/partners';
 import { doorWithHold } from '@launchwrighthq/partners/client';
 import { creditGrants } from '@playground/db/schema/credits';
@@ -34,7 +34,7 @@ beforeAll(async () => {
 });
 afterAll(async () => j?.app.shutdown());
 
-const creditsOf = async (userId: string): Promise<number[]> => (await j.db.select({ credits: creditGrants.credits }).from(creditGrants).where(eq(creditGrants.userId, userId))).map((g) => g.credits);
+const creditsOf = async (userId: string): Promise<number[]> => (await asTenant(DEFAULT_TENANT_ID, () => j.db.select({ credits: creditGrants.credits }).from(creditGrants).where(eq(creditGrants.userId, userId)))).map((g) => g.credits);
 
 describe('the offer of a landing page', () => {
   it('grants the credits once to a guest who claims it and signs up in Telegram', async () => {
