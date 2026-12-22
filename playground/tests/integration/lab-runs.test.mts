@@ -2,10 +2,11 @@
 // profile, resume and stop, the baseline check and the cost gates. Each run works on a copy of the
 // experiment (`--root`); `lw-lab` runs in the playground, whose `llm` section names the fake profile.
 import { createHash } from 'node:crypto';
-import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { tmpDir } from '@launchwrighthq/testing';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { childEnv, copyLab } from '../support/lab.mts';
 import { lw, PLAYGROUND } from '../support/playground.mts';
 
@@ -32,6 +33,15 @@ async function runFile(root: string, slug: string, id: string): Promise<RunFile>
 async function records(root: string, slug: string, id: string): Promise<Array<{ unit: string; at: string }>> {
   const text = await readFile(join(root, 'lab', slug, 'runs', id, 'records.jsonl'), 'utf8');
   return text.split('\n').filter((l) => l !== '').map((l) => JSON.parse(l) as { unit: string; at: string });
+}
+
+/** A lab copy with one finished run of the model experiment. For a hook: one `lw lab run` takes many seconds on a busy host. */
+async function finishedRun(): Promise<{ root: string; id: string }> {
+  const root = await copyLab(await mkdtemp(join(tmpdir(), 'lw-lab-')), ['reply-model']);
+  const first = run(root, ['run', 'reply-model']);
+  if (first.status !== 0) throw new Error(`lw lab run exited ${first.status}: ${first.out}`);
+  const [id] = (await runIds(root, 'reply-model')) as [string];
+  return { root, id };
 }
 
 describe('lw lab run on a data experiment', () => {
@@ -98,10 +108,28 @@ describe('lw lab run on the model experiment', () => {
     }
   });
 
-  it('resumes an unfinished run at the first case it lacks', async () => {
+  it('writes the stop marker into the newest unfinished run', async () => {
     const root = await copyLab(await tmpDir(), ['reply-model']);
     expect(run(root, ['run', 'reply-model']).status).toBe(0);
     const [id] = (await runIds(root, 'reply-model')) as [string];
+    const dir = join(root, 'lab', 'reply-model', 'runs', id);
+    const unfinished: Partial<RunFile> = await runFile(root, 'reply-model', id);
+    delete unfinished.finishedAt;
+    await writeFile(join(dir, 'run.json'), `${JSON.stringify(unfinished, null, 2)}\n`);
+    expect(run(root, ['stop', 'reply-model']).out).toContain(`run ${id} of lab/reply-model stops at its next unit`);
+    expect(await readdir(dir)).toContain('stop');
+  });
+});
+
+describe('lw lab run on an unfinished run', () => {
+  let root = '';
+  let id = '';
+  beforeAll(async () => {
+    ({ root, id } = await finishedRun());
+  });
+  afterAll(() => rm(root, { recursive: true, force: true }));
+
+  it('resumes an unfinished run at the first case it lacks', async () => {
     const dir = join(root, 'lab', 'reply-model', 'runs', id);
     // Two finished units and no finishedAt: the state of a run killed after its second case.
     const kept = (await records(root, 'reply-model', id)).slice(0, 2);
@@ -120,29 +148,15 @@ describe('lw lab run on the model experiment', () => {
     expect(after).toHaveLength(8);
     expect(await runIds(root, 'reply-model')).toEqual([id]);
   });
-
-  it('writes the stop marker into the newest unfinished run', async () => {
-    const root = await copyLab(await tmpDir(), ['reply-model']);
-    expect(run(root, ['run', 'reply-model']).status).toBe(0);
-    const [id] = (await runIds(root, 'reply-model')) as [string];
-    const dir = join(root, 'lab', 'reply-model', 'runs', id);
-    const unfinished: Partial<RunFile> = await runFile(root, 'reply-model', id);
-    delete unfinished.finishedAt;
-    await writeFile(join(dir, 'run.json'), `${JSON.stringify(unfinished, null, 2)}\n`);
-    expect(run(root, ['stop', 'reply-model']).out).toContain(`run ${id} of lab/reply-model stops at its next unit`);
-    expect(await readdir(dir)).toContain('stop');
-  });
 });
 
 describe('lw lab run --baseline', () => {
   let root = '';
   let base = '';
   beforeAll(async () => {
-    root = await copyLab(await tmpDir(), ['reply-model']);
-    const first = run(root, ['run', 'reply-model']);
-    expect(first.status, first.out).toBe(0);
-    [base] = (await runIds(root, 'reply-model')) as [string];
+    ({ root, id: base } = await finishedRun());
   });
+  afterAll(() => rm(root, { recursive: true, force: true }));
 
   it('exits 1 when a case that passed in the baseline fails now, and names it', async () => {
     const cases = join(root, 'lab', 'reply-model', 'cases.jsonl');
