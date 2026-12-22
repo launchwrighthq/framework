@@ -11,6 +11,7 @@ import { relativeTime, type StatusTone, timeOf } from '../../services/kit-rules.
 import { cx, useKitClass } from './context.tsx';
 import { useLocale, useNow, useTimeZone } from './facts.tsx';
 import { CopyButton } from './inputs.tsx';
+import '../../services/kit-css/content.css';
 
 export interface PageHeaderProps {
   title: JSX.Element;

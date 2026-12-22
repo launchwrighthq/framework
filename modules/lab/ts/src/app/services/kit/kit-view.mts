@@ -19,7 +19,21 @@ export interface NavGroup {
   entries: NavEntry[];
 }
 
-const KIT_ORDER: readonly UiKitName[] = ['solid', 'react'];
+export const KIT_ORDER: readonly UiKitName[] = ['solid', 'react'];
+
+export const KIT_LABELS: Record<UiKitName, string> = { solid: 'Solid', react: 'React' };
+
+/** The line for the stories of a kit that no app of the project builds. It names the config key to set. */
+export function noAppLine(kit: UiKitName): { title: string; body: string } {
+  const label = KIT_LABELS[kit];
+  return { title: `No app of this project builds with ${label}`, body: `The ${label} stories need a ${label} app. Add the Vite config of a ${label} app to lab.apps.` };
+}
+
+/** The kits of `KIT_ORDER` that no app renders, when at least one app renders a kit. */
+export function kitsWithoutApp(apps: Partial<Record<UiKitName, unknown>>): UiKitName[] {
+  if (Object.keys(apps).length === 0) return [];
+  return KIT_ORDER.filter((kit) => apps[kit] === undefined);
+}
 
 /** One entry per story id, with every kit that has it. */
 export function navEntries(catalogues: Catalogues): NavEntry[] {

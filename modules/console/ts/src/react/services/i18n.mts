@@ -53,6 +53,7 @@ export const EN: Readonly<Record<string, string>> = {
   'console.shell.notFound': 'This page does not exist, or you cannot open it.',
   'console.shell.home': 'Go to the start page',
   'console.shell.loading': 'Loading the console',
+  'console.route.loading': 'Loading the page',
   'console.shell.signedOut': 'Your session ended. Sign in again.',
   'console.shell.signedOutReturn': 'Your session ended. Open a new sign-in link, and the console opens this page again.',
   'console.shell.noAccess': 'Your account cannot open the console. Ask an owner for the console.enter permission.',
