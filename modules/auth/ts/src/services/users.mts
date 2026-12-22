@@ -1,6 +1,7 @@
 // Users and identities. A project extends `UserRepository` and rebinds `USERS`.
 import { and, desc, eq, inArray, ne, type SQL, sql } from 'drizzle-orm';
-import { type Db, paged, type PageQuery, scopedQuery, searchWhere, tenantScope, type UserSearchHook, type UserSearchHooks, withTx, type WriteOptions } from '@launchwrighthq/db';
+import { type Db, isSqlState, paged, type PageQuery, scopedQuery, searchWhere, SQLSTATE, tenantScope, type UserSearchHook, type UserSearchHooks, withTx, type WriteOptions } from '@launchwrighthq/db';
+import { HttpError } from '@launchwrighthq/http';
 import { type Clock, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
 import type { VerifiedIdentity } from '../drivers/method/contract.mts';
 import { identities, users } from '../schema/index.mts';
@@ -34,6 +35,12 @@ export interface UserPageQuery extends Partial<PageQuery> {
 
 /** The text of a Telegram user id. */
 const TELEGRAM_ID = /^[1-9][0-9]{0,19}$/;
+
+const IDENTITY_TAKEN = 'auth.identity.taken';
+
+function identityTaken(cause?: unknown): HttpError {
+  return authError(409, IDENTITY_TAKEN, 'Another account has this identity', cause === undefined ? undefined : { cause });
+}
 
 /** The users of one database. Each call names its tenant, and each query filters on it. */
 export class UserRepository {
@@ -141,16 +148,30 @@ export class UserRepository {
     return scopedQuery(this.db, identities, tenantScope(tenantId)).select(eq(identities.userId, userId));
   }
 
-  /** Adds or replaces the identity `(provider, subject)` of a user. `secret` is for `password` only. */
+  /** Throws the 409 that `link` gives for this identity now, and writes nothing. A caller checks with it before it spends a one-time link. */
+  async assertLinkable(tenantId: string, userId: string, identity: Pick<VerifiedIdentity, 'provider' | 'subject'>): Promise<void> {
+    await this.assertOnePerProvider(tenantId, userId, identity);
+    const held = await this.identityOf(tenantId, identity.provider, identity.subject);
+    if (held !== undefined && held.userId !== userId) throw identityTaken();
+  }
+
+  /** With `onePerProvider`, 409 `auth.identity.provider` when the user holds another identity of the provider. */
+  private async assertOnePerProvider(tenantId: string, userId: string, identity: Pick<VerifiedIdentity, 'provider' | 'subject'>): Promise<void> {
+    if (!this.onePerProvider) return;
+    const other = await scopedQuery(this.db, identities, tenantScope(tenantId)).first(
+      and(eq(identities.userId, userId), eq(identities.provider, identity.provider), ne(identities.subject, identity.subject)),
+    );
+    if (other !== undefined) throw authError(409, 'auth.identity.provider', `The account has another ${identity.provider} identity already`);
+  }
+
+  /**
+   * Adds the identity `(provider, subject)` to a user, or replaces its secret. An identity of
+   * another user stays there: 409 `auth.identity.taken`. `secret` is for `password` only.
+   */
   async link(tenantId: string, userId: string, identity: VerifiedIdentity, secret?: string, opts: WriteOptions = {}): Promise<void> {
     if (opts.tx) return withTx(this, opts.tx).link(tenantId, userId, identity, secret);
-    if (this.onePerProvider) {
-      const other = await scopedQuery(this.db, identities, tenantScope(tenantId)).first(
-        and(eq(identities.userId, userId), eq(identities.provider, identity.provider), ne(identities.subject, identity.subject)),
-      );
-      if (other !== undefined) throw authError(409, 'auth.identity.provider', `The account has another ${identity.provider} identity already`);
-    }
-    await this.db
+    await this.assertOnePerProvider(tenantId, userId, identity);
+    const written = await this.db
       .insert(identities)
       .values({
         tenantId,
@@ -164,7 +185,10 @@ export class UserRepository {
       .onConflictDoUpdate({
         target: [identities.tenantId, identities.provider, identities.subject],
         set: { userId, ...(secret !== undefined ? { secret } : {}) },
-      });
+        setWhere: eq(identities.userId, userId),
+      })
+      .returning({ id: identities.id });
+    if (written.length === 0) throw identityTaken();
   }
 
   /**
@@ -175,9 +199,20 @@ export class UserRepository {
    * 3. Otherwise a new user with the identity. A verified email that another user holds gives
    *    409 `auth.email.taken` when merge is off.
    * The identity's `last_used_at` is set each time. `opts.created` runs in the transaction of case 3.
+   * When a parallel request takes the identity or the email first, the steps run once more and find
+   * its user.
    */
   async resolve(tenantId: string, identity: VerifiedIdentity, opts: ResolveOptions & WriteOptions): Promise<{ user: User; how: Resolution }> {
     if (opts.tx) return withTx(this, opts.tx).resolve(tenantId, identity, { ...opts, tx: undefined });
+    try {
+      return await this.resolveOnce(tenantId, identity, opts);
+    } catch (err) {
+      if (!(err instanceof HttpError) || err.code !== IDENTITY_TAKEN) throw err;
+      return this.resolveOnce(tenantId, identity, opts);
+    }
+  }
+
+  private async resolveOnce(tenantId: string, identity: VerifiedIdentity, opts: ResolveOptions): Promise<{ user: User; how: Resolution }> {
     const scope = tenantScope(tenantId);
     const key = and(eq(identities.provider, identity.provider), eq(identities.subject, identity.subject));
     const found = await scopedQuery(this.db, identities, scope).update({ lastUsedAt: this.clock.date() }, key);
@@ -197,11 +232,15 @@ export class UserRepository {
     if (!opts.signUp) throw authError(403, 'auth.signup.closed', 'Sign-up is closed');
     const user = await this.db.transaction(async (tx) => {
       const repo = new UserRepository(tx, this.clock, this.onePerProvider);
-      const created = await repo.create(tenantId, {
-        email: email ?? null,
-        ...(identity.displayName !== undefined ? { displayName: identity.displayName } : {}),
-        ...(identity.locale !== undefined ? { locale: identity.locale } : {}),
-      });
+      const created = await repo
+        .create(tenantId, {
+          email: email ?? null,
+          ...(identity.displayName !== undefined ? { displayName: identity.displayName } : {}),
+          ...(identity.locale !== undefined ? { locale: identity.locale } : {}),
+        })
+        .catch((err: unknown) => {
+          throw isSqlState(err, SQLSTATE.uniqueViolation) ? identityTaken(err) : err;
+        });
       await repo.link(tenantId, created.id, identity);
       await opts.created?.(tx, created);
       return created;

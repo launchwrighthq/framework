@@ -45,6 +45,24 @@ describe('password reset', () => {
     expect(await codeOf(await new Jar().post(t, '/auth/password/reset/confirm', { token, password: 'other-password-789' }))).toBe('auth.reset.invalid');
   });
 
+  it('keeps the link when another user holds the password identity of the email', async () => {
+    t = await testApp();
+    const users = t.app.get(USERS);
+    // A merge leaves this state: the keeper took over the password identity, and the address is free again.
+    const keeper = await users.create(TENANT, { email: 'ben@example.com' });
+    await users.link(TENANT, keeper.id, { provider: 'password', subject: 'ada@example.com' }, 'hash-1');
+    await users.link(TENANT, keeper.id, { provider: 'google', subject: 'g-1' });
+    const ada = await users.create(TENANT, { email: 'ada@example.com' });
+    expect((await new Jar().post(t, '/auth/password/reset', { email: 'ada@example.com' })).status).toBe(202);
+    const token = lastUrlToken();
+    const confirm = (): Promise<Response> => new Jar().post(t as TestApp, '/auth/password/reset/confirm', { token, password: 'new-password-456' });
+    const refused = await confirm();
+    expect([refused.status, await codeOf(refused)]).toEqual([409, 'auth.identity.taken']);
+    await users.unlink(TENANT, keeper.id, 'password');
+    expect((await confirm()).status).toBe(204);
+    expect((await users.identitiesOf(TENANT, ada.id)).map((i) => i.provider)).toEqual(['password']);
+  });
+
   it('answers 202 and sends nothing for an unknown email', async () => {
     t = await testApp();
     const before = t.mail().sent.length;
