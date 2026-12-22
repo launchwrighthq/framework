@@ -225,10 +225,14 @@ export const creditsKind: RewardKind = {
   scale: 2, // A stored amount holds hundredths of a credit.
   display: (amount) => `${(amount / 100).toFixed(2)} credits`,
   payout: async (ctx) => {
-    await ctx.tx.insert(creditGrants).values({ tenantId: ctx.tenantId, userId: ctx.userId, claimId: ctx.claimId, credits: ctx.units });
+    await ctx.tx.insert(creditGrants).values({ userId: ctx.userId, claimId: ctx.claimId, credits: ctx.units });
   },
 };
 ```
+
+The payout runs as the tenant of the claim, so the insert into `creditGrants`, a table with
+`tenant: true`, names no tenant. A capture hook, a fraud signal and a qualifier run as their tenant
+too.
 
 A claim pays whole units (`ctx.units`). The rest stays to claim. Boot refuses a scale outside 0 to
 9.

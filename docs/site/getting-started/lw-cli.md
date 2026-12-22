@@ -7,6 +7,8 @@ sources:
   - cli/src/project.mts
   - cli/src/commands/modules.mts
   - cli/src/command-needs.mts
+  - cli/src/services/command-tenant.mts
+  - cli/src/services/tenant-check.mts
   - cli/src/loader.mts
   - cli/src/commands/make.mts
   - cli/src/services/ssr-check.mts
@@ -26,6 +28,7 @@ synced:
 - [Running Commands](#running-commands)
   - [The Project Copy](#the-project-copy)
   - [Picking an Environment](#picking-an-environment)
+  - [Running as a Tenant](#running-as-a-tenant)
   - [Exit Codes](#exit-codes)
 - [Built-in Commands](#built-in-commands)
   - [The SSR Rules](#ssr-rules)
@@ -105,6 +108,29 @@ state keys of an `aws` target from the same key set. See
 
 [Configuration](configuration.md#drivers-per-environment) explains the driver picks.
 
+### Running as a Tenant {#running-as-a-tenant}
+
+`--tenant <slug>` runs a module command or a project command as one tenant. Its queries on tenant
+tables then read and write the rows of that tenant only. Put the flag before the command word. It
+stands beside `--env`, in any order:
+
+```bash
+lw --tenant acme import-feed https://feeds.example/pilot.xml
+lw --env production --tenant acme db seed
+```
+
+A `--tenant` after the command word is an option of that command. For example,
+`lw db seed --tenant <uuid>` takes a tenant id, not a slug.
+
+| Case | Result |
+|---|---|
+| The project has no `tenancy` module | Exit 1. Run `lw add tenancy`. |
+| No tenant has the slug | Exit 1 with `tenancy.tenant.unknown`. |
+| A Python command, or a command of `lw` itself, such as `lw check` | Exit 2. |
+
+Without the flag, a command has no tenant, and a query on a tenant table throws `db.tenant.missing`.
+[Tenancy](../security/tenancy.md#work-outside-a-request) shows how a command runs for every tenant.
+
 ### Exit Codes {#exit-codes}
 
 A command exits 0 on success. A failed check, such as a finding of `lw check` or a stopped
@@ -123,12 +149,12 @@ the exit codes of its commands.
 | `lw add app <name> --runtime node\|python\|web` | Adds an app: its folder, its entry in the `apps` section and its workspace entry. See [Directory Structure](directory-structure.md#the-apps-section). |
 | `lw add app <name> --template status` | Adds the status app from its template, with its config section, its `env.toml` in `env.files` and a deploy target. See [Status App](../operations/status-app.md#adding-the-status-app). |
 | `lw install` | Runs the package install, then `uv sync --all-packages` when the project has a `pyproject.toml`, with `--locked` when `uv.lock` exists. Link mode and the restore after it sync without `--locked`. With `LW_FRAMEWORK_DIR`, it links a framework checkout. See [Linking a Framework Checkout](#linking-a-framework-checkout). |
-| `lw check [--baseline]` | Checks the project layout, the domain module rules, the `apps` section and `contracts/apps.json`, the lanes of `queue.lanes` and the version copies. It applies the two rules of [The SSR Rules](#ssr-rules). It warns about a listed module whose required modules the project does not list (`modules.requires`). `--baseline` writes `domains-baseline.json` with the current domain findings, so that `lw check` accepts them. See [Directory Structure](directory-structure.md#checking-the-layout) and [Project Structure](project-structure.md#adopting-modules). |
+| `lw check [--baseline]` | Checks the project layout, the domain module rules, the `apps` section and `contracts/apps.json`, the lanes of `queue.lanes` and the version copies. It applies the two rules of [The SSR Rules](#ssr-rules). With the `tenancy` module, it reports a project table with no `tenant` option (`db.tenant.undeclared`) and raw SQL on a tenant table (`db.tenant.raw`). See [Tenancy](../security/tenancy.md#the-data-of-a-tenant). It warns about a listed module whose required modules the project does not list (`modules.requires`). `--baseline` writes `domains-baseline.json` with the current domain findings, so that `lw check` accepts them. See [Directory Structure](directory-structure.md#checking-the-layout) and [Project Structure](project-structure.md#adopting-modules). |
 | `lw apps contract [--check]` | Writes `contracts/apps.json` from the `apps` section and, with a Python app and an `env.toml`, the module sections and the overlay of each environment of `environments`. The Python env loader reads the file. Each app gets the modules that its modules require, and the command prints one `added` line per such app. `--check` writes nothing and exits 1 with the first difference. See [Environment](environment.md#using-the-values-in-code). |
 | `lw version [--env\|--json]` | Prints the stamp of the checkout: version, release id, commit and build time. See [Versioning and Releases](../operations/versioning.md). |
 | `lw release [patch\|minor\|major\|<X.Y.Z>] [--push] [--dry-run]` | Moves `VERSION`, writes the copies and the changelog, commits and tags. |
-| `lw make:domain <name> [--host <app or package>] [--no-table]` | Writes a domain module: `domain.toml`, the entry file and `services/`. `--no-table` writes `tables = []` and no schema file, for an area that owns no table. See [Project Structure](project-structure.md#kinds-and-generators). |
-| `lw make:endpoint`, `make:page`, `make:job`, `make:command`, `make:table`, `make:feature` | Writes one file in its folder. `--domain <name>` on `make:endpoint`, `make:job`, `make:command` and `make:feature` writes into that domain module. See [Directory Structure](directory-structure.md#making-files). |
+| `lw make:domain <name> [--host <app or package>] [--no-table] [--tenant\|--shared]` | Writes a domain module: `domain.toml`, the entry file and `services/`. `--no-table` writes `tables = []` and no schema file, for an area that owns no table. `--tenant` and `--shared` set the option of the new table, as in `make:table`. See [Project Structure](project-structure.md#kinds-and-generators). |
+| `lw make:endpoint`, `make:page`, `make:job`, `make:command`, `make:table`, `make:feature` | Writes one file in its folder. `--domain <name>` on `make:endpoint`, `make:job`, `make:command` and `make:feature` writes into that domain module. `make:table <area> --tenant` writes a table whose rows belong to tenants, and `--shared` a table that all tenants share. A project with the `tenancy` module needs one of the two. See [Directory Structure](directory-structure.md#making-files). |
 | `lw make:test`, `lw make:contract`, `lw make:fixture` | Writes a test at its mirror path, a contract suite, or an empty recorded HTTP file. |
 | `lw make:status-probe <name> [--app <name>]` | Writes a supplier probe of the status app (default app `status`), its contract test and a starter fixture. See [Status App](../operations/status-app.md#writing-a-probe-or-a-source). |
 | `lw upgrade [--to vX.Y.Z]` | Bumps every `@launchwrighthq/*` package and runs the codemods and backfills. See the [Upgrade Guide](../prologue/upgrade-guide.md). |
