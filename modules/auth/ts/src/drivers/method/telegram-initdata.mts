@@ -214,6 +214,7 @@ export class TelegramInitDataMethod extends BaseDriver implements AuthMethod {
       subject: String(data.user.id),
       ...(name !== '' ? { displayName: name } : {}),
       ...(data.user.languageCode !== '' ? { locale: data.user.languageCode } : {}),
+      ...(data.startParam !== '' ? { startParam: data.startParam } : {}),
     };
   }
 }

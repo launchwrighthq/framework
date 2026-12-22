@@ -9,7 +9,10 @@ export interface UserCreatedContext {
   tx: Db;
   tenantId: string;
   userId: string;
-  /** The visitor of the request cookie, when it has a row. Null without a cookie or a row. */
+  /**
+   * The visitor whose referral the user keeps: the one of the request cookie, or the one that
+   * started the sign-up in another browser. Null when no visitor has a row.
+   */
   visitorId: string | null;
   /** The provider of the first identity, for example `email` or `telegram`. */
   provider: string;

@@ -7,6 +7,7 @@ import { sessions, trustedBrowsers } from './sessions.mts';
 import { identities, users } from './users.mts';
 
 export { devices, type FirstTouch, visitors } from './devices.mts';
+export { DEVICE_IP_INDEXES_SQL } from './devices-upgrade.mts';
 export { emailCodes, magicLinks, recoveryCodes, totp } from './challenges.mts';
 export { type ConsoleLinkIntent, consoleLinks } from './console-links.mts';
 export { events, linkTokens, type MergePlan, merges } from './ledger.mts';
