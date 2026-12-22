@@ -2490,6 +2490,15 @@
           "default": null
         },
         {
+          "key": "visitorId",
+          "name": "visitor_id",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
           "key": "attempts",
           "name": "attempts",
           "type": "integer",
@@ -2994,6 +3003,15 @@
           "name": "email",
           "type": "text",
           "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "visitorId",
+          "name": "visitor_id",
+          "type": "text",
+          "notNull": false,
           "primaryKey": false,
           "unique": false,
           "default": null
@@ -9039,7 +9057,19 @@
         }
       ],
       "uniques": [],
-      "foreignKeys": []
+      "foreignKeys": [
+        {
+          "columns": [
+            "link_id"
+          ],
+          "table": "partners_links",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      ]
     },
     {
       "module": "partners",
@@ -9783,6 +9813,117 @@
     },
     {
       "module": "partners",
+      "key": "browser_ids",
+      "identifier": "partners_browser_ids",
+      "name": "partners_browser_ids",
+      "tenantScoped": true,
+      "columns": [
+        {
+          "key": "id",
+          "name": "id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "default": "gen_random_uuid()",
+          "runtimeDefault": "uuidv7"
+        },
+        {
+          "key": "tenantId",
+          "name": "tenant_id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "visitorId",
+          "name": "visitor_id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "userId",
+          "name": "user_id",
+          "type": "uuid",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "ids",
+          "name": "ids",
+          "type": "jsonb",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null,
+          "personal": "null"
+        },
+        {
+          "key": "createdAt",
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "now()"
+        },
+        {
+          "key": "updatedAt",
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "now()"
+        }
+      ],
+      "primaryKey": [],
+      "indexes": [
+        {
+          "name": null,
+          "columns": [
+            "tenant_id"
+          ],
+          "unique": false
+        },
+        {
+          "name": "partners_browser_ids_visitor",
+          "columns": [
+            "tenant_id",
+            "visitor_id"
+          ],
+          "unique": true
+        },
+        {
+          "name": "partners_browser_ids_user",
+          "columns": [
+            "user_id",
+            "updated_at"
+          ],
+          "unique": false,
+          "where": "user_id is not null"
+        },
+        {
+          "name": "partners_browser_ids_guest",
+          "columns": [
+            "updated_at"
+          ],
+          "unique": false,
+          "where": "user_id is null"
+        }
+      ],
+      "uniques": [],
+      "foreignKeys": []
+    },
+    {
+      "module": "partners",
       "key": "campaign_ads",
       "identifier": "partners_campaign_ads",
       "name": "partners_campaign_ads",
@@ -9969,7 +10110,19 @@
         }
       ],
       "uniques": [],
-      "foreignKeys": []
+      "foreignKeys": [
+        {
+          "columns": [
+            "link_id"
+          ],
+          "table": "partners_links",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      ]
     },
     {
       "module": "partners",
@@ -10414,6 +10567,15 @@
           "default": null
         },
         {
+          "key": "deliveredTo",
+          "name": "delivered_to",
+          "type": "jsonb",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "'[]'::jsonb"
+        },
+        {
           "key": "queuedAt",
           "name": "queued_at",
           "type": "timestamp with time zone",
@@ -10510,6 +10672,15 @@
             "created_at"
           ],
           "unique": false
+        },
+        {
+          "name": "partners_deliveries_leased",
+          "columns": [
+            "partner_id",
+            "lease_until"
+          ],
+          "unique": false,
+          "where": "lease_until is not null"
         },
         {
           "name": "partners_deliveries_fact",
@@ -10936,7 +11107,19 @@
         }
       ],
       "uniques": [],
-      "foreignKeys": []
+      "foreignKeys": [
+        {
+          "columns": [
+            "link_id"
+          ],
+          "table": "partners_links",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      ]
     },
     {
       "module": "partners",
@@ -11584,7 +11767,19 @@
         }
       ],
       "uniques": [],
-      "foreignKeys": []
+      "foreignKeys": [
+        {
+          "columns": [
+            "link_id"
+          ],
+          "table": "partners_links",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      ]
     },
     {
       "module": "partners",
@@ -12850,7 +13045,20 @@
         }
       ],
       "uniques": [],
-      "foreignKeys": [],
+      "foreignKeys": [
+        {
+          "name": "partners_landing_placement_variants_placement",
+          "columns": [
+            "placement_id"
+          ],
+          "table": "partners_landing_placements",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      ],
       "checks": [
         {
           "name": "partners_landing_placement_variants_weight",
@@ -13044,7 +13252,19 @@
         }
       ],
       "uniques": [],
-      "foreignKeys": [],
+      "foreignKeys": [
+        {
+          "columns": [
+            "link_id"
+          ],
+          "table": "partners_links",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      ],
       "checks": [
         {
           "name": "partners_landing_placements_delay",
@@ -13661,15 +13881,6 @@
           "default": null
         },
         {
-          "key": "opensTelegram",
-          "name": "opens_telegram",
-          "type": "boolean",
-          "notNull": true,
-          "primaryKey": false,
-          "unique": false,
-          "default": "false"
-        },
-        {
           "key": "offer",
           "name": "offer",
           "type": "jsonb",
@@ -14069,6 +14280,15 @@
           "primaryKey": false,
           "unique": false,
           "default": null
+        },
+        {
+          "key": "lastLinkCode",
+          "name": "last_link_code",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "0"
         },
         {
           "key": "maxDomains",
@@ -18261,6 +18481,15 @@
           "primaryKey": false,
           "unique": false,
           "default": "now()"
+        },
+        {
+          "key": "releasedAt",
+          "name": "released_at",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
         },
         {
           "key": "settledAt",

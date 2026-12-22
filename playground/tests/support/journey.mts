@@ -4,19 +4,23 @@
 import { CACHE } from '@launchwrighthq/cache';
 import { MAIL, type FakeTransport } from '@launchwrighthq/mail';
 import { DB, DEFAULT_TENANT_ID } from '@launchwrighthq/db';
-import { CLOCK, type Clock } from '@launchwrighthq/kernel';
+import { CLOCK, type Clock, type Provider } from '@launchwrighthq/kernel';
+import { type PartnerRow, PARTNERS } from '@launchwrighthq/partners';
 import { type FakePaymentDriver, type FakeWebhookBody, PAYMENT_DRIVERS, PAYMENTS } from '@launchwrighthq/payments';
 import { OUTBOX, outboxEvents } from '@launchwrighthq/queue';
 import { REFERRAL_CLAIMS, REWARD_FOLDER } from '@launchwrighthq/referrals';
+import type { LinkTarget } from '@launchwrighthq/referrals/client';
 import { signInitDataForTest } from '@launchwrighthq/telegram/testing';
 import { fakeClock } from '@launchwrighthq/testing';
 import { isNull } from 'drizzle-orm';
+import { startArrival } from '../../apps/client/src/arrival.mts';
 import projectConfig from '../../launchwright.config.ts';
 import { bindings, type Booted, bootPlayground, configWith, request, signedIn } from './playground.mts';
 
 export const APP_ORIGIN = 'https://playground.test';
 export const PARTNER_HOST = (projectConfig.modules as unknown as { partners: { host: string } }).partners.host;
 const BOT_TOKEN = projectConfig.modules.telegram.bots.brand.token;
+const SHARE_BOT = (projectConfig.modules as unknown as { referrals: { share: { bot: string } } }).referrals.share.bot;
 const DAY_MS = 86_400_000;
 
 /** The cookies of one browser. */
@@ -53,6 +57,12 @@ export interface Sale {
   id: string;
   charge: string;
   currency: string;
+}
+
+/** What the client does with an address: the item that it opens, and the browser that holds the referral. */
+export interface Opened {
+  target: LinkTarget | null;
+  browser: Browser;
 }
 
 export interface CallInit {
@@ -135,13 +145,42 @@ export class Journey {
     return { userId, browser };
   }
 
+  /** Opens a web address with the arrival code of the client. */
+  async open(address: string, browser = new Browser()): Promise<Opened> {
+    const { pathname, search } = new URL(address);
+    const { target } = startArrival({ baseUrl: '', csrf: () => undefined, location: { pathname, search }, telegram: {}, fetch: this.fetchOf(browser) });
+    return { target: await target, browser };
+  }
+
   /** Signs up in the Mini App of the brand bot as Telegram user `id`. */
   async telegram(id: number, name: string): Promise<Person> {
-    const user = JSON.stringify({ id, first_name: name, language_code: 'en' });
-    const initData = signInitDataForTest({ auth_date: String(Math.floor(this.clock.now() / 1000)), user }, BOT_TOKEN);
+    return this.openTelegram(`https://t.me/${SHARE_BOT}`, id, name);
+  }
+
+  /**
+   * Opens a `t.me` address of the brand bot as Telegram user `id` and signs up there. Telegram gives
+   * the Mini App the `startapp` value of the address as its start parameter.
+   */
+  async openTelegram(address: string, id: number, name: string): Promise<Person & Opened> {
+    const startParam = new URL(address).searchParams.get('startapp') ?? '';
+    const start: Record<string, string> = startParam === '' ? {} : { start_param: startParam };
+    const initData = signInitDataForTest({ ...this.launchFields(id, name), ...start }, BOT_TOKEN);
     const browser = new Browser();
-    const { userId } = await this.ask('/account/auth/telegram/initdata', browser, { json: { initData } });
-    return { userId, browser };
+    const arrival = startArrival({ baseUrl: '', csrf: () => undefined, location: { pathname: '/tg/', search: '' }, telegram: { initData, initDataUnsafe: start }, fetch: this.fetchOf(browser) });
+    const res = await arrival.sessionFetch('/account/auth/telegram/initdata', { method: 'POST', body: JSON.stringify({ initData }) });
+    if (!res.ok) throw new Error(`the Mini App sign-in of ${name} answered ${res.status}: ${await res.text()}`);
+    const { userId } = (await res.json()) as { userId: string };
+    return { userId, browser, target: await arrival.target };
+  }
+
+  /** The `initData` fields of a launch by Telegram user `id`, before the signature. */
+  launchFields(id: number, name: string): Record<string, string> {
+    return { auth_date: String(Math.floor(this.clock.now() / 1000)), user: JSON.stringify({ id, first_name: name, language_code: 'en' }) };
+  }
+
+  /** The `fetch` of a page in `browser`. */
+  private fetchOf(browser: Browser): (url: string, init?: RequestInit) => Promise<Response> {
+    return (url, init) => this.send(url, browser, { method: init?.method ?? 'GET', ...(typeof init?.body === 'string' ? { json: JSON.parse(init.body) as unknown } : {}) });
   }
 
   /** Buys for `price` minor units. The provider takes `fee` and sends its signed webhook. */
@@ -203,6 +242,13 @@ export class Journey {
     return this.enterPartner(owner);
   }
 
+  /** The partner of this owner. */
+  async partnerOf(owner: Person): Promise<PartnerRow> {
+    const found = await this.app.get(PARTNERS).ofUser(DEFAULT_TENANT_ID, owner.userId);
+    if (found === null) throw new Error(`user ${owner.userId} has no partner`);
+    return found.partner;
+  }
+
   /** The public web address of a new link of the partner. */
   async partnerLink(session: Person, name: string): Promise<{ id: string; url: string }> {
     const link = await this.partner('/links', session, { json: { name } });
@@ -212,12 +258,20 @@ export class Journey {
   }
 }
 
+export interface JourneyOptions {
+  /** Providers after the modules, such as a recording receiver. */
+  extra?: Provider[];
+  /** A change of the project config. */
+  config?: Parameters<typeof configWith>[0];
+}
+
 /** Boots the playground for one journey file. Call `journey.app.shutdown()` after. */
-export async function startJourney(): Promise<Journey> {
+export async function startJourney(opts: JourneyOptions = {}): Promise<Journey> {
   const clock = fakeClock(new Date().toISOString());
   // The links of a partner carry the address of the app, which config `auth.baseUrl` names.
   const config = configWith((c) => {
     (c.modules['auth'] as Record<string, unknown>)['baseUrl'] = APP_ORIGIN;
+    opts.config?.(c);
   });
-  return new Journey(await bootPlayground({ config, extra: [bindings('test-clock', [], (app) => app.instance(CLOCK, clock))] }), clock);
+  return new Journey(await bootPlayground({ config, extra: [bindings('test-clock', [], (app) => app.instance(CLOCK, clock)), ...(opts.extra ?? [])] }), clock);
 }

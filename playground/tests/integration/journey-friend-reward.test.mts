@@ -1,5 +1,5 @@
-// A friend signs up through an invite link, the job of each minute confirms the friend, and the
-// friend pays. The inviter claims that reward. A lost dispute of another purchase then takes back only
+// A friend signs up through an invite link and pays in the first minute, before the job of that
+// minute confirms the friend. The inviter claims that reward. A lost dispute of another purchase then takes back only
 // the reward of that purchase.
 import { type PayoutContext, REWARD_KINDS } from '@launchwrighthq/referrals';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -40,9 +40,11 @@ describe('the reward of an inviter', () => {
       return { earned, claimed, cancelled, held, lines: history.map((l: Line) => [l.amount, l.cancelled ? 'cancelled' : l.held ? 'held' : 'live']) };
     };
 
+    // The friend pays before the job of the first minute confirms the claim.
     const friend = await j.signUp('reward-friend', await j.visit(share.web));
-    await j.confirmFriends();
     await j.buy(friend, FIRST);
+    await j.confirmFriends();
+    await j.relay();
     expect(await money()).toEqual({ earned: reward(FIRST), claimed: 0, cancelled: 0, held: 0, lines: [[reward(FIRST), 'live']] });
 
     const claimed = await j.ask('/v1/referrals/rewards/claim', inviter.browser, { json: { key: 'claim-1' } });

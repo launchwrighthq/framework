@@ -3591,6 +3591,12 @@ importers:
       '@launchwrighthq/i18n':
         specifier: workspace:*
         version: link:../../../modules/i18n/ts
+      '@launchwrighthq/partners':
+        specifier: workspace:*
+        version: link:../../../modules/partners/ts
+      '@launchwrighthq/referrals':
+        specifier: workspace:*
+        version: link:../../../modules/referrals/ts
       '@launchwrighthq/theme-default':
         specifier: workspace:*
         version: link:../../../themes/default
