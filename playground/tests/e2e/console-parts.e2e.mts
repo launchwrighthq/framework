@@ -241,6 +241,8 @@ test.describe('the drawer of each create flow', () => {
 
   test('creates a role, and an operator who holds it', async ({ page }) => {
     const label = await createRole(page, id);
+    // Each signed-in operator adds a role, so the new one can sit on a later page of the grid.
+    await page.getByRole('searchbox', { name: 'Search roles' }).fill(label);
     await expect(page.getByRole('table', { name: 'Roles' }).getByRole('row').filter({ hasText: label })).toBeVisible();
 
     const operator = randomUUID();
@@ -249,6 +251,7 @@ test.describe('the drawer of each create flow', () => {
     await drawer.getByLabel('Role', { exact: true }).selectOption({ label });
     await drawer.getByRole('button', { name: 'Add operator' }).click();
     await expect(drawer).toHaveCount(0);
+    await page.getByRole('searchbox', { name: 'Search operators' }).fill(operator);
     await expect(page.getByRole('table', { name: 'Operators' }).getByRole('row').filter({ hasText: label })).toBeVisible();
   });
 

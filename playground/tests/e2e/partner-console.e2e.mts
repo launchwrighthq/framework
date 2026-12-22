@@ -41,6 +41,7 @@ test('lands a member on the first held page and hides the pages of other leaves'
   await page.goto(await partnerLink(page, 'member', ['members.read']));
   await expect(page).toHaveURL(/\/members$/);
   await expect(page.getByRole('heading', { name: 'Members', level: 1 }).first()).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Settings' })).toBeVisible();
+  // Settings has two pages, so its entry is a button that opens their list.
+  await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Overview' })).toHaveCount(0);
 });

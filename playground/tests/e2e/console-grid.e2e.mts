@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '@launchwrighthq/testing/playwright/test';
-import { fixtureConsole, gotoWithPreference, holdRequests, preferenceSaved, signInOperator } from '../support/e2e-console.mts';
+import { fixtureConsole, gotoWithPreference, holdRequests, OPERATOR_NAME, preferenceSaved, signInOperator } from '../support/e2e-console.mts';
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -123,14 +123,16 @@ test('shows the full value of a cut cell after the hover time', async ({ page })
 });
 
 test('shows no tooltip on a cell that fits', async ({ page }) => {
-  await signInOperator(page);
+  // The newest user is on the first page, however many users the tests before this one made.
+  const userId = await signInOperator(page);
   await page.clock.install();
   await page.goto('/users');
   const table = page.getByRole('table', { name: 'Users' });
   await expect(table).toHaveAttribute('data-state', 'ready');
   await page.clock.pauseAt(Date.now() + 60_000);
 
-  const fits = table.locator('.lw-console-person .lw-console-cut').filter({ hasText: /^Audience 1$/ });
+  const row = table.getByRole('row').filter({ has: page.locator(`a[href="/users/${userId}"]`) });
+  const fits = row.getByRole('cell', { name: OPERATOR_NAME }).locator('.lw-console-cut');
   await fits.locator('.lw-console-cut-text').hover();
   await page.clock.runFor(TOOLTIP_MS * 2);
   await expect(fits.getByRole('tooltip')).toHaveCount(0);
