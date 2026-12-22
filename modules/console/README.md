@@ -390,6 +390,10 @@ takes that scope. It names the global row "Every tenant", "Every environment" or
 operator's tenant, which comes from the session. `environment` writes the row of `id`, or of the
 environment of the app without an `id`. A custom scope writes the row of `id`.
 
+A value of an environment applies to every tenant in it. So a write or a reset with scope
+`environment`, or with scope `global` on a key that takes `environment`, needs
+`console.settings.write` from a global role.
+
 A change that a guard of the `config` module refuses (`ConfigService.guard`) answers with the code
 and the message of the guard. The status is 400 when the code names no other one.
 
@@ -415,6 +419,7 @@ The settings endpoints refuse a bad scope or key with these codes:
 | 400 | `config.family.key` | The key is a family pattern. Write a member key. |
 | 400 | `config.key.unknown` | The key is in no entry and no family of the registry. |
 | 403 | `config.scope.denied` | The key takes no row of that scope. |
+| 403 | `console.settings.write.global` | The value applies to every tenant, and the operator holds the leaf only in one tenant. |
 
 ## Kit
 

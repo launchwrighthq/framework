@@ -324,7 +324,9 @@ row there, and a throw rolls the change back. `set` and `reset` also take `tx`, 
 the change, its audit row and its `NOTIFY` then commit or roll back with your rows. The console
 settings page also writes an `audit` row: `console.settings.set` or `console.settings.reset`, with
 the reason and the client address of the operator. The console config `settings.auditActions`
-gives them other names, for example `config.set`.
+gives them other names, for example `config.set`. A console write for an environment, or a global write
+of a key that takes scope `environment`, needs `console.settings.write` from a global role. A role of
+one tenant gets 403 `console.settings.write.global`.
 
 ## Feature Flags {#feature-flags}
 

@@ -2,8 +2,10 @@
 // Each change and each reset writes an `audit` row with the value in force before and after.
 import { endpoint, rbacActor } from '@launchwrighthq/api';
 import { AUDIT } from '@launchwrighthq/audit';
-import { type ConfigService, DYNAMIC_CONFIG, NO_ROW, type ReadOptions, SCOPE_NAME, type WriteOptions } from '@launchwrighthq/config';
+import { type ConfigService, DYNAMIC_CONFIG, entryTakes, NO_ROW, type ReadOptions, SCOPE_NAME, type WriteOptions } from '@launchwrighthq/config';
+import type { RequestContext } from '@launchwrighthq/http';
 import { type Actor, z } from '@launchwrighthq/kernel';
+import { requireGlobalLeaf } from '../services/global-leaf.mts';
 import { consoleSettings } from '../services/info.mts';
 import { refusing } from '../services/refusals.mts';
 import { settingSchema } from '../services/wire.mts';
@@ -100,6 +102,16 @@ async function targetOf(config: ConfigService, actor: Actor, input: { scope: str
 }
 
 /**
+ * A value of an environment applies to every tenant in it. So a write of scope `environment`, and a
+ * global write of a key that takes that scope, need the leaf from a global role.
+ */
+async function requireScope(ctx: RequestContext, config: ConfigService, input: { key: string; scope: string }): Promise<void> {
+  const entry = config.registry.find(input.key);
+  const shared = input.scope === 'environment' || (input.scope === 'global' && entry !== undefined && entryTakes(entry, 'environment'));
+  if (shared) await requireGlobalLeaf(ctx, 'console.settings.write', `The setting ${input.key}`);
+}
+
+/**
  * The row that a change expects: `{ value }` for the value that the row of the scope held, null
  * for no row. A mismatch answers 409 `config.conflict`. Without it, the change does not compare.
  */
@@ -124,6 +136,7 @@ export const setSettingEndpoint = endpoint({
   async handle({ input, ctx }) {
     const actor = rbacActor(ctx);
     const config = ctx.get(DYNAMIC_CONFIG);
+    await requireScope(ctx, config, input);
     const target = await targetOf(config, actor, input);
     const before = await refusing(() => Promise.resolve(config.get(input.key, target.read)));
     await refusing(() => config.set(input.key, input.value, actor.userId, input.reason, { ...target.write, ...expectedOf(input.expected) }));
@@ -153,6 +166,7 @@ export const resetSettingEndpoint = endpoint({
   async handle({ input, ctx }) {
     const actor = rbacActor(ctx);
     const config = ctx.get(DYNAMIC_CONFIG);
+    await requireScope(ctx, config, input);
     const target = await targetOf(config, actor, input);
     const before = await refusing(() => Promise.resolve(config.get(input.key, target.read)));
     const removed = await refusing(() => config.reset(input.key, actor.userId, input.reason, { ...target.write, ...expectedOf(input.expected) }));

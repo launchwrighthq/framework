@@ -4,10 +4,11 @@ import { join } from 'node:path';
 import { AUDIT } from '@launchwrighthq/audit';
 import { CONFIG_REGISTRY, type ConfigDocument, configDocumentText, defineConfigRegistry, DYNAMIC_CONFIG } from '@launchwrighthq/config';
 import { LaunchwrightError, provider, z } from '@launchwrighthq/kernel';
+import { RBAC } from '@launchwrighthq/rbac';
 import { tmpDir } from '@launchwrighthq/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { SettingField } from '../../../src/http/settings.mts';
-import { bootConsole, json, OWNER, T1, type TestConsole, VIEWER } from '../../support/console.mts';
+import { bootConsole, json, OWNER, SYSTEM, T1, type TestConsole, VIEWER } from '../../support/console.mts';
 
 const FAMILY = 'mail.share.{provider}';
 
@@ -194,6 +195,24 @@ describe('the settings routes with a Python family per environment', () => {
     expect((await put({ value: LIMIT, id: 'production' })).status).toBe(200);
     expect(await member('?scope=environment&id=production')).toMatchObject({ effective: LIMIT, source: 'environment', environment: 'production' });
     expect(await member()).toMatchObject({ effective: null, source: 'default', environment: 'test' });
+  });
+
+  it('refuses a shared value from a writer whose role belongs to one tenant', async () => {
+    t = await bootDaily();
+    const rbac = t.app.get(RBAC);
+    const role = await rbac.createRole(SYSTEM, { slug: 'settings', label: 'Settings', tenantId: T1 });
+    await rbac.grant(SYSTEM, role.id, ['console.settings.write']);
+    await rbac.assign(SYSTEM, VIEWER.userId, role.id, T1);
+    const write = (path: string, init: RequestInit): Promise<Response> => t.call(VIEWER.userId, `/v1/console/settings/${path}`, init);
+    const denied = [
+      await write(MEMBER, json('PUT', { value: 'none', reason: 'pilot', scope: 'environment' })),
+      await write(MEMBER, json('PUT', { value: 'none', reason: 'pilot' })),
+      await write(`${MEMBER}/reset`, json('POST', { reason: 'back', scope: 'environment' })),
+    ];
+    const codes = await Promise.all(denied.map(async (res) => [res.status, ((await res.json()) as { error: { code: string } }).error.code]));
+    expect(codes).toEqual(denied.map(() => [403, 'console.settings.write.global']));
+    expect(await t.app.get(DYNAMIC_CONFIG).history(MEMBER)).toEqual([]);
+    expect((await write('mail.region', json('PUT', { value: 'us', reason: 'move', scope: 'tenant' }))).status).toBe(200);
   });
 
   it('answers 400 with the message of a guard and writes no audit row', async () => {
