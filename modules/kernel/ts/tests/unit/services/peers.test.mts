@@ -29,6 +29,17 @@ describe('optionalPeer', () => {
     expect(await optionalPeer(MISSING, () => import(/* @vite-ignore */ MISSING))).toBeUndefined();
   });
 
+  it('returns undefined when the Vite stub of an absent peer throws', async () => {
+    const stub = new Error(`Could not resolve "${MISSING}" imported by "@launchwrighthq/http".`);
+    expect(await optionalPeer(MISSING, () => Promise.reject(stub))).toBeUndefined();
+    expect(await optionalPeer(`${MISSING}/sub`, () => Promise.reject(stub))).toBeUndefined();
+  });
+
+  it('throws kernel.peer.load when the Vite stub names another package', async () => {
+    const stub = new Error(`Could not resolve "lw-no-such-dependency" imported by "${MISSING}".`);
+    await expect(optionalPeer(MISSING, () => Promise.reject(stub))).rejects.toMatchObject({ code: 'kernel.peer.load' });
+  });
+
   it('throws kernel.peer.load when a module inside the peer is missing', async () => {
     const url = await brokenPeer();
     await expect(optionalPeer('@launchwrighthq/peer', () => import(/* @vite-ignore */ url))).rejects.toMatchObject({
