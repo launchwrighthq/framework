@@ -3,7 +3,10 @@ import { join } from 'node:path';
 import { fakeClock, tmpDir } from '@launchwrighthq/testing';
 import { describe, expect, it } from 'vitest';
 import { ImagesStep, type ImagesStepDeps, imagesOutputs } from '../../../../src/drivers/step/images.mts';
+import { commitTree } from '../../../../src/services/commit-tree.mts';
+import { appInputs } from '../../../../src/services/image-inputs.mts';
 import { dockerRegistry } from '../../../../src/services/registry.mts';
+import { workspacePackages } from '../../../../src/services/workspace-graph.mts';
 import { FakeDocker, FakeRegistry, ghcrCredentials } from '../../../../src/testing/fake-registry.mts';
 import { stepContext } from '../../../../src/testing/index.mts';
 import { FakeProcesses } from '../../../../src/testing/fake-process.mts';
@@ -223,7 +226,7 @@ describe('ImagesStep with a server-rendered web app', () => {
   });
 
   it('plans with a lw build line that names the web app or no app, and the client source changes the tag', async () => {
-    for (const line of ['RUN pnpm lw build client --mode production', 'RUN pnpm install && \\\n  node_modules/.bin/lw build']) {
+    for (const line of ['RUN pnpm lw build client --mode production', 'RUN pnpm install && \\\n  node_modules/.bin/lw build', 'RUN <<EOF\nset -e\n# the bundle\nlw build \\\n  client\nEOF']) {
       const w = world();
       const first = w.git.commit(ssrFiles(`FROM node:22\n${line}\n`));
       const before = await w.deploy(first);
@@ -267,6 +270,19 @@ describe('ImagesStep with a server-rendered web app', () => {
     expect((await entry.step.plan(entry.ctx(entry.git.commit(files)))).state).toBe('planned');
     const plain = world();
     await expect(plain.step.plan(plain.ctx(plain.git.commit(files)))).rejects.toMatchObject({ code: 'deploy.images.web_build' });
+  });
+
+  it('takes each web app that the Dockerfile of the build entry builds as input', async () => {
+    const { apps } = JSON.parse(projectFiles()['contracts/apps.json'] as string) as { apps: Record<string, unknown> };
+    for (const web of ['client', 'console']) apps[web] = { runtime: 'web', path: `apps/${web}`, processes: {}, servedBy: 'api', ssr: OFF };
+    const index = OWN_ENTRIES['apps/client/index.html'];
+    const w = world({ build: { api: { dockerfile: 'Dockerfile.backend' } } });
+    const first = w.git.commit(ssrFiles('FROM node:22\n', {}, { 'contracts/apps.json': JSON.stringify({ apps }), 'apps/client/index.html': index, 'apps/console/index.html': index, 'Dockerfile.backend': 'FROM node:22\nRUN lw build\n' }));
+    await w.deploy(first);
+    for (const web of ['client', 'console']) {
+      const after = await w.deploy(w.git.commit({ [`apps/${web}/src/view.tsx`]: 'export default 2;\n' }, first));
+      expect([web, actions(after.plan)]).toEqual([web, { api: 'build', web: 'reuse' }]);
+    }
   });
 
   it('needs no web build in the node app while a listed extra image serves the web app', async () => {
@@ -471,5 +487,66 @@ describe('ImagesStep check', () => {
     const commit = git.commit(projectFiles());
     const step = new ImagesStep({ repository: REPO, check: { webmail: CHECK } }, { git: () => git, registry: new LoadingRegistry().opener(), releaseApps: async () => ({ project: 'acme', byTarget: { web: ['api', 'web'] } }) });
     await expect(step.plan(stepContext({ commit, env: ENV, targets: ['web'] }))).rejects.toMatchObject({ code: 'deploy.images.check', message: 'check names webmail, which is neither an app with an image nor an extra image (images: api, web)' });
+  });
+});
+
+describe('ImagesStep Dockerfile inputs', () => {
+  const files = { ...projectFiles(), 'brand/acme/brand.json': '{}\n', 'launchwright.config.ts': 'export default {};\n', 'env.toml': '\n', 'tsconfig.base.json': '{}\n', 'README.md': '# acme\n' };
+  const extra = { admin: { dockerfile: 'Dockerfile.admin' } };
+  const withAdmin = { releaseApps: async () => ({ project: 'acme', byTarget: { web: ['api', 'web'] }, images: { web: ['admin'] } }) };
+
+  /** The images that get a new tag when one file changes, by the path of the file. */
+  async function rebuilt(w: ReturnType<typeof world>, dockerfiles: Record<string, string>, changed: string[]) {
+    const first = w.git.commit({ ...files, ...dockerfiles });
+    const refs = async (commit: string) => imagesOutputs((await w.step.plan(w.ctx(commit))).outputs)?.images ?? {};
+    const before = await refs(first);
+    const out: Record<string, string[]> = {};
+    for (const path of changed) {
+      const after = await refs(w.git.commit({ [path]: '{ "changed": true }\n' }, first));
+      out[path] = Object.keys(after).filter((name) => after[name]?.ref !== before[name]?.ref);
+    }
+    return out;
+  }
+
+  it('gives an app image a new tag when a file that only a COPY line names changes', async () => {
+    const found = await rebuilt(world(), { 'apps/web/Dockerfile': 'FROM node:22\nCOPY brand/*/brand.json ./\n' }, ['brand/acme/brand.json', 'README.md']);
+    expect(found).toEqual({ 'brand/acme/brand.json': ['web'], 'README.md': [] });
+  });
+
+  it('gives an extra image a new tag when a file that only a COPY line names changes', async () => {
+    const found = await rebuilt(world({ extra }, withAdmin), { 'Dockerfile.admin': 'FROM nginx\nCOPY brand/acme /srv/\n' }, ['brand/acme/brand.json', 'README.md']);
+    expect(found).toEqual({ 'brand/acme/brand.json': ['admin'], 'README.md': [] });
+  });
+
+  it('gives an image a new tag when the target of a copied link changes', async () => {
+    const w = world();
+    w.git.links.add('brand.json');
+    const found = await rebuilt(w, { 'apps/web/Dockerfile': 'FROM node:22\nCOPY brand.json ./\n', 'brand.json': 'brand/acme/brand.json' }, ['brand/acme/brand.json', 'README.md']);
+    expect(found).toEqual({ 'brand/acme/brand.json': ['web'], 'README.md': [] });
+  });
+
+  it('gives an image that copies the whole root context a new tag for the files that a boot reads', async () => {
+    const boot = ['launchwright.config.ts', 'env.toml', 'tsconfig.base.json', 'contracts/stats.json'];
+    const found = await rebuilt(world(), { 'apps/web/Dockerfile': 'FROM node:22\nCOPY . .\n', 'contracts/stats.json': '{}\n' }, [...boot, 'README.md']);
+    expect(found).toEqual({ ...Object.fromEntries(boot.map((path) => [path, ['web']])), 'README.md': [] });
+  });
+
+  it('keeps the tag of an image whose COPY lines name only files that are inputs already', async () => {
+    const w = world();
+    const commit = w.git.commit({ ...files, 'apps/api/Dockerfile': 'FROM node:22\nCOPY package.json pnpm-lock.yaml ./\nCOPY packages/core packages/core\nCOPY $LW_APP_PATH $LW_APP_PATH\n' });
+    const tree = await commitTree(w.git, commit);
+    const declared = await appInputs(tree, await workspacePackages(tree), { app: 'api', path: 'apps/api', platforms: ['linux/amd64'] });
+    expect(imagesOutputs((await w.step.plan(w.ctx(commit))).outputs)?.images.api?.ref).toBe(`${REPO}/acme-api:${declared.tag}`);
+  });
+
+  it('logs each layer finding and each unread line of an app and an extra image, and still plans the build', async () => {
+    const w = world({ extra }, withAdmin);
+    const ctx = w.ctx(w.git.commit({ ...files, 'apps/api/Dockerfile': 'FROM node:22\nCOPY . .\nRUN npm ci\n', 'Dockerfile.admin': 'FROM node:22\nARG LW_COMMIT\nRUN npm ci\nCOPY $THEME ./\n' }));
+    expect((await w.step.plan(ctx)).state).toBe('planned');
+    expect(ctx.lines).toEqual([
+      expect.stringContaining('apps/api/Dockerfile image.layer-order: npm ci on line 3 runs after the COPY of the whole context on line 2'),
+      expect.stringContaining('Dockerfile.admin line 4 copies $THEME'),
+      expect.stringContaining('Dockerfile.admin image.stamp-order: npm ci on line 3 runs after ARG LW_COMMIT on line 2'),
+    ]);
   });
 });
