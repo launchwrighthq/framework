@@ -28,6 +28,7 @@
   "devDependencies": {
     "@launchwrighthq/api": "workspace:*",
     "@launchwrighthq/auth": "workspace:*",
+    "@launchwrighthq/brand": "workspace:*",
     "@launchwrighthq/cache": "workspace:*",
     "@launchwrighthq/ci": "workspace:*",
     "@launchwrighthq/client": "workspace:*",
@@ -43,6 +44,7 @@
     "@launchwrighthq/rbac": "workspace:*",
     "@launchwrighthq/secrets": "workspace:*",
     "@launchwrighthq/storage": "workspace:*",
+    "@launchwrighthq/tenancy": "workspace:*",
     "@launchwrighthq/testing": "workspace:*",
     "@launchwrighthq/theme-default": "workspace:*",
     "@launchwrighthq/tunnel": "workspace:*",

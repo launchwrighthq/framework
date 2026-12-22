@@ -1,10 +1,10 @@
-"""scoped(session, table, tenant_id): the Python form of scopedQuery."""
+"""scoped(session, table, tenant_id=None): the Python form of scopedQuery."""
 
 import uuid
 
 import pytest
 import sqlalchemy as sa
-from launchwright.db import create_engine, scoped, session
+from launchwright.db import as_tenant, create_engine, scoped, session
 from launchwright.kernel import LaunchwrightError
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -34,14 +34,14 @@ def test_refuses_a_tenant_scoped_table_without_a_tenant() -> None:
     _, notes, countries = _tables("x")
     s = AsyncSession()
     with pytest.raises(LaunchwrightError) as missing:
-        scoped(s, notes, None)
+        scoped(s, notes)
     assert missing.value.code == "db.tenant.missing"
     assert missing.value.context == {"table": notes.name}
     with pytest.raises(LaunchwrightError) as invalid:
         scoped(s, notes, "not-a-uuid")
     assert invalid.value.code == "db.tenant.invalid"
     # A table without tenant_id needs no tenant, and its filter is empty.
-    plain = scoped(s, countries, None)
+    plain = scoped(s, countries)
     assert str(plain.where().compile(compile_kwargs={"literal_binds": True})) == "true"
 
 
@@ -58,6 +58,15 @@ def test_filters_and_stamps_with_the_tenant() -> None:
     with pytest.raises(LaunchwrightError) as mismatch:
         q.stamp({"body": "a", "tenant_id": T2})
     assert mismatch.value.code == "db.tenant.mismatch"
+
+
+def test_takes_the_ambient_tenant_when_the_caller_gives_none() -> None:
+    _, notes, _ = _tables("x")
+    s = AsyncSession()
+    with as_tenant(T1):
+        ambient, given = scoped(s, notes), scoped(s, notes, T2)
+    # The query keeps the tenant that it was made with.
+    assert [q.where().compile().params["tenant_id_1"] for q in (ambient, given)] == [T1, T2]
 
 
 async def test_two_tenants_never_see_each_others_rows(db_url: str) -> None:

@@ -9,6 +9,7 @@ from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
+from launchwright.db import as_tenant, current_tenant
 from launchwright.kernel import LaunchwrightError
 from launchwright.queue import (
     ClaimedJob,
@@ -550,3 +551,22 @@ def test_starts_no_heartbeat_thread_without_a_heartbeat_interval(
     job_id = enqueue(worker, "sync.quiet", {})
     worker.run_once()
     assert (threads, driver.jobs[job_id].state) == ([[]], "succeeded")
+
+
+def test_runs_a_def_handler_in_the_tenant_of_its_job(clock: FakeClock, build: Build) -> None:
+    driver = FakeQueueDriver(clock)
+    tenant = "0190f0f0-0000-7000-8000-0000000000a1"
+    seen: list[str | None] = []
+
+    @job("sync.parent")
+    def parent(p: dict[str, Any], ctx: SyncJobContext) -> None:
+        seen.append(current_tenant())
+        ctx.runner.run(driver.enqueue("sync.child", {}, tenant_id=None))
+
+    worker = build(driver, [parent])
+    with as_tenant(tenant):
+        enqueue(worker, "sync.parent", {})
+    enqueue(worker, "sync.parent", {})
+    assert [worker.run_once(), worker.run_once(), current_tenant()] == [1, 1, None]
+    children = [f.job.tenant_id for f in driver.jobs.values() if f.job.kind == "sync.child"]
+    assert (seen, children) == ([tenant, None], [tenant, None])

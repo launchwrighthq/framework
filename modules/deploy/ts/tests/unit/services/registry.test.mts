@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { tmpDir } from '@launchwrighthq/testing';
 import { describe, expect, it } from 'vitest';
-import { dockerRegistry, parseInspect, withRegistry } from '../../../src/services/registry.mts';
+import { dockerRegistry, parseInspect, type Registry, withRegistry } from '../../../src/services/registry.mts';
 import { FakeProcesses } from '../../../src/testing/fake-process.mts';
 import { FakeDocker, FakeRegistry, ghcrCredentials } from '../../../src/testing/fake-registry.mts';
 
@@ -103,5 +103,32 @@ describe('dockerRegistry load', () => {
     });
     expect(digest).toBe(DIGEST);
     expect(d.calls.map((c) => (c.command === 'tar' ? 'tar' : c.args.slice(0, 3).join(' ')))).toEqual(['login ghcr.io --username', 'tar', 'buildx build --load', 'buildx build --push']);
+  });
+
+  /** The build arguments of a session call, by flag. */
+  async function buildFlags(use: (registry: Registry) => Promise<unknown>) {
+    const d = docker();
+    const result = await withRegistry(dockerRegistry({ runner: d.run, tmpRoot: await tmpDir() }), 'ghcr', ENV, ({ registry }) => use(registry));
+    const args = d.calls.find((c) => c.args[1] === 'build')?.args ?? [];
+    const of = (flag: string) => args.filter((_, i) => args[i - 1] === flag);
+    return { result, tags: of('--tag'), to: of('--cache-to'), from: of('--cache-from') };
+  }
+
+  it('pushes the cache tag of the image with an inline cache and imports the same tag', async () => {
+    expect(await buildFlags((registry) => registry.build(REQ, () => undefined))).toEqual({
+      result: DIGEST,
+      tags: [REQ.ref, 'ghcr.io/acme/acme-web:buildcache'],
+      to: ['type=inline'],
+      from: ['type=registry,ref=ghcr.io/acme/acme-web:buildcache'],
+    });
+  });
+
+  it('imports the cache tag in a load build and exports no cache', async () => {
+    expect(await buildFlags(async (registry) => registry.load?.(REQ, () => undefined))).toEqual({
+      result: undefined,
+      tags: [REQ.ref],
+      to: [],
+      from: ['type=registry,ref=ghcr.io/acme/acme-web:buildcache'],
+    });
   });
 });

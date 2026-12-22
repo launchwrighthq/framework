@@ -272,7 +272,7 @@ The generators write into the folders of the `apps` section. The table shows the
 | `lw make:page <path>` | `apps/client/src/pages/<path>.page.tsx`. `--console` writes `apps/console/src/pages/<path>.page.tsx`. A path part can be a `[param]`. |
 | `lw make:job <name>` | `apps/api/src/jobs/<name>.job.mts` with a default `job()` export |
 | `lw make:command <name>` | `apps/api/src/commands/<name>.command.mts`, run as `lw <name>` |
-| `lw make:table <area>` | `packages/db/src/schema/<area>.mts` with one product table |
+| `lw make:table <area>` | `packages/db/src/schema/<area>.mts` with one product table. `--tenant` writes `{ tenant: true }`, and `--shared` writes `{ tenant: false }`. With the `tenancy` module, the command exits 2 without one of them. |
 | `lw make:feature <name>` | `apps/api/src/telegram/<name>.feature.mts` |
 | `lw make:test <source file>` | The test at its mirror path, with one failing `it` per export |
 
@@ -325,8 +325,8 @@ project and needs `uv`. When the package does not load, the finding is a warning
 [Python Access](../database/python-access.md#the-tables-py-file).
 
 Config key `check.ignore` lists folders and files, relative to the project root, that `lw check`
-leaves out. The check reads no file below them: the anatomy rules, the test rules and the SSR rules
-skip them. Use it for a third-party app with a layout of its own, or for a file such as a
+leaves out. The anatomy rules, the test rules, the SSR rules and the image rules skip each file
+below them. Use it for a third-party app with a layout of its own, or for a file such as a
 migration runner in `packages/db/src/`. The default is an empty list:
 
 ```ts

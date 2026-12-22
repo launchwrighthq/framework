@@ -1,7 +1,7 @@
 // The event outbox: an event row commits with the state change, and the relay
 // delivers it after the commit.
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { type Db, withTx, type WriteOptions } from '@launchwrighthq/db';
+import { type Db, TENANT_SCOPE, tenantScope, withTx, type WriteOptions } from '@launchwrighthq/db';
 import {
   type Clock,
   type Container,
@@ -26,6 +26,7 @@ import { backoffMs, isPermanent } from './job.mts';
 import { type OutboxContext, outboxContext } from './outbox-effects.mts';
 import { EFFECT_ESCALATED } from './reconcile.mts';
 import { silentLog } from './silent-log.mts';
+import { type AppContainer, inTenantOf, rowTenant } from './tenants.mts';
 
 /** Who caused an event (contracts/events/envelope.schema.json). */
 export interface EventActor {
@@ -50,8 +51,8 @@ export interface OutboxEvent {
   /** `<module>.<event>` in snake case, for example `auth.user_created`. */
   name: string;
   payload: unknown;
-  /** The tenant of the event. Null for a system event. The outbox never reads it from the payload. */
-  tenantId: string | null;
+  /** The tenant of the event. Null for a system event. Default the ambient tenant. The outbox never reads it from the payload. */
+  tenantId?: string | null;
   /** The payload schema version. Default 1. */
   version?: number;
   /** Default `{ type: 'system', id: null }`. */
@@ -154,7 +155,7 @@ export async function writeQueueEvent(tx: Db, event: OutboxEvent): Promise<strin
     .values({
       name: event.name,
       version: event.version ?? 1,
-      tenantId: event.tenantId,
+      tenantId: rowTenant(event.tenantId),
       actor: event.actor ?? { type: 'system', id: null },
       payload,
       orderingKey: event.orderingKey ?? null,
@@ -180,6 +181,8 @@ function envelope(row: Row): EventEnvelope {
 }
 
 export interface OutboxOptions {
+  /** The container of the app. Its default tenant is the tenant of a listener whose event has none. */
+  app?: AppContainer;
   /** The rows that one `relay()` call takes. Default 100. */
   batch?: number;
   /** After this many failed deliveries, a row gets `dead_at` and the relay skips it. Default 10. */
@@ -243,14 +246,13 @@ export class Outbox {
   /**
    * The kernel event bus transport. Inside `outbox.within(tx, fn)`, the row joins the transaction
    * of `within()`. Else, with `tx` (the `tx` option of `emit()`), the row joins that transaction.
-   * Else the row commits on its own. The tenant comes only from `within()`. The transport
-   * gets no request scope, so outside `within()` the tenant is null (a system event). A `tenantId`
-   * field of the payload never sets the tenant. Throws `queue.event.reserved` for a name that starts
+   * Else the row commits on its own. The tenant is the `tenantId` of `within()`, else the ambient
+   * tenant, else null (a system event). A `tenantId` field of the payload never sets the tenant. Throws `queue.event.reserved` for a name that starts
    * with `queue.`, except `queue.effect.escalated`, which the reconcile pass emits.
    */
   async publish(name: string, payload: unknown, tx?: EventExecutor): Promise<void> {
     const ctx = context.getStore();
-    const event = { name, payload, tenantId: ctx?.tenantId ?? null, ...(ctx?.actor ? { actor: ctx.actor } : {}) };
+    const event = { name, payload, ...(ctx?.tenantId !== undefined ? { tenantId: ctx.tenantId } : {}), ...(ctx?.actor ? { actor: ctx.actor } : {}) };
     await (BUS_EVENTS.has(name) ? writeQueueEvent : writeOutbox)(ctx?.tx ?? (tx ? asDb(name, tx) : this.db), event);
   }
 
@@ -333,7 +335,7 @@ export class Outbox {
   }
 
   /**
-   * Runs every listener of the row inside the trace of the writer. Returns the joined errors, or
+   * Runs every listener of the row inside the trace and the tenant of the row. Returns the joined errors, or
    * undefined when all pass, and whether every error is permanent.
    */
   private deliver(row: Row): Promise<{ error: string | undefined; permanent: boolean }> {
@@ -349,7 +351,7 @@ export class Outbox {
     for (const listener of listeners) {
       if (done.has(listener.name)) continue;
       try {
-        await listener.handler(env, this.context(row, listener.name));
+        await inTenantOf(this.opts.app, row.tenantId, () => listener.handler(env, this.context(row, listener.name)));
       } catch (err) {
         const text = errorText(err);
         errors.push(text);
@@ -403,7 +405,8 @@ export class Outbox {
 
 /**
  * Makes `bus.on(event, handler)` add the handler to the outbox, so the relay runs it after the commit
- * and the bus runs it never at `emit()`. Each delivery gets a new scope of `container`, and the payload
+ * and the bus runs it never at `emit()`. Each delivery gets a new scope of `container`, with
+ * `TENANT_SCOPE` for an event of a tenant, and the payload
  * as the outbox row holds it (JSON). The queue provider calls it in `register()` when
  * `queue.outbox.transport` is true. A handler added before that call stays in process.
  */
@@ -412,6 +415,7 @@ export function relayEventHandlers(bus: EventBus, container: Container, box: () 
     box().on<T>(event.name, async (e) => {
       const scope = container.createScope();
       try {
+        if (e.tenant_id !== null) scope.instance(TENANT_SCOPE, tenantScope(e.tenant_id));
         await handler(e.payload, scope);
       } finally {
         await scope.dispose();

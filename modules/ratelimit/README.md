@@ -15,6 +15,7 @@ policies in config, and code and routes refer to a policy by name.
 | Part | Exports |
 |---|---|
 | Limiter | token `RATELIMIT` (`RateLimiter`): `take`, `peek`, `reset`, `refund`, `reserve`, `release`, `has`, `policy`, `policies`, `view`, `route`, `effective`, `useSettings` |
+| Tenant view | `tenantLimiter(limiter)` (see [Counts per tenant](#counts-per-tenant)) |
 | http | `rateLimitPolicy(name, { subject? })`, `subjectOf(ctx)`, `rateHeaders(take)`; the provider binds `RATE_POLICIES` of `http` |
 | Stores | token `RATE_STORES` (`RateStoreManager`); `MemoryRateStoreDriver`, `RedisRateStoreDriver`, `DatabaseRateStoreDriver`, `CacheRateStoreDriver`, `FakeRateStoreDriver` |
 | Algorithms | `step`, `outcome`, `keepMs`, `slidingUsed`, `windowStart` (pure functions) |
@@ -106,6 +107,27 @@ A `by` field `ip/64` keys an IPv6 address by its /64 network (`2001:db8:1:2::/64
 a whole /64 and could take a fresh address, and so a fresh bucket, for each request. An IPv4
 address, also inside `::ffff:`, counts as itself. Any field and prefix length works, for example
 `ip/56`.
+
+## Counts per tenant
+
+A bucket belongs to no tenant unless its key names one. `tenantLimiter(limiter)` gives a view with
+`take`, `peek`, `reset`, `refund`, `reserve`, `release`, `has`, `policy` and `route` that puts the
+ambient tenant of the `db` module into each key: `rl:<policy>:<tag>:tenant:<id>:<subject>`. So one
+email has one count per tenant, and a full bucket of one tenant refuses nobody in another.
+
+```ts
+import { RATELIMIT, rateLimitPolicy, tenantLimiter } from '@launchwrighthq/ratelimit';
+
+const limiter = tenantLimiter(app.get(RATELIMIT));
+await limiter.take('auth.sign-in', { ip, email });
+const middleware = rateLimitPolicy('auth.sign-in', { limiter }); // the same count on a route
+```
+
+A call that names a subject throws `db.tenant.missing` without an ambient tenant. A subject without
+a `tenant` field gets the ambient tenant, so a policy may also key `by: ['tenant']`. With
+`hash: true` the tenant id stays readable before the hash. The plain limiter does not change. It
+takes one tenant by hand as the option `tenant` of `take`, `peek`, `reset` and a `reserve` item. The
+quotas and Python have no view: put the tenant into the subject there.
 
 ## Refund, reserve and release
 

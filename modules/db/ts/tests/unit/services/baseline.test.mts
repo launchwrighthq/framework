@@ -56,6 +56,17 @@ describe('adoptBaseline', () => {
     expect((await migrate(target, dir, { adopt: { from: 'baseline', through: BASELINE } })).applied).toEqual(['0001_note.sql']);
   });
 
+  it('builds a baseline whose file runs outside a transaction', async () => {
+    const dir = await migrations();
+    await writeFile(join(dir, '0000_a_table.sql'), 'CREATE TABLE "tags" ("id" integer PRIMARY KEY NOT NULL);\n');
+    await writeFile(join(dir, '0000_b_index.sql'), '-- lw:no-transaction\nCREATE INDEX CONCURRENTLY "tags_id" ON "tags" ("id");\n');
+    const target = await existing();
+    await target.execute(sql`create table tags (id integer primary key not null)`);
+    await target.execute(sql`create index tags_id on tags (id)`);
+    expect(await adoptBaseline(options(target, dir))).toMatchObject({ equal: true, recorded: true });
+    expect(await recorded(target)).toEqual(['0000_a_table.sql', '0000_b_index.sql', BASELINE]);
+  });
+
   it('refuses a database with one changed column and changes nothing', async () => {
     const dir = await migrations();
     const target = await existing('bigint');

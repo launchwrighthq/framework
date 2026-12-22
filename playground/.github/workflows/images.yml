@@ -1,8 +1,9 @@
 # The image build: one image per app, pushed to GHCR, tagged `<app>:<release id>` and pinned by
 # digest. The `stamp` job runs `lw version --env` on a full clone once. Each build takes the stamp
 # as build args and as the OCI labels `org.opencontainers.image.version` and `.revision`.
-# No moving tag. Each app in the matrix needs `apps/<app>/Dockerfile`. The build context is the
-# repository root.
+# The one moving tag is `buildcache`: it holds the layer cache of the last push for the next runner,
+# and no release reads it. Each app in the matrix needs `apps/<app>/Dockerfile`. The build context is
+# the repository root.
 # `lw ci run images` runs this file on your machine.
 name: images
 
@@ -69,6 +70,9 @@ jobs:
           docker buildx build \
             --file "apps/${{ matrix.app }}/Dockerfile" \
             --tag "$image:$LW_RELEASE" \
+            --tag "$image:buildcache" \
+            --cache-from "type=registry,ref=$image:buildcache" \
+            --cache-to type=inline \
             --build-arg "LW_VERSION=$LW_VERSION" \
             --build-arg "LW_RELEASE=$LW_RELEASE" \
             --build-arg "LW_COMMIT=$LW_COMMIT" \

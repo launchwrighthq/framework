@@ -2,7 +2,7 @@
 // with the link, the click id, the country of the first device, the goals met, the UTM values,
 // the payments in the currency of the partner and the columns of the product.
 import { devices, users } from '@launchwrighthq/auth/schema';
-import type { Db } from '@launchwrighthq/db';
+import { asTenant, type Db } from '@launchwrighthq/db';
 import type { NamedRegistry } from '@launchwrighthq/referrals';
 import { claims } from '@launchwrighthq/referrals/schema';
 import { and, asc, count, desc, eq, exists, gte, ilike, inArray, isNotNull, like, lt, ne, or, type SQL, sql } from 'drizzle-orm';
@@ -168,7 +168,7 @@ export class PartnerUserService {
 
   private async columns(tenantId: string, ids: readonly string[]): Promise<Map<string, Map<string, string | number>>> {
     const out = new Map<string, Map<string, string | number>>();
-    for (const column of this.deps.columns.list()) out.set(column.name, await column.read({ db: this.db, tenantId }, ids));
+    for (const column of this.deps.columns.list()) out.set(column.name, await asTenant(tenantId, () => column.read({ db: this.db, tenantId }, ids)));
     return out;
   }
 }

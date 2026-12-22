@@ -170,7 +170,7 @@ export const welcomeCredits: OfferKind = {
   claim: async (input) => {
     await input.tx
       .insert(creditGrants)
-      .values({ tenantId: input.tenantId, userId: input.userId, claimId: input.claimId, credits: input.fields.credits as number })
+      .values({ userId: input.userId, claimId: input.claimId, credits: input.fields.credits as number })
       .onConflictDoNothing();
   },
 };

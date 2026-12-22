@@ -92,6 +92,9 @@ export const plays = table('app', 'plays', {
 });
 ```
 
+A table with `{ tenant: true }` works too: leave out the `tenantId` line. A run counts the rows of
+every tenant, each under its own tenant. A read gives the rows of the `tenantId` that you pass.
+
 `rollupOf(table, def)` declares a rollup over it. Keep the declaration beside the table:
 
 ```ts

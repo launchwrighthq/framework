@@ -358,6 +358,10 @@
       "ts": "takeSql",
       "py": "take_sql"
     },
+    "tenantLimiter": {
+      "ts": "tenantLimiter",
+      "reason": "ts-helper"
+    },
     "uses_database": {
       "py": "uses_database",
       "reason": "py-helper"

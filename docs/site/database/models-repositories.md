@@ -5,6 +5,7 @@ sources:
   - modules/db/ts/src/tokens.mts
   - modules/db/ts/src/provider.mts
   - modules/db/ts/src/services/tenant.mts
+  - modules/db/ts/src/services/tenant-context.mts
   - modules/db/ts/src/services/table.mts
   - modules/db/ts/src/services/page.mts
   - modules/db/ts/src/testing/index.mts
@@ -44,8 +45,8 @@ Drizzle has no active-record models. A table is a plain object, and a row is a p
 `$inferSelect` types. The model layer of a Launchwright project is a repository: a class that holds
 the queries of one table or one group of tables. The container binds the class under a token.
 
-The framework gives the repository one helper, `scopedQuery`, that adds the tenant filter to each
-query. This page writes an `EpisodeRepository` for the `podcasts` project, binds it and uses it in
+The database client adds the tenant to each query on a table with `tenant: true`, so a repository of
+such a table holds no tenant code. For the framework tables, `scopedQuery` adds the filter. This page writes an `EpisodeRepository` for the `podcasts` project, binds it and uses it in
 a route. It then extends the `UserRepository` of the `auth` module with a method that reads an
 extension column.
 
@@ -53,18 +54,22 @@ extension column.
 
 ### The Scoped Query {#the-scoped-query}
 
-`scopedQuery(db, table, scope?)` gives the queries of one table. For a table with `tenant_id`, each
-query filters on the tenant of the scope. A missing scope throws `db.tenant.missing` when you call
-`scopedQuery`, before any query runs:
+Read a table with `tenant: true`, such as `episodes`, with plain Drizzle queries. The client adds
+the tenant, as [Queries on a Tenant Table](tables-tenancy.md#queries-on-a-tenant-table) shows.
+
+The framework tables declare `tenant_id` without the option, so the client does not filter them.
+`scopedQuery(db, table, scope?)` gives the queries of such a table. Each query filters on the tenant
+of the scope. A missing scope throws `db.tenant.missing` when you call `scopedQuery`, before any query
+runs:
 
 ```ts
 import { eq } from 'drizzle-orm';
-import { scopedQuery, tenantScope } from '@launchwrighthq/db';
-import { episodes } from '@podcasts/db/schema/episodes';
+import { users } from '@launchwrighthq/auth';
+import { scopedQuery, TENANT_SCOPE } from '@launchwrighthq/db';
 
-const query = scopedQuery(db, episodes, tenantScope(tenantId));
+const query = scopedQuery(db, users, ctx.get(TENANT_SCOPE));
 
-const pilot = await query.first(eq(episodes.title, 'Pilot'));
+const ann = await query.first(eq(users.email, 'ann@example.com'));
 ```
 
 The result has these methods:
@@ -80,15 +85,17 @@ The result has these methods:
 | `where(...conditions)` | The tenant filter AND each condition, for a query that you build yourself. |
 
 `insert`, `update` and `delete` give the changed rows. A row or a change for another tenant throws
-`db.tenant.mismatch`. For a table without `tenant_id`, `scopedQuery` does not use the scope.
+`db.tenant.mismatch`. For a table without `tenant_id`, `scopedQuery` does not use the scope. On a
+table with `tenant: true`, the scope must be the ambient tenant, else the query throws
+`db.tenant.mismatch`. With no ambient tenant, the query runs in the tenant of the scope.
 
 Use `where` for a query that `ScopedQuery` does not cover, such as a join:
 
 ```ts
 const matching = await db
   .select()
-  .from(episodes)
-  .where(query.where(eq(episodes.title, 'Pilot')));
+  .from(users)
+  .where(query.where(eq(users.email, 'ann@example.com')));
 ```
 
 ### Row Types {#row-types}
@@ -110,7 +117,7 @@ import { desc } from 'drizzle-orm';
 import { type PageQuery, paged } from '@launchwrighthq/db';
 
 function latest(page: Partial<PageQuery>) {
-  return paged(db.select().from(episodes).where(query.where()).orderBy(desc(episodes.createdAt)), page);
+  return paged(db.select().from(episodes).orderBy(desc(episodes.createdAt)), page);
 }
 ```
 
@@ -143,42 +150,41 @@ step of your own, such as a raw SQL delete that returns its row count.
 
 ## Writing a Repository {#writing-a-repository}
 
-A repository takes the `Db` and the `TenantScope` in its constructor. The `scope` makes each method
-safe for one tenant without a `tenantId` argument. It is a private file of the domain module
+A repository takes the `Db` in its constructor. The `episodes` table has `tenant: true`, so each
+method reads and writes the rows of the ambient tenant, and no method takes a `tenantId`. The
+repository is a private file of the domain module
 `episodes`:
 
 ```ts
 // apps/api/src/modules/episodes/services/episodes.mts
 import { desc, eq, isNotNull } from 'drizzle-orm';
-import { type Db, scopedQuery, type TenantScope } from '@launchwrighthq/db';
+import type { Db } from '@launchwrighthq/db';
 import { token } from '@launchwrighthq/kernel';
 import { episodes, type NewEpisode } from '@podcasts/db/schema/episodes';
 
 export class EpisodeRepository {
-  constructor(
-    protected readonly db: Db,
-    protected readonly scope: TenantScope,
-  ) {}
+  constructor(protected readonly db: Db) {}
 
-  find(id: string) {
-    return scopedQuery(this.db, episodes, this.scope).first(eq(episodes.id, id));
+  async find(id: string) {
+    const [row] = await this.db.select().from(episodes).where(eq(episodes.id, id));
+    return row;
   }
 
   published() {
     return this.db
       .select()
       .from(episodes)
-      .where(scopedQuery(this.db, episodes, this.scope).where(isNotNull(episodes.publishedAt)))
+      .where(isNotNull(episodes.publishedAt))
       .orderBy(desc(episodes.publishedAt));
   }
 
-  async create(input: Omit<NewEpisode, 'tenantId'>) {
-    const [row] = await scopedQuery(this.db, episodes, this.scope).insert(input);
+  async create(input: NewEpisode) {
+    const [row] = await this.db.insert(episodes).values(input).returning();
     return row;
   }
 
   publish(id: string) {
-    return scopedQuery(this.db, episodes, this.scope).update({ publishedAt: new Date() }, eq(episodes.id, id));
+    return this.db.update(episodes).set({ publishedAt: new Date() }).where(eq(episodes.id, id)).returning();
   }
 }
 
@@ -195,13 +201,13 @@ export { EPISODES, EpisodeRepository } from './services/episodes.mts';
 
 ### Binding a Repository {#binding-a-repository}
 
-A provider of the project binds the class. The binding is `scoped`, so each request or job gets a
-repository with the scope of its own tenant. The
+A provider of the project binds the class. The repository holds no tenant, so one instance serves
+every request and job, and the binding is a `singleton`. The
 [Providers](../architecture/providers.md) page explains the provider shape:
 
 ```ts
 // apps/api/src/providers/podcasts.provider.mts
-import { DB, TENANT_SCOPE } from '@launchwrighthq/db';
+import { DB } from '@launchwrighthq/db';
 import { provider } from '@launchwrighthq/kernel';
 import { EPISODES, EpisodeRepository } from '../modules/episodes/index.mts';
 
@@ -209,21 +215,23 @@ export default provider({
   name: 'podcasts',
   requires: ['kernel', 'db'],
   register(app) {
-    app.scoped(EPISODES, (c) => new EpisodeRepository(c.get(DB), c.get(TENANT_SCOPE)));
+    app.singleton(EPISODES, (c) => new EpisodeRepository(c.get(DB)));
   },
 });
 ```
 
-The scope of a request holds `TENANT_SCOPE`. [Tenancy](../security/tenancy.md) explains how a
-request gets it. A job binds it itself, with `scope.instance(TENANT_SCOPE, tenantScope(tenantId))`.
-With `defaultTenant: true`, each scope has the default tenant.
+[Tenancy](../security/tenancy.md) explains how a request gets its tenant. The queue worker sets the
+tenant of each job. With `defaultTenant: true`, the queries run in the default tenant.
+
+A repository that reads a framework table with `scopedQuery` takes the scope too. Bind it with
+`app.scoped(TOKEN, (c) => new UserReport(c.get(DB), c.get(TENANT_SCOPE)))`, so each request or job
+gets the scope of its own tenant.
 
 ### Using a Repository in a Route {#using-a-repository-in-a-route}
 
 A route reads the repository from the request context and calls a method. The route holds no
 SQL, as [Routing](../basics/routing.md) explains. The playground notes route follows the same
-pattern with the functions of its `notes` module: `notesOf(db, scope)` and
-`writeNote(db, scope, title)`:
+pattern with the functions of its `notes` module: `notesOf(db)` and `writeNote(db, title)`:
 
 ```ts
 const repository = ctx.get(EPISODES);
@@ -288,13 +296,13 @@ export default provider({
 ## Testing {#testing}
 
 `@launchwrighthq/db/testing` gives test databases. `createTestDb(tables)` opens an in-memory PGlite
-database and creates the tables that you pass. Close the database after each test. A test in the
-tier mirror of the module may import its private files:
+database and creates the tables that you pass. Close the database after each test. `asTenant` gives
+the test its tenant. A test in the tier mirror of the module may import its private files:
 
 ```ts
 // apps/api/tests/unit/modules/episodes/services/episodes.test.mts
 import { afterEach, describe, expect, it } from 'vitest';
-import { type Db, tenantScope } from '@launchwrighthq/db';
+import { asTenant, type Db } from '@launchwrighthq/db';
 import { createTestDb } from '@launchwrighthq/db/testing';
 import { episodes } from '@podcasts/db/schema/episodes';
 import { EpisodeRepository } from '../../../../../src/modules/episodes/services/episodes.mts';
@@ -310,9 +318,11 @@ afterEach(async () => {
 describe('EpisodeRepository', () => {
   it('creates an episode that find reads back', async () => {
     db = await createTestDb([episodes]);
-    const repository = new EpisodeRepository(db, tenantScope(A));
-    const created = await repository.create({ title: 'Pilot' });
-    expect(await repository.find(created!.id)).toMatchObject({ title: 'Pilot' });
+    const repository = new EpisodeRepository(db);
+    await asTenant(A, async () => {
+      const created = await repository.create({ title: 'Pilot' });
+      expect(await repository.find(created!.id)).toMatchObject({ title: 'Pilot' });
+    });
   });
 });
 ```
@@ -329,13 +339,17 @@ A repository test writes rows for two tenants and reads from one:
 it('reads only the episodes of its own tenant', async () => {
   const B = '0190f0f0-0000-7000-8000-00000000000b';
   db = await createTestDb([episodes]);
-  const now = new Date();
-  await new EpisodeRepository(db, tenantScope(A)).create({ title: 'Pilot', publishedAt: now });
-  await new EpisodeRepository(db, tenantScope(B)).create({ title: 'Other', publishedAt: now });
-  const rows = await new EpisodeRepository(db, tenantScope(A)).published();
+  const repository = new EpisodeRepository(db);
+  const publishedAt = new Date();
+  await asTenant(A, () => repository.create({ title: 'Pilot', publishedAt }));
+  await asTenant(B, () => repository.create({ title: 'Other', publishedAt }));
+  const rows = await asTenant(A, async () => repository.published());
   expect(rows.map((row) => row.title)).toEqual(['Pilot']);
 });
 ```
+
+`tenantIsolation` checks every tenant table and GET route of a project in one call. See
+[Proving Isolation](../security/tenancy.md#proving-isolation).
 
 ### Real Postgres and Committed Writes {#real-postgres-and-committed-writes}
 

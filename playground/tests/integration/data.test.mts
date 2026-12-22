@@ -1,16 +1,17 @@
 // A table rename (a project renames audit.log; migrations, queries and the generated Python table use the new
-// name), tenancy (a tenant-scoped query of tenant A never returns a row of tenant B) and a table extension (the project
+// name), tenancy (a query of tenant A never returns a row of tenant B, and the seeded second tenant answers on its host) and a table extension (the project
 // extends auth_users; both languages read the extension column).
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { API_KEYS } from '@launchwrighthq/api';
 import { auditLog } from '@launchwrighthq/audit';
-import { DB, scopedQuery, tenantScope } from '@launchwrighthq/db';
+import { asTenant, DB } from '@launchwrighthq/db';
 import { TENANTS } from '@launchwrighthq/tenancy';
 import { appUsers } from '@playground/db/extend/auth';
 import { notes } from '@playground/db/schema/notes';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import seedTenants, { SECOND_TENANT, SECOND_TENANT_NOTE } from '../../packages/db/seeds/tenants.mts';
 import { type Booted, bootPlayground, PLAYGROUND, request, SYSTEM, signedIn } from '../support/playground.mts';
 
 let booted: Booted;
@@ -43,13 +44,13 @@ describe('tenancy', () => {
     const a = await tenants.create(SYSTEM, { slug: 'tenant-a', name: 'A' });
     const b = await tenants.create(SYSTEM, { slug: 'tenant-b', name: 'B' });
     const db = booted.app.get(DB);
-    await scopedQuery(db, notes, tenantScope(a.id)).insert([{ title: 'a1' }, { title: 'a2' }]);
-    await scopedQuery(db, notes, tenantScope(b.id)).insert({ title: 'b1' });
-    const ofA = (await scopedQuery(db, notes, tenantScope(a.id)).select()) as Array<{ tenantId: string; title: string }>;
+    await asTenant(a.id, () => db.insert(notes).values([{ title: 'a1' }, { title: 'a2' }]));
+    await asTenant(b.id, () => db.insert(notes).values({ title: 'b1' }));
+    const ofA = await asTenant(a.id, () => db.select().from(notes));
     expect(ofA.map((r) => r.title).sort()).toEqual(['a1', 'a2']);
     expect(ofA.every((r) => r.tenantId === a.id)).toBe(true);
-    expect(() => scopedQuery(db, notes, undefined as never)).toThrow(/tenant/);
-    await expect(scopedQuery(db, notes, tenantScope(a.id)).insert({ title: 'x', tenantId: b.id })).rejects.toThrow(/tenant/);
+    await expect((async () => db.select().from(notes))()).rejects.toMatchObject({ code: 'db.tenant.missing' });
+    await expect(asTenant(a.id, () => db.insert(notes).values({ title: 'x', tenantId: b.id }))).rejects.toMatchObject({ code: 'db.tenant.mismatch' });
 
     // Through the API: a key of tenant B on the host of tenant B sees only the rows of tenant B,
     // and a key of tenant A sees only the rows of tenant A.
@@ -63,6 +64,17 @@ describe('tenancy', () => {
       expect(res.status).toBe(200);
       expect(((await res.json()) as { items: Array<{ title: string }> }).items.map((i) => i.title).sort()).toEqual([...titles]);
     }
+  });
+});
+
+describe('the seeded second tenant', () => {
+  it('answers on its own host with its own notes, also after a second seed run', async () => {
+    const db = booted.app.get(DB);
+    for (let run = 0; run < 2; run += 1) await seedTenants({ db, out: () => undefined });
+    const tenant = await booted.app.get(TENANTS).bySlug(SECOND_TENANT.slug);
+    const { cookie } = await signedIn(booted.app, ['notes.read'], tenant?.id);
+    const res = await booted.hono.request('https://studio.localhost/v1/notes', { headers: { cookie } });
+    expect(((await res.json()) as { items: Array<{ title: string }> }).items.map((i) => i.title)).toEqual([SECOND_TENANT_NOTE]);
   });
 });
 

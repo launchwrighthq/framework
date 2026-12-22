@@ -1,7 +1,7 @@
 // An app with the end-user routes of notify on PGlite. A test guard stands in for the session guard
 // of `auth`: header `x-test-user` sets the session actor of tenant `TENANT`, and `x-test-device`
 // its session device.
-import { DB, dbProvider, TENANT_SCOPE, tenantScope } from '@launchwrighthq/db';
+import { bindRequestTenant, DB, dbProvider } from '@launchwrighthq/db';
 import { buildHonoApp, errorBody, HTTP_GUARDS, type HttpGuard, httpProvider } from '@launchwrighthq/http';
 import { fixedSizingProvider } from '@launchwrighthq/http/testing';
 import { type App, CLOCK, type Clock, createApp, jsonLogger, provider, type Provider } from '@launchwrighthq/kernel';
@@ -23,7 +23,7 @@ const testSession: HttpGuard = (route) => {
       if (userId === null) return errorBody(401, 'auth.unauthenticated', 'Sign in first');
       const deviceId = ctx.req.headers.get('x-test-device');
       ctx.actor = { id: userId, userId, tenantId: TENANT, via: 'session', ...(deviceId !== null ? { deviceId } : {}) };
-      ctx.container.instance(TENANT_SCOPE, tenantScope(TENANT));
+      bindRequestTenant(ctx.container, TENANT);
       return next();
     },
   };

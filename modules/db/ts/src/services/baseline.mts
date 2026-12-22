@@ -1,11 +1,11 @@
 // `lw db adopt --baseline`: records the baseline migrations as applied on a database whose schema
 // equals the schema that the baseline builds.
 import { sql } from 'drizzle-orm';
-import { LaunchwrightError, messageOf } from '@launchwrighthq/kernel';
+import { LaunchwrightError } from '@launchwrighthq/kernel';
 import type { Db } from './client.mts';
 import { dumpDiff, dumpFingerprint, normalizeDump } from './dump.mts';
 import { DEFAULT_SCHEMA } from './names.mts';
-import { type Applied, appliedMigrations, ensureMigrationsTable, type MigrationFile, MIGRATION_LOCK, migrationsTable, readMigrations } from './migrate.mts';
+import { type Applied, appliedMigrations, ensureMigrationsTable, type MigrationFile, MIGRATION_LOCK, migrationsTable, readMigrations, runMigrationFile } from './migrate.mts';
 
 /** A scratch database that the baseline is built in. `drop` closes and removes it. */
 export interface ScratchDb {
@@ -66,22 +66,12 @@ function baselineState(baseline: MigrationFile[], done: Applied[]): boolean {
   );
 }
 
-/** Runs each baseline file in `db`, one transaction per file. A failed statement throws `db.adopt.build`. */
+/** Runs each baseline file in `db` as `migrate()` runs it. A failed statement throws `db.adopt.build`. */
 async function build(db: Db, baseline: MigrationFile[]): Promise<void> {
   if (db.schema !== DEFAULT_SCHEMA) await db.execute(sql`create schema if not exists ${sql.identifier(db.schema)}`);
+  const none = (): Promise<void> => Promise.resolve();
   for (const file of baseline) {
-    await db.transaction(async (tx) => {
-      for (const statement of file.statements) {
-        try {
-          await tx.execute(sql.raw(statement));
-        } catch (cause) {
-          throw new LaunchwrightError('db.adopt.build', `Baseline migration ${file.name} failed in the scratch database: ${messageOf(cause)}`, {
-            cause,
-            context: { migration: file.name },
-          });
-        }
-      }
-    });
+    await runMigrationFile(db, file, 'db.adopt.build', none, none);
   }
 }
 
