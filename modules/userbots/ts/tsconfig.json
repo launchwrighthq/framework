@@ -1,0 +1,18 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "include": ["src/**/*.mts", "tests/**/*.mts"],
+  "references": [
+    { "path": "../../api/ts" },
+    { "path": "../../audit/ts" },
+    { "path": "../../console/ts" },
+    { "path": "../../db/ts" },
+    { "path": "../../http/ts" },
+    { "path": "../../kernel/ts" },
+    { "path": "../../proxy/ts" },
+    { "path": "../../queue/ts" },
+    { "path": "../../rbac/ts" },
+    { "path": "../../secrets/ts" },
+    { "path": "../../telegram/ts" },
+    { "path": "../../testing/ts" }
+  ]
+}
