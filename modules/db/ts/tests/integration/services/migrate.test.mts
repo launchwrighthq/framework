@@ -78,9 +78,12 @@ describe('migrate lock wait', () => {
     for (const t of dropped.splice(0)) await db?.execute(sql.raw(`DROP TABLE IF EXISTS "${t}"`));
   });
 
-  it('gives up a table lock wait after lock_timeout and applies the file at the next attempt', async () => {
-    const table = name('lwdb_locked');
-    const versions = name('lwdb_lock_migrations');
+  it.each([
+    { title: 'a file in a transaction', first: '' },
+    { title: 'a file without a transaction', first: '-- lw:no-transaction\n' },
+  ])('gives up a table lock wait after lock_timeout and applies the file at the next attempt: $title', async ({ first }) => {
+    const table = name(`lwdb_locked_${first.length}`);
+    const versions = name(`lwdb_lock_migrations_${first.length}`);
     dropped.push(table, versions);
     const tables = { db: { migrations: versions } };
     const dir = await migrationDir({ '0000_init.sql': `CREATE TABLE "${table}" ("id" integer PRIMARY KEY);\n` });
@@ -88,7 +91,7 @@ describe('migrate lock wait', () => {
     const holder = await createDb({ driver: 'pg', url, tables });
     open.push(db, holder);
     await migrate(db, dir);
-    await writeFile(join(dir, '0001_column.sql'), `ALTER TABLE "${table}" ADD COLUMN "note" text;\n`);
+    await writeFile(join(dir, '0001_column.sql'), `${first}ALTER TABLE "${table}" ADD COLUMN "note" text;\n`);
 
     const released = new Promise<void>((resolve) => (release = resolve));
     let locked: () => void = () => undefined;
@@ -116,6 +119,23 @@ describe('migrate lock wait', () => {
 });
 
 describe('migrate on pg', () => {
+  it('builds an index concurrently in a file that starts with -- lw:no-transaction', async () => {
+    const schema = name('lwdb_concurrent');
+    const dir = await migrationDir({
+      '0000_init.sql': 'CREATE TABLE "notes" ("id" integer PRIMARY KEY, "body" text);\n',
+      '0001_index.sql': '-- lw:no-transaction\nCREATE INDEX CONCURRENTLY "notes_body" ON "notes" ("body");\n',
+    });
+    const db = await createDb({ driver: 'pg', url, schema });
+    open.push(db);
+    try {
+      expect((await migrate(db, dir)).applied).toEqual(['0000_init.sql', '0001_index.sql']);
+      expect(await rows(db, sql`select indisvalid as valid from pg_index where indexrelid = 'notes_body'::regclass`)).toEqual([{ valid: true }]);
+      expect(await migrate(db, dir)).toEqual({ applied: [] });
+    } finally {
+      await db.execute(sql.raw(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`));
+    }
+  });
+
   it('applies once when two processes with their own pools run at the same time', async () => {
     const table = name('lwdb_notes');
     const versions = name('lwdb_migrations');

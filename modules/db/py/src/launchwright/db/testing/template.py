@@ -14,7 +14,7 @@ import re
 import secrets
 import time
 from collections.abc import Callable, Iterator, Mapping
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote, unquote, urlencode, urlsplit, urlunsplit
@@ -32,6 +32,8 @@ TEST_SESSION_OPTIONS = "-c lock_timeout=15s -c idle_in_transaction_session_timeo
 """Every test session gets these settings, so a leaked lock or transaction fails with a name."""
 
 STATEMENT_BREAKPOINT = "--> statement-breakpoint"
+NO_TRANSACTION = re.compile(r"-- lw:no-transaction[ \t]*(?:\r?\n|$)")
+"""The first line of a migration file that runs statement by statement outside a transaction."""
 MIGRATIONS_TABLE = "db_migrations"
 MIGRATION_LOCK = lock_class("db.migration")
 CLONE_WAITS = (0.5, 1.0, 2.0, 4.0)
@@ -77,10 +79,11 @@ def apply_migrations(url: str, migrations: Path | None, *, batch: bool = False) 
 
     Default: all files in one transaction. ``batch`` (``db.testing.batchTemplate``) runs each
     file in its own transaction, as ``migrate()`` of the TS side does, so a schema with many
-    tables stays under ``max_locks_per_transaction`` (SQLSTATE 53200).
+    tables stays under ``max_locks_per_transaction`` (SQLSTATE 53200). A file that starts with
+    ``-- lw:no-transaction`` commits each statement alone, and turns ``batch`` on for every file.
     """
     files = read_migrations(migrations) if migrations is not None else []
-    if not batch:
+    if not batch and not any(NO_TRANSACTION.match(file.text) for file in files):
         with psycopg.connect(libpq_url(url)) as conn:
             conn.execute("select pg_advisory_xact_lock(%s)", (MIGRATION_LOCK,))
             _migrations_table(conn)
@@ -92,7 +95,8 @@ def apply_migrations(url: str, migrations: Path | None, *, batch: bool = False) 
         try:
             _migrations_table(conn)
             for file in files:
-                with conn.transaction():
+                alone = NO_TRANSACTION.match(file.text) is not None
+                with nullcontext() if alone else conn.transaction():
                     _apply_file(conn, file)
         finally:
             conn.execute("select pg_advisory_unlock(%s)", (MIGRATION_LOCK,))

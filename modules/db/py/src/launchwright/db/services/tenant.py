@@ -1,24 +1,26 @@
 """Tenant isolation for SQLAlchemy tables, the Python form of ``scopedQuery``.
 
-``scoped(session, table, tenant_id)`` refuses a table with a ``tenant_id`` column when it gets no
-tenant, so no query can read or change the rows of every tenant. For a table without
-``tenant_id``, the tenant is not used.
+``scoped(session, table)`` takes the ambient tenant, or the ``tenant_id`` of the caller. With
+neither, it refuses a table with a ``tenant_id`` column, so no query can read or change the rows
+of every tenant. For a table without ``tenant_id``, the tenant is not used.
 """
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
 import sqlalchemy as sa
 from launchwright.db.services.soft_delete import is_soft_delete, not_deleted
+from launchwright.db.services.tenant_context import (
+    check_tenant_id,
+    current_tenant,
+    missing_tenant,
+)
 from launchwright.kernel import LaunchwrightError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 TENANT_COLUMN = "tenant_id"
-
-_UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE)
 
 Condition = sa.ColumnElement[bool]
 
@@ -29,17 +31,6 @@ def tenant_column(table: sa.Table) -> sa.Column[Any] | None:
         if column.name == TENANT_COLUMN:
             return column
     return None
-
-
-def missing_tenant(table: str | None = None) -> LaunchwrightError:
-    """The error for a query on a tenant-scoped table with no tenant."""
-    where = f" for table {table}" if table else ""
-    return LaunchwrightError(
-        "db.tenant.missing",
-        f"No tenant{where}. Pass the tenant id of the request or job. "
-        "A query without it would read every tenant.",
-        context={"table": table} if table else {},
-    )
 
 
 class ScopedQuery:
@@ -139,21 +130,20 @@ class ScopedQuery:
         return list((await self.session.execute(query)).mappings().all())
 
 
-def scoped(session: AsyncSession, table: sa.Table, tenant_id: str | None) -> ScopedQuery:
+def scoped(session: AsyncSession, table: sa.Table, tenant_id: str | None = None) -> ScopedQuery:
     """The repository helper for one table, the Python form of ``scopedQuery``.
 
-    For a table with ``tenant_id``, a None tenant raises ``db.tenant.missing`` here, and a tenant
-    id that is not a UUID raises ``db.tenant.invalid``. Every query then filters on the tenant,
-    and ``insert`` sets it. For a table without ``tenant_id``, the tenant is not used.
+    For a table with ``tenant_id``, a None tenant takes the ambient tenant of this call. Without
+    one, it raises ``db.tenant.missing`` here. A tenant id that is not a UUID raises
+    ``db.tenant.invalid``. Every query then filters on the tenant, and ``insert`` sets it. For a
+    table without ``tenant_id``, the tenant is not used.
     """
     if tenant_column(table) is None:
         return ScopedQuery(session, table, None)
-    if tenant_id is None:
+    if tenant_id is not None:
+        check_tenant_id(tenant_id)
+        return ScopedQuery(session, table, tenant_id)
+    ambient = current_tenant()
+    if ambient is None:
         raise missing_tenant(table.name)
-    if not _UUID.match(tenant_id):
-        raise LaunchwrightError(
-            "db.tenant.invalid",
-            f'Tenant id "{tenant_id}" is not a UUID.',
-            context={"tenant_id": tenant_id},
-        )
-    return ScopedQuery(session, table, tenant_id)
+    return ScopedQuery(session, table, ambient)

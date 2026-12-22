@@ -42,8 +42,11 @@ export interface QueuePeer<Q = unknown> {
   readonly QUEUE: Token<Q>;
   /** Registers `def` by its kind and returns it. A second call with the same object changes nothing. */
   job<P>(def: PeerJobDef<P>): PeerJobDef<P>;
-  /** Registers `def` and runs it on `cron`. The return value removes the schedule. */
-  schedule(name: string, cron: string, def: PeerJobDef<void>): () => void;
+  /**
+   * Registers `def` and runs it on `cron`. The return value removes the schedule. With `tenants`
+   * `each`, each due time starts one job per active tenant. Default `none`: one job with no tenant.
+   */
+  schedule(name: string, cron: string, def: PeerJobDef<void>, opts?: { tenants?: 'each' | 'none' }): () => void;
 }
 
 /** The members of a metrics driver of `observe`. */

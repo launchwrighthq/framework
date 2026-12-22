@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { buildSnapshot, col, type Db, type ErasableTable, erasableTables, eraseRows, exportRows, restoreRows, table, withDeleted } from '../../../src/index.mts';
+import { acrossTenants, buildSnapshot, col, type Db, type ErasableTable, erasableTables, eraseRows, exportRows, restoreRows, table, withDeleted } from '../../../src/index.mts';
 import { createTestDb } from '../../../src/testing/index.mts';
 
 const ANN = '0190f0f0-0000-7000-8000-0000000000a1';
@@ -127,6 +127,31 @@ describe('restoreRows', () => {
     const [ann] = await exportRows(db, facts('shop_profiles'), byUser(ANN));
     expect(ann?.deleted_at).toBeNull();
     expect(String(ann?.email)).toMatch(/^erased:/);
+  });
+});
+
+describe('a tenant table', () => {
+  const visits = table('shop', 'visits', { id: col.id(), userId: col.text(), note: col.text().nullable().personal() }, { tenant: true, softDelete: true });
+  const [ofAnn, ofBob] = ['0190f0f0-0000-7000-8000-00000000000a', '0190f0f0-0000-7000-8000-00000000000b'] as const;
+
+  it('exports, erases and restores the rows of the match without an ambient tenant', async () => {
+    const shop = await createTestDb([visits]);
+    try {
+      await acrossTenants('seed two tenants', () =>
+        shop.insert(visits).values([ofAnn, ofBob].map((tenantId) => ({ tenantId, userId: ANN, note: 'x' }))),
+      );
+      const [t] = erasableTables([visits]);
+      const match = sql`${byUser(ANN)} and ${sql.identifier('tenant_id')} = ${ofAnn}`;
+      expect(await eraseRows(shop, t as ErasableTable, match, AT)).toBe(1);
+      const rows = await exportRows(shop, t as ErasableTable, byUser(ANN));
+      expect(rows.map((r) => [r.tenant_id, r.note]).sort()).toEqual([
+        [ofAnn, null],
+        [ofBob, 'x'],
+      ]);
+      expect(await restoreRows(shop, t as ErasableTable, match, AT)).toBe(1);
+    } finally {
+      await shop.close();
+    }
   });
 });
 
