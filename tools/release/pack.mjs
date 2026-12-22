@@ -223,6 +223,8 @@ export function buildDist(module, { entries, tsDir, target, root = ROOT }) {
     splitting: true,
     // The CommonJS build gets `import.meta.url`, which `moduleFixture` of the test kits reads.
     shims: true,
+    // tsup drops the `node:` prefix by default, and an edge or browser bundler knows a builtin by it.
+    removeNodeProtocol: false,
     dts: { entry: Object.fromEntries(entries.map(({ entry, source }) => [entry, join(types, 'out', source.replace(/\.([cm]?)ts$/, '.d.$1ts'))])) },
     clean: true,
     silent: true,
