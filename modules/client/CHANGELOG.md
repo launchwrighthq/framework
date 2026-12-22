@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.40.0 (2026-12-22)
+
+### Breaking changes
+- move the state page to its own entry (74fd0a7)
+
 ## 0.37.0 (2026-12-18)
 
 ### Features

@@ -4,6 +4,14 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.40.0 (2026-12-22)
+
+### Breaking changes
+- refuse to move a sign-in identity to another user (5821b16)
+
+### Fixes
+- keep the lookups of each module inside the tenant of the request (234c647)
+
 ## 0.39.0 (2026-12-20)
 
 ### Features

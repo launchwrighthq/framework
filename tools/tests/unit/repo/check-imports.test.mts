@@ -47,6 +47,11 @@ describe('undeclaredImports', () => {
     expect(undeclaredImports(root, ts)).toEqual([{ file: 'scripts/run.mjs', specifier: 'zod', owner: '@demo/root' }]);
   });
 
+  it('leaves out the templates and the private notes at the root', async () => {
+    const root = await workspace({ 'templates/app/main.mts': "import 'react';\n", 'private/research/run.mts': "import 'react';\n", 'tools/run.mts': "import 'react';\n" });
+    expect(undeclaredImports(root, ts)).toEqual([{ file: 'tools/run.mts', specifier: 'react', owner: '@demo/root' }]);
+  });
+
   it('reads no import from a code sample inside a string', async () => {
     const root = await workspace({ 'modules/a/ts/tests/unit/sample.test.mts': "const text = \"import { sql } from 'drizzle-orm';\";\nexport { text };\n" });
     expect(undeclaredImports(root, ts)).toEqual([]);

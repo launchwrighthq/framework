@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.40.0 (2026-12-22)
+
+### Features
+- open a tenant frame of the app for each request (7b74b82)
+
 ## 0.39.0 (2026-12-20)
 
 ### Features

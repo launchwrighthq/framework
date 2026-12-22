@@ -4,6 +4,18 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.40.0 (2026-12-22)
+
+### Features
+- add Calendar, DateInput and DateRangeFilter and move the theme and QR code to subpaths (9c40282)
+- rebuild the overlays, inputs, selects, feedback and content components of both kits (f94359d)
+- add Count, the sheet sizes and the sheet action row (e05ccd5)
+- ship the CSS of a kit part with its component and add the chart series colours (bbf27ea)
+
+### Fixes
+- allow the type reference of the kit CSS imports in lint (4dabc64)
+- clip the card loading bar to the card shape (279d25b)
+
 ## 0.39.0 (2026-12-20)
 
 ### Features
