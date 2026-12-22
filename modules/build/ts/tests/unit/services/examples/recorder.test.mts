@@ -132,6 +132,24 @@ describe('recordCaptures actions', () => {
   });
 });
 
+describe('recordExample with a lost body', () => {
+  const me = { url: `${ORIGIN}/v1/console/me`, body: '{"id":"u1"}' };
+
+  it('keeps the recorded answer of the same call', async () => {
+    const browser = fakeBrowser({ [`${ORIGIN}/users`]: [me, { ...me, lost: true }] });
+    const { files } = await recordExample(options(browser, { entry: makeExampleEntry(), routes: ['/users'] }));
+    expect([...files.values()].map((text) => (JSON.parse(text) as { body: unknown }).body)).toEqual([{ id: 'u1' }]);
+  });
+
+  it('fails and names the call when no other answer has its body', async () => {
+    const browser = fakeBrowser({ [`${ORIGIN}/users`]: [{ ...me, lost: true }] });
+    await expect(recordExample(options(browser, { entry: makeExampleEntry(), routes: ['/users'] }))).rejects.toMatchObject({
+      code: 'build.example.lost',
+      message: 'The page went on before the body of GET /v1/console/me (200) arrived on route /users.',
+    });
+  });
+});
+
 describe('failedCalls', () => {
   it('names each answer of 400 or above with its route', () => {
     const ok = { method: 'GET', path: '/v1/a', query: '', status: 200, body: {}, route: '/' };

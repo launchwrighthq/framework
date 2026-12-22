@@ -29,6 +29,8 @@ export interface FakeAnswer {
   status?: number;
   contentType?: string;
   body?: string;
+  /** The page opens another URL before the body arrives, as for a poll that answers late. */
+  lost?: true;
 }
 
 export function seenResponse(answer: FakeAnswer): SeenResponse {
@@ -61,7 +63,7 @@ export function fakeBrowser(
       ...seenResponse(answer),
       async text() {
         await new Promise((resolve) => setImmediate(resolve));
-        if (current !== url) throw new Error('No resource with given identifier found');
+        if (answer.lost === true || current !== url) throw new Error('No resource with given identifier found');
         return answer.body ?? '{}';
       },
     };
