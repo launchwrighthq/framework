@@ -19,7 +19,7 @@
   background: none;
   color: inherit;
   cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease, color 120ms ease, transform 120ms ease;
+  transition: background-color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), border-color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), box-shadow var(--lw-motion-fast, 120ms) var(--lw-ease, ease), color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), transform var(--lw-motion-fast, 120ms) var(--lw-ease, ease);
 }
 .lw-calendar__turn--back { inset-inline-start: 0; }
 .lw-calendar__turn--on { inset-inline-end: 0; }

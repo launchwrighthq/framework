@@ -1,4 +1,6 @@
 // The DOM reads of the menu that both kits share.
+import type { GesturePoint } from './gestures/axis-lock.mts';
+import { bindLongPress } from './gestures/long-press.mts';
 import { type MenuPath, menuPathKey } from './machines/menu.mts';
 import type { PlacementOptions } from './placement.mts';
 
@@ -16,6 +18,25 @@ export function menuRowText(list: Element | null | undefined, path: MenuPath): s
 export function menuRowPath(target: EventTarget | null): MenuPath | null {
   const key = target instanceof HTMLElement ? target.dataset['path'] : undefined;
   return key === undefined ? null : key.split('.').map(Number);
+}
+
+/**
+ * Calls `open` with the point of a right click, of the menu key and of a long press on `area`, in
+ * place of the menu of the browser. Android sends a `contextmenu` event for a long press too, so
+ * `open` can come twice for one press. Returns the stop call.
+ */
+export function bindContextMenu(area: HTMLElement, open: (point: GesturePoint) => void): () => void {
+  const onContextMenu = (event: MouseEvent): void => {
+    if (event.defaultPrevented) return;
+    event.preventDefault();
+    open({ x: event.clientX, y: event.clientY });
+  };
+  area.addEventListener('contextmenu', onContextMenu);
+  const stop = bindLongPress(area, open);
+  return () => {
+    stop();
+    area.removeEventListener('contextmenu', onContextMenu);
+  };
 }
 
 /** Focuses a row. A pointer move keeps the scroll position, or the next row slides under the pointer. */

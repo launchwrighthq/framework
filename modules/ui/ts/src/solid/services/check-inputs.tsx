@@ -1,6 +1,6 @@
 /** @jsxImportSource solid-js */
 import { createSignal, splitProps, type JSX } from 'solid-js';
-import { cx, useKitClass } from './context.tsx';
+import { cx, useKitClass, useKitPlatform } from './context.tsx';
 import '../../services/kit-css/check-inputs.css';
 
 export interface CheckboxProps extends Omit<JSX.InputHTMLAttributes<HTMLInputElement>, 'type'> {
@@ -31,6 +31,8 @@ export interface ToggleProps {
   disabled?: boolean;
   /** Marks the switch invalid (`aria-invalid`). */
   invalid?: boolean | undefined;
+  /** Fires the `selection` haptic of the host on a change. It needs a `KitProvider` with `platform`. */
+  haptic?: boolean | undefined;
   id?: string;
   class?: string;
 }
@@ -38,10 +40,12 @@ export interface ToggleProps {
 /** A switch (`role="switch"`): a button, so Space and Enter flip it. */
 export function Toggle(props: ToggleProps): JSX.Element {
   const k = useKitClass('toggle');
+  const platform = useKitPlatform();
   const [own, setOwn] = createSignal(props.defaultChecked ?? false);
   const checked = () => props.checked ?? own();
   const flip = () => {
     const next = !checked();
+    if (props.haptic) platform?.haptic('selection');
     setOwn(next);
     props.onChange?.(next);
   };

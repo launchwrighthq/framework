@@ -3,8 +3,29 @@
 import type { ComponentName } from '../classes.mts';
 import { KIT_LAYER, layeredCss } from '../css-layers.mts';
 
+// A theme file from before the client variables has none of them, so each use names its default.
+/** The time of a transition: feedback on a control, a change of a part, and a layer that crosses the screen. */
+export const MOTION = { fast: 'var(--lw-motion-fast, 120ms)', base: 'var(--lw-motion, 200ms)', slow: 'var(--lw-motion-slow, 320ms)' } as const;
+/** `both` for a change in place, `out` for a part that comes in. */
+export const EASE = { both: 'var(--lw-ease, ease)', out: 'var(--lw-ease-out, ease-out)' } as const;
+/** The stack order of the fixed layers. A panel in the top layer needs none. */
+export const LAYER = { nav: 'var(--lw-layer-nav, 40)', sheet: 'var(--lw-layer-sheet, 50)', toast: 'var(--lw-layer-toast, 60)' } as const;
+/** The smallest side of a touch target. */
+export const HIT = 'var(--lw-hit, 44px)';
+/** The part of the screen that the device or the host covers. */
+export const INSET = { top: 'var(--lw-inset-top, env(safe-area-inset-top, 0px))', bottom: 'var(--lw-inset-bottom, env(safe-area-inset-bottom, 0px))' } as const;
+/** The type scale. */
+export const TEXT = {
+  xs: 'var(--lw-text-xs, 11px)',
+  sm: 'var(--lw-text-sm, 12px)',
+  md: 'var(--lw-text-md, 14px)',
+  lg: 'var(--lw-text-lg, 18px)',
+  xl: 'var(--lw-text-xl, 24px)',
+  display: 'var(--lw-text-display, clamp(28px, 8vw, 40px))',
+} as const;
+
 // The hover and press feedback of a clickable control. The reduced-motion block of each part turns it off.
-export const FEEDBACK = 'background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease, color 120ms ease, transform 120ms ease';
+export const FEEDBACK = ['background-color', 'border-color', 'box-shadow', 'color', 'transform'].map((name) => `${name} ${MOTION.fast} ${EASE.both}`).join(', ');
 // A disabled or loading button takes no hover and no press.
 export const LIVE = ':not(:disabled, [aria-disabled="true"], [aria-busy="true"])';
 // A solid fill moves toward the ink: darker in light mode, lighter in dark mode, where the text on
@@ -16,6 +37,9 @@ export const layer = (state: 'hover' | 'pressed'): string => `color-mix(in srgb,
 
 /** The fill of a raised surface, such as a toast. Light mode lifts it with a shadow, dark mode with a lighter grey. */
 export const RAISED = 'light-dark(var(--lw-color-surface-container-lowest), var(--lw-color-surface-container-high))';
+
+/** The ink of a control over a picture: white in both colour modes, because a picture does not follow the mode. */
+export const ON_ART = 'light-dark(var(--lw-color-surface-container-lowest), var(--lw-color-on-surface))';
 
 /** The focus ring of a control. */
 export const FOCUS_RING = '{ outline: none; box-shadow: var(--lw-focus-ring); }';

@@ -1,5 +1,5 @@
 // The rules of the checkbox and the toggle.
-import { FEEDBACK, FOCUS_RING, type KitCssPart, solid } from './shared.mts';
+import { EASE, FEEDBACK, FOCUS_RING, type KitCssPart, MOTION, solid } from './shared.mts';
 
 /** A lucide path as a mask, so the mark takes its colour from the theme. */
 const mark = (path: string): string =>
@@ -68,7 +68,7 @@ export const CHECK_INPUTS_PART: KitCssPart = {
   height: 14px;
   border-radius: var(--lw-radius-full);
   background: var(--lw-color-outline);
-  transition: transform 120ms ease;
+  transition: transform ${MOTION.fast} ${EASE.both};
 }
 .lw-toggle[aria-checked="true"] .lw-toggle__track { border-color: var(--lw-color-primary); background: var(--lw-color-primary); }
 .lw-toggle[aria-checked="true"] .lw-toggle__thumb { background: var(--lw-color-on-primary); transform: translateX(20px); }

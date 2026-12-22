@@ -1,5 +1,5 @@
 // The rules of the collapsible.
-import { FEEDBACK, FOCUS_RING, type KitCssPart, layer } from './shared.mts';
+import { EASE, FEEDBACK, FOCUS_RING, type KitCssPart, layer, MOTION } from './shared.mts';
 
 export const COLLAPSIBLE_PART: KitCssPart = {
   name: 'collapsible',
@@ -11,7 +11,7 @@ export const COLLAPSIBLE_PART: KitCssPart = {
 .lw-collapsible__trigger:active { background: ${layer('pressed')}; }
 .lw-collapsible__trigger:focus-visible ${FOCUS_RING}
 .lw-collapsible__trigger[aria-expanded="true"] { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
-.lw-collapsible__chevron { flex: none; width: 16px; height: 16px; color: var(--lw-color-on-surface-variant); transition: transform 150ms ease; }
+.lw-collapsible__chevron { flex: none; width: 16px; height: 16px; color: var(--lw-color-on-surface-variant); transition: transform ${MOTION.base} ${EASE.both}; }
 .lw-collapsible__trigger[aria-expanded="true"] > .lw-collapsible__chevron { transform: rotate(90deg); }
 .lw-collapsible__title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .lw-collapsible__end { display: inline-flex; flex: none; align-items: center; gap: 8px; }
@@ -19,7 +19,7 @@ export const COLLAPSIBLE_PART: KitCssPart = {
 .lw-collapsible__body { padding: 16px 11px; border-top: 1px solid var(--lw-color-outline-variant); }
 /* The panel opens and folds to its own height. A browser without interpolate-size shows it at once. */
 @supports (interpolate-size: allow-keywords) {
-  .lw-collapsible__panel { interpolate-size: allow-keywords; transition: height 150ms ease, display 150ms allow-discrete; animation: lw-collapsible-open 150ms ease; }
+  .lw-collapsible__panel { interpolate-size: allow-keywords; transition: height ${MOTION.base} ${EASE.both}, display ${MOTION.base} allow-discrete; animation: lw-collapsible-open ${MOTION.base} ${EASE.both}; }
   .lw-collapsible__panel[hidden] { height: 0; overflow: clip; animation: none; }
 }
 @keyframes lw-collapsible-open { from { height: 0; overflow: clip; } to { overflow: clip; } }

@@ -1,16 +1,11 @@
 // The state machine of the count-up: the number on screen travels to the next value.
+import { prefersNoMotion } from '../motion.mts';
 import { KitMachine } from './machine.mts';
 
 /** Long enough to read as movement, short enough to end before the next live update. */
 export const COUNT_MS = 400;
 /** The opening count from 0. */
 export const OPENING_COUNT_MS = 900;
-
-/** True when the reader asks for reduced motion, and where no browser can answer. */
-function prefersNoMotion(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return true;
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
 
 /** Slows down toward the end, so the last digits settle. */
 const ease = (t: number): number => 1 - (1 - t) * (1 - t);

@@ -58,6 +58,13 @@ sources:
   - modules/ui/ts/src/solid/services/wayfinding.tsx
   - modules/ui/ts/src/solid/services/qr.tsx
   - modules/ui/ts/src/stories/index.mts
+  - modules/ui/ts/src/html/index.mts
+  - modules/ui/ts/src/html/services/bind.mts
+  - modules/ui/ts/src/html/services/dialog.mts
+  - modules/ui/ts/src/html/services/confirm.mts
+  - modules/ui/ts/src/html/services/menu.mts
+  - modules/ui/ts/src/html/services/range-input.mts
+  - modules/ui/ts/src/html/services/toaster.mts
 synced:
   commit: 4dd507ed7
   hash: sha256:660e4543b6fecc8bbd273073e9aaa9df5de6bbe9d148b6d99818c13943de8ba5
@@ -88,6 +95,16 @@ synced:
   - [Loading Placeholders](#loading-placeholders)
 - [Navigation Components](#navigation-components)
 - [Styling the Components](#styling-the-components)
+- [Plain HTML Pages](#plain-html-pages)
+  - [Dialogs and Confirmation](#html-dialogs)
+  - [Menus, Tabs and Small Overlays](#html-controls)
+  - [Date Ranges and Toasts](#html-date-range)
+- [Moving From a Hand-Made Admin Kit](#moving-from-a-hand-made-admin-kit)
+  - [Overlays and Feedback](#moving-overlays)
+  - [Forms and Inputs](#moving-forms)
+  - [Content and Display](#moving-content)
+  - [Charts and Figures](#moving-charts)
+  - [Grids and Dashboards](#moving-grids)
 - [Browsing the Kit](#browsing-the-kit)
 - [Testing](#testing)
 - [Reference](#reference)
@@ -153,6 +170,7 @@ matter. Put a reset such as `* { margin: 0 }` into `@layer base`, or it also res
 
 A page that uses the `lw-` classes with no component import, such as a server page or plain HTML,
 also loads `@launchwrighthq/theme-default/kit.css`. It holds every kit rule.
+[Plain HTML Pages](#plain-html-pages) gives such a page the behavior of the kit.
 
 ## Controls {#controls}
 
@@ -580,6 +598,231 @@ words of the nearest `KitProvider`, and `DEFAULT_KIT_TEXT` holds the English wor
 ```
 
 `useKitClass` and `cx` build the classes of your own components in the same way.
+
+## Plain HTML Pages {#plain-html-pages}
+
+A page with no React and no Solid, such as a server page of forms and tables, uses the same kit
+through `@launchwrighthq/ui/html`. You write the markup with the `lw-` classes and mark each
+control with a `data-lw` attribute. `bind` finds the marked elements and gives each one the state
+machine of the kit: the same focus, keyboard and ARIA rules, the same placement and the same toasts.
+
+```ts
+// apps/reports/src/page.ts
+import '@launchwrighthq/theme-default/theme.css';
+import '@launchwrighthq/theme-default/kit.css';
+import { bind } from '@launchwrighthq/ui/html';
+
+bind();
+```
+
+`bind(root?, options?)` wires `root` and everything below it. The default root is the whole page. It
+returns the call that takes every handler off. Call `bind` again after new markup comes in: an
+element that is bound keeps its one set of handlers. `options.text` replaces the English words, for
+example `{ cancel: 'Abbrechen' }`, and `options.now` replaces the clock that gives today. Markup
+that breaks a rule throws a `KitMarkupError`, which names the element and the fix.
+
+### Dialogs and Confirmation {#html-dialogs}
+
+```html
+<button type="button" class="lw-button lw-button--primary lw-button--md" data-lw-open="rename">Rename</button>
+
+<dialog data-lw="dialog" id="rename" data-lw-title="Rename the episode">
+  <div class="lw-dialog__content"><label>Title <input name="title" /></label></div>
+  <div class="lw-dialog__footer">
+    <button type="button" class="lw-button lw-button--ghost lw-button--md" data-lw-close>Cancel</button>
+  </div>
+</dialog>
+
+<form method="post" action="/episodes/delete" data-lw-confirm="Delete 3 episodes?" data-lw-danger>
+  <button type="submit" class="lw-button lw-button--danger lw-button--md">Delete</button>
+</form>
+```
+
+| Markup | Behavior |
+|---|---|
+| `data-lw-open="<id>"` on a button | Opens the dialog or the sheet with that `id`. |
+| `<dialog data-lw="dialog">`, `<dialog data-lw="sheet">` | The content of the panel. `data-lw-title` is required. `data-lw-description` and `data-lw-size` are optional, and a sheet takes `data-lw-side`. |
+| `data-lw-close` on a control in a dialog, a sheet or a popover | Closes it. |
+| `data-lw-confirm="<title>"` on a form | Asks before the form goes. The form then goes with the button that the reader pressed. |
+| `data-lw-danger`, `data-lw-confirm-text`, `data-lw-confirm-label`, `data-lw-confirm-phrase` on that form | The red button, the description, the label of the confirm button and the phrase to type. |
+
+### Menus, Tabs and Small Overlays {#html-controls}
+
+The markup is the markup that the React kit draws. `bind` adds the ids, the roles and the marks, so
+you write only the classes:
+
+```html
+<div class="lw-menu" data-lw="menu">
+  <button type="button" class="lw-menu__trigger">Actions</button>
+  <ul class="lw-menu__list" hidden>
+    <li><button type="button" class="lw-menu__item" data-lw-value="edit"><span class="lw-menu__label">Edit</span></button></li>
+    <li class="lw-menu__separator"></li>
+    <li><button type="button" class="lw-menu__item lw-menu__item--danger" data-lw-value="delete"><span class="lw-menu__label">Delete</span></button></li>
+  </ul>
+</div>
+
+<div class="lw-tabs" data-lw="tabs">
+  <div class="lw-tabs__list" aria-label="Episode">
+    <button type="button" class="lw-tabs__tab" data-lw-value="notes">Notes</button>
+    <button type="button" class="lw-tabs__tab" data-lw-value="plays">Plays</button>
+  </div>
+  <div class="lw-tabs__panel">The notes</div>
+  <div class="lw-tabs__panel">The plays</div>
+</div>
+```
+
+| `data-lw` | Parts, in order | Options |
+|---|---|---|
+| `menu` | `.lw-menu__trigger`, `.lw-menu__list` | A row takes `role="menuitemcheckbox"` or `role="menuitemradio"` with `aria-checked`. A second `.lw-menu__list` in the `<li>` of a row is its sub-menu. The root takes `data-lw-side` and `data-lw-align`. |
+| `tabs` | `.lw-tabs__list` with the tabs, then one `.lw-tabs__panel` per tab | `aria-selected="true"` marks the first tab to show. |
+| `tooltip` | The trigger, `.lw-tooltip__bubble`, both in a `.lw-tooltip` | `data-lw-side` |
+| `popover` | `.lw-popover__trigger`, `.lw-popover__panel`, both in a `.lw-popover` | `data-lw-side`, `data-lw-align` |
+| `collapsible` | `.lw-collapsible__trigger`, `.lw-collapsible__panel`, both in a `.lw-collapsible` | `aria-expanded="true"` starts it open. |
+
+Give each closed list, bubble and panel the attribute `hidden`, so it does not show before the
+script runs. A menu row is a button or a link, and a key that chooses it also presses it. The menu
+sends the event `lw:select` with `{ value, checked }`, and the tabs send `lw:change` with
+`{ value }`. `value` is the `data-lw-value` of the row or the tab.
+
+### Date Ranges and Toasts {#html-date-range}
+
+```html
+<label for="period">Published</label>
+<input id="period" name="period" data-lw="date-range" list="ranges" data-lw-time-zone="Europe/Berlin" />
+<datalist id="ranges">
+  <option value="last7">Last 7 days</option>
+  <option value="lastMonth">Last month</option>
+  <option value="all">All time</option>
+</datalist>
+```
+
+The panel of `DateRangeFilter` takes the place of the input. The input keeps its name and holds
+`from/to` as two ISO instants, so the form sends it. `to` is the first instant after the range, and
+an empty value is no range. Apply sends the native events `input` and `change`.
+
+The options of the `<datalist>` are the ready ranges: `today`, `yesterday`, `last7`, `last30`,
+`last90`, `thisMonth`, `lastMonth` and `all`. `min` and `max` take a day as `YYYY-MM-DD`. The time
+zone is the zone of the browser without `data-lw-time-zone`, and the language is the nearest `lang`.
+
+`window.lw.toast({ tone, text })` shows a toast while a root is bound. It takes the fields of the
+[toast store](#the-toast-store), with the sentence in `text`:
+
+```js
+window.lw.toast({ tone: 'success', text: 'Episode saved.' });
+```
+
+## Moving From a Hand-Made Admin Kit {#moving-from-a-hand-made-admin-kit}
+
+Many admins start with a folder of hand-made components over Radix, shadcn and AG Grid. These tables
+map each import of a hand-made admin kit to its framework import. A hand-made kit often builds one
+control from many parts, such as `DialogTrigger` and `DialogContent`. The framework component is one
+element with props, so its row names the prop that replaces the parts.
+
+`ui` stands for `@launchwrighthq/ui/react`, `console` for `@launchwrighthq/console/react` and
+`charts` for `@launchwrighthq/console/react/charts`.
+
+### Overlays and Feedback {#moving-overlays}
+
+| Hand-made import | Framework import | What changes |
+|---|---|---|
+| `Dialog`, `DialogTrigger`, `DialogContent`, `DialogHeader`, `DialogTitle`, `DialogDescription`, `DialogFooter`, `DialogClose` | `Dialog`, `DialogHeader`, `DialogBody`, `DialogFooter` from `ui` | The parent holds `open` and `onClose`. `title` and `description` are props. |
+| `Sheet` and its parts | `Sheet`, `SheetHeader`, `SheetBody`, `SheetFooter` from `ui` | `side` and `size` are props of `Sheet`. |
+| `AlertDialog` and its parts | `ConfirmDialog` from `ui` for a question, `AlertDialog` from `ui` for a notice | `confirmLabel`, `danger` and `onConfirm` replace the action parts. |
+| `ConfirmProvider`, `useConfirm` | `ConfirmProvider`, `useConfirm` from `ui` | |
+| `RejectReasonDialog` | `ReasonDialog` from `ui` | `minLength` sets the shortest reason. |
+| `Popover`, `PopoverTrigger`, `PopoverContent` | `Popover` from `ui` | `label` is the trigger, and the children are the panel. |
+| `Tooltip`, `TooltipTrigger`, `TooltipContent`, `TooltipProvider` | `Tooltip` from `ui` | `content` is a prop, and the child is a function that gets the trigger props. No provider. |
+| `DisabledHint`, `Guarded` | `Guarded` from `ui` | |
+| `InfoTooltip` | `InfoTooltip` from `ui` | |
+| `OverflowTooltip`, `useOverflowTooltip` | `OverflowText` from `ui`, `CutText` from `console` for a cell | |
+| `DropdownMenu` and its parts | `Menu` from `ui` | `items` replaces the parts: rows, groups, separators, check rows, radio rows and sub-menus. |
+| `Toaster`, `onToast` | `Toaster`, `createToastStore`, `toastPresets` from `ui` | |
+| `AlertBanner` | `Alert` from `ui` | The solid banner is the tone `critical`. |
+| `Collapsible`, `CollapsibleTrigger`, `CollapsibleContent` | `Collapsible` from `ui` | `title` is a prop. |
+| `ProgressBar`, `Progress` | `ProgressBar` from `ui` | |
+| `LoadingPill`, `OnlinePill` | `LoadingPill`, `LivePill` from `ui` | |
+
+### Forms and Inputs {#moving-forms}
+
+| Hand-made import | Framework import | What changes |
+|---|---|---|
+| `Button`, `buttonVariants` | `Button` from `ui` | `href` draws a link in the look of a button. |
+| `Field`, `FieldError`, `Label` | `Field` from `ui` | `label` and `error` are props. |
+| `NumberField` | `NumberField` from `ui` | |
+| `Input`, `Textarea` | `Input`, `Textarea` from `ui` | Each one can draw its own `label`, `hint` and `error`. |
+| `Checkbox`, `Switch` | `Checkbox`, `Toggle` from `ui` | |
+| `RadioGroup`, `RadioGroupItem` | `RadioGroup` from `ui` | `items` replaces the parts. |
+| `Select` and its parts, `FilterSelect` | `Select` from `ui` | `options` replaces the parts. |
+| `SearchableSelect`, `CountrySelect`, `LanguageSelect` | `SearchableSelect` from `ui` | The product gives the list of countries or languages in `options`. |
+| `FilterMultiSelect` | `MultiSelect` from `ui` | |
+| `ToggleGroup`, `OptionSwitch`, `ViewToggle` | `ToggleGroup` from `ui` | `look` picks the shape. |
+| `FormSection` | `FormSection` from `ui` | |
+| `focusFirstField` | `startControl` from `ui` | `Dialog` and `Sheet` move the focus with no call. |
+
+### Content and Display {#moving-content}
+
+| Hand-made import | Framework import | What changes |
+|---|---|---|
+| `Card`, `CardContent`, `SectionCard` | `Card` from `ui` | `title`, `description` and `actions` draw the head. |
+| `Badge`, `badgeVariants` | `Badge` from `ui` | |
+| `StatusBadge`, `toneVariant` | `StatusBadge` from `ui` | |
+| `TagChip`, `tagTone` | `TagChip` from `ui` | |
+| `Avatar`, `AvatarImage`, `AvatarFallback`, `PersonAvatar` | `Avatar` from `ui` | The initials show when the image fails. |
+| `Timeline` | `Timeline` from `ui` | |
+| `CodePanel` | `CodePanel` from `ui` | |
+| `CopyButton`, `IdCopy` | `CopyButton` from `ui`, the cell kind `id` in a grid | |
+| `DetailHead`, `Detail` | `DetailHead`, `DetailList` from `ui` | `DetailList` takes all rows in `items`. |
+| `ListGroup`, `ListGroupItem` | `ListGroup`, `ListGroupItem` from `ui` | |
+| `Separator` | `Separator` from `ui` | |
+| `EmptyState`, `MessageScreen` | `EmptyState` from `ui` | `code` draws the figure of a status screen. |
+| `PageHeader` | `PageHeader` from `ui`, `PageHeader` from `console` on a console page | |
+| `Breadcrumb` and its parts | `Breadcrumb` from `ui` | |
+| `NumberedPager` | `Pager` from `ui` | |
+| `Tabs`, `TabsList`, `TabsTrigger`, `TabsContent` | `Tabs` from `ui` | `items` holds each label and its content. |
+| `Stepper`, `StepProgress`, `StepIcon` | `Stepper` from `ui` | |
+| `RelativeTime` | `RelativeTime` from `ui` | |
+| `CountUp` | `CountUp` from `ui` | |
+| `Carousel` | `Carousel` from `ui` | |
+| `PhoneFrame`, `DesktopFrame`, `DeviceToggle` | `PhoneFrame`, `DesktopFrame`, `DeviceToggle` from `ui` | |
+| `Spinner` | `Spinner` from `ui` | |
+| `Skeleton`, `RowsSkeleton`, `ValueSkeleton`, `TableSkeleton` | `BlockSkeleton`, `ListSkeleton`, `Skeleton`, `TableSkeleton` from `ui` | |
+
+### Charts and Figures {#moving-charts}
+
+| Hand-made import | Framework import | What changes |
+|---|---|---|
+| `TimeSeries`, `StackedBars`, `Sparkline` | `TimeSeries`, `StackedBars`, `Sparkline` from `charts` | |
+| `ChartFrame`, `ChartLegend`, `ChartTooltipContent`, `CartesianChart` | `ChartFrame` from `charts` | The frame draws the legend and the tooltip box. |
+| `CHART_PALETTE`, `paletteColor`, `seriesColor` | `CHART_COLORS` from `charts` | |
+| `FunnelChart` | `FunnelChart` from `charts` | |
+| `BarList` | `BarList` from `console` | |
+| `StatCard` | `StatCard` from `ui` | |
+| `StatStrip`, `StatCells`, `StatStripBox` | `StatStrip` from `console` | |
+| `CounterGroup` | `CounterGroup` from `console` | |
+| `Compare`, `changeOf` | `Compare`, `changeOf` from `console` | |
+| `ShareFigure`, `CellShare` | `ShareFigure` from `console` | |
+| `RangeSelect`, `RANGES` | `RangeSelect`, `RANGES` from `console` | |
+| `WorldMap` | The default export of `@launchwrighthq/console/world-map` | |
+
+### Grids and Dashboards {#moving-grids}
+
+| Hand-made import | Framework import | What changes |
+|---|---|---|
+| `DataGrid`, `GridHeader`, `GridPaginationFooter`, `TableSettingsMenu` | `DataGrid` from `console`, `EndpointGrid` for an endpoint | The grid draws its head, its pager and its column menu. |
+| `GridToolbar`, `ApplyFiltersButton` | The props `search`, `filters` and `toolbar` of `DataGrid` | A filter applies at once. |
+| `useColumnPersistence` | `DataGrid` from `console` | The prop `id` of the grid names the saved layout. |
+| `CountCell`, `PercentCell`, `DateCell`, `RelativeTimeCell`, `LabelCell`, `CopyTextCell`, `ExternalLinkCell`, `TextCell`, `UsdAmount` | The column `kind` of `DataGrid` | The kinds are `number`, `percent`, `date`, `relative`, `status`, `copy`, `link`, `text` and `money`. |
+| `formatCount`, `formatPercent`, `isPresentValue` | `formatCell`, `isBlank` from `console` | |
+| `RowActions` | The prop `rowActions` of `DataGrid` | It returns a list of `RowAction`. |
+| `LoadFailed`, `ReadFailure` | `LoadFailure`, `ReadFailure` from `console` | |
+| `Table` and its parts | `DataGrid` from `console` | Fixed rows go into `rows`. |
+| `Dashboard`, `Board`, `WidgetDrawer`, `useDashboardLayout` | `WidgetBoard`, `defineWidget` from `console` | Edit layout on the board shows, hides and moves the widgets, and the board saves the layout. |
+| `WidgetFrame`, `useOwnRange` | `WidgetFrame`, `useWidgetData` from `console` | |
+
+These parts of a hand-made kit have no framework import: `CardGrid`, `EntityDialog`, `Show`,
+`AssetUpload` with `CropDialog`, and `DeviceStage` with the other page previews. A part that holds
+product data, such as a picker of the customers or a card of one product page, also stays in the
+product. Build it from the components above.
 
 ## Browsing the Kit {#browsing-the-kit}
 

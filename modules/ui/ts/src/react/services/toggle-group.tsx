@@ -16,8 +16,11 @@ export interface ToggleItem extends ChoiceItem {
   unavailable?: string | undefined;
 }
 
-/** `bar`: 32 px, for a filter bar. `field`: 36 px, as tall as an input. `compact`: 28 px items in one frame, for icons. */
-export type ToggleLook = 'bar' | 'field' | 'compact';
+/**
+ * `bar`: 32 px, for a filter bar. `field`: 36 px, as tall as an input. `compact`: 28 px items in one
+ * frame, for icons. `segmented`: items of one width on a 36 px track, for two to five views.
+ */
+export type ToggleLook = 'bar' | 'field' | 'compact' | 'segmented';
 
 export interface ToggleGroupProps {
   /** The name of the group for assistive technology. */
@@ -29,6 +32,8 @@ export interface ToggleGroupProps {
   look?: ToggleLook;
   /** Shows one select in place of the row when the row does not fit. Without it the items wrap. */
   fold?: boolean;
+  /** Gives the `segmented` look the full width of its place. */
+  fullWidth?: boolean | undefined;
   className?: string;
 }
 
@@ -76,12 +81,12 @@ function useFold(fold: boolean) {
   return { root, folded: fold && folded };
 }
 
-function Row({ label, items, value, onChange, look = 'bar', fold = false, className }: ToggleGroupProps): ReactNode {
+function Row({ label, items, value, onChange, look = 'bar', fold = false, fullWidth = false, className }: ToggleGroupProps): ReactNode {
   const k = useKitClass('toggle-group');
   const { root, folded } = useFold(fold);
   if (!folded) {
     return (
-      <div ref={root} role="group" aria-label={label} className={cx(k('root', look !== 'bar' && look, fold && 'fold'), className)}>
+      <div ref={root} role="group" aria-label={label} className={cx(k('root', look !== 'bar' && look, look === 'segmented' && fullWidth && 'full', fold && 'fold'), className)}>
         {items.map((item) => (
           <Item key={item.value} item={item} on={item.value === value} onPick={() => onChange(item.value)} />
         ))}

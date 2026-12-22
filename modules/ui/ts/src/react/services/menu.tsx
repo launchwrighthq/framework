@@ -1,10 +1,11 @@
 /** @jsxImportSource react */
-import { type ReactNode, useEffect, useId, useLayoutEffect, useRef } from 'react';
+import { type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useRef } from 'react';
 import Check from 'lucide-react/icons/check';
 import ChevronRight from 'lucide-react/icons/chevron-right';
 import { applyKey } from '../../services/machines/machine.mts';
 import { menuExpanded, menuFocusKey, MenuMachine, type MenuPath, menuPathKey } from '../../services/machines/menu.mts';
-import { focusMenuRow, MENU_TIP_GAP, menuRowPath, menuRowText, subMenuPlacement } from '../../services/menu-dom.mts';
+import type { GesturePoint } from '../../services/gestures/axis-lock.mts';
+import { bindContextMenu, focusMenuRow, MENU_TIP_GAP, menuRowPath, menuRowText, subMenuPlacement } from '../../services/menu-dom.mts';
 import {
   menuBlocks,
   menuChecked,
@@ -18,7 +19,7 @@ import {
   type MenuRowOf,
   type MenuSubOf,
 } from '../../services/menu-entries.mts';
-import { type PlacementAlign, type PlacementSide, placePanel } from '../../services/placement.mts';
+import { type PlacementAlign, type PlacementSide, placePanel, pointAnchor } from '../../services/placement.mts';
 import { cx, useKitClass } from './context.tsx';
 import { useKitMachine } from './machine.mts';
 import { Tooltip, type TooltipTriggerProps } from './tooltip.tsx';
@@ -32,8 +33,10 @@ export type MenuGroupLabel = MenuGroupOf<ReactNode>;
 export type MenuEntry = MenuEntryOf<ReactNode>;
 
 export interface MenuProps {
-  /** The trigger button's content. */
+  /** The trigger button's content. With `children`, a text that names the menu. */
   label: ReactNode;
+  /** The area of a context menu. A right click, the menu key and a long press on it open the menu at that point, and no trigger button shows. */
+  children?: ReactNode;
   /** The rows, group labels and separators, in order. */
   items: readonly MenuEntry[];
   /** The side of the trigger to try first. The menu flips when the side has no room. Default `bottom`. */
@@ -167,30 +170,60 @@ function SubMenu({ items, path, parts }: { items: readonly MenuEntry[]; path: Me
   );
 }
 
+/** Where a context menu opened, and the element that takes the focus back. */
+interface ContextOpening {
+  area: HTMLElement | null;
+  point: GesturePoint | null;
+  returnTo: HTMLElement | null;
+}
+
+/** Opens the menu at the point of a right click or a long press on the area. */
+function useContextOpening(context: RefObject<ContextOpening>, m: MenuMachine, isContext: boolean): void {
+  useEffect(() => {
+    const { area } = context.current;
+    if (!isContext || area === null) return undefined;
+    return bindContextMenu(area, (point) => {
+      if (m.state().open) return;
+      const { activeElement } = document;
+      Object.assign(context.current, { point, returnTo: activeElement instanceof HTMLElement ? activeElement : null });
+      m.openAt('Home');
+    });
+  }, [context, m, isContext]);
+}
+
 /**
  * A menu button. Enter, Space and ArrowDown open the menu on the first row, ArrowUp on the last.
  * In the menu the arrow keys, Home, End and typed letters move, Enter and Space choose, ArrowRight
  * opens a sub-menu, Escape closes one level and gives the focus back, and Tab closes the menu. The
- * open list shows in the top layer at the trigger.
+ * open list shows in the top layer at the trigger. With `children` it is the context menu of them.
  */
-export function Menu({ label, items, side, align, className }: MenuProps): ReactNode {
+export function Menu({ label, items, side, align, className, children }: MenuProps): ReactNode {
   const k = useKitClass('menu');
   const base = useId();
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
-  const m = useKitMachine(items, (p) => new MenuMachine(p, () => trigger.current?.focus(), (path) => menuRowText(list.current, path)));
+  const context = useRef<ContextOpening>({ area: null, point: null, returnTo: null });
+  const isContext = children !== undefined;
+  const refocus = (): void => (trigger.current ?? context.current.returnTo)?.focus({ preventScroll: true });
+  const m = useKitMachine(items, (p) => new MenuMachine(p, refocus, (path) => menuRowText(list.current, path)));
   const { open } = m.state();
 
   // A layout effect, so the list is in the top layer before the focus effect of a row moves into it.
   useLayoutEffect(
-    () => (open && trigger.current && list.current ? placePanel(trigger.current, list.current, { side, align }) : undefined),
+    () => {
+      const { area, point } = context.current;
+      const anchor = trigger.current ?? (area && point ? pointAnchor(area, point) : null);
+      return open && anchor && list.current ? placePanel(anchor, list.current, { side, align }) : undefined;
+    },
     [open, side, align],
   );
+  useContextOpening(context, m, isContext);
   useEffect(() => {
     if (!open) return undefined;
     const onPointerDown = (event: PointerEvent) => {
-      if (root.current && event.target instanceof Node && !root.current.contains(event.target)) m.close(false);
+      const own = isContext ? list.current : root.current;
+      if (own && event.target instanceof Node && !own.contains(event.target)) m.close(false);
     };
     // The list handles Escape when a row has the focus. With every row disabled no row takes it.
     const onKeyDown = (event: KeyboardEvent) => {
@@ -202,28 +235,35 @@ export function Menu({ label, items, side, align, className }: MenuProps): React
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [open, m]);
+  }, [open, m, isContext]);
 
   return (
-    <div ref={root} className={cx(k('root'), className)}>
-      <button
-        ref={trigger}
-        type="button"
-        id={`${base}-trigger`}
-        className={k('trigger')}
-        aria-haspopup="menu"
-        aria-expanded={open ? 'true' : 'false'}
-        aria-controls={`${base}-menu`}
-        onClick={() => m.toggle()}
-        onKeyDown={(event) => applyKey(event, m.triggerKey(event.key))}
-      >
-        {label}
-      </button>
+    <div ref={root} className={cx(k('root', isContext && 'context'), className)}>
+      {isContext ? (
+        <div ref={(el) => void (context.current.area = el)} className={k('area')}>
+          {children}
+        </div>
+      ) : (
+        <button
+          ref={trigger}
+          type="button"
+          id={`${base}-trigger`}
+          className={k('trigger')}
+          aria-haspopup="menu"
+          aria-expanded={open ? 'true' : 'false'}
+          aria-controls={`${base}-menu`}
+          onClick={() => m.toggle()}
+          onKeyDown={(event) => applyKey(event, m.triggerKey(event.key))}
+        >
+          {label}
+        </button>
+      )}
       <ul
         ref={list}
         role="menu"
         id={`${base}-menu`}
-        aria-labelledby={`${base}-trigger`}
+        aria-labelledby={isContext ? undefined : `${base}-trigger`}
+        aria-label={isContext && typeof label === 'string' ? label : undefined}
         className={k('list')}
         hidden={!open}
         onPointerLeave={m.hold}

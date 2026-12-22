@@ -1,0 +1,17 @@
+/* GENERATED from back-button.mts by pnpm --filter @launchwrighthq/ui kit-css. Do not edit. */
+@layer theme, base, components.lw-kit, components.lw-console, utilities;
+@layer components.lw-kit {
+.lw-back-button { display: inline-grid; place-items: center; flex: none; box-sizing: border-box; width: var(--lw-hit, 44px); height: var(--lw-hit, 44px); padding: 0; border: 0; border-radius: var(--lw-radius-full); background: none; color: var(--lw-color-on-surface); cursor: pointer; transition: background-color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), border-color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), box-shadow var(--lw-motion-fast, 120ms) var(--lw-ease, ease), color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), transform var(--lw-motion-fast, 120ms) var(--lw-ease, ease); }
+.lw-back-button:hover { background: color-mix(in srgb, var(--lw-color-on-surface) var(--lw-state-hover), transparent); }
+.lw-back-button:active { background: color-mix(in srgb, var(--lw-color-on-surface) var(--lw-state-pressed), transparent); transform: translateY(1px); }
+.lw-back-button--disc { background: color-mix(in srgb, light-dark(var(--lw-color-surface-container-lowest), var(--lw-color-surface-container-low)) 72%, transparent); backdrop-filter: blur(12px); }
+.lw-back-button--disc:hover { background: light-dark(var(--lw-color-surface-container-lowest), var(--lw-color-surface-container-low)); }
+.lw-back-button--disc:active { background: var(--lw-color-surface-container-high); }
+.lw-back-button:focus-visible { outline: none; box-shadow: var(--lw-focus-ring); }
+.lw-back-button svg { width: 24px; height: 24px; }
+[dir="rtl"] .lw-back-button svg { transform: scaleX(-1); }
+@media (prefers-reduced-motion: reduce) {
+  .lw-back-button { transition: none; }
+  .lw-back-button:active { transform: none; }
+}
+}

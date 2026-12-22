@@ -1,15 +1,20 @@
 // The CSS of a theme: the `--lw-*` variables and the Tailwind 4 map.
 // Components name a `--lw-*` variable, never a colour, so one stylesheet serves light and dark.
+import { aliasBlock, type ThemeAliases } from './aliases.mts';
+import { type ClientScale, clientLines, DEFAULT_CLIENT_SCALE, STILL_BLOCK } from './client-variables.mts';
 import { LAYER_ORDER } from './css-layers.mts';
 import { dataLines } from './data-palette.mts';
 import { COLOR_ROLES, type ColorRoles, type ThemeTokens } from './scheme.mts';
 import { sidebarLines, type SidebarTokens, sidebarTokens } from './sidebar.mts';
 
-/** The non-colour tokens: corner radii and font stacks. */
-export interface Scale {
+/** The non-colour tokens: corner radii, font stacks and the client variables. */
+export interface Scale extends ClientScale {
   radius: { sm: string; md: string; lg: string; full: string };
   font: { sans: string; mono: string };
 }
+
+/** Any part of a scale. The rest keeps its default. */
+export type ScaleInput = { [K in keyof Scale]?: Scale[K] extends string ? Scale[K] : Partial<Scale[K]> };
 
 export const DEFAULT_SCALE: Scale = {
   radius: { sm: '6px', md: '10px', lg: '16px', full: '9999px' },
@@ -17,13 +22,19 @@ export const DEFAULT_SCALE: Scale = {
     sans: 'system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif',
     mono: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
   },
+  ...DEFAULT_CLIENT_SCALE,
 };
 
 /** `scale` over DEFAULT_SCALE, one group deep. */
-export function mergeScale(scale: { radius?: Partial<Scale['radius']>; font?: Partial<Scale['font']> } = {}): Scale {
+export function mergeScale(scale: ScaleInput = {}): Scale {
   return {
     radius: { ...DEFAULT_SCALE.radius, ...scale.radius },
     font: { ...DEFAULT_SCALE.font, ...scale.font },
+    motion: { ...DEFAULT_SCALE.motion, ...scale.motion },
+    ease: { ...DEFAULT_SCALE.ease, ...scale.ease },
+    layer: { ...DEFAULT_SCALE.layer, ...scale.layer },
+    hit: scale.hit ?? DEFAULT_SCALE.hit,
+    text: { ...DEFAULT_SCALE.text, ...scale.text },
   };
 }
 
@@ -54,9 +65,17 @@ function block(selector: string, scheme: 'light' | 'dark', tokens: ThemeTokens, 
  * The `--lw-*` variables. Light applies on `:root` and under `[data-theme="light"]`. Dark applies
  * under `prefers-color-scheme: dark` unless `<html>` carries `data-theme="light"`, and always
  * under `[data-theme="dark"]`. The derived variables (shadows, focus ring, state layers) name
- * colour variables, so they follow the mode. `sidebar` gives the `--lw-sidebar-*` variables.
+ * colour variables, so they follow the mode. `sidebar` gives the `--lw-sidebar-*` variables, and
+ * `aliases` the variables of the product.
  */
-export function renderCss(tokens: ThemeTokens, scale: Scale = DEFAULT_SCALE, fontImports: readonly string[] = [], sidebar: SidebarTokens = sidebarTokens()): string {
+export function renderCss(
+  tokens: ThemeTokens,
+  input: ScaleInput = DEFAULT_SCALE,
+  fontImports: readonly string[] = [],
+  sidebar: SidebarTokens = sidebarTokens(),
+  aliases: ThemeAliases = {},
+): string {
+  const scale = mergeScale(input);
   const derived = [
     `--lw-radius-sm: ${scale.radius.sm};`,
     `--lw-radius-md: ${scale.radius.md};`,
@@ -71,8 +90,9 @@ export function renderCss(tokens: ThemeTokens, scale: Scale = DEFAULT_SCALE, fon
     '--lw-shadow-card: 0 1px 3px color-mix(in srgb, var(--lw-color-shadow) 10%, transparent), 0 1px 2px -1px color-mix(in srgb, var(--lw-color-shadow) 10%, transparent);',
     '--lw-focus-ring: 0 0 0 1px var(--lw-color-primary), 0 0 0 4px color-mix(in srgb, var(--lw-color-primary) 25%, transparent);',
     ...sidebarLines(sidebar),
+    ...clientLines(scale),
   ];
-  return (
+  const css =
     cssHeader(tokens) +
     importLines(fontImports) +
     `\n${LAYER_ORDER}\n\n` +
@@ -81,8 +101,8 @@ export function renderCss(tokens: ThemeTokens, scale: Scale = DEFAULT_SCALE, fon
     block(':root:not([data-theme="light"])', 'dark', tokens, '  ') +
     '}\n\n' +
     block('[data-theme="dark"]', 'dark', tokens) +
-    `\n:root {\n${derived.map((line) => `  ${line}`).join('\n')}\n}\n`
-  );
+    `\n:root {\n${derived.map((line) => `  ${line}`).join('\n')}\n}\n\n${STILL_BLOCK}`;
+  return css + aliasBlock(aliases, css);
 }
 
 /**

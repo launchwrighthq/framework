@@ -62,7 +62,7 @@
   background: none;
   color: var(--lw-color-on-surface-variant);
   cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease, color 120ms ease, transform 120ms ease;
+  transition: background-color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), border-color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), box-shadow var(--lw-motion-fast, 120ms) var(--lw-ease, ease), color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), transform var(--lw-motion-fast, 120ms) var(--lw-ease, ease);
 }
 .lw-combobox__remove { width: 22px; height: 24px; border-radius: 8px; }
 .lw-combobox__remove svg { width: 12px; height: 12px; stroke-width: 2.5; }
@@ -75,7 +75,7 @@
   background: none;
   color: var(--lw-color-on-surface-variant);
   cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease, color 120ms ease, transform 120ms ease;
+  transition: background-color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), border-color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), box-shadow var(--lw-motion-fast, 120ms) var(--lw-ease, ease), color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), transform var(--lw-motion-fast, 120ms) var(--lw-ease, ease);
 }
 .lw-combobox__clear { width: 24px; height: 24px; margin-right: -4px; border-radius: 8px; }
 .lw-combobox__clear svg { width: 16px; height: 16px; }
@@ -101,7 +101,7 @@
 .lw-combobox__empty { padding: 10px 12px; color: var(--lw-color-on-surface-variant); font-size: 13px; }
 .lw-combobox__more { display: flex; gap: 8px; align-items: center; justify-content: center; padding: 10px 12px 14px; color: var(--lw-color-on-surface-variant); font-size: 13px; }
 .lw-combobox__foot { display: flex; box-sizing: border-box; gap: 8px; align-items: center; justify-content: space-between; height: 36px; padding: 0 4px 0 12px; border-top: 1px solid var(--lw-color-outline-variant); color: var(--lw-color-on-surface-variant); font-size: 13px; }
-.lw-combobox__foot-clear { height: 28px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--lw-color-primary); font: 500 13px/1 var(--lw-font-sans); cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease, color 120ms ease, transform 120ms ease; }
+.lw-combobox__foot-clear { height: 28px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--lw-color-primary); font: 500 13px/1 var(--lw-font-sans); cursor: pointer; transition: background-color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), border-color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), box-shadow var(--lw-motion-fast, 120ms) var(--lw-ease, ease), color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), transform var(--lw-motion-fast, 120ms) var(--lw-ease, ease); }
 .lw-combobox__foot-clear:hover { background: color-mix(in srgb, var(--lw-color-on-surface) var(--lw-state-hover), transparent); }
 .lw-combobox__foot-clear:active { background: color-mix(in srgb, var(--lw-color-on-surface) var(--lw-state-pressed), transparent); }
 @keyframes lw-combobox-spin { to { transform: rotate(360deg); } }

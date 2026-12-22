@@ -16,7 +16,7 @@
   border-radius: 5px;
   background: var(--lw-color-surface-container-lowest);
   cursor: inherit;
-  transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease, color 120ms ease, transform 120ms ease;
+  transition: background-color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), border-color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), box-shadow var(--lw-motion-fast, 120ms) var(--lw-ease, ease), color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), transform var(--lw-motion-fast, 120ms) var(--lw-ease, ease);
 }
 .lw-checkbox__box::before { content: ""; width: 14px; height: 14px; background: var(--lw-color-on-primary); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / contain no-repeat; opacity: 0; }
 .lw-checkbox__box:is(:checked, :indeterminate) { border-color: var(--lw-color-primary); background: var(--lw-color-primary); }
@@ -50,7 +50,7 @@
   border: 2px solid var(--lw-color-outline);
   border-radius: var(--lw-radius-full);
   background: var(--lw-color-surface-container-highest);
-  transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease, color 120ms ease, transform 120ms ease;
+  transition: background-color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), border-color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), box-shadow var(--lw-motion-fast, 120ms) var(--lw-ease, ease), color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), transform var(--lw-motion-fast, 120ms) var(--lw-ease, ease);
 }
 .lw-toggle__thumb {
   position: absolute;
@@ -60,7 +60,7 @@
   height: 14px;
   border-radius: var(--lw-radius-full);
   background: var(--lw-color-outline);
-  transition: transform 120ms ease;
+  transition: transform var(--lw-motion-fast, 120ms) var(--lw-ease, ease);
 }
 .lw-toggle[aria-checked="true"] .lw-toggle__track { border-color: var(--lw-color-primary); background: var(--lw-color-primary); }
 .lw-toggle[aria-checked="true"] .lw-toggle__thumb { background: var(--lw-color-on-primary); transform: translateX(20px); }

@@ -8,6 +8,7 @@
     "./brand": "./src/brand/index.mts",
     "./solid": "./src/solid/index.mts",
     "./react": "./src/react/index.mts",
+    "./html": "./src/html/index.mts",
     "./theme": "./src/services/theme-entry.mts",
     "./qr": "./src/services/qr.mts",
     "./solid/qr": "./src/solid/services/qr.tsx",

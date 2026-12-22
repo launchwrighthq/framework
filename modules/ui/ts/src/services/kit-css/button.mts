@@ -1,5 +1,13 @@
 // The rules of the button.
 import { FEEDBACK, FOCUS_RING, type KitCssPart, layer, LIVE, solid } from './shared.mts';
+import { hitBand } from './touch.mts';
+
+/** The side of a shaped button for each size, equal to the height of that size. */
+const SIDES = { xs: 24, sm: 32, md: 36, lg: 44 } as const;
+const SHAPED = '.lw-button:is(.lw-button--square, .lw-button--circle)';
+const shapedSizes = Object.entries(SIDES)
+  .map(([size, side]) => `${SHAPED}.lw-button--${size} { width: ${side}px; padding: 0; }`)
+  .join('\n');
 
 export const BUTTON_PART: KitCssPart = {
   name: 'button',
@@ -46,12 +54,18 @@ export const BUTTON_PART: KitCssPart = {
 .lw-button--xs { height: 24px; padding: 0 8px; gap: 4px; border-radius: min(8px, var(--lw-radius-sm)); font-size: 12px; line-height: 16px; }
 .lw-button--sm { height: 32px; padding: 0 12px; }
 .lw-button svg { flex: none; width: 16px; height: 16px; }
-.lw-button--sm:not(.lw-button--busy-lead):has(> :is(svg, .lw-button__spinner):first-child) { padding-left: 10px; }
+.lw-button--sm:not(.lw-button--busy-lead, .lw-button--square, .lw-button--circle):has(> :is(svg, .lw-button__spinner):first-child) { padding-left: 10px; }
 .lw-button--lg { height: 44px; padding: 0 20px; font-size: 15px; }
 .lw-button--icon, .lw-button--icon-sm, .lw-button--icon-xs { position: relative; flex: none; padding: 0; }
 .lw-button--icon { width: 36px; }
 .lw-button--icon-sm { width: 32px; height: 32px; }
 .lw-button--icon-xs { width: 24px; height: 24px; border-radius: min(8px, var(--lw-radius-sm)); }
+${SHAPED} { position: relative; flex: none; }
+${shapedSizes}
+${SHAPED}.lw-button--lg svg { width: 20px; height: 20px; }
+.lw-button--circle { border-radius: var(--lw-radius-full); }
+.lw-button--full { width: 100%; }
+${hitBand(SHAPED)}
 .lw-button__spinner {
   box-sizing: border-box;
   flex: none;

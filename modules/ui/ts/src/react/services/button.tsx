@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
-import { type AnchorHTMLAttributes, type ButtonHTMLAttributes, type ReactNode, useEffect } from 'react';
+import { type AnchorHTMLAttributes, type ButtonHTMLAttributes, type MouseEvent, type ReactNode, useEffect } from 'react';
+import type { SkinProps } from '../../services/classes.mts';
 import { BusyMachine } from '../../services/machines/busy.mts';
-import { cx, useKitClass } from './context.tsx';
+import { cx, useKitClass, useKitPlatform } from './context.tsx';
 import { useKitMachine } from './machine.mts';
 import '../../services/kit-css/button.css';
 
@@ -10,9 +11,18 @@ export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'lin
 /** The `icon` sizes are squares of 36, 32 and 24 px for one icon. Give such a button an `aria-label`. */
 export type ButtonSize = 'xs' | 'sm' | 'md' | 'lg' | 'icon' | 'icon-sm' | 'icon-xs';
 
-export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+/** The class of each shape. The class `icon` belongs to the size of that name. */
+const SHAPES = { icon: 'square', circle: 'circle' } as const;
+
+export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement>, SkinProps {
   variant?: ButtonVariant | undefined;
   size?: ButtonSize;
+  /** One icon in a box as wide as it is high: `icon` keeps the corners of a button, `circle` is round. Give it an `aria-label`. */
+  shape?: 'icon' | 'circle' | undefined;
+  /** Fills the width of its parent. */
+  fullWidth?: boolean | undefined;
+  /** Fires the `selection` haptic of the host on a click. It needs a `KitProvider` with `platform`. */
+  haptic?: boolean | undefined;
   /**
    * Marks the button busy (`aria-busy`) and blocks clicks at once. The spinner shows after 200 ms
    * and stays 400 ms at least. The width of the button does not change.
@@ -36,16 +46,22 @@ function useBusy(loading: boolean): boolean {
   return m.state().shown;
 }
 
-export function Button({ variant, size, loading, icon, href, target, rel, className, type, disabled, children, ...rest }: ButtonProps): ReactNode {
+export function Button(props: ButtonProps): ReactNode {
+  const { variant, size, shape, fullWidth, skin, haptic, loading, icon, href, target, rel, className, type, disabled, children, ...rest } = props;
   const k = useKitClass('button');
+  const platform = useKitPlatform();
   const shown = useBusy(loading === true);
   const busy = loading === true || shown;
   const off = disabled === true || busy;
-  const square = size?.startsWith('icon') === true;
+  const square = shape !== undefined || size?.startsWith('icon') === true;
   const look = shown && (square ? 'busy' : !icon && 'busy-lead');
   const shared = {
-    className: cx(k('root', variant ?? 'primary', size ?? 'md', look), className),
+    className: cx(k('root', variant ?? 'primary', size ?? 'md', shape && SHAPES[shape], fullWidth && 'full', look, skin), className),
     'aria-busy': busy ? ('true' as const) : undefined,
+    onClick: (event: MouseEvent<HTMLButtonElement>): void => {
+      if (haptic) platform?.haptic('selection');
+      rest.onClick?.(event);
+    },
   };
   const content = (
     <>
@@ -61,11 +77,11 @@ export function Button({ variant, size, loading, icon, href, target, rel, classN
       </button>
     );
   }
-  const link = rest as unknown as AnchorHTMLAttributes<HTMLAnchorElement>;
+  const link = { ...rest, ...shared } as unknown as AnchorHTMLAttributes<HTMLAnchorElement>;
   // A link has no disabled state: without an address it takes no focus and goes nowhere.
   const state = off ? { role: 'link', 'aria-disabled': 'true' as const, onClick: undefined } : { href, target, rel };
   return (
-    <a {...link} {...shared} {...state}>
+    <a {...link} {...state}>
       {content}
     </a>
   );

@@ -81,6 +81,7 @@ export {
   serializeJson,
 } from './services/document.mts';
 export { collectedCookies, FORWARDED_HEADERS, type InProcessCall, inProcessApi, inProcessApiFetch } from './services/in-process-api.mts';
+export { kitPlatform } from './services/kit-platform.mts';
 export { REQUEST_SCOPE_KEY, requestState } from './services/request-state.mts';
 export { MOBILE_HINT, serverFacts } from './services/server-facts.mts';
 export { type DocumentTemplate, type FilledTemplate, fillTemplate, FRAMEWORK_TEMPLATE, SSR_MARKERS, splitTemplate, type TemplateFill } from './services/template.mts';

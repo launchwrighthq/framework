@@ -1,6 +1,7 @@
 // The rules of the badge.
 import type { KitCssPart } from './shared.mts';
 import { pillVariants } from './tones.mts';
+import { HIDDEN_TEXT } from './touch.mts';
 
 export const BADGE_PART: KitCssPart = {
   name: 'badge',
@@ -28,5 +29,8 @@ export const BADGE_PART: KitCssPart = {
 .lw-badge--info { background: var(--lw-color-info); color: var(--lw-color-on-info); }
 ${pillVariants('.lw-badge', ['primary', 'secondary', 'tertiary', 'success', 'warning', 'error', 'info'])}
 .lw-badge--sm { height: 16px; padding: 0 6px; font-size: 11px; }
+.lw-badge--dot { position: relative; flex: none; width: 8px; height: 8px; padding: 0; }
+.lw-badge--dot.lw-badge--sm { width: 6px; height: 6px; }
+.lw-badge__text ${HIDDEN_TEXT}
 `,
 };

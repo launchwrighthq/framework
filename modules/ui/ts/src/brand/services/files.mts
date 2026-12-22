@@ -5,6 +5,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
+import type { ThemeAliases } from '../../services/aliases.mts';
 import { isTheme, themeCss, type Theme } from '../../services/theme.mts';
 
 /** The generated CSS files of a theme package, relative to its folder. */
@@ -66,10 +67,31 @@ export interface SyncResult {
   stale: Array<{ path: string; reason: string }>;
 }
 
-/** Writes the theme CSS into `dir`, or with `check` lists the files that differ from a fresh build. */
+/** The settings of a theme package that its theme object does not hold. */
+export const THEME_JSON = 'theme.json';
+
+/** The `aliases` of the `theme.json` in `dir`. A package without the file has none. */
+async function readAliases(dir: string): Promise<ThemeAliases> {
+  const path = join(dir, THEME_JSON);
+  if (!existsSync(path)) return {};
+  let settings: unknown;
+  try {
+    settings = JSON.parse(await readFile(path, 'utf8'));
+  } catch (cause) {
+    throw new LaunchwrightError('ui.theme.package', `cannot read ${path}`, { cause, context: { dir } });
+  }
+  const aliases = typeof settings === 'object' && settings !== null ? ((settings as { aliases?: unknown }).aliases ?? {}) : null;
+  if (typeof aliases !== 'object' || aliases === null || Array.isArray(aliases)) {
+    throw new LaunchwrightError('ui.theme.package', `${path} must hold an object whose "aliases" maps a product variable to a kit variable`, { context: { dir } });
+  }
+  return aliases as ThemeAliases;
+}
+
+/** Writes the CSS of `theme`, with the aliases of its `theme.json`, into `dir`, or with `check` lists the files that differ from a fresh build. */
 export async function syncThemeFiles(dir: string, theme: Theme, opts: { check?: boolean } = {}): Promise<SyncResult> {
   const result: SyncResult = { written: [], stale: [] };
-  for (const file of themeFiles(theme)) {
+  const aliases = { ...theme.aliases, ...(await readAliases(dir)) };
+  for (const file of themeFiles({ ...theme, aliases })) {
     const path = join(dir, file.path);
     if (opts.check) {
       const current = existsSync(path) ? await readFile(path, 'utf8') : null;

@@ -3,6 +3,9 @@
 @layer components.lw-kit {
 .lw-menu__item:focus-visible, .lw-menu__trigger:focus-visible { outline: none; box-shadow: var(--lw-focus-ring); }
 .lw-menu { position: relative; display: inline-block; }
+.lw-menu--context { display: block; }
+/* The long press opens this menu, not the text selection and the link preview of the phone. */
+.lw-menu__area { -webkit-touch-callout: none; }
 .lw-menu__list {
   position: fixed;
   inset: auto;
@@ -36,7 +39,7 @@
   font: 14px/20px var(--lw-font-sans);
   text-align: left;
   cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease, color 120ms ease, transform 120ms ease;
+  transition: background-color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), border-color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), box-shadow var(--lw-motion-fast, 120ms) var(--lw-ease, ease), color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), transform var(--lw-motion-fast, 120ms) var(--lw-ease, ease);
 }
 .lw-menu__item:hover, .lw-menu__item:focus, .lw-menu__item[aria-expanded="true"] { background: color-mix(in srgb, var(--lw-color-on-surface) var(--lw-state-hover), transparent); outline: none; }
 .lw-menu__item:active:not(:disabled) { background: color-mix(in srgb, var(--lw-color-on-surface) var(--lw-state-pressed), transparent); }
@@ -57,7 +60,8 @@
 .lw-menu__group-label { padding: 0 8px; color: var(--lw-color-on-surface-variant); font: 500 12px/26px var(--lw-font-sans); }
 .lw-menu .lw-tooltip { display: flex; }
 @media (pointer: coarse) {
-  .lw-menu__item { min-height: 44px; }
+  .lw-menu__item { min-height: var(--lw-hit, 44px); }
+  .lw-menu__area { user-select: none; -webkit-user-select: none; }
 }
 .lw-menu__trigger {
   height: 32px;
@@ -70,7 +74,7 @@
   white-space: nowrap;
   flex: none;
   cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease, color 120ms ease, transform 120ms ease;
+  transition: background-color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), border-color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), box-shadow var(--lw-motion-fast, 120ms) var(--lw-ease, ease), color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), transform var(--lw-motion-fast, 120ms) var(--lw-ease, ease);
 }
 .lw-menu__trigger:hover { background: var(--lw-color-surface-container); }
 .lw-menu__trigger:active { background: var(--lw-color-surface-container-high); transform: translateY(1px); }

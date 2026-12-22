@@ -20,7 +20,7 @@
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease, color 120ms ease, transform 120ms ease;
+  transition: background-color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), border-color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), box-shadow var(--lw-motion-fast, 120ms) var(--lw-ease, ease), color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), transform var(--lw-motion-fast, 120ms) var(--lw-ease, ease);
 }
 .lw-tabs__tab:hover:not(:disabled) { background: color-mix(in srgb, var(--lw-color-on-surface) var(--lw-state-hover), transparent); color: var(--lw-color-on-surface); }
 .lw-tabs__tab:active:not(:disabled) { background: color-mix(in srgb, var(--lw-color-on-surface) var(--lw-state-pressed), transparent); }
@@ -51,7 +51,7 @@
 .lw-tabs__scroll:hover { color: var(--lw-color-on-surface); }
 .lw-tabs__scroll:active { background: color-mix(in srgb, var(--lw-color-on-surface) var(--lw-state-pressed), transparent); }
 .lw-tabs__scroll svg { width: 16px; height: 16px; }
-.lw-tabs__scroll:dir(rtl) svg { transform: scaleX(-1); }
+[dir="rtl"] .lw-tabs__scroll svg { transform: scaleX(-1); }
 .lw-tabs__panel .lw-tabs__scroll { height: 32px; }
 
 /* Pills: one track, and the selected pill lifts from it. */
@@ -78,8 +78,8 @@
 .lw-tabs[data-overflow="start"] > .lw-tabs__list { mask-image: linear-gradient(to right, transparent, black 48px); }
 .lw-tabs[data-overflow="end"] > .lw-tabs__list { mask-image: linear-gradient(to right, black calc(100% - 48px), transparent); }
 .lw-tabs[data-overflow="both"] > .lw-tabs__list { mask-image: linear-gradient(to right, transparent, black 48px, black calc(100% - 48px), transparent); }
-.lw-tabs[data-overflow="start"]:dir(rtl) > .lw-tabs__list { mask-image: linear-gradient(to left, transparent, black 48px); }
-.lw-tabs[data-overflow="end"]:dir(rtl) > .lw-tabs__list { mask-image: linear-gradient(to left, black calc(100% - 48px), transparent); }
+[dir="rtl"] .lw-tabs[data-overflow="start"] > .lw-tabs__list { mask-image: linear-gradient(to left, transparent, black 48px); }
+[dir="rtl"] .lw-tabs[data-overflow="end"] > .lw-tabs__list { mask-image: linear-gradient(to left, black calc(100% - 48px), transparent); }
 @media (prefers-reduced-motion: no-preference) {
   .lw-tabs__list { scroll-behavior: smooth; }
 }

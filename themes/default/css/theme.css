@@ -264,4 +264,25 @@
   --lw-sidebar-pressed: #242424;
   --lw-sidebar-accent: color-mix(in srgb, var(--lw-color-primary) 72%, var(--lw-sidebar-strong));
   --lw-sidebar-scrollbar: #333333;
+  --lw-motion-fast: 120ms;
+  --lw-motion: 200ms;
+  --lw-motion-slow: 320ms;
+  --lw-ease: cubic-bezier(0.2, 0, 0, 1);
+  --lw-ease-out: cubic-bezier(0, 0, 0, 1);
+  --lw-layer-nav: 40;
+  --lw-layer-sheet: 50;
+  --lw-layer-toast: 60;
+  --lw-hit: 44px;
+  --lw-inset-top: env(safe-area-inset-top, 0px);
+  --lw-inset-bottom: env(safe-area-inset-bottom, 0px);
+  --lw-text-xs: 11px;
+  --lw-text-sm: 12px;
+  --lw-text-md: 14px;
+  --lw-text-lg: 18px;
+  --lw-text-xl: 24px;
+  --lw-text-display: clamp(28px, 8vw, 40px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --lw-motion-fast: 0ms; --lw-motion: 0ms; --lw-motion-slow: 0ms; }
 }
