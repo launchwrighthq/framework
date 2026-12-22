@@ -3,6 +3,8 @@
   "specVersion": "1",
   "cases": [
     { "name": "a job with an affinity goes to a claim whose set holds it, and to no other claim" },
-    { "name": "an empty affinity set claims only the jobs with no affinity" }
+    { "name": "an empty affinity set claims only the jobs with no affinity" },
+    { "name": "an affinity-only claim leaves the jobs with no affinity" },
+    { "name": "an affinity-only wait leaves a job with no affinity to the next claim" }
   ]
 }

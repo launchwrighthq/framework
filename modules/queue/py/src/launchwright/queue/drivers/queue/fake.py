@@ -167,7 +167,12 @@ class FakeQueueDriver(BaseDriver):
         return job_id
 
     def _claimable(
-        self, f: FakeJob, kinds: list[str], affinities: list[str], routes: LaneRoutes | None
+        self,
+        f: FakeJob,
+        kinds: list[str],
+        affinities: list[str],
+        only_affinity: bool,
+        routes: LaneRoutes | None,
     ) -> bool:
         """The claim filter of the ``postgres`` driver on one job."""
         j = f.job
@@ -177,7 +182,8 @@ class FakeQueueDriver(BaseDriver):
             return False
         if any(fnmatchcase(j.kind, pattern) for pattern in self.pauses):
             return False
-        if j.affinity is not None and j.affinity not in affinities:
+        left = only_affinity if j.affinity is None else j.affinity not in affinities
+        if left:
             return False
         return routes is None or routes.takes(j.kind, j.payload)
 
@@ -189,11 +195,16 @@ class FakeQueueDriver(BaseDriver):
         limit: int,
         *,
         affinity: ClaimAffinity | None = None,
+        only_affinity: bool = False,
         routes: LaneRoutes | None = None,
     ) -> list[ClaimedJob]:
         now, affinities = self._clock.now(), affinity_list(affinity)
         due = sorted(
-            (f for f in self.jobs.values() if self._claimable(f, kinds, affinities, routes)),
+            (
+                f
+                for f in self.jobs.values()
+                if self._claimable(f, kinds, affinities, only_affinity, routes)
+            ),
             key=lambda f: (-f.job.priority, f.job.run_at),
         )[: max(0, limit)]
         out: list[ClaimedJob] = []
