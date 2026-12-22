@@ -44,9 +44,10 @@ export const LINE: RewardLine = {
   personId: PERSON.id,
   createdAt: '2026-12-02T10:00:00.000Z',
   cancelled: false,
+  held: false,
 };
 
-export const TOTAL: RewardTotal = { kind: 'coins', unit: 'coin', scale: 3, earned: 2500, claimed: 0, cancelled: 0, toClaim: 2500, display: '2.5 coins', claimable: true };
+export const TOTAL: RewardTotal = { kind: 'coins', unit: 'coin', scale: 3, earned: 2500, claimed: 0, cancelled: 0, held: 0, toClaim: 2500, display: '2.5 coins', claimable: true };
 
 export const INVITE: InviteAnswer = { token: 'r_abcDEF1234', share: { web: 'https://app.example.com/?ref=r_abcDEF1234', telegram: null, bot: null }, offer: null, joined: 1, waiting: 2, opened: 3, shared: 4 };
 export const PAGE_ONE: ReferralsPage = { depth: 1, people: [PERSON], total: 21, cursor: 'c1' };

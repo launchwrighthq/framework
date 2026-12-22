@@ -2,7 +2,7 @@
 // `states.mts` allows. A refusal writes no row.
 import type { Place } from '@launchwrighthq/auth/schema';
 import { visitors } from '@launchwrighthq/auth/schema';
-import { type Db, withTx, type WriteOptions } from '@launchwrighthq/db';
+import type { Db, WriteOptions } from '@launchwrighthq/db';
 import { HttpError } from '@launchwrighthq/http';
 import { type Clock, type EventBus, systemClock } from '@launchwrighthq/kernel';
 import { and, asc, eq, gt, gte, isNull, or } from 'drizzle-orm';
@@ -12,6 +12,7 @@ import type { ArrivalReferral, HeldReferral } from './adapters.mts';
 import type { LinkService } from './links.mts';
 import type { Qualifier } from './qualifiers.mts';
 import type { NamedRegistry } from './registry.mts';
+import type { RewardService } from './rewards.mts';
 import type { FraudSignal } from './signals.mts';
 import { assertMove, type Mover } from './states.mts';
 
@@ -51,6 +52,8 @@ export interface ClaimDeps {
   qualifier: string;
   /** The claim window in days. */
   claimWindow: number;
+  /** Cancels the rewards through a confirmed claim that is rejected. */
+  rewards: Pick<RewardService, 'cancelThroughClaim'>;
   events?: EventBus;
   clock?: Clock;
 }
@@ -61,7 +64,8 @@ const DAY_MS = 86_400_000;
 
 const refused = (outcome: ClaimOutcome): ClaimResult => ({ outcome, claim: null });
 
-const payloadOf = (c: ClaimRow): ClaimPayload => ({ claimId: c.id, tenantId: c.tenantId, inviterId: c.inviterId, inviteeId: c.inviteeId, partnerLinkId: c.partnerLinkId });
+/** The fields that every claim event carries. */
+export const payloadOf = (c: ClaimRow): ClaimPayload => ({ claimId: c.id, tenantId: c.tenantId, inviterId: c.inviterId, inviteeId: c.inviteeId, partnerLinkId: c.partnerLinkId });
 
 export class ClaimService {
   constructor(
@@ -81,7 +85,7 @@ export class ClaimService {
   async claim(input: ClaimInput, opts: WriteOptions = {}): Promise<ClaimResult> {
     if (opts.tx === undefined) return this.db.transaction((tx) => this.claim(input, { tx }));
     const tx = opts.tx;
-    const link = await withTx(this.deps.links, tx).resolve(input.tenantId, input.referral.token);
+    const link = await this.deps.links.hold(input.tenantId, input.referral.token, { tx });
     if (link === undefined) return refused('unknown_link');
     if (!input.isNewUser) return refused('not_new_user');
     if (link.ownerId === input.inviteeId) return refused('self_referral');
@@ -133,7 +137,7 @@ export class ClaimService {
     return this.move(tenantId, claimId, 'confirmed', 'system', {}, opts);
   }
 
-  /** An operator rejects a claim with a reason. */
+  /** An operator rejects a claim with a reason. The unclaimed rewards that came through it are cancelled with it. */
   async reject(tenantId: string, claimId: string, by: { actorId: string; reason: string }, opts: WriteOptions = {}): Promise<ClaimRow> {
     if (by.reason.trim() === '') throw new HttpError(400, 'referrals.claim.reason', 'A rejection needs a reason.');
     return this.move(tenantId, claimId, 'rejected', 'operator', by, opts);
@@ -232,6 +236,7 @@ export class ClaimService {
       .where(eq(claims.id, claimId))
       .returning();
     const out = moved as ClaimRow;
+    if (from === 'confirmed') await this.deps.rewards.cancelThroughClaim(out, { tx });
     if (to === 'confirmed') await this.deps.events?.emit(referralConfirmed, payloadOf(out), { tx });
     if (to === 'rejected') await this.deps.events?.emit(referralRejected, { ...payloadOf(out), from, reason: extra.reason ?? '', actorId: extra.actorId ?? '' }, { tx });
     return out;

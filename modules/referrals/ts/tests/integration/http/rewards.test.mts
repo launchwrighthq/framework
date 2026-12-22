@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Db } from '@launchwrighthq/db';
 import type { App } from '@launchwrighthq/kernel';
+import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { parseClaimRewards, parseRewards } from '../../../src/client/index.mts';
 import { insertClaim } from '../../../src/testing/index.mts';
@@ -41,13 +42,22 @@ describe('GET /v1/referrals/rewards', () => {
     const newer = await insertLine(t.db, me.userId, friend.inviteeId, new Date('2026-12-02T10:00:00Z'));
     const body = parseRewards(await (await t.request('/v1/referrals/rewards', { token: me.token })).json());
     expect([body.totals, body.history.map((h) => [h.id, h.personId]), body.cursor]).toEqual([
-      [{ kind: 'coins', unit: 'coin', scale: 3, earned: 2500, claimed: 0, cancelled: 0, toClaim: 2500, display: '2.5 coins', claimable: true }],
+      [{ kind: 'coins', unit: 'coin', scale: 3, earned: 2500, claimed: 0, cancelled: 0, held: 0, toClaim: 2500, display: '2.5 coins', claimable: true }],
       [
         [newer, friend.id],
         [older, friend.id],
       ],
       null,
     ]);
+  });
+
+  it('shows what a part refund left of a line and that a dispute holds it', async () => {
+    const t = await routesApp(url);
+    const me = await t.signUp('reduced');
+    const id = await insertLine(t.db, me.userId, randomUUID(), new Date('2026-12-01T10:00:00Z'));
+    await t.db.update(rewards).set({ reducedAmount: 3, heldAt: new Date('2026-12-02T10:00:00Z') }).where(eq(rewards.id, id));
+    const body = parseRewards(await (await t.request('/v1/referrals/rewards', { token: me.token })).json());
+    expect(body.history).toEqual([expect.objectContaining({ id, amount: 7, valueMinor: 7, cancelled: false, held: true })]);
   });
 
   it('pages 21 lines in pages of 20 through the cursor', async () => {

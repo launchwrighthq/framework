@@ -26,7 +26,7 @@ describe('referralsConfig', () => {
       network: { depth: 1, rates: [1000], partnersEarn: false },
       link: { prefix: 'r_' },
       signals: { freshAccount: { provider: 'telegram', idAbove: 0 }, linkedAccount: true },
-      rewards: { currency: 'USD', foldEveryMs: 2000 },
+      rewards: { currency: 'USD', foldEveryMs: 2000, recoverEveryMs: 60_000, recoverLookbackMs: 172_800_000 },
       share: { path: '/', bot: null, app: null },
     });
   });

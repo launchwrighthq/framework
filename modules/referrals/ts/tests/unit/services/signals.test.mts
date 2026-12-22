@@ -12,7 +12,7 @@ afterEach(async () => {
   await t.close();
 });
 
-const link = { id: randomUUID(), tenantId: TENANT, token: 'r_0000000000', ownerId: randomUUID(), kind: 'user', partnerLinkId: null, createdAt: new Date(0) } satisfies LinkRow;
+const link = { id: randomUUID(), tenantId: TENANT, token: 'r_0000000000', ownerId: randomUUID(), kind: 'user', partnerLinkId: null, createdAt: new Date(0), foldedAt: null, foldedFrom: null } satisfies LinkRow;
 
 function context(over: Partial<SignalContext>): SignalContext {
   return { tx: t.db, tenantId: TENANT, inviterId: randomUUID(), inviteeId: randomUUID(), visitorId: null, place: {}, link, now: new Date(0), ...over };

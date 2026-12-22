@@ -29,6 +29,7 @@ const claimOf = (inviteeId: string): ClaimRow => ({
   offer: null,
   claimedAt: new Date(0),
   settledAt: null,
+  recoverFrom: null,
   reason: null,
 });
 

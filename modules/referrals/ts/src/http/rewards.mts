@@ -12,6 +12,13 @@ import { cursorField, PAGE, parseInput, peopleOf, sessionUser, withCursor } from
 const listInput = z.object({ cursor: cursorField });
 const claimInput = z.strictObject({ key: z.string().trim().min(1).max(CLAIM_KEY_MAX) });
 
+/** What refunds left of a reward and of its value. A cancelled reward shows its full amount. */
+function worthOf(r: RewardRow): { amount: number; valueMinor: number } {
+  if (r.cancelledAt !== null || r.reducedAmount === 0) return { amount: r.amount, valueMinor: r.valueMinor };
+  const amount = r.amount - r.reducedAmount;
+  return { amount, valueMinor: Number((BigInt(r.valueMinor) * BigInt(amount)) / BigInt(r.amount)) };
+}
+
 /** The row of a cursor of `encodeCursor([iso, id])`, or undefined for the first page. */
 async function beforeOf(cursor: string | undefined): Promise<{ createdAt: Date; id: string } | undefined> {
   if (cursor === undefined) return undefined;
@@ -42,8 +49,7 @@ export async function rewardPage(
     history: shown.map((r) => ({
       id: r.id,
       kind: r.kind,
-      amount: r.amount,
-      valueMinor: r.valueMinor,
+      ...worthOf(r),
       currency: r.currency,
       baseAmount: r.baseAmount,
       depth: r.depth,
@@ -51,6 +57,7 @@ export async function rewardPage(
       personId: claimIds.get(r.sourceUserId) ?? null,
       createdAt: r.createdAt.toISOString(),
       cancelled: r.cancelledAt !== null,
+      held: r.cancelledAt === null && r.heldAt !== null,
     })),
     cursor: rows.length > PAGE && last !== undefined ? encodeCursor([last.createdAt.toISOString(), last.id]) : null,
   };

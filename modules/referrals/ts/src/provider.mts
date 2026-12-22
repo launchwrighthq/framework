@@ -15,7 +15,7 @@ import { type Qualifier, signedInQualifier } from './services/qualifiers.mts';
 import { NamedRegistry } from './services/registry.mts';
 import { type FraudSignal, freshAccountSignal, linkedAccountSignal } from './services/signals.mts';
 import { bootRewards, registerRewards } from './services/rewards-provider.mts';
-import { CAPTURE_ADAPTERS, CAPTURE_HOOKS, FRAUD_SIGNALS, QUALIFIERS, REFERRAL_CAPTURE, REFERRAL_CLAIMS, REFERRAL_LINKS } from './tokens.mts';
+import { CAPTURE_ADAPTERS, CAPTURE_HOOKS, FRAUD_SIGNALS, QUALIFIERS, REFERRAL_CAPTURE, REFERRAL_CLAIMS, REFERRAL_LINKS, REFERRAL_REWARDS } from './tokens.mts';
 
 /** The schedule name of job `referrals.sweep`. */
 const SWEEP_SCHEDULE = 'referrals.sweep';
@@ -70,6 +70,7 @@ export const referralsProvider = provider({
           qualifiers: c.get(QUALIFIERS),
           qualifier: cfg.qualifier,
           claimWindow: cfg.claimWindow,
+          rewards: c.get(REFERRAL_REWARDS),
           events: c.get(EVENTS),
           clock: c.get(CLOCK),
         }),

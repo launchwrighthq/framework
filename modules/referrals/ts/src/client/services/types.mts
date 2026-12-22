@@ -92,6 +92,7 @@ export interface ReferralTree {
 export interface RewardLine {
   id: string;
   kind: string;
+  /** What refunds left of the reward. A cancelled reward shows its full amount. */
   amount: number;
   /** The value of `amount` in minor units of `currency`; 0 when the kind has no money value. */
   valueMinor: number;
@@ -104,6 +105,8 @@ export interface RewardLine {
   personId: string | null;
   createdAt: string;
   cancelled: boolean;
+  /** A dispute of the source is open, so the reward cannot be claimed now. */
+  held: boolean;
 }
 
 /** The folded totals of one reward kind, in its stored unit: `scale` digits below one payout unit. */
@@ -114,7 +117,9 @@ export interface RewardTotal {
   earned: number;
   claimed: number;
   cancelled: number;
-  /** `earned - claimed - cancelled`. */
+  /** What an open dispute keeps from a claim. */
+  held: number;
+  /** `earned - claimed - cancelled - held`. */
   toClaim: number;
   /** The text of `toClaim` for a person. */
   display: string;

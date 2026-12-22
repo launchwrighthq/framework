@@ -35,10 +35,15 @@ export const signalsConfig = z.strictObject({
  * Rewards.
  * - `currency`: the currency of the framework reward kind `money` and of the `payment` source.
  * - `foldEveryMs`: the period of the fold task, which adds new rewards to the totals. Null: off.
+ * - `recoverEveryMs`: the period of the recovery task, which writes the rewards and the reversals
+ *   of lost payment events. It runs in an app with the `payments` module. Null: off.
+ * - `recoverLookbackMs`: how far back the recovery task reads payments.
  */
 export const rewardsConfig = z.strictObject({
   currency: z.string().regex(/^[A-Z]{3}$/).default('USD'),
   foldEveryMs: z.number().int().min(100).nullable().default(2000),
+  recoverEveryMs: z.number().int().min(1000).nullable().default(60_000),
+  recoverLookbackMs: z.number().int().min(60_000).default(2 * 86_400_000),
 });
 
 /**
@@ -63,7 +68,7 @@ export const shareConfig = z.strictObject({
  * - `link.prefix`: the start of every link token, before 10 base62 characters (default `r_`).
  * - `signals`: the framework fraud signals. `linkedAccount` also keeps a linked account from
  *   earning a reward of the account it is linked to.
- * - `rewards`: the currency of `money` and the fold period.
+ * - `rewards`: the currency of `money`, the fold period and the recovery of lost payment events.
  * - `share`: the web path, the bot and the Mini App of the share URLs.
  */
 export const referralsConfig = z.strictObject({
@@ -74,7 +79,7 @@ export const referralsConfig = z.strictObject({
   network: networkConfig.default({ depth: 1, rates: [1000], partnersEarn: false }),
   link: z.strictObject({ prefix: z.string().regex(/^[a-z][a-z0-9]{0,6}_$/).refine((p) => p !== 'c_', 'c_ starts the click group of a start payload').default('r_') }).default({ prefix: 'r_' }),
   signals: signalsConfig.default({ freshAccount: { provider: 'telegram', idAbove: 0 }, linkedAccount: true }),
-  rewards: rewardsConfig.default({ currency: 'USD', foldEveryMs: 2000 }),
+  rewards: rewardsConfig.default({ currency: 'USD', foldEveryMs: 2000, recoverEveryMs: 60_000, recoverLookbackMs: 2 * 86_400_000 }),
   share: shareConfig.default({ path: '/', bot: null, app: null }),
 });
 export type ReferralsConfig = z.infer<typeof referralsConfig>;

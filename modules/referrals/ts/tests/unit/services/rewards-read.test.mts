@@ -25,7 +25,7 @@ const L2 = shareOf(10_000, RATES[1] as number);
 describe('RewardReader', () => {
   it('gives the balance of each kind with its display and claimable flag', async () => {
     expect(await t.app.get(REWARD_READER).balances(TENANT, ids[0] as string)).toEqual([
-      { kind: 'money', unit: 'USD', scale: 0, earned: L1 + L2, claimed: 0, cancelled: 0, toClaim: L1 + L2, display: '15.00 USD', claimable: false },
+      { kind: 'money', unit: 'USD', scale: 0, earned: L1 + L2, claimed: 0, cancelled: 0, held: 0, toClaim: L1 + L2, display: '15.00 USD', claimable: false },
     ]);
   });
 

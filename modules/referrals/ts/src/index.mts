@@ -28,7 +28,11 @@ export {
   rewardClaims,
   rewards,
   rewardTotals,
+  type SourceHoldState,
+  type SourceReversalRow,
+  sourceReversals,
 } from './schema.mts';
+export { AccountClaims, type AccountPair, MERGED_REASON } from './services/account-claims.mts';
 export {
   type Arrival,
   type ArrivalReferral,
@@ -50,16 +54,20 @@ export { InviteCounterService, type InviteCounts, type InviteStep } from './serv
 export { type FoundPerson, PeopleView } from './services/people-view.mts';
 export { type Ancestor, type Earner, type Level, type Member, type NetworkDeps, NetworkService } from './services/network.mts';
 export { linkedUsers } from './services/network-linked.mts';
+export { type PaymentReader, type PaymentRecord, RECOVER_TASK, recoverRewards, type RecoveryDeps, type Replay, replayPages } from './services/payment-recovery.mts';
 export { type Qualifier, type QualifierContext, signedInQualifier } from './services/qualifiers.mts';
 export { type Named, NamedRegistry } from './services/registry.mts';
 export { assertRewardKind, moneyRewardKind, type PayoutContext, type RewardKind } from './services/reward-kinds.mts';
-export { type AccrueInput, type RewardBase, type RewardDeps, type RewardRow, RewardService, shareOf } from './services/rewards.mts';
+export type { RefundedPart } from './services/reward-reversals.mts';
+export { type AccrueInput, type HoldOptions, type RewardBase, type RewardDeps, type RewardRow, RewardService, shareOf } from './services/rewards.mts';
 export { CLAIM_KEY_MAX, type ClaimRewardsResult, type RewardClaimRow, RewardClaimService } from './services/rewards-claim.mts';
 export { FOLD_BATCH, RewardFolder } from './services/rewards-fold.mts';
-export { referralsFoldHook } from './services/rewards-fold-hook.mts';
+export { type FoldParts, referralsFoldHook } from './services/rewards-fold-hook.mts';
 export { type KindAmounts, type RewardBalance, RewardReader } from './services/rewards-read.mts';
 export { FULL_RATE, type RateDeps, type RateRow, RateService } from './services/rewards-rates.mts';
 export {
+  type DisputedPayment,
+  PAYMENT_DISPUTED_EVENT,
   PAYMENT_REFUNDED_EVENT,
   PAYMENT_SETTLED_EVENT,
   paymentBase,

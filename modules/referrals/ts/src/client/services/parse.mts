@@ -98,6 +98,7 @@ function line(v: unknown, p: string): RewardLine {
     personId: strOrNull(o.personId, `${p}.personId`),
     createdAt: str(o.createdAt, `${p}.createdAt`),
     cancelled: bool(o.cancelled, `${p}.cancelled`),
+    held: bool(o.held, `${p}.held`),
   };
 }
 
@@ -110,6 +111,7 @@ function total(v: unknown, p: string): RewardTotal {
     earned: num(o.earned, `${p}.earned`),
     claimed: num(o.claimed, `${p}.claimed`),
     cancelled: num(o.cancelled, `${p}.cancelled`),
+    held: num(o.held, `${p}.held`),
     toClaim: num(o.toClaim, `${p}.toClaim`),
     display: str(o.display, `${p}.display`),
     claimable: bool(o.claimable, `${p}.claimable`),

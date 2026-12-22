@@ -31,6 +31,7 @@
     "@launchwrighthq/cache": "workspace:*",
     "@launchwrighthq/console": "workspace:*",
     "@launchwrighthq/mail": "workspace:*",
+    "@launchwrighthq/payments": "workspace:*",
     "@launchwrighthq/ratelimit": "workspace:*",
     "@launchwrighthq/secrets": "workspace:*",
     "@launchwrighthq/testing": "workspace:*",
@@ -50,6 +51,7 @@
   "peerDependencies": {
     "@launchwrighthq/api": "workspace:*",
     "@launchwrighthq/console": "workspace:*",
+    "@launchwrighthq/payments": "workspace:*",
     "@launchwrighthq/ui": "workspace:*",
     "react": "^19.0.0"
   },
@@ -58,6 +60,9 @@
       "optional": true
     },
     "@launchwrighthq/console": {
+      "optional": true
+    },
+    "@launchwrighthq/payments": {
       "optional": true
     },
     "@launchwrighthq/ui": {

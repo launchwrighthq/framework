@@ -1,10 +1,10 @@
 // The referral network: the claims are the tree, each claim one edge from inviter to invitee. A
 // recursive query walks it and never copies it. The depth limit sits in the recursion, and a walk
 // up stops at an id already on its path, so a bad row cannot loop it.
-import { users } from '@launchwrighthq/auth/schema';
+import { merges, users } from '@launchwrighthq/auth/schema';
 import type { Db, WriteOptions } from '@launchwrighthq/db';
-import { sql } from 'drizzle-orm';
-import { claims, links } from '../schema.mts';
+import { and, asc, eq, inArray, type SQL, sql } from 'drizzle-orm';
+import { type ClaimRow, claims, links } from '../schema.mts';
 import { linkedUsers } from './network-linked.mts';
 
 /** One confirmed ancestor of a user. */
@@ -49,6 +49,26 @@ export interface NetworkDeps {
   partnersEarn: boolean;
   /** True: a user linked to the source user by a device or an IP earns nothing from it. */
   linkedAccount: boolean;
+}
+
+/** The name of the merge step of `referrals`, which `auth` stores in the steps of a merge. */
+export const FOLD_STEP = 'referrals';
+
+/**
+ * The users on the two sides of a claim, each as a subquery: the inviter and its confirmed
+ * ancestors, and the invitee and everyone below it. The walks have no depth limit, because the
+ * depth of the config can be lower now than when a reward was written.
+ */
+export function usersThrough(claim: Pick<ClaimRow, 'id' | 'tenantId' | 'inviterId' | 'inviteeId'>): { above: SQL; below: SQL } {
+  const edge = sql`c.tenant_id = ${claim.tenantId} and c.state = 'confirmed' and c.id <> ${claim.id}`;
+  return {
+    above: sql`(with recursive above (id) as (
+      select ${claim.inviterId}::uuid union select c.inviter_id from above join ${claims} c on c.invitee_id = above.id where ${edge}
+    ) select id from above)`,
+    below: sql`(with recursive below (id) as (
+      select ${claim.inviteeId}::uuid union select c.invitee_id from below join ${claims} c on c.inviter_id = below.id where ${edge}
+    ) select id from below)`,
+  };
 }
 
 function rowsOfResult<T>(result: unknown): T[] {
@@ -98,6 +118,43 @@ export class NetworkService {
          order by up.depth`),
     );
     return rows.map((r) => ({ userId: r.user_id, depth: Number(r.depth), partner: Boolean(r.partner), merged: Boolean(r.merged) }));
+  }
+
+  /**
+   * Holds the claims above a user until the transaction ends, so a rejection or a merge waits for
+   * the rewards that come through them. Gives the account of the user now: a late event can name an
+   * account that a merge closed.
+   */
+  async hold(tenantId: string, userId: string, { tx }: { tx: Db }): Promise<string> {
+    const held = new Set<string>();
+    for (;;) {
+      const account = await this.accountOf(tx, tenantId, userId);
+      const path = [account, ...(await this.upline(tenantId, account, { tx })).map((a) => a.userId)];
+      if (path.length === 1 || path.every((id) => held.has(id))) return account;
+      await tx
+        .select({ id: claims.id })
+        .from(claims)
+        .where(and(eq(claims.tenantId, tenantId), inArray(claims.inviteeId, path)))
+        .orderBy(asc(claims.id))
+        .for('share');
+      for (const id of path) held.add(id);
+    }
+  }
+
+  /** The account that holds the claims of `userId`: itself, or the last account of the merges that closed it. */
+  private async accountOf(tx: Db, tenantId: string, userId: string): Promise<string> {
+    const [last] = rowsOfResult<{ id: string }>(
+      await tx.execute(sql`
+        with recursive account (id, path) as (
+          select ${userId}::text, array[${userId}::text]
+          union all
+          select m.into_user_id, account.path || m.into_user_id
+            from account join ${merges} m on m.from_user_id = account.id
+           where m.tenant_id = ${tenantId} and m.steps_done @> ${JSON.stringify([FOLD_STEP])}::jsonb and not m.into_user_id = any (account.path)
+        )
+        select id from account order by cardinality(path) desc limit 1`),
+    );
+    return last?.id ?? userId;
   }
 
   /**

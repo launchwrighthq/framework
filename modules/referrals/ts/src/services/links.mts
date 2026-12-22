@@ -1,5 +1,5 @@
 // Links: the one permanent link of a user, and the partner links that another module makes.
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { type Db, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { links } from '../schema.mts';
@@ -16,12 +16,12 @@ export class LinkService {
     readonly prefix: string,
   ) {}
 
-  /** The user link of `ownerId`, or undefined. It writes nothing, so a read route may call it. */
+  /** The user link that `ownerId` shows, or undefined: a link of a closed account is not shown. It writes nothing, so a read route may call it. */
   async existing(tenantId: string, ownerId: string): Promise<LinkRow | undefined> {
     const [row] = await this.db
       .select()
       .from(links)
-      .where(and(eq(links.tenantId, tenantId), eq(links.ownerId, ownerId), eq(links.kind, 'user')))
+      .where(and(eq(links.tenantId, tenantId), eq(links.ownerId, ownerId), eq(links.kind, 'user'), isNull(links.foldedAt)))
       .limit(1);
     return row;
   }
@@ -79,5 +79,37 @@ export class LinkService {
       .where(and(eq(links.tenantId, tenantId), eq(links.token, token)))
       .limit(1);
     return row;
+  }
+
+  /** The link of a token, held until the transaction ends: a merge that moves the link waits. */
+  async hold(tenantId: string, token: string, { tx }: { tx: Db }): Promise<LinkRow | undefined> {
+    const [row] = await tx
+      .select()
+      .from(links)
+      .where(and(eq(links.tenantId, tenantId), eq(links.token, token)))
+      .limit(1)
+      .for('share');
+    return row;
+  }
+
+  /**
+   * Gives `into` every link of `from`, so an address that is out names the kept account. The user
+   * link of `from` becomes the shown one when `into` has none. Else it is marked as folded: it
+   * still resolves, and `into` shows its own.
+   */
+  async moveOwner(tenantId: string, from: string, into: string, opts: WriteOptions = {}): Promise<void> {
+    if (opts.tx === undefined) return this.db.transaction((tx) => this.moveOwner(tenantId, from, into, { tx }));
+    const tx = opts.tx;
+    const shown = await withTx(this, tx).existing(tenantId, from);
+    if (shown !== undefined) {
+      // The insert takes the owner key of `into`, so a link that another replica makes now waits.
+      const [free] = await tx.insert(links).values({ tenantId, token: mintToken(this.prefix), ownerId: into, kind: 'user' }).onConflictDoNothing().returning({ id: links.id });
+      if (free !== undefined) await tx.delete(links).where(eq(links.id, free.id));
+      else await tx.update(links).set({ foldedAt: sql`now()`, foldedFrom: from }).where(eq(links.id, shown.id));
+    }
+    await tx
+      .update(links)
+      .set({ ownerId: into })
+      .where(and(eq(links.tenantId, tenantId), eq(links.ownerId, from)));
   }
 }
