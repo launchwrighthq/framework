@@ -53,4 +53,4 @@ def _with_target(pool: Pool, images: GpuImages, recipes: Recipes, target: str) -
 
 
 def _updated(pool: Pool, **update: Any) -> Pool:
-    return Pool.model_validate({**pool.model_dump(), **update})
+    return Pool.model_validate({**pool.model_dump(exclude_unset=True), **update})

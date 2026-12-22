@@ -112,7 +112,14 @@ class LocalDockerGpuProvider(BaseDriver):
 
     def offers(self, shape: Shape) -> builtins.list[Offer]:
         found = [
-            Offer(self.name, host.name, 0, self.config.currency, gpu_name=host.gpu_name)
+            Offer(
+                self.name,
+                host.name,
+                0,
+                self.config.currency,
+                gpu_name=host.gpu_name,
+                vram_gb=host.vram_gb,
+            )
             for host in self.hosts.values()
             if host.vram_gb >= shape.vram_gb
             and host.gpu_count >= shape.gpus

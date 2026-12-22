@@ -1,38 +1,27 @@
 """The daily budget: the machine cost since 00:00 UTC per currency, against a cap.
 
-``Budget.check`` reads the spend of every host span
-inside the UTC day. When the spend of a currency reaches its cap, the state is ``over``:
-
-- ``Fleet.rent`` raises ``gpu.budget.over``, so no path rents a host;
-- ``reconcile`` returns no ``Rent`` and one ``StopAll`` with a ``Release`` per live host.
-
-The stop lifts by itself at the next UTC day, when the spend starts at zero again.
-
-Gaps in the price never hide spend:
+The cap is the daily limit of the environment in ``Budget.limits``. When the spend of a currency
+reaches it, the state is ``over``, and ``Fleet.rent`` raises ``gpu.budget.over``. The stop lifts by
+itself at the next UTC day. Gaps in the price never hide spend:
 
 - an unpriced host (a price of 0 at a provider that ``budget.owned`` does not name) bills at the
-  highest price of the day's priced hosts in its currency; with no such price, one unpriced host
-  puts its currency over the cap;
-- a silent host (one that never registered with the broker) bills from its rent time like any
-  other host, and the state counts it, so a fleet of hosts that never boot still reaches the cap;
+  highest price of the day in its currency, and with no such price its currency is over the cap;
+- a silent host (one that never registered with the broker) bills from its rent time;
 - a host of an owned provider costs nothing.
 """
 
 from __future__ import annotations
 
-from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from dataclasses import dataclass, field, replace
+from datetime import datetime
 
 from launchwright.kernel import LaunchwrightError
 
-from ...cost.services.cost import CostMeter, cost_minor, now_utc, overlap_seconds
-from ...services.store import HostRecord
-
-
-def day_start(now: datetime) -> datetime:
-    return now.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+from ...cost.services.cost import CostMeter, now_utc
+from ...services.store import day_start
+from .limits import LimitSet, Usage, measure
+from .spend import day_spend
 
 
 @dataclass(frozen=True)
@@ -56,12 +45,14 @@ class BudgetState:
         return bool(self.over)
 
     def line(self) -> str:
+        if not self.caps:
+            return "No daily limit"
         parts = [
             f"{currency} {self.spent.get(currency, 0)} of {cap}"
             for currency, cap in sorted(self.caps.items())
         ]
         state = "over the cap" if self.over else "under the cap"
-        caps = ", ".join(parts) or "no cap"
+        caps = ", ".join(parts)
         notes = [
             f", {count} {what}"
             for count, what in (
@@ -74,83 +65,58 @@ class BudgetState:
         return f"{caps} minor units since {self.since:%Y-%m-%d} 00:00 UTC, {state}{''.join(notes)}"
 
 
-@dataclass(frozen=True)
-class DaySpend:
-    spent: Mapping[str, int]
-    guessed: int
-    blind_currencies: tuple[str, ...]
-    blind: int
-    silent: int
-
-
-def day_spend(
-    hosts: Iterable[HostRecord],
-    since: datetime,
-    now: datetime,
-    owned: Iterable[str] = (),
-) -> DaySpend:
-    """The spend per currency of the host spans inside ``[since, now)``, with the rules for
-    owned, unpriced and silent hosts of the module docstring."""
-    owned_set = set(owned)
-    rows: list[tuple[HostRecord, float]] = []
-    highest: dict[str, int] = {}
-    for host in hosts:
-        if host.provider in owned_set:
-            continue
-        seconds = overlap_seconds(host.created_at, host.released_at or now, since, now)
-        if seconds <= 0:
-            continue
-        rows.append((host, seconds))
-        if host.price_minor > 0:
-            highest[host.currency] = max(highest.get(host.currency, 0), host.price_minor)
-    spent: dict[str, int] = defaultdict(int)
-    guessed = blind = silent = 0
-    blind_currencies: set[str] = set()
-    for host, seconds in rows:
-        silent += host.registered_at is None
-        price = host.price_minor
-        if price <= 0:
-            if host.currency not in highest:
-                blind += 1
-                blind_currencies.add(host.currency)
-                continue
-            guessed += 1
-            price = highest[host.currency]
-        spent[host.currency] += cost_minor(price, seconds)
-    return DaySpend(dict(spent), guessed, tuple(sorted(blind_currencies)), blind, silent)
-
-
 class Budget:
-    """``caps`` maps a currency to the daily cap in minor units. No cap means no limit."""
+    """The daily cap and the limits of one environment. ``caps`` maps a currency to the daily cap
+    in minor units and is the daily limit of the environment in ``limits``. No cap: no limit."""
 
     def __init__(
         self,
         meter: CostMeter,
-        caps: Mapping[str, int],
+        caps: Mapping[str, int] | None = None,
         clock: Callable[[], datetime] = now_utc,
         *,
         owned: Iterable[str] = ("local-docker",),
+        limits: LimitSet | None = None,
     ) -> None:
         self.meter = meter
-        self.caps = dict(caps)
+        self.limits = limits or LimitSet()
+        if caps:
+            self.caps = caps
         self.clock = clock
         self.owned = tuple(owned)
+
+    @property
+    def caps(self) -> Mapping[str, int]:
+        return dict(self.limits.environment.daily or {})
+
+    @caps.setter
+    def caps(self, caps: Mapping[str, int]) -> None:
+        environment = replace(self.limits.environment, daily=dict(caps) or None)
+        self.limits = replace(self.limits, environment=environment)
+
+    async def usage(self) -> Usage:
+        """The spend since 00:00 UTC and the live GPUs, per level and name."""
+        now = self.clock()
+        store = self.meter.store
+        hosts = await store.day_hosts(day_start(now))
+        return measure(hosts, now, self.owned, environment=store.environment)
 
     async def check(self) -> BudgetState:
         now = self.clock()
         since = day_start(now)
-        if not self.caps:
-            return BudgetState(since, {}, self.caps)
-        hosts = await self.meter.store.hosts(live=False)
+        caps = self.caps
+        if not caps:
+            return BudgetState(since)
+        hosts = await self.meter.store.day_hosts(since)
         day = day_spend(hosts, since, now, self.owned)
         over = tuple(
             sorted(
                 c
-                for c, cap in self.caps.items()
+                for c, cap in caps.items()
                 if day.spent.get(c, 0) >= cap or c in day.blind_currencies
             )
         )
-        return BudgetState(since, day.spent, self.caps, over, day.guessed, day.blind, day.silent)
+        return BudgetState(since, day.spent, caps, over, day.guessed, day.blind, day.silent)
 
     async def guard(self) -> BudgetState:
         """Raise ``gpu.budget.over`` when the cap is reached."""

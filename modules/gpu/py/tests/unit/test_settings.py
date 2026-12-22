@@ -62,6 +62,9 @@ def test_takes_an_empty_list_of_steps() -> None:
         {"placement": {"quarantine": {"windowSeconds": 0}}},
         {"watchdog": {"readyDeadlineSeconds": -1}},
         {"tables": {"strikes": "Bad Name"}},
+        {"limit": {"mode": "off"}},
+        {"limit": {"maxGpus": -1}},
+        {"limit": {"warnPercent": 0}},
     ],
 )
 def test_refuses_a_value_out_of_range(section: dict[str, object]) -> None:
@@ -103,3 +106,18 @@ def test_reads_the_tailscale_keys_of_the_host_join() -> None:
     assert settings.fleet.join.drivers == {"tailscale": tailscale}
     with pytest.raises(ValidationError):
         GpuSettings.model_validate({"fleet": {"join": {"credentialFile": "/x"}}})
+
+
+def test_sets_no_limit_of_the_environment_and_no_live_switch_by_default() -> None:
+    settings = GpuSettings()
+    assert set(settings.limit.model_dump().values()) == {None}
+    assert settings.live is None
+    tables = (settings.tables.fleet_state, settings.tables.limit_events)
+    assert tables == ("gpu_fleet_state", "gpu_limit_events")
+
+
+def test_reads_the_limit_of_the_environment_in_camel_case() -> None:
+    limit = {"mode": "hold", "maxGpus": "none", "graceSeconds": 0, "queued": "fail"}
+    settings = GpuSettings.model_validate({"limit": {**limit, "warnPercent": 90}, "live": True})
+    assert settings.limit.model_dump(by_alias=True) == {**limit, "warnPercent": 90}
+    assert settings.live is True

@@ -86,3 +86,10 @@ def test_a_pool_with_no_target_stays_equal_and_the_given_plan_does_not_change(
     assert built.pools["other"] == given.pools["other"]
     assert built.pools["speech"] != given.pools["speech"]
     assert given == before
+
+
+def test_a_pool_with_a_target_still_inherits_the_values_that_it_does_not_set(
+    tmp_path: Path,
+) -> None:
+    built = plan_with_images(plan("speech"), images(tmp_path)).pools["speech"]
+    assert built.model_fields_set.isdisjoint({"idle_seconds", "max", "geolocation"})

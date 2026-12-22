@@ -122,6 +122,24 @@ class BudgetSettings(SectionModel):
     owned: tuple[str, ...] = ("local-docker",)
 
 
+class LimitSettings(SectionModel):
+    """The limits of the environment beside ``budget.daily``. A live ``gpu.limit.*`` setting wins
+    over each one. A value that is not set takes the built-in one."""
+
+    model_config = _CONFIG
+
+    #: ``run``; ``hold`` rents nothing new; ``stop`` also ends the machines.
+    mode: Literal["run", "hold", "stop"] | None = None
+    #: The most GPUs at one time. ``none``: no limit, as with no value.
+    max_gpus: Annotated[int, Field(ge=0)] | Literal["none"] | None = None
+    #: A busy machine gets this long to finish at a limit. Built in: 600.
+    grace_seconds: float | None = Field(default=None, ge=0)
+    #: The waiting jobs of a group at a limit stay (``wait``, built in) or fail.
+    queued: Literal["wait", "fail"] | None = None
+    #: The part of a daily limit in percent that sends ``gpu.limit_warning``. Built in: 80.
+    warn_percent: int | None = Field(default=None, ge=1, le=100)
+
+
 class WatchdogSettings(SectionModel):
     model_config = _CONFIG
 
@@ -203,11 +221,13 @@ class TableSettings(SectionModel):
     hosts: str = Field(default="gpu_hosts", pattern=r"^[a-z_][a-z0-9_]{0,62}$")
     ledger: str = Field(default="gpu_cost_ledger", pattern=r"^[a-z_][a-z0-9_]{0,62}$")
     strikes: str = Field(default="gpu_machine_strikes", pattern=r"^[a-z_][a-z0-9_]{0,62}$")
+    fleet_state: str = Field(default="gpu_fleet_state", pattern=r"^[a-z_][a-z0-9_]{0,62}$")
+    limit_events: str = Field(default="gpu_limit_events", pattern=r"^[a-z_][a-z0-9_]{0,62}$")
 
 
 class GpuSettings(SectionModel):
-    """Section ``gpu``. ``plan`` holds shapes, pools and models inline; ``planFile`` names a TOML
-    file with the same shape. An inline shape, pool or model replaces the one of the same name."""
+    """Section ``gpu``. ``plan`` holds the tables of the plan inline; ``planFile`` names a TOML
+    file with the same tables. An inline entry replaces the one of the same name."""
 
     model_config = _CONFIG
 
@@ -216,6 +236,10 @@ class GpuSettings(SectionModel):
     plan_file: str | None = None
     broker: BrokerSettings = BrokerSettings()
     budget: BudgetSettings = BudgetSettings()
+    limit: LimitSettings = LimitSettings()
+    #: True reads the live ``gpu.*`` settings of module ``config``. None: on when the settings hold
+    #: a ``config`` section.
+    live: bool | None = None
     watchdog: WatchdogSettings = WatchdogSettings()
     placement: PlacementSettings = PlacementSettings()
     images: ImageSettings = ImageSettings()
