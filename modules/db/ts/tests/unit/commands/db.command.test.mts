@@ -1,12 +1,14 @@
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Readable, Writable } from 'node:stream';
 import { resolveApps } from '@launchwrighthq/kernel';
 import { sql, type SQLWrapper } from 'drizzle-orm';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { dbCommand, type DbCommandOptions } from '../../../src/commands/db.command.mts';
 import { asTenant, type Db, type DbConfig, DEFAULT_TENANT_ID, openDb } from '../../../src/index.mts';
+import { askLine } from '../../../src/services/reset.mts';
 import { migrationsTable, readMigrations } from '../../../src/services/migrate.mts';
 import { catalogDump, pgliteScratch } from '../../support/catalog-dump.mts';
 import { drizzleKitMigrate, KIT_BASELINE, KIT_HISTORY, KIT_TAGS } from '../../support/drizzle-kit.mts';
@@ -194,27 +196,93 @@ describe('lw db', () => {
     expect(err.at(-1)).toMatch(/^db\.diff\.name: /);
   });
 
-  it('reset drops every table and applies the migrations again, only in a local or test environment', async () => {
-    const cwd = await project();
-    const pglite = track(openDb({ driver: 'pglite' }));
-    const connect = async (): Promise<Db> => ({ ...pglite, close: async () => undefined });
-    const { out, err, opts } = options(cwd, { connect, config: { db: { driver: 'pglite' } } });
-    expect(await dbCommand.run(['diff', 'init'], opts)).toBe(0);
-    expect(await dbCommand.run(['migrate'], opts)).toBe(0);
-    await pglite.execute(sql`create table stray (id int)`);
+  describe('reset', () => {
+    const REMOTE = 'postgres://app:fixture-pw@db.example.test:5432/shop';
+    const LOCAL = 'postgres://app:fixture-pw@127.0.0.1:5432/shop';
 
-    for (const env of ['production', 'staging']) {
-      expect(await dbCommand.run(['reset'], { ...opts, env })).toBe(2);
-      expect(err.at(-1)).toBe(`lw db reset drops every table; it runs only in local or test, and this is ${env}`);
+    /** A migrated database with a table that only a reset drops, and the command options for `env` and `url`. */
+    async function stray(env: string | undefined, url: string | undefined, answer?: string) {
+      const cwd = await project();
+      const pglite = track(openDb({ driver: 'pglite' }));
+      const questions: string[] = [];
+      const { out, err, opts } = options(cwd, {
+        connect: async () => ({ ...pglite, close: async () => undefined }),
+        config: { db: url === undefined ? { driver: 'pglite' } : { driver: 'pg', url } },
+        ask: async (question) => {
+          questions.push(question);
+          return answer;
+        },
+        ...(env === undefined ? {} : { env }),
+      });
+      expect(await dbCommand.run(['diff', 'init'], opts)).toBe(0);
+      expect(await dbCommand.run(['migrate'], opts)).toBe(0);
+      await pglite.execute(sql`create table stray (id int)`);
+      const holds = async (table: string): Promise<boolean> => (await pglite.execute(sql`select to_regclass(${table}) is not null as t`)).rows[0]?.t === true;
+      return { out, err, opts, questions, holds };
     }
-    expect((await pglite.execute(sql`select to_regclass('stray')::text as t`)).rows).toEqual([{ t: 'stray' }]);
 
-    expect(await dbCommand.run(['reset'], { ...opts, env: 'test' })).toBe(0);
-    expect(out.at(-1)).toBe('reset the test database; applied 0000_init.sql');
-    expect((await pglite.execute(sql`select to_regclass('stray')::text as t`)).rows).toEqual([{ t: null }]);
-    expect((await pglite.execute(sql`select to_regclass('articles')::text as t`)).rows).toEqual([{ t: 'articles' }]);
-    expect(await dbCommand.run(['reset'], opts)).toBe(0);
-    expect(out.at(-1)).toBe('reset the local database; applied 0000_init.sql');
+    it.each([
+      ['local', undefined],
+      ['local', LOCAL],
+      ['local', 'postgres://app@localhost/shop'],
+      ['local', 'postgres://app@[::1]:5432/shop'],
+      ['local', 'postgres://app@db.example.test/shop?host=/var/run/postgresql'],
+      ['test', undefined],
+      ['test', REMOTE],
+    ])('drops every table and applies the migrations again in %s on %s with no question', async (env, url) => {
+      const t = await stray(env, url);
+      expect(await dbCommand.run(['reset'], t.opts)).toBe(0);
+      expect(t.out.at(-1)).toBe(`reset the ${env} database; applied 0000_init.sql`);
+      expect({ questions: t.questions, err: t.err, stray: await t.holds('stray'), articles: await t.holds('articles') }).toEqual({ questions: [], err: [], stray: false, articles: true });
+    });
+
+    it.each([
+      [undefined, REMOTE, 'local', 'db.example.test'],
+      ['local', 'postgres://app@127.example.test/shop', 'local', '127.example.test'],
+      ['local', 'postgres://app@localhost/shop?host=db.example.test', 'local', 'db.example.test'],
+      ['staging', REMOTE, 'staging', 'db.example.test'],
+      ['production', REMOTE, 'production', 'db.example.test'],
+      ['production', LOCAL, 'production', '127.0.0.1'],
+    ])('names the environment %s, the host and the database of %s, and resets after DELETE', async (env, url, name, host) => {
+      const t = await stray(env, url, 'DELETE');
+      expect(await dbCommand.run(['reset'], t.opts)).toBe(0);
+      expect(t.err).toEqual(['lw db reset drops every table of this database:', `  environment: ${name}`, `  host: ${host}`, '  database: shop']);
+      expect(t.questions).toEqual(['Type DELETE to go on: ']);
+      expect(t.out.at(-1)).toBe(`reset the ${name} database; applied 0000_init.sql`);
+      expect(await t.holds('stray')).toBe(false);
+    });
+
+    it.each([['delete'], ['yes'], [''], [undefined]])('changes nothing and exits 2 on the answer %j', async (answer) => {
+      const t = await stray('production', REMOTE, answer);
+      expect(await dbCommand.run(['reset'], t.opts)).toBe(2);
+      expect(t.err.at(-1)).toBe('lw db reset: DELETE was not typed, so nothing changed');
+      expect(await t.holds('stray')).toBe(true);
+    });
+
+    it('asks in production on PGlite and names this machine', async () => {
+      const t = await stray('production', undefined, undefined);
+      expect(await dbCommand.run(['reset'], t.opts)).toBe(2);
+      expect(t.err.slice(1, 4)).toEqual(['  environment: production', '  host: this machine', '  database: PGlite in memory']);
+      expect(await t.holds('stray')).toBe(true);
+    });
+  });
+
+  describe('askLine', () => {
+    it.each([
+      ['a line of a pipe', ['DELETE\n'], 'DELETE'],
+      ['a last line with no newline', ['DELETE'], 'DELETE'],
+      ['an empty input', [], undefined],
+    ])('shows the question and reads %s', async (_, chunks, answer) => {
+      const shown: string[] = [];
+      const output = new Writable({
+        write(chunk, _encoding, done) {
+          shown.push(String(chunk));
+          done();
+        },
+      });
+      expect(await askLine('Type DELETE to go on: ', Readable.from(chunks), output)).toBe(answer);
+      expect(shown.join('')).toBe('Type DELETE to go on: ');
+    });
   });
 
   it('seed runs the seed files in name order, each in a transaction; a named seed runs alone', async () => {

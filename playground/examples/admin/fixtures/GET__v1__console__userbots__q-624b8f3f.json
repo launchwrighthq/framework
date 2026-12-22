@@ -1,0 +1,162 @@
+{
+  "method": "GET",
+  "path": "/v1/console/userbots",
+  "query": "page=1&pageSize=200",
+  "status": 200,
+  "body": {
+    "rows": [
+      {
+        "id": "01a29c9f-ff1f-742c-ba6c-bf5c11b6b4b0",
+        "label": "Catalogue reader",
+        "username": "demo_reader_two",
+        "tgUserId": "7100002",
+        "phoneHint": "+44 ··· 02",
+        "country": "GB",
+        "state": "resting",
+        "app": "app0",
+        "appConfigured": true,
+        "busy": false,
+        "firstDay": false,
+        "limits": {
+          "lookupsPerDay": null,
+          "callsPerDay": null,
+          "gapSeconds": null
+        },
+        "lastError": "FLOOD_WAIT",
+        "lookups": {
+          "used": 141,
+          "limit": 150,
+          "left": 9
+        },
+        "calls": {
+          "used": 260,
+          "limit": 400,
+          "left": 140
+        },
+        "restUntil": "2026-12-20T13:54:00.635Z",
+        "lastOkAt": "2026-12-08T08:54:00.631Z",
+        "lastErrorAt": "2026-12-20T11:24:00.635Z",
+        "createdAt": "2026-12-08T08:54:00.631Z"
+      },
+      {
+        "id": "01a29c9f-ff30-749a-8924-21c6613ec7ee",
+        "label": "New reader",
+        "username": null,
+        "tgUserId": "7100004",
+        "phoneHint": "+44 ··· 04",
+        "country": "GB",
+        "state": "active",
+        "app": "app1",
+        "appConfigured": true,
+        "busy": false,
+        "firstDay": true,
+        "limits": {
+          "lookupsPerDay": 80,
+          "callsPerDay": null,
+          "gapSeconds": null
+        },
+        "lastError": null,
+        "lookups": {
+          "used": 3,
+          "limit": 20,
+          "left": 17
+        },
+        "calls": {
+          "used": 9,
+          "limit": 100,
+          "left": 91
+        },
+        "restUntil": null,
+        "lastOkAt": "2026-12-20T08:54:00.647Z",
+        "lastErrorAt": null,
+        "createdAt": "2026-12-20T08:54:00.647Z"
+      },
+      {
+        "id": "01a29c9f-ff10-76c1-88e6-7e449b8c9ffe",
+        "label": "News reader",
+        "username": "demo_reader_one",
+        "tgUserId": "7100001",
+        "phoneHint": "+44 ··· 01",
+        "country": "GB",
+        "state": "active",
+        "app": "app1",
+        "appConfigured": true,
+        "busy": false,
+        "firstDay": false,
+        "limits": {
+          "lookupsPerDay": null,
+          "callsPerDay": null,
+          "gapSeconds": null
+        },
+        "lastError": null,
+        "lookups": {
+          "used": 38,
+          "limit": 150,
+          "left": 112
+        },
+        "calls": {
+          "used": 112,
+          "limit": 400,
+          "left": 288
+        },
+        "restUntil": null,
+        "lastOkAt": "2026-12-20T11:50:00.626Z",
+        "lastErrorAt": null,
+        "createdAt": "2026-12-06T08:54:00.619Z"
+      },
+      {
+        "id": "01a29c9f-ff28-7621-9b87-780ec1845cc9",
+        "label": "Old reader",
+        "username": "demo_reader_three",
+        "tgUserId": "7100003",
+        "phoneHint": "+44 ··· 03",
+        "country": "GB",
+        "state": "signed_out",
+        "app": "app1",
+        "appConfigured": true,
+        "busy": false,
+        "firstDay": false,
+        "limits": {
+          "lookupsPerDay": null,
+          "callsPerDay": null,
+          "gapSeconds": null
+        },
+        "lastError": "SESSION_REVOKED",
+        "lookups": {
+          "used": 0,
+          "limit": 150,
+          "left": 150
+        },
+        "calls": {
+          "used": 0,
+          "limit": 400,
+          "left": 400
+        },
+        "restUntil": null,
+        "lastOkAt": "2026-12-07T08:54:00.639Z",
+        "lastErrorAt": "2026-12-19T15:54:00.643Z",
+        "createdAt": "2026-12-07T08:54:00.639Z"
+      }
+    ],
+    "total": 4,
+    "figures": {
+      "total": 4,
+      "ready": 2,
+      "lookups": {
+        "left": 129,
+        "limit": 170
+      },
+      "calls": {
+        "left": 379,
+        "limit": 500
+      },
+      "attention": 1
+    },
+    "missingEnv": [],
+    "defaults": {
+      "lookupsPerDay": 150,
+      "callsPerDay": 400,
+      "gapSeconds": 20
+    }
+  }
+}

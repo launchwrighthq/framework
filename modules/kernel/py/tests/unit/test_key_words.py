@@ -6,14 +6,19 @@ from typing import Any
 import pytest
 from launchwright.kernel import SECRET_WORDS, LaunchwrightError, key_matcher, key_words
 from launchwright.kernel.key_words import (
+    SECRET_PARAMS,
     RedactLists,
     redact_lists,
     redact_matcher,
+    secret_param,
     set_redact_lists,
 )
 
 CASES_FILE = Path(__file__).parents[3] / "fixtures" / "secret-keys.cases.json"
 CASES: list[dict[str, Any]] = json.loads(CASES_FILE.read_text(encoding="utf-8"))
+PARAMS: dict[str, Any] = json.loads(
+    CASES_FILE.with_name("secret-params.cases.json").read_text(encoding="utf-8")
+)
 
 
 @pytest.fixture(autouse=True)
@@ -83,3 +88,12 @@ def test_refuses_a_word_without_a_letter_or_a_digit() -> None:
     with pytest.raises(LaunchwrightError) as info:
         set_redact_lists(words=["--"])
     assert info.value.code == "kernel.redact.word"
+
+
+def test_holds_the_shared_list_of_secret_parameter_names() -> None:
+    assert list(SECRET_PARAMS) == PARAMS["names"]
+
+
+@pytest.mark.parametrize("case", PARAMS["cases"], ids=[c["name"] for c in PARAMS["cases"]])
+def test_finds_a_secret_parameter_by_its_whole_name(case: dict[str, Any]) -> None:
+    assert secret_param(case["name"]) is case["secret"]

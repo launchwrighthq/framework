@@ -1,6 +1,7 @@
 // The public API of @launchwrighthq/client: the UI-free core that a browser bundle can load. It
 // imports no UI library and no Node module. The Solid adapter is `@launchwrighthq/client/solid`, the
-// React adapter `@launchwrighthq/client/react`, and the server part `@launchwrighthq/client/server`.
+// React adapter `@launchwrighthq/client/react`, the server part `@launchwrighthq/client/server`,
+// and the state page plugin of the dev server `@launchwrighthq/client/qa`.
 export {
   CLAIM_PARAM,
   type ClientConfig,
@@ -198,7 +199,6 @@ export {
   QA_SESSION_PATH,
   qaTelegramId,
 } from './services/qa-persona.mts';
-export { QA_STATES_ATTRIBUTE, QA_STATES_PATH, qaStatesPage, type QaStatesOptions } from '@launchwrighthq/qa-engine/states-host';
 export { type BundleStamp, bundleStamp } from './services/bundle-stamp.mts';
 export {
   CLIENT_HEADER,

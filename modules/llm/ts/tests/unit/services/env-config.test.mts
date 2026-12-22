@@ -1,4 +1,5 @@
 // The flat env grammar: profiles, presets, task chains and the fallback from LLM_* keys.
+import { envMarker } from '@launchwrighthq/kernel';
 import { describe, expect, it } from 'vitest';
 import { envKeys, FakeChatDriver, LLM_PRESETS, llmEnvConfig, LlmManager, MemoryLedger } from '../../../src/index.mts';
 
@@ -33,6 +34,18 @@ describe('llmEnvConfig', () => {
     expect(Object.keys(cfg.profiles).sort()).toEqual(['anthropic', 'deepseek', 'local']);
     expect(cfg.tasks).toEqual({ summary: 'deepseek:deepseek-v4-flash:nothink|anthropic', i18n_translate: 'anthropic' });
     expect(cfg.fallback).toBe(FLAT_ENV.LLM_TASK_FALLBACK);
+  });
+
+  it('leaves out a chain, a number and a dialect whose value is an env marker, and keeps a marked base URL', () => {
+    const env = Object.fromEntries(Object.keys(FLAT_ENV).map((key, i) => [key, envMarker(i)]));
+    const cfg = llmEnvConfig({ ...env, LLM_DEEPSEEK_TIMEOUT_MS: envMarker(90), LLM_GROQ_DRIVER: envMarker(91), LLM_GROQ_MODEL: envMarker(92) });
+    expect(cfg.tasks).toEqual({});
+    expect(cfg.fallback).toBe('anthropic');
+    expect(cfg.profiles['deepseek']).toMatchObject({ keyRef: 'LLM_DEEPSEEK_API_KEY', defaultModel: env['LLM_DEEPSEEK_MODEL'] });
+    expect(cfg.profiles['local']?.baseUrl).toBe(env['LLM_LOCAL_BASE_URL']);
+    expect(cfg.profiles['deepseek']).not.toHaveProperty('maxTokens');
+    expect(cfg.profiles['deepseek']?.timeoutMs).toBe(cfg.profiles['groq']?.timeoutMs);
+    expect(cfg.profiles['groq']?.driver).toBe(LLM_PRESETS['groq']?.driver);
   });
 
   it('gives a config that boots and routes a task with no chain to the fallback', async () => {

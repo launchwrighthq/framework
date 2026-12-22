@@ -1,17 +1,16 @@
 // The container wiring of the llm service that needs no database. `llmProvider` of
 // `@launchwrighthq/llm/store` uses it and adds the tables, the secrets store and the cap.
 import { existsSync } from 'node:fs';
-import { isAbsolute, resolve } from 'node:path';
-import { BootError, CLOCK, CONFIG, type Container, LOGGER } from '@launchwrighthq/kernel';
+import { BootError, CLOCK, CONFIG, type Container, LOGGER, projectRoot, RUNNING_APP } from '@launchwrighthq/kernel';
 import type { LlmConfig } from './config.mts';
 import { type LlmDeps, LlmManager } from './services/manager.mts';
 import { defaultAnswerCheck, defaultChainWalk, defaultFailover } from './services/policies.mts';
+import { type PromptDir, promptDirOf } from './services/prompt-dirs.mts';
 import { PromptLibrary } from './services/prompts.mts';
 import { LLM_ANSWER_CHECK, LLM_CHAIN_WALK, LLM_FAILOVER } from './tokens.mts';
 
-function promptDir(cfg: LlmConfig): string | undefined {
-  const dir = cfg.prompts.dir;
-  return dir === undefined ? undefined : isAbsolute(dir) ? dir : resolve(dir);
+function promptDir(c: Container, cfg: LlmConfig): PromptDir | undefined {
+  return promptDirOf(cfg, c.has(RUNNING_APP) ? c.get(RUNNING_APP).name : undefined, projectRoot(process.cwd()));
 }
 
 /**
@@ -23,9 +22,9 @@ function promptDir(cfg: LlmConfig): string | undefined {
 export function llmManagerOf(c: Container, deps: LlmDeps = {}): LlmManager {
   const cfg = c.get(CONFIG).section<LlmConfig>('llm');
   const clock = c.get(CLOCK);
-  const dir = promptDir(cfg);
+  const dir = promptDir(c, cfg);
   return new LlmManager(cfg, {
-    ...(dir ? { prompts: new PromptLibrary(dir) } : {}),
+    ...(dir ? { prompts: new PromptLibrary(dir.path) } : {}),
     log: c.get(LOGGER).child({ module: 'llm' }),
     now: () => clock.now(),
     sleep: (ms) => clock.sleep(ms),
@@ -39,11 +38,11 @@ export function llmManagerOf(c: Container, deps: LlmDeps = {}): LlmManager {
 /** The boot check of `llm`: the prompt folder exists, and `llm.checkDrivers()` passes. */
 export function checkLlm(c: Container, llm: LlmManager): void {
   const cfg = c.get(CONFIG).section<LlmConfig>('llm');
-  const dir = promptDir(cfg);
-  if (dir && !existsSync(dir)) {
+  const dir = promptDir(c, cfg);
+  if (dir && !existsSync(dir.path)) {
     const envFile = c.get(CONFIG).envFile;
-    throw new BootError('llm.config', `Boot failed in module "llm": key "llm.prompts.dir" names folder "${cfg.prompts.dir}", which does not exist. Check ${envFile}.`, {
-      context: { module: 'llm', key: 'llm.prompts.dir', envFile },
+    throw new BootError('llm.config', `Boot failed in module "llm": key "${dir.key}" names folder "${dir.dir}", which does not exist. Check ${envFile}.`, {
+      context: { module: 'llm', key: dir.key, envFile },
     });
   }
   llm.checkDrivers();

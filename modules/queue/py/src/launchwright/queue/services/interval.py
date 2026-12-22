@@ -68,6 +68,7 @@ class IntervalRunner:
         self._ready = ready
         self._tasks: dict[str, _Task] = {}
         self._running: set[str] = set()
+        self._stopped = False
 
     @property
     def names(self) -> list[str]:
@@ -131,10 +132,14 @@ class IntervalRunner:
         finally:
             self._running.discard(name)
 
+    def _leads(self, task: _Task) -> bool:
+        """True when a run of ``task`` takes a leader lock."""
+        return task.leader and (self._url is not None or self._connect is not None)
+
     async def _lock(self, task: _Task) -> LeaderLock | None:
         """The leader lock of one run. A sticky runner keeps one lock per task, and gives back
         the old one when the lock name of the task changes."""
-        if not task.leader or (self._url is None and self._connect is None):
+        if not self._leads(task):
             return None
         name = task.lock()
         if not self.sticky:
@@ -149,10 +154,19 @@ class IntervalRunner:
         return held
 
     async def _execute(self, task: _Task) -> IntervalOutcome:
+        if self._stopped and self._leads(task):
+            return "not_leader"
         lock = await self._lock(task)
         failure: BaseException | None = None
         try:
             if lock is not None and not await lock.acquire():
+                return "not_leader"
+            # The runner can stop while the run waits for the lock. The work must not start then,
+            # and a sticky runner must not keep a lock that ``stop`` no longer sees.
+            if lock is not None and self._stopped:
+                if self.sticky:
+                    self._held.pop(task.name, None)
+                    await _release(lock, task.name, self._log)
                 return "not_leader"
             await _call(task.work)
         except Exception as error:  # noqa: BLE001 - a run error goes to the log, as in TS
@@ -166,15 +180,20 @@ class IntervalRunner:
         return "failed"
 
     async def stop(self) -> None:
-        """Give back the locks that a sticky runner keeps. ``serve`` calls it at its end."""
+        """Give back the locks that a sticky runner keeps. ``serve`` calls it at its end. A run
+        that waits for its lock then starts no work and reports ``not_leader``, and so does each
+        later tick of a task with a leader lock until the next ``serve``."""
+        self._stopped = True
         held, self._held = self._held, {}
         for task, lock in held.items():
             await _release(lock, task, self._log)
 
     async def serve(self, stop: asyncio.Event) -> None:
         """Tick each task on its interval until ``stop`` is set, then wait for the open runs."""
+        self._stopped = False
         loops = [asyncio.create_task(self._loop(task, stop)) for task in self._tasks.values()]
         await stop.wait()
+        self._stopped = True
         for loop in loops:
             loop.cancel()
         await asyncio.gather(*loops, return_exceptions=True)

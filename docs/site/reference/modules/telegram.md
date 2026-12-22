@@ -32,6 +32,18 @@ Telegram bot engine, command menus, bot registry, the shared send rate and block
 | `bots.<name>.id` |  |  | The bot id. Required when the token is not in config. |
 | `bots.<name>.manager` |  |  | The bot adopts managed bots from its `managed_bot` updates. |
 | `bots.<name>.profile` |  |  | `name`, `description`, `shortDescription` (a text or `{ key }`), `menuButton`. |
+| `bots.<name>.setup.account` |  |  | The label of the owner account. `--account` wins. |
+| `bots.<name>.setup.app` |  |  | The named Mini App: `shortName`, `title`, `description`, `photo` (640x360) and `url`. |
+| `bots.<name>.setup.descriptionPicture` |  |  | An image of 640x360, or an mp4 without sound of 320x180, 640x360 or 960x540. |
+| `bots.<name>.setup.groupPrivacy` |  |  | On or off: the bot gets only the group messages that are for it. |
+| `bots.<name>.setup.groups` |  |  | On or off: the bot can join groups. |
+| `bots.<name>.setup.inline` |  |  | The placeholder of inline mode, or `false` to turn it off. |
+| `bots.<name>.setup.mainApp` |  |  | The `https` URL of the Main Mini App. |
+| `bots.<name>.setup.name` |  |  | The display name of a new bot. Step `create`. |
+| `bots.<name>.setup.previews` |  |  | The media previews of the Main Mini App, in order: images and mp4 files. |
+| `bots.<name>.setup.privacyUrl` |  |  | The `https` URL of the privacy policy. |
+| `bots.<name>.setup.splash` |  |  | `icon` (an SVG file) and `colour` (`#RRGGBB`) of the splash screen. |
+| `bots.<name>.setup.tokenKey` |  |  | The env key that the step `token` writes. |
 | `bots.<name>.token` |  |  | The token. Required with the `config` vault. |
 | `bots.<name>.transport` |  |  | `webhook` or `polling`. |
 | `callbacks.refTtlMs` | `integer` | `2592000000` | The life of a callback ref. |
@@ -71,6 +83,7 @@ Telegram bot engine, command menus, bot registry, the shared send rate and block
 | `reach.batch` | `integer` | `100` | The reach probe job and the most users per bot in one pass. |
 | `reach.cron` | `string` | `"* * * * *"` | The reach probe job and the most users per bot in one pass. |
 | `reach.enabled` | `boolean` | `false` | The reach probe job and the most users per bot in one pass. |
+| `receiptsDir` | `string` | `"infra/telegram"` | The folder of the setup receipts, relative to the project root. An absolute path or a `..` stops the boot. |
 | `sessions.default` | `string` | optional | The session driver (`memory`, `cache` or `db`) and the config of each driver. |
 | `sessions.drivers.<name>` | `object` | `{}` | The session driver (`memory`, `cache` or `db`) and the config of each driver. |
 | `sessions.ttlMs` | `integer` | `86400000` | The life of a session. |
@@ -110,8 +123,13 @@ Telegram bot engine, command menus, bot registry, the shared send rate and block
 
 ## Commands {#commands}
 
+- `lw tg account add`
+- `lw tg account check`
+- `lw tg account list`
+- `lw tg account rm`
 - `lw tg checklist`
 - `lw tg menu sync`
+- `lw tg setup`
 - `lw tg webhook info`
 - `lw tg webhook set`
 
@@ -126,3 +144,4 @@ Telegram bot engine, command menus, bot registry, the shared send rate and block
 
 - [Soft Delete and Erasure](/database/soft-delete-erasure)
 - [Telegram](/digging-deeper/telegram)
+- [Userbots](/digging-deeper/userbots)

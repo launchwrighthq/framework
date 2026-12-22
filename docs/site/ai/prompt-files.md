@@ -15,8 +15,8 @@ sources:
   - modules/llm/py/src/launchwright/llm/services/manager.py
   - modules/llm/py/src/launchwright/llm/testing/__init__.py
 synced:
-  commit: 9f0160f6a
-  hash: sha256:6c827a097ac8486da63b70b59b96e2958a5a7e6bc248f54a4b3603b568e9b422
+  commit: 45cf97413
+  hash: sha256:71fa43399c120fa7a6b262f8ba616efaf6dc65fe83e87bf730a7c4be5caa81b3
 ---
 
 # Prompt Files
@@ -46,7 +46,8 @@ of [LLM Calls](llm-calls.md).
 
 ## The Prompt Folder {#the-prompt-folder}
 
-Set the folder in the `llm` section. A relative path resolves against the process folder:
+Set the folder in the `llm` section. A relative path starts at the project root, whatever the folder
+of the process:
 
 ```ts
 llm: {
@@ -57,6 +58,13 @@ llm: {
 
 Boot checks every file of the folder against the format. A fault fails `app.boot()` with the key
 `llm.prompts.dir`. A folder that does not exist fails the same way.
+
+`prompts.dirs` gives an app its own folder. Here app `ai` reads `apps/ai/prompts`, and every other
+app reads `apps/api/prompts`:
+
+```ts
+prompts: { dir: 'apps/api/prompts', dirs: { ai: 'apps/ai/prompts' } },
+```
 
 A prompt file is `<feature>/<name>` with one of four kinds. The feature and the name are lowercase
 words joined by `-`. The `podcasts` folder holds these files:
@@ -228,6 +236,9 @@ lw llm prompts check
 ```text
 4 prompt files checked, no faults
 ```
+
+Both commands read `prompts.dir` and each folder of `prompts.dirs`. A line of an app folder starts
+with the app name, such as `ai: episodes/summarize`.
 
 A user block that filters the title and reads an undeclared `host` gives these lines:
 

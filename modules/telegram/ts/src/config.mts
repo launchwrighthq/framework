@@ -35,6 +35,59 @@ const profileConfig = z
   })
   .default({});
 
+/** The name of an owner account in `lw tg account`. */
+export const ACCOUNT_LABEL = /^[a-z][a-z0-9]{1,15}$/;
+
+/** The name of a bot in `telegram.bots`. It is a file name too: `<receiptsDir>/<env>/<bot>.json`. */
+export const botNameSchema = z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/, 'is not a bot name (lower case, a letter first)');
+
+const insideProject = (path: string): boolean => !/^([/\\]|[A-Za-z]:)/.test(path) && !path.split(/[/\\]/).includes('..');
+
+/** A file of the project, relative to its root, with one of the extensions `types`. */
+const projectFile = (types: readonly string[]) =>
+  z.string().refine((path) => insideProject(path) && types.some((t) => path.toLowerCase().endsWith(`.${t}`)), {
+    message: `is not a path inside the project that ends in ${types.join(', ')}`,
+  });
+
+const IMAGES = ['png', 'jpg', 'jpeg'] as const;
+const httpsUrl = z.url({ protocol: /^https$/ });
+
+/** What `lw tg setup <bot>` sets in BotFather. A step without a value is skipped. */
+export const botSetupConfig = z.strictObject({
+  /** The owner account of the bot, by its label. `--account` wins. */
+  account: z.string().regex(ACCOUNT_LABEL, 'is not an account label').optional(),
+  /** The env key that the bot token goes into. */
+  tokenKey: z.string().regex(/^[A-Z][A-Z0-9_]*$/, 'is not an env key').default('TELEGRAM_BOT_TOKEN'),
+  /** The display name that BotFather gives a new bot. */
+  name: z.string().min(1).max(64).optional(),
+  /** The placeholder of inline mode. `false` turns inline mode off. */
+  inline: z.union([z.string().min(1).max(64), z.literal(false)]).optional(),
+  /** Whether the bot can join groups. */
+  groups: z.boolean().optional(),
+  /** With `true`, the bot gets only the group messages that are for it. */
+  groupPrivacy: z.boolean().optional(),
+  /** The URL of the Main Mini App. */
+  mainApp: httpsUrl.optional(),
+  privacyUrl: httpsUrl.optional(),
+  /** An image of 640x360, or an mp4 without sound of 320x180, 640x360 or 960x540. */
+  descriptionPicture: projectFile([...IMAGES, 'mp4']).optional(),
+  /** The media previews of the Main Mini App, in order. */
+  previews: z.array(projectFile([...IMAGES, 'mp4'])).min(1).optional(),
+  /** The splash screen of the Mini Apps: an SVG icon, and one colour for the background and the header. */
+  splash: z.strictObject({ icon: projectFile(['svg']), colour: z.string().regex(/^#[0-9A-Fa-f]{6}$/, 'is not a colour (#RRGGBB)') }).optional(),
+  /** The named Mini App of `t.me/<bot>/<shortName>`. The photo has 640x360 pixels. */
+  app: z
+    .strictObject({
+      shortName: z.string().regex(/^[A-Za-z0-9_]{3,30}$/, 'is not a short name (3 to 30 letters, digits and "_")'),
+      title: z.string().min(1),
+      description: z.string().min(1),
+      photo: projectFile(IMAGES),
+      url: httpsUrl,
+    })
+    .optional(),
+});
+export type BotSetupConfig = z.infer<typeof botSetupConfig>;
+
 /** One bot of config `telegram.bots.<name>`. */
 export const staticBotConfig = z
   .strictObject({
@@ -49,6 +102,8 @@ export const staticBotConfig = z
     tenantId: z.uuid().optional(),
     /** The BotFather checklist: row key to on (true) or off (false). */
     checklist: z.record(z.string(), z.boolean()).default({}),
+    /** The values of `lw tg setup`. */
+    setup: botSetupConfig.optional(),
     /** The profile that `lw tg menu sync` sets. */
     profile: profileConfig,
   })
@@ -59,7 +114,9 @@ export const telegramConfig = z.strictObject({
   apiUrl: z.url().default('https://api.telegram.org'),
   /** The longest wait for one Bot API answer. */
   timeoutMs: z.number().int().positive().default(10_000),
-  bots: z.record(z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/, 'is not a bot name (lower case, a letter first)'), staticBotConfig).default({}),
+  bots: z.record(botNameSchema, staticBotConfig).default({}),
+  /** The folder of the setup receipts, relative to the project root. `lw tg setup` writes `<env>/<bot>.json` in it. */
+  receiptsDir: z.string().min(1).refine(insideProject, { message: 'is not a folder inside the project' }).default('infra/telegram'),
   webhook: z
     .strictObject({
       /** The master secret of every bot's `secret_token` (HMAC per bot id). At least 32 characters. */

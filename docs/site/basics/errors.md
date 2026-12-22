@@ -212,8 +212,9 @@ The `flat` shape has no `message`. With `errorCodes` set, the flat body holds
 `HTTP_ERROR_BODY` shapes the body of every error answer: a thrown error, a 500, the 404 of an
 unknown path and the error of a guard. The function gets the facts (`status`, `code`, `message`,
 `fields`) and the request context. It returns the JSON body, or `undefined` for the default body.
-The status and the headers stay. The `api` module binds this token for its keys, so a project
-that uses `api` sets `errorCodes` and `errorBody`. A project without `api` binds its own shaper:
+The status and the headers stay. The `api` module binds this token when `errorCodes` or
+`errorBody` is set and the app has no shaper. Its shaper covers the API routes: a route of `r.api()`,
+of a group that `errorBody.groups` names, or with an endpoint. A project can bind its own shaper:
 
 ```ts
 app.instance(HTTP_ERROR_BODY, (error) => ({

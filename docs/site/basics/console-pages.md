@@ -901,7 +901,7 @@ sidebar, so the `group` of the page does not count:
 | Notifications (`notifications`) | `engage` | `/notifications`, `/broadcasts`, `/mail` |
 | Content (`content`) | `engage` | `/notes`, `/modals`, `/abtests` |
 | Growth (`growth`) | `engage` | `/referrals`, `/partners`, `/partner-requests`, `/partner-bots` |
-| Integrations (`integrations`) | `platform` | `/api-keys`, `/webhooks`, `/bots` |
+| Integrations (`integrations`) | `platform` | `/api-keys`, `/webhooks`, `/bots`, `/userbots` |
 | Operations (`operations`) | `platform` | `/queue`, `/approvals`, `/audit`, `/ratelimit` |
 | LLM (`llm`) | `platform` | `/llm/calls`, `/llm/prices`, `/llm/prompts` |
 | Admins (`admins`) | `setup` | `/admins`, `/roles` |

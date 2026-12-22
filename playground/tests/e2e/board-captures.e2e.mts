@@ -6,11 +6,9 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '@launchwrighthq/testing/playwright/test';
+import { BOARD, CAPTURES, capture } from '../support/board-capture.mts';
 import { fixtureConsole, holdRequests, signInOperator } from '../support/e2e-console.mts';
 
-const WIDTH = 1440;
-const HEIGHT = 900;
-const CAPTURES = process.env['LW_BOARD_CAPTURES'] ?? '';
 /** The width of the sidebar in rail mode, in CSS pixels. */
 const RAIL_WIDTH = 64;
 /** The most that a popup or a menu may sit off the line of its anchor, in CSS pixels. */
@@ -23,20 +21,7 @@ interface Box {
   height: number;
 }
 
-test.use({ viewport: { width: WIDTH, height: HEIGHT } });
-
-// Text, not a function: the TypeScript loader adds a helper call that the page does not have.
-const TWO_FRAMES = 'new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))';
-
-/** The sticky sidebar is 100vh tall, so the viewport takes the page height before the capture. */
-async function capture(page: Page, board: string): Promise<void> {
-  if (CAPTURES === '') return;
-  const height = (await page.evaluate('document.documentElement.scrollHeight')) as number;
-  await page.setViewportSize({ width: WIDTH, height: Math.max(height, HEIGHT) });
-  await page.evaluate(TWO_FRAMES);
-  await mkdir(CAPTURES, { recursive: true });
-  await page.screenshot({ path: join(CAPTURES, `built-${board}.png`), fullPage: true, animations: 'disabled' });
-}
+test.use({ viewport: BOARD });
 
 /** Waits until no region of the page body is busy. */
 async function settled(page: Page): Promise<void> {
@@ -100,7 +85,7 @@ test('draws the sidebar on a section tab, on a parent entry, with a closed group
   const shots: Array<{ label: string; png: Buffer }> = [];
   // The pointer leaves the sidebar first, so no hover colour shows in the capture.
   const shoot = async (label: string): Promise<void> => {
-    await page.mouse.move(WIDTH / 2, HEIGHT / 2);
+    await page.mouse.move(BOARD.width / 2, BOARD.height / 2);
     if (CAPTURES !== '') shots.push({ label, png: await sidebar.screenshot({ animations: 'disabled' }) });
   };
 

@@ -62,10 +62,40 @@ describe('configCommandSpecs', () => {
     expect(cwds).toEqual([join(root, 'services', 'reports')]);
   });
 
-  it('leaves out a command whose first word another command takes', async () => {
+  it('runs a command list in the project root with each word whole and the key set of the entry', async () => {
+    const root = await temp();
+    const cli = { commands: { report: { app: 'reports', command: ['acme-report', '--title', 'Q3 sales'], cwd: 'root', keys: 'operator' } } };
+    await writeFile(join(root, 'launchwright.config.ts'), `export default { cli: ${JSON.stringify(cli)} };\n`);
+    await writeCompletionData(root, { cli });
+    const calls: Array<{ args: string[]; cwd: string; env: NodeJS.ProcessEnv }> = [];
+    const { specs } = await pythonCommandSpecs(root, new Set(), {
+      spawner: async (_cmd, args, { cwd, env }) => {
+        calls.push({ args, cwd, env });
+        return 0;
+      },
+      env: async (_root, keys) => ({ LW_TEST_KEYS: keys }),
+      apps: async () => APPS,
+    });
+    expect(await specs.find((s) => s.name === 'report')?.run(['--dry-run'], {})).toBe(0);
+    expect(calls).toEqual([{ args: ['run', '--project', 'apps/reports', 'acme-report', '--title', 'Q3 sales', '--dry-run'], cwd: root, env: { LW_TEST_KEYS: 'operator' } }]);
+  });
+
+  it('leaves out a command whose first word another command takes and names it', async () => {
     const root = await acmeProject();
-    const { specs } = await pythonCommandSpecs(root, new Set(['db']), { apps: async () => APPS });
+    const { specs, skipped } = await pythonCommandSpecs(root, new Set(['db']), { apps: async () => APPS });
     expect(specs.map((s) => s.name)).toEqual(['acme svc', 'acme web']);
+    expect(skipped).toEqual(['db x']);
+  });
+
+  it('fails lw check for a command whose first word a built-in command takes', async () => {
+    const root = await temp();
+    const cli = { commands: { 'check data': { app: 'reports', command: 'x' } } };
+    await writeFile(join(root, 'launchwright.config.ts'), `export default { cli: ${JSON.stringify(cli)} };\n`);
+    await writeFile(join(root, 'VERSION'), '0.1.0\n');
+    await writeCompletionData(root, { cli });
+    const io = capture();
+    expect(await main(['check'], { cwd: root })).toBe(1);
+    expect(io.out.join('')).toContain('lw check data never runs: lw check is another command; give the entry another first word');
   });
 
   it('refuses a command of an app that the apps section does not hold', async () => {
@@ -85,6 +115,10 @@ describe('configCommandSpecs', () => {
 describe('commandLine', () => {
   it('runs a node app command through npm exec', () => {
     expect(commandLine({ name: 'acme api', app: 'api', command: 'acme-api' }, APPS[1] as CommandApp, ['--port', '1'])).toEqual(['npm', ['exec', '--no', '--', 'acme-api', '--port', '1']]);
+  });
+
+  it('names the app folder of a node command that runs in the project root', () => {
+    expect(commandLine({ name: 'acme api', app: 'api', command: 'acme-api', cwd: 'root' }, APPS[1] as CommandApp, [])).toEqual(['npm', ['exec', '--no', '--prefix', 'apps/api', '--', 'acme-api']]);
   });
 
   it('refuses a command of a web app', () => {

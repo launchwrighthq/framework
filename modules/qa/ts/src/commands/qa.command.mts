@@ -6,6 +6,7 @@
 import { qaCommand as libraryCommand, type QaCommandOptions, type QaExtension } from '@launchwrighthq/qa-engine';
 import { qaExtension as deviceExtension } from '@launchwrighthq/qa-engine/device';
 import { qaExtension as intakeExtension } from '@launchwrighthq/qa-engine/intake';
+import { preferGramJs } from '../intake/services/gramjs.mts';
 import { qaSsrExtension } from '../ssr/index.mts';
 
 /** The extensions that `lw qa` always has: `qa-device` and `qa-intake` of the QA library, and `qa-ssr`. */
@@ -21,8 +22,13 @@ export function engineSections(config: Record<string, unknown> = {}): Record<str
 export const qaCommand = {
   name: 'qa',
   summary: libraryCommand.summary,
-  run(args: string[], opts: QaCommandOptions): Promise<number> {
-    return libraryCommand.run(args, { ...opts, config: engineSections(opts.config), extensions: BUILT_IN_EXTENSIONS });
+  async run(args: string[], opts: QaCommandOptions): Promise<number> {
+    const undo = preferGramJs();
+    try {
+      return await libraryCommand.run(args, { ...opts, config: engineSections(opts.config), extensions: BUILT_IN_EXTENSIONS });
+    } finally {
+      undo();
+    }
   },
 };
 

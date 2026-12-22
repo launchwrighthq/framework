@@ -1,11 +1,15 @@
 // The console endpoints of `telegram` through `consoleRoutes`: the route table, the leaves, tenant
 // isolation, the writes with their audit rows, and the refusals with the module codes.
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { AUDIT } from '@launchwrighthq/audit';
 import { cacheProvider } from '@launchwrighthq/cache';
 import { bootConsoleTest, type ConsoleTest, json, T1, T2 } from '@launchwrighthq/console/testing';
 import { i18nProvider } from '@launchwrighthq/i18n/server';
+import { CONFIG } from '@launchwrighthq/kernel';
+import { tmpDir } from '@launchwrighthq/kernel/testing';
 import { outboxDeliveries, outboxEvents, queueProvider } from '@launchwrighthq/queue';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type BotDetailView, type BotView, telegramConsole } from '../../../src/console/index.mts';
 import { TELEGRAM_VAULT, telegramProvider } from '../../../src/index.mts';
 import { FAKE_API_URL, FakeBotApi, telegramTestTables } from '../../../src/testing/index.mts';
@@ -20,9 +24,13 @@ const OP2 = { userId: 'u-op2', tenantId: T2 };
 
 let t: ConsoleTest;
 let fake: FakeBotApi;
+let root: string;
 
 beforeEach(async () => {
   fake = new FakeBotApi();
+  root = await tmpDir();
+  // The receipts lie in the project of the working folder.
+  vi.spyOn(process, 'cwd').mockReturnValue(root);
   t = await bootConsoleTest({
     providers: [cacheProvider, queueProvider, i18nProvider, telegramProvider, fakeApiProvider(fake)],
     tables: [outboxEvents, outboxDeliveries, ...telegramTestTables],
@@ -35,7 +43,7 @@ beforeEach(async () => {
         webhook: { secret: MASTER, baseUrl: 'https://api.example.com' },
         vault: { default: 'fake' },
         bots: {
-          brand: { id: BOT_A.id, tenantId: T1, checklist: { groups: true, inlineMode: true } },
+          brand: { id: BOT_A.id, tenantId: T1, checklist: { groups: true, inlineMode: true, privacyLink: true }, setup: { privacyUrl: 'https://acme.example/privacy' } },
           manager: { id: BOT_B.id, tenantId: T2, transport: 'polling' },
         },
       },
@@ -51,6 +59,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await t.close();
 });
 
@@ -60,6 +69,12 @@ const read = async <T,>(res: Response, status = 200): Promise<T> => {
 };
 const code = async (res: Response): Promise<string> => ((await res.json()) as { error: { code: string } }).error.code;
 const auditRows = async () => (await t.app.get(AUDIT).query({ tenantId: T1, limit: 50 })).rows;
+
+async function writeBrandReceipt(text: string): Promise<void> {
+  const folder = join(root, 'infra/telegram', t.app.get(CONFIG).env ?? 'local');
+  await mkdir(folder, { recursive: true });
+  await writeFile(join(folder, 'brand.json'), text);
+}
 
 describe('telegramConsole', () => {
   it('mounts each route with its id, method and path', () => {
@@ -105,11 +120,30 @@ describe('telegramConsole', () => {
     fake.on('getWebhookInfo', { url: `https://api.example.com/tg/bots/${BOT_A.id}`, has_custom_certificate: false, pending_update_count: 2 });
     const bot = await read<BotDetailView>(await t.call(OP, `/v1/console/bots/${BOT_A.id}`));
     expect(bot).toMatchObject({ username: `bot${BOT_A.id}_bot`, remoteError: null, webhook: { ok: true, pendingUpdateCount: 2 } });
-    expect(bot.checklist.map((c) => `${c.key}:${c.status}`)).toEqual(['inlineMode:todo', 'groups:done']);
+    expect(bot.checklist.map((c) => `${c.key}:${c.status}`)).toEqual(['inlineMode:todo', 'groups:done', 'privacyLink:manual']);
     fake.fail('getMe', { error_code: 401, description: 'Unauthorized' });
     const refused = await read<BotDetailView>(await t.call(OP, `/v1/console/bots/${BOT_A.id}`));
     expect(refused).toMatchObject({ state: 'active', webhook: null, checklist: [] });
     expect(refused.remoteError).toMatch(/Unauthorized/);
+  });
+
+  it('shows a step that the setup receipt proves as done', async () => {
+    const steps = { 'privacy-link': { values: { url: 'https://acme.example/privacy' }, files: {}, at: '2026-01-02T03:04:05.000Z' } };
+    await writeBrandReceipt(JSON.stringify({ bot: 'brand', username: `bot${BOT_A.id}_bot`, steps }));
+    const bot = await read<BotDetailView>(await t.call(OP, `/v1/console/bots/${BOT_A.id}`));
+    expect(bot.checklist.map((c) => `${c.key}:${c.status}`)).toEqual(['inlineMode:todo', 'groups:done', 'privacyLink:done']);
+  });
+
+  it.each([
+    ['cut', '{"bot": "bra'],
+    ['of another shape', '{"bot": 1}'],
+  ])('shows the state of Telegram beside a receipt that is %s, and no path of the server', async (_what, text) => {
+    await writeBrandReceipt(text);
+    const bot = await read<BotDetailView>(await t.call(OP, `/v1/console/bots/${BOT_A.id}`));
+    expect(bot).toMatchObject({ username: `bot${BOT_A.id}_bot`, webhook: { pendingUpdateCount: 0 } });
+    expect(bot.checklist).toHaveLength(3);
+    expect(bot.remoteError).toContain('brand.json');
+    expect(bot.remoteError).not.toContain(root);
   });
 
   it('adds a bot, turns it off, and refuses a config bot or a bot of another tenant', async () => {

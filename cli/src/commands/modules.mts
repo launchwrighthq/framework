@@ -7,8 +7,9 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
-import { checkNeeds, type CommandNeeds, commandNeeds, type CommandNeedsSpec, fillNeeds, loadNeededProject, type NeedContext } from '../command-needs.mts';
+import { checkNeeds, type CommandNeeds, commandNeeds, type CommandNeedsSpec, fillNeeds, loadNeededProject, type NeedContext, type NeedRef, type ProjectProviders } from '../command-needs.mts';
 import { nodeAppPath } from '../config-literal.mts';
+import { withEnvFile } from '../env-file.mts';
 import { isDir, isFile, walkFiles } from '../files.mts';
 import { commandWords, installedModules, type InstalledModule } from '../installed.mts';
 import { importFile, importFrom, loadProject, type LoadedProject } from '../loader.mts';
@@ -20,11 +21,19 @@ const BUILT_IN_MODULES = new Set(['dev']);
 /** Module commands that `lw` carries itself, so they run in the framework repo too. */
 const BUILT_IN_WORDS = new Set(['make:test', 'make:contract', 'make:fixture']);
 /**
- * Modules whose commands evaluate the config with the env file of `--env` (need `envFileConfig`).
- * Their driver credentials live there. `lw verify`, `lw test` and `lw ci` keep a shell-only config.
- * A command that declares `runKeyConfig` (`lw deploy run`) evaluates it with the run key set instead.
+ * The commands that evaluate the config with the shell only: the gate, and the two that write a file
+ * from the config that a project commits and a gate step compares. So each machine gives one result.
+ * Every other command reads the env file of `--env` too.
  */
-const ENV_FILE_CONFIG = new Set(['deploy', 'monitoring', 'ops']);
+const SHELL_CONFIG = new Set(['verify', 'ci', 'test', 'contract', 'harness']);
+
+/**
+ * `needs` with the need `envFileConfig` first, so the config sees the env file of `--env`. A command
+ * that declares `runKeyConfig` (`lw deploy run`) evaluates the config with the run key set instead.
+ */
+function withConfigNeed(needs: readonly NeedRef[]): readonly NeedRef[] {
+  return needs.includes('envFileConfig') || needs.includes('runKeyConfig') ? needs : ['envFileConfig', ...needs];
+}
 
 export interface AppLike {
   get(token: unknown): unknown;
@@ -169,18 +178,26 @@ async function projectProviders(root: string): Promise<ProviderLike[]> {
   return out;
 }
 
+/** What joins the app of a command besides its module: more modules, and which project providers. */
+export interface AppExtras {
+  modules?: readonly string[];
+  /** Default `ready`. A project command and `register` mode always take `all`. */
+  projectProviders?: ProjectProviders;
+}
+
 /**
  * Builds the app for a command of `mod`: the providers of `mod` and every module it requires, plus
  * the project providers. In `boot` mode a project provider joins only when the modules it
  * requires are already in the app, so `lw verify` never opens a database the gate does not need.
- * With `mod` null (a project command) every project provider joins with the modules it requires.
+ * With `mod` null (a project command) or `projectProviders: 'all'`, every project provider joins
+ * with the modules it requires.
  */
 export async function buildApp(
   project: LoadedProject,
   installed: InstalledModule[],
   mod: InstalledModule | null,
   mode: 'boot' | 'register',
-  extra: string[] = [],
+  extras: AppExtras = {},
 ): Promise<{ app: AppLike; namespaces: Map<string, Record<string, unknown>> }> {
   const byName = new Map(installed.map((m) => [m.name, m]));
   const wanted: string[] = [];
@@ -192,12 +209,21 @@ export async function buildApp(
     for (const dep of defaultRequires(m.manifest)) want(dep, `module ${name}`);
   };
   if (mod !== null) want(mod.name, 'the command');
-  for (const name of extra) want(name, mod === null ? 'the project command' : `lw ${mod.name}`);
+  for (const name of extras.modules ?? []) want(name, mod === null ? 'the project command' : `lw ${mod.name}`);
   const own = await projectProviders(project.root);
   const closed = (p: ProviderLike): boolean => (p.requires ?? []).every((r) => r === 'kernel' || wanted.includes(r) || own.some((o) => o.name === r));
-  const all = mode === 'register' || mod === null;
+  const all = mode === 'register' || mod === null || extras.projectProviders === 'all';
   const picked = all ? own : own.filter(closed);
-  if (all) for (const p of picked) for (const r of p.requires ?? []) if (!own.some((o) => o.name === r)) want(r, `project provider ${p.name}`);
+  for (const p of all ? picked : []) {
+    for (const r of p.requires ?? []) {
+      if (own.some((o) => o.name === r)) continue;
+      const [parent = r] = r.split('.', 1);
+      if (parent !== r && !byName.has(r) && byName.has(parent)) {
+        throw new CliError(`project provider ${p.name} requires provider ${r}, an opt-in provider of module ${parent}; export it from a *.provider.mts file in the providers folder of the node app`, { exitCode: 1 });
+      }
+      want(r, `project provider ${p.name}`);
+    }
+  }
 
   const namespaces = new Map<string, Record<string, unknown>>();
   const providers: ProviderLike[] = [];
@@ -263,7 +289,7 @@ async function runDeclared({ root, spec, args, installed, module, owner, tenant 
   if (declared.app === 'none') return runAsTenant(root, tenantId, undefined, () => spec.run(args, opts));
   const extraModules = [...declared.withModules, ...declared.optionalModules.filter((m) => installed.some((i) => i.name === m))];
   if (declared.dependents && module !== null) extraModules.push(...installed.filter((m) => defaultRequires(m.manifest).includes(module.name)).map((m) => m.name));
-  const { app, namespaces } = await buildApp(project, installed, module, declared.app, extraModules);
+  const { app, namespaces } = await buildApp(project, installed, module, declared.app, { modules: extraModules, projectProviders: declared.projectProviders });
   try {
     Object.assign(opts, { app }, await fillNeeds('app', declared.needs, { ...ctx, app, namespaces }));
     return await runAsTenant(root, tenantId, { app, namespaces }, () => spec.run(args, opts));
@@ -279,22 +305,24 @@ export async function runModuleCommand(root: string, word: string, args: string[
   if (!entry) throw new CliError(`no installed module has the command lw ${word}`);
   const spec = await findModuleCommand(entry.module, word);
   const declared = commandNeeds(spec, args);
-  if (ENV_FILE_CONFIG.has(entry.module.name) && !declared.needs.includes('runKeyConfig')) declared.needs = ['envFileConfig', ...declared.needs];
+  if (!SHELL_CONFIG.has(word)) declared.needs = withConfigNeed(declared.needs);
   return runDeclared({ root, spec, args, installed, module: entry.module, owner: entry.module.packageName, tenant }, declared);
 }
 
 /**
  * Runs the project command `spec` of `file`. A spec that declares no `app`, `needs`, `withModules`
- * or `subcommands` gets the config only. Any other spec gets its needs, and an app that boots the
- * project providers unless it declares `app: 'none'`. With `tenant`, a slug, it runs as that tenant.
+ * or `subcommands` gets the config only, evaluated with the env file of `--env`. Any other spec
+ * gets its needs, and an app that boots the project providers unless it declares `app: 'none'`.
+ * With `tenant`, a slug, it runs as that tenant.
  */
 export async function runProjectCommand(root: string, spec: ModuleCommand, file: string, args: string[], tenant?: string): Promise<number> {
   const plain = spec.app === undefined && spec.needs === undefined && spec.withModules === undefined && spec.optionalModules === undefined && spec.subcommands === undefined;
   if (plain && tenant === undefined) {
-    const project = await loadProject(root);
+    const project = await withEnvFile(await loadProject(root));
     return spec.run(args, { cwd: root, out: lines(process.stdout), err: lines(process.stderr), config: project.sections });
   }
   const declared = commandNeeds({ ...spec, app: spec.app ?? (plain ? 'none' : 'boot') }, args);
+  declared.needs = withConfigNeed(declared.needs);
   return runDeclared({ root, spec, args, installed: await installedModules(root), module: null, owner: file, tenant }, declared);
 }
 

@@ -17,7 +17,10 @@
       "types": "./src/playwright/index.mts",
       "default": "./src/services/playwright-entry.mjs"
     },
-    "./playwright/test": "./src/playwright/services/fixtures.mts",
+    "./playwright/test": {
+      "types": "./src/playwright/services/fixtures.mts",
+      "default": "./src/services/playwright-test-entry.mjs"
+    },
     "./commands": "./src/commands/index.mts",
     "./make": "./src/commands/make-test.command.mts",
     "./anatomy": "./src/services/anatomy.mts",

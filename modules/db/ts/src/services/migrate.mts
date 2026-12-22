@@ -2,7 +2,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { sql } from 'drizzle-orm';
-import { type Clock, LaunchwrightError, type Logger, messageOf, systemClock } from '@launchwrighthq/kernel';
+import { type Clock, LaunchwrightError, type Logger, systemClock } from '@launchwrighthq/kernel';
 import { sha256 } from '@launchwrighthq/kernel/fs';
 import type { AdoptConfig } from '../config.mts';
 import { BASELINE_PREFIX, hasBaseline, KIT_TABLE, kitAdopt, type KitHistory, type KitMigration, kitState, readKitHistory } from './adopt.mts';
@@ -10,7 +10,7 @@ import type { Db } from './client.mts';
 import { inTransaction, migrationFiles, splitStatements, withoutSchema } from './diff.mts';
 import { lockClass } from './lock-classes.mts';
 import { DEFAULT_SCHEMA, resolveTableName, type TableMap } from './names.mts';
-import { pgError, rowsOf, SQLSTATE, tableExists } from './sql.mts';
+import { pgError, pgMessage, rowsOf, SQLSTATE, tableExists } from './sql.mts';
 
 /** The advisory lock key that `migrate()` holds for its run, and `resetSchema()` for its transaction. */
 export const MIGRATION_LOCK = lockClass('db.migration');
@@ -144,7 +144,7 @@ function checkUnchanged(files: MigrationFile[], done: Applied[]): void {
 
 /**
  * Drops the schema of `db` with every table in it and creates it empty, under the migration lock.
- * `lw db reset` calls it only in a local or test environment.
+ * `lw db reset` calls it after its confirmation.
  */
 export async function resetSchema(db: Db, opts: { adopt?: AdoptConfig | undefined } = {}): Promise<void> {
   await db.transaction(async (tx) => {
@@ -213,7 +213,7 @@ async function runStatements(tx: Db, statements: string[], code: string, migrati
     try {
       await tx.execute(sql.raw(statement));
     } catch (cause) {
-      throw new LaunchwrightError(code, `Migration ${migration} failed: ${messageOf(cause)}`, { cause, context: { migration } });
+      throw new LaunchwrightError(code, `Migration ${migration} failed: ${pgMessage(cause)}`, { cause, context: { migration } });
     }
   }
 }

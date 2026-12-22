@@ -126,6 +126,7 @@ manifest of each module.
 | [testing](modules/testing/) | shared | Vitest and Playwright presets, isolation guards, fake clock, recorded HTTP, worker count, golden files and run record types | [docs](https://launchwrighthq.github.io/framework/reference/modules/testing) |
 | [tunnel](modules/tunnel/) | ts | Tunnels to a local port: cloudflared, ngrok and tailscale drivers | [docs](https://launchwrighthq.github.io/framework/reference/modules/tunnel) |
 | [ui](modules/ui/) | ts | Seed colour token pipeline, theme plugin API, and Solid and React kits on one token set; lw theme brand calls the brand module | [docs](https://launchwrighthq.github.io/framework/reference/modules/ui) |
+| [userbots](modules/userbots/) | ts | Telegram accounts of a company that read public data: sign-in by phone, sealed sessions, a daily limit and a gap per account, one account per call under a lease, username lookup, console endpoints | [docs](https://launchwrighthq.github.io/framework/reference/modules/userbots) |
 | [webhooks](modules/webhooks/) | ts | Outbound webhooks with HMAC signatures, SSRF guard, Retry-After, delivery log and resend; inbound raw-body verification and receipt dedupe | [docs](https://launchwrighthq.github.io/framework/reference/modules/webhooks) |
 | [weights](modules/weights/) | py | weights.lock with a sha256 per file, a digest-addressed cache, broker-signed URL fetch with a storage mirror | [docs](https://launchwrighthq.github.io/framework/reference/modules/weights) |
 <!-- lw-docs:modules:end -->

@@ -16,6 +16,10 @@ allowBuilds:
   ssh2: false
   # The postinstall of tesseract.js only prints a donation notice.
   tesseract.js: false
+  # GramJS connects over TCP, so the native parts of its WebSocket package stay out.
+  bufferutil: false
+  utf-8-validate: false
+  es5-ext: false
 
 minimumReleaseAgeExclude:
   - '@aws-sdk/core@3.981.0'

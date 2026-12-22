@@ -1,6 +1,6 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { copyFile, link, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, link, mkdir, readdir, readFile, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -79,6 +79,22 @@ export interface LocalGrant {
 
 function isMissing(err: unknown): boolean {
   return (err as NodeJS.ErrnoException | undefined)?.code === 'ENOENT';
+}
+
+/** Tries of a write whose folder a delete by prefix of another caller removes at the same time. */
+const FOLDER_ATTEMPTS = 5;
+
+/** Makes the folder of `file` and runs `write`. Runs both again when the folder went away between them. */
+async function inFolder(file: string, write: () => Promise<void>): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await mkdir(dirname(file), { recursive: true });
+      await write();
+      return;
+    } catch (cause) {
+      if (!isMissing(cause) || attempt >= FOLDER_ATTEMPTS) throw cause;
+    }
+  }
 }
 
 function ioError(op: string, key: string, cause: unknown): LaunchwrightError {
@@ -173,7 +189,6 @@ export class LocalStorageDriver extends BaseDriver implements StorageDriver {
     try {
       await mkdir(dirname(tmp), { recursive: true });
       await pipeline(toReadable(body), createWriteStream(tmp));
-      await mkdir(dirname(file), { recursive: true });
       await this.place(tmp, file, key, opts.ifAbsent === true);
       const meta: LocalMeta = {
         ...(opts.contentType !== undefined ? { contentType: opts.contentType } : {}),
@@ -194,11 +209,11 @@ export class LocalStorageDriver extends BaseDriver implements StorageDriver {
    */
   private async place(tmp: string, file: string, key: string, ifAbsent: boolean): Promise<void> {
     if (!ifAbsent) {
-      await rename(tmp, file);
+      await inFolder(file, () => rename(tmp, file));
       return;
     }
     try {
-      await link(tmp, file);
+      await inFolder(file, () => link(tmp, file));
     } catch (cause) {
       if ((cause as NodeJS.ErrnoException).code === 'EEXIST') throw alreadyExists(key, this.name);
       throw cause;
@@ -227,12 +242,13 @@ export class LocalStorageDriver extends BaseDriver implements StorageDriver {
   async head(key: string): Promise<ObjectInfo | null> {
     const file = this.path(key);
     try {
-      const info = await stat(file);
+      const info = await stat(file, { bigint: true });
       if (!info.isFile()) return null;
       const meta = await this.readMeta(key);
       return {
         key,
-        size: info.size,
+        size: Number(info.size),
+        etag: `${info.mtimeNs.toString(16)}-${info.size.toString(16)}`,
         lastModified: info.mtime,
         ...(meta.contentType !== undefined ? { contentType: meta.contentType } : {}),
         ...(meta.metadata !== undefined ? { metadata: meta.metadata } : {}),
@@ -258,22 +274,41 @@ export class LocalStorageDriver extends BaseDriver implements StorageDriver {
     const keys: string[] = [];
     for await (const item of this.list(prefix)) keys.push(item.key);
     for (const key of keys) await this.delete(key);
+    await this.prune(keys.flatMap((key) => [this.path(key), this.metaPath(key)]));
     return keys.length;
+  }
+
+  /** Removes the folders of `files` that are empty, and their parents, up to the root. */
+  private async prune(files: string[]): Promise<void> {
+    for (const start of new Set(files.map((file) => dirname(file)))) {
+      for (let dir = start; dir !== this.root; dir = dirname(dir)) {
+        try {
+          await rmdir(dir);
+        } catch (cause) {
+          if (isMissing(cause)) continue;
+          if (['ENOTEMPTY', 'EEXIST'].includes((cause as NodeJS.ErrnoException).code ?? '')) break;
+          throw ioError('remove the folder', dir, cause);
+        }
+      }
+    }
   }
 
   async copy(from: string, to: string, opts: CopyOptions = {}): Promise<void> {
     const source = this.path(from);
     const target = this.path(to);
+    const tmp = join(this.root, TMP_DIR, randomUUID());
     try {
       const meta = await this.readMeta(from);
-      await mkdir(dirname(target), { recursive: true });
-      await copyFile(source, target);
+      await mkdir(dirname(tmp), { recursive: true });
+      await copyFile(source, tmp);
+      await this.place(tmp, target, to, false);
       await this.writeMeta(to, {
         ...meta,
         ...(opts.metadata !== undefined ? { metadata: { ...opts.metadata } } : {}),
         ...(opts.contentType !== undefined ? { contentType: opts.contentType } : {}),
       });
     } catch (cause) {
+      await rm(tmp, { force: true });
       if (isMissing(cause)) throw notFound(from, this.name);
       throw ioError('copy', from, cause);
     }
@@ -338,7 +373,13 @@ export class LocalStorageDriver extends BaseDriver implements StorageDriver {
       await rm(file, { force: true });
       return;
     }
-    await mkdir(dirname(file), { recursive: true });
-    await writeFile(file, JSON.stringify(meta));
+    const tmp = join(this.root, TMP_DIR, randomUUID());
+    try {
+      await mkdir(dirname(tmp), { recursive: true });
+      await writeFile(tmp, JSON.stringify(meta));
+      await inFolder(file, () => rename(tmp, file));
+    } finally {
+      await rm(tmp, { force: true });
+    }
   }
 }

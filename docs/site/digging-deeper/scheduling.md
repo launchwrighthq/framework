@@ -234,7 +234,7 @@ app.get(INTERVALS).every('podcasts.feed_check', () => settings.feedCheckMinutes(
 |---|---|
 | Interval | A number of milliseconds, or a function that the runner reads before each wait, so a config change takes effect at the next run. A later value that is not a positive integer, or a read that throws, logs `queue.interval.every`, and the last good value stays. |
 | Overlap | A tick of a task whose last run is still open is skipped (`busy`). A run never overlaps itself. |
-| Leader | With `leader` (the default), each run takes the leader lock `<name>` and gives it back. A process without the lock skips the tick (`not_leader`). Set `leader: false` for work that every replica must do, such as a local cache refresh. |
+| Leader | With `leader` (the default), each run takes the leader lock `<name>` and gives it back. A process without the lock skips the tick (`not_leader`), and so does a run that gets the lock after the runner stopped. Set `leader: false` for work that every replica must do, such as a local cache refresh. |
 | Lock | `lock` names the leader lock when it is not the task name: a string, or a function that each run reads. The Python `IntervalRunner.every(name, seconds, work, lock=)` takes the same option. |
 | Start | No task runs before the app is `running`. `atStart` runs the task once as soon as it is. |
 | Role | On a process that does not run `jobs`, `every()` adds nothing. |
@@ -289,7 +289,8 @@ await withKeyLock(db, `show:${showId}`, 5_000, () => shows.reorderEpisodes(showI
 ```
 
 An error of `fn` goes to the caller after the lock is free. The key lock waits for its turn. The
-leader lock never waits: it returns `false` at once.
+leader lock never waits: it returns `false` at once. The wait can be longer than
+`db.session.statementTimeoutMs`, because `statement_timeout` is off for the wait alone.
 
 ## Scheduling in Python {#scheduling-in-python}
 

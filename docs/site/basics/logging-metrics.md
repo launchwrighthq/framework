@@ -24,8 +24,8 @@ sources:
   - modules/http/py/src/launchwright/http/services/metrics.py
   - modules/http/ts/src/provider.mts
 synced:
-  commit: 9f0160f6a
-  hash: sha256:85ae7c778c16f7a3635ec52ba15dce652d5f866bdf3a442d0639b32a3d294c4f
+  commit: 45cf97413
+  hash: sha256:a739c588fa9f7449f836fda387c6527630aef723cded43b879e98d8cb31b3659
 ---
 
 # Logging and Metrics
@@ -209,6 +209,10 @@ terms. A term matches when its words are words of the key in a row, so `card sec
 A secret can also sit inside a string, for example a Postgres URL with a password in an error
 message. The error drivers run `scrubString` on every string of an event. It hides a URL password,
 a bearer value and a Telegram bot token.
+
+A server event keeps the query of a URL and hides only the value of a secret parameter, such as
+`token`, `code` or `signature`. `/login?token=abc&page=2` becomes `/login?token=[scrubbed]&page=2`.
+`secrets.redact.words` adds a parameter, and `secrets.redact.allow` keeps one visible.
 
 > [!NOTE]
 > Redaction is a safety net. Do not log a secret on purpose. The log line of an unexpected HTTP

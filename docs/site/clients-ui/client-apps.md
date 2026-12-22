@@ -125,6 +125,7 @@ browser build does not depend on tree shaking to stay free of Node built-ins.
 | `@launchwrighthq/client` | Browser and server | The API client, the page and route types, the `Platform` seam, the Mini App and PWA helpers. |
 | `@launchwrighthq/client/solid`, `@launchwrighthq/client/react` | Browser and server | `startClient`, `loader`, `head`, `SessionGate` and the hooks of one UI library. |
 | `@launchwrighthq/client/server` | Server only | `clientProvider`, `clientRoutes`, the page renderer, `prerender` and the minimum versions. |
+| `@launchwrighthq/client/qa` | Vite config | `qaStatesPage`, the plugin of the QA state page. |
 | `@launchwrighthq/client/solid/server`, `@launchwrighthq/client/react/server` | Server only | `createSolidServerEntry` or `createReactServerEntry`, and the adapter of the library. |
 | `@launchwrighthq/client/demo` | Browser | `startDemo`, the host emulation from the query, the demo banner and the UI elements pages of a [demo build](#demo-builds). |
 | `@launchwrighthq/client/example` | Build only | The example adapter of kind `client` that `lw example` loads. |
@@ -713,6 +714,8 @@ component with the JSON props, so a QA run can capture each member of a state un
 
 ```ts
 // apps/client/vite.config.ts
+import { qaStatesPage } from '@launchwrighthq/client/qa';
+
 qaStatesPage({
   framework: 'solid',
   components: { EpisodeRow: './src/components/episode-row.tsx' },
@@ -731,7 +734,7 @@ its plugin in `htmlTransforms`, or pass `htmlTransforms: 'all'` to run every hoo
 qaStatesPage({ framework: 'solid', components: { EpisodeRow: './src/components/episode-row.tsx' }, htmlTransforms: ['app-fonts'] });
 ```
 
-The states host is part of the public QA library `launchwrighthq/qa`. `@launchwrighthq/client`
+The states host is part of the public QA library `launchwrighthq/qa`. `@launchwrighthq/client/qa`
 re-exports `qaStatesPage`, `QA_STATES_PATH` and `QA_STATES_ATTRIBUTE` from its `./states-host`
 export, so a library fix reaches the project with the next pin of the library.
 

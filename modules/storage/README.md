@@ -56,6 +56,13 @@ capability `conditionalPut`, and a driver without it throws `storage.capability.
 AWS S3 honors `If-None-Match` on a put. A store that ignores it writes the object a second time,
 so check the store before you rely on the option. The Python drivers have no `ifAbsent`.
 
+## The `local` driver
+
+`put` and `copy` write a temp file under `.lw-tmp` and rename it, so a reader never sees half of an
+object or of its metadata file. `head` and `list` give an `etag` of the modification time and the size of the file, in hex.
+TS and Python give the same value for one file. `deletePrefix` also removes the folders that it
+emptied, up to the root.
+
 ## Keys and templates
 
 A key segment holds letters, digits, `.`, `_`, `-` and `=`, and may start with one dot. So

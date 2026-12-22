@@ -44,12 +44,15 @@ def test_config_adds_and_replaces_entries() -> None:
                 "trainers": ["ai-toolkit"],
                 "loaders": ["comfyui"],
                 "aiToolkit": {"arch": "sdxl", "x": 1},
+                "noiseScheduler": "ddpm",
             },
             "chroma": {"trainers": ["ai-toolkit"], "aiToolkit": {"arch": "chroma"}},
         }
     )
     assert table.loaders_for("sdxl") == ["comfyui"]
     assert table.get("sdxl").ai_toolkit == {"arch": "sdxl", "x": 1}
+    assert table.get("sdxl").noise_scheduler == "ddpm"
+    assert table.get("chroma").noise_scheduler == "flowmatch"
     assert table.get("chroma").loaders == frozenset({"diffusers", "comfyui"})
     assert BaseTable().loaders_for("sdxl") == ["comfyui", "diffusers"]
 
@@ -61,6 +64,8 @@ def test_config_adds_and_replaces_entries() -> None:
         {"loaders": ["a1111"]},
         {"target": "audio"},
         {"trainers": ["musubi-tuner"], "musubi": {"arch": "ltx"}},
+        {"noiseScheduler": ""},
+        {"noiseScheduler": 1},
     ],
 )
 def test_config_refuses_a_bad_entry(entry: dict[str, object]) -> None:

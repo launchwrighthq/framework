@@ -1,7 +1,7 @@
-// The optional MTProto user client. The wrapper runs against a fake GramJS, and the loader against
-// a fake importer.
+// The optional MTProto user client. The wrapper runs against a fake GramJS.
 import { describe, expect, it } from 'vitest';
-import { type GramJsClient, type GramJsModule, loadGramJs, UserClient } from '../../../../src/mtproto/index.mts';
+import { type GramJsClient, type GramJsModule, UserClient } from '../../../../src/mtproto/index.mts';
+import { recordingLogger } from '../../../support/recording-logger.mts';
 
 function fakeGramJs() {
   const calls: string[] = [];
@@ -74,6 +74,25 @@ describe('mtproto user client (fake GramJS)', () => {
     expect(seen[0]?.proxy).toEqual({ ip: '192.0.2.9', port: Number(new URL(proxy).port), socksType: 5, username: 'u@x', password: 'p:w' });
   });
 
+  it('passes the flood, reconnect and logger options to GramJS', async () => {
+    const mod = await fakeGramJs().loader();
+    const seen: Record<string, unknown>[] = [];
+    const Spy = class extends mod.TelegramClient {
+      constructor(s: unknown, apiId: number, apiHash: string, opts: Record<string, unknown>) {
+        super(s, apiId, apiHash, opts);
+        seen.push(opts);
+      }
+    };
+    const loader = async () => ({ ...mod, TelegramClient: Spy });
+    const logger = recordingLogger();
+    await UserClient.connect({ apiId: 1, apiHash: 'h', session: 's', floodSleepThreshold: 0, autoReconnect: false, logger, loader });
+    await UserClient.connect({ apiId: 1, apiHash: 'h', session: 's', loader });
+    expect(seen[0]).toMatchObject({ floodSleepThreshold: 0, autoReconnect: false });
+    (seen[0]?.['baseLogger'] as { warn(m: string): void }).warn('lost');
+    expect(logger.lines).toEqual([{ level: 'warn', message: 'lost', fields: undefined }]);
+    expect(seen[1]).toEqual({ connectionRetries: 5 });
+  });
+
   it('refuses a proxy that is not socks5 and names no part of it', async () => {
     const { loader } = fakeGramJs();
     const err = await UserClient.connect({ apiId: 1, apiHash: 'h', session: 's', proxy: 'http://u:secret-pw@h:8080', loader }).catch((e: unknown) => e);
@@ -95,23 +114,5 @@ describe('mtproto user client (fake GramJS)', () => {
   it('refuses a missing apiId or apiHash', async () => {
     const { loader } = fakeGramJs();
     await expect(UserClient.connect({ apiId: 0, apiHash: '', session: '', loader })).rejects.toMatchObject({ code: 'telegram.mtproto.config' });
-  });
-});
-
-describe('loadGramJs', () => {
-  it('names the missing package when GramJS is not installed', async () => {
-    const missing = async (name: string): Promise<never> => {
-      throw Object.assign(new Error(`Cannot find package '${name}'`), { code: 'ERR_MODULE_NOT_FOUND' });
-    };
-    await expect(loadGramJs(missing)).rejects.toMatchObject({ code: 'telegram.mtproto.missing', message: expect.stringContaining('"telegram"') });
-  });
-
-  it('loads the TelegramClient and StringSession of GramJS', async () => {
-    class TelegramClient {}
-    class StringSession {}
-    const packages: Record<string, unknown> = { telegram: { TelegramClient }, 'telegram/sessions': { StringSession } };
-    const mod = await loadGramJs(async (name) => packages[name]);
-    expect(mod.TelegramClient).toBe(TelegramClient);
-    expect(mod.StringSession).toBe(StringSession);
   });
 });

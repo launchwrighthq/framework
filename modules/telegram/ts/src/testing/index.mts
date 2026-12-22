@@ -7,6 +7,18 @@ import { signInitData } from '../miniapp/services/init-data.mts';
 import { telegramTables } from '../schema.mts';
 
 export { type ContractClock, rateGateContract, sessionContract, stateContract, vaultContract } from './contracts.mts';
+export {
+  type FakeAnswer,
+  type FakeLinkCall,
+  type FakeLinks,
+  fakeLinks,
+  type FakeLinkScript,
+  type FakeSignIn,
+  fakeSignIn,
+  fakeTelegramLink,
+  type FakeTelegramLink,
+  telegramRefusal,
+} from './fake-link.mts';
 // The fake Telegram server with the `/__tg` chat page and the update factories live in the QA
 // library. This entry keeps their names.
 export {

@@ -1,6 +1,6 @@
 // The browser bundle imports this file, so it imports only the browser-safe `kernel/redact`.
 // `index.mts` passes the kernel lists of `secrets.redact` to `followRedactLists`.
-import { keyMatcher, REDACTED, redactValue } from '@launchwrighthq/kernel/redact';
+import { keyMatcher, REDACTED, redactValue, secretParam } from '@launchwrighthq/kernel/redact';
 
 /** The project lists of `secrets.redact`: the shape of `RedactLists` of the kernel. */
 export interface ProjectRedactLists {
@@ -54,6 +54,15 @@ function isSecretDefault(key: string): boolean {
     projectTest = { from: lists, terms: baseTerms, test: secretKeyTest([...baseTerms, ...lists.words], lists.allow) };
   }
   return projectTest.test(key);
+}
+
+/**
+ * True for a URL parameter whose value an error event hides: a secret key of the default rule, or
+ * a name of `SECRET_PARAMS` of the kernel that `secrets.redact.allow` does not hold.
+ */
+export function isSecretParam(name: string): boolean {
+  if (isSecretDefault(name)) return true;
+  return secretParam(name) && !projectLists().allow.some((a) => a.toLowerCase() === name.toLowerCase());
 }
 
 /**

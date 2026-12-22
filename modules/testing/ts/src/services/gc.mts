@@ -3,7 +3,7 @@
 // of removed checkouts.
 import { existsSync, readdirSync } from 'node:fs';
 import { request } from 'node:http';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import pg from 'pg';
 import { pidAlive } from './process.mts';
@@ -95,8 +95,11 @@ function migrationFolders(dir: string): string[] {
   return out;
 }
 
+/** Config `db.adopt`, as the db module parses it. */
+type Adopt = { from: string; folder?: string };
+
 interface DbTesting {
-  schemaHash(source: { migrations?: string }): Promise<string>;
+  schemaHash(source: { migrations?: string; adopt?: Adopt }): Promise<string>;
   recordedTablesSchemas(checkout: string): Set<string>;
 }
 
@@ -112,13 +115,47 @@ export type TablesSchemas = (root: string) => Promise<Set<string>>;
 
 const dbTables: TablesSchemas = async (root) => (await dbTesting()).recordedTablesSchemas(root);
 
+/** The config section `db` as gc reads it. */
+export interface DbSection {
+  migrations?: string;
+  adopt?: unknown;
+}
+
+export interface SchemasOptions {
+  hash?: SchemaHasher;
+  tables?: TablesSchemas;
+  /** The config section `db` of the project. */
+  db?: DbSection | undefined;
+  /** The project folder that the paths of `db` start from. Default: the checkout. */
+  project?: string | undefined;
+}
+
+/** The schema hash of `testDb({ migrations, adopt })` with the values of `db`, or null when `db.adopt` names no folder. */
+async function adoptedHash(project: string, db: DbSection): Promise<string | null> {
+  if (db.adopt === undefined) return null;
+  const { adoptConfig } = await import('@launchwrighthq/db');
+  const parsed = adoptConfig.safeParse(db.adopt);
+  if (!parsed.success) {
+    const keys = parsed.error.issues.map((i) => `db.adopt.${i.path.join('.')} ${i.message}`);
+    throw new LaunchwrightError('testing.gc', `Config key db.adopt is invalid: ${keys.join('; ')}`, { context: { keys } });
+  }
+  if (parsed.data.from !== 'drizzle-kit') return null;
+  const adopt = { ...parsed.data, folder: resolve(project, parsed.data.folder) };
+  return (await dbTesting()).schemaHash({ migrations: resolve(project, db.migrations ?? 'packages/db/migrations'), adopt });
+}
+
 /**
  * The schema hashes that the packages of the checkout at `root` produce now: each `migrations` folder
- * with SQL files, the empty schema, and the tables schemas that the test files used in their last run.
+ * with SQL files, the folder `db.migrations`, also after its adopted history, the empty schema, and the
+ * tables schemas that the test files used in their last run.
  */
-export async function checkoutSchemas(root: string, hash: SchemaHasher = dbHash, tables: TablesSchemas = dbTables): Promise<Set<string>> {
+export async function checkoutSchemas(root: string, opts: SchemasOptions = {}): Promise<Set<string>> {
+  const { hash = dbHash, tables = dbTables, db = {}, project = root } = opts;
   const hashes = new Set([await hash(undefined), ...(await tables(root))]);
   for (const folder of migrationFolders(root)) hashes.add(await hash(folder));
+  if (db.migrations !== undefined && existsSync(resolve(project, db.migrations))) hashes.add(await hash(resolve(project, db.migrations)));
+  const adopted = await adoptedHash(project, db);
+  if (adopted !== null) hashes.add(adopted);
   return hashes;
 }
 
@@ -240,11 +277,11 @@ export interface GcResult {
  * the stale test databases, deletes the vhosts of ended runs, and removes the Redis of each removed
  * checkout.
  */
-export async function gcTestServices(root: string, opts: ServicesOptions = {}): Promise<GcResult> {
+export async function gcTestServices(root: string, opts: ServicesOptions & Pick<SchemasOptions, 'db' | 'project'> = {}): Promise<GcResult> {
   const services = await testServices(root, opts);
   const rabbit = installedServices(root).includes('rabbitmq');
   const env = await startServices(services, rabbit ? ['postgres', 'rabbitmq'] : ['postgres']);
-  const databases = await dropStaleDatabases(env.LW_TEST_DATABASE_URL!, { checkout: services.root, current: await checkoutSchemas(services.root) });
+  const databases = await dropStaleDatabases(env.LW_TEST_DATABASE_URL!, { checkout: services.root, current: await checkoutSchemas(services.root, { db: opts.db, project: opts.project }) });
   const vhosts = rabbit ? await deleteStaleVhosts(env.LW_TEST_RABBITMQ_API_URL!) : [];
   const redis: string[] = [];
   for (const checkout of await services.checkouts()) {

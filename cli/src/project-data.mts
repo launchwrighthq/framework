@@ -83,7 +83,7 @@ export async function poolNames(root: string): Promise<string[]> {
 
 function isCommand(value: unknown): value is ConfigCommand {
   const c = value as Partial<ConfigCommand> | null;
-  return typeof c?.name === 'string' && typeof c.app === 'string' && typeof c.command === 'string';
+  return typeof c?.name === 'string' && typeof c.app === 'string' && (typeof c.command === 'string' || Array.isArray(c.command));
 }
 
 /**

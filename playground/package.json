@@ -72,6 +72,7 @@
     "@launchwrighthq/testing": "workspace:*",
     "@launchwrighthq/tunnel": "workspace:*",
     "@launchwrighthq/ui": "workspace:*",
+    "@launchwrighthq/userbots": "workspace:*",
     "@launchwrighthq/webhooks": "workspace:*"
   },
   "devDependencies": {

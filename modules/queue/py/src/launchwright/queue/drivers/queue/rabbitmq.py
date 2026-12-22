@@ -21,7 +21,7 @@ from typing import Any, Protocol
 
 import pika  # type: ignore[import-untyped]
 import psycopg
-from launchwright.kernel import LaunchwrightError, SectionModel
+from launchwright.kernel import Clock, LaunchwrightError, SectionModel, SystemClock
 from pika.exceptions import (  # type: ignore[import-untyped]
     AMQPChannelError,
     AMQPConnectionError,
@@ -33,7 +33,16 @@ from pydantic.alias_generators import to_camel
 
 from ...services.effect_page import MAX_PAGE_LIMIT
 from ...services.lanes import DEFAULT_LANE, LaneRoutes, Lanes
-from .contract import MAX_RESULT_BYTES, ClaimAffinity, ClaimedJob, Wake, wake_ids
+from .contract import (
+    MAX_RESULT_BYTES,
+    ClaimAffinity,
+    ClaimedJob,
+    SentWakes,
+    Wake,
+    WakeMessage,
+    wake_body,
+    wake_message,
+)
 from .postgres import ClaimFilter, Connect, PostgresConfig, PostgresQueueDriver, poll_only_patterns
 
 log = logging.getLogger("launchwright.queue.rabbitmq")
@@ -230,15 +239,15 @@ class PikaWake:
                 self._conn.close()
 
 
-def decode(body: bytes) -> tuple[str, int]:
-    """The job id and generation of a wake message. Raise ``queue.rabbitmq.message``."""
+def decode(body: bytes) -> WakeMessage:
+    """The id, the generation and the kind of a wake. Raise ``queue.rabbitmq.message``."""
     try:
         message = json.loads(body)
     except ValueError as error:
         raise LaunchwrightError(
             "queue.rabbitmq.message", "a wake message is not {id, generation} JSON"
         ) from error
-    return wake_ids(message, "queue.rabbitmq.message")
+    return wake_message(message, "queue.rabbitmq.message")
 
 
 class RabbitMqQueueDriver(PostgresQueueDriver):
@@ -251,11 +260,13 @@ class RabbitMqQueueDriver(PostgresQueueDriver):
         connect: Connect | None = None,
         *,
         wake: WakeConnect | None = None,
+        clock: Clock | None = None,
         result_max_bytes: int = MAX_RESULT_BYTES,
         effect_page_max: int = MAX_PAGE_LIMIT,
     ) -> None:
         """``result_max_bytes`` and ``effect_page_max`` are the limits of the ``postgres``
-        driver: settings ``queue.resultMaxBytes`` and ``queue.effects.pageMax``."""
+        driver: settings ``queue.resultMaxBytes`` and ``queue.effects.pageMax``. ``clock`` times
+        the wait for a wake message. The job rows keep the database clock."""
         config = RabbitMqConfig.model_validate(dict(cfg))
         super().__init__(
             PostgresConfig(
@@ -278,6 +289,7 @@ class RabbitMqQueueDriver(PostgresQueueDriver):
                 config.url, config.project, config.delivery_limit, config.poll_slice_ms / 1000
             )
         )
+        self._wake_clock: Clock = clock or SystemClock()
         self._publisher: WakeChannel | None = None
         self._consumer: WakeChannel | None = None
 
@@ -320,7 +332,7 @@ class RabbitMqQueueDriver(PostgresQueueDriver):
         if any(fnmatchcase(wake.kind, pattern) for pattern in self.poll_only):
             return
         queue = self.queue_of(self._lanes.lane_of(wake.kind, wake.payload))
-        body = json.dumps({"id": wake.id, "generation": wake.generation}).encode()
+        body = json.dumps(wake_body(wake)).encode()
         try:
             self._channel("publish").publish(queue, body)
         except LaunchwrightError as error:
@@ -362,29 +374,51 @@ class RabbitMqQueueDriver(PostgresQueueDriver):
     ) -> ClaimedJob | None:
         """Wait for one wake message on the queues of ``lanes`` (every lane when empty), claim
         its job and commit, then acknowledge the message. None after ``timeout_s``, or for a
-        stale or poison message. A failed claim gives the message back and raises."""
+        stale or poison message. A failed claim gives the message back and raises. A wake of a
+        kind outside ``kinds`` goes back to its lane as a new message, and the wait goes on."""
         claims: ClaimFilter = {
             "affinity": affinity,
             "only_affinity": only_affinity,
             "routes": routes,
         }
         queues = [self.queue_of(lane) for lane in (lanes or self._lanes.names)]
-        delivery = await asyncio.to_thread(self._wait, queues, timeout_s)
-        if delivery is None:
-            return None
-        try:
-            job_id, generation = decode(delivery.body)
-        except LaunchwrightError as error:
-            log.warning("%s: the message goes to the dead-letter queue", error.code)
-            await asyncio.to_thread(delivery.reject)
-            return None
-        try:
-            job = await self.claim_one(job_id, generation, kinds, owner, lease_ms, **claims)
-        except (LaunchwrightError, psycopg.Error):
-            await asyncio.to_thread(delivery.release)
-            raise
-        await asyncio.to_thread(delivery.ack)
-        return job
+        deadline = self._wake_clock.timestamp() + timeout_s
+        left = timeout_s
+        sent = SentWakes()
+        while True:
+            delivery = await asyncio.to_thread(self._wait, queues, max(0.0, left))
+            if delivery is None:
+                return None
+            try:
+                message = decode(delivery.body)
+            except LaunchwrightError as error:
+                log.warning("%s: the message goes to the dead-letter queue", error.code)
+                await asyncio.to_thread(delivery.reject)
+                return None
+            job: ClaimedJob | None = None
+            left_out = message.left_out(kinds)
+            try:
+                if left_out:
+                    again = await self._waiting_wake(message)
+                    if again is not None:
+                        await self.wake(again)
+                else:
+                    job_id, generation = message.id, message.generation
+                    job = await self.claim_one(job_id, generation, kinds, owner, lease_ms, **claims)
+            except (LaunchwrightError, psycopg.Error):
+                await asyncio.to_thread(delivery.release)
+                raise
+            await asyncio.to_thread(delivery.ack)
+            left = deadline - self._wake_clock.timestamp()
+            if not left_out or left <= 0:
+                return job
+            # A lane that holds only wakes of other kinds must not hide the other lanes, nor make
+            # this loop spin.
+            queues = [*queues[1:], *queues[:1]]
+            if not sent.came_around(f"{message.id}.{message.generation}"):
+                continue
+            await self._wake_clock.sleep(min(self.rabbit.poll_slice_ms / 1000, left))
+            left = deadline - self._wake_clock.timestamp()
 
     def close(self) -> None:
         """Close both channels."""

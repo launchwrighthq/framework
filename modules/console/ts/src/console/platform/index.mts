@@ -13,6 +13,7 @@ import {
   paymentsFacts,
   settingsFacts,
   tenantsFacts,
+  userbotsFacts,
 } from './page-facts.mts';
 
 export const PLATFORM_PAGES: readonly PageEntry[] = [
@@ -22,6 +23,7 @@ export const PLATFORM_PAGES: readonly PageEntry[] = [
   modulePage('payments', ordersFacts, () => import('./orders.page.tsx')),
   modulePage('payments', entitlementsFacts, () => import('./entitlements.page.tsx')),
   modulePage('tenancy', tenantsFacts, () => import('./tenants.page.tsx')),
+  modulePage('userbots', userbotsFacts, () => import('./userbots.page.tsx')),
   modulePage('llm', llmCallsFacts, () => import('./llm-calls.page.tsx')),
   modulePage('llm', llmPricesFacts, () => import('./llm-prices.page.tsx')),
   modulePage('llm', llmPromptsFacts, () => import('./llm-prompts.page.tsx')),

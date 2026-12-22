@@ -11,8 +11,8 @@ sources:
   - modules/qa/ts/src/ssr/services/probe.mts
   - modules/qa/ts/src/ssr/services/verdict.mts
 synced:
-  commit: 4b24eae5a
-  hash: sha256:e7017fba2e95e13daca2e050a1ac1a8b5d9dd114d28e8f9ab788865234b46489
+  commit: 45cf97413
+  hash: sha256:25de41358f383f33886e9526eb9c3691ebffc28b9bdb5d482e8f049eafaef45b
 ---
 
 # QA Runs
@@ -71,7 +71,7 @@ and `lw-qa-world`. They guide a pass step by step.
 The library also carries the device targets with `lw qa device` ([QA Devices](qa-devices.md)) and
 the issue intake with `lw qa intake` ([QA Intake](qa-intake.md)). Both run with module `qa` alone.
 The `/__states` host and the fake Telegram server with the `/__tg` chat page are library code too.
-`@launchwrighthq/client` re-exports `qaStatesPage`, and `@launchwrighthq/telegram/testing`
+`@launchwrighthq/client/qa` re-exports `qaStatesPage`, and `@launchwrighthq/telegram/testing`
 re-exports `FakeBotApi` and `serveFakeTelegram`, so a project keeps its imports.
 Another module can still extend `lw qa`: `lw qa` loads the export `qaExtension` of each module whose
 config section is named `qa-<x>`. A section whose package does not load fails with `qa.extension`.

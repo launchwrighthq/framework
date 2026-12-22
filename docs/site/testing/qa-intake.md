@@ -7,9 +7,10 @@ sources:
   - modules/qa/ts/src/intake/index.mts
   - modules/qa/ts/src/intake/provider.mts
   - modules/qa/ts/src/commands/qa.command.mts
+  - modules/qa/ts/src/intake/services/gramjs.mts
 synced:
-  commit: 4b24eae5a
-  hash: sha256:ab1a1b5e6d9c3261999000d85244e7c37bb452b70c428def38ef235b5e167d61
+  commit: 45cf97413
+  hash: sha256:e73139734708f998ec60745a3e4e4bbae6d3df56d815074d7f9c5b530b638b05
 ---
 
 # QA Intake
@@ -62,10 +63,13 @@ this provider and not the one of the library: the library reads its own copy of 
 | `qa.intake.maxFileMb` | `200` | A larger file is `skipped: too-large`. |
 | `qa.intake.drivers.<name>` | none | The keys of one driver. `telegram-mtproto` takes `apiId`, `apiHash`, `session` and `proxy`. `telegram-bot` takes `token`, `apiUrl` and `pollTimeoutS`. |
 
-The `telegram-mtproto` driver needs the npm package `telegram` (GramJS, 2.26 or later). Without
-it, the driver fails with `qa.intake.telegram.peer`. The `telegram-bot` driver calls the Bot API
-with the library's own client. The `github` driver needs the GitHub CLI `gh` and no `telegram`
-package.
+The `telegram-mtproto` driver needs GramJS. Add the npm package `@launchwrighthq/gramjs`, which is GramJS
+on a current API layer. `lw qa` gives the library that package when the project has it. Else the library
+loads the npm package `telegram` (2.26 or later), so a project with that package keeps working. With
+neither, the driver fails with `qa.intake.telegram.peer`, and its message names `telegram`.
+
+The `telegram-bot` driver calls the Bot API with the library's own client. The `github` driver needs the
+GitHub CLI `gh` and no GramJS.
 
 ## Reading a GitHub Issue {#reading-a-github-issue}
 

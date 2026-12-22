@@ -592,10 +592,12 @@ patterns of equal length that match one registered kind fail boot with `queue.la
 
 With the `rabbitmq` driver, each lane has the quorum queue `<project>.<lane>`, with a delivery limit
 and the dead-letter exchange `<project>.dead`. The worker claims the row and commits before it
-acknowledges the wake message. A wake whose generation is lower than the row's is dropped.
+acknowledges the wake message. A wake whose generation is lower than the row's is dropped. A wake
+of a kind that the worker does not run goes back to the end of its lane while its job waits, so a
+worker of that kind gets it.
 
 With the `bullmq` driver, each lane has the BullMQ queue `wake-<lane>` under the key prefix
-`prefix`. A wake message holds `{ id, generation }`, and its BullMQ job id is
+`prefix`. A wake message holds `{ id, generation, kind }`, and its BullMQ job id is
 `<job id>.<generation>`, so a second wake of one job and generation adds nothing. An idle worker
 takes one message of its lanes with a BullMQ lock of `wakeLockMs` (30 seconds), claims the row
 and commits, then removes the message. A worker with no job kind takes no message. A lane name with a colon fails with `queue.bullmq.lane`, because BullMQ
@@ -603,6 +605,7 @@ refuses a colon in a queue name.
 
 | Case on `bullmq` | Behavior |
 |---|---|
+| Another kind | A wake of a kind that the worker does not run goes back to the end of its lane while its job waits. |
 | Stale message | A wake whose generation is lower than the row's claims nothing and is removed. |
 | Poison message | Data that is not `{ id, generation }` logs `queue.bullmq.poison` and is removed. |
 | Failed claim | A database error returns the message to its queue and raises `queue.bullmq.claim`. |

@@ -235,6 +235,10 @@
         "link": "/reference/modules/ui"
       },
       {
+        "text": "userbots",
+        "link": "/reference/modules/userbots"
+      },
+      {
         "text": "webhooks",
         "link": "/reference/modules/webhooks"
       },
