@@ -157,7 +157,10 @@ cache header of the parent and the admission class `bulk`.
 ### Route Options {#route-options}
 
 A route can override `auth`, `permission`, `rateLimit`, `cache`, `csrf`, `bodyLimit`,
-`bodyLimitAfterMiddleware`, `timeout`, `admission` and `csp`, and can add `middleware`. The route options run last and win over the group. The
+`bodyLimitAfterMiddleware`, `timeout`, `admission` and `csp`, and can add `middleware`. The route options run last and win over the group.
+
+`body: 'raw'` leaves the request body unread. `input` then holds the query and the path values only,
+and the handler reads `ctx.req` itself, for example to answer bad JSON in its own format. The
 partner webhook of the playground turns the CSRF check off for one route:
 
 ```ts

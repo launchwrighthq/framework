@@ -22,8 +22,8 @@ sources:
   - modules/storage/py/src/launchwright/storage/services/keys.py
   - contracts/storage-keys.schema.json
 synced:
-  commit: 5c58d9720
-  hash: sha256:d54c87f48f576f1be90698065b613a9dfc9e0eea9679de5b1c3c66e2607835e2
+  commit: 45cf97413
+  hash: sha256:329d9415c5211278b637c79aed215437d96f7792f5aeec92159fdaf98fbfea7d
 ---
 
 # File Storage
@@ -263,9 +263,9 @@ driver has the same calls:
 |---|---|
 | `put(key, body, opts?)` | Stores a `Uint8Array`, a string (UTF-8) or a `Readable`. `opts` has `contentType`, `cacheControl`, `metadata` and `ifAbsent`. |
 | `get(key)` | The body as a `Readable`, or `null` for a missing key. |
-| `head(key)` | `{ key, size, contentType, etag, lastModified, metadata }`, or `null`. |
+| `head(key)` | `{ key, size, contentType, etag, lastModified, metadata }`, or `null`. The `etag` of `local` comes from the modification time and the size of the file. |
 | `delete(key)` | Deletes one object. A missing key is not an error. |
-| `deletePrefix(prefix)` | Deletes every object with the prefix and returns the count. An empty prefix throws `storage.prefix.empty`. |
+| `deletePrefix(prefix)` | Deletes every object with the prefix and returns the count. `local` also removes the folders that it emptied. An empty prefix throws `storage.prefix.empty`. |
 | `copy(from, to, opts?)` | Copies one object. A missing source throws `storage.not_found`. `opts` has `metadata`, `contentType` and `checksum`. |
 | `list(prefix)` | An async iterable of objects. The order is not fixed. |
 

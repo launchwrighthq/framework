@@ -23,8 +23,8 @@ sources:
   - modules/mail/ts/src/console/index.mts
   - modules/mail/ts/src/console/services/mail.page.tsx
 synced:
-  commit: 989a78477
-  hash: sha256:415e875ed6de159a5b1514f3ae62d571c994a778df80d82e25cfaf72ed6c1bb5
+  commit: 45cf97413
+  hash: sha256:d8a98105fc8439e1bea21ac54a1e0f9305c574132cd8ee28b77b562cd5380486
 ---
 
 # Mail
@@ -93,7 +93,10 @@ export default defineConfig({
 ```
 
 The default transport is `log`. It sends nothing and writes one `mail.sent` line, so a new project
-runs without a provider. Boot builds each configured transport. A missing key fails the boot with
+runs without a provider. In `local` and `test` the line holds the subject, so you can read a sign-in
+code there. In each other environment it holds only the length of the subject, and the first send
+writes one `mail.not_sent` warning. The environment is `LW_ENV`, and a process without it counts as
+`local`. Set `LW_ENV` on each server, else its log holds the subjects. Boot builds each configured transport. A missing key fails the boot with
 `BootError` that names it, for example `mail.drivers.mailgun.apiKey`.
 
 ### Choosing a Transport {#choosing-a-transport}

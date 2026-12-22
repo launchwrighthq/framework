@@ -350,7 +350,7 @@ below:
 | `trainer.drivers.<name>.inheritEnv` | a short list | The names that the trainer gets from the worker. |
 | `storage.driver` | storage default | The storage driver of the LoRA files. |
 | `storage.prefix` | `lora` | The key prefix of the files. |
-| `bases.<key>` | none | A base-model entry: `target`, `trainers`, `loaders`, `aiToolkit`, `musubi`. |
+| `bases.<key>` | none | A base-model entry: `target`, `trainers`, `loaders`, `aiToolkit`, `musubi`, `noiseScheduler`. `noiseScheduler` is the scheduler of an ai-toolkit job, default `flowmatch`. An entry replaces the whole default entry, so an entry of the SD 1.5 or SDXL family sets `ddpm`. |
 
 A bad key fails boot with `BootError` that names the key.
 

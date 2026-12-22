@@ -386,6 +386,10 @@ or more identities. At each sign-in, `resolve` of `UserRepository` runs these st
 Only a verified email goes into the user row. Emails are stored in lower case and are unique per
 tenant. A user with the status `blocked` cannot sign in. By default a user holds one identity of
 each provider (`auth.identities.onePerProvider`). A second one gives 409 `auth.identity.provider`.
+An identity never moves from one user to another: `link` of an identity that another user holds gives
+409 `auth.identity.taken`. After a merge, the user that stays holds the password identity of the
+other one. A new user with that address cannot reset a password: the confirm route gives the same 409
+and keeps the link, until an operator unlinks `password` from the user that holds it. When two first sign-ins of one identity run at once, both get the same user.
 `POST /auth/identities/:provider/unlink` never removes the last identity (409
 `auth.identity.last`).
 

@@ -50,8 +50,8 @@ sources:
   - modules/telegram/ts/src/testing/index.mts
   - modules/telegram/stubs/apps/api/src/telegram/start.feature.mts
 synced:
-  commit: f2d65213a
-  hash: sha256:4f14778507a34feac088962ca5876ddfdbb2b290e8f3e64ae4f2639054e49837
+  commit: 45cf97413
+  hash: sha256:249daa545facb59c870f5791bb3918a57dbd3974f2ddcdb1754e921024003bec
 ---
 
 # Telegram
@@ -594,7 +594,7 @@ Environment: production
 ```
 
 For any other user, `/version` is an unknown command. A project feature with a command `version`
-replaces the built-in one.
+replaces the built-in one, also when it joins the registry after boot.
 
 ## Ready-made Commands {#ready-made-commands}
 
@@ -840,6 +840,10 @@ redacts the bot token.
 | `lw tg webhook info [bot ...]` | Prints `<bot> url=<url> pending=<count>` and the last error, if any. |
 | `lw tg checklist [bot ...]` | Prints the BotFather rows. Exits 1 when a row that `getMe` reads is still to do. |
 
+`lw tg` boots every provider that the project exports. A project provider that requires an opt-in
+provider, such as `telegram.stars`, needs that provider in a `*.provider.mts` file in the providers
+folder of the node app. Without it, `lw tg` stops and names both providers.
+
 No command prints a token or a webhook secret. A bot name that is not in the registry fails with the
 code `telegram.command.bot`.
 
@@ -889,7 +893,6 @@ describe('the podcasts bot', () => {
     await app.boot();
     await createTelegramTables(app.get(DB));
     app.get(TELEGRAM_FEATURES).add(episodes);
-    app.get(TELEGRAM).reset();
 
     const response = await buildHonoApp(app, [telegramRoutes]).request('/tg/bots/111111', {
       method: 'POST',

@@ -40,8 +40,8 @@ sources:
   - modules/gpu/py/src/launchwright/gpu/__init__.py
   - cli/src/commands/python.mts
 synced:
-  commit: a9a640c22
-  hash: sha256:91ec4491c881d1efc37010a21d7aa4105b37f414484068a8aec435e131c45c9b
+  commit: 45cf97413
+  hash: sha256:c92283bb8297d7cefadddcf9cdad38a1028a84e900611893a49806dad83eb57d
 ---
 
 # GPU Fleet

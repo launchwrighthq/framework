@@ -278,7 +278,8 @@ testing: { passEnv: ['JAVA_HOME', 'GOROOT'] }
 A shell script starts no listed binary by the shell alone. For `sh -c <script>`, `shell=True` and
 `os.system`, the guard splits the script into simple commands at a newline, `;`, `&&`, `||`, `|`,
 `&`, `(` and `)`. It skips shell keywords, builtins such as `set`, `cd` and `echo`, and leading
-`NAME=value` words. It checks the first word of each other command against the binary list. So
+`NAME=value` words. It also skips the functions that the script defines and the body of each
+heredoc. After `exec`, `command` and `trap`, it reads the command that they run. It checks the first word of each other command against the binary list. So
 `sh -c 'set -e; curl x'` fails on `curl`. A command word with `$` or a backquote fails too, because
 the guard cannot tell which binary it names.
 
