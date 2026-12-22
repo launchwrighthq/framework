@@ -1,7 +1,7 @@
 import type { LabGit } from './git.mts';
 import type { ProcessResult } from './process.mts';
 
-/** One failure of `lw lab check`. `slug` is the experiment folder, or '' for `lab/` as a whole. */
+/** One failure of `lw lab check`. `slug` is the experiment folder, `kit/<kit>` for a story, or '' for `lab/` as a whole. */
 export interface CheckFailure {
   slug: string;
   message: string;
@@ -27,6 +27,8 @@ export interface CheckOptions {
   abtestNames?: string[];
   /** The Vite config of the client (`modules.lab.client`). Its folder holds the tsconfig of `ui` variants. */
   client?: string;
+  /** The other Vite configs whose kit renders stories (`modules.lab.apps`). With `client`, they load the stories of `lab/kit/`. */
+  apps?: string[];
   git?: LabGit;
   /** Runs the type checker. Defaults to a child process. */
   runTsc?: (tsc: string, args: string[], cwd: string) => Promise<ProcessResult>;
