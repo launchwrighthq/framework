@@ -4,6 +4,7 @@ export { type ConsoleLoaderBrand, type ConsoleLoaderHtml, consoleLoaderHtml, typ
 export { consoleLoader, type ConsoleLoaderOptions } from './services/loader.mts';
 export { type BundleGuardOptions, bundleGuard, type ForbiddenModule, forbiddenIn, modulePath, renderedChunks } from './services/bundle-guard.mts';
 export { findPageFiles, PAGES_MODULE, pageDiscovery, type PageDiscoveryOptions, pagesModuleCode } from './services/page-discovery.mts';
+export { enabledModules } from './services/page-modules.mts';
 export { PLATFORM_PAGES, TENANT_FLAG, tenantConsole, type TenantConsoleOptions } from './services/tenant.mts';
 export { buildConsoleKind, type KindBuildOptions } from './services/kind-build.mts';
 export { consoleDemo, DEMO_DATA, DEMO_HOOK_FILE, DEMO_HOOK_MARKER, type DemoDefineData, demoDefines, demoHookCode } from './services/demo.mts';

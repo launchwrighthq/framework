@@ -2,22 +2,14 @@
 // The API docs tab of the Integrations page: the contents by catalogue group, one route with its
 // tool, leaf, cost class and write traits, its fields and examples, and the Markdown and OpenAPI
 // downloads. A member sees the routes of its own leaves; an operator sees every route.
-import { consolePage, useConsole, usePoll, useSearchParams } from '@launchwrighthq/console/react';
+import { useConsole, usePoll, useSearchParams } from '@launchwrighthq/console/react';
 import { Badge, Button } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import { MarkdownView } from './markdown-view.tsx';
 import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
-import { partnerNav } from './top-entries.mts';
 
-export const meta = consolePage({
-  path: '/integrations/docs',
-  permission: 'integrations.read',
-  kinds: ['partner'],
-  feature: 'api',
-  title: 'Integrations',
-  nav: partnerNav('integrations', { label: 'API docs', index: 3 }),
-});
+export { partnerDocsFacts as meta } from './page-facts.mts';
 
 /** A route of `GET /api-docs`. */
 interface DocRoute {

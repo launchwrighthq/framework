@@ -3,7 +3,7 @@
 // time, audience with a live count), the phone preview, "What this sends", the requests of today
 // against the daily cap, Save draft and Send for approval, the logs with their figures, and the
 // templates. An operator reads the logs through the twin routes and writes nothing.
-import { ActionButton, consolePage, FormLayout, StatePill, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
+import { ActionButton, FormLayout, StatePill, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
 import { Alert, Button, Tooltip, useNow } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import { type ComposerOptions, MessageCard, WhenCard, WhoCard } from './broadcast-fields.tsx';
@@ -12,16 +12,8 @@ import { BroadcastLogs, SaveTemplateDialog, TemplatePick, type TemplateView } fr
 import { PreviewCard, useLiveCount, usePreview, WhatThisSends } from './broadcast-side.tsx';
 import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
-import { partnerNav } from './top-entries.mts';
 
-export const meta = consolePage({
-  path: '/broadcasts',
-  permission: 'broadcasts.read',
-  kinds: ['partner'],
-  title: 'Broadcasts',
-  feature: 'broadcasts',
-  nav: partnerNav('broadcasts'),
-});
+export { partnerBroadcastsFacts as meta } from './page-facts.mts';
 
 interface BroadcastList {
   rows: BroadcastView[];

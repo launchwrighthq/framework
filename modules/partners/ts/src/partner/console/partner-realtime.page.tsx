@@ -2,20 +2,12 @@
 // The Realtime page of the partner console: the users of the partner online now, per minute and on
 // a map, by source, and the content they are on. It reads again every 15 seconds. The operator sees
 // the same panel as a tab of the partner, through the twin route.
-import { consolePage } from '@launchwrighthq/console/react';
 import { Alert, Card, ChartSkeleton, ListSkeleton } from '@launchwrighthq/ui/react';
 import type { ReactNode } from 'react';
 import { PanelHead } from './panel-head.tsx';
 import { ContentNowList, LiveLine, OnlineCounts, OnlinePlaces, REALTIME_OFF, SourceList, useRealtime } from './realtime-cards.tsx';
-import { partnerNav } from './top-entries.mts';
 
-export const meta = consolePage({
-  path: '/realtime',
-  permission: 'overview.read',
-  kinds: ['partner'],
-  title: 'Realtime',
-  nav: partnerNav('realtime'),
-});
+export { partnerRealtimeFacts as meta } from './page-facts.mts';
 
 /** The Realtime panel, for the partner console and the Realtime tab of the operator. */
 export function RealtimePanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {

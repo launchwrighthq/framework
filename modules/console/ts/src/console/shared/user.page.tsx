@@ -6,14 +6,13 @@ import { type ReactNode, useContext } from 'react';
 import { useConsole } from '../../react/services/context.tsx';
 import { usePoll } from '../../react/services/data.mts';
 import { StatePill, TimeCell } from '../../react/services/grid-cells.tsx';
-import { consolePage } from '../../react/services/page.mts';
 import { ActionButton, PageHeader } from '../../react/services/page-header.tsx';
 import { useNavigate, useParams, useSearchParams } from '../../react/services/router.tsx';
 import { UserTabContext, visibleUserTabs } from '../../react/services/user-tabs.tsx';
 import { IdCopy } from './actor-cell.tsx';
 import { GENERIC_USER_TABS } from './user-tabs.tsx';
 
-export const meta = consolePage({ path: '/users/:id', permission: 'users.read', title: 'User' });
+export { userFacts as meta } from './page-facts.mts';
 
 /** The fields of `UserDetailView` of `@launchwrighthq/auth/console` that the page shows. */
 interface UserDetail {

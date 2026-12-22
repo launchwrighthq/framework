@@ -8,15 +8,9 @@ import { usePoll, useWrite } from '../../react/services/data.mts';
 import { Form, useZodForm, type ZodForm } from '../../react/services/form.tsx';
 import { ChipPicker, FormField, FormSection } from '../../react/services/form-layout.tsx';
 import { JsonEditor, type TypedField, TypedFields } from '../../react/services/json-editor.tsx';
-import { consolePage } from '../../react/services/page.mts';
 import { errorText } from '../../react/services/client.mts';
 
-export const meta = consolePage({
-  path: '/settings',
-  permission: 'console.settings.read',
-  scope: 'platform',
-  nav: { group: 'setup', parent: 'settings', label: 'console.nav.general', icon: 'settings', order: 10 },
-});
+export { settingsFacts as meta } from './page-facts.mts';
 
 interface Draft extends Record<string, unknown> {
   /** The value as the field holds it: a boolean, or text (numbers and JSON are parsed on save). */

@@ -8,6 +8,7 @@ export { HeaderCounter, type HeaderCounterProps, HeaderItemContext, type HeaderI
 export { type BulkAction, BulkBar, type BulkBarProps } from './services/bulk-bar.tsx';
 export { type RowSelection, useRowSelection } from './services/grid-selection.tsx';
 export { discoveredPages, type PageFile, pageModuleOf } from './services/page-discovery.mts';
+export { lazyPage, modulePage, type PageLoad } from './services/page-load.mts';
 export { fillPath, sectionOf, sectionPages, type SectionTab, sectionTabs, splitOptional } from './services/page-sections.tsx';
 export { consoleRedirects, redirectTarget } from './services/redirects.tsx';
 export { ConsoleSignIn, type ConsoleSignInProps } from './services/sign-in.tsx';
@@ -25,54 +26,14 @@ export { nextPath, SIGN_IN_PATH, signInFailure, type SignInFailure, signInHref }
 export { CONSOLE_CSRF, ConsoleApiError, type ConsoleClient, type ConsoleClientOptions, type ConsoleFile, createConsoleClient, type Query, RELEASE_HEADER, type RequestOptions } from './services/client.mts';
 export { type Confirm, ConfirmProvider, type ConfirmRequest, useConfirm } from './services/confirm.tsx';
 export { ConsoleContext, type ConsoleContextValue, useCan, useConsole } from './services/context.tsx';
-export {
-  type Change,
-  type ChartRow,
-  changeOf,
-  FUNNEL_MIN_EDGE,
-  FUNNEL_ZERO_EDGE,
-  funnelNarrows,
-  funnelSegment,
-  type FunnelShape,
-  funnelShapes,
-  shareText,
-} from './services/chart-geometry.mts';
+export { type Change, changeOf, shareText } from './services/chart-geometry.mts';
 export { type AudienceCardDef, AudienceCardContext, type AudienceCardProps } from './services/audience-cards.tsx';
 export { BarList, type BarListProps, type BarRow, type BarTone, shareLabel } from './services/bar-list.tsx';
-export {
-  axisTicks,
-  CHART_COLORS,
-  ChartFrame,
-  type ChartFrameProps,
-  type ChartLine,
-  type ChartMark,
-  type ChartSeries,
-  type ChartSpan,
-  Compare,
-  type CompareProps,
-  fillSpan,
-  type RangePollOptions,
-  RangeSelect,
-  type RangeSelectProps,
-  ShareFigure,
-  Sparkline,
-  type SparklineProps,
-  StackedBars,
-  type StackedBarsProps,
-  StatStrip,
-  type StatStripCell,
-  type StatStripProps,
-  type TimeFormat,
-  TimeSeries,
-  type TimeSeriesProps,
-  tickText,
-  timeText,
-  type TooltipNote,
-  useRangePoll,
-  type ValueFormat,
-} from './services/charts.tsx';
+/** The figures and the range controls draw without recharts. The charts are `@launchwrighthq/console/react/charts`. */
+export { Compare, type CompareProps } from './services/chart-compare.tsx';
+export { type RangePollOptions, RangeSelect, type RangeSelectProps, useRangePoll } from './services/chart-range.tsx';
+export { ShareFigure, StatStrip, type StatStripCell, type StatStripProps } from './services/chart-stat-strip.tsx';
 export { type Counter, CounterGroup, type CounterGroupProps } from './services/counter-group.tsx';
-export { FUNNEL_VERTICAL_BELOW, FunnelChart, type FunnelChartProps, type FunnelStep } from './services/funnel-chart.tsx';
 export { WORLD_MAP_HEIGHT, WORLD_MAP_WIDTH } from './services/world-map-size.mts';
 export { type ConsoleRange, isConsoleRange, RANGES, type RangeSpan, rangeSpan, type Span, startOfUtcDay } from './services/ranges.mts';
 export { CONSOLE_CSS } from './services/css.mts';

@@ -9,6 +9,7 @@
     "./schema": "./src/schema.mts",
     "./react": "./src/react/index.mts",
     "./sign-in": "./src/react/services/sign-in-client.mts",
+    "./react/charts": "./src/react/services/charts.tsx",
     "./world-map": "./src/react/services/world-map.tsx",
     "./vite": "./src/vite/index.mts",
     "./analytics": "./src/analytics/index.mts",

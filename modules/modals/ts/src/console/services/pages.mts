@@ -1,8 +1,7 @@
 // @launchwrighthq/modals/console/react: the console pages of `modals`. A project passes them to
 // `ConsoleApp` after the generic pages: `pages={[...genericPages(), ...modalsPages]}`.
-import { defineUserTab, type PageEntry, type UserTabDef } from '@launchwrighthq/console/react';
-import * as modals from './modals.page.tsx';
-import * as userModals from './user-modals.page.tsx';
+import { defineUserTab, modulePage, type PageEntry, type UserTabDef } from '@launchwrighthq/console/react';
+import { modalsFacts, userModalsFacts } from './page-facts.mts';
 import { UserModals } from './user-modals.page.tsx';
 
 export { MODAL_FIGURES } from './modals.page.tsx';
@@ -13,6 +12,6 @@ export const modalsUserTabs: readonly UserTabDef[] = [defineUserTab({ id: 'modal
 
 /** `/modals` ("All modals") and `/users/:id/modals` (the modals tab of a user). */
 export const modalsPages: readonly PageEntry[] = [
-  { module: 'modals', page: modals },
-  { module: 'modals', page: userModals },
+  modulePage('modals', modalsFacts, () => import('./modals.page.tsx')),
+  modulePage('modals', userModalsFacts, () => import('./user-modals.page.tsx')),
 ];

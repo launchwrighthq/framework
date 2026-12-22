@@ -10,16 +10,11 @@ import { FormDialog } from '../../react/services/form-dialog.tsx';
 import { useZodForm } from '../../react/services/form.tsx';
 import { StatePill } from '../../react/services/grid-cells.tsx';
 import type { RowAction } from '../../react/services/grid-row-actions.tsx';
-import { consolePage } from '../../react/services/page.mts';
 import { PageHeader } from '../../react/services/page-header.tsx';
 import { ActorCell } from './actor-cell.tsx';
 import { canReadPeople, type Person, withPeople } from './people.mts';
 
-export const meta = consolePage({
-  path: '/admins',
-  permission: 'roles.read',
-  nav: { group: 'setup', parent: 'admins', label: 'console.nav.operators', icon: 'shield-check', order: 10 },
-});
+export { adminsFacts as meta } from './page-facts.mts';
 
 const assignSchema = z.object({
   userId: z.string().trim().min(1, 'Give the user id'),

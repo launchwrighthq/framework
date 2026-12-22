@@ -1,9 +1,9 @@
 // The user figures of the users page and the dashboard: users online now, every user, and the new
 // users of the last 7 days against the 7 days before. Each figure reads only when its module is
 // installed and the operator holds its leaf; the new users come from the `audience` module.
-import { Card } from '@launchwrighthq/ui/react';
-import type { ReactNode } from 'react';
-import { type ChartSeries, StackedBars, StatStrip, type StatStripCell } from '../../react/services/charts.tsx';
+import { Card, ChartSkeleton } from '@launchwrighthq/ui/react';
+import { lazy, type ReactNode, Suspense } from 'react';
+import { StatStrip, type StatStripCell } from '../../react/services/chart-stat-strip.tsx';
 import { useConsole } from '../../react/services/context.tsx';
 import { type Poll, usePoll } from '../../react/services/data.mts';
 import { useListTotals } from './list-totals.mts';
@@ -74,13 +74,16 @@ export function UserFigures({ label = 'Users now', extra = [] }: { label?: strin
   return <StatStrip label={label} cells={cells} />;
 }
 
-const DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+// The chart library loads with the first chart, so the figures of the dashboard do not wait for it.
+const Bars = lazy(() => import('./new-users-bars.tsx'));
 
 /** The bars of the new users per day, one segment per source. */
 export function NewUsersBars({ data }: { data: AcquisitionView | undefined }): ReactNode {
-  const series: ChartSeries[] = (data?.rows ?? []).map((r) => ({ key: r.key, label: r.key }));
-  const rows = (data?.buckets ?? []).map((b) => ({ at: b.at, ...b.values }));
-  return <StackedBars label="New users per day by source" rows={rows} series={series} loading={data === undefined} formatTime={(at) => DAY.format(new Date(at))} ticks={{ y: 4, x: 5 }} />;
+  return (
+    <Suspense fallback={<ChartSkeleton kind="bars" height={240} />}>
+      <Bars data={data} />
+    </Suspense>
+  );
 }
 
 /** The new users per day of the last 30 days in a card. Nothing without `audience`. */

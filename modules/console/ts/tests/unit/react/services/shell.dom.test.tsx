@@ -9,6 +9,7 @@ import {
   consolePage,
   createMemoryHistory,
   createStaleBundleReload,
+  lazyPage,
   environmentTone,
   genericPages,
   type PageEntry,
@@ -372,6 +373,20 @@ describe('ConsoleApp session end, impersonation and page errors', () => {
     render(<ConsoleApp pages={[ownPage('/old', Missing)]} client={api.client} history={createMemoryHistory('/old')} staleBundle={staleBundle} />);
     expect(await screen.findByTestId('console-reloading')).toBeTruthy();
     expect(reloads).toEqual(['reload']);
+  });
+
+  it('shows the crash screen of a gone chunk after the one reload, and the menu still leads away', async () => {
+    // The document before this one spent the reload of the tab.
+    const options = { storage: memoryStorage(), navigate: () => undefined, location: { pathname: '/old', search: '', hash: '' } };
+    createStaleBundleReload(options).reload();
+    const staleBundle = createStaleBundleReload(options);
+    const api = fakeApi([(c) => (c.path === '/me' ? { body: meOf(FULL) } : undefined), preferenceRoutes]);
+    const gone = lazyPage(consolePage({ path: '/old', permission: null }), () => Promise.reject(new TypeError('Failed to fetch dynamically imported module: /assets/old-3f2a.js')));
+    render(<ConsoleApp pages={[{ page: gone }, ownPage('/', () => <p>home</p>)]} client={api.client} history={createMemoryHistory('/old')} staleBundle={staleBundle} />);
+    const crash = await screen.findByTestId('console-crash');
+    expect(crash.textContent).toContain('/assets/old-3f2a.js');
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Console navigation' })).getByRole('link', { name: 'page /' }));
+    expect(await screen.findByText('home')).toBeTruthy();
   });
 });
 

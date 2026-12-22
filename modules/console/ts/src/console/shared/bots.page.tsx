@@ -5,13 +5,8 @@ import { refreshAll, usePoll, useWrite } from '../../react/services/data.mts';
 import { EndpointGrid } from '../../react/services/endpoint-grid.tsx';
 import { CellLines, StatePill } from '../../react/services/grid-cells.tsx';
 import type { RowAction } from '../../react/services/grid-row-actions.tsx';
-import { consolePage } from '../../react/services/page.mts';
 
-export const meta = consolePage({
-  path: '/bots',
-  permission: 'telegram.bots.read',
-  nav: { group: 'platform', parent: 'integrations', label: 'console.nav.bots', icon: 'bot', order: 30 },
-});
+export { botsFacts as meta } from './page-facts.mts';
 
 // Local copies of `BotView` and `BotDetailView` of `@launchwrighthq/telegram/console`: the console
 // package does not depend on `telegram`.

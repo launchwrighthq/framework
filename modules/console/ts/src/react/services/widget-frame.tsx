@@ -4,7 +4,8 @@
 // the body at 60 % under a 2 px bar at the top of the frame.
 import { BlockSkeleton, Button, CardFrameContext, type CardFrame, createCardFrame, cx, Menu, SectionHead, Select, useKitClass } from '@launchwrighthq/ui/react';
 import { Component, createContext, type DragEvent, type ReactNode, useContext, useEffect, useId, useState, useSyncExternalStore } from 'react';
-import { RangeSelect, useT } from './charts.tsx';
+import { useT } from './chart-frame.tsx';
+import { RangeSelect } from './chart-range.tsx';
 import type { Poll } from './data.mts';
 import { Kebab } from './grid-row-actions.tsx';
 import type { Translate } from './i18n.mts';

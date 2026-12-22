@@ -3,22 +3,15 @@
 // the keys (a new or rotated key shows once), the MCP address with the setup steps of the common
 // clients, and the apps that people of the partner connected through OAuth. The tab shows with the
 // switch off, so a person can still revoke a key or an app.
-import { consolePage, DataGrid, PrimaryAction, type RowAction, shortId, TimeCell, useConfirm, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
+import { DataGrid, PrimaryAction, type RowAction, shortId, TimeCell, useConfirm, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
 import { Alert, Badge, Button, Card, CopyButton, Dialog, Input, Toggle, ToggleGroup } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import { McpSteps } from './mcp-steps.tsx';
 import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
 import { SecretDialog } from './secret-dialog.tsx';
-import { partnerNav } from './top-entries.mts';
 
-export const meta = consolePage({
-  path: '/integrations/api',
-  permission: 'integrations.read',
-  kinds: ['partner'],
-  title: 'Integrations',
-  nav: partnerNav('integrations', { label: 'API and apps', index: 2 }),
-});
+export { partnerApiFacts as meta } from './page-facts.mts';
 
 /** The answer of `GET /api-access`. */
 interface Access {

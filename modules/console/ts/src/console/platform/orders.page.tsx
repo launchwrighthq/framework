@@ -1,17 +1,11 @@
 import type { ReactNode } from 'react';
 import { EndpointGrid } from '../../react/services/endpoint-grid.tsx';
 import { CellLines, type PillTone, StatePill, TimeCell } from '../../react/services/grid-cells.tsx';
-import { consolePage } from '../../react/services/page.mts';
-import { StatStrip } from '../../react/services/charts.tsx';
+import { StatStrip } from '../../react/services/chart-stat-strip.tsx';
 import { useListTotals } from '../shared/list-totals.mts';
 import { formatMinor } from './payment-figures.mts';
 
-export const meta = consolePage({
-  path: '/orders',
-  permission: 'payments.read',
-  scope: 'platform',
-  nav: { group: 'overview', parent: 'payments', label: 'console.nav.orders', icon: 'receipt', order: 20 },
-});
+export { ordersFacts as meta } from './page-facts.mts';
 
 // A local copy of the wire type `OrderView` of `@launchwrighthq/payments/console`.
 interface OrderRow {

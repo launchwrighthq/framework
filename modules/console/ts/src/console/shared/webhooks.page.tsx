@@ -8,15 +8,10 @@ import { FormDialog } from '../../react/services/form-dialog.tsx';
 import { useZodForm } from '../../react/services/form.tsx';
 import { type PillTone, StatePill, TimeCell } from '../../react/services/grid-cells.tsx';
 import type { RowAction } from '../../react/services/grid-row-actions.tsx';
-import { consolePage } from '../../react/services/page.mts';
 import { PageHeader } from '../../react/services/page-header.tsx';
 import { ZodFields } from './zod-fields.tsx';
 
-export const meta = consolePage({
-  path: '/webhooks',
-  permission: 'webhooks.read',
-  nav: { group: 'platform', parent: 'integrations', label: 'console.nav.webhooks', icon: 'webhook', order: 20 },
-});
+export { webhooksFacts as meta } from './page-facts.mts';
 
 // Local copies of `EndpointView` and `DeliveryView` of `@launchwrighthq/webhooks/console`: the
 // console package does not list `@launchwrighthq/webhooks`, so the page cannot import its types.

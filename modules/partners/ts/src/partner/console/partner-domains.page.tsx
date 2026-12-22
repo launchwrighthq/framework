@@ -2,7 +2,7 @@
 // The Domains page of the partner console: "n of max", the state segments, one row per own
 // hostname with its state and the links that use it, Add domain, and the DNS dialog with the CNAME
 // record, the alert of the state, Check now and Delete. Delete waits until no live link uses it.
-import { ConsoleApiError, consolePage, DataGrid, FilterChips, PrimaryAction, type RowAction, StatePill, TimeCell, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
+import { ConsoleApiError, DataGrid, FilterChips, PrimaryAction, type RowAction, StatePill, TimeCell, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
 import type { z } from '@launchwrighthq/kernel';
 import { Alert, Button, CopyButton, Dialog, InfoTooltip, Input, type StatusTone, Tooltip } from '@launchwrighthq/ui/react';
 import { type ReactNode, useEffect, useState } from 'react';
@@ -10,15 +10,8 @@ import type { domainSchema } from '../../http/domains.mts';
 import { count } from './figures.tsx';
 import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
-import { partnerNav } from './top-entries.mts';
 
-export const meta = consolePage({
-  path: '/domains',
-  permission: 'domains.read',
-  kinds: ['partner'],
-  title: 'Domains',
-  nav: partnerNav('domains'),
-});
+export { partnerDomainsFacts as meta } from './page-facts.mts';
 
 export type DomainView = z.infer<typeof domainSchema>;
 /** The answer of `GET /domains`. */

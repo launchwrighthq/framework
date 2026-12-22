@@ -236,6 +236,8 @@ function CrashScreen({ error, reset, staleBundle }: { error: Error; reset: () =>
       </div>
     );
   }
+  // React keeps the failure of a lazy page, so only a new document can load its chunk again.
+  const retry = isStaleChunk(error) ? (): void => window.location.reload() : reset;
   return (
     <div className="lw-console-screen-card lw-console-screen-message lw-console-crash" role="alert" data-testid="console-crash">
       <span className="lw-console-screen-icon" aria-hidden="true">
@@ -245,7 +247,7 @@ function CrashScreen({ error, reset, staleBundle }: { error: Error; reset: () =>
       <p className="lw-console-screen-text">{t('console.shell.crash')}</p>
       <pre className="lw-console-crash-message">{error.message}</pre>
       <div className="lw-console-screen-actions">
-        <Button size="sm" variant="secondary" onClick={reset}>
+        <Button size="sm" variant="secondary" onClick={retry}>
           {t('console.shell.retry')}
         </Button>
         <Link to="/">{t('console.shell.home')}</Link>

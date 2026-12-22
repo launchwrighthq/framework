@@ -12,14 +12,9 @@ import { useZodForm } from '../../react/services/form.tsx';
 import { CellLines, StatePill } from '../../react/services/grid-cells.tsx';
 import type { RowAction } from '../../react/services/grid-row-actions.tsx';
 import { useUnsavedChanges } from '../../react/services/leave-guard.tsx';
-import { consolePage } from '../../react/services/page.mts';
 import { PageHeader } from '../../react/services/page-header.tsx';
 
-export const meta = consolePage({
-  path: '/roles',
-  permission: 'roles.read',
-  nav: { group: 'setup', parent: 'admins', label: 'console.nav.roles', icon: 'key', order: 20 },
-});
+export { rolesFacts as meta } from './page-facts.mts';
 
 /** Leaves grouped by area: `roles.read` is in `roles`, `telegram.bots.read` in `telegram.bots`. */
 export function byArea(leaves: readonly string[]): Array<[string, string[]]> {

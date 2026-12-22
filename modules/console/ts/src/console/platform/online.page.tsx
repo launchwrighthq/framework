@@ -4,20 +4,13 @@ import { DataGrid } from '../../react/services/data-grid.tsx';
 import { usePoll } from '../../react/services/data.mts';
 import { TimeCell } from '../../react/services/grid-cells.tsx';
 import { HeaderCounter } from '../../react/services/header-items.tsx';
-import { consolePage } from '../../react/services/page.mts';
 import { HeaderSlot } from '../../react/services/page-actions.tsx';
 import { ActorCell } from '../shared/actor-cell.tsx';
 import { canReadPeople, lookupPeople, type Person } from '../shared/people.mts';
 import { countryName, metaText, OnlineByCountry, OnlineByPage, type PresenceRow, useOnline } from '../shared/realtime.tsx';
 import { RealtimeOverview } from '../shared/realtime-overview.tsx';
 
-export const meta = consolePage({
-  path: '/online',
-  permission: 'console.analytics.read',
-  scope: 'platform',
-  title: 'console.nav.realtime',
-  nav: { group: 'overview', parent: 'realtime', label: 'console.nav.online', icon: 'radar', order: 10 },
-});
+export { onlineFacts as meta } from './page-facts.mts';
 
 /** The users online now (presence of the `analytics` module): the map with the figures, the pages, the countries and the list. */
 export default function Online(): ReactNode {

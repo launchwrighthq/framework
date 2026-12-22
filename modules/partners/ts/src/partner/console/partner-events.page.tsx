@@ -3,7 +3,7 @@
 // filters range, event, link and a search over the user id and the click id, and the state of
 // each delivery of a fact as a chip. A row opens the event drawer with its deliveries; a user
 // opens the user drawer on its Events tab.
-import { consolePage, DataGrid, type GridQuery, TimeCell, useConsole } from '@launchwrighthq/console/react';
+import { DataGrid, type GridQuery, TimeCell, useConsole } from '@launchwrighthq/console/react';
 import { type ReactNode, useState } from 'react';
 import type { FactView } from '../../http/events.mts';
 import { DeliveryDrawer } from './delivery-drawer.tsx';
@@ -14,15 +14,8 @@ import { DeliveryChip, type DeliveryRow } from './integrations-data.tsx';
 import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
 import { factLabel, useFactKinds, UserDrawer } from './user-drawer.tsx';
-import { partnerNav } from './top-entries.mts';
 
-export const meta = consolePage({
-  path: '/events',
-  permission: 'events.read',
-  kinds: ['partner'],
-  title: 'Events',
-  nav: partnerNav('events'),
-});
+export { partnerEventsFacts as meta } from './page-facts.mts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

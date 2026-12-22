@@ -3,7 +3,6 @@
 import {
   ActionButton,
   ChipPicker,
-  consolePage,
   DateField,
   FormField,
   FormLayout,
@@ -30,14 +29,10 @@ import { COMPOSER_CSS } from './composer-css.mts';
 import { bodyOf, type ComposerOptions, type Draft, draftOf, EMPTY_DRAFT, sendTime } from './composer-draft.mts';
 import { MessageSection } from './composer-message.tsx';
 
+export { broadcastFacts as meta } from './page-facts.mts';
+
 export { AudienceCount } from './composer-audience.tsx';
 export { bodyOf, type ComposerOptions, type Draft } from './composer-draft.mts';
-
-export const meta = consolePage({
-  path: '/broadcasts/:id',
-  permission: 'broadcasts.read',
-  title: 'Broadcast',
-});
 
 /** The page: the composer of the campaign of the path, or of a new one at `/broadcasts/new`. */
 export default function Broadcast(): ReactNode {
