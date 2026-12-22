@@ -23,21 +23,21 @@ columns and payment labels, and the leaves of its own partner pages.
 | Sign-in | token `PARTNER_SIGN_IN` (`PartnerSignIn`): `forUser`, `welcome`, `invite`, `operatorLink`, `loginAs`; `PARTNER_LINKS`, `PARTNER_LINK_KINDS`, `LOGIN_AS_IDLE_MS` |
 | Access | `partnerResolver` (the principal resolver of the kind), `partnerFeatures`, `LOGIN_AS_LEAF`; token `PARTNER_ACCESS_HOOKS` (`AccessHookRegistry`) |
 | Accounts | token `PARTNER_ACCOUNTS` (`AccountResolver`): `resolve`, `telegramUser`; `telegramHandle` |
-| Links | token `PARTNER_TRACKING_LINKS` (`PartnerLinkService`): `create`, `update`, `archive`, `restore`, `purge`, `list`, `get`; `LINKS_MAX` |
+| Links | token `PARTNER_TRACKING_LINKS` (`PartnerLinkService`): `create`, `update`, `archive`, `restore`, `purge`, `list`, `get`; `LINKS_MAX`; `copiedAddress`, `LANDING_PAGE_PATH`. It binds `LINK_DETAILS` of `referrals`: the target and the parameter table of a link |
 | Facts and goals | tokens `PARTNER_FACTS` (`FactService`), `PARTNER_FACT_HOOKS` (`FactHooks`), `PARTNER_GOALS` (`GoalService`), `GOAL_EVALUATOR` (`GoalEvaluator`), `PARTNER_FUNNELS`, `PARTNER_USERS`, `PARTNER_PAYMENTS`; `FRAMEWORK_FACT_KINDS`, `FRAMEWORK_GOAL_CONDITIONS`, `LINK_FUNNEL` |
 | Registries | `CONTENT_TARGETS`, `OFFER_KINDS`, `GOAL_CONDITIONS`, `FACT_KINDS`, `FUNNELS`, `USER_COLUMNS`, `PAYMENT_LABELS`, `USAGE_COUNTERS`, `FACT_HOOKS`, `GOAL_GUARDS`; `registerPartnerSource` for the Partner source of `audience` |
 | Money | tokens `PARTNER_TERMS` (`TermsService`), `PARTNER_LEDGER` (`LedgerService`), `PARTNER_PAYOUTS` (`PayoutService`), `PARTNER_RAILS` (`RailRegistry`), `PARTNER_REQUEST_KINDS`, `PARTNER_REQUEST_QUEUE`, `PARTNER_ATTRIBUTION`, `PARTNER_PAYMENT_FEED`; `paymentHandlers`, `runLedger`, `moneyConfig` |
-| Integrations | tokens `PARTNER_INTEGRATIONS` (`IntegrationService`), `PARTNER_POSTBACKS` (`PostbackService`), `PARTNER_DELIVERIES` (`DeliveryService`), `PARTNER_TAGS` (`TagService`); ports `POSTBACK_TRANSPORT`, `CREDENTIAL_BOX`, `DELIVERY_QUEUE`, `PIXEL_DRIVERS`, `PIXEL_IDENTITY`; job `partners.deliver` (`deliverJob`); tasks `RECONCILE_TASK`, `RETENTION_TASK`; `INTEGRATIONS_MAX`, `POSTBACKS_MAX`, `POSTBACK_FIELDS`, `TAGS_MAX`, `TAGS_PER_ROW_MAX` |
+| Integrations | tokens `PARTNER_INTEGRATIONS` (`IntegrationService`), `PARTNER_POSTBACKS` (`PostbackService`), `PARTNER_DELIVERIES` (`DeliveryService`), `PARTNER_BROWSER_IDS` (`BrowserIdService`), `PARTNER_TAGS` (`TagService`); ports `POSTBACK_TRANSPORT`, `CREDENTIAL_BOX`, `DELIVERY_QUEUE`, `PIXEL_DRIVERS`, `PIXEL_IDENTITY`; jobs `partners.deliver` (`deliverJob`) and `partners.deliveries.retention` (a cron schedule); task `RECONCILE_TASK`; `INTEGRATIONS_MAX`, `POSTBACKS_MAX`, `POSTBACK_FIELDS`, `TAGS_MAX`, `TAGS_PER_ROW_MAX` |
 | Pixel drivers | kind `partners.pixel`: `FakePixel`, `MetaCapiPixel` (`meta-capi`), `TiktokEventsPixel` (`tiktok-events`), `GoogleDataManagerPixel` (`google-data-manager`), `Ga4MeasurementPixel` (`ga4-measurement`); the contract suite `pixelContract` in `@launchwrighthq/partners/testing` |
 | Custom bots | tokens `PARTNER_BOTS` (`BotService`), `PARTNER_BOT_LEASES` (`BotLeaseService`), `PARTNER_BOT_LINKS` (`BotLinkService`), `PARTNER_BOT_ATTRIBUTION` (`BotAttributionService`), `PARTNER_BOT_REVIEW`, `PARTNER_BOTS_CONFIG`; ports `PARTNER_BOT_MANAGER` (`BotManagerPort`, built by `managerPort`) and `PARTNER_BOT_ART` (`BotArtStore`); request kinds `BOT_KIND` and `BOT_UPDATE_KIND`; `partnerLeaseOwner`, `PARTNER_LEASE_KIND`, `ACTIVATION_STEPS`, `BOTS_MAX`, `botsConfig` |
 | Broadcasts | tokens `PARTNER_BROADCASTS` (`PartnerBroadcastService`), `PARTNER_BROADCAST_REQUESTS` (`BroadcastRequests`), `PARTNER_BROADCAST_TEMPLATES`; registries `BROADCAST_DESTINATIONS`, `BROADCAST_ART_SOURCES`; port `PARTNER_BROADCAST_PORTS`; request kind `BROADCAST_KIND`; `setBroadcastTerms`, `BROADCAST_CHANNELS`, `BROADCASTS_PER_DAY`, `PARTNER_SCOPE_KEY` |
 | Partner API | `@launchwrighthq/partners/api`: `partnerApiProvider`, `partnerApiRoutes(app)`, `mountApiTwins`; tokens `PARTNER_API`, `PARTNER_API_KEYS`, `PARTNER_API_ACCESS`, `PARTNER_OAUTH`, `PARTNER_OAUTH_APPS`, `PARTNER_API_CONFIRMATIONS`, `PARTNER_API_ENTRIES`, `PARTNER_MCP_PROMPTS`; `apiEntry`, `API_GROUPS`, `COST_CLASSES`, `API_LIMITS`, `API_KEYS_MAX` |
 | Events | `partnerCreated`, `partnerStateChanged`, `memberAdded`, `memberRemoved` (`contracts/events/partners.json`) |
-| Tables | `partners`, `members`, `termsHistory`, `ledger`, `payouts`, `links`, `facts` (table `partners_events`), `goals`, `integrations`, `integrationLinks`, `integrationGoals`, `postbacks`, `deliveries`, `deliveryAttempts`, `deliveryPauses`, `tags`, `tagRows`, `partnerApiKeys`, `partnerApiConfirmations`, `partnerBots` (table `partners_bots`), `botLinks`, `botReaders`, `botTerms`, `partnerBroadcasts` (table `partners_broadcasts`), `partnerBroadcastTemplates`, `partnersTables`; also `@launchwrighthq/partners/schema` |
+| Tables | `partners`, `members`, `termsHistory`, `ledger`, `payouts`, `links`, `facts` (table `partners_events`), `goals`, `integrations`, `integrationLinks`, `integrationGoals`, `postbacks`, `deliveries`, `deliveryAttempts`, `deliveryPauses`, `browserIds`, `tags`, `tagRows`, `partnerApiKeys`, `partnerApiConfirmations`, `partnerBots` (table `partners_bots`), `botLinks`, `botReaders`, `botTerms`, `partnerBroadcasts` (table `partners_broadcasts`), `partnerBroadcastTemplates`, `partnersTables`; also `@launchwrighthq/partners/schema`, with the migration SQL `LINK_ORPHANS_SQL` and `LINK_CODES_SQL` |
 | Routes | `partnersRoutes` under `/v1/partners` |
 | Partner console | `@launchwrighthq/partners/partner` (`partnerConsoleRoutes(app)`, `partnerKind`), `@launchwrighthq/partners/partner/react` (`PARTNER_PAGES`, `PARTNER_GROUPS`, `partnerConsoleProps`, `partnerPages`, `partnerWidgets`, `PartnerWidgetsContext`, `PARTNERS_CSS`, `PartnerBoard`, `PARTNER_WIDGETS`, the panels of each page, `OperatorPartnerScope`) |
 | Operator console | `@launchwrighthq/partners/console` (`partnersConsole`), `@launchwrighthq/partners/console/react` (`PARTNERS_PAGES`, `PARTNERS_WIDGETS`, `partnerUserTab`, `NewPartnerDialog`, `TermsTab`) |
-| Client | `@launchwrighthq/partners/client`: `createPartnersClient` (`me`, `consoleLink`) |
+| Client | `@launchwrighthq/partners/client`: `createPartnersClient` (`me`, `consoleLink`, `pendingPixels`, `landingPage`), `partnerBotLaunch`, `doorWithHold`, `firePixels`, `browserIdsOf`, `postBrowserIds` |
 | Bot | `@launchwrighthq/partners/telegram`: `partnersFeature`, `botDeps`, `addWizard`, `partnerBotsTelegram` (the custom bots on the managed bot manager), `BOT_OWNER_LEAF`, `readUsernamePage` |
 | Provider | `partnersProvider` and `partnerApiProvider` (after it), config schema `partnersConfig`, operator leaves `partners.read`, `partners.write`, `partners.login_as`, `partners.broadcasts`, `partners.settlement`, `partners.bots` |
 
@@ -49,6 +49,24 @@ credential box to its sealed box. Without them, a postback send or a pixel token
 `partners.integration.peer`. With `broadcasts` installed, boot binds the broadcast ports and adds
 the partner scope to its criteria. Without it, the broadcast routes answer 501
 `partners.broadcasts.unavailable`. `partnerApiProvider` needs `partners` and `api`.
+
+## Links
+
+- The kind of a link picks its addresses. A direct link opens the app, a landing link has the one
+  address `/l/<slug>`, and a bot link opens the bot of the partner. `POST /links` and
+  `PATCH /links/:id` take the placement of a landing link in `landing`, and save both or none.
+- Each row of the parameter table has `name`, `from`, `enabled` and `required`. The click and the
+  claim keep the parameters of the enabled rows only, and always the click ids of the ad networks. A
+  parameter with no enabled row is dropped, `utm_source` too. A required one that came empty goes
+  into `params_missing` of the claim. A new link has the one row `click_id`.
+- `copiedAddress(face, params)` puts `{name}` in the place of each enabled parameter. A Mini App
+  address holds 512 characters after `startapp`. A bot chat address holds 64 after `start`, so it
+  takes the click id alone.
+- The capture and the bot launch answer the `target` of the link (`kind`, `key`, `position`), or null
+  when the product no longer has the item.
+- A purge refuses a link with a fact or a claim, and the default link of a bot (409
+  `partners.link.bot_default`). It deletes the placement and the rows that name the link in one
+  transaction. `last_link_code` of the partner keeps a purged code from a second use.
 
 ## Facts, goals and money
 
@@ -89,16 +107,18 @@ the partner scope to its criteria. Without it, the broadcast routes answer 501
 - An integration has the type `postbacks`, `meta`, `tiktok`, `google` or `test`, a name of 1 to
   40 characters, all links or chosen links, goals and tags. A partner has 20 integrations at most,
   and a postbacks integration 10 postbacks. A goal that is the only goal of a live integration
-  cannot be removed (409 `partners.goal.needed`).
+  cannot be removed (409 `partners.goal.needed`). `POST /integrations` takes `postbacks` and writes the
+  integration with all of them or nothing.
 - A postbacks integration has one signing secret (`lwpb_` and 32 random bytes), shown once and
   stored sealed with the AAD `partners.integrations:<id>`. Rotate gives a new one. A postback is a
-  `GET` or a `POST` to a public `https` address, for all events or chosen ones. A parameter takes
+  `GET` or a `POST` to a public `https` address on port 443 (400 `partners.postback.port`), for all events or chosen ones. A parameter takes
   a field of the fact (`POSTBACK_FIELDS`), a fixed value, a value per event or a link parameter.
   A tracker placeholder such as `{CLICKID}` in the address takes the field too.
 - A pixel integration holds the vendor ids and an event map: one vendor event per fact kind, on or
   off, and where the row is sent: `server`, `app` or `both` (`pageview` is always `app`). The
-  server sends the rows of `server` and `both`. A row of `app` needs the browser pixel snippet of
-  the product: the framework has no browser path for partner pixels, so the wizard says so. The
+  server sends the rows of `server` and `both`. For GA4 it sends only `purchase` of a `both` row,
+  because GA4 keeps the second copy of another event. A row of `app` fires in the browser through
+  `pendingPixels()` and `firePixels`, on the vendor tags that the app loads. The
   vendor events and the default map come from `GET /integrations`. Its token is sealed as the
   secret is. The drivers call the vendor through
   `providerRequest`, keep the first 4 KB of the answer, and remove each credential from the log.
@@ -107,18 +127,26 @@ the partner scope to its criteria. Without it, the broadcast routes answer 501
   the kind. The terms allow a goal of the partner always, a kind of the Fact kinds of the Terms tab
   (`partners.factKinds`; null allows every kind), and a payment kind only with the payments switch
   on as well. A delivery of a kind that the terms withdraw later closes at its next attempt. The
-  fact hook writes the deliveries and their jobs in the transaction of the fact.
-- The job `partners.deliver` takes a delivery by a lease, so a second job sends nothing. A
+  fact hook writes the deliveries and their jobs in the transaction of the fact. A receiver that
+  takes `user.paid_first` and `user.paid` gets only the first one for the first payment of a user.
+- The job `partners.deliver` takes a delivery by a lease, so a second job sends nothing. At most 4
+  deliveries of one partner run at once over all replicas. A
   postback goes through `attemptDelivery` of `webhooks`: `Lw-Signature` over the body of a `POST`
   or the query of a `GET`. A delivery has 8 attempts with a backoff from 30 s to 6 h. A 429 pauses
-  every delivery of the partner; a 429 with `Retry-After` uses no attempt.
+  every delivery of the partner; a 429 with `Retry-After` uses no attempt, for 72 hours after the
+  first attempt at most. An attempt that throws uses one. A Google delivery repeats only the call
+  that failed (`delivered_to`).
 - Each attempt keeps the request without a credential, the answer headers and the first 4 KB of
   the body. Send again queues a closed or failed delivery once more. A test send writes a test
   delivery, 10 an hour per integration.
 - The interval task `partners.deliveries.reconcile` runs every 60 s under its leader lock: it
   writes the paid facts that an event missed, through `PARTNER_PAYMENT_FEED`, and queues again
-  each due delivery whose job is older than 10 minutes. `partners.deliveries.retention` clears the
-  attempt bodies after 30 days.
+  each due delivery whose job is older than 10 minutes. The cron job
+  `partners.deliveries.retention` runs each day at 03:40 UTC. It clears the attempt bodies after 30
+  days and deletes the browser ids of a guest after 90 days.
+- `partners.browser_ids` holds the cookies and the click ids of Meta, TikTok and Google per visitor.
+  The default `PIXEL_IDENTITY` gives them with the hash of the verified email, and with the address
+  and the browser of the newest device. Bind `PIXEL_IDENTITY` to send less.
 - Tags sit on links and integrations, 20 per row and 200 per partner, with names of 32
   characters at most. Delete counts the rows of each kind. The answers of `GET /links` and
   `GET /integrations` carry the tags of each row, and `GET /links?tag=<name>` gives the links of
@@ -184,11 +212,13 @@ the partner scope to its criteria. Without it, the broadcast routes answer 501
 - A link write takes `domain`: a domain id, `auto` for the least used live domain of ours, or null
   for the address of the app. A link names only a live domain that is ours or the partner's own
   (400 `partners.domain.unusable`).
-- A link with a domain puts its addresses on that host: the web face is `https://<host>/go/<token>`,
+- An app serves three paths on each link domain: `/l/<slug>` (the landing page), `/go/*` (the hop
+  routes) and `/v1/landing/*` (the data, the steps and the offer of the landing page).
+- A direct link with a domain puts its addresses on that host: the web face is `https://<host>/go/<token>`,
   and the Mini App and the bot chat also get `/go/<token>/app` and `/go/<token>/chat`. The link
   views carry `domain` (`id`, `hostname`, `state`). The hop routes `partners.link.hop` and
   `partners.link.hop.face` of `landingRoutes` answer 302 to the app or to Telegram with the click
-  id and the link parameters, and 404 on a host that is not the app and not a domain of the link.
+  id and the parameters that the link keeps, and 404 on a host that is not the app and not a domain of the link.
 
 ## Landings
 
@@ -209,7 +239,10 @@ the partner scope to its criteria. Without it, the broadcast routes answer 501
   writes nothing; `partners.landing_holds` holds the offer of a visitor.
 - A landing link grants its offer at the sign-up only through a hold that was claimed and has not
   ended (`LandingHoldService.claimedBy`). The visitor may claim it as a guest before the sign-up, or
-  the user may claim it signed in. The grant then names the user on the hold.
+  the user may claim it signed in. The grant then names the user on the hold. Each button carries the
+  signed hold (the query key `hold` or the payload group `h_`), because a sign-up in Telegram or on
+  another host has no visitor cookie of the page. `LandingView` adds it, and `doorWithHold(cta, hold)`
+  does so for an app that draws its own button. One hold gives one grant.
 - The landing page route captures the arrival of the visitor with the landing and the variant. The
   web door carries them as the query keys `landing` and `variant`, and the Telegram door as the
   payload group `l_<landing id as 32 hex><variant>`. The claim keeps both, so the `landing` funnel
@@ -218,7 +251,7 @@ the partner scope to its criteria. Without it, the broadcast routes answer 501
   links may open (`web`, `pwa`, `telegram`) and the builder templates that it may take (null: every
   template). `partners.landing_access` holds one row per partner; a partner without a row has every
   door and every template. `PUT /terms` takes `landingDoors` and `landingTemplates`.
-- `landingRoutes` serves the page under `/v1/landing` to guests: `GET /:slug` (the page JSON),
+- `landingRoutes` serves the page under `/v1/landing` to guests: `GET /:slug` (the page JSON; `query` takes the query of the page address),
   `GET /preview?t=` (a signed token of 30 minutes), `POST /:slug/event`, `POST /:slug/offer/hold`,
   `POST /offer/claim`, and `POST /goal-prompt` with a session. `landingPage` of `client` and
   `useLanding` and `LandingView` of `client/react` read and draw it.
@@ -309,9 +342,9 @@ face.
 
 A bot link is a link of kind `bot` with a row in `partners_bot_links`. The first `/start` of a
 reader writes a row in `partners_bot_readers` and the fact `bot.started`, once per reader and bot.
-The first start payload that names a bot link wins. The first Mini App launch through the bot
-(`PARTNER_BOT_ATTRIBUTION.launch`) gives the start payload of that link, else of the default link,
-for the referral capture.
+The first start payload that names a bot link wins. A Mini App launch through the bot
+(`PARTNER_BOT_ATTRIBUTION.launch`) takes that link, else the default link, for the referral capture.
+After the reader has an app user, a launch captures nothing.
 
 The bot request kind keeps its request open after the approval: the approval runs `apply` and
 records the reviewer, and the request stays `pending` until the lease activates. A second review
@@ -320,9 +353,10 @@ lease transaction. The operator sheet offers no Reject on an approved bot.
 
 The guest route `POST /v1/partners/bot-launch` of `partnerBotLaunchRoutes()` (subpath `telegram`)
 checks the Ed25519 signature of the Telegram `initData` for the bot id, so it needs no bot token. It
-finds the app user of the Telegram identity, runs the launch attribution and answers the start
-payload once. In the Mini App, `partnerBotLaunch(referrals)` of `client` reads `?bot`, `?startapp`
-and the `initData`, posts the launch and gives the payload to the referral capture.
+captures the link on the visitor in the same request and answers `{ outcome, target }`. In the Mini
+App, `partnerBotLaunch()` of `client` reads `?bot`, `?startapp` and the `initData` and posts the
+launch. Await it before the `initData` sign-in. Call it again after the sign-in, so the `bot.started`
+fact of the reader gets its app user.
 
 The lease owner registers the `profile` step: the bot name, the custom welcome as the
 description (512 characters at most) and the short description (120), and the welcome art as the
@@ -428,13 +462,14 @@ sessions of the owner. It cannot allow an OAuth app (403 `partners.twin.read_onl
 
 ## Routes
 
-`partnersRoutes`, each with a session of the app audience:
+`partnersRoutes`, each with a session of the app audience, except `partners.pixels.ids`:
 
 | Route id | Method | Path | Answer |
 |---|---|---|---|
 | `partners.console-link` | POST | `/v1/partners/console-link` | `{ url, expiresAt, slug, role }`; 404 `partners.partner.none` for a user of no active partner |
 | `partners.me` | GET | `/v1/partners/me` | `{ partnerConsole, role, slug, name }` |
 | `partners.pixels` | GET | `/v1/partners/pixels` | `{ pixels }`: the pixel integrations of the partner of the user, each with the events that no earlier call gave (`PARTNER_APP_PIXELS`) |
+| `partners.pixels.ids` | POST | `/v1/partners/pixels/ids` | `{ stored: true }`: keeps the browser ids of the visitor (`fbp`, `fbc`, `ttp`, `ttclid`, `gclid`, `gbraid`, `wbraid`, `ga_client_id`). Guests too, 30 a minute per address, 4 KB at most |
 | `partners.prompt` | GET | `/v1/partners/prompt` | `{ prompt }`: the goal prompt of the link of the user when it is due, else null (`PARTNER_PROMPTS`) |
 
 `partnerConsoleRoutes(app)` gives three route tables. Call it after boot.

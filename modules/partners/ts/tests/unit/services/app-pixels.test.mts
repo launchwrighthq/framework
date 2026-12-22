@@ -1,3 +1,4 @@
+import { claims } from '@launchwrighthq/referrals/schema';
 import { fakeClock } from '@launchwrighthq/testing';
 import { and, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -70,6 +71,33 @@ describe('AppPixelService.pending', () => {
     expect(await events()).not.toContain('Subscribe');
     await t.db.update(partners).set({ paymentsVisible: true }).where(eq(partners.id, partner.id));
     expect(await events()).toContain('Subscribe');
+  });
+
+  it('fires the first payment of a user once and each later one', async () => {
+    await t.db.update(partners).set({ paymentsVisible: true }).where(eq(partners.id, partner.id));
+    await pixel('meta', { pixelId: '123456789012345', testCode: null, events: [{ key: 'user.paid_first', on: true, fbEvent: 'Purchase', where: 'app' }, { key: 'user.paid', on: true, fbEvent: 'Subscribe', where: 'app' }] });
+    const visitor = await t.arrive(`/?ref=${link.token}`);
+    const userId = await t.join('friend', visitor.cookie);
+    const pay = (paymentId: string) =>
+      t.app.get(PARTNER_FACT_HOOKS).paid(TENANT, { paymentId, orderId: paymentId, driver: 'fake', amount: { currency: 'USD', minor: '500' }, subject: { type: 'user', id: userId }, mode: 'payment', duplicate: false, renewal: false, trial: false }, new Date('2026-12-13T12:00:00Z'));
+    await t.db.update(claims).set({ claimedAt: AT }).where(eq(claims.inviteeId, userId));
+    await pay('p1');
+    await pay('p2');
+    const [pending] = await t.app.get(PARTNER_APP_PIXELS).pending(TENANT, userId);
+    expect(pending?.events.map((e) => e.name)).toEqual(['Purchase', 'Subscribe']);
+  });
+
+  it('fires the first payment of a user on each Google receiver once when two rows name them', async () => {
+    await t.db.update(partners).set({ paymentsVisible: true }).where(eq(partners.id, partner.id));
+    const events = [{ key: 'user.paid_first', on: true, actionId: null, label: 'first', gaEvent: null, where: 'app' }, { key: 'user.paid', on: true, actionId: null, label: 'each', gaEvent: 'purchase', where: 'app' }];
+    await pixel('google', { customerId: null, loginId: null, tagId: 'AW-1234567', measurementId: 'G-ABC1234', events });
+    const visitor = await t.arrive(`/?ref=${link.token}`);
+    const userId = await t.join('friend', visitor.cookie);
+    await t.db.update(claims).set({ claimedAt: AT }).where(eq(claims.inviteeId, userId));
+    const payment = { paymentId: 'p1', orderId: 'p1', driver: 'fake', amount: { currency: 'USD', minor: '500' }, subject: { type: 'user', id: userId }, mode: 'payment', duplicate: false, renewal: false, trial: false };
+    await t.app.get(PARTNER_FACT_HOOKS).paid(TENANT, payment, new Date('2026-12-13T12:00:00Z'));
+    const [pending] = await t.app.get(PARTNER_APP_PIXELS).pending(TENANT, userId);
+    expect(pending?.events.flatMap((e) => [e.sendTo, e.gaEvent]).filter((v) => v !== undefined)).toEqual(['AW-1234567/first', 'purchase']);
   });
 
   it('gives the browser rows of each pixel once with the fact id as the event id', async () => {

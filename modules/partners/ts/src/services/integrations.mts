@@ -5,7 +5,7 @@
 // credential; a new signing secret is given once, by the create or the rotate that made it.
 import { randomUUID } from 'node:crypto';
 import type { AuditLog } from '@launchwrighthq/audit';
-import type { Db } from '@launchwrighthq/db';
+import type { Db, WriteOptions } from '@launchwrighthq/db';
 import { type Actor, type Clock, systemClock } from '@launchwrighthq/kernel';
 import type { NamedRegistry } from '@launchwrighthq/referrals';
 import { and, count, eq, inArray, isNull } from 'drizzle-orm';
@@ -23,6 +23,7 @@ import {
   checkType,
   claimAdsCustomer,
   credentialAad,
+  dropListedGoal,
   INTEGRATIONS_MAX,
   kindAllowed,
   mapScope,
@@ -134,7 +135,7 @@ export class IntegrationService {
   }
 
   /** Adds an integration. A `postbacks` one gives its signing secret here and never again. */
-  async create(partner: PartnerRow, input: IntegrationInput, actor: Actor, writer?: IntegrationWriter): Promise<{ integration: IntegrationView; secret: string | null }> {
+  async create(partner: PartnerRow, input: IntegrationInput, actor: Actor, writer?: IntegrationWriter, opts: WriteOptions = {}): Promise<{ integration: IntegrationView; secret: string | null }> {
     const type = checkType(input.type);
     const name = checkName(input.name);
     const def = this.pixel(type);
@@ -143,7 +144,7 @@ export class IntegrationService {
     const id = randomUUID();
     const secret = type === 'postbacks' ? newSigningSecret() : null;
     const plain = secret ?? input.credential ?? null;
-    const integration = await this.db.transaction(async (tx) => {
+    const integration = await (opts.tx ?? this.db).transaction(async (tx) => {
       await lockPartner(tx, partner.id);
       const [held] = await tx.select({ n: count() }).from(integrations).where(and(eq(integrations.partnerId, partner.id), isNull(integrations.removedAt)));
       if ((held?.n ?? 0) >= this.cap(partner)) refuseIntegration(409, 'cap', `A partner has ${this.cap(partner)} integrations at most.`, { max: this.cap(partner) });
@@ -234,7 +235,7 @@ export class IntegrationService {
     });
   }
 
-  /** The guard of goal removal: the live integrations whose only goal it is. */
+  /** The guard of goal removal: the live integrations whose only goal it is. A goal that may go leaves the lists of the postbacks in the same transaction. */
   goalGuard(): GoalGuard {
     return {
       name: 'partners.integrations',
@@ -244,9 +245,10 @@ export class IntegrationService {
           .from(integrationGoals)
           .innerJoin(integrations, eq(integrations.id, integrationGoals.integrationId))
           .where(and(eq(integrationGoals.goalId, goal.id), isNull(integrations.removedAt)));
-        if (holders.length === 0) return [];
         const sets = await goalsOfIntegrations(tx, holders.map((h) => h.id));
-        return holders.filter((h) => (sets.get(h.id) ?? []).length === 1).map((h) => `integration ${h.name}`);
+        const blocked = holders.filter((h) => (sets.get(h.id) ?? []).length === 1);
+        if (blocked.length === 0) await dropListedGoal(tx, goal, this.now());
+        return blocked.map((h) => `integration ${h.name}`);
       },
     };
   }

@@ -12,6 +12,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import {
   appPixels,
   botReaders,
+  browserIds,
   deliveries,
   facts,
   landingEvents,
@@ -180,9 +181,10 @@ async function foldMoney(ctx: FoldContext<Db>): Promise<void> {
   await tx.update(unearned).set({ userId: into }).where(and(eq(unearned.tenantId, tenantId), eq(unearned.userId, from)));
 }
 
-/** The bot starts, the landing holds, and the page steps that name the signed-in user. */
+/** The bot starts, the browser ids, the landing holds, and the page steps that name the signed-in user. */
 async function foldArrivals({ tx, tenantId, from, into }: FoldContext<Db>): Promise<void> {
   await tx.update(botReaders).set({ userId: into }).where(and(eq(botReaders.tenantId, tenantId), eq(botReaders.userId, from)));
+  await tx.update(browserIds).set({ userId: into }).where(and(eq(browserIds.tenantId, tenantId), eq(browserIds.userId, from)));
   await tx.update(landingHolds).set({ userId: into }).where(and(eq(landingHolds.tenantId, tenantId), eq(landingHolds.userId, from)));
   const steps = await tx.select().from(landingEvents).where(and(eq(landingEvents.tenantId, tenantId), inArray(landingEvents.visitor, [`u:${from}`, `u:${into}`])));
   const place = (s: { placementId: string; kind: string }): string => `${s.placementId}:${s.kind}`;

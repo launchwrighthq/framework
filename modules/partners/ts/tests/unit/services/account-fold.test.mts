@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   appPixels,
   botReaders,
+  browserIds,
   deliveries,
   facts,
   landingEvents,
@@ -140,6 +141,12 @@ describe('a merge of a user of a partner', () => {
     const rows = await t.db.select().from(deliveries).where(eq(deliveries.factId, early.id));
     expect(rows.map((d) => d.integrationId).sort()).toEqual([both, one].sort());
     expect((await t.db.select().from(appPixels)).map((p) => [p.factId, p.userId])).toEqual([[early.id, into]]);
+  });
+
+  it('moves the browser ids, so a later event of the kept account carries them', async () => {
+    await t.db.insert(browserIds).values({ tenantId: TENANT, visitorId: randomUUID(), userId: from, ids: { fbp: 'fb.1.1.1' } });
+    await merge();
+    expect((await t.db.select().from(browserIds)).map((b) => [b.userId, b.ids])).toEqual([[into, { fbp: 'fb.1.1.1' }]]);
   });
 
   it('moves the money lines and takes the second line of one goal back', async () => {

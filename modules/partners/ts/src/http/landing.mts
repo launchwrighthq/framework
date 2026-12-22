@@ -6,7 +6,7 @@ import { rbacActor } from '@launchwrighthq/api';
 import { AUTH, attachSession, requestTenant, VISITORS } from '@launchwrighthq/auth';
 import { type HandlerArgs, HttpError, type RequestContext } from '@launchwrighthq/http';
 import { z } from '@launchwrighthq/kernel';
-import { REFERRAL_CAPTURE } from '@launchwrighthq/referrals';
+import { arrivalParams, clickIdOfQuery, clickIdOfValue, REFERRAL_CAPTURE } from '@launchwrighthq/referrals';
 import { DB } from '@launchwrighthq/db';
 import { LANDING_EVENT_KINDS } from '../schema.mts';
 import { attributionOf } from '../services/facts.mts';
@@ -14,14 +14,16 @@ import type { PageRequest } from '../services/landing-page.mts';
 import { holdView } from '../services/landing-page-offer.mts';
 import { LANDING_FILE_URL, LANDING_HOLDS, LANDING_PAGES } from '../services/landings-provider.mts';
 import { PARTNER_OFFERS } from '../services/registries-tokens.mts';
-import { shareOptionsOf } from './links.mts';
+import { shareOptionsOf } from '../services/share-options.mts';
 
 const SLUG = z.string().regex(/^[a-z0-9]{8}$/);
-const CLICK = z.string().regex(/^[A-Za-z0-9._~-]{1,200}$/);
+/** The click id of the address of the page. A value that is no click id, such as a placeholder that no network filled in, counts as none. */
+const CLICK = z.string().transform(clickIdOfValue);
 const LOCALE = z.string().regex(/^[a-z]{2}(-[A-Z]{2})?$/);
 const PAGE_STEPS = LANDING_EVENT_KINDS.filter((k) => k !== 'goal_prompt_shown' && k !== 'goal_prompt_opened' && k !== 'offer_claimed');
 
-const pageInput = z.object({ slug: SLUG, click: CLICK.optional(), lang: LOCALE.optional() });
+/** `query` is the query of the address of the page, as one encoded value. */
+const pageInput = z.object({ slug: SLUG, click: CLICK.optional(), query: z.string().max(8000).default(''), lang: LOCALE.optional() });
 const previewInput = z.object({ t: z.string().min(1).max(300), lang: LOCALE.optional() });
 const stepInput = z.object({ slug: SLUG, kind: z.enum(PAGE_STEPS as [string, ...string[]]), landingId: z.uuid(), variant: z.string().regex(/^[a-z]$/), click: CLICK.optional(), language: LOCALE.optional() });
 const promptInput = z.object({ kind: z.enum(['goal_prompt_shown', 'goal_prompt_opened']) });
@@ -88,7 +90,8 @@ function csrfCookie(ctx: RequestContext): string | undefined {
 }
 
 /**
- * `GET /v1/landing/:slug?click&lang`: the page JSON of the variant of the visitor. The visitor
+ * `GET /v1/landing/:slug?query&click&lang`: the page JSON of the variant of the visitor. Its buttons
+ * carry the click id and the parameters that the link keeps of `query`. `click` alone gives a click id. The visitor
  * holds the referral of the page with its landing and variant, so a sign-up after it claims through
  * that variant. A visitor who holds a referral keeps it.
  */
@@ -96,7 +99,9 @@ export async function getLandingPage({ ctx, input }: HandlerArgs): Promise<Respo
   const q = parse(pageInput, input);
   const tenantId = tenantOf(ctx);
   const visitor = await visitorOf(ctx, tenantId);
-  const req: PageRequest = { tenantId, visitor: visitor.id, locales: localesOf(ctx, q.lang), click: q.click ?? null, share: shareOptionsOf(ctx), fileUrl: fileUrlOf(ctx) };
+  const query = new URLSearchParams(q.query);
+  const arrived = { clickId: clickIdOfQuery(query) ?? q.click, params: arrivalParams(query) };
+  const req: PageRequest = { tenantId, visitor: visitor.id, locales: localesOf(ctx, q.lang), arrived, share: shareOptionsOf(ctx.container), fileUrl: fileUrlOf(ctx) };
   const page = await ctx.get(LANDING_PAGES).view(q.slug, req);
   if (page.capture !== null) await ctx.get(REFERRAL_CAPTURE).capture(tenantId, visitor.id, { ...page.capture });
   return answer(page, visitor.setCookie, csrfCookie(ctx));
@@ -106,7 +111,7 @@ export async function getLandingPage({ ctx, input }: HandlerArgs): Promise<Respo
 export async function getLandingPreview({ ctx, input }: HandlerArgs): Promise<Response> {
   const q = parse(previewInput, input);
   const tenantId = tenantOf(ctx);
-  const page = await ctx.get(LANDING_PAGES).preview(q.t, ctx.get(AUTH).config.secret, { tenantId, locales: localesOf(ctx, q.lang), share: shareOptionsOf(ctx), fileUrl: fileUrlOf(ctx) });
+  const page = await ctx.get(LANDING_PAGES).preview(q.t, ctx.get(AUTH).config.secret, { tenantId, locales: localesOf(ctx, q.lang), share: shareOptionsOf(ctx.container), fileUrl: fileUrlOf(ctx) });
   return answer(page);
 }
 

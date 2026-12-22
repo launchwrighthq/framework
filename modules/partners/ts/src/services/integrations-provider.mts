@@ -1,20 +1,21 @@
 // The integrations part of `partnersProvider`. `registerIntegrations` binds the services of
 // integrations, postbacks, deliveries and tags, the pixel drivers and the delivery queue, and adds
 // the delivery fact hook and the goal guard. `bootIntegrations` binds the ports of the optional
-// peers `webhooks` (the outbound check and the signed attempt) and `secrets` (the sealed box), and
-// adds the reconcile and retention tasks to `INTERVALS`.
+// peers `webhooks` (the outbound check and the signed attempt) and `secrets` (the sealed box), adds
+// the reconcile task to `INTERVALS` and registers the cron schedule of the clean-up.
 import { AUDIT } from '@launchwrighthq/audit';
 import { DB } from '@launchwrighthq/db';
 import { type SafeFetch, safeFetch } from '@launchwrighthq/http';
 import { type App, CLOCK, type Container, LaunchwrightError, optionalPeer, type Token } from '@launchwrighthq/kernel';
-import { INTERVALS, QUEUE } from '@launchwrighthq/queue';
+import { INTERVALS, QUEUE, schedule } from '@launchwrighthq/queue';
 import { Ga4MeasurementPixel } from '../drivers/pixel/ga4-measurement.mts';
 import { GoogleDataManagerPixel, type ServiceAccountKey, serviceAccountTokens } from '../drivers/pixel/google-data-manager.mts';
 import { MetaCapiPixel } from '../drivers/pixel/meta-capi.mts';
 import { TiktokEventsPixel } from '../drivers/pixel/tiktok-events.mts';
 import { jobQueue } from '../jobs/deliveries.job.mts';
 import { RECONCILE_EVERY_MS, RECONCILE_TASK, runReconcile } from '../jobs/reconcile.job.mts';
-import { RETENTION_EVERY_MS, RETENTION_TASK, runRetention } from '../jobs/retention.job.mts';
+import { RETENTION_CRON, RETENTION_TASK, retentionJob } from '../jobs/retention.job.mts';
+import { BrowserIdService } from './browser-ids.mts';
 import { DeliveryService } from './deliveries.mts';
 import { partnerError } from './errors.mts';
 import { withheldGoals } from './goals.mts';
@@ -23,6 +24,7 @@ import {
   CREDENTIAL_BOX,
   type CredentialBox,
   DELIVERY_QUEUE,
+  PARTNER_BROWSER_IDS,
   PARTNER_DELIVERIES,
   PARTNER_INTEGRATIONS,
   PARTNER_POSTBACKS,
@@ -33,6 +35,7 @@ import {
   type PostbackTransport,
   type SendOutcome,
 } from './integrations-tokens.mts';
+import { linkPage } from './link-page.mts';
 import { PARTNER_PAYMENT_FEED } from './payouts-setup.mts';
 import { pixelTypes } from './pixels.mts';
 import { PostbackService } from './postbacks.mts';
@@ -105,6 +108,7 @@ function bindPorts(app: App, opts: IntegrationsOptions): void {
 }
 
 function bindServices(app: App): void {
+  app.singleton(PARTNER_BROWSER_IDS, (c) => new BrowserIdService(c.get(DB), { clock: c.get(CLOCK) }));
   app.singleton(PARTNER_TAGS, (c) => new TagService(c.get(DB), { audit: () => c.get(AUDIT) }));
   app.singleton(
     PARTNER_INTEGRATIONS,
@@ -126,6 +130,8 @@ function bindServices(app: App): void {
       integrations,
       transport: transport(c),
       pixels: () => pixelTypes(c.get(PIXEL_DRIVERS)),
+      known: (fact) => c.get(PARTNER_BROWSER_IDS).identityOf(fact),
+      pageAddress: linkPage(c),
       ...(c.has(PIXEL_IDENTITY) ? { identity: c.get(PIXEL_IDENTITY) } : {}),
       withheldGoals: (db, partner) => withheldGoals(c.get(PARTNER_GOALS), db, partner),
       credentialOf: (row) => integrations.credentialOf(row),
@@ -145,8 +151,8 @@ export function registerIntegrations(app: App, opts: IntegrationsOptions = {}): 
   app.get(GOAL_GUARDS).register({ name: 'partners.integrations', blockers: (tx, goal) => app.get(PARTNER_INTEGRATIONS).goalGuard().blockers(tx, goal) });
 }
 
-/** Binds the ports of `webhooks` and `secrets` when they are installed, and adds the two tasks. */
-export async function bootIntegrations(app: App): Promise<void> {
+/** Binds the ports of `webhooks` and `secrets` when they are installed, and adds the reconcile task and the clean-up schedule. Gives the release of the schedule. */
+export async function bootIntegrations(app: App): Promise<() => void> {
   const webhooks = await optionalPeer<WebhooksPeer>(WEBHOOKS_PEER, () => import(/* @vite-ignore */ WEBHOOKS_PEER));
   if (webhooks !== undefined && app.has(webhooks.WEBHOOKS_IO) && !app.has(POSTBACK_TRANSPORT)) app.instance(POSTBACK_TRANSPORT, webhooksTransport(webhooks, app));
   const secrets = await optionalPeer<SecretsPeer>(SECRETS_PEER, () => import(/* @vite-ignore */ SECRETS_PEER));
@@ -160,7 +166,5 @@ export async function bootIntegrations(app: App): Promise<void> {
       clock: app.get(CLOCK),
     });
   });
-  intervals.every(RETENTION_TASK, RETENTION_EVERY_MS, async () => {
-    await runRetention(app.get(PARTNER_DELIVERIES));
-  });
+  return schedule(RETENTION_TASK, RETENTION_CRON, retentionJob);
 }

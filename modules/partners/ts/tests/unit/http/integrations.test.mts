@@ -33,6 +33,19 @@ describe('POST /v1/partner-console/integrations', () => {
   });
 });
 
+describe('POST /v1/partner-console/integrations with postbacks', () => {
+  const body = (url: string) => ({ type: 'postbacks', name: 'Tracker', allLinks: true, postbacks: [{ method: 'GET', url, allEvents: true }] });
+
+  it('writes the integration and its postback, or nothing', async () => {
+    const refused = await kind('/integrations', body('https://track.example:8443/pb?cid={click_id}'));
+    expect([refused.status, (await refused.json()).error.code]).toEqual([400, 'partners.postback.port']);
+    expect((await (await kind('/integrations')).json()).rows).toEqual([]);
+    const made = await (await kind('/integrations', body('https://track.example/pb?cid={click_id}'))).json();
+    expect(made.integration.postbacks).toMatchObject([{ url: 'https://track.example/pb?cid={click_id}', allEvents: true }]);
+    expect(made.secret).toMatch(/^lwpb_/);
+  });
+});
+
 describe('GET /v1/partner-console/integrations', () => {
   it('gives the wizard the fact kinds, the allowed kinds and the default map of each pixel type', async () => {
     const list = await (await kind('/integrations')).json();

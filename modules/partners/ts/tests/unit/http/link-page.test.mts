@@ -58,7 +58,7 @@ describe('GET /v1/partner-console/links/:id/page', () => {
     const body = await res.json();
     expect(body.link).toMatchObject({ id: link.id, name: 'Spring', kind: 'direct' });
     expect(body.counters).toEqual({ newUsers: 2, returningUsers: 1, earnedMinor: 500 });
-    expect(body.strip).toEqual({ landsOn: { label: 'Main page', title: null, position: null, telegram: false }, registered: 2, day0: 1, nextDay: 1, returned: 1 });
+    expect(body.strip).toEqual({ landsOn: { label: 'Main page', title: null, position: null }, registered: 2, day0: 1, nextDay: 1, returned: 1 });
   });
 
   it('names the bot of a bot link, and no bot for a direct link', async () => {

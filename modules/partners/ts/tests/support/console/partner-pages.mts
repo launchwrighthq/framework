@@ -113,13 +113,12 @@ export function makeLink(overrides: Partial<LinkView> = {}): LinkView {
     name: 'YouTube description',
     kind: 'direct',
     target: null,
-    opensTelegram: false,
     offer: { kind: 'free_month', fields: { days: 30 }, limit: null, taken: 0 },
     goalPrompt: null,
     params: [{ name: 'click_id', enabled: true, required: true }],
     faces: [
       { kind: 'web', url: 'https://podcasts.example/?ref=p_abc' },
-      { kind: 'app', url: 'https://t.me/podcasts_bot/app?startapp=r_p_abc' },
+      { kind: 'miniapp', url: 'https://t.me/podcasts_bot/app?startapp=p_abc' },
     ],
     tags: [{ id: '0190f0f0-0000-7000-8000-00000000c001', name: 'tracker' }],
     counts: { opens: 4388, newUsers: 301, goalMet: 214, revenueMinor: 441075, lastEventAt: '2026-12-12T10:00:00.000Z', missingParams: 12 },
@@ -131,7 +130,7 @@ export function makeLink(overrides: Partial<LinkView> = {}): LinkView {
 
 export const LINK_OPTIONS = {
   targets: [{ name: 'podcast', label: 'Podcast', position: { label: 'Second', max: 7200 } }],
-  offers: [{ name: 'free_month', label: 'Free month', needsTarget: false }],
+  offers: [{ name: 'free_month', label: 'Free month', needsTarget: false, fields: { type: 'object', properties: { days: { type: 'integer', minimum: 1, maximum: 31 } }, required: ['days'] } }],
   counters: [{ name: 'episodes_heard', label: 'Episodes heard' }],
   params: ['click_id', 'utm_source'],
 };

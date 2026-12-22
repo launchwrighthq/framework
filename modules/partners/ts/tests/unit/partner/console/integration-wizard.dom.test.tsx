@@ -5,6 +5,7 @@
 // wizard and from the row menu.
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import { POSTBACK_FIELD_DOCS } from '../../../../src/services/postback-fields.mts';
 import { type Answers, mountPartner } from '../../../support/console.tsx';
 import { INTEGRATIONS, makeIntegration, META_EVENTS, META_ID, POSTBACK_ID, POSTBACKS_ID, TAGS } from '../../../support/console/integration-pages.mts';
 import { ALL_LEAVES, makeLink } from '../../../support/console/partner-pages.mts';
@@ -47,8 +48,15 @@ describe('IntegrationWizard', () => {
     fireEvent.click(within(sheet).getByRole('button', { name: 'Create' }));
     const secret = await screen.findByRole('dialog', { name: 'Signing secret' });
     expect(within(secret).getByTestId('secret-value').textContent).toBe('lwpb_firstSecret');
-    expect(calls.find((c) => c.method === 'POST' && c.path === '/integrations')?.body).toEqual({ type: 'postbacks', name: 'Spring tracker', allLinks: true, linkIds: [], goals: [1] });
-    expect(calls.find((c) => c.method === 'POST' && c.path === `/integrations/${NEW_ID}/postbacks`)?.body).toMatchObject({ method: 'GET', url: 'https://t.milareads.net/pb?cid={click_id}', allEvents: true });
+    expect(calls.find((c) => c.method === 'POST' && c.path === '/integrations')?.body).toMatchObject({
+      type: 'postbacks',
+      name: 'Spring tracker',
+      allLinks: true,
+      linkIds: [],
+      goals: [1],
+      postbacks: [{ method: 'GET', url: 'https://t.milareads.net/pb?cid={click_id}', allEvents: true }],
+    });
+    expect(calls.filter((c) => c.method === 'POST' && c.path.startsWith('/integrations') && !c.path.endsWith('/preview'))).toHaveLength(1);
   });
 
   it('starts a new postback of a member without payments.read with chosen events, not all of them', async () => {
@@ -61,6 +69,13 @@ describe('IntegrationWizard', () => {
     fireEvent.click(within(sheet).getByRole('button', { name: 'Next' }));
     expect(within(sheet).getByLabelText('Address')).toBeTruthy();
     expect(within(sheet).queryByRole('button', { name: 'All events' })).toBeNull();
+  });
+
+  it('says what the chosen field of a parameter holds', async () => {
+    mountPartner('/integrations', ALL_LEAVES, ANSWERS);
+    const sheet = await openRow('Mila tracker', 'Edit');
+    fireEvent.change(await within(sheet).findByLabelText('Value of click_id'), { target: { value: 'field:amount' } });
+    expect(within(sheet).getByText(POSTBACK_FIELD_DOCS.amount.meaning)).toBeTruthy();
   });
 
   it('asks the preview for the first event that the draft sends', async () => {

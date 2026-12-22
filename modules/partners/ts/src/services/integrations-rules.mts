@@ -4,10 +4,10 @@ import { randomBytes } from 'node:crypto';
 import type { Db } from '@launchwrighthq/db';
 import type { NamedRegistry } from '@launchwrighthq/referrals';
 import { and, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
-import { goals, integrations, INTEGRATION_TYPES, type IntegrationType, links, type PartnerRow } from '../schema.mts';
+import { type GoalRow, goals, integrations, INTEGRATION_TYPES, type IntegrationType, links, type PartnerRow, postbacks } from '../schema.mts';
 import { partnerError } from './errors.mts';
-import { checkRows, kindsOn, type MapScope } from './event-map.mts';
-import { goalNumberOf } from './facts-kinds.mts';
+import { checkRows, type MapScope } from './event-map.mts';
+import { goalKind, goalNumberOf } from './facts-kinds.mts';
 import { checkSettings, PAYMENT_KINDS, type PixelTypeDef, splitInput, storedRows } from './pixels.mts';
 import type { IntegrationWriter } from './payment-writes.mts';
 import type { FactKind } from './registries.mts';
@@ -122,5 +122,11 @@ export function checkCredential(def: { credential: 'required' | 'optional' } | n
   if (raw.length < 1 || raw.length > CREDENTIAL_MAX || /[\r\n]/.test(raw)) refuseIntegration(400, 'credential', 'The access token is empty, too long or holds a line break.');
 }
 
-/** The kinds that a set of pixel rows sends from the server. */
-export const pixelKinds = kindsOn;
+/** Takes the kind of a goal out of the list of each live postback of its partner. The number of a deleted goal can come back for another goal. */
+export async function dropListedGoal(tx: Db, goal: Pick<GoalRow, 'partnerId' | 'number'>, at: Date): Promise<void> {
+  const kind = goalKind(goal.number);
+  await tx
+    .update(postbacks)
+    .set({ events: sql`${postbacks.events} - ${kind}::text`, updatedAt: at })
+    .where(and(eq(postbacks.partnerId, goal.partnerId), isNull(postbacks.removedAt), sql`${postbacks.events} @> ${JSON.stringify([kind])}::jsonb`));
+}

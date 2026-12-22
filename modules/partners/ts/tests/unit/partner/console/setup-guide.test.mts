@@ -1,6 +1,7 @@
 // The setup guide of S2S postbacks: the links, the events and the fields of the partner, and the
 // signature rule of `webhooks` outbound.
 import { describe, expect, it } from 'vitest';
+import { POSTBACK_FIELD_DOCS } from '../../../../src/services/postback-fields.mts';
 import { setupGuide } from '../../../../src/partner/console/setup-guide.mts';
 
 const INPUT = {
@@ -19,10 +20,11 @@ describe('setupGuide', () => {
     expect(text).toContain('| Draft | c3 | - |');
   });
 
-  it('names each event and each field of the partner', () => {
-    const text = setupGuide(INPUT);
+  it('names each event, and each field with its type and its meaning', () => {
+    const text = setupGuide({ ...INPUT, fields: ['click_id', 'amount'] });
     expect(text).toContain('| Registered | `user.registered` |');
-    expect(text).toContain('- `{click_id}`\n- `{event}`');
+    expect(text).toContain(`| \`{click_id}\` | text | ${POSTBACK_FIELD_DOCS.click_id.meaning} |\n| \`{amount}\` | number | ${POSTBACK_FIELD_DOCS.amount.meaning} |`);
+    expect(POSTBACK_FIELD_DOCS.amount.meaning).toContain('minor units');
   });
 
   it('states the signed text of a GET and a POST', () => {

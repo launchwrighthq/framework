@@ -94,10 +94,10 @@ export function usePartnerPixels(client: PartnersClient, tags: PixelTags): Query
   });
 }
 
-/** The page of a landing slug (`GET /v1/landing/:slug`). A new slug, click or locale loads the page again. */
-export function useLanding(client: PartnersClient, slug: string, opts: { click?: string; lang?: string } = {}): QueryState<LandingPageAnswer> {
-  const { click, lang } = opts;
-  const state = useQuery(() => client.landingPage(slug, { ...(click !== undefined ? { click } : {}), ...(lang !== undefined ? { lang } : {}) }));
+/** The page of a landing slug (`GET /v1/landing/:slug`). Give `query` the query of the page address. A new slug, query, click or locale loads the page again. */
+export function useLanding(client: PartnersClient, slug: string, opts: { query?: string; click?: string; lang?: string } = {}): QueryState<LandingPageAnswer> {
+  const { query, click, lang } = opts;
+  const state = useQuery(() => client.landingPage(slug, { ...(query !== undefined ? { query } : {}), ...(click !== undefined ? { click } : {}), ...(lang !== undefined ? { lang } : {}) }));
   const { reload } = state;
   const first = useRef(true);
   useEffect(() => {
@@ -106,6 +106,6 @@ export function useLanding(client: PartnersClient, slug: string, opts: { click?:
       return;
     }
     reload();
-  }, [slug, click, lang, reload]);
+  }, [slug, query, click, lang, reload]);
   return state;
 }

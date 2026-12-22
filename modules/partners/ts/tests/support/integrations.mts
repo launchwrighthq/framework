@@ -29,10 +29,16 @@ export const ACTOR: Actor = { userId: 'member-1', tenantId: TENANT, via: 'sessio
 /** A transport that records each send and answers from a script; a host `private.example` is refused. */
 export class FakeTransport implements PostbackTransport {
   readonly sends: PostbackSend[] = [];
-  private readonly script: SendOutcome[] = [];
+  private readonly script: Array<SendOutcome | Error> = [];
 
   answer(...outcomes: Array<Partial<SendOutcome> & Pick<SendOutcome, 'kind'>>): this {
     for (const o of outcomes) this.script.push({ status: o.kind === 'delivered' ? 200 : null, durationMs: 3, ...o });
+    return this;
+  }
+
+  /** Throws `error` from the next `times` sends. */
+  fail(error: Error, times = 1): this {
+    for (let n = 0; n < times; n++) this.script.push(error);
     return this;
   }
 
@@ -43,7 +49,9 @@ export class FakeTransport implements PostbackTransport {
 
   send(req: PostbackSend): Promise<SendOutcome> {
     this.sends.push(req);
-    return Promise.resolve(this.script.shift() ?? { kind: 'delivered', status: 200, durationMs: 3, response: { headers: { 'content-type': 'text/plain' }, body: 'ok' } });
+    const next = this.script.shift();
+    if (next instanceof Error) return Promise.reject(next);
+    return Promise.resolve(next ?? { kind: 'delivered', status: 200, durationMs: 3, response: { headers: { 'content-type': 'text/plain' }, body: 'ok' } });
   }
 }
 
@@ -74,7 +82,7 @@ export interface World {
 }
 
 /** The services of one replica on `db`. Two replicas on one database share nothing else. */
-export function services(db: Db, clock: FakeClock, opts: { transport?: FakeTransport; queue?: RecordingQueue } = {}): World {
+export function services(db: Db, clock: FakeClock, opts: { transport?: FakeTransport; queue?: RecordingQueue; pageAddress?: (linkId: string) => Promise<string | null> } = {}): World {
   const audits: Array<Record<string, unknown>> = [];
   const audit = { record: (e: Record<string, unknown>) => Promise.resolve(audits.push(e)) } as unknown as AuditLog;
   const transport = opts.transport ?? new FakeTransport();
@@ -88,7 +96,7 @@ export function services(db: Db, clock: FakeClock, opts: { transport?: FakeTrans
   const integrations = new IntegrationService(db, { kinds, pixels: types, box: () => box, tags, audit: () => audit, clock });
   const postbacks = new PostbackService(db, { integrations, transport: () => transport, audit: () => audit, clock });
   const random = (): number => 0.5;
-  const deliveries = new DeliveryService(db, { integrations, transport: () => transport, pixels: types, credentialOf: (row) => integrations.credentialOf(row), withheldGoals: (on, partner) => withheldGoals(goalService, on, partner), queue: () => queue, random, audit: () => audit, clock });
+  const deliveries = new DeliveryService(db, { integrations, transport: () => transport, pixels: types, credentialOf: (row) => integrations.credentialOf(row), withheldGoals: (on, partner) => withheldGoals(goalService, on, partner), queue: () => queue, random, audit: () => audit, clock, ...(opts.pageAddress !== undefined ? { pageAddress: opts.pageAddress } : {}) });
   const hooks = partnersRegistry<FactHook>('fact_hook');
   hooks.register(deliveries.factHook());
   const facts = new FactService(db, { kinds, hooks });

@@ -3,7 +3,7 @@
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PARTNER_SIGN_IN, type PartnerRow } from '../../../src/index.mts';
-import { type LinkRow, partners } from '../../../src/schema.mts';
+import { type LinkRow, links, partners } from '../../../src/schema.mts';
 import { PARTNER_FACTS } from '../../../src/services/registries-tokens.mts';
 import { type Jar, tokenOf } from '../../support/app.mts';
 import { type GrowthApp, growthApp, PARTNER_HOST, TENANT } from '../../support/growth.mts';
@@ -28,6 +28,8 @@ const kind = (path: string) => t.call(`/v1/partner-console${path}`, { host: PART
 
 describe('GET /v1/partner-console/users', () => {
   it('lists each user with the link, the click id, the UTM values, the goals and the product columns', async () => {
+    const params = ['click_id', 'utm_source'].map((name) => ({ name, enabled: true, required: false }));
+    await t.db.update(links).set({ params }).where(eq(links.id, link.id));
     const userId = await t.join('friend', (await t.arrive(`/?ref=${link.token}&c=ad-7&utm_source=news`)).cookie);
     await t.app.get(PARTNER_FACTS).record({ tenantId: TENANT, partnerId: partner.id, userId, kind: 'goal.2' });
     await t.join('stranger');

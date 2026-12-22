@@ -3,13 +3,14 @@
 // `referrals` can answer it and a second run gives nothing. The caps of the partner hold: a house
 // partner or a partner with the offers switch off gives no offer, and the lifetime cap, the cap per
 // 24 hours and the limit of the link count the claims that took an offer. A landing link gives its
-// offer only through a landing hold that the user claimed and that has not ended.
+// offer only through a landing hold that the user claimed and that has not ended. One hold gives one
+// user the offer.
 import type { Db, WriteOptions } from '@launchwrighthq/db';
 import { type Clock, systemClock } from '@launchwrighthq/kernel';
 import type { NamedRegistry } from '@launchwrighthq/referrals';
 import { claims } from '@launchwrighthq/referrals/schema';
 import { and, count, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
-import { links, partners } from '../schema.mts';
+import { type LandingHoldRow, links, partners } from '../schema.mts';
 import type { Attribution } from './facts.mts';
 import { LandingEventService } from './landing-events.mts';
 import { LandingHoldService } from './landing-page-offer.mts';
@@ -67,20 +68,22 @@ export class OfferService {
    * Gives the offer of the link of `found` to the user through the claim method of its kind.
    * Gives null when the link has no offer, the kind is no longer registered, a cap of the partner
    * or the limit of the link refuses it, or the claim took an offer before. A landing link gives
-   * the offer of the claimed hold of the user or of `opts.visitorId`, and null without one. The
-   * lock on the partner row makes each cap count once across replicas.
+   * the offer of the claimed hold of the user or of `opts.visitorId`, else of the hold that this
+   * visitor carried from a door of the page, and null without one. The lock on the partner row
+   * makes each cap count once across replicas.
    */
   async take(tenantId: string, userId: string, found: Attribution, opts: TakeOptions = {}): Promise<TakenOffer | null> {
     if (opts.tx === undefined) return this.db.transaction((tx) => this.take(tenantId, userId, found, { ...opts, tx }));
     const tx = opts.tx;
     const [row] = await tx.select({ kind: links.kind, offer: links.offer, target: links.target, partnerId: links.partnerId }).from(links).where(eq(links.id, found.linkId));
     const landing = row?.kind === 'landing';
-    const hold = landing ? await this.holds().claimedBy(userId, { linkId: found.linkId, visitorId: opts.visitorId ?? null, tx }) : null;
+    const hold = landing ? await this.holdOf(tx, userId, found.linkId, opts.visitorId ?? null) : null;
     if (landing && hold === null) return null;
     const offer = hold?.offer ?? row?.offer ?? null;
     const kind = offer === null ? undefined : this.deps.offers.find(offer.kind);
     if (row === undefined || offer === null || kind === undefined) return null;
     if (!(await this.open(tx, row.partnerId, found.linkId, offer.limit))) return null;
+    if (hold !== null && !(await this.holds().bindUser(hold.id, userId, tx))) return null;
     const taken: TakenOffer = { kind: kind.name, label: kind.label, fields: offer.fields, linkId: found.linkId, takenAt: this.now().toISOString() };
     const [stored] = await tx
       .update(claims)
@@ -88,9 +91,14 @@ export class OfferService {
       .where(and(eq(claims.id, found.claimId), isNull(claims.offer)))
       .returning({ id: claims.id });
     if (stored === undefined) return null;
-    if (hold !== null) await this.holds().bindUser(hold.id, userId, tx);
     await kind.claim({ tx, tenantId, partnerId: found.partnerId, linkId: found.linkId, userId, claimId: found.claimId, fields: offer.fields, target: row.target ?? null });
     return taken;
+  }
+
+  /** The claimed hold of the user on a landing link: its own one, else the one that its visitor carried from a door. */
+  private async holdOf(tx: Db, userId: string, linkId: string, visitorId: string | null): Promise<LandingHoldRow | null> {
+    const own = await this.holds().claimedBy(userId, { linkId, visitorId, tx });
+    return own ?? (visitorId === null ? null : this.holds().carriedBy(visitorId, linkId, tx));
   }
 
   /**

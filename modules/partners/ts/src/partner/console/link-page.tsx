@@ -12,6 +12,7 @@ import type { OverviewSection, OverviewView } from '../../http/overview.mts';
 import { BotCell, BotState } from './bot-parts.tsx';
 import { count, FIRST_RANGE, money, PARTNER_RANGES, partnerRange, shortDay, shows, useOverviewPart } from './figures.tsx';
 import { LandingSection } from './landing-link.tsx';
+import { FirstAddress } from './link-addresses.tsx';
 import { Tile } from './overview-widgets.tsx';
 import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
@@ -35,8 +36,8 @@ function Chips({ link }: { link: LinkPageView['link'] }): ReactNode {
   );
 }
 
-/** The link strip: where the link lands, then the users who engaged on day 0, the next day and later. */
-function Strip({ strip }: { strip: LinkPageView['strip'] }): ReactNode {
+/** The link strip: where the link lands with its first address, then the users who engaged on day 0, the next day and later. */
+function Strip({ link, strip }: Pick<LinkPageView, 'link' | 'strip'>): ReactNode {
   const lands = strip.landsOn;
   const place = [lands.label, lands.title, lands.position !== null ? `from ${lands.position}` : null].filter((p) => p !== null).join(', ');
   return (
@@ -44,7 +45,7 @@ function Strip({ strip }: { strip: LinkPageView['strip'] }): ReactNode {
       <li className="lw-partners-tile">
         <span className="lw-partners-tile-label">Lands on</span>
         <span className="lw-partners-tile-value">{place}</span>
-        <small>{lands.telegram ? 'Opens in Telegram when installed' : 'Opens on the web'}</small>
+        <FirstAddress link={link} />
       </li>
       <li className="lw-partners-tile">
         <span className="lw-partners-tile-label">Engaged on day 0</span>
@@ -242,7 +243,7 @@ export function LinkPage({ id, onBack, level = 1 }: { id: string; onBack: () => 
           ...(counters.earnedMinor !== undefined ? [{ key: 'earned', label: 'Earned', value: money(counters.earnedMinor, data.currency), hint: 'on the users of this link' }] : []),
         ]}
       />
-      <Strip strip={data.strip} />
+      <Strip link={link} strip={data.strip} />
       {link.kind === 'landing' ? <LandingSection linkId={id} /> : null}
       {link.kind === 'bot' ? <BotCard botId={data.botId} range={range} /> : null}
       <LinkCard title="Users" section="active" link={id}>

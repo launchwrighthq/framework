@@ -116,6 +116,19 @@ describe('IntegrationService.goalGuard', () => {
     await expect(w.goals.remove(partner, 2, ACTOR)).resolves.toEqual({ deleted: true });
   });
 
+  it('takes a removed goal out of the postbacks that list it', async () => {
+    const partner = await insertPartner(w.db);
+    await insertGoal(w.db, partner, 1);
+    await insertGoal(w.db, partner, 2);
+    const { integration } = await w.integrations.create(partner, { type: 'postbacks', name: 'PB', allLinks: true, goals: [1, 2] }, ACTOR);
+    const listed = (events: string[]) => w.postbacks.create(partner, integration.id, { method: 'GET', url: 'https://track.example/pb?cid={click_id}', allEvents: false, events }, ACTOR);
+    const [both, only] = [await listed(['goal.1', 'goal.2']), await listed(['goal.2'])];
+    await w.goals.remove(partner, 2, ACTOR);
+    expect((await w.integrations.get(partner, integration.id)).postbacks.map((p) => p.events)).toEqual([['goal.1'], []]);
+    await expect(w.postbacks.update(partner, both.id, { active: false }, ACTOR)).resolves.toMatchObject({ events: ['goal.1'] });
+    await expect(w.postbacks.update(partner, only.id, { active: false }, ACTOR)).resolves.toMatchObject({ active: false });
+  });
+
   it('frees the goal when its integration is removed', async () => {
     const partner = await insertPartner(w.db);
     await insertGoal(w.db, partner, 1);

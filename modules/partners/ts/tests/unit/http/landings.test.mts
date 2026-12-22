@@ -64,6 +64,36 @@ describe('POST /landings/:id/publish', () => {
   });
 });
 
+describe('POST /links of a landing link', () => {
+  const body = (landingId: string, weight = 100) => ({ name: 'Page', kind: 'landing', landing: { door: 'telegram', variants: [{ landingId, variant: 'a', weight }] } });
+
+  it('makes the link and its placement in one request', async () => {
+    const landing = await t.liveLanding(partner);
+    const res = await send('/links', { json: body(landing.id) });
+    expect(res.status).toBe(200);
+    const made = await res.json();
+    const { placement } = await (await send(`/links/${made.id}/landing`)).json();
+    expect(placement).toMatchObject({ door: 'telegram', variants: [{ landingId: landing.id, variant: 'a', weight: 100 }] });
+    expect(made.faces).toEqual([{ kind: 'landing', url: placement.address }]);
+  });
+
+  it('leaves no link when the placement is refused', async () => {
+    const landing = await t.liveLanding(partner);
+    const res = await send('/links', { json: body(landing.id, 90) });
+    expect([res.status, (await res.json()).error.code]).toEqual([400, 'partners.placement.weights']);
+    expect((await (await send('/links')).json()).rows).toEqual([]);
+  });
+
+  it('keeps the name of the link when a change of the placement is refused', async () => {
+    const landing = await t.liveLanding(partner);
+    const made = await (await send('/links', { json: body(landing.id) })).json();
+    const res = await send(`/links/${made.id}`, { method: 'PATCH', json: { name: 'Other', landing: body(landing.id, 90).landing } });
+    expect([res.status, (await (await send(`/links/${made.id}`)).json()).name]).toEqual([400, 'Page']);
+    await send(`/links/${made.id}`, { method: 'PATCH', json: { name: 'Other', landing: { door: 'web' } } });
+    expect([(await (await send(`/links/${made.id}`)).json()).name, (await (await send(`/links/${made.id}/landing`)).json()).placement.door]).toEqual(['Other', 'web']);
+  });
+});
+
 describe('PUT /links/:id/landing', () => {
   let link: LinkRow;
   let landingId: string;

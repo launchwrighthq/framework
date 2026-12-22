@@ -9,6 +9,7 @@ import type { PgTable } from 'drizzle-orm/pg-core';
 import {
   appPixels,
   botReaders,
+  browserIds,
   facts,
   landingEvents,
   landingHolds,
@@ -62,6 +63,7 @@ const PLACES: ReadonlyArray<{ name: string; table: PgTable; names: SQL }> = [
   { name: 'ledger lines', table: ledger, names: sql`${ledger.userId} = folded.closed::uuid and not ${reversed}` },
   { name: 'waiting payments', table: unearned, names: sql`${unearned.userId} = folded.closed::uuid` },
   { name: 'bot starts', table: botReaders, names: sql`${botReaders.userId} = folded.closed::uuid` },
+  { name: 'browser ids', table: browserIds, names: sql`${browserIds.userId} = folded.closed::uuid` },
   { name: 'landing holds', table: landingHolds, names: sql`${landingHolds.userId} = folded.closed::uuid` },
   { name: 'landing steps', table: landingEvents, names: sql`${landingEvents.visitor} = 'u:' || folded.closed` },
   { name: 'pixel rows', table: appPixels, names: sql`${appPixels.userId} = folded.closed::uuid` },

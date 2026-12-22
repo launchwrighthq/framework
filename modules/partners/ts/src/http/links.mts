@@ -1,22 +1,25 @@
 // The twin routes of the Links page: one handler for the member at `/v1/partner-console/links` and
 // for the operator at `/v1/console/partners/:slug/links`.
-import { AUTH } from '@launchwrighthq/auth';
 import type { TwinBuilder } from '@launchwrighthq/console';
 import type { RequestContext } from '@launchwrighthq/http';
-import { DB } from '@launchwrighthq/db';
-import { CLOCK, CONFIG, z } from '@launchwrighthq/kernel';
-import type { ReferralsConfig } from '@launchwrighthq/referrals';
-import type { ShareOptions } from '@launchwrighthq/referrals/client';
-import { granterOf, partnerRow } from '../partner/services/kind.mts';
+import { DB, type Db, withTx } from '@launchwrighthq/db';
+import { CLOCK, z } from '@launchwrighthq/kernel';
+import { granterOf, partnerRow, type PartnerScope } from '../partner/services/kind.mts';
 import { type LinkRow, type PartnerRow, TRACKING_LINK_KINDS } from '../schema.mts';
 import type { LinkDomain } from '../services/domains-links.mts';
 import { PARTNER_DOMAINS } from '../services/domains-tokens.mts';
 import { rangeField, rangeWindow } from '../services/facts-range.mts';
 import { figureTwin, hiddenKinds, payments } from '../services/figure-marks.mts';
-import { directFaces, type LinkFace } from '../services/links-addresses.mts';
+import { PARTNER_BOT_LINKS } from '../services/bots-setup.mts';
+import { FACE_ORDER, type LinkFace } from '../services/links-addresses.mts';
 import { type LinkCounts, linkCounts } from '../services/links-counts.mts';
-import { goalPromptSchema, LINK_NAME_MAX, linkOfferSchema, linkParamSchema, linkTargetSchema, SYSTEM_LINK_PARAMS } from '../services/links-rules.mts';
-import type { LinkPatch } from '../services/links.mts';
+import { facesOfLinks } from '../services/links-faces.mts';
+import { SYSTEM_LINK_PARAMS } from '../services/links-params.mts';
+import { goalPromptSchema, LINK_NAME_MAX, linkOfferSchema, linkParamSchema, linkTargetSchema } from '../services/links-rules.mts';
+import type { LinkPatch, PartnerLinkService } from '../services/links.mts';
+import { PARTNER_PLACEMENTS } from '../services/landings-provider.mts';
+import { type PlacementInput, placementInputSchema } from '../services/placements.mts';
+import { shareOptionsOf } from '../services/share-options.mts';
 import { counterOptions } from '../services/counters.mts';
 import { CONTENT_TARGETS, OFFER_KINDS, PARTNER_LINKS, PARTNER_OFFERS, USAGE_COUNTERS } from '../services/registries-tokens.mts';
 import { PARTNER_TAGS } from '../services/integrations-tokens.mts';
@@ -39,12 +42,12 @@ export const linkSchema = z.object({
   name: z.string(),
   kind: z.enum(TRACKING_LINK_KINDS),
   target: linkTargetSchema.nullable(),
-  opensTelegram: z.boolean(),
   /** The offer of the link, with the users who took it through the link. */
   offer: z.object({ kind: z.string(), fields: z.record(z.string(), z.unknown()), limit: z.number().int().nullable(), taken: z.number().int() }).nullable(),
   goalPrompt: goalPromptSchema.nullable(),
   params: z.array(z.object({ name: z.string(), from: z.string().optional(), enabled: z.boolean(), required: z.boolean() })),
-  faces: z.array(z.object({ kind: z.string(), url: z.string() })),
+  /** The addresses by kind, with no parameter: the app for a direct link, the landing page for a landing link, the partner's bot for a bot link. */
+  faces: z.array(z.object({ kind: z.enum(FACE_ORDER), url: z.string() })),
   /** The domain of the link, whose hostname its addresses use, or null for the address of the app. */
   domain: z.object({ id: z.string(), hostname: z.string(), state: z.string() }).nullable().optional(),
   /** The tags of the link, by name. */
@@ -65,31 +68,41 @@ export const linkListSchema = z.object({
   currency: z.string(),
 });
 
-const EMPTY_COUNTS: LinkCounts = { opens: 0, newUsers: 0, goalMet: 0, revenueMinor: 0, lastEventAt: null, missingParams: 0 };
+/** The items that one search of the target picker gives. */
+const TARGETS_SHOWN = 20;
 
-/** The addresses of the share URLs of `referrals`: the web origin is `auth.baseUrl`. */
-export function shareOptionsOf(ctx: RequestContext): ShareOptions {
-  const share = ctx.get(CONFIG).section<ReferralsConfig>('referrals').share;
-  const origin = ctx.get(AUTH).config.baseUrl;
-  return { path: share.path, ...(origin !== undefined ? { origin } : {}), ...(share.bot !== null ? { bot: share.bot } : {}), ...(share.app !== null ? { app: share.app } : {}) };
-}
+const EMPTY_COUNTS: LinkCounts = { opens: 0, newUsers: 0, goalMet: 0, revenueMinor: 0, lastEventAt: null, missingParams: 0 };
 
 /** The domain of each link by link id. Without the domains part, no link has one. */
 export async function domainsOf(ctx: RequestContext, rows: readonly LinkRow[]): Promise<Map<string, LinkDomain>> {
   return ctx.container.has(PARTNER_DOMAINS) ? ctx.get(PARTNER_DOMAINS).links.ofLinks(rows.map((l) => l.id)) : new Map();
 }
 
-/** The faces of a link: on the hostname of its domain when it names one. */
-export const facesOf = (l: LinkRow, share: ShareOptions, domain: LinkDomain | undefined): LinkFace[] => directFaces(l.token, share, domain?.hostname ?? null);
+/** The addresses of each link by link id. While the bots part is off, a bot link has none. */
+const facesOf = (ctx: RequestContext, rows: readonly LinkRow[], domains: ReadonlyMap<string, LinkDomain>): Promise<Map<string, LinkFace[]>> =>
+  facesOfLinks(ctx.get(DB), rows, {
+    share: shareOptionsOf(ctx.container),
+    domains,
+    botsOf: (ids) => (ctx.container.has(PARTNER_BOT_LINKS) ? ctx.get(PARTNER_BOT_LINKS).botsOf(ids) : Promise.resolve(new Map())),
+  });
 
-export function linkView(l: LinkRow, faces: LinkFace[], counts: LinkCounts = EMPTY_COUNTS, tags: readonly TagRef[] = [], taken = 0, domain?: LinkDomain): LinkView {
+/** What a view shows beside the row of a link. */
+interface LinkParts {
+  faces: LinkFace[];
+  counts: LinkCounts;
+  tags: readonly TagRef[];
+  /** The users who took the offer of the link. */
+  taken: number;
+  domain: LinkDomain | undefined;
+}
+
+function linkView(l: LinkRow, { faces, counts, tags, taken, domain }: LinkParts): LinkView {
   return {
     id: l.id,
     code: l.code,
     name: l.name,
     kind: l.kind as LinkView['kind'],
     target: l.target,
-    opensTelegram: l.opensTelegram,
     offer: l.offer === null ? null : { ...l.offer, taken },
     goalPrompt: l.goalPrompt,
     params: l.params,
@@ -102,23 +115,34 @@ export function linkView(l: LinkRow, faces: LinkFace[], counts: LinkCounts = EMP
   };
 }
 
+/** The views of the links with their addresses, tags, offers taken and domains. A link that `counts` leaves out has empty figures. */
+export async function linkViews(ctx: RequestContext, rows: readonly LinkRow[], counts: ReadonlyMap<string, LinkCounts> = new Map()): Promise<LinkView[]> {
+  const ids = rows.map((l) => l.id);
+  const domains = await domainsOf(ctx, rows);
+  const [faces, tags, taken] = await Promise.all([facesOf(ctx, rows, domains), ctx.get(PARTNER_TAGS).ofRows('links', ids), ctx.get(PARTNER_OFFERS).taken(ids)]);
+  return rows.map((l) => linkView(l, { faces: faces.get(l.id) ?? [], counts: counts.get(l.id) ?? EMPTY_COUNTS, tags: tags.get(l.id) ?? [], taken: taken.get(l.id) ?? 0, domain: domains.get(l.id) }));
+}
+
+/** The view of one link. */
+export const oneLinkView = async (ctx: RequestContext, link: LinkRow, counts?: ReadonlyMap<string, LinkCounts>): Promise<LinkView> => (await linkViews(ctx, [link], counts))[0] as LinkView;
+
 const writeFields = {
   name: z.string().max(LINK_NAME_MAX * 2),
   target: linkTargetSchema.nullable().optional(),
-  opensTelegram: z.boolean().optional(),
   offer: linkOfferSchema.nullable().optional(),
   goalPrompt: goalPromptSchema.nullable().optional(),
   params: z.array(linkParamSchema).max(40).optional(),
   /** A domain id, `auto` for the least used domain of ours, or null for the address of the app. Absent: no change. */
   domain: z.union([z.literal('auto'), z.uuid()]).nullable().optional(),
+  /** The placement of a landing link. The link and its placement save together or not at all. */
+  landing: placementInputSchema.optional(),
 };
 
-/** The fields of a link write without the ones that the input left out, so a patch changes only what it names. */
+/** The fields of a link write without the placement and the ones that the input left out, so a patch changes only what it names. */
 function patchOf(input: { [K in keyof z.output<z.ZodObject<typeof writeFields>>]?: z.output<z.ZodObject<typeof writeFields>>[K] | undefined }): LinkPatch {
   const out: LinkPatch = {};
   if (input.name !== undefined) out.name = input.name;
   if (input.target !== undefined) out.target = input.target;
-  if (input.opensTelegram !== undefined) out.opensTelegram = input.opensTelegram;
   if (input.offer !== undefined) out.offer = input.offer;
   if (input.goalPrompt !== undefined) out.goalPrompt = input.goalPrompt;
   if (input.params !== undefined) out.params = input.params;
@@ -126,17 +150,14 @@ function patchOf(input: { [K in keyof z.output<z.ZodObject<typeof writeFields>>]
   return out;
 }
 
+/** Runs a link write, in one transaction with the write of the placement when the input has one. */
+function writeLink(ctx: RequestContext, scope: PartnerScope, partner: PartnerRow, landing: PlacementInput | undefined, write: (links: PartnerLinkService) => Promise<LinkRow>): Promise<LinkRow> {
+  const links = ctx.get(PARTNER_LINKS);
+  if (landing === undefined) return write(links);
+  return ctx.get(PARTNER_PLACEMENTS).withLink(partner, (tx: Db) => write(withTx(links, tx)), landing, granterOf(scope).actor);
+}
+
 const idInput = z.object({ id: z.uuid() });
-
-/** The tags of the links by link id. */
-const tagsOf = (ctx: RequestContext, rows: readonly LinkRow[]): Promise<Map<string, TagRef[]>> => ctx.get(PARTNER_TAGS).ofRows('links', rows.map((l) => l.id));
-
-/** The view of one written link: its faces, its tags and empty counts, as a new or changed row has. */
-const written = async (ctx: RequestContext, l: LinkRow): Promise<LinkView> => {
-  const [tags, taken, domains] = await Promise.all([tagsOf(ctx, [l]), ctx.get(PARTNER_OFFERS).taken([l.id]), domainsOf(ctx, [l])]);
-  const domain = domains.get(l.id);
-  return linkView(l, facesOf(l, shareOptionsOf(ctx), domain), EMPTY_COUNTS, tags.get(l.id), taken.get(l.id), domain);
-};
 
 const linkOf = async (ctx: RequestContext, scope: Parameters<typeof partnerRow>[1], id: string): Promise<{ partner: PartnerRow; link: LinkRow }> => {
   const partner = await partnerRow(ctx, scope);
@@ -164,17 +185,9 @@ export const listLinks = twin({
     const rows = all.filter(
       (l) => (input.kind === undefined || l.kind === input.kind) && (text === '' || l.name.toLowerCase().includes(text) || String(l.code) === text) && (tagged === null || tagged.has(l.id)),
     );
-    const ids = rows.map((l) => l.id);
-    const hidden = await hiddenKinds(ctx, scope);
-    const [counts, tags, taken, domains] = await Promise.all([
-      linkCounts(ctx.get(DB), partner, rows, rangeWindow(input.range, ctx.get(CLOCK).date()), hidden),
-      tagsOf(ctx, rows),
-      ctx.get(PARTNER_OFFERS).taken(ids),
-      domainsOf(ctx, rows),
-    ]);
-    const share = shareOptionsOf(ctx);
+    const counts = await linkCounts(ctx.get(DB), partner, rows, rangeWindow(input.range, ctx.get(CLOCK).date()), await hiddenKinds(ctx, scope));
+    const views = await linkViews(ctx, rows, counts);
     const live = all.filter((l) => l.archivedAt === null).length;
-    const views = rows.map((l) => linkView(l, facesOf(l, share, domains.get(l.id)), counts.get(l.id), tags.get(l.id), taken.get(l.id), domains.get(l.id)));
     return { rows: views, live, max: service.cap(partner), missingParams: views.reduce((n, v) => n + v.counts.missingParams, 0), currency: partner.currency };
   },
 });
@@ -186,40 +199,33 @@ export const getLink = twin({
   output: linkSchema,
   async handle({ ctx, scope, input }) {
     const { partner, link } = await linkOf(ctx, scope, input.id);
-    const hidden = await hiddenKinds(ctx, scope);
-    const [counts, tags, taken, domains] = await Promise.all([
-      linkCounts(ctx.get(DB), partner, [link], rangeWindow(input.range, ctx.get(CLOCK).date()), hidden),
-      tagsOf(ctx, [link]),
-      ctx.get(PARTNER_OFFERS).taken([link.id]),
-      domainsOf(ctx, [link]),
-    ]);
-    const domain = domains.get(link.id);
-    return linkView(link, facesOf(link, shareOptionsOf(ctx), domain), counts.get(link.id), tags.get(link.id), taken.get(link.id), domain);
+    const counts = await linkCounts(ctx.get(DB), partner, [link], rangeWindow(input.range, ctx.get(CLOCK).date()), await hiddenKinds(ctx, scope));
+    return await oneLinkView(ctx, link, counts);
   },
 });
 
 export const createLink = twin({
   id: 'links.create',
   method: 'POST',
-  summary: 'Make a link; its kind never changes',
+  summary: 'Make a link, with its placement for a landing link; its kind never changes',
   input: z.object({ ...writeFields, kind: z.enum(TRACKING_LINK_KINDS).default('direct') }),
   output: linkSchema,
   async handle({ ctx, scope, input }) {
     const partner = await partnerRow(ctx, scope);
-    const made = await ctx.get(PARTNER_LINKS).create(partner, { ...patchOf(input), name: input.name, kind: input.kind }, granterOf(scope).actor);
-    return await written(ctx, made);
+    const made = await writeLink(ctx, scope, partner, input.landing, (links) => links.create(partner, { ...patchOf(input), name: input.name, kind: input.kind }, granterOf(scope).actor));
+    return await oneLinkView(ctx, made);
   },
 });
 
 export const updateLink = twin({
   id: 'links.update',
   method: 'PATCH',
-  summary: 'Change the name, target, offer, goal prompt or parameters of a link',
+  summary: 'Change the name, target, offer, goal prompt, parameters or placement of a link',
   input: z.object({ id: z.uuid(), ...writeFields, name: writeFields.name.optional() }),
   output: linkSchema,
   async handle({ ctx, scope, input }) {
     const partner = await partnerRow(ctx, scope);
-    return await written(ctx, await ctx.get(PARTNER_LINKS).update(partner, input.id, patchOf(input), granterOf(scope).actor));
+    return await oneLinkView(ctx, await writeLink(ctx, scope, partner, input.landing, (links) => links.update(partner, input.id, patchOf(input), granterOf(scope).actor)));
   },
 });
 
@@ -230,7 +236,7 @@ export const archiveLink = twin({
   input: idInput,
   output: linkSchema,
   async handle({ ctx, scope, input }) {
-    return await written(ctx, await ctx.get(PARTNER_LINKS).archive(await partnerRow(ctx, scope), input.id, granterOf(scope).actor));
+    return await oneLinkView(ctx, await ctx.get(PARTNER_LINKS).archive(await partnerRow(ctx, scope), input.id, granterOf(scope).actor));
   },
 });
 
@@ -241,7 +247,7 @@ export const restoreLink = twin({
   input: idInput,
   output: linkSchema,
   async handle({ ctx, scope, input }) {
-    return await written(ctx, await ctx.get(PARTNER_LINKS).restore(await partnerRow(ctx, scope), input.id, granterOf(scope).actor));
+    return await oneLinkView(ctx, await ctx.get(PARTNER_LINKS).restore(await partnerRow(ctx, scope), input.id, granterOf(scope).actor));
   },
 });
 
@@ -262,29 +268,40 @@ export const linkOptions = twin({
   summary: 'The content targets, the offers, the usage counters and the system parameters of the link dialog',
   output: z.object({
     targets: z.array(z.object({ name: z.string(), label: z.string(), position: z.object({ label: z.string(), max: z.number() }).nullable() })),
-    offers: z.array(z.object({ name: z.string(), label: z.string(), needsTarget: z.boolean() })),
+    /** `fields` is the JSON schema of the fields that a partner fills in. */
+    offers: z.array(z.object({ name: z.string(), label: z.string(), needsTarget: z.boolean(), fields: z.record(z.string(), z.unknown()) })),
     counters: z.array(z.object({ name: z.string(), label: z.string() })),
     params: z.array(z.string()),
   }),
   handle({ ctx }) {
     return {
       targets: ctx.get(CONTENT_TARGETS).list().map((t) => ({ name: t.name, label: t.label, position: t.position ?? null })),
-      offers: ctx.get(OFFER_KINDS).list().map((o) => ({ name: o.name, label: o.label, needsTarget: o.needsTarget === true })),
+      offers: ctx.get(OFFER_KINDS).list().map((o) => ({ name: o.name, label: o.label, needsTarget: o.needsTarget === true, fields: z.toJSONSchema(o.fields, { io: 'input', unrepresentable: 'any' }) as Record<string, unknown> })),
       counters: counterOptions(ctx.get(USAGE_COUNTERS)),
       params: [...SYSTEM_LINK_PARAMS],
     };
   },
 });
 
+const targetItem = z.object({ key: z.string(), title: z.string(), art: z.string().nullable() });
+
 export const searchTargets = twin({
   id: 'links.targets',
   summary: 'Search the items of one content target for the target picker',
-  input: z.object({ kind: z.string().min(1).max(40), q: z.string().trim().max(100).default('') }),
-  output: z.object({ rows: z.array(z.object({ key: z.string(), title: z.string(), art: z.string().nullable() })) }),
+  input: z.object({
+    kind: z.string().min(1).max(40),
+    q: z.string().trim().max(100).default(''),
+    /** The key of the item that the picker holds, which the search may leave out. */
+    key: z.string().max(200).optional(),
+  }),
+  /** `picked` is the live item of `key`, or null. */
+  output: z.object({ rows: z.array(targetItem), picked: targetItem.nullable() }),
   async handle({ ctx, scope, input }) {
     const target = ctx.get(CONTENT_TARGETS).find(input.kind);
-    if (target === undefined) return { rows: [] };
-    return { rows: await target.search({ db: ctx.get(DB), tenantId: scope.org.tenantId }, input.q, 20) };
+    if (target === undefined) return { rows: [], picked: null };
+    const at = { db: ctx.get(DB), tenantId: scope.org.tenantId };
+    const [rows, picked] = await Promise.all([target.search(at, input.q, TARGETS_SHOWN), input.key === undefined || input.key === '' ? null : target.describe(at, input.key)]);
+    return { rows, picked };
   },
 });
 

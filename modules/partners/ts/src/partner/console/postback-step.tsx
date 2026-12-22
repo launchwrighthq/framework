@@ -5,6 +5,7 @@ import { useConsole } from '@launchwrighthq/console/react';
 import { messageOf } from '@launchwrighthq/kernel/errors';
 import { Badge, Button, Card, Checkbox, CodePanel, CopyButton, Input, Select, Tabs, ToggleGroup } from '@launchwrighthq/ui/react';
 import { type ReactNode, useEffect, useState } from 'react';
+import { fieldDoc } from '../../services/postback-fields.mts';
 import type { PostbackRow } from './integrations-data.tsx';
 import { usePartnerScope } from './scope.tsx';
 import { TestSend } from './test-send.tsx';
@@ -74,6 +75,7 @@ function ParamRow({ param, fields, kinds, onChange, onRemove }: { param: ParamDr
     { value: 'map', label: 'A value per event' },
     { value: 'param', label: 'A link parameter' },
   ];
+  const meaning = param.source === 'field' ? fieldDoc(param.field)?.meaning : undefined;
   return (
     <div className="lw-partners-param-row">
       <Input label="Parameter" value={param.name} maxLength={64} onChange={(e) => onChange({ ...param, name: e.currentTarget.value })} />
@@ -83,6 +85,7 @@ function ParamRow({ param, fields, kinds, onChange, onRemove }: { param: ParamDr
       <Button variant="ghost" size="sm" aria-label={`Remove ${param.name || 'the parameter'}`} onClick={onRemove}>
         Remove
       </Button>
+      {meaning !== undefined ? <p className="lw-partners-muted">{meaning}</p> : null}
       {param.source === 'map'
         ? kinds.map((k) => (
             <Input key={k.name} label={`${param.name}: ${k.label}`} value={param.map[k.name] ?? ''} maxLength={256} onChange={(e) => onChange({ ...param, map: { ...param.map, [k.name]: e.currentTarget.value } })} />

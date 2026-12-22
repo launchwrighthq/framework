@@ -49,6 +49,7 @@ export const INTEGRATION_REFUSALS: Record<string, string> = {
   'partners.postback.cap': 'An integration has the most postbacks it may have.',
   'partners.postback.payment_kinds': 'All events include payments, which need the permission payments.read. Choose events without payments.',
   'partners.postback.no_user': 'A postback sends the click id or the user id.',
+  'partners.postback.port': 'The address names a port. Use the standard port of https.',
   'partners.postback.host': 'The address names a host that the server does not call.',
   'partners.delivery.not_resendable': 'This delivery cannot be sent again.',
 };

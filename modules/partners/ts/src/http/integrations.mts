@@ -84,7 +84,7 @@ const common = {
 
 const postbackInput = z.object({
   method: z.enum(POSTBACK_METHODS),
-  url: z.string().max(2048),
+  url: z.string().max(2048).describe('An https address on port 443. A placeholder such as `{click_id}` takes the value of that field.'),
   allEvents: z.boolean(),
   events: z.array(z.string().max(64)).max(60).optional(),
   params: z.array(postbackParamSchema).max(40).optional(),
@@ -149,11 +149,21 @@ export const getIntegration = twin({
 export const createIntegration = twin({
   id: 'integrations.create',
   method: 'POST',
-  summary: 'Add an integration; a postbacks integration gives its signing secret once',
-  input: z.object({ type: z.enum(INTEGRATION_TYPES), ...common, linkIds: common.linkIds.optional(), goals: common.goals.optional(), tags: common.tags.optional(), settings: common.settings.optional(), credential: common.credential.optional() }),
+  summary: 'Add an integration, with its postbacks or not at all; a postbacks integration gives its signing secret once',
+  input: z.object({
+    type: z.enum(INTEGRATION_TYPES),
+    ...common,
+    linkIds: common.linkIds.optional(),
+    goals: common.goals.optional(),
+    tags: common.tags.optional(),
+    settings: common.settings.optional(),
+    credential: common.credential.optional(),
+    postbacks: z.array(postbackInput).max(100).optional().describe('The postbacks of a postbacks integration. A refused one refuses the whole request.'),
+  }),
   output: z.object({ integration: integrationSchema, secret: z.string().nullable() }),
   async handle({ ctx, scope, input }) {
-    const out = await ctx.get(PARTNER_INTEGRATIONS).create(await partnerRow(ctx, scope), input, granterOf(scope).actor, await writerOf(ctx, scope));
+    const { postbacks = [], ...integration } = input;
+    const out = await ctx.get(PARTNER_POSTBACKS).addIntegration(await partnerRow(ctx, scope), integration, postbacks, granterOf(scope).actor, await writerOf(ctx, scope));
     return { integration: integrationOut(out.integration), secret: out.secret };
   },
 });

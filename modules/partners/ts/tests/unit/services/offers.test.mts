@@ -97,7 +97,7 @@ describe('OfferService.take under the offer caps of the partner', () => {
     await caps({ offersPerDay: 1 });
     const first = await joined(link, 'first');
     const second = await joined(link, 'second');
-    await clock.advance(DAY_MS);
+    clock.set(new Date(clock.now() + DAY_MS).toISOString());
     const third = await joined(link, 'third');
     expect(calls.map((c) => c.userId)).toEqual([first, third]);
     expect(await offerOf(second)).toBeNull();

@@ -20,7 +20,7 @@ function makePage(overrides: Partial<LinkPageView> = {}): LinkPageView {
     link: LINK,
     currency: 'USD',
     counters: { newUsers: 301, returningUsers: 88, earnedMinor: 110250 },
-    strip: { landsOn: { label: 'Podcast', title: 'Night Shift', position: 90, telegram: true }, registered: 301, day0: 150, nextDay: 75, returned: 60 },
+    strip: { landsOn: { label: 'Podcast', title: 'Night Shift', position: 90 }, registered: 301, day0: 150, nextDay: 75, returned: 60 },
     botId: null,
     ...overrides,
   };
@@ -48,7 +48,7 @@ describe('Link page', () => {
     expect(within(counters).getByRole('region', { name: 'Earned' }).textContent).toContain('$1,102.50');
     const strip = within(page).getByRole('list', { name: 'Link strip' });
     expect(strip.textContent).toContain('Podcast, Night Shift, from 90');
-    expect(strip.textContent).toContain('Opens in Telegram when installed');
+    expect(within(strip).getByText('https://podcasts.example/?ref=p_abc&click_id={click_id}')).toBeTruthy();
     expect(strip.textContent).toContain('50% of 301 new users');
     expect(strip.textContent).toContain('25%');
     expect(strip.textContent).toContain('20%');

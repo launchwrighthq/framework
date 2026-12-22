@@ -12,7 +12,7 @@
 import type { UserCreatedHook } from '@launchwrighthq/auth';
 import { visitors } from '@launchwrighthq/auth/schema';
 import type { Db } from '@launchwrighthq/db';
-import type { ArrivalContext, CaptureHook } from '@launchwrighthq/referrals';
+import { type ArrivalContext, applyLinkParams, type CaptureHook } from '@launchwrighthq/referrals';
 import { and, eq } from 'drizzle-orm';
 import { facts } from '../schema.mts';
 import { attributionOf, claimedBy, type FactService } from './facts.mts';
@@ -134,7 +134,7 @@ export class FactHooks {
 
   /**
    * `link.clicked` of an arrival through a partner link: once per click id, else once per person
-   * and link. A user of another partner, or of none, clicks as a visitor with no user.
+   * and link. The parameter table of the link gives the click id and the parameters, as in the claim. A user of another partner, or of none, clicks as a visitor with no user.
    */
   async arrived(ctx: ArrivalContext): Promise<void> {
     if (ctx.link.kind !== 'partner' || ctx.link.partnerLinkId === null) return;
@@ -148,9 +148,9 @@ export class FactHooks {
       .limit(1);
     const known = visitor?.userId ?? null;
     const userId = known !== null && (await attributionOf(this.db, ctx.tenantId, known))?.partnerId === partner.id ? known : null;
-    const click = ctx.referral.clickId;
-    const subject = click !== undefined ? `k:${click}` : userId !== null ? `l:${link.id}` : `v:${ctx.visitorId}:${link.id}`;
-    const payload = { via: ctx.referral.via, ...(click !== undefined ? { clickId: click } : {}), ...(ctx.referral.params !== undefined ? { params: ctx.referral.params } : {}) };
+    const { clickId: click, params } = applyLinkParams(link.params, ctx.referral);
+    const subject = click !== null ? `k:${click}` : userId !== null ? `l:${link.id}` : `v:${ctx.visitorId}:${link.id}`;
+    const payload = { via: ctx.referral.via, ...(click !== null ? { clickId: click } : {}), ...(params !== null ? { params } : {}) };
     await this.deps.facts.record({ tenantId: ctx.tenantId, partnerId: partner.id, userId, kind: 'link.clicked', subject, linkId: link.id, payload });
   }
 
@@ -162,8 +162,9 @@ export class FactHooks {
       if (found === null || !claimedBy(found, at)) return;
       const base = { tenantId, partnerId: found.partnerId, userId: p.subject.id, linkId: found.linkId, at };
       const payload = { paymentId: p.paymentId, orderId: p.orderId, driver: p.driver, mode: p.mode, renewal: p.renewal, amountMinor: Number(p.amount.minor), currency: p.amount.currency };
-      await this.deps.facts.record({ ...base, kind: 'user.paid', subject: p.paymentId, payload }, { tx });
+      // The first payment goes first: the deliveries of `user.paid` read it to send one payment once.
       await this.deps.facts.record({ ...base, kind: 'user.paid_first', payload }, { tx });
+      await this.deps.facts.record({ ...base, kind: 'user.paid', subject: p.paymentId, payload }, { tx });
       if (p.reversed === true) await this.takenBack(tx, tenantId, p.paymentId, 'refund', at);
       await this.deps.evaluator.evaluate(tx, { tenantId, partnerId: found.partnerId, userId: p.subject.id, linkId: found.linkId });
     });

@@ -48,7 +48,7 @@ describe('LedgerService.earnShare', () => {
     const { terms, ledger: l } = services(t);
     await terms.set(partner, { model: 'share', shareBp: 2_000, payoutDays: 10 }, op);
     const early = payment();
-    await t.clock.advance(DAY);
+    t.clock.set(new Date(t.clock.now() + DAY).toISOString());
     await terms.set(partner, { shareBp: 5_000 }, op);
     const late = payment();
     const a = await l.earnShare(early);
@@ -84,7 +84,7 @@ describe('LedgerService.earnShare', () => {
     const { terms, ledger: l } = services(t);
     await terms.set(partner, { model: 'share', shareBp: 3_000 }, op);
     await l.earnShare(payment());
-    await t.clock.advance(DAY);
+    t.clock.set(new Date(t.clock.now() + DAY).toISOString());
     await terms.set(partner, { model: 'off', shareBp: 0 }, op);
     expect((await lines()).map((r) => r.amountMinor)).toEqual([3_000]);
   });
@@ -169,7 +169,7 @@ describe('LedgerService.refundShare', () => {
     await terms.set(partner, { model: 'share', shareBp: 2_500, payoutDays: 30 }, op);
     const p = payment();
     await l.earnShare(p);
-    await t.clock.advance(DAY);
+    t.clock.set(new Date(t.clock.now() + DAY).toISOString());
     const refund = await l.refundShare(whole(p.paymentId));
     expect(refund).toMatchObject({ kind: 'refund', amountMinor: -2_500, availableAt: t.clock.date() });
     expect(await l.refundShare(whole(p.paymentId))).toBeNull();
@@ -183,7 +183,7 @@ describe('a user who claimed the link after the payment', () => {
     const { terms, ledger: l } = services(t);
     await terms.set(partner, { model: 'share', shareBp: 2_000 }, op);
     const before = payment();
-    await t.clock.advance(DAY);
+    t.clock.set(new Date(t.clock.now() + DAY).toISOString());
     await t.db.update(claims).set({ claimedAt: t.clock.date() }).where(eq(claims.inviteeId, buyer));
     expect(await l.earnShare(before)).toBeNull();
     expect((await l.earnShare(payment()))?.amountMinor).toBe(2_000);

@@ -2,7 +2,7 @@ import { REFERRAL_CLAIMS } from '@launchwrighthq/referrals';
 import { fakeClock } from '@launchwrighthq/testing';
 import { and, asc, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { facts, type LinkRow, type PartnerRow } from '../../../src/schema.mts';
+import { deliveries, facts, integrations, type LinkRow, type PartnerRow, partners } from '../../../src/schema.mts';
 import type { CheckoutLike, FactEnvelope, SettledLike } from '../../../src/services/facts-hooks.mts';
 import { PARTNER_FACT_HOOKS, PARTNER_GOALS } from '../../../src/services/registries-tokens.mts';
 import { eventsOf } from '../../support/money.mts';
@@ -234,5 +234,18 @@ describe('FactHooks.listen', () => {
   it('writes no refund fact for a payment of no partner user', async () => {
     await t.app.get(PARTNER_FACT_HOOKS).refunded(TENANT, 'p-unknown', 'refund', AT);
     expect(await t.db.select().from(facts).where(eq(facts.kind, 'user.refunded'))).toEqual([]);
+  });
+});
+
+describe('FactHooks.paid and the deliveries', () => {
+  it('writes one delivery for the first payment and one for each later payment', async () => {
+    await t.db.update(partners).set({ paymentsVisible: true }).where(eq(partners.id, partner.id));
+    const userId = await joined();
+    await t.db.insert(integrations).values({ tenantId: TENANT, partnerId: partner.id, type: 'test', name: 'Test', createdBy: partner.ownerId });
+    const hooks = t.app.get(PARTNER_FACT_HOOKS);
+    await hooks.paid(TENANT, settled(userId, 'p1'), AT);
+    await hooks.paid(TENANT, settled(userId, 'p2'), AT);
+    const rows = await t.db.select({ event: deliveries.event }).from(deliveries).where(eq(deliveries.partnerId, partner.id));
+    expect(rows.map((r) => r.event).sort()).toEqual(['user.paid', 'user.paid_first']);
   });
 });

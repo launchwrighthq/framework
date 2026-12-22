@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The integration wizard in a side sheet: type, name and links, goals, then the postbacks or the
-// pixel settings. A new integration opens on the type; an edit opens on its last step. Save writes
-// the integration first, then each postback that changed.
+// pixel settings. A new integration opens on the type; an edit opens on its last step. A create
+// is one request with the postbacks; an edit writes the integration, then each postback that changed.
 import { type ConsoleClient, useConsole, useWrite } from '@launchwrighthq/console/react';
 import { Button, Sheet, Stepper } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
@@ -46,27 +46,22 @@ const changed = (d: PostbackDraft, saved: IntegrationRow['postbacks']): boolean 
   return was === undefined || JSON.stringify(postbackBody(d)) !== JSON.stringify(postbackBody(draftOf(was)));
 };
 
-/** Writes the integration, then its postbacks. Gives the signing secret of a new postbacks integration. */
+/** Writes the integration and its postbacks. A create is one request, so a refused postback leaves nothing behind. Gives the signing secret of a new postbacks integration. */
 async function persist(client: ConsoleClient, path: (p: string) => string, d: IntegrationDraft, rows: readonly MapRow[], saved: IntegrationRow | undefined): Promise<string | null> {
   const body = integrationBody(d, rows);
-  let id: string;
-  let secret: string | null = null;
   if (saved === undefined) {
-    const made = await client.post<{ integration: IntegrationRow; secret: string | null }>(path('/integrations'), { type: d.type, ...body });
-    id = made.integration.id;
-    secret = made.secret;
-  } else {
-    id = saved.id;
-    await client.request('PATCH', path(`/integrations/${id}`), { body });
+    const postbacks = d.type === 'postbacks' ? { postbacks: d.postbacks.map(postbackBody) } : {};
+    return (await client.post<{ secret: string | null }>(path('/integrations'), { type: d.type, ...body, ...postbacks })).secret;
   }
-  if (d.type !== 'postbacks') return secret;
+  await client.request('PATCH', path(`/integrations/${saved.id}`), { body });
+  if (d.type !== 'postbacks') return null;
   const kept = new Set(d.postbacks.flatMap((p) => (p.id === null ? [] : [p.id])));
-  for (const p of saved?.postbacks ?? []) if (!kept.has(p.id)) await client.request('DELETE', path(`/integrations/postbacks/${p.id}`));
+  for (const p of saved.postbacks) if (!kept.has(p.id)) await client.request('DELETE', path(`/integrations/postbacks/${p.id}`));
   for (const p of d.postbacks) {
-    if (p.id === null) await client.post(path(`/integrations/${id}/postbacks`), postbackBody(p));
-    else if (changed(p, saved?.postbacks ?? [])) await client.request('PATCH', path(`/integrations/postbacks/${p.id}`), { body: postbackBody(p) });
+    if (p.id === null) await client.post(path(`/integrations/${saved.id}/postbacks`), postbackBody(p));
+    else if (changed(p, saved.postbacks)) await client.request('PATCH', path(`/integrations/postbacks/${p.id}`), { body: postbackBody(p) });
   }
-  return secret;
+  return null;
 }
 
 function stepReady(d: IntegrationDraft, step: number): boolean {

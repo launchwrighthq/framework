@@ -112,7 +112,18 @@ describe('GET /v1/partner-console/links', () => {
 describe('GET /v1/partner-console/links/options', () => {
   it('lists the content targets and the offers of the product', async () => {
     const body = await (await kind('/links/options', await session(owner.userId))).json();
-    expect(body).toMatchObject({ targets: [{ name: 'podcast', label: 'Podcast' }], offers: [{ name: 'free_month', needsTarget: false }] });
+    expect(body).toMatchObject({ targets: [{ name: 'podcast', label: 'Podcast' }], offers: [{ name: 'free_month', needsTarget: false, fields: { properties: { days: { type: 'integer', minimum: 1, maximum: 31 } }, required: ['days'] } }] });
+  });
+});
+
+describe('GET /v1/partner-console/links/targets', () => {
+  it('finds the items of the text, and gives the picked item although the text misses it', async () => {
+    const body = await (await kind('/links/targets?kind=podcast&q=road&key=p1', await session(owner.userId))).json();
+    expect(body).toEqual({ rows: [{ key: 'p2', title: 'Long Road', art: null }], picked: { key: 'p1', title: 'Night Shift', art: null } });
+  });
+
+  it('gives no picked item for a key that is not live', async () => {
+    expect((await (await kind('/links/targets?kind=podcast&key=gone', await session(owner.userId))).json()).picked).toBeNull();
   });
 });
 

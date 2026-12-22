@@ -63,7 +63,7 @@ export function draftOfPlacement(p: PlacementView): PlacementDraft {
   };
 }
 
-/** The body of `PUT /links/:id/landing`. */
+/** The `landing` of a link write. */
 export const placementBody = (d: PlacementDraft) => ({
   door: d.door,
   secondaryDoor: d.secondaryDoor,

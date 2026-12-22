@@ -2,7 +2,7 @@
 // vendor ids, its event map rows and its drivers of the kind `partners.pixel`. This file checks the
 // settings of a write, builds the server event of a fact, and joins the outcomes of the drivers of
 // one type into the outcome of one attempt.
-import { z } from '@launchwrighthq/kernel';
+import { LaunchwrightError, z } from '@launchwrighthq/kernel';
 import type { PixelCall, PixelDriver, PixelEvent, PixelIdentity, PixelOutcome } from '../drivers/pixel/contract.mts';
 import { sha256 } from '../drivers/pixel/contract.mts';
 import { GA4_EVENTS } from '../drivers/pixel/ga4-measurement.mts';
@@ -11,7 +11,8 @@ import { META_EVENTS, metaSettings } from '../drivers/pixel/meta-capi.mts';
 import { TIKTOK_EVENTS, tiktokSettings } from '../drivers/pixel/tiktok-events.mts';
 import type { FactRow } from '../schema.mts';
 import { partnerError } from './errors.mts';
-import { defaultRows, type MapRow, PAGEVIEW, type RawMapRow, type RowShape } from './event-map.mts';
+import { defaultRows, type MapRow, PAGEVIEW, type RawMapRow, rowFor, type RowShape, whereOf } from './event-map.mts';
+import { contentOf } from './facts-kinds.mts';
 
 export const PIXEL_TYPES = ['meta', 'tiktok', 'google'] as const;
 export type PixelType = (typeof PIXEL_TYPES)[number];
@@ -156,7 +157,7 @@ export function pixelEvent(fact: FactRow, key: string, identity: PixelIdentity, 
   const minor = typeof p.amountMinor === 'number' ? p.amountMinor : null;
   const currency = typeof p.currency === 'string' ? p.currency : null;
   const value = minor !== null && currency !== null && PAYMENT_KINDS.includes(fact.kind) ? { amount: minor / 10 ** fractionDigits(currency), currency } : undefined;
-  const content = fact.kind.startsWith('content.') && fact.subject !== '' ? [fact.subject] : undefined;
+  const content = contentOf(fact);
   return {
     key,
     eventId: fact.id,
@@ -165,9 +166,34 @@ export function pixelEvent(fact: FactRow, key: string, identity: PixelIdentity, 
     test: opts.test === true,
     ...(opts.sourceUrl !== undefined ? { sourceUrl: opts.sourceUrl } : {}),
     ...(value !== undefined ? { value } : {}),
-    ...(content !== undefined ? { contentIds: content } : {}),
+    ...(content !== null ? { contentIds: [content] } : {}),
   };
 }
+
+/** The GA4 event that a browser and a server may both send: GA4 joins the two by the transaction id. */
+const GA4_SHARED_EVENT = 'purchase';
+
+/**
+ * The row of a kind as the server sends it, or null when the server sends nothing. GA4 counts an
+ * event of the browser and of the server twice, except `purchase`, so a row sent by both leaves
+ * every other GA4 event to the browser.
+ */
+export function serverRow(type: string, rows: readonly MapRow[], key: string): MapRow | null {
+  const row = rowFor(rows, key) as (MapRow & Record<string, unknown>) | null;
+  if (row === null || type !== 'google') return row;
+  if (blank(row.actionId) === null && blank(row.gaEvent) === null) return null;
+  if (whereOf(row) !== 'both' || row.gaEvent === GA4_SHARED_EVENT) return row;
+  return typeof row.actionId === 'string' ? ({ ...row, gaEvent: null } as MapRow) : null;
+}
+
+/** The kinds that the server sends for a pixel integration, `pageview` left out. */
+export const pixelKinds = (type: string, rows: readonly MapRow[]): string[] => rows.map((r) => r.key).filter((key) => key !== PAGEVIEW && serverRow(type, rows, key) !== null);
+
+/** The receivers of a Google event by the map field of their driver, as `deliveredTo` of a delivery names them. */
+const RECEIVERS: Readonly<Record<string, string>> = { actionId: 'data_manager', gaEvent: 'ga4' };
+
+/** An outcome with the receivers that took the event, those of an earlier attempt included. */
+export type SentPixel = PixelOutcome & { deliveredTo: string[] };
 
 /** One driver call: the driver, and the vendor event of its row field, or null when the row sends nothing to it. */
 function callsOf(def: PixelTypeDef, row: MapRow): Array<{ driver: PixelDriver; vendorEvent: string }> {
@@ -177,16 +203,23 @@ function callsOf(def: PixelTypeDef, row: MapRow): Array<{ driver: PixelDriver; v
   });
 }
 
-/**
- * Sends one event through each driver of the type that its row names, one after another, and
- * joins the outcomes: a retry first, then a failure with an answer, then a delivery. When every
- * driver sent nothing, the outcome is closed with their reasons.
- */
-export async function sendPixel(def: PixelTypeDef, base: Omit<PixelCall, 'vendorEvent'>, row: MapRow): Promise<PixelOutcome> {
-  const calls = callsOf(def, row);
-  if (calls.length === 0) return { kind: 'permanent', status: null, error: 'kind withdrawn', tookMs: 0, closedReason: 'kind withdrawn' };
-  const outs: Array<{ name: string; out: PixelOutcome }> = [];
-  for (const c of calls) outs.push({ name: c.driver.name, out: await c.driver.send({ ...base, vendorEvent: c.vendorEvent }) });
+/** The error of an attempt that threw, for the delivery log. An address can hold a token, so the message of a foreign error stays out. */
+export function thrownError(cause: unknown): string {
+  if (cause instanceof LaunchwrightError) return `${cause.code}: ${cause.message.replace(/https?:\/\/\S+/g, '(address)')}`.slice(0, 300);
+  return `the attempt threw ${cause instanceof Error ? cause.name : typeof cause}`;
+}
+
+/** One driver call. A driver that throws gives a retry, so what another driver delivered is kept. */
+async function callDriver(driver: PixelDriver, call: PixelCall): Promise<PixelOutcome> {
+  try {
+    return await driver.send(call);
+  } catch (cause) {
+    return { kind: 'retry', status: null, error: thrownError(cause), tookMs: 0, request: {} };
+  }
+}
+
+/** The one outcome of an attempt: a retry first, then a failure with an answer, then a delivery, then the close reasons. */
+function joined(outs: ReadonlyArray<{ name: string; out: PixelOutcome }>): PixelOutcome {
   const pick =
     outs.find((o) => o.out.kind === 'retry') ??
     outs.find((o) => o.out.kind === 'permanent' && o.out.closedReason === undefined) ??
@@ -197,8 +230,31 @@ export async function sendPixel(def: PixelTypeDef, base: Omit<PixelCall, 'vendor
   }
   if (outs.length === 1) return pick.out;
   const request = Object.fromEntries(outs.map((o) => [o.name, o.out.request ?? null]));
-  const tookMs = outs.reduce((n, o) => n + o.out.tookMs, 0);
-  return { ...pick.out, request, tookMs } as PixelOutcome;
+  return { ...pick.out, request, tookMs: outs.reduce((n, o) => n + o.out.tookMs, 0) } as PixelOutcome;
+}
+
+/**
+ * Sends one event through each driver of the type that its row names, one after another, and
+ * joins the outcomes. `deliveredTo` names the receivers that an earlier attempt reached: they get
+ * no second event.
+ */
+export async function sendPixel(def: PixelTypeDef, base: Omit<PixelCall, 'vendorEvent'>, row: MapRow, deliveredTo: readonly string[] = []): Promise<SentPixel> {
+  const named = callsOf(def, row);
+  if (named.length === 0) return { kind: 'permanent', status: null, error: 'kind withdrawn', tookMs: 0, closedReason: 'kind withdrawn', deliveredTo: [...deliveredTo] };
+  const took = new Set(deliveredTo);
+  const outs: Array<{ name: string; out: PixelOutcome }> = [];
+  for (const c of named) {
+    const receiver = RECEIVERS[c.driver.field];
+    if (receiver !== undefined && took.has(receiver)) continue;
+    const out = await callDriver(c.driver, { ...base, vendorEvent: c.vendorEvent });
+    if (out.kind === 'delivered' && receiver !== undefined) took.add(receiver);
+    outs.push({ name: c.driver.name, out });
+  }
+  if (outs.length === 0) return { kind: 'delivered', status: 200, tookMs: 0, request: {}, deliveredTo: [...took] };
+  const one = joined(outs);
+  // What an earlier attempt delivered stands: a half that this attempt closes ends the delivery as delivered.
+  const done = deliveredTo.length > 0 && one.kind === 'permanent' && one.closedReason !== undefined;
+  return done ? { kind: 'delivered', status: 200, tookMs: 0, request: {}, deliveredTo: [...took] } : { ...one, deliveredTo: [...took] };
 }
 
 /** What the pixel step of the wizard offers for one type: the vendor events and the default map. */
@@ -217,6 +273,25 @@ export function pixelOptions(types: Record<PixelType, PixelTypeDef>, kinds: read
 
 /** Reads the stored rows of an integration. */
 export const storedRows = (settings: Record<string, unknown>): MapRow[] => (Array.isArray(settings.events) ? (settings.events as MapRow[]) : []);
+
+/**
+ * The rows of an integration for a `user.paid` fact of a first payment. The fact `user.paid_first`
+ * tells of the same payment, so the row of `user.paid` keeps only what the other row does not
+ * reach. Meta and TikTok have one receiver. Google has two: Ads and GA4.
+ */
+export function firstPaymentRows(type: PixelType, settings: Record<string, unknown>): MapRow[] {
+  const rows = storedRows(settings);
+  const first = rows.find((r) => r.key === 'user.paid_first' && r.on) as (MapRow & Record<string, unknown>) | undefined;
+  if (first === undefined) return rows;
+  const other = rows.filter((r) => r.key !== 'user.paid');
+  const each = rows.find((r) => r.key === 'user.paid');
+  if (type !== 'google' || each === undefined) return other;
+  const has = (...values: unknown[]): boolean => values.every((v) => typeof v === 'string' && v !== '');
+  const where = whereOf(first);
+  const ads = (where !== 'app' && has(first.actionId, settings.customerId)) || (where !== 'server' && has(first.label, settings.tagId));
+  const ga4 = has(first.gaEvent, settings.measurementId);
+  return [...other, { ...each, ...(ads ? { actionId: null, label: null } : {}), ...(ga4 ? { gaEvent: null } : {}) } as MapRow];
+}
 
 /** Splits the input of a write into the vendor ids and the event map rows. */
 export function splitInput(input: Record<string, unknown> | undefined): { ids: Record<string, unknown> | undefined; rows: RawMapRow[] | undefined } {

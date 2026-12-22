@@ -219,7 +219,7 @@ export const partnersProvider = provider({
   },
   async boot(app) {
     const held = [...bootMoneyAndGrowth(app), bootBots(app)];
-    await bootIntegrations(app);
+    held.push(await bootIntegrations(app));
     await bootPartnerBroadcasts(app);
     await bootLandings(app);
     await bootBuilder(app);

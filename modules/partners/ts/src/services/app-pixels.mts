@@ -10,7 +10,7 @@ import { appPixels, type FactRow, facts, integrationLinks, type IntegrationRow, 
 import { type MapRow, PAGEVIEW, whereOf } from './event-map.mts';
 import { attributionOf } from './facts.mts';
 import { kindAllowed } from './integrations-rules.mts';
-import { isPixelType, type PixelType, pixelEvent, storedRows } from './pixels.mts';
+import { firstPaymentRows, isPixelType, type PixelType, pixelEvent, storedRows } from './pixels.mts';
 
 /** The facts that the app still fires: the ones of this window before the call. */
 export const APP_PIXEL_WINDOW_MS = 48 * 3_600_000;
@@ -120,12 +120,14 @@ export class AppPixelService {
       .limit(APP_PIXEL_FACTS_MAX);
     const withheld = await this.deps.withheldGoals(this.db, partner);
     const allowed = recent.filter((f) => kindAllowed(partner, f.kind) && !withheld.has(f.kind));
+    const firstPayments = new Set(allowed.filter((f) => f.kind === 'user.paid_first').map((f) => String(f.payload.paymentId ?? '')));
     const drafts = pixels.map((p) => {
       const type = p.type as PixelType;
       const ids = idsOf(type, p.settings);
       const rows = storedRows(p.settings);
+      const rowsOfFirst = firstPaymentRows(type, p.settings);
       const events = allowed.flatMap((f) => {
-        const row = browserRow(rows, f.kind);
+        const row = browserRow(f.kind === 'user.paid' && firstPayments.has(f.subject) ? rowsOfFirst : rows, f.kind);
         const event = row === null ? null : eventOf(type, ids, row, f);
         return event === null ? [] : [event];
       });

@@ -7,11 +7,13 @@ import type { Db } from '@launchwrighthq/db';
 import { type Actor, type Clock, systemClock } from '@launchwrighthq/kernel';
 import type { LinkService, NamedRegistry } from '@launchwrighthq/referrals';
 import { claims } from '@launchwrighthq/referrals/schema';
-import { and, asc, count, eq, isNotNull, isNull, max } from 'drizzle-orm';
-import { facts, type LinkGoalPrompt, type LinkOffer, type LinkParam, type LinkRow, type LinkTarget, links, type PartnerRow, partners, tagRows, type TrackingLinkKind } from '../schema.mts';
-import { partnerError } from './errors.mts';
+import { and, asc, count, eq, isNotNull, isNull, sql } from 'drizzle-orm';
+import { facts, type LinkGoalPrompt, type LinkOffer, type LinkParam, type LinkRow, type LinkTarget, links, type PartnerRow, partners, type TrackingLinkKind } from '../schema.mts';
+import { partnerError, partnerMissing } from './errors.mts';
 import { checkGateCounter } from './counters.mts';
-import { checkGoalPrompt, checkLinkName, checkOffer, checkOpensTelegram, checkParams, checkTarget, DEFAULT_LINK_PARAMS, lockPartner } from './links-rules.mts';
+import { checkGoalPrompt, checkLinkName, checkOffer, checkParams, checkTarget } from './links-rules.mts';
+import { DEFAULT_LINK_PARAMS } from './links-params.mts';
+import { purgeLink } from './link-purge.mts';
 import type { DomainLinks } from './domains-links.mts';
 import type { ContentTarget, OfferKind, UsageCounter } from './registries.mts';
 
@@ -22,7 +24,6 @@ export interface LinkInput {
   name: string;
   kind?: TrackingLinkKind;
   target?: LinkTarget | null;
-  opensTelegram?: boolean;
   offer?: LinkOffer | null;
   goalPrompt?: LinkGoalPrompt | null;
   params?: LinkParam[];
@@ -43,10 +44,49 @@ export interface PartnerLinkDeps {
   domains?: () => DomainLinks | undefined;
 }
 
-/** The kinds that this release makes. A bot link comes with custom bots. */
+/** The kinds that `create` makes. A bot link names its bot, so the bot link service makes it. */
 const MADE_KINDS: readonly TrackingLinkKind[] = ['direct', 'landing'];
 
 const snapshot = (l: LinkRow): Record<string, unknown> => ({ code: l.code, name: l.name, kind: l.kind, target: l.target, offer: l.offer, params: l.params, archived: l.archivedAt !== null });
+
+/** Takes the partner row until the transaction ends and refuses a live link past the cap that this row holds. */
+async function takeLinkRoom(tx: Db, partnerId: string, capOf: (partner: PartnerRow) => number): Promise<void> {
+  const [row] = await tx.select().from(partners).where(eq(partners.id, partnerId)).for('update');
+  if (row === undefined) throw partnerMissing(partnerId);
+  const cap = capOf(row);
+  const [live] = await tx
+    .select({ n: count() })
+    .from(links)
+    .where(and(eq(links.partnerId, partnerId), isNull(links.archivedAt)));
+  if ((live?.n ?? 0) >= cap) throw partnerError(409, 'partners.link.cap', `A partner has ${cap} links at most.`, { max: cap });
+}
+
+/** The next code of a partner, under the lock of its row. The row keeps the highest code that it gave, so no code comes back after a purge. */
+async function nextCode(tx: Db, partnerId: string): Promise<number> {
+  const top = sql`(select coalesce(max(l.code), 0) from ${links} l where l.partner_id = ${partnerId})`;
+  const [row] = await tx
+    .update(partners)
+    .set({ lastLinkCode: sql`greatest(${partners.lastLinkCode}, ${top}) + 1` })
+    .where(eq(partners.id, partnerId))
+    .returning({ code: partners.lastLinkCode });
+  if (row === undefined) throw partnerMissing(partnerId);
+  return row.code;
+}
+
+export type NewLink = Pick<LinkRow, 'name' | 'kind'> & Partial<Pick<LinkRow, 'target' | 'offer' | 'goalPrompt' | 'params'>>;
+
+/** Writes a new link of any kind in `tx`: the lock of the partner, the cap, the next code and the token of `referrals`. */
+export async function insertLink(tx: Db, deps: { referrals: LinkService; capOf: (partner: PartnerRow) => number }, partner: PartnerRow, link: NewLink, actor: Actor): Promise<LinkRow> {
+  await takeLinkRoom(tx, partner.id, deps.capOf);
+  const id = randomUUID();
+  const code = await nextCode(tx, partner.id);
+  const referral = await deps.referrals.createPartnerLink(partner.tenantId, { ownerId: partner.ownerId, partnerLinkId: id }, { tx });
+  const [made] = await tx
+    .insert(links)
+    .values({ params: [...DEFAULT_LINK_PARAMS], ...link, id, tenantId: partner.tenantId, partnerId: partner.id, code, token: referral.token, createdBy: actor.userId })
+    .returning();
+  return made as LinkRow;
+}
 
 export class PartnerLinkService {
   constructor(
@@ -94,19 +134,6 @@ export class PartnerLinkService {
     return row === undefined || row.partner.status === 'removed' ? null : row;
   }
 
-  private async live(tx: Db, partnerId: string): Promise<number> {
-    const [row] = await tx
-      .select({ n: count() })
-      .from(links)
-      .where(and(eq(links.partnerId, partnerId), isNull(links.archivedAt)));
-    return row?.n ?? 0;
-  }
-
-  private async refuseOverCap(tx: Db, partner: PartnerRow): Promise<void> {
-    const cap = this.cap(partner);
-    if ((await this.live(tx, partner.id)) >= cap) throw partnerError(409, 'partners.link.cap', `A partner has ${cap} links at most.`, { max: cap });
-  }
-
   /** The checked fields of a write, from the input over the row before it. */
   private async checked(partner: PartnerRow, input: LinkPatch, before?: LinkRow) {
     const target = input.target === undefined ? (before?.target ?? null) : await checkTarget(this.db, partner.tenantId, this.deps.targets, input.target);
@@ -115,32 +142,19 @@ export class PartnerLinkService {
       name: checkLinkName(input.name ?? before?.name ?? ''),
       target,
       offer,
-      opensTelegram: checkOpensTelegram({ opens: input.opensTelegram ?? before?.opensTelegram ?? false, target }),
       goalPrompt: input.goalPrompt === undefined ? (before?.goalPrompt ?? null) : checkGateCounter(this.deps.counters, checkGoalPrompt(input.goalPrompt)),
       params: input.params === undefined ? (before?.params ?? [...DEFAULT_LINK_PARAMS]) : checkParams(input.params),
     };
   }
 
-  /** A new link with the next code: the highest code of the partner, deleted links too, plus one. */
+  /** A new link of the app with the next code of the partner, inside the link cap. */
   async create(partner: PartnerRow, input: LinkInput, actor: Actor): Promise<LinkRow> {
     const kind = input.kind ?? 'direct';
     if (!MADE_KINDS.includes(kind)) throw partnerError(400, 'partners.link.kind', `A ${kind} link needs its part of the partner program.`, { kind });
     const fields = await this.checked(partner, input);
     return this.db.transaction(async (tx) => {
-      await lockPartner(tx, partner.id);
-      await this.refuseOverCap(tx, partner);
-      const [top] = await tx
-        .select({ n: max(links.code) })
-        .from(links)
-        .where(eq(links.partnerId, partner.id));
-      const id = randomUUID();
-      const referral = await this.deps.referrals.createPartnerLink(partner.tenantId, { ownerId: partner.ownerId, partnerLinkId: id }, { tx });
-      const [made] = await tx
-        .insert(links)
-        .values({ id, tenantId: partner.tenantId, partnerId: partner.id, code: (top?.n ?? 0) + 1, kind, token: referral.token, createdBy: actor.userId, ...fields })
-        .returning();
-      const out = made as LinkRow;
-      await this.assignDomain(tx, partner, id, input.domain);
+      const out = await insertLink(tx, { referrals: this.deps.referrals, capOf: (p) => this.cap(p) }, partner, { kind, ...fields }, actor);
+      await this.assignDomain(tx, partner, out.id, input.domain);
       await this.audit(tx, actor, 'partners.link.create', out, null, snapshot(out));
       return out;
     });
@@ -180,10 +194,7 @@ export class PartnerLinkService {
 
   private write(before: LinkRow, set: Partial<LinkRow>, actor: Actor, action: string, capOf?: PartnerRow, also?: (tx: Db) => Promise<void>): Promise<LinkRow> {
     return this.db.transaction(async (tx) => {
-      if (capOf !== undefined) {
-        await lockPartner(tx, capOf.id);
-        await this.refuseOverCap(tx, capOf);
-      }
+      if (capOf !== undefined) await takeLinkRoom(tx, capOf.id, (p) => this.cap(p));
       const [after] = await tx.update(links).set(set).where(eq(links.id, before.id)).returning();
       const out = after as LinkRow;
       await also?.(tx);
@@ -204,14 +215,11 @@ export class PartnerLinkService {
     return claim !== undefined;
   }
 
-  /** Deletes a link, its token and its tags for good. A link with a fact or a claim gives 409 `partners.link.history`. */
+  /** Deletes a link and every row of it for good, by the rules of `purgeLink`. */
   async purge(partner: PartnerRow, id: string, actor: Actor): Promise<void> {
     await this.db.transaction(async (tx) => {
       const link = await this.get(partner, id, tx);
-      if (await this.hasHistory(link, tx)) throw partnerError(409, 'partners.link.history', 'Somebody used this link: delete it instead.', { link: id });
-      await this.deps.referrals.removePartnerLink(partner.tenantId, link.id, { tx });
-      await tx.delete(tagRows).where(and(eq(tagRows.kind, 'links'), eq(tagRows.rowId, link.id)));
-      await tx.delete(links).where(eq(links.id, link.id));
+      await purgeLink(tx, { referrals: this.deps.referrals, hasHistory: (l, db) => this.hasHistory(l, db) }, link);
       await this.audit(tx, actor, 'partners.link.purge', link, snapshot(link), null);
     });
   }

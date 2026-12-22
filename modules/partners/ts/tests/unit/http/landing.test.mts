@@ -3,7 +3,7 @@
 import { REFERRAL_CLAIMS } from '@launchwrighthq/referrals';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { landingEvents, type LandingPlacementRow, type LinkRow, type PartnerRow } from '../../../src/schema.mts';
+import { landingEvents, type LandingPlacementRow, type LinkRow, links, type PartnerRow } from '../../../src/schema.mts';
 import type { LandingPageAnswer } from '../../../src/services/landing-page.mts';
 import { PREVIEW_TTL_MS, signPreview } from '../../../src/services/landing-page-token.mts';
 import { LANDING_EVENTS, PARTNER_PLACEMENTS } from '../../../src/services/landings-provider.mts';
@@ -75,6 +75,23 @@ describe('GET /v1/landing/:slug', () => {
     expect(rows.map((r) => [r.variant, r.registered, r.paid])).toEqual([[variant, 1, 1]]);
   });
 
+  it('gives both doors and the claim what the address of the page carried', async () => {
+    const params = [
+      { name: 'click_id', from: 'kid', enabled: true, required: false },
+      { name: 'utm_source', from: 'src', enabled: true, required: false },
+    ];
+    await t.db.update(links).set({ params }).where(eq(links.id, link.id));
+    const jar = new Jar();
+    const { body } = await page(jar, `?query=${encodeURIComponent('kid=Ab%2B9&src=ad news&gclid=g-1&other=x')}`);
+    for (const url of [body.cta, body.secondary?.url]) {
+      const query = Object.fromEntries(new URL(url as string).searchParams);
+      expect(query).toMatchObject({ ref: link.token, c: 'Ab+9', utm_source: 'ad news', gclid: 'g-1' });
+      expect(query).not.toHaveProperty('other');
+    }
+    const { userId } = await t.join('friend', jar);
+    expect(await t.app.get(REFERRAL_CLAIMS).ofInvitee(TENANT, userId)).toMatchObject({ clickId: 'Ab+9', params: { utm_source: 'ad news', gclid: 'g-1' } });
+  });
+
   it('sets the CSRF cookie that a page without one repeats on its writes', async () => {
     const res = await t.call(`/v1/landing/${placement.slug}`);
     const cookies = res.headers.getSetCookie();
@@ -86,6 +103,14 @@ describe('GET /v1/landing/:slug', () => {
     const sent = await t.call(`/v1/landing/${placement.slug}/event`, { json: { kind: 'view', landingId, variant }, headers: { cookie, 'x-csrf-token': value } });
     expect(await sent.json()).toEqual({ recorded: true });
     expect((await t.call(`/v1/landing/${placement.slug}`, { jar: new Jar() })).headers.getSetCookie().some((c) => c.startsWith('__Host-lw_csrf='))).toBe(false);
+  });
+
+  it('keeps a click id of a network with its signs and drops one that is no click id', async () => {
+    const click = `${'Aa9+/'.repeat(100)}==`;
+    const { body } = await page(new Jar(), `?click=${encodeURIComponent(click)}`);
+    expect(new URL(body.cta as string).searchParams.get('c')).toBe(click);
+    const unfilled = await page(new Jar(), '?click=%7Bclick_id%7D');
+    expect([unfilled.status, new URL(unfilled.body.cta as string).searchParams.get('c')]).toEqual([200, null]);
   });
 
   it('keeps one variant for the visitor of a cookie', async () => {
@@ -147,7 +172,7 @@ describe('POST /v1/landing/:slug/offer/hold and /v1/landing/offer/claim', () => 
     const { variant } = (await page(jar)).body;
     const hold = async () => (await (await t.call(`/v1/landing/${placement.slug}/offer/hold`, { jar, json: {} })).json()).offer.hold;
     const first = await hold();
-    expect(first).toEqual({ id: expect.any(String), endsAt: new Date(t.clock.now() + 24 * 3_600_000).toISOString(), claimed: false });
+    expect(first).toEqual({ id: expect.any(String), endsAt: new Date(t.clock.now() + 24 * 3_600_000).toISOString(), claimed: false, door: expect.any(String) });
     await t.clock.advance(60_000);
     expect(await hold()).toEqual(first);
     expect((await page(jar)).body.offer?.hold).toEqual(first);

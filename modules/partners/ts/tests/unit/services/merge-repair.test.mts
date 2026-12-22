@@ -12,7 +12,7 @@ import { fakeClock } from '@launchwrighthq/testing';
 import { asc, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { partnersCommand } from '../../../src/commands/partners.command.mts';
-import { facts, ledger, partners, type PartnerRow, unearned } from '../../../src/schema.mts';
+import { browserIds, facts, ledger, partners, type PartnerRow, unearned } from '../../../src/schema.mts';
 import { runReconcile } from '../../../src/jobs/reconcile.job.mts';
 import { runLedger } from '../../../src/services/ledger-job.mts';
 import { PARTNER_LEDGER, PARTNER_LEDGER_RATES, PARTNER_PAYMENT_FEED, PARTNER_TERMS } from '../../../src/services/payouts-setup.mts';
@@ -113,6 +113,14 @@ describe('lw partners repair', () => {
     expect((await t.db.select().from(facts)).map((f) => f.userId)).toEqual([closed]);
     expect((await t.db.select().from(claims)).map((c) => c.inviteeId)).toEqual([closed]);
     expect(await lines()).toEqual([]);
+  });
+
+  it('finds the browser ids of a closed account and moves them', async () => {
+    await mergeBefore(closed, kept, 10);
+    await t.db.insert(browserIds).values({ tenantId: TENANT, visitorId: randomUUID(), userId: closed, ids: { ttp: 'tt-1' } });
+    await run('--move');
+    expect(out).toContain(`  account ${closed} -> ${kept}: 1 browser ids`);
+    expect((await t.db.select().from(browserIds)).map((b) => b.userId)).toEqual([kept]);
   });
 
   it('moves the rows with --move, adds no money, and finds no row the second time', async () => {

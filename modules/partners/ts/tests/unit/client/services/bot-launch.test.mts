@@ -1,5 +1,5 @@
-// The app side of a Mini App launch through a partner bot: the launch of the page, the post, and the
-// start payload that goes to referral capture as a Telegram arrival.
+// The app side of a Mini App launch through a partner bot: the launch of the page, the post, and what
+// the server captured with the target that the app opens.
 import { describe, expect, it } from 'vitest';
 import { botLaunchOf, parseBotLaunch, partnerBotLaunch } from '../../../../src/client/services/bot-launch.mts';
 
@@ -24,33 +24,29 @@ describe('botLaunchOf', () => {
 });
 
 describe('partnerBotLaunch', () => {
-  it('posts the launch and captures its payload as a Telegram arrival', async () => {
+  const page = { location: { search: '?bot=444444' }, telegram: { initData: INIT } };
+  const target = { kind: 'episode', key: 'ep-7' };
+
+  it('posts the launch once and gives the target of the captured link', async () => {
     const seen: Array<{ url: string; body: unknown }> = [];
-    const captured: unknown[] = [];
-    const outcome = await partnerBotLaunch(
-      { capture: async (a) => void captured.push(a) },
-      { location: { search: '?bot=444444' }, telegram: { initData: INIT }, baseUrl: 'https://api.example.com', fetch: answering({ payload: 'c9__abc' }, seen) },
-    );
-    expect(outcome).toBe('captured');
+    const got = await partnerBotLaunch({ ...page, baseUrl: 'https://api.example.com', fetch: answering({ outcome: 'captured', target }, seen) });
+    expect(got).toEqual({ outcome: 'captured', target });
     expect(seen).toEqual([{ url: 'https://api.example.com/v1/partners/bot-launch', body: { bot: '444444', initData: INIT } }]);
-    expect(captured).toEqual([{ kind: 'telegram', startParam: 'c9__abc' }]);
   });
 
-  it('captures nothing on a later launch that gives no payload', async () => {
-    const captured: unknown[] = [];
-    const outcome = await partnerBotLaunch({ capture: async (a) => void captured.push(a) }, { location: { search: '?bot=444444' }, telegram: { initData: INIT }, fetch: answering({ payload: null }, []) });
-    expect([outcome, captured]).toEqual(['launched', []]);
+  it('gives launched for a launch that captured nothing new', async () => {
+    expect(await partnerBotLaunch({ ...page, fetch: answering({ outcome: 'taken', target: null }, []) })).toEqual({ outcome: 'launched', target: null });
   });
 
   it('sends nothing for a page that a partner bot did not open', async () => {
     const seen: Array<{ url: string; body: unknown }> = [];
-    expect(await partnerBotLaunch({ capture: async () => undefined }, { location: { search: '' }, telegram: { initData: INIT }, fetch: answering({}, seen) })).toBe('none');
+    expect(await partnerBotLaunch({ location: { search: '' }, telegram: { initData: INIT }, fetch: answering({}, seen) })).toEqual({ outcome: 'none', target: null });
     expect(seen).toEqual([]);
   });
 });
 
 describe('parseBotLaunch', () => {
-  it('refuses an answer whose payload is not a string or null', () => {
-    expect(() => parseBotLaunch({ payload: 7 })).toThrow(expect.objectContaining({ code: 'partners.client.answer' }));
+  it('refuses an answer whose outcome is unknown', () => {
+    expect(() => parseBotLaunch({ outcome: 7 })).toThrow(expect.objectContaining({ code: 'partners.client.answer' }));
   });
 });

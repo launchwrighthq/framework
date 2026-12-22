@@ -2,25 +2,25 @@
 // that sends its kind and one per active pixel or test integration whose map sends it, when the
 // integration covers the link of the fact and the terms allow the kind. The rows and their jobs
 // commit with the fact. A worker takes a delivery by a lease, so a second job of one delivery sends
-// nothing; reconcile queues a due delivery whose job is lost.
+// nothing, and the leases of a partner are the limit of what runs at once. Reconcile queues a due
+// delivery whose job is lost.
 import type { AuditLog } from '@launchwrighthq/audit';
 import type { Db } from '@launchwrighthq/db';
 import { type Actor, type Clock, systemClock } from '@launchwrighthq/kernel';
-import { and, asc, eq, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
-import { deliveries, deliveryAttempts, deliveryPauses, type DeliveryRow, type FactRow, integrationLinks, type IntegrationRow, integrations, type PartnerRow, partners, type PostbackRow, postbacks } from '../schema.mts';
+import { and, asc, count, eq, gt, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
+import { deliveries, deliveryAttempts, deliveryPauses, type DeliveryRow, type FactRow, integrations, type PartnerRow, partners, type PostbackRow, postbacks } from '../schema.mts';
 import { partnerError } from './errors.mts';
 import type { FactHook } from './facts.mts';
-import { goalKind, goalNumberOf } from './facts-kinds.mts';
-import { attemptOnce, loadContext, type SendDeps } from './deliveries-send.mts';
+import { goalNumberOf } from './facts-kinds.mts';
+import { type Attempted, attemptOnce, loadContext, type SendDeps } from './deliveries-send.mts';
 import { type TestResult, testSend } from './deliveries-test.mts';
 import { openDeliveries } from './deliveries-state.mts';
-import { LEASE_MS, recordAttempt, type WriteDeps } from './deliveries-write.mts';
+import { targetsOf } from './deliveries-targets.mts';
+import { DELIVERIES_AT_ONCE, LEASE_MS, recordAttempt, type WriteDeps } from './deliveries-write.mts';
 import type { IntegrationService } from './integrations.mts';
-import { goalsOfIntegrations, postbackSends } from './integrations-read.mts';
 import { kindAllowed } from './integrations-rules.mts';
 import type { DeliveryJob } from './integrations-tokens.mts';
-import { rowFor } from './event-map.mts';
-import { isPixelType, storedRows } from './pixels.mts';
+import { thrownError } from './pixels.mts';
 
 /** Reconcile queues a due delivery again when its job was queued this long ago. */
 export const REQUEUE_AFTER_MS = 10 * 60_000;
@@ -28,6 +28,13 @@ export const REQUEUE_AFTER_MS = 10 * 60_000;
 export const REQUEUE_BATCH = 500;
 /** Attempt rows older than this lose their request and answer. */
 export const ATTEMPT_BODY_DAYS = 30;
+/** The lock class of a claim: two claims of one partner take turns. */
+const CLAIM_LOCK = 740_214;
+/** The wait of a delivery of a busy partner: 2 s at least, and 100 ms for each due delivery. */
+const BUSY_WAIT_MS = 2000;
+const BUSY_WAIT_EACH_MS = 100;
+/** The most due deliveries that the wait counts. */
+const BACKLOG_COUNTED = 1000;
 
 export interface DeliveryDeps extends SendDeps, WriteDeps {
   integrations: IntegrationService;
@@ -35,12 +42,6 @@ export interface DeliveryDeps extends SendDeps, WriteDeps {
   withheldGoals: (db: Db, partner: PartnerRow) => Promise<ReadonlySet<string>>;
   audit: () => AuditLog;
   clock?: Clock;
-}
-
-/** One delivery that a fact needs: the integration, and the postback or null for a pixel or test integration. */
-interface Target {
-  integration: IntegrationRow;
-  postbackId: string | null;
 }
 
 export class DeliveryService {
@@ -62,7 +63,7 @@ export class DeliveryService {
   async fanOut(tx: Db, fact: FactRow): Promise<string[]> {
     const [partner] = await tx.select().from(partners).where(eq(partners.id, fact.partnerId));
     if (partner === undefined || partner.status === 'removed' || !kindAllowed(partner, fact.kind) || (await this.withheld(tx, partner, fact.kind))) return [];
-    const targets = await this.targets(tx, partner, fact);
+    const targets = await targetsOf(tx, fact, this.deps.integrations.allowedKinds(partner));
     if (targets.length === 0) return [];
     const now = this.now();
     const made = await tx
@@ -79,61 +80,63 @@ export class DeliveryService {
     return goalNumberOf(kind) !== null && (await this.deps.withheldGoals(db, partner)).has(kind);
   }
 
-  /** The active integrations and postbacks of the partner that cover the link of the fact and send its kind. */
-  private async targets(tx: Db, partner: PartnerRow, fact: FactRow): Promise<Target[]> {
-    const live = await tx
-      .select()
-      .from(integrations)
-      .where(and(eq(integrations.partnerId, partner.id), eq(integrations.active, true), isNull(integrations.removedAt)));
-    if (live.length === 0) return [];
-    const ids = live.map((i) => i.id);
-    const [covered, goalSets, posts] = await Promise.all([
-      fact.linkId === null ? [] : tx.select({ id: integrationLinks.integrationId }).from(integrationLinks).where(and(inArray(integrationLinks.integrationId, ids), eq(integrationLinks.linkId, fact.linkId))),
-      goalsOfIntegrations(tx, ids),
-      tx.select().from(postbacks).where(and(inArray(postbacks.integrationId, ids), eq(postbacks.active, true), isNull(postbacks.removedAt))),
-    ]);
-    const every = this.deps.integrations.allowedKinds(partner);
-    const goal = goalNumberOf(fact.kind);
-    const out: Target[] = [];
-    for (const integration of live) {
-      if (!integration.allLinks && !covered.some((c) => c.id === integration.id)) continue;
-      const numbers = goalSets.get(integration.id) ?? [];
-      if (goal !== null && !numbers.includes(goal)) continue;
-      if (integration.type === 'postbacks') {
-        const all = [...every, ...numbers.map(goalKind)];
-        for (const p of posts) if (p.integrationId === integration.id && postbackSends(p, all).includes(fact.kind)) out.push({ integration, postbackId: p.id });
-      } else if (integration.type === 'test' || (isPixelType(integration.type) && rowFor(storedRows(integration.settings), fact.kind) !== null)) {
-        out.push({ integration, postbackId: null });
-      }
-    }
-    return out;
+  /**
+   * Takes a due, open delivery by its lease. Null: another worker holds it or it is not due.
+   * `busy`: the partner has the most deliveries that run. A lease in the future is a delivery that
+   * runs, and the lock makes two replicas count one after the other.
+   */
+  private async claim(id: string, now: Date): Promise<DeliveryRow | 'busy' | null> {
+    const free = and(eq(deliveries.id, id), openDeliveries, lte(deliveries.nextAttemptAt, now), or(isNull(deliveries.leaseUntil), lt(deliveries.leaseUntil, now)));
+    return this.db.transaction(async (tx) => {
+      const [due] = await tx.select({ partnerId: deliveries.partnerId }).from(deliveries).where(free);
+      if (due === undefined) return null;
+      await tx.execute(sql`select pg_advisory_xact_lock(${CLAIM_LOCK}::int, hashtext(${due.partnerId}))`);
+      const [running] = await tx.select({ n: count() }).from(deliveries).where(and(eq(deliveries.partnerId, due.partnerId), gt(deliveries.leaseUntil, now)));
+      if ((running?.n ?? 0) >= DELIVERIES_AT_ONCE) return 'busy';
+      const [row] = await tx.update(deliveries).set({ leaseUntil: new Date(now.getTime() + LEASE_MS) }).where(free).returning();
+      return row ?? null;
+    });
   }
 
-  /** Takes a due, open delivery by its lease, or null when another worker holds it or it is not due. */
-  private async claim(id: string, now: Date): Promise<DeliveryRow | null> {
-    const [row] = await this.db
-      .update(deliveries)
-      .set({ leaseUntil: new Date(now.getTime() + LEASE_MS) })
-      .where(and(eq(deliveries.id, id), openDeliveries, lte(deliveries.nextAttemptAt, now), or(isNull(deliveries.leaseUntil), lt(deliveries.leaseUntil, now))))
-      .returning();
-    return row ?? null;
+  /**
+   * Queues the job of a delivery again for a partner that is busy. The wait grows with the due
+   * deliveries of the partner, so a long backlog does not poll the database all at once.
+   */
+  private async postpone(id: string, now: Date): Promise<Date | null> {
+    return this.db.transaction(async (tx) => {
+      const [row] = await tx.update(deliveries).set({ queuedAt: now }).where(and(eq(deliveries.id, id), openDeliveries)).returning();
+      if (row === undefined) return null;
+      const waiting = tx.select({ id: deliveries.id }).from(deliveries).where(and(eq(deliveries.partnerId, row.partnerId), openDeliveries, lte(deliveries.nextAttemptAt, now))).limit(BACKLOG_COUNTED).as('waiting');
+      const [due] = await tx.select({ n: count() }).from(waiting);
+      const step = Math.max(BUSY_WAIT_MS, (due?.n ?? 0) * BUSY_WAIT_EACH_MS);
+      const runAt = new Date(now.getTime() + Math.round(step * (0.5 + 0.5 * this.deps.random())));
+      await this.deps.queue().enqueue([{ deliveryId: row.id, tenantId: row.tenantId, runAt }], tx);
+      return runAt;
+    });
+  }
+
+  /** What the send of a claimed delivery gives. Code that throws gives a retry with its error, so it spends an attempt. */
+  private async run(claimed: DeliveryRow): Promise<Attempted> {
+    try {
+      const context = await loadContext(this.db, claimed, this.now());
+      if (context === null) return { kind: 'closed', reason: 'integration gone', error: 'integration gone' };
+      if (await this.withheld(this.db, context.partner, claimed.event)) return { kind: 'closed', reason: 'kind withdrawn', error: 'kind withdrawn' };
+      return await attemptOnce(this.db, context, this.deps, this.deps.integrations.allowedKinds(context.partner), this.now());
+    } catch (cause) {
+      return { kind: 'sent', outcome: { kind: 'retry', status: null, error: thrownError(cause), durationMs: 0 }, request: null };
+    }
   }
 
   /**
    * One attempt of one delivery: what the job `partners.deliver` runs. A delivery that is not due,
-   * not open or held by another worker sends nothing. Gives the time of the next attempt, or null.
+   * not open or held by another worker sends nothing, and one of a busy partner waits for its turn
+   * and spends no attempt. Gives the time of the next attempt, or null.
    */
   async attempt(id: string): Promise<Date | null> {
     const claimed = await this.claim(id, this.now());
     if (claimed === null) return null;
-    const context = await loadContext(this.db, claimed, this.now());
-    if (context === null) {
-      return this.db.transaction((tx) => recordAttempt(tx, claimed, { kind: 'closed', reason: 'integration gone', error: 'integration gone' }, this.now(), this.deps));
-    }
-    if (await this.withheld(this.db, context.partner, claimed.event)) {
-      return this.db.transaction((tx) => recordAttempt(tx, claimed, { kind: 'closed', reason: 'kind withdrawn', error: 'kind withdrawn' }, this.now(), this.deps));
-    }
-    const attempted = await attemptOnce(this.db, context, this.deps, this.deps.integrations.allowedKinds(context.partner), this.now());
+    if (claimed === 'busy') return this.postpone(id, this.now());
+    const attempted = await this.run(claimed);
     return this.db.transaction((tx) => recordAttempt(tx, claimed, attempted, this.now(), this.deps));
   }
 

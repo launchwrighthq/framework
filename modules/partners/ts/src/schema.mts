@@ -1,9 +1,12 @@
 // The tables of `partners`. Physical names come from the table map. User ids carry no foreign key:
 // an account merge moves them in its own transaction.
 import { check, col, table } from '@launchwrighthq/db';
+import type { LinkParam, LinkTarget } from '@launchwrighthq/referrals/client';
 import { sql } from 'drizzle-orm';
-import { bigint, date, index, numeric, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { bigint, date, foreignKey, index, numeric, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { landingAccessTables } from './schema/landing-access.mts';
+
+export type { LinkParam, LinkTarget } from '@launchwrighthq/referrals/client';
 
 /** The states of a partner. `removed` is history: no command changes the row again. */
 export const PARTNER_STATUSES = ['active', 'inactive', 'removed'] as const;
@@ -46,6 +49,8 @@ export const partners = table(
     campaignsEnabled: col.bool().default(true),
     /** The caps. NULL: the default of config. */
     maxLinks: col.integer().nullable(),
+    /** The highest link code that the partner ever got. A purge leaves it, so no later link takes a purged code. */
+    lastLinkCode: col.integer().default(0),
     maxDomains: col.integer().nullable(),
     maxIntegrations: col.integer().nullable(),
     maxPostbacks: col.integer().nullable(),
@@ -342,13 +347,6 @@ export const moneyTables = [termsHistory, ledger, payouts, paymentDisputes, unea
 export const TRACKING_LINK_KINDS = ['direct', 'landing', 'bot'] as const;
 export type TrackingLinkKind = (typeof TRACKING_LINK_KINDS)[number];
 
-/** What a link opens instead of the main page: an item of a content target of the product. */
-export interface LinkTarget {
-  kind: string;
-  key: string;
-  position?: number | undefined;
-}
-
 /** The offer of a link: an offer kind of the product and its fields. */
 export interface LinkOffer {
   kind: string;
@@ -367,14 +365,6 @@ export interface LinkGoalPrompt {
   rank: number;
   /** The prompt waits until a usage counter of the product reaches `atLeast`. */
   gate: { counter: string; atLeast: number } | null;
-}
-
-/** One parameter that a link passes on. `from` reads it under another query name. */
-export interface LinkParam {
-  name: string;
-  from?: string | undefined;
-  enabled: boolean;
-  required: boolean;
 }
 
 /**
@@ -396,8 +386,6 @@ export const links = table(
     /** The token of the link of `referrals`. */
     token: col.text(),
     target: col.json<LinkTarget>().nullable(),
-    /** A phone that arrives on the web opens the Mini App. Only a link with a target sets it. */
-    opensTelegram: col.bool().default(false),
     offer: col.json<LinkOffer>().nullable(),
     goalPrompt: col.json<LinkGoalPrompt>().nullable(),
     params: col.json<LinkParam[]>().default([]),
@@ -529,7 +517,7 @@ export const integrations = table(
 export const integrationLinks = table(
   'partners',
   'integration_links',
-  { id: col.id(), tenantId: col.tenantId(), integrationId: uuid().notNull(), linkId: uuid().notNull() },
+  { id: col.id(), tenantId: col.tenantId(), integrationId: uuid().notNull(), linkId: col.ref(() => links.id, { onDelete: 'cascade' }) },
   (t) => [uniqueIndex('partners_integration_links_pair').on(t.integrationId, t.linkId), index('partners_integration_links_link').on(t.linkId)],
 );
 
@@ -596,6 +584,8 @@ export const deliveries = table(
     lastError: col.text().nullable(),
     nextAttemptAt: col.timestamp(),
     leaseUntil: col.timestamp().nullable(),
+    /** The receivers of a Google event that took it, `data_manager` or `ga4`. A retry leaves them out. */
+    deliveredTo: col.json<string[]>().default([]),
     /** When a job was last queued for the delivery. Reconcile queues one again after 10 minutes. */
     queuedAt: col.timestamp().nullable(),
     deliveredAt: col.timestamp().nullable(),
@@ -610,6 +600,8 @@ export const deliveries = table(
     uniqueIndex('partners_deliveries_fact_pixel').on(t.factId, t.integrationId).where(sql`postback_id is null`),
     index('partners_deliveries_due').on(t.nextAttemptAt).where(sql`delivered_at is null and dead_at is null`),
     index('partners_deliveries_partner').on(t.partnerId, t.createdAt),
+    // The deliveries that run now: the limit of a partner counts the rows with a lease in the future.
+    index('partners_deliveries_leased').on(t.partnerId, t.leaseUntil).where(sql`lease_until is not null`),
     index('partners_deliveries_fact').on(t.factId),
     index('partners_deliveries_integration').on(t.integrationId, t.createdAt),
   ],
@@ -786,6 +778,38 @@ export const appPixels = table(
 
 export type AppPixelRow = typeof appPixels.$inferSelect;
 
+/** The browser ids that a pixel event matches on: the cookies and the click ids of Meta, TikTok and Google. */
+export const BROWSER_ID_NAMES = ['fbp', 'fbc', 'ttp', 'ttclid', 'gclid', 'gbraid', 'wbraid', 'ga_client_id'] as const;
+export type BrowserIdName = (typeof BROWSER_ID_NAMES)[number];
+export type BrowserIds = Partial<Record<BrowserIdName, string>>;
+
+/**
+ * The browser ids of one visitor. `user_id` is the user of the visitor once it signs in. A user
+ * with two browsers has two rows, and the newest one wins.
+ */
+export const browserIds = table(
+  'partners',
+  'browser_ids',
+  {
+    id: col.id(),
+    tenantId: col.tenantId(),
+    /** The visitor id of `auth`. */
+    visitorId: uuid().notNull(),
+    userId: uuid(),
+    /** Null after an erasure of the user. */
+    ids: col.json<BrowserIds>().nullable().personal(),
+    createdAt: col.createdAt(),
+    updatedAt: col.updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('partners_browser_ids_visitor').on(t.tenantId, t.visitorId),
+    index('partners_browser_ids_user').on(t.userId, t.updatedAt).where(sql`user_id is not null`),
+    index('partners_browser_ids_guest').on(t.updatedAt).where(sql`user_id is null`),
+  ],
+);
+
+export type BrowserIdsRow = typeof browserIds.$inferSelect;
+
 /** Where the spend of a campaign comes from: typed by the partner, or fed by the network of its ads. */
 export const CAMPAIGN_SPEND_SOURCES = ['manual', 'imported'] as const;
 export type CampaignSpendSource = (typeof CAMPAIGN_SPEND_SOURCES)[number];
@@ -868,7 +892,7 @@ export const campaignSpendDays = table(
 export const campaignLinks = table(
   'partners',
   'campaign_links',
-  { id: col.id(), tenantId: col.tenantId(), campaignId: uuid().notNull(), linkId: uuid().notNull() },
+  { id: col.id(), tenantId: col.tenantId(), campaignId: uuid().notNull(), linkId: col.ref(() => links.id, { onDelete: 'cascade' }) },
   (t) => [uniqueIndex('partners_campaign_links_pair').on(t.campaignId, t.linkId), index('partners_campaign_links_link').on(t.linkId)],
 );
 
@@ -949,7 +973,7 @@ export const domains = table(
 export const domainLinks = table(
   'partners',
   'domain_links',
-  { id: col.id(), tenantId: col.tenantId(), domainId: uuid().notNull(), linkId: uuid().notNull() },
+  { id: col.id(), tenantId: col.tenantId(), domainId: uuid().notNull(), linkId: col.ref(() => links.id, { onDelete: 'cascade' }) },
   (t) => [uniqueIndex('partners_domain_links_link').on(t.linkId), index('partners_domain_links_domain').on(t.domainId)],
 );
 
@@ -1209,7 +1233,7 @@ export const landingPlacements = table(
     id: col.id(),
     tenantId: col.tenantId(),
     partnerId: uuid().notNull(),
-    linkId: uuid().notNull(),
+    linkId: col.ref(() => links.id, { onDelete: 'cascade' }),
     /** 8 lower case letters and digits: the path of the page. */
     slug: col.text(),
     subject: col.json<LinkTarget>(),
@@ -1257,6 +1281,8 @@ export const landingPlacementVariants = table(
     weight: col.integer(),
   },
   (t) => [
+    // The generated name of this key is longer than the 63 characters of a Postgres name.
+    foreignKey({ name: 'partners_landing_placement_variants_placement', columns: [t.placementId], foreignColumns: [landingPlacements.id] }).onDelete('cascade'),
     uniqueIndex('partners_landing_placement_variants_pair').on(t.placementId, t.landingId, t.variant),
     index('partners_landing_placement_variants_landing').on(t.landingId),
     check('partners_landing_placement_variants_weight', sql`weight between 1 and 100`),
@@ -1390,7 +1416,7 @@ export const partnerBots = table(
 export const botLinks = table(
   'partners',
   'bot_links',
-  { id: col.id(), tenantId: col.tenantId(), linkId: uuid().notNull(), botId: uuid().notNull() },
+  { id: col.id(), tenantId: col.tenantId(), linkId: col.ref(() => links.id, { onDelete: 'cascade' }), botId: uuid().notNull() },
   (t) => [uniqueIndex('partners_bot_links_link').on(t.linkId), index('partners_bot_links_bot').on(t.botId)],
 );
 
@@ -1523,6 +1549,7 @@ export type PartnerBroadcastTemplateRow = typeof partnerBroadcastTemplates.$infe
 export const broadcastTables = [partnerBroadcasts, partnerBroadcastTemplates];
 
 export { landingAccess, type LandingAccessRow, landingAccessTables } from './schema/landing-access.mts';
+export { LINK_CODES_SQL, LINK_ORPHANS_SQL } from './schema/links-upgrade.mts';
 
 /** Every table of the module. */
 export const partnersTables = [
@@ -1534,6 +1561,7 @@ export const partnersTables = [
   ...partnerApiTables,
   ...campaignTables,
   appPixels,
+  browserIds,
   ...botTables,
   ...broadcastTables,
   ...domainTables,
