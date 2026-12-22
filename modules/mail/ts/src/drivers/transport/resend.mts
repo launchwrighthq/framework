@@ -13,6 +13,9 @@ export const resendConfig = z.strictObject({
 });
 export type ResendConfig = z.infer<typeof resendConfig>;
 
+/** The text of the 422 answer for a `to` value that is not an address. */
+const REFUSED_RECIPIENT = /^Invalid `to` field/i;
+
 /**
  * Resend over `POST /emails` with a JSON body. `idempotencyKey` goes into the `Idempotency-Key`
  * header. `providerOptions.resend` merges into the body, for example `{ scheduled_at: '...' }`.
@@ -59,6 +62,7 @@ export class ResendTransport extends BaseDriver implements MailTransport {
       headers,
       body: JSON.stringify(body),
       timeoutMs: this.config.timeoutMs,
+      refusedRecipient: REFUSED_RECIPIENT,
     });
     const id = (json as { id?: unknown } | undefined)?.id;
     if (typeof id !== 'string' || id === '') badShape('mail.transport', this.name, 'the send answer');

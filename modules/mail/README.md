@@ -77,7 +77,7 @@ characters at most. A control character, a CR or an LF fails with `mail.message.
 | `rapidmail` | `apiKey`, `endpoint`, `from`, `timeoutMs`, `confirmMs` (25000), `confirmPollMs` (2500) | attachments, headers, tags, idempotency | rapidmail.work `POST /v1/emails` (not rapidmail.de). `to`, `cc` and `bcc` go as bare addresses. A 200 answer means only that the API took the email, so `send` reads `GET /v1/emails/:id` until an `email.queued`, `email.sent` or `email.delivered` event shows. An email still `failed` at the end of `confirmMs` throws `mail.transport.rejected` with code `submission_failed` (retryable). An email with no such event at the end (still `pending`) has not left, so it is not sent: it throws with code `unconfirmed` (retryable) and `context.messageId`, and the outbox retries the row. The outbox gives each row an `idempotencyKey`, so a retry of an email that left late sends nothing twice. A key without `emails:read` gives `providerMetadata.confirmed: 'unread'` and trusts the 200. `confirmMs: 0` skips the read. |
 | `smtp` | `host`, `port`, `security` (`tls`, `starttls`, `none`), `user`, `pass`, `from`, `timeoutMs` | attachments, headers | nodemailer. Bcc goes into the envelope only. |
 | `log` | `from`, `body` | all | Sends nothing. Writes one `mail.sent` line. The text part goes into the line only with `body: true`. In `local` and `test` the line holds the subject. In each other environment it holds `subjectLength`, because a subject can hold a sign-in code, and the first send writes one `mail.not_sent` warning. |
-| `fake` | `from`, `capabilities` | all, or the listed ones | Keeps each message in `sent`. `failNext(error)` makes the next send throw. |
+| `fake` | `from`, `capabilities`, `refuse` | all, or the listed ones | Keeps each message in `sent`. `failNext(error)` makes the next send throw. A send to an address of `refuse` fails as a refused recipient. |
 
 The environment of the `log` transport comes from the config, which reads `LW_ENV`. A server without
 `LW_ENV` counts as `local`, so its log holds the subjects. Set `LW_ENV` on each server.
@@ -85,6 +85,17 @@ The environment of the `log` transport comes from the config, which reads `LW_EN
 Errors: `mail.transport.rejected` for a refusal and `mail.transport.unreachable` for no answer.
 `context.status`, `context.code` and `context.retryable` (no answer, 429, 5xx, SMTP 4xx) say what
 happened. The message holds only the status and the provider's error code, never body text.
+
+`context.reason` is `recipient` when the provider refused the address of a recipient for good, so a
+caller can ask the user for another address. Without it, the refusal has another cause or the driver
+cannot tell:
+
+| Driver | Sets `reason: 'recipient'` for |
+|---|---|
+| `mailgun` | An answer that says the `to` parameter is not a valid address. |
+| `resend` | An answer that names an invalid `to` field. |
+| `smtp` | A 5xx at `RCPT TO` for every recipient, with an enhanced status code of the classes 5.1 (without 5.1.7 and 5.1.8, which refuse the sender) and 5.2 (without 5.2.3, a message that is too long). An answer with no enhanced code, a policy refusal (5.7), a 4xx and a refusal after `DATA` set no reason. |
+| `rapidmail` | Never: its answers do not name a refused recipient. |
 
 `providerOptions.<driver>` merges into the request of that driver only, for example
 `{ resend: { scheduled_at: '...' } }` or `{ mailgun: { 'o:tracking': 'no' } }`.
