@@ -1,5 +1,6 @@
 // The CSS of a theme: the `--lw-*` variables, the Tailwind 4 map and the kit stylesheet.
 // Components name a `--lw-*` variable, never a colour, so one stylesheet serves light and dark.
+import { dataLines } from './data-palette.mts';
 import { COLOR_ROLES, type ColorRoles, type ThemeTokens } from './scheme.mts';
 
 /** The non-colour tokens: corner radii and font stacks. */
@@ -39,8 +40,8 @@ function roleLines(roles: ColorRoles, indent: string): string {
   return COLOR_ROLES.map((role) => `${indent}--lw-color-${role}: ${roles[role]};`).join('\n');
 }
 
-function block(selector: string, scheme: 'light' | 'dark', roles: ColorRoles, indent = ''): string {
-  return `${indent}${selector} {\n${indent}  color-scheme: ${scheme};\n${roleLines(roles, `${indent}  `)}\n${indent}}\n`;
+function block(selector: string, scheme: 'light' | 'dark', tokens: ThemeTokens, indent = ''): string {
+  return `${indent}${selector} {\n${indent}  color-scheme: ${scheme};\n${roleLines(tokens[scheme], `${indent}  `)}\n${dataLines(scheme, tokens.light.primary, `${indent}  `)}\n${indent}}\n`;
 }
 
 /**
@@ -69,11 +70,11 @@ export function renderCss(tokens: ThemeTokens, scale: Scale = DEFAULT_SCALE, fon
     header(tokens) +
     importLines(fontImports) +
     '\n' +
-    block(':root,\n[data-theme="light"]', 'light', tokens.light) +
+    block(':root,\n[data-theme="light"]', 'light', tokens) +
     '\n@media (prefers-color-scheme: dark) {\n' +
-    block(':root:not([data-theme="light"])', 'dark', tokens.dark, '  ') +
+    block(':root:not([data-theme="light"])', 'dark', tokens, '  ') +
     '}\n\n' +
-    block('[data-theme="dark"]', 'dark', tokens.dark) +
+    block('[data-theme="dark"]', 'dark', tokens) +
     `\n:root {\n${derived.map((line) => `  ${line}`).join('\n')}\n}\n`
   );
 }

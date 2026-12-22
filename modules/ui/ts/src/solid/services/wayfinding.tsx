@@ -6,6 +6,7 @@ import ChevronRight from 'lucide-solid/icons/chevron-right';
 import { For, Show, type JSX } from 'solid-js';
 import { pageWindow } from '../../services/kit-rules.mts';
 import { cx, useKitClass } from './context.tsx';
+import '../../services/kit-css/wayfinding.css';
 
 export interface Crumb {
   label: JSX.Element;

@@ -5,6 +5,8 @@ import { formatCount } from '../../services/kit-rules.mts';
 import { cx, useKitClass } from './context.tsx';
 import { useLocale } from './facts.tsx';
 import { SectionHead } from './section-head.tsx';
+import '../../services/kit-css/skeleton.css';
+import '../../services/kit-css/display.css';
 
 export type BadgeTone = 'neutral' | 'primary' | 'secondary' | 'tertiary' | 'success' | 'warning' | 'error' | 'info';
 

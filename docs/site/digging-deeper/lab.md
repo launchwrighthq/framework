@@ -779,7 +779,11 @@ export default defineStory({
 - The folder `lab/kit/` is not an experiment. `lw lab new kit` fails with `lab.slug.reserved`.
 
 A story id that repeats in its kit, an empty group, and a default or a preset value outside its
-control are faults. The Kit overview lists each fault with its story id.
+control are faults. The Kit overview lists each fault with its story id. `lw lab check` fails on
+each fault too. For each kit with a file in `lab/kit/<kit>/`, it loads the framework stories and the
+project stories of that kit through the app of the kit, so a project id that repeats a framework id
+fails. The failure line names `lab/kit/<kit>`, the story id and the fix. A project story of a kit
+that no app renders fails with a line that names `lab.apps`.
 
 ### Controls and Presets {#controls-and-presets}
 
@@ -805,6 +809,10 @@ A story renders in an app of its kit. The Lab starts one frame server per app on
 of the Kit section: `lab.client` first, then each file of `lab.apps` that exists. The kit of an app
 is Solid when its Vite config holds `vite-plugin-solid`, else React. A project with a Solid client
 and a React console sees both kits, and a component with a story in each kit gets a kit switcher.
+
+A project with apps of one kit only does not see the stories of the other kit. The nav then shows
+the line "No app of this project builds with Solid" (or React) and names `lab.apps`. A link to a
+story of that kit, such as `/lab/kit/solid/button`, shows the same line in place of the story.
 
 The Kit frame loads the theme CSS of config section `ui`, then each file of `lab.kit.css`. A
 project that styles its components with its own CSS names that file there.
@@ -874,6 +882,8 @@ the kit, `lab.kit.story` when a file exports a story that `defineStory` did not 
 8. The type check of an open `ui` or TS `data` experiment fails. A closed experiment is not
    type-checked.
 9. A file outside `lab/` imports a file inside it.
+10. A project story in `lab/kit/` repeats a story id, names an empty group or has a default outside
+    its options, or its kit has no app in `lab.apps`.
 
 Each failure line names the folder and the fix. After the failures, the check prints one notice line
 per custom page and per extension, with its reason. A notice does not fail.

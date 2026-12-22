@@ -329,7 +329,7 @@ test.describe('the drawer of each create flow', () => {
  * console package that the page already loaded, so the parts share one React. The code is text,
  * because the TypeScript loader adds a helper call to a named function, which the page lacks.
  */
-const countConsole = (modules: readonly string[]): string => `(async () => {
+const countConsole = (modules: readonly string[], title: string): string => `(async () => {
   const [react, dom, kit] = await Promise.all(${JSON.stringify(modules)}.map((url) => import(url)));
   const { createElement, useState } = react.default;
   function Projects() {
@@ -340,9 +340,38 @@ const countConsole = (modules: readonly string[]): string => `(async () => {
   history.replaceState(null, '', '/e2e-count');
   document.getElementById('root').remove();
   const root = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'root' }));
-  const meta = kit.consolePage({ path: '/e2e-count', permission: null, title: 'Projects' });
+  const meta = kit.consolePage({ path: '/e2e-count', permission: null, title: ${JSON.stringify(title)} });
   dom.default.createRoot(root).render(createElement(kit.ConsoleApp, { pages: [{ page: { meta, default: Projects } }] }));
 })()`;
+
+/** Signs in and opens the counting console with the page title `title`. */
+async function openCountConsole(page: Page, title: string): Promise<void> {
+  await signInOperator(page);
+  const loaded: string[] = [];
+  page.on('request', (r) => void loaded.push(r.url()));
+  await page.goto('/');
+  await expect(page.locator('.lw-console-title-row')).toBeVisible();
+  const modules = [/\/deps\/react\.js/, /\/deps\/react-dom_client\.js/, /\/console\/ts\/src\/react\/index\.mts/].map((wanted) => {
+    const url = loaded.find((u) => wanted.test(u));
+    if (url === undefined) throw new Error(`the console loaded no module ${String(wanted)}`);
+    return url;
+  });
+  await page.evaluate(countConsole(modules, title));
+}
+
+test('keeps the count beside a long title on a phone', async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await openCountConsole(page, 'Projects of the whole northern region');
+  await expect(page.locator('.lw-console-title-row .lw-count--loading')).toBeVisible();
+  await page.evaluate('window.answerCount(1284)');
+  const row = page.locator('.lw-console-title-row');
+  const pill = row.locator('.lw-count');
+  await expect(pill).toContainText('1,284');
+  const [title, count] = [await box(row.getByRole('heading', { level: 1 })), await box(pill)];
+  expect(count.x).toBeGreaterThanOrEqual(title.x + title.width);
+  expect(count.y + count.height).toBeLessThanOrEqual(title.y + title.height);
+  expect(count.x + count.width).toBeLessThanOrEqual(PHONE.width);
+});
 
 for (const [name, viewport] of [
   ['wide', WIDE],
@@ -350,17 +379,7 @@ for (const [name, viewport] of [
 ] as const) {
   test(`keeps the title row height when the count arrives, ${name}`, async ({ page }) => {
     await page.setViewportSize(viewport);
-    await signInOperator(page);
-    const loaded: string[] = [];
-    page.on('request', (r) => void loaded.push(r.url()));
-    await page.goto('/');
-    await expect(page.locator('.lw-console-title-row')).toBeVisible();
-    const modules = [/\/deps\/react\.js/, /\/deps\/react-dom_client\.js/, /\/console\/ts\/src\/react\/index\.mts/].map((wanted) => {
-      const url = loaded.find((u) => wanted.test(u));
-      if (url === undefined) throw new Error(`the console loaded no module ${String(wanted)}`);
-      return url;
-    });
-    await page.evaluate(countConsole(modules));
+    await openCountConsole(page, 'Projects');
 
     const row = page.locator('.lw-console-title-row');
     const title = row.getByRole('heading', { level: 1 });

@@ -19,8 +19,8 @@ module (spec 2.33).
 | `@launchwrighthq/ui/solid/stories`, `@launchwrighthq/ui/react/stories` | browser | `stories`: one story per kit component, for the Lab Kit section; no runtime export imports them |
 
 Both kits have the same components under the same names and props (Solid takes `class`, React
-`className`). Each kit component has the same classes (`kitClass`), so `KIT_CSS` styles both
-kits. `KitProvider` adds the classes of a theme's `components` map. Its `text` prop replaces the
+`className`). Each kit component has the same classes (`kitClass`), so one stylesheet styles both
+kits (see CSS). `KitProvider` adds the classes of a theme's `components` map. Its `text` prop replaces the
 English default words of the kit (`KitText`: `cancel`, `ok` and `typeToConfirm(phrase)`), such as
 for an app in another language. `useKitText` reads them, and `DEFAULT_KIT_TEXT` holds the defaults.
 
@@ -226,10 +226,40 @@ The error names each pair, its mode and its ratio.
 `renderCss(tokens, scale)` declares `--lw-color-<role>` for each role. Light applies on `:root` and
 under `[data-theme="light"]`. Dark applies under `prefers-color-scheme: dark`, unless `<html>` has
 `data-theme="light"`, and always under `[data-theme="dark"]`. It also declares the radii, the
-fonts, the shadows and the focus ring. `--lw-shadow-card` is the soft shadow of a card
+fonts, the shadows, the focus ring and the chart series colours `--lw-data-1` to `--lw-data-8`: the
+primary first, then seven hues apart from it. `--lw-shadow-card` is the soft shadow of a card
 (`0 1px 3px` at 10 %), and the focus ring is a 1 px primary line in a 4 px halo of the primary at
 25 %. `tailwindTheme(tokens)` writes an `@theme inline` block, so
 `bg-primary` and `text-on-surface` follow the mode.
+
+The kit stylesheet has one part per kit module, in `src/services/kit-css/`. Each Solid and React
+kit module imports the CSS file of its parts, such as `controls.css` for `Button`. A bundler keeps
+the CSS import of a module that a page uses and drops the others, because `sideEffects` of the
+package names `**/*.css` only. A page that imports `Button` alone ships no `lw-dialog` rule. The
+display and the placeholder modules share the `skeleton` part, which holds the one `lw-shimmer`
+keyframes. Each part ends with its `prefers-reduced-motion: reduce` block.
+
+A part file holds its rules in `@layer lw-kit`, so an unlayered rule of the product wins over a
+rule of a part file at any specificity and in any load order. `KIT_CSS` joins every part,
+unlayered, for a page that injects the whole kit as one string. `lw theme build` still writes it
+after the variables in `css/theme.css`. A page that loads the theme CSS therefore has every kit
+rule, unlayered, and those rules win over the part files.
+
+To add the CSS of a component:
+
+1. Add the component and its class parts to `KIT_PARTS` in `src/services/classes.mts`.
+2. Write `src/services/kit-css/<module>.mts` with one `KitCssPart`. `name` is the file name,
+   `components` lists the components it owns, and `contexts` lists each other component that a
+   rule names. End the rules with the `prefers-reduced-motion: reduce` block when something moves.
+3. Import the part in `src/services/kit-css.mts` and add it at the end of `KIT_CSS_PARTS`.
+4. Import `../../services/kit-css/<module>.css` in the Solid and in the React module. A module that
+   renders components of several parts imports them in the order of `KIT_CSS_PARTS`.
+5. Run `pnpm --filter @launchwrighthq/ui kit-css`. It writes each stale CSS file from its part. Never
+   edit a CSS file by hand. `kit-css --check` lists the stale files.
+
+`tests/guards/kit-css.test.mts` fails on a stale CSS file and on a missing or misordered import.
+`tests/unit/services/kit-css.test.mts` fails on a component that no part or two parts own, and on a
+class of an undeclared component.
 
 ### Themes
 

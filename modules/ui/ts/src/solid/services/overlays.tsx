@@ -13,6 +13,7 @@ import type { Toast, ToastStore } from '../../services/toasts.mts';
 import { cx, useKitClass } from './context.tsx';
 import { Button, Textarea } from './controls.tsx';
 import { bindKitMachine } from './machine.mts';
+import '../../services/kit-css/overlays.css';
 
 /** True while any overlay of either kit is open. It updates on each open and close. */
 export function createHasOpenOverlay(): Accessor<boolean> {

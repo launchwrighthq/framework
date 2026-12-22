@@ -10,6 +10,7 @@ import { overflowSide, revealTab, scrollTabs, watchOverflow, type TabOverflow } 
 import { cx, useKitClass } from './context.tsx';
 import { Count } from './display.tsx';
 import { useKitMachine } from './machine.mts';
+import '../../services/kit-css/navigation.css';
 
 export interface TabItem {
   id: string;

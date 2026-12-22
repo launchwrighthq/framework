@@ -1,8 +1,20 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+// FunnelChart in jsdom: the first step as a figure, one focusable column per later step with a
+// tooltip of its counts and shares, the vertical layout of a narrow box, the alert of a funnel
+// that grows, and the loading and empty states.
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { FunnelChart, funnelShapes, type FunnelStep } from '../../../../src/react/index.mts';
+import { FUNNEL_VERTICAL_BELOW, FunnelChart, type FunnelStep } from '../../../../src/react/index.mts';
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  // jsdom declares clientWidth on Element, so without the own property of boxWidth it reads 0 again.
+  Reflect.deleteProperty(HTMLElement.prototype, 'clientWidth');
+});
+
+/** jsdom lays nothing out, so the box width the funnel measures is set on every element. */
+function boxWidth(px: number): void {
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => px });
+}
 
 const STEPS: FunnelStep[] = [
   { key: 'visit', label: 'Visited', value: 2000 },
@@ -11,31 +23,34 @@ const STEPS: FunnelStep[] = [
 ];
 
 describe('FunnelChart', () => {
-  it('draws one SVG shape per step and names the chart for assistive technology', () => {
-    const { container } = render(<FunnelChart steps={STEPS} label="Sign-up funnel" height={120} />);
-    expect(screen.getByRole('img', { name: 'Sign-up funnel' })).toBeTruthy();
-    const polygons = [...container.querySelectorAll('svg polygon')];
-    expect(polygons.map((p) => p.getAttribute('data-step'))).toEqual(['visit', 'signup', 'paid']);
-    expect(polygons.map((p) => p.getAttribute('points'))).toEqual(funnelShapes(STEPS, 600, 120).map((s) => s.points));
-    expect(polygons[2]?.querySelector('title')?.textContent).toBe('Paid: 50');
-  });
-
-  it('lists each count with its conversion from the step before and its share of the first step', () => {
-    render(<FunnelChart steps={STEPS} label="Sign-up funnel" locale="en" formatValue={(v) => `${v} users`} />);
+  it('draws the first step as a large figure and one shape per later step', () => {
+    const { container } = render(<FunnelChart steps={STEPS} label="Sign-up funnel" formatValue={(v) => `${v}`} />);
+    const figure = screen.getByRole('figure', { name: 'Sign-up funnel' });
+    expect(figure.getAttribute('data-orientation')).toBe('horizontal');
+    expect(figure.querySelector('.lw-console-funnel-first .lw-console-funnel-figure')?.textContent).toBe('2000');
     const list = screen.getByRole('list', { name: 'Sign-up funnel' });
-    const items = within(list).getAllByRole('listitem');
-    expect(items.map((li) => li.querySelector('.lw-console-funnel-count')?.textContent)).toEqual(['2000 users', '500 users↑+25.0%', '50 users']);
-    expect(items[0]?.querySelectorAll('.lw-console-funnel-share')).toHaveLength(0);
-    expect(items[1]?.querySelector('[data-share="conversion"]')?.textContent).toBe('25% of Visited');
-    expect(items[1]?.querySelector('[data-share="first"]')).toBeNull();
-    expect(items[2]?.querySelector('[data-share="conversion"]')?.textContent).toBe('10% of Signed up');
-    expect(items[2]?.querySelector('[data-share="first"]')?.textContent).toBe('2.5% of Visited, the first step');
-    expect(items[2]?.querySelector('.lw-console-funnel-hint')?.textContent).toBe('First payment only');
+    expect(within(list).getAllByRole('listitem').map((li) => li.getAttribute('data-step'))).toEqual(['signup', 'paid']);
+    expect(container.querySelectorAll('.lw-console-funnel-steps polygon')).toHaveLength(2);
   });
 
-  it('shows the change of a step against its prior period with the given sentence', () => {
-    render(<FunnelChart steps={STEPS} label="Sign-up funnel" compareSentence={(change) => `${change} against last week`} />);
-    expect(screen.getByLabelText('+25.0% against last week').getAttribute('data-trend')).toBe('up');
+  it('opens a tooltip of the count, the shares and the change when a step takes focus', () => {
+    render(<FunnelChart steps={STEPS} label="Sign-up funnel" locale="en" formatValue={(v) => `${v} users`} compareSentence={(change) => `${change} against last week`} />);
+    const paid = screen.getByRole('button', { name: /^Paid: 50 users/ });
+    fireEvent.focus(paid);
+    const tip = screen.getByRole('tooltip');
+    expect([...tip.children].map((line) => line.textContent)).toEqual(['Paid: 50 users', '10% of Signed up', '2.5% of Visited, the first step', 'First payment only']);
+    fireEvent.keyDown(paid, { key: 'Escape' });
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    fireEvent.focus(screen.getByRole('button', { name: /^Signed up: 500 users/ }));
+    expect(screen.getByRole('tooltip').textContent).toContain('+25.0% against last week');
+  });
+
+  it('runs top to bottom under 480 px of its own width', () => {
+    boxWidth(FUNNEL_VERTICAL_BELOW - 80);
+    const { container } = render(<FunnelChart steps={STEPS} label="Sign-up funnel" />);
+    expect(screen.getByRole('figure', { name: 'Sign-up funnel' }).getAttribute('data-orientation')).toBe('vertical');
+    // The segment of the vertical layout is 40 % of the 400 px box and one 64 px row high.
+    expect(container.querySelector('.lw-console-funnel-steps svg')?.getAttribute('viewBox')).toBe('0 0 160 64');
   });
 
   it('says so in an alert and draws no shape when a step counts more than the step before', () => {
@@ -44,7 +59,7 @@ describe('FunnelChart', () => {
     expect(container.querySelector('svg')).toBeNull();
   });
 
-  it('shows the loading and empty states of the frame without the step list', () => {
+  it('shows the loading and empty states of the frame without the steps', () => {
     render(<FunnelChart steps={STEPS} label="Sign-up funnel" loading />);
     expect(screen.getByRole('img', { name: 'Sign-up funnel: loading' })).toBeTruthy();
     expect(screen.queryByRole('list')).toBeNull();
