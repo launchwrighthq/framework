@@ -1,7 +1,8 @@
 // The refusals of the host half of `pnpm lw-qa`, and a pass with a leg that has no device here.
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { buildClient, type ClientBuild } from '../../../../tests/support/client-build.mts';
 import { BROWSERS_PATH, PLAYGROUND } from '../../../../tests/support/playground.mts';
 import { type RowsOptions, runRows } from '../../../../tests/support/qa-rows.mts';
 
@@ -22,7 +23,7 @@ afterEach(async () => {
   await rm(work, { recursive: true, force: true });
 });
 
-async function runPlan(filter: Pick<RowsOptions, 'only' | 'legs'> = {}): Promise<{ code: number; out: string[] }> {
+async function runPlan(filter: Pick<RowsOptions, 'only' | 'legs' | 'build'> = {}): Promise<{ code: number; out: string[] }> {
   const out: string[] = [];
   const code = await runRows({ plan, ...filter, out: (line) => void out.push(line) });
   return { code, out };
@@ -63,17 +64,29 @@ describe('runRows', () => {
     expect(out[0]).toContain('fridge');
   });
 
+  it('exits 2 with one line for a plan that is not JSON', async () => {
+    await writeFile(plan, '{ "title": ');
+    expect(await runPlan()).toEqual({ code: 2, out: [expect.stringMatching(/^lw-qa: .+ as JSON/)] });
+  });
+});
+
+describe('runRows on a client build', () => {
+  let build: ClientBuild;
+
+  beforeAll(async () => {
+    build = await buildClient();
+  });
+
+  afterAll(async () => {
+    await build.remove();
+  });
+
   it('exits 1 when one leg passed and another leg had no device', async () => {
     vi.stubEnv('PLAYWRIGHT_BROWSERS_PATH', BROWSERS_PATH);
     const manifest = JSON.parse(await readFile(plan, 'utf8')) as { shots: Array<{ id: string; legs: string[] }> };
     for (const shot of manifest.shots) if (shot.id === 'profile.member') shot.legs = ['desktop', 'telegram-android'];
     await writeFile(plan, JSON.stringify(manifest));
-    const { code, out } = await runPlan({ only: 'profile.member' });
+    const { code, out } = await runPlan({ only: 'profile.member', build });
     expect({ code, last: out.at(-1) }).toEqual({ code: 1, last: 'lw-qa: the report status is partial, so not every row passed' });
-  });
-
-  it('exits 2 with one line for a plan that is not JSON', async () => {
-    await writeFile(plan, '{ "title": ');
-    expect(await runPlan()).toEqual({ code: 2, out: [expect.stringMatching(/^lw-qa: .+ as JSON/)] });
   });
 });

@@ -3,7 +3,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative } from 'node:path';
 import { systemClock } from '@launchwrighthq/kernel';
-import { buildClient } from './client-build.mts';
+import { buildClient, type ClientBuild } from './client-build.mts';
 import { PLAYGROUND } from './playground.mts';
 import { type QaReportText, qaReportText } from './qa-report.mts';
 import { openQaStack, qaPlaywright, type QaStack, serveQaStack } from './qa-stack.mts';
@@ -15,6 +15,8 @@ export interface RowsOptions {
   only?: string | undefined;
   /** Leg names, comma separated. */
   legs?: string | undefined;
+  /** The client build to serve, which the caller removes. Without it, the run makes its own build. */
+  build?: ClientBuild | undefined;
   out: (line: string) => void;
 }
 
@@ -124,7 +126,7 @@ export async function runRows(opts: RowsOptions): Promise<number> {
     // The report counts every row of its plan, so the plan beside it holds only the rows of this run.
     await writeFile(opts.plan, `${JSON.stringify(narrowed, null, 2)}\n`);
     await writeFile(report, reportOf(plan, narrowed));
-    const build = await buildClient();
+    const build = opts.build ?? (await buildClient());
     const cwd = process.cwd();
     try {
       // The client provider finds the bundles from the working folder, as a deployed app does.
@@ -132,7 +134,7 @@ export async function runRows(opts: RowsOptions): Promise<number> {
       return await runPass(stack, opts, report);
     } finally {
       process.chdir(cwd);
-      await build.remove();
+      if (opts.build === undefined) await build.remove();
     }
   } finally {
     await stack.fake.close();
