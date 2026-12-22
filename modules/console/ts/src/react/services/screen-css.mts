@@ -1,4 +1,6 @@
 // The CSS of the screens outside the shell: sign-in, status and loading.
+import { LOADER_CSS } from './loader-css.mts';
+
 export const SCREEN_CSS = `
 .lw-console-screen { display: flex; justify-content: center; align-items: flex-start; min-height: 100vh; padding: max(48px, 12vh) 24px 48px; background: var(--lw-color-surface-container-low); color: var(--lw-color-on-surface); font: 14px/1.5 var(--lw-font-sans); -webkit-font-smoothing: antialiased; }
 .lw-console-screen-column { display: flex; flex-direction: column; gap: 24px; width: min(400px, 100%); }
@@ -17,5 +19,4 @@ export const SCREEN_CSS = `
 .lw-console-screen-icon { display: inline-grid; place-items: center; width: 48px; height: 48px; border-radius: var(--lw-radius-md); background: color-mix(in srgb, var(--lw-color-primary) 10%, transparent); color: var(--lw-color-primary); }
 .lw-console-screen-message[role="alert"] .lw-console-screen-icon { background: color-mix(in srgb, var(--lw-color-danger) 10%, transparent); color: var(--lw-color-danger); }
 .lw-console-screen-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; margin-top: 8px; }
-.lw-console-screen-loading { display: flex; flex-direction: column; gap: 12px; align-items: center; padding: 24px; }
-`;
+${LOADER_CSS}`;

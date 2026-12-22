@@ -25,6 +25,7 @@ import { ConsoleSignIn } from './sign-in.tsx';
 import { type ConsoleSignInClient, createConsoleSignInClient } from './sign-in-client.mts';
 import { nextPath, SIGN_IN_PATH, signInHref, signInText } from './sign-in-route.mts';
 import { LoadingScreen, StatusScreen } from './screen.tsx';
+import { withRouteLoading } from './loader-route.tsx';
 import { createStaleBundleReload, type StaleBundleReload } from './stale-bundle.mts';
 import { type UserTabDef, UserTabContext } from './user-tabs.tsx';
 import { type WidgetDef, WidgetContext } from './widgets.tsx';
@@ -139,7 +140,7 @@ interface SessionProps {
 
 /** The route table of `me`: the pages of the console kind whose leaf, module and switch `me` holds. Null before `me` answers. */
 function useRouteTable(app: ConsoleAppProps, me: Me | undefined, tenant: boolean): RouteTable | null {
-  const pages = useMemo(() => sectionPages(app.pages), [app.pages]);
+  const pages = useMemo(() => sectionPages(withRouteLoading(app.pages)), [app.pages]);
   return useMemo(
     () =>
       me === undefined
@@ -264,6 +265,12 @@ function enterRoute(route: ConsoleEnterRoute): { path: string; client: ConsoleEn
   };
 }
 
+/** The status line of the loading screen in the language of `translate`, else in English. */
+function loadingLabel(translate: Translate | undefined): string {
+  const own = translate?.('console.shell.loading');
+  return own !== undefined && own !== 'console.shell.loading' ? own : english('console.shell.loading');
+}
+
 /** The demo console of a build with the `consoleDemo` plugin, else null. */
 const DemoEntry = demoEntry === null ? null : lazy(demoEntry);
 
@@ -274,7 +281,7 @@ export function ConsoleApp(props: ConsoleAppProps): ReactNode {
   }
   if (DemoEntry === null) return <ConsoleRoot {...props} />;
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<LoadingScreen brand={props.brand} label={loadingLabel(props.translate)} />}>
       <DemoEntry app={props} root={ConsoleRoot} />
     </Suspense>
   );

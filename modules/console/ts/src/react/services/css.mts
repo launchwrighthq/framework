@@ -15,7 +15,6 @@ import { WORLD_MAP_CSS } from './world-map-css.mts';
 const SEARCH_GLYPH =
   "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a8a8a' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M21 21l-5-5'/%3E%3C/svg%3E\")";
 const SR_ONLY = 'position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;';
-const SHADOW_XS = '0 1px 2px color-mix(in srgb, var(--lw-color-shadow) 5%, transparent)';
 // The transition of the hover and press feedback of a console button, the same as the kit buttons.
 const PRESS_TRANSITION = 'background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease, color 120ms ease, transform 120ms ease';
 
