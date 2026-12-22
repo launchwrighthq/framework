@@ -259,6 +259,11 @@ and the examples emulate the same hosts.
 | `onBack(handler)` | nothing | shows `BackButton` while a handler is registered; the last one wins |
 | `openLink`, `share` | new tab, false | `openTelegramLink` for `t.me`, else `openLink`; share through `t.me/share/url` |
 | `safeAreaInset`, `launchUser`, `survivesReload` | zero, null, true | the WebApp values, the user without host ids, true |
+| `hostInset`, `onInsets` (optional) | absent | the header of Telegram (`contentSafeAreaInset`), and a listener for both inset events |
+
+`kitPlatform(platform())` gives the platform to the kit of `ui`:
+`<KitProvider platform={kitPlatform(platform())}>`. The kit then fires the haptics of the host, keeps
+its bars free (`safeAreaInset` plus `hostInset`), and closes the top overlay on its back button.
 
 `pwaPlatform` is the web platform with the name `pwa`. The `native` name is the slot of a React
 Native adapter, which implements the same interface in the app.

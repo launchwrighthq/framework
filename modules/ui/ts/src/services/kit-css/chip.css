@@ -1,0 +1,44 @@
+/* GENERATED from chip.mts by pnpm --filter @launchwrighthq/ui kit-css. Do not edit. */
+@layer theme, base, components.lw-kit, components.lw-console, utilities;
+@layer components.lw-kit {
+.lw-chip {
+  position: relative;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--lw-color-outline-variant);
+  border-radius: var(--lw-radius-full);
+  background: transparent;
+  color: var(--lw-color-on-surface);
+  font: 500 14px/1.4 var(--lw-font-sans);
+  text-decoration: none;
+  transition: background-color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), border-color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), box-shadow var(--lw-motion-fast, 120ms) var(--lw-ease, ease), color var(--lw-motion-fast, 120ms) var(--lw-ease, ease);
+}
+.lw-chip--sm { gap: 4px; height: 24px; padding: 0 8px; font-size: 12px; }
+.lw-chip--live { cursor: pointer; }
+.lw-chip--live:not(:disabled, [aria-disabled="true"], [aria-busy="true"]):hover { background: var(--lw-color-surface-container); }
+.lw-chip--live:not(:disabled, [aria-disabled="true"], [aria-busy="true"]):active { background: var(--lw-color-surface-container-high); }
+.lw-chip--selected { border-color: var(--lw-color-primary); background: var(--lw-color-primary-container); color: var(--lw-color-on-primary-container); }
+.lw-chip--live.lw-chip--selected:not(:disabled, [aria-disabled="true"], [aria-busy="true"]):hover { background: color-mix(in srgb, var(--lw-color-primary-container), var(--lw-color-on-primary-container) var(--lw-state-hover)); }
+.lw-chip--live.lw-chip--selected:not(:disabled, [aria-disabled="true"], [aria-busy="true"]):active { background: color-mix(in srgb, var(--lw-color-primary-container), var(--lw-color-on-primary-container) var(--lw-state-pressed)); }
+.lw-chip:focus-visible { outline: none; box-shadow: var(--lw-focus-ring); }
+.lw-chip:is(:disabled, [aria-disabled="true"]) { cursor: not-allowed; opacity: 0.5; }
+.lw-chip__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lw-chip__icon, .lw-chip__end { display: inline-flex; flex: none; align-items: center; }
+.lw-chip__icon { margin-inline-start: -4px; }
+.lw-chip__end { margin-inline-end: -4px; }
+.lw-chip svg { flex: none; width: 16px; height: 16px; }
+.lw-chip--sm svg { width: 12px; height: 12px; }
+@media (pointer: coarse) {
+  .lw-chip--live::after { content: ""; position: absolute; top: 50%; left: 50%; width: max(100%, var(--lw-hit, 44px)); height: max(100%, var(--lw-hit, 44px)); transform: translate(-50%, -50%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lw-chip { transition: none; }
+}
+}

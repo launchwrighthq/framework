@@ -145,6 +145,7 @@ export function applyTelegramTheme(webApp: TelegramWebApp, doc: Document = docum
 }
 
 const IMPACT = new Set(['light', 'medium', 'heavy', 'rigid', 'soft']);
+const INSET_EVENTS = ['safeAreaChanged', 'contentSafeAreaChanged'] as const;
 const NOTICE = new Set(['success', 'warning', 'error']);
 
 function isTelegramLink(url: string): boolean {
@@ -203,6 +204,13 @@ export function createTelegramPlatform(webApp: TelegramWebApp): TelegramPlatform
       return true;
     },
     safeAreaInset: () => webApp.safeAreaInset ?? NO_INSETS,
+    hostInset: () => webApp.contentSafeAreaInset ?? NO_INSETS,
+    onInsets(listener) {
+      for (const event of INSET_EVENTS) webApp.onEvent?.(event, listener);
+      return () => {
+        for (const event of INSET_EVENTS) webApp.offEvent?.(event, listener);
+      };
+    },
     launchUser(): LaunchUser | null {
       const u = webApp.initDataUnsafe?.user;
       if (u === undefined) return null;

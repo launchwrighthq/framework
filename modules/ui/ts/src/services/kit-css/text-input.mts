@@ -1,6 +1,7 @@
 // The rules of the input and the text area.
 import { fieldTexts } from './field.mts';
 import { FIELD_ROOT, FOCUS_RING, type KitCssPart, TEXT_BOX } from './shared.mts';
+import { hitBand, TINT } from './touch.mts';
 
 const LIFT = 'box-shadow: 0 1px 2px color-mix(in srgb, var(--lw-color-shadow) 5%, transparent);';
 
@@ -59,6 +60,19 @@ ${fieldTexts('input')}
 .lw-input__end { display: flex; flex: none; align-items: center; gap: 4px; padding-inline-end: 11px; color: var(--lw-color-on-surface-variant); }
 .lw-input__end:has(> button) { padding-inline-end: 5px; }
 .lw-input__icon svg, .lw-input__end svg { width: 16px; height: 16px; }
+/* The clear button of a search lies over the end of the field, which keeps its own border and size. */
+.lw-input__field[type="search"]::-webkit-search-cancel-button { display: none; }
+.lw-input__control--search:not(.lw-input__control--framed) { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; min-width: 0; }
+.lw-input__control--search:not(.lw-input__control--framed) > * { grid-area: 1 / 1; }
+.lw-input__control--search:not(.lw-input__control--framed) > .lw-input__field { padding-inline-end: 36px; }
+.lw-input__clear { position: relative; display: inline-grid; flex: none; align-self: center; justify-self: end; place-items: center; width: 24px; height: 24px; margin-inline-end: 5px; padding: 0; border: 0; border-radius: var(--lw-radius-sm); background: none; color: var(--lw-color-on-surface-variant); cursor: pointer; transition: ${TINT}; }
+.lw-input__clear:hover { background: var(--lw-color-surface-container); color: var(--lw-color-on-surface); }
+.lw-input__clear:active { background: var(--lw-color-surface-container-high); }
+.lw-input__clear:focus-visible ${FOCUS_RING}
+.lw-input__clear > svg { width: 16px; height: 16px; }
+/* The press area of the button is larger than the frame, so the frame clips only next to a tinted cell. */
+.lw-input__control--search.lw-input__control--framed:not(:has(> .lw-input__prefix, > .lw-input__suffix)) { overflow: visible; }
+${hitBand('.lw-input__clear')}
 .lw-textarea ${FIELD_ROOT}
 ${fieldTexts('textarea')}
 .lw-textarea__field ${TEXT_BOX}
@@ -66,5 +80,10 @@ ${fieldTexts('textarea')}
 .lw-textarea__field--sm { min-height: 60px; padding: 5px 12px; }
 .lw-textarea__field--lg { min-height: 124px; padding: 11px 14px; }
 .lw-textarea__field[aria-invalid="true"] { border-color: var(--lw-color-error); }
+/* The rows set the least height of a field that grows, and the script sets the height. */
+.lw-textarea__field--grow { min-height: 0; overflow-y: hidden; resize: none; }
+@media (prefers-reduced-motion: reduce) {
+  .lw-input__clear { transition: none; }
+}
 `,
 };

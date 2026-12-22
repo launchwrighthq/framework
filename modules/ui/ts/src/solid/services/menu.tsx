@@ -1,10 +1,11 @@
 /** @jsxImportSource solid-js */
 import Check from 'lucide-solid/icons/check';
 import ChevronRight from 'lucide-solid/icons/chevron-right';
-import { type Accessor, createEffect, createMemo, createUniqueId, Index, type JSX, onCleanup, Show } from 'solid-js';
+import { type Accessor, createEffect, createMemo, createUniqueId, Index, type JSX, onCleanup, onMount, Show } from 'solid-js';
 import { applyKey } from '../../services/machines/machine.mts';
 import { menuExpanded, menuFocusKey, MenuMachine, type MenuPath, menuPathKey, type MenuState } from '../../services/machines/menu.mts';
-import { focusMenuRow, MENU_TIP_GAP, menuRowPath, menuRowText, subMenuPlacement } from '../../services/menu-dom.mts';
+import type { GesturePoint } from '../../services/gestures/axis-lock.mts';
+import { bindContextMenu, focusMenuRow, MENU_TIP_GAP, menuRowPath, menuRowText, subMenuPlacement } from '../../services/menu-dom.mts';
 import {
   type MenuBlock,
   menuBlocks,
@@ -18,7 +19,7 @@ import {
   type MenuRowOf,
   type MenuSubOf,
 } from '../../services/menu-entries.mts';
-import { type PlacementAlign, type PlacementSide, placePanel } from '../../services/placement.mts';
+import { type PlacementAlign, type PlacementSide, placePanel, pointAnchor } from '../../services/placement.mts';
 import { cx, useKitClass } from './context.tsx';
 import { bindKitMachine } from './machine.mts';
 import { Tooltip, type TooltipTriggerProps } from './tooltip.tsx';
@@ -32,8 +33,10 @@ export type MenuGroupLabel = MenuGroupOf<JSX.Element>;
 export type MenuEntry = MenuEntryOf<JSX.Element>;
 
 export interface MenuProps {
-  /** The trigger button's content. */
+  /** The trigger button's content. With `children`, a text that names the menu. */
   label: JSX.Element;
+  /** The area of a context menu. A right click, the menu key and a long press on it open the menu at that point, and no trigger button shows. */
+  children?: JSX.Element;
   /** The rows, group labels and separators, in order. */
   items: readonly MenuEntry[];
   /** The side of the trigger to try first. The menu flips when the side has no room. Default `bottom`. */
@@ -210,7 +213,7 @@ function SubMenu(props: { items: readonly MenuEntry[]; path: MenuPath; parts: Me
  * A menu button. Enter, Space and ArrowDown open the menu on the first row, ArrowUp on the last.
  * In the menu the arrow keys, Home, End and typed letters move, Enter and Space choose, ArrowRight
  * opens a sub-menu, Escape closes one level and gives the focus back, and Tab closes the menu. The
- * open list shows in the top layer at the trigger.
+ * open list shows in the top layer at the trigger. With `children` it is the context menu of them.
  */
 export function Menu(props: MenuProps): JSX.Element {
   const k = useKitClass('menu');
@@ -218,11 +221,15 @@ export function Menu(props: MenuProps): JSX.Element {
   let root: HTMLDivElement | undefined;
   let trigger: HTMLButtonElement | undefined;
   let list: HTMLUListElement | undefined;
+  let area: HTMLDivElement | undefined;
+  let point: GesturePoint = { x: 0, y: 0 };
+  let returnTo: HTMLElement | null = null;
+  const isContext = 'children' in props;
   // One read for each change: a read of the prop makes the icons and the labels again.
   const items = createMemo(() => props.items);
   const m = new MenuMachine(
     items,
-    () => trigger?.focus(),
+    () => (trigger ?? returnTo)?.focus({ preventScroll: true }),
     (path) => menuRowText(list, path),
   );
   const state = bindKitMachine(m);
@@ -230,12 +237,25 @@ export function Menu(props: MenuProps): JSX.Element {
 
   // Made before the rows, so the list is in the top layer before a row takes the focus.
   createEffect(() => {
-    if (open() && trigger && list) onCleanup(placePanel(trigger, list, { side: props.side, align: props.align }));
+    if (!open() || !list) return;
+    const anchor = trigger ?? (area && pointAnchor(area, point));
+    if (anchor) onCleanup(placePanel(anchor, list, { side: props.side, align: props.align }));
+  });
+  onMount(() => {
+    if (!area) return;
+    const stop = bindContextMenu(area, (at) => {
+      if (m.state().open) return;
+      point = at;
+      returnTo = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      m.openAt('Home');
+    });
+    onCleanup(stop);
   });
   createEffect(() => {
     if (!open()) return;
     const onPointerDown = (event: PointerEvent) => {
-      if (root && event.target instanceof Node && !root.contains(event.target)) m.close(false);
+      const own = isContext ? list : root;
+      if (own && event.target instanceof Node && !own.contains(event.target)) m.close(false);
     };
     // The list handles Escape when a row has the focus. With every row disabled no row takes it.
     const onKeyDown = (event: KeyboardEvent) => {
@@ -250,25 +270,35 @@ export function Menu(props: MenuProps): JSX.Element {
   });
 
   return (
-    <div ref={root} class={cx(k('root'), props.class)}>
-      <button
-        ref={trigger}
-        type="button"
-        id={`${base}-trigger`}
-        class={k('trigger')}
-        aria-haspopup="menu"
-        aria-expanded={open() ? 'true' : 'false'}
-        aria-controls={`${base}-menu`}
-        onClick={() => m.toggle()}
-        onKeyDown={(event) => applyKey(event, m.triggerKey(event.key))}
+    <div ref={root} class={cx(k('root', isContext && 'context'), props.class)}>
+      <Show
+        when={isContext}
+        fallback={
+          <button
+            ref={trigger}
+            type="button"
+            id={`${base}-trigger`}
+            class={k('trigger')}
+            aria-haspopup="menu"
+            aria-expanded={open() ? 'true' : 'false'}
+            aria-controls={`${base}-menu`}
+            onClick={() => m.toggle()}
+            onKeyDown={(event) => applyKey(event, m.triggerKey(event.key))}
+          >
+            {props.label}
+          </button>
+        }
       >
-        {props.label}
-      </button>
+        <div ref={area} class={k('area')}>
+          {props.children}
+        </div>
+      </Show>
       <ul
         ref={list}
         role="menu"
         id={`${base}-menu`}
-        aria-labelledby={`${base}-trigger`}
+        aria-labelledby={isContext ? undefined : `${base}-trigger`}
+        aria-label={isContext && typeof props.label === 'string' ? props.label : undefined}
         class={k('list')}
         hidden={!open()}
         onPointerLeave={m.hold}

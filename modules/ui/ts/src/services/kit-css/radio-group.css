@@ -19,7 +19,7 @@
   border-radius: var(--lw-radius-full);
   background: var(--lw-color-surface-container-lowest);
   cursor: inherit;
-  transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease, color 120ms ease, transform 120ms ease;
+  transition: background-color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), border-color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), box-shadow var(--lw-motion-fast, 120ms) var(--lw-ease, ease), color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), transform var(--lw-motion-fast, 120ms) var(--lw-ease, ease);
 }
 .lw-radio-group__input::before { content: ""; width: 9px; height: 9px; border-radius: var(--lw-radius-full); background: var(--lw-color-primary); opacity: 0; }
 .lw-radio-group__input:checked { border-color: var(--lw-color-primary); }

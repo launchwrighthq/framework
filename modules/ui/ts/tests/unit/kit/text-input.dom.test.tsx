@@ -1,3 +1,4 @@
+import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { kitsOf, type } from '../../support/kits.mts';
 import { cases as reactCases } from '../../support/react/text-input.tsx';
@@ -43,5 +44,35 @@ describe.each(kitsOf(solidCases, reactCases))('Input and Textarea (%s kit)', (_k
     await type(input, 'a');
     expect($('.lw-input__control--framed .lw-input__end i')).toBeTruthy();
     expect([$('#mail') === input, document.activeElement === input, counts()]).toEqual([true, true, [['1/4', undefined]]]);
+  });
+
+  it('empties a search with its clear button and gives the field the focus', async () => {
+    unmount = await mount('search', container);
+    expect(container.querySelectorAll('.lw-input__clear')).toHaveLength(1);
+    await act(async () => $('.lw-input__clear').click());
+    const field = $<HTMLInputElement>('#free');
+    expect([field.value, document.activeElement === field, container.querySelector('.lw-input__clear')]).toEqual(['', true, null]);
+    await type(field, 'a');
+    expect($('.lw-input__clear').getAttribute('aria-label')).toBe('Clear');
+  });
+
+  it('tells the parent that owns the search that it is empty', async () => {
+    unmount = await mount('ownedSearch', container);
+    await act(async () => $('.lw-input__clear').click());
+    expect([$('output').textContent, $<HTMLInputElement>('#owned').value]).toEqual(['', '']);
+  });
+
+  it('grows a text area with its text up to its most lines', async () => {
+    unmount = await mount('autoGrow', container);
+    const field = $<HTMLTextAreaElement>('#grow');
+    field.style.cssText = 'line-height: 20px; padding: 0';
+    expect([field.rows, field.classList.contains('lw-textarea__field--grow')]).toEqual([1, true]);
+    let text = 40;
+    Object.defineProperty(field, 'scrollHeight', { get: () => text });
+    await type(field, 'two lines');
+    const two = parseFloat(field.style.height);
+    text = 400;
+    await type(field, 'many lines');
+    expect([parseFloat(field.style.height) - two, field.style.overflowY]).toEqual([20, 'auto']);
   });
 });

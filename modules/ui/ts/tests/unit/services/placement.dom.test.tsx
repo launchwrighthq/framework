@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { PLACEMENT_GAP, PLACEMENT_MARGIN, placePanel, type PlacementOptions } from '../../../src/services/placement.mts';
+import { PLACEMENT_GAP, PLACEMENT_MARGIN, placePanel, type PlacementOptions, pointAnchor } from '../../../src/services/placement.mts';
 import { type Box, placed, setRect, setViewport } from '../../support/layout.mts';
 
 const VIEW = { width: 1000, height: 800 };
@@ -89,5 +89,16 @@ describe('placePanel', () => {
     window.dispatchEvent(new Event('resize'));
     await placed();
     expect(panel.style.top).toBe('136px');
+  });
+
+  it('puts the panel at a point of an area, and moves it with the area', async () => {
+    setRect(anchor, MIDDLE);
+    undo.push(placePanel(pointAnchor(anchor, { x: 420, y: 310 }), panel));
+    await placed();
+    expect([panel.style.left, panel.style.top]).toEqual(['420px', `${310 + PLACEMENT_GAP}px`]);
+    setRect(anchor, { ...MIDDLE, top: 200 });
+    window.dispatchEvent(new Event('resize'));
+    await placed();
+    expect(panel.style.top).toBe(`${210 + PLACEMENT_GAP}px`);
   });
 });

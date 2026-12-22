@@ -7,8 +7,10 @@ import { Button } from '../button.tsx';
 
 const ICONS = { '': undefined, plus: <Plus aria-hidden="true" />, more: <Ellipsis aria-hidden="true" /> };
 
-function ButtonStory({ icon, href, ...props }: Omit<ComponentProps<typeof Button>, 'icon'> & { icon: keyof typeof ICONS }): ReactNode {
-  return <Button {...props} icon={ICONS[icon]} href={href || undefined} />;
+type ButtonStoryProps = Omit<ComponentProps<typeof Button>, 'icon' | 'shape'> & { icon: keyof typeof ICONS; shape: '' | 'icon' | 'circle' };
+
+function ButtonStory({ icon, shape, href, ...props }: ButtonStoryProps): ReactNode {
+  return <Button {...props} icon={ICONS[icon]} shape={shape || undefined} href={href || undefined} />;
 }
 
 export const buttonStories: Story[] = [
@@ -24,6 +26,10 @@ export const buttonStories: Story[] = [
       icon: select(['', 'plus', 'more'], '', { type: 'ReactNode', about: 'A leading lucide icon, such as the plus icon of a create action.' }),
       variant: select(['primary', 'secondary', 'outline', 'ghost', 'link', 'danger'], 'primary', { type: 'ButtonVariant', about: 'The weight of the action. Danger is for a destructive action.' }),
       size: select(['xs', 'sm', 'md', 'lg', 'icon', 'icon-sm', 'icon-xs'], 'md', { type: 'ButtonSize', about: 'The height and the text size. An icon size is a square for one icon.' }),
+      shape: select(['', 'icon', 'circle'], '', { about: 'One icon in a box as wide as it is high. The circle is round. On a touch screen the press area is 44 px.' }),
+      fullWidth: boolean(false, { about: 'Fills the width of its parent.' }),
+      haptic: boolean(false, { about: 'Fires the selection haptic of the host on a click. It needs a KitProvider with a platform.' }),
+      skin: text('', { about: 'Adds the class lw-button--<skin> of a look that the theme draws. The kit has no skin of its own.' }),
       loading: boolean(false, { about: 'Marks the button busy (aria-busy) and blocks clicks. The spinner shows after 200 ms and stays 400 ms at least.' }),
       disabled: boolean(false, { about: 'Turns the button off.' }),
       href: text('', { about: 'Renders a link to this address.' }),
@@ -42,6 +48,9 @@ export const buttonStories: Story[] = [
       small: { size: 'sm', variant: 'secondary', children: 'Export' },
       large: { size: 'lg' },
       'with icon': { icon: 'plus', children: 'New item' },
+      'icon shape': { shape: 'icon', size: 'lg', icon: 'more', children: '', variant: 'secondary', 'aria-label': 'More actions' },
+      circle: { shape: 'circle', size: 'lg', icon: 'plus', children: '', 'aria-label': 'Add' },
+      'full width': { fullWidth: true, size: 'lg', children: 'Continue' },
       'icon only': { size: 'icon', icon: 'more', children: '', variant: 'ghost', 'aria-label': 'More actions' },
       'icon only, small': { size: 'icon-xs', icon: 'plus', children: '', variant: 'secondary', 'aria-label': 'Add' },
     },

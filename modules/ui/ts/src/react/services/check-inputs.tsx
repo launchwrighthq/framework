@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { type InputHTMLAttributes, type ReactNode, useEffect, useRef, useState } from 'react';
-import { cx, useKitClass } from './context.tsx';
+import { cx, useKitClass, useKitPlatform } from './context.tsx';
 import '../../services/kit-css/check-inputs.css';
 
 export interface CheckboxProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> {
@@ -35,13 +35,16 @@ export interface ToggleProps {
   disabled?: boolean;
   /** Marks the switch invalid (`aria-invalid`). */
   invalid?: boolean | undefined;
+  /** Fires the `selection` haptic of the host on a change. It needs a `KitProvider` with `platform`. */
+  haptic?: boolean | undefined;
   id?: string;
   className?: string;
 }
 
 /** A switch (`role="switch"`): a button, so Space and Enter flip it. */
-export function Toggle({ label, checked, defaultChecked, onChange, disabled, invalid, id, className }: ToggleProps): ReactNode {
+export function Toggle({ label, checked, defaultChecked, onChange, disabled, invalid, haptic, id, className }: ToggleProps): ReactNode {
   const k = useKitClass('toggle');
+  const platform = useKitPlatform();
   const [own, setOwn] = useState(defaultChecked ?? false);
   const on = checked ?? own;
   return (
@@ -54,6 +57,7 @@ export function Toggle({ label, checked, defaultChecked, onChange, disabled, inv
       aria-invalid={invalid ? 'true' : undefined}
       disabled={disabled}
       onClick={() => {
+        if (haptic) platform?.haptic('selection');
         setOwn(!on);
         onChange?.(!on);
       }}

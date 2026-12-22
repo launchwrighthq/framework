@@ -4,7 +4,7 @@
 /** Each component of the kits and its parts. Part `root` is the outer element. */
 export const KIT_PARTS = {
   button: ['root', 'spinner'],
-  input: ['root', 'label', 'control', 'prefix', 'icon', 'field', 'end', 'suffix', 'hint', 'error'],
+  input: ['root', 'label', 'control', 'prefix', 'icon', 'field', 'clear', 'end', 'suffix', 'hint', 'error'],
   select: ['root', 'label', 'control', 'field', 'chevron', 'error'],
   'option-list': ['panel', 'root', 'section', 'heading', 'option', 'box', 'icon', 'text', 'label', 'note', 'count', 'check'],
   checkbox: ['root', 'box', 'label'],
@@ -13,14 +13,16 @@ export const KIT_PARTS = {
   toast: ['region', 'root', 'icon', 'text', 'message', 'detail', 'action', 'close'],
   tooltip: ['root', 'bubble'],
   tabs: ['root', 'list', 'tab', 'panel', 'scroll'],
-  menu: ['root', 'trigger', 'list', 'item', 'icon', 'mark', 'dot', 'label', 'shortcut', 'chevron', 'separator', 'group', 'group-label'],
-  badge: ['root'],
+  menu: ['root', 'area', 'trigger', 'list', 'item', 'icon', 'mark', 'dot', 'label', 'shortcut', 'chevron', 'separator', 'group', 'group-label'],
+  badge: ['root', 'text'],
   count: ['root', 'label'],
   avatar: ['root', 'image', 'initials'],
   skeleton: ['root'],
   card: ['root', 'header', 'title', 'description', 'actions', 'body', 'progress'],
   'section-head': ['root', 'layout', 'line', 'title', 'status', 'description', 'actions'],
-  sheet: ['backdrop', 'root', 'header', 'title', 'description', 'close', 'body', 'subheader', 'content', 'footer'],
+  sheet: ['backdrop', 'root', 'ground', 'header', 'back', 'title', 'description', 'close', 'body', 'subheader', 'content', 'footer'],
+  'full-screen': ['backdrop', 'root', 'ground', 'header', 'back', 'title', 'description', 'close', 'body', 'subheader', 'content', 'footer'],
+  'back-button': ['root'],
   popover: ['root', 'trigger', 'panel'],
   textarea: ['root', 'label', 'field', 'hint', 'error'],
   field: ['root', 'head', 'label', 'aside', 'foot', 'message', 'hint', 'error', 'count'],
@@ -72,6 +74,26 @@ export const KIT_PARTS = {
   calendar: ['root', 'month', 'head', 'title', 'turn', 'grid', 'weekday', 'cell', 'day'],
   'date-input': ['root', 'label', 'control', 'field', 'picker', 'open', 'icon', 'name', 'time', 'part', 'zone', 'hint', 'error'],
   'date-range-filter': ['root', 'trigger', 'value', 'name', 'zone', 'panel', 'presets', 'preset', 'days', 'ends', 'end', 'count', 'error', 'foot', 'note', 'actions', 'sheet'],
+  chip: ['root', 'icon', 'label', 'end'],
+  'choice-tile': ['root', 'row', 'icon', 'label'],
+  'option-row': ['root', 'list', 'input', 'lead', 'label', 'value', 'mark', 'control'],
+  slider: ['root', 'head', 'label', 'value', 'track', 'fill', 'field', 'scale'],
+  'picker-field': ['root', 'icon', 'value', 'chevron'],
+  'app-loader': ['root', 'mark', 'ring', 'label'],
+  countdown: ['root', 'box', 'figure', 'unit', 'mark', 'dot', 'day', 'colon'],
+  'check-mark': ['root'],
+  'fit-text': ['root'],
+  divider: ['root', 'label'],
+  'list-row': ['root', 'main', 'lead', 'copy', 'title', 'description', 'end', 'chevron', 'action'],
+  accordion: ['root', 'item', 'heading', 'trigger', 'title', 'end', 'chevron', 'panel', 'body'],
+  'bottom-nav': ['root', 'bar', 'item', 'icon', 'badge', 'label', 'hint'],
+  'top-bar': ['root', 'row', 'start', 'title', 'end', 'below'],
+  'page-indicator': ['root', 'item', 'mark', 'fill'],
+  'scroll-row': ['root', 'head', 'title', 'pager', 'page', 'track'],
+  'scroll-to-top': ['root'],
+  carousel: ['root', 'stage', 'track', 'slide', 'arrow', 'controls', 'play'],
+  image: ['root', 'art', 'wash', 'fallback'],
+  'content-swap': ['root', 'content', 'placeholder'],
 } as const;
 
 export type ComponentName = keyof typeof KIT_PARTS;
@@ -97,6 +119,16 @@ export function kitClass<C extends ComponentName>(
   const extra = (overrides?.[component] as Partial<Record<string, string>> | undefined)?.[part];
   if (extra) list.push(extra);
   return list.join(' ');
+}
+
+/**
+ * The look of a product on a kit component. `skin="gold"` on a `Button` adds the class
+ * `lw-button--gold`, which the CSS of the product styles. A component gives its skin to `kitClass`
+ * as the last modifier.
+ */
+export interface SkinProps {
+  /** A name in lower case, digits and `-`, such as `gold`. */
+  skin?: string | undefined;
 }
 
 /** The initials of a name for an avatar: the first letter of the first two words, upper case. */

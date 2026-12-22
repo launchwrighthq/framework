@@ -68,9 +68,10 @@ describe('KIT_CSS', () => {
     for (const v of vars) expect(v).toMatch(/^var\(--lw-/);
   });
 
-  it('every variable it names exists in renderCss', () => {
-    const declared = new Set((renderCss(tokens).match(/--lw-[a-z0-9-]+(?=:)/g) ?? []).map(String));
-    const used = [...new Set(KIT_CSS.match(/--lw-[a-z0-9-]+/g) ?? [])];
+  it('declares every variable that it uses without a fallback, in the theme or in the kit', () => {
+    const declared = new Set(`${renderCss(tokens)}\n${KIT_CSS}`.match(/--lw-[a-z0-9-]+(?=:)/g) ?? []);
+    const used = [...new Set([...KIT_CSS.matchAll(/var\((--lw-[a-z0-9-]+)\)/g)].map((m) => m[1] ?? ''))];
+    expect(used.length).toBeGreaterThan(0);
     expect(used.filter((v) => !declared.has(v))).toEqual([]);
   });
 
@@ -266,7 +267,7 @@ describe('KIT_CSS', () => {
     const pressed = controls.filter((selector) => !new RegExp(`\\${selector}:active[ :,{]`).test(KIT_CSS));
     expect(pressed).toEqual([]);
     const transition = rule(KIT_CSS, '.lw-button').get('transition') ?? '';
-    for (const property of ['background-color', 'border-color', 'box-shadow', 'transform']) expect(transition).toContain(`${property} 120ms ease`);
+    for (const property of ['background-color', 'border-color', 'box-shadow', 'transform']) expect(transition).toContain(`${property} var(--lw-motion-fast, 120ms) var(--lw-ease, ease)`);
   });
 
   it('stops every transition and press move under reduced motion', () => {

@@ -2,7 +2,7 @@
 @layer theme, base, components.lw-kit, components.lw-console, utilities;
 @layer components.lw-kit {
 .lw-device-toggle { box-sizing: border-box; display: inline-flex; gap: 2px; height: 32px; padding: 1px; border: 1px solid var(--lw-color-outline-variant); border-radius: 10px; }
-.lw-device-toggle__item { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--lw-color-on-surface-variant); cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease, color 120ms ease, transform 120ms ease; }
+.lw-device-toggle__item { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--lw-color-on-surface-variant); cursor: pointer; transition: background-color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), border-color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), box-shadow var(--lw-motion-fast, 120ms) var(--lw-ease, ease), color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), transform var(--lw-motion-fast, 120ms) var(--lw-ease, ease); }
 .lw-device-toggle__item:hover { background: color-mix(in srgb, var(--lw-color-on-surface) var(--lw-state-hover), transparent); color: var(--lw-color-on-surface); }
 .lw-device-toggle__item:active { background: color-mix(in srgb, var(--lw-color-on-surface) var(--lw-state-pressed), transparent); }
 .lw-device-toggle__item[aria-pressed="true"] { background: var(--lw-color-surface-container-highest); color: var(--lw-color-on-surface); }

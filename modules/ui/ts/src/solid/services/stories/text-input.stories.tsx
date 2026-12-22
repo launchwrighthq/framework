@@ -42,7 +42,7 @@ export const textInputStories: Story[] = [
     about: 'A text field with its label, a hint and an error message. A prefix and a suffix are tinted cells inside the border.',
     controls: {
       label: text('Email', { about: 'The label above the field.' }),
-      type: select(['text', 'email', 'password', 'number', 'search', 'url', 'tel'], 'email', { about: 'The native input type.' }),
+      type: select(['text', 'email', 'password', 'number', 'search', 'url', 'tel'], 'email', { about: 'The native input type. A search with a text shows a clear button.' }),
       placeholder: text('ada@example.com', { about: 'The text in the empty field.' }),
       ...FIELD_CONTROLS,
       prefix: text('', { type: 'JSX.Element', about: 'A tinted cell before the text.' }),
@@ -76,6 +76,8 @@ export const textInputStories: Story[] = [
       label: text('Notes', { about: 'The label above the field.' }),
       placeholder: text('Add a note for the customer', { about: 'The text in the empty field.' }),
       rows: number(4, { min: 1, max: 20, about: 'The visible lines.' }),
+      autoGrow: boolean(false, { about: 'Grows with the text from rows to maxRows, then scrolls.' }),
+      maxRows: number(6, { min: 1, max: 20, about: 'The most lines of a field with autoGrow.' }),
       maxLength: number(500, { min: 1, max: 5000, about: 'The most characters the field takes.' }),
       ...FIELD_CONTROLS,
       count: number(0, { min: 0, max: 5000, about: 'The character limit of the counter. Leave it out for no counter.' }),
@@ -85,6 +87,7 @@ export const textInputStories: Story[] = [
       counter: { hint: 'Only your team sees them.', count: 200 },
       disabled: { disabled: true },
       short: { rows: 2, size: 'sm' },
+      'auto grow': { rows: 1, autoGrow: true, hint: 'The field grows to 6 lines.' },
     },
   }),
 ];

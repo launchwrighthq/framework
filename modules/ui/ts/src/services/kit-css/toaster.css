@@ -1,7 +1,7 @@
 /* GENERATED from toaster.mts by pnpm --filter @launchwrighthq/ui kit-css. Do not edit. */
 @layer theme, base, components.lw-kit, components.lw-console, utilities;
 @layer components.lw-kit {
-.lw-toast__region { position: fixed; right: 16px; bottom: 16px; display: grid; gap: 8px; width: min(360px, calc(100vw - 32px)); z-index: 60; }
+.lw-toast__region { position: fixed; right: 16px; bottom: 16px; display: grid; gap: 8px; width: min(360px, calc(100vw - 32px)); z-index: var(--lw-layer-toast, 60); }
 .lw-toast {
   box-sizing: border-box;
   display: flex;
@@ -15,22 +15,22 @@
   color: var(--lw-color-on-surface);
   box-shadow: var(--lw-shadow-3);
   font: 14px/20px var(--lw-font-sans);
-  animation: lw-toast-in 150ms ease-out;
+  animation: lw-toast-in var(--lw-motion, 200ms) var(--lw-ease-out, ease-out);
 }
 /* The colour of the toast is the colour of its icon. The text and the buttons set their own. */
 .lw-toast--info { color: var(--lw-color-info); }
 .lw-toast--success { color: var(--lw-color-success); }
 .lw-toast--warning { color: var(--lw-color-warning); }
 .lw-toast--error { color: var(--lw-color-danger); }
-.lw-toast--leaving { pointer-events: none; animation: lw-toast-out 150ms ease-in forwards; }
+.lw-toast--leaving { pointer-events: none; animation: lw-toast-out var(--lw-motion-fast, 120ms) ease-in forwards; }
 .lw-toast__icon { display: grid; place-items: center; flex: none; align-self: flex-start; width: 16px; height: 20px; margin-right: 12px; }
 .lw-toast__icon > svg { width: 16px; height: 16px; }
 .lw-toast__text { display: grid; flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .lw-toast__message { color: var(--lw-color-on-surface); font-weight: 500; }
 .lw-toast__detail { color: var(--lw-color-on-surface-variant); font-size: 13px; }
 /* The buttons are taller than a line of text. Their margins keep a toast of one line at 48 px. */
-.lw-toast__action { flex: none; height: 28px; margin: -4px 0 -4px 12px; padding: 0 9px; border: 1px solid var(--lw-color-outline); border-radius: 8px; background: none; color: var(--lw-color-on-surface); font: 500 12px/1 var(--lw-font-sans); white-space: nowrap; cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease, color 120ms ease, transform 120ms ease; }
-.lw-toast__close { display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; margin: -2px 0 -2px 8px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--lw-color-on-surface-variant); cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease, color 120ms ease, transform 120ms ease; }
+.lw-toast__action { flex: none; height: 28px; margin: -4px 0 -4px 12px; padding: 0 9px; border: 1px solid var(--lw-color-outline); border-radius: 8px; background: none; color: var(--lw-color-on-surface); font: 500 12px/1 var(--lw-font-sans); white-space: nowrap; cursor: pointer; transition: background-color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), border-color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), box-shadow var(--lw-motion-fast, 120ms) var(--lw-ease, ease), color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), transform var(--lw-motion-fast, 120ms) var(--lw-ease, ease); }
+.lw-toast__close { display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; margin: -2px 0 -2px 8px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--lw-color-on-surface-variant); cursor: pointer; transition: background-color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), border-color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), box-shadow var(--lw-motion-fast, 120ms) var(--lw-ease, ease), color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), transform var(--lw-motion-fast, 120ms) var(--lw-ease, ease); }
 .lw-toast__close svg { width: 16px; height: 16px; }
 .lw-toast__action:hover, .lw-toast__close:hover { background: color-mix(in srgb, var(--lw-color-on-surface) var(--lw-state-hover), transparent); }
 .lw-toast__close:hover { color: var(--lw-color-on-surface); }

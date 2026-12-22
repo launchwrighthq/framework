@@ -1,0 +1,9 @@
+/* GENERATED from divider.mts by pnpm --filter @launchwrighthq/ui kit-css. Do not edit. */
+@layer theme, base, components.lw-kit, components.lw-console, utilities;
+@layer components.lw-kit {
+.lw-divider { display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; color: var(--lw-color-on-surface-variant); font: 12px/18px var(--lw-font-sans); }
+.lw-divider::before, .lw-divider::after { content: ""; flex: 1 1 0; min-width: 12px; height: 1px; background: var(--lw-color-outline-variant); }
+.lw-divider--start::before { content: none; }
+.lw-divider__label { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; text-align: center; }
+.lw-divider--start > .lw-divider__label { text-align: start; }
+}

@@ -59,6 +59,10 @@ export interface Platform {
   share(url: string, text?: string): boolean;
   /** The device insets (notch, home indicator). */
   safeAreaInset(): SafeAreaInsets;
+  /** The part that the bars of the host cover inside the safe area. Absent: the host has no such bar. */
+  hostInset?(): SafeAreaInsets;
+  /** Calls `listener` after `safeAreaInset()` or `hostInset()` changed. Returns the stop call. */
+  onInsets?(listener: () => void): () => void;
   /** The launching user of the host, or null. */
   launchUser(): LaunchUser | null;
   /** True when a document reload keeps the user signed in. */
