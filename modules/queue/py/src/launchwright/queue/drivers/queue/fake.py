@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 from fnmatch import fnmatchcase
 from typing import Any
 
+from launchwright.db import current_tenant
 from launchwright.kernel import BaseDriver, Clock, LaunchwrightError, SystemClock, trace_carrier
 
 from ...services import controls
@@ -41,6 +42,7 @@ from .contract import (
     check_enqueue,
     check_event,
     check_job_id,
+    job_dedupe_key,
     policy_of,
     result_json,
     state_error,
@@ -141,23 +143,25 @@ class FakeQueueDriver(BaseDriver):
                     " of another kind",
                 )
             return job_id
-        if dedupe_key is not None:
+        tenant = current_tenant() if tenant_id is None else tenant_id
+        stored_key = None if dedupe_key is None else job_dedupe_key(tenant, dedupe_key)
+        if stored_key is not None:
             for f in self.jobs.values():
                 live = f.state in (*LIVE_STATES, "paused")
-                if live and f.job.kind == kind and f.job.dedupe_key == dedupe_key:
+                if live and f.job.kind == kind and f.job.dedupe_key == stored_key:
                     return f.job.id
         self.jobs[job_id] = FakeJob(
             ClaimedJob(
                 id=job_id,
                 kind=kind,
                 payload=copy.deepcopy(payload),
-                tenant_id=tenant_id,
+                tenant_id=tenant,
                 priority=priority,
                 run_at=run_at or now,
                 attempts=0,
                 max_attempts=max_attempts,
                 last_error=None,
-                dedupe_key=dedupe_key,
+                dedupe_key=stored_key,
                 affinity=affinity,
                 trace=trace_carrier(),
             ),

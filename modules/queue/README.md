@@ -25,7 +25,7 @@ sections 2.6, 2.11.2, 2.22 and 2.25.5 describe it. The job rows and states are
 | Lanes | `Lanes`, `lanesFlag(argv)`, `processLanes(apps, app, process)`, `laneClashes(lanes)`, `patternsOverlap(a, b)`, `laneArguments`, `decodeWake` |
 | Worker | `QueueWorker`, `Worker`: `start`, `stop`, `runOnce`, `maintain` |
 | Drivers | `QueueDriver`, `PostgresQueueDriver`, `BullMqQueueDriver`, `RabbitMqQueueDriver`, `FakeQueueDriver`; `SqsQueueDriver` from `@launchwrighthq/queue/sqs` |
-| Schedules | `schedule`, `unschedule`, `Scheduler`, `nextRun` |
+| Schedules | `schedule`, `ScheduleOptions`, `ScheduleTenants`, `unschedule`, `Scheduler`, `nextRun`, token `ACTIVE_TENANTS` (`ActiveTenants`) |
 | Leader lock | `leader(name, db)`, `LEADER_LOCK` (lock class `queue.leader`) |
 | Key lock | `withKeyLock(db, key, waitMs, fn, opts?)`, `KEY_LOCK` (lock class `queue.key`), `KeyLockOptions` |
 | Interval runner | `IntervalRunner` (`every`, `start`, `stop`, `run`), token `INTERVALS`, `IntervalOptions`, `IntervalOutcome` |
@@ -133,6 +133,14 @@ future `runAt` needs `delay`, a priority other than 0 needs `priority`, a `dedup
 - The worker renews the lease each `heartbeatMs`. When the job is cancelled or another worker takes
   it, `ctx.signal` aborts.
 - `ctx.container` is a scope per run. For a tenant job it holds `TENANT_SCOPE`.
+- An enqueue stores the ambient tenant of `db` (`currentTenant()`) in `tenant_id`, on every driver
+  and through the outbox. The option `tenantId` names another tenant, and `tenantId: null` makes a
+  job with no tenant. The worker runs the handler as the tenant of the row, so its queries and the
+  jobs that it adds stay in that tenant. A job with no tenant runs with no ambient tenant.
+- A `dedupeKey` belongs to the tenant of its job: at most one live job per kind, tenant and key. Each
+  driver stores `jobDedupeKey(tenantId, key)`, which is `tenant:<tenant id>:<key>`. A job with no
+  tenant stores the key as it is. The console and a SQL query show the stored key. A driver of
+  a project calls `jobDedupeKey` in its `enqueue`, and the contract suite checks it.
 - The maintenance timer sweeps leases that ended and ticks the scheduler.
 - `handle` may return a JSON value of `resultMaxBytes` (default 64 KB) at most. The worker saves it in `result` when the job
   succeeds. A larger value sends the job to `dead` with `queue.job.result`.
@@ -336,6 +344,14 @@ caller writes the audit row.
 The worker that holds the scheduler lock of its app dispatches each due slot once, with the dedupe
 key `schedule:<name>:<slot>`. A new schedule first runs at its next slot.
 
+`schedule(name, cron, def, { tenants: 'each' })` starts one job per active tenant at each slot, and
+each job runs in its tenant. The dedupe key of the slot belongs to the tenant, so each tenant gets
+its own job. The default
+`'none'` starts one job with no tenant. The active tenants come from the token `ACTIVE_TENANTS`,
+which the `tenancy` module binds. Without it, an app with `db.defaultTenant: true` has its default
+tenant only. In any other app the slot stays due and the tick fails with `queue.schedule.tenants`,
+after the other schedules ran.
+
 The lock is `queue.scheduler.<app>`, where the app comes from `worker({ process })` or config
 `queue.kinds.app`. A worker without an app takes `queue.scheduler`. Config `queue.scheduler.lock`
 names another lock. `schedulerLockName(app)` gives the default name. So two apps on one database
@@ -349,8 +365,9 @@ transaction, so a failed dispatch leaves the slot due and no job. The enqueue in
 sends no wake message, and the claim poll finds the job. On another driver, such as `sqs` or
 `fake`, the manager dispatches first with the dedupe key `schedule:<name>:<ISO time>`, then claims.
 A failed dispatch leaves the slot due, and a second dispatch of one slot adds no job where the
-driver has `dedupe` or `exactlyOnceWindow`. `new Scheduler(db, dispatch, log, clock, lock, mode)`
-takes the mode `'transaction'` or `'dispatch-first'` (the default) when you build it alone. A leader that rewrites the row of another cron or kind logs `queue.schedule.changed`. A
+driver has `dedupe` or `exactlyOnceWindow`. `new Scheduler(db, dispatch, log, clock, lock, mode, activeTenants)`
+takes the mode `'transaction'` or `'dispatch-first'` (the default) when you build it alone, and
+`activeTenants` gives the `ActiveTenants` function. A leader that rewrites the row of another cron or kind logs `queue.schedule.changed`. A
 repeated log means that two apps register one name with two definitions: give them two names.
 
 `leader(name, db)` takes `pg_try_advisory_lock(LEADER_LOCK, hashtext(name))` on one connection that `db.reserve()` holds
@@ -430,10 +447,10 @@ worker the queue gauges of the monitoring catalogue. The `monitoring` rules `Que
 - The provider sets the kernel event bus transport to the outbox. Inside
   `outbox.within(tx, fn)`, `app.events.emit()` writes its row in `tx`. Outside it, the row commits
   on its own.
-- The tenant of a row comes only from a trusted context: the `tenantId` argument of
-  `outbox.write()`, or the `tenantId` of `outbox.within(tx, fn, { tenantId })`. The event bus
-  transport gets no request scope, so outside `within()` the tenant is null (a system event). A
-  `tenantId` field of the payload never sets the tenant. Wrap a tenant event in `within()`.
+- The tenant of a row is the `tenantId` argument of `outbox.write()` or of
+  `outbox.within(tx, fn, { tenantId })`, else the ambient tenant. `tenantId: null` makes a system
+  event. A `tenantId` field of the payload never sets the tenant. The relay runs each listener as
+  the tenant of the row.
 - The `queue.` event names are reserved. `app.events.emit()`, `outbox.write()` and
   `Outbox.publish()` refuse them with `queue.event.reserved`. `queue.effect.escalated` is the one
   name that the event bus transport writes, because the reconcile pass emits it.
@@ -558,7 +575,8 @@ With `outbox.transport` true (the default), `register()` of the queue provider c
 - `emit()` writes the row and runs no handler. Inside `outbox.within(tx, fn)` the row is in `tx`,
   so a rollback drops the event and no handler runs.
 - The relay runs the handler after the commit, at least once, with a new container scope per
-  delivery. The payload is the JSON of the row, so a `Date` arrives as a string.
+  delivery. The payload is the JSON of the row, so a `Date` arrives as a string. For the event of a
+  tenant, the scope holds `TENANT_SCOPE`.
 - A handler error does not fail `emit()`. The relay retries it with backoff (see above).
 - The relay process runs the handlers, so it must boot the providers that add them.
 - Add handlers in `boot()`. A handler that a provider adds in `register()` before the queue
@@ -650,7 +668,19 @@ A SQLAlchemy URL such as `postgresql+psycopg://` works: each psycopg connection 
 it through `libpq_url` of `launchwright.kernel`.
 
 The Python claim skips a kind that a pattern of `queue_pauses` matches, as TS does. An enqueue with
-a `dedupe_key` returns the live job of the key, a `paused` one included.
+a `dedupe_key` returns the live job of the key in the same tenant, a `paused` one included. The row
+stores `job_dedupe_key(tenant_id, key)`, the same text as in TS, so both languages find one job.
+
+Both Python workers run each handler in the tenant of its job, so `scoped(session, table)` of
+`launchwright.db` needs no tenant argument. `manager.dispatch`, `driver.enqueue`, `enqueue`,
+`enqueue_sync` and `build_enqueue` store the ambient tenant when `tenant_id` is None. A job that a
+handler adds therefore belongs to the same tenant. For a system job, enqueue inside
+`with as_tenant(None):`. Its handler has no ambient tenant. The `beat` hook of `SyncWorker` runs
+on another thread with no ambient tenant, so read `ctx.tenant_id` there.
+
+The Python outbox follows the same rule. An `OutboxEvent` with `tenant_id=None` and
+`Outbox.publish` store the ambient tenant, and the relay runs each listener in the tenant of the
+row. In Python, None always means the ambient tenant, while `tenantId: null` in TS means none.
 
 ### Python `SyncWorker`
 
@@ -1021,8 +1051,8 @@ A record that no `suspend` takes goes with the inbound rows at `retention.inboun
 | Part | What it does |
 |---|---|
 | `write_outbox(conn, OutboxEvent(name, payload, tenant_id=))` | Writes one event row in the open transaction of a psycopg `AsyncConnection` or a SQLAlchemy `AsyncConnection` or `AsyncSession`. `write_outbox_sync` takes a sync SQLAlchemy `Connection` or `Session`. The name rules and errors are the ones of TS. |
-| `Outbox(url, table=, deliveries=)` | `on(name, handler, listener=)` adds a listener. A sync handler runs in a worker thread (`asyncio.to_thread`); `listener` is its name in the deliveries table, default `<event>#<n>` as in TS, and a second one of one name raises `queue.outbox.listener`. `relay()` delivers one batch with the lease, retry, dead, `ordering_key` and per-listener delivery rules of TS: a retry skips each listener with a delivered row. `prune(before)` deletes old rows with their delivery rows. It uses the TS tables `queue_outbox` and `queue_outbox_deliveries` (default `<table>_deliveries`). `OutboxEvent(..., ordering_key=)` sets the ordering key. `publish(name, payload)` is the event bus transport (`events.set_transport(outbox.publish)`): it writes a system event, and of the `queue.` names it accepts only `queue.effect.escalated`. |
-| `Scheduler(url, dispatch, table=, app=, lock=)` | `add(name, cron, kind)`, then `tick(now)` dispatches each due slot under leader lock `scheduler_lock_name(app)` (`queue.scheduler.<app>`, else `queue.scheduler`), or `lock`. With `dispatch_in=`, it claims the slot and enqueues its job on one connection in one transaction, so a failed dispatch leaves the slot due and no job. Without it, it dispatches first and then claims the slot, so a failed dispatch leaves the slot due. The dedupe key of a slot is the TS key `schedule:<name>:<ISO time>`, so a TS and a Python scheduler never run one slot twice. It uses the TS table `queue_schedules`. |
+| `Outbox(url, table=, deliveries=)` | `on(name, handler, listener=)` adds a listener. A sync handler runs in a worker thread (`asyncio.to_thread`); `listener` is its name in the deliveries table, default `<event>#<n>` as in TS, and a second one of one name raises `queue.outbox.listener`. `relay()` delivers one batch with the lease, retry, dead, `ordering_key` and per-listener delivery rules of TS: a retry skips each listener with a delivered row. `prune(before)` deletes old rows with their delivery rows. It uses the TS tables `queue_outbox` and `queue_outbox_deliveries` (default `<table>_deliveries`). `OutboxEvent(..., ordering_key=)` sets the ordering key. `publish(name, payload)` is the event bus transport (`events.set_transport(outbox.publish)`): it writes an event of the ambient tenant, and of the `queue.` names it accepts only `queue.effect.escalated`. |
+| `Scheduler(url, dispatch, table=, app=, lock=)` | `add(name, cron, kind)`, then `tick(now)` dispatches each due slot under leader lock `scheduler_lock_name(app)` (`queue.scheduler.<app>`, else `queue.scheduler`), or `lock`. With `dispatch_in=`, it claims the slot and enqueues its job on one connection in one transaction, so a failed dispatch leaves the slot due and no job. Without it, it dispatches first and then claims the slot, so a failed dispatch leaves the slot due. The dedupe key of a slot is the TS key `schedule:<name>:<ISO time>`, so a TS and a Python scheduler never run one slot twice. `add(..., tenants="each")` starts one job per active tenant at each slot. It needs `Scheduler(..., active_tenants=)`, an async function that gives the tenant ids, else `add` raises `queue.schedule.tenants`. The scheduler calls `dispatch` inside `as_tenant(tenant)`, or `as_tenant(None)` for a schedule with no tenant. It uses the TS table `queue_schedules`. |
 | `next_run(cron, after)` | The next time of a cron of 5 fields, or 6 with seconds first, in UTC. Names work for months and days. A bad cron raises `queue.schedule.cron`. |
 | `LeaderLock(name, url)` | The advisory lock `pg_try_advisory_lock(LEADER_LOCK, hashtext(name))` of TS on one kept connection. `acquire()` checks that connection on each call, so a dead connection reads as a lost lock and the call takes the lock again. |
 

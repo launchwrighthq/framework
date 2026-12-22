@@ -15,6 +15,7 @@ from datetime import timedelta
 from typing import Any, Protocol
 
 import psycopg
+from launchwright.db import as_tenant
 from launchwright.kernel import (
     Clock,
     LaunchwrightError,
@@ -324,7 +325,8 @@ class Worker:
         try:
             if definition is None:
                 raise unknown_job(j.kind)
-            result = await definition.handle(definition.parse(j.payload), ctx)
+            with as_tenant(j.tenant_id):
+                result = await definition.handle(definition.parse(j.payload), ctx)
         except Exception as error:  # noqa: BLE001 - every handler error is recorded on the job
             failure = error
         finally:

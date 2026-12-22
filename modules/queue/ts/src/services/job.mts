@@ -11,7 +11,10 @@ export interface JobContext {
   /** The number of claims so far, this one included. */
   readonly attempts: number;
   readonly maxAttempts: number;
-  /** The tenant of the job. Null for a system job. The container scope has `TENANT_SCOPE` for a tenant job. */
+  /**
+   * The tenant of the job. Null for a system job. A tenant job runs with it as the ambient tenant
+   * and as `TENANT_SCOPE` in the container scope. A system job runs in an empty tenant frame.
+   */
   readonly tenantId: string | null;
   /** The error of the last failed attempt, or null. */
   readonly lastError: string | null;

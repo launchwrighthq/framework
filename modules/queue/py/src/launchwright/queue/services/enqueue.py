@@ -12,7 +12,7 @@ from datetime import datetime
 from typing import Any
 
 import psycopg
-from launchwright.db import lock_class
+from launchwright.db import current_tenant, lock_class
 from launchwright.kernel import BaseDriver, Driver, LaunchwrightError, trace_carrier
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
@@ -33,6 +33,7 @@ from ..drivers.queue.contract import (
     check_affinity,
     check_enqueue,
     check_job_id,
+    job_dedupe_key,
 )
 from .runner import Row, after_commit, run_async, run_psycopg, run_sync, text
 
@@ -71,11 +72,12 @@ def build_enqueue(
     trace: dict[str, str] | None = None,
 ) -> list[Executable]:
     """The statements that add one job. The last one returns ``id``, ``generation``, ``due``
-    and ``inserted``. With a dedupe key, a live job of the kind with that key is returned and
-    nothing is added. ``id`` is a caller job id (a UUID): a job of the kind with that id is
-    returned and nothing is added. ``affinity`` limits the claim to a worker of that affinity.
-    ``notify`` is the wait event that the end of the job resumes. ``trace`` is the trace
-    that the worker continues, by default the current trace (``trace_carrier``). No I/O."""
+    and ``inserted``. With a dedupe key, a live job of the kind and tenant with that key is
+    returned and nothing is added. ``id`` is a caller job id (a UUID): a job of the kind with
+    that id is returned and nothing is added. ``affinity`` limits the claim to a worker of
+    that affinity. ``notify`` is the wait event that the end of the job resumes. ``trace`` is
+    the trace that the worker continues, by default the current trace (``trace_carrier``). A
+    None ``tenant_id`` takes the ambient tenant of ``launchwright.db``. No I/O."""
     check_enqueue(
         _ROWS,
         kind,
@@ -87,6 +89,8 @@ def build_enqueue(
         now=None,
         notify=notify,
     )
+    tenant = current_tenant() if tenant_id is None else tenant_id
+    stored_key = None if dedupe_key is None else job_dedupe_key(tenant, dedupe_key)
     insert = text(
         f'WITH ins AS (INSERT INTO "{table}" (id, kind, payload, tenant_id, priority, run_at,'
         " max_attempts, dedupe_key, affinity, notify, trace) VALUES (CAST(:id AS uuid), :kind,"
@@ -106,18 +110,18 @@ def build_enqueue(
         trace=trace_json(trace),
         kind=kind,
         payload=json.dumps(payload),
-        tenant_id=tenant_id,
+        tenant_id=tenant,
         priority=priority,
         run_at=run_at,
         max_attempts=max_attempts,
-        dedupe_key=dedupe_key,
+        dedupe_key=stored_key,
     )
-    if dedupe_key is None:
+    if stored_key is None:
         return [insert]
     lock = text(
         "SELECT pg_advisory_xact_lock(:lock, hashtext(:key))",
         lock=DEDUPE_LOCK,
-        key=f"{kind}:{dedupe_key}",
+        key=f"{kind}:{stored_key}",
     )
     return [lock, insert]
 
