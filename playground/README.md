@@ -66,7 +66,9 @@ pnpm lw-qa --check <slug>                                   # compare the files 
 The report, the ledger and the evidence go to `playground/.lw/qa/<slug>/`, in place of the earlier
 run of that slug. The slug is the file name of the plan without `.shots.json`, in lower case with
 hyphens. A name with no date gets the date of today in front, as in `2026-01-31-my-change`. `--legs`
-takes leg names. The command compares each file with its hash in the ledger. The report holds the
+takes leg names. The host builds the client first, so the `desktop` and `mobile-web` legs open the
+built pages with their scripts and styles. The `miniapp` leg opens the reader page of
+`tests/support/mini-dev/` at every route. The command compares each file with its hash in the ledger. The report holds the
 rows of the run, and its first section names the rows that you left out.
 
 A run replaces `<slug>.md`, `<slug>.shots.json` and `assets/<slug>/` in that folder. Every other file
@@ -75,8 +77,8 @@ there stays. A plan that you run from that folder also stays, with all of its ro
 
 | Exit code | Meaning |
 |---|---|
-| 0 | Each row passed, and each file matches the ledger. |
-| 1 | A row failed, a file differs from the ledger, or the evidence is over 50 MB. |
+| 0 | Each row passed on each of its legs, and each file matches the ledger. |
+| 1 | A row failed or did not run, a file differs from the ledger, or the evidence is over 50 MB. |
 | 2 | A flag, a row id, a leg name or the plan is wrong. No row ran, and one line names the mistake. |
 | 3 | devbox did not run the rows. |
 

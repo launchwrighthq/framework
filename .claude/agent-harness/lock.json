@@ -229,7 +229,7 @@
     ".claude/skills/lw-spec-write/render-errors.md": "4e038b2b498798dd177d769f552070da38ba1a52d1f4673863e9e0f0537c0c3a",
     ".claude/skills/lw-spec-write/skeleton.md": "4a813d7afca492c7219e1ce7286b76626bf1957554c5b48cc773b00c2891fb18",
     ".claude/skills/lw-testing/SKILL.md": "2761bd30718e234717aa9f6be49b98f3f7026e127d3f3cd7a2077b321fcf4eaf",
-    ".claude/skills/lw-verify/SKILL.md": "822b6dd11780f65bb7f24ee164c376e161a099da23aa61ba02d11f0bfc83c589",
+    ".claude/skills/lw-verify/SKILL.md": "6762e0c78384b215e904e4a5df93929ff886c249bbdf6267e5f3cf976170b341",
     ".claude/skills/lw-work-status/SKILL.md": "d5cd5eaacc2a5194d0f5387264cbc0c2b96d621fa1127cac944e59da11728d95",
     ".githooks/applypatch-msg": "a40344ecfbc9525cd1763777893e5c9523b541fc430e1785c2b423741539b856",
     ".githooks/commit-msg": "a40344ecfbc9525cd1763777893e5c9523b541fc430e1785c2b423741539b856",

@@ -27,7 +27,7 @@ export const encodeRequest = (request: HostRequest): string => gzipSync(JSON.str
 
 export const decodeRequest = (word: string): HostRequest => JSON.parse(gunzipSync(Buffer.from(word, 'base64')).toString('utf8')) as HostRequest;
 
-/** The playground folder of the report. The sync leaves `.lw/` on the host as it is. */
+/** The playground folder of the report. `.devbox/exclude` keeps the sync away from it. */
 const reportFolder = (slug: string): string => join('.lw', 'lw-qa', slug);
 
 function runOnHost(request: HostRequest): number {

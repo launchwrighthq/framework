@@ -3,6 +3,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative } from 'node:path';
 import { systemClock } from '@launchwrighthq/kernel';
+import { buildClient } from './client-build.mts';
 import { PLAYGROUND } from './playground.mts';
 import { type QaReportText, qaReportText } from './qa-report.mts';
 import { openQaStack, qaPlaywright, type QaStack, serveQaStack } from './qa-stack.mts';
@@ -77,13 +78,42 @@ function reportOf(plan: Plan, narrowed: Plan): string {
   });
 }
 
-/** Seeds the QA world, runs the rows and updates the report. Gives the exit code of the pass, or 2 for a wrong row, leg or plan. */
+/** The status that `lw qa report update` wrote. `partial` means that a planned pair did not run. */
+export function reportStatus(text: string): string {
+  return /^Status: (.+)$/m.exec(text)?.[1] ?? 'missing';
+}
+
+/** Runs the rows of the plan file and updates the report. The working folder is the root of the client build. */
+async function runPass(stack: QaStack, opts: RowsOptions, report: string): Promise<number> {
+  const print = { out: opts.out, err: opts.out };
+  const reset = await stack.run(['world', 'reset'], print);
+  if (reset.code !== 0) return reset.code;
+  const servers = await serveQaStack(stack);
+  try {
+    // Each need of a row stays inside this stack: a seeded database, fake tokens and loopback servers.
+    const pass = await stack.run(['session', 'run', opts.plan, '--allow-all'], { ...print, targets: { playwright: qaPlaywright() } });
+    const update = await stack.run(['report', 'update', report], print);
+    if (pass.code !== 0) return pass.code;
+    if (update.code !== 0) return update.code;
+    // `session run` exits 0 when one pair passed and another pair had no target or never ran.
+    const status = reportStatus(await readFile(report, 'utf8'));
+    if (status === 'passed') return 0;
+    opts.out(`lw-qa: the report status is ${status}, so not every row passed`);
+    return 1;
+  } finally {
+    await servers.close();
+  }
+}
+
+/**
+ * Seeds the QA world, runs the rows on the built client and updates the report. Gives 0 only when
+ * every row passed on every leg, or 2 for a wrong row, leg or plan.
+ */
 export async function runRows(opts: RowsOptions): Promise<number> {
   const slug = basename(opts.plan, '.shots.json');
   const dir = dirname(opts.plan);
   const report = join(dir, `${slug}.md`);
-  const print = { out: opts.out, err: opts.out };
-  const stack = await openQaStack({ database: 'playground_qa_rows', reportDir: relative(PLAYGROUND, dir) });
+  const stack = await openQaStack({ database: 'playground_qa_rows', reportDir: relative(PLAYGROUND, dir), app: 'apps/api/tests/support/qa-app-built.mts' });
   try {
     const read = await readPlan(stack, opts);
     if (typeof read === 'string') {
@@ -94,16 +124,15 @@ export async function runRows(opts: RowsOptions): Promise<number> {
     // The report counts every row of its plan, so the plan beside it holds only the rows of this run.
     await writeFile(opts.plan, `${JSON.stringify(narrowed, null, 2)}\n`);
     await writeFile(report, reportOf(plan, narrowed));
-    const reset = await stack.run(['world', 'reset'], print);
-    if (reset.code !== 0) return reset.code;
-    const servers = await serveQaStack(stack);
+    const build = await buildClient();
+    const cwd = process.cwd();
     try {
-      // Each need of a row stays inside this stack: a seeded database, fake tokens and loopback servers.
-      const pass = await stack.run(['session', 'run', opts.plan, '--allow-all'], { ...print, targets: { playwright: qaPlaywright() } });
-      const update = await stack.run(['report', 'update', report], print);
-      return pass.code === 0 ? update.code : pass.code;
+      // The client provider finds the bundles from the working folder, as a deployed app does.
+      process.chdir(build.root);
+      return await runPass(stack, opts, report);
     } finally {
-      await servers.close();
+      process.chdir(cwd);
+      await build.remove();
     }
   } finally {
     await stack.fake.close();

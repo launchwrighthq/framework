@@ -55,8 +55,16 @@ async function freePort(): Promise<number> {
   return port;
 }
 
-/** Starts the fake Bot API and builds the QA config. `reportDir` is relative to the playground. */
-export async function openQaStack(opts: { database: string; reportDir: string }): Promise<QaStack> {
+export interface QaStackOptions {
+  database: string;
+  /** Relative to the playground. */
+  reportDir: string;
+  /** The `qaApp` entry. Default: the entry whose pages carry no client script and need no build. */
+  app?: string;
+}
+
+/** Starts the fake Bot API and builds the QA config. */
+export async function openQaStack(opts: QaStackOptions): Promise<QaStack> {
   const base = playgroundSections();
   const registry = await loadRegistry(PLAYGROUND);
   const bots = qaFakeBots(base, registryHash(listWorld(registry)));
@@ -65,7 +73,7 @@ export async function openQaStack(opts: { database: string; reportDir: string })
   const fake = await serveFakeTelegram({ env: 'local', bots, personas });
   const qa = {
     ...(base['qa'] as Record<string, unknown>),
-    app: 'apps/api/tests/support/qa-app.mts',
+    app: opts.app ?? 'apps/api/tests/support/qa-app.mts',
     database: opts.database,
     apiPort,
     telegramUrl: fake.url,
