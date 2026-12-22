@@ -2,7 +2,7 @@
 // The Campaigns page of the partner console: the performance tiles of the listed campaigns in a
 // range, one row per campaign with its costs and returns, the search, the links and tags filters,
 // Show archived, the row menu (Open, Edit, Import spend), the campaign dialog and the spend import.
-import { DataGrid, type GridColumn, PrimaryAction, type RowAction, RangeSelect, TimeCell, useConsole, useNavigate, usePoll, useSearchParams } from '@launchwrighthq/console/react';
+import { DataGrid, type GridColumn, PrimaryAction, type RowAction, RangeSelect, TimeCell, useConsole, useNavigate, usePoll } from '@launchwrighthq/console/react';
 import { Checkbox, SectionHead, Select } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import type { z } from '@launchwrighthq/kernel';
@@ -10,7 +10,7 @@ import type { campaignListSchema, CampaignWire } from '../../http/campaigns-sche
 import { CampaignDialog, useImportSave } from './campaign-dialog.tsx';
 import { percentBp, signedPercentBp, usd } from './campaign-money.mts';
 import { CampaignDays, CampaignState, CampaignTiles, NoLeadNote } from './campaign-parts.tsx';
-import { count, partnerRange, PARTNER_RANGES } from './figures.tsx';
+import { count, PARTNER_RANGES, usePageRange } from './figures.tsx';
 import { useLinks } from './grid-filters.tsx';
 import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
@@ -75,8 +75,7 @@ export function CampaignsPanel({ level = 1, onOpen }: CampaignsPanelProps): Reac
   const { client } = useConsole();
   const scope = usePartnerScope();
   const navigate = useNavigate();
-  const [params] = useSearchParams();
-  const [range, setRange] = useState(partnerRange(params.get('range') ?? 'all'));
+  const [range, setRange] = usePageRange('all');
   const [archived, setArchived] = useState(false);
   const [tag, setTag] = useState('');
   const [link, setLink] = useState('');
@@ -108,7 +107,7 @@ export function CampaignsPanel({ level = 1, onOpen }: CampaignsPanelProps): Reac
   return (
     <>
       <PanelHead level={level} title="Campaigns" {...(create === undefined ? {} : { primary: create })} />
-      <SectionHead level={2} title="Performance" actions={<RangeSelect variant="ghost" label="Range of the figures" ranges={PARTNER_RANGES} value={range} onChange={(r) => setRange(partnerRange(r))} />} />
+      <SectionHead level={2} title="Performance" actions={<RangeSelect variant="ghost" label="Range of the figures" ranges={PARTNER_RANGES} value={range} onChange={setRange} />} />
       {data !== undefined ? <CampaignTiles label="Performance" figures={data.totals.range} prior={data.totals.prior} range={range} spendHint={`${count(data.rows.length)} campaigns`} /> : null}
       <DataGrid<CampaignWire>
         id="partner-campaigns"

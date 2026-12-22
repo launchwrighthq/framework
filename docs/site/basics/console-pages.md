@@ -8,6 +8,10 @@ sources:
   - modules/console/ts/src/react/services/route-table.mts
   - modules/console/ts/src/react/services/endpoint-grid.tsx
   - modules/console/ts/src/react/services/data-grid.tsx
+  - modules/console/ts/src/react/services/grid-types.mts
+  - modules/console/ts/src/react/services/grid-table.tsx
+  - modules/console/ts/src/react/services/grid-filters.tsx
+  - modules/console/ts/src/react/services/grid-column-menu.tsx
   - modules/console/ts/src/react/services/grid-columns.tsx
   - modules/console/ts/src/react/services/grid-cells.tsx
   - modules/console/ts/src/react/services/grid-pager.tsx
@@ -84,6 +88,9 @@ synced:
   - [Row Actions](#row-actions)
   - [Search and Page Size](#search-and-page-size)
   - [Filter Chips](#filter-chips)
+  - [Filter Types](#filter-types)
+  - [The Column Menu](#the-column-menu)
+  - [Height, Totals and the Open Row](#grid-height-totals)
   - [Rows Without an Endpoint](#rows-without-an-endpoint)
   - [Loading](#grid-loading)
   - [The Empty Grid](#the-empty-grid)
@@ -95,6 +102,7 @@ synced:
   - [A Flow With Steps](#a-flow-with-steps)
   - [The Form Layout](#the-form-layout)
   - [Dates](#dates)
+  - [Date Ranges](#date-ranges)
   - [JSON Values](#json-values)
   - [The Phone Preview](#the-phone-preview)
 - [Dashboard Widgets](#dashboard-widgets)
@@ -370,7 +378,7 @@ label. A path that ends in `/:name?` is an optional tab segment: `/episodes/:id/
 ```
 
 The selection holds rows across pages, and a change of the filters, the sort or the page size
-clears it. The bulk bar shows one button per action whose leaf the operator holds. An action runs
+clears it. The bulk bar at the start of the footer shows one button per action whose leaf the operator holds. An action runs
 once with every selected row, after its confirm dialog when it has one. On a failure the bar shows
 the error and keeps the selection. An operator who may run no action gets no check boxes.
 
@@ -475,6 +483,60 @@ filters={[{ key: 'state', label: 'State', type: 'chips', options: [{ value: '', 
 `FilterChips({ label, options, value, onChange })` draws the same chips over a board or a chart.
 An option can carry a `count`, which shows after its label.
 
+### Filter Types {#filter-types}
+
+The `type` of a filter sets its control and the query keys that it writes:
+
+| `type` | Control | Query |
+|---|---|---|
+| `text` | A search field | `<key>`, 300 milliseconds after the last key |
+| `select` | A menu. With no empty choice in `options`, the grid adds "Any" | `<key>` |
+| `chips` | Segmented chips | `<key>` |
+| `multi` | A check box per choice, each with an optional `count` | `<key>`, the values with a comma between them |
+| `date-range` | Ready ranges and a calendar. `presets` replaces the ready ranges | `<key>From` and `<key>To`, two ISO instants. The end is outside the range |
+| `number-range` | Two number fields, with `min`, `max` and a `hint` | `<key>From` and `<key>To`. Both numbers are inside the range |
+| `boolean` | Any, Yes and No | `<key>`, `true` or `false` |
+
+```tsx
+filters={[
+  { key: 'show', label: 'Show', type: 'multi', options: shows },
+  { key: 'published', label: 'Published', type: 'date-range' },
+  { key: 'plays', label: 'Plays', type: 'number-range', min: 0 },
+]}
+```
+
+A set filter shows its value in the toolbar and a chip under it. The chip has a remove button, and
+"Clear all" takes every filter away. The search text stays. `filterSlot` draws a control of the
+page after the filters. The page keeps the value of that control, for example in `refreshKey`.
+
+Each change reads the rows again. For a slow endpoint, set `filterMode="apply"`. The changes then
+wait for the "Apply" button, which shows the count of the changed filters. "Reset" drops the
+changes. The search box never waits.
+
+### The Column Menu {#the-column-menu}
+
+"Columns" lists the columns with their places. The operator drags a column by its grip. With the
+focus on the grip, the arrow keys, Home and End move the column too. The check box hides a column,
+and the last visible column cannot be hidden. The number field sets the width in pixels.
+
+"Restore the default columns" drops the saved order, the hidden columns and the widths. The grid
+saves the layout per operator in the preference `grid.<id>`.
+
+### Height, Totals and the Open Row {#grid-height-totals}
+
+These props change how the table draws:
+
+| Prop | Effect |
+|---|---|
+| `fill` | The grid takes the rest of the window height, at least 360 pixels, and the rows scroll under the header. A window under 640 pixels wide keeps the page scroll |
+| `density="compact"` | Rows of 32 pixels |
+| `totalRow` | `{ label, values, at? }`. The totals stay under the header, or at the foot with `at: 'foot'`. A number shows as the `kind` of its column does |
+| `selectedRowId` | Marks the row that is open, for example in a drawer |
+| `onRowDoubleClick` | Runs on a double click. Keep a button or a link for the keyboard |
+| `hint` of a column | A tooltip on an info icon in the header |
+
+Use `fill` for the grid that ends a page. A grid with cards above it keeps its own height.
+
 ### Rows Without an Endpoint {#rows-without-an-endpoint}
 
 A grid can take its rows directly with `rows` instead of an endpoint. It then filters, sorts,
@@ -492,7 +554,7 @@ through an endpoint:
 
 The first load draws the kit `TableSkeleton` inside the table body, in the real columns, with one
 row per row of the page size. The footer with the pager waits for the first answer. A read after a change of the page, the sort, a filter or the search
-keeps the old rows at 60 % opacity under a 2 pixel progress bar, so the table does not jump. A grid
+keeps the old rows at 60 % opacity under a 2 pixel progress bar. The grid holds its height until the answer, so the page does not jump. A grid
 with a `source` does the same when its `refreshKey` changes, for example a range outside the grid.
 
 The charts follow the same rule. `ChartFrame` draws a `ChartSkeleton` of the chart's shape at the
@@ -705,13 +767,30 @@ bar alone.
 
 ### Dates {#dates}
 
-`DateField` takes the place of a native date input: a button with the date that opens a month
-calendar in a popover. `mode="datetime"` adds the hour and the minute, in steps of 5 minutes. The
-value is `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm`, read as UTC, and an empty text is no date:
+`DateField` takes the place of a native date input. The operator types the date, or picks it in the
+calendar that the button of the field opens. `mode="datetime"` adds a time. The value is
+`YYYY-MM-DD` or `YYYY-MM-DDTHH:mm`, read as UTC, and an empty text is no date:
 
 ```tsx
 <DateField label="Publish at (UTC)" mode="datetime" value={publishAt} onChange={setPublishAt} />
 ```
+
+### Date Ranges {#date-ranges}
+
+`RangeSelect` offers the ranges of a chart or a table. Its last entry, "Custom range", opens a panel
+with two months and the presets. A custom range is one text, `<fromISO>/<toISO>`, and its end is
+outside the range. The days are UTC days, and a reader in another time zone sees "UTC" beside the
+select. `useRangeParam` keeps the range in the URL of the page:
+
+```tsx
+const [range, setRange] = useRangeParam('7d');
+const { from, to, prior } = rangeSpan(range, Date.now());
+return <RangeSelect value={range} onChange={setRange} />;
+```
+
+`rangeSpan` gives the two instants of any range. The prior period of a custom range has the same
+length. Set `custom={false}` when the server route takes the listed ranges only, as the routes of
+the `audience` module do.
 
 ### JSON Values {#json-values}
 
@@ -735,8 +814,8 @@ each key press updates the preview. With no title and no body it shows `emptyTex
 
 The dashboard `/` shows widgets. `ConsoleApp` takes `widgets`, and `defineWidget` checks each one.
 A widget can offer its own `ranges` and select `filters`. The frame draws the title, an optional
-`hint`, the range picker, the filters and a menu with Hide, and passes the choices to the
-component as `{ range, filters }`:
+`hint`, the range picker and the filters, and passes the choices to the component as
+`{ range, filters }`:
 
 ```tsx
 import { defineWidget, useConsole, usePoll, useWidgetData, type WidgetProps } from '@launchwrighthq/console/react';
@@ -766,9 +845,23 @@ export const newEpisodes = defineWidget({
 });
 ```
 
-The Edit layout button sits on the page title line through `PageActions`. In edit mode it reads
-Done, and a list under the title hides, shows and moves the widgets. The dashboard keeps the order,
-the hidden widgets and each choice in the preference `dashboard.layout`, so a reload keeps them.
+The Edit layout button sits on the page title line through `PageActions`. In edit mode a widget
+moves by its grip and sizes by its corner, by pointer or by keyboard: Enter lifts it, the arrow keys
+move it, Enter drops it and Escape puts it back. "Add a widget" opens a drawer with every widget the
+operator may see. Remove is in the menu of the frame, with an Undo of 10 seconds. A board holds 24
+widgets at most. The dashboard keeps the places, the sizes and each choice in the preference
+`dashboard.layout`, 500 ms after the last change.
+
+The board has four columns, two under 900 px of its own width and one under 600 px. `span` is the
+first width in columns, 1 to 4. `h` is the first height in tiles of 80 px, 2 to 24. Without `h`, or
+with `fit`, a widget takes the height of its content. `group` and `icon` place it in the drawer.
+`entity` makes a widget of one client or one site: its `Picker` asks for the entity before the
+widget goes on the board, and the body gets the id as `entity`.
+
+`WidgetBoard` draws the board on another page. It comes from `@launchwrighthq/console/react/board`,
+because it loads the grid library. `readOnly` with `layout` and `owner` draws the board of another
+operator, with no edit control and no save.
+
 `defineWidget` throws for a `defaultRange` outside `ranges`, a filter key used twice, and a filter
 with no options.
 
@@ -780,13 +873,13 @@ with a Retry button. When a read runs over an answer on screen, it tells the fra
 dims the body to 60 % under a 2 pixel progress bar. `widgetData(poll)` throws the same way but
 does not tell the frame.
 
-The range picker of the frame is a `RangeSelect` with `variant="ghost"`: a borderless select with
+A widget with `ranges` also offers a custom range, and `customRange: false` of `defineWidget` leaves
+it out. The range picker of the frame is a `RangeSelect` with `variant="ghost"`: a borderless select with
 a calendar icon, and the label for screen readers only. A card head can use the same variant. A
-`Card` with a title inside a widget gives its head to the frame, so the widget has one head. In
-edit mode a grip before the title drags a widget onto another one. Below 480 pixels of frame width
-the controls move to a second row. The labels of the frame are the `console.widget.*` keys
-(`hide`, `retry`, `failed`, `menu` and `drag`), so the `translate` prop of `ConsoleApp` changes
-them.
+`Card` with a title inside a widget gives its head to the frame, so the widget has one head. Below
+480 pixels of frame width the controls move to a second row. The labels of the frame are the
+`console.widget.*` keys, and those of the board and its drawer the `console.board.*` keys, so the
+`translate` prop of `ConsoleApp` changes them.
 
 ## The Sidebar {#the-sidebar}
 
@@ -1202,7 +1295,7 @@ sign-out, in place of the sign-in route. The session stays mounted. The [demo bu
 
 The audit page `/audit` comes with `auditConsole` of `@launchwrighthq/console/audit`. It pages by
 number, 50 rows a page by default. The Time, Actor and Action columns sort on a click of the header,
-and the newest row comes first by default. The Actor, Action and Entity filters are menus with the
+and the newest row comes first by default. The Time filter sends the keys `from` and `to`. The Actor, Action and Entity filters are menus with the
 values of `GET /v1/console/audit/filters`, read once per page view. Their first choice, "Any",
 clears the filter. Entity id stays a text filter.
 

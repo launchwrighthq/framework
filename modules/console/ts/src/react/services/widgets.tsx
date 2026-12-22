@@ -1,16 +1,12 @@
-// The dashboard widget registry and the board. A module or the project defines widgets; the board
-// shows the widgets the operator may see, in the order, with the hidden set and with the range and
-// filters of each widget that the operator saved (`dashboard.layout` preference).
+// The dashboard widget registry and the shape of the saved layout. A module or the project defines
+// widgets, and `WidgetBoard` of `@launchwrighthq/console/react/board` draws them. This file loads no
+// board code, so a page that only defines widgets stays small.
 import type { SelectOption } from '@launchwrighthq/ui/react';
-import { Button, Checkbox } from '@launchwrighthq/ui/react';
-import { type ComponentType, createContext, type ReactNode, useContext, useState } from 'react';
-import { useConsole } from './context.tsx';
-import { applyLayout, type ColumnLayout, isColumnLayout } from './grid-state.mts';
-import { PageActions } from './page-actions.tsx';
-import { usePreference } from './preferences.mts';
-import { type ConsoleRange, isConsoleRange } from './ranges.mts';
-import { WidgetFrame } from './widget-frame.tsx';
-import './css/board.css';
+import { type ComponentType, createContext, type ReactNode } from 'react';
+import { type ColumnLayout, isColumnLayout } from './grid-state.mts';
+import type { ConsoleIconName } from './icons.tsx';
+import { ConsoleKitError } from './kit-error.mts';
+import { type ConsoleRange, isConsoleRange, isCustomRange } from './ranges.mts';
 
 const ID = /^[a-z][a-z0-9.-]*$/;
 const FILTER_KEY = /^[a-z][a-zA-Z0-9]*$/;
@@ -31,26 +27,60 @@ export interface WidgetProps {
   readonly range: ConsoleRange | null;
   /** The picked value of each filter, by filter key. */
   readonly filters: Readonly<Record<string, string>>;
+  /** The id of the picked entity. Absent for a widget with no `entity`. */
+  readonly entity?: string;
 }
+
+export interface WidgetPickerProps {
+  /** The picked id, or null before a pick. */
+  readonly value: string | null;
+  readonly onChange: (entity: string | null) => void;
+}
+
+/** What makes a widget show one entity, for example the revenue of one client. The board holds it once per entity. */
+export interface WidgetEntity {
+  /** One sentence under the title of the dialog, for example "Pick the client that this widget shows." */
+  readonly description?: string;
+  /** The field of the dialog that picks the entity, for example a `SearchableSelect`. */
+  readonly Picker: ComponentType<WidgetPickerProps>;
+  /** The name of the picked entity, after the title of the frame. */
+  readonly Label?: ComponentType<{ readonly entity: string }>;
+}
+
+/** The width of a widget in board columns. */
+export type WidgetSpan = 1 | 2 | 3 | 4;
+
+/** The least and the most tiles of a widget height. */
+export const WIDGET_TILES = { min: 2, max: 24 } as const;
 
 export interface WidgetDef {
   /** A stable id, for example `approvals.pending`. The saved layout keeps it. */
   readonly id: string;
   readonly title: string;
-  /** The text of an (i) tooltip after the title. */
+  /** The text of an (i) tooltip after the title, and the note of the widget in the drawer. */
   readonly hint?: string;
+  /** The heading of the widget in the drawer: a label or an i18n key. Absent: "Other". */
+  readonly group?: string;
+  /** The icon of the widget in the drawer. Default `layout-grid`. */
+  readonly icon?: ConsoleIconName;
   /** The leaf that shows the widget, or null for every operator. */
   readonly permission: string | null;
   /** The module the widget needs. Absent: a project widget. */
   readonly module?: string;
-  /** The width in grid columns, 1 to 3. Default 1. */
-  readonly span: 1 | 2 | 3;
+  /** The width in board columns, 1 to 4. Default 1. */
+  readonly span: WidgetSpan;
+  /** The height in board tiles of 80 px with a 16 px gap, 2 to 24. Absent: the height of the content, as with `fit`. */
+  readonly h?: number;
+  /** Shows one picked entity. The drawer asks for it, and the default board holds no such widget. */
+  readonly entity?: WidgetEntity;
   /** Hidden until the operator adds it. */
   readonly hidden?: boolean;
   /** The ranges the frame offers. Absent: no range picker, and the widget gets range null. */
   readonly ranges?: readonly ConsoleRange[];
   /** The range before the operator picks one. Default the first of `ranges`. */
   readonly defaultRange?: ConsoleRange;
+  /** False leaves "Custom range" out of the range picker, for a read that answers the listed ranges only. Default true. */
+  readonly customRange?: boolean;
   readonly filters?: readonly WidgetFilter[];
   /**
    * The kit placeholder of the body's shape, for example a `ListSkeleton`. The frame draws it while
@@ -60,12 +90,21 @@ export interface WidgetDef {
   readonly placeholder?: ReactNode;
   /** The body fills the whole frame and the head floats over it, for example a map. */
   readonly bleed?: boolean;
-  /** The frame keeps the height of its content in a taller row. Default: the frame fills its row. */
+  /** The frame follows the height of its content. With `h` too, `h` is the height before the first measure. */
   readonly fit?: boolean;
   readonly component: ComponentType<WidgetProps>;
 }
 
-export type WidgetInput = Omit<WidgetDef, 'span' | 'permission'> & { span?: 1 | 2 | 3; permission?: string | null };
+export type WidgetInput = Omit<WidgetDef, 'span' | 'permission'> & { span?: WidgetSpan; permission?: string | null };
+
+function checkSize(input: WidgetInput): void {
+  const { span = 1, h } = input;
+  const { min, max } = WIDGET_TILES;
+  if (!Number.isInteger(span) || span < 1 || span > 4) throw new ConsoleKitError('console.widget.span', `Widget "${input.id}": span ${span} is not 1, 2, 3 or 4.`);
+  if (h !== undefined && (!Number.isInteger(h) || h < min || h > max)) {
+    throw new ConsoleKitError('console.widget.height', `Widget "${input.id}": h ${h} is not a whole number from ${min} to ${max}.`);
+  }
+}
 
 function checkChoices(input: WidgetInput): void {
   const where = `Widget "${input.id}"`;
@@ -83,9 +122,10 @@ function checkChoices(input: WidgetInput): void {
   }
 }
 
-/** Declares a widget. Throws for an id that is not lower case words with `.` or `-`, and for a range or filter that does not hold together. */
+/** Declares a widget. Throws for an id that is not lower case words with `.` or `-`, for a size off the board, and for a range or filter that does not hold together. */
 export function defineWidget(input: WidgetInput): WidgetDef {
   if (!ID.test(input.id)) throw new Error(`Widget id "${input.id}" is not valid. Use lower case words joined by "." or "-".`);
+  checkSize(input);
   checkChoices(input);
   return Object.freeze({ ...input, span: input.span ?? 1, permission: input.permission ?? null });
 }
@@ -109,23 +149,51 @@ export interface WidgetChoice {
   filters?: Record<string, string>;
 }
 
-/** The `dashboard.layout` preference: the widget order, the hidden widgets and the choice of each widget. */
-export interface DashboardLayout extends ColumnLayout {
+/** A widget on the board: its place and its size in whole tiles of the board with four columns. */
+export interface BoardItem {
+  id: string;
+  /** The picked entity of an entity widget. */
+  entity?: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** The operator set the height of a widget that else follows its content. */
+  sized?: true;
+}
+
+/** The `dashboard.layout` preference: the widgets with their places, and the choice of each widget. */
+export interface DashboardLayout {
+  /** The widgets on the board. Absent: the default board. */
+  items?: BoardItem[];
+  /** Widgets of the default board that the operator took away. A widget of a later release is in neither list, so it shows. */
+  removed?: string[];
+  /** The range and filters by widget key: the id, or `<id>#<entity>` for an entity widget. */
   widgets?: Record<string, WidgetChoice>;
 }
 
-/** True for a saved dashboard layout. A layout without `widgets` is valid: each widget then reads its defaults. */
-export function isDashboardLayout(value: unknown): value is DashboardLayout {
-  if (!isColumnLayout(value)) return false;
-  const widgets = (value as { widgets?: unknown }).widgets;
-  return widgets === undefined || (typeof widgets === 'object' && widgets !== null && !Array.isArray(widgets));
+/** The layout in its form with no places: an order and a hidden set. The board converts it on read. */
+export interface OrderedDashboardLayout extends ColumnLayout {
+  widgets?: Record<string, WidgetChoice>;
 }
 
-/** The range and filters a widget shows: the saved choice where it is still valid, else the defaults. */
-export function widgetChoice(widget: Pick<WidgetDef, 'ranges' | 'defaultRange' | 'filters'>, saved: unknown): WidgetProps {
+const isTexts = (value: unknown): boolean => Array.isArray(value) && value.every((one) => typeof one === 'string');
+
+/** True for a saved dashboard layout, with places or in the ordered form. */
+export function isDashboardLayout(value: unknown): value is DashboardLayout | OrderedDashboardLayout {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const { items, removed, widgets } = value as { items?: unknown; removed?: unknown; widgets?: unknown };
+  if (widgets !== undefined && (typeof widgets !== 'object' || widgets === null || Array.isArray(widgets))) return false;
+  if (isColumnLayout(value)) return true;
+  return (items !== undefined || widgets !== undefined) && (items === undefined || Array.isArray(items)) && (removed === undefined || isTexts(removed));
+}
+
+/** The range and filters a widget shows: the saved choice where it is still valid, else the defaults. A widget with ranges keeps a custom range, except with `customRange: false`. */
+export function widgetChoice(widget: Pick<WidgetDef, 'ranges' | 'defaultRange' | 'customRange' | 'filters'>, saved: unknown): WidgetProps {
   const entry = typeof saved === 'object' && saved !== null ? (saved as { range?: unknown; filters?: unknown }) : {};
   const ranges: readonly unknown[] = widget.ranges ?? [];
-  const range = ranges.length === 0 ? null : ranges.includes(entry.range) ? (entry.range as ConsoleRange) : (widget.defaultRange ?? (ranges[0] as ConsoleRange));
+  const kept = ranges.includes(entry.range) || (widget.customRange !== false && isCustomRange(entry.range));
+  const range = ranges.length === 0 ? null : kept ? (entry.range as ConsoleRange) : (widget.defaultRange ?? (ranges[0] as ConsoleRange));
   const savedFilters = typeof entry.filters === 'object' && entry.filters !== null ? (entry.filters as Record<string, unknown>) : {};
   const filters: Record<string, string> = {};
   for (const f of widget.filters ?? []) {
@@ -133,90 +201,4 @@ export function widgetChoice(widget: Pick<WidgetDef, 'ranges' | 'defaultRange' |
     filters[f.key] = f.options.some((o) => o.value === value) ? (value as string) : (f.default ?? (f.options[0] as SelectOption).value);
   }
   return { range, filters };
-}
-
-function layoutOf(order: string[], hidden: string[], widgets: Record<string, WidgetChoice> | undefined): DashboardLayout {
-  return widgets === undefined ? { order, hidden } : { order, hidden, widgets };
-}
-
-function EditList({ placed, show, move }: { placed: ReadonlyArray<WidgetDef & { key: string; visible: boolean }>; show: (id: string, visible: boolean) => void; move: (id: string, by: -1 | 1) => void }): ReactNode {
-  return (
-    <ul className="lw-console-board-edit" aria-label="Widgets">
-      {placed.map((w, i) => (
-        <li key={w.key}>
-          <Checkbox label={w.title} checked={w.visible} onChange={(e) => show(w.key, e.target.checked)} />
-          <Button variant="ghost" size="sm" aria-label={`Move ${w.title} up`} disabled={i === 0} onClick={() => move(w.key, -1)}>
-            ↑
-          </Button>
-          <Button variant="ghost" size="sm" aria-label={`Move ${w.title} down`} disabled={i === placed.length - 1} onClick={() => move(w.key, 1)}>
-            ↓
-          </Button>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/**
- * The dashboard board: `widgets` and the widgets of `WidgetContext` (a later one with the same id
- * wins). Edit mode shows the controls that hide, show and move a widget, and the grip of each frame.
- * The Edit layout button sits on the page title line through `PageActions`.
- */
-export function WidgetBoard({ widgets: own = [] }: { widgets?: readonly WidgetDef[] }): ReactNode {
-  const { can, me } = useConsole();
-  const widgets = visibleWidgets([...own, ...useContext(WidgetContext)], can, me.modules);
-  const layout = usePreference<DashboardLayout>(DASHBOARD_LAYOUT_KEY, isDashboardLayout);
-  const [editing, setEditing] = useState(false);
-  const placed = applyLayout(
-    widgets.map((w) => ({ ...w, key: w.id })),
-    layout.value,
-  );
-  const saved = layout.value?.widgets;
-  const keys = placed.map((w) => w.key);
-  const hiddenNow = placed.filter((w) => !w.visible).map((w) => w.key);
-  const save = (order: string[], hidden: string[]): void => layout.save(layoutOf(order, hidden, saved));
-  const moveTo = (id: string, target: string): void => {
-    const order = keys.filter((k) => k !== id);
-    const at = order.indexOf(target);
-    if (id === target || at < 0 || !keys.includes(id)) return;
-    order.splice(keys.indexOf(id) < keys.indexOf(target) ? at + 1 : at, 0, id);
-    save(order, hiddenNow);
-  };
-  const move = (id: string, by: -1 | 1): void => {
-    const target = keys[keys.indexOf(id) + by];
-    if (target !== undefined) moveTo(id, target);
-  };
-  const show = (id: string, visible: boolean): void => save(keys, visible ? hiddenNow.filter((k) => k !== id) : [...hiddenNow, id]);
-  const choose = (id: string, choice: WidgetProps): void => {
-    const entry: WidgetChoice = { ...(choice.range === null ? {} : { range: choice.range }), ...(Object.keys(choice.filters).length === 0 ? {} : { filters: { ...choice.filters } }) };
-    layout.save(layoutOf(keys, hiddenNow, { ...saved, [id]: entry }));
-  };
-
-  return (
-    <div className="lw-console-board">
-      <PageActions>
-        <Button variant="secondary" size="sm" aria-pressed={editing} onClick={() => setEditing(!editing)}>
-          {editing ? 'Done' : 'Edit layout'}
-        </Button>
-      </PageActions>
-      {editing ? <EditList placed={placed} show={show} move={move} /> : null}
-      <div className="lw-console-board-grid">
-        {placed
-          .filter((w) => w.visible)
-          .map((w) => (
-            <div key={w.key} className={`lw-console-widget lw-console-span-${w.span}`} data-widget={w.key}>
-              <WidgetFrame
-                widget={w}
-                choice={widgetChoice(w, saved?.[w.key])}
-                ready={layout.ready}
-                editing={editing}
-                onChange={(choice) => choose(w.key, choice)}
-                onHide={() => show(w.key, false)}
-                onDropWidget={(from) => moveTo(from, w.key)}
-              />
-            </div>
-          ))}
-      </div>
-    </div>
-  );
 }

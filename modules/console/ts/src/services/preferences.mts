@@ -16,7 +16,7 @@ export interface PreferenceOwner {
 export interface PreferenceService {
   /** The stored value, or null when the user saved none. */
   get(owner: PreferenceOwner, key: string): Promise<unknown>;
-  /** Stores the value. Throws `console.preference.key` and `console.preference.size`. */
+  /** Stores the value. A null value deletes the row. Throws `console.preference.key` and `console.preference.size`. */
   put(owner: PreferenceOwner, key: string, value: unknown, opts?: WriteOptions): Promise<void>;
   /** Deletes the value. True when a row was there. */
   remove(owner: PreferenceOwner, key: string, opts?: WriteOptions): Promise<boolean>;
@@ -47,13 +47,17 @@ export class PreferenceStore implements PreferenceService {
   async put(owner: PreferenceOwner, key: string, value: unknown, opts: WriteOptions = {}): Promise<void> {
     if (opts.tx) return withTx(this, opts.tx).put(owner, key, value);
     checkKey(key);
-    const bytes = new TextEncoder().encode(JSON.stringify(value ?? null)).length;
+    if (value === null || value === undefined) {
+      await this.remove(owner, key);
+      return;
+    }
+    const bytes = new TextEncoder().encode(JSON.stringify(value)).length;
     if (bytes > this.maxBytes) {
       throw new LaunchwrightError('console.preference.size', `Preference "${key}" has ${bytes} bytes. The limit is ${this.maxBytes} (config console.preferences.maxBytes).`, {
         context: { key, bytes, maxBytes: this.maxBytes },
       });
     }
-    const row = tenantScope(owner.tenantId).stamp({ userId: owner.userId, key, value: value ?? null });
+    const row = tenantScope(owner.tenantId).stamp({ userId: owner.userId, key, value });
     await this.db
       .insert(preferences)
       .values(row)

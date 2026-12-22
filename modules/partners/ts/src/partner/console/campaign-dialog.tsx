@@ -252,12 +252,7 @@ export function CampaignDialog({ campaign, links, onClose, onDone }: CampaignDia
           <DateField label="Start" value={d.startsOn} onChange={(startsOn) => set({ startsOn })} />
           <div className="lw-console-field">
             <Toggle label="Live" checked={d.live} onChange={(live) => set({ live })} />
-            {d.live ? null : <DateField label="End" value={d.endsOn} onChange={(endsOn) => set({ endsOn })} />}
-            {!d.live && endBeforeStart(d) ? (
-              <p className="lw-console-field-error" role="alert">
-                The end is before the start.
-              </p>
-            ) : null}
+            {d.live ? null : <DateField label="End" value={d.endsOn} onChange={(endsOn) => set({ endsOn })} error={endBeforeStart(d) ? 'The end is before the start.' : undefined} />}
           </div>
           <div className="lw-console-field" data-wide="true">
             <LeadsWarning preview={preview} onStart={(startsOn) => set({ startsOn })} />

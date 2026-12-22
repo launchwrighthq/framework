@@ -66,6 +66,7 @@ export function SelectPageCell<R>({ rows, rowKey, selection, t }: { rows: readon
     <th scope="col" className="lw-console-select">
       <input
         type="checkbox"
+        className="lw-checkbox__box"
         aria-label={selectionLabel(t, 'console.grid.selectPage')}
         checked={all}
         disabled={rows.length === 0}
@@ -82,7 +83,7 @@ export function SelectPageCell<R>({ rows, rowKey, selection, t }: { rows: readon
 export function SelectRowCell<R>({ row, id, selection, t }: { row: R; id: string; selection: RowSelection<R>; t: Translate }): ReactNode {
   return (
     <td className="lw-console-select" onClick={(e) => e.stopPropagation()}>
-      <input type="checkbox" aria-label={selectionLabel(t, 'console.grid.selectRow', { row: id })} checked={selection.has(id)} onChange={(e) => selection.set(id, row, e.target.checked)} />
+      <input type="checkbox" className="lw-checkbox__box" aria-label={selectionLabel(t, 'console.grid.selectRow', { row: id })} checked={selection.has(id)} onChange={(e) => selection.set(id, row, e.target.checked)} />
     </td>
   );
 }

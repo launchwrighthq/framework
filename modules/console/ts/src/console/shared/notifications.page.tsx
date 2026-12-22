@@ -149,8 +149,8 @@ export default function Notifications(): ReactNode {
               { value: 'failed', label: 'Failed' },
             ],
           },
-          { key: 'type', label: 'Type', type: 'select', options: [{ value: '', label: 'Any type' }, ...types.map((v) => ({ value: v, label: v }))] },
-          { key: 'channel', label: 'Channel', type: 'select', options: [{ value: '', label: 'Any channel' }, ...channels.map((v) => ({ value: v, label: v }))] },
+          { key: 'type', label: 'Type', type: 'select', options: types.map((v) => ({ value: v, label: v })) },
+          { key: 'channel', label: 'Channel', type: 'select', options: channels.map((v) => ({ value: v, label: v })) },
           { key: 'userId', label: 'User', type: 'text' },
         ]}
         columns={[

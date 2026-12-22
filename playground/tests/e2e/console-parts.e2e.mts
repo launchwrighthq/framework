@@ -162,15 +162,20 @@ test.describe('the loading bar of the console', () => {
 
   test('lets the menu of a refreshing widget open past the card edge and take a click there', async ({ page }) => {
     const { card, hold } = await refreshingWidget(page);
-    await card.getByRole('button', { name: 'Users from shared notes', exact: false }).click();
-    const item = page.getByRole('menuitem', { name: 'Hide' });
+    await page.getByRole('button', { name: 'Edit layout' }).click();
+    // A frame shorter than its menu: the card cuts its content at this edge, and not the menu.
+    await card.evaluate((el) => {
+      el.style.height = '48px';
+    });
+    await card.getByRole('button', { name: 'Users from shared notes: menu' }).click();
+    const item = page.getByRole('menuitem', { name: 'Remove' });
     await expect(item).toBeVisible();
     const frame = await box(card);
     const target = await box(item);
-    const past = target.x + target.width - (frame.x + frame.width);
+    const past = target.y + target.height - (frame.y + frame.height);
     expect(past).toBeGreaterThan(REGION);
     await expect(card).toHaveClass(/lw-card--refreshing/);
-    await page.mouse.click(target.x + target.width - past / 2, target.y + target.height / 2);
+    await page.mouse.click(target.x + target.width / 2, target.y + target.height - Math.min(past, target.height) / 2);
     await expect(page.locator('[data-widget="notes.shared-users"]')).toHaveCount(0);
     await hold.release();
   });

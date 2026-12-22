@@ -7,9 +7,9 @@ import { CELL_CSS } from './cell-css.mts';
 import { CHART_CSS } from './chart-css.mts';
 import { CHART_AXIS_CSS } from './chart-axis-css.mts';
 import { CHIPS_CSS } from './chips-css.mts';
-import { DATE_FIELD_CSS } from './date-field-css.mts';
 import { FORM_CSS } from './form-css.mts';
 import { GRID_CSS } from './grid-css.mts';
+import { GRID_FILTER_CSS } from './grid-filter-css.mts';
 import { PAGE_CSS, PAGE_KIT_CSS } from './page-css.mts';
 import { PHONE_CSS } from './phone-css.mts';
 import { READ_CSS } from './read-css.mts';
@@ -46,11 +46,10 @@ export const CONSOLE_CSS_PARTS: readonly ConsoleCssPart[] = [
   { name: 'cell', css: CELL_CSS },
   { name: 'row-menu', css: ROW_MENU_CSS },
   { name: 'chips', css: CHIPS_CSS },
-  { name: 'grid', css: GRID_CSS },
+  { name: 'grid', css: `${GRID_CSS}${GRID_FILTER_CSS}` },
   { name: 'form', css: FORM_CSS },
-  { name: 'date-field', css: DATE_FIELD_CSS },
-  { name: 'board', css: BOARD_CSS },
   { name: 'widget', css: WIDGET_CSS },
+  { name: 'board', css: BOARD_CSS },
   { name: 'setting', css: SETTING_CSS },
   { name: 'chart', css: `${CHART_CSS}${STAT_STRIP_CSS}` },
   { name: 'chart-axis', css: CHART_AXIS_CSS },

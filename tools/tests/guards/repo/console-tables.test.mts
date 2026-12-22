@@ -18,7 +18,7 @@ const SOURCE = /\.(?:tsx|mts)$/;
  * (`TableSkeleton` of `@launchwrighthq/ui`) lives outside the console folders and draws no
  * `<table>`.
  */
-const TABLE_COMPONENTS: readonly string[] = ['modules/console/ts/src/react/services/data-grid.tsx'];
+const TABLE_COMPONENTS: readonly string[] = ['modules/console/ts/src/react/services/grid-table.tsx'];
 
 function files(dir: string, out: string[] = []): string[] {
   if (!existsSync(dir)) return out;
@@ -77,7 +77,7 @@ describe('rawConsoleTables', () => {
     await writeFile(join(pages, 'bare.page.tsx'), 'export default () => <table><tbody /></table>;\n');
     await writeFile(join(pages, 'items.page.tsx'), 'export default () => <DataGrid id="items" label="Items" rows={[]} plain columns={[]} rowKey={(r) => r.id} />;\n');
     await writeFile(join(components, 'matrix.tsx'), 'export const Matrix = () => <table aria-label="Matrix" />;\n');
-    await writeFile(join(components, 'data-grid.tsx'), 'export const DataGrid = () => <table className="lw-console-table" />;\n');
+    await writeFile(join(components, 'grid-table.tsx'), 'export const GridTable = () => <table className="lw-console-table" />;\n');
     expect(rawConsoleTables(root)).toEqual([
       'modules/console/ts/src/react/services/matrix.tsx',
       'modules/shop/ts/src/console/services/bare.page.tsx',

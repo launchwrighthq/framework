@@ -86,18 +86,20 @@ export interface GridPagerProps {
   /** The sizes of the rows-per-page select. Fewer than two: no select. */
   pageSizes: readonly number[];
   onPageSize: (size: number) => void;
+  /** The bulk bar, at the start of the footer. */
+  bulk: ReactNode;
 }
 
-/** The footer: the row range, the rows-per-page select, then first and next for cursor paging, or the page steps. */
+/** The footer: the bulk bar, the rows-per-page select, the row range, then first and next for cursor paging, or the page steps. */
 export function GridPager(props: GridPagerProps): ReactNode {
   const { state, go, t, cursor } = props;
   const range = cursor ? null : rangeText(t, state, props.count, props.total);
   const single = !cursor && props.pages === 1;
   const sizes = props.pageSizes.length > 1 && props.count > 0;
-  if (single && range === null && !sizes) return null;
+  if (single && range === null && !sizes && !props.bulk) return null;
   return (
     <nav className="lw-console-pager" aria-label={props.label}>
-      <span className="lw-console-pager-range">{range}</span>
+      {props.bulk}
       {sizes ? (
         <Select
           className="lw-console-page-size"
@@ -107,6 +109,7 @@ export function GridPager(props: GridPagerProps): ReactNode {
           onChange={(e) => props.onPageSize(Number(e.target.value))}
         />
       ) : null}
+      <span className="lw-console-pager-range">{range}</span>
       {cursor ? (
         <span className="lw-console-pager-steps">
           <PagerStep label={t('console.grid.first')} icon="chevron-left" text disabled={state.cursor === null} onClick={() => go({ ...state, cursor: null })} />

@@ -25,10 +25,14 @@ export const noteSharesWidget = defineWidget({
   id: 'notes.shared-users',
   title: 'Users from shared notes',
   hint: 'New users whose first visit came from a shared note link.',
+  group: 'console.nav.group.audience',
+  icon: 'link',
   module: 'audience',
   permission: 'audience.read',
-  ranges: ['7d', '30d', '90d', 'all'],
+  ranges: ['7d', '30d', 'all'],
   defaultRange: '30d',
+  // The acquisition read takes the listed ranges only.
+  customRange: false,
   placeholder: STAT_PLACEHOLDER,
   component: NoteSharesBody,
 });

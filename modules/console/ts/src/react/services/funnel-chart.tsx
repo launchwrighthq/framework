@@ -1,6 +1,7 @@
 // The funnel chart of the console kit: the first step as a large figure, then one column per later
 // step whose shape narrows from the step before. Under 480 px of its own width it runs top to
 // bottom. Each step is a button with a tooltip of its count, its shares and its change.
+import { Select } from '@launchwrighthq/ui/react';
 import { type ReactNode, useId, useState } from 'react';
 import { CHART_COLORS } from './chart-colors.mts';
 import { Compare, compareSentence } from './chart-compare.tsx';
@@ -8,6 +9,7 @@ import { defaultValue, type ValueFormat } from './chart-format.mts';
 import { ChartFrame, useT, useWidth } from './chart-frame.tsx';
 import { funnelNarrows, funnelSegment, shareText } from './chart-geometry.mts';
 import type { Translate } from './i18n.mts';
+import { usePreference } from './preferences.mts';
 import './css/chart.css';
 
 /** Below this width of its own box, in pixels, the funnel runs top to bottom. */
@@ -183,4 +185,48 @@ export function FunnelChart({ steps, label, formatValue, height, loading, locale
     return <ChartFrame label={label} height={h} loading={loading ?? false} shape="funnel" legendCount={steps.length} empty {...(emptyText === undefined ? {} : { emptyText })} kind="funnel" />;
   }
   return <FunnelBody ctx={{ steps, fv: formatValue ?? defaultValue, t, locale, sentence }} label={label} height={h} />;
+}
+
+/** One funnel of a set. */
+export interface FunnelOption {
+  key: string;
+  label: string;
+  steps: readonly FunnelStep[];
+}
+
+export interface FunnelPickerProps extends Omit<FunnelChartProps, 'steps'> {
+  /** The id of the saved choice, unique in the console: lower case letters, digits, `.`, `_` and `-`. */
+  id: string;
+  /** The funnels in the order of the picker. The first one shows until the operator picks. */
+  funnels: readonly FunnelOption[];
+}
+
+const isText = (value: unknown): value is string => typeof value === 'string';
+
+/**
+ * Several funnels in one card: a picker over the chart of the picked one. The choice is a saved
+ * preference of the operator. One funnel has no picker, and a saved funnel that is gone gives the first.
+ */
+export function FunnelPicker({ id, funnels, label, loading, ...chart }: FunnelPickerProps): ReactNode {
+  const t = useT();
+  const saved = usePreference(`funnel.${id}`, isText);
+  const picked = funnels.find((f) => f.key === saved.value) ?? funnels[0];
+  const several = funnels.length > 1 && picked !== undefined;
+  const waits = several && !saved.ready;
+  return (
+    <div className="lw-console-funnel-set">
+      {several ? (
+        <Select
+          labelHidden
+          className="lw-console-funnel-pick"
+          label={t('console.funnel.pick', { label })}
+          options={funnels.map((f) => ({ value: f.key, label: f.label }))}
+          value={picked.key}
+          disabled={waits}
+          onChange={(event) => saved.save(event.target.value)}
+        />
+      ) : null}
+      <FunnelChart {...chart} steps={picked?.steps ?? []} label={several ? `${label}: ${picked.label}` : label} loading={(loading ?? false) || waits} />
+    </div>
+  );
 }

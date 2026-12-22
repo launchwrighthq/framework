@@ -35,6 +35,18 @@ describe('Modals page', () => {
     expect(to - from).toBe(7 * 86_400_000);
   });
 
+  it('reads the custom range of the URL', async () => {
+    const api = fakeConsole({ '/modals': { rows: [ROW] } });
+    render(
+      <WithConsole client={api.client} path={`/modals?${new URLSearchParams({ range: '2026-12-01T00:00:00.000Z/2026-12-15T00:00:00.000Z' })}`}>
+        <Modals />
+      </WithConsole>,
+    );
+    await screen.findByText('welcome');
+    const call = api.calls.find((c) => c.path === '/modals');
+    expect([call?.search.get('from'), call?.search.get('to')]).toEqual(['2026-12-01T00:00:00.000Z', '2026-12-15T00:00:00.000Z']);
+  });
+
   it('shows the empty state with an icon, and its action reads all time', async () => {
     const api = fakeConsole({ '/modals': { rows: [] } });
     render(

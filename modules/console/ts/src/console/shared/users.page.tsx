@@ -27,7 +27,7 @@ function useLinkedFilters(): GridFilter[] {
     () =>
       LINKED_FILTERS.flatMap((f, i) => {
         const value = signature.split('\n')[i] ?? '';
-        return value === '' ? [] : [{ key: f.key, label: f.label, type: 'select' as const, options: [{ value: '', label: 'Any' }, { value, label: value }] }];
+        return value === '' ? [] : [{ key: f.key, label: f.label, type: 'select' as const, options: [{ value, label: value }] }];
       }),
     [signature],
   );

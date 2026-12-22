@@ -3,7 +3,7 @@ import { BlockSkeleton, Button, Card, ListSkeleton } from '@launchwrighthq/ui/re
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createMemoryHistory, defineWidget, usePoll, useWidgetData, type WidgetDef, WidgetFrame, type WidgetProps } from '../../../../src/react/index.mts';
+import { createMemoryHistory, defineWidget, usePoll, useWidgetData, type WidgetDef, WidgetFrame, type WidgetFrameEdit, type WidgetProps } from '../../../../src/react/index.mts';
 import { fakeApi, meOf, WithConsole } from '../../../support/dom.tsx';
 
 afterEach(() => cleanup());
@@ -205,6 +205,33 @@ describe('WidgetFrame loading', () => {
     const range = screen.getByRole('combobox', { name: 'Workers: Range' }).closest('.lw-console-range');
     expect(range?.getAttribute('data-variant')).toBe('ghost');
     expect(range?.querySelector('.lw-console-range-field > svg')).not.toBeNull();
+  });
+});
+
+describe('WidgetFrame of a board in edit mode', () => {
+  const online = defineWidget({ id: 'online', title: 'Online now', entity: { Picker: () => null, Label: ({ entity }) => <em>{entity}</em> }, component: () => <p>3</p> });
+  const draw = (edit?: WidgetFrameEdit): void => {
+    render(
+      <WithConsole me={meOf(['console.enter'])} client={fakeApi([]).client} history={createMemoryHistory('/')}>
+        <WidgetFrame widget={online} choice={{ range: null, filters: {}, entity: 'site-1' }} onChange={() => undefined} edit={edit} />
+      </WithConsole>,
+    );
+  };
+
+  it('draws a grip button and Remove as the one entry of its menu', () => {
+    const removed: string[] = [];
+    draw({ lifted: true, onGripKeyDown: () => undefined, onRemove: () => removed.push('online') });
+    expect(screen.getByRole('button', { name: 'Move Online now' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Online now: menu' }));
+    expect(screen.getAllByRole('menuitem').map((el) => el.textContent)).toEqual(['Remove']);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove' }));
+    expect(removed).toEqual(['online']);
+  });
+
+  it('draws no menu without edit mode and Hide, and names the entity beside the title', () => {
+    draw();
+    expect(screen.queryAllByRole('button')).toEqual([]);
+    expect(document.querySelector('.lw-console-widget-head .lw-console-widget-entity')?.textContent).toBe('site-1');
   });
 });
 

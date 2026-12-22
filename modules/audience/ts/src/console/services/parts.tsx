@@ -20,6 +20,7 @@ export function CardRangeSelect({ card, value, onChange, ranges }: { card: strin
         label={`${card} range`}
         value={value}
         ranges={ranges}
+        custom={false}
         onChange={(r: ConsoleRange) => onChange((ranges as readonly string[]).includes(r) ? (r as CardRange) : value)}
       />
     </div>
