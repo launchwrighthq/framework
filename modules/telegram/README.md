@@ -18,9 +18,9 @@ Campaigns to many readers are the `broadcasts` module: it sends through the `tel
 | `./bots` | `BotRegistry`, the token vault drivers, the BotFather checklist, the managed bot manager (`ManagedBotManager`, `LeaseStore`, `Activation`, `ManagedBotSync`) |
 | `./miniapp` | `verifyInitData`, `verifyInitDataSignature`, the `startapp` codec, the token `MINIAPP_BOTS`. No import beyond the kernel. |
 | `./stars` | `telegramStarsProvider`, `starsFeature`, `sendStarsCheckout` (needs `payments`) |
-| `./mtproto` | `connectUserClient` (needs the npm package `telegram`, GramJS) |
+| `./mtproto` | User accounts over GramJS: `connectLink`, `allowOnly`, `loginSteps`, `telegramApps`, `connectUserClient` (needs the npm package `@launchwrighthq/gramjs`) |
 | `./console` | `telegramConsole`, the wire schemas of the console answers (needs `console` and `api`) |
-| `./testing` | `FakeBotApi`, `serveFakeTelegram`, `makeUpdate`, `signInitDataForTest`, the contract suites |
+| `./testing` | `FakeBotApi`, `serveFakeTelegram`, `makeUpdate`, `signInitDataForTest`, `fakeTelegramLink`, `fakeLinks`, `fakeSignIn`, the contract suites |
 
 `telegramProvider` requires `kernel`, `db`, `http`, `queue`, `cache` and `i18n`. It registers its
 permission leaves when `rbac` is present.
@@ -136,6 +136,19 @@ Section `telegram`:
 | `bots.<name>.transport` | `webhook` | `webhook` or `polling`. |
 | `bots.<name>.manager` | `false` | The bot adopts managed bots from its `managed_bot` updates. |
 | `bots.<name>.checklist` | `{}` | BotFather row key to on or off, for `lw tg checklist`. |
+| `bots.<name>.setup.account` | the only owner account | The label of the owner account. `--account` wins. |
+| `bots.<name>.setup.tokenKey` | `TELEGRAM_BOT_TOKEN` | The env key that the step `token` writes. |
+| `bots.<name>.setup.name` | none | The display name of a new bot. Step `create`. |
+| `bots.<name>.setup.inline` | none | The placeholder of inline mode, or `false` to turn it off. |
+| `bots.<name>.setup.groups` | none | On or off: the bot can join groups. |
+| `bots.<name>.setup.groupPrivacy` | none | On or off: the bot gets only the group messages that are for it. |
+| `bots.<name>.setup.mainApp` | none | The `https` URL of the Main Mini App. |
+| `bots.<name>.setup.privacyUrl` | none | The `https` URL of the privacy policy. |
+| `bots.<name>.setup.descriptionPicture` | none | An image of 640x360, or an mp4 without sound of 320x180, 640x360 or 960x540. |
+| `bots.<name>.setup.previews` | none | The media previews of the Main Mini App, in order: images and mp4 files. |
+| `bots.<name>.setup.splash` | none | `icon` (an SVG file) and `colour` (`#RRGGBB`) of the splash screen. |
+| `bots.<name>.setup.app` | none | The named Mini App: `shortName`, `title`, `description`, `photo` (640x360) and `url`. |
+| `receiptsDir` | `infra/telegram` | The folder of the setup receipts, relative to the project root. An absolute path or a `..` stops the boot. |
 | `bots.<name>.profile` | `{}` | `name`, `description`, `shortDescription` (a text or `{ key }`), `menuButton`. |
 | `webhook.secret` | none | The master secret, 32 characters or more. Required when a bot uses a webhook. |
 | `webhook.baseUrl`, `webhook.path` | none, `/tg/bots` | The public origin and the route prefix. |
@@ -309,7 +322,8 @@ A missing key fails `app.boot()` with `BootError` that names it and the env file
 - **bots.** `BotRegistry` holds config bots, `db` bots (`add({ token, name })`) and `managed` bots. A
   manager bot adopts a bot from its `managed_bot` update: `getManagedBotToken`, a `telegram_bots`
   row, and the token in the vault. A client is cached until Telegram answers 401.
-  `BOTFATHER_ROWS` is the checklist as data.
+  `BOTFATHER_ROWS` is the checklist as data. `getMe` reads five of its rows. The setup receipt proves
+  the others, the privacy policy and the named Mini App included.
 - **Attached bots.** `BotRegistry.attach(bot, token)` adds a bot that only the calling process
   knows, with its own token source: `token` is `() => Promise<string>`. Use it for a bot whose
   token lives in the config of another module, such as the status bot of `ops`. The bot behaves as
@@ -335,8 +349,106 @@ A missing key fails `app.boot()` with `BootError` that names it and the env file
   the bot of the update (the `seller` of the payment), and the provider gives the driver the
   tokens of the registry, so a refund or a cancel goes out as the bot that sold. Do not point a bot that the
   engine runs at `/payments/webhooks/telegram-stars`.
-- **mtproto.** `connectUserClient({ apiId, apiHash, session })` wraps GramJS. GramJS loads on first
-  use; without the `telegram` npm package the call fails with `telegram.mtproto.missing`.
+- **mtproto.** The connection and the sign-in of a user account over GramJS. See
+  [User accounts](#user-accounts).
+
+## User accounts
+
+`./mtproto` connects a Telegram account that your project owns. The terms of Telegram apply to each
+account. The `userbots` module keeps a pool of such accounts with limits. `lw tg setup` uses one to
+drive BotFather.
+
+GramJS is an optional peer that loads on first use. The loader takes `@launchwrighthq/gramjs` first,
+which is GramJS 2.26.22 on API layer 229, then the npm package `telegram` on its older layer. With
+neither, the call fails with `telegram.mtproto.missing`. Telegram can refuse a phone sign-in from the
+older layer, so a sign-in over `telegram` logs the warning `telegram.mtproto.old_layer` once.
+
+| Export | What it does |
+|---|---|
+| `telegramApps(env)` | The app pairs `TELEGRAM_APP<N>_ID` and `TELEGRAM_APP<N>_HASH` by name `app<N>`. A half pair throws the `BootError` `telegram.apps.half` with the missing key. |
+| `pickApp(apps)` | The name of a random app, or undefined with none. |
+| `connectLink(app, session, opts)` | One connection as a `TelegramLink`: `invoke`, `save` and `close`. |
+| `allowOnly(link, methods)` | The link with a list of request classes. Another class throws `telegram.mtproto.method` before it is sent. |
+| `readSelf(link)` | The account of the session, with one `users.GetUsers`. |
+| `loginSteps(app, opts)` | The sign-in by phone: `start`, `code`, `password` and `signOut`. |
+| `connectUserClient(opts)` | The `UserClient`, a wrapper with `history`, `messages`, `downloadMedia` and `sendMessage`. |
+
+- **Link.** `invoke(method, params)` sends one request, such as `users.GetUsers`. A peer in `params` is
+  an input object with its access hash, because the link sends no hidden lookup. Answers are plain
+  data: a `long` is a `bigint`, and `bytes` is a `Uint8Array`.
+- **Deadlines.** A connect ends after 15 s, a request after 10 s and a close after 5 s. A flood wait
+  throws and never sleeps. A link does not connect again by itself.
+- **Errors.** A failed request is a `TelegramCallError` with `telegram`, the error name of Telegram, and
+  `seconds`, the wait of a flood error. `telegram` is null when Telegram gave no answer. `dc` is the data
+  centre that a `FILE_MIGRATE` names. A server that forgot the key of the session gives
+  `AUTH_KEY_UNREGISTERED`.
+- **Sign-in.** Each step opens its own connection from the session of the step before, so two steps can
+  run on two servers. A sign-in sends six request classes only (`LOGIN_METHODS`). A failure is a
+  `LoginError` with code `code_invalid`, `code_expired`, `password_invalid`, `flood_wait`,
+  `sign_up_required` or `telegram_error`. A code that Telegram sends by email is not supported.
+- **UserClient.** `floodSleepThreshold`, `autoReconnect` and `logger` pass to GramJS. Without them,
+  GramJS sleeps through a flood wait of 60 s or less, connects again and prints to the console.
+
+A session string gives full access to its account. Store it sealed, and never log it.
+
+### Move GramJS to another layer
+
+`vendor/gramjs/<version>/` holds the tarball of `@launchwrighthq/gramjs` with its `SHA256SUMS`. One
+script builds it from the npm release `telegram@2.26.22` and the schema of a TDLib commit:
+
+```bash
+bash tools/vendor/gramjs-layer.sh 42e6a5259551178d1dab54a22ad96d14bd906e20 229
+```
+
+1. Find the TDLib commit whose `td/telegram/Version.h` has the wanted `MTPROTO_LAYER`.
+2. Run the script with the full commit id and the layer. It refuses a commit on another layer. It
+   replaces the schema, `LAYER`, the generated types and the manifest, and deletes the old version
+   folder. `PATCHES.md` in the package lists each change.
+3. Point the `file:` references of `modules/telegram/ts/package.json` and
+   `modules/qa/ts/package.json` at the new tarball, and move their peer ranges.
+4. Write the new layer in `ts/tests/unit/mtproto/services/gramjs.test.mts`. Run `pnpm install`, then
+   `pnpm lw-test telegram qa`.
+
+The same arguments give the same tarball, byte for byte.
+
+## Set a bot up in BotFather
+
+No Bot API method sets the BotFather rows. `lw tg setup <bot>` sets them over an owner account, the
+Telegram account that owns the bots of the project. The skill `lw-telegram-setup` runs the same steps.
+
+1. Set an app pair from <https://my.telegram.org>: `TELEGRAM_APP0_ID` and `TELEGRAM_APP0_HASH`.
+2. Run `lw tg account add <label>`. It asks for the phone, the code and the password on the terminal.
+   It writes `TELEGRAM_ACCOUNT_<LABEL>_SESSION`, `_APP` and `_USER_ID` to `.env.ci` and prints no value.
+   The three keys have the scope `operator`, so no app gets them.
+3. Set `bots.<name>.username` and the values of `bots.<name>.setup`.
+4. Run `lw --env <env> tg setup <bot>`. The dry run prints each step and opens no connection.
+5. Run it again with `--apply`. An environment other than `local` and `test` asks for the username of
+   the bot before the first write.
+
+| Step | Sets | Read back by |
+|---|---|---|
+| `create` | The bot, when the account does not own it. It stops at 20 bots. | `getMe` |
+| `token` | The env key of `setup.tokenKey`, in the env file of the environment | `getMe` |
+| `inline`, `groups`, `group-privacy` | The switches. The receipt holds the inline placeholder. | `getMe` |
+| `main-app` | The URL of the Main Mini App | `getMe` for on or off, the receipt for the URL |
+| `privacy-link`, `description-picture`, `previews`, `splash`, `app` | The privacy policy, the files and the named Mini App | The receipt |
+
+- **States.** A line shows `skipped` (no value in config), `done`, `open`, `set`, `blocked` or `failed`.
+  The command exits 1 with a `blocked` or `failed` line.
+- **Stops.** A reply that a step does not expect stops the run, and so does "too many attempts". The run prints the reply without a token,
+  and the command that continues.
+- **Waits.** 2 to 6 s pass between two messages. A flood wait of 60 s or less is waited for, and a
+  longer one stops the run.
+- **Receipt.** `<receiptsDir>/<env>/<bot>.json` holds the values, the sha256 of each file and the time of
+  each step, and no secret. Commit it. A config value or a file that changes after the receipt opens the
+  step again.
+- **Proof.** `lw tg checklist` and the console bot page read the receipt of a config bot. A deployed app
+  shows this proof only when its image holds the receipts folder.
+- **Limits.** `previews` and `splash` need a Main Mini App. A new `app.shortName` is a new app, so the step
+  is `blocked` until you remove it from the receipt. The phrases of BotFather sit in
+  `ts/src/bots/services/setup/wording.mts`, and a changed text stops the step.
+
+`lw tg setup` and `lw tg account` run without an app, so they work before the bot has a token.
 
 ## Commands
 
@@ -345,9 +457,15 @@ A missing key fails `app.boot()` with `BootError` that names it and the env file
 | `lw tg menu sync [bot ...] [--force]` | Syncs the menu and the profile of each bot. One line per scope: `<bot> <scope> <language> set|deleted|unchanged`. |
 | `lw tg webhook set [bot ...] [--drop]` | Sets the webhook of each webhook bot: URL, derived secret, update kinds of its features. |
 | `lw tg webhook info [bot ...]` | Prints the URL, the pending count and the last error. |
-| `lw tg checklist [bot ...]` | Prints the BotFather rows of config. Exit 1 when a row that `getMe` reads is to do. |
+| `lw tg checklist [bot ...]` | Prints the BotFather rows of config. Exit 1 when a row is to do: `getMe` shows another value, or config changed after the receipt. |
+| `lw tg account add <label> [--app app<N>]` | Signs an owner account in on the terminal and writes its three keys to `.env.ci`. Without `--app`, it takes a random pair. |
+| `lw tg account list` | Prints each label with its app, and the keys that are missing. |
+| `lw tg account check <label>` | Connects, and proves that the session is the account of the `_USER_ID` key. |
+| `lw tg account rm <label>` | Signs the account out of Telegram, then removes its keys. Without the `_APP` key it cannot sign out: it removes the keys and says that the session can still be alive. |
+| `lw tg setup <bot> [--account <label>]` | The dry run of a setup. |
+| `lw tg setup <bot> --apply [--step <step>]` | Sets the open steps in order. `--from <step>` starts at a step. |
 
-No command prints a token or a webhook secret.
+No command prints a token, a session, a phone number, a password or a webhook secret.
 
 ## Tables
 
@@ -408,7 +526,7 @@ and `api` modules. Each read is filtered to the tenant of the actor. A config bo
 | `console.telegram.bots.webhook` | POST | `/v1/console/bots/:id/webhook` | `telegram.bots.write` |
 
 - `GET /bots` makes no Telegram call. `GET /bots/:id` reads `getMe` and `getWebhookInfo` and gives
-  the BotFather checklist and the webhook state. When Telegram refuses, `remoteError` tells why.
+  the BotFather checklist and the webhook state. A row that the setup receipt proves is `done`. When Telegram refuses, `remoteError` tells why. A broken receipt puts its message there too, beside the state of Telegram.
 - `POST /bots` adds a bot by token (`token`, `name`, `transport`). It needs a token vault with
   `write`. A bot of config or of another tenant answers 409 `telegram.bots.taken`.
 - `POST /bots/:id/disable` turns a database bot off. A config bot answers 409 `telegram.bots.static`.
@@ -441,12 +559,13 @@ pnpm --filter @launchwrighthq/telegram test
 pnpm --filter @launchwrighthq/telegram typecheck
 ```
 
-No test calls Telegram. Every Bot API call goes to `FakeBotApi`, a fake at the `fetch` level that
+No test calls Telegram. `fakeLinks(fakeSignIn())` of `./testing` gives `loginSteps` a scripted sign-in
+with the code `12345`, and `fakeTelegramLink(script)` answers single requests. Every Bot API call goes to `FakeBotApi`, a fake at the `fetch` level that
 records calls and plays scripted answers (429 with `retry_after`, 403, 5xx, network failures).
 `profilePhotoOf(botId)` of the `./testing` class gives the type and the file of the last
 `setMyProfilePhoto` of a bot, or undefined after `removeMyProfilePhoto`. The
 database tests use PGlite. The contract suites run on every driver of the three kinds. The GramJS
-case runs only when the `telegram` package is installed. `tests/integration/provider.test.mts`
+tests load the vendored package and open no connection. `tests/integration/provider.test.mts`
 boots replicas on the test Postgres against `serveFakeTelegram`: `/version` and the menu sync of
 one release across two replicas.
 

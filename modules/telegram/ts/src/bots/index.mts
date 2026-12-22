@@ -5,6 +5,7 @@ export { FakeTokenVault } from './drivers/vault/fake.mts';
 export { SealedTokenVault, tokenAad } from './drivers/vault/sealed.mts';
 export { SecretsTokenVault, secretsVaultConfig } from './drivers/vault/secrets.mts';
 export { BOTFATHER_ROWS, type ChecklistItem, checklistFor, type ChecklistRow, type ChecklistStatus, unknownChecklistKeys } from './services/checklist.mts';
+export type { ReceiptState, ReceiptStates } from './services/setup/wanted.mts';
 export { type BotInspection, inspectBot } from './services/inspect.mts';
 export { type ManagedBotHandler, managedBotsFeature } from './services/managed.mts';
 export { Activation, type ActivationDeps, type ActivationDuties, type ActivationOutcome, type ActivationResult, ownerOutside, STEP_MESSAGE_MAX } from './services/activation.mts';
