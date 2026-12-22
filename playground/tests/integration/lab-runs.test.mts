@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { tmpDir } from '@launchwrighthq/testing';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { childEnv, copyLab } from '../support/lab.mts';
 import { lw, PLAYGROUND } from '../support/playground.mts';
 
@@ -132,11 +132,19 @@ describe('lw lab run on the model experiment', () => {
     expect(run(root, ['stop', 'reply-model']).out).toContain(`run ${id} of lab/reply-model stops at its next unit`);
     expect(await readdir(dir)).toContain('stop');
   });
+});
 
-  it('exits 1 with --baseline when a case that passed there fails now, and names it', async () => {
-    const root = await copyLab(await tmpDir(), ['reply-model']);
-    expect(run(root, ['run', 'reply-model']).status).toBe(0);
-    const [base] = (await runIds(root, 'reply-model')) as [string];
+describe('lw lab run --baseline', () => {
+  let root = '';
+  let base = '';
+  beforeAll(async () => {
+    root = await copyLab(await tmpDir(), ['reply-model']);
+    const first = run(root, ['run', 'reply-model']);
+    expect(first.status, first.out).toBe(0);
+    [base] = (await runIds(root, 'reply-model')) as [string];
+  });
+
+  it('exits 1 when a case that passed in the baseline fails now, and names it', async () => {
     const cases = join(root, 'lab', 'reply-model', 'cases.jsonl');
     const text = await readFile(cases, 'utf8');
     await writeFile(cases, text.replace('"expected":"Fake answer to: Can I share one note with a friend?"', '"expected":"Yes. Open the note and tap Share."'));

@@ -4,7 +4,7 @@
 // `lw config types`, the ratelimit, brand and renderer commands, and `lw llm prompts check`.
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { playgroundConfig } from '../../apps/api/src/modules/settings/index.mts';
 import { lw, PLAYGROUND } from '../support/playground.mts';
 
@@ -27,7 +27,7 @@ async function copyProject(): Promise<string> {
 /**
  * A copy with `pinned` in the body of the notes endpoint and `pinnedAt` in the Drizzle notes table.
  * One `lw contract` loads about 1250 module files and runs for many seconds on a busy
- * host. So each `lw contract` test runs two `lw` commands at most.
+ * host. So each `lw contract` test runs one or two `lw` commands, and a hook runs a slow first one.
  */
 async function editedCopy(): Promise<string> {
   const dir = await copyProject();
@@ -90,17 +90,6 @@ describe('lw contract --check', () => {
     expect(stale.stderr).toContain('stale: apps/ai/src/playground_ai/tables/notes.py');
   });
 
-  it('passes after lw contract regenerates the files of an endpoint and a Drizzle schema edit', async () => {
-    const dir = await editedCopy();
-    const write = lw(['contract'], dir);
-    expect(write.status, write.stdout + write.stderr).toBe(0);
-    expect(await readFile(join(dir, 'packages/contract/src/api.gen.mts'), 'utf8')).toContain('pinned');
-    expect(await readFile(join(dir, 'apps/ai/src/playground_ai/tables/notes.py'), 'utf8')).toContain("sa.Column('pinned_at', sa.Text(), nullable=False)");
-    expect(await readFile(join(dir, 'apps/ai/src/playground_ai/api_client.py'), 'utf8')).toContain('def create(self, data: Mapping[str, Any], *');
-    const fresh = lw(['contract', '--check'], dir);
-    expect(fresh.status, fresh.stdout + fresh.stderr).toBe(0);
-  });
-
   it('names the stale split Python tables file of the notes after lw db schema writes the snapshot', async () => {
     const dir = await editedCopy();
     expect(lw(['db', 'schema'], dir).status).toBe(0);
@@ -108,6 +97,26 @@ describe('lw contract --check', () => {
     expect(tablesOnly.status).toBe(1);
     expect(tablesOnly.stderr).not.toContain('snapshot.json');
     expect(tablesOnly.stderr).toContain('stale: apps/ai/src/playground_ai/tables/notes.py');
+  });
+});
+
+describe('lw contract after an endpoint and a Drizzle schema edit', () => {
+  let dir = '';
+  beforeAll(async () => {
+    dir = await editedCopy();
+    const write = lw(['contract'], dir);
+    expect(write.status, write.stdout + write.stderr).toBe(0);
+  });
+
+  it('writes the new field and the new column into the generated files', async () => {
+    expect(await readFile(join(dir, 'packages/contract/src/api.gen.mts'), 'utf8')).toContain('pinned');
+    expect(await readFile(join(dir, 'apps/ai/src/playground_ai/tables/notes.py'), 'utf8')).toContain("sa.Column('pinned_at', sa.Text(), nullable=False)");
+    expect(await readFile(join(dir, 'apps/ai/src/playground_ai/api_client.py'), 'utf8')).toContain('def create(self, data: Mapping[str, Any], *');
+  });
+
+  it('passes --check', () => {
+    const fresh = lw(['contract', '--check'], dir);
+    expect(fresh.status, fresh.stdout + fresh.stderr).toBe(0);
   });
 });
 
