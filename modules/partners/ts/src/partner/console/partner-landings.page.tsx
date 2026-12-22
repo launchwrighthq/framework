@@ -3,7 +3,7 @@
 // search, state, template), the gallery of the partner's own landings and the public ones, the
 // sheet of one landing and the builder. With the builder off (no `llm`, or the switch), the
 // partner picks from the gallery only.
-import { consolePage, FilterChips, PrimaryAction, useConsole, usePoll } from '@launchwrighthq/console/react';
+import { FilterChips, PrimaryAction, useConsole, usePoll } from '@launchwrighthq/console/react';
 import { Alert, Badge, Button, Input, ListSkeleton, Select, Tooltip } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import { EmptyPanel } from './empty-panel.tsx';
@@ -13,15 +13,8 @@ import { LandingSheet, useLandingWrite } from './landing-sheet.tsx';
 import { LinkDialog, type LinkOptions } from './link-dialog.tsx';
 import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
-import { partnerNav } from './top-entries.mts';
 
-export const meta = consolePage({
-  path: '/links/landings',
-  permission: 'links.read',
-  kinds: ['partner'],
-  title: 'Links',
-  nav: partnerNav('links', { label: 'Landings', index: 1 }),
-});
+export { partnerLandingsFacts as meta } from './page-facts.mts';
 
 const SCOPES = [
   { value: '', label: 'All' },

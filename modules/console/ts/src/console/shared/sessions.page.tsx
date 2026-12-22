@@ -6,15 +6,11 @@ import { gridQuery } from '../../react/services/endpoint-grid.tsx';
 import { CellLines, StatePill, TimeCell } from '../../react/services/grid-cells.tsx';
 import type { RowAction } from '../../react/services/grid-row-actions.tsx';
 import { Icon } from '../../react/services/icons.tsx';
-import { consolePage } from '../../react/services/page.mts';
 import { ActorCell } from './actor-cell.tsx';
 import { canReadPeople, type Person, withPeople } from './people.mts';
+import '../../react/services/css/cell.css';
 
-export const meta = consolePage({
-  path: '/sessions',
-  permission: null,
-  nav: { group: 'setup', parent: 'settings', label: 'console.nav.sessions', icon: 'monitor', order: 20 },
-});
+export { sessionsFacts as meta } from './page-facts.mts';
 
 /** `SessionView` of `@launchwrighthq/auth/console`. A local copy: the console package does not depend on `auth`. */
 interface SessionRow {

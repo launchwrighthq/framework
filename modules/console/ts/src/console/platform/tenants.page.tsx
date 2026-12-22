@@ -7,16 +7,10 @@ import { EndpointGrid } from '../../react/services/endpoint-grid.tsx';
 import { FormSheet } from '../../react/services/form-dialog.tsx';
 import { useZodForm } from '../../react/services/form.tsx';
 import { StatePill, TimeCell } from '../../react/services/grid-cells.tsx';
-import { consolePage } from '../../react/services/page.mts';
 import { PageHeader } from '../../react/services/page-header.tsx';
 import { ZodFields } from '../shared/zod-fields.tsx';
 
-export const meta = consolePage({
-  path: '/tenants',
-  permission: 'tenancy.read',
-  scope: 'platform',
-  nav: { group: 'setup', parent: 'tenants', label: 'console.nav.tenants', icon: 'building-2', order: 10 },
-});
+export { tenantsFacts as meta } from './page-facts.mts';
 
 const SLUG_MAX = 63;
 const NAME_MAX = 200;

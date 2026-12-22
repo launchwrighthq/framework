@@ -1,22 +1,15 @@
 /** @jsxImportSource react */
 // The Overview page of the partner console: the bot filter and the dashboard board. The bot filter
 // narrows every widget to the links of one bot and lives in the address (`?bot=`).
-import { consolePage, useConsole, usePoll, useSearchParams } from '@launchwrighthq/console/react';
+import { useConsole, usePoll, useSearchParams } from '@launchwrighthq/console/react';
 import { Select } from '@launchwrighthq/ui/react';
 import type { ReactNode } from 'react';
 import { OverviewBot } from './figures.tsx';
 import { PartnerBoard } from './overview-board.tsx';
 import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
-import { partnerNav } from './top-entries.mts';
 
-export const meta = consolePage({
-  path: '/',
-  permission: 'overview.read',
-  kinds: ['partner'],
-  title: 'Overview',
-  nav: partnerNav('overview'),
-});
+export { partnerOverviewFacts as meta } from './page-facts.mts';
 
 function BotFilter({ value, onChange }: { value: string; onChange: (bot: string) => void }): ReactNode {
   const { client } = useConsole();

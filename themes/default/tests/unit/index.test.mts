@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createApp } from '@launchwrighthq/kernel';
-import { checkContrast, THEME, themeCss, uiProvider } from '@launchwrighthq/ui';
+import { checkContrast, THEME, uiProvider } from '@launchwrighthq/ui';
+import { themeCss } from '@launchwrighthq/ui/theme';
 import { describe, expect, it } from 'vitest';
 import defaultExport, { defaultTheme, defaultThemeProvider } from '../../src/index.mts';
 
@@ -11,6 +12,7 @@ describe('@launchwrighthq/theme-default', () => {
   it('the committed CSS matches a fresh build (run pnpm build after a theme change)', () => {
     const fresh = themeCss(defaultTheme);
     expect(readFileSync(join(root, 'css/theme.css'), 'utf8')).toBe(fresh.css);
+    expect(readFileSync(join(root, 'css/kit.css'), 'utf8')).toBe(fresh.kit);
     expect(readFileSync(join(root, 'css/tailwind.css'), 'utf8')).toBe(fresh.tailwind);
   });
 
@@ -40,6 +42,7 @@ describe('@launchwrighthq/theme-default', () => {
   it('exports the generated CSS files', () => {
     const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { exports: Record<string, string> };
     expect(pkg.exports['./theme.css']).toBe('./css/theme.css');
+    expect(pkg.exports['./kit.css']).toBe('./css/kit.css');
     expect(pkg.exports['./tailwind.css']).toBe('./css/tailwind.css');
   });
 });

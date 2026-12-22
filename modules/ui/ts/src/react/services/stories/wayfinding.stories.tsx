@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import type { ReactNode } from 'react';
 import { action, defineStory, json, number, type Story, text } from '../../../stories/index.mts';
-import { Breadcrumb, type Crumb, Pager, Stepper } from '../wayfinding.tsx';
+import { Breadcrumb, type Crumb, Pager } from '../wayfinding.tsx';
 import { useControlled } from './panel.mts';
 
 const CRUMBS: Crumb[] = [
@@ -56,18 +56,5 @@ export const wayfindingStories: Story[] = [
       onChange: action('onChange', { about: 'Called with the chosen page.' }),
     },
     presets: { first: { page: 1 }, last: { page: 12 }, 'one page': { page: 1, pages: 1 } },
-  }),
-  defineStory({
-    id: 'stepper',
-    layout: 'fill',
-    group: 'Navigation',
-    component: Stepper,
-    about: 'The steps of a flow. Done steps are marked, and the current step is announced as the current step.',
-    controls: {
-      steps: json(['Account', 'Plan', 'Payment', 'Done'], { type: 'ReactNode[]', about: 'The step labels.' }),
-      current: number(1, { min: 0, max: 20, about: 'The index of the current step, from 0.' }),
-      label: text('Sign-up steps', { about: 'The name of the list for assistive technology.' }),
-    },
-    presets: { start: { current: 0 }, done: { current: 4 } },
   }),
 ];

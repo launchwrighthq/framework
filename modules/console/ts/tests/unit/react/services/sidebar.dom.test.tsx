@@ -192,16 +192,16 @@ describe('Sidebar rail mode', () => {
   it('turns on with the brand row button and keeps the choice across a remount', async () => {
     const store = preferenceStore();
     const first = await mount('/', { store });
-    const on = await within(sidebar()).findByRole('button', { name: 'Show icons only' });
+    const on = await within(sidebar()).findByTitle('Show icons only');
     expect(on.querySelector('svg')?.getAttribute('data-icon')).toBe('panel-left-close');
     fireEvent.click(on);
     await waitFor(() => expect(sidebar().getAttribute('data-rail')).toBe('true'));
-    expect(within(sidebar()).getByRole('button', { name: 'Show the full sidebar' }).querySelector('svg')?.getAttribute('data-icon')).toBe('panel-left');
+    expect(within(sidebar()).getByTitle('Show the full sidebar').querySelector('svg')?.getAttribute('data-icon')).toBe('panel-left');
     expect(sidebar().closest('.lw-console')?.getAttribute('data-rail')).toBe('true');
     first.view.unmount();
     await mount('/', { store });
     await waitFor(() => expect(sidebar().getAttribute('data-rail')).toBe('true'));
-    expect(within(sidebar()).getByRole('button', { name: 'Show the full sidebar' }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(sidebar()).getByTitle('Show the full sidebar').getAttribute('aria-pressed')).toBe('true');
     expect(first.api.calls.some((c) => c.method === 'PUT' && c.path === `/preferences/${SIDEBAR_RAIL_KEY}`)).toBe(true);
   });
 

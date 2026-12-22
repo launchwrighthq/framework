@@ -86,6 +86,7 @@ const RANGE = `
 .lw-console-range-field > .lw-console-icon { position: absolute; left: 10px; z-index: 1; ${MUTED} pointer-events: none; }
 .lw-console-range[data-variant="ghost"] .lw-select__label { ${SR_ONLY} }
 .lw-console-range[data-variant="ghost"] .lw-select__field { height: 32px; padding-left: 32px; border-color: transparent; background-color: transparent; ${MUTED} font-size: 13px; }
+.lw-console-range[data-variant="ghost"] .lw-select__field:not(:focus-visible, [aria-expanded="true"]) { box-shadow: none; }
 .lw-console-range[data-variant="ghost"] .lw-select__field:hover { background-color: var(--lw-color-surface-container); color: var(--lw-color-on-surface); }
 `;
 

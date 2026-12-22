@@ -1,0 +1,58 @@
+/* GENERATED from dialog.mts by pnpm --filter @launchwrighthq/ui kit-css. Do not edit. */
+@layer theme, base, components.lw-kit, components.lw-console, utilities;
+@layer components.lw-kit {
+.lw-dialog__backdrop { position: fixed; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 16px; background: var(--lw-scrim); z-index: 50; animation: lw-dialog-fade 150ms ease-out; }
+.lw-dialog {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(512px, 100%);
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  overflow: hidden;
+  border: 1px solid var(--lw-color-outline-variant);
+  border-radius: var(--lw-radius-lg);
+  background: light-dark(var(--lw-color-surface-container-lowest), var(--lw-color-surface-container-low));
+  color: var(--lw-color-on-surface);
+  box-shadow: var(--lw-shadow-3);
+  font: 14px/1.5 var(--lw-font-sans);
+  text-align: start;
+  white-space: normal;
+  animation: lw-dialog-rise 150ms ease-out;
+}
+.lw-dialog--sm { width: min(384px, 100%); }
+.lw-dialog--md { width: min(448px, 100%); }
+.lw-dialog--xl { width: min(576px, 100%); }
+.lw-dialog--2xl { width: min(672px, 100%); }
+.lw-dialog__header { flex: none; padding: 18px 24px 11px; border-bottom: 1px solid transparent; }
+.lw-dialog__title { margin: 0; font-size: 18px; font-weight: 500; line-height: 28px; overflow-wrap: anywhere; }
+.lw-dialog__header:has(> .lw-dialog__close), .lw-dialog:has(> .lw-dialog__close) > .lw-dialog__header { padding-right: 64px; }
+.lw-dialog__description { margin: 2px 0 0; color: var(--lw-color-on-surface-variant); overflow-wrap: anywhere; }
+.lw-dialog__close { position: absolute; top: 16px; right: 16px; display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--lw-radius-sm); background: none; color: inherit; cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease, color 120ms ease, transform 120ms ease; }
+.lw-dialog__close:hover { background: var(--lw-color-surface-container); }
+.lw-dialog__close:active { background: var(--lw-color-surface-container-high); }
+.lw-dialog__close svg { width: 16px; height: 16px; }
+.lw-dialog__body { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 24px; }
+.lw-dialog__body::before { content: ''; display: block; flex: none; height: 8px; }
+.lw-dialog__body::after { content: ''; display: block; flex: none; height: 24px; }
+.lw-dialog__content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+.lw-dialog__content > p { margin: 0; }
+.lw-dialog__subheader { position: sticky; top: 0; z-index: 2; margin: -8px -24px 16px; padding: 8px 24px 12px; border-bottom: 1px solid var(--lw-color-outline-variant); background: light-dark(var(--lw-color-surface-container-lowest), var(--lw-color-surface-container-low)); }
+.lw-dialog__footer { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin: 8px -24px -24px; padding: 15px 24px 16px; border-top: 1px solid transparent; background: light-dark(var(--lw-color-surface-container-lowest), var(--lw-color-surface-container-low)); }
+.lw-dialog[data-scrolls] > .lw-dialog__header, .lw-dialog[data-scrolls] > .lw-dialog__body > .lw-dialog__footer, .lw-dialog[data-scrolls] > .lw-dialog__body > * > .lw-dialog__footer { border-color: var(--lw-color-outline-variant); }
+.lw-dialog[data-scrolls] > .lw-dialog__body::before { height: 16px; }
+.lw-dialog[data-scrolls] > .lw-dialog__body > .lw-dialog__subheader { margin-top: -16px; }
+.lw-dialog__close:focus-visible, .lw-dialog:focus-visible { outline: none; box-shadow: var(--lw-focus-ring); }
+.lw-dialog__backdrop[data-state="closed"] { animation: lw-dialog-fade 150ms ease-in reverse forwards; }
+.lw-dialog__backdrop[data-state="closed"] > .lw-dialog { animation: lw-dialog-rise 150ms ease-in reverse forwards; }
+@keyframes lw-dialog-fade { from { opacity: 0; } }
+@keyframes lw-dialog-rise { from { transform: translateY(8px); } }
+@media (min-width: 640px) {
+  .lw-dialog--2xl { width: min(672px, 90vw); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lw-dialog__backdrop, .lw-dialog, .lw-dialog__backdrop[data-state="closed"], .lw-dialog__backdrop[data-state="closed"] > .lw-dialog { animation: none; }
+  .lw-dialog__close { transition: none; }
+}
+}

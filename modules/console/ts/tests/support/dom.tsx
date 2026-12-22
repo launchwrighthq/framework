@@ -15,6 +15,9 @@ import {
   RouterProvider,
 } from '../../src/react/index.mts';
 
+/** For a query of a shell part that the CSS hides up to 1024 px, the fixed window width of jsdom: the rail button, the header tools, the crumbs. */
+export const WIDE_ONLY = { hidden: true } as const;
+
 export const T1 = '0190f0f0-0000-7000-8000-000000000001';
 
 /** Every module the generic pages need, except `approvals`. */

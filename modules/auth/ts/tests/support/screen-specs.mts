@@ -74,7 +74,7 @@ export function screenSpecs(lib: Lib): void {
       fireEvent.input(email, { target: { value: 'nope' } });
       fireEvent.click(screen.getByRole('button', { name: 'Send link' }));
       const error = await screen.findByText('Enter a valid email address.');
-      expect(error.getAttribute('role')).toBe('alert');
+      expect(error.closest('[role="alert"]')).not.toBeNull();
       expect(email.getAttribute('aria-invalid')).toBe('true');
       expect(screen.queryByText('Continue with Google')).toBeNull();
       fireEvent.input(email, { target: { value: 'ada@example.com' } });

@@ -1,5 +1,6 @@
 /* GENERATED from placeholders.mts by pnpm --filter @launchwrighthq/ui kit-css. Do not edit. */
-@layer lw-kit {
+@layer theme, base, components.lw-kit, components.lw-console, utilities;
+@layer components.lw-kit {
 .lw-table-skeleton { pointer-events: none; }
 .lw-table-skeleton__cell { height: 44px; vertical-align: middle; }
 .lw-table-skeleton__bar { width: 60%; height: 12px; }

@@ -2,20 +2,14 @@
 // The operator Bots page in the Growth group: every partner bot with its partner, its seven
 // activation steps and where it stands, the free bots of the manager's pool, and a sheet per bot.
 // It needs the leaf `partners.bots`; the requests of the bots stay in Partner requests too.
-import { consolePage, DataGrid, type GridQuery, PageHeader, StatePill, TimeCell, useConsole, usePoll } from '@launchwrighthq/console/react';
+import { DataGrid, type GridQuery, PageHeader, StatePill, TimeCell, useConsole, usePoll } from '@launchwrighthq/console/react';
 import { Alert } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import { BotCell } from '../../partner/console/bot-parts.tsx';
 import { BotSheet } from './bot-sheet.tsx';
 import { type PoolBotRow, Standing, StepTrack } from './bot-steps.tsx';
 
-export const meta = consolePage({
-  path: '/partner-bots',
-  permission: 'partners.bots',
-  title: 'Partner bots',
-  description: 'The manager bot sends each new Telegram bot here. A lease ties it to a partner.',
-  nav: { group: 'growth', label: 'console.nav.partnerBots', icon: 'bot', order: 46, parent: 'growth' },
-});
+export { botsFacts as meta } from './page-facts.mts';
 
 type Row = PoolBotRow & { partner: { id: string; slug: string; name: string }; createdAt: string };
 

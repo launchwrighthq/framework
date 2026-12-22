@@ -2,7 +2,7 @@
 // so each rule has a unit test. The React cells of `cells.tsx` call them.
 
 /** The kinds of a grid cell. `text` is the default. */
-export const CELL_KINDS = ['text', 'number', 'percent', 'money', 'date', 'datetime', 'relative', 'id', 'copy', 'link', 'status', 'boolean', 'json'] as const;
+export const CELL_KINDS = ['text', 'number', 'percent', 'money', 'date', 'datetime', 'relative', 'id', 'copy', 'link', 'status', 'tag', 'boolean', 'json'] as const;
 export type CellKind = (typeof CELL_KINDS)[number];
 
 /** A long opaque id as its two ends, `0193…4f2a`. A time-ordered id shares its head with its neighbours, so the tail stays. */
@@ -26,9 +26,9 @@ export interface CellFormat {
   no?: string;
 }
 
-/** An empty value: null, undefined or an empty text. Its cell shows a dash. */
+/** An empty value: null, undefined, an empty text or an empty list. Its cell shows a dash. */
 export function isBlank(value: unknown): boolean {
-  return value === null || value === undefined || value === '';
+  return value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0);
 }
 
 /** The number of a value: a number, or a text that holds one (a decimal amount). Null otherwise. */

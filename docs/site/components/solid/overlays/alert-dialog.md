@@ -65,4 +65,4 @@ import { AlertDialog } from '@launchwrighthq/ui/solid';
 ## Links
 
 - <a href="/framework/examples/client/app/ui-elements/overlays" target="_self">Open in the Client example</a>
-- [The source of AlertDialog on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/dialogs.tsx)
+- [The source of AlertDialog on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/confirm.tsx)

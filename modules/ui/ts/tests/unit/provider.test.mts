@@ -1,6 +1,7 @@
 import { BootError, createApp } from '@launchwrighthq/kernel';
 import { describe, expect, it } from 'vitest';
-import { defineTheme, THEME, THEMES, themeProvider, uiProvider } from '../../src/index.mts';
+import { THEME, THEMES, uiProvider } from '../../src/index.mts';
+import { defineTheme, themeProvider } from '../../src/services/theme-entry.mts';
 
 const acme = defineTheme({ name: 'acme', seed: '#c2185b', variant: 'Vibrant' });
 const plain = defineTheme({ name: 'plain', seed: '#455a64', variant: 'Neutral' });

@@ -1,17 +1,12 @@
 /** @jsxImportSource react */
 // The A/B tests page of the console: the list of tests, the results with Wilson and Newcombe
 // intervals in a sheet, and the split editor in a dialog.
-import { consolePage, CutText, DataGrid, FormField, type GridColumn, Icon, Link, refreshAll, StatePill, useConsole, usePoll, useSearchParams, useWrite } from '@launchwrighthq/console/react';
+import { CutText, DataGrid, FormField, type GridColumn, Icon, Link, refreshAll, StatePill, useConsole, usePoll, useSearchParams, useWrite } from '@launchwrighthq/console/react';
 import { Button, Dialog, EmptyState, Sheet, Toggle, useKitClass } from '@launchwrighthq/ui/react';
 import { type FormEvent, type ReactNode, useMemo, useState } from 'react';
 import type { ResultsView, TestRowView } from '../http/abtests.mts';
 
-export const meta = consolePage({
-  path: '/abtests',
-  permission: 'abtests.read',
-  scope: 'platform',
-  nav: { group: 'engage', parent: 'content', label: 'console.nav.abtests', icon: 'layers', order: 30 },
-});
+export { abtestsFacts as meta } from './page-facts.mts';
 
 const pct = (n: number): string => `${(n * 100).toFixed(1)} %`;
 const span = (low: number, high: number): string => `${pct(low)} to ${pct(high)}`;

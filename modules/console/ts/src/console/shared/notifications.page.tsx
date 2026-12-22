@@ -1,20 +1,15 @@
 import type { ReactNode } from 'react';
-import { StatStrip, type StatStripCell } from '../../react/services/charts.tsx';
+import { StatStrip, type StatStripCell } from '../../react/services/chart-stat-strip.tsx';
 import { useConsole } from '../../react/services/context.tsx';
 import { DataGrid, type GridQuery } from '../../react/services/data-grid.tsx';
 import { type Poll, usePoll } from '../../react/services/data.mts';
 import { gridQuery } from '../../react/services/endpoint-grid.tsx';
 import { type PillTone, StatePill, TimeCell } from '../../react/services/grid-cells.tsx';
-import { consolePage } from '../../react/services/page.mts';
 import { ActorCell } from './actor-cell.tsx';
 import { useListTotals } from './list-totals.mts';
 import { canReadPeople, type Person, withPeople } from './people.mts';
 
-export const meta = consolePage({
-  path: '/notifications',
-  permission: 'notify.read',
-  nav: { group: 'engage', parent: 'notifications', label: 'console.nav.notifications', icon: 'bell', order: 10 },
-});
+export { notificationsFacts as meta } from './page-facts.mts';
 
 // Local copies of `DeliveryView` and `DefinitionView` of `@launchwrighthq/notify/console`: the
 // console package does not list `@launchwrighthq/notify`.

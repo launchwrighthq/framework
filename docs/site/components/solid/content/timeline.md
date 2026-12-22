@@ -4,7 +4,7 @@
 
 Kit: Client kit (Solid). Group: Content.
 
-A list of events in the given order, each with its time, a title, a body and a tone marker.
+A list of events in the given order, each with its time, a title, a body and a tone marker. Day groups put one head over the events of a day. The exact time is a tooltip.
 
 ## Examples
 
@@ -18,6 +18,21 @@ import { Timeline } from '@launchwrighthq/ui/solid';
 <Timeline
   label="Order history"
   events={[{"id":"placed","at":"2026-12-14T09:00:00Z","title":"Order placed","tone":"info"},{"id":"paid","at":"2026-12-14T09:05:00Z","title":"Payment received","body":"Card ending 4242","tone":"success"},{"id":"packed","at":"2026-12-14T15:30:00Z","title":"Packed","tone":"neutral"},{"id":"failed","at":"2026-12-15T11:10:00Z","title":"Delivery failed","body":"No one was at the address.","tone":"error"}]}
+  locale="en"
+ />
+```
+
+### Days
+
+<KitExample kit="solid" story="timeline" preset="days" layout="fill" />
+
+```tsx
+import { Timeline } from '@launchwrighthq/ui/solid';
+
+<Timeline
+  label="Order history"
+  events={[{"id":"refund","at":"2026-12-15T14:32:08Z","title":"Refund sent","aside":"€ 19.00","tone":"success"},{"id":"retry","at":"2026-12-15T11:10:41Z","title":"Payment failed","badge":"Retry 2","aside":"1.2 s","tone":"error","focused":true},{"id":"edit","at":"2026-12-14T16:05:00Z","title":"Address changed","body":"By the customer","tone":"info"},{"id":"placed","at":"2026-12-12T09:00:00Z","title":"Order placed","tone":"neutral"}]}
+  groupBy="day"
   locale="en"
  />
 ```
@@ -51,10 +66,11 @@ import { Timeline } from '@launchwrighthq/ui/solid';
 | Name | Type | Default | Description |
 |---|---|---|---|
 | `label` | `string` | `"Order history"` | The name of the list for assistive technology. |
-| `events` | `TimelineEvent[]` | `[{"id":"placed","at":"2026-12-14T09:00:00Z","title":"Order placed","tone":"info"},{"id":"paid","at":"2026-12-14T09:05:00Z","title":"Payment received","body":"Card ending 4242","tone":"success"},{"id":"packed","at":"2026-12-14T15:30:00Z","title":"Packed","tone":"neutral"},{"id":"failed","at":"2026-12-15T11:10:00Z","title":"Delivery failed","body":"No one was at the address.","tone":"error"}]` | The events: id, at, title, body and tone. |
+| `events` | `TimelineEvent[]` | `[{"id":"placed","at":"2026-12-14T09:00:00Z","title":"Order placed","tone":"info"},{"id":"paid","at":"2026-12-14T09:05:00Z","title":"Payment received","body":"Card ending 4242","tone":"success"},{"id":"packed","at":"2026-12-14T15:30:00Z","title":"Packed","tone":"neutral"},{"id":"failed","at":"2026-12-15T11:10:00Z","title":"Delivery failed","body":"No one was at the address.","tone":"error"}]` | The events: id, at, title, body, tone, badge, aside, focused and onOpen. |
+| `groupBy` | `'' \| 'day'` | `""` | Day puts the events of one calendar day under one head. |
 | `locale` | `'en' \| 'de' \| 'fr' \| 'ja'` | `"en"` | The language of the times. |
 
 ## Links
 
 - <a href="/framework/examples/client/app/ui-elements/content" target="_self">Open in the Client example</a>
-- [The source of Timeline on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/content.tsx)
+- [The source of Timeline on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/timeline.tsx)

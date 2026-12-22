@@ -37,7 +37,7 @@ describe('FormField', () => {
   it('counts the characters and marks a count over the limit', () => {
     inConsole(<TitleField />);
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Thirteen char' } });
-    const count = document.querySelector('.lw-console-field-count');
+    const count = document.querySelector('.lw-field__count');
     expect([count?.textContent, count?.getAttribute('data-over')]).toEqual([`13 / ${TITLE_MAX}`, 'true']);
   });
 
@@ -85,7 +85,8 @@ describe('FormLayout', () => {
       </FormLayout>,
     );
     const section = screen.getByRole('region', { name: 'Details' });
-    expect(section.querySelector('.lw-console-form-fields')?.getAttribute('data-columns')).toBe('2');
+    expect(section.querySelector('.lw-form-section__body')?.getAttribute('data-columns')).toBe('2');
+    expect([section.className, section.querySelector('h2')?.textContent]).toEqual(['lw-form-section lw-form-section--card lw-console-form-section', 'Details']);
     expect(screen.getByText('preview').closest('aside')).not.toBeNull();
     expect(within(document.querySelector('.lw-console-sticky-footer') as HTMLElement).getByRole('button', { name: 'Publish' })).toBeTruthy();
   });

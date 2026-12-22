@@ -2,20 +2,12 @@
 // The Sessions tab of the Settings page of the partner console: the devices signed in to this
 // console. Each other session signs out from its row; this device signs out from the sidebar
 // footer. An operator's Log in as session never shows here.
-import { ActionButton, consolePage, DataGrid, type GridColumn, PageHeader, StatePill, TimeCell, useConsole, useConfirm, usePoll, useWrite } from '@launchwrighthq/console/react';
+import { ActionButton, DataGrid, type GridColumn, PageHeader, StatePill, TimeCell, useConsole, useConfirm, usePoll, useWrite } from '@launchwrighthq/console/react';
 import { Button } from '@launchwrighthq/ui/react';
 import type { ReactNode } from 'react';
 import type { PartnerSessionView } from '../http/session.mts';
-import { partnerNav } from './top-entries.mts';
 
-export const meta = consolePage({
-  path: '/settings/sessions',
-  permission: null,
-  kinds: ['partner'],
-  title: 'Settings',
-  description: 'Your language, your time and the devices signed in here.',
-  nav: partnerNav('settings', { label: 'Sessions', index: 1 }),
-});
+export { partnerSessionsFacts as meta } from './page-facts.mts';
 
 export default function PartnerSessions(): ReactNode {
   const { client } = useConsole();

@@ -4,7 +4,7 @@
 // The theme CSS imports Inter. After a change here, run
 // `pnpm --filter @launchwrighthq/theme-default build` (or `lw theme build themes/default`) and
 // commit css/.
-import { defineTheme, themeProvider } from '@launchwrighthq/ui';
+import { defineTheme, themeProvider } from '@launchwrighthq/ui/theme';
 
 export const defaultTheme = defineTheme({
   name: 'default',

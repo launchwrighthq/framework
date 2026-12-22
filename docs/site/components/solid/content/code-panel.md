@@ -4,7 +4,7 @@
 
 Kit: Client kit (Solid). Group: Content.
 
-A block of code with its name and a copy button.
+A block of code with its name and a copy button. With tabs it shows one text at a time, and the copy button takes the open one.
 
 ## Examples
 
@@ -18,6 +18,22 @@ import { CodePanel } from '@launchwrighthq/ui/solid';
 <CodePanel
   code={"curl https://api.example.com/v1/invoices \\\n  -H \"Authorization: Bearer $API_TOKEN\""}
   label="curl"
+  copyLabel="Copy"
+  copiedLabel="Copied"
+ />
+```
+
+### Tabs
+
+<KitExample kit="solid" story="code-panel" preset="tabs" layout="fill" />
+
+```tsx
+import { CodePanel } from '@launchwrighthq/ui/solid';
+
+<CodePanel
+  code={"curl https://api.example.com/v1/invoices \\\n  -H \"Authorization: Bearer $API_TOKEN\""}
+  label="List the invoices"
+  tabs={[{"id":"curl","label":"curl","code":"curl https://api.example.com/v1/invoices \\\n  -H \"Authorization: Bearer $API_TOKEN\""},{"id":"node","label":"Node","code":"const res = await fetch('https://api.example.com/v1/invoices', {\n  headers: { Authorization: `Bearer ${token}` },\n});"},{"id":"python","label":"Python","code":"requests.get('https://api.example.com/v1/invoices', headers=headers)"}]}
   copyLabel="Copy"
   copiedLabel="Copied"
  />
@@ -43,11 +59,12 @@ import { CodePanel } from '@launchwrighthq/ui/solid';
 | Name | Type | Default | Description |
 |---|---|---|---|
 | `code` | `string` | `"curl https://api.example.com/v1/invoices \\\n  -H \"Authorization: Bearer $API_TOKEN\""` | The code text. |
-| `label` | `string` | `"curl"` | The name of the block. |
+| `label` | `string` | `"curl"` | The name of the block. With tabs only assistive technology reads it. |
+| `tabs` | `CodeTab[]` | `[]` | The texts: id, label and code. Empty: one panel without tabs. |
 | `copyLabel` | `string` | `"Copy"` | The label of the copy button. |
 | `copiedLabel` | `string` | `"Copied"` | The label of the copy button after a copy. |
 
 ## Links
 
 - <a href="/framework/examples/client/app/ui-elements/content" target="_self">Open in the Client example</a>
-- [The source of CodePanel on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/content.tsx)
+- [The source of CodePanel on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/code-panel.tsx)

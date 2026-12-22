@@ -55,7 +55,12 @@ export function navParentOf(table: RouteTable, item: NavItem | null): NavParent 
 
 /** The breadcrumb labels: empty labels and a label equal to the one before it are left out. */
 export function crumbTrail(labels: readonly string[]): string[] {
-  const trail: string[] = [];
-  for (const label of labels) if (label !== '' && label !== trail[trail.length - 1]) trail.push(label);
+  return crumbSteps(labels.map((label) => ({ label }))).map((step) => step.label);
+}
+
+/** `crumbTrail` for steps that may link to a page. */
+export function crumbSteps<T extends { label: string }>(steps: readonly T[]): T[] {
+  const trail: T[] = [];
+  for (const step of steps) if (step.label !== '' && step.label !== trail[trail.length - 1]?.label) trail.push(step);
   return trail;
 }

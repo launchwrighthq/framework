@@ -49,15 +49,33 @@ import { EmptyState } from '@launchwrighthq/ui/solid';
  />
 ```
 
+### Not found
+
+<KitExample kit="solid" story="empty-state" preset="not found" layout="fill" />
+
+```tsx
+import { EmptyState } from '@launchwrighthq/ui/solid';
+
+<EmptyState
+  title="This page does not exist"
+  code="404"
+  description="The link is old or the address is wrong."
+  actions="Go to the start"
+  secondaryAction="Go back"
+ />
+```
+
 ## Props
 
 | Name | Type | Default | Description |
 |---|---|---|---|
 | `title` | `string` | `"No invoices yet"` | The main line. |
+| `code` | `string` | `""` | A large figure in place of the icon. |
 | `description` | `string` | `"Invoices show here after the first order."` | The reason, under the title. |
 | `actions` | `JSX.Element` | `"Create an invoice"` | A next step. This story shows the text in a button. |
+| `secondaryAction` | `JSX.Element` | `""` | A second step after actions. |
 
 ## Links
 
 - <a href="/framework/examples/client/app/ui-elements/content" target="_self">Open in the Client example</a>
-- [The source of EmptyState on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/content.tsx)
+- [The source of EmptyState on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/empty-state.tsx)

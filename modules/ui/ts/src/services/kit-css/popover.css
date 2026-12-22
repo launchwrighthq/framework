@@ -1,0 +1,44 @@
+/* GENERATED from popover.mts by pnpm --filter @launchwrighthq/ui kit-css. Do not edit. */
+@layer theme, base, components.lw-kit, components.lw-console, utilities;
+@layer components.lw-kit {
+.lw-popover__trigger:focus-visible { outline: none; box-shadow: var(--lw-focus-ring); }
+.lw-popover { position: relative; display: inline-block; }
+.lw-popover__trigger {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--lw-color-outline-variant);
+  border-radius: var(--lw-radius-sm);
+  background: transparent;
+  color: var(--lw-color-on-surface);
+  font: 500 14px/1 var(--lw-font-sans);
+  white-space: nowrap;
+  flex: none;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease, color 120ms ease, transform 120ms ease;
+}
+.lw-popover__trigger:hover { background: var(--lw-color-surface-container); }
+.lw-popover__trigger:active { background: var(--lw-color-surface-container-high); transform: translateY(1px); }
+.lw-popover__trigger[aria-expanded="true"] { background: var(--lw-color-surface-container); }
+.lw-popover__panel {
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  margin: 0;
+  min-width: 240px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--lw-color-outline-variant);
+  border-radius: var(--lw-radius-sm);
+  background: light-dark(var(--lw-color-surface-container-lowest), var(--lw-color-surface-container-high));
+  color: var(--lw-color-on-surface);
+  box-shadow: var(--lw-shadow-3);
+  z-index: 40;
+}
+.lw-popover__panel[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .lw-popover__trigger { transition: none; }
+  .lw-popover__trigger:active { transform: none; }
+}
+}

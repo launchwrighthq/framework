@@ -15,7 +15,7 @@ A short label in a tinted pill, for a count, a category or a state.
 ```tsx
 import { Badge } from '@launchwrighthq/ui/solid';
 
-<Badge tone="neutral">Beta</Badge>
+<Badge tone="neutral" variant="solid" size="md">Beta</Badge>
 ```
 
 ### Success
@@ -25,7 +25,7 @@ import { Badge } from '@launchwrighthq/ui/solid';
 ```tsx
 import { Badge } from '@launchwrighthq/ui/solid';
 
-<Badge tone="success">Paid</Badge>
+<Badge tone="success" variant="solid" size="md">Paid</Badge>
 ```
 
 ### Warning
@@ -35,7 +35,7 @@ import { Badge } from '@launchwrighthq/ui/solid';
 ```tsx
 import { Badge } from '@launchwrighthq/ui/solid';
 
-<Badge tone="warning">Due soon</Badge>
+<Badge tone="warning" variant="solid" size="md">Due soon</Badge>
 ```
 
 ### Error
@@ -45,7 +45,37 @@ import { Badge } from '@launchwrighthq/ui/solid';
 ```tsx
 import { Badge } from '@launchwrighthq/ui/solid';
 
-<Badge tone="error">Overdue</Badge>
+<Badge tone="error" variant="solid" size="md">Overdue</Badge>
+```
+
+### Soft
+
+<KitExample kit="solid" story="badge" preset="soft" />
+
+```tsx
+import { Badge } from '@launchwrighthq/ui/solid';
+
+<Badge tone="success" variant="soft" size="md">Paid</Badge>
+```
+
+### Outline
+
+<KitExample kit="solid" story="badge" preset="outline" />
+
+```tsx
+import { Badge } from '@launchwrighthq/ui/solid';
+
+<Badge tone="warning" variant="outline" size="md">Due soon</Badge>
+```
+
+### Small
+
+<KitExample kit="solid" story="badge" preset="small" />
+
+```tsx
+import { Badge } from '@launchwrighthq/ui/solid';
+
+<Badge tone="info" variant="soft" size="sm">12</Badge>
 ```
 
 ## Props
@@ -54,8 +84,10 @@ import { Badge } from '@launchwrighthq/ui/solid';
 |---|---|---|---|
 | `children` | `string` | `"Beta"` | The badge text. |
 | `tone` | `BadgeTone` | `"neutral"` | The colour of the badge. |
+| `variant` | `BadgeVariant` | `"solid"` | Solid is the strongest and outline the quietest. |
+| `size` | `BadgeSize` | `"md"` | 16 or 20 px high. |
 
 ## Links
 
 - <a href="/framework/examples/client/app/ui-elements/content" target="_self">Open in the Client example</a>
-- [The source of Badge on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/display.tsx)
+- [The source of Badge on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/badge.tsx)

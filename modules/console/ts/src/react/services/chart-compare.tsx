@@ -6,6 +6,7 @@ import TrendingUp from 'lucide-react/icons/trending-up';
 import type { ReactNode } from 'react';
 import { useT } from './chart-frame.tsx';
 import { changeOf } from './chart-geometry.mts';
+import './css/chart.css';
 
 export interface CompareProps {
   current: number;

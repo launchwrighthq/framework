@@ -14,7 +14,6 @@ export const COMPOSER_CSS = `
 .lw-broadcast-reach-label { font-size: 12px; color: var(--lw-color-on-surface-variant); }
 .lw-broadcast-reach-value { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--lw-console-ink); }
 .lw-broadcast-aside { display: grid; gap: 16px; padding: 20px; border: 1px solid var(--lw-color-outline-variant); border-radius: var(--lw-console-card-radius); background: var(--lw-color-surface-container-lowest); box-shadow: var(--lw-console-card-shadow); }
-.lw-broadcast-aside h2 { margin: 0; font-size: 18px; font-weight: 500; }
 .lw-broadcast-summary { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 0; font-size: 13px; }
 .lw-broadcast-summary dt { color: var(--lw-color-on-surface-variant); }
 .lw-broadcast-summary dd { margin: 0; overflow-wrap: anywhere; }

@@ -3,15 +3,12 @@
 // before, every partner with its owner, its figures and its state, the state chips and a search,
 // and the New partner dialog.
 import {
-  consolePage,
   EndpointGrid,
   type GridColumn,
   PageHeader,
   PersonCell,
-  type PillTone,
   refreshAll,
   shortId,
-  StatePill,
   StatStrip,
   type StatStripCell,
   TimeCell,
@@ -24,27 +21,9 @@ import type { PartnerFiguresView } from '../http/figures.mts';
 import type { PartnerView } from '../http/partners.mts';
 import { count } from '../../partner/console/figures.tsx';
 import { NewPartnerDialog } from './new-partner.tsx';
+import { money, StateBadge } from './partner-state.tsx';
 
-export const meta = consolePage({
-  path: '/partners',
-  permission: 'partners.read',
-  title: 'Partners',
-  nav: { group: 'growth', label: 'console.nav.partners', icon: 'handshake', order: 40, parent: 'growth' },
-});
-
-const STATE: Record<PartnerView['status'], { label: string; tone: PillTone }> = {
-  active: { label: 'Active', tone: 'success' },
-  inactive: { label: 'Off', tone: 'neutral' },
-  removed: { label: 'Removed', tone: 'error' },
-};
-
-/** Minor units as a sum, `12,480.20 USD`. */
-export const money = (minor: number, currency: string): string =>
-  `${(minor / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`;
-
-export function StateBadge({ status }: { status: PartnerView['status'] }): ReactNode {
-  return <StatePill tone={STATE[status].tone}>{STATE[status].label}</StatePill>;
-}
+export { partnersFacts as meta } from './page-facts.mts';
 
 type Delta = Pick<StatStripCell, 'delta'>;
 const deltaOf = (current: number, prior: number | undefined): Delta => (prior === undefined ? {} : { delta: { current, prior } });

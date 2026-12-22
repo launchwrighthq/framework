@@ -1,8 +1,8 @@
 /** @jsxImportSource solid-js */
 import type { JSX } from 'solid-js';
 import { defineStory, number, type Story, text } from '../../../stories/index.mts';
-import { Button } from '../controls.tsx';
-import { Badge } from '../display.tsx';
+import { Button } from '../button.tsx';
+import { Badge } from '../badge.tsx';
 import { SectionHead } from '../section-head.tsx';
 
 interface SectionHeadStoryProps {

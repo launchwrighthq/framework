@@ -1,19 +1,11 @@
 /** @jsxImportSource react */
 // The General tab of the Settings page of the partner console: the language, the time format and
 // the time zone of the signed-in person, saved as one preference.
-import { ChipPicker, consolePage, FormLayout, FormSection, usePreference, useConsole } from '@launchwrighthq/console/react';
+import { ChipPicker, FormLayout, FormSection, usePreference, useConsole } from '@launchwrighthq/console/react';
 import { Button, Input, Select } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
-import { partnerNav } from './top-entries.mts';
 
-export const meta = consolePage({
-  path: '/settings',
-  permission: null,
-  kinds: ['partner'],
-  title: 'Settings',
-  description: 'Your language, your time and the devices signed in here.',
-  nav: partnerNav('settings', { label: 'General', index: 0 }),
-});
+export { partnerSettingsFacts as meta } from './page-facts.mts';
 
 /** The preference key of the General tab. */
 export const GENERAL_KEY = 'partners.general';

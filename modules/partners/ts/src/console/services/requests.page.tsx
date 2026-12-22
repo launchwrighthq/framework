@@ -4,7 +4,7 @@
 // (payout, bot, bot edit, broadcast, landing), Approve (a payout takes its transaction hash, a
 // broadcast asks to confirm its reach) and Reject with a reason. A landing request shows the item,
 // the ask and a preview of the generation that it publishes.
-import { type ConsoleClient, consolePage, DataGrid, type GridQuery, PageHeader, type PillTone, StatePill, TimeCell, useConfirm, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
+import { DataGrid, type GridQuery, PageHeader, type PillTone, StatePill, TimeCell, useConfirm, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
 import { Alert, Badge, Button, Input, ReasonDialog, Sheet, useNow } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import type { RequestRowView } from '../../http/requests.mts';
@@ -13,19 +13,7 @@ import { IdCell } from '../../partner/console/grid-filters.tsx';
 import { LandingReview, type LandingReviewDetail, isLanding } from './landing-review.tsx';
 import { BOT_KIND, BOT_UPDATE_KIND, BROADCAST_KIND, broadcastConfirm, KIND_TONES, kindReview } from './request-reviews.tsx';
 
-/** The count of the open requests, for the badge of the sidebar entry. */
-async function openRequests(client: ConsoleClient, signal: AbortSignal): Promise<number | null> {
-  const page = await client.get<{ total: number }>('/partner-requests', { state: 'pending', page: 1, pageSize: 1 }, signal);
-  return page.total > 0 ? page.total : null;
-}
-
-export const meta = consolePage({
-  path: '/partner-requests',
-  permission: 'approvals.read',
-  title: 'Partner requests',
-  nav: { group: 'growth', label: 'console.nav.partnerRequests', icon: 'inbox', order: 45, parent: 'growth' },
-  navCount: openRequests,
-});
+export { requestsFacts as meta } from './page-facts.mts';
 
 type RequestDetail = RequestRowView & { detail: unknown };
 

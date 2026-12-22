@@ -1,16 +1,10 @@
 import type { ReactNode } from 'react';
-import { StatStrip } from '../../react/services/charts.tsx';
+import { StatStrip } from '../../react/services/chart-stat-strip.tsx';
 import { EndpointGrid } from '../../react/services/endpoint-grid.tsx';
 import { CellLines, StatePill, TimeCell } from '../../react/services/grid-cells.tsx';
-import { consolePage } from '../../react/services/page.mts';
 import { useListTotals } from '../shared/list-totals.mts';
 
-export const meta = consolePage({
-  path: '/llm/calls',
-  permission: 'llm.calls.read',
-  scope: 'platform',
-  nav: { group: 'platform', parent: 'llm', label: 'console.nav.llmCalls', icon: 'sparkles', order: 10 },
-});
+export { llmCallsFacts as meta } from './page-facts.mts';
 
 // A local copy of the wire type `CallView` of `@launchwrighthq/llm/console`: the console package
 // does not depend on `llm`.

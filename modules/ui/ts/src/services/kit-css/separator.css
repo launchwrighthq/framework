@@ -1,0 +1,7 @@
+/* GENERATED from separator.mts by pnpm --filter @launchwrighthq/ui kit-css. Do not edit. */
+@layer theme, base, components.lw-kit, components.lw-console, utilities;
+@layer components.lw-kit {
+.lw-separator { flex: none; background: var(--lw-color-outline-variant); }
+.lw-separator--horizontal { width: 100%; height: 1px; }
+.lw-separator--vertical { align-self: stretch; width: 1px; min-height: 18px; }
+}

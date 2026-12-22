@@ -63,6 +63,65 @@ import { StatCard } from '@launchwrighthq/ui/solid';
 <StatCard label="Revenue" value="$12,480" />
 ```
 
+### Live
+
+<KitExample kit="solid" story="stat-card" preset="live" />
+
+```tsx
+import { StatCard } from '@launchwrighthq/ui/solid';
+
+<StatCard
+  label="Online now"
+  value="128"
+  tip="People with an open page in the last minute."
+  live
+ />
+```
+
+### Several lines
+
+<KitExample kit="solid" story="stat-card" preset="several lines" />
+
+```tsx
+import { StatCard } from '@launchwrighthq/ui/solid';
+
+<StatCard
+  label="Revenue"
+  value="$12,480"
+  secondary={["Cards $9,120","Transfers $3,360"]}
+ />
+```
+
+### Chart
+
+<KitExample kit="solid" story="stat-card" preset="chart" />
+
+```tsx
+import { StatCard } from '@launchwrighthq/ui/solid';
+
+<StatCard
+  label="Revenue"
+  value="$12,480"
+  hint="+8% on the last 30 days"
+  chart
+ />
+```
+
+### Action
+
+<KitExample kit="solid" story="stat-card" preset="action" />
+
+```tsx
+import { StatCard } from '@launchwrighthq/ui/solid';
+
+<StatCard
+  label="Revenue"
+  value="$12,480"
+  hint="+8% on the last 30 days"
+  action="Open"
+ />
+```
+
 ## Props
 
 | Name | Type | Default | Description |
@@ -70,11 +129,16 @@ import { StatCard } from '@launchwrighthq/ui/solid';
 | `label` | `string` | `"Revenue"` | The name of the figure. |
 | `value` | `JSX.Element` | `"$12,480"` | The figure. |
 | `hint` | `JSX.Element` | `"+8% on the last 30 days"` | A line under the value. |
+| `tip` | `string` | `""` | The text of an (i) tooltip after the label. |
+| `live` | `boolean` | `false` | The figure updates live: a green dot and a green edge. |
 | `corner` | `JSX.Element` | `""` | A comparison or a small control level with the label. |
+| `action` | `JSX.Element` | `""` | A small control after the corner. This story shows the text in a button. |
 | `icon` | `JSX.Element` | `""` | A glyph in a tinted tile on the right. |
+| `secondary` | `JSX.Element[]` | `[]` | One line or several lines under the value and the hint. |
+| `chart` | `JSX.Element` | `false` | A chart at the foot of the card. This story draws a sample line. |
 | `loading` | `boolean` | `false` | The value is still out: the card is busy. |
 
 ## Links
 
 - <a href="/framework/examples/client/app/ui-elements/content" target="_self">Open in the Client example</a>
-- [The source of StatCard on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/content.tsx)
+- [The source of StatCard on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/stat-card.tsx)

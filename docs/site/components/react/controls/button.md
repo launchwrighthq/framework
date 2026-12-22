@@ -4,7 +4,7 @@
 
 Kit: Admin kit (React). Group: Controls.
 
-A button that starts one action. The variant gives the weight of the action, and loading blocks a second click.
+A button that starts one action, or a link with the look of one. The variant gives the weight of the action, and loading blocks a second click.
 
 ## Examples
 
@@ -28,6 +28,46 @@ import { Button } from '@launchwrighthq/ui/react';
 <Button variant="danger" size="md">Delete project</Button>
 ```
 
+### Outline
+
+<KitExample kit="react" story="button" preset="outline" />
+
+```tsx
+import { Button } from '@launchwrighthq/ui/react';
+
+<Button variant="outline" size="md">Export</Button>
+```
+
+### Ghost
+
+<KitExample kit="react" story="button" preset="ghost" />
+
+```tsx
+import { Button } from '@launchwrighthq/ui/react';
+
+<Button variant="ghost" size="md">Cancel</Button>
+```
+
+### Link
+
+<KitExample kit="react" story="button" preset="link" />
+
+```tsx
+import { Button } from '@launchwrighthq/ui/react';
+
+<Button variant="link" size="md">View all</Button>
+```
+
+### With href
+
+<KitExample kit="react" story="button" preset="with href" />
+
+```tsx
+import { Button } from '@launchwrighthq/ui/react';
+
+<Button variant="outline" size="md" href="#docs">Open the docs</Button>
+```
+
 ### Loading
 
 <KitExample kit="react" story="button" preset="loading" />
@@ -35,7 +75,7 @@ import { Button } from '@launchwrighthq/ui/react';
 ```tsx
 import { Button } from '@launchwrighthq/ui/react';
 
-<Button variant="primary" size="md" loading>Saving</Button>
+<Button variant="primary" size="md" loading>Save</Button>
 ```
 
 ### Disabled
@@ -48,6 +88,16 @@ import { Button } from '@launchwrighthq/ui/react';
 <Button variant="primary" size="md" disabled>Save changes</Button>
 ```
 
+### Extra small
+
+<KitExample kit="react" story="button" preset="extra small" />
+
+```tsx
+import { Button } from '@launchwrighthq/ui/react';
+
+<Button icon="plus" variant="secondary" size="xs">Add</Button>
+```
+
 ### Small
 
 <KitExample kit="react" story="button" preset="small" />
@@ -56,6 +106,16 @@ import { Button } from '@launchwrighthq/ui/react';
 import { Button } from '@launchwrighthq/ui/react';
 
 <Button variant="secondary" size="sm">Export</Button>
+```
+
+### Large
+
+<KitExample kit="react" story="button" preset="large" />
+
+```tsx
+import { Button } from '@launchwrighthq/ui/react';
+
+<Button variant="primary" size="lg">Save changes</Button>
 ```
 
 ### With icon
@@ -68,6 +128,36 @@ import { Button } from '@launchwrighthq/ui/react';
 <Button icon="plus" variant="primary" size="md">New item</Button>
 ```
 
+### Icon only
+
+<KitExample kit="react" story="button" preset="icon only" />
+
+```tsx
+import { Button } from '@launchwrighthq/ui/react';
+
+<Button
+  icon="more"
+  variant="ghost"
+  size="icon"
+  aria-label="More actions"
+ />
+```
+
+### Icon only, small
+
+<KitExample kit="react" story="button" preset="icon only, small" />
+
+```tsx
+import { Button } from '@launchwrighthq/ui/react';
+
+<Button
+  icon="plus"
+  variant="secondary"
+  size="icon-xs"
+  aria-label="Add"
+ />
+```
+
 ## Props
 
 | Name | Type | Default | Description |
@@ -75,12 +165,14 @@ import { Button } from '@launchwrighthq/ui/react';
 | `children` | `string` | `"Save changes"` | The button text. |
 | `icon` | `ReactNode` | `""` | A leading lucide icon, such as the plus icon of a create action. |
 | `variant` | `ButtonVariant` | `"primary"` | The weight of the action. Danger is for a destructive action. |
-| `size` | `ButtonSize` | `"md"` | The height and the text size. |
-| `loading` | `boolean` | `false` | Marks the button busy (aria-busy) and blocks clicks. |
+| `size` | `ButtonSize` | `"md"` | The height and the text size. An icon size is a square for one icon. |
+| `loading` | `boolean` | `false` | Marks the button busy (aria-busy) and blocks clicks. The spinner shows after 200 ms and stays 400 ms at least. |
 | `disabled` | `boolean` | `false` | Turns the button off. |
+| `href` | `string` | `""` | Renders a link to this address. |
+| `aria-label` | `string` | `""` | The accessible name of a button with an icon only. |
 | `onClick` | `function` |  | Called on a click. |
 
 ## Links
 
 - <a href="/framework/examples/admin/ui-elements/controls" target="_self">Open in the Admin example</a>
-- [The source of Button on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/controls.tsx)
+- [The source of Button on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/button.tsx)

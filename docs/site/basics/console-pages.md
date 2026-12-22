@@ -624,11 +624,11 @@ the drawer before the answer came.
 
 A flow with several steps keeps one `Sheet` open and changes its body. `Stepper` shows the place in
 the flow. `SheetForm` is the form of `FormSheet` without the drawer, for a step with fields.
-`SheetActions` is the bottom row of a step that is no form. Put it last in the step:
+`SheetFooter` is the bottom row of a step that is no form. Put it last in the step:
 
 ```tsx
 import { SheetForm, SheetStep, useConsole, useWrite, useZodForm } from '@launchwrighthq/console/react';
-import { Button, Input, Sheet, SheetActions, Stepper } from '@launchwrighthq/ui/react';
+import { Button, Input, Sheet, SheetFooter, Stepper } from '@launchwrighthq/ui/react';
 import { useState } from 'react';
 import { z } from 'zod';
 
@@ -661,9 +661,9 @@ export function AddShow({ open, onClose }: { open: boolean; onClose: () => void 
         ) : (
           <>
             <p>Send the feed of the show to the podcast directories.</p>
-            <SheetActions>
+            <SheetFooter>
               <Button onClick={close}>Done</Button>
-            </SheetActions>
+            </SheetFooter>
           </>
         )}
       </SheetStep>
@@ -1046,18 +1046,20 @@ console bundle with `x-lw-release` of each answer, so no config key or prop sets
 ```tsx
 // apps/console/src/main.tsx
 import '@launchwrighthq/theme-default/theme.css';
-import { CONSOLE_CSS, ConsoleApp, genericPages } from '@launchwrighthq/console/react';
+import { ConsoleApp, genericPages } from '@launchwrighthq/console/react';
 import { createRoot } from 'react-dom/client';
 import * as episodes from './pages/episodes.page.tsx';
 
-document.head.append(Object.assign(document.createElement('style'), { textContent: CONSOLE_CSS }));
 const root = document.getElementById('root');
 if (root === null) throw new Error('index.html has no #root element');
 const pages = [...(await genericPages()), { page: episodes }];
 createRoot(root).render(<ConsoleApp pages={pages} brand="Podcasts" />);
 ```
 
-Load the theme CSS first and `CONSOLE_CSS` second. The shell has a dark sidebar with the `brand`
+The console components bring their own CSS, so the entry loads the theme CSS alone. The rules sit in
+the cascade layer `components.lw-console`, and a rule of the project in no layer wins over them.
+
+The shell has a dark sidebar with the `brand`
 and the operator footer, and a header with the breadcrumb, the header items, the environment badge,
 a refresh button and a system, light or dark theme switch. Under 1024 pixels the sidebar is a
 drawer that the menu button opens.
@@ -1096,6 +1098,14 @@ import { pages } from 'virtual:lw-console-pages';
 
 createRoot(root).render(<ConsoleApp pages={[...(await genericPages()), ...pages]} brand="Podcasts" />);
 ```
+
+Each page loads by route. The first load holds the `meta` of every page, which the sidebar and the
+search read, and the component arrives when its route opens. Keep side effects out of `meta`: the
+plugin runs it apart from the component.
+
+The build leaves out the generic and module pages of each module that `launchwright.config.ts` does
+not enable. `pageDiscovery({ modules: ['auth', 'rbac'] })` names the modules by hand, and
+`modules: false` keeps every page.
 
 The plugin reads every file under `src` whose name ends in `.page.tsx`, in nested folders too. A
 file with no `meta` or no default component fails the build and names the file. Two files with one

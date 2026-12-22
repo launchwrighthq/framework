@@ -2,6 +2,7 @@
 // across pages. A change of the filters or the sort clears it, because the row set changes.
 import { type ReactNode, useCallback, useMemo, useState } from 'react';
 import { format, type Translate } from './i18n.mts';
+import './css/grid.css';
 
 /** The English labels of the selection and the bulk bar, for a `translate` that does not know them. */
 export const SELECTION_LABELS: Readonly<Record<string, string>> = {

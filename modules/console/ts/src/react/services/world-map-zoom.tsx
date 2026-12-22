@@ -8,6 +8,7 @@ import RotateCcw from 'lucide-react/icons/rotate-ccw';
 import { type PointerEvent, type ReactNode, useRef, useState } from 'react';
 import { type MapView, MAX_ZOOM, panView, WHOLE_MAP, ZOOM_STEP, zoomView } from './world-map-view.mts';
 import { WORLD_MAP_WIDTH } from './world-map-size.mts';
+import './css/world-map.css';
 
 export interface MapZoom {
   view: MapView;

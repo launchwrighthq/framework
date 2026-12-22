@@ -9,13 +9,15 @@ import { isTheme, themeCss, type Theme } from '../../services/theme.mts';
 
 /** The generated CSS files of a theme package, relative to its folder. */
 export const THEME_CSS = 'css/theme.css';
+export const THEME_KIT = 'css/kit.css';
 export const THEME_TAILWIND = 'css/tailwind.css';
 
 /** The files that `lw theme build` writes for `theme`, by path relative to the package folder. */
 export function themeFiles(theme: Theme): Array<{ path: string; text: string }> {
-  const { css, tailwind } = themeCss(theme);
+  const { css, kit, tailwind } = themeCss(theme);
   return [
     { path: THEME_CSS, text: css },
+    { path: THEME_KIT, text: kit },
     { path: THEME_TAILWIND, text: tailwind },
   ];
 }

@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The GPU page of the console: the limits of one environment, their use, and the panels that change
 // them. `?environment=` picks the environment, and `?edit=group.video` opens a panel.
-import { ActionButton, canReadPeople, consolePage, Icon, Link, lookupPeople, PageHeader, type Person, useConsole, usePoll, useSearchParams } from '@launchwrighthq/console/react';
+import { ActionButton, canReadPeople, Icon, Link, lookupPeople, PageHeader, type Person, useConsole, usePoll, useSearchParams } from '@launchwrighthq/console/react';
 import { Alert, Button, EmptyState, ListSkeleton, relativeTime, Select, StatCard, useNow } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import { moneyText } from '../../services/money-text.mts';
@@ -17,12 +17,7 @@ import { GroupsTable, LimitsTable, MachinesTable, PoolsTable } from './gpu-table
 import { modeOf, parseTarget, type Target, targetText } from './gpu-target.mts';
 import { amountsText, isStale, listText, mainCurrency, plural, untilReset } from './gpu-text.mts';
 
-export const meta = consolePage({
-  path: '/gpu',
-  permission: 'gpu.read',
-  scope: 'platform',
-  nav: { group: 'platform', parent: 'operations', label: 'console.nav.gpu', icon: 'server-cog', order: 50 },
-});
+export { gpuFacts as meta } from './page-facts.mts';
 
 /** The time between two reads of the state. */
 const POLL_MS = 10_000;

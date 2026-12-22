@@ -2,7 +2,7 @@
 // The Deliveries tab of the Integrations page: each postback and pixel delivery with its outcome,
 // the filters range, event, integration, outcome and a search over the user id and the click id,
 // the banner of a queue that a 429 paused, and the delivery drawer.
-import { consolePage, DataGrid, type GridQuery, shortId, StatePill, TimeCell, useConsole } from '@launchwrighthq/console/react';
+import { DataGrid, type GridQuery, shortId, StatePill, TimeCell, useConsole } from '@launchwrighthq/console/react';
 import { Alert } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import { DeliveryDrawer } from './delivery-drawer.tsx';
@@ -12,15 +12,8 @@ import { type DeliveryRow, OutcomeBadge, outcomeLabel, useIntegrationKinds, useI
 import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
 import { factLabel } from './user-drawer.tsx';
-import { partnerNav } from './top-entries.mts';
 
-export const meta = consolePage({
-  path: '/integrations/deliveries',
-  permission: 'integrations.read',
-  kinds: ['partner'],
-  title: 'Integrations',
-  nav: partnerNav('integrations', { label: 'Deliveries', index: 1 }),
-});
+export { partnerDeliveriesFacts as meta } from './page-facts.mts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const OUTCOMES = ['delivered', 'retrying', 'failed', 'closed'] as const;

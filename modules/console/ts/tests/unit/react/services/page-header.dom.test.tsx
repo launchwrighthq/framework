@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ActionButton, ConsoleApp, consolePage, createMemoryHistory, type PageEntry, PageHeader } from '../../../../src/react/index.mts';
-import { fakeApi, meOf, preferenceRoutes } from '../../../support/dom.tsx';
+import { fakeApi, meOf, preferenceRoutes, WIDE_ONLY } from '../../../support/dom.tsx';
 
 afterEach(cleanup);
 
@@ -17,6 +17,10 @@ function Operators() {
       <p>{`added ${added}`}</p>
     </>
   );
+}
+
+function Operator() {
+  return <PageHeader title="Ada" crumbs={[{ label: 'Admins', to: '/operators' }, { label: 'Team A' }]} />;
 }
 
 /** A page that sets a count and keeps the title of its meta. */
@@ -33,6 +37,7 @@ function Projects() {
 }
 
 const PAGES: PageEntry[] = [
+  { page: { meta: consolePage({ path: '/operators/:id', permission: null, title: 'Operator' }), default: Operator } },
   { page: { meta: consolePage({ path: '/projects', permission: null, title: 'Projects' }), default: Projects } },
   { page: { meta: consolePage({ path: '/operators', permission: null, title: 'Operators' }), default: Operators } },
   { page: { meta: consolePage({ path: '/other', permission: null, title: 'Other' }), default: () => <p>other page</p> } },
@@ -44,6 +49,15 @@ function mount(path: string) {
 }
 
 describe('PageHeader', () => {
+  it('adds its crumbs before the title, and a crumb with a path opens it', async () => {
+    mount('/operators/ada');
+    await screen.findByRole('heading', { level: 1, name: 'Ada' });
+    const trail = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect([...trail.querySelectorAll(':scope > span')].map((s) => s.textContent)).toEqual(['Admins', 'Team A', 'Ada']);
+    fireEvent.click(within(trail).getByRole('link', { name: 'Admins', ...WIDE_ONLY }));
+    await screen.findByText('added 0');
+  });
+
   it('sets the title of the title row and draws one heading', async () => {
     mount('/operators');
     await screen.findByRole('heading', { level: 1, name: 'Admins' });

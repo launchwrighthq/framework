@@ -33,9 +33,9 @@ export function scrollStep(side: 'start' | 'end', clientWidth: number, direction
 }
 
 /** The `scrollLeft` that shows all of `tab` in `list`, both as viewport boxes, or null when it shows already. */
-export function revealScroll(list: { left: number; right: number }, tab: { left: number; right: number }, scrollLeft: number): number | null {
-  if (tab.left < list.left) return scrollLeft - (list.left - tab.left) - REVEAL_SPACE;
-  if (tab.right > list.right) return scrollLeft + (tab.right - list.right) + REVEAL_SPACE;
+export function revealScroll(list: { left: number; right: number }, tab: { left: number; right: number }, scrollLeft: number, space = REVEAL_SPACE): number | null {
+  if (tab.left < list.left) return scrollLeft - (list.left - tab.left) - space;
+  if (tab.right > list.right) return scrollLeft + (tab.right - list.right) + space;
   return null;
 }
 
@@ -64,8 +64,11 @@ export function wheelShift(turn: WheelTurn, m: ScrollMetrics, direction: 'ltr' |
   return free ? turn.deltaY * unit * (direction === 'rtl' ? -1 : 1) : 0;
 }
 
-/** Calls `onChange` with the overflow side of `list` now, after each scroll and after each resize. Returns the stop call. */
-export function watchOverflow(list: HTMLElement, onChange: (side: TabOverflow | null) => void): () => void {
+/**
+ * Calls `onChange` with the overflow side of `list` now, after each scroll and after each resize.
+ * A resize calls `onResize` first, which can show the selected tab again. Returns the stop call.
+ */
+export function watchOverflow(list: HTMLElement, onChange: (side: TabOverflow | null) => void, onResize?: () => void): () => void {
   const measure = (): void => onChange(overflowSide(list));
   measure();
   list.addEventListener('scroll', measure, { passive: true });
@@ -79,7 +82,11 @@ export function watchOverflow(list: HTMLElement, onChange: (side: TabOverflow | 
     else list.scrollLeft += shift;
   };
   list.addEventListener('wheel', onWheel, { passive: false });
-  const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : undefined;
+  const resized = (): void => {
+    onResize?.();
+    measure();
+  };
+  const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(resized) : undefined;
   observer?.observe(list);
   return () => {
     list.removeEventListener('scroll', measure);
@@ -95,8 +102,24 @@ export function scrollTabs(list: HTMLElement, side: 'start' | 'end'): void {
   else list.scrollLeft += delta;
 }
 
-/** Scrolls `list`, and only `list`, so that all of `tab` shows. */
+/** The box of `list` without the sides that fade over hidden tabs. */
+function clearBox(list: HTMLElement): { left: number; right: number } {
+  const { left, right } = list.getBoundingClientRect();
+  const side = overflowSide(list);
+  const start = side === 'start' || side === 'both' ? REVEAL_SPACE : 0;
+  const end = side === 'end' || side === 'both' ? REVEAL_SPACE : 0;
+  const rtl = getComputedStyle(list).direction === 'rtl';
+  return { left: left + (rtl ? end : start), right: right - (rtl ? start : end) };
+}
+
+/** Scrolls `list`, and only `list`, so that all of `tab` shows clear of the fades. */
 export function revealTab(list: HTMLElement, tab: HTMLElement): void {
-  const next = revealScroll(list.getBoundingClientRect(), tab.getBoundingClientRect(), list.scrollLeft);
+  const next = revealScroll(clearBox(list), tab.getBoundingClientRect(), list.scrollLeft, 0);
   if (next !== null) list.scrollLeft = next;
+}
+
+/** Shows the selected tab of `list`. */
+export function revealSelected(list: HTMLElement): void {
+  const tab = list.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+  if (tab) revealTab(list, tab);
 }
