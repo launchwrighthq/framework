@@ -70,8 +70,19 @@ describe('configProvider', () => {
     await app.boot();
     const config = app.get(DYNAMIC_CONFIG);
     expect(config.scopes).toEqual(['account']);
-    expect(config.precedence).toEqual(['account', 'machine', 'tenant', 'global']);
+    expect(config.precedence).toEqual(['account', 'machine', 'tenant', 'environment', 'global']);
     await app.shutdown();
+  });
+
+  it('takes the environment of createApp, and config.environment wins over it', async () => {
+    const environments: Array<string | undefined> = [];
+    for (const section of [{}, { environment: 'blue' }]) {
+      const app = createApp({ providers: [dbProvider, project(true), configProvider], config: { db: { driver: 'pglite' }, config: { refreshMs: 0, ...section } }, env: 'staging' });
+      await app.boot();
+      environments.push(app.get(DYNAMIC_CONFIG).environment);
+      await app.shutdown();
+    }
+    expect(environments).toEqual(['staging', 'blue']);
   });
 
   it('fails boot with BootError that names config.precedence when it has no global scope', async () => {

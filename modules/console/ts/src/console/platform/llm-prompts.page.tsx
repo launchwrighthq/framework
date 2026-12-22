@@ -180,7 +180,7 @@ export default function LlmPrompts(): ReactNode {
           },
         ]}
       />
-      <Sheet open={open !== null} onClose={close} title={open ?? ''} description="The versions of the file, the hash of each call that reads it, and a new version." closeLabel="Close" className="lw-console-form-sheet">
+      <Sheet open={open !== null} onClose={close} title={open ?? ''} description="The versions of the file, the hash of each call that reads it, and a new version." closeLabel="Close" size="xl">
         {open !== null ? <Versions path={open} overrides={poll.data?.overrides ?? false} onSaved={poll.refresh} /> : null}
       </Sheet>
     </>

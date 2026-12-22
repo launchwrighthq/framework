@@ -35,7 +35,7 @@ of a keyboard rule reaches both kits.
 | Controls | `Button`, `Input`, `Textarea`, `NumberField` (step buttons and a unit), `Select`, `Checkbox`, `Toggle`, `Field` (label, hint and error around any control), `FormSection` (a titled group of fields) |
 | Choice | `SearchableSelect` (a combobox that filters by every word, without case and accents, for one value or for several as chips), `MultiSelect` (chips and a list of check boxes), `ToggleGroup` (`aria-pressed` buttons, with icons), `RadioGroup` (native radios in a `fieldset`), `CodeInput` (one-time code) |
 | Overlays | `Dialog`, `Sheet`, `Popover`, `ReasonDialog`, `ConfirmDialog`, `AlertDialog`, `Toaster`, `Guarded`, `Tooltip`, `InfoTooltip`, `OverflowText` |
-| Content | `Card`, `PageHeader`, `EmptyState`, `Timeline`, `StatCard`, `StatusBadge`, `Alert`, `Badge`, `TagChip`, `Avatar`, `RelativeTime`, `CountUp`, `CodePanel`, `CopyButton`, `QrCode`, `DetailHead`, `DetailList`, `ListGroup`, `Separator`, `PhoneFrame`, `DesktopFrame`, `DeviceToggle` |
+| Content | `Card`, `PageHeader`, `EmptyState`, `Timeline`, `StatCard`, `StatusBadge`, `Alert`, `Badge`, `Count`, `TagChip`, `Avatar`, `RelativeTime`, `CountUp`, `CodePanel`, `CopyButton`, `QrCode`, `DetailHead`, `DetailList`, `ListGroup`, `Separator`, `PhoneFrame`, `DesktopFrame`, `DeviceToggle` |
 | Loading | `ListSkeleton`, `ChartSkeleton`, `TableSkeleton`, `MapSkeleton`, `BlockSkeleton`, `StatCard` with `loading`; `Skeleton` and `Spinner` for the kit and the app start screen |
 | Navigation | `Tabs`, `Menu`, `Breadcrumb`, `Pager`, `Stepper` |
 
@@ -78,6 +78,13 @@ or `size` it stays the plain list of the browser. An option of the three selects
 `icon`, `note`, `count` and `disabled`. `anyLabel` of `Select` adds a first row that clears the
 choice. `SearchableSelect` takes `multiple`, `maxChips`, `search(query, signal)` for options from a
 server, and `onEndReached(query, count, signal)` for the next page. A newer query aborts `signal`.
+
+An item of `Tabs` takes `count`, which draws a `Count` after its label.
+
+`Count` draws `value` in a neutral `Badge` with digit grouping and tabular figures, 0 included.
+`null` draws a placeholder of the pill size until the first answer, and `undefined` draws nothing.
+`label` is the unit for assistive technology: "projects" reads "1,284 projects". The format follows
+`locale`, else the locale of the nearest `FactsProvider`, else `en-US`.
 
 The open list of `Menu` and the open panel of `Popover` show in the top layer
 (`popover="manual"`) with `position: fixed` at the trigger, so a table cell, a scroll box or a
@@ -161,7 +168,18 @@ for its gate. The root export `@launchwrighthq/ui` has the stack too, with no DO
 | Focus | A modal overlay moves the focus in, keeps Tab inside and gives the focus back on close, unless the focus is already in another open modal panel. |
 | Scroll lock | `Dialog` and `Sheet` call `lockScroll()`. The lock is reference counted, sets `overflow-y: hidden` on the element with `data-lw-scroll-root` (else the root element), and puts the old inline value back on the last release. |
 
-`Sheet` takes `side` (`right` by default, `left` or `bottom`) and `closeLabel`. `Popover` is not
+`Sheet` takes `side` (`right` by default, `left` or `bottom`), `closeLabel` and `size`. `size` is the
+width of a left or right sheet: `sm` 384, `md` 448, `lg` 512, `xl` 576, `2xl` 672 or `3xl` 768 px.
+The default is `md`. A narrower screen gets the full width.
+
+`SheetFooter` is the bottom row of a `Sheet`, and it stays in view while the body scrolls. Put it
+last in the sheet, or last in a form in the sheet. Its parent becomes one column, so fields in a
+grid need an element of their own around them. A leading `p` or `span` sits at the left end.
+
+On open, the focus moves to the first field of the overlay, else to its first control. An element
+with `data-autofocus="true"` holds the start when the first field is not the right one. An info
+button is never the start while another control exists. `startControl(root)` gives that control, for a body
+that changes while the overlay stays open. `Popover` is not
 modal: a pointer press outside or Escape closes it, and Escape gives the focus back to the trigger.
 
 A part inside a `Dialog` or a `Sheet` can ask before the overlay closes, such as a form with

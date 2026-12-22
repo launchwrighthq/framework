@@ -59,8 +59,8 @@ sources:
   - modules/ui/ts/src/solid/services/qr.tsx
   - modules/ui/ts/src/stories/index.mts
 synced:
-  commit: cb5df80f8
-  hash: sha256:53a98af9e3cf671b6120a44e2e60f254f5438c01895d251fe0e3c41aa6145f3e
+  commit: 4dd507ed7
+  hash: sha256:660e4543b6fecc8bbd273073e9aaa9df5de6bbe9d148b6d99818c13943de8ba5
 ---
 
 # UI Kit
@@ -334,6 +334,28 @@ at the trigger, so a scroll box or a `Sheet` does not clip it. It moves above th
 bottom edge, and to the right edge of the trigger near the right edge. `Tooltip`, `InfoTooltip`
 and `OverflowText` are the small overlays.
 
+`size` sets the width of a left or right `Sheet`. The default is `md`, and a narrower
+screen gets the full width:
+
+| `size` | `sm` | `md` | `lg` | `xl` | `2xl` | `3xl` |
+|---|---|---|---|---|---|---|
+| Width | 384 px | 448 px | 512 px | 576 px | 672 px | 768 px |
+
+`SheetFooter` is the bottom row of a `Sheet`: its buttons stay in view while the body scrolls. Put
+it last in the sheet, or last in a form in the sheet. A leading `p` or `span` sits at the left end:
+
+```tsx
+<Sheet open={open()} onClose={close} size="xl" title="Edit episode">
+  <EpisodeFields />
+  <SheetFooter>
+    <Button variant="secondary" onClick={close}>Cancel</Button>
+    <Button onClick={save}>Save</Button>
+  </SheetFooter>
+</Sheet>
+```
+
+The parent of `SheetFooter` becomes one column. Give fields in a grid an element of their own.
+
 ### Overlay Rules {#overlay-rules}
 
 `Dialog`, `Sheet` and `Popover` record themselves in one overlay stack while they are open:
@@ -402,6 +424,7 @@ replaces the English sentences of `TOAST_WORDS`, for example with a translation:
 |---|---|
 | `Card`, `SectionHead`, `PageHeader`, `EmptyState`, `StatCard` | The structure of a page. `StatCard` takes `icon`, a glyph in a tinted tile on its right beside the label and the value, and `loading`, which shows a skeleton and sets `aria-busy`. The label and the hint stay on one line each and end in an ellipsis. `EmptyState` takes `title`, `description`, `actions` and `icon`, a picture above the title such as a lucide icon, which the kit hides from assistive technology. |
 | `Timeline`, `Alert`, `StatusBadge`, `Badge` | State and history. |
+| `Count` | A number in a neutral pill, beside a title or on a tab. |
 | `Avatar` | A person: an image, or the initials. |
 | `ListSkeleton`, `ChartSkeleton`, `TableSkeleton`, `MapSkeleton`, `BlockSkeleton` | The loading placeholder of one content shape. See [Loading Placeholders](#loading-placeholders). |
 | `Skeleton`, `Spinner` | A bar for the kit's own parts, and a spinner for the app start screen. |
@@ -418,6 +441,15 @@ frame shows one head.
 
 ```tsx
 <SectionHead level={2} title="Episodes" description="Published this week." actions={<Button size="sm">New</Button>} />
+```
+
+`Count` takes `value`, `label`, the unit for assistive technology, and `locale`. A number shows with
+digit grouping, 0 included. `null` draws a placeholder of the pill size until the first answer, and
+`undefined` draws nothing. The format follows `locale`, else the locale of the nearest
+`FactsProvider`, else `en-US`:
+
+```tsx
+<SectionHead level={2} title="Episodes" status={<Count value={1284} label="episodes" />} />
 ```
 
 `RelativeTime` takes `now`, `tickMs` (default 30 s, 0 is off) and `locale`. `Timeline` takes
@@ -494,8 +526,9 @@ import { Card, ListSkeleton } from '@launchwrighthq/ui/solid';
 
 ## Navigation Components {#navigation-components}
 
-`Tabs` takes `items` (`{ id, label, content, disabled? }`), a `label` for the tab list, and either
-`value` (the parent owns the selection) or `defaultValue`. The arrow keys, Home and End move the
+`Tabs` takes `items` (`{ id, label, content, disabled?, count? }`), a `label` for the tab list, and
+either `value` (the parent owns the selection) or `defaultValue`. `count` draws a `Count` after the
+label of the tab. The arrow keys, Home and End move the
 focus and select the tab, and only the selected tab is in the Tab order. A tab list wider than
 its box scrolls in one row with no scrollbar: a vertical mouse wheel scrolls it sideways, the side
 with hidden tabs fades, and the root carries that side in `data-overflow` (`start`, `end` or

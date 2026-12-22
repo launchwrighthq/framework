@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from launchwright.gpu.budget import Budget
+import pytest
+from launchwright.gpu.budget import Budget, Limit, LimitSet
 from launchwright.gpu.cost import CostMeter
 from launchwright.gpu.services.store import HostRecord, MemoryFleetStore
+from launchwright.kernel import LaunchwrightError
 
 from ....support.fleet import Clock
 
@@ -76,3 +78,49 @@ async def test_costs_nothing_for_a_host_of_an_owned_provider() -> None:
     b = await budget(clock, host(1, clock, price=0, provider="local-docker"))
     state = await b.check()
     assert (state.spent, state.blind, state.stopped) == ({}, 0, False)
+
+
+async def test_reads_the_cap_from_the_environment_limit() -> None:
+    clock = Clock()
+    b = await budget(clock, host(1, clock, price=300))
+    b.limits = LimitSet(Limit(daily={"USD": 600}), groups={"video": Limit(max_gpus=1)})
+    assert b.caps == {"USD": 600}
+    with pytest.raises(LaunchwrightError) as info:
+        await b.guard()
+    assert info.value.code == "gpu.budget.over"
+
+
+async def test_keeps_the_other_limits_when_the_cap_changes() -> None:
+    clock = Clock()
+    b = await budget(clock)
+    b.limits = LimitSet(Limit(max_gpus=4), groups={"video": Limit(max_gpus=1)})
+    b.caps = {"USD": 5}
+    assert b.limits == LimitSet(
+        Limit(daily={"USD": 5}, max_gpus=4), groups={"video": Limit(max_gpus=1)}
+    )
+    b.caps = {}
+    assert b.limits.environment == Limit(max_gpus=4)
+
+
+async def test_says_that_no_daily_limit_is_set() -> None:
+    clock = Clock()
+    b = await budget(clock, host(1, clock, price=300))
+    b.caps = {}
+    state = await b.guard()
+    assert (state.stopped, state.line()) == (False, "No daily limit")
+
+
+async def test_measures_the_machines_of_its_own_environment_only() -> None:
+    clock = Clock()
+    store = MemoryFleetStore(environment="production")
+    other = MemoryFleetStore(environment="staging", shared=store)
+    await store.add_host(host(1, clock, price=100))
+    await other.add_host(host(2, clock, price=900))
+    b = Budget(CostMeter(store, clock), CAP, clock)
+    usage = await b.usage()
+    assert (usage.name, usage.environment.spent, usage.environment.gpus) == (
+        "production",
+        {"USD": 200},
+        1,
+    )
+    assert (await b.check()).spent == {"USD": 200}

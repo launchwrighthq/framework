@@ -15,6 +15,7 @@ export const KIT_PARTS = {
   tabs: ['root', 'list', 'tab', 'panel', 'scroll'],
   menu: ['root', 'trigger', 'list', 'item', 'icon', 'mark', 'dot', 'label', 'shortcut', 'chevron', 'separator', 'group', 'group-label'],
   badge: ['root'],
+  count: ['root', 'label'],
   avatar: ['root', 'image', 'initials'],
   skeleton: ['root'],
   card: ['root', 'header', 'title', 'description', 'actions', 'body', 'progress'],

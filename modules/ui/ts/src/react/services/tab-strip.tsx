@@ -5,11 +5,12 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { TabsMachine } from '../../services/machines/tabs.mts';
 import { overflowSide, revealSelected, scrollTabs, type TabOverflow, watchOverflow } from '../../services/tab-scroll.mts';
 import { cx, useKitClass } from './context.tsx';
+import { Count } from './count.tsx';
 import '../../services/kit-css/tabs.css';
 
 export interface TabStripProps {
   machine: TabsMachine;
-  items: ReadonlyArray<{ id: string; label: ReactNode; disabled?: boolean }>;
+  items: ReadonlyArray<{ id: string; label: ReactNode; disabled?: boolean; count?: number | null | undefined }>;
   selected: string;
   /** The name of the tab list for assistive technology. */
   label: string;
@@ -62,6 +63,8 @@ export function TabStrip({ machine, items, selected, label, base, variant, child
             onClick={() => machine.select(item.id)}
           >
             {item.label}
+            {typeof item.count === 'number' ? ' ' : null}
+            <Count value={item.count} />
           </button>
         ))}
       </div>

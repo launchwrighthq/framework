@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a29bbb-9a1c-73f7-8320-8fb426df089e",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a29bbb-9a1c-73f7-8320-8fb426df089e",
+    "email": "kate.lewis@example.com",
+    "displayName": "Kate Lewis",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-11-22T03:11:32.379Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

@@ -14,6 +14,7 @@ import { Icon } from './icons.tsx';
 import { activeNavItem, crumbSteps, navParentOf } from './nav-active.mts';
 import { Landing } from './landing.tsx';
 import { HeaderSlotContext, type PageCrumb, type PageHead, PageHeadContext, PageActionsContext, usePageActionsSlot } from './page-actions.tsx';
+import { titleCount } from './page-header.tsx';
 import { type ConsoleRoute, landingPath, type NavItem, resolveRoute, type RouteTable } from './route-table.mts';
 import { Link, RouteParams, useLocation } from './router.tsx';
 import { SIDEBAR_ID, Sidebar, useSidebarRail } from './sidebar.tsx';
@@ -305,14 +306,23 @@ function Crumbs({ steps }: { steps: readonly PageCrumb[] }): ReactNode {
   );
 }
 
-/** The page title row: the title, the description and the slot of `PageActions`. No row without a title or actions. */
-function TitleRow({ title, description, actions, setTarget }: { title: string; description: string; actions: boolean; setTarget: (el: HTMLElement | null) => void }): ReactNode {
+interface TitleRowProps {
+  title: string;
+  description: string;
+  head: PageHead | null;
+  actions: boolean;
+  setTarget: (el: HTMLElement | null) => void;
+}
+
+/** The page title row: the title, the count, the description and the slot of `PageActions`. No row without a title or actions. */
+function TitleRow({ title, description, head, actions, setTarget }: TitleRowProps): ReactNode {
   if (title === '' && !actions) return null;
   return (
     <SectionHead
       level={1}
       title={title}
       description={description === '' ? undefined : description}
+      status={titleCount(title, head?.count, head?.countLabel)}
       actions={actions ? <div ref={setTarget} className="lw-console-page-actions" /> : undefined}
       classes={{ title: 'lw-console-title' }}
       className="lw-console-title-row"
@@ -454,7 +464,7 @@ export function Shell({ table, brand, staleBundle, signOut }: ShellProps): React
           <HeaderSlotContext.Provider value={counters.slot}>
             <PageHeadContext.Provider value={setHead}>
               <PageActionsContext.Provider value={actions.slot}>
-                <TitleRow title={labels.title} description={labels.description} actions={actions.wanted} setTarget={actions.setTarget} />
+                <TitleRow title={labels.title} description={labels.description} head={head} actions={actions.wanted} setTarget={actions.setTarget} />
                 {Page && match ? (
                   <PageBoundary key={pathname} fallback={(error, reset) => <CrashScreen error={error} reset={reset} staleBundle={staleBundle ?? null} />}>
                     <RouteParams params={match.params}>

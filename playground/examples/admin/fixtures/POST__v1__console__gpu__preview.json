@@ -1,0 +1,71 @@
+{
+  "method": "POST",
+  "path": "/v1/console/gpu/preview",
+  "query": "",
+  "status": 200,
+  "body": {
+    "stops": [
+      {
+        "id": "01a29ba8-7232-703c-b0b1-55e2dbf42131",
+        "label": "lw-local-video-long-55e2dbf42131",
+        "pool": "video-long",
+        "group": "video",
+        "card": "a100-80",
+        "gpus": 2,
+        "supplier": "north",
+        "busy": true,
+        "way": "grace",
+        "seconds": 900,
+        "level": "environment",
+        "name": "local",
+        "kind": "mode"
+      },
+      {
+        "id": "01a29ba8-7234-7aa7-969e-9123133dd288",
+        "label": "lw-local-chat-9123133dd288",
+        "pool": "chat",
+        "group": "chat",
+        "card": "rtx-4090",
+        "gpus": 1,
+        "supplier": "north",
+        "busy": true,
+        "way": "grace",
+        "seconds": 600,
+        "level": "environment",
+        "name": "local",
+        "kind": "mode"
+      },
+      {
+        "id": "01a29ba8-7236-73f0-a970-eddb64438b3d",
+        "label": "lw-local-chat-eddb64438b3d",
+        "pool": "chat",
+        "group": "chat",
+        "card": "rtx-4090",
+        "gpus": 1,
+        "supplier": "north",
+        "busy": true,
+        "way": "grace",
+        "seconds": 600,
+        "level": "environment",
+        "name": "local",
+        "kind": "mode"
+      }
+    ],
+    "groups": [
+      {
+        "name": "chat",
+        "queued": "wait"
+      },
+      {
+        "name": "video",
+        "queued": "wait"
+      },
+      {
+        "name": "livestream",
+        "queued": "fail"
+      }
+    ],
+    "own": [],
+    "uncertain": false
+  }
+}

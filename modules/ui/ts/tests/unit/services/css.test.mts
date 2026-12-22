@@ -93,6 +93,24 @@ describe('KIT_CSS', () => {
     expect(KIT_CSS.match(/animation: lw-shimmer/g)).toHaveLength(1);
   });
 
+  it('gives the count pill and its placeholder one height and one alignment', () => {
+    expect([rule(KIT_CSS, '.lw-badge').get('height'), rule(KIT_CSS, '\n.lw-skeleton.lw-count--loading').get('height')]).toEqual(['20px', '20px']);
+    expect([rule(KIT_CSS, '.lw-count').get('vertical-align'), rule(KIT_CSS, '.lw-count').get('font-variant-numeric')]).toEqual(['middle', 'tabular-nums']);
+  });
+
+  it('gives each sheet size its width, and the full width on a narrower screen', () => {
+    const widths = { sm: 384, lg: 512, xl: 576, '2xl': 672, '3xl': 768 };
+    for (const [size, px] of Object.entries(widths)) expect(rule(KIT_CSS, `\n.lw-sheet--${size}`).get('width')).toBe(`min(${px}px, 100%)`);
+    expect(rule(KIT_CSS, '\n.lw-sheet').get('width')).toBe('min(448px, 100%)');
+  });
+
+  it('keeps the sheet footer at the bottom edge on the surface of the sheet, over the full width', () => {
+    const row = rule(KIT_CSS, '\n.lw-sheet__footer');
+    expect([row.get('position'), row.get('bottom'), row.get('margin')]).toEqual(['sticky', '0', '8px -24px -24px']);
+    expect(rule(KIT_CSS, '\n.lw-sheet__body').get('padding')).toBe('0 24px');
+    expect(row.get('background')).toBe(rule(KIT_CSS, '\n.lw-sheet').get('background'));
+  });
+
   it('spaces the blocks of a tab panel and a card body', () => {
     expect(KIT_CSS).toContain('.lw-tabs__panel > * + * { margin-top: 20px; }');
     expect(KIT_CSS).toContain('.lw-card__body > * + * { margin-top: 16px; }');

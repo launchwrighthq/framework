@@ -18,10 +18,12 @@ import {
   CodePanel,
   ConfirmDialog,
   CopyButton,
+  Count,
   Dialog,
   EmptyState,
   InfoTooltip,
   Input,
+  FactsProvider,
   KitProvider,
   ListSkeleton,
   MapSkeleton,
@@ -39,6 +41,7 @@ import {
   SectionHead,
   Select,
   Sheet,
+  SheetFooter,
   Skeleton,
   Spinner,
   StatCard,
@@ -55,7 +58,7 @@ import {
   useCloseGuard,
   useOverlayClose,
 } from '../../../src/solid/index.mts';
-import { CASE_DATA, closeGuard, log } from '../cases.mts';
+import { CASE_DATA, SHEET_SIZES, closeGuard, log } from '../cases.mts';
 
 function toaster(): JSX.Element {
   const store = createToastStore({ setTimer: () => 0, clearTimer: () => undefined });
@@ -138,6 +141,17 @@ export const cases: Record<string, () => JSX.Element> = {
   tabs: () => <Tabs label="Settings" items={CASE_DATA.tabs.map((t) => ({ ...t, content: () => <p>{t.label} panel</p> }))} />,
   menu: () => <Menu label="Actions" items={CASE_DATA.menu.map((m) => ({ ...m, onSelect: () => log.push(m.id) }))} />,
   menuAllDisabled: () => <Menu label="Actions" items={CASE_DATA.menu.map((m) => ({ ...m, disabled: true, onSelect: () => log.push(m.id) }))} />,
+  countLabel: () => <Count value={1284} label="projects" />,
+  countZero: () => <Count value={0} />,
+  countGerman: () => <Count value={1284} locale="de-DE" />,
+  countPageLocale: () => (
+    <FactsProvider locale="de-DE">
+      <Count value={1284} />
+    </FactsProvider>
+  ),
+  countLoading: () => <Count value={null} label="projects" />,
+  countNone: () => <Count value={undefined} />,
+  tabCounts: () => <Tabs label="Owner" items={CASE_DATA.tabCounts.map((t) => ({ ...t, content: () => <p>{t.label} panel</p> }))} />,
   badge: () => <Badge tone="error">3</Badge>,
   avatarInitials: () => <Avatar name="Ada Lovelace" />,
   avatarImage: () => <Avatar name="Ada Lovelace" src="/ada.png" size="lg" />,
@@ -187,6 +201,26 @@ export const cases: Record<string, () => JSX.Element> = {
   sheet: () => (
     <Sheet open side="bottom" title="Filters" description="Narrow the list" closeLabel="Close filters" onClose={() => undefined}>
       <p>Body</p>
+    </Sheet>
+  ),
+  sheetSizes: () => (
+    <>
+      {SHEET_SIZES.map((size) => (
+        <Sheet open size={size} title={size} onClose={() => undefined} />
+      ))}
+      <Sheet open side="left" size="lg" title="left" onClose={() => undefined} />
+      <Sheet open side="bottom" size="lg" title="bottom" onClose={() => undefined} />
+      <Sheet open title="none" onClose={() => undefined} />
+    </>
+  ),
+  sheetFooter: () => (
+    <Sheet open title="New item" onClose={() => undefined}>
+      <form>
+        <SheetFooter class="mine">
+          <span>Step 1 of 2</span>
+          <Button>Save</Button>
+        </SheetFooter>
+      </form>
     </Sheet>
   ),
   sheetHarness: () => {

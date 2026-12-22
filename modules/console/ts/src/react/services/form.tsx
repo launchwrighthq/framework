@@ -101,6 +101,15 @@ export interface FormProps<T extends Record<string, unknown>> {
   children: ReactNode;
 }
 
+/** The error of the whole form, which belongs to no field. */
+export function FormRootError({ errors }: { errors: Record<string, string> }): ReactNode {
+  return errors._ ? (
+    <p className="lw-console-form-error" role="alert">
+      {errors._}
+    </p>
+  ) : null;
+}
+
 /** A `<form>` with the leave guard, the close guard, an actions row and a submit button. */
 export function Form<T extends Record<string, unknown>>({
   form,
@@ -121,11 +130,7 @@ export function Form<T extends Record<string, unknown>>({
   return (
     <form className={cx('lw-console-form', className)} onSubmit={form.submit(onSubmit)} noValidate>
       {children}
-      {form.errors._ ? (
-        <p className="lw-console-form-error" role="alert">
-          {form.errors._}
-        </p>
-      ) : null}
+      <FormRootError errors={form.errors} />
       <div className={cx('lw-console-actions', actionsClassName)}>
         {actions}
         <Button type="submit" disabled={!submitWhenClean && !form.dirty} loading={busy ?? false}>

@@ -1,4 +1,4 @@
-import { Button, Input, Sheet } from '@launchwrighthq/ui/react';
+import { Button, Input, Sheet, SheetFooter } from '@launchwrighthq/ui/react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { z } from 'zod';
 import type { AdminView, RoleList, RoleView } from '../../services/wire.mts';
@@ -6,7 +6,7 @@ import { useConfirm } from '../../react/services/confirm.tsx';
 import { useConsole } from '../../react/services/context.tsx';
 import { usePoll, useWrite } from '../../react/services/data.mts';
 import { DataGrid } from '../../react/services/data-grid.tsx';
-import { FormDialog } from '../../react/services/form-dialog.tsx';
+import { FormSheet } from '../../react/services/form-dialog.tsx';
 import { ChipMultiPicker, ChipPicker, FormField } from '../../react/services/form-layout.tsx';
 import { useZodForm } from '../../react/services/form.tsx';
 import { CellLines, StatePill } from '../../react/services/grid-cells.tsx';
@@ -71,7 +71,7 @@ function LeafEditor({ role, catalogue, onClose, onSaved }: { role: RoleView; cat
     if (await confirm({ title: `Delete role ${role.label}?`, body: 'Users that hold the role lose it.', danger: true })) await remove.run(true);
   };
   return (
-    <Sheet open onClose={onClose} title={role.label} description={role.owner ? 'The owner holds every leaf.' : `${role.slug}, ${held.size} of ${catalogue.length} leaves`} closeLabel="Close" className="lw-console-form-sheet">
+    <Sheet open onClose={onClose} title={role.label} description={role.owner ? 'The owner holds every leaf.' : `${role.slug}, ${held.size} of ${catalogue.length} leaves`} closeLabel="Close" size="xl">
       <div className="lw-console-leaf-areas">
         {byArea(catalogue).map(([area, leaves]) => (
           <div key={area} className="lw-console-leaf-area">
@@ -98,7 +98,7 @@ function LeafEditor({ role, catalogue, onClose, onSaved }: { role: RoleView; cat
         ))}
       </div>
       {editable ? (
-        <div className="lw-console-overlay-actions lw-console-actions">
+        <SheetFooter>
           <Button variant="danger" loading={remove.busy} onClick={() => void askDelete()}>
             Delete role
           </Button>
@@ -108,7 +108,7 @@ function LeafEditor({ role, catalogue, onClose, onSaved }: { role: RoleView; cat
           <Button disabled={!dirty} loading={save.busy} onClick={() => void save.run()}>
             Save permissions
           </Button>
-        </div>
+        </SheetFooter>
       ) : null}
     </Sheet>
   );
@@ -122,7 +122,7 @@ const createSchema = z.object({
 type CreateRole = z.infer<typeof createSchema>;
 const EMPTY: CreateRole = { slug: '', label: '', scope: 'tenant' };
 
-function CreateRoleDialog({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: () => void }): ReactNode {
+function NewRole({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: () => void }): ReactNode {
   const { client } = useConsole();
   const form = useZodForm<CreateRole>(createSchema, EMPTY);
   const write = useWrite((v: CreateRole) => client.post<RoleView>('/roles', v), {
@@ -131,10 +131,11 @@ function CreateRoleDialog({ open, onClose, onDone }: { open: boolean; onClose: (
       onClose();
       onDone();
     },
+    toastErrors: !open,
     refusals: { 'rbac.role.exists': 'A role with this slug exists.' },
   });
   return (
-    <FormDialog open={open} onClose={onClose} title="New role" description="Give it leaves after you create it." form={form} busy={write.busy} submitLabel="Create role" onSubmit={(v) => write.run(v)}>
+    <FormSheet open={open} onClose={onClose} title="New role" description="Give it leaves after you create it." form={form} busy={write.busy} error={write.errorText} submitLabel="Create role" onSubmit={(v) => write.run(v)}>
       <Input label="Label" value={form.values.label} error={form.errors.label} onChange={(e) => form.set('label', e.target.value)} />
       <Input label="Slug" value={form.values.slug} error={form.errors.slug} onChange={(e) => form.set('slug', e.target.value)} />
       <FormField label="Scope" info="A role of every tenant needs a global role of your own.">
@@ -150,7 +151,7 @@ function CreateRoleDialog({ open, onClose, onDone }: { open: boolean; onClose: (
           />
         )}
       </FormField>
-    </FormDialog>
+    </FormSheet>
   );
 }
 
@@ -191,7 +192,7 @@ export default function Roles(): ReactNode {
         ]}
       />
       {role ? <LeafEditor role={role} catalogue={catalogue} onClose={() => setChosen(null)} onSaved={refresh} /> : null}
-      {can('roles.write') ? <CreateRoleDialog open={creating} onClose={() => setCreating(false)} onDone={refresh} /> : null}
+      {can('roles.write') ? <NewRole open={creating} onClose={() => setCreating(false)} onDone={refresh} /> : null}
     </>
   );
 }

@@ -17,18 +17,26 @@ export function tabbables(root: Element): HTMLElement[] {
 
 const FIELD = 'input:not([type="button"], [type="submit"], [type="reset"], [type="image"]), select, textarea, [role="combobox"]:not([aria-disabled="true"])';
 
-/** Marks a control that takes the first focus of a modal panel only when no other control can. */
-export const LATE_FOCUS = { 'data-lw-focus': 'late' } as const;
+/** Marks a control that takes the first focus of a panel only when no other control can. */
+export const LATE_FOCUS = { 'data-autofocus': 'false' } as const;
 
 /**
- * Moves the focus into a modal panel that opens: to its first field, else to its first control,
- * else to a control with `LATE_FOCUS`, else to the panel. An info tooltip opens on focus, so it
- * counts as late too.
+ * The control that takes the focus when `root` opens: the first field, else the first control, in
+ * its `data-autofocus="true"` element, else in `root`. A control with `LATE_FOCUS` comes last, such
+ * as an info button, which opens its tooltip on focus.
  */
+export function startControl(root: Element): HTMLElement | undefined {
+  const startOf = (area: Element): HTMLElement | undefined => {
+    const early = tabbables(area).filter((el) => el.dataset['autofocus'] !== 'false');
+    return early.find((el) => el.matches(FIELD)) ?? early[0];
+  };
+  const marked = root.querySelector('[data-autofocus="true"]');
+  return (marked === null ? undefined : startOf(marked)) ?? startOf(root) ?? tabbables(root)[0];
+}
+
+/** Moves the focus into a modal panel that opens: to its start control, else to the panel. */
 export function focusFirst(panel: HTMLElement): void {
-  const all = tabbables(panel);
-  const early = all.filter((el) => !el.matches('[data-lw-focus="late"], .lw-info-tooltip, .lw-info-tooltip *'));
-  (early.find((el) => el.matches(FIELD)) ?? early[0] ?? all[0] ?? panel).focus({ preventScroll: true });
+  (startControl(panel) ?? panel).focus({ preventScroll: true });
 }
 
 /**

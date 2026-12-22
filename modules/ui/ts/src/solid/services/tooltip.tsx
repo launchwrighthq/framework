@@ -1,6 +1,7 @@
 /** @jsxImportSource solid-js */
 import Info from 'lucide-solid/icons/info';
 import { createEffect, createMemo, createUniqueId, type JSX, onCleanup } from 'solid-js';
+import { LATE_FOCUS } from '../../services/focus.mts';
 import { applyKey } from '../../services/machines/machine.mts';
 import { TooltipMachine } from '../../services/machines/overlay.mts';
 import { type PlacementSide, placePanel, TOOLTIP_GAP } from '../../services/placement.mts';
@@ -103,7 +104,7 @@ export function InfoTooltip(props: InfoTooltipProps): JSX.Element {
   return (
     <Tooltip content={props.text} side={props.side}>
       {(trigger) => (
-        <button type="button" {...trigger} class={cx(k('root'), props.class)} aria-label={props.label ?? 'More information'}>
+        <button type="button" {...trigger} {...LATE_FOCUS} class={cx(k('root'), props.class)} aria-label={props.label ?? 'More information'}>
           <Info aria-hidden="true" />
         </button>
       )}

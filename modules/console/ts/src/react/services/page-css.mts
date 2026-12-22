@@ -61,8 +61,8 @@ export const PAGE_CSS = `
 .lw-console-field-count[data-over="true"] { color: var(--lw-color-error); }
 .lw-console-form > [data-wide="true"] { grid-column: 1 / -1; }
 .lw-console-overlay-form { max-width: none; }
+.lw-console-sheet-step:not(:first-child) { margin-top: 16px; }
 .lw-console-overlay-actions { padding-top: 8px; }
-.lw-console-form-sheet { width: min(560px, 100vw); }
 .lw-console-card-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: stretch; }
 .lw-console-chart-card, .lw-console-map-card { box-sizing: border-box; min-width: 0; height: 100%; }
 .lw-console-map-card .lw-console-map { flex: 1; }

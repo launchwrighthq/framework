@@ -7,7 +7,7 @@
     "link": "https://t.me/newbot/bot434343_bot/night_shift_2_bot?name=Night%20Shift",
     "review": {
       "bot": {
-        "id": "01a2934b-1ce7-7215-9c4e-c6d7d0a451e9",
+        "id": "01a29bbb-92e7-7642-9e95-7949bde3a546",
         "state": "approved",
         "reason": null,
         "suggestedUsername": "night_shift_2_bot",
@@ -28,7 +28,7 @@
           "opens": 0,
           "registered": 0
         },
-        "createdAt": "2026-12-20T11:51:43.153Z",
+        "createdAt": "2026-12-22T03:11:30.530Z",
         "activatedAt": null,
         "deletedAt": null
       },
@@ -43,7 +43,7 @@
       },
       "pooledMatch": null,
       "partner": {
-        "id": "01a2934b-1b32-758a-bbd4-d37777b448dc",
+        "id": "01a29bbb-90d3-7602-923e-640545cd9c99",
         "slug": "bluebird-studio",
         "name": "Bluebird Studio"
       }

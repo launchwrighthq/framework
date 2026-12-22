@@ -523,10 +523,14 @@
 .lw-sheet__close:focus-visible, .lw-sheet:focus-visible { outline: none; box-shadow: var(--lw-focus-ring); }
 .lw-sheet > .lw-sheet__body::before { height: 16px; }
 .lw-sheet > .lw-sheet__body > .lw-sheet__subheader { margin-top: -16px; }
-/* A footer stands at the bottom edge of a full-height sheet, also under short content or in a form. */
-.lw-sheet__body:has(> .lw-sheet__footer), .lw-sheet__body:has(> * > .lw-sheet__footer), .lw-sheet__body > :has(> .lw-sheet__footer) { display: flex; flex-direction: column; }
-.lw-sheet__body > :has(> .lw-sheet__footer) { flex: 1 0 auto; }
-.lw-sheet__body > .lw-sheet__footer, .lw-sheet__body > * > .lw-sheet__footer { margin-top: auto; }
+/* A footer stands at the bottom edge of a full-height sheet, also under short content or deep in a
+   form. Each element from the body down to the footer becomes a column that fills the sheet. */
+.lw-sheet__body:has(.lw-sheet__footer):not(:has(.lw-sheet .lw-sheet__footer)), .lw-sheet__body :has(.lw-sheet__footer):not(.lw-sheet, [hidden]):not(:has(.lw-sheet .lw-sheet__footer)) { display: flex; flex-direction: column; align-items: stretch; }
+.lw-sheet__body :has(.lw-sheet__footer):not(.lw-sheet, [hidden]):not(:has(.lw-sheet .lw-sheet__footer)) { flex: 1 0 auto; }
+.lw-sheet__body:has(.lw-sheet__footer):not(:has(.lw-sheet .lw-sheet__footer)) { scroll-padding-bottom: 72px; }
+.lw-sheet__body .lw-sheet__footer { margin-top: auto; }
+.lw-sheet__body:has(> .lw-sheet__footer):not(:has(> .lw-sheet__content)), .lw-sheet__body :has(> .lw-sheet__footer):not(:has(> .lw-sheet__content)) { gap: 16px; }
+.lw-sheet__footer > :is(p, span):first-child:not(.lw-tooltip) { min-width: 0; margin: 0 auto 0 0; align-self: center; color: var(--lw-color-on-surface-variant); }
 .lw-sheet__content { padding-bottom: 24px; }
 .lw-sheet__backdrop[data-state="closed"] { animation: lw-sheet-fade 150ms ease-in reverse forwards; }
 .lw-sheet__backdrop[data-state="closed"] > .lw-sheet { animation-timing-function: ease-in; animation-direction: reverse; animation-fill-mode: forwards; }
@@ -821,6 +825,11 @@
 .lw-badge--outline.lw-badge--info { background: transparent; color: var(--lw-color-info); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lw-color-info) 50%, transparent); }
 .lw-badge--sm { height: 16px; padding: 0 6px; font-size: 11px; }
 
+/* Both states align by the middle: the placeholder has no text, so its baseline would move the line. */
+.lw-count { position: relative; vertical-align: middle; font-variant-numeric: tabular-nums; }
+.lw-count__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.lw-skeleton.lw-count--loading { display: inline-block; width: 32px; height: 20px; border-radius: var(--lw-radius-full); }
+
 .lw-avatar {
   display: inline-grid;
   flex: none;
@@ -858,8 +867,10 @@
 /* A refetch: the last answer stays at 60 % under a 2 px bar at the top of the card. */
 .lw-card--refreshing { position: relative; }
 .lw-card--refreshing > .lw-card__body { opacity: 0.6; transition: opacity 150ms ease; }
-.lw-card__progress { position: absolute; top: 0; left: 0; right: 0; height: 2px; overflow: hidden; border-radius: var(--lw-radius-md) var(--lw-radius-md) 0 0; background: color-mix(in srgb, var(--lw-color-primary) 20%, transparent); }
-.lw-card__progress::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 30%; background: var(--lw-color-primary); animation: lw-progress 1.1s ease-in-out infinite; }
+/* The element covers the card inside its border, so the card curve clips the bar. The card itself never clips: a menu may leave it. */
+.lw-card__progress { position: absolute; inset: 0; overflow: hidden; pointer-events: none; border-radius: inherit; }
+.lw-card__progress::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: color-mix(in srgb, var(--lw-color-primary) 20%, transparent); }
+.lw-card__progress::after { content: ""; position: absolute; top: 0; left: 0; width: 30%; height: 2px; background: var(--lw-color-primary); animation: lw-progress 1.1s ease-in-out infinite; }
 @keyframes lw-progress { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
 @media (prefers-reduced-motion: reduce) {
   .lw-card__progress::after { width: 100%; animation: none; }
@@ -1443,6 +1454,8 @@ polygon.lw-chart-skeleton__ghost { fill: var(--lw-color-surface-container-high);
 .lw-section-head { container: lw-section-head / inline-size; min-width: 0; font: 14px/1.5 var(--lw-font-sans); color: var(--lw-color-on-surface); }
 .lw-section-head__layout { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "line actions" "description description"; align-items: center; column-gap: 16px; }
 .lw-section-head__line { grid-area: line; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+/* A count stays beside its title: a long title breaks into lines, and the count takes none of its own. */
+.lw-section-head__line:has(> .lw-section-head__status > .lw-count) { flex-wrap: nowrap; }
 .lw-section-head__title { margin: 0; min-width: 0; font-weight: 500; line-height: 1.25; overflow-wrap: anywhere; }
 .lw-section-head__title--h1 { font-size: 28px; }
 .lw-section-head__title--h2 { font-size: 20px; }

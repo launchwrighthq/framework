@@ -12,6 +12,7 @@ import { CODE_PANEL_PART } from './kit-css/code-panel.mts';
 import { COLLAPSIBLE_PART } from './kit-css/collapsible.mts';
 import { CONFIRM_PART } from './kit-css/confirm.mts';
 import { COPY_BUTTON_PART } from './kit-css/copy-button.mts';
+import { COUNT_PART } from './kit-css/count.mts';
 import { COUNT_UP_PART } from './kit-css/count-up.mts';
 import { DESKTOP_FRAME_PART } from './kit-css/desktop-frame.mts';
 import { DETAIL_HEAD_PART } from './kit-css/detail-head.mts';
@@ -75,6 +76,7 @@ export const KIT_CSS_PARTS: readonly KitCssPart[] = [
   TABS_PART,
   MENU_PART,
   BADGE_PART,
+  COUNT_PART,
   AVATAR_PART,
   CARD_PART,
   PAGE_HEADER_PART,

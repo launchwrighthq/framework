@@ -9,7 +9,7 @@ export interface TimeStyle {
 
 /** The exact time: the full date, the seconds and the zone. */
 export function exactTime(at: Date, { timeZone, locale }: TimeStyle): string {
-  return at.toLocaleString(locale, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit', timeZoneName: 'short', timeZone });
+  return at.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'long', timeZone });
 }
 
 /** The hour and the minute, for a row under a day head. */

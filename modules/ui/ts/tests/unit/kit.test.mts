@@ -1,6 +1,7 @@
 // Both kits render each component to a string on the server (solid-js/web renderToString and
 // react-dom/server). The same assertions run on both: roles, ARIA attributes and kit classes.
 import { describe, expect, it } from 'vitest';
+import { SHEET_SIZES } from '../support/cases.mts';
 import { cases as reactCases } from '../support/react/kit.tsx';
 import { byId, one, serverKits } from '../support/server.mts';
 import { cases as solidCases } from '../support/solid/kit.tsx';
@@ -161,6 +162,30 @@ describe.each(kits)('%s kit on the server', (_kit, render) => {
     expect(byId(doc, card.getAttribute('aria-labelledby')).textContent).toBe('Usage');
   });
 
+  it('Count: a grouped number in a neutral badge, with the unit for assistive technology only', () => {
+    const doc = render('countLabel');
+    expect(doc.body.textContent).toBe('1,284 projects');
+    expect(classes(one(doc, 'span'))).toEqual(['lw-badge', 'lw-badge--neutral', 'lw-count']);
+    expect(one(doc, '.lw-count__label').textContent).toBe(' projects');
+    expect(render('countZero').body.textContent).toBe('0');
+    expect(render('countGerman').body.textContent).toBe('1.284');
+    expect(render('countPageLocale').body.textContent).toBe('1.284');
+  });
+
+  it('Count: a hidden placeholder for null and nothing for undefined', () => {
+    const doc = render('countLoading');
+    const placeholder = one(doc, '.lw-skeleton.lw-count--loading');
+    expect(placeholder.getAttribute('aria-hidden')).toBe('true');
+    expect(doc.body.textContent).toBe('');
+    expect(render('countNone').body.children).toHaveLength(0);
+  });
+
+  it('Tabs: the count follows the label in the name of the tab', () => {
+    const tabs = Array.from(render('tabCounts').querySelectorAll('[role="tab"]'));
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Active 1,240', 'Paused 0', 'Archived', 'Plain']);
+    expect(tabs.map((tab) => tab.querySelectorAll('.lw-count--loading').length)).toEqual([0, 0, 1, 0]);
+  });
+
   it('KitProvider adds the theme override classes after the kit classes', () => {
     expect(classes(one(render('themed'), 'button'))).toEqual(['lw-button', 'lw-button--primary', 'lw-button--md', 'brand-button']);
   });
@@ -177,6 +202,22 @@ describe.each(kits)('%s kit parts on the server', (_kit, render) => {
     expect(byId(doc, sheet.getAttribute('aria-describedby')).textContent).toBe('Narrow the list');
     expect(one(doc, '.lw-sheet__close').getAttribute('aria-label')).toBe('Close filters');
     expect(classes(one(doc, '.lw-sheet__close > svg'))).toContain('lucide-x');
+  });
+
+  it('Sheet: a size class on the left and right sides, none on the bottom side and md by default', () => {
+    const sheets = Array.from(render('sheetSizes').querySelectorAll('[role="dialog"]'));
+    expect(sheets.map((sheet) => classes(sheet).slice(1))).toEqual([
+      ...SHEET_SIZES.map((size) => ['lw-sheet--right', `lw-sheet--${size}`]),
+      ['lw-sheet--left', 'lw-sheet--lg'],
+      ['lw-sheet--bottom'],
+      ['lw-sheet--right', 'lw-sheet--md'],
+    ]);
+  });
+
+  it('SheetFooter: a row in the form of a sheet with its children in order', () => {
+    const row = one(render('sheetFooter'), '.lw-sheet__body > form > .lw-sheet__footer');
+    expect(classes(row)).toEqual(['lw-sheet__footer', 'mine']);
+    expect(Array.from(row.children).map((el) => el.textContent)).toEqual(['Step 1 of 2', 'Save']);
   });
 
   it('Popover: a collapsed trigger that controls a hidden panel', () => {

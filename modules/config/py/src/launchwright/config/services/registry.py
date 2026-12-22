@@ -18,9 +18,10 @@ from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError, best_match
 from launchwright.kernel import LaunchwrightError, message_of
 
-#: The scopes of every key. A ``tenant`` key also takes tenant rows. A custom scope is a name
-#: that the settings ``config.scopes`` declare, for example ``account``.
-BUILTIN_SCOPES = ("global", "tenant", "machine")
+#: The scopes that every project has. Every key takes ``global`` and ``machine`` rows. A key takes
+#: ``environment`` and ``tenant`` rows when it names them. A custom scope is a name that the
+#: settings ``config.scopes`` declare, for example ``account``.
+BUILTIN_SCOPES = ("global", "environment", "tenant", "machine")
 
 KEY_PATTERN = re.compile(r"^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_]*)+$")
 FAMILY_PATTERN = re.compile(
@@ -132,8 +133,9 @@ def config_key(
 ) -> ConfigDocEntry:
     """Declare a key or a key family in Python code.
 
-    ``scopes`` names the scopes besides ``global`` and ``machine``: ``tenant`` or custom scope
-    names. ``fallback(key)`` gives the value when no row applies, in place of ``default``.
+    ``scopes`` names the scopes besides ``global`` and ``machine``: ``environment``, ``tenant``
+    or custom scope names. ``fallback(key)`` gives the value when no row applies, in place of
+    ``default``.
     ``check(value)`` runs after the JSON Schema and refuses a value with a ``ValueError``.
     ``parts`` gives the allowed values of a family part, for example
     ``{"provider": ("webshare", "iproyal")}``. ``defaults`` gives the default of some member keys
@@ -159,7 +161,8 @@ def config_key(
         if not SCOPE_NAME.match(scope) or scope in ("global", "machine"):
             raise _registry_error(
                 "config.registry.scope",
-                f'Config key "{key}" has the scope "{scope}". Use "tenant" or a custom scope name',
+                f'Config key "{key}" has the scope "{scope}". '
+                'Use "environment", "tenant" or a custom scope name',
                 key,
             )
     try:

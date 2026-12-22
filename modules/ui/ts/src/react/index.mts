@@ -33,6 +33,7 @@ export type { OptionPage, OptionSearch } from '../services/machines/option-sourc
 export type { ToggleGroupProps, ToggleItem, ToggleLook } from './services/toggle-group.tsx';
 export { Avatar } from './services/avatar.tsx';
 export { Badge } from './services/badge.tsx';
+export { Count, type CountProps } from './services/count.tsx';
 export { Card, CardFrameContext, createCardFrame } from './services/card.tsx';
 export { Skeleton } from './services/skeleton.tsx';
 export type { AvatarProps } from './services/avatar.tsx';
@@ -82,6 +83,8 @@ export { SIDEBAR_COLORS, SIDEBAR_ROLES, type SidebarColors, type SidebarRole } f
 export { dismissOtherOverlays, hasOpenOverlay, isTopOverlay, openOverlayCount, subscribeOverlays, trackOverlay } from '../services/overlay-stack.mts';
 export type { TrackOverlayOptions } from '../services/overlay-stack.mts';
 export type { CloseGuard } from '../services/close-guard.mts';
+/** The control that takes the focus when a panel opens. */
+export { startControl } from '../services/focus.mts';
 export { isScrollLocked, lockScroll, SCROLL_ROOT_ATTRIBUTE } from '../services/scroll-lock.mts';
 export { filterOptions, pageWindow, relativeTime } from '../services/kit-rules.mts';
 export type { PageWindowEntry, StatusTone } from '../services/kit-rules.mts';

@@ -238,6 +238,11 @@ export interface WriteOptions<T, A extends unknown[] = unknown[]> {
   /** A sentence per refusal code, for example `{ 'rbac.role.exists': 'That slug is taken.' }`. */
   refusals?: Record<string, string>;
   /**
+   * False: a refusal shows no toast, because an open overlay shows `errorText`. The value at the time
+   * of the refusal counts, so `!open` toasts a refusal that comes after the overlay closed. Default true.
+   */
+  toastErrors?: boolean;
+  /**
    * The key of a call, from its arguments, for example the id of a grid row. Calls with different
    * keys run at the same time. Without it, one call runs at a time.
    */
@@ -249,8 +254,10 @@ export interface Write<A extends unknown[], T> {
   run(...args: A): Promise<T | undefined>;
   /** True while a call runs, of any key. */
   busy: boolean;
-  /** The error of the call that ended last, or null after a good one. */
+  /** The error of the call that ended last, or null after a good one. The next `run` clears it. */
   error: Error | null;
+  /** The sentence of `error`: the one of `refusals`, else the general failure text. Give it to a `FormSheet` as `error`. */
+  errorText: string | null;
   /** The field errors of the call that ended last, by field path. */
   fields: Record<string, string[]>;
   /** The keys whose call runs. Empty without `key`. */
@@ -280,6 +287,10 @@ export function useWrite<A extends unknown[], T>(write: (...args: A) => Promise<
   const running = useRef(new Set<string | typeof ONE_SLOT>());
   const latest = useRef({ write, opts });
   latest.current = { write, opts };
+  const sentenceOf = useCallback(
+    (e: Error): string => (e instanceof ConsoleApiError ? latest.current.opts.refusals?.[e.code] : undefined) ?? t('console.write.failed', { message: e.message }),
+    [t],
+  );
 
   const run = useCallback(
     async (...args: A): Promise<T | undefined> => {
@@ -291,6 +302,8 @@ export function useWrite<A extends unknown[], T>(write: (...args: A) => Promise<
       };
       running.current.add(slot);
       mark();
+      setError(null);
+      setFields({});
       try {
         const result = await latest.current.write(...args);
         setError(null);
@@ -303,19 +316,17 @@ export function useWrite<A extends unknown[], T>(write: (...args: A) => Promise<
       } catch (err) {
         const e = err instanceof Error ? err : new Error(String(err));
         setError(e);
-        const code = e instanceof ConsoleApiError ? e.code : undefined;
         setFields(e instanceof ConsoleApiError ? e.fields : {});
-        const sentence = code !== undefined ? latest.current.opts.refusals?.[code] : undefined;
-        toasts?.push({ message: sentence ?? t('console.write.failed', { message: e.message }), tone: 'error' });
-        // eslint-disable-next-line no-restricted-syntax -- the error is in the hook state and a toast shows it.
+        if (latest.current.opts.toastErrors ?? true) toasts?.push({ message: sentenceOf(e), tone: 'error' });
+        // eslint-disable-next-line no-restricted-syntax -- the error is in the hook state, and a toast or the page shows it.
         return undefined;
       } finally {
         running.current.delete(slot);
         mark();
       }
     },
-    [toasts, t],
+    [toasts, t, sentenceOf],
   );
   const isBusy = useCallback((key: string) => busyKeys.has(key), [busyKeys]);
-  return { run, busy, error, fields, busyKeys, isBusy };
+  return { run, busy, error, errorText: error === null ? null : sentenceOf(error), fields, busyKeys, isBusy };
 }

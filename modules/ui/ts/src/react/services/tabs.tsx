@@ -12,6 +12,8 @@ export interface TabItem {
   /** The panel content. A panel renders it when its tab opens. */
   content: () => ReactNode;
   disabled?: boolean;
+  /** A count after the label. Null draws a placeholder until the first answer. */
+  count?: number | null | undefined;
 }
 
 export interface TabsProps {

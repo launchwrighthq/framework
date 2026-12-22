@@ -12,6 +12,7 @@ export interface Entry {
   id: string;
   label: string;
   disabled?: boolean;
+  count?: number | null;
 }
 
 /** The props that the story wrapper of a dialog and of a sheet takes. */

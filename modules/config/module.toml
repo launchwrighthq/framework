@@ -1,5 +1,5 @@
 name = "config"
-summary = "Dynamic config: zod registry, feature flags with a stable rollout, typed accessors, config.changed outbox events, override rows with actor and reason, audit with an onWrite hook, refresh with LISTEN/NOTIFY, scopes (global, tenant, machine), secret keys, public keys with an ETag route, console descriptor, legacy row import, CLI"
+summary = "Dynamic config: zod registry, feature flags with a stable rollout, typed accessors, config.changed outbox events, override rows with actor and reason, audit with an onWrite hook, refresh with LISTEN/NOTIFY, scopes (global, environment, tenant, machine), secret keys, public keys with an ETag route, console descriptor, legacy row import, CLI"
 requires = ["kernel", "db"]
 role = "shared"
 languages = ["ts", "py"]

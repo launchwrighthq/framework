@@ -10,8 +10,9 @@ import { DEFAULT_CHANNEL, DEFAULT_REFRESH_MS } from './services/service.mts';
  * - `listen`: true opens `LISTEN <channel>` on Postgres. PGlite never listens. Default true.
  * - `channel`: the NOTIFY channel. Default `lw_config`.
  * - `machineId`: the id that machine rows match. Default the host name.
+ * - `environment`: the id that `environment` rows match. Default the environment name of the run.
  * - `scopes`: the custom scopes, for example `['account', 'group']`. Default none.
- * - `precedence`: the read order of the scopes, first one first. Default machine, `scopes`, tenant, global.
+ * - `precedence`: the read order of the scopes, first one first. Default machine, `scopes`, tenant, environment, global.
  * - `pythonKeys`: the Python modules whose `config_key` entries join the config document.
  * - `pythonPath`: folders, relative to the project root, that the Python key export imports from.
  * - `document`: the config document, relative to the project root. `lw config export` writes it,
@@ -23,6 +24,7 @@ export const configSection = z
     listen: z.boolean().default(true),
     channel: z.string().regex(CHANNEL_PATTERN).default(DEFAULT_CHANNEL),
     machineId: z.string().min(1).optional(),
+    environment: z.string().min(1).optional(),
     scopes: z.array(z.string()).default([]),
     precedence: z.array(z.string()).optional(),
     pythonKeys: z.array(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$/)).default([]),

@@ -12,6 +12,7 @@ import { codePanelStories } from './code-panel.stories.tsx';
 import { collapsibleStories } from './collapsible.stories.tsx';
 import { confirmStories } from './confirm.stories.tsx';
 import { copyButtonStories } from './copy-button.stories.tsx';
+import { countStories } from './count.stories.tsx';
 import { countUpStories } from './count-up.stories.tsx';
 import { desktopFrameStories } from './desktop-frame.stories.tsx';
 import { detailHeadStories } from './detail-head.stories.tsx';
@@ -80,6 +81,7 @@ export const stories: Story[] = [
   ...guardedStories,
   ...avatarStories,
   ...badgeStories,
+  ...countStories,
   ...cardStories,
   ...skeletonStories,
   ...sectionHeadStories,

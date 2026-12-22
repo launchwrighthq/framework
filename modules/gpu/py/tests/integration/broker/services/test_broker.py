@@ -12,6 +12,7 @@ import pytest
 from dishka import AsyncContainer
 from launchwright.gpu import Fleet, GpuModuleProvider
 from launchwright.gpu.broker import Broker, CallRequest, GpuCalls
+from launchwright.gpu.broker.services import tokens
 from launchwright.gpu.fleet import BROKER_TOKEN, FakeGpuProvider
 from launchwright.gpu.services.store import HostRecord
 from launchwright.kernel import make_container
@@ -20,6 +21,7 @@ from launchwright.queue.testing import jobs_table_sql
 from launchwright.storage import StorageProvider
 
 from ....support.fleet import BROKER, IMAGE
+from ....support.state import make_host, make_resolved
 
 SERVICE = "gpu.chat"
 
@@ -98,3 +100,26 @@ async def test_claims_only_the_calls_of_the_version_that_the_host_reports(
     other, other_token = await rented(container)
     await broker.store.update_host(other.id, service_states=report(None))
     assert sorted(c.id for c in await broker.claim(other_token, None, 10)) == sorted([old, untyped])
+
+
+async def test_claims_the_calls_of_the_own_group_and_those_without_a_group(
+    container: AsyncContainer,
+) -> None:
+    broker = await container.get(Broker)
+    own = {"group": "video", "services": [SERVICE], "own-jobs-only": True}
+    pools = {"chat": {"services": [SERVICE]}, "video-chat": own}
+    broker.plan = make_resolved(pools=pools).plan
+    calls = GpuCalls(broker.queue, broker.objects, groups=broker.call_groups)
+    ids: dict[str | None, str | None] = {}
+    for group in ("chat", "video", None):
+        request = CallRequest(service=SERVICE, params={"text": str(group)})
+        ids[group] = (await calls.submit(request, group=group)).call_id
+    claimed: dict[str, set[str]] = {}
+    for pool, group in (("video-chat", "video"), ("chat", "chat")):
+        minted = tokens.mint(group)
+        host = make_host(
+            group, pool, group=group, services=(SERVICE,), token_digest=minted.digest
+        )
+        await broker.store.add_host(host)
+        claimed[group] = {call.id for call in await broker.claim(minted.token, None, 10)}
+    assert claimed == {"video": {ids["video"]}, "chat": {ids["chat"], ids[None]}}

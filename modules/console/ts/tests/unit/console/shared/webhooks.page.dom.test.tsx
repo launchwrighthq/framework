@@ -1,16 +1,17 @@
-// The webhooks page `/webhooks`: the state pill of an endpoint and the add endpoint dialog.
+// The webhooks page `/webhooks`: the state pill of an endpoint and the add endpoint sheet.
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import Webhooks from '../../../../src/console/shared/webhooks.page.tsx';
 import { createMemoryHistory } from '../../../../src/react/index.mts';
-import { fakeApi, meOf, preferenceRoutes, WithConsole } from '../../../support/dom.tsx';
+import { alertsAfterRefusal, fakeApi, meOf, preferenceRoutes, refusePost, type Route, Toasts, WithConsole } from '../../../support/dom.tsx';
 
 afterEach(() => cleanup());
 
 const FAILING = { id: 'w-1', url: 'https://hooks.example.com/orders', events: ['payments.*'], description: null, active: true, failing: true, consecutiveFailures: 4, createdAt: '2026-12-01T09:00:00.000Z' };
 
-function mount() {
+function mount(first: Route[] = []) {
   const api = fakeApi([
+    ...first,
     (c) => (c.method === 'GET' && c.path === '/webhooks' ? { body: { rows: [FAILING], total: 1 } } : undefined),
     (c) => (c.method === 'POST' && c.path === '/webhooks' ? { body: { secret: 'whsec_1' } } : undefined),
     preferenceRoutes,
@@ -18,6 +19,7 @@ function mount() {
   render(
     <WithConsole me={meOf(['webhooks.read', 'webhooks.write'], { modules: ['webhooks'] })} client={api.client} history={createMemoryHistory('/webhooks')}>
       <Webhooks />
+      <Toasts />
     </WithConsole>,
   );
   return api;
@@ -30,7 +32,18 @@ describe('Webhooks page', () => {
     expect(within(row).getByText(`Failing (${FAILING.consecutiveFailures})`).closest('[data-tone]')?.getAttribute('data-tone')).toBe('error');
   });
 
-  it('adds an endpoint from the dialog and splits the events', async () => {
+  it('shows a refused endpoint once in the sheet and keeps the input', async () => {
+    mount([refusePost('/webhooks', 'webhooks.url.invalid')]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add endpoint' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Add endpoint' });
+    expect(sheet.getAttribute('data-side')).toBe('right');
+    fireEvent.change(within(sheet).getByLabelText('URL'), { target: { value: 'https://hooks.example.com/users' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Add endpoint' }));
+    expect(await alertsAfterRefusal(sheet)).toEqual(['The URL is refused. Use a public https address.']);
+    expect(within(sheet).getByLabelText<HTMLInputElement>('URL').value).toBe('https://hooks.example.com/users');
+  });
+
+  it('adds an endpoint from the sheet and splits the events', async () => {
     const api = mount();
     await screen.findByText(FAILING.url);
     fireEvent.click(screen.getByRole('button', { name: 'Add endpoint' }));

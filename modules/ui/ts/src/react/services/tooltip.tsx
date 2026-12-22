@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef } from 'react';
 import Info from 'lucide-react/icons/info';
+import { LATE_FOCUS } from '../../services/focus.mts';
 import { applyKey } from '../../services/machines/machine.mts';
 import { TooltipMachine } from '../../services/machines/overlay.mts';
 import { type PlacementSide, placePanel, TOOLTIP_GAP } from '../../services/placement.mts';
@@ -102,7 +103,7 @@ export function InfoTooltip({ text, label, side, className }: InfoTooltipProps):
   return (
     <Tooltip content={text} side={side}>
       {(trigger) => (
-        <button type="button" {...trigger} className={cx(k('root'), className)} aria-label={label ?? 'More information'}>
+        <button type="button" {...trigger} {...LATE_FOCUS} className={cx(k('root'), className)} aria-label={label ?? 'More information'}>
           <Info aria-hidden="true" />
         </button>
       )}
