@@ -24,7 +24,7 @@ The module is TS only. Python reads API keys later through the `auth` module.
 | Catalogue | `buildCatalogue`, `Catalogue`, `CatalogueEntry` |
 | Docs | `openApiDocument`, `docsPages`, `endpointMarkdown`, `versionMarkdown`, `llmsTxt`, `jsonSchema` |
 | Versions | `versionGate`, `deprecationHeaders` |
-| Keys | `ApiKeyService`, `KeyFormat`, `apiKeyGuard`, `keyEndpoints`, `suspended`, token `API_KEYS` |
+| Keys | `ApiKeyService`, `KeyService`, `KeyFormat`, `apiKeyGuard`, `keyEndpoints`, `suspended`, token `API_KEYS` |
 | Bearer limit | `checkBadBearer`, `countBadBearer` |
 | Idempotency | `IdempotencyStore`, `withIdempotency`, `IdempotencyLength`, `IDEMPOTENCY_LENGTH`, `idempotencyKeySchema`, token `IDEMPOTENCY` |
 | MCP | `McpServer`, `McpServerOptions`, `McpPrompt`, `McpHost`, `toolOf`, `mcpEntries`, `mcpResources`, `McpResource`, `McpInstructions`, `MCP_PROTOCOL_VERSIONS`, tokens `MCP_RESOURCES`, `MCP_HOSTS` |
@@ -194,6 +194,27 @@ an OAuth access token, and a refresh or a code exchange of such a user gives `in
 - A scope may be an alias of `api.scopes.aliases`, for example `aliases:read`. The key stores it as
   given. `create` refuses a scope whose leaf the actor does not hold, under `api.authorize: 'scopes'`
   too, so a key never holds more than its creator.
+
+### Keys of another table
+
+`KeyService` holds the key rules for the table of another module, such as the partner keys. The
+table needs the columns `id`, `tenantId`, `prefix`, `hash`, `lastUsedAt` and `revokedAt`, and may
+have `expiresAt`. `ApiKeyService` uses it for `api_keys`.
+
+```ts
+const keys = new KeyService(db, deviceKeys, {
+  format: new KeyFormat({ prefix: 'dev_', lookupLength: 8, separator: '', secretLength: 35, alphabet: 'base64url' }),
+  person: (row) => row.createdBy,
+  accounts: () => (c.has(ACCOUNTS) ? c.get(ACCOUNTS) : undefined),
+});
+```
+
+| Method | What it does |
+|---|---|
+| `mint(values, { tx }?)` | Inserts a row with a new key and gives `{ key, row }`. The key shows once. |
+| `verify(key)` | The row of a live key, else undefined. A person whose account is not active gives 403 `api.key.suspended`. Writes `last_used_at` at most once per `touchSeconds` (60). |
+| `rotate(tenantId, id, change?, { tx }?)` | A new secret on the same row. `change(row)` gives more columns to set, or throws to refuse. |
+| `revoke(tenantId, where, set?, { tx }?)` | Revokes the live keys that match, and gives their rows. |
 
 ### Keys managed by a key
 

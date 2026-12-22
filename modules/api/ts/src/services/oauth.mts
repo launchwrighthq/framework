@@ -5,13 +5,12 @@ import type { AccountStatusReader, Actor, Logger } from '@launchwrighthq/kernel'
 import { type Db, scopedQuery, tenantScope, withTx, type WriteOptions } from '@launchwrighthq/db';
 import type { SafeFetch } from '@launchwrighthq/http';
 import { type EventBus, LaunchwrightError, safeEqual, systemClock } from '@launchwrighthq/kernel';
-import type { RbacService } from '@launchwrighthq/rbac';
 import { and, desc, eq, inArray, isNull, lt, or } from 'drizzle-orm';
 import type { ApiConfig } from '../config.mts';
 import { clientRegistered, grantCreated, grantRevoked } from '../events.mts';
 import { apiOauthClients, apiOauthCodes, apiOauthGrants, apiOauthRequests, apiOauthTokens } from '../schema.mts';
 import type { ApiActor } from './actor.mts';
-import { suspended } from './keys.mts';
+import { suspended } from './key-service.mts';
 import { type ScopeAliases, scopeLeaf, validScope } from './scopes.mts';
 import { randomText, s256, sha256Hex } from './secrets.mts';
 
@@ -127,11 +126,17 @@ export function isMetadataClientId(clientId: string, uriMax = URI_MAX): boolean 
 }
 
 type OAuthCfg = ApiConfig['oauth'];
+type TokenOwner = Pick<typeof apiOauthTokens.$inferSelect, 'tenantId' | 'userId' | 'family'>;
 
 /** The options of `approve` and `decide`. */
 export interface ApproveOptions extends WriteOptions {
   /** The granted scopes, in order, in place of the asked ones. */
   scopes?: readonly string[];
+}
+
+/** Who may grant a leaf: `RbacService`, or the rule of another issuer. `opts.tx` is the transaction of the decision. */
+export interface GrantRule {
+  can(actor: Actor, leaf: string, tenantId?: string, opts?: WriteOptions): Promise<boolean>;
 }
 
 /** The options of `OAuthService` beyond the lifetimes. */
@@ -141,6 +146,11 @@ export interface OAuthOptions {
   authorize?: 'rbac' | 'scopes';
   /** The state of user accounts (`ACCOUNTS` of the kernel). Absent: no account check. */
   accounts?: () => AccountStatusReader | undefined;
+  /**
+   * True while a person may keep the grants of this issuer. False at the use of a token ends its
+   * grant, and false at the exchange of a code refuses it. Absent: always true.
+   */
+  keeps?: (tenantId: string, userId: string) => Promise<boolean>;
   /** The fetch of metadata documents: the `safeFetch` of `http`. */
   fetch?: SafeFetch;
   log?: Logger;
@@ -169,7 +179,7 @@ const DEFAULT_CFG: OAuthCfg = {
 export class OAuthService {
   constructor(
     protected readonly db: Db,
-    protected readonly rbac: Pick<RbacService, 'can'>,
+    protected readonly rbac: GrantRule,
     protected readonly cfg: OAuthCfg = DEFAULT_CFG,
     protected readonly now: () => Date = () => systemClock.date(),
     protected readonly opts: OAuthOptions = {},
@@ -181,13 +191,26 @@ export class OAuthService {
 
   /** True when the user holds the leaf of `scope`, under `authorize: 'scopes'` too. */
   private async mayGrant(actor: Actor, scope: string): Promise<boolean> {
-    return this.rbac.can(actor, scopeLeaf(scope, this.aliases));
+    return this.rbac.can(actor, scopeLeaf(scope, this.aliases), undefined, { tx: this.db });
   }
 
   /** True when the user of a key or token is active. True without an account reader. */
   private async active(tenantId: string, userId: string): Promise<boolean> {
     const accounts = this.opts.accounts?.();
     return accounts === undefined || (await accounts.status(tenantId, userId)) === 'active';
+  }
+
+  /** True when `keeps` of the options holds for the person of a token. Else the grant of the token ends here. */
+  private async kept(row: TokenOwner): Promise<boolean> {
+    if (this.opts.keeps === undefined || (await this.opts.keeps(row.tenantId, row.userId))) return true;
+    await this.endFamily(row, 'access-lost');
+    return false;
+  }
+
+  /** Ends the grant of a token with its tokens, or the token family of an issuer without grants. */
+  private async endFamily(row: TokenOwner, reason: string): Promise<void> {
+    if (this.cfg.grants.enabled && (await this.revokeGrant(row.tenantId, row.userId, row.family, reason))) return;
+    await this.revokeFamily(row.family);
   }
 
   /** RFC 7591 registration of a public client. Each redirect must be https or http on a loopback host. */
@@ -361,6 +384,7 @@ export class OAuthService {
     const [row] = await this.db.select().from(apiOauthTokens).where(eq(apiOauthTokens.hash, hash)).limit(1);
     if (row === undefined || !safeEqual(row.hash, hash) || row.kind !== 'access' || row.revokedAt !== null || row.expiresAt <= this.now()) return undefined;
     if (!(await this.active(row.tenantId, row.userId))) throw suspended();
+    if (!(await this.kept(row))) return undefined;
     if (this.cfg.grants.enabled) await this.touchGrant(row.family);
     return {
       id: row.userId,
@@ -370,6 +394,22 @@ export class OAuthService {
       clientId: row.clientId,
       ...(row.scopes !== null ? { scopes: row.scopes } : {}),
     };
+  }
+
+  /**
+   * The revocation of RFC 7009: the client ends the grant of its access or refresh token, with
+   * every token of it. False for an unknown token, which the client gets as a success. A token of
+   * another client throws `invalid_client`.
+   */
+  async revokeToken(body: { token?: string; client_id?: string }, opts: WriteOptions = {}): Promise<boolean> {
+    if (opts.tx) return withTx(this, opts.tx).revokeToken(body);
+    if (body.token === undefined || body.client_id === undefined) throw new OAuthError('invalid_request', 'token and client_id are required');
+    const hash = sha256Hex(body.token);
+    const [row] = await this.db.select().from(apiOauthTokens).where(eq(apiOauthTokens.hash, hash)).limit(1);
+    if (row === undefined || !safeEqual(row.hash, hash)) return false;
+    if (!safeEqual(row.clientId, body.client_id)) throw new OAuthError('invalid_client', 'The token belongs to another client');
+    await this.db.transaction((tx) => withTx(this, tx).endFamily(row, 'client'));
+    return true;
   }
 
   /** Revokes every token of a family. */
@@ -394,7 +434,7 @@ export class OAuthService {
       .where(and(eq(apiOauthCodes.id, row.id), isNull(apiOauthCodes.usedAt)))
       .returning({ id: apiOauthCodes.id });
     if (spent.length === 0) {
-      await this.revokeFamily(row.id);
+      await this.db.transaction((tx) => withTx(this, tx).endFamily({ tenantId: row.tenantId, userId: row.userId, family: row.id }, 'code_reuse'));
       throw invalid;
     }
     if (row.expiresAt <= this.now()) throw invalid;
@@ -402,19 +442,20 @@ export class OAuthService {
     const matches = safeEqual(row.clientId, body.client_id) && safeEqual(row.redirectUri, body.redirect_uri) && safeEqual(s256(body.code_verifier), row.codeChallenge);
     if (!matches) throw invalid;
     if (!(await this.active(row.tenantId, row.userId))) throw new OAuthError('invalid_grant', 'The account is blocked or deleted');
-    let family = row.id;
+    if (this.opts.keeps !== undefined && !(await this.opts.keeps(row.tenantId, row.userId))) throw invalid;
     if (this.cfg.grants.enabled) {
       const [grant] = await scopedQuery(this.db, apiOauthGrants, tenantScope(row.tenantId)).insert({
+        // The grant takes the id of its code, so the second use of the code finds the grant and its tokens.
+        id: row.id,
         clientId: row.clientId,
         userId: row.userId,
         scopes: row.scopes,
         resource: row.resource,
       });
       if (grant === undefined) throw new LaunchwrightError('api.oauth.grant', 'The grant insert returned no row.');
-      family = grant.id;
       await this.opts.events?.emit(grantCreated, { grantId: grant.id, tenantId: grant.tenantId, userId: grant.userId, clientId: grant.clientId }, { tx: this.db });
     }
-    return this.issue(row.tenantId, family, row.clientId, row.userId, row.scopes);
+    return this.issue(row.tenantId, row.id, row.clientId, row.userId, row.scopes);
   }
 
   private async refresh(body: TokenRequest): Promise<TokenSet> {
@@ -436,6 +477,7 @@ export class OAuthService {
     }
     if (row.revokedAt !== null || row.expiresAt <= this.now() || !safeEqual(row.clientId, body.client_id)) throw invalid;
     if (!(await this.active(row.tenantId, row.userId))) throw new OAuthError('invalid_grant', 'The account is blocked or deleted');
+    if (!(await this.kept(row))) throw invalid;
     return this.issue(row.tenantId, row.family, row.clientId, row.userId, row.scopes);
   }
 

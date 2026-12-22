@@ -37,7 +37,8 @@ export {
 } from './services/endpoint.mts';
 export { type IdempotencyBegin, type IdempotencyStart, IdempotencyStore, type IdempotentResult, withIdempotency } from './services/idempotency.mts';
 export { keyEndpoints, type KeyEndpointOptions } from './services/key-endpoints.mts';
-export { API_KEY, type ApiKeyOptions, type ApiKeyRecord, ApiKeyService, apiKeyGuard, bearerOf, keyActor, KeyFormat, type KeyFormatConfig, type NewApiKey, suspended } from './services/keys.mts';
+export { KeyFormat, type KeyFormatConfig, type KeyRow, KeyService, type KeyServiceOptions, type KeyTable, type MintedKey, suspended } from './services/key-service.mts';
+export { API_KEY, type ApiKeyOptions, type ApiKeyRecord, ApiKeyService, apiKeyGuard, bearerOf, keyActor, type NewApiKey } from './services/keys.mts';
 export {
   MCP_PROTOCOL_VERSIONS,
   type McpHost,
@@ -68,6 +69,7 @@ export {
   type TokenRequest,
   type TokenSet,
   validRedirect,
+  type GrantRule,
 } from './services/oauth.mts';
 export { type ImportDocument, type ImportSchema, pascal, renderImport, sampleOf } from './services/openapi-import.mts';
 export { idempotencyKeySchema, type JsonSchema, jsonSchema, type OpenApiOptions, openApiDocument, openApiPath, splitInput, type SplitInput, tagOf } from './services/openapi.mts';
