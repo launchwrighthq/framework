@@ -13,7 +13,7 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer as createNetServer } from 'node:net';
 import type { AddressInfo } from 'node:net';
 import { join, relative } from 'node:path';
-import { DB, DEFAULT_TENANT_ID } from '@launchwrighthq/db';
+import { asTenant, DB, DEFAULT_TENANT_ID } from '@launchwrighthq/db';
 import {
   createPlaywrightTarget,
   createStatesCommand,
@@ -129,7 +129,7 @@ beforeAll(async () => {
   const qa = qaConfig.parse(qaSection());
   const world = await openWorld(qaApp, sections, 'local', { root: PLAYGROUND, database: 'playground_qa_pass', telegramUrl: qa.telegramUrl, registryHash: 'check' });
   try {
-    titlesAfterJob = await noteTitles(world.app.get(DB), DEFAULT_TENANT_ID);
+    titlesAfterJob = await asTenant(DEFAULT_TENANT_ID, () => noteTitles(world.app.get(DB)));
   } finally {
     await world.close();
   }

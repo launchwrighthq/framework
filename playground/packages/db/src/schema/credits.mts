@@ -10,12 +10,11 @@ export const creditGrants = table(
   'credit_grants',
   {
     id: col.id(),
-    tenantId: col.tenantId(),
     userId: uuid().notNull(),
     /** The reward claim row of `referrals.reward_claims` that paid the credits. */
     claimId: uuid().notNull(),
     credits: col.integer(),
     createdAt: col.createdAt(),
   },
-  (t) => [uniqueIndex('app_credit_grants_claim_unique').on(t.claimId)],
+  { tenant: true, extra: (t) => [uniqueIndex('app_credit_grants_claim_unique').on(t.claimId)] },
 );

@@ -1,7 +1,7 @@
 // The referrals module on the booted playground: an inviter chain from the testing kit, the product
 // reward kind `credits` with its payout writer, the app routes and the console claims page.
 import { randomUUID } from 'node:crypto';
-import { DB, DEFAULT_TENANT_ID } from '@launchwrighthq/db';
+import { asTenant, DB, DEFAULT_TENANT_ID } from '@launchwrighthq/db';
 import { REFERRAL_REWARDS, REWARD_FOLDER } from '@launchwrighthq/referrals';
 import type { ClaimRewardsAnswer, ReferralTree } from '@launchwrighthq/referrals/client';
 import { insertChain, insertClaim } from '@launchwrighthq/referrals/testing';
@@ -69,7 +69,7 @@ describe('the referrals module of the playground', () => {
     const again = await post('/v1/referrals/rewards/claim', inviter.cookie, { key });
     const paid = (100 * 10 ** CREDIT_SCALE * RATE_1) / 10_000;
     expect([first.status, ((await first.json()) as ClaimRewardsAnswer).paid, ((await again.json()) as ClaimRewardsAnswer).created]).toEqual([200, { credits: paid }, false]);
-    const grants = await booted.app.get(DB).select().from(creditGrants).where(eq(creditGrants.userId, inviter.userId));
+    const grants = await asTenant(DEFAULT_TENANT_ID, () => booted.app.get(DB).select().from(creditGrants).where(eq(creditGrants.userId, inviter.userId)));
     expect(grants.map((g) => g.credits)).toEqual([paid / 10 ** CREDIT_SCALE]);
   });
 

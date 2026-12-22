@@ -13,8 +13,8 @@ app_notes = sa.Table(
     'notes',
     metadata,
     sa.Column('id', sa.Uuid(as_uuid=False), primary_key=True, nullable=False, server_default=sa.text('gen_random_uuid()'), default=uuidv7),
-    sa.Column('tenant_id', sa.Uuid(as_uuid=False), nullable=False),
     sa.Column('title', sa.Text(), nullable=False),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
+    sa.Column('tenant_id', sa.Uuid(as_uuid=False), nullable=False),
     sa.Index('notes_tenant_id_index', 'tenant_id', unique=False),
 )

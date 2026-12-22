@@ -150,7 +150,8 @@ export default defineConfig({
     renderer: {},
     seo: {},
     // The partner console host belongs to the default tenant, as the console host of one brand does.
-    tenancy: { resolve: { order: ['host', 'single'], drivers: { host: { baseDomains: ['playground.test'], hosts: { 'partners.localhost': 'default' } } } } },
+    // The second tenant of `lw db seed tenants` answers on studio.localhost.
+    tenancy: { resolve: { order: ['host', 'single'], drivers: { host: { baseDomains: ['playground.test'], hosts: { 'partners.localhost': 'default', 'studio.localhost': 'studio' } } } } },
     webhooks: {},
     weights: {},
     telegram: {
