@@ -4,9 +4,11 @@ import { LaunchwrightError, messageOf } from '@launchwrighthq/kernel/errors';
 import { provider, type Provider } from '@launchwrighthq/kernel/provider';
 import { THEMES } from '../tokens.mts';
 import type { ComponentOverrides } from './classes.mts';
-import { mergeScale, renderCss, tailwindTheme, type Scale } from './css.mts';
+import { cssHeader, mergeScale, renderCss, tailwindTheme, type Scale } from './css.mts';
+import { KIT_LAYER, layeredCss } from './css-layers.mts';
 import { KIT_CSS } from './kit-css.mts';
 import { buildTokens, overrideRoles, type Neutral, type RoleOverrides, type ThemeTokens, type Variant } from './scheme.mts';
+import { type SidebarOverrides, type SidebarTokens, sidebarTokens } from './sidebar.mts';
 
 /** The email layout that the `mail` module reads: light colours, since most clients show light. */
 export interface MailLayout {
@@ -47,6 +49,8 @@ export interface ThemeInput {
   neutral?: Neutral;
   /** Exact values for some colour roles, over the roles from the seed, such as a brand `primary`. The contrast check runs on the result. */
   roles?: RoleOverrides;
+  /** Some colours of the app sidebar, over the dark default of both modes. */
+  sidebar?: SidebarOverrides;
   scale?: { radius?: Partial<Scale['radius']>; font?: Partial<Scale['font']> };
   /** Stylesheets that load the fonts of `scale.font`, such as `@fontsource-variable/inter`. Each becomes one `@import` at the top of the theme CSS. */
   fontImports?: readonly string[];
@@ -60,6 +64,8 @@ export interface Theme {
   readonly tokens: ThemeTokens;
   readonly scale: Scale;
   readonly fontImports: readonly string[];
+  /** Absent in a theme object that `defineTheme` did not build: the default colours. */
+  readonly sidebar?: SidebarTokens;
   readonly components: ComponentOverrides;
   readonly mail: MailLayout;
   readonly og: OgLayout;
@@ -79,9 +85,11 @@ export function defineTheme(input: ThemeInput): Theme {
     });
   }
   let tokens: ThemeTokens;
+  let sidebar: SidebarTokens;
   try {
     tokens = buildTokens({ seed: input.seed, variant: input.variant, contrast: input.contrast ?? 0, neutral: input.neutral ?? 'tinted' });
     if (input.roles !== undefined) tokens = overrideRoles(tokens, input.roles);
+    sidebar = sidebarTokens(input.sidebar);
   } catch (cause) {
     const message = messageOf(cause);
     const code = cause instanceof LaunchwrightError ? cause.code : 'ui.theme.invalid';
@@ -122,7 +130,7 @@ export function defineTheme(input: ThemeInput): Theme {
     fontFamily: scale.font.sans,
     ...input.og,
   };
-  return Object.freeze({ name: input.name, tokens, scale, fontImports: Object.freeze([...fontImports]), components: input.components ?? {}, mail, og });
+  return Object.freeze({ name: input.name, tokens, scale, fontImports: Object.freeze([...fontImports]), sidebar, components: input.components ?? {}, mail, og });
 }
 
 /** True when `value` has the shape that defineTheme returns. */
@@ -132,9 +140,16 @@ export function isTheme(value: unknown): value is Theme {
   return typeof v.name === 'string' && typeof v.tokens === 'object' && typeof v.mail === 'object' && typeof v.og === 'object';
 }
 
-/** The files that `lw theme build` writes for a theme: the variables plus the kit, and the Tailwind map. */
-export function themeCss(theme: Theme): { css: string; tailwind: string } {
-  return { css: `${renderCss(theme.tokens, theme.scale, theme.fontImports)}\n${KIT_CSS}`, tailwind: tailwindTheme(theme.tokens) };
+/**
+ * The files that `lw theme build` writes for a theme. `css` holds the variables. `kit` holds every
+ * kit rule in the kit layer, for a page that imports no component. `tailwind` holds the Tailwind map.
+ */
+export function themeCss(theme: Theme): { css: string; kit: string; tailwind: string } {
+  return {
+    css: renderCss(theme.tokens, theme.scale, theme.fontImports, theme.sidebar),
+    kit: `${cssHeader(theme.tokens)}\n${layeredCss(KIT_LAYER, KIT_CSS)}`,
+    tailwind: tailwindTheme(theme.tokens),
+  };
 }
 
 /**

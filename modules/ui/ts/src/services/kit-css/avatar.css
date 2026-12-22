@@ -1,0 +1,20 @@
+/* GENERATED from avatar.mts by pnpm --filter @launchwrighthq/ui kit-css. Do not edit. */
+@layer theme, base, components.lw-kit, components.lw-console, utilities;
+@layer components.lw-kit {
+.lw-avatar {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  overflow: hidden;
+  border-radius: var(--lw-radius-full);
+  background: var(--lw-color-primary-container);
+  color: var(--lw-color-on-primary-container);
+  font: 500 16px/1 var(--lw-font-sans);
+}
+.lw-avatar--xs { width: 24px; height: 24px; font-size: 10px; }
+.lw-avatar--sm { width: 32px; height: 32px; font-size: 13px; }
+.lw-avatar--lg { width: 56px; height: 56px; font-size: 22px; }
+.lw-avatar__image { width: 100%; height: 100%; object-fit: cover; }
+}

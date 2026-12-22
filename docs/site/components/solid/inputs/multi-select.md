@@ -4,7 +4,7 @@
 
 Kit: Client kit (Solid). Group: Inputs.
 
-A filter of several values: a button that opens a list of check boxes. The button shows the count of chosen values.
+A filter of several values: a field of chips that opens a list of check boxes with a search field. Chips past the limit fold into one +N chip.
 
 ## Examples
 
@@ -17,8 +17,26 @@ import { MultiSelect } from '@launchwrighthq/ui/solid';
 
 <MultiSelect
   label="Status"
-  options={[{"value":"draft","label":"Draft"},{"value":"sent","label":"Sent"},{"value":"paid","label":"Paid"},{"value":"overdue","label":"Overdue"},{"value":"void","label":"Void","disabled":true}]}
+  options={[{"value":"draft","label":"Draft","count":18},{"value":"sent","label":"Sent","count":240},{"value":"paid","label":"Paid","count":1902},{"value":"overdue","label":"Overdue","count":7},{"value":"void","label":"Void","disabled":true}]}
   value={["sent","paid"]}
+  maxChips={2}
+  placeholder="Any status"
+ />
+```
+
+### Folded chips
+
+<KitExample kit="solid" story="multi-select" preset="folded chips" layout="fill" />
+
+```tsx
+import { MultiSelect } from '@launchwrighthq/ui/solid';
+
+<MultiSelect
+  label="Status"
+  options={[{"value":"draft","label":"Draft","count":18},{"value":"sent","label":"Sent","count":240},{"value":"paid","label":"Paid","count":1902},{"value":"overdue","label":"Overdue","count":7},{"value":"void","label":"Void","disabled":true}]}
+  value={["draft","sent","paid","overdue"]}
+  maxChips={2}
+  placeholder="Any status"
  />
 ```
 
@@ -31,7 +49,9 @@ import { MultiSelect } from '@launchwrighthq/ui/solid';
 
 <MultiSelect
   label="Status"
-  options={[{"value":"draft","label":"Draft"},{"value":"sent","label":"Sent"},{"value":"paid","label":"Paid"},{"value":"overdue","label":"Overdue"},{"value":"void","label":"Void","disabled":true}]}
+  options={[{"value":"draft","label":"Draft","count":18},{"value":"sent","label":"Sent","count":240},{"value":"paid","label":"Paid","count":1902},{"value":"overdue","label":"Overdue","count":7},{"value":"void","label":"Void","disabled":true}]}
+  maxChips={2}
+  placeholder="Any status"
  />
 ```
 
@@ -42,19 +62,40 @@ import { MultiSelect } from '@launchwrighthq/ui/solid';
 ```tsx
 import { MultiSelect } from '@launchwrighthq/ui/solid';
 
-<MultiSelect label="Status" />
+<MultiSelect label="Status" maxChips={2} placeholder="Any status" />
+```
+
+### Disabled
+
+<KitExample kit="solid" story="multi-select" preset="disabled" layout="fill" />
+
+```tsx
+import { MultiSelect } from '@launchwrighthq/ui/solid';
+
+<MultiSelect
+  label="Status"
+  options={[{"value":"draft","label":"Draft","count":18},{"value":"sent","label":"Sent","count":240},{"value":"paid","label":"Paid","count":1902},{"value":"overdue","label":"Overdue","count":7},{"value":"void","label":"Void","disabled":true}]}
+  value={["sent","paid"]}
+  maxChips={2}
+  placeholder="Any status"
+  disabled
+ />
 ```
 
 ## Props
 
 | Name | Type | Default | Description |
 |---|---|---|---|
-| `label` | `string` | `"Status"` | The button text and the name of the list. |
-| `options` | `SelectOption[]` | `[{"value":"draft","label":"Draft"},{"value":"sent","label":"Sent"},{"value":"paid","label":"Paid"},{"value":"overdue","label":"Overdue"},{"value":"void","label":"Void","disabled":true}]` | The options: value, label and disabled. |
+| `label` | `string` | `"Status"` | The label above the field and the name of the list. |
+| `labelHidden` | `boolean` | `false` | Keeps the label for a screen reader only, such as in a toolbar. |
+| `options` | `SearchOption[]` | `[{"value":"draft","label":"Draft","count":18},{"value":"sent","label":"Sent","count":240},{"value":"paid","label":"Paid","count":1902},{"value":"overdue","label":"Overdue","count":7},{"value":"void","label":"Void","disabled":true}]` | The options: value, label, keywords, group, icon, note, count and disabled. |
 | `value` | `string[]` | `["sent","paid"]` | The chosen values. |
+| `maxChips` | `number` | `2` | How many chips show. The others fold into one +N chip. |
+| `placeholder` | `string` | `"Any status"` | The text of the field with nothing chosen. |
+| `disabled` | `boolean` | `false` | Turns the field off. |
 | `onChange` | `function` |  | Called with the chosen values in option order. |
 
 ## Links
 
 - <a href="/framework/examples/client/app/ui-elements/inputs" target="_self">Open in the Client example</a>
-- [The source of MultiSelect on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/inputs.tsx)
+- [The source of MultiSelect on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/multi-select.tsx)

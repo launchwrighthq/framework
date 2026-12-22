@@ -2,7 +2,7 @@
 // The Integrations page of the partner console: each integration with its tags, type, postbacks,
 // goals, links, last delivery and status; the filters links and tags; the row menu (Edit, Send
 // test event, Rotate secret, Recent deliveries, Remove); the wizard and the setup guide download.
-import { ActionButton, consolePage, DataGrid, type GridColumn, PrimaryAction, type RowAction, StatePill, TimeCell, useConsole, useNavigate, useWrite } from '@launchwrighthq/console/react';
+import { ActionButton, DataGrid, type GridColumn, PrimaryAction, type RowAction, StatePill, TimeCell, useConsole, useNavigate, useWrite } from '@launchwrighthq/console/react';
 import { Dialog, Select } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import { IdCell, useLinks } from './grid-filters.tsx';
@@ -14,15 +14,8 @@ import { SecretDialog } from './secret-dialog.tsx';
 import { setupGuide } from './setup-guide.mts';
 import { ManageTagsDialog, TagCell, TagFilter, useTags } from './tags.tsx';
 import { TestSend } from './test-send.tsx';
-import { partnerNav } from './top-entries.mts';
 
-export const meta = consolePage({
-  path: '/integrations',
-  permission: 'integrations.read',
-  kinds: ['partner'],
-  title: 'Integrations',
-  nav: partnerNav('integrations', { label: 'Integrations', index: 0 }),
-});
+export { partnerIntegrationsFacts as meta } from './page-facts.mts';
 
 /** The page of the Deliveries tab in the partner console. */
 export const DELIVERIES_PATH = '/integrations/deliveries';

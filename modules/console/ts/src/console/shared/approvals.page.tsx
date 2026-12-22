@@ -1,23 +1,17 @@
-import type { ApprovalCountView, ApprovalKindView, ApprovalPageView, ApprovalView } from '../../services/wire.mts';
+import type { ApprovalKindView, ApprovalPageView, ApprovalView } from '../../services/wire.mts';
 import type { ReactNode } from 'react';
-import { StatStrip } from '../../react/services/charts.tsx';
+import { StatStrip } from '../../react/services/chart-stat-strip.tsx';
 import { useConsole } from '../../react/services/context.tsx';
 import { usePoll } from '../../react/services/data.mts';
 import { DataGrid, type GridQuery } from '../../react/services/data-grid.tsx';
 import { gridQuery } from '../../react/services/endpoint-grid.tsx';
 import { type PillTone, StatePill, TimeCell } from '../../react/services/grid-cells.tsx';
-import { consolePage } from '../../react/services/page.mts';
 import { useNavigate } from '../../react/services/router.tsx';
 import { ActorCell } from './actor-cell.tsx';
 import { useListTotals } from './list-totals.mts';
 import { canReadPeople, type Person, withPeople } from './people.mts';
 
-export const meta = consolePage({
-  path: '/approvals',
-  permission: 'approvals.read',
-  nav: { group: 'platform', parent: 'operations', label: 'console.nav.approvals', icon: 'circle-check', order: 20 },
-  navCount: async (client, signal) => (await client.get<ApprovalCountView>('/approvals/count', undefined, signal)).pending,
-});
+export { approvalsFacts as meta } from './page-facts.mts';
 
 export const STATE_TONE: Record<ApprovalView['state'], PillTone> = { pending: 'warning', approved: 'success', rejected: 'error', cancelled: 'neutral' };
 const STATES = ['pending', 'approved', 'rejected', 'cancelled'] as const;

@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.mts",
     "./theme.css": "./css/theme.css",
+    "./kit.css": "./css/kit.css",
     "./tailwind.css": "./css/tailwind.css"
   },
   "scripts": {

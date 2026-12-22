@@ -1,4 +1,4 @@
-import { COLOR_ROLES } from '@launchwrighthq/ui';
+import { COLOR_ROLES } from '@launchwrighthq/ui/theme';
 import { describe, expect, it } from 'vitest';
 import { WIDGET_CSS } from '../../../../src/react/services/widget-css.mts';
 

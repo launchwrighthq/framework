@@ -4,7 +4,7 @@
 
 Kit: Admin kit (React). Group: Controls.
 
-A text field of several lines, with the label, hint and error of an input.
+A text field of several lines, with the label, hint, error and counter of an input.
 
 ## Examples
 
@@ -20,6 +20,8 @@ import { Textarea } from '@launchwrighthq/ui/react';
   placeholder="Add a note for the customer"
   rows={4}
   maxLength={500}
+  size="md"
+  count={0}
  />
 ```
 
@@ -36,6 +38,26 @@ import { Textarea } from '@launchwrighthq/ui/react';
   rows={4}
   maxLength={500}
   error="Write at least 10 characters."
+  size="md"
+  count={0}
+ />
+```
+
+### Counter
+
+<KitExample kit="react" story="textarea" preset="counter" layout="fill" />
+
+```tsx
+import { Textarea } from '@launchwrighthq/ui/react';
+
+<Textarea
+  label="Notes"
+  placeholder="Add a note for the customer"
+  rows={4}
+  maxLength={500}
+  hint="Only your team sees them."
+  size="md"
+  count={200}
  />
 ```
 
@@ -51,7 +73,9 @@ import { Textarea } from '@launchwrighthq/ui/react';
   placeholder="Add a note for the customer"
   rows={4}
   maxLength={500}
+  size="md"
   disabled
+  count={0}
  />
 ```
 
@@ -67,6 +91,8 @@ import { Textarea } from '@launchwrighthq/ui/react';
   placeholder="Add a note for the customer"
   rows={2}
   maxLength={500}
+  size="sm"
+  count={0}
  />
 ```
 
@@ -79,10 +105,16 @@ import { Textarea } from '@launchwrighthq/ui/react';
 | `rows` | `number` | `4` | The visible lines. |
 | `maxLength` | `number` | `500` | The most characters the field takes. |
 | `hint` | `string` | `""` | A line under the field. It describes the field for assistive technology. |
-| `error` | `string` | `""` | An error message. It sets aria-invalid and is announced. |
+| `error` | `string` | `""` | An error message in the place of the hint. It sets aria-invalid and is announced. |
+| `tip` | `string` | `""` | The text of an (i) tooltip after the label. |
+| `aside` | `ReactNode` | `""` | At the right end of the label row, such as a link. |
+| `labelHidden` | `boolean` | `false` | Keeps the label for assistive technology only. |
+| `reserveLine` | `boolean` | `false` | Keeps the line under the field when it has no message. |
+| `size` | `TextInputSize` | `"md"` | The height of the field. |
 | `disabled` | `boolean` | `false` | Turns the field off. |
+| `count` | `number` | `0` | The character limit of the counter. Leave it out for no counter. |
 
 ## Links
 
 - <a href="/framework/examples/admin/ui-elements/controls" target="_self">Open in the Admin example</a>
-- [The source of Textarea on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/controls.tsx)
+- [The source of Textarea on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/text-input.tsx)

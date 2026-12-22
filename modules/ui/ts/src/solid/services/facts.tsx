@@ -5,6 +5,7 @@
 import { type Accessor, createContext, createSignal, type JSX, onCleanup, onMount, useContext } from 'solid-js';
 import { FACT_COOKIES, type ServerFacts, type Viewport } from '../../services/facts.mts';
 import { browserTimeZone, watchViewport, writeFact } from '../../services/live-facts.mts';
+import { onTick } from '../../services/shared-tick.mts';
 
 interface FactsState {
   facts: ServerFacts | undefined;
@@ -60,8 +61,7 @@ export function useNow(opts: NowOptions = {}): Accessor<number> {
       setNow(read());
       const tick = opts.tickMs ?? 30_000;
       if (tick <= 0) return;
-      const timer = setInterval(() => setNow(read()), tick);
-      onCleanup(() => clearInterval(timer));
+      onCleanup(onTick(tick, () => setNow(read())));
     });
   }
   return now;

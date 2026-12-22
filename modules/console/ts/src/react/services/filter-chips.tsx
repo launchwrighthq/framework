@@ -2,6 +2,7 @@
 // `chips` draws them in the grid toolbar; a page draws them over a board.
 import { cx, ToggleGroup } from '@launchwrighthq/ui/react';
 import type { ReactNode } from 'react';
+import './css/chips.css';
 
 export interface FilterChip {
   /** The filter value. `''` is the choice with no filter, such as "All". */

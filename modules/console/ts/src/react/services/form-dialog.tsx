@@ -1,7 +1,7 @@
 // The overlay forms of a console page. A create flow opens in a sheet on the right edge, and a
 // short edit in a dialog. Cancel, Escape, the close button and the scrim close it, and ask first
 // while the form is dirty. The route leave guard stays off, because the overlay holds the whole form.
-import { Alert, Button, Dialog, Sheet, SheetActions, type SheetSize, startControl, useOverlayClose } from '@launchwrighthq/ui/react';
+import { Alert, Button, Dialog, Sheet, SheetFooter, type SheetSize, startControl, useOverlayClose } from '@launchwrighthq/ui/react';
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { useConsole } from './context.tsx';
 import { Form, FormRootError, type ZodForm } from './form.tsx';
@@ -87,12 +87,12 @@ export function SheetForm<T extends Record<string, unknown>>({ form, onSubmit, s
         {children}
         <FormRootError errors={form.errors} />
       </div>
-      <SheetActions>
+      <SheetFooter>
         <CancelButton />
         <Button type="submit" loading={busy ?? false}>
           {submitLabel ?? t('console.form.save')}
         </Button>
-      </SheetActions>
+      </SheetFooter>
     </form>
   );
 }
@@ -146,8 +146,9 @@ function DialogForm<T extends Record<string, unknown>>({ form, onSubmit, submitL
 
 /** A short edit in a modal dialog. A create flow opens in a `FormSheet`. */
 export function FormDialog<T extends Record<string, unknown>>({ open, onClose, title, description, ...form }: FormDialogProps<T>): ReactNode {
+  const { t } = useConsole();
   return (
-    <Dialog open={open} onClose={onClose} title={title} description={description} className="lw-console-form-dialog">
+    <Dialog open={open} onClose={onClose} title={title} description={description} closeLabel={t('console.form.close')} className="lw-console-form-dialog">
       <DialogForm {...form} />
     </Dialog>
   );

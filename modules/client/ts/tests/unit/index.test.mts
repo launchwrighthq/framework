@@ -1,5 +1,5 @@
 // The small parts of the core: i18n runtime, document helpers, assets, tokens, platform and loaders.
-import { buildTokens } from '@launchwrighthq/ui';
+import { buildTokens } from '@launchwrighthq/ui/theme';
 import { describe, expect, it } from 'vitest';
 import {
   chromeColors,

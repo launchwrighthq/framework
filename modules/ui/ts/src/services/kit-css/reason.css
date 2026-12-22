@@ -1,0 +1,7 @@
+/* GENERATED from reason.mts by pnpm --filter @launchwrighthq/ui kit-css. Do not edit. */
+@layer theme, base, components.lw-kit, components.lw-console, utilities;
+@layer components.lw-kit {
+.lw-reason { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+/* The footer of the dialog brings its own space, so it takes back part of the grid gap. */
+.lw-reason__actions { margin-top: -8px; }
+}

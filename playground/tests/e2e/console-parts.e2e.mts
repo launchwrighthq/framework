@@ -208,7 +208,8 @@ async function openDrawer(page: Page, path: string, button: string): Promise<Loc
   await expect(drawer).toBeVisible();
   const view = page.viewportSize() ?? WIDE;
   const width = Math.min(DRAWER_WIDTH, view.width);
-  expect(await box(drawer)).toEqual({ x: view.width - width, y: 0, width, height: view.height });
+  // The drawer slides in, so its box holds only when the motion ends.
+  await expect.poll(() => box(drawer)).toEqual({ x: view.width - width, y: 0, width, height: view.height });
   return drawer;
 }
 
@@ -295,6 +296,7 @@ test.describe('the drawer of each create flow', () => {
   test('keeps both buttons in view before and after a scroll of a long body', async ({ page }) => {
     await page.setViewportSize(SHORT);
     const drawer = await openDrawer(page, '/webhooks', 'Add endpoint');
+    const body = drawer.locator('.lw-sheet__body');
     const buttons = [drawer.getByRole('button', { name: 'Cancel' }), drawer.getByRole('button', { name: 'Add endpoint' })];
     const expectInView = async (): Promise<void> => {
       for (const button of buttons) {
@@ -307,11 +309,11 @@ test.describe('the drawer of each create flow', () => {
         expect(onTop).toBe(true);
       }
     };
-    expect(await drawer.evaluate((el) => [el.scrollTop, el.scrollHeight > el.clientHeight])).toEqual([0, true]);
+    expect(await body.evaluate((el) => [el.scrollTop, el.scrollHeight > el.clientHeight])).toEqual([0, true]);
     await expectInView();
-    expect(await drawer.evaluate((el) => el.scrollTop)).toBe(0);
-    await drawer.evaluate((el) => el.scrollTo(0, el.scrollHeight));
-    expect(await drawer.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    expect(await body.evaluate((el) => el.scrollTop)).toBe(0);
+    await body.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    expect(await body.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
     await expectInView();
   });
 

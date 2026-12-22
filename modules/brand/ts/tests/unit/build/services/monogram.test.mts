@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
-import { defineTheme } from '@launchwrighthq/ui';
+import { defineTheme } from '@launchwrighthq/ui/theme';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { brandOutputs, icoSizes, maskableReach, openFont, pngSize, syncBrandFiles, type BrandOutput } from '../../../../src/build/index.mts';
 import { FONT } from '../../../support/paths.mts';

@@ -2,23 +2,15 @@
 // The Payments page of the partner console: the tiles of the range and the payments of the users of
 // the partner, each with the payment label of the product. It mounts only while the payments
 // switch of the partner is on.
-import { consolePage, DataGrid, type GridQuery, StatStrip, TimeCell, useConsole } from '@launchwrighthq/console/react';
+import { DataGrid, type GridQuery, StatStrip, TimeCell, useConsole } from '@launchwrighthq/console/react';
 import { type ReactNode, useState } from 'react';
 import { count, money, partnerRange } from './figures.tsx';
 import { linkFilter, RANGE_FILTER, UserCell, useLinks } from './grid-filters.tsx';
 import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
 import { UserDrawer } from './user-drawer.tsx';
-import { partnerNav } from './top-entries.mts';
 
-export const meta = consolePage({
-  path: '/payments',
-  permission: 'payments.read',
-  feature: 'payments',
-  kinds: ['partner'],
-  title: 'Payments',
-  nav: partnerNav('payments'),
-});
+export { partnerPaymentsFacts as meta } from './page-facts.mts';
 
 export interface PaymentRow {
   paymentId: string;

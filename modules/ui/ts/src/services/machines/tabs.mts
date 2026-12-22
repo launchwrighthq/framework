@@ -1,5 +1,5 @@
 // The state machine of the tabs (WAI-ARIA tabs pattern with automatic activation).
-import { rovingIndex } from '../keys.mts';
+import { type Orientation, rovingIndex } from '../keys.mts';
 import { KitMachine } from './machine.mts';
 
 export interface TabsMachineItem {
@@ -13,6 +13,8 @@ export interface TabsMachineProps {
   value?: string | undefined;
   defaultValue?: string | undefined;
   onChange?: ((id: string) => void) | undefined;
+  /** A vertical list also takes ArrowUp and ArrowDown. Default `horizontal`. */
+  orientation?: Orientation | undefined;
 }
 
 /** The arrow keys, Home and End select the next enabled tab. The parent value wins over the own one. */
@@ -33,9 +35,12 @@ export class TabsMachine extends KitMachine<{ own: string }> {
 
   /** Selects the tab that `key` moves to. Gives its index for the focus, or null for another key. */
   key(key: string): number | null {
-    const { items } = this.props();
+    const { items, orientation } = this.props();
+    const off = (i: number): boolean => items[i]?.disabled === true;
     const current = items.findIndex((item) => item.id === this.selected());
-    const next = rovingIndex(key, current, items.length, (i) => items[i]?.disabled === true);
+    // A vertical list turns to a row on a narrow screen, so the sideways arrows work in both.
+    const across = rovingIndex(key, current, items.length, off);
+    const next = across ?? (orientation === 'vertical' ? rovingIndex(key, current, items.length, off, 'vertical') : null);
     const item = next === null ? undefined : items[next];
     if (next === null || item === undefined) return null;
     this.select(item.id);

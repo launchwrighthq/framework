@@ -3,7 +3,8 @@
 // of its links against the prior period with the paying and played-first people, the users per day,
 // the links that open it with "New link", the chat as a reader meets it, the BotFather checklist,
 // and Edit, which files a `bot_update` request for a live bot.
-import { type ConsoleRange, consolePage, CounterGroup, StackedBars, useConsole, useNavigate, useParams, usePoll, useWrite } from '@launchwrighthq/console/react';
+import { type ConsoleRange, CounterGroup, useConsole, useNavigate, useParams, usePoll, useWrite } from '@launchwrighthq/console/react';
+import { StackedBars } from '@launchwrighthq/console/react/charts';
 import { Alert, Badge, Button, Card, CopyButton, Dialog, EmptyState, Input } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import { BotChecklistDialog } from './bot-checklist.tsx';
@@ -14,13 +15,7 @@ import { count, money, partnerRange, PARTNER_RANGES, shortDay } from './figures.
 import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
 
-export const meta = consolePage({
-  path: '/links/bots/:id',
-  permission: 'links.read',
-  kinds: ['partner'],
-  title: 'Bot',
-  feature: 'bots',
-});
+export { partnerBotFacts as meta } from './page-facts.mts';
 
 interface Figures {
   starts: number;

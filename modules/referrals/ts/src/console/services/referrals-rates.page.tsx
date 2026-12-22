@@ -1,18 +1,12 @@
 /** @jsxImportSource react */
 // The Rates tab of the Referrals page: the network depth from config, the rate of each level, the
 // rate editor with a reason in a dialog, and the history of rate changes.
-import { consolePage, DataGrid, EndpointGrid, FormField, type GridColumn, PageHeader, refreshAll, shortId, TimeCell, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
+import { DataGrid, EndpointGrid, FormField, type GridColumn, PageHeader, refreshAll, shortId, TimeCell, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
 import { Button, Card, Dialog, useKitClass } from '@launchwrighthq/ui/react';
 import { type FormEvent, type ReactNode, useState } from 'react';
 import type { RateChangeView, RatesView } from '../http/rates.mts';
 
-export const meta = consolePage({
-  path: '/referrals/rates',
-  permission: 'referrals.read',
-  title: 'Referrals',
-  section: 'Referrals',
-  tab: { label: 'Rates', order: 20 },
-});
+export { referralsRatesFacts as meta } from './page-facts.mts';
 
 /** A rate in percent with at most two decimals, 100 at most. */
 const PERCENT = /^\d{1,3}(?:\.\d{1,2})?$/;

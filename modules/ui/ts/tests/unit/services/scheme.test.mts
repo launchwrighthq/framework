@@ -1,7 +1,8 @@
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { describe, expect, it } from 'vitest';
 import { argbFromHex, Hct } from '@material/material-color-utilities';
-import { buildTokens, checkContrast, COLOR_ROLES, STATUS_BASES, STATUS_TONES, VARIANTS, type Variant } from '../../../src/index.mts';
+import { checkContrast, STATUS_BASES, STATUS_TONES, type Variant } from '../../../src/index.mts';
+import { buildTokens, COLOR_ROLES, VARIANTS } from '../../../src/services/theme-entry.mts';
 
 const HEX = /^#[0-9a-f]{6}$/;
 

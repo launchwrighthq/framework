@@ -3,7 +3,8 @@
 // strip over one range, then the cards of users, conversion, daily, geo and payments, each over its
 // own range. A landing link adds its landing section; a bot link adds the card of its bot, with
 // the figures of the bot over the range of the page.
-import { BarList, type ConsoleRange, RangeSelect, StackedBars, StatStrip, TimeSeries, useConsole, usePoll } from '@launchwrighthq/console/react';
+import { BarList, type ConsoleRange, RangeSelect, StatStrip, useConsole, usePoll } from '@launchwrighthq/console/react';
+import { StackedBars, TimeSeries } from '@launchwrighthq/console/react/charts';
 import { Alert, Badge, Button, Card, EmptyState, ListSkeleton, ToggleGroup } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import type { BotWire } from '../../http/bots-schema.mts';

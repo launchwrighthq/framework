@@ -2,7 +2,7 @@
 // bars of each minute, the live mark and the row of the two lists. `CONSOLE_CSS` holds it.
 export const REALTIME_CSS = `
 .lw-console-live { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 400; color: var(--lw-color-on-surface-variant); }
-.lw-console-live-dot { width: 8px; height: 8px; border-radius: var(--lw-radius-full); background: var(--lw-color-success); }
+.lw-console-live-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--lw-color-success); }
 .lw-console-realtime-stage { position: relative; container-type: inline-size; min-width: 0; }
 .lw-console-realtime-stage .lw-console-map { min-height: 0; }
 .lw-console-realtime-card { position: absolute; left: 12px; bottom: 12px; z-index: 5; display: grid; gap: 12px; width: min(26rem, calc(100% - 24px)); padding: 16px; border: 1px solid var(--lw-color-outline-variant); border-radius: 16px; background: var(--lw-color-surface-container-lowest); box-shadow: 0 4px 12px color-mix(in srgb, var(--lw-color-shadow) 12%, transparent); }

@@ -8,6 +8,7 @@ import { errorText } from './client.mts';
 import { useConsole } from './context.tsx';
 import { DateField } from './date-field.tsx';
 import { type ChipOption, ChipPicker, FormField } from './form-layout.tsx';
+import './css/form.css';
 
 export type JsonCheck = { ok: true; value: unknown } | { ok: false; message: string };
 

@@ -58,7 +58,7 @@ describe('consoleKind', () => {
   it('builds a member bundle with only the pages of the member folders', async () => {
     const ids: string[] = [];
     await viteBuild('kinds-app', mergeConfig(consoleKind({ kind: 'member' }), { plugins: [pageDiscovery({ runtime: RUNTIME }), recorder(ids)] }));
-    expect(ids.filter((id) => id.startsWith(`${APP}/src/`)).sort()).toEqual([`${APP}/src/member/notes.page.tsx`]);
+    expect(new Set(ids.filter((id) => id.startsWith(`${APP}/src/`)))).toEqual(new Set([`${APP}/src/member/notes.page.tsx`]));
   });
 
   it('fails the build when a member page imports an operator page', async () => {

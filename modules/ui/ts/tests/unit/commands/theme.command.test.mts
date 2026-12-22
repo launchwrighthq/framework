@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { readVersionFile } from '@launchwrighthq/kernel';
 import { describe, expect, it } from 'vitest';
 import { themeCommand } from '../../../src/commands/theme.command.mts';
-import { defineTheme, themeCss } from '../../../src/index.mts';
+import { defineTheme, themeCss } from '../../../src/services/theme-entry.mts';
 
 const UI_PACKAGE = join(import.meta.dirname, '../../..');
 const REPO_ROOT = join(import.meta.dirname, '../../../../../..');
@@ -42,7 +42,7 @@ describe('lw theme', () => {
     const { code, out } = await run(['new', 'ocean-blue', '--seed', '#0277BD', '--variant', 'Content'], dir);
     expect(code).toBe(0);
     const pkgDir = join(dir, 'themes/ocean-blue');
-    expect(out).toEqual(['package.json', 'src/index.mts', 'README.md', 'css/theme.css', 'css/tailwind.css'].map((p) => `wrote ${join(pkgDir, p)}`));
+    expect(out).toEqual(['package.json', 'src/index.mts', 'README.md', 'css/theme.css', 'css/kit.css', 'css/tailwind.css'].map((p) => `wrote ${join(pkgDir, p)}`));
     const pkg = JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8')) as Record<string, any>;
     expect(pkg.name).toBe('theme-ocean-blue');
     expect(pkg.exports['.']).toBe('./src/index.mts');
@@ -52,6 +52,8 @@ describe('lw theme', () => {
     expect(index).toContain('export const oceanBlueThemeProvider = themeProvider(oceanBlueTheme);');
     const fresh = themeCss(defineTheme({ name: 'ocean-blue', seed: '#0277bd', variant: 'Content' }));
     expect(readFileSync(join(pkgDir, 'css/theme.css'), 'utf8')).toBe(fresh.css);
+    expect(readFileSync(join(pkgDir, 'css/kit.css'), 'utf8')).toBe(fresh.kit);
+    expect(pkg.exports['./kit.css']).toBe('./css/kit.css');
 
     expect(await run(['build', 'themes/ocean-blue', '--check'], dir)).toEqual({ code: 0, out: [], err: [] });
   });
@@ -66,7 +68,7 @@ describe('lw theme', () => {
       out: [`${join(pkgDir, 'css/tailwind.css')}: differs; run lw theme build`],
       err: [],
     });
-    expect((await run(['build'], pkgDir)).out).toEqual([`wrote ${join(pkgDir, 'css/theme.css')}`, `wrote ${join(pkgDir, 'css/tailwind.css')}`]);
+    expect((await run(['build'], pkgDir)).out).toEqual(['css/theme.css', 'css/kit.css', 'css/tailwind.css'].map((p) => `wrote ${join(pkgDir, p)}`));
     expect((await run(['build', '--check'], pkgDir)).code).toBe(0);
   });
 

@@ -15,7 +15,7 @@ A state word with a coloured dot, for example "Active" or "Failed". The word car
 ```tsx
 import { StatusBadge } from '@launchwrighthq/ui/solid';
 
-<StatusBadge tone="success">Active</StatusBadge>
+<StatusBadge tone="success" size="md">Active</StatusBadge>
 ```
 
 ### Failed
@@ -25,7 +25,7 @@ import { StatusBadge } from '@launchwrighthq/ui/solid';
 ```tsx
 import { StatusBadge } from '@launchwrighthq/ui/solid';
 
-<StatusBadge tone="error">Failed</StatusBadge>
+<StatusBadge tone="error" size="md">Failed</StatusBadge>
 ```
 
 ### Pending
@@ -35,7 +35,7 @@ import { StatusBadge } from '@launchwrighthq/ui/solid';
 ```tsx
 import { StatusBadge } from '@launchwrighthq/ui/solid';
 
-<StatusBadge tone="warning">Pending</StatusBadge>
+<StatusBadge tone="warning" size="md">Pending</StatusBadge>
 ```
 
 ### Draft
@@ -45,7 +45,27 @@ import { StatusBadge } from '@launchwrighthq/ui/solid';
 ```tsx
 import { StatusBadge } from '@launchwrighthq/ui/solid';
 
-<StatusBadge tone="neutral">Draft</StatusBadge>
+<StatusBadge tone="neutral" size="md">Draft</StatusBadge>
+```
+
+### Pill
+
+<KitExample kit="solid" story="status-badge" preset="pill" />
+
+```tsx
+import { StatusBadge } from '@launchwrighthq/ui/solid';
+
+<StatusBadge tone="success" variant="soft" size="md">Active</StatusBadge>
+```
+
+### Small pill
+
+<KitExample kit="solid" story="status-badge" preset="small pill" />
+
+```tsx
+import { StatusBadge } from '@launchwrighthq/ui/solid';
+
+<StatusBadge tone="success" variant="outline" size="sm">Active</StatusBadge>
 ```
 
 ## Props
@@ -54,8 +74,10 @@ import { StatusBadge } from '@launchwrighthq/ui/solid';
 |---|---|---|---|
 | `children` | `string` | `"Active"` | The state word. |
 | `tone` | `StatusTone` | `"success"` | The colour of the dot. |
+| `variant` | `BadgeVariant` | `""` | Draws the word in a pill. Empty: the dot and the plain word. |
+| `size` | `BadgeSize` | `"md"` | The size of the word. |
 
 ## Links
 
 - <a href="/framework/examples/client/app/ui-elements/content" target="_self">Open in the Client example</a>
-- [The source of StatusBadge on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/content.tsx)
+- [The source of StatusBadge on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/status-badge.tsx)

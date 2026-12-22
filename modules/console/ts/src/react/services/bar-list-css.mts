@@ -1,5 +1,5 @@
-// The CSS of `BarList` and of the HTML axis values of a hand-drawn chart. `CONSOLE_CSS` holds it; it
-// reads the `--lw-*` variables of the theme CSS like the rest of the console.
+// The CSS of `BarList`. It reads the `--lw-*` variables of the theme CSS like the rest of the
+// console.
 export const BAR_LIST_CSS = `
 .lw-console-bar-list, .lw-console-bar-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
 .lw-console-bar-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 16px; row-gap: 6px; align-items: center; }
@@ -19,8 +19,4 @@ export const BAR_LIST_CSS = `
 .lw-console-bar-count { display: inline-grid; place-items: center; min-width: 24px; height: 20px; padding: 0 6px; border-radius: var(--lw-radius-full); background: var(--lw-color-surface-container-high); font-size: 12px; font-variant-numeric: tabular-nums; }
 .lw-console-bar-rest > ul { padding-top: 0; }
 .lw-console-bar-empty { margin: 0; color: var(--lw-color-on-surface-variant); }
-span.lw-console-chart-tick { position: absolute; font-size: 11px; line-height: 1; color: var(--lw-color-on-surface-variant); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
-span.lw-console-chart-tick[data-axis="y"] { left: 0; width: 40px; text-align: right; transform: translateY(50%); }
-span.lw-console-chart-tick[data-axis="x"] { bottom: 0; transform: translateX(-50%); }
-.lw-console-chart-grid { stroke: var(--lw-console-line); stroke-width: 1; stroke-dasharray: 3 3; }
 `;

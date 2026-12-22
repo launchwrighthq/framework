@@ -1,23 +1,17 @@
 import { Card, Input, useNow } from '@launchwrighthq/ui/react';
 import { type ReactNode, useRef, useState } from 'react';
 import { BarList } from '../../react/services/bar-list.tsx';
-import { StatStrip, type StatStripCell } from '../../react/services/charts.tsx';
+import { StatStrip, type StatStripCell } from '../../react/services/chart-stat-strip.tsx';
 import { useConfirm } from '../../react/services/confirm.tsx';
 import { useConsole } from '../../react/services/context.tsx';
 import { usePoll, useWrite } from '../../react/services/data.mts';
 import { EndpointGrid } from '../../react/services/endpoint-grid.tsx';
 import { type PillTone, StatePill, TimeCell } from '../../react/services/grid-cells.tsx';
 import type { RowAction } from '../../react/services/grid-row-actions.tsx';
-import { consolePage } from '../../react/services/page.mts';
 import { useListTotals } from '../shared/list-totals.mts';
 import { covers, formatMinor, netBy, type PaymentFigureRow, windows } from './payment-figures.mts';
 
-export const meta = consolePage({
-  path: '/payments',
-  permission: 'payments.read',
-  scope: 'platform',
-  nav: { group: 'overview', parent: 'payments', label: 'console.nav.payments', icon: 'credit-card', order: 10 },
-});
+export { paymentsFacts as meta } from './page-facts.mts';
 
 // A local copy of the wire type `PaymentView` of `@launchwrighthq/payments/console`: the console
 // package does not depend on `payments`.

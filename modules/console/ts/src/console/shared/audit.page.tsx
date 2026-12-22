@@ -6,16 +6,11 @@ import { usePoll } from '../../react/services/data.mts';
 import { DataGrid, type GridFilter, type GridQuery } from '../../react/services/data-grid.tsx';
 import type { GridSort } from '../../react/services/grid-state.mts';
 import { StatePill, TimeCell } from '../../react/services/grid-cells.tsx';
-import { consolePage } from '../../react/services/page.mts';
 import { useSearchParams } from '../../react/services/router.tsx';
 import { ActorCell, IdCopy } from './actor-cell.tsx';
 import { canReadPeople, type Person, withPeople } from './people.mts';
 
-export const meta = consolePage({
-  path: '/audit',
-  permission: 'audit.read',
-  nav: { group: 'platform', parent: 'operations', label: 'console.nav.audit', icon: 'scroll-text', order: 30 },
-});
+export { auditFacts as meta } from './page-facts.mts';
 
 /** An audit row with the person of its actor. */
 type AuditRow = AuditRowView & { person: Person | null };

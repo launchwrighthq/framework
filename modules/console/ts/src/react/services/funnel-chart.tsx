@@ -8,6 +8,7 @@ import { defaultValue, type ValueFormat } from './chart-format.mts';
 import { ChartFrame, useT, useWidth } from './chart-frame.tsx';
 import { funnelNarrows, funnelSegment, shareText } from './chart-geometry.mts';
 import type { Translate } from './i18n.mts';
+import './css/chart.css';
 
 /** Below this width of its own box, in pixels, the funnel runs top to bottom. */
 export const FUNNEL_VERTICAL_BELOW = 480;

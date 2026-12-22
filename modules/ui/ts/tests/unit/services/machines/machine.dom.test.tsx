@@ -43,9 +43,9 @@ function menuByMachine(): { states: MenuView[]; chosen: string[] } {
     () => undefined,
   );
   const states = MENU_KEYS.map((key) => {
-    if (m.state().open) m.listKey(key);
+    if (m.state().open) m.listKey({ key });
     else m.triggerKey(key);
-    return { ...m.state() };
+    return { open: m.state().open, active: m.state().path[0] ?? -1 };
   });
   return { states, chosen };
 }

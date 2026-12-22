@@ -3,7 +3,7 @@
 // that grows, and the loading and empty states.
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { FUNNEL_VERTICAL_BELOW, FunnelChart, type FunnelStep } from '../../../../src/react/index.mts';
+import { FUNNEL_VERTICAL_BELOW, FunnelChart, type FunnelStep } from '../../../../src/react/services/charts.tsx';
 
 afterEach(() => {
   cleanup();

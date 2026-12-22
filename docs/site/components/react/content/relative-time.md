@@ -4,7 +4,7 @@
 
 Kit: Admin kit (React). Group: Content.
 
-A time as "5 minutes ago" in a time element. The exact time is its title.
+A time as "5 minutes ago" in a time element. The exact time is its tooltip, and all texts of a page share one timer.
 
 ## Examples
 
@@ -15,7 +15,7 @@ A time as "5 minutes ago" in a time element. The exact time is its title.
 ```tsx
 import { RelativeTime } from '@launchwrighthq/ui/react';
 
-<RelativeTime at="2026-12-15T09:30:00Z" tickMs={30000} locale="en" />
+<RelativeTime at="2026-12-15T09:30:00Z" tickMs={60000} locale="en" />
 ```
 
 ### German
@@ -25,7 +25,7 @@ import { RelativeTime } from '@launchwrighthq/ui/react';
 ```tsx
 import { RelativeTime } from '@launchwrighthq/ui/react';
 
-<RelativeTime at="2026-12-15T09:30:00Z" tickMs={30000} locale="de" />
+<RelativeTime at="2026-12-15T09:30:00Z" tickMs={60000} locale="de" />
 ```
 
 ### Last year
@@ -35,7 +35,7 @@ import { RelativeTime } from '@launchwrighthq/ui/react';
 ```tsx
 import { RelativeTime } from '@launchwrighthq/ui/react';
 
-<RelativeTime at="2025-06-01T12:00:00Z" tickMs={30000} locale="en" />
+<RelativeTime at="2025-06-01T12:00:00Z" tickMs={60000} locale="en" />
 ```
 
 ### No tick
@@ -53,10 +53,10 @@ import { RelativeTime } from '@launchwrighthq/ui/react';
 | Name | Type | Default | Description |
 |---|---|---|---|
 | `at` | `string` | `"2026-12-15T09:30:00Z"` | An ISO time, a Date or milliseconds. |
-| `tickMs` | `number` | `30000` | Writes the text again on this interval, in milliseconds. 0 turns it off. |
+| `tickMs` | `number` | `60000` | Writes the text again on this interval, in milliseconds. 0 turns it off. |
 | `locale` | `'en' \| 'de' \| 'fr' \| 'ja'` | `"en"` | The language of the text. |
 
 ## Links
 
 - <a href="/framework/examples/admin/ui-elements/content" target="_self">Open in the Admin example</a>
-- [The source of RelativeTime on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/content.tsx)
+- [The source of RelativeTime on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/relative-time.tsx)

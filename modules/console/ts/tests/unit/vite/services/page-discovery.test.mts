@@ -2,12 +2,12 @@
 // `vite build` of a fixture app whose pages no file lists.
 import { EventEmitter } from 'node:events';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { tmpDir } from '@launchwrighthq/testing';
 import type { Plugin, ViteDevServer } from 'vite';
 import { describe, expect, it } from 'vitest';
 import { findPageFiles, PAGES_MODULE, pageDiscovery, pagesModuleCode } from '../../../../src/vite/index.mts';
-import { FIXTURES, recorder, viteBuild } from '../../../support/vite-build.mts';
+import { type ChunkFiles, chunkRecorder, FIXTURES, viteBuild } from '../../../support/vite-build.mts';
 
 const RUNTIME = join(import.meta.dirname, '..', '..', '..', '..', 'src', 'react', 'services', 'page-discovery.mts');
 
@@ -37,13 +37,13 @@ describe('findPageFiles', () => {
 });
 
 describe('pagesModuleCode', () => {
-  it('imports each file and passes the files with their app paths to discoveredPages', () => {
+  it('reads the facts of each file and imports the file by route', () => {
     const code = pagesModuleCode('/app', ['/app/src/a.page.tsx'], '@launchwrighthq/console/react');
     expect(code.split('\n')).toEqual([
-      'import { discoveredPages } from "@launchwrighthq/console/react";',
-      'import * as page0 from "/app/src/a.page.tsx";',
+      'import { discoveredPages, lazyPage } from "@launchwrighthq/console/react";',
+      'import { meta as meta0 } from "/app/src/a.page.tsx?lw-facts";',
       'export const pageFiles = [',
-      '  ["src/a.page.tsx", page0],',
+      '  ["src/a.page.tsx", lazyPage(meta0, () => import("/app/src/a.page.tsx"))],',
       '];',
       'export const pages = discoveredPages(pageFiles);',
       '',
@@ -80,10 +80,27 @@ describe('pageDiscovery', () => {
     expect(sent).toEqual([{ type: 'full-reload' }, { type: 'full-reload' }]);
   });
 
-  it('builds an app whose page files reach the bundle with no list of them', async () => {
-    const ids: string[] = [];
-    await viteBuild('discovery-app', { plugins: [pageDiscovery({ runtime: RUNTIME }), recorder(ids)] });
-    const app = join(FIXTURES, 'discovery-app');
-    expect(ids.filter((id) => id.startsWith(`${app}/src/`)).sort()).toEqual([`${app}/src/pages/notes.page.tsx`, `${app}/src/pages/ops/queue.page.tsx`]);
+  it('builds an app whose page files each get a chunk of their own', async () => {
+    const chunks: ChunkFiles[] = [];
+    await viteBuild('discovery-app', { plugins: [pageDiscovery({ runtime: RUNTIME }), chunkRecorder(chunks)] });
+    const pages = join(FIXTURES, 'discovery-app', 'src', 'pages');
+    for (const file of [join(pages, 'notes.page.tsx'), join(pages, 'ops', 'queue.page.tsx')]) {
+      expect(chunks.filter((c) => c.ids.includes(file)).map((c) => c.first)).toEqual([false]);
+      expect(chunks.filter((c) => c.ids.includes(`${file}?lw-facts`)).map((c) => c.first)).toEqual([true]);
+    }
+  });
+
+  it('leaves the pages of a module that is not enabled out of a build', async () => {
+    const chunks: ChunkFiles[] = [];
+    await viteBuild('console-app', { plugins: [pageDiscovery({ runtime: RUNTIME, modules: ['auth', 'rbac'] }), chunkRecorder(chunks)] });
+    const pages = chunks.flatMap((c) => c.ids).filter((id) => id.includes('/src/console/shared/') && id.endsWith('.page.tsx'));
+    expect(pages.map((id) => basename(id)).sort()).toEqual(['admins.page.tsx', 'dashboard.page.tsx', 'roles.page.tsx', 'sessions.page.tsx', 'user.page.tsx', 'users.page.tsx']);
+    expect(chunks.filter((c) => c.first).flatMap((c) => c.ids).filter((id) => id.endsWith('.page.tsx'))).toEqual([]);
+  });
+
+  it('keeps every page in a build with modules false', async () => {
+    const chunks: ChunkFiles[] = [];
+    await viteBuild('console-app', { plugins: [pageDiscovery({ runtime: RUNTIME, modules: false }), chunkRecorder(chunks)] });
+    expect(chunks.some((c) => c.ids.some((id) => id.endsWith('/shared/webhooks.page.tsx')))).toBe(true);
   });
 });
