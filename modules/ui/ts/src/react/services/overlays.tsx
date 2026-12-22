@@ -19,7 +19,7 @@ import Info from 'lucide-react/icons/info';
 import X from 'lucide-react/icons/x';
 import { anchorPanel } from '../../services/anchor.mts';
 import { type CloseGuard, type CloseGuards, createCloseGuards } from '../../services/close-guard.mts';
-import { focusInOtherModal, tabbables } from '../../services/focus.mts';
+import { focusInOtherModal, startControl } from '../../services/focus.mts';
 import { applyKey } from '../../services/machines/machine.mts';
 import { DisclosureMachine, overlayKey, TooltipMachine } from '../../services/machines/overlay.mts';
 import { hasOpenOverlay, subscribeOverlays, trackOverlay } from '../../services/overlay-stack.mts';
@@ -62,7 +62,7 @@ function useLayer(open: boolean, onClose: () => void, panel: RefObject<HTMLEleme
     const own = panel.current;
     const untrack = trackOverlay(dismiss, { exclusive: exclusive ?? false });
     const release = lock ? lockScroll() : undefined;
-    if (focus && own) (tabbables(own)[0] ?? own).focus();
+    if (focus && own) (startControl(own) ?? own).focus();
     return () => {
       untrack();
       release?.();
@@ -120,7 +120,7 @@ export interface DialogProps {
 
 /**
  * A modal dialog: `role="dialog"`, `aria-modal`, labelled by its title. On open the focus moves to
- * the first focusable element inside, Tab stays inside, Escape closes, and on close the focus goes
+ * the first control inside, or inside a `data-autofocus="true"` element, Tab stays inside, Escape closes, and on close the focus goes
  * back to the element that had it before. While open it is in the overlay stack and the page does
  * not scroll. Escape and the scrim ask the close guards of the content first (`useCloseGuard`).
  */
@@ -161,10 +161,14 @@ export function Dialog({ open, onClose, title, description, className, children,
 }
 
 export type SheetSide = 'bottom' | 'right' | 'left';
+/** The width of a left or right sheet: 384, 448, 512, 576, 672 or 768 px. */
+export type SheetSize = 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl';
 
 export interface SheetProps extends DialogProps {
   /** The edge the sheet comes from. Default `right`. */
   side?: SheetSide;
+  /** The width. A narrower screen gets the full width. The bottom side ignores it. Default 480 px. */
+  size?: SheetSize;
   /** Closes every other open overlay before the sheet opens. */
   exclusive?: boolean;
   /** The label of the close button. */
@@ -175,7 +179,7 @@ export interface SheetProps extends DialogProps {
  * A modal panel on one edge of the screen, with a scrim. It has the keyboard rules of `Dialog`,
  * a close button, the overlay stack record, the scroll lock and the close guards.
  */
-export function Sheet({ open, onClose, title, description, side, exclusive, closeLabel, className, children }: SheetProps): ReactNode {
+export function Sheet({ open, onClose, title, description, side, size, exclusive, closeLabel, className, children }: SheetProps): ReactNode {
   const k = useKitClass('sheet');
   const id = useId();
   const panel = useRef<HTMLDivElement>(null);
@@ -193,7 +197,7 @@ export function Sheet({ open, onClose, title, description, side, exclusive, clos
         aria-describedby={description ? `${id}-description` : undefined}
         tabIndex={-1}
         data-side={side ?? 'right'}
-        className={cx(k('root', side ?? 'right'), className)}
+        className={cx(k('root', side ?? 'right', side !== 'bottom' && size), className)}
         onKeyDown={onKeyDown}
       >
         <div className={k('header')}>
@@ -215,6 +219,22 @@ export function Sheet({ open, onClose, title, description, side, exclusive, clos
       </div>
     </div>
   );
+}
+
+export interface SheetActionsProps {
+  className?: string;
+  /** The buttons. A leading `p` or `span` sits at the left end. */
+  children?: ReactNode;
+}
+
+/**
+ * The bottom row of a `Sheet`: it stays in view while the body scrolls. Put it last in the sheet,
+ * or last in a form in the sheet. The parent of the row becomes one column, so fields in a grid
+ * need an element of their own around them.
+ */
+export function SheetActions({ className, children }: SheetActionsProps): ReactNode {
+  const k = useKitClass('sheet');
+  return <div className={cx(k('actions'), className)}>{children}</div>;
 }
 
 export interface PopoverProps {
@@ -448,7 +468,7 @@ export function InfoTooltip({ text, label, className }: InfoTooltipProps): React
   return (
     <Tooltip content={text}>
       {(trigger) => (
-        <button type="button" {...trigger} className={cx(k('root'), className)} aria-label={label ?? 'More information'}>
+        <button type="button" {...trigger} data-autofocus="false" className={cx(k('root'), className)} aria-label={label ?? 'More information'}>
           <Info aria-hidden="true" />
         </button>
       )}

@@ -23,13 +23,13 @@ Each component page shows the examples of one component, the code of each exampl
 
 <KitGallery kit="react" group="Overlays" slug="overlays" />
 
-[Dialog](/components/react/overlays/dialog), [Sheet](/components/react/overlays/sheet), [Popover](/components/react/overlays/popover), [Tooltip](/components/react/overlays/tooltip), [Info Tooltip](/components/react/overlays/info-tooltip), [Overflow Text](/components/react/overlays/overflow-text), [Reason Dialog](/components/react/overlays/reason-dialog), [Toaster](/components/react/overlays/toaster), [Confirm Dialog](/components/react/overlays/confirm-dialog), [Alert Dialog](/components/react/overlays/alert-dialog).
+[Dialog](/components/react/overlays/dialog), [Sheet](/components/react/overlays/sheet), [Sheet Actions](/components/react/overlays/sheet-actions), [Popover](/components/react/overlays/popover), [Tooltip](/components/react/overlays/tooltip), [Info Tooltip](/components/react/overlays/info-tooltip), [Overflow Text](/components/react/overlays/overflow-text), [Reason Dialog](/components/react/overlays/reason-dialog), [Toaster](/components/react/overlays/toaster), [Confirm Dialog](/components/react/overlays/confirm-dialog), [Alert Dialog](/components/react/overlays/alert-dialog).
 
 ### Content {#admin-kit-content}
 
 <KitGallery kit="react" group="Content" slug="content" />
 
-[Avatar](/components/react/content/avatar), [Badge](/components/react/content/badge), [Card](/components/react/content/card), [Section Head](/components/react/content/section-head), [Alert](/components/react/content/alert), [Code Panel](/components/react/content/code-panel), [Empty State](/components/react/content/empty-state), [Page Header](/components/react/content/page-header), [Relative Time](/components/react/content/relative-time), [Stat Card](/components/react/content/stat-card), [Status Badge](/components/react/content/status-badge), [Timeline](/components/react/content/timeline), [QR Code](/components/react/content/qr-code).
+[Avatar](/components/react/content/avatar), [Badge](/components/react/content/badge), [Count](/components/react/content/count), [Card](/components/react/content/card), [Section Head](/components/react/content/section-head), [Alert](/components/react/content/alert), [Code Panel](/components/react/content/code-panel), [Empty State](/components/react/content/empty-state), [Page Header](/components/react/content/page-header), [Relative Time](/components/react/content/relative-time), [Stat Card](/components/react/content/stat-card), [Status Badge](/components/react/content/status-badge), [Timeline](/components/react/content/timeline), [QR Code](/components/react/content/qr-code).
 
 ### Navigation {#admin-kit-navigation}
 
@@ -61,13 +61,13 @@ Each component page shows the examples of one component, the code of each exampl
 
 <KitGallery kit="solid" group="Overlays" slug="overlays" />
 
-[Dialog](/components/solid/overlays/dialog), [Sheet](/components/solid/overlays/sheet), [Popover](/components/solid/overlays/popover), [Tooltip](/components/solid/overlays/tooltip), [Info Tooltip](/components/solid/overlays/info-tooltip), [Overflow Text](/components/solid/overlays/overflow-text), [Reason Dialog](/components/solid/overlays/reason-dialog), [Toaster](/components/solid/overlays/toaster), [Confirm Dialog](/components/solid/overlays/confirm-dialog), [Alert Dialog](/components/solid/overlays/alert-dialog).
+[Dialog](/components/solid/overlays/dialog), [Sheet](/components/solid/overlays/sheet), [Sheet Actions](/components/solid/overlays/sheet-actions), [Popover](/components/solid/overlays/popover), [Tooltip](/components/solid/overlays/tooltip), [Info Tooltip](/components/solid/overlays/info-tooltip), [Overflow Text](/components/solid/overlays/overflow-text), [Reason Dialog](/components/solid/overlays/reason-dialog), [Toaster](/components/solid/overlays/toaster), [Confirm Dialog](/components/solid/overlays/confirm-dialog), [Alert Dialog](/components/solid/overlays/alert-dialog).
 
 ### Content {#client-kit-content}
 
 <KitGallery kit="solid" group="Content" slug="content" />
 
-[Avatar](/components/solid/content/avatar), [Badge](/components/solid/content/badge), [Card](/components/solid/content/card), [Section Head](/components/solid/content/section-head), [Alert](/components/solid/content/alert), [Code Panel](/components/solid/content/code-panel), [Empty State](/components/solid/content/empty-state), [Page Header](/components/solid/content/page-header), [Relative Time](/components/solid/content/relative-time), [Stat Card](/components/solid/content/stat-card), [Status Badge](/components/solid/content/status-badge), [Timeline](/components/solid/content/timeline), [QR Code](/components/solid/content/qr-code).
+[Avatar](/components/solid/content/avatar), [Badge](/components/solid/content/badge), [Count](/components/solid/content/count), [Card](/components/solid/content/card), [Section Head](/components/solid/content/section-head), [Alert](/components/solid/content/alert), [Code Panel](/components/solid/content/code-panel), [Empty State](/components/solid/content/empty-state), [Page Header](/components/solid/content/page-header), [Relative Time](/components/solid/content/relative-time), [Stat Card](/components/solid/content/stat-card), [Status Badge](/components/solid/content/status-badge), [Timeline](/components/solid/content/timeline), [QR Code](/components/solid/content/qr-code).
 
 ### Navigation {#client-kit-navigation}
 

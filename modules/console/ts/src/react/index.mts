@@ -108,7 +108,7 @@ export { SEARCH_DEBOUNCE_MS } from './services/grid-toolbar.tsx';
 export { ACTIONS_WIDTH, columnWidths, KIND_MIN_WIDTH, TEXT_MAX_WIDTH, type WidthSpec } from './services/grid-widths.mts';
 export { EndpointGrid, type EndpointGridProps, gridQuery } from './services/endpoint-grid.tsx';
 export { Form, type FormProps, useZodForm, type ZodForm } from './services/form.tsx';
-export { FormDialog, type FormDialogProps, FormSheet } from './services/form-dialog.tsx';
+export { FormDialog, type FormDialogProps, FormSheet, type FormSheetProps, SheetForm, type SheetFormProps, SheetStep, type SheetStepProps } from './services/form-dialog.tsx';
 export {
   ChipMultiPicker,
   type ChipMultiPickerProps,

@@ -1,9 +1,9 @@
 /** @jsxImportSource solid-js */
-import { For, type JSX } from 'solid-js';
+import { For, type JSX, Show } from 'solid-js';
 import { createToastStore, type ToastTone } from '../../../services/toasts.mts';
 import { action, boolean, defineStory, number, select, type Story, text } from '../../../stories/index.mts';
 import { Button } from '../controls.tsx';
-import { Dialog, InfoTooltip, OverflowText, Popover, ReasonDialog, Sheet, type SheetSide, Toaster, type ToastPlacement, Tooltip } from '../overlays.tsx';
+import { Dialog, InfoTooltip, OverflowText, Popover, ReasonDialog, Sheet, SheetActions, type SheetSide, type SheetSize, Toaster, type ToastPlacement, Tooltip } from '../overlays.tsx';
 import { controlled, overlay } from './panel.mts';
 
 const TONES: readonly ToastTone[] = ['neutral', 'info', 'success', 'warning', 'error'];
@@ -31,15 +31,38 @@ function DialogStory(props: DialogStoryProps & { role: 'dialog' | 'alertdialog' 
   );
 }
 
-function SheetStory(props: DialogStoryProps & { side: SheetSide; exclusive: boolean; closeLabel: string }): JSX.Element {
+function SheetStory(props: DialogStoryProps & { side: SheetSide; size: SheetSize | ''; exclusive: boolean; closeLabel: string }): JSX.Element {
   const { open, show, close } = overlay(props);
   return (
     <>
       <Button variant="secondary" onClick={show}>
         Open sheet
       </Button>
-      <Sheet open={open()} onClose={close} title={props.title} description={props.description} side={props.side} exclusive={props.exclusive} closeLabel={props.closeLabel}>
+      <Sheet open={open()} onClose={close} title={props.title} description={props.description} side={props.side} {...(props.size ? { size: props.size } : {})} exclusive={props.exclusive} closeLabel={props.closeLabel}>
         <p>{props.children}</p>
+      </Sheet>
+    </>
+  );
+}
+
+function SheetActionsStory(props: DialogStoryProps & { note: string }): JSX.Element {
+  const { open, show, close } = overlay(props);
+  return (
+    <>
+      <Button variant="secondary" onClick={show}>
+        Open sheet
+      </Button>
+      <Sheet open={open()} onClose={close} title={props.title} description={props.description}>
+        <p style={{ 'white-space': 'pre-line' }}>{props.children}</p>
+        <SheetActions>
+          <Show when={props.note}>
+            <span>{props.note}</span>
+          </Show>
+          <Button variant="secondary" onClick={close}>
+            Cancel
+          </Button>
+          <Button onClick={close}>Save</Button>
+        </SheetActions>
       </Sheet>
     </>
   );
@@ -129,6 +152,8 @@ const DIALOG_CONTROLS = {
 
 const LONG = 'The new name shows on every invoice, every reminder and every export of the project. Members see it at once, and old links keep working.';
 
+const SHEET_SIZES = Object.fromEntries((['sm', 'md', 'lg', 'xl', '2xl', '3xl'] as const).map((size) => [`size ${size}`, { open: true, size }]));
+
 export const overlayStories: Story[] = [
   defineStory<unknown>({
     id: 'dialog',
@@ -149,10 +174,23 @@ export const overlayStories: Story[] = [
       ...DIALOG_CONTROLS,
       title: text('Invoice details', { about: 'The heading that labels the sheet.' }),
       side: select(['right', 'left', 'bottom'], 'right', { type: 'SheetSide', about: 'The edge the sheet comes from.' }),
+      size: select(['', 'sm', 'md', 'lg', 'xl', '2xl', '3xl'], '', { type: 'SheetSize', about: 'The width of a left or right sheet, 384 to 768 px. Empty keeps 480 px.' }),
       exclusive: boolean(false, { about: 'Closes every other open overlay before the sheet opens.' }),
       closeLabel: text('Close', { about: 'The label of the close button.' }),
     },
-    presets: { open: { open: true }, bottom: { open: true, side: 'bottom' }, left: { open: true, side: 'left' } },
+    presets: { open: { open: true }, bottom: { open: true, side: 'bottom' }, left: { open: true, side: 'left' }, ...SHEET_SIZES },
+  }),
+  defineStory<unknown>({
+    id: 'sheet-actions',
+    group: 'Overlays',
+    component: SheetActions,
+    render: SheetActionsStory,
+    about: 'The bottom row of a sheet. It stays at the bottom edge while the body scrolls.',
+    controls: {
+      ...DIALOG_CONTROLS,
+      note: text('', { about: 'A leading text at the left end of the row.' }),
+    },
+    presets: { open: { open: true }, 'with note': { open: true, note: 'Unsaved changes' }, 'long body': { open: true, children: Array.from({ length: 40 }, () => LONG).join('\n\n') } },
   }),
   defineStory<unknown>({
     id: 'popover',

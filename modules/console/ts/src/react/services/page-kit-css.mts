@@ -73,9 +73,9 @@ export const PAGE_KIT_CSS = `
 .lw-console-json-editor textarea { box-sizing: border-box; justify-self: stretch; min-height: 160px; padding: 10px 12px; font: 13px/1.5 var(--lw-font-mono); resize: vertical; }
 .lw-console-form > [data-wide="true"] { grid-column: 1 / -1; }
 .lw-console-sticky-footer { position: sticky; bottom: 0; z-index: 10; grid-column: 1 / -1; display: flex; gap: 8px; justify-content: flex-end; align-items: center; margin: 0 -32px -48px; padding: 12px 32px; border-top: 1px solid var(--lw-color-outline-variant); background: var(--lw-color-surface-container-lowest); }
+.lw-console-sheet-step:not(:first-child) { margin-top: 16px; }
 .lw-console-overlay-form { max-width: none; }
 .lw-console-overlay-actions { padding-top: 8px; }
-.lw-console-form-sheet { width: min(560px, 100vw); }
 .lw-console-date-field { display: grid; gap: 6px; min-width: 0; }
 .lw-console-date-label { font-weight: 500; }
 .lw-console-date-trigger { display: inline-flex; gap: 8px; align-items: center; width: 100%; height: 36px; padding: 0 12px; border: 1px solid var(--lw-console-input-line); background: var(--lw-color-surface-container-lowest); color: var(--lw-console-ink); font: inherit; text-align: left; cursor: pointer; }
