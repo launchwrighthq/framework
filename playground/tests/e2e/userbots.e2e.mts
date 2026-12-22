@@ -5,6 +5,9 @@ import { expect, test } from '@launchwrighthq/testing/playwright/test';
 import { BOARD, capture } from '../support/board-capture.mts';
 import { signInOperator, USERBOTS_PATH } from '../support/e2e-console.mts';
 
+/** The padding of a console table cell, in CSS pixels. */
+const CELL_PADDING = 16;
+
 test.use({ viewport: BOARD });
 
 const row = (page: Page, label: string) => page.getByRole('table', { name: 'Userbots' }).getByRole('row').filter({ hasText: label });
@@ -22,6 +25,10 @@ test('shows the day of the pool, each account and the menu of a row', async ({ p
   await expect(page.getByRole('region', { name: 'Need attention' })).toContainText('Signed out');
   await expect(row(page, 'News reader')).toContainText('38 / 150');
   await expect(row(page, 'Catalogue reader')).toContainText('Resting');
+  const count = await row(page, 'News reader').getByText('38 / 150').boundingBox();
+  const head = await page.getByRole('columnheader', { name: 'Lookups today' }).boundingBox();
+  if (count === null || head === null) throw new Error('the lookups column has no box');
+  expect(head.x + head.width - (count.x + count.width), 'the count ends at the padding of its column').toBeLessThanOrEqual(CELL_PADDING + 1);
   await row(page, 'News reader').getByRole('button', { name: 'Row actions' }).click();
   await expect(page.getByRole('menuitem', { name: 'Sign out and remove' })).toBeVisible();
   await capture(page, 'console-userbots');
