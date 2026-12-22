@@ -1,7 +1,7 @@
 // The partner registries on the booted playground with the entries of the podcast product: each
 // registry takes its entry and refuses a second one of one name, the partner pages list the
 // product words, the offer of a link grants credits once, and the usage counter gates a prompt.
-import { DB, DEFAULT_TENANT_ID } from '@launchwrighthq/db';
+import { asTenant, DB, DEFAULT_TENANT_ID } from '@launchwrighthq/db';
 import { type App, z } from '@launchwrighthq/kernel';
 import {
   CONTENT_TARGETS,
@@ -63,7 +63,7 @@ describe('the partner registries of the playground product', () => {
     const partner = await newPartner(app, 'podcast-offer');
     const link = await app.get(PARTNER_TRACKING_LINKS).create(partner, { name: 'Show notes', offer: { kind: 'welcome_credits', fields: { credits: 25 }, limit: null } }, actorOf(partner.ownerId));
     const userId = await join(app, await arrive(app, `https://playground.test/?ref=${link.token}`), 'Listener');
-    const grants = await app.get(DB).select({ userId: creditGrants.userId, credits: creditGrants.credits }).from(creditGrants);
+    const grants = await asTenant(DEFAULT_TENANT_ID, () => app.get(DB).select({ userId: creditGrants.userId, credits: creditGrants.credits }).from(creditGrants));
     expect(grants.filter((g) => g.userId === userId)).toEqual([{ userId, credits: 25 }]);
   });
 

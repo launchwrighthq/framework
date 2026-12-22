@@ -1,12 +1,13 @@
 // A second payment attempt on an open order: quote reuse, the quote cap, the embedded checkout and
 // the seller of a payment.
-import type { Db } from '@launchwrighthq/db';
+import { asTenant, type Db } from '@launchwrighthq/db';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { orders, payments } from '../../../src/index.mts';
 import { createPaymentsTestDb } from '../../../src/testing/index.mts';
-import { deliver, failure, makeService, type ServiceWorld, USER } from '../../support/service.mts';
+import { deliver, failure, makeService, type ServiceWorld, TENANT, USER } from '../../support/service.mts';
 
+const OTHER_TENANT = '0190f0f0-0000-7000-8000-0000000000bb';
 const QUOTES = { reuseMs: 25 * 60_000, perOrderPerHour: 3 };
 
 let db: Db;
@@ -31,6 +32,14 @@ describe('PaymentService.retry', () => {
     const again = await world.service.retry(order.id, 'usdc-base');
     expect(again).toMatchObject({ reused: true, payment: { id: payment.id } });
     expect(world.fake.checkouts.size).toBe(1);
+  });
+
+  it('opens no payment on an order of another tenant', async () => {
+    const { order } = await buy();
+    const error = await failure(asTenant(OTHER_TENANT, () => world.service.retry(order.id, 'usdt-arbitrum')));
+    expect(error).toMatchObject({ code: 'payments.not-found', message: `Order ${order.id} does not exist.` });
+    expect(await db.select().from(payments)).toHaveLength(1);
+    expect((await asTenant(TENANT, () => world.service.retry(order.id, 'usdt-arbitrum'))).reused).toBe(false);
   });
 
   it('adds a payment with its own checkout for another method', async () => {

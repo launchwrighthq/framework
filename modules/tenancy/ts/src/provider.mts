@@ -1,6 +1,6 @@
-import { DB } from '@launchwrighthq/db';
+import { DB, type DbConfig, metaOf, registeredTables } from '@launchwrighthq/db';
 import type { Middleware } from '@launchwrighthq/http';
-import { type App, BootError, CLOCK, CONFIG, EVENTS, LaunchwrightError, messageOf, optionalPeer, provider, type QueuePeer } from '@launchwrighthq/kernel';
+import { type App, BootError, CLOCK, CONFIG, EVENTS, LaunchwrightError, messageOf, optionalPeer, provider, type QueuePeer, type Token } from '@launchwrighthq/kernel';
 import { PERMISSIONS, RBAC } from '@launchwrighthq/rbac';
 import { type TenancyConfig, tenancyConfig } from './config.mts';
 import { RECHECK_DOMAINS_JOB, recheckDomainsJob } from './jobs/recheck-domains.mts';
@@ -9,6 +9,7 @@ import type { TenantRow } from './schema.mts';
 import { BrandLoader } from './services/brand.mts';
 import { TtlCache } from './services/cache.mts';
 import { DomainService } from './services/domains.mts';
+import { bindTenants, releaseTenants } from './services/each.mts';
 import { DnsManager, ResolverManager } from './services/managers.mts';
 import { tenantMiddleware } from './services/middleware.mts';
 import { TenantResolution } from './services/resolution.mts';
@@ -24,9 +25,14 @@ function hostBases(cfg: TenancyConfig): string[] {
   return Array.isArray(bases) ? bases.filter((b): b is string => typeof b === 'string') : [];
 }
 
+/** The members of `@launchwrighthq/queue` that tenancy reads. */
+interface TenancyQueuePeer extends QueuePeer {
+  readonly ACTIVE_TENANTS: Token<() => Promise<readonly string[]>>;
+}
+
 /** The `queue` module, when it is installed. `queue` is an optional peer, so a missing package gives undefined. */
 const QUEUE_PEER = '@launchwrighthq/queue';
-const loadQueue = () => optionalPeer<QueuePeer>(QUEUE_PEER, () => import(/* @vite-ignore */ QUEUE_PEER));
+const loadQueue = () => optionalPeer<TenancyQueuePeer>(QUEUE_PEER, () => import(/* @vite-ignore */ QUEUE_PEER));
 
 /** The `http` module, when it is installed. `http` is an optional peer, so a missing package gives undefined. */
 const loadHttp = () => optionalPeer('@launchwrighthq/http', () => import('@launchwrighthq/http'));
@@ -41,6 +47,33 @@ async function mountMiddleware(app: App): Promise<void> {
   if (http === undefined || !app.has(http.LOCALE_RESOLVER)) return;
   const prior = app.has(http.HTTP_MIDDLEWARE) ? app.get(http.HTTP_MIDDLEWARE) : [];
   app.instance(http.HTTP_MIDDLEWARE, [tenantMiddleware() as unknown as Middleware, ...prior]);
+}
+
+/**
+ * Refuses config `db.defaultTenant` in an app with tenant tables. With both, work that forgot its
+ * tenant writes to the default tenant in place of an error.
+ */
+function refuseDefaultTenant(app: App): void {
+  if (!app.get(CONFIG).section<DbConfig>('db').defaultTenant) return;
+  const tables = registeredTables()
+    .map(metaOf)
+    .filter((t) => t.tenant === true)
+    .map((t) => `${t.module}.${t.key}`);
+  if (tables.length === 0) return;
+  const envFile = app.config.envFile;
+  const key = 'db.defaultTenant';
+  throw new BootError(
+    'tenancy.db.defaultTenant',
+    `Boot failed in module "tenancy": key "${key}" is true, and the app has tenant tables (${tables.join(', ')}). Remove the key: tenancy gives each request its tenant. Work outside a request names its tenant with asTenantSlug, forEachTenant or lw --tenant. Check ${envFile}.`,
+    { context: { module: 'tenancy', key, envFile, tables } },
+  );
+}
+
+/** Gives `queue` the active tenants, for the schedules with `tenants: 'each'`. A binding of the project stays. */
+async function bindActiveTenants(app: App): Promise<void> {
+  const queue = await loadQueue();
+  if (queue === undefined || !app.has(queue.QUEUE) || app.has(queue.ACTIVE_TENANTS)) return;
+  app.instance(queue.ACTIVE_TENANTS, async () => (await app.get(TENANTS).active()).map((t) => t.id));
 }
 
 /**
@@ -65,9 +98,10 @@ async function scheduleRecheck(app: App, cfg: TenancyConfig): Promise<void> {
 
 /**
  * Registers the `tenancy.*` leaves and binds the tenant services. Requires `db` and `rbac`.
- * `boot` builds every resolver and DNS driver of the config, inserts the default tenant row when
+ * `boot` refuses `db.defaultTenant` in an app with tenant tables. Then it builds every resolver and
+ * DNS driver of the config, inserts the default tenant row when
  * `seedDefault` is true, reads every `brand.json` when `brands` is on, schedules the domain
- * recheck job when the `queue` module is installed, and mounts `tenantMiddleware` first in
+ * recheck job and gives `queue` the active tenants when that module is installed, and mounts `tenantMiddleware` first in
  * `HTTP_MIDDLEWARE` when the `http` module is installed. Each failure is a BootError that names the key.
  */
 export const tenancyProvider = provider({
@@ -99,6 +133,7 @@ export const tenancyProvider = provider({
   async boot(app) {
     const cfg = app.get(CONFIG).section<TenancyConfig>('tenancy');
     const envFile = app.config.envFile;
+    refuseDefaultTenant(app);
     app.get(TENANCY_DNS).checkDrivers();
     app.get(TENANT_RESOLVERS).checkDrivers();
     if (cfg.seedDefault) {
@@ -126,10 +161,13 @@ export const tenancyProvider = provider({
         });
       }
     }
+    bindTenants(app.get(TENANTS));
+    await bindActiveTenants(app);
     await scheduleRecheck(app, cfg);
     await mountMiddleware(app);
   },
   shutdown(app) {
+    releaseTenants(app.get(TENANTS));
     recheckReleases.get(app)?.();
     recheckReleases.delete(app);
   },

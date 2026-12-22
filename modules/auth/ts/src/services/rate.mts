@@ -57,7 +57,8 @@ export function policyNames(bucket: string): string[] {
  * in the default `ratelimit` store. A store outage answers by `onStoreError`: `deny` (429) when
  * `failClosed`. The subject holds a hash of `key` under the bucket
  * dimension (`email`, `ip`, `user`), a hash of `ip`, and `tenant`, never the email or the address
- * itself. Without the `ratelimit` module, `hitLimit` counts `rate` in the cache.
+ * itself. The hash of an email holds the tenant, so a policy keyed by `email` alone counts one address
+ * per tenant. An IP counts over all tenants. Without the `ratelimit` module, `hitLimit` counts `rate` in the cache.
  */
 export async function limitAttempt(
   deps: { cache: () => CacheManager; policies?: (() => RatePolicies | undefined) | undefined; config: { limits: { failClosed: boolean } } },
@@ -73,7 +74,8 @@ export async function limitAttempt(
   if (policies === undefined || name === undefined) return hitLimit(deps.cache(), req.tenantId, bucket, rate, key, now, failClosed);
   const dim = bucket.slice(bucket.lastIndexOf('.') + 1);
   const hash = (v: string): string => sha256Hex(v).slice(0, 32);
-  const take = await policies.take(name, { ip: req.ip === undefined ? undefined : hash(req.ip), [dim]: hash(key), tenant: req.tenantId });
+  const subject = dim === 'email' ? `${req.tenantId}:${key}` : key;
+  const take = await policies.take(name, { ip: req.ip === undefined ? undefined : hash(req.ip), [dim]: hash(subject), tenant: req.tenantId });
   if (!take.ok) {
     const retry = Math.max(1, Math.ceil(take.retryAfterMs / 1000));
     throw authError(429, 'auth.rate.limited', 'Too many attempts. Try again later', { headers: { 'retry-after': String(retry) } });

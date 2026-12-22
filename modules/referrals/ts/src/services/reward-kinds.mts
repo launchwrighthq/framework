@@ -26,7 +26,7 @@ export interface RewardKind extends Named {
   scale: number;
   /** The text of a stored amount for a person. */
   display(amount: number): string;
-  /** Pays the units in the transaction of the claim. A kind without a payout writer cannot be claimed. */
+  /** Pays the units in the transaction of the claim, as the tenant of the user. A kind without a payout writer cannot be claimed. */
   payout?(ctx: PayoutContext): Promise<void>;
 }
 

@@ -9,7 +9,7 @@ import { PostgresEffectStore } from '../../services/effect-store.mts';
 import { rowsOf } from '../../services/sql.mts';
 import { sweepJobs } from '../../services/sweep.mts';
 import { resumeEnded, resumeEvent, suspendJob } from '../../services/wait.mts';
-import { type ClaimedJob, type DeadJob, type EnqueueInput, enqueueTrace, type KindStats, type LeaseLossPolicy, type LeaseLostHook, QUEUE_SPEC_VERSION, type QueueCapability, type QueueDriver, type Wake } from './contract.mts';
+import { type ClaimedJob, type DeadJob, type EnqueueInput, enqueueTrace, jobDedupeKey, type KindStats, type LeaseLossPolicy, type LeaseLostHook, QUEUE_SPEC_VERSION, type QueueCapability, type QueueDriver, type Wake } from './contract.mts';
 
 /** The advisory lock class of an enqueue with a dedupe key (`queue.dedupe`). The object key is `hashtext(kind || ':' || key)`. */
 export const DEDUPE_LOCK = lockClass('queue.dedupe');
@@ -31,6 +31,7 @@ export const pythonTableKeys = {
 export const postgresQueueConfig = z.strictObject({ url: z.string().min(1).optional(), ...pythonTableKeys });
 
 type JobRow = typeof jobs.$inferSelect;
+type NewJob = typeof jobs.$inferInsert;
 
 type RawJob = Record<string, unknown>;
 
@@ -100,11 +101,11 @@ export class PostgresQueueDriver extends BaseDriver implements QueueDriver {
     checkEnqueue(this, j);
     const db = j.tx ?? this.db;
     const values = this.rowOf(j);
-    if (j.dedupeKey === undefined) {
+    const key = values.dedupeKey;
+    if (key == null) {
       const [row] = await db.insert(jobs).values(values).returning({ id: jobs.id });
       return (row as { id: string }).id;
     }
-    const key = j.dedupeKey;
     return db.transaction(async (tx) => {
       // The lock makes "find the live job, else insert" one step for this kind and key.
       await tx.execute(sql`select pg_advisory_xact_lock(${DEDUPE_LOCK}, hashtext(${`${j.kind}:${key}`}))`);
@@ -129,31 +130,32 @@ export class PostgresQueueDriver extends BaseDriver implements QueueDriver {
     for (const j of list) checkEnqueue(this, tx === undefined ? j : { ...j, tx });
     if (list.length === 0) return [];
     const db = tx ?? this.db;
-    if (list.every((j) => j.dedupeKey === undefined)) return this.insertMany(db, list, new Map());
-    return db.transaction(async (t) => this.insertMany(t, list, await this.liveByKey(t, list)));
+    const rows = list.map((j) => this.rowOf(j));
+    if (rows.every((r) => r.dedupeKey == null)) return this.insertMany(db, rows, new Map());
+    return db.transaction(async (t) => this.insertMany(t, rows, await this.liveByKey(t, rows)));
   }
 
   /** The row of a new job: the values of `j` and the defaults of the job table. */
-  private rowOf(j: EnqueueInput): typeof jobs.$inferInsert {
+  private rowOf(j: EnqueueInput): NewJob {
     return {
       kind: j.kind,
       payload: j.payload ?? {},
       tenantId: j.tenantId,
       priority: j.priority ?? 0,
       maxAttempts: j.maxAttempts ?? 5,
-      dedupeKey: j.dedupeKey ?? null,
+      dedupeKey: j.dedupeKey === undefined ? null : jobDedupeKey(j.tenantId, j.dedupeKey),
       notify: j.notify ?? null,
       trace: enqueueTrace(j),
       ...(j.runAt ? { runAt: j.runAt } : this.clock ? { runAt: this.clock.date() } : {}),
     };
   }
 
-  /** Inserts the jobs of `list` that `known` does not hold, by `<kind>:<dedupe key>`. */
-  private async insertMany(db: Db, list: readonly EnqueueInput[], known: Map<string, string>): Promise<string[]> {
+  /** Inserts the rows of `list` that `known` does not hold, by `<kind>:<dedupe key>`. */
+  private async insertMany(db: Db, list: readonly NewJob[], known: Map<string, string>): Promise<string[]> {
     const ids: string[] = [];
-    const rows: Array<typeof jobs.$inferInsert> = [];
-    for (const j of list) {
-      const key = j.dedupeKey === undefined ? undefined : `${j.kind}:${j.dedupeKey}`;
+    const rows: NewJob[] = [];
+    for (const r of list) {
+      const key = r.dedupeKey == null ? undefined : `${r.kind}:${r.dedupeKey}`;
       const hit = key === undefined ? undefined : known.get(key);
       if (hit !== undefined) {
         ids.push(hit);
@@ -162,16 +164,16 @@ export class PostgresQueueDriver extends BaseDriver implements QueueDriver {
       const id = uuidv7();
       if (key !== undefined) known.set(key, id);
       ids.push(id);
-      rows.push({ id, ...this.rowOf(j) });
+      rows.push({ id, ...r });
     }
     for (let at = 0; at < rows.length; at += ENQUEUE_CHUNK) await db.insert(jobs).values(rows.slice(at, at + ENQUEUE_CHUNK));
     return ids;
   }
 
   /** Takes the dedupe lock of each key of `list` and gives the live job of each key that has one. */
-  private async liveByKey(db: Db, list: readonly EnqueueInput[]): Promise<Map<string, string>> {
+  private async liveByKey(db: Db, list: readonly NewJob[]): Promise<Map<string, string>> {
     const pairs = new Map<string, [string, string]>();
-    for (const j of list) if (j.dedupeKey !== undefined) pairs.set(`${j.kind}:${j.dedupeKey}`, [j.kind, j.dedupeKey]);
+    for (const r of list) if (r.dedupeKey != null) pairs.set(`${r.kind}:${r.dedupeKey}`, [r.kind, r.dedupeKey]);
     const names = sql.join([...pairs.keys()].map((k) => sql`(${k}::text)`), sql`, `);
     await db.execute(sql`select pg_advisory_xact_lock(${DEDUPE_LOCK}, h) from (select distinct hashtext(k) as h from (values ${names}) as v(k) order by h) as s`);
     const wanted = sql.join([...pairs.values()].map(([kind, key]) => sql`(${kind}, ${key})`), sql`, `);

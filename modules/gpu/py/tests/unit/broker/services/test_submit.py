@@ -8,6 +8,7 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 import pytest
+from launchwright.db import as_tenant
 from launchwright.gpu.broker import CallRequest, GpuCalls, ObjectRef
 from launchwright.kernel import LaunchwrightError
 
@@ -16,6 +17,8 @@ from ....support.broker import SERVICE, Rig, open_rig
 AUDIO = b"input audio bytes"
 TEXT = b"the transcript"
 INPUT = ObjectRef(key="uploads/a.wav", sha256=hashlib.sha256(AUDIO).hexdigest(), size=len(AUDIO))
+TENANT_A = "0190f0f0-0000-7000-8000-0000000000aa"
+TENANT_B = "0190f0f0-0000-7000-8000-0000000000bb"
 REQUEST = CallRequest(service=SERVICE, inputs=(INPUT,), params={"lang": "en", "beam": 5})
 
 
@@ -163,6 +166,17 @@ async def test_shares_one_live_call_between_two_submits(rig: Rig) -> None:
     assert first.call_id == second.call_id
     other = await gpu.submit(REQUEST.model_copy(update={"params": {"lang": "de"}}))
     assert other.call_id != first.call_id
+
+
+async def test_gives_each_tenant_its_own_live_call(rig: Rig) -> None:
+    gpu = calls(rig)
+    first = await gpu.submit(REQUEST, tenant_id=TENANT_A)
+    with as_tenant(TENANT_B):
+        other = await gpu.submit(REQUEST)
+        again = await gpu.submit(REQUEST)
+    assert first.digest == other.digest
+    assert first.call_id != other.call_id == again.call_id
+    assert [f.job.tenant_id for f in rig.queue.jobs.values()] == [TENANT_A, TENANT_B]
 
 
 async def test_refuses_a_submit_whose_input_is_missing(rig: Rig) -> None:

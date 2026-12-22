@@ -40,6 +40,7 @@ import { recordPageRoutes } from './page-routes.mts';
 import { bindServedApp } from './serve-role.mts';
 import { readSizing } from './sizing.mts';
 import { securityHeaders } from './security-headers.mts';
+import { keepRequestContext, tenantFrame } from './tenant-frame.mts';
 import { requestTrace } from './trace.mts';
 import { withRelease } from './release.mts';
 
@@ -225,6 +226,7 @@ function readParts(app: App): Parts {
     release: app.config.section<Stamp>('stamp').release,
     security: securityHeaders(cfg.securityHeaders, app.deployed),
     trace: requestTrace(cfg.trace, cfg.trustedProxies),
+    frame: tenantFrame(app),
     globalChain: globalChain(app, cfg),
     locales: resolver.supported.map((locale) => ({ locale, segment: resolver.segment(locale) })),
   };
@@ -267,10 +269,15 @@ class Mounter {
   }
 }
 
+/** A response that the project built. Its body can be a stream, so in an app with a database it keeps the tenant of the request. */
+function keepStream(res: Response, parts: Parts): Response {
+  return parts.frame === undefined ? res : keepRequestContext(res);
+}
+
 /** The last step of a page route: the page renderer. */
-function pageFinal(renderer: PageRenderer, route: RouteEntry): Final {
+function pageFinal(renderer: PageRenderer, route: RouteEntry, parts: Parts): Final {
   const page = route.page ?? '';
-  return (ctx) => renderer.render(page, ctx);
+  return async (ctx) => keepStream(await renderer.render(page, ctx), parts);
 }
 
 /** The last step of a forward or handler route. */
@@ -281,7 +288,8 @@ function routeFinal(route: RouteEntry, parts: Parts): Final {
   if (route.body === 'raw') return async (ctx) => toResponse(await callHandler(handler, { ctx, input: mergeInput(ctx, undefined), body: undefined }));
   return async (ctx) => {
     const body = await readBody(ctx);
-    return toResponse(await callHandler(handler, { ctx, input: mergeInput(ctx, body), body }));
+    const value = await callHandler(handler, { ctx, input: mergeInput(ctx, body), body });
+    return value instanceof Response ? keepStream(value, parts) : toResponse(value);
   };
 }
 
@@ -297,7 +305,7 @@ function mountRoutes(m: Mounter, parts: Parts, routes: readonly RouteEntry[]): b
         skippedPages += 1;
         continue;
       }
-      final = pageFinal(renderer, route);
+      final = pageFinal(renderer, route, parts);
     } else final = routeFinal(route, parts);
     const chain = routeChain(route, parts.cfg, parts.guards, parts.policies, parts.admission);
     if (route.locales === 'prefix') {

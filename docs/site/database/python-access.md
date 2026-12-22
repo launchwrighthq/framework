@@ -10,6 +10,7 @@ sources:
   - modules/db/py/src/launchwright/db/services/engine.py
   - modules/db/py/src/launchwright/db/services/tables.py
   - modules/db/py/src/launchwright/db/services/tenant.py
+  - modules/db/py/src/launchwright/db/services/tenant_context.py
   - modules/db/py/src/launchwright/db/services/page.py
   - modules/db/py/src/launchwright/db/testing/__init__.py
   - modules/db/py/src/launchwright/db/testing/fixtures.py
@@ -36,6 +37,7 @@ synced:
   - [The Provider](#the-provider)
 - [Reading and Writing Rows](#reading-and-writing-rows)
   - [The Tenant Filter](#the-tenant-filter)
+  - [The Ambient Tenant](#the-ambient-tenant)
   - [Paging Rows](#paging-rows)
 - [Testing](#testing)
 - [Reference](#reference)
@@ -118,10 +120,10 @@ app_episodes = sa.Table(
     'episodes',
     metadata,
     sa.Column('id', sa.Uuid(as_uuid=False), primary_key=True, nullable=False, server_default=sa.text('gen_random_uuid()'), default=uuidv7),
-    sa.Column('tenant_id', sa.Uuid(as_uuid=False), nullable=False),
     sa.Column('title', sa.Text(), nullable=False),
     sa.Column('summary', sa.Text(), nullable=True),
     sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
+    sa.Column('tenant_id', sa.Uuid(as_uuid=False), nullable=False),
     sa.Index('episodes_tenant_id_index', 'tenant_id', unique=False),
 )
 ```
@@ -279,14 +281,15 @@ pending = pending_migrations(database_url, "packages/db/migrations", schema="pod
 ## Reading and Writing Rows {#reading-and-writing-rows}
 
 A job takes the engine and opens a session. The `podcasts` worker reads an episode and writes its
-summary. The job pattern follows `launchwright.queue`: a payload model, a job name and a
+summary. The worker runs the handler as the tenant of the job, so `scoped` reads and writes the rows
+of that tenant only. The job pattern follows `launchwright.queue`: a payload model, a job name and a
 `PermanentJobError` for a job that cannot succeed. [Queues](../digging-deeper/queues.md) explains the
 worker:
 
 ```python
 # apps/ai/src/podcasts_ai/jobs.py
 import sqlalchemy as sa
-from launchwright.db import session
+from launchwright.db import scoped, session
 from launchwright.queue import JobContext, JobDef, PermanentJobError, job
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -304,13 +307,12 @@ def summarize_job(engine: AsyncEngine) -> JobDef:
     @job(SUMMARIZE, payload=Summarize, max_attempts=3)
     async def summarize(p: Summarize, ctx: JobContext) -> None:
         async with session(engine) as s:
-            title = (
-                await s.execute(sa.select(app_episodes.c.title).where(app_episodes.c.id == p.episode_id))
-            ).scalar_one_or_none()
-            if title is None:
+            episodes = scoped(s, app_episodes)
+            episode = await episodes.first(app_episodes.c.id == p.episode_id)
+            if episode is None:
                 raise PermanentJobError(f"{SUMMARIZE}: no episode {p.episode_id}", context={"job": ctx.id})
-            await s.execute(
-                sa.update(app_episodes).where(app_episodes.c.id == p.episode_id).values(summary=f"About {title}", updated_at=sa.func.now())
+            await episodes.update(
+                {"summary": f"About {episode['title']}", "updated_at": sa.func.now()}, app_episodes.c.id == p.episode_id
             )
 
     return summarize
@@ -323,31 +325,35 @@ Drizzle, so a Python update sets `updated_at` itself.
 
 ### The Tenant Filter {#the-tenant-filter}
 
-`scoped(session, table, tenant_id)` is the Python form of `scopedQuery`. For a table with `tenant_id`,
-each query filters on the tenant. The two versions of the same read:
+> [!WARNING]
+> Python adds no tenant filter by itself. A plain `sa.select(app_episodes)` reads the rows of every
+> tenant, also on a table with `tenant: true`. Read and write a table with `tenant_id` through
+> `scoped`.
+
+`scoped(session, table, tenant_id=None)` is the Python form of `scopedQuery`. For a table with
+`tenant_id`, each query filters on the tenant that you give, else on the
+[ambient tenant](#the-ambient-tenant). The same read in both languages:
 
 ::: code-group
 
 ```ts [TypeScript]
-import { scopedQuery, tenantScope } from '@launchwrighthq/db';
-
-const rows = await scopedQuery(db, episodes, tenantScope(tenantId)).select();
+const rows = await db.select().from(episodes); // the client adds the tenant
 ```
 
 ```python [Python]
 from launchwright.db import scoped
 
-rows = await scoped(s, app_episodes, tenant_id).select()
+rows = await scoped(s, app_episodes).select()
 ```
 
 :::
 
 The Python helper has the methods `select`, `first`, `count`, `insert`, `update` and `delete`, and
-`where` for the filter alone. It raises the same error codes as the TypeScript helper:
+`where` for the filter alone. It raises these error codes:
 
 | Error code | When |
 |---|---|
-| `db.tenant.missing` | The table has `tenant_id` and the tenant is `None`. It raises at the `scoped` call. |
+| `db.tenant.missing` | The table has `tenant_id`, you give no tenant and there is no ambient tenant. It raises at the `scoped` call. |
 | `db.tenant.invalid` | The tenant id is not a UUID. |
 | `db.tenant.mismatch` | A row or a change names another tenant. |
 
@@ -358,10 +364,34 @@ rows, and `with_deleted()` gives the same queries with them. `tables.py` marks s
 [Soft Delete and Erasure](soft-delete-erasure.md#python) lists the Python helpers.
 
 ```python
-episodes = scoped(s, app_episodes, tenant_id)
+episodes = scoped(s, app_episodes)
 await episodes.insert({"title": "Pilot"})
 pilot = await episodes.first(app_episodes.c.title == "Pilot")
 ```
+
+### The Ambient Tenant {#the-ambient-tenant}
+
+The ambient tenant follows the work through each `await`, as in TypeScript. The queue worker sets it
+for each handler, and the outbox relay for each listener. Other code sets it with `as_tenant`:
+
+```python
+from launchwright.db import as_tenant, current_tenant, require_tenant, scoped
+
+with as_tenant(tenant_id):
+    rows = await scoped(s, app_episodes).select()
+```
+
+| Call | What it does |
+|---|---|
+| `as_tenant(tenant_id)` | Sets the tenant of the `with` block, in sync and async code. `None` gives a block with no tenant. |
+| `current_tenant()` | The ambient tenant, or `None`. |
+| `require_tenant()` | The ambient tenant. It raises `db.tenant.missing` without one. |
+
+Parallel asyncio tasks each keep their own tenant, and `asyncio.to_thread` keeps the tenant of its
+caller. A new `threading.Thread` starts with none.
+
+Python does not read `db.defaultTenant`. In a single-tenant project, a script opens
+`as_tenant(DEFAULT_TENANT_ID)` or gives the id to `scoped`.
 
 ### Paging Rows {#paging-rows}
 

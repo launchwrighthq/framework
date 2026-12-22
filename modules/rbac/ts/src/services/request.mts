@@ -1,6 +1,7 @@
 // The roles and leaves of the actor of one request, read once and kept in the request variables.
 // A later revoke shows from the next request on: the cache lives only as long as the request.
-import type { Token } from '@launchwrighthq/kernel';
+import { TENANT_SCOPE } from '@launchwrighthq/db';
+import { LaunchwrightError, type Token } from '@launchwrighthq/kernel';
 import { PERMISSIONS, RBAC } from '../tokens.mts';
 import type { Actor, Grants } from './rbac.mts';
 import { assertKnown } from './registry.mts';
@@ -12,6 +13,19 @@ import { assertKnown } from './registry.mts';
 export interface GrantScope {
   readonly vars: Map<string, unknown>;
   container: { get<T>(t: Token<T>): T };
+}
+
+/**
+ * The tenant that the host of the request bound, or undefined when none applies: no tenant is known,
+ * or the app has no tenant scope. A guard compares it with the tenant of the caller.
+ */
+export function requestTenant(ctx: Pick<GrantScope, 'container'>): string | undefined {
+  try {
+    return ctx.container.get(TENANT_SCOPE).tenantId;
+  } catch (err) {
+    if (err instanceof LaunchwrightError && (err.code === 'db.tenant.missing' || err.code === 'kernel.unbound')) return undefined;
+    throw err;
+  }
 }
 
 const KEY = 'rbac.grants';

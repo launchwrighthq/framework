@@ -1,7 +1,7 @@
 // The checkout part of `PaymentService`: a new order and payment, the driver's checkout, and
 // another payment attempt on an open order. A new order writes `payments.checkout_started` to the
 // outbox in its transaction; a retry on an open order writes none.
-import { scopedQuery, tenantScope } from '@launchwrighthq/db';
+import { currentTenant, scopedQuery, tenantScope } from '@launchwrighthq/db';
 import { LaunchwrightError, messageOf } from '@launchwrighthq/kernel';
 import { writeOutbox } from '@launchwrighthq/queue';
 import { and, count, desc, eq, gt, isNotNull, sql } from 'drizzle-orm';
@@ -47,7 +47,8 @@ export class PaymentCheckout {
    * with another chain or asset. An open payment of the same method younger than `quotes.reuseMs`
    * is given back without a provider call (`reused`). Otherwise the order takes a new payment and
    * checkout, at most `quotes.perOrderPerHour` an hour (`payments.quote.limit`). An earlier payment
-   * stays valid and still settles the order when it pays.
+   * stays valid and still settles the order when it pays. In the frame of a tenant, an order of another
+   * tenant is `payments.not-found`.
    */
   async retry(orderId: string, method: string | undefined, opts: RetryOptions = {}): Promise<RetryStarted> {
     if (!UUID.test(orderId)) throw new LaunchwrightError('payments.not-found', `Order ${orderId} does not exist.`, { context: { orderId } });
@@ -55,7 +56,8 @@ export class PaymentCheckout {
     const now = this.base.now();
     const claimed = await this.base.deps.db.transaction(async (tx) => {
       const order = await this.base.lockOrder(tx, orderId);
-      if (!order) throw new LaunchwrightError('payments.not-found', `Order ${orderId} does not exist.`, { context: { orderId } });
+      const tenant = currentTenant();
+      if (!order || (tenant !== undefined && order.tenantId !== tenant)) throw new LaunchwrightError('payments.not-found', `Order ${orderId} does not exist.`, { context: { orderId } });
       if (!PAYABLE.has(order.state)) {
         throw new LaunchwrightError('payments.order.not_payable', `Order ${orderId} is ${order.state}. Only a pending or expired order takes another payment.`, {
           context: { orderId, state: order.state },

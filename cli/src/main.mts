@@ -22,6 +22,7 @@ import { writeTree, treeKey } from './complete-cache.mts';
 import { COMPLETE_COMMAND, complete } from './complete.mts';
 import { PROJECT_MARKER, findProjectRoot, notFoundMessage } from './project.mts';
 import { CliError, commandResult, registerCommands, type CliContext, type CommandSpec } from './registry.mts';
+import { takeTenantOption } from './services/command-tenant.mts';
 import { delegateToProject } from './shim.mts';
 
 export { checkModule } from './commands/module-check.mts';
@@ -65,7 +66,7 @@ function buildProgram(specs: CommandSpec[]): Command {
   const program = new Command('lw')
     .description('Launchwright command line')
     .version(cliVersion())
-    .addHelpText('after', '\nRun with --env <name> first (or LW_ENV=<name>) to apply drivers.<name> of launchwright.config.ts; the default is local.')
+    .addHelpText('after', '\nRun with --env <name> first (or LW_ENV=<name>) to apply drivers.<name> of launchwright.config.ts; the default is local.\nRun with --tenant <slug> first to run a command of a module or of the project as that tenant.')
     .exitOverride()
     .showHelpAfterError();
   registerCommands(program, specs);
@@ -88,11 +89,19 @@ export function takeEnvOption(argv: string[]): string[] {
   return argv.slice(first === '--env' ? 2 : 1);
 }
 
+/** Takes the leading `--env <name>` and `--tenant <slug>` off `argv`, in either order. */
+function takeLeadingOptions(argv: string[]): { tenant?: string; argv: string[] } {
+  const before = takeTenantOption(argv);
+  const rest = takeEnvOption(before.argv);
+  return before.tenant === undefined ? takeTenantOption(rest) : { tenant: before.tenant, argv: rest };
+}
+
 /**
  * Every command spec of the project at `ctx.cwd`. `refresh` loads the config for `cli.commands`
  * when the cached list is stale. A tab press passes false, so it never runs project code.
+ * `tenant` is the slug of `lw --tenant`.
  */
-async function collectCommands(ctx: ProjectCommandContext, refresh = true) {
+async function collectCommands(ctx: ProjectCommandContext, { refresh = true, tenant }: { refresh?: boolean; tenant?: string | undefined } = {}) {
   const core = coreCommands(ctx);
   const skipped: string[] = [];
   const builtIn = [...core, ...moduleCommands(ctx), ...projectCommands(ctx, skipped)];
@@ -103,8 +112,8 @@ async function collectCommands(ctx: ProjectCommandContext, refresh = true) {
   const python = root === null ? null : await pythonCommandSpecs(root, taken, { refresh, ...(ctx.frameworkRoot ? { frameworkRoot: ctx.frameworkRoot } : {}) });
   for (const s of python?.specs ?? []) taken.add(s.name);
   skipped.push(...(python?.skipped ?? []));
-  const own = root === null ? [] : await projectCommandSpecs(root, taken, await moduleCommandWords(root));
-  const specs = [...builtIn, ...(root === null ? [] : moduleCommandSpecs(root, entries)), ...(python?.specs ?? []), ...own];
+  const own = root === null ? [] : await projectCommandSpecs(root, taken, await moduleCommandWords(root), tenant);
+  const specs = [...builtIn, ...(root === null ? [] : moduleCommandSpecs(root, entries, tenant)), ...(python?.specs ?? []), ...own];
   return { core, builtIn, root, entries, python, own, specs };
 }
 
@@ -115,8 +124,9 @@ export async function commandSpecs(ctx: ProjectCommandContext): Promise<CommandS
 
 /** Runs `lw` with `argv` (the words after `lw`) and returns the exit code. */
 export async function main(argv: string[], options: MainOptions = {}): Promise<number> {
+  let tenant: string | undefined;
   try {
-    argv = takeEnvOption(argv);
+    ({ argv, tenant } = takeLeadingOptions(argv));
   } catch (error) {
     if (!(error instanceof CliError)) throw error;
     process.stderr.write(`${error.message}\n`);
@@ -132,7 +142,7 @@ export async function main(argv: string[], options: MainOptions = {}): Promise<n
   };
   let collected: Awaited<ReturnType<typeof collectCommands>>;
   try {
-    collected = await collectCommands(ctx, argv[0] !== COMPLETE_COMMAND);
+    collected = await collectCommands(ctx, { refresh: argv[0] !== COMPLETE_COMMAND, tenant });
   } catch (error) {
     // A command word clash fails every call, so no command hides another.
     if (!(error instanceof LaunchwrightError) || error.code !== 'command.name.clash') throw error;
@@ -154,6 +164,10 @@ export async function main(argv: string[], options: MainOptions = {}): Promise<n
   const noProject = new Set(['help', ...core.map((s) => s.name.split(' ')[0])]);
   if (first !== undefined && !first.startsWith('-') && !noProject.has(first) && !runsWithoutProject(argv) && root === null) {
     process.stderr.write(`${notFoundMessage(PROJECT_MARKER, ctx.cwd)}\n`);
+    return 2;
+  }
+  if (tenant !== undefined && first !== undefined && !entries.some((e) => e.word === first) && !own.some((s) => s.name === first)) {
+    process.stderr.write(`lw ${first} runs in no tenant; lw --tenant <slug> takes a command of a module or of the project\n`);
     return 2;
   }
 

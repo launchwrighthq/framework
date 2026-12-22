@@ -3,7 +3,7 @@ import { uuidv7 } from '@launchwrighthq/db';
 import { BaseDriver, type Clock, LaunchwrightError, systemClock, type TraceCarrier } from '@launchwrighthq/kernel';
 import { sha256 } from '@launchwrighthq/kernel/fs';
 import { checkEnqueue } from '../../services/checks.mts';
-import { type ClaimedJob, type DeadJob, type EnqueueInput, enqueueTrace, QUEUE_SPEC_VERSION, type QueueDriver } from './contract.mts';
+import { type ClaimedJob, type DeadJob, type EnqueueInput, enqueueTrace, jobDedupeKey, QUEUE_SPEC_VERSION, type QueueDriver } from './contract.mts';
 import { SQS_MAX_DELAY_MS, sqsCapabilities, type SqsQueueConfig, sqsQueueConfig } from '../../services/sqs-config.mts';
 
 /** The SDK module and the client of a driver. */
@@ -112,7 +112,8 @@ export class SqsQueueDriver extends BaseDriver implements QueueDriver {
   async enqueue(j: EnqueueInput): Promise<string> {
     checkEnqueue(this, j);
     const now = this.clock.now();
-    const key = j.dedupeKey === undefined ? undefined : `${j.kind}:${j.dedupeKey}`;
+    const dedupeKey = j.dedupeKey === undefined ? null : jobDedupeKey(j.tenantId, j.dedupeKey);
+    const key = dedupeKey === null ? undefined : `${j.kind}:${dedupeKey}`;
     const id = key === undefined ? uuidv7() : hashId(key);
     const runAt = j.runAt && j.runAt.getTime() > now ? j.runAt : new Date(now);
     const body: Body = {
@@ -125,7 +126,7 @@ export class SqsQueueDriver extends BaseDriver implements QueueDriver {
       attempts: 0,
       maxAttempts: j.maxAttempts ?? 5,
       lastError: null,
-      dedupeKey: j.dedupeKey ?? null,
+      dedupeKey,
       trace: enqueueTrace(j),
     };
     await this.send(this.cfg.queueUrl, body, runAt.getTime() - now, key === undefined ? undefined : sha256(key));

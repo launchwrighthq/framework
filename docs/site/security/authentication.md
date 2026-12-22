@@ -183,6 +183,9 @@ the ones marked required.
 | `google` | `clientId` and `clientSecret` (required). The Google URLs have defaults. |
 | `fake` | `provider` |
 
+The `perEmail` rate counts an email once per tenant, so attempts on the site of one tenant do not
+block the same person in another one. The `perIp` rate counts an address over all tenants.
+
 Without the `ratelimit` module, a rate such as `5/15m` counts in the `cache` module. A cache outage
 lets the attempt pass and logs a warning. With the `ratelimit` module, a named policy replaces the
 rate of a bucket. The policy name is `auth.<method>.<dimension>` or `auth.sign-in.<dimension>`, for

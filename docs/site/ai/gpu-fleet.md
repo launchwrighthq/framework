@@ -1140,7 +1140,8 @@ with session.begin():
 ```
 
 Both run the reuse and input checks of `submit` first, and these store reads hold no database
-lock. A live job of the same digest returns its id, and a reused result adds no job. The options
+lock. A live job of the same digest and tenant returns its id, and a reused result adds no job.
+Two tenants never share a job. The options
 are `tenant_id`, `max_attempts` (5), `table` (`queue_jobs`) and `wake`, as in
 [Writing in the Caller's Transaction](../digging-deeper/queues.md#writing-in-the-callers-transaction).
 

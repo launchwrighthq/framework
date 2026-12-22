@@ -1,0 +1,12 @@
+# The build context of each app image is the project root. Keep out what the image installs
+# itself, the local state of lw, and every env file, which can hold a secret.
+**/node_modules
+**/.venv
+**/__pycache__
+.git
+.lw
+.env
+.env.*
+**/.env
+**/.env.*
+!**/.env.example

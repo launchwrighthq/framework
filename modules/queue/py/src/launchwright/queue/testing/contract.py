@@ -9,6 +9,7 @@ from collections.abc import Awaitable
 from datetime import timedelta
 from typing import Any
 
+from launchwright.db import as_tenant
 from launchwright.kernel import Clock, LaunchwrightError, SystemClock, module_fixture
 from launchwright.kernel.testing import ContractCase, define_contract
 from launchwright.queue.drivers.queue.contract import (
@@ -22,9 +23,11 @@ from launchwright.queue.drivers.queue.contract import (
     ClaimedJob,
     QueueDriver,
     WaitingQueueDriver,
+    job_dedupe_key,
 )
 
 TENANT = "0190f0f0-0000-7000-8000-0000000000aa"
+OTHER_TENANT = "0190f0f0-0000-7000-8000-0000000000bb"
 
 
 def _clock(d: QueueDriver) -> Clock:
@@ -246,6 +249,38 @@ async def dedupe(d: QueueDriver) -> None:
     await d.complete(job.id)
 
 
+async def dedupe_per_tenant(d: QueueDriver) -> None:
+    k = _kind()
+
+    async def send(tenant_id: str | None) -> str:
+        return await d.enqueue(k, {"tenant": tenant_id}, tenant_id=tenant_id, dedupe_key="daily")
+
+    if not d.supports(DEDUPE) and not d.supports(EXACTLY_ONCE_WINDOW):
+        assert await _code(send(TENANT)) == "queue.capability"
+        return
+    owners = {await send(owner): owner for owner in (TENANT, OTHER_TENANT, None)}
+    assert len(owners) == 3
+    assert owners[await send(TENANT.upper())] == TENANT
+    claimed = await _claim_until(d, [k], 3)
+    assert {j.id: j.tenant_id for j in claimed} == owners
+    for j in claimed:
+        assert j.payload == {"tenant": owners[j.id]}
+        assert j.dedupe_key == job_dedupe_key(owners[j.id], "daily")
+        await d.complete(j.id)
+
+
+async def ambient_tenant(d: QueueDriver) -> None:
+    k = _kind()
+    with as_tenant(TENANT):
+        own = await d.enqueue(k, {}, tenant_id=None)
+        with as_tenant(None):
+            system = await d.enqueue(k, {}, tenant_id=None)
+    claimed = await _claim_until(d, [k], 2)
+    assert {j.id: j.tenant_id for j in claimed} == {own: TENANT, system: None}
+    for j in claimed:
+        await d.complete(j.id)
+
+
 async def invalid_input(d: QueueDriver) -> None:
     assert await _code(d.enqueue("nodot", {}, tenant_id=None)) == "queue.enqueue.invalid"
     bad_priority = d.enqueue(_kind(), {}, tenant_id=None, priority=40_000)
@@ -331,6 +366,11 @@ QUEUE_CONTRACT = define_contract(
         ContractCase(
             "a dedupe key returns the live job, or the driver refuses it without dedupe", dedupe
         ),
+        ContractCase(
+            "a dedupe key belongs to its tenant, or the driver refuses it without dedupe",
+            dedupe_per_tenant,
+        ),
+        ContractCase("an enqueue that names no tenant stores the ambient tenant", ambient_tenant),
         ContractCase(
             "an invalid kind, priority or payload fails with queue.enqueue.invalid", invalid_input
         ),

@@ -260,7 +260,8 @@ class QueueDriver(Driver, Protocol):
         """Add a job and return its id. ``id`` is a caller job id (a UUID): a second enqueue
         with the id of a job of the same kind returns that job. ``affinity`` limits the claim
         to a worker of that affinity. ``notify`` is a wait event that the job resumes when it
-        moves to ``succeeded``, ``dead`` or ``cancelled``; it needs ``NOTIFY``."""
+        moves to ``succeeded``, ``dead`` or ``cancelled``; it needs ``NOTIFY``. A None
+        ``tenant_id`` takes the ambient tenant, and without one the job is a system job."""
         ...
 
     async def claim(
@@ -506,6 +507,13 @@ def state_error(job_id: str, action: str) -> LaunchwrightError:
         "it was cancelled, or its lease ended",
         context={"id": job_id, "action": action},
     )
+
+
+def job_dedupe_key(tenant_id: str | None, key: str) -> str:
+    """The dedupe key that a driver stores for ``key``: ``tenant:<tenant id>:<key>`` for the job
+    of a tenant, so two tenants never share a job, and ``key`` for a system job. Each driver calls
+    it in ``enqueue``. TS ``jobDedupeKey`` gives the same text."""
+    return key if tenant_id is None else f"tenant:{str(tenant_id).lower()}:{key}"
 
 
 def check_enqueue(

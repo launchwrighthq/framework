@@ -10,6 +10,10 @@ sources:
   - modules/db/ts/src/services/names.mts
   - modules/db/ts/src/services/table.mts
   - modules/db/ts/src/services/tenant.mts
+  - modules/db/ts/src/services/tenant-context.mts
+  - modules/db/ts/src/services/tenant-schema.mts
+  - modules/db/ts/src/services/request-tenant.mts
+  - modules/db/ts/src/services/tenant-scan.mts
   - playground/packages/db/src/schema/notes.mts
   - playground/packages/db/src/extend/auth.mts
 synced:
@@ -33,6 +37,12 @@ synced:
 - [Extending a Framework Table](#extending-a-framework-table)
   - [A One-to-One Table](#a-one-to-one-table)
 - [Tenancy](#tenancy)
+  - [Tenant Tables](#tenant-tables)
+  - [Unique Keys](#unique-keys)
+  - [Queries on a Tenant Table](#queries-on-a-tenant-table)
+  - [The Ambient Tenant](#the-ambient-tenant)
+  - [Work Over Several Tenants](#work-over-several-tenants)
+  - [Raw SQL and Views](#raw-sql-and-views)
   - [The Tenant Scope](#the-tenant-scope)
   - [A Single-Tenant Project](#a-single-tenant-project)
 - [Testing](#testing)
@@ -46,29 +56,36 @@ function and the module name `app`. Because every table has a module and a key, 
 rename a framework table, extend it with columns and generate the same table for Python.
 
 This page defines the `episodes` table of the `podcasts` project, renames a framework table and
-adds a column to `auth_users`. It also explains the `tenant_id` column, which isolates the rows of
-one tenant from the rows of another.
+adds a column to `auth_users`. It also explains the option `tenant: true`, which keeps the rows of
+one tenant apart from the rows of another.
 
 ## Defining a Table {#defining-a-table}
 
-`table(module, key, columns, extra?)` makes a Drizzle table. A product table has the module `app`.
+`table(module, key, columns, options?)` makes a Drizzle table. A product table has the module `app`.
 The project keeps its tables in `packages/db/src/schema/`, one file for each table or group:
 
 ```ts
 // packages/db/src/schema/episodes.mts
 import { col, table } from '@launchwrighthq/db';
 
-export const episodes = table('app', 'episodes', {
-  id: col.id(),
-  tenantId: col.tenantId(),
-  title: col.text(),
-  summary: col.text().nullable(),
-  durationSeconds: col.integer().default(0),
-  publishedAt: col.timestamp().nullable(),
-  createdAt: col.createdAt(),
-  updatedAt: col.updatedAt(),
-});
+export const episodes = table(
+  'app',
+  'episodes',
+  {
+    id: col.id(),
+    title: col.text(),
+    summary: col.text().nullable(),
+    durationSeconds: col.integer().default(0),
+    publishedAt: col.timestamp().nullable(),
+    createdAt: col.createdAt(),
+    updatedAt: col.updatedAt(),
+  },
+  { tenant: true },
+);
 ```
+
+`tenant: true` adds the column `tenant_id` and keeps each query in one tenant.
+[Tenant Tables](#tenant-tables) explains the option.
 
 `lw db schema` imports each `.mts` file of `packages/db/src/schema/` and `packages/db/src/extend/`.
 A file that exports a plain Drizzle table fails with `db.schema.plain-table`. Always use `table()`.
@@ -106,9 +123,10 @@ of the generated table (see [Python Access](python-access.md)).
 
 ### Indexes and Constraints {#indexes-and-constraints}
 
-The fourth argument of `table()` adds indexes and constraints, as the third argument of Drizzle's
-`pgTable` does. A column `tenantId` gets an index without any extra code. The `podcasts` project
-adds an index for the episode list of a tenant, in publication order:
+The option `extra` adds indexes and constraints, as the third argument of Drizzle's `pgTable`
+does. A table with no other option can take that function as its fourth argument. The column
+`tenant_id` gets an index without any extra code. The `podcasts` project adds an index for the
+episode list of a tenant, in publication order:
 
 ```ts
 import { check, index, sql } from '@launchwrighthq/db';
@@ -118,14 +136,16 @@ export const episodes = table(
   'episodes',
   {
     id: col.id(),
-    tenantId: col.tenantId(),
     title: col.text(),
     publishedAt: col.timestamp().nullable(),
   },
-  (t) => [
-    index('episodes_published_index').on(t.tenantId, t.publishedAt.desc()),
-    check('episodes_title_length', sql`char_length(title) <= 200`),
-  ],
+  {
+    tenant: true,
+    extra: (t) => [
+      index('episodes_published_index').on(t.tenantId, t.publishedAt.desc()),
+      check('episodes_title_length', sql`char_length(title) <= 200`),
+    ],
+  },
 );
 ```
 
@@ -145,7 +165,7 @@ are equal.
 | Kind | Column |
 |---|---|
 | `col.id()` | A uuid primary key. Drizzle inserts a UUID v7. Another writer gets `gen_random_uuid()`. |
-| `col.tenantId()` | `tenant_id`, a uuid with an index. The tenant filter uses it. |
+| `col.tenantId()` | `tenant_id`, a uuid with an index, for a table that filters by hand with `scopedQuery`, as the framework tables do. A table with `tenant: true` gets the column by itself and refuses this one. |
 | `col.text()`, `col.integer()`, `col.bool()` | `text`, `integer` and `boolean`. |
 | `col.timestamp()` | `timestamp with time zone`, read as a `Date`. |
 | `col.createdAt()`, `col.updatedAt()` | A timestamp that defaults to now. `updatedAt` also changes on each update through Drizzle. |
@@ -202,10 +222,9 @@ is not in the snapshot. [Python Access](python-access.md) shows the generated co
 ```ts
 export const sponsorships = table('app', 'sponsorships', {
   id: col.id(),
-  tenantId: col.tenantId(),
   amount: col.money(),
   currency: col.currency().default('EUR'),
-});
+}, { tenant: true });
 ```
 
 ### References {#references}
@@ -218,10 +237,9 @@ import { shows } from './shows.mts';
 
 export const episodes = table('app', 'episodes', {
   id: col.id(),
-  tenantId: col.tenantId(),
   showId: col.ref(() => shows.id, { onDelete: 'cascade' }),
   title: col.text(),
-});
+}, { tenant: true });
 ```
 
 A product table can also refer to a framework table. Import the table from the module package, for
@@ -334,7 +352,8 @@ export const appUsers = extend(users, {
 
 Framework code keeps the base type of `users`. Your code reads `appUsers`, which has the base
 columns and the extension columns with full types. `lw db schema` merges the base table and the
-extension by module and key, so the next `lw db diff` adds the columns.
+extension by module and key, so the next `lw db diff` adds the columns. The extension keeps the
+`tenant` option of its base table.
 
 `extend()` refuses two cases, so framework code that inserts rows keeps working:
 
@@ -353,63 +372,253 @@ import { users } from '@launchwrighthq/auth/schema';
 
 export const userProfiles = table('app', 'user_profiles', {
   id: col.id(),
-  tenantId: col.tenantId(),
   userId: col.ref(() => users.id, { onDelete: 'cascade' }),
   bio: col.text().nullable(),
-});
+}, { tenant: true });
 ```
 
 ## Tenancy {#tenancy}
 
-A table that carries `tenant_id` is tenant-scoped. The data layer filters each query of such a
-table on the tenant of the request or job. The filter sits in the data layer of each module, so a
-project does not need the `tenancy` module to get it. Postgres row level security is optional.
-[Tenancy](../security/tenancy.md) explains how the tenant of a request is found.
+The database client keeps the rows of each tenant apart. You mark a table with `tenant: true`, and
+the client adds the tenant to each query on it. A query with no tenant is an error, so a forgotten
+filter never reads the rows of another tenant. [Tenancy](../security/tenancy.md) explains how the
+tenant of a request is found.
+
+All tenants share the tables. Postgres row policies take no part: `lw db schema` fails with
+`db.schema.unsupported` on a table that declares a policy or row level security.
+
+The framework tables, such as `auth_users`, do not have the option. They carry `tenant_id`, and
+each module filters its own queries. The client adds no filter there. Read them through the services
+of the module, or with [`scopedQuery`](models-repositories.md#the-scoped-query).
+
+### Tenant Tables {#tenant-tables}
+
+The `tenant` option says whether the rows of a table belong to tenants:
+
+```ts
+import { col, table } from '@launchwrighthq/db';
+
+export const shows = table('app', 'shows', {
+  id: col.id(),
+  slug: col.text().unique(),
+  title: col.text(),
+}, { tenant: true });
+
+export const languages = table('app', 'languages', { code: col.text().primaryKey() }, { tenant: false });
+```
+
+`tenant: false` marks a table that all tenants share. In a project with the `tenancy` module,
+`lw check` reports `db.tenant.undeclared` for a project table with neither value.
+`lw make:table <area> --tenant` and `--shared` write the option.
+
+`tenant: true` does this:
+
+| Part | Result |
+|---|---|
+| Column | `tenant_id uuid not null`, with the key `tenantId` and an index, after your own columns. An insert takes the tenant of the request or job, so the insert type does not require it. A `tenantId` column of your own throws `db.tenant.declared`. |
+| Unique keys | Each unique key starts with the tenant. See [Unique Keys](#unique-keys). |
+| Primary key | A UUID, a sequence or a key with an SQL default stays. Any other key without the tenant throws `db.tenant.primary`. |
+| With `softDelete: true` | Each unique key also gets `WHERE deleted_at IS NULL`. |
+
+A child table, such as the chapters of an episode, declares `tenant: true` too. It then has its own
+column, and no read needs a join to find the tenant.
+
+A natural key must hold the tenant. Write it in `extra`:
+
+```ts
+import { col, primaryKey, table } from '@launchwrighthq/db';
+
+export const categories = table(
+  'app',
+  'categories',
+  { code: col.text(), label: col.text() },
+  { tenant: true, extra: (t) => [primaryKey({ columns: [t.tenantId, t.code] })] },
+);
+```
+
+To turn a filled table into a tenant table, use `lw tenant adopt`. See
+[Converting a Single-Tenant Project](../security/tenancy.md#converting-a-project).
+
+### Unique Keys {#unique-keys}
+
+In a tenant table, a unique column, a unique index and a unique constraint get `tenant_id` as the
+first column. So two tenants can both have the show `daily-build`. A key keeps the name that you
+gave it. A generated name holds the tenant, such as `shows_tenant_id_slug_unique`.
+
+`acrossTenants(key)` marks a unique index or a unique constraint that stays unique over all tenants:
+
+```ts
+import { acrossTenants, col, table, uniqueIndex } from '@launchwrighthq/db';
+
+export const shows = table(
+  'app',
+  'shows',
+  { id: col.id(), slug: col.text().unique(), publicCode: col.text() },
+  { tenant: true, extra: (t) => [acrossTenants(uniqueIndex().on(t.publicCode))] },
+);
+```
+
+### Queries on a Tenant Table {#queries-on-a-tenant-table}
+
+Write the query without the tenant. The client adds it to the SQL:
+
+```ts
+import { eq } from 'drizzle-orm';
+
+await db.insert(episodes).values({ title: 'Pilot' }); // tenant_id is the tenant of the request
+await db.select().from(episodes).where(eq(episodes.title, 'Pilot'));
+// where "tenant_id" = $1 and ("title" = $2)
+```
+
+| Query | Result |
+|---|---|
+| Select, update, delete, alias, subquery, CTE, set operation, relational query, `$count` | Each tenant table gets the tenant condition. Your own condition goes into parentheses. |
+| Right join and full join | Each tenant table becomes a filtered subquery with the same name. |
+| Insert, `insert ... select` | The rows get the tenant. A row or a `set` with another tenant throws `db.tenant.mismatch`. |
+| `onConflictDoUpdate`, `onConflictDoNothing` | The target gets `tenant_id`, except a primary key and a key in `acrossTenants()`. The update changes only a row of the tenant. |
+| `prepare(name)` | Throws `db.tenant.prepared`. A named statement would keep the tenant of its first use. |
+| No tenant | Throws `db.tenant.missing` and names the table. |
+
+A query takes the tenant when it runs, not when the code builds it. A query on any other table
+keeps the SQL of Drizzle.
+
+### The Ambient Tenant {#the-ambient-tenant}
+
+The tenant of a query is the ambient tenant. It follows the work through each `await`, so product
+code never passes it on. These places set it:
+
+| Place | Tenant |
+|---|---|
+| A request | The [tenant middleware](../security/tenancy.md#the-tenant-middleware) sets it from the host. On a host with no tenant, a session or an API key sets its own. |
+| A job | The tenant of the job row. See [The Tenant of a Job](../digging-deeper/queues.md#the-tenant-of-a-job). |
+| An outbox listener | The tenant of the event row. |
+| A command | `lw --tenant <slug> <command>`. See [Running as a Tenant](../getting-started/lw-cli.md#running-as-a-tenant). |
+
+`currentTenant()` gives the ambient tenant or `undefined`. `requireTenant()` gives it or throws
+`db.tenant.missing`. `asTenant(id, fn)` runs a part of the work as one tenant, also inside the work
+of another one:
+
+```ts
+import { asTenant } from '@launchwrighthq/db';
+
+const drafts = await asTenant(tenantId, () => db.select().from(episodes));
+```
+
+A request or a job sets its tenant once. A second, different tenant throws `db.tenant.rebound`.
+A server that does not use `buildHonoApp` opens the frame itself, then binds the tenant:
+
+```ts
+import { bindRequestTenant, runInAppFrame } from '@launchwrighthq/db';
+
+await runInAppFrame(app, async () => {
+  const scope = app.createScope();
+  bindRequestTenant(scope, tenantId); // the ambient tenant, and TENANT_SCOPE of the scope
+  await handle(scope);
+});
+```
+
+An `afterCommit` callback runs in the tenant that registered it. A `listen()` callback runs in no
+tenant, so it calls `asTenant` itself.
+
+### Work Over Several Tenants {#work-over-several-tenants}
+
+Work that crosses tenants names itself, so one search finds every place:
+
+| Helper | Reads | Writes |
+|---|---|---|
+| `asTenant(id, fn)` | That tenant. | That tenant. |
+| `forEachTenant(fn)` of `@launchwrighthq/tenancy` | One active tenant after the other. | The tenant of the turn. |
+| `inTenants(ids, fn)` | The rows of the given tenants. | Throws `db.tenant.many`. |
+| `acrossTenants(reason, fn)` | The rows of every tenant. | Allowed. An insert must name its `tenantId`. |
+
+```ts
+import { acrossTenants, inTenants } from '@launchwrighthq/db';
+import { lt } from 'drizzle-orm';
+
+const both = await inTenants([acmeId, northId], () => db.select().from(episodes));
+
+await acrossTenants('delete the old episodes of every tenant', () =>
+  db.delete(episodes).where(lt(episodes.createdAt, cutoff)),
+);
+```
+
+The reason is a short text for the reader. An empty one throws `db.tenant.reason`.
+
+### Raw SQL and Views {#raw-sql-and-views}
+
+The client cannot filter SQL that you write by hand. `execute()` or an SQL fragment that names a
+tenant table throws `db.tenant.raw`. The rule reads a table object, and an `sql.identifier()` in
+table position. `rawInTenant(reason, fn)` allows the statement and gives the tenant to `fn`. The SQL
+must then hold its own condition:
+
+```ts
+import { rawInTenant, sql } from '@launchwrighthq/db';
+
+const result = await rawInTenant('number the episodes', (tenant) =>
+  db.execute(sql`select title, row_number() over (order by published_at) as n
+    from ${episodes} where tenant_id = ${tenant}`),
+);
+```
+
+`acrossTenants` allows raw SQL too.
+
+> [!WARNING]
+> The client does not read plain SQL text. `db.execute(sql.raw('select title from episodes'))` reads
+> the rows of every tenant. In a project with the `tenancy` module, `lw check` finds such text in
+> TypeScript files and reports `db.tenant.raw` with the file and the line.
+
+Postgres runs a view without the filter of the client, so a view over a tenant table counts as raw
+SQL. The client does not know the tables behind an `existing()` view, and refuses it too.
+`sharedView(view)` marks one that holds no tenant rows:
+
+```ts
+import { sharedView } from '@launchwrighthq/db';
+import { pgView, text } from 'drizzle-orm/pg-core';
+
+const chartLabels = sharedView(pgView('chart_labels', { label: text() }).existing());
+```
 
 ### The Tenant Scope {#the-tenant-scope}
 
-`tenantScope(id)` makes a `TenantScope` for one tenant id. It throws `db.tenant.invalid` when the
-id is not a UUID. The scope has two methods:
+`TENANT_SCOPE` holds the tenant of a request or a job for code that reads the container. The
+framework modules filter their own tables with it. `tenantScope(id)` makes a `TenantScope` for one
+tenant id, and throws `db.tenant.invalid` when the id is not a UUID. The scope has two methods:
 
 | Method | What it gives |
 |---|---|
 | `of(table)` | The filter `tenant_id = <id>`. It throws `db.tenant.column` for a table without `tenant_id`. |
 | `stamp(row)` | The row with `tenantId` set. It throws `db.tenant.mismatch` when the row has another tenant. |
 
-`TENANT_SCOPE` is a scoped binding. A request or a job binds its own scope:
-
-```ts
-import { tenantScope, TENANT_SCOPE } from '@launchwrighthq/db';
-
-scope.instance(TENANT_SCOPE, tenantScope(tenantId));
-```
-
-Without a binding, `get(TENANT_SCOPE)` throws `db.tenant.missing`. A query on a tenant-scoped table
-with no scope also throws it, because no query may read every tenant. The repositories of
-[Models and Repositories](models-repositories.md) use the scope.
+A request and a tenant job bind the scope. `bindRequestTenant(container, id)` sets the scope and the
+ambient tenant in one call. `asTenant` changes only the ambient tenant. Without a binding,
+`get(TENANT_SCOPE)` throws `db.tenant.missing`.
 
 > [!WARNING]
-> The scope filters only the queries that go through `scopedQuery` or `scope.of(table)`. A raw
-> `db.select()` on a tenant-scoped table is not filtered.
+> On a table that declares `col.tenantId()` by hand, only `scopedQuery` and `scope.of(table)`
+> filter. A raw `db.select()` there reads the rows of every tenant.
 
 ### A Single-Tenant Project {#a-single-tenant-project}
 
-A single-tenant project sets `defaultTenant: true`. Each scope then gets the tenant
-`DEFAULT_TENANT_ID` (`00000000-0000-0000-0000-000000000000`), and no code binds `TENANT_SCOPE`:
+A single-tenant project sets `defaultTenant: true`. Each scope, and each query on a tenant table
+outside a bound tenant, then gets the tenant `DEFAULT_TENANT_ID`
+(`00000000-0000-0000-0000-000000000000`):
 
 ```ts
 db: { url: process.env['DATABASE_URL'], defaultTenant: true },
 ```
 
+The `tenancy` module refuses this key in an app with a tenant table. The boot then fails with
+`tenancy.db.defaultTenant`, because work that forgot its tenant would write to the default tenant.
+
 ## Testing {#testing}
 
 `createTestDb(tables)` from `@launchwrighthq/db/testing` opens an in-memory PGlite database with the
-tables that you pass. A test of a table checks the two rules of this page: `extend()` refuses a
-NOT NULL column without a default, and a scoped query never reads another tenant:
+tables that you pass. A test of a table checks the rules of this page. `extend()` refuses a NOT NULL
+column without a default, a query reads only its own tenant, and a query with no tenant fails:
 
 ```ts
 import { afterEach, describe, expect, it } from 'vitest';
-import { col, type Db, extend, scopedQuery, tenantScope } from '@launchwrighthq/db';
+import { asTenant, col, type Db, extend } from '@launchwrighthq/db';
 import { createTestDb } from '@launchwrighthq/db/testing';
 import { episodes } from '@podcasts/db/schema/episodes';
 
@@ -430,14 +639,22 @@ describe('the episodes table', () => {
   });
 
   it('reads only the rows of its own tenant', async () => {
-    db = await createTestDb([episodes]);
-    await scopedQuery(db, episodes, tenantScope(A)).insert({ title: 'Pilot' });
-    await scopedQuery(db, episodes, tenantScope(B)).insert({ title: 'Other' });
-    const rows = await scopedQuery(db, episodes, tenantScope(A)).select();
+    const test = (db = await createTestDb([episodes]));
+    await asTenant(A, () => test.insert(episodes).values({ title: 'Pilot' }));
+    await asTenant(B, () => test.insert(episodes).values({ title: 'Other' }));
+    const rows = await asTenant(A, () => test.select().from(episodes));
     expect(rows.map((row) => row.title)).toEqual(['Pilot']);
+  });
+
+  it('refuses a query with no tenant', async () => {
+    const test = (db = await createTestDb([episodes]));
+    await expect(async () => test.select().from(episodes)).rejects.toMatchObject({ code: 'db.tenant.missing' });
   });
 });
 ```
+
+`tenantIsolation` of the `tenancy` module makes the same proof for every tenant table and every GET
+route of a project. See [Proving Isolation](../security/tenancy.md#proving-isolation).
 
 [Models and Repositories](models-repositories.md#testing) covers the other test databases.
 

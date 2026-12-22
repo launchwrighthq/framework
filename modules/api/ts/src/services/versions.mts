@@ -49,7 +49,7 @@ export function versionGate(versions: () => Record<string, VersionConfig>): Midd
       return Response.json(body, { status: 410, headers });
     }
     const res = await next();
-    const copy = new Response(res.body, res);
+    const copy = new Response(res.body, { status: res.status, statusText: res.statusText, headers: res.headers });
     for (const [name, value] of Object.entries(deprecationHeaders(ctx, version, state))) copy.headers.set(name, value);
     return copy;
   };

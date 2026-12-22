@@ -15,9 +15,13 @@ export const TABLE_MAP = token<TableMap>('db.tableMap');
 /**
  * The tenant of the current request or job. Bind it in each scope:
  * `scope.instance(TENANT_SCOPE, tenantScope(id))`. Without a binding, `get` throws `db.tenant.missing`,
- * unless config `db.defaultTenant` is true.
+ * unless config `db.defaultTenant` is true. It does not follow the ambient tenant of the queries:
+ * `bindRequestTenant(container, id)` sets both.
  */
 export const TENANT_SCOPE = token<TenantScope>('db.tenantScope');
+
+/** The ambient tenant of the app outside a bound tenant (config `db.defaultTenant`), null for none. */
+export const DEFAULT_TENANT = token<string | null>('db.defaultTenant');
 
 /**
  * The account fold hooks. The `auth` provider binds it, and `auth` names it

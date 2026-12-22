@@ -81,6 +81,10 @@ export {
   type TableOptions,
 } from './services/table.mts';
 export { DEFAULT_TENANT_ID, type ScopedQuery, scopedQuery, type TenantScope, tenantScope } from './services/tenant.mts';
+export { acrossTenants, asTenant, bindTenant, currentTenant, inTenants, rawInTenant, requireTenant, runInTenantFrame } from './services/tenant-context.mts';
+export { bindRequestTenant, runInAppFrame } from './services/request-tenant.mts';
+export { sharedView } from './services/tenant-scan.mts';
+export type { TenantIdColumn, UniqueKey } from './services/tenant-schema.mts';
 export { withEnvUrl } from './services/env-url.mts';
 export {
   type AdoptConfig,
@@ -112,4 +116,4 @@ export {
 } from './services/account-fold.mts';
 export { dbProvider } from './provider.mts';
 export { type DbVitalsSink, type VitalsPoolGauge, type VitalsRole, type VitalsSqlFamily, watchDbVitals } from './services/vitals.mts';
-export { ACCOUNT_FOLD_HOOKS, DB, TABLE_MAP, TENANT_SCOPE, USER_DATA, USER_SEARCH } from './tokens.mts';
+export { ACCOUNT_FOLD_HOOKS, DB, DEFAULT_TENANT, TABLE_MAP, TENANT_SCOPE, USER_DATA, USER_SEARCH } from './tokens.mts';

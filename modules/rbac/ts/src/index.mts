@@ -29,6 +29,6 @@ export {
   type PermissionRegistry,
   type PermissionSet,
 } from './services/registry.mts';
-export { canInRequest, type GrantScope, requestGrants } from './services/request.mts';
+export { canInRequest, type GrantScope, requestGrants, requestTenant } from './services/request.mts';
 export { renderPermissionTypes, writePermissionTypes } from './services/types.mts';
 export { PERMISSIONS, RBAC } from './tokens.mts';

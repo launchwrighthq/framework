@@ -1130,15 +1130,6 @@
           "runtimeDefault": "uuidv7"
         },
         {
-          "key": "tenantId",
-          "name": "tenant_id",
-          "type": "uuid",
-          "notNull": true,
-          "primaryKey": false,
-          "unique": false,
-          "default": null
-        },
-        {
           "key": "userId",
           "name": "user_id",
           "type": "uuid",
@@ -1173,6 +1164,15 @@
           "primaryKey": false,
           "unique": false,
           "default": "now()"
+        },
+        {
+          "key": "tenantId",
+          "name": "tenant_id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
         }
       ],
       "primaryKey": [],
@@ -1187,6 +1187,7 @@
         {
           "name": "app_credit_grants_claim_unique",
           "columns": [
+            "tenant_id",
             "claim_id"
           ],
           "unique": true
@@ -1213,15 +1214,6 @@
           "runtimeDefault": "uuidv7"
         },
         {
-          "key": "tenantId",
-          "name": "tenant_id",
-          "type": "uuid",
-          "notNull": true,
-          "primaryKey": false,
-          "unique": false,
-          "default": null
-        },
-        {
           "key": "title",
           "name": "title",
           "type": "text",
@@ -1238,6 +1230,15 @@
           "primaryKey": false,
           "unique": false,
           "default": "now()"
+        },
+        {
+          "key": "tenantId",
+          "name": "tenant_id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
         }
       ],
       "primaryKey": [],

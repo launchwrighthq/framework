@@ -1,4 +1,4 @@
-import { DB, type Db } from '@launchwrighthq/db';
+import { currentTenant, DB, type Db, TENANT_SCOPE } from '@launchwrighthq/db';
 import { buildHonoApp, type HttpGuard, HTTP_GUARDS, type RouteEntry, routes } from '@launchwrighthq/http';
 import { definePermissions, PERMISSIONS, RBAC } from '@launchwrighthq/rbac';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -49,6 +49,30 @@ describe('guards', () => {
       const denied = await hono.request('https://app.example.com/notes', { headers: jar.headers() });
       expect(denied.status).toBe(403);
       expect((await hono.request('https://app.example.com/notes')).status).toBe(401);
+    });
+
+    it('makes the tenant of the session the tenant of the request, apart from parallel requests of another tenant', async () => {
+      t = await testApp({ sections: { db: { driver: 'pglite' } } });
+      const api = routes((r) =>
+        r.group({ auth: 'session' }, (g) =>
+          g.get('/tenant', async ({ ctx }) => {
+            await new Promise((resolve) => setImmediate(resolve));
+            return [currentTenant(), ctx.get(TENANT_SCOPE).tenantId];
+          }),
+        ),
+      );
+      const hono = buildHonoApp(t.app, [api]);
+      const jarOf = async (tenantId: string) => {
+        const user = await t.app.get(USERS).create(tenantId, { email: 'same@example.com' });
+        const { token } = await t.app.get(SESSIONS).create({ tenantId, userId: user.id, method: 'test', place: {} });
+        const jar = new Jar();
+        jar.cookies.set('__Host-lw_session', token);
+        return { tenantId, jar };
+      };
+      const jars = [await jarOf(TENANT), await jarOf('0190f0f0-0000-7000-8000-00000000000b')];
+      const asked = [...jars, ...jars, ...jars];
+      const answers = await Promise.all(asked.map(async ({ jar }) => (await hono.request('https://app.example.com/tenant', { headers: jar.headers() })).json()));
+      expect(answers).toEqual(asked.map(({ tenantId }) => [tenantId, tenantId]));
     });
 
     it('reads the roles and leaves once for the second-factor check and the permission guard', async () => {

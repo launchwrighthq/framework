@@ -1,10 +1,12 @@
+import type { PGlite } from '@electric-sql/pglite';
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type Db, DEFAULT_TENANT_ID, scopedQuery, tenantScope } from '../../../src/index.mts';
 import { createTestDb } from '../../../src/testing/index.mts';
 import { users } from '../../support/auth-schema.mts';
 import { appUsers } from '../../support/project-files/extend/auth.mts';
 import { countries } from '../../support/project-files/schema/articles.mts';
+import { customers } from '../../support/tenant-tables.mts';
 
 const A = '0190f0f0-0000-7000-8000-00000000000a';
 const B = '0190f0f0-0000-7000-8000-00000000000b';
@@ -12,9 +14,13 @@ const B = '0190f0f0-0000-7000-8000-00000000000b';
 let db: Db;
 
 beforeAll(async () => {
-  db = await createTestDb([users, appUsers, countries]);
+  db = await createTestDb([users, appUsers, countries, customers]);
   await scopedQuery(db, users, tenantScope(A)).insert([{ displayName: 'Ann' }, { displayName: 'Abe' }]);
   await scopedQuery(db, users, tenantScope(B)).insert({ displayName: 'Bea' });
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 afterAll(async () => {
@@ -64,6 +70,18 @@ describe('scopedQuery', () => {
     const pro: Date | null | undefined = ann?.proUntil;
     expect(credits).toBe(5);
     expect(pro).toBeNull();
+  });
+
+  it('puts the tenant into each statement once on a table with tenant: true', async () => {
+    const { $client } = db.orm as unknown as { $client: PGlite };
+    const query = vi.spyOn($client, 'query');
+    const q = scopedQuery(db, customers, tenantScope(A));
+    await q.insert({ name: 'Ann' });
+    await q.select(eq(customers.name, 'Ann'));
+    await q.count();
+    await q.update({ name: 'Abe' });
+    await q.delete();
+    expect(query.mock.calls.map(([, params]) => params?.filter((p) => p === A).length)).toEqual([1, 1, 1, 1, 1]);
   });
 
   it('needs no scope for a table without tenant_id', async () => {

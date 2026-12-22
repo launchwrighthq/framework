@@ -9,10 +9,16 @@ export const needsCommand = {
     product: { app: 'boot', needs: [], projectProviders: 'all' },
     unknown: { needs: ['noSuchNeed'] },
     early: { needs: ['configRegistry'] },
+    tenant: { needs: [] },
   },
   async run(_args, opts) {
     if (_args[0] === 'config') {
       opts.out(opts.config.ci.gate[0].cmd);
+      return 0;
+    }
+    if (_args[0] === 'tenant') {
+      const { currentTenant } = await import('@launchwrighthq/db');
+      opts.out(String(currentTenant()));
       return 0;
     }
     const { modules, schemaSources, installedModules, app } = opts;

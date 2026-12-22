@@ -190,6 +190,22 @@
       "ts": "devStamp",
       "py": "dev_stamp"
     },
+    "copyPattern": {
+      "ts": "copyPattern",
+      "reason": "ts-cli"
+    },
+    "dockerCopies": {
+      "ts": "dockerCopies",
+      "reason": "ts-cli"
+    },
+    "dockerInstructions": {
+      "ts": "dockerInstructions",
+      "reason": "ts-cli"
+    },
+    "dockerLayerFindings": {
+      "ts": "dockerLayerFindings",
+      "reason": "ts-cli"
+    },
     "DrainContext": {
       "ts": "DrainContext",
       "py": "DrainContext"
@@ -301,6 +317,10 @@
     "holdsEnvMarker": {
       "ts": "holdsEnvMarker",
       "reason": "ts-helper"
+    },
+    "isManifestFile": {
+      "ts": "isManifestFile",
+      "reason": "ts-cli"
     },
     "isServiceKind": {
       "ts": "isServiceKind",
@@ -793,6 +813,10 @@
     "wilson": {
       "ts": "wilson",
       "reason": "ts-helper"
+    },
+    "withAppPath": {
+      "ts": "withAppPath",
+      "reason": "ts-cli"
     },
     "z": {
       "ts": "z",

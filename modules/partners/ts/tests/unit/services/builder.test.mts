@@ -1,12 +1,14 @@
 import { AUDIT } from '@launchwrighthq/audit';
+import { asTenant, currentTenant } from '@launchwrighthq/db';
 import { fakeClock } from '@launchwrighthq/kernel/testing';
 import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import { builderRunJob } from '../../../src/jobs/builder.job.mts';
 import { landingBuildRuns, landingFiles, type PartnerRow, partners } from '../../../src/schema.mts';
+import { BUILDER_ASSETS } from '../../../src/services/builder-ports.mts';
 import { PARTNER_BUILDER_RUNS, RUN_LEASE_MS } from '../../../src/services/builder-runs.mts';
 import { setLandingAccess } from '../../../src/services/landing-access.mts';
-import { actorOf, type BuilderApp, builderApp, CALL_USD, CLIP_CARD, runQueued, SUBJECT, TENANT } from '../../support/builder.mts';
+import { actorOf, ASSETS, type BuilderApp, builderApp, CALL_USD, CLIP_CARD, runQueued, SUBJECT, TENANT } from '../../support/builder.mts';
 
 let t: BuilderApp | undefined;
 afterEach(async () => {
@@ -72,6 +74,18 @@ describe('BuilderService', () => {
         ['words', 'done', true, COST_MICROS],
       ].sort(),
     );
+  });
+
+  it('asks the asset source as the tenant of the build', async () => {
+    t = await builderApp();
+    const app = t;
+    const partner = await app.builderPartner();
+    const build = await newBuild(app, partner);
+    const seen: Array<string | undefined> = [];
+    app.app.instance(BUILDER_ASSETS, async () => (seen.push(currentTenant()), ASSETS));
+    await asTenant(partner.id, () => run(app, partner, build.id, 'moments'));
+    expect(seen.length).toBeGreaterThan(0);
+    expect(new Set(seen)).toEqual(new Set([TENANT]));
   });
 
   it('answers a second publish with the first outcome', async () => {

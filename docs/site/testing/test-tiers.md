@@ -158,7 +158,7 @@ with `driver: 'pg'` opens the worker database of the test Postgres, and rolls ba
 at the top of the file. The file is `packages/feeds/tests/integration/episodes.test.mts`:
 
 ```ts
-import { tenantScope } from '@launchwrighthq/db';
+import { asTenant } from '@launchwrighthq/db';
 import { testDb } from '@launchwrighthq/db/testing';
 import { describe, expect, it } from 'vitest';
 import { EpisodeRepository } from '../../src/episodes.mts';
@@ -168,10 +168,10 @@ const database = await testDb({ migrations: 'packages/db/migrations', driver: 'p
 
 describe('EpisodeRepository on Postgres', () => {
   it('reads back a created episode', async () => {
-    const repository = new EpisodeRepository(database.db, tenantScope(A));
-    const created = await repository.create({ title: 'Pilot' });
+    const repository = new EpisodeRepository(database.db);
+    const created = await asTenant(A, () => repository.create({ title: 'Pilot' }));
 
-    expect(await repository.find(created!.id)).toMatchObject({ title: 'Pilot' });
+    expect(await asTenant(A, () => repository.find(created!.id))).toMatchObject({ title: 'Pilot' });
   });
 });
 ```

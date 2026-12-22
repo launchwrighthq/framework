@@ -144,7 +144,8 @@ in the store before the call is done.
 | 7 | host, broker | The replica sends `client.done(call.id, call.service, seconds, outputs=[ObjectRef.model_validate(o) for o in outputs])`. The broker checks each output in the store. The job result is `{digest, outputs}`. |
 | 8 | control | `TrainCallRegistrar(storage, catalog).register(call, result["outputs"], tenant_id=, owner_kind=, created_by=)` checks the summary, copies the file to the catalog key of `LoraTraining` and registers a `pending` row. |
 
-Two submits of one live call share the job, because the dedupe key is the call digest. A submit
+Two submits of one live call in one tenant share the job, because the dedupe key is the call digest.
+Two tenants never share a job. A submit
 after `done` gets the checked outputs of the first call (`Submitted.reused`), and step 8 takes
 those outputs as well.
 

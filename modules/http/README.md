@@ -496,6 +496,14 @@ a Python app behind it continues the trace. A job that the request queues and an
 writes carry the trace too (see the `queue` module). The guide page is
 `docs/site/basics/tracing.md`.
 
+## Tenant frame
+
+In an app that binds the `DB` token of `db`, `buildHonoApp` runs each request in its own empty
+tenant frame (`runInTenantFrame`). The tenant middleware and the session guard set the tenant of
+that frame, so parallel requests never see the tenant of each other. A handler that returns a
+`Response`, and a page renderer, may stream the body: the stream reads its source in the tenant and
+the trace of the request. `db` is an optional peer, and an app without it opens no frame.
+
 ## HTTP client
 
 `HTTP_CLIENT` is the shared client for calls to other services, from `createHttpClient(opts)`.

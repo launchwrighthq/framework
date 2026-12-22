@@ -2,6 +2,10 @@
   "module": "queue",
   "scope": "shared",
   "operations": {
+    "ACTIVE_TENANTS": {
+      "ts": "ACTIVE_TENANTS",
+      "reason": "ts-token"
+    },
     "Affinity": {
       "py": "Affinity",
       "reason": "py-type"
@@ -337,6 +341,10 @@
     "JobControls": {
       "py": "JobControls",
       "reason": "py-helper"
+    },
+    "jobDedupeKey": {
+      "ts": "jobDedupeKey",
+      "py": "job_dedupe_key"
     },
     "JobDef": {
       "ts": "JobDef",
