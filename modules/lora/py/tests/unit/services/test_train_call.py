@@ -88,6 +88,13 @@ async def test_submit_gives_each_tenant_its_own_job(tmp_path: Path) -> None:
     assert len(ids) == 3
 
 
+async def test_submit_gives_the_job_to_the_machines_of_an_affinity(tmp_path: Path) -> None:
+    call = train_call(dataset(tmp_path), name="s", base="flux-dev", model="/m")
+    queue = FakeQueueDriver()
+    job = await submit_train_call(queue, call, tenant_id=T1, affinity="gpu.group:training")
+    assert queue.jobs[job].job.affinity == "gpu.group:training"
+
+
 async def test_submit_enqueues_a_second_job_for_another_payload(tmp_path: Path) -> None:
     data = dataset(tmp_path)
     queue = FakeQueueDriver()

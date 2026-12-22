@@ -462,3 +462,22 @@ def test_local_docker_refuses_an_unknown_network() -> None:
             {"hosts": [{"name": "box1", "vramGb": 80, "network": "none"}]},
             docker=FakeDockerClient(),
         )
+
+
+def test_each_driver_reports_the_memory_of_one_gpu_of_an_offer(recorded: Recorded) -> None:
+    recorded("vast.json")
+    recorded("runpod.json")
+    drivers = (
+        VastGpuProvider({"apiKey": VAST_KEY}),
+        RunpodGpuProvider({"apiKey": RUNPOD_KEY}),
+        FakeGpuProvider({"offers": [{"priceMinor": 90, "vramGb": 80}]}),
+        LocalDockerGpuProvider(
+            {"hosts": [{"name": "box1", "vramGb": 80}]}, docker=FakeDockerClient()
+        ),
+    )
+    assert {d.name: {o.vram_gb for o in d.offers(SHAPE)} for d in drivers} == {
+        "vast": {80},
+        "runpod": {80},
+        "fake": {80},
+        "local-docker": {80},
+    }

@@ -19,11 +19,11 @@ from sqlalchemy.pool import NullPool
 DOCUMENT = Path(__file__).parents[3] / "fixtures" / "registry" / "document.json"
 
 
-def test_missing_document_fails_boot_and_names_the_key() -> None:
+def test_bad_section_fails_boot_and_names_the_key_and_the_env_file() -> None:
     with pytest.raises(BootError) as caught:
         make_container(
             [DbProvider(), ConfigProvider()],
-            {"db": {"url": "postgresql://u:p@127.0.0.1:1/x"}, "config": {}},
+            {"db": {"url": "postgresql://u:p@127.0.0.1:1/x"}, "config": {"document": 3}},
             env_file=".env.production",
         )
     assert caught.value.key == "config.document"
@@ -42,6 +42,25 @@ async def test_provides_a_loaded_reader(db_url: str, table: str) -> None:
     assert reader.machine_id == "box"
     assert reader.get("feed.mode") == "safe"
     await container.close()
+
+
+@pytest.mark.parametrize(
+    ("section", "environment"), [({}, "staging"), ({"environment": "blue"}, "blue")]
+)
+async def test_takes_the_environment_of_the_env_file_or_of_the_setting(
+    db_url: str, table: str, section: dict[str, str], environment: str
+) -> None:
+    container = make_container(
+        [DbProvider(), ConfigProvider()],
+        {
+            "db": {"url": db_url},
+            "config": {"document": str(DOCUMENT), "table": table, **section},
+        },
+        env_file=".env.staging",
+    )
+    reader = await container.get(ConfigReader)
+    await container.close()
+    assert reader.environment == environment
 
 
 async def test_a_code_key_in_the_document_keeps_its_fallback(db_url: str, table: str) -> None:

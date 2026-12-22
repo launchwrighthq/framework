@@ -8,7 +8,7 @@ import { KitHome } from './KitHome.tsx';
 import { KitNav } from './KitNav.tsx';
 import { KitStoryView } from './KitStoryView.tsx';
 import { type Chrome, KitTopBar, keepChrome, readChrome } from './KitTopBar.tsx';
-import { type Catalogues, kitFor, navEntries, navGroups, storyOf } from './kit-view.mts';
+import { type Catalogues, kitFor, kitsWithoutApp, navEntries, navGroups, noAppLine, storyOf } from './kit-view.mts';
 import { type KitMessages, useKitMessages } from './use-kit-messages.mts';
 
 /** The first app of each kit. A second app of the same kit renders no story. */
@@ -36,6 +36,10 @@ interface BodyProps {
 
 function Body({ info, loc, search, chrome, messages, go }: BodyProps): ReactNode {
   const apps = appsByKit(info.apps);
+  if (loc.story !== undefined && loc.kit !== undefined && info.apps.length > 0 && apps[loc.kit] === undefined) {
+    const line = noAppLine(loc.kit);
+    return <Alert tone="warning" title={line.title}>{`${line.body} The story ${loc.story} shows then.`}</Alert>;
+  }
   const entries = navEntries(messages.catalogues);
   const entry = entries.find((e) => e.id === loc.story);
   const kit = entry === undefined ? undefined : kitFor(entry, loc.kit);
@@ -80,6 +84,7 @@ export function KitScreen({ loc }: { loc: KitLocation }): ReactNode {
             current={loc}
             go={(l) => location.goKit(l)}
             showKits={Object.keys(apps).length > 1}
+            missing={kitsWithoutApp(apps)}
             loading={info.data.apps.some((app) => messages.catalogues[app.kit] === undefined)}
           />
           <main className="kit-main">

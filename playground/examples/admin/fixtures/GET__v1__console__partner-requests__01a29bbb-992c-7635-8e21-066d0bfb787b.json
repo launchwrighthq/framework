@@ -1,0 +1,57 @@
+{
+  "method": "GET",
+  "path": "/v1/console/partner-requests/01a29bbb-992c-7635-8e21-066d0bfb787b",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a29bbb-992c-7635-8e21-066d0bfb787b",
+    "kind": "partners.bot",
+    "label": "Bot",
+    "state": "pending",
+    "partner": {
+      "id": "01a29bbb-97ec-7167-b4ee-e23d72f4f736",
+      "slug": "harbor-reviews",
+      "name": "Harbor Reviews"
+    },
+    "payload": {
+      "botId": "01a29bbb-9929-7780-9fae-31be0ce66d76",
+      "partnerId": "01a29bbb-97ec-7167-b4ee-e23d72f4f736"
+    },
+    "requestedBy": "01a29bbb-97e4-7613-a9d5-51ecc2cbff3f",
+    "reviewedBy": null,
+    "reason": null,
+    "lastError": null,
+    "createdAt": "2026-12-22T03:11:32.132Z",
+    "decidedAt": null,
+    "detail": {
+      "bot": {
+        "id": "01a29bbb-9929-7780-9fae-31be0ce66d76",
+        "state": "requested",
+        "reason": null,
+        "suggestedUsername": "night_shift_4_bot",
+        "username": null,
+        "telegramBotId": null,
+        "name": "Night Shift",
+        "welcomeText": "The late show starts here.",
+        "welcomeButton": "Listen",
+        "art": null,
+        "note": "For the late show",
+        "editMode": "direct",
+        "requestId": "01a29bbb-992c-7635-8e21-066d0bfb787b",
+        "pendingEdit": null,
+        "link": null,
+        "figures": {
+          "starts": 0,
+          "blocked": 0,
+          "opens": 0,
+          "registered": 0
+        },
+        "createdAt": "2026-12-22T03:11:32.132Z",
+        "activatedAt": null,
+        "deletedAt": null
+      },
+      "lease": null,
+      "pooledMatch": null
+    }
+  }
+}

@@ -4925,6 +4925,33 @@
           "primaryKey": false,
           "unique": false,
           "default": null
+        },
+        {
+          "key": "environment",
+          "name": "environment",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "group",
+          "name": "group",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "card",
+          "name": "card",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
         }
       ],
       "primaryKey": [],
@@ -4937,6 +4964,55 @@
           "unique": false
         }
       ],
+      "uniques": [],
+      "foreignKeys": []
+    },
+    {
+      "module": "gpu",
+      "key": "fleet_state",
+      "identifier": "gpu_fleet_state",
+      "name": "gpu_fleet_state",
+      "tenantScoped": false,
+      "columns": [
+        {
+          "key": "environment",
+          "name": "environment",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "at",
+          "name": "at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "jobsTable",
+          "name": "jobs_table",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "state",
+          "name": "state",
+          "type": "json",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        }
+      ],
+      "primaryKey": [],
+      "indexes": [],
       "uniques": [],
       "foreignKeys": []
     },
@@ -5207,6 +5283,69 @@
           "primaryKey": false,
           "unique": false,
           "default": null
+        },
+        {
+          "key": "environment",
+          "name": "environment",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "group",
+          "name": "group",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "card",
+          "name": "card",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "gpus",
+          "name": "gpus",
+          "type": "integer",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "purpose",
+          "name": "purpose",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "stopAt",
+          "name": "stop_at",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "agent",
+          "name": "agent",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
         }
       ],
       "primaryKey": [],
@@ -5217,8 +5356,89 @@
             "state"
           ],
           "unique": false
+        },
+        {
+          "name": null,
+          "columns": [
+            "environment",
+            "released_at"
+          ],
+          "unique": false
         }
       ],
+      "uniques": [],
+      "foreignKeys": []
+    },
+    {
+      "module": "gpu",
+      "key": "limit_events",
+      "identifier": "gpu_limit_events",
+      "name": "gpu_limit_events",
+      "tenantScoped": false,
+      "columns": [
+        {
+          "key": "environment",
+          "name": "environment",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "day",
+          "name": "day",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "level",
+          "name": "level",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "name",
+          "name": "name",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "kind",
+          "name": "kind",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "at",
+          "name": "at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        }
+      ],
+      "primaryKey": [
+        "environment",
+        "day",
+        "level",
+        "name",
+        "kind"
+      ],
+      "indexes": [],
       "uniques": [],
       "foreignKeys": []
     },

@@ -233,11 +233,13 @@ class QueueDriver(Driver, Protocol):
         limit: int,
         *,
         affinity: ClaimAffinity | None = None,
+        only_affinity: bool = False,
         routes: LaneRoutes | None = None,
     ) -> list[ClaimedJob]:
         """Take up to ``limit`` due jobs of ``kinds`` (every kind when empty) with a lease. A
-        job with an affinity goes only to a claim whose ``affinity`` holds it. ``routes`` keeps
-        the jobs of the worker's lanes when a lane matches a payload field."""
+        job with an affinity goes only to a claim whose ``affinity`` holds it. With
+        ``only_affinity``, the claim leaves the jobs with no affinity. ``routes`` keeps the jobs
+        of the worker's lanes when a lane matches a payload field."""
         ...
 
     async def complete(

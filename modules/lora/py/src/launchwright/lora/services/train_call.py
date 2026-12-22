@@ -94,6 +94,7 @@ class CallQueue(Protocol):
         priority: int = 0,
         dedupe_key: str | None = None,
         max_attempts: int = 5,
+        affinity: str | None = None,
     ) -> str: ...
 
 
@@ -176,11 +177,14 @@ async def submit_train_call(
     tenant_id: str | None,
     service: str = TRAIN_SERVICE,
     max_attempts: int = 3,
+    affinity: str | None = None,
 ) -> str:
     """Enqueue the call as a job of kind ``service`` and return the job id.
 
     The dedupe key is ``<service>:<digest>``, so a second submit of the same call in the same tenant
-    while the first is live returns the first job on a queue driver with ``dedupe``.
+    while the first is live returns the first job on a queue driver with the ``dedupe`` capability.
+    ``affinity`` limits the claim: ``group_affinity("training")`` of ``gpu`` gives the call to the
+    machines of that group only.
     """
     return await queue.enqueue(
         service,
@@ -188,4 +192,5 @@ async def submit_train_call(
         tenant_id=tenant_id,
         dedupe_key=f"{service}:{call.digest()}",
         max_attempts=max_attempts,
+        affinity=affinity,
     )

@@ -1541,8 +1541,14 @@ dependencies = [
     { name = "uvicorn" },
 ]
 
+[package.optional-dependencies]
+config = [
+    { name = "launchwright-config" },
+]
+
 [package.dev-dependencies]
 dev = [
+    { name = "launchwright-config" },
     { name = "respx" },
 ]
 
@@ -1552,6 +1558,7 @@ requires-dist = [
     { name = "dishka", specifier = ">=1.10" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "httpx", specifier = ">=0.28" },
+    { name = "launchwright-config", marker = "extra == 'config'", editable = "modules/config/py" },
     { name = "launchwright-db", editable = "modules/db/py" },
     { name = "launchwright-gpu-image", editable = "modules/gpu-image/py" },
     { name = "launchwright-kernel", editable = "modules/kernel/py" },
@@ -1562,9 +1569,13 @@ requires-dist = [
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0.40" },
     { name = "uvicorn", specifier = ">=0.32" },
 ]
+provides-extras = ["config"]
 
 [package.metadata.requires-dev]
-dev = [{ name = "respx", specifier = ">=0.22" }]
+dev = [
+    { name = "launchwright-config", editable = "modules/config/py" },
+    { name = "respx", specifier = ">=0.22" },
+]
 
 [[package]]
 name = "launchwright-gpu-image"

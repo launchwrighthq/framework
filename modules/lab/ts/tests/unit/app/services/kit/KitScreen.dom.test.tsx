@@ -1,9 +1,9 @@
-import { action, boolean, select, type StoryEntry, text as textControl } from '@launchwrighthq/ui/stories';
+import { action, boolean, color, CONTROL_KINDS, date, json, multi, number, select, type StoryEntry, text as textControl } from '@launchwrighthq/ui/stories';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { LabApp } from '../../../../../src/app/services/shell/LabApp.tsx';
 import { KIT_SOURCE } from '../../../../../src/services/kit-protocol.mts';
-import { button, click, field, mount, settle, text, unmountAll } from '../../../../support/app-dom.tsx';
+import { button, click, field, mount, settle, text, typeInto, unmountAll } from '../../../../support/app-dom.tsx';
 import { fakeLabApi } from '../../../../support/lab-api.mts';
 
 const BUTTON: StoryEntry = {
@@ -31,10 +31,10 @@ async function frameSays(data: unknown): Promise<void> {
   await settle();
 }
 
-async function openKit(path = '/lab/kit/'): Promise<HTMLElement> {
+async function openKit(path = '/lab/kit/', stories: StoryEntry[] = [BUTTON, DIALOG]): Promise<HTMLElement> {
   window.history.replaceState(null, '', path);
   const host = await mount(<LabApp api={fakeLabApi({ kit: KIT })} />);
-  await frameSays({ source: KIT_SOURCE, type: 'catalogue', kit: 'react', stories: [BUTTON, DIALOG], faults: [] });
+  await frameSays({ source: KIT_SOURCE, type: 'catalogue', kit: 'react', stories, faults: [] });
   return host;
 }
 
@@ -130,9 +130,105 @@ describe('KitScreen', () => {
     expect(window.localStorage.getItem('lw-lab-kit-chrome')).toBe('dark');
   });
 
+  it('clears the action log with its Clear button', async () => {
+    const host = await openKit('/lab/kit/react/button');
+    await frameSays({ source: KIT_SOURCE, type: 'action', story: 'button', name: 'onClick', args: '[click event]' });
+    await click(button(host.querySelector('section[aria-label="Actions"]')!, 'Clear'));
+    expect(host.querySelector('.kit-log')).toBeNull();
+  });
+
+  it('names the kit without an app and lab.apps in the nav', async () => {
+    const host = await openKit();
+    expect([...host.querySelectorAll('nav[aria-label="Components"] [role="note"]')].map(text)).toEqual([
+      'No app of this project builds with Solid. The Solid stories need a Solid app. Add the Vite config of a Solid app to lab.apps.',
+    ]);
+  });
+
+  it('names the kit and lab.apps on a link to a story of a kit with no app', async () => {
+    const host = await openKit('/lab/kit/solid/note');
+    expect(text(host.querySelector('.kit-main')!)).toContain('No app of this project builds with Solid');
+    expect(text(host.querySelector('.kit-main')!)).toContain('Add the Vite config of a Solid app to lab.apps. The story note shows then.');
+    expect(host.querySelector('iframe[title="Note preview"]')).toBeNull();
+  });
+
   it('names the config keys when no app of the project renders stories', async () => {
     window.history.replaceState(null, '', '/lab/kit/');
     const host = await mount(<LabApp api={fakeLabApi({ kit: { ...KIT, apps: [] } })} />);
     expect(text(host)).toContain('Set lab.client to the Vite config of a Solid or React app');
+  });
+});
+
+const FIELDS: StoryEntry = {
+  id: 'fields',
+  group: 'Inputs',
+  title: 'Fields',
+  name: 'Fields',
+  about: '',
+  layout: 'centered',
+  controls: {
+    label: textControl('Save'),
+    note: textControl('One line', { multiline: true }),
+    count: number(1, { min: 0, max: 9 }),
+    open: boolean(false),
+    size: select(['sm', 'lg'], 'sm'),
+    tags: multi(['a', 'b', 'c'], ['a']),
+    tint: color('#000000'),
+    day: date('2026-01-01'),
+    data: json({ rows: 1 }),
+  },
+  presets: {},
+};
+
+async function pick(el: Element, value: string): Promise<void> {
+  await act(async () => {
+    (el as HTMLSelectElement).value = value;
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
+
+function toggle(host: HTMLElement, name: string): HTMLElement {
+  return [...host.querySelectorAll<HTMLElement>('button[role="switch"]')].find((b) => text(b).trim() === name)!;
+}
+
+/** One edit per control kind of the props panel, and the changed props that the URL then holds. */
+const EDITS: Array<[string, (host: HTMLElement) => Promise<void>, Record<string, unknown>]> = [
+  ['text', (host) => typeInto(field(host, 'label'), 'Send'), { label: 'Send' }],
+  ['multiline text', (host) => typeInto(field(host, 'note'), 'Two\nlines'), { note: 'Two\nlines' }],
+  ['number', (host) => typeInto(field(host, 'count'), '7'), { count: 7 }],
+  ['boolean', (host) => click(toggle(host, 'open')), { open: true }],
+  ['select', (host) => pick(field(host, 'size'), 'lg'), { size: 'lg' }],
+  ['multi', (host) => click(field(host, 'b')), { tags: ['a', 'b'] }],
+  ['color', (host) => typeInto(field(host, 'tint'), '#ff0000'), { tint: '#ff0000' }],
+  ['date', (host) => typeInto(field(host, 'day'), '2026-12-24'), { day: '2026-12-24' }],
+  ['json', (host) => typeInto(field(host, 'data'), '{"rows":2}'), { data: { rows: 2 } }],
+];
+
+const changed = (): unknown => JSON.parse(new URL(window.location.href).searchParams.get('props') ?? '{}');
+
+describe('KitControls', () => {
+  it('gives every control kind but action a case of the edit table', () => {
+    const kinds = new Set(Object.values(FIELDS.controls).map((c) => c.kind));
+    expect([...kinds].sort()).toEqual(CONTROL_KINDS.filter((k) => k !== 'action').sort());
+  });
+
+  it.each(EDITS)('edits the prop of a %s control in the props panel', async (_kind, edit, props) => {
+    const host = await openKit('/lab/kit/react/fields', [FIELDS]);
+    await edit(host);
+    await settle();
+    expect(changed()).toEqual(props);
+  });
+
+  it('keeps the prop of a json control while its text does not parse', async () => {
+    const host = await openKit('/lab/kit/react/fields', [FIELDS]);
+    await typeInto(field(host, 'data'), '{"rows":');
+    await settle();
+    expect(changed()).toEqual({});
+    expect(host.querySelector('.lab-kit-json [role="alert"]')).not.toBeNull();
+  });
+
+  it('shows no field for an action control', async () => {
+    // BUTTON has four controls, and onClick is its action.
+    const host = await openKit('/lab/kit/react/button');
+    expect(host.querySelector('.lab-kit-controls')?.children.length).toBe(Object.keys(BUTTON.controls).length - 1);
   });
 });

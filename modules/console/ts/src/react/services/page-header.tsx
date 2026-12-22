@@ -1,7 +1,7 @@
 // The page header of a console page. In the shell it draws its buttons in the title row and can
 // set the title, so a page never draws its title a second time. Outside the shell it draws the
 // whole header. The primary action carries a leading icon, the plus by default.
-import { Button, type ButtonProps, SectionHead } from '@launchwrighthq/ui/react';
+import { Button, type ButtonProps, Count, SectionHead } from '@launchwrighthq/ui/react';
 import { type ReactNode, useContext, useEffect } from 'react';
 import { type ConsoleIconName, Icon } from './icons.tsx';
 import { PageActions, PageActionsContext, PageHeadContext } from './page-actions.tsx';
@@ -58,20 +58,29 @@ export interface PageHeaderProps {
   title?: string;
   /** The muted line under the title. */
   description?: string;
+  /** The number after the title, for example the total of a list. Null draws a placeholder until the first answer. */
+  count?: number | null | undefined;
+  /** The unit of the count for assistive technology: "projects" reads "1,284 projects". Default: the title in lower case. */
+  countLabel?: string;
   /** The other buttons, before the primary action. */
   actions?: ReactNode;
   primary?: PrimaryActionProps;
 }
 
-/** The title, the actions and the primary action of a page. */
-export function PageHeader({ title, description, actions, primary }: PageHeaderProps): ReactNode {
+/** The count of a title row, or undefined for a page with none. */
+export function titleCount(title: string, count: number | null | undefined, label: string | undefined): ReactNode {
+  return count === undefined ? undefined : <Count value={count} label={label ?? title.toLowerCase()} />;
+}
+
+/** The title, the count, the actions and the primary action of a page. */
+export function PageHeader({ title, description, count, countLabel, actions, primary }: PageHeaderProps): ReactNode {
   const inShell = useContext(PageActionsContext) !== null;
   const setHead = useContext(PageHeadContext);
   useEffect(() => {
-    if (setHead === null || (title === undefined && description === undefined)) return undefined;
-    setHead({ title, description });
+    if (setHead === null || (title === undefined && description === undefined && count === undefined)) return undefined;
+    setHead({ title, description, count, countLabel });
     return () => setHead(null);
-  }, [setHead, title, description]);
+  }, [setHead, title, description, count, countLabel]);
   const buttons =
     actions === undefined && primary === undefined ? null : (
       <>
@@ -80,5 +89,15 @@ export function PageHeader({ title, description, actions, primary }: PageHeaderP
       </>
     );
   if (inShell) return buttons === null ? null : <PageActions>{buttons}</PageActions>;
-  return <SectionHead level={1} title={title ?? ''} description={description} actions={buttons ?? undefined} classes={{ title: 'lw-console-title' }} className="lw-console-title-row" />;
+  return (
+    <SectionHead
+      level={1}
+      title={title ?? ''}
+      description={description}
+      status={titleCount(title ?? '', count, countLabel)}
+      actions={buttons ?? undefined}
+      classes={{ title: 'lw-console-title' }}
+      className="lw-console-title-row"
+    />
+  );
 }

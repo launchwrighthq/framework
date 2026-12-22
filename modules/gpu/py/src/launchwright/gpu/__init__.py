@@ -7,10 +7,12 @@ the names that a project uses most.
 from launchwright.gpu.agent import AgentSettings, HostAgent, HttpBrokerClient, ServiceSpec
 from launchwright.gpu.broker import (
     Broker,
+    CallGroups,
     CallRequest,
     GpuCalls,
     ObjectRef,
     Submitted,
+    call_groups_sync,
     create_broker_app,
     submit_call,
     submit_call_sync,
@@ -49,6 +51,7 @@ from launchwright.gpu.placement import (
     PassValues,
     PlacementRunner,
     Pool,
+    PoolDemand,
     Quarantine,
     QuarantineRules,
     Release,
@@ -60,7 +63,13 @@ from launchwright.gpu.placement import (
     reconcile,
 )
 from launchwright.gpu.provider import CopyHostsBinding, GpuModuleProvider
-from launchwright.gpu.services.events import HOST_ADDED, HOST_STATE_CHANGED
+from launchwright.gpu.services.affinity import group_affinity
+from launchwright.gpu.services.events import (
+    HOST_ADDED,
+    HOST_STATE_CHANGED,
+    LIMIT_REACHED,
+    LIMIT_WARNING,
+)
 from launchwright.gpu.services.sql_store import SqlFleetStore
 from launchwright.gpu.services.store import (
     FleetStore,
@@ -76,11 +85,14 @@ from launchwright.gpu.watchdog import BeatFile, HostWatchdog, reap_silent, reap_
 __all__ = [
     "HOST_ADDED",
     "HOST_STATE_CHANGED",
+    "LIMIT_REACHED",
+    "LIMIT_WARNING",
     "AgentSettings",
     "BeatFile",
     "Broker",
     "Budget",
     "BudgetState",
+    "CallGroups",
     "CallRequest",
     "CopyHostsBinding",
     "CostLine",
@@ -110,6 +122,7 @@ __all__ = [
     "PassValues",
     "PlacementRunner",
     "Pool",
+    "PoolDemand",
     "Quarantine",
     "QuarantineRules",
     "Quote",
@@ -123,6 +136,7 @@ __all__ = [
     "StrikeRecord",
     "Submitted",
     "apply_env_policy",
+    "call_groups_sync",
     "create_broker_app",
     "fleet_control",
     "fleet_down",
@@ -135,6 +149,7 @@ __all__ = [
     "fleet_status",
     "fleet_up",
     "gpu_tables",
+    "group_affinity",
     "load_plan",
     "main",
     "quarantined",

@@ -2,20 +2,26 @@
 
 from __future__ import annotations
 
+import pytest
 from launchwright.gpu.fleet import Fleet
 from launchwright.gpu.placement import (
     Applied,
     FleetPlan,
     Load,
+    PassValues,
     PlacementRunner,
+    PoolDemand,
     Rent,
     ServiceLoad,
     StaticLoads,
     Unload,
+    parse_plan,
 )
 from launchwright.gpu.testing import FakeCopyHosts
 
+from ....support.control import Demand, Node, make_node, waiting
 from ....support.fleet import Clock, fleet, plan
+from ....support.groups import groups_plan
 
 TRANSCRIBE = "speech.transcribe"
 VOICE = "speech.voice"
@@ -106,3 +112,65 @@ async def test_waits_the_rent_time_before_a_copy_rents_a_host() -> None:
     await copies.load(host, VOICE)
     copies.use(host, VOICE, busy=1)
     assert await runner(f, clock, copies, waited=5).plan() == []
+
+
+@pytest.mark.parametrize(("cap", "hosts"), [(0, 0), (1, 1), (None, 2)])
+async def test_the_cap_of_the_demand_holds_for_the_rents_of_a_model(
+    cap: int | None, hosts: int
+) -> None:
+    clock = Clock()
+    models = {TRANSCRIBE: {"vram-mb": 50_000, "max-copies": 2}}
+    f = fleet(plan(pool={"rent-after-seconds": 0}, models=models), clock)
+    source = Demand()
+    source.next = PassValues(demand={"speech": PoolDemand(cap=cap)})
+    run = PlacementRunner(
+        f,
+        StaticLoads({TRANSCRIBE: ServiceLoad(2, 0, 60)}),
+        f.budget,
+        clock,
+        copies=FakeCopyHosts(f.plan, clock),
+        passes=source,
+    )
+    await run.run_once()
+    assert len(await f.store.hosts()) == hosts
+
+
+CHAT = "text.chat"
+
+
+def shared_model() -> Node:
+    """The groups ``chat`` and ``video`` with one model, which has one copy per group at most."""
+    data = groups_plan(pools={"video-long": {"services": ["video.long", CHAT]}})
+    data["models"] = {CHAT: {"vram-mb": 10_000}}
+    return make_node(Clock(), parse_plan(data))
+
+
+def copy_runner(n: Node, load: ServiceLoad) -> PlacementRunner:
+    copies = FakeCopyHosts(n.fleet.plan, n.clock)
+    return PlacementRunner(n.fleet, StaticLoads({CHAT: load}), None, n.clock, copies=copies)
+
+
+async def test_loads_the_model_of_a_group_call_on_a_machine_of_that_group() -> None:
+    n = shared_model()
+    await n.serve("chat")
+    [video] = await n.serve("video-long")
+    [step] = await copy_runner(n, waiting(0, video=1)).run_once()
+    assert (step.action, step.error) == (Load(video, CHAT, "free room"), None)
+
+
+async def test_loads_one_copy_for_each_group_that_waits_for_a_model() -> None:
+    n = shared_model()
+    [chat] = await n.serve("chat")
+    [video] = await n.serve("video-long")
+    steps = await copy_runner(n, waiting(0, chat=1, video=1)).run_once()
+    assert {s.action for s in steps} == {
+        Load(chat, CHAT, "free room"),
+        Load(video, CHAT, "free room"),
+    }
+
+
+async def test_rents_a_machine_of_the_group_whose_call_waits_for_a_model() -> None:
+    n = shared_model()
+    await n.serve("chat")
+    [step] = await copy_runner(n, waiting(0, video=1)).run_once()
+    assert (step.action, step.error) == (Rent("video-long", 1, "copies"), None)

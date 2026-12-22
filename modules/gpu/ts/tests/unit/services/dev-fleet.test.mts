@@ -49,6 +49,11 @@ describe('checkBudget', () => {
     expect(() => checkBudget({ budget: { daily: {} } })).toThrow(expect.objectContaining({ code: 'gpu.fleet.budget' }));
     expect(() => checkBudget(GPU)).not.toThrow();
   });
+
+  it('accepts none as the answer that a run has no daily cap', () => {
+    expect(() => checkBudget({ budget: { daily: 'none' } })).not.toThrow();
+    expect(() => checkBudget({ budget: { daily: 'any' } })).toThrow(expect.objectContaining({ code: 'gpu.fleet.budget' }));
+  });
 });
 
 describe('fleetSection', () => {
@@ -75,6 +80,62 @@ describe('fleetSection', () => {
     expect((out.fleet as { drivers: Record<string, unknown> }).drivers['local-docker']).toEqual({ hosts: [{ ...LOCAL, network: 'host' }] });
     expect((out.plan as { shapes: unknown }).shapes).toEqual({ small: { vramGb: 24, suppliers: ['local-docker'] } });
     expect((out.plan as { pools: Record<string, { max: number }> }).pools.speech!.max).toBe(POOLS.speech.max);
+  });
+
+  it('gives local mode the local supplier in each pool that takes its suppliers from no shape', () => {
+    const pools = { speech: { ...POOLS.speech, suppliers: ['runpod'] }, chat: { group: 'chat', services: ['chat.reply'] }, shaped: POOLS.chat };
+    const out = fleetSection(GPU, { shapes: SHAPES, pools }, run({ mode: 'local', localHost: LOCAL })).plan as { pools: Record<string, { suppliers?: string[] }> };
+    expect(Object.values(out.pools).map((pool) => pool.suppliers)).toEqual([['local-docker'], ['local-docker'], undefined]);
+  });
+
+  describe('with card types in local mode', () => {
+    const cards = { small: { 'vram-gb': 24, names: { runpod: ['Small GPU'] } }, big: { vramGb: 80, names: { runpod: ['Big GPU'] } } };
+    const groups = { chat: { cards: ['any'], daily: { USD: 100 } }, video: { cards: ['big'] } };
+    const pools = {
+      chat: { group: 'chat', services: ['chat.reply'] },
+      narrow: { group: 'chat', cards: ['small'], services: ['chat.long'] },
+      video: { group: 'video', services: ['video.long'] },
+    };
+    const carded = { shapes: { small: { vramGb: 24, gpuNames: ['Small GPU'] } }, pools, cards, cardSets: { any: ['small', 'big'] }, groups };
+    interface CardPlan {
+      cards?: Record<string, unknown>;
+      groups?: Record<string, unknown>;
+      pools: Record<string, { cards?: string[] }>;
+      shapes: Record<string, unknown>;
+    }
+    const planOf = (plan: Parameters<typeof fleetSection>[1], over: Partial<FleetRun> = {}): CardPlan =>
+      fleetSection({ ...GPU, plan: {} }, plan, run({ mode: 'local', localHost: LOCAL, ...over })).plan as unknown as CardPlan;
+
+    it('lets the GPU of this machine serve each group and pool whose smallest card it can replace', () => {
+      const out = planOf(carded);
+      expect(out.cards).toEqual({ ...cards, 'local-docker': { vramGb: 24, maxPriceMinor: 0, names: { 'local-docker': ['Example GPU'] } } });
+      expect(out.groups).toEqual({ chat: { ...groups.chat, cards: ['any', 'local-docker'] }, video: groups.video });
+      expect([out.pools.chat?.cards, out.pools.narrow?.cards, out.pools.video?.cards]).toEqual([undefined, ['local-docker'], undefined]);
+      expect(out.shapes).toEqual({ small: { vramGb: 24, suppliers: ['local-docker'] } });
+    });
+
+    it('keeps the cards of a plan that names the GPU of this machine itself', () => {
+      const own = { ...cards, desk: { vramGb: 24, names: { 'local-docker': ['Example GPU'] } } };
+      const out = planOf({ ...carded, cards: own, groups: { chat: { cards: ['desk'] } } });
+      expect([out.cards, out.groups]).toEqual([own, { chat: { cards: ['desk'] } }]);
+    });
+
+    it('changes no card outside local mode', () => {
+      const out = planOf(carded, { mode: 'rent' });
+      expect([out.cards, out.groups]).toEqual([undefined, undefined]);
+    });
+
+    it('reads the cards, card sets and groups of planFile under the inline ones', async () => {
+      const root = await tmpDir();
+      await writeFile(join(root, 'fleet.toml'), '[cards.small]\nvram-gb = 24\n[card-sets]\nany = ["small"]\n[groups.chat]\ncards = ["any"]\n');
+      const plan = await readPlan(root, { planFile: 'fleet.toml', plan: { groups: { video: { cards: ['small'] } } } });
+      expect(plan).toMatchObject({ cards: { small: { 'vram-gb': 24 } }, cardSets: { any: ['small'] }, groups: { chat: { cards: ['any'] }, video: { cards: ['small'] } } });
+    });
+  });
+
+  it('turns the live settings off outside rent mode unless the project sets them', () => {
+    const live = (mode: FleetRun['mode'], gpu = {}): unknown => fleetSection({ ...GPU, ...gpu }, plan, run({ mode })).live;
+    expect([live('serve'), live('local'), live('rent'), live('serve', { live: true })]).toEqual([false, false, undefined, true]);
   });
 
   it('sets the code of a pool after a publish', () => {

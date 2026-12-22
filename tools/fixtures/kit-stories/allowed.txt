@@ -1,0 +1,7 @@
+# The capitalised function exports of a kit that draw nothing of their own and so have no story, as
+# `<kit> <name>`. The list only shrinks: modules/ui/ts/tests/unit/stories/stories.test.mts fails on
+# an entry that the kit no longer exports as a function or that a story now covers.
+react FactsProvider
+react KitProvider
+solid FactsProvider
+solid KitProvider

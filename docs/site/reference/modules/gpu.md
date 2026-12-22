@@ -23,10 +23,10 @@ GPU fleet: providers (runpod, runpod-serverless, vast, local-docker, fake), brok
 | `broker` | `Broker`, `create_broker_app`, `mint`, `verify`, `GpuCalls`, `CallRequest`, `ObjectRef` | The FastAPI app of the hosts: register, beat, claim, renew, done, fail, weight URLs and weight write-back. Typed calls with an output check and digest reuse. |
 | `agent` | `HostAgent`, `AgentSettings`, `HttpBrokerClient`, `SubprocessSpawner`, `VramReader`, `RestartPolicy`, `HttpProbe`, `replica_services` | The host side loop: beat with the running code and the VRAM, one replica per agent entry in its family interpreter (one entry may serve several services), drain, kill on stall, readiness probe, restart backoff, take the code of the pool. The submodule requires `gpu-image` for `running_code`. |
 | `placement` | `FleetPlan`, `load_plan`, `plan_with_images`, `reconcile`, `PlacementRunner`, `PostgresLoads`, `LeaderPlacementLease`, `SuppressRules`, `QuarantineRules`, `Quarantine`, `quarantined` | Pools and shapes as TOML data. `reconcile` gives `Rent`, `Release` and `StopAll` actions; the runner applies them under the owner lease and holds the rents of a pool after repeated failed rents. `quarantined` gives the machines that a rent skips (see Machine quarantine). |
-| `budget` | `Budget`, `BudgetState` | The daily cap per currency in minor units. |
+| `budget` | `Budget`, `BudgetState` | The spend of the UTC day, and the daily cap of the environment per currency in minor units. The limits of groups, card types and suppliers read the same spend. |
 | `watchdog` | `HostWatchdog`, `BeatFile`, `reap_silent`, `reap_slow` | Host self destroy when the broker is silent; the control side reapers of a silent host and of a host that is not ready at its ready deadline. |
 | `cost` | `CostMeter`, `CostLine` | Machine minutes times the hourly price, call rows, monthly cost lines with basis `metered`. |
-| commands | `fleet_up`, `fleet_rent`, `fleet_release`, `fleet_down`, `fleet_status`, `fleet_shapes`, `fleet_control`, `fleet_quarantine`, `fleet_quarantine_add`, `fleet_quarantine_clear`, `lw-fleet` | `lw fleet up\|rent\|release\|down\|status\|shapes\|control\|quarantine`. `status` shows the machine of each host, and the `base`, `code` and `release` that each host reports, `-` before its first report. |
+| commands | `fleet_up`, `fleet_rent`, `fleet_release`, `fleet_down`, `fleet_status`, `fleet_shapes`, `fleet_control`, `fleet_quarantine`, `fleet_quarantine_add`, `fleet_quarantine_clear`, `lw-fleet` | `lw fleet up\|rent\|release\|down\|status\|config\|groups\|hold\|stop\|resume\|shapes\|control\|quarantine` (see The fleet commands). `status` shows the machine of each host, and the `base`, `code` and `release` that each host reports, `-` before its first report. |
 | control | `FleetControl`, `ControlPass`, `RentMark` (`launchwright.gpu.services.control`) | The control loop of `lw-fleet control` and the rent mark (see Control console scripts). |
 | broker command | `lw-gpu-broker` (`launchwright.gpu.commands.broker_command:main`) | Serves `create_broker_app` with uvicorn (see Control console scripts). |
 | host commands | `agent_main`, `watchdog_main`, `run_agent`, `build_watchdog`, `host_provider`, `load_agent_settings` | The console scripts `lw-gpu-agent` and `lw-gpu-watchdog` of a host (see Host console scripts). |
@@ -41,7 +41,7 @@ GPU fleet: providers (runpod, runpod-serverless, vast, local-docker, fake), brok
 | `fleet.default` | `fake` | The driver of a shape that names no supplier. |
 | `fleet.drivers.<name>` | `{ fake: {} }` | The config of each driver (see Drivers). |
 | `fleet.labelPrefix` | `lw-` | Every host label starts with it. |
-| `fleet.environment` | none | The environment in each label: lower-case letters, digits and `-`, 40 characters at most. The fleet touches only its own labels. |
+| `fleet.environment` | the environment of the run | The environment in each label and host row: lower-case letters, digits and `-`, 40 characters at most. Required with `store = "sql"` and pools when the run has no valid name. |
 | `fleet.orphanGraceSeconds` | 900 | How long an orphan machine stays before `reap` destroys it. |
 | `fleet.maxDestroys` | 20 | The most destroys in one placement pass or one `reap`. |
 | `fleet.brokerUrl` | none | The broker URL of the hosts. Required to rent. |
@@ -54,8 +54,8 @@ GPU fleet: providers (runpod, runpod-serverless, vast, local-docker, fake), brok
 | `fleet.join.drivers.tailscale.keyTtlSeconds` | 900 | The life of a join key. A dev run sets it from the machine file. |
 | `fleet.join.drivers.tailscale.timeoutSeconds` | 30 | The time limit of one tailnet API request. |
 | `fleet.join.drivers.fake.loginServer`, `.keyPrefix`, `.fail`, `.failRemove` | `https://join.example.test`, `fake-join-key-`, `false`, `false` | The server, the key prefix and the two failure switches of the `fake` join. |
-| `plan` | `{}` | Inline `shapes`, `pools` and `models`. They replace those of `planFile` by name. |
-| `planFile` | none | A TOML file with `[shapes.<name>]`, `[pools.<name>]` and `[models."<service>"]`. |
+| `plan` | `{}` | The tables of `planFile` inline. An entry replaces the one of the same name. |
+| `planFile` | none | A TOML file with `[defaults]`, `[cards.<name>]`, `[card-sets]`, `[groups.<name>]`, `[suppliers.<name>]`, `[shapes.<name>]`, `[pools.<name>]` and `[models."<service>"]`. |
 | `placement.intervalSeconds` | 30 | The time between two passes of `lw-fleet control`. |
 | `placement.floorMb` | 1024 | The VRAM in MB that model copies leave free on each host. |
 | `placement.idleUnloadSeconds` | 600 | A copy idle this long unloads, or goes first in an eviction. |
@@ -76,12 +76,18 @@ GPU fleet: providers (runpod, runpod-serverless, vast, local-docker, fake), brok
 | `broker.weights.uploadMaxBytes` | none | The largest blob in bytes that a host may write back. None: no limit. A larger blob gets 413 `gpu.broker.weight_too_large`. |
 | `broker.weights.signingKey` | none | The base64 Ed25519 seed that signs each weight URL. A secret. A key that is not 32 bytes fails boot. |
 | `broker.overlay.driver`, `.prefix` | storage default, `gpu-overlays` | The overlays of `GET /v1/overlay`: the values of `gpu-image.overlay`. |
-| `budget.daily.<currency>` | none | The daily cap in minor units. No cap means no limit. |
+| `budget.daily.<currency>` | none | The daily cap of the environment in minor units. No cap, or `budget.daily = "none"`, means no limit. `lw dev` in `rent` mode needs one of the two. |
 | `budget.owned` | `["local-docker"]` | Providers of owned machines. Their hosts cost nothing. |
+| `limit.mode` | `run` | `run`, `hold` or `stop` for the whole environment. |
+| `limit.maxGpus` | none | The most GPUs of the environment at one time. |
+| `limit.graceSeconds` | 600 | How long a busy machine may finish at a limit. |
+| `limit.queued` | `wait` | `wait` or `fail` for the waiting jobs of a group at a limit. |
+| `limit.warnPercent` | 80 | The part of a daily limit that sends `gpu.limit_warning`. |
+| `live` | on with a `config` section and `store = "sql"` | Read the live settings (see Live settings). |
 | `watchdog.deadlineSeconds`, `watchdog.bootGraceSeconds` | 900, 1200 | The silence that ends a host. |
 | `watchdog.readyDeadlineSeconds` | 2400 | A live host with no `ready_at` this long after its rent is released. 0 turns it off. |
 | `store` | `sql` | `sql` uses `db.url`; `memory` is for tests. |
-| `tables.hosts`, `tables.ledger`, `tables.strikes` | `gpu_hosts`, `gpu_cost_ledger`, `gpu_machine_strikes` | The table names. |
+| `tables.hosts`, `tables.ledger`, `tables.strikes`, `tables.fleetState`, `tables.limitEvents` | `gpu_hosts`, `gpu_cost_ledger`, `gpu_machine_strikes`, `gpu_fleet_state`, `gpu_limit_events` | The table names. |
 
 ## Env keys {#env-keys}
 
@@ -94,18 +100,25 @@ GPU fleet: providers (runpod, runpod-serverless, vast, local-docker, fake), brok
 ## Tables {#tables}
 
 - `gpu.cost_ledger`
+- `gpu.fleet_state`
 - `gpu.hosts`
+- `gpu.limit_events`
 - `gpu.machine_strikes`
 
 ## Commands {#commands}
 
+- `lw-fleet config`
 - `lw-fleet control`
 - `lw-fleet down`
+- `lw-fleet groups`
+- `lw-fleet hold`
 - `lw-fleet quarantine`
 - `lw-fleet release`
 - `lw-fleet rent`
+- `lw-fleet resume`
 - `lw-fleet shapes`
 - `lw-fleet status`
+- `lw-fleet stop`
 - `lw-fleet up`
 
 ## Driver kinds {#driver-kinds}

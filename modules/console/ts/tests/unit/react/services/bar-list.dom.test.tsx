@@ -79,4 +79,25 @@ describe('BarList loading', () => {
     const { container } = render(<BarList label="Engines" rows={[]} top={5} loading loadingRows={6} />);
     expect(container.querySelectorAll('.lw-list-skeleton__row')).toHaveLength(6);
   });
+
+  it('keeps the labels of known rows and draws their figures and bars as skeletons', () => {
+    const { container } = render(<BarList label="Engines" rows={ROWS.slice(0, 2)} loading />);
+    const list = screen.getByRole('list', { name: 'Engines' });
+    expect(list.getAttribute('aria-busy')).toBe('true');
+    expect(texts(list)).toEqual(['Google', 'Bing']);
+    expect(container.querySelectorAll('.lw-console-bar-skeleton')).toHaveLength(2);
+    expect(container.querySelector('.lw-console-bar-fill')).toBeNull();
+  });
+});
+
+describe('BarList extras', () => {
+  it('draws a detail after the label, an action after the figures and the tone colours', () => {
+    const rows: BarRow[] = [{ key: 'google', label: 'Google', value: 50, share: 0.5, detail: <span>new</span>, action: <button type="button">Hide Google</button> }];
+    render(<BarList label="Engines" rows={rows} tone={{ track: 'var(--lw-data-2)', bar: 'var(--lw-data-1)' }} />);
+    const list = screen.getByRole('list', { name: 'Engines' });
+    expect(list.querySelector('.lw-console-bar-label')?.textContent).toBe('Googlenew');
+    expect(within(list).getByRole('button', { name: 'Hide Google' }).closest('.lw-console-bar-trailing')).not.toBeNull();
+    expect(list.style.getPropertyValue('--lw-console-bar-fill')).toBe('var(--lw-data-1)');
+    expect(list.style.getPropertyValue('--lw-console-bar-track')).toBe('var(--lw-data-2)');
+  });
 });

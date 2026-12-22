@@ -16,10 +16,14 @@ export const PageActionsContext = createContext<PageActionsSlot | null>(null);
 /** The slot of the header, before the header items of the modules. */
 export const HeaderSlotContext = createContext<PageActionsSlot | null>(null);
 
-/** The title and the line under it that a page sets in place of its meta. */
+/** The parts of the title row that a page sets. A title or a description replaces the one of the meta. */
 export interface PageHead {
   title?: string | undefined;
   description?: string | undefined;
+  /** The number after the title. Null draws a placeholder until the first answer. */
+  count?: number | null | undefined;
+  /** The unit of the count for assistive technology. Default: the title in lower case. */
+  countLabel?: string | undefined;
 }
 
 /** Sets the head of the title row, or clears it with null. Null outside the shell. */
