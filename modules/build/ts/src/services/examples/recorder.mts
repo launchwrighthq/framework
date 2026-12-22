@@ -132,6 +132,8 @@ async function visitRoutes(page: RecorderPage, origin: string, opts: RecordOptio
   if (opts.entry.signIn !== undefined) await page.visit(`${origin}${opts.entry.signIn}`);
   let screenshot: Uint8Array | undefined;
   for (const next of opts.routes) {
+    // Chromium drops the body of an answer when the page opens another URL.
+    await Promise.all(pending);
     route = next;
     await page.visit(`${origin}${next}`);
     screenshot ??= await page.screenshot();
