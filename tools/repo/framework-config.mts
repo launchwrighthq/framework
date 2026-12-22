@@ -77,7 +77,10 @@ export const FRAMEWORK_HARNESS = {
     // `devbox result --log` takes one step, so the loop prints the log end of each failed step.
     explainCommand:
       'for step in $(node_modules/.bin/devbox result --failed-steps); do echo "== devbox step $step"; node_modules/.bin/devbox result --log "$step" | tail -n 60; done',
+    // This list replaces the default of the module, so it repeats the first two entries.
+    gateFiles: ['.github/workflows/**', '.agents/harness.toml', '.devbox/**', 'tools/repo/**', 'tools/fixtures/**', 'tools/tests/guards/**'],
   },
+  verifySkill: 'lw-verify',
   testCommand: 'pnpm lw-test',
   envCommand: 'python3 .claude/agent-harness/bin/ah env',
   // The sibling repositories that the workspace tools read, at any depth beside the folder of this

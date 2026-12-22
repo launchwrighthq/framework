@@ -24,6 +24,18 @@ describe('harnessConfig', () => {
     expect(harnessConfig.parse({ land: { explainCommand: '', probeCommand: '' } }).land).toMatchObject({ explainCommand: '', probeCommand: '' });
   });
 
+  it('refuses an empty gate file pattern and a verify skill that is no text, and takes an empty gate file list', () => {
+    expect(refused({ land: { gateFiles: [''] } })).toBe(true);
+    expect(refused({ verifySkill: ['lw-verify'] })).toBe(true);
+    expect(refused({ land: { gateFiles: [] }, verifySkill: '' })).toBe(false);
+  });
+
+  it('gives a -u text that says it does not raise the effort level', () => {
+    expect(harnessConfig.parse({}).directives['-u']).toBe(
+      'Use the maximum amount of reasoning on this. Be thorough. This flag does not raise the effort level. When the prompt does not hold the word ultrathink, tell the user in one line to type that word in the prompt to raise it.',
+    );
+  });
+
   it('refuses a plain env file entry that is a pattern or empty', () => {
     expect(refused({ plainEnvFiles: ['.env.*'] })).toBe(true);
     expect(refused({ plainEnvFiles: ['.env.?'] })).toBe(true);
