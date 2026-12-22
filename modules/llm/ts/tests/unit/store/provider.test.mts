@@ -1,21 +1,30 @@
 // llmProvider on a real app: boot checks, the DB ledger, keys from the secrets store, prices and overrides.
-import { cpSync, mkdtempSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cacheProvider } from '@launchwrighthq/cache';
 import { DB, dbProvider } from '@launchwrighthq/db';
-import { BootError, createApp, jsonLogger } from '@launchwrighthq/kernel';
+import { BootError, createApp, jsonLogger, parseProjectConfig } from '@launchwrighthq/kernel';
 import { secretsProvider } from '@launchwrighthq/secrets';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type DbLedger, LLM, LLM_LEDGER, LLM_PRICES, LLM_PROMPT_OVERRIDES, llmProvider } from '../../../src/store/index.mts';
 import { createLlmTables } from '../../../src/store/testing/index.mts';
 
 const quiet = jsonLogger({ write: () => undefined });
 const PROMPTS = fileURLToPath(new URL('../../../../fixtures/prompts', import.meta.url));
 
-function app(llm: Record<string, unknown>, extra: Record<string, unknown> = {}) {
+const PROJECT = parseProjectConfig({
+  modules: { db: {}, cache: {}, secrets: {}, llm: {} },
+  apps: {
+    api: { runtime: 'node', modules: ['db', 'cache', 'secrets', 'llm'], processes: { web: { command: 'w' } } },
+    bot: { runtime: 'node', modules: ['db', 'cache', 'secrets', 'llm'], processes: { worker: { command: 'w' } } },
+  },
+});
+
+function app(llm: Record<string, unknown>, extra: Record<string, unknown> = {}, name?: string) {
   return createApp({
+    ...(name === undefined ? {} : { app: name, project: PROJECT }),
     providers: [dbProvider, cacheProvider, secretsProvider, llmProvider],
     config: { db: { driver: 'pglite' }, secrets: { default: 'fake', drivers: { fake: { values: { OPENAI_KEY: 'sk-test' } } } }, cache: { default: 'fake' }, llm, ...extra },
     env: 'production',
@@ -33,6 +42,10 @@ async function bootError(a: ReturnType<typeof app>): Promise<BootError> {
 }
 
 describe('llmProvider', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('fails boot with BootError that names a missing baseUrl and the env file', async () => {
     const err = await bootError(app({ profiles: { local: { driver: 'openai-compatible', defaultModel: 'qwen' } } }));
     expect(err.message).toContain('llm.profiles.local.baseUrl');
@@ -75,6 +88,36 @@ describe('llmProvider', () => {
     expect(okRow).toMatchObject({ task: 'summarize', driver: 'fake', model: 'fake-small', status: 'ok' });
     expect(Number(okRow?.costUsd)).toBeGreaterThan(0);
     await a.shutdown();
+  });
+
+  it('reads a relative prompt folder from the project root when the process runs in a folder of the project', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'lw-prompts-root-'));
+    writeFileSync(join(root, 'launchwright.config.ts'), 'export default {};\n');
+    cpSync(join(PROMPTS, 'demo'), join(root, 'prompts', 'demo'), { recursive: true });
+    mkdirSync(join(root, 'apps', 'api'), { recursive: true });
+    vi.spyOn(process, 'cwd').mockReturnValue(join(root, 'apps', 'api'));
+    const a = app({ prompts: { dir: 'prompts' } });
+    await a.boot();
+    expect((await a.get(LLM).library()).names()).toEqual(['demo/answer', 'demo/greet', 'demo/remember']);
+    await a.shutdown();
+  });
+
+  it('reads the prompts.dirs entry of the running app, and prompts.dir in every other app', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lw-prompts-'));
+    const own = mkdtempSync(join(tmpdir(), 'lw-prompts-bot-'));
+    cpSync(join(PROMPTS, 'demo'), join(dir, 'demo'), { recursive: true });
+    cpSync(join(PROMPTS, 'demo'), join(own, 'demo'), { recursive: true, filter: (src) => !src.endsWith('remember.prompt') });
+    const names = async (name: string) => {
+      const a = app({ prompts: { dir, dirs: { bot: own } } }, {}, name);
+      await a.boot();
+      const found = (await a.get(LLM).library()).names();
+      await a.shutdown();
+      return found;
+    };
+    expect(await names('bot.worker')).toEqual(['demo/answer', 'demo/greet']);
+    expect(await names('api')).toEqual(['demo/answer', 'demo/greet', 'demo/remember']);
+    const missing = await bootError(app({ prompts: { dirs: { bot: '/nonexistent/prompts' } } }, {}, 'bot'));
+    expect(missing.context).toMatchObject({ key: 'llm.prompts.dirs.bot' });
   });
 
   it('applies prompt overrides from llm_prompts when prompts.overrides is on', async () => {

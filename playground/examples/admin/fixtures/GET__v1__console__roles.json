@@ -6,7 +6,7 @@
   "body": {
     "rows": [
       {
-        "id": "01a2934b-0e86-7372-96a3-2dea1e3d9d51",
+        "id": "01a29bbb-80fd-7274-af6f-2395e98aa015",
         "slug": "admin",
         "label": "Admin",
         "tenantId": null,
@@ -36,6 +36,7 @@
           "console.queue.write",
           "console.settings.read",
           "console.settings.write",
+          "gpu.read",
           "landings.write",
           "llm.calls.read",
           "llm.prices.read",
@@ -81,8 +82,8 @@
         "owner": false
       },
       {
-        "id": "01a2934b-1a10-71e3-b24d-b71a8c800133",
-        "slug": "bots-01da71e3",
+        "id": "01a29bbb-9912-77fa-8a82-29347387de3f",
+        "slug": "bots-7a9b6a5e",
         "label": "Bot operator",
         "tenantId": "00000000-0000-0000-0000-000000000000",
         "permissions": [
@@ -95,8 +96,8 @@
         "owner": false
       },
       {
-        "id": "01a2934b-1ffb-75b3-909b-d061a8973c4c",
-        "slug": "bots-0c1dc4d3",
+        "id": "01a29bbb-96dd-71fe-a35d-b4092522b9ad",
+        "slug": "bots-a1dfa500",
         "label": "Bot operator",
         "tenantId": "00000000-0000-0000-0000-000000000000",
         "permissions": [
@@ -109,8 +110,8 @@
         "owner": false
       },
       {
-        "id": "01a2934b-1cd3-730f-a416-6f5c50228d26",
-        "slug": "bots-1c7b73f8",
+        "id": "01a29bbb-92d0-764a-b9c2-f6c8a8bb7f93",
+        "slug": "bots-ad6a34b4",
         "label": "Bot operator",
         "tenantId": "00000000-0000-0000-0000-000000000000",
         "permissions": [
@@ -123,8 +124,8 @@
         "owner": false
       },
       {
-        "id": "01a2934b-21c4-775a-b905-64375f44080a",
-        "slug": "bots-4e473df0",
+        "id": "01a29bbb-8f69-71a0-bdc2-67df2d3a9dec",
+        "slug": "bots-cc4f1b1c",
         "label": "Bot operator",
         "tenantId": "00000000-0000-0000-0000-000000000000",
         "permissions": [
@@ -137,7 +138,7 @@
         "owner": false
       },
       {
-        "id": "01a2934c-cbf5-70b7-b958-7e3baccf23e3",
+        "id": "01a29bbd-40d8-74aa-a86b-3dbd659f7aa8",
         "slug": "demo-operator",
         "label": "Demo operator",
         "tenantId": null,
@@ -167,6 +168,7 @@
           "console.queue.write",
           "console.settings.read",
           "console.settings.write",
+          "gpu.read",
           "landings.write",
           "llm.calls.read",
           "llm.prices.read",
@@ -212,7 +214,7 @@
         "owner": false
       },
       {
-        "id": "01a2934b-0ead-75d7-836d-2bc0c42422d0",
+        "id": "01a29bbb-811f-7091-a92e-4513a78da29f",
         "slug": "developer",
         "label": "Developer",
         "tenantId": null,
@@ -233,7 +235,7 @@
         "owner": false
       },
       {
-        "id": "01a2934b-0e9d-70c6-b815-7ed6844613aa",
+        "id": "01a29bbb-8113-71e1-a0c7-b97e2e317a8e",
         "slug": "finance",
         "label": "Finance",
         "tenantId": null,
@@ -252,7 +254,7 @@
         "owner": false
       },
       {
-        "id": "01a2934b-0ea3-70dd-9f49-0d3d1b8543b3",
+        "id": "01a29bbb-8119-72fc-b659-be7f7fcbb4ea",
         "slug": "marketing",
         "label": "Marketing",
         "tenantId": null,
@@ -271,7 +273,7 @@
         "owner": false
       },
       {
-        "id": "01a2934b-0e98-7741-b811-a8103edd20c4",
+        "id": "01a29bbb-810c-72ce-9c08-749773e371d6",
         "slug": "support",
         "label": "Support",
         "tenantId": null,
@@ -288,7 +290,7 @@
         "owner": false
       },
       {
-        "id": "01a2934b-0eb2-75eb-87e1-6a974454d9fa",
+        "id": "01a29bbb-8126-7183-bbfc-c56c90d8a223",
         "slug": "viewer",
         "label": "Viewer",
         "tenantId": null,
@@ -303,6 +305,7 @@
           "console.keys.read",
           "console.queue.read",
           "console.settings.read",
+          "gpu.read",
           "llm.calls.read",
           "llm.prices.read",
           "llm.prompts.read",
@@ -351,6 +354,7 @@
       "console.queue.write",
       "console.settings.read",
       "console.settings.write",
+      "gpu.read",
       "landings.write",
       "llm.calls.read",
       "llm.prices.read",

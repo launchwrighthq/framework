@@ -296,6 +296,8 @@ and gives a whole config section:
 - `LLM_TASK_<TASK>` routes the task in lower case: `LLM_TASK_SUMMARY` routes `summary`.
   `LLM_TASK_FALLBACK` routes every task without a chain. Without it, the fallback is the profile
   `default`, else `anthropic`, else the first profile, when that profile has an API key.
+- `lw apps contract` evaluates the config with a marker for each env value. A chain or a number with
+  a marker is left out of the contract.
 - A chain may hold spaces around `|` and the flag `thinking-disabled`, `no-thinking` or `nothink`
   after the model: `deepseek:deepseek-v4-flash:thinking-disabled | anthropic`. A model id with a
   colon throws `llm.env.invalid` with the key of the chain.

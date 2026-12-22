@@ -75,7 +75,7 @@
       "rule": "handle may return a JSON value. The worker saves it in result when the job succeeds. A larger value fails the job with a permanent error."
     },
     "generation": {
-      "rule": "Each move to queued or failed adds 1 to generation. A wake message carries { id, generation }, and a worker drops a wake whose generation is lower than the row holds."
+      "rule": "Each move to queued or failed adds 1 to generation. A wake message carries { id, generation, kind }, and a worker drops a wake whose generation is lower than the row holds. A worker that does not run the kind sends the wake again."
     },
     "deadLetter": {
       "rule": "A dead job stays in the table with its last_error. Only an operator moves it back to queued. A retention job deletes dead and succeeded rows after the retention period of the project."

@@ -6,95 +6,95 @@
   "body": {
     "rows": [
       {
-        "id": "01a2934b-1275-70c3-9044-579a67d9d5f7",
+        "id": "01a29bbb-85b0-7105-86b3-e6e28a010507",
         "slug": "lantern-media",
         "name": "Lantern Media",
         "status": "active",
-        "createdAt": "2026-12-20T11:51:40.484Z"
+        "createdAt": "2026-12-22T03:11:27.151Z"
       },
       {
-        "id": "01a2934b-1274-73d1-8de7-680a24e5832f",
+        "id": "01a29bbb-85ae-74f4-9828-a9230370d058",
         "slug": "kite-labs",
         "name": "Kite Labs",
         "status": "active",
-        "createdAt": "2026-12-20T11:51:40.482Z"
+        "createdAt": "2026-12-22T03:11:27.150Z"
       },
       {
-        "id": "01a2934b-1271-7526-9d21-ba596c994769",
+        "id": "01a29bbb-85ab-72a0-9b98-7839a0fb7bb9",
         "slug": "juniper-shop",
         "name": "Juniper Shop",
         "status": "suspended",
-        "createdAt": "2026-12-20T11:51:40.479Z"
+        "createdAt": "2026-12-22T03:11:27.146Z"
       },
       {
-        "id": "01a2934b-126f-7214-99b0-03a7581702dc",
+        "id": "01a29bbb-85a9-774f-b2c9-8f745b895f38",
         "slug": "indigo-health",
         "name": "Indigo Health",
         "status": "active",
-        "createdAt": "2026-12-20T11:51:40.477Z"
+        "createdAt": "2026-12-22T03:11:27.144Z"
       },
       {
-        "id": "01a2934b-126e-741b-9378-2b913a7a2467",
+        "id": "01a29bbb-85a7-70fe-97c0-49ec1dba3ca3",
         "slug": "horizon-travel",
         "name": "Horizon Travel",
         "status": "active",
-        "createdAt": "2026-12-20T11:51:40.476Z"
+        "createdAt": "2026-12-22T03:11:27.143Z"
       },
       {
-        "id": "01a2934b-126c-74d8-b2ba-5a82a178b4ea",
+        "id": "01a29bbb-85a6-7036-8c57-c89979b38147",
         "slug": "granite-legal",
         "name": "Granite Legal",
         "status": "active",
-        "createdAt": "2026-12-20T11:51:40.474Z"
+        "createdAt": "2026-12-22T03:11:27.141Z"
       },
       {
-        "id": "01a2934b-126b-7329-8f4d-35f86ec88786",
+        "id": "01a29bbb-85a3-7433-8b01-398ea7bf2c1a",
         "slug": "fable-games",
         "name": "Fable Games",
         "status": "active",
-        "createdAt": "2026-12-20T11:51:40.473Z"
+        "createdAt": "2026-12-22T03:11:27.139Z"
       },
       {
-        "id": "01a2934b-1267-7205-8745-41201dbd8983",
+        "id": "01a29bbb-85a0-74db-bb1f-0034ef050886",
         "slug": "evergreen-school",
         "name": "Evergreen School",
         "status": "suspended",
-        "createdAt": "2026-12-20T11:51:40.469Z"
+        "createdAt": "2026-12-22T03:11:27.135Z"
       },
       {
-        "id": "01a2934b-1265-73da-9b87-e7c832cd27ea",
+        "id": "01a29bbb-859e-770e-8b0e-fc053a63b698",
         "slug": "delta-fitness",
         "name": "Delta Fitness",
         "status": "active",
-        "createdAt": "2026-12-20T11:51:40.467Z"
+        "createdAt": "2026-12-22T03:11:27.133Z"
       },
       {
-        "id": "01a2934b-1264-7145-8236-382b11a58a67",
+        "id": "01a29bbb-859d-70d9-b9ce-245169eea0c9",
         "slug": "cobalt-coffee",
         "name": "Cobalt Coffee",
         "status": "active",
-        "createdAt": "2026-12-20T11:51:40.466Z"
+        "createdAt": "2026-12-22T03:11:27.132Z"
       },
       {
-        "id": "01a2934b-1262-723e-816e-f1b04b477774",
+        "id": "01a29bbb-859b-7238-a5ad-280f3526c546",
         "slug": "bright-books",
         "name": "Bright Books",
         "status": "active",
-        "createdAt": "2026-12-20T11:51:40.464Z"
+        "createdAt": "2026-12-22T03:11:27.130Z"
       },
       {
-        "id": "01a2934b-1260-760c-8665-7e9f322cd868",
+        "id": "01a29bbb-8599-711e-8bec-6a24846a6bf2",
         "slug": "acme-studio",
         "name": "Acme Studio",
         "status": "active",
-        "createdAt": "2026-12-20T11:51:40.462Z"
+        "createdAt": "2026-12-22T03:11:27.128Z"
       },
       {
         "id": "00000000-0000-0000-0000-000000000000",
         "slug": "default",
         "name": "Default",
         "status": "active",
-        "createdAt": "2026-12-20T11:51:39.365Z"
+        "createdAt": "2026-12-22T03:11:25.822Z"
       }
     ],
     "total": 13

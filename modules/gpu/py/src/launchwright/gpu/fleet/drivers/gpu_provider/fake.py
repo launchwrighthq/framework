@@ -106,6 +106,7 @@ class FakeGpuProvider(BaseDriver):
                 o.gpu_name,
                 machine=o.machine,
                 owner=o.owner,
+                vram_gb=o.vram_gb,
             )
             for i, o in enumerate(self.config.offers)
             if o.vram_gb >= shape.vram_gb

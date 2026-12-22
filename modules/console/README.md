@@ -15,9 +15,10 @@ server endpoints of those pages, and a Vite bundle guard for the tenant console.
 | Import | Runs in | Content |
 |---|---|---|
 | `@launchwrighthq/console` | server | `consoleProvider`, `consoleRoutes(app, { extensions })`, `CONSOLE_KINDS`, `twinEndpoint`, `twinEndpoints`, `twinRoutes`, `stampTwinScope`, `consoleHostGate`, `queueConsole`, `consoleQueuePermissions`, `CONSOLE_QUEUE_WAKE`, `CONSOLE_PREFERENCES`, table `preferences`, the `console.*` leaves, the wire types (`Me`, `RoleView`, `SettingView`, the queue page shapes and more, also `ApprovalView` and the tenancy page shapes) |
-| `@launchwrighthq/console/react` | browser | `ConsoleApp`, `ConsoleEnter`, `returnPath`, `rememberReturn`, `landingPath`, the router, the kit, `HeaderItemDef`, `HeaderItems`, `consolePage`, `discoveredPages`, `sectionPages`, `consoleRedirects`, `BulkBar`, `ConsoleSignIn`, `createConsoleSignInClient`, `nextPath`, `signInHref`, `signInFailure`, `defineWidget`, `defineUserTab`, `defineReview`, `genericPages()`, `CONSOLE_CSS` |
+| `@launchwrighthq/console/react` | browser | `ConsoleApp`, `ConsoleEnter`, `returnPath`, `rememberReturn`, `landingPath`, the router, the kit, `HeaderItemDef`, `HeaderItems`, `consolePage`, `lazyPage`, `modulePage`, `discoveredPages`, `sectionPages`, `consoleRedirects`, `BulkBar`, `ConsoleSignIn`, `createConsoleSignInClient`, `nextPath`, `signInHref`, `signInFailure`, `defineWidget`, `defineUserTab`, `defineReview`, `genericPages()`, `CONSOLE_CSS` |
 | `@launchwrighthq/console/sign-in` | browser, tests | `createConsoleSignInClient`, `cookieValue` and their types, with no JSX. A package with another JSX setup (Solid) imports the sign-in client from here. |
-| `@launchwrighthq/console/vite` | build | `bundleGuard({ forbid })`, `tenantConsole()`, `PLATFORM_PAGES`, `pageDiscovery()`, `PAGES_MODULE`, `consoleKind({ kind })`, `kindGuard`, `buildConsoleKind`, `consoleKindsPlugin` (ESLint), `consoleDemo({ base, fixtures })`, `demoDefines`, `demoHookCode`, `DEMO_DATA`, `DEMO_HOOK_FILE`, `DEMO_HOOK_MARKER` |
+| `@launchwrighthq/console/react/charts` | browser | `StackedBars`, `TimeSeries`, `Sparkline`, `FunnelChart`, `ChartFrame` and their types. Only this path loads `recharts` |
+| `@launchwrighthq/console/vite` | build | `bundleGuard({ forbid })`, `tenantConsole()`, `PLATFORM_PAGES`, `pageDiscovery()`, `enabledModules(config)`, `PAGES_MODULE`, `consoleKind({ kind })`, `kindGuard`, `buildConsoleKind`, `consoleKindsPlugin` (ESLint), `consoleDemo({ base, fixtures })`, `demoDefines`, `demoHookCode`, `DEMO_DATA`, `DEMO_HOOK_FILE`, `DEMO_HOOK_MARKER`, `consoleLoader({ brand, label, splash, root })`, `consoleLoaderHtml({ brand, label })` |
 | `@launchwrighthq/console/example` | build | The example adapter of kind `console` (default export `consoleExample`) for `lw example record` and `lw example build` of `build`, `appRoutes`, `appPropsOf`, `entryScript`, `captureRootPlugin`, `readExampleFixtures` |
 | `@launchwrighthq/console/analytics` | server | `analyticsConsole`: online users and the users of each minute of the last 30 minutes from `presence` of `analytics` |
 | `@launchwrighthq/console/audit` | server | `auditConsole`: the audit log viewer and its filter menus on `AUDIT` of `audit`. It registers the leaf `audit.read`. Schemas `auditRowSchema`, `auditPageSchema`, `auditFiltersSchema`, lists `AUDIT_ORDERS`, `AUDIT_FILTER_FIELDS` |
@@ -66,7 +67,7 @@ under `/auth` of the same origin, and `auth` sets the session cookie:
   back to the password step. With user names on, `auth.credentials.invalid` shows
   `console.signIn.error.credentialsName` and `auth.input.invalid` shows `console.signIn.error.name`.
 - Each write sends the CSRF header from the `__Host-lw_csrf` cookie (double submit).
-- The sign-in route and the signed-out, no-access, failed and loading screens share one frame
+- The sign-in route and the signed-out, no-access and failed screens share one frame
   (`.lw-console-screen`). It shows the brand mark and name over a centred card on the
   `surface-container-low` ground. The card is 400 px wide, or the screen width less 16 px a side.
 - Prop `signIn` takes `{ path, client }`. `createConsoleSignInClient({ baseUrl, fetch, cookies, csrf })`
@@ -74,6 +75,48 @@ under `/auth` of the same origin, and `auth` sets the session cookie:
 - A client of the project may leave out `options()` and `signOut()`. The route then calls
   `methods()`, and the sign-out button uses the default client under `/auth`.
 - The labels are `console.signIn.*` keys. A project `translate` that knows a key wins.
+
+## Loading screen
+
+While `me` loads, the console shows one column in the centre of the viewport (`.lw-console-loader`):
+the brand mark (64 px, the logo image or the first letter on the primary colour), the name, a
+40 px ring in `--lw-color-primary` on a tinted track, and a 15 px status line. The ring and the
+line show after a grace of 200 ms, so a fast load does not flash them. Under
+`prefers-reduced-motion` the ring does not turn.
+
+The same screen can show before the JavaScript runs. `consoleLoader({ brand, label?, splash?, root? })`
+of `@launchwrighthq/console/vite` puts the loader CSS in the head of `index.html` and the markup
+in the empty `<div id="root">`. Give it the `brand` of `ConsoleApp`. `splash` names the
+`brand-splash.css` of `lw brand build`, relative to the Vite root. Each colour reads the theme
+first, then `--lw-brand-splash-accent`, then the text colour, because the page can paint before
+the theme CSS loads. `ConsoleApp` renders the same box in its place and continues the grace, so
+nothing moves when React takes over.
+
+```ts
+// apps/console/vite.config.ts
+import { consoleLoader, pageDiscovery } from '@launchwrighthq/console/vite';
+
+export default defineConfig(mergeConfig(consolePreset({ outDir: 'dist' }), { plugins: [pageDiscovery(), consoleLoader({ brand: 'Acme' })] }));
+```
+
+An app with one bundle per console kind gives `kindBrands: { partner: 'Acme partners' }`. The build
+of a kind takes its entry, and a kind with no entry takes `brand`.
+
+The plugin also puts a small script before the loader CSS. It reads the choice of the header theme
+switch (`lw-console-theme`) and sets `data-theme` on `<html>` before the first paint, so a stored
+dark choice shows no light flash. Under a strict content security policy, take one of two ways:
+
+- `nonce` puts that value on the script and the style tag. A server that makes one nonce per answer
+  gives its placeholder here.
+- `scriptHash` of `consoleLoaderHtml` is the `script-src` source of the script (`'sha256-...'`).
+  `documentCsp` of `http` finds the hash by itself.
+
+An app with no Vite plugin calls `consoleLoaderHtml({ brand, label })`, which gives
+`{ css, markup, script, scriptHash }`.
+
+A page that suspends, such as a `lazy` page, shows the same ring and a status line in the centre of the content
+area (`console-route-loading`, text `console.route.loading`) until it renders. The sidebar and
+the header stay.
 
 ## Header items and sign-out
 
@@ -227,6 +270,14 @@ createRoot(root).render(<ConsoleApp pages={[...(await genericPages()), ...pages]
 
 - The plugin reads every file under `src` of the Vite root (`dir`) whose name ends in `.page.tsx`
   (`suffix`), in nested folders too. It skips `node_modules`.
+- Each page loads by route. The first load holds the `meta` of every page (`<file>?lw-facts`), and
+  the component loads when its route opens. The plugin runs `meta` apart from the component, so
+  `meta` holds no side effect. A chunk that a deploy removed goes through the stale bundle reload.
+- A build leaves out the pages of a module that the project does not enable. The plugin reads
+  `launchwright.config.ts`, and `modules` (a list, or `false` for every page) replaces that read.
+- A module lists its pages with `modulePage('<module>', <facts>, () => import('./x.page.tsx'))`. The
+  facts are in a `page-facts.mts` file that imports no component. Write the module as a string and
+  the import at the call, as the build reads the call.
 - `discoveredPages(files)` turns the files into page entries, sorted by file path, with section
   tabs and optional tab segments applied. A file with no `meta` or no default component fails the
   build and names the file. Two files with one path fail the build and name both files.
@@ -376,17 +427,27 @@ shows without its endpoints.
 - `console.queue.read` lists the jobs of the operator's tenant. `console.queue.system` adds the
   system jobs, which have no tenant, and the effects with no job.
 
-### Custom scopes and key families
+### Environments, custom scopes and key families
 
-When a key of the project takes a custom scope of setting `config.scopes` (for example
-`team`), the settings page shows a scope picker. The operator picks the custom scope and types
-an id. The page then reads `GET /settings?scope=<scope>&id=<id>`, and each field gives the value
-in force for that id with the custom scope as its `source`. The "Applies to" select of a form
-offers every tenant, this tenant and the picked custom scope id, when the key takes that scope.
+When a key of the project takes the scope `environment` or a custom scope of setting
+`config.scopes` (for example `team`), the settings page shows a scope picker. The operator picks
+the scope and types an id, such as the name of another environment. The page then reads `GET /settings?scope=<scope>&id=<id>`, and each field gives the value
+in force for that id with the scope as its `source`. Without a pick, a key that takes
+`environment` reads the row of the environment of the app. The "Applies to" select of a form
+offers the global row, this tenant, this environment and the picked custom scope id, when the key
+takes that scope. It names the global row "Every tenant", "Every environment" or both.
 
 `PUT /settings/:key` and `POST /settings/:key/reset` take `{ scope, id }` in the body. `scope` is
-`global` (the default), `tenant` or a custom scope. `tenant` writes the row of the operator's
-tenant, which comes from the session. A custom scope writes the row of `id`.
+`global` (the default), `tenant`, `environment` or a custom scope. `tenant` writes the row of the
+operator's tenant, which comes from the session. `environment` writes the row of `id`, or of the
+environment of the app without an `id`. A custom scope writes the row of `id`.
+
+A value of an environment applies to every tenant in it. So a write or a reset with scope
+`environment`, or with scope `global` on a key that takes `environment`, needs
+`console.settings.write` from a global role.
+
+A change that a guard of the `config` module refuses (`ConfigService.guard`) answers with the code
+and the message of the guard. The status is 400 when the code names no other one.
 
 `PUT /v1/console/settings/:key` also takes `expected`, for a compare-and-set write. `expected` is
 `{ value }` with the value of the row that the page read, or `null` when the page read no row. When
@@ -398,7 +459,8 @@ A key family, such as `mail.share.{provider}`, shows as one card with the badge 
 card has one input per `{name}` part, and a save writes the member key that the parts give, for
 example `mail.share.resend`. A member key with a stored row or a default of its own shows as
 its own card with the badge `member of <family>`. Each field of `GET /settings` carries `scopes` (the scopes besides
-global and machine) and, for a family or a member key, `family` (the family pattern).
+global and machine) and, for a family or a member key, `family` (the family pattern). A key that
+takes `environment` also carries `environment`, the environment of the read.
 
 The settings endpoints refuse a bad scope or key with these codes:
 
@@ -409,19 +471,23 @@ The settings endpoints refuse a bad scope or key with these codes:
 | 400 | `config.family.key` | The key is a family pattern. Write a member key. |
 | 400 | `config.key.unknown` | The key is in no entry and no family of the registry. |
 | 403 | `config.scope.denied` | The key takes no row of that scope. |
+| 403 | `console.settings.write.global` | The value applies to every tenant, and the operator holds the leaf only in one tenant. |
 
 ## Kit
 
 | Part | Does |
 |---|---|
-| `DataGrid` | Server pages (`offset` with a total, or `cursor`), sort and filters in the URL (`page`, `size`, `sort=-key`, `cursor`, one key per filter; `prefix` for two grids). The column order, the hidden columns and the column widths are saved per operator as preference `grid.<id>` (`{ order, hidden, widths? }`). A column takes `width` and `minWidth`; the operator drags the edge of a header, or types a width in the columns menu (48 to 1200 px), and "Reset the column widths" drops them. A column takes `kind` and `cell` options (see Cell kinds). The grid has four states in `data-state`: `loading` (a skeleton until the first answer), `error` (an alert with "Try again"), `empty` (an empty state, with "Clear filters" when a filter is set) and `ready`. The empty state shows `emptyText` (default "No rows."), the console icon `emptyIcon` above it, the line `emptyDescription` under it, and `emptyAction`, such as the create button of the page, when no filter is set. `bulkActions` (`{ id, label, permission?, danger?, confirm?(rows), run(rows) }`) adds a check box per row and one in the header for the rows of the page. The selection holds rows across pages, and a change of the filters, the sort or the page size clears it. The bulk bar shows the count, one button per action whose leaf the operator holds, and "Clear the selection". An action runs once with every selected row, after its confirm dialog when it has one. On success the grid clears the selection and reads again; on a failure the bar shows the error and keeps the selection. An operator who may run no action gets no check boxes. A sortable header shows a sort icon: an up and down arrow, or one arrow for the sort that is on. A filter has `type` `text`, `select` or `chips` (`FilterChips`, for two to four choices). The toolbar holds one compact control per filter: the label stays for assistive technology and is hidden on screen, and a text filter shows it as the placeholder. "Columns" opens the column menu as a popover under the button. The pager shows the row range (`1 to 25 of 240`), the page window of `pageWindow` and chevron buttons; with one page it shows the range only. A row action is a secondary small button, or a danger small button when it destroys. The grid stays the console's own table. |
+| `DataGrid` | Server pages (`offset` with a total, or `cursor`), sort and filters in the URL (`page`, `size`, `sort=-key`, `cursor`, one key per filter; `prefix` for two grids). The column order, the hidden columns and the column widths are saved per operator as preference `grid.<id>` (`{ order, hidden, widths? }`). A column takes `width` and `minWidth`; the operator drags the edge of a header, or types a width in the columns menu (48 to 1200 px), and "Reset the column widths" drops them. A column takes `kind` and `cell` options (see Cell kinds). The grid has four states in `data-state`: `loading` (a skeleton until the first answer), `error` (an alert with "Try again"), `empty` (an empty state, with "Clear filters" when a filter is set) and `ready`. The empty state shows `emptyText` (default "No rows."), the console icon `emptyIcon` above it, the line `emptyDescription` under it, and `emptyAction`, such as the create button of the page, when no filter is set. `bulkActions` (`{ id, label, permission?, danger?, confirm?(rows), run(rows) }`) adds a check box per row and one in the header for the rows of the page. The selection holds rows across pages, and a change of the filters, the sort or the page size clears it. The bulk bar shows the count, one button per action whose leaf the operator holds, and "Clear the selection". An action runs once with every selected row, after its confirm dialog when it has one. On success the grid clears the selection and reads again; on a failure the bar shows the error and keeps the selection. An operator who may run no action gets no check boxes. A sortable header shows a sort icon: an up and down arrow, or one arrow for the sort that is on. A filter has `type` `text`, `select` or `chips` (`FilterChips`, for two to four choices). The toolbar holds one compact control per filter: the label stays for assistive technology and is hidden on screen, and a text filter shows it as the placeholder. "Columns" opens the column menu as a popover under the button. The pager shows the row range (`1 to 25 of 240`), the page window of `pageWindow` and chevron buttons; with one page it shows the range only. A row action is an item of the row menu. It takes `tip` (a second line), `unavailable` (the reason, in a tooltip: the item keeps the focus and runs nothing), `danger` (after a separator) and `busy`. While an action runs, the row menu is off. A read that fails with rows on screen keeps the rows and shows the failure over them. The grid stays the console's own table. |
 | `EndpointGrid` | A DataGrid over one console endpoint. The grid state becomes the query. |
 | `useZodForm`, `Form` | A zod schema checks the form; `serverErrors` shows the field errors of a refused write. A dirty `Form` turns on the leave guard (`guard`, default true), and asks before the kit `Dialog` or `Sheet` that holds it closes by Escape, the close button, the scrim or `useOverlayClose` (`closeGuard`, default true). `Form` takes `className` (added to `lw-console-form`), `actionsClassName` (added to `lw-console-actions`), `actions` (content of the actions row before the submit button, such as a Cancel button) and `submitWhenClean` (default true; false keeps the submit button off while `form.dirty` is false). |
-| `PageHeader`, `PrimaryAction`, `ActionButton` | The title row of a page. `PageHeader({ title?, description?, actions?, primary? })` draws its buttons in the title row of the shell, and its `title` and `description` replace those of the meta, so a page never draws its title a second time. Outside the shell it draws the whole head. `PrimaryAction({ label, icon?, onClick?, to? })` is a primary button with a leading icon, `plus` by default. `ActionButton` is a kit `Button` with a leading console icon. |
+| `PageHeader`, `PrimaryAction`, `ActionButton` | The title row of a page. `PageHeader({ title?, description?, crumbs?, count?, countLabel?, actions?, primary? })` draws its buttons in the title row of the shell, and its `title` and `description` replace those of the meta, so a page never draws its title a second time. Outside the shell it draws the whole head. `crumbs` (`{ label, to? }`) adds breadcrumb steps between the sidebar entry and the title. A step with `to` is a link that the leave guard holds. `count` draws the kit `Count` after the title: `null` is a placeholder until the first answer, and `undefined` is no count. `countLabel` is its unit for assistive technology, by default the title in lower case. `PrimaryAction({ label, icon?, onClick?, to? })` is a primary button with a leading icon, `plus` by default. `ActionButton` is a kit `Button` with a leading console icon. |
 | `HeaderSlot`, `HeaderCounter`, `LastUpdate` | `HeaderSlot` draws its children in the header bar. `HeaderCounter({ icon, value, label })` is a live figure there, with `label` as its tooltip. `LastUpdate` shows the time of the last good answer of any poll (`useLastAnswer`). |
+| `LoadFailure`, `ReadFailure` | `LoadFailure({ error, onRetry, t, staleAt? })` is an alert with an icon, the status, path and message of the server, and "Try again". `staleAt` is the time of the rows still on screen, or `null` when it is not known. `ReadFailure({ message, onRetry })` is one line with a retry button, for a field whose choices did not load. |
+| `useRefreshing()` | True while a poll reads after `refreshAll()`. The refresh button of the header turns its icon with it. |
 | `FilterChips` | Segmented chips of one filter, two to four choices, each with an optional `count`. A grid filter of type `chips` draws them in the toolbar, before the other filters. More choices: a `select` filter. |
 | `TimeCell`, `PersonCell`, `StatePill` | Grid cells. `TimeCell({ at })` shows "5 minutes ago" with the exact time in a tooltip. `PersonCell({ name, handle?, avatar? })` shows the initials or the image, the name and the handle under it. `StatePill({ tone })` is a coloured pill; `tone` is a status tone or `primary`. |
-| `FormDialog`, `FormSheet` | A create form in a modal dialog (up to 4 fields) or in a sheet on the right edge (more). Each takes `open`, `onClose`, `title`, `description?`, `form` of `useZodForm`, `onSubmit`, `submitLabel?`, `busy?` and `closeGuard?`, and has a Cancel button. While the form is dirty, Cancel, Escape, the close button and the scrim ask before they close (`closeGuard`, default true). The route leave guard stays off. |
+| `FormSheet`, `FormDialog` | `FormSheet` is a create form in a sheet on the right edge, with one field or with many. `FormDialog` is a short edit in a modal dialog. Each takes `open`, `onClose`, `title`, `description?`, `form` of `useZodForm`, `onSubmit`, `submitLabel?`, `busy?`, `error?` and `closeGuard?`, and has a Cancel button. `error` shows the refusal of the last submit above the fields. `FormSheet` takes the `size` of the kit `Sheet` (default `xl`, 576 px), and its buttons stay at the bottom edge while the fields scroll. While the form is dirty, Cancel, Escape, the close button and the scrim ask before they close (`closeGuard`, default true). The route leave guard stays off. |
+| `SheetForm`, `SheetStep` | The parts of a flow with several steps in one open kit `Sheet`. `SheetForm` is the form of `FormSheet` without the sheet, and takes `form`, `onSubmit`, `submitLabel?`, `busy?`, `error?` and `closeGuard?`. `SheetStep({ step })` holds the body of the step: when `step` changes, the focus moves to the first control in it, or to the sheet when it has none. A step that is no form ends with `SheetFooter` of `@launchwrighthq/ui/react`. |
 | `FormLayout`, `FormSection`, `FormField`, `ChipPicker`, `ChipMultiPicker`, `StickyFooter` | The layout of a long form. `FormLayout({ aside?, footer? })` holds the sections, a preview column that stays in view, and the actions in a footer that sticks to the bottom of the window. `FormSection({ title, info?, actions?, columns })` is a card with 1 or 2 columns of fields. `FormField({ label, info?, hint?, error?, count?, wide? })` gives its render function the `id` and ARIA props of the control, and shows a character counter `count` of `max`. The chip pickers take one choice or many of a few. |
 | `DateField` | A date, or with `mode="datetime"` a date and a time, picked in a popover month calendar, in place of a native date input. The value is `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm` in UTC, and `''` is no date. The minutes go in steps of 5. `monthGrid` and `splitDateValue` are its date rules. |
 | `JsonEditor`, `TypedFields`, `checkJson` | `JsonEditor({ label, value, onChange, schema? })` is a monospace JSON box that shows the parse or `schema` error under it and has a Format button. `TypedFields({ fields, value, onChange, errors? })` gives one input per field of a known shape: `text`, `number`, `boolean`, `choice` or `date`. Use it in place of a raw JSON box when the shape is known. |
@@ -430,20 +496,22 @@ The settings endpoints refuse a bad scope or key with these codes:
 | `useUnsavedClose(dirty)` | The close guard: the same confirm dialog before the enclosing kit `Dialog` or `Sheet` closes, through `useCloseGuard` of `@launchwrighthq/ui/react`. Outside an overlay it does nothing. |
 | `useConfirm()` | `await confirm({ title, body, danger })`. With `phrase`, the confirm button stays off until the operator types that exact text; `phraseLabel` names the field (default `Type <phrase> to confirm`). |
 | `usePoll(load, intervalMs, { key, cacheKey })` | Reads, keeps the last good answer through a failed read, `amend` for a write's answer. `refreshAll()` re-runs every mounted poll. A beat of the interval is skipped while the read before it is out. An answer shows only when it is newer than the one on screen: a read that started before an `amend`, a `refresh` or a new `key` is dropped. `cacheKey` names the read in the poll cache of the tab: a new mount shows the last answer at once, and two polls of one key at one time share one request. `clearPollCache()` empties the cache. |
-| `useWrite(fn, { done, refusals, onDone, key })` | Busy flag, a toast for the result, a sentence per refusal code, field errors. `done` is the sentence of the toast, `false` for no toast, or `(result, ...args) => string \| false`, which gives the sentence from the result and the call arguments. One call runs at a time. With `key: (...args) => string`, calls with different keys run at the same time, and a call whose key runs resolves `undefined` at once. `busy` is true while any call runs, `busyKeys` holds the keys that run, and `isBusy(key)` reads one, for example to disable the button of one grid row. `error` and `fields` hold the result of the call that ended last. |
+| `useWrite(fn, { done, refusals, onDone, key, toastErrors })` | Busy flag, a toast for the result, a sentence per refusal code, field errors. `done` is the sentence of the toast, `false` for no toast, or `(result, ...args) => string \| false`, which gives the sentence from the result and the call arguments. One call runs at a time. With `key: (...args) => string`, calls with different keys run at the same time, and a call whose key runs resolves `undefined` at once. `busy` is true while any call runs, `busyKeys` holds the keys that run, and `isBusy(key)` reads one, for example to disable the button of one grid row. `error` and `fields` hold the result of the call that ended last, and the next `run` clears them. `errorText` is the sentence of `error`: the one of `refusals`, else the general failure text. `toastErrors: false` shows no toast for a refusal, so a form can show `errorText` as its `error`. Pass `!open` for a form in a drawer: a refusal that comes after the drawer closed is then a toast. |
 | `usePreference(key, accept)` | A saved preference of the operator on the server. |
-| `TimeSeries`, `StackedBars`, `Sparkline`, `ChartFrame` | The chart kit: plain SVG on the `--lw-*` variables, no chart library. A chart is `role="img"` with its `label`; it says "loading" while the read is out and "no data" for an empty range, never one for the other. Rows are `{ at, <series key>: number }`; `formatValue` and `formatTime` write the axis and the point titles. The legend buttons hide and show a series (the last one stays). `TimeSeries` draws `prior` rows as dashed lines. Six series colours: `--lw-console-chart-1` to `-6`. Pure geometry: `domainOf`, `linePath`, `stackedBars`. |
-| `Compare`, `changeOf` | The signed change against a prior figure: a percent of the prior size, or with `points` percentage points of two shares. Nothing against a prior of 0 or for a change that rounds to 0. `inverse` marks a rise as bad. |
-| `StatStrip` | A row of `StatCard`s of `@launchwrighthq/ui/react` that wraps on a narrow screen; each cell can carry a `Compare` in its `corner`. |
+| `TimeSeries`, `StackedBars`, `Sparkline`, `ChartFrame` | The chart kit of `@launchwrighthq/console/react/charts`, drawn with `recharts` 3. Rows are `{ at, <series key>: number }`. A chart is `role="img"` with its `label`; it says "loading" while the read is out and "no data" for an empty range, never one for the other. A hover, a tap or the arrow keys on the focused plot open a tooltip box: the time, each shown series with its swatch and value, the total of stacked bars, and the `tooltipNotes`. `formatValue` writes the axis and the tooltip, and a series can carry its own. `formatTime` writes the tooltip head, `formatTick` the time axis. Without them a time reads in the console time zone, and the axis (`tickText`) leaves the year out. The legend sits centred under the plot. With two or more series each item hides and shows its series, and the last one stays; one series is a plain label. `toggleable={false}` turns the buttons off. |
+| Chart props | `mark` (`{ at, label }`) draws a dashed rule, and `markAtEnd` puts it after its point. `span` (`{ from, to, unit }`) puts every hour or day on the axis and draws a slot with no row as 0. `wholeValued` keeps the value axis on whole steps. `TimeSeries` takes `prior` rows (dashed lines, named by `priorLabel` in the legend and the tooltip) and `dots`. `StackedBars` takes `grouped` (side by side, no total), `ticks`, `totalLabel` and `line` (`{ series, formatValue, sharedAxis? }`), a line on a right axis or on the axis of the bars. A bar is 48 px wide at most. |
+| `CHART_COLORS` | The eight series colours, `--lw-data-1` to `--lw-data-8` of the theme CSS. A series takes the colour of its position, or its own `color` (1 to 8). `--lw-console-chart-1` to `-6` stay as aliases. |
+| `Compare`, `changeOf` | The signed change against a prior figure with a trend icon: a percent of the prior size, or with `points` percentage points of two shares. Nothing against a prior of 0 or for a change that rounds to 0. `inverse` marks a rise as bad. The sentence is the tooltip, on hover, focus and tap. `bare` draws the icon and the change with no button, for a host that is a button. |
+| `StatStrip`, `ShareFigure` | A row of figures. `appearance="cards"` (default) draws one `StatCard` per cell. `appearance="cells"` draws hairline cells with columns by cell count (1 to 7) and the width of the strip. With `title` the strip is a card with its `action` in the head; `bare` draws no box. A cell takes `corner` or `delta` (a `Compare`), `share` with `shareHint` (a tooltip sentence), `muted`, and in `cells` also `secondary`, `live` and `below`. |
 | `RangeSelect`, `rangeSpan`, `useRangePoll` | The ranges `today`, `yesterday`, `7d`, `30d`, `90d` and `all` in UTC days, with an optional compare check box (`all` has no prior period). `rangeSpan(range, now)` gives `{ from, to, prior }`. `useRangePoll(read, range, { compare, intervalMs, cacheKey, now })` reads `read(span, compare, signal)` again when the range or the compare flag changes, and its `data` stays undefined until the answer belongs to the range shown. |
-| `FunnelChart`, `funnelShapes`, `shareText` | A conversion funnel of `steps` (`{ key, label, value, prior?, hint? }`): one SVG slot per step, each narrowing from the step before (a nonzero step at least `FUNNEL_MIN_EDGE`, a step of 0 a `FUNNEL_ZERO_EDGE` rule). Under the shape, each step shows its count, its conversion from the step before, its share of the first step and, with `prior`, a `Compare`. A step that counts more than the step before is an alert, never clamped. `shareText` cuts a share to 0 decimals from 10%, 1 from 1% and 2 significant digits below, and a nonzero part never reads `0%`. |
+| `FunnelChart`, `funnelShapes`, `shareText` | A conversion funnel of `steps` (`{ key, label, value, prior?, hint? }`). The first step is a large figure. Each later step is one shape that narrows from the step before (a nonzero step at least `FUNNEL_MIN_EDGE`, a step of 0 a `FUNNEL_ZERO_EDGE` rule), with its count and its share of the first step. Each step takes focus, and its tooltip gives the count, the share of the step before, the share of the first step, the change against `prior` and the `hint`. Under 480 px of its own width (`FUNNEL_VERTICAL_BELOW`) the funnel runs top to bottom. A step that counts more than the step before is an alert, never clamped. `shareText` cuts a share to 0 decimals from 10%, 1 from 1% and 2 significant digits below, and a nonzero part never reads `0%`. |
 | `WorldMap` (subpath `./world-map`), `WORLD_MAP_WIDTH`, `WORLD_MAP_HEIGHT` | The kit world map: the Natural Earth 110m atlas without Antarctica in a 960 by 470 box, one path per country with `data-country` (the ISO 3166 alpha-2 code), shaded by the square root of its figure in `values`, and a dot for a country too small for the atlas. A hover shows the country (`countryName`), `formatValue` of its figure and its share under `metric`. `loading` draws the land as `MapSkeleton`. The subpath keeps the atlas in its own chunk: load it with `lazy`. `shade` and `dotRadius` give the scale. `mode="bubbles"` draws plain land, one bubble per country and the names of the countries that fit; `zoom` adds zoom in, zoom out and reset buttons, and a drag pans a zoomed map. |
-| `CounterGroup` | A row of counters (`{ key, label, value, prior?, inverse?, points?, format?, hint?, loading? }`) over one `range`. Each counter with a `prior` shows its change, in a sentence that names the prior period of the range (`console.counters.vsPrior.<range>`). `compare={false}` or the range `all` hides the changes. With `onRangeChange` (and `onCompareChange`), a `RangeSelect` drives the range (and the compare). `loading` keeps the labels over skeletons; `error` with `loading` shows the sentence and a retry button. |
-| `defineWidget`, `WidgetBoard` | Widgets with a leaf and a module; the board saves the order and the hidden set. |
+| `CounterGroup` | A row of counters (`{ key, label, value, prior?, inverse?, points?, format?, hint?, secondary?, live?, action?, loading? }`) over one `range`, or several rows with `rows`. Hairline cells by default, stat cards with `appearance="cards"`; `bare` draws no box. Each counter with a `prior` shows its change, in a sentence that names the prior period of the range (`console.counters.vsPrior.<range>`). `compare={false}` or the range `all` hides the changes. With `onRangeChange` (and `onCompareChange`), a `RangeSelect` drives the range (and the compare). With `title` the group is a card with the range select in its head, and a widget frame takes that head. `loading` keeps the labels over skeletons; `error` with `loading` shows the sentence and a retry button. |
+| `defineWidget`, `WidgetBoard` | Widgets with a leaf and a module; the board saves the order and the hidden set. `bleed: true` lets the body fill the card to its edges under the head, for a map. `fit: true` gives the card the height of its content in place of the row height. In a card under 480 px the range select takes a line under the title. |
 | `defineUserTab`, `visibleUserTabs`, `GENERIC_USER_TABS` | The tabs of the user page, with a leaf and a module. `ConsoleApp` prop `userTabs` adds tabs after `GENERIC_USER_TABS`. |
-| `EnvironmentBadge`, `ReleaseToast`, `useTenantSwitch` | Header parts. The environment badge is a coloured pill with the environment. The version and the release id of the server stamp (`me.version`, `me.release`) are its title and hidden text. The release banner compares the release that `consolePreset` of `build` stamps into the bundle (`import.meta.env.LW_RELEASE`) with the server release: the last `x-lw-release` answer header, else `me.release`. It shows while the two differ, a rollback too, so a stale bundle that loads after a deploy shows it at once. A `dev` bundle (a dev server or no stamp) shows nothing (`isBundleStale`). The tenant switcher shows when the app gives `tenants` (`{ list, switchTo }`) with two or more tenants. |
+| `EnvironmentBadge`, `ReleaseToast`, `useTenantSwitch` | Header parts. The environment badge is a coloured pill with the environment. The version and the release id of the server stamp (`me.version`, `me.release`) are its title and hidden text. The release toast is persistent and has a Reload action. It compares the release that `consolePreset` of `build` stamps into the bundle (`import.meta.env.LW_RELEASE`) with the server release: the last `x-lw-release` answer header, else `me.release`. It shows while the two differ, a rollback too, so a stale bundle that loads after a deploy shows it at once. A `dev` bundle (a dev server or no stamp) shows nothing (`isBundleStale`). The tenant switcher shows when the app gives `tenants` (`{ list, switchTo }`) with two or more tenants. |
 | `ImpersonationBanner` | Shows over every page while `me.actor.impersonatorId` is set. With the `auth` module its button posts `/impersonate/stop`, then reads `me` again. |
-| Shell layout | The sidebar is dark in both modes and shows the brand with a round mark. The header shows the breadcrumb (sidebar group, top entry, page title), the header items, the page counters, the last update time, the tenant switcher, the refresh button, the environment pill and the theme switch. The page body opens with the page title as `h1`. The console sizes follow the default theme: 12 px radius for controls and sidebar entries, 20 px radius and a soft shadow for cards, 48 px grid rows and grid headers of 12 px at weight 600. Under 1024 px the sidebar is a drawer: the menu button of the header opens it, and a link, the scrim or Escape closes it. A table scrolls inside its card, so the page never scrolls sideways. `CONSOLE_CSS` also sets the margin, the ground and the font of `body`, so the console owns the page. A form (`Form`, `.lw-console-form`) lays its fields out in a grid of 240 px columns, and in a card it takes the card width. |
+| Shell layout | The sidebar is dark in both modes by default and shows the brand with a round mark. Its colours are the `--lw-sidebar-*` variables of the theme CSS: `background`, `foreground`, `strong`, `muted`, `border`, `hover`, `active`, `pressed`, `accent` and `scrollbar`. A theme sets them with `sidebar` of `defineTheme`. The header shows the breadcrumb (sidebar group, top entry, page title), the header items, the page counters, the last update time, the tenant switcher, the refresh button, the environment pill and the theme switch. The page body opens with the page title as `h1`. The console sizes follow the default theme: 12 px radius for controls and sidebar entries, 20 px radius and a soft shadow for cards, 48 px grid rows and grid headers of 12 px at weight 600. Under 1024 px the sidebar is a drawer: the menu button of the header opens it, and a link, its close button, the scrim or Escape closes it. The leave guard asks before a link leaves a dirty form. A table scrolls inside its card, so the page never scrolls sideways. `CONSOLE_CSS` also sets the margin, the ground and the font of `body`, so the console owns the page. A form (`Form`, `.lw-console-form`) lays its fields out in a grid of 240 px columns, and in a card it takes the card width. |
 | `ThemeSwitch` | System, light or dark. It sets `data-theme` on `<html>` (none for system) and keeps the choice in the browser's `localStorage` key `lw-console-theme`. |
 | Page error boundary | A page that throws shows the crash screen in the page frame, with "Try again" and a link to the start page. The sidebar and the header stay. A new path resets the boundary. |
 | `createStaleBundleReload`, `isStaleChunk` | A page whose lazy chunk is gone after a deploy reloads the tab once. Vite's `vite:preloadError` event does the same. The reload loads `<path>?b=<ms>` with `location.replace`, and `arm()` removes `b` from the address bar. A `sessionStorage` flag allows one reload per tab until a document lives 15 s, so a broken deploy cannot loop. It runs on `createStaleReload` of `ui`. The test hook `navigate(url)` replaces the load. |
@@ -475,18 +543,30 @@ same rules to a page). A blank value shows `-`. `number`, `percent` and `money` 
 | `text` | the text; an object as JSON | |
 | `number` | `Intl.NumberFormat`, 0 to 2 decimals | `digits`, `locale` |
 | `percent` | a ratio as a percent (0.25 is 25.0%) | `digits` (default 1) |
-| `money` | a number or a decimal text, with the currency | `currency` (a code or `(row) => code`) |
-| `date`, `datetime` | `Intl.DateTimeFormat`, medium date, short time | `timeZone` (in a `DataGrid`, default `useTimeZone()` of `@launchwrighthq/ui/react`; in `formatCell` and `renderCell`, default UTC) |
+| `money` | a number or a decimal text, with the currency | `currency` (a code or `(row) => code`), `detail(row)` (a tooltip on hover, focus and tap, such as the fee) |
+| `date`, `datetime` | `Intl.DateTimeFormat`, medium date, short time; the exact time with its zone in a tooltip | `timeZone` (in a `DataGrid`, default `useTimeZone()` of `@launchwrighthq/ui/react`; in `formatCell` and `renderCell`, default UTC) |
 | `relative` | `RelativeTime` of the ui kit | `now` |
 | `id` | the first 4 and the last 4 characters (`shortId`, `0190…beef`), the full id as the title | |
-| `copy` | the text and a copy button | |
+| `copy` | the text and a copy button | `onOpen(row)` makes the text a button that opens the row |
+| `tag` | one tag chip per value; a list or one value, blank for an empty list | |
 | `link` | a router link for a path that starts with `/`, else a new tab | `href(row)` |
 | `status` | a `StatusBadge` | `tone(value)` |
 | `boolean` | "Yes" or "No" (labels `console.cell.yes` and `.no`) | |
 | `json` | JSON in a code element | |
 
 The kit uses the components of `@launchwrighthq/ui/react` and the `--lw-*` variables. Load the
-theme CSS, then `CONSOLE_CSS`.
+theme CSS once. Each console component imports the CSS file of its part, such as `grid.css` for
+`DataGrid`, and `ConsoleApp` imports the parts `sidebar`, `shell`, `page`, `read` and `screen`. A
+page can use a class of those five parts with no import. The rules sit in the cascade layer
+`components.lw-console`, after the kit, so an unlayered rule of the product wins over them.
+`CONSOLE_CSS` joins every part in no layer, for a page with no bundler.
+
+To change a rule, edit the part `src/react/services/<part>-css.mts` and run
+`pnpm --filter @launchwrighthq/console console-css`. It writes `src/react/services/css/<part>.css`.
+Never edit a CSS file by hand. `console-css --check` lists the stale files. A new part goes into
+`CONSOLE_CSS_PARTS` of `css.mts`, and each component that names its classes imports its file.
+`tests/guards/console-css.test.mts` fails on a stale file and on a missing import. A token rule on
+a kit control goes into `PAGE_KIT_CSS`, in the kit layer, so a state of the control wins over it.
 
 Each control row wraps on a narrow screen, the tools of the grid toolbar included. A table cell
 never wraps: it clips with an ellipsis. A scroll box (`.lw-console-scroll`, and a bare table
@@ -717,7 +797,7 @@ of a package count in a workspace and in `node_modules`.
 - `consoleKind({ kind })` defines `__LW_CONSOLE_KIND__`, so `pageDiscovery()` takes only the page
   files of the kind folders, and adds `kindGuard`. The guard fails `vite build` when a chunk holds
   code of a `*.page.tsx` file outside the folders of the kind, and names each file.
-- The package is `sideEffects: false`, so the generic pages of the console leave a kind bundle
+- `sideEffects` of the package names `**/*.css` only, so the generic pages of the console leave a kind bundle
   that does not call `genericPages()`.
 - The ESLint rule `imports` of `consoleKindsPlugin` reports a file in the folders of a kind that
   imports a page outside them. An operator page may import a kind page.
@@ -790,11 +870,10 @@ entries.node(buildHonoApp(app, [table, consoleRoutes(app, { extensions: [approva
 ```tsx
 // apps/console/src/main.tsx
 import '@launchwrighthq/theme-default/theme.css';
-import { CONSOLE_CSS, ConsoleApp, genericPages } from '@launchwrighthq/console/react';
+import { ConsoleApp, genericPages } from '@launchwrighthq/console/react';
 import { createRoot } from 'react-dom/client';
 import * as articles from './pages/articles.page.tsx';
 
-document.head.append(Object.assign(document.createElement('style'), { textContent: CONSOLE_CSS }));
 void genericPages().then((generic) => {
   createRoot(document.getElementById('root')!).render(<ConsoleApp pages={[...generic, { page: articles }]} brand="Acme" />);
 });

@@ -219,14 +219,19 @@ The commands of the `lw` CLI, grouped by module.
 
 | Command | Summary |
 |---|---|
-| `lw fleet` | the GPU fleet (up, rent, release, down, status, shapes, quarantine, control) through uv run (lw-fleet) |
+| `lw fleet` | the GPU fleet (up, rent, release, down, status, config, groups, hold, stop, resume, shapes, quarantine, control) through uv run (lw-fleet) |
+| `lw-fleet config` | Python command of launchwright-gpu |
 | `lw-fleet control` | Python command of launchwright-gpu |
 | `lw-fleet down` | Python command of launchwright-gpu |
+| `lw-fleet groups` | Python command of launchwright-gpu |
+| `lw-fleet hold` | Python command of launchwright-gpu |
 | `lw-fleet quarantine` | Python command of launchwright-gpu |
 | `lw-fleet release` | Python command of launchwright-gpu |
 | `lw-fleet rent` | Python command of launchwright-gpu |
+| `lw-fleet resume` | Python command of launchwright-gpu |
 | `lw-fleet shapes` | Python command of launchwright-gpu |
 | `lw-fleet status` | Python command of launchwright-gpu |
+| `lw-fleet stop` | Python command of launchwright-gpu |
 | `lw-fleet up` | Python command of launchwright-gpu |
 
 ## gpu-image {#gpu-image}
@@ -403,6 +408,12 @@ The commands of the `lw` CLI, grouped by module.
 | `lw tg setup` | module telegram: lw tg menu sync\|webhook set\|webhook info\|checklist\|account add\|account list\|account check\|account rm\|setup |
 | `lw tg webhook info` | module telegram: lw tg menu sync\|webhook set\|webhook info\|checklist\|account add\|account list\|account check\|account rm\|setup |
 | `lw tg webhook set` | module telegram: lw tg menu sync\|webhook set\|webhook info\|checklist\|account add\|account list\|account check\|account rm\|setup |
+
+## tenancy {#tenancy}
+
+| Command | Summary |
+|---|---|
+| `lw tenant adopt` | module tenancy: lw tenant adopt |
 
 ## testing {#testing}
 

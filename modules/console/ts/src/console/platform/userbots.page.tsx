@@ -1,27 +1,20 @@
 import { Alert, StatusBadge, type StatusTone, useLocale, useTimeZone } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
-import { StatStrip } from '../../react/services/charts.tsx';
+import { StatStrip } from '../../react/services/chart-stat-strip.tsx';
 import { useConsole } from '../../react/services/context.tsx';
 import { DataGrid, type GridColumn } from '../../react/services/data-grid.tsx';
 import { refreshAll, usePoll } from '../../react/services/data.mts';
 import { CellLines, TimeCell } from '../../react/services/grid-cells.tsx';
 import type { Translate } from '../../react/services/i18n.mts';
-import { consolePage } from '../../react/services/page.mts';
 import { ActionButton, PageHeader } from '../../react/services/page-header.tsx';
 import { isMissingEndpoint, PendingModule } from '../../react/services/pending.tsx';
 import { hasSession, useAccountActions } from './userbots-actions.mts';
 import { LimitsDialog } from './userbots-limits.tsx';
 import { SignInDialog } from './userbots-sign-in.tsx';
 import { type AccountList, type AccountRow, type Quota, readAccounts } from './userbots-wire.mts';
+import '../../react/services/css/cell.css';
 
-// The accounts belong to the company, not to a tenant, so the page is not in the tenant console.
-export const meta = consolePage({
-  path: '/userbots',
-  permission: 'userbots.read',
-  scope: 'platform',
-  description: 'console.userbots.lead',
-  nav: { group: 'platform', parent: 'integrations', label: 'console.nav.userbots', icon: 'user-round', order: 40 },
-});
+export { userbotsFacts as meta } from './page-facts.mts';
 
 const REFRESH_MS = 60_000;
 const clock: () => number = Date.now;

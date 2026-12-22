@@ -548,7 +548,7 @@ module.
 
 | Kind | File | Generator |
 |---|---|---|
-| Domain module | `<source root>/modules/<name>/` | `lw make:domain <name> [--host <app or package>]` |
+| Domain module | `<source root>/modules/<name>/` | `lw make:domain <name> [--host <app or package>] [--tenant \| --shared]` |
 | Endpoint | `http/<resource>.mts` | `lw make:endpoint <resource> [--domain <name>]` |
 | Job | `jobs/<name>.job.mts` | `lw make:job <name> [--domain <name>]` |
 | Command | `commands/<name>.command.mts`, run as `lw <name>` | `lw make:command <name> [--domain <name>]` |
@@ -557,14 +557,19 @@ module.
 | Provider | `providers/<name>.provider.mts` | None |
 | QA world | `<name>.world.mts` | None |
 | Page | `apps/<web app>/src/pages/<path>.page.tsx` | `lw make:page <path> [--console]` |
-| Table | `packages/db/src/schema/<area>.mts` | `lw make:table <area>` |
+| Table | `packages/db/src/schema/<area>.mts` | `lw make:table <area> [--tenant \| --shared]` |
 | Test | The mirror path in `tests/<tier>/` | `lw make:test <source file>` |
 
 `lw make:domain` writes `domain.toml`, the entry file and `services/` in the first node app.
 `--host` takes an app of the `apps` section, an app or package folder, or a package name under
 `packages/`. It refuses a web app and a name that a module has. With `packages/db/src/schema/`, it
 also writes the schema file of the module and lists it in `tables`. `--no-table` writes
-`tables = []` and no schema file, for an area that owns no table. In a project that sets
+`tables = []` and no schema file, for an area that owns no table.
+
+`--tenant` marks the new table as a table of tenants, and `--shared` as a table that all tenants
+share. In a project with the `tenancy` module, `lw make:table` exits 2 without one of them, and so
+does `lw make:domain` when it writes a new schema file. See
+[Tenant Tables](../database/tables-tenancy.md#tenant-tables). In a project that sets
 `db.python.tables`, run `lw db tables` after the first module: it writes the split `tables/`
 folder, and `lw check` reports `db.tables.stale` until then.
 

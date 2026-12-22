@@ -10,15 +10,11 @@ import { ChipMultiPicker, FormField } from '../../react/services/form-layout.tsx
 import { useZodForm } from '../../react/services/form.tsx';
 import { StatePill, TimeCell } from '../../react/services/grid-cells.tsx';
 import type { RowAction } from '../../react/services/grid-row-actions.tsx';
-import { consolePage } from '../../react/services/page.mts';
 import { ActionButton, PageHeader } from '../../react/services/page-header.tsx';
 import { ZodFields } from './zod-fields.tsx';
+import '../../react/services/css/cell.css';
 
-export const meta = consolePage({
-  path: '/api-keys',
-  permission: 'console.keys.read',
-  nav: { group: 'platform', parent: 'integrations', label: 'console.nav.apiKeys', icon: 'key-round', order: 10 },
-});
+export { apiKeysFacts as meta } from './page-facts.mts';
 
 const NAME_MAX = 100;
 const createSchema = z.object({
@@ -37,10 +33,11 @@ function CreateKeySheet({ open, onClose, onCreated }: { open: boolean; onClose: 
       form.reset(EMPTY);
       onCreated(created.key);
     },
+    toastErrors: !open,
     refusals: { 'api.key.not-held': 'A key can only have leaves that you hold.' },
   });
   return (
-    <FormSheet open={open} onClose={onClose} title="New API key" description="A key holds a part of your leaves. The console shows it once." form={form} busy={write.busy} submitLabel="Create key" onSubmit={(v) => write.run(v)}>
+    <FormSheet open={open} onClose={onClose} title="New API key" description="A key holds a part of your leaves. The console shows it once." form={form} busy={write.busy} error={write.errorText} submitLabel="Create key" onSubmit={(v) => write.run(v)}>
       <ZodFields form={form} fields={[{ key: 'name', label: 'Name', kind: 'text', max: NAME_MAX, hint: 'For example the script or the service that holds the key.' }]} />
       <FormField label="Scopes" info="The key can call only the endpoints of these leaves." error={form.errors.scopes}>
         {() => <ChipMultiPicker label="Scopes" options={me.permissions.map((leaf) => ({ value: leaf, label: leaf }))} value={form.values.scopes} onChange={(scopes) => form.set('scopes', scopes)} />}

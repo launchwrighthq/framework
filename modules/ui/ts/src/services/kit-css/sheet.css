@@ -1,0 +1,73 @@
+/* GENERATED from sheet.mts by pnpm --filter @launchwrighthq/ui kit-css. Do not edit. */
+@layer theme, base, components.lw-kit, components.lw-console, utilities;
+@layer components.lw-kit {
+.lw-sheet__backdrop { position: fixed; inset: 0; display: flex; background: var(--lw-scrim); z-index: 50; animation: lw-sheet-fade 150ms ease-out; }
+.lw-sheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(448px, 100%);
+  max-height: 100%;
+  overflow: hidden;
+  margin-left: auto;
+  border: 0 solid var(--lw-color-outline-variant);
+  border-left-width: 1px;
+  background: light-dark(var(--lw-color-surface-container-lowest), var(--lw-color-surface-container-low));
+  color: var(--lw-color-on-surface);
+  box-shadow: var(--lw-shadow-3);
+  font: 14px/1.5 var(--lw-font-sans);
+  text-align: start;
+  white-space: normal;
+  animation: lw-sheet-right 150ms ease-out;
+}
+.lw-sheet--sm { width: min(384px, 100%); }
+.lw-sheet--lg { width: min(512px, 100%); }
+.lw-sheet--xl { width: min(576px, 100%); }
+.lw-sheet--2xl { width: min(672px, 100%); }
+.lw-sheet--3xl { width: min(768px, 100%); }
+.lw-sheet--left { margin-left: 0; margin-right: auto; border-width: 0 1px 0 0; animation-name: lw-sheet-left; }
+.lw-sheet--top { width: 100%; max-height: 85vh; margin: 0 0 auto; border-width: 0 0 1px; border-radius: 0 0 var(--lw-radius-lg) var(--lw-radius-lg); animation-name: lw-sheet-top; }
+.lw-sheet--bottom { width: 100%; max-height: 85vh; margin: auto 0 0; border-width: 1px 0 0; border-radius: var(--lw-radius-lg) var(--lw-radius-lg) 0 0; animation-name: lw-sheet-bottom; }
+.lw-sheet__header { flex: none; padding: 18px 24px 11px; border-bottom: 1px solid var(--lw-color-outline-variant); }
+.lw-sheet__title { margin: 0; font-size: 18px; font-weight: 500; line-height: 28px; overflow-wrap: anywhere; }
+.lw-sheet__header:has(> .lw-sheet__close), .lw-sheet:has(> .lw-sheet__close) > .lw-sheet__header { padding-right: 64px; }
+.lw-sheet__description { margin: 2px 0 0; color: var(--lw-color-on-surface-variant); overflow-wrap: anywhere; }
+.lw-sheet__close { position: absolute; top: 16px; right: 16px; display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--lw-radius-sm); background: none; color: inherit; cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease, color 120ms ease, transform 120ms ease; }
+.lw-sheet__close:hover { background: var(--lw-color-surface-container); }
+.lw-sheet__close:active { background: var(--lw-color-surface-container-high); }
+.lw-sheet__close svg { width: 16px; height: 16px; }
+.lw-sheet__body { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 24px; }
+.lw-sheet__body::before { content: ''; display: block; flex: none; height: 8px; }
+.lw-sheet__body::after { content: ''; display: block; flex: none; height: 24px; }
+.lw-sheet__content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+.lw-sheet__content > p { margin: 0; }
+.lw-sheet__subheader { position: sticky; top: 0; z-index: 2; margin: -8px -24px 16px; padding: 8px 24px 12px; border-bottom: 1px solid var(--lw-color-outline-variant); background: light-dark(var(--lw-color-surface-container-lowest), var(--lw-color-surface-container-low)); }
+.lw-sheet__footer { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin: 8px -24px -24px; padding: 15px 24px 16px; border-top: 1px solid var(--lw-color-outline-variant); background: light-dark(var(--lw-color-surface-container-lowest), var(--lw-color-surface-container-low)); }
+.lw-sheet[data-scrolls] > .lw-sheet__header, .lw-sheet[data-scrolls] > .lw-sheet__body > .lw-sheet__footer, .lw-sheet[data-scrolls] > .lw-sheet__body > * > .lw-sheet__footer { border-color: var(--lw-color-outline-variant); }
+.lw-sheet[data-scrolls] > .lw-sheet__body::before { height: 16px; }
+.lw-sheet[data-scrolls] > .lw-sheet__body > .lw-sheet__subheader { margin-top: -16px; }
+.lw-sheet__close:focus-visible, .lw-sheet:focus-visible { outline: none; box-shadow: var(--lw-focus-ring); }
+.lw-sheet > .lw-sheet__body::before { height: 16px; }
+.lw-sheet > .lw-sheet__body > .lw-sheet__subheader { margin-top: -16px; }
+/* A footer stands at the bottom edge of a full-height sheet, also under short content or deep in a
+   form. Each element from the body down to the footer becomes a column that fills the sheet. */
+.lw-sheet__body:has(.lw-sheet__footer):not(:has(.lw-sheet .lw-sheet__footer)), .lw-sheet__body :has(.lw-sheet__footer):not(.lw-sheet, [hidden]):not(:has(.lw-sheet .lw-sheet__footer)) { display: flex; flex-direction: column; align-items: stretch; }
+.lw-sheet__body :has(.lw-sheet__footer):not(.lw-sheet, [hidden]):not(:has(.lw-sheet .lw-sheet__footer)) { flex: 1 0 auto; }
+.lw-sheet__body:has(.lw-sheet__footer):not(:has(.lw-sheet .lw-sheet__footer)) { scroll-padding-bottom: 72px; }
+.lw-sheet__body .lw-sheet__footer { margin-top: auto; }
+.lw-sheet__body:has(> .lw-sheet__footer):not(:has(> .lw-sheet__content)), .lw-sheet__body :has(> .lw-sheet__footer):not(:has(> .lw-sheet__content)) { gap: 16px; }
+.lw-sheet__footer > :is(p, span):first-child:not(.lw-tooltip) { min-width: 0; margin: 0 auto 0 0; align-self: center; color: var(--lw-color-on-surface-variant); }
+.lw-sheet__content { padding-bottom: 24px; }
+.lw-sheet__backdrop[data-state="closed"] { animation: lw-sheet-fade 150ms ease-in reverse forwards; }
+.lw-sheet__backdrop[data-state="closed"] > .lw-sheet { animation-timing-function: ease-in; animation-direction: reverse; animation-fill-mode: forwards; }
+@keyframes lw-sheet-fade { from { opacity: 0; } }
+@keyframes lw-sheet-right { from { transform: translateX(8px); } }
+@keyframes lw-sheet-left { from { transform: translateX(-8px); } }
+@keyframes lw-sheet-top { from { transform: translateY(-8px); } }
+@keyframes lw-sheet-bottom { from { transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) {
+  .lw-sheet__backdrop, .lw-sheet, .lw-sheet__backdrop[data-state="closed"], .lw-sheet__backdrop[data-state="closed"] > .lw-sheet { animation: none; }
+  .lw-sheet__close { transition: none; }
+}
+}

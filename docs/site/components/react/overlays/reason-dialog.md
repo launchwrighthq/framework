@@ -84,4 +84,4 @@ import { ReasonDialog } from '@launchwrighthq/ui/react';
 ## Links
 
 - <a href="/framework/examples/admin/ui-elements/overlays" target="_self">Open in the Admin example</a>
-- [The source of ReasonDialog on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/overlays.tsx)
+- [The source of ReasonDialog on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/reason.tsx)

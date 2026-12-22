@@ -430,8 +430,8 @@ lw edge build --target bunny --entry edge/app.mts     # entries.bunny(app)
 
 The bundle is one ES module with no imports. The edge runtimes have no Node built-ins, so the build
 replaces each Node-only import of the framework with a shim, such as the `node:fs` reads of the
-stamp loader of `kernel`. A shim that runs throws
-`edge.runtime.unavailable`. The image route uses the `cf.image` fetch option on Workers
+stamp loader of `kernel`. An import of a built-in without the `node:` prefix gets the same shim, unless
+an installed npm package has that name. A shim that runs throws `edge.runtime.unavailable`. The image route uses the `cf.image` fetch option on Workers
 (`mode: 'cloudflare'`) and the query `?width=W&quality=Q` on Fastly and Bunny (`mode: 'query'`).
 
 ### Cron and mail handlers

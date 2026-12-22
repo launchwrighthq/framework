@@ -10,6 +10,7 @@ import { configApps } from '../config-apps.mts';
 import { isDir, isFile } from '../files.mts';
 import { listDomains } from '../services/domains/index.mts';
 import { statusProbeFiles } from '../services/status-probe-files.mts';
+import { hasTenancy } from '../services/tenant-check.mts';
 import { appDir, DEFAULT_LAYOUT, type Layout, layoutOf } from './check.mts';
 import { FRAMEWORK_MARKER, PROJECT_MARKER, findFrameworkRoot, findProjectRoot, notFoundMessage } from '../project.mts';
 import { CliError, type CliContext, type CommandSpec } from '../registry.mts';
@@ -121,7 +122,8 @@ export function commandFile(name: string, src = DEFAULT_LAYOUT.api): Generated {
   };
 }
 
-export function tableFile(area: string): Generated {
+/** The file of a new table. `options` goes into its `table()` call as it is. */
+export function tableFile(area: string, options?: { tenant: boolean }): Generated {
   return {
     path: `packages/db/src/schema/${area}.mts`,
     text: [
@@ -131,7 +133,7 @@ export function tableFile(area: string): Generated {
       `export const ${camel(area)} = table('app', '${area.replaceAll('-', '_')}', {`,
       '  id: col.id(),',
       '  createdAt: col.createdAt(),',
-      '});',
+      options === undefined ? '});' : `}, { tenant: ${options.tenant} });`,
       '',
     ].join('\n'),
   };
@@ -251,11 +253,11 @@ export async function domainHost(root: string, configText: string, layout: Layou
 
 /**
  * The files of domain module `name` in `host`: `domain.toml`, the entry file and `services/`.
- * With `schema`, the module owns the table file `packages/db/src/schema/<name>.mts`, written when missing.
+ * With `table`, the module owns that table file, written when missing.
  */
-export function domainFiles(name: string, host: DomainHost, schema: boolean): Generated[] {
+export function domainFiles(name: string, host: DomainHost, table: Generated | undefined): Generated[] {
   const dir = `${host.src}/modules/${name}`;
-  const manifest = [`name = "${name}"`, `summary = "Describe the business area of ${name}."`, 'uses = []', `tables = [${schema ? `"${name}"` : ''}]`, ''].join('\n');
+  const manifest = [`name = "${name}"`, `summary = "Describe the business area of ${name}."`, 'uses = []', `tables = [${table ? `"${name}"` : ''}]`, ''].join('\n');
   const files: Generated[] = [{ path: `${dir}/domain.toml`, text: manifest }];
   if (host.language === 'ts') {
     files.push(
@@ -268,8 +270,21 @@ export function domainFiles(name: string, host: DomainHost, schema: boolean): Ge
       { path: `${dir}/services/__init__.py`, text: `"""The private services of module ${name}."""\n` },
     );
   }
-  if (schema) files.push({ ...tableFile(name), optional: true });
+  if (table) files.push({ ...table, optional: true });
   return files;
+}
+
+const TENANT_OPTIONS: NonNullable<CommandSpec['options']> = [
+  { flags: '--tenant', summary: 'the table belongs to tenants: write { tenant: true }' },
+  { flags: '--shared', summary: 'all tenants share the table: write { tenant: false }' },
+];
+
+/** The tenant option of a new table. Throws CliError for both flags, and for neither in a project with module `tenancy`. */
+function tenantOption(opts: Record<string, unknown>, configText: string): { tenant: boolean } | undefined {
+  if (opts.tenant === true && opts.shared === true) throw new CliError('pass --tenant or --shared, not both');
+  if (opts.tenant === true || opts.shared === true) return { tenant: opts.tenant === true };
+  if (hasTenancy(configText)) throw new CliError('the project has module tenancy, so a new table needs --tenant (its rows belong to tenants) or --shared (all tenants share it)');
+  return undefined;
 }
 
 /** The folder of the TS domain module `name`, for `--domain`. Throws CliError for an unknown or Python module. */
@@ -480,11 +495,14 @@ export function projectMakeCommands(ctx: CliContext): CommandSpec[] {
         if (clash !== undefined) throw new CliError(`a domain module ${name} exists in ${clash.dir}/; a module name is unique in the project`);
         const host = await domainHost(root, text, l, typeof o.host === 'string' ? o.host : undefined);
         if (host.language === 'py' && name.includes('-')) throw new CliError(`a Python module name is a package name; pick ${name} without -`);
-        return domainFiles(name, host, o.table !== false && (await isDir(join(root, 'packages/db/src/schema'))));
+        if (o.table === false || !(await isDir(join(root, 'packages/db/src/schema')))) return domainFiles(name, host, undefined);
+        const kept = await isFile(join(root, tableFile(name).path));
+        return domainFiles(name, host, tableFile(name, kept ? undefined : tenantOption(o, text)));
       },
       [
         { flags: '--host <app or package>', summary: 'the app or package that holds the module: an app name, an app folder or a package folder' },
         { flags: '--no-table', summary: 'write tables = [] and no schema file, for an area that owns no table' },
+        ...TENANT_OPTIONS,
       ],
     ),
     projectGenerator(ctx, 'make:endpoint', 'Write <node app>/src/http/<resource>.mts with one endpoint, or into the module of --domain', 'resource', async (v, o, l, root) => [endpointFile(checkName('resource', v), await kindSource(root, o, l))], domain),
@@ -498,7 +516,7 @@ export function projectMakeCommands(ctx: CliContext): CommandSpec[] {
     ),
     projectGenerator(ctx, 'make:job', 'Write <node app>/src/jobs/<name>.job.mts with a default job() export, or into the module of --domain', 'name', async (v, o, l, root) => [jobFile(checkName('job', v), await kindSource(root, o, l))], domain),
     projectGenerator(ctx, 'make:command', 'Write <node app>/src/commands/<name>.command.mts, run as lw <name>, or into the module of --domain', 'name', async (v, o, l, root) => [commandFile(checkName('command', v), await kindSource(root, o, l))], domain),
-    projectGenerator(ctx, 'make:table', 'Write packages/db/src/schema/<area>.mts with one product table', 'area', (v) => [tableFile(checkName('table', v))]),
+    projectGenerator(ctx, 'make:table', 'Write packages/db/src/schema/<area>.mts with one product table', 'area', (v, o, _l, _root, text) => [tableFile(checkName('table', v), tenantOption(o, text))], TENANT_OPTIONS),
     projectGenerator(ctx, 'make:feature', 'Write <node app>/src/telegram/<name>.feature.mts, or into the module of --domain', 'name', async (v, o, l, root) => [featureFile(checkName('feature', v), await kindSource(root, o, l))], domain),
     projectGenerator(
       ctx,

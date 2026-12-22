@@ -1,5 +1,4 @@
 // `lw llm`: the price table, the probe, and the prompt folder.
-import { isAbsolute, resolve } from 'node:path';
 import { createDb, type Db, dbConfig } from '@launchwrighthq/db';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { parseCommandArgs, UsageError } from '@launchwrighthq/kernel/args';
@@ -8,6 +7,7 @@ import { envKeys } from '../../services/env-config.mts';
 import { LlmManager } from '../../services/manager.mts';
 import type { Price } from '../../services/prices.mts';
 import { probe } from '../../services/probe.mts';
+import { promptDirs } from '../../services/prompt-dirs.mts';
 import { PromptLibrary } from '../../services/prompts.mts';
 import { PriceBook } from '../services/prices.mts';
 
@@ -34,7 +34,7 @@ const USAGE = [
   '                                                          add a rate in USD (per million tokens, image, 1,000 chars, minute)',
   '       lw llm probe [--profile <name>]... [--no-schema]   list models, probe schema enforcement, report bad chains',
   '       lw llm prompts list                                each call: name, hash, task, description',
-  '       lw llm prompts check                               hold every file of the prompt folder to the format',
+  '       lw llm prompts check                               hold every file of each prompt folder to the format',
 ];
 
 const PRICE_FLAGS = {
@@ -137,23 +137,24 @@ async function runProbe(args: string[], opts: LlmCommandOptions): Promise<number
 }
 
 function prompts(args: string[], opts: LlmCommandOptions): number {
-  const dir = llmSection(opts).prompts.dir;
-  if (!dir) {
-    opts.err('config key llm.prompts.dir is not set');
+  const folders = promptDirs(llmSection(opts), opts.cwd).map((d) => ({ label: d.app === undefined ? '' : `${d.app}: `, lib: new PromptLibrary(d.path) }));
+  if (folders.length === 0) {
+    opts.err('config keys llm.prompts.dir and llm.prompts.dirs are not set');
     return 2;
   }
-  const lib = new PromptLibrary(isAbsolute(dir) ? dir : resolve(opts.cwd, dir));
   if (args[0] === 'list') {
-    for (const name of lib.names()) {
-      const call = lib.load(name);
-      opts.out(`${name}\t${call.hash}\t${call.task}\t${call.description}`);
+    for (const { label, lib } of folders) {
+      for (const name of lib.names()) {
+        const call = lib.load(name);
+        opts.out(`${label}${name}\t${call.hash}\t${call.task}\t${call.description}`);
+      }
     }
     return 0;
   }
   if (args[0] === 'check') {
-    const faults = lib.checkAll();
+    const faults = folders.flatMap(({ label, lib }) => lib.checkAll().map((fault) => `${label}${fault}`));
     for (const f of faults) opts.out(f);
-    if (faults.length === 0) opts.out(`${lib.files().length} prompt files checked, no faults`);
+    if (faults.length === 0) opts.out(`${folders.reduce((sum, { lib }) => sum + lib.files().length, 0)} prompt files checked, no faults`);
     return faults.length === 0 ? 0 : 1;
   }
   for (const line of USAGE) opts.err(line);

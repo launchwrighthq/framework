@@ -21,7 +21,7 @@ describe('Users page', () => {
     mountPartner('/users', ALL_LEAVES, ANSWERS);
     const grid = await screen.findByRole('table', { name: 'Users' });
     const row = (await within(grid).findByText('Dan Kim')).closest('tr');
-    expect(shownCells(row)).toEqual(['Dan Kimdan@example.com', 'Dec 12, 2026, 8:58:00 PM', 'YouTube description', 'fb.1.17024', 'DE', 'Goal met: 2', 'facebook / cpc', '$9.99', '14']);
+    expect(shownCells(row)).toEqual(['Dan Kimdan@example.com', 'Dec 12, 2026, 8:58:00 PM UTC', 'YouTube description', 'fb.1.17024', 'DE', 'Goal met: 2', 'facebook / cpc', '$9.99', '14']);
     expect(screen.getByText('1,284 in range')).toBeTruthy();
   });
 

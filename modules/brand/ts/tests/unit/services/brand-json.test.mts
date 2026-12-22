@@ -5,7 +5,7 @@ import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { afterEach, describe, expect, it } from 'vitest';
 import { BrandLoader, brandSchema, uiVariant, BRAND_VARIANTS } from '../../../src/index.mts';
 import { buildManifest, type ManifestBrand } from '@launchwrighthq/client';
-import { VARIANTS } from '@launchwrighthq/ui';
+import { VARIANTS } from '@launchwrighthq/ui/theme';
 import { LEGACY_BRANDS } from '../../support/paths.mts';
 
 async function failure(p: Promise<unknown>): Promise<LaunchwrightError> {

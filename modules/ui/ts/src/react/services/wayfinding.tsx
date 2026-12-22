@@ -1,11 +1,11 @@
 /** @jsxImportSource react */
-// Where am I and where can I go: Breadcrumb, Pager and Stepper of the React kit.
+// Where am I and where can I go: Breadcrumb and Pager of the React kit.
 import type { ReactNode } from 'react';
-import Check from 'lucide-react/icons/check';
 import ChevronLeft from 'lucide-react/icons/chevron-left';
 import ChevronRight from 'lucide-react/icons/chevron-right';
 import { pageWindow } from '../../services/kit-rules.mts';
 import { cx, useKitClass } from './context.tsx';
+import '../../services/kit-css/wayfinding.css';
 
 export interface Crumb {
   label: ReactNode;
@@ -95,30 +95,5 @@ export function Pager({ page, pages, onChange, label, previousLabel, nextLabel, 
         <ChevronRight aria-hidden="true" />
       </button>
     </nav>
-  );
-}
-
-export interface StepperProps {
-  steps: readonly ReactNode[];
-  /** The index of the current step, from 0. */
-  current: number;
-  label: string;
-  className?: string;
-}
-
-/** The steps of a flow. Done steps are marked, and the current step is `aria-current="step"`. */
-export function Stepper({ steps, current, label, className }: StepperProps): ReactNode {
-  const k = useKitClass('stepper');
-  return (
-    <ol aria-label={label} className={cx(k('root'), className)}>
-      {steps.map((step, i) => (
-        <li key={i} className={k('step', i < current && 'done', i === current && 'current')} aria-current={i === current ? 'step' : undefined}>
-          <span className={k('index')} aria-hidden="true">
-            {i < current ? <Check /> : i + 1}
-          </span>
-          <span className={k('label')}>{step}</span>
-        </li>
-      ))}
-    </ol>
   );
 }

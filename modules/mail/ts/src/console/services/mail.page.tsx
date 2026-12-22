@@ -1,16 +1,12 @@
 /** @jsxImportSource react */
 // The mail outbox page of the console: the rows of the tenant, newest first, with state chips,
 // and "Send again" on a failed row for an operator with `mail.send`.
-import { consolePage, DataGrid, type GridColumn, Icon, type PillTone, refreshAll, type RowAction, StatePill, TimeCell, useConsole, usePoll, useSearchParams, useWrite } from '@launchwrighthq/console/react';
+import { DataGrid, type GridColumn, Icon, type PillTone, refreshAll, type RowAction, StatePill, TimeCell, useConsole, usePoll, useSearchParams, useWrite } from '@launchwrighthq/console/react';
 import { Button, EmptyState } from '@launchwrighthq/ui/react';
 import type { ReactNode } from 'react';
 import type { OutboxRowView } from '../http/outbox.mts';
 
-export const meta = consolePage({
-  path: '/mail',
-  permission: 'mail.read',
-  nav: { group: 'engage', parent: 'notifications', label: 'console.nav.mail', icon: 'bell', order: 30 },
-});
+export { mailFacts as meta } from './page-facts.mts';
 
 interface OutboxPage {
   rows: OutboxRowView[];

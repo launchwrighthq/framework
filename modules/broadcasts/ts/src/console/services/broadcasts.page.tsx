@@ -1,15 +1,11 @@
 // The campaign list with its stat strip, and the stats drawer.
-import { consolePage, DataGrid, type GridColumn, Icon, PageHeader, PrimaryAction, type RowAction, StatePill, StatStrip, type StatStripCell, TimeCell, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
+import { DataGrid, type GridColumn, Icon, PageHeader, PrimaryAction, type RowAction, StatePill, StatStrip, type StatStripCell, TimeCell, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
 import { EmptyState, Sheet, useNow } from '@launchwrighthq/ui/react';
 import { type ReactNode, useCallback, useState } from 'react';
 import type { CampaignView, StatsView } from '../../http/campaigns.mts';
 import { STATE_PILLS } from './campaign-states.mts';
 
-export const meta = consolePage({
-  path: '/broadcasts',
-  permission: 'broadcasts.read',
-  nav: { group: 'engage', parent: 'notifications', label: 'console.nav.broadcasts', icon: 'bell', order: 20 },
-});
+export { broadcastsFacts as meta } from './page-facts.mts';
 
 type CampaignState = CampaignView['state'];
 

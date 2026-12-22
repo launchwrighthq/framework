@@ -4,7 +4,7 @@
 
 Kit: Client kit (Solid). Group: Content.
 
-A banner in the page flow. An error or a warning banner is an alert, another banner is a polite status.
+A banner in the page flow. An error, a warning or a critical banner is an alert, another banner is a polite status.
 
 ## Examples
 
@@ -16,6 +16,30 @@ A banner in the page flow. An error or a warning banner is an alert, another ban
 import { Alert } from '@launchwrighthq/ui/solid';
 
 <Alert tone="info" title="Planned maintenance">The service is read only on Sunday from 02:00 to 04:00 UTC.</Alert>
+```
+
+### Critical
+
+<KitExample kit="solid" story="alert" preset="critical" layout="fill" />
+
+```tsx
+import { Alert } from '@launchwrighthq/ui/solid';
+
+<Alert
+  tone="critical"
+  title="Payments are off."
+  action="Open the incident"
+>The provider refuses every charge since 09:41 UTC. No order can close.</Alert>
+```
+
+### Icon
+
+<KitExample kit="solid" story="alert" preset="icon" layout="fill" />
+
+```tsx
+import { Alert } from '@launchwrighthq/ui/solid';
+
+<Alert tone="neutral" icon title="New report">The weekly report is in your inbox.</Alert>
 ```
 
 ### Error
@@ -52,7 +76,8 @@ import { Alert } from '@launchwrighthq/ui/solid';
 
 | Name | Type | Default | Description |
 |---|---|---|---|
-| `tone` | `StatusTone` | `"info"` | The colour and the role of the banner. |
+| `tone` | `AlertTone` | `"info"` | The colour and the role of the banner. |
+| `icon` | `JSX.Element` | `false` | An icon in place of the icon of the tone. This story shows a megaphone. |
 | `title` | `string` | `"Planned maintenance"` | The first line of the banner. |
 | `children` | `string` | `"The service is read only on Sunday from 02:00 to 04:00 UTC."` | The body of the banner. |
 | `action` | `JSX.Element` | `""` | A control on the right. This story shows the text in a button. |
@@ -60,4 +85,4 @@ import { Alert } from '@launchwrighthq/ui/solid';
 ## Links
 
 - <a href="/framework/examples/client/app/ui-elements/content" target="_self">Open in the Client example</a>
-- [The source of Alert on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/content.tsx)
+- [The source of Alert on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/alert.tsx)

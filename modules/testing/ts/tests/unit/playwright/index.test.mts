@@ -28,7 +28,7 @@ describe('lwPlaywright', () => {
   it('starts the app servers in a globalSetup when a server is given', async () => {
     const server = { command: 'pnpm --dir apps/api start --port {port}', migrations: 'packages/db/migrations' };
     const config = await withEnv({ LW_TEST_WORKERS: '2' }, () => lwPlaywright({ workers: HOST, server }));
-    expect(String(config.globalSetup)).toMatch(/playwright[\\/]services[\\/]global-setup\.mts$/);
+    expect(String(config.globalSetup)).toMatch(/services[\\/]playwright-setup-entry\.mjs$/);
     expect(config.metadata).toEqual({ [SERVER_KEY]: server });
   });
 

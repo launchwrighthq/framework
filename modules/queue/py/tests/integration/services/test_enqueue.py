@@ -8,7 +8,7 @@ from collections.abc import Iterator
 
 import psycopg
 import pytest
-from launchwright.db import create_engine
+from launchwright.db import as_tenant, create_engine
 from launchwright.kernel import LaunchwrightError
 from launchwright.queue import Wake, build_enqueue, enqueue, enqueue_sync
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -107,3 +107,19 @@ def test_refuses_a_caller_job_id_that_is_not_a_uuid(tables: QueueTables) -> None
     with pytest.raises(LaunchwrightError) as caught:
         build_enqueue("mail.send", {}, table=tables.jobs, id="job-1")
     assert caught.value.code == "queue.enqueue.invalid"
+
+
+async def test_stores_the_ambient_tenant_through_both_runners(tables: QueueTables) -> None:
+    with as_tenant(TENANT), Session(tables.sync_engine()) as sync_session:
+        enqueue_sync(sync_session, "mail.send", {}, table=tables.jobs)
+        sync_session.commit()
+    engine = create_engine(tables.url, poolclass=NullPool)
+    async with AsyncSession(engine) as session:
+        with as_tenant(TENANT):
+            await enqueue(session, "mail.send", {}, table=tables.jobs)
+            with as_tenant(None):
+                await enqueue(session, "mail.send", {}, table=tables.jobs)
+        await session.commit()
+    await engine.dispose()
+    found = sorted(str(row["tenant_id"]) for row in tables.rows(tables.jobs))
+    assert found == [TENANT, TENANT, "None"]

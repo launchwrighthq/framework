@@ -1,0 +1,5 @@
+/* GENERATED from qr.mts by pnpm --filter @launchwrighthq/ui kit-css. Do not edit. */
+@layer theme, base, components.lw-kit, components.lw-console, utilities;
+@layer components.lw-kit {
+.lw-qr { display: block; max-width: 100%; height: auto; border-radius: var(--lw-radius-sm); }
+}

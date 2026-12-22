@@ -2,22 +2,17 @@ import type { QueueActionView, QueueFiguresView, QueueJobRowView, QueueJobView }
 import { Button, Card, CodePanel, Input } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import { actionApplies, JOB_STATES, type JobAction, type QueueJobState } from '../../services/queue-rules.mts';
-import { StatStrip, type StatStripCell } from '../../react/services/charts.tsx';
+import { StatStrip, type StatStripCell } from '../../react/services/chart-stat-strip.tsx';
 import { useConfirm } from '../../react/services/confirm.tsx';
 import { useConsole } from '../../react/services/context.tsx';
 import { usePoll, useWrite } from '../../react/services/data.mts';
 import { EndpointGrid } from '../../react/services/endpoint-grid.tsx';
 import { type PillTone, StatePill, TimeCell } from '../../react/services/grid-cells.tsx';
-import { consolePage } from '../../react/services/page.mts';
 import { ActionButton, PageHeader } from '../../react/services/page-header.tsx';
 import { useSearchParams } from '../../react/services/router.tsx';
 import { EffectCard, EscalatedEffects, json } from './queue-effects.tsx';
 
-export const meta = consolePage({
-  path: '/queue',
-  permission: 'console.queue.read',
-  nav: { group: 'platform', parent: 'operations', label: 'console.nav.queue', icon: 'list-checks', order: 10 },
-});
+export { queueFacts as meta } from './page-facts.mts';
 
 export const JOB_TONE: Record<QueueJobState, PillTone> = {
   queued: 'warning',

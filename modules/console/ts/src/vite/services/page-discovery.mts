@@ -1,11 +1,15 @@
 // The page discovery plugin. It gives the virtual module
-// `virtual:lw-console-pages`, which imports each `*.page.tsx` file under the page folder of the
-// web app and exports `pages`. A dev server reloads when a page file is added or removed.
+// `virtual:lw-console-pages`, which reads the facts of each `*.page.tsx` file under the page folder
+// of the web app and exports `pages`. The component of a page loads with its route. A dev server
+// reloads when a page file is added or removed. In a build, the plugin also leaves out the pages of
+// the modules that the project does not enable.
 import { readdir } from 'node:fs/promises';
 import { relative, resolve, sep } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel/errors';
 import type { Plugin, ViteDevServer } from 'vite';
 import { definedKind, foldersOf, inFolders, KINDS_FILE, OPERATOR, readKindFolders } from './kinds.mts';
+import { FACTS_QUERY, isFactsId, pageFactsCode } from './page-facts.mts';
+import { disabledPages, projectModules } from './page-modules.mts';
 
 /** The id that an app imports: `import { pages } from 'virtual:lw-console-pages'`. */
 export const PAGES_MODULE = 'virtual:lw-console-pages';
@@ -16,10 +20,12 @@ export interface PageDiscoveryOptions {
   dir?: string;
   /** The file suffix of a page. Default `.page.tsx`. */
   suffix?: string;
-  /** The module that gives `discoveredPages`. Default `@launchwrighthq/console/react`. */
+  /** The module that gives `discoveredPages` and `lazyPage`. Default `@launchwrighthq/console/react`. */
   runtime?: string;
   /** The allow list of the console kinds, relative to the Vite root. Default `console-kinds.json`. A kind bundle reads it. */
   kinds?: string;
+  /** The enabled modules. A build leaves out the pages of any other module. Default: the modules of `launchwright.config.ts`; `false` keeps every page. */
+  modules?: readonly string[] | false;
 }
 
 const posix = (path: string): string => (sep === '/' ? path : path.split(sep).join('/'));
@@ -38,11 +44,17 @@ export async function findPageFiles(dir: string, suffix: string): Promise<string
     .sort();
 }
 
-/** The code of the virtual module: one import per page file and `pages` from `discoveredPages`. */
+/** The code of the virtual module: per page file its facts and an import of the file by route, and `pages` from `discoveredPages`. */
 export function pagesModuleCode(root: string, files: readonly string[], runtime: string): string {
-  const imports = files.map((file, i) => `import * as page${i} from ${JSON.stringify(file)};`);
-  const list = files.map((file, i) => `  [${JSON.stringify(posix(relative(root, file)))}, page${i}],`);
-  return [`import { discoveredPages } from ${JSON.stringify(runtime)};`, ...imports, 'export const pageFiles = [', ...list, '];', 'export const pages = discoveredPages(pageFiles);', ''].join('\n');
+  const imports = files.map((file, i) => `import { meta as meta${i} } from ${JSON.stringify(`${file}${FACTS_QUERY}`)};`);
+  const list = files.map((file, i) => `  [${JSON.stringify(posix(relative(root, file)))}, lazyPage(meta${i}, () => import(${JSON.stringify(file)}))],`);
+  return [`import { discoveredPages, lazyPage } from ${JSON.stringify(runtime)};`, ...imports, 'export const pageFiles = [', ...list, '];', 'export const pages = discoveredPages(pageFiles);', ''].join('\n');
+}
+
+/** The enabled modules of a build: the option, else the project config. Null keeps every page. */
+async function buildModules(option: PageDiscoveryOptions['modules'], root: string): Promise<ReadonlySet<string> | null> {
+  if (option === false) return null;
+  return option === undefined ? projectModules(root) : new Set(['console', ...option]);
 }
 
 function reloadOnChange(server: ViteDevServer, suffix: string): void {
@@ -65,10 +77,13 @@ export function pageDiscovery(opts: PageDiscoveryOptions = {}): Plugin {
   const runtime = opts.runtime ?? '@launchwrighthq/console/react';
   let root: string | null = null;
   let only: readonly string[] | null = null;
+  let building = false;
+  let enabled: Promise<ReadonlySet<string> | null> | null = null;
   return {
     name: 'lw-console-page-discovery',
     configResolved(config) {
       root = config.root;
+      building = config.command === 'build';
       const kind = definedKind(config.define);
       only = kind === undefined || kind === OPERATOR ? null : foldersOf(readKindFolders(config.root, opts.kinds ?? KINDS_FILE), kind);
     },
@@ -81,6 +96,14 @@ export function pageDiscovery(opts: PageDiscoveryOptions = {}): Plugin {
       const app = root;
       const files = (await findPageFiles(resolve(app, opts.dir ?? 'src'), suffix)).filter((file) => only === null || inFolders(file, app, only));
       return pagesModuleCode(app, files, runtime);
+    },
+    async transform(code, id) {
+      if (isFactsId(id)) return { code: pageFactsCode(code, id.slice(0, -FACTS_QUERY.length)), map: null };
+      if (!building || root === null || !code.includes('modulePage(')) return null;
+      enabled ??= buildModules(opts.modules, root);
+      const modules = await enabled;
+      const next = modules === null ? null : disabledPages(code, id, modules);
+      return next === null ? null : { code: next, map: null };
     },
     configureServer(server) {
       reloadOnChange(server, suffix);

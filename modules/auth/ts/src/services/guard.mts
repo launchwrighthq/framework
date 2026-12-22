@@ -1,8 +1,8 @@
 // The guards that `auth` binds in `HTTP_GUARDS`: `auth: 'session'` and `permission`.
-import { TENANT_SCOPE, tenantScope } from '@launchwrighthq/db';
+import { bindRequestTenant } from '@launchwrighthq/db';
 import { errorBody, type GuardResult, type HttpGuard, type Middleware, type RequestContext } from '@launchwrighthq/http';
-import { type Actor, LaunchwrightError } from '@launchwrighthq/kernel';
-import { requestGrants, requirePermission } from '@launchwrighthq/rbac';
+import type { Actor } from '@launchwrighthq/kernel';
+import { requestGrants, requestTenant, requirePermission } from '@launchwrighthq/rbac';
 import { AUTH, CONSOLE_KINDS, SESSIONS } from '../tokens.mts';
 import { cookieSession } from './acting-account.mts';
 import { routeAudience, unknownAudience } from './audiences.mts';
@@ -16,15 +16,7 @@ import type { SessionActor } from './sessions.mts';
  */
 const ENROLLMENT_ROUTES = new Set(['totp.enroll', 'totp.verify', 'session.current', 'sign-out']);
 
-/** The tenant of the request scope, or undefined when no `TenantScope` is bound and no default applies. */
-export function requestTenant(ctx: RequestContext): string | undefined {
-  try {
-    return ctx.get(TENANT_SCOPE).tenantId;
-  } catch (err) {
-    if (err instanceof LaunchwrightError && err.code === 'db.tenant.missing') return undefined;
-    throw err;
-  }
-}
+export { requestTenant };
 
 /** The session actor of the request, or undefined. The `auth: 'session'` guard sets it. */
 export function sessionActorOf(ctx: RequestContext): SessionActor | undefined {
@@ -38,7 +30,8 @@ export function sessionActorOf(ctx: RequestContext): SessionActor | undefined {
  * cookie as a `cookie` session. Only the cookie and the sessions of the audience of the route
  * count (`sessionAudience`, else `default`). A cookie request with the header of `auth.accounts.header`
  * acts as the user it names (`cookieSession`). A session of another tenant than the request scope does not
- * count. Without a bound tenant, the session's tenant is bound as `TENANT_SCOPE` in the request scope.
+ * count. Without a bound tenant, the session's tenant becomes the tenant of the request, so this
+ * runs inside a request of `buildHonoApp`.
  * When the console kind of the audience has a principal resolver, it runs on each request: a refusal
  * makes the session not count, and a principal goes into `actor.principal`.
  */
@@ -58,7 +51,7 @@ export async function attachSession(ctx: RequestContext): Promise<SessionActor |
   if (tenant !== undefined && tenant !== session.tenantId) return undefined;
   const principal = await ctx.get(CONSOLE_KINDS).principalOf(session);
   if (principal === null) return undefined;
-  if (tenant === undefined) ctx.container.instance(TENANT_SCOPE, tenantScope(session.tenantId));
+  if (tenant === undefined) bindRequestTenant(ctx.container, session.tenantId);
   const actor: SessionActor = { ...sessions.actorOf(session), ...(pinned ? { pinned } : {}), ...(principal !== undefined ? { principal } : {}) };
   ctx.actor = actor;
   return actor;

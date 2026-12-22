@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { schemaHash } from '@launchwrighthq/db/testing';
 import { describe, expect, it } from 'vitest';
 import { checkoutSchemas, staleDatabases, staleVhosts, type TestDatabaseRow } from '../../../src/services/gc.mts';
 import { tmpDir } from '../../../src/services/tmp-dir.mts';
@@ -63,18 +64,56 @@ describe('checkoutSchemas', () => {
       await mkdir(join(root, dir), { recursive: true });
       await writeFile(join(root, dir, '0001_a.sql'), `create table "${dir.replaceAll('/', '_')}" ();\n`);
     }
-    const hashes = await checkoutSchemas(root, async (folder) => (folder === undefined ? 'empty000' : folder.slice(root.length + 1)));
+    const hashes = await checkoutSchemas(root, { hash: async (folder) => (folder === undefined ? 'empty000' : folder.slice(root.length + 1)) });
     expect([...hashes].sort()).toEqual(['empty000', 'modules/db/fixtures/migrations', 'packages/db/migrations']);
+  });
+
+  it('hashes the folder of db.migrations whatever its name is', async () => {
+    const root = await tmpDir();
+    await mkdir(join(root, 'db/stream'), { recursive: true });
+    await writeFile(join(root, 'db/stream/0001_a.sql'), 'create table a ();\n');
+    const want = await schemaHash({ migrations: join(root, 'db/stream') });
+    expect(await checkoutSchemas(root)).not.toContain(want);
+    expect(await checkoutSchemas(root, { db: { migrations: 'db/stream' } })).toContain(want);
   });
 
   it('adds the tables schemas that the test files of the checkout used', async () => {
     const root = await tmpDir();
-    const hashes = await checkoutSchemas(
-      root,
-      async () => 'empty000',
-      async (checkout) => new Set(checkout === root ? ['tables01', 'tables02'] : []),
-    );
+    const hashes = await checkoutSchemas(root, {
+      hash: async () => 'empty000',
+      tables: async (checkout) => new Set(checkout === root ? ['tables01', 'tables02'] : []),
+    });
     expect([...hashes].sort()).toEqual(['empty000', 'tables01', 'tables02']);
+  });
+});
+
+describe('checkoutSchemas of an adopted history', () => {
+  /** A checkout with a drizzle-kit history and a migration folder. */
+  async function adopted(migrations: string): Promise<string> {
+    const root = await tmpDir();
+    await mkdir(join(root, 'packages/db/drizzle/meta'), { recursive: true });
+    await mkdir(join(root, migrations), { recursive: true });
+    const journal = { version: '7', dialect: 'postgresql', entries: [{ idx: 0, version: '7', when: 1, tag: '0000_old', breakpoints: true }] };
+    await writeFile(join(root, 'packages/db/drizzle/meta/_journal.json'), JSON.stringify(journal));
+    await writeFile(join(root, 'packages/db/drizzle/0000_old.sql'), 'create table old ();\n');
+    await writeFile(join(root, migrations, '0001_a.sql'), 'create table a ();\n');
+    return root;
+  }
+
+  it.each([
+    ['the default migration folder', 'packages/db/migrations', {}],
+    ['db.migrations', 'db/stream', { migrations: 'db/stream' }],
+  ])('keeps the template that testDb({ migrations, adopt }) builds from %s', async (_what, folder, section) => {
+    const root = await adopted(folder);
+    const adopt = { from: 'drizzle-kit' as const, folder: 'packages/db/drizzle' };
+    const want = await schemaHash({ migrations: join(root, folder), adopt: { ...adopt, folder: join(root, adopt.folder) } });
+    expect(await checkoutSchemas(root)).not.toContain(want);
+    expect(await checkoutSchemas(root, { db: { ...section, adopt } })).toContain(want);
+  });
+
+  it('refuses a db.adopt that the db module cannot read, before a template drops', async () => {
+    const root = await adopted('packages/db/migrations');
+    await expect(checkoutSchemas(root, { db: { adopt: { from: 'drizzle-kit' } } })).rejects.toMatchObject({ code: 'testing.gc', message: expect.stringContaining('db.adopt.folder') });
   });
 });
 

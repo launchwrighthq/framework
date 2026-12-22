@@ -108,6 +108,8 @@ export function actionOf(def: Handler | ActionDef): ActionDef {
 /** The features of a project. Features add in order; the order of middlewares follows it. */
 export class FeatureRegistry {
   private readonly features: FeatureDef[] = [];
+  private readonly fallbacks = new Set<FeatureDef>();
+  private readonly listeners: Array<() => void> = [];
 
   add(...features: FeatureDef[]): this {
     for (const f of features) {
@@ -117,7 +119,19 @@ export class FeatureRegistry {
       }
       this.features.push(f);
     }
+    for (const listener of this.listeners) listener();
     return this;
+  }
+
+  /** Adds a feature that serves a bot only while no other feature of that bot has one of its commands. */
+  addFallback(feature: FeatureDef): this {
+    this.fallbacks.add(feature);
+    return this.add(feature);
+  }
+
+  /** Calls `listener` after each later `add`. */
+  onAdd(listener: () => void): void {
+    this.listeners.push(listener);
   }
 
   /**
@@ -127,7 +141,9 @@ export class FeatureRegistry {
   forBot(botName: string): FeatureDef[] {
     const colon = botName.indexOf(':');
     const wildcard = colon > 0 ? `${botName.slice(0, colon)}:*` : undefined;
-    const list = this.features.filter((f) => !f.bots || f.bots.includes(botName) || (wildcard !== undefined && f.bots.includes(wildcard)));
+    const joined = this.features.filter((f) => !f.bots || f.bots.includes(botName) || (wildcard !== undefined && f.bots.includes(wildcard)));
+    const taken = new Set(joined.filter((f) => !this.fallbacks.has(f)).flatMap((f) => Object.keys(f.commands ?? {})));
+    const list = joined.filter((f) => !this.fallbacks.has(f) || !Object.keys(f.commands ?? {}).some((c) => taken.has(c)));
     const owners = new Map<string, string>();
     const claim = (what: string, feature: string): void => {
       const owner = owners.get(what);

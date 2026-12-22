@@ -1,6 +1,7 @@
 // Helpers of the jsdom tests: a fake console API and a wrapper with the console context.
-import { createToastStore } from '@launchwrighthq/ui/react';
-import type { ReactNode } from 'react';
+import { createToastStore, Toaster } from '@launchwrighthq/ui/react';
+import { screen, within } from '@testing-library/react';
+import { type ReactNode, useContext } from 'react';
 import { afterEach } from 'vitest';
 import {
   ConfirmProvider,
@@ -13,6 +14,9 @@ import {
   type Me,
   RouterProvider,
 } from '../../src/react/index.mts';
+
+/** For a query of a shell part that the CSS hides up to 1024 px, the fixed window width of jsdom: the rail button, the header tools, the crumbs. */
+export const WIDE_ONLY = { hidden: true } as const;
 
 export const T1 = '0190f0f0-0000-7000-8000-000000000001';
 
@@ -83,6 +87,17 @@ export function preferenceStore(saved = new Map<string, unknown>()): Route {
   };
 }
 
+/** Refuses each `POST` on `path` with `code`. */
+export function refusePost(path: string, code: string): Route {
+  return (c) => (c.method === 'POST' && c.path === path ? { status: 409, body: { error: { code, message: 'refused' } } } : undefined);
+}
+
+/** The text of every alert on the page, error toasts included, after `overlay` shows one. */
+export async function alertsAfterRefusal(overlay: HTMLElement): Promise<Array<string | null>> {
+  await within(overlay).findByRole('alert');
+  return screen.getAllByRole('alert').map((alert) => alert.textContent);
+}
+
 /** The timers of the toasts that the tests push. Each test file that imports this helper clears them after each test. */
 const toastTimers = new Set<ReturnType<typeof setTimeout>>();
 
@@ -107,6 +122,12 @@ function testToasts(): ReturnType<typeof createToastStore> {
       toastTimers.delete(handle as ReturnType<typeof setTimeout>);
     },
   });
+}
+
+/** The toast region of the shell, for a test inside `WithConsole`. */
+export function Toasts(): ReactNode {
+  const ctx = useContext(ConsoleContext);
+  return ctx ? <Toaster store={ctx.toasts} /> : null;
 }
 
 /** The console context around a kit part, without the shell. */

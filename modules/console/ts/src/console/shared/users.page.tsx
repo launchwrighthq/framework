@@ -5,15 +5,11 @@ import type { GridFilter } from '../../react/services/data-grid.tsx';
 import { EndpointGrid } from '../../react/services/endpoint-grid.tsx';
 import { PersonCell, StatePill, TimeCell } from '../../react/services/grid-cells.tsx';
 import type { RowAction } from '../../react/services/grid-row-actions.tsx';
-import { consolePage } from '../../react/services/page.mts';
 import { Link, useSearchParams } from '../../react/services/router.tsx';
 import { NewUsersChart, UserFigures } from './user-figures.tsx';
+import '../../react/services/css/cell.css';
 
-export const meta = consolePage({
-  path: '/users',
-  permission: 'users.read',
-  nav: { group: 'overview', parent: 'users', label: 'console.nav.users', icon: 'users', order: 10 },
-});
+export { usersFacts as meta } from './page-facts.mts';
 
 /**
  * Filters that another module registers on the users endpoint, such as `reach` and `telegram` of

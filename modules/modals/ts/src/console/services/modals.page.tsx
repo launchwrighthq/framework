@@ -1,15 +1,11 @@
 // The "All modals" page: each modal over a range with Shown and the count
 // of each outcome.
-import { type ConsoleRange, consolePage, DataGrid, type GridColumn, Icon, PageHeader, RangeSelect, type RangeSpan, useConsole, useRangePoll } from '@launchwrighthq/console/react';
+import { type ConsoleRange, DataGrid, type GridColumn, Icon, PageHeader, RangeSelect, type RangeSpan, useConsole, useRangePoll } from '@launchwrighthq/console/react';
 import { Button, EmptyState } from '@launchwrighthq/ui/react';
 import { type ReactNode, useCallback, useState } from 'react';
 import type { ModalTotalsView } from '../http/modals.mts';
 
-export const meta = consolePage({
-  path: '/modals',
-  permission: 'modals.read',
-  nav: { group: 'engage', parent: 'content', label: 'console.nav.modals', icon: 'layers', order: 20 },
-});
+export { modalsFacts as meta } from './page-facts.mts';
 
 /** The figure columns, in table order. */
 export const MODAL_FIGURES = [

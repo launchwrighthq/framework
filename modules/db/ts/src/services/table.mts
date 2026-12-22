@@ -1,10 +1,11 @@
 // `table()` and `extend()`.
-import type { BuildColumns } from 'drizzle-orm';
-import { index, type PgColumnBuilderBase, type PgTable, type PgTableExtraConfigValue, type PgTableWithColumns, pgTable } from 'drizzle-orm/pg-core';
+import { type BuildColumns, getTableColumns } from 'drizzle-orm';
+import { index, type PgColumn, type PgColumnBuilderBase, type PgTable, type PgTableExtraConfigValue, type PgTableWithColumns, pgTable } from 'drizzle-orm/pg-core';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { LW_TABLE, resolveTableName, sqlCase, type TableIdentity } from './names.mts';
 import { renderName } from './render-map.mts';
 import { type DeletedAtColumn, markColumnUniques, partialUniques, softDeleteColumns } from './soft-delete-schema.mts';
+import { checkTenantPrimary, markTenantUniques, tenantColumns, type TenantIdColumn, tenantKeys } from './tenant-schema.mts';
 
 /** The columns of a table: drizzle pg-core builders, usually from `col`. */
 export type ColumnMap = Record<string, PgColumnBuilderBase>;
@@ -23,9 +24,11 @@ export interface LwTableMeta<C extends ColumnMap = ColumnMap> extends TableIdent
   readonly base: AnyLwTable | undefined;
   /** True: the table has `deleted_at`, and each unique index skips the deleted rows. */
   readonly softDelete: boolean;
+  /** True: a tenant table. False: a table that all tenants share. Undefined: not declared. */
+  readonly tenant: boolean | undefined;
 }
 
-/** The fourth argument of `table()`: the extra config, and soft delete. */
+/** The fourth argument of `table()`: the extra config, soft delete, and the tenant option. */
 export interface TableOptions {
   extra?: ExtraConfig;
   /**
@@ -34,6 +37,12 @@ export interface TableOptions {
    * sign up again.
    */
   softDelete?: boolean;
+  /**
+   * True adds a NOT NULL `tenant_id` column (key `tenantId`) that an insert takes from the ambient
+   * tenant. Each unique key then starts with the tenant, except a key in `acrossTenants()`. A
+   * natural primary key without the tenant throws `db.tenant.primary`. False marks a shared table.
+   */
+  tenant?: boolean;
 }
 
 type Digit = '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9';
@@ -140,12 +149,15 @@ function build<C extends ColumnMap, N extends string>(meta: LwTableMeta<C>): LwT
   const tenantKey = [...names].find(([, name]) => name === 'tenant_id')?.[0];
   const where = `${meta.module}.${meta.key}`;
   const extra = (self: Record<string, any>): PgTableExtraConfigValue[] => {
-    const items: PgTableExtraConfigValue[] = [...(tenantKey ? [index().on(self[tenantKey])] : []), ...(meta.extra ? meta.extra(self) : [])];
+    const declared: PgTableExtraConfigValue[] = [...(tenantKey ? [index().on(self[tenantKey])] : []), ...(meta.extra ? meta.extra(self) : [])];
+    const items = meta.tenant ? tenantKeys(self, declared, meta.columns, where) : declared;
     return meta.softDelete ? partialUniques(self, items, meta.columns, where) : items;
   };
-  if (meta.softDelete) markColumnUniques(meta.columns, resolveTableName(meta.module, meta.key));
   const name = resolveTableName(meta.module, meta.key);
+  if (meta.tenant) markTenantUniques(meta.columns, name);
+  if (meta.softDelete) markColumnUniques(meta.columns, name);
   const t = pgTable(name, meta.columns, extra) as unknown as LwTable<C, N>;
+  if (meta.tenant) checkTenantPrimary(Object.values(getTableColumns(t as unknown as PgTable)) as PgColumn[], where);
   Object.defineProperty(t, LW_TABLE, { value: meta, enumerable: false });
   // A Db with `renameBy: 'identity'` builds and renders its queries under a render map. Only a
   // table of `table()` reads it, so another table with the same name keeps that name.
@@ -164,8 +176,20 @@ function optionsOf(arg: ExtraConfig | TableOptions | undefined): TableOptions {
  * Defines a table of a module. The physical name comes from the table map:
  * `<module>_<key>` by default, the key alone for the `app` module. A `tenant_id` column gets an index.
  * The fourth argument is the extra config (indexes and constraints, as the third argument of
- * drizzle's `pgTable`), or `{ extra, softDelete }`.
+ * drizzle's `pgTable`), or `{ extra, softDelete, tenant }`.
  */
+export function table<M extends string, K extends string, C extends ColumnMap>(
+  module: M,
+  key: K,
+  columns: C,
+  options: TableOptions & { softDelete: true; tenant: true },
+): LwTable<C & { tenantId: TenantIdColumn; deletedAt: DeletedAtColumn }, TableNameOf<M, K>>;
+export function table<M extends string, K extends string, C extends ColumnMap>(
+  module: M,
+  key: K,
+  columns: C,
+  options: TableOptions & { tenant: true },
+): LwTable<C & { tenantId: TenantIdColumn }, TableNameOf<M, K>>;
 export function table<M extends string, K extends string, C extends ColumnMap>(
   module: M,
   key: K,
@@ -174,9 +198,10 @@ export function table<M extends string, K extends string, C extends ColumnMap>(
 ): LwTable<C & { deletedAt: DeletedAtColumn }, TableNameOf<M, K>>;
 export function table<M extends string, K extends string, C extends ColumnMap>(module: M, key: K, columns: C, options?: ExtraConfig | TableOptions): LwTable<C, TableNameOf<M, K>>;
 export function table<C extends ColumnMap>(module: string, key: string, columns: C, options?: ExtraConfig | TableOptions): AnyLwTable {
-  const { extra, softDelete = false } = optionsOf(options);
-  const all = softDelete ? { ...columns, ...softDeleteColumns(columns, `${module}.${key}`) } : columns;
-  return build({ module, key, columns: all as C, extra, base: undefined, softDelete });
+  const { extra, softDelete = false, tenant } = optionsOf(options);
+  const where = `${module}.${key}`;
+  const all = { ...columns, ...(tenant ? tenantColumns(columns, where) : {}), ...(softDelete ? softDeleteColumns(columns, where) : {}) };
+  return build({ module, key, columns: all as C, extra, base: undefined, softDelete, tenant });
 }
 
 /**
@@ -212,5 +237,6 @@ export function extend<T extends AnyLwTable, C extends ColumnMap>(base: T, colum
     extra: meta.extra,
     base: meta.base ?? base,
     softDelete: meta.softDelete,
+    tenant: meta.tenant,
   });
 }

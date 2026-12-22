@@ -1,6 +1,6 @@
 // The rollup engine (token `STATS`): the registered sources, their runs, the marks of late writes,
 // the reads through the storage driver and the status.
-import { type Db, withTx, type WriteOptions } from '@launchwrighthq/db';
+import { acrossTenants, type Db, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { type Clock, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
 import type { ReadContext, StatsDriver } from '../drivers/stats/contract.mts';
 import { statsMarks } from '../schema/index.mts';
@@ -10,6 +10,9 @@ import { type DimWarning, fingerprintOf, isCurrent, readState, type StateRow, ty
 
 export type { RunReport } from './engine-run.mts';
 export type { TriggerState } from './engine-state.mts';
+
+/** Each projection and each stored row holds its tenant, and each read names one. */
+const ACROSS = 'a rollup counts the rows of every tenant, each under its own tenant';
 
 /** A read plans again when a run lands during it, this many times at most. */
 const READ_REPLANS = 3;
@@ -93,7 +96,7 @@ export class StatsEngine {
     if (opts.tx !== undefined) return withTx(this, opts.tx).run(key);
     const source = this.source(key);
     const env = { clock: this.clock, driver: this.driverOf(source), maxDimValues: this.deps.maxDimValues };
-    return this.db.transaction((tx) => runSource(env, tx, source));
+    return acrossTenants(ACROSS, () => this.db.transaction((tx) => runSource(env, tx, source)));
   }
 
   /** One run of every source, in registration order. A failed source does not stop the others; the call then throws `stats.run.failed`. */
@@ -135,14 +138,14 @@ export class StatsEngine {
   async read<M extends string, D extends string>(source: StatSource<M, D, any> | string, q: ReadQuery<M, D>): Promise<ReadAnswer<M, D>> {
     const s = this.resolve(source);
     const driver = this.driverOf(s);
-    return (await this.steady(s, (ctx) => driver.read(ctx, s, q))) as unknown as ReadAnswer<M, D>;
+    return (await acrossTenants(ACROSS, () => this.steady(s, (ctx) => driver.read(ctx, s, q)))) as unknown as ReadAnswer<M, D>;
   }
 
   /** The distinct people of `q`. Throws as `read` does. */
   async people<F extends string, D extends string>(source: StatSource<any, D, F> | string, q: PeopleQuery<F, D>): Promise<PeopleAnswer<F, D>> {
     const s = this.resolve(source);
     const driver = this.driverOf(s);
-    return (await this.steady(s, (ctx) => driver.people(ctx, s, q))) as unknown as PeopleAnswer<F, D>;
+    return (await acrossTenants(ACROSS, () => this.steady(s, (ctx) => driver.people(ctx, s, q)))) as unknown as PeopleAnswer<F, D>;
   }
 
   triggerState(source: StatSource): Promise<TriggerState> {

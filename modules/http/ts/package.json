@@ -23,6 +23,7 @@
     "undici": "^8.12.0"
   },
   "devDependencies": {
+    "@launchwrighthq/db": "workspace:*",
     "@launchwrighthq/observe": "workspace:*",
     "@launchwrighthq/testing": "workspace:*",
     "@types/node": "^22.19.0",
@@ -31,9 +32,13 @@
   },
   "sideEffects": false,
   "peerDependencies": {
+    "@launchwrighthq/db": "workspace:*",
     "@launchwrighthq/observe": "workspace:*"
   },
   "peerDependenciesMeta": {
+    "@launchwrighthq/db": {
+      "optional": true
+    },
     "@launchwrighthq/observe": {
       "optional": true
     }

@@ -2,9 +2,10 @@
 import { AUDIT } from '@launchwrighthq/audit';
 import { bootConsoleTest, type ConsoleTest, json, OWNER_USER, SYSTEM, T1, T2 } from '@launchwrighthq/console/testing';
 import { DB, DEFAULT_TENANT_ID } from '@launchwrighthq/db';
+import { provider } from '@launchwrighthq/kernel';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type DomainView, tenancyConsole, type TenantOptionView, type TenantPageView, type TenantView } from '../../../src/console/index.mts';
-import { domains, TENANT_DOMAINS, tenancyProvider, tenants } from '../../../src/index.mts';
+import { domains, FakeTenantResolver, TENANT_DOMAINS, TENANT_RESOLVERS, tenancyProvider, tenants, type ResolveInput, type TenantHint } from '../../../src/index.mts';
 
 let t: ConsoleTest;
 afterEach(async () => {
@@ -14,11 +15,24 @@ afterEach(async () => {
 const UNKNOWN = '0190f0f0-0000-7000-8000-00000000ffff';
 const PLATFORM = { userId: 'u-platform', tenantId: DEFAULT_TENANT_ID };
 
+/** Resolves each call to the tenant of its test user, so the host and the session name one tenant. */
+class CallerResolver extends FakeTenantResolver {
+  override resolve({ req }: ResolveInput): TenantHint {
+    return { by: 'id', id: req.headers.get('x-test-tenant') ?? T1 };
+  }
+}
+
+const callerProvider = provider({
+  name: 'caller',
+  requires: ['tenancy'],
+  register: (app) => void app.get(TENANT_RESOLVERS).extend('caller', () => new CallerResolver()),
+});
+
 function boot(): Promise<ConsoleTest> {
   return bootConsoleTest({
-    providers: [tenancyProvider],
+    providers: [tenancyProvider, callerProvider],
     tables: [tenants, domains],
-    config: { tenancy: { dns: { default: 'fake' } } },
+    config: { tenancy: { dns: { default: 'fake' }, resolve: { order: ['caller'] } } },
     extensions: [tenancyConsole],
     seed: async (app) => {
       await app.get(DB).insert(tenants).values([

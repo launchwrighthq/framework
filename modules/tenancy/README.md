@@ -17,6 +17,7 @@ A single-tenant project does not need this module. The `db` module gives the def
 | Tenants | `TenantService`, `TENANT_PAGE_MAX`, `seedDefaultTenant`, `defaultTenantSql`, token `TENANTS` |
 | Resolution | `TenantResolver` kind, `ResolverManager`, `TenantResolution`, `tenantMiddleware`, tokens `TENANT_RESOLVERS`, `TENANT_RESOLUTION`, `CURRENT_TENANT` |
 | Resolvers | `HostTenantResolver`, `HeaderTenantResolver`, `PathTenantResolver`, `SingleTenantResolver`, `FakeTenantResolver` |
+| Work per tenant | `forEachTenant`, `asTenantSlug` |
 | Brands | `brandSchema`, `Brand`, `BrandLoader`, `BRAND_VARIANTS`, token `BRANDS` |
 | Custom domains | `DomainService`, `verificationRecord`, `recheckDomains`, `RECHECK_DOMAINS_JOB`, token `TENANT_DOMAINS` |
 | Events | `tenantCreated`, `tenantUpdated`, `domainAdded`, `domainRemoved`, `domainStateChanged` (`contracts/events/tenancy.json`). `TenantService` and `DomainService` emit each one after the change commits. |
@@ -24,8 +25,9 @@ A single-tenant project does not need this module. The `db` module gives the def
 | Keys | `tenantKey`, `tenantKeyPrefix`, `parseTenantKey` |
 | Provider | `tenancyProvider`, config schema `tenancyConfig` |
 | Leaves | `tenancyPermissions`: `tenancy.read`, `tenancy.write`, `tenancy.domains` |
+| Commands | `lw tenant adopt [--drop-default]` (`commands/tenant.command.mts`) |
 | Console | `@launchwrighthq/tenancy/console`: `tenancyConsole` and the wire schemas (see Console) |
-| Testing | `@launchwrighthq/tenancy/testing`: `dnsContract`, `DNS_SEED`, `resolverContract`, `RESOLVER_URLS` |
+| Testing | `@launchwrighthq/tenancy/testing`: `tenantIsolation`, `dnsContract`, `DNS_SEED`, `resolverContract`, `RESOLVER_URLS` |
 
 The provider requires `db` and `rbac`. Without one of them, `createApp` fails with
 `kernel.provider.missing`.
@@ -51,6 +53,10 @@ Section `tenancy`. Each key has a default.
 | `defaultTenant.slug`, `.name` | `default`, `Default` | The slug and the name of the default tenant row. |
 | `cacheTtlMs` | `5000` | How long a resolved tenant stays in memory. `0` turns the cache off. Other processes see a suspension or a removed domain only after this time. |
 | `pageMax` | `200` | The largest page of `TenantService.page` and of the console tenant list. A larger page gives `db.page.invalid`. |
+
+Boot refuses `db.defaultTenant: true` with `tenancy.db.defaultTenant` when a table of the process has
+`tenant: true`. With both, work that forgot its tenant would write to the default tenant. A project
+without such a table keeps the key.
 
 Boot builds each resolver and each DNS driver. A bad value fails boot with `BootError` that names
 the key, for example `tenancy.resolve.drivers.host.baseDomains.0`. When `seedDefault` is true and
@@ -83,6 +89,7 @@ Insert the default tenant row in one of two ways:
   the slug or the name, in any case. A limit outside 1 to 200 or a negative offset throws `db.page.invalid`.
 - `read(actor, id)` throws `tenancy.tenant.not-found` for a missing tenant.
 - `update(actor, id, { name?, status? })` changes the name and the status. The slug never changes.
+- `active()` gives every active tenant by slug. It needs no actor, so only server code calls it.
 - `mine(actor)` gives the active tenants where the user holds a role, by name. It needs no leaf. It
   reads the roles through `RbacService.rolesOf`, once per active tenant, or once for a global role.
 - `rename` needs `tenancy.write` in the tenant itself.
@@ -91,6 +98,96 @@ Insert the default tenant row in one of two ways:
 
 A slug is one DNS label: `^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`. It is the subdomain, the
 `/t/<slug>` segment and the brand folder name.
+
+## Work outside a request
+
+`forEachTenant(fn)` runs `fn(tenant)` once per active tenant, by slug and one after the other, with
+that tenant as the ambient tenant. An error of `fn` stops the loop and reaches the caller.
+`asTenantSlug(slug, fn)` runs `fn(tenant)` as one tenant, active or suspended, for a command that
+takes a slug. An unknown slug throws `tenancy.tenant.unknown`. Both use the tenants of the app that
+booted last in the process. Without a booted app they throw `tenancy.unbound`. For an app that only
+registers its providers, pass its service: `asTenantSlug(slug, fn, app.get(TENANTS))`.
+
+`lw --tenant <slug> <command>` runs a module command or a project command as that tenant, for
+example `lw --tenant acme report` for a project command `report`. The flag stands before the command
+word.
+
+With the `queue` module in the app, the provider binds `ACTIVE_TENANTS`, so
+`schedule(name, cron, def, { tenants: 'each' })` starts one job per active tenant. An app can bind
+its own `ACTIVE_TENANTS` before the tenancy provider boots.
+
+## Convert a single-tenant project
+
+`lw tenant adopt` writes the migrations that turn filled tables into tenant tables. It reads the
+declarations and the snapshot of the last `lw db diff`, and it changes no database.
+
+1. Add `{ tenant: true }` or `{ tenant: false }` to each `table()` call. Do not run `lw db diff` yet:
+   its `ADD COLUMN` has no default and fails on a filled table.
+2. Remove `db.defaultTenant` from the config in the same release. The tenancy provider does not boot
+   with the key and a tenant table. A job, a schedule or a script without a request then names its
+   tenant: see Work outside a request.
+3. Run `lw tenant adopt`, review the SQL files, then run `lw db diff <name>` when the command
+   reports other schema changes.
+4. In the next release, run `lw tenant adopt --drop-default`.
+
+| File | Content |
+|---|---|
+| `<n>_tenant_adopt_columns.sql` | Adds `tenant_id` with the constant default `DEFAULT_TENANT_ID`. Postgres rewrites no table. |
+| `<n>_tenant_adopt_indexes.sql` | Builds each new index with `CREATE INDEX CONCURRENTLY`. Its first line, `-- lw:no-transaction`, marks a file that runs outside a transaction. |
+| `<n>_tenant_adopt_keys.sql` | Drops each old unique key and puts the key with the tenant in its place, primary keys included. |
+| `<n>_tenant_adopt_default.sql` | Drops the column default (`--drop-default`). Apply it when no replica of the release before `tenant_id` is left. |
+
+- The command exits 1 and writes nothing when a person must act first. It names a foreign key that
+  points at a changed unique key, a table with a nullable `tenant_id`, and a table that also gets a
+  new name.
+- After the keys file, `ON CONFLICT (number)` of an old replica finds no key and fails. An insert
+  without `ON CONFLICT` still passes.
+- A folder without the snapshot of a diff throws `tenancy.adopt.state`.
+
+## Test that tenants stay apart
+
+`tenantIsolation` of `@launchwrighthq/tenancy/testing` proves it on the tables and the routes of a
+project. Run it in an integration test on a booted app:
+
+```ts
+import '@app/db/schema/orders';
+
+it('keeps the tenants apart', async () => {
+  const result = await tenantIsolation({
+    app,
+    tables: registeredTables(),
+    routes: [appRoutes],
+    headers: async (tenant) => ({ cookie: await signIn(tenant.id) }),
+  });
+  expect(result.calls).toContainEqual({ path: '/v1/orders', status: 200 });
+});
+```
+
+It makes tenants A and B and gives each one a row in every table with `tenant: true`. The unique
+keys that start with the tenant hold equal values. As tenant A, it reads each table, calls each GET
+route on a domain of A, then updates and deletes every row that it reaches. Each path parameter
+gets the id of each row of B, and the equal value. The rows stay in the database.
+
+| Option | Meaning |
+|---|---|
+| `app` | A booted app on a test database. |
+| `tables` | The tables. `registeredTables()` lists the ones of the schema files that the test imports. |
+| `routes` | The route tables that the app gives to `buildHonoApp`. Without it, the check calls no route. |
+| `headers` | The headers of a user of the tenant. Give the user every leaf, else a 403 hides a leak. |
+| `values` | Column values per table, for a check constraint or a type that the check does not know: `{ 'app.orders': () => ({ status: 'open' }) }`. |
+
+| Error code | Cause |
+|---|---|
+| `tenancy.isolation.leak` | One line per leak, with the table or the route. |
+| `tenancy.isolation.key` | Two tenants cannot hold the same value of a unique key in the database. |
+| `tenancy.isolation.insert`, `.value`, `.cycle` | The check cannot make a row. The message names the table. |
+| `tenancy.isolation.host` | The resolvers do not read a verified domain, so no route can answer as A. |
+| `tenancy.isolation.http` | `routes` is set, and `@launchwrighthq/http` is not installed. |
+| `tenancy.isolation.empty` | No table has `tenant: true`. |
+
+The result gives the checked tables, and the path and status of each call. A route shows a leak by
+the UUID key or a text column of the row of B. The check cannot see a leak of numbers only, a route
+that takes an id in the query string, or a write route.
 
 ## Resolution
 
@@ -120,8 +217,12 @@ is in the app, `tenancyProvider` boot puts one `tenantMiddleware()` first in `HT
 every route (module routes that read `TENANT_SCOPE` included) runs in the tenant of its request.
 `http` is an optional peer: without it the module mounts nothing.
 
-- On success it binds `TENANT_SCOPE` (`tenantScope(id)` of `@launchwrighthq/db`) and
-  `CURRENT_TENANT` in the request scope, sets `ctx.tenant`, and runs `next`.
+- On success it calls `bindRequestTenant` of `@launchwrighthq/db`, which makes the tenant the ambient
+  tenant and binds `TENANT_SCOPE` in the request scope. Then it binds `CURRENT_TENANT`, sets
+  `ctx.tenant`, and runs `next`.
+- `bindRequestTenant` needs the tenant frame that `http` opens for each request. A caller without `http`
+  wraps the request in `runInTenantFrame` of `@launchwrighthq/db`, else `db.tenant.missing` is
+  thrown. A request that already runs as another tenant throws `db.tenant.rebound`.
 - No tenant, or an unknown tenant: `404 { "error": "tenant_not_found" }`.
 - A suspended tenant: `403 { "error": "tenant_suspended" }`.
 - `opts.trust(ctx)` decides whether the caller is trusted. The default is `ctx.trusted === true`.
@@ -265,6 +366,9 @@ const apiKey = await app.get(SECRETS).driver().get(tenantKey(tenantId, 'MAILGUN_
 - `ts/tests/contract/` runs `dnsContract` against `fake` and against `doh` with the recorded
   answers in `fixtures/doh/responses.json`, and `resolverContract` against each resolver.
 - `ts/tests/unit/` runs on PGlite. No test calls a live resolver.
+- `ts/tests/integration/` runs the migrations of `lw tenant adopt` on a filled database in Postgres,
+  parallel requests, streams and jobs of two tenants in one app, and `tenantIsolation` on planted
+  leaks.
 
 ## Links
 

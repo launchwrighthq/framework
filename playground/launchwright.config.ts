@@ -106,14 +106,29 @@ export default defineConfig({
     ui: { theme: 'default' },
     // The Mini App signs in through the auth route under `auth.routes.prefix`.
     client: { telegram: { authPath: '/account/auth/telegram/initdata' } },
-    config: {},
+    // The Python keys of the live GPU settings join the config document, so the console can change them.
+    config: { document: 'contracts/config.json', pythonKeys: ['launchwright.gpu.services.keys'] },
     console: { routes: { auth: 'session' } },
     env: { files: ['apps/status/env.toml', 'env.toml'] },
     deploy: {},
     tunnel: { default: 'fake' },
     dev: {},
     edge: {},
-    gpu: {},
+    // Three groups on two suppliers of the fake driver, and a limit for the whole environment.
+    gpu: {
+      planFile: 'deploy/fleet.toml',
+      fleet: {
+        environment: 'local',
+        brokerUrl: 'https://broker.playground.test',
+        drivers: {
+          fake: {},
+          north: { driver: 'fake', offers: [{ priceMinor: 40, gpuName: 'RTX 4090', vramGb: 24 }, { priceMinor: 220, gpuName: 'A100 SXM4', vramGb: 80 }] },
+          south: { driver: 'fake', offers: [{ priceMinor: 50, gpuName: 'NVIDIA GeForce RTX 4090', vramGb: 24 }, { priceMinor: 260, gpuName: 'NVIDIA A100 80GB PCIe', vramGb: 80 }] },
+        },
+      },
+      budget: { daily: { USD: 10_000 } },
+      limit: { maxGpus: 8 },
+    },
     'gpu-image': {},
     harness: {},
     llm: {
@@ -150,7 +165,8 @@ export default defineConfig({
     renderer: {},
     seo: {},
     // The partner console host belongs to the default tenant, as the console host of one brand does.
-    tenancy: { resolve: { order: ['host', 'single'], drivers: { host: { baseDomains: ['playground.test'], hosts: { 'partners.localhost': 'default' } } } } },
+    // The second tenant of `lw db seed tenants` answers on studio.localhost.
+    tenancy: { resolve: { order: ['host', 'single'], drivers: { host: { baseDomains: ['playground.test'], hosts: { 'partners.localhost': 'default', 'studio.localhost': 'studio' } } } } },
     webhooks: {},
     weights: {},
     telegram: {

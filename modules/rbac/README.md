@@ -15,6 +15,7 @@ and D12 and sections 2.10, 2.11.4 and 2.26.6 describe it.
 | Registry | `definePermissions`, `PermissionSet`, `PermissionRegistry`, `createPermissionRegistry`, `isPermissionSet`, `assertKnown`, `LEAF`, token `PERMISSIONS` |
 | Service | `RbacService`, `RbacStore`, `Actor` (the kernel type), `Role`, `NewRole`, `RoleMember`, `RbacAuditSink`, `OWNER_ROLE_ID`, `OWNER_SLUG`, token `RBAC` |
 | Gate | `requirePermission(p)`, `Middleware`, `PermissionContext` |
+| Request | `requestGrants` and `canInRequest` read the grants of the actor once per request. `requestTenant(ctx)` gives the tenant that the host of the request bound, or undefined. |
 | Events | `roleCreated`, `roleDeleted`, `roleAssigned`, `roleUnassigned`, `permissionsGranted`, `permissionsRevoked` (`contracts/events/rbac.json`). `RbacStore` emits each one in the transaction of the change, and only when a row changed. The outbox row commits with the change, and an in-process handler runs after the commit. |
 | Account merge | `foldRoleGrants(tx, from, into)`: the role grants of both users as a union. The `rbac` fold hook of `auth` calls it (v0.2 spec 2.3). |
 | Tables | `roles`, `rolePermissions`, `userRoles` (also from `@launchwrighthq/rbac/schema`) |

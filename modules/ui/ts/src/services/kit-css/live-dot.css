@@ -1,0 +1,14 @@
+/* GENERATED from live-dot.mts by pnpm --filter @launchwrighthq/ui kit-css. Do not edit. */
+@layer theme, base, components.lw-kit, components.lw-console, utilities;
+@layer components.lw-kit {
+.lw-live-dot { position: relative; display: inline-block; flex: none; width: 8px; height: 8px; border-radius: var(--lw-radius-full); background: var(--lw-color-outline); }
+.lw-live-dot--on { background: var(--lw-color-success); }
+.lw-live-dot--on::after { content: ""; position: absolute; inset: -4px; border-radius: inherit; background: var(--lw-color-success); opacity: 0.25; pointer-events: none; animation: lw-live-pulse 2s ease-out infinite; }
+@keyframes lw-live-pulse {
+  0% { transform: scale(0.5); opacity: 0.45; }
+  70%, 100% { transform: scale(1.15); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lw-live-dot--on::after { animation: none; }
+}
+}

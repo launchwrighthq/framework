@@ -37,6 +37,8 @@ export class ConsoleApiError extends Error {
     readonly code: string,
     message: string,
     readonly fields: Record<string, string[]> = {},
+    /** The path of the refused call with no query, for example `/v1/console/users`. */
+    readonly path?: string,
   ) {
     super(message);
     this.name = 'ConsoleApiError';
@@ -115,13 +117,13 @@ function queryText(query: Query | undefined): string {
   return text ? `?${text}` : '';
 }
 
-async function refusal(res: Response): Promise<ConsoleApiError> {
+async function refusal(res: Response, path: string): Promise<ConsoleApiError> {
   const text = await res.text();
   let body: unknown;
   try {
     body = text ? JSON.parse(text) : undefined;
   } catch (err) {
-    return new ConsoleApiError(res.status, 'console.http.body', `HTTP ${res.status}: the answer is not JSON (${errorText(err)})`);
+    return new ConsoleApiError(res.status, 'console.http.body', `HTTP ${res.status}: the answer is not JSON (${errorText(err)})`, {}, path);
   }
   const error = (body as { error?: unknown } | undefined)?.error;
   if (typeof error === 'object' && error !== null) {
@@ -131,11 +133,12 @@ async function refusal(res: Response): Promise<ConsoleApiError> {
       typeof e.code === 'string' ? e.code : `http.${res.status}`,
       typeof e.message === 'string' ? e.message : `HTTP ${res.status}`,
       typeof e.fields === 'object' && e.fields !== null ? (e.fields as Record<string, string[]>) : {},
+      path,
     );
     refused.facts = Object.fromEntries(Object.entries(error).filter(([name]) => !NAMED_FACTS.has(name)));
     return refused;
   }
-  return new ConsoleApiError(res.status, typeof error === 'string' ? error : `http.${res.status}`, `HTTP ${res.status}`);
+  return new ConsoleApiError(res.status, typeof error === 'string' ? error : `http.${res.status}`, `HTTP ${res.status}`, {}, path);
 }
 
 async function fileOf(res: Response): Promise<ConsoleFile> {
@@ -180,7 +183,7 @@ export function createConsoleClient(opts: ConsoleClientOptions = {}): ConsoleCli
       opts.onUnauthorized?.();
       for (const l of [...unauthorized]) l();
     }
-    if (!res.ok) throw await refusal(res);
+    if (!res.ok) throw await refusal(res, `${base}${path}`);
     if (ro.as === 'file') return (await fileOf(res)) as T;
     if (res.status === 204) return undefined as T;
     return (await res.json()) as T;

@@ -142,6 +142,7 @@ export const tgCommand = {
   name: 'tg',
   summary: 'Sync Telegram bot menus, set webhooks, print the BotFather checklist and set a bot up over an owner account',
   app: 'boot' as const,
+  projectProviders: 'all' as const,
   subcommands: {
     account: { app: 'none' as const, needs: [ENV_VALUES, RUN_KEYS] },
     setup: { app: 'none' as const, needs: ['envFileConfig', ENV_VALUES, 'envFile', RUN_KEYS] },

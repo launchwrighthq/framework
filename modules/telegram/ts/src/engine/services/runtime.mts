@@ -91,7 +91,10 @@ export class TelegramRuntime {
   /** The bot list rescan of `startPolling`, while it runs. */
   private rescan: { abort: AbortController; done: Promise<void> } | undefined;
 
-  constructor(private readonly deps: RuntimeDeps) {}
+  constructor(private readonly deps: RuntimeDeps) {
+    // A feature that joins after the first update of a bot serves its next one.
+    deps.features.onAdd(() => this.reset());
+  }
 
   /** The router of a bot, built once from the features of its `featureKey`. */
   router(bot: BotRef): BotRouter {
@@ -103,7 +106,7 @@ export class TelegramRuntime {
     return router;
   }
 
-  /** Drops the built routers, after features were added. */
+  /** Drops the built routers. The registry calls it for each feature that joins. */
   reset(): void {
     this.routers.clear();
   }

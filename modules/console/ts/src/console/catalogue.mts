@@ -1,25 +1,29 @@
 // The generic console pages, keyed by the module that gives their data. A page registers only when
-// its module is in `me.modules`. Later each module ships its own pages; until then they live here.
+// its module is in `me.modules`. The facts of each page load with the console, and its component
+// loads with its route.
 //
 // The tenant console is the same tree built with `tenantConsole()` from
 // `@launchwrighthq/console/vite`. It defines `__LW_CONSOLE_TENANT__` as true, so the dynamic
 // import of the platform pages is dead code and leaves the bundle.
 import type { PageEntry } from '../react/services/page.mts';
-import * as admins from './shared/admins.page.tsx';
-import * as apiKeys from './shared/api-keys.page.tsx';
-import * as approval from './shared/approval.page.tsx';
-import * as approvals from './shared/approvals.page.tsx';
-import * as audit from './shared/audit.page.tsx';
-import * as bots from './shared/bots.page.tsx';
-import * as dashboard from './shared/dashboard.page.tsx';
-import * as domains from './shared/domains.page.tsx';
-import * as notifications from './shared/notifications.page.tsx';
-import * as queue from './shared/queue.page.tsx';
-import * as roles from './shared/roles.page.tsx';
-import * as sessions from './shared/sessions.page.tsx';
-import * as user from './shared/user.page.tsx';
-import * as users from './shared/users.page.tsx';
-import * as webhooks from './shared/webhooks.page.tsx';
+import { modulePage } from '../react/services/page-load.mts';
+import {
+  adminsFacts,
+  apiKeysFacts,
+  approvalFacts,
+  approvalsFacts,
+  auditFacts,
+  botsFacts,
+  dashboardFacts,
+  domainsFacts,
+  notificationsFacts,
+  queueFacts,
+  rolesFacts,
+  sessionsFacts,
+  userFacts,
+  usersFacts,
+  webhooksFacts,
+} from './shared/page-facts.mts';
 
 export { GENERIC_USER_TABS } from './shared/user-tabs.tsx';
 export { GENERIC_WIDGETS } from './shared/widgets.tsx';
@@ -31,21 +35,21 @@ const TENANT_BUILD = typeof __LW_CONSOLE_TENANT__ !== 'undefined' && __LW_CONSOL
 
 /** The pages of both consoles. */
 export const SHARED_PAGES: readonly PageEntry[] = [
-  { module: 'console', page: dashboard },
-  { module: 'auth', page: users },
-  { module: 'auth', page: user },
-  { module: 'auth', page: sessions },
-  { module: 'rbac', page: admins },
-  { module: 'rbac', page: roles },
-  { module: 'audit', page: audit },
-  { module: 'approvals', page: approvals },
-  { module: 'approvals', page: approval },
-  { module: 'api', page: apiKeys },
-  { module: 'webhooks', page: webhooks },
-  { module: 'tenancy', page: domains },
-  { module: 'notify', page: notifications },
-  { module: 'telegram', page: bots },
-  { module: 'queue', page: queue },
+  modulePage('console', dashboardFacts, () => import('./shared/dashboard.page.tsx')),
+  modulePage('auth', usersFacts, () => import('./shared/users.page.tsx')),
+  modulePage('auth', userFacts, () => import('./shared/user.page.tsx')),
+  modulePage('auth', sessionsFacts, () => import('./shared/sessions.page.tsx')),
+  modulePage('rbac', adminsFacts, () => import('./shared/admins.page.tsx')),
+  modulePage('rbac', rolesFacts, () => import('./shared/roles.page.tsx')),
+  modulePage('audit', auditFacts, () => import('./shared/audit.page.tsx')),
+  modulePage('approvals', approvalsFacts, () => import('./shared/approvals.page.tsx')),
+  modulePage('approvals', approvalFacts, () => import('./shared/approval.page.tsx')),
+  modulePage('api', apiKeysFacts, () => import('./shared/api-keys.page.tsx')),
+  modulePage('webhooks', webhooksFacts, () => import('./shared/webhooks.page.tsx')),
+  modulePage('tenancy', domainsFacts, () => import('./shared/domains.page.tsx')),
+  modulePage('notify', notificationsFacts, () => import('./shared/notifications.page.tsx')),
+  modulePage('telegram', botsFacts, () => import('./shared/bots.page.tsx')),
+  modulePage('queue', queueFacts, () => import('./shared/queue.page.tsx')),
 ];
 
 /** The module of each generic page path, for docs and checks. */

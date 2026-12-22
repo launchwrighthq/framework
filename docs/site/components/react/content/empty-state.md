@@ -49,15 +49,33 @@ import { EmptyState } from '@launchwrighthq/ui/react';
  />
 ```
 
+### Not found
+
+<KitExample kit="react" story="empty-state" preset="not found" layout="fill" />
+
+```tsx
+import { EmptyState } from '@launchwrighthq/ui/react';
+
+<EmptyState
+  title="This page does not exist"
+  code="404"
+  description="The link is old or the address is wrong."
+  actions="Go to the start"
+  secondaryAction="Go back"
+ />
+```
+
 ## Props
 
 | Name | Type | Default | Description |
 |---|---|---|---|
 | `title` | `string` | `"No invoices yet"` | The main line. |
+| `code` | `string` | `""` | A large figure in place of the icon. |
 | `description` | `string` | `"Invoices show here after the first order."` | The reason, under the title. |
 | `actions` | `ReactNode` | `"Create an invoice"` | A next step. This story shows the text in a button. |
+| `secondaryAction` | `ReactNode` | `""` | A second step after actions. |
 
 ## Links
 
 - <a href="/framework/examples/admin/ui-elements/content" target="_self">Open in the Admin example</a>
-- [The source of EmptyState on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/content.tsx)
+- [The source of EmptyState on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/empty-state.tsx)

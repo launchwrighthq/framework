@@ -9,6 +9,7 @@ sources:
   - modules/storage/ts/src/provider.mts
   - modules/storage/ts/src/services/manager.mts
   - modules/storage/ts/src/services/keys.mts
+  - modules/storage/ts/src/services/tenant-storage.mts
   - modules/storage/ts/src/services/body.mts
   - modules/storage/ts/src/drivers/storage/contract.mts
   - modules/storage/ts/src/drivers/storage/local.mts
@@ -22,8 +23,8 @@ sources:
   - modules/storage/py/src/launchwright/storage/services/keys.py
   - contracts/storage-keys.schema.json
 synced:
-  commit: 5c58d9720
-  hash: sha256:d54c87f48f576f1be90698065b613a9dfc9e0eea9679de5b1c3c66e2607835e2
+  commit: 45cf97413
+  hash: sha256:329d9415c5211278b637c79aed215437d96f7792f5aeec92159fdaf98fbfea7d
 ---
 
 # File Storage
@@ -35,6 +36,7 @@ synced:
   - [Timeouts and the AWS SDK](#timeouts-and-the-aws-sdk)
 - [Key Templates](#key-templates)
   - [Generations](#generations)
+  - [Keys per Tenant](#keys-per-tenant)
 - [Storing and Reading Objects](#storing-and-reading-objects)
 - [Presigned URLs](#presigned-urls)
   - [Rules of a Template](#rules-of-a-template)
@@ -254,6 +256,29 @@ t1/podcasts/42/cover.g3.jpg
 `withGeneration(key, n)` does the same for a key you hold. A generation is an integer of 1 or
 more.
 
+### Keys per Tenant {#keys-per-tenant}
+
+With the plain manager, your code gives the variable `tenant` of each key.
+`tenantStorage(storage, tenant)` gives a view that fills it from the current tenant. `tenant` is a
+function that returns the tenant id and throws without one. Pass `requireTenant` of the `db` module:
+
+```ts
+import { requireTenant } from '@launchwrighthq/db';
+import { STORAGE, tenantStorage } from '@launchwrighthq/storage';
+
+const files = tenantStorage(app.get(STORAGE), requireTenant);
+
+const audio = files.key('podcasts.audio', { module: 'podcasts', id: 42 }); // podcasts/42/episode.mp3
+await files.driver().put(audio, mp3Bytes); // the object <tenant id>/podcasts/42/episode.mp3
+```
+
+The keys of the view have no tenant part, also in `list`, `head` and `presign`. `files.fullKey(key)`
+gives the key of the object in the plain store, for example for a public URL. Do not give a key of
+the plain manager to the view, because the view adds the tenant again.
+
+`key` and `presign` need a template that starts with `{tenant}/`. Another template throws
+`storage.tenant.template`. Use the plain manager for it. Python has no view.
+
 ## Storing and Reading Objects {#storing-and-reading-objects}
 
 `storage.driver()` gives the default driver, and `storage.driver('name')` gives a named one. Every
@@ -263,9 +288,9 @@ driver has the same calls:
 |---|---|
 | `put(key, body, opts?)` | Stores a `Uint8Array`, a string (UTF-8) or a `Readable`. `opts` has `contentType`, `cacheControl`, `metadata` and `ifAbsent`. |
 | `get(key)` | The body as a `Readable`, or `null` for a missing key. |
-| `head(key)` | `{ key, size, contentType, etag, lastModified, metadata }`, or `null`. |
+| `head(key)` | `{ key, size, contentType, etag, lastModified, metadata }`, or `null`. The `etag` of `local` comes from the modification time and the size of the file. |
 | `delete(key)` | Deletes one object. A missing key is not an error. |
-| `deletePrefix(prefix)` | Deletes every object with the prefix and returns the count. An empty prefix throws `storage.prefix.empty`. |
+| `deletePrefix(prefix)` | Deletes every object with the prefix and returns the count. `local` also removes the folders that it emptied. An empty prefix throws `storage.prefix.empty`. |
 | `copy(from, to, opts?)` | Copies one object. A missing source throws `storage.not_found`. `opts` has `metadata`, `contentType` and `checksum`. |
 | `list(prefix)` | An async iterable of objects. The order is not fixed. |
 

@@ -472,7 +472,7 @@ describe('DataGrid date cells', () => {
       </FactsProvider>,
     );
     const table = await screen.findByRole('table', { name: 'Stamps' });
-    const cells = within(table).getAllByRole('cell').map((c) => c.textContent);
+    const cells = within(table).getAllByRole('cell').map((c) => c.querySelector('time')?.textContent);
     expect(cells).toEqual([formatCell('date', AT, { timeZone: ZONE }), formatCell('datetime', AT, { timeZone: ZONE }), formatCell('date', AT, { timeZone: 'UTC' })]);
     expect(cells[0]).not.toBe(cells[2]);
   });

@@ -56,8 +56,8 @@ sources:
   - modules/telegram/ts/src/testing/fake-link.mts
   - modules/telegram/stubs/apps/api/src/telegram/start.feature.mts
 synced:
-  commit: 45cf97413
-  hash: sha256:bd29d9140c7b753fbdf3a20a3a714d3cb2eb915302451cdb430c60964734fcee
+  commit: cd7ec2955
+  hash: sha256:1317298a0e68ff4447ade3e79eb231b05d0462c166c53b1d509ff9b09689f15e
 ---
 
 # Telegram
@@ -605,7 +605,7 @@ Environment: production
 ```
 
 For any other user, `/version` is an unknown command. A project feature with a command `version`
-replaces the built-in one.
+replaces the built-in one, also when it joins the registry after boot.
 
 ## Ready-made Commands {#ready-made-commands}
 
@@ -1044,7 +1044,6 @@ describe('the podcasts bot', () => {
     await app.boot();
     await createTelegramTables(app.get(DB));
     app.get(TELEGRAM_FEATURES).add(episodes);
-    app.get(TELEGRAM).reset();
 
     const response = await buildHonoApp(app, [telegramRoutes]).request('/tg/bots/111111', {
       method: 'POST',

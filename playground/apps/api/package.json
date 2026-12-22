@@ -29,6 +29,7 @@
     "@launchwrighthq/dev": "workspace:*",
     "@launchwrighthq/edge": "workspace:*",
     "@launchwrighthq/env": "workspace:*",
+    "@launchwrighthq/gpu": "workspace:*",
     "@launchwrighthq/harness": "workspace:*",
     "@launchwrighthq/http": "workspace:*",
     "@launchwrighthq/i18n": "workspace:*",

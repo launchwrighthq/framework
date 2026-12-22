@@ -6,11 +6,13 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { appModuleKeys, childEnv, envFilePath, findModuleEnv, type ModuleEnvFinder, parseDevConfig, readEnvFile, surfaceValues } from '@launchwrighthq/dev';
+import { appModuleKeys, childEnv, findModuleEnv, type ModuleEnvFinder, readEnvFile, surfaceValues } from '@launchwrighthq/dev';
 import { type EnvRegistry, loadEnvRegistry } from '@launchwrighthq/env';
 import { messageOf, sectionApps } from '@launchwrighthq/kernel';
 import { stringify } from 'smol-toml';
 import { catalogueRoot } from '../catalogue.mts';
+import type { CommandKeys } from '../cli-section.mts';
+import { envFileOf, operatorKeySet, withEnvFile } from '../env-file.mts';
 import { isFile } from '../files.mts';
 import { launchwrightDependencies, loadProject, type LoadedProject } from '../loader.mts';
 import { CliError, readModuleManifest, type CommandSpec } from '../registry.mts';
@@ -29,7 +31,7 @@ export interface PythonCommand {
 export const PYTHON_COMMANDS: PythonCommand[] = [
   { words: ['gpu', 'weights'], script: 'lw-weights', module: 'weights' },
   { words: ['gpu'], script: 'lw-gpu', module: 'gpu-image' },
-  { words: ['fleet'], script: 'lw-fleet', module: 'gpu', sections: ['gpu', 'queue', 'storage', 'db', 'stamp'] },
+  { words: ['fleet'], script: 'lw-fleet', module: 'gpu', sections: ['gpu', 'queue', 'storage', 'db', 'config', 'stamp'] },
 ];
 
 /** The `timeoutMs` of a command that runs as long as the user wants it to. The call site says why. */
@@ -84,16 +86,19 @@ async function scriptSubcommands(catalogue: string, cmd: PythonCommand): Promise
     .map((w) => w.slice(1).join(' '));
 }
 
-/** The project env of a Python script: this process env plus the values of the local env file (`dev.envFiles.local`). */
-export async function projectEnv(root: string): Promise<NodeJS.ProcessEnv> {
+/**
+ * The project env of a Python script or a `cli.commands` entry: the values of its key set under this
+ * process env, so a key that the shell sets wins. `app` reads the env file of `lw --env <name>`, which
+ * must exist for a named environment. `operator` reads the operator env file with the keys of the environment.
+ */
+export async function projectEnv(root: string, keys: CommandKeys = 'app'): Promise<NodeJS.ProcessEnv> {
   const project = await loadProject(root);
-  let values: Record<string, string>;
   try {
-    values = await readEnvFile(envFilePath(root, parseDevConfig(project.sections).envFiles, undefined), false);
+    if (keys === 'operator') return (await operatorKeySet(root, project.env)).values;
+    return { ...(await readEnvFile(envFileOf(project), project.env !== 'local')), ...process.env };
   } catch (cause) {
     throw new CliError(`cannot read the project env: ${messageOf(cause)}`, { cause, exitCode: 1 });
   }
-  return { ...process.env, ...values };
 }
 
 /** The env registry of config `env.files` (default `env.toml`), or null when no file exists. */
@@ -126,7 +131,7 @@ export async function appEnv(
     throw new CliError(`--app ${target}: app ${app} has no process ${proc}; processes: ${own.processes.map((p) => p.name).join(', ')}`, { exitCode: 1 });
   }
   try {
-    const values = await readEnvFile(envFilePath(project.root, parseDevConfig(project.sections).envFiles, project.env), project.env !== 'local');
+    const values = await readEnvFile(envFileOf(project), project.env !== 'local');
     const registry = await envRegistry(project.root, project.sections);
     const moduleKeys = await appModuleKeys(project.root, own, moduleEnv, proc);
     return childEnv(process.env, values, surfaceValues(registry, app, app, values, { moduleKeys, ...(proc === undefined ? {} : { process: proc }) }), {});
@@ -148,8 +153,8 @@ export function pickPythonCommand(args: string[], installed: Set<string>, top = 
 export interface PythonCommandOptions {
   frameworkRoot?: string;
   spawner?: Spawner;
-  env?: (root: string) => Promise<NodeJS.ProcessEnv>;
-  /** The config sections of the project. Default: `loadProject(root).sections`. */
+  env?: ConfigCommandOptions['env'];
+  /** The config sections of the project. Default: those of the config evaluated with the env file of `lw --env`. */
   sections?: (root: string) => Promise<Record<string, unknown>>;
   /** The apps of the project for `cli.commands`. Default: `resolveApps` of the kernel. */
   apps?: ConfigCommandOptions['apps'];
@@ -159,7 +164,7 @@ export interface PythonCommandOptions {
 
 const SUMMARIES: Record<string, string> = {
   gpu: 'GPU images and weights through uv run',
-  fleet: 'the GPU fleet (up, rent, release, down, status, shapes, quarantine, control) through uv run',
+  fleet: 'the GPU fleet (up, rent, release, down, status, config, groups, hold, stop, resume, shapes, quarantine, control) through uv run',
 };
 
 /** `value` without null and undefined entries, at any depth, so TOML can hold it. */
@@ -191,17 +196,22 @@ interface CommandSet {
   completion: () => Promise<CommandSpec[]>;
 }
 
+/** `skipped` names the `cli.commands` entries whose first word another command takes. */
+interface ProjectCommandSet extends CommandSet {
+  skipped: string[];
+}
+
 /**
  * The specs of the Python commands of the project. First the module scripts (`lw gpu`, `lw fleet`),
  * then the project commands of `cli.commands` (`lw acme svc`) whose first word is still free.
  */
-export async function pythonCommandSpecs(root: string, taken: Set<string>, opts: PythonCommandOptions = {}): Promise<CommandSet> {
+export async function pythonCommandSpecs(root: string, taken: Set<string>, opts: PythonCommandOptions = {}): Promise<ProjectCommandSet> {
   const spawner = opts.spawner ?? spawnInherit;
   const env = opts.env ?? projectEnv;
   const scripts = await moduleScriptSpecs(root, taken, { ...opts, spawner, env });
   const free = new Set([...taken, ...scripts.specs.map((s) => s.name)]);
   const own = await configCommandSpecs(root, free, { spawner, env, ...(opts.apps ? { apps: opts.apps } : {}), ...(opts.refresh === undefined ? {} : { refresh: opts.refresh }) });
-  return { specs: [...scripts.specs, ...own], completion: async () => [...(await scripts.completion()), ...own] };
+  return { specs: [...scripts.specs, ...own.specs], completion: async () => [...(await scripts.completion()), ...own.specs], skipped: own.skipped };
 }
 
 /**
@@ -215,7 +225,7 @@ async function moduleScriptSpecs(root: string, taken: Set<string>, opts: PythonC
   const present = PYTHON_COMMANDS.filter((c) => installed.has(c.module) && !taken.has(c.words[0] as string));
   if (present.length === 0) return { specs: [], completion: async () => [] };
   const { spawner, env: envOf } = opts;
-  const sectionsOf = opts.sections ?? (async (r: string) => (await loadProject(r)).sections);
+  const sectionsOf = opts.sections ?? (async (r: string) => (await withEnvFile(await loadProject(r))).sections);
   const tops = [...new Set(present.map((c) => c.words[0] as string))];
   const specs: CommandSpec[] = tops.map((top) => {
     const scripts = present.filter((c) => c.words[0] === top).map((c) => c.script).join(', ');

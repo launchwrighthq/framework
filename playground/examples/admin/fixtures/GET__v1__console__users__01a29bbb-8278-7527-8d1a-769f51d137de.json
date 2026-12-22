@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a29bbb-8278-7527-8d1a-769f51d137de",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a29bbb-8278-7527-8d1a-769f51d137de",
+    "email": "mia.foster@example.com",
+    "displayName": "Mia Foster",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-11-26T23:59:59.487Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

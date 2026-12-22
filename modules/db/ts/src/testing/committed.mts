@@ -5,6 +5,7 @@ import pg from 'pg';
 import { afterAll, beforeEach, expect } from 'vitest';
 import { type Db, pgClientDb } from '../services/client.mts';
 import { migrationsTable } from '../services/migrate.mts';
+import { acrossTenants } from '../services/tenant-context.mts';
 import { type SchemaSource, sourceDatabase, sourceMap } from './template.mts';
 
 export interface CommittedDb {
@@ -23,7 +24,11 @@ async function resetSequences(db: Db): Promise<void> {
  * Truncates the tables of the `public` schema that hold rows, and resets the used sequences. The
  * table of applied migrations stays. Gives the truncated table names.
  */
-export async function truncateFilled(db: Db): Promise<string[]> {
+export function truncateFilled(db: Db): Promise<string[]> {
+  return acrossTenants('empty the test database', () => truncateTables(db));
+}
+
+async function truncateTables(db: Db): Promise<string[]> {
   const tables = (
     await db.execute(
       sql`select c.relname as name from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind in ('r', 'p') and c.relname <> ${migrationsTable(db.tables)} order by c.relname`,

@@ -87,9 +87,10 @@ export {
   type OutboxOptions,
   writeOutbox,
 } from './services/outbox.mts';
-export { nextRun, registeredSchedules, type Schedule, schedule, Scheduler, schedulerLockName, unschedule } from './services/schedule.mts';
+export { nextRun, registeredSchedules, type Schedule, schedule, type ScheduleOptions, Scheduler, schedulerLockName, type ScheduleTenants, unschedule } from './services/schedule.mts';
 export { QueueWorker, type Worker, type WorkerOptions } from './services/worker.mts';
 export { effects, inbound, jobs, outboxDeliveries, outboxEvents, pauses, queueTables, schedules } from './schema.mts';
 export { type QueueConfig, queueConfig } from './config.mts';
 export { queueProvider } from './provider.mts';
-export { INTERVALS, OUTBOX, QUEUE } from './tokens.mts';
+export type { ActiveTenants } from './services/tenants.mts';
+export { ACTIVE_TENANTS, INTERVALS, OUTBOX, QUEUE } from './tokens.mts';

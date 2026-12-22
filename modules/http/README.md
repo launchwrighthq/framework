@@ -70,7 +70,9 @@ gives text. Any other value gives JSON. A thrown `HttpError` gives its status. A
 
 `name`, `prefix`, `locales`, `auth`, `permission`, `middleware`, `ssr`, `app`, `rateLimit`, `cache`,
 `csrf`, `csrfOrigin`, `cors`, `bodyLimit`, `bodyLimitAfterMiddleware`, `timeout`, `admission` and `og`. A route can override `auth`, `permission`,
-`rateLimit`, `cache`, `csrf`, `bodyLimit`, `bodyLimitAfterMiddleware`, `timeout` and `admission`, and can add middleware. `r.api({ version: 'v1' })` puts its routes
+`rateLimit`, `cache`, `csrf`, `bodyLimit`, `bodyLimitAfterMiddleware`, `timeout` and `admission`, and can add middleware. The route option `body: 'raw'` leaves the request
+body unread: `input` holds the query and the path values, `body` is undefined, and the handler reads
+`ctx.req`, also when the body is bad JSON. `r.api({ version: 'v1' })` puts its routes
 under `/v1` and gives each route `version`. The `api` module adds the 410, `Deprecation` and `Sunset`
 rules of spec 2.15.
 
@@ -493,6 +495,14 @@ A forward route sends the `traceparent` and `x-request-id` of the request to the
 a Python app behind it continues the trace. A job that the request queues and an event that it
 writes carry the trace too (see the `queue` module). The guide page is
 `docs/site/basics/tracing.md`.
+
+## Tenant frame
+
+In an app that binds the `DB` token of `db`, `buildHonoApp` runs each request in its own empty
+tenant frame (`runInTenantFrame`). The tenant middleware and the session guard set the tenant of
+that frame, so parallel requests never see the tenant of each other. A handler that returns a
+`Response`, and a page renderer, may stream the body: the stream reads its source in the tenant and
+the trace of the request. `db` is an optional peer, and an app without it opens no frame.
 
 ## HTTP client
 

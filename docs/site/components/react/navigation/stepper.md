@@ -4,7 +4,7 @@
 
 Kit: Admin kit (React). Group: Navigation.
 
-The steps of a flow. Done steps are marked, and the current step is announced as the current step.
+The steps of a flow. Done steps are marked and can be buttons, and the current step is announced as the current step. The vertical form shows the progress of a job.
 
 ## Examples
 
@@ -19,6 +19,8 @@ import { Stepper } from '@launchwrighthq/ui/react';
   steps={["Account","Plan","Payment","Done"]}
   current={1}
   label="Sign-up steps"
+  failed={{}}
+  size="md"
  />
 ```
 
@@ -33,6 +35,8 @@ import { Stepper } from '@launchwrighthq/ui/react';
   steps={["Account","Plan","Payment","Done"]}
   current={0}
   label="Sign-up steps"
+  failed={{}}
+  size="md"
  />
 ```
 
@@ -47,6 +51,58 @@ import { Stepper } from '@launchwrighthq/ui/react';
   steps={["Account","Plan","Payment","Done"]}
   current={4}
   label="Sign-up steps"
+  failed={{}}
+  size="md"
+ />
+```
+
+### Small
+
+<KitExample kit="react" story="stepper" preset="small" layout="fill" />
+
+```tsx
+import { Stepper } from '@launchwrighthq/ui/react';
+
+<Stepper
+  steps={["Account","Plan","Payment","Done"]}
+  current={1}
+  label="Sign-up steps"
+  failed={{}}
+  size="sm"
+ />
+```
+
+### Failed
+
+<KitExample kit="react" story="stepper" preset="failed" layout="fill" />
+
+```tsx
+import { Stepper } from '@launchwrighthq/ui/react';
+
+<Stepper
+  steps={["Account","Plan","Payment","Done"]}
+  current={3}
+  label="Sign-up steps"
+  failed={{"2":"The card was refused."}}
+  size="md"
+ />
+```
+
+### Job
+
+<KitExample kit="react" story="stepper" preset="job" layout="fill" />
+
+```tsx
+import { Stepper } from '@launchwrighthq/ui/react';
+
+<Stepper
+  steps={["Read the file","Check the rows","Write the records","Send the report"]}
+  current={2}
+  label="Sign-up steps"
+  running
+  failed={{}}
+  size="md"
+  vertical
  />
 ```
 
@@ -57,8 +113,13 @@ import { Stepper } from '@launchwrighthq/ui/react';
 | `steps` | `ReactNode[]` | `["Account","Plan","Payment","Done"]` | The step labels. |
 | `current` | `number` | `1` | The index of the current step, from 0. |
 | `label` | `string` | `"Sign-up steps"` | The name of the list for assistive technology. |
+| `onPick` | `function` |  | Makes each done step a button. Called with its index. |
+| `running` | `boolean` | `false` | The current step is at work. |
+| `failed` | `Record<number, ReactNode>` | `{}` | The failed steps by index, each with its message. |
+| `size` | `'sm' \| 'md'` | `"md"` | The size of the marks. |
+| `vertical` | `boolean` | `false` | One step per line with a state icon. |
 
 ## Links
 
 - <a href="/framework/examples/admin/ui-elements/navigation" target="_self">Open in the Admin example</a>
-- [The source of Stepper on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/wayfinding.tsx)
+- [The source of Stepper on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/stepper.tsx)

@@ -13,11 +13,11 @@ app_credit_grants = sa.Table(
     'credit_grants',
     metadata,
     sa.Column('id', sa.Uuid(as_uuid=False), primary_key=True, nullable=False, server_default=sa.text('gen_random_uuid()'), default=uuidv7),
-    sa.Column('tenant_id', sa.Uuid(as_uuid=False), nullable=False),
     sa.Column('user_id', sa.Uuid(as_uuid=False), nullable=False),
     sa.Column('claim_id', sa.Uuid(as_uuid=False), nullable=False),
     sa.Column('credits', sa.Integer(), nullable=False),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
+    sa.Column('tenant_id', sa.Uuid(as_uuid=False), nullable=False),
     sa.Index('credit_grants_tenant_id_index', 'tenant_id', unique=False),
-    sa.Index('app_credit_grants_claim_unique', 'claim_id', unique=True),
+    sa.Index('app_credit_grants_claim_unique', 'tenant_id', 'claim_id', unique=True),
 )

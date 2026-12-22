@@ -37,7 +37,7 @@ export function lwPlaywright(opts: LwPlaywrightOptions = {}): PlaywrightTestConf
     expect: { timeout: TIMEOUTS.playwright.expect * 1000 },
     use: { trace: 'retain-on-failure' },
     ...(opts.server
-      ? { globalSetup: fileURLToPath(new URL('./services/global-setup.mts', import.meta.url)), metadata: { [SERVER_KEY]: opts.server } }
+      ? { globalSetup: fileURLToPath(new URL('../services/playwright-setup-entry.mjs', import.meta.url)), metadata: { [SERVER_KEY]: opts.server } }
       : {}),
   };
 }

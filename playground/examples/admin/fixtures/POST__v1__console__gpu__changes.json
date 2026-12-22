@@ -1,0 +1,11 @@
+{
+  "method": "POST",
+  "path": "/v1/console/gpu/changes",
+  "query": "",
+  "status": 200,
+  "body": {
+    "saved": [
+      "gpu.limit.mode"
+    ]
+  }
+}

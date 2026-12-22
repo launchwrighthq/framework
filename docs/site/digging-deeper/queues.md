@@ -11,6 +11,8 @@ sources:
   - modules/queue/ts/src/services/manager.mts
   - modules/queue/ts/src/services/kinds.mts
   - modules/queue/ts/src/services/worker.mts
+  - modules/queue/ts/src/services/execute.mts
+  - modules/queue/ts/src/services/tenants.mts
   - modules/queue/ts/src/services/metrics.mts
   - modules/queue/ts/src/drivers/queue/contract.mts
   - modules/queue/ts/src/drivers/queue/fake.mts
@@ -42,6 +44,7 @@ synced:
   - [The Job Context](#the-job-context)
 - [Dispatching Jobs](#dispatching-jobs)
   - [Delays and Priority](#delays-and-priority)
+  - [The Tenant of a Job](#the-tenant-of-a-job)
   - [Unique Jobs](#unique-jobs)
   - [Dispatching in a Transaction](#dispatching-in-a-transaction)
   - [Dispatching Many Jobs](#dispatching-many-jobs)
@@ -235,8 +238,8 @@ The second argument of `handle` is a `JobContext`:
 | `container` | A container scope for this run. The worker disposes it after the handler. |
 | `log` | A logger with the job id and kind. |
 
-For a tenant job, `ctx.container` holds `TENANT_SCOPE`, so the tenant-aware services of the
-`db` module see the right tenant. Pass `ctx.signal` to each `fetch` or child process that the
+For a tenant job, `ctx.container` holds `TENANT_SCOPE`, and each query of the handler runs in the
+tenant of the job. See [The Tenant of a Job](#the-tenant-of-a-job). Pass `ctx.signal` to each `fetch` or child process that the
 handler starts, so that a lost lease stops the work.
 
 ## Dispatching Jobs {#dispatching-jobs}
@@ -273,9 +276,29 @@ A future `runAt` needs the `delay` capability. A priority other than 0 needs `pr
 above the `maxDelayMs` of the driver fails with `queue.delay.max`. On `sqs` that limit is 15
 minutes.
 
+### The Tenant of a Job {#the-tenant-of-a-job}
+
+A job belongs to the tenant of the code that dispatches it. `dispatch` stores the
+[ambient tenant](../database/tables-tenancy.md#the-ambient-tenant) in the job row, and the worker
+runs the handler as that tenant. The queries of the handler, and the jobs and events that it adds,
+stay in the tenant. This works the same on every driver, in `dispatchMany` and through the outbox.
+
+The option `tenantId` names another tenant, and `null` makes a job with no tenant:
+
+```ts
+await queue.dispatch(transcodeEpisode, { episodeId: 'ep-42' }); // the tenant of the request
+await queue.dispatch(transcodeEpisode, { episodeId: 'ep-42' }, { tenantId: northId });
+await queue.dispatch(rebuildCharts, undefined, { tenantId: null }); // a system job
+```
+
+A handler of a job with no tenant has no ambient tenant. A query on a tenant table there throws
+`db.tenant.missing`, so the handler names its tenants with `asTenant`, `forEachTenant` or
+`acrossTenants`. To start one job per tenant on a cron, see
+[One Job per Tenant](scheduling.md#one-job-per-tenant).
+
 ### Unique Jobs {#unique-jobs}
 
-`dedupeKey` allows at most one live job per kind and key. A second dispatch with the key of a
+`dedupeKey` allows at most one live job per kind, tenant and key. A second dispatch with the key of a
 queued, running, failed or waiting job returns the id of that job and adds none. The key needs
 the `dedupe` capability, or `exactlyOnceWindow` on an SQS FIFO queue:
 
@@ -283,6 +306,11 @@ the `dedupe` capability, or `exactlyOnceWindow` on an SQS FIFO queue:
 await queue.dispatch(transcodeEpisode, { episodeId: 'ep-42' }, { dedupeKey: 'episode:ep-42' });
 await queue.dispatch(transcodeEpisode, { episodeId: 'ep-42' }, { dedupeKey: 'episode:ep-42' }); // same id
 ```
+
+Two tenants with the same key get two jobs. The `dedupe_key` column holds
+`tenant:<tenant id>:<key>`, and a job with no tenant stores the key as it is. SQL that reads the
+column uses the stored form. `jobDedupeKey(tenantId, key)` makes it, and a queue driver of your own
+calls the function in `enqueue`. The contract suite checks that.
 
 ### Dispatching in a Transaction {#dispatching-in-a-transaction}
 
@@ -293,7 +321,7 @@ job:
 ```ts
 await db.transaction(async (tx) => {
   const episode = await episodes.create(tx, input);
-  await queue.dispatch(transcodeEpisode, { episodeId: episode.id }, { tx, tenantId: episode.tenantId });
+  await queue.dispatch(transcodeEpisode, { episodeId: episode.id }, { tx });
 });
 ```
 
@@ -317,7 +345,7 @@ dedupe key of a live job gives the id of that job. Another driver gets one `disp
 await db.transaction(async (tx) => {
   await queue.dispatchMany(
     transcodeEpisode,
-    episodes.map((e) => ({ payload: { episodeId: e.id }, tenantId: e.tenantId })),
+    episodes.map((e) => ({ payload: { episodeId: e.id } })),
     { tx },
   );
 });
@@ -564,10 +592,12 @@ patterns of equal length that match one registered kind fail boot with `queue.la
 
 With the `rabbitmq` driver, each lane has the quorum queue `<project>.<lane>`, with a delivery limit
 and the dead-letter exchange `<project>.dead`. The worker claims the row and commits before it
-acknowledges the wake message. A wake whose generation is lower than the row's is dropped.
+acknowledges the wake message. A wake whose generation is lower than the row's is dropped. A wake
+of a kind that the worker does not run goes back to the end of its lane while its job waits, so a
+worker of that kind gets it.
 
 With the `bullmq` driver, each lane has the BullMQ queue `wake-<lane>` under the key prefix
-`prefix`. A wake message holds `{ id, generation }`, and its BullMQ job id is
+`prefix`. A wake message holds `{ id, generation, kind }`, and its BullMQ job id is
 `<job id>.<generation>`, so a second wake of one job and generation adds nothing. An idle worker
 takes one message of its lanes with a BullMQ lock of `wakeLockMs` (30 seconds), claims the row
 and commits, then removes the message. A worker with no job kind takes no message. A lane name with a colon fails with `queue.bullmq.lane`, because BullMQ
@@ -575,6 +605,7 @@ refuses a colon in a queue name.
 
 | Case on `bullmq` | Behavior |
 |---|---|
+| Another kind | A wake of a kind that the worker does not run goes back to the end of its lane while its job waits. |
 | Stale message | A wake whose generation is lower than the row's claims nothing and is removed. |
 | Poison message | Data that is not `{ id, generation }` logs `queue.bullmq.poison` and is removed. |
 | Failed claim | A database error returns the message to its queue and raises `queue.bullmq.claim`. |
@@ -692,6 +723,13 @@ await worker.run(stop_event)
 
 The Python `dispatch` takes `tenant_id`, `run_at`, `priority`, `dedupe_key`, `id`, `affinity` and
 `notify`.
+
+Both Python workers run each handler as the tenant of its job, so `scoped(session, table)` of
+`launchwright.db` needs no tenant argument there. `tenant_id=None`, the default, stores the ambient
+tenant. For a system job, dispatch inside `with as_tenant(None):`. The `beat` hook of `SyncWorker`
+runs on another thread with no ambient tenant, so read `ctx.tenant_id` in it. A `dedupe_key` belongs
+to the tenant, and `job_dedupe_key(tenant_id, key)` gives the same stored key as in TS.
+
 A Python handler raises `WaitFor(event)` to give up its lease, as a TS handler
 does. `ctx.effect(name, key, call, policy=, classify=, payload=, quota=)` follows the same effect
 contract, `contracts/jobs/effects.json`, and `@reconciler("feed.publish")` registers a check.
@@ -712,7 +750,8 @@ registers, and a kind of another app keeps its own policy. `worker(on_lease_lost
 
 The `postgres`, `rabbitmq`, `bullmq` and `fake` drivers claim a job when its affinity is null or is one of
 the values of the worker. A worker calls an affinity function before each claim, on the worker
-thread or loop. An error or a bad result logs `queue.worker.hook_failed hook=affinity` and skips
+thread or loop. `driver.claim(affinity=..., only_affinity=True)` leaves the jobs with no affinity. The
+workers do not set it. An error or a bad result logs `queue.worker.hook_failed hook=affinity` and skips
 that claim. Each poll waits for the function, so it must not do I/O. Read the set from a cache
 that your app refreshes from the database, so every replica sees the same set:
 

@@ -10,7 +10,7 @@ import json
 from collections.abc import Awaitable, Callable, Mapping
 from contextlib import AbstractAsyncContextManager
 from datetime import datetime
-from typing import Any
+from typing import Any, TypedDict
 
 import psycopg
 from launchwright.kernel import BaseDriver, LaunchwrightError, SectionModel
@@ -47,6 +47,7 @@ from .contract import (
     LeaseLostHook,
     LostLease,
     Wake,
+    WakeMessage,
     affinity_list,
     call_hook,
     check_event,
@@ -68,10 +69,12 @@ _COLUMNS = (
     " dedupe_key, lease_losses, generation, state_data, affinity, trace"
 )
 
-# A job with an affinity goes only to a claim whose list holds it. With routes, the first payload
-# rule of the job kind whose field reads its value decides; else the kind must be in `plain`.
+# A job with an affinity goes only to a claim whose list holds it. A job with none goes to every
+# claim without `only_affinity`. With routes, the first payload rule of the job kind whose field
+# reads its value decides; else the kind must be in `plain`.
 _CLAIMABLE = (
-    "(affinity IS NULL OR affinity = ANY(%(affinities)s::text[]))"
+    "((affinity IS NULL AND NOT %(only_affinity)s::boolean)"
+    " OR affinity = ANY(%(affinities)s::text[]))"
     " AND (%(routes)s::jsonb IS NULL OR coalesce((SELECT (r->>'take')::boolean"
     " FROM jsonb_array_elements(%(routes)s::jsonb) WITH ORDINALITY AS x(r, n)"
     " WHERE r->>'kind' = kind AND payload->>(r->>'field') = r->>'value' ORDER BY n LIMIT 1),"
@@ -144,11 +147,23 @@ def _claimed(row: Mapping[str, Any]) -> ClaimedJob:
     )
 
 
-def _filter(affinity: ClaimAffinity | None, routes: LaneRoutes | None) -> dict[str, Any]:
-    affinities = affinity_list(affinity)
-    if routes is None:
-        return {"affinities": affinities, "routes": None, "plain": []}
-    return {"affinities": affinities, "routes": routes.as_json(), "plain": list(routes.plain)}
+class ClaimFilter(TypedDict):
+    """The keyword arguments of ``claim_one`` that say which jobs a claim takes."""
+
+    affinity: ClaimAffinity | None
+    only_affinity: bool
+    routes: LaneRoutes | None
+
+
+def _filter(
+    affinity: ClaimAffinity | None, only_affinity: bool, routes: LaneRoutes | None
+) -> dict[str, Any]:
+    return {
+        "affinities": affinity_list(affinity),
+        "only_affinity": only_affinity,
+        "routes": None if routes is None else routes.as_json(),
+        "plain": [] if routes is None else list(routes.plain),
+    }
 
 
 def _wake(row: Mapping[str, Any]) -> Wake:
@@ -340,6 +355,7 @@ class PostgresQueueDriver(BaseDriver):
         limit: int,
         *,
         affinity: ClaimAffinity | None = None,
+        only_affinity: bool = False,
         routes: LaneRoutes | None = None,
     ) -> list[ClaimedJob]:
         if limit < 1:
@@ -359,7 +375,7 @@ class PostgresQueueDriver(BaseDriver):
             "lease": max(1, lease_ms),
             "kinds": kinds,
             "limit": limit,
-            **_filter(affinity, routes),
+            **_filter(affinity, only_affinity, routes),
         }
         async with self._conn() as conn:
             rows = await (await conn.execute(query, params)).fetchall()
@@ -375,6 +391,7 @@ class PostgresQueueDriver(BaseDriver):
         lease_ms: int,
         *,
         affinity: ClaimAffinity | None = None,
+        only_affinity: bool = False,
         routes: LaneRoutes | None = None,
     ) -> ClaimedJob | None:
         """Claim the job of one wake message. None when the job is not due, not of
@@ -399,11 +416,25 @@ class PostgresQueueDriver(BaseDriver):
             "kinds": kinds,
             "owner": owner,
             "lease": max(1, lease_ms),
-            **_filter(affinity, routes),
+            **_filter(affinity, only_affinity, routes),
         }
         async with self._conn() as conn:
             row = await (await conn.execute(query, params)).fetchone()
         return None if row is None else _claimed(row)
+
+    async def _waiting_wake(self, message: WakeMessage) -> Wake | None:
+        """The wake to send again for a message of a kind that the taker does not run. None when
+        the job no longer waits for a worker, so a wake that nobody needs leaves its lane. The
+        payload gives the lane."""
+        query = self._q(
+            "SELECT id, kind, generation, payload FROM {t} WHERE id = %(id)s"
+            " AND generation <= %(generation)s AND state IN ('queued', 'failed')"
+            f" AND run_at <= now() AND {_NOT_PAUSED}"
+        )
+        params = {"id": message.id, "generation": message.generation}
+        async with self._conn() as conn:
+            row = await (await conn.execute(query, params)).fetchone()
+        return None if row is None else _wake(row)
 
     async def _running(
         self,

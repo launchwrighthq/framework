@@ -33,8 +33,8 @@ sources:
   - modules/dev/ts/src/services/envfiles.mts
   - modules/dev/ts/src/services/test-services.mts
 synced:
-  commit: 20d3cbd2c
-  hash: sha256:84fcea24cc02dcce418aa0d909abea86a8cd627c56ef822d057b4737c9c7b928
+  commit: da0b620ad
+  hash: sha256:6be02fb67bac5b5b52f7f94a360b2a4bbfc5fb6ca5472553b38c58ec331eb562
 ---
 
 # Dev Services
@@ -731,7 +731,8 @@ broker `gpu.broker` and the control loop `gpu.control`. The fleet mode decides w
 lw dev --rent speech=1
 ```
 
-`--rent` gives `rent` mode. `--fleet local` uses the GPU of this machine. In the config,
+`--rent` gives `rent` mode. `--fleet local` uses the GPU of this machine. In a plan with card types,
+that GPU is one more card, and each group whose smallest card needs no more VRAM can use it. In the config,
 `dev.fleet.mode` sets the mode of a run without `--fleet`, and `dev.fleet.rent` gives the pools of
 `rent` mode without `--rent`:
 
@@ -749,7 +750,7 @@ These checks run before any service starts:
 
 | Code | When |
 |---|---|
-| `gpu.fleet.budget` | The planner of `gpu`: `rent` mode, and section `gpu` sets no `budget.daily`. The run never invents a cap. |
+| `gpu.fleet.budget` | The planner of `gpu`: `rent` mode, and section `gpu` sets no `budget.daily`. Set an amount, or `'none'` for no limit. The run never invents a cap. |
 | `dev.fleet.planner` | The `planner` of a fleet hook does not load, or exports no `fleetPlanner`. |
 | `dev.fleet.pool` | A pool that the fleet plan does not name, no pool in `rent` mode, or a count outside 1 to 100. |
 | `dev.fleet.shared` | `local` or `rent` mode on a shared database (`REMOTE_DB`). A dev broker there would claim the jobs of that database. In `serve` mode the run starts no fleet process. |

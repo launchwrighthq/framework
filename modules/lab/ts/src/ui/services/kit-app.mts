@@ -10,8 +10,8 @@ import { kitOf } from './mount.mts';
 
 /**
  * The plugins of an app config that a Kit page leaves out, by name prefix: the generated app
- * entries and document, the document budget, the source map upload, the server import paths and
- * the OCR files that the console build copies.
+ * entries and document, the document budget, the source map upload, the server import paths, the
+ * OCR files that the console build copies and the loading screen of the console document.
  */
 export const KIT_SKIPPED_PLUGINS: readonly string[] = [
   'lw-build:client-entries',
@@ -20,6 +20,7 @@ export const KIT_SKIPPED_PLUGINS: readonly string[] = [
   'lw-build:hidden-sourcemaps',
   'lw:framework-import-paths',
   'lw-partners-spend-import-assets',
+  'lw-console:loader',
 ];
 
 export interface KitAppConfig {

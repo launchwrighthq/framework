@@ -20,6 +20,7 @@ describe it. The Python side (`launchwright-kernel`) gives the same concepts on 
 | Sync view | Python only. See "Sync code" below. `to_sync(obj, timeout=None)` gives a `Sync[T]` view of any async object, and `manager.sync()` returns `to_sync(manager)`. `make_sync_container(app, providers, settings, root=..., eager=...)` builds the container of one app for sync code; `SyncContainer` has `get`, `aget`, `resolve`, `close`, `stop` and `run_until_signal`. `Provider.eager`. `SyncRunner` (`run`, `arun`), `run_sync(awaitable)` |
 | Apps | Section `apps` of `launchwright.config.ts`. `resolveApps(project, { hasPackage?, requires? })` gives `ResolvedApp[]` (`name`, `runtime`, `path`, `modules`, `processes`, `servedBy?`, `added?`) with the default path and process, and `DEFAULT_APPS` for a config with no section. `resolveApp`, `checkApps`, `appsContract` (the JSON of `contracts/apps.json`), `appsContractText` and `appsContractDifference(text, apps)` (the file text and its drift, see "The apps contract"), `appDir`, `appPath`, `sectionApps`, `storeApps`, `closeOverRequires`, `processModules`. `projectSections(config, env, stamp, { hasPackage })` puts the resolved apps in section `apps`. `createApp({ app, project })` starts only the modules of that app; see "Apps" below. A process takes `count` (an integer of 1 or more, default 1): `lw dev` starts that many surfaces, and `appsContract` writes it. A process takes `modules`, a part of the app's modules (see "Apps"). Python: `load_apps(root)` reads `contracts/apps.json` into `App` (with `modules_of(process)`) and `AppProcess` (`name`, `command`, `port`, `lanes`, `count`, `modules`), and `select_app(apps, "<app>[.<process>]")` picks one. The container provides `Target` (`app`, `process`, `host`, `name`, `instance`) at APP scope: the app and process of `make_container(app=)` or `make_sync_container`, and the host name. `name` is `<app>.<process>` and `instance` is `<name>@<host>`; both are None in a container without an app |
 | Config | `ConfigStore.section<T>(name)`, validated with zod; `z` is the shared zod |
+| Env markers | `envMarker(i)`, `holdsEnvMarker(text)`, `ENV_MARKER`: the placeholder of an env value while `lw apps contract` evaluates the config. Config code that parses an env value leaves out a value that holds one. TS only |
 | Errors | `LaunchwrightError` (`code`, `context`, `cause`), `BootError`; `messageOf(err)` gives the message and `errorCode(err)` the code of any thrown value (the error name, else `error`), never a message |
 | Events | `defineEvent`, `EventBus` with `on`, `emit`, `setTransport` |
 | Logger | `jsonLogger`: one JSON line per entry. A key is redacted by the word rule of `secrets.redact`: the key holds the words of a term of `DEFAULT_REDACT` in a row, and the last word may take an `s`. The terms are `password`, `secret`, `token`, `authorization`, `api key`, `access key` and `private key`: `api_key`, `Authorization` and `inputTokens` are redacted, `monkey`, `tokenizer`, `key` and `cacheKey` are not. The logger leaves out the bare word `key` of `SECRET_WORDS`, because a log line names cache, storage and config keys. Option `redact` adds terms. Option `allow` (Python `json_logger(allow=...)`) keeps whole keys visible. The project lists of config `secrets.redact` (`words` add terms, `allow` keeps keys) apply too: the secrets provider calls `setRedactLists` (Python `set_redact_lists`) at register, and `redactMatcher` (Python `redact_matcher`) reads the lists at each call. `redactLists` gives the current lists. The lists are one value per process, set from config, so every replica holds the same lists. A word without a letter or a digit throws `kernel.redact.word`. `keyMatcher(terms, { allow })` (Python `key_matcher(terms, allow=...)`) never matches a key of `allow`. `keyWords`, `keyMatcher` and `SECRET_KEY_PATTERN` give the rule (Python: `key_words`, `key_matcher`); `fixtures/secret-keys.cases.json` holds the cases that both sides pass. Python `json_logger(redact=...)` replaces the terms. Option `bindings` goes on every line. The default logger of `createApp` binds `release` of the stamp. Python: `json_logger(..., bindings=...)`, and the container logger binds `release`. Python `hand_over(name='launchwright')` removes the JSON handler of the logger, turns propagation on and clears the level, so the root handlers get its records; `observe.setup` calls it |
@@ -27,7 +28,7 @@ describe it. The Python side (`launchwright-kernel`) gives the same concepts on 
 | Health | `HealthRegistry` with `register` and `run` |
 | Trace | `TraceContext` (`traceId`, `spanId`, `flags`, `requestId`), `startTrace`, `runWithTrace`, `currentTrace`, `traceFields`, `parseTraceparent`, `formatTraceparent`, `REQUEST_ID`, and the row carrier `traceCarrier` and `traceFromCarrier` (`{ traceparent, request_id }`). A W3C `traceparent` and a request id for one unit of work, kept in `AsyncLocalStorage`. `jsonLogger` adds `requestId` and `traceId` to each line inside a trace. Python: `TraceContext`, `start_trace`, `use_trace`, `current_trace`, `trace_fields`, `trace_carrier`, `trace_from_carrier`, kept in a `ContextVar`; `JsonFormatter` adds the same fields. Guide: `docs/site/basics/tracing.md` |
 | Crypto | `safeEqual`: a constant-time compare for signatures and tokens. `@launchwrighthq/kernel/crypto` adds `sigv4(creds, req)`, the AWS Signature Version 4 `authorization` value of an S3-compatible request, with `amzDate`, `signingKey` and `EMPTY_SHA256`. It also holds the one Telegram Mini App `initData` check of `auth` and `telegram`: `verifyInitData(raw, botToken, opts)` (the HMAC form) and `verifyInitDataSignature(raw, botId, { publicKey })` (the Ed25519 form, keys in `TELEGRAM_INIT_DATA_KEYS`). Each gives `auth_date` and the fields, or throws `kernel.initdata.<reason>` |
-| Redaction | `@launchwrighthq/kernel/redact`, which a browser bundle can import: `keyWords`, `keyMatcher(terms, { allow, plural })` (the word rule of a secret key) and `redactValue(value, isSecret)`, a deep copy with `[redacted]` for each secret key |
+| Redaction | `@launchwrighthq/kernel/redact`, which a browser bundle can import: `keyWords`, `keyMatcher(terms, { allow, plural })` (the word rule of a secret key) and `redactValue(value, isSecret)`, a deep copy with `[redacted]` for each secret key. `SECRET_PARAMS` lists the URL parameters that hold a secret although no secret word is in the name, such as `code`, and `secretParam(name)` tests a whole name (Python: `SECRET_PARAMS` and `secret_param` of `launchwright.kernel.key_words`). `fixtures/secret-params.cases.json` holds the list that both sides pass |
 | Commands | `@launchwrighthq/kernel/args`: `parseCommandArgs`, `UsageError`, and `runCommand(run, { err, lines, prefix, format })`, which maps a `UsageError` to exit code 2 with the usage lines and another `LaunchwrightError` to exit code 1 |
 | Child output | `@launchwrighthq/kernel/args`: `childLines(child, on)` calls `on(line, stream)` for each line of the stdout and the stderr of a child process |
 | Generated types | `@launchwrighthq/kernel/text`: `tsType(schema, indent?)` gives the TS type of a JSON Schema |
@@ -41,6 +42,7 @@ describe it. The Python side (`launchwright-kernel`) gives the same concepts on 
 | Testing | `@launchwrighthq/kernel/testing`: `defineContract`, `runContract` for driver contract suites. Option `casesFile` (Python `cases_file`) names a `<kind>.cases.json` file: each code case names a file case, and a file case with `input` and `expect` runs through the `data` function. Python: `define_contract`, `contract_tests` |
 | Module fixtures | `moduleFixture(import.meta.url, '<path>')` gives the URL of `fixtures/<path>` of the module that holds the calling file. Python: `module_fixture('launchwright.<module>', '<path>')` gives the `Path`. An installed package reads its own copy: the npm package carries each path of `launchwright.fixtures` in its `ts/package.json`, and the wheel carries each `../fixtures/` entry of the hatch `force-include` table. A framework checkout reads `modules/<module>/fixtures/`. A source file outside a package throws `kernel.fixture.package`. `tools/tests/guards/repo/module-fixtures.test.mts` fails when a module reads a fixture that its packages do not carry |
 | Import resolution | `resolveImport('<package>[/<subpath>]', root)` gives the real path of the file that an `import` in the project folder `root` loads: the `exports` entry under the ESM conditions `import`, `node`, `module-sync` and `default`, or `main` without `exports`. A tool that loads a project package with `import()` uses it, so a package with `import` and `require` builds loads once. A package or entry that is missing throws `kernel.resolve.failed`. TS only |
+| Dockerfiles | `dockerInstructions(text)` gives each instruction with its line, `dockerCopies(text)` the sources of each `COPY` and `ADD`, and `dockerLayerFindings(text, { matches, appPath })` each dependency install in the wrong place. `isManifestFile(path)` is true for a dependency manifest or a lockfile, and `withAppPath(source, appPath)` replaces the build arg `LW_APP_PATH` in a source. `copyPattern(glob)` gives the regular expression of a `COPY` glob as Docker matches it, or undefined for a wrong glob. See "Dockerfile layers" below. TS only |
 | Source import | `@launchwrighthq/kernel/fs`: `importSource(source, cwd, { code, what })` imports a file path relative to `cwd` or a package that resolves from it, and throws `code` when it does not load |
 | Secret file names | `@launchwrighthq/kernel/fs`: `looksSecret(path)` is true for an env file (not a `.env*.example` template), a private key, a certificate store, a login file such as `.netrc` or `.git-credentials`, `credentials.json` and `.git/config`. `assets` refuses to upload one, and `edge` names each one that a static site leaves out. TS only |
 
@@ -269,8 +271,9 @@ project of v0.1.0 boots as before. A project sets `deployedEnvs: ['staging', 'pr
 
 `make_container` runs `Provider.register(app)` of every provider first, then the boot rules, then
 each `boot(settings)`. `app` is a `BootContext`: `settings`, `kernel`, `lifecycle`,
-`env`, `deployed`, `allows_driver(kind, driver)`, `has(type)` and `boot_rule(name, check)`. A check
-returns None, a reason, or `RuleFinding(key, reason)`. A finding, or a check that raises, fails
+`env`, `deployed`, `allows_driver(kind, driver)`, `has(type)`, `target` and
+`boot_rule(name, check)`. `target` is the app and process that `make_container` runs, or None. A
+check returns None, a reason, or `RuleFinding(key, reason)`. A finding, or a check that raises, fails
 the boot with `BootError('kernel.boot.rule')` that names the module, the key and the env file. A
 second rule of one name fails with `kernel.boot.rule.duplicate`.
 
@@ -514,6 +517,39 @@ stays current. `lw apps contract --check` compares it as well.
 
 A module of `modules` joins the default list of an app when `hasPackage(module, runtime)` is true.
 The default `hasPackage` is true for every module.
+
+## Dockerfile layers
+
+`dockerLayerFindings` reads each stage from top to bottom. A stage that starts `FROM` another stage
+continues it, with its layers and its build args.
+
+| Rule | Finding |
+|---|---|
+| `image.layer-order` | The first dependency install of a package manager runs after a `COPY` or `ADD` of source. |
+| `image.stamp-order` | A dependency install, the first or a later one, runs after an `ARG` of `LW_VERSION`, `LW_RELEASE`, `LW_COMMIT` or `LW_BUILT_AT`. |
+
+- An install is `npm ci`, `npm install`, `pnpm install`, `yarn install`, `uv sync`, `uv pip install`,
+  `uv pip sync` or `pip install`, or a short form such as `npm i`. uv and pip count as one package
+  manager. An install of a tool does not count: `npm install -g pnpm` and `pip install uv`.
+- An install of named packages only, such as `pip install awscli`, gives a finding in the wrong place.
+  It does not count as the first install, so the install of the project after it is judged too.
+- Source is the whole context, a folder outside `vendor/` and `patches/` of the context, or a glob
+  that matches such a folder or a code file, such as `src/*.ts`. A code file is one with an extension
+  of the fixed list `CODE_FILE` in `services/dockerfile.mts`.
+- A file with its full name, a glob of manifests and a `COPY --from` are no source. A path or a glob
+  that matches nothing is no source.
+- `$LW_APP_PATH` in a path is the option `appPath`, so `$LW_APP_PATH/.nvmrc` is a named file. A path
+  with another build arg is source, unless its last part has a file extension. A glob of code files
+  is source there too.
+- A later install of the same package manager after the source gives no `image.layer-order`: it
+  installs the project packages. After a stamp build arg it still gives `image.stamp-order`.
+- `# lw-allow image.layer-order: <reason>` in the `RUN` or on a comment line right above it sets `allowed` to the
+  reason. A comment with no reason does nothing.
+
+`line` is the start of the `RUN`, and `causeLine` is the line of the copy or the `ARG`. `matches`
+takes a source, a plain path or a glob relative to the build context, and gives each file and folder
+that it names as `{ path, folder }`. It gets no whole context, no URL and no path with
+another build arg. Without `appPath`, `$LW_APP_PATH` counts as another build arg.
 
 ## Rules
 

@@ -7,70 +7,136 @@ export type { FactsProviderProps, NowOptions } from './services/facts.tsx';
 /** The server facts of a page payload. */
 export { FACT_COOKIES, type ServerFacts, type Viewport } from '../services/facts.mts';
 export { browserTimeZone, viewportOfWidth, VIEWPORT_FROM } from '../services/live-facts.mts';
-export { Button, Checkbox, Input, Select, Textarea, Toggle } from './services/controls.tsx';
-export type { ButtonProps, ButtonSize, ButtonVariant, CheckboxProps, InputProps, SelectOption, SelectProps, TextareaProps, ToggleProps } from './services/controls.tsx';
-export { CodeInput, CopyButton, Field, MultiSelect, RadioGroup, SearchableSelect, ToggleGroup } from './services/inputs.tsx';
-export type {
-  ChoiceItem,
-  CodeInputProps,
-  CopyButtonProps,
-  FieldControlProps,
-  FieldProps,
-  MultiSelectProps,
-  RadioGroupProps,
-  SearchableSelectProps,
-  SearchOption,
-  ToggleGroupProps,
-} from './services/inputs.tsx';
-export { Avatar, Badge, Card, Skeleton } from './services/display.tsx';
-export type { AvatarProps, BadgeProps, BadgeTone, CardProps, SkeletonProps } from './services/display.tsx';
+export { Button } from './services/button.tsx';
+export { Checkbox, Toggle } from './services/check-inputs.tsx';
+export { Input, Textarea } from './services/text-input.tsx';
+export { Select } from './services/select.tsx';
+export type { ButtonProps, ButtonSize, ButtonVariant } from './services/button.tsx';
+export type { CheckboxProps, ToggleProps } from './services/check-inputs.tsx';
+export type { InputProps, TextareaProps, TextInputSize } from './services/text-input.tsx';
+export type { SelectOption, SelectProps } from './services/select.tsx';
+export { CodeInput } from './services/code-input.tsx';
+export { CopyButton } from './services/copy-button.tsx';
+export { Field } from './services/field.tsx';
+export { MultiSelect } from './services/multi-select.tsx';
+export { RadioGroup } from './services/radio-group.tsx';
+export { SearchableSelect } from './services/searchable-select.tsx';
+export { ToggleGroup } from './services/toggle-group.tsx';
+export type { ChoiceItem } from './services/choice-item.mts';
+export type { CodeInputProps } from './services/code-input.tsx';
+export type { CopyButtonProps } from './services/copy-button.tsx';
+export type { FieldControlProps, FieldCount, FieldExtras, FieldProps } from './services/field.tsx';
+export type { MultiSelectProps } from './services/multi-select.tsx';
+export type { RadioGroupProps, RadioItem } from './services/radio-group.tsx';
+export type { SearchableSelectManyProps, SearchableSelectProps, SearchOption } from './services/searchable-select.tsx';
+export type { OptionPage, OptionSearch } from '../services/machines/option-source.mts';
+export type { ToggleGroupProps, ToggleItem, ToggleLook } from './services/toggle-group.tsx';
+export { Avatar } from './services/avatar.tsx';
+export { Badge } from './services/badge.tsx';
+export { Count, type CountProps } from './services/count.tsx';
+export { Card } from './services/card.tsx';
+export { Skeleton } from './services/skeleton.tsx';
+export type { AvatarProps } from './services/avatar.tsx';
+export type { BadgeProps, BadgeSize, BadgeTone, BadgeVariant } from './services/badge.tsx';
+export type { CardProps } from './services/card.tsx';
+export type { SkeletonProps } from './services/skeleton.tsx';
 export { SectionHead, type SectionHeadProps } from './services/section-head.tsx';
 export type { SectionHeadLevel } from '../services/kit-rules.mts';
-export { Alert, CodePanel, EmptyState, PageHeader, RelativeTime, Spinner, StatCard, StatusBadge, Timeline } from './services/content.tsx';
+export { Alert } from './services/alert.tsx';
+export { CodePanel } from './services/code-panel.tsx';
+export { EmptyState } from './services/empty-state.tsx';
+export { PageHeader } from './services/page-header.tsx';
+export { RelativeTime } from './services/relative-time.tsx';
+export { Spinner, type SpinnerProps } from './services/spinner.tsx';
+export { StatCard } from './services/stat-card.tsx';
+export { StatusBadge } from './services/status-badge.tsx';
+export { Timeline } from './services/timeline.tsx';
 export { BlockSkeleton, ChartSkeleton, ListSkeleton, MapSkeleton, TableSkeleton } from './services/placeholders.tsx';
 export type { BlockSkeletonProps, ChartSkeletonProps, ListSkeletonProps, MapSkeletonProps, TableSkeletonColumn, TableSkeletonProps } from './services/placeholders.tsx';
 export type { ChartSkeletonKind } from '../services/placeholders.mts';
-export type {
-  AlertProps,
-  CodePanelProps,
-  EmptyStateProps,
-  PageHeaderProps,
-  RelativeTimeProps,
-  StatCardProps,
-  StatusBadgeProps,
-  TimelineEvent,
-  TimelineProps,
-} from './services/content.tsx';
-export { createHasOpenOverlay, Dialog, InfoTooltip, OverflowText, Popover, ReasonDialog, Sheet, Toaster, Tooltip, useCloseGuard, useOverlayClose } from './services/overlays.tsx';
-export type {
-  DialogProps,
-  InfoTooltipProps,
-  OverflowTextProps,
-  PopoverProps,
-  ReasonDialogProps,
-  SheetProps,
-  SheetSide,
-  ToasterProps,
-  ToastPlacement,
-  TooltipProps,
-  TooltipTriggerProps,
-} from './services/overlays.tsx';
+export type { AlertProps, AlertTone } from './services/alert.tsx';
+export type { CodePanelProps, CodeTab } from './services/code-panel.tsx';
+export type { EmptyStateProps } from './services/empty-state.tsx';
+export type { PageHeaderProps } from './services/page-header.tsx';
+export type { RelativeTimeProps } from './services/relative-time.tsx';
+export type { StatCardProps } from './services/stat-card.tsx';
+export type { StatusBadgeProps } from './services/status-badge.tsx';
+export type { TimelineEvent, TimelineProps } from './services/timeline.tsx';
+export { createHasOpenOverlay, useCloseGuard, useOverlayClose } from './services/overlay-layer.tsx';
+export { Dialog, DialogBody, DialogFooter, DialogHeader } from './services/dialog.tsx';
+export { InfoTooltip, OverflowText, Tooltip } from './services/tooltip.tsx';
+export { Popover } from './services/popover.tsx';
+export { ReasonDialog } from './services/reason.tsx';
+export { Sheet, SheetBody, SheetFooter, SheetHeader } from './services/sheet.tsx';
+export { Toaster } from './services/toaster.tsx';
+export type { DialogPartProps, DialogProps, DialogSize } from './services/dialog.tsx';
+export type { InfoTooltipProps, OverflowTextProps, TooltipProps, TooltipTriggerProps } from './services/tooltip.tsx';
+export type { PopoverProps } from './services/popover.tsx';
+export type { ReasonDialogProps } from './services/reason.tsx';
+export type { SheetPartProps, SheetProps, SheetSide, SheetSize } from './services/sheet.tsx';
+export type { ToasterProps, ToastPlacement } from './services/toaster.tsx';
 /** The toast queue of the Toaster and its presets. No kernel import, so a browser bundle can take them from here. */
 export { createToastStore, ERROR_TOAST_MS, TOAST_KEYS, TOAST_WORDS, toastPresets } from '../services/toasts.mts';
-export type { Toast, ToastableError, ToastInput, ToastPresets, ToastStore, ToastStoreOptions, ToastTone, ToastWords } from '../services/toasts.mts';
+export type { Toast, ToastableError, ToastAction, ToastInput, ToastPresets, ToastPromiseStates, ToastState, ToastStore, ToastStoreOptions, ToastTone, ToastWords } from '../services/toasts.mts';
+export { SIDEBAR_COLORS, SIDEBAR_ROLES, type SidebarColors, type SidebarRole } from '../services/sidebar-colors.mts';
 /** The overlay stack that both kits write and other code reads. */
 export { dismissOtherOverlays, hasOpenOverlay, isTopOverlay, openOverlayCount, subscribeOverlays, trackOverlay } from '../services/overlay-stack.mts';
 export type { TrackOverlayOptions } from '../services/overlay-stack.mts';
 export type { CloseGuard } from '../services/close-guard.mts';
+/** The control that takes the focus when a panel opens. */
+export { startControl } from '../services/focus.mts';
 export { isScrollLocked, lockScroll, SCROLL_ROOT_ATTRIBUTE } from '../services/scroll-lock.mts';
 export { filterOptions, pageWindow, relativeTime } from '../services/kit-rules.mts';
 export type { PageWindowEntry, StatusTone } from '../services/kit-rules.mts';
-export { AlertDialog, ConfirmDialog } from './services/dialogs.tsx';
-export type { AlertDialogProps, ConfirmDialogProps } from './services/dialogs.tsx';
-export { QrCode } from './services/qr.tsx';
-export type { QrCodeProps } from './services/qr.tsx';
-export { type QrLevel, type QrShape, qrShape } from '../services/qr.mts';
-export { Menu, Tabs } from './services/navigation.tsx';
-export type { MenuItem, MenuProps, TabItem, TabsProps } from './services/navigation.tsx';
-export { Breadcrumb, Pager, Stepper } from './services/wayfinding.tsx';
-export type { BreadcrumbProps, Crumb, PagerProps, StepperProps } from './services/wayfinding.tsx';
+export { AlertDialog, ConfirmDialog } from './services/confirm.tsx';
+export type { AlertDialogProps, ConfirmDialogProps, ConfirmRow } from './services/confirm.tsx';
+export { Menu } from './services/menu.tsx';
+export { Tabs } from './services/tabs.tsx';
+export type { MenuCheckItem, MenuEntry, MenuGroupLabel, MenuItem, MenuProps, MenuRadioItem, MenuSubItem } from './services/menu.tsx';
+export type { MenuSeparator } from '../services/menu-entries.mts';
+export type { PlacementAlign, PlacementSide } from '../services/placement.mts';
+export type { TabItem, TabsProps } from './services/tabs.tsx';
+export { Breadcrumb, Pager } from './services/wayfinding.tsx';
+export type { BreadcrumbProps, Crumb, PagerProps } from './services/wayfinding.tsx';
+export { Stepper } from './services/stepper.tsx';
+export type { StepperProps } from './services/stepper.tsx';
+export { ConfirmProvider, useConfirm } from './services/confirm-provider.tsx';
+export type { Confirm, ConfirmProviderProps, ConfirmRequest } from './services/confirm-provider.tsx';
+export { Guarded } from './services/guarded.tsx';
+export type { GuardedProps } from './services/guarded.tsx';
+export { Collapsible } from './services/collapsible.tsx';
+export type { CollapsibleProps } from './services/collapsible.tsx';
+export { ProgressBar } from './services/progress-bar.tsx';
+export type { ProgressBarProps } from './services/progress-bar.tsx';
+export { LoadingPill } from './services/loading-pill.tsx';
+export type { LoadingPillProps } from './services/loading-pill.tsx';
+export { LivePill } from './services/live-pill.tsx';
+export type { LivePillProps } from './services/live-pill.tsx';
+export { NumberField } from './services/number-field.tsx';
+export type { NumberFieldProps } from './services/number-field.tsx';
+export { FormSection } from './services/form-section.tsx';
+export type { FormSectionProps } from './services/form-section.tsx';
+export { TagChip, TagChipAdd } from './services/tag-chip.tsx';
+export type { TagChipAddProps, TagChipProps } from './services/tag-chip.tsx';
+export { DetailList } from './services/detail-list.tsx';
+export type { DetailItem, DetailListProps } from './services/detail-list.tsx';
+export { DetailHead } from './services/detail-head.tsx';
+export type { DetailFact, DetailHeadProps } from './services/detail-head.tsx';
+export { ListGroup, ListGroupItem } from './services/list-group.tsx';
+export type { ListGroupProps, ListGroupItemProps } from './services/list-group.tsx';
+export { Separator } from './services/separator.tsx';
+export type { SeparatorProps } from './services/separator.tsx';
+export { CountUp } from './services/count-up.tsx';
+export type { CountUpProps } from './services/count-up.tsx';
+export { PhoneFrame } from './services/phone-frame.tsx';
+export type { PhoneFrameProps } from './services/phone-frame.tsx';
+export { DesktopFrame } from './services/desktop-frame.tsx';
+export type { DesktopFrameProps } from './services/desktop-frame.tsx';
+export { DeviceToggle } from './services/device-toggle.tsx';
+export type { DeviceToggleProps } from './services/device-toggle.tsx';
+export { Calendar, type CalendarProps } from './services/calendar.tsx';
+export { DateInput, type DateInputProps } from './services/date-input.tsx';
+export { DateRangeFilter, type DateRangeFilterProps } from './services/date-range-filter.tsx';
+/** The date rules. No kernel import, so a browser bundle takes them from here. */
+export { addDays, addMonths, calendarNames, DATE_WORDS, dateShape, dayOf, daysOfRange, formatDay, instantOf, isCalendarDay, lastDays, minutesOf, monthOf, parseDateText, PRESET_DAYS, presetRange, rangeOfDays, spanLength, startOfDay, weekStartOf, zoneOffset } from '../services/dates.mts';
+export type { CalendarDay, CalendarNames, DateFault, DateRangePreset, DateRangeValue, DateWords, DaySpan, InstantRange, ParsedDate, ParseDateOptions, WeekdayName } from '../services/dates.mts';

@@ -7,6 +7,7 @@ import { type App, provider, type Provider } from '@launchwrighthq/kernel';
 import { REFERRAL_LINKS, REFERRAL_RATES } from '@launchwrighthq/referrals';
 import { WEBHOOKS_IO } from '@launchwrighthq/webhooks';
 import { clockProvider, type ShowcaseClock, showcaseClock } from './clock.mts';
+import { seedGpu } from './gpu.mts';
 import { seedCampaigns } from './messages.mts';
 import { seedPartners, seedPayments } from './money.mts';
 import { seedNotes } from './notes.mts';
@@ -52,6 +53,7 @@ export async function seedShowcase(app: App, clock: ShowcaseClock): Promise<Show
   await seedDomains(app, clock);
   await seedApiKeys(app, staff);
   await seedSettings(app, staff);
+  await seedGpu(app, staff);
   await seedPayments(app, clock, people);
   await seedPartners(app, clock);
   await seedReviews(app, staff);

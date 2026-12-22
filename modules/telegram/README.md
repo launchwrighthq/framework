@@ -268,7 +268,8 @@ providers. The answer has three lines: `<version> (<release>)` from config
 section `stamp`, `Built: <builtAt>`, and `Environment: <name>`, the environment name of the app.
 For a user without the role, `/version` is an unknown command. The menu of the admin role lists
 `/version` with the i18n key `telegram.menu.version` (English fallback "Version and release"). A
-project feature that has a command `version` replaces the built-in one.
+project feature that has a command `version` replaces the built-in one, also when the feature joins
+the registry after boot. A feature that joins after boot takes effect on the next update.
 
 ## Menu sync after a deploy
 
@@ -464,6 +465,10 @@ Telegram account that owns the bots of the project. The skill `lw-telegram-setup
 | `lw tg account rm <label>` | Signs the account out of Telegram, then removes its keys. Without the `_APP` key it cannot sign out: it removes the keys and says that the session can still be alive. |
 | `lw tg setup <bot> [--account <label>]` | The dry run of a setup. |
 | `lw tg setup <bot> --apply [--step <step>]` | Sets the open steps in order. `--from <step>` starts at a step. |
+
+`lw tg` boots every provider that the project exports. A project provider that requires an opt-in
+provider, such as `telegram.stars`, needs that provider in a `*.provider.mts` file in the providers
+folder of the node app. Without it, `lw tg` stops and names both providers.
 
 No command prints a token, a session, a phone number, a password or a webhook secret.
 

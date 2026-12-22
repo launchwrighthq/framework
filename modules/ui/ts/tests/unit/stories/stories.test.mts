@@ -1,5 +1,6 @@
 // The Kit section stories of both kits: every visual component has a story, the two kits list the
 // same stories, and checkStories finds each fault of a story list.
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import * as reactKit from '../../../src/react/index.mts';
 import { stories as reactStories } from '../../../src/react/services/stories/index.mts';
@@ -7,12 +8,23 @@ import * as solidKit from '../../../src/solid/index.mts';
 import { stories as solidStories } from '../../../src/solid/services/stories/index.mts';
 import { action, boolean, checkStories, defineStory, number, presetProps, select, type Story, text } from '../../../src/stories/index.mts';
 
-/** The capitalised exports that draw nothing of their own: providers and contexts. */
-const NOT_VISUAL = new Set(['KitProvider', 'FactsProvider', 'CardFrameContext']);
+/** The allow list of the function exports with no story, such as providers. It only shrinks. */
+const ALLOW_LIST = new URL('../../../../../../tools/fixtures/kit-stories/allowed.txt', import.meta.url);
 
-function components(kit: Record<string, unknown>): string[] {
+/** The names of `kit` in the allow list. */
+function notVisual(kitName: string): string[] {
+  return readFileSync(ALLOW_LIST, 'utf8')
+    .split('\n')
+    .filter((line) => line.trim() !== '' && !line.startsWith('#'))
+    .map((line) => line.trim().split(/\s+/))
+    .filter(([kit]) => kit === kitName)
+    .map(([, name]) => name ?? '');
+}
+
+/** The capitalised function exports of a kit: the components and the providers. */
+function exportedFunctions(kit: Record<string, unknown>): string[] {
   return Object.entries(kit)
-    .filter(([name, value]) => /^[A-Z][a-z]/.test(name) && typeof value === 'function' && !NOT_VISUAL.has(name))
+    .filter(([name, value]) => /^[A-Z][a-z]/.test(name) && typeof value === 'function')
     .map(([name]) => name)
     .sort();
 }
@@ -26,15 +38,23 @@ const kits: Array<[string, Record<string, unknown>, readonly Story[]]> = [
   ['solid', solidKit, solidStories],
 ];
 
-describe.each(kits)('%s kit stories', (_kit, kit, stories) => {
+describe.each(kits)('%s kit stories', (kitName, kit, stories) => {
+  const covered = new Set(stories.flatMap((s) => [s.component, ...(s.parts ?? [])]));
+
   it('pass every check of checkStories', () => {
     expect(checkStories(stories)).toEqual([]);
   });
 
   it('give each visual component export a story', () => {
-    const covered = new Set(stories.map((s) => s.component));
-    const missing = components(kit).filter((name) => !covered.has(kit[name]));
+    const allowed = new Set(notVisual(kitName));
+    const missing = exportedFunctions(kit).filter((name) => !allowed.has(name) && !covered.has(kit[name]));
     expect(missing).toEqual([]);
+  });
+
+  it('keep no stale name in the allow list', () => {
+    const exported = new Set(exportedFunctions(kit));
+    const stale = notVisual(kitName).filter((name) => !exported.has(name) || covered.has(kit[name]));
+    expect(stale).toEqual([]);
   });
 });
 
@@ -47,7 +67,7 @@ describe('kit story parity', () => {
 describe('defineStory', () => {
   it('fills the title, the name and the empty parts from the id', () => {
     const story = defineStory({ id: 'confirm-dialog', group: 'Overlays', component: 'C' });
-    expect(story).toEqual({ id: 'confirm-dialog', group: 'Overlays', title: 'Confirm Dialog', name: 'ConfirmDialog', component: 'C', render: undefined, about: '', from: undefined, layout: 'centered', controls: {}, presets: {} });
+    expect(story).toEqual({ id: 'confirm-dialog', group: 'Overlays', title: 'Confirm Dialog', name: 'ConfirmDialog', component: 'C', parts: [], render: undefined, about: '', from: undefined, layout: 'centered', controls: {}, presets: {} });
   });
 
   it('keeps a given title and name', () => {

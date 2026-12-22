@@ -350,7 +350,7 @@ describe('ConfigService custom scopes and precedence', () => {
     await config.set(key, 1300, 'ann', 'group', { scope: 'group', scopeId: 'g1' });
     await config.set(key, 1400, 'ann', 'account', { scope: 'account', scopeId: 'a1' });
     await config.set(key, 1500, 'ann', 'tenant', { scope: 'tenant', scopeId: TENANT });
-    expect(config.precedence).toEqual(['account', 'group', 'machine', 'tenant', 'global']);
+    expect(config.precedence).toEqual(['account', 'group', 'machine', 'tenant', 'environment', 'global']);
     expect(config.forScope({ account: 'a1', group: 'g1' }).get(key)).toBe(1400);
     expect(config.forScope({ account: 'a2', group: 'g1' }).get(key)).toBe(1300);
     expect(config.forScope({ group: 'g2' }).get(key)).toBe(1200);
@@ -366,7 +366,7 @@ describe('ConfigService custom scopes and precedence', () => {
     const key = 'proxy.timeout_ms';
     await config.set(key, 1300, 'ann', 'group', { scope: 'group', scopeId: 'g1' });
     await config.set(key, 1500, 'ann', 'tenant', { scope: 'tenant', scopeId: TENANT });
-    expect(config.precedence).toEqual(['machine', 'account', 'group', 'tenant', 'global']);
+    expect(config.precedence).toEqual(['machine', 'account', 'group', 'tenant', 'environment', 'global']);
     expect(config.get(key, { tenantId: TENANT, scopeIds: { group: 'g1' } })).toBe(1300);
     expect(config.get(key, { tenantId: TENANT })).toBe(1500);
     await config.set(key, 1200, 'ann', 'this machine', { scope: 'machine' });

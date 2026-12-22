@@ -5,18 +5,14 @@ import { z } from 'zod';
 import { useConsole } from '../../react/services/context.tsx';
 import { usePoll, useWrite } from '../../react/services/data.mts';
 import { DataGrid } from '../../react/services/data-grid.tsx';
-import { FormDialog } from '../../react/services/form-dialog.tsx';
+import { FormSheet } from '../../react/services/form-dialog.tsx';
 import { useZodForm } from '../../react/services/form.tsx';
 import { type PillTone, StatePill, TimeCell } from '../../react/services/grid-cells.tsx';
 import type { RowAction } from '../../react/services/grid-row-actions.tsx';
-import { consolePage } from '../../react/services/page.mts';
 import { ActionButton, PageHeader } from '../../react/services/page-header.tsx';
+import '../../react/services/css/cell.css';
 
-export const meta = consolePage({
-  path: '/domains',
-  permission: 'tenancy.domains',
-  nav: { group: 'setup', parent: 'settings', label: 'console.nav.domains', icon: 'globe', order: 30 },
-});
+export { domainsFacts as meta } from './page-facts.mts';
 
 /** A domain as the page reads it. A write answer can come without its record, so the page never reads one blind. */
 export type DomainRow = Omit<DomainView, 'record'> & { record?: DomainView['record'] | null };
@@ -71,21 +67,23 @@ function AddDomain({ open, onClose, onAdded }: { open: boolean; onClose: () => v
       form.reset(EMPTY);
       onAdded(domain);
     },
+    toastErrors: !open,
     refusals: { 'tenancy.domain.exists': 'This domain is in the list.', 'tenancy.domain.reserved': 'This domain is reserved.' },
   });
   return (
-    <FormDialog
+    <FormSheet
       open={open}
       onClose={onClose}
       title="Add domain"
       description="Then create its TXT record at your DNS provider."
       form={form}
       busy={add.busy}
+      error={add.errorText}
       submitLabel="Add"
       onSubmit={(v) => add.run(v)}
     >
       <Input label="Hostname" placeholder="app.example.com" value={form.values.hostname} error={form.errors.hostname} onChange={(e) => form.set('hostname', e.target.value)} />
-    </FormDialog>
+    </FormSheet>
   );
 }
 

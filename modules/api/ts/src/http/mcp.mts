@@ -1,12 +1,13 @@
 // `POST /mcp`: the MCP server. A bearer API key or an OAuth access token authenticates the caller.
-import { TENANT_SCOPE, tenantScope } from '@launchwrighthq/db';
+import { bindRequestTenant } from '@launchwrighthq/db';
 import { type HandlerFn, HttpError, type RequestContext } from '@launchwrighthq/http';
 import { APP, type Stamp } from '@launchwrighthq/kernel';
+import { requestTenant } from '@launchwrighthq/rbac';
 import type { ApiActor } from '../services/actor.mts';
 import type { CatalogueEntry } from '../services/catalogue.mts';
 import { apiSettings } from '../services/endpoint.mts';
 import { checkBadBearer, countBadBearer } from '../services/bearer.mts';
-import { errorResponse, errorsMapped } from '../services/errors.mts';
+import { mappedErrors } from '../services/errors.mts';
 import { bearerOf, keyActor } from '../services/keys.mts';
 import { McpServer } from '../services/mcp.mts';
 import { API_KEYS, OAUTH } from '../tokens.mts';
@@ -20,10 +21,10 @@ async function mcpActor(ctx: RequestContext, prefix: string): Promise<ApiActor> 
   if (bearer !== undefined) await checkBadBearer(ctx, badBearer);
   const keys = ctx.get(API_KEYS);
   if (bearer !== undefined && keys.format.owns(bearer)) {
-    const record = await keys.verify(bearer);
+    const record = await keys.verify(bearer, requestTenant(ctx));
     if (record !== undefined) actor = keyActor(record, 'mcp', apiSettings(ctx.container).scopes.aliases);
   } else if (bearer !== undefined) {
-    actor = await ctx.get(OAUTH).verifyAccessToken(bearer);
+    actor = await ctx.get(OAUTH).verifyAccessToken(bearer, requestTenant(ctx));
   }
   if (actor === undefined && bearer !== undefined) await countBadBearer(ctx, badBearer);
   if (actor === undefined) {
@@ -37,17 +38,11 @@ async function mcpActor(ctx: RequestContext, prefix: string): Promise<ApiActor> 
 
 export function mcpHandler(entries: readonly CatalogueEntry[], prefix: string): HandlerFn {
   return async ({ ctx }) => {
-    let actor: ApiActor;
-    try {
-      actor = await mcpActor(ctx, prefix);
-    } catch (err) {
-      const cfg = apiSettings(ctx.container);
-      if (err instanceof HttpError && errorsMapped(cfg)) return errorResponse(cfg, err, ctx.route);
-      throw err;
-    }
-    ctx.actor = actor;
-    ctx.container.instance(TENANT_SCOPE, tenantScope(actor.tenantId));
     const cfg = apiSettings(ctx.container);
+    const actor = await mappedErrors(ctx, cfg, () => mcpActor(ctx, prefix));
+    if (actor instanceof Response) return actor;
+    ctx.actor = actor;
+    bindRequestTenant(ctx.container, actor.tenantId);
     const app = ctx.get(APP);
     const log = app.log.child({ module: 'api' });
     const version = cfg.mcp.serverVersion ?? app.config.section<Stamp>('stamp').version;

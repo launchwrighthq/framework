@@ -5,6 +5,7 @@
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { FACT_COOKIES, type ServerFacts, type Viewport } from '../../services/facts.mts';
 import { browserTimeZone, watchViewport, writeFact } from '../../services/live-facts.mts';
+import { onTick } from '../../services/shared-tick.mts';
 
 interface FactsState {
   facts: ServerFacts | undefined;
@@ -64,8 +65,7 @@ export function useNow(opts: NowOptions = {}): number {
     const read = (): number => (clock.current ?? Date.now)();
     setNow(read());
     if (tick <= 0) return undefined;
-    const timer = setInterval(() => setNow(read()), tick);
-    return () => clearInterval(timer);
+    return onTick(tick, () => setNow(read()));
   }, [live, tick]);
   return now;
 }

@@ -97,6 +97,12 @@ export const INSPECT_FORMAT = '{"manifest":{{json .Manifest}},"image":{{json .Im
 
 const NOT_FOUND = /not found|manifest unknown|name unknown|404/i;
 
+/** The tag of the shared build cache of an image. Only a build reads it: no release and no node does. */
+const CACHE_TAG = 'buildcache';
+
+/** The cache reference beside `ref` (`repo:tag`). */
+const cacheRef = (ref: string): string => `${ref.slice(0, ref.lastIndexOf(':'))}:${CACHE_TAG}`;
+
 /** A file name part of an image reference. */
 const refName = (ref: string): string => ref.replace(/[^a-zA-Z0-9]+/g, '-');
 
@@ -137,9 +143,12 @@ class DockerCliRegistry implements Registry {
     return root;
   }
 
-  /** The `buildx build` arguments of `req` in `mode`, with `extra` after the tag and the context folder last. */
+  /**
+   * The `buildx build` arguments of `req` in `mode`, with `extra` after the tag and the context
+   * folder last. Docker warns about a cache tag that the registry lacks, and builds without it.
+   */
   private buildArgs(req: BuildRequest, root: string, mode: '--push' | '--load', extra: string[] = []): string[] {
-    const args = ['buildx', 'build', mode, '--provenance=false', '--platform', req.platforms.join(','), '--file', join(root, req.dockerfile), '--tag', req.ref, ...extra];
+    const args = ['buildx', 'build', mode, '--provenance=false', '--platform', req.platforms.join(','), '--file', join(root, req.dockerfile), '--tag', req.ref, '--cache-from', `type=registry,ref=${cacheRef(req.ref)}`, ...extra];
     for (const [k, v] of Object.entries(req.buildArgs)) args.push('--build-arg', `${k}=${v}`);
     for (const [k, folder] of Object.entries(req.contexts ?? {})) args.push('--build-context', `${k}=${join(root, folder)}`);
     return [...args, join(root, req.context ?? '.')];
@@ -153,7 +162,7 @@ class DockerCliRegistry implements Registry {
   async build(req: BuildRequest, onLine: (line: string) => void): Promise<string> {
     const root = await this.unpack(req);
     const metadata = join(this.dir, `${refName(req.ref)}.metadata.json`);
-    await this.docker(this.buildArgs(req, root, '--push', ['--metadata-file', metadata]), 'deploy.images.build', `cannot build ${req.ref}`, onLine);
+    await this.docker(this.buildArgs(req, root, '--push', ['--tag', cacheRef(req.ref), '--cache-to', 'type=inline', '--metadata-file', metadata]), 'deploy.images.build', `cannot build ${req.ref}`, onLine);
     let digest: unknown;
     try {
       digest = (JSON.parse(await readFile(metadata, 'utf8')) as Record<string, unknown>)['containerimage.digest'];

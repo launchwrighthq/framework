@@ -6,6 +6,7 @@ import { type ConfirmRequest, useConfirm } from './confirm.tsx';
 import { errorText } from './client.mts';
 import type { ConsoleContextValue } from './context.tsx';
 import { type RowSelection, selectionLabel } from './grid-selection.tsx';
+import './css/grid.css';
 
 export interface BulkAction<R> {
   /** A stable id, for the button test id. */

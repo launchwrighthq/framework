@@ -4,19 +4,13 @@ import { z } from 'zod';
 import { useConsole } from '../../react/services/context.tsx';
 import { refreshAll, useWrite } from '../../react/services/data.mts';
 import { EndpointGrid } from '../../react/services/endpoint-grid.tsx';
-import { FormDialog } from '../../react/services/form-dialog.tsx';
+import { FormSheet } from '../../react/services/form-dialog.tsx';
 import { useZodForm } from '../../react/services/form.tsx';
 import { StatePill, TimeCell } from '../../react/services/grid-cells.tsx';
-import { consolePage } from '../../react/services/page.mts';
 import { PageHeader } from '../../react/services/page-header.tsx';
 import { ZodFields } from '../shared/zod-fields.tsx';
 
-export const meta = consolePage({
-  path: '/tenants',
-  permission: 'tenancy.read',
-  scope: 'platform',
-  nav: { group: 'setup', parent: 'tenants', label: 'console.nav.tenants', icon: 'building-2', order: 10 },
-});
+export { tenantsFacts as meta } from './page-facts.mts';
 
 const SLUG_MAX = 63;
 const NAME_MAX = 200;
@@ -29,7 +23,7 @@ const createSchema = z.object({
 });
 const EMPTY: NewTenantInput = { slug: '', name: '' };
 
-function CreateDialog({ open, onClose }: { open: boolean; onClose: () => void }): ReactNode {
+function NewTenant({ open, onClose }: { open: boolean; onClose: () => void }): ReactNode {
   const { client } = useConsole();
   const form = useZodForm<NewTenantInput>(createSchema, EMPTY);
   const write = useWrite((v: NewTenantInput) => client.post<TenantView>('/tenants', v), {
@@ -38,10 +32,11 @@ function CreateDialog({ open, onClose }: { open: boolean; onClose: () => void })
       onClose();
       refreshAll();
     },
+    toastErrors: !open,
     refusals: { 'tenancy.tenant.exists': 'A tenant with this slug exists.', 'tenancy.tenant.slug': 'This is not a tenant slug.' },
   });
   return (
-    <FormDialog open={open} onClose={onClose} title="New tenant" form={form} busy={write.busy} submitLabel="Create tenant" onSubmit={(v) => write.run(v)}>
+    <FormSheet open={open} onClose={onClose} title="New tenant" form={form} busy={write.busy} error={write.errorText} submitLabel="Create tenant" onSubmit={(v) => write.run(v)}>
       <ZodFields
         form={form}
         fields={[
@@ -49,7 +44,7 @@ function CreateDialog({ open, onClose }: { open: boolean; onClose: () => void })
           { key: 'slug', label: 'Slug', kind: 'text', max: SLUG_MAX, info: 'The slug names the tenant in addresses and in the API. It cannot change.' },
         ]}
       />
-    </FormDialog>
+    </FormSheet>
   );
 }
 
@@ -75,7 +70,7 @@ export default function Tenants(): ReactNode {
           { key: 'createdAt', label: 'Created', render: (r) => <TimeCell at={r.createdAt} /> },
         ]}
       />
-      {write ? <CreateDialog open={open} onClose={() => setOpen(false)} /> : null}
+      {write ? <NewTenant open={open} onClose={() => setOpen(false)} /> : null}
     </>
   );
 }

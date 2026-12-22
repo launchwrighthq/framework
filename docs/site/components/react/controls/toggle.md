@@ -28,6 +28,16 @@ import { Toggle } from '@launchwrighthq/ui/react';
 <Toggle label="Dark mode" checked />
 ```
 
+### Invalid
+
+<KitExample kit="react" story="toggle" preset="invalid" />
+
+```tsx
+import { Toggle } from '@launchwrighthq/ui/react';
+
+<Toggle label="Dark mode" invalid />
+```
+
 ### Disabled
 
 <KitExample kit="react" story="toggle" preset="disabled" />
@@ -44,10 +54,11 @@ import { Toggle } from '@launchwrighthq/ui/react';
 |---|---|---|---|
 | `label` | `string` | `"Dark mode"` | The text after the switch. |
 | `checked` | `boolean` | `false` | The state when the parent owns it. |
+| `invalid` | `boolean` | `false` | Marks the switch invalid (aria-invalid). |
 | `disabled` | `boolean` | `false` | Turns the switch off. |
 | `onChange` | `function` |  | Called with the new state. |
 
 ## Links
 
 - <a href="/framework/examples/admin/ui-elements/controls" target="_self">Open in the Admin example</a>
-- [The source of Toggle on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/controls.tsx)
+- [The source of Toggle on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/check-inputs.tsx)

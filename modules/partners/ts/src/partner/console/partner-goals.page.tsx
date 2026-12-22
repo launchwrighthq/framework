@@ -2,22 +2,15 @@
 // The Goals page of the partner console: the numbered goals with their condition and the users who
 // met each, "Show removed", and the goal sheet over the condition registry. A met goal is locked:
 // only its name changes. The server refuses a removal that an integration needs.
-import { consolePage, DataGrid, FormField, PrimaryAction, type RowAction, StatePill, TimeCell, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
+import { DataGrid, FormField, PrimaryAction, type RowAction, StatePill, TimeCell, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
 import { Button, Checkbox, Input, RadioGroup, Sheet, useKitClass } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import { count } from './figures.tsx';
 import { useIntegrations } from './integrations-data.tsx';
 import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
-import { partnerNav } from './top-entries.mts';
 
-export const meta = consolePage({
-  path: '/goals',
-  permission: 'goals.read',
-  kinds: ['partner'],
-  title: 'Goals',
-  nav: partnerNav('goals'),
-});
+export { partnerGoalsFacts as meta } from './page-facts.mts';
 
 export interface GoalRow {
   number: number;

@@ -71,7 +71,7 @@ and `lw-qa-world`. They guide a pass step by step.
 The library also carries the device targets with `lw qa device` ([QA Devices](qa-devices.md)) and
 the issue intake with `lw qa intake` ([QA Intake](qa-intake.md)). Both run with module `qa` alone.
 The `/__states` host and the fake Telegram server with the `/__tg` chat page are library code too.
-`@launchwrighthq/client` re-exports `qaStatesPage`, and `@launchwrighthq/telegram/testing`
+`@launchwrighthq/client/qa` re-exports `qaStatesPage`, and `@launchwrighthq/telegram/testing`
 re-exports `FakeBotApi` and `serveFakeTelegram`, so a project keeps its imports.
 Another module can still extend `lw qa`: `lw qa` loads the export `qaExtension` of each module whose
 config section is named `qa-<x>`. A section whose package does not load fails with `qa.extension`.

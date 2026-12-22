@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { type Clock, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
 import type { ErrorContext, ExceptionInfo } from '../drivers/errors/contract.mts';
 import { PACKAGE_VERSION } from './package.mts';
-import { redact } from './redact.mts';
+import { isSecretParam, redact } from './redact.mts';
 import { scrubValue } from './scrub.mts';
 
 /** The most causes that an event lists after the thrown error. */
@@ -83,7 +83,8 @@ export interface EventOptions {
  * Builds a redacted and scrubbed error event. A LaunchwrightError adds the tag `error.code` and
  * its context as `extra.errorContext`. `redact` replaces the value of each secret key. Then
  * `scrubValue` removes URL passwords, bearer values and bot tokens from every string and drops
- * the keys of `DROPPED_KEYS` (row values of a database error), so no driver sees them.
+ * the keys of `DROPPED_KEYS` (row values of a database error), so no driver sees them. A URL keeps
+ * its query, and only the value of a secret parameter is hidden.
  */
 export function buildEvent(error: unknown, context: ErrorContext = {}, opts: EventOptions = { platform: 'node' }): ErrorEvent {
   const tags: Record<string, string> = { ...context.tags };
@@ -113,5 +114,5 @@ export function buildEvent(error: unknown, context: ErrorContext = {}, opts: Eve
     ...(context.request ? { request: { ...context.request } } : {}),
     sdk: { name: 'launchwright.observe', version: PACKAGE_VERSION },
   };
-  return scrubValue(redact(event), { dropKeys: true });
+  return scrubValue(redact(event), { dropKeys: true, secretParam: isSecretParam });
 }

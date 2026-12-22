@@ -51,4 +51,4 @@ import { CodeInput } from '@launchwrighthq/ui/solid';
 ## Links
 
 - <a href="/framework/examples/client/app/ui-elements/inputs" target="_self">Open in the Client example</a>
-- [The source of CodeInput on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/inputs.tsx)
+- [The source of CodeInput on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/code-input.tsx)

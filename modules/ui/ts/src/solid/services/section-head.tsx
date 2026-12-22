@@ -3,7 +3,8 @@ import { Show, type JSX } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { headingTag, type SectionHeadLevel } from '../../services/kit-rules.mts';
 import { cx, useKitClass } from './context.tsx';
-import { InfoTooltip } from './overlays.tsx';
+import { InfoTooltip } from './tooltip.tsx';
+import '../../services/kit-css/section-head.css';
 
 export interface SectionHeadProps {
   title: JSX.Element;

@@ -27,7 +27,7 @@ A driver names the capabilities that it gives. Code checks one with `driver.supp
 | `priority` | yes | yes | a higher `priority` runs first. |
 | `deadLetter` | yes | yes | a dead job stays in a dead-letter set that `deadLetters()` lists. |
 | `exactlyOnceWindow` | yes | yes | the broker drops a second message with the same dedupe key in a time window (SQS FIFO). |
-| `dedupe` | yes | yes | an enqueue with the `dedupeKey` of a live job of the same kind returns that job (contracts/jobs/states.json). |
+| `dedupe` | yes | yes | an enqueue with the `dedupeKey` of a live job of the same kind and tenant returns that job (contracts/jobs/states.json). |
 | `transactional` | yes | no | `enqueue` takes a `tx`, so the job row commits with the caller's state change. |
 | `notify` | yes | yes | `enqueue` takes a `notify` event, which the end of the job resumes in the transaction of the end. |
 | `wait` | no | yes | a running job can give up its lease and wait for a resume event (`suspend`). |

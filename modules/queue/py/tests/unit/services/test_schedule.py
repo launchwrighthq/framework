@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 
 import pytest
 from launchwright.kernel import LaunchwrightError
-from launchwright.queue import next_run, slot_key
+from launchwright.queue import Scheduler, next_run, slot_key
 
 FRI = datetime(2026, 11, 13, 10, 7, 30, tzinfo=UTC)
 
@@ -45,3 +45,14 @@ def test_refuses_a_cron_that_gives_no_time(cron: str) -> None:
 def test_names_a_slot_as_the_ts_scheduler_does() -> None:
     slot = datetime(2026, 11, 13, 4, 0, tzinfo=UTC)
     assert slot_key("nightly", slot) == "schedule:nightly:2026-11-13T04:00:00.000Z"
+
+
+def test_refuses_a_schedule_per_tenant_with_no_source_of_tenants() -> None:
+    async def dispatch(kind: str, dedupe_key: str) -> str:
+        return dedupe_key
+
+    s = Scheduler("postgresql://unused", dispatch)
+    with pytest.raises(LaunchwrightError) as info:
+        s.add("digest", "0 6 * * *", "py.digest", tenants="each")
+    assert info.value.code == "queue.schedule.tenants"
+    assert info.value.context == {"schedule": "digest"}

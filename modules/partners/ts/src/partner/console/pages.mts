@@ -1,31 +1,33 @@
 // @launchwrighthq/partners/partner/react: the pages of the partner console and the props of its
 // `ConsoleApp`. Build the bundle with `lw console build --kind partner` and the folder of these
 // pages in `console-kinds.json`: `{ "partner": ["/partners/ts/src/partner/"] }`.
-import { type ConsoleAppProps, createConsoleClient, createConsoleSignInClient, type PageEntry } from '@launchwrighthq/console/react';
-import * as api from './partner-api.page.tsx';
-import * as bot from './partner-bot.page.tsx';
-import * as bots from './partner-bots.page.tsx';
-import * as broadcasts from './partner-broadcasts.page.tsx';
-import * as campaign from './partner-campaign.page.tsx';
-import * as campaigns from './partner-campaigns.page.tsx';
-import * as consent from './partner-consent.page.tsx';
-import * as deliveries from './partner-deliveries.page.tsx';
-import * as docs from './partner-docs.page.tsx';
-import * as domains from './partner-domains.page.tsx';
-import * as events from './partner-events.page.tsx';
-import * as goals from './partner-goals.page.tsx';
-import * as integrations from './partner-integrations.page.tsx';
-import * as landings from './partner-landings.page.tsx';
-import * as links from './partner-links.page.tsx';
-import * as members from './partner-members.page.tsx';
-import * as overview from './partner-overview.page.tsx';
-import * as payments from './partner-payments.page.tsx';
-import * as realtime from './partner-realtime.page.tsx';
-import * as sessions from './partner-sessions.page.tsx';
-import * as settings from './partner-settings.page.tsx';
-import * as settlements from './partner-settlements.page.tsx';
-import * as users from './partner-users.page.tsx';
+import { type ConsoleAppProps, createConsoleClient, createConsoleSignInClient, modulePage, type PageEntry } from '@launchwrighthq/console/react';
 import { KeyedRegistry } from '../../services/registries-console.mts';
+import {
+  partnerApiFacts,
+  partnerBotFacts,
+  partnerBotsFacts,
+  partnerBroadcastsFacts,
+  partnerCampaignFacts,
+  partnerCampaignsFacts,
+  partnerConsentFacts,
+  partnerDeliveriesFacts,
+  partnerDocsFacts,
+  partnerDomainsFacts,
+  partnerEventsFacts,
+  partnerGoalsFacts,
+  partnerIntegrationsFacts,
+  partnerLandingsFacts,
+  partnerLinksFacts,
+  partnerMembersFacts,
+  partnerOverviewFacts,
+  partnerPaymentsFacts,
+  partnerRealtimeFacts,
+  partnerSessionsFacts,
+  partnerSettingsFacts,
+  partnerSettlementsFacts,
+  partnerUsersFacts,
+} from './page-facts.mts';
 import { PARTNER_API_BASE } from './scope.tsx';
 
 export { BotPanel, type BotPanelProps } from './partner-bot.page.tsx';
@@ -66,29 +68,29 @@ export { UsersPanel } from './partner-users.page.tsx';
 export { OperatorPartnerScope, PARTNER_API_BASE, type PartnerScopeHooks, type PartnerScopeValue, usePartnerScope } from './scope.tsx';
 
 export const PARTNER_PAGES: readonly PageEntry[] = [
-  { module: 'partners', page: overview },
-  { module: 'partners', page: realtime },
-  { module: 'partners', page: links },
-  { module: 'partners', page: landings },
-  { module: 'partners', page: bots },
-  { module: 'partners', page: bot },
-  { module: 'partners', page: campaigns },
-  { module: 'partners', page: campaign },
-  { module: 'partners', page: goals },
-  { module: 'partners', page: events },
-  { module: 'partners', page: users },
-  { module: 'partners', page: broadcasts },
-  { module: 'partners', page: payments },
-  { module: 'partners', page: settlements },
-  { module: 'partners', page: integrations },
-  { module: 'partners', page: deliveries },
-  { module: 'partners', page: api },
-  { module: 'partners', page: docs },
-  { module: 'partners', page: domains },
-  { module: 'partners', page: members },
-  { module: 'partners', page: settings },
-  { module: 'partners', page: sessions },
-  { module: 'partners', page: consent },
+  modulePage('partners', partnerOverviewFacts, () => import('./partner-overview.page.tsx')),
+  modulePage('partners', partnerRealtimeFacts, () => import('./partner-realtime.page.tsx')),
+  modulePage('partners', partnerLinksFacts, () => import('./partner-links.page.tsx')),
+  modulePage('partners', partnerLandingsFacts, () => import('./partner-landings.page.tsx')),
+  modulePage('partners', partnerBotsFacts, () => import('./partner-bots.page.tsx')),
+  modulePage('partners', partnerBotFacts, () => import('./partner-bot.page.tsx')),
+  modulePage('partners', partnerCampaignsFacts, () => import('./partner-campaigns.page.tsx')),
+  modulePage('partners', partnerCampaignFacts, () => import('./partner-campaign.page.tsx')),
+  modulePage('partners', partnerGoalsFacts, () => import('./partner-goals.page.tsx')),
+  modulePage('partners', partnerEventsFacts, () => import('./partner-events.page.tsx')),
+  modulePage('partners', partnerUsersFacts, () => import('./partner-users.page.tsx')),
+  modulePage('partners', partnerBroadcastsFacts, () => import('./partner-broadcasts.page.tsx')),
+  modulePage('partners', partnerPaymentsFacts, () => import('./partner-payments.page.tsx')),
+  modulePage('partners', partnerSettlementsFacts, () => import('./partner-settlements.page.tsx')),
+  modulePage('partners', partnerIntegrationsFacts, () => import('./partner-integrations.page.tsx')),
+  modulePage('partners', partnerDeliveriesFacts, () => import('./partner-deliveries.page.tsx')),
+  modulePage('partners', partnerApiFacts, () => import('./partner-api.page.tsx')),
+  modulePage('partners', partnerDocsFacts, () => import('./partner-docs.page.tsx')),
+  modulePage('partners', partnerDomainsFacts, () => import('./partner-domains.page.tsx')),
+  modulePage('partners', partnerMembersFacts, () => import('./partner-members.page.tsx')),
+  modulePage('partners', partnerSettingsFacts, () => import('./partner-settings.page.tsx')),
+  modulePage('partners', partnerSessionsFacts, () => import('./partner-sessions.page.tsx')),
+  modulePage('partners', partnerConsentFacts, () => import('./partner-consent.page.tsx')),
 ];
 
 /** The framework pages, then the pages of the product. A path that two pages share throws `partners.page.duplicate`. */

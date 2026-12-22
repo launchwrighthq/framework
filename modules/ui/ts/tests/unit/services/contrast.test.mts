@@ -1,6 +1,7 @@
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { describe, expect, it } from 'vitest';
-import { assertContrast, buildTokens, checkContrast, CONTRAST_PAIRS, contrastRatio, MIN_RATIO, STATUS_TONES } from '../../../src/index.mts';
+import { assertContrast, checkContrast, CONTRAST_PAIRS, contrastRatio, MIN_RATIO, STATUS_TONES } from '../../../src/index.mts';
+import { buildTokens } from '../../../src/services/theme-entry.mts';
 
 describe('contrast check', () => {
   it('measures the WCAG ratio', () => {

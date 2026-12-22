@@ -4,19 +4,15 @@ import { z } from 'zod';
 import { useConsole } from '../../react/services/context.tsx';
 import { useWrite } from '../../react/services/data.mts';
 import { EndpointGrid } from '../../react/services/endpoint-grid.tsx';
-import { FormDialog } from '../../react/services/form-dialog.tsx';
+import { FormSheet } from '../../react/services/form-dialog.tsx';
 import { useZodForm } from '../../react/services/form.tsx';
 import { type PillTone, StatePill, TimeCell } from '../../react/services/grid-cells.tsx';
 import type { RowAction } from '../../react/services/grid-row-actions.tsx';
-import { consolePage } from '../../react/services/page.mts';
 import { PageHeader } from '../../react/services/page-header.tsx';
 import { ZodFields } from './zod-fields.tsx';
+import '../../react/services/css/cell.css';
 
-export const meta = consolePage({
-  path: '/webhooks',
-  permission: 'webhooks.read',
-  nav: { group: 'platform', parent: 'integrations', label: 'console.nav.webhooks', icon: 'webhook', order: 20 },
-});
+export { webhooksFacts as meta } from './page-facts.mts';
 
 // Local copies of `EndpointView` and `DeliveryView` of `@launchwrighthq/webhooks/console`: the
 // console package does not list `@launchwrighthq/webhooks`, so the page cannot import its types.
@@ -55,7 +51,7 @@ const createSchema = z.object({
 type CreateEndpoint = z.infer<typeof createSchema>;
 const EMPTY: CreateEndpoint = { url: '', events: '*', description: '' };
 
-function CreateEndpointDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (secret: string) => void }): ReactNode {
+function AddEndpoint({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (secret: string) => void }): ReactNode {
   const { client } = useConsole();
   const form = useZodForm<CreateEndpoint>(createSchema, EMPTY);
   const write = useWrite(
@@ -74,6 +70,7 @@ function CreateEndpointDialog({ open, onClose, onCreated }: { open: boolean; onC
         form.reset(EMPTY);
         onCreated(created.secret);
       },
+      toastErrors: !open,
       refusals: {
         'webhooks.url.invalid': 'The URL is refused. Use a public https address.',
         'webhooks.endpoint.invalid': 'An event is a dotted name such as order.paid, a prefix such as order.*, or *.',
@@ -81,7 +78,7 @@ function CreateEndpointDialog({ open, onClose, onCreated }: { open: boolean; onC
     },
   );
   return (
-    <FormDialog open={open} onClose={onClose} title="Add endpoint" description="The endpoint gets a signed POST for each event." form={form} busy={write.busy} submitLabel="Add endpoint" onSubmit={(v) => write.run(v)}>
+    <FormSheet open={open} onClose={onClose} title="Add endpoint" description="The endpoint gets a signed POST for each event." form={form} busy={write.busy} error={write.errorText} submitLabel="Add endpoint" onSubmit={(v) => write.run(v)}>
       <ZodFields
         form={form}
         fields={[
@@ -90,7 +87,7 @@ function CreateEndpointDialog({ open, onClose, onCreated }: { open: boolean; onC
           { key: 'description', label: 'Description', kind: 'text', max: DESCRIPTION_MAX },
         ]}
       />
-    </FormDialog>
+    </FormSheet>
   );
 }
 
@@ -205,11 +202,11 @@ export default function Webhooks(): ReactNode {
           { key: 'createdAt', label: 'Added', render: (r) => <TimeCell at={r.createdAt} /> },
         ]}
       />
-      <Sheet open={selected !== null} onClose={() => setSelected(null)} title={selected ? selected.url : ''} description="The deliveries of the endpoint, newest first." closeLabel="Close" className="lw-console-form-sheet">
+      <Sheet open={selected !== null} onClose={() => setSelected(null)} title={selected ? selected.url : ''} description="The deliveries of the endpoint, newest first." closeLabel="Close" size="xl">
         {selected ? <Deliveries endpoint={selected} version={version} onResent={refresh} /> : null}
       </Sheet>
       {write ? (
-        <CreateEndpointDialog
+        <AddEndpoint
           open={creating}
           onClose={() => setCreating(false)}
           onCreated={(s) => {

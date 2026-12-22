@@ -11,17 +11,25 @@ export const logTransportConfig = z.strictObject({
 });
 export type LogTransportConfig = z.infer<typeof logTransportConfig>;
 
+/** The environments whose log keeps the subject, so a developer reads a sign-in code there. */
+const SUBJECT_ENVS: ReadonlySet<string> = new Set(['local', 'test']);
+
 /**
- * Sends nothing. Writes one `mail.sent` log line per message: recipients, subject, size.
- * A repeated `idempotencyKey` gives the first id and writes no line, as a provider would.
+ * Sends nothing. Writes one `mail.sent` log line per message: recipients, subject, size. Outside
+ * `local` and `test`, the line has `subjectLength` and no subject, because a subject can hold a
+ * sign-in code, and the first send writes one `mail.not_sent` warning. A repeated `idempotencyKey`
+ * gives the first id and writes no line, as a provider would.
  */
 export class LogTransport extends BaseDriver implements MailTransport {
   readonly config: LogTransportConfig;
   private readonly keys = new Map<string, string>();
+  private warned = false;
 
   constructor(
     cfg: Record<string, unknown>,
-    private readonly logger: Pick<Logger, 'info'>,
+    private readonly logger: Pick<Logger, 'info' | 'warn'>,
+    /** The environment name of the app. Without a name, the subject stays out of the log. */
+    private readonly env?: string,
   ) {
     super('log', TRANSPORT_SPEC_VERSION, [...TRANSPORT_CAPABILITIES]);
     this.config = logTransportConfig.parse(cfg);
@@ -33,6 +41,11 @@ export class LogTransport extends BaseDriver implements MailTransport {
     if (repeat) return { messageId: repeat, driver: this.name };
     const messageId = `log-${randomUUID()}`;
     if (m.idempotencyKey !== undefined) this.keys.set(m.idempotencyKey, messageId);
+    const keepSubject = this.env !== undefined && SUBJECT_ENVS.has(this.env);
+    if (!keepSubject && !this.warned) {
+      this.warned = true;
+      this.logger.warn('mail.not_sent', { driver: this.name, env: this.env, hint: 'The log transport sends no mail. Set mail.default to a real transport.' });
+    }
     this.logger.info('mail.sent', {
       driver: this.name,
       messageId,
@@ -40,7 +53,7 @@ export class LogTransport extends BaseDriver implements MailTransport {
       to: m.to.map((a) => a.email),
       cc: m.cc.length,
       bcc: m.bcc.length,
-      subject: m.subject,
+      ...(keepSubject ? { subject: m.subject } : { subjectLength: m.subject.length }),
       htmlBytes: m.html?.length ?? 0,
       textBytes: m.text?.length ?? 0,
       attachments: m.attachments.map((a) => a.filename),

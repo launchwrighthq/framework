@@ -23,6 +23,7 @@ import { type ConsoleIconName, Icon } from './icons.tsx';
 import { LoadFailure } from './load-failure.tsx';
 import type { PreferenceState } from './preferences.mts';
 import { useSearchParams } from './router.tsx';
+import './css/grid.css';
 
 export interface GridColumn<R> {
   key: string;
@@ -140,6 +141,8 @@ interface GridData<R> {
   /** A read runs while old rows show. */
   refetching: boolean;
   error: Error | null;
+  /** The time of the answer that gave the rows, or null when it is not known. */
+  readAt: number | null;
   refresh: () => void;
 }
 
@@ -172,7 +175,7 @@ function useGridOptions<R>(props: DataGridProps<R>, pageSizes: readonly number[]
 
 /** The rows of a grid with `rows`: filtered, sorted and, unless plain, one page of them. */
 function staticData<R>(props: DataGridRowsProps<R>, state: GridState): GridData<R> {
-  const base = { nextCursor: null, loading: false, refetching: false, error: props.error ?? null, refresh: props.onRetry ?? (() => undefined) };
+  const base = { nextCursor: null, loading: false, refetching: false, readAt: null, error: props.error ?? null, refresh: props.onRetry ?? (() => undefined) };
   if (props.rows === undefined) return { ...base, rows: [], total: null, firstLoad: base.error === null };
   const opts = {
     filterTypes: Object.fromEntries((props.filters ?? []).map((f) => [f.key, f.type])),
@@ -208,6 +211,7 @@ function useGridData<R>(props: DataGridProps<R>, state: GridState, wait: boolean
     loading: poll.loading || wait,
     refetching: poll.loading && poll.data !== undefined,
     error: poll.error,
+    readAt: poll.readAt ?? null,
     refresh: poll.refresh,
   };
 }
@@ -396,7 +400,7 @@ function GridView<R>({ props, layout, params, setParams, size }: GridViewProps<R
           menu={{ id: menuId, open: menuOpen, toggle: () => setMenuOpen(!menuOpen), body: menuOpen ? <ColumnMenu id={menuId} layout={layout} t={t} /> : null }}
         />
       )}
-      {data.error ? <LoadFailure error={data.error} onRetry={data.refresh} t={t} className="lw-console-grid-error" /> : null}
+      {data.error ? <LoadFailure error={data.error} onRetry={data.refresh} t={t} className="lw-console-grid-error" {...(data.rows.length > 0 ? { staleAt: data.readAt } : {})} /> : null}
       <GridTable {...parts} data={data} />
       {!data.loading && !data.firstLoad && data.rows.length === 0 && !data.error ? (
         <GridEmpty

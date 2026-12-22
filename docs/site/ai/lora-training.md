@@ -279,7 +279,8 @@ with `reason` `private_address`, `redirect` or `too_large` in its context. When 
 `TrainCallRegistrar(storage, catalog).register(call, result["outputs"], ...)`. The registrar checks
 the summary, copies the file to the catalog key and registers a `pending` row.
 
-Two submits of one live call share the job, because the dedupe key is the call digest. A submit
+Two submits of one live call in one tenant share the job, because the dedupe key is the call digest.
+Two tenants never share a job. A submit
 after `done` gets the checked outputs of the first call. `work_dir` must be new or empty, so use
 one folder per attempt. A wrong output raises `lora.call.output`, and no row is registered.
 
@@ -350,7 +351,7 @@ below:
 | `trainer.drivers.<name>.inheritEnv` | a short list | The names that the trainer gets from the worker. |
 | `storage.driver` | storage default | The storage driver of the LoRA files. |
 | `storage.prefix` | `lora` | The key prefix of the files. |
-| `bases.<key>` | none | A base-model entry: `target`, `trainers`, `loaders`, `aiToolkit`, `musubi`. |
+| `bases.<key>` | none | A base-model entry: `target`, `trainers`, `loaders`, `aiToolkit`, `musubi`, `noiseScheduler`. `noiseScheduler` is the scheduler of an ai-toolkit job, default `flowmatch`. An entry replaces the whole default entry, so an entry of the SD 1.5 or SDXL family sets `ddpm`. |
 
 A bad key fails boot with `BootError` that names the key.
 

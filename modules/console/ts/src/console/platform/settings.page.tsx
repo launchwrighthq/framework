@@ -8,48 +8,51 @@ import { usePoll, useWrite } from '../../react/services/data.mts';
 import { Form, useZodForm, type ZodForm } from '../../react/services/form.tsx';
 import { ChipPicker, FormField, FormSection } from '../../react/services/form-layout.tsx';
 import { JsonEditor, type TypedField, TypedFields } from '../../react/services/json-editor.tsx';
-import { consolePage } from '../../react/services/page.mts';
 import { errorText } from '../../react/services/client.mts';
+import '../../react/services/css/setting.css';
 
-export const meta = consolePage({
-  path: '/settings',
-  permission: 'console.settings.read',
-  scope: 'platform',
-  nav: { group: 'setup', parent: 'settings', label: 'console.nav.general', icon: 'settings', order: 10 },
-});
+export { settingsFacts as meta } from './page-facts.mts';
 
 interface Draft extends Record<string, unknown> {
   /** The value as the field holds it: a boolean, or text (numbers and JSON are parsed on save). */
   value: unknown;
   reason: string;
-  /** `global`, `tenant`, or the custom scope of the scope pick. */
+  /** `global`, `tenant`, `environment`, or the custom scope of the scope pick. */
   scope: string;
 }
 
 /**
  * A setting as `GET /settings` gives it: `SettingView` with a custom scope as a possible source,
- * the scopes of the key besides global and machine, and the family pattern of a family key.
+ * the scopes of the key besides global and machine, the family pattern of a family key, and the
+ * environment of the read for a key that takes scope `environment`.
  */
-export type SettingField = Omit<SettingView, 'source'> & { source: string; scopes?: string[]; family?: string };
+export type SettingField = Omit<SettingView, 'source'> & { source: string; scopes?: string[]; family?: string; environment?: string };
 
-/** The custom scope id that the page reads and writes, for example `{ scope: 'team', id: 'a1' }`. */
+/** The scope id that the page reads and writes, for example `{ scope: 'team', id: 'a1' }` or another environment. */
 export interface ScopePick {
   scope: string;
   id: string;
 }
 
-/** The custom scopes of the fields (every scope besides tenant), in the order they first appear. */
-export function customScopes(fields: readonly SettingField[]): string[] {
+/** The scopes of the fields that take an id (every scope besides tenant), in the order they first appear. */
+export function pickableScopes(fields: readonly SettingField[]): string[] {
   return [...new Set(fields.flatMap((f) => (f.scopes ?? []).filter((s) => s !== 'tenant')))];
 }
 
-/** The rows that a change of `field` can go to: every tenant, this tenant, and the picked custom scope id. */
+/** The name of the global row: it applies to each tenant and environment without a row of its own. */
+function globalLabel(scopes: readonly string[]): string {
+  if (!scopes.includes('environment')) return 'Every tenant';
+  return scopes.includes('tenant') ? 'Every tenant and environment' : 'Every environment';
+}
+
+/** The rows that a change of `field` can go to: the global row, this tenant, the environment of the read, and the picked custom scope id. */
 export function scopeOptions(field: SettingField, pick: ScopePick | null): Array<{ value: string; label: string }> {
   const scopes = field.scopes ?? (field.scope === 'tenant' ? ['tenant'] : []);
   return [
-    { value: 'global', label: 'Every tenant' },
+    { value: 'global', label: globalLabel(scopes) },
     ...(scopes.includes('tenant') ? [{ value: 'tenant', label: 'This tenant' }] : []),
-    ...(pick && scopes.includes(pick.scope) ? [{ value: pick.scope, label: `This ${pick.scope} (${pick.id})` }] : []),
+    ...(scopes.includes('environment') && field.environment !== undefined ? [{ value: 'environment', label: `This environment (${field.environment})` }] : []),
+    ...(pick && pick.scope !== 'environment' && scopes.includes(pick.scope) ? [{ value: pick.scope, label: `This ${pick.scope} (${pick.id})` }] : []),
   ];
 }
 
@@ -183,19 +186,22 @@ export function fieldText(field: Pick<SettingView, 'type' | 'schema'>, value: un
   return String(value);
 }
 
-/** A JSON text that turns into its value. */
-const jsonText = z.string().transform((text, ctx) => {
-  try {
-    return JSON.parse(text) as unknown;
-  } catch (err) {
-    ctx.addIssue({ code: 'custom', message: `This is not JSON: ${errorText(err)}` });
-    return z.NEVER;
-  }
-});
+/** A JSON text that turns into its value. An empty text is null for a `nullable` field. */
+const jsonText = (nullable: boolean): ZodType =>
+  z.string().transform((text, ctx) => {
+    if (nullable && text.trim() === '') return null;
+    try {
+      return JSON.parse(text) as unknown;
+    } catch (err) {
+      ctx.addIssue({ code: 'custom', message: `This is not JSON: ${errorText(err)}` });
+      return z.NEVER;
+    }
+  });
 
 /** The zod schema of the form of one key. It turns the field text into the JSON value. */
 export function draftSchema(field: SettingField): ZodType<Draft> {
   let value: ZodType;
+  let takesEmpty = field.type === 'boolean' || field.type === 'flag';
   switch (field.type) {
     case 'boolean':
       value = z.boolean();
@@ -220,12 +226,14 @@ export function draftSchema(field: SettingField): ZodType<Draft> {
         value = z.record(z.string(), z.unknown());
         break;
       }
-      value = jsonText;
+      value = jsonText(field.nullable);
+      takesEmpty = true;
       break;
     default:
-      value = jsonText;
+      value = jsonText(field.nullable);
+      takesEmpty = true;
   }
-  if (field.nullable && field.type !== 'boolean' && field.type !== 'flag') value = z.union([z.literal('').transform(() => null), value]);
+  if (field.nullable && !takesEmpty) value = z.union([z.literal('').transform(() => null), value]);
   return z.object({ value, reason: z.string().trim().min(1, 'Give the reason for the change'), scope: z.string().min(1) }) as unknown as ZodType<Draft>;
 }
 
@@ -419,14 +427,14 @@ function SettingForm({ field, pick, onSaved }: { field: SettingField; pick: Scop
   );
 }
 
-/** The custom scope id of the reads and writes, for a project with custom scopes. */
+/** The scope id of the reads and writes, for a project whose keys take an environment or a custom scope. */
 function ScopePicker({ scopes, onPick }: { scopes: string[]; onPick: (pick: ScopePick | null) => void }): ReactNode {
   const [scope, setScope] = useState(scopes[0] ?? '');
   const [id, setId] = useState('');
   return (
     <FormSection
       title="Scope"
-      info="The values of one custom scope id, for example one team."
+      info="The values of one scope id, for example one team or another environment."
       columns={2}
       actions={
         <Button size="sm" variant="secondary" onClick={() => onPick(id.trim() === '' ? null : { scope, id: id.trim() })}>
@@ -434,7 +442,7 @@ function ScopePicker({ scopes, onPick }: { scopes: string[]; onPick: (pick: Scop
         </Button>
       }
     >
-      <Select label="Custom scope" value={scope} options={scopes.map((s) => ({ value: s, label: s }))} onChange={(e) => setScope(e.target.value)} />
+      <Select label="Scope name" value={scope} options={scopes.map((s) => ({ value: s, label: s }))} onChange={(e) => setScope(e.target.value)} />
       <Input label="Scope id" value={id} onChange={(e) => setId(e.target.value)} />
     </FormSection>
   );
@@ -445,7 +453,7 @@ export default function Settings(): ReactNode {
   const { client } = useConsole();
   const [pick, setPick] = useState<ScopePick | null>(null);
   const poll = usePoll((signal) => client.get<SettingField[]>('/settings', pick ? { scope: pick.scope, id: pick.id } : undefined, signal), null, { key: pick ? `${pick.scope}:${pick.id}` : '' });
-  const scopes = useMemo(() => customScopes(poll.data ?? []), [poll.data]);
+  const scopes = useMemo(() => pickableScopes(poll.data ?? []), [poll.data]);
   const modules = useMemo(() => {
     const out = new Map<string, SettingField[]>();
     for (const f of poll.data ?? []) out.set(f.module, [...(out.get(f.module) ?? []), f]);

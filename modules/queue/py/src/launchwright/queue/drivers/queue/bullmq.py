@@ -26,8 +26,16 @@ from pydantic.alias_generators import to_camel
 
 from ...services.effect_page import MAX_PAGE_LIMIT
 from ...services.lanes import DEFAULT_LANE, LaneRoutes, Lanes
-from .contract import MAX_RESULT_BYTES, ClaimAffinity, ClaimedJob, Wake, wake_ids
-from .postgres import Connect, PostgresConfig, PostgresQueueDriver, poll_only_patterns
+from .contract import (
+    MAX_RESULT_BYTES,
+    ClaimAffinity,
+    ClaimedJob,
+    SentWakes,
+    Wake,
+    wake_body,
+    wake_message,
+)
+from .postgres import ClaimFilter, Connect, PostgresConfig, PostgresQueueDriver, poll_only_patterns
 
 log = logging.getLogger("launchwright.queue.bullmq")
 
@@ -134,8 +142,7 @@ class WakeRedis:
             "removeOnComplete": True,
             "removeOnFail": True,
         }
-        data = {"id": wake.id, "generation": wake.generation}
-        message = self._bullmq.Job(queue, wake.kind, data, options)
+        message = self._bullmq.Job(queue, wake.kind, wake_body(wake), options)
         # Python ``Job`` adds ``delay: 0`` to the options. Node writes none, and the hash of
         # both languages must be the same.
         del message.opts["delay"]
@@ -385,26 +392,83 @@ class BullMqQueueDriver(PostgresQueueDriver):
         timeout_s: float,
         *,
         affinity: ClaimAffinity | None = None,
+        only_affinity: bool = False,
         routes: LaneRoutes | None = None,
     ) -> ClaimedJob | None:
         """Read the wake queues of ``lanes`` (every lane when empty) until one has a message,
         claim its job and commit, then remove the message. None after ``timeout_s``, or for a
         stale or poison message. A failed claim gives the message back and raises
-        ``queue.bullmq.claim``. A failed read raises ``queue.bullmq.consume``."""
+        ``queue.bullmq.claim``. A failed read raises ``queue.bullmq.consume``. A wake of a kind
+        outside ``kinds`` goes back to its lane as a new message, and the wait goes on."""
+        claims: ClaimFilter = {
+            "affinity": affinity,
+            "only_affinity": only_affinity,
+            "routes": routes,
+        }
         names = lanes or self._lanes.names
         deadline = self._wake_clock.timestamp() + timeout_s
-        taken = await self._take(names, owner)
-        while taken is None:
+        sent = SentWakes()
+        while True:
+            taken = await self._take(names, owner)
+            read_on = False
+            if taken is not None:
+                if not await self._sent_again(taken, kinds):
+                    return await self._claim_taken(taken, kinds, owner, lease_ms, claims)
+                # A lane that holds only wakes of other kinds must not hide the other lanes.
+                names = [*names[1:], *names[:1]]
+                read_on = not sent.came_around(str(taken.message.id))
             left = deadline - self._wake_clock.timestamp()
             if left <= 0:
                 return None
+            if read_on:
+                continue
             await self._wake_clock.sleep(min(self.bullmq.poll_slice_ms / 1000, left))
-            taken = await self._take(names, owner)
+
+    async def _sent_again(self, taken: _Taken, kinds: list[str]) -> bool:
+        """True for a wake of a kind outside ``kinds``. Its message is removed, and a new one goes
+        out while the job still waits."""
+        if taken.message.deferredFailure:
+            return False
+        try:
+            message = wake_message(taken.message.data, "queue.bullmq.poison")
+        except LaunchwrightError:
+            # ``_claim_taken`` logs a poison message and removes it.
+            return False
+        if not message.left_out(kinds):
+            return False
+        try:
+            again = await self._waiting_wake(message)
+        except (LaunchwrightError, psycopg.Error) as error:
+            await self._settle(taken, "back")
+            raise self._claim_error(message.id, message.generation) from error
+        # The new message has the BullMQ id of the taken one, so it goes out after the removal.
+        await self._settle(taken, "remove")
+        if again is not None:
+            await self.wake(again)
+        return True
+
+    def _claim_error(self, job_id: str, generation: int) -> LaunchwrightError:
+        return LaunchwrightError(
+            "queue.bullmq.claim",
+            f"Cannot claim job {job_id} of a wake message. The message is back in its queue.",
+            context={"id": job_id, "generation": generation},
+        )
+
+    async def _claim_taken(
+        self,
+        taken: _Taken,
+        kinds: list[str],
+        owner: str,
+        lease_ms: int,
+        claims: ClaimFilter,
+    ) -> ClaimedJob | None:
+        """Claim the job of a taken message and remove the message. None for a stale message, a
+        poison one and one that BullMQ gave up on."""
         if taken.message.deferredFailure:
             await self._settle(taken, "fail")
             return None
         try:
-            job_id, generation = wake_ids(taken.message.data, "queue.bullmq.poison")
+            message = wake_message(taken.message.data, "queue.bullmq.poison")
         except LaunchwrightError as error:
             log.warning(
                 "%s queue=%s message=%s: the message is removed",
@@ -414,17 +478,12 @@ class BullMqQueueDriver(PostgresQueueDriver):
             )
             await self._settle(taken, "remove")
             return None
+        job_id, generation = message.id, message.generation
         try:
-            job = await self.claim_one(
-                job_id, generation, kinds, owner, lease_ms, affinity=affinity, routes=routes
-            )
+            job = await self.claim_one(job_id, generation, kinds, owner, lease_ms, **claims)
         except (LaunchwrightError, psycopg.Error) as error:
             await self._settle(taken, "back")
-            raise LaunchwrightError(
-                "queue.bullmq.claim",
-                f"Cannot claim job {job_id} of a wake message. The message is back in its queue.",
-                context={"id": job_id, "generation": generation},
-            ) from error
+            raise self._claim_error(message.id, message.generation) from error
         await self._settle(taken, "remove")
         return job
 

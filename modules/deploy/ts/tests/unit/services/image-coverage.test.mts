@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkImageCoverage } from '../../../src/services/image-coverage.mts';
+import { checkImageCoverage, type CoverageInput } from '../../../src/services/image-coverage.mts';
 import { FakeGitTree, projectFiles } from '../../support/git-tree.mts';
 
 describe('checkImageCoverage', () => {
@@ -26,5 +26,44 @@ describe('checkImageCoverage', () => {
     const git = new FakeGitTree();
     const commit = git.commit(projectFiles());
     expect((await checkImageCoverage({ git, commit })).map((f) => f.folder)).toEqual(['apps/console']);
+  });
+
+  it('counts a folder that only a COPY line of an app Dockerfile names', async () => {
+    const git = new FakeGitTree();
+    const commit = git.commit({ ...projectFiles(), 'packages/extra/index.mts': 'export {};\n', 'apps/api/Dockerfile': 'FROM node:22\nCOPY packages/extra packages/extra\n' });
+    expect(await checkImageCoverage({ git, commit, ignore: ['apps/console'] })).toEqual([]);
+  });
+
+  it('reads the Dockerfile of a build entry', async () => {
+    const git = new FakeGitTree();
+    const commit = git.commit({ ...projectFiles(), 'packages/extra/index.mts': 'export {};\n', 'Dockerfile.api': 'FROM node:22\nCOPY packages/extra extra\n' });
+    const found = async (build: CoverageInput['build']) => (await checkImageCoverage({ git, commit, ignore: ['apps/console'], ...(build === undefined ? {} : { build }) })).map((f) => f.folder);
+    expect([await found({ api: { dockerfile: 'Dockerfile.api' } }), await found(undefined)]).toEqual([[], ['packages/extra']]);
+  });
+
+  it('finds a package folder of which an image takes only the manifest', async () => {
+    const found = async (...lines: string[]) => {
+      const git = new FakeGitTree();
+      const orphan = { 'packages/orphan/package.json': '{"name":"@acme/orphan"}\n', 'packages/orphan/setup.py': '', 'packages/orphan/tsconfig.json': '{}\n', 'packages/orphan/tsconfig.build.json': '{}\n', 'packages/orphan/index.mts': 'export {};\n' };
+      const commit = git.commit({ ...projectFiles(), ...orphan, 'apps/api/Dockerfile': ['FROM node:22', ...lines, ''].join('\n') });
+      return (await checkImageCoverage({ git, commit, ignore: ['apps/console'] })).map((f) => f.folder);
+    };
+    expect(await found('COPY --parents **/package.json ./')).toEqual(['packages/orphan']);
+    expect(await found('COPY packages/orphan/package.json ./')).toEqual(['packages/orphan']);
+    expect(await found('COPY --parents **/package.json **/tsconfig*.json ./')).toEqual(['packages/orphan']);
+    expect(await found('COPY --parents **/setup.py ./')).toEqual(['packages/orphan']);
+    expect(await found('COPY --parents **/package.json ./', 'COPY packages/orphan orphan')).toEqual([]);
+  });
+
+  it('counts the inputs, the contexts and the Dockerfile of an extra image', async () => {
+    const git = new FakeGitTree();
+    const packages = Object.fromEntries(['one', 'two', 'three'].map((name) => [`packages/${name}/index.mts`, 'export {};\n']));
+    const commit = git.commit({ ...projectFiles(), ...packages, 'Dockerfile.admin': 'FROM nginx\nCOPY apps/console /srv\n' });
+    const found = async (extra: CoverageInput['extra']) => (await checkImageCoverage({ git, commit, ...(extra === undefined ? {} : { extra }) })).map((f) => f.folder);
+    const dockerfile = 'Dockerfile.admin';
+    expect(await found(undefined)).toEqual(['apps/console', 'packages/one', 'packages/three', 'packages/two']);
+    expect(await found({ admin: { dockerfile } })).toEqual(['packages/one', 'packages/three', 'packages/two']);
+    expect(await found({ admin: { dockerfile, inputs: ['packages/two'], contexts: { three: 'packages/three' } } })).toEqual(['packages/one']);
+    expect(await found({ admin: { dockerfile, context: 'packages/one' } })).toEqual(['apps/console', 'packages/three', 'packages/two']);
   });
 });

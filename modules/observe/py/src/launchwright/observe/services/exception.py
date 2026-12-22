@@ -10,7 +10,7 @@ from typing import Any
 from launchwright.kernel import Clock, LaunchwrightError, SystemClock
 from launchwright.observe.drivers.errors.contract import ErrorContext
 from launchwright.observe.services.package import PACKAGE_VERSION
-from launchwright.observe.services.redact import redact
+from launchwright.observe.services.redact import is_secret_param, redact
 from launchwright.observe.services.scrub import scrub_value
 
 MAX_CAUSES = 5
@@ -80,7 +80,8 @@ def build_event(
     """Build a redacted and scrubbed event. A ``LaunchwrightError`` adds the tag ``error.code``
     and its context as ``extra.errorContext``. ``scrub_value`` removes URL passwords, bearer
     values and bot tokens from every string, the exception values included, and drops the keys
-    of ``DROPPED_KEYS``, so no error tracker sees them. ``clock`` gives ``timestamp``."""
+    of ``DROPPED_KEYS``, so no error tracker sees them. A URL keeps its query, and only the value of
+    a secret parameter is hidden. ``clock`` gives ``timestamp``."""
     ctx: ErrorContext = context or {}
     tags: dict[str, Any] = dict(ctx.get("tags", {}))
     extra: dict[str, Any] = dict(ctx.get("extra", {}))
@@ -112,5 +113,7 @@ def build_event(
     if "request" in ctx:
         event["request"] = dict(ctx["request"])
     event["sdk"] = dict(SDK)
-    cleaned: dict[str, Any] = scrub_value(redact(event), drop_keys=True)
+    cleaned: dict[str, Any] = scrub_value(
+        redact(event), drop_keys=True, secret_param=is_secret_param
+    )
     return cleaned

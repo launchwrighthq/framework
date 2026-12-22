@@ -9,6 +9,7 @@ export const qrStories: Story[] = [
     name: 'QrCode',
     group: 'Content',
     component: QrCode,
+    from: '@launchwrighthq/ui/react/qr',
     about: 'A QR code as one SVG image. It draws dark modules on a white square in both colour modes, as a scanner needs.',
     controls: {
       value: text('https://example.com/invoices/42', { about: 'The text that the code holds, for example a link.' }),

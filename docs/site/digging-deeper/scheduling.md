@@ -6,6 +6,7 @@ sources:
   - modules/queue/ts/src/provider.mts
   - modules/queue/ts/src/tokens.mts
   - modules/queue/ts/src/services/schedule.mts
+  - modules/queue/ts/src/services/tenants.mts
   - modules/queue/ts/src/services/leader.mts
   - modules/queue/ts/src/services/lock.mts
   - modules/queue/ts/src/services/interval.mts
@@ -23,6 +24,7 @@ synced:
 - [Defining a Schedule](#defining-a-schedule)
   - [Cron Expressions](#cron-expressions)
   - [Where to Register](#where-to-register)
+  - [One Job per Tenant](#one-job-per-tenant)
   - [Two Apps on One Database](#two-apps-on-one-database)
 - [How a Slot Runs](#how-a-slot-runs)
   - [Missed Slots](#missed-slots)
@@ -112,6 +114,32 @@ The registry lives in the process. Call `schedule()` in a file that the worker p
 for example from the `boot()` of a provider. The worker that holds the lock dispatches only the
 schedules that its own process registered. So register each schedule in every worker process.
 
+### One Job per Tenant {#one-job-per-tenant}
+
+A schedule starts one job with no tenant. `tenants: 'each'` starts one job per active tenant at each
+slot, and each job runs in its tenant:
+
+```ts
+schedule('podcasts.refresh_feeds', '0 * * * *', refreshFeeds, { tenants: 'each' });
+```
+
+The dedupe key of the slot belongs to the tenant, so each tenant gets its job once. The active
+tenants come from the token `ACTIVE_TENANTS`:
+
+| App | Tenants |
+|---|---|
+| With the `tenancy` module | The active tenants. The module binds the token. |
+| With `db.defaultTenant: true` and no token | The default tenant. |
+| Any other app | None. The slot stays due, and the tick fails with `queue.schedule.tenants`. |
+
+An app with its own list of tenants binds the token itself. The function returns the tenant ids:
+
+```ts
+import { ACTIVE_TENANTS } from '@launchwrighthq/queue';
+
+app.singleton(ACTIVE_TENANTS, (c) => async () => c.get(NETWORKS).activeIds());
+```
+
 ### Two Apps on One Database {#two-apps-on-one-database}
 
 Each app has its own scheduler lock, `queue.scheduler.<app>`. The app comes from
@@ -152,8 +180,10 @@ The order of the claim and the dispatch depends on the default queue driver:
 
 The dedupe key means that two schedulers never run one slot twice, also when a lock changes hands.
 The key needs a queue driver with `dedupe` or `exactlyOnceWindow`. On a driver without them, the
-scheduler dispatches without a key. `new Scheduler(db, dispatch, log, clock, lock, mode)` takes the
-mode `'transaction'` or `'dispatch-first'` (the default) when you build it outside the manager.
+scheduler dispatches without a key. `new Scheduler(db, dispatch, log, clock, lock, mode, activeTenants)`
+takes the mode `'transaction'` or `'dispatch-first'` (the default) when you build it outside the
+manager. `activeTenants` is a function that returns the value of `ACTIVE_TENANTS`, or `undefined`,
+for the schedules with `tenants: 'each'`.
 
 ### Missed Slots {#missed-slots}
 
@@ -204,7 +234,7 @@ app.get(INTERVALS).every('podcasts.feed_check', () => settings.feedCheckMinutes(
 |---|---|
 | Interval | A number of milliseconds, or a function that the runner reads before each wait, so a config change takes effect at the next run. A later value that is not a positive integer, or a read that throws, logs `queue.interval.every`, and the last good value stays. |
 | Overlap | A tick of a task whose last run is still open is skipped (`busy`). A run never overlaps itself. |
-| Leader | With `leader` (the default), each run takes the leader lock `<name>` and gives it back. A process without the lock skips the tick (`not_leader`). Set `leader: false` for work that every replica must do, such as a local cache refresh. |
+| Leader | With `leader` (the default), each run takes the leader lock `<name>` and gives it back. A process without the lock skips the tick (`not_leader`), and so does a run that gets the lock after the runner stopped. Set `leader: false` for work that every replica must do, such as a local cache refresh. |
 | Lock | `lock` names the leader lock when it is not the task name: a string, or a function that each run reads. The Python `IntervalRunner.every(name, seconds, work, lock=)` takes the same option. |
 | Start | No task runs before the app is `running`. `atStart` runs the task once as soon as it is. |
 | Role | On a process that does not run `jobs`, `every()` adds nothing. |
@@ -259,7 +289,8 @@ await withKeyLock(db, `show:${showId}`, 5_000, () => shows.reorderEpisodes(showI
 ```
 
 An error of `fn` goes to the caller after the lock is free. The key lock waits for its turn. The
-leader lock never waits: it returns `false` at once.
+leader lock never waits: it returns `false` at once. The wait can be longer than
+`db.session.statementTimeoutMs`, because `statement_timeout` is off for the wait alone.
 
 ## Scheduling in Python {#scheduling-in-python}
 
@@ -290,6 +321,19 @@ lock = LeaderLock("podcasts.export", url)
 ```
 
 A bad cron raises `queue.schedule.cron`. Python has no key lock.
+
+`add(..., tenants="each")` starts one job per active tenant. The scheduler then needs
+`active_tenants`, an async function that returns the tenant ids. Without it, `add` raises
+`queue.schedule.tenants`. The scheduler calls `dispatch` as the tenant of each job, so the functions
+above need no change:
+
+```python
+async def active_tenants() -> list[str]:
+    return await networks.active_ids()
+
+scheduler = Scheduler(url, dispatch, active_tenants=active_tenants)
+scheduler.add("podcasts.refresh_feeds", "0 * * * *", "podcasts.refresh_feeds", tenants="each")
+```
 
 `schedule_retention(scheduler, settings)` adds the built-in schedule `queue.retention` when
 `queue.retention.enabled` is true. It has the TS name, cron and kind, so a Node process and a

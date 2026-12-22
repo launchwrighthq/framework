@@ -22,6 +22,7 @@ from datetime import datetime, timedelta
 from typing import Any, Literal, cast
 
 import psycopg
+from launchwright.db import as_tenant, current_tenant
 from launchwright.kernel import (
     Clock,
     LaunchwrightError,
@@ -57,7 +58,8 @@ ActorType = Literal["user", "admin", "api_key", "service", "system"]
 
 @dataclass(frozen=True)
 class OutboxEvent:
-    """``name`` is ``<module>.<event>`` in snake case. ``tenant_id`` is None for a system event."""
+    """``name`` is ``<module>.<event>`` in snake case. A None ``tenant_id`` takes the ambient
+    tenant of the write, and without one the event is a system event."""
 
     name: str
     payload: Mapping[str, Any] = field(default_factory=dict)
@@ -123,7 +125,7 @@ def _row(event: OutboxEvent, *, bus: bool = False) -> dict[str, Any]:
         "id": uuid7(),
         "name": event.name,
         "version": event.version,
-        "tenant_id": event.tenant_id,
+        "tenant_id": current_tenant() if event.tenant_id is None else event.tenant_id,
         "actor": json.dumps(dict(event.actor)),
         "payload": json.dumps(dict(event.payload)),
         "ordering_key": event.ordering_key,
@@ -307,7 +309,7 @@ class Outbox:
 
     async def publish(self, name: str, payload: Any, *, conn: Any = None) -> None:
         """The kernel event bus transport: ``events.set_transport(outbox.publish)``. Without
-        ``conn``, the row commits on its own as a system event. With ``conn`` (a psycopg
+        ``conn``, the row commits on its own. With ``conn`` (a psycopg
         ``AsyncConnection``, or a SQLAlchemy ``AsyncConnection`` or ``AsyncSession``), the row
         joins the open transaction of the caller. Raise ``queue.event.reserved`` for a name that
         starts with ``queue.``, except ``queue.effect.escalated``, which the reconciler emits."""
@@ -352,7 +354,7 @@ class Outbox:
     async def _deliver(
         self, conn: psycopg.AsyncConnection[DictRow], row: Mapping[str, Any]
     ) -> tuple[str | None, bool]:
-        """Run the listeners of one row inside the trace of its writer."""
+        """Run the listeners of one row inside the trace of its writer and the tenant of the row."""
         with use_trace(trace_from_carrier(row["trace"])):
             return await self._deliver_in(conn, row)
 
@@ -377,7 +379,8 @@ class Outbox:
             if listener.name in done:
                 continue
             try:
-                await self._call(listener, envelope, row["lease_until"])
+                with as_tenant(envelope.tenant_id):
+                    await self._call(listener, envelope, row["lease_until"])
             except Exception as error:  # noqa: BLE001 - each listener error is recorded on the row
                 text = error_text(error)
                 errors.append(text)

@@ -1,5 +1,5 @@
-// Pure rules of the kit parts that both kits share: the page window of the pager, the relative
-// time text, the option filter of the searchable select and the status tones. No DOM, no import.
+// Pure rules of the kit parts that both kits share: the page window of the pager, the count and
+// relative time text, the option filter of the searchable select and the status tones. No DOM, no import.
 
 /** One entry of a page window: a page number or a gap between two runs of pages. */
 export type PageWindowEntry = number | 'gap';
@@ -23,6 +23,11 @@ export function pageWindow(page: number, pages: number, siblings = 1): PageWindo
     last = p;
   }
   return out;
+}
+
+/** A count with digit grouping, "1,284" in `en-US`. */
+export function formatCount(value: number, locale = 'en-US'): string {
+  return new Intl.NumberFormat(locale).format(value);
 }
 
 const UNITS: Array<[Intl.RelativeTimeFormatUnit, number]> = [
@@ -57,7 +62,7 @@ export function timeOf(value: string | number | Date): number {
 }
 
 /** Lower case without accents, so "Zürich" matches "zur". */
-function fold(text: string): string {
+export function fold(text: string): string {
   return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 }
 

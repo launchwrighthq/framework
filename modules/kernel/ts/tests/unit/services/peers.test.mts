@@ -29,6 +29,16 @@ describe('optionalPeer', () => {
     expect(await optionalPeer(MISSING, () => import(/* @vite-ignore */ MISSING))).toBeUndefined();
   });
 
+  it('returns undefined for the message of a bundler resolver, which sets no code', async () => {
+    const missing = new Error(`Could not resolve "${MISSING}" imported by "@launchwrighthq/kernel". Is it installed?`);
+    expect(await optionalPeer(`${MISSING}/sub`, () => Promise.reject(missing))).toBeUndefined();
+  });
+
+  it('throws kernel.peer.load when a bundler resolver misses a module inside the peer', async () => {
+    const cause = new Error(`Could not resolve "lw-no-such-dependency-of-the-peer" imported by "${MISSING}". Is it installed?`);
+    await expect(optionalPeer(MISSING, () => Promise.reject(cause))).rejects.toMatchObject({ code: 'kernel.peer.load', cause });
+  });
+
   it('throws kernel.peer.load when a module inside the peer is missing', async () => {
     const url = await brokenPeer();
     await expect(optionalPeer('@launchwrighthq/peer', () => import(/* @vite-ignore */ url))).rejects.toMatchObject({

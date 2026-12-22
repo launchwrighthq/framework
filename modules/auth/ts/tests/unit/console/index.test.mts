@@ -281,7 +281,7 @@ describe('authConsole', () => {
       expect(await global.json()).toMatchObject({ error: { code: 'auth.impersonate.escalation', message: expect.stringContaining('users.read (global)') } });
       const otherTenant = await t.call(op, '/v1/console/impersonate', json('POST', { userId: bob }));
       expect(otherTenant.status).toBe(403);
-      expect(await otherTenant.json()).toMatchObject({ error: { code: 'auth.impersonate.escalation', message: expect.stringContaining(`users.read (tenant ${T2})`) } });
+      expect(await otherTenant.json()).toMatchObject({ error: { code: 'auth.impersonate.escalation', message: 'The user holds permissions that you do not hold: users.read (another tenant)' } });
       expect(await auditRows('auth.impersonate.start')).toEqual([]);
 
       await grantGlobal(op, ['users.read']);

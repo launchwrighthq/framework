@@ -10,6 +10,8 @@ export interface Poll<T> {
   data: T | undefined;
   /** The error of the last read, or null after a good one. */
   error: Error | null;
+  /** The time of the answer in `data`, in milliseconds since the epoch. Null before the first answer of this mount. */
+  readAt?: number | null;
   /** True while a read runs. */
   loading: boolean;
   /** Reads again now. */
@@ -108,6 +110,37 @@ function subscribeBus(listener: () => void): () => void {
 
 const readTick = (): number => tick;
 
+/** The reads of `refreshAll` that are out, for the turn of the refresh icon. */
+let refreshReads = 0;
+const refreshListeners = new Set<() => void>();
+
+/** Counts one read of `refreshAll`. The returned call ends it once. */
+function beginRefreshRead(): () => void {
+  let out = true;
+  const move = (by: 1 | -1): void => {
+    refreshReads += by;
+    for (const l of [...refreshListeners]) l();
+  };
+  move(1);
+  return () => {
+    if (!out) return;
+    out = false;
+    move(-1);
+  };
+}
+
+function subscribeRefresh(listener: () => void): () => void {
+  refreshListeners.add(listener);
+  return () => refreshListeners.delete(listener);
+}
+
+const readRefreshing = (): boolean => refreshReads > 0;
+
+/** True while a read that `refreshAll` started is out. A beat of an interval does not count. */
+export function useRefreshing(): boolean {
+  return useSyncExternalStore(subscribeRefresh, readRefreshing, readRefreshing);
+}
+
 /**
  * Reads `load` once, then each `intervalMs` (null: once only). A new `key` reads again at once.
  * A beat of the interval is skipped while the read before it is still out, so a read slower than
@@ -118,6 +151,7 @@ export function usePoll<T>(load: (signal: AbortSignal) => Promise<T>, intervalMs
   const cacheKey = pollSlot(useContext(ConsoleContext)?.me.tenant.id, opts.cacheKey);
   const cached = cacheKey !== undefined && lastAnswers.has(cacheKey);
   const [data, setData] = useState<T | undefined>(() => (cached ? (lastAnswers.get(cacheKey) as T) : undefined));
+  const [readAt, setReadAt] = useState<number | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const [loading, setLoading] = useState(!opts.skip && !cached);
   const [manual, setManual] = useState(0);
@@ -128,6 +162,7 @@ export function usePoll<T>(load: (signal: AbortSignal) => Promise<T>, intervalMs
   const shown = useRef(0);
   const joined = useRef(manual);
   const busTick = useSyncExternalStore(subscribeBus, readTick, readTick);
+  const heard = useRef(busTick);
   const skip = opts.skip ?? false;
 
   useEffect(() => {
@@ -141,6 +176,8 @@ export function usePoll<T>(load: (signal: AbortSignal) => Promise<T>, intervalMs
     // The operator's own refresh follows a write, so it never joins a shared request that left before it.
     const fresh = joined.current !== manual;
     joined.current = manual;
+    const endRefresh = heard.current === busTick ? undefined : beginRefreshRead();
+    heard.current = busTick;
     const run = (join: boolean): void => {
       if (inFlight) return;
       inFlight = true;
@@ -152,6 +189,7 @@ export function usePoll<T>(load: (signal: AbortSignal) => Promise<T>, intervalMs
       request.then(
         (value) => {
           inFlight = false;
+          endRefresh?.();
           if (cacheKey !== undefined && started === generation) lastAnswers.set(cacheKey, value);
           if (!live) return;
           noteAnswer();
@@ -159,10 +197,12 @@ export function usePoll<T>(load: (signal: AbortSignal) => Promise<T>, intervalMs
           if (seq <= shown.current) return;
           shown.current = seq;
           setData(value);
+          setReadAt(answerClock());
           setError(null);
         },
         (err: unknown) => {
           inFlight = false;
+          endRefresh?.();
           if (!live || control.signal.aborted) return;
           setError(err instanceof Error ? err : new Error(String(err)));
           setLoading(false);
@@ -173,6 +213,7 @@ export function usePoll<T>(load: (signal: AbortSignal) => Promise<T>, intervalMs
     const timer = intervalMs === null ? undefined : setInterval(() => run(true), intervalMs);
     return () => {
       live = false;
+      endRefresh?.();
       control.abort();
       if (timer !== undefined) clearInterval(timer);
     };
@@ -183,7 +224,7 @@ export function usePoll<T>(load: (signal: AbortSignal) => Promise<T>, intervalMs
     shown.current = asked.current;
     setData((was) => update(was));
   }, []);
-  return { data, error, loading, refresh, amend };
+  return { data, readAt, error, loading, refresh, amend };
 }
 
 export interface WriteOptions<T, A extends unknown[] = unknown[]> {
@@ -197,6 +238,11 @@ export interface WriteOptions<T, A extends unknown[] = unknown[]> {
   /** A sentence per refusal code, for example `{ 'rbac.role.exists': 'That slug is taken.' }`. */
   refusals?: Record<string, string>;
   /**
+   * False: a refusal shows no toast, because an open overlay shows `errorText`. The value at the time
+   * of the refusal counts, so `!open` toasts a refusal that comes after the overlay closed. Default true.
+   */
+  toastErrors?: boolean;
+  /**
    * The key of a call, from its arguments, for example the id of a grid row. Calls with different
    * keys run at the same time. Without it, one call runs at a time.
    */
@@ -208,8 +254,10 @@ export interface Write<A extends unknown[], T> {
   run(...args: A): Promise<T | undefined>;
   /** True while a call runs, of any key. */
   busy: boolean;
-  /** The error of the call that ended last, or null after a good one. */
+  /** The error of the call that ended last, or null after a good one. The next `run` clears it. */
   error: Error | null;
+  /** The sentence of `error`: the one of `refusals`, else the general failure text. Give it to a `FormSheet` as `error`. */
+  errorText: string | null;
   /** The field errors of the call that ended last, by field path. */
   fields: Record<string, string[]>;
   /** The keys whose call runs. Empty without `key`. */
@@ -239,6 +287,10 @@ export function useWrite<A extends unknown[], T>(write: (...args: A) => Promise<
   const running = useRef(new Set<string | typeof ONE_SLOT>());
   const latest = useRef({ write, opts });
   latest.current = { write, opts };
+  const sentenceOf = useCallback(
+    (e: Error): string => (e instanceof ConsoleApiError ? latest.current.opts.refusals?.[e.code] : undefined) ?? t('console.write.failed', { message: e.message }),
+    [t],
+  );
 
   const run = useCallback(
     async (...args: A): Promise<T | undefined> => {
@@ -250,6 +302,8 @@ export function useWrite<A extends unknown[], T>(write: (...args: A) => Promise<
       };
       running.current.add(slot);
       mark();
+      setError(null);
+      setFields({});
       try {
         const result = await latest.current.write(...args);
         setError(null);
@@ -262,19 +316,17 @@ export function useWrite<A extends unknown[], T>(write: (...args: A) => Promise<
       } catch (err) {
         const e = err instanceof Error ? err : new Error(String(err));
         setError(e);
-        const code = e instanceof ConsoleApiError ? e.code : undefined;
         setFields(e instanceof ConsoleApiError ? e.fields : {});
-        const sentence = code !== undefined ? latest.current.opts.refusals?.[code] : undefined;
-        toasts?.push({ message: sentence ?? t('console.write.failed', { message: e.message }), tone: 'error' });
-        // eslint-disable-next-line no-restricted-syntax -- the error is in the hook state and a toast shows it.
+        if (latest.current.opts.toastErrors ?? true) toasts?.push({ message: sentenceOf(e), tone: 'error' });
+        // eslint-disable-next-line no-restricted-syntax -- the error is in the hook state, and a toast or the page shows it.
         return undefined;
       } finally {
         running.current.delete(slot);
         mark();
       }
     },
-    [toasts, t],
+    [toasts, t, sentenceOf],
   );
   const isBusy = useCallback((key: string) => busyKeys.has(key), [busyKeys]);
-  return { run, busy, error, fields, busyKeys, isBusy };
+  return { run, busy, error, errorText: error === null ? null : sentenceOf(error), fields, busyKeys, isBusy };
 }

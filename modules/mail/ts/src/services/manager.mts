@@ -1,5 +1,5 @@
 import { DB, type Db, withTx } from '@launchwrighthq/db';
-import { type Clock, CLOCK, type Container, type DriverFactory, type EventBus, EVENTS, LaunchwrightError, LOGGER, type Logger, Manager, systemClock } from '@launchwrighthq/kernel';
+import { type Clock, CLOCK, CONFIG, type Container, type DriverFactory, type EventBus, EVENTS, LaunchwrightError, LOGGER, type Logger, Manager, systemClock } from '@launchwrighthq/kernel';
 import type { MailConfig } from '../config.mts';
 import type { AddressInput, MailMessage, MailTransport, SendResult } from '../drivers/transport/contract.mts';
 import { FakeTransport } from '../drivers/transport/fake.mts';
@@ -24,8 +24,15 @@ function clockOf(c: Container): Clock {
   return c.has(CLOCK) ? c.get(CLOCK) : systemClock;
 }
 
-function loggerOf(c: Container): Pick<Logger, 'info'> {
-  return c.has(LOGGER) ? c.get(LOGGER) : { info: (m, f) => process.stdout.write(`${JSON.stringify({ level: 'info', msg: m, ...f })}\n`) };
+function loggerOf(c: Container): Pick<Logger, 'info' | 'warn'> {
+  if (c.has(LOGGER)) return c.get(LOGGER);
+  const line = (stream: NodeJS.WriteStream, level: string) => (msg: string, fields?: object) => void stream.write(`${JSON.stringify({ level, msg, ...fields })}\n`);
+  return { info: line(process.stdout, 'info'), warn: line(process.stderr, 'warn') };
+}
+
+/** The environment name of the app. Undefined in a container without a config. */
+function envOf(c: Container): string | undefined {
+  return c.has(CONFIG) ? c.get(CONFIG).env : undefined;
 }
 
 /** What an `onSent` hook gets: the message as the caller gave it (rendered for a template) and the result. */
@@ -110,7 +117,7 @@ export class MailManager extends Manager<MailTransport> {
       resend: (cfg) => new ResendTransport(withFrom(cfg, from)),
       rapidmail: (cfg) => new RapidmailTransport(withFrom(cfg, from)),
       smtp: (cfg) => new SmtpTransport(withFrom(cfg, from)),
-      log: (cfg, c) => new LogTransport(withFrom(cfg, from), loggerOf(c)),
+      log: (cfg, c) => new LogTransport(withFrom(cfg, from), loggerOf(c), envOf(c)),
       fake: (cfg) => new FakeTransport(withFrom(cfg, from)),
     };
     this.renderer = new MailRenderer(settings.templates, () => this.templatesOrUndefined());

@@ -112,6 +112,14 @@ describe('WidgetFrame', () => {
     expect(document.querySelector('.lw-console-widget-grip')?.getAttribute('draggable')).toBe('true');
   });
 
+  it('marks a bleed frame and a fit frame for the CSS', () => {
+    const body = { component: () => <p>3</p> };
+    mount(defineWidget({ id: 'map', title: 'Map', bleed: true, ...body }), { range: null, filters: {} });
+    mount(defineWidget({ id: 'list', title: 'List', fit: true, ...body }), { range: null, filters: {} });
+    const marks = ['Map', 'List'].map((name) => ({ ...screen.getByRole('region', { name }).dataset }));
+    expect(marks).toEqual([{ bleed: 'true' }, { fit: 'true' }]);
+  });
+
   it('marks the frame as the size container of the narrow layout', () => {
     mount(defineWidget({ id: 'online', title: 'Online now', component: () => <p>3</p> }), { range: null, filters: {} });
     const frame = screen.getByRole('region', { name: 'Online now' });

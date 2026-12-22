@@ -324,7 +324,7 @@ The plan (spec 2.16.1):
 |---|---|
 | A test file, a folder, or a source file | Those test files, or the tests that mirror the source path: `ts/src/<rel>.mts` gives `ts/tests/<tier>/<rel>.test.mts`. |
 | A module, an app, a package, or `.` in a package folder | Every test of the package, both language sides. |
-| Nothing | The packages of the files that changed since the merge base with `--base` (default `ci.base`), plus untracked files, plus every package that depends on one of them through `module.toml requires`, `package.json` workspace dependencies or `pyproject.toml` workspace sources. |
+| Nothing | The packages of the files that changed since the merge base with `--base` (default `ci.base`), plus untracked files, plus every package that depends on one of them through `module.toml requires`, `package.json` dependencies on a workspace package (any range, in a pnpm or an npm workspace) or `pyproject.toml` workspace sources. |
 | `--all`, `CI=true` | Every test. |
 
 A change to a lockfile, `tsconfig.base.json`, `eslint.config.mjs`, `ruff.toml`, the root
@@ -704,7 +704,7 @@ the test Postgres before any test runs. A server older than the highest minimum 
 | `lw test services up [postgres\|redis\|rabbitmq\|minio ...]` | Starts the services (default all) and prints their `LW_TEST_*` lines. |
 | `lw test services down` | Removes every `lw-test` container of the machine. Ports and the Postgres volume stay. |
 | `lw test services status` | `docker compose ps` of the `lw-test` project. |
-| `lw test gc` | Drops every test database of a removed checkout, and each template, worker database and fresh clone (`_f<8 hex>` of `fresh_database`) of this checkout whose schema no `migrations` folder of the checkout gives now. A fresh clone has no comment, so it takes the owner of its template. Deletes the vhosts of ended runs and removes the Redis of removed checkouts. Starts Postgres, and RabbitMQ only when an installed module lists it. |
+| `lw test gc` | Drops every test database of a removed checkout, and each template, worker database and fresh clone (`_f<8 hex>` of `fresh_database`) of this checkout whose schema no `migrations` folder of the checkout gives now. The folder of `db.migrations` counts whatever its name is, with and without the history of `db.adopt`. A fresh clone has no comment, so it takes the owner of its template. Deletes the vhosts of ended runs and removes the Redis of removed checkouts. Starts Postgres, and RabbitMQ only when an installed module lists it. |
 
 The database, Redis and RabbitMQ fixtures live in their modules: `@launchwrighthq/db/testing`,
 `@launchwrighthq/cache/testing` and `@launchwrighthq/queue/testing`.

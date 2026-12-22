@@ -8,15 +8,21 @@
     "./brand": "./src/brand/index.mts",
     "./solid": "./src/solid/index.mts",
     "./react": "./src/react/index.mts",
+    "./theme": "./src/services/theme-entry.mts",
+    "./qr": "./src/services/qr.mts",
+    "./solid/qr": "./src/solid/services/qr.tsx",
+    "./react/qr": "./src/react/services/qr.tsx",
     "./stories": "./src/stories/index.mts",
     "./solid/stories": "./src/solid/services/stories/index.mts",
     "./react/stories": "./src/react/services/stories/index.mts"
   },
   "scripts": {
+    "kit-css": "node --import tsx src/services/kit-css/sync.mts",
     "test": "node --import tsx ../../../tools/repo/test.mts .",
     "typecheck": "tsc -b"
   },
   "dependencies": {
+    "@floating-ui/dom": "^1.8.1",
     "@launchwrighthq/kernel": "workspace:*",
     "@material/material-color-utilities": "~0.3.0",
     "lucide-react": "^1.90.0",
@@ -53,5 +59,7 @@
     "vite-plugin-solid": "~2.11.15",
     "vitest": "^5.1.0"
   },
-  "sideEffects": false
+  "sideEffects": [
+    "**/*.css"
+  ]
 }

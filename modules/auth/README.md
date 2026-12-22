@@ -57,7 +57,7 @@ Section `auth`:
 | `totp.requiredFor` | `[]` | Role slugs whose holders must have the second factor on. Such a user without it gets 403 `auth.totp.required` on every session route but `totp.enroll`, `totp.verify`, `session.current` and `sign-out`. |
 | `secondFactor.default`, `secondFactor.drivers` | `totp`, `{}` | The `SecondFactorDriver` of a sign-in and a step-up. A project adds one with `app.get(AUTH_SECOND_FACTORS).extend(name, factory)`. |
 | `secondFactor.stepUpMs` | 5 minutes | How long a passed step-up holds for the session. 0 asks each time. |
-| `identities.onePerProvider` | `true` | A user holds at most one identity of each provider. A second one gives 409 `auth.identity.provider`, and a link of two users that hold one provider gives `provider_conflict`. |
+| `identities.onePerProvider` | `true` | A user holds at most one identity of each provider. A second one gives 409 `auth.identity.provider`, and a link of two users that hold one provider gives `provider_conflict`. An identity never moves to another user: `UserRepository.link` of an identity that another user holds gives 409 `auth.identity.taken`. |
 | `devices.touchMs` | 1 day | A device report writes `last_seen_at` at most once in this time, unless a fact changes. |
 | `devices.appVersionMax` | 40 | The longest `appVersion` of a device report, in characters. A longer body value is refused with 400 `auth.input.invalid`; a longer `x-lw-client` version is ignored. |
 | `visitors.cookie`, `visitors.cookieMs`, `visitors.retentionDays`, `visitors.claimMs` | `__Host-lw_visitor`, 365 days, 30, 7 days | The visitor cookie, the life of a visitor row with no user, and the life of a PWA visitor claim. |
@@ -139,7 +139,9 @@ With the `ratelimit` module (it binds `RATE_POLICIES` of `http`), a named policy
 of a bucket. For bucket `<method>.<dimension>` (for example `password.email`, `magic-link.ip`,
 `totp.user`), auth uses the first policy of `auth.<method>.<dimension>` and
 `auth.sign-in.<dimension>`. The subject holds a hash of the value under the dimension name, a hash
-of `ip`, and `tenant`, so a policy keys `by: ['email']` or `by: ['ip']`. Over the limit, the answer
+of `ip`, and `tenant`, so a policy keys `by: ['email']` or `by: ['ip']`. The hash of an email
+includes the tenant, so `by: ['email']` counts one address per tenant. `by: ['ip']` counts an
+address over all tenants. Over the limit, the answer
 is the same 429 `auth.rate.limited` with `Retry-After`. The `auth.*` policies deny on a store
 outage unless they set `onStoreError`. Without a matching policy, the bucket counts in the built-in
 policy `auth:<bucket>:<rate>` in the default store of `ratelimit`, a fixed window keyed by the
@@ -440,8 +442,10 @@ subject, the email and the secret of an identity, and the user agent, the name a
 of a device. `exportUser` gives the rows by physical table name (the name under the table map)
 without the columns that end in `secret`, `hash` or `password`. The erase report uses the same
 names.
+The export, the erasure and the restore run as the tenant of the user, their hooks too, so they
+reach the project tables with `tenant: true`.
 `restoreUser` undoes the soft delete within `db.softDelete.graceDays`. Job `auth.erasure_purge`
-(daily, 03:47) hard-deletes the rows and the erased users past the grace period. The commands are
+(daily, 03:47) hard-deletes the rows and the erased users of every tenant past the grace period. The commands are
 `lw auth user export|erase|restore <user id>`. `auth.user.missing` names an unknown user.
 
 Event `auth.device_new` carries the place of the sign-in (address, user agent, time zone) in its
@@ -459,7 +463,8 @@ delivery or its death. With `queue.outbox.relay` or `queue.retention.enabled` of
   `session` gets 401 `auth.unauthenticated` without a live session. For a list such as
   `['session', 'api-key']` it only sets the actor; the guard of the other method must refuse a
   request without an actor. A session of another tenant than the request scope does not count.
-  Without a bound tenant, the guard binds the session's tenant as `TENANT_SCOPE`.
+  Without a bound tenant, the guard binds the session's tenant as `TENANT_SCOPE` and as the ambient
+  tenant of the request.
 - `permissionGuard` for `permission`: `requirePermission` of `rbac` on that actor.
 
 ## Second factor
@@ -501,7 +506,11 @@ delivery or its death. With `queue.outbox.relay` or `queue.retention.enabled` of
 - `POST /auth/password/reset` `{ email }` always answers 202. For an active account with the
   email, it mints a `password-reset` token and mails the link. `POST /auth/password/reset/confirm`
   `{ token, password }` sets the password and ends every session as `password-reset`. A spent,
-  expired or unknown token gives 410 `auth.reset.invalid`. With `passwordReset: false`, both
+  expired or unknown token gives 410 `auth.reset.invalid`. When another user holds the password
+  identity of that email, it gives 409 `auth.identity.taken` and does not spend the token. A merge
+  can leave that state: the keeper takes the password identity of the merged user and can sign in
+  with either address. An operator frees the address with an unlink of `password` from the keeper.
+  With `passwordReset: false`, both
   routes answer 404 `auth.password-reset.off`.
 - `POST /auth/password/change` `{ password }` asks for the step-up, sets the password and ends
   the other sessions as `password-changed`.
@@ -520,7 +529,8 @@ delivery or its death. With `queue.outbox.relay` or `queue.retention.enabled` of
 
 - needs `auth.impersonate`;
 - refuses an actor in an impersonation (403 `auth.impersonate.nested`);
-- refuses a target who holds a leaf that the actor does not hold (403 `auth.impersonate.escalation`),
+- refuses a target who holds a leaf that the actor does not hold (403 `auth.impersonate.escalation`,
+  whose message marks a leaf `(global)` or `(another tenant)` and names no tenant),
   compared per scope: global, the actor's tenant and each tenant where the target has a role;
 - opens a session of kind `impersonation` with the real user in `impersonator_id`, the idle TTL
   `impersonation.idleMs`, `banner: true` and the audience of the actor's session;

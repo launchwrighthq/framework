@@ -3,6 +3,7 @@ import { BaseDriver, type Clock, LaunchwrightError, NO_VERSION, parseVersion, sy
 import { execGit, type GitRunner } from '../../services/commit-rule.mts';
 import { type CommitTree, commitTree } from '../../services/commit-tree.mts';
 import { TARGETS_FILE } from '../../services/deploy-folder.mts';
+import { dockerfileInputs, type DockerfileLocation, layerNotes, unreadNotes } from '../../services/dockerfile-inputs.mts';
 import { checkImage, checkLine, imageCheck } from '../../services/image-check.mts';
 import { appInputs, DEFAULT_PLATFORMS, extraInputs, imageApps, treeApps } from '../../services/image-inputs.mts';
 import { stampArgsOf } from '../../services/image-stamp.mts';
@@ -149,7 +150,8 @@ export class ImagesStep extends BaseDriver implements DeployStep {
    * renders a web app on the server, or builds its bundle, takes the web app folder as input
    * (`servedFolders`). For a web app whose documents it renders, its Dockerfile must build the
    * server bundle (`checkSsrBundle`). For the client-rendered web app whose build the node app
-   * serves, its Dockerfile must hold that build (`checkWebBuild`).
+   * serves, its Dockerfile must hold that build (`checkWebBuild`). The paths that a Dockerfile
+   * copies are inputs too. The step log gets each copy that is no input and each layer finding.
    */
   private async wanted(ctx: RunContext, tree: CommitTree): Promise<Array<{ app: string; ref: string }>> {
     const release = await (this.deps.releaseApps ?? ((c, f) => readReleaseApps(c.root, f, c.targets)))(await this.stackScope(ctx), this.cfg.targetsFile);
@@ -157,6 +159,11 @@ export class ImagesStep extends BaseDriver implements DeployStep {
     const apps = await imageApps(tree);
     const packages = await workspacePackages(tree);
     const servedByExtra = new Set(allExtraImages(release).flatMap((name) => this.cfg.extra[name]?.serves ?? []));
+    const notes = new Set<string>();
+    const copiedBy = async (name: string): Promise<string[]> => {
+      const { dockerfile, context } = this.locate(name, apps);
+      return copiedInputs(tree, { dockerfile, context, appPath: apps.get(name)?.path ?? context }, notes);
+    };
     const out: Array<{ app: string; ref: string }> = [];
     for (const app of allApps(release)) {
       const found = apps.get(app);
@@ -164,17 +171,17 @@ export class ImagesStep extends BaseDriver implements DeployStep {
         throw new LaunchwrightError('deploy.images.app', `a release target names app ${app}, which has no image in contracts/apps.json (apps with an image: ${[...apps.keys()].join(', ') || 'none'})`, { context: { app } });
       }
       const build = this.cfg.build[app];
+      const dockerfile = build?.dockerfile ?? `${found.path}/Dockerfile`;
       const inputs = await appInputs(tree, packages, {
         app,
         path: found.path,
         platforms: this.cfg.platforms,
-        extra: this.cfg.inputs[app] ?? [],
-        serves: await servedFolders(tree, all, found),
-        ...(build?.dockerfile === undefined ? {} : { dockerfile: build.dockerfile }),
+        extra: [...(this.cfg.inputs[app] ?? []), ...(await copiedBy(app))],
+        serves: await servedFolders(tree, all, found, dockerfile),
+        dockerfile,
         ...(build?.context === undefined ? {} : { context: build.context }),
         contexts: build?.contexts ?? {},
       });
-      const dockerfile = build?.dockerfile ?? `${found.path}/Dockerfile`;
       await checkSsrBundle(tree, found, await renderedWebApps(tree, all, app), dockerfile);
       const web = await clientWebApp(tree, all, app);
       await checkWebBuild(tree, found, web !== undefined && servedByExtra.has(web.name) ? undefined : web, dockerfile);
@@ -186,10 +193,11 @@ export class ImagesStep extends BaseDriver implements DeployStep {
         throw new LaunchwrightError('deploy.images.extra', `a release target lists extra image ${name}, which the images step does not declare in extra (declared: ${Object.keys(this.cfg.extra).join(', ') || 'none'})`, { context: { image: name } });
       }
       if (apps.has(name)) throw new LaunchwrightError('deploy.images.extra', `extra image ${name} has the name of an app with an image in contracts/apps.json`, { context: { image: name } });
-      const inputs = extraInputs(tree, { name, ...extra, platforms: this.cfg.platforms });
+      const inputs = extraInputs(tree, { name, ...extra, inputs: [...extra.inputs, ...(await copiedBy(name))], platforms: this.cfg.platforms });
       out.push({ app: name, ref: `${this.cfg.repository}/${release.project}-${name}:${inputs.tag}` });
     }
     checkNames(Object.keys(this.cfg.check), [...apps.keys(), ...Object.keys(this.cfg.extra)]);
+    for (const note of notes) ctx.log(note);
     return out;
   }
 
@@ -273,6 +281,13 @@ export class ImagesStep extends BaseDriver implements DeployStep {
     });
     return { state: 'changed', summary: summaryOf(images), outputs: { registry: planned.registry, images }, record: { images: recordOf(images) } };
   }
+}
+
+/** The inputs that the Dockerfile at `where` names. Adds its log lines to `notes`, so two images of one Dockerfile log them once. */
+async function copiedInputs(tree: CommitTree, where: DockerfileLocation, notes: Set<string>): Promise<string[]> {
+  const { inputs, unread } = await dockerfileInputs(tree, where);
+  for (const note of [...unreadNotes(where.dockerfile, unread), ...(await layerNotes(tree, where))]) notes.add(note);
+  return inputs;
 }
 
 /** Throws `deploy.images.check` for a check that names no image of the project. */

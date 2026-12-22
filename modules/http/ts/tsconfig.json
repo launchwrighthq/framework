@@ -2,6 +2,7 @@
   "extends": "../../../tsconfig.base.json",
   "include": ["src/**/*.mts", "tests/**/*.mts"],
   "references": [
+    { "path": "../../db/ts" },
     { "path": "../../kernel/ts" },
     { "path": "../../observe/ts" },
     { "path": "../../testing/ts" }

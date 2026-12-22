@@ -6,6 +6,7 @@ import { type ReactNode, useState } from 'react';
 import { useConsole } from './context.tsx';
 import { type CalendarMonth, isoDay, monthGrid, monthOf, shiftMonth, splitDateValue } from './date-grid.mts';
 import { Icon } from './icons.tsx';
+import './css/date-field.css';
 
 export interface DateFieldProps {
   label: string;

@@ -13,7 +13,7 @@ import { settlementTables } from '@launchwrighthq/payments/testing';
 import { inbound, queueProvider } from '@launchwrighthq/queue';
 import { rbacProvider } from '@launchwrighthq/rbac';
 import { afterEach, describe, expect, it } from 'vitest';
-import { defineFeature, TELEGRAM, TELEGRAM_BOTS, TELEGRAM_FEATURES, telegramProvider, webhookSecret } from '../../../../src/index.mts';
+import { defineFeature, TELEGRAM, TELEGRAM_BOTS, TELEGRAM_FEATURES, TELEGRAM_MENU, telegramProvider, webhookSecret } from '../../../../src/index.mts';
 import { sendStarsCheckout, telegramStarsProvider } from '../../../../src/stars/index.mts';
 import { createTelegramTables, FAKE_API_URL, FakeBotApi, makeUpdate } from '../../../../src/testing/index.mts';
 import { BOT_A, MASTER } from '../../../support/harness.mts';
@@ -98,6 +98,21 @@ describe('stars', () => {
     const bot = (await app.get(TELEGRAM_BOTS).get(BOT_A.id))!;
     await app.get(TELEGRAM).process(bot, makeUpdate.preCheckout(started.payment.id, 49));
     expect(fake.callsOf('answerPreCheckoutQuery')).toEqual([{ pre_checkout_query_id: expect.any(String), ok: false, error_message: expect.any(String) }]);
+  });
+
+  it('lets a feature that the project adds after the stars boot replace the built-in /version', async () => {
+    const { app, fake } = await boot(starsPayments);
+    const product = defineFeature({
+      name: 'product',
+      commands: { version: async (ctx) => void (await ctx.reply('product version')) },
+      menu: [{ command: 'version', description: 'telegram.cmd.product_version', priority: 1 }],
+    });
+    app.get(TELEGRAM_FEATURES).add(product);
+    const bot = (await app.get(TELEGRAM_BOTS).get(BOT_A.id))!;
+    await app.get(TELEGRAM).process(bot, makeUpdate.command('version'));
+    expect(fake.callsOf('sendMessage').at(-1)).toMatchObject({ text: 'product version' });
+    await app.get(TELEGRAM_MENU).sync(bot);
+    expect(fake.callsOf('setMyCommands')[0]).toMatchObject({ commands: [{ command: 'version' }] });
   });
 
   it('sends a checkout message with the invoice link from a command', async () => {

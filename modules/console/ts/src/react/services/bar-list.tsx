@@ -1,8 +1,9 @@
 // BarList: ranked rows, each with a label, `value · share%` and a bar of its share. The rows past
 // the top fold into one "Others N" row, which opens them in place.
-import { ListSkeleton } from '@launchwrighthq/ui/react';
-import { type ReactNode, useId, useState } from 'react';
-import { defaultValue, type ValueFormat } from './charts.tsx';
+import { BlockSkeleton, ListSkeleton } from '@launchwrighthq/ui/react';
+import { type CSSProperties, type ReactNode, useId, useState } from 'react';
+import { defaultValue, type ValueFormat } from './chart-format.mts';
+import './css/bar-list.css';
 
 export interface BarRow {
   key: string;
@@ -12,6 +13,16 @@ export interface BarRow {
   share: number | null;
   /** Content after the figures, for example a "See who" link. */
   trailing?: ReactNode;
+  /** Content right after the label, such as a badge. */
+  detail?: ReactNode;
+  /** A small control after the figures, such as a menu of the row. */
+  action?: ReactNode;
+}
+
+/** The colours of the track and the bar, as CSS values, for a list drawn beside a chart in that colour. */
+export interface BarTone {
+  track: string;
+  bar: string;
 }
 
 export interface BarListProps {
@@ -32,6 +43,7 @@ export interface BarListProps {
   loading?: boolean;
   /** The rows of the placeholder: the rows the loaded list shows. Default `top`. */
   loadingRows?: number;
+  tone?: BarTone;
 }
 
 /** The rows shown before the Others row when the list names no `top`. */
@@ -42,15 +54,33 @@ export function shareLabel(share: number): string {
   return `${(share * 100).toFixed(1)}%`;
 }
 
-function BarItem({ row, max, fv }: { row: BarRow; max: number; fv: ValueFormat }): ReactNode {
+function toneStyle(tone: BarTone | undefined): CSSProperties | undefined {
+  return tone === undefined ? undefined : ({ '--lw-console-bar-track': tone.track, '--lw-console-bar-fill': tone.bar } as CSSProperties);
+}
+
+/** One row. While `loading`, the label stays and the figures and the bar are skeletons. */
+function BarItem({ row, max, fv, loading }: { row: BarRow; max: number; fv: ValueFormat; loading?: boolean }): ReactNode {
   const part = row.share ?? (max > 0 ? row.value / max : 0);
+  const extra = row.trailing ?? row.action;
   return (
-    <li className="lw-console-bar-row" data-key={row.key}>
-      <span className="lw-console-bar-label">{row.label}</span>
-      <span className="lw-console-bar-value">{row.share === null ? fv(row.value) : `${fv(row.value)} · ${shareLabel(row.share)}`}</span>
-      {row.trailing === undefined ? null : <span className="lw-console-bar-trailing">{row.trailing}</span>}
+    <li className="lw-console-bar-row" data-key={row.key} aria-busy={loading ? 'true' : undefined}>
+      <span className="lw-console-bar-label">
+        <span className="lw-console-bar-name">{row.label}</span>
+        {row.detail === undefined ? null : <span className="lw-console-bar-detail">{row.detail}</span>}
+      </span>
+      {loading ? (
+        <BlockSkeleton className="lw-console-bar-value lw-console-bar-skeleton" height={16} />
+      ) : (
+        <span className="lw-console-bar-value">{row.share === null ? fv(row.value) : `${fv(row.value)} · ${shareLabel(row.share)}`}</span>
+      )}
+      {extra === undefined ? null : (
+        <span className="lw-console-bar-trailing">
+          {row.trailing}
+          {row.action}
+        </span>
+      )}
       <span className="lw-console-bar-track" aria-hidden="true">
-        <span className="lw-console-bar-fill" style={{ width: `${Math.min(100, Math.max(0, part * 100))}%` }} />
+        {loading ? null : <span className="lw-console-bar-fill" style={{ width: `${Math.min(100, Math.max(0, part * 100))}%` }} />}
       </span>
     </li>
   );
@@ -76,12 +106,15 @@ function OthersRow({ rest, label, open, onToggle, fv, controls }: { rest: readon
   );
 }
 
-/** Ranked rows with a share bar each. The rows past `top` fold into an Others row that opens in place. */
-export function BarList({ label, rows, top, othersLabel, expanded, formatValue, emptyText, loading, loadingRows }: BarListProps): ReactNode {
+/**
+ * Ranked rows with a share bar each. The rows past `top` fold into an Others row that opens in
+ * place. While `loading` with no rows it draws the kit list placeholder; with rows the labels stay.
+ */
+export function BarList({ label, rows, top, othersLabel, expanded, formatValue, emptyText, loading, loadingRows, tone }: BarListProps): ReactNode {
   const fv = formatValue ?? defaultValue;
   const [open, setOpen] = useState(false);
   const restId = useId();
-  if (loading) return <ListSkeleton rows={loadingRows ?? top ?? TOP} />;
+  if (loading && rows.length === 0) return <ListSkeleton rows={loadingRows ?? top ?? TOP} />;
   const limit = expanded ? rows.length : (top ?? TOP);
   // One folded row shows as itself: an Others row of 1 hides nothing.
   const fold = rows.length > limit + 1;
@@ -90,9 +123,9 @@ export function BarList({ label, rows, top, othersLabel, expanded, formatValue, 
   const max = Math.max(0, ...rows.map((r) => r.value));
   if (rows.length === 0) return <p className="lw-console-bar-empty">{emptyText ?? 'No data in this range.'}</p>;
   return (
-    <ul className="lw-console-bar-list" aria-label={label}>
+    <ul className="lw-console-bar-list" aria-label={label} aria-busy={loading ? 'true' : undefined} style={toneStyle(tone)}>
       {head.map((row) => (
-        <BarItem key={row.key} row={row} max={max} fv={fv} />
+        <BarItem key={row.key} row={row} max={max} fv={fv} loading={loading ?? false} />
       ))}
       {fold ? <OthersRow rest={rest} label={othersLabel ?? 'Others'} open={open} onToggle={() => setOpen((v) => !v)} fv={fv} controls={restId} /> : null}
       {fold && open ? (

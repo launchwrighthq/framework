@@ -1,0 +1,27 @@
+/* GENERATED from copy-button.mts by pnpm --filter @launchwrighthq/ui kit-css. Do not edit. */
+@layer theme, base, components.lw-kit, components.lw-console, utilities;
+@layer components.lw-kit {
+.lw-copy-button {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--lw-color-outline-variant);
+  border-radius: var(--lw-radius-sm);
+  background: transparent;
+  color: var(--lw-color-on-surface);
+  font: 500 14px/1 var(--lw-font-sans);
+  white-space: nowrap;
+  flex: none;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease, color 120ms ease, transform 120ms ease;
+}
+.lw-copy-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.lw-copy-button svg { width: 16px; height: 16px; flex: none; }
+.lw-copy-button:hover { background: var(--lw-color-surface-container); }
+.lw-copy-button:active { background: var(--lw-color-surface-container-high); transform: translateY(1px); }
+.lw-copy-button:focus-visible { outline: none; box-shadow: var(--lw-focus-ring); }
+.lw-copy-button--copied { border-color: var(--lw-color-success); color: var(--lw-color-success); }
+@media (prefers-reduced-motion: reduce) {
+  .lw-copy-button { transition: none; }
+  .lw-copy-button:active { transform: none; }
+}
+}

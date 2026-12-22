@@ -17,8 +17,9 @@ import { RadioGroup } from '@launchwrighthq/ui/react';
 
 <RadioGroup
   legend="Billing period"
-  items={[{"value":"monthly","label":"Monthly"},{"value":"yearly","label":"Yearly"},{"value":"lifetime","label":"Lifetime","disabled":true}]}
+  items={[{"value":"monthly","label":"Monthly","hint":"19 EUR a month"},{"value":"yearly","label":"Yearly","hint":"190 EUR, two months free"},{"value":"lifetime","label":"Lifetime","disabled":true}]}
   value="monthly"
+  orientation="vertical"
  />
 ```
 
@@ -31,8 +32,55 @@ import { RadioGroup } from '@launchwrighthq/ui/react';
 
 <RadioGroup
   legend="Billing period"
-  items={[{"value":"monthly","label":"Monthly"},{"value":"yearly","label":"Yearly"},{"value":"lifetime","label":"Lifetime","disabled":true}]}
+  items={[{"value":"monthly","label":"Monthly","hint":"19 EUR a month"},{"value":"yearly","label":"Yearly","hint":"190 EUR, two months free"},{"value":"lifetime","label":"Lifetime","disabled":true}]}
   value="yearly"
+  orientation="vertical"
+ />
+```
+
+### Horizontal
+
+<KitExample kit="react" story="radio-group" preset="horizontal" layout="fill" />
+
+```tsx
+import { RadioGroup } from '@launchwrighthq/ui/react';
+
+<RadioGroup
+  legend="Tone"
+  items={[{"value":"friendly","label":"Friendly"},{"value":"formal","label":"Formal"}]}
+  value="friendly"
+  orientation="horizontal"
+ />
+```
+
+### Error
+
+<KitExample kit="react" story="radio-group" preset="error" layout="fill" />
+
+```tsx
+import { RadioGroup } from '@launchwrighthq/ui/react';
+
+<RadioGroup
+  legend="Billing period"
+  items={[{"value":"monthly","label":"Monthly","hint":"19 EUR a month"},{"value":"yearly","label":"Yearly","hint":"190 EUR, two months free"},{"value":"lifetime","label":"Lifetime","disabled":true}]}
+  orientation="vertical"
+  error="Choose a billing period."
+ />
+```
+
+### Disabled
+
+<KitExample kit="react" story="radio-group" preset="disabled" layout="fill" />
+
+```tsx
+import { RadioGroup } from '@launchwrighthq/ui/react';
+
+<RadioGroup
+  legend="Billing period"
+  items={[{"value":"monthly","label":"Monthly","hint":"19 EUR a month"},{"value":"yearly","label":"Yearly","hint":"190 EUR, two months free"},{"value":"lifetime","label":"Lifetime","disabled":true}]}
+  value="monthly"
+  orientation="vertical"
+  disabled
  />
 ```
 
@@ -41,11 +89,14 @@ import { RadioGroup } from '@launchwrighthq/ui/react';
 | Name | Type | Default | Description |
 |---|---|---|---|
 | `legend` | `string` | `"Billing period"` | The name of the group. |
-| `items` | `ChoiceItem[]` | `[{"value":"monthly","label":"Monthly"},{"value":"yearly","label":"Yearly"},{"value":"lifetime","label":"Lifetime","disabled":true}]` | The choices: value, label and disabled. |
-| `value` | `'monthly' \| 'yearly' \| 'lifetime'` | `"monthly"` | The chosen value. |
+| `items` | `RadioItem[]` | `[{"value":"monthly","label":"Monthly","hint":"19 EUR a month"},{"value":"yearly","label":"Yearly","hint":"190 EUR, two months free"},{"value":"lifetime","label":"Lifetime","disabled":true}]` | The choices: value, label, hint and disabled. |
+| `value` | `string` | `"monthly"` | The chosen value. |
+| `orientation` | `'vertical' \| 'horizontal'` | `"vertical"` | One choice per line, or a row that wraps. |
+| `error` | `string` | `""` | An error message. It marks the group invalid and is announced. |
+| `disabled` | `boolean` | `false` | Turns every choice off. |
 | `onChange` | `function` |  | Called with the chosen value. |
 
 ## Links
 
 - <a href="/framework/examples/admin/ui-elements/inputs" target="_self">Open in the Admin example</a>
-- [The source of RadioGroup on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/inputs.tsx)
+- [The source of RadioGroup on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/radio-group.tsx)
