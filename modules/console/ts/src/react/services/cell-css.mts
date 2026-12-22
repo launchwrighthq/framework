@@ -2,6 +2,7 @@
 // a pill. The copy button beside an id shows its icon only; its label stays the accessible name.
 export const CELL_CSS = `
 .lw-tooltip.lw-console-cut { display: flex; min-width: 0; max-width: 100%; vertical-align: middle; }
+.lw-console-table td.lw-console-cell-end > .lw-console-cut { justify-content: flex-end; }
 .lw-console-cut-text { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lw-console-cut .lw-tooltip__bubble { left: 0; transform: none; width: max-content; max-width: min(480px, 80vw); white-space: normal; overflow-wrap: anywhere; }
 .lw-console-table tbody tr:nth-child(-n+2) .lw-console-cut .lw-tooltip__bubble { top: calc(100% + 6px); bottom: auto; }
