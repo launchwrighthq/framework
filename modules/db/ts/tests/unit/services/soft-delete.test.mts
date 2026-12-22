@@ -5,6 +5,8 @@ import {
   buildSnapshot,
   col,
   type Db,
+  diffSnapshots,
+  EMPTY_SNAPSHOT,
   extend,
   notDeleted,
   purgeSoftDeleted,
@@ -71,6 +73,17 @@ describe('table with softDelete', () => {
     expect(n?.indexes).toEqual([{ name: 'club_notes_code_owner', columns: ['code', 'owner'], unique: true, where: '"deleted_at" is null' }]);
   });
 
+  it('writes the same create statements for a table that does not declare the tenant option', async () => {
+    expect(await diffSnapshots(EMPTY_SNAPSHOT, buildSnapshot([members, notes]))).toEqual([
+      'CREATE TABLE "club_members" (\n\t"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,\n\t"tenant_id" uuid NOT NULL,\n\t"email" text NOT NULL,\n\t"handle" text NOT NULL,\n\t"phone" text,\n\t"deleted_at" timestamp with time zone\n);\n',
+      'CREATE TABLE "club_notes" (\n\t"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,\n\t"code" text NOT NULL,\n\t"owner" text NOT NULL,\n\t"deleted_at" timestamp with time zone\n);\n',
+      'CREATE INDEX "club_members_tenant_id_index" ON "club_members" USING btree ("tenant_id");',
+      'CREATE UNIQUE INDEX "club_members_tenant_id_email_index" ON "club_members" USING btree ("tenant_id","email") WHERE "deleted_at" is null;',
+      'CREATE UNIQUE INDEX "club_members_handle_unique" ON "club_members" USING btree ("handle") WHERE "deleted_at" is null;',
+      'CREATE UNIQUE INDEX "club_notes_code_owner" ON "club_notes" USING btree ("code","owner") WHERE "deleted_at" is null;',
+    ]);
+  });
+
   it('refuses a soft-delete table that defines its own deleted_at column', () => {
     expect(() => table('club', 'bad', { id: col.id(), deletedAt: col.timestamp().nullable() }, { softDelete: true })).toThrow(expect.objectContaining({ code: 'db.softDelete.column' }));
   });
@@ -120,5 +133,10 @@ describe('soft delete helpers', () => {
     await softDelete(db, members, eq(members.handle, 'u4'), new Date('2026-03-01T00:00:00Z'));
     expect(await purgeSoftDeleted(db, members, new Date('2026-02-01T00:00:00Z'), 2)).toBe(3);
     expect((await q().withDeleted().select()).map((r) => r.handle).sort()).toEqual(['u4', 'u5']);
+  });
+
+  it('refuses a table with tenant: true outside a tenant', async () => {
+    const badges = table('shop', 'badges', { id: col.id() }, { tenant: true, softDelete: true });
+    await expect(purgeSoftDeleted(db, badges, new Date('2026-02-01T00:00:00Z'), 2)).rejects.toMatchObject({ code: 'db.tenant.missing', context: { table: 'shop.badges' } });
   });
 });

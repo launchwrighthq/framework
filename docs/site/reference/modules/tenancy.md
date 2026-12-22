@@ -22,6 +22,7 @@ Tenants, tenant resolution per request, brand.json per tenant, custom domains wi
 | Tenants | `TenantService`, `TENANT_PAGE_MAX`, `seedDefaultTenant`, `defaultTenantSql`, token `TENANTS` |
 | Resolution | `TenantResolver` kind, `ResolverManager`, `TenantResolution`, `tenantMiddleware`, tokens `TENANT_RESOLVERS`, `TENANT_RESOLUTION`, `CURRENT_TENANT` |
 | Resolvers | `HostTenantResolver`, `HeaderTenantResolver`, `PathTenantResolver`, `SingleTenantResolver`, `FakeTenantResolver` |
+| Work per tenant | `forEachTenant`, `asTenantSlug` |
 | Brands | `brandSchema`, `Brand`, `BrandLoader`, `BRAND_VARIANTS`, token `BRANDS` |
 | Custom domains | `DomainService`, `verificationRecord`, `recheckDomains`, `RECHECK_DOMAINS_JOB`, token `TENANT_DOMAINS` |
 | Events | `tenantCreated`, `tenantUpdated`, `domainAdded`, `domainRemoved`, `domainStateChanged` (`contracts/events/tenancy.json`). `TenantService` and `DomainService` emit each one after the change commits. |
@@ -29,8 +30,9 @@ Tenants, tenant resolution per request, brand.json per tenant, custom domains wi
 | Keys | `tenantKey`, `tenantKeyPrefix`, `parseTenantKey` |
 | Provider | `tenancyProvider`, config schema `tenancyConfig` |
 | Leaves | `tenancyPermissions`: `tenancy.read`, `tenancy.write`, `tenancy.domains` |
+| Commands | `lw tenant adopt [--drop-default]` (`commands/tenant.command.mts`) |
 | Console | `@launchwrighthq/tenancy/console`: `tenancyConsole` and the wire schemas (see Console) |
-| Testing | `@launchwrighthq/tenancy/testing`: `dnsContract`, `DNS_SEED`, `resolverContract`, `RESOLVER_URLS` |
+| Testing | `@launchwrighthq/tenancy/testing`: `tenantIsolation`, `dnsContract`, `DNS_SEED`, `resolverContract`, `RESOLVER_URLS` |
 
 ## Config keys {#config-keys}
 
@@ -58,6 +60,10 @@ Tenants, tenant resolution per request, brand.json per tenant, custom domains wi
 
 - `tenancy.domains`
 - `tenancy.tenants`
+
+## Commands {#commands}
+
+- `lw tenant adopt`
 
 ## Driver kinds {#driver-kinds}
 

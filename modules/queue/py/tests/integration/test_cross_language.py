@@ -6,12 +6,14 @@ import uuid
 from pathlib import Path
 
 import psycopg
+from launchwright.db import as_tenant, current_tenant
 from launchwright.queue import JobContext, QueueManager, job
 from pydantic import BaseModel
 
 ROOT = Path(__file__).parents[5]
 DISPATCHER = ROOT / "modules" / "queue" / "ts" / "tests" / "support" / "ts-dispatch.mts"
 TENANT = "0190f0f0-0000-7000-8000-0000000000dd"
+OTHER_TENANT = "0190f0f0-0000-7000-8000-0000000000ee"
 
 
 class Echo(BaseModel):
@@ -37,13 +39,21 @@ async def test_python_worker_runs_a_job_that_ts_dispatched(db_url: str) -> None:
 
         @job("xlang.echo", payload=Echo, max_attempts=3)
         async def echo(p: Echo, ctx: JobContext) -> None:
-            seen.append((p, ctx.tenant_id, ctx.attempts))
+            seen.append((p, current_tenant(), ctx.attempts))
 
         driver = {"url": db_url, "table": table, "pausesTable": f"lwq_x_pauses_{suffix}"}
         manager = QueueManager({"default": "postgres", "drivers": {"postgres": driver}})
         worker = manager.worker([echo], owner="py-worker")
         assert await worker.run_once() == 1
         assert seen == [(Echo(text="hello from TS", n=3), TENANT, 1)]
+
+        # TS holds a live job of the key for two tenants and for no tenant. Python finds each one.
+        found = []
+        for tenant in (TENANT, OTHER_TENANT, None):
+            with as_tenant(tenant):
+                found.append(await manager.dispatch("xlang.daily", {}, dedupe_key="daily"))
+        assert found == written["daily"]
+        assert len(set(found)) == 3
 
         with psycopg.connect(db_url) as conn:
             row = conn.execute(

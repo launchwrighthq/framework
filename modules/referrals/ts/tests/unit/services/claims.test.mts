@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { DEVICES } from '@launchwrighthq/auth';
+import { asTenant, currentTenant } from '@launchwrighthq/db';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { claims, REFERRAL_CAPTURE, REFERRAL_CLAIMS, REFERRAL_LINKS, referralClaimed, referralConfirmed, referralRejected } from '../../../src/index.mts';
+import { claims, FRAUD_SIGNALS, REFERRAL_CAPTURE, REFERRAL_CLAIMS, REFERRAL_LINKS, referralClaimed, referralConfirmed, referralRejected } from '../../../src/index.mts';
 import { TENANT, type TestApp, testApp } from '../../support/app.mts';
 
 let t: TestApp;
@@ -44,6 +45,17 @@ describe('ClaimService.claimNewUser through sign-up', () => {
     await t.app.get(REFERRAL_CAPTURE).capture(TENANT, visitor.id, { kind: 'telegram', startParam: token });
     await t.signUp('twin', { cookie: visitor.cookie, place: { ip: '198.51.100.9' } });
     expect(await rows()).toEqual([expect.objectContaining({ state: 'held', signals: ['linked_account'] })]);
+  });
+});
+
+describe('ClaimService.claim signals', () => {
+  it('asks each fraud signal as the tenant of the claim', async () => {
+    t = await testApp();
+    const seen: Array<string | undefined> = [];
+    t.app.get(FRAUD_SIGNALS).register({ name: 'tenant_reader', fires: async () => (seen.push(currentTenant()), false) });
+    const { token } = await inviterToken();
+    await asTenant(randomUUID(), () => t.app.get(REFERRAL_CLAIMS).claim({ tenantId: TENANT, inviteeId: randomUUID(), isNewUser: true, referral: { token } }));
+    expect(seen).toEqual([TENANT]);
   });
 });
 

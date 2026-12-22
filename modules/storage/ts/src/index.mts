@@ -46,6 +46,7 @@ export {
   type PresignRule,
 } from './services/keys.mts';
 export { StorageManager, type PresignedRequest } from './services/manager.mts';
+export { type TenantKeyVars, type TenantStorage, tenantStorage } from './services/tenant-storage.mts';
 export { storageConfig, type StorageConfig } from './config.mts';
 export { storageProvider } from './provider.mts';
 export { STORAGE } from './tokens.mts';

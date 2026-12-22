@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 from dishka import AsyncContainer, Scope, provide
+from launchwright.db import as_tenant, current_tenant
 from launchwright.kernel import (
     BootError,
     Clock,
@@ -487,3 +488,42 @@ async def test_runs_a_job_inside_the_trace_of_its_producer(clock: FakeClock) -> 
         await driver.enqueue("py.traced", {"text": "x", "n": 1}, tenant_id=None)
     assert await Worker(driver, [traced], WorkerOptions(clock=clock)).run_once() == 1
     assert seen == [(producer.trace_id, "req-9")]
+
+
+async def test_runs_each_handler_in_the_tenant_of_its_job(clock: FakeClock) -> None:
+    driver = FakeQueueDriver(clock)
+    manager = QueueManager({"default": "fake"}).extend("fake", lambda cfg: driver)
+    tenants = [f"0190f0f0-0000-7000-8000-{i:012x}" for i in range(3)]
+    all_run = asyncio.Barrier(4)
+    seen: dict[int, str | None] = {}
+
+    @job("py.parent")
+    async def parent(p: dict[str, Any], ctx: JobContext) -> None:
+        await all_run.wait()
+        seen[p["n"]] = current_tenant()
+        await manager.dispatch("py.child", p)
+
+    for n, tenant_id in enumerate([*tenants, None]):
+        await manager.dispatch(parent, {"n": n}, tenant_id=tenant_id)
+    # The tenant of the code that runs the worker never reaches a job, a system job included.
+    with as_tenant("0190f0f0-0000-7000-8000-0000000000ff"):
+        assert await Worker(driver, [parent], WorkerOptions(clock=clock)).run_once() == 4
+    children = {
+        f.job.payload["n"]: f.job.tenant_id
+        for f in driver.jobs.values()
+        if f.job.kind == "py.child"
+    }
+    assert seen == children == dict(enumerate([*tenants, None]))
+
+
+async def test_records_a_job_whose_tenant_is_not_a_uuid_as_failed(clock: FakeClock) -> None:
+    driver = FakeQueueDriver(clock)
+
+    @job("py.never")
+    async def never(p: dict[str, Any], ctx: JobContext) -> None:
+        raise AssertionError("the handler ran")
+
+    job_id = await driver.enqueue("py.never", {}, tenant_id="acme")
+    await Worker(driver, [never], WorkerOptions(clock=clock)).run_once()
+    found = driver.jobs[job_id].job.last_error
+    assert found == 'LaunchwrightError: Tenant id "acme" is not a UUID.'

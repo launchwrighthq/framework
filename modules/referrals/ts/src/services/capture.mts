@@ -1,7 +1,7 @@
 // Capture: a referral of an arrival goes into `auth.visitors.referral` of the visitor, first touch
 // wins. The claim at sign-up reads it from there.
 import { visitors } from '@launchwrighthq/auth/schema';
-import { type Db, withTx, type WriteOptions } from '@launchwrighthq/db';
+import { asTenant, type Db, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { type Clock, systemClock } from '@launchwrighthq/kernel';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { Arrival, ArrivalReferral, CaptureAdapter, HeldReferral } from './adapters.mts';
@@ -21,7 +21,7 @@ export interface ArrivalContext {
   outcome: 'captured' | 'taken';
 }
 
-/** Work that runs on each arrival with a known link, such as the click count of a partner link. */
+/** Work that runs on each arrival with a known link, such as the click count of a partner link. It runs as the tenant of the arrival. */
 export interface CaptureHook extends Named {
   arrived(ctx: ArrivalContext): Promise<void>;
 }
@@ -56,7 +56,7 @@ export class CaptureService {
       .where(and(eq(visitors.tenantId, tenantId), eq(visitors.id, visitorId), isNull(visitors.referral), isNull(visitors.userId)))
       .returning({ id: visitors.id });
     const outcome = done.length > 0 ? 'captured' : 'taken';
-    for (const hook of this.deps.hooks?.list() ?? []) await hook.arrived({ tenantId, visitorId, link, referral: held, outcome });
+    for (const hook of this.deps.hooks?.list() ?? []) await asTenant(tenantId, () => hook.arrived({ tenantId, visitorId, link, referral: held, outcome }));
     return outcome;
   }
 

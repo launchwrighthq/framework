@@ -182,7 +182,7 @@ export function toResponse(value: unknown): Response {
 
 /** A copy of the response with more headers. The headers of the original can be immutable. */
 export function withHeaders(res: Response, headers: Record<string, string>): Response {
-  const copy = new Response(res.body, res);
+  const copy = new Response(res.body, { status: res.status, statusText: res.statusText, headers: res.headers });
   for (const [name, value] of Object.entries(headers)) copy.headers.set(name, value);
   return copy;
 }

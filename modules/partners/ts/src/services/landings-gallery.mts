@@ -1,7 +1,7 @@
 // The landings gallery of a partner: its own landings and every public live landing, each as a card
 // with its item, its pill, its live variants and the links of the partner that show it. The same
 // card feeds the Landings tab, the landing pick of the link dialog and the Landings group of the API.
-import type { Db } from '@launchwrighthq/db';
+import { asTenant, type Db } from '@launchwrighthq/db';
 import type { NamedRegistry } from '@launchwrighthq/referrals';
 import { and, desc, eq, inArray, ne, or } from 'drizzle-orm';
 import { type LandingRow, landings, links, type PartnerRow } from '../schema.mts';
@@ -118,7 +118,7 @@ export class LandingGallery {
     const out = new Map<string, { title: string; art: string | null }>();
     for (const r of rows) {
       if (out.has(r.subjectKey)) continue;
-      const view = await this.deps.targets.find(r.subject.kind)?.describe({ db: this.db, tenantId }, r.subject.key);
+      const view = await asTenant(tenantId, () => this.deps.targets.find(r.subject.kind)?.describe({ db: this.db, tenantId }, r.subject.key));
       out.set(r.subjectKey, { title: view?.title ?? r.subject.key, art: view?.art ?? null });
     }
     return out;

@@ -27,7 +27,7 @@ Queue drivers (postgres, bullmq, rabbitmq, sqs, fake), jobs with lease, heartbea
 | Lanes | `Lanes`, `lanesFlag(argv)`, `processLanes(apps, app, process)`, `laneClashes(lanes)`, `patternsOverlap(a, b)`, `laneArguments`, `decodeWake` |
 | Worker | `QueueWorker`, `Worker`: `start`, `stop`, `runOnce`, `maintain` |
 | Drivers | `QueueDriver`, `PostgresQueueDriver`, `BullMqQueueDriver`, `RabbitMqQueueDriver`, `FakeQueueDriver`; `SqsQueueDriver` from `@launchwrighthq/queue/sqs` |
-| Schedules | `schedule`, `unschedule`, `Scheduler`, `nextRun` |
+| Schedules | `schedule`, `ScheduleOptions`, `ScheduleTenants`, `unschedule`, `Scheduler`, `nextRun`, token `ACTIVE_TENANTS` (`ActiveTenants`) |
 | Leader lock | `leader(name, db)`, `LEADER_LOCK` (lock class `queue.leader`) |
 | Key lock | `withKeyLock(db, key, waitMs, fn, opts?)`, `KEY_LOCK` (lock class `queue.key`), `KeyLockOptions` |
 | Interval runner | `IntervalRunner` (`every`, `start`, `stop`, `run`), token `INTERVALS`, `IntervalOptions`, `IntervalOutcome` |

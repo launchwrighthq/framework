@@ -16,6 +16,7 @@ import { checkQueueLanes } from '../services/lane-check.mts';
 import { checkModuleRequires } from '../services/requires-check.mts';
 import { checkDomains } from '../services/domains/index.mts';
 import { checkDbTables } from '../services/tables-check.mts';
+import { checkTenantTables } from '../services/tenant-check.mts';
 import { linkModeCheck } from '../services/link-mode.mts';
 import { allowanceLine, checkSsrRules, type SsrAllowance } from '../services/ssr-check.mts';
 import { PROJECT_MARKER, findProjectRoot, notFoundMessage } from '../project.mts';
@@ -330,6 +331,7 @@ export async function projectFindings(root: string): Promise<{ findings: Project
     else if (pages !== undefined) checkPagesFile(file, pages, `${pages.slice(0, -'/pages'.length)}/components`, findings);
     else if (file.startsWith(`${DB}/`)) checkDbFile(file, findings);
   }
+  if (configText !== null) findings.push(...(await checkTenantTables(root, configText, files)));
   // The test anatomy: tests in <app>/tests/<tier>/, never beside the source.
   findings.push(...checkTestAnatomy(root, 'project', { ignore }).map(anatomyFinding));
   const ssr = await checkSsrRules(root);

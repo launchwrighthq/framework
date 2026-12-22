@@ -478,20 +478,21 @@ export class SessionService {
   /**
    * The leaves that `targetId` holds and `actorId` does not, scope by scope: the global roles,
    * `tenantId`, and each other tenant where the target holds a role. A leaf of the target outside
-   * `tenantId` gets the suffix `(global)` or `(tenant <id>)`. An act on another user (impersonate,
+   * `tenantId` gets the suffix `(global)` or `(another tenant)`, which names no tenant, because the
+   * text goes to the client. An act on another user (impersonate,
    * revoke a session) needs an empty list, so it never reaches rights that the actor does not hold.
    */
   async leavesBeyond(actorId: string, targetId: string, tenantId: string): Promise<string[]> {
     const assigned = await this.db.selectDistinct({ tenantId: userRoles.tenantId }).from(userRoles).where(eq(userRoles.userId, targetId));
     const scopes = new Set<string | null>([null, tenantId, ...assigned.map((a) => a.tenantId)]);
-    const extra: string[] = [];
+    const extra = new Set<string>();
     for (const scope of scopes) {
       const t = scope ?? undefined;
       const [mine, theirs] = await Promise.all([this.deps.rbac.permissionsOf(actorId, t), this.deps.rbac.permissionsOf(targetId, t)]);
-      const suffix = scope === tenantId ? '' : scope === null ? ' (global)' : ` (tenant ${scope})`;
-      for (const p of theirs) if (!mine.has(p)) extra.push(`${p}${suffix}`);
+      const suffix = scope === tenantId ? '' : scope === null ? ' (global)' : ' (another tenant)';
+      for (const p of theirs) if (!mine.has(p)) extra.add(`${p}${suffix}`);
     }
-    return extra;
+    return [...extra];
   }
 
   /**

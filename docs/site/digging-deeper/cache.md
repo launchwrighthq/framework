@@ -9,6 +9,7 @@ sources:
   - modules/cache/ts/src/provider.mts
   - modules/cache/ts/src/services/manager.mts
   - modules/cache/ts/src/services/guard.mts
+  - modules/cache/ts/src/services/tenant-cache.mts
   - modules/cache/ts/src/services/sweep.mts
   - modules/cache/ts/src/jobs/sweep.job.mts
   - modules/cache/ts/src/services/peers.mts
@@ -29,6 +30,7 @@ synced:
 - [Remembering a Value](#remembering-a-value)
 - [Counters](#counters)
 - [Removing Values](#removing-values)
+- [Keys per Tenant](#keys-per-tenant)
 - [When the Cache Is Down](#when-the-cache-is-down)
 - [The Database Driver](#the-database-driver)
   - [The Sweeper](#the-sweeper)
@@ -157,6 +159,29 @@ await cache.delPrefix(`show:${showId}:`);
 
 Remove the values of a show when an episode goes live. The `episode_published` listener of
 [Events](events.md) is a good place for this call.
+
+## Keys per Tenant {#keys-per-tenant}
+
+The keys of the cache belong to no tenant. When two tenants use the key `front-page`, the second one
+reads the value of the first. `tenantCache(cache)` gives a view that keeps them apart:
+
+```ts
+import { CACHE, tenantCache } from '@launchwrighthq/cache';
+
+const cache = tenantCache(app.get(CACHE));
+
+await cache.wrap('front-page', 60_000, () => loadFrontPage()); // one value per tenant
+await cache.delPrefix(''); // every key of this tenant in the view
+```
+
+The view has `get`, `set`, `del`, `delPrefix`, `incr` and `wrap`. It stores the key `k` as
+`tenant:<tenant id>:k`, with the [ambient tenant](../database/tables-tenancy.md#the-ambient-tenant)
+at the time of the call. A call with no tenant throws `db.tenant.missing`. In `wrap`, callers of one
+tenant share one run of `fn`, and callers of two tenants never do.
+
+Use the plain cache for a value that all tenants share. To remove one key of the view for a tenant
+from other work, call `del` inside `asTenant(tenantId, fn)`. Python has no view, so put the tenant
+into the key there.
 
 ## When the Cache Is Down {#when-the-cache-is-down}
 

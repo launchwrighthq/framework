@@ -21,6 +21,7 @@ Object storage drivers (local, s3, bunny), presigned URLs and key templates with
 |---|---|---|
 | `STORAGE`, `StorageManager` | `StorageManager` | `driver(name?)` gives a driver. `key()` and `presign()` use a named template. |
 | `storageKey(template, vars, { generation })` | `storage_key(template, vars, generation=)` | Makes a key. A template takes any `{name}` placeholder, such as `{day}`. A variable that the template does not use throws. |
+| `tenantStorage(storage, tenant)` | none | The view for one tenant (see [Keys per tenant](#keys-per-tenant)). |
 | `withGeneration(key, n)` | `with_generation(key, n)` | Adds `.g<n>` before the last extension: `poster.jpg` gives `poster.g3.jpg`. |
 | `checkPresign(template, request)` | `check_presign(template, request)` | Checks a presign request against the rules. Returns the life of the URL. |
 | `verifyLocalSignature(url, key, { secret })` | `verify_local_signature(url, key, secret=)` | Checks a URL of the `local` driver. Returns the grant or null. |

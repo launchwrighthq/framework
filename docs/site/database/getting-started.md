@@ -154,8 +154,9 @@ default.
 
 ## Booting the Database {#booting-the-database}
 
-`dbProvider` binds three tokens: `DB` (one `Db` for the app), `TABLE_MAP` (the table names of the
-app) and `TENANT_SCOPE` (the tenant of one request or job). The server entry registers it with the
+`dbProvider` binds these tokens: `DB` (one `Db` for the app), `TABLE_MAP` (the table names of the
+app), `TENANT_SCOPE` (the tenant of one request or job) and `DEFAULT_TENANT` (the value of
+`db.defaultTenant`). The server entry registers it with the
 other providers:
 
 ```ts
@@ -199,7 +200,8 @@ you write by hand. `orm` is the Drizzle database, for any other Drizzle API. `di
 `pglite`.
 
 A table comes from `table()`, which [Tables and Tenancy](tables-tenancy.md) explains. The
-`episodes` table of the example has an id, a tenant and a title:
+`episodes` table of the example has the option `tenant: true`. The client adds the tenant of the
+request or job to each query on it:
 
 ```ts
 import { eq } from 'drizzle-orm';
@@ -208,14 +210,18 @@ import { episodes } from '@podcasts/db/schema/episodes';
 
 const db = app.get(DB);
 
-await db.insert(episodes).values({ tenantId, title: 'Pilot' });
+await db.insert(episodes).values({ title: 'Pilot' });
 const rows = await db.select().from(episodes).where(eq(episodes.title, 'Pilot'));
 ```
 
+A query on such a table with no tenant throws `db.tenant.missing`. Code outside a request or a job,
+such as a script, names its tenant with `asTenant(tenantId, fn)`. See
+[The Ambient Tenant](tables-tenancy.md#the-ambient-tenant).
+
 > [!WARNING]
-> A raw `db.select()` on a table with `tenant_id` reads the rows of every tenant. Product code
-> reads such a table through a repository and `scopedQuery`. See
-> [Models and Repositories](models-repositories.md).
+> The framework tables, and each table that declares `tenant_id` by hand, do not have the option. A
+> raw `db.select()` there reads the rows of every tenant. Read them through `scopedQuery`. See
+> [Models and Repositories](models-repositories.md#the-scoped-query).
 
 ### Transactions {#transactions}
 
@@ -224,9 +230,9 @@ it throws. A nested `transaction` call opens a savepoint:
 
 ```ts
 await db.transaction(async (tx) => {
-  await tx.insert(episodes).values({ tenantId, title: 'Episode 2' });
+  await tx.insert(episodes).values({ title: 'Episode 2' });
   await tx.transaction(async (inner) => {
-    await inner.insert(episodes).values({ tenantId, title: 'Draft' });
+    await inner.insert(episodes).values({ title: 'Draft' });
   });
 });
 ```
@@ -309,7 +315,7 @@ database with the tables that you pass. Close it after each test, as the
 
 ```ts
 import { afterEach, describe, expect, it } from 'vitest';
-import { type Db, DEFAULT_TENANT_ID } from '@launchwrighthq/db';
+import { asTenant, type Db, DEFAULT_TENANT_ID } from '@launchwrighthq/db';
 import { createTestDb } from '@launchwrighthq/db/testing';
 import { episodes } from '@podcasts/db/schema/episodes';
 
@@ -321,9 +327,11 @@ afterEach(async () => {
 
 describe('the episodes table', () => {
   it('stores an episode that a query reads back', async () => {
-    db = await createTestDb([episodes]);
-    await db.insert(episodes).values({ tenantId: DEFAULT_TENANT_ID, title: 'Pilot' });
-    expect(await db.select().from(episodes)).toHaveLength(1);
+    const test = (db = await createTestDb([episodes]));
+    await asTenant(DEFAULT_TENANT_ID, async () => {
+      await test.insert(episodes).values({ title: 'Pilot' });
+      expect(await test.select().from(episodes)).toHaveLength(1);
+    });
   });
 });
 ```

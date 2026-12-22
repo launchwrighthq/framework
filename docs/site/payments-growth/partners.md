@@ -513,6 +513,10 @@ app.get(USAGE_COUNTERS).register({ name: 'episodes_heard', label: 'Episodes hear
 | `PAYMENT_LABELS` | The name of a payment on the Payments page, such as the name of the thing sold. |
 | `USAGE_COUNTERS` | A usage count of one user, which the gate of a goal prompt reads. |
 
+Each callback of an entry runs as the tenant that it gets, so its queries on a table with
+`tenant: true` need no `tenantId` and no `asTenant`. The fact hooks, the goal guards, the access hooks
+and the broadcast callbacks follow the same rule.
+
 With `audience` installed, boot adds the Partner source rule of the audience page. It classifies a
 user who came through a partner link as `partner`.
 
@@ -1210,7 +1214,8 @@ leaves of the person who made it:
 curl https://podcasts.example/v1/partner/links -H 'Authorization: Bearer lwp_...'
 ```
 
-The door answers 401 to an unknown key or a partner with the API off, 403 to an inactive partner,
+The door answers 401 to an unknown key or a partner with the API off, 403 to an inactive partner, 403
+`api.key.tenant` to a key on the host of another tenant,
 404 to a read key on a write route or a route whose leaf the person lacks, and 429 with
 `retry-after`. Each partner has one hourly bucket per cost class: 50 000 `light`, 2 000 `heavy`
 and 300 `write`. A write takes an `Idempotency-Key` of 8 to 128 characters, and the first answer

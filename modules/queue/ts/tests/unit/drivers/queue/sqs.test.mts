@@ -20,13 +20,17 @@ describe('SqsQueueDriver', () => {
     expect(sent?.DelaySeconds).toBe(120);
   });
 
-  it('drops a second FIFO message with the same dedupe key and gives the same id', async () => {
+  it('drops a second FIFO message with the dedupe key of the same tenant and gives the same id', async () => {
     const d = new SqsQueueDriver({ region: 'eu-central-1', queueUrl: `${base}/dedupe.fifo` });
     expect(d.capabilities).toEqual(new Set(['exactlyOnceWindow']));
     const a = await d.enqueue({ kind: 'pay.capture', payload: { n: 1 }, tenantId: null, dedupeKey: 'order-1' });
     const b = await d.enqueue({ kind: 'pay.capture', payload: { n: 2 }, tenantId: null, dedupeKey: 'order-1' });
     expect(b).toBe(a);
     expect(sim.queues.get(`${base}/dedupe.fifo`)).toHaveLength(1);
+    const tenantId = '0190f0f0-0000-7000-8000-00000000000a';
+    const c = await d.enqueue({ kind: 'pay.capture', payload: { n: 3 }, tenantId, dedupeKey: 'order-1' });
+    expect(c).not.toBe(a);
+    expect(sim.queues.get(`${base}/dedupe.fifo`)).toHaveLength(2);
     await expect(d.enqueue({ kind: 'pay.capture', payload: {}, tenantId: null, runAt: new Date(Date.now() + 5_000) })).rejects.toMatchObject({ code: 'queue.capability' });
   });
 });

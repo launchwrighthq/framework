@@ -2,7 +2,7 @@
 // first fact locks it: after that only its name changes, so a met goal never gets easier. A goal
 // guard keeps a goal that an integration needs: the integrations of a partner register one.
 import type { AuditLog } from '@launchwrighthq/audit';
-import type { Db, WriteOptions } from '@launchwrighthq/db';
+import { asTenant, type Db, type WriteOptions } from '@launchwrighthq/db';
 import type { Actor, Clock } from '@launchwrighthq/kernel';
 import { systemClock } from '@launchwrighthq/kernel';
 import type { NamedRegistry } from '@launchwrighthq/referrals';
@@ -171,7 +171,7 @@ export class GoalService {
       await lockPartner(tx, partner.id);
       const row = await this.locked(tx, partner.id, number);
       const blockers: string[] = [];
-      for (const guard of this.deps.guards.list()) blockers.push(...(await guard.blockers(tx, row)));
+      for (const guard of this.deps.guards.list()) blockers.push(...(await asTenant(row.tenantId, () => guard.blockers(tx, row))));
       if (blockers.length > 0) {
         throw partnerError(409, 'partners.goal.needed', `Goal ${number} is the only goal of ${blockers.join(', ')}.`, { number, blockers });
       }

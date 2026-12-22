@@ -4,7 +4,7 @@
 // partner or a partner with the offers switch off gives no offer, and the lifetime cap, the cap per
 // 24 hours and the limit of the link count the claims that took an offer. A landing link gives its
 // offer only through a landing hold that the user claimed and that has not ended.
-import type { Db, WriteOptions } from '@launchwrighthq/db';
+import { asTenant, type Db, type WriteOptions } from '@launchwrighthq/db';
 import { type Clock, systemClock } from '@launchwrighthq/kernel';
 import type { NamedRegistry } from '@launchwrighthq/referrals';
 import { claims } from '@launchwrighthq/referrals/schema';
@@ -89,7 +89,8 @@ export class OfferService {
       .returning({ id: claims.id });
     if (stored === undefined) return null;
     if (hold !== null) await this.holds().bindUser(hold.id, userId, tx);
-    await kind.claim({ tx, tenantId, partnerId: found.partnerId, linkId: found.linkId, userId, claimId: found.claimId, fields: offer.fields, target: row.target ?? null });
+    const claim = { tx, tenantId, partnerId: found.partnerId, linkId: found.linkId, userId, claimId: found.claimId, fields: offer.fields, target: row.target ?? null };
+    await asTenant(tenantId, () => kind.claim(claim));
     return taken;
   }
 

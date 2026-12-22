@@ -2,7 +2,7 @@
 // template draws from the page document and the asset source, the doors, the offer and the capture
 // of the referral. The preview reads one generation and variant of a landing through a signed token.
 // The steps of the page funnel, the goal prompt steps and the offer hold come through here too.
-import type { Db } from '@launchwrighthq/db';
+import { asTenant, type Db } from '@launchwrighthq/db';
 import { type Clock, systemClock } from '@launchwrighthq/kernel';
 import type { NamedRegistry } from '@launchwrighthq/referrals';
 import { type ShareOptions, shareLinks } from '@launchwrighthq/referrals/client';
@@ -198,7 +198,7 @@ export class LandingPageService {
     if (!parsed.success || !template.variants(parsed.data).some((v) => v.id === variant)) return missing(landing.id);
     const locale = pageLocale(template.locales(parsed.data, variant), locales);
     const source = this.deps.sources.find(landing.subject.kind);
-    const assets = source === undefined ? null : await source.assets({ db: this.db, tenantId: req.tenantId, locale }, landing.subject.key);
+    const assets = source === undefined ? null : await asTenant(req.tenantId, () => source.assets({ db: this.db, tenantId: req.tenantId, locale }, landing.subject.key));
     if (assets === null) return missing(landing.id);
     const blocks = template.render({ page: parsed.data, variant, locale, assets, offer, fileUrl: (k) => req.fileUrl(k) });
     return {
