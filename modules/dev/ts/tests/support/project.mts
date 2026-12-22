@@ -1,9 +1,15 @@
 import { cp, mkdir, mkdtemp, readFile, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fleetPlanner } from '@launchwrighthq/gpu/dev-fleet';
-import type { DevContext } from '../../src/index.mts';
+import { pathToFileURL } from 'node:url';
+import type { DevContext, FleetPlanner } from '../../src/index.mts';
 import { LINUX, NO_GPU } from './host.mts';
+
+/**
+ * The planner of module `gpu`, by its path. The tests of `gpu` depend on `dev` through `testing`,
+ * so a package dependency here would close a workspace cycle.
+ */
+const GPU_PLANNER = pathToFileURL(join(import.meta.dirname, '..', '..', '..', '..', 'gpu', 'ts', 'src', 'services', 'dev-fleet.mts')).href;
 
 /** The fixture project. Tests copy it, so run files never land in the source tree. */
 export const FIXTURE = join(import.meta.dirname, '..', '..', '..', 'fixtures', 'project');
@@ -65,7 +71,7 @@ export async function testProject(): Promise<TestProject> {
         // The fixture module gpu names the planner of the gpu package, which the fixture root does not install.
         fleetPlanner: async (spec) => {
           if (spec !== '@launchwrighthq/gpu/dev-fleet') throw new Error(`the planner ${spec} needs a loader of the test`);
-          return fleetPlanner;
+          return ((await import(GPU_PLANNER)) as { fleetPlanner: FleetPlanner }).fleetPlanner;
         },
         ...extra,
       };

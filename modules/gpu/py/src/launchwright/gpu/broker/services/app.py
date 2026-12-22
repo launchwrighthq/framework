@@ -19,6 +19,7 @@ from launchwright.kernel import LaunchwrightError
 from .broker import Broker
 from .tokens import TokenRefused
 from .wire import (
+    AGENT_VERSION_HEADER,
     Ack,
     BeatBody,
     BeatReply,
@@ -56,6 +57,8 @@ STATUS = {
 
 #: The ``Authorization`` header. At module level, so FastAPI resolves the postponed annotation.
 Auth = Annotated[str | None, Header()]
+#: The version of the agent. An agent that takes no service settings sends none.
+AgentVersion = Annotated[str | None, Header(alias=AGENT_VERSION_HEADER)]
 #: A content-hash half of a ``gpu-image`` tag, and a target name, in the overlay query.
 CodeQuery = Annotated[str, Query(pattern=r"^[0-9a-f]{12}$")]
 TargetQuery = Annotated[str, Query(pattern=r"^[a-z0-9][a-z0-9-]{0,62}$")]
@@ -91,13 +94,17 @@ def create_broker_app(container: AsyncContainer, *, app: FastAPI | None = None) 
         return Ack()
 
     @api.post("/v1/hosts/register")
-    async def register(body: RegisterBody, authorization: Auth = None) -> RegisterReply:
+    async def register(
+        body: RegisterBody, authorization: Auth = None, agent: AgentVersion = None
+    ) -> RegisterReply:
         return await (await broker()).register(
-            bearer(authorization), body.code, services=body.services
+            bearer(authorization), body.code, services=body.services, agent=agent
         )
 
     @api.post("/v1/hosts/beat")
-    async def beat(body: BeatBody, authorization: Auth = None) -> BeatReply:
+    async def beat(
+        body: BeatBody, authorization: Auth = None, agent: AgentVersion = None
+    ) -> BeatReply:
         return await (await broker()).beat(
             bearer(authorization),
             body.busy,
@@ -105,6 +112,7 @@ def create_broker_app(container: AsyncContainer, *, app: FastAPI | None = None) 
             vram_total_mb=body.vram_total_mb,
             vram_free_mb=body.vram_free_mb,
             services=body.services,
+            agent=agent,
         )
 
     @api.post("/v1/calls/claim")

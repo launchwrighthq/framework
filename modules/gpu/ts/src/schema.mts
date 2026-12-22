@@ -2,7 +2,7 @@
 // Drizzle owns the schema: `lw db migrate` creates these tables, and the SQLAlchemy tables of
 // `launchwright.gpu.tables` read and write them. A test checks that both sides agree.
 import { col, table } from '@launchwrighthq/db';
-import { boolean, doublePrecision, index, integer, json, text, timestamp } from 'drizzle-orm/pg-core';
+import { boolean, doublePrecision, index, integer, json, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
 
 const tz = () => timestamp({ withTimezone: true, mode: 'date' });
 
@@ -56,8 +56,20 @@ export const gpuHosts = table(
     providerOwner: text(),
     // The first beat in which every service of the host was ready.
     readyAt: tz(),
+    // The environment that owns the host. Null: a row that no environment claimed.
+    environment: text(),
+    // The group and the card type at the rent. The spend stays with them when the plan changes.
+    group: text(),
+    card: text(),
+    gpus: integer(),
+    // Why a person or a bench rented the host by hand. The planner leaves such a host alone.
+    purpose: text(),
+    // The end of the grace of a busy host that a limit stops.
+    stopAt: tz(),
+    // The version that the agent reports. Null for an agent that knows no service settings.
+    agent: text(),
   },
-  (t) => [index().on(t.state)],
+  (t) => [index().on(t.state), index().on(t.environment, t.releasedAt)],
 );
 
 /** One cost line: a rent interval or a unit of work. Table key `gpu.cost_ledger`, default name `gpu_cost_ledger`. */
@@ -77,6 +89,9 @@ export const gpuCostLedger = table(
     seconds: doublePrecision().notNull(),
     amountMinor: col.money(),
     currency: col.currency(),
+    environment: text(),
+    group: text(),
+    card: text(),
   },
   (t) => [index().on(t.at)],
 );
@@ -103,5 +118,34 @@ export const gpuMachineStrikes = table(
   (t) => [index().on(t.provider, t.machine)],
 );
 
+/**
+ * The resolved state of one environment, which its control process writes after each pass. Table key
+ * `gpu.fleet_state`, default name `gpu_fleet_state`. `jobsTable` is the job table that it places.
+ */
+export const gpuFleetState = table('gpu', 'fleet_state', {
+  environment: text().primaryKey(),
+  at: tz().notNull(),
+  jobsTable: text(),
+  state: json().$type<Record<string, unknown>>().notNull(),
+});
+
+/**
+ * One limit event that went out. Table key `gpu.limit_events`, default name `gpu_limit_events`. The
+ * primary key makes each event go out once per UTC day. `day` is `YYYY-MM-DD`.
+ */
+export const gpuLimitEvents = table(
+  'gpu',
+  'limit_events',
+  {
+    environment: col.text(),
+    day: col.text(),
+    level: col.text(),
+    name: col.text(),
+    kind: col.text(),
+    at: tz().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.environment, t.day, t.level, t.name, t.kind] })],
+);
+
 /** Every table of the gpu module. */
-export const gpuTables = [gpuHosts, gpuCostLedger, gpuMachineStrikes];
+export const gpuTables = [gpuHosts, gpuCostLedger, gpuMachineStrikes, gpuFleetState, gpuLimitEvents];

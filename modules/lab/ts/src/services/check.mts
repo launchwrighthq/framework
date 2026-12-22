@@ -1,4 +1,5 @@
-// `lw lab check`: the gate step of the lab. Each failure names the experiment folder and the fix.
+// `lw lab check`: the gate step of the lab. Each failure names the experiment folder, or the kit
+// folder of a story, and the fix.
 import { answerFailures } from './check-answers.mts';
 import { dataLanguage, pageFailures, sizeFailures } from './check-files.mts';
 import { linkFailures, metaFailures } from './check-meta.mts';
@@ -6,7 +7,8 @@ import type { CheckFailure, CheckNotice, CheckOptions, CheckReport } from './che
 import { experimentDir, experimentFolders, experimentVariants, readMetaFile } from './folder.mts';
 import { gitCli } from './git.mts';
 import { labImportFailures } from './lab-imports.mts';
-import { labConfig } from '../config.mts';
+import { appConfigs, labConfig } from '../config.mts';
+import { storyFailures } from './check-stories.mts';
 import { type TypecheckTarget, typecheckFailures } from './typecheck.mts';
 
 export type { CheckFailure, CheckNotice, CheckOptions, CheckReport } from './check-types.mts';
@@ -28,6 +30,7 @@ export async function checkLab(root: string, opts: CheckOptions = {}): Promise<C
     ...(slugs.length > 0 ? await sizeFailures(root, opts.git ?? gitCli, opts.maxFileBytes ?? DEFAULTS.maxFileBytes) : []),
     ...(targets.length > 0 ? await typecheckFailures(root, targets, opts.client ?? DEFAULTS.client, opts.runTsc) : []),
     ...(await labImportFailures(root)),
+    ...(await storyFailures(root, appConfigs({ client: opts.client ?? DEFAULTS.client, apps: opts.apps ?? DEFAULTS.apps }))),
   ];
   return { failures: sortFailures(failures), notices: results.flatMap((r) => r.notices) };
 }

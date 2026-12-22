@@ -1,12 +1,18 @@
-"""The strike rows and the host events of the memory fleet store."""
+"""The strike rows, the host events and the environments of the memory fleet store."""
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from launchwright.gpu import HostRecord, MemoryFleetStore, StrikeRecord
 from launchwright.gpu.services.events import HOST_ADDED, HOST_STATE_CHANGED
-from launchwright.kernel import EventBus
+from launchwright.kernel import EventBus, LaunchwrightError
+
+from ...support.environments import CHECKS, StoreOf, host
+from ...support.last_place import rents_for_the_last_place
 
 NOW = datetime(2026, 11, 11, 8, 0, tzinfo=UTC)
 
@@ -78,3 +84,26 @@ async def test_emits_a_host_event_on_add_and_on_each_state_change() -> None:
         ("gpu.host_state_changed", "starting"),
         ("gpu.host_state_changed", "dead"),
     ]
+
+
+@pytest.mark.parametrize("check", CHECKS)
+async def test_keeps_the_rules_of_two_environments(
+    check: Callable[[StoreOf], Awaitable[None]],
+) -> None:
+    rows = MemoryFleetStore()
+    await check(lambda environment: MemoryFleetStore(environment=environment, shared=rows))
+
+
+async def test_gives_the_last_place_to_one_of_two_rents() -> None:
+    store = MemoryFleetStore(environment="production")
+    refusals = await asyncio.gather(*rents_for_the_last_place(store, store))
+    assert sorted(r is None for r in refusals) == [False, True]
+    assert len(await store.hosts()) == 1
+
+
+async def test_refuses_a_host_id_that_another_environment_holds() -> None:
+    store = MemoryFleetStore(environment="production")
+    await store.add_host(host("h1"))
+    with pytest.raises(LaunchwrightError) as info:
+        await MemoryFleetStore(environment="staging", shared=store).add_host(host("h1"))
+    assert info.value.code == "gpu.host.exists"

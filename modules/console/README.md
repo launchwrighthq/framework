@@ -17,7 +17,7 @@ server endpoints of those pages, and a Vite bundle guard for the tenant console.
 | `@launchwrighthq/console` | server | `consoleProvider`, `consoleRoutes(app, { extensions })`, `CONSOLE_KINDS`, `twinEndpoint`, `twinEndpoints`, `twinRoutes`, `stampTwinScope`, `consoleHostGate`, `queueConsole`, `consoleQueuePermissions`, `CONSOLE_QUEUE_WAKE`, `CONSOLE_PREFERENCES`, table `preferences`, the `console.*` leaves, the wire types (`Me`, `RoleView`, `SettingView`, the queue page shapes and more, also `ApprovalView` and the tenancy page shapes) |
 | `@launchwrighthq/console/react` | browser | `ConsoleApp`, `ConsoleEnter`, `returnPath`, `rememberReturn`, `landingPath`, the router, the kit, `HeaderItemDef`, `HeaderItems`, `consolePage`, `discoveredPages`, `sectionPages`, `consoleRedirects`, `BulkBar`, `ConsoleSignIn`, `createConsoleSignInClient`, `nextPath`, `signInHref`, `signInFailure`, `defineWidget`, `defineUserTab`, `defineReview`, `genericPages()`, `CONSOLE_CSS` |
 | `@launchwrighthq/console/sign-in` | browser, tests | `createConsoleSignInClient`, `cookieValue` and their types, with no JSX. A package with another JSX setup (Solid) imports the sign-in client from here. |
-| `@launchwrighthq/console/vite` | build | `bundleGuard({ forbid })`, `tenantConsole()`, `PLATFORM_PAGES`, `pageDiscovery()`, `PAGES_MODULE`, `consoleKind({ kind })`, `kindGuard`, `buildConsoleKind`, `consoleKindsPlugin` (ESLint), `consoleDemo({ base, fixtures })`, `demoDefines`, `demoHookCode`, `DEMO_DATA`, `DEMO_HOOK_FILE`, `DEMO_HOOK_MARKER` |
+| `@launchwrighthq/console/vite` | build | `bundleGuard({ forbid })`, `tenantConsole()`, `PLATFORM_PAGES`, `pageDiscovery()`, `PAGES_MODULE`, `consoleKind({ kind })`, `kindGuard`, `buildConsoleKind`, `consoleKindsPlugin` (ESLint), `consoleDemo({ base, fixtures })`, `demoDefines`, `demoHookCode`, `DEMO_DATA`, `DEMO_HOOK_FILE`, `DEMO_HOOK_MARKER`, `consoleLoader({ brand, label, splash, root })`, `consoleLoaderHtml({ brand, label })` |
 | `@launchwrighthq/console/example` | build | The example adapter of kind `console` (default export `consoleExample`) for `lw example record` and `lw example build` of `build`, `appRoutes`, `appPropsOf`, `entryScript`, `captureRootPlugin`, `readExampleFixtures` |
 | `@launchwrighthq/console/analytics` | server | `analyticsConsole`: online users and the users of each minute of the last 30 minutes from `presence` of `analytics` |
 | `@launchwrighthq/console/audit` | server | `auditConsole`: the audit log viewer and its filter menus on `AUDIT` of `audit`. It registers the leaf `audit.read`. Schemas `auditRowSchema`, `auditPageSchema`, `auditFiltersSchema`, lists `AUDIT_ORDERS`, `AUDIT_FILTER_FIELDS` |
@@ -66,7 +66,7 @@ under `/auth` of the same origin, and `auth` sets the session cookie:
   back to the password step. With user names on, `auth.credentials.invalid` shows
   `console.signIn.error.credentialsName` and `auth.input.invalid` shows `console.signIn.error.name`.
 - Each write sends the CSRF header from the `__Host-lw_csrf` cookie (double submit).
-- The sign-in route and the signed-out, no-access, failed and loading screens share one frame
+- The sign-in route and the signed-out, no-access and failed screens share one frame
   (`.lw-console-screen`). It shows the brand mark and name over a centred card on the
   `surface-container-low` ground. The card is 400 px wide, or the screen width less 16 px a side.
 - Prop `signIn` takes `{ path, client }`. `createConsoleSignInClient({ baseUrl, fetch, cookies, csrf })`
@@ -74,6 +74,35 @@ under `/auth` of the same origin, and `auth` sets the session cookie:
 - A client of the project may leave out `options()` and `signOut()`. The route then calls
   `methods()`, and the sign-out button uses the default client under `/auth`.
 - The labels are `console.signIn.*` keys. A project `translate` that knows a key wins.
+
+## Loading screen
+
+While `me` loads, the console shows one column in the centre of the viewport (`.lw-console-loader`):
+the brand mark (64 px, the logo image or the first letter on the primary colour), the name, a
+40 px ring in `--lw-color-primary` on a tinted track, and a 15 px status line. The ring and the
+line show after a grace of 200 ms, so a fast load does not flash them. Under
+`prefers-reduced-motion` the ring does not turn.
+
+The same screen can show before the JavaScript runs. `consoleLoader({ brand, label?, splash?, root? })`
+of `@launchwrighthq/console/vite` puts the loader CSS in the head of `index.html` and the markup
+in the empty `<div id="root">`. Give it the `brand` of `ConsoleApp`. `splash` names the
+`brand-splash.css` of `lw brand build`, relative to the Vite root. Each colour reads the theme
+first, then `--lw-brand-splash-accent`, then the text colour, because the page can paint before
+the theme CSS loads. `ConsoleApp` renders the same box in its place and continues the grace, so
+nothing moves when React takes over.
+
+```ts
+// apps/console/vite.config.ts
+import { consoleLoader, pageDiscovery } from '@launchwrighthq/console/vite';
+
+export default defineConfig(mergeConfig(consolePreset({ outDir: 'dist' }), { plugins: [pageDiscovery(), consoleLoader({ brand: 'Acme' })] }));
+```
+
+An app with no Vite plugin calls `consoleLoaderHtml({ brand, label })`, which gives `{ css, markup }`.
+
+A page that suspends, such as a `lazy` page, shows the same ring and a status line in the centre of the content
+area (`console-route-loading`, text `console.route.loading`) until it renders. The sidebar and
+the header stay.
 
 ## Header items and sign-out
 
@@ -375,17 +404,27 @@ shows without its endpoints.
 - `console.queue.read` lists the jobs of the operator's tenant. `console.queue.system` adds the
   system jobs, which have no tenant, and the effects with no job.
 
-### Custom scopes and key families
+### Environments, custom scopes and key families
 
-When a key of the project takes a custom scope of setting `config.scopes` (for example
-`team`), the settings page shows a scope picker. The operator picks the custom scope and types
-an id. The page then reads `GET /settings?scope=<scope>&id=<id>`, and each field gives the value
-in force for that id with the custom scope as its `source`. The "Applies to" select of a form
-offers every tenant, this tenant and the picked custom scope id, when the key takes that scope.
+When a key of the project takes the scope `environment` or a custom scope of setting
+`config.scopes` (for example `team`), the settings page shows a scope picker. The operator picks
+the scope and types an id, such as the name of another environment. The page then reads `GET /settings?scope=<scope>&id=<id>`, and each field gives the value
+in force for that id with the scope as its `source`. Without a pick, a key that takes
+`environment` reads the row of the environment of the app. The "Applies to" select of a form
+offers the global row, this tenant, this environment and the picked custom scope id, when the key
+takes that scope. It names the global row "Every tenant", "Every environment" or both.
 
 `PUT /settings/:key` and `POST /settings/:key/reset` take `{ scope, id }` in the body. `scope` is
-`global` (the default), `tenant` or a custom scope. `tenant` writes the row of the operator's
-tenant, which comes from the session. A custom scope writes the row of `id`.
+`global` (the default), `tenant`, `environment` or a custom scope. `tenant` writes the row of the
+operator's tenant, which comes from the session. `environment` writes the row of `id`, or of the
+environment of the app without an `id`. A custom scope writes the row of `id`.
+
+A value of an environment applies to every tenant in it. So a write or a reset with scope
+`environment`, or with scope `global` on a key that takes `environment`, needs
+`console.settings.write` from a global role.
+
+A change that a guard of the `config` module refuses (`ConfigService.guard`) answers with the code
+and the message of the guard. The status is 400 when the code names no other one.
 
 `PUT /v1/console/settings/:key` also takes `expected`, for a compare-and-set write. `expected` is
 `{ value }` with the value of the row that the page read, or `null` when the page read no row. When
@@ -397,7 +436,8 @@ A key family, such as `mail.share.{provider}`, shows as one card with the badge 
 card has one input per `{name}` part, and a save writes the member key that the parts give, for
 example `mail.share.resend`. A member key with a stored row or a default of its own shows as
 its own card with the badge `member of <family>`. Each field of `GET /settings` carries `scopes` (the scopes besides
-global and machine) and, for a family or a member key, `family` (the family pattern).
+global and machine) and, for a family or a member key, `family` (the family pattern). A key that
+takes `environment` also carries `environment`, the environment of the read.
 
 The settings endpoints refuse a bad scope or key with these codes:
 
@@ -408,6 +448,7 @@ The settings endpoints refuse a bad scope or key with these codes:
 | 400 | `config.family.key` | The key is a family pattern. Write a member key. |
 | 400 | `config.key.unknown` | The key is in no entry and no family of the registry. |
 | 403 | `config.scope.denied` | The key takes no row of that scope. |
+| 403 | `console.settings.write.global` | The value applies to every tenant, and the operator holds the leaf only in one tenant. |
 
 ## Kit
 
@@ -431,13 +472,15 @@ The settings endpoints refuse a bad scope or key with these codes:
 | `usePoll(load, intervalMs, { key, cacheKey })` | Reads, keeps the last good answer through a failed read, `amend` for a write's answer. `refreshAll()` re-runs every mounted poll. A beat of the interval is skipped while the read before it is out. An answer shows only when it is newer than the one on screen: a read that started before an `amend`, a `refresh` or a new `key` is dropped. `cacheKey` names the read in the poll cache of the tab: a new mount shows the last answer at once, and two polls of one key at one time share one request. `clearPollCache()` empties the cache. |
 | `useWrite(fn, { done, refusals, onDone, key })` | Busy flag, a toast for the result, a sentence per refusal code, field errors. `done` is the sentence of the toast, `false` for no toast, or `(result, ...args) => string \| false`, which gives the sentence from the result and the call arguments. One call runs at a time. With `key: (...args) => string`, calls with different keys run at the same time, and a call whose key runs resolves `undefined` at once. `busy` is true while any call runs, `busyKeys` holds the keys that run, and `isBusy(key)` reads one, for example to disable the button of one grid row. `error` and `fields` hold the result of the call that ended last. |
 | `usePreference(key, accept)` | A saved preference of the operator on the server. |
-| `TimeSeries`, `StackedBars`, `Sparkline`, `ChartFrame` | The chart kit: plain SVG on the `--lw-*` variables, no chart library. A chart is `role="img"` with its `label`; it says "loading" while the read is out and "no data" for an empty range, never one for the other. Rows are `{ at, <series key>: number }`; `formatValue` and `formatTime` write the axis and the point titles. The legend buttons hide and show a series (the last one stays). `TimeSeries` draws `prior` rows as dashed lines. Six series colours: `--lw-console-chart-1` to `-6`. Pure geometry: `domainOf`, `linePath`, `stackedBars`. |
-| `Compare`, `changeOf` | The signed change against a prior figure: a percent of the prior size, or with `points` percentage points of two shares. Nothing against a prior of 0 or for a change that rounds to 0. `inverse` marks a rise as bad. |
-| `StatStrip` | A row of `StatCard`s of `@launchwrighthq/ui/react` that wraps on a narrow screen; each cell can carry a `Compare` in its `corner`. |
+| `TimeSeries`, `StackedBars`, `Sparkline`, `ChartFrame` | The chart kit, drawn with `recharts` 3. Rows are `{ at, <series key>: number }`. A chart is `role="img"` with its `label`; it says "loading" while the read is out and "no data" for an empty range, never one for the other. A hover, a tap or the arrow keys on the focused plot open a tooltip box: the time, each shown series with its swatch and value, the total of stacked bars, and the `tooltipNotes`. `formatValue` writes the axis and the tooltip, and a series can carry its own. `formatTime` writes the tooltip head, `formatTick` the time axis. Without them a time reads in the console time zone, and the axis (`tickText`) leaves the year out. The legend sits centred under the plot. With two or more series each item hides and shows its series, and the last one stays; one series is a plain label. `toggleable={false}` turns the buttons off. |
+| Chart props | `mark` (`{ at, label }`) draws a dashed rule, and `markAtEnd` puts it after its point. `span` (`{ from, to, unit }`) puts every hour or day on the axis and draws a slot with no row as 0. `wholeValued` keeps the value axis on whole steps. `TimeSeries` takes `prior` rows (dashed lines, named by `priorLabel` in the legend and the tooltip) and `dots`. `StackedBars` takes `grouped` (side by side, no total), `ticks`, `totalLabel` and `line` (`{ series, formatValue, sharedAxis? }`), a line on a right axis or on the axis of the bars. A bar is 48 px wide at most. |
+| `CHART_COLORS` | The eight series colours, `--lw-data-1` to `--lw-data-8` of the theme CSS. A series takes the colour of its position, or its own `color` (1 to 8). `--lw-console-chart-1` to `-6` stay as aliases. |
+| `Compare`, `changeOf` | The signed change against a prior figure with a trend icon: a percent of the prior size, or with `points` percentage points of two shares. Nothing against a prior of 0 or for a change that rounds to 0. `inverse` marks a rise as bad. The sentence is the tooltip, on hover, focus and tap. `bare` draws the icon and the change with no button, for a host that is a button. |
+| `StatStrip`, `ShareFigure` | A row of figures. `appearance="cards"` (default) draws one `StatCard` per cell. `appearance="cells"` draws hairline cells with columns by cell count (1 to 7) and the width of the strip. With `title` the strip is a card with its `action` in the head; `bare` draws no box. A cell takes `corner` or `delta` (a `Compare`), `share` with `shareHint` (a tooltip sentence), `muted`, and in `cells` also `secondary`, `live` and `below`. |
 | `RangeSelect`, `rangeSpan`, `useRangePoll` | The ranges `today`, `yesterday`, `7d`, `30d`, `90d` and `all` in UTC days, with an optional compare check box (`all` has no prior period). `rangeSpan(range, now)` gives `{ from, to, prior }`. `useRangePoll(read, range, { compare, intervalMs, cacheKey, now })` reads `read(span, compare, signal)` again when the range or the compare flag changes, and its `data` stays undefined until the answer belongs to the range shown. |
-| `FunnelChart`, `funnelShapes`, `shareText` | A conversion funnel of `steps` (`{ key, label, value, prior?, hint? }`): one SVG slot per step, each narrowing from the step before (a nonzero step at least `FUNNEL_MIN_EDGE`, a step of 0 a `FUNNEL_ZERO_EDGE` rule). Under the shape, each step shows its count, its conversion from the step before, its share of the first step and, with `prior`, a `Compare`. A step that counts more than the step before is an alert, never clamped. `shareText` cuts a share to 0 decimals from 10%, 1 from 1% and 2 significant digits below, and a nonzero part never reads `0%`. |
+| `FunnelChart`, `funnelShapes`, `shareText` | A conversion funnel of `steps` (`{ key, label, value, prior?, hint? }`). The first step is a large figure. Each later step is one shape that narrows from the step before (a nonzero step at least `FUNNEL_MIN_EDGE`, a step of 0 a `FUNNEL_ZERO_EDGE` rule), with its count and its share of the first step. Each step takes focus, and its tooltip gives the count, the share of the step before, the share of the first step, the change against `prior` and the `hint`. Under 480 px of its own width (`FUNNEL_VERTICAL_BELOW`) the funnel runs top to bottom. A step that counts more than the step before is an alert, never clamped. `shareText` cuts a share to 0 decimals from 10%, 1 from 1% and 2 significant digits below, and a nonzero part never reads `0%`. |
 | `WorldMap` (subpath `./world-map`), `WORLD_MAP_WIDTH`, `WORLD_MAP_HEIGHT` | The kit world map: the Natural Earth 110m atlas without Antarctica in a 960 by 470 box, one path per country with `data-country` (the ISO 3166 alpha-2 code), shaded by the square root of its figure in `values`, and a dot for a country too small for the atlas. A hover shows the country (`countryName`), `formatValue` of its figure and its share under `metric`. `loading` draws the land as `MapSkeleton`. The subpath keeps the atlas in its own chunk: load it with `lazy`. `shade` and `dotRadius` give the scale. `mode="bubbles"` draws plain land, one bubble per country and the names of the countries that fit; `zoom` adds zoom in, zoom out and reset buttons, and a drag pans a zoomed map. |
-| `CounterGroup` | A row of counters (`{ key, label, value, prior?, inverse?, points?, format?, hint?, loading? }`) over one `range`. Each counter with a `prior` shows its change, in a sentence that names the prior period of the range (`console.counters.vsPrior.<range>`). `compare={false}` or the range `all` hides the changes. With `onRangeChange` (and `onCompareChange`), a `RangeSelect` drives the range (and the compare). `loading` keeps the labels over skeletons; `error` with `loading` shows the sentence and a retry button. |
+| `CounterGroup` | A row of counters (`{ key, label, value, prior?, inverse?, points?, format?, hint?, secondary?, live?, action?, loading? }`) over one `range`, or several rows with `rows`. Hairline cells by default, stat cards with `appearance="cards"`; `bare` draws no box. Each counter with a `prior` shows its change, in a sentence that names the prior period of the range (`console.counters.vsPrior.<range>`). `compare={false}` or the range `all` hides the changes. With `onRangeChange` (and `onCompareChange`), a `RangeSelect` drives the range (and the compare). With `title` the group is a card with the range select in its head, and a widget frame takes that head. `loading` keeps the labels over skeletons; `error` with `loading` shows the sentence and a retry button. |
 | `defineWidget`, `WidgetBoard` | Widgets with a leaf and a module; the board saves the order and the hidden set. |
 | `defineUserTab`, `visibleUserTabs`, `GENERIC_USER_TABS` | The tabs of the user page, with a leaf and a module. `ConsoleApp` prop `userTabs` adds tabs after `GENERIC_USER_TABS`. |
 | `EnvironmentBadge`, `ReleaseToast`, `useTenantSwitch` | Header parts. The environment badge is a coloured pill with the environment. The version and the release id of the server stamp (`me.version`, `me.release`) are its title and hidden text. The release banner compares the release that `consolePreset` of `build` stamps into the bundle (`import.meta.env.LW_RELEASE`) with the server release: the last `x-lw-release` answer header, else `me.release`. It shows while the two differ, a rollback too, so a stale bundle that loads after a deploy shows it at once. A `dev` bundle (a dev server or no stamp) shows nothing (`isBundleStale`). The tenant switcher shows when the app gives `tenants` (`{ list, switchTo }`) with two or more tenants. |

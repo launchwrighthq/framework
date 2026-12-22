@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://launchwright.dev/contracts/events/gpu.json",
   "title": "gpu events",
-  "description": "The events of the gpu module. The Python fleet store emits each one through the kernel event bus after the change of a host row commits. A beat that changes only the beat, busy or service fields emits nothing. One entry of $defs per event name: its title is the TS constant, and its payload is the payload schema of version 1.",
+  "description": "The events of the gpu module. The Python fleet store emits each one through the kernel event bus after the change of a host row commits. A beat that changes only the beat, busy or service fields emits nothing. The control process emits the two limit events, each one once per limit and UTC day. One entry of $defs per event name: its title is the TS constant, and its payload is the payload schema of version 1.",
   "type": "object",
   "required": [
     "name",
@@ -12,7 +12,9 @@
     "name": {
       "enum": [
         "gpu.host_added",
-        "gpu.host_state_changed"
+        "gpu.host_state_changed",
+        "gpu.limit_warning",
+        "gpu.limit_reached"
       ]
     },
     "payload": {
@@ -25,6 +27,12 @@
     },
     {
       "$ref": "#/$defs/gpu.host_state_changed"
+    },
+    {
+      "$ref": "#/$defs/gpu.limit_warning"
+    },
+    {
+      "$ref": "#/$defs/gpu.limit_reached"
     }
   ],
   "$defs": {
@@ -141,6 +149,126 @@
           ]
         }
       }
+    },
+    "gpu.limit_warning": {
+      "title": "limitWarning",
+      "description": "The spend of a day reached the warning percentage of a daily limit.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "gpu.limit_warning"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "environment": {
+              "type": "string",
+              "description": "The environment of the fleet. Empty when it has no name."
+            },
+            "level": {
+              "enum": [
+                "environment",
+                "group",
+                "card",
+                "supplier"
+              ]
+            },
+            "name": {
+              "type": "string",
+              "description": "The group, card type or supplier, or the environment."
+            },
+            "currency": {
+              "type": "string"
+            },
+            "spent": {
+              "type": "integer",
+              "description": "The spend since 00:00 UTC in minor units."
+            },
+            "limit": {
+              "type": "integer",
+              "description": "The daily limit in minor units."
+            },
+            "day": {
+              "type": "string",
+              "format": "date",
+              "description": "The UTC day of the spend."
+            }
+          },
+          "required": [
+            "environment",
+            "level",
+            "name",
+            "currency",
+            "spent",
+            "limit",
+            "day"
+          ]
+        }
+      }
+    },
+    "gpu.limit_reached": {
+      "title": "limitReached",
+      "description": "The spend of a day reached a daily limit. The machines under it stop.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "gpu.limit_reached"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "environment": {
+              "type": "string",
+              "description": "The environment of the fleet. Empty when it has no name."
+            },
+            "level": {
+              "enum": [
+                "environment",
+                "group",
+                "card",
+                "supplier"
+              ]
+            },
+            "name": {
+              "type": "string",
+              "description": "The group, card type or supplier, or the environment."
+            },
+            "currency": {
+              "type": "string"
+            },
+            "spent": {
+              "type": "integer",
+              "description": "The spend since 00:00 UTC in minor units."
+            },
+            "limit": {
+              "type": "integer",
+              "description": "The daily limit in minor units."
+            },
+            "day": {
+              "type": "string",
+              "format": "date",
+              "description": "The UTC day of the spend."
+            }
+          },
+          "required": [
+            "environment",
+            "level",
+            "name",
+            "currency",
+            "spent",
+            "limit",
+            "day"
+          ]
+        }
+      }
     }
   },
   "examples": [
@@ -164,6 +292,30 @@
         "previous": "running",
         "state": "released",
         "releaseReason": "idle"
+      }
+    },
+    {
+      "name": "gpu.limit_warning",
+      "payload": {
+        "environment": "production",
+        "level": "group",
+        "name": "video",
+        "currency": "USD",
+        "spent": 4000,
+        "limit": 5000,
+        "day": "2026-11-11"
+      }
+    },
+    {
+      "name": "gpu.limit_reached",
+      "payload": {
+        "environment": "production",
+        "level": "group",
+        "name": "video",
+        "currency": "USD",
+        "spent": 5000,
+        "limit": 5000,
+        "day": "2026-11-11"
       }
     }
   ]

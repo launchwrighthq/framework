@@ -14,7 +14,10 @@ Each ``tick``:
 6. while it drains, a replica still alive after ``drain_seconds`` is killed;
 7. when the running code changes (a ``gpu-image`` overlay update moved ``current``), every
    replica gets SIGTERM, ends its call and exits, and step 3 spawns it on the new code at once;
-8. a beat that names another code starts the update hook once for that code.
+8. a beat that names another code starts the update hook once for that code;
+9. the service settings of a beat replace the values of the agent file
+   (``service_settings.py``). A new timeout holds at once. A new number of copies gives every
+   replica of that entry SIGTERM, and the new copies start when the last one ended its call.
 
 Before its first spawn, the agent ends the replicas that an earlier run of it left behind
 (``orphans.py``).
@@ -32,7 +35,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Annotated, Literal
@@ -49,7 +52,15 @@ from pydantic import (
 )
 from pydantic.alias_generators import to_camel
 
-from ...broker.services.wire import MAX_SERVICES, SERVICE_VERSION, CodeReport, ServiceBeat
+from ...broker.services.wire import (
+    MAX_COPIES,
+    MAX_SERVICES,
+    SERVICE_VERSION,
+    BeatReply,
+    CodeReport,
+    ServiceBeat,
+    ServiceTuning,
+)
 from ...fleet.services.env import SECRET_VALUE
 from ...watchdog.services.watchdog import BeatFile
 from .client import BrokerClient
@@ -64,6 +75,7 @@ from .readiness import (
     Waiting,
     restart_delay,
 )
+from .service_settings import with_settings
 from .vram import TIMEOUT_SECONDS as VRAM_TIMEOUT_SECONDS
 from .vram import TORCH_TTL_SECONDS, VramReading
 
@@ -90,7 +102,7 @@ class ServiceSpec(BaseModel):
     services: list[ServiceName] | None = Field(default=None, min_length=1, max_length=MAX_SERVICES)
     family: str = Field(min_length=1)
     entry: str = Field(pattern=r"^[A-Za-z_][\w.]*:[A-Za-z_]\w*$")
-    replicas: int = Field(default=1, ge=1, le=16)
+    replicas: int = Field(default=1, ge=1, le=MAX_COPIES)
     stall_seconds: float = Field(default=600.0, gt=0)
     ready_url: str | None = Field(default=None, pattern=r"^https?://")
     ready_seconds: float = Field(default=600.0, gt=0)
@@ -221,7 +233,8 @@ class Replica:
     #: When the replica first passed its readiness probe, or None while it is not ready.
     ready_at: float | None = None
     probe_failures: int = 0
-    #: The agent ended it on purpose (a new release): its exit is not a failure.
+    #: The agent ended it on purpose (a new release or a new number of copies): its exit is not
+    #: a failure.
     planned: bool = False
 
 
@@ -288,6 +301,10 @@ class HostAgent:
         self.waiting: dict[tuple[str, int], Waiting] = {}
         #: Replicas past ``maxRestarts``.
         self.failed: set[tuple[str, int]] = set()
+        #: Each entry by its replica key, with the live settings of the last beat.
+        self.services = {s.replica_key: s for s in settings.services}
+        #: The entries whose replicas end for a new number of copies.
+        self.resizing: set[str] = set()
 
     def report(self, running: RunningCode) -> CodeReport:
         return CodeReport.model_validate(running.as_dict())
@@ -303,8 +320,39 @@ class HostAgent:
         result.released = running.code
         log.info("new code; replicas restart", extra={"code": running.code})
         for replica in self.replicas.values():
+            self._retire(replica)
+
+    @staticmethod
+    def _retire(replica: Replica) -> None:
+        """Ask a replica to end its call and exit, once."""
+        if not replica.planned:
             replica.planned = True
             replica.process.terminate()
+
+    def _take_settings(self, given: Mapping[str, ServiceTuning] | None) -> None:
+        """Put the live settings in force. None is a broker that knows none: the values stay."""
+        if given is None:
+            return
+        for entry in self.settings.services:
+            key = entry.replica_key
+            old, new = self.services[key], with_settings(entry, given)
+            if new == old:
+                continue
+            self.services[key] = new
+            log.info("new service settings", extra={"service": key, "copies": new.replicas})
+            own = [replica for (name, _), replica in self.replicas.items() if name == key]
+            for replica in own:
+                replica.stall_seconds = new.stall_seconds
+            if new.replicas != old.replicas:
+                self._resize(key, own)
+
+    def _resize(self, key: str, own: list[Replica]) -> None:
+        """End the replicas of an entry, so ``_fill`` starts its new number of copies."""
+        self.resizing.add(key)
+        self.waiting = {k: w for k, w in self.waiting.items() if k[0] != key}
+        self.failed = {k for k in self.failed if k[0] != key}
+        for replica in own:
+            self._retire(replica)
 
     def _take_code(self, target: str | None, result: TickResult) -> None:
         """Start the update hook once for a code that the pool names and the host does not run."""
@@ -325,7 +373,7 @@ class HostAgent:
         reports the state of the shared process."""
         failed_restarts = self.settings.restart.max_restarts + 1
         beats: list[ServiceBeat] = []
-        for service in self.settings.services:
+        for service in self.services.values():
             keys = [(service.replica_key, i) for i in range(service.replicas)]
             live = [self.replicas[k] for k in keys if k in self.replicas]
             waiting = [self.waiting[k] for k in keys if k in self.waiting]
@@ -432,6 +480,8 @@ class HostAgent:
 
     def _end(self, key: tuple[str, int], replica: Replica, now: float, result: TickResult) -> None:
         del self.replicas[key]
+        if key[1] >= self.services[key[0]].replicas:
+            return
         self._schedule(key, self._restarts_after(replica, now), now, result)
 
     def drain(self) -> None:
@@ -443,8 +493,8 @@ class HostAgent:
         for replica in self.replicas.values():
             replica.process.terminate()
 
-    async def _beat(self, running: RunningCode) -> tuple[bool, bool, str | None]:
-        """Beat the broker. Return whether it answered, its drain flag and its code.
+    async def _beat(self, running: RunningCode) -> BeatReply | None:
+        """Beat the broker. Return its answer, or None when it gave none.
 
         The VRAM reader starts ``nvidia-smi`` or a torch child (up to 10 seconds each), so it
         runs in a worker thread and the probes and the stop event keep the loop."""
@@ -456,9 +506,9 @@ class HostAgent:
         except LaunchwrightError as error:
             # The watchdog ends the host when the broker stays silent past its deadline.
             log.warning("broker beat failed", extra={"code": error.code})
-            return False, False, None
+            return None
         self.beat_file.touch()
-        return True, reply.drain, reply.code
+        return reply
 
     async def _ready(
         self, service: ServiceSpec, replica: Replica, now: float, result: TickResult
@@ -478,7 +528,6 @@ class HostAgent:
 
     async def _watch(self, now: float, result: TickResult) -> None:
         """Steps 3 to 6 of the tick for each replica."""
-        services = {s.replica_key: s for s in self.settings.services}
         for key, replica in list(self.replicas.items()):
             if replica.process.poll() is not None:
                 result.exited.append(_name(key))
@@ -499,16 +548,23 @@ class HostAgent:
                 result.stalled.append(_name(key))
                 self._end(key, replica, now, result)
                 continue
-            if not await self._ready(services[key[0]], replica, now, result):
+            # A replica that ends its last call can refuse the probe already.
+            if replica.planned:
+                continue
+            if not await self._ready(self.services[key[0]], replica, now, result):
                 replica.process.kill()
                 result.unready.append(_name(key))
                 self._end(key, replica, now, result)
 
     def _fill(self, now: float, result: TickResult) -> None:
         """Spawn each missing replica whose restart wait is over."""
-        for service in self.settings.services:
+        for service in self.services.values():
             if self.allowed.isdisjoint(service.names):
                 continue
+            if service.replica_key in self.resizing:
+                if any(name == service.replica_key for name, _ in self.replicas):
+                    continue
+                self.resizing.discard(service.replica_key)
             for index in range(service.replicas):
                 key = (service.replica_key, index)
                 if key in self.replicas or key in self.failed:
@@ -521,13 +577,15 @@ class HostAgent:
 
     async def tick(self) -> TickResult:
         running = self.read_code()
-        beat, drain, target = await self._beat(running)
-        if drain:
+        reply = await self._beat(running)
+        if reply is not None and reply.drain:
             self.drain()
-        result = TickResult(beat, self.draining)
+        result = TickResult(reply is not None, self.draining)
         if not self.draining:
             self._pick_up_release(running, result)
-            self._take_code(target, result)
+            if reply is not None:
+                self._take_code(reply.code, result)
+                self._take_settings(reply.services)
         now = self.clock.timestamp()
         await self._watch(now, result)
         if not self.draining:

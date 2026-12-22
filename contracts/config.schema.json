@@ -37,7 +37,7 @@
           "enum": ["global", "tenant"]
         },
         "scopes": {
-          "description": "The scopes besides global and machine where the key takes a row: tenant and the custom scopes of setting config.scopes, for example account. Present only when the key takes a custom scope. Without it, a tenant entry takes tenant rows.",
+          "description": "The scopes besides global and machine where the key takes a row: tenant, environment and the custom scopes of setting config.scopes, for example account. Present only when the key takes environment or a custom scope. Without it, a tenant entry takes tenant rows.",
           "type": "array",
           "uniqueItems": true,
           "items": {

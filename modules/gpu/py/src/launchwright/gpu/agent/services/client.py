@@ -10,8 +10,10 @@ A presigned URL is a credential, so no error holds it.
 from __future__ import annotations
 
 import asyncio
+import functools
 import hashlib
 from collections.abc import AsyncIterator, Sequence
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any, BinaryIO, Protocol
 
@@ -21,6 +23,7 @@ from pydantic import BaseModel
 
 from ...broker.services.calls import ObjectRef
 from ...broker.services.wire import (
+    AGENT_VERSION_HEADER,
     BeatReply,
     Call,
     ClaimReply,
@@ -38,6 +41,17 @@ CHUNK = 1 << 20
 #: The env key of a replica that names the HTTP proxy of the host join. A replica passes
 #: its value as ``proxy``. Without a host join, the key is absent.
 BROKER_PROXY = "LW_BROKER_PROXY"
+
+
+@functools.cache
+def agent_version() -> str:
+    """The version of this package. Any value tells the broker that the agent takes service
+    settings."""
+    try:
+        return version("launchwright-gpu")
+    except PackageNotFoundError:
+        # An image can hold the package as plain files.
+        return "unknown"
 
 
 class BrokerClient(Protocol):
@@ -116,7 +130,10 @@ class HttpBrokerClient:
         ``proxy``: the HTTP proxy of the broker calls. The presigned URLs never use it."""
         self._http = httpx.AsyncClient(
             base_url=url.rstrip("/"),
-            headers={"Authorization": f"Bearer {token}"},
+            headers={
+                "Authorization": f"Bearer {token}",
+                AGENT_VERSION_HEADER: agent_version(),
+            },
             transport=transport,
             timeout=timeout,
             proxy=proxy,

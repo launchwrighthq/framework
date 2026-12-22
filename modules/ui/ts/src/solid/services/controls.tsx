@@ -2,6 +2,7 @@
 import ChevronDown from 'lucide-solid/icons/chevron-down';
 import { createSignal, createUniqueId, For, Show, splitProps, type JSX } from 'solid-js';
 import { cx, useKitClass } from './context.tsx';
+import '../../services/kit-css/controls.css';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 export type ButtonSize = 'sm' | 'md' | 'lg';

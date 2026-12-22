@@ -7,9 +7,12 @@ keeps a short excerpt of the provider text, with token-like runs redacted.
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from launchwright.kernel import LaunchwrightError
+
+if TYPE_CHECKING:
+    from ..budget.services.limits import LimitRefusal
 
 KEY_INVALID = "gpu.provider.key_invalid"
 UNREACHABLE = "gpu.provider.unreachable"
@@ -20,6 +23,13 @@ NO_OFFER = "gpu.provider.no_offer"
 BAD_REPLY = "gpu.provider.bad_reply"
 UNSUPPORTED = "gpu.provider.unsupported"
 CURRENCY = "gpu.provider.currency"
+LIMIT_REACHED = "gpu.limit.reached"
+LIMIT_SHARES = "gpu.limit.shares"
+ENVIRONMENT_MISSING = "gpu.environment.missing"
+ENVIRONMENT_MISMATCH = "gpu.environment.mismatch"
+GROUP_NO_CARDS = "gpu.group.no_cards"
+GROUP_NO_POOL = "gpu.group.no_pool"
+JOBS_OWNED = "gpu.jobs.owned"
 
 EXCERPT_CHARS = 160
 #: Provider texts that mean "nothing of this kind is free now".
@@ -72,4 +82,13 @@ def gpu_error(
             "excerpt": excerpt,
             **context,
         },
+    )
+
+
+def limit_error(refusal: LimitRefusal) -> LaunchwrightError:
+    """The error of a rent or a submit that a limit does not allow."""
+    return LaunchwrightError(
+        LIMIT_REACHED,
+        f"the GPU limit is reached: {refusal.text}",
+        context={"level": refusal.level, "name": refusal.name, "limit": refusal.kind},
     )

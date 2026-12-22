@@ -1,9 +1,9 @@
-// The frame of every console screen outside the shell: sign-in, signed out, no access, failed and
-// loading. It centers one column on the page ground, with the brand above it.
-import { Spinner } from '@launchwrighthq/ui/react';
-import type { ReactNode } from 'react';
+// The screens outside the shell. Sign-in, signed out, no access and failed share a frame with the
+// brand over a card. The loading screen centres the brand and a ring on both axes.
+import { isValidElement, type ReactNode } from 'react';
 import { brandParts, type ConsoleBrandOption } from './brand.tsx';
 import { type ConsoleIconName, Icon } from './icons.tsx';
+import { useLoaderGrace } from './loader-grace.mts';
 
 /** The brand mark and name of a screen. */
 export function ScreenBrand({ brand }: { brand: ConsoleBrandOption }): ReactNode {
@@ -55,16 +55,40 @@ export function StatusScreen({ brand, testId, icon, title, text, role = 'status'
   );
 }
 
-/** The wait for `me`: the brand and a spinner, so the page does not jump when the shell comes. */
-export function LoadingScreen({ brand, label }: { brand?: ConsoleBrandOption; label: string }): ReactNode {
+/** The mark and the name of the loading screen, as `consoleLoaderHtml` writes them. A node brand shows as the name only. */
+function LoaderBrand({ brand }: { brand: ConsoleBrandOption }): ReactNode {
+  const parts = brandParts(brand);
+  if (parts === null) return null;
+  const logo = typeof brand === 'object' && brand !== null && !isValidElement(brand) && 'logo' in brand && typeof brand.logo === 'string' ? brand.logo : null;
+  const mark =
+    logo !== null ? (
+      <img className="lw-console-loader-mark" src={logo} alt="" />
+    ) : typeof brand === 'string' ? (
+      <span className="lw-console-loader-mark" aria-hidden="true">
+        {brand.slice(0, 1).toUpperCase()}
+      </span>
+    ) : null;
   return (
-    <ScreenFrame brand={brand} testId="console-loading">
-      <div className="lw-console-screen-loading">
-        <Spinner label={label} />
-        <span className="lw-console-screen-text" aria-hidden="true">
-          {label}
-        </span>
+    <div className="lw-console-loader-brand">
+      {mark}
+      <span className="lw-console-loader-name">{parts.name}</span>
+    </div>
+  );
+}
+
+/**
+ * The wait for `me`: the brand, a ring in the primary colour and a status line, centred on the
+ * viewport. The ring and the line show after the grace. The box is the box of the static screen.
+ */
+export function LoadingScreen({ brand, label }: { brand?: ConsoleBrandOption; label: string }): ReactNode {
+  const waiting = useLoaderGrace();
+  return (
+    <main className="lw-console-loader" data-testid="console-loading" aria-busy="true">
+      <div className="lw-console-loader-column" role="status" data-wait={waiting ? 'true' : undefined}>
+        <LoaderBrand brand={brand} />
+        <span className="lw-console-loader-ring" aria-hidden="true" />
+        <p className="lw-console-loader-text">{label}</p>
       </div>
-    </ScreenFrame>
+    </main>
   );
 }

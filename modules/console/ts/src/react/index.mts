@@ -26,34 +26,35 @@ export { CONSOLE_CSRF, ConsoleApiError, type ConsoleClient, type ConsoleClientOp
 export { type Confirm, ConfirmProvider, type ConfirmRequest, useConfirm } from './services/confirm.tsx';
 export { ConsoleContext, type ConsoleContextValue, useCan, useConsole } from './services/context.tsx';
 export {
-  type BarSegment,
   type Change,
   type ChartRow,
   changeOf,
-  type Domain,
-  domainOf,
   FUNNEL_MIN_EDGE,
   FUNNEL_ZERO_EDGE,
   funnelNarrows,
+  funnelSegment,
   type FunnelShape,
   funnelShapes,
-  linePath,
   shareText,
-  stackedBars,
 } from './services/chart-geometry.mts';
 export { type AudienceCardDef, AudienceCardContext, type AudienceCardProps } from './services/audience-cards.tsx';
-export { BarList, type BarListProps, type BarRow, shareLabel } from './services/bar-list.tsx';
+export { BarList, type BarListProps, type BarRow, type BarTone, shareLabel } from './services/bar-list.tsx';
 export {
   axisTicks,
   CHART_COLORS,
   ChartFrame,
   type ChartFrameProps,
+  type ChartLine,
+  type ChartMark,
   type ChartSeries,
+  type ChartSpan,
   Compare,
   type CompareProps,
+  fillSpan,
   type RangePollOptions,
   RangeSelect,
   type RangeSelectProps,
+  ShareFigure,
   Sparkline,
   type SparklineProps,
   StackedBars,
@@ -64,11 +65,14 @@ export {
   type TimeFormat,
   TimeSeries,
   type TimeSeriesProps,
+  tickText,
+  timeText,
+  type TooltipNote,
   useRangePoll,
   type ValueFormat,
 } from './services/charts.tsx';
 export { type Counter, CounterGroup, type CounterGroupProps } from './services/counter-group.tsx';
-export { FunnelChart, type FunnelChartProps, type FunnelStep } from './services/funnel-chart.tsx';
+export { FUNNEL_VERTICAL_BELOW, FunnelChart, type FunnelChartProps, type FunnelStep } from './services/funnel-chart.tsx';
 export { WORLD_MAP_HEIGHT, WORLD_MAP_WIDTH } from './services/world-map-size.mts';
 export { type ConsoleRange, isConsoleRange, RANGES, type RangeSpan, rangeSpan, type Span, startOfUtcDay } from './services/ranges.mts';
 export { CONSOLE_CSS } from './services/css.mts';
@@ -236,5 +240,6 @@ export {
 } from './services/widgets.tsx';
 export { useWidgetData, widgetData, WidgetFrame, type WidgetFrameProps } from './services/widget-frame.tsx';
 export { defineUserTab, UserTabContext, type UserTabDef, type UserTabInput, visibleUserTabs } from './services/user-tabs.tsx';
+export { canReadPeople, lookupPeople, type Person } from '../console/shared/people.mts';
 export { GENERIC_MODULES, GENERIC_USER_TABS, GENERIC_WIDGETS, genericPages, SHARED_PAGES } from '../console/catalogue.mts';
 export type { Me } from '../services/wire.mts';

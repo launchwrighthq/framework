@@ -7,7 +7,7 @@ const BY_SUFFIX: ReadonlyArray<[RegExp, number]> = [
   [/\.(denied|not-held|forbidden|self)$/, 403],
   [/\.(not-found|missing)$/, 404],
   [/\.(exists|conflict|taken|assigned|pending|inactive|state|capability)$/, 409],
-  [/\.(invalid|malformed|slug|reserved|default|amount|key|size|scope|tenant|unknown|limit|secret|decision|cursor|offset)$/, 400],
+  [/\.(invalid|malformed|slug|reserved|default|amount|key|size|scope|tenant|unknown|limit|secret|decision|cursor|offset|shares|no_cards)$/, 400],
 ];
 
 /** The HTTP status of a `LaunchwrightError` code, or undefined for a server fault. */
@@ -18,15 +18,16 @@ export function refusalStatus(code: string): number | undefined {
 
 /**
  * Runs `fn`. A `LaunchwrightError` whose code is a refusal (`rbac.denied`, `rbac.role.exists`,
- * `config.secret` and more) becomes an `HttpError` with the same code and message. Any other
- * error passes through, and `http` answers 500 with one log line.
+ * `config.secret` and more) becomes an `HttpError` with the same code and message. So does the
+ * refusal of a config guard, whose context holds `guard`, with status 400 when its code has no
+ * match. Any other error passes through, and `http` answers 500 with one log line.
  */
 export async function refusing<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
   } catch (err) {
     if (err instanceof LaunchwrightError && !(err instanceof HttpError)) {
-      const status = refusalStatus(err.code);
+      const status = refusalStatus(err.code) ?? (err.context.guard === undefined ? undefined : 400);
       if (status !== undefined) throw new HttpError(status, err.code, err.message, { cause: err });
     }
     throw err;

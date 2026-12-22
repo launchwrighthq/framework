@@ -2,7 +2,7 @@
 
 # Module config {#config}
 
-Dynamic config: zod registry, feature flags with a stable rollout, typed accessors, config.changed outbox events, override rows with actor and reason, audit with an onWrite hook, refresh with LISTEN/NOTIFY, scopes (global, tenant, machine), secret keys, public keys with an ETag route, console descriptor, legacy row import, CLI
+Dynamic config: zod registry, feature flags with a stable rollout, typed accessors, config.changed outbox events, override rows with actor and reason, audit with an onWrite hook, refresh with LISTEN/NOTIFY, scopes (global, environment, tenant, machine), secret keys, public keys with an ETag route, console descriptor, legacy row import, CLI
 
 - Languages: `ts`, `py`
 - Required modules: `kernel`, `db`
@@ -24,7 +24,7 @@ Dynamic config: zod registry, feature flags with a stable rollout, typed accesso
 | Families and scopes | `familyKey`, `familyParts`, `familyPartsOf`, `familyRegex`, `FamilyParts`, `isFamilyKey`, `FAMILY_PATTERN`, `scopeOrder`, `BUILTIN_SCOPES`, `SCOPE_NAME` |
 | Document | `exportConfigDocument`, `mergeConfigDocuments`, `configDocumentText`, `configDocumentDrift`, `isConfigDocument`, `DEFAULT_DOCUMENT_PATH`, `projectConfigDocument`, `pythonConfigDocument`, `ConfigDocument` |
 | Section schemas | `sectionJsonSchema`, `sectionSchemaDocument`, `sectionSchemaText`, `SectionSchemaDocument` (see Section schemas) |
-| Service | `ConfigService` with `get`, `getOrThrow`, `invalidRow`, `forScope`, `set`, `reset`, `list`, `describe`, `history`, `subscribe`, `refresh`, `start`, `stop`, `flags`, `useChangeEvents`; `NO_ROW` |
+| Service | `ConfigService` with `get`, `getOrThrow`, `invalidRow`, `forScope`, `set`, `reset`, `guard`, `list`, `describe`, `history`, `subscribe`, `refresh`, `start`, `stop`, `flags`, `useChangeEvents`; `NO_ROW` |
 | Legacy import | `importLegacyConfig`, `LEGACY_COLUMNS`, `LegacyColumn`, `ImportedRow`, `IMPORT_TEXT_REASON` |
 | Flags | `defineFlag`, `defineFlags`, `Flags` (`enabled`, `keys`), `flagBucket`, `flagOn`, `flagValueSchema`, `FlagActor`, `FlagValue` |
 | Buckets | `hashBucket(key, size)`, `pickWeighted(items, key)`: the stable bucket of a key (the first 4 bytes of SHA-256 modulo `size`) and the weighted pick that flag rollouts and the groups of `abtests` share. A bad size throws `config.bucket.size`, an empty list `config.bucket.empty` |
@@ -44,6 +44,7 @@ Dynamic config: zod registry, feature flags with a stable rollout, typed accesso
 | `auditTable` | `string` | optional | Python only: the physical override and audit tables of a Python reader. TS uses the tables of its schema. |
 | `channel` | `string` | `"lw_config"` | The NOTIFY channel. Lower case letters, digits and `_`. |
 | `document` | `string` | `"contracts/config.json"` | The config document, relative to the project root. `lw config export` writes it. With `pythonKeys`, the provider and `lw config` read the Python keys from it. |
+| `environment` | `string` | optional | The id that environment rows match, for example `production`. |
 | `listen` | `boolean` | `true` | Open `LISTEN <channel>` on Postgres. PGlite never listens. |
 | `machineId` | `string` | optional | The id that machine rows match. |
 | `precedence` | `array` | optional | The read order of the scopes, the winner first (see Reads and precedence). |

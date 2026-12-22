@@ -3,6 +3,7 @@ import { createEffect, createSignal, type JSX, on, Show } from 'solid-js';
 import { useKitClass, useKitText } from './context.tsx';
 import { Button, Input } from './controls.tsx';
 import { Dialog } from './overlays.tsx';
+import '../../services/kit-css/dialogs.css';
 
 export interface ConfirmDialogProps {
   open: boolean;
