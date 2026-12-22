@@ -22,6 +22,8 @@ export interface ConfigCommandOptions {
   err: (line: string) => void;
   /** The project config. Section `db` opens the database; section `config` gives the machine id, channel, scopes and Python keys. */
   config?: Record<string, unknown>;
+  /** The environment name of the run (`lw --env`). Section `config` can name another one in `environment`. */
+  env?: string;
   /** The project registry. The CLI loads it from the project. */
   registry?: ConfigRegistry | undefined;
   /** Opens the database. Default: `createDb` from config `db`. */
@@ -43,7 +45,7 @@ const USAGE = [
   '                                                               --check writes nothing and exits 1 when the file differs',
   '       lw config types [--out <file>] [--import <specifier>]    write typed accessors cfg.<section>.<key>() (default src/config.gen.mts)',
   '       lw config get <key> [--tenant <id>] [--for <scope>=<id>,...]  print the value in force as JSON',
-  '       lw config set <key> <value> --reason <text> [--actor <name>] [--scope global|tenant|machine|<custom>] [--id <scope id>]',
+  '       lw config set <key> <value> --reason <text> [--actor <name>] [--scope global|environment|tenant|machine|<custom>] [--id <scope id>]',
   '                     [--expected <json> | --expected-none]      compare-and-set: the row must hold <json>, or no row',
   '       lw config reset|unset <key> --reason <text> [--actor <name>] [--scope ...] [--id <scope id>] [--expected <json> | --expected-none]',
   '       lw config list [--tenant <id>] [--for <scope>=<id>,...]  every key with its value and source',
@@ -113,6 +115,7 @@ async function withService<T>(opts: ConfigCommandOptions, registry: ConfigRegist
       db: conn,
       registry,
       machineId: section.data.machineId ?? hostname(),
+      environment: section.data.environment ?? opts.env,
       refreshMs: 0,
       channel: section.data.channel,
       scopes: section.data.scopes,

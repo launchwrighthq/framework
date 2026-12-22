@@ -788,6 +788,10 @@ The claim of the `postgres`, `rabbitmq` and `bullmq` drivers is `affinity IS NUL
 ANY(<values>)`. The `fake` driver keeps the same rule. A TS worker claims only the jobs with no
 affinity.
 
+`driver.claim(..., affinity=, only_affinity=True)` leaves the jobs with no affinity, so it claims
+only the jobs whose affinity it holds. `claim_one` and `wait_job` take the same option. The default is
+False, and the workers do not set it.
+
 `resume(event, priority=)` of the driver and of the writers (`build_resume`, `resume_sync`,
 `resume`) sets the priority of each job that the event wakes, so a resumed job runs before new
 work of priority 0.
@@ -1142,7 +1146,7 @@ erasure does not read them. The retention job deletes them after `retention.jobs
   and `bullmq` drivers keep the database clock, `now()`, so replicas agree on time despite clock
   drift.
 - `QUEUE_AFFINITY_CONTRACT` (`fixtures/contract/affinity.cases.json`) checks a claim with a set
-  of affinities on the Python `fake`, `postgres`, `rabbitmq` and `bullmq` drivers. TS has no such case,
+  of affinities, with and without `only_affinity`, on the Python `fake`, `postgres`, `rabbitmq` and `bullmq` drivers. TS has no such case,
   because a TS worker claims only the jobs with no affinity.
 
 ### Python tests in a rolled-back transaction

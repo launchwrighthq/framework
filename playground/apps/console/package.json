@@ -11,6 +11,7 @@
     "@launchwrighthq/audience": "workspace:*",
     "@launchwrighthq/broadcasts": "workspace:*",
     "@launchwrighthq/console": "workspace:*",
+    "@launchwrighthq/gpu": "workspace:*",
     "@launchwrighthq/modals": "workspace:*",
     "@launchwrighthq/partners": "workspace:*",
     "@launchwrighthq/referrals": "workspace:*",

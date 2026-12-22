@@ -2,19 +2,23 @@
 
 from __future__ import annotations
 
+import asyncio
 import uuid
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from datetime import UTC, datetime, timedelta
 
 import psycopg
 import pytest
 from launchwright.db import create_engine
-from launchwright.gpu import HostRecord, LedgerRow, SqlFleetStore, StrikeRecord, gpu_tables
+from launchwright.gpu import LedgerRow, SqlFleetStore, StrikeRecord, gpu_tables
 from launchwright.gpu.placement import PostgresLoads
 from launchwright.gpu.services.events import HOST_ADDED, HOST_STATE_CHANGED
 from launchwright.kernel import EventBus, LaunchwrightError
 from launchwright.queue import Outbox, PostgresQueueDriver
 from launchwright.queue.testing import jobs_table_sql, outbox_table_sql
+
+from ...support.environments import CHECKS, StoreOf, host
+from ...support.last_place import rents_for_the_last_place
 
 NOW = datetime(2026, 11, 11, 8, 0, tzinfo=UTC)
 JOBS = "lwg_jobs"
@@ -22,32 +26,21 @@ JOBS = "lwg_jobs"
 
 @pytest.fixture
 async def store(db_url: str) -> AsyncIterator[SqlFleetStore]:
-    tables = gpu_tables("lwg_hosts", "lwg_ledger", "lwg_strikes")
+    tables = gpu_tables(
+        "lwg_hosts",
+        "lwg_ledger",
+        "lwg_strikes",
+        fleet_state="lwg_state",
+        limit_events="lwg_limits",
+    )
     engine = create_engine(db_url)
     async with engine.begin() as conn:
         await conn.run_sync(tables.metadata.drop_all)
         await conn.run_sync(tables.metadata.create_all)
-    yield SqlFleetStore(engine, tables)
+    yield SqlFleetStore(engine, tables, environment=None)
     async with engine.begin() as conn:
         await conn.run_sync(tables.metadata.drop_all)
     await engine.dispose()
-
-
-def host(host_id: str, **changes: object) -> HostRecord:
-    base = HostRecord(
-        id=host_id,
-        label=f"lw-speech-{host_id}",
-        pool="speech",
-        shape="a100",
-        provider="vast",
-        trust="untrusted",
-        price_minor=95,
-        currency="USD",
-        token_digest="d" * 64,
-        services=("speech.transcribe",),
-        created_at=NOW,
-    )
-    return HostRecord(**{**base.__dict__, **changes})
 
 
 async def test_a_second_store_on_the_database_reads_the_reported_code(
@@ -55,7 +48,7 @@ async def test_a_second_store_on_the_database_reads_the_reported_code(
 ) -> None:
     await store.add_host(host("h1"))
     await store.update_host("h1", base="0123456789ab", code="ba9876543210", release="7-abcdef0")
-    replica = SqlFleetStore(create_engine(db_url), store.tables)
+    replica = SqlFleetStore(create_engine(db_url), store.tables, environment=None)
     try:
         found = await replica.get_host("h1")
     finally:
@@ -137,7 +130,7 @@ async def test_keeps_the_machine_the_owner_and_the_ready_time_of_a_host(
 async def test_leaves_one_row_when_two_replicas_write_the_same_strike(
     store: SqlFleetStore, db_url: str
 ) -> None:
-    replica = SqlFleetStore(create_engine(db_url), store.tables)
+    replica = SqlFleetStore(create_engine(db_url), store.tables, environment=None)
     try:
         await store.add_strike(strike("h1", NOW))
         await replica.add_strike(strike("h1", NOW + timedelta(minutes=1), reason="slow start"))
@@ -213,7 +206,7 @@ async def test_emits_the_added_host_and_each_state_change(store: SqlFleetStore) 
     bus = EventBus()
     bus.on(HOST_ADDED, lambda p: seen.append((HOST_ADDED.name, p)))
     bus.on(HOST_STATE_CHANGED, lambda p: seen.append((HOST_STATE_CHANGED.name, p)))
-    emitting = SqlFleetStore(store.engine, store.tables, events=bus)
+    emitting = SqlFleetStore(store.engine, store.tables, environment=None, events=bus)
     await emitting.add_host(host("h1"))
     await emitting.update_host("h1", busy=1, last_beat_at=NOW)
     await emitting.update_host("h1", state="running")
@@ -262,7 +255,7 @@ async def test_calls_the_listener_of_a_host_added_in_the_caller_tx_after_its_com
     seen: list[object] = []
     bus = EventBus()
     bus.on(HOST_ADDED, lambda p: seen.append(p["hostId"]))
-    emitting = SqlFleetStore(store.engine, store.tables, events=bus)
+    emitting = SqlFleetStore(store.engine, store.tables, environment=None, events=bus)
     await add_in_caller_tx(emitting, "rolled", commit=False)
     await bus.settled()
     assert seen == []
@@ -287,9 +280,49 @@ async def test_writes_the_outbox_row_of_a_host_added_in_the_caller_tx_with_it(
 ) -> None:
     bus = EventBus()
     bus.set_transport(Outbox(db_url, table=outbox_table).publish)
-    emitting = SqlFleetStore(store.engine, store.tables, events=bus)
+    emitting = SqlFleetStore(store.engine, store.tables, environment=None, events=bus)
     await add_in_caller_tx(emitting, "rolled", commit=False)
     await add_in_caller_tx(emitting, "kept", commit=True)
     with psycopg.connect(db_url) as conn:
         rows = conn.execute(f'SELECT name, payload FROM "{outbox_table}"'.encode()).fetchall()
     assert [(r[0], r[1]["hostId"]) for r in rows] == [(HOST_ADDED.name, "kept")]
+
+
+@pytest.mark.parametrize("check", CHECKS)
+async def test_keeps_the_rules_of_two_environments(
+    store: SqlFleetStore, check: Callable[[StoreOf], Awaitable[None]]
+) -> None:
+    await check(lambda name: SqlFleetStore(store.engine, store.tables, environment=name))
+
+
+async def test_gives_the_last_place_to_one_of_two_processes(
+    store: SqlFleetStore, db_url: str
+) -> None:
+    engines = [create_engine(db_url) for _ in range(2)]
+    try:
+        for n in range(10):
+            stores = [
+                SqlFleetStore(engine, store.tables, environment=f"run-{n}") for engine in engines
+            ]
+            # The host ids of an earlier round exist, so each round starts with no host.
+            async with store.engine.begin() as conn:
+                await conn.execute(store.tables.hosts.delete())
+            refusals = await asyncio.gather(*rents_for_the_last_place(*stores))
+            assert sorted(r is None for r in refusals) == [False, True]
+            assert len(await stores[0].hosts()) == 1
+    finally:
+        for engine in engines:
+            await engine.dispose()
+
+
+async def test_marks_a_limit_once_from_two_processes(store: SqlFleetStore, db_url: str) -> None:
+    engines = [create_engine(db_url) for _ in range(2)]
+    try:
+        stores = [SqlFleetStore(e, store.tables, environment="production") for e in engines]
+        marks = await asyncio.gather(
+            *(s.mark_limit("2026-11-11", "group", "video", "reached", NOW) for s in stores)
+        )
+    finally:
+        for engine in engines:
+            await engine.dispose()
+    assert sorted(marks) == [False, True]

@@ -240,5 +240,6 @@ export {
 } from './services/widgets.tsx';
 export { useWidgetData, widgetData, WidgetFrame, type WidgetFrameProps } from './services/widget-frame.tsx';
 export { defineUserTab, UserTabContext, type UserTabDef, type UserTabInput, visibleUserTabs } from './services/user-tabs.tsx';
+export { canReadPeople, lookupPeople, type Person } from '../console/shared/people.mts';
 export { GENERIC_MODULES, GENERIC_USER_TABS, GENERIC_WIDGETS, genericPages, SHARED_PAGES } from '../console/catalogue.mts';
 export type { Me } from '../services/wire.mts';

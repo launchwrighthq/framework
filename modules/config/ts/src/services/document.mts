@@ -9,7 +9,7 @@ export interface ConfigDocumentEntry {
   key: string;
   module: string;
   scope: KeyScope;
-  /** The scopes besides `global` and `machine`. Present only when the key takes a custom scope. */
+  /** The scopes besides `global` and `machine`. Present only when the key takes `environment` or a custom scope. */
   scopes?: string[];
   schema: Record<string, unknown>;
   default?: unknown;
@@ -48,12 +48,12 @@ export function exportConfigDocument(registry: ConfigRegistry): ConfigDocument {
   const entries: ConfigDocumentEntry[] = [];
   for (const entry of registry.entries.values()) {
     if (entry.secret) continue;
-    const custom = entry.scopes.some((s) => s !== 'tenant');
+    const listed = entry.scopes.some((s) => s !== 'tenant');
     entries.push({
       key: entry.key,
       module: entry.module,
       scope: entry.scope,
-      ...(custom ? { scopes: [...entry.scopes] } : {}),
+      ...(listed ? { scopes: [...entry.scopes] } : {}),
       schema: entry.jsonSchema,
       ...(entry.defaultInput === undefined ? {} : { default: entry.defaultInput }),
       summary: entry.summary,

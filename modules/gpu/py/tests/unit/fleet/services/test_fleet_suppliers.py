@@ -7,7 +7,7 @@ from typing import Any, cast
 
 import pytest
 from launchwright.gpu.fleet import FakeGpuProvider, Fleet, Offer
-from launchwright.gpu.fleet.services.fleet import rank_offers
+from launchwright.gpu.fleet.services.offers import PoolOffer, rank_offers
 from launchwright.kernel import LaunchwrightError
 
 from ....support.fleet import IMAGE, Clock, fleet, plan
@@ -65,9 +65,7 @@ async def test_listed_order_rents_from_the_first_supplier_with_an_offer() -> Non
 
 
 async def test_pool_suppliers_replace_the_suppliers_of_the_shape() -> None:
-    f = suppliers(
-        ("runpod", "vast"), {"runpod": [90], "vast": [150]}, pool={"suppliers": ["vast"]}
-    )
+    f = suppliers(("runpod", "vast"), {"runpod": [90], "vast": [150]}, pool={"suppliers": ["vast"]})
     [host] = await f.rent("speech")
     assert host.provider == "vast"
 
@@ -89,12 +87,13 @@ async def test_price_order_names_a_failed_offers_call_in_what_it_tried() -> None
 
 def test_price_order_puts_an_offer_in_another_currency_last() -> None:
     shape = plan().shapes["a100"]
-    found = [
-        ("runpod", Offer("runpod", "r1", 50, "EUR")),
-        ("vast", Offer("vast", "v1", 200, "USD")),
-        ("runpod", Offer("runpod", "r2", 120, "USD")),
-    ]
-    assert [o.offer_id for _, o in rank_offers(found, shape)] == ["r2", "v1", "r1"]
+    offers = (
+        Offer("runpod", "r1", 50, "EUR"),
+        Offer("vast", "v1", 200, "USD"),
+        Offer("runpod", "r2", 120, "USD"),
+    )
+    found = [PoolOffer(o.provider, shape, o, "other") for o in offers]
+    assert [o.offer.offer_id for o in rank_offers(found, "USD")] == ["r2", "v1", "r1"]
 
 
 async def test_an_untrusted_supplier_rents_the_untrusted_image_of_the_pool() -> None:

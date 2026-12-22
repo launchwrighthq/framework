@@ -20,12 +20,15 @@ from launchwright.gpu.placement import (
     Rent,
     StaticLoads,
     StopAll,
+    parse_plan,
 )
 from launchwright.kernel import LaunchwrightError, make_container
 from launchwright.queue import QueueProvider
 from launchwright.storage import StorageProvider
 
+from ....support.control import make_node, waiting
 from ....support.fleet import BROKER, Clock, fleet, plan
+from ....support.groups import groups_plan
 
 OTHER_BROKER = "https://broker-2.example.test"
 
@@ -98,16 +101,15 @@ async def test_a_value_of_none_keeps_the_value_of_the_container() -> None:
     assert rented.env[BROKER_URL] == BROKER
 
 
-async def test_a_source_error_fails_the_pass_and_keeps_the_last_values() -> None:
+async def test_a_source_error_after_a_good_read_keeps_the_last_values() -> None:
     clock = Clock()
     f = fleet(plan(), clock)
     source = Source(PassValues(daily={"USD": 9000}))
     run = runner(f, clock, source)
     await run.run_once()
     source.error = LaunchwrightError("app.passes.read", "the settings table is gone")
-    with pytest.raises(LaunchwrightError) as info:
-        await run.run_once()
-    assert info.value.code == "app.passes.read"
+    assert await run.run_once() == []
+    assert [e.code for e in run.problems] == ["app.passes.read"]
     assert f.budget is not None
     assert f.budget.caps == {"USD": 9000}
 
@@ -174,3 +176,19 @@ async def test_a_source_exception_is_wrapped_with_its_type() -> None:
         await runner(f, clock, source).run_once()
     assert info.value.code == "gpu.placement.pass_source"
     assert info.value.context == {"error": "RuntimeError"}
+
+
+async def test_a_source_error_never_stops_the_limits_and_holds_the_plan() -> None:
+    clock = Clock()
+    n = make_node(clock, parse_plan(groups_plan(groups={"video": {"daily": {"USD": 100}}})))
+    [video] = await n.serve("video-long")
+    [chat] = await n.serve("chat")
+    await n.run()
+    n.demand.error = LaunchwrightError("app.passes.read", "the settings table is gone")
+    n.loads.values = {"text.chat": waiting(8)}
+    await n.advance(hours=1)
+    result = await n.run()
+    assert [e.code for e in result.errors] == ["app.passes.read"]
+    assert [(type(s.action), s.hosts) for s in result.applied] == [(Release, (video,))]
+    assert [h.id for h in await n.hosts()] == [chat]
+    assert any("pass source failed" in line for line in (await n.state())["notes"])

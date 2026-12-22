@@ -39,6 +39,1240 @@
       "summary": "A/B test notes.layout: The layout of the note list"
     },
     {
+      "key": "gpu.card.{card}.daily",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "anyOf": [
+          {
+            "type": "object",
+            "propertyNames": {
+              "pattern": "^[A-Z]{3}$"
+            },
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "const": "none"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "default": null,
+      "summary": "The most spend since 00:00 UTC per currency in minor units, or none for no limit (of the card type)"
+    },
+    {
+      "key": "gpu.card.{card}.max_gpus",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "anyOf": [
+          {
+            "type": "integer",
+            "minimum": 0
+          },
+          {
+            "const": "none"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "default": null,
+      "summary": "The most GPUs at one time, or none for no limit (of the card type)"
+    },
+    {
+      "key": "gpu.card.{card}.max_price_minor",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "minimum": 0
+      },
+      "default": null,
+      "summary": "The highest price of one GPU hour in minor units (of the card type)"
+    },
+    {
+      "key": "gpu.card.{card}.mode",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "enum": [
+          "run",
+          "hold",
+          "stop",
+          null
+        ]
+      },
+      "default": null,
+      "summary": "run, hold (rent nothing new) or stop (also end the machines) (of the card type)"
+    },
+    {
+      "key": "gpu.defaults.daily",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "anyOf": [
+          {
+            "type": "object",
+            "propertyNames": {
+              "pattern": "^[A-Z]{3}$"
+            },
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "const": "none"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "default": null,
+      "summary": "The most spend since 00:00 UTC per currency in minor units, or none for no limit (that each group inherits)"
+    },
+    {
+      "key": "gpu.defaults.geolocation",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "default": null,
+      "summary": "The countries of a machine, an empty list means any country (that each group inherits)"
+    },
+    {
+      "key": "gpu.defaults.grace_seconds",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "minimum": 0
+      },
+      "default": null,
+      "summary": "The time that a busy machine gets to finish at a limit (that each group inherits)"
+    },
+    {
+      "key": "gpu.defaults.idle_seconds",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "minimum": 0
+      },
+      "default": null,
+      "summary": "A machine with no call for this long is released (that each group inherits)"
+    },
+    {
+      "key": "gpu.defaults.max_gpus",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "anyOf": [
+          {
+            "type": "integer",
+            "minimum": 0
+          },
+          {
+            "const": "none"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "default": null,
+      "summary": "The most GPUs at one time, or none for no limit (that each group inherits)"
+    },
+    {
+      "key": "gpu.defaults.max_price_minor",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "minimum": 0
+      },
+      "default": null,
+      "summary": "The highest price of one GPU hour in minor units (that each group inherits)"
+    },
+    {
+      "key": "gpu.defaults.min_inet_down_mbps",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "minimum": 0
+      },
+      "default": null,
+      "summary": "The least download speed of a machine in Mbit per second (that each group inherits)"
+    },
+    {
+      "key": "gpu.defaults.min_reliability",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "minimum": 0,
+        "maximum": 1
+      },
+      "default": null,
+      "summary": "The least reliability of a machine, from 0 to 1 (that each group inherits)"
+    },
+    {
+      "key": "gpu.defaults.order",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "enum": [
+          "listed",
+          "price",
+          null
+        ]
+      },
+      "default": null,
+      "summary": "listed tries the suppliers in order, price takes the cheapest offer of all (that each group inherits)"
+    },
+    {
+      "key": "gpu.defaults.queued",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "enum": [
+          "wait",
+          "fail",
+          null
+        ]
+      },
+      "default": null,
+      "summary": "What the waiting jobs do at a limit: wait or fail (that each group inherits)"
+    },
+    {
+      "key": "gpu.defaults.ready_deadline_seconds",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "minimum": 0
+      },
+      "default": null,
+      "summary": "A machine that is not ready this long after its rent is released, 0 turns it off (that each group inherits)"
+    },
+    {
+      "key": "gpu.defaults.rent_after_seconds",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "minimum": 0
+      },
+      "default": null,
+      "summary": "A call waits this long before a machine is rented (that each group inherits)"
+    },
+    {
+      "key": "gpu.defaults.spot",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
+      "default": null,
+      "summary": "Rent capacity that the supplier can take back (that each group inherits)"
+    },
+    {
+      "key": "gpu.defaults.suppliers",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string",
+          "minLength": 1
+        },
+        "minItems": 1
+      },
+      "default": null,
+      "summary": "The suppliers to rent from, in order (that each group inherits)"
+    },
+    {
+      "key": "gpu.group.{group}.cards",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string",
+          "minLength": 1
+        },
+        "minItems": 1
+      },
+      "default": null,
+      "summary": "The card types and card sets that a machine may have (of the group)"
+    },
+    {
+      "key": "gpu.group.{group}.daily",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "anyOf": [
+          {
+            "type": "object",
+            "propertyNames": {
+              "pattern": "^[A-Z]{3}$"
+            },
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "const": "none"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "default": null,
+      "summary": "The most spend since 00:00 UTC per currency in minor units, or none for no limit (of the group)"
+    },
+    {
+      "key": "gpu.group.{group}.geolocation",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "default": null,
+      "summary": "The countries of a machine, an empty list means any country (of the group)"
+    },
+    {
+      "key": "gpu.group.{group}.grace_seconds",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "minimum": 0
+      },
+      "default": null,
+      "summary": "The time that a busy machine gets to finish at a limit (of the group)"
+    },
+    {
+      "key": "gpu.group.{group}.idle_seconds",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "minimum": 0
+      },
+      "default": null,
+      "summary": "A machine with no call for this long is released (of the group)"
+    },
+    {
+      "key": "gpu.group.{group}.max_gpus",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "anyOf": [
+          {
+            "type": "integer",
+            "minimum": 0
+          },
+          {
+            "const": "none"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "default": null,
+      "summary": "The most GPUs at one time, or none for no limit (of the group)"
+    },
+    {
+      "key": "gpu.group.{group}.max_price_minor",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "minimum": 0
+      },
+      "default": null,
+      "summary": "The highest price of one GPU hour in minor units (of the group)"
+    },
+    {
+      "key": "gpu.group.{group}.min_inet_down_mbps",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "minimum": 0
+      },
+      "default": null,
+      "summary": "The least download speed of a machine in Mbit per second (of the group)"
+    },
+    {
+      "key": "gpu.group.{group}.min_reliability",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "minimum": 0,
+        "maximum": 1
+      },
+      "default": null,
+      "summary": "The least reliability of a machine, from 0 to 1 (of the group)"
+    },
+    {
+      "key": "gpu.group.{group}.mode",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "enum": [
+          "run",
+          "hold",
+          "stop",
+          null
+        ]
+      },
+      "default": null,
+      "summary": "run, hold (rent nothing new) or stop (also end the machines) (of the group)"
+    },
+    {
+      "key": "gpu.group.{group}.order",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "enum": [
+          "listed",
+          "price",
+          null
+        ]
+      },
+      "default": null,
+      "summary": "listed tries the suppliers in order, price takes the cheapest offer of all (of the group)"
+    },
+    {
+      "key": "gpu.group.{group}.queued",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "enum": [
+          "wait",
+          "fail",
+          null
+        ]
+      },
+      "default": null,
+      "summary": "What the waiting jobs do at a limit: wait or fail (of the group)"
+    },
+    {
+      "key": "gpu.group.{group}.ready_deadline_seconds",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "minimum": 0
+      },
+      "default": null,
+      "summary": "A machine that is not ready this long after its rent is released, 0 turns it off (of the group)"
+    },
+    {
+      "key": "gpu.group.{group}.rent_after_seconds",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "minimum": 0
+      },
+      "default": null,
+      "summary": "A call waits this long before a machine is rented (of the group)"
+    },
+    {
+      "key": "gpu.group.{group}.share_daily",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "anyOf": [
+          {
+            "type": "object",
+            "propertyNames": {
+              "pattern": "^[A-Z]{3}$"
+            },
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "default": null,
+      "summary": "The part of the environment daily limit that only this group can use (of the group)"
+    },
+    {
+      "key": "gpu.group.{group}.share_gpus",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "minimum": 0
+      },
+      "default": null,
+      "summary": "The GPUs of the environment limit that only this group can use (of the group)"
+    },
+    {
+      "key": "gpu.group.{group}.spot",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
+      "default": null,
+      "summary": "Rent capacity that the supplier can take back (of the group)"
+    },
+    {
+      "key": "gpu.group.{group}.suppliers",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string",
+          "minLength": 1
+        },
+        "minItems": 1
+      },
+      "default": null,
+      "summary": "The suppliers to rent from, in order (of the group)"
+    },
+    {
+      "key": "gpu.limit.daily",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "anyOf": [
+          {
+            "type": "object",
+            "propertyNames": {
+              "pattern": "^[A-Z]{3}$"
+            },
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "const": "none"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "default": null,
+      "summary": "The most spend since 00:00 UTC per currency in minor units, or none for no limit (of the environment)"
+    },
+    {
+      "key": "gpu.limit.grace_seconds",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "minimum": 0
+      },
+      "default": null,
+      "summary": "The time that a busy machine gets to finish at a limit (of the environment)"
+    },
+    {
+      "key": "gpu.limit.max_gpus",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "anyOf": [
+          {
+            "type": "integer",
+            "minimum": 0
+          },
+          {
+            "const": "none"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "default": null,
+      "summary": "The most GPUs at one time, or none for no limit (of the environment)"
+    },
+    {
+      "key": "gpu.limit.mode",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "enum": [
+          "run",
+          "hold",
+          "stop",
+          null
+        ]
+      },
+      "default": null,
+      "summary": "run, hold (rent nothing new) or stop (also end the machines) (of the environment)"
+    },
+    {
+      "key": "gpu.limit.queued",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "enum": [
+          "wait",
+          "fail",
+          null
+        ]
+      },
+      "default": null,
+      "summary": "What the waiting jobs do at a limit: wait or fail (of the environment)"
+    },
+    {
+      "key": "gpu.limit.warn_percent",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "minimum": 1,
+        "maximum": 100
+      },
+      "default": null,
+      "summary": "The part of a daily limit in percent that sends a warning (of the environment)"
+    },
+    {
+      "key": "gpu.pool.{pool}.batch",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "minimum": 1
+      },
+      "default": null,
+      "summary": "The calls of one machine at once (of the pool)"
+    },
+    {
+      "key": "gpu.pool.{pool}.cards",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string",
+          "minLength": 1
+        },
+        "minItems": 1
+      },
+      "default": null,
+      "summary": "The card types and card sets that a machine may have (of the pool)"
+    },
+    {
+      "key": "gpu.pool.{pool}.geolocation",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "default": null,
+      "summary": "The countries of a machine, an empty list means any country (of the pool)"
+    },
+    {
+      "key": "gpu.pool.{pool}.idle_seconds",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "minimum": 0
+      },
+      "default": null,
+      "summary": "A machine with no call for this long is released (of the pool)"
+    },
+    {
+      "key": "gpu.pool.{pool}.max",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "minimum": 0
+      },
+      "default": null,
+      "summary": "The most machines of the pool (of the pool)"
+    },
+    {
+      "key": "gpu.pool.{pool}.max_price_minor",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "minimum": 0
+      },
+      "default": null,
+      "summary": "The highest price of one GPU hour in minor units (of the pool)"
+    },
+    {
+      "key": "gpu.pool.{pool}.min",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "minimum": 0
+      },
+      "default": null,
+      "summary": "The machines that the pool always keeps (of the pool)"
+    },
+    {
+      "key": "gpu.pool.{pool}.min_inet_down_mbps",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "minimum": 0
+      },
+      "default": null,
+      "summary": "The least download speed of a machine in Mbit per second (of the pool)"
+    },
+    {
+      "key": "gpu.pool.{pool}.min_reliability",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "minimum": 0,
+        "maximum": 1
+      },
+      "default": null,
+      "summary": "The least reliability of a machine, from 0 to 1 (of the pool)"
+    },
+    {
+      "key": "gpu.pool.{pool}.mode",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "enum": [
+          "run",
+          "hold",
+          "stop",
+          null
+        ]
+      },
+      "default": null,
+      "summary": "run, hold (rent nothing new) or stop (also end the machines) (of the pool)"
+    },
+    {
+      "key": "gpu.pool.{pool}.order",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "enum": [
+          "listed",
+          "price",
+          null
+        ]
+      },
+      "default": null,
+      "summary": "listed tries the suppliers in order, price takes the cheapest offer of all (of the pool)"
+    },
+    {
+      "key": "gpu.pool.{pool}.ready_deadline_seconds",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "minimum": 0
+      },
+      "default": null,
+      "summary": "A machine that is not ready this long after its rent is released, 0 turns it off (of the pool)"
+    },
+    {
+      "key": "gpu.pool.{pool}.rent_after_seconds",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "minimum": 0
+      },
+      "default": null,
+      "summary": "A call waits this long before a machine is rented (of the pool)"
+    },
+    {
+      "key": "gpu.pool.{pool}.spot",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
+      "default": null,
+      "summary": "Rent capacity that the supplier can take back (of the pool)"
+    },
+    {
+      "key": "gpu.pool.{pool}.suppliers",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string",
+          "minLength": 1
+        },
+        "minItems": 1
+      },
+      "default": null,
+      "summary": "The suppliers to rent from, in order (of the pool)"
+    },
+    {
+      "key": "gpu.pool.{pool}.warm",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "minimum": 0
+      },
+      "default": null,
+      "summary": "The machines that the pool keeps with no demand (of the pool)"
+    },
+    {
+      "key": "gpu.service.{service}.copies",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "minimum": 1,
+        "maximum": 16
+      },
+      "default": null,
+      "summary": "The copies of the service on one machine (of the service)"
+    },
+    {
+      "key": "gpu.service.{service}.ready_seconds",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "exclusiveMinimum": 0
+      },
+      "default": null,
+      "summary": "The time that the service gets to become ready (of the service)"
+    },
+    {
+      "key": "gpu.service.{service}.stall_seconds",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "exclusiveMinimum": 0
+      },
+      "default": null,
+      "summary": "A call with no progress for this long is a stalled call (of the service)"
+    },
+    {
+      "key": "gpu.supplier.{supplier}.daily",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "anyOf": [
+          {
+            "type": "object",
+            "propertyNames": {
+              "pattern": "^[A-Z]{3}$"
+            },
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "const": "none"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "default": null,
+      "summary": "The most spend since 00:00 UTC per currency in minor units, or none for no limit (of the supplier)"
+    },
+    {
+      "key": "gpu.supplier.{supplier}.max_gpus",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "anyOf": [
+          {
+            "type": "integer",
+            "minimum": 0
+          },
+          {
+            "const": "none"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "default": null,
+      "summary": "The most GPUs at one time, or none for no limit (of the supplier)"
+    },
+    {
+      "key": "gpu.supplier.{supplier}.mode",
+      "module": "gpu",
+      "scope": "global",
+      "scopes": [
+        "environment"
+      ],
+      "schema": {
+        "enum": [
+          "run",
+          "hold",
+          "stop",
+          null
+        ]
+      },
+      "default": null,
+      "summary": "run, hold (rent nothing new) or stop (also end the machines) (of the supplier)"
+    },
+    {
       "key": "notes.order",
       "module": "notes",
       "scope": "global",

@@ -6,9 +6,9 @@ The registry comes from the config document that ``lw config export`` writes (fo
 (``config_key``). Each stored value is checked against the JSON Schema of its entry, then its
 product check. The setting
 ``precedence`` orders the scopes (``precedence.py``). The default is the order of TS: a machine
-row, then a row of each custom scope in the order of ``scopes``, then a tenant row, then the
-global row, then the default. A key takes a tenant or custom row only when its entry names that
-scope.
+row, then a row of each custom scope in the order of ``scopes``, then a tenant row, then the row
+of the environment, then the global row, then the default. A key takes an environment, tenant or
+custom row only when its entry names that scope.
 """
 
 from __future__ import annotations
@@ -165,6 +165,8 @@ class ConfigReader:
       takes effect after a restart.
     - Keys that are not in the registry (secret keys among them) raise ``config.key.unknown``.
     - ``scopes`` names the custom scopes, first one first, for example ``("account", "group")``.
+    - ``environment`` is the scope id of the ``environment`` rows of this process, for example
+      ``production``. A read uses another one when ``scope_ids`` names it.
     - ``precedence`` orders every scope, the winner first, for example
       ``("account", "group", "machine", "global")``. ``self.precedence`` holds the full order.
     """
@@ -175,6 +177,7 @@ class ConfigReader:
         entries: Mapping[str, ConfigDocEntry] | ConfigRegistry,
         *,
         machine_id: str,
+        environment: str | None = None,
         table: str = "config_overrides",
         audit_table: str = "config_audit",
         channel: str = DEFAULT_CHANNEL,
@@ -187,6 +190,7 @@ class ConfigReader:
             entries if isinstance(entries, ConfigRegistry) else ConfigRegistry(entries.values())
         )
         self.machine_id = machine_id
+        self.environment = environment
         self.tables = ConfigTables(table, audit_table, channel)
         self._table = overrides_table(table)
         resolved = resolve_precedence(scopes, precedence)
@@ -325,6 +329,12 @@ class ConfigReader:
         """The entry of a key or of its family. Raise ``config.key.unknown``."""
         return self.registry.entry(key)
 
+    def stored_keys(self, prefix: str = "") -> list[str]:
+        """The keys with a stored row in the cache that start with ``prefix``, sorted. It also
+        names the member keys of a family, which the registry does not list. The row of a key can
+        belong to another scope id: ``winner`` tells which row is in force."""
+        return sorted(key for key in self._rows if key.startswith(prefix))
+
     def winner(
         self,
         key: str,
@@ -386,18 +396,21 @@ class ConfigReader:
         if scope == "machine":
             return self.machine_id
         given = tenant_id if scope == "tenant" else scope_ids.get(scope)
+        if scope == "environment":
+            given = given or self.environment
         return given if given and entry.takes(scope) else None
 
     def for_scope(self, *, tenant: str | None = None, **scope_ids: str | None) -> ScopedReader:
         """A view that reads with these ids, for example ``for_scope(account="a1", group="g1")``.
 
-        Each name is a custom scope of the reader. Raise ``config.scope.invalid`` for another one.
+        Each name is a custom scope of the reader, or ``environment`` for another environment than
+        the one of the reader. Raise ``config.scope.invalid`` for another one.
         """
         for scope in scope_ids:
-            if scope not in self.scopes:
+            if scope != "environment" and scope not in self.scopes:
                 raise LaunchwrightError(
                     "config.scope.invalid",
-                    f'Unknown config scope "{scope}". Use tenant or '
+                    f'Unknown config scope "{scope}". Use tenant, environment or '
                     f"{', '.join(self.scopes) or 'no custom scope'}.",
                     context={"scope": scope},
                 )
@@ -595,7 +608,7 @@ class ConfigReader:
             return ""
         if scope == "machine":
             return scope_id or self.machine_id
-        if scope != "tenant" and scope not in self.scopes:
+        if scope not in BUILTIN_SCOPES and scope not in self.scopes:
             raise LaunchwrightError(
                 "config.scope.invalid",
                 f'Unknown config scope "{scope}". Use '
@@ -608,10 +621,11 @@ class ConfigReader:
                 f'Config key "{key}" takes no {scope} row.',
                 context={"key": key, "scope": scope},
             )
-        if not scope_id:
+        target_id = scope_id or (self.environment if scope == "environment" else None)
+        if not target_id:
             raise LaunchwrightError(
                 "config.scope.invalid",
                 f'A {scope} row of config key "{key}" needs the {scope} id.',
                 context={"key": key},
             )
-        return scope_id
+        return target_id

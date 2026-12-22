@@ -404,17 +404,27 @@ shows without its endpoints.
 - `console.queue.read` lists the jobs of the operator's tenant. `console.queue.system` adds the
   system jobs, which have no tenant, and the effects with no job.
 
-### Custom scopes and key families
+### Environments, custom scopes and key families
 
-When a key of the project takes a custom scope of setting `config.scopes` (for example
-`team`), the settings page shows a scope picker. The operator picks the custom scope and types
-an id. The page then reads `GET /settings?scope=<scope>&id=<id>`, and each field gives the value
-in force for that id with the custom scope as its `source`. The "Applies to" select of a form
-offers every tenant, this tenant and the picked custom scope id, when the key takes that scope.
+When a key of the project takes the scope `environment` or a custom scope of setting
+`config.scopes` (for example `team`), the settings page shows a scope picker. The operator picks
+the scope and types an id, such as the name of another environment. The page then reads `GET /settings?scope=<scope>&id=<id>`, and each field gives the value
+in force for that id with the scope as its `source`. Without a pick, a key that takes
+`environment` reads the row of the environment of the app. The "Applies to" select of a form
+offers the global row, this tenant, this environment and the picked custom scope id, when the key
+takes that scope. It names the global row "Every tenant", "Every environment" or both.
 
 `PUT /settings/:key` and `POST /settings/:key/reset` take `{ scope, id }` in the body. `scope` is
-`global` (the default), `tenant` or a custom scope. `tenant` writes the row of the operator's
-tenant, which comes from the session. A custom scope writes the row of `id`.
+`global` (the default), `tenant`, `environment` or a custom scope. `tenant` writes the row of the
+operator's tenant, which comes from the session. `environment` writes the row of `id`, or of the
+environment of the app without an `id`. A custom scope writes the row of `id`.
+
+A value of an environment applies to every tenant in it. So a write or a reset with scope
+`environment`, or with scope `global` on a key that takes `environment`, needs
+`console.settings.write` from a global role.
+
+A change that a guard of the `config` module refuses (`ConfigService.guard`) answers with the code
+and the message of the guard. The status is 400 when the code names no other one.
 
 `PUT /v1/console/settings/:key` also takes `expected`, for a compare-and-set write. `expected` is
 `{ value }` with the value of the row that the page read, or `null` when the page read no row. When
@@ -426,7 +436,8 @@ A key family, such as `mail.share.{provider}`, shows as one card with the badge 
 card has one input per `{name}` part, and a save writes the member key that the parts give, for
 example `mail.share.resend`. A member key with a stored row or a default of its own shows as
 its own card with the badge `member of <family>`. Each field of `GET /settings` carries `scopes` (the scopes besides
-global and machine) and, for a family or a member key, `family` (the family pattern).
+global and machine) and, for a family or a member key, `family` (the family pattern). A key that
+takes `environment` also carries `environment`, the environment of the read.
 
 The settings endpoints refuse a bad scope or key with these codes:
 
@@ -437,6 +448,7 @@ The settings endpoints refuse a bad scope or key with these codes:
 | 400 | `config.family.key` | The key is a family pattern. Write a member key. |
 | 400 | `config.key.unknown` | The key is in no entry and no family of the registry. |
 | 403 | `config.scope.denied` | The key takes no row of that scope. |
+| 403 | `console.settings.write.global` | The value applies to every tenant, and the operator holds the leaf only in one tenant. |
 
 ## Kit
 

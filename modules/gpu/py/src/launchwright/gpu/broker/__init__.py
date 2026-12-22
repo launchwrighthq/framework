@@ -2,6 +2,7 @@
 
 from .services.app import create_broker_app
 from .services.broker import Broker
+from .services.call_groups import CallGroups, StateCache, call_groups_sync
 from .services.calls import (
     OUTPUT_SLOTS,
     CallKeys,
@@ -30,6 +31,7 @@ from .services.wire import (
     OverlayReply,
     RegisterBody,
     RegisterReply,
+    ServiceTuning,
     WeightAbortBody,
     WeightBody,
     WeightCommitBody,
@@ -47,6 +49,7 @@ __all__ = [
     "BeatReply",
     "Broker",
     "Call",
+    "CallGroups",
     "CallKeys",
     "CallObjects",
     "CallOutcome",
@@ -65,6 +68,8 @@ __all__ = [
     "OverlayReply",
     "RegisterBody",
     "RegisterReply",
+    "ServiceTuning",
+    "StateCache",
     "Submitted",
     "TokenRefused",
     "UploadLimits",
@@ -78,6 +83,7 @@ __all__ = [
     "WeightUploads",
     "WeightUrlSigner",
     "call_digest",
+    "call_groups_sync",
     "create_broker_app",
     "mint",
     "prepare_call",
