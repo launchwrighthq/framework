@@ -172,7 +172,7 @@ export const harnessConfig = z.strictObject({
     .strictObject({
       /** Where a test, lint or build run goes instead of this machine. */
       hint: z.string().min(1).default('`lw verify` for the gate'),
-      /** The commands that pick their runner from the config. `--target local` runs them on this machine. */
+      /** The commands that pick their runner from the config. `--local` and `--direct` run them on this machine. */
       dispatch: z.array(z.string().min(1)).default(['lw test', 'lw verify']),
     })
     .prefault({}),

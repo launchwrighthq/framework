@@ -247,6 +247,11 @@ export async function compareSteps(root: string, cfg: TestingConfig, gate: reado
   return want === now ? 'same' : 'differs';
 }
 
+/** True when the project has a generated `.devbox/steps` and sync would write another one. */
+export async function staleSteps(root: string, cfg: TestingConfig, gate: readonly GateStepInput[]): Promise<boolean> {
+  return existsSync(join(root, DEVBOX_STEPS)) && (await compareSteps(root, cfg, gate)) === 'differs';
+}
+
 /** Writes `.devbox/steps`. A file that a person wrote whole stays: `custom`. */
 export async function writeSteps(root: string, cfg: TestingConfig, gate: readonly GateStepInput[]): Promise<'written' | 'same' | 'custom'> {
   const now = await current(root);

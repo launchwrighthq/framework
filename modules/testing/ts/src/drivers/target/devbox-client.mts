@@ -4,12 +4,13 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { type Clock, messageOf, systemClock, z } from '@launchwrighthq/kernel';
+import { UsageError } from '@launchwrighthq/kernel/args';
 import { compareVersions } from '@launchwrighthq/kernel/text';
 import { childEnv, NO_TIMEOUT, runChild } from '../../services/process.mts';
 import { DEVBOX_STEPS, verifyWords } from '../../services/devbox-selection.mts';
 import { PYTHON_SYNC_COMMAND } from '../../services/python-env.mts';
 import { type RunRecord, STOPPED_CODE } from '../../services/record.mts';
-import { parseTestArgs } from '../../services/test-args.mts';
+import { parseTestArgs, runnerFlags } from '../../services/test-args.mts';
 import { tierOf } from '../../services/tiers.mts';
 import type { ExecResult, TargetResult, TargetRunOptions } from './contract.mts';
 import { isRecordLine, resultOf } from './record-line.mts';
@@ -477,13 +478,15 @@ export async function runDevbox(args: string[], opts: TargetRunOptions, run: Dev
 
 /**
  * Prints what `devbox verify` would run for `args`, and why: `devbox verify <verifyArgs> --plan
- * <words>`. Nothing runs.
+ * <words>`. Nothing runs. devbox plans no run with a runner flag, because `lw test` selects there.
  */
 export async function planDevbox(args: string[], opts: TargetRunOptions, run: DevboxRun): Promise<ExecResult> {
-  const words = verifyWords(opts.cwd, parseTestArgs(workspaceArgs(opts.cwd, args)));
+  const parsed = parseTestArgs(workspaceArgs(opts.cwd, args));
+  const words = verifyWords(opts.cwd, parsed);
+  if (words === null) throw new UsageError(`devbox does not plan a run with ${runnerFlags(parsed).join(' and ')}. Add --direct to see the plan of lw test.`);
   const ready = await readyClient(opts, run);
   if ('kind' in ready) return ready;
-  return callClient(ready, ['verify', ...run.verifyArgs, '--plan', ...(words ?? [])], opts, run);
+  return callClient(ready, ['verify', ...run.verifyArgs, '--plan', ...words], opts, run);
 }
 
 /** `devbox result --json`: its exit code and its lines, the record as one JSON line. */

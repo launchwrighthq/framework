@@ -93,6 +93,14 @@ describe('devbox targets', () => {
     expect(exec.calls.map((c) => c.args.slice(1))).toEqual([['version'], ['verify', '--target', 'lan1', '--plan', '--failed']]);
   });
 
+  it('refuses the plan of a run with a runner flag, which devbox does not select', async () => {
+    const root = await project();
+    const exec = client();
+    const plan = new DevboxSshTarget({ target: 'lan1' }, { exec }).plan(['--tier', 'unit', '--repeat', '3'], { cwd: root, onLine: () => undefined });
+    await expect(plan).rejects.toThrow(/--tier.*Add --direct/);
+    expect(exec.calls).toEqual([]);
+  });
+
   it('runs one command through devbox run with bash and gives its exit code', async () => {
     const root = await project();
     const exec = selectionClient({ lines: ['typecheck ok'], code: 3 });

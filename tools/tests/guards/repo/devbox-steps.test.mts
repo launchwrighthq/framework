@@ -148,8 +148,9 @@ describe('.devbox/steps', () => {
     for (const word of [' runner=vitest ', ' narrow=failed ', ' dir=playground/ ']) expect(line).toContain(word);
     expect(line.endsWith(' -- ../tools/repo/gate.sh --only cli,playground --')).toBe(true);
     expect(line).not.toMatch(/LW_TEST_WORKERS|--maxWorkers/);
-    // devbox selects its files by their trace. inputs= would replace the key that the trace gives.
-    expect(line).not.toContain(' inputs=');
+    // A partial test file runs only after a change of a step input, so each synced file is one. The
+    // digest of a package.json leaves its scripts out, so the file of the CLI build counts whole.
+    expect(line).toContain(' inputs=*,cli/package.json ');
   });
 
   it('never starts lw test through devbox inside a step', () => {

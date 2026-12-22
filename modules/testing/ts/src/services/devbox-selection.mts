@@ -76,12 +76,11 @@ function stepsAt(path: string, steps: readonly DevboxStep[], packages: readonly 
   return ofPackage.length > 0 ? ofPackage : above;
 }
 
-/** The `--file` words of a named test file. devbox refuses a file that no runner step owns. */
-function fileWords(path: string): string[] {
+/** Refuses a test file or a test folder of a tier that no gate step runs. */
+function refuseTier(path: string): void {
   const tier = tierOf(path);
-  if (tier === 'e2e') throw new UsageError(`${path} is an e2e test, and no gate step runs that tier. Add --tier e2e.`);
-  if (tier === 'live') throw new UsageError(`${path} is a live test, and no gate step runs that tier. Add --live <provider>.`);
-  return ['--file', path];
+  if (tier === 'e2e') throw new UsageError(`${path} holds e2e tests, and no gate step runs that tier. Add --tier e2e.`);
+  if (tier === 'live') throw new UsageError(`${path} holds live tests, and no gate step runs that tier. Add --live <provider>.`);
 }
 
 /** The folders of the package names in `names`. */
@@ -106,6 +105,7 @@ export function verifyWords(root: string, p: TestArgs): string[] | null {
     return ['--failed'];
   }
   const { paths, names, whole } = selectionOf(p.words, root, root);
+  paths.forEach(refuseTier);
   if (whole || (paths.length === 0 && names.length === 0)) return [];
   const packages = repoPackages(root);
   const runners = (devboxSteps(root) ?? []).filter((s) => s.runner);
@@ -116,5 +116,5 @@ export function verifyWords(root: string, p: TestArgs): string[] | null {
     if (steps.length === 0) throw new UsageError(`no test step of ${DEVBOX_STEPS} covers ${dir}. Name a folder with tests, or run lw test targets sync when its tests are new.`);
     for (const step of steps) asked.add(step.name);
   }
-  return [...[...asked].flatMap((name) => ['--step', name]), ...paths.filter(isFile).flatMap(fileWords)];
+  return [...[...asked].flatMap((name) => ['--step', name]), ...paths.filter(isFile).flatMap((path) => ['--file', path])];
 }

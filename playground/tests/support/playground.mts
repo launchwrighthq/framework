@@ -12,7 +12,7 @@ import { type App, jsonLogger, provider, type Provider } from '@launchwrighthq/k
 import { RBAC } from '@launchwrighthq/rbac';
 import { createPlaygroundApp, type PlaygroundOptions, playgroundSections, playgroundServer } from '../../apps/api/src/main.mts';
 import projectConfig from '../../launchwright.config.ts';
-import { touchCliSources } from './cli-sources.mts';
+import { touchCliSources } from '../../../tools/repo/cli-sources.mts';
 
 export const PLAYGROUND = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const REPO = resolve(PLAYGROUND, '..');

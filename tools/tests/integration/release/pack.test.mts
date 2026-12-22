@@ -10,6 +10,7 @@ import { tmpDir } from '@launchwrighthq/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { defaultVersion, moduleNames, packAll, packModule, pyprojectVersion, releaseRange, ROOT, themeNames } from '../../../release/pack.mjs';
 import { HOST_STORE_CACHE, installTarballs } from '../../../release/registry.mjs';
+import { touchCliSources } from '../../../repo/cli-sources.mts';
 
 // The output sits under the ignored `tools/.lw/` folder, so the packed `ci` and `harness` sources
 // resolve `@launchwrighthq/kernel` and `smol-toml` from the packages of `tools/` when the test
@@ -153,6 +154,8 @@ describe('packed tarballs installed with npm', () => {
    * The install cache outlives the run, so a later run reuses the store tarballs and the npm cache.
    */
   beforeAll(async () => {
+    // The pack copies the ignored cli/dist, so the sources of that build go into the read trace.
+    touchCliSources(ROOT);
     packed = packAll({ version, out: join(work, 'pack'), wheels: false, dryRun: false, tarballs: true, compile: false }) as Packed;
     install = installTarballs({ tarballs: packed.npm.map((p) => p.tarball as string), dir, cacheDir: INSTALL_CACHE, storeCacheDir: HOST_STORE_CACHE, signal: stop.signal });
     await install;

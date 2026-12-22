@@ -147,7 +147,7 @@ schema (`harnessConfig`).
 | `memoryIndex` | `.claude/memory/memory.md` | The index that `load-memory` injects. |
 | `directives` | `-u`, `-e`, `-d` | Prompt flags and the text each one adds. |
 | `localRuns.hint`, `scratchCap.memoryMax`, `scratchCap.cpuMax` | | Values of the resource guards. |
-| `localRuns.dispatch` | `lw test`, `lw verify` | The commands that `local-run-guard` lets pass, unless they carry `--target local`. |
+| `localRuns.dispatch` | `lw test`, `lw verify` | The commands that `local-run-guard` lets pass, unless they carry `--local`, `--direct` or `--target local`. |
 | `specs.dirs`, `specs.archive`, `specs.out`, `specs.auditDir` | `docs/specs`; `archive`; `dist`; `.claude/state` | The `[specs]` section: the spec folders, the archive and page folders and the audit store. A project that keeps plans apart adds a folder named `plans`. |
 | `specs.missingAssets` | `refuse` | `refuse` or `placeholder`. With `placeholder`, `ah spec render` prints a warning for an image with no file and draws a box with the text `image missing: assets/<file>`. `ah spec render --strict` refuses in each mode. |
 | `specs.commit` | `ask` | `ask` or `auto`. With `auto`, the `lw-spec-write` skill commits an approved spec with no question. Needs agent-harness 0.3.1 or newer. |

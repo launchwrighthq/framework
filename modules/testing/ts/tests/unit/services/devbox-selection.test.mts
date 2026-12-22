@@ -84,6 +84,8 @@ describe('verifyWords', () => {
     expect(() => words('docs')).toThrow('no test step of .devbox/steps covers docs');
     expect(() => words('apps/web/tests/e2e/pay.e2e.mts')).toThrow('Add --tier e2e.');
     expect(() => words('modules/queue/ts/tests/live/pay.test.mts')).toThrow('Add --live <provider>.');
+    expect(() => words('apps/web/tests/e2e')).toThrow('apps/web/tests/e2e holds e2e tests');
+    expect(() => words('modules/queue/ts/tests/live')).toThrow('Add --live <provider>.');
     expect(() => words('queue', '--failed')).toThrow('it takes no path and no name');
   });
 });

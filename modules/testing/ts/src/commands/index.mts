@@ -21,6 +21,6 @@ export { planTests, type RepoPackage, type RepoView, type Selection, type TestFi
 export { readRepo } from '../services/repo.mts';
 export { decodeRecordLine, encodeRecordLine, formatReport, RECORD_LINE_PREFIX } from '../services/report.mts';
 export { lastRecord, type Runner, type RunnerCall, type RunnerResult, type RunOptions, runPlan, saveRecord } from '../services/run.mts';
-export { gateStepsHere } from '../services/steps-sync.mts';
+export { gateStepsHere, staleSteps } from '../services/steps-sync.mts';
 export { placeOf, placeWords } from '../services/test-args.mts';
 export { parseShard, type Shard, shardFiles } from '../services/shard.mts';

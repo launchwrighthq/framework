@@ -58,7 +58,8 @@ by name or by command. The last step is
 test step of its own. With an installed devbox client and a `.devbox/steps`, that step runs
 `devbox verify`, on this machine for `local` and on a devbox host for `devbox-ssh` and
 `devbox-runpod`. The gate then leaves each `ci.gate` step that `.devbox/steps` holds to devbox and
-prints `verify: devbox runs <names> from .devbox/steps`, so no step runs twice. On this machine
+prints `verify: devbox runs <names> from .devbox/steps`, so no step runs twice. When `lw test targets
+sync` would write another `.devbox/steps`, `lw verify` exits 1 and names that command. On this machine
 without devbox, and with `CI=true`, the step is `lw test --gate --direct`. The target is the one of the
 flag, else `local` with `CI=true`, else `testing.targets.full`. A remote target never falls back to
 this machine.

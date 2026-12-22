@@ -244,6 +244,17 @@ describe('lw verify', () => {
     expect(existsSync(join(repo.root, 'types.txt'))).toBe(true);
   });
 
+  it('refuses a .devbox/steps that sync wrote for another ci.gate, and names the fix', async () => {
+    const generated = '# Written by lw test targets sync from the test folders, the module manifests and the project config.\n';
+    const repo = tempRepo({ '.devbox/steps': `${generated}notes -- old command\n\n# devbox:custom\n` });
+    const app = await boot({ gate: [{ name: 'notes', cmd: 'new command' }] }, { targets: { full: 'devbox-ssh' } });
+    const run = io(app, repo.root, argsLw);
+    expect(await verifyCommand.run([], run.opts)).toBe(1);
+    expect(run.err[0]).toContain('.devbox/steps differs from ci.gate');
+    expect(run.err[0]).toContain('lw test targets sync');
+    expect(existsSync(join(repo.root, 'lw-args.txt'))).toBe(false);
+  });
+
   it('runs a ci.gate step without on here, with no lw test exec around it', async () => {
     const repo = tempRepo();
     const app = await boot({ gate: [{ name: 'here', cmd: 'echo here > here.txt' }] }, { targets: { full: 'devbox-ssh' } });

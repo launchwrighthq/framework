@@ -8,7 +8,7 @@
 import { type App, CLOCK, CONFIG, type ConfigStore, LaunchwrightError } from '@launchwrighthq/kernel';
 import { UsageError } from '@launchwrighthq/kernel/args';
 import { type TestingConfig, testingConfig } from '@launchwrighthq/testing';
-import { gateResultLine, gateStepsHere, HUNG_CODE, parseGateResultLine, pickTarget, placeOf, placeWords, runsVerify, type StepFailure, unattributed } from '@launchwrighthq/testing/commands';
+import { gateResultLine, gateStepsHere, HUNG_CODE, parseGateResultLine, pickTarget, placeOf, placeWords, runsVerify, staleSteps, type StepFailure, unattributed } from '@launchwrighthq/testing/commands';
 import type { CiConfig, GateStep } from '../config.mts';
 import { parseFlags } from '../services/flags.mts';
 import { runGate, type StepReport } from '../services/gate.mts';
@@ -149,9 +149,14 @@ export async function gateCommand(args: string[], opts: VerifyCommandOptions): P
   const cfg = config.section<CiConfig>('ci');
   const env = typeof opts.env === 'object' ? opts.env : process.env;
   const ci = env.CI === 'true';
-  const target = pickTarget({ cfg: testingOf(config), ci, use: 'gate', flag });
+  const testing = testingOf(config);
+  const target = pickTarget({ cfg: testing, ci, use: 'gate', flag });
   // A CI job runs its tests in full, with no selection by devbox, unless a flag names the place.
   const onDevbox = !noTest && !(ci && flag === undefined) && runsVerify(target, opts.cwd);
+  if (onDevbox && (await staleSteps(opts.cwd, testing, cfg.gate))) {
+    opts.err('.devbox/steps differs from ci.gate, the test folders or the testing config, so devbox would run old steps. Run lw test targets sync and commit the file.');
+    return 1;
+  }
   const place = target === 'local' && flag === undefined && !onDevbox ? ['--direct'] : placeWords(target);
   const ref = typeof base === 'string' ? base : cfg.base;
   const lw = opts.lw ?? thisLw();

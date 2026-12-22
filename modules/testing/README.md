@@ -67,6 +67,10 @@ A test file in a tier folder with another suffix than `.test.mts` or `.dom.test.
 A test file under `<package>/tests/` outside a tier folder, or under the old
 `modules/<m>/tests/`, stops the run with `testing.layout`.
 
+The Vitest main process loads the preset and the reporter, so no read trace of a test file names
+them. The setup file reads their metadata in each test file. A change of the preset therefore runs
+every Vitest test again on devbox.
+
 Vite loads the package imports of a config file with Node's type stripping. So the
 `./vitest` entry loads the preset through `tsx`.
 
