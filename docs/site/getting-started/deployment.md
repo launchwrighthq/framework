@@ -29,6 +29,9 @@ sources:
   - modules/deploy/ts/src/services/commit-rule.mts
   - modules/deploy/ts/src/services/target-keys.mts
   - modules/deploy/ts/src/services/image-inputs.mts
+  - modules/deploy/ts/src/services/dockerfile-inputs.mts
+  - modules/deploy/ts/src/services/image-coverage.mts
+  - modules/deploy/ts/src/services/registry.mts
   - modules/deploy/ts/src/services/ssr-bundle.mts
   - modules/deploy/ts/src/drivers/step/*.mts
   - modules/deploy/ts/src/drivers/tfstate/*.mts
@@ -41,8 +44,8 @@ sources:
   - modules/ci/ts/src/services/doctor.mts
   - cli/src/commands/new.mts
 synced:
-  commit: 45798fe1d
-  hash: sha256:e34982751423c587b223476609e6c9b4bd108ac92caaed0a807de5c56814347b
+  commit: 45cf97413
+  hash: sha256:ce6a795f6854a7cbfdc2ec97e0ad03fbae6c327acde03af6f189b673feeabbba
 ---
 
 # Deployment
@@ -59,6 +62,7 @@ synced:
 - [Giving Credentials](#giving-credentials)
 - [Building the Image](#building-the-image)
   - [Web Apps in the Image](#web-apps-in-the-image)
+  - [What Rebuilds an Image](#what-rebuilds-an-image)
   - [One Image per App](#one-image-per-app)
   - [Process Copies](#process-copies)
   - [Preparing a Node](#preparing-a-node)
@@ -453,11 +457,13 @@ The second command prints the digest: `sha256:` and 64 hex characters.
 
 A web app with SSR on has no image of its own. The node app of its `servedBy` renders its pages
 and serves its files, so that image carries both bundles of the web app. Add `lw build` to the
-Dockerfile of the node app, after the install step:
+Dockerfile of the node app, after the copy of the source:
 
 ```text
 # apps/api/Dockerfile
 RUN npm ci
+COPY --exclude=vendor . .
+RUN npm rebuild --ignore-scripts --script-shell=/bin/true
 RUN npx lw build client
 ```
 
@@ -494,6 +500,43 @@ Both checks read the Dockerfile of the app's `build` entry of the `images` step,
 `<app path>/Dockerfile`. An extra image of the step that names a web app in `serves` holds and
 serves its build, for example a console in its own nginx image. While a release target lists that
 image, the node app needs no build of that web app.
+
+### What Rebuilds an Image {#what-rebuilds-an-image}
+
+The `images` step gives an image a new tag when one of its build inputs changes. The inputs of the
+`podcasts` API are the app folder, the root manifests and lockfiles, the workspace packages that the
+app depends on, `vendor/` and each path that its Dockerfile names in `COPY` or `ADD`. So this line is
+enough to rebuild the image when the brand file changes:
+
+```text
+# apps/api/Dockerfile
+COPY brand/podcasts/brand.json brand/podcasts/
+```
+
+A `COPY . .` of the repository root does not take every file as input, because then each commit
+rebuilds the image. It adds the files that the app reads at boot: `launchwright.config.ts`,
+`env.toml`, `tsconfig.base.json` and `contracts/`. Name another file in a `COPY` line of its own, or
+in `inputs` of the step:
+
+```toml
+[[environments.production.steps]]
+kind = "images"
+repository = "ghcr.io/acme"
+inputs = { api = ["feeds/**"] }
+```
+
+When a `COPY` line names a symbolic link, the link and the file or folder behind it are both inputs.
+A path with a build variable other than `LW_APP_PATH`, a URL and a path that matches no file of the
+commit are no inputs. The step log names each such line.
+
+The Dockerfile installs the dependencies before it copies the source, so a rebuild after a code
+change uploads small layers ([The Image Layers](../operations/ci.md#the-image-layers)). The step log
+names each install in the wrong place and builds anyway, so a slow Dockerfile never blocks an urgent
+deploy. `lw check` fails on it ([The Image Rules](lw-cli.md#image-rules)).
+
+Each build also pushes the tag `ghcr.io/acme/podcasts-api:buildcache` and reads the layers of the
+last push from it. So a new laptop or a CI runner does not upload the dependencies again. No release
+and no node reads that tag, and `lw ci prune` keeps it.
 
 ### One Image per App {#one-image-per-app}
 
@@ -771,8 +814,8 @@ a `name` that defaults to the kind. Two steps of one kind need two names.
 A step entry takes `targets = [...]` to run over some targets of the environment only. A step
 without it runs over every target.
 The `images` step tags the `podcasts` API image `ghcr.io/acme/podcasts-api:in-<12 hex>`. The hex is
-a hash of the build inputs of the app at the deploy commit: the app folder, the root manifests and
-lockfiles, the workspace packages that the app depends on and `vendor/`. A node app that renders a
+a hash of the build inputs of the app at the deploy commit
+([What Rebuilds an Image](#what-rebuilds-an-image)). A node app that renders a
 web app also takes the folder of that web app ([Web Apps in the Image](#web-apps-in-the-image)). A tag that the registry
 holds is reused with no build. So a commit that changes only another app rebuilds only that app.
 An image whose Dockerfile declares a stamp build arg (`LW_VERSION`, `LW_RELEASE`, `LW_COMMIT` or
@@ -1718,7 +1761,9 @@ Step](../operations/deploy-steps.md) shows both. A `state` table with `driver = 
 The `images` step never decides a build from a path filter, so a folder that no image takes ships
 a stale image. The guards test `apps/api/tests/guards/image-coverage.test.mts` of `podcasts` checks
 that each folder under `apps/`, `packages/` and `modules/` is an input of an image or matches an
-`ignore` glob of the step:
+`ignore` glob of the step. A folder counts when a Dockerfile copies a file of it. A copied
+manifest such as `package.json`, or a `tsconfig*.json`, does not count alone, because a glob copies it
+from each package. `extra` adds the extra images of the step:
 
 ```ts
 import { join } from 'node:path';
@@ -1732,7 +1777,7 @@ describe('checkImageCoverage', () => {
     const environment = pickEnvironment(await loadEnvironments(join(ROOT, ENVIRONMENTS_FILE)), 'production');
     const images = imagesStepConfig.parse(environment.steps.find((s) => s.kind === 'images')?.settings);
     const apps = allApps(await readReleaseApps(ROOT, images.targetsFile, environment.targets));
-    const findings = await checkImageCoverage({ git: execGit(ROOT), commit: 'HEAD', apps, inputs: images.inputs, ignore: images.ignore });
+    const findings = await checkImageCoverage({ git: execGit(ROOT), commit: 'HEAD', apps, inputs: images.inputs, build: images.build, extra: images.extra, ignore: images.ignore });
     expect(findings).toEqual([]);
   });
 });

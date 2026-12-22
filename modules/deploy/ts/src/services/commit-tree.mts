@@ -7,21 +7,29 @@ export interface CommitTree {
   commit: string;
   /** Each file path of the commit and its git object id. */
   files: ReadonlyMap<string, string>;
+  /** The paths of `files` that are symbolic links. `read` gives the target of such a path. Absent: none. */
+  links?: ReadonlySet<string>;
   /** The text of a file at the commit. Throws `deploy.images.read` for a path the commit lacks. */
   read(path: string): Promise<string>;
 }
+
+/** The file mode that git gives a symbolic link. */
+const LINK_MODE = '120000';
 
 /** The tree of `commit`, by `git ls-tree`. Throws `deploy.images.tree`. */
 export async function commitTree(git: GitRunner, commit: string): Promise<CommitTree> {
   const r = await git.git(['ls-tree', '-r', '-z', '--full-tree', commit]);
   if (r.code !== 0) throw new LaunchwrightError('deploy.images.tree', `cannot list the files of commit ${commit.slice(0, 12)}: ${failureLine(r)}`, { context: { commit } });
   const files = new Map<string, string>();
+  const links = new Set<string>();
   for (const rec of r.stdout.split('\0')) {
     const tab = rec.indexOf('\t');
     if (tab < 0) continue;
     // `<mode> <type> <object id>\t<path>`
-    const oid = rec.slice(0, tab).split(' ')[2];
-    if (oid !== undefined) files.set(rec.slice(tab + 1), oid);
+    const [mode, , oid] = rec.slice(0, tab).split(' ');
+    const path = rec.slice(tab + 1);
+    if (oid !== undefined) files.set(path, oid);
+    if (mode === LINK_MODE) links.add(path);
   }
   const cache = new Map<string, Promise<string>>();
   const load = async (path: string): Promise<string> => {
@@ -33,6 +41,7 @@ export async function commitTree(git: GitRunner, commit: string): Promise<Commit
   return {
     commit,
     files,
+    links,
     read(path) {
       let text = cache.get(path);
       if (text === undefined) {

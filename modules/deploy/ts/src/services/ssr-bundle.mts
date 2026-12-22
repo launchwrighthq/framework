@@ -1,6 +1,6 @@
 // The builds that a node app image holds for the web apps it serves: the server bundle of each
 // web app whose documents it renders, and the build of a client-rendered app.
-import { folderRendersDocuments, folderUsesGeneratedEntries, LaunchwrightError, type WebAppFolder } from '@launchwrighthq/kernel';
+import { dockerInstructions, folderRendersDocuments, folderUsesGeneratedEntries, LaunchwrightError, type WebAppFolder } from '@launchwrighthq/kernel';
 import type { DeployApp } from './apps.mts';
 import type { CommitTree } from './commit-tree.mts';
 
@@ -56,12 +56,15 @@ function buildTarget(args: string): string {
   return '';
 }
 
-/** The lines of a Dockerfile with each line continuation joined and no comment line. */
-function instructions(text: string): string[] {
-  return text
-    .replace(/\\\r?\n/g, ' ')
-    .split(/\r?\n/)
-    .filter((line) => !line.trimStart().startsWith('#'));
+/** The command lines of a Dockerfile: each instruction, and each line of a heredoc script with no comment line. */
+function commandLines(text: string): string[] {
+  const lines = text.split(/\r?\n/);
+  const found = dockerInstructions(text);
+  return found.flatMap((instruction, i) => {
+    if (!instruction.text.includes('<<')) return [instruction.text];
+    const script = lines.slice(instruction.line, (found[i + 1]?.line ?? lines.length + 1) - 1).join('\n');
+    return [instruction.text, ...script.replace(/\\\n/g, ' ').split('\n').filter((line) => !line.trimStart().startsWith('#'))];
+  });
 }
 
 /**
@@ -69,7 +72,7 @@ function instructions(text: string): string[] {
  * that names no app. A line continuation joins two lines, and a comment line counts for nothing.
  */
 export function dockerfileBuilds(text: string): string[] {
-  return instructions(text).flatMap((line) => [...line.matchAll(/(?:^|[\s/"'])lw\s+build(?=\s|$|["'])([^&;|]*)/g)].map((m) => buildTarget(m[1] ?? '')));
+  return commandLines(text).flatMap((line) => [...line.matchAll(/(?:^|[\s/"'])lw\s+build(?=\s|$|["'])([^&;|]*)/g)].map((m) => buildTarget(m[1] ?? '')));
 }
 
 /**
@@ -77,7 +80,7 @@ export function dockerfileBuilds(text: string): string[] {
  * no flag, no quote, no leading `./` and no trailing `/`. The JSON form counts too.
  */
 export function dockerfileCopies(text: string): string[] {
-  return instructions(text).flatMap((line) => {
+  return dockerInstructions(text).flatMap(({ text: line }) => {
     const found = /^\s*COPY\s+(.*)$/i.exec(line);
     if (found === null) return [];
     return (found[1] as string)
@@ -91,10 +94,9 @@ export function dockerfileCopies(text: string): string[] {
 /**
  * The web apps whose folders are inputs of the image of node app `node`: each served app whose
  * documents it renders (`renderedWebApps`), and each served app that a `lw build` line of its
- * Dockerfile builds.
+ * Dockerfile builds. `file` is the Dockerfile of the app, default `<app path>/Dockerfile`.
  */
-export async function imageWebApps(tree: CommitTree, apps: readonly DeployApp[], node: DeployApp): Promise<DeployApp[]> {
-  const file = `${node.path}/Dockerfile`;
+export async function imageWebApps(tree: CommitTree, apps: readonly DeployApp[], node: DeployApp, file = `${node.path}/Dockerfile`): Promise<DeployApp[]> {
   const builds = tree.files.has(file) ? dockerfileBuilds(await tree.read(file)) : [];
   const rendered = new Set((await renderedWebApps(tree, apps, node.name)).map((r) => r.app));
   return apps.filter((a) => rendered.has(a) || (a.runtime === 'web' && a.servedBy === node.name && builds.some((b) => b === '' || b === a.name)));
@@ -112,11 +114,12 @@ function bundleFix(web: RenderedWebApp, file: string): string {
 
 /**
  * The folders that are inputs of the image of node app `node`: the web apps of `imageWebApps`, and
- * the client-rendered web app whose build the node app serves.
+ * the client-rendered web app whose build the node app serves. `file` is the Dockerfile of the app,
+ * default `<app path>/Dockerfile`.
  */
-export async function servedFolders(tree: CommitTree, apps: readonly DeployApp[], node: DeployApp): Promise<string[]> {
+export async function servedFolders(tree: CommitTree, apps: readonly DeployApp[], node: DeployApp, file = `${node.path}/Dockerfile`): Promise<string[]> {
   const built = await clientWebApp(tree, apps, node.name);
-  return [...new Set([...(await imageWebApps(tree, apps, node)), ...(built === undefined ? [] : [built])].map((a) => a.path))];
+  return [...new Set([...(await imageWebApps(tree, apps, node, file)), ...(built === undefined ? [] : [built])].map((a) => a.path))];
 }
 
 /**

@@ -163,8 +163,9 @@ One CI run computes the stamp once. The `stamp` job of `images.yml` runs
 `lw version --env` and gives the four values as job outputs. The `build` job reads them as
 `LW_VERSION`, `LW_RELEASE`, `LW_COMMIT` and `LW_BUILT_AT`. No other job runs `lw version`.
 
-- **Tags.** Each image gets one tag, `<app>:<release id>`, for example `api:1842-a1b2c3d`. No
-  moving tag such as `latest` or an environment name. A deploy runs `repo@digest`.
+- **Tags.** Each image gets the tag `<app>:<release id>`, for example `api:1842-a1b2c3d`. The one
+  moving tag is `<app>:buildcache`, the shared layer cache (see "The shared cache"). No image gets
+  `latest` or an environment name. A deploy runs `repo@digest`.
 - **Build args.** The build passes the four `LW_*` values and `LW_APP_PATH`, the folder of the
   app, as build args. The Dockerfile of each app sets each one as `ENV`, so the kernel of the
   running app reads the stamp of its build. A project Dockerfile keeps the `ARG` and `ENV` lines
@@ -190,6 +191,58 @@ section `apps` (`resolveApps` of the kernel, the default apps without one) and w
   too.
 - the build matrix of `images.yml`: one `{ name, path }` entry per app. `lw new` writes the matrix
   of `apps/api` only. Run `lw ci workflows --force` after a change to the apps section.
+
+### The layer order
+
+Each stub installs the dependencies before it copies the source, so a code change uploads the
+source layers only:
+
+| Step | Node | Python |
+|---|---|---|
+| Stage `manifests` | Copies `package.json`, `package-lock.json`, `.npmrc`, each `**/package.json`, `vendor/` and `patches/`. Reduces the root manifest and the manifest of each workspace that `package-lock.json` names: sorted keys, and only the scripts that `npm ci` runs (`install`, `prepare`, `prepublish` and `dependencies`, with their `pre` and `post` forms) and each script that they call. | Copies `pyproject.toml`, `uv.lock`, each `**/pyproject.toml` and `vendor/`. Writes the locked third-party packages of the app to `pylock.toml` with `uv export`. |
+| Install | `npm ci` on the reduced manifests | `uv pip install --no-deps` of `pylock.toml` into `/app/.venv` |
+| Source | `COPY --exclude=vendor . .`, then `npm rebuild --ignore-scripts --script-shell=/bin/true`, which links the commands of the workspace packages | `COPY --exclude=vendor . .`, then `uv sync --frozen --no-dev --no-editable --inexact`, which installs the project packages |
+| Stamp | The `LW_*` stamp build args, last | The `LW_*` stamp build args, last |
+
+An edit of another `package.json` script, or of a tool section in `pyproject.toml`, keeps the
+dependency layer.
+
+- The Node stub keeps each script that a kept script names as a word, such as `gen` in
+  `npm run gen`, also through a chain of scripts and in another manifest. An edit of such a script
+  runs the install again.
+- `npm ci` skips the `bin` command of a workspace package, because its file comes with the source.
+  `npm rebuild` adds the link and the execute bit. npm runs `prepare` in spite of
+  `--ignore-scripts`, so `--script-shell=/bin/true` keeps each install script from a second run.
+- The source copy leaves `vendor/` out, so the vendored files stay in the install layer. The Python
+  stub also gives `uv sync` one `--no-install-package` for each installed vendored package, else uv
+  installs it again.
+- The Node stub copies the root folder `patches/` before the install, so a `postinstall` such as
+  `patch-package` finds its patches.
+- An install script that reads another project file, or the `patches/` folder of a workspace, needs a
+  `COPY` of it in the `manifests` stage of the Node stub. `patch-package` passes with no folder, so a
+  missing `COPY` gives a green build with the unpatched package.
+- A Python dependency on a local folder outside `vendor/` needs a `COPY` of that folder in the
+  `manifests` stage, and a `COPY --from=manifests` of it before the install. `lw check` accepts both.
+- A `package.json` that is no workspace of `package-lock.json`, such as a test fixture, is copied as
+  it is. An edit of it runs the install again.
+- `pylock.toml` is an experimental format of uv. The stub pins the uv version and passes
+  `--preview-features pylock`.
+- `COPY --parents` and `COPY --exclude` need the first line, `# syntax=docker/dockerfile:1`, on an
+  older Docker.
+
+`lw check` keeps the order with the rules `image.layer-order` and `image.stamp-order` (see
+"Dockerfile layers" in the `kernel` README). An existing project keeps its Dockerfile until
+`lw ci workflows --force`, which overwrites each stub file.
+
+`pnpm lw-test --live docker --target local modules/ci/ts/tests/live/services/stubs.test.mts`
+builds the stubs on a local Docker with a throwaway registry, and needs no account.
+
+### The shared cache
+
+Each build of `images.yml` pushes a second tag, `<image>:buildcache`, with an inline cache
+(`--cache-to type=inline`), and reads that tag with `--cache-from`. So a new runner reuses the
+dependency layers of the last push. The first build finds no such tag, runs without a cache and
+creates it. No release reads the tag. `lw ci prune` keeps it as a moving tag.
 
 ## The release workflow
 
@@ -243,7 +296,7 @@ rules run in order, and the first match wins:
 
 | Rule | Kept | When |
 |---|---|---|
-| `moving-tag` | yes | A tag does not match `buildTag` (`production`, `live`, a tag pushed by hand). |
+| `moving-tag` | yes | A tag does not match `buildTag` (`production`, `live`, `buildcache`, a tag pushed by hand). |
 | `live` | yes | A running deployment pins the digest (capability `live`). |
 | `undated` | yes | The update time is unreadable. |
 | `recent` | yes | The manifest is younger than `days`. |
