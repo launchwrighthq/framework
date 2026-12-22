@@ -19,6 +19,10 @@ In this project, `lw test` runs as `{{lw:harness.testCommand}}`.
 - `--direct` starts the test runners with no selection by devbox. A step of a gate uses it.
 - `{{lw:harness.testCommand}} plan` shows what runs and why. `{{lw:harness.testCommand}} --failed`
   runs only the failed files and steps of the last run.
+- `node_modules/.bin/devbox verify --step <name>` runs one step of the gate.
+- Run the gate (`harness.gateCommand`) once, to prove the task done. Land with the land command
+  (`harness.landCommand`) once the gate is green. Landing is the last step, never a test runner:
+  never land to see whether a test passes, or to rerun a failed file.
 - Never run `vitest`, `pytest`, `npx vitest`, `uv run pytest` or `python -m pytest`. The
   `test-runner-guard` hook refuses them and names the `lw test` command for the same paths.
 - After an edit under `tests/`, the `test-lint` hook runs `{{lw:harness.testCommand}} lint <file>`
