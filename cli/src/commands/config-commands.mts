@@ -1,11 +1,11 @@
 // `lw <words> ...` of `cli.commands`: a project command that runs a
 // program of one app. A Python app runs `uv run <command> ...`, a Node app `npm exec --no -- <command> ...`,
-// each in the app folder with the project env. Registration and tab completion read the command
-// list from `.lw/complete.json`; a run loads the config and reads the list again.
+// each in the app folder with the env of its `keys`. With `cwd: 'root'` it runs in the project root, and
+// `--project` or `--prefix` names the app that holds the program. Registration and tab completion read the command list from `.lw/complete.json`; a run loads the config and reads the list again.
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { messageOf, parseProjectConfig, projectSections, resolveApps } from '@launchwrighthq/kernel';
-import { parseCliSection, type ConfigCommand } from '../cli-section.mts';
+import { type CommandKeys, commandProgram, type ConfigCommand, parseCliSection } from '../cli-section.mts';
 import { isDir } from '../files.mts';
 import { packageDir } from '../installed.mts';
 import { appPackages, configSelector, ensureTypeScript, loadProject, type LoadedProject, lwEnv } from '../loader.mts';
@@ -23,7 +23,7 @@ export interface CommandApp {
 
 export interface ConfigCommandOptions {
   spawner: Spawner;
-  env: (root: string) => Promise<NodeJS.ProcessEnv>;
+  env: (root: string, keys?: CommandKeys) => Promise<NodeJS.ProcessEnv>;
   /** The apps of a loaded project. Default: `resolveApps` of `@launchwrighthq/kernel`. */
   apps?: (project: LoadedProject) => Promise<CommandApp[]>;
   /** Load the config when the cached list is stale. A tab press passes false: tab never runs project code. */
@@ -83,9 +83,11 @@ async function currentCommands(root: string, refresh: boolean): Promise<ConfigCo
 
 /** The program and arguments that run `cmd` in `app`. Throws CliError for a web app. */
 export function commandLine(cmd: ConfigCommand, app: CommandApp, args: string[]): [string, string[]] {
-  const words = cmd.command.split(/\s+/).filter((w) => w !== '');
-  if (app.runtime === 'python') return ['uv', ['run', ...words, ...args]];
-  if (app.runtime === 'node') return ['npm', ['exec', '--no', '--', ...words, ...args]];
+  const words = commandProgram(cmd);
+  // The root environment need not hold the program of the app, so a run in the root names the app.
+  const inRoot = cmd.cwd === 'root';
+  if (app.runtime === 'python') return ['uv', ['run', ...(inRoot ? ['--project', app.path] : []), ...words, ...args]];
+  if (app.runtime === 'node') return ['npm', ['exec', '--no', ...(inRoot ? ['--prefix', app.path] : []), '--', ...words, ...args]];
   throw new CliError(`lw ${cmd.name}: app "${app.name}" is a web app, and a web app runs no command; name a node or python app in cli.commands`);
 }
 
@@ -97,23 +99,25 @@ async function runConfigCommand(root: string, name: string, args: string[], opts
   const app = apps.find((a) => a.name === cmd.app);
   if (app === undefined) throw new CliError(`lw ${name}: cli.commands names app "${cmd.app}"; the apps are ${apps.map((a) => a.name).join(', ') || 'none'}`);
   const [program, argv] = commandLine(cmd, app, args);
-  const cwd = resolve(root, app.path);
+  const cwd = cmd.cwd === 'root' ? root : resolve(root, app.path);
   if (!(await isDir(cwd))) throw new CliError(`lw ${name}: the folder ${app.path} of app "${app.name}" is missing`, { exitCode: 1 });
   // No limit: a project command, such as a service restart, runs as long as its work.
-  return opts.spawner(program, argv, { cwd, env: await opts.env(root), timeoutMs: NO_TIMEOUT });
+  return opts.spawner(program, argv, { cwd, env: await opts.env(root, cmd.keys), timeoutMs: NO_TIMEOUT });
 }
 
 /**
  * One spec per `cli.commands` entry whose first word no other command takes. A taken first word
- * leaves the entry out, as for module commands.
+ * leaves the entry out, as for module commands. `skipped` names each of those, for `lw check`.
  */
-export async function configCommandSpecs(root: string, taken: Set<string>, opts: ConfigCommandOptions): Promise<CommandSpec[]> {
-  const commands = (await currentCommands(root, opts.refresh ?? true)).filter((c) => !taken.has(c.name.split(' ')[0] as string));
-  return commands.map((cmd) => ({
+export async function configCommandSpecs(root: string, taken: Set<string>, opts: ConfigCommandOptions): Promise<{ specs: CommandSpec[]; skipped: string[] }> {
+  const commands = await currentCommands(root, opts.refresh ?? true);
+  const isTaken = (cmd: ConfigCommand): boolean => taken.has(cmd.name.split(' ')[0] as string);
+  const specs = commands.filter((c) => !isTaken(c)).map((cmd) => ({
     name: cmd.name,
-    summary: cmd.summary ?? `project command of app ${cmd.app} (${cmd.command})`,
+    summary: cmd.summary ?? `project command of app ${cmd.app} (${commandProgram(cmd).join(' ')})`,
     args: [{ name: 'args', summary: 'arguments and options of the command', variadic: true }],
     passthrough: true,
     run: (args: string[]) => runConfigCommand(root, cmd.name, args, opts),
   }));
+  return { specs, skipped: commands.filter(isTaken).map((c) => c.name) };
 }

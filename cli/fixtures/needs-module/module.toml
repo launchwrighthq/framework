@@ -5,4 +5,4 @@ languages = ["ts"]
 
 [contributes]
 providers = []
-commands = ["lw needs", "lw needs booted", "lw needs dependents", "lw needs unknown", "lw needs early"]
+commands = ["lw needs", "lw needs booted", "lw needs dependents", "lw needs product", "lw needs config", "lw needs unknown", "lw needs early"]

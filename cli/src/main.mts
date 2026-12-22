@@ -53,8 +53,8 @@ export function moduleCommands(ctx: CliContext): CommandSpec[] {
 }
 
 /** The project commands of `lw` itself: add, remove, check, apps contract, upgrade, install and the project generators. */
-export function projectCommands(ctx: ProjectCommandContext): CommandSpec[] {
-  return [addCommand(ctx), removeCommand(ctx), checkCommand(ctx), appsContractCommand(ctx), upgradeCommand(ctx), installCommand(ctx), ...projectMakeCommands(ctx)];
+export function projectCommands(ctx: ProjectCommandContext, skippedCommands: readonly string[] = []): CommandSpec[] {
+  return [addCommand(ctx), removeCommand(ctx), checkCommand(ctx, skippedCommands), appsContractCommand(ctx), upgradeCommand(ctx), installCommand(ctx), ...projectMakeCommands(ctx)];
 }
 
 function topWords(specs: CommandSpec[]): Set<string> {
@@ -94,13 +94,15 @@ export function takeEnvOption(argv: string[]): string[] {
  */
 async function collectCommands(ctx: ProjectCommandContext, refresh = true) {
   const core = coreCommands(ctx);
-  const builtIn = [...core, ...moduleCommands(ctx), ...projectCommands(ctx)];
+  const skipped: string[] = [];
+  const builtIn = [...core, ...moduleCommands(ctx), ...projectCommands(ctx, skipped)];
   const root = findProjectRoot(ctx.cwd);
   const taken = topWords(builtIn);
   const entries = root === null ? [] : await moduleCommandEntries(root, taken);
   for (const e of entries) taken.add(e.word);
   const python = root === null ? null : await pythonCommandSpecs(root, taken, { refresh, ...(ctx.frameworkRoot ? { frameworkRoot: ctx.frameworkRoot } : {}) });
   for (const s of python?.specs ?? []) taken.add(s.name);
+  skipped.push(...(python?.skipped ?? []));
   const own = root === null ? [] : await projectCommandSpecs(root, taken, await moduleCommandWords(root));
   const specs = [...builtIn, ...(root === null ? [] : moduleCommandSpecs(root, entries)), ...(python?.specs ?? []), ...own];
   return { core, builtIn, root, entries, python, own, specs };

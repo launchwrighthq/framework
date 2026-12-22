@@ -6,10 +6,15 @@ export const needsCommand = {
   subcommands: {
     booted: { app: 'boot', needs: ['installedModules'] },
     dependents: { app: 'register', dependents: true },
+    product: { app: 'boot', needs: [], projectProviders: 'all' },
     unknown: { needs: ['noSuchNeed'] },
     early: { needs: ['configRegistry'] },
   },
   async run(_args, opts) {
+    if (_args[0] === 'config') {
+      opts.out(opts.config.ci.gate[0].cmd);
+      return 0;
+    }
     const { modules, schemaSources, installedModules, app } = opts;
     const out = { modules, schemaSources, installedModules, app: app !== undefined };
     if (_args[0] === 'dependents') out.dependentBooted = globalThis.__lwNeedsUserBooted === true;

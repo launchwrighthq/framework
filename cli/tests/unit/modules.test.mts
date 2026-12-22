@@ -262,7 +262,7 @@ describe('providers of an opt-in submodule', () => {
   });
 });
 
-describe('the env file of lw deploy, lw monitoring and lw ops', () => {
+describe('the env file of a module or project command', () => {
   it('evaluates the config of lw ops with a key that only the env file sets', async () => {
     const root = await opsProject();
     await writeFile(join(root, '.env.local'), '# Ops\nOPS_FAKE_BALANCE=40\n');
@@ -286,12 +286,12 @@ describe('the env file of lw deploy, lw monitoring and lw ops', () => {
     expect(await balances(root, ['--env', 'staging', 'ops', 'status', '--json'])).toEqual([['fake', { minor: 5500, currency: 'USD', text: '55.00 USD' }]]);
   });
 
-  it('leaves the config of other commands on the shell environment', async () => {
+  it('evaluates the config of a project command with the env file too', async () => {
     const root = await opsProject();
     await writeFile(join(root, '.env.local'), '# Ops\nOPS_FAKE_BALANCE=40\n');
     const io = capture();
     expect(await main(['hello'], { cwd: root })).toBe(0);
-    expect(io.out.join('')).toContain('hello  from 1 gate step');
+    expect(io.out.join('')).toContain('hello  from 2 gate step');
   });
 });
 

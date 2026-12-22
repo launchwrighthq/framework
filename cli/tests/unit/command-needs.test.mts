@@ -34,18 +34,23 @@ async function siteFolder(files: Record<string, string>): Promise<string> {
 
 describe('commandNeeds', () => {
   it('gives the app and the needs of the spec when no subcommand entry matches', () => {
-    expect(commandNeeds(edgeCommand, ['purge', '--all'])).toEqual({ app: 'boot', needs: ['edge', 'archive'], withModules: [], optionalModules: [], dependents: false });
+    expect(commandNeeds(edgeCommand, ['purge', '--all'])).toEqual({ app: 'boot', needs: ['edge', 'archive'], withModules: [], optionalModules: [], dependents: false, projectProviders: 'ready' });
   });
 
   it('lets a subcommand entry replace each field it sets and keep the others', () => {
-    expect(commandNeeds(edgeCommand, ['build', '--target', 'workers'])).toEqual({ app: 'none', needs: [], withModules: [], optionalModules: [], dependents: false });
-    expect(commandNeeds(edgeCommand, ['deploy'])).toEqual({ app: 'boot', needs: ['edge', 'archive'], withModules: [], optionalModules: ['storage'], dependents: false });
+    expect(commandNeeds(edgeCommand, ['build', '--target', 'workers'])).toEqual({ app: 'none', needs: [], withModules: [], optionalModules: [], dependents: false, projectProviders: 'ready' });
+    expect(commandNeeds(edgeCommand, ['deploy'])).toEqual({ app: 'boot', needs: ['edge', 'archive'], withModules: [], optionalModules: ['storage'], dependents: false, projectProviders: 'ready' });
   });
 
   it('gives no app to a spec that declares none and ignores a subcommand named like an object key', () => {
     const spec = { name: 'x', subcommands: { run: { app: 'boot' as const, withModules: ['llm'] } } };
-    expect(commandNeeds(spec, ['constructor'])).toEqual({ app: 'none', needs: [], withModules: [], optionalModules: [], dependents: false });
-    expect(commandNeeds(spec, ['run'])).toEqual({ app: 'boot', needs: [], withModules: ['llm'], optionalModules: [], dependents: false });
+    expect(commandNeeds(spec, ['constructor'])).toEqual({ app: 'none', needs: [], withModules: [], optionalModules: [], dependents: false, projectProviders: 'ready' });
+    expect(commandNeeds(spec, ['run'])).toEqual({ app: 'boot', needs: [], withModules: ['llm'], optionalModules: [], dependents: false, projectProviders: 'ready' });
+  });
+
+  it('gives the project providers of the spec, and lets a subcommand entry replace them', () => {
+    const spec = { name: 'x', app: 'boot' as const, projectProviders: 'all' as const, subcommands: { run: { projectProviders: 'ready' as const } } };
+    expect([commandNeeds(spec, ['sync']).projectProviders, commandNeeds(spec, ['run']).projectProviders]).toEqual(['all', 'ready']);
   });
 
   it('gives dependents of the spec, and lets a subcommand entry turn it off', () => {
@@ -209,6 +214,15 @@ describe('the envFileConfig need', () => {
     expect(await seenWithEnvFile(root)).toBe('from-env-file');
     vi.stubEnv('DEPLOY_FILE', 'from-shell');
     expect(await seenWithEnvFile(root)).toBe('from-shell');
+  });
+});
+
+describe('the envProject need', () => {
+  it('evaluates the config with the env file that --env names after the subcommand', async () => {
+    const root = await keyProject();
+    await writeFile(join(root, '.env.local-staging'), '# Deploy\nDEPLOY_FILE=from-staging-file\n');
+    const project = await loadNeededProject(['envProject'], needContext(root, ['push', '--env', 'staging']), () => loadProject(root));
+    expect((project.sections.ci as { gate: Array<{ cmd: string }> }).gate[0]?.cmd).toBe('from-staging-file');
   });
 });
 
