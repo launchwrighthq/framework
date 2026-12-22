@@ -70,7 +70,9 @@ gives text. Any other value gives JSON. A thrown `HttpError` gives its status. A
 
 `name`, `prefix`, `locales`, `auth`, `permission`, `middleware`, `ssr`, `app`, `rateLimit`, `cache`,
 `csrf`, `csrfOrigin`, `cors`, `bodyLimit`, `bodyLimitAfterMiddleware`, `timeout`, `admission` and `og`. A route can override `auth`, `permission`,
-`rateLimit`, `cache`, `csrf`, `bodyLimit`, `bodyLimitAfterMiddleware`, `timeout` and `admission`, and can add middleware. `r.api({ version: 'v1' })` puts its routes
+`rateLimit`, `cache`, `csrf`, `bodyLimit`, `bodyLimitAfterMiddleware`, `timeout` and `admission`, and can add middleware. The route option `body: 'raw'` leaves the request
+body unread: `input` holds the query and the path values, `body` is undefined, and the handler reads
+`ctx.req`, also when the body is bad JSON. `r.api({ version: 'v1' })` puts its routes
 under `/v1` and gives each route `version`. The `api` module adds the 410, `Deprecation` and `Sunset`
 rules of spec 2.15.
 

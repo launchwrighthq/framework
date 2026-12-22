@@ -93,6 +93,8 @@ describe('MCP server', () => {
     const parse = await api.hono.request('/mcp', { method: 'POST', headers: bearer(editorKey, { 'content-type': 'text/plain' }), body: '{nope' });
     expect(parse.status).toBe(400);
     expect(((await parse.json()) as { error: { code: number } }).error.code).toBe(-32700);
+    const badJson = await api.hono.request('/mcp', { method: 'POST', headers: bearer(editorKey, { 'content-type': 'application/json' }), body: '{nope' });
+    expect({ status: badJson.status, body: await badJson.json() }).toEqual({ status: 400, body: { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } } });
     expect((await mcp(editorKey, { id: 1, method: 'ping' })).body.error.code).toBe(-32600);
     expect((await api.hono.request('/mcp', { headers: bearer(editorKey) })).status).toBe(405);
   });

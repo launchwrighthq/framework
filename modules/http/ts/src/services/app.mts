@@ -278,6 +278,7 @@ function routeFinal(route: RouteEntry, parts: Parts): Final {
   if (route.kind === 'forward') return forwardFinal(route, parts.cfg.forward, { clock: parts.clock, log: parts.log, auth: parts.forwardAuth });
   const handler = route.handler;
   if (handler === undefined) throw new LaunchwrightError('http.route.invalid', `Route ${route.method} ${route.path} has no handler`);
+  if (route.body === 'raw') return async (ctx) => toResponse(await callHandler(handler, { ctx, input: mergeInput(ctx, undefined), body: undefined }));
   return async (ctx) => {
     const body = await readBody(ctx);
     return toResponse(await callHandler(handler, { ctx, input: mergeInput(ctx, body), body }));
