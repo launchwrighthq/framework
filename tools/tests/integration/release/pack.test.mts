@@ -147,13 +147,18 @@ describe('packed tarballs installed with npm', () => {
   const dir = join(work, 'install');
   let packed: Packed;
   /**
-   * Packs every module, the CLI and the themes, and installs all tarballs together, once for the
-   * tests of this block. The CLI package needs `cli/dist`: run `pnpm --dir cli build` first. The
-   * pack skips the slow tsup build of kernel and llm: compiled.test.mts installs and runs that build.
-   * The install cache outlives the run, so a later run reuses the store tarballs and the npm cache.
+   * Packs every module, the CLI and the themes, once for the tests of this block. The CLI package
+   * needs `cli/dist`: run `pnpm --dir cli build` first. The pack skips the slow tsup build of kernel
+   * and llm: compiled.test.mts installs and runs that build.
+   */
+  beforeAll(() => {
+    packed = packAll({ version, out: join(work, 'pack'), wheels: false, dryRun: false, tarballs: true, compile: false }) as Packed;
+  });
+  /**
+   * Installs all tarballs together. The install cache outlives the run, so a later run reuses the
+   * store tarballs and the npm cache.
    */
   beforeAll(async () => {
-    packed = packAll({ version, out: join(work, 'pack'), wheels: false, dryRun: false, tarballs: true, compile: false }) as Packed;
     install = installTarballs({ tarballs: packed.npm.map((p) => p.tarball as string), dir, cacheDir: INSTALL_CACHE, storeCacheDir: HOST_STORE_CACHE, signal: stop.signal });
     await install;
   });
