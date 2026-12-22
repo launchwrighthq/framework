@@ -232,7 +232,7 @@ body { background: var(--lw-color-surface-container-lowest); color: var(--lw-con
 .lw-console-resize { position: absolute; top: 0; right: 0; bottom: 0; width: 6px; cursor: col-resize; touch-action: none; }
 .lw-console-resize:hover { background: var(--lw-color-outline-variant); }
 .lw-console-cell-end, .lw-console-num { text-align: right; font-variant-numeric: tabular-nums; }
-.lw-console-table th.lw-console-cell-end, .lw-console-page th.lw-console-num { text-align: right; }
+.lw-console-table th.lw-console-cell-end, .lw-console-table td.lw-console-cell-end, .lw-console-page th.lw-console-num { text-align: right; }
 .lw-console-cell-blank { color: var(--lw-color-on-surface-variant); }
 .lw-console-cell-id, .lw-console-cell-json { font-family: var(--lw-font-mono); font-size: 12px; }
 .lw-console-cell-copy { display: inline-flex; gap: 8px; align-items: center; }

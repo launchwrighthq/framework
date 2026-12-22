@@ -11,6 +11,7 @@ import * as orders from './orders.page.tsx';
 import * as payments from './payments.page.tsx';
 import * as settings from './settings.page.tsx';
 import * as tenants from './tenants.page.tsx';
+import * as userbots from './userbots.page.tsx';
 
 export const PLATFORM_PAGES: readonly PageEntry[] = [
   { module: 'config', page: settings },
@@ -19,6 +20,7 @@ export const PLATFORM_PAGES: readonly PageEntry[] = [
   { module: 'payments', page: orders },
   { module: 'payments', page: entitlements },
   { module: 'tenancy', page: tenants },
+  { module: 'userbots', page: userbots },
   { module: 'llm', page: llmCalls },
   { module: 'llm', page: llmPrices },
   { module: 'llm', page: llmPrompts },

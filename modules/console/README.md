@@ -153,7 +153,7 @@ A page joins a top entry with `nav.parent`, an id of `CONSOLE_TOP_ENTRIES`:
 | Notifications (`notifications`) | `engage` | `/notifications`, `/broadcasts`, `/mail` |
 | Content (`content`) | `engage` | `/notes`, `/modals`, `/abtests` |
 | Growth (`growth`) | `engage` | `/referrals`, `/partners`, `/partner-requests`, `/partner-bots` |
-| Integrations (`integrations`) | `platform` | `/api-keys`, `/webhooks`, `/bots` |
+| Integrations (`integrations`) | `platform` | `/api-keys`, `/webhooks`, `/bots`, `/userbots` |
 | Operations (`operations`) | `platform` | `/queue`, `/approvals`, `/audit`, `/ratelimit` |
 | LLM (`llm`) | `platform` | `/llm/calls`, `/llm/prices`, `/llm/prompts` |
 | Admins (`admins`) | `setup` | `/admins`, `/roles` |
@@ -296,6 +296,7 @@ const pages = [...generic, ...discovered, ...consoleRedirects({ '/groups/:id': '
 | `/tenants` | `tenancy` | `tenancy.read` | platform | `tenancyConsole` (`GET /tenants`, `POST /tenants`, `/tenants/:id`) |
 | `/notifications` | `notify` | `notify.read` | both | `notifyConsole` of `@launchwrighthq/notify/console` |
 | `/bots` | `telegram` | `telegram.bots.read` | both | `telegramConsole` of `@launchwrighthq/telegram/console` |
+| `/userbots` | `userbots` | `userbots.read` | platform | `userbotsConsole` of `@launchwrighthq/userbots/console` |
 | `/queue` | `queue` | `console.queue.read` | both | `queueConsole` of `@launchwrighthq/console` (see Queue page) |
 | `/settings` | `config` | `console.settings.read` | platform | `GET /settings`, `PUT /settings/:key`, `POST /settings/:key/reset`, `GET /settings/:key/history` |
 | `/online` | `analytics` | `console.analytics.read` | platform | `analyticsConsole` |
@@ -526,6 +527,7 @@ the code (`refusing` of `services/refusals.mts`).
 | `console.notify.*` (`notifyConsole`) | `/notifications/definitions`, `/notifications/preferences`, `/notifications/inbox`, `/notifications/inbox/:id/read`, `/notifications/deliveries` | `notify.read`, `notify.send` |
 | `console.payments.*` (`paymentsConsole`) | `/payments`, `/payments/orders`, `/payments/orders/:id`, `/payments/entitlements` (`payments.read`), `/payments/:id/refund` (`payments.refund`) | see the paths |
 | `console.telegram.*` (`telegramConsole`) | `/bots`, `/bots/:id`, `/bots/:id/disable`, `/bots/:id/menu-sync`, `/bots/:id/webhook` (`telegram.bots.read`, `.write`) | see the paths |
+| `console.userbots.*` (`userbotsConsole`) | `/userbots`, `/userbots/sign-in`, `/userbots/sign-in/:id/code`, `/userbots/sign-in/:id/password`, `/userbots/:id`, `/userbots/:id/test`, `/userbots/:id/enable`, `/userbots/:id/disable` (`userbots.read`, `userbots.write`, from a global role or the default tenant) | see the paths |
 | `console.llm.*` (`llmConsole`) | `/llm/calls` (`llm.calls.read`), `/llm/prices` (`llm.prices.read`, `llm.prices.write`), `/llm/prompts`, `/llm/prompts/versions` (`llm.prompts.read`, `llm.prompts.write`) | see the paths |
 
 Each module README has the exact table of its extension (section Console).

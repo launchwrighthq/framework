@@ -1,5 +1,6 @@
 // The English labels of the shell, the kit and the generic pages. A project passes `translate`
 // to `ConsoleApp` to give other languages; a key it does not know falls back to this table.
+import { USERBOTS_EN } from './userbots-labels.mts';
 
 export type Translate = (key: string, vars?: Record<string, string | number>) => string;
 
@@ -190,6 +191,7 @@ export const EN: Readonly<Record<string, string>> = {
   'console.date.done': 'Done',
   'console.preview.label': 'Preview',
   'console.preview.empty': 'Type a title and a body.',
+  ...USERBOTS_EN,
 };
 
 /** Puts `{name}` values into a label. */
