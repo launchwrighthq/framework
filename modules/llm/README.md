@@ -204,14 +204,15 @@ Section `llm`. Python takes the same keys in camel case or snake case.
 | `prices.cacheMs` | 60000 | How long a price of the table stays in memory. |
 | `prices.pageMax` | 500 | The largest page of the console price table. A larger `pageSize` fails with `db.page.invalid`. TS only. |
 | `prices.rates` | `[]` | `{ driver, model, inputPerMTok, outputPerMTok, cacheReadPerMTok?, cacheWritePerMTok?, cacheWrite1hPerMTok?, tiers? }`: token rates in USD for a model without a row in `llm_prices`. A model id takes the rate of the same id, else of the longest listed id that it contains; model `*` is every model of the driver. An absent cache rate bills the cache tokens at the input rate, and an absent `cacheWrite1hPerMTok` bills 1-hour writes at the 5-minute rate. `tiers` is a list of `{ abovePromptTokens, inputPerMTok, outputPerMTok, ... }` (see Prices). |
-| `prompts.dir` | none | The prompt folder. |
+| `prompts.dir` | none | The prompt folder. A relative path starts at the project root: the folder of `launchwright.config.ts`, and in Python the folder that holds `contracts/apps.json`. |
+| `prompts.dirs` | `{}` | The prompt folder of one app by app name, such as `{ bot: 'apps/bot/prompts' }`. An app without an entry reads `prompts.dir`. `lw llm prompts list` and `check` read `prompts.dir` and each entry. |
 | `prompts.overrides` | false | Read `llm_prompts` rows over the files. |
 | `prompts.cacheMs` | 30000 | How long the overrides stay in memory. |
 
 Boot checks every profile, chain and prompt file. Each fault fails `app.boot()` with `BootError`
 that names the key and the env file, for example `llm.profiles.local.baseUrl`, `llm.tasks.summarize`
 (a chain names a profile that is not configured, or an unknown flag), `llm.profiles.a.maxInflight`
-(no `CACHE` binding), `llm.prompts.dir` or `llm.hold` (a name that no task, override or prompt file
+(no `CACHE` binding), `llm.prompts.dir`, `llm.prompts.dirs.<app>` or `llm.hold` (a name that no task, override or prompt file
 routes). `llmProvider` of `/store` requires `db`; `secrets` and `cache` are optional.
 
 The integer fields `timeoutMs`, `maxTokens` and `maxInflight` also take a string of digits, and the
@@ -273,6 +274,8 @@ LLM_TASK_FALLBACK=anthropic|deepseek
   `_BASE_URL` sets the base URL, else the preset of the name does, whatever the dialect.
   `LLM_GROQ_DRIVER=openai` calls the groq host. A driver such as `gemini` needs the config file or
   `envProfiles`.
+- Under `lw apps contract`, an env value is a marker. `llmEnvConfig` leaves out a chain or a number
+  whose value holds one, and keeps the marker of a model or a base URL.
 - `LLM_TASK_<TASK>` routes task `<task>` in lower case (`LLM_TASK_I18N_TRANSLATE` routes
   `i18n_translate`). `LLM_TASK_FALLBACK` routes every other task. Without it, the fallback is the
   profile `default`, else `anthropic`, else the first profile, when that profile has an API key.
@@ -541,7 +544,8 @@ started_at < '<to>'`.
 
 ## Prompt files
 
-The prompts of a project are files in one folder (`llm.prompts.dir`), in one prompt format.
+The prompts of a project are files in one folder (`llm.prompts.dir`), or in one folder per
+app (`llm.prompts.dirs`), in one prompt format.
 Python renders them with Jinja2, TS with nunjucks, and the subset that both engines
 render the same way is the format.
 
