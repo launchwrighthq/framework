@@ -418,7 +418,7 @@ dark on a white square with a four-module quiet zone, so a scanner reads it in b
 `podcasts` admin shows a link to the feed that a phone app scans:
 
 ```tsx
-import { QrCode } from '@launchwrighthq/ui/solid';
+import { QrCode } from '@launchwrighthq/ui/solid/qr';
 
 <QrCode value="https://podcasts.example/feed.xml" label="Feed address" size={160} />;
 ```

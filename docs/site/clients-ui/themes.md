@@ -67,7 +67,7 @@ navigation items (`sm`), and 20 pixels for cards (`md`) and for dialogs and scre
 
 ```ts
 // themes/default/src/index.mts
-import { defineTheme, themeProvider } from '@launchwrighthq/ui';
+import { defineTheme, themeProvider } from '@launchwrighthq/ui/theme';
 
 export const defaultTheme = defineTheme({
   name: 'default',
@@ -143,7 +143,7 @@ The file `src/index.mts` holds the whole theme. The command lower-cases the seed
 
 ```ts
 // packages/theme/src/index.mts
-import { defineTheme, themeProvider } from '@launchwrighthq/ui';
+import { defineTheme, themeProvider } from '@launchwrighthq/ui/theme';
 
 export const podcastsTheme = defineTheme({ name: 'podcasts', seed: '#0277bd', variant: 'Content' });
 
@@ -420,7 +420,7 @@ roles and that the committed CSS is current. `themeCss` gives the text that `lw 
 ```ts
 // packages/theme/tests/unit/theme.test.mts
 import { readFileSync } from 'node:fs';
-import { themeCss } from '@launchwrighthq/ui';
+import { themeCss } from '@launchwrighthq/ui/theme';
 import { describe, expect, it } from 'vitest';
 import { podcastsTheme } from '../../src/index.mts';
 

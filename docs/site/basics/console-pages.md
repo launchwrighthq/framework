@@ -969,6 +969,14 @@ import { pages } from 'virtual:lw-console-pages';
 createRoot(root).render(<ConsoleApp pages={[...(await genericPages()), ...pages]} brand="Podcasts" />);
 ```
 
+Each page loads by route. The first load holds the `meta` of every page, which the sidebar and the
+search read, and the component arrives when its route opens. Keep side effects out of `meta`: the
+plugin runs it apart from the component.
+
+The build leaves out the generic and module pages of each module that `launchwright.config.ts` does
+not enable. `pageDiscovery({ modules: ['auth', 'rbac'] })` names the modules by hand, and
+`modules: false` keeps every page.
+
 The plugin reads every file under `src` whose name ends in `.page.tsx`, in nested folders too. A
 file with no `meta` or no default component fails the build and names the file. Two files with one
 path also fail the build. Declare the virtual module once in `src/vite-env.d.ts`:
