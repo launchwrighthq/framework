@@ -43,6 +43,43 @@ describe('migrate on pglite', () => {
     expect(migrationsTable()).toBe('db_migrations');
   });
 
+  it('runs a file that starts with -- lw:no-transaction statement by statement', async () => {
+    const db = pglite();
+    const file = (first: string) => `${first}CREATE INDEX CONCURRENTLY "notes_body" ON "notes" ("body");\n${STATEMENT_BREAKPOINT}\nCREATE INDEX CONCURRENTLY "notes_both" ON "notes" ("id", "body");\n`;
+    const dir = await migrationDir({ ...FILES, '0002_index.sql': file('-- lw:no-transaction\r\n') });
+    expect((await migrate(db, dir)).applied).toEqual(['0000_init.sql', '0001_seed.sql', '0002_index.sql']);
+    expect(await rows(db, sql`select count(*)::int as n from pg_indexes where indexname in ('notes_body', 'notes_both')`)).toEqual([{ n: 2 }]);
+    await writeFile(join(dir, '0003_index.sql'), file('-- a note\n-- lw:no-transaction\n').replaceAll('notes_bo', 'more_bo'));
+    await expect(migrate(db, dir)).rejects.toMatchObject({ code: 'db.migration.failed' });
+    expect(await pendingMigrations(db, dir)).toEqual(['0003_index.sql']);
+  });
+
+  it('starts such a file again after a stop in the middle, and keeps the statements that ran', async () => {
+    const db = pglite();
+    const text = (last: string) => ['-- lw:no-transaction\nCREATE TABLE IF NOT EXISTS "steps" ("id" integer PRIMARY KEY);', 'INSERT INTO "steps" VALUES (1) ON CONFLICT DO NOTHING;', last].join(`\n${STATEMENT_BREAKPOINT}\n`);
+    const dir = await migrationDir({ '0000_steps.sql': text('SELECT * FROM "missing";') });
+    await expect(migrate(db, dir)).rejects.toMatchObject({ code: 'db.migration.failed', context: { migration: '0000_steps.sql' } });
+    expect(await rows(db, sql`select id from steps`)).toEqual([{ id: 1 }]);
+    expect(await pendingMigrations(db, dir)).toEqual(['0000_steps.sql']);
+    await writeFile(join(dir, '0000_steps.sql'), text('INSERT INTO "steps" VALUES (2) ON CONFLICT DO NOTHING;'));
+    expect((await migrate(db, dir)).applied).toEqual(['0000_steps.sql']);
+    expect(await rows(db, sql`select id from steps order by id`)).toEqual([{ id: 1 }, { id: 2 }]);
+  });
+
+  it('refuses the invalid index that a failed concurrent build leaves behind if not exists', async () => {
+    const db = pglite();
+    const dir = await migrationDir({ '0000_init.sql': `CREATE TABLE "twice" ("n" integer);\n${STATEMENT_BREAKPOINT}\nINSERT INTO "twice" VALUES (1), (1);\n` });
+    await migrate(db, dir);
+    const build = 'CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS "twice_n" ON "twice" ("n");\n';
+    await writeFile(join(dir, '0001_unique.sql'), `-- lw:no-transaction\n${build}`);
+    await expect(migrate(db, dir)).rejects.toMatchObject({ code: 'db.migration.failed' });
+    await expect(migrate(db, dir)).rejects.toMatchObject({ code: 'db.migration.index', context: { indexes: ['twice_n'] } });
+    expect(await pendingMigrations(db, dir)).toEqual(['0001_unique.sql']);
+    await db.execute(sql`delete from twice`);
+    await writeFile(join(dir, '0001_unique.sql'), `-- lw:no-transaction\nDROP INDEX CONCURRENTLY IF EXISTS "twice_n";\n${STATEMENT_BREAKPOINT}\n${build}`);
+    expect((await migrate(db, dir)).applied).toEqual(['0001_unique.sql']);
+  });
+
   it('lists only the files that are not applied', async () => {
     const db = pglite();
     const dir = await migrationDir({ '0000_init.sql': FILES['0000_init.sql'] });

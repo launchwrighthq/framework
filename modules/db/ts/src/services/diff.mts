@@ -229,6 +229,14 @@ export function splitStatements(text: string): string[] {
     .filter((s) => s.split('\n').some((line) => line.trim() !== '' && !line.trim().startsWith('--')));
 }
 
+/** The first line of a migration file that runs outside a transaction. */
+const NO_TRANSACTION = /^-- lw:no-transaction[ \t]*(?:\r?\n|$)/;
+
+/** False for a migration file whose first line is `-- lw:no-transaction`. */
+export function inTransaction(text: string): boolean {
+  return !NO_TRANSACTION.test(text);
+}
+
 /** The SQL files in a migration folder, sorted by name. A missing folder has none. */
 export async function migrationFiles(dir: string): Promise<string[]> {
   let names: string[];

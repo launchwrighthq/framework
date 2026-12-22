@@ -1,6 +1,6 @@
 import { endpoint, z } from '@launchwrighthq/api';
 import { DYNAMIC_CONFIG } from '@launchwrighthq/config';
-import { DB, TENANT_SCOPE } from '@launchwrighthq/db';
+import { DB } from '@launchwrighthq/db';
 import type { RequestContext } from '@launchwrighthq/http';
 import { notesOf, writeNote } from '../modules/notes/index.mts';
 import { typedConfig } from '../modules/settings/index.mts';
@@ -8,7 +8,7 @@ import { typedConfig } from '../modules/settings/index.mts';
 const Note = z.object({ id: z.string(), title: z.string() });
 
 function listOf(ctx: RequestContext): Promise<Array<{ id: string; title: string }>> {
-  return notesOf(ctx.get(DB), ctx.get(TENANT_SCOPE));
+  return notesOf(ctx.get(DB));
 }
 
 export const listNotes = endpoint({
@@ -29,7 +29,7 @@ export const createNote = endpoint({
   rateLimit: 'notes.write',
   audit: true,
   async handle({ input, ctx }) {
-    return writeNote(ctx.get(DB), ctx.get(TENANT_SCOPE), input.title);
+    return writeNote(ctx.get(DB), input.title);
   },
 });
 

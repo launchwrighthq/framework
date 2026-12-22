@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 import psycopg
 import pytest
 import sqlalchemy as sa
-from launchwright.db import create_engine
+from launchwright.db import as_tenant, create_engine, current_tenant
 from launchwright.kernel import EventBus, LaunchwrightError
 from launchwright.queue import (
     ESCALATED,
@@ -277,3 +277,29 @@ async def test_lets_a_dead_row_of_an_ordering_key_free_the_rows_after_it(
     assert await box.relay() == 1
     assert await box.relay() == 1
     assert seen == [2]
+
+
+async def test_runs_each_listener_in_the_ambient_tenant_of_the_write(
+    db_url: str, table: str
+) -> None:
+    box = Outbox(db_url, table=table)
+    seen: list[tuple[str, str | None, str | None]] = []
+
+    async def listen(e: EventEnvelope) -> None:
+        seen.append(("async", e.tenant_id, current_tenant()))
+
+    def listen_sync(e: EventEnvelope) -> None:
+        seen.append(("sync", e.tenant_id, current_tenant()))
+
+    box.on("media.render_done", listen)
+    box.on("media.render_done", listen_sync)
+    with as_tenant(TENANT):
+        await box.publish("media.render_done", {})
+    await box.publish("media.render_done", {})
+    assert await box.relay() == 2
+    assert seen == [
+        ("async", TENANT, TENANT),
+        ("sync", TENANT, TENANT),
+        ("async", None, None),
+        ("sync", None, None),
+    ]

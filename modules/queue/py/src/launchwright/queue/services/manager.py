@@ -153,7 +153,8 @@ class QueueManager(Manager[QueueDriver]):
         ``remote_job`` reference is checked against its kind contract: ``queue.kind.unknown``,
         ``queue.kind.owner.missing`` and ``queue.payload.invalid``. With no kinds folder, its
         payload goes as it is. ``conn`` is an open psycopg transaction: the row commits with it
-        and gets no wake, and a driver without job rows raises ``queue.capability``."""
+        and gets no wake, and a driver without job rows raises ``queue.capability``. A None
+        ``tenant_id`` takes the ambient tenant; ``with as_tenant(None)`` gives a system job."""
         kind = job if isinstance(job, str) else job.kind
         max_attempts = job.max_attempts if isinstance(job, JobDef) else self.settings.max_attempts
         if isinstance(job, JobDef) and job.payload is not None and isinstance(payload, dict):

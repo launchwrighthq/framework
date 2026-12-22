@@ -2,7 +2,7 @@
 // leaves of the person who made it, and the door of the partner API reads them on each call. The
 // table keeps the SHA-256 of a key, so a key shows once, at its create or its rotation.
 import { randomBytes } from 'node:crypto';
-import { sha256Hex } from '@launchwrighthq/api';
+import { sha256Hex, wrongTenant } from '@launchwrighthq/api';
 import type { AuditLog } from '@launchwrighthq/audit';
 import type { Db } from '@launchwrighthq/db';
 import { type Actor, type Clock, safeEqual, systemClock } from '@launchwrighthq/kernel';
@@ -125,13 +125,15 @@ export class PartnerApiKeyService {
 
   /**
    * The row of a live key, or undefined for a malformed, unknown or revoked key. The lookup reads
-   * every tenant, because a key names its partner. Writes `last_used_at` at most once a minute.
+   * every tenant, because a key names its partner. A key of another tenant than `tenantId` throws 403
+   * `api.key.tenant`. Writes `last_used_at` at most once a minute.
    */
-  async verify(key: string): Promise<PartnerApiKeyRow | undefined> {
+  async verify(key: string, tenantId?: string): Promise<PartnerApiKeyRow | undefined> {
     if (!KEY.test(key)) return undefined;
     const hash = sha256Hex(key);
     const [row] = await this.db.select().from(partnerApiKeys).where(eq(partnerApiKeys.hash, hash)).limit(1);
     if (row === undefined || !safeEqual(row.hash, hash) || row.revokedAt !== null) return undefined;
+    if (tenantId !== undefined && row.tenantId !== tenantId) throw wrongTenant();
     const now = this.now();
     if (row.lastUsedAt === null || now.getTime() - row.lastUsedAt.getTime() >= TOUCH_MS) {
       await this.db

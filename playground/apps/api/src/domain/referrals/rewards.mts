@@ -9,7 +9,7 @@ export const CREDIT_SCALE = 2;
 
 /** Writes one grant per reward claim. The unique claim id makes a second run write nothing. */
 async function grantCredits(ctx: PayoutContext): Promise<void> {
-  await ctx.tx.insert(creditGrants).values({ tenantId: ctx.tenantId, userId: ctx.userId, claimId: ctx.claimId, credits: ctx.units, createdAt: ctx.now }).onConflictDoNothing();
+  await ctx.tx.insert(creditGrants).values({ userId: ctx.userId, claimId: ctx.claimId, credits: ctx.units, createdAt: ctx.now }).onConflictDoNothing();
 }
 
 export const creditsRewardKind: RewardKind = {

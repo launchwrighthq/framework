@@ -20,6 +20,7 @@ Named rate limit policies (fixed window, sliding window, token bucket) on a Rate
 | Part | Exports |
 |---|---|
 | Limiter | token `RATELIMIT` (`RateLimiter`): `take`, `peek`, `reset`, `refund`, `reserve`, `release`, `has`, `policy`, `policies`, `view`, `route`, `effective`, `useSettings` |
+| Tenant view | `tenantLimiter(limiter)` (see [Counts per tenant](#counts-per-tenant)) |
 | http | `rateLimitPolicy(name, { subject? })`, `subjectOf(ctx)`, `rateHeaders(take)`; the provider binds `RATE_POLICIES` of `http` |
 | Stores | token `RATE_STORES` (`RateStoreManager`); `MemoryRateStoreDriver`, `RedisRateStoreDriver`, `DatabaseRateStoreDriver`, `CacheRateStoreDriver`, `FakeRateStoreDriver` |
 | Algorithms | `step`, `outcome`, `keepMs`, `slidingUsed`, `windowStart` (pure functions) |

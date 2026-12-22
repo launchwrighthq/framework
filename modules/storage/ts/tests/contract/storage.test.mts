@@ -1,15 +1,22 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createContainer } from '@launchwrighthq/kernel';
 import { runContract } from '@launchwrighthq/kernel/testing';
 import { S3StorageDriver } from '../../src/drivers/storage/s3.mts';
-import { BunnyStorageDriver, LocalStorageDriver } from '../../src/index.mts';
+import { BunnyStorageDriver, LocalStorageDriver, storageConfig, StorageManager, tenantStorage } from '../../src/index.mts';
 import { FakeStorageDriver, storageConditionalPutContract, storageContract } from '../../src/testing/index.mts';
 import { emulateBunny, emulateS3 } from '../support/emulators.mts';
 
 const CREDENTIALS = { accessKeyId: 'AKIDEXAMPLE', secretAccessKey: 'wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY' };
 
 runContract(storageContract, () => new FakeStorageDriver());
+
+// The driver of the tenant view keeps the contract of the driver behind it.
+runContract(storageContract, () => {
+  const manager = new StorageManager(storageConfig.parse({ default: 'fake', drivers: { fake: {} } }), createContainer());
+  return tenantStorage(manager, () => 'tenant-1').driver();
+});
 
 runContract(
   storageContract,

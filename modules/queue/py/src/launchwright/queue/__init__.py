@@ -36,6 +36,7 @@ from launchwright.queue.drivers.queue.contract import (
     WakeHook,
     error_text,
     is_job_kind,
+    job_dedupe_key,
     uuid7,
 )
 from launchwright.queue.drivers.queue.fake import FakeEffectStore, FakeJob, FakeQueueDriver
@@ -338,6 +339,7 @@ __all__ = [
     "is_job_kind",
     "is_permanent",
     "job",
+    "job_dedupe_key",
     "lanes_flag",
     "next_run",
     "outbox_effect_key",

@@ -132,10 +132,16 @@ that the file exports as TS types.
 |---|---|---|
 | `session` | `auth` | Sets `ctx.actor` from the live session. A route with only `session` and no live session answers 401 `auth.unauthenticated`. With `auth.accounts.header` set, a cookie request with that header acts as the signed-in account that it names. |
 | `permission` | `auth` and `rbac` | Calls `requirePermission` of `rbac` for the actor and the leaf. It reads the roles and leaves of the actor once per request (`RBAC.grantsOf`) and keeps them in `ctx.vars`. A gate that you mount by hand passes `vars: ctx.vars` to do the same. |
-| `api-key` | `api` | Reads `Authorization: Bearer lw_...` and sets the actor with `via: 'api-key'`. A bad key answers 401 `api.key.invalid`. A route with only `api-key` and no key answers 401 `api.key.missing`. |
+| `api-key` | `api` | Reads `Authorization: Bearer lw_...` and sets the actor with `via: 'api-key'`. A bad key answers 401 `api.key.invalid`. A route with only `api-key` and no key answers 401 `api.key.missing`. On the host of another tenant, the key answers 403 `api.key.tenant`. |
 
 The `authProvider` adds `sessionGuard` and `permissionGuard` after the guards of earlier
 providers. The `api` provider adds `apiKeyGuard`.
+
+A request has one tenant. The host sets it first, and the credential must belong to that tenant. A
+session of another tenant does not count, and a key of another tenant answers 403. On a host with no
+tenant, the session or the key sets its own. With `db.defaultTenant: true`, the tenant of
+each host is the default one. [Tenancy](../security/tenancy.md#the-tenant-middleware) explains the
+host.
 
 ### Mixed Auth Methods {#mixed-auth-methods}
 
@@ -245,6 +251,10 @@ export default provider({
 });
 ```
 
+A guard whose credential belongs to a tenant calls `bindRequestTenant(ctx.container, tenantId)` of
+`@launchwrighthq/db`. The queries of the handler then run in that tenant. A request that already has
+another tenant throws `db.tenant.rebound`, so compare the two first and answer 403.
+
 The value of `staffToken` comes from a top-level section of `launchwright.config.ts`. The config
 file reads the process environment, because a provider never does:
 
@@ -321,6 +331,7 @@ set, so a sync app fails when it starts.
 | 401 | `auth.required` | A route with `auth` and no actor after every guard. |
 | 401 | `api.key.missing`, `api.key.invalid` | A route with only `api-key`, and a key that is missing or bad. |
 | 403 | `auth.totp.required` | The role of the session user needs the second factor and the user has not turned it on. The session guard answers it on every route except the enrollment routes. |
+| 403 | `api.key.tenant` | An API key, an OAuth token or a partner key is sent to the host of another tenant. The message names no tenant. `/mcp` and the partner API answer it too. |
 | 403 | `api.key.suspended` | The user of the key is blocked or deleted. |
 | 403 | `api.key.not-held` | A key is created for a scope whose leaf the creator does not hold. A key that manages keys gets it too, for a scope that the caller key lacks. |
 | 403 | `api.permission.denied`, `api.scope.missing` | The endpoint permission is not held, or the key has no such scope. |

@@ -15,10 +15,10 @@ tables with SQLAlchemy. Spec sections 2.6, 2.10, 2.22 and 2.25 describe it.
 | SQL helpers | `anyChanged`, `setChanges`, `pgError`, `isSqlState`, `SQLSTATE`, `likeEscape`, `likeContains` |
 | Paging | `pageWindow`, `paged`, `pageInput`, `PageQuery`, `PageLimits`, `Paged<T>` (`rows`, `total`), and the keyset cursor `encodeCursor(parts)` and `decodeCursor(text)` (throws `db.page.cursor`) |
 | Chunked delete | `deleteInChunks(db, table, key, where, { chunk })` and `runInChunks(step, { chunk })`: at most `chunk` rows (default `DELETE_CHUNK`, 1,000) per statement |
-| Tables | `table`, `extend`, `col`, `now`, `uuid4`, `unixSeconds`, `jsonDefault`, `RuntimeDefault`, `JsonLiteral`, `JsonNull`, `LwTable`, `AnyLwTable`, `metaOf`, `isLwTable`, `ExtraItem`, and for the extra config `check`, `index`, `unique`, `uniqueIndex`, `foreignKey`, `primaryKey`, `sql` |
+| Tables | `table`, `extend`, `col`, `now`, `uuid4`, `unixSeconds`, `jsonDefault`, `RuntimeDefault`, `JsonLiteral`, `JsonNull`, `LwTable`, `AnyLwTable`, `metaOf`, `isLwTable`, `ExtraItem`, `TableOptions`, `TenantIdColumn`, and for the extra config `acrossTenants`, `UniqueKey`, `check`, `index`, `unique`, `uniqueIndex`, `foreignKey`, `primaryKey`, `sql` |
 | Table map | `tableName`, `tableIdentifier`, `TableMap`, and the deprecated no-ops `setTableMap` and `getTableMap` |
 | Lock registry | `LOCK_CLASSES`, `lockClass`, `checkLockClasses`, `readLockClasses` (`fixtures/lock-classes.json`) |
-| Tenancy | `TenantScope`, `tenantScope`, `scopedQuery`, `DEFAULT_TENANT_ID`, token `TENANT_SCOPE` |
+| Tenancy | `runInTenantFrame`, `runInAppFrame`, `bindTenant`, `bindRequestTenant`, `currentTenant`, `requireTenant`, `asTenant`, `inTenants`, `acrossTenants`, `rawInTenant`, `sharedView`, `TenantScope`, `tenantScope`, `scopedQuery`, `DEFAULT_TENANT_ID`, tokens `TENANT_SCOPE` and `DEFAULT_TENANT` |
 | Soft delete | `table(module, key, columns, { softDelete: true, extra })`, `TableOptions`, `softDelete`, `restore`, `notDeleted`, `withDeleted`, `isSoftDelete`, `deletedAtOf`, `purgeSoftDeleted`, `softDeleteTables`, `DELETED_AT`, `DELETED_AT_NAME`, `registeredTables` |
 | Erasure | `.personal()` on a `col` column, `personal(builder, opts)`, `PersonalWipe`, `erasableTables`, `eraseRows`, `exportRows`, `restoreRows`, the user data hook contract `UserDataHook`, `UserDataContext`, `UserDataHookRegistry`, token `USER_DATA` |
 | Schema | `mergeSchema`, `collectSnapshot`, `buildSnapshot`, `writeSchema`, `renderSchemaTs`, `tablesFromSnapshot` |
@@ -28,7 +28,7 @@ tables with SQLAlchemy. Spec sections 2.6, 2.10, 2.22 and 2.25 describe it.
 | Python tables | `tablesPyFiles`, `tablesPyDrift`, `checkTablesPy`, `driftMessage`, `tablesPyPath`, `readSnapshotFile`, `renderTablesPy`, `PYTHON_TABLES`, `SNAPSHOT_FILE` (`services/tables-py.mts`) |
 | SQLAlchemy import | `parseImported`, `readGroups`, `planImport`, `uvImporter`, `ImportedSchema`, `ImportedSchemaInput`, `canonicalType`, `normalizeSql` |
 | Provider | `dbProvider`, config schemas `dbConfig`, `dbPythonConfig`, `dbTestingConfig` |
-| Commands | `lw db schema`, `lw db diff <name>`, `lw db diff --check`, `lw db migrate`, `lw db pending`, `lw db create <name>`, `lw db reset`, `lw db seed`, `lw db adopt --baseline [--check \| --force-record] [--scratch-url <url>]`, `lw db import --from-sqlalchemy`, `lw db tables [--check]` (`commands/db.command.mts`) |
+| Commands | `lw db schema`, `lw db diff <name>`, `lw db diff --check`, `lw db migrate`, `lw db pending`, `lw db create <name>`, `lw db reset`, `lw db seed [name...] [--tenant <uuid>]`, `lw db adopt --baseline [--check \| --force-record] [--scratch-url <url>]`, `lw db import --from-sqlalchemy`, `lw db tables [--check]` (`commands/db.command.mts`) |
 | Testing | `@launchwrighthq/db/testing`: `createTestDb(tables, { tableMap?, renameBy? })`, `createTables(db, tables)` |
 
 ## Config keys
@@ -43,7 +43,7 @@ Section `db`:
 | `tables` | map | `{}` | The table map: `{ <module>: { <key>: '<name>' } }`. |
 | `renameBy` | `name` or `identity` | `name` | How `DB` applies `tables`. `name` renames each identifier that is the default name of a renamed table. `identity` renames only the tables that `table()` and `extend()` made, so a product table with the same name keeps it. Under `identity`, two tables of `table()` with one default name pass when `tables` gives them two names. |
 | `migrations` | string | none | The migration folder. When set, boot fails while a migration is pending. |
-| `defaultTenant` | boolean | `false` | True for a single-tenant project. Each scope then gets `DEFAULT_TENANT_ID`. |
+| `defaultTenant` | boolean | `false` | True for a single-tenant project. Each scope, and each query on a tenant table outside a bound tenant, then gets `DEFAULT_TENANT_ID`. The value belongs to one app: two apps in one process each keep their own. |
 | `schema` | string | `public` | The Postgres schema of the tables: the only `search_path` of each connection (TS and Python). `migrate()` creates it. Lower case letters, digits and `_`. |
 | `echo`, `pool_size` | boolean, integer | `false`, `5` | Python only: the SQL echo and the pool size of the Python engines. |
 | `pool.max` | integer | node-postgres (10) | The most connections of the `pg` pool. |
@@ -192,6 +192,86 @@ if (isSqlState(err, SQLSTATE.foreignKeyViolation, 'orders_user_id_fk')) throw no
   column without a SQL default. A runtime default (`$defaultFn`) does not count.
 - A `table()` or `extend()` object keeps its default name. A Db renames it through its own map.
 
+## Tenant tables
+
+`table(module, key, columns, { tenant: true })` makes a tenant table. `{ tenant: false }` marks a
+table that all tenants share. `metaOf(table).tenant` gives the value, or undefined for a table that
+declares neither. `extend()` keeps the option of its base table.
+
+```ts
+export const orders = table(
+  'app',
+  'orders',
+  { id: col.id(), number: col.text().unique(), publicCode: col.text() },
+  { tenant: true, extra: (t) => [acrossTenants(uniqueIndex().on(t.publicCode))] },
+);
+```
+
+| Part | Result of `tenant: true` |
+|---|---|
+| Column | `tenant_id uuid not null`, key `tenantId`, after the columns of the author, with an index. An insert takes the ambient tenant, so the insert type does not require the key. A `tenantId` column of the author throws `db.tenant.declared`. |
+| Unique keys | A unique column, a unique index and a unique constraint get `tenant_id` as the first column. An expression index does too. A key keeps the name that the author gave. A generated name holds the tenant: `orders_tenant_id_number_unique`. |
+| Global key | A unique index or a unique constraint in `acrossTenants()` stays unique over all tenants. |
+| Primary key | A UUID, a sequence or a key with an SQL default stays. Any other key without the tenant throws `db.tenant.primary`. Use `primaryKey({ columns: [t.tenantId, t.code] })` for a natural key. |
+| With `softDelete: true` | Each unique key also gets `WHERE deleted_at IS NULL`. |
+
+`table()` checks a one-column primary key at once. It checks a composite key when code reads the
+extra config, for example in `lw db schema`, because the config can name a table of a later line.
+The merged snapshot carries no expression index, so write its migration by hand and put
+`tenant_id` first.
+
+### Queries on a tenant table
+
+A Db adds the ambient tenant to each query on a tenant table. A query on another table keeps the
+SQL of Drizzle.
+
+```ts
+await asTenant(tenantId, async () => {
+  await db.insert(orders).values({ number: 'A-18', publicCode: 'x' }); // tenant_id is the ambient tenant
+  await db.select().from(orders).where(eq(orders.number, 'A-18')); // where tenant_id = $1 and (number = $2)
+});
+```
+
+| Query | Result |
+|---|---|
+| Select, update, delete, alias, subquery, CTE, set operation, relational query, `$count` | Each tenant table gets `tenant_id = $n`. The condition of the caller goes into parentheses. |
+| Right join and full join | Each tenant table of the query becomes a filtered subquery with the same name. |
+| Insert, `insert ... select` | The rows get the ambient tenant. A row or a `set` with another tenant throws `db.tenant.mismatch`. |
+| `onConflictDoUpdate`, `onConflictDoNothing` | The target gets `tenant_id`, except a primary key and a key in `acrossTenants()`. The update changes only a row of the tenant. |
+| SQL that names a tenant table outside the builders, as a table object or as `sql.identifier()` after `from`, `join`, `update`, `into` and the like | Throws `db.tenant.raw`, except in `rawInTenant` and `acrossTenants`. This also covers `sql.param(sql)`, SQL from a column encoder, `$defaultFn` or `$onUpdate`, and SQL that is appended to a built query. |
+| A view whose query names a tenant table | Throws `db.tenant.raw`, also when the query comes from the Db: Postgres runs the view without the filter. |
+| `existing()` view, or a view on a source that no `table()` declares | Throws `db.tenant.raw`, unless `sharedView(view)` says that it holds no tenant rows. |
+| A second declaration of a tenant table, with `tenant: false` or as a plain `pgTable` | Throws `db.tenant.raw`. |
+| A Drizzle SQL part of a kind that the Db does not know | Throws `db.tenant.raw`. |
+| `prepare(name)` | Throws `db.tenant.prepared`. So does a prepared query that runs in another tenant. |
+| No ambient tenant | Throws `db.tenant.missing` with the table name. |
+
+A query takes the tenant when it runs, not when the code builds it. The Db does not refuse a tenant
+table that `execute()` or an SQL fragment names in plain SQL text, and it does not refuse an
+identifier that no `table()` declares, such as the name of a view. A process with no tenant table
+runs none of these checks.
+
+```ts
+const labels = sharedView(pgView('courier_labels', { label: text() }).existing());
+```
+
+| Function | Ambient tenant |
+|---|---|
+| `runInTenantFrame(fn)`, `bindTenant(id)` | Open an empty frame for a request or a job, and set its tenant once. A second tenant throws `db.tenant.rebound`. |
+| `runInAppFrame(container, fn)` | The same empty frame, with the default tenant of the app of `container`. |
+| `bindRequestTenant(container, id)` | `bindTenant(id)`, and `TENANT_SCOPE` of `container` in the same call. |
+| `currentTenant()`, `requireTenant()` | Give the one tenant. Without one, they give undefined and throw `db.tenant.missing`. |
+| `asTenant(id, fn)` | That tenant, also inside the frame of another one. |
+| `inTenants(ids, fn)` | Reads over the given tenants. A write to a tenant table throws `db.tenant.many`. |
+| `acrossTenants(reason, fn)` | No filter, for reads, writes and raw SQL. An insert must name its tenant. |
+| `rawInTenant(reason, fn)` | The same tenant, with raw SQL allowed. `fn` gets the tenant id. The SQL must hold its own condition. |
+
+With config `defaultTenant: true`, `DEFAULT_TENANT_ID` is the ambient tenant where no frame has
+one. Each query of `DB` uses the setting of its own app. `currentTenant()` uses the app of the
+frame that `runInAppFrame` opened. In any other place it gives the default tenant only while all
+booted apps of the process have the same setting. An `afterCommit` callback runs in the frame that registered it. A `listen()` callback runs
+outside every frame, so it binds its own tenant.
+
 ## Soft delete and personal columns
 
 `table(module, key, columns, { softDelete: true })` adds the nullable `deleted_at` column (key
@@ -264,7 +344,12 @@ physical name still fail with `db.table.duplicate` in `buildSnapshot`.
 
 For a table without `tenant_id`, the scope is not used. `tenantScope(id).of(table)` gives the
 filter alone, and `stamp(row)` sets the tenant. `TENANT_SCOPE` is a scoped binding: without an
-instance in the scope, `get` throws `db.tenant.missing`, unless `defaultTenant` is true.
+instance in the scope, `get` throws `db.tenant.missing`, unless `defaultTenant` is true. Set it with
+`bindRequestTenant(container, id)`, which sets the ambient tenant too.
+
+On a table with `tenant: true`, the Db adds the filter and `scopedQuery` does not repeat it. The
+scope must be the ambient tenant when there is one, else the query rejects with
+`db.tenant.mismatch`. With no ambient tenant, the query runs in the tenant of the scope.
 
 ## Schema and migrations
 
@@ -286,6 +371,21 @@ instance in the scope, `get` throws `db.tenant.missing`, unless `defaultTenant` 
    { lockTimeoutMs, attempts, retryMs, clock, log })` changes these values. Applied files are in
    table `db_migrations` (key `migrations` of module `db`). A changed applied file fails with
    `db.migration.changed`.
+
+   A file whose first line is `-- lw:no-transaction` runs outside a transaction, one statement at a
+   time, with the same `lock_timeout` and the same retry. Use it for `CREATE INDEX CONCURRENTLY`,
+   and put `--> statement-breakpoint` between two statements. Its row is written after the last
+   statement. After a failure, a lock retry or a crash, the file starts again from its first
+   statement, so each statement must be safe to run twice. Postgres leaves an invalid index after a
+   failed concurrent build, and `IF NOT EXISTS` keeps it. The run then throws `db.migration.index`,
+   so drop the index first:
+
+   ```sql
+   -- lw:no-transaction
+   DROP INDEX CONCURRENTLY IF EXISTS "notes_body";
+   --> statement-breakpoint
+   CREATE INDEX CONCURRENTLY "notes_body" ON "notes" ("body");
+   ```
 
    The command prints one line before and one line after each file, as the file runs:
 
@@ -317,7 +417,9 @@ instance in the scope, `get` throws `db.tenant.missing`, unless `defaultTenant` 
    exits 2 in any other one.
 7. `lw db seed [name ...]` runs the seed files `packages/db/seeds/<name>.mts` in name order, or only
    the named ones. A seed exports `default async ({ db, out }) => {}`. Each seed runs in its own
-   transaction, so a failed seed writes nothing.
+   transaction, so a failed seed writes nothing. The seeds run in the tenant of `--tenant <uuid>`,
+   else in the tenant that the caller bound (`lw --tenant`), else in the default tenant when
+   `db.defaultTenant` is true, else in no tenant.
 8. `lw db tables` reads `contracts/db/snapshot.json` and writes `tables.py` with the renderer of
    `launchwright.db` (through `uv run --no-sync`: the run never changes the venv, so sync it
    first). The target is `db.python.tables`. Without it, the target is `tables.py` in each folder of `contract.python`, else in each package of each Python app,
@@ -669,19 +771,27 @@ generate_tables_py("contracts/db/snapshot.json", "src/app_ai/tables.py")
 - `libpq_url(url)` of `launchwright.kernel` turns a SQLAlchemy URL (`postgresql+psycopg://`) into
   the `postgresql://` URL that psycopg and libpq read. The `queue`, `secrets` and test database
   code of Python call it before each `psycopg.connect`.
-- `scoped(session, table, tenant_id)` is the Python form of `scopedQuery`. For a table with
-  `tenant_id`, a `None` tenant raises `LaunchwrightError('db.tenant.missing')` at once, and an id
-  that is not a UUID raises `db.tenant.invalid`. `select`, `first`, `count`, `update` and `delete`
+- `with as_tenant(tenant_id):` sets the ambient tenant of the block, in sync and async code. The
+  Python queue worker does it for each handler. `current_tenant()` gives that tenant or None, and
+  `require_tenant()` raises `db.tenant.missing` without one. `as_tenant(None)` gives a block with
+  no tenant. Parallel asyncio tasks each keep their own tenant. A new `threading.Thread` starts
+  with none; `asyncio.to_thread` keeps it. Python does not read `defaultTenant`.
+- Python adds no filter by itself: a query outside `scoped()` reads the rows of every tenant.
+- `scoped(session, table, tenant_id=None)` is the Python form of `scopedQuery`. For a table with
+  `tenant_id`, it takes the given tenant, else the ambient one. With neither, it raises
+  `LaunchwrightError('db.tenant.missing')` at once, and an id that is not a UUID raises
+  `db.tenant.invalid`. The query keeps that tenant. `select`, `first`, `count`, `update` and `delete`
   add `tenant_id = <tenant>` to each condition. `insert` sets `tenant_id`. A row or a change for
   another tenant raises `db.tenant.mismatch`. For a table without `tenant_id`, the tenant is not
   used.
 
 ```py
-from launchwright.db import scoped
+from launchwright.db import as_tenant, scoped
 
-notes = scoped(s, tables["app_notes"], tenant_id)
-await notes.insert({"body": "hello"})
-rows = await notes.select(tables["app_notes"].c.body == "hello")
+with as_tenant(tenant_id):  # not needed in a queue handler
+    notes = scoped(s, tables["app_notes"])
+    await notes.insert({"body": "hello"})
+    rows = await notes.select(tables["app_notes"].c.body == "hello")
 ```
 
 ### The importer of `lw db import`

@@ -1,4 +1,4 @@
-import { col, type Db, STATEMENT_BREAKPOINT, table } from '@launchwrighthq/db';
+import { asTenant, col, type Db, STATEMENT_BREAKPOINT, table } from '@launchwrighthq/db';
 import { createTestDb } from '@launchwrighthq/db/testing';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { type FakeClock, fakeClock, seededRandom } from '@launchwrighthq/testing';
@@ -30,6 +30,9 @@ const engOrders = table('app', 'eng_orders', {
   userId: text(),
   paidAt: timestamp({ withTimezone: true, mode: 'date' }),
 });
+
+/** The client adds the tenant to each query of this table. */
+const ownOrders = table('app', 'own_orders', { id: col.id(), plan: text(), userId: text(), paidAt: timestamp({ withTimezone: true, mode: 'date' }) }, { tenant: true });
 
 const declared = (key: string, driver?: string) =>
   rollupOf(engOrders, {
@@ -103,13 +106,13 @@ async function markCount(): Promise<number> {
 }
 
 beforeAll(async () => {
-  db = await createTestDb([...statsTables, engOrders]);
+  db = await createTestDb([...statsTables, engOrders, ownOrders]);
   for (const key of ['orders', 'orders-fake']) {
     for (const statement of declared(key).triggerSql(db).install.split(STATEMENT_BREAKPOINT)) await db.execute(sql.raw(statement));
   }
 });
 beforeEach(async () => {
-  await db.execute(sql`truncate eng_orders, stats_buckets, stats_days, stats_marks, stats_state, stats_person_days`);
+  await db.execute(sql`truncate eng_orders, own_orders, stats_buckets, stats_days, stats_marks, stats_state, stats_person_days`);
   clock = fakeClock(NOW);
 });
 afterAll(async () => {
@@ -339,5 +342,42 @@ describe('StatsEngine with the generated trigger', () => {
       await engine.runAll();
       for (const source of sources) expect(await answers(engine, source)).toEqual(want);
     }
+  });
+});
+
+describe.each(['postgres', 'fake'])('a rollup over a tenant table on the %s driver', (driver) => {
+  it('counts the rows of every tenant, and answers for the tenant of the read', async () => {
+    const stats = rollupOf(ownOrders, {
+      key: `own-${driver}`,
+      at: ownOrders.paidAt,
+      dims: { plan: ownOrders.plan },
+      measures: { paid: count() },
+      people: { payers: { who: ownOrders.userId, dims: ['plan'] } },
+      driver,
+    });
+    const engine = engineOf();
+    engine.register(stats);
+    for (const statement of stats.triggerSql(db).install.split(STATEMENT_BREAKPOINT)) await db.execute(sql.raw(statement));
+    const paid = { plan: 'pro', paidAt: at('2026-11-11T09:10:00') };
+    const live = { plan: 'pro', paidAt: at('2026-11-11T10:40:00') };
+    await asTenant(T1, () => db.insert(ownOrders).values(['u1', 'u2', 'u5'].map((userId) => ({ ...paid, userId }))));
+    await asTenant(T2, () => db.insert(ownOrders).values({ ...paid, userId: 'u3' }));
+    await engine.run(stats.key);
+    // After the last run, so the read counts this row live.
+    clock.advance(20 * 60_000);
+    await asTenant(T2, () => db.insert(ownOrders).values({ ...live, userId: 'u4' }));
+    const q = { from: at('2026-11-11T09:00:00'), to: at('2026-11-11T11:00:00') };
+    const ask = async (tenantId: string) => [
+      (await engine.read(stats, { ...q, tenantId, measures: ['paid'] })).current,
+      (await engine.people(stats, { from: at('2026-11-11T00:00:00'), to: at('2026-11-12T00:00:00'), tenantId, facts: ['payers'] })).current,
+    ];
+    // The tenant of the caller does not change the answer for the tenant that the read names.
+    const answers = await asTenant(T1, async () => [await ask(T1), await ask(T2)]);
+    await engine.run(stats.key);
+    expect([...answers, await ask(T2)]).toEqual([
+      [[{ paid: 3 }], [{ payers: 3 }]],
+      [[{ paid: 2 }], [{ payers: 2 }]],
+      [[{ paid: 2 }], [{ payers: 2 }]],
+    ]);
   });
 });

@@ -404,6 +404,12 @@ The commands of the `lw` CLI, grouped by module.
 | `lw tg webhook info` | module telegram: lw tg menu sync\|webhook set\|webhook info\|checklist |
 | `lw tg webhook set` | module telegram: lw tg menu sync\|webhook set\|webhook info\|checklist |
 
+## tenancy {#tenancy}
+
+| Command | Summary |
+|---|---|
+| `lw tenant adopt` | module tenancy: lw tenant adopt |
+
 ## testing {#testing}
 
 | Command | Summary |

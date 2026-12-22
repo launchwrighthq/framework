@@ -6,12 +6,22 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import { schedules } from '../schema.mts';
 import { type JobDef, registerJob } from './job.mts';
 import { leader, type LeaderLock } from './leader.mts';
+import { type ActiveTenants, type AppContainer, scheduleTenants } from './tenants.mts';
+
+/** `each`: one job per active tenant, which runs in that tenant. `none`: one job with no tenant. */
+export type ScheduleTenants = 'each' | 'none';
+
+export interface ScheduleOptions {
+  /** Default `none`. */
+  tenants?: ScheduleTenants;
+}
 
 /** One schedule: a name, a cron in UTC and the job that it dispatches. */
 export interface Schedule {
   name: string;
   cron: string;
   def: JobDef<void>;
+  tenants: ScheduleTenants;
 }
 
 const registry = new Map<string, Schedule>();
@@ -36,17 +46,17 @@ export function nextRun(cron: string, after: Date): Date {
 
 /**
  * Registers a schedule. `cron` has 5 fields, or 6 with seconds first, in UTC. The worker that holds the
- * scheduler lock of its app dispatches `def` at each due time. A second call with the same name
- * replaces the schedule.
+ * scheduler lock of its app dispatches `def` at each due time: one job with no tenant, or with
+ * `tenants: 'each'` one job per active tenant. A second call with the same name replaces the schedule.
  * Returns the release of this call. The schedule stays while another call still holds it, so a
  * provider of one app releases its own call at shutdown and another app in the process keeps the
  * schedule. `unschedule(name)` removes it for every holder.
  */
-export function schedule(name: string, cron: string, def: JobDef<void>): () => void {
+export function schedule(name: string, cron: string, def: JobDef<void>, opts: ScheduleOptions = {}): () => void {
   if (name === '') throw new LaunchwrightError('queue.schedule.name', 'A schedule needs a name.');
   nextRun(cron, CRON_CHECK_FROM);
   registerJob(def);
-  registry.set(name, { name, cron, def });
+  registry.set(name, { name, cron, def, tenants: opts.tenants ?? 'none' });
   const holder = Symbol(name);
   const held = holders.get(name) ?? new Set<symbol>();
   held.add(holder);
@@ -70,10 +80,11 @@ export function unschedule(name: string): void {
 }
 
 /**
- * The dispatch that the scheduler uses. `dedupeKey` names the due time, so one slot runs once.
+ * The dispatch that the scheduler uses. `dedupeKey` names the due time, and the driver keeps it per
+ * tenant, so one slot runs once per tenant. `tenantId` is null for a schedule with no tenant.
  * `tx` is the transaction of the slot claim, given only in claim mode `transaction`.
  */
-export type ScheduleDispatch = (def: JobDef<void>, opts: { dedupeKey: string; tx?: Db }) => Promise<string>;
+export type ScheduleDispatch = (def: JobDef<void>, opts: { dedupeKey: string; tenantId: string | null; tx?: Db }) => Promise<string>;
 
 /**
  * How a leader claims a due slot. `transaction`: the claim of the row and the dispatch commit in one
@@ -105,6 +116,10 @@ export class Scheduler {
     private readonly clock: Clock = systemClock,
     lockName: string = schedulerLockName(),
     private readonly mode: ScheduleClaimMode = 'dispatch-first',
+    /** Read at each due slot of a schedule with `tenants: 'each'`. */
+    private readonly activeTenants: () => ActiveTenants | undefined = () => undefined,
+    /** The container of the app. Its default tenant runs an `each` schedule when `activeTenants` gives nothing. */
+    private readonly app?: AppContainer,
   ) {
     this.lock = leader(lockName, db);
   }
@@ -122,7 +137,8 @@ export class Scheduler {
   /** One pass over the schedules, with one read of their rows. Returns the number of dispatched jobs. */
   async tick(now = this.clock.date()): Promise<number> {
     if (!(await this.lock.acquire())) return 0;
-    const registered = registeredSchedules();
+    // The `each` schedules come last, so an app with no source of tenants still runs the others.
+    const registered = registeredSchedules().sort((a, b) => Number(a.tenants === 'each') - Number(b.tenants === 'each'));
     if (registered.length === 0) return 0;
     const rows = await this.db
       .select()
@@ -155,12 +171,19 @@ export class Scheduler {
 
   /**
    * Runs the due `slot` of `s` and moves the row to its next due time after `now`, only while the row
-   * still names `slot`. Returns 0 when another leader moved the row first. A failed dispatch leaves
-   * the slot due, so the next tick dispatches it again.
+   * still names `slot`. Returns the number of jobs, 0 when another leader moved the row first. A
+   * failed dispatch leaves the slot due, so the next tick dispatches it again. The tenants are read
+   * before the claim, so the transaction of the claim never waits for a second connection.
    */
   private async run(s: Schedule, slot: Date, now: Date): Promise<number> {
     const next = nextRun(s.cron, now);
     const dedupeKey = `schedule:${s.name}:${slot.toISOString()}`;
+    const tenants = s.tenants === 'each' ? await scheduleTenants(this.app, s.name, this.activeTenants()) : [null];
+    const dispatchAll = async (tx?: Db): Promise<void> => {
+      for (const tenantId of tenants) {
+        await this.dispatch(s.def, { dedupeKey, tenantId, ...(tx ? { tx } : {}) });
+      }
+    };
     const claim = (db: Db) =>
       db
         .update(schedules)
@@ -171,16 +194,16 @@ export class Scheduler {
     if (this.mode === 'transaction') {
       claimed = await this.db.transaction(async (tx) => {
         const rows = await claim(tx);
-        if (rows.length > 0) await this.dispatch(s.def, { dedupeKey, tx });
+        if (rows.length > 0) await dispatchAll(tx);
         return rows.length;
       });
     } else {
-      await this.dispatch(s.def, { dedupeKey });
+      await dispatchAll();
       claimed = (await claim(this.db)).length;
     }
     if (claimed === 0) return 0;
-    this.log?.debug('queue.schedule.dispatched', { schedule: s.name, kind: s.def.kind, slot: slot.toISOString() });
-    return 1;
+    this.log?.debug('queue.schedule.dispatched', { schedule: s.name, kind: s.def.kind, slot: slot.toISOString(), jobs: tenants.length });
+    return tenants.length;
   }
 
   /** Gives the leader lock back. */
