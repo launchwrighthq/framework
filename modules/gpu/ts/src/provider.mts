@@ -1,5 +1,5 @@
 import { DB } from '@launchwrighthq/db';
-import { provider } from '@launchwrighthq/kernel';
+import { CLOCK, provider } from '@launchwrighthq/kernel';
 import { FleetStates } from './services/fleet-states.mts';
 import { SETTING_PREFIX } from './services/live-rows.mts';
 import { configPeer } from './services/peers.mts';
@@ -20,6 +20,6 @@ export const gpuProvider = provider({
   async boot(app) {
     const config = await configPeer();
     if (config === undefined || !app.has(config.DYNAMIC_CONFIG)) return;
-    app.get(config.DYNAMIC_CONFIG).guard(SETTING_PREFIX, settingGuard(() => app.get(FLEET_STATES), config.configOverrides));
+    app.get(config.DYNAMIC_CONFIG).guard(SETTING_PREFIX, settingGuard(() => app.get(FLEET_STATES), config.configOverrides, app.get(CLOCK)));
   },
 });

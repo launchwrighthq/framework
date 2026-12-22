@@ -68,3 +68,22 @@ async def test_a_job_that_a_live_machine_serves_stays() -> None:
     )
     await n.run()
     assert [queue.jobs[job].state for job in (plain, grouped)] == ["queued", "dead"]
+
+
+@pytest.mark.parametrize(("queued", "state"), [("wait", "queued"), ("fail", "dead")])
+async def test_a_used_up_supplier_limit_ends_the_jobs_of_a_group_with_no_other_supplier(
+    queued: str, state: str
+) -> None:
+    clock = Clock()
+    queue = FakeQueueDriver(QueueClock(clock))
+    plan = parse_plan(
+        groups_plan(
+            groups={"video": {"suppliers": ["runpod"], "queued": queued}},
+            suppliers={"runpod": {"daily": {"USD": 0}}},
+        )
+    )
+    n = make_node(clock, plan, queue=queue)
+    video = await queue.enqueue("video.long", {}, tenant_id=None)
+    chat = await queue.enqueue("text.chat", {}, tenant_id=None)
+    await n.run()
+    assert (queue.jobs[video].state, queue.jobs[chat].state) == (state, "queued")

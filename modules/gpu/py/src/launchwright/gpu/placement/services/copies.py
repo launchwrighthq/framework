@@ -20,19 +20,24 @@ host readings, the service asks and the time, like ``reconcile``. One pass:
 
 The asks come in priority order (higher ``priority`` first, then more queued calls), so a scarce
 host goes to the most urgent service.
+
+Only a host of a group claims the calls of that group, so each group with calls has its own ask.
+Its copies, at most ``max_copies``, go to the hosts of the group. The calls with no group use the
+copies that the groups leave.
 """
 
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Protocol
 
+from ...budget.services.limits import DEFAULT_GROUP
 from ...services.store import HostRecord
 from .plan import FleetPlan
-from .reconcile import Action, Drain, Release, Rent, ServiceLoad
+from .reconcile import Action, Drain, PoolDemand, Release, Rent, ServiceLoad
 
 
 @dataclass(frozen=True)
@@ -48,18 +53,23 @@ class Copy:
 
 @dataclass(frozen=True)
 class HostRoom:
-    """The VRAM reading of one running host and the copies it holds."""
+    """The VRAM reading of one running host and the copies it holds. The runner fills ``group`` and
+    ``own_jobs_only`` from the row and the pool of the host."""
 
     host_id: str
     pool: str
     vram_total_mb: int
     vram_free_mb: int
     copies: tuple[Copy, ...] = ()
+    group: str | None = None
+    #: The host claims no call without a group.
+    own_jobs_only: bool = False
 
 
 @dataclass(frozen=True)
 class ServiceAsk:
-    """What one service asks for. ``per_copy`` is the calls that one copy serves at once."""
+    """What one service asks for. ``per_copy`` is the calls that one copy serves at once. ``group``
+    is the group of the calls, or None for the calls with no group."""
 
     service: str
     vram_mb: int
@@ -70,6 +80,12 @@ class ServiceAsk:
     warm: int = 0
     priority: int = 0
     load_seconds: float = 60.0
+    group: str | None = None
+
+    @property
+    def wanted(self) -> int:
+        """The copies for the calls, before ``max_copies``."""
+        return math.ceil((self.queued + self.running) / self.per_copy) if self.queued else 0
 
 
 @dataclass(frozen=True)
@@ -100,6 +116,7 @@ class Need:
     service: str
     copies: int
     vram_mb: int
+    group: str | None = None
 
 
 @dataclass(frozen=True)
@@ -124,25 +141,28 @@ class CopyHosts(Protocol):
 
 
 def service_asks(plan: FleetPlan, loads: Mapping[str, ServiceLoad]) -> list[ServiceAsk]:
-    """The ask of each model of the plan, with the queued and running calls of its service. The
-    calls of each group count too."""
+    """The asks of each model of the plan: one for the calls with no group, and one for each group
+    that has calls and a pool for them."""
     asks: list[ServiceAsk] = []
     for model in plan.models.values():
         load = loads.get(model.name, ServiceLoad())
-        every = (load, *load.groups.values())
-        asks.append(
-            ServiceAsk(
-                model.name,
-                model.vram_mb,
-                queued=sum(part.queued for part in every),
-                running=sum(part.running for part in every),
-                per_copy=model.per_copy,
-                max_copies=model.max_copies,
-                warm=model.warm,
-                priority=model.priority,
-                load_seconds=model.load_seconds,
-            )
+        plain = ServiceAsk(
+            model.name,
+            model.vram_mb,
+            queued=load.queued,
+            running=load.running,
+            per_copy=model.per_copy,
+            max_copies=model.max_copies,
+            warm=model.warm,
+            priority=model.priority,
+            load_seconds=model.load_seconds,
         )
+        asks.append(plain)
+        asks += [
+            replace(plain, group=name, queued=part.queued, running=part.running)
+            for name, part in sorted(load.groups.items())
+            if plan.pool_of_service(model.name, name) is not None
+        ]
     return asks
 
 
@@ -155,6 +175,39 @@ class _Room:
     free_mb: int
     copies: list[Copy] = field(default_factory=list)
     evicted: bool = False
+    group: str | None = None
+    own_jobs_only: bool = False
+
+    def serves(self, ask: ServiceAsk) -> bool:
+        """True when this host claims the calls of ``ask``."""
+        return not self.own_jobs_only if ask.group is None else self.group == ask.group
+
+    def holds(self, service: str) -> int:
+        return sum(1 for c in self.copies if c.service == service)
+
+
+def _merged(asks: Sequence[ServiceAsk]) -> dict[str, ServiceAsk]:
+    """One ask per service with the calls of all its groups."""
+    found: dict[str, ServiceAsk] = {}
+    for ask in asks:
+        held = found.get(ask.service)
+        if held is not None:
+            ask = replace(held, queued=held.queued + ask.queued, running=held.running + ask.running)
+        found[ask.service] = ask
+    return found
+
+
+def _missing(ask: ServiceAsk, asks: Sequence[ServiceAsk], rooms: Collection[_Room]) -> int:
+    """The copies that ``ask`` still needs. The calls with no group get no copy that a group
+    needs, and the copies on all hosts that serve them stay in ``max_copies``."""
+    own = [room for room in rooms if room.serves(ask)]
+    total = sum(room.holds(ask.service) for room in own)
+    taken = 0
+    for other in asks if ask.group is None else ():
+        if other.group is not None and other.service == ask.service:
+            held = sum(room.holds(ask.service) for room in own if room.serves(other))
+            taken += min(held, other.wanted)
+    return max(0, min(ask.wanted - (total - taken), ask.max_copies - total))
 
 
 def _idle_seconds(c: Copy, now: datetime) -> float:
@@ -170,9 +223,16 @@ def plan_copies(
 ) -> CopyPlan:
     """The loads, unloads and needs of one pass. See the module docstring for the rules."""
     r = rules or CopyRules()
-    by_service = {a.service: a for a in asks}
+    by_service = _merged(asks)
     rooms = {
-        h.host_id: _Room(h.host_id, h.vram_free_mb - r.floor_mb, list(h.copies)) for h in hosts
+        h.host_id: _Room(
+            h.host_id,
+            h.vram_free_mb - r.floor_mb,
+            list(h.copies),
+            group=h.group,
+            own_jobs_only=h.own_jobs_only,
+        )
+        for h in hosts
     }
     counts: dict[str, int] = {}
     for room in rooms.values():
@@ -204,18 +264,18 @@ def plan_copies(
             ):
                 drop(room, c, "idle")
 
-    ordered = sorted(asks, key=lambda a: (-a.priority, -a.queued, a.service))
-    for ask in ordered:
-        if ask.queued == 0:
-            continue
-        wanted = min(ask.max_copies, math.ceil((ask.queued + ask.running) / ask.per_copy))
-        missing = wanted - counts.get(ask.service, 0)
+    def urgency(ask: ServiceAsk) -> tuple[int, int, str, bool, str]:
+        queued = by_service[ask.service].queued
+        return (-ask.priority, -queued, ask.service, ask.group is None, ask.group or "")
+
+    for ask in sorted(asks, key=urgency):
+        own = [room for room in rooms.values() if room.serves(ask)]
         unplaced = 0
-        for _ in range(max(0, missing)):
-            target = _best_fit(rooms.values(), ask.vram_mb)
+        for _ in range(_missing(ask, asks, rooms.values())):
+            target = _best_fit(own, ask.vram_mb)
             reason = "free room"
             if target is None:
-                target = _evict_for(rooms.values(), ask, by_service, now, r, drop)
+                target = _evict_for(own, ask, by_service, now, r, drop)
                 reason = "after eviction"
             if target is None:
                 unplaced += 1
@@ -225,7 +285,7 @@ def plan_copies(
             counts[ask.service] = counts.get(ask.service, 0) + 1
             loads.append(Load(target.host_id, ask.service, reason))
         if unplaced:
-            needs.append(Need(ask.service, unplaced, ask.vram_mb))
+            needs.append(Need(ask.service, unplaced, ask.vram_mb, ask.group))
     return CopyPlan(tuple(loads), tuple(unloads), tuple(needs))
 
 
@@ -316,7 +376,7 @@ def copy_rents(
     """
     per_pool: dict[str, int] = {}
     for need in needs:
-        pool = plan.pool_of_service(need.service)
+        pool = plan.pool_of_service(need.service, need.group)
         if pool is None:
             continue
         per_pool[pool.name] = per_pool.get(pool.name, 0) + need.copies * need.vram_mb
@@ -334,6 +394,20 @@ def copy_rents(
     return rents
 
 
+def _grouped(
+    rooms: Sequence[HostRoom], hosts: Sequence[HostRecord], plan: FleetPlan
+) -> list[HostRoom]:
+    """``rooms`` with the group that each host claims for."""
+    groups = {host.id: host.group for host in hosts}
+    found: list[HostRoom] = []
+    for room in rooms:
+        pool = plan.pools.get(room.pool)
+        own = groups.get(room.host_id) or (DEFAULT_GROUP if pool is None else pool.group)
+        only = pool is not None and pool.own_jobs_only
+        found.append(replace(room, group=own, own_jobs_only=only))
+    return found
+
+
 async def copy_steps(
     copies: CopyHosts,
     plan: FleetPlan,
@@ -342,15 +416,18 @@ async def copy_steps(
     fleet_steps: Sequence[Action],
     now: datetime,
     rules: CopyRules,
+    demand: Mapping[str, PoolDemand] | None = None,
 ) -> list[Load | Unload | Rent]:
-    """The copy steps of a pass that also takes ``fleet_steps``."""
+    """The copy steps of a pass that also takes ``fleet_steps``. ``max`` and the cap of ``demand``
+    bound the rents of each pool."""
     released = {s.host_id for s in fleet_steps if isinstance(s, Release | Drain)}
     running = [
         h
         for h in hosts
         if h.state == "running" and not h.drain and h.stop_at is None and h.id not in released
     ]
-    result = plan_copies(await copies.rooms(running), service_asks(plan, loads), now, rules)
+    rooms = _grouped(await copies.rooms(running), running, plan)
+    result = plan_copies(rooms, service_asks(plan, loads), now, rules)
     live: dict[str, int] = {}
     starting: dict[str, int] = {}
     for h in hosts:
@@ -362,13 +439,19 @@ async def copy_steps(
         if isinstance(s, Rent):
             starting[s.pool] = starting.get(s.pool, 0) + s.count
             live[s.pool] = live.get(s.pool, 0) + s.count
-    room = {name: max(0, p.max - live.get(name, 0)) for name, p in plan.pools.items()}
+    room: dict[str, int] = {}
+    for name, p in plan.pools.items():
+        cap = (demand or {}).get(name, PoolDemand()).cap
+        most = p.max if cap is None else min(p.max, cap)
+        room[name] = max(0, most - live.get(name, 0))
 
-    def waited(service: str) -> bool:
-        pool = plan.pool_of_service(service)
-        oldest = loads.get(service, ServiceLoad()).oldest_queued_seconds
-        return pool is not None and (oldest or 0.0) >= pool.rent_after_seconds
+    def waited(need: Need) -> bool:
+        pool = plan.pool_of_service(need.service, need.group)
+        load = loads.get(need.service, ServiceLoad())
+        if need.group is not None:
+            load = load.groups.get(need.group, ServiceLoad())
+        return pool is not None and (load.oldest_queued_seconds or 0.0) >= pool.rent_after_seconds
 
-    needs = [n for n in result.needs if waited(n.service)]
+    needs = [n for n in result.needs if waited(n)]
     rents = copy_rents(plan, needs, starting=starting, room=room)
     return [*result.unloads, *result.loads, *rents]

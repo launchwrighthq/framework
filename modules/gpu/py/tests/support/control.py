@@ -23,7 +23,7 @@ from launchwright.gpu.placement import (
 from launchwright.gpu.services.control import ControlPass, FleetControl
 from launchwright.gpu.services.live import LiveSource
 from launchwright.gpu.services.store import HostRecord, MemoryFleetStore
-from launchwright.kernel import EventBus
+from launchwright.kernel import EventBus, LaunchwrightError
 from launchwright.queue import QueueDriver
 
 from .fleet import BROKER, Clock
@@ -43,12 +43,15 @@ OFFERS: Mapping[str, Sequence[Mapping[str, Any]]] = {
 
 
 class Demand:
-    """A pass source that a test sets."""
+    """A pass source that a test sets. ``error`` makes each read fail."""
 
     def __init__(self) -> None:
         self.next = PassValues()
+        self.error: LaunchwrightError | None = None
 
     async def values(self) -> PassValues:
+        if self.error is not None:
+            raise self.error
         return self.next
 
 
@@ -114,6 +117,11 @@ class Node:
         assert row is not None
         return row.state
 
+    async def stops_at(self, host_id: str) -> str | None:
+        """The end of the grace of a host, as the state of the last pass shows it."""
+        [found] = [h for h in (await self.state())["hosts"] if h["id"] == host_id]
+        return cast("str | None", found["stopAt"])
+
     async def pool(self, name: str) -> dict[str, Any]:
         [found] = [p for p in (await self.state())["pools"] if p["name"] == name]
         return cast(dict[str, Any], found)
@@ -138,6 +146,7 @@ class Options:
     offers: Mapping[str, Sequence[Mapping[str, Any]]] = field(default_factory=dict)
     fleet: Mapping[str, Any] = field(default_factory=dict)
     watchdog: Mapping[str, Any] = field(default_factory=dict)
+    placement: Mapping[str, Any] = field(default_factory=dict)
     live: LiveSource | None = None
     lease: PlacementLease | None = None
     jobs: JobsLease | None = None
@@ -170,6 +179,7 @@ def make_node(
             "budget": {"daily": dict(given.daily)},
             "limit": dict(given.limit),
             "watchdog": dict(given.watchdog),
+            "placement": dict(given.placement),
         }
     )
     accounts: dict[str, Any] = {} if suppliers is None else suppliers

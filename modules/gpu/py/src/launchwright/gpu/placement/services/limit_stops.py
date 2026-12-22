@@ -1,8 +1,9 @@
 """The hosts that a limit stops, as a pure function.
 
-A free host ends at once. A busy one gets ``stop_at``, the end of the grace of its group, and takes
-no new call. It ends when its calls end or at ``stop_at``. A host with a ``stop_at`` that no limit
-stops any more serves again. A host of an owned provider stops only when its pool is on ``stop``.
+A free host ends at once. A busy one gets ``stop_at``, the time of its stop, and takes no new call.
+It ends when its calls end, or when the grace of its group is over. Each pass uses the grace in
+force. A host with a ``stop_at`` that no limit stops any more serves again. A host of an owned
+provider stops only when its pool is on ``stop``.
 """
 
 from __future__ import annotations
@@ -64,14 +65,24 @@ def stop_reasons(
     return found
 
 
+def grace_end(host: HostRecord, limits: LimitSet) -> datetime | None:
+    """The end of the grace of a stopping host, or None for a host that no limit stops."""
+    if host.stop_at is None:
+        return None
+    grace = limits.grace_seconds.get(group_of(host), limits.default_grace)
+    return host.stop_at + timedelta(seconds=grace)
+
+
 def host_stop(host: HostRecord, reason: str, limits: LimitSet, now: datetime) -> HostStep | None:
     """The step for one host that must stop, or None while its grace runs."""
     grace = limits.grace_seconds.get(group_of(host), limits.default_grace)
-    over = host.stop_at is not None and now >= host.stop_at
-    if host.busy == 0 or grace <= 0 or over:
+    end = grace_end(host, limits)
+    if grace <= 0 or (end is not None and now >= end):
         return Release(host.id, host.pool, reason)
-    if host.stop_at is None:
-        return Stop(host.id, host.pool, reason, now + timedelta(seconds=grace))
+    if not host.at_work:
+        return Release(host.id, host.pool, reason, at=host.stop_at or now)
+    if end is None:
+        return Stop(host.id, host.pool, reason, now, now + timedelta(seconds=grace))
     return None
 
 

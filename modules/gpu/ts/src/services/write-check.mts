@@ -82,36 +82,53 @@ function setShares(state: FleetState): Array<{ group: string; daily: Money; gpus
     });
 }
 
-function refuseShares(key: string, message: string): never {
-  return refuse('gpu.limit.shares', message, { key });
+/** An amount above a limit, with the sentence that says so. */
+interface Excess {
+  over: number;
+  message: string;
 }
 
-function checkMoneyShares(state: FleetState, key: string): void {
+/** Each share, and the sum of the shares, that is above a daily limit. The map names each pair. */
+function moneyExcess(state: FleetState): Map<string, Excess> {
+  const found = new Map<string, Excess>();
   const shares = setShares(state);
   for (const { group, daily } of shares) {
     const own = state.limits.find((limit) => limit.level === 'group' && limit.name === group)?.daily ?? {};
     for (const [currency, amount] of Object.entries(daily)) {
       const most = own[currency];
-      if (most !== undefined && amount > most) {
-        refuseShares(key, `The share of group "${group}" would be ${moneyText(amount, currency)}, above its own daily limit of ${moneyText(most, currency)}.`);
-      }
+      if (most === undefined || amount <= most) continue;
+      const message = `The share of group "${group}" would be ${moneyText(amount, currency)}, above its own daily limit of ${moneyText(most, currency)}.`;
+      found.set(`${group} ${currency}`, { over: amount - most, message });
     }
   }
   for (const [currency, total] of Object.entries(state.limits.find((limit) => limit.level === 'environment')?.daily ?? {})) {
     const sum = shares.reduce((all, share) => all + (share.daily[currency] ?? 0), 0);
-    if (sum > total) refuseShares(key, `The shares would add up to ${moneyText(sum, currency)}, above the daily limit of ${moneyText(total, currency)} of ${state.environment}.`);
+    const message = `The shares would add up to ${moneyText(sum, currency)}, above the daily limit of ${moneyText(total, currency)} of ${state.environment}.`;
+    if (sum > total) found.set(` ${currency}`, { over: sum - total, message });
   }
+  return found;
 }
 
-function checkGpuShares(state: FleetState, key: string): void {
+/** Like `moneyExcess`, for the GPUs. */
+function gpuExcess(state: FleetState): Map<string, Excess> {
+  const found = new Map<string, Excess>();
   const shares = setShares(state);
   for (const { group, gpus } of shares) {
     const most = state.limits.find((limit) => limit.level === 'group' && limit.name === group)?.maxGpus ?? null;
-    if (most !== null && gpus > most) refuseShares(key, `The share of group "${group}" would be ${gpus} GPUs, above its own limit of ${most} GPUs.`);
+    if (most === null || gpus <= most) continue;
+    found.set(group, { over: gpus - most, message: `The share of group "${group}" would be ${gpus} GPUs, above its own limit of ${most} GPUs.` });
   }
   const total = state.limits.find((limit) => limit.level === 'environment')?.maxGpus ?? null;
   const sum = shares.reduce((all, share) => all + share.gpus, 0);
-  if (total !== null && sum > total) refuseShares(key, `The shares would add up to ${sum} GPUs, above the limit of ${total} GPUs of ${state.environment}.`);
+  if (total !== null && sum > total) found.set('', { over: sum - total, message: `The shares would add up to ${sum} GPUs, above the limit of ${total} GPUs of ${state.environment}.` });
+  return found;
+}
+
+/** Refuses a change that makes an excess or a larger one. An older excess can go down in steps. */
+function checkShares(key: string, before: Map<string, Excess>, after: Map<string, Excess>): void {
+  for (const [pair, { over, message }] of after) {
+    if (over > (before.get(pair)?.over ?? 0)) refuse('gpu.limit.shares', message, { key });
+  }
 }
 
 const SHARE_LEVELS: readonly string[] = ['limit', 'defaults', 'group'];
@@ -132,6 +149,6 @@ export function checkGpuWrite(state: FleetState, key: string, value: unknown): v
   const next = applyChange(state, { key, value });
   if (at.field === 'min' || at.field === 'max') checkBounds(next, key, at);
   if (!SHARE_LEVELS.includes(at.level)) return;
-  if (at.field === 'daily' || at.field === 'share_daily') checkMoneyShares(next, key);
-  if (at.field === 'max_gpus' || at.field === 'share_gpus') checkGpuShares(next, key);
+  if (at.field === 'daily' || at.field === 'share_daily') checkShares(key, moneyExcess(state), moneyExcess(next));
+  if (at.field === 'max_gpus' || at.field === 'share_gpus') checkShares(key, gpuExcess(state), gpuExcess(next));
 }

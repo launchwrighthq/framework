@@ -29,7 +29,12 @@ export async function recordedFleet(at: Date): Promise<FleetState> {
     at: at.toISOString(),
     intervalSeconds: INTERVAL_SECONDS,
     pools: state.pools.map((pool) => ({ ...pool, since: pool.since === null ? null : moved(pool.since) })),
-    hosts: state.hosts.map((host) => ({ ...host, createdAt: moved(host.createdAt), stopAt: host.stopAt === null ? null : moved(host.stopAt) })),
+    hosts: state.hosts.map((host) => ({
+      ...host,
+      createdAt: moved(host.createdAt),
+      stopAt: host.stopAt === null ? null : moved(host.stopAt),
+      ...(host.idleSince === undefined ? {} : { idleSince: moved(host.idleSince) }),
+    })),
   };
 }
 

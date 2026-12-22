@@ -103,6 +103,15 @@ describe('GPU page', () => {
     expect(cells(await rowOf('Suppliers', 'local-docker'))).toEqual(['local-docker', 'Free own machine', '1 GPU, not counted']);
   });
 
+  it('opens a card type and a supplier that have no limit and no use yet', async () => {
+    const state = fresh();
+    mount('/gpu', { state: { ...state, limits: state.limits.filter((limit) => !['h100-80', 'runpod'].includes(limit.name)) } });
+    expect(cells(await rowOf('Card types', 'h100-80'))).toEqual(['h100-80', '$0.00 no daily limit', '0 GPUs']);
+    const link = within(await rowOf('Suppliers', 'runpod')).getByRole('link', { name: 'runpod' });
+    fireEvent.click(link);
+    expect(await screen.findByRole('dialog', { name: /^runpod/ })).toBeTruthy();
+  });
+
   it('says why a pool waits, with its amounts as money', async () => {
     mount('/gpu');
     expect(cells(await rowOf('Pools', 'live'))[3]).toBe('Limit reachedgroup livestream at $20.00 of $20.00want 3 is above max 2');

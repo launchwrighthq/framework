@@ -78,8 +78,10 @@ def fleet_state(
     unclaimed_rows: int,
     waiting: Mapping[str, int] | None = None,
     notes: Sequence[str] = (),
+    default_supplier: str | None = None,
 ) -> Json:
-    """The state after one pass. ``waiting`` maps a group to its waiting jobs."""
+    """The state after one pass. ``waiting`` maps a group to its waiting jobs. A pool that names
+    no supplier rents from ``default_supplier``, or with None from any configured one."""
     plan, limits = resolved.plan, resolved.limits
     live = [view for view in hosts if view.host.live]
     return {
@@ -89,7 +91,9 @@ def fleet_state(
         "intervalSeconds": interval_seconds,
         "currency": _currencies(resolved, usage),
         "limits": _limit_rows(environment, limits, usage),
-        "groups": _group_rows(plan, limits, waiting or {}),
+        "groups": _group_rows(
+            plan, limits, waiting or {}, _stopped_offers(resolved, usage, default_supplier)
+        ),
         "pools": _pool_rows(plan, live, pools),
         "cards": [
             {"name": card.name, "vramGb": card.vram_gb, "maxPriceMinor": card.max_price_minor}
@@ -226,7 +230,46 @@ def _sum(shares: Collection[Share]) -> Share:
     return Share(daily, sum(share.gpus for share in shares))
 
 
-def _group_rows(plan: FleetPlan, limits: LimitSet, waiting: Mapping[str, int]) -> list[Json]:
+def _stopping(limits: Mapping[str, Limit]) -> dict[str, Limit]:
+    """``limits`` with only the parts that stop machines: the mode ``stop`` and the daily limit."""
+    return {
+        name: Limit("stop" if limit.mode == "stop" else "run", limit.daily)
+        for name, limit in limits.items()
+    }
+
+
+def _stopped_offers(
+    resolved: Resolved, usage: Usage, default_supplier: str | None
+) -> dict[str, Json]:
+    """The groups for which each machine that they could rent has a stopped card type or supplier,
+    with the level and the name of the first of these limits."""
+    # The placement package imports the broker, which reads the state, so this import waits.
+    from ..placement.services.rent_blocks import rent_block
+
+    plan, limits = resolved.plan, resolved.limits
+    stops = LimitSet(cards=_stopping(limits.cards), suppliers=_stopping(limits.suppliers))
+    defaults = tuple(limits.suppliers) if default_supplier is None else (default_supplier,)
+    found: dict[str, Json] = {}
+    rents: set[str] = set()
+    for pool in plan.pools.values():
+        suppliers = pool.suppliers or plan.shape_of(pool).suppliers or defaults
+        running = pool.model_copy(update={"mode": "run"})
+        block = rent_block(plan, running, stops, usage, suppliers, usage.owned)
+        if block is None:
+            rents.add(pool.group)
+        elif block.refusal is not None:
+            stop = {"level": block.refusal.level, "name": block.refusal.name}
+            found.setdefault(pool.group, stop)
+    return {group: stop for group, stop in found.items() if group not in rents}
+
+
+def _group_rows(
+    plan: FleetPlan,
+    limits: LimitSet,
+    waiting: Mapping[str, int],
+    stopped: Mapping[str, Json],
+) -> list[Json]:
+    """``stoppedBy`` is there only for a group of ``stopped``."""
     rows: list[Json] = []
     for name in limits.groups:
         group = plan.groups.get(name)
@@ -239,6 +282,8 @@ def _group_rows(plan: FleetPlan, limits: LimitSet, waiting: Mapping[str, int]) -
         }
         if name in waiting:
             row["waiting"] = waiting[name]
+        if name in stopped:
+            row["stoppedBy"] = stopped[name]
         rows.append(row)
     return rows
 
@@ -298,6 +343,7 @@ def _host_row(view: HostView, at: datetime, usage: Usage) -> Json:
         "currency": host.currency,
         "spentMinor": 0 if view.owned else cost_minor(price, seconds),
         "createdAt": iso(host.created_at),
+        "idleSince": iso(host.last_work_at or host.registered_at or host.created_at),
         "stopAt": None if host.stop_at is None else iso(host.stop_at),
         "purpose": host.purpose,
         "waitsForImage": view.waits_for_image,
@@ -343,15 +389,15 @@ class StateView:
 
     def blocking_limit(self, group: str) -> Json | None:
         """The limit row that stops ``group``: the mode ``stop``, a used up daily limit or the
-        shares of the other groups. A limit of a card type stops the group when it stops each
-        card of the group. The mode ``hold`` and a GPU limit stop no group."""
+        shares of the other groups. The limits of card types and suppliers stop the group when
+        they leave it no machine to rent. The mode ``hold`` and a GPU limit stop no group."""
         own = self._limits("environment", None) + self._limits("group", group)
         if own:
             return own[0]
-        groups = self._rows("groups", lambda g: g["name"] == group)
-        cards = groups[0]["cards"] if groups else []
-        full = [row for card in cards for row in self._limits("card", card)]
-        return full[0] if cards and len(full) == len(cards) else None
+        for row in self._rows("groups", lambda g: g["name"] == group and "stoppedBy" in g):
+            stop = row["stoppedBy"]
+            return self._limits(stop["level"], stop["name"])[0]
+        return None
 
     def _limits(self, level: Level, name: str | None) -> list[Json]:
         return self._rows(

@@ -42,6 +42,8 @@ from ...placement.services.groups import allowed_cards
 from ...placement.services.plan import FleetPlan, Pool
 from ...placement.services.quarantine import QuarantineRules, strike_reason
 from ...placement.services.resolve import Resolved
+from ...placement.services.suppress import uncertain_create
+from ...placement.services.unclaimed_rows import claim, own_unclaimed
 from ...services.errors import ENVIRONMENT_MISMATCH
 from ...services.live import LiveSource
 from ...services.store import FleetStore, HostRecord, StrikeRecord, day_start, unknown_host
@@ -255,6 +257,13 @@ class Fleet:
         names.update(s for pool in self.plan.pools.values() for s in pool.suppliers)
         return sorted(names)
 
+    def account_names(self) -> list[str]:
+        """Every supplier that can hold a machine of this fleet, sorted: the configured drivers and
+        the suppliers of the plan. A live setting never takes one of them out."""
+        settings, file = self.settings, self._values.plan
+        configured = {settings.default, *settings.drivers, *file.used_suppliers()}
+        return sorted({*configured, *self.supplier_names()})
+
     def host_env(self, pool: Pool, host_id: str, token: str) -> dict[str, str]:
         """The full env of a host, before the env policy."""
         if not self.settings.broker_url:
@@ -284,6 +293,7 @@ class Fleet:
         ``gpu.limit.reached`` when no offer fits the limits. The planner never releases a host with
         a ``purpose`` for demand, idle time or ``max``: the caller releases it."""
         await self.refresh()
+        await claim(self, await own_unclaimed(self))
         pool = self.plan.pool(pool_name)
         return [await self._renter.rent(pool, purpose) for _ in range(count)]
 
@@ -320,25 +330,26 @@ class Fleet:
 
     async def release(self, host_id: str, reason: str = "released") -> HostRecord:
         """Destroy the machine of a host, mark the host released and write its cost row."""
-        host = await self.store.get_host(host_id)
-        if host is None:
-            raise unknown_host(host_id)
+        host = await self._host(host_id)
         if not host.live:
             return host
-        if host.machine_id:
+        machine_id = host.machine_id
+        if uncertain_create(host):
+            machine_id = await self.find_machine(host)
+        if machine_id:
             provider = self.manager.driver(host.provider)
-            current = await asyncio.to_thread(provider.status, host.machine_id)
+            current = await asyncio.to_thread(provider.status, machine_id)
             if current is not None and current.label != host.label:
                 await self.store.update_host(
                     host_id, state="dead", released_at=self.clock(), release_reason="label mismatch"
                 )
                 raise LaunchwrightError(
                     "gpu.fleet.label_mismatch",
-                    f"machine {host.machine_id} has another label than host {host.label}; "
+                    f"machine {machine_id} has another label than host {host.label}; "
                     "it is not destroyed",
-                    context={"host": host_id, "machine": host.machine_id, "label": current.label},
+                    context={"host": host_id, "machine": machine_id, "label": current.label},
                 )
-            await self.destroy(provider, host.machine_id, host.label)
+            await self.destroy(provider, machine_id, host.label)
         at = self.clock()
         # A beat can set the ready time while the destroy runs: the strike reads the row again.
         current_row = await self._host(host_id)
@@ -349,6 +360,12 @@ class Fleet:
         await self.meter.record_machine(released)
         return released
 
+    async def find_machine(self, host: HostRecord) -> str | None:
+        """The id of the machine that carries the label of ``host`` at its supplier, or None."""
+        provider = self.manager.driver(host.provider)
+        listed = await asyncio.to_thread(provider.list, host.label)
+        return next((m.id for m in listed if m.label == host.label), None)
+
     async def drain(self, host_id: str) -> HostRecord:
         """Mark a host to drain. Its next beat tells the agent to finish its calls."""
         host = await self._host(host_id)
@@ -358,8 +375,9 @@ class Fleet:
 
     async def own_hosts(self) -> list[HostRecord]:
         """The live hosts of this environment. The hosts of another environment in the same
-        database stay out."""
-        return self.rows.labelled(await self.store.hosts())
+        database stay out. A row of before the environments counts by its label."""
+        old = [h for h in await own_unclaimed(self) if h.live]
+        return [*old, *self.rows.labelled(await self.store.hosts())]
 
     async def planned_hosts(self) -> list[HostRecord]:
         """The live hosts that count for the plan, the limits and the watchdog."""
@@ -407,7 +425,11 @@ class Fleet:
         return True
 
     async def _host(self, host_id: str) -> HostRecord:
+        """The own host ``host_id``. A row of before the environments is claimed first."""
         host = await self.store.get_host(host_id)
+        if host is None:
+            await claim(self, [h for h in await own_unclaimed(self) if h.id == host_id])
+            host = await self.store.get_host(host_id)
         if host is None:
             raise unknown_host(host_id)
         return host

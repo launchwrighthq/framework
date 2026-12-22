@@ -82,12 +82,17 @@ class StepApplier:
         if isinstance(step, Rent):
             return await self._rent(step)
         if isinstance(step, Release):
+            if step.at is not None:
+                # A host with ``stop_at`` claims nothing more, so this row shows its last claim.
+                host = await fleet.store.update_host(step.host_id, stop_at=step.at)
+                if host.at_work:
+                    return Applied(step)
             return Applied(step, ((await fleet.release(step.host_id, step.reason)).id,))
         if isinstance(step, Drain):
             return Applied(step, ((await fleet.drain(step.host_id)).id,))
         if isinstance(step, Stop):
             log.warning("gpu.limit.stop", extra={"host": step.host_id, "reason": step.reason})
-            await fleet.store.update_host(step.host_id, stop_at=step.until)
+            await fleet.store.update_host(step.host_id, stop_at=step.at)
             return Applied(step, (step.host_id,))
         if isinstance(step, Resume):
             await fleet.store.update_host(step.host_id, stop_at=None)

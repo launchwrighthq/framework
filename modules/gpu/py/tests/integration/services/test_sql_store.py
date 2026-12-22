@@ -37,7 +37,7 @@ async def store(db_url: str) -> AsyncIterator[SqlFleetStore]:
     async with engine.begin() as conn:
         await conn.run_sync(tables.metadata.drop_all)
         await conn.run_sync(tables.metadata.create_all)
-    yield SqlFleetStore(engine, tables)
+    yield SqlFleetStore(engine, tables, environment=None)
     async with engine.begin() as conn:
         await conn.run_sync(tables.metadata.drop_all)
     await engine.dispose()
@@ -48,7 +48,7 @@ async def test_a_second_store_on_the_database_reads_the_reported_code(
 ) -> None:
     await store.add_host(host("h1"))
     await store.update_host("h1", base="0123456789ab", code="ba9876543210", release="7-abcdef0")
-    replica = SqlFleetStore(create_engine(db_url), store.tables)
+    replica = SqlFleetStore(create_engine(db_url), store.tables, environment=None)
     try:
         found = await replica.get_host("h1")
     finally:
@@ -130,7 +130,7 @@ async def test_keeps_the_machine_the_owner_and_the_ready_time_of_a_host(
 async def test_leaves_one_row_when_two_replicas_write_the_same_strike(
     store: SqlFleetStore, db_url: str
 ) -> None:
-    replica = SqlFleetStore(create_engine(db_url), store.tables)
+    replica = SqlFleetStore(create_engine(db_url), store.tables, environment=None)
     try:
         await store.add_strike(strike("h1", NOW))
         await replica.add_strike(strike("h1", NOW + timedelta(minutes=1), reason="slow start"))
@@ -206,7 +206,7 @@ async def test_emits_the_added_host_and_each_state_change(store: SqlFleetStore) 
     bus = EventBus()
     bus.on(HOST_ADDED, lambda p: seen.append((HOST_ADDED.name, p)))
     bus.on(HOST_STATE_CHANGED, lambda p: seen.append((HOST_STATE_CHANGED.name, p)))
-    emitting = SqlFleetStore(store.engine, store.tables, events=bus)
+    emitting = SqlFleetStore(store.engine, store.tables, environment=None, events=bus)
     await emitting.add_host(host("h1"))
     await emitting.update_host("h1", busy=1, last_beat_at=NOW)
     await emitting.update_host("h1", state="running")
@@ -255,7 +255,7 @@ async def test_calls_the_listener_of_a_host_added_in_the_caller_tx_after_its_com
     seen: list[object] = []
     bus = EventBus()
     bus.on(HOST_ADDED, lambda p: seen.append(p["hostId"]))
-    emitting = SqlFleetStore(store.engine, store.tables, events=bus)
+    emitting = SqlFleetStore(store.engine, store.tables, environment=None, events=bus)
     await add_in_caller_tx(emitting, "rolled", commit=False)
     await bus.settled()
     assert seen == []
@@ -280,7 +280,7 @@ async def test_writes_the_outbox_row_of_a_host_added_in_the_caller_tx_with_it(
 ) -> None:
     bus = EventBus()
     bus.set_transport(Outbox(db_url, table=outbox_table).publish)
-    emitting = SqlFleetStore(store.engine, store.tables, events=bus)
+    emitting = SqlFleetStore(store.engine, store.tables, environment=None, events=bus)
     await add_in_caller_tx(emitting, "rolled", commit=False)
     await add_in_caller_tx(emitting, "kept", commit=True)
     with psycopg.connect(db_url) as conn:

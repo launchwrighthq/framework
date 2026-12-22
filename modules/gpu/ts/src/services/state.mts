@@ -44,6 +44,8 @@ export const hostRowSchema = z.object({
   stopAt: z.string().nullable(),
   purpose: z.string().nullable(),
   waitsForImage: z.boolean(),
+  /** The end of the last work, else the start of the machine. Absent in a state of an older fleet. */
+  idleSince: z.string().optional(),
 });
 export type HostRow = z.infer<typeof hostRowSchema>;
 
@@ -82,6 +84,8 @@ export const groupRowSchema = z.object({
   queued: z.enum(['wait', 'fail']),
   /** The jobs that wait now. Absent when the pass did not count the group. */
   waiting: z.number().optional(),
+  /** The limit of a card type or a supplier that leaves the group no machine to rent. */
+  stoppedBy: z.object({ level: z.enum(['card', 'supplier']), name: z.string() }).optional(),
 });
 export type GroupRow = z.infer<typeof groupRowSchema>;
 

@@ -10,7 +10,8 @@ export class FleetStates {
   constructor(private readonly db: Db) {}
 
   /** The environments that have a state, by name, with the time of the last pass. */
-  async environments(): Promise<Array<{ environment: string; at: Date }>> {
+  async environments(opts: { tx?: Db } = {}): Promise<Array<{ environment: string; at: Date }>> {
+    if (opts.tx) return withTx<FleetStates>(this, opts.tx).environments();
     return this.db.select({ environment: gpuFleetState.environment, at: gpuFleetState.at }).from(gpuFleetState).orderBy(asc(gpuFleetState.environment));
   }
 

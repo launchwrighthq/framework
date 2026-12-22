@@ -149,3 +149,9 @@ async def test_the_runner_logs_a_suppression_once_and_again_for_a_later_one(
         [applied] = await runner.run_once()
         assert applied.error == "gpu.placement.rent_suppressed"
         assert logged() == 2
+
+
+def test_counts_a_live_uncertain_create_as_a_failed_rent() -> None:
+    at = Clock().now
+    reason = f"{REFUSED} (uncertain)"
+    assert rent_failed(host("a", at, state="requested", released_at=None, release_reason=reason))

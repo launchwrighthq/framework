@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import timedelta
 from typing import Any
 
@@ -19,6 +20,7 @@ from launchwright.gpu.placement import (
     parse_plan,
 )
 from launchwright.gpu.services.control import ControlPass
+from launchwright.gpu.services.fleet_state import iso
 from launchwright.gpu.services.live import StaticLive
 from launchwright.kernel import LaunchwrightError
 
@@ -71,12 +73,13 @@ async def test_a_busy_machine_gets_the_built_in_grace_once_and_ends_at_it() -> N
     clock = Clock()
     n, _, busy = await at_the_video_limit(clock)
     await n.run()
-    end = clock() + timedelta(seconds=600)
-    assert (await n.host(busy)).stop_at == end
+    end = iso(clock() + timedelta(seconds=600))
+    assert await n.stops_at(busy) == end
     await n.advance(seconds=599)
     assert kinds(await n.run()) == []
     held = await n.host(busy)
-    assert (held.live, held.stop_at, held.drain, held.state) == (True, end, False, "running")
+    assert (held.live, held.drain, held.state) == (True, False, "running")
+    assert await n.stops_at(busy) == end
     await n.advance(seconds=1)
     assert kinds(await n.run()) == [Release]
 
@@ -105,7 +108,7 @@ async def test_the_nearest_level_gives_the_grace(
     [busy] = await n.serve("video-long", busy=1)
     await n.advance(hours=1)
     await n.run()
-    assert (await n.host(busy)).stop_at == clock() + timedelta(seconds=seconds)
+    assert await n.stops_at(busy) == iso(clock() + timedelta(seconds=seconds))
 
 
 async def test_a_grace_of_zero_destroys_a_busy_machine_in_the_first_pass() -> None:
@@ -145,7 +148,7 @@ async def test_the_environment_limit_stops_each_group_and_keeps_the_grace() -> N
     result = await n.run()
     assert kinds(result) == [StopAll]
     assert result.applied[0].hosts == (chat,)
-    assert (await n.host(video)).stop_at == clock() + timedelta(seconds=600)
+    assert await n.stops_at(video) == iso(clock() + timedelta(seconds=600))
 
 
 async def test_a_lower_gpu_limit_ends_the_free_machine_and_one_on_hold_ends_none() -> None:
@@ -365,3 +368,103 @@ async def test_a_stop_of_the_environment_keeps_the_destroy_cap_of_a_pass() -> No
     assert await n.count("chat") == 1
     await n.run()
     assert await n.count("chat") == 0
+
+
+async def test_two_rents_at_once_never_share_the_money_of_one_first_hour() -> None:
+    n = node(Clock(), groups={"video": {"daily": {"USD": VIDEO_PRICE}}})
+    rents = [n.fleet.rent("video-long") for _ in range(2)]
+    results = await asyncio.gather(*rents, return_exceptions=True)
+    refused = [r for r in results if isinstance(r, LaunchwrightError)]
+    assert [r.code for r in refused] == ["gpu.limit.reached"]
+    assert await n.count("video-long") == 1
+
+
+async def test_one_pass_rents_only_the_first_hours_that_a_money_limit_pays() -> None:
+    n = node(Clock(), groups={"video": {"daily": {"USD": VIDEO_PRICE}}})
+    n.loads.values = {"video.long": waiting(8)}
+    await n.run()
+    assert await n.count("video-long") == 1
+
+
+async def test_a_first_hour_of_one_group_never_uses_the_share_of_another() -> None:
+    n = node(
+        Clock(),
+        groups={"chat": {"share-daily": {"USD": 50}}},
+        daily={"USD": VIDEO_PRICE + 50},
+    )
+    await n.serve("video-long", busy=1)
+    with pytest.raises(LaunchwrightError) as info:
+        await n.fleet.rent("video-long")
+    assert info.value.code == "gpu.limit.reached"
+    assert await n.serve("chat")
+
+
+async def test_the_reserved_first_hour_stops_no_machine() -> None:
+    n = node(Clock(), groups={"video": {"daily": {"USD": VIDEO_PRICE}}})
+    await n.serve("video-long", busy=1)
+    assert kinds(await n.run()) == []
+    assert (await n.limit("group", "video"))["reached"] is None
+
+
+async def test_a_machine_that_took_a_job_after_its_beat_gets_the_grace_of_its_group() -> None:
+    clock = Clock()
+    n, free, _ = await at_the_video_limit(clock)
+    clock.advance(seconds=5)
+    await n.store.update_host(free, last_work_at=clock())
+    assert kinds(await n.run()) == [Stop, Stop]
+    assert (await n.host(free)).live
+
+
+async def test_the_environment_limit_gives_the_grace_to_a_job_after_the_last_beat() -> None:
+    clock = Clock()
+    n = node(clock, daily={"USD": 40})
+    [chat] = await n.serve("chat")
+    await n.advance(hours=1)
+    clock.advance(seconds=5)
+    await n.store.update_host(chat, last_work_at=clock())
+    result = await n.run()
+    assert (kinds(result), result.applied[0].hosts) == ([StopAll], ())
+    assert (await n.host(chat)).live
+
+
+async def test_a_lower_gpu_limit_ends_the_machine_without_the_newest_job_first() -> None:
+    clock = Clock()
+    live = StaticLive()
+    n = node(clock, live=live)
+    [free] = await n.serve("video-long")
+    clock.advance(seconds=5)
+    [working] = await n.serve("video-long")
+    clock.advance(seconds=5)
+    await n.store.update_host(working, last_work_at=clock())
+    live.current["gpu.group.video.max_gpus"] = 2
+    assert kinds(await n.run()) == [Release]
+    assert [(await n.host(h)).live for h in (free, working)] == [False, True]
+
+
+async def test_a_job_that_arrives_before_the_release_keeps_the_machine() -> None:
+    clock = Clock()
+    n = node(clock)
+    [host] = await n.serve("video-long")
+    clock.advance(seconds=5)
+    await n.store.update_host(host, last_work_at=clock())
+    step = Release(host, "video-long", "limit", at=clock())
+    [done] = await n.control.runner.apply([step])
+    assert (done.hosts, done.error) == ((), None)
+    held = await n.host(host)
+    assert (held.live, held.stop_at) == (True, clock())
+
+
+@pytest.mark.parametrize(("grace", "steps"), [(60, [Release]), (3600, [])])
+async def test_a_changed_grace_reaches_a_machine_that_already_stops(
+    grace: int, steps: list[type]
+) -> None:
+    clock = Clock()
+    live = StaticLive()
+    n, _, busy = await at_the_video_limit(clock, live=live)
+    await n.run()
+    stopped = clock()
+    live.current["gpu.group.video.grace_seconds"] = grace
+    await n.advance(seconds=601 if grace > 600 else 60)
+    assert kinds(await n.run()) == steps
+    if not steps:
+        assert await n.stops_at(busy) == iso(stopped + timedelta(seconds=grace))

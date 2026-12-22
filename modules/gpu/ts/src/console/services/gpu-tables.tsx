@@ -78,6 +78,14 @@ function gpusText(state: FleetState, limit: LimitRow): string {
   return limit.maxGpus === null ? plural(limit.gpus, 'GPU') : `${limit.gpus} of ${plural(limit.maxGpus, 'GPU')}`;
 }
 
+/** A row for each card type or supplier of the plan, and for each other one with a limit or a use. */
+function limitRows(state: FleetState, level: 'card' | 'supplier'): LimitRow[] {
+  const rows = state.limits.filter((limit) => limit.level === level);
+  const names = level === 'card' ? state.cards.map((card) => card.name) : state.suppliers;
+  const free = names.filter((name) => !rows.some((row) => row.name === name));
+  return [...rows, ...free.map((name): LimitRow => ({ level, name, mode: 'run', daily: null, maxGpus: null, spent: {}, gpus: 0, reached: null, text: null, share: null, kept: null }))];
+}
+
 /** The limits of the card types or of the suppliers. */
 export function LimitsTable({ state, href, open, level, label }: TableProps & { level: 'card' | 'supplier'; label: string }): ReactNode {
   const columns: GridColumn<LimitRow>[] = [
@@ -108,7 +116,7 @@ export function LimitsTable({ state, href, open, level, label }: TableProps & { 
       id={`gpu.${level}s`}
       label={label}
       plain
-      rows={state.limits.filter((l) => l.level === level)}
+      rows={limitRows(state, level)}
       rowKey={(l) => l.name}
       onRowClick={(l) => open({ level, name: l.name })}
       columns={columns}

@@ -2,7 +2,7 @@
 import { endpoint, rbacActor } from '@launchwrighthq/api';
 import { AUDIT } from '@launchwrighthq/audit';
 import { configOverrides, DYNAMIC_CONFIG } from '@launchwrighthq/config';
-import { consoleSettings, refusing } from '@launchwrighthq/console';
+import { consoleSettings, refusing, requireGlobalLeaf } from '@launchwrighthq/console';
 import { DB, type Db } from '@launchwrighthq/db';
 import { HttpError, type RequestContext } from '@launchwrighthq/http';
 import { z } from '@launchwrighthq/kernel';
@@ -13,7 +13,7 @@ import type { FleetState } from '../../services/state.mts';
 import { previewChanges } from '../../services/stop-preview.mts';
 import { checkGpuWrite } from '../../services/write-check.mts';
 import { FLEET_STATES } from '../../tokens.mts';
-import { requireGlobalRead } from './state.mts';
+import { requireGlobalRead, WRITE_LEAF } from './state.mts';
 
 const changesInput = {
   environment: z.string().min(1).max(200),
@@ -45,7 +45,7 @@ export const previewSchema = z.object({
       seconds: z.number(),
       level: z.enum(['environment', 'group', 'card', 'supplier', 'pool']),
       name: z.string(),
-      kind: z.enum(['mode', 'daily', 'max_gpus', 'share', 'max', 'cards']),
+      kind: z.enum(['mode', 'daily', 'max_gpus', 'share', 'max', 'cards', 'idle']),
     }),
   ),
   groups: z.array(z.object({ name: z.string(), queued: z.enum(['wait', 'fail']) })),
@@ -114,8 +114,10 @@ export const saveChangesEndpoint = endpoint({
   tags: ['console'],
   input: z.object({ ...changesInput, reason: z.string().trim().min(1).max(500) }),
   output: z.object({ saved: z.array(z.string()) }),
-  permission: 'console.settings.write',
+  permission: WRITE_LEAF,
   async handle({ input, ctx }) {
+    await requireGlobalRead(ctx);
+    await requireGlobalLeaf(ctx, WRITE_LEAF, 'The GPU fleet');
     const config = ctx.get(DYNAMIC_CONFIG);
     try {
       return await refusing(() =>

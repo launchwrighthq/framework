@@ -39,14 +39,27 @@ def own_rows(
     return [h for h in rows if any(label_of_pool(h.label, p, h.pool) for p in prefixes)]
 
 
-async def claim_unclaimed(fleet: Fleet, *, places_jobs: bool) -> int:
-    """Claim the own rows without an environment. Return the count of the rows that stay."""
+async def own_unclaimed(fleet: Fleet, *, places_jobs: bool = False) -> list[HostRecord]:
+    """The own rows that this environment did not claim yet."""
+    if fleet.store.environment is None:
+        return []
+    settings, rows = fleet.settings, await fleet.store.unclaimed()
+    return own_rows(rows, settings.own_prefix, settings.label_prefix, places_jobs=places_jobs)
+
+
+async def claim(fleet: Fleet, rows: Iterable[HostRecord]) -> None:
+    """Give ``rows`` the environment of ``fleet``."""
     environment = fleet.store.environment
     if environment is None:
+        return
+    claims = {host.id: row_claim(fleet.plan, host, environment) for host in rows}
+    if claims:
+        await fleet.store.claim_rows(claims)
+
+
+async def claim_unclaimed(fleet: Fleet, *, places_jobs: bool) -> int:
+    """Claim the own rows without an environment. Return the count of the rows that stay."""
+    if fleet.store.environment is None:
         return 0
-    rows = await fleet.store.unclaimed()
-    settings = fleet.settings
-    own = own_rows(rows, settings.own_prefix, settings.label_prefix, places_jobs=places_jobs)
-    if own:
-        await fleet.store.claim_rows({h.id: row_claim(fleet.plan, h, environment) for h in own})
-    return len(rows) - len(own)
+    await claim(fleet, await own_unclaimed(fleet, places_jobs=places_jobs))
+    return len(await fleet.store.unclaimed())

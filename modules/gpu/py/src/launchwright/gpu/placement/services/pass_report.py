@@ -7,7 +7,7 @@ the row of the pass before, so a restart and another replica keep them.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import TYPE_CHECKING
 
@@ -30,6 +30,7 @@ from ...services.fleet_state import (
 )
 from ...services.store import FleetStateRow, HostRecord
 from .lease import JobsHold
+from .limit_stops import grace_end
 from .plan import FleetPlan
 from .reconcile import PoolDemand, ServiceLoad, Target, in_use, with_use
 from .rent_blocks import RentBlock, rent_block
@@ -80,6 +81,8 @@ class PassNotes:
     rented: set[str] = field(default_factory=set)
     jobs: JobsHold = field(default_factory=JobsHold)
     unclaimed: int = 0
+    #: True when the pass source failed and the values of an earlier pass hold.
+    stale: bool = False
 
 
 def waiting_jobs(plan: FleetPlan, loads: Mapping[str, ServiceLoad]) -> dict[str, int]:
@@ -152,6 +155,8 @@ def _lines(notes: PassNotes) -> list[str]:
         for name, target in notes.targets.items()
         if target.cut is not None and (asked := notes.demand.get(name)) is not None and asked.want
     ]
+    if notes.stale:
+        lines.append("the pass source failed: the last values hold and this pass rents nothing")
     if notes.jobs.owner is not None:
         lines.append(
             f"environment {notes.jobs.owner} places the job table {notes.jobs.table}, so this one "
@@ -164,8 +169,8 @@ def host_views(fleet: Fleet, hosts: Sequence[HostRecord]) -> list[HostView]:
     """``hosts`` as the state shows them, with the values in force of ``fleet``."""
     return [
         HostView(
-            host,
-            busy=host.busy > 0,
+            replace(host, stop_at=grace_end(host, fleet.resolved.limits)),
+            busy=host.at_work,
             owned=host.provider in fleet.owned,
             waits_for_image=waits_for_image(host, fleet.resolved),
         )
@@ -213,6 +218,7 @@ class PassReporter:
             unclaimed_rows=notes.unclaimed,
             waiting=waiting_jobs(plan, notes.loads),
             notes=_lines(notes),
+            default_supplier=fleet.settings.default,
         )
         table = notes.jobs.table if notes.jobs.held else None
         await emit_limits(self.events, fleet.store, limits, usage, now)

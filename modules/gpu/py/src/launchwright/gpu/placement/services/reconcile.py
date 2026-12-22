@@ -17,6 +17,10 @@ The rules:
 - a host that reports another ``base`` than its pool (the ``untrusted`` variant for an untrusted
   host) drains, and a drained one with no call is released; the pool rents its replacement
   without the ``rent_after_seconds`` wait;
+- a host whose row names another group than its pool drains in the same way, because it claims
+  no job of the new group;
+- a rented host with no call whose card is not in the card list of its pool is released, and the
+  pool rents another one only when it needs one in a later pass;
 - at the daily budget cap the result is one ``StopAll`` and no ``Rent``. The other limits stop
   hosts in ``limit_stops.py``.
 """
@@ -24,12 +28,13 @@ The rules:
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 
 from ...budget.services.budget import BudgetState
 from ...services.store import HostRecord
+from .groups import allowed_cards
 from .plan import FleetPlan, Pool
 
 
@@ -68,9 +73,13 @@ class Rent:
 
 @dataclass(frozen=True)
 class Release:
+    """``at`` is set at a limit: the host first stops to take calls at ``at``, and it gets its
+    grace when it took one meanwhile."""
+
     host_id: str
     pool: str
     reason: str
+    at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -92,11 +101,13 @@ class StopAll:
 
 @dataclass(frozen=True)
 class Stop:
-    """Let a busy host finish its calls at a limit. It takes no new one and ends at ``until``."""
+    """Let a busy host finish its calls at a limit. It takes no new one from ``at`` on, and it ends
+    at ``until`` unless the grace changes."""
 
     host_id: str
     pool: str
     reason: str
+    at: datetime
     until: datetime
 
 
@@ -186,15 +197,46 @@ def reconcile_pool(
     hosts: Sequence[HostRecord],
     now: datetime,
     demand: PoolDemand | None = None,
+    owned: Collection[str] = (),
 ) -> list[Action]:
-    return _pool_actions(pool, pool_loads(plan, pool, loads), hosts, now, demand or PoolDemand())
+    outside = _outside_cards(plan, pool, hosts, owned)
+    loaded = pool_loads(plan, pool, loads)
+    return _pool_actions(pool, loaded, hosts, now, demand or PoolDemand(), outside)
+
+
+def _outside_cards(
+    plan: FleetPlan, pool: Pool, hosts: Sequence[HostRecord], owned: Collection[str]
+) -> frozenset[str]:
+    """The free rented hosts of ``pool`` whose card is not in its card list. A host with no card
+    in its row stays, because nothing says that its card is wrong."""
+    allowed = allowed_cards(plan, pool)
+    if allowed is None:
+        return frozenset()
+    return frozenset(
+        h.id
+        for h in hosts
+        if h.pool == pool.name
+        and h.state == "running"
+        and not h.at_work
+        and h.provider not in owned
+        and h.card is not None
+        and h.card not in allowed
+    )
+
+
+def outdated(pool: Pool, host: HostRecord) -> str | None:
+    """Why ``pool`` must replace ``host``: another base, or another group in its row."""
+    # A host runs the base of its own trust level (``Pool.untrusted``).
+    if pool.variant(host.trust).other_base(host.base):
+        return "base"
+    return "group" if host.group not in (None, pool.group) else None
 
 
 def current_hosts(pool: Pool, hosts: Sequence[HostRecord]) -> int:
-    """The live hosts of ``pool`` that the wait rule counts. A host on another base counts, so its
+    """The live hosts of ``pool`` that the wait rule counts. An outdated host counts, so its
     replacement does not wait."""
     live = [h for h in hosts if h.pool == pool.name and h.live]
-    return sum(1 for h in live if not h.drain or pool.variant(h.trust).other_base(h.base))
+    return sum(1 for h in live if not h.drain or outdated(pool, h))
 
 
 def _pool_actions(
@@ -203,22 +245,25 @@ def _pool_actions(
     hosts: Sequence[HostRecord],
     now: datetime,
     demand: PoolDemand,
+    outside: Collection[str] = (),
 ) -> list[Action]:
     live = [h for h in hosts if h.pool == pool.name and h.live]
-    # A host runs the base of its own trust level (``Pool.untrusted``).
-    stale = [h for h in live if pool.variant(h.trust).other_base(h.base)]
+    stale = {h.id: why for h in live if (why := outdated(pool, h)) is not None}
     actions: list[Action] = [
-        Drain(h.id, pool.name, "base") if not h.drain else Release(h.id, pool.name, "base")
-        for h in stale
-        if not h.drain or h.busy == 0
+        Release(h.id, pool.name, stale[h.id]) if h.drain else Drain(h.id, pool.name, stale[h.id])
+        for h in live
+        if h.id in stale and not (h.drain and h.at_work)
     ]
-    mine = [h for h in live if not h.drain and h not in stale]
-    active = len(mine)
+    mine = [h for h in live if not h.drain and h.id not in stale]
     found = pool_target(pool, loads, current_hosts(pool, hosts), demand)
     target = found.count
-    if target > active:
-        return [*actions, Rent(pool.name, target - active, "replace" if stale else found.reason)]
-    if target == active:
+    actions.extend(Release(h.id, pool.name, "cards") for h in mine if h.id in outside)
+    if target > len(mine):
+        why = "replace" if stale else found.reason
+        return [*actions, Rent(pool.name, target - len(mine), why)]
+    mine = [h for h in mine if h.id not in outside]
+    active = len(mine)
+    if target >= active:
         return actions
     most = pool.max if demand.cap is None else min(pool.max, demand.cap)
     over = _over_max(mine, most, now)
@@ -244,7 +289,7 @@ def _pool_actions(
 def _over_max(mine: Sequence[HostRecord], most: int, now: datetime) -> list[HostRecord]:
     """The hosts above ``most`` that carry no call, starting hosts first. A rent in flight
     (``requested``) is not among them."""
-    free = [h for h in mine if h.busy == 0 and h.state in ("starting", "running")]
+    free = [h for h in mine if not h.at_work and h.state in ("starting", "running")]
     free.sort(key=lambda h: (h.state == "running", -idle_seconds(h, now)))
     return free[: max(0, len(mine) - most)]
 
@@ -257,9 +302,11 @@ def reconcile(
     budget: BudgetState | None = None,
     *,
     demand: Mapping[str, PoolDemand] | None = None,
+    owned: Collection[str] = (),
 ) -> list[Action]:
     """The actions that bring the fleet to the plan. At the budget cap: one ``StopAll``. A host
-    with a ``purpose`` or a ``stop_at`` stays out of the plan."""
+    with a ``purpose`` or a ``stop_at`` stays out of the plan. ``owned``: the providers whose hosts
+    keep any card."""
     if budget is not None and budget.stopped:
         return [StopAll(f"daily budget: {budget.line()}")]
     actions: list[Action] = []
@@ -267,6 +314,6 @@ def reconcile(
     used = in_use(asks)
     counted = with_use(planned(hosts), used)
     for pool in plan.pools.values():
-        actions.extend(reconcile_pool(plan, pool, loads, counted, now, asks.get(pool.name)))
+        actions.extend(reconcile_pool(plan, pool, loads, counted, now, asks.get(pool.name), owned))
     # An agent that drains ends its services, and with them the work that the project named.
     return [a for a in actions if not (isinstance(a, Drain) and a.host_id in used)]

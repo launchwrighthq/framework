@@ -3,6 +3,7 @@ settings in a beat, and two environments that share the rows."""
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -16,12 +17,15 @@ from launchwright.gpu.broker.services import tokens
 from launchwright.gpu.broker.services.call_groups import STATE_SECONDS
 from launchwright.gpu.broker.services.wire import AGENT_VERSION_HEADER
 from launchwright.gpu.services.affinity import group_affinity
+from launchwright.gpu.services.sql_store import SqlFleetStore
 from launchwright.gpu.services.store import HostRecord, MemoryFleetStore
 from launchwright.gpu.settings import BrokerSettings
+from launchwright.gpu.tables import gpu_tables
 from launchwright.gpu.testing import FakeStorageUrls, broker_client
 from launchwright.kernel import LaunchwrightError
-from launchwright.queue import FakeQueueDriver
+from launchwright.queue import FakeQueueDriver, JobTable
 from launchwright.storage import FakeStorageDriver, StorageManager
+from sqlalchemy.ext.asyncio import create_async_engine
 
 from ....support.fleet import Clock
 from ....support.state import ENVIRONMENT, NOW, make_host, make_resolved, make_state
@@ -30,6 +34,7 @@ SERVICE = "text.chat"
 #: A second group serves the kind of the group ``chat``.
 SHARED_KIND: dict[str, dict[str, Any]] = {"video-chat": {"group": "video", "services": [SERVICE]}}
 STOPPED = {"gpu.group.chat.mode": "stop", "gpu.group.chat.queued": "fail"}
+OLD_ID = "0123456789ab"
 
 
 @dataclass
@@ -99,6 +104,89 @@ async def test_refuses_the_token_of_a_host_of_another_environment() -> None:
     assert (await one.row("a")).last_beat_at is None
 
 
+async def old_host(desk: Desk, label: str) -> str:
+    """Add a host row of before the environments, on the pool ``video-long``. Return its token."""
+    minted = tokens.mint(OLD_ID)
+    row = make_host(
+        OLD_ID,
+        "video-long",
+        label=label,
+        token_digest=minted.digest,
+        services=("video.long",),
+        group=None,
+        card=None,
+        gpus=None,
+    )
+    await MemoryFleetStore(shared=desk.store).add_host(row)
+    return minted.token
+
+
+async def refusal(desk: Desk, token: str) -> str:
+    with pytest.raises(tokens.TokenRefused) as info:
+        await desk.broker.beat(token, 0)
+    return str(info.value.context["reason"])
+
+
+@pytest.mark.parametrize("name", [f"{ENVIRONMENT}-video-long", "video-long"])
+async def test_a_host_from_before_the_environments_joins_the_one_of_its_label(name: str) -> None:
+    desk = Desk()
+    token = await old_host(desk, f"lw-{name}-{OLD_ID}")
+    job = await desk.queue.enqueue("video.long", {}, tenant_id=None)
+    await desk.broker.beat(token, 0)
+    row = await desk.row(OLD_ID)
+    assert (row.environment, row.group, row.card, row.gpus) == (ENVIRONMENT, "video", "large", 2)
+    assert await desk.claimed(token) == [job]
+    await desk.broker.renew(token, job)
+    await desk.broker.done(token, job, "video.long", 1.0)
+    assert desk.queue.jobs[job].state == "succeeded"
+
+
+async def test_an_old_host_with_the_label_of_another_environment_stays_refused() -> None:
+    desk = Desk()
+    token = await old_host(desk, f"lw-staging-video-long-{OLD_ID}")
+    assert await refusal(desk, token) == f"unknown host in environment {ENVIRONMENT}"
+    assert [host.id for host in await desk.store.unclaimed()] == [OLD_ID]
+
+
+async def test_a_bad_secret_claims_no_old_host() -> None:
+    desk = Desk()
+    await old_host(desk, f"lw-{ENVIRONMENT}-video-long-{OLD_ID}")
+    assert await refusal(desk, tokens.mint(OLD_ID).token) == "bad secret"
+    assert [host.id for host in await desk.store.unclaimed()] == [OLD_ID]
+
+
+async def test_a_label_with_no_environment_belongs_to_the_owner_of_the_job_table(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    desk = Desk()
+    other = Desk(environment="staging", shared=desk.store)
+    await other.write()
+    table = JobTable("postgresql://db.test/app", "queue_jobs", "inbound", "effects", "pauses")
+    monkeypatch.setattr(desk.queue, "job_table", lambda: table)
+    token = await old_host(desk, f"lw-video-long-{OLD_ID}")
+    assert await refusal(desk, token) == f"unknown host in environment {ENVIRONMENT}"
+    await other.broker.beat(token, 0)
+    assert (await other.row(OLD_ID)).environment == "staging"
+
+
+async def test_a_refusal_says_that_the_store_of_the_broker_has_no_environment() -> None:
+    desk = Desk()
+    token = await desk.host("a")
+    desk.broker.store = MemoryFleetStore(shared=desk.store)
+    assert "environment=" in await refusal(desk, token)
+
+
+@pytest.mark.parametrize(("environment", "warns"), [(None, True), (ENVIRONMENT, False)])
+async def test_a_broker_warns_at_its_start_about_a_sql_store_with_no_environment(
+    environment: str | None, warns: bool, caplog: pytest.LogCaptureFixture
+) -> None:
+    engine = create_async_engine("postgresql+psycopg://db.test/app")
+    store = SqlFleetStore(engine, gpu_tables(), environment=environment)
+    with caplog.at_level(logging.WARNING, "launchwright.gpu.broker"):
+        Broker(store, FakeQueueDriver(), BrokerSettings())
+    assert any("SqlFleetStore" in record.message for record in caplog.records) is warns
+
+
 async def test_a_host_claims_the_jobs_of_its_group_and_those_without_one() -> None:
     desk = Desk()
     chat, video = await desk.host("a"), await desk.host("b", "video-chat", group="video")
@@ -152,6 +240,26 @@ async def test_a_host_that_a_limit_stops_claims_nothing_and_does_not_drain() -> 
     assert await desk.claimed(token) == [job]
 
 
+async def test_a_stop_during_the_claim_gives_the_job_back(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    desk = Desk()
+    token = await desk.host("a")
+    job = await desk.submit("1")
+    claim = desk.queue.claim
+
+    async def claim_then_stop(kinds: Any, owner: Any, lease: Any, limit: Any, **more: Any) -> Any:
+        jobs = await claim(kinds, owner, lease, limit, **more)
+        await desk.store.update_host("a", stop_at=NOW)
+        return jobs
+
+    with monkeypatch.context() as patch:
+        patch.setattr(desk.queue, "claim", claim_then_stop)
+        assert await desk.claimed(token) == []
+    await desk.store.update_host("a", stop_at=None)
+    assert await desk.claimed(token) == [job]
+
+
 @pytest.mark.parametrize("group", ["chat", None])
 async def test_refuses_a_submit_at_a_limit_for_a_group_that_fails_its_jobs(
     group: str | None,
@@ -164,6 +272,16 @@ async def test_refuses_a_submit_at_a_limit_for_a_group_that_fails_its_jobs(
     assert info.value.context == {"level": "group", "name": "chat", "limit": "mode"}
     assert "group chat is on stop" in str(info.value)
     assert desk.queue.jobs == {}
+
+
+async def test_refuses_a_submit_when_each_supplier_of_the_group_is_at_a_limit() -> None:
+    stops = {f"gpu.supplier.{name}.mode": "stop" for name in ("vast", "runpod")}
+    desk = Desk(live={"gpu.group.chat.queued": "fail", **stops})
+    await desk.write()
+    with pytest.raises(LaunchwrightError) as info:
+        await desk.submit("1", "chat")
+    assert info.value.code == "gpu.limit.reached"
+    assert info.value.context == {"level": "supplier", "name": "vast", "limit": "mode"}
 
 
 async def test_keeps_a_submit_at_a_limit_for_a_group_whose_jobs_wait() -> None:

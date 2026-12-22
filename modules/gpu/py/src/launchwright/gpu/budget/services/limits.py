@@ -12,6 +12,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Literal
 
+from ...cost.services.cost import cost_minor
 from ...services.store import HostRecord, day_start
 from .spend import bills
 
@@ -99,11 +100,19 @@ class Reached:
 
 @dataclass(frozen=True)
 class Use:
-    """The use at one level. ``blind`` names the currencies with a machine of unknown price."""
+    """The use at one level. ``blind`` names the currencies with a machine of unknown price.
+    ``reserved`` is the rest of the first hour of each live machine. Only a rent counts it."""
 
     spent: Mapping[str, int] = field(default_factory=dict)
     gpus: int = 0
     blind: frozenset[str] = frozenset()
+    reserved: Mapping[str, int] = field(default_factory=dict)
+
+    def committed(self) -> Use:
+        """The use with the reserved money as spent."""
+        names = {*self.spent, *self.reserved}
+        spent = {c: self.spent.get(c, 0) + self.reserved.get(c, 0) for c in names}
+        return Use(spent, self.gpus, self.blind)
 
 
 @dataclass(frozen=True)
@@ -139,9 +148,16 @@ class _Tally:
         self.spent: dict[str, int] = {}
         self.gpus = 0
         self.blind: set[str] = set()
+        self.reserved: dict[str, int] = {}
 
     def use(self) -> Use:
-        return Use(self.spent, self.gpus, frozenset(self.blind))
+        return Use(self.spent, self.gpus, frozenset(self.blind), self.reserved)
+
+
+def _first_hour_left(host: HostRecord, now: datetime, highest: Mapping[str, int]) -> int:
+    """The part of the first hour of a live host that is not billed yet."""
+    price = host.price_minor if host.price_minor > 0 else highest.get(host.currency, 0)
+    return max(0, price - cost_minor(price, (now - host.created_at).total_seconds()))
 
 
 def measure(
@@ -165,11 +181,13 @@ def measure(
         )
         return [tallies.setdefault(key, _Tally()) for key in keys]
 
+    billed, highest = bills(counted, day_start(now), now)
     for host in counted:
         if host.live:
+            left = _first_hour_left(host, now, highest)
             for tally in levels(host):
                 tally.gpus += gpus_of(host)
-    billed, highest = bills(counted, day_start(now), now)
+                tally.reserved[host.currency] = tally.reserved.get(host.currency, 0) + left
     for bill in billed:
         currency = bill.host.currency
         for tally in levels(bill.host):
@@ -245,9 +263,12 @@ def _refuse_daily(row: _Row, price: int, currency: str) -> LimitRefusal | None:
         return LimitRefusal(row.level, row.name, "daily", text)
     cap = (row.limit.daily or {}).get(currency)
     spent = row.use.spent.get(currency, 0)
-    if cap is None or spent + price <= cap:
+    held = row.use.reserved.get(currency, 0)
+    if cap is None or spent + held + price <= cap:
         return None
-    text = f"{row.text} at {spent} of {cap} {currency} minor units, no room for {price}"
+    text = f"{row.text} at {spent} of {cap} {currency} minor units, "
+    text += f"{held} reserved for first hours, " if held else ""
+    text += f"no room for {price}"
     return LimitRefusal(row.level, row.name, "daily", text)
 
 
@@ -309,9 +330,12 @@ def _refuse_share(
         if refusal is not None:
             return refusal
     cap = (limits.environment.daily or {}).get(currency)
-    money = _kept_money(unused, group, currency)
+    # A first hour that a group reserved uses its own share, so the share holds that much less.
+    groups = {name: use.committed() for name, use in usage.groups.items()}
+    money = _kept_money(kept(limits, replace(usage, groups=groups)), group, currency)
     if cap is not None and money:
-        free = cap - usage.environment.spent.get(currency, 0) - sum(money.values())
+        spent = usage.environment.committed().spent.get(currency, 0)
+        free = max(0, cap - spent - sum(money.values()))
         if price > free:
             return _share_refusal(group, free, f"{currency} minor units", money)
     most = limits.environment.max_gpus
@@ -393,7 +417,7 @@ def _first_to_go(hosts: Iterable[HostRecord]) -> list[HostRecord]:
 
     def key(host: HostRecord) -> tuple[bool, bool, datetime, str]:
         leaves = host.stop_at is not None or host.drain or host.state == "draining"
-        return (leaves, host.busy == 0, host.created_at, host.id)
+        return (leaves, not host.at_work, host.created_at, host.id)
 
     return sorted(hosts, key=key, reverse=True)
 

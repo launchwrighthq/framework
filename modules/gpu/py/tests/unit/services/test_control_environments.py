@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 from launchwright.gpu.fleet import other_machines
 from launchwright.gpu.placement import MemoryLeases, parse_plan
+from launchwright.gpu.services.live import StaticLive
 from launchwright.gpu.services.store import HostRecord, MemoryFleetStore
 from launchwright.kernel import LaunchwrightError
 
@@ -163,3 +164,112 @@ async def test_lists_the_machines_of_another_environment_on_the_account() -> Non
     await one.serve("chat")
     [other] = await two.serve("chat")
     assert [m.label for m in await other_machines(one.fleet)] == [(await two.host(other)).label]
+
+
+ORPHAN = "lw-production-chat-00000000000f"
+
+
+async def test_destroys_an_orphan_at_a_supplier_that_a_live_setting_removed() -> None:
+    clock = Clock()
+    live = StaticLive({"gpu.defaults.suppliers": ["runpod"]})
+    n = make_node(clock, live=live)
+    await n.run()
+    assert n.fleet.supplier_names() == ["runpod"]
+    orphan = n.supplier("vast").place(ORPHAN)
+    other = n.supplier("vast").place("lw-staging-chat-00000000000e")
+    assert [m.id for m in await other_machines(n.fleet)] == [other]
+    assert (await n.run()).reaped == []
+    clock.advance(seconds=n.fleet.settings.orphan_grace_seconds)
+    assert (await n.run()).reaped == [orphan]
+
+
+async def test_one_supplier_that_is_down_never_stops_the_reaper_of_the_others(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clock = Clock()
+    n = make_node(clock)
+
+    def down(prefix: str) -> list[Any]:
+        raise LaunchwrightError("gpu.provider.timeout", "no answer")
+
+    monkeypatch.setattr(n.supplier("runpod"), "list", down)
+    dead = n.supplier("vast").place(ORPHAN, state="dead")
+    [silent] = await n.fleet.rent("chat")
+    clock.advance(hours=2)
+    result = await n.run()
+    assert [e.code for e in result.errors] == ["gpu.provider.timeout"]
+    assert dead in n.supplier("vast").destroyed
+    assert [h.id for h in result.silent] == [silent.id]
+
+
+async def upgraded(clock: Clock, label: str = "lw-production-", **options: Any) -> tuple[Node, str]:
+    """A node of ``production`` on a database with one serving row of before the environments."""
+    old = MemoryFleetStore()
+    n = make_node(clock, store=MemoryFleetStore(environment="production", shared=old), **options)
+    row = old_row("a", label)
+    machine = n.supplier("vast").place(row.label)
+    at = clock()
+    await old.add_host(
+        replace(row, machine_id=machine, state="running", registered_at=at, last_beat_at=at)
+    )
+    return n, machine
+
+
+async def test_a_pass_that_fails_before_the_claim_reaps_no_machine_of_an_old_row() -> None:
+    clock = Clock()
+    n, machine = await upgraded(clock)
+    n.demand.error = LaunchwrightError("app.passes.read", "the settings table is gone")
+    for _ in range(3):
+        assert (await n.run()).reaped == []
+        clock.advance(seconds=n.fleet.settings.orphan_grace_seconds)
+    assert machine in n.supplier("vast").machines
+
+
+async def test_an_operator_reap_leaves_the_machines_of_the_old_rows() -> None:
+    clock = Clock()
+    n, machine = await upgraded(clock)
+    assert await n.fleet.reap() == []
+    clock.advance(seconds=n.fleet.settings.orphan_grace_seconds)
+    assert await n.fleet.reap() == []
+    assert machine in n.supplier("vast").machines
+
+
+async def test_status_and_down_see_an_own_row_before_the_first_pass() -> None:
+    n, machine = await upgraded(Clock())
+    assert [h.id for h in await n.fleet.status()] == ["a"]
+    assert [h.id for h in await n.fleet.down()] == ["a"]
+    assert n.supplier("vast").destroyed == [machine]
+
+
+async def test_release_claims_an_own_row_and_ends_its_machine() -> None:
+    n, machine = await upgraded(Clock())
+    released = await n.fleet.release("a")
+    assert (released.state, released.environment) == ("released", "production")
+    assert n.supplier("vast").destroyed == [machine]
+
+
+async def test_release_refuses_an_old_row_of_another_environment() -> None:
+    n, machine = await upgraded(Clock(), label="lw-staging-")
+    assert await n.fleet.status() == []
+    with pytest.raises(LaunchwrightError) as info:
+        await n.fleet.release("a")
+    assert info.value.code == "gpu.host.unknown"
+    assert machine in n.supplier("vast").machines
+
+
+async def test_a_rent_before_the_first_pass_counts_the_old_rows_under_the_limits() -> None:
+    n, _ = await upgraded(Clock(), limit={"maxGpus": 1})
+    with pytest.raises(LaunchwrightError) as info:
+        await n.fleet.rent("chat")
+    assert info.value.code == "gpu.limit.reached"
+
+
+@pytest.mark.parametrize("label", ["lw-production-", "lw-"])
+async def test_the_first_pass_after_the_upgrade_opens_the_grace_of_an_old_beat(label: str) -> None:
+    clock = Clock()
+    n, machine = await upgraded(clock, label, placement={"resumeGraceSeconds": 900})
+    clock.advance(hours=1)
+    result = await n.run()
+    assert result.grace_until is not None
+    assert (result.silent, result.applied) == ([], [])
+    assert machine in n.supplier("vast").machines

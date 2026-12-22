@@ -6,6 +6,7 @@ sources:
   - modules/gpu/env.toml
   - modules/gpu/ts/src/config.mts
   - modules/gpu/ts/src/services/dev-fleet.mts
+  - modules/gpu/ts/src/services/dev-fleet-cards.mts
   - modules/gpu/py/pyproject.toml
   - modules/gpu/py/src/launchwright/gpu/settings.py
   - modules/gpu/py/src/launchwright/gpu/provider.py
@@ -395,13 +396,18 @@ gpu: {
 No value means no limit. `"none"` removes a limit that a group inherits from the defaults.
 
 - A rent needs room for its first hour. With 30 minor units left, no machine of 40 an hour starts.
+  A rent also counts the rest of the first hour of each live machine. A stop counts the real spend.
 - At a used-up `daily` or at `stop`, an idle machine goes in the same pass. A busy one takes no new
   call. It ends with its last call, or after `grace-seconds` (600). A value of 0 ends it at once.
-- A machine that waits for its end serves again when the limit goes away first.
+- A machine that waits for its end serves again when the limit goes away first. A changed
+  `grace-seconds` reaches it too.
 - When you lower `max-gpus` below the use, idle machines go first, then the newest busy ones with
   their grace.
 - `queued` says what happens to the waiting calls of a stopped group. `wait` keeps them. `fail` ends
-  them with `gpu.limit.reached`, and a new submit gets the same error.
+  them with `gpu.limit.reached`, and a new submit gets the same error. A limit of a card type or a
+  supplier stops a group when it leaves the group no machine to rent.
+- A machine whose card left the list of its pool or group goes when it has no call. A machine of a
+  pool that moved to another group drains, and its replacement rents at once.
 - A machine of a provider in `budget.owned` counts under no limit.
 
 The fleet emits `gpu.limit_warning` at 80 % of a daily limit and `gpu.limit_reached` when it is used
@@ -416,7 +422,8 @@ spend of `speech` uses up its share, so the rest stays open to every group. `sha
 for the GPU count.
 
 A share needs an environment limit of the same kind. The shares together cannot pass that limit, and
-one share cannot pass the limit of its group. Such a save fails with `gpu.limit.shares`. When the file
+one share cannot pass the limit of its group. A save that makes such an excess, or a larger one, fails
+with `gpu.limit.shares`. An excess of the plan can go down in steps. When the file
 sets a limit below the shares, the fleet cuts each share in proportion and notes it in the state.
 
 ### Why a Pool Waits {#why-a-pool-waits}
@@ -495,14 +502,26 @@ Pass `GPU_PAGES` of `@launchwrighthq/gpu/console/react` to the console app with 
 |---|---|---|
 | `GET /v1/console/gpu/state` | `gpu.read` | Gives the state of the last pass, and who saved each live value. |
 | `POST /v1/console/gpu/preview` | `gpu.read` | Gives the machines that a change stops, each with its time. |
-| `POST /v1/console/gpu/changes` | `console.settings.write` | Saves all changes or none, with one audit row for each key. |
+| `POST /v1/console/gpu/changes` | `gpu.read` and `console.settings.write` | Saves all changes or none, with one audit row for each key. |
 
 > [!WARNING]
-> One fleet serves every tenant, so `gpu.read` must come from a global role. A role of one tenant gets
-> 403 `gpu.read.global`.
+> One fleet serves every tenant, so both permissions must come from a global role. A role of one
+> tenant gets 403 `gpu.read.global` or `console.settings.write.global`.
+
+The preview follows the rules of the fleet on the state of the last pass:
+
+- `stop` on a pool also ends the machines of the project in it. A limit does not.
+- A machine whose card left the list of its group or pool goes when it is idle.
+- A lower idle time, `min` or `warm` releases a machine that was already idle for the new time.
+- A machine with no known price makes the daily limit of its currency used up.
 
 `gpuProvider` also checks each save of a `gpu.` key through `DYNAMIC_CONFIG`. `lw config set` and a
 Python write do not run this check, so the fleet checks each value again.
+
+The Settings page writes to the environment of `config.environment`. Set it to the environment of the
+fleet. While a fleet runs in another environment, a save for an environment with no fleet fails with
+`gpu.environment.unknown`. A global value is checked against each environment whose last pass is less
+than 24 hours old.
 
 ## Configuring the Fleet {#configuring-the-fleet}
 
@@ -615,7 +634,8 @@ The steps of one rent with a join:
    fails the rent of that host with `gpu.join.failed`, and no host starts.
 2. The host env gets `LW_JOIN_KEY` and `LW_JOIN_SERVER`.
 3. A `create` that fails with no `uncertain` flag made no machine, so the fleet discards its key
-   and tries the next offer. An uncertain create keeps its key: the reaper finds the machine.
+   and tries the next offer. An uncertain create keeps its key and its host row, which counts
+   under the limits. The reaper destroys the machine, or ends the row after the orphan grace.
 4. With `LW_JOIN_KEY` set, the agent starts a user-space `tailscaled` with its state in memory
    and an HTTP proxy on a free loopback port. It writes the key to a 0600 file and runs
    `tailscale up --auth-key=file:<path>` before its first broker call. The file goes when `up`
@@ -831,8 +851,9 @@ class FleetPasses(Provider):
 
 `PlacementRunner.run_once` reads the source first. A value that is not None replaces the plan of
 the fleet, the caps of the budget or `fleet.brokerUrl` of the next host env, until the next read.
-`Fleet.reap` and `reap_silent` of the same pass use the same values. A source error fails the pass
-with `gpu.control.pass_failed`, and the last values stay. An error that is not a
+`Fleet.reap` and `reap_silent` of the same pass use the same values. A source error before the
+first good read fails the pass with `gpu.control.pass_failed`. After a good read, the last values
+hold and the limits still stop machines, but the pass changes nothing for the plan. An error that is not a
 `LaunchwrightError` gets the code `gpu.placement.pass_source`. Read the values from the database,
 so every replica of the control process sees the same values. A [live setting](#live-settings) wins
 over the plan and the cap of the source.
@@ -885,7 +906,8 @@ after its own deadline. `lw dev` sets the grace to `dev.fleet.resumeGraceSeconds
 A host can hold copies of several models in its VRAM. A `[models."<service>"]` table of the plan
 turns a service into model copies. It takes `vram-mb` (required), `per-copy`, `max-copies`, `warm`,
 `priority` and `load-seconds`. `plan_copies` decides which copy loads or unloads, and it evicts
-idle copies when room is short. A copy with no room rents a host only after its oldest queued call
+idle copies when room is short. Each group with calls gets its own copies on its own machines,
+`max-copies` at most per group. A copy with no room rents a host only after its oldest queued call
 waited `rentAfterSeconds`.
 
 The framework has no host-side loader. A project gives the runner a `CopyHosts` through the
@@ -1343,7 +1365,9 @@ family interpreters and `/opt/lw`.
 A project that enables `gpu` gets the broker and the control loop in every `lw dev` run, as the
 surfaces `gpu.broker` and `gpu.control`. The default fleet mode `serve` rents nothing.
 `lw dev --fleet local` adds a `local-docker` host on the GPU of your machine, and
-`lw dev --rent speech=1` rents one host of the `speech` pool:
+`lw dev --rent speech=1` rents one host of the `speech` pool. In `local` mode, your GPU also becomes
+the card type `local-docker`. It serves each group and pool whose smallest card has no more VRAM than
+your GPU, and the other pools wait with `no_card`:
 
 ```bash
 lw dev --rent speech=1
@@ -1382,7 +1406,8 @@ Three rules keep a bad reading from ending the fleet or leaking cost:
 - Before `release` destroys a machine, it reads the label again. A machine with another label is
   never destroyed, and the call raises `gpu.fleet.label_mismatch`.
 - `Fleet.reap` destroys machines that the provider reports dead, and orphans after
-  `fleet.orphanGraceSeconds` (default 900). One pass destroys at most `fleet.maxDestroys` machines
+  `fleet.orphanGraceSeconds` (default 900). It also reads a supplier that a live setting removed.
+  One pass destroys at most `fleet.maxDestroys` machines
   (default 20). The next destroy raises `gpu.fleet.destroy_cap`.
 - The watchdog has two sides. The host side destroys its own machine when the broker is silent for
   `watchdog.deadlineSeconds` (default 900). The control side, `reap_silent`, releases each live

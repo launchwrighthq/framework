@@ -19,7 +19,8 @@ rents. The runner logs a repeated error of a pool once, and each pass still retu
 With ``passes`` (``passes.py``), each pass first reads the values of the project, then the live
 settings. It stops what a limit stops (``limit_stops.py``), plans the rest and writes its report
 (``pass_report.py``). ``run_once(hold=True)`` applies no ``Release`` and no ``Drain`` of the plan:
-the control loop holds them in its grace after a gap. The stops of a limit still run.
+the control loop holds them in its grace after a gap. The stops of a limit still run. When the pass
+source fails after an earlier read, its last values hold, and the pass applies only those stops.
 """
 
 from __future__ import annotations
@@ -50,7 +51,6 @@ from .reconcile import (
     Release,
     Rent,
     Resume,
-    ServiceLoad,
     Stop,
     StopAll,
     current_hosts,
@@ -118,6 +118,8 @@ class PlacementRunner:
         self._logged: dict[str, str] = {}
         #: Whether the last pass held the lease. None before the first pass.
         self.owner: bool | None = None
+        #: Whether this runner read its pass source once.
+        self._read = False
         self._steps = StepApplier(fleet, copies)
         self._notes = PassNotes()
         self._reporter = PassReporter(
@@ -176,14 +178,11 @@ class PlacementRunner:
         kinds = sorted({s for p in plan.pools.values() for s in p.services})
         loads = await self.loads.loads(kinds)
         copies = self.copies if plan.models else None
-        # The copy planner places the plain jobs of a model. A grouped job drives its pool.
-        driving = {
-            kind: ServiceLoad(groups=load.groups)
-            if copies is not None and kind in plan.models
-            else load
-            for kind, load in loads.items()
-        }
-        steps = reconcile(plan, driving, hosts, now, demand=self.demand)
+        # The copy planner places the jobs of a model.
+        driving = {k: v for k, v in loads.items() if copies is None or k not in plan.models}
+        steps = reconcile(
+            plan, driving, hosts, now, demand=self.demand, owned=self.fleet.owned
+        )
         counted = planned(hosts)
         notes.loads = loads
         notes.targets = {
@@ -199,7 +198,9 @@ class PlacementRunner:
         notes.suppressed = self.suppressed
         every: list[Step] = [*steps]
         if copies is not None and not any(isinstance(s, StopAll) for s in stops):
-            every += await copy_steps(copies, plan, loads, hosts, steps, now, self.copy_rules)
+            every += await copy_steps(
+                copies, plan, loads, hosts, steps, now, self.copy_rules, self.demand
+            )
         return await self._allowed(every)
 
     async def _allowed(self, steps: Sequence[Step]) -> list[Step]:
@@ -264,8 +265,9 @@ class PlacementRunner:
 
     async def take_lease(self) -> bool:
         """True when this runner may act: it has no lease, or it holds the lease now."""
+        before, self.owner = self.owner, None
         held = True if self.lease is None else await self.lease.acquire()
-        if not held and self.owner is not False:
+        if not held and before is not False:
             log.info("gpu.placement.owner_elsewhere: another runner holds the placement lease")
         self.owner = held
         return held
@@ -289,14 +291,24 @@ class PlacementRunner:
             await self.lease.release()
         self.owner = None
 
-    async def read_passes(self) -> None:
-        """Put the values of the pass source and the live settings in force. An error raises, and
-        the last values stay."""
+    async def read_passes(self) -> bool:
+        """Put the values of the pass source and the live settings in force. False when the source
+        failed: its last values stay, and the error is in ``problems``. An error before the first
+        good read raises."""
+        fresh = True
         if self.passes is not None:
-            values = await read_values(self.passes)
-            apply_values(values, self.fleet, self.budget)
-            self.demand = values.demand
+            try:
+                values = await read_values(self.passes)
+            except LaunchwrightError as error:
+                if not self._read:
+                    raise
+                self.problems.append(error)
+                fresh = False
+            else:
+                apply_values(values, self.fleet, self.budget)
+                self.demand, self._read = values.demand, True
         await self.fleet.refresh()
+        return fresh
 
     async def run_once(self, *, hold: bool = False) -> list[Applied]:
         """One pass. The fleet destroys at most ``maxDestroys`` machines in it; a release past
@@ -304,7 +316,7 @@ class PlacementRunner:
         Without the lease, the pass does nothing and gives no step. ``hold`` drops every
         ``Release`` and ``Drain`` of the plan; the stops of a limit and the rents still run."""
         self.problems = []
-        await self.read_passes()
+        fresh = await self.read_passes()
         if not await self.take_lease():
             if self.jobs is not None:
                 await self.jobs.release()
@@ -313,11 +325,12 @@ class PlacementRunner:
         if jobs.owner is not None:
             self.problems.append(jobs_owned(jobs))
         self._steps.jobs, self._steps.used = jobs, in_use(self.demand)
-        self._notes = PassNotes(demand=self.demand, jobs=jobs)
+        self._notes = PassNotes(demand=self.demand, jobs=jobs, stale=not fresh)
         self._notes.unclaimed = await claim_unclaimed(self.fleet, places_jobs=jobs.held)
         own = self.fleet.begin_pass_if_none()
         try:
-            applied = await self._run_steps(hold)
+            held = (Release, Drain) if hold else ()
+            applied = await self._run_steps(held if fresh else (Release, Drain, Rent))
         finally:
             if own:
                 self.fleet.end_pass()
@@ -327,7 +340,8 @@ class PlacementRunner:
             self.problems.append(error)
         return applied
 
-    async def _run_steps(self, hold: bool) -> list[Applied]:
+    async def _run_steps(self, held: tuple[type[object], ...]) -> list[Applied]:
+        """The stops of the limits, then the steps of the plan without the types in ``held``."""
         now, used = self.clock(), self._steps.used
         hosts: list[HostRecord] = []
         for host in await self._hosts():
@@ -339,6 +353,4 @@ class PlacementRunner:
         stops = await self._limit_steps(hosts, now)
         applied = await self.apply(stops)
         steps = await self._placement_steps(self._rest(hosts, stops), stops, now)
-        if hold:
-            steps = [s for s in steps if not isinstance(s, Release | Drain)]
-        return applied + await self.apply(steps)
+        return applied + await self.apply([s for s in steps if not isinstance(s, held)])

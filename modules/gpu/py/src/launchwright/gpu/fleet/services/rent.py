@@ -20,7 +20,7 @@ from ...budget.services.limits import Candidate, LimitRefusal, refuse
 from ...placement.services.plan import Pool
 from ...placement.services.quarantine import quarantined
 from ...placement.services.rent_blocks import rent_block
-from ...placement.services.suppress import CREATE_FAILED
+from ...placement.services.suppress import CREATE_FAILED, NEUTRAL_CODES, UNCERTAIN
 from ...services.errors import CAPACITY, NO_OFFER, REFUSED, limit_error
 from ...services.store import HostRecord, unknown_host
 from ..drivers.gpu_provider.contract import EnvPolicy, GpuProvider, Machine
@@ -231,7 +231,8 @@ class HostRenter:
         host: HostRecord,
         key: JoinKey | None,
     ) -> Machine:
-        """Create the machine. A failed create ends the host row."""
+        """Create the machine. A failed create ends the host row. The row of an uncertain one
+        stays live, so it counts under the limits until the reaper settles it."""
         fleet = self.fleet
         try:
             return await asyncio.to_thread(
@@ -245,14 +246,13 @@ class HostRenter:
             )
         except LaunchwrightError as error:
             uncertain = bool(error.context.get("uncertain"))
-            # An uncertain create may have made a machine: the reaper finds it by its label.
-            await fleet.store.update_host(
-                host.id,
-                state="dead",
-                released_at=fleet.clock(),
-                release_reason=f"{CREATE_FAILED}{error.code}"
-                + (" (uncertain)" if uncertain else ""),
-            )
+            reason = f"{CREATE_FAILED}{error.code}{UNCERTAIN if uncertain else ''}"
+            if uncertain and error.code not in NEUTRAL_CODES:
+                await fleet.store.update_host(host.id, release_reason=reason)
+            else:
+                await fleet.store.update_host(
+                    host.id, state="dead", released_at=fleet.clock(), release_reason=reason
+                )
             if not uncertain:
                 await fleet.discard_key(key, host.label)
             raise

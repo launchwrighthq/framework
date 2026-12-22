@@ -16,7 +16,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Awaitable, Callable, Collection, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -25,6 +25,7 @@ from launchwright.kernel import LaunchwrightError
 from sqlalchemy.exc import SQLAlchemyError
 
 from ..placement.services.runner import Applied, PlacementRunner
+from ..placement.services.unclaimed_rows import own_unclaimed
 from ..settings import GpuSettings
 from ..watchdog.services.watchdog import reap_silent, reap_slow
 from .grace import ResumeGrace
@@ -126,20 +127,37 @@ class FleetControl:
         """The end of the grace that holds this pass. The first pass reads the newest beat."""
         newest = None
         if self.grace.first and self.grace.grace_seconds > 0:
-            beats = [h.last_beat_at for h in await self.runner.fleet.own_hosts() if h.last_beat_at]
+            fleet = self.runner.fleet
+            hosts = await fleet.own_hosts() or await own_unclaimed(fleet, places_jobs=True)
+            beats = [h.last_beat_at for h in hosts if h.live and h.last_beat_at]
             newest = max(beats, default=None)
         return self.grace.check(self.runner.clock(), newest)
 
-    async def _reap(self) -> tuple[list[str], list[HostRecord], list[HostRecord]]:
-        fleet = self.runner.fleet
-        reaped = await fleet.reap()
-        watchdog = self.settings.watchdog
-        silent = await reap_silent(
-            fleet,
-            deadline_seconds=watchdog.deadline_seconds,
-            boot_grace_seconds=watchdog.boot_grace_seconds,
+    async def _reap(
+        self, errors: list[LaunchwrightError]
+    ) -> tuple[list[str], list[HostRecord], list[HostRecord]]:
+        """Run each reaper. A failure of one, such as a supplier that is down, goes in ``errors``
+        and does not stop the next."""
+        fleet, watchdog = self.runner.fleet, self.settings.watchdog
+
+        async def attempt[T](work: Awaitable[list[T]]) -> list[T]:
+            try:
+                return await work
+            except (LaunchwrightError, SQLAlchemyError) as error:
+                failure = _pass_error(error)
+                if all((e.code, e.message) != (failure.code, failure.message) for e in errors):
+                    errors.append(failure)
+                return []
+
+        reaped = await attempt(fleet.reap())
+        silent = await attempt(
+            reap_silent(
+                fleet,
+                deadline_seconds=watchdog.deadline_seconds,
+                boot_grace_seconds=watchdog.boot_grace_seconds,
+            )
         )
-        slow = await reap_slow(fleet, deadline_seconds=watchdog.ready_deadline_seconds)
+        slow = await attempt(reap_slow(fleet, deadline_seconds=watchdog.ready_deadline_seconds))
         return reaped, silent, slow
 
     async def run_pass(self) -> ControlPass:
@@ -158,11 +176,9 @@ class FleetControl:
         except (LaunchwrightError, SQLAlchemyError) as error:
             errors.append(_pass_error(error))
         owner = self.runner.owner is not False
-        if owner and until is None:
-            try:
-                reaped, silent, slow = await self._reap()
-            except (LaunchwrightError, SQLAlchemyError) as error:
-                errors.append(_pass_error(error))
+        # A pass that failed before its lease (None) knows no owner, so it reaps nothing.
+        if self.runner.owner and until is None:
+            reaped, silent, slow = await self._reap(errors)
         renting = False
         if self.mark is not None:
             try:

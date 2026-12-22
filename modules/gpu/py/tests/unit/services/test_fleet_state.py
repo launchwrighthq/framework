@@ -224,6 +224,65 @@ def test_a_card_limit_blocks_a_group_only_when_no_card_is_left() -> None:
     assert both.group_blocked("chat") == "card small is on stop"
 
 
+def supplier_stops(*names: str) -> dict[str, Any]:
+    return {f"gpu.supplier.{name}.mode": "stop" for name in names}
+
+
+def test_a_supplier_limit_blocks_a_group_only_when_no_supplier_is_left() -> None:
+    one = view_of(make_state(make_resolved(supplier_stops("vast"))))
+    both = view_of(make_state(make_resolved(supplier_stops("vast", "runpod"))))
+    assert one.group_blocked("chat") is None
+    assert both.group_blocked("chat") == "supplier vast is on stop"
+
+
+def test_a_used_up_supplier_limit_blocks_the_group_that_rents_only_there() -> None:
+    resolved = make_resolved(
+        {"gpu.supplier.vast.daily": {"USD": 60}}, groups={"chat": {"suppliers": ["vast"]}}
+    )
+    view = view_of(make_state(resolved, [make_host("a")]))
+    limit = view.blocking_limit("chat")
+    assert limit is not None
+    assert (limit["level"], limit["name"], limit["reached"]) == ("supplier", "vast", "daily")
+    assert view.group_blocked("video") is None
+
+
+def test_a_supplier_that_sells_no_card_of_the_group_does_not_keep_it_open() -> None:
+    """Only ``vast`` has a name for the card ``half``."""
+    resolved = make_resolved(supplier_stops("vast"), groups={"chat": {"cards": ["half"]}})
+    assert view_of(make_state(resolved)).group_blocked("chat") == "supplier vast is on stop"
+
+
+def test_a_card_limit_and_a_supplier_limit_together_block_a_group() -> None:
+    """``runpod`` sells only ``small`` to the group, and ``vast`` is stopped."""
+    live = {**supplier_stops("vast"), "gpu.card.small.mode": "stop"}
+    resolved = make_resolved(live, groups={"chat": {"cards": ["small", "half"]}})
+    assert view_of(make_state(resolved)).group_blocked("chat") is not None
+
+
+def test_a_limit_of_an_owned_supplier_blocks_no_group() -> None:
+    chat = {"suppliers": [OWNED]}
+    cards = {"small": {"names": {OWNED: ["RTX 4090"]}}}
+    resolved = make_resolved(supplier_stops(OWNED), groups={"chat": chat}, cards=cards)
+    assert view_of(make_state(resolved)).group_blocked("chat") is None
+
+
+def test_pools_that_name_no_supplier_use_the_default_one() -> None:
+    resolved = make_resolved(supplier_stops("vast"), defaults={"suppliers": []})
+    named = view_of(make_state(resolved, default_supplier="vast"))
+    assert named.group_blocked("chat") == "supplier vast is on stop"
+    assert view_of(make_state(resolved)).group_blocked("chat") is None
+
+
+@pytest.mark.parametrize("live", [{"mode": "hold"}, {"max_gpus": 0}])
+def test_a_supplier_limit_that_only_stops_rents_blocks_no_group(live: dict[str, Any]) -> None:
+    settings = {
+        f"gpu.supplier.{supplier}.{name}": value
+        for supplier in ("vast", "runpod")
+        for name, value in live.items()
+    }
+    assert view_of(make_state(make_resolved(settings))).group_blocked("chat") is None
+
+
 @pytest.mark.parametrize("live", [{"mode": "hold"}, {"max_gpus": 0}])
 def test_a_limit_that_only_stops_rents_blocks_no_group(live: dict[str, Any]) -> None:
     settings = {f"gpu.group.chat.{name}": value for name, value in live.items()}

@@ -81,6 +81,14 @@ def check_live(gpu: GpuSettings, settings: Settings) -> None:
             key="gpu.fleet.environment",
             context={"config": named, "fleet": own},
         )
+    run = environment_of(settings.env_file)
+    if named is None and own is not None and run != own:
+        # No refusal: a development fleet has a name per workstation.
+        log.warning(
+            "gpu.environment.mismatch: the console saves values for another environment; set "
+            "config.environment to the name of the fleet",
+            extra={"run": run, "fleet": own},
+        )
 
 
 def config_live(engine: AsyncEngine, settings: Settings, environment: str) -> LiveSource:

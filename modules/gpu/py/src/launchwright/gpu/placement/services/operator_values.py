@@ -13,7 +13,11 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
+from launchwright.kernel import LaunchwrightError
+
+from ...services.errors import ENVIRONMENT_MISSING
 from ...services.fleet_state import Json, fleet_state, read_view
+from ...services.sql_store import SqlFleetStore
 from .pass_report import host_views
 from .passes import PassSource, apply_values, read_values
 from .resolve import Resolved
@@ -41,6 +45,12 @@ async def put_in_force(fleet: Fleet, source: PassSource | None = None) -> None:
     limit of the file is the one of the last pass, which can come from a ``PassSource``."""
     if source is not None:
         apply_values(await read_values(source), fleet, fleet.budget)
+        if isinstance(fleet.store, SqlFleetStore) and not fleet.environment and fleet.plan.pools:
+            raise LaunchwrightError(
+                ENVIRONMENT_MISSING,
+                "the pass source gives a plan with pools, and the fleet has no environment name",
+                context={"key": "gpu.fleet.environment"},
+            )
     else:
         await _take_daily(fleet)
     await fleet.refresh()
@@ -72,6 +82,7 @@ async def operator_view(fleet: Fleet, interval_seconds: float) -> OperatorView:
         hosts=host_views(fleet, await fleet.planned_hosts()),
         pools={},
         unclaimed_rows=await unclaimed_rows(fleet),
+        default_supplier=fleet.settings.default,
     )
     return OperatorView(state, False, view.at)
 

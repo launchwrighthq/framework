@@ -37,19 +37,21 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
 from launchwright.kernel import LaunchwrightError
-from launchwright.queue import ClaimedJob, QueueDriver
+from launchwright.queue import ClaimedJob, JobTable, QueueDriver
 from launchwright.storage import StorageDriver, StorageManager
 from pydantic import ValidationError
 
 from ...cost.services.cost import CostMeter, now_utc
+from ...services.sql_store import SqlFleetStore
 from ...services.store import FleetStore, HostRecord, reports_ready
-from ...settings import BrokerSettings
+from ...settings import BrokerSettings, FleetSettings
 from . import tokens
 from .call_groups import CallGroups, StateCache, host_affinity
 from .calls import CallKeys, CallOutcome, CallPayload, ObjectRef, version_routes
 from .objects import CallObjects, output_invalid
 from .overlay import code_refused, overlay_reply
 from .signing import WeightUrlSigner
+from .unclaimed_hosts import claim_host
 from .uploads import UploadLimits, WeightUploads
 from .wire import (
     BeatReply,
@@ -75,6 +77,8 @@ if TYPE_CHECKING:
 
 log = logging.getLogger("launchwright.gpu.broker")
 
+LABEL_PREFIX: str = FleetSettings.model_fields["label_prefix"].default
+
 
 def code_fields(code: CodeReport | None) -> dict[str, object]:
     """The host row fields of a code report. No report changes nothing."""
@@ -91,7 +95,8 @@ class Broker:
     """The broker service. ``weight_digests`` limits weight URLs and uploads to these sha256
     values. ``plan`` names the target code of each pool. Typed calls keep their objects in the
     default storage driver at the keys of ``calls``. ``passes`` replaces ``plan`` at most once
-    per ``pass_seconds``."""
+    per ``pass_seconds``. ``label_prefix`` is ``gpu.fleet.labelPrefix``: the label of a host with
+    no environment tells whether this broker may claim it."""
 
     def __init__(
         self,
@@ -109,7 +114,14 @@ class Broker:
         upload_limits: UploadLimits | None = None,
         passes: PassSource | None = None,
         pass_seconds: float = 30.0,
+        label_prefix: str = LABEL_PREFIX,
     ) -> None:
+        if isinstance(store, SqlFleetStore) and store.environment is None:
+            log.warning(
+                "the broker store has no environment, so it refuses each host of a named fleet; "
+                "build SqlFleetStore with environment=<gpu.fleet.environment>"
+            )
+        self.label_prefix = label_prefix
         self.plan = plan
         self.passes = passes
         self.pass_seconds = pass_seconds
@@ -130,7 +142,19 @@ class Broker:
 
     async def host(self, token: str) -> HostRecord:
         """The live host of a bearer token. Raise ``TokenRefused``."""
-        return await tokens.verify(self.store, token)
+        claim = None if self.store.environment is None else self._claim_host
+        return await tokens.verify(self.store, token, claim)
+
+    async def _claim_host(self, host: HostRecord) -> HostRecord | None:
+        job_table = getattr(self.queue, "job_table", None)
+        found = job_table() if callable(job_table) else None
+        return await claim_host(
+            self.store,
+            host,
+            await self.current_plan(),
+            label_prefix=self.label_prefix,
+            jobs_table=found.table if isinstance(found, JobTable) else None,
+        )
 
     async def register(
         self,
@@ -294,7 +318,11 @@ class Broker:
             **only,
         )
         if jobs:
-            await self.store.update_host(host.id, last_work_at=self.clock())
+            host = await self.store.update_host(host.id, last_work_at=self.clock())
+            if not host.live or host.stop_at is not None:
+                for job in jobs:
+                    await self.queue.release(job.id, host.id)
+                return []
         calls = [await self._call(job, host.id) for job in jobs]
         return [call for call in calls if call is not None]
 

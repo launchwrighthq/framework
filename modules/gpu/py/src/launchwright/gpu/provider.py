@@ -301,6 +301,7 @@ class GpuModuleProvider(Provider):
             plan=plan,
             passes=passes.source,
             pass_seconds=settings.placement.interval_seconds,
+            label_prefix=settings.fleet.label_prefix,
         )
 
     @provide
@@ -335,7 +336,10 @@ class GpuModuleProvider(Provider):
         queue: QueueManager,
         events: EventBus,
     ) -> AsyncIterator[PlacementRunner]:
-        """The runner of the app. The container close gives the leases back."""
+        """The runner of the app. The container close gives the leases back. A pass source can give
+        a plan with pools, so a runner with one needs the environment name too."""
+        if passes.source is not None:
+            check_environment(settings, root, rents=db_url(root) is not None)
         if fleet.plan.models and copies.hosts is None:
             log.warning(
                 "the plan has models and no CopyHostsBinding names hosts: no copy is placed",

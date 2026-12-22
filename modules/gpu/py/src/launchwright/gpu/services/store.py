@@ -93,7 +93,7 @@ class HostRecord:
     gpus: int | None = None
     #: Why a person or a bench rented the host by hand. None: the planner rented it.
     purpose: str | None = None
-    #: The end of the grace of a busy host that a limit stops.
+    #: The time when a limit began to stop the host. The grace of its group runs from here.
     stop_at: datetime | None = None
     #: The version that the agent reports. None: an agent that knows no service settings.
     agent: str | None = None
@@ -101,6 +101,14 @@ class HostRecord:
     @property
     def live(self) -> bool:
         return self.state in LIVE_STATES
+
+    @property
+    def at_work(self) -> bool:
+        """True when the last beat named a job, or when the host took or ended one after it."""
+        if self.busy > 0 or self.last_work_at is None:
+            return self.busy > 0
+        beat = self.last_beat_at or self.registered_at
+        return beat is None or self.last_work_at > beat
 
 
 @dataclass(frozen=True)

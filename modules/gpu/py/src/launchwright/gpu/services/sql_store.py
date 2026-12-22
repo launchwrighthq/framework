@@ -56,8 +56,8 @@ class SqlFleetStore:
         engine: AsyncEngine,
         tables: GpuTables,
         *,
+        environment: str | None,
         events: EventBus | None = None,
-        environment: str | None = None,
     ) -> None:
         self.engine = engine
         self.tables = tables

@@ -15,6 +15,8 @@ export interface GuardedChange {
   key: string;
   scope: string;
   scopeId: string;
+  /** Undefined when the scope had no row before. */
+  oldValue: unknown;
   /** Undefined after a reset. */
   newValue: unknown;
   reset: boolean;

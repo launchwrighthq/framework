@@ -8,7 +8,8 @@ import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type FleetView, gpuConsole, type PreviewView } from '../../../src/console/index.mts';
 import { gpuProvider, gpuTables } from '../../../src/index.mts';
-import { gpuRegistry, insertState, makeState } from '../../support/fleet.mts';
+import type { FleetState } from '../../../src/services/state.mts';
+import { gpuRegistry, insertState, makeState, withLimit } from '../../support/fleet.mts';
 
 const READER = 'u-reader';
 const TENANT_READER = 'u-tenant-reader';
@@ -16,7 +17,12 @@ const STATE = '/v1/console/gpu/state';
 const PREVIEW = '/v1/console/gpu/preview';
 const CHANGES = '/v1/console/gpu/changes';
 const PRODUCTION = { scope: 'environment', scopeId: 'production' };
-const LOWER = { key: 'gpu.group.video.daily', value: { USD: 4000 } };
+const DAILY = 'gpu.group.video.daily';
+const LOWER = { key: DAILY, value: { USD: 4000 } };
+const HOUR_MS = 3_600_000;
+
+/** The fixture with its last pass `hours` ago. */
+const passed = (hours: number): FleetState => makeState({ at: new Date(Date.now() - hours * HOUR_MS).toISOString() });
 
 let t: ConsoleTest;
 beforeEach(async () => {
@@ -53,7 +59,13 @@ async function refusal(res: Promise<Response>): Promise<[number, string]> {
 
 describe('GET /v1/console/gpu/state', () => {
   it('gives an empty view when no control process wrote a state', async () => {
-    expect(await viewOf<FleetView>(t.call(READER, STATE))).toEqual({ environments: [], state: null, saved: [], editable: true });
+    expect(await viewOf<FleetView>(t.call(READER, STATE))).toEqual({ environments: [], state: null, saved: [], editable: false });
+  });
+
+  it('lets only a holder of a global console.settings.write edit the settings', async () => {
+    await t.grant(READER, ['console.settings.write']);
+    const editable = async (user: string): Promise<boolean> => (await viewOf<FleetView>(t.call(user, STATE))).editable;
+    expect([await editable(READER), await editable(OWNER_USER)]).toEqual([false, true]);
   });
 
   it('gives the written state as it is, with who saved each live value', async () => {
@@ -118,6 +130,15 @@ describe('POST /v1/console/gpu/changes', () => {
     expect((await save(READER, [LOWER])).status).toBe(403);
   });
 
+  it('refuses a writer whose role belongs to one tenant', async () => {
+    await insertState(t.app.get(DB), makeState());
+    await t.grant(TENANT_READER, ['console.settings.write']);
+    await t.grant(READER, ['console.settings.write']);
+    expect(await refusal(save(TENANT_READER, [LOWER]))).toEqual([403, 'gpu.read.global']);
+    expect(await refusal(save(READER, [LOWER]))).toEqual([403, 'console.settings.write.global']);
+    expect(await overrides()).toEqual([]);
+  });
+
   it('saves nothing when one change of a batch is refused', async () => {
     await insertState(t.app.get(DB), makeState());
     expect(await refusal(save(OWNER_USER, [LOWER, { key: 'gpu.group.chat.cards', value: [] }]))).toEqual([400, 'gpu.group.no_cards']);
@@ -151,9 +172,36 @@ describe('gpuProvider', () => {
     await expect(config.set('gpu.group.livestream.share_daily', { USD: 1500 }, 'ann', 'share', PRODUCTION)).rejects.toMatchObject({ code: 'gpu.limit.shares' });
   });
 
+  it('lets an excess of the plan go down in steps and refuses a step up', async () => {
+    await insertState(t.app.get(DB), withLimit(makeState(), 'production', { daily: { USD: 4000 } }));
+    const share = (USD: number): Promise<void> => t.app.get(DYNAMIC_CONFIG).set('gpu.group.chat.share_daily', { USD }, 'ann', 'step', PRODUCTION);
+    await share(2800);
+    await share(2600);
+    await expect(share(2700)).rejects.toMatchObject({ code: 'gpu.limit.shares' });
+  });
+
   it('checks a global value against each environment that has a state', async () => {
-    await insertState(t.app.get(DB), makeState());
+    await insertState(t.app.get(DB), passed(1));
     await expect(t.app.get(DYNAMIC_CONFIG).set('gpu.limit.daily', { USD: 100 }, 'ann', 'everywhere')).rejects.toMatchObject({ code: 'gpu.limit.shares' });
+  });
+
+  it('leaves an environment with no pass for a day out of the check of a global value', async () => {
+    await insertState(t.app.get(DB), passed(25));
+    await t.app.get(DYNAMIC_CONFIG).set('gpu.limit.daily', { USD: 100 }, 'ann', 'everywhere');
+    expect(await overrides()).toHaveLength(1);
+  });
+
+  it('refuses a value for an environment with no fleet while another one has a fleet', async () => {
+    await insertState(t.app.get(DB), passed(1));
+    const saving = t.app.get(DYNAMIC_CONFIG).set(DAILY, { USD: 4000 }, 'ann', 'wrong name', { scope: 'environment', scopeId: 'test' });
+    await expect(saving).rejects.toMatchObject({ code: 'gpu.environment.unknown', message: expect.stringContaining('A fleet runs in production.') });
+    expect(await overrides()).toEqual([]);
+  });
+
+  it('lets a value of a new environment through when each other fleet stopped', async () => {
+    await insertState(t.app.get(DB), passed(25));
+    await t.app.get(DYNAMIC_CONFIG).set(DAILY, { USD: 4000 }, 'ann', 'before the first pass', { scope: 'environment', scopeId: 'staging' });
+    expect(await overrides()).toHaveLength(1);
   });
 
   it('lets a value through when no control process wrote a state', async () => {

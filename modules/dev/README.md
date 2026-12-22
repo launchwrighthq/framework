@@ -303,7 +303,7 @@ rents:
 |---|---|---|---|
 | `off` | No fleet process. | Nothing. | No enabled module has a fleet hook. |
 | `serve` | `gpu.broker` and `gpu.control`. Every pool has `min = 0`, `warm = 0` and `max = 0`. | Nothing. | An enabled module, such as `gpu`, has a fleet hook. |
-| `local` | As `serve`, plus one `local-docker` host for this machine. Each shape takes only the supplier `local-docker`. | Local containers only. | Never: `--fleet local` or `dev.fleet.mode`. |
+| `local` | As `serve`, plus one `local-docker` host for this machine. Each shape takes only the supplier `local-docker`, and the GPU of this machine is one more card type. | Local containers only. | Never: `--fleet local` or `dev.fleet.mode`. |
 | `rent` | As `local` when this machine has a GPU, else as `serve`. `gpu.broker` gets a tunnel. | The pools of `--rent` or `dev.fleet.rent`, at their counts. | Never: `--fleet rent`, `--rent` or `dev.fleet.mode`. |
 
 `--rent` gives `rent` mode, and `--rent` with another `--fleet` fails with `dev.fleet.mode`. A mode
@@ -329,6 +329,7 @@ The `{config}` file of `gpu.broker` and `gpu.control` (and of each module proces
 | `fleet.join` | `rent` with the broker on a dev tailnet instance: `default = "tailscale"` and `drivers.tailscale` with the `credentialFile`, `loginServer`, `tags` and `keyTtlSeconds` of the machine file. The control process only. Else as the project gives it. |
 | `plan.pools.<pool>.min` | The count of `--rent` for each named pool, else 0. `max` rises to it when it is lower. A pool that `rent` mode does not name gets `max = 0`. |
 | `plan.pools.<pool>.warm` | 0. |
+| `plan.cards.local-docker` | `local` mode with card types in the plan: the GPU of this machine, at no cost. The planner adds it to the `cards` of each group whose smallest card needs no more VRAM, and a `cards` list of a pool becomes `local-docker` alone. A list that needs more VRAM stays, and its pool waits with `no_card`. A plan that names a card at `local-docker` itself stays as it is. |
 | `fleet.drivers.local-docker.hosts` | `local` mode, and `rent` mode with a GPU: one host for this machine with `network = "host"`. The GPU name, count and VRAM come from `nvidia-smi`. |
 
 - Ownership. Every host of the run carries the environment `dev-<machine>`. The run lists, reaps
