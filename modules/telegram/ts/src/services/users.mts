@@ -3,8 +3,13 @@
 // and `telegramRecipients` gives `notify` their chat ids.
 import { type Db, DEFAULT_TENANT_ID, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { systemClock } from '@launchwrighthq/kernel';
+import { sha256 } from '@launchwrighthq/kernel/fs';
 import { and, asc, eq, gt, inArray, isNull, type SQL, sql } from 'drizzle-orm';
-import { botUsers } from '../schema.mts';
+import { botUsers, links } from '../schema.mts';
+import { isMintedToken } from './links.mts';
+
+/** The step of `lastSeenAt`: a user who writes more often costs one write per step and process. */
+export const LAST_SEEN_STEP_MS = 60_000;
 
 /** One private chat that wrote to a bot. */
 export interface SeenUser {
@@ -16,6 +21,10 @@ export interface SeenUser {
   locale?: string;
   /** The Telegram username without the @. */
   username?: string;
+  /** The payload of a `/start` link. The row keeps the first one. */
+  startPayload?: string;
+  /** Whether the user has Telegram Premium. Absent: unknown, and the row keeps its value. */
+  isPremium?: boolean;
 }
 
 /** How the bot learned that it may write to a user. */
@@ -41,38 +50,69 @@ export interface TelegramRecipientResolver {
 }
 
 export class BotUserStore {
-  /** The last locale written per bot and user, so an update with no change writes nothing. */
-  private readonly written = new Map<string, string | null>();
+  /** What this process wrote last per bot and user, so an update with no change writes nothing. */
+  private readonly written = new Map<string, { facts: string; seenAt: number; payload: boolean }>();
 
   constructor(private readonly db: () => Db) {}
 
   /**
-   * Adds the user of the bot, or updates its chat, locale and username. A private message proves
-   * that the bot may write: the first one sets `writeAccessAt` (source `message`) and clears
-   * `blockedAt`.
+   * Adds the user of the bot, or updates its chat, locale, username and Premium state. A private
+   * message proves that the bot may write: the first one sets `writeAccessAt` (source `message`) and
+   * clears `blockedAt`. `lastSeenAt` moves in steps of `LAST_SEEN_STEP_MS`, and only forward.
    */
   async record(user: SeenUser, at: Date = systemClock.date(), opts: WriteOptions = {}): Promise<void> {
     if (opts.tx) return withTx(this, opts.tx).record(user, at);
     const key = `${user.botId}:${user.tgUserId}`;
     const locale = user.locale ?? null;
     const username = user.username ?? null;
-    const facts = `${locale ?? ''}|${username ?? ''}`;
-    if (this.written.get(key) === facts) return;
+    const facts = `${locale ?? ''}|${username ?? ''}|${user.isPremium ?? ''}`;
+    const last = this.written.get(key);
+    const newPayload = user.startPayload !== undefined && !last?.payload;
+    if (last && last.facts === facts && !newPayload && at.getTime() - last.seenAt < LAST_SEEN_STEP_MS) return;
+    const startPayload = newPayload ? await this.storablePayload(user) : null;
     await this.db()
       .insert(botUsers)
-      .values({ tenantId: user.tenantId ?? DEFAULT_TENANT_ID, botId: user.botId, tgUserId: user.tgUserId, chatId: user.chatId, locale, username, writeAccessAt: at, writeAccessSource: 'message' })
+      .values({
+        tenantId: user.tenantId ?? DEFAULT_TENANT_ID,
+        botId: user.botId,
+        tgUserId: user.tgUserId,
+        chatId: user.chatId,
+        locale,
+        username,
+        startPayload,
+        isPremium: user.isPremium ?? null,
+        lastSeenAt: at,
+        writeAccessAt: at,
+        writeAccessSource: 'message',
+      })
       .onConflictDoUpdate({
         target: [botUsers.botId, botUsers.tgUserId],
         set: {
           chatId: user.chatId,
           locale,
           username,
+          startPayload: sql`coalesce(${botUsers.startPayload}, excluded.start_payload)`,
+          ...(user.isPremium === undefined ? {} : { isPremium: user.isPremium }),
+          lastSeenAt: sql`greatest(${botUsers.lastSeenAt}, excluded.last_seen_at)`,
           writeAccessAt: sql`coalesce(${botUsers.writeAccessAt}, excluded.write_access_at)`,
           writeAccessSource: sql`coalesce(${botUsers.writeAccessSource}, excluded.write_access_source)`,
           blockedAt: null,
         },
       });
-    this.written.set(key, facts);
+    this.written.set(key, { facts, seenAt: at.getTime(), payload: (last?.payload ?? false) || startPayload !== null });
+  }
+
+  /**
+   * The start payload to keep, or null for a one-time link token: only the hash of a token is stored.
+   * The form shows a token that is spent or replaced, and the row shows a live one of any form.
+   */
+  private async storablePayload(user: SeenUser): Promise<string | null> {
+    if (user.startPayload === undefined || isMintedToken(user.startPayload)) return null;
+    const [token] = await this.db()
+      .select({ id: links.id })
+      .from(links)
+      .where(and(eq(links.tenantId, user.tenantId ?? DEFAULT_TENANT_ID), eq(links.botId, user.botId), eq(links.tokenSha256, sha256(user.startPayload))));
+    return token ? null : user.startPayload;
   }
 
   /** Records that the bot may write to the user (the `allows_write_to_pm` of a Mini App, a `write_access_allowed` message, the probe). */

@@ -46,6 +46,7 @@ import { ProfileSync } from './menu/services/profile-sync.mts';
 import { RELEASE_MENU_LOCK, ReleaseMenuSync } from './menu/services/release-sync.mts';
 import { telegramPermissions } from './permissions.mts';
 import { RateGateManager, SessionManager, sharedSet, StateManager, VaultManager } from './services/managers.mts';
+import { readerLocale } from './services/locale.mts';
 import { BotUserStore } from './services/users.mts';
 import {
   TELEGRAM,
@@ -60,6 +61,7 @@ import {
   TELEGRAM_FEATURES,
   TELEGRAM_FETCH,
   TELEGRAM_LINKS,
+  TELEGRAM_LOCALE,
   TELEGRAM_MANAGED,
   TELEGRAM_MANAGED_HOOKS,
   TELEGRAM_MANAGED_SYNC,
@@ -141,7 +143,7 @@ function bindStores(app: App, cfg: TelegramConfig, bots: StaticBot[], tokens: Re
 }
 
 /** The sender, the bot registry and the bot sync. */
-function bindBots(app: App, cfg: TelegramConfig, bots: StaticBot[]): void {
+function bindBots(app: App, cfg: TelegramConfig, bots: StaticBot[], tokens: Readonly<Record<string, string | undefined>>): void {
   app.singleton(
     TELEGRAM_SENDER,
     (c) =>
@@ -161,6 +163,7 @@ function bindBots(app: App, cfg: TelegramConfig, bots: StaticBot[]): void {
     (c) =>
       new BotRegistry({
         static: bots,
+        tokens,
         vault: () => c.get(TELEGRAM_VAULT).driver(),
         db: () => (c.has(DB) ? c.get(DB) : undefined),
         api: { apiUrl: cfg.apiUrl, timeoutMs: cfg.timeoutMs, ...(c.has(TELEGRAM_FETCH) ? { fetch: c.get(TELEGRAM_FETCH) } : {}) },
@@ -325,6 +328,9 @@ function bindRuntime(app: App, cfg: TelegramConfig): void {
         loaderCadenceMs: cfg.loader.cadenceMs,
         loaderFloodCapMs: cfg.transport.floodCapSec * 1000,
       },
+      refusals: cfg.access.refusals,
+      locale: () => c.getOr(TELEGRAM_LOCALE, undefined),
+      syncMenu: (bot, actor) => c.get(TELEGRAM_MENU).syncChat(bot, actor),
       leaseFor: (botId) => leader(`telegram.polling:${botId}`, c.get(DB)),
       polling: cfg.polling,
       clock: c.get(CLOCK),
@@ -341,6 +347,7 @@ function bindMenus(app: App, cfg: TelegramConfig): void {
     translator: () => c.get(TELEGRAM_TRANSLATOR),
     store: () => c.get(TELEGRAM_SESSIONS).driver(),
     hashTtlMs: cfg.menu.hashTtlMs,
+    ...logOpt(app),
   });
   app.singleton(TELEGRAM_MENU, (c) => {
     // The menu shows the commands of the built-in features too, also before the runtime starts.
@@ -350,7 +357,8 @@ function bindMenus(app: App, cfg: TelegramConfig): void {
       features: c.get(TELEGRAM_FEATURES),
       policy: c.get(TELEGRAM_ACCESS),
       roles: c.get(TELEGRAM_ROLES),
-      ...logOpt(app),
+      readerLocale: (bot, userId) =>
+        readerLocale({ state: c.get(TELEGRAM_STATE).driver(), translator: c.get(TELEGRAM_TRANSLATOR), resolver: c.getOr(TELEGRAM_LOCALE, undefined), ...logOpt(app) }, { bot, userId }),
     });
   });
   app.singleton(TELEGRAM_PROFILE, (c) => new ProfileSync(syncDeps(c)));
@@ -379,7 +387,7 @@ export const telegramProvider = provider({
     const bots = staticBots(cfg, app.get(CONFIG).envFile);
     const tokens = Object.fromEntries(Object.entries(cfg.bots).map(([name, b]) => [name, b.token]));
     bindStores(app, cfg, bots, tokens);
-    bindBots(app, cfg, bots);
+    bindBots(app, cfg, bots, tokens);
     bindReach(app, cfg);
     bindManaged(app, cfg);
     bindRuntime(app, cfg);

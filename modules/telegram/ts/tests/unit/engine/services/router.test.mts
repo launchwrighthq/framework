@@ -6,6 +6,7 @@ import { DefaultAccessPolicy } from '../../../../src/engine/services/access.mts'
 import { parseCommand } from '../../../../src/engine/services/router.mts';
 import { makeUpdate, TEST_USER } from '../../../../src/testing/index.mts';
 import { ADMIN_ID, BOT_A, harness } from '../../../support/harness.mts';
+import { recordingLogger } from '../../../support/recording-logger.mts';
 
 const admin = { ...TEST_USER, id: ADMIN_ID };
 
@@ -73,6 +74,8 @@ async function run(h: ReturnType<typeof harness>, update: ReturnType<typeof make
   const bot = (await h.registry.get(BOT_A.id))!;
   await h.runtime.process(bot, update);
 }
+
+const PHOTO = { message_id: 7, date: 1, chat: { id: TEST_USER.id, type: 'private' as const }, from: TEST_USER, photo: [{ file_id: 'p1' }] };
 
 describe('router', () => {
   it('parses commands with a bot name and arguments', () => {
@@ -227,5 +230,98 @@ describe('router', () => {
     const h = harness({ features: [only] });
     await run(h, makeUpdate.command('ping'));
     expect(log).toEqual([]);
+  });
+});
+
+describe('a handler that throws', () => {
+  const broken = defineFeature({
+    name: 'broken',
+    actions: {
+      'broken:tap': () => {
+        throw new Error('the handler failed');
+      },
+    },
+  });
+
+  it('still answers the tap, and gives the handler error', async () => {
+    const h = harness({ features: [broken] });
+    await expect(run(h, makeUpdate.callback('broken:tap'))).rejects.toThrow('the handler failed');
+    expect(h.api.callsOf('answerCallbackQuery')).toEqual([{ callback_query_id: expect.any(String) }]);
+  });
+
+  it('gives the handler error when the answer fails too, and logs the answer', async () => {
+    const log = recordingLogger();
+    const h = harness({ features: [broken], log });
+    h.api.fail('answerCallbackQuery', { error_code: 400, description: 'Bad Request: query is too old' });
+    await expect(run(h, makeUpdate.callback('broken:tap'))).rejects.toThrow('the handler failed');
+    expect(log.lines.map((l) => l.message)).toContain('telegram.callback.answer_failed');
+  });
+});
+
+describe('subscription updates', () => {
+  it('gives a subscription update to its handler with the subscriber as the actor, and asks Telegram for the kind', async () => {
+    const seen: unknown[] = [];
+    const billing = defineFeature({ name: 'billing', updates: { subscription: (ctx) => void seen.push([ctx.kind, ctx.userId, ctx.actor.userId, ctx.update.subscription?.state]) } });
+    const h = harness({ features: [billing] });
+    await run(h, { update_id: 1, subscription: { user: TEST_USER, invoice_payload: 'plan-1', state: 'canceled' } });
+    expect(seen).toEqual([['subscription', TEST_USER.id, TEST_USER.id, 'canceled']]);
+    expect(h.runtime.allowedUpdates((await h.registry.get(BOT_A.id))!)).toContain('subscription');
+  });
+});
+
+describe('access refusals', () => {
+  const refusal = (entry: string, name: string) => ({
+    level: 'info',
+    message: 'telegram.access.refused',
+    fields: { botId: BOT_A.id, userId: TEST_USER.id, chatId: TEST_USER.id, entry, name },
+  });
+
+  it('logs a refused command and still treats it as an unknown one', async () => {
+    const log = recordingLogger();
+    const seen: string[] = [];
+    const h = harness({ features: features(seen), log });
+    await run(h, makeUpdate.command('stats'));
+    expect(log.lines).toContainEqual(refusal('command', 'stats'));
+    expect(seen).toEqual(['mw:message', 'echo:/stats']);
+  });
+
+  it('logs a refused tap and keeps the alert by default', async () => {
+    const log = recordingLogger();
+    const h = harness({ features: features([]), log });
+    await run(h, makeUpdate.callback('admin:wipe'));
+    expect(log.lines).toContainEqual(refusal('action', 'admin:wipe'));
+    expect(h.api.callsOf('answerCallbackQuery')).toEqual([expect.objectContaining({ text: 'You cannot do this.', show_alert: true })]);
+  });
+
+  it('answers a refused tap with no text when refusals are silent', async () => {
+    const log = recordingLogger();
+    const h = harness({ features: features([]), log, refusals: 'silent' });
+    await run(h, makeUpdate.callback('admin:wipe'));
+    expect(log.lines).toContainEqual(refusal('action', 'admin:wipe'));
+    expect(h.api.callsOf('answerCallbackQuery')).toEqual([{ callback_query_id: expect.any(String) }]);
+  });
+});
+
+describe('messages without text', () => {
+  it('reach only a handler that asks for them', async () => {
+    const seen: string[] = [];
+    const media = defineFeature({
+      name: 'media',
+      messages: [
+        { priority: 1, run: () => void seen.push('text only') },
+        { priority: 2, withoutText: true, run: (ctx) => void seen.push(`photo:${String(Array.isArray(ctx.message?.photo))}`) },
+      ],
+    });
+    const h = harness({ features: [media] });
+    await run(h, { update_id: 1, message: PHOTO });
+    expect(seen).toEqual(['photo:true']);
+  });
+
+  it('obey the access rule of the handler', async () => {
+    const seen: string[] = [];
+    const media = defineFeature({ name: 'media', messages: [{ priority: 1, withoutText: true, access: 'admin', run: () => void seen.push('photo') }] });
+    const h = harness({ features: [media] });
+    await run(h, { update_id: 1, message: PHOTO });
+    expect(seen).toEqual([]);
   });
 });

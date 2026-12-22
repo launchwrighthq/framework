@@ -68,6 +68,17 @@ describe('bot registry', () => {
     await expect(h.registry.api(333333)).rejects.toMatchObject({ code: 'telegram.bots.token' });
   });
 
+  it('gives a config bot its config token when the vault has none, and keeps the vault first', async () => {
+    const h = harness({ tokens: { brand: BOT_A.token, manager: BOT_B.token } });
+    h.vault.tokens.clear();
+    expect(await h.registry.token({ id: BOT_A.id, name: 'brand' })).toBe(BOT_A.token);
+    const rotated = `${BOT_A.id}:RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR`;
+    h.vault.tokens.set(BOT_A.id, rotated);
+    expect(await h.registry.token({ id: BOT_A.id, name: 'brand' })).toBe(rotated);
+    // The name alone gives no config token: the row of a database bot can carry the name of a config bot.
+    await expect(h.registry.token({ id: 444444, name: 'brand' })).rejects.toThrow('has no token for bot');
+  });
+
   it('refuses a vault token of another bot id', async () => {
     const h = harness();
     h.vault.tokens.set(BOT_A.id, BOT_B.token);
@@ -108,6 +119,24 @@ describe('bot registry', () => {
       expect(h.api.callsOf('getManagedBotToken')).toHaveLength(2);
       const api = await h.registry.api(444444);
       expect(api.botId).toBe(444444);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('adopts a managed bot with the transport of its manager bot', async () => {
+    const db = await createTelegramTestDb();
+    try {
+      const added: string[] = [];
+      const h = harness({ db, onAdded: async (bot) => void added.push(`${bot.id}:${bot.transport}`) });
+      h.features.add(managedBotsFeature(() => h.registry, h.registry.managers()));
+      await h.runtime.process((await h.registry.get(BOT_B.id))!, makeUpdate.managedBot(TEST_USER, { id: 444444, username: 'polled_bot' }));
+      expect(await h.registry.get(444444)).toMatchObject({ transport: 'polling' });
+      const update = { user: TEST_USER, bot: { id: 555555, is_bot: true, first_name: 'b', username: 'hooked_bot' } };
+      expect(await h.registry.adopt(BOT_B.id, update)).toMatchObject({ transport: 'webhook' });
+      // A bot that the table holds keeps its transport.
+      expect(await h.registry.adopt(BOT_B.id, update, { transport: 'polling' })).toMatchObject({ transport: 'webhook' });
+      expect(added).toEqual(['444444:polling', '555555:webhook', '555555:webhook']);
     } finally {
       await db.close();
     }

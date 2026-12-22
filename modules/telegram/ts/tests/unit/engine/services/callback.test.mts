@@ -77,3 +77,24 @@ describe('callback codec', () => {
     expect(second?.map((b) => b.callback_data)).toEqual(['list:page:1', 'list:page:2', 'list:page:3']);
   });
 });
+
+describe('inlineKeyboard without a codec', () => {
+  it('writes the style of a button and the chat kinds of a chosen-chat button', async () => {
+    const markup = await inlineKeyboard([[button.styled(button.url('Pay', 'https://example.com'), 'success'), button.switchChosenChat('Share', 'ep 1', { users: true, groups: true })]]);
+    expect(markup.inline_keyboard).toEqual([
+      [
+        { text: 'Pay', url: 'https://example.com', style: 'success' },
+        { text: 'Share', switch_inline_query_chosen_chat: { query: 'ep 1', allow_user_chats: true, allow_group_chats: true } },
+      ],
+    ]);
+  });
+
+  it('refuses an action button, which needs the codec', async () => {
+    await expect(inlineKeyboard([[button.action('Go', 'core:go')]])).rejects.toMatchObject({ code: 'telegram.keyboard.invalid', context: { route: 'core:go' } });
+  });
+
+  it('keeps the style of an action button', async () => {
+    const markup = await inlineKeyboard([[{ text: 'Delete', action: 'core:del', style: 'danger' }]], async (route) => route);
+    expect(markup.inline_keyboard).toEqual([[{ text: 'Delete', callback_data: 'core:del', style: 'danger' }]]);
+  });
+});

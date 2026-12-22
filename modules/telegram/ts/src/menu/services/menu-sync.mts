@@ -27,6 +27,8 @@ export interface MenuSyncDeps {
   store: () => SessionStore;
   /** The bot roles a group administrator holds, for the `all_chat_administrators` scope. Default none. */
   groupAdminRoles?: readonly string[];
+  /** The language that the project or the reader chose for a user, or undefined. It decides the chat menu of the user. */
+  readerLocale?: (bot: BotRef, userId: number) => Promise<string | undefined>;
   /** How long a stored hash lives (config `telegram.menu.hashTtlMs`). Default `HASH_TTL_MS`. */
   hashTtlMs?: number;
   log?: Logger;
@@ -127,8 +129,8 @@ export class MenuSync {
 
   /**
    * Syncs the menu of one bot: the default scope in the default language (no language code) and in
-   * each other language, then a chat scope for each privileged user whose menu differs, then a
-   * delete of each chat scope that is no longer needed.
+   * each other language, then a chat scope for each privileged user whose menu differs or who has a
+   * chosen language, then a delete of each chat scope that is no longer needed.
    */
   async sync(bot: BotRef, opts: { force?: boolean } = {}): Promise<SyncResult[]> {
     const force = opts.force ?? false;
@@ -161,16 +163,23 @@ export class MenuSync {
     const now: number[] = [];
     const fallback = languages[0];
     for (const user of await this.deps.roles.privileged(bot.id)) {
-      const locale = user.locale ?? fallback?.locale ?? 'en';
+      const chosen = await this.deps.readerLocale?.(bot, user.userId);
+      const locale = chosen ?? user.locale ?? fallback?.locale ?? 'en';
       const commands = await this.commands(bot, await this.actor(bot, user.userId, locale), `chat:${user.userId}`);
       const scope: BotCommandScope = { type: 'chat', chat_id: user.userId };
       const same = syncHash(commands) === syncHash(defaults.get(languageOf(locale)) ?? defaults.get(fallback?.language ?? '') ?? []);
-      if (same) continue;
+      // The default scope follows the language of the Telegram app, so a chosen language needs its own scope.
+      if (same && !chosen) continue;
       now.push(user.userId);
       results.push(await this.gated(bot, `chat:${user.userId}`, '', commands, force || !before.has(user.userId), this.write(api, commands, scope, '')));
     }
     for (const chatId of before) {
       if (now.includes(chatId)) continue;
+      const chosen = await this.deps.readerLocale?.(bot, chatId);
+      if (chosen) {
+        results.push(await this.syncChat(bot, await this.actor(bot, chatId, chosen), opts));
+        continue;
+      }
       await api.deleteMyCommands({ type: 'chat', chat_id: chatId });
       await store.delete(this.key(bot, `chat:${chatId}`, ''));
       results.push({ bot: bot.name, scope: `chat:${chatId}`, language: '', action: 'deleted' });
@@ -178,6 +187,19 @@ export class MenuSync {
     await store.set(chatsKey, now, this.deps.hashTtlMs ?? HASH_TTL_MS);
     this.deps.log?.info('telegram.menu.synced', { bot: bot.name, changed: results.filter((r) => r.action !== 'unchanged').length });
     return results;
+  }
+
+  /**
+   * Sets the menu of the private chat of one reader, in the locale of the actor. Call it from a
+   * `/start` handler or after the reader saved a language. The hash skips an unchanged menu. `sync`
+   * does not visit these readers, so a new release reaches a reader with the next call.
+   */
+  async syncChat(bot: BotRef, actor: TgActor, opts: { force?: boolean } = {}): Promise<SyncResult> {
+    const userId = actor.userId;
+    if (userId === undefined) throw new LaunchwrightError('telegram.menu.no_user', `The menu of a reader of bot "${bot.name}" needs an actor with a user.`, { context: { bot: bot.name } });
+    const scope = `chat:${userId}`;
+    const commands = await this.commands(bot, { ...actor, chatId: userId, chatType: 'private' }, scope);
+    return this.gated(bot, scope, '', commands, opts.force ?? false, this.write(await this.deps.api(bot.id), commands, { type: 'chat', chat_id: userId }, ''));
   }
 }
 

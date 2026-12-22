@@ -76,7 +76,7 @@ export { MAINTENANCE_KEY, type MaintenanceFlag, maintenanceFeature, maintenanceM
 export { ADMISSION_BUSY, AdmissionLimiter, type AdmissionOptions, DEFAULT_ADMISSION_QUEUE, isAdmissionBusy } from './services/admission.mts';
 export { scrubLogger, type ScrubLoggerOptions, scrubSecrets } from './services/log-scrub.mts';
 export { assetHash, fileIdKey, isRejectedFileId, type MediaAsset, type MediaKind, MEDIA_KINDS, type MediaKindName, sendMedia } from './services/media.mts';
-export { localeKey, type LocaleInput, type LocaleResolverDeps, resolveLocale, userLocale } from './services/locale.mts';
+export { localeKey, type LocaleInput, type LocaleResolverDeps, type ReaderLocaleDeps, type ReaderLocaleInput, type ReaderLocaleResolver, readerLocale, resolveLocale, userLocale } from './services/locale.mts';
 export { SETLANG_PICK, type SetlangFeatureOptions, type SetlangLanguage, setlangFeature } from './services/setlang.mts';
 export { parseReferral, type Referral, referralPayload, startappButton, startappLink, type StartappLinkOptions } from './services/deeplink.mts';
 export { REACH_PROBE_LOCK, reachProbeJob } from './jobs/reach-probe.job.mts';

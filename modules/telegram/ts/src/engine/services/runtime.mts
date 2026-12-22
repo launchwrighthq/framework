@@ -3,18 +3,19 @@
 import { type Clock, LaunchwrightError, type Logger, systemClock } from '@launchwrighthq/kernel';
 import type { SessionStore } from '../../drivers/session/contract.mts';
 import type { StateStore } from '../../drivers/state/contract.mts';
+import { type ReaderLocaleResolver, readerLocale, supportedLocale } from '../../services/locale.mts';
 import type { BotUserStore } from '../../services/users.mts';
 import type { AccessPolicy, RoleProvider, TgActor } from './access.mts';
 import type { BotApi } from './api.mts';
 import type { CallbackCodec } from './callback.mts';
-import { type BotRef, type EngineTimes, featureKey, sessionKey, TgContext, updateParts } from './context.mts';
+import { type BotRef, type EngineTimes, featureKey, type RefusalMode, sessionKey, TgContext, updateParts } from './context.mts';
 import { TelegramApiError } from './errors.mts';
 import type { FeatureRegistry } from './feature.mts';
-import { BotRouter } from './router.mts';
+import { BotRouter, parseCommand } from './router.mts';
 import type { Sender } from './sender.mts';
 import type { Translator } from './translator.mts';
 import { checkWebhookSecret, type InboundDedupe, type Lease, PollingTransport, webhookSecret } from './transport.mts';
-import { type TgUpdate, updateKind } from './types.mts';
+import { type TgUpdate, type TgUser, updateKind } from './types.mts';
 
 /** Where the runtime finds bots and their clients. The `bots` submodule's registry implements it. */
 export interface BotDirectory {
@@ -57,6 +58,12 @@ export interface RuntimeDeps {
   sessionTtlMs: number;
   /** The engine defaults of config section `telegram`. */
   times?: EngineTimes;
+  /** What a refused actor sees. Default `reply`: the denied text. */
+  refusals?: RefusalMode;
+  /** The language resolver of the project, asked before the choice of the reader and `language_code`. */
+  locale?: () => ReaderLocaleResolver | undefined;
+  /** Sets the command menu of one reader: `ctx.syncMenu` and `/setlang` call it. */
+  syncMenu?: (bot: BotRef, actor: TgActor) => Promise<unknown>;
   /** The lease of a bot's poller. */
   leaseFor?: (botId: number) => Lease;
   /** The long poll, and `rescanMs`: how often the poller set reads the bot list again. 0 reads it once. */
@@ -77,7 +84,9 @@ export interface WebhookAnswer {
 }
 
 const BOT_ID = /^[1-9][0-9]{0,15}$/;
-/** The session kind that holds a locale the user chose. It wins over `language_code`. */
+/** The form of a `start` parameter in a t.me link. Text that a user types after `/start` can have any form. */
+const START_PAYLOAD = /^[A-Za-z0-9_-]{1,64}$/;
+/** The session kind that holds a locale of a user in one chat. It wins over `language_code`, and the `/setlang` choice wins over it. */
 export const LOCALE_SESSION = 'locale';
 
 export class TelegramRuntime {
@@ -118,13 +127,23 @@ export class TelegramRuntime {
     return [...kinds].sort();
   }
 
-  /** The actor of an update: roles from the role provider, the locale from the session or `language_code`. */
+  /** The locale of an update: the project resolver, the `/setlang` choice, the session, then `language_code`. */
+  private async localeOf(bot: BotRef, from: TgUser | undefined, chatId: number | undefined): Promise<string> {
+    const translator = this.deps.translator();
+    if (!from) return translator.resolve(undefined);
+    const languageCode = from.language_code;
+    const input = { bot, userId: from.id, ...(languageCode ? { languageCode } : {}) };
+    const known = await readerLocale({ state: this.deps.state(), translator, resolver: this.deps.locale?.(), log: this.deps.log }, input);
+    if (known) return known;
+    const session = await this.deps.sessions().get<string>(sessionKey(bot.id, chatId, from.id, LOCALE_SESSION));
+    return supportedLocale(translator, session) ?? translator.resolve(languageCode);
+  }
+
+  /** The actor of an update: roles from the role provider, and the locale of `localeOf`. */
   async actorOf(bot: BotRef, update: TgUpdate): Promise<TgActor> {
     const { from, chat } = updateParts(update);
     const grants = await this.deps.roles.resolve(bot.id, from?.id);
-    const translator = this.deps.translator();
-    const chosen = from ? await this.deps.sessions().get<string>(sessionKey(bot.id, chat?.id, from.id, LOCALE_SESSION)) : undefined;
-    const locale = chosen && translator.locales().includes(chosen) ? chosen : translator.resolve(from?.language_code);
+    const locale = await this.localeOf(bot, from, chat?.id);
     return {
       botId: bot.id,
       ...(from ? { userId: from.id } : {}),
@@ -164,7 +183,7 @@ export class TelegramRuntime {
     const api = await this.deps.bots.api(botRef.id);
     const bot = await this.withUsername(botRef, api);
     const actor = await this.actorOf(bot, update);
-    await this.recordUser(bot, actor, updateParts(update).from?.username);
+    await this.recordUser(bot, actor, update);
     await this.deps.translator().load(actor.locale, router.namespaces());
     const ctx = new TgContext(update, updateKind(update), bot, actor, {
       api,
@@ -178,6 +197,8 @@ export class TelegramRuntime {
       wizards: router,
       sessionTtlMs: this.deps.sessionTtlMs,
       ...(this.deps.times ? { times: this.deps.times } : {}),
+      ...(this.deps.refusals ? { refusals: this.deps.refusals } : {}),
+      ...(this.deps.syncMenu ? { syncMenu: (reader: TgActor) => this.deps.syncMenu?.(bot, reader) ?? Promise.resolve() } : {}),
       ...(this.deps.log ? { log: this.deps.log } : {}),
     });
     try {
@@ -189,8 +210,11 @@ export class TelegramRuntime {
   }
 
   /** Writes the user of a private chat to the bot users table, when the runtime has one. */
-  private async recordUser(bot: BotRef, actor: TgActor, username: string | undefined): Promise<void> {
+  private async recordUser(bot: BotRef, actor: TgActor, update: TgUpdate): Promise<void> {
     if (!this.deps.users || actor.chatType !== 'private' || actor.userId === undefined || actor.chatId === undefined) return;
+    const { from } = updateParts(update);
+    const command = parseCommand(update.message?.text);
+    const startPayload = command?.name === 'start' && START_PAYLOAD.test(command.args) ? command.args : undefined;
     await this.deps.users().record(
       {
         botId: bot.id,
@@ -198,7 +222,10 @@ export class TelegramRuntime {
         tgUserId: actor.userId,
         chatId: actor.chatId,
         locale: actor.locale,
-        ...(username ? { username } : {}),
+        ...(from?.username ? { username: from.username } : {}),
+        // Telegram leaves `is_premium` out for a user without Premium.
+        isPremium: from?.is_premium === true,
+        ...(startPayload ? { startPayload } : {}),
       },
       (this.deps.clock ?? systemClock).date(),
     );
@@ -318,6 +345,10 @@ export class TelegramRuntime {
     await this.withUsername(bot, api);
     const poller = new PollingTransport({
       api,
+      renewApi: () => {
+        this.deps.bots.forget(bot.id);
+        return this.deps.bots.api(bot.id);
+      },
       lease: this.deps.leaseFor(bot.id),
       allowedUpdates: this.allowedUpdates(bot),
       ...(this.deps.polling ?? {}),
