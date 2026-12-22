@@ -41,13 +41,24 @@ function buildOf(entry: unknown, appFolder?: string): ImageBuild | undefined {
   return typeof dockerfile === 'string' && typeof context === 'string' ? { dockerfile, context, appPath: appFolder ?? context } : undefined;
 }
 
-/** The images that `step` can build: each app with its `build` entry applied, and each extra image. */
+/**
+ * The builds of one app. `images.yml` builds the default Dockerfile from the project root also when
+ * the `build` entry of a step names another file, so both files count.
+ */
+function appBuilds(entry: unknown, folder: string, runtime: unknown): Array<ImageBuild | undefined> {
+  const build = buildOf(entry, folder);
+  const standard = buildOf(undefined, folder);
+  const hasStandard = runtime === 'node' || runtime === 'python';
+  return hasStandard && build?.dockerfile !== standard?.dockerfile ? [build, standard] : [build];
+}
+
+/** The images that `step` can build: the builds of each app, and each extra image. */
 function stepBuilds(step: Table, apps: Record<string, Table>): Array<ImageBuild | undefined> {
   const build = table(step.build);
   const names = Object.keys(apps).filter((name) => name in build || apps[name]?.runtime === 'node' || apps[name]?.runtime === 'python');
   const unknown = Object.keys(build).filter((name) => !(name in apps));
   return [
-    ...names.map((name) => buildOf(build[name], appDir(name, apps[name]?.path))),
+    ...names.flatMap((name) => appBuilds(build[name], appDir(name, apps[name]?.path), apps[name]?.runtime)),
     ...unknown.map((name) => buildOf(build[name])),
     ...Object.values(table(step.extra)).map((entry) => buildOf(entry)),
   ];
