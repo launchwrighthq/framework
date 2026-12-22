@@ -43,4 +43,9 @@ describe('Dashboard page', () => {
     expect(within(strip).getByText(String(ONLINE))).toBeTruthy();
     expect(within(strip).getByText(String(PENDING))).toBeTruthy();
   });
+
+  it('says that the recent changes widget has no entry', async () => {
+    mount();
+    expect(await screen.findByText('No changes in this range')).toBeTruthy();
+  });
 });

@@ -66,7 +66,8 @@ test('keeps the range of one widget in its request and across a reload', async (
   const shares = page.locator('[data-widget="notes.shared-users"]');
   const audit = page.locator('[data-widget="audit.recent"]');
   await expect(shares.locator('.lw-console-stat')).toBeVisible();
-  await expect(audit.locator('.lw-console-widget-body ul')).toBeAttached();
+  // The list, or the empty state when no test of this worker wrote an audit entry before.
+  await expect(audit.locator('.lw-console-recent').or(audit.getByText('No changes in this range'))).toBeVisible();
   const auditReadsBefore = auditReads.length;
 
   const picked = page.waitForRequest(sharesRead);

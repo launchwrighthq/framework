@@ -1,7 +1,7 @@
 // The generic dashboard widgets. Each one shows only when its module is installed and the
 // operator holds its leaf. A failed read throws through `useWidgetData`, so the frame shows it; a
 // read over an answer on screen dims the body under the progress bar of the frame.
-import { BlockSkeleton } from '@launchwrighthq/ui/react';
+import { BlockSkeleton, EmptyState } from '@launchwrighthq/ui/react';
 import { type ReactNode, useCallback } from 'react';
 import type { AuditPageView } from '../../audit/http/audit.mts';
 import { BarList } from '../../react/services/bar-list.tsx';
@@ -99,6 +99,7 @@ function RecentAudit({ range }: WidgetProps): ReactNode {
   const poll = useRangePoll(read, range ?? 'all', { intervalMs: 60_000, keep: true });
   const data = useWidgetData(poll);
   if (data === undefined) return LIST_PLACEHOLDER;
+  if (data.rows.length === 0) return <EmptyState title="No changes in this range" />;
   return (
     <ul className="lw-console-recent">
       {data.rows.map((r) => (
