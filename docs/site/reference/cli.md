@@ -394,10 +394,15 @@ The commands of the `lw` CLI, grouped by module.
 
 | Command | Summary |
 |---|---|
-| `lw tg checklist` | module telegram: lw tg menu sync\|webhook set\|webhook info\|checklist |
-| `lw tg menu sync` | module telegram: lw tg menu sync\|webhook set\|webhook info\|checklist |
-| `lw tg webhook info` | module telegram: lw tg menu sync\|webhook set\|webhook info\|checklist |
-| `lw tg webhook set` | module telegram: lw tg menu sync\|webhook set\|webhook info\|checklist |
+| `lw tg account add` | module telegram: lw tg menu sync\|webhook set\|webhook info\|checklist\|account add\|account list\|account check\|account rm\|setup |
+| `lw tg account check` | module telegram: lw tg menu sync\|webhook set\|webhook info\|checklist\|account add\|account list\|account check\|account rm\|setup |
+| `lw tg account list` | module telegram: lw tg menu sync\|webhook set\|webhook info\|checklist\|account add\|account list\|account check\|account rm\|setup |
+| `lw tg account rm` | module telegram: lw tg menu sync\|webhook set\|webhook info\|checklist\|account add\|account list\|account check\|account rm\|setup |
+| `lw tg checklist` | module telegram: lw tg menu sync\|webhook set\|webhook info\|checklist\|account add\|account list\|account check\|account rm\|setup |
+| `lw tg menu sync` | module telegram: lw tg menu sync\|webhook set\|webhook info\|checklist\|account add\|account list\|account check\|account rm\|setup |
+| `lw tg setup` | module telegram: lw tg menu sync\|webhook set\|webhook info\|checklist\|account add\|account list\|account check\|account rm\|setup |
+| `lw tg webhook info` | module telegram: lw tg menu sync\|webhook set\|webhook info\|checklist\|account add\|account list\|account check\|account rm\|setup |
+| `lw tg webhook set` | module telegram: lw tg menu sync\|webhook set\|webhook info\|checklist\|account add\|account list\|account check\|account rm\|setup |
 
 ## testing {#testing}
 

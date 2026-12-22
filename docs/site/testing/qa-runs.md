@@ -11,8 +11,8 @@ sources:
   - modules/qa/ts/src/ssr/services/probe.mts
   - modules/qa/ts/src/ssr/services/verdict.mts
 synced:
-  commit: 4b24eae5a
-  hash: sha256:e7017fba2e95e13daca2e050a1ac1a8b5d9dd114d28e8f9ab788865234b46489
+  commit: 45cf97413
+  hash: sha256:25de41358f383f33886e9526eb9c3691ebffc28b9bdb5d482e8f049eafaef45b
 ---
 
 # QA Runs
