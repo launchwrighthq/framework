@@ -9,25 +9,25 @@
     "payments": {
       "days": [
         {
-          "day": "2026-12-16",
-          "payments": 0,
-          "revenueMinor": 0,
-          "earnedMinor": 2500
-        },
-        {
-          "day": "2026-12-17",
-          "payments": 0,
-          "revenueMinor": 0,
-          "earnedMinor": 2500
-        },
-        {
           "day": "2026-12-18",
           "payments": 0,
           "revenueMinor": 0,
           "earnedMinor": 2500
         },
         {
+          "day": "2026-12-19",
+          "payments": 0,
+          "revenueMinor": 0,
+          "earnedMinor": 2500
+        },
+        {
           "day": "2026-12-20",
+          "payments": 0,
+          "revenueMinor": 0,
+          "earnedMinor": 2500
+        },
+        {
+          "day": "2026-12-22",
           "payments": 4,
           "revenueMinor": 9199,
           "earnedMinor": 2500

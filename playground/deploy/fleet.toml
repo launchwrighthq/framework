@@ -1,0 +1,65 @@
+# The GPU fleet of the playground: three groups on two fake suppliers. The offers of the suppliers
+# are in section gpu of launchwright.config.ts. Prices and limits are in minor units (US cents).
+
+# Every group starts from these values. Cards are not among them.
+[defaults]
+suppliers = ["north", "south"]
+idle-seconds = 300
+image = "ghcr.io/example/gpu@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+
+# One entry per card type, with its name at each supplier. max-price-minor is per GPU hour.
+[cards.rtx-4090]
+vram-gb = 24
+max-price-minor = 60
+names = { north = ["RTX 4090"], south = ["NVIDIA GeForce RTX 4090"] }
+
+[cards.a100-80]
+vram-gb = 80
+max-price-minor = 160
+names = { north = ["A100 SXM4"], south = ["NVIDIA A100 80GB PCIe"] }
+
+# A short name for several card types.
+[card-sets]
+any = ["rtx-4090", "a100-80"]
+
+[groups.chat]
+cards = ["any"]
+daily = { USD = 4000 }
+max-gpus = 4
+share-daily = { USD = 3000 }
+share-gpus = 1
+
+[groups.video]
+cards = ["a100-80"]
+daily = { USD = 5000 }
+max-gpus = 4
+grace-seconds = 900
+
+[groups.livestream]
+cards = ["rtx-4090"]
+daily = { USD = 2000 }
+max-gpus = 2
+suppliers = ["south"]
+queued = "fail"
+
+[pools.chat]
+group = "chat"
+services = ["text.chat"]
+max = 2
+
+[pools.video-long]
+group = "video"
+services = ["video.long", "video.short"]
+gpus = 2
+idle-seconds = 120
+max = 2
+
+# Livestream clips use a service of the video group on machines of their own.
+[pools.live]
+group = "livestream"
+services = ["video.short"]
+own-jobs-only = true
+max = 2
+
+[suppliers.south]
+daily = { USD = 6000 }

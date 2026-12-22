@@ -3443,6 +3443,9 @@ importers:
       '@launchwrighthq/env':
         specifier: workspace:*
         version: link:../../../modules/env/ts
+      '@launchwrighthq/gpu':
+        specifier: workspace:*
+        version: link:../../../modules/gpu/ts
       '@launchwrighthq/harness':
         specifier: workspace:*
         version: link:../../../modules/harness/ts
@@ -3631,6 +3634,9 @@ importers:
       '@launchwrighthq/console':
         specifier: workspace:*
         version: link:../../../modules/console/ts
+      '@launchwrighthq/gpu':
+        specifier: workspace:*
+        version: link:../../../modules/gpu/ts
       '@launchwrighthq/modals':
         specifier: workspace:*
         version: link:../../../modules/modals/ts

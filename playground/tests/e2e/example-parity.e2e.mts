@@ -166,6 +166,14 @@ async function openDraft(page: Page): Promise<void> {
   await expect(page.locator('[aria-label="Composer"]')).toBeVisible();
 }
 
+/** Opens the review of `Stop all GPUs`, which reads the preview, and gives its dialog. */
+async function reviewStop(page: Page): Promise<Locator> {
+  await page.getByRole('button', { name: 'Stop all GPUs' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('list', { name: 'What happens' })).toBeVisible();
+  return dialog;
+}
+
 type Press = (page: Page) => Promise<void>;
 
 /** How each action of actions.json is pressed in the page, by its method and path. */
@@ -307,6 +315,12 @@ const PRESSES: Record<string, Press> = {
     const dialog = overlay(page, 'New tenant');
     await fill(dialog, { Name: 'Maple Books', Slug: 'maple-books' });
     await dialog.getByRole('button', { name: 'Create tenant' }).click();
+  },
+  'POST /v1/console/gpu/preview': async (page) => void (await reviewStop(page)),
+  'POST /v1/console/gpu/changes': async (page) => {
+    const dialog = await reviewStop(page);
+    await dialog.getByLabel('Reason').fill('The supplier bill is under review');
+    await dialog.locator('button[type="submit"]').click();
   },
   'POST /v1/console/roles': async (page) => {
     await page.getByRole('button', { name: 'New role' }).click();
