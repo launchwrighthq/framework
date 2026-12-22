@@ -14,6 +14,7 @@ import type { RowAction } from '../../react/services/grid-row-actions.tsx';
 import { useUnsavedChanges } from '../../react/services/leave-guard.tsx';
 import { consolePage } from '../../react/services/page.mts';
 import { PageHeader } from '../../react/services/page-header.tsx';
+import '../../react/services/css/form.css';
 
 export const meta = consolePage({
   path: '/roles',

@@ -9,6 +9,7 @@ import { Icon } from '../../react/services/icons.tsx';
 import { consolePage } from '../../react/services/page.mts';
 import { ActorCell } from './actor-cell.tsx';
 import { canReadPeople, type Person, withPeople } from './people.mts';
+import '../../react/services/css/cell.css';
 
 export const meta = consolePage({
   path: '/sessions',

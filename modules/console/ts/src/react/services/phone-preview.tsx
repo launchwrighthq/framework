@@ -2,6 +2,7 @@
 // the buttons, as a chat bubble. A form beside it updates it on each key press.
 import type { ReactNode } from 'react';
 import { useConsole } from './context.tsx';
+import './css/phone.css';
 
 export interface PhonePreviewProps {
   title?: string;

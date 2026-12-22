@@ -15,6 +15,14 @@ export const WIDGET_CSS = `
 .lw-card--refreshing > .lw-console-widget-body { opacity: .6; transition: opacity .15s ease; }
 .lw-console-widget-error { display: flex; align-items: center; gap: 8px; margin: 0; min-width: 0; color: var(--lw-color-danger); }
 .lw-console-widget-error-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The frame of a bleed widget has no padding: the head floats over the body on a wash of the card colour. */
+.lw-console-widget-frame[data-bleed] { padding: 0; overflow: hidden; }
+.lw-console-widget-frame[data-bleed] > .lw-console-widget-top { position: absolute; inset: 0 0 auto; z-index: 1; padding: 20px 20px 16px; background: linear-gradient(to bottom, var(--lw-color-surface-container-lowest) 40%, transparent); }
+.lw-console-widget-frame[data-bleed] > .lw-card__progress { z-index: 2; }
+.lw-console-widget-frame[data-bleed] > .lw-console-widget-body { display: flex; flex: 1; flex-direction: column; }
+.lw-console-widget-frame[data-bleed] > .lw-console-widget-body > * { flex: 1; min-width: 0; }
+.lw-console-widget-frame[data-bleed] .lw-console-widget-error { padding: 72px 20px 20px; }
+.lw-console-widget > .lw-console-widget-frame[data-fit] { flex: none; }
 @container lw-console-widget (width < 480px) {
   .lw-console-widget-head .lw-section-head__layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "line" "description" "actions"; }
   .lw-console-widget-head .lw-section-head__actions { justify-content: flex-start; margin-top: 8px; }

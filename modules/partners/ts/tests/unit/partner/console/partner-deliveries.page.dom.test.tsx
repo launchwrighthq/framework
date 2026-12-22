@@ -29,7 +29,7 @@ describe('Deliveries page', () => {
     mountPartner('/integrations/deliveries', ALL_LEAVES, ANSWERS);
     const grid = await screen.findByRole('table', { name: 'Deliveries' });
     const row = (await within(grid).findByText('Goal met: 3 episodes')).closest('tr');
-    expect(shownCells(row).slice(3, 9)).toEqual(['fb.1.17024.8812', 'YouTube description (c1)', 'Mila trackert.milareads.net', 'Retrying', '3', 'Dec 13, 2026, 9:12:00 AM']);
+    expect(shownCells(row).slice(3, 9)).toEqual(['fb.1.17024.8812', 'YouTube description (c1)', 'Mila trackert.milareads.net', 'Retrying', '3', 'Dec 13, 2026, 9:12:00 AM UTC']);
   });
 
   it('sends the integration and outcome filters and a click id search as the query', async () => {

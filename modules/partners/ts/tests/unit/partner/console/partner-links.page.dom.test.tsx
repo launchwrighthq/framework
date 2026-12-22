@@ -32,7 +32,7 @@ describe('Links page', () => {
     mountPartner('/links', ALL_LEAVES, ANSWERS);
     const grid = await screen.findByRole('table', { name: 'Links' });
     const row = (await within(grid).findByText('YouTube description')).closest('tr');
-    expect(shownCells(row).slice(1, 9)).toEqual(['Direct, main page', 'tracker', 'https://podcasts.example/?ref=p_abcCopy+1', 'Free month, 0 taken', '301', '214', '$4,410.75', 'Dec 12, 2026, 10:00:00 AM']);
+    expect(shownCells(row).slice(1, 9)).toEqual(['Direct, main page', 'tracker', 'https://podcasts.example/?ref=p_abcCopy+1', 'Free month, 0 taken', '301', '214', '$4,410.75', 'Dec 12, 2026, 10:00:00 AM UTC']);
   });
 
   it('asks the server for the links of the tag that the Tags filter names', async () => {

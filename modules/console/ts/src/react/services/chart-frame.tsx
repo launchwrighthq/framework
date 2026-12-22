@@ -6,6 +6,7 @@ import { seriesColor } from './chart-colors.mts';
 import type { ValueFormat } from './chart-format.mts';
 import { ConsoleContext } from './context.tsx';
 import { english, type Translate } from './i18n.mts';
+import './css/chart.css';
 
 /** One drawn series: the row key it reads, its legend label, its colour (1 to 8) and its own value format. */
 export interface ChartSeries {

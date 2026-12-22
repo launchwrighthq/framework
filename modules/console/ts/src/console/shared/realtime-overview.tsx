@@ -8,6 +8,8 @@ import type { Poll } from '../../react/services/data.mts';
 import { LoadFailure } from '../../react/services/load-failure.tsx';
 import { OnlineMinutes } from './online-minutes.tsx';
 import { countBy, loadWorldMap, MAP_PLACEHOLDER, type PresenceView } from './realtime.tsx';
+import '../../react/services/css/chart.css';
+import '../../react/services/css/realtime.css';
 
 const WorldMap = lazy(loadWorldMap);
 const count = (n: number): string => new Intl.NumberFormat('en-US').format(n);

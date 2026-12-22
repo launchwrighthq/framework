@@ -3,6 +3,7 @@
 // cells give a grid the relative time, the initials with the name and handle, and a coloured pill.
 import { Avatar, Badge, type BadgeTone, cx, RelativeTime, type StatusTone, Tooltip, useLocale, useTimeZone } from '@launchwrighthq/ui/react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import './css/cell.css';
 
 /** The hover time before the tooltip of a cut cell shows, in milliseconds. */
 export const CUT_TOOLTIP_MS = 500;
@@ -75,23 +76,47 @@ export interface TimeCellProps {
   at: string | number | Date | null | undefined;
   /** The clock in milliseconds. Default: the clock of the kit. */
   now?: () => number;
+  /** Default: the locale and the time zone of the page. */
+  locale?: string;
+  timeZone?: string;
 }
 
-/** "5 minutes ago", with the exact time in a tooltip. */
-export function TimeCell({ at, now }: TimeCellProps): ReactNode {
-  const locale = useLocale();
-  const timeZone = useTimeZone();
-  const ms = at === null || at === undefined || at === '' ? Number.NaN : new Date(at).getTime();
-  if (Number.isNaN(ms)) return <span className="lw-console-cell-blank">-</span>;
-  const exact = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'medium', timeZone }).format(ms);
+/** A time with the exact time, to the second and with its zone, in a tooltip on hover and focus. */
+function ExactTime({ ms, locale, timeZone, children }: { ms: number; locale: string | undefined; timeZone: string; children: ReactNode }): ReactNode {
+  const day = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone }).format(ms);
+  const clock = new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit', second: '2-digit', timeZoneName: 'short', timeZone }).format(ms);
   return (
-    <Tooltip content={exact} className="lw-console-time-cell">
+    <Tooltip content={`${day}, ${clock}`} className="lw-console-time-cell">
       {(trigger) => (
         <span {...trigger} tabIndex={0}>
-          <RelativeTime at={ms} {...(now === undefined ? {} : { now })} />
+          {children}
         </span>
       )}
     </Tooltip>
+  );
+}
+
+/** "5 minutes ago", with the exact time in a tooltip. */
+export function TimeCell({ at, now, locale, timeZone }: TimeCellProps): ReactNode {
+  const pageLocale = useLocale();
+  const pageZone = useTimeZone();
+  const ms = at === null || at === undefined || at === '' ? Number.NaN : new Date(at).getTime();
+  if (Number.isNaN(ms)) return <span className="lw-console-cell-blank">-</span>;
+  return (
+    <ExactTime ms={ms} locale={locale ?? pageLocale} timeZone={timeZone ?? pageZone}>
+      <RelativeTime at={ms} {...(now === undefined ? {} : { now })} {...(locale === undefined ? {} : { locale })} />
+    </ExactTime>
+  );
+}
+
+/** The text of a date, with the exact time in a tooltip. A value that is no date shows its text alone. */
+export function DateCell({ at, text, locale, timeZone }: { at: string | number | Date; text: string; locale?: string; timeZone: string }): ReactNode {
+  const ms = new Date(at).getTime();
+  if (Number.isNaN(ms)) return text;
+  return (
+    <ExactTime ms={ms} locale={locale} timeZone={timeZone}>
+      <time dateTime={new Date(ms).toISOString()}>{text}</time>
+    </ExactTime>
   );
 }
 

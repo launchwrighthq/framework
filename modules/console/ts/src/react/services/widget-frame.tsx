@@ -3,12 +3,14 @@
 // the frame. A widget that throws shows a one-line error with Retry in the frame. A refetch keeps
 // the body at 60 % under a 2 px bar at the top of the frame.
 import { BlockSkeleton, Button, CardFrameContext, type CardFrame, createCardFrame, cx, Menu, SectionHead, Select, useKitClass } from '@launchwrighthq/ui/react';
-import { Component, createContext, type DragEvent, type ReactNode, useContext, useEffect, useId, useState, useSyncExternalStore } from 'react';
+import { Component, createContext, type DragEvent, type ReactNode, useCallback, useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { RangeSelect, useT } from './charts.tsx';
 import type { Poll } from './data.mts';
 import { Kebab } from './grid-row-actions.tsx';
 import type { Translate } from './i18n.mts';
 import type { WidgetDef, WidgetProps } from './widgets.tsx';
+import './css/row-menu.css';
+import './css/widget.css';
 
 const DRAG_TYPE = 'application/x-lw-widget';
 /** The placeholder height of a widget that names no placeholder: about three lines of text. */
@@ -162,9 +164,29 @@ export interface WidgetFrameProps {
   editing?: boolean;
   /** Another frame was dropped on this one: `from` is its widget id. */
   onDropWidget?: (from: string) => void;
+  /** The height of a `fit` frame in pixels, on mount and after each change of its content. */
+  onFit?: (height: number) => void;
 }
 
-export function WidgetFrame({ widget, choice, onChange, onHide, ready = true, editing = false, onDropWidget }: WidgetFrameProps): ReactNode {
+/** The ref of a `fit` frame: it reports the border box height of the frame while `onFit` is given. */
+function useFitReport(onFit: ((height: number) => void) | undefined): (frame: HTMLElement | null) => void {
+  const report = useRef(onFit);
+  useEffect(() => {
+    report.current = onFit;
+  }, [onFit]);
+  const observer = useRef<ResizeObserver | null>(null);
+  return useCallback((frame: HTMLElement | null) => {
+    observer.current?.disconnect();
+    if (frame === null || typeof ResizeObserver !== 'function') return;
+    observer.current = new ResizeObserver(() => {
+      // A hidden board measures 0, which is not the height of the content.
+      if (frame.offsetHeight > 0) report.current?.(frame.offsetHeight);
+    });
+    observer.current.observe(frame);
+  }, []);
+}
+
+export function WidgetFrame({ widget, choice, onChange, onHide, ready = true, editing = false, onDropWidget, onFit }: WidgetFrameProps): ReactNode {
   const card = useKitClass('card');
   const t = useT();
   const titleId = `${useId()}-title`;
@@ -175,6 +197,7 @@ export function WidgetFrame({ widget, choice, onChange, onHide, ready = true, ed
   const cardRefreshing = (): boolean => frame.head()?.refreshing ?? false;
   const cardReads = useSyncExternalStore(frame.subscribe, cardRefreshing, cardRefreshing);
   const refreshing = ready && (reading || cardReads);
+  const measure = useFitReport(onFit);
   const Body = widget.component;
   const dropping = editing && onDropWidget !== undefined;
   const over = (e: DragEvent): void => {
@@ -188,10 +211,13 @@ export function WidgetFrame({ widget, choice, onChange, onHide, ready = true, ed
   };
   return (
     <section
+      ref={widget.fit === true ? measure : undefined}
       className={cx(card('root', refreshing && 'refreshing'), 'lw-console-widget-frame')}
       aria-labelledby={titleId}
       aria-busy={refreshing ? 'true' : undefined}
       data-editing={editing ? 'true' : undefined}
+      data-bleed={widget.bleed === true ? 'true' : undefined}
+      data-fit={widget.fit === true ? 'true' : undefined}
       onDragOver={over}
       onDrop={drop}
     >

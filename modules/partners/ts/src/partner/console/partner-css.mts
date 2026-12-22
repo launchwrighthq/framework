@@ -1,5 +1,5 @@
-// The CSS of the partner pages, on the `--lw-*` variables of the theme. Load it after `CONSOLE_CSS`
-// in the partner console, and in the operator console that shows the partner tabs.
+// The CSS of the partner pages, on the `--lw-*` variables of the theme. The partner console adds it,
+// and the operator console that shows the partner tabs.
 export const PARTNERS_CSS = `
 .lw-partners-board { display: grid; gap: 16px; }
 .lw-partners-board-bar { display: flex; flex-wrap: wrap; align-items: end; justify-content: flex-end; gap: 8px; }
@@ -33,7 +33,7 @@ export const PARTNERS_CSS = `
 .lw-partners-link-button { border: 0; padding: 0; background: none; color: var(--lw-color-primary); cursor: pointer; font: inherit; }
 .lw-partners-fieldset { display: grid; gap: 8px; border: 0; padding: 0; margin: 0; }
 .lw-partners-param { display: grid; grid-template-columns: auto 1fr 1fr auto; align-items: end; gap: 8px; }
-.lw-partners-wide-dialog { max-width: 880px; }
+.lw-partners-wide-dialog { width: min(880px, 100%); }
 .lw-partners-head-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .lw-partners-muted { color: var(--lw-color-on-surface-variant); font-size: 13px; margin: 0; }
 .lw-partners-chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
@@ -147,7 +147,7 @@ export const PARTNERS_CSS = `
 .lw-partners-field-group { display: grid; gap: 8px; min-width: 0; }
 .lw-partners-field-group-head { justify-content: space-between; }
 .lw-partners-aside { display: grid; gap: 16px; }
-.lw-partners-form-dialog { max-width: 960px; }
+.lw-partners-form-dialog { width: min(960px, 100%); }
 .lw-partners-form-dialog .lw-console-form-section { box-shadow: none; }
 .lw-partners-form-dialog .lw-console-sticky-footer { margin: 0 -24px -24px; padding: 12px 24px; }
 .lw-partners-form-dialog .lw-console-sticky-footer > :first-child:not(:last-child) { margin-right: auto; }

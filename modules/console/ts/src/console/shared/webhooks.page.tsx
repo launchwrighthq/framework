@@ -11,6 +11,7 @@ import type { RowAction } from '../../react/services/grid-row-actions.tsx';
 import { consolePage } from '../../react/services/page.mts';
 import { PageHeader } from '../../react/services/page-header.tsx';
 import { ZodFields } from './zod-fields.tsx';
+import '../../react/services/css/cell.css';
 
 export const meta = consolePage({
   path: '/webhooks',

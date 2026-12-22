@@ -16,8 +16,16 @@ export const PageActionsContext = createContext<PageActionsSlot | null>(null);
 /** The slot of the header, before the header items of the modules. */
 export const HeaderSlotContext = createContext<PageActionsSlot | null>(null);
 
-/** The title and the line under it that a page sets in place of its meta. */
+/** One step of the breadcrumb between the lit entry and the page title, for example the list of a record. */
+export interface PageCrumb {
+  label: string;
+  /** The console path that the crumb opens. Absent: plain text. */
+  to?: string | undefined;
+}
+
+/** The title, the line under it and the breadcrumb steps that a page sets in place of its meta. */
 export interface PageHead {
+  crumbs?: readonly PageCrumb[] | undefined;
   title?: string | undefined;
   description?: string | undefined;
 }

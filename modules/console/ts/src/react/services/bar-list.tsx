@@ -3,6 +3,7 @@
 import { BlockSkeleton, ListSkeleton } from '@launchwrighthq/ui/react';
 import { type CSSProperties, type ReactNode, useId, useState } from 'react';
 import { defaultValue, type ValueFormat } from './chart-format.mts';
+import './css/bar-list.css';
 
 export interface BarRow {
   key: string;

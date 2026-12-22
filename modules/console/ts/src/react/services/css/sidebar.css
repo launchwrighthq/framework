@@ -1,0 +1,76 @@
+/* GENERATED from sidebar-css.mts by pnpm --filter @launchwrighthq/console console-css. Do not edit. */
+@layer theme, base, components.lw-kit, components.lw-console, utilities;
+@layer components.lw-console {
+.lw-console { --lw-console-chrome: var(--lw-sidebar-background, #0f0f0f); --lw-console-chrome-text: var(--lw-sidebar-foreground, #d4d4d4); --lw-console-chrome-strong: var(--lw-sidebar-strong, #ffffff); --lw-console-chrome-muted: var(--lw-sidebar-muted, #8f8f8f); --lw-console-chrome-line: var(--lw-sidebar-border, #222222); --lw-console-chrome-hover: var(--lw-sidebar-hover, #1b1b1b); --lw-console-chrome-lit: var(--lw-sidebar-active, #1a1a1a); --lw-console-chrome-active: var(--lw-sidebar-pressed, #242424); --lw-console-chrome-accent: var(--lw-sidebar-accent, color-mix(in srgb, var(--lw-color-primary) 72%, var(--lw-console-chrome-strong))); --lw-console-chrome-scrollbar: var(--lw-sidebar-scrollbar, #333333); }
+.lw-console-sidebar { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; background: var(--lw-console-chrome); color: var(--lw-console-chrome-text); overflow: hidden; z-index: 30; }
+.lw-console-brand { display: flex; gap: 10px; align-items: center; height: 64px; padding: 0 16px; font-size: 16px; font-weight: 600; color: var(--lw-console-chrome-strong); border-bottom: 1px solid var(--lw-console-chrome-line); flex: none; }
+.lw-console-brand-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lw-console-brand-name :is(img, svg) { margin-inline-end: 10px; vertical-align: middle; }
+.lw-console-mark[data-logo="true"] { background: none; border-radius: var(--lw-radius-md); object-fit: contain; }
+.lw-console-mark { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: var(--lw-radius-full); background: var(--lw-color-primary-container); color: var(--lw-color-on-primary-container); font-size: 14px; font-weight: 600; flex: none; }
+.lw-console-rail-button, .lw-console-drawer-close, .lw-console-operator .lw-console-icon-button { display: inline-grid; place-items: center; width: 32px; height: 32px; margin-left: auto; padding: 0; border: 0; border-radius: var(--lw-radius-sm); background: transparent; color: var(--lw-console-chrome-muted); cursor: pointer; flex: none; }
+.lw-console-drawer-close { width: 40px; height: 40px; margin-right: -8px; }
+.lw-console-rail-button:hover, .lw-console-drawer-close:hover, .lw-console-operator .lw-console-icon-button:hover { background: var(--lw-console-chrome-hover); color: var(--lw-console-chrome-strong); }
+.lw-console-rail-button:focus-visible, .lw-console-drawer-close:focus-visible, .lw-console-operator .lw-console-icon-button:focus-visible, .lw-console-nav-group:focus-visible { outline: 2px solid var(--lw-console-chrome-accent); outline-offset: -2px; box-shadow: none; }
+.lw-console-nav { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--lw-console-chrome-scrollbar) transparent; padding: 8px 12px 16px; }
+.lw-console-nav h2 { margin: 20px 0 4px; font-size: 12px; font-weight: 500; }
+.lw-console-nav-group { all: unset; box-sizing: border-box; display: block; width: 100%; padding: 4px 12px; border-radius: 8px; text-transform: uppercase; letter-spacing: .06em; color: var(--lw-console-chrome-muted); cursor: pointer; }
+.lw-console-nav-group:hover { color: var(--lw-console-chrome-text); }
+.lw-console-nav ul:not(.lw-menu__list) { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.lw-console-nav ul[hidden] { display: none; }
+.lw-console-nav a, .lw-console-nav-parent { display: flex; gap: 12px; align-items: center; width: 100%; min-height: 36px; padding: 8px 12px; border: 0; border-radius: var(--lw-console-radius); background: transparent; color: inherit; font: 500 14px/20px var(--lw-font-sans); text-align: left; text-decoration: none; cursor: pointer; }
+.lw-console-nav a:hover, .lw-console-nav-parent:hover { background: var(--lw-console-chrome-hover); color: var(--lw-console-chrome-strong); }
+.lw-console-nav a[aria-current="page"], .lw-console-nav-parent[data-active="true"] { background: var(--lw-console-chrome-lit); color: var(--lw-console-chrome-accent); }
+.lw-console-nav a[aria-current="page"] .lw-console-icon, .lw-console-nav-parent[data-active="true"] .lw-console-icon { color: var(--lw-console-chrome-accent); }
+.lw-console-nav a:focus-visible, .lw-console-nav-parent:focus-visible { outline: 2px solid var(--lw-console-chrome-accent); outline-offset: -2px; }
+.lw-console-nav-children { margin-top: 2px; }
+.lw-console-nav ul.lw-console-nav-children { gap: 2px; }
+.lw-console-nav-children a { min-height: 32px; padding: 6px 12px 6px 44px; font-weight: 400; }
+.lw-console-nav-children a[aria-current="page"] { font-weight: 500; }
+.lw-console-nav-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lw-console-nav-icon { position: relative; display: inline-grid; flex: none; }
+.lw-console-nav-dot { position: absolute; top: -3px; right: -3px; width: 8px; height: 8px; border-radius: var(--lw-radius-full); background: var(--lw-color-warning); box-shadow: 0 0 0 2px var(--lw-console-chrome); }
+.lw-console-nav-chevron { display: inline-grid; flex: none; color: var(--lw-console-chrome-muted); transition: transform .2s ease-out; }
+.lw-console-nav-parent[aria-expanded="true"] .lw-console-nav-chevron { transform: rotate(90deg); }
+.lw-console-nav-badge { display: inline-grid; place-items: center; flex: none; min-width: 24px; height: 24px; padding: 0 6px; border-radius: var(--lw-radius-full); background: var(--lw-color-warning); color: var(--lw-color-on-warning); font: 600 12px/1 var(--lw-font-sans); font-variant-numeric: tabular-nums; }
+.lw-console-nav-rail-parent .lw-menu { display: block; }
+.lw-console-nav-rail-parent .lw-menu__trigger { display: grid; place-items: center; width: 40px; height: 36px; margin: 0 auto; padding: 0; border: 0; border-radius: var(--lw-console-radius); background: transparent; color: inherit; }
+.lw-console-nav-rail-parent .lw-menu__trigger:hover, .lw-console-nav-rail-parent .lw-menu__trigger[aria-expanded="true"] { background: var(--lw-console-chrome-hover); color: var(--lw-console-chrome-strong); }
+.lw-console-nav-rail-parent[data-active="true"] .lw-menu__trigger { background: var(--lw-console-chrome-lit); color: var(--lw-console-chrome-accent); }
+.lw-console-nav-rail-parent .lw-menu__trigger:focus-visible { outline: 2px solid var(--lw-console-chrome-accent); outline-offset: -2px; box-shadow: none; }
+.lw-console-nav-rail-parent .lw-menu__list { translate: 16px 0; }
+.lw-console-nav-menu-line { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+.lw-console-nav-menu-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lw-console-nav-menu-line[aria-current="page"] { color: var(--lw-color-primary); font-weight: 500; }
+.lw-console-nav .lw-tooltip { display: flex; }
+.lw-console-operator { display: flex; gap: 10px; align-items: center; flex: none; padding: 12px 16px; border-top: 1px solid var(--lw-console-chrome-line); }
+.lw-console-operator-avatar { flex: none; background: var(--lw-color-primary-container); color: var(--lw-color-on-primary-container); }
+.lw-console-operator-text { display: flex; flex-direction: column; flex: 1; min-width: 0; line-height: 1.3; }
+.lw-console-operator-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: var(--lw-console-chrome-strong); }
+.lw-console-operator-role { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--lw-console-chrome-muted); }
+@media (min-width: 1025px) {
+  .lw-console[data-rail="true"] { --lw-console-sidebar-width: 64px; }
+  .lw-console-sidebar[data-rail="true"] .lw-console-brand { flex-direction: column; justify-content: center; gap: 8px; height: auto; padding: 16px 0 8px; }
+  .lw-console-sidebar[data-rail="true"] .lw-console-brand-name { display: none; }
+  .lw-console-sidebar[data-rail="true"] .lw-console-rail-button { margin: 0; }
+  .lw-console-sidebar[data-rail="true"] .lw-console-nav { overflow-x: hidden; padding: 8px 0 16px; }
+  .lw-console-sidebar[data-rail="true"] .lw-console-nav h2 { height: 1px; margin: 12px 16px; overflow: hidden; font-size: 0; background: var(--lw-console-chrome-line); }
+  .lw-console-sidebar[data-rail="true"] .lw-console-nav a { justify-content: center; width: 40px; margin: 0 auto; padding: 0; }
+  .lw-console-sidebar[data-rail="true"] .lw-console-nav-label { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .lw-console-sidebar[data-rail="true"] .lw-console-operator { flex-direction: column; padding: 12px 0; }
+  .lw-console-sidebar[data-rail="true"] .lw-console-operator-text { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .lw-console-sidebar[data-rail="true"] .lw-console-operator .lw-console-icon-button { margin: 0; }
+}
+.lw-console-rail-button:active, .lw-console-drawer-close:active, .lw-console-operator .lw-console-icon-button:active { background: var(--lw-console-chrome-active); color: var(--lw-console-chrome-strong); transform: translateY(1px); }
+.lw-console-rail-button, .lw-console-operator .lw-console-icon-button { transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease, color 120ms ease, transform 120ms ease; }
+@media (min-width: 1025px) { .lw-console-drawer-close { display: none; } }
+@media (max-width: 1024px) {
+  .lw-console-sidebar { position: fixed; inset: 0 auto 0 0; width: min(288px, 85vw); height: auto; transform: translateX(-100%); transition: transform .2s ease; }
+  .lw-console[data-nav="open"] .lw-console-sidebar { transform: none; box-shadow: var(--lw-shadow-3); }
+  .lw-console-rail-button { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lw-console-sidebar, .lw-console[data-nav="open"] .lw-console-sidebar, .lw-console-nav-chevron, .lw-console-rail-button, .lw-console-operator .lw-console-icon-button { transition: none; }
+  .lw-console-rail-button:active, .lw-console-drawer-close:active, .lw-console-operator .lw-console-icon-button:active { transform: none; }
+}
+}

@@ -10,6 +10,7 @@ import { ChipPicker, FormField, FormSection } from '../../react/services/form-la
 import { JsonEditor, type TypedField, TypedFields } from '../../react/services/json-editor.tsx';
 import { consolePage } from '../../react/services/page.mts';
 import { errorText } from '../../react/services/client.mts';
+import '../../react/services/css/setting.css';
 
 export const meta = consolePage({
   path: '/settings',

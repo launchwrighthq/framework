@@ -81,12 +81,12 @@ describe('CONSOLE_CSS', () => {
       expect(tokens).toContain(value);
     }
     expect(rule('.lw-console-grid-toolbar :is(.lw-button, .lw-input__field, .lw-select__field, .lw-toggle-group__item)')).toContain('height: 32px');
-    expect(rule(':where(.lw-console) :is(.lw-card, .lw-stat-card)')).toContain('padding: 20px; border-radius: var(--lw-console-card-radius); box-shadow: var(--lw-console-card-shadow)');
+    expect(rule(':where(.lw-console) :is(.lw-card, .lw-stat-card):not(x)')).toContain('padding: 20px; border-radius: var(--lw-console-card-radius); box-shadow: var(--lw-console-card-shadow)');
   });
 
   it('takes the accent from the theme and never names a blue', () => {
     expect(rule('.lw-console-nav a[aria-current="page"], .lw-console-nav-parent[data-active="true"]')).toContain('color: var(--lw-console-chrome-accent)');
-    expect(CONSOLE_CSS).toContain('--lw-console-chrome-accent: color-mix(in srgb, var(--lw-color-primary) 72%, #ffffff)');
+    expect(CONSOLE_CSS).toContain('--lw-console-chrome-accent: var(--lw-sidebar-accent, color-mix(in srgb, var(--lw-color-primary) 72%, var(--lw-console-chrome-strong)))');
     expect(CONSOLE_CSS.match(/#(1a40c2|3b5bdb|2563eb|3b82f6)\b/gi)).toBeNull();
   });
 
@@ -118,14 +118,14 @@ describe('CONSOLE_CSS', () => {
   });
 
   it('puts the cards of a two-column row side by side above 1024 px only', () => {
-    const wide = CONSOLE_CSS.slice(CONSOLE_CSS.lastIndexOf('@media (min-width: 1025px)'));
-    expect(wide).toContain('.lw-console-card-row[data-columns="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }');
+    const wide = CONSOLE_CSS.split('@media (min-width: 1025px) {').slice(1).map((block) => block.slice(0, block.indexOf('\n}')));
+    expect(wide.filter((block) => block.includes('.lw-console-card-row[data-columns="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }'))).toHaveLength(1);
     expect(rule('.lw-console-card-row')).toContain('grid-template-columns: minmax(0, 1fr)');
   });
 
   it('moves the header items to a row of their own under 1024 px', () => {
     const narrow = CONSOLE_CSS.slice(CONSOLE_CSS.indexOf('@media (max-width: 1024px)'));
-    const line = narrow.split('\n').find((l) => l.trim().startsWith('.lw-console-header-items {'));
+    const line = narrow.split('\n').find((l) => l.startsWith('  .lw-console-header-items {'));
     expect(line).toContain('flex: 1 0 100%');
     expect(narrow).toContain('.lw-console-tools { display: contents; }');
   });
@@ -136,9 +136,12 @@ describe('CONSOLE_CSS', () => {
     const has = (selector: string, state: string): boolean => lines.some((l) => l.split(' {')[0]?.split(', ').some((s) => s.trim() === `${selector}:${state}`));
     expect(buttons.filter((selector) => !has(selector, 'active'))).toEqual([]);
     expect(rule('.lw-console-theme button:not([aria-pressed="true"]):hover')).toContain('var(--lw-color-surface-container)');
-    expect(rule('.lw-console-rail-button, .lw-console-icon-button, .lw-console-theme button, .lw-console-row-menu .lw-menu__trigger')).toContain('transform 120ms ease');
-    const reduced = CONSOLE_CSS.slice(CONSOLE_CSS.indexOf('.lw-console-row-menu .lw-menu__trigger { transition'));
-    expect(reduced.slice(0, reduced.indexOf('\n}'))).toContain('{ transform: none; }');
+    const pressed = ['.lw-console-rail-button, .lw-console-operator .lw-console-icon-button', '.lw-console-icon-button, .lw-console-theme button', '.lw-console-row-menu .lw-menu__trigger'];
+    const moves = pressed.map((selector) => lines.some((l) => l.startsWith(`${selector} { transition:`) && l.includes('transform 120ms ease')));
+    expect(moves).toEqual(pressed.map(() => true));
+    const reduced = CONSOLE_CSS.split('@media (prefers-reduced-motion: reduce) {').slice(1).map((block) => block.slice(0, block.indexOf('\n}')));
+    const stopped = ['.lw-console-rail-button:active', '.lw-console-icon-button:active', '.lw-console-row-menu .lw-menu__trigger:active'];
+    expect(stopped.filter((selector) => !reduced.some((block) => block.split('\n').some((l) => l.includes(selector) && l.includes('transform: none'))))).toEqual([]);
   });
 
   it('draws the focus ring of a sort header as a box shadow', () => {

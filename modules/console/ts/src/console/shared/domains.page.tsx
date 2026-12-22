@@ -11,6 +11,7 @@ import { type PillTone, StatePill, TimeCell } from '../../react/services/grid-ce
 import type { RowAction } from '../../react/services/grid-row-actions.tsx';
 import { consolePage } from '../../react/services/page.mts';
 import { ActionButton, PageHeader } from '../../react/services/page-header.tsx';
+import '../../react/services/css/cell.css';
 
 export const meta = consolePage({
   path: '/domains',

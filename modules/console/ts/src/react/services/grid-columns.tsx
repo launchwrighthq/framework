@@ -7,6 +7,7 @@ import { applyLayout, clampWidth, type ColumnLayout, isColumnLayout, withWidth }
 import { columnWidths, headerEstimate, SORT_MARK_WIDTH, type WidthSpec } from './grid-widths.mts';
 import type { Translate } from './i18n.mts';
 import { usePreference } from './preferences.mts';
+import './css/grid.css';
 
 export interface ColumnLayoutState<R> {
   /** Every column in the saved order, with its visibility. */

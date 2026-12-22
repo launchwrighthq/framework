@@ -8,6 +8,7 @@ import type { RowAction } from '../../react/services/grid-row-actions.tsx';
 import { consolePage } from '../../react/services/page.mts';
 import { Link, useSearchParams } from '../../react/services/router.tsx';
 import { NewUsersChart, UserFigures } from './user-figures.tsx';
+import '../../react/services/css/cell.css';
 
 export const meta = consolePage({
   path: '/users',

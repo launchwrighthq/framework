@@ -4,7 +4,7 @@
 import { Button, type ButtonProps, SectionHead } from '@launchwrighthq/ui/react';
 import { type ReactNode, useContext, useEffect } from 'react';
 import { type ConsoleIconName, Icon } from './icons.tsx';
-import { PageActions, PageActionsContext, PageHeadContext } from './page-actions.tsx';
+import { PageActions, PageActionsContext, type PageCrumb, PageHeadContext } from './page-actions.tsx';
 import { useNavigate } from './router.tsx';
 
 export interface ActionButtonProps extends ButtonProps {
@@ -58,20 +58,25 @@ export interface PageHeaderProps {
   title?: string;
   /** The muted line under the title. */
   description?: string;
+  /** The breadcrumb steps between the sidebar entry and the title. A step with `to` is a link that the leave guard holds. */
+  crumbs?: readonly PageCrumb[];
   /** The other buttons, before the primary action. */
   actions?: ReactNode;
   primary?: PrimaryActionProps;
 }
 
 /** The title, the actions and the primary action of a page. */
-export function PageHeader({ title, description, actions, primary }: PageHeaderProps): ReactNode {
+export function PageHeader({ title, description, crumbs, actions, primary }: PageHeaderProps): ReactNode {
   const inShell = useContext(PageActionsContext) !== null;
   const setHead = useContext(PageHeadContext);
+  // A text, so a page that writes its crumbs inline sets the head once and not on each render.
+  const trail = JSON.stringify(crumbs ?? []);
   useEffect(() => {
-    if (setHead === null || (title === undefined && description === undefined)) return undefined;
-    setHead({ title, description });
+    const steps = JSON.parse(trail) as PageCrumb[];
+    if (setHead === null || (title === undefined && description === undefined && steps.length === 0)) return undefined;
+    setHead({ title, description, crumbs: steps });
     return () => setHead(null);
-  }, [setHead, title, description]);
+  }, [setHead, title, description, trail]);
   const buttons =
     actions === undefined && primary === undefined ? null : (
       <>

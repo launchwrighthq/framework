@@ -48,8 +48,9 @@ function OverlayForm<T extends Record<string, unknown>>({ form, onSubmit, submit
 
 /** A create form of up to 4 fields in a modal dialog. */
 export function FormDialog<T extends Record<string, unknown>>(props: FormDialogProps<T>): ReactNode {
+  const { t } = useConsole();
   return (
-    <Dialog open={props.open} onClose={props.onClose} title={props.title} description={props.description} className="lw-console-form-dialog">
+    <Dialog open={props.open} onClose={props.onClose} title={props.title} description={props.description} closeLabel={t('console.form.close')} className="lw-console-form-dialog">
       <OverlayForm {...props} />
     </Dialog>
   );

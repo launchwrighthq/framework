@@ -55,6 +55,7 @@ export {
   RangeSelect,
   type RangeSelectProps,
   ShareFigure,
+  type ShareFigureProps,
   Sparkline,
   type SparklineProps,
   StackedBars,
@@ -76,7 +77,7 @@ export { FUNNEL_VERTICAL_BELOW, FunnelChart, type FunnelChartProps, type FunnelS
 export { WORLD_MAP_HEIGHT, WORLD_MAP_WIDTH } from './services/world-map-size.mts';
 export { type ConsoleRange, isConsoleRange, RANGES, type RangeSpan, rangeSpan, type Span, startOfUtcDay } from './services/ranges.mts';
 export { CONSOLE_CSS } from './services/css.mts';
-export { clearPollCache, type Poll, type PollOptions, refreshAll, useLastAnswer, usePoll, useWrite, type Write, type WriteOptions } from './services/data.mts';
+export { clearPollCache, type Poll, type PollOptions, refreshAll, useLastAnswer, usePoll, useRefreshing, useWrite, type Write, type WriteOptions } from './services/data.mts';
 export {
   DataGrid,
   type DataGridCommonProps,
@@ -103,6 +104,7 @@ export {
 export { type FilterChip, FilterChips, type FilterChipsProps } from './services/filter-chips.tsx';
 export { PAGE_SIZES, pageSizeKey } from './services/grid-pager.tsx';
 export { type RowAction } from './services/grid-row-actions.tsx';
+export { LoadFailure, type LoadFailureProps, ReadFailure, type ReadFailureProps } from './services/load-failure.tsx';
 export { SEARCH_KEY, staticPage, staticRows } from './services/grid-static.mts';
 export { SEARCH_DEBOUNCE_MS } from './services/grid-toolbar.tsx';
 export { ACTIONS_WIDTH, columnWidths, KIND_MIN_WIDTH, TEXT_MAX_WIDTH, type WidthSpec } from './services/grid-widths.mts';
@@ -164,7 +166,7 @@ export {
   type PageEntry,
   type PageScope,
 } from './services/page.mts';
-export { HeaderSlot, HeaderSlotContext, PageActions, PageActionsContext, type PageActionsSlot, type PageHead, PageHeadContext } from './services/page-actions.tsx';
+export { HeaderSlot, HeaderSlotContext, PageActions, PageActionsContext, type PageActionsSlot, type PageCrumb, type PageHead, PageHeadContext } from './services/page-actions.tsx';
 export { ActionButton, type ActionButtonProps, PageHeader, type PageHeaderProps, PrimaryAction, type PrimaryActionProps } from './services/page-header.tsx';
 export { activeNavItem, crumbTrail, type NavLocation, navParentOf } from './services/nav-active.mts';
 export { NAV_COUNT_MS, OperatorFooter, RAIL_QUERY, Sidebar, SIDEBAR_CLOSED_KEY, SIDEBAR_ID, SIDEBAR_OPEN_KEY, SIDEBAR_RAIL_KEY, type SidebarProps, useSidebarRail } from './services/sidebar.tsx';

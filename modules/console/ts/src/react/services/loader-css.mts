@@ -11,6 +11,8 @@ export const LOADER_CSS = `
 .lw-console-loader-column { display: flex; flex-direction: column; align-items: center; width: min(320px, 100%); text-align: center; }
 .lw-console-loader-brand { display: flex; flex-direction: column; align-items: center; gap: 16px; }
 .lw-console-loader-mark { display: grid; place-items: center; box-sizing: border-box; width: 64px; height: 64px; border-radius: 16px; background: var(--lw-console-loader-accent); color: var(--lw-color-on-primary, light-dark(#ffffff, #0a0a0a)); font-size: 26px; font-weight: 600; line-height: 1; box-shadow: 0 8px 24px -8px color-mix(in srgb, var(--lw-console-loader-accent) 60%, transparent); }
+[data-theme="light"] .lw-console-loader { color-scheme: light; }
+[data-theme="dark"] .lw-console-loader { color-scheme: dark; }
 img.lw-console-loader-mark { background: none; box-shadow: none; object-fit: contain; }
 .lw-console-loader-name { font-size: 20px; font-weight: 600; line-height: 1.3; letter-spacing: -.01em; }
 .lw-console-loader-ring { display: block; box-sizing: border-box; width: 40px; height: 40px; margin-top: 32px; border: 4px solid color-mix(in srgb, var(--lw-console-loader-accent) 20%, transparent); border-top-color: var(--lw-console-loader-accent); border-radius: 50%; animation: lw-console-loader-spin .8s linear infinite; }

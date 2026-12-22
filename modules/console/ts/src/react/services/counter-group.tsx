@@ -9,6 +9,7 @@ import { useT } from './chart-frame.tsx';
 import { RangeSelect } from './chart-range.tsx';
 import { StatStrip, type StatStripCell } from './chart-stat-strip.tsx';
 import type { ConsoleRange } from './ranges.mts';
+import './css/chart.css';
 
 export interface Counter {
   key: string;

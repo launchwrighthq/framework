@@ -10,6 +10,7 @@ export { type RangePollOptions, RangeSelect, type RangeSelectProps, useRangePoll
 export { type ChartSpan, fillSpan } from './chart-span.mts';
 export { Sparkline, type SparklineProps } from './chart-sparkline.tsx';
 export { type ChartLine, MAX_BAR_PX, StackedBars, type StackedBarsProps } from './chart-stacked-bars.tsx';
-export { ShareFigure, StatStrip, type StatStripCell, type StatStripProps } from './chart-stat-strip.tsx';
+export { ShareFigure, type ShareFigureProps } from './chart-share-figure.tsx';
+export { StatStrip, type StatStripCell, type StatStripProps } from './chart-stat-strip.tsx';
 export { TimeSeries, type TimeSeriesProps } from './chart-time-series.tsx';
 export { ChartTooltipBox, type ChartTooltipBoxProps, type TooltipNote, type TooltipReading, tooltipReadings } from './chart-tooltip.tsx';

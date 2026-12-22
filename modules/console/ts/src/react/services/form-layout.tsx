@@ -1,9 +1,10 @@
 // The form layout of a long console form: sections in cards with one or two columns of fields, a
 // preview column that stays in view, and a footer with the actions that sticks to the bottom of
 // the window. A field carries its label, an info tip, a hint, a character counter and its error.
-import { cx, InfoTooltip, ToggleGroup, useKitClass } from '@launchwrighthq/ui/react';
-import { type ReactNode, useId } from 'react';
+import { cx, Field, FormSection as KitFormSection, ToggleGroup, useKitClass } from '@launchwrighthq/ui/react';
+import type { ReactNode } from 'react';
 import { useConsole } from './context.tsx';
+import './css/form.css';
 
 export interface FormLayoutProps {
   /** The sections of the form. */
@@ -37,20 +38,12 @@ export interface FormSectionProps {
   children: ReactNode;
 }
 
-/** A card of the form with a head and a grid of fields. */
-export function FormSection({ title, info, actions, columns = 1, children }: FormSectionProps): ReactNode {
-  const id = useId();
+/** The `FormSection` of the kit as a card of the page. */
+export function FormSection({ title, info, actions, columns, children }: FormSectionProps): ReactNode {
   return (
-    <section className="lw-console-form-section" aria-labelledby={id}>
-      <header className="lw-console-form-section-head">
-        <h2 id={id}>{title}</h2>
-        {info === undefined ? null : <InfoTooltip text={info} />}
-        {actions === undefined ? null : <div className="lw-console-form-section-actions">{actions}</div>}
-      </header>
-      <div className="lw-console-form-fields" data-columns={columns}>
-        {children}
-      </div>
-    </section>
+    <KitFormSection variant="card" level={2} title={title} info={info} action={actions} columns={columns} className="lw-console-form-section">
+      {children}
+    </KitFormSection>
   );
 }
 
@@ -76,38 +69,28 @@ export interface FormFieldProps {
   children: (control: FormControlProps) => ReactNode;
 }
 
-/** A labelled field with an info tip, a hint or an error, and a character counter. */
+/** The `Field` of the kit with the words of the console: an info tip, a hint or an error, and a character counter. */
 export function FormField({ label, info, hint, error, count, wide, children }: FormFieldProps): ReactNode {
   const { t } = useConsole();
-  const id = useId();
-  const note = error ?? hint;
-  const control: FormControlProps = {
-    id,
-    ...(note === undefined ? {} : { 'aria-describedby': `${id}-note` }),
-    ...(error === undefined ? {} : { 'aria-invalid': true as const }),
-  };
   return (
-    <div className="lw-console-field" data-wide={wide ? 'true' : undefined}>
-      <div className="lw-console-field-head">
-        <label htmlFor={id}>{label}</label>
-        {info === undefined ? null : <InfoTooltip text={info} label={t('console.form.info', { label })} />}
-      </div>
-      {children(control)}
-      {note === undefined && count === undefined ? null : (
-        <div className="lw-console-field-foot">
-          {note === undefined ? null : (
-            <p id={`${id}-note`} className={error === undefined ? 'lw-console-field-hint' : 'lw-console-field-error'} role={error === undefined ? undefined : 'alert'}>
-              {note}
-            </p>
-          )}
-          {count === undefined ? null : (
-            <span className="lw-console-field-count" data-over={count.length > count.max ? 'true' : undefined}>
-              {t('console.form.count', { count: count.length, max: count.max })}
-            </span>
-          )}
-        </div>
-      )}
-    </div>
+    <Field
+      className="lw-console-field"
+      label={label}
+      tip={info}
+      tipLabel={t('console.form.info', { label })}
+      hint={hint}
+      error={error}
+      count={count && { ...count, text: t('console.form.count', { count: count.length, max: count.max }) }}
+      wide={wide}
+    >
+      {({ id, 'aria-describedby': describedBy, 'aria-invalid': invalid }) =>
+        children({
+          id,
+          ...(describedBy === undefined ? {} : { 'aria-describedby': describedBy }),
+          ...(invalid === undefined ? {} : { 'aria-invalid': true as const }),
+        })
+      }
+    </Field>
   );
 }
 

@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { shortId } from '../../react/services/cell-format.mts';
 import { PersonCell } from '../../react/services/grid-cells.tsx';
 import type { Person } from './people.mts';
+import '../../react/services/css/cell.css';
 
 /** A short id and a button that copies the whole id. */
 export function IdCopy({ id }: { id: string }): ReactNode {
