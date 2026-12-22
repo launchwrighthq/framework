@@ -11,7 +11,7 @@ from launchwright.kernel import LaunchwrightError
 from ..agent.services.orphans import HostProcess
 from ..agent.services.process import ReplicaSpec
 from ..agent.services.vram import VramReading
-from ..broker.services.wire import BeatReply, CodeReport, RegisterReply, ServiceBeat
+from ..broker.services.wire import BeatReply, CodeReport, RegisterReply, ServiceBeat, ServiceTuning
 
 
 @dataclass
@@ -89,7 +89,8 @@ class FakeProcessTable:
 
 class FakeBrokerClient:
     """Answers register and beat. ``silent`` makes each beat fail; ``drain`` asks for a drain;
-    ``code`` names the code of the pool in each beat reply. ``codes`` holds each code report,
+    ``code`` names the code of the pool in each beat reply, and ``settings`` the live service
+    settings, with None for a broker that knows none. ``codes`` holds each code report,
     ``vram`` each VRAM reading of a beat, and ``service_reports`` the services of the register
     and of each beat."""
 
@@ -99,6 +100,7 @@ class FakeBrokerClient:
         self.silent = False
         self.drain = False
         self.code: str | None = None
+        self.settings: dict[str, ServiceTuning] | None = None
         self.beats: list[int] = []
         self.codes: list[CodeReport | None] = []
         self.vram: list[VramReading | None] = []
@@ -127,7 +129,7 @@ class FakeBrokerClient:
         self.codes.append(code)
         self.vram.append(vram)
         self.service_reports.append(services)
-        return BeatReply(drain=self.drain, code=self.code)
+        return BeatReply(drain=self.drain, code=self.code, services=self.settings)
 
 
 class FakeProbe:

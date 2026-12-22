@@ -37,10 +37,11 @@ function CreateKeySheet({ open, onClose, onCreated }: { open: boolean; onClose: 
       form.reset(EMPTY);
       onCreated(created.key);
     },
+    toastErrors: !open,
     refusals: { 'api.key.not-held': 'A key can only have leaves that you hold.' },
   });
   return (
-    <FormSheet open={open} onClose={onClose} title="New API key" description="A key holds a part of your leaves. The console shows it once." form={form} busy={write.busy} submitLabel="Create key" onSubmit={(v) => write.run(v)}>
+    <FormSheet open={open} onClose={onClose} title="New API key" description="A key holds a part of your leaves. The console shows it once." form={form} busy={write.busy} error={write.errorText} submitLabel="Create key" onSubmit={(v) => write.run(v)}>
       <ZodFields form={form} fields={[{ key: 'name', label: 'Name', kind: 'text', max: NAME_MAX, hint: 'For example the script or the service that holds the key.' }]} />
       <FormField label="Scopes" info="The key can call only the endpoints of these leaves." error={form.errors.scopes}>
         {() => <ChipMultiPicker label="Scopes" options={me.permissions.map((leaf) => ({ value: leaf, label: leaf }))} value={form.values.scopes} onChange={(scopes) => form.set('scopes', scopes)} />}

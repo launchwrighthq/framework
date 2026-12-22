@@ -38,7 +38,7 @@
     },
     "withdrawn": {
       "minor": 10000,
-      "lastAt": "2026-12-20T11:51:47.992Z"
+      "lastAt": "2026-12-22T03:11:36.565Z"
     },
     "wallet": {
       "rail": "usdt_trc20",
@@ -50,18 +50,18 @@
     "open": null,
     "requests": [
       {
-        "id": "01a2934b-2d71-750d-991e-8ee59575ebd0",
-        "requestId": "01a2934b-2d74-70d1-8244-f8e19849f326",
+        "id": "01a29bbb-a7b0-759a-8308-9c969c22f5ce",
+        "requestId": "01a29bbb-a7b4-7747-b50c-5b2d8f4a1c57",
         "amountMinor": 10000,
         "currency": "USD",
         "rail": "usdt_trc20",
         "railLabel": "USDT on TRC-20 (Tron)",
         "address": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
         "state": "paid",
-        "requestedAt": "2026-12-20T11:51:47.391Z",
-        "decidedAt": "2026-12-20T11:51:47.992Z",
-        "txHash": "5c8aaa0c590c848ed3afa418b630902c87f42f73d59340ffb54ddb54fed5b6e6",
-        "explorerUrl": "https://tronscan.org/#/transaction/5c8aaa0c590c848ed3afa418b630902c87f42f73d59340ffb54ddb54fed5b6e6",
+        "requestedAt": "2026-12-22T03:11:35.855Z",
+        "decidedAt": "2026-12-22T03:11:36.565Z",
+        "txHash": "55fe76cfe167d5c9ab061d771b463a002693e3083341428bcdda80570edbd213",
+        "explorerUrl": "https://tronscan.org/#/transaction/55fe76cfe167d5c9ab061d771b463a002693e3083341428bcdda80570edbd213",
         "note": null,
         "reason": null
       }
@@ -70,7 +70,7 @@
       "group": "day",
       "rows": [
         {
-          "start": "2026-12-20",
+          "start": "2026-12-22",
           "payments": 0,
           "goals": 1,
           "earnedMinor": 2500,

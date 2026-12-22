@@ -113,6 +113,7 @@ export const CONSOLE_TOP_ENTRIES: readonly TopEntry[] = [
       { path: '/approvals', tab: 'console.nav.approvals' },
       { path: '/audit', tab: 'console.nav.audit' },
       { path: '/ratelimit', tab: 'console.nav.ratelimit' },
+      { path: '/gpu', tab: 'console.nav.gpu' },
     ],
   },
   {

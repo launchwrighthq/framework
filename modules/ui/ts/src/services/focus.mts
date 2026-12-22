@@ -16,6 +16,15 @@ export function tabbables(root: Element): HTMLElement[] {
 }
 
 /**
+ * The control that takes the focus when `root` opens: the first one in its `data-autofocus="true"`
+ * element, else the first one in `root`. An info button (`data-autofocus="false"`) comes last.
+ */
+export function startControl(root: Element): HTMLElement | undefined {
+  const area = root.querySelector('[data-autofocus="true"]') ?? root;
+  return tabbables(area).find((el) => el.dataset['autofocus'] !== 'false') ?? tabbables(root)[0];
+}
+
+/**
  * True when the focus sits in another open modal panel than `own`. A closing overlay then leaves
  * the focus there: handing it back to the page would take it from the panel that is on screen.
  */

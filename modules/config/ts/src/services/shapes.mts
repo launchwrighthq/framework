@@ -8,7 +8,7 @@ import { BUILTIN_SCOPES, type BuiltinScope, type ScopeIds } from './scopes.mts';
 
 /**
  * Where an override row applies: a built-in scope or a custom scope of the `config` section.
- * The default precedence is machine, each custom scope, tenant, global, then the default.
+ * The default precedence is machine, each custom scope, tenant, environment, global, then the default.
  */
 export type ConfigScope = BuiltinScope | (string & {});
 
@@ -30,7 +30,10 @@ export const DEFAULT_CHANNEL = 'lw_config';
 export interface ReadOptions {
   /** The tenant of the read. A tenant row applies only to a key with scope `tenant`. */
   tenantId?: string | undefined;
-  /** The id of each custom scope of the read, for example `{ account: 'a1' }`. A row applies only to a key that takes its scope. */
+  /**
+   * The id of each custom scope of the read, for example `{ account: 'a1' }`. A row applies only to
+   * a key that takes its scope. `environment` defaults to the environment of the service.
+   */
   scopeIds?: ScopeIds | undefined;
 }
 
@@ -44,7 +47,7 @@ export interface ScopedConfig {
 export interface WriteOptions {
   /** Default `global`. */
   scope?: ConfigScope | undefined;
-  /** The tenant id for `tenant`, the id of a custom scope. For `machine`, default this machine. Not used for `global`. */
+  /** The tenant id for `tenant`, the id of a custom scope. For `machine`, default this machine. For `environment`, default the environment of the service. Not used for `global`. */
   scopeId?: string | undefined;
   /**
    * Runs in the transaction of the change, after the row and the audit row, for example to write
@@ -76,6 +79,13 @@ export interface ConfigWriteChange {
   actor: string;
   reason: string;
 }
+
+/**
+ * Judges a change that a JSON Schema cannot judge, such as a value that depends on another key. It
+ * runs in the transaction of the change, after the override row and the audit row, so a read
+ * through `tx` holds the change. A throw rolls the change back.
+ */
+export type ConfigGuard = (change: ConfigWriteChange, opts: { tx: Db }) => Promise<void>;
 
 /** One stored override, as the cache holds it. An invalid row keeps its error. */
 export interface OverrideRow {
@@ -131,6 +141,8 @@ export interface ConfigField {
   scope: KeyScope;
   /** The scopes besides `global` and `machine` that take a row of the key. */
   scopes: string[];
+  /** The environment of the read, for a key that takes scope `environment`. */
+  environment?: string;
   /** The family pattern, for a family field (`key` is the pattern) and for each member key with a stored row. */
   family?: string;
   secret: boolean;
@@ -158,6 +170,8 @@ export interface ConfigServiceOptions {
   registry: ConfigRegistry;
   /** The id of this machine. A machine row applies when its scope id is this id. */
   machineId: string;
+  /** The environment of this process, for example `production`: the default scope id of the `environment` rows. */
+  environment?: string | undefined;
   log?: Logger;
   /** The refresh interval. 0 turns the interval off. Default 30 s. */
   refreshMs?: number;

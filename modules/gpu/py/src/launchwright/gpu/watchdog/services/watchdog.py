@@ -141,10 +141,10 @@ async def reap_silent(
     boot_grace_seconds: float,
     now: datetime | None = None,
 ) -> list[HostRecord]:
-    """Release every live host that is silent for ``deadline_seconds`` or more."""
+    """Release every own live host that is silent for ``deadline_seconds`` or more."""
     at = now or fleet.clock()
     reaped: list[HostRecord] = []
-    for host in await fleet.store.hosts():
+    for host in await fleet.planned_hosts():
         if silent_for(host, at, boot_grace_seconds) >= deadline_seconds:
             reaped.append(await fleet.release(host.id, NO_BEAT))
     return reaped
@@ -172,7 +172,7 @@ async def reap_slow(
     in the plan, else ``deadline_seconds``."""
     at = now or fleet.clock()
     reaped: list[HostRecord] = []
-    for listed in await fleet.store.hosts():
+    for listed in await fleet.planned_hosts():
         pool = fleet.plan.pools.get(listed.pool)
         own = None if pool is None else pool.ready_deadline_seconds
         deadline = deadline_seconds if own is None else own

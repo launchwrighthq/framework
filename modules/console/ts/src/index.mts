@@ -18,6 +18,7 @@ export * from './services/queue-wire.mts';
 export { consoleTables, preferences } from './schema.mts';
 export { type ConsoleInfo, consoleInfo, consoleModules, consoleSettings, installedModules, meOf, MOUNTED_ONLY_MODULES, type OperatorProfile, type OperatorProfileSource } from './services/info.mts';
 export { PREFERENCE_KEY, type PreferenceOwner, type PreferenceService, PreferenceStore } from './services/preferences.mts';
+export { holdsGlobally, requireGlobalLeaf } from './services/global-leaf.mts';
 export { refusalStatus, refusing } from './services/refusals.mts';
 export { type AdminQuery, listAdmins, listRoles } from './services/roles.mts';
 export * from './services/wire.mts';

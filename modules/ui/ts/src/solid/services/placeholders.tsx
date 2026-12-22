@@ -19,6 +19,8 @@ import {
   Y_TICKS,
 } from '../../services/placeholders.mts';
 import { cx, useKitClass } from './context.tsx';
+import '../../services/kit-css/skeleton.css';
+import '../../services/kit-css/placeholders.css';
 
 type ChartClass = (part: PartOf<'chart-skeleton'>) => string;
 

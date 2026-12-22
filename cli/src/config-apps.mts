@@ -1,9 +1,13 @@
 // Reads and edits section `apps` of `launchwright.config.ts` as text, with no code run.
 // `lw check` and tab completion read the apps this way; `lw add app` and
 // `lw add <module> --app` edit them. Section `apps` must be a literal: strings, lists and objects.
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { DEFAULT_APPS } from '@launchwrighthq/kernel';
 import { entries, type Entry, insertEntry, keyText, matching, objectAt, quoted, rootObject } from './config-edit.mts';
 import { configLiteral, LiteralReader, rootEntry } from './config-literal.mts';
+import { isFile } from './files.mts';
+import { PROJECT_MARKER } from './project.mts';
 import { CliError } from './registry.mts';
 
 /** The apps of the config text: section `apps`, or `DEFAULT_APPS` when the config has none. */
@@ -12,6 +16,12 @@ export function configApps(text: string): Record<string, Record<string, unknown>
   if (apps === undefined) return DEFAULT_APPS as Record<string, Record<string, unknown>>;
   if (typeof apps !== 'object' || apps === null || Array.isArray(apps)) throw new CliError('launchwright.config.ts: apps must be an object literal');
   return apps as Record<string, Record<string, unknown>>;
+}
+
+/** The apps of the project at `root`. A folder with no config file has `DEFAULT_APPS`. */
+export async function readProjectApps(root: string): Promise<Record<string, Record<string, unknown>>> {
+  const config = join(root, PROJECT_MARKER);
+  return (await isFile(config)) ? configApps(await readFile(config, 'utf8')) : (DEFAULT_APPS as Record<string, Record<string, unknown>>);
 }
 
 /**

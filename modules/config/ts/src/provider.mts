@@ -64,6 +64,7 @@ export const configProvider = provider({
         db,
         registry: withPythonKeys(c.get(CONFIG_REGISTRY), { root: projectRoot(process.cwd()), section: cfg }),
         machineId: cfg.machineId ?? hostname(),
+        environment: cfg.environment ?? c.get(CONFIG).env,
         log: app.log.child({ module: 'config' }),
         refreshMs: cfg.refreshMs,
         channel: cfg.channel,

@@ -1,7 +1,8 @@
 """Submodule ``placement``: the plan as data, the plan from the image recipes, reconcile,
-model-copy placement, load sources, the owner lease, rent suppression, machine quarantine and the
-runner."""
+model-copy placement, load sources, the leases, rent suppression, machine quarantine, the groups and
+card types, the settings in force and the runner."""
 
+from .services.cards import CardType, allows, card_of, offer_shape
 from .services.copies import (
     Copy,
     CopyHosts,
@@ -16,18 +17,54 @@ from .services.copies import (
     plan_copies,
     service_asks,
 )
+from .services.groups import Defaults, Group
 from .services.images import plan_with_images
-from .services.lease import LeaderPlacementLease, MemoryLeases, PlacementLease, lease_name
+from .services.lease import (
+    JobsLease,
+    LeaderJobsLease,
+    LeaderPlacementLease,
+    MemoryLeases,
+    PlacementLease,
+    jobs_lease_name,
+    lease_name,
+)
 from .services.loads import LoadSource, PostgresLoads, StaticLoads
 from .services.passes import PassSource, PassSourceBinding, PassValues
-from .services.plan import FleetPlan, ModelSpec, Pool, PoolVariant, load_plan, parse_plan
+from .services.plan import (
+    FleetPlan,
+    ModelSpec,
+    Pool,
+    PoolVariant,
+    load_plan,
+    merge_plans,
+    parse_plan,
+)
 from .services.quarantine import (
     Quarantine,
     QuarantineRules,
     quarantined,
     strike_reason,
 )
-from .services.reconcile import Action, Drain, Release, Rent, ServiceLoad, StopAll, reconcile
+from .services.reconcile import (
+    Action,
+    Drain,
+    PoolDemand,
+    Release,
+    Rent,
+    Resume,
+    ServiceLoad,
+    Stop,
+    StopAll,
+    reconcile,
+)
+from .services.resolve import (
+    FileLimits,
+    Resolved,
+    ResolvedValue,
+    ServiceSettings,
+    file_limits,
+    resolve,
+)
 from .services.runner import Applied, PlacementRunner, Step
 from .services.suppress import SLOW_START, Suppression, SuppressRules, rent_failed, suppressions
 
@@ -35,13 +72,19 @@ __all__ = [
     "SLOW_START",
     "Action",
     "Applied",
+    "CardType",
     "Copy",
     "CopyHosts",
     "CopyPlan",
     "CopyRules",
+    "Defaults",
     "Drain",
+    "FileLimits",
     "FleetPlan",
+    "Group",
     "HostRoom",
+    "JobsLease",
+    "LeaderJobsLease",
     "LeaderPlacementLease",
     "Load",
     "LoadSource",
@@ -54,29 +97,42 @@ __all__ = [
     "PlacementLease",
     "PlacementRunner",
     "Pool",
+    "PoolDemand",
     "PoolVariant",
     "PostgresLoads",
     "Quarantine",
     "QuarantineRules",
     "Release",
     "Rent",
+    "Resolved",
+    "ResolvedValue",
+    "Resume",
     "ServiceAsk",
     "ServiceLoad",
+    "ServiceSettings",
     "StaticLoads",
     "Step",
+    "Stop",
     "StopAll",
     "SuppressRules",
     "Suppression",
     "Unload",
+    "allows",
+    "card_of",
     "copy_rents",
+    "file_limits",
+    "jobs_lease_name",
     "lease_name",
     "load_plan",
+    "merge_plans",
+    "offer_shape",
     "parse_plan",
     "plan_copies",
     "plan_with_images",
     "quarantined",
     "reconcile",
     "rent_failed",
+    "resolve",
     "service_asks",
     "strike_reason",
     "suppressions",

@@ -443,6 +443,35 @@ async def empty_affinity_set(d: QueueDriver) -> None:
     await d.complete(free)
 
 
+async def only_affinity(d: QueueDriver) -> None:
+    k = _kind()
+    free = await d.enqueue(k, {}, tenant_id=None)
+    pinned = await d.enqueue(k, {}, tenant_id=None, affinity="h1")
+    assert await d.claim([k], "w1", 5_000, 10, affinity=["h2"], only_affinity=True) == []
+    claim_one = getattr(d, "claim_one", None)
+    if claim_one is not None:
+        taken = await claim_one(free, 0, [k], "w1", 5_000, affinity=["h1"], only_affinity=True)
+        assert taken is None
+    jobs = await d.claim([k], "w1", 5_000, 10, affinity=["h1"], only_affinity=True)
+    assert [job.id for job in jobs] == [pinned]
+    [other] = await d.claim([k], "w1", 5_000, 10, affinity=["h1"])
+    assert other.id == free
+    await d.complete(pinned)
+    await d.complete(free)
+
+
+async def wait_only_affinity(d: QueueDriver) -> None:
+    k = _kind()
+    free = await d.enqueue(k, {}, tenant_id=None)
+    wait_job = getattr(d, "wait_job", None)
+    if wait_job is not None:
+        found = await wait_job(None, [k], "w1", 5_000, 1, affinity=["h1"], only_affinity=True)
+        assert found is None
+    [job] = await d.claim([k], "w1", 5_000, 10)
+    assert job.id == free
+    await d.complete(free)
+
+
 #: The cases of a claim with a set of affinities. A TS worker claims only the jobs with no
 #: affinity, so they have their own kind and cases file.
 QUEUE_AFFINITY_CONTRACT = define_contract(
@@ -455,6 +484,13 @@ QUEUE_AFFINITY_CONTRACT = define_contract(
         ),
         ContractCase(
             "an empty affinity set claims only the jobs with no affinity", empty_affinity_set
+        ),
+        ContractCase(
+            "an affinity-only claim leaves the jobs with no affinity", only_affinity
+        ),
+        ContractCase(
+            "an affinity-only wait leaves a job with no affinity to the next claim",
+            wait_only_affinity,
         ),
     ],
     cases_file=CASES / "affinity.cases.json",

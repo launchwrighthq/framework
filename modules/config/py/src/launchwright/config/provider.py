@@ -11,7 +11,7 @@ from launchwright.config.services.listen import listen
 from launchwright.config.services.reader import ConfigReader, load_config_document
 from launchwright.config.services.registry import ConfigDocEntry, with_code_keys
 from launchwright.config.settings import ConfigSettings
-from launchwright.kernel import BootError, Clock, LaunchwrightError, Provider
+from launchwright.kernel import BootContext, BootError, Clock, LaunchwrightError, Provider
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 _BOOT_KEYS = {
@@ -47,7 +47,7 @@ class ConfigProvider(Provider):
 
     @provide
     async def reader(
-        self, settings: ConfigSettings, engine: AsyncEngine, clock: Clock
+        self, settings: ConfigSettings, engine: AsyncEngine, clock: Clock, boot: BootContext
     ) -> AsyncIterator[ConfigReader]:
         try:
             registry = with_code_keys(load_config_document(settings.document), self._keys)
@@ -55,6 +55,7 @@ class ConfigProvider(Provider):
                 engine,
                 registry,
                 machine_id=settings.machine_id or socket.gethostname(),
+                environment=settings.environment or boot.env,
                 table=settings.table,
                 audit_table=settings.audit_table,
                 channel=settings.channel,

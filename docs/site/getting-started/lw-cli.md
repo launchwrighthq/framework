@@ -11,13 +11,15 @@ sources:
   - cli/src/commands/make.mts
   - cli/src/services/ssr-check.mts
   - cli/src/services/ssr-rules.mts
+  - cli/src/services/image-check.mts
+  - modules/kernel/ts/src/services/dockerfile.mts
   - modules/build/ts/src/commands/build.command.mts
   - cli/src/commands/python.mts
   - cli/src/commands/completion.mts
   - modules/harness/README.md
 synced:
-  commit: 9f0160f6a
-  hash: sha256:a0e358e2c86b61422f5a3455494fbaa00c4d8737fcd90dee2ae366f973366293
+  commit: 45cf97413
+  hash: sha256:15dd0e7cba04b7c5a75141c22a869d6922d84bb9bc9e0330b9c9446f17bab635
 ---
 
 # The lw CLI
@@ -29,6 +31,7 @@ synced:
   - [Exit Codes](#exit-codes)
 - [Built-in Commands](#built-in-commands)
   - [The SSR Rules](#ssr-rules)
+  - [The Image Rules](#image-rules)
 - [Module Commands](#module-commands)
 - [Python Commands](#python-commands)
 - [Writing Project Commands](#writing-project-commands)
@@ -123,7 +126,7 @@ the exit codes of its commands.
 | `lw add app <name> --runtime node\|python\|web` | Adds an app: its folder, its entry in the `apps` section and its workspace entry. See [Directory Structure](directory-structure.md#the-apps-section). |
 | `lw add app <name> --template status` | Adds the status app from its template, with its config section, its `env.toml` in `env.files` and a deploy target. See [Status App](../operations/status-app.md#adding-the-status-app). |
 | `lw install` | Runs the package install, then `uv sync --all-packages` when the project has a `pyproject.toml`, with `--locked` when `uv.lock` exists. Link mode and the restore after it sync without `--locked`. With `LW_FRAMEWORK_DIR`, it links a framework checkout. See [Linking a Framework Checkout](#linking-a-framework-checkout). |
-| `lw check [--baseline]` | Checks the project layout, the domain module rules, the `apps` section and `contracts/apps.json`, the lanes of `queue.lanes` and the version copies. It applies the two rules of [The SSR Rules](#ssr-rules). It warns about a listed module whose required modules the project does not list (`modules.requires`). `--baseline` writes `domains-baseline.json` with the current domain findings, so that `lw check` accepts them. See [Directory Structure](directory-structure.md#checking-the-layout) and [Project Structure](project-structure.md#adopting-modules). |
+| `lw check [--baseline]` | Checks the project layout, the domain module rules, the `apps` section and `contracts/apps.json`, the lanes of `queue.lanes` and the version copies. It applies the two rules of [The SSR Rules](#ssr-rules) and the two of [The Image Rules](#image-rules). It warns about a listed module whose required modules the project does not list (`modules.requires`). `--baseline` writes `domains-baseline.json` with the current domain findings, so that `lw check` accepts them. See [Directory Structure](directory-structure.md#checking-the-layout) and [Project Structure](project-structure.md#adopting-modules). |
 | `lw apps contract [--check]` | Writes `contracts/apps.json` from the `apps` section and, with a Python app and an `env.toml`, the module sections and the overlay of each environment of `environments`. The Python env loader reads the file. Each app gets the modules that its modules require, and the command prints one `added` line per such app. `--check` writes nothing and exits 1 with the first difference. See [Environment](environment.md#using-the-values-in-code). |
 | `lw version [--env\|--json]` | Prints the stamp of the checkout: version, release id, commit and build time. See [Versioning and Releases](../operations/versioning.md). |
 | `lw release [patch\|minor\|major\|<X.Y.Z>] [--push] [--dry-run]` | Moves `VERSION`, writes the copies and the changelog, commits and tags. |
@@ -170,6 +173,50 @@ const genres = new Map<string, string>();
 
 The reason is required. `lw check` prints each allowance. A web app with `ssr: false` and no
 server-rendered Mini App is not checked.
+
+### The Image Rules {#image-rules}
+
+A Dockerfile that copies the source before it installs the dependencies installs them again on each
+code change. `lw check` reads the Dockerfiles as text, needs no Docker, and applies two rules:
+
+| Rule | It refuses |
+|---|---|
+| `image.layer-order` | The first dependency install after a `COPY` or `ADD` of source. |
+| `image.stamp-order` | Each dependency install after an `ARG` of `LW_VERSION`, `LW_RELEASE`, `LW_COMMIT` or `LW_BUILT_AT`. |
+
+It reads `<app path>/Dockerfile` of each `node` and `python` app, and each Dockerfile that an
+`images` step of `deploy/environments.toml` names in `build` or `extra`. A missing Dockerfile gives
+no finding.
+
+- An install is `npm ci`, `npm install`, `pnpm install`, `yarn install`, `uv sync`,
+  `uv pip install`, `pip install` or a short form such as `npm i`. An install of a tool, such as
+  `npm install -g pnpm`, does not count.
+- Source is the whole context, or a folder outside the root folders `vendor/` and `patches/`. A named
+  file and a `COPY --from` are no source.
+- A glob is source when it matches such a folder or a code file, as `src/*.ts` does. `package*` is no
+  source while it matches files such as `package.json` only. The check looks the glob up in the build
+  context, without the paths of `.dockerignore` and of the root `.gitignore`. A folder that
+  `.dockerignore` leaves out still counts when a later `!` line adds a path below it.
+- `$LW_APP_PATH` in a path is the app folder, so `$LW_APP_PATH/.nvmrc` is a named file.
+- `image.layer-order` counts only the first install of a package manager. A later one installs the
+  project packages. An install of named packages, such as `pip install awscli`, is not the first one.
+- `image.stamp-order` judges every dependency install.
+
+The finding names both lines and the fix. This is the finding of a `podcasts` API that copies first:
+
+```text
+apps/api/Dockerfile image.layer-order npm ci on line 4 runs after the COPY of the whole context on line 3, so each source change installs the dependencies again: copy only the manifests, the lockfile, vendor/ and patches/ before the install, and the source after it
+```
+
+[The Image Layers](../operations/ci.md#the-image-layers) shows the right order. An install that must
+stay carries a comment inside its `RUN`, or a comment line right above it:
+
+```text
+# lw-allow image.layer-order: the install script compiles packages/codec
+RUN npm ci
+```
+
+As for the SSR rules, the reason is required and `lw check` prints each allowance.
 
 ## Module Commands {#module-commands}
 
@@ -234,10 +281,10 @@ project root:
 |---|---|---|
 | `lw gpu ...` | `uv run lw-gpu ...` | `gpu-image` |
 | `lw gpu weights ...` | `uv run lw-weights ...` | `weights` |
-| `lw fleet up\|rent\|release\|down\|status\|shapes` | `uv run lw-fleet --config <file> ...` | `gpu` |
+| `lw fleet up\|rent\|release\|down\|status\|config\|groups\|hold\|stop\|resume\|shapes` | `uv run lw-fleet --config <file> ...` | `gpu` |
 
 The script gets the values of the local env file of the `dev` module (`dev.envFiles.local`,
-default `.env.local`). `lw fleet` writes the `gpu`, `queue`, `storage`, `db` and `stamp` sections
+default `.env.local`). `lw fleet` writes the `gpu`, `queue`, `storage`, `db`, `config` and `stamp` sections
 of the project config to a temporary file. Only you can read the file, and `lw fleet` deletes it after
 the run. Without uv on `PATH`, the command fails and names the uv install page.
 

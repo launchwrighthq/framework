@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a29bbb-8189-742b-a76b-49493cb81522",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a29bbb-8189-742b-a76b-49493cb81522",
+    "email": "ines.costa@example.com",
+    "displayName": "Ines Costa",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-12T03:11:26.089Z",
+    "identities": [],
+    "sessions": {
+      "live": 1,
+      "lastSeenAt": "2026-12-21T03:11:26.095Z"
+    }
+  }
+}

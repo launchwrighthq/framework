@@ -13,6 +13,8 @@ export function blobId(text: string): string {
 export class FakeGitTree implements GitRunner {
   readonly commits = new Map<string, Record<string, string>>();
   readonly calls: string[] = [];
+  /** The paths that are symbolic links in every commit. The text of such a file is its target. */
+  readonly links = new Set<string>();
 
   /** Adds a commit with the files of `base` and `changes`, and returns its sha. */
   commit(changes: Record<string, string>, base?: string): string {
@@ -30,7 +32,7 @@ export class FakeGitTree implements GitRunner {
     if (verb === 'ls-tree') {
       const files = this.commits.get(args[args.length - 1] as string);
       if (files === undefined) return missing('not a tree object');
-      return ok(Object.entries(files).map(([path, text]) => `100644 blob ${blobId(text)}\t${path}\0`).join(''));
+      return ok(Object.entries(files).map(([path, text]) => `${this.links.has(path) ? '120000' : '100644'} blob ${blobId(text)}\t${path}\0`).join(''));
     }
     if (verb === 'show') {
       const [sha, path] = (args[1] as string).split(/:(.*)/s);

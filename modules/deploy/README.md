@@ -294,6 +294,7 @@ The `images` step tags each app image by a hash of its build inputs at the deplo
 | Root manifests and lockfiles | `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `pyproject.toml`, `uv.lock`, `.dockerignore` |
 | Workspace packages | The packages of the pnpm workspace and the uv workspace that the app depends on, transitively |
 | Vendored packages | `vendor/` |
+| Copied files | Each path that a `COPY` or `ADD` line of the Dockerfile names. See "Inputs from the Dockerfile". |
 | Project additions | The globs of `inputs.<app>` |
 | Served web apps | The folder of each web app that the node app renders on the server, and of the client-rendered web app whose build it serves |
 
@@ -307,7 +308,8 @@ a file outside the commit cannot change the hash. The image ref is
 2. The apply runs `git archive` of the commit and builds each missing image with
    `docker buildx build --push --provenance=false`. The build args are `LW_APP_PATH`,
    `LW_VERSION` (the `VERSION` file at the commit), `LW_RELEASE` (`<commit count>-<sha7>`),
-   `LW_COMMIT` and `LW_BUILT_AT`. The digest comes from `--metadata-file`.
+   `LW_COMMIT` and `LW_BUILT_AT`. The digest comes from `--metadata-file`. See "The shared build
+   cache" for the second tag.
 3. `verify` copies each released digest to the tag `<repository>/<project>-<app>:<tag>` with
    `docker buildx imagetools create`. A copy that names another digest fails with
    `deploy.verify.tag`, which names the tag.
@@ -338,9 +340,50 @@ with the password on stdin. `ghcr` takes `GHCR_USER` and `GHCR_TOKEN`. `docr` ta
 also after a failure, so a run never reads or writes `~/.docker`.
 
 A path filter never decides a build, so a project checks that each folder is an input.
-`checkImageCoverage({ git, commit, apps, inputs, ignore })` gives one finding for each folder
-`apps/<x>`, `packages/<x>` or `modules/<x>` of the commit that is in no app image input and
-matches no glob of `ignore`. A guards test of the project fails on any finding.
+`checkImageCoverage({ git, commit, apps, inputs, build, extra, ignore })` gives one finding for each
+folder `apps/<x>`, `packages/<x>` or `modules/<x>` of the commit that is in no image input and
+matches no glob of `ignore`. A guards test of the project fails on any finding. Pass the `build`
+and `extra` settings of the step, so the check reads the same Dockerfiles and counts the extra
+images. A copied file covers its folder. A copied manifest, lockfile or `tsconfig*.json` alone, such as
+a `package.json` from `COPY --parents **/package.json`, does not: such a glob takes the file also from
+a package that the image does not hold.
+
+### Inputs from the Dockerfile
+
+The step reads each `COPY` and `ADD` line with no `--from` in the Dockerfile at the deploy commit.
+Each source counts from the build context. App images and extra images follow the same rules:
+
+| Source | Input |
+|---|---|
+| A file, a folder or a glob | Each file of the commit that it matches. A matched folder gives all its files. |
+| A symbolic link, or a path through one | The link, and the file or folder that it points to. A link that leaves the repository gives the link only, and the step log names the line. |
+| A path that matches no file of the commit | None. The step log names the line. A name such as `.npmr[c]`, the form of one file that may be absent, gives no log line. |
+| The whole repository, such as `COPY . .` with the root as context, also with `--exclude` | `launchwright.config.ts`, `env.toml`, `tsconfig.base.json` and `contracts/`, beside the other inputs of the image. |
+| `$LW_APP_PATH` in a path | The app folder. For an extra image, the `context` folder. |
+| Another variable, a URL or a wrong glob | None. The step log names the line. |
+
+A glob enters no linked folder that only its pattern matches. Name that folder in the `COPY` line.
+
+So a change of a copied file gives a new tag, with no entry in `inputs`. A `COPY` of a file
+that is an input already keeps the tag. With `COPY . .`, a file outside these inputs changes no tag:
+add it to `inputs.<app>`, or name it in a `COPY` line.
+
+The step log also names each dependency install in the wrong place, with the rule
+`image.layer-order` or `image.stamp-order`. `image.layer-order` judges the first install of a package
+manager, and `image.stamp-order` judges every dependency install. The step still builds. `lw check` fails on the same
+finding, and a `# lw-allow` comment turns it off (see "Dockerfile layers" in the `kernel` README).
+
+### The shared build cache
+
+Each push build adds a second tag, `<repository>/<project>-<app>:buildcache`, with an inline cache,
+and reads that tag. So a new machine or a CI runner reuses the dependency layers of the last push.
+
+- A tag that does not exist yet does not fail the build. The build runs without a cache and creates
+  the tag.
+- When two deploys push at the same time, the last tag wins. It holds a cache only.
+- The `--load` build of an image check reads the tag and writes none.
+- An image that the plan reuses has no build, so its tag stays.
+- `lw ci prune` keeps the tag. No release and no node reads it.
 
 ### Build location and extra images
 
@@ -387,8 +430,8 @@ domain = "manage.example.com"
 ```
 
 The tag of an extra image hashes its Dockerfile, the root manifests and lockfiles, the `context`
-folder (not the root) and the `inputs` globs. A root context has no folder, so `inputs` names what
-the image copies. The step builds only the extra images that a target of the environment lists. It
+folder (not the root), each path that its Dockerfile copies and the `inputs` globs. With a root
+context and `COPY . .`, `inputs` names the project files that the image needs. The step builds only the extra images that a target of the environment lists. It
 tags and pushes them like app images, `verify` checks and tags their digests, and the release step
 puts them in `apps` of the release under the same release id. An extra image has no env slice, so
 its env file is empty. Its service gets plain values from `environment`, and secret values from
@@ -898,8 +941,8 @@ must name the same release id, or `--id` names it. A target with one app also ta
 `apps`, else its `app`. For an app of `processes` it adds `<app>: processes <listed> (of <all>)`
 on standard error, so a build script still reads two fields. The `images` step of `lw deploy run`
 builds those images. The image stub of each runtime is in the `ci` module:
-`stubs/@runtime/node/Dockerfile` and `stubs/@runtime/python/Dockerfile`. Each takes the build arg `LW_APP_PATH`, the folder of the
-app.
+`stubs/@runtime/node/Dockerfile` and `stubs/@runtime/python/Dockerfile`. Each takes the build arg
+`LW_APP_PATH`, the folder of the app, and installs the dependencies before it copies the source.
 
 ### Node preparation
 

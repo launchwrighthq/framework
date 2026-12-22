@@ -31,6 +31,8 @@ import { deployProvider } from '@launchwrighthq/deploy';
 import { devProvider } from '@launchwrighthq/dev';
 import { edgeProvider } from '@launchwrighthq/edge';
 import { envProvider } from '@launchwrighthq/env';
+import { gpuProvider } from '@launchwrighthq/gpu';
+import { gpuConsole } from '@launchwrighthq/gpu/console';
 import { harnessProvider } from '@launchwrighthq/harness';
 import { buildHonoApp, entries, httpProvider, type ModuleRouteTable, PAGE_RENDERER, type PageRenderer, type RouteTable } from '@launchwrighthq/http';
 import { i18nProvider } from '@launchwrighthq/i18n/server';
@@ -115,6 +117,7 @@ export const MODULE_PROVIDERS: Provider[] = [
   devProvider,
   edgeProvider,
   envProvider,
+  gpuProvider,
   harnessProvider,
   httpProvider,
   i18nProvider,
@@ -247,6 +250,7 @@ export function playgroundTables(app: App): Array<RouteTable | ModuleRouteTable>
     ...(installed.has('broadcasts') ? [broadcastsConsole] : []),
     ...(installed.has('referrals') ? [referralsConsole] : []),
     ...(installed.has('partners') ? [partnersConsole] : []),
+    ...(installed.has('gpu') ? [gpuConsole] : []),
     ...(installed.has('queue') ? [queueConsole] : []),
     ...(installed.has('audience') ? [audienceConsole] : []),
     ...(installed.has('mail') ? [mailConsole] : []),

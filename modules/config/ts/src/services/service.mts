@@ -11,6 +11,7 @@ import {
   type ChangeEventWriter,
   type ConfigAuditRow,
   type ConfigField,
+  type ConfigGuard,
   type ConfigListRow,
   type ConfigScope,
   type ConfigServiceOptions,
@@ -29,6 +30,7 @@ export {
   type ConfigAuditRow,
   type ConfigField,
   type ConfigFieldType,
+  type ConfigGuard,
   type ConfigListRow,
   type ConfigScope,
   type ConfigServiceOptions,
@@ -45,10 +47,10 @@ export {
   type WriteOptions,
 } from './shapes.mts';
 
-/** Throws `config.scope.unknown` when a key takes a scope that `scopes` does not name. */
+/** Throws `config.scope.unknown` when a key takes a scope that is not built in and that `scopes` does not name. */
 function checkKeyScopes(registry: ConfigRegistry, scopes: readonly string[]): void {
   for (const entry of registry.entries.values()) {
-    const unknown = entry.scopes.find((s) => s !== 'tenant' && !scopes.includes(s));
+    const unknown = entry.scopes.find((s) => s !== 'tenant' && s !== 'environment' && !scopes.includes(s));
     if (unknown !== undefined) {
       throw new LaunchwrightError('config.scope.unknown', `Config key "${entry.key}" takes the scope "${unknown}", which config.scopes does not name.`, {
         context: { key: entry.key, scope: unknown },
@@ -70,6 +72,8 @@ function checkKeyScopes(registry: ConfigRegistry, scopes: readonly string[]): vo
 export class ConfigService {
   readonly registry: ConfigRegistry;
   readonly machineId: string;
+  /** The environment of this process: the default scope id of the `environment` rows. */
+  readonly environment: string | undefined;
   /** The custom scopes, in read order. */
   readonly scopes: readonly string[];
   /** Every scope that a read tries, first one first. */
@@ -82,7 +86,7 @@ export class ConfigService {
   private readonly sync: ConfigSync;
 
   constructor(opts: ConfigServiceOptions) {
-    const { db, registry, machineId } = opts;
+    const { db, registry, machineId, environment } = opts;
     const log = opts.log ?? jsonLogger();
     const clock = opts.clock ?? systemClock;
     const channel = opts.channel ?? DEFAULT_CHANNEL;
@@ -90,19 +94,33 @@ export class ConfigService {
     const scopes = order.custom;
     this.registry = registry;
     this.machineId = machineId;
+    this.environment = environment;
     this.scopes = scopes;
     this.precedence = order.order;
     this.flags = new Flags(this);
     checkKeyScopes(registry, scopes);
-    this.cache = new ConfigCache(registry, log, machineId, this.precedence);
-    this.reader = new ConfigReader(db, registry, this.cache, scopes);
-    this.writer = new ConfigWriter({ db, registry, machineId, scopes, channel, clock, cache: this.cache }, opts.changeEvents);
+    this.cache = new ConfigCache(registry, log, { machineId, environment }, this.precedence);
+    this.reader = new ConfigReader(db, registry, this.cache, scopes, environment);
+    this.writer = new ConfigWriter({ db, registry, machineId, environment, scopes, channel, clock, cache: this.cache }, opts.changeEvents);
     this.sync = new ConfigSync({ db, registry, machineId, scopes, log, clock, cache: this.cache, refreshMs: opts.refreshMs ?? DEFAULT_REFRESH_MS, channel, listen: opts.listen });
   }
 
   /** Sets (or with undefined removes) the writer of the `config.changed` events. */
   useChangeEvents(writer: ChangeEventWriter | undefined): void {
     this.writer.useChangeEvents(writer);
+  }
+
+  /**
+   * Adds a check of every `set` and `reset` of a key that starts with `prefix`, for example `gpu.`.
+   * It runs in the transaction of the change and throws a `LaunchwrightError` to refuse it: no
+   * row, no audit row and no event stay. The error keeps its code and message, and its context gets
+   * `key` and `guard` (the prefix). The writes under one prefix run one at a time, also on two
+   * replicas, so the check reads the committed values of the other keys through `tx`. A `reset` of
+   * a scope with no row changes nothing, so it runs no check. The Python writes and `lw config`
+   * run no guard.
+   */
+  guard(prefix: string, check: ConfigGuard): void {
+    this.writer.guard(prefix, check);
   }
 
   /** Loads every row, then starts the LISTEN and the interval. Throws `config.load` when the tables cannot be read. */
@@ -136,8 +154,8 @@ export class ConfigService {
 
   /**
    * The reads of one set of scope ids: `forScope({ account: 'a1', group: 'g1', tenant: 't1' })`.
-   * `tenant` gives the tenant id, every other name a custom scope id. Throws `config.scope.invalid`
-   * for a name that is not `tenant` or a custom scope.
+   * `tenant` gives the tenant id, `environment` the name of another environment, every other name a
+   * custom scope id. Throws `config.scope.invalid` for a name that is none of them.
    */
   forScope(ids: Readonly<Record<string, string | undefined>>): ScopedConfig {
     return this.reader.forScope(ids);

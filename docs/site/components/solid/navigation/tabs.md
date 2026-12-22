@@ -50,6 +50,20 @@ import { Tabs } from '@launchwrighthq/ui/solid';
  />
 ```
 
+### With counts
+
+<KitExample kit="solid" story="tabs" preset="with counts" layout="fill" />
+
+```tsx
+import { Tabs } from '@launchwrighthq/ui/solid';
+
+<Tabs
+  label="Project settings"
+  items={[{"id":"active","label":"Active","count":1240},{"id":"paused","label":"Paused","count":0},{"id":"archived","label":"Archived","count":null}]}
+  value="active"
+ />
+```
+
 ### Many tabs
 
 <KitExample kit="solid" story="tabs" preset="many tabs" layout="fill" />
@@ -69,7 +83,7 @@ import { Tabs } from '@launchwrighthq/ui/solid';
 | Name | Type | Default | Description |
 |---|---|---|---|
 | `label` | `string` | `"Project settings"` | The name of the tab list for assistive technology. |
-| `items` | `TabItem[]` | `[{"id":"general","label":"General"},{"id":"billing","label":"Billing"},{"id":"members","label":"Members"},{"id":"danger","label":"Danger zone","disabled":true}]` | The tabs: id, label and disabled. The story adds the panel content. |
+| `items` | `TabItem[]` | `[{"id":"general","label":"General"},{"id":"billing","label":"Billing"},{"id":"members","label":"Members"},{"id":"danger","label":"Danger zone","disabled":true}]` | The tabs: id, label, disabled and count. The story adds the panel content. |
 | `value` | `string` | `"general"` | The id of the selected tab. |
 | `onChange` | `function` |  | Called with the id of the selected tab. |
 

@@ -16,7 +16,7 @@ export type KeyScope = 'global' | 'tenant';
 export interface ConfigKeyMeta {
   /** Default `global`. `tenant` is the same as `scopes: ['tenant']`. */
   scope?: KeyScope;
-  /** The scopes besides `global` and `machine` whose rows override the key: `tenant` or a custom scope of the `config` section. */
+  /** The scopes besides `global` and `machine` whose rows override the key: `environment`, `tenant` or a custom scope of the `config` section. */
   scopes?: string[];
   /** A secret key is never overridable: `set` refuses it, stored rows are ignored, and no output shows its value. */
   secret?: boolean;
