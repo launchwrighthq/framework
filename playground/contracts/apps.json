@@ -49,6 +49,7 @@
         "tenancy",
         "webhooks",
         "telegram",
+        "userbots",
         "ratelimit",
         "referrals",
         "partners",

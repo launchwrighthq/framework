@@ -4,14 +4,19 @@
 // partner, seeded with `seed=program`, `integrations`, `campaigns`, `bots`, `realtime` or `refund`, and answers a one-time sign-in
 // link of its partner console. With `seed=offer`, the partner holds one link that gives the welcome
 // credits; with `seed=landings`, the landings seed of `landings-seed.mts`. `GET /__e2e/join` makes a user of the visitor of the request, as a sign-up does, and signs it in.
+// `GET /__e2e/userbots` puts the Telegram accounts of the showcase in the place of those that exist.
 import { ACQUISITIONS, AUDIENCE } from '@launchwrighthq/audience';
 import { SESSIONS, USERS, VISITORS } from '@launchwrighthq/auth';
 import { DB, DEFAULT_TENANT_ID } from '@launchwrighthq/db';
 import type { App } from '@launchwrighthq/kernel';
 import { PARTNER_MEMBERS, PARTNER_SIGN_IN, PARTNER_TRACKING_LINKS, PARTNERS, type PartnerRow } from '@launchwrighthq/partners';
 import { PERMISSIONS, RBAC } from '@launchwrighthq/rbac';
+import { accounts } from '@launchwrighthq/userbots/schema';
+import { ne } from 'drizzle-orm';
+import { ago, showcaseClock } from '../../examples/showcase/clock.mts';
+import { seedUserbots } from '../../examples/showcase/userbots.mts';
 import seedAudience from '../../packages/db/seeds/audience.mts';
-import { JOIN_PATH, OFFER_CREDITS, OPERATOR_NAME, OPERATOR_PATH, OPERATOR_ROLE, PARTNER_PATH, type PartnerLinkFor } from './e2e-console.mts';
+import { JOIN_PATH, OFFER_CREDITS, OPERATOR_NAME, OPERATOR_PATH, OPERATOR_ROLE, PARTNER_PATH, type PartnerLinkFor, USERBOTS_PATH } from './e2e-console.mts';
 import { seedBots } from './bots-seed.mts';
 import { seedCampaigns } from './campaigns-seed.mts';
 import { postbackSink } from './integrations-seed.mts';
@@ -108,11 +113,22 @@ export async function partnerLink(
   return Response.json({ slug, url: link.url });
 }
 
-/** The answer of an operator sign-in, a visitor sign-up or a partner link request, or null for another path. */
+/** The four accounts of the showcase. This app runs on the real time, so the older ones get their age here. */
+async function seedAccounts(app: App): Promise<Response> {
+  const db = app.get(DB);
+  const owner = await app.get(USERS).create(DEFAULT_TENANT_ID, { displayName: OPERATOR_NAME });
+  await db.delete(accounts);
+  await seedUserbots(app, showcaseClock(), { owner: { userId: owner.id, tenantId: DEFAULT_TENANT_ID, via: 'session' }, operators: [] });
+  await db.update(accounts).set({ createdAt: ago(14) }).where(ne(accounts.label, 'New reader'));
+  return Response.json({ accounts: 4 });
+}
+
+/** The answer of an account seed, an operator sign-in, a visitor sign-up or a partner link request, or null for another path. */
 export function fixtureAnswer(app: App, req: Request): Promise<Response> | null {
   if (req.method !== 'GET') return null;
   const url = new URL(req.url);
   if (url.pathname === OPERATOR_PATH) return operatorSignIn(app, url.searchParams.get('name') ?? OPERATOR_NAME);
+  if (url.pathname === USERBOTS_PATH) return seedAccounts(app);
   if (url.pathname === JOIN_PATH) return joinVisitor(app, req);
   if (url.pathname !== PARTNER_PATH) return null;
   const leaves = (url.searchParams.get('leaves') ?? '').split(',').filter((l) => l !== '');

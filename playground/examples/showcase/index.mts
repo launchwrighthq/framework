@@ -13,6 +13,7 @@ import { seedNotes } from './notes.mts';
 import { seedAudit, seedQueue, seedReviews, seedWebhooks, showcaseWebhookIo } from './operations.mts';
 import { type Person, seedPeople } from './people.mts';
 import { beatHistory, beatOnline, seedAbtests, seedBots, seedDomains, seedLlm, seedModals, seedTenants } from './platform.mts';
+import { seedUserbots } from './userbots.mts';
 import { seedApiKeys, seedSettings, seedStaff, type Staff } from './staff.mts';
 
 export { BEAT_TTL_MS, beatOnline } from './platform.mts';
@@ -57,6 +58,7 @@ export async function seedShowcase(app: App, clock: ShowcaseClock): Promise<Show
   await seedWebhooks(app, clock, staff);
   await seedCampaigns(app, clock, staff);
   await seedBots(app);
+  await seedUserbots(app, clock, staff);
   await seedLlm(app, people);
   await seedAbtests(app, people);
   await seedModals(app, people);

@@ -161,6 +161,8 @@ export default defineConfig({
       managed: { enabled: true, miniAppUrl: 'https://playground.test/tg/' },
       state: { default: 'memory', drivers: {} },
     },
+    // Two fixed Telegram apps that no server knows: the fake Telegram of apps/api answers every call.
+    userbots: { apps: { app0: { apiId: 10001, apiHash: 'playground-test-app-hash-0' }, app1: { apiId: 10002, apiHash: 'playground-test-app-hash-1' } } },
     ratelimit: { store: 'memory', policies: { 'notes.write': { limit: 30, window: '1m', by: ['user'] } } },
     // Two levels of friend rewards: 10 % of a payment to the inviter, 5 % to the inviter's inviter.
     referrals: { network: { depth: 2, rates: [1000, 500] }, share: { bot: 'playground_bot' } },

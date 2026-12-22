@@ -79,6 +79,8 @@ import { telegramProvider, telegramRoutes } from '@launchwrighthq/telegram';
 import { tenancyProvider } from '@launchwrighthq/tenancy';
 import { tunnelProvider } from '@launchwrighthq/tunnel';
 import { uiProvider } from '@launchwrighthq/ui';
+import { userbotsProvider } from '@launchwrighthq/userbots';
+import { userbotsConsole } from '@launchwrighthq/userbots/console';
 import { webhooksProvider } from '@launchwrighthq/webhooks';
 import projectConfig from '../../../launchwright.config.ts';
 import appProvider from './providers/app.provider.mts';
@@ -147,6 +149,7 @@ export const MODULE_PROVIDERS: Provider[] = [
   tenancyProvider,
   tunnelProvider,
   uiProvider,
+  userbotsProvider,
   webhooksProvider,
   defaultThemeProvider,
 ];
@@ -252,6 +255,7 @@ export function playgroundTables(app: App): Array<RouteTable | ModuleRouteTable>
     ...(installed.has('mail') ? [mailConsole] : []),
     ...(installed.has('payments') ? [paymentsConsole] : []),
     ...(installed.has('telegram') ? [telegramConsole] : []),
+    ...(installed.has('userbots') ? [userbotsConsole] : []),
     ...(installed.has('webhooks') ? [webhooksConsole] : []),
     notesConsole,
   ];
