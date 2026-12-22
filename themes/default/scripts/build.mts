@@ -1,5 +1,5 @@
-// Writes css/theme.css and css/tailwind.css of this package, or with --check fails while they
-// differ from a fresh build. It does what `lw theme build themes/default` does.
+// Writes css/theme.css, css/kit.css and css/tailwind.css of this package, or with --check fails
+// while they differ from a fresh build. It does what `lw theme build themes/default` does.
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { syncThemeFiles } from '@launchwrighthq/ui/brand';

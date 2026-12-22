@@ -118,6 +118,83 @@ describe('createToastStore keys and conditions', () => {
   });
 });
 
+describe('createToastStore timers under a hold', () => {
+  function heldStore() {
+    const clock = fakeTimers();
+    const time = { now: 0 };
+    return { clock, time, store: createToastStore({ ...clock, now: () => time.now }) };
+  }
+  const delays = (clock: ReturnType<typeof fakeTimers>): number[] => [...clock.timers.values()].map((t) => t.ms);
+
+  it('runs the remaining time of each toast after the last release', () => {
+    const { clock, time, store } = heldStore();
+    store.push({ message: 'a' });
+    time.now = 2000;
+    const [one, two] = [store.hold(), store.hold()];
+    expect(delays(clock)).toEqual([]);
+    time.now = 60_000;
+    one();
+    one();
+    expect(delays(clock)).toEqual([]);
+    two();
+    expect(delays(clock)).toEqual([3000]);
+  });
+
+  it('starts the timer of a toast that arrives under a hold at the release', () => {
+    const { clock, store } = heldStore();
+    const release = store.hold();
+    store.push({ message: 'a' });
+    const gone = store.push({ message: 'b' });
+    store.dismiss(gone);
+    expect(delays(clock)).toEqual([]);
+    release();
+    expect(delays(clock)).toEqual([5000]);
+  });
+});
+
+describe('createToastStore update and promise', () => {
+  it('replaces the content in place and starts the timer again', () => {
+    const clock = fakeTimers();
+    const store = createToastStore(clock);
+    const id = store.push({ message: 'a', key: 'k' });
+    store.push({ message: 'b' });
+    store.update(id, { message: 'c', tone: 'error', detail: 'why' });
+    expect(store.list().map((t) => [t.message, t.tone, t.detail, t.key])).toEqual([
+      ['c', 'error', 'why', 'k'],
+      ['b', 'neutral', null, null],
+    ]);
+    expect([...clock.timers.values()].map((t) => t.ms)).toEqual([5000, 10_000]);
+    store.dismiss(id);
+    store.update(id, { message: 'd' });
+    expect(store.list().map((t) => t.message)).toEqual(['b']);
+  });
+
+  it('keeps a loading toast past the max trim, then shows the value with a timer', async () => {
+    const clock = fakeTimers();
+    const store = createToastStore({ ...clock, max: 1 });
+    const work = Promise.resolve(240);
+    const states = { loading: 'Exporting', success: (rows: number) => ({ message: `${rows} rows`, timeoutMs: 9000 }), error: 'Failed' };
+    expect(store.promise(work, states)).toBe(work);
+    store.push({ message: 'other', timeoutMs: 0 });
+    expect(store.list().map((t) => [t.message, t.busy])).toEqual([
+      ['Exporting', true],
+      ['other', false],
+    ]);
+    expect(clock.timers.size).toBe(0);
+    await work;
+    expect(store.list()[0]).toMatchObject({ message: '240 rows', tone: 'success', busy: false });
+    expect([...clock.timers.values()].map((t) => t.ms)).toEqual([9000]);
+  });
+
+  it('shows the error and leaves the rejection to the returned promise', async () => {
+    const store = createToastStore(fakeTimers());
+    const work = Promise.reject(new Error('Server timeout.'));
+    const returned = store.promise(work, { loading: 'Exporting', success: 'Ready', error: (error) => ({ message: 'Failed', detail: (error as Error).message }) });
+    await expect(returned).rejects.toThrow('Server timeout.');
+    expect(store.list()[0]).toMatchObject({ message: 'Failed', detail: 'Server timeout.', tone: 'error' });
+  });
+});
+
 describe('toastPresets', () => {
   it('raises saved as success and failed as error', () => {
     const store = createToastStore(fakeTimers());

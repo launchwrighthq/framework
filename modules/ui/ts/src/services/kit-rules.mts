@@ -57,7 +57,7 @@ export function timeOf(value: string | number | Date): number {
 }
 
 /** Lower case without accents, so "Zürich" matches "zur". */
-function fold(text: string): string {
+export function fold(text: string): string {
   return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 }
 

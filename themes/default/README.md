@@ -19,11 +19,12 @@ createApp({ providers: [uiProvider, defaultThemeProvider], config: { ui: { theme
 ```
 
 Import `@launchwrighthq/theme-default/theme.css` once in each app. It holds the `--lw-*`
-variables and the kit classes. With Tailwind 4, also import
-`@launchwrighthq/theme-default/tailwind.css`.
+variables. Each component of `@launchwrighthq/ui` brings its own rules. With Tailwind 4, also
+import `@launchwrighthq/theme-default/tailwind.css`. A page with no component import, such as
+plain HTML, also loads `@launchwrighthq/theme-default/kit.css`, which holds every kit rule.
 
 ## Change the theme
 
 1. Edit `src/index.mts`.
 2. Run `pnpm --filter @launchwrighthq/theme-default build` (or `lw theme build themes/default`).
-3. Commit `css/`. The test fails while `css/` differs from a fresh build.
+3. Commit `css/`. A change to a CSS part of the kit also changes `css/kit.css`, so build again. The test fails while `css/` differs from a fresh build.

@@ -1,5 +1,6 @@
 /* GENERATED from section-head.mts by pnpm --filter @launchwrighthq/ui kit-css. Do not edit. */
-@layer lw-kit {
+@layer theme, base, components.lw-kit, components.lw-console, utilities;
+@layer components.lw-kit {
 /* Section head. The root is a size container, so it takes its width from its parent. The title
    line and the actions share grid row 1, and the actions centre on the title line. */
 .lw-section-head { container: lw-section-head / inline-size; min-width: 0; font: 14px/1.5 var(--lw-font-sans); color: var(--lw-color-on-surface); }

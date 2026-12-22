@@ -100,7 +100,7 @@ describe('KIT_CSS', () => {
 
   it('keeps the label of each fixed-height control on one line in a narrow cell', () => {
     // Without nowrap, the label of a copy button in a narrow table cell wraps out of its fixed-height box.
-    const selectors = ['.lw-popover__trigger', '.lw-menu__trigger', '.lw-copy-button, .lw-toggle-group__item', '.lw-pager__item'];
+    const selectors = ['.lw-popover__trigger', '.lw-menu__trigger', '.lw-copy-button', '.lw-toggle-group__item', '.lw-pager__item'];
     const boxes = selectors.map((selector) => {
       const control = rule(KIT_CSS, selector);
       return [control.get('white-space'), control.get('flex')];
@@ -196,7 +196,7 @@ describe('KIT_CSS', () => {
   });
 
   it('gives the fields the outline border and the cards the card shadow', () => {
-    expect(rule(KIT_CSS, '.lw-input__field, .lw-select__field').get('border')).toBe('1px solid var(--lw-color-outline)');
+    for (const field of ['.lw-input__field', '.lw-select__field']) expect(rule(KIT_CSS, field).get('border')).toBe('1px solid var(--lw-color-outline)');
     expect(rule(KIT_CSS, '.lw-card').get('box-shadow')).toBe('var(--lw-shadow-card)');
     expect(rule(KIT_CSS, '.lw-card').get('border-radius')).toBe('var(--lw-radius-md)');
   });
@@ -238,7 +238,7 @@ describe('KIT_CSS', () => {
 
   it('keeps a disabled or loading button free of hover and press', () => {
     const states = KIT_CSS.split('\n').filter((line) => /^\.lw-button[a-z-]*:(hover|active)/.test(line));
-    expect(states.length).toBe(8);
+    expect(states.length).toBe(12);
     expect(states.filter((line) => !line.includes(live))).toEqual([]);
   });
 

@@ -15,6 +15,34 @@ export function tabbables(root: Element): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => !el.closest('[hidden],[inert]'));
 }
 
+const FIELD = 'input:not([type="button"], [type="submit"], [type="reset"], [type="image"]), select, textarea, [role="combobox"]:not([aria-disabled="true"])';
+
+/** Marks a control that takes the first focus of a modal panel only when no other control can. */
+export const LATE_FOCUS = { 'data-lw-focus': 'late' } as const;
+
+/**
+ * Moves the focus into a modal panel that opens: to its first field, else to its first control,
+ * else to a control with `LATE_FOCUS`, else to the panel. An info tooltip opens on focus, so it
+ * counts as late too.
+ */
+export function focusFirst(panel: HTMLElement): void {
+  const all = tabbables(panel);
+  const early = all.filter((el) => !el.matches('[data-lw-focus="late"], .lw-info-tooltip, .lw-info-tooltip *'));
+  (early.find((el) => el.matches(FIELD)) ?? early[0] ?? all[0] ?? panel).focus({ preventScroll: true });
+}
+
+/**
+ * Calls `handle` for each key press while no element has the focus, such as after the focused
+ * button turned disabled. The panel of an overlay does not get that key. Returns the stop call.
+ */
+export function onLostKey(doc: Document, handle: (event: KeyboardEvent) => void): () => void {
+  const listener = (event: KeyboardEvent): void => {
+    if (event.target === doc.body && !event.defaultPrevented) handle(event);
+  };
+  doc.addEventListener('keydown', listener);
+  return () => doc.removeEventListener('keydown', listener);
+}
+
 /**
  * True when the focus sits in another open modal panel than `own`. A closing overlay then leaves
  * the focus there: handing it back to the page would take it from the panel that is on screen.

@@ -1,0 +1,30 @@
+/* GENERATED from status-badge.mts by pnpm --filter @launchwrighthq/ui kit-css. Do not edit. */
+@layer theme, base, components.lw-kit, components.lw-console, utilities;
+@layer components.lw-kit {
+.lw-status-badge { display: inline-flex; align-items: center; gap: 6px; font: 500 12px/1 var(--lw-font-sans); color: var(--lw-color-on-surface); }
+.lw-status-badge__dot { width: 8px; height: 8px; border-radius: var(--lw-radius-full); background: var(--lw-color-outline); }
+.lw-status-badge--success .lw-status-badge__dot { background: var(--lw-color-success); }
+.lw-status-badge--warning .lw-status-badge__dot { background: var(--lw-color-warning); }
+.lw-status-badge--error .lw-status-badge__dot { background: var(--lw-color-danger); }
+.lw-status-badge--info .lw-status-badge__dot { background: var(--lw-color-info); }
+.lw-status-badge--pill { height: 20px; padding: 0 8px; border-radius: var(--lw-radius-full); white-space: nowrap; }
+.lw-status-badge--soft.lw-status-badge--neutral { background: var(--lw-color-surface-container-highest); color: var(--lw-color-on-surface); }
+.lw-status-badge--solid.lw-status-badge--neutral { background: var(--lw-color-on-surface-variant); color: var(--lw-color-surface-container-lowest); }
+.lw-status-badge--outline.lw-status-badge--neutral { background: transparent; color: var(--lw-color-on-surface); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lw-color-on-surface-variant) 50%, transparent); }
+.lw-status-badge--soft.lw-status-badge--success { background: var(--lw-color-success-container); color: var(--lw-color-on-success-container); }
+.lw-status-badge--solid.lw-status-badge--success { background: var(--lw-color-success); color: var(--lw-color-on-success); }
+.lw-status-badge--outline.lw-status-badge--success { background: transparent; color: var(--lw-color-success); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lw-color-success) 50%, transparent); }
+.lw-status-badge--soft.lw-status-badge--warning { background: var(--lw-color-warning-container); color: var(--lw-color-on-warning-container); }
+.lw-status-badge--solid.lw-status-badge--warning { background: var(--lw-color-warning); color: var(--lw-color-on-warning); }
+.lw-status-badge--outline.lw-status-badge--warning { background: transparent; color: var(--lw-color-warning); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lw-color-warning) 50%, transparent); }
+.lw-status-badge--soft.lw-status-badge--error { background: var(--lw-color-danger-container); color: var(--lw-color-on-danger-container); }
+.lw-status-badge--solid.lw-status-badge--error { background: var(--lw-color-danger); color: var(--lw-color-on-danger); }
+.lw-status-badge--outline.lw-status-badge--error { background: transparent; color: var(--lw-color-danger); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lw-color-danger) 50%, transparent); }
+.lw-status-badge--soft.lw-status-badge--info { background: var(--lw-color-info-container); color: var(--lw-color-on-info-container); }
+.lw-status-badge--solid.lw-status-badge--info { background: var(--lw-color-info); color: var(--lw-color-on-info); }
+.lw-status-badge--outline.lw-status-badge--info { background: transparent; color: var(--lw-color-info); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lw-color-info) 50%, transparent); }
+.lw-status-badge--solid > .lw-status-badge__dot { background: currentColor; }
+.lw-status-badge--sm { gap: 4px; font-size: 11px; }
+.lw-status-badge--sm.lw-status-badge--pill { height: 16px; padding: 0 6px; }
+.lw-status-badge--sm > .lw-status-badge__dot { width: 6px; height: 6px; }
+}

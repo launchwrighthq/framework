@@ -1,3 +1,5 @@
+// The ambient declaration is no module, so an import cannot name it.
+// eslint-disable-next-line @typescript-eslint/triple-slash-reference
 /// <reference path="../../services/kit-css/css-imports.d.mts" />
 /** @jsxImportSource solid-js */
 import { createContext, useContext, type JSX } from 'solid-js';

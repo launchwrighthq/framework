@@ -15,6 +15,8 @@ export interface StoryInput<C = unknown> {
   title?: string;
   /** The component that the code view names. */
   component: C;
+  /** The sub-components that this story shows too, such as `DialogHeader`. They need no story of their own. */
+  parts?: readonly C[];
   /** A component that wraps `component` with state or children. It gets the props of the panel. */
   render?: C;
   /** The name of the component in the code view. Default: the title without spaces. */
@@ -36,6 +38,7 @@ export interface StoryInput<C = unknown> {
 export type StoryLayout = 'centered' | 'fill';
 
 export interface Story<C = unknown> extends Required<Pick<StoryInput<C>, 'id' | 'group' | 'title' | 'name' | 'component'>> {
+  parts?: readonly C[] | undefined;
   render: C | undefined;
   about: string;
   from: string | undefined;
@@ -78,6 +81,7 @@ export function defineStory<C>(input: StoryInput<C>): Story<C> {
     title,
     name: input.name ?? title.replace(/\s+/g, ''),
     component: input.component,
+    parts: input.parts ?? [],
     render: input.render,
     about: input.about ?? '',
     from: input.from,

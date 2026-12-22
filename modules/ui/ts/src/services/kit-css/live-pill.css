@@ -1,0 +1,6 @@
+/* GENERATED from live-pill.mts by pnpm --filter @launchwrighthq/ui kit-css. Do not edit. */
+@layer theme, base, components.lw-kit, components.lw-console, utilities;
+@layer components.lw-kit {
+.lw-live-pill { box-sizing: border-box; display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 11px; border: 1px solid var(--lw-color-outline-variant); border-radius: var(--lw-radius-full); color: var(--lw-color-on-surface-variant); font: 500 13px/1 var(--lw-font-sans); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lw-live-pill--on { color: var(--lw-color-on-surface); }
+}

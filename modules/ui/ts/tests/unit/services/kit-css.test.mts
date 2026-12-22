@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { tmpDir } from '@launchwrighthq/kernel/testing';
 import { build, type Plugin } from 'vite';
 import { describe, expect, it } from 'vitest';
-import { COMPONENTS, KIT_CSS } from '../../../src/index.mts';
+import { COMPONENTS, defineTheme, KIT_CSS, KIT_LAYER, layeredCss, themeCss } from '../../../src/index.mts';
 import { KIT_CSS_PARTS } from '../../../src/services/kit-css.mts';
 import { kitCssFile } from '../../../src/services/kit-css/shared.mts';
 import kitPlugins from '../../vitest.plugins.mts';
@@ -41,11 +41,11 @@ describe('KIT_CSS_PARTS', () => {
     expect(button?.css).not.toContain('lw-dialog');
   });
 
-  it('puts the rules of each part file in the lw-kit layer, under a generated header', () => {
+  it('puts the rules of each part file in the kit layer, under a generated header', () => {
     for (const part of KIT_CSS_PARTS) {
       const [header, ...body] = kitCssFile(part).split('\n');
       expect(header).toMatch(/^\/\* GENERATED .* Do not edit\. \*\/$/);
-      expect(body.join('\n')).toBe(`@layer lw-kit {\n${part.css}}\n`);
+      expect(body.join('\n')).toBe(layeredCss(KIT_LAYER, part.css));
     }
   });
 
@@ -61,14 +61,15 @@ describe('KIT_CSS_PARTS', () => {
 });
 
 describe('the Solid kit in a bundle', () => {
-  it('ships the CSS of the button module and no dialog rule for a page with one Button', async () => {
+  it('ships the theme variables, the CSS of the button module and no dialog rule for a page with one Button', async () => {
     // The kit modules are free of side effects except their CSS imports (`sideEffects` of the
     // package), so the bundler drops the overlays module and its CSS.
     const kit = fileURLToPath(new URL('../../../src/solid/index.mts', import.meta.url));
+    const theme = themeCss(defineTheme({ name: 'acme', seed: '#3b5bdb', variant: 'TonalSpot' })).css;
     const page: Plugin = {
       name: 'button-page',
-      resolveId: (id) => (id === 'button-page' ? '\0button-page' : null),
-      load: (id) => (id === '\0button-page' ? `import { Button } from ${JSON.stringify(kit)};\ndocument.body.append(Button({ children: 'Save' }));\n` : null),
+      resolveId: (id) => (id === 'button-page' ? '\0button-page' : id === 'theme.css' ? '\0theme.css' : null),
+      load: (id) => (id === '\0theme.css' ? theme : id === '\0button-page' ? `import 'theme.css';\nimport { Button } from ${JSON.stringify(kit)};\ndocument.body.append(Button({ children: 'Save' }));\n` : null),
     };
     const root = await tmpDir();
     const result = await build({
@@ -85,7 +86,8 @@ describe('the Solid kit in a bundle', () => {
       .map((o) => (o.type === 'asset' ? String(o.source) : ''))
       .join('\n');
     expect(css).toContain('.lw-button {');
-    expect(css).toContain('@layer lw-kit');
+    expect(css).toContain('--lw-color-primary:');
+    expect(css).toContain('@layer components.lw-kit');
     expect(css).not.toContain('lw-dialog');
   });
 });
