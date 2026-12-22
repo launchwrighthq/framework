@@ -5,28 +5,20 @@ import { createRequire } from 'node:module';
 import { join, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Worker } from 'node:worker_threads';
-import { messageOf } from '@launchwrighthq/kernel';
+import { ENV_MARKER, messageOf } from '@launchwrighthq/kernel';
 import { CONFIG_FORMAT_HOOK } from './loader.mts';
 import { PROJECT_MARKER } from './project.mts';
 import { CliError } from './registry.mts';
 
-/** The marker that a probe gives for env key number `i`. Digits only, so a lower-casing step keeps it. */
-export const envMarker = (i: number): string => `\u0000lw-env-${i}\u0000`;
-
-/** A whole marker, and a marker inside other text. */
-const MARKER = /^\u0000lw-env-(\d+)\u0000$/;
-const MARKER_INSIDE = /\u0000lw-env-(\d+)\u0000/;
-
 /** The env key of `text` when it is one whole marker (`whole`) or holds one, else undefined. */
 export function markedKey(text: string, keys: readonly string[]): { key: string; whole: boolean } | undefined {
-  const whole = MARKER.exec(text);
-  const found = whole ?? MARKER_INSIDE.exec(text);
-  return found === null ? undefined : { key: keys[Number(found[1])] ?? '?', whole: whole !== null };
+  const found = ENV_MARKER.exec(text);
+  return found === null ? undefined : { key: keys[Number(found[1])] ?? '?', whole: found[0] === text };
 }
 
 /** The env key of each marker that `text` holds, in order. */
 export const markedKeys = (text: string, keys: readonly string[]): string[] =>
-  [...text.matchAll(new RegExp(MARKER_INSIDE.source, 'g'))].map((m) => keys[Number(m[1])] ?? '?');
+  [...text.matchAll(new RegExp(ENV_MARKER.source, 'g'))].map((m) => keys[Number(m[1])] ?? '?');
 
 /** A config evaluated by `probeProjectEnv`. */
 export interface EnvProbe {

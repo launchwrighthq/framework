@@ -50,6 +50,19 @@ describe('identities and merge', () => {
     expect(await code(users.resolve(TENANT, { provider: 'google', subject: 'g-3' }, { mergeVerifiedEmail: true, signUp: false }))).toBe('403 auth.signup.closed');
   });
 
+  it('refuses to link an identity of another user with 409, and the owner can replace the secret', async () => {
+    t = await testApp();
+    const users = t.app.get(USERS);
+    const ada = await users.create(TENANT, { email: 'ada@example.com' });
+    const ben = await users.create(TENANT, { email: 'ben@example.com' });
+    const identity = { provider: 'password', subject: 'ada@example.com' };
+    await users.link(TENANT, ada.id, identity, 'hash-1');
+    expect(await code(users.link(TENANT, ben.id, identity, 'hash-2'))).toBe('409 auth.identity.taken');
+    expect(await users.identityOf(TENANT, 'password', 'ada@example.com')).toMatchObject({ userId: ada.id, secret: 'hash-1' });
+    await users.link(TENANT, ada.id, identity, 'hash-3');
+    expect(await users.identityOf(TENANT, 'password', 'ada@example.com')).toMatchObject({ userId: ada.id, secret: 'hash-3' });
+  });
+
   it('keeps users of two tenants apart', async () => {
     t = await testApp();
     const users = t.app.get(USERS);

@@ -80,6 +80,22 @@ describe('lw llm prompts', () => {
     expect(bad.out.some((l) => l.startsWith('bad/macro.prompt'))).toBe(true);
   });
 
+  it('walks prompts.dir and the folder of each app in prompts.dirs', async () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'lw-prompts-'));
+    cpSync(join(PROMPTS, 'demo'), join(cwd, 'shared', 'demo'), { recursive: true });
+    cpSync(join(PROMPTS, 'demo'), join(cwd, 'bot-prompts', 'demo'), { recursive: true, filter: (src) => !src.endsWith('remember.prompt') });
+    const config = { llm: { prompts: { dir: 'shared', dirs: { bot: 'bot-prompts' } } } };
+    const list = opts({ cwd, config });
+    expect(await llmCommand.run(['prompts', 'list'], list.opts)).toBe(0);
+    expect(list.out.map((l) => l.split('\t')[0])).toEqual(['demo/answer', 'demo/greet', 'demo/remember', 'bot: demo/answer', 'bot: demo/greet']);
+    const check = opts({ cwd, config });
+    expect(await llmCommand.run(['prompts', 'check'], check.opts)).toBe(0);
+    expect(check.out).toEqual(['13 prompt files checked, no faults']);
+    const bad = opts({ cwd, config: { llm: { prompts: { dirs: { bot: PROMPTS } } } } });
+    expect(await llmCommand.run(['prompts', 'check'], bad.opts)).toBe(1);
+    expect(bad.out.some((l) => l.startsWith('bot: bad/macro.prompt'))).toBe(true);
+  });
+
   it('prints the usage for an unknown command', async () => {
     const r = opts();
     expect(await llmCommand.run(['nope'], r.opts)).toBe(2);

@@ -18,7 +18,7 @@ const RENDERER = /\/modules\/renderer\//;
 const RENDERER_LINE = /@launchwrighthq\/renderer|rendererProvider|rendererRoutes/;
 const TELEGRAM = /\/modules\/telegram\//;
 const TELEGRAM_PACKAGE = /^@launchwrighthq\/telegram(\/|$)/;
-const TELEGRAM_LINE = /@launchwrighthq\/telegram|@launchwrighthq\/[a-z-]+\/telegram'|telegramProvider|telegramRoutes|TELEGRAM_FEATURES|startFeature|trialFeature/;
+const TELEGRAM_LINE = /@launchwrighthq\/telegram|@launchwrighthq\/[a-z-]+\/telegram'|telegramProvider|telegramRoutes|TELEGRAM_FEATURES|startFeature|trialFeature|userbots|USERBOTS/;
 
 /** Bundles framework and project code; every other package stays external. */
 const ownCodeOnly: Plugin = {

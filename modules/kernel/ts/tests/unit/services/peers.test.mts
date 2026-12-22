@@ -29,15 +29,14 @@ describe('optionalPeer', () => {
     expect(await optionalPeer(MISSING, () => import(/* @vite-ignore */ MISSING))).toBeUndefined();
   });
 
-  it('returns undefined when the Vite stub of an absent peer throws', async () => {
-    const stub = new Error(`Could not resolve "${MISSING}" imported by "@launchwrighthq/http".`);
-    expect(await optionalPeer(MISSING, () => Promise.reject(stub))).toBeUndefined();
-    expect(await optionalPeer(`${MISSING}/sub`, () => Promise.reject(stub))).toBeUndefined();
+  it('returns undefined for the message of a bundler resolver, which sets no code', async () => {
+    const missing = new Error(`Could not resolve "${MISSING}" imported by "@launchwrighthq/kernel". Is it installed?`);
+    expect(await optionalPeer(`${MISSING}/sub`, () => Promise.reject(missing))).toBeUndefined();
   });
 
-  it('throws kernel.peer.load when the Vite stub names another package', async () => {
-    const stub = new Error(`Could not resolve "lw-no-such-dependency" imported by "${MISSING}".`);
-    await expect(optionalPeer(MISSING, () => Promise.reject(stub))).rejects.toMatchObject({ code: 'kernel.peer.load' });
+  it('throws kernel.peer.load when a bundler resolver misses a module inside the peer', async () => {
+    const cause = new Error(`Could not resolve "lw-no-such-dependency-of-the-peer" imported by "${MISSING}". Is it installed?`);
+    await expect(optionalPeer(MISSING, () => Promise.reject(cause))).rejects.toMatchObject({ code: 'kernel.peer.load', cause });
   });
 
   it('throws kernel.peer.load when a module inside the peer is missing', async () => {

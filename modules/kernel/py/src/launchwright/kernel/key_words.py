@@ -17,8 +17,45 @@ SECRET_WORDS = ("password", "secret", "token", "key", "authorization")
 SECRET_KEY_PATTERN = re.compile(f"^(?:{'|'.join(SECRET_WORDS)})s?$", re.IGNORECASE)
 """Matches one word of a key that is secret: a secret word, or the word with ``s``."""
 
+SECRET_PARAMS = (
+    "code",
+    "key",
+    "sig",
+    "hash",
+    "pin",
+    "otp",
+    "jwt",
+    "pass",
+    "assertion",
+    "ticket",
+    "oobCode",
+    "accessCode",
+    "otpCode",
+    "codeVerifier",
+    "verificationCode",
+    "initData",
+    "tgWebAppData",
+    "SAMLResponse",
+)
+"""The URL parameters that hold a secret although no secret word is in the name. A name counts as
+a whole, so ``code`` hides ``code`` and keeps ``country_code``. TS: ``SECRET_PARAMS``."""
+
+_NOT_PLAIN = re.compile(r"[^A-Za-z0-9]")
 _SEPARATORS = re.compile(r"[_\-.\s]+")
 _WORD = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|\d+")
+
+
+def _plain_name(name: str) -> str:
+    return _NOT_PLAIN.sub("", name).lower()
+
+
+_SECRET_PARAMS = frozenset(_plain_name(n) for n in SECRET_PARAMS)
+
+
+def secret_param(name: str) -> bool:
+    """True for a name of ``SECRET_PARAMS`` in any case, with or without separators:
+    ``oob_code`` is ``oobCode``. TS twin: ``secretParam``."""
+    return _plain_name(name) in _SECRET_PARAMS
 
 
 def key_words(key: str) -> list[str]:

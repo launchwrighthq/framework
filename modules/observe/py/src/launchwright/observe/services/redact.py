@@ -9,7 +9,7 @@ from collections.abc import Callable, Iterable, Mapping
 from datetime import date, datetime
 from typing import Any, NewType
 
-from launchwright.kernel.key_words import RedactLists, redact_lists
+from launchwright.kernel.key_words import RedactLists, redact_lists, secret_param
 
 REDACT_TERMS: tuple[str, ...] = (
     "password",
@@ -91,6 +91,15 @@ def _is_secret_default(key: str) -> bool:
     if not _project or _project[0][0] is not lists or _project[0][1] is not base:
         _project[:] = [(lists, base, secret_key_test((*base, *lists.words), lists.allow))]
     return _project[0][2](key)
+
+
+def is_secret_param(name: str) -> bool:
+    """True for a URL parameter whose value an error event hides: a secret key of the default
+    rule, or a name of ``SECRET_PARAMS`` of the kernel that ``secrets.redact.allow`` does not
+    hold."""
+    if _is_secret_default(name):
+        return True
+    return secret_param(name) and name.lower() not in {a.lower() for a in redact_lists().allow}
 
 
 def _error(value: BaseException) -> dict[str, Any]:

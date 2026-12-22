@@ -55,7 +55,8 @@ export function classify(local: Digest | undefined, remote: RemoteFacts | undefi
   if (same === true) return 'same';
   if (record === undefined) return 'conflict';
   const localChanged = local.sha256 !== record.sha256;
-  const storeChanged = remote.version !== record.version;
+  // A copy or an upgrade of the store can give the same bytes a new version. The listed SHA-256 then decides.
+  const storeChanged = remote.version !== record.version && remote.sha256 !== record.sha256;
   if (localChanged && !storeChanged) return 'local-changed';
   if (!localChanged && storeChanged) return 'store-changed';
   return localChanged || same === false ? 'conflict' : 'same';

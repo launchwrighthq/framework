@@ -1,9 +1,11 @@
 import { DB } from '@launchwrighthq/db';
-import { HTTP_GUARDS, HTTP_MIDDLEWARE, safeFetch } from '@launchwrighthq/http';
+import { HTTP_ERROR_BODY, HTTP_GUARDS, HTTP_MIDDLEWARE, safeFetch } from '@launchwrighthq/http';
 import { ACCOUNTS, type App, CLOCK, CONFIG, EVENTS, LOGGER, provider } from '@launchwrighthq/kernel';
 import { RBAC } from '@launchwrighthq/rbac';
 import { type ApiConfig, apiConfig } from './config.mts';
 import { API_PURGE_CRON, API_PURGE_SCHEDULE, apiPurgeJob } from './jobs/purge.job.mts';
+import { isEndpoint } from './services/endpoint.mts';
+import { apiErrorShaper, errorsMapped } from './services/errors.mts';
 import { IdempotencyStore } from './services/idempotency.mts';
 import { ApiKeyService, apiKeyGuard, KeyFormat } from './services/keys.mts';
 import { OAuthService } from './services/oauth.mts';
@@ -18,7 +20,8 @@ const unschedulePurge = new WeakMap<App, () => void>();
  * Validates config section `api`, binds `API_KEYS`, `IDEMPOTENCY` and `OAUTH`, adds the
  * `api-key` guard to `HTTP_GUARDS` and the version gate to `HTTP_MIDDLEWARE`. When
  * `ACCOUNTS` of the kernel is bound (the `auth` provider binds it), the keys and tokens of a
- * blocked or deleted user give 403 `api.key.suspended`. With the `queue` module, boot
+ * blocked or deleted user give 403 `api.key.suspended`. With `errorCodes` or `errorBody` set,
+ * it binds `HTTP_ERROR_BODY` for the API routes, unless the app has one. With the `queue` module, boot
  * schedules job `api.purge` daily.
  */
 export const apiProvider = provider({
@@ -37,6 +40,7 @@ export const apiProvider = provider({
     );
     app.instance(HTTP_GUARDS, [...(app.has(HTTP_GUARDS) ? app.get(HTTP_GUARDS) : []), apiKeyGuard]);
     app.instance(HTTP_MIDDLEWARE, [...(app.has(HTTP_MIDDLEWARE) ? app.get(HTTP_MIDDLEWARE) : []), versionGate(() => cfg.versions)]);
+    if (errorsMapped(cfg) && !app.has(HTTP_ERROR_BODY)) app.instance(HTTP_ERROR_BODY, apiErrorShaper(cfg, isEndpoint));
   },
   async boot(app) {
     const queue = await queuePeer();

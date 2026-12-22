@@ -24,8 +24,14 @@ export function cookieValue(text: string, name: string): string | undefined {
   return undefined;
 }
 
+/** The parts of a refusal body that have their own field in `ConsoleApiError`. */
+const NAMED_FACTS: ReadonlySet<string> = new Set(['code', 'message', 'fields']);
+
 /** A refused call. `code` is the `error.code` of the body, for example `api.permission.denied`. */
 export class ConsoleApiError extends Error {
+  /** The other facts of the refusal, for example `{ seconds: 720 }` of a wait. */
+  facts: Readonly<Record<string, unknown>> = {};
+
   constructor(
     readonly status: number,
     readonly code: string,
@@ -122,13 +128,15 @@ async function refusal(res: Response, path: string): Promise<ConsoleApiError> {
   const error = (body as { error?: unknown } | undefined)?.error;
   if (typeof error === 'object' && error !== null) {
     const e = error as { code?: unknown; message?: unknown; fields?: unknown };
-    return new ConsoleApiError(
+    const refused = new ConsoleApiError(
       res.status,
       typeof e.code === 'string' ? e.code : `http.${res.status}`,
       typeof e.message === 'string' ? e.message : `HTTP ${res.status}`,
       typeof e.fields === 'object' && e.fields !== null ? (e.fields as Record<string, string[]>) : {},
       path,
     );
+    refused.facts = Object.fromEntries(Object.entries(error).filter(([name]) => !NAMED_FACTS.has(name)));
+    return refused;
   }
   return new ConsoleApiError(res.status, typeof error === 'string' ? error : `http.${res.status}`, `HTTP ${res.status}`, {}, path);
 }

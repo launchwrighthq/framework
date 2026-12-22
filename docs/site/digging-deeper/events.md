@@ -17,8 +17,8 @@ sources:
   - modules/*/ts/src/events.mts
   - tools/repo/event-register.mts
 synced:
-  commit: 1eb258545
-  hash: sha256:c9e30eb94263fa86f0f08d57476fb6c10ca8d21ef2a80905549d0e711fb88ada
+  commit: 45cf97413
+  hash: sha256:bdfe0b210ae4cb88e2643bd44ff5b15ef18c6774d261c09724d6583289a10ef6
 ---
 
 # Events
@@ -333,8 +333,8 @@ Each service that changes a row that a consumer can see emits an event after the
 
 | Module | Events |
 |---|---|
-| `auth` | `userCreated`, `signedIn`, `deviceNew`, `sessionEnded`, `identityLinked`, `identityUnlinked`, `accountMerged`, `visitorAttached` |
-| `payments` | `paymentSettled`, `paymentRefunded`, `paymentDisputed`, `subscriptionUpdated` |
+| `auth` | `userCreated`, `userActive`, `signedIn`, `deviceNew`, `sessionEnded`, `identityLinked`, `identityUnlinked`, `accountMerged`, `visitorAttached` |
+| `payments` | `checkoutStarted`, `paymentSettled`, `paymentRefunded`, `paymentDisputed`, `subscriptionUpdated` |
 | `config` | `configChanged` |
 | `notify` | `addressGone`, `preferenceChanged`, `quietWindowChanged`, `muteSaved`, `muteRemoved`, `subscriptionSaved`, `subscriptionRemoved` |
 | `webhooks` | `endpointFailing`, `endpointCreated`, `endpointUpdated`, `endpointDeleted`, `secretRotated` |
@@ -349,8 +349,10 @@ Each service that changes a row that a consumer can see emits an event after the
 | `llm` | `promptPublished`, `priceSet` |
 | `referrals` | `referralClaimed`, `referralConfirmed`, `referralRejected`, `rewardEarned` |
 | `partners` | `partnerCreated`, `partnerStateChanged`, `memberAdded`, `memberRemoved` |
+| `audience` | `userAcquired` |
+| `userbots` | `accountLost` |
 
-`auth`, `payments`, `config`, `addressGone` and `endpointFailing` write the outbox row in the
+`auth`, `payments`, `config`, `accountLost`, `addressGone` and `endpointFailing` write the outbox row in the
 transaction of the change. The other events go through `app.events.emit()` with the executor of
 the write. When you pass your own transaction to a service method (`{ tx }` in TypeScript, `conn=`
 in Python), the event joins it: with the `queue` outbox, the event row commits or rolls back with

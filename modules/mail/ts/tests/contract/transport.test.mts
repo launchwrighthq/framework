@@ -5,11 +5,12 @@ import { CONTRACT_FROM, FakeTransport, transportContract } from '../../src/testi
 import { emulateMailgun, emulateRapidmail, emulateResend } from '../support/emulators.mts';
 import { startSmtp } from '../support/smtp-server.mts';
 
-const silent = { info: () => undefined };
+const silent = { info: () => undefined, warn: () => undefined };
 
 runContract(transportContract, () => new FakeTransport({ from: CONTRACT_FROM }));
 runContract(transportContract, () => new FakeTransport({ from: CONTRACT_FROM, capabilities: [] }));
-runContract(transportContract, () => new LogTransport({ from: CONTRACT_FROM }, silent));
+runContract(transportContract, () => new LogTransport({ from: CONTRACT_FROM }, silent, 'local'));
+runContract(transportContract, () => new LogTransport({ from: CONTRACT_FROM }, silent, 'production'));
 
 runContract(transportContract, () => {
   const mg = emulateMailgun({ apiKey: 'key-test', domain: 'mg.example.com' });

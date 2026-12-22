@@ -11,17 +11,14 @@ function missingSpecifier(message: string): string | undefined {
   return /['"]([^'"]+)['"]/.exec(message)?.[1];
 }
 
-/**
- * The message of the stub that Vite loads in place of an absent optional peer. The error has no
- * code, and Vitest gives it for each package that Vite transforms.
- */
-const VITE_STUB = /^Could not resolve "[^"]+" imported by "/;
+/** The start of the error that a Vite SSR runner throws for a missing package. That error has no code. */
+const BUNDLER_MISSING = /^Could not resolve "[^"]+" imported by/;
 
 /** True when `cause` says that the peer itself is not installed, not a module that the peer imports. */
 function isMissingPeer(cause: unknown, name: string): boolean {
   const { code, message } = (cause ?? {}) as { code?: unknown; message?: unknown };
   const text = String(message ?? '');
-  if (code !== 'ERR_MODULE_NOT_FOUND' && !VITE_STUB.test(text)) return false;
+  if (code !== 'ERR_MODULE_NOT_FOUND' && !(code === undefined && BUNDLER_MISSING.test(text))) return false;
   const missing = missingSpecifier(text);
   return missing === name || missing === packageOf(name);
 }

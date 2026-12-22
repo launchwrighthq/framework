@@ -758,7 +758,7 @@ the test Postgres before any test runs. A server older than the highest minimum 
 | `lw test services up [postgres\|redis\|rabbitmq\|minio ...]` | Starts the services (default all) and prints their `LW_TEST_*` lines. |
 | `lw test services down` | Removes every `lw-test` container of the machine. Ports and the Postgres volume stay. |
 | `lw test services status` | `docker compose ps` of the `lw-test` project. |
-| `lw test gc` | Drops every test database of a removed checkout, and each template, worker database and fresh clone (`_f<8 hex>` of `fresh_database`) of this checkout whose schema no `migrations` folder of the checkout gives now. A fresh clone has no comment, so it takes the owner of its template. Deletes the vhosts of ended runs and removes the Redis of removed checkouts. Starts Postgres, and RabbitMQ only when an installed module lists it. |
+| `lw test gc` | Drops every test database of a removed checkout, and each template, worker database and fresh clone (`_f<8 hex>` of `fresh_database`) of this checkout whose schema no `migrations` folder of the checkout gives now. The folder of `db.migrations` counts whatever its name is, with and without the history of `db.adopt`. A fresh clone has no comment, so it takes the owner of its template. Deletes the vhosts of ended runs and removes the Redis of removed checkouts. Starts Postgres, and RabbitMQ only when an installed module lists it. |
 
 The database, Redis and RabbitMQ fixtures live in their modules: `@launchwrighthq/db/testing`,
 `@launchwrighthq/cache/testing` and `@launchwrighthq/queue/testing`.

@@ -94,7 +94,9 @@ export class AuthPasswords {
 
   /**
    * Sets a new password from a reset link and ends every session of the user as
-   * `password-reset`. A spent, expired or unknown link gives 410 `auth.reset.invalid`.
+   * `password-reset`. A spent, expired or unknown link gives 410 `auth.reset.invalid`. When the
+   * account cannot take the password identity of its email, the 409 of `UserRepository.link` comes
+   * before the spend, so the link still works after an operator frees the identity.
    */
   async confirmPasswordReset(tenantId: string, token: string, password: string): Promise<{ userId: string }> {
     this.passwordReset();
@@ -102,6 +104,9 @@ export class AuthPasswords {
     if (password.length < method.config.minLength || password.length > 1024) {
       throw authError(400, 'auth.password.length', `A password has ${method.config.minLength} to 1024 characters`);
     }
+    const peek = await this.deps.linkTokens.peek(tenantId, token, 'password-reset');
+    const holder = peek?.userId == null ? undefined : await this.deps.users.find(tenantId, peek.userId);
+    if (holder?.email != null) await this.deps.users.assertLinkable(tenantId, holder.id, { provider: 'password', subject: holder.email });
     const row = await this.deps.linkTokens.spend(tenantId, token, 'password-reset');
     if (row?.userId == null) throw authError(410, 'auth.reset.invalid', 'The reset link is not valid. Ask for a new one');
     const system: Actor = { userId: 'system', tenantId, via: 'system' };

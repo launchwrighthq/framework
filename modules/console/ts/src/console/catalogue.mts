@@ -69,6 +69,7 @@ export const GENERIC_MODULES: Readonly<Record<string, string>> = {
   '/tenants': 'tenancy',
   '/notifications': 'notify',
   '/bots': 'telegram',
+  '/userbots': 'userbots',
   '/queue': 'queue',
   '/settings': 'config',
   '/online': 'analytics',
@@ -82,7 +83,7 @@ export const GENERIC_MODULES: Readonly<Record<string, string>> = {
 
 /**
  * Every generic page of this console. The platform console adds the platform pages (settings,
- * online users, payments, orders, entitlements, tenants, LLM calls, LLM prices, prompts) from a lazy chunk; the tenant build has no such chunk.
+ * online users, payments, orders, entitlements, tenants, userbots, LLM calls, LLM prices, prompts) from a lazy chunk; the tenant build has no such chunk.
  */
 export async function genericPages(): Promise<PageEntry[]> {
   const platform = TENANT_BUILD ? null : await import('./platform/index.mts');

@@ -317,7 +317,7 @@ def make_container(
     }
     health = HealthRegistry()
     boot = BootContext(
-        store, kernel_settings, lifecycle, lambda kind: _token(kind) in provided, health
+        store, kernel_settings, lifecycle, lambda kind: _token(kind) in provided, health, target
     )
     context: dict[Any, Any] = {
         Settings: store,

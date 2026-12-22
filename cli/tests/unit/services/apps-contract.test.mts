@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { APPS_CONTRACT_FILE, appsContractText, resolveApps } from '@launchwrighthq/kernel';
 import { tmpDir } from '@launchwrighthq/testing';
 import { describe, expect, it } from 'vitest';
-import { envMarker } from '../../../src/env-probe.mts';
+import { envMarker } from '@launchwrighthq/kernel';
 import { appsContractDrift, contractSections, markerPaths, writeAppsContract } from '../../../src/services/apps-contract.mts';
 
 const APPS = resolveApps({ modules: { queue: {} }, apps: { worker: { runtime: 'python', modules: ['queue'] } } });

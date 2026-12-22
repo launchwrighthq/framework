@@ -8,6 +8,7 @@
     { "name": "a thrown value that is not an Error becomes type Error with the value as text" },
     { "name": "the level is error by default, and the context gives level, tags, user and extra" },
     { "name": "redacts secret keys in extra, tags and request headers before it sends" },
+    { "name": "keeps the query of a URL and hides the value of each secret parameter" },
     { "name": "a LaunchwrightError adds the tag error.code and its context as extra.errorContext" }
   ]
 }

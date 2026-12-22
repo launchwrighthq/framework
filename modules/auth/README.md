@@ -57,7 +57,7 @@ Section `auth`:
 | `totp.requiredFor` | `[]` | Role slugs whose holders must have the second factor on. Such a user without it gets 403 `auth.totp.required` on every session route but `totp.enroll`, `totp.verify`, `session.current` and `sign-out`. |
 | `secondFactor.default`, `secondFactor.drivers` | `totp`, `{}` | The `SecondFactorDriver` of a sign-in and a step-up. A project adds one with `app.get(AUTH_SECOND_FACTORS).extend(name, factory)`. |
 | `secondFactor.stepUpMs` | 5 minutes | How long a passed step-up holds for the session. 0 asks each time. |
-| `identities.onePerProvider` | `true` | A user holds at most one identity of each provider. A second one gives 409 `auth.identity.provider`, and a link of two users that hold one provider gives `provider_conflict`. |
+| `identities.onePerProvider` | `true` | A user holds at most one identity of each provider. A second one gives 409 `auth.identity.provider`, and a link of two users that hold one provider gives `provider_conflict`. An identity never moves to another user: `UserRepository.link` of an identity that another user holds gives 409 `auth.identity.taken`. |
 | `devices.touchMs` | 1 day | A device report writes `last_seen_at` at most once in this time, unless a fact changes. |
 | `devices.appVersionMax` | 40 | The longest `appVersion` of a device report, in characters. A longer body value is refused with 400 `auth.input.invalid`; a longer `x-lw-client` version is ignored. |
 | `visitors.cookie`, `visitors.cookieMs`, `visitors.retentionDays`, `visitors.claimMs` | `__Host-lw_visitor`, 365 days, 30, 7 days | The visitor cookie, the life of a visitor row with no user, and the life of a PWA visitor claim. |
@@ -506,7 +506,11 @@ delivery or its death. With `queue.outbox.relay` or `queue.retention.enabled` of
 - `POST /auth/password/reset` `{ email }` always answers 202. For an active account with the
   email, it mints a `password-reset` token and mails the link. `POST /auth/password/reset/confirm`
   `{ token, password }` sets the password and ends every session as `password-reset`. A spent,
-  expired or unknown token gives 410 `auth.reset.invalid`. With `passwordReset: false`, both
+  expired or unknown token gives 410 `auth.reset.invalid`. When another user holds the password
+  identity of that email, it gives 409 `auth.identity.taken` and does not spend the token. A merge
+  can leave that state: the keeper takes the password identity of the merged user and can sign in
+  with either address. An operator frees the address with an unlink of `password` from the keeper.
+  With `passwordReset: false`, both
   routes answer 404 `auth.password-reset.off`.
 - `POST /auth/password/change` `{ password }` asks for the step-up, sets the password and ends
   the other sessions as `password-changed`.

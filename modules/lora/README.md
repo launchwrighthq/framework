@@ -240,7 +240,7 @@ Python reads the keys below. The TS schema accepts them and does not check them.
 | `storage.driver` | storage default | The storage driver of the LoRA files. |
 | `storage.prefix` | `lora` | The key is `<tenant>/<prefix>/<sha256>.safetensors`. |
 | `storage.template` | none | A storage key template with `tenant`, `module` (`lora`) and `id` (the sha256), in place of the prefix. |
-| `bases.<key>` | none | `target`, `trainers`, `loaders`, `aiToolkit`, `musubi` (`arch`, `task`, `i2v`). |
+| `bases.<key>` | none | `target`, `trainers`, `loaders`, `aiToolkit`, `musubi` (`arch`, `task`, `i2v`), `noiseScheduler`. `noiseScheduler` is the scheduler of an ai-toolkit job, default `flowmatch`. An entry replaces the whole default entry, so an entry of the SD 1.5 or SDXL family sets `ddpm`. |
 
 A bad key fails boot with `BootError` that names the key, for example
 `lora.trainer.drivers.ai-toolkit.command` or `lora.bases.<key>`.

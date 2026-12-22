@@ -10,7 +10,7 @@ import { dependencyDirs, folderPackages, type WorkspacePackage } from './workspa
 export const IMAGE_RECIPE_VERSION = '1';
 
 /** The root files that every app image takes: manifests, lockfiles and the build ignore file. */
-export const ROOT_INPUTS: readonly string[] = ['package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', 'pyproject.toml', 'uv.lock', '.dockerignore'];
+export const ROOT_INPUTS: readonly string[] = ['package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', 'package-lock.json', 'pyproject.toml', 'uv.lock', '.dockerignore'];
 
 /** The folder of the vendored packages. */
 export const VENDOR_DIR = 'vendor';

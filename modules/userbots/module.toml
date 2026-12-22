@@ -1,0 +1,21 @@
+name = "userbots"
+summary = "Telegram accounts of a company that read public data: sign-in by phone, sealed sessions, a daily limit and a gap per account, one account per call under a lease, username lookup, console endpoints"
+requires = ["kernel", "db", "secrets", "queue", "rbac", "telegram"]
+role = "ts"
+languages = ["ts"]
+
+[submodules]
+console = { requires = ["console", "api"] }
+
+[contributes]
+providers    = ["userbotsProvider"]
+schema       = "ts/src/schema.mts"
+tables       = ["userbots.accounts", "userbots.logins", "userbots.peers"]
+jobs         = ["userbots.sweep"]
+permissions  = ["userbots.read", "userbots.write"]
+# A half pair stops the boot, and the error names the missing key.
+stub_imports = ["import { telegramApps } from '@launchwrighthq/userbots';"]
+stub_config  = "{ apps: telegramApps(process.env) }"
+
+[testing]
+services = ["postgres"]

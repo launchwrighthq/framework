@@ -2,6 +2,7 @@ import type { Db } from '@launchwrighthq/db';
 import { type Clock, LaunchwrightError, type Logger, systemClock, z } from '@launchwrighthq/kernel';
 import type { Channel, GetMessage } from 'amqplib';
 import { DEFAULT_LANE, kindMatches, Lanes } from '../../services/lanes.mts';
+import { SentWakes, type WakeMessage, wakeMessage } from '../../services/wake.mts';
 import { type ClaimedJob, type EnqueueInput, errorText, type Wake } from './contract.mts';
 import { PostgresQueueDriver, pythonTableKeys } from './postgres.mts';
 
@@ -46,24 +47,22 @@ export function laneArguments(project: string, deliveryLimit: number): Record<st
   return { 'x-queue-type': 'quorum', 'x-delivery-limit': deliveryLimit, 'x-dead-letter-exchange': `${project}.dead` };
 }
 
-/** The job id and generation of a wake message. Throws `queue.rabbitmq.message`. */
-export function decodeWake(body: Buffer): { id: string; generation: number } {
+/** The job id, the generation and the kind of a wake message. An older producer sends no kind. Throws `queue.rabbitmq.message`. */
+export function decodeWake(body: Buffer): WakeMessage {
   let msg: unknown;
   try {
     msg = JSON.parse(body.toString('utf8'));
   } catch (cause) {
     throw new LaunchwrightError('queue.rabbitmq.message', 'A wake message is not { id, generation } JSON.', { cause });
   }
-  const { id, generation } = (msg ?? {}) as { id?: unknown; generation?: unknown };
-  if (typeof id !== 'string' || typeof generation !== 'number' || !Number.isInteger(generation)) {
-    throw new LaunchwrightError('queue.rabbitmq.message', 'A wake message is not { id, generation } JSON.');
-  }
-  return { id, generation };
+  const wake = wakeMessage(msg);
+  if (wake === undefined) throw new LaunchwrightError('queue.rabbitmq.message', 'A wake message is not { id, generation } JSON.');
+  return wake;
 }
 
 /**
  * Jobs live in Postgres rows, as with the `postgres` driver. RabbitMQ carries a wake message
- * `{ id, generation }` per job that becomes claimable, on the quorum queue `<project>.<lane>` of the
+ * `{ id, generation, kind }` per job that becomes claimable, on the quorum queue `<project>.<lane>` of the
  * job kind. A worker claims the row and commits, then acknowledges the message. A
  * message that fails to decode, or passes the delivery limit, goes to the dead-letter queue
  * `<project>.dead`. The row stays the truth, and the claim poll finds a job whose wake was lost.
@@ -125,7 +124,7 @@ export class RabbitMqQueueDriver extends PostgresQueueDriver {
       const ch = await this.channel();
       const queue = this.queueOf(this.lanes.laneOf(wake.kind, wake.payload));
       await this.declare(ch, queue);
-      ch.sendToQueue(queue, Buffer.from(JSON.stringify({ id: wake.id, generation: wake.generation })), { contentType: 'application/json', persistent: true });
+      ch.sendToQueue(queue, Buffer.from(JSON.stringify({ id: wake.id, generation: wake.generation, kind: wake.kind })), { contentType: 'application/json', persistent: true });
     } catch (err) {
       this.log?.warn('queue.rabbitmq.publish_failed', { id: wake.id, error: errorText(err) });
     }
@@ -171,27 +170,46 @@ export class RabbitMqQueueDriver extends PostgresQueueDriver {
 
   async takeWake(lanes: readonly string[], kinds: string[], owner: string, leaseMs: number, timeoutMs: number): Promise<ClaimedJob | null> {
     const ch = await this.channel();
-    const queues = (lanes.length > 0 ? lanes : this.lanes.names).map((l) => this.queueOf(l));
-    const msg = await this.next(ch, queues, timeoutMs);
-    if (!msg) return null;
-    let wake: { id: string; generation: number };
-    try {
-      wake = decodeWake(msg.content);
-    } catch (err) {
-      this.log?.warn('queue.rabbitmq.poison', { queue: msg.fields.routingKey, error: errorText(err) });
-      ch.reject(msg, false);
-      // eslint-disable-next-line no-restricted-syntax -- the poison message went to the dead-letter queue, and the claim poll still finds its job
-      return null;
+    let queues = (lanes.length > 0 ? lanes : this.lanes.names).map((l) => this.queueOf(l));
+    const clock = this.clock ?? systemClock;
+    const end = clock.now() + timeoutMs;
+    const sent = new SentWakes();
+    for (;;) {
+      const msg = await this.next(ch, queues, end - clock.now());
+      if (!msg) return null;
+      let wake: WakeMessage;
+      try {
+        wake = decodeWake(msg.content);
+      } catch (err) {
+        this.log?.warn('queue.rabbitmq.poison', { queue: msg.fields.routingKey, error: errorText(err) });
+        ch.reject(msg, false);
+        // eslint-disable-next-line no-restricted-syntax -- the poison message went to the dead-letter queue, and the claim poll still finds its job
+        return null;
+      }
+      if (wake.kind === undefined || kinds.includes(wake.kind)) return this.settleWake(ch, msg, wake, () => this.claimOne(wake.id, wake.generation, kinds, owner, leaseMs));
+      await this.settleWake(ch, msg, wake, async () => {
+        const again = await this.waitingWake(wake.id, wake.generation);
+        if (again) await this.publish(again);
+      });
+      const left = end - clock.now();
+      if (left <= 0) return null;
+      // A lane that holds only wakes of other kinds must not hide the other lanes, nor make this loop spin.
+      queues = [...queues.slice(1), ...queues.slice(0, 1)];
+      if (sent.cameAround(wake)) await clock.sleep(Math.min(this.cfg.pollSliceMs, left));
     }
-    let job: ClaimedJob | null;
+  }
+
+  /** Runs `act` for a taken message, then acknowledges it. A failure of `act` gives the message back. */
+  private async settleWake<T>(ch: WakeChannel, msg: GetMessage, wake: WakeMessage, act: () => Promise<T>): Promise<T> {
+    let done: T;
     try {
-      job = await this.claimOne(wake.id, wake.generation, kinds, owner, leaseMs);
+      done = await act();
     } catch (cause) {
       ch.nack(msg, false, true);
       throw new LaunchwrightError('queue.rabbitmq.claim', `Cannot claim job ${wake.id} of a wake message. The message goes back to its queue.`, { cause, context: { id: wake.id } });
     }
     ch.ack(msg);
-    return job;
+    return done;
   }
 
   async close(): Promise<void> {

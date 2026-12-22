@@ -245,6 +245,19 @@ export function metricsContract(sent: Probe<MetricsDriver, SentMetric>) {
   ], { casesFile: moduleFixture(import.meta.url, 'contract/metrics.cases.json') });
 }
 
+async function hidesUrlSecrets(d: ErrorTracker, one: (d: ErrorTracker) => Promise<ErrorEvent | undefined>): Promise<void> {
+  await d.capture(new Error('GET /login?token=tok-123&page=2 failed'), {
+    tags: { target: 'https://app.example.com/login?page=2&code=shh-456' },
+    request: { method: 'GET', url: '/login?token=tok-123&page=2' },
+  });
+  const event = await one(d);
+  if (!event) return;
+  expect(event.exception.values[0]?.value).toBe('GET /login?token=[scrubbed]&page=2 failed');
+  expect(event.tags.target).toBe('https://app.example.com/login?page=2&code=[scrubbed]');
+  expect(event.request).toEqual({ method: 'GET', url: '/login?token=[scrubbed]&page=2' });
+  expectNoSecret(event);
+}
+
 /**
  * The error tracker contract. `sent` returns the events that the tracker delivered so far, in the
  * Sentry event format. A tracker without the `export` capability must deliver nothing.
@@ -329,6 +342,10 @@ export function errorsContract(sent: Probe<ErrorTracker, ErrorEvent>, opts: Stam
         expect(event.request).toEqual({ method: 'POST', url: '/login', headers: { Authorization: '[redacted]' } });
         expectNoSecret(event);
       },
+    },
+    {
+      name: 'keeps the query of a URL and hides the value of each secret parameter',
+      run: (d) => hidesUrlSecrets(d, one),
     },
     {
       name: 'a LaunchwrightError adds the tag error.code and its context as extra.errorContext',

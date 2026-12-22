@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://launchwright.dev/contracts/events/userbots.json",
+  "title": "userbots events",
+  "description": "The events of the userbots module. The pool emits each one in the transaction of the state change, once per loss. One entry of $defs per event name: its title is the TS constant, and its payload is the payload schema of version 1.",
+  "type": "object",
+  "required": [
+    "name",
+    "payload"
+  ],
+  "properties": {
+    "name": {
+      "enum": [
+        "userbots.account_lost"
+      ]
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/userbots.account_lost"
+    }
+  ],
+  "$defs": {
+    "userbots.account_lost": {
+      "title": "accountLost",
+      "description": "Telegram ended the session of an account, or the account itself.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "userbots.account_lost"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "accountId": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "state": {
+              "enum": [
+                "signed_out",
+                "banned"
+              ]
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "accountId",
+            "label",
+            "state",
+            "reason"
+          ]
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "name": "userbots.account_lost",
+      "payload": {
+        "accountId": "0193a5f4-0000-7000-8000-000000000001",
+        "label": "News reader",
+        "state": "signed_out",
+        "reason": "SESSION_REVOKED"
+      }
+    }
+  ]
+}

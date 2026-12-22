@@ -13,11 +13,11 @@ const FIXTURES = join(import.meta.dirname, '..', '..', '..', 'fixtures');
 const lines: string[] = [];
 const logger = jsonLogger({ write: (l: string) => lines.push(l) });
 
-async function boot(mail: Record<string, unknown>, opts: { db?: boolean } = {}) {
+async function boot(mail: Record<string, unknown>, opts: { db?: boolean; env?: string } = {}) {
   const app = createApp({
     providers: opts.db ? [mailProvider, dbProvider] : [mailProvider],
     config: { mail, ...(opts.db ? { db: { driver: 'pglite' } } : {}) },
-    env: 'local',
+    env: opts.env ?? 'local',
     logger,
   });
   await app.boot();
@@ -44,6 +44,27 @@ describe('mailProvider', () => {
     const line = JSON.parse(lines.find((l) => l.includes('mail.sent'))!);
     expect(line).toMatchObject({ msg: 'mail.sent', from: 'App <noreply@example.com>', to: ['ada@example.com'], subject: 'Hi' });
     expect(line.text).toBeUndefined();
+  });
+
+  it.each(['local', 'test'])('keeps the sign-in code of the subject in the log of %s, with no warning', async (env) => {
+    const app = await boot({ from: 'noreply@example.com' }, { env });
+    lines.length = 0;
+    await app.get(MAIL).send({ to: 'ada@example.com', subject: 'Your code is 493817', text: 'Your code is 493817' });
+    expect(lines.map((l) => JSON.parse(l) as Record<string, unknown>)).toEqual([expect.objectContaining({ msg: 'mail.sent', subject: 'Your code is 493817' })]);
+  });
+
+  it.each(['production', 'staging'])('writes the subject length in %s, and warns once that no mail is sent', async (env) => {
+    const app = await boot({ from: 'noreply@example.com' }, { env });
+    lines.length = 0;
+    const message = { to: 'ada@example.com', subject: 'Your code is 493817', text: 'Your code is 493817' };
+    await app.get(MAIL).send(message);
+    await app.get(MAIL).send(message);
+    expect(lines.join('\n')).not.toContain('493817');
+    const written = lines.map((l) => JSON.parse(l) as Record<string, unknown>);
+    expect(written.map((l) => l.msg)).toEqual(['mail.not_sent', 'mail.sent', 'mail.sent']);
+    expect(written[0]).toMatchObject({ level: 'warn', driver: 'log', env });
+    expect(written[1]).toMatchObject({ subjectLength: message.subject.length });
+    expect(written[1]).not.toHaveProperty('subject');
   });
 
   it('fails boot with BootError that names a missing transport key', async () => {

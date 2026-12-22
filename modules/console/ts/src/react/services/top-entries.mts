@@ -100,6 +100,7 @@ export const CONSOLE_TOP_ENTRIES: readonly TopEntry[] = [
       { path: '/api-keys', tab: 'console.nav.apiKeys' },
       { path: '/webhooks', tab: 'console.nav.webhooks' },
       { path: '/bots', tab: 'console.nav.bots' },
+      { path: '/userbots', tab: 'console.nav.userbots' },
     ],
   },
   {

@@ -61,6 +61,7 @@
     "@launchwrighthq/theme-default": "workspace:*",
     "@launchwrighthq/tunnel": "workspace:*",
     "@launchwrighthq/ui": "workspace:*",
+    "@launchwrighthq/userbots": "workspace:*",
     "@launchwrighthq/webhooks": "workspace:*",
     "@playground/db": "workspace:*"
   },

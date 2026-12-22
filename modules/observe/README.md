@@ -115,6 +115,13 @@ counts at most 32 characters, so no input makes the scrubber slow.
 drops the keys `detail`, `where`, `params` and `parameters` (`DROPPED_KEYS`): a Postgres error
 quotes row values there. `buildEvent` runs `redact`, then `scrubValue` with `dropKeys`, so every
 error tracker gets the scrubbed event: the exception values, the tags, `extra` and `request`.
+
+A server event keeps the query and the fragment of each URL. Only the value of a secret parameter
+becomes `[scrubbed]`: `/login?token=abc&page=2` becomes `/login?token=[scrubbed]&page=2`. A parameter
+is secret when its name matches the key rule of `redact`, or when it is a whole name of
+`SECRET_PARAMS` of the kernel, such as `code`, `sig` or `key`. `secrets.redact.words` adds words, and
+`secrets.redact.allow` keeps a name visible. A percent-encoded URL inside a value follows the same
+rule. TypeScript and Python pass `fixtures/url-params.cases.json`.
 `cutUrl(url)` removes the query and the fragment. `observe/browser` uses the same functions.
 
 ## Browser error reporting
@@ -343,8 +350,8 @@ The Python drivers take the same config keys as TS, with the TS names (`apiKey`,
   `setup` reads its `level`, `levels` and `budget`.
 - The value scrubber has the TS rules: `scrub_string`, `scrub_value(value, drop_keys=,
   cut_urls=)`, `cut_url`, `cut_urls_in` and `DROPPED_KEYS`. `build_event` runs `redact`, then
-  `scrub_value` with `drop_keys`, so the `sentry`, `fake` and `none` trackers get the scrubbed
-  event. `scrub_string` also cuts the `[parameters: ...]` line of a SQLAlchemy error.
+  `scrub_value` with `drop_keys` and `secret_param`, so the `sentry`, `fake` and `none` trackers get
+  the scrubbed event with the same secret URL parameters hidden. `scrub_string` also cuts the `[parameters: ...]` line of a SQLAlchemy error.
 
 ### Stdlib logging bridge
 

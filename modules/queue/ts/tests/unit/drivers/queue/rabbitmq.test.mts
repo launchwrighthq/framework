@@ -28,16 +28,16 @@ describe('RabbitMqQueueDriver', () => {
     return new RabbitMqQueueDriver(cfg, on, stub.connect, fakeClock());
   }
 
-  it('sends each wake as { id, generation } to the quorum queue of the lane of its kind', async () => {
+  it('sends each wake as { id, generation, kind } to the quorum queue of the lane of its kind', async () => {
     const stub = new AmqpStub();
     const d = driver(stub);
     const a = await d.enqueue({ kind: 'tenant.sync', payload: {}, tenantId: null });
     const o = await d.enqueue({ kind: 'op.retry', payload: {}, tenantId: null });
     const m = await d.enqueue({ kind: 'mail.send', payload: {}, tenantId: null });
     expect(stub.sent).toEqual([
-      { queue: 'acme.task', body: { id: a, generation: 0 } },
-      { queue: 'acme.operator', body: { id: o, generation: 0 } },
-      { queue: 'acme.default', body: { id: m, generation: 0 } },
+      { queue: 'acme.task', body: { id: a, generation: 0, kind: 'tenant.sync' } },
+      { queue: 'acme.operator', body: { id: o, generation: 0, kind: 'op.retry' } },
+      { queue: 'acme.default', body: { id: m, generation: 0, kind: 'mail.send' } },
     ]);
     expect(stub.asserted.find((q) => q.queue === 'acme.task')?.options).toEqual({ durable: true, arguments: laneArguments('acme', 5) });
     expect(laneArguments('acme', 5)).toEqual({ 'x-queue-type': 'quorum', 'x-delivery-limit': 5, 'x-dead-letter-exchange': 'acme.dead' });
@@ -54,9 +54,9 @@ describe('RabbitMqQueueDriver', () => {
     await d.suspend(api, 'payload.lane:1', null, 'w1');
     await d.resume('payload.lane:1');
     expect(stub.sent).toEqual([
-      { queue: 'acme.task-api', body: { id: api, generation: 0 } },
-      { queue: 'acme.task', body: { id: plain, generation: 0 } },
-      { queue: 'acme.task-api', body: { id: api, generation: 1 } },
+      { queue: 'acme.task-api', body: { id: api, generation: 0, kind: 'tenant.routed' } },
+      { queue: 'acme.task', body: { id: plain, generation: 0, kind: 'tenant.routed' } },
+      { queue: 'acme.task-api', body: { id: api, generation: 1, kind: 'tenant.routed' } },
     ]);
   });
 
@@ -80,7 +80,7 @@ describe('RabbitMqQueueDriver', () => {
     const m = await d.enqueue({ kind: 'mail.send', payload: {}, tenantId: null });
     const [claimed] = await d.claim(['gpu.chat'], 'w1', 5_000, 1);
     await d.fail(g, 'Error: x', new Date(0), 'w1');
-    expect(stub.sent).toEqual([{ queue: 'acme.default', body: { id: m, generation: 0 } }]);
+    expect(stub.sent).toEqual([{ queue: 'acme.default', body: { id: m, generation: 0, kind: 'mail.send' } }]);
     expect(claimed?.id).toBe(g);
     expect((await d.claim(['gpu.chat'], 'w2', 5_000, 1)).map((j) => j.id)).toEqual([g]);
   });
@@ -122,6 +122,81 @@ describe('RabbitMqQueueDriver', () => {
     expect(await d.takeWake(['task'], ['tenant.sync'], 'w1', 5_000, 0)).toBeNull();
     expect(stub.acked).toBe(1);
     expect((await d.get(id))?.state).toBe('queued');
+  });
+
+  it('claims for a wake with no kind as before, and drops it when the job is of another kind', async () => {
+    const stub = new AmqpStub();
+    const d = driver(stub);
+    const mine = await d.enqueue({ kind: 'tenant.sync', payload: {}, tenantId: null });
+    const other = await d.enqueue({ kind: 'tenant.mail', payload: {}, tenantId: null });
+    stub.queues.set('acme.task', []);
+    for (const id of [other, mine]) stub.push('acme.task', Buffer.from(JSON.stringify({ id, generation: 0 })));
+    expect(await d.takeWake(['task'], ['tenant.sync'], 'w1', 5_000, 0)).toBeNull();
+    expect(stub.bodies('acme.task')).toEqual([{ id: mine, generation: 0 }]);
+    expect(await d.takeWake(['task'], ['tenant.sync'], 'w1', 5_000, 0)).toMatchObject({ id: mine });
+    expect([stub.acked, stub.pending]).toEqual([2, 0]);
+    expect((await d.get(other))?.state).toBe('queued');
+  });
+
+  it('sends the wake of another kind to its lane again and claims its own job in the same wait', async () => {
+    const stub = new AmqpStub();
+    const base = fakeClock();
+    const slept: number[] = [];
+    const clock = {
+      ...base,
+      sleep(ms: number): Promise<void> {
+        slept.push(ms);
+        return base.advance(ms);
+      },
+    };
+    const d = new RabbitMqQueueDriver({ ...cfg, lanes: { task: ['tenant.*'], 'task-api': ['tenant.*[binding=api]'] } }, db, stub.connect, clock);
+    const other = await d.enqueue({ kind: 'tenant.mail', payload: { binding: 'api' }, tenantId: null });
+    const mine = await d.enqueue({ kind: 'tenant.sync', payload: { binding: 'api' }, tenantId: null });
+    expect(await d.takeWake(['task-api'], ['tenant.sync'], 'w1', 5_000, 1_000)).toMatchObject({ id: mine });
+    expect(slept).toEqual([]);
+    expect(stub.bodies('acme.task-api')).toEqual([{ id: other, generation: 0, kind: 'tenant.mail' }]);
+    expect(stub.pending).toBe(0);
+  });
+
+  it('reads past a backlog of wakes of another kind without a sleep, then sleeps once per round', async () => {
+    const stub = new AmqpStub();
+    const base = fakeClock();
+    const slept: number[] = [];
+    const clock = {
+      ...base,
+      sleep(ms: number): Promise<void> {
+        slept.push(ms);
+        return base.advance(ms);
+      },
+    };
+    const d = new RabbitMqQueueDriver(cfg, db, stub.connect, clock);
+    for (let n = 0; n < 20; n++) await d.enqueue({ kind: 'tenant.mail', payload: {}, tenantId: null });
+    const mine = await d.enqueue({ kind: 'tenant.sync', payload: {}, tenantId: null });
+    expect(await d.takeWake(['task'], ['tenant.sync'], 'w1', 5_000, 1_000)).toMatchObject({ id: mine });
+    expect(slept).toEqual([]);
+    expect(await d.takeWake(['task'], ['tenant.sync'], 'w1', 5_000, 250)).toBeNull();
+    expect(slept).toEqual([100, 100, 50]);
+    expect([stub.bodies('acme.task').length, stub.pending]).toEqual([20, 0]);
+  });
+
+  it('reads the next lane after a lane whose only wake is of another kind', async () => {
+    const stub = new AmqpStub();
+    const base = fakeClock();
+    const clock = { ...base, sleep: (ms: number): Promise<void> => base.advance(ms) };
+    const d = new RabbitMqQueueDriver(cfg, db, stub.connect, clock);
+    await d.enqueue({ kind: 'tenant.mail', payload: {}, tenantId: null });
+    const mine = await d.enqueue({ kind: 'op.sync', payload: {}, tenantId: null });
+    expect(await d.takeWake(['task', 'operator'], ['op.sync'], 'w1', 5_000, 1_000)).toMatchObject({ id: mine });
+    expect(stub.bodies('acme.task')).toHaveLength(1);
+  });
+
+  it('drops the wake of another kind when its job no longer waits', async () => {
+    const stub = new AmqpStub();
+    const d = driver(stub);
+    await d.enqueue({ kind: 'tenant.gone', payload: {}, tenantId: null });
+    expect(await d.claim(['tenant.gone'], 'w2', 5_000, 1)).toHaveLength(1);
+    expect(await d.takeWake(['task'], ['tenant.sync'], 'w1', 5_000, 0)).toBeNull();
+    expect([stub.bodies('acme.task'), stub.pending]).toEqual([[], 0]);
   });
 
   it('leaves the message unacknowledged when the claim fails, until the delivery limit sends it to dead letter', async () => {

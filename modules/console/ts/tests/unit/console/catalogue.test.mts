@@ -10,12 +10,12 @@ describe('generic page catalogue', () => {
     expect(Object.keys(GENERIC_MODULES).sort()).toEqual(all.map((e) => e.page.meta.path).sort());
     for (const entry of SHARED_PAGES) expect(entry.page.meta.scope).not.toBe('platform');
     for (const entry of PLATFORM_PAGES) expect(entry.page.meta.scope).toBe('platform');
-    expect(PLATFORM_PAGES.map((e) => e.page.meta.path).sort()).toEqual(['/entitlements', '/llm/calls', '/llm/prices', '/llm/prompts', '/online', '/orders', '/payments', '/settings', '/tenants']);
+    expect(PLATFORM_PAGES.map((e) => e.page.meta.path).sort()).toEqual(['/entitlements', '/llm/calls', '/llm/prices', '/llm/prompts', '/online', '/orders', '/payments', '/settings', '/tenants', '/userbots']);
   });
 
   it('has the pages of the plan', async () => {
     const labels = (await genericPages()).flatMap((e) => (e.page.meta.nav ? [e.page.meta.nav.label] : []));
-    for (const name of ['dashboard', 'users', 'operators', 'roles', 'sessions', 'general', 'audit', 'approvals', 'online', 'apiKeys', 'webhooks', 'domains', 'notifications', 'payments', 'orders', 'entitlements', 'bots', 'queue', 'tenants', 'llmCalls', 'llmPrices', 'llmPrompts']) {
+    for (const name of ['dashboard', 'users', 'operators', 'roles', 'sessions', 'general', 'audit', 'approvals', 'online', 'apiKeys', 'webhooks', 'domains', 'notifications', 'payments', 'orders', 'entitlements', 'bots', 'userbots', 'queue', 'tenants', 'llmCalls', 'llmPrices', 'llmPrompts']) {
       expect(labels).toContain(`console.nav.${name}`);
     }
   });
@@ -53,7 +53,7 @@ describe('console client', () => {
       fetch: async (input, init) => {
         const url = String(input);
         if (url.startsWith('/v1/console/bad')) {
-          return new Response(JSON.stringify({ error: { code: 'api.input.invalid', message: 'bad', fields: { name: ['Required'] } } }), { status: 400 });
+          return new Response(JSON.stringify({ error: { code: 'api.input.invalid', message: 'bad', fields: { name: ['Required'] }, seconds: 720 } }), { status: 400 });
         }
         return new Response(JSON.stringify({ url, method: init?.method, body: init?.body ?? null }), { status: 200, headers: { 'x-lw-release': release } });
       },
@@ -71,6 +71,6 @@ describe('console client', () => {
       (e: unknown) => e,
     );
     expect(err).toBeInstanceOf(ConsoleApiError);
-    expect(err).toMatchObject({ status: 400, code: 'api.input.invalid', fields: { name: ['Required'] } });
+    expect(err).toMatchObject({ status: 400, code: 'api.input.invalid', fields: { name: ['Required'] }, facts: { seconds: 720 } });
   });
 });

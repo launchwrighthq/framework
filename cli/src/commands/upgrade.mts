@@ -127,7 +127,7 @@ export async function runBackfills(root: string, list: Backfill[], out: (line: s
     const mod = installed.find((m) => m.name === b.module) as InstalledModule;
     const fn = (await importFile(b.file)).default;
     if (typeof fn !== 'function') throw new CliError(`backfill ${b.file} has no default export function`, { exitCode: 1 });
-    const { app, namespaces } = await buildApp(project, installed, mod, 'boot', ['db']);
+    const { app, namespaces } = await buildApp(project, installed, mod, 'boot', { modules: ['db'] });
     try {
       const dbNs = namespaces.get('db') ?? {};
       const db = app.get(dbNs.DB);

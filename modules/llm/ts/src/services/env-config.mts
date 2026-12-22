@@ -1,6 +1,6 @@
 // The flat env grammar: an `LlmConfig` from `LLM_<NAME>_<FIELD>` and `LLM_TASK_<TASK>` keys, so a
 // project without the config file keeps its LLM settings in env keys.
-import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { holdsEnvMarker, LaunchwrightError } from '@launchwrighthq/kernel';
 import { type LlmConfig, llmConfig } from '../config.mts';
 import { OPENAI_BASE_URL } from '../drivers/chat/openai.mts';
 import { KNOWN_HOSTS } from '../drivers/chat/openai-compatible.mts';
@@ -41,6 +41,7 @@ const FIELDS: ReadonlyArray<readonly [string, string]> = [
  * none, so a project key such as `LLM_REQUEST_TIMEOUT_MS` is no profile `request`.
  */
 const DECLARING: ReadonlySet<string> = new Set(['keyRef', 'baseUrl', 'model', 'driver', 'maxTokens']);
+const NUMBERS: ReadonlySet<string> = new Set(['maxTokens', 'timeoutMs']);
 const NAME = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$/;
 
 export interface LlmEnvOptions {
@@ -110,6 +111,8 @@ function chainOf(key: string, value: string): string {
  * - A link of a profile without an API key is left out of its chain. When no link has a key, the
  *   chain stays, and a call of the task fails with an `LlmError` of kind `config` before any
  *   request, as the task is not configured.
+ * - A value that holds an env marker (`holdsEnvMarker` of the kernel) has no known text: its chain
+ *   or number is left out, and a model or a base URL keeps the marker.
  * Other keys of the prefix are not read. Throws `llm.env.invalid` with `context.key`.
  */
 export function llmEnvConfig(env: Env, opts: LlmEnvOptions = {}): LlmConfig {
@@ -121,14 +124,16 @@ export function llmEnvConfig(env: Env, opts: LlmEnvOptions = {}): LlmConfig {
   for (const [key, raw] of Object.entries(env)) {
     const value = raw?.trim();
     if (!key.startsWith(head) || value === undefined || value === '') continue;
+    const unknown = holdsEnvMarker(value);
     if (key.startsWith(taskHead)) {
+      if (unknown) continue;
       const task = key.slice(taskHead.length).toLowerCase();
       if (task === 'fallback') fallback = chainOf(key, value);
       else tasks[task] = chainOf(key, value);
       continue;
     }
     const hit = fieldOf(key.slice(head.length));
-    if (hit === undefined) continue;
+    if (hit === undefined || (unknown && NUMBERS.has(hit.field))) continue;
     const fields = blocks.get(hit.name) ?? {};
     if (hit.field === 'model' && fields['model'] !== undefined) fail(key, 'sets the default model a second time: set _MODEL or _DEFAULT_MODEL, not both');
     fields[hit.field] = hit.field === 'keyRef' ? key : value;
@@ -136,11 +141,15 @@ export function llmEnvConfig(env: Env, opts: LlmEnvOptions = {}): LlmConfig {
   }
 
   const profiles: Record<string, Record<string, string>> = {};
+  const markedUrls = new Map<string, string>();
   const withKey = new Set<string>();
   for (const [name, fields] of blocks) {
     if (!Object.keys(fields).some((field) => DECLARING.has(field))) continue;
     if (fields['keyRef'] !== undefined) withKey.add(name.toLowerCase());
-    profiles[name.toLowerCase()] = profileOf(name.toLowerCase(), `${head}${name}_API_KEY`, fields);
+    const { baseUrl, ...known } = fields;
+    const marked = baseUrl !== undefined && holdsEnvMarker(baseUrl);
+    if (marked) markedUrls.set(name.toLowerCase(), baseUrl);
+    profiles[name.toLowerCase()] = profileOf(name.toLowerCase(), `${head}${name}_API_KEY`, marked ? known : fields);
   }
   const keyed = (p: string): boolean => withKey.has(p);
   const usable = (chain: string): string => {
@@ -161,5 +170,7 @@ export function llmEnvConfig(env: Env, opts: LlmEnvOptions = {}): LlmConfig {
     const key = path[0] === 'profiles' && path[1] ? `${head}${path[1].toUpperCase()}_*` : `${head}*`;
     throw new LaunchwrightError('llm.env.invalid', `The ${head}* keys give an invalid config at llm.${path.join('.')}: ${issue?.message ?? 'invalid'}.`, { context: { key } });
   }
+  // A marker is no URL, so it skips the schema. The contract still names the env key of the URL.
+  for (const [name, url] of markedUrls) (parsed.data.profiles[name] as { baseUrl?: string }).baseUrl = url;
   return parsed.data;
 }
