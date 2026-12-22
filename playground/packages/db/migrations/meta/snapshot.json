@@ -7092,6 +7092,15 @@
           "default": null
         },
         {
+          "key": "receiptAt",
+          "name": "receipt_at",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
           "key": "sourceKind",
           "name": "source_kind",
           "type": "text",
@@ -7139,6 +7148,15 @@
         {
           "key": "conversion",
           "name": "conversion",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "conversionSubject",
+          "name": "conversion_subject",
           "type": "text",
           "notNull": false,
           "primaryKey": false,
@@ -7997,6 +8015,15 @@
           "personal": "null"
         },
         {
+          "key": "installHash",
+          "name": "install_hash",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
           "key": "createdAt",
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -8004,6 +8031,15 @@
           "primaryKey": false,
           "unique": false,
           "default": "now()"
+        },
+        {
+          "key": "savedAt",
+          "name": "saved_at",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
         },
         {
           "key": "lastSentAt",
@@ -20147,6 +20183,34 @@
           "unique": false,
           "default": null,
           "personal": "null"
+        },
+        {
+          "key": "startPayload",
+          "name": "start_payload",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null,
+          "personal": "null"
+        },
+        {
+          "key": "isPremium",
+          "name": "is_premium",
+          "type": "boolean",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "lastSeenAt",
+          "name": "last_seen_at",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
         },
         {
           "key": "writeAccessAt",
