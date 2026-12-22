@@ -28,24 +28,28 @@
     "@launchwrighthq/client": "workspace:*",
     "@launchwrighthq/db": "workspace:*",
     "@launchwrighthq/dev": "workspace:*",
+    "@launchwrighthq/gramjs": "^2.26.22-layer229",
     "@launchwrighthq/http": "workspace:*",
     "@launchwrighthq/queue": "workspace:*",
     "@launchwrighthq/storage": "workspace:*",
     "@launchwrighthq/tunnel": "workspace:*",
     "@playwright/test": "^1.64.1",
-    "sharp": "^0.35.5"
+    "sharp": "^0.35.5",
+    "telegram": "^2.26.22"
   },
   "peerDependenciesMeta": {
     "@launchwrighthq/auth": { "optional": true },
     "@launchwrighthq/client": { "optional": true },
     "@launchwrighthq/db": { "optional": true },
     "@launchwrighthq/dev": { "optional": true },
+    "@launchwrighthq/gramjs": { "optional": true },
     "@launchwrighthq/http": { "optional": true },
     "@launchwrighthq/queue": { "optional": true },
     "@launchwrighthq/storage": { "optional": true },
     "@launchwrighthq/tunnel": { "optional": true },
     "@playwright/test": { "optional": true },
-    "sharp": { "optional": true }
+    "sharp": { "optional": true },
+    "telegram": { "optional": true }
   },
   "devDependencies": {
     "@launchwrighthq/auth": "workspace:*",
@@ -53,6 +57,7 @@
     "@launchwrighthq/client": "workspace:*",
     "@launchwrighthq/db": "workspace:*",
     "@launchwrighthq/dev": "workspace:*",
+    "@launchwrighthq/gramjs": "file:../../../vendor/gramjs/2.26.22-layer229/launchwrighthq-gramjs-2.26.22-layer229.tgz",
     "@launchwrighthq/http": "workspace:*",
     "@launchwrighthq/queue": "workspace:*",
     "@launchwrighthq/storage": "workspace:*",
