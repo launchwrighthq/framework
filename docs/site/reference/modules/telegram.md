@@ -144,6 +144,4 @@ Telegram bot engine, command menus, bot registry, the shared send rate and block
 
 - [Soft Delete and Erasure](/database/soft-delete-erasure)
 - [Telegram](/digging-deeper/telegram)
-- [Telegram](/digging-deeper/telegram)
-- [Telegram](/digging-deeper/telegram)
 - [Userbots](/digging-deeper/userbots)
