@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.40.0 (2026-12-22)
+
+### Features
+- install the dependencies before the source copy in the image templates (eeceed0)
+
 ## 0.27.0 (2026-12-13)
 
 ### Features

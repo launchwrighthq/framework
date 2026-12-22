@@ -27,7 +27,7 @@ async function copyProject(): Promise<string> {
 /**
  * A copy with `pinned` in the body of the notes endpoint and `pinnedAt` in the Drizzle notes table.
  * One `lw contract` loads about 1250 module files and runs for many seconds on a busy
- * host. So a test runs one `lw` command, and a hook runs the one before it.
+ * host. So each `lw contract` test runs two `lw` commands at most.
  */
 async function editedCopy(): Promise<string> {
   const dir = await copyProject();
@@ -89,41 +89,35 @@ describe('lw contract --check', () => {
     expect(stale.stderr).toContain('stale: contracts/db/snapshot.json');
     expect(stale.stderr).toContain('stale: apps/ai/src/playground_ai/tables/notes.py');
   });
-});
 
-describe('lw contract --check after lw db schema wrote the snapshot', () => {
-  let dir = '';
-  beforeAll(async () => {
-    dir = await editedCopy();
-    const write = lw(['db', 'schema'], dir);
-    if (write.status !== 0) throw new Error(`lw db schema exited ${write.status}: ${write.stdout}${write.stderr}`);
+  describe('after lw contract regenerates the files of an endpoint and a Drizzle schema edit', () => {
+    let dir: string;
+    let write: ReturnType<typeof lw>;
+    beforeAll(async () => {
+      dir = await editedCopy();
+      write = lw(['contract'], dir);
+    });
+
+    it('finds the edit in the generated files', async () => {
+      expect(write.status, write.stdout + write.stderr).toBe(0);
+      expect(await readFile(join(dir, 'packages/contract/src/api.gen.mts'), 'utf8')).toContain('pinned');
+      expect(await readFile(join(dir, 'apps/ai/src/playground_ai/tables/notes.py'), 'utf8')).toContain("sa.Column('pinned_at', sa.Text(), nullable=False)");
+      expect(await readFile(join(dir, 'apps/ai/src/playground_ai/api_client.py'), 'utf8')).toContain('def create(self, data: Mapping[str, Any], *');
+    });
+
+    it('finds no stale file', () => {
+      const fresh = lw(['contract', '--check'], dir);
+      expect(fresh.status, fresh.stdout + fresh.stderr).toBe(0);
+    });
   });
 
-  it('names the stale split Python tables file of the notes', () => {
+  it('names the stale split Python tables file of the notes after lw db schema writes the snapshot', async () => {
+    const dir = await editedCopy();
+    expect(lw(['db', 'schema'], dir).status).toBe(0);
     const tablesOnly = lw(['contract', '--check'], dir);
     expect(tablesOnly.status).toBe(1);
     expect(tablesOnly.stderr).not.toContain('snapshot.json');
     expect(tablesOnly.stderr).toContain('stale: apps/ai/src/playground_ai/tables/notes.py');
-  });
-});
-
-describe('lw contract after an endpoint and a Drizzle schema edit', () => {
-  let dir = '';
-  beforeAll(async () => {
-    dir = await editedCopy();
-    const write = lw(['contract'], dir);
-    if (write.status !== 0) throw new Error(`lw contract exited ${write.status}: ${write.stdout}${write.stderr}`);
-  });
-
-  it('writes the new field and the new column into the generated files', async () => {
-    expect(await readFile(join(dir, 'packages/contract/src/api.gen.mts'), 'utf8')).toContain('pinned');
-    expect(await readFile(join(dir, 'apps/ai/src/playground_ai/tables/notes.py'), 'utf8')).toContain("sa.Column('pinned_at', sa.Text(), nullable=False)");
-    expect(await readFile(join(dir, 'apps/ai/src/playground_ai/api_client.py'), 'utf8')).toContain('def create(self, data: Mapping[str, Any], *');
-  });
-
-  it('passes --check on the regenerated files', () => {
-    const fresh = lw(['contract', '--check'], dir);
-    expect(fresh.status, fresh.stdout + fresh.stderr).toBe(0);
   });
 });
 

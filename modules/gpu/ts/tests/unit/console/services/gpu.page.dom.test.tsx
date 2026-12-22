@@ -11,7 +11,7 @@ import { GPU_PAGES } from '../../../../src/console/services/pages.mts';
 import type { SettingChange } from '../../../../src/services/setting-change.mts';
 import type { FleetState } from '../../../../src/services/state.mts';
 import { previewChanges } from '../../../../src/services/stop-preview.mts';
-import { makeState, withLimit } from '../../../support/fleet.mts';
+import { makeStateAt, withLimit } from '../../../support/fleet.mts';
 
 afterEach(() => cleanup());
 
@@ -63,7 +63,7 @@ function mount(path: string, { state = fresh(), leaves = ['console.settings.writ
 }
 
 /** The fixture as if its last pass was now, so the page shows no stale banner. */
-const fresh = (): FleetState => makeState({ at: new Date().toISOString() });
+const fresh = (): FleetState => makeStateAt(new Date());
 
 async function rowOf(table: string, name: string): Promise<HTMLElement> {
   const grid = await screen.findByRole('table', { name: table });
@@ -126,7 +126,7 @@ describe('GPU page', () => {
   });
 
   it('warns when the last pass is older than three intervals', async () => {
-    mount('/gpu', { state: makeState({ at: new Date(Date.now() - 91_000).toISOString() }) });
+    mount('/gpu', { state: makeStateAt(new Date(Date.now() - 91_000)) });
     expect(await screen.findByText('The GPU control process does not report.')).toBeTruthy();
   });
 

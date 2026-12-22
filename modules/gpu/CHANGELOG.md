@@ -4,6 +4,16 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.40.0 (2026-12-22)
+
+### Features
+- run the fleet, the broker and lw-fleet on groups, limits and live settings (7ab5046)
+- add the GPU page of the console (289dd57)
+- add groups, card types, limits and the plan resolver (1ddfe52)
+
+### Fixes
+- close the faults of the limits, the claim of old rows and the stop preview (da0b620)
+
 ## 0.28.1 (2026-12-14)
 
 ### Fixes
