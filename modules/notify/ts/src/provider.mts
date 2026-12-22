@@ -4,6 +4,7 @@ import { type EventEnvelope, OUTBOX, schedule } from '@launchwrighthq/queue';
 import { PERMISSIONS } from '@launchwrighthq/rbac';
 import { type NotifyConfig, notifyConfig } from './config.mts';
 import { dailyDigestJob, hourlyDigestJob } from './jobs/digest.job.mts';
+import { receiptsJob } from './jobs/receipts.job.mts';
 import { retentionJob } from './jobs/retention.job.mts';
 import { notifyPermissions } from './permissions.mts';
 import { notifyFoldHook } from './services/fold-hook.mts';
@@ -67,7 +68,7 @@ async function onDeviceNew(app: App, env: EventEnvelope<DeviceNewEvent>): Promis
  * Registers the `notify.*` leaves and binds `NOTIFY` and a default `RECIPIENTS` (no addresses). A
  * module that requires `notify` adds its types in its own `register()`, and `auth` or `telegram`
  * bind `RECIPIENTS`. Boot builds every channel that the config or a definition names (a missing key
- * fails with the key named) and registers the digest and retention schedules. When the `telegram`
+ * fails with the key named) and registers the digest, receipt and retention schedules. When the `telegram`
  * module is installed, the `telegram` channel sends through `TELEGRAM_SENDER`
  * (`NOTIFY_TELEGRAM_SENDER`), and `RECIPIENTS` also asks the bot users table of telegram for chat
  * ids. `telegram` does not import notify, so notify binds the telegram resolver.
@@ -122,6 +123,7 @@ export const notifyProvider = provider({
       held.push(schedule('notify.digest_hourly', cfg.digest.hourlyCron, hourlyDigestJob));
       held.push(schedule('notify.digest_daily', cfg.digest.dailyCron, dailyDigestJob));
     }
+    if (cfg.receipts.enabled && notify.receiptChannels().length > 0) held.push(schedule('notify.push_receipts', cfg.receipts.cron, receiptsJob));
     if (cfg.retention.enabled) held.push(schedule('notify.retention', cfg.retention.cron, retentionJob));
   },
   shutdown(app) {

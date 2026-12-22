@@ -1,6 +1,6 @@
 import { BaseDriver, z } from '@launchwrighthq/kernel';
 import { type Answer, byStatus, type Fetch, isAnswer, providerFetch, safeCode, send, webhookOf } from '../../services/http.mts';
-import { CHANNEL_SPEC_VERSION, type Channel, type ChannelMessage, type ChannelRecipient, type ChannelResult } from './contract.mts';
+import { CHANNEL_SPEC_VERSION, type Channel, type ChannelMessage, type ChannelRecipient, type ChannelResult, refuseMedia } from './contract.mts';
 
 /** Config of the `slack` channel (incoming webhook). */
 export const slackChannelConfig = z.strictObject({
@@ -33,6 +33,8 @@ export class SlackChannel extends BaseDriver implements Channel {
 
   async send(recipient: ChannelRecipient, message: ChannelMessage): Promise<ChannelResult> {
     const url = webhookOf(this.name, recipient.address, this.config.webhookUrl);
+    const refused = refuseMedia(this, message);
+    if (refused !== undefined) return refused;
     const parts = [
       message.title ? `*${escapeSlack(message.title)}*` : undefined,
       escapeSlack(message.text),

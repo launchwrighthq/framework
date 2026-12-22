@@ -78,10 +78,11 @@ describe('subscribePush', () => {
 
   function env(permission: NotificationPermission, existing: PushSubscription | null = null) {
     const json = { endpoint: 'https://push.test/1', keys: { p256dh: 'p', auth: 'a' } };
-    const subscribe = vi.fn(async () => ({ toJSON: () => json }) as unknown as PushSubscription);
+    const unsubscribe = vi.fn(async () => true);
+    const subscribe = vi.fn(async () => ({ toJSON: () => json, unsubscribe }) as unknown as PushSubscription);
     const registration = { pushManager: { getSubscription: async () => existing, subscribe } } as unknown as ServiceWorkerRegistration;
     const requestPermission = vi.fn(async (): Promise<NotificationPermission> => 'granted');
-    return { json, subscribe, requestPermission, env: { serviceWorker: { ready: Promise.resolve(registration) }, Notification: { permission, requestPermission }, hasPushManager: true } };
+    return { json, subscribe, unsubscribe, requestPermission, env: { serviceWorker: { ready: Promise.resolve(registration) }, Notification: { permission, requestPermission }, hasPushManager: true } };
   }
 
   it('asks for permission, subscribes with the VAPID key and posts the subscription', async () => {
@@ -96,6 +97,34 @@ describe('subscribePush', () => {
     const [url, init] = fetch.mock.calls[0] ?? [];
     expect(url).toBe('/notify/push/subscriptions');
     expect(JSON.parse(String(init?.body))).toEqual(e.json);
+  });
+
+  const TAKEN = () => Response.json({ error: { code: 'notify.subscription.taken', message: 'taken' } }, { status: 409 });
+  const other = { endpoint: 'https://push.test/other', keys: { p256dh: 'o', auth: 'o' } };
+
+  it('makes a new subscription and posts once more when another account holds the old one', async () => {
+    const dropped = vi.fn(async () => true);
+    const e = env('granted', { toJSON: () => other, unsubscribe: dropped } as unknown as PushSubscription);
+    const fetch = vi.fn<FetchFn>().mockResolvedValueOnce(TAKEN()).mockResolvedValueOnce(new Response(null, { status: 201 }));
+    expect(await subscribePush({ vapidPublicKey: key, path: '/p', fetch, env: e.env })).toEqual(e.json);
+    expect([dropped.mock.calls.length, e.subscribe.mock.calls.length, e.unsubscribe.mock.calls.length]).toEqual([1, 1, 0]);
+    expect(fetch.mock.calls.map(([, init]) => JSON.parse(String(init.body)))).toEqual([other, e.json]);
+  });
+
+  it('posts at most twice and leaves no subscription behind after a second refusal', async () => {
+    const e = env('granted');
+    const fetch = vi.fn<FetchFn>(async () => TAKEN());
+    await expect(subscribePush({ vapidPublicKey: key, path: '/p', fetch, env: e.env })).rejects.toMatchObject({ code: 'notify.subscription.taken' });
+    expect([fetch.mock.calls.length, e.unsubscribe.mock.calls.length]).toEqual([2, 2]);
+  });
+
+  it('removes the subscription of a failed post and keeps the error of the post', async () => {
+    const e = env('granted');
+    await expect(subscribePush({ vapidPublicKey: key, path: '/p', env: e.env, fetch: async () => new Response('down', { status: 503 }) })).rejects.toMatchObject({ kind: 'server' });
+    expect(e.unsubscribe).toHaveBeenCalledTimes(1);
+    const broken = env('granted');
+    broken.unsubscribe.mockRejectedValue(new Error('no push service'));
+    await expect(subscribePush({ vapidPublicKey: key, path: '/p', env: broken.env, fetch: async () => new Response('down', { status: 503 }) })).rejects.toMatchObject({ kind: 'server' });
   });
 
   it('refuses without permission or support, and reports a refused post', async () => {

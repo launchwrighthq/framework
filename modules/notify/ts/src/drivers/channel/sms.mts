@@ -1,6 +1,6 @@
 import { BaseDriver, z } from '@launchwrighthq/kernel';
 import { type Answer, badAddress, byStatus, type Fetch, isAnswer, providerFetch, safeCode, send } from '../../services/http.mts';
-import { CHANNEL_SPEC_VERSION, type Channel, type ChannelMessage, type ChannelRecipient, type ChannelResult } from './contract.mts';
+import { CHANNEL_SPEC_VERSION, type Channel, type ChannelMessage, type ChannelRecipient, type ChannelResult, refuseMedia } from './contract.mts';
 
 const E164 = /^\+[1-9]\d{6,14}$/;
 
@@ -40,6 +40,8 @@ export class SmsChannel extends BaseDriver implements Channel {
 
   async send(recipient: ChannelRecipient, message: ChannelMessage): Promise<ChannelResult> {
     if (!E164.test(recipient.address)) badAddress(this.name, 'a phone number in E.164 form');
+    const refused = refuseMedia(this, message);
+    if (refused !== undefined) return refused;
     const c = this.config;
     const lines = [message.title, message.text, message.action?.url].filter((l): l is string => l !== undefined && l !== '');
     const form = new URLSearchParams({ To: recipient.address, Body: lines.join('\n') });

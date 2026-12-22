@@ -1,5 +1,5 @@
 {
-  "source": "Expo push API answers, in the shape of https://docs.expo.dev/push-notifications/sending-notifications/#push-tickets and #request-errors. Ids are replaced.",
+  "source": "Expo push API answers, in the shape of https://docs.expo.dev/push-notifications/sending-notifications/#push-tickets, #push-receipts and #request-errors. Ids are replaced.",
   "ok": { "status": 200, "body": { "data": { "status": "ok", "id": "0198a3b4-7c2e-7a51-9d0e-5f6a7b8c9d0e" } } },
   "rateLimit": { "status": 429, "body": { "errors": [{ "code": "TOO_MANY_REQUESTS", "message": "The project has exceeded its rate limit." }] } },
   "serverError": { "status": 503, "body": { "errors": [{ "code": "INTERNAL_SERVER_ERROR", "message": "An unknown error occurred." }] } },
@@ -11,6 +11,24 @@
         "status": "error",
         "message": "\"ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]\" is not a registered push notification recipient",
         "details": { "error": "DeviceNotRegistered", "expoPushToken": "ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]" }
+      }
+    }
+  },
+  "receipts": {
+    "status": 200,
+    "body": {
+      "data": {
+        "0198a3b4-7c2e-7a51-9d0e-000000000001": { "status": "ok" },
+        "0198a3b4-7c2e-7a51-9d0e-000000000002": {
+          "status": "error",
+          "message": "The Apple Push Notification service failed to send the notification.",
+          "details": { "error": "DeviceNotRegistered" }
+        },
+        "0198a3b4-7c2e-7a51-9d0e-000000000003": {
+          "status": "error",
+          "message": "The total notification payload is too large.",
+          "details": { "error": "MessageTooBig" }
+        }
       }
     }
   },

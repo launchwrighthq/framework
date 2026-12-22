@@ -12,13 +12,13 @@ caller's transaction. Spec section 2.11.5 describes it. The module is TS only.
 | Part | Exports |
 |---|---|
 | Catalog | `defineNotification`, `NotificationDefinition`, `RenderContext`, `NotificationCatalog`, `DIGEST_TYPE` |
-| Service | token `NOTIFY`, `NotifyService` with `register`, `notify`, `route`, `deliver`, `sweep`, `setDigestRenderer`, `opened`, `convert`, `rates`, `prune`, `unsubscribe`, `unsubscribeUrl`, and `preferences`, `quiet`, `subscriptions`, `inbox` (with `page`, `get`), `deliveries` (`list`), `mutes`, `channels`. `new NotifyService(config, notifyDeps(container, channels))`: the deps object names what the service reads from the app. |
+| Service | token `NOTIFY`, `NotifyService` with `register`, `notify`, `route`, `deliver`, `sweep`, `setDigestRenderer`, `opened`, `convert`, `rates`, `prune`, `readReceipts`, `unsubscribe`, `unsubscribeUrl`, and `preferences`, `quiet`, `subscriptions`, `inbox` (with `page`, `get`), `deliveries` (`list`), `mutes`, `channels`. `new NotifyService(config, notifyDeps(container, channels))`: the deps object names what the service reads from the app. |
 | Routes | `notifyRoutes(app)`, `notifyRouteTable`: `/v1/notifications/*` and `/v1/unsubscribe/:token` |
 | Accounts | token `NOTIFY_ACCOUNTS` (`NotifyAccounts`: `timezoneOf`, `devices`, `visitorOf`), `notifyFoldHook`, type `auth.new-device` (`NEW_DEVICE_TYPE`, `newDeviceNotification`) |
 | Planning | `windowStart`, `capSlot`, `unsubscribeToken`, `readUnsubscribeToken` |
 | Channels | `Channel`, `ChannelResult`, `Rendered`, `ChannelMessage`, `ChannelManager`; drivers `TelegramChannel`, `EmailChannel`, `WebPushChannel`, `ExpoChannel`, `SmsChannel`, `SlackChannel`, `DiscordChannel`, `InAppChannel`, `LogChannel`, `FakeChannel` |
 | Recipients | token `RECIPIENTS`, `RecipientResolver`, `RecipientProfile`, `combineResolvers`, `noAddresses` |
-| Jobs | `notify.route` (`routeJob`), `notify.deliver` (`deliverJob`), `notify.digest_hourly`, `notify.digest_daily`, `notify.retention` (`retentionJob`) |
+| Jobs | `notify.route` (`routeJob`), `notify.deliver` (`deliverJob`), `notify.digest_hourly`, `notify.digest_daily`, `notify.retention` (`retentionJob`), `notify.push_receipts` (`receiptsJob`) |
 | Events | `addressGone` (`notify.address_gone`), written to the outbox in the transaction of the send. `preferenceChanged`, `quietWindowChanged`, `muteSaved`, `muteRemoved`, `subscriptionSaved` and `subscriptionRemoved`, emitted through the kernel event bus after the change. A remove or a reset emits only when a row went. `contracts/events/notify.json` lists them. No payload holds a delivery address. |
 | Tables | `notify_preferences`, `notify_quiet_windows`, `notify_subscriptions`, `notify_deliveries`, `notify_digest_items`, `notify_inbox`, `notify_mutes`; also `@launchwrighthq/notify/schema` |
 | Permissions | `notify.read`, `notify.send` |
@@ -47,23 +47,28 @@ defineNotification({
   cap: true,                                  // optional: false lets an 'auto' type skip the cap
   sendWindow: true,                           // optional: false lets an 'auto' type skip the window
   unsubscribe: false,                         // optional: default true for 'auto'
-  conversion: { event: 'purchase', withinHours: 24 }, // optional: what the message asks for
+  conversion: { event: 'purchase', withinHours: 24, subject: (p) => p.invoiceId }, // optional: what the message asks for
 });
 ```
 
 A type name is `<module>.<name>`, each part in snake case or kebab case.
 
-A renderer is `(payload, ctx) => Rendered`. `ctx` has `locale`, `userId`, `tenantId`, `channel` and
+A renderer is `(payload, ctx) => Rendered | null`. Null sends nothing: the row ends in state `skipped`,
+gives back its send budget and does not count in the cap. Use it for a message that is no longer true
+at the send time. A digest leaves such an item out. `ctx` has `locale`, `userId`, `tenantId`, `channel` and
 `t(key, values)`, `track(url)` (the link with the open mark) and `unsubscribeUrl` (when the type has
 one). `Rendered` has `text` (always), and `title`, `html`, `action { label, url }`,
-`template { id, vars }` (a mail template), `data` and `providerOptions`. Each driver uses the fields
-it can show. The message is rendered at send time, so a copy fix reaches rows that wait. The
+`template { id, vars }` (a mail template), `media { kind, url | fileId }`, `data` and
+`providerOptions`. Each driver uses the fields it can show. `media` is a `photo`, a `video` or an
+`animation` for a channel with capability `media` (`telegram`). Every other channel refuses it with
+the permanent reason `notify.channel.media`. The message is rendered at send time, so a copy fix reaches rows that wait. The
 payload is stored as JSON, so the schema must accept its JSON form (`z.coerce.date()` for a date).
 
 ## How a notification goes out
 
-1. `notify(type, payload, recipients, { tx, tenantId })` checks the type, the payload and the
-   recipients. It dispatches one `notify.route` job in `tx`. With the `postgres` queue driver the
+1. `notify(type, payload, recipients, { tx, tenantId, channels? })` checks the type, the payload and
+   the recipients. `channels` sends this notification on these channels of the type only, and the
+   preferences still apply. An empty list or an unknown channel throws `notify.channels.invalid`. It dispatches one `notify.route` job in `tx`. With the `postgres` queue driver the
    job row is in `tx`. With another driver, the queue writes a `queue.dispatch` outbox row in `tx`.
    A rollback of `tx` sends nothing.
 2. `notify.route` asks `RECIPIENTS` for each user's locale, time zone and addresses. It drops the
@@ -120,7 +125,8 @@ same origin such as `/a` (`isSafeLink`). A render with another link, such as `ja
 
 A type with `conversion: { event, withinHours }` writes the event name in `deliveries.conversion`.
 `convert(userId, event)` sets `converted_at` on the newest sent delivery of such a type within
-`withinHours` (default 24). `rates({ tenantId, from, to })` gives sent, opened, convertible and
+`withinHours` (default 24). With `conversion.subject`, the row keeps the subject of the payload, and
+`convert(userId, event, at, { subject })` marks only a row of that subject. `rates({ tenantId, from, to })` gives sent, opened, convertible and
 converted counts per type with `openRate` and `conversionRate`. The console route
 `GET /v1/console/notifications/rates` shows them.
 
@@ -149,6 +155,18 @@ of the bot waits. The 29 messages per second and the shared pause live in the `t
 A row whose `data.sender` is set goes through `deliverAs` of the bridge: `TELEGRAM_MANAGED.deliver`
 of `telegram` sends it through the bot of that lease, with a 429 pausing that bot. Without
 `TELEGRAM_MANAGED`, the row fails with `telegram no_sender`.
+
+## Telegram addresses and pauses
+
+The address `bot:<bot id>:<chat id>` (`telegramBotAddress(botId, chatId)`) names a bot of
+`TELEGRAM_BOTS`. A resolver gives it for a user of a tenant bot or a second bot. The registry gives
+the token. The bot must be active and belong to the tenant of the notification (without a tenant, to
+`DEFAULT_TENANT_ID`), else the row fails with `telegram unknown_bot`. A bot without a token gives
+`telegram no_bot_token`, and an app without the registry `telegram no_sender`. A plain chat id goes
+through `botToken`. `data.sender` wins over the bot of the address.
+
+The channel sends with `onPause: 'retry'` of `TELEGRAM_SENDER`. A paused chat or bot gives the row
+back to the queue for the rest of the pause, so no worker sleeps through it.
 
 ## Unsubscribe
 
@@ -182,13 +200,14 @@ reads and changes only their own rows, with no permission leaf.
 | `notifications.stream` | `GET` | `/v1/notifications/inbox/stream` | SSE: `unread` (`{ unread }`) at once and on change, `item` per new item |
 | `notifications.inbox.read` | `POST` | `/v1/notifications/inbox/read` | `{ ids? }`, no ids reads all; `{ read, unread }` |
 | `notifications.inbox.delete` | `DELETE` | `/v1/notifications/inbox/:id` | 204, or 404 `notify.inbox.not-found` |
-| `notifications.preferences.get` | `GET` | `/v1/notifications/preferences` | `{ cells }` of the session tenant |
-| `notifications.preferences.put` | `PUT` | `/v1/notifications/preferences` | `{ type, channel, mode }`, `mode` may be `default`; the cell |
+| `notifications.preferences.get` | `GET` | `/v1/notifications/preferences` | `{ cells, switches }` of the session tenant |
+| `notifications.preferences.put` | `PUT` | `/v1/notifications/preferences` | `{ type, channel, mode }`, `mode` may be `default`; the cell. A `type` or a `channel` of `*` sets a switch (see Preferences) and answers `{ type, channel, mode }`, `mode` null after `default` |
 | `notifications.quiet.get` | `GET` | `/v1/notifications/quiet` | `{ quiet }`, null without one |
 | `notifications.quiet.put` | `PUT` | `/v1/notifications/quiet` | `{ timezone, start, end }` |
 | `notifications.quiet.delete` | `DELETE` | `/v1/notifications/quiet` | 204 |
-| `notifications.push.add` | `POST` | `/v1/notifications/push-subscriptions` | `PushSubscription.toJSON()` (what `client` `subscribePush` posts) or `{ channel, token }`; `deviceId` or header `x-lw-device-id`; 201. The owner refreshes the keys; the row of the request's own visitor moves to the user. A row of another owner moves to the caller only with proof of the browser: the same push keys (`p256dh`, `auth`), or the session device of the caller equal to the row's device. Without proof, or in another tenant, 409 `notify.subscription.taken` and nothing changes. The tenant of a row never changes. |
+| `notifications.push.add` | `POST` | `/v1/notifications/push-subscriptions` | `PushSubscription.toJSON()` (what `client` `subscribePush` posts) or `{ channel, token, installSecret? }`; `deviceId` or header `x-lw-device-id`; 201. The owner refreshes the keys; the row of the request's own visitor moves to the user. A row of another owner moves to the caller only with proof of the browser: the same push keys (`p256dh`, `auth`), the same install secret (see Push subscriptions), or the session device of the caller equal to the row's device. Without proof, or in another tenant, 409 `notify.subscription.taken` and nothing changes. The tenant of a row never changes. |
 | `notifications.push.visitor` | `POST` | `/v1/notifications/push-subscriptions/visitor` | the same for a visitor before sign-in (`NOTIFY_ACCOUNTS.visitorOf`), else 401 `notify.visitor.unknown` |
+| `notifications.push.visitor.remove` | `DELETE` | `/v1/notifications/push-subscriptions/visitor` | `{ endpoint }` or `{ channel, token }` of the visitor of the request; 204, 404, or 401 `notify.visitor.unknown` |
 | `notifications.push.remove` | `DELETE` | `/v1/notifications/push-subscriptions` | `{ endpoint }` or `{ channel, token }` of the user; 204 or 404 |
 | `notifications.push.delete` | `DELETE` | `/v1/notifications/push-subscriptions/:id` | the subscription of the user with this id; 204, or 404 `notify.subscription.not-found` |
 | `notifications.devices.list` | `GET` | `/v1/notifications/devices?current=` | the `auth` devices with their subscriptions, and `unassigned`. A subscription view is `{ id, channel, deviceId, label, current, createdAt, lastSentAt }`: `label` is the name of its `auth` device (else `<browser> on <os>`, else null), and `current` is true when its endpoint or token equals `current`, the address of the calling browser. The answer of `notifications.push.add` has the same view, with `current: true`. |
@@ -260,12 +279,32 @@ through it. A project that sets `many` before then drops it in its own migration
 DROP INDEX IF EXISTS "notify_subscriptions_channel_address_index";
 ```
 
+An Expo push token has no keys that prove the install. The app makes a random secret at its first
+start (`installSecret` of `client`) and sends it as `installSecret` (32 to 256 characters) with the
+token. `notify_subscriptions.install_hash` keeps its SHA-256. A save of another user moves the token
+only when the secret matches, compared in constant time, and only in the same tenant. A row without a
+hash never moves by a secret: its owner adds one with the next save.
+
+When a row moves from one user to another, the pending deliveries of the first user to that address
+end as `failed` with `notify.subscription.moved`, and their waiting digest items go. So a held message
+never shows on the device of the next user.
+
 When two users fold into one, or a visitor signs in, a row of the folded user or the visitor for an
 address that the kept user holds goes, and the kept user's row stays.
 
+## Push receipts
+
+A push ticket says that Expo took the message. The receipt says later whether the push service of the
+phone took it. With `receipts.enabled`, job `notify.push_receipts` reads the receipts of the sent rows
+of each channel with capability `receipts` (`expo`), from `receipts.minAgeMs` after the send until
+24 hours after it. A bad receipt sets `last_error` of the row, which stays `sent`.
+`DeviceNotRegistered` also deletes the subscription and writes `notify.address_gone`, unless the device
+saved the token again after the send (`notify_subscriptions.saved_at`). `notify_deliveries.receipt_at` marks a settled row, so
+two replicas settle it once. `NotifyService.readReceipts()` runs one pass.
+
 ## Retention
 
-Job `notify.retention` (`retention.cron`, daily) deletes sent and failed deliveries older than
+Job `notify.retention` (`retention.cron`, daily) deletes sent, failed and skipped deliveries older than
 `retention.deliveryDays` (90), their digest items, and read inbox rows older than
 `retention.inboxReadDays` (90). A pending row and an unread item stay. `retention.enabled: false`
 removes the schedule.
@@ -291,6 +330,13 @@ A preference row is per tenant, user, type and channel. The unique key of `notif
 `matrix(userId, tenantId)` and `modes(db, userIds, tenantId, type)`. A null tenant (a system
 notification) uses the rows of `DEFAULT_TENANT_ID`, the tenant of a single-tenant project.
 
+`*` (`PREFERENCE_ALL`) is a switch. `set(user, tenant, '*', 'telegram', 'off')` turns a channel off for
+every type, and `set(user, tenant, type, '*', 'off')` turns a type off on every channel. Both at once
+is refused. A switch deletes the single choices that it covers, except those that are `off`: such a
+choice can be an unsubscribe from a mail, so no switch turns it on again. A single choice made later
+wins over the switch. Of two switches, `off` wins, then the switch of the type. A switch also covers an `urgent`
+type. `switches(user, tenant)` lists them, and `modes` and `matrix` apply them.
+
 ## Channel results
 
 `send(recipient, message)` gives one of:
@@ -299,6 +345,7 @@ notification) uses the rows of `DEFAULT_TENANT_ID`, the tenant of a single-tenan
 |---|---|
 | `{ ok: true, id? }` | The row is `sent`. `provider_id` holds the id. |
 | `{ retry: ms, reason }` | `attempts` + 1. The row waits `ms` (Telegram `retry_after`, `Retry-After`), or the backoff when `ms` is null. After `maxAttempts` the row is `failed`. |
+| `{ retry: ms, reason, paused: true }` | The provider holds the sends (a Telegram 429). The row waits `ms` and `attempts` stays. |
 | `{ permanent: reason }` | The row is `failed`. |
 | `{ permanent: reason, gone: true }` | The row is `failed`. A subscription address (webpush, expo) is deleted. Event `notify.address_gone` goes to the outbox. |
 
@@ -327,10 +374,10 @@ The channel name is the driver name. A project adds a channel with
 
 | Driver | Config keys | Address | Notes |
 |---|---|---|---|
-| `telegram` | `botToken`, `endpoint`, `silent`, `linkPreview`, `timeoutMs`, `perSecond` (29) | chat id or `@channel` | Bot API `sendMessage`. `html` goes with `parse_mode: HTML`. `action` is one URL button. 403 and a lost chat are gone. When the `telegram` module is installed, the call goes through its `TELEGRAM_SENDER.deliver()` (rate gate, 429 wait, blocked-chat hook; token `NOTIFY_TELEGRAM_SENDER`); else through the Bot API client of `@launchwrighthq/telegram/bot-api`, an optional peer. Without that package a send fails with `notify.channel.peer`. |
+| `telegram` | `botToken`, `endpoint`, `silent`, `linkPreview`, `timeoutMs`, `perSecond` (29) | chat id, `@channel` or `bot:<bot id>:<chat id>` | Bot API `sendMessage`, and `sendPhoto`, `sendVideo` or `sendAnimation` for `media` with the text as the caption. A text over 1,024 characters goes as a text with a preview of the media URL; with a file id it fails with `caption_too_long`. A media URL that Telegram refuses goes out in the same way, as a text with the preview. `html` goes with `parse_mode: HTML`. `action` is one URL button. 403 and a lost chat are gone. When the `telegram` module is installed, the call goes through its `TELEGRAM_SENDER.deliver()` (rate gate, 429 wait, blocked-chat hook; token `NOTIFY_TELEGRAM_SENDER`); else through the Bot API client of `@launchwrighthq/telegram/bot-api`, an optional peer. Without that package a send fails with `notify.channel.peer`. |
 | `email` | `transport`, `from`, `theme`, `subjectMax` (default 120) | email address | Through `MAIL`. `template` renders a mail template in the recipient locale. The delivery id is the idempotency key when the transport has it. |
 | `webpush` | `vapid.subject`, `vapid.publicKey`, `vapid.privateKey`, `ttlSeconds`, `urgency`, `timeoutMs` | subscription JSON | `web-push` encrypts (`aes128gcm`) and signs. 404 and 410 are gone. `providerOptions.webpush` adds payload fields, except `topic` (1 to 32 base64url characters): it is the `Topic` header, and the push service keeps only the newest message of one topic for an offline device. A bad topic throws `notify.webpush.topic`. |
-| `expo` | `accessToken`, `endpoint`, `sound`, `channelId`, `ttlSeconds`, `priority`, `timeoutMs` | Expo push token | Push tickets only. `DeviceNotRegistered` is gone. |
+| `expo` | `accessToken`, `endpoint`, `receiptsEndpoint`, `sound`, `channelId`, `ttlSeconds`, `priority`, `timeoutMs` | Expo push token | Push tickets, and receipts with `receipts.enabled` (see Push receipts). `DeviceNotRegistered` is gone. |
 | `sms` | `accountSid`, `authToken`, `from` or `messagingServiceSid`, `endpoint`, `timeoutMs` | E.164 number | Twilio Messages API. Codes 21211, 21610, 21612 and 21614 are gone. |
 | `slack` | `webhookUrl`, `timeoutMs` | webhook URL or `default` | Incoming webhook. The driver escapes `&`, `<` and `>`. |
 | `discord` | `webhookUrl`, `username`, `timeoutMs` | webhook URL or `default` | `allowed_mentions` is empty. `retry_after` is read. |
@@ -369,6 +416,7 @@ Section `notify`:
 | `sendWindow.startHour`, `sendWindow.endHour` | 9, 23 | The send window of automatic types, local time. |
 | `openTracking.param` | `lw_n` | The query parameter of the open mark. |
 | `unsubscribe.secret`, `unsubscribe.baseUrl`, `unsubscribe.path` | none, none, `/v1/unsubscribe` | The unsubscribe link. Without the secret no type has one. |
+| `receipts.enabled`, `receipts.cron`, `receipts.minAgeMs` | false, `*/15 * * * *`, 900000 | The schedule of `notify.push_receipts`, and the age of a row before its receipt is read. |
 | `retention.enabled`, `retention.cron` | true, `23 3 * * *` | The schedule of `notify.retention`. |
 | `retention.deliveryDays`, `retention.inboxReadDays` | 90, 90 | The age after which rows go. |
 | `stream.pollMs`, `stream.maxMs` | 5000, 300000 | The read interval and the life of one SSE stream. |

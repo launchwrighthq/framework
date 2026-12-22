@@ -8,6 +8,8 @@ export const routeRequest = z.object({
   requestId: z.string().min(1),
   type: z.string().min(1),
   payload: z.unknown(),
+  /** The channels of the type that this request uses. Absent: every channel of the definition. */
+  channels: z.array(z.string().min(1)).min(1).optional(),
   recipients: z.array(
     z.object({
       userId: z.string().min(1),

@@ -93,6 +93,24 @@ describe('notifyFoldHook', () => {
     expect(twice).toEqual(once);
   });
 
+  it('keeps a switch of the kept user over a cell and a switch of the folded user', async () => {
+    const cell = (userId: string, type: string, channel: string, mode: string) => ({ tenantId: TENANT, userId, type, channel, mode });
+    await db.insert(preferences).values([
+      cell('into', '*', 'telegram', 'off'),
+      cell('into', 'shop.sale', '*', 'off'),
+      cell('from', 'shop.tip', 'telegram', 'instant'),
+      cell('from', 'shop.sale', 'email', 'instant'),
+      cell('from', '*', 'telegram', 'daily'),
+      cell('from', 'shop.tip', 'email', 'daily'),
+    ]);
+    await db.transaction((tx) => notifyFoldHook.fold(foldContext(tx, { db, tenantId: TENANT, from: 'from', into: 'into' })));
+    expect((await db.select().from(preferences)).map((p) => `${p.userId}:${p.type}:${p.channel}:${p.mode}`).sort()).toEqual([
+      'into:*:telegram:off',
+      'into:shop.sale:*:off',
+      'into:shop.tip:email:daily',
+    ]);
+  });
+
   it('runs in registry order beside another hook, each fold once', async () => {
     await seed();
     const other = recordingFoldHook<Db>('shop', 70);

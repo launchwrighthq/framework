@@ -68,10 +68,10 @@ export class DeliveryTracking {
   /**
    * Records a conversion `event` of a user: the newest sent delivery whose type names this event,
    * sent within the type's `withinHours`, and not yet converted, gets `converted_at`. Gives true
-   * when a delivery took it.
+   * when a delivery took it. With `subject`, only a delivery about that id can take it.
    */
-  async convert(userId: string, event: string, at: Date, opts: WriteOptions = {}): Promise<boolean> {
-    if (opts.tx) return withTx(this, opts.tx).convert(userId, event, at);
+  async convert(userId: string, event: string, at: Date, opts: WriteOptions & { subject?: string } = {}): Promise<boolean> {
+    if (opts.tx) return withTx(this, opts.tx).convert(userId, event, at, { ...opts, tx: undefined });
     const hours = Math.max(0, ...this.catalog.all().filter((d) => d.conversion?.event === event).map((d) => d.conversion?.withinHours ?? 24));
     if (hours === 0) return false;
     const candidates = await this.db()
@@ -81,6 +81,7 @@ export class DeliveryTracking {
         and(
           eq(deliveries.userId, userId),
           eq(deliveries.conversion, event),
+          opts.subject === undefined ? undefined : eq(deliveries.conversionSubject, opts.subject),
           eq(deliveries.state, 'sent'),
           isNull(deliveries.convertedAt),
           gte(deliveries.sentAt, new Date(at.getTime() - hours * HOUR)),

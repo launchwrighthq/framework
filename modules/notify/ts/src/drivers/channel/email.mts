@@ -1,7 +1,7 @@
 import { BaseDriver, escapeHtml, LaunchwrightError, z } from '@launchwrighthq/kernel';
 import type { MailManager, MailMessage, TemplateMessage, TemplateVars } from '@launchwrighthq/mail';
 import { badAddress } from '../../services/http.mts';
-import { CHANNEL_SPEC_VERSION, type Channel, type ChannelMessage, type ChannelRecipient, type ChannelResult } from './contract.mts';
+import { CHANNEL_SPEC_VERSION, type Channel, type ChannelMessage, type ChannelRecipient, type ChannelResult, refuseMedia } from './contract.mts';
 
 /** Config of the `email` channel. */
 const SUBJECT_MAX = 120;
@@ -41,6 +41,8 @@ export class EmailChannel extends BaseDriver implements Channel {
 
   async send(recipient: ChannelRecipient, message: ChannelMessage): Promise<ChannelResult> {
     if (!EMAIL.test(recipient.address)) badAddress(this.name, 'an email address');
+    const refused = refuseMedia(this, message);
+    if (refused !== undefined) return refused;
     const mail = this.mail();
     const transport = mail.driver(this.config.transport);
     const common = {

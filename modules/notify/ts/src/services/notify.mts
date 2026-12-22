@@ -16,6 +16,7 @@ import { Mutes } from './mutes.mts';
 import type { NotifyDeps } from './notify-deps.mts';
 import { Preferences, QuietWindows } from './preferences.mts';
 import { normalizeRecipients, type RecipientInput } from './recipients.mts';
+import { ReceiptReader, type ReceiptsRead } from './receipts.mts';
 import { type DigestRenderer, MessageRenderer } from './rendering.mts';
 import { pruneNotify } from './retention.mts';
 import { type RouteResult, Router } from './routing.mts';
@@ -26,6 +27,7 @@ import { DeliveryTracking, type PeriodFigures, type TypeRates } from './tracking
 export { CAP_LOCK, DEDUPE_LOCK, SUBSCRIPTION_LOCK } from './locks.mts';
 export { type NotifyDeps, notifyDeps } from './notify-deps.mts';
 export { defaultDigest, type DigestEntry, type DigestRenderer } from './rendering.mts';
+export type { ReceiptsRead } from './receipts.mts';
 export type { RouteResult } from './routing.mts';
 export type { DeliverOutcome } from './sending.mts';
 export type { PeriodFigures, TypeRates } from './tracking.mts';
@@ -35,6 +37,8 @@ export interface NotifyOptions {
   tx?: Db;
   /** The tenant of the notification. Null or absent: a system notification. */
   tenantId?: string | null;
+  /** The channels of the type to use for this call. Default: every channel of the definition. */
+  channels?: string[];
 }
 
 /**
@@ -70,6 +74,7 @@ export class NotifyService {
   private readonly renderer: MessageRenderer;
   private readonly tracking: DeliveryTracking;
   private readonly digests: DigestSweep;
+  private readonly receipts: ReceiptReader;
 
   constructor(
     readonly settings: NotifyConfig,
@@ -80,7 +85,7 @@ export class NotifyService {
     this.channels = deps.channels;
     this.preferences = new Preferences(db, this.catalog, clock, events);
     this.quiet = new QuietWindows(db, clock, events);
-    this.subscriptions = new Subscriptions(db, events, settings.subscriptions.owners);
+    this.subscriptions = new Subscriptions(db, events, settings.subscriptions.owners, clock);
     this.inbox = new Inbox(db, clock);
     this.deliveries = new Deliveries(db);
     this.mutes = new Mutes(db, this.catalog, events);
@@ -92,6 +97,7 @@ export class NotifyService {
     this.sender = new DeliverySender({ settings, deps, subscriptions, renderer: this.renderer, writer });
     this.tracking = new DeliveryTracking(db, catalog);
     this.digests = new DigestSweep({ db, settings, quiet, writer });
+    this.receipts = new ReceiptReader({ db, settings, catalog, channels, subscriptions, log: deps.log });
   }
 
   private now(): Date {
@@ -112,9 +118,10 @@ export class NotifyService {
 
   /**
    * Requests a notification. It checks the type (`notify.type.unknown`), the payload
-   * (`notify.payload.invalid`) and the recipients (`notify.recipient.invalid`), and dispatches one
-   * `notify.route` job in `opts.tx`, so the notification exists only when the caller's transaction
-   * commits. Returns the request id, or null for no recipients.
+   * (`notify.payload.invalid`), the channels of the call (`notify.channels.invalid`) and the
+   * recipients (`notify.recipient.invalid`), and dispatches one `notify.route` job in `opts.tx`, so
+   * the notification exists only when the caller's transaction commits. Returns the request id, or
+   * null for no recipients.
    */
   async notify<P>(type: string | NotificationDefinition<P>, payload: P, recipients: RecipientInput[], opts: NotifyOptions = {}): Promise<string | null> {
     const def = this.catalog.get(typeof type === 'string' ? type : type.type);
@@ -125,12 +132,19 @@ export class NotifyService {
         context: { type: def.type },
       });
     }
+    const { channels } = opts;
+    const unknown = channels?.find((c) => !Object.hasOwn(def.channels, c));
+    if (channels !== undefined && (channels.length === 0 || unknown !== undefined)) {
+      throw new LaunchwrightError('notify.channels.invalid', unknown === undefined ? `The channel list of notification "${def.type}" is empty.` : `Notification "${def.type}" has no channel "${unknown}".`, {
+        context: { type: def.type, ...(unknown !== undefined ? { channel: unknown } : {}) },
+      });
+    }
     const list = normalizeRecipients(recipients);
     if (list.length === 0) return null;
     const requestId = uuidv7();
     await this.deps
       .queue()
-      .dispatch(routeJob, { requestId, type: def.type, payload, recipients: list }, { tenantId: opts.tenantId ?? null, ...(opts.tx ? { tx: opts.tx } : {}) });
+      .dispatch(routeJob, { requestId, type: def.type, payload, recipients: list, ...(channels !== undefined ? { channels } : {}) }, { tenantId: opts.tenantId ?? null, ...(opts.tx ? { tx: opts.tx } : {}) });
     return requestId;
   }
 
@@ -189,10 +203,11 @@ export class NotifyService {
   /**
    * Records a conversion `event` of a user: the newest sent delivery whose type names this event,
    * sent within the type's `withinHours`, and not yet converted, gets `converted_at`. Gives true
-   * when a delivery took it.
+   * when a delivery took it. With `subject`, only a delivery whose `conversion.subject` gave that id
+   * can take it.
    */
-  convert(userId: string, event: string, at = this.now()): Promise<boolean> {
-    return this.tracking.convert(userId, event, at);
+  convert(userId: string, event: string, at = this.now(), opts: { subject?: string } = {}): Promise<boolean> {
+    return this.tracking.convert(userId, event, at, opts);
   }
 
   /** Sent, opened and converted counts per type, of rows created in `[from, to)`, in one tenant or all. */
@@ -206,12 +221,25 @@ export class NotifyService {
   }
 
   /**
-   * Deletes the delivery rows that are sent or failed and older than `retention.deliveryDays`, the
+   * Deletes the delivery rows that ended (sent, failed or skipped) and are older than `retention.deliveryDays`, the
    * read inbox rows older than `retention.inboxReadDays`, and the digest items of deleted
    * deliveries. A pending row and an unread item stay. Gives the counts.
    */
   prune(now = this.now()): Promise<{ deliveries: number; inbox: number; digestItems: number }> {
     return pruneNotify(this.deps.db(), this.settings.retention, now);
+  }
+
+  /** The channels in use whose push service gives receipts. */
+  receiptChannels(): string[] {
+    return this.receipts.channels();
+  }
+
+  /**
+   * Reads the push receipts of the messages sent in the last day (job `notify.push_receipts`). A
+   * token that the push service reports as gone is deleted, and `notify.address_gone` is written.
+   */
+  readReceipts(now = this.now()): Promise<ReceiptsRead> {
+    return this.receipts.read(now);
   }
 
   /**
