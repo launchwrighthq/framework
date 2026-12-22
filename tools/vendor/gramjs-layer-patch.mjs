@@ -1,5 +1,5 @@
 // Rewrites an unpacked GramJS package onto the API schema of a TDLib commit: the schema text, LAYER,
-// the manifest and PATCHES.md. gramjs-layer.sh runs it and then generates the types again.
+// the manifest, the sample API hashes and PATCHES.md. gramjs-layer.sh runs it and then generates the types again.
 //   node tools/vendor/gramjs-layer-patch.mjs <package folder> <td schema> <td commit> <layer> <version>
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -7,6 +7,8 @@ import { join } from 'node:path';
 
 const NAME = '@launchwrighthq/gramjs';
 const FIRST_TYPE = 'inputPeerEmpty#';
+/** The files whose samples hold a made-up API hash that a secret scanner reports as a key. */
+const SAMPLE_FILES = ['README.md', 'client/TelegramClient.d.ts', 'client/TelegramClient.js'];
 
 class PatchError extends Error {}
 
@@ -42,6 +44,8 @@ file is unchanged.
 4. \`tl/types-generator/generate.js\` wrote \`tl/api.d.ts\` again.
 5. \`package.json\` has the name \`${NAME}\`, the version ${version}, the repository that builds
    the package, and \`publishConfig\`.
+6. The samples in ${SAMPLE_FILES.map((f) => `\`${f}\``).join(', ')}
+   show \`YOUR_API_HASH\` in place of a made-up hash. No code changes.
 
 No other file differs from \`telegram@${base}\`. \`tools/vendor/gramjs-layer.sh\` of
 launchwrighthq/framework builds the package.
@@ -64,6 +68,14 @@ const before = readFileSync(objects, 'utf8');
 const after = before.replace(/exports\.LAYER = \d+;/, `exports.LAYER = ${Number(layer)};`);
 if (after === before) throw new PatchError('tl/AllTLObjects.js has no LAYER line to change');
 writeFileSync(objects, after);
+
+for (const name of SAMPLE_FILES) {
+  const file = join(pkg, name);
+  const text = readFileSync(file, 'utf8');
+  const changed = text.replace(/(apiHash ?[:=] ?)"[0-9a-z]+"/g, '$1"YOUR_API_HASH"');
+  if (changed === text) throw new PatchError(`${name} has no sample API hash to change`);
+  writeFileSync(file, changed);
+}
 
 const manifestFile = join(pkg, 'package.json');
 const manifest = JSON.parse(readFileSync(manifestFile, 'utf8'));
