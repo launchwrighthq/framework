@@ -118,6 +118,7 @@ export const tgCommand = {
   name: 'tg',
   summary: 'Sync Telegram bot menus, set webhooks and print the BotFather checklist',
   app: 'boot' as const,
+  projectProviders: 'all' as const,
   async run(args: string[], opts: TgCommandOptions): Promise<number> {
     const [a, b, ...rest] = args;
     if (a === 'menu' && b === 'sync') return menuSync(rest, opts);

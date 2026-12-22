@@ -204,6 +204,23 @@ describe('router', () => {
     expect(() => defineFeature({ name: 'd', actions: { 'wz:x': () => undefined } })).toThrow(/wizard namespace/);
   });
 
+  it('leaves out a fallback feature on each bot where another feature has its command', () => {
+    const reg = new FeatureRegistry().addFallback(defineFeature({ name: 'built-in', commands: { x: () => undefined } }));
+    expect(reg.forBot('brand').map((f) => f.name)).toEqual(['built-in']);
+    reg.add(defineFeature({ name: 'product', bots: ['brand'], commands: { x: () => undefined } }));
+    expect([reg.forBot('brand'), reg.forBot('manager')].map((list) => list.map((f) => f.name))).toEqual([['product'], ['built-in']]);
+  });
+
+  it('serves a feature that joins after the first update of a bot', async () => {
+    const log: string[] = [];
+    const h = harness({ features: features(log) });
+    await run(h, makeUpdate.command('late'));
+    h.features.add(defineFeature({ name: 'late', commands: { late: () => void log.push('late') } }));
+    log.length = 0;
+    await run(h, makeUpdate.command('late'));
+    expect(log).toContain('late');
+  });
+
   it('runs a feature only on the bots it names', async () => {
     const log: string[] = [];
     const only = defineFeature({ name: 'only', bots: ['manager'], commands: { ping: () => void log.push('ping') } });

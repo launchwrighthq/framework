@@ -255,7 +255,8 @@ providers. The answer has three lines: `<version> (<release>)` from config
 section `stamp`, `Built: <builtAt>`, and `Environment: <name>`, the environment name of the app.
 For a user without the role, `/version` is an unknown command. The menu of the admin role lists
 `/version` with the i18n key `telegram.menu.version` (English fallback "Version and release"). A
-project feature that has a command `version` replaces the built-in one.
+project feature that has a command `version` replaces the built-in one, also when the feature joins
+the registry after boot. A feature that joins after boot takes effect on the next update.
 
 ## Menu sync after a deploy
 
@@ -346,6 +347,10 @@ A missing key fails `app.boot()` with `BootError` that names it and the env file
 | `lw tg webhook set [bot ...] [--drop]` | Sets the webhook of each webhook bot: URL, derived secret, update kinds of its features. |
 | `lw tg webhook info [bot ...]` | Prints the URL, the pending count and the last error. |
 | `lw tg checklist [bot ...]` | Prints the BotFather rows of config. Exit 1 when a row that `getMe` reads is to do. |
+
+`lw tg` boots every provider that the project exports. A project provider that requires an opt-in
+provider, such as `telegram.stars`, needs that provider in a `*.provider.mts` file in the providers
+folder of the node app. Without it, `lw tg` stops and names both providers.
 
 No command prints a token or a webhook secret.
 
