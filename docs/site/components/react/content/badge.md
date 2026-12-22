@@ -68,6 +68,16 @@ import { Badge } from '@launchwrighthq/ui/react';
 <Badge tone="warning" variant="outline" size="md">Due soon</Badge>
 ```
 
+### Dot
+
+<KitExample kit="react" story="badge" preset="dot" />
+
+```tsx
+import { Badge } from '@launchwrighthq/ui/react';
+
+<Badge tone="error" variant="solid" size="md" dot>3 new</Badge>
+```
+
 ### Small
 
 <KitExample kit="react" story="badge" preset="small" />
@@ -86,6 +96,8 @@ import { Badge } from '@launchwrighthq/ui/react';
 | `tone` | `BadgeTone` | `"neutral"` | The colour of the badge. |
 | `variant` | `BadgeVariant` | `"solid"` | Solid is the strongest and outline the quietest. |
 | `size` | `BadgeSize` | `"md"` | 16 or 20 px high. |
+| `dot` | `boolean` | `false` | Draws a dot of 8 px, such as on a tab with news. Assistive technology reads the badge text. |
+| `skin` | `string` | `""` | Adds the class lw-badge--&lt;skin> of a look that the theme draws. The kit has no skin of its own. |
 
 ## Links
 

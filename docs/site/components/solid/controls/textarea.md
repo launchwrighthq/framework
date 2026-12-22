@@ -19,6 +19,7 @@ import { Textarea } from '@launchwrighthq/ui/solid';
   label="Notes"
   placeholder="Add a note for the customer"
   rows={4}
+  maxRows={6}
   maxLength={500}
   size="md"
   count={0}
@@ -36,6 +37,7 @@ import { Textarea } from '@launchwrighthq/ui/solid';
   label="Notes"
   placeholder="Add a note for the customer"
   rows={4}
+  maxRows={6}
   maxLength={500}
   error="Write at least 10 characters."
   size="md"
@@ -54,6 +56,7 @@ import { Textarea } from '@launchwrighthq/ui/solid';
   label="Notes"
   placeholder="Add a note for the customer"
   rows={4}
+  maxRows={6}
   maxLength={500}
   hint="Only your team sees them."
   size="md"
@@ -72,6 +75,7 @@ import { Textarea } from '@launchwrighthq/ui/solid';
   label="Notes"
   placeholder="Add a note for the customer"
   rows={4}
+  maxRows={6}
   maxLength={500}
   size="md"
   disabled
@@ -90,8 +94,29 @@ import { Textarea } from '@launchwrighthq/ui/solid';
   label="Notes"
   placeholder="Add a note for the customer"
   rows={2}
+  maxRows={6}
   maxLength={500}
   size="sm"
+  count={0}
+ />
+```
+
+### Auto grow
+
+<KitExample kit="solid" story="textarea" preset="auto grow" layout="fill" />
+
+```tsx
+import { Textarea } from '@launchwrighthq/ui/solid';
+
+<Textarea
+  label="Notes"
+  placeholder="Add a note for the customer"
+  rows={1}
+  autoGrow
+  maxRows={6}
+  maxLength={500}
+  hint="The field grows to 6 lines."
+  size="md"
   count={0}
  />
 ```
@@ -103,6 +128,8 @@ import { Textarea } from '@launchwrighthq/ui/solid';
 | `label` | `string` | `"Notes"` | The label above the field. |
 | `placeholder` | `string` | `"Add a note for the customer"` | The text in the empty field. |
 | `rows` | `number` | `4` | The visible lines. |
+| `autoGrow` | `boolean` | `false` | Grows with the text from rows to maxRows, then scrolls. |
+| `maxRows` | `number` | `6` | The most lines of a field with autoGrow. |
 | `maxLength` | `number` | `500` | The most characters the field takes. |
 | `hint` | `string` | `""` | A line under the field. It describes the field for assistive technology. |
 | `error` | `string` | `""` | An error message in the place of the hint. It sets aria-invalid and is announced. |

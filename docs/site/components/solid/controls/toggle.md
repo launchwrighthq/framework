@@ -56,6 +56,7 @@ import { Toggle } from '@launchwrighthq/ui/solid';
 | `checked` | `boolean` | `false` | The state when the parent owns it. |
 | `invalid` | `boolean` | `false` | Marks the switch invalid (aria-invalid). |
 | `disabled` | `boolean` | `false` | Turns the switch off. |
+| `haptic` | `boolean` | `false` | Fires the selection haptic of the host on a change. It needs a KitProvider with a platform. |
 | `onChange` | `function` |  | Called with the new state. |
 
 ## Links

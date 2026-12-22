@@ -4,7 +4,7 @@
 
 Kit: Admin kit (React). Group: Navigation.
 
-A menu button. The arrow keys and typed letters move in the open menu, Enter chooses, ArrowRight opens a sub-menu, and Escape closes one level. An unavailable row keeps the focus and gives its reason in a tooltip.
+A menu button. The arrow keys and typed letters move in the open menu, Enter chooses, ArrowRight opens a sub-menu, and Escape closes one level. An unavailable row keeps the focus and gives its reason in a tooltip. With children it is a context menu: a right click or a long press opens it at the pointer.
 
 ## Examples
 
@@ -128,6 +128,22 @@ import { Menu } from '@launchwrighthq/ui/react';
  />
 ```
 
+### Context menu
+
+<KitExample kit="react" story="menu" preset="context menu" />
+
+```tsx
+import { Menu } from '@launchwrighthq/ui/react';
+
+<Menu
+  label="Actions"
+  items={[{"kind":"group","label":"Invoice"},{"id":"edit","label":"Edit","icon":"pencil","shortcut":"E"},{"id":"duplicate","label":"Duplicate","icon":"copy","shortcut":"D"},{"kind":"sub","id":"assign","label":"Assign to","icon":"user-plus","items":[{"kind":"group","label":"Owner"},{"kind":"radio","id":"dana","label":"Dana Novak","checked":true},{"kind":"radio","id":"ilya","label":"Ilya Brandt"},{"kind":"separator"},{"kind":"radio","id":"nobody","label":"Nobody"}]},{"kind":"separator"},{"kind":"group","label":"Show in the list"},{"kind":"check","id":"reminders","label":"Reminders","checked":true},{"kind":"check","id":"payments","label":"Payments"},{"kind":"separator"},{"id":"refund","label":"Refund","icon":"undo-2","unavailable":"Refund needs the payments.refund permission."},{"id":"delete","label":"Delete","icon":"trash","tone":"danger"}]}
+  side="bottom"
+  align="start"
+  context
+ />
+```
+
 ## Props
 
 | Name | Type | Default | Description |
@@ -136,6 +152,7 @@ import { Menu } from '@launchwrighthq/ui/react';
 | `items` | `MenuEntry[]` | `[{"kind":"group","label":"Invoice"},{"id":"edit","label":"Edit","icon":"pencil","shortcut":"E"},{"id":"duplicate","label":"Duplicate","icon":"copy","shortcut":"D"},{"kind":"sub","id":"assign","label":"Assign to","icon":"user-plus","items":[{"kind":"group","label":"Owner"},{"kind":"radio","id":"dana","label":"Dana Novak","checked":true},{"kind":"radio","id":"ilya","label":"Ilya Brandt"},{"kind":"separator"},{"kind":"radio","id":"nobody","label":"Nobody"}]},{"kind":"separator"},{"kind":"group","label":"Show in the list"},{"kind":"check","id":"reminders","label":"Reminders","checked":true},{"kind":"check","id":"payments","label":"Payments"},{"kind":"separator"},{"id":"refund","label":"Refund","icon":"undo-2","unavailable":"Refund needs the payments.refund permission."},{"id":"delete","label":"Delete","icon":"trash","tone":"danger"}]` | The rows, group labels and separators. In this story an icon is a name, and the story adds the callbacks. |
 | `side` | `'bottom' \| 'top' \| 'right' \| 'left'` | `"bottom"` | The side of the trigger to try first. |
 | `align` | `'start' \| 'center' \| 'end'` | `"start"` | The edge of the trigger that the menu lines up with. |
+| `context` | `boolean` | `false` | Of the sample: an area as the children, so the menu is the context menu of that area. |
 | `onSelect` | `() => void` |  | The onSelect or onChange of each row. This story calls it with the id of the row. |
 
 ## Links

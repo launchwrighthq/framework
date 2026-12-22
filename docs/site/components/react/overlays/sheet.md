@@ -134,6 +134,84 @@ import { Sheet } from '@launchwrighthq/ui/react';
 >Two reminders went out, the last on 14 Dec.</Sheet>
 ```
 
+### Drag
+
+<KitExample kit="react" story="sheet" preset="drag" />
+
+```tsx
+import { Sheet } from '@launchwrighthq/ui/react';
+
+<Sheet
+  open
+  title="Invoice details"
+  description="Northwind Studio, issued on 1 Dec 2026"
+  side="bottom"
+  size="md"
+  closeLabel="Close"
+  drag
+  fields={1}
+>Two reminders went out, the last on 14 Dec.</Sheet>
+```
+
+### Centred
+
+<KitExample kit="react" story="sheet" preset="centred" />
+
+```tsx
+import { Sheet } from '@launchwrighthq/ui/react';
+
+<Sheet
+  open
+  title="Invoice details"
+  description="Northwind Studio, issued on 1 Dec 2026"
+  side="right"
+  size="md"
+  closeLabel="Close"
+  drag
+  centred
+  fields={1}
+>Two reminders went out, the last on 14 Dec.</Sheet>
+```
+
+### Steps
+
+<KitExample kit="react" story="sheet" preset="steps" />
+
+```tsx
+import { Sheet } from '@launchwrighthq/ui/react';
+
+<Sheet
+  open
+  title="Invoice details"
+  description="Northwind Studio, issued on 1 Dec 2026"
+  side="right"
+  size="md"
+  closeLabel="Close"
+  steps
+  fields={1}
+>Two reminders went out, the last on 14 Dec.</Sheet>
+```
+
+### Ground
+
+<KitExample kit="react" story="sheet" preset="ground" />
+
+```tsx
+import { Sheet } from '@launchwrighthq/ui/react';
+
+<Sheet
+  open
+  title="Invoice details"
+  description="Northwind Studio, issued on 1 Dec 2026"
+  side="bottom"
+  size="md"
+  closeLabel="Close"
+  drag
+  picture
+  fields={1}
+>Two reminders went out, the last on 14 Dec.</Sheet>
+```
+
 ## Props
 
 | Name | Type | Default | Description |
@@ -147,6 +225,11 @@ import { Sheet } from '@launchwrighthq/ui/react';
 | `size` | `SheetSize` | `"md"` | The width of a left or right sheet: 384, 448, 512, 576, 672 or 768 px. |
 | `exclusive` | `boolean` | `false` | Closes every other open overlay before the sheet opens. |
 | `closeLabel` | `string` | `"Close"` | The label of the close button. |
+| `drag` | `boolean` | `false` | Closes the sheet with a drag to its edge, and with a swipe from the leading screen edge. |
+| `centred` | `boolean` | `false` | Puts the sheet in the middle of the screen from 640 px on. Under it the sheet comes from the bottom. |
+| `onBack` | `function` |  | Goes one step back. It draws a back button, and the back button of the host calls it. |
+| `steps` | `boolean` | `false` | Of the sample: gives the sheet an onBack. |
+| `picture` | `boolean` | `false` | Of the sample: a picture as the ground of the sheet. |
 | `fields` | `number` | `1` | Of the sample: the count of the fields in the SheetBody. Many fields make the body scroll. |
 | `search` | `boolean` | `false` | Of the sample: a search field in a SheetHeader, which stays under the title. |
 

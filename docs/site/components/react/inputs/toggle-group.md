@@ -72,6 +72,39 @@ import { ToggleGroup } from '@launchwrighthq/ui/react';
  />
 ```
 
+### Segmented
+
+<KitExample kit="react" story="toggle-group" preset="segmented" />
+
+```tsx
+import { ToggleGroup } from '@launchwrighthq/ui/react';
+
+<ToggleGroup
+  label="Period"
+  items={[{"value":"day","label":"Day"},{"value":"week","label":"Week"},{"value":"month","label":"Month"},{"value":"year","label":"Year","disabled":true}]}
+  value="week"
+  look="segmented"
+  width={0}
+ />
+```
+
+### Segmented full
+
+<KitExample kit="react" story="toggle-group" preset="segmented full" />
+
+```tsx
+import { ToggleGroup } from '@launchwrighthq/ui/react';
+
+<ToggleGroup
+  label="Period"
+  items={[{"value":"day","label":"Day"},{"value":"week","label":"Week"},{"value":"month","label":"Month"},{"value":"year","label":"Year","disabled":true}]}
+  value="week"
+  look="segmented"
+  fullWidth
+  width={360}
+ />
+```
+
 ### Folded
 
 <KitExample kit="react" story="toggle-group" preset="folded" />
@@ -112,7 +145,8 @@ import { ToggleGroup } from '@launchwrighthq/ui/react';
 | `label` | `string` | `"Period"` | The name of the group for assistive technology. |
 | `items` | `ToggleItem[]` | `[{"value":"day","label":"Day"},{"value":"week","label":"Week"},{"value":"month","label":"Month"},{"value":"year","label":"Year","disabled":true}]` | The buttons: value, label, icon, name, unavailable and disabled. |
 | `value` | `string` | `"week"` | The pressed value. |
-| `look` | `'bar' \| 'field' \| 'compact'` | `"bar"` | bar for a filter bar, field for a form row, compact for icons. |
+| `look` | `'bar' \| 'field' \| 'compact' \| 'segmented'` | `"bar"` | bar for a filter bar, field for a form row, compact for icons, segmented for a view switch in one track. |
+| `fullWidth` | `boolean` | `false` | Fills the width, with items of one size. |
 | `fold` | `boolean` | `false` | Shows one select in place of the row when the row does not fit. |
 | `width` | `number` | `0` | The width of the place in px, for this story only. 0 means the full width. |
 | `onChange` | `function` |  | Called with the pressed value. |
