@@ -10,6 +10,7 @@ import { botAdapter, type CaptureAdapter, landingAdapter, telegramAdapter, webAd
 import { type CaptureHook, CaptureService } from './services/capture.mts';
 import { referralsClaimHook } from './services/claim-hook.mts';
 import { ClaimService } from './services/claims.mts';
+import { LINK_DETAILS } from './services/link-details.mts';
 import { LinkService } from './services/links.mts';
 import { type Qualifier, signedInQualifier } from './services/qualifiers.mts';
 import { NamedRegistry } from './services/registry.mts';
@@ -66,6 +67,7 @@ export const referralsProvider = provider({
       (c) =>
         new ClaimService(c.get(DB), {
           links: c.get(REFERRAL_LINKS),
+          details: () => c.getOr(LINK_DETAILS, undefined),
           signals: c.get(FRAUD_SIGNALS),
           qualifiers: c.get(QUALIFIERS),
           qualifier: cfg.qualifier,

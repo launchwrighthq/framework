@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { DEVICES, users } from '@launchwrighthq/auth';
 import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
-import { claims, REFERRAL_NETWORK } from '../../../src/index.mts';
+import { claims, MERGED_REASON, REFERRAL_NETWORK } from '../../../src/index.mts';
 import { insertChain, insertClaim, insertLink } from '../../../src/testing/index.mts';
 import { TENANT } from '../../support/app.mts';
 import { type RewardsApp, rewardsApp } from '../../support/rewards.mts';
@@ -48,6 +48,18 @@ describe('NetworkService.earners', () => {
     expect(await earners(payer)).toEqual([]);
   });
 
+  it('keeps an inviter on an IP that more accounts use than signals.linkedIpMaxAccounts', async () => {
+    t = await rewardsApp({ referrals: { signals: { linkedIpMaxAccounts: 2 } } });
+    const [inviter, payer, third] = [await t.signUp('inviter'), await t.signUp('payer'), await t.signUp('third')];
+    await insertClaim(t.db, { inviterId: inviter, inviteeId: payer, state: 'confirmed' });
+    const seen = (userId: string) => t.app.get(DEVICES).seen({ tenantId: TENANT, userId }, { deviceKey: `device-of-${userId}` }, { ip: '198.51.100.7' });
+    await seen(inviter);
+    await seen(payer);
+    expect(await earners(payer)).toEqual([]);
+    await seen(third);
+    expect(await earners(payer)).toEqual([{ userId: inviter, depth: 1 }]);
+  });
+
   it('skips an inviter that a merge made a tombstone', async () => {
     t = await rewardsApp();
     const inviter = await t.signUp('inviter');
@@ -68,6 +80,35 @@ describe('NetworkService.downline', () => {
       { userId: ids[1], depth: 1, pending: false },
       { userId: ids[2], depth: 2, pending: true },
       { userId: ids[3], depth: 3, pending: true },
+    ]);
+  });
+
+  it('names the claim of the inviter of each person, and null at level 1', async () => {
+    t = await rewardsApp();
+    const root = randomUUID();
+    const a = await insertClaim(t.db, { inviterId: root, state: 'confirmed' });
+    const b = await insertClaim(t.db, { inviterId: a.inviteeId, state: 'confirmed' });
+    const people = await t.app.get(REFERRAL_NETWORK).downline(TENANT, root, { limit: 10 });
+    expect(people.map((p) => [p.claimId, p.parentId])).toEqual([
+      [a.id, null],
+      [b.id, a.id],
+    ]);
+  });
+
+  it.each(['held', 'rejected'])('shows a %s friend and the people below as pending, and hides a claim that a merge rejected', async (state) => {
+    t = await rewardsApp();
+    const root = randomUUID();
+    const friend = await insertClaim(t.db, { inviterId: root, state });
+    const below = await insertClaim(t.db, { inviterId: friend.inviteeId, state: 'confirmed' });
+    await insertClaim(t.db, { inviterId: root, state: 'rejected', reason: MERGED_REASON });
+    const network = t.app.get(REFERRAL_NETWORK);
+    expect((await network.downline(TENANT, root, { limit: 10 })).map((p) => [p.claimId, p.pending])).toEqual([
+      [friend.id, true],
+      [below.id, true],
+    ]);
+    expect(await network.levels(TENANT, root)).toEqual([
+      { depth: 1, count: 1, pending: 1 },
+      { depth: 2, count: 1, pending: 1 },
     ]);
   });
 

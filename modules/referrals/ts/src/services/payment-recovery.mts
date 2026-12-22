@@ -70,9 +70,10 @@ function missing({ payments: p, orders: o }: Pick<PaymentsPeer, 'payments' | 'or
   // The rules of `paymentBase`: a trial received 0, and a duplicate is not the payment of its order.
   const earns = sql`(${p.settledAt} >= ${from.toISOString()}::timestamptz and ${p.currency} = ${currency} and ${p.amount} > 0 and ${p.received} is distinct from 0
     and ${p.state} <> 'refunded' and (${p.providerRef} is null or ${o.paidPaymentId} = ${id}))`;
-  // A reward needs a claim that was confirmed at the payment. `greatest` leaves a null out.
+  // The payment of a user link asked the qualifier itself, so its claim had to exist and be free, not
+  // confirmed. A partner link had to be confirmed at the payment. `greatest` leaves a null out.
   const claimed = sql`exists (select 1 from ${claims} where ${claims.tenantId} = ${p.tenantId} and ${claims.inviteeId} = ${user} and ${claims.state} = 'confirmed'
-    and greatest(${claims.claimedAt}, ${claims.settledAt}, ${claims.recoverFrom}) <= ${p.settledAt})`;
+    and greatest(${claims.claimedAt}, ${claims.releasedAt}, ${claims.recoverFrom}, case when ${claims.partnerLinkId} is not null then ${claims.settledAt} end) <= ${p.settledAt})`;
   const ref = sql`(${p.dispute}->>'ref')`;
   const held = sql`(${sourceReversals.holds}->>${ref})`;
   const upToDate = sql`exists (select 1 ${reversal} and (${sourceReversals.reversedAt} is not null or (

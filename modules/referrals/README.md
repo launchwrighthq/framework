@@ -15,18 +15,19 @@ reward kinds and share sources.
 |---|---|
 | Links | token `REFERRAL_LINKS` (`LinkService`): `existing`, `getOrCreate`, `createPartnerLink`, `resolve`, `hold`, `moveOwner`; `mintToken`, `tokenPattern` |
 | Capture | token `REFERRAL_CAPTURE` (`CaptureService`): `parse`, `capture`, `held`; registries `CAPTURE_ADAPTERS`, `CAPTURE_HOOKS`; `webAdapter`, `telegramAdapter`, `botAdapter`, `landingAdapter`, `parseStartPayload` |
-| Claims | token `REFERRAL_CLAIMS` (`ClaimService`): `claim`, `claimNewUser`, `confirm`, `reject`, `release`, `get`, `ofInvitee`, `sweep`; `referralsClaimHook`; `canMove`, `assertMove` |
+| Claims | token `REFERRAL_CLAIMS` (`ClaimService`): `claim`, `claimNewUser`, `confirm`, `reject`, `release`, `get`, `ofInvitee`, `sweep`; `referralsClaimHook`; `ClaimConfirmation`: `sweep`, `confirmAll`; `canMove`, `assertMove` |
 | Signals | registry `FRAUD_SIGNALS`; `freshAccountSignal`, `linkedAccountSignal` |
 | Qualifiers | registry `QUALIFIERS`; `signedInQualifier` |
 | Registries | `NamedRegistry`: a second entry of one name throws `referrals.<what>.duplicate` |
-| Network | token `REFERRAL_NETWORK` (`NetworkService`): `upline`, `hold`, `earners`, `downline`, `levels`; `linkedUsers` |
+| Network | token `REFERRAL_NETWORK` (`NetworkService`): `upline`, `pendingAbove`, `hold`, `earners`, `downline`, `levels`; `linkedUsers` |
 | Rewards | tokens `REFERRAL_REWARDS` (`RewardService`: `accrue`, `cancelSource`, `reduceSource`, `holdSource`, `releaseSource`, `cancelThroughClaim`, `cancelEarner`, `moveSourceUser`), `REWARD_FOLDER` (`RewardFolder`), `REWARD_CLAIMS` (`RewardClaimService`), `REWARD_READER` (`RewardReader`), `REFERRAL_RATES` (`RateService`); registries `REWARD_KINDS`, `SHARE_SOURCES`; `moneyRewardKind`, `paymentShareSource`; `referralsFoldHook`, `AccountClaims` |
-| Invite counters | `InviteCounterService`, `PeopleView` |
+| Invite counters | `InviteCounterService` |
+| People | `PeopleView`; token `PERSON_PHOTOS` (`PersonPhotos`), which a product binds |
 | Events | `referralClaimed`, `referralConfirmed`, `referralRejected`, `rewardEarned` (`contracts/events/referrals.json`) |
 | Tables | `links`, `claims`, `rewards`, `sourceReversals`, `rewardTotals`, `rewardClaims`, `rateHistory`, `inviteCounters`, `referralsTables`; also `@launchwrighthq/referrals/schema` |
 | Jobs | `referrals.sweep` (`sweepJob`); the fold task `referrals.fold` (`foldTask`) |
 | Routes | `referralsRoutes` under `/v1/referrals` |
-| Client | `@launchwrighthq/referrals/client`: `createReferralsClient`, `captureReferral`, `arrivalOf`, `shareLinks`; `@launchwrighthq/referrals/client/react`: `useInvite`, `useReferrals`, `useReferralTree`, `useRewards`, `useClaimRewards` |
+| Client | `@launchwrighthq/referrals/client`: `createReferralsClient`, `captureReferral`, `arrivalOf`, `shareLinks`; `@launchwrighthq/referrals/client/react`: `useInvite`, `useReferrals`, `useReferralTree`, `useReferralPerson`, `useRewards`, `useClaimRewards` |
 | Console | `@launchwrighthq/referrals/console` (`referralsConsole`), `@launchwrighthq/referrals/console/react` (`REFERRALS_PAGES`) |
 | Testing | `@launchwrighthq/referrals/testing`: `makeLink`, `insertLink`, `makeClaim`, `insertClaim`, `insertChain` |
 | Provider | `referralsProvider`, config schema `referralsConfig`, `assertNetwork`, leaves `referrals.read`, `referrals.write` |
@@ -53,10 +54,19 @@ not captured. The answer is `captured`, `none`, `unknown_link` or `taken`.
 
 | Adapter | Arrival | Grammar |
 |---|---|---|
-| `web` | `{ kind: 'web', url }` | `?ref=<token>[&c=<click>]`; `ref` may be `c<code>__<token>`. Other query keys go to `params`. |
-| `telegram` | `{ kind: 'telegram', startParam }` | `c<code>__<token>[__c_<click>]` or `<token>[__c_<click>]` |
+| `web` | `{ kind: 'web', url }` | `?ref=<token>[&click_id=<click>][&landing=<id>&variant=<v>][&hold=<id>]`; `ref` may be `c<code>__<token>`, and `c` is the short name of `click_id`. Other query keys go to `params`. |
+| `telegram` | `{ kind: 'telegram', startParam }` | `<token>` or `c<code>__<token>`, then the groups `ce_` (click id), `p_` and `pe_` (a parameter), `l_` (landing), `h_` (offer hold) and `c_` (a raw click id, last), split by `__` |
 | `bot` | `{ kind: 'bot', text }` | `/start <payload>` with the Telegram grammar |
-| `landing` | `{ kind: 'landing', token, landingId, variant?, language?, clickId? }` | The fields of a landing visit |
+| `landing` | `{ kind: 'landing', token, landingId, variant?, language?, clickId?, params? }` | The fields of a landing visit, with `params` as the text of a query |
+
+`src/services/link-params.mts` holds the one rule for the name and the value of a parameter and for the
+click id (1 to 1,024 characters). `src/services/start-payload.mts` reads and writes a start payload, 512
+characters for `startapp` and 64 for `start`. Both files run in a browser, and the `client` entry
+exports them. `POST /v1/referrals/capture` answers `{ outcome, target }`: `target` is the item that the
+link opens, or null. The module of the link binds `LINK_DETAILS` for the target and the parameter table.
+
+`referralStartFeature(referralStartDeps(app), { bots })` of the subpath `telegram` answers `/start <token>`
+in the product's own bot with a button that opens the Mini App with the same payload.
 
 `referrals.capture.<adapter>` turns a framework adapter off. A product registers an adapter in
 `CAPTURE_ADAPTERS`, and an arrival names it by `kind`.
@@ -69,8 +79,10 @@ partner link there.
 ## Claims
 
 The provider adds a hook to `USER_CREATED_HOOKS` of `auth`. A sign-in that creates a user runs it
-in the transaction of the user row, with the visitor of the request. The hook reads the referral
-of the visitor and calls `claim`. A failed claim rolls the new user back.
+in the transaction of the user row, with the visitor of the sign-up. That is the visitor of the
+request, or the one that asked for the email code, the magic link or the Telegram handoff when the
+request holds no referral. The hook reads the referral of the visitor and calls `claim`. A failed claim
+rolls the new user back.
 
 | Refusal | When | Row |
 |---|---|---|
@@ -81,7 +93,8 @@ of the visitor and calls `claim`. A failed claim rolls the new user back.
 
 A claim with a fired fraud signal starts `held`, else `pending`. The claim keeps the click id,
 the params (a partner link code goes to `params.link_code`), the landing, the variant and the
-language of the arrival.
+language of the arrival. For a link with a parameter table, the claim keeps the enabled rows and the
+vendor click ids only, and `params_missing` lists the required rows that came empty.
 
 | State | Entered by | Leaves to |
 |---|---|---|
@@ -102,19 +115,27 @@ invitee and everyone below it.
 | Signal | Fires when |
 |---|---|
 | `fresh_account` | The invitee's identity of `signals.freshAccount.provider` has a numeric subject above `signals.freshAccount.idAbove`. Off at 0, the default. |
-| `linked_account` | The invitee's sign-up IP, device keys or device IPs match a device of the inviter. `signals.linkedAccount: false` turns it off. |
+| `linked_account` | The invitee and the inviter share a device key, or an IP that at most `signals.linkedIpMaxAccounts` accounts use. `signals.linkedAccount: false` turns it off. |
 
 The qualifier `signed_in` holds when the invitee has a session of its own. Job `referrals.sweep`
 runs on `referrals.sweepCron` (every minute). The scheduler of `queue` dispatches each slot from
 one leader. The sweep asks the qualifier of `referrals.qualifier` about each pending claim of a
-user link that is at most `referrals.claimWindow` days old, and confirms each one that qualifies.
+user link inside the claim window, and confirms each one that qualifies. The window is
+`referrals.claimWindow` days. It counts from the claim, and again from the release of a held claim.
+
+`RewardService.accrue` does not wait for the sweep. It first asks the qualifier about each pending
+claim above the payer, nearest first, in the transaction of the payment. A purchase in the first
+minute after the sign-up therefore earns. A claim that does not qualify stays pending and earns
+nothing from that payment, also when it confirms later.
 
 ## Network and rewards
 
 - The network walks confirmed claims up from a user, at most `network.depth` levels. `earners`
   skips a partner (unless `network.partnersEarn`), a merged account, and an account that shares a
-  device key or an IP with the payer (under `signals.linkedAccount`). A skipped ancestor keeps its
-  level.
+  device key or an IP with the payer (the rule of the `linked_account` signal). A skipped ancestor
+  keeps its level.
+- The app routes show a friend whose claim is held or rejected as pending, in the lists and in each
+  count. The answer does not give a review away. A claim that a merge rejected does not show.
 - A reward kind names its unit, its scale (a stored amount holds 10^scale parts of one unit) and
   an optional payout writer. The framework kind `money` (minor units of `rewards.currency`) has no
   payout writer, so it cannot be claimed. A product registers a kind with one in `REWARD_KINDS`.
@@ -130,7 +151,10 @@ user link that is at most `referrals.claimWindow` days old, and confirms each on
 - `RewardClaimService.claim(tenantId, userId, key)` pays the whole units of each kind with a payout
   writer, in one transaction. A key used before gives the first claim back. A refund or a dispute
   that no fold has read yet already lowers what the claim pays.
-- `RateService.set` appends a row to `rate_history`. Without a row, the config rates apply.
+- `RateService.set` appends a row to `rate_history`. Without a row, the config rates apply. A row
+  from another depth keeps its rates: a level that it lacks takes the config rate.
+- A money value of an answer (`valueMinor`) adds the rewards whose value is in `rewards.currency`,
+  less what refunds took. A reward in another currency adds nothing.
 
 ### Money that goes back
 
@@ -173,14 +197,18 @@ The fold hook runs in the transaction of its merge step:
 | `POST /v1/referrals/capture` | `referrals.capture` | Records the referral of an arrival for the visitor cookie. Guests; 30 a minute per address. |
 | `GET /v1/referrals/invite` | `referrals.invite` | The token, the share URLs, the offer that the claim of the user stores (`{ kind, label, fields }` or null), level 1 joined and waiting, the counters. |
 | `POST /v1/referrals/invite/opened`, `/shared` | `referrals.invite.opened`, `referrals.invite.shared` | The counters. Policy `referrals.invite`, 100 an hour per user. |
-| `GET /v1/referrals?depth=&cursor=` | `referrals.list` | 20 people of one level, with what the caller earned from each. |
-| `GET /v1/referrals/tree` | `referrals.tree` | Each level with its rate, people, pending people and earnings. Policy `referrals.tree`, 600 an hour. |
+| `GET /v1/referrals/rates` | `referrals.rates` | The rates in force, level 1 first. Guests; 60 a minute per address. |
+| `GET /v1/referrals?depth=&cursor=` | `referrals.list` | 20 people of one level (default 1), or of every level with `depth=all`. Each has its parent, its photo, and what the caller earned from it. |
+| `GET /v1/referrals/tree?people=` | `referrals.tree` | Each level with its rate, people, pending people and earnings. `people=1` adds up to 50,000 people in columns. Policy `referrals.tree`, 600 an hour. |
 | `GET /v1/referrals/people/:id` | `referrals.person` | One person by claim id, 404 outside the network of the caller. |
-| `GET /v1/referrals/rewards?cursor=` | `referrals.rewards` | Totals by kind and the reward history. |
+| `GET /v1/referrals/rewards?cursor=` | `referrals.rewards` | Totals by kind with what a claim pays now (`payable`), one money value, and the reward history with names. |
 | `POST /v1/referrals/rewards/claim` | `referrals.rewards.claim` | Pays with the retry key `{ key }`. Policy `referrals.claim`, 10 a minute. |
 
-Every route except capture needs a session. A `ratelimit` policy of the same name replaces the
-built-in rate.
+Every route except capture and rates needs a session. A `ratelimit` policy of the same name replaces
+the built-in rate.
+
+`auth` stores no photo, so `photoUrl` is null until a product binds `PERSON_PHOTOS`. Its method
+`urls(tenantId, userIds)` gives the photo URL of each user that has one.
 
 ## Console
 
@@ -197,7 +225,7 @@ Section `referrals`:
 | Key | Default | Meaning |
 |---|---|---|
 | `capture.web`, `capture.telegram`, `capture.bot`, `capture.landing` | `true` | Each framework capture adapter. |
-| `claimWindow` | `30` | Days in which the sweep retries the qualifier of a claim. |
+| `claimWindow` | `30` | Days after a claim, or after its release, in which its qualifier can confirm it. |
 | `qualifier` | `signed_in` | The qualifier of user links. Boot fails with `referrals.qualifier` for an unknown one. |
 | `sweepCron` | `* * * * *` | The cron of job `referrals.sweep`. Null: not scheduled. |
 | `network.depth` | `1` | The levels of the network that earn. |
@@ -207,6 +235,7 @@ Section `referrals`:
 | `signals.freshAccount.provider` | `telegram` | The identity provider of `fresh_account`. |
 | `signals.freshAccount.idAbove` | `0` | The subject above which an account is fresh. 0 is off. |
 | `signals.linkedAccount` | `true` | The `linked_account` signal. |
+| `signals.linkedIpMaxAccounts` | `10` | The most accounts on one IP that still link two of them. 1: an IP links nobody. A shared device key always links. |
 | `rewards.currency` | `USD` | The currency of `money` and of the `payment` source. |
 | `rewards.foldEveryMs` | `2000` | The period of the fold task. Null: off. |
 | `rewards.recoverEveryMs` | `60000` | The period of the task `referrals.recover`. Null: off. |

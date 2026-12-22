@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createReferralsClient, ReferralsClientError } from '../../../../src/client/index.mts';
-import { CLAIMED, fakeFetch, INVITE, PAGE_ONE, PERSON, PERSON_ANSWER, REWARDS, TREE } from '../../../support/client.mts';
+import { CLAIMED, fakeFetch, INVITE, PAGE_ONE, PERSON, PERSON_ANSWER, RATES, REWARDS, TREE, TREE_PEOPLE } from '../../../support/client.mts';
 
 const BASE = 'https://api.example.com';
 
@@ -18,12 +18,25 @@ describe('createReferralsClient', () => {
     expect(answers).toEqual([INVITE, PAGE_ONE, TREE, PERSON_ANSWER, REWARDS]);
   });
 
+  it('asks for every level, for the people of the tree and for the rates', async () => {
+    const all = { ...PAGE_ONE, depth: null };
+    const f = fakeFetch({ 'GET /v1/referrals?depth=all': all, 'GET /v1/referrals/tree?people=1': TREE_PEOPLE, 'GET /v1/referrals/rates': RATES });
+    const client = createReferralsClient({ baseUrl: BASE, fetch: f.fetch });
+    expect([await client.referrals({ depth: 'all' }), await client.tree({ people: true }), await client.rates()]).toEqual([all, TREE_PEOPLE, RATES]);
+  });
+
+  it('refuses people columns of different lengths', async () => {
+    const people = { ...TREE_PEOPLE.people, parent: [] };
+    const client = createReferralsClient({ baseUrl: BASE, fetch: fakeFetch({ 'GET /v1/referrals/tree?people=1': { ...TREE, people } }).fetch });
+    await expect(client.tree({ people: true })).rejects.toMatchObject({ code: 'referrals.client.answer', message: 'Answer field "people.parent" is not a list of 1 entries' });
+  });
+
   it('posts the writes with JSON, the CSRF token and the cookies', async () => {
     const f = fakeFetch({ 'POST /v1/referrals/rewards/claim': CLAIMED, 'POST /v1/referrals/invite/opened': { opened: 1, shared: 0 }, 'POST /v1/referrals/capture': { outcome: 'captured' } });
     const client = createReferralsClient({ baseUrl: `${BASE}/`, fetch: f.fetch, csrf: () => 'tok' });
     const answers = [await client.claimRewards('k-1'), await client.inviteOpened(), await client.capture({ kind: 'web', url: '/?ref=r_abcDEF1234' })];
     expect([answers, f.calls.map((c) => [c.url, c.headers['x-csrf-token'], c.body])]).toEqual([
-      [CLAIMED, { opened: 1, shared: 0 }, { outcome: 'captured' }],
+      [CLAIMED, { opened: 1, shared: 0 }, { outcome: 'captured', target: null }],
       [
         [`${BASE}/v1/referrals/rewards/claim`, 'tok', { key: 'k-1' }],
         [`${BASE}/v1/referrals/invite/opened`, 'tok', {}],

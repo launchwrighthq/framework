@@ -6,6 +6,7 @@ import type { Db, WriteOptions } from '@launchwrighthq/db';
 import { and, asc, eq, inArray, type SQL, sql } from 'drizzle-orm';
 import { type ClaimRow, claims, links } from '../schema.mts';
 import { linkedUsers } from './network-linked.mts';
+import { MERGED_REASON } from './states.mts';
 
 /** One confirmed ancestor of a user. */
 export interface Ancestor {
@@ -24,13 +25,15 @@ export interface Earner {
   depth: number;
 }
 
-/** One person below a user, through a `pending` or `confirmed` claim. */
+/** One person below a user. A held or rejected claim of a friend reads as pending, so the inviter does not see the review. */
 export interface Member {
   claimId: string;
+  /** The claim of the inviter; null at level 1. */
+  parentId: string | null;
   userId: string;
   inviterId: string;
   depth: number;
-  /** The claim of the person, or a claim above it, is `pending`. */
+  /** The claim of the person, or a claim above it, is not `confirmed`. */
   pending: boolean;
   claimedAt: Date;
 }
@@ -49,6 +52,8 @@ export interface NetworkDeps {
   partnersEarn: boolean;
   /** True: a user linked to the source user by a device or an IP earns nothing from it. */
   linkedAccount: boolean;
+  /** An IP links two accounts only when at most this many accounts use it. */
+  linkedIpMaxAccounts: number;
 }
 
 /** The name of the merge step of `referrals`, which `auth` stores in the steps of a merge. */
@@ -75,15 +80,24 @@ function rowsOfResult<T>(result: unknown): T[] {
   return (result as { rows: T[] }).rows;
 }
 
-/** The walk down from a user to `depth` levels, through `pending` and `confirmed` claims. */
+/**
+ * True for a claim that its inviter sees as a friend: each one, except a claim that a merge rejected.
+ * That one names an account that is closed, or a circle. `c` is the alias of the claims table.
+ */
+export const seenByInviter = (c: SQL): SQL => sql`not (${c}.state = 'rejected' and ${c}.reason is not distinct from ${MERGED_REASON})`;
+
+/**
+ * The walk down from a user to `depth` levels. Level 1 takes every claim that the inviter sees. The
+ * levels below take the `pending` and `confirmed` ones.
+ */
 function downWalk(tenantId: string, userId: string, depth: number) {
   return sql`
-    with recursive down (claim_id, user_id, inviter_id, depth, pending, claimed_at) as (
-      select c.id, c.invitee_id, c.inviter_id, 1, c.state = 'pending', c.claimed_at
+    with recursive down (claim_id, parent_id, user_id, inviter_id, depth, pending, claimed_at) as (
+      select c.id, null::uuid, c.invitee_id, c.inviter_id, 1, c.state <> 'confirmed', c.claimed_at
         from ${claims} c
-       where c.tenant_id = ${tenantId} and c.inviter_id = ${userId} and c.state in ('pending', 'confirmed') and c.invitee_id <> ${userId}
+       where c.tenant_id = ${tenantId} and c.inviter_id = ${userId} and ${seenByInviter(sql`c`)} and c.invitee_id <> ${userId}
       union all
-      select c.id, c.invitee_id, c.inviter_id, down.depth + 1, c.state = 'pending' or down.pending, c.claimed_at
+      select c.id, down.claim_id, c.invitee_id, c.inviter_id, down.depth + 1, c.state = 'pending' or down.pending, c.claimed_at
         from down
         join ${claims} c on c.inviter_id = down.user_id
        where c.tenant_id = ${tenantId} and c.state in ('pending', 'confirmed') and down.depth < ${depth}::int and c.invitee_id <> ${userId}
@@ -118,6 +132,32 @@ export class NetworkService {
          order by up.depth`),
     );
     return rows.map((r) => ({ userId: r.user_id, depth: Number(r.depth), partner: Boolean(r.partner), merged: Boolean(r.merged) }));
+  }
+
+  /**
+   * The pending claims on the path up from a user, nearest first, as far as the network earns. A
+   * held or rejected claim ends the path. A closed account of a merge counts as the kept one.
+   */
+  async pendingAbove(tenantId: string, userId: string, { tx }: { tx: Db }): Promise<ClaimRow[]> {
+    const account = await this.accountOf(tx, tenantId, userId);
+    const path = rowsOfResult<{ id: string; state: string }>(
+      await tx.execute(sql`
+        with recursive up (id, state, inviter_id, depth, path) as (
+          select c.id, c.state, c.inviter_id, 1, array[c.invitee_id, c.inviter_id]
+            from ${claims} c
+           where c.tenant_id = ${tenantId} and c.invitee_id = ${account} and c.state in ('pending', 'confirmed')
+          union all
+          select c.id, c.state, c.inviter_id, up.depth + 1, up.path || c.inviter_id
+            from up
+            join ${claims} c on c.invitee_id = up.inviter_id
+           where c.tenant_id = ${tenantId} and c.state in ('pending', 'confirmed') and up.depth < ${this.deps.depth}::int and not c.inviter_id = any (up.path)
+        )
+        select id, state from up order by depth`),
+    );
+    const ids = path.filter((c) => c.state === 'pending').map((c) => c.id);
+    if (ids.length === 0) return [];
+    const rows = new Map((await tx.select().from(claims).where(inArray(claims.id, ids))).map((r) => [r.id, r]));
+    return ids.flatMap((id) => rows.get(id) ?? []);
   }
 
   /**
@@ -169,8 +209,9 @@ export class NetworkService {
       ? await linkedUsers(
           opts.tx ?? this.db,
           tenantId,
-          sourceUserId,
+          { userId: sourceUserId },
           up.map((a) => a.userId),
+          this.deps.linkedIpMaxAccounts,
         )
       : new Set<string>();
     return up.filter((a) => !linked.has(a.userId)).map((a) => ({ userId: a.userId, depth: a.depth }));
@@ -179,15 +220,16 @@ export class NetworkService {
   /** The people below a user by level, then newest first; one level when `page.depth` is set. */
   async downline(tenantId: string, userId: string, page: { limit: number; offset?: number; depth?: number }): Promise<Member[]> {
     const only = page.depth === undefined ? sql`` : sql`where down.depth = ${page.depth}::int`;
-    const rows = rowsOfResult<{ claim_id: string; user_id: string; inviter_id: string; depth: number; pending: boolean; claimed_at: string | Date }>(
+    const rows = rowsOfResult<{ claim_id: string; parent_id: string | null; user_id: string; inviter_id: string; depth: number; pending: boolean; claimed_at: string | Date }>(
       await this.db.execute(sql`
         ${downWalk(tenantId, userId, this.deps.depth)}
-        select claim_id, user_id, inviter_id, depth, pending, claimed_at from down ${only}
+        select claim_id, parent_id, user_id, inviter_id, depth, pending, claimed_at from down ${only}
          order by depth, claimed_at desc, claim_id
          limit ${page.limit}::int offset ${page.offset ?? 0}::int`),
     );
     return rows.map((r) => ({
       claimId: r.claim_id,
+      parentId: r.parent_id,
       userId: r.user_id,
       inviterId: r.inviter_id,
       depth: Number(r.depth),

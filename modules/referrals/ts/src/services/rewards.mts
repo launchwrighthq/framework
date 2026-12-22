@@ -6,6 +6,7 @@ import { type Clock, type EventBus, LaunchwrightError, systemClock } from '@laun
 import { and, eq, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm';
 import { rewardEarned } from '../events.mts';
 import { type ClaimRow, rewards } from '../schema.mts';
+import type { ClaimConfirmation } from './claim-confirmation.mts';
 import { type NetworkService, usersThrough } from './network.mts';
 import type { NamedRegistry } from './registry.mts';
 import type { RewardKind } from './reward-kinds.mts';
@@ -47,6 +48,8 @@ export interface RewardDeps {
   kinds: NamedRegistry<RewardKind>;
   sources: NamedRegistry<ShareSource>;
   network: NetworkService;
+  /** Confirms the pending claims above a payer that qualify. */
+  claims: Pick<ClaimConfirmation, 'confirmAll'>;
   rates: RateService;
   events?: EventBus;
   clock?: Clock;
@@ -72,7 +75,8 @@ export class RewardService {
    * rates in force at `input.at`. A source that has a reward already writes nothing, and the
    * unique key refuses a second row of one earner, source and kind. Money that went back before
    * the accrual counts: a wholly reversed source gives nothing, a part refund a reduced reward, and
-   * an open dispute a held one. Gives the rows it wrote.
+   * an open dispute a held one. The pending claims above the source user are asked for their
+   * qualifier first, so a payment right after the sign-up earns. Gives the rows it wrote.
    */
   async accrue(input: AccrueInput, opts: WriteOptions = {}): Promise<RewardRow[]> {
     if (opts.tx === undefined) return this.db.transaction((tx) => this.accrue(input, { tx }));
@@ -87,9 +91,10 @@ export class RewardService {
     if (seen !== undefined) return [];
     const state = await sourceState(tx, input);
     if (state.whole) return [];
+    // The confirm locks its claims for a write, so it comes before the shared locks of `hold`.
+    const settled = await this.deps.claims.confirmAll(await this.deps.network.pendingAbove(input.tenantId, input.sourceUserId, { tx }), { tx });
     const sourceUserId = await this.deps.network.hold(input.tenantId, input.sourceUserId, { tx });
     const earners = await this.deps.network.earners(input.tenantId, sourceUserId, { tx });
-    if (earners.length === 0) return [];
     const now = this.now();
     const rates = await this.deps.rates.at(input.tenantId, input.at ?? now, { tx });
     const values = earners.flatMap((e) =>
@@ -118,7 +123,11 @@ export class RewardService {
         ];
       }),
     );
-    if (values.length === 0) return [];
+    if (values.length === 0) {
+      // Without the mark, the recovery takes the payment for a lost one when the claim confirms later.
+      if (!settled && this.deps.sources.get(input.sourceKind).paymentCurrency !== undefined) await markChecked(tx, input, now);
+      return [];
+    }
     const written = await tx.insert(rewards).values(values).onConflictDoNothing().returning();
     for (const r of written) {
       await this.deps.events?.emit(

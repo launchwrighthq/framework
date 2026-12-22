@@ -1,15 +1,33 @@
 import { describe, expect, it } from 'vitest';
-import { botAdapter, landingAdapter, parseStartPayload, telegramAdapter, webAdapter } from '../../../src/index.mts';
+import { botAdapter, landingAdapter, parseStartPayload, telegramAdapter, webAdapter, writeStartPayload } from '../../../src/index.mts';
 
 const PREFIX = 'r_';
 const TOKEN = 'r_a1B2c3D4e5';
 const LANDING = '0b6f3c1e-9a2d-4c5e-8f70-1a2b3c4d5e6f';
+const HOLD = '7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f';
 
 describe('webAdapter', () => {
   const web = webAdapter(PREFIX);
 
   it('reads the token and the click of a ref query', () => {
     expect(web.parse({ kind: 'web', url: `https://app.example.com/?ref=${TOKEN}&c=ck.42` })).toEqual({ token: TOKEN, clickId: 'ck.42' });
+  });
+
+  it.each([
+    ['the click_id key', 'click_id=abc', 'abc'],
+    ['the c key', 'c=abc', 'abc'],
+    ['a base64 value', 'click_id=a%2Bb%2Fc%3D', 'a+b/c='],
+    ['a value of 700 characters', `click_id=${'k'.repeat(700)}`, 'k'.repeat(700)],
+  ])('reads the click id from %s', (_case, query, clickId) => {
+    expect(web.parse({ kind: 'web', url: `/?ref=${TOKEN}&${query}` })).toEqual({ token: TOKEN, clickId });
+  });
+
+  it('reads the hold of a landing offer and keeps it out of the params', () => {
+    expect(web.parse({ kind: 'web', url: `/?ref=${TOKEN}&hold=${HOLD}` })).toEqual({ token: TOKEN, holdId: HOLD });
+  });
+
+  it('keeps a param whose name has an upper case letter', () => {
+    expect(web.parse({ kind: 'web', url: `/?ref=${TOKEN}&subId=7` })).toEqual({ token: TOKEN, params: { subId: '7' } });
   });
 
   it('reads the partner link code of a ref value with a code group', () => {
@@ -53,6 +71,11 @@ describe('telegramAdapter', () => {
     ['a landing group of another shape, left out', `${TOKEN}__l_zz`, { token: TOKEN }],
   ])('reads %s from the start payload', (_case, startParam, want) => {
     expect(tg.parse({ kind: 'telegram', startParam })).toEqual(want);
+  });
+
+  it('reads every part that the payload writer wrote', () => {
+    const arrival = { token: TOKEN, code: 3, clickId: 'a+b/c=', landingId: LANDING, variant: 'b', holdId: HOLD, params: { utm_source: 'fb ads' } };
+    expect(tg.parse({ kind: 'telegram', startParam: writeStartPayload(arrival) })).toEqual(arrival);
   });
 
   it.each([

@@ -4,19 +4,20 @@
 import { moduleRoutes, type ModuleRouteTable } from '@launchwrighthq/http';
 import { postCapture } from './http/capture.mts';
 import { getInvite, inviteOpened, inviteShared } from './http/invite.mts';
-import { listReferrals, referralPerson, referralTree } from './http/network.mts';
+import { listReferrals, referralPerson, referralRates, referralTree } from './http/network.mts';
 import { claimRewards, listRewards } from './http/rewards.mts';
 import { userRate } from './http/shared.mts';
 
 /**
- * The app routes under `/v1/referrals`. Capture serves guests, 30 a minute per address; every other
- * route needs a session. Per user: `referrals.invite` 100 an hour on each counter step,
+ * The app routes under `/v1/referrals`. Two routes serve guests, with a rate per address: capture 30
+ * a minute, the rates 60 a minute. Every other route needs a session. Per user: `referrals.invite` 100 an hour on each counter step,
  * `referrals.tree` 600 an hour, `referrals.claim` 10 a minute. A `ratelimit` policy of that name
  * replaces the rate.
  */
 export const referralsRoutes: ModuleRouteTable = moduleRoutes('referrals', (r) => {
   r.group({ name: 'referrals', prefix: '/v1/referrals', locales: 'none' }, (g) => {
     g.post('/capture', postCapture, { id: 'referrals.capture', rateLimit: '30/min', bodyLimit: '4kb' });
+    g.get('/rates', referralRates, { id: 'referrals.rates', rateLimit: '60/min' });
     g.group({ auth: 'session' }, (s) => {
       s.get('/invite', getInvite, { id: 'referrals.invite' });
       s.post('/invite/opened', inviteOpened, { id: 'referrals.invite.opened', middleware: [userRate('referrals.invite', '100/hour')] });

@@ -42,13 +42,24 @@ describe('GET /v1/referrals/rewards', () => {
     const newer = await insertLine(t.db, me.userId, friend.inviteeId, new Date('2026-12-02T10:00:00Z'));
     const body = parseRewards(await (await t.request('/v1/referrals/rewards', { token: me.token })).json());
     expect([body.totals, body.history.map((h) => [h.id, h.personId]), body.cursor]).toEqual([
-      [{ kind: 'coins', unit: 'coin', scale: 3, earned: 2500, claimed: 0, cancelled: 0, held: 0, toClaim: 2500, display: '2.5 coins', claimable: true }],
+      [{ kind: 'coins', unit: 'coin', scale: 3, earned: 2500, claimed: 0, cancelled: 0, held: 0, toClaim: 2500, display: '2.5 coins', claimable: true, payable: 2000 }],
       [
         [newer, friend.id],
         [older, friend.id],
       ],
       null,
     ]);
+  });
+
+  it('names the person of a line, and gives one money value of all live rewards', async () => {
+    const t = await routesApp(url);
+    const me = await t.signUp('valued');
+    const friend = await t.signUp('named-friend', { name: 'Friend' });
+    await insertClaim(t.db, { inviterId: me.userId, inviteeId: friend.userId, state: 'confirmed' });
+    await insertLine(t.db, me.userId, friend.userId, new Date('2026-12-01T10:00:00Z'));
+    await insertLine(t.db, me.userId, randomUUID(), new Date('2026-12-02T10:00:00Z'));
+    const body = parseRewards(await (await t.request('/v1/referrals/rewards', { token: me.token })).json());
+    expect([body.valueMinor, body.currency, body.history.map((h) => h.name)]).toEqual([20, 'USD', [null, 'Friend']]);
   });
 
   it('shows what a part refund left of a line and that a dispute holds it', async () => {

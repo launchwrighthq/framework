@@ -25,10 +25,13 @@ export const networkConfig = z.strictObject({
  * - `freshAccount.idAbove`: a claim is held when the invitee's identity of `freshAccount.provider`
  *   has a numeric subject above this value. 0 turns the signal off.
  * - `linkedAccount`: a claim is held when the invitee shares an IP or a device key with the inviter.
+ * - `linkedIpMaxAccounts`: an IP links two accounts only when at most this many accounts use it.
+ *   With 1, an IP links nobody. A shared device key always links.
  */
 export const signalsConfig = z.strictObject({
   freshAccount: z.strictObject({ provider: z.string().min(1).default('telegram'), idAbove: z.number().int().min(0).default(0) }).default({ provider: 'telegram', idAbove: 0 }),
   linkedAccount: z.boolean().default(true),
+  linkedIpMaxAccounts: z.number().int().min(1).default(10),
 });
 
 /**
@@ -61,7 +64,7 @@ export const shareConfig = z.strictObject({
 /**
  * Config section `referrals`.
  * - `capture`: the framework capture adapters, each on or off.
- * - `claimWindow`: days after a claim in which the sweep retries its qualifier (default 30).
+ * - `claimWindow`: days after a claim, or after its release, in which its qualifier can confirm it (default 30).
  * - `qualifier`: the qualifier that confirms the claim of a user link (default `signed_in`).
  * - `sweepCron`: the cron of job `referrals.sweep` (default every minute). Null: not scheduled.
  * - `network`: depth, one rate per level, and `partnersEarn`.
@@ -78,7 +81,7 @@ export const referralsConfig = z.strictObject({
   sweepCron: z.string().min(1).nullable().default('* * * * *'),
   network: networkConfig.default({ depth: 1, rates: [1000], partnersEarn: false }),
   link: z.strictObject({ prefix: z.string().regex(/^[a-z][a-z0-9]{0,6}_$/).refine((p) => p !== 'c_', 'c_ starts the click group of a start payload').default('r_') }).default({ prefix: 'r_' }),
-  signals: signalsConfig.default({ freshAccount: { provider: 'telegram', idAbove: 0 }, linkedAccount: true }),
+  signals: signalsConfig.default({ freshAccount: { provider: 'telegram', idAbove: 0 }, linkedAccount: true, linkedIpMaxAccounts: 10 }),
   rewards: rewardsConfig.default({ currency: 'USD', foldEveryMs: 2000, recoverEveryMs: 60_000, recoverLookbackMs: 2 * 86_400_000 }),
   share: shareConfig.default({ path: '/', bot: null, app: null }),
 });

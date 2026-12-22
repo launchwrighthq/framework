@@ -6,11 +6,9 @@ import { type Clock, type EventBus, systemClock } from '@launchwrighthq/kernel';
 import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { referralRejected } from '../events.mts';
 import { type ClaimRow, type ClaimState, claims } from '../schema.mts';
-import { payloadOf } from './claims.mts';
+import { payloadOf } from './claim-confirmation.mts';
 import type { RewardService } from './rewards.mts';
-
-/** The reason of a claim that a merge rejects. */
-export const MERGED_REASON = 'merged';
+import { MERGED_REASON } from './states.mts';
 
 /** The two accounts of a merge: `from` closes and `into` stays. */
 export interface AccountPair {

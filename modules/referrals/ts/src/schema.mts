@@ -63,7 +63,7 @@ export const claims = table(
     clickId: text(),
     /** The link parameters of the arrival, by name. */
     params: col.json<Record<string, string>>().nullable(),
-    /** The parameters that the link requires and that came empty. */
+    /** The names of the parameters that the link requires and that came empty. */
     paramsMissing: col.json<string[]>().nullable(),
     landingId: text(),
     variant: text(),
@@ -71,6 +71,8 @@ export const claims = table(
     /** The offer of the link at the arrival, as the module of the offer wrote it. */
     offer: col.json<Record<string, unknown>>().nullable(),
     claimedAt: col.createdAt(),
+    /** The time of the last release of a held claim. The claim window counts from it when it is later than `claimed_at`. */
+    releasedAt: col.timestamp().nullable(),
     /** Set when the claim leaves `pending` or `held`. */
     settledAt: col.timestamp().nullable(),
     /**
@@ -260,3 +262,5 @@ export const inviteCounters = table(
 
 /** Every table of the module, for `createTables` and the schema merge. */
 export const referralsTables = [links, claims, rewards, sourceReversals, rewardTotals, rewardClaims, rateHistory, inviteCounters];
+
+export { RELEASED_CLAIMS_SQL } from './schema/claims-upgrade.mts';

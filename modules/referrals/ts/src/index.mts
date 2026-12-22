@@ -32,7 +32,7 @@ export {
   type SourceReversalRow,
   sourceReversals,
 } from './schema.mts';
-export { AccountClaims, type AccountPair, MERGED_REASON } from './services/account-claims.mts';
+export { AccountClaims, type AccountPair } from './services/account-claims.mts';
 export {
   type Arrival,
   type ArrivalReferral,
@@ -45,15 +45,39 @@ export {
   webAdapter,
 } from './services/adapters.mts';
 export { type ArrivalContext, type CaptureHook, type CaptureOutcome, CaptureService } from './services/capture.mts';
+export { ClaimConfirmation, type ConfirmationDeps } from './services/claim-confirmation.mts';
 export { referralsClaimHook } from './services/claim-hook.mts';
 export { type ClaimDeps, type ClaimInput, type ClaimOutcome, type ClaimResult, ClaimService, type NewUser } from './services/claims.mts';
 export { mintToken, TOKEN_BODY_LENGTH, tokenPattern } from './services/link-token.mts';
+export { LINK_DETAILS, type LinkDetailsReader } from './services/link-details.mts';
+export {
+  type AppliedParams,
+  applyLinkParams,
+  ARRIVAL_PARAMS_MAX,
+  arrivalParams,
+  type ArrivedParams,
+  CLICK_ID_MAX,
+  CLICK_KEYS,
+  CLICK_PARAM,
+  clickIdOfQuery,
+  clickIdOfValue,
+  isLinkParamName,
+  isLinkParamValue,
+  LINK_PARAM_NAME_MAX,
+  LINK_PARAM_VALUE_MAX,
+  type LinkParam,
+  type LinkTarget,
+  placeholderNames,
+  RESERVED_LINK_KEYS,
+  VENDOR_CLICK_KEYS,
+} from './services/link-params.mts';
+export { PAYLOAD_CODE_MAX, readStartPayload, START_PAYLOAD_MAX, STARTAPP_PAYLOAD_MAX, type StartPayload, startPayloadTemplate, writeStartPayload } from './services/start-payload.mts';
 export { type LinkRow, LinkService } from './services/links.mts';
 export { inviteCounters } from './schema.mts';
 export { InviteCounterService, type InviteCounts, type InviteStep } from './services/invite-counters.mts';
-export { type FoundPerson, PeopleView } from './services/people-view.mts';
+export { type FoundPerson, PeopleView, type PersonPhotos } from './services/people-view.mts';
 export { type Ancestor, type Earner, type Level, type Member, type NetworkDeps, NetworkService } from './services/network.mts';
-export { linkedUsers } from './services/network-linked.mts';
+export { linkedUsers, type LinkSubject } from './services/network-linked.mts';
 export { type PaymentReader, type PaymentRecord, RECOVER_TASK, recoverRewards, type RecoveryDeps, type Replay, replayPages } from './services/payment-recovery.mts';
 export { type Qualifier, type QualifierContext, signedInQualifier } from './services/qualifiers.mts';
 export { type Named, NamedRegistry } from './services/registry.mts';
@@ -78,11 +102,12 @@ export {
   type ShareSource,
 } from './services/share-sources.mts';
 export { type FraudSignal, freshAccountSignal, linkedAccountSignal, type SignalContext } from './services/signals.mts';
-export { assertMove, canMove, type Mover } from './services/states.mts';
+export { assertMove, canMove, MERGED_REASON, type Mover } from './services/states.mts';
 export {
   CAPTURE_ADAPTERS,
   CAPTURE_HOOKS,
   FRAUD_SIGNALS,
+  PERSON_PHOTOS,
   QUALIFIERS,
   REFERRAL_CAPTURE,
   REFERRAL_CLAIMS,

@@ -1,7 +1,7 @@
 import { CLOCK } from '@launchwrighthq/kernel';
 import { type FakeClock, fakeClock } from '@launchwrighthq/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { REFERRAL_RATES, REFERRAL_REWARDS, rewards, shareOf } from '../../../src/index.mts';
+import { rateHistory, REFERRAL_RATES, REFERRAL_REWARDS, rewards, shareOf } from '../../../src/index.mts';
 import { insertChain } from '../../../src/testing/index.mts';
 import { TENANT } from '../../support/app.mts';
 import { RATES, type RewardsApp, rewardsApp } from '../../support/rewards.mts';
@@ -43,6 +43,15 @@ describe('RateService', () => {
     expect((await t.app.get(REFERRAL_RATES).history(TENANT)).map((r) => ({ rates: r.rates, fromAt: r.fromAt, actorId: r.actorId }))).toEqual([
       { rates: NEW_RATES, fromAt: clock.date(), actorId: 'operator-1' },
     ]);
+  });
+
+  it('gives a level that a stored list lacks its config rate, and drops a level beyond the depth', async () => {
+    const at = clock.date();
+    await t.db.insert(rateHistory).values({ tenantId: TENANT, rates: [2000, 900], fromAt: at, createdAt: at });
+    expect(await t.app.get(REFERRAL_RATES).at(TENANT, at)).toEqual([2000, 900, ...RATES.slice(2)]);
+    await clock.advance(HOUR);
+    await t.db.insert(rateHistory).values({ tenantId: TENANT, rates: [...NEW_RATES, 50], fromAt: clock.date(), createdAt: clock.date() });
+    expect(await t.app.get(REFERRAL_RATES).at(TENANT, clock.date())).toEqual(NEW_RATES);
   });
 
   it.each([

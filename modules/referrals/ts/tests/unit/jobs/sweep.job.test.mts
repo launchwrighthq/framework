@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { QUEUE, registeredSchedules } from '@launchwrighthq/queue';
 import { type FakeClock, fakeClock } from '@launchwrighthq/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { REFERRAL_CAPTURE, REFERRAL_CLAIMS, REFERRAL_LINKS, sweepJob } from '../../../src/index.mts';
+import { claims, REFERRAL_CAPTURE, REFERRAL_CLAIMS, REFERRAL_LINKS, sweepJob } from '../../../src/index.mts';
 import { insertClaim } from '../../../src/testing/index.mts';
 import { TENANT, type TestApp, testApp } from '../../support/app.mts';
 
@@ -50,6 +50,16 @@ describe('sweepJob', () => {
     clock.set('2027-01-12T09:00:01Z');
     expect(await t.app.get(REFERRAL_CLAIMS).sweep()).toBe(0);
     expect(await stateOf(id)).toBe('pending');
+  });
+
+  it('confirms a claim that an operator released after the claim window of the sign-up', async () => {
+    const id = await signedInClaim();
+    await t.db.update(claims).set({ state: 'held' });
+    clock.set('2027-02-12T09:00:00Z');
+    await t.app.get(REFERRAL_CLAIMS).release(TENANT, id);
+    expect(await t.app.get(REFERRAL_CLAIMS).get(TENANT, id)).toMatchObject({ state: 'pending', releasedAt: clock.date() });
+    expect(await t.app.get(REFERRAL_CLAIMS).sweep()).toBe(1);
+    expect(await stateOf(id)).toBe('confirmed');
   });
 
   it('leaves the claim of an invitee with no session, and of a partner link, pending', async () => {

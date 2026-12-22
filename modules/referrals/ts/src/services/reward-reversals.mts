@@ -98,7 +98,7 @@ export async function markChecked(tx: Db, s: SourceRef, now: Date): Promise<void
   const r = sourceReversals;
   await tx
     .insert(r)
-    .values({ ...s, checkedAt: now, updatedAt: now })
+    .values({ tenantId: s.tenantId, sourceKind: s.sourceKind, sourceId: s.sourceId, checkedAt: now, updatedAt: now })
     .onConflictDoUpdate({ target: [r.tenantId, r.sourceKind, r.sourceId], set: { checkedAt: now, updatedAt: now } });
 }
 

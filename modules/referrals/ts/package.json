@@ -10,7 +10,8 @@
     "./client": "./src/client/index.mts",
     "./client/react": "./src/client/services/react.mts",
     "./console": "./src/console/index.mts",
-    "./console/react": "./src/console/services/pages.mts"
+    "./console/react": "./src/console/services/pages.mts",
+    "./telegram": "./src/telegram/index.mts"
   },
   "scripts": {
     "test": "node --import tsx ../../../tools/repo/test.mts .",

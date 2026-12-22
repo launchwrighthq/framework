@@ -6,6 +6,7 @@ import { INTERVALS, OUTBOX } from '@launchwrighthq/queue';
 import type { ReferralsConfig } from '../config.mts';
 import { FOLD_TASK, foldTask } from '../jobs/fold.job.mts';
 import {
+  QUALIFIERS,
   REFERRAL_LINKS,
   REFERRAL_NETWORK,
   REFERRAL_RATES,
@@ -17,6 +18,7 @@ import {
   SHARE_SOURCES,
 } from '../tokens.mts';
 import { AccountClaims } from './account-claims.mts';
+import { ClaimConfirmation } from './claim-confirmation.mts';
 import { NetworkService } from './network.mts';
 import { type PaymentsPeer, RECOVER_TASK, recoverRewards } from './payment-recovery.mts';
 import { NamedRegistry } from './registry.mts';
@@ -37,7 +39,7 @@ export function registerRewards(app: App, cfg: ReferralsConfig): void {
   if (!app.has(REWARD_KINDS)) app.instance(REWARD_KINDS, new NamedRegistry<RewardKind>('reward_kind').register(moneyRewardKind(cfg.rewards.currency)));
   if (!app.has(SHARE_SOURCES)) app.instance(SHARE_SOURCES, new NamedRegistry<ShareSource>('share_source').register(paymentShareSource(cfg.rewards.currency)));
   const { depth, rates, partnersEarn } = cfg.network;
-  app.singleton(REFERRAL_NETWORK, (c) => new NetworkService(c.get(DB), { depth, partnersEarn, linkedAccount: cfg.signals.linkedAccount }));
+  app.singleton(REFERRAL_NETWORK, (c) => new NetworkService(c.get(DB), { depth, partnersEarn, linkedAccount: cfg.signals.linkedAccount, linkedIpMaxAccounts: cfg.signals.linkedIpMaxAccounts }));
   app.singleton(REFERRAL_RATES, (c) => new RateService(c.get(DB), { depth, rates, clock: c.get(CLOCK) }));
   app.singleton(
     REFERRAL_REWARDS,
@@ -46,6 +48,7 @@ export function registerRewards(app: App, cfg: ReferralsConfig): void {
         kinds: c.get(REWARD_KINDS),
         sources: c.get(SHARE_SOURCES),
         network: c.get(REFERRAL_NETWORK),
+        claims: new ClaimConfirmation(c.get(DB), { qualifiers: c.get(QUALIFIERS), qualifier: cfg.qualifier, claimWindow: cfg.claimWindow, events: c.get(EVENTS), clock: c.get(CLOCK) }),
         rates: c.get(REFERRAL_RATES),
         events: c.get(EVENTS),
         clock: c.get(CLOCK),
@@ -53,7 +56,7 @@ export function registerRewards(app: App, cfg: ReferralsConfig): void {
   );
   app.singleton(REWARD_FOLDER, (c) => new RewardFolder(c.get(DB), { clock: c.get(CLOCK) }));
   app.singleton(REWARD_CLAIMS, (c) => new RewardClaimService(c.get(DB), { kinds: c.get(REWARD_KINDS), clock: c.get(CLOCK) }));
-  app.singleton(REWARD_READER, (c) => new RewardReader(c.get(DB), { kinds: c.get(REWARD_KINDS) }));
+  app.singleton(REWARD_READER, (c) => new RewardReader(c.get(DB), { kinds: c.get(REWARD_KINDS), currency: cfg.rewards.currency }));
   // A boot rule runs after every register(), so the payments module of a later provider is bound.
   app.bootRule('referrals.payment-recovery', (booting) => addRecovery(booting, cfg));
 }

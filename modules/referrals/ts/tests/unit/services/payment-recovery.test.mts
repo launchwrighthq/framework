@@ -122,6 +122,22 @@ describe('recoverRewards', () => {
     expect(await worth()).toEqual([]);
   });
 
+  it('writes the reward of a lost payment that came before the sweep confirmed the claim', async () => {
+    const sale = await buy();
+    await t.db.update(claims).set({ settledAt: new Date(clock.now() + 60_000) });
+    expect(await run()).toBe(1);
+    expect((await t.db.select().from(rewards)).map((r) => [r.earnerId, r.sourceId])).toEqual([[inviter, sale.id]]);
+  });
+
+  it('gives nothing for a payment before the release of a held claim, or before the confirm of a partner link', async () => {
+    await buy();
+    const later = new Date(clock.now() + 60_000);
+    await t.db.update(claims).set({ settledAt: later, releasedAt: later });
+    expect(await run()).toBe(0);
+    await t.db.update(claims).set({ releasedAt: null, partnerLinkId: inviter });
+    expect(await run()).toBe(0);
+  });
+
   it('reads a payment that gives no reward once', async () => {
     const sale = await buy(friend, 5);
     expect(await run()).toBe(1);

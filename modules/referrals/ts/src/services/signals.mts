@@ -1,10 +1,11 @@
 // Fraud signals: a check at claim time. A claim with a signal that fires is `held`, and only an
 // operator moves it on. The framework ships `fresh_account` (off by default) and `linked_account`.
-import { devices, identities, type Place } from '@launchwrighthq/auth/schema';
+import { identities, type Place } from '@launchwrighthq/auth/schema';
 import type { Db } from '@launchwrighthq/db';
-import { and, eq, or } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { ReferralsConfig } from '../config.mts';
 import type { LinkRow } from './links.mts';
+import { linkedUsers, placeIp } from './network-linked.mts';
 import type { Named } from './registry.mts';
 
 /** What a signal reads. It reads through `tx`, the transaction of the claim, and writes nothing. */
@@ -45,30 +46,18 @@ export function freshAccountSignal(cfg: ReferralsConfig['signals']['freshAccount
   };
 }
 
-/** The IP of a place, when it has one. */
-const ipOf = (place: Place | null | undefined): string | undefined => (typeof place?.ip === 'string' && place.ip !== '' ? place.ip : undefined);
-
 /**
- * `linked_account`: the invitee shares an IP or a device key with a device of the inviter. The
- * invitee's facts are the sign-up place and the devices of the invitee and of its visitor.
+ * `linked_account`: the invitee shares a device key with the inviter, or an IP that at most
+ * `linkedIpMaxAccounts` accounts use. The invitee's facts are the sign-up place and the devices of
+ * the invitee and of its visitor.
  */
-export function linkedAccountSignal(cfg: Pick<ReferralsConfig['signals'], 'linkedAccount'>): FraudSignal {
+export function linkedAccountSignal(cfg: Pick<ReferralsConfig['signals'], 'linkedAccount' | 'linkedIpMaxAccounts'>): FraudSignal {
   return {
     name: 'linked_account',
     async fires(ctx) {
       if (!cfg.linkedAccount) return false;
-      const owner = ctx.visitorId === null ? eq(devices.userId, ctx.inviteeId) : or(eq(devices.userId, ctx.inviteeId), eq(devices.visitorId, ctx.visitorId));
-      const own = await ctx.tx
-        .select({ key: devices.deviceKey, first: devices.firstPlace, last: devices.lastPlace })
-        .from(devices)
-        .where(and(eq(devices.tenantId, ctx.tenantId), owner));
-      const keys = new Set(own.map((d) => d.key));
-      const ips = new Set([ipOf(ctx.place), ...own.flatMap((d) => [ipOf(d.first), ipOf(d.last)])].filter((ip): ip is string => ip !== undefined));
-      const theirs = await ctx.tx
-        .select({ key: devices.deviceKey, first: devices.firstPlace, last: devices.lastPlace })
-        .from(devices)
-        .where(and(eq(devices.tenantId, ctx.tenantId), eq(devices.userId, ctx.inviterId)));
-      return theirs.some((d) => keys.has(d.key) || [ipOf(d.first), ipOf(d.last)].some((ip) => ip !== undefined && ips.has(ip)));
+      const invitee = { userId: ctx.inviteeId, visitorId: ctx.visitorId, ip: placeIp(ctx.place) };
+      return (await linkedUsers(ctx.tx, ctx.tenantId, invitee, [ctx.inviterId], cfg.linkedIpMaxAccounts)).size > 0;
     },
   };
 }
