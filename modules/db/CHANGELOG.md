@@ -4,6 +4,14 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.40.0 (2026-12-22)
+
+### Breaking changes
+- let lw db reset run in each environment after a typed DELETE (7c6a67a)
+
+### Features
+- keep the rows of a tenant table apart under the hood (0e1b408)
+
 ## 0.36.0 (2026-12-17)
 
 ### Features

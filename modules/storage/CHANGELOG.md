@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.40.0 (2026-12-22)
+
+### Fixes
+- never reuse an upload id and give an etag in the local driver (7eddb82)
+
 ## 0.35.0 (2026-12-16)
 
 ### Features
