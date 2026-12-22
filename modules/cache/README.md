@@ -97,6 +97,25 @@ returns it. Concurrent calls for one key in one process share one run of `fn`. A
 reaches every waiting caller and is not cached. TS does not cache an `undefined` result. Python
 caches `None`.
 
+## Keys per tenant
+
+The keys of the cache belong to no tenant. `tenantCache(cache)` gives a view with `get`, `set`,
+`del`, `delPrefix`, `incr` and `wrap` that stores key `k` as `tenant:<id>:k`. The id is the ambient
+tenant of the `db` module, read at each call. Without one, the call throws `db.tenant.missing`.
+
+```ts
+import { CACHE, tenantCache } from '@launchwrighthq/cache';
+
+const cache = tenantCache(app.get(CACHE));
+await cache.wrap('plan', 60_000, () => loadPlan()); // each tenant has its own plan
+await cache.delPrefix(''); // every key of this tenant in the view
+```
+
+Single flight stays per tenant. The plain cache does not change, so a job uses it for a value that
+all tenants share. To clear one key of the view in all tenants, run `del` in `asTenant(id, fn)` for
+each tenant. The `tenant` key of the `database` driver is a different, static space. Python has no
+view.
+
 ## Config keys
 
 Section `cache`. Python takes the same keys in camel case or snake case.
