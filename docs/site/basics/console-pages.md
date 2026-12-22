@@ -25,6 +25,7 @@ sources:
   - modules/console/ts/src/react/services/filter-chips.tsx
   - modules/console/ts/src/react/services/form-layout.tsx
   - modules/console/ts/src/react/services/form-dialog.tsx
+  - modules/console/ts/src/react/services/data.mts
   - modules/console/ts/src/react/services/date-field.tsx
   - modules/console/ts/src/react/services/json-editor.tsx
   - modules/console/ts/src/react/services/phone-preview.tsx
@@ -60,8 +61,8 @@ sources:
   - playground/apps/console/src/main.tsx
   - playground/apps/console/src/pages/notes.page.tsx
 synced:
-  commit: e685b9ddd
-  hash: sha256:54b37eded57f86d66a4d5b1723cfebe4d6a14086d6e9e42ca90c70ed5fc685d7
+  commit: 279d25bcd
+  hash: sha256:769149040f279984cabbd560e8d609186cf6e0b982597a3c447e7b3d642c6cea
 ---
 
 # Console Pages
@@ -71,6 +72,7 @@ synced:
 - [Writing a Page](#writing-a-page)
   - [The Page Meta](#the-page-meta)
   - [The Title Row](#the-title-row)
+  - [Counts](#counts)
   - [Navigation](#navigation)
   - [Icons](#icons)
   - [Section Tabs](#section-tabs)
@@ -88,7 +90,9 @@ synced:
 - [Page Anatomy](#page-anatomy)
   - [The Stat Strip](#the-stat-strip)
 - [Forms](#forms)
-  - [Create Dialogs](#create-dialogs)
+  - [Create Drawers](#create-dialogs)
+  - [Showing a Refusal](#showing-a-refusal)
+  - [A Flow With Steps](#a-flow-with-steps)
   - [The Form Layout](#the-form-layout)
   - [Dates](#dates)
   - [JSON Values](#json-values)
@@ -216,7 +220,9 @@ const publish = useWrite((row: Row) => publishEpisode(row.id), { key: (row) => r
 
 The `done` option of `useWrite` is the sentence of the toast after a good write, or `false` for
 none. A function gets the result and the call arguments, so the sentence can name the row, such
-as `done: (result, row) => row.title + ' is published.'`.
+as `done: (result, row) => row.title + ' is published.'`. A refused write shows an error toast.
+`toastErrors` turns that toast off for a form that shows the refusal itself, see
+[Showing a Refusal](#showing-a-refusal).
 
 ### The Page Meta {#the-page-meta}
 
@@ -259,8 +265,8 @@ export default function Episodes() {
 }
 ```
 
-`PageHeader` takes `title`, `description`, `actions` (the other buttons, before the primary one)
-and `primary` (`{ label, icon?, onClick?, to?, disabled? }`). With `to` and no `onClick`, the
+`PageHeader` takes `title`, `description`, `count` and `countLabel` (see [Counts](#counts)),
+`actions` (the other buttons, before the primary one) and `primary` (`{ label, icon?, onClick?, to?, disabled? }`). With `to` and no `onClick`, the
 primary button opens that console path. A `title` or a `description` replaces the one of the meta,
 for example with the name of the record on a detail page. So a page never draws its title a second
 time. `ActionButton` is a kit `Button` with a leading console `icon`, and `PageActions` draws any
@@ -271,6 +277,41 @@ Outside the shell, `PageActions` draws its children in place, and `PageHeader` d
 head. A `Card` with a `title` draws its head
 with `SectionHead` at level 2, so a card head and the page head share one layout. `SectionHead`
 takes `title`, `level`, `description`, `hint`, `status` and `actions`.
+
+### Counts {#counts}
+
+A page passes a number, and the kit draws it in a neutral pill. `count` of `PageHeader` puts the
+pill after the title:
+
+```tsx
+const { client } = useConsole();
+const total = usePoll((signal) => client.get<{ count: number }>('/episodes/count', undefined, signal), 60_000);
+
+<PageHeader count={total.data?.count ?? null} primary={{ label: 'New episode', onClick: () => openNewEpisode() }} />;
+```
+
+| `count` | What shows |
+|---|---|
+| A number, 0 included | The number with digit grouping, such as `1,284`. |
+| `null` | A placeholder of the pill size, so the title row does not jump. |
+| `undefined` | Nothing. |
+
+Assistive technology reads the count with its unit, "1,284 episodes". The unit is the title in
+lower case, or `countLabel`. An item of the kit `Tabs` takes the same `count`, and its tab reads
+"Drafts 6":
+
+```tsx
+<Tabs
+  label="Episode state"
+  items={[
+    { id: 'live', label: 'Live', count: 1240, content: () => <LiveEpisodes /> },
+    { id: 'draft', label: 'Drafts', count: 6, content: () => <DraftEpisodes /> },
+  ]}
+/>
+```
+
+`Count` of `@launchwrighthq/ui/react` draws the same pill in any other place. The number format
+follows the locale of the nearest `FactsProvider`, else `en-US`.
 
 ### Navigation {#navigation}
 
@@ -500,11 +541,11 @@ same parts:
 
 | Part | Rule |
 |---|---|
-| Title row | The title on the left, the actions on the right, and the primary action with an icon (`PageHeader`). |
+| Title row | The title on the left with its `count`, the actions on the right, and the primary action with an icon (`PageHeader`). |
 | Stat strip | A page with a count worth watching opens with 3 to 6 stat cards, each with a change against the prior period. |
 | Filters | Two to four choices: filter chips. More: a select. The search box sits after the filters. |
 | Grid | A sort icon on each sortable header, `TimeCell` for times, `StatePill` for states, `PersonCell` for people. |
-| Create | A `FormDialog` for up to 4 fields. A `FormSheet` or a page with the form layout above that. |
+| Create | A `FormSheet`, with one field or with ten. A page with the form layout only for a flow that needs the full width. |
 | Empty | A real empty state has an icon, a sentence and the primary action. |
 
 ### The Stat Strip {#the-stat-strip}
@@ -533,20 +574,107 @@ per range.
 
 ## Forms {#forms}
 
-### Create Dialogs {#create-dialogs}
+### Create Drawers {#create-dialogs}
 
-A create flow opens in an overlay and keeps the page in place. `FormDialog` holds a form of up to 4
-fields in a modal dialog. `FormSheet` holds a longer form in a sheet on the right edge. Both take
-`open`, `onClose`, `title`, `description`, `form` (a `useZodForm`), `onSubmit`, `submitLabel` and
-`busy`, and both have a Cancel button. Escape, Cancel, the close button and the scrim close them.
-While the form is dirty, each one asks first (`closeGuard`, default true). The route leave guard
-stays off, because the overlay holds the whole form:
+Each create flow opens in `FormSheet`, a drawer on the right edge, with one field or with ten. The
+page stays in view behind it. Use a page only for a flow that needs the full width, such as a
+message composer. `FormDialog` holds a short edit, such as a rename, in a modal dialog:
 
 ```tsx
-<FormDialog open={open} onClose={close} title="New episode" form={form} submitLabel="Create" onSubmit={(input) => createEpisode(input)}>
+<FormSheet open={open} onClose={close} title="New episode" form={form} submitLabel="Create" onSubmit={(input) => createEpisode(input)}>
   <EpisodeTitleField form={form} />
-</FormDialog>
+</FormSheet>
 ```
+
+Both take `open`, `onClose`, `title`, `description`, `form` (a `useZodForm`), `onSubmit`,
+`submitLabel`, `busy` and `error`. `FormSheet` also takes `size`: `sm`, `md`, `lg`, `xl` (576 px,
+the default), `2xl` or `3xl` (768 px). A narrower screen gets a drawer of the full width. Cancel
+and the submit button of a `FormSheet` stay at the bottom edge while the fields scroll.
+
+Escape, Cancel, the close button and the scrim close the overlay. While the form is dirty, it asks
+first (`closeGuard`, default true). The route leave guard stays off, because the overlay holds the
+whole form.
+
+### Showing a Refusal {#showing-a-refusal}
+
+Show the refusal of a create inside the drawer, above the fields. Pass `toastErrors: !open` to
+`useWrite` and give its `errorText` to the form as `error`:
+
+```tsx
+const create = useWrite((input: NewEpisode) => client.post<Episode>('/episodes', input), {
+  toastErrors: !open,
+  refusals: { 'episodes.title.taken': 'An episode has this title.' },
+  onDone: () => {
+    form.reset(EMPTY);
+    close();
+  },
+});
+
+<FormSheet open={open} onClose={close} title="New episode" form={form} busy={create.busy} error={create.errorText} submitLabel="Create" onSubmit={(input) => create.run(input)}>
+  <EpisodeTitleField form={form} />
+</FormSheet>;
+```
+
+`errorText` is the sentence of `refusals` for the code, else the general failure text. After a
+refusal the drawer stays open and keeps the input. The sentence goes when the next submit starts,
+and when the drawer closes. `toastErrors: !open` shows a refusal as a toast when the operator closed
+the drawer before the answer came.
+
+### A Flow With Steps {#a-flow-with-steps}
+
+A flow with several steps keeps one `Sheet` open and changes its body. `Stepper` shows the place in
+the flow. `SheetForm` is the form of `FormSheet` without the drawer, for a step with fields.
+`SheetActions` is the bottom row of a step that is no form. Put it last in the step:
+
+```tsx
+import { SheetForm, SheetStep, useConsole, useWrite, useZodForm } from '@launchwrighthq/console/react';
+import { Button, Input, Sheet, SheetActions, Stepper } from '@launchwrighthq/ui/react';
+import { useState } from 'react';
+import { z } from 'zod';
+
+const NewShow = z.object({ title: z.string().trim().min(1, 'Give the show a title.') });
+const EMPTY = { title: '' };
+
+export function AddShow({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { client } = useConsole();
+  const [step, setStep] = useState(0);
+  const form = useZodForm(NewShow, EMPTY);
+  const create = useWrite((input: z.infer<typeof NewShow>) => client.post<{ id: string }>('/shows', input), {
+    toastErrors: !open,
+    onDone: () => {
+      form.reset(EMPTY);
+      setStep(1);
+    },
+  });
+  const close = () => {
+    setStep(0);
+    onClose();
+  };
+  return (
+    <Sheet open={open} onClose={close} size="3xl" title="Add show">
+      <Stepper steps={['Show', 'Feed']} current={step} label="Add show" />
+      <SheetStep step={step}>
+        {step === 0 ? (
+          <SheetForm form={form} busy={create.busy} error={create.errorText} submitLabel="Create" onSubmit={(input) => create.run(input)}>
+            <Input label="Title" value={form.values.title} error={form.errors.title} onChange={(e) => form.set('title', e.target.value)} />
+          </SheetForm>
+        ) : (
+          <>
+            <p>Send the feed of the show to the podcast directories.</p>
+            <SheetActions>
+              <Button onClick={close}>Done</Button>
+            </SheetActions>
+          </>
+        )}
+      </SheetStep>
+    </Sheet>
+  );
+}
+```
+
+Wrap the steps in `SheetStep`. When its `step` changes, the focus moves to the first control of the
+new step, or to the drawer when the step has none. Without `SheetStep` the focus does not move.
+`SheetForm` takes `form`, `onSubmit`, `submitLabel`, `busy`, `error` and `closeGuard`.
 
 ### The Form Layout {#the-form-layout}
 
