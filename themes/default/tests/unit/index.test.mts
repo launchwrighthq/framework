@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createApp } from '@launchwrighthq/kernel';
-import { checkContrast, THEME, themeCss, uiProvider } from '@launchwrighthq/ui';
+import { checkContrast, THEME, uiProvider } from '@launchwrighthq/ui';
+import { themeCss } from '@launchwrighthq/ui/theme';
 import { describe, expect, it } from 'vitest';
 import defaultExport, { defaultTheme, defaultThemeProvider } from '../../src/index.mts';
 

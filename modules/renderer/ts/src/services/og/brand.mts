@@ -3,7 +3,8 @@
 // passes as it is. Unknown keys are dropped, so they do not change the image hash.
 import { LaunchwrightError, messageOf, z } from '@launchwrighthq/kernel';
 import { pascal } from '@launchwrighthq/kernel/text';
-import { buildTokens, type ColorRoles, type Variant, VARIANTS } from '@launchwrighthq/ui';
+import { type ColorRoles, type Variant } from '@launchwrighthq/ui';
+import { buildTokens, VARIANTS } from '@launchwrighthq/ui/theme';
 import { refuseExternalImages } from '../../drivers/raster/contract.mts';
 import type { FontSpec } from '../fonts.mts';
 

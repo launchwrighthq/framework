@@ -11,7 +11,9 @@ module (spec 2.33).
 
 | Export | Runs in | Content |
 |---|---|---|
-| `@launchwrighthq/ui` | Node and browser | `buildTokens`, contrast check, `renderCss`, `tailwindTheme`, `KIT_CSS`, `defineTheme`, `themeProvider`, `uiProvider`, `THEME`, toast store, `createStaleReload` |
+| `@launchwrighthq/ui` | Node and browser | contrast check, `KIT_CSS`, `uiProvider`, `THEME`, toast store, `createStaleReload` |
+| `@launchwrighthq/ui/theme` | Node and browser | `defineTheme`, `themeProvider`, `buildTokens`, `renderCss`, `themeCss`, `tailwindTheme`. Only this path loads the colour scheme library |
+| `@launchwrighthq/ui/qr`, `@launchwrighthq/ui/solid/qr`, `@launchwrighthq/ui/react/qr` | browser and SSR | `qrShape`, and the `QrCode` component of each kit. Only these paths load `qrcode-generator` |
 | `@launchwrighthq/ui/brand` | Node | theme package load, theme CSS write and check, the theme skeleton |
 | `@launchwrighthq/ui/solid` | browser and SSR | Solid kit and `createToastStore`; compile it with `vite-plugin-solid` |
 | `@launchwrighthq/ui/react` | browser and SSR | React 19 kit and `createToastStore` (no kernel import, so a browser bundle takes the store from here) |
@@ -34,10 +36,28 @@ of a keyboard rule reaches both kits.
 |---|---|
 | Controls | `Button`, `Input`, `Textarea`, `Select`, `Checkbox`, `Toggle`, `Field` (label, hint and error around any control) |
 | Choice | `SearchableSelect` (a combobox that filters by every word, without case and accents), `MultiSelect` (check boxes in a popover), `ToggleGroup` (`aria-pressed` buttons), `RadioGroup` (native radios in a `fieldset`), `CodeInput` (one-time code) |
+| Dates | `Calendar` (one day or a range), `DateInput` (a typed date with a calendar, and a time with `withTime`), `DateRangeFilter` (presets, two typed ends and a calendar) |
 | Overlays | `Dialog`, `Sheet`, `Popover`, `ReasonDialog`, `ConfirmDialog`, `AlertDialog`, `Toaster`, `Tooltip`, `InfoTooltip`, `OverflowText` |
 | Content | `Card`, `PageHeader`, `EmptyState`, `Timeline`, `StatCard`, `StatusBadge`, `Alert`, `Badge`, `Avatar`, `RelativeTime`, `CodePanel`, `CopyButton`, `QrCode` |
 | Loading | `ListSkeleton`, `ChartSkeleton`, `TableSkeleton`, `MapSkeleton`, `BlockSkeleton`, `StatCard` with `loading`; `Skeleton` and `Spinner` for the kit and the app start screen |
 | Navigation | `Tabs`, `Menu`, `Breadcrumb`, `Pager`, `Stepper` |
+
+`Calendar` holds days as `YYYY-MM-DD` strings, and `mode="range"` holds `{ first, last }`. It is a
+`grid` with one tab stop. The arrows, Page Up, Page Down, Home and End move the focus, and Shift with
+Page Up or Page Down moves it a year. `months={2}` shows two months side by side from 640 px. The
+names and the first weekday come from `Intl` in the locale of the page or of the `locale` prop.
+
+`DateInput` reads the date shape of the locale, `YYYY-MM-DD` and month names. Its value is a day, or
+a UTC ISO instant with `withTime`. A wrong text stays in the field with its fault, and the value is
+null. `DateRangeFilter` holds `{ from, to, preset }`: two UTC instants, with `to` outside the range.
+The caller gives `presets`, and `PRESET_DAYS` holds the days of the common ones. Only Apply calls
+`onChange`. The trigger names the zone when `timeZone` is not the zone of the browser. Under 640 px
+the panel is a bottom sheet with one month.
+
+The date rules have no UI library: `rangeOfDays` and `daysOfRange` turn days into instants in a zone
+and back, also on days of 23 and 25 hours. `presetRange` gives the instants of a preset, and
+`parseDateText` reads a typed date. The root and both kits export them. The words of the three
+components are part of `KitText`, and `DATE_WORDS` holds their defaults.
 
 The kit owns one loading placeholder per content shape, and each one takes the size of the content
 it stands for. `ListSkeleton` draws `rows` rows (default 6) at the pitch of a bar list: a label bar,

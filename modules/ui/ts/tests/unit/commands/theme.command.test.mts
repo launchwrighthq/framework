@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { readVersionFile } from '@launchwrighthq/kernel';
 import { describe, expect, it } from 'vitest';
 import { themeCommand } from '../../../src/commands/theme.command.mts';
-import { defineTheme, themeCss } from '../../../src/index.mts';
+import { defineTheme, themeCss } from '../../../src/services/theme-entry.mts';
 
 const UI_PACKAGE = join(import.meta.dirname, '../../..');
 const REPO_ROOT = join(import.meta.dirname, '../../../../../..');

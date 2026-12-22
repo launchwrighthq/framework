@@ -2,7 +2,8 @@
 // and the tab overflow, for the Solid and the React kit.
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { hasOpenOverlay, isScrollLocked, openOverlayCount, qrShape } from '../../src/react/index.mts';
+import { hasOpenOverlay, isScrollLocked, openOverlayCount } from '../../src/react/index.mts';
+import { qrShape } from '../../src/services/qr.mts';
 import { ANCHOR_GAP } from '../../src/services/anchor.mts';
 import { REVEAL_SPACE, scrollStep } from '../../src/services/tab-scroll.mts';
 import { CASE_DATA, closeGuard, log } from '../support/cases.mts';

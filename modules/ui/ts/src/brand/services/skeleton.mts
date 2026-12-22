@@ -38,7 +38,7 @@ export function themeSkeleton(input: ThemeSkeletonInput): Array<{ path: string; 
   };
   const index = [
     `// The ${input.name} theme. Change the seed or the variant, then run \`lw theme build\`.`,
-    "import { defineTheme, themeProvider } from '@launchwrighthq/ui';",
+    "import { defineTheme, themeProvider } from '@launchwrighthq/ui/theme';",
     '',
     `export const ${id}Theme = defineTheme({ name: '${input.name}', seed: '${theme.tokens.source.seed}', variant: '${variant}' });`,
     '',

@@ -67,10 +67,13 @@ export { filterOptions, pageWindow, relativeTime } from '../services/kit-rules.m
 export type { PageWindowEntry, StatusTone } from '../services/kit-rules.mts';
 export { AlertDialog, ConfirmDialog } from './services/dialogs.tsx';
 export type { AlertDialogProps, ConfirmDialogProps } from './services/dialogs.tsx';
-export { QrCode } from './services/qr.tsx';
-export type { QrCodeProps } from './services/qr.tsx';
-export { type QrLevel, type QrShape, qrShape } from '../services/qr.mts';
 export { Menu, Tabs } from './services/navigation.tsx';
 export type { MenuItem, MenuProps, TabItem, TabsProps } from './services/navigation.tsx';
 export { Breadcrumb, Pager, Stepper } from './services/wayfinding.tsx';
 export type { BreadcrumbProps, Crumb, PagerProps, StepperProps } from './services/wayfinding.tsx';
+export { Calendar, type CalendarProps } from './services/calendar.tsx';
+export { DateInput, type DateInputProps } from './services/date-input.tsx';
+export { DateRangeFilter, type DateRangeFilterProps } from './services/date-range-filter.tsx';
+/** The date rules. No kernel import, so a browser bundle takes them from here. */
+export { addDays, addMonths, calendarNames, DATE_WORDS, dateShape, dayOf, daysOfRange, formatDay, instantOf, isCalendarDay, lastDays, minutesOf, monthOf, parseDateText, PRESET_DAYS, presetRange, rangeOfDays, spanLength, startOfDay, weekStartOf, zoneOffset } from '../services/dates.mts';
+export type { CalendarDay, CalendarNames, DateFault, DateRangePreset, DateRangeValue, DateWords, DaySpan, InstantRange, ParsedDate, ParseDateOptions, WeekdayName } from '../services/dates.mts';

@@ -50,6 +50,9 @@ export const KIT_PARTS = {
   breadcrumb: ['root', 'list', 'item', 'separator', 'current'],
   pager: ['root', 'item', 'gap'],
   stepper: ['root', 'step', 'index', 'label'],
+  calendar: ['root', 'month', 'head', 'title', 'turn', 'grid', 'weekday', 'cell', 'day'],
+  'date-input': ['root', 'label', 'control', 'field', 'picker', 'open', 'icon', 'name', 'time', 'part', 'zone', 'hint', 'error'],
+  'date-range-filter': ['root', 'trigger', 'value', 'name', 'zone', 'panel', 'presets', 'preset', 'days', 'ends', 'end', 'count', 'error', 'foot', 'note', 'actions', 'sheet'],
 } as const;
 
 export type ComponentName = keyof typeof KIT_PARTS;

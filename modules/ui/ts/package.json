@@ -8,6 +8,10 @@
     "./brand": "./src/brand/index.mts",
     "./solid": "./src/solid/index.mts",
     "./react": "./src/react/index.mts",
+    "./theme": "./src/services/theme-entry.mts",
+    "./qr": "./src/services/qr.mts",
+    "./solid/qr": "./src/solid/services/qr.tsx",
+    "./react/qr": "./src/react/services/qr.tsx",
     "./stories": "./src/stories/index.mts",
     "./solid/stories": "./src/solid/services/stories/index.mts",
     "./react/stories": "./src/react/services/stories/index.mts"

@@ -1,6 +1,7 @@
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { describe, expect, it } from 'vitest';
-import { defineTheme, initialsOf, isTheme, KIT_CSS, kitClass, renderCss, type RoleOverrides, tailwindTheme, themeCss, type Variant } from '../../../src/index.mts';
+import { initialsOf, KIT_CSS, kitClass, type RoleOverrides, type Variant } from '../../../src/index.mts';
+import { defineTheme, isTheme, renderCss, tailwindTheme, themeCss } from '../../../src/services/theme-entry.mts';
 
 describe('defineTheme', () => {
   const theme = defineTheme({ name: 'acme', seed: '#c2185b', variant: 'Vibrant' });

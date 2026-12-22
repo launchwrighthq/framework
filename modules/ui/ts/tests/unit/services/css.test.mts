@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildTokens, COLOR_ROLES, COMPONENTS, DEFAULT_SCALE, KIT_CSS, mergeScale, renderCss, tailwindTheme } from '../../../src/index.mts';
+import { COMPONENTS, KIT_CSS } from '../../../src/index.mts';
+import { buildTokens, COLOR_ROLES, DEFAULT_SCALE, mergeScale, renderCss, tailwindTheme } from '../../../src/services/theme-entry.mts';
 
 const tokens = buildTokens({ seed: '#3b5bdb', variant: 'TonalSpot' });
 

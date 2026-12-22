@@ -2,7 +2,8 @@
 // same masters give the same bytes, which is what makes `lw brand check` a byte compare.
 import { buildManifest, type ManifestIcon } from '@launchwrighthq/client';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
-import { buildTokens, contrastRatio, type ThemeTokens, type Variant } from '@launchwrighthq/ui';
+import { contrastRatio, type ThemeTokens, type Variant } from '@launchwrighthq/ui';
+import { buildTokens } from '@launchwrighthq/ui/theme';
 import type { OutputGroup } from '../../config.mts';
 import { type Brand, type MasterFile, MASTER_FILES, uiVariant } from '../../services/brand-json.mts';
 import { inkReach, SAFE_RADIUS, svg } from './monogram.mts';
