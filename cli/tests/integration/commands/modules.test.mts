@@ -52,7 +52,7 @@ describe('module commands through lw', () => {
     process.argv = [process.execPath, join(root, 'fake-lw.mjs')];
     expect(await main(['verify', '--no-test'], { cwd: root }), io.text()).toBe(0);
     expect(await readFile(join(root, 'mark.txt'), 'utf8')).toBe('echo shell\n');
-    expect(await main(['mark'], { cwd: root })).toBe(0);
+    expect(await main(['--env', 'local', 'mark'], { cwd: root })).toBe(0);
     expect(io.out.at(-1)).toBe('echo file\n');
   });
 

@@ -19,8 +19,8 @@ module (spec 2.33).
 | `@launchwrighthq/ui/solid/stories`, `@launchwrighthq/ui/react/stories` | browser | `stories`: one story per kit component, for the Lab Kit section; no runtime export imports them |
 
 Both kits have the same components under the same names and props (Solid takes `class`, React
-`className`). Each kit component has the same classes (`kitClass`), so `KIT_CSS` styles both
-kits. `KitProvider` adds the classes of a theme's `components` map. Its `text` prop replaces the
+`className`). Each kit component has the same classes (`kitClass`), so one stylesheet styles both
+kits (see CSS). `KitProvider` adds the classes of a theme's `components` map. Its `text` prop replaces the
 English default words of the kit (`KitText`: `cancel`, `ok` and `typeToConfirm(phrase)`), such as
 for an app in another language. `useKitText` reads them, and `DEFAULT_KIT_TEXT` holds the defaults.
 
@@ -34,8 +34,8 @@ of a keyboard rule reaches both kits.
 |---|---|
 | Controls | `Button`, `Input`, `Textarea`, `Select`, `Checkbox`, `Toggle`, `Field` (label, hint and error around any control) |
 | Choice | `SearchableSelect` (a combobox that filters by every word, without case and accents), `MultiSelect` (check boxes in a popover), `ToggleGroup` (`aria-pressed` buttons), `RadioGroup` (native radios in a `fieldset`), `CodeInput` (one-time code) |
-| Overlays | `Dialog`, `Sheet`, `Popover`, `ReasonDialog`, `ConfirmDialog`, `AlertDialog`, `Toaster`, `Tooltip`, `InfoTooltip`, `OverflowText` |
-| Content | `Card`, `PageHeader`, `EmptyState`, `Timeline`, `StatCard`, `StatusBadge`, `Alert`, `Badge`, `Avatar`, `RelativeTime`, `CodePanel`, `CopyButton`, `QrCode` |
+| Overlays | `Dialog`, `Sheet`, `SheetActions`, `Popover`, `ReasonDialog`, `ConfirmDialog`, `AlertDialog`, `Toaster`, `Tooltip`, `InfoTooltip`, `OverflowText` |
+| Content | `Card`, `PageHeader`, `EmptyState`, `Timeline`, `StatCard`, `StatusBadge`, `Alert`, `Badge`, `Count`, `Avatar`, `RelativeTime`, `CodePanel`, `CopyButton`, `QrCode` |
 | Loading | `ListSkeleton`, `ChartSkeleton`, `TableSkeleton`, `MapSkeleton`, `BlockSkeleton`, `StatCard` with `loading`; `Skeleton` and `Spinner` for the kit and the app start screen |
 | Navigation | `Tabs`, `Menu`, `Breadcrumb`, `Pager`, `Stepper` |
 
@@ -65,7 +65,13 @@ root gets `data-overflow` (`start`, `end` or `both`: the sides with hidden tabs)
 on those sides, and a scroll button (`lw-tabs__scroll`, `data-side`) shows on each. The scroll
 buttons are hidden from assistive technology and stay out of the Tab order, because the arrow keys
 reach every tab. A selected tab that the list cuts scrolls into view in the list only. The items
-of a `ToggleGroup` wrap in a narrow parent.
+of a `ToggleGroup` wrap in a narrow parent. An item of `Tabs` takes `count`, which draws a `Count`
+after its label.
+
+`Count` draws `value` in a neutral `Badge` with digit grouping and tabular figures, 0 included.
+`null` draws a placeholder of the pill size until the first answer, and `undefined` draws nothing.
+`label` is the unit for assistive technology: "projects" reads "1,284 projects". The format follows
+`locale`, else the locale of the nearest `FactsProvider`, else `en-US`.
 
 The open list of `Menu` and the open panel of `Popover` show in the top layer
 (`popover="manual"`) with `position: fixed` at the trigger, so a table cell, a scroll box or a
@@ -123,7 +129,18 @@ for its gate. The root export `@launchwrighthq/ui` has the stack too, with no DO
 | Focus | A modal overlay moves the focus in, keeps Tab inside and gives the focus back on close, unless the focus is already in another open modal panel. |
 | Scroll lock | `Dialog` and `Sheet` call `lockScroll()`. The lock is reference counted, sets `overflow-y: hidden` on the element with `data-lw-scroll-root` (else the root element), and puts the old inline value back on the last release. |
 
-`Sheet` takes `side` (`right` by default, `left` or `bottom`) and `closeLabel`. `Popover` is not
+`Sheet` takes `side` (`right` by default, `left` or `bottom`), `closeLabel` and `size`. `size` is the
+width of a left or right sheet: `sm` 384, `md` 448, `lg` 512, `xl` 576, `2xl` 672 or `3xl` 768 px.
+With no `size` it is 480 px. A narrower screen gets the full width.
+
+`SheetActions` is the bottom row of a `Sheet`, and it stays in view while the body scrolls. Put it
+last in the sheet, or last in a form in the sheet. Its parent becomes one column, so fields in a
+grid need an element of their own around them. A leading `p` or `span` sits at the left end.
+
+On open, the focus moves to the first control of the overlay. The first control of a `Sheet` is its
+close button, so mark the fields with `data-autofocus="true"` to start in them. An info button is
+never the start while another control exists. `startControl(root)` gives that control, for a body
+that changes while the overlay stays open. `Popover` is not
 modal: a pointer press outside or Escape closes it, and Escape gives the focus back to the trigger.
 
 A part inside a `Dialog` or a `Sheet` can ask before the overlay closes, such as a form with
@@ -209,10 +226,40 @@ The error names each pair, its mode and its ratio.
 `renderCss(tokens, scale)` declares `--lw-color-<role>` for each role. Light applies on `:root` and
 under `[data-theme="light"]`. Dark applies under `prefers-color-scheme: dark`, unless `<html>` has
 `data-theme="light"`, and always under `[data-theme="dark"]`. It also declares the radii, the
-fonts, the shadows and the focus ring. `--lw-shadow-card` is the soft shadow of a card
+fonts, the shadows, the focus ring and the chart series colours `--lw-data-1` to `--lw-data-8`: the
+primary first, then seven hues apart from it. `--lw-shadow-card` is the soft shadow of a card
 (`0 1px 3px` at 10 %), and the focus ring is a 1 px primary line in a 4 px halo of the primary at
 25 %. `tailwindTheme(tokens)` writes an `@theme inline` block, so
 `bg-primary` and `text-on-surface` follow the mode.
+
+The kit stylesheet has one part per kit module, in `src/services/kit-css/`. Each Solid and React
+kit module imports the CSS file of its parts, such as `controls.css` for `Button`. A bundler keeps
+the CSS import of a module that a page uses and drops the others, because `sideEffects` of the
+package names `**/*.css` only. A page that imports `Button` alone ships no `lw-dialog` rule. The
+display and the placeholder modules share the `skeleton` part, which holds the one `lw-shimmer`
+keyframes. Each part ends with its `prefers-reduced-motion: reduce` block.
+
+A part file holds its rules in `@layer lw-kit`, so an unlayered rule of the product wins over a
+rule of a part file at any specificity and in any load order. `KIT_CSS` joins every part,
+unlayered, for a page that injects the whole kit as one string. `lw theme build` still writes it
+after the variables in `css/theme.css`. A page that loads the theme CSS therefore has every kit
+rule, unlayered, and those rules win over the part files.
+
+To add the CSS of a component:
+
+1. Add the component and its class parts to `KIT_PARTS` in `src/services/classes.mts`.
+2. Write `src/services/kit-css/<module>.mts` with one `KitCssPart`. `name` is the file name,
+   `components` lists the components it owns, and `contexts` lists each other component that a
+   rule names. End the rules with the `prefers-reduced-motion: reduce` block when something moves.
+3. Import the part in `src/services/kit-css.mts` and add it at the end of `KIT_CSS_PARTS`.
+4. Import `../../services/kit-css/<module>.css` in the Solid and in the React module. A module that
+   renders components of several parts imports them in the order of `KIT_CSS_PARTS`.
+5. Run `pnpm --filter @launchwrighthq/ui kit-css`. It writes each stale CSS file from its part. Never
+   edit a CSS file by hand. `kit-css --check` lists the stale files.
+
+`tests/guards/kit-css.test.mts` fails on a stale CSS file and on a missing or misordered import.
+`tests/unit/services/kit-css.test.mts` fails on a component that no part or two parts own, and on a
+class of an undeclared component.
 
 ### Themes
 

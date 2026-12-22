@@ -22,8 +22,8 @@ export type {
   SearchOption,
   ToggleGroupProps,
 } from './services/inputs.tsx';
-export { Avatar, Badge, Card, CardFrameContext, createCardFrame, Skeleton } from './services/display.tsx';
-export type { AvatarProps, BadgeProps, BadgeTone, CardFrame, CardHead, CardProps, SkeletonProps } from './services/display.tsx';
+export { Avatar, Badge, Card, CardFrameContext, Count, createCardFrame, Skeleton } from './services/display.tsx';
+export type { AvatarProps, BadgeProps, BadgeTone, CardFrame, CardHead, CardProps, CountProps, SkeletonProps } from './services/display.tsx';
 export { SectionHead, type SectionHeadProps } from './services/section-head.tsx';
 export type { SectionHeadLevel } from '../services/kit-rules.mts';
 export { Alert, CodePanel, EmptyState, PageHeader, RelativeTime, Spinner, StatCard, StatusBadge, Timeline } from './services/content.tsx';
@@ -41,15 +41,17 @@ export type {
   TimelineEvent,
   TimelineProps,
 } from './services/content.tsx';
-export { Dialog, InfoTooltip, OverflowText, Popover, ReasonDialog, Sheet, Toaster, Tooltip, useCloseGuard, useHasOpenOverlay, useOverlayClose } from './services/overlays.tsx';
+export { Dialog, InfoTooltip, OverflowText, Popover, ReasonDialog, Sheet, SheetActions, Toaster, Tooltip, useCloseGuard, useHasOpenOverlay, useOverlayClose } from './services/overlays.tsx';
 export type {
   DialogProps,
   InfoTooltipProps,
   OverflowTextProps,
   PopoverProps,
   ReasonDialogProps,
+  SheetActionsProps,
   SheetProps,
   SheetSide,
+  SheetSize,
   ToasterProps,
   ToastPlacement,
   TooltipProps,
@@ -62,6 +64,8 @@ export type { Toast, ToastableError, ToastInput, ToastPresets, ToastStore, Toast
 export { dismissOtherOverlays, hasOpenOverlay, isTopOverlay, openOverlayCount, subscribeOverlays, trackOverlay } from '../services/overlay-stack.mts';
 export type { TrackOverlayOptions } from '../services/overlay-stack.mts';
 export type { CloseGuard } from '../services/close-guard.mts';
+/** The elements that Tab reaches in an element, in document order. */
+export { startControl } from '../services/focus.mts';
 export { isScrollLocked, lockScroll, SCROLL_ROOT_ATTRIBUTE } from '../services/scroll-lock.mts';
 export { filterOptions, pageWindow, relativeTime } from '../services/kit-rules.mts';
 export type { PageWindowEntry, StatusTone } from '../services/kit-rules.mts';

@@ -1,7 +1,7 @@
 import { ListSkeleton } from '@launchwrighthq/ui/react';
 import type { MouseEvent, ReactNode } from 'react';
-import { kitHref, type KitLocation } from '../../../services/kit-protocol.mts';
-import { kitFor, type NavGroup } from './kit-view.mts';
+import { kitHref, type KitLocation, type UiKitName } from '../../../services/kit-protocol.mts';
+import { kitFor, type NavGroup, noAppLine } from './kit-view.mts';
 
 export interface KitNavProps {
   groups: readonly NavGroup[];
@@ -11,10 +11,12 @@ export interface KitNavProps {
   showKits: boolean;
   /** True while a kit has not sent its stories. */
   loading: boolean;
+  /** The kits that no app of the project builds: their stories do not show, and the nav says so. */
+  missing: readonly UiKitName[];
 }
 
 /** The component groups with their components. The current component has a bar on its left. */
-export function KitNav({ groups, current, go, showKits, loading }: KitNavProps): ReactNode {
+export function KitNav({ groups, current, go, showKits, loading, missing }: KitNavProps): ReactNode {
   const open = (event: MouseEvent<HTMLAnchorElement>, loc: Partial<KitLocation>): void => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
@@ -48,6 +50,14 @@ export function KitNav({ groups, current, go, showKits, loading }: KitNavProps):
           </ul>
         </section>
       ))}
+      {missing.map((kit) => {
+        const line = noAppLine(kit);
+        return (
+          <p key={kit} className="kit-muted kit-nav__empty" role="note">
+            {`${line.title}. ${line.body}`}
+          </p>
+        );
+      })}
     </nav>
   );
 }

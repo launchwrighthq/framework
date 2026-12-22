@@ -35,7 +35,7 @@ from .contract import (
     wake_body,
     wake_message,
 )
-from .postgres import Connect, PostgresConfig, PostgresQueueDriver, poll_only_patterns
+from .postgres import ClaimFilter, Connect, PostgresConfig, PostgresQueueDriver, poll_only_patterns
 
 log = logging.getLogger("launchwright.queue.bullmq")
 
@@ -392,6 +392,7 @@ class BullMqQueueDriver(PostgresQueueDriver):
         timeout_s: float,
         *,
         affinity: ClaimAffinity | None = None,
+        only_affinity: bool = False,
         routes: LaneRoutes | None = None,
     ) -> ClaimedJob | None:
         """Read the wake queues of ``lanes`` (every lane when empty) until one has a message,
@@ -399,6 +400,11 @@ class BullMqQueueDriver(PostgresQueueDriver):
         stale or poison message. A failed claim gives the message back and raises
         ``queue.bullmq.claim``. A failed read raises ``queue.bullmq.consume``. A wake of a kind
         outside ``kinds`` goes back to its lane as a new message, and the wait goes on."""
+        claims: ClaimFilter = {
+            "affinity": affinity,
+            "only_affinity": only_affinity,
+            "routes": routes,
+        }
         names = lanes or self._lanes.names
         deadline = self._wake_clock.timestamp() + timeout_s
         sent = SentWakes()
@@ -407,9 +413,7 @@ class BullMqQueueDriver(PostgresQueueDriver):
             read_on = False
             if taken is not None:
                 if not await self._sent_again(taken, kinds):
-                    return await self._claim_taken(
-                        taken, kinds, owner, lease_ms, affinity=affinity, routes=routes
-                    )
+                    return await self._claim_taken(taken, kinds, owner, lease_ms, claims)
                 # A lane that holds only wakes of other kinds must not hide the other lanes.
                 names = [*names[1:], *names[:1]]
                 read_on = not sent.came_around(str(taken.message.id))
@@ -456,9 +460,7 @@ class BullMqQueueDriver(PostgresQueueDriver):
         kinds: list[str],
         owner: str,
         lease_ms: int,
-        *,
-        affinity: ClaimAffinity | None,
-        routes: LaneRoutes | None,
+        claims: ClaimFilter,
     ) -> ClaimedJob | None:
         """Claim the job of a taken message and remove the message. None for a stale message, a
         poison one and one that BullMQ gave up on."""
@@ -478,9 +480,7 @@ class BullMqQueueDriver(PostgresQueueDriver):
             return None
         job_id, generation = message.id, message.generation
         try:
-            job = await self.claim_one(
-                job_id, generation, kinds, owner, lease_ms, affinity=affinity, routes=routes
-            )
+            job = await self.claim_one(job_id, generation, kinds, owner, lease_ms, **claims)
         except (LaunchwrightError, psycopg.Error) as error:
             await self._settle(taken, "back")
             raise self._claim_error(message.id, message.generation) from error

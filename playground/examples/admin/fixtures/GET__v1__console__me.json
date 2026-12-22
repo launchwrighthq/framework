@@ -5,7 +5,7 @@
   "status": 200,
   "body": {
     "actor": {
-      "userId": "01a2934c-cbe9-743a-b8ff-cc31a9329f97",
+      "userId": "01a29bbd-40d0-73c2-85ba-5e5722809816",
       "tenantId": "00000000-0000-0000-0000-000000000000",
       "via": "session",
       "impersonatorId": null
@@ -36,6 +36,7 @@
       "console.queue.write",
       "console.settings.read",
       "console.settings.write",
+      "gpu.read",
       "landings.write",
       "llm.calls.read",
       "llm.prices.read",
@@ -103,6 +104,7 @@
       "deploy",
       "dev",
       "edge",
+      "gpu",
       "harness",
       "http",
       "i18n",

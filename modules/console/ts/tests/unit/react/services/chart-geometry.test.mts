@@ -1,50 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changeOf, domainOf, FUNNEL_MIN_EDGE, FUNNEL_ZERO_EDGE, funnelNarrows, funnelShapes, linePath, shareText, stackedBars } from '../../../../src/react/index.mts';
-
-const rows = [
-  { at: 'd1', a: 2, b: 1 },
-  { at: 'd2', a: 6, b: null },
-  { at: 'd3', a: 4, b: 3 },
-];
-
-describe('domainOf', () => {
-  it('keeps zero in the domain by default', () => {
-    expect(domainOf(rows, ['a'])).toEqual({ min: 0, max: 6 });
-  });
-
-  it('follows the data without zero for a sparkline', () => {
-    expect(domainOf(rows, ['a'], false)).toEqual({ min: 2, max: 6 });
-  });
-
-  it('centres a flat series and gives 0 to 1 without values', () => {
-    expect(domainOf([{ at: 1, a: 5 }], ['a'], false)).toEqual({ min: 4.5, max: 5.5 });
-    expect(domainOf([], ['a'])).toEqual({ min: 0, max: 1 });
-  });
-});
-
-describe('linePath', () => {
-  it('draws one point per row from left to right with the maximum at the top', () => {
-    expect(linePath(rows, 'a', { min: 0, max: 6 }, 100, 60)).toBe('M0 40 L50 0 L100 20');
-  });
-
-  it('breaks the line at a missing value', () => {
-    expect(linePath(rows, 'b', { min: 0, max: 3 }, 100, 60)).toBe('M0 40 M100 0');
-  });
-});
-
-describe('stackedBars', () => {
-  it('stacks the series of each row from the bottom against the largest total', () => {
-    const segments = stackedBars(rows, ['a', 'b'], 300, 70, 0);
-    expect(segments.map((s) => [s.index, s.key, s.y, s.height])).toEqual([
-      [0, 'a', 50, 20],
-      [0, 'b', 40, 10],
-      [1, 'a', 10, 60],
-      [2, 'a', 30, 40],
-      [2, 'b', 0, 30],
-    ]);
-    expect(segments[0]).toMatchObject({ x: 0, width: 100 });
-  });
-});
+import { changeOf, FUNNEL_MIN_EDGE, FUNNEL_ZERO_EDGE, funnelNarrows, funnelSegment, funnelShapes, shareText } from '../../../../src/react/index.mts';
 
 describe('changeOf', () => {
   it('gives the signed percent against the prior size', () => {
@@ -106,5 +61,20 @@ describe('funnelShapes', () => {
     expect(edge(paid?.points, 1)).toBe(FUNNEL_MIN_EDGE);
     expect(edge(renewed?.points, 0)).toBe(FUNNEL_MIN_EDGE);
     expect(edge(renewed?.points, 1)).toBe(FUNNEL_ZERO_EDGE);
+  });
+});
+
+describe('funnelSegment', () => {
+  it('narrows down the box from the edge before to its own edge in the horizontal layout', () => {
+    // 100 of a first step of 200 is half of the 80 px height: a 40 px edge, centred.
+    expect(funnelSegment(200, 100, 200, 100, 80, { vertical: false })).toBe('0,0 100,20 100,60 0,80');
+  });
+
+  it('narrows across the box from top to bottom in the vertical layout', () => {
+    expect(funnelSegment(200, 100, 200, 120, 48, { vertical: true })).toBe('0,0 120,0 90,48 30,48');
+  });
+
+  it('draws a step of 0 as a rule of the zero edge', () => {
+    expect(funnelSegment(10, 0, 200, 100, 80, { vertical: false })).toBe(`0,36 100,${40 - FUNNEL_ZERO_EDGE / 2} 100,${40 + FUNNEL_ZERO_EDGE / 2} 0,44`);
   });
 });

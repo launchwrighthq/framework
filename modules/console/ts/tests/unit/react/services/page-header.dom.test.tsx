@@ -1,6 +1,7 @@
 // The page header in the shell: the buttons go to the title row, a title of the page replaces the
 // title of the meta, and the primary action carries the plus icon.
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { FactsProvider } from '@launchwrighthq/ui/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ActionButton, ConsoleApp, consolePage, createMemoryHistory, type PageEntry, PageHeader } from '../../../../src/react/index.mts';
@@ -18,7 +19,21 @@ function Operators() {
   );
 }
 
+/** A page that sets a count and keeps the title of its meta. */
+function Projects() {
+  const [total, setTotal] = useState<number | null>(null);
+  return (
+    <>
+      <PageHeader count={total} />
+      <button type="button" onClick={() => setTotal(1284)}>
+        answer
+      </button>
+    </>
+  );
+}
+
 const PAGES: PageEntry[] = [
+  { page: { meta: consolePage({ path: '/projects', permission: null, title: 'Projects' }), default: Projects } },
   { page: { meta: consolePage({ path: '/operators', permission: null, title: 'Operators' }), default: Operators } },
   { page: { meta: consolePage({ path: '/other', permission: null, title: 'Other' }), default: () => <p>other page</p> } },
 ];
@@ -45,6 +60,32 @@ describe('PageHeader', () => {
     expect(primary.querySelector('svg')?.getAttribute('data-icon')).toBe('plus');
     fireEvent.click(primary);
     expect(await screen.findByText('added 1')).toBeTruthy();
+  });
+
+  it('shows a count beside the title of the meta, with a placeholder until the first answer', async () => {
+    mount('/projects');
+    await screen.findByRole('heading', { level: 1, name: 'Projects' });
+    const row = document.querySelector('.lw-console-title-row') as HTMLElement;
+    await waitFor(() => expect(row.querySelector('.lw-count--loading')).not.toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'answer' }));
+    await waitFor(() => expect(row.querySelector('.lw-count')?.textContent).toBe('1,284 projects'));
+    expect(row.querySelector('.lw-count--loading')).toBeNull();
+    expect(screen.getByRole('heading', { level: 1, name: 'Projects' })).toBeTruthy();
+  });
+
+  it('draws no count for a page that sets none', async () => {
+    mount('/operators');
+    await screen.findByRole('heading', { level: 1, name: 'Admins' });
+    expect(document.querySelector('.lw-count')).toBeNull();
+  });
+
+  it('shows the count with its own label in the locale of the page outside the shell', () => {
+    render(
+      <FactsProvider locale="de-DE">
+        <PageHeader title="Reports" count={1284} countLabel="saved reports" />
+      </FactsProvider>,
+    );
+    expect(document.querySelector('.lw-count')?.textContent).toBe('1.284 saved reports');
   });
 
   it('draws the whole header with its own heading outside the shell', () => {

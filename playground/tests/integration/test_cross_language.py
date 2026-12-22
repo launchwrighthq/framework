@@ -4,6 +4,9 @@ TS dispatches remote jobs through the kind contracts of ``contracts/jobs/kinds/`
 the app ``ai`` runs them, and the Python module ``chat`` answers with ``chat.transcribed`` in the
 queue outbox. The TS relay then gives the event to the listeners of the TS modules ``notes`` and
 ``notifications``. Both languages also read the extension column ``nickname``.
+
+The GPU fleet goes the other way: the console of the TS app saves a setting, the control process in
+Python uses it, and the console reads the state of that pass.
 """
 
 import json
@@ -12,11 +15,17 @@ import subprocess
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
 import psycopg
 import pytest
 from launchwright.db import create_engine, session
+from launchwright.gpu import FleetStore, GpuCalls, GpuSettings
+from launchwright.gpu.broker import CallRequest
+from launchwright.gpu.commands.fleet_command import build_container
+from launchwright.gpu.placement import PlacementRunner
+from launchwright.gpu.services.control import FleetControl
 from playground_ai.main import worker
 from playground_ai.modules.chat import emit_transcribed, transcribe
 
@@ -107,3 +116,46 @@ async def test_turns_two_python_events_of_one_voice_message_into_one_mail_row(
     assert mails == [
         ("chat.transcribed", "ada@playground.test", "chat.transcribed:v2", "pending")
     ]
+
+
+def _fleet_sections(database: str, storage: Path) -> dict[str, Any]:
+    """The sections of the config contract, on ``database`` and with the storage in ``storage``."""
+    contract = json.loads((PLAYGROUND / "contracts" / "apps.json").read_text("utf-8"))["sections"]
+    gpu = {**contract["gpu"], "planFile": str(PLAYGROUND / contract["gpu"]["planFile"])}
+    return {
+        "gpu": gpu,
+        "config": contract["config"],
+        "db": {"url": database},
+        "queue": {"drivers": {"postgres": {"url": database}}},
+        "storage": {"drivers": {"local": {"root": str(storage)}}},
+    }
+
+
+async def test_rents_for_a_group_with_the_settings_that_the_console_saved(
+    database: str, tmp_path: Path
+) -> None:
+    _node("ts-dispatch.mts", database, "--user-only")
+    container = build_container(_fleet_sections(database, tmp_path))
+    try:
+        control = FleetControl(
+            await container.get(PlacementRunner), await container.get(GpuSettings)
+        )
+        first = await control.run_pass()
+        saved = {"gpu.defaults.rent_after_seconds": 0, "gpu.group.chat.mode": "hold"}
+        _node("ts-gpu.mts", database, json.dumps(saved))
+        calls = await container.get(GpuCalls)
+        await calls.submit(CallRequest(service="text.chat"))
+        await calls.submit(CallRequest(service="video.short"), group="livestream")
+        second = await control.run_pass()
+        hosts = await (await container.get(FleetStore)).hosts()
+    finally:
+        await container.close()
+    view: dict[str, Any] = _node("ts-gpu.mts", database, "{}")
+
+    assert (first.errors, second.errors) == ((), ())
+    assert [(h.pool, h.group, h.card, h.provider) for h in hosts] == [
+        ("live", "livestream", "rtx-4090", "south")
+    ]
+    pools = {p["name"]: (p["hosts"], p["reason"]) for p in view["state"]["pools"]}
+    assert pools == {"chat": (0, "hold"), "video-long": (0, None), "live": (1, None)}
+    assert sorted(row["key"] for row in view["saved"]) == sorted(saved)

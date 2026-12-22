@@ -12,11 +12,14 @@ placement = { default = true }
 budget = { default = true }
 watchdog = { default = true }
 cost = { default = true }
+console = { requires = ["console", "api", "rbac", "config", "audit"] }
 
 [contributes]
 providers = ["GpuModuleProvider"]
-commands  = ["lw-fleet up", "lw-fleet rent", "lw-fleet release", "lw-fleet down", "lw-fleet status", "lw-fleet shapes", "lw-fleet control", "lw-fleet quarantine"]
-tables    = ["gpu.hosts", "gpu.cost_ledger", "gpu.machine_strikes"]
+permissions = ["gpu.read"]
+console   = ["gpu"]
+commands  = ["lw-fleet up", "lw-fleet rent", "lw-fleet release", "lw-fleet down", "lw-fleet status", "lw-fleet config", "lw-fleet groups", "lw-fleet hold", "lw-fleet stop", "lw-fleet resume", "lw-fleet shapes", "lw-fleet control", "lw-fleet quarantine"]
+tables    = ["gpu.hosts", "gpu.cost_ledger", "gpu.machine_strikes", "gpu.fleet_state", "gpu.limit_events"]
 
 # The fleet hook of a `lw dev` run (the `dev` module reads it): `stop` releases the hosts of the
 # run, `status` lists them as JSON, `drain` names the process that ends its pass first, and
@@ -58,6 +61,28 @@ ts = [
   "gpuCostLedger",
   "gpuHosts",
   "gpuMachineStrikes",
+  "gpuFleetState",
+  "gpuLimitEvents",
+  "FLEET_STATES",
+  "FleetStates",
+  "FleetState",
+  "fleetStateSchema",
+  "SettingChange",
+  "checkGpuWrite",
+  "previewChanges",
+  "previewStops",
+  "StopPreview",
+  "StoppingMachine",
+  "OwnValue",
+  "gpuConsole",
+  "gpuConsolePermissions",
+  "GPU_PAGES",
+  "fleetViewSchema",
+  "FleetView",
+  "savedValueSchema",
+  "SavedValueView",
+  "previewSchema",
+  "PreviewView",
   "gpuTables",
   "ServiceState",
   "FleetMode",

@@ -2,6 +2,7 @@
 import { type ReactNode, useMemo } from 'react';
 import { type QrLevel, qrShape } from '../../services/qr.mts';
 import { cx, useKitClass } from './context.tsx';
+import '../../services/kit-css/qr.css';
 
 export interface QrCodeProps {
   /** The text that the code holds, for example an `otpauth://` URI or a link. */

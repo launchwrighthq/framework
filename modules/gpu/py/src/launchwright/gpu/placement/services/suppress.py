@@ -20,8 +20,12 @@ from datetime import datetime, timedelta
 from ...services.errors import CAPACITY, NO_OFFER
 from ...services.store import HostRecord
 
+#: The error code of a rent that the suppression holds back.
+SUPPRESSED = "gpu.placement.rent_suppressed"
 #: The ``release_reason`` prefix of a host whose create failed (``Fleet._create``).
 CREATE_FAILED = "create failed: "
+#: The end of that reason when the provider may have made a machine.
+UNCERTAIN = " (uncertain)"
 #: The ``release_reason`` of a host whose machine the provider reported dead (``Fleet.reap``).
 PROVIDER_DEAD = "provider dead"
 #: The ``release_reason`` of a host that ``reap_silent`` ended.
@@ -49,10 +53,17 @@ class Suppression:
     until: datetime
 
 
+def uncertain_create(host: HostRecord) -> bool:
+    """True for a live host whose create failed and may have made a machine. It counts under the
+    limits until ``Fleet.reap`` finds the machine by its label, or finds none."""
+    reason = host.release_reason or ""
+    return host.live and host.machine_id is None and reason.startswith(CREATE_FAILED)
+
+
 def rent_failed(host: HostRecord) -> bool:
-    """True for a host that ended before it registered, for a reason of the pool or machine,
-    and for a host that ended at its ready deadline."""
-    if host.live:
+    """True for a host that ended before it registered, for a reason of the pool or machine, for a
+    host that ended at its ready deadline, and for an uncertain create."""
+    if host.live and not uncertain_create(host):
         return False
     reason = host.release_reason or ""
     if reason == SLOW_START:

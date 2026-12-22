@@ -200,6 +200,7 @@ class VastGpuProvider(BaseDriver):
                     detail={"geolocation": row.get("geolocation")},
                     machine=decimal_id(row.get("machine_id")),
                     owner=decimal_id(row.get("host_id")),
+                    vram_gb=round(memory / 1024, 1),
                 )
             )
         return under_cap(found, shape)

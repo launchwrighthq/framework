@@ -43,7 +43,7 @@ from .contract import (
     wake_body,
     wake_message,
 )
-from .postgres import Connect, PostgresConfig, PostgresQueueDriver, poll_only_patterns
+from .postgres import ClaimFilter, Connect, PostgresConfig, PostgresQueueDriver, poll_only_patterns
 
 log = logging.getLogger("launchwright.queue.rabbitmq")
 
@@ -369,12 +369,18 @@ class RabbitMqQueueDriver(PostgresQueueDriver):
         timeout_s: float,
         *,
         affinity: ClaimAffinity | None = None,
+        only_affinity: bool = False,
         routes: LaneRoutes | None = None,
     ) -> ClaimedJob | None:
         """Wait for one wake message on the queues of ``lanes`` (every lane when empty), claim
         its job and commit, then acknowledge the message. None after ``timeout_s``, or for a
         stale or poison message. A failed claim gives the message back and raises. A wake of a
         kind outside ``kinds`` goes back to its lane as a new message, and the wait goes on."""
+        claims: ClaimFilter = {
+            "affinity": affinity,
+            "only_affinity": only_affinity,
+            "routes": routes,
+        }
         queues = [self.queue_of(lane) for lane in (lanes or self._lanes.names)]
         deadline = self._wake_clock.timestamp() + timeout_s
         left = timeout_s
@@ -398,9 +404,7 @@ class RabbitMqQueueDriver(PostgresQueueDriver):
                         await self.wake(again)
                 else:
                     job_id, generation = message.id, message.generation
-                    job = await self.claim_one(
-                        job_id, generation, kinds, owner, lease_ms, affinity=affinity, routes=routes
-                    )
+                    job = await self.claim_one(job_id, generation, kinds, owner, lease_ms, **claims)
             except (LaunchwrightError, psycopg.Error):
                 await asyncio.to_thread(delivery.release)
                 raise

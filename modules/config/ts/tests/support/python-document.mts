@@ -12,6 +12,26 @@ export const pythonEntries: ConfigDocumentEntry[] = [
   { key: LIMIT_FAMILY, module: 'gpu', scope: 'tenant', scopes: ['account', 'tenant'], schema: { type: 'integer' }, default: 2, summary: 'Jobs per model' },
 ];
 
+/** A family whose members take an object, the text "none" or null, one row per environment. */
+export const DAILY_FAMILY = 'gpu.group.{group}.daily';
+export const DAILY_KEY = 'gpu.group.video.daily';
+
+export const dailyEntry: ConfigDocumentEntry = {
+  key: DAILY_FAMILY,
+  module: 'gpu',
+  scope: 'global',
+  scopes: ['environment'],
+  schema: {
+    anyOf: [
+      { type: 'object', properties: { amount: { type: 'string' }, currency: { type: 'string' } }, required: ['amount', 'currency'], additionalProperties: false },
+      { const: 'none' },
+      { type: 'null' },
+    ],
+  },
+  default: null,
+  summary: 'The daily limit of one group',
+};
+
 /** The document of `ts` and `python`: what `lw config export` writes. */
 export function projectDocument(ts: ConfigRegistry, python: ConfigDocumentEntry[] = pythonEntries): ConfigDocument {
   return mergeConfigDocuments(exportConfigDocument(ts), { version: 1, entries: python });

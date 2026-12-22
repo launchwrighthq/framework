@@ -13,6 +13,8 @@ import { HOST_STORE_CACHE, installTarballs } from '../../../release/registry.mjs
 
 const TSX = pathToFileURL(createRequire(join(ROOT, 'package.json')).resolve('tsx')).href;
 const SCOPE = '@launchwrighthq/';
+/** The npm cache that `pack.test.mts` fills too. */
+const INSTALL_CACHE = join(ROOT, 'node_modules', '.cache', 'lw-release-install');
 
 interface Manifest {
   dependencies?: Record<string, string>;
@@ -57,7 +59,7 @@ describe('packed entries that another tool loads', () => {
     mkdirSync(dir);
     const playwright = manifest('testing').devDependencies?.['@playwright/test'];
     writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'packed-entries', private: true, type: 'module', dependencies: { '@playwright/test': playwright } }));
-    await installTarballs({ tarballs: packed.npm.map((p) => p.tarball), dir, storeCacheDir: HOST_STORE_CACHE });
+    await installTarballs({ tarballs: packed.npm.map((p) => p.tarball), dir, cacheDir: INSTALL_CACHE, storeCacheDir: HOST_STORE_CACHE });
   });
 
   it.each(['workers', 'fastly', 'bunny'])('builds an edge app for %s with the packed kernel', (target) => {

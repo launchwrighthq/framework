@@ -715,7 +715,8 @@ registers, and a kind of another app keeps its own policy. `worker(on_lease_lost
 
 The `postgres`, `rabbitmq`, `bullmq` and `fake` drivers claim a job when its affinity is null or is one of
 the values of the worker. A worker calls an affinity function before each claim, on the worker
-thread or loop. An error or a bad result logs `queue.worker.hook_failed hook=affinity` and skips
+thread or loop. `driver.claim(affinity=..., only_affinity=True)` leaves the jobs with no affinity. The
+workers do not set it. An error or a bad result logs `queue.worker.hook_failed hook=affinity` and skips
 that claim. Each poll waits for the function, so it must not do I/O. Read the set from a cache
 that your app refreshes from the database, so every replica sees the same set:
 

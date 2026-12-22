@@ -4,7 +4,7 @@ import X from 'lucide-solid/icons/x';
 import { createContext, createEffect, createSignal, createUniqueId, For, on, onCleanup, onMount, Show, useContext, type Accessor, type JSX } from 'solid-js';
 import { anchorPanel } from '../../services/anchor.mts';
 import { type CloseGuard, type CloseGuards, createCloseGuards } from '../../services/close-guard.mts';
-import { focusInOtherModal, tabbables } from '../../services/focus.mts';
+import { focusInOtherModal, startControl } from '../../services/focus.mts';
 import { applyKey } from '../../services/machines/machine.mts';
 import { DisclosureMachine, overlayKey, TooltipMachine } from '../../services/machines/overlay.mts';
 import { hasOpenOverlay, subscribeOverlays, trackOverlay } from '../../services/overlay-stack.mts';
@@ -13,6 +13,7 @@ import type { Toast, ToastStore } from '../../services/toasts.mts';
 import { cx, useKitClass } from './context.tsx';
 import { Button, Textarea } from './controls.tsx';
 import { bindKitMachine } from './machine.mts';
+import '../../services/kit-css/overlays.css';
 
 /** True while any overlay of either kit is open. It updates on each open and close. */
 export function createHasOpenOverlay(): Accessor<boolean> {
@@ -66,7 +67,7 @@ function createLayer(open: Accessor<boolean>, onClose: () => void, panel: () => 
       own = panel() ?? null;
       untrack = trackOverlay(dismiss, { exclusive: opts.exclusive?.() ?? false });
       if (opts.lock) release = lockScroll();
-      if (opts.focus && own) (tabbables(own)[0] ?? own).focus();
+      if (opts.focus && own) (startControl(own) ?? own).focus();
     }),
   );
   onCleanup(stop);
@@ -115,7 +116,7 @@ export interface DialogProps {
 
 /**
  * A modal dialog: `role="dialog"`, `aria-modal`, labelled by its title. On open the focus moves to
- * the first focusable element inside, Tab stays inside, Escape closes, and on close the focus goes
+ * the first control inside, or inside a `data-autofocus="true"` element, Tab stays inside, Escape closes, and on close the focus goes
  * back to the element that had it before. While open it is in the overlay stack and the page does
  * not scroll. Escape and the scrim ask the close guards of the content first (`useCloseGuard`).
  */
@@ -157,10 +158,14 @@ export function Dialog(props: DialogProps): JSX.Element {
 }
 
 export type SheetSide = 'bottom' | 'right' | 'left';
+/** The width of a left or right sheet: 384, 448, 512, 576, 672 or 768 px. */
+export type SheetSize = 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl';
 
 export interface SheetProps extends DialogProps {
   /** The edge the sheet comes from. Default `right`. */
   side?: SheetSide;
+  /** The width. A narrower screen gets the full width. The bottom side ignores it. Default 480 px. */
+  size?: SheetSize;
   /** Closes every other open overlay before the sheet opens. */
   exclusive?: boolean;
   /** The label of the close button. */
@@ -195,7 +200,7 @@ export function Sheet(props: SheetProps): JSX.Element {
           aria-describedby={props.description ? `${id}-description` : undefined}
           tabIndex={-1}
           data-side={side()}
-          class={cx(k('root', side()), props.class)}
+          class={cx(k('root', side(), side() !== 'bottom' && props.size), props.class)}
           onKeyDown={onKeyDown}
         >
           <div class={k('header')}>
@@ -218,6 +223,22 @@ export function Sheet(props: SheetProps): JSX.Element {
       </div>
     </Show>
   );
+}
+
+export interface SheetActionsProps {
+  class?: string;
+  /** The buttons. A leading `p` or `span` sits at the left end. */
+  children?: JSX.Element;
+}
+
+/**
+ * The bottom row of a `Sheet`: it stays in view while the body scrolls. Put it last in the sheet,
+ * or last in a form in the sheet. The parent of the row becomes one column, so fields in a grid
+ * need an element of their own around them.
+ */
+export function SheetActions(props: SheetActionsProps): JSX.Element {
+  const k = useKitClass('sheet');
+  return <div class={cx(k('actions'), props.class)}>{props.children}</div>;
 }
 
 export interface PopoverProps {
@@ -462,7 +483,7 @@ export function InfoTooltip(props: InfoTooltipProps): JSX.Element {
   return (
     <Tooltip content={props.text}>
       {(trigger) => (
-        <button type="button" {...trigger} class={cx(k('root'), props.class)} aria-label={props.label ?? 'More information'}>
+        <button type="button" {...trigger} data-autofocus="false" class={cx(k('root'), props.class)} aria-label={props.label ?? 'More information'}>
           <Info aria-hidden="true" />
         </button>
       )}

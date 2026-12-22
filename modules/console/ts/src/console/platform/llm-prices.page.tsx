@@ -102,10 +102,11 @@ function NewPrice({ open, onClose, onSaved }: { open: boolean; onClose: () => vo
       form.reset(EMPTY);
       onSaved();
     },
+    toastErrors: !open,
     refusals: { 'llm.prices.global': 'The price table is shared by every tenant. Ask for llm.prices.write in a global role.' },
   });
   return (
-    <FormSheet open={open} onClose={onClose} title="New rate" description="A new rate prices the calls from its time on. Older calls keep the cost they had." form={form} busy={save.busy} submitLabel="Add rate" onSubmit={(d) => save.run(d)}>
+    <FormSheet open={open} onClose={onClose} title="New rate" description="A new rate prices the calls from its time on. Older calls keep the cost they had." form={form} busy={save.busy} error={save.errorText} submitLabel="Add rate" onSubmit={(d) => save.run(d)}>
       <FormSection title="Model and start" columns={2}>
         <ZodFields form={form} fields={MODEL_FIELDS} />
       </FormSection>

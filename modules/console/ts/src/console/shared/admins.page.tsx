@@ -6,7 +6,7 @@ import { useConsole } from '../../react/services/context.tsx';
 import { refreshAll, usePoll, useWrite } from '../../react/services/data.mts';
 import { DataGrid, type GridQuery } from '../../react/services/data-grid.tsx';
 import { gridQuery } from '../../react/services/endpoint-grid.tsx';
-import { FormDialog } from '../../react/services/form-dialog.tsx';
+import { FormSheet } from '../../react/services/form-dialog.tsx';
 import { useZodForm } from '../../react/services/form.tsx';
 import { StatePill } from '../../react/services/grid-cells.tsx';
 import type { RowAction } from '../../react/services/grid-row-actions.tsx';
@@ -32,7 +32,7 @@ const EMPTY: Assign = { userId: '', roleId: '', global: false };
 /** An admin row with the person that `auth` knows for the user id. */
 type AdminRow = AdminView & { person: Person | null };
 
-function AssignDialog({ open, onClose }: { open: boolean; onClose: () => void }): ReactNode {
+function AddOperator({ open, onClose }: { open: boolean; onClose: () => void }): ReactNode {
   const { client } = useConsole();
   const roles = usePoll((signal) => client.get<RoleList>('/roles', undefined, signal), null);
   const form = useZodForm<Assign>(assignSchema, EMPTY);
@@ -42,10 +42,11 @@ function AssignDialog({ open, onClose }: { open: boolean; onClose: () => void })
       onClose();
       refreshAll();
     },
+    toastErrors: !open,
     refusals: { 'rbac.assign.not-held': 'You can only give a role whose leaves you hold.' },
   });
   return (
-    <FormDialog open={open} onClose={onClose} title="Add operator" description="Give a user a role in this tenant." form={form} busy={write.busy} submitLabel="Add operator" onSubmit={(v) => write.run(v)}>
+    <FormSheet open={open} onClose={onClose} title="Add operator" description="Give a user a role in this tenant." form={form} busy={write.busy} error={write.errorText} submitLabel="Add operator" onSubmit={(v) => write.run(v)}>
       <Input label="User id" value={form.values.userId} error={form.errors.userId} onChange={(e) => form.set('userId', e.target.value)} />
       <Select
         label="Role"
@@ -60,7 +61,7 @@ function AssignDialog({ open, onClose }: { open: boolean; onClose: () => void })
         </p>
       ) : null}
       <Toggle label="In every tenant (global role only)" checked={form.values.global} onChange={(on) => form.set('global', on)} />
-    </FormDialog>
+    </FormSheet>
   );
 }
 
@@ -113,7 +114,7 @@ export default function Admins(): ReactNode {
         ]}
         {...(assign ? { rowActions: actions } : {})}
       />
-      {assign ? <AssignDialog open={open} onClose={() => setOpen(false)} /> : null}
+      {assign ? <AddOperator open={open} onClose={() => setOpen(false)} /> : null}
     </>
   );
 }

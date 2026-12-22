@@ -242,11 +242,11 @@ project root:
 |---|---|---|
 | `lw gpu ...` | `uv run lw-gpu ...` | `gpu-image` |
 | `lw gpu weights ...` | `uv run lw-weights ...` | `weights` |
-| `lw fleet up\|rent\|release\|down\|status\|shapes` | `uv run lw-fleet --config <file> ...` | `gpu` |
+| `lw fleet up\|rent\|release\|down\|status\|config\|groups\|hold\|stop\|resume\|shapes` | `uv run lw-fleet --config <file> ...` | `gpu` |
 
 The script gets the values of the env file of `lw --env <name>` (`dev.envFiles`, default
 `.env.local`) under the shell environment, so a shell value wins. The local file may be missing.
-Another environment without its file fails the command. `lw fleet` writes the `gpu`, `queue`, `storage`, `db` and `stamp` sections
+Another environment without its file fails the command. `lw fleet` writes the `gpu`, `queue`, `storage`, `db`, `config` and `stamp` sections
 of the project config to a temporary file. Only you can read the file, and `lw fleet` deletes it after
 the run. Without uv on `PATH`, the command fails and names the uv install page.
 

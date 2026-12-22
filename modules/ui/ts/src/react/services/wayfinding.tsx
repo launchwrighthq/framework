@@ -6,6 +6,7 @@ import ChevronLeft from 'lucide-react/icons/chevron-left';
 import ChevronRight from 'lucide-react/icons/chevron-right';
 import { pageWindow } from '../../services/kit-rules.mts';
 import { cx, useKitClass } from './context.tsx';
+import '../../services/kit-css/wayfinding.css';
 
 export interface Crumb {
   label: ReactNode;

@@ -10,11 +10,13 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import pytest
 from dishka import AsyncContainer
-from launchwright.gpu import Fleet, GpuSettings, PlacementRunner
+from launchwright.gpu import Fleet, GpuSettings, Machine, PlacementRunner
 from launchwright.gpu.commands.fleet_command import build_container, main, pass_lines, run
 from launchwright.gpu.placement import MemoryLeases
 from launchwright.gpu.services.control import ControlPass
+from launchwright.kernel import LaunchwrightError
 
 from ...support.fleet import Clock, plan
 from ...support.fleet import fleet as fleet_on_memory
@@ -319,3 +321,61 @@ async def test_a_control_pass_prints_each_slow_host_and_counts_them() -> None:
         f"released slow host {host.id} {host.label}",
         "pass: 0 actions, 0 reaped, 0 silent, 1 slow, renting no",
     ]
+
+
+def test_hold_stop_and_resume_need_a_reason() -> None:
+    for command in ("hold", "stop", "resume"):
+        with pytest.raises(SystemExit) as ended:
+            args(command, "--group", "video")
+        assert ended.value.code == 2
+
+
+def test_a_mode_takes_one_filter() -> None:
+    with pytest.raises(SystemExit) as ended:
+        args("stop", "--group", "video", "--card", "small", "--reason", "test")
+    assert ended.value.code == 2
+
+
+def test_a_mode_fails_in_a_fleet_with_no_live_settings(tmp_path: Path) -> None:
+    out, err = io.StringIO(), io.StringIO()
+    argv = ["--config", str(config(tmp_path)), "hold", "--reason", "test"]
+    assert main(argv, out, err) == 1
+    assert "gpu.live.off" in err.getvalue()
+    assert out.getvalue() == ""
+
+
+async def test_status_goes_on_with_the_file_when_a_source_of_values_fails() -> None:
+    import json
+    import tomllib
+
+    container = build_container(tomllib.loads(CONFIG))
+    fleet = await container.get(Fleet)
+    [host] = await fleet.rent("speech")
+
+    async def fail() -> None:
+        raise LaunchwrightError("config.load", "no table")
+
+    fleet.refresh = fail  # type: ignore[method-assign,assignment]
+    text = await output(container, "status")
+    assert text.startswith(host.id)
+    assert "the live settings are not read, config.load: no table\n" in text
+    assert json.loads(await output(container, "status", "--json"))["valuesError"] == (
+        "config.load: no table"
+    )
+    await container.close()
+
+
+async def test_status_goes_on_when_a_supplier_account_does_not_answer() -> None:
+    import tomllib
+
+    container = build_container(tomllib.loads(CONFIG))
+    fleet = await container.get(Fleet)
+    provider = fleet.manager.driver("fake")
+
+    def fail(_prefix: str) -> list[Machine]:
+        raise LaunchwrightError("gpu.provider.unreachable", "no answer")
+
+    provider.list = fail  # type: ignore[method-assign]
+    text = await output(container, "status")
+    assert "the supplier accounts are not read, gpu.provider.unreachable: no answer\n" in text
+    await container.close()

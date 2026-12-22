@@ -69,6 +69,16 @@ export async function signedIn(app: App, leaves: string[], tenantId = DEFAULT_TE
   return { userId: user.id, cookie: `__Host-lw_session=${token}` };
 }
 
+/** `signedIn` with the leaves in a global role, for a page whose data belongs to no tenant. */
+export async function signedInGlobally(app: App, leaves: string[]): Promise<{ userId: string; cookie: string }> {
+  const operator = await signedIn(app, []);
+  const rbac = app.get(RBAC);
+  const role = await rbac.createRole(SYSTEM, { slug: `g-${operator.userId.slice(-8)}`, label: 'Test global role' });
+  await rbac.grant(SYSTEM, role.id, leaves);
+  await rbac.assign(SYSTEM, operator.userId, role.id);
+  return operator;
+}
+
 /** Runs the built `lw` in `cwd`. */
 export function lw(args: string[], cwd = PLAYGROUND, env: Record<string, string> = {}): { status: number; stdout: string; stderr: string } {
   // `lw` skips its TypeScript loader under Vitest, so the child gets an environment without the VITEST keys.

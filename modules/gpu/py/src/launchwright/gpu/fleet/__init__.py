@@ -44,6 +44,7 @@ from .services.env import (
 )
 from .services.fleet import Fleet, ShapeQuote
 from .services.manager import GpuFleetManager, HostJoinManager
+from .services.reap import other_machines
 
 __all__ = [
     "BROKER_TOKEN",
@@ -90,6 +91,7 @@ __all__ = [
     "TailscaleHostJoin",
     "VastGpuProvider",
     "apply_env_policy",
+    "other_machines",
     "price_minor",
     "under_cap",
 ]

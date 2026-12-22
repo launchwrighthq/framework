@@ -2,6 +2,30 @@
   "module": "gpu",
   "scope": "surface",
   "operations": {
+    "call_groups_sync": {
+      "py": "call_groups_sync",
+      "reason": "py-helper"
+    },
+    "CallGroups": {
+      "py": "CallGroups",
+      "reason": "py-type"
+    },
+    "checkGpuWrite": {
+      "ts": "checkGpuWrite",
+      "reason": "ts-surface"
+    },
+    "FLEET_STATES": {
+      "ts": "FLEET_STATES",
+      "reason": "ts-surface"
+    },
+    "FleetStates": {
+      "ts": "FleetStates",
+      "reason": "ts-surface"
+    },
+    "fleetStateSchema": {
+      "ts": "fleetStateSchema",
+      "reason": "ts-surface"
+    },
     "gpuConfig": {
       "ts": "gpuConfig",
       "py": "GpuSettings"
@@ -10,8 +34,16 @@
       "ts": "gpuCostLedger",
       "reason": "ts-surface"
     },
+    "gpuFleetState": {
+      "ts": "gpuFleetState",
+      "reason": "ts-surface"
+    },
     "gpuHosts": {
       "ts": "gpuHosts",
+      "reason": "ts-surface"
+    },
+    "gpuLimitEvents": {
+      "ts": "gpuLimitEvents",
       "reason": "ts-surface"
     },
     "gpuMachineStrikes": {
@@ -25,6 +57,30 @@
     "gpuTables": {
       "ts": "gpuTables",
       "py": "gpu_tables"
+    },
+    "group_affinity": {
+      "py": "group_affinity",
+      "reason": "py-helper"
+    },
+    "LIMIT_REACHED": {
+      "py": "LIMIT_REACHED",
+      "reason": "py-helper"
+    },
+    "LIMIT_WARNING": {
+      "py": "LIMIT_WARNING",
+      "reason": "py-helper"
+    },
+    "PoolDemand": {
+      "py": "PoolDemand",
+      "reason": "py-type"
+    },
+    "previewChanges": {
+      "ts": "previewChanges",
+      "reason": "ts-surface"
+    },
+    "previewStops": {
+      "ts": "previewStops",
+      "reason": "ts-surface"
     }
   }
 }

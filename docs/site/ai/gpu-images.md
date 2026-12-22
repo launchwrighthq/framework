@@ -21,8 +21,8 @@ sources:
   - modules/gpu-image/py/src/launchwright/gpu_image/testing/containers.py
   - cli/src/commands/python.mts
 synced:
-  commit: 45cf97413
-  hash: sha256:e59fce46bf92484c1455af421fcb3227347eaa4f1f900d423c2c26c8f51697ba
+  commit: bd4ff6cb5
+  hash: sha256:70312f3369ffff169854cb690e770742798ebe3aa069b7117c613e4ae91df498
 ---
 
 # GPU Images
