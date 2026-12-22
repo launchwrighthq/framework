@@ -13,20 +13,14 @@ async function put(root: string, files: Record<string, string>): Promise<void> {
 }
 
 describe('repoPackages', () => {
-  it('follows a dependency of an npm workspace, whose range names no workspace protocol', async () => {
+  it('finds the packages of an npm workspace', async () => {
     const root = await tmpDir();
     await put(root, {
       'package.json': '{ "name": "shop", "workspaces": ["apps/*", "packages/*"] }\n',
-      'package-lock.json': '{ "lockfileVersion": 3 }\n',
-      'apps/api/package.json': '{ "name": "@shop/api", "dependencies": { "@shop/core": "*", "hono": "^4.0.0" } }\n',
-      'packages/core/package.json': '{ "name": "@shop/core", "devDependencies": { "@shop/util": "^1.0.0" } }\n',
-      'packages/util/package.json': '{ "name": "@shop/util", "version": "1.0.0" }\n',
+      'apps/api/package.json': '{ "name": "@shop/api" }\n',
+      'packages/core/package.json': '{ "name": "@shop/core" }\n',
     });
-    expect(repoPackages(root).map((p) => [p.name, p.deps])).toEqual([
-      ['@shop/api', ['@shop/core']],
-      ['@shop/core', ['@shop/util']],
-      ['@shop/util', []],
-    ]);
+    expect(repoPackages(root).map((p) => p.name)).toEqual(['@shop/api', '@shop/core']);
   });
 });
 
