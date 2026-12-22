@@ -170,6 +170,7 @@ export const EN: Readonly<Record<string, string>> = {
   'console.nav.operations': 'Operations',
   'console.nav.queue': 'Queue',
   'console.nav.ratelimit': 'Rate limits',
+  'console.nav.gpu': 'GPU',
   'console.nav.llm': 'LLM',
   'console.nav.operators': 'Operators',
   'console.nav.general': 'General',

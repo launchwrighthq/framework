@@ -2,6 +2,22 @@
   "module": "gpu",
   "scope": "surface",
   "operations": {
+    "FLEET_STATES": {
+      "ts": "FLEET_STATES",
+      "reason": "ts-surface"
+    },
+    "FleetStates": {
+      "ts": "FleetStates",
+      "reason": "ts-surface"
+    },
+    "checkGpuWrite": {
+      "ts": "checkGpuWrite",
+      "reason": "ts-surface"
+    },
+    "fleetStateSchema": {
+      "ts": "fleetStateSchema",
+      "reason": "ts-surface"
+    },
     "gpuConfig": {
       "ts": "gpuConfig",
       "py": "GpuSettings"
@@ -10,8 +26,16 @@
       "ts": "gpuCostLedger",
       "reason": "ts-surface"
     },
+    "gpuFleetState": {
+      "ts": "gpuFleetState",
+      "reason": "ts-surface"
+    },
     "gpuHosts": {
       "ts": "gpuHosts",
+      "reason": "ts-surface"
+    },
+    "gpuLimitEvents": {
+      "ts": "gpuLimitEvents",
       "reason": "ts-surface"
     },
     "gpuMachineStrikes": {
@@ -25,6 +49,14 @@
     "gpuTables": {
       "ts": "gpuTables",
       "py": "gpu_tables"
+    },
+    "previewChanges": {
+      "ts": "previewChanges",
+      "reason": "ts-surface"
+    },
+    "previewStops": {
+      "ts": "previewStops",
+      "reason": "ts-surface"
     }
   }
 }

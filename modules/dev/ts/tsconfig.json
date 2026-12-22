@@ -4,7 +4,6 @@
   "references": [
     { "path": "../../db/ts" },
     { "path": "../../env/ts" },
-    { "path": "../../gpu/ts" },
     { "path": "../../kernel/ts" },
     { "path": "../../tunnel/ts" }
   ]
