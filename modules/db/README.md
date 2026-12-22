@@ -282,7 +282,7 @@ instance in the scope, `get` throws `db.tenant.missing`, unless `defaultTenant` 
    waits, then finds nothing to apply. Each file runs in its own transaction with `lock_timeout`
    5 s. A file that gives up a lock wait (SQLSTATE 55P03) or loses a deadlock (40P01) rolls back
    alone, logs `db.migration.lock_retry` and runs again after 15 s, 20 attempts at most. Any other
-   failure throws `db.migration.failed`, and the files before it stay applied. `migrate(db, dir,
+   failure throws `db.migration.failed` with the message of Postgres, and the files before it stay applied. `migrate(db, dir,
    { lockTimeoutMs, attempts, retryMs, clock, log })` changes these values. Applied files are in
    table `db_migrations` (key `migrations` of module `db`). A changed applied file fails with
    `db.migration.changed`.
@@ -313,8 +313,11 @@ instance in the scope, `get` throws `db.tenant.missing`, unless `defaultTenant` 
 5. `lw db create <name>` writes an empty `<nnnn>_<name>.sql` for hand-written SQL, such as a data
    change. It does not change the diff snapshot. A part with only `--` comments runs nothing.
 6. `lw db reset` drops the schema of `db` with every table and applies all migrations again. It
-   runs only when the environment (`lw --env <name>`, default `local`) is `local` or `test`, and
-   exits 2 in any other one.
+   works on the environment of `lw --env <name>` (default `local`). It runs with no question in
+   `test`, and in `local` when the database is on this machine: PGlite, a loopback address or a Unix
+   socket. In each other case it prints the environment, the host and the database name, and asks for
+   the word `DELETE`. A pipe can give the word: `echo DELETE | lw --env staging db reset`. Another
+   word, or no input, changes nothing and exits 2.
 7. `lw db seed [name ...]` runs the seed files `packages/db/seeds/<name>.mts` in name order, or only
    the named ones. A seed exports `default async ({ db, out }) => {}`. Each seed runs in its own
    transaction, so a failed seed writes nothing.

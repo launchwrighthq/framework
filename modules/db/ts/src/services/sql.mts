@@ -1,5 +1,6 @@
 // SQL helpers: change guards for upserts and updates, the SQLSTATE of a driver error, and LIKE escapes.
 import { type Column, getTableColumns, type SQL, sql, type Table } from 'drizzle-orm';
+import { messageOf } from '@launchwrighthq/kernel';
 import type { Db } from './client.mts';
 
 /** The SQLSTATE codes that framework code reads. */
@@ -19,16 +20,28 @@ export interface PgError {
 }
 
 /**
- * The Postgres error behind an error. Drizzle wraps a failed statement in `DrizzleQueryError` and
- * a module can wrap it again in `LaunchwrightError`, so this walks the `cause` chain (8 links at
- * most) and reads the first `code` that is a SQLSTATE. Undefined when no link has one.
+ * The first link of the `cause` chain of `err` (8 links at most) whose `code` is a SQLSTATE.
+ * Drizzle wraps a failed statement in `DrizzleQueryError`, and a module can wrap it again in
+ * `LaunchwrightError`. Undefined when no link has one.
  */
-export function pgError(err: unknown): PgError | undefined {
+function pgLink(err: unknown): { code: string; constraint?: unknown } | undefined {
   for (let e: unknown = err, hops = 0; e && hops < 8; e = (e as { cause?: unknown }).cause, hops++) {
-    const { code, constraint } = e as { code?: unknown; constraint?: unknown };
-    if (typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code)) return typeof constraint === 'string' ? { code, constraint } : { code };
+    const { code } = e as { code?: unknown };
+    if (typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code)) return e as { code: string; constraint?: unknown };
   }
   return undefined;
+}
+
+/** The SQLSTATE and the constraint of the Postgres error behind an error. Undefined when there is none. */
+export function pgError(err: unknown): PgError | undefined {
+  const e = pgLink(err);
+  if (e === undefined) return undefined;
+  return typeof e.constraint === 'string' ? { code: e.code, constraint: e.constraint } : { code: e.code };
+}
+
+/** The message that Postgres gave for a failed statement, else the message of `err`. Drizzle's own message holds only the query. */
+export function pgMessage(err: unknown): string {
+  return messageOf(pgLink(err) ?? err);
 }
 
 /** True when `err` carries SQLSTATE `code`, and the constraint `constraint` when it is given. */
