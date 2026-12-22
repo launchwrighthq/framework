@@ -72,6 +72,7 @@ Partners: the partner organisation with members who hold leaves, the partner con
 - `partners.bots`
 - `partners.broadcast_templates`
 - `partners.broadcasts`
+- `partners.browser_ids`
 - `partners.campaign_ads`
 - `partners.campaign_links`
 - `partners.campaign_spend_days`

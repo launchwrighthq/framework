@@ -24,7 +24,7 @@ One account across devices: identities, visitors, devices, sessions with place, 
 | Sessions | token `SESSIONS`, `SessionService`: `create`, `verify`, `list`, `end`, `endAll`, `endWhere`, `revoke`, `revokeAll`, `actorOf` |
 | Users | token `USERS`, `UserRepository`: `find`, `canonical`, `findByEmail`, `create`, `setStatus`, `setTimezone`, `link`, `unlink`, `resolve` |
 | Mini App bots | token `INIT_DATA_BOTS`, `InitDataBotRegistry`, contract `InitDataBotResolver` (`name`, `allows(tenantId, botId)`): the bots other than the brand bot whose Mini App signs in through `telegram-initdata`. A second resolver of one name throws `auth.initdata_bots.duplicate`. |
-| New users | token `USER_CREATED_HOOKS`, `UserCreatedHookRegistry`, contract `UserCreatedHook`: a sign-in that creates a user runs each hook in the transaction of the user row, with the visitor of the request; a failed hook rolls the user back. `resolve` takes the same step as `opts.created`. |
+| New users | token `USER_CREATED_HOOKS`, `UserCreatedHookRegistry`, contract `UserCreatedHook`: a sign-in that creates a user runs each hook in the transaction of the user row, with the visitor of the sign-up; a failed hook rolls the user back. `resolve` takes the same step as `opts.created`. |
 | Account state | binds `ACCOUNTS` of the kernel: `blocked` for a blocked user, `deleted` for a missing or merged one, else `active`. The `api` module reads it. |
 | Devices | token `DEVICES`, `DeviceService`: `seen`, `list`, `rename`, `forget`, `timezoneOf` |
 | Visitors | token `VISITORS`, `VisitorService`: `ensure`, `find`, `touch`, `attach`, `claimFor`, `redeemClaim`, `setPending`, `takePending`, `purge` |
@@ -37,7 +37,7 @@ One account across devices: identities, visitors, devices, sessions with place, 
 | Place | `placeOf`, `parseUserAgent`, `deviceOf`, `decodeHeaderText`, `validTimezone`, `requestPlace`, `edgeTrusted` |
 | Guards | `sessionGuard`, `permissionGuard`, bound in `HTTP_GUARDS` |
 | Routes | `authRoutes(app)`, `authRouteTable`, `consoleKindRoutes(app, kind)`, `consoleKindRouteTable` |
-| Tables | `users`, `identities`, `visitors`, `devices`, `sessions`, `magicLinks`, `emailCodes`, `totp`, `recoveryCodes`, `trustedBrowsers`, `linkTokens`, `merges`, `events`, `consoleLinks`, `authTables` (also from `@launchwrighthq/auth/schema`) |
+| Tables | `users`, `identities`, `visitors`, `devices`, `sessions`, `magicLinks`, `emailCodes`, `totp`, `recoveryCodes`, `trustedBrowsers`, `linkTokens`, `merges`, `events`, `consoleLinks`, `authTables` (also from `@launchwrighthq/auth/schema`, with the migration SQL `DEVICE_IP_INDEXES_SQL` for the indexes on the IP of a device) |
 | Leaves | `authPermissions`: `auth.impersonate`, `auth.revoke`, `auth.merge`, `auth.invite`; `authIdentityPermissions`: `auth.identities.write` |
 | Jobs | `auth.purge`, daily at 03:17 when the app has the `queue` module: events, visitors, and sessions, trusted browsers, link tokens, magic links, email codes and console links one day after their end, 1,000 rows per statement |
 | Testing | `@launchwrighthq/auth/testing`: `methodContract`, `methodHarness`, `secondFactorContract`, `secondFactorHarness`, `testMethodContext`, `MemoryChallengeStore`, `signInitData`, `FakeMethod`, `FakeSecondFactor`, `foldTwice`, `foldContext`, `recordingFoldHook` |

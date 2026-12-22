@@ -29,6 +29,7 @@ sources:
   - modules/auth/ts/src/services/link-tokens.mts
   - modules/auth/ts/src/services/devices.mts
   - modules/auth/ts/src/services/visitors.mts
+  - modules/auth/ts/src/services/sign-up-visitor.mts
   - modules/auth/ts/src/console/index.mts
   - modules/auth/py/src/launchwright/auth/__init__.py
   - modules/auth/py/src/launchwright/auth/services/sessions.py
@@ -39,8 +40,8 @@ sources:
   - modules/auth/ts/src/services/console-sessions.mts
   - modules/auth/ts/src/http/console-kinds.mts
 synced:
-  commit: a9b2dfb8d
-  hash: sha256:083a4959b60b4e571fee6cd426b9e378ab37031bd2bf124b8af7f2d56f5afab3
+  commit: fb912607e
+  hash: sha256:45be9563e45899b2c2ae9864a994a07fd5c8a8fa2b2bce52a208ab75dfb3d25e
 ---
 
 # Authentication
@@ -397,8 +398,12 @@ module, and the status of an erased user is `erased`. See
 
 A module that must write a fact of a new user in the same transaction as the user row registers a
 hook on `USER_CREATED_HOOKS`. A sign-in that creates a user runs each hook, lower `order` first.
-The hook gets `tx`, the tenant, the user id, the visitor of the request cookie, the provider of the
-first identity and the place. A failed hook rolls the new user back. The
+The hook gets `tx`, the tenant, the user id, the visitor of the sign-up, the provider of the first
+identity and the place. A failed hook rolls the new user back.
+
+A sign-up can end in another browser than it started in. An email code, a magic link and "Continue in
+Telegram" keep the visitor that asked for them. The visitor of the sign-up is the first one with a
+referral, in this order: the Telegram handoff, the browser that signs up, the browser that asked. The
 [Referrals](../payments-growth/referrals.md) module writes its claim this way:
 
 ```ts

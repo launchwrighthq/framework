@@ -18,6 +18,9 @@ sources:
   - modules/partners/ts/src/services/partners.mts
   - modules/partners/ts/src/services/sign-in.mts
   - modules/partners/ts/src/services/links.mts
+  - modules/partners/ts/src/services/links-addresses.mts
+  - modules/partners/ts/src/services/link-details.mts
+  - modules/partners/ts/src/services/link-purge.mts
   - modules/partners/ts/src/services/facts.mts
   - modules/partners/ts/src/services/facts-hooks.mts
   - modules/partners/ts/src/services/facts-kinds.mts
@@ -57,6 +60,10 @@ sources:
   - modules/partners/ts/src/drivers/pixel/contract.mts
   - modules/partners/ts/src/jobs/deliveries.job.mts
   - modules/partners/ts/src/jobs/reconcile.job.mts
+  - modules/partners/ts/src/jobs/retention.job.mts
+  - modules/partners/ts/src/services/browser-ids.mts
+  - modules/partners/ts/src/services/deliveries-write.mts
+  - modules/partners/ts/src/http/pixels.mts
   - modules/partners/ts/src/testing/pixel.mts
   - modules/partners/ts/src/api/index.mts
   - modules/partners/ts/src/api/provider.mts
@@ -124,8 +131,8 @@ sources:
   - modules/partners/ts/src/services/builder-runs.mts
   - modules/partners/ts/src/http/builder.mts
 synced:
-  commit: 45cf97413
-  hash: sha256:7727f90e0548791d336f6c5da0e85fe324cc4bfe2d44530672c4c2f3d448b000
+  commit: fb912607e
+  hash: sha256:f617746374e7667efa3b16e6238dad2ee4d99670b09174506ad51d6be8c7fbf8
 ---
 
 # Partners
@@ -141,6 +148,8 @@ synced:
 - [Mounting the Routes](#mounting-the-routes)
   - [Twin Routes](#twin-routes)
 - [Partner Links](#partner-links)
+  - [Parameters and the Copied Address](#link-parameters)
+  - [Opening the Item of a Link](#link-target)
   - [Offers](#offers)
   - [Goal Prompts](#goal-prompts)
   - [The Link Page](#link-page)
@@ -372,10 +381,52 @@ import { PARTNER_TRACKING_LINKS } from '@launchwrighthq/partners';
 const link = await app.get(PARTNER_TRACKING_LINKS).create(network, { name: 'Show notes', target: { kind: 'podcast', key: 'p1' } }, owner);
 ```
 
-The link answers with its addresses (web, Mini App and bot) and its counts in a range: opens, new
-users, users who met a goal, revenue and the last event. Delete moves a link to the archive, and
-restore brings it back. Delete for good refuses a link with a fact or a claim. A landing link and a
-bot link answer 400 `partners.link.kind` until landings and custom bots come.
+The link answers with its addresses and its counts in a range: opens, new users, users who met a
+goal, revenue and the last event. The kind of the link picks its addresses: the app for a direct
+link, the landing page for a landing link, and the bot of the partner for a bot link. A landing link
+takes its placement in the field `landing` of the same request, so both save or none does.
+
+Delete moves a link to the archive, and restore brings it back. Delete for good refuses a link with
+a fact or a claim, and the default link of a bot (409 `partners.link.bot_default`). It deletes the
+placement and the rows that name the link in one transaction. The code of a deleted link never comes
+back.
+
+### Parameters and the Copied Address {#link-parameters}
+
+The parameter table of a link says what the link keeps of an arrival. Each row has a name, an
+optional source name in `from`, and the switches `enabled` and `required`. The table applies at the
+click and at the claim. A new link has one row, `click_id`.
+
+> [!WARNING]
+> A parameter that no enabled row names is dropped, `utm_source` too. The click ids of the ad
+> networks (`fbclid`, `gclid`, `gbraid`, `wbraid` and `ttclid`) always stay.
+
+A partner copies an address with `{name}` in the place of each enabled parameter, and the ad network
+fills the values in. `copiedAddress` gives the same text on the server:
+
+```ts
+import { copiedAddress } from '@launchwrighthq/partners';
+
+copiedAddress({ kind: 'web', url: 'https://podcasts.example/?ref=r_aB3dE5gH7j' }, link.params);
+// https://podcasts.example/?ref=r_aB3dE5gH7j&click_id={click_id}
+```
+
+A Mini App address holds 512 characters after `startapp`, and the dialog warns above that. A bot chat
+address holds 64 characters after `start`, so it takes the click id alone. With a longer click id,
+use the bot chat address of a link domain.
+
+### Opening the Item of a Link {#link-target}
+
+A link with a target opens one item, such as an episode at a second. The answer of the capture and of
+the bot launch gives `target`, with its `kind`, `key` and `position`. Open it when it is not null:
+
+```ts
+const { target } = await captureReferral(referrals);
+if (target !== null) router.go(pageOf(target));
+```
+
+A landing link gives the item of its page. An item that the product no longer has gives null, and the
+app opens its main page.
 
 ### Offers {#offers}
 
@@ -722,7 +773,9 @@ const { integration, secret } = await app
 ```
 
 A goal that is the only goal of a live integration cannot be removed: the goal service answers 409
-`partners.goal.needed`.
+`partners.goal.needed`. A removed goal also leaves the events of each postback.
+
+`POST /integrations` takes `postbacks` with the integration, and writes all of them or nothing.
 
 ### Postbacks {#postbacks}
 
@@ -740,8 +793,9 @@ await app.get(PARTNER_POSTBACKS).create(network, integration.id, { method: 'GET'
 A parameter takes a field of the fact (`POSTBACK_FIELDS`, such as `click_id`, `goal` and
 `amount`), a fixed value, a value per event, or a parameter of the link. A tracker placeholder in
 the address, such as `{CLICKID}`, takes the field too. The address passes the URL check of
-`webhooks`, so a host that resolves to a private address is refused. Each postback has a request
-preview per event and a test send.
+`webhooks`, so a host that resolves to a private address is refused. An address with another port than
+443 answers 400 `partners.postback.port`. Each postback has a request preview per event and a test
+send. A `GET` whose click id placeholder has no value closes with the reason `no click id`.
 
 Postbacks go out through `attemptDelivery` of `webhooks`. The headers are `Lw-Signature`,
 `Lw-Event` and `Lw-Delivery`, as [Webhooks](../digging-deeper/webhooks.md#one-attempt) shows. A
@@ -753,7 +807,8 @@ a postback send or a token write fails with `partners.integration.peer`.
 A pixel integration holds the vendor ids, such as the pixel id of Meta, a sealed token, and an
 event map: one vendor event per fact kind, on or off, and where the row is sent. A row is sent by
 the `server`, by the browser pixel of the `app`, or by `both`, and the page view is always `app`.
-The server sends the rows of `server` and `both`. A row of `app` needs the browser pixel snippet of
+The server sends the rows of `server` and `both`. For GA4, the server
+sends only `purchase` of a `both` row, because GA4 does not remove the second copy of another event. A row of `app` needs the browser pixel snippet of
 your app: the framework has no browser path for partner pixels, and the wizard says so. The
 wizard reads the vendor events, the fact kinds and the default map from `GET /integrations`, so a
 member with `integrations.write` and no `events.read` gets them. The driver kind `partners.pixel`
@@ -779,15 +834,18 @@ app.instance(PIXEL_DRIVERS, { meta: new FakePixel({ field: 'fbEvent' }), tiktok:
 ### Deliveries {#deliveries}
 
 A fact writes one delivery per active postback that sends its kind, and one per pixel
-integration. The integration must cover the link of the fact, and the terms of the partner must
+integration. The first payment of a user writes two facts, `user.paid_first` and `user.paid`. A
+receiver that takes both kinds gets the first one only, so one payment is one purchase. The integration must cover the link of the fact, and the terms of the partner must
 allow the kind: it is in the fact kinds of the terms, and a payment kind also needs the switch
 `paymentsVisible`. A delivery of a kind that the terms withdraw later closes at its next attempt.
 The fact hook writes the
 deliveries and their `partners.deliver` jobs in the transaction of the fact.
 
-A job takes its delivery by a lease, so two replicas never send one delivery twice. A delivery
-has 8 attempts, with a backoff from 30 s to 6 h. A 429 pauses every delivery of the partner, and a
-429 with `Retry-After` uses no attempt. Each attempt keeps the request without a credential, the
+A job takes its delivery by a lease, so two replicas never send one delivery twice. At most 4
+deliveries of one partner run at once over every replica, so a slow tracker holds no other partner. A
+delivery has 8 attempts, with a backoff from 30 s to 6 h. An attempt that throws counts as one. A 429
+pauses every delivery of the partner. A 429 with `Retry-After` uses no attempt, and the delivery fails
+72 hours after its first attempt. A pixel with two calls repeats only the call that failed. Each attempt keeps the request without a credential, the
 answer headers and the first 4 KB of the body. The Deliveries page shows them in a drawer, with
 Send again:
 
@@ -799,8 +857,8 @@ await app.get(PARTNER_DELIVERIES).resend(network, deliveryId, owner);
 
 The interval task `partners.deliveries.reconcile` runs every 60 s under its leader lock. It writes
 the paid facts that an event missed, from `PARTNER_PAYMENT_FEED`, and queues each due delivery
-whose job is older than 10 minutes again. The daily task `partners.deliveries.retention` clears
-the attempt bodies after 30 days. A test send writes a test delivery, 10 an hour per integration.
+whose job is older than 10 minutes again. The cron job `partners.deliveries.retention` clears the
+attempt bodies after 30 days, and the browser ids of a guest after 90 days. A test send writes a test delivery, 10 an hour per integration.
 
 ### Tags {#tags}
 
@@ -960,11 +1018,19 @@ A link write takes `domain`: a domain id, `auto` for the least used live domain 
 for the address of the app. A link names only a live domain that is ours or its partner's own,
 else 400 `partners.domain.unusable`.
 
-A link with a domain shows its addresses on that host. The web address is
-`https://listen.example/go/<token>`, and the Mini App and the bot chat get `/go/<token>/app` and
-`/go/<token>/chat` beside their Telegram addresses. The hop routes of `landingRoutes` answer 302 to
-the app or to Telegram with the click id and the link parameters. A host that is not the app and
-not a domain of the link gets 404. Remove answers 409 `partners.domain.in_use` while a live link
+A link with a domain shows its addresses on that host. Your app must serve three paths on every link
+domain. The Worker script or the proxy of the domain sends them to the app with the hostname of the
+request:
+
+| Path | Serves |
+|---|---|
+| `/l/<slug>` | The landing page. The app draws it, for example with `LandingView`. |
+| `/go/*` | The hop routes of `landingRoutes`: `/go/<token>` for the web, `/go/<token>/app` for the Mini App and `/go/<token>/chat` for the bot chat. |
+| `/v1/landing/*` | The page data, the steps and the offer that the landing page calls on its own origin. |
+
+A landing link has the address `/l/<slug>` alone. A hop answers 302 to the app or to Telegram, and
+carries the click id and the parameters that the link keeps. The bot chat takes the groups that fit
+into 64 characters. A host that is not the app and not a domain of the link gets 404. Remove answers 409 `partners.domain.in_use` while a live link
 uses the domain. The driver kind `partners.domains` has the fake, the Cloudflare driver and a
 contract suite, so a project adds another provider behind the same service.
 
@@ -1021,13 +1087,14 @@ buildHonoApp(app, [partnersRoutes, landingRoutes, ...partnerConsoleRoutes(app)])
 
 | Route | Does |
 |---|---|
-| `GET /v1/landing/:slug` | The page JSON of the variant of the visitor, with the blocks of its template. A first visit gets the visitor cookie of `auth`. |
+| `GET /v1/landing/:slug?query=` | The page JSON of the variant of the visitor, with the blocks of its template. `query` is the query of the page address, as one encoded value. A first visit gets the visitor cookie of `auth`. |
 | `GET /v1/landing/preview?t=` | The page of a signed preview token of 30 minutes. |
 | `POST /v1/landing/:slug/event` | One funnel step of the visitor. A replayed step answers `recorded: false`. |
 | `POST /v1/landing/:slug/offer/hold`, `POST /v1/landing/offer/claim` | Holds the offer of the page for the visitor, then claims it. |
 
 The app draws the page with `LandingView` of `@launchwrighthq/partners/client/react` and reads it
-with `useLanding`. The landing section of the link page shows the funnel per variant.
+with `useLanding`. Give `useLanding` the query of the page address, so each button keeps the click id
+and the parameters. The landing section of the link page shows the funnel per variant.
 
 The page route captures the arrival of the visitor with the landing and the variant. A web button
 carries them as the query keys `landing` and `variant`. A Telegram button carries them in the start
@@ -1038,6 +1105,18 @@ payments of each variant.
 A landing link grants its offer at the sign-up only through a hold that was claimed and has not
 ended. The visitor claims it as a guest before the sign-up, or as a user after it. The grant then
 names the user on the hold.
+
+A sign-up in Telegram or on another host has no visitor cookie of the page, so the button carries the
+signed hold: as the query key `hold`, or as the group `h_` of a start payload. `LandingView` does
+this. An app that draws its own button calls `doorWithHold` after the visitor claims:
+
+```ts
+import { doorWithHold } from '@launchwrighthq/partners/client';
+
+button.href = doorWithHold(page.cta, hold);
+```
+
+One hold gives one grant. A second user who opens the same button gets nothing.
 
 An operator limits the landings of a partner on its Terms tab: the doors that its landing links may
 open and the builder templates that it may take. A partner without a choice has every door and
@@ -1132,33 +1211,28 @@ A bot link is a link of kind `bot`, such as `https://t.me/morning_cast_bot?start
 partner adds one on the bot page. The first `/start` of a listener writes a reader row and the fact
 `bot.started`, once per reader and bot. The first start payload that names a bot link wins.
 
-The app gives the referral to the listener at the first Mini App launch through the bot. The
-launch address of a leased bot carries `bot=<telegram bot id>`:
+The app gives the referral to the listener at the Mini App launch through the bot. The launch
+address of a leased bot carries `bot=<telegram bot id>`. The launch takes the link of the reader,
+else the default link of the bot, with the click id of the start. After the reader has an app user,
+a launch captures nothing.
 
-```ts
-const given = await app.get(PARTNER_BOT_ATTRIBUTION).launch(tenantId, botParam, { tgUserId, userId, payload: startParam });
-if (given !== null) await app.get(REFERRAL_CAPTURE).capture(tenantId, visitorId, { kind: 'telegram', startParam: given.payload });
-```
-
-The first launch gives the payload of the reader's link, else of the default link of the bot, with
-the click id of the start. Each later launch gives null.
-
-The module ships this step as a guest route and a client helper. Mount `partnerBotLaunchRoutes()`
-of `@launchwrighthq/partners/telegram`, and call `partnerBotLaunch` in the Mini App before and after
-the `initData` sign-in:
+Mount the guest route `partnerBotLaunchRoutes()` of `@launchwrighthq/partners/telegram`. Await
+`partnerBotLaunch` in the Mini App before the `initData` sign-in, and call it again after it:
 
 ```ts
 import { partnerBotLaunchRoutes } from '@launchwrighthq/partners/telegram';
 import { partnerBotLaunch } from '@launchwrighthq/partners/client';
 
 buildHonoApp(app, [partnersRoutes, landingRoutes, partnerBotLaunchRoutes(), ...partnerConsoleRoutes(app)]);
-await partnerBotLaunch(referrals);
+const { target } = await partnerBotLaunch();
+await signIn();
+await partnerBotLaunch();
 ```
 
 `POST /v1/partners/bot-launch` checks the Ed25519 signature of the `initData` for the bot id, so it
-needs no token of the partner bot. It finds the app user of the Telegram identity and answers the
-start payload once. The helper reads `?bot`, `?startapp` and the `initData`, and gives the payload
-to the referral capture as a Telegram arrival.
+needs no token of the partner bot. It captures the referral on the visitor in the same request, and
+answers `{ outcome, target }`. The second call gives the `bot.started` fact of the reader its app user.
+The helper reads `?bot`, `?startapp` and the `initData`, and sends nothing for another launch.
 
 ### Brand Arts and the Bot Profile {#bot-profile}
 
@@ -1438,6 +1512,19 @@ firePixels(await createPartnersClient().pendingPixels(), pageTags(window));
 ```
 
 The helper does not load the vendor scripts. The app loads them after the consent of the user.
+
+A server event matches better with the ids that the vendor tags keep in the browser. Post them after
+the consent, on each page load with a session or without one:
+
+```ts
+import { browserIdsOf, postBrowserIds } from '@launchwrighthq/partners/client';
+
+await postBrowserIds(browserIdsOf({ cookie: document.cookie, search: location.search, now: Date.now() }));
+```
+
+`POST /v1/partners/pixels/ids` stores them for the visitor of the cookie. The default identity of a
+pixel event then holds the browser ids, the hash of the verified email, and the address and the browser
+of the newest device. Bind `PIXEL_IDENTITY` to send less.
 
 ### React Hooks {#react-hooks}
 
