@@ -1,4 +1,4 @@
-import { DB, dbProvider, DEFAULT_TENANT_ID, scopedQuery, TENANT_SCOPE } from '@launchwrighthq/db';
+import { asTenant, col, currentTenant, DB, dbProvider, DEFAULT_TENANT_ID, runInTenantFrame, scopedQuery, table, TENANT_SCOPE } from '@launchwrighthq/db';
 import { HTTP_MIDDLEWARE, httpProvider, type Middleware } from '@launchwrighthq/http';
 import { createTables } from '@launchwrighthq/db/testing';
 import { type App, BootError, createApp, provider } from '@launchwrighthq/kernel';
@@ -37,10 +37,10 @@ afterEach(async () => {
   for (const app of apps.splice(0)) await app.shutdown();
 });
 
-async function boot(tenancy: Record<string, unknown> = {}, withTables = true): Promise<App> {
+async function boot(tenancy: Record<string, unknown> = {}, withTables = true, db: Record<string, unknown> = {}): Promise<App> {
   const app = createApp({
     providers: [dbProvider, ...(withTables ? [tablesProvider] : []), rbacProvider, tenancyProvider],
-    config: { db: { driver: 'pglite' }, tenancy },
+    config: { db: { driver: 'pglite', ...db }, tenancy },
     env: 'test',
   });
   apps.push(app);
@@ -57,16 +57,21 @@ async function failure(p: Promise<unknown>): Promise<BootError> {
   return err as BootError;
 }
 
+/** Runs a tenant middleware in a new tenant frame, as `http` does for each request. */
+function inFrame<C>(ctx: C, next: () => Promise<Response>, mw = tenantMiddleware() as unknown as (ctx: C, next: () => Promise<Response>) => Promise<Response>): Promise<Response> {
+  return runInTenantFrame(() => mw(ctx, next));
+}
+
 /** Runs the middleware for one request in a new request scope. `seen` gets the tenant that `next` sees. */
 async function request(app: App, url: string, opts: { headers?: Record<string, string>; trusted?: boolean } = {}) {
   const scope = app.createScope();
   const ctx: TenantContext = { req: new Request(url, { headers: opts.headers ?? {} }), container: scope, ...(opts.trusted ? { trusted: true } : {}) };
   let seen: { tenantId: string; slug: string; hostnames: string[] } | undefined;
-  const res = await tenantMiddleware()(ctx, async () => {
+  const res = await inFrame(ctx, async () => {
     const scopeOf = scope.get(TENANT_SCOPE);
     const rows = await scopedQuery(app.get(DB), domains, scopeOf).select();
     seen = { tenantId: scopeOf.tenantId, slug: scope.get(CURRENT_TENANT).slug, hostnames: rows.map((r) => r.hostname).sort() };
-    expect(ctx.tenant?.id).toBe(scopeOf.tenantId);
+    expect([ctx.tenant?.id, currentTenant()]).toEqual([scopeOf.tenantId, scopeOf.tenantId]);
     return new Response('ok');
   });
   await scope.dispose();
@@ -122,7 +127,7 @@ describe('tenancyProvider', () => {
     const acme = await app.get(TENANTS).create(SYSTEM, { slug: 'acme', name: 'Acme' });
     const scope = app.createScope();
     const ctx: TenantContext = { req: new Request('http://origin.internal/'), container: scope, host: 'acme.example.com' };
-    await tenantMiddleware()(ctx, async () => new Response('ok'));
+    await inFrame(ctx, async () => new Response('ok'));
     await scope.dispose();
     expect(ctx.tenant?.id).toBe(acme.id);
   });
@@ -135,13 +140,23 @@ describe('tenancyProvider', () => {
     expect(await request(app, 'https://api.test/', { headers: { 'x-tenant': acme.id }, trusted: true })).toMatchObject({ seen: { slug: 'acme' } });
   });
 
+  it('throws db.tenant.rebound when the request already runs in another tenant', async () => {
+    const app = await boot();
+    const scope = app.createScope();
+    const ctx: TenantContext = { req: new Request('https://anything.test/'), container: scope };
+    const run = asTenant('0190f0f0-0000-7000-8000-00000000000a', () => tenantMiddleware()(ctx, async () => new Response('ok')));
+    await expect(run).rejects.toMatchObject({ code: 'db.tenant.rebound' });
+    await scope.dispose();
+    expect(ctx.tenant).toBeUndefined();
+  });
+
   it('uses the trust function of the middleware options', async () => {
     const app = await boot({ resolve: { order: ['header', 'single'] } });
     await app.get(TENANTS).create(SYSTEM, { slug: 'acme', name: 'Acme' });
     const scope = app.createScope();
     const ctx = { req: new Request('https://api.test/', { headers: { 'x-tenant': 'acme', 'x-internal': '1' } }), container: scope };
     const mw = tenantMiddleware<typeof ctx & TenantContext>({ trust: (c) => c.req.headers.get('x-internal') === '1' });
-    await mw(ctx, async () => new Response('ok'));
+    await inFrame(ctx, async () => new Response('ok'), mw);
     expect(scope.get(CURRENT_TENANT).slug).toBe('acme');
   });
 
@@ -173,10 +188,12 @@ describe('tenancyProvider with http', () => {
     expect(chain).toHaveLength(2);
     expect(chain[1]).toBe(own);
     const scope = app.createScope();
-    const res = await chain[0]!({ req: new Request('https://anything.test/'), container: scope } as unknown as Parameters<Middleware>[0], async () => {
+    const ctx = { req: new Request('https://anything.test/'), container: scope } as unknown as Parameters<Middleware>[0];
+    const next = async () => {
       expect(scope.get(TENANT_SCOPE).tenantId).toBe(DEFAULT_TENANT_ID);
       return new Response('ok');
-    });
+    };
+    const res = await inFrame(ctx, next, chain[0]);
     await scope.dispose();
     expect(res.status).toBe(200);
   });
@@ -216,6 +233,16 @@ describe('tenancyProvider boot failures', () => {
     expect(err).toMatchObject({ code: 'tenancy.brand.invalid', context: { key: 'tenancy.brands.dir', module: 'tenancy' } });
     expect(err.context.file).toContain('acme/brand.json');
     expect(err.message).toContain('colors.seed');
+  });
+
+  // One test, because a table() call stays in the table list of the process.
+  it('refuses db.defaultTenant once the process has a tenant table, and names the key', async () => {
+    await boot({}, true, { defaultTenant: true });
+    table('app', 'orders', { id: col.id() }, { tenant: true });
+    const err = await failure(boot({}, true, { defaultTenant: true }));
+    expect(err).toMatchObject({ code: 'tenancy.db.defaultTenant', context: { key: 'db.defaultTenant', module: 'tenancy', tables: ['app.orders'] } });
+    expect(err.message).toContain('key "db.defaultTenant"');
+    await boot();
   });
 
   it('fails at createApp without the rbac module', () => {

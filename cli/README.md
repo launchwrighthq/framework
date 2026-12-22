@@ -11,7 +11,7 @@ with `@bomb.sh/tab` completion, bundled into `dist/main.mjs` by esbuild.
 | `lw add <module> [--driver x] [--app <name>] [--no-install]` | a project | Adds the module and the modules it requires: config entry, package, stubs, env keys, and the `launchwright-<m>` Python packages as `lw new` writes them. A new `pyproject.toml` takes the version of `VERSION`. `--driver x` writes `drivers.<env>.<module>` for `local`, `production` and each environment that `drivers` names; the kernel makes it the `default` of the module's section. `--app <name>` adds the module, and each module it requires that has a package for the runtime of the app, to `apps.<name>.modules`. An app with no `modules` list keeps its config, because it starts every module of `modules` with a package for its runtime. A module with no package for the runtime of the app (`weights` for a `node` app) is refused. The Python requirements go to the `pyproject.toml` of that app when it is a Python app. A root `pyproject.toml` that is a virtual uv workspace root (`[tool.uv] package = false`, no `[project]`) stays one: the requirement goes to the app members and the source to the root. |
 | `lw add app <name> --runtime node\|python\|web [--path <path>]` | a project | Writes the app folder (`<path>/src/`, and `package.json` for node and web or `pyproject.toml` for python), the entry in section `apps`, and the workspace entry: a `package.json` `workspaces` item, or a `[tool.uv.workspace] members` item. A project with no `pyproject.toml` gets a virtual uv root (`package = false`). A config with no section `apps` first gets the default apps whose folder exists. `--path` defaults to `apps/<name>`. |
 | `lw remove <module> [--no-install]` | a project | Removes the config entry and the package. Deletes each stub file that the project did not change, and names each changed one. |
-| `lw check` | a project | Checks the project anatomy: each file in its folder, with its suffix and shape. Each finding names the file and the folder where it belongs. Config key `check.ignore` lists folders and files from the project root that the anatomy, test and SSR rules leave out (default none); a value that is no list of relative paths gives the finding `check.ignore`. Then the app rules of section `apps`: an app names a module that `modules` does not hold, two apps share a path, an app folder is missing, or a Python app is not a uv workspace member. Then the lane rule of `queue.lanes`: two patterns of equal length in two lanes that match one kind give the finding `queue.lanes`. The rule reads only `queue.lanes` (top-level `queue` first, else `modules.queue`), so the other keys of the section may hold code. The link-mode check reads only `release.base` the same way. Then the version check of the `release` module: `VERSION`, each copy in `package.json`, `pyproject.toml` and the Expo app config, the top section of `CHANGELOG.md` and the tag `v<VERSION>`. Each finding names the file and its code, such as `release.version.copy`. |
+| `lw check` | a project | Checks the project anatomy: each file in its folder, with its suffix and shape. Each finding names the file and the folder where it belongs. Config key `check.ignore` lists folders and files from the project root that the anatomy, test and SSR rules leave out (default none); a value that is no list of relative paths gives the finding `check.ignore`. Then the app rules of section `apps`: an app names a module that `modules` does not hold, two apps share a path, an app folder is missing, or a Python app is not a uv workspace member. Then the lane rule of `queue.lanes`: two patterns of equal length in two lanes that match one kind give the finding `queue.lanes`. The rule reads only `queue.lanes` (top-level `queue` first, else `modules.queue`), so the other keys of the section may hold code. The link-mode check reads only `release.base` the same way. With module `tenancy`, `db.tenant.undeclared` names each project table with no `tenant` option. `db.tenant.raw` names SQL text on a tenant table outside `rawInTenant` and `acrossTenants`, `sql.identifier(tableName(module, key))` included, and each `pgView(...).existing()` that `sharedView()` does not wrap. Then the version check of the `release` module: `VERSION`, each copy in `package.json`, `pyproject.toml` and the Expo app config, the top section of `CHANGELOG.md` and the tag `v<VERSION>`. Each finding names the file and its code, such as `release.version.copy`. |
 | `lw make:endpoint\|page\|job\|command\|table\|feature <name>` | a project | Writes one file in the right folder with the right suffix. `make:page --console` writes a console page. |
 | `lw make:status-probe <name> [--app <name>]` | a project with a status app | Writes `<app>/src/status/<name>.probe.mts`, the unit test `<app>/tests/unit/status/<name>.probe.test.mts` that runs the ops status contract suite on it, and the starter fixture `<app>/fixtures/<name>/answers.json`. `--app` defaults to `status`. |
 | `lw make:module <name>`, `lw make:driver <module> <kind> <name>` | the framework repo | Writes a module or a driver under `modules/`. A driver comes with its contract suite run in `ts/tests/contract/<kind>.test.mts`. Both pass `lw module check`. |
@@ -80,22 +80,28 @@ with `@bomb.sh/tab` completion, bundled into `dist/main.mjs` by esbuild.
    | `edge` | App: the `EdgeManager` of module `edge` |
    | `archive` | App: the archive of chunk retention, the `storage` driver of the environment |
    | `secretStore` | App: `secretStore(name)`, a store driver of module `secrets` |
-6. `lw dev` gets `@launchwrighthq/db` from the project for the migration gate, so the CLI bundle
+6. `lw --tenant <slug> <command>` runs a module command or a project command as one tenant: its
+   queries on tenant tables read and write that tenant only. The flag stands before the command word,
+   beside `--env`, because some commands have a `--tenant` of their own. The project needs module
+   `tenancy`. `lw` first reads the tenant in an app that only registers its providers, and closes
+   that app before the command runs. Exit 1 without the module or for an unknown slug. A
+   Python command and a command of `lw` itself, such as `lw check`, exit 2.
+7. `lw dev` gets `@launchwrighthq/db` from the project for the migration gate, so the CLI bundle
    does not carry `pg`, PGlite or `drizzle-kit`.
-7. `lw secrets reseal --plan ... --app <app>` gets `appEnv`. It refuses an app that section `apps`
+8. `lw secrets reseal --plan ... --app <app>` gets `appEnv`. It refuses an app that section `apps`
    does not hold and an app that is not a `python` app. It gives this process env without each key
    of the env file (`dev.envFiles`, of `lw --env <name>`) that the `env.toml` slice of the app
    leaves out.
-8. `lw apps contract` evaluates the config again in a worker thread with env markers
+9. `lw apps contract` evaluates the config again in a worker thread with env markers
    (`src/env-probe.mts`). The worker has its own `process.env`, so the probe never changes the env
    of the `lw` process.
-9. `lw rbac types` reads `<path>/src/permissions.mts` of each `node` app of section `apps`.
-10. `loadProject(root, env, { vars })` imports the config again with the query `?lw-env=<n>` while
+10. `lw rbac types` reads `<path>/src/permissions.mts` of each `node` app of section `apps`.
+11. `loadProject(root, env, { vars })` imports the config again with the query `?lw-env=<n>` while
     `process.env` is a copy of `vars`. The real `process.env` comes back after the import, also
     on an error. The resolve hook passes the query on to each project file under the folder of the
     config, outside `node_modules`, so a file that reads `process.env` when it loads runs again.
     `vars` also gives section `stamp`.
-11. A provider of `[contributes] providers` comes from the package root, from the `./server`
+12. A provider of `[contributes] providers` comes from the package root, from the `./server`
     export of the package, or from a default submodule. A name that none of them
     exports is left out when the module has an opt-in submodule, such as `opsStatusProvider` of
     `@launchwrighthq/ops/status`. The project adds that provider itself. Without an opt-in

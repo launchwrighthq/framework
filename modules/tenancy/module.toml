@@ -10,6 +10,10 @@ console   = { requires = ["console", "api"] }
 [contributes]
 providers   = ["tenancyProvider"]
 schema      = "ts/src/schema.mts"
+commands    = ["lw tenant adopt"]
 tables      = ["tenancy.tenants", "tenancy.domains"]
 permissions = ["tenancy.read", "tenancy.write", "tenancy.domains"]
 jobs        = ["tenancy.domains.recheck"]
+
+[testing]
+services = ["postgres"]
