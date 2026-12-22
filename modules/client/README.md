@@ -10,6 +10,7 @@ seam, the Solid and React SSR adapters, the Telegram Mini App and the PWA. Spec 
 |---|---|---|
 | `@launchwrighthq/client` | browser, Node, React Native | API client factory, i18n runtime, tokens, `Platform` seam, Telegram, Mini App, PWA, release signal, page and route types, document helpers |
 | `@launchwrighthq/client/server` | Node | `clientProvider`, `clientRoutes`, the page renderer core (`createPageRenderer`, `createServerRenderer`, `bindPageRenderers`), `runInRequestScope`, the hydration report route, the SSR metrics, `prerender` and the minimum versions (`MinVersions`, `clientRegistrySchema`) |
+| `@launchwrighthq/client/qa` | Vite config | `qaStatesPage`, `QA_STATES_PATH`, `QA_STATES_ATTRIBUTE` and `QaStatesOptions` of the state page `/__states`. It imports Node modules, so no browser bundle loads it. |
 | `@launchwrighthq/client/solid` | browser and Node | `loader`, `head`, `PageProps`, `SolidPage`, `startClient` (also `hydratePage`), `ClientOnly`, `SessionGate`, `useMiniApp`, `FactsProvider`, `useNow`, `useTimeZone`, `useViewport`, `useStore`, `useNewVersion`, `NewVersionNotice`, `useUpdateRequired` |
 | `@launchwrighthq/client/solid/server` | Node | `solidAdapter`, `createSolidServerEntry` |
 | `@launchwrighthq/client/react` | browser and Node | the same names as `@launchwrighthq/client/solid` for React 19, with `ReactPage` |
@@ -452,6 +453,8 @@ the JSON props, so a QA run captures each member of a state union (QA spec 2.7, 
 
 ```ts
 // apps/client/vite.config.ts
+import { qaStatesPage } from '@launchwrighthq/client/qa';
+
 qaStatesPage({
   framework: 'solid',
   components: { NoteCard: './src/ui/NoteCard.tsx', PlanBadge: './src/ui/PlanBadge.tsx' },
@@ -478,7 +481,7 @@ the fault and the mountable components.
 The states host lives in the public QA library `launchwrighthq/qa` (QA library spec 2.3). The
 package depends on it as `@launchwrighthq/qa-engine`, the same pin as module `qa`, and re-exports
 `qaStatesPage`, `QA_STATES_PATH`, `QA_STATES_ATTRIBUTE` and `QaStatesOptions` from its
-`./states-host` export. The page runtime and the Solid and React mounts are files of the library.
+`./states-host` export through its own entry `./qa`. The page runtime and the Solid and React mounts are files of the library.
 Its errors keep the `client.qa.states.*` codes.
 
 ## The dev-only marker
