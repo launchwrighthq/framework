@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.40.0 (2026-12-22)
+
+### Fixes
+- read npm workspaces in the test plan and keep the adopted template database (472f6c5)
+
 ## 0.27.0 (2026-12-13)
 
 ### Features

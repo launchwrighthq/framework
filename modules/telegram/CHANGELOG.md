@@ -4,6 +4,14 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.40.0 (2026-12-22)
+
+### Features
+- add app pairs, the phone sign-in, owner accounts and lw tg setup (4ee03a3)
+
+### Fixes
+- boot the providers of the project in lw tg (f4631c6)
+
 ## 0.32.0 (2026-12-15)
 
 ### Features
