@@ -1,0 +1,5 @@
+# Read by the publish audit of a maintainer workstation. `accepted` states facts that are public.
+agent_read = false
+accepted = [
+  "The organization name launchwrighthq is public: it owns the public GitHub repository launchwrighthq/framework and the npm scope @launchwrighthq. A path, a file name, a package name or a link that holds it is no leak.",
+]
