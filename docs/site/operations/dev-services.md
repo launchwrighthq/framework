@@ -749,7 +749,7 @@ These checks run before any service starts:
 
 | Code | When |
 |---|---|
-| `gpu.fleet.budget` | The planner of `gpu`: `rent` mode, and section `gpu` sets no `budget.daily`. The run never invents a cap. |
+| `gpu.fleet.budget` | The planner of `gpu`: `rent` mode, and section `gpu` sets no `budget.daily`. Set an amount, or `'none'` for no limit. The run never invents a cap. |
 | `dev.fleet.planner` | The `planner` of a fleet hook does not load, or exports no `fleetPlanner`. |
 | `dev.fleet.pool` | A pool that the fleet plan does not name, no pool in `rent` mode, or a count outside 1 to 100. |
 | `dev.fleet.shared` | `local` or `rent` mode on a shared database (`REMOTE_DB`). A dev broker there would claim the jobs of that database. In `serve` mode the run starts no fleet process. |
