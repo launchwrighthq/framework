@@ -8,6 +8,7 @@
   "references": [
     { "path": "../modules/api/ts" },
     { "path": "../modules/auth/ts" },
+    { "path": "../modules/brand/ts" },
     { "path": "../modules/cache/ts" },
     { "path": "../modules/ci/ts" },
     { "path": "../modules/client/ts" },
@@ -27,6 +28,7 @@
     { "path": "../modules/release/ts" },
     { "path": "../modules/secrets/ts" },
     { "path": "../modules/storage/ts" },
+    { "path": "../modules/tenancy/ts" },
     { "path": "../modules/testing/ts" },
     { "path": "../modules/tunnel/ts" },
     { "path": "../modules/ui/ts" },

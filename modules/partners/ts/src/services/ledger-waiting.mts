@@ -2,7 +2,7 @@
 import type { Db } from '@launchwrighthq/db';
 import { LaunchwrightError, messageOf } from '@launchwrighthq/kernel';
 import { and, asc, count, eq, gt, ne, sql } from 'drizzle-orm';
-import { partners, unearned } from '../schema.mts';
+import { type PartnerRow, partners, unearned } from '../schema.mts';
 import type { LedgerService } from './ledger.mts';
 
 /** The rows that one read of the pass takes. */
@@ -28,15 +28,15 @@ export async function payWaiting(db: Db, ledger: LedgerService, now: Date): Prom
     let rated = true;
     while (rated) {
       const rows = await db
-        .select({ id: unearned.id })
+        .select({ id: unearned.id, tenantId: unearned.tenantId })
         .from(unearned)
         .innerJoin(partners, live)
         .where(and(mine, after === undefined ? undefined : gt(unearned.id, after)))
         .orderBy(asc(unearned.id))
         .limit(PAGE);
-      for (const { id } of rows) {
+      for (const { id, tenantId } of rows) {
         try {
-          rated = await ledger.earnWaiting(id, now);
+          rated = await ledger.earnWaiting(tenantId, id, now);
           if (!rated) break;
           paid += 1;
         } catch (cause) {
@@ -56,11 +56,11 @@ export async function payWaiting(db: Db, ledger: LedgerService, now: Date): Prom
 }
 
 /** The payments of a partner that wait for a rate: their count and their currencies. */
-export async function waitingOf(db: Db, partnerId: string): Promise<{ payments: number; currencies: string[] }> {
+export async function waitingOf(db: Db, partner: Pick<PartnerRow, 'id' | 'tenantId'>): Promise<{ payments: number; currencies: string[] }> {
   const rows = await db
     .select({ currency: unearned.currency, n: count() })
     .from(unearned)
-    .where(and(eq(unearned.partnerId, partnerId), waiting))
+    .where(and(eq(unearned.tenantId, partner.tenantId), eq(unearned.partnerId, partner.id), waiting))
     .groupBy(unearned.currency)
     .orderBy(asc(unearned.currency));
   return { payments: rows.reduce((n, r) => n + r.n, 0), currencies: rows.map((r) => r.currency) };

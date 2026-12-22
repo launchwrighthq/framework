@@ -3,9 +3,9 @@
 import { DB, DEFAULT_TENANT_ID } from '@launchwrighthq/db';
 import { type HandlerArgs, HttpError, type RequestContext } from '@launchwrighthq/http';
 import { CLOCK, systemClock, z } from '@launchwrighthq/kernel';
+import { requestTenant } from '@launchwrighthq/rbac';
 import { PROMPT_OUTCOMES, recordPushPrompt } from '../services/push-prompts.mts';
 import { NOTIFY_ACCOUNTS } from '../tokens.mts';
-import { requestTenant } from './notifications.mts';
 
 const body = z.object({ outcome: z.enum(PROMPT_OUTCOMES), deviceId: z.uuid().optional() }).strict();
 

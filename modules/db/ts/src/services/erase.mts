@@ -7,6 +7,7 @@ import { defaultTableName } from './names.mts';
 import { type PersonalWipe, personalOf, uniqueColumnNames, wipeOf } from './personal.mts';
 import { DELETED_AT_NAME } from './soft-delete-schema.mts';
 import { type AnyLwTable, isLwTable, metaOf, registeredTables } from './table.mts';
+import { acrossTenants } from './tenant-context.mts';
 
 export interface ErasableColumn {
   name: string;
@@ -87,9 +88,17 @@ function rowsOf(result: unknown): Record<string, unknown>[] {
   return (result as { rows: Record<string, unknown>[] }).rows;
 }
 
-/** Every row of `t` that `match` selects, deleted rows included. */
+/**
+ * Runs `fn`, whose SQL names a table by its physical name, for a tenant table too. The callers find
+ * the rows of one person, also in a job with no tenant, so `match` must hold the tenant.
+ */
+function onOnePerson<T>(fn: () => Promise<T>): Promise<T> {
+  return acrossTenants('the match selects the rows of one person', fn);
+}
+
+/** Every row of `t` that `match` selects, deleted rows included. `match` holds the tenant of a tenant table. */
 export async function exportRows(db: Db, t: ErasableTable, match: SQL): Promise<Record<string, unknown>[]> {
-  return rowsOf(await db.execute(sql`select * from ${sql.identifier(physicalName(db, t))} where ${match}`));
+  return rowsOf(await onOnePerson(async () => db.execute(sql`select * from ${sql.identifier(physicalName(db, t))} where ${match}`)));
 }
 
 /**
@@ -100,12 +109,14 @@ export async function eraseRows(db: Db, t: ErasableTable, match: SQL, at: Date):
   const sets = t.columns.filter((c) => c.wipe !== undefined).map((c) => sql`${sql.identifier(c.name)} = ${wipeValue(c.name, c.wipe as PersonalWipe)}`);
   if (t.softDelete) sets.push(sql`${sql.identifier(DELETED_AT_NAME)} = coalesce(${sql.identifier(DELETED_AT_NAME)}, ${at.toISOString()}::timestamptz)`);
   if (sets.length === 0) return 0;
-  return rowsOf(await db.execute(sql`update ${sql.identifier(physicalName(db, t))} set ${sql.join(sets, sql`, `)} where ${match} returning 1`)).length;
+  const update = sql`update ${sql.identifier(physicalName(db, t))} set ${sql.join(sets, sql`, `)} where ${match} returning 1`;
+  return rowsOf(await onOnePerson(async () => db.execute(update))).length;
 }
 
 /** Clears `deleted_at` on the rows of a soft-delete table that `match` selects and that were deleted at `since` or later. */
 export async function restoreRows(db: Db, t: ErasableTable, match: SQL, since: Date): Promise<number> {
   if (!t.softDelete) return 0;
   const column = sql.identifier(DELETED_AT_NAME);
-  return rowsOf(await db.execute(sql`update ${sql.identifier(physicalName(db, t))} set ${column} = null where ${match} and ${column} >= ${since.toISOString()}::timestamptz returning 1`)).length;
+  const update = sql`update ${sql.identifier(physicalName(db, t))} set ${column} = null where ${match} and ${column} >= ${since.toISOString()}::timestamptz returning 1`;
+  return rowsOf(await onOnePerson(async () => db.execute(update))).length;
 }

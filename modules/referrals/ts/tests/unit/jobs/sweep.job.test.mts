@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
+import { asTenant, currentTenant } from '@launchwrighthq/db';
 import { QUEUE, registeredSchedules } from '@launchwrighthq/queue';
 import { type FakeClock, fakeClock } from '@launchwrighthq/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { REFERRAL_CAPTURE, REFERRAL_CLAIMS, REFERRAL_LINKS, sweepJob } from '../../../src/index.mts';
+import { ClaimService, FRAUD_SIGNALS, QUALIFIERS, REFERRAL_CAPTURE, REFERRAL_CLAIMS, REFERRAL_LINKS, REFERRAL_REWARDS, sweepJob } from '../../../src/index.mts';
 import { insertClaim } from '../../../src/testing/index.mts';
 import { TENANT, type TestApp, testApp } from '../../support/app.mts';
 
@@ -42,6 +43,15 @@ describe('sweepJob', () => {
     expect(await stateOf(id)).toBe('pending');
     await runSweep();
     expect(await stateOf(id)).toBe('confirmed');
+  });
+
+  it('asks the qualifier as the tenant of each claim', async () => {
+    const seen: Array<string | undefined> = [];
+    t.app.get(QUALIFIERS).register({ name: 'tenant_reader', qualifies: async () => (seen.push(currentTenant()), false) });
+    const claims = new ClaimService(t.db, { links: t.app.get(REFERRAL_LINKS), signals: t.app.get(FRAUD_SIGNALS), qualifiers: t.app.get(QUALIFIERS), qualifier: 'tenant_reader', claimWindow: 30, rewards: t.app.get(REFERRAL_REWARDS), clock });
+    await signedInClaim();
+    await asTenant(randomUUID(), () => claims.sweep());
+    expect(seen).toEqual([TENANT]);
   });
 
   it('leaves a claim older than the claim window pending', async () => {

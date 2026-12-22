@@ -1,13 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { DB } from '@launchwrighthq/db';
-import { ACTOR_HEADER, ACTOR_SIG_HEADER, buildHonoApp, RATE_POLICIES, routes, signActor } from '@launchwrighthq/http';
+import { currentTenant, DB, TENANT_SCOPE } from '@launchwrighthq/db';
+import { ACTOR_HEADER, ACTOR_SIG_HEADER, buildHonoApp, HTTP_MIDDLEWARE, RATE_POLICIES, routes, signActor } from '@launchwrighthq/http';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ACCOUNTS } from '@launchwrighthq/kernel';
 import { API_KEY, API_KEYS, apiConfig, apiKeys, ApiKeyService, KeyFormat, keyActor, sha256Hex } from '../../../src/index.mts';
-import { bearer, bootApi, EDITOR, json, READER, T1, type TestApi } from '../../support/api.mts';
+import { bearer, bootApi, EDITOR, json, READER, T1, T2, tenantHost, type TestApi } from '../../support/api.mts';
 import { sharedRatePolicies } from '../../support/rate-policies.mts';
 
 const FORWARD_KEY = 'forward-key-forward-key-forward-key';
@@ -137,6 +137,35 @@ describe('the api-key guard', () => {
     });
     const seconds = Number(/^t=(\d+),/.exec(String(seen[0]?.[ACTOR_SIG_HEADER]))?.[1]);
     expect(seen[0]?.[ACTOR_SIG_HEADER]).toBe(signActor(FORWARD_KEY, seconds, 'GET', '/fwd/items', value, 'v2'));
+  });
+});
+
+describe('the api-key guard on the host of a tenant', () => {
+  /** The answer of `GET /v9/me` to a key of T1 on a host that gives `tenant`. */
+  async function meOn(tenant: string | undefined): Promise<{ status: number; body: unknown }> {
+    if (tenant !== undefined) api.app.instance(HTTP_MIDDLEWARE, [tenantHost(tenant), ...api.app.get(HTTP_MIDDLEWARE)]);
+    const hono = buildHonoApp(api.app, [routes((r) => r.api({ version: 'v9', auth: 'api-key' }, (a) => a.get('/me', ({ ctx }) => ({ tenant: ctx.get(TENANT_SCOPE).tenantId, ambient: currentTenant() }))))]);
+    const res = await hono.request('/v9/me', { headers: bearer(await api.key(EDITOR, ['notes.read'])) });
+    return { status: res.status, body: await res.json() };
+  }
+
+  it('refuses the key of another tenant and names no tenant', async () => {
+    const { status, body } = await meOn(T2);
+    expect([status, (body as { error: { code: string } }).error.code]).toEqual([403, 'api.key.tenant']);
+    expect(JSON.stringify(body)).not.toContain(T1);
+  });
+
+  it('writes no last_used_at for a refused key', async () => {
+    await meOn(T2);
+    expect((await api.app.get(API_KEYS).list(T1)).map((k) => k.lastUsedAt)).toEqual([null]);
+  });
+
+  it('accepts the key of the tenant of the host', async () => {
+    expect(await meOn(T1)).toEqual({ status: 200, body: { tenant: T1, ambient: T1 } });
+  });
+
+  it('binds the tenant of the key on a host with no tenant', async () => {
+    expect(await meOn(undefined)).toEqual({ status: 200, body: { tenant: T1, ambient: T1 } });
   });
 });
 

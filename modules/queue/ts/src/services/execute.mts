@@ -5,6 +5,7 @@ import { type ClaimedJob, errorText, type QueueDriver, resultJson } from '../dri
 import { cancelled, jobContext, type RunState } from './context.mts';
 import { type AnyJobDef, backoffMs, DEFAULT_BACKOFF, isPermanent, parsePayload, PermanentJobError } from './job.mts';
 import type { EffectLedger } from './ledger.mts';
+import { inTenantOf } from './tenants.mts';
 import { WaitFor } from './wait.mts';
 
 export interface ExecuteDeps {
@@ -53,11 +54,11 @@ function startHeartbeat(j: ClaimedJob, d: ExecuteDeps, state: RunState, lease: A
 
 async function runHandler(j: ClaimedJob, d: ExecuteDeps, scope: Container, state: RunState, signal: AbortSignal): Promise<Outcome> {
   try {
-    if (!d.def) throw new LaunchwrightError('queue.job.unknown', `No handler for job kind "${j.kind}" in this worker.`, { context: { kind: j.kind } });
-    const payload = parsePayload(d.def, j.payload);
+    const def = d.def;
+    if (!def) throw new LaunchwrightError('queue.job.unknown', `No handler for job kind "${j.kind}" in this worker.`, { context: { kind: j.kind } });
     if (j.tenantId !== null) scope.instance(TENANT_SCOPE, tenantScope(j.tenantId));
     const ctx = jobContext({ job: j, owner: d.owner, signal, container: scope, log: d.log.child({ job: j.id, kind: j.kind }), state, ledger: d.ledger });
-    const value = await d.def.handle(payload, ctx);
+    const value = await inTenantOf(scope, j.tenantId, () => def.handle(parsePayload(def, j.payload), ctx));
     try {
       return { ok: true, result: resultJson(j.id, value, d.resultMaxBytes) };
     } catch (err) {

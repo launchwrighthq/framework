@@ -50,6 +50,10 @@ credential box to its sealed box. Without them, a postback send or a pixel token
 the partner scope to its criteria. Without it, the broadcast routes answer 501
 `partners.broadcasts.unavailable`. `partnerApiProvider` needs `partners` and `api`.
 
+Each callback of a product entry that gets a `tenantId` runs as that tenant: offers, goal
+conditions, content targets, asset sources, columns, labels, counters, fact hooks, goal guards,
+access hooks and the broadcast art and destinations. Its queries on tenant tables need no `asTenant`.
+
 ## Facts, goals and money
 
 - A visit through a partner link writes `link.clicked` (the capture hook of `referrals`). A sign-up
@@ -265,7 +269,8 @@ the partner scope to its criteria. Without it, the broadcast routes answer 501
 - A key is `lwp_` and 32 random bytes; the table keeps its SHA-256. A partner has 10 live keys, each
   `read` or `write`, and a key acts with the live leaves of its creator. The door answers 401 to an
   unknown key or a partner with the API switch off, 403 to an inactive partner, 404 to a read key
-  on a write route, and 429 with `retry-after`.
+  on a write route, and 429 with `retry-after`. On the host of another tenant, a key or a token
+  gets 403 `api.key.tenant`. An accepted call sets `TENANT_SCOPE` and the ambient tenant.
 - Each partner has one hourly bucket per cost class: 50 000 `light`, 2 000 `heavy` and 300
   `write`, with overrides on the partner row. A write takes an `Idempotency-Key` of 8 to 128
   characters, and the first answer stays 24 h. The payout request is two steps with a one-time

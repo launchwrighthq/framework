@@ -1,7 +1,7 @@
 // The facts of a partner: what a user of the partner did, written once per hook. The unique keys of
 // `partners.events` decide: a second write of one fact inserts nothing, also from a second replica.
 // Each new fact runs the fact hooks in its transaction, such as the deliveries of an integration.
-import type { Db, WriteOptions } from '@launchwrighthq/db';
+import { asTenant, type Db, type WriteOptions } from '@launchwrighthq/db';
 import { type EventBus, LaunchwrightError } from '@launchwrighthq/kernel';
 import type { NamedRegistry } from '@launchwrighthq/referrals';
 import { claims } from '@launchwrighthq/referrals/schema';
@@ -25,7 +25,7 @@ export interface NewFact {
   at?: Date;
 }
 
-/** Work that runs in the transaction of each new fact. */
+/** Work that runs in the transaction of each new fact, as the tenant of the fact. */
 export interface FactHook {
   readonly name: string;
   recorded(tx: Db, fact: FactRow): Promise<void>;
@@ -138,7 +138,7 @@ export class FactService {
       .onConflictDoNothing()
       .returning();
     if (row === undefined) return null;
-    for (const hook of this.deps.hooks.list()) await hook.recorded(tx, row);
+    for (const hook of this.deps.hooks.list()) await asTenant(row.tenantId, () => hook.recorded(tx, row));
     return row;
   }
 

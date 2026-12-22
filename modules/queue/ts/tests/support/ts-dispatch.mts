@@ -1,5 +1,6 @@
 // The TS half of the cross-language test: it creates the job table in the test Postgres and
-// dispatches one job through QUEUE. Python claims and completes it.
+// dispatches one job through QUEUE. Python claims and completes it. It also dispatches the kind
+// `xlang.daily` with one dedupe key for two tenants and for no tenant.
 // Usage: node --import tsx ts-dispatch.mts <database url> <table suffix>
 import { createDb, DB } from '@launchwrighthq/db';
 import { createContainer, z } from '@launchwrighthq/kernel';
@@ -18,7 +19,12 @@ try {
   const queue = new QueueManager({ default: 'postgres' }, container);
   const echo = job({ kind: 'xlang.echo', schema: z.object({ text: z.string(), n: z.number().int() }), maxAttempts: 3, async handle() {} });
   const id = await queue.dispatch(echo, { text: 'hello from TS', n: 3 }, { tenantId: '0190f0f0-0000-7000-8000-0000000000dd', priority: 2 });
-  process.stdout.write(`${JSON.stringify({ id, table: `lwq_x_jobs_${suffix}` })}\n`);
+  const daily = job({ kind: 'xlang.daily', schema: z.object({}), async handle() {} });
+  const dailyIds: string[] = [];
+  for (const tenantId of ['0190f0f0-0000-7000-8000-0000000000dd', '0190f0f0-0000-7000-8000-0000000000ee', null]) {
+    dailyIds.push(await queue.dispatch(daily, {}, { tenantId, dedupeKey: 'daily' }));
+  }
+  process.stdout.write(`${JSON.stringify({ id, daily: dailyIds, table: `lwq_x_jobs_${suffix}` })}\n`);
 } finally {
   await db.close();
 }

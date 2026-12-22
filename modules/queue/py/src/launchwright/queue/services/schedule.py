@@ -9,12 +9,14 @@ key, so one slot runs once even when two apps or a TS and a Python scheduler sha
 from __future__ import annotations
 
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 
 import psycopg
+from launchwright.db import as_tenant
 from launchwright.kernel import LaunchwrightError, libpq_url
 from psycopg import sql
 from psycopg.rows import DictRow, dict_row
@@ -139,14 +141,23 @@ def slot_key(name: str, slot: datetime) -> str:
     return f"schedule:{name}:{stamp.strftime('%Y-%m-%dT%H:%M:%S')}.{stamp.microsecond // 1000:03d}Z"
 
 
+#: ``each``: one job per active tenant, which runs in that tenant. ``none``: one job with no tenant.
+type ScheduleTenants = Literal["each", "none"]
+
+#: Gives the ids of the active tenants.
+type ActiveTenants = Callable[[], Awaitable[Sequence[str]]]
+
+
 @dataclass(frozen=True)
 class Schedule:
     name: str
     cron: Cron
     kind: str
+    tenants: ScheduleTenants = "none"
 
 
-#: Dispatch one job of ``kind`` with the dedupe key of its slot. Return the job id.
+#: Dispatch one job of ``kind`` with the dedupe key of its slot. Return the job id. The scheduler
+#: calls it in the tenant of the job, so an enqueue that names no tenant stores the right one.
 type ScheduleDispatch = Callable[[str, str], Awaitable[str]]
 
 #: Dispatch one job of ``kind`` with the dedupe key of its slot on ``conn``, the open transaction
@@ -172,6 +183,9 @@ class Scheduler:
     With ``dispatch_in``, the claim of a slot and its job commit in one transaction (a driver with
     job rows in the schedule database). Without it, ``dispatch`` runs first with the dedupe key of
     the slot and the row moves after it, so a crash between the two runs the slot again.
+
+    ``active_tenants`` gives the tenants of a schedule with ``tenants="each"``. The scheduler reads
+    them at each due slot, before the claim.
     """
 
     def __init__(
@@ -185,25 +199,36 @@ class Scheduler:
         connect: Connect | None = None,
         logger: logging.Logger | None = None,
         dispatch_in: ScheduleTxDispatch | None = None,
+        active_tenants: ActiveTenants | None = None,
     ) -> None:
         self._url = url
         self._dispatch = dispatch
         self._dispatch_in = dispatch_in
+        self._active_tenants = active_tenants
         self._table = sql.Identifier(table)
         self.lock = lock or LeaderLock(scheduler_lock_name(app), url)
         self._connect = connect
         self._log = logger or logging.getLogger("launchwright.queue")
         self._schedules: dict[str, Schedule] = {}
 
-    def add(self, name: str, cron: str, kind: str) -> None:
-        """Register a schedule. A second call with the same name replaces it."""
+    def add(self, name: str, cron: str, kind: str, *, tenants: ScheduleTenants = "none") -> None:
+        """Register a schedule. A second call with the same name replaces it. With ``tenants``
+        ``each``, a due slot starts one job per active tenant. Raise ``queue.schedule.tenants``
+        when the scheduler has no ``active_tenants``."""
         if not name:
             raise LaunchwrightError("queue.schedule.name", "A schedule needs a name.")
         if not is_job_kind(kind):
             raise LaunchwrightError(
                 "queue.schedule.kind", f"job kind '{kind}' is invalid", context={"kind": kind}
             )
-        self._schedules[name] = Schedule(name, parse_cron(cron), kind)
+        if tenants == "each" and self._active_tenants is None:
+            raise LaunchwrightError(
+                "queue.schedule.tenants",
+                f'Schedule "{name}" runs for each tenant, but nothing gives the tenants. Pass'
+                " active_tenants to the Scheduler.",
+                context={"schedule": name},
+            )
+        self._schedules[name] = Schedule(name, parse_cron(cron), kind, tenants)
 
     def remove(self, name: str) -> None:
         """Remove a schedule. The table row stays."""
@@ -252,8 +277,8 @@ class Scheduler:
                 stale = row is None or row["cron"] != s.cron.text or row["kind"] != s.kind
                 if stale or row is None or row["next_run_at"] is None:
                     await self._store(conn, s, row, now)
-                elif row["next_run_at"] <= now and await self._run(conn, s, row, now):
-                    dispatched += 1
+                elif row["next_run_at"] <= now:
+                    dispatched += await self._run(conn, s, row, now)
         return dispatched
 
     async def _store(
@@ -286,9 +311,10 @@ class Scheduler:
 
     async def _run(
         self, conn: psycopg.AsyncConnection[DictRow], s: Schedule, row: DictRow, now: datetime
-    ) -> bool:
+    ) -> int:
         """Dispatch the due slot of ``row`` and move the row to its next due time after ``now``,
-        only while the row still names the slot. False when another leader moved it first.
+        only while the row still names the slot. Return the number of jobs, 0 when another leader
+        moved it first.
 
         A failed or cancelled dispatch leaves the slot due, so the next tick dispatches it again.
         """
@@ -299,17 +325,30 @@ class Scheduler:
             " WHERE name = %(name)s AND next_run_at = %(at)s RETURNING name"
         )
         params = {"last": slot, "to": next_run(s.cron, now), "name": s.name, "at": slot}
+        tenants = await self._tenants_of(s)
         if self._dispatch_in is not None:
             async with conn.transaction():
                 if await (await conn.execute(move, params)).fetchone() is None:
-                    return False
-                await self._dispatch_in(s.kind, key, conn)
+                    return 0
+                for tenant in tenants:
+                    with as_tenant(tenant):
+                        await self._dispatch_in(s.kind, key, conn)
         else:
-            await self._dispatch(s.kind, key)
+            for tenant in tenants:
+                with as_tenant(tenant):
+                    await self._dispatch(s.kind, key)
             if await (await conn.execute(move, params)).fetchone() is None:
-                return False
-        self._log.debug("queue.schedule.dispatched schedule=%s kind=%s", s.name, s.kind)
-        return True
+                return 0
+        self._log.debug(
+            "queue.schedule.dispatched schedule=%s kind=%s jobs=%s", s.name, s.kind, len(tenants)
+        )
+        return len(tenants)
+
+    async def _tenants_of(self, s: Schedule) -> Sequence[str | None]:
+        """The tenant of each job of one slot of ``s``. None is a job with no tenant."""
+        if s.tenants == "none" or self._active_tenants is None:
+            return [None]
+        return await self._active_tenants()
 
     async def stop(self) -> None:
         """Give the leader lock back."""

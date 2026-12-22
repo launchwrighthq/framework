@@ -203,7 +203,8 @@ documents.
 `POST /mcp` serves the tools of the catalogue to an MCP client. The client sends an API key or an
 OAuth access token as its bearer. The module mints each OAuth token with a prefix of config
 `api.oauth.tokenPrefixes`: `lwo_at_` for an access token and `lwo_rt_` for a refresh token. `/mcp`
-refuses an access token without its prefix, and `POST /oauth/token` refuses such a refresh token.
+refuses an access token without its prefix, and `POST /oauth/token` refuses such a refresh token. A
+key or a token on the host of another tenant answers 403 `api.key.tenant`.
 
 The `podcasts` API moves from an older server that minted `pc_oat_` and `pc_ort_` tokens. The move
 copies each old token into `api_oauth_tokens` with the SHA-256 of the whole token. Then the config

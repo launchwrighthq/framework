@@ -81,6 +81,10 @@
     "sweepExpired": {
       "ts": "sweepExpired",
       "py": "sweep_expired"
+    },
+    "tenantCache": {
+      "ts": "tenantCache",
+      "reason": "ts-helper"
     }
   }
 }

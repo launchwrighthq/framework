@@ -16,21 +16,21 @@ async function refuseOpenMoney(tx: Db, partner: PartnerRow): Promise<void> {
   const [open] = await tx
     .select({ id: payouts.id })
     .from(payouts)
-    .where(and(eq(payouts.partnerId, partner.id), eq(payouts.state, 'pending')))
+    .where(and(eq(payouts.tenantId, partner.tenantId), eq(payouts.partnerId, partner.id), eq(payouts.state, 'pending')))
     .limit(1);
   if (open !== undefined) {
     throw partnerError(409, 'partners.erase.payout', `The partner ${partner.slug} has an open payout. Decide it, then erase the owner.`, { slug: partner.slug, payoutId: open.id });
   }
   // A removed partner cannot ask for a payout, so its lines hold nothing that a wallet can take.
   if (partner.status === 'removed') return;
-  const { payments, currencies } = await waitingOf(tx, partner.id);
+  const { payments, currencies } = await waitingOf(tx, partner);
   if (payments > 0) {
     throw partnerError(409, 'partners.erase.waiting', `The partner ${partner.slug} has ${payments} payments that wait for a rate (${currencies.join(', ')}). Add the rates or remove the partner, then erase the owner.`, {
       slug: partner.slug,
       payments,
     });
   }
-  const sums = await tx.select({ currency: ledger.currency, minor: sum(ledger.amountMinor) }).from(ledger).where(eq(ledger.partnerId, partner.id)).groupBy(ledger.currency);
+  const sums = await tx.select({ currency: ledger.currency, minor: sum(ledger.amountMinor) }).from(ledger).where(and(eq(ledger.tenantId, partner.tenantId), eq(ledger.partnerId, partner.id))).groupBy(ledger.currency);
   const balance = sums.find((b) => Number(b.minor ?? 0) > 0);
   if (balance === undefined) return;
   throw partnerError(409, 'partners.erase.balance', `The partner ${partner.slug} has a balance of ${balance.minor} ${balance.currency} in minor units. Pay it out or remove the partner, then erase the owner.`, {
@@ -40,9 +40,9 @@ async function refuseOpenMoney(tx: Db, partner: PartnerRow): Promise<void> {
 }
 
 /** Wipes the wallets. A payout keeps a hash, because its address is NOT NULL. */
-async function wipeWallets(tx: Db, ids: string[], now: Date): Promise<void> {
-  await tx.update(partners).set({ payoutRail: null, payoutAddress: null }).where(inArray(partners.id, ids));
-  await tx.update(termsHistory).set({ payoutRail: null, payoutAddress: null }).where(inArray(termsHistory.partnerId, ids));
+async function wipeWallets(tx: Db, tenantId: string, ids: string[], now: Date): Promise<void> {
+  await tx.update(partners).set({ payoutRail: null, payoutAddress: null }).where(and(eq(partners.tenantId, tenantId), inArray(partners.id, ids)));
+  await tx.update(termsHistory).set({ payoutRail: null, payoutAddress: null }).where(and(eq(termsHistory.tenantId, tenantId), inArray(termsHistory.partnerId, ids)));
   const list = sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `);
   for (const t of erasableTables([payouts])) await eraseRows(tx, t, sql`${sql.identifier('partner_id')} in (${list})`, now);
 }
@@ -60,8 +60,8 @@ export function partnersUserDataHook(service: () => PartnerService): UserDataHoo
       if (ids.length === 0) return { partners: [], terms: [], payouts: [] };
       return {
         partners: owned.map((p) => ({ id: p.id, slug: p.slug, name: p.name, status: p.status, payoutRail: p.payoutRail, payoutAddress: p.payoutAddress, createdAt: p.createdAt })),
-        terms: await tx.select().from(termsHistory).where(inArray(termsHistory.partnerId, ids)),
-        payouts: await tx.select().from(payouts).where(inArray(payouts.partnerId, ids)),
+        terms: await tx.select().from(termsHistory).where(and(eq(termsHistory.tenantId, tenantId), inArray(termsHistory.partnerId, ids))),
+        payouts: await tx.select().from(payouts).where(and(eq(payouts.tenantId, tenantId), inArray(payouts.partnerId, ids))),
       };
     },
     async erase({ tx, tenantId, userId, now }) {
@@ -71,7 +71,7 @@ export function partnersUserDataHook(service: () => PartnerService): UserDataHoo
       for (const partner of owned) await refuseOpenMoney(tx, partner);
       const actor: Actor = { userId: 'system', tenantId, via: 'system' };
       for (const p of owned) if (p.status !== 'removed') await service().setActive(tenantId, p.id, { active: false }, actor, { tx });
-      await wipeWallets(tx, owned.map((p) => p.id), now);
+      await wipeWallets(tx, tenantId, owned.map((p) => p.id), now);
     },
   };
 }

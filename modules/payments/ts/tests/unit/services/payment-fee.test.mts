@@ -1,6 +1,6 @@
 // The fee of a payment: from the driver, else from the project's hook, stored and put in
 // payments.settled. A fee that cannot be right is left out.
-import type { Db } from '@launchwrighthq/db';
+import { currentTenant, type Db } from '@launchwrighthq/db';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type FakeWebhookBody, type Money, type PaymentFeeHook, payments } from '../../../src/index.mts';
@@ -44,6 +44,16 @@ describe('the fee of a settled payment', () => {
     });
     expect(await pay(world)).toEqual({ stored: { fee: 100n, state: 'succeeded' }, sent: { currency: 'USD', minor: '100' } });
     expect(seen).toEqual([{ driver: 'fake', amount: usd(1000n) }]);
+  });
+
+  it('runs the hook as the tenant of the payment', async () => {
+    const seen: unknown[] = [];
+    const world = withHook(({ payment }) => {
+      seen.push(currentTenant() === payment.tenantId);
+      return null;
+    });
+    await pay(world);
+    expect(seen).toEqual([true]);
   });
 
   it('is null when neither names one', async () => {

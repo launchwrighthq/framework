@@ -5,7 +5,7 @@
 import type { Db } from '@launchwrighthq/db';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { and, eq, gte, inArray, lt, lte, sql, sum } from 'drizzle-orm';
-import { ledger, paymentDisputes, payouts } from '../schema.mts';
+import { ledger, type PartnerRow, paymentDisputes, payouts } from '../schema.mts';
 
 /** The lines that earn: shares, their refunds, goal prices and their reversals. Settlement lines move money out and back. */
 export const EARNING_KINDS = ['share', 'refund', 'cpa', 'cpa_reversal'] as const;
@@ -77,7 +77,7 @@ export interface ShareBases {
   price: number;
 }
 
-export async function shareBasesOf(db: Db, partnerId: string): Promise<ShareBases> {
+export async function shareBasesOf(db: Db, partner: Pick<PartnerRow, 'id' | 'tenantId'>): Promise<ShareBases> {
   const [row] = await db
     .select({
       net: sql<number>`count(*) filter (where ${ledger.baseKind} = 'net')`.mapWith(Number),
@@ -85,7 +85,7 @@ export async function shareBasesOf(db: Db, partnerId: string): Promise<ShareBase
       price: sql<number>`count(*) filter (where ${ledger.baseKind} is distinct from 'net')`.mapWith(Number),
     })
     .from(ledger)
-    .where(and(eq(ledger.partnerId, partnerId), eq(ledger.kind, 'share')));
+    .where(and(eq(ledger.tenantId, partner.tenantId), eq(ledger.partnerId, partner.id), eq(ledger.kind, 'share')));
   return { net: row?.net ?? 0, price: row?.price ?? 0 };
 }
 

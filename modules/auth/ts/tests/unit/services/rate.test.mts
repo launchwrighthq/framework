@@ -3,8 +3,10 @@
 import { CACHE, FakeCacheDriver } from '@launchwrighthq/cache';
 import { RATE_POLICIES, type RatePolicies, type RateSubject } from '@launchwrighthq/http';
 import { afterEach, describe, expect, it } from 'vitest';
-import { policyNames } from '../../../src/services/rate.mts';
-import { Jar, type TestApp, testApp } from '../../support/app.mts';
+import { limitAttempt, policyNames } from '../../../src/services/rate.mts';
+import { Jar, TENANT, type TestApp, testApp } from '../../support/app.mts';
+
+const OTHER_TENANT = '0190f0f0-0000-7000-8000-0000000000bb';
 
 let t: TestApp | undefined;
 afterEach(async () => {
@@ -55,6 +57,20 @@ describe('auth sign-in limits with ratelimit policies', () => {
     expect(seen.every((s) => s.name === 'auth.sign-in.email')).toBe(true);
     expect(seen[0]?.subject.email).toMatch(/^[0-9a-f]{32}$/);
     expect(JSON.stringify(seen)).not.toContain('ada');
+  });
+
+  it('counts an email per tenant and an address over all tenants, for a policy keyed by one dimension', async () => {
+    t = await testApp();
+    const seen: Array<{ name: string; subject: RateSubject }> = [];
+    const named = policies({ 'auth.sign-in.email': 9, 'auth.sign-in.ip': 9 }, seen);
+    const deps = { cache: () => (t as TestApp).app.get(CACHE), policies: () => named, config: { limits: { failClosed: false } } };
+    for (const tenantId of [TENANT, OTHER_TENANT]) {
+      await limitAttempt(deps, { tenantId, ip: '192.0.2.1' }, 'password.email', '5/15m', 'ada@example.com', 0);
+      await limitAttempt(deps, { tenantId, ip: '192.0.2.1' }, 'password.ip', '5/15m', '192.0.2.1', 0);
+    }
+    const [emailA, ipA, emailB, ipB] = seen.map((s) => s.subject);
+    expect(emailB?.email).not.toBe(emailA?.email);
+    expect([ipB?.ip, emailB?.ip]).toEqual([ipA?.ip, emailA?.ip]);
   });
 
   it('prefers the policy of the method', async () => {

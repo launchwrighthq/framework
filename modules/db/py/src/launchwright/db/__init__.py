@@ -1,5 +1,5 @@
 """The public API of launchwright-db: engines, sessions, snapshot tables, migrations, the
-tenant helper, soft delete and erasure."""
+tenant helpers, soft delete and erasure."""
 
 from launchwright.db.provider import DbProvider
 from launchwright.db.services.commit import after_commit
@@ -65,7 +65,13 @@ from launchwright.db.services.tables import (
     read_snapshot,
     render_tables_py,
 )
-from launchwright.db.services.tenant import ScopedQuery, missing_tenant, scoped, tenant_column
+from launchwright.db.services.tenant import ScopedQuery, scoped, tenant_column
+from launchwright.db.services.tenant_context import (
+    as_tenant,
+    current_tenant,
+    missing_tenant,
+    require_tenant,
+)
 from launchwright.db.settings import (
     DbPoolSettings,
     DbPythonSettings,
@@ -102,10 +108,12 @@ __all__ = [
     "Snapshot",
     "SyncSession",
     "after_commit",
+    "as_tenant",
     "async_url",
     "check_lock_classes",
     "create_engine",
     "create_sync_engine",
+    "current_tenant",
     "deleted_at",
     "erase_rows",
     "generate_tables_py",
@@ -126,6 +134,7 @@ __all__ = [
     "read_migrations",
     "read_snapshot",
     "render_tables_py",
+    "require_tenant",
     "restore",
     "scoped",
     "session",

@@ -3,7 +3,7 @@
 import { AUTH } from '@launchwrighthq/auth';
 import type { TwinBuilder } from '@launchwrighthq/console';
 import type { RequestContext } from '@launchwrighthq/http';
-import { DB } from '@launchwrighthq/db';
+import { asTenant, DB } from '@launchwrighthq/db';
 import { CLOCK, CONFIG, z } from '@launchwrighthq/kernel';
 import type { ReferralsConfig } from '@launchwrighthq/referrals';
 import type { ShareOptions } from '@launchwrighthq/referrals/client';
@@ -284,7 +284,8 @@ export const searchTargets = twin({
   async handle({ ctx, scope, input }) {
     const target = ctx.get(CONTENT_TARGETS).find(input.kind);
     if (target === undefined) return { rows: [] };
-    return { rows: await target.search({ db: ctx.get(DB), tenantId: scope.org.tenantId }, input.q, 20) };
+    const { tenantId } = scope.org;
+    return { rows: await asTenant(tenantId, () => target.search({ db: ctx.get(DB), tenantId }, input.q, 20)) };
   },
 });
 

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { BootError, createApp } from '@launchwrighthq/kernel';
 import { pgTable, text } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
-import { col, DB, dbProvider, DEFAULT_TENANT_ID, scopedQuery, table, TENANT_SCOPE, tenantScope } from '../../src/index.mts';
+import { asTenant, bindRequestTenant, col, DB, currentTenant, dbProvider, DEFAULT_TENANT_ID, runInAppFrame, runInTenantFrame, scopedQuery, table, TENANT_SCOPE, tenantScope } from '../../src/index.mts';
 import { users } from '../support/auth-schema.mts';
 import { KIT_BASELINE, KIT_HISTORY } from '../support/drizzle-kit.mts';
 
@@ -75,6 +75,52 @@ describe('dbProvider', () => {
   it('gives the default tenant to each scope when defaultTenant is true', async () => {
     const app = await boot({ db: { driver: 'pglite', defaultTenant: true } });
     expect(app.createScope().get(TENANT_SCOPE).tenantId).toBe(DEFAULT_TENANT_ID);
+    await app.shutdown();
+  });
+
+  it('makes the default tenant the ambient tenant only when defaultTenant is true', async () => {
+    const single = await boot({ db: { driver: 'pglite', defaultTenant: true } });
+    expect(currentTenant()).toBe(DEFAULT_TENANT_ID);
+    await single.shutdown();
+    const many = await boot({ db: { driver: 'pglite' } });
+    expect(currentTenant()).toBeUndefined();
+    await many.shutdown();
+  });
+
+  it('keeps the default tenant of each of two apps in one process', async () => {
+    const parcels = table('shop', 'parcels', { id: col.id() }, { tenant: true });
+    const single = await boot({ db: { driver: 'pglite', defaultTenant: true } });
+    const many = await boot({ db: { driver: 'pglite' } });
+    const params = (app: typeof single) => app.get(DB).select().from(parcels).toSQL().params;
+    const missing = expect.objectContaining({ code: 'db.tenant.missing' });
+    try {
+      expect(params(single)).toEqual([DEFAULT_TENANT_ID]);
+      expect(() => params(many)).toThrow(missing);
+      expect([single, many].map((app) => runInAppFrame(app, () => currentTenant()))).toEqual([DEFAULT_TENANT_ID, undefined]);
+      expect(currentTenant()).toBeUndefined();
+    } finally {
+      await many.shutdown();
+    }
+    expect(params(single)).toEqual([DEFAULT_TENANT_ID]);
+    expect(currentTenant()).toBe(DEFAULT_TENANT_ID);
+    await single.shutdown();
+    expect(currentTenant()).toBeUndefined();
+  });
+
+  it('binds the ambient tenant and TENANT_SCOPE of a request with one call', async () => {
+    const [ann, bob] = ['0190f0f0-0000-7000-8000-00000000000a', '0190f0f0-0000-7000-8000-00000000000b'] as const;
+    const app = await boot({ db: { driver: 'pglite' } });
+    const scope = app.createScope();
+    runInAppFrame(scope, () => {
+      bindRequestTenant(scope, ann);
+      expect([currentTenant(), scope.get(TENANT_SCOPE).tenantId]).toEqual([ann, ann]);
+      expect(() => bindRequestTenant(scope, bob)).toThrow(expect.objectContaining({ code: 'db.tenant.rebound' }));
+      expect([currentTenant(), scope.get(TENANT_SCOPE).tenantId]).toEqual([ann, ann]);
+    });
+    const other = app.createScope();
+    await expect(asTenant(ann, () => bindRequestTenant(other, bob))).rejects.toMatchObject({ code: 'db.tenant.rebound' });
+    expect(() => bindRequestTenant(other, bob)).toThrow(expect.objectContaining({ code: 'db.tenant.missing' }));
+    expect(() => runInTenantFrame(() => other.get(TENANT_SCOPE))).toThrow(expect.objectContaining({ code: 'db.tenant.missing' }));
     await app.shutdown();
   });
 

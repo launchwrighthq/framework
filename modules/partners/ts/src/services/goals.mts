@@ -3,7 +3,7 @@
 // the terms locks it for the partner, who must not set what it is paid for. A goal guard keeps a
 // goal that an integration needs: the integrations of a partner register one.
 import type { AuditLog } from '@launchwrighthq/audit';
-import type { Db, WriteOptions } from '@launchwrighthq/db';
+import { asTenant, type Db, type WriteOptions } from '@launchwrighthq/db';
 import type { Actor, Clock } from '@launchwrighthq/kernel';
 import { systemClock } from '@launchwrighthq/kernel';
 import type { NamedRegistry } from '@launchwrighthq/referrals';
@@ -49,7 +49,7 @@ export interface GoalInput {
  * tells who paid. A goal with a price is not withheld, because the partner is paid for it.
  */
 export async function withheldGoals(service: Pick<GoalService, 'paymentKinds'>, db: Db, partner: PartnerRow): Promise<ReadonlySet<string>> {
-  return partner.paymentsVisible ? new Set() : new Set((await service.paymentKinds(partner.id, { tx: db })).unpriced);
+  return partner.paymentsVisible ? new Set() : new Set((await service.paymentKinds(partner, { tx: db })).unpriced);
 }
 
 /** Who writes a goal. */
@@ -126,7 +126,9 @@ export class GoalService {
       .from(goals)
       .where(and(eq(goals.partnerId, partnerId), opts.removed === true ? undefined : isNull(goals.removedAt)))
       .orderBy(asc(goals.number));
-    const [met, prices] = await Promise.all([this.metByNumber(this.db, partnerId), goalPricesOf(this.db, partnerId)]);
+    const [first] = rows;
+    if (first === undefined) return [];
+    const [met, prices] = await Promise.all([this.metByNumber(this.db, partnerId), goalPricesOf(this.db, { id: partnerId, tenantId: first.tenantId })]);
     return rows.map((r) => view(r, met.get(r.number) ?? 0, prices));
   }
 
@@ -134,12 +136,12 @@ export class GoalService {
    * The fact kinds of the goals on payments, removed goals too. A goal with a price in the terms in
    * force stands in `priced`: it says what the partner earns.
    */
-  async paymentKinds(partnerId: string, opts: WriteOptions = {}): Promise<{ priced: string[]; unpriced: string[] }> {
+  async paymentKinds(partner: Pick<PartnerRow, 'id' | 'tenantId'>, opts: WriteOptions = {}): Promise<{ priced: string[]; unpriced: string[] }> {
     const db = opts.tx ?? this.db;
     const names = this.deps.conditions.list().filter((c) => c.payments === true).map((c) => c.name);
-    const rows = names.length === 0 ? [] : await db.select().from(goals).where(and(eq(goals.partnerId, partnerId), inArray(sql`${goals.condition}->>'kind'`, names)));
+    const rows = names.length === 0 ? [] : await db.select().from(goals).where(and(eq(goals.tenantId, partner.tenantId), eq(goals.partnerId, partner.id), inArray(sql`${goals.condition}->>'kind'`, names)));
     if (rows.length === 0) return { priced: [], unpriced: [] };
-    const prices = await goalPricesOf(db, partnerId);
+    const prices = await goalPricesOf(db, partner);
     const kinds = (priced: boolean): string[] => rows.filter((r) => isPriced(prices, r.number) === priced).map((r) => goalKind(r.number));
     return { priced: kinds(true), unpriced: kinds(false) };
   }
@@ -175,7 +177,7 @@ export class GoalService {
         .select({ n: max(goals.number) })
         .from(goals)
         .where(eq(goals.partnerId, partner.id));
-      const used = Object.keys(await goalPricesOf(tx, partner.id)).map(Number);
+      const used = Object.keys(await goalPricesOf(tx, partner)).map(Number);
       const [made] = await tx
         .insert(goals)
         .values({ tenantId: partner.tenantId, partnerId: partner.id, number: Math.max(top?.n ?? 0, ...used) + 1, name, condition, createdBy: actor.userId })
@@ -200,7 +202,7 @@ export class GoalService {
   async update(partner: PartnerRow, number: number, patch: Partial<GoalInput>, actor: Actor, opts: GoalWriteOptions = {}): Promise<GoalView> {
     const { row, prices } = await this.db.transaction(async (tx) => {
       await lockPartner(tx, partner.id);
-      const prices = await goalPricesOf(tx, partner.id);
+      const prices = await goalPricesOf(tx, partner);
       const before = await this.locked(tx, partner.id, number);
       const name = patch.name === undefined ? before.name : checkName(patch.name);
       const condition = patch.condition === undefined ? before.condition : this.checkCondition(patch.condition);
@@ -227,11 +229,11 @@ export class GoalService {
     return this.db.transaction(async (tx) => {
       await lockPartner(tx, partner.id);
       const row = await this.locked(tx, partner.id, number);
-      const prices = await goalPricesOf(tx, partner.id);
+      const prices = await goalPricesOf(tx, partner);
       this.refusePriced(prices, number, opts);
       this.refusePaymentGoal(row.condition, opts);
       const blockers: string[] = [];
-      for (const guard of this.deps.guards.list()) blockers.push(...(await guard.blockers(tx, row)));
+      for (const guard of this.deps.guards.list()) blockers.push(...(await asTenant(row.tenantId, () => guard.blockers(tx, row))));
       if (blockers.length > 0) {
         throw partnerError(409, 'partners.goal.needed', `Goal ${number} is the only goal of ${blockers.join(', ')}.`, { number, blockers });
       }

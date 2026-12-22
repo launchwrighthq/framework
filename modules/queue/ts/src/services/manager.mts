@@ -18,6 +18,8 @@ import { type EventEnvelope, type Outbox, writeQueueEvent } from './outbox.mts';
 import { type GaugeSink, QueueMetrics } from './metrics.mts';
 import { Scheduler, schedulerLockName } from './schedule.mts';
 import { silentLog } from './silent-log.mts';
+import { rowTenant } from './tenants.mts';
+import { ACTIVE_TENANTS } from '../tokens.mts';
 import { QueueWorker, type Worker, type WorkerDeps, type WorkerOptions } from './worker.mts';
 
 export interface DispatchOptions {
@@ -25,9 +27,9 @@ export interface DispatchOptions {
   runAt?: Date;
   /** A higher number runs first. Needs `priority`. */
   priority?: number;
-  /** At most one live job per kind and key. Needs `dedupe` or `exactlyOnceWindow`. */
+  /** At most one live job per kind, tenant and key. Needs `dedupe` or `exactlyOnceWindow`. */
   dedupeKey?: string;
-  /** The tenant of the job. Default null (a system job). */
+  /** The tenant of the job. Null makes a system job. Default the ambient tenant, else null. */
   tenantId?: string | null;
   /** A wait event that the end of the job resumes. Needs `notify`. */
   notify?: string;
@@ -311,7 +313,7 @@ export class QueueManager extends Manager<QueueDriver> {
     return {
       kind: def.kind,
       payload: value === undefined ? {} : value,
-      tenantId: opts.tenantId ?? null,
+      tenantId: rowTenant(opts.tenantId),
       maxAttempts: (isRemoteJob(def) ? undefined : def.maxAttempts) ?? this.settings.maxAttempts,
       ...(opts.runAt ? { runAt: opts.runAt } : {}),
       ...(opts.priority !== undefined ? { priority: opts.priority } : {}),
@@ -473,11 +475,13 @@ export class QueueManager extends Manager<QueueDriver> {
     const scheduler = useScheduler
       ? new Scheduler(
           this.container.get(DB),
-          (def, o) => this.dispatch(def, undefined, this.driver().supports('dedupe') || this.driver().supports('exactlyOnceWindow') ? o : o.tx ? { tx: o.tx } : {}),
+          (def, { dedupeKey, ...o }) => this.dispatch(def, undefined, this.driver().supports('dedupe') || this.driver().supports('exactlyOnceWindow') ? { ...o, dedupeKey } : o),
           this.log,
           this.driver().clock,
           this.settings.scheduler.lock ?? schedulerLockName(appName),
           this.driver().supports('transactional') ? 'transaction' : 'dispatch-first',
+          () => (this.container.has(ACTIVE_TENANTS) ? this.container.get(ACTIVE_TENANTS) : undefined),
+          this.container,
         )
       : undefined;
     return new QueueWorker(

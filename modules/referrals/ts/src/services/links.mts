@@ -104,8 +104,8 @@ export class LinkService {
     if (shown !== undefined) {
       // The insert takes the owner key of `into`, so a link that another replica makes now waits.
       const [free] = await tx.insert(links).values({ tenantId, token: mintToken(this.prefix), ownerId: into, kind: 'user' }).onConflictDoNothing().returning({ id: links.id });
-      if (free !== undefined) await tx.delete(links).where(eq(links.id, free.id));
-      else await tx.update(links).set({ foldedAt: sql`now()`, foldedFrom: from }).where(eq(links.id, shown.id));
+      if (free !== undefined) await tx.delete(links).where(and(eq(links.tenantId, tenantId), eq(links.id, free.id)));
+      else await tx.update(links).set({ foldedAt: sql`now()`, foldedFrom: from }).where(and(eq(links.tenantId, tenantId), eq(links.id, shown.id)));
     }
     await tx
       .update(links)

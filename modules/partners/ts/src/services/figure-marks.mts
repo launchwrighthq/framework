@@ -51,7 +51,7 @@ export const figureTwin = twinEndpoints<PartnerOrg>({ sees: seesFigure });
  */
 export async function hiddenKinds(ctx: RequestContext, scope: PartnerScope): Promise<ReadonlySet<string>> {
   if (seesPayments(scope)) return new Set();
-  const goals = await ctx.get(PARTNER_GOALS).paymentKinds(scope.org.id);
+  const goals = await ctx.get(PARTNER_GOALS).paymentKinds(scope.org);
   return new Set([...PAYMENT_KINDS, ...goals.unpriced, ...(seesFigure(scope, SETTLEMENTS) ? [] : goals.priced)]);
 }
 

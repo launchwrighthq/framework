@@ -86,8 +86,8 @@ export async function settlementsPage(db: Db, p: PartnerRow, q: SettlementsQuery
     withdrawnOf(db, p.id),
     deps.payouts.list(p.id),
     earningsOf(db, p.id, { group: q.group, from: q.earningsFrom, now: q.now }),
-    shareBasesOf(db, p.id),
-    waitingOf(db, p.id),
+    shareBasesOf(db, p),
+    waitingOf(db, p),
   ]);
   const requests = rows.map((r) => payoutLine(r, deps.rails));
   const open = requests.find((r) => r.state === 'pending') ?? null;

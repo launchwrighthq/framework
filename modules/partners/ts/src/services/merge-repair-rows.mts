@@ -52,7 +52,7 @@ const partnerScopes = (column: unknown): SQL => sql`${column} ?| array[${sql.joi
 
 /** A line that stays with the closed account: the second line of a goal and its reversing line. */
 const reversed = sql`(${ledger.kind} = 'cpa_reversal' or (${ledger.kind} = 'cpa' and exists (
-  select 1 from ${ledger} as r where r.kind = 'cpa_reversal' and r.partner_id = ${ledger.partnerId} and r.goal_number = ${ledger.goalNumber} and r.user_id = ${ledger.userId})))`;
+  select 1 from ${ledger} as r where r.kind = 'cpa_reversal' and r.tenant_id = ${ledger.tenantId} and r.partner_id = ${ledger.partnerId} and r.goal_number = ${ledger.goalNumber} and r.user_id = ${ledger.userId})))`;
 
 /** Each place that names an account, with the condition that ties a row to `folded.closed`. */
 const PLACES: ReadonlyArray<{ name: string; table: PgTable; names: SQL }> = [

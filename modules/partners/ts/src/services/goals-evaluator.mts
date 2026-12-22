@@ -1,7 +1,7 @@
 // The goal evaluator: for one user of a partner, each live goal whose condition holds writes the
 // fact `goal.<number>` and locks the goal, in one transaction. The fact hooks run it, the hooks of
 // `auth` and `payments` run it, and a sweep catches the users whose facts changed since a time.
-import type { Db } from '@launchwrighthq/db';
+import { asTenant, type Db } from '@launchwrighthq/db';
 import { type Clock, systemClock } from '@launchwrighthq/kernel';
 import type { NamedRegistry } from '@launchwrighthq/referrals';
 import { and, eq, gte, isNotNull, isNull, like, sql } from 'drizzle-orm';
@@ -64,7 +64,7 @@ export class GoalEvaluator {
   private async holds(tx: Db, s: GoalSubject, goal: GoalRow): Promise<boolean> {
     const condition = this.deps.conditions.find(goal.condition.kind);
     if (condition === undefined) return false;
-    return condition.met({ db: tx, tenantId: s.tenantId, partnerId: s.partnerId, userId: s.userId, targets: this.deps.targets }, goal.condition.params);
+    return asTenant(s.tenantId, () => condition.met({ db: tx, tenantId: s.tenantId, partnerId: s.partnerId, userId: s.userId, targets: this.deps.targets }, goal.condition.params));
   }
 
   /**
@@ -75,7 +75,7 @@ export class GoalEvaluator {
    * the meantime gets no fact.
    */
   private async lock(tx: Db, goal: GoalRow): Promise<boolean> {
-    await tx.select({ id: partners.id }).from(partners).where(eq(partners.id, goal.partnerId)).for('share');
+    await tx.select({ id: partners.id }).from(partners).where(and(eq(partners.id, goal.partnerId), eq(partners.tenantId, goal.tenantId))).for('share');
     const now = (this.deps.clock ?? systemClock).date().toISOString();
     const done = await tx
       .update(goals)

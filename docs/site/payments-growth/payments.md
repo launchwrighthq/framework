@@ -265,8 +265,9 @@ const { payment: attempt, reused } = await app.get(PAYMENTS).retry(order.id, met
 ```
 
 An order takes at most `quotes.perOrderPerHour` attempts in one hour (default 10). More throw
-`payments.quote.limit`. A paid order throws `payments.order.not_payable`. An earlier payment of the
-order still settles it.
+`payments.quote.limit`. A paid order throws `payments.order.not_payable`. In the request or job of
+a tenant, an order of another tenant throws `payments.not-found`. An earlier payment of the order still
+settles it.
 
 ## Selling a Subscription {#selling-a-subscription}
 

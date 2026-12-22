@@ -211,7 +211,8 @@ Driver notes:
   `pending` or `expired` order, for example with another chain or asset. An open payment of the same
   method younger than `quotes.reuseMs` comes back with `reused: true` and no provider call. Past
   `quotes.perOrderPerHour` attempts in one hour it throws `payments.quote.limit`. A paid order
-  throws `payments.order.not_payable`. An earlier payment of the order still settles it.
+  throws `payments.order.not_payable`. An earlier payment of the order still settles it. In the
+  frame of a tenant, an order of another tenant throws `payments.not-found`.
 - **Webhook lookups.** A webhook names no tenant, so the lookup by `(driver, provider_ref)` reads
   across tenants. Each write after it is scoped to the payment's tenant.
 

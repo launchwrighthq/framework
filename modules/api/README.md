@@ -186,8 +186,8 @@ an OAuth access token, and a refresh or a code exchange of such a user gives `in
 
 - `create(actor, { name, scopes, expiresAt? })` gives the key once. Each scope must be a permission
   leaf (`api.key.scope`) that the actor holds (`api.key.not-held`).
-- `verify(key)` gives the record of a live key. It writes `last_used_at` at most once per
-  `api.keys.touchSeconds`.
+- `verify(key, tenantId?)` gives the record of a live key. It writes `last_used_at` at most once per
+  `api.keys.touchSeconds`. With `tenantId`, a key of another tenant throws 403 `api.key.tenant`.
 - `list(tenantId, userId?)` and `revoke(tenantId, id)` work in one tenant.
 - `rotate(tenantId, id)` gives a live key a new secret on the same row: the name, the scopes and the
   lookup part stay, and the old key stops at once. It gives the new key once.
@@ -288,7 +288,11 @@ Without the `ratelimit` module, a bearer request fails with `api.rate.store` (in
 
 The provider adds `apiKeyGuard` to `HTTP_GUARDS`. It handles routes with `auth: 'api-key'` and
 declares `enforces: ['auth']`. With a `Bearer lw_...` header, it sets `ctx.actor` to
-`{ id, userId, tenantId, via: 'api-key', scopes, scopeLeaves, keyId }` and binds `TENANT_SCOPE`.
+`{ id, userId, tenantId, via: 'api-key', scopes, scopeLeaves, keyId }`, binds `TENANT_SCOPE`
+and sets the ambient tenant of the queries.
+When the host of the request already bound a tenant, a key of another tenant gives 403
+`api.key.tenant`, and the message names no tenant. With config `db.defaultTenant`, that tenant is
+the default tenant. On a host with no tenant, the key sets the tenant.
 `scopeLeaves` holds each scope through `api.scopes.aliases`. A forward route of the `http` module
 signs those leaves under `v2`, so a Python app checks them. A bad key gives
 401 `api.key.invalid` with `WWW-Authenticate: Bearer error="invalid_token"`. Without a key, a route
@@ -324,7 +328,8 @@ It takes one message or a batch of 1 to 100. A body of notifications only gives 
   text, or a function of the request context (`McpInstructions`) that each `initialize` calls, so
   the text can follow live config. No other method calls it.
 - Auth: a `Bearer lw_...` API key or a `Bearer lwo_at_...` OAuth access token (see
-  `api.oauth.tokenPrefixes`). The actor has
+  `api.oauth.tokenPrefixes`). A key or token of another tenant than the one of the request host gives
+  403 `api.key.tenant`. The actor has
   `via: 'mcp'`, so the audit rows show the channel. Without a valid bearer: 401 with
   `WWW-Authenticate: Bearer resource_metadata="<origin>/.well-known/oauth-protected-resource"`.
 - Tools: each catalogue entry with `mcp` set. `tools/list` shows only the tools the caller may call.

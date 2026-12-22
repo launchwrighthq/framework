@@ -11,6 +11,9 @@ import { checkChannel, errorOf, listenPg, listenPglite, type Unlisten } from './
 import { memoryPglite } from './memory-pglite.mts';
 import { checkSchemaName, checkTableMap, DEFAULT_SCHEMA, type RenameBy, resolveTableName, type TableMap, tableRenames } from './names.mts';
 import { type AnyOrm, identityDialect, mapDialect, pgliteOrm, pgOrm } from './orm.mts';
+import { DEFAULT_TENANT_ID } from './tenant.mts';
+import { keepTenant, withoutTenant } from './tenant-context.mts';
+import { fallbackOf, type TenantFallback } from './tenant-render.mts';
 import { type DbVitalsSink, observePglite, observePool, vitalsSource, watchDbVitals } from './vitals.mts';
 import { DELETE_CHUNK, PG_TIMEOUT_DEFAULTS } from '../config.mts';
 
@@ -117,6 +120,11 @@ export interface DbOptions {
   schema?: string | undefined;
   /** The rows of one delete statement of `deleteInChunks` and `purgeSoftDeleted`. Default `DELETE_CHUNK`. */
   deleteChunk?: number | undefined;
+  /**
+   * True: a query on a tenant table outside a bound tenant takes `DEFAULT_TENANT_ID`. False: it
+   * throws `db.tenant.missing`. Absent: it takes the default tenant of the app around the query.
+   */
+  defaultTenant?: boolean | undefined;
   /** The pool of the `pg` driver. Absent fields keep the node-postgres defaults. */
   pool?: PoolSettings | undefined;
   /** Session settings of each `pg` connection. Absent fields keep the server defaults. */
@@ -294,7 +302,7 @@ function wrap(orm: AnyOrm, ctx: DbContext, source: Source, close: () => Promise<
       return out;
     },
     async afterCommit(fn: AfterCommit): Promise<void> {
-      if (pending) pending.push(fn);
+      if (pending) pending.push(keepTenant(fn));
       else await fn();
     },
     reserve(): Promise<ReservedConnection> {
@@ -314,7 +322,8 @@ function wrap(orm: AnyOrm, ctx: DbContext, source: Source, close: () => Promise<
       }
     },
     listen(channel: string, onNotify: (payload: string) => void, onLost: (error: Error) => void = () => undefined): Promise<Unlisten> {
-      return listenOn(source, channel, onNotify, onLost);
+      // A notification can arrive on a connection that a request of one tenant opened.
+      return listenOn(source, channel, withoutTenant(onNotify), withoutTenant(onLost));
     },
     close,
   };
@@ -330,7 +339,7 @@ function wrap(orm: AnyOrm, ctx: DbContext, source: Source, close: () => Promise<
  */
 export function outermostView(tx: Db): Db {
   const closeTx = refuseClose('db.close.transaction', 'close() is not allowed inside a transaction. Close the Db that opened it.');
-  return wrap(tx.orm as unknown as AnyOrm, contextOf(tx.dialect, tx.tables, tx.schema, tx.deleteChunk, tx.renameBy), { kind: 'scoped', scope: 'transaction' }, closeTx);
+  return wrap(tx.orm as unknown as AnyOrm, contextOf(tx.dialect, tx.tables, tx.schema, tx.deleteChunk, tx.renameBy, fallbackOf(tx)), { kind: 'scoped', scope: 'transaction' }, closeTx);
 }
 
 function once(fn: () => Promise<void>): () => Promise<void> {
@@ -338,10 +347,10 @@ function once(fn: () => Promise<void>): () => Promise<void> {
   return () => (done ??= fn());
 }
 
-function contextOf(driver: DbDriver, map: TableMap, schema: string, deleteChunk: number = DELETE_CHUNK, renameBy: RenameBy = 'name'): DbContext {
+function contextOf(driver: DbDriver, map: TableMap, schema: string, deleteChunk: number = DELETE_CHUNK, renameBy: RenameBy = 'name', fallback?: TenantFallback): DbContext {
   // Both ways refuse a chained map with `db.table.chain`, so a project can switch between them.
-  const renames = tableRenames(map);
-  return { driver, map, renameBy, schema, deleteChunk, sqlDialect: renameBy === 'identity' ? identityDialect(map) : mapDialect(renames) };
+  tableRenames(map);
+  return { driver, map, renameBy, schema, deleteChunk, sqlDialect: renameBy === 'identity' ? identityDialect(map, fallback) : mapDialect(map, fallback) };
 }
 
 /**
@@ -389,10 +398,11 @@ function pgliteDataDir(dataDir: string): string {
 export function openDb(opts: DbOptions): Db {
   const map = checkTableMap(opts.tables ?? {});
   const schema = checkSchemaName(opts.schema ?? DEFAULT_SCHEMA);
+  const fallback = opts.defaultTenant === undefined ? undefined : opts.defaultTenant ? DEFAULT_TENANT_ID : null;
   const searchPath = schema === DEFAULT_SCHEMA ? [] : ['-c', `search_path=${schema}`];
   if (opts.driver === 'pglite') {
     // The map is checked before PGlite starts, so a bad map opens nothing.
-    const ctx = contextOf('pglite', map, schema, opts.deleteChunk, opts.renameBy);
+    const ctx = contextOf('pglite', map, schema, opts.deleteChunk, opts.renameBy, fallback);
     const startParams = searchPath.length === 0 ? {} : { startParams: [...PGlite.defaultStartParams, ...searchPath] };
     const client = opts.dataDir ? new PGlite({ dataDir: pgliteDataDir(opts.dataDir), ...startParams }) : memoryPglite(startParams);
     return withVitals(pgliteDbIn(client, ctx), opts, (sink, clock) => observePglite(client, sink, clock));
@@ -403,7 +413,7 @@ export function openDb(opts: DbOptions): Db {
   if (!opts.url) {
     throw new LaunchwrightError('db.url', 'The pg driver needs a url.', { context: { key: 'url' } });
   }
-  const ctx = contextOf('pg', map, schema, opts.deleteChunk, opts.renameBy);
+  const ctx = contextOf('pg', map, schema, opts.deleteChunk, opts.renameBy, fallback);
   const settings = withTimeoutDefaults(opts);
   const pool = new pg.Pool(pgPoolConfig(opts.url, searchPath, settings));
   logPoolErrors(pool, opts.log ?? jsonLogger());

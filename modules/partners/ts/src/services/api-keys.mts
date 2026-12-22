@@ -119,10 +119,11 @@ export class PartnerApiKeyService {
 
   /**
    * The row of a live key, or undefined for a malformed, unknown or revoked key. The key of a
-   * person whose account is blocked, deleted or merged gives 403 `api.key.suspended`.
+   * person whose account is blocked, deleted or merged gives 403 `api.key.suspended`. A key of another
+   * tenant than `tenantId` gives 403 `api.key.tenant`.
    */
-  verify(key: string): Promise<PartnerApiKeyRow | undefined> {
-    return this.keys.verify(key);
+  verify(key: string, tenantId?: string): Promise<PartnerApiKeyRow | undefined> {
+    return this.keys.verify(key, tenantId);
   }
 
   private async audit(tx: Db, actor: Actor, action: string, partner: PartnerRow, row: PartnerApiKeyRow, before: unknown, after: unknown): Promise<void> {

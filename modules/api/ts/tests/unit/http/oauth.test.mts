@@ -3,11 +3,12 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DB } from '@launchwrighthq/db';
+import { buildHonoApp, HTTP_MIDDLEWARE } from '@launchwrighthq/http';
 import { ACCOUNTS } from '@launchwrighthq/kernel';
 import { PERMISSIONS, RBAC } from '@launchwrighthq/rbac';
 import { afterEach, describe, expect, it } from 'vitest';
-import { apiConfig, OAUTH, OAuthService, s256, type StoredRequest, validRedirect } from '../../../src/index.mts';
-import { bootApi, EDITOR, json, READER, type TestApi } from '../../support/api.mts';
+import { apiConfig, apiRoutes, OAUTH, OAuthService, s256, type StoredRequest, validRedirect } from '../../../src/index.mts';
+import { bootApi, EDITOR, json, READER, T2, tenantHost, type TestApi } from '../../support/api.mts';
 
 const VERIFIER = 'v'.repeat(43) + '-._~';
 const REDIRECT = 'http://127.0.0.1:33418/callback';
@@ -97,6 +98,20 @@ describe('POST /oauth/token', () => {
     t.app.instance(ACCOUNTS, { status: async () => 'blocked' });
     const res = await t.hono.request('/oauth/token', json({ grant_type: 'refresh_token', refresh_token: set.refresh_token, client_id: clientId }));
     expect({ status: res.status, error: ((await res.json()) as { error: string }).error }).toEqual({ status: 400, error: 'invalid_grant' });
+  });
+});
+
+describe('POST /mcp on the host of a tenant', () => {
+  it('refuses a token and an API key of another tenant', async () => {
+    const t = await boot();
+    const set = await tokens(t);
+    const key = await t.key(EDITOR, ['notes.read']);
+    t.app.instance(HTTP_MIDDLEWARE, [tenantHost(T2), ...t.app.get(HTTP_MIDDLEWARE)]);
+    const hono = buildHonoApp(t.app, [apiRoutes(t.app, t.catalogue)]);
+    for (const bearer of [set.access_token ?? '', key]) {
+      const res = await hono.request('/mcp', mcpPing(bearer));
+      expect([res.status, ((await res.json()) as { error: { code: string } }).error.code]).toEqual([403, 'api.key.tenant']);
+    }
   });
 });
 

@@ -6,7 +6,7 @@ import { sql, type SQLWrapper } from 'drizzle-orm';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { dbCommand, type DbCommandOptions } from '../../../src/commands/db.command.mts';
-import { type Db, openDb } from '../../../src/index.mts';
+import { asTenant, type Db, type DbConfig, DEFAULT_TENANT_ID, openDb } from '../../../src/index.mts';
 import { migrationsTable, readMigrations } from '../../../src/services/migrate.mts';
 import { catalogDump, pgliteScratch } from '../../support/catalog-dump.mts';
 import { drizzleKitMigrate, KIT_BASELINE, KIT_HISTORY, KIT_TAGS } from '../../support/drizzle-kit.mts';
@@ -145,7 +145,7 @@ describe('lw db', () => {
     expect(err.at(-1)).toMatch(/^db\.diff\.name: /);
     expect(await dbCommand.run(['nope'], opts)).toBe(2);
     expect(err.join('\n')).toMatch(/lw db pending/);
-    expect(err.at(-1)).toMatch(/lw db seed/);
+    expect(err.at(-1)).toMatch(/--tenant runs them in that tenant/);
   });
 
   it.each([
@@ -166,7 +166,7 @@ describe('lw db', () => {
     const { out, err, opts } = options(cwd, { config: { db: { driver: 'pglite', adopt: { from: 'baseline', through: '0000_baseline.sql' } } } });
     expect(await dbCommand.run(args, opts)).toBe(2);
     expect(err[0]).toMatch(message);
-    expect(err.at(-1)).toMatch(/lw db seed/);
+    expect(err.at(-1)).toMatch(/--tenant runs them in that tenant/);
     expect(out).toEqual([]);
   });
 
@@ -243,6 +243,29 @@ describe('lw db', () => {
     expect((await pglite.execute(sql`select count(*)::int as n from seeded`)).rows).toEqual([{ n: 4 }]);
     expect(await dbCommand.run(['seed', 'nope'], opts)).toBe(1);
     expect(err.at(-1)).toMatch(/^db\.seed\.unknown: No seed nope/);
+  });
+
+  it('seed takes the tenant of --tenant, else the bound tenant, else the one of db.defaultTenant', async () => {
+    const cwd = await project();
+    const connect = async (cfg: DbConfig): Promise<Db> => {
+      const pglite = track(openDb(cfg));
+      return { ...pglite, close: async () => undefined };
+    };
+    const index = join(import.meta.dirname, '../../../src/index.mts');
+    const seeds = join(cwd, 'packages/db/seeds');
+    await mkdir(seeds, { recursive: true });
+    await writeFile(join(seeds, 'tenant.mts'), `import { currentTenant } from ${JSON.stringify(index)};\nexport default async ({ out }) => out(\`tenant ${'${currentTenant()}'}\`);\n`);
+    const tenant = '0190f0f0-0000-7000-8000-00000000000a';
+    const seen = async (args: string[], db: Record<string, unknown>) => {
+      const { out, err, opts } = options(cwd, { connect, config: { db: { driver: 'pglite', ...db } } });
+      return { code: await dbCommand.run(['seed', ...args], opts), out, err };
+    };
+    expect(await seen([], {})).toEqual({ code: 0, out: ['tenant undefined', 'seeded tenant'], err: [] });
+    expect(await seen([], { defaultTenant: true })).toMatchObject({ out: [`tenant ${DEFAULT_TENANT_ID}`, 'seeded tenant'] });
+    expect(await seen(['--tenant', tenant], { defaultTenant: true })).toMatchObject({ out: [`tenant ${tenant}`, 'seeded tenant'] });
+    expect(await asTenant(tenant, () => seen([], { defaultTenant: true }))).toMatchObject({ out: [`tenant ${tenant}`, 'seeded tenant'] });
+    const bad = await seen(['--tenant', 'acme'], {});
+    expect([bad.code, bad.out, bad.err[0]]).toEqual([1, [], expect.stringMatching(/^db\.tenant\.invalid/)]);
   });
 
   it('finds the project schema and extension files by default; module tables come only through sources', async () => {

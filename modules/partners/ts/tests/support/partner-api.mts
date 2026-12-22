@@ -5,9 +5,9 @@
 import { API_KEYS, apiRoutes, buildCatalogue } from '@launchwrighthq/api';
 import { AUTH, AUTH_METHODS, type FakeMethod } from '@launchwrighthq/auth';
 import { consoleRoutes } from '@launchwrighthq/console';
-import { DB, type Db } from '@launchwrighthq/db';
+import { bindRequestTenant, DB, type Db } from '@launchwrighthq/db';
 import { snapshotDb } from '@launchwrighthq/db/testing';
-import { buildHonoApp, type RouteEntry, type RouteTable } from '@launchwrighthq/http';
+import { buildHonoApp, HTTP_MIDDLEWARE, type Middleware, type RouteEntry, type RouteTable } from '@launchwrighthq/http';
 import { type App, CLOCK, createApp, jsonLogger } from '@launchwrighthq/kernel';
 import { type FakeClock, fakeClock } from '@launchwrighthq/kernel/testing';
 import { RBAC } from '@launchwrighthq/rbac';
@@ -19,6 +19,7 @@ import { APP_HOST, appConfig, appProviders, appTables, Jar, PARTNER_HOST, SYSTEM
 
 export { APP_HOST, PARTNER_HOST, SYSTEM, TENANT } from './app.mts';
 export const CONSOLE_HOST = 'console.example.com';
+export const OTHER_TENANT = '0190f0f0-0000-7000-8000-0000000000bb';
 
 export interface CallInit {
   method?: string;
@@ -52,6 +53,8 @@ export interface ApiApp {
   session(userId: string): Promise<Jar>;
   /** An API key of `api` for an operator with these scopes. */
   operatorKey(userId: string, scopes: string[]): Promise<string>;
+  /** Binds `tenantId` to every later request, as the host of that tenant does. */
+  onHostOf(tenantId: string): void;
   close(): Promise<void>;
 }
 
@@ -74,7 +77,13 @@ export async function apiApp(opts: { start?: string } = {}): Promise<ApiApp> {
   });
   const clock = fakeClock(opts.start ?? '2026-03-02T10:00:00Z');
   app.instance(CLOCK, clock);
+  let hostTenant: string | undefined;
+  const tenantHost: Middleware = async (ctx, next) => {
+    if (hostTenant !== undefined) bindRequestTenant(ctx.container, hostTenant);
+    return next();
+  };
   await app.boot();
+  app.instance(HTTP_MIDDLEWARE, [tenantHost, ...(app.has(HTTP_MIDDLEWARE) ? app.get(HTTP_MIDDLEWARE) : [])]);
   const { tables, operator } = routeTables(app);
   const hono = buildHonoApp(app, [...tables, apiRoutes(app, buildCatalogue(operator))]);
   const call: ApiApp['call'] = async (path, init = {}) => {
@@ -137,6 +146,7 @@ export async function apiApp(opts: { start?: string } = {}): Promise<ApiApp> {
     async operatorKey(userId, scopes) {
       return (await app.get(API_KEYS).create({ userId, tenantId: TENANT, via: 'session' }, { name: 'operator', scopes })).key;
     },
+    onHostOf: (tenantId) => void (hostTenant = tenantId),
     close: () => app.shutdown(),
   };
   return out;

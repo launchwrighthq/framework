@@ -20,14 +20,20 @@ export interface PolicyTake extends RateTake {
   bucket?: { readonly key: string; readonly start: number; readonly cost: number; readonly limitKey?: string };
 }
 
+/** The options that pick the bucket of a subject. */
+export interface BucketOptions {
+  /** The tenant of the bucket. Two tenants never share a bucket. `tenantLimiter` sets it. */
+  tenant?: string;
+}
+
 /** The options of `take`. With `tx`, the take commits or rolls back with that transaction. */
-export interface TakeOptions {
+export interface TakeOptions extends BucketOptions {
   cost?: number;
   tx?: Db;
 }
 
 /** One take of a reservation. */
-export interface ReserveItem {
+export interface ReserveItem extends BucketOptions {
   policy: string;
   subject: RateSubject;
   cost?: number;
@@ -141,13 +147,13 @@ export class RateLimiter implements RatePolicies {
 
   /**
    * The bucket key of `subject` under policy `p`: `rl:<policy>:<tag>:<subject>`, with the SHA-256
-   * of the subject part when the policy sets `hash`. Throws `ratelimit.subject.missing` when the
-   * subject lacks a `by` field.
+   * of the subject part when the policy sets `hash`. With `tenant`, `tenant:<id>:` stands before the
+   * subject. Throws `ratelimit.subject.missing` when the subject lacks a `by` field.
    */
-  keyOf(p: Policy, subject: RateSubject): string {
+  keyOf(p: Policy, subject: RateSubject, tenant?: string): string {
     const part = subjectPart(p, subject);
     if (part === undefined) throw missingSubject(p, subject);
-    return `${this.prefixOf(p)}${p.hash ? hashPart(part) : part}`;
+    return `${this.prefixOf(p)}${tenant === undefined ? '' : `tenant:${tenant}:`}${p.hash ? hashPart(part) : part}`;
   }
 
   /**
@@ -195,7 +201,7 @@ export class RateLimiter implements RatePolicies {
     const s = stepOf(p, cost);
     const now = this.now();
     if (subjectPart(p, subject) === undefined && p.onMissing === 'skip') return this.skip(p, subject, now);
-    const key = this.keyOf(p, subject);
+    const key = this.keyOf(p, subject, opts.tenant);
     const store = this.storeOf(p, opts.tx);
     const keyed = typeof policy.dynamic?.limitKey === 'function' && limitKey !== undefined ? { limitKey } : {};
     try {
@@ -247,7 +253,7 @@ export class RateLimiter implements RatePolicies {
    */
   async reserve(items: readonly ReserveItem[]): Promise<Reservation> {
     const takes: PolicyTake[] = [];
-    for (const item of items) takes.push(await this.take(item.policy, item.subject, item.cost === undefined ? {} : { cost: item.cost }));
+    for (const { policy, subject, ...opts } of items) takes.push(await this.take(policy, subject, opts));
     const refused = takes.filter((t) => !t.ok);
     if (refused.length > 0) {
       for (const t of takes) await this.refund(t);
@@ -264,12 +270,12 @@ export class RateLimiter implements RatePolicies {
   }
 
   /** The answer that a take of cost 1 would give, without a charge. With `tx`, it reads in that transaction. */
-  async peek(name: string, subject: RateSubject, opts: { tx?: Db } = {}): Promise<PolicyTake> {
+  async peek(name: string, subject: RateSubject, opts: BucketOptions & { tx?: Db } = {}): Promise<PolicyTake> {
     const p = this.effective(this.policy(name), subject);
     const s = stepOf(p, 1);
     const now = this.now();
     if (subjectPart(p, subject) === undefined && p.onMissing === 'skip') return this.skip(p, subject, now);
-    const key = this.keyOf(p, subject);
+    const key = this.keyOf(p, subject, opts.tenant);
     const store = this.storeOf(p, opts.tx);
     try {
       const state = await store.peek(key, s, now);
@@ -294,9 +300,9 @@ export class RateLimiter implements RatePolicies {
   }
 
   /** Removes the bucket of `subject`, for example after a good sign-in. */
-  async reset(name: string, subject: RateSubject): Promise<void> {
+  async reset(name: string, subject: RateSubject, opts: BucketOptions = {}): Promise<void> {
     const p = this.policy(name);
-    await this.stores.driver(p.store).reset(this.keyOf(p, subject));
+    await this.stores.driver(p.store).reset(this.keyOf(p, subject, opts.tenant));
   }
 
   /** The policies with up to `limit` current buckets each. */

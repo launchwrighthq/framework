@@ -10,6 +10,7 @@ import { type Middleware, runChain } from './middleware.mts';
 import { withRelease } from './release.mts';
 import type { RouteEntry } from './routes.mts';
 import type { SecurityHeaders } from './security-headers.mts';
+import type { TenantFrame } from './tenant-frame.mts';
 import { type RequestTrace, withRequestId } from './trace.mts';
 
 /** The last step of a route: the handler, the page renderer or the forward. */
@@ -32,6 +33,8 @@ export interface DispatchParts {
   security: SecurityHeaders;
   /** The trace of each request, from config `http.trace`. */
   trace: RequestTrace;
+  /** Opens an empty tenant frame around each request. Undefined in an app without a database. */
+  frame: TenantFrame | undefined;
 }
 
 /** Answers one request: `label` names the route in the metrics. */
@@ -120,7 +123,8 @@ async function answer(parts: DispatchParts, ctx: RequestContext, chain: readonly
 /**
  * The dispatch of one Hono app. Each request gets its own container scope with `REQUEST` bound;
  * the scope is disposed after the response. Each request runs inside its trace, so its log lines
- * carry `requestId` and `traceId`. Every answer carries `x-lw-release`, `x-request-id` and the
+ * carry `requestId` and `traceId`. In an app with a database, it also runs inside its own empty
+ * tenant frame, which `tenantMiddleware` or `attachSession` fills. Every answer carries `x-lw-release`, `x-request-id` and the
  * security headers.
  */
 export function makeDispatch(parts: DispatchParts): Dispatch {
@@ -129,7 +133,8 @@ export function makeDispatch(parts: DispatchParts): Dispatch {
     const ctx = requestContext(c, route, locale, scope, parts.resolver);
     const trace = parts.trace(ctx.req.headers, ctx.remoteAddr);
     scope.instance(REQUEST, ctx);
-    const res = await runWithTrace(trace, () => dispatchIn(parts, ctx, chain, final, label));
+    const run = (): Promise<Response> => dispatchIn(parts, ctx, chain, final, label);
+    const res = await runWithTrace(trace, () => (parts.frame === undefined ? run() : parts.frame(run)));
     return withRequestId(withRelease(parts.security(res, route), parts.release), trace.requestId);
   };
 }

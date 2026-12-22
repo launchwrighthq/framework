@@ -6,6 +6,10 @@
       "ts": "ACCOUNT_FOLD_HOOKS",
       "reason": "ts-token"
     },
+    "acrossTenants": {
+      "ts": "acrossTenants",
+      "reason": "ts-helper"
+    },
     "adoptBaseline": {
       "ts": "adoptBaseline",
       "reason": "ts-helper"
@@ -30,6 +34,10 @@
       "ts": "appliedBackfills",
       "reason": "ts-helper"
     },
+    "asTenant": {
+      "ts": "asTenant",
+      "py": "as_tenant"
+    },
     "async_url": {
       "py": "async_url",
       "reason": "py-helper"
@@ -48,6 +56,14 @@
     },
     "baselineFiles": {
       "ts": "baselineFiles",
+      "reason": "ts-helper"
+    },
+    "bindRequestTenant": {
+      "ts": "bindRequestTenant",
+      "reason": "ts-helper"
+    },
+    "bindTenant": {
+      "ts": "bindTenant",
       "reason": "ts-helper"
     },
     "buildSnapshot": {
@@ -106,6 +122,10 @@
       "ts": "createMigration",
       "reason": "ts-helper"
     },
+    "currentTenant": {
+      "ts": "currentTenant",
+      "py": "current_tenant"
+    },
     "DB": {
       "ts": "DB",
       "reason": "ts-token"
@@ -145,6 +165,10 @@
     "DEFAULT_SCHEMA": {
       "ts": "DEFAULT_SCHEMA",
       "reason": "ts-helper"
+    },
+    "DEFAULT_TENANT": {
+      "ts": "DEFAULT_TENANT",
+      "reason": "ts-token"
     },
     "DEFAULT_TENANT_ID": {
       "ts": "DEFAULT_TENANT_ID",
@@ -245,6 +269,10 @@
     "index": {
       "ts": "index",
       "reason": "A re-export of a Drizzle builder for table definitions. Python reads the tables from the generated tables.py."
+    },
+    "inTenants": {
+      "ts": "inTenants",
+      "reason": "ts-helper"
     },
     "isLwTable": {
       "ts": "isLwTable",
@@ -442,6 +470,10 @@
       "ts": "pythonAppPackages",
       "reason": "ts-helper"
     },
+    "rawInTenant": {
+      "ts": "rawInTenant",
+      "reason": "ts-helper"
+    },
     "read_migrations": {
       "py": "read_migrations",
       "reason": "py-helper"
@@ -478,6 +510,10 @@
       "ts": "renderTablesPy",
       "py": "render_tables_py"
     },
+    "requireTenant": {
+      "ts": "requireTenant",
+      "py": "require_tenant"
+    },
     "resetSchema": {
       "ts": "resetSchema",
       "reason": "ts-config-schema"
@@ -494,8 +530,16 @@
       "ts": "runBackfill",
       "reason": "ts-helper"
     },
+    "runInAppFrame": {
+      "ts": "runInAppFrame",
+      "reason": "ts-helper"
+    },
     "runInChunks": {
       "ts": "runInChunks",
+      "reason": "ts-helper"
+    },
+    "runInTenantFrame": {
+      "ts": "runInTenantFrame",
       "reason": "ts-helper"
     },
     "runSeeds": {
@@ -544,6 +588,10 @@
     },
     "setTableMap": {
       "ts": "setTableMap",
+      "reason": "ts-helper"
+    },
+    "sharedView": {
+      "ts": "sharedView",
       "reason": "ts-helper"
     },
     "Snapshot": {

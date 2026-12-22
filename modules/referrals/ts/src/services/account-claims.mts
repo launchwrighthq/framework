@@ -46,13 +46,13 @@ export class AccountClaims {
     if (survivor?.inviteeId === from) {
       const other = own.find((c) => c.inviteeId === into);
       if (other !== undefined) await this.swap(tx, pair, survivor, other);
-      else await tx.update(claims).set({ inviteeId: into }).where(eq(claims.id, survivor.id));
+      else await tx.update(claims).set({ inviteeId: into }).where(and(eq(claims.tenantId, tenantId), eq(claims.id, survivor.id)));
     }
     await tx
       .update(claims)
       .set({ inviterId: into })
       .where(and(eq(claims.tenantId, tenantId), eq(claims.inviterId, from), ne(claims.inviteeId, into)));
-    if (kept !== undefined) await tx.update(claims).set({ recoverFrom: this.now() }).where(eq(claims.id, kept.id));
+    if (kept !== undefined) await tx.update(claims).set({ recoverFrom: this.now() }).where(and(eq(claims.tenantId, tenantId), eq(claims.id, kept.id)));
   }
 
   private now(): Date {
@@ -74,13 +74,13 @@ export class AccountClaims {
    * Gives `into` the surviving claim and leaves the other one on `from`. The unique index on the
    * invitee checks each row write, so the other claim waits under an id that no user has.
    */
-  private async swap(tx: Db, { from, into }: AccountPair, survivor: ClaimRow, other: ClaimRow): Promise<void> {
-    await tx.update(claims).set({ inviteeId: randomUUID() }).where(eq(claims.id, other.id));
-    await tx.update(claims).set({ inviteeId: into }).where(eq(claims.id, survivor.id));
+  private async swap(tx: Db, { tenantId, from, into }: AccountPair, survivor: ClaimRow, other: ClaimRow): Promise<void> {
+    await tx.update(claims).set({ inviteeId: randomUUID() }).where(and(eq(claims.tenantId, tenantId), eq(claims.id, other.id)));
+    await tx.update(claims).set({ inviteeId: into }).where(and(eq(claims.tenantId, tenantId), eq(claims.id, survivor.id)));
     await tx
       .update(claims)
       .set({ inviteeId: from, inviterId: other.inviterId === from ? into : other.inviterId })
-      .where(eq(claims.id, other.id));
+      .where(and(eq(claims.tenantId, tenantId), eq(claims.id, other.id)));
   }
 
   private async reject(tx: Db, claim: ClaimRow): Promise<void> {
@@ -88,7 +88,7 @@ export class AccountClaims {
     await tx
       .update(claims)
       .set({ state: 'rejected', reason: MERGED_REASON, settledAt: this.now() })
-      .where(eq(claims.id, claim.id));
+      .where(and(eq(claims.tenantId, claim.tenantId), eq(claims.id, claim.id)));
     await this.deps.events?.emit(referralRejected, { ...payloadOf(claim), from: claim.state as ClaimState, reason: MERGED_REASON, actorId: 'system' }, { tx });
   }
 }

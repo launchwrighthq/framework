@@ -71,13 +71,13 @@ async function foldPeople(ctx: FoldContext<Db>, audit: AuditLog): Promise<string
       context: { from, into, partners: [closed?.slug, kept?.slug] },
     });
   }
-  const end = (id: string) => tx.update(members).set({ removedAt: now, removedBy: 'system' }).where(eq(members.id, id));
+  const end = (id: string) => tx.update(members).set({ removedAt: now, removedBy: 'system' }).where(and(eq(members.tenantId, tenantId), eq(members.id, id)));
   if (closed !== null && kept !== null) {
     if (closed.member !== null) await end(closed.member.id);
     else if (kept.member !== null) await end(kept.member.id);
     if (closed.member !== null && kept.member !== null) {
       const permissions = [...new Set([...kept.member.permissions, ...closed.member.permissions])];
-      await tx.update(members).set({ permissions }).where(eq(members.id, kept.member.id));
+      await tx.update(members).set({ permissions }).where(and(eq(members.tenantId, tenantId), eq(members.id, kept.member.id)));
     }
   }
   await tx.update(partners).set({ ownerId: into, updatedAt: now }).where(and(eq(partners.tenantId, tenantId), eq(partners.ownerId, from)));
@@ -103,17 +103,17 @@ async function foldAccess({ tx, tenantId, from, into }: FoldContext<Db>): Promis
 }
 
 /** Points the deliveries and the pixel rows of a dropped fact at the kept fact, unless the target has one. */
-async function repoint(tx: Db, dropped: string, kept: string): Promise<void> {
+async function repoint(tx: Db, tenantId: string, dropped: string, kept: string): Promise<void> {
   const target = (d: { postbackId: string | null; integrationId: string }): string => d.postbackId ?? `pixel:${d.integrationId}`;
-  const rows = await tx.select().from(deliveries).where(inArray(deliveries.factId, [dropped, kept]));
+  const rows = await tx.select().from(deliveries).where(and(eq(deliveries.tenantId, tenantId), inArray(deliveries.factId, [dropped, kept])));
   const taken = new Set(rows.filter((d) => d.factId === kept).map(target));
   const free = rows.filter((d) => d.factId === dropped && !taken.has(target(d))).map((d) => d.id);
-  if (free.length > 0) await tx.update(deliveries).set({ factId: kept }).where(inArray(deliveries.id, free));
-  const pixels = await tx.select().from(appPixels).where(inArray(appPixels.factId, [dropped, kept]));
+  if (free.length > 0) await tx.update(deliveries).set({ factId: kept }).where(and(eq(deliveries.tenantId, tenantId), inArray(deliveries.id, free)));
+  const pixels = await tx.select().from(appPixels).where(and(eq(appPixels.tenantId, tenantId), inArray(appPixels.factId, [dropped, kept])));
   const fired = new Set(pixels.filter((p) => p.factId === kept).map((p) => p.integrationId));
   const loose = pixels.filter((p) => p.factId === dropped && !fired.has(p.integrationId)).map((p) => p.id);
-  if (loose.length > 0) await tx.update(appPixels).set({ factId: kept }).where(inArray(appPixels.id, loose));
-  await tx.delete(appPixels).where(eq(appPixels.factId, dropped));
+  if (loose.length > 0) await tx.update(appPixels).set({ factId: kept }).where(and(eq(appPixels.tenantId, tenantId), inArray(appPixels.id, loose)));
+  await tx.delete(appPixels).where(and(eq(appPixels.tenantId, tenantId), eq(appPixels.factId, dropped)));
 }
 
 /** The facts: of two rows with one key the earliest stays. A delivery that finds no place closes at its send with `fact gone`. */
@@ -127,8 +127,8 @@ async function foldFacts({ tx, tenantId, from, into }: FoldContext<Db>): Promise
   for (const p of pairs) {
     const closedFirst = p.closedAt < p.keptAt;
     const dropped = closedFirst ? p.keptId : p.closedId;
-    await repoint(tx, dropped, closedFirst ? p.closedId : p.keptId);
-    await tx.delete(facts).where(eq(facts.id, dropped));
+    await repoint(tx, tenantId, dropped, closedFirst ? p.closedId : p.keptId);
+    await tx.delete(facts).where(and(eq(facts.tenantId, tenantId), eq(facts.id, dropped)));
   }
   await tx.update(facts).set({ userId: into }).where(and(eq(facts.tenantId, tenantId), eq(facts.userId, from)));
   await tx.update(appPixels).set({ userId: into }).where(and(eq(appPixels.tenantId, tenantId), eq(appPixels.userId, from)));
@@ -136,9 +136,9 @@ async function foldFacts({ tx, tenantId, from, into }: FoldContext<Db>): Promise
 
 /** Puts the earlier line of a pair on the kept account. The first update frees the unique key of (partner, goal, user). */
 async function swapUsers(ctx: FoldContext<Db>, early: LedgerRow, late: LedgerRow): Promise<void> {
-  await ctx.tx.update(ledger).set({ userId: null }).where(eq(ledger.id, late.id));
-  await ctx.tx.update(ledger).set({ userId: ctx.into }).where(eq(ledger.id, early.id));
-  await ctx.tx.update(ledger).set({ userId: ctx.from }).where(eq(ledger.id, late.id));
+  await ctx.tx.update(ledger).set({ userId: null }).where(and(eq(ledger.tenantId, ctx.tenantId), eq(ledger.id, late.id)));
+  await ctx.tx.update(ledger).set({ userId: ctx.into }).where(and(eq(ledger.tenantId, ctx.tenantId), eq(ledger.id, early.id)));
+  await ctx.tx.update(ledger).set({ userId: ctx.from }).where(and(eq(ledger.tenantId, ctx.tenantId), eq(ledger.id, late.id)));
 }
 
 /** Takes a CPA line back, with the wait of that line, so the pair adds nothing to a balance at any time. */
@@ -188,7 +188,7 @@ async function foldArrivals({ tx, tenantId, from, into }: FoldContext<Db>): Prom
   const place = (s: { placementId: string; kind: string }): string => `${s.placementId}:${s.kind}`;
   const taken = new Set(steps.filter((s) => s.visitor === `u:${into}`).map(place));
   const again = steps.filter((s) => s.visitor === `u:${from}` && taken.has(place(s))).map((s) => s.id);
-  if (again.length > 0) await tx.delete(landingEvents).where(inArray(landingEvents.id, again));
+  if (again.length > 0) await tx.delete(landingEvents).where(and(eq(landingEvents.tenantId, tenantId), inArray(landingEvents.id, again)));
   await tx.update(landingEvents).set({ visitor: `u:${into}` }).where(and(eq(landingEvents.tenantId, tenantId), eq(landingEvents.visitor, `u:${from}`)));
 }
 
