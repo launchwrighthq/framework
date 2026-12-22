@@ -2,3 +2,5 @@
 # lw test targets sync wrote this file once. The project owns it now.
 /.lw/
 /.claude/state/
+# The private notes repository. Sessions write to it while a gate runs, and no check reads it.
+/private
