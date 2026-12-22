@@ -4,6 +4,11 @@
 import { ConsoleApp, createConsoleClient, createMemoryHistory, type Me, type TenantOption } from '@launchwrighthq/console/react';
 import { createToastStore } from '@launchwrighthq/ui/react';
 import { render } from '@testing-library/react';
+// The pages load here, because a dom test waits in fake time and a chunk arrives in real time.
+import '../../src/console/services/bots.page.tsx';
+import '../../src/console/services/partners.page.tsx';
+import '../../src/partner/console/partner-members.page.tsx';
+import '../../src/partner/console/partner-sessions.page.tsx';
 import { PARTNERS_PAGES, partnerUserTab } from '../../src/console/services/pages.mts';
 import { PARTNER_GROUPS, PARTNER_PAGES } from '../../src/partner/console/pages.mts';
 

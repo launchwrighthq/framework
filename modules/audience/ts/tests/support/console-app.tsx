@@ -5,6 +5,8 @@
 import { type AudienceCardDef, ConsoleApp, type ConsoleHistory, createConsoleClient, createMemoryHistory, type Me } from '@launchwrighthq/console/react';
 import { createToastStore } from '@launchwrighthq/ui/react';
 import { render } from '@testing-library/react';
+// The pages load here, because a dom test waits in fake time and a chunk arrives in real time.
+import '../../src/console/services/audience.page.tsx';
 import { AUDIENCE_PAGES } from '../../src/console/services/pages.mts';
 import { RANGES, rangeOptions } from '../../src/services/ranges.mts';
 import { acquisition, DEVICES, GEO_NEW, GEO_REVENUE, LANGUAGES, REACH, SEO_PAGES, seoQueries, TENANT } from './answers.mts';
