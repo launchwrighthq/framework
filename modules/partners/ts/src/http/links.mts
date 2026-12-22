@@ -2,7 +2,7 @@
 // for the operator at `/v1/console/partners/:slug/links`.
 import type { TwinBuilder } from '@launchwrighthq/console';
 import type { RequestContext } from '@launchwrighthq/http';
-import { DB, type Db, withTx } from '@launchwrighthq/db';
+import { asTenant, DB, type Db, withTx } from '@launchwrighthq/db';
 import { CLOCK, z } from '@launchwrighthq/kernel';
 import { granterOf, partnerRow, type PartnerScope } from '../partner/services/kind.mts';
 import { type LinkRow, type PartnerRow, TRACKING_LINK_KINDS } from '../schema.mts';
@@ -299,8 +299,9 @@ export const searchTargets = twin({
   async handle({ ctx, scope, input }) {
     const target = ctx.get(CONTENT_TARGETS).find(input.kind);
     if (target === undefined) return { rows: [], picked: null };
-    const at = { db: ctx.get(DB), tenantId: scope.org.tenantId };
-    const [rows, picked] = await Promise.all([target.search(at, input.q, TARGETS_SHOWN), input.key === undefined || input.key === '' ? null : target.describe(at, input.key)]);
+    const { tenantId } = scope.org;
+    const at = { db: ctx.get(DB), tenantId };
+    const [rows, picked] = await asTenant(tenantId, () => Promise.all([target.search(at, input.q, TARGETS_SHOWN), input.key === undefined || input.key === '' ? null : target.describe(at, input.key)]));
     return { rows, picked };
   },
 });

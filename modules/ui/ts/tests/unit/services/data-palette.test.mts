@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildTokens, contrastRatio, MIN_RATIO, renderCss } from '../../../src/index.mts';
+import { contrastRatio, MIN_RATIO } from '../../../src/index.mts';
+import { buildTokens, renderCss } from '../../../src/services/theme-entry.mts';
 import { DATA_HUES, dataPalette } from '../../../src/services/data-palette.mts';
 
 // The surfaces of the default theme: its seed with grey neutrals, as themes/default builds them.

@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import io
+import itertools
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -73,6 +74,7 @@ class S3Emulator:
     def __init__(self, client: S3Client, *, page_size: int = 1000) -> None:
         self.objects: dict[str, _Object] = {}
         self.uploads: dict[str, _Upload] = {}
+        self._upload_numbers = itertools.count(1)
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.page_size = page_size
         client.meta.events.register_first("before-parameter-build.s3.*", self._capture)
@@ -111,7 +113,7 @@ class S3Emulator:
         return _ok({"ETag": '"etag"'})
 
     def _op_CreateMultipartUpload(self, p: dict[str, Any]) -> Reply:
-        upload_id = f"upload-{len(self.uploads) + 1}"
+        upload_id = f"upload-{next(self._upload_numbers)}"
         self.uploads[upload_id] = _Upload(
             p["Key"], p.get("ContentType"), dict(p.get("Metadata") or {})
         )

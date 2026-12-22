@@ -20,7 +20,7 @@ tables      = ["telegram.bots", "telegram.sessions", "telegram.state", "telegram
 permissions = ["telegram.bots.read", "telegram.bots.write"]
 routes      = ["telegram.webhook"]
 jobs        = ["telegram.reach_probe", "telegram.managed_sync"]
-commands    = ["lw tg menu sync", "lw tg webhook set", "lw tg webhook info", "lw tg checklist"]
+commands    = ["lw tg menu sync", "lw tg webhook set", "lw tg webhook info", "lw tg checklist", "lw tg account add", "lw tg account list", "lw tg account check", "lw tg account rm", "lw tg setup"]
 stubs       = "stubs"
 harness     = ["skills/lw-telegram-setup"]
 

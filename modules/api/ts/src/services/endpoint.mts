@@ -7,7 +7,7 @@ import { UNSAFE_METHODS } from '@launchwrighthq/kernel/fetch';
 import { canInRequest } from '@launchwrighthq/rbac';
 import { type ApiConfig, apiConfig } from '../config.mts';
 import { actorScopes, callerKey, rbacActor } from './actor.mts';
-import { ApiError, errorResponse, errorsMapped } from './errors.mts';
+import { ApiError, errorResponse, errorsMapped, markMapped } from './errors.mts';
 import { withIdempotency } from './idempotency.mts';
 import type { JsonSchema } from './openapi.mts';
 import { scopesAllow } from './scopes.mts';
@@ -399,8 +399,9 @@ export function endpoint<I extends z.ZodType = z.ZodObject<Record<string, never>
     } catch (err) {
       if (!(err instanceof HttpError)) throw err;
       const cfg = apiSettings(ctx.container);
-      if (err instanceof ApiError || errorsMapped(cfg)) return errorResponse(cfg, err, ctx.route);
-      throw err;
+      if (!(err instanceof ApiError) && !errorsMapped(cfg)) throw err;
+      markMapped(ctx);
+      return errorResponse(cfg, err, ctx.route);
     }
   };
 

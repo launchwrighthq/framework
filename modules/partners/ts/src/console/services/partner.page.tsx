@@ -3,7 +3,7 @@
 // through the twin routes (Links holds Links and Landings, Integrations its four pages, Campaigns
 // its campaign pages, Bots its bot pages under the leaf `partners.bots`), plus Terms (the Payouts
 // card) and Settings: the name, the owner, the sign-in link, Log in as and the removal. The Overview tab shows the default board, read only.
-import { consolePage, PageHeader, shortId, useConfirm, useConsole, useNavigate, useParams, usePoll, useSearchParams, useWrite } from '@launchwrighthq/console/react';
+import { PageHeader, shortId, useConfirm, useConsole, useNavigate, useParams, usePoll, useSearchParams, useWrite } from '@launchwrighthq/console/react';
 import { Button, Card, CopyButton, Dialog, Input, Tabs, Toggle } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import { MembersPanel } from '../../partner/console/members-panel.tsx';
@@ -27,14 +27,10 @@ import type { PartnerView } from '../http/partners.mts';
 import type { SignInLinkView } from '../http/sign-in.mts';
 import { IntegrationsTab } from './integrations-tab.tsx';
 import { CREATE_REFUSALS, useBrandName } from './new-partner.tsx';
-import { StateBadge } from './partners.page.tsx';
+import { StateBadge } from './partner-state.tsx';
 import { TermsTab } from './terms-tab.tsx';
 
-export const meta = consolePage({
-  path: '/partners/:slug/:tab?',
-  permission: 'partners.read',
-  title: 'Partners',
-});
+export { partnerFacts as meta } from './page-facts.mts';
 
 /** The tabs of the page, in order. */
 export const PARTNER_TABS = ['overview', 'realtime', 'links', 'bots', 'campaigns', 'goals', 'events', 'users', 'broadcasts', 'payments', 'settlements', 'integrations', 'domains', 'terms', 'members', 'settings'] as const;

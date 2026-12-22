@@ -1,10 +1,26 @@
-import { LaunchwrightError } from '@launchwrighthq/kernel';
-import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { LaunchwrightError, setRedactLists } from '@launchwrighthq/kernel';
+import { afterEach, describe, expect, it } from 'vitest';
 import { buildEvent, FakeErrorTracker } from '../../../src/index.mts';
 
 const BOT_TOKEN = `987654321:${'Z'.repeat(35)}`;
+const URL_CASES = JSON.parse(readFileSync(new URL('../../../../fixtures/url-params.cases.json', import.meta.url), 'utf8')) as Array<{ text: string; scrubbed: string }>;
+
+afterEach(() => {
+  setRedactLists({});
+});
 
 describe('buildEvent', () => {
+  it.each(URL_CASES)('writes $text as $scrubbed in the message, a tag and the request URL', ({ text, scrubbed }) => {
+    const event = buildEvent(new Error(text), { tags: { target: text }, request: { url: text } });
+    expect([event.exception.values[0]?.value, event.tags.target, event.request?.url]).toEqual([scrubbed, scrubbed, scrubbed]);
+  });
+
+  it('hides a parameter of secrets.redact.words and keeps one of secrets.redact.allow', () => {
+    setRedactLists({ words: ['voucher'], allow: ['code'] });
+    expect(buildEvent(new Error('/a?voucher=v&code=c&token=t')).exception.values[0]?.value).toBe('/a?voucher=[scrubbed]&code=c&token=[scrubbed]');
+  });
+
   it('scrubs a URL password and a bot token from the exception chain before the tracker sees it', async () => {
     const tracker = new FakeErrorTracker();
     const cause = new Error(`fetch https://api.telegram.org/bot${BOT_TOKEN}/getMe failed`);

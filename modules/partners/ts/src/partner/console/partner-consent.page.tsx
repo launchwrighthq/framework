@@ -2,16 +2,11 @@
 // The OAuth consent screen of the partner console, at the authorization endpoint of the partner
 // issuer: the app, the person the token acts as, what it reads and changes, read or read and
 // write, then Allow or Deny. A request that the server refuses draws one screen with the reason.
-import { ConsoleApiError, consolePage, Link, useConsole, useLocation, usePoll, useWrite } from '@launchwrighthq/console/react';
+import { ConsoleApiError, Link, useConsole, useLocation, usePoll, useWrite } from '@launchwrighthq/console/react';
 import { Alert, Button, Card, ToggleGroup } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 
-export const meta = consolePage({
-  path: '/oauth/authorize',
-  permission: null,
-  kinds: ['partner'],
-  title: 'Authorize',
-});
+export { partnerConsentFacts as meta } from './page-facts.mts';
 
 /** The answer of `GET /oauth/consent`. */
 export interface ConsentView {

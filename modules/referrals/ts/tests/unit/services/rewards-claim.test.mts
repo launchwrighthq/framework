@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { asTenant } from '@launchwrighthq/db';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { REFERRAL_REWARDS, REWARD_CLAIMS, REWARD_FOLDER, rewardClaims, rewardTotals } from '../../../src/index.mts';
@@ -23,11 +25,11 @@ afterEach(async () => {
 const totals = async () => new Map((await t.db.select().from(rewardTotals).where(eq(rewardTotals.userId, earner))).map((r) => [r.kind, r.claimed]));
 
 describe('RewardClaimService.claim', () => {
-  it('pays the whole points through the payout writer and keeps the fraction', async () => {
-    const out = await t.app.get(REWARD_CLAIMS).claim(TENANT, earner, 'k1');
-    expect({ amounts: out.amounts, paid: t.paid.map((p) => ({ userId: p.userId, units: p.units, amount: p.amount, claimId: p.claimId })) }).toEqual({
+  it('pays the whole points through the payout writer, as the tenant, and keeps the fraction', async () => {
+    const out = await asTenant(randomUUID(), () => t.app.get(REWARD_CLAIMS).claim(TENANT, earner, 'k1'));
+    expect({ amounts: out.amounts, paid: t.paid.map((p) => ({ userId: p.userId, units: p.units, amount: p.amount, claimId: p.claimId, ambient: p.ambient })) }).toEqual({
       amounts: { points: 1000 },
-      paid: [{ userId: earner, units: 1, amount: 1000, claimId: out.claim?.id }],
+      paid: [{ userId: earner, units: 1, amount: 1000, claimId: out.claim?.id, ambient: TENANT }],
     });
     expect((await totals()).get('points')).toBe(1000);
   });

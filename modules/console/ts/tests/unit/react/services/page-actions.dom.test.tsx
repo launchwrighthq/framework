@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ConsoleApp, consolePage, createMemoryHistory, HeaderCounter, HeaderSlot, PageActions, type PageEntry } from '../../../../src/react/index.mts';
-import { fakeApi, meOf, preferenceRoutes } from '../../../support/dom.tsx';
+import { fakeApi, meOf, preferenceRoutes, WIDE_ONLY } from '../../../support/dom.tsx';
 
 afterEach(cleanup);
 
@@ -79,7 +79,7 @@ describe('PageActions', () => {
 describe('HeaderSlot', () => {
   it('draws the counters of a page in the header before the tools', async () => {
     mount('/live');
-    const counter = await screen.findByRole('img', { name: 'Online now: 1,284' });
+    const counter = await screen.findByRole('img', { name: 'Online now: 1,284', ...WIDE_ONLY });
     expect(counter.closest('.lw-console-header-counters')?.parentElement?.className).toBe('lw-console-tools');
   });
 });

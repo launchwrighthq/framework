@@ -2,7 +2,9 @@
 // tables do the work; a user data hook covers what they cannot reach. A table holds rows of a user
 // in a `user_id` column, or in a column with a foreign key to `auth_users`.
 import {
+  acrossTenants,
   type AnyLwTable,
+  asTenant,
   type Db,
   defaultTableName,
   type ErasableTable,
@@ -11,6 +13,7 @@ import {
   exportRows,
   metaOf,
   purgeSoftDeleted,
+  rawInTenant,
   registeredTables,
   restoreRows,
   softDeleteTables,
@@ -118,9 +121,16 @@ export class UserDataService {
     return [...new Set(emails)].sort();
   }
 
-  /** Every row of the user in each table that holds user rows and that no hook omits, and the data of each hook. */
+  /**
+   * Every row of the user in each table that holds user rows and that no hook omits, and the data of
+   * each hook, read as the tenant of the user.
+   */
   async exportUser(userId: string): Promise<UserExport> {
     const tenantId = await this.tenantOf(userId);
+    return asTenant(tenantId, () => this.exportAs(tenantId, userId));
+  }
+
+  private async exportAs(tenantId: string, userId: string): Promise<UserExport> {
     const now = this.deps.clock.date();
     const emails = await this.emailsOf(this.deps.db, tenantId, userId);
     const tables: Record<string, Record<string, unknown>[]> = {};
@@ -129,7 +139,7 @@ export class UserDataService {
       if (omitted.has(`${t.module}.${t.key}`)) continue;
       const match = userMatch(t, tenantId, userId);
       if (match === undefined) continue;
-      const rows = await exportRows(this.deps.db, t, match);
+      const rows = await rawInTenant('export the rows of one user', () => exportRows(this.deps.db, t, match));
       if (rows.length > 0) tables[this.physical(t)] = rows.map(withoutSecrets);
     }
     const modules: Record<string, unknown> = {};
@@ -142,10 +152,14 @@ export class UserDataService {
   /**
    * In one transaction: reads the emails of the user, wipes the personal columns of the user in
    * every table, soft-deletes the user rows of each soft-delete table, and runs each hook with the
-   * emails. Safe to run twice.
+   * emails. It runs as the tenant of the user. Safe to run twice.
    */
   async eraseUser(userId: string): Promise<EraseReport> {
     const tenantId = await this.tenantOf(userId);
+    return asTenant(tenantId, () => this.eraseAs(tenantId, userId));
+  }
+
+  private async eraseAs(tenantId: string, userId: string): Promise<EraseReport> {
     const now = this.deps.clock.date();
     const tables = await this.tables();
     return this.deps.db.transaction(async (tx) => {
@@ -154,7 +168,7 @@ export class UserDataService {
       for (const t of tables) {
         const match = userMatch(t, tenantId, userId);
         if (match === undefined) continue;
-        const n = await eraseRows(tx, t, match, now);
+        const n = await rawInTenant('erase the rows of one user', () => eraseRows(tx, t, match, now));
         if (n > 0) counts[this.physical(t)] = n;
       }
       const hooks = this.deps.hooks.list();
@@ -166,6 +180,10 @@ export class UserDataService {
   /** Within the grace period, undoes the soft delete of the user rows and runs each `restore` hook. Wiped columns stay wiped. */
   async restoreUser(userId: string): Promise<{ userId: string; rows: number }> {
     const tenantId = await this.tenantOf(userId);
+    return asTenant(tenantId, () => this.restoreAs(tenantId, userId));
+  }
+
+  private async restoreAs(tenantId: string, userId: string): Promise<{ userId: string; rows: number }> {
     const now = this.deps.clock.date();
     const since = new Date(now.getTime() - this.deps.graceDays * DAY);
     const tables = await this.tables();
@@ -173,15 +191,19 @@ export class UserDataService {
       let rows = 0;
       for (const t of tables) {
         const match = userMatch(t, tenantId, userId);
-        if (match !== undefined) rows += await restoreRows(tx, t, match, since);
+        if (match !== undefined) rows += await rawInTenant('restore the rows of one user', () => restoreRows(tx, t, match, since));
       }
       for (const hook of this.deps.hooks.list()) if (hook.restore) await hook.restore({ tx, tenantId, userId, now });
       return { userId, rows };
     });
   }
 
-  /** Hard-deletes the soft-deleted rows and the erased users past the grace period. */
+  /** Hard-deletes the soft-deleted rows and the erased users of every tenant past the grace period. */
   async purge(): Promise<{ rows: number; users: number }> {
+    return acrossTenants('purge the deleted rows of every tenant', () => this.purgeAll());
+  }
+
+  private async purgeAll(): Promise<{ rows: number; users: number }> {
     const before = new Date(this.deps.clock.now() - this.deps.graceDays * DAY);
     const present = new Set((await this.tables()).map((t) => t.name));
     let rows = 0;

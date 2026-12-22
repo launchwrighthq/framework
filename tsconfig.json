@@ -59,6 +59,7 @@
     { "path": "./modules/testing/ts" },
     { "path": "./modules/tunnel/ts" },
     { "path": "./modules/ui/ts" },
+    { "path": "./modules/userbots/ts" },
     { "path": "./modules/webhooks/ts" },
     { "path": "./themes/default" }
   ]

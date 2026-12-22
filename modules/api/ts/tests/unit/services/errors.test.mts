@@ -6,7 +6,7 @@ import { buildHonoApp, HTTP_ERROR_BODY, HttpError, routes } from '@launchwrighth
 import { ACCOUNTS } from '@launchwrighthq/kernel';
 import { RBAC } from '@launchwrighthq/rbac';
 import { afterEach, describe, expect, it } from 'vitest';
-import { API_KEYS, bodyShape, errorResponse, wireCode } from '../../../src/index.mts';
+import { API_KEYS, bodyShape, endpoint, errorResponse, wireCode } from '../../../src/index.mts';
 import { createNote, getNote } from '../../support/routes.mts';
 import { bearer, bootApi, EDITOR, json, SYSTEM, type TestApi } from '../../support/api.mts';
 
@@ -75,6 +75,56 @@ describe('wireCode and bodyShape', () => {
     const err = Object.assign(new HttpError(403, 'auth.step-up', 'Confirm'), { fields: { factor: 'totp' } });
     const res = errorResponse({ errorCodes: {}, errorBody: { default: 'flat', groups: {} } }, err, undefined);
     expect(await res.json()).toEqual({ factor: 'totp', error: 'auth.step-up' });
+  });
+});
+
+describe('the error body of the api provider', () => {
+  const refuse = (code: string) => (): never => {
+    throw new HttpError(409, code, 'Taken', { fields: { name: 'Nova' } });
+  };
+  const chained = endpoint({ summary: 'Refuses', permission: null, handle: refuse('note.taken') });
+  const CODES = { 'note.taken': 'taken', taken: 'mapped_twice' };
+  const server = (t: TestApi) =>
+    buildHonoApp(t.app, [
+      routes((r) => {
+        r.api({ version: 'v1' }, (a) => {
+          a.get('/plain', refuse('note.taken'));
+          a.get('/endpoint', chained);
+        });
+        r.group({ name: 'session', prefix: '/s' }, (g) => g.get('/plain', refuse('note.taken')));
+        r.group({ name: 'site', prefix: '/site' }, (g) => g.get('/plain', refuse('note.taken')));
+      }),
+    ]);
+  const body = async (t: TestApi, path: string): Promise<unknown> => (await server(t).request(path)).json();
+  const nested = (code: string) => ({ error: { code, message: 'Taken', name: 'Nova' } });
+
+  it('maps the error of a plain handler in a versioned route and in a group of errorBody.groups', async () => {
+    api = await bootApi({ api: { errorCodes: CODES, errorBody: { groups: { session: 'flat' } } } });
+    expect(await body(api, '/v1/plain')).toEqual(nested('taken'));
+    expect(await body(api, '/s/plain')).toEqual({ name: 'Nova', error: 'taken' });
+  });
+
+  it('keeps the default body of a route outside the API', async () => {
+    api = await bootApi({ api: { errorCodes: CODES, errorBody: { default: 'flat' } } });
+    expect(await body(api, '/site/plain')).toEqual(nested('note.taken'));
+  });
+
+  it('maps the code of an endpoint error once', async () => {
+    api = await bootApi({ api: { errorCodes: CODES } });
+    expect(await body(api, '/v1/endpoint')).toEqual(nested('taken'));
+  });
+
+  it('maps the code of a refused tool call once', async () => {
+    api = await bootApi({ api: { errorCodes: { 'api.mcp.confirm': 'confirm_first', confirm_first: 'mapped_twice' } } });
+    const key = await api.key(EDITOR, ['notes.publish']);
+    const call = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'post_v1_notes_id_publish', arguments: { id: 'c1' } } };
+    const res = (await (await api.hono.request('/mcp', json(call, bearer(key)))).json()) as { result: { structuredContent: unknown } };
+    expect(res.result.structuredContent).toMatchObject({ code: 'confirm_first' });
+  });
+
+  it('binds no shaper without a mapping', async () => {
+    api = await bootApi();
+    expect(api.app.has(HTTP_ERROR_BODY)).toBe(false);
   });
 });
 

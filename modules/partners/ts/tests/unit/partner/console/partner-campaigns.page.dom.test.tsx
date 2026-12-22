@@ -38,14 +38,14 @@ describe('Campaigns page', () => {
     mountPartner('/campaigns', ALL_LEAVES, ANSWERS);
     const grid = await screen.findByRole('table', { name: 'Campaigns' });
     const row = (await within(grid).findByText('Winter push')).closest('tr');
-    expect(shownCells(row).slice(2, 14)).toEqual(['Running', 'Nov 20 to now25 days', '2', '$1,860.00', '412', '$4.51', '58', '$32.07', '$2,104.60', '+13.2%', '113.2%', 'Nov 19, 2026, 10:00:00 AM']);
+    expect(shownCells(row).slice(2, 14)).toEqual(['Running', 'Nov 20 to now25 days', '2', '$1,860.00', '412', '$4.51', '58', '$32.07', '$2,104.60', '+13.2%', '113.2%', 'Nov 19, 2026, 10:00:00 AM UTC']);
   });
 
   it('draws the spend and the leads alone for an answer without payers and earnings', async () => {
     mountPartner('/campaigns', ALL_LEAVES, { ...ANSWERS, 'GET /campaigns': withoutKeys(CAMPAIGN_LIST, [...PAYMENT_KEYS, ...EARNING_KEYS]) });
     const grid = await screen.findByRole('table', { name: 'Campaigns' });
     const row = (await within(grid).findByText('Winter push')).closest('tr');
-    expect(shownCells(row).slice(2, 9)).toEqual(['Running', 'Nov 20 to now25 days', '2', '$1,860.00', '412', '$4.51', 'Nov 19, 2026, 10:00:00 AM']);
+    expect(shownCells(row).slice(2, 9)).toEqual(['Running', 'Nov 20 to now25 days', '2', '$1,860.00', '412', '$4.51', 'Nov 19, 2026, 10:00:00 AM UTC']);
     const tiles = screen.getByRole('group', { name: 'Performance' });
     expect(within(tiles).getByText('$1,980.00')).toBeTruthy();
     for (const word of ['CAC', 'ROI', 'ROAS', 'Profit', 'NaN']) expect(tiles.textContent).not.toContain(word);

@@ -1,5 +1,5 @@
-// `lw db`: merge the schema, write a migration, apply migrations, list pending migrations, reset a
-// local database, run the seeds, adopt a database from a baseline, import a SQLAlchemy schema and
+// `lw db`: merge the schema, write a migration, apply migrations, list pending migrations, reset the
+// database, run the seeds, adopt a database from a baseline, import a SQLAlchemy schema and
 // write the Python tables.py.
 import { join, relative, resolve } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
@@ -12,9 +12,12 @@ import { checkMigrationName, createMigration, pendingDiff, writeDiff } from '../
 import { type ImportRunner, parseImported, readGroups, uvImporterWith } from '../services/importer.mts';
 import { adoptedLine, migrate, type MigrateResult, migrationLine, migrationsTable, pendingMigrations, resetSchema, unknownMigrations } from '../services/migrate.mts';
 import { pgDump, scratchDatabase } from '../services/pg-tools.mts';
+import { type AskLine, askLine, RESET_WORD, resetAsks, resetTarget } from '../services/reset.mts';
 import { runSeeds, seedNames } from '../services/seed.mts';
 import { type RenameBy, type TableMap } from '../services/names.mts';
 import { collectSnapshot, mtsFiles, type Snapshot, writeSchema, writeText } from '../services/snapshot.mts';
+import { DEFAULT_TENANT_ID } from '../services/tenant.mts';
+import { ambientTenant, asTenant, checkTenantId, runInTenantFrame } from '../services/tenant-context.mts';
 import { planImport } from '../services/table-source.mts';
 import { driftMessage, type PythonRunner, readSnapshotFile, tablesPyDrift, tablesPyFiles, tablesPyPath } from '../services/tables-py.mts';
 
@@ -32,8 +35,10 @@ export interface DbCommandOptions {
   sources?: string[];
   /** Opens the database for `migrate`, `pending`, `reset` and `seed`. Default: `createDb` from config `db`. */
   connect?: (cfg: DbConfig) => Promise<Db>;
-  /** The environment of the driver picks (`lw --env <name>`). `reset` runs only in `local` and `test`. Default `local`. */
+  /** The environment of the driver picks (`lw --env <name>`). `reset` asks for a typed word outside `local` and `test`. Default `local`. */
   env?: string;
+  /** Reads the typed word of `reset`. Default: a line of stdin, a terminal or a pipe. */
+  ask?: AskLine;
   /** The values of the env file of `env`. A `pg` section without `db.url` takes their `DATABASE_URL`, as `lw dev` does. */
   envValues?: Record<string, string>;
   /** The schema-only dump of `db` for `adopt`, without the tables in `exclude`. Default: `pg_dump` on `db.url`. */
@@ -45,9 +50,6 @@ export interface DbCommandOptions {
   /** Runs the renderer of `tables.py` for `tables` and `schema`. Default: `uv run --no-sync python` in the project folder. */
   python?: PythonRunner;
 }
-
-/** The environments where `lw db reset` may drop the tables. */
-export const RESET_ENVS = ['local', 'test'];
 
 const USAGE = [
   'usage: lw db schema          merge the tables into packages/db/.lw/schema.gen.mts and contracts/db/snapshot.json,',
@@ -61,14 +63,17 @@ const USAGE = [
   '       lw db pending         list the pending migrations; exit 1 when there is one, and exit 3 when the',
   '                             database holds a migration that the folder lacks',
   '       lw db create <name>   write an empty packages/db/migrations/<n>_<name>.sql for hand-written SQL',
-  '       lw db reset           drop every table and apply the migrations again (local and test only)',
+  '       lw db reset           drop every table and apply the migrations again; it asks for the word DELETE in each',
+  '                             environment except local and test, and in local when the database is on another machine',
   '       lw db adopt --baseline [--check | --force-record] [--exclude-table <name>]... [--pg-dump <program>] [--scratch-url <url>]',
   '                             record the baseline migrations (db.adopt.through) on a database with an equal schema;',
   '                             --scratch-url names the server of the scratch database (default: the server of db.url);',
   '                             --force-record records the baseline also on a different schema and prints the diff',
   '       lw db import --from-sqlalchemy <module:metadata> --app <app> --out <dir> [--group <map file>]',
   '                             write one table() file per group from a SQLAlchemy MetaData',
-  '       lw db seed [name...]  run packages/db/seeds/<name>.mts, all of them in name order when none is named',
+  '       lw db seed [name...] [--tenant <uuid>]',
+  '                             run packages/db/seeds/<name>.mts, all of them in name order when none is named;',
+  '                             --tenant runs them in that tenant (default: the tenant of db.defaultTenant)',
 ];
 
 /** `rest` parsed with `spec`. Throws UsageError for an unknown flag, or for more than `max` positionals. */
@@ -132,15 +137,20 @@ function printAdopted(result: MigrateResult, opts: DbCommandOptions): void {
   if (result.adopted) opts.out(adoptedLine(result.adopted));
 }
 
-async function withDb<T>(opts: DbCommandOptions, fn: (db: Db, cfg: DbConfig) => Promise<T>): Promise<T | number> {
+/** The parsed config section `db`. Undefined after it printed what is wrong. */
+function dbConfigOf(opts: DbCommandOptions): DbConfig | undefined {
   const parsed = dbConfig.safeParse(withEnvUrl(opts.config?.db ?? {}, opts.envValues ?? {}));
-  if (!parsed.success) {
-    for (const issue of parsed.error.issues) opts.err(`config key db.${issue.path.join('.')} ${issue.message}`);
-    return 2;
-  }
-  const db = await (opts.connect ?? createDb)(parsed.data);
+  if (parsed.success) return parsed.data;
+  for (const issue of parsed.error.issues) opts.err(`config key db.${issue.path.join('.')} ${issue.message}`);
+  return undefined;
+}
+
+async function withDb<T>(opts: DbCommandOptions, fn: (db: Db, cfg: DbConfig) => Promise<T>): Promise<T | number> {
+  const cfg = dbConfigOf(opts);
+  if (cfg === undefined) return 2;
+  const db = await (opts.connect ?? createDb)(cfg);
   try {
-    return await fn(db, parsed.data);
+    return await fn(db, cfg);
   } finally {
     await db.close();
   }
@@ -314,6 +324,33 @@ async function schemaCommand(name: string | undefined, opts: DbCommandOptions): 
   return 0;
 }
 
+/** Prints the environment, the host and the database of a reset, and gives true when the user types the word. */
+async function confirmReset(env: string, cfg: DbConfig, opts: DbCommandOptions): Promise<boolean> {
+  const target = resetTarget(cfg);
+  if (!resetAsks(env, target)) return true;
+  for (const line of ['lw db reset drops every table of this database:', `  environment: ${env}`, `  host: ${target.host}`, `  database: ${target.database}`]) opts.err(line);
+  const answer = await (opts.ask ?? askLine)(`Type ${RESET_WORD} to go on: `);
+  if (answer?.trim() === RESET_WORD) return true;
+  opts.err(`lw db reset: ${RESET_WORD} was not typed, so nothing changed`);
+  return false;
+}
+
+/** `lw db reset`. */
+async function resetCommand(opts: DbCommandOptions): Promise<number> {
+  const env = opts.env ?? 'local';
+  const cfg = dbConfigOf(opts);
+  if (cfg === undefined || !(await confirmReset(env, cfg, opts))) return 2;
+  const adopt = adoptOf(opts);
+  const result = await withDb(opts, async (db) => {
+    await resetSchema(db, { adopt });
+    return migrate(db, migrationsDir(opts), { adopt });
+  });
+  if (typeof result === 'number') return result;
+  printAdopted(result, opts);
+  opts.out(`reset the ${env} database; applied ${result.applied.length > 0 ? result.applied.join(', ') : 'no migrations'}`);
+  return 0;
+}
+
 async function run(args: string[], opts: DbCommandOptions): Promise<number> {
   const [subcommand, ...rest] = args;
   if (subcommand === 'schema') {
@@ -350,30 +387,24 @@ async function run(args: string[], opts: DbCommandOptions): Promise<number> {
   }
   if (subcommand === 'reset') {
     parseRest(rest, {});
-    const env = opts.env ?? 'local';
-    if (!RESET_ENVS.includes(env)) {
-      opts.err(`lw db reset drops every table; it runs only in ${RESET_ENVS.join(' or ')}, and this is ${env}`);
-      return 2;
-    }
-    const adopt = adoptOf(opts);
-    const result = await withDb(opts, async (db) => {
-      await resetSchema(db, { adopt });
-      return migrate(db, migrationsDir(opts), { adopt });
-    });
-    if (typeof result === 'number') return result;
-    printAdopted(result, opts);
-    opts.out(`reset the ${env} database; applied ${result.applied.length > 0 ? result.applied.join(', ') : 'no migrations'}`);
-    return 0;
+    return resetCommand(opts);
   }
   if (subcommand === 'seed') {
     const dir = seedsDir(opts);
-    const named = parseRest(rest, {}, Infinity).positionals;
+    const parsed = parseRest(rest, { values: ['tenant'] }, Infinity);
+    const tenant = parsed.values.tenant === undefined ? undefined : checkTenantId(parsed.values.tenant);
+    const named = parsed.positionals;
     const names = named.length > 0 ? named : await seedNames(dir);
     if (names.length === 0) {
       opts.out(`no seeds in ${show(opts, dir)}`);
       return 0;
     }
-    const result = await withDb(opts, (db) => runSeeds(db, dir, names, opts.out));
+    const result = await withDb(opts, (db, cfg) => {
+      const seed = (): Promise<string[]> => runSeeds(db, dir, names, opts.out);
+      if (tenant !== undefined) return asTenant(tenant, seed);
+      // A caller that bound a tenant, such as `lw --tenant`, keeps it.
+      return ambientTenant(null).kind === 'none' ? runInTenantFrame(seed, cfg.defaultTenant ? DEFAULT_TENANT_ID : null) : seed();
+    });
     if (typeof result === 'number') return result;
     opts.out(`seeded ${result.join(', ')}`);
     return 0;
@@ -401,7 +432,7 @@ async function run(args: string[], opts: DbCommandOptions): Promise<number> {
 /** The command spec. The CLI registers it under its name. `run` returns the exit code. */
 export const dbCommand = {
   name: 'db',
-  summary: 'Merge the schema, write and apply migrations, list the pending ones, reset a local database, run the seeds, adopt a database, import a SQLAlchemy schema, write tables.py',
+  summary: 'Merge the schema, write and apply migrations, list the pending ones, reset the database, run the seeds, adopt a database, import a SQLAlchemy schema, write tables.py',
   needs: [{ need: 'schemaSources', as: 'sources' }, { need: 'envFileValues', as: 'envValues' }],
   async run(args: string[], opts: DbCommandOptions): Promise<number> {
     return runCommand(() => run(args, opts), { err: opts.err, lines: USAGE, prefix: 'lw db: ', format: (e) => `${e.code}: ${e.message}` });

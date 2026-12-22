@@ -193,9 +193,9 @@ export class LedgerService {
    * Pays one waiting payment when its rate exists now: the share line, then the refund line of what
    * went back while it waited. False: it still has no rate.
    */
-  async earnWaiting(id: string, now: Date): Promise<boolean> {
+  async earnWaiting(tenantId: string, id: string, now: Date): Promise<boolean> {
     const out = await this.db.transaction(async (tx) => {
-      const [row] = await tx.select().from(unearned).where(and(eq(unearned.id, id), eq(unearned.state, 'waiting'))).for('update');
+      const [row] = await tx.select().from(unearned).where(and(eq(unearned.tenantId, tenantId), eq(unearned.id, id), eq(unearned.state, 'waiting'))).for('update');
       if (row === undefined) return 'gone';
       const partner = await this.hold(tx, row.partnerId);
       const terms = await this.deps.terms.inForce(tx, row.partnerId, row.settledAt);
@@ -204,7 +204,7 @@ export class LedgerService {
       const rated = await ratedBase(this.deps.rates?.(), base, partner.currency, row.settledAt, tx);
       if (rated === null) return 'no_rate';
       const line = await this.writeShare(tx, { ...row, currency: partner.currency, base, rated, terms });
-      await tx.update(unearned).set({ state: line === null ? 'closed' : 'earned', resolvedAt: now }).where(eq(unearned.id, id));
+      await tx.update(unearned).set({ state: line === null ? 'closed' : 'earned', resolvedAt: now }).where(and(eq(unearned.tenantId, tenantId), eq(unearned.id, id)));
       if (row.refundedMinor > 0n) {
         const back = { refundedMinor: row.refundedMinor, priceMinor: row.priceMinor };
         await this.takeBack(tx, { tenantId: row.tenantId, paymentId: row.paymentId, refundRef: `${row.paymentId}:waiting`, back, at: now });

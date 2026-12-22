@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
 // The acquisition cards: users by search engine, social network, source or channel. A New and
 // Active switch, a range, the ranked rows with an Others row, and a stacked chart per day or hour.
-import { BarList, type ChartRow, type ChartSeries, StackedBars } from '@launchwrighthq/console/react';
+import { BarList } from '@launchwrighthq/console/react';
+import { type ChartRow, type ChartSeries, StackedBars } from '@launchwrighthq/console/react/charts';
 import { Card, ToggleGroup } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import { bucketLabel, countText, keyLabel } from './labels.mts';

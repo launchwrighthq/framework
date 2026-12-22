@@ -5,6 +5,7 @@ The layout and the presigned URLs equal those of the TS driver, so both sides ca
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import hmac
 import json
@@ -144,6 +145,23 @@ def _object_key(key: str) -> str:
     return key
 
 
+FOLDER_ATTEMPTS = 5
+"""Tries of a write whose folder a delete by prefix of another caller removes at the same time."""
+
+
+def _in_folder(file: Path, write: Callable[[], object]) -> None:
+    """Make the folder of ``file`` and run ``write``. Run both again when the folder went away
+    between them. ``mkdir`` raises ``FileExistsError`` for a folder that goes away in its check."""
+    for attempt in range(1, FOLDER_ATTEMPTS + 1):
+        try:
+            file.parent.mkdir(parents=True, exist_ok=True)
+            write()
+            return
+        except (FileNotFoundError, FileExistsError):
+            if attempt == FOLDER_ATTEMPTS:
+                raise
+
+
 def _io_error(op: str, key: str, cause: OSError) -> LaunchwrightError:
     error = LaunchwrightError(
         "storage.local.io", f"Local storage cannot {op} '{key}'", context={"key": key}
@@ -196,8 +214,7 @@ class LocalStorageDriver(BaseDriver):
             else:
                 with tmp.open("wb") as out:
                     shutil.copyfileobj(body, out)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            os.replace(tmp, target)
+            _in_folder(target, lambda: os.replace(tmp, target))
             meta: dict[str, Any] = {}
             if content_type is not None:
                 meta["contentType"] = content_type
@@ -257,6 +274,7 @@ class LocalStorageDriver(BaseDriver):
             key=key,
             size=stat.st_size,
             content_type=meta.get("contentType"),
+            etag=f"{stat.st_mtime_ns:x}-{stat.st_size:x}",
             last_modified=datetime.fromtimestamp(stat.st_mtime, UTC),
             metadata=dict(meta.get("metadata") or {}),
         )
@@ -274,7 +292,23 @@ class LocalStorageDriver(BaseDriver):
         keys = [item.key for item in self.list(prefix)]
         for key in keys:
             self.delete(key)
+        self._prune({f.parent for key in keys for f in (self.path(key), self._meta_path(key))})
         return len(keys)
+
+    def _prune(self, folders: set[Path]) -> None:
+        """Remove each folder of ``folders`` that is empty, and its parents, up to the root."""
+        for start in folders:
+            folder = start
+            while folder != self.root:
+                try:
+                    folder.rmdir()
+                except FileNotFoundError:
+                    pass  # Another caller removed it. Its parent can be empty too.
+                except OSError as e:
+                    if e.errno in (errno.ENOTEMPTY, errno.EEXIST):
+                        break
+                    raise _io_error("remove the folder", str(folder), e) from e
+                folder = folder.parent
 
     def copy(
         self,
@@ -287,6 +321,7 @@ class LocalStorageDriver(BaseDriver):
     ) -> None:
         src = self.path(source)
         dst = self.path(target)
+        tmp = self.root / TMP_DIR / uuid.uuid4().hex
         try:
             meta = self._read_meta(source)
             if metadata is not None:
@@ -295,12 +330,15 @@ class LocalStorageDriver(BaseDriver):
                 meta = {**meta, "contentType": content_type}
             if not src.is_file():
                 raise not_found(source, self.name)
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(src, dst)
+            tmp.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, tmp)
+            _in_folder(dst, lambda: os.replace(tmp, dst))
             self._write_meta(target, meta)
         except FileNotFoundError as e:
+            tmp.unlink(missing_ok=True)
             raise not_found(source, self.name) from e
         except OSError as e:
+            tmp.unlink(missing_ok=True)
             raise _io_error("copy", source, e) from e
 
     def list(self, prefix: str) -> Iterator[ObjectInfo]:
@@ -374,5 +412,10 @@ class LocalStorageDriver(BaseDriver):
         if not meta:
             file.unlink(missing_ok=True)
             return
-        file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_text(json.dumps(dict(meta)), "utf-8")
+        tmp = self.root / TMP_DIR / uuid.uuid4().hex
+        try:
+            tmp.parent.mkdir(parents=True, exist_ok=True)
+            tmp.write_text(json.dumps(dict(meta)), "utf-8")
+            _in_folder(file, lambda: os.replace(tmp, file))
+        finally:
+            tmp.unlink(missing_ok=True)

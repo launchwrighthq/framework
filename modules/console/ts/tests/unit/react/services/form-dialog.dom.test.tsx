@@ -1,4 +1,4 @@
-import { Sheet, SheetActions } from '@launchwrighthq/ui/react';
+import { Sheet, SheetFooter } from '@launchwrighthq/ui/react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -163,7 +163,7 @@ describe('FormSheet', () => {
 
   it('holds Cancel and the submit button in the bottom row of the sheet', () => {
     mount('sheet', []);
-    const row = screen.getByRole('dialog').querySelector('.lw-sheet__actions') as HTMLElement;
+    const row = screen.getByRole('dialog').querySelector('.lw-sheet__footer') as HTMLElement;
     expect(within(row).getAllByRole('button').map((b) => b.textContent)).toEqual(['Cancel', 'Add']);
   });
 
@@ -203,9 +203,9 @@ function Flow() {
           ) : step === 1 ? (
             <>
               <button type="button">Copy the record</button>
-              <SheetActions>
+              <SheetFooter>
                 <button type="button">Check</button>
-              </SheetActions>
+              </SheetFooter>
             </>
           ) : (
             <p>The domain is live.</p>

@@ -68,17 +68,17 @@ function missingConditions({ payments: p, orders: o }: PaymentTables, from: Date
   // The terms in force at the settlement give a share, and in one currency the share is one minor unit or more.
   const shares = sql`exists (select 1 from (
       select ${termsHistory.payoutModel} as model, ${termsHistory.shareBp} as bp from ${termsHistory}
-      where ${termsHistory.partnerId} = ${partners.id} and ${termsHistory.effectiveFrom} <= ${p.settledAt}
+      where ${termsHistory.tenantId} = ${p.tenantId} and ${termsHistory.partnerId} = ${partners.id} and ${termsHistory.effectiveFrom} <= ${p.settledAt}
       order by ${termsHistory.effectiveFrom} desc, ${termsHistory.id} desc limit 1
     ) as terms where terms.model = 'share' and (${partners.currency} <> ${p.currency} or (${p.amount} - coalesce(${p.fee}, 0))::numeric * terms.bp >= 10000))`;
-  const lineOf = (kind: 'share' | 'refund'): SQL => sql`from ${ledger} where ${ledger.paymentId} = ${id} and ${ledger.kind} = ${kind}`;
+  const lineOf = (kind: 'share' | 'refund'): SQL => sql`from ${ledger} where ${ledger.tenantId} = ${p.tenantId} and ${ledger.paymentId} = ${id} and ${ledger.kind} = ${kind}`;
   const waitingOf = sql`from ${unearned} where ${unearned.tenantId} = ${p.tenantId} and ${unearned.paymentId} = ${id}`;
   const known = sql`(exists (select 1 ${lineOf('share')}) or exists (select 1 ${waitingOf}))`;
   const disputeOf = sql`from ${paymentDisputes} where ${paymentDisputes.tenantId} = ${p.tenantId} and ${paymentDisputes.paymentId} = ${id}`;
   const sameDispute = sql`${paymentDisputes.disputeRef} = ${p.dispute}->>'ref' and ${paymentDisputes.state} = ${p.dispute}->>'state'`;
   const taken = sql`least(${p.refunded}, ${p.amount})`;
   const paidFact = sql`exists (select 1 from ${facts} where ${facts.tenantId} = ${p.tenantId} and ${facts.kind} = 'user.paid' and ${facts.subject} = ${id})`;
-  const refundedFact = sql`exists (select 1 from ${facts} where ${facts.userId} = ${user} and ${facts.kind} = 'user.refunded' and ${facts.subject} = ${id})`;
+  const refundedFact = sql`exists (select 1 from ${facts} where ${facts.tenantId} = ${p.tenantId} and ${facts.userId} = ${user} and ${facts.kind} = 'user.refunded' and ${facts.subject} = ${id})`;
   return {
     ledger: sql`(
       (${earns} and not ${known} and ${claimed(shares)})

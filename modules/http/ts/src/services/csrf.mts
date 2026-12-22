@@ -31,7 +31,7 @@ export function csrf(opts: CsrfOptions = {}): Middleware {
     if (SAFE.has(ctx.req.method)) {
       const res = await next();
       if (current !== undefined && current !== '') return res;
-      const copy = new Response(res.body, res);
+      const copy = new Response(res.body, { status: res.status, statusText: res.statusText, headers: res.headers });
       copy.headers.append('set-cookie', `${cookie}=${newToken()}; Path=/; Secure; SameSite=Lax`);
       return copy;
     }

@@ -36,7 +36,8 @@ async function waitTurn(ahead: Promise<void>, deadline: number, clock: Clock, ke
 /**
  * Takes the advisory lock of `key` on `conn` with the blocking `pg_advisory_lock`: the server
  * queues the wait, and no loop runs on the connection. `lock_timeout` is `leftMs` for that one
- * statement, in a transaction (a savepoint when `conn` is in one), so a timeout leaves the caller's
+ * statement, and `statement_timeout` is off for it, so only the budget of the caller ends the wait.
+ * Both are set in a transaction (a savepoint when `conn` is in one), so a timeout leaves the caller's
  * transaction usable. The session lock outlives that transaction. With no time left, it tries once.
  */
 async function lockOn(conn: Db, key: string, leftMs: number, waitMs: number): Promise<void> {
@@ -47,10 +48,12 @@ async function lockOn(conn: Db, key: string, leftMs: number, waitMs: number): Pr
   }
   try {
     await conn.transaction(async (tx) => {
-      const [prev] = rowsOf<{ value: string }>(await tx.execute(sql`select current_setting('lock_timeout') as value`));
-      await tx.execute(sql`select set_config('lock_timeout', ${`${Math.ceil(leftMs)}ms`}, true)`);
+      const [prev] = rowsOf<{ lock: string; statement: string }>(
+        await tx.execute(sql`select current_setting('lock_timeout') as lock, current_setting('statement_timeout') as statement`),
+      );
+      await tx.execute(sql`select set_config('lock_timeout', ${`${Math.ceil(leftMs)}ms`}, true), set_config('statement_timeout', '0', true)`);
       await tx.execute(sql`select pg_advisory_lock(${KEY_LOCK}::int4, hashtext(${key}))`);
-      await tx.execute(sql`select set_config('lock_timeout', ${prev?.value ?? '0'}, true)`);
+      await tx.execute(sql`select set_config('lock_timeout', ${prev?.lock ?? '0'}, true), set_config('statement_timeout', ${prev?.statement ?? '0'}, true)`);
     });
   } catch (cause) {
     if (!isSqlState(cause, SQLSTATE.lockNotAvailable)) throw cause;

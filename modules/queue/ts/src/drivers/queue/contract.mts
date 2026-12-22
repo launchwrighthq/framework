@@ -11,7 +11,7 @@ export const QUEUE_SPEC_VERSION = '1';
  * - `priority`: a higher `priority` runs first.
  * - `deadLetter`: a dead job stays in a dead-letter set that `deadLetters()` lists.
  * - `exactlyOnceWindow`: the broker drops a second message with the same dedupe key in a time window (SQS FIFO).
- * - `dedupe`: an enqueue with the `dedupeKey` of a live job of the same kind returns that job (contracts/jobs/states.json).
+ * - `dedupe`: an enqueue with the `dedupeKey` of a live job of the same kind and tenant returns that job (contracts/jobs/states.json).
  * - `transactional`: `enqueue` takes a `tx`, so the job row commits with the caller's state change.
  * - `notify`: `enqueue` takes a `notify` event, which the end of the job resumes in the transaction of the end.
  */
@@ -52,7 +52,7 @@ export interface LostLease {
 /** Called by the sweep once per lost lease, after the change commits. */
 export type LeaseLostHook = (job: LostLease) => void | Promise<void>;
 
-/** A job that became claimable. The wake message of its lane carries `{ id, generation }`. */
+/** A job that became claimable. The wake message of its lane carries `{ id, generation, kind }`. */
 export interface Wake {
   kind: string;
   id: string;
@@ -73,7 +73,7 @@ export interface EnqueueInput {
   runAt?: Date | undefined;
   /** A higher number runs first. Needs `priority` when it is not 0. Range -32768 to 32767. */
   priority?: number | undefined;
-  /** At most one live job per kind and key. Needs `dedupe` or `exactlyOnceWindow`. */
+  /** At most one live job per kind, tenant and key. Needs `dedupe` or `exactlyOnceWindow`. The driver stores `jobDedupeKey(tenantId, dedupeKey)`. */
   dedupeKey?: string | undefined;
   /** The tenant of the job. Null for a system job. */
   tenantId: string | null;
@@ -103,6 +103,7 @@ export interface ClaimedJob {
   maxAttempts: number;
   /** The error of the last failed attempt, or null. */
   lastError: string | null;
+  /** The stored key, `jobDedupeKey(tenantId, key)`. */
   dedupeKey: string | null;
   /** The lease losses so far. A driver without the column leaves it out. */
   leaseLosses?: number;
@@ -115,6 +116,15 @@ export interface ClaimedJob {
 /** The trace of a new job: the one of the input, else the current trace of the kernel. */
 export function enqueueTrace(j: Pick<EnqueueInput, 'trace'>): TraceCarrier | null {
   return j.trace !== undefined ? j.trace : traceCarrier();
+}
+
+/**
+ * The dedupe key that a driver stores for `key`: `tenant:<tenant id>:<key>` for the job of a tenant,
+ * so two tenants never share a job, and `key` for a system job. Each driver calls it in `enqueue`.
+ * Python `job_dedupe_key` gives the same text.
+ */
+export function jobDedupeKey(tenantId: string | null, key: string): string {
+  return tenantId === null ? key : `tenant:${tenantId.toLowerCase()}:${key}`;
 }
 
 /** A job in the dead-letter set. */
@@ -192,6 +202,7 @@ export interface QueueDriver extends Driver {
   /**
    * Waits at most `timeoutMs` for one wake message of `lanes` (every lane when empty), claims its job
    * and commits, then acknowledges the message. Null for no message, a stale one or a poison one.
+   * A wake of a kind outside `kinds` goes back to its lane as a new message, and the wait goes on.
    */
   takeWake?(lanes: readonly string[], kinds: string[], owner: string, leaseMs: number, timeoutMs: number): Promise<ClaimedJob | null>;
   /** Lists the dead-letter set, oldest first. A driver with `deadLetter` has it. */

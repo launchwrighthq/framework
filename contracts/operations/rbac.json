@@ -114,6 +114,10 @@
       "ts": "requestGrants",
       "reason": "ts-helper"
     },
+    "requestTenant": {
+      "ts": "requestTenant",
+      "reason": "ts-helper"
+    },
     "requirePermission": {
       "ts": "requirePermission",
       "reason": "ts-helper"

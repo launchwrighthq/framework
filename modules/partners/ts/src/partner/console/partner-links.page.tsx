@@ -3,7 +3,7 @@
 // required parameter, the filters (range, tags, deleted), one row per link with its tags, its first
 // address and its figures, the row menu (Open, Edit, All addresses, Delete, Restore, Delete for
 // good) and the link dialog. Open and `?open=<id>` show the link page.
-import { consolePage, DataGrid, type GridColumn, PrimaryAction, RangeSelect, type RowAction, StatePill, TimeCell, useConsole, usePoll, useSearchParams } from '@launchwrighthq/console/react';
+import { DataGrid, type GridColumn, PrimaryAction, RangeSelect, type RowAction, StatePill, TimeCell, useConsole, usePoll, useSearchParams } from '@launchwrighthq/console/react';
 import { Alert, Button, Checkbox, Dialog } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import type { LinkView } from '../../http/links.mts';
@@ -14,15 +14,8 @@ import { LinkPage } from './link-page.tsx';
 import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
 import { ManageTagsDialog, TagCell, TagFilter, useTags } from './tags.tsx';
-import { partnerNav } from './top-entries.mts';
 
-export const meta = consolePage({
-  path: '/links',
-  permission: 'links.read',
-  kinds: ['partner'],
-  title: 'Links',
-  nav: partnerNav('links', { label: 'Links', index: 0 }),
-});
+export { partnerLinksFacts as meta } from './page-facts.mts';
 
 interface LinkList {
   rows: LinkView[];

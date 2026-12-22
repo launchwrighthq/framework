@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import itertools
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -53,6 +54,7 @@ class FakeStorageDriver(BaseDriver):
         )
         self.objects: dict[str, _Object] = {}
         self.uploads: dict[str, _Upload] = {}
+        self._upload_numbers = itertools.count(1)
         self._clock = clock or SystemClock().now
 
     def put(
@@ -136,7 +138,7 @@ class FakeStorageDriver(BaseDriver):
         metadata: Mapping[str, str] | None = None,
     ) -> str:
         assert_key(key)
-        upload_id = f"upload-{len(self.uploads) + 1}"
+        upload_id = f"upload-{next(self._upload_numbers)}"
         self.uploads[upload_id] = _Upload(key, content_type, dict(metadata or {}))
         return upload_id
 

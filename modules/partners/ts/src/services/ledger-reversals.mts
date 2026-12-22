@@ -65,7 +65,7 @@ export async function refundChange(tx: Db, r: RefundedPayment): Promise<RefundCh
     await tx
       .update(unearned)
       .set({ refundedMinor: refunded, ...closed })
-      .where(eq(unearned.id, waiting.id));
+      .where(and(eq(unearned.tenantId, r.tenantId), eq(unearned.id, waiting.id)));
     return { partnerId: waiting.partnerId, line: null };
   }
   const ofPayment = and(eq(ledger.tenantId, r.tenantId), eq(ledger.paymentId, r.paymentId));

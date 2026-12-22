@@ -18,6 +18,16 @@ import { Avatar } from '@launchwrighthq/ui/react';
 <Avatar name="Ada Lovelace" size="md" />
 ```
 
+### Extra small
+
+<KitExample kit="react" story="avatar" preset="extra small" />
+
+```tsx
+import { Avatar } from '@launchwrighthq/ui/react';
+
+<Avatar name="Ada Lovelace" size="xs" />
+```
+
 ### Small
 
 <KitExample kit="react" story="avatar" preset="small" />
@@ -48,15 +58,30 @@ import { Avatar } from '@launchwrighthq/ui/react';
 <Avatar name="Plato" size="md" />
 ```
 
+### Broken image
+
+<KitExample kit="react" story="avatar" preset="broken image" />
+
+```tsx
+import { Avatar } from '@launchwrighthq/ui/react';
+
+<Avatar
+  name="Ada Lovelace"
+  src="data:image/png;base64,AA=="
+  size="md"
+ />
+```
+
 ## Props
 
 | Name | Type | Default | Description |
 |---|---|---|---|
 | `name` | `string` | `"Ada Lovelace"` | The person or thing. It is the text alternative of the image. |
-| `src` | `string` | `""` | The image URL. Empty shows the initials. |
-| `size` | `'sm' \| 'md' \| 'lg'` | `"md"` | The size of the avatar. |
+| `src` | `string` | `""` | The image URL. Empty, or an image that does not load, shows the initials. |
+| `size` | `'xs' \| 'sm' \| 'md' \| 'lg'` | `"md"` | 24, 32, 40 or 56 px. |
+| `referrerPolicy` | `'' \| 'no-referrer' \| 'origin'` | `""` | The referrer that the image request sends. |
 
 ## Links
 
 - <a href="/framework/examples/admin/ui-elements/content" target="_self">Open in the Admin example</a>
-- [The source of Avatar on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/display.tsx)
+- [The source of Avatar on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/avatar.tsx)

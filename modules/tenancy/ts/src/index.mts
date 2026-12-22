@@ -28,6 +28,7 @@ export {
   type VerificationRecord,
   verificationRecord,
 } from './services/domains.mts';
+export { asTenantSlug, forEachTenant } from './services/each.mts';
 export { parseTenantKey, tenantKey, tenantKeyPrefix } from './services/keys.mts';
 export { DnsManager, type ResolveConfig, ResolverManager } from './services/managers.mts';
 export { type TenantContext, type TenantMiddleware, type TenantMiddlewareOptions, tenantMiddleware } from './services/middleware.mts';

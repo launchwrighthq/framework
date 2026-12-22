@@ -74,6 +74,6 @@ describe('TypedFields', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'Live' }));
     fireEvent.click(screen.getByRole('button', { name: 'Days' }));
     expect(JSON.parse(screen.getByTestId('value').textContent ?? '')).toEqual({ title: 'Spring', amount: 25, live: true, reward: 'days' });
-    expect(document.querySelector('.lw-console-field-count')?.textContent).toBe('6 / 20');
+    expect(document.querySelector('.lw-field__count')?.textContent).toBe('6 / 20');
   });
 });

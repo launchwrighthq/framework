@@ -8,6 +8,7 @@ import type { TimeFormat, ValueFormat } from './chart-format.mts';
 import { ChartFrame, type ChartSeries } from './chart-frame.tsx';
 import type { ChartRow } from './chart-geometry.mts';
 import { ChartTooltipBox, type TooltipNote, type TooltipReading, tooltipReadings } from './chart-tooltip.tsx';
+import './css/chart.css';
 
 /** The width the value axis keeps for its labels, in pixels. A format may write "6,086 s" there. */
 export const VALUE_AXIS_WIDTH = 56;

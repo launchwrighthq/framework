@@ -9,6 +9,7 @@ from collections.abc import Awaitable
 from datetime import timedelta
 from typing import Any
 
+from launchwright.db import as_tenant
 from launchwright.kernel import Clock, LaunchwrightError, SystemClock, module_fixture
 from launchwright.kernel.testing import ContractCase, define_contract
 from launchwright.queue.drivers.queue.contract import (
@@ -22,9 +23,11 @@ from launchwright.queue.drivers.queue.contract import (
     ClaimedJob,
     QueueDriver,
     WaitingQueueDriver,
+    job_dedupe_key,
 )
 
 TENANT = "0190f0f0-0000-7000-8000-0000000000aa"
+OTHER_TENANT = "0190f0f0-0000-7000-8000-0000000000bb"
 
 
 def _clock(d: QueueDriver) -> Clock:
@@ -246,6 +249,38 @@ async def dedupe(d: QueueDriver) -> None:
     await d.complete(job.id)
 
 
+async def dedupe_per_tenant(d: QueueDriver) -> None:
+    k = _kind()
+
+    async def send(tenant_id: str | None) -> str:
+        return await d.enqueue(k, {"tenant": tenant_id}, tenant_id=tenant_id, dedupe_key="daily")
+
+    if not d.supports(DEDUPE) and not d.supports(EXACTLY_ONCE_WINDOW):
+        assert await _code(send(TENANT)) == "queue.capability"
+        return
+    owners = {await send(owner): owner for owner in (TENANT, OTHER_TENANT, None)}
+    assert len(owners) == 3
+    assert owners[await send(TENANT.upper())] == TENANT
+    claimed = await _claim_until(d, [k], 3)
+    assert {j.id: j.tenant_id for j in claimed} == owners
+    for j in claimed:
+        assert j.payload == {"tenant": owners[j.id]}
+        assert j.dedupe_key == job_dedupe_key(owners[j.id], "daily")
+        await d.complete(j.id)
+
+
+async def ambient_tenant(d: QueueDriver) -> None:
+    k = _kind()
+    with as_tenant(TENANT):
+        own = await d.enqueue(k, {}, tenant_id=None)
+        with as_tenant(None):
+            system = await d.enqueue(k, {}, tenant_id=None)
+    claimed = await _claim_until(d, [k], 2)
+    assert {j.id: j.tenant_id for j in claimed} == {own: TENANT, system: None}
+    for j in claimed:
+        await d.complete(j.id)
+
+
 async def invalid_input(d: QueueDriver) -> None:
     assert await _code(d.enqueue("nodot", {}, tenant_id=None)) == "queue.enqueue.invalid"
     bad_priority = d.enqueue(_kind(), {}, tenant_id=None, priority=40_000)
@@ -266,6 +301,23 @@ async def wake_claim_without_kinds(d: QueueDriver) -> None:
     if claim_one is not None:
         assert await claim_one(job_id, 0, [], "w1", 5_000) is None
     [job] = await _claim_until(d, [k], 1)
+    assert (job.id, job.attempts) == (job_id, 1)
+    await d.complete(job_id)
+
+
+async def wake_of_another_kind(d: QueueDriver) -> None:
+    mine, other = _kind(), _kind()
+    job_id = await d.enqueue(other, {}, tenant_id=None)
+    wait_job = getattr(d, "wait_job", None)
+    if wait_job is not None:
+        # More rounds than the delivery limit of a broker: a wake that goes back is a new message.
+        for _ in range(8):
+            assert await wait_job(None, [mine], "w1", 5_000, 0) is None
+        job = await wait_job(None, [other], "w2", 5_000, 0)
+        assert job is not None
+    else:
+        assert await d.claim([mine], "w1", 5_000, 1) == []
+        [job] = await _claim_until(d, [other], 1, owner="w2")
     assert (job.id, job.attempts) == (job_id, 1)
     await d.complete(job_id)
 
@@ -315,11 +367,20 @@ QUEUE_CONTRACT = define_contract(
             "a dedupe key returns the live job, or the driver refuses it without dedupe", dedupe
         ),
         ContractCase(
+            "a dedupe key belongs to its tenant, or the driver refuses it without dedupe",
+            dedupe_per_tenant,
+        ),
+        ContractCase("an enqueue that names no tenant stores the ambient tenant", ambient_tenant),
+        ContractCase(
             "an invalid kind, priority or payload fails with queue.enqueue.invalid", invalid_input
         ),
         ContractCase(
             "a wake claim with no kinds claims nothing and leaves the job queued",
             wake_claim_without_kinds,
+        ),
+        ContractCase(
+            "a wake of a kind that the claim leaves out stays for a worker of that kind",
+            wake_of_another_kind,
         ),
     ],
     cases_file=CASES / "queue.cases.json",

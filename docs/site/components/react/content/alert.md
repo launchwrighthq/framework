@@ -4,7 +4,7 @@
 
 Kit: Admin kit (React). Group: Content.
 
-A banner in the page flow. An error or a warning banner is an alert, another banner is a polite status.
+A banner in the page flow. An error, a warning or a critical banner is an alert, another banner is a polite status.
 
 ## Examples
 
@@ -16,6 +16,30 @@ A banner in the page flow. An error or a warning banner is an alert, another ban
 import { Alert } from '@launchwrighthq/ui/react';
 
 <Alert tone="info" title="Planned maintenance">The service is read only on Sunday from 02:00 to 04:00 UTC.</Alert>
+```
+
+### Critical
+
+<KitExample kit="react" story="alert" preset="critical" layout="fill" />
+
+```tsx
+import { Alert } from '@launchwrighthq/ui/react';
+
+<Alert
+  tone="critical"
+  title="Payments are off."
+  action="Open the incident"
+>The provider refuses every charge since 09:41 UTC. No order can close.</Alert>
+```
+
+### Icon
+
+<KitExample kit="react" story="alert" preset="icon" layout="fill" />
+
+```tsx
+import { Alert } from '@launchwrighthq/ui/react';
+
+<Alert tone="neutral" icon title="New report">The weekly report is in your inbox.</Alert>
 ```
 
 ### Error
@@ -52,7 +76,8 @@ import { Alert } from '@launchwrighthq/ui/react';
 
 | Name | Type | Default | Description |
 |---|---|---|---|
-| `tone` | `StatusTone` | `"info"` | The colour and the role of the banner. |
+| `tone` | `AlertTone` | `"info"` | The colour and the role of the banner. |
+| `icon` | `ReactNode` | `false` | An icon in place of the icon of the tone. This story shows a megaphone. |
 | `title` | `string` | `"Planned maintenance"` | The first line of the banner. |
 | `children` | `string` | `"The service is read only on Sunday from 02:00 to 04:00 UTC."` | The body of the banner. |
 | `action` | `ReactNode` | `""` | A control on the right. This story shows the text in a button. |
@@ -60,4 +85,4 @@ import { Alert } from '@launchwrighthq/ui/react';
 ## Links
 
 - <a href="/framework/examples/admin/ui-elements/content" target="_self">Open in the Admin example</a>
-- [The source of Alert on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/content.tsx)
+- [The source of Alert on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/alert.tsx)

@@ -3,9 +3,11 @@
 import { endpoint, rbacActor } from '@launchwrighthq/api';
 import { pageInput, pageWindow } from '@launchwrighthq/db';
 import { HttpError, type RequestContext } from '@launchwrighthq/http';
-import { CONFIG, LaunchwrightError, z } from '@launchwrighthq/kernel';
+import { CONFIG, LaunchwrightError, projectRoot, z } from '@launchwrighthq/kernel';
+import { BOTFATHER_ROWS } from '../../bots/services/checklist.mts';
 import { type BotInspection, inspectBot } from '../../bots/services/inspect.mts';
 import type { RegisteredBot } from '../../bots/services/registry.mts';
+import { configReceipts } from '../../bots/services/setup/wanted.mts';
 import type { TelegramConfig } from '../../config.mts';
 import { botIdOfToken } from '../../engine/services/api.mts';
 import { TELEGRAM, TELEGRAM_BOTS, TELEGRAM_MENU, TELEGRAM_PROFILE } from '../../tokens.mts';
@@ -48,7 +50,7 @@ export const botDetailSchema = botSchema.extend({
       lastErrorAt: z.string().nullable(),
     })
     .nullable(),
-  /** Why Telegram gave no state, for example a refused token. */
+  /** Why a part of the state is missing: Telegram refused the token, or the setup receipt is broken. */
   remoteError: z.string().nullable(),
 });
 export type BotDetailView = z.infer<typeof botDetailSchema>;
@@ -77,14 +79,30 @@ async function activeBot(ctx: RequestContext, id: number): Promise<RegisteredBot
   return bot;
 }
 
+/** `read` that gives no states for a broken receipt and hands its message to `broken`: the state of Telegram still shows. */
+const tolerant =
+  (read: ReturnType<typeof configReceipts>, broken: (message: string) => void): ReturnType<typeof configReceipts> =>
+  async (username) => {
+    try {
+      return await read(username);
+    } catch (err) {
+      if (!(err instanceof LaunchwrightError) || err.code !== 'telegram.setup.receipt') throw err;
+      broken(err.message);
+      return {};
+    }
+  };
+
 async function detail(ctx: RequestContext, bot: RegisteredBot): Promise<BotDetailView> {
   const base = { ...botView(bot), checklist: [], unknownChecklistKeys: [], webhook: null, remoteError: null };
   if (!bot.active) return base;
   const cfg = settings(ctx);
   const want = bot.source === 'config' ? (cfg.bots[bot.name]?.checklist ?? {}) : {};
   let seen: BotInspection;
+  const receiptErrors: string[] = [];
   try {
-    seen = await inspectBot(await ctx.get(TELEGRAM_BOTS).api(bot.id), want);
+    const place = { root: projectRoot(process.cwd()), env: ctx.get(CONFIG).env };
+    const receipts = bot.source === 'config' ? tolerant(configReceipts(cfg, bot.name, place), (message) => receiptErrors.push(message)) : undefined;
+    seen = await inspectBot(await ctx.get(TELEGRAM_BOTS).api(bot.id), want, BOTFATHER_ROWS, receipts);
   } catch (err) {
     // Telegram or the vault refused: the page shows why, and the rest of the bot.
     if (err instanceof LaunchwrightError && err.code.startsWith('telegram.')) return { ...base, remoteError: err.message };
@@ -94,6 +112,7 @@ async function detail(ctx: RequestContext, bot: RegisteredBot): Promise<BotDetai
   const info = seen.webhook;
   return {
     ...base,
+    remoteError: receiptErrors[0] ?? null,
     username: seen.me.username ?? base.username,
     checklist: seen.checklist.map((c) => ({ key: c.key, label: c.label, path: c.path, want: c.want, actual: c.actual ?? null, status: c.status })),
     unknownChecklistKeys: seen.unknownKeys,

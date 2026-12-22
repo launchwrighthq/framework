@@ -5,7 +5,6 @@ import { useConfirm } from '../../react/services/confirm.tsx';
 import { useConsole } from '../../react/services/context.tsx';
 import { usePoll, useWrite } from '../../react/services/data.mts';
 import { StatePill, TimeCell } from '../../react/services/grid-cells.tsx';
-import { consolePage } from '../../react/services/page.mts';
 import { ActionButton, PageHeader } from '../../react/services/page-header.tsx';
 import { useReviewComponent } from '../../react/services/review.tsx';
 import { useNavigate, useParams } from '../../react/services/router.tsx';
@@ -13,7 +12,7 @@ import { ActorCell } from './actor-cell.tsx';
 import { STATE_TONE } from './approvals.page.tsx';
 import { canReadPeople, lookupPeople } from './people.mts';
 
-export const meta = consolePage({ path: '/approvals/:id', permission: 'approvals.read', title: 'console.nav.approvals' });
+export { approvalFacts as meta } from './page-facts.mts';
 
 function Review({ request, onDone }: { request: ApprovalView; onDone: (r: ApprovalView) => void }): ReactNode {
   const { client, can } = useConsole();

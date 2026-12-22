@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import { request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
-import { createApp } from '@launchwrighthq/kernel';
+import { createApp, provider, token } from '@launchwrighthq/kernel';
 import { fakeClock } from '@launchwrighthq/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildHonoApp, type ClusterLike, httpProvider, NODE_MIDDLEWARE, NODE_SERVER_HOOKS, type NodeMiddleware, readSizing, routes, runCluster, SERVER_TIMEOUTS, serveNode } from '../../../src/index.mts';
@@ -388,5 +388,39 @@ describe('serveNode errorHandler', () => {
     const res = await get(port, '/x\\internal/x');
     expect(res.status).toBe(400);
     expect(res.body).toBe('');
+  });
+});
+
+describe('serveNode with a stream in an app with a database', () => {
+  /** `http` opens the tenant frame when a binding has the name of the database token. */
+  const database = provider({ name: 'db', register: (app) => void app.instance(token<object>('db'), {}) });
+
+  /** The body of `GET /` on a real socket, whose source sends `chunks` and then ends or fails. */
+  async function body(chunks: number, fails: boolean): Promise<string> {
+    const app = await bootApp({}, [database]);
+    let left = chunks;
+    const source = () =>
+      new ReadableStream<Uint8Array>({
+        pull(c) {
+          if (left-- > 0) c.enqueue(new TextEncoder().encode('a'));
+          else if (fails) c.error(new Error('the source failed'));
+          else c.close();
+        },
+      });
+    const node = serveNode(buildHonoApp(app, [routes((r) => r.get('/', () => new Response(source())))]), 0, { app, signals: false, hostname: '127.0.0.1' });
+    try {
+      const res = await fetch(`http://127.0.0.1:${await listening(node.server)}/`);
+      return await res.text();
+    } finally {
+      await app.stop();
+    }
+  }
+
+  it('sends the whole body', async () => {
+    expect(await body(3, false)).toBe('aaa');
+  });
+
+  it.each([0, 2])('breaks the connection when the source fails after %i chunks', async (chunks) => {
+    await expect(body(chunks, true)).rejects.toThrow(TypeError);
   });
 });

@@ -2,24 +2,29 @@
 // file through a dynamic import that the tenant build removes, and `bundleGuard` fails a tenant
 // build that still carries a file of this folder.
 import type { PageEntry } from '../../react/services/page.mts';
-import * as entitlements from './entitlements.page.tsx';
-import * as llmCalls from './llm-calls.page.tsx';
-import * as llmPrices from './llm-prices.page.tsx';
-import * as llmPrompts from './llm-prompts.page.tsx';
-import * as online from './online.page.tsx';
-import * as orders from './orders.page.tsx';
-import * as payments from './payments.page.tsx';
-import * as settings from './settings.page.tsx';
-import * as tenants from './tenants.page.tsx';
+import { modulePage } from '../../react/services/page-load.mts';
+import {
+  entitlementsFacts,
+  llmCallsFacts,
+  llmPricesFacts,
+  llmPromptsFacts,
+  onlineFacts,
+  ordersFacts,
+  paymentsFacts,
+  settingsFacts,
+  tenantsFacts,
+  userbotsFacts,
+} from './page-facts.mts';
 
 export const PLATFORM_PAGES: readonly PageEntry[] = [
-  { module: 'config', page: settings },
-  { module: 'analytics', page: online },
-  { module: 'payments', page: payments },
-  { module: 'payments', page: orders },
-  { module: 'payments', page: entitlements },
-  { module: 'tenancy', page: tenants },
-  { module: 'llm', page: llmCalls },
-  { module: 'llm', page: llmPrices },
-  { module: 'llm', page: llmPrompts },
+  modulePage('config', settingsFacts, () => import('./settings.page.tsx')),
+  modulePage('analytics', onlineFacts, () => import('./online.page.tsx')),
+  modulePage('payments', paymentsFacts, () => import('./payments.page.tsx')),
+  modulePage('payments', ordersFacts, () => import('./orders.page.tsx')),
+  modulePage('payments', entitlementsFacts, () => import('./entitlements.page.tsx')),
+  modulePage('tenancy', tenantsFacts, () => import('./tenants.page.tsx')),
+  modulePage('userbots', userbotsFacts, () => import('./userbots.page.tsx')),
+  modulePage('llm', llmCallsFacts, () => import('./llm-calls.page.tsx')),
+  modulePage('llm', llmPricesFacts, () => import('./llm-prices.page.tsx')),
+  modulePage('llm', llmPromptsFacts, () => import('./llm-prompts.page.tsx')),
 ];

@@ -9,6 +9,7 @@ import {
   DEFAULT_LEASE_LOSS,
   type EnqueueInput,
   enqueueTrace,
+  jobDedupeKey,
   type JobState,
   type KindStats,
   type LeaseLossPolicy,
@@ -59,9 +60,10 @@ export class FakeQueueDriver extends BaseDriver implements QueueDriver {
 
   async enqueue(j: EnqueueInput): Promise<string> {
     checkEnqueue(this, j);
-    if (j.dedupeKey !== undefined) {
+    const dedupeKey = j.dedupeKey === undefined ? null : jobDedupeKey(j.tenantId, j.dedupeKey);
+    if (dedupeKey !== null) {
       for (const job of this.jobs.values()) {
-        if (job.kind === j.kind && job.dedupeKey === j.dedupeKey && LIVE.includes(job.state)) return job.id;
+        if (job.kind === j.kind && job.dedupeKey === dedupeKey && LIVE.includes(job.state)) return job.id;
       }
     }
     const id = uuidv7();
@@ -76,7 +78,7 @@ export class FakeQueueDriver extends BaseDriver implements QueueDriver {
       attempts: 0,
       maxAttempts: j.maxAttempts ?? 5,
       lastError: null,
-      dedupeKey: j.dedupeKey ?? null,
+      dedupeKey,
       state: 'queued',
       leaseOwner: null,
       leaseUntil: null,

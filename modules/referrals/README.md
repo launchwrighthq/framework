@@ -74,7 +74,8 @@ in the product's own bot with a button that opens the Mini App with the same pay
 The held referral also names `linkKind`, the kind of the link of its token, so the Partner rule of
 `audience` reads no table. After each arrival with a known link, first touch or not, each hook of
 `CAPTURE_HOOKS` runs with the link, the held referral and the outcome. `partners` adds the click of a
-partner link there.
+partner link there. A capture hook, a fraud signal, a qualifier and a payout writer run as the
+tenant that they get, so their queries on tenant tables need no `asTenant`.
 
 ## Claims
 

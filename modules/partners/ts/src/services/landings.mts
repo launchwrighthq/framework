@@ -5,7 +5,7 @@
 // once, and an operator makes it public. Each write locks the landing row, so a second run of a
 // publish or a decision writes nothing.
 import type { AuditLog } from '@launchwrighthq/audit';
-import type { Db, WriteOptions } from '@launchwrighthq/db';
+import { asTenant, type Db, type WriteOptions } from '@launchwrighthq/db';
 import { type Actor, type Clock, systemClock, z } from '@launchwrighthq/kernel';
 import type { NamedRegistry } from '@launchwrighthq/referrals';
 import { eq } from 'drizzle-orm';
@@ -89,7 +89,7 @@ export class LandingService {
     const template = this.deps.templates.find(input.template) ?? refuse(400, 'template', `No landing template ${input.template}.`, { template: input.template });
     const source = this.deps.sources.find(input.subject.kind) ?? refuse(400, 'subject', `No asset source for ${input.subject.kind}.`, { kind: input.subject.kind });
     const db = opts.tx ?? this.db;
-    const assets = (await source.assets({ db, tenantId: input.tenantId, locale: 'en' }, input.subject.key)) ?? refuse(400, 'subject', `No live ${input.subject.kind} ${input.subject.key}.`, { kind: input.subject.kind });
+    const assets = (await asTenant(input.tenantId, () => source.assets({ db, tenantId: input.tenantId, locale: 'en' }, input.subject.key))) ?? refuse(400, 'subject', `No live ${input.subject.kind} ${input.subject.key}.`, { kind: input.subject.kind });
     if (!templateTakes(template, input.subject.kind, assets)) refuse(400, 'template_subject', `The template ${template.name} does not take this item.`, { template: template.name });
     const page = input.page === undefined ? null : this.checkPage(template, input.page);
     const subject = { kind: input.subject.kind, key: input.subject.key };

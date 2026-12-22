@@ -255,8 +255,10 @@ export class PaymentSettlement {
       await this.base.deps.entitlements.setUntil(tx, subject, features.map((f) => f.feature), 'subscription', order.id, until, { extendOnly: true });
       return;
     }
-    for (const f of features) {
-      await this.base.deps.entitlements.grant({ subject, feature: f.feature, source: 'order', sourceRef: order.id, validFrom: now, validUntil: f.days ? addDays(now, f.days) : null }, tx);
+    // One order of the features for every settlement: each grant holds the lock of its feature until the commit.
+    for (const f of [...features].sort((a, b) => (a.feature < b.feature ? -1 : 1))) {
+      const window = f.days ? { validUntil: addDays(now, f.days), after: 'running' as const } : { validUntil: null };
+      await this.base.deps.entitlements.grant({ subject, feature: f.feature, source: 'order', sourceRef: order.id, validFrom: now, ...window }, tx);
     }
   }
 }

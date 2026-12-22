@@ -13,8 +13,8 @@ sources:
   - modules/weights/py/src/launchwright/weights/services/sources.py
   - cli/src/commands/python.mts
 synced:
-  commit: 14848def6
-  hash: sha256:9373decaacf32ad037e2cd46995cd5715e13e42b6aa958a7309b3154cc1f3177
+  commit: 45cf97413
+  hash: sha256:fb6b99f4f79008527204b169d2dbc2b67f9ebbc608864b7c37ed227fb0f26f8f
 ---
 
 # Model Weights

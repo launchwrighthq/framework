@@ -15,10 +15,11 @@ from launchwright.lora import (
     train_request,
 )
 from launchwright.lora.testing import PNG, raises
-from launchwright.queue import FakeQueueDriver
+from launchwright.queue import FakeQueueDriver, job_dedupe_key
 from launchwright.storage import StorageManager
 
 T1 = "0190f0f0-0000-7000-8000-000000000001"
+T2 = "0190f0f0-0000-7000-8000-000000000002"
 
 
 def dataset(root: Path, count: int = 4) -> Dataset:
@@ -75,9 +76,16 @@ async def test_submit_enqueues_one_job_for_the_same_payload(tmp_path: Path) -> N
     job = queue.jobs[first].job
     assert job.kind == TRAIN_SERVICE
     assert job.tenant_id == T1
-    assert job.dedupe_key == f"{TRAIN_SERVICE}:{call.digest()}"
+    assert job.dedupe_key == job_dedupe_key(T1, f"{TRAIN_SERVICE}:{call.digest()}")
     assert job.max_attempts == 3
     assert parse_call(json.loads(json.dumps(job.payload))) == call
+
+
+async def test_submit_gives_each_tenant_its_own_job(tmp_path: Path) -> None:
+    call = train_call(dataset(tmp_path), name="s", base="flux-dev", model="/m")
+    queue = FakeQueueDriver()
+    ids = {await submit_train_call(queue, call, tenant_id=tenant) for tenant in (T1, T2, None)}
+    assert len(ids) == 3
 
 
 async def test_submit_gives_the_job_to_the_machines_of_an_affinity(tmp_path: Path) -> None:

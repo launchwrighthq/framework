@@ -191,6 +191,32 @@ def test_applies_one_transaction_per_file_only_with_batch(
     assert (seen, applied) == ([(transactions,)], [("0001_a.sql",), ("0002_b.sql",)])
 
 
+@pytest.mark.parametrize("batch", [True, False])
+def test_runs_a_no_transaction_file_statement_by_statement(
+    made: tuple[str, str, str, list[str]], tmp_path: Path, batch: bool
+) -> None:
+    url, schema, checkout, drop = made
+    drop.append(database_names(checkout, schema, database_user(url)).template)
+    (tmp_path / "0001_a.sql").write_text("create table spots (id int);\n")
+    (tmp_path / "0002_b.sql").write_text(
+        "-- lw:no-transaction\n"
+        "create index concurrently spots_a on spots (id);\n--> statement-breakpoint\n"
+        "create index concurrently spots_b on spots (id);\n"
+    )
+
+    def build(target: str) -> None:
+        apply_migrations(target, tmp_path, batch=batch)
+
+    template = template_database(url, schema, checkout=checkout, build=build)
+    made_indexes = query(
+        worker_url_of(url, template),
+        "select indexname from pg_indexes where tablename = 'spots' order by indexname",
+    )
+    applied = query(worker_url_of(url, template), "select name from db_migrations order by name")
+    assert made_indexes == [("spots_a",), ("spots_b",)]
+    assert applied == [("0001_a.sql",), ("0002_b.sql",)]
+
+
 def test_gives_a_fresh_clone_of_its_own_and_drops_it_after_the_block(
     made: tuple[str, str, str, list[str]],
 ) -> None:

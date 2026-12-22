@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from dishka import Scope, provide
-from launchwright.kernel import BootError, Clock, Provider, Settings
+from launchwright.kernel import BootContext, BootError, Clock, Provider, Settings, project_root
 
 from .services.concurrency import ConcurrencyCap, SlotCache
 from .services.ledger import PostgresLedger
@@ -25,7 +25,7 @@ from .services.prices import PostgresPrices
 from .services.profiles import DriverFactories
 from .services.prompt_store import PostgresPromptOverrides
 from .services.prompts import Library
-from .settings import LlmSettings
+from .settings import LlmSettings, PromptsSettings
 
 
 def _table(db: Mapping[str, Any], key: str, default: str) -> str:
@@ -49,6 +49,33 @@ def build_ledger(
     )
 
 
+def _prompt_root(start: Path) -> Path:
+    """Where a relative prompt folder starts: the nearest folder from ``start`` upward that holds
+    ``contracts/apps.json``, else the project root."""
+    for folder in [start, *start.parents]:
+        if (folder / "contracts" / "apps.json").is_file():
+            return folder
+    return project_root(start)
+
+
+def _prompt_folder(prompts: PromptsSettings, app: str | None, settings: Settings) -> Path | None:
+    """The folder of ``app`` in ``llm.prompts.dirs``, else ``llm.prompts.dir``."""
+    own = prompts.dirs.get(app) if app is not None else None
+    key, name = (f"llm.prompts.dirs.{app}", own) if own else ("llm.prompts.dir", prompts.dir)
+    if name is None:
+        return None
+    folder = _prompt_root(Path.cwd()) / name
+    if not folder.is_dir():
+        raise BootError(
+            "llm.config",
+            f'key "{key}" names folder "{name}", which does not exist',
+            module="llm",
+            key=key,
+            env_file=settings.env_file,
+        )
+    return folder
+
+
 def build_manager(
     settings: Settings,
     *,
@@ -57,12 +84,13 @@ def build_manager(
     drivers: Mapping[str, DriverFactories] | None = None,
     clock: Clock | None = None,
     policies: LlmPolicies | None = None,
+    app: str | None = None,
 ) -> LlmManager:
     """The service from the shared settings: section ``llm``, and ``db.url`` and ``db.tables.llm``
     for the ledger, the prices and the prompt overrides. ``drivers`` are the product drivers by
     name; each goes through ``LlmManager.extend``. ``clock`` is the time source of the manager
     and of the price and prompt caches. ``policies`` replace the failover, answer check and chain
-    walk decisions."""
+    walk decisions. ``app`` is the app that runs: it reads its folder of ``llm.prompts.dirs``."""
     cfg = settings.section("llm", LlmSettings)
     db: Mapping[str, Any] = settings.get("db", {}) or {}
     url = db.get("url") if isinstance(db.get("url"), str) else None
@@ -75,15 +103,7 @@ def build_manager(
             key=key,
             env_file=settings.env_file,
         )
-    prompts_dir = cfg.prompts.dir
-    if prompts_dir is not None and not Path(prompts_dir).is_dir():
-        raise BootError(
-            "llm.config",
-            f'key "llm.prompts.dir" names folder "{prompts_dir}", which does not exist',
-            module="llm",
-            key="llm.prompts.dir",
-            env_file=settings.env_file,
-        )
+    prompts_dir = _prompt_folder(cfg.prompts, app, settings)
     prices = (
         PostgresPrices(url, _table(db, "prices", "llm_prices"), cfg.prices.cache_ms, clock)
         if url
@@ -99,7 +119,7 @@ def build_manager(
         cap=ConcurrencyCap(cache, wait_ms=cfg.concurrency.wait_ms, poll_ms=cfg.concurrency.poll_ms)
         if cache is not None
         else None,
-        prompts=Library(Path(prompts_dir)) if prompts_dir else None,
+        prompts=Library(prompts_dir) if prompts_dir else None,
         overrides=PostgresPromptOverrides(
             url, _table(db, "prompts", "llm_prompts"), cfg.prompts.cache_ms, clock
         )
@@ -141,10 +161,14 @@ class LlmProvider(Provider):
         self.keys = keys
         self.cache = cache
         self.drivers = dict(drivers or {})
+        self.app: str | None = None
+
+    def register(self, app: BootContext) -> None:
+        self.app = app.target.app
 
     def boot(self, settings: Settings) -> None:
         build_manager(
-            settings, keys=self.keys, cache=self.cache, drivers=self.drivers
+            settings, keys=self.keys, cache=self.cache, drivers=self.drivers, app=self.app
         ).check_drivers()
 
     @provide
@@ -175,4 +199,5 @@ class LlmProvider(Provider):
             drivers=self.drivers,
             clock=clock,
             policies=LlmPolicies(failover, answer_check, chain_walk),
+            app=self.app,
         )

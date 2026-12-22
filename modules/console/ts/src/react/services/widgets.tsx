@@ -10,6 +10,7 @@ import { PageActions } from './page-actions.tsx';
 import { usePreference } from './preferences.mts';
 import { type ConsoleRange, isConsoleRange } from './ranges.mts';
 import { WidgetFrame } from './widget-frame.tsx';
+import './css/board.css';
 
 const ID = /^[a-z][a-z0-9.-]*$/;
 const FILTER_KEY = /^[a-z][a-zA-Z0-9]*$/;
@@ -57,6 +58,10 @@ export interface WidgetDef {
    * 96 px `BlockSkeleton`.
    */
   readonly placeholder?: ReactNode;
+  /** The body fills the whole frame and the head floats over it, for example a map. */
+  readonly bleed?: boolean;
+  /** The frame keeps the height of its content in a taller row. Default: the frame fills its row. */
+  readonly fit?: boolean;
   readonly component: ComponentType<WidgetProps>;
 }
 

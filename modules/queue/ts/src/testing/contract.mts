@@ -1,10 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { type Clock, LaunchwrightError, moduleFixture, systemClock } from '@launchwrighthq/kernel';
+import { asTenant } from '@launchwrighthq/db';
+import { type Clock, createContainer, LaunchwrightError, moduleFixture, systemClock, z } from '@launchwrighthq/kernel';
 import { defineContract } from '@launchwrighthq/kernel/testing';
 import { expect } from 'vitest';
-import { type ClaimedJob, QUEUE_SPEC_VERSION, type QueueDriver } from '../drivers/queue/contract.mts';
+import { type ClaimedJob, jobDedupeKey, QUEUE_SPEC_VERSION, type QueueDriver } from '../drivers/queue/contract.mts';
+import { QueueManager } from '../services/manager.mts';
 
 const TENANT = '0190f0f0-0000-7000-8000-0000000000aa';
+const OTHER_TENANT = '0190f0f0-0000-7000-8000-0000000000bb';
+
 /** The clock of the driver: its own clock, else the system clock. */
 export function clockOf(d: QueueDriver): Clock {
   return d.clock ?? systemClock;
@@ -275,6 +279,40 @@ export const queueContract = defineContract<QueueDriver>('queue', QUEUE_SPEC_VER
     },
   },
   {
+    name: 'a dedupe key belongs to its tenant, or the driver refuses it without dedupe',
+    async run(d) {
+      const k = kind();
+      const send = (tenantId: string | null) => d.enqueue({ kind: k, payload: { tenantId }, tenantId, dedupeKey: 'daily' });
+      if (!d.supports('dedupe') && !d.supports('exactlyOnceWindow')) {
+        expect(await codeOf(send(TENANT))).toBe('queue.capability');
+        return;
+      }
+      const owners = [TENANT, OTHER_TENANT, null];
+      const ids: string[] = [];
+      for (const owner of owners) ids.push(await send(owner));
+      expect(new Set(ids).size).toBe(3);
+      expect(await send(TENANT.toUpperCase())).toBe(ids[0]);
+      const claimed = await claimUntil(d, [k], 3);
+      expect(claimed).toHaveLength(3);
+      for (const [i, owner] of owners.entries()) {
+        expect(claimed.find((j) => j.id === ids[i])).toMatchObject({ tenantId: owner, payload: { tenantId: owner }, dedupeKey: jobDedupeKey(owner, 'daily') });
+      }
+      for (const j of claimed) await d.complete(j.id);
+    },
+  },
+  {
+    name: 'an enqueue that names no tenant stores the ambient tenant',
+    async run(d) {
+      const queue = new QueueManager({ default: 'contract' }, createContainer()).extend('contract', () => d);
+      const def = { kind: kind(), schema: z.object({}), async handle() {} };
+      const own = await asTenant(TENANT, () => queue.dispatch(def, {}));
+      const system = await asTenant(TENANT, () => queue.dispatch(def, {}, { tenantId: null }));
+      const claimed = await claimUntil(d, [def.kind], 2);
+      expect(new Map(claimed.map((j) => [j.id, j.tenantId]))).toEqual(new Map([[own, TENANT], [system, null]]));
+      for (const j of claimed) await d.complete(j.id);
+    },
+  },
+  {
     name: 'an invalid kind, priority or payload fails with queue.enqueue.invalid',
     async run(d) {
       expect(await codeOf(d.enqueue({ kind: 'nodot', payload: {}, tenantId: null }))).toBe('queue.enqueue.invalid');
@@ -293,6 +331,22 @@ export const queueContract = defineContract<QueueDriver>('queue', QUEUE_SPEC_VER
       if (one) expect(await one.call(d, id, 0, [], 'w1', 5000)).toBeNull();
       const [job] = await claimUntil(d, [k], 1);
       expect(job).toMatchObject({ id, attempts: 1 });
+      await d.complete(id);
+    },
+  },
+  {
+    name: 'a wake of a kind that the claim leaves out stays for a worker of that kind',
+    async run(d) {
+      const [mine, other] = [kind(), kind()];
+      const id = await d.enqueue({ kind: other, payload: {}, tenantId: null });
+      if (d.takeWake) {
+        // More rounds than the delivery limit of a broker: a wake that goes back is a new message.
+        for (let round = 0; round < 8; round++) expect(await d.takeWake([], [mine], 'w1', 5000, 0)).toBeNull();
+        expect(await d.takeWake([], [other], 'w2', 5000, 0)).toMatchObject({ id, attempts: 1 });
+      } else {
+        expect(await d.claim([mine], 'w1', 5000, 1)).toEqual([]);
+        expect(await claimUntil(d, [other], 1, { owner: 'w2' })).toMatchObject([{ id }]);
+      }
       await d.complete(id);
     },
   },

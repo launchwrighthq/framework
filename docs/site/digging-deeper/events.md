@@ -17,8 +17,8 @@ sources:
   - modules/*/ts/src/events.mts
   - tools/repo/event-register.mts
 synced:
-  commit: 1eb258545
-  hash: sha256:c9e30eb94263fa86f0f08d57476fb6c10ca8d21ef2a80905549d0e711fb88ada
+  commit: 45cf97413
+  hash: sha256:bdfe0b210ae4cb88e2643bd44ff5b15ef18c6774d261c09724d6583289a10ef6
 ---
 
 # Events
@@ -195,14 +195,21 @@ await db.transaction(async (tx) => {
 
 ### The Tenant of an Event {#the-tenant-of-an-event}
 
-The tenant of an event comes only from a trusted context: the `tenantId` option of
-`outbox.within(tx, fn, { tenantId })`. The event bus transport gets no request scope. Outside
-`within()`, the tenant is `null`, which marks a system event. A `tenantId` field in the payload
-never sets the tenant. Wrap each tenant event in `within()`:
+An event belongs to the tenant of the code that emits it. The event row stores the
+[ambient tenant](../database/tables-tenancy.md#the-ambient-tenant), and the relay runs each listener
+as that tenant. An event that no tenant emits has the tenant `null`, which marks a system event. A
+`tenantId` field in the payload never sets the tenant.
+
+The `tenantId` option of `outbox.within(tx, fn, { tenantId })` names another tenant, and `null` makes
+a system event:
 
 ```ts
-await outbox.within(tx, () => app.events.emit(episodePublished, payload), { tenantId });
+await outbox.within(tx, () => app.events.emit(episodePublished, payload), { tenantId: northId });
 ```
+
+A listener of a system event has no ambient tenant, so it names the tenant of each query on a tenant
+table with `asTenant`. With `outbox.transport` set to `false`, a handler runs in the tenant of the
+`emit()` call.
 
 `within` also takes an `actor` (`{ type, id }`) that is stored in the envelope.
 
@@ -216,7 +223,7 @@ A listener of `outbox.on` gets the envelope of `contracts/events/envelope.schema
 | `name` | `<module>.<event>` in snake case, for example `podcasts.episode_published`. |
 | `version` | The payload schema version, 1 or more. A breaking payload change adds 1. |
 | `occurred_at` | The time of the state change, in UTC. |
-| `tenant_id` | The tenant, or `null` for a system event. |
+| `tenant_id` | The tenant, or `null` for a system event. The listener runs as this tenant. |
 | `actor` | `{ type, id }`. `type` is `user`, `admin`, `api_key`, `service` or `system`. |
 | `payload` | The event data, a JSON object. |
 
@@ -225,7 +232,8 @@ The `EventEnvelope` type of `@launchwrighthq/queue` has these fields.
 ## Writing to the Outbox Directly {#writing-to-the-outbox-directly}
 
 `outbox.write(tx, event)` writes one row in the transaction and returns the event id. Use it when
-code has a transaction and no `app`, or when you set the version, the actor or an ordering key:
+code has a transaction and no `app`, or when you set the version, the actor or an ordering key.
+Without `tenantId`, the row takes the ambient tenant:
 
 ```ts
 const id = await outbox.write(tx, {
@@ -325,8 +333,8 @@ Each service that changes a row that a consumer can see emits an event after the
 
 | Module | Events |
 |---|---|
-| `auth` | `userCreated`, `signedIn`, `deviceNew`, `sessionEnded`, `identityLinked`, `identityUnlinked`, `accountMerged`, `visitorAttached` |
-| `payments` | `paymentSettled`, `paymentRefunded`, `paymentDisputed`, `subscriptionUpdated` |
+| `auth` | `userCreated`, `userActive`, `signedIn`, `deviceNew`, `sessionEnded`, `identityLinked`, `identityUnlinked`, `accountMerged`, `visitorAttached` |
+| `payments` | `checkoutStarted`, `paymentSettled`, `paymentRefunded`, `paymentDisputed`, `subscriptionUpdated` |
 | `config` | `configChanged` |
 | `notify` | `addressGone`, `preferenceChanged`, `quietWindowChanged`, `muteSaved`, `muteRemoved`, `subscriptionSaved`, `subscriptionRemoved` |
 | `webhooks` | `endpointFailing`, `endpointCreated`, `endpointUpdated`, `endpointDeleted`, `secretRotated` |
@@ -341,8 +349,10 @@ Each service that changes a row that a consumer can see emits an event after the
 | `llm` | `promptPublished`, `priceSet` |
 | `referrals` | `referralClaimed`, `referralConfirmed`, `referralRejected`, `rewardEarned` |
 | `partners` | `partnerCreated`, `partnerStateChanged`, `memberAdded`, `memberRemoved` |
+| `audience` | `userAcquired` |
+| `userbots` | `accountLost` |
 
-`auth`, `payments`, `config`, `addressGone` and `endpointFailing` write the outbox row in the
+`auth`, `payments`, `config`, `accountLost`, `addressGone` and `endpointFailing` write the outbox row in the
 transaction of the change. The other events go through `app.events.emit()` with the executor of
 the write. When you pass your own transaction to a service method (`{ tx }` in TypeScript, `conn=`
 in Python), the event joins it: with the `queue` outbox, the event row commits or rolls back with
@@ -392,18 +402,19 @@ await write_outbox(
     OutboxEvent(
         name="podcasts.episode_published",
         payload={"episodeId": "ep-42", "showId": "show-7"},
-        tenant_id=tenant_id,
     ),
 )
 ```
 
 `write_outbox` takes an async connection or session, and `write_outbox_sync` takes a sync
-`Connection` or `Session`. Both write in the open transaction of the caller and never commit.
+`Connection` or `Session`. Both write in the open transaction of the caller and never commit. The row takes the ambient tenant
+of `launchwright.db`, or the `tenant_id` that you give to `OutboxEvent`. Write inside
+`with as_tenant(None):` for a system event.
 A job of the other language reports its result this way, as
 [Jobs Across Languages](queues.md#jobs-across-languages) shows.
 
-`Outbox.publish(name, payload)` is the Python event bus transport. It writes one system event row
-that commits on its own:
+`Outbox.publish(name, payload)` is the Python event bus transport. It writes one event row
+of the ambient tenant, which commits on its own:
 
 ```python
 from launchwright.queue import Outbox
@@ -461,6 +472,8 @@ With `dispatch_in`, the scheduler claims a slot and enqueues its job in one tran
 failed dispatch leaves the slot due and adds no job. The enqueue sends no wake message, and the
 claim poll of the worker finds the job. Without `dispatch_in`, the scheduler dispatches first and
 then claims the slot.
+
+The Python relay runs each listener as the tenant of its row, as the TS relay does.
 
 `await run_relay(outbox)` runs the relay once and returns the rows it took. It returns 0 when
 another relay holds the lock. `relay_job(outbox, sync=True)` gives the `def` form for a sync worker.

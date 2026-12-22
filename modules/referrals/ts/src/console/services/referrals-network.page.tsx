@@ -2,18 +2,12 @@
 // The Network tab of the Referrals page: pick a user, then see the rate, the people and the earnings
 // of each level of their network, their reward totals, and the claim that brought them in. `?user=` holds
 // the user, so a link from the Claims tab opens one network.
-import { consolePage, DataGrid, type GridColumn, Icon, Link, shortId, useConsole, usePoll, useSearchParams } from '@launchwrighthq/console/react';
+import { DataGrid, type GridColumn, Icon, Link, shortId, useConsole, usePoll, useSearchParams } from '@launchwrighthq/console/react';
 import { Button, Card, EmptyState, Input } from '@launchwrighthq/ui/react';
 import { type FormEvent, type ReactNode, useState } from 'react';
 import type { UserNetworkView } from '../http/network.mts';
 
-export const meta = consolePage({
-  path: '/referrals/network',
-  permission: 'referrals.read',
-  title: 'Referrals',
-  section: 'Referrals',
-  tab: { label: 'Network', order: 30 },
-});
+export { referralsNetworkFacts as meta } from './page-facts.mts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

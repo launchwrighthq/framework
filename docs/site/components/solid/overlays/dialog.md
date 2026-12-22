@@ -4,7 +4,7 @@
 
 Kit: Client kit (Solid). Group: Overlays.
 
-A modal dialog. The focus moves in on open and stays inside, Escape closes it, and the focus goes back to the trigger.
+A modal dialog. The focus moves to the first field on open and stays inside, Escape closes it, and the focus goes back to the trigger. The title and the DialogFooter stay in place while the body scrolls.
 
 ## Examples
 
@@ -16,10 +16,14 @@ A modal dialog. The focus moves in on open and stays inside, Escape closes it, a
 import { Dialog } from '@launchwrighthq/ui/solid';
 
 <Dialog
-  title="Rename project"
-  description="The new name shows on every invoice of the project."
+  title="New project"
+  description="The name shows on every invoice of the project."
+  size="lg"
   role="dialog"
->Type the new name and save.</Dialog>
+  closeButton
+  closeLabel="Close"
+  fields={2}
+>A project holds its invoices, its members and its budget.</Dialog>
 ```
 
 ### Open
@@ -31,10 +35,91 @@ import { Dialog } from '@launchwrighthq/ui/solid';
 
 <Dialog
   open
-  title="Rename project"
-  description="The new name shows on every invoice of the project."
+  title="New project"
+  description="The name shows on every invoice of the project."
+  size="lg"
   role="dialog"
->Type the new name and save.</Dialog>
+  closeButton
+  closeLabel="Close"
+  fields={2}
+>A project holds its invoices, its members and its budget.</Dialog>
+```
+
+### Small
+
+<KitExample kit="solid" story="dialog" preset="small" />
+
+```tsx
+import { Dialog } from '@launchwrighthq/ui/solid';
+
+<Dialog
+  open
+  title="New project"
+  description="The name shows on every invoice of the project."
+  size="sm"
+  role="dialog"
+  closeButton
+  closeLabel="Close"
+  fields={1}
+>A project holds its invoices, its members and its budget.</Dialog>
+```
+
+### Wide
+
+<KitExample kit="solid" story="dialog" preset="wide" />
+
+```tsx
+import { Dialog } from '@launchwrighthq/ui/solid';
+
+<Dialog
+  open
+  title="New project"
+  description="The name shows on every invoice of the project."
+  size="2xl"
+  role="dialog"
+  closeButton
+  closeLabel="Close"
+  fields={2}
+>A project holds its invoices, its members and its budget.</Dialog>
+```
+
+### Scrolls
+
+<KitExample kit="solid" story="dialog" preset="scrolls" />
+
+```tsx
+import { Dialog } from '@launchwrighthq/ui/solid';
+
+<Dialog
+  open
+  title="New project"
+  description="The name shows on every invoice of the project."
+  size="lg"
+  role="dialog"
+  closeButton
+  closeLabel="Close"
+  fields={12}
+>A project holds its invoices, its members and its budget.</Dialog>
+```
+
+### Sticky search
+
+<KitExample kit="solid" story="dialog" preset="sticky search" />
+
+```tsx
+import { Dialog } from '@launchwrighthq/ui/solid';
+
+<Dialog
+  open
+  title="New project"
+  description="The name shows on every invoice of the project."
+  size="lg"
+  role="dialog"
+  closeButton
+  closeLabel="Close"
+  fields={12}
+  search
+>A project holds its invoices, its members and its budget.</Dialog>
 ```
 
 ### No description
@@ -44,7 +129,15 @@ import { Dialog } from '@launchwrighthq/ui/solid';
 ```tsx
 import { Dialog } from '@launchwrighthq/ui/solid';
 
-<Dialog open title="Rename project" role="dialog">Type the new name and save.</Dialog>
+<Dialog
+  open
+  title="New project"
+  size="lg"
+  role="dialog"
+  closeButton
+  closeLabel="Close"
+  fields={2}
+>A project holds its invoices, its members and its budget.</Dialog>
 ```
 
 ### Long text
@@ -56,10 +149,14 @@ import { Dialog } from '@launchwrighthq/ui/solid';
 
 <Dialog
   open
-  title="Rename project"
+  title="New project"
   description="The new name shows on every invoice, every reminder and every export of the project. Members see it at once, and old links keep working."
+  size="lg"
   role="dialog"
->Type the new name and save.</Dialog>
+  closeButton
+  closeLabel="Close"
+  fields={2}
+>A project holds its invoices, its members and its budget.</Dialog>
 ```
 
 ## Props
@@ -67,13 +164,18 @@ import { Dialog } from '@launchwrighthq/ui/solid';
 | Name | Type | Default | Description |
 |---|---|---|---|
 | `open` | `boolean` | `false` | Starts the overlay open. The trigger button opens it too. |
-| `title` | `string` | `"Rename project"` | The heading that labels the overlay. |
-| `description` | `string` | `"The new name shows on every invoice of the project."` | A line under the heading. It describes the overlay. |
-| `children` | `string` | `"Type the new name and save."` | The body of the overlay. |
+| `title` | `string` | `"New project"` | The heading that labels the dialog. |
+| `description` | `string` | `"The name shows on every invoice of the project."` | A line under the heading. It describes the dialog. |
+| `children` | `string` | `"A project holds its invoices, its members and its budget."` | The first text of the body. |
 | `onClose` | `function` |  | Called on Escape and on a click on the backdrop. The parent sets open to false. |
+| `size` | `DialogSize` | `"lg"` | The fixed width: 384, 448, 512, 576 or 672 px. |
 | `role` | `'dialog' \| 'alertdialog'` | `"dialog"` | Alertdialog interrupts to ask for an answer. |
+| `closeButton` | `boolean` | `true` | Shows the close button in the corner. An alertdialog has none by default. |
+| `closeLabel` | `string` | `"Close"` | The label of the close button. |
+| `fields` | `number` | `2` | Of the sample: the count of the fields in the DialogBody. Many fields make the body scroll. |
+| `search` | `boolean` | `false` | Of the sample: a search field in a DialogHeader, which stays under the title. |
 
 ## Links
 
 - <a href="/framework/examples/client/app/ui-elements/overlays" target="_self">Open in the Client example</a>
-- [The source of Dialog on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/overlays.tsx)
+- [The source of Dialog on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/dialog.tsx)

@@ -1,6 +1,6 @@
 // The checks of a link write: the name, the parameters, the goal prompt, the target and the offer.
 // Each refusal is a 400 with a code that the link dialog shows by its field.
-import type { Db } from '@launchwrighthq/db';
+import { asTenant, type Db } from '@launchwrighthq/db';
 import { z } from '@launchwrighthq/kernel';
 import type { NamedRegistry } from '@launchwrighthq/referrals';
 import { eq } from 'drizzle-orm';
@@ -62,7 +62,7 @@ export async function checkTarget(db: Db, tenantId: string, targets: NamedRegist
   const entry = targets.find(raw.kind);
   if (entry === undefined) return refuse('target', `No content target ${raw.kind}.`, { target: raw.kind });
   if (raw.position !== undefined && (entry.position === undefined || raw.position > entry.position.max)) refuse('target_position', 'The position is outside the item.');
-  if ((await entry.describe({ db, tenantId }, raw.key)) === null) refuse('target', `No live ${raw.kind} ${raw.key}.`, { target: raw.kind });
+  if ((await asTenant(tenantId, () => entry.describe({ db, tenantId }, raw.key))) === null) refuse('target', `No live ${raw.kind} ${raw.key}.`, { target: raw.kind });
   return { kind: entry.name, key: raw.key, ...(raw.position !== undefined ? { position: raw.position } : {}) };
 }
 

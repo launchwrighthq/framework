@@ -62,7 +62,7 @@ One account across devices: identities, visitors, devices, sessions with place, 
 | `handoff.pwa` | `string` | optional | The URL of each handoff target, with `{token}`. A target without a URL gives 400 `auth.handoff.target`. |
 | `handoff.telegram` | `string` | optional | The URL of each handoff target, with `{token}`. A target without a URL gives 400 `auth.handoff.target`. |
 | `handoff.web` | `string` | optional | The URL of each handoff target, with `{token}`. A target without a URL gives 400 `auth.handoff.target`. |
-| `identities.onePerProvider` | `boolean` | `true` | A user holds at most one identity of each provider. A second one gives 409 `auth.identity.provider`, and a link of two users that hold one provider gives `provider_conflict`. |
+| `identities.onePerProvider` | `boolean` | `true` | A user holds at most one identity of each provider. A second one gives 409 `auth.identity.provider`, and a link of two users that hold one provider gives `provider_conflict`. An identity never moves to another user: `UserRepository.link` of an identity that another user holds gives 409 `auth.identity.taken`. |
 | `impersonation.absoluteMs` | `integer` | `28800000` | The expiry of an impersonation session. |
 | `impersonation.idleMs` | `integer` | `1800000` | The expiry of an impersonation session. |
 | `invites` | `boolean \| object` | `{}` | `false` turns the feature off. The invite call answers 404 `auth.invite.off`, and both reset routes answer 404 `auth.password-reset.off`. An object turns it on: `url` is the page of the link, with `{token}` (default `<origin>/invite?token={token}` and `<origin>/reset-password?token={token}`), and `passwordReset.perEmail` (default `3/15m`) limits reset requests per email address. |

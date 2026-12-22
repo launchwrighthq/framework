@@ -1,0 +1,5 @@
+/* GENERATED from count-up.mts by pnpm --filter @launchwrighthq/ui kit-css. Do not edit. */
+@layer theme, base, components.lw-kit, components.lw-console, utilities;
+@layer components.lw-kit {
+.lw-count-up { font-variant-numeric: tabular-nums; }
+}

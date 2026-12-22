@@ -290,10 +290,9 @@ function addBuiltins(app: App, cfg: TelegramConfig, c: Container): void {
       }),
     );
   }
-  // A project command `/version` wins over the built-in one.
-  const claimsVersion = features.all().some((f) => Object.hasOwn(f.commands ?? {}, 'version'));
-  if (!has('telegram-version') && !claimsVersion) {
-    features.add(versionFeature({ stamp: app.config.section<Stamp>('stamp'), environment: app.config.env, adminRole: cfg.access.adminRole }));
+  // A project command `/version` wins over the built-in one, also when its feature joins later.
+  if (!has('telegram-version')) {
+    features.addFallback(versionFeature({ stamp: app.config.section<Stamp>('stamp'), environment: app.config.env, adminRole: cfg.access.adminRole }));
   }
 }
 

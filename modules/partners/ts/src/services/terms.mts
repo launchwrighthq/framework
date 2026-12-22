@@ -120,11 +120,11 @@ export function checkTerms(t: PartnerTerms, rails: RailRegistry): PartnerTerms {
 }
 
 /** The goal prices in force now: those of the newest version of a partner. */
-export async function goalPricesOf(db: Db, partnerId: string): Promise<GoalPrices> {
+export async function goalPricesOf(db: Db, partner: Pick<PartnerRow, 'id' | 'tenantId'>): Promise<GoalPrices> {
   const [row] = await db
     .select({ goalPrices: termsHistory.goalPrices })
     .from(termsHistory)
-    .where(eq(termsHistory.partnerId, partnerId))
+    .where(and(eq(termsHistory.tenantId, partner.tenantId), eq(termsHistory.partnerId, partner.id)))
     .orderBy(desc(termsHistory.effectiveFrom), desc(termsHistory.id))
     .limit(1);
   return row?.goalPrices ?? {};
@@ -148,7 +148,7 @@ export interface GoalPriceEnd {
  * caller holds the partner row in `tx`. Nothing for a goal without a price. Writes `partners.terms.set`.
  */
 export async function endGoalPrice(tx: Db, audit: AuditLog, p: Pick<PartnerRow, 'id' | 'tenantId'>, end: GoalPriceEnd): Promise<void> {
-  const [latest] = await tx.select().from(termsHistory).where(eq(termsHistory.partnerId, p.id)).orderBy(desc(termsHistory.effectiveFrom), desc(termsHistory.id)).limit(1);
+  const [latest] = await tx.select().from(termsHistory).where(and(eq(termsHistory.tenantId, p.tenantId), eq(termsHistory.partnerId, p.id))).orderBy(desc(termsHistory.effectiveFrom), desc(termsHistory.id)).limit(1);
   const key = String(end.goalNumber);
   if (latest === undefined || latest.goalPrices[key] === undefined) return;
   const goalPrices = Object.fromEntries(Object.entries(latest.goalPrices).filter(([n]) => n !== key));

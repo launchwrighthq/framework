@@ -1,6 +1,6 @@
 // What `referrals` asks about a partner link: the parameter table, for the claim, and the item that
 // the link opens, for the app of a visitor who arrived.
-import type { Db } from '@launchwrighthq/db';
+import { asTenant, type Db } from '@launchwrighthq/db';
 import type { LinkDetailsReader, LinkRow as ReferralLink, NamedRegistry } from '@launchwrighthq/referrals';
 import { eq } from 'drizzle-orm';
 import { landingPlacements, type LinkRow, links, type LinkTarget } from '../schema.mts';
@@ -21,7 +21,7 @@ export class PartnerLinkDetails implements LinkDetailsReader {
     const row = await this.row(link);
     const named = row === null ? null : row.kind === 'landing' ? await this.subject(row.id) : row.target;
     if (row === null || named === null) return null;
-    const item = await this.deps.targets.find(named.kind)?.describe({ db: this.db, tenantId: row.tenantId }, named.key);
+    const item = await asTenant(row.tenantId, async () => this.deps.targets.find(named.kind)?.describe({ db: this.db, tenantId: row.tenantId }, named.key));
     return item == null ? null : named;
   }
 

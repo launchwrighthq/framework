@@ -13,7 +13,7 @@ A QR code as one SVG image. It draws dark modules on a white square in both colo
 <KitExample kit="react" story="qr-code" />
 
 ```tsx
-import { QrCode } from '@launchwrighthq/ui/react';
+import { QrCode } from '@launchwrighthq/ui/react/qr';
 
 <QrCode
   value="https://example.com/invoices/42"
@@ -28,7 +28,7 @@ import { QrCode } from '@launchwrighthq/ui/react';
 <KitExample kit="react" story="qr-code" preset="small" />
 
 ```tsx
-import { QrCode } from '@launchwrighthq/ui/react';
+import { QrCode } from '@launchwrighthq/ui/react/qr';
 
 <QrCode
   value="https://example.com/invoices/42"
@@ -43,7 +43,7 @@ import { QrCode } from '@launchwrighthq/ui/react';
 <KitExample kit="react" story="qr-code" preset="high correction" />
 
 ```tsx
-import { QrCode } from '@launchwrighthq/ui/react';
+import { QrCode } from '@launchwrighthq/ui/react/qr';
 
 <QrCode
   value="https://example.com/invoices/42"
@@ -58,7 +58,7 @@ import { QrCode } from '@launchwrighthq/ui/react';
 <KitExample kit="react" story="qr-code" preset="long text" />
 
 ```tsx
-import { QrCode } from '@launchwrighthq/ui/react';
+import { QrCode } from '@launchwrighthq/ui/react/qr';
 
 <QrCode
   value="https://example.com/projects/website-redesign/invoices/2026-0042?download=pdf&lang=en&copy=customer"

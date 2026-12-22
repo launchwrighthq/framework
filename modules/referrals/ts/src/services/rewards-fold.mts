@@ -3,7 +3,7 @@
 // totals, and totals in (user, kind) order, as the reward claim does.
 import type { Db } from '@launchwrighthq/db';
 import { type Clock, systemClock } from '@launchwrighthq/kernel';
-import { asc, eq, inArray, isNotNull, isNull, type SQL, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, type SQL, sql } from 'drizzle-orm';
 import { rewards, rewardTotals } from '../schema.mts';
 
 /** The reward rows that one fold transaction reads. */
@@ -26,6 +26,7 @@ const COLUMNS = {
 };
 type Row = Pick<typeof rewards.$inferSelect, keyof typeof COLUMNS>;
 
+const tenantsOf = (rows: readonly Row[]): string[] => [...new Set(rows.map((r) => r.tenantId))];
 const keyOf = (r: { userId: string; kind: string }): string => `${r.userId}\n${r.kind}`;
 const leftOf = (t: Total): number => t.earned - t.claimed - t.cancelled - t.held;
 
@@ -107,7 +108,7 @@ export class RewardFolder {
     return tx.select(COLUMNS).from(rewards).where(where).orderBy(asc(rewards.createdAt)).limit(limit).for('update', { skipLocked: true });
   }
 
-  /** The totals of the earners of `rows`, made when missing and locked. */
+  /** The totals of the earners of `rows`, made when missing and locked. The key is the user and the kind, with no tenant. */
   private async lockTotals(tx: Db, rows: readonly Row[], now: Date): Promise<Total[]> {
     const t = rewardTotals;
     const wanted = new Map(rows.map((r) => [keyOf({ userId: r.earnerId, kind: r.kind }), { tenantId: r.tenantId, userId: r.earnerId, kind: r.kind, earnedAt: now }]));
@@ -145,14 +146,17 @@ export class RewardFolder {
         countedHeld: sql`case when ${r.cancelledAt} is null and ${r.heldAt} is not null then ${r.amount} - ${r.reducedAmount} else 0 end`,
       })
       .where(
-        inArray(
-          r.id,
-          rows.map((row) => row.id),
+        and(
+          inArray(r.tenantId, tenantsOf(rows)),
+          inArray(
+            r.id,
+            rows.map((row) => row.id),
+          ),
         ),
       );
     for (const row of rows) {
       const part = held.get(row.id) ?? 0;
-      if (part !== keptOf(row)) await tx.update(r).set({ countedHeld: part }).where(eq(r.id, row.id));
+      if (part !== keptOf(row)) await tx.update(r).set({ countedHeld: part }).where(and(eq(r.tenantId, row.tenantId), eq(r.id, row.id)));
     }
   }
 }

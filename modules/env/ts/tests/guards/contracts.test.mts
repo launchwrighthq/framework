@@ -78,6 +78,7 @@ describe('contracts/', () => {
       'events/referrals.json',
       'events/telegram.json',
       'events/tenancy.json',
+      'events/userbots.json',
       'events/webhooks.json',
       'jobs/effects.json',
       'jobs/states.json',

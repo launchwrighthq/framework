@@ -149,12 +149,14 @@ export const llmConfig = z.strictObject({
     })
     .prefault({}),
   /**
-   * `dir`: the prompt folder (absolute, or relative to the process folder). Boot checks every file
-   * in it against the format. `overrides`: read `llm_prompts` rows over the files.
+   * `dir`: the prompt folder (absolute, or relative to the project root). `dirs`: the folder of one
+   * app by app name, which that app reads in place of `dir`. Boot checks every file of the folder of
+   * its app against the format. `overrides`: read `llm_prompts` rows over the files.
    */
   prompts: z
     .strictObject({
       dir: z.string().min(1).optional(),
+      dirs: z.record(z.string().min(1), z.string().min(1)).default({}),
       overrides: z.boolean().default(false),
       cacheMs: z.number().int().min(0).default(30_000),
     })

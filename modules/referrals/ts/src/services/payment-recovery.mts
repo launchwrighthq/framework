@@ -65,7 +65,7 @@ const PAGE = 500;
 function missing({ payments: p, orders: o }: Pick<PaymentsPeer, 'payments' | 'orders'>, currency: string, from: Date): SQL {
   const id = sql`${p.id}::text`;
   const user = sql`(case when ${o.subjectType} = 'user' and ${o.subjectId} ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' then ${o.subjectId}::uuid end)`;
-  const rewarded = sql`exists (select 1 from ${rewards} where ${rewards.sourceKind} = ${PAYMENT_SOURCE} and ${rewards.sourceId} = ${id})`;
+  const rewarded = sql`exists (select 1 from ${rewards} where ${rewards.tenantId} = ${p.tenantId} and ${rewards.sourceKind} = ${PAYMENT_SOURCE} and ${rewards.sourceId} = ${id})`;
   const reversal = sql`from ${sourceReversals} where ${sourceReversals.tenantId} = ${p.tenantId} and ${sourceReversals.sourceKind} = ${PAYMENT_SOURCE} and ${sourceReversals.sourceId} = ${id}`;
   // The rules of `paymentBase`: a trial received 0, and a duplicate is not the payment of its order.
   const earns = sql`(${p.settledAt} >= ${from.toISOString()}::timestamptz and ${p.currency} = ${currency} and ${p.amount} > 0 and ${p.received} is distinct from 0

@@ -2,7 +2,7 @@
 // counters of the page head, the link strip and the bot of a bot link. The cards below the strip
 // read `GET /overview` with `link`, each over its own range; the bot card reads `GET /bots/:id`.
 import type { TwinBuilder } from '@launchwrighthq/console';
-import { DB, type Db } from '@launchwrighthq/db';
+import { asTenant, DB, type Db } from '@launchwrighthq/db';
 import type { RequestContext } from '@launchwrighthq/http';
 import { CLOCK, z } from '@launchwrighthq/kernel';
 import { and, eq, gte, inArray, lt, notInArray, type SQL, sql } from 'drizzle-orm';
@@ -118,7 +118,8 @@ type LandsOn = LinkPageView['strip']['landsOn'];
 
 /** What the visitor of a link sees first: the landing page, the bot, the item of the target or the main page. */
 async function landsOn(ctx: RequestContext, scope: PartnerScope, link: LinkRow, bot: PartnerBotRow | null): Promise<LandsOn> {
-  const titleOf = async (t: LinkTarget): Promise<string | null> => (await ctx.get(CONTENT_TARGETS).find(t.kind)?.describe({ db: ctx.get(DB), tenantId: scope.org.tenantId }, t.key))?.title ?? null;
+  const { tenantId } = scope.org;
+  const titleOf = async (t: LinkTarget): Promise<string | null> => (await asTenant(tenantId, async () => ctx.get(CONTENT_TARGETS).find(t.kind)?.describe({ db: ctx.get(DB), tenantId }, t.key)))?.title ?? null;
   if (link.kind === 'bot') return { label: 'Bot', title: bot === null ? null : bot.username === null ? bot.name : `@${bot.username}`, position: null };
   if (link.kind === 'landing') {
     const found = await ctx.get(PARTNER_PLACEMENTS).ofLink(link.id);

@@ -5,7 +5,7 @@ import sqlalchemy as sa
 from launchwright.db import uuidv7
 from sqlalchemy.dialects import postgresql
 
-__all__ = ['metadata', 'abtests_events', 'analytics_events', 'api_idempotency', 'api_keys', 'api_oauth_clients', 'api_oauth_codes', 'api_oauth_grants', 'api_oauth_requests', 'api_oauth_tokens', 'approvals_requests', 'audience_acquisitions', 'audience_seo_pages', 'audience_seo_queries', 'audit_log', 'auth_console_links', 'auth_devices', 'auth_email_codes', 'auth_events', 'auth_identities', 'auth_link_tokens', 'auth_magic_links', 'auth_merges', 'auth_recovery_codes', 'auth_sessions', 'auth_totp', 'auth_trusted_browsers', 'auth_users', 'auth_visitors', 'broadcasts_campaigns', 'broadcasts_recipients', 'broadcasts_templates', 'cache_entries', 'config_audit', 'config_overrides', 'console_preferences', 'gpu_cost_ledger', 'gpu_fleet_state', 'gpu_hosts', 'gpu_limit_events', 'gpu_machine_strikes', 'llm_calls', 'llm_prices', 'llm_prompts', 'lora_loras', 'mail_outbox', 'mail_suppressions', 'mail_templates', 'modals_events', 'notify_deliveries', 'notify_digest_items', 'notify_inbox', 'notify_mutes', 'notify_preferences', 'notify_push_prompts', 'notify_quiet_windows', 'notify_subscriptions', 'ops_alert_log', 'ops_status_chat', 'ops_status_event', 'ops_status_message', 'ops_status_mute', 'ops_status_target', 'partners_api_confirmations', 'partners_api_keys', 'partners_app_pixels', 'partners_bot_links', 'partners_bot_readers', 'partners_bot_terms', 'partners_bots', 'partners_broadcast_templates', 'partners_broadcasts', 'partners_browser_ids', 'partners_campaign_ads', 'partners_campaign_links', 'partners_campaign_spend_days', 'partners_campaigns', 'partners_deliveries', 'partners_delivery_attempts', 'partners_delivery_pauses', 'partners_disputes', 'partners_domain_links', 'partners_domains', 'partners_events', 'partners_goals', 'partners_integration_goals', 'partners_integration_links', 'partners_integrations', 'partners_landing_access', 'partners_landing_build_runs', 'partners_landing_builds', 'partners_landing_events', 'partners_landing_files', 'partners_landing_holds', 'partners_landing_placement_variants', 'partners_landing_placements', 'partners_landings', 'partners_ledger', 'partners_links', 'partners_members', 'partners_partners', 'partners_payouts', 'partners_postbacks', 'partners_tag_rows', 'partners_tags', 'partners_terms_history', 'partners_unearned', 'payments_credits', 'payments_entitlements', 'payments_events', 'payments_fx_rates', 'payments_orders', 'payments_payments', 'payments_reversals', 'proxy_assignments', 'proxy_bans', 'proxy_exits', 'queue_effects', 'queue_inbound', 'queue_jobs', 'queue_outbox', 'queue_outbox_deliveries', 'queue_pauses', 'queue_schedules', 'ratelimit_buckets', 'ratelimit_quota_windows', 'ratelimit_reservations', 'rbac_role_permissions', 'rbac_roles', 'rbac_user_roles', 'referrals_claims', 'referrals_invite_counters', 'referrals_links', 'referrals_rate_history', 'referrals_reward_claims', 'referrals_reward_totals', 'referrals_rewards', 'referrals_source_reversals', 'stats_buckets', 'stats_days', 'stats_marks', 'stats_person_days', 'stats_snapshots', 'stats_state', 'telegram_blocked', 'telegram_bots', 'telegram_chats', 'telegram_leases', 'telegram_links', 'telegram_roles', 'telegram_sessions', 'telegram_state', 'telegram_users', 'tenancy_domains', 'tenancy_tenants', 'webhooks_deliveries', 'webhooks_endpoints']
+__all__ = ['metadata', 'abtests_events', 'analytics_events', 'api_idempotency', 'api_keys', 'api_oauth_clients', 'api_oauth_codes', 'api_oauth_grants', 'api_oauth_requests', 'api_oauth_tokens', 'approvals_requests', 'audience_acquisitions', 'audience_seo_pages', 'audience_seo_queries', 'audit_log', 'auth_console_links', 'auth_devices', 'auth_email_codes', 'auth_events', 'auth_identities', 'auth_link_tokens', 'auth_magic_links', 'auth_merges', 'auth_recovery_codes', 'auth_sessions', 'auth_totp', 'auth_trusted_browsers', 'auth_users', 'auth_visitors', 'broadcasts_campaigns', 'broadcasts_recipients', 'broadcasts_templates', 'cache_entries', 'config_audit', 'config_overrides', 'console_preferences', 'gpu_cost_ledger', 'gpu_fleet_state', 'gpu_hosts', 'gpu_limit_events', 'gpu_machine_strikes', 'llm_calls', 'llm_prices', 'llm_prompts', 'lora_loras', 'mail_outbox', 'mail_suppressions', 'mail_templates', 'modals_events', 'notify_deliveries', 'notify_digest_items', 'notify_inbox', 'notify_mutes', 'notify_preferences', 'notify_push_prompts', 'notify_quiet_windows', 'notify_subscriptions', 'ops_alert_log', 'ops_status_chat', 'ops_status_event', 'ops_status_message', 'ops_status_mute', 'ops_status_target', 'partners_api_confirmations', 'partners_api_keys', 'partners_app_pixels', 'partners_bot_links', 'partners_bot_readers', 'partners_bot_terms', 'partners_bots', 'partners_broadcast_templates', 'partners_broadcasts', 'partners_browser_ids', 'partners_campaign_ads', 'partners_campaign_links', 'partners_campaign_spend_days', 'partners_campaigns', 'partners_deliveries', 'partners_delivery_attempts', 'partners_delivery_pauses', 'partners_disputes', 'partners_domain_links', 'partners_domains', 'partners_events', 'partners_goals', 'partners_integration_goals', 'partners_integration_links', 'partners_integrations', 'partners_landing_access', 'partners_landing_build_runs', 'partners_landing_builds', 'partners_landing_events', 'partners_landing_files', 'partners_landing_holds', 'partners_landing_placement_variants', 'partners_landing_placements', 'partners_landings', 'partners_ledger', 'partners_links', 'partners_members', 'partners_partners', 'partners_payouts', 'partners_postbacks', 'partners_tag_rows', 'partners_tags', 'partners_terms_history', 'partners_unearned', 'payments_credits', 'payments_entitlements', 'payments_events', 'payments_fx_rates', 'payments_orders', 'payments_payments', 'payments_reversals', 'proxy_assignments', 'proxy_bans', 'proxy_exits', 'queue_effects', 'queue_inbound', 'queue_jobs', 'queue_outbox', 'queue_outbox_deliveries', 'queue_pauses', 'queue_schedules', 'ratelimit_buckets', 'ratelimit_quota_windows', 'ratelimit_reservations', 'rbac_role_permissions', 'rbac_roles', 'rbac_user_roles', 'referrals_claims', 'referrals_invite_counters', 'referrals_links', 'referrals_rate_history', 'referrals_reward_claims', 'referrals_reward_totals', 'referrals_rewards', 'referrals_source_reversals', 'stats_buckets', 'stats_days', 'stats_marks', 'stats_person_days', 'stats_snapshots', 'stats_state', 'telegram_blocked', 'telegram_bots', 'telegram_chats', 'telegram_leases', 'telegram_links', 'telegram_roles', 'telegram_sessions', 'telegram_state', 'telegram_users', 'tenancy_domains', 'tenancy_tenants', 'userbots_accounts', 'userbots_logins', 'userbots_peers', 'webhooks_deliveries', 'webhooks_endpoints']
 
 metadata = sa.MetaData()
 
@@ -2158,6 +2158,7 @@ payments_entitlements = sa.Table(
     sa.Column('valid_from', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
     sa.Column('valid_until', sa.DateTime(timezone=True), nullable=True),
     sa.Column('revoked_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('metadata', postgresql.JSONB(), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
     sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
     sa.Index('payments_entitlements_tenant_id_index', 'tenant_id', unique=False),
@@ -2961,6 +2962,73 @@ tenancy_tenants = sa.Table(
     sa.Column('status', sa.Text(), nullable=False, server_default=sa.text("'active'")),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
     sa.UniqueConstraint('slug', name='tenancy_tenants_slug_unique'),
+)
+
+userbots_accounts = sa.Table(
+    'userbots_accounts',
+    metadata,
+    sa.Column('id', sa.Uuid(as_uuid=False), primary_key=True, nullable=False, server_default=sa.text('gen_random_uuid()'), default=uuidv7),
+    sa.Column('label', sa.Text(), nullable=False),
+    sa.Column('tg_user_id', sa.Text(), nullable=False),
+    sa.Column('username', sa.Text(), nullable=True),
+    sa.Column('phone_enc', sa.Text(), nullable=False),
+    sa.Column('phone_hint', sa.Text(), nullable=False),
+    sa.Column('country', sa.Text(), nullable=True),
+    sa.Column('state', sa.Text(), nullable=False, server_default=sa.text("'active'")),
+    sa.Column('session_enc', sa.Text(), nullable=True),
+    sa.Column('app', sa.Text(), nullable=False),
+    sa.Column('leased_until', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('leased_by', sa.Text(), nullable=True),
+    sa.Column('usage_day', sa.Text(), nullable=True),
+    sa.Column('lookups_today', sa.Integer(), nullable=False, server_default=sa.text('0')),
+    sa.Column('calls_today', sa.Integer(), nullable=False, server_default=sa.text('0')),
+    sa.Column('last_call_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('rest_until', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('lookups_per_day', sa.Integer(), nullable=True),
+    sa.Column('calls_per_day', sa.Integer(), nullable=True),
+    sa.Column('gap_seconds', sa.Integer(), nullable=True),
+    sa.Column('last_ok_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('last_error', sa.Text(), nullable=True),
+    sa.Column('last_error_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
+    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
+    sa.Index('userbots_accounts_label_index', 'label', unique=True),
+    sa.Index('userbots_accounts_tg_user_id_index', 'tg_user_id', unique=True),
+    sa.Index('userbots_accounts_state_index', 'state', unique=False),
+)
+
+userbots_logins = sa.Table(
+    'userbots_logins',
+    metadata,
+    sa.Column('id', sa.Uuid(as_uuid=False), primary_key=True, nullable=False, server_default=sa.text('gen_random_uuid()'), default=uuidv7),
+    sa.Column('label', sa.Text(), nullable=False),
+    sa.Column('phone_enc', sa.Text(), nullable=False),
+    sa.Column('code_hash_enc', sa.Text(), nullable=False),
+    sa.Column('session_enc', sa.Text(), nullable=False),
+    sa.Column('app', sa.Text(), nullable=False),
+    sa.Column('account_id', sa.Uuid(as_uuid=False), nullable=True),
+    sa.Column('created_by', sa.Text(), nullable=True),
+    sa.Column('expires_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('busy_until', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
+    sa.ForeignKeyConstraint(['account_id'], ['userbots_accounts.id'], name='userbots_logins_account_id_userbots_accounts_id_fk', ondelete='CASCADE', onupdate='NO ACTION'),
+    sa.Index('userbots_logins_expires_at_index', 'expires_at', unique=False),
+    sa.Index('userbots_logins_account_id_index', 'account_id', unique=False),
+)
+
+userbots_peers = sa.Table(
+    'userbots_peers',
+    metadata,
+    sa.Column('account_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('peer_id', sa.Text(), nullable=False),
+    sa.Column('username', sa.Text(), nullable=True),
+    sa.Column('kind', sa.Text(), nullable=False),
+    sa.Column('access_hash', sa.Text(), nullable=False),
+    sa.Column('resolved_at', sa.DateTime(timezone=True), nullable=False),
+    sa.PrimaryKeyConstraint('account_id', 'peer_id'),
+    sa.ForeignKeyConstraint(['account_id'], ['userbots_accounts.id'], name='userbots_peers_account_id_userbots_accounts_id_fk', ondelete='CASCADE', onupdate='NO ACTION'),
+    sa.Index('userbots_peers_peer_id_index', 'peer_id', unique=False),
+    sa.Index('userbots_peers_username_index', 'username', unique=False),
 )
 
 webhooks_deliveries = sa.Table(

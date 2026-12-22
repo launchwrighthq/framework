@@ -1,5 +1,5 @@
 import { AUDIT, auditLog, auditProvider } from '@launchwrighthq/audit';
-import { dbProvider } from '@launchwrighthq/db';
+import { bindRequestTenant, dbProvider } from '@launchwrighthq/db';
 import { snapshotDb, snapshotDbProvider } from '@launchwrighthq/db/testing';
 import { buildHonoApp, HTTP_MIDDLEWARE, httpProvider, type Middleware, type RouteTable } from '@launchwrighthq/http';
 import { fixedSizingProvider } from '@launchwrighthq/http/testing';
@@ -10,6 +10,7 @@ import { API_KEYS, apiProvider, apiRoutes, apiTables, buildCatalogue, type Catal
 import table, { store } from './routes.mts';
 
 export const T1 = '0190f0f0-0000-7000-8000-000000000001';
+export const T2 = '0190f0f0-0000-7000-8000-000000000002';
 export const SYSTEM: Actor = { userId: 'seed', tenantId: T1, via: 'system' };
 /** Holds notes.read, notes.write and notes.publish. */
 export const EDITOR: Actor = { userId: 'u-editor', tenantId: T1, via: 'session' };
@@ -65,6 +66,14 @@ export async function bootApi(config: Record<string, unknown> = {}, env = 'test'
     close: () => app.shutdown(),
   };
 }
+
+/** A middleware that binds `tenantId`, as a request to the host of that tenant does. */
+export const tenantHost =
+  (tenantId: string): Middleware =>
+  async (ctx, next) => {
+    bindRequestTenant(ctx.container, tenantId);
+    return next();
+  };
 
 export const bearer = (key: string, extra: Record<string, string> = {}): Record<string, string> => ({ authorization: `Bearer ${key}`, ...extra });
 

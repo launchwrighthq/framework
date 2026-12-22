@@ -187,7 +187,7 @@ async def test_adds_the_wake_message_hash_that_the_ts_driver_adds(
     assert from_py == {k: v for k, v in from_ts.items() if k not in ("data", "opts")}
     assert sorted(from_ts) == ["data", "delay", "name", "opts", "priority"]
     assert (from_ts["name"], from_ts["delay"], from_ts["priority"]) == (kind, "0", "0")
-    assert json.loads(from_ts["data"]) == {"id": wake["id"], "generation": 3}
+    assert json.loads(from_ts["data"]) == {"id": wake["id"], "generation": 3, "kind": kind}
     assert json.loads(from_ts["opts"]) == {
         "jobId": message_id,
         "attempts": 1,

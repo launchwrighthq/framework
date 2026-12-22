@@ -16,6 +16,7 @@ import { checkQueueLanes } from '../services/lane-check.mts';
 import { checkModuleRequires } from '../services/requires-check.mts';
 import { checkDomains } from '../services/domains/index.mts';
 import { checkDbTables } from '../services/tables-check.mts';
+import { checkTenantTables } from '../services/tenant-check.mts';
 import { linkModeCheck } from '../services/link-mode.mts';
 import { allowanceLine, checkSsrRules, type SsrAllowance } from '../services/ssr-check.mts';
 import { PROJECT_MARKER, findProjectRoot, notFoundMessage } from '../project.mts';
@@ -330,6 +331,7 @@ export async function projectFindings(root: string): Promise<{ findings: Project
     else if (pages !== undefined) checkPagesFile(file, pages, `${pages.slice(0, -'/pages'.length)}/components`, findings);
     else if (file.startsWith(`${DB}/`)) checkDbFile(file, findings);
   }
+  if (configText !== null) findings.push(...(await checkTenantTables(root, configText, files)));
   // The test anatomy: tests in <app>/tests/<tier>/, never beside the source.
   findings.push(...checkTestAnatomy(root, 'project', { ignore }).map(anatomyFinding));
   const ssr = await checkSsrRules(root);
@@ -363,12 +365,18 @@ export async function releaseBranch(root: string): Promise<string> {
 /**
  * Prints the findings of `root` and returns the exit code: 0 when no finding is an error, 1
  * otherwise. The domain rules run after the anatomy rules. `baseline` writes `domains-baseline.json`.
+ * `skippedCommands` names the `cli.commands` entries that `lw` left out for a taken first word.
  */
-export async function reportProject(root: string, out: (line: string) => void, opts: { branch?: string | null; baseline?: boolean } = {}): Promise<number> {
+export async function reportProject(
+  root: string,
+  out: (line: string) => void,
+  opts: { branch?: string | null; baseline?: boolean; skippedCommands?: readonly string[] } = {},
+): Promise<number> {
   const { findings: anatomy, allowances } = await projectFindings(root);
   const domains = await checkDomains(root, { writeBaseline: opts.baseline === true });
   const findings: ProjectFinding[] = [
     ...anatomy,
+    ...(opts.skippedCommands ?? []).map(takenCommand),
     ...domains.findings.map((f) => ({ file: f.file, rule: f.rule, message: f.message, ...(f.level === undefined ? {} : { level: f.level }) })),
   ];
   const version = checkProjectVersion(root);
@@ -384,7 +392,13 @@ export async function reportProject(root: string, out: (line: string) => void, o
   return errors === 0 ? 0 : 1;
 }
 
-export function checkCommand(ctx: CliContext): CommandSpec {
+/** The finding for the `cli.commands` entry `name`, whose first word another command takes. */
+function takenCommand(name: string): ProjectFinding {
+  return { file: PROJECT_MARKER, rule: 'cli.commands', message: `lw ${name} never runs: lw ${name.split(' ')[0]} is another command; give the entry another first word` };
+}
+
+/** `skippedCommands` fills while `lw` collects its commands, before a command runs. */
+export function checkCommand(ctx: CliContext, skippedCommands: readonly string[] = []): CommandSpec {
   return {
     name: 'check',
     summary: 'Check that each project file sits in its folder with its suffix and shape, the domain module rules, and that every version copy equals VERSION',
@@ -395,7 +409,7 @@ export function checkCommand(ctx: CliContext): CommandSpec {
         process.stderr.write(`${notFoundMessage(PROJECT_MARKER, ctx.cwd)}\n`);
         return 2;
       }
-      return reportProject(root, (line) => process.stdout.write(`${line}\n`), { baseline: opts.baseline === true });
+      return reportProject(root, (line) => process.stdout.write(`${line}\n`), { baseline: opts.baseline === true, skippedCommands });
     },
   };
 }

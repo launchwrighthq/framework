@@ -181,10 +181,10 @@ async def submit_train_call(
 ) -> str:
     """Enqueue the call as a job of kind ``service`` and return the job id.
 
-    The dedupe key is ``<service>:<digest>``, so a second submit of the same call while the first
-    is live returns the first job on a queue driver with the ``dedupe`` capability. ``affinity``
-    limits the claim: ``group_affinity("training")`` of ``gpu`` gives the call to the machines of
-    that group only.
+    The dedupe key is ``<service>:<digest>``, so a second submit of the same call in the same tenant
+    while the first is live returns the first job on a queue driver with the ``dedupe`` capability.
+    ``affinity`` limits the claim: ``group_affinity("training")`` of ``gpu`` gives the call to the
+    machines of that group only.
     """
     return await queue.enqueue(
         service,

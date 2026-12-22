@@ -191,7 +191,7 @@ export class IntegrationService {
       if (settings.customerId !== row.settings.customerId) await claimAdsCustomer(tx, partner.id, settings);
       const active = patch.active ?? row.active;
       if (def !== null) guardPixel(row, { settings, active }, { credential: patch.credential !== undefined }, writer);
-      else if (active && !row.active && writer !== undefined) await this.refusePaymentPostbacks(tx, row.id, writer);
+      else if (active && !row.active && writer !== undefined) await this.refusePaymentPostbacks(tx, row, writer);
       const credential = patch.credential === undefined ? row.credential : patch.credential === null ? null : this.deps.box().seal(patch.credential, credentialAad(row.id));
       const name = patch.name === undefined ? row.name : checkName(patch.name);
       const [after] = await tx
@@ -262,8 +262,8 @@ export class IntegrationService {
   }
 
   /** Refuses to turn on an integration while a live postback of it sends kinds that the writer may not send. */
-  private async refusePaymentPostbacks(tx: Db, integrationId: string, writer: IntegrationWriter): Promise<void> {
-    const rows = await tx.select().from(postbacks).where(and(eq(postbacks.integrationId, integrationId), isNull(postbacks.removedAt)));
+  private async refusePaymentPostbacks(tx: Db, row: IntegrationRow, writer: IntegrationWriter): Promise<void> {
+    const rows = await tx.select().from(postbacks).where(and(eq(postbacks.tenantId, row.tenantId), eq(postbacks.integrationId, row.id), isNull(postbacks.removedAt)));
     if (rows.some((r) => r.active && sendsWithheld(r, writer))) refusePayments('integration');
   }
 

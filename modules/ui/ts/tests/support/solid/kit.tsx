@@ -33,7 +33,6 @@ import {
   PageHeader,
   Pager,
   Popover,
-  QrCode,
   RadioGroup,
   ReasonDialog,
   RelativeTime,
@@ -41,7 +40,7 @@ import {
   SectionHead,
   Select,
   Sheet,
-  SheetActions,
+  SheetFooter,
   Skeleton,
   Spinner,
   StatCard,
@@ -58,6 +57,7 @@ import {
   useCloseGuard,
   useOverlayClose,
 } from '../../../src/solid/index.mts';
+import { QrCode } from '../../../src/solid/services/qr.tsx';
 import { CASE_DATA, SHEET_SIZES, closeGuard, log } from '../cases.mts';
 
 function toaster(): JSX.Element {
@@ -213,13 +213,13 @@ export const cases: Record<string, () => JSX.Element> = {
       <Sheet open title="none" onClose={() => undefined} />
     </>
   ),
-  sheetActions: () => (
+  sheetFooter: () => (
     <Sheet open title="New item" onClose={() => undefined}>
       <form>
-        <SheetActions class="mine">
+        <SheetFooter class="mine">
           <span>Step 1 of 2</span>
           <Button>Save</Button>
-        </SheetActions>
+        </SheetFooter>
       </form>
     </Sheet>
   ),

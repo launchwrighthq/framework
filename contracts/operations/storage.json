@@ -218,6 +218,10 @@
       "ts": "TEMPLATE_PATTERN",
       "reason": "ts-helper"
     },
+    "tenantStorage": {
+      "ts": "tenantStorage",
+      "reason": "ts-helper"
+    },
     "toBytes": {
       "ts": "toBytes",
       "reason": "ts-helper"

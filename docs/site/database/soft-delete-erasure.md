@@ -57,11 +57,10 @@ export const subscribers = table(
   'subscribers',
   {
     id: col.id(),
-    tenantId: col.tenantId(),
     email: col.text().personal(),
     name: col.text().nullable().personal(),
   },
-  { softDelete: true, extra: (t) => [uniqueIndex().on(t.tenantId, t.email)] },
+  { tenant: true, softDelete: true, extra: (t) => [uniqueIndex().on(t.email)] },
 );
 ```
 
@@ -78,7 +77,7 @@ again, and two live rows still cannot share it. A `NULLS NOT DISTINCT` unique fa
 ### Queries {#queries}
 
 `scopedQuery` hides the deleted rows of a soft-delete table. `withDeleted()` gives the same
-queries with them:
+queries with them. In a request or a job, the helpers change the rows of the ambient tenant only:
 
 ```ts
 import { eq } from 'drizzle-orm';
@@ -97,8 +96,16 @@ await restore(db, subscribers, eq(subscribers.email, 'ann@example.com'));
 | `restore(db, table, where?)` | Clears `deleted_at` on the deleted rows that match. |
 | `notDeleted(table)` | The filter `deleted_at IS NULL`, for a query that you write. |
 | `withDeleted(table)` | The table itself, for a query that reads deleted rows too. |
-| `purgeSoftDeleted(db, table, before)` | Hard-deletes the rows deleted before `before`, `db.deleteChunk` rows (default 1,000) per statement. |
+| `purgeSoftDeleted(db, table, before)` | Hard-deletes the rows deleted before `before`, `db.deleteChunk` rows (default 1,000) per statement. On a table with `tenant: true`, it purges the ambient tenant and throws `db.tenant.missing` without one. |
 | `softDeleteTables(tables?)` | One table of each soft-delete module and key. |
+
+A nightly purge of every tenant says so with `acrossTenants`:
+
+```ts
+import { acrossTenants, purgeSoftDeleted } from '@launchwrighthq/db';
+
+await acrossTenants('purge the old subscribers of every tenant', () => purgeSoftDeleted(db, subscribers, before));
+```
 
 ### The Guard {#the-guard}
 
@@ -145,6 +152,9 @@ devices and the security events, and sets the status `erased`. The session guard
 deleted. A second erasure of the same user is safe: it wipes the columns again and
 keeps the first deletion time.
 
+The export, the erasure and the restore run as the tenant of the user, their hooks too. So a hook
+reads and writes a table with `tenant: true` without `asTenant`.
+
 The tables are every table that `table()` and `extend()` made in the process. Import the schema
 of each module in the process that erases. A table that the table map renames erases under its
 new name, and the report names it so.
@@ -161,8 +171,9 @@ Within `db.softDelete.graceDays` (default 30) of the erasure, `restoreUser(userI
 `deleted_at` on the user rows and sets the status back to `active`. The wiped columns stay
 wiped.
 
-Job `auth.erasure_purge` runs daily at 03:47 when the app has the queue. It hard-deletes each
-soft-deleted row past the grace period, and each `erased` user row with its cascaded rows.
+Job `auth.erasure_purge` runs daily at 03:47 when the app has the queue. For every tenant, it
+hard-deletes each soft-deleted row past the grace period, and each `erased` user row with its cascaded
+rows.
 
 ### User Data Hooks {#user-data-hooks}
 

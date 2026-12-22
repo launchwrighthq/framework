@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FRAMEWORK_PROMPTS, PARTNER_API_ACCESS } from '../../../../src/api/index.mts';
 import type { PartnerRow } from '../../../../src/index.mts';
-import { type ApiApp, apiApp, PARTNER_HOST, SYSTEM } from '../../../support/partner-api.mts';
+import { type ApiApp, apiApp, OTHER_TENANT, PARTNER_HOST, SYSTEM } from '../../../support/partner-api.mts';
 
 let t: ApiApp;
 let owner: string;
@@ -31,6 +31,13 @@ describe('partnerMcpHost', () => {
     expect(again.body.result.structuredContent.id).toBe(first.body.result.structuredContent.id);
     const list = await t.rpc(PARTNER_HOST, key, 'tools/call', { name: 'links_list', arguments: {} });
     expect(list.body.result.structuredContent.rows.map((r: { name: string }) => r.name)).toEqual(['Spring']);
+  });
+
+  it('refuses a key of another tenant with 403', async () => {
+    const key = await t.key(partner, owner);
+    t.onHostOf(OTHER_TENANT);
+    const out = await t.rpc(PARTNER_HOST, key, 'tools/list');
+    expect([out.status, out.body.error.code]).toEqual([403, 'api.key.tenant']);
   });
 
   it('hides a tool whose leaf the person lacks and calls it unknown', async () => {

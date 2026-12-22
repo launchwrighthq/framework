@@ -226,9 +226,17 @@
       "ts": "editDistance",
       "reason": "ts-helper"
     },
+    "ENV_MARKER": {
+      "ts": "ENV_MARKER",
+      "reason": "ts-helper"
+    },
     "environment_of": {
       "py": "environment_of",
       "reason": "py-helper"
+    },
+    "envMarker": {
+      "ts": "envMarker",
+      "reason": "ts-helper"
     },
     "envProfiles": {
       "ts": "envProfiles",
@@ -305,6 +313,10 @@
     "hmac_hex": {
       "py": "hmac_hex",
       "reason": "py-helper"
+    },
+    "holdsEnvMarker": {
+      "ts": "holdsEnvMarker",
+      "reason": "ts-helper"
     },
     "isManifestFile": {
       "ts": "isManifestFile",

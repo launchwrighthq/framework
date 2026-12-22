@@ -2,12 +2,13 @@
 // table holds a provider per need name, so a new module command needs no edit of the CLI.
 import { readFile } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
-import { envFilePath, parseDevConfig, readEnvFile } from '@launchwrighthq/dev';
-import { type RunKeySet, runKeySet } from '@launchwrighthq/env';
+import { readEnvFile } from '@launchwrighthq/dev';
+import type { RunKeySet } from '@launchwrighthq/env';
 import type { ResolvedApp } from '@launchwrighthq/kernel';
 import { projectContractSections } from './commands/apps-contract.mts';
 import type { AppLike } from './commands/modules.mts';
 import { appEnv } from './commands/python.mts';
+import { envFileOf, operatorKeySet, withEnvFile } from './env-file.mts';
 import { walkFiles } from './files.mts';
 import { harnessSources, sectionLoader } from './generate.mts';
 import type { InstalledModule } from './installed.mts';
@@ -16,6 +17,9 @@ import { CliError } from './registry.mts';
 
 /** How a command gets the app: boot the providers, only register them, or no app. */
 export type AppMode = 'boot' | 'register' | 'none';
+
+/** The project providers that boot with a module command: those whose modules are in the app, or all with their modules. */
+export type ProjectProviders = 'ready' | 'all';
 
 /** A need by name, which fills the option of that name, or a need that fills option `as`. */
 export type NeedRef = string | { need: string; as: string };
@@ -30,6 +34,8 @@ export interface CommandNeeds {
   optionalModules?: readonly string[];
   /** Every installed module that requires the module of the command joins the app. */
   dependents?: boolean;
+  /** `all` boots every project provider with the modules it requires. Default `ready`. */
+  projectProviders?: ProjectProviders;
 }
 
 /** The needs of a command spec. An entry of `subcommands` replaces each field it sets for `lw <word> <sub>`. */
@@ -47,6 +53,7 @@ export function commandNeeds(spec: CommandNeedsSpec, args: readonly string[]): R
     withModules: sub?.withModules ?? spec.withModules ?? [],
     optionalModules: sub?.optionalModules ?? spec.optionalModules ?? [],
     dependents: sub?.dependents ?? spec.dependents ?? false,
+    projectProviders: sub?.projectProviders ?? spec.projectProviders ?? 'ready',
   };
 }
 
@@ -78,11 +85,6 @@ type NeedProvider =
   | { phase: 'project'; fill(ctx: Omit<NeedContext, 'project'>, load: () => Promise<LoadedProject>): Promise<LoadedProject> }
   | { phase: 'data'; fill(ctx: NeedContext): unknown }
   | { phase: 'app'; fill(ctx: AppContext): unknown };
-
-/** The env file of `--env`: the file that `lw dev` reads (config `dev.envFiles`). */
-function envFileOf(root: string, project: LoadedProject): string {
-  return envFilePath(root, parseDevConfig(project.sections).envFiles, project.env);
-}
 
 /** The value that module `module` binds to its exported token `name` in the app, or undefined. */
 function bound(ctx: Pick<AppContext, 'app' | 'namespaces'>, module: string, name: string): unknown {
@@ -190,9 +192,6 @@ async function abtestNames(ctx: NeedContext, abtests: InstalledModule): Promise<
   }
 }
 
-/** The operator env file of a run when no `--env-file` names another. */
-const RUN_ENV_FILE = '.env.ci';
-
 /** The verbs whose argument is a target name: `lw deploy plan <target>` names no environment. */
 const TARGET_VERBS = new Set(['plan', 'apply', 'rollback', 'status']);
 
@@ -214,16 +213,12 @@ export function runArgs(args: readonly string[]): { environment: string; envFile
 /** The key sets of this process, by args: the config need and the option need read one file once. */
 const runKeySets = new WeakMap<readonly string[], Promise<RunKeySet>>();
 
-/**
- * The key set of a run: the operator env file (default `.env.ci`, a missing one gives no values;
- * a missing `--env-file` fails), then `LW_CI_SECRETS`, then the shell, then the environment keys.
- */
+/** The key set of the run that `args` names, from the `--env-file` of the run or the default operator env file. */
 function runKeys(root: string, args: readonly string[]): Promise<RunKeySet> {
   let found = runKeySets.get(args);
   if (found === undefined) {
     const { environment, envFile } = runArgs(args);
-    const path = envFile === undefined ? join(root, RUN_ENV_FILE) : resolve(root, envFile);
-    found = readEnvFile(path, envFile !== undefined).then((file) => runKeySet({ file, shell: process.env, environment }));
+    found = operatorKeySet(root, environment, envFile === undefined ? undefined : resolve(root, envFile));
     runKeySets.set(args, found);
   }
   return found;
@@ -239,17 +234,13 @@ const NEED_PROVIDERS: Readonly<Record<string, NeedProvider>> = {
       if (project.sections.db === undefined || !ctx.installed.some((m) => m.name === 'db')) return project;
       const db = await importFrom(project.root, '@launchwrighthq/db');
       const withEnvUrl = db.withEnvUrl as (section: unknown, envValues: Record<string, string>) => Record<string, unknown>;
-      return { ...project, sections: { ...project.sections, db: withEnvUrl(project.sections.db, await readEnvFile(envFileOf(project.root, project), false)) } };
+      return { ...project, sections: { ...project.sections, db: withEnvUrl(project.sections.db, await readEnvFile(envFileOf(project), false)) } };
     },
   },
-  // The config evaluated with the env file of `--env` under the process environment: a key that
-  // the shell sets wins. A missing file gives no values, as for `lw db`.
   envFileConfig: {
     phase: 'project',
     async fill(ctx, load) {
-      const project = await load();
-      const values = await readEnvFile(envFileOf(project.root, project), false);
-      return loadProject(project.root, project.env, { vars: { ...values, ...process.env } });
+      return withEnvFile(await load());
     },
   },
   // The config evaluated with the key set of a run (`runKeys`), in place of the env file of `--env`.
@@ -261,21 +252,21 @@ const NEED_PROVIDERS: Readonly<Record<string, NeedProvider>> = {
     },
   },
   runKeySet: { phase: 'data', fill: (ctx) => runKeys(ctx.root, ctx.args) },
-  // The driver picks of the environment of `--env`, and the files of section `env` resolved against
-  // the root, so the env provider boots from any folder.
+  // The config and the driver picks of the environment that `--env` after the subcommand names,
+  // and the files of section `env` resolved against the root, so the env provider boots from any folder.
   envProject: {
     phase: 'project',
     async fill(ctx) {
-      const project = await loadProject(ctx.root, envFlag(ctx.args));
+      const project = await withEnvFile(await loadProject(ctx.root, envFlag(ctx.args)));
       const section = (project.sections.env ?? {}) as { files?: unknown };
       const files = Array.isArray(section.files) ? section.files.map(String) : ['env.toml'];
       return { ...project, sections: { ...project.sections, env: { ...section, files: files.map((f) => resolve(ctx.root, f)) } } };
     },
   },
   schemaSources: { phase: 'data', fill: (ctx) => schemaSources(ctx.root, ctx.installed) },
-  envFileValues: { phase: 'data', fill: (ctx) => readEnvFile(envFileOf(ctx.root, ctx.project), false) },
+  envFileValues: { phase: 'data', fill: (ctx) => readEnvFile(envFileOf(ctx.project), false) },
   // Python names the env file of the run in a config error.
-  envFile: { phase: 'data', fill: (ctx) => relative(ctx.root, envFileOf(ctx.root, ctx.project)) },
+  envFile: { phase: 'data', fill: (ctx) => relative(ctx.root, envFileOf(ctx.project)) },
   appEnv: { phase: 'data', fill: (ctx) => (app: string) => appEnv(ctx.project, app) },
   appsSections: { phase: 'data', fill: (ctx) => (apps: ResolvedApp[]) => projectContractSections(ctx.project, apps) },
   configDocument: {

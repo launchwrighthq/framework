@@ -315,6 +315,21 @@ def checksum(d: StorageDriver) -> None:
     _raises("storage.not_found", lambda: d.checksum("t1/missing.bin"))
 
 
+def upload_ids(d: StorageDriver) -> None:
+    if not d.supports("multipart"):
+        return
+    assert isinstance(d, MultipartStorageDriver)
+    first = d.create_multipart("t1/w/first.bin")
+    second = d.create_multipart("t1/w/second.bin")
+    d.abort_multipart("t1/w/first.bin", first)
+    third = d.create_multipart("t1/w/third.bin")
+    assert len({first, second, third}) == 3
+    d.upload_part("t1/w/second.bin", second, 1, b"second")
+    d.complete_multipart("t1/w/second.bin", second)
+    assert d.get("t1/w/second.bin") == b"second"
+    d.abort_multipart("t1/w/third.bin", third)
+
+
 #: The upload cases of the Python side: multipart calls and checksums. The TS driver kind has
 #: no such calls yet, so they have their own kind and cases file.
 STORAGE_UPLOAD_CONTRACT = define_contract(
@@ -328,6 +343,7 @@ STORAGE_UPLOAD_CONTRACT = define_contract(
             "the stored SHA-256 equals the hash of the body, and a checked PUT carries it",
             checksum,
         ),
+        ContractCase("an upload id is never given twice, also after an upload ended", upload_ids),
     ],
     cases_file=CASES / "upload.cases.json",
 )

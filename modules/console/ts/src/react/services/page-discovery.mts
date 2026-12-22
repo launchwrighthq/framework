@@ -1,7 +1,10 @@
 // Page discovery. The `pageDiscovery()` Vite plugin of
-// `@launchwrighthq/console/vite` imports each `*.page.tsx` file of the web app, and
-// `discoveredPages` turns the files into page entries. A new page file needs no catalogue line.
+// `@launchwrighthq/console/vite` reads the facts of each `*.page.tsx` file of the web app and
+// imports the file by route, and `discoveredPages` turns the files into page entries. A new page
+// file needs no catalogue line.
 import type { ConsolePageModule, PageEntry } from './page.mts';
+
+export { lazyPage } from './page-load.mts';
 
 /** A page file: its path from the app root, and its module. */
 export type PageFile = readonly [file: string, module: unknown];

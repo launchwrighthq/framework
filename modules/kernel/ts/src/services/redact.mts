@@ -43,6 +43,24 @@ export function keyMatcher(terms: readonly string[], opts: KeyMatcherOptions = {
   };
 }
 
+/**
+ * The URL parameters that hold a secret although no secret word is in the name. A name counts as a
+ * whole, so `code` hides `code` and keeps `country_code`. Python twin: `SECRET_PARAMS`.
+ * `fixtures/secret-params.cases.json` of the kernel holds the same list.
+ */
+export const SECRET_PARAMS: readonly string[] = [
+  'code', 'key', 'sig', 'hash', 'pin', 'otp', 'jwt', 'pass', 'assertion', 'ticket', 'oobCode', 'accessCode', 'otpCode',
+  'codeVerifier', 'verificationCode', 'initData', 'tgWebAppData', 'SAMLResponse',
+];
+
+const plainName = (name: string): string => name.replace(/[^A-Za-z0-9]/g, '').toLowerCase();
+const secretParams: ReadonlySet<string> = new Set(SECRET_PARAMS.map(plainName));
+
+/** True for a name of `SECRET_PARAMS` in any case, with or without separators: `oob_code` is `oobCode`. Python twin: `secret_param`. */
+export function secretParam(name: string): boolean {
+  return secretParams.has(plainName(name));
+}
+
 function plainOf(value: object): Record<string, unknown> {
   if (!(value instanceof Error)) return value as Record<string, unknown>;
   return { ...value, name: value.name, message: value.message, stack: value.stack, ...(value.cause !== undefined ? { cause: value.cause } : {}) };

@@ -2,7 +2,7 @@
 // The Users page of the partner console: the users who joined through the links of the partner,
 // with the filters range, link, goal and a search, the columns of the product after the framework
 // columns, and the user drawer.
-import { consolePage, DataGrid, type GridColumn, type GridQuery, PersonCell, StatePill, TimeCell, useConsole, usePoll } from '@launchwrighthq/console/react';
+import { DataGrid, type GridColumn, type GridQuery, PersonCell, StatePill, TimeCell, useConsole, usePoll } from '@launchwrighthq/console/react';
 import { type ReactNode, useState } from 'react';
 import { money, partnerRange, shows } from './figures.tsx';
 import { linkFilter, RANGE_FILTER, useLinks } from './grid-filters.tsx';
@@ -10,15 +10,8 @@ import { PanelHead } from './panel-head.tsx';
 import type { GoalRow } from './partner-goals.page.tsx';
 import { usePartnerScope } from './scope.tsx';
 import { type PartnerUserView, UserDrawer, userName } from './user-drawer.tsx';
-import { partnerNav } from './top-entries.mts';
 
-export const meta = consolePage({
-  path: '/users',
-  permission: 'users.read',
-  kinds: ['partner'],
-  title: 'Users',
-  nav: partnerNav('users'),
-});
+export { partnerUsersFacts as meta } from './page-facts.mts';
 
 interface UserPage {
   rows: PartnerUserView[];

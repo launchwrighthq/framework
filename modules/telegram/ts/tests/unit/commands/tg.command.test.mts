@@ -1,9 +1,12 @@
 // `lw tg menu sync`, `lw tg webhook set|info` and `lw tg checklist` on a booted app with a fake Bot API.
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { cacheProvider } from '@launchwrighthq/cache';
 import { DB, dbProvider } from '@launchwrighthq/db';
 import { httpProvider } from '@launchwrighthq/http';
 import { i18nProvider } from '@launchwrighthq/i18n/server';
 import { type App, createApp, jsonLogger } from '@launchwrighthq/kernel';
+import { tmpDir } from '@launchwrighthq/kernel/testing';
 import { queueProvider } from '@launchwrighthq/queue';
 import { afterEach, describe, expect, it } from 'vitest';
 import { defineFeature, TELEGRAM, TELEGRAM_FEATURES, telegramProvider, tgCommand, webhookSecret } from '../../../src/index.mts';
@@ -29,7 +32,7 @@ async function setup() {
         apiUrl: FAKE_API_URL,
         webhook: { secret: MASTER, baseUrl: 'https://api.example.com' },
         bots: {
-          brand: { token: BOT_A.token, checklist: { groups: true, groupPrivacy: true, splashScreen: true }, profile: { name: 'Brand' } },
+          brand: { token: BOT_A.token, setup: { splash: { icon: 'art/icon.svg', colour: '#112233' } }, checklist: { groups: true, groupPrivacy: true, splashScreen: true }, profile: { name: 'Brand' } },
           manager: { token: BOT_B.token, transport: 'polling', checklist: { inlineMode: false } },
         },
       },
@@ -85,6 +88,20 @@ describe('lw tg', () => {
       'manager (@bot222222_bot)',
       '  [done] Inline mode: off (BotFather: Bot Settings > Inline Mode)',
     ]);
+  });
+
+  it('checklist shows a step that the setup receipt proves as done, and as to do after a config change', async () => {
+    const { out, opts } = await setup();
+    const root = await tmpDir();
+    await mkdir(join(root, 'infra/telegram/local'), { recursive: true });
+    const receipt = (colour: string) => ({ bot: 'brand', username: 'bot111111_bot', steps: { splash: { values: { colour }, files: { 'art/icon.svg': 'a'.repeat(64) }, at: '2026-01-02T03:04:05.000Z' } } });
+    const file = join(root, 'infra/telegram/local/brand.json');
+    await writeFile(file, JSON.stringify(receipt('#112233')));
+    expect(await tgCommand.run(['checklist', 'brand'], { ...opts, cwd: root })).toBe(0);
+    expect(out.at(-1)).toBe('  [done] Splash screen: on (receipt of 2026-01-02)');
+    await writeFile(file, JSON.stringify(receipt('#445566')));
+    expect(await tgCommand.run(['checklist', 'brand'], { ...opts, cwd: root })).toBe(1);
+    expect(out.at(-1)).toContain('[todo] Splash screen');
   });
 
   it('checklist exits 1 when a step is to do', async () => {

@@ -3,7 +3,8 @@
 // tags; the performance tiles in a range; the funnels with the spend over each step; spend and
 // earned with the payback day; LTV by lead age; leads and cost per lead per day; the network
 // figures; and the tables by link and by lead day. The operator view adds our net and our ROAS.
-import { consolePage, RangeSelect, TimeSeries, useConsole, useParams, usePoll } from '@launchwrighthq/console/react';
+import { RangeSelect, useConsole, useParams, usePoll } from '@launchwrighthq/console/react';
+import { TimeSeries } from '@launchwrighthq/console/react/charts';
 import { Badge, Button, Card, SectionHead } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import type { CampaignPageView } from '../../http/campaign-page.mts';
@@ -17,13 +18,7 @@ import { useLinks } from './grid-filters.tsx';
 import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
 
-export const meta = consolePage({
-  path: '/campaigns/:id',
-  permission: 'campaigns.read',
-  feature: 'campaigns',
-  kinds: ['partner'],
-  title: 'Campaign',
-});
+export { partnerCampaignFacts as meta } from './page-facts.mts';
 
 /** The read of one campaign page in a range, shared with the Campaign widget. */
 export function useCampaignPage(id: string, range: string) {

@@ -2,7 +2,7 @@
 // `states.mts` allows. A refusal writes no row.
 import type { Place } from '@launchwrighthq/auth/schema';
 import { visitors } from '@launchwrighthq/auth/schema';
-import type { Db, WriteOptions } from '@launchwrighthq/db';
+import { asTenant, type Db, type WriteOptions } from '@launchwrighthq/db';
 import { HttpError } from '@launchwrighthq/http';
 import { systemClock } from '@launchwrighthq/kernel';
 import { and, eq } from 'drizzle-orm';
@@ -82,7 +82,7 @@ export class ClaimService {
     const now = this.now();
     const ctx = { tx, tenantId: input.tenantId, inviterId: link.ownerId, inviteeId: input.inviteeId, visitorId: input.visitorId ?? null, place: input.place ?? {}, link, now };
     const signals: string[] = [];
-    for (const signal of this.deps.signals.list()) if (await signal.fires(ctx)) signals.push(signal.name);
+    for (const signal of this.deps.signals.list()) if (await asTenant(input.tenantId, () => signal.fires(ctx))) signals.push(signal.name);
     const r = input.referral;
     const [row] = await tx
       .insert(claims)

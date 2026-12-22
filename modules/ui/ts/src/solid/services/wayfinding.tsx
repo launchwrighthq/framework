@@ -1,6 +1,5 @@
 /** @jsxImportSource solid-js */
-// Where am I and where can I go: Breadcrumb, Pager and Stepper of the Solid kit.
-import Check from 'lucide-solid/icons/check';
+// Where am I and where can I go: Breadcrumb and Pager of the Solid kit.
 import ChevronLeft from 'lucide-solid/icons/chevron-left';
 import ChevronRight from 'lucide-solid/icons/chevron-right';
 import { For, Show, type JSX } from 'solid-js';
@@ -101,34 +100,5 @@ export function Pager(props: PagerProps): JSX.Element {
         <ChevronRight aria-hidden="true" />
       </button>
     </nav>
-  );
-}
-
-export interface StepperProps {
-  steps: readonly JSX.Element[];
-  /** The index of the current step, from 0. */
-  current: number;
-  label: string;
-  class?: string;
-}
-
-/** The steps of a flow. Done steps are marked, and the current step is `aria-current="step"`. */
-export function Stepper(props: StepperProps): JSX.Element {
-  const k = useKitClass('stepper');
-  return (
-    <ol aria-label={props.label} class={cx(k('root'), props.class)}>
-      <For each={props.steps}>
-        {(step, i) => (
-          <li class={k('step', i() < props.current && 'done', i() === props.current && 'current')} aria-current={i() === props.current ? 'step' : undefined}>
-            <span class={k('index')} aria-hidden="true">
-              <Show when={i() < props.current} fallback={i() + 1}>
-                <Check />
-              </Show>
-            </span>
-            <span class={k('label')}>{step}</span>
-          </li>
-        )}
-      </For>
-    </ol>
   );
 }

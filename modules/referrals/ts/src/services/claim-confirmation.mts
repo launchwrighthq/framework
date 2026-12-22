@@ -1,6 +1,6 @@
 // The confirm of a pending claim of a user link by its qualifier: for every claim in the sweep, and
 // for the claims above a payer in the transaction of the payment.
-import type { Db } from '@launchwrighthq/db';
+import { asTenant, type Db } from '@launchwrighthq/db';
 import { type Clock, type EventBus, systemClock } from '@launchwrighthq/kernel';
 import { and, asc, eq, gt, gte, isNull, or } from 'drizzle-orm';
 import { type ClaimPayload, referralConfirmed } from '../events.mts';
@@ -89,7 +89,8 @@ export class ClaimConfirmation {
   }
 
   private qualifies(db: Db, claim: ClaimRow, now: Date): Promise<boolean> {
-    return this.deps.qualifiers.get(this.deps.qualifier).qualifies({ db, tenantId: claim.tenantId, claim, now });
+    const qualifier = this.deps.qualifiers.get(this.deps.qualifier);
+    return asTenant(claim.tenantId, () => qualifier.qualifies({ db, tenantId: claim.tenantId, claim, now }));
   }
 
   /** Confirms a claim, unless another transaction moved it since the read. */

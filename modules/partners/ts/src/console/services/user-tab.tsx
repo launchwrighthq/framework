@@ -6,7 +6,7 @@ import { Button, Card } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import type { PartnerView } from '../http/partners.mts';
 import { NewPartnerDialog } from './new-partner.tsx';
-import { StateBadge } from './partners.page.tsx';
+import { StateBadge } from './partner-state.tsx';
 
 interface PartnerOf {
   partner: PartnerView | null;

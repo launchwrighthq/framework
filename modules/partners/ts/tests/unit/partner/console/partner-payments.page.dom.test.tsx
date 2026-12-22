@@ -19,7 +19,7 @@ describe('Payments page', () => {
     mountPartner('/payments', ALL_LEAVES, ANSWERS, { features: ['payments'] });
     const grid = await screen.findByRole('table', { name: 'Payments' });
     const row = (await within(grid).findByText('Plus month')).closest('tr');
-    expect(shownCells(row)).toEqual(['Dec 13, 2026, 9:12:00 AM', 'Dan Kim', 'YouTube description', 'Plus month', 'stripe', '$9.99', '1']);
+    expect(shownCells(row)).toEqual(['Dec 13, 2026, 9:12:00 AM UTC', 'Dan Kim', 'YouTube description', 'Plus month', 'stripe', '$9.99', '1']);
     expect(within(screen.getByRole('group', { name: 'Payment tiles' })).getByText('$19,249.60')).toBeTruthy();
   });
 

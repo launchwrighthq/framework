@@ -40,8 +40,8 @@ sources:
   - modules/auth/ts/src/services/console-sessions.mts
   - modules/auth/ts/src/http/console-kinds.mts
 synced:
-  commit: fb912607e
-  hash: sha256:45be9563e45899b2c2ae9864a994a07fd5c8a8fa2b2bce52a208ab75dfb3d25e
+  commit: "33e923755"
+  hash: sha256:13cb27bdbd61554b680a4b49a4b2193319c260db28b7414bd763d468754087dc
 ---
 
 # Authentication
@@ -183,6 +183,9 @@ the ones marked required.
 | `telegram-oidc` | `clientId` (required), `clientSecret` for the code flow, `tokenAuth` (`basic`, or `post`). `authorizeUrl`, `tokenUrl`, `jwksUrl` and `issuers` default to Telegram's values. |
 | `google` | `clientId` and `clientSecret` (required). The Google URLs have defaults. |
 | `fake` | `provider` |
+
+The `perEmail` rate counts an email once per tenant, so attempts on the site of one tenant do not
+block the same person in another one. The `perIp` rate counts an address over all tenants.
 
 Without the `ratelimit` module, a rate such as `5/15m` counts in the `cache` module. A cache outage
 lets the attempt pass and logs a warning. With the `ratelimit` module, a named policy replaces the
@@ -387,6 +390,10 @@ or more identities. At each sign-in, `resolve` of `UserRepository` runs these st
 Only a verified email goes into the user row. Emails are stored in lower case and are unique per
 tenant. A user with the status `blocked` cannot sign in. By default a user holds one identity of
 each provider (`auth.identities.onePerProvider`). A second one gives 409 `auth.identity.provider`.
+An identity never moves from one user to another: `link` of an identity that another user holds gives
+409 `auth.identity.taken`. After a merge, the user that stays holds the password identity of the
+other one. A new user with that address cannot reset a password: the confirm route gives the same 409
+and keeps the link, until an operator unlinks `password` from the user that holds it. When two first sign-ins of one identity run at once, both get the same user.
 `POST /auth/identities/:provider/unlink` never removes the last identity (409
 `auth.identity.last`).
 

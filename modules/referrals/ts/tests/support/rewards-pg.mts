@@ -1,11 +1,11 @@
 // The network and reward services of one pool of the test Postgres, with the kinds and sources
 // of `support/rewards.mts`.
 import type { Db } from '@launchwrighthq/db';
-import type { PayoutContext, Qualifier, RewardKind, ShareSource } from '../../src/index.mts';
+import type { Qualifier, RewardKind, ShareSource } from '../../src/index.mts';
 import { ClaimConfirmation, moneyRewardKind, NamedRegistry, NetworkService, paymentShareSource, RateService, RewardClaimService, RewardService, signedInQualifier } from '../../src/index.mts';
-import { gameSource, NETWORK, pointsKind } from './rewards.mts';
+import { gameSource, NETWORK, type Payout, pointsKind } from './rewards.mts';
 
-export function rewardServices(db: Db, paid: PayoutContext[] = []) {
+export function rewardServices(db: Db, paid: Payout[] = []) {
   const kinds = new NamedRegistry<RewardKind>('reward_kind').register(moneyRewardKind('USD')).register(pointsKind(paid));
   const sources = new NamedRegistry<ShareSource>('share_source').register(paymentShareSource('USD')).register(gameSource);
   const network = new NetworkService(db, { depth: NETWORK.depth, partnersEarn: false, linkedAccount: true, linkedIpMaxAccounts: 10 });

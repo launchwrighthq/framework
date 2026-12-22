@@ -1,9 +1,9 @@
 // API keys with scopes. The table keeps the SHA-256 of a key, never the key.
 import type { AccountStatusReader, Actor } from '@launchwrighthq/kernel';
-import { type Db, scopedQuery, TENANT_SCOPE, tenantScope, withTx, type WriteOptions } from '@launchwrighthq/db';
+import { bindRequestTenant, type Db, scopedQuery, tenantScope, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { type GuardResult, HttpError, type Middleware, type RouteEntry } from '@launchwrighthq/http';
 import { type EventBus, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
-import type { RbacService } from '@launchwrighthq/rbac';
+import { type RbacService, requestTenant } from '@launchwrighthq/rbac';
 import { desc, eq, isNull } from 'drizzle-orm';
 import { keyCreated, type KeyChangedPayload, keyRevoked, keyRotated } from '../events.mts';
 import { apiKeys } from '../schema.mts';
@@ -135,10 +135,11 @@ export class ApiKeyService {
   /**
    * The record of a live key, or undefined for a malformed, unknown, revoked or expired key. The
    * lookup reads every tenant, because the key names its tenant. The key of a blocked or deleted
-   * user throws 403 `api.key.suspended`. Writes `last_used_at` at most once per `touchSeconds`.
+   * user throws 403 `api.key.suspended`. With `tenantId`, the tenant of the request host, the key of
+   * another tenant throws 403 `api.key.tenant`. Writes `last_used_at` at most once per `touchSeconds`.
    */
-  async verify(key: string): Promise<ApiKeyRecord | undefined> {
-    const row = await this.keys().verify(key);
+  async verify(key: string, tenantId?: string): Promise<ApiKeyRecord | undefined> {
+    const row = await this.keys().verify(key, tenantId);
     return row === undefined ? undefined : toRecord(row);
   }
 
@@ -286,8 +287,10 @@ export function keyActor(record: ApiKeyRecord, via: ApiActor['via'] = 'api-key',
 
 /**
  * The guard of `auth: 'api-key'` (bound in `HTTP_GUARDS`). With a bearer in the key format, it
- * verifies the key, sets `ctx.actor` with `via: 'api-key'` and binds `TENANT_SCOPE`. A bad key gives
- * 401 `api.key.invalid`; the key of a blocked or deleted user gives 403 `api.key.suspended`.
+ * verifies the key, sets `ctx.actor` with `via: 'api-key'` and makes its tenant the tenant of the
+ * request. A bad key gives 401 `api.key.invalid`; the key of a blocked or deleted user gives 403
+ * `api.key.suspended`, and the key of another tenant than the one of the request host gives 403
+ * `api.key.tenant`.
  * Without a key: 401 `api.key.missing` when `api-key` is the only auth method of the route; else the
  * request goes on to the other guards. Config `api.badBearer` limits failed keys per address.
  * Config `api.keys.wwwAuthenticate: false` leaves out the `WWW-Authenticate` header of each 401.
@@ -310,13 +313,13 @@ export function apiKeyGuard(route: RouteEntry): GuardResult | undefined {
     }
     const failed = await mappedErrors<undefined>(ctx, cfg, async () => {
       await checkBadBearer(ctx, cfg.badBearer);
-      const found = await keys.verify(bearer);
+      const found = await keys.verify(bearer, requestTenant(ctx));
       if (found === undefined) {
         await countBadBearer(ctx, cfg.badBearer);
         throw new HttpError(401, 'api.key.invalid', 'The API key is not valid, revoked or expired', { headers: challenge('Bearer error="invalid_token"') });
       }
       ctx.actor = keyActor(found, 'api-key', cfg.scopes.aliases);
-      ctx.container.instance(TENANT_SCOPE, tenantScope(found.tenantId));
+      bindRequestTenant(ctx.container, found.tenantId);
       return undefined;
     });
     return failed ?? next();

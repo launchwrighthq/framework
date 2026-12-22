@@ -10,6 +10,7 @@ export const KIND_MIN_WIDTH: Readonly<Record<CellKind, number>> = {
   json: 160,
   id: 120,
   status: 120,
+  tag: 120,
   date: 128,
   datetime: 176,
   relative: 128,

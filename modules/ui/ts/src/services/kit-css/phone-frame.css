@@ -1,0 +1,11 @@
+/* GENERATED from phone-frame.mts by pnpm --filter @launchwrighthq/ui kit-css. Do not edit. */
+@layer theme, base, components.lw-kit, components.lw-console, utilities;
+@layer components.lw-kit {
+.lw-phone-frame { width: 100%; min-width: 0; }
+.lw-phone-frame__stage { position: relative; margin: 0 auto; }
+.lw-phone-frame__device { position: absolute; top: 0; left: 0; box-sizing: border-box; padding: 10px; border-radius: 52px; background: light-dark(color-mix(in srgb, var(--lw-color-on-surface) 90%, var(--lw-color-scrim)), var(--lw-color-surface-container-highest)); transform-origin: 0 0; }
+.lw-phone-frame__screen { overflow: hidden; border-radius: 42px; background: var(--lw-color-surface-container-lowest); color: var(--lw-color-on-surface); font: 14px/1.5 var(--lw-font-sans); }
+.lw-phone-frame__island, .lw-phone-frame__home { position: absolute; left: 50%; transform: translateX(-50%); border-radius: var(--lw-radius-full); pointer-events: none; }
+.lw-phone-frame__island { top: 22px; width: 116px; height: 31px; background: light-dark(color-mix(in srgb, var(--lw-color-on-surface) 90%, var(--lw-color-scrim)), var(--lw-color-surface-container-highest)); }
+.lw-phone-frame__home { bottom: 22px; width: 134px; height: 6px; background: var(--lw-color-on-surface); }
+}

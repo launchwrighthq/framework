@@ -5,7 +5,7 @@
 // 24 hours and the limit of the link count the claims that took an offer. A landing link gives its
 // offer only through a landing hold that the user claimed and that has not ended. One hold gives one
 // user the offer.
-import type { Db, WriteOptions } from '@launchwrighthq/db';
+import { asTenant, type Db, type WriteOptions } from '@launchwrighthq/db';
 import { type Clock, systemClock } from '@launchwrighthq/kernel';
 import type { NamedRegistry } from '@launchwrighthq/referrals';
 import { claims } from '@launchwrighthq/referrals/schema';
@@ -91,7 +91,8 @@ export class OfferService {
       .where(and(eq(claims.id, found.claimId), isNull(claims.offer)))
       .returning({ id: claims.id });
     if (stored === undefined) return null;
-    await kind.claim({ tx, tenantId, partnerId: found.partnerId, linkId: found.linkId, userId, claimId: found.claimId, fields: offer.fields, target: row.target ?? null });
+    const claim = { tx, tenantId, partnerId: found.partnerId, linkId: found.linkId, userId, claimId: found.claimId, fields: offer.fields, target: row.target ?? null };
+    await asTenant(tenantId, () => kind.claim(claim));
     return taken;
   }
 

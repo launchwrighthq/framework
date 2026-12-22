@@ -1,0 +1,23 @@
+[
+  { "text": "/login?token=abc&page=2", "scrubbed": "/login?token=[scrubbed]&page=2" },
+  { "text": "GET https://a.example/cb?code=s3cret&state=x failed", "scrubbed": "GET https://a.example/cb?code=[scrubbed]&state=x failed" },
+  { "text": "https://cdn.example/f.pdf?X-Amz-Date=1&X-Amz-Signature=s3cret#top", "scrubbed": "https://cdn.example/f.pdf?X-Amz-Date=1&X-Amz-Signature=[scrubbed]#top" },
+  { "text": "/enter#tgWebAppData=s3cret%26hash%3Ds3cret&tgWebAppVersion=8", "scrubbed": "/enter#tgWebAppData=[scrubbed]&tgWebAppVersion=8" },
+  { "text": "/go?next=/login?token=s3cret&page=2", "scrubbed": "/go?next=/login?token=[scrubbed]&page=2" },
+  { "text": "/go?next=%2Flogin%3Ftoken%3Ds3cret%26page%3D2&page=3", "scrubbed": "/go?next=%2Flogin%3Ftoken%3D[scrubbed]%26page%3D2&page=3" },
+  { "text": "/a?%74oken=s3cret&user%5Bpassword%5D=s3cret&page=2", "scrubbed": "/a?%74oken=[scrubbed]&user%5Bpassword%5D=[scrubbed]&page=2" },
+  { "text": "<a href=\"/a?page=2&amp;token=s3cret\">", "scrubbed": "<a href=\"/a?page=2&amp;token=[scrubbed]\">" },
+  { "text": "/a?token=ab?cd=ef/gh&page=2", "scrubbed": "/a?token=[scrubbed]&page=2" },
+  { "text": "/a?token=&page=2", "scrubbed": "/a?token=&page=2" },
+  { "text": "/a?country_code=de&max_tokens=5&cacheKey=k", "scrubbed": "/a?country_code=de&max_tokens=5&cacheKey=k" },
+  { "text": "exit code=1, page=2", "scrubbed": "exit code=1, page=2" },
+  { "text": "https://app:s3cret@a.example/x?sig=s3cret", "scrubbed": "https://app:[redacted]@a.example/x?sig=[scrubbed]" },
+  { "text": "/login?pass=it's-s3cret&page=2", "scrubbed": "/login?pass=[scrubbed]&page=2" },
+  { "text": "open('/a?page=2&token=s3cret') failed", "scrubbed": "open('/a?page=2&token=[scrubbed]') failed" },
+  { "text": "/go?next=%2Fl%3Fuser%5Btoken%5D%3Ds3cret%26page%3D2", "scrubbed": "/go?next=%2Fl%3Fuser%5Btoken%5D%3D[scrubbed]%26page%3D2" },
+  { "text": "/go?next=%2Flogin%3Ftoken=s3cret&page=2", "scrubbed": "/go?next=%2Flogin%3Ftoken=[scrubbed]&page=2" },
+  { "text": "/go?to=%2Fa%3Fnext%3D%252Flogin%253Ftoken%253Ds3cret%2526page%253D2%26x%3D1", "scrubbed": "/go?to=%2Fa%3Fnext%3D%252Flogin%253Ftoken%253D[scrubbed]%2526page%253D2%26x%3D1" },
+  { "text": "/go?next=%2Flogin%3Ftoken%3Ds3%2526cret%26page%3D2", "scrubbed": "/go?next=%2Flogin%3Ftoken%3D[scrubbed]%26page%3D2" },
+  { "text": "token=s3cret&page=2", "scrubbed": "token=[scrubbed]&page=2" },
+  { "text": "body page=2&token=s3cret", "scrubbed": "body page=2&token=[scrubbed]" }
+]

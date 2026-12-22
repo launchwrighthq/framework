@@ -17,8 +17,8 @@ sources:
   - cli/src/commands/upgrade.mts
   - playground/packages/db/migrations/0000_init.sql
 synced:
-  commit: 44ebaa0be
-  hash: sha256:166f2ee34d5656027d4b3b471c199bbea07216edbc70ec2cc74687be9ef4a484
+  commit: 45cf97413
+  hash: sha256:bc58d2039f6135e90278ebcbaf0a6e1a2bb9143af7ebdcf8a82409f0df70a483
 ---
 
 # Migrations
@@ -35,8 +35,9 @@ synced:
   - [Applying Migrations](#applying-migrations)
   - [Listing Pending Migrations](#listing-pending-migrations)
   - [The Lock and Failed Migrations](#the-lock-and-failed-migrations)
+  - [A Migration Outside a Transaction](#outside-a-transaction)
   - [Failing the Boot](#failing-the-boot)
-- [Resetting a Local Database](#resetting-a-local-database)
+- [Resetting a Database](#resetting-a-database)
 - [Adopting a drizzle-kit History](#adopting-a-drizzle-kit-history)
   - [The First Diff](#the-first-diff)
   - [The First Migrate](#the-first-migrate)
@@ -112,14 +113,18 @@ generated names follow the table, and `--> statement-breakpoint` separates the s
 ```sql
 CREATE TABLE "episodes" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
-	"tenant_id" uuid NOT NULL,
 	"title" text NOT NULL,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"tenant_id" uuid NOT NULL
 );
 
 --> statement-breakpoint
 CREATE INDEX "episodes_tenant_id_index" ON "episodes" USING btree ("tenant_id");
 ```
+
+The option `tenant: true` of the table gives the `tenant_id` column and its index. On a filled table,
+the new column needs a value for each row, so use `lw tenant adopt` there. See
+[Converting a Single-Tenant Project](../security/tenancy.md#converting-a-project).
 
 When nothing changed since the last diff, the command writes no file and prints
 `no schema change, no migration written`. Review the file, then commit it with the table source.
@@ -225,12 +230,31 @@ A run holds the session advisory lock of the lock class `db.migration` (`MIGRATI
 connection. A second runner waits, then finds nothing to apply. The lock registry
 `fixtures/lock-classes.json` of the `db` module gives each lock class its number, and
 `lockClass(name)` reads it. TypeScript and Python read the same file. Each file runs in its own transaction with
-`lock_timeout` of five seconds.
+`lock_timeout` of five seconds, except a file
+[outside a transaction](#outside-a-transaction).
 
 A file that gives up a lock wait (SQLSTATE 55P03) or loses a deadlock (40P01) rolls back alone. It
 logs `db.migration.lock_retry` and runs again after 15 seconds, at most 20 attempts. Any other
-failure throws `db.migration.failed`, and the files before it stay applied. In code, `migrate(db,
+failure throws `db.migration.failed` with the message of Postgres, and the files before it stay applied. In code, `migrate(db,
 dir, options)` takes `lockTimeoutMs`, `attempts`, `retryMs`, `clock` and `log` to change these values.
+
+### A Migration Outside a Transaction {#outside-a-transaction}
+
+Postgres refuses `CREATE INDEX CONCURRENTLY` inside a transaction. Put `-- lw:no-transaction` on the
+first line of the file. The run then executes one statement at a time, with the same `lock_timeout`
+and the same retry:
+
+```sql
+-- lw:no-transaction
+DROP INDEX CONCURRENTLY IF EXISTS "episodes_title_index";
+--> statement-breakpoint
+CREATE INDEX CONCURRENTLY "episodes_title_index" ON "episodes" ("title");
+```
+
+The run records the file after its last statement. After a failure, a lock retry or a crash, the file
+starts again from its first statement, so each statement must be safe to run twice. A failed
+concurrent build leaves an invalid index, and `IF NOT EXISTS` would keep it. So drop the index first,
+as the example does. A run that finds an invalid index throws `db.migration.index`.
 
 ### Failing the Boot {#failing-the-boot}
 
@@ -243,10 +267,10 @@ The Python `DbProvider` makes the same check at boot when `db.python.checkMigrat
 reads the same folder with the same checksum rule.
 [Python Access](python-access.md#the-provider) shows the key.
 
-## Resetting a Local Database {#resetting-a-local-database}
+## Resetting a Database {#resetting-a-database}
 
-`lw db reset` drops the schema of `db` with every table and applies all migrations again. It runs
-only in the environment `local` or `test`. A project with the one migration `0000_init.sql` prints:
+`lw db reset` drops the schema of `db` with every table and applies all migrations again. A project
+with the one migration `0000_init.sql` prints:
 
 ```bash
 lw db reset
@@ -256,15 +280,24 @@ lw db reset
 reset the local database; applied 0000_init.sql
 ```
 
-In another environment, the command exits with 2:
+The command runs with no question in `test`, and in `local` when the database is on this machine. In
+`local` with a database on another machine, and in each other environment, it names the database and
+asks for the word `DELETE`:
 
 ```bash
-lw --env production db reset
+lw --env staging db reset
 ```
 
 ```text
-lw db reset drops every table; it runs only in local or test, and this is production
+lw db reset drops every table of this database:
+  environment: staging
+  host: db.podcasts.example
+  database: podcasts
+Type DELETE to go on:
 ```
+
+A script can give the word through a pipe: `echo DELETE | lw --env staging db reset`. Another word, or
+no input, changes nothing, and the command exits with 2.
 
 ## Adopting a drizzle-kit History {#adopting-a-drizzle-kit-history}
 
@@ -440,16 +473,15 @@ listener of the `MetaData` adds. Write those in one raw SQL migration with
 ## Seeding Data {#seeding-data}
 
 A seed is a file `packages/db/seeds/<name>.mts` with a default export. It gets the database in its
-own transaction, so a failed seed writes nothing. The `podcasts` project seeds one episode
-for a tenant:
+own transaction, so a failed seed writes nothing. The `podcasts` project seeds one episode:
 
 ```ts
 // packages/db/seeds/episodes.mts
-import { DEFAULT_TENANT_ID, type Seed } from '@launchwrighthq/db';
+import type { Seed } from '@launchwrighthq/db';
 import { episodes } from '@podcasts/db/schema/episodes';
 
 const seed: Seed = async ({ db, out }) => {
-  await db.insert(episodes).values({ tenantId: DEFAULT_TENANT_ID, title: 'Pilot' });
+  await db.insert(episodes).values({ title: 'Pilot' });
   out('seeded the pilot episode');
 };
 
@@ -458,6 +490,19 @@ export default seed;
 
 `lw db seed` runs all seeds in name order. `lw db seed episodes` runs only the named seeds. A name
 without a file fails with `db.seed.unknown` before any seed runs.
+
+A seed that writes a tenant table needs a tenant. The command takes the first of these:
+
+1. The tenant id of `--tenant <uuid>`.
+2. The tenant of `lw --tenant <slug> db seed`.
+3. The default tenant, with `db.defaultTenant: true`.
+
+With none of them, a query on a tenant table throws `db.tenant.missing`. A seed for several tenants
+names each one with `asTenant`.
+
+```bash
+lw --tenant acme db seed episodes
+```
 
 ## Module Upgrades and Backfills {#module-upgrades-and-backfills}
 

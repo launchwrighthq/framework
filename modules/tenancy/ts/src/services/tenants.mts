@@ -96,7 +96,7 @@ export function defaultTenantSql(t: DefaultTenant = { slug: 'default', name: 'De
 }
 
 /**
- * The tenant rows. Reads (`get`, `bySlug`) need no actor: resolution uses them.
+ * The tenant rows. Reads (`get`, `bySlug`, `active`) need no actor: resolution and schedules use them.
  * Platform actions (`list`, `page`, `read`, `create`, `update`, `setStatus`) need the leaf in the
  * default tenant, so a global role or a role in the default tenant grants them. `mine` needs no leaf. `rename` needs `tenancy.write` in the
  * tenant itself.
@@ -121,6 +121,11 @@ export class TenantService {
     if (!TENANT_SLUG.test(slug)) return undefined;
     const [row] = await this.db.select().from(tenants).where(eq(tenants.slug, slug));
     return row;
+  }
+
+  /** Every active tenant, by slug. */
+  async active(): Promise<TenantRow[]> {
+    return this.db.select().from(tenants).where(eq(tenants.status, 'active')).orderBy(asc(tenants.slug));
   }
 
   /** Every tenant, by slug. Needs `tenancy.read` in the default tenant. */

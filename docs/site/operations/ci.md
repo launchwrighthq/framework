@@ -26,8 +26,8 @@ sources:
   - modules/ci/stubs/@runtime/python/Dockerfile
   - modules/ci/stubs/.dockerignore
 synced:
-  commit: 45cf97413
-  hash: sha256:0ece758b0a0bc7b6c3bd5a4a3acb6a96f30318245bc123ee4b781db98632ed12
+  commit: f4cf8c0e3
+  hash: sha256:552b6b1b4bbf1a14db7124a95e351e0f7245188977b0725f2a8ffff7a28b0ae4
 ---
 
 # CI
@@ -211,7 +211,8 @@ exit 1.
 ## Running the Gate {#running-the-gate}
 
 `lw verify` runs the steps of `ci.gate`, then `lw test`. The same command runs in the `verify` job
-of CI and at your desk, so a green gate on your machine predicts a green gate in CI.
+of CI and at your desk, so a green gate on your machine predicts a green gate in CI. The gate and each `lw` step of it
+evaluate the config with the shell only, never with your local env file.
 
 ### Listing the Gate Steps {#listing-the-gate-steps}
 

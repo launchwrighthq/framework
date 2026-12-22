@@ -3,8 +3,10 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import { type AddressInfo, createServer as createTcpServer, type Server as TcpServer } from 'node:net';
 import { join } from 'node:path';
+import { Readable } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { main } from '../../../src/main.mts';
+import { SOURCE_LW } from '../../support/source-lw.mts';
 import { capture, fixtureCopy, modproject } from '../../support/cli.mts';
 
 const argv = process.argv;
@@ -23,6 +25,35 @@ describe('module commands through lw', () => {
     expect(io.out.join('')).toMatch(/ok +say/);
     expect(io.out.join('')).toMatch(/ok +lw check/);
     expect(io.out.join('')).toMatch(/ok +lw test/);
+  });
+
+  it('evaluates the gate of lw verify with the shell only, never with the env file', async () => {
+    const root = await modproject();
+    const file = join(root, 'launchwright.config.ts');
+    await writeFile(file, (await readFile(file, 'utf8')).replace("name: 'say'", "name: process.env.LW_TEST_STEP ?? 'say'").replace('  dev: {', "  dev: {\n    envFiles: { local: 'app.env' },"));
+    await writeFile(join(root, 'app.env'), '# App\nLW_TEST_STEP=from-file\n');
+    const io = capture();
+    process.argv = [process.execPath, join(root, 'fake-lw.mjs')];
+    expect(await main(['verify', '--no-test'], { cwd: root }), io.err.join('')).toBe(0);
+    expect(io.out.join('')).toMatch(/ok +say/);
+  });
+
+  it('keeps the shell-only config in an lw step of the gate, which is a process of its own', async () => {
+    const root = await modproject();
+    const file = join(root, 'launchwright.config.ts');
+    const gate = `gate: [{ name: 'mark', cmd: process.env.LW_TEST_STEP ?? 'echo shell' }, { name: 'child', cmd: ${JSON.stringify(`${SOURCE_LW} mark > mark.txt`)} }]`;
+    await writeFile(file, (await readFile(file, 'utf8')).replace(/gate: \[.*\]/, gate).replace('  dev: {', "  dev: {\n    envFiles: { local: 'app.env' },"));
+    await writeFile(join(root, 'app.env'), '# App\nLW_TEST_STEP=echo file\n');
+    await writeFile(
+      join(root, 'apps/api/src/commands/mark.command.mts'),
+      "export default { name: 'mark', summary: 'Print the first gate command', async run(_args: string[], opts: { out(line: string): void; config: { ci: { gate: Array<{ cmd: string }> } } }): Promise<number> { opts.out(opts.config.ci.gate[0]?.cmd ?? ''); return 0; } };\n",
+    );
+    const io = capture();
+    process.argv = [process.execPath, join(root, 'fake-lw.mjs')];
+    expect(await main(['verify', '--no-test'], { cwd: root }), io.text()).toBe(0);
+    expect(await readFile(join(root, 'mark.txt'), 'utf8')).toBe('echo shell\n');
+    expect(await main(['--env', 'local', 'mark'], { cwd: root })).toBe(0);
+    expect(io.out.at(-1)).toBe('echo file\n');
   });
 
   it('gets the EdgeManager of the booted app for lw edge', async () => {
@@ -66,6 +97,36 @@ describe('module commands through lw', () => {
       out: `API_TOKEN in .env.staging: set, ${value.length} chars, sha256:${createHash('sha256').update(value).digest('hex').slice(0, 8)}\n`,
     });
     expect(out + io.err.join('')).not.toContain(value);
+  });
+});
+
+describe('lw --env <name> db reset', () => {
+  /** A project whose database folder comes from the env file of `staging`. */
+  async function stagingProject(): Promise<{ root: string; data: string }> {
+    const root = await modproject();
+    const data = join(root, '.lw', 'staging');
+    const file = join(root, 'launchwright.config.ts');
+    await writeFile(file, (await readFile(file, 'utf8')).replace(/dataDir: "[^"]*"/, 'dataDir: process.env.LW_TEST_DATA'));
+    await writeFile(join(root, '.env.staging'), `# App\nLW_TEST_DATA=${data}\n`);
+    await writeFile(file, (await readFile(file, 'utf8')).replace('  dev: {', "  dev: {\n    envFiles: { named: '.env.{name}' },"));
+    return { root, data };
+  }
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    ['DELETE', 0, 'reset the staging database'],
+    ['yes', 2, ''],
+  ])('reads the word %s from a pipe and exits with %i', async (word, code, line) => {
+    vi.stubEnv('LW_ENV', undefined);
+    const { root, data } = await stagingProject();
+    const io = capture();
+    vi.spyOn(process, 'stdin', 'get').mockReturnValue(Readable.from([`${word}\n`]) as unknown as typeof process.stdin);
+    expect(await main(['--env', 'staging', 'db', 'reset'], { cwd: root }), io.text()).toBe(code);
+    expect(io.err.join('')).toContain(`PGlite in ${data}`);
+    expect(io.out.join('')).toContain(line);
   });
 });
 

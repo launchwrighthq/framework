@@ -51,6 +51,11 @@ export function suspended(): HttpError {
   return new HttpError(403, 'api.key.suspended', 'The account of this key or token is blocked or deleted');
 }
 
+/** 403 `api.key.tenant`: the key or token belongs to another tenant than the host. The message names no tenant. */
+export function wrongTenant(): HttpError {
+  return new HttpError(403, 'api.key.tenant', 'This key or token does not work on this host');
+}
+
 /** A table of keys. `hash` or `prefix` needs an index, since `verify` finds the row by both. */
 export type KeyTable = PgTable & {
   id: AnyPgColumn;
@@ -127,9 +132,10 @@ export class KeyService<T extends KeyTable, R extends KeyRow & T['$inferSelect']
   /**
    * The row of a live key, or undefined for a malformed, unknown, revoked or expired key. The read
    * covers every tenant, because the key names its tenant. The key of a person whose account is not
-   * active (blocked, deleted or merged into another) throws 403 `api.key.suspended`.
+   * active (blocked, deleted or merged into another) throws 403 `api.key.suspended`. With `tenantId`,
+   * the tenant of the request host, the key of another tenant throws 403 `api.key.tenant`.
    */
-  async verify(key: string): Promise<R | undefined> {
+  async verify(key: string, tenantId?: string): Promise<R | undefined> {
     const lookup = this.opts.format.lookup(key);
     if (lookup === undefined) return undefined;
     const hash = sha256Hex(key);
@@ -137,6 +143,7 @@ export class KeyService<T extends KeyTable, R extends KeyRow & T['$inferSelect']
     if (row === undefined || !safeEqual(row.hash, hash)) return undefined;
     const now = this.now();
     if (row.revokedAt !== null || (row.expiresAt != null && row.expiresAt <= now)) return undefined;
+    if (tenantId !== undefined && row.tenantId !== tenantId) throw wrongTenant();
     const accounts = this.opts.accounts?.();
     if (accounts !== undefined && (await accounts.status(row.tenantId, this.opts.person(row))) !== 'active') throw suspended();
     return this.touch(row, now);

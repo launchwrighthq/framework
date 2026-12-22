@@ -2,7 +2,8 @@ import { realpath, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpDir } from '@launchwrighthq/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { envMarker, probeProjectEnv } from '../../src/env-probe.mts';
+import { envMarker } from '@launchwrighthq/kernel';
+import { probeProjectEnv } from '../../src/env-probe.mts';
 import { CliError } from '../../src/registry.mts';
 
 async function project(config: string): Promise<string> {

@@ -102,7 +102,7 @@ describe('the base of a share', () => {
       [2_000, 'price', 10_000n, 'USD'],
       [2_000, 'net', 10_000n, 'USD'],
     ]);
-    expect(await shareBasesOf(t.db, partner.id)).toEqual({ net: 2, price: 1 });
+    expect(await shareBasesOf(t.db, partner)).toEqual({ net: 2, price: 1 });
   });
 });
 

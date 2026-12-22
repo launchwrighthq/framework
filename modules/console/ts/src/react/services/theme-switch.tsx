@@ -3,10 +3,10 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import { useConsole } from './context.tsx';
 import { type ConsoleIconName, Icon } from './icons.tsx';
+import { THEME_KEY } from './theme-key.mts';
 
 export type ThemeChoice = 'system' | 'light' | 'dark';
 
-const KEY = 'lw-console-theme';
 const CHOICES: readonly { value: ThemeChoice; icon: ConsoleIconName }[] = [
   { value: 'system', icon: 'monitor' },
   { value: 'light', icon: 'sun' },
@@ -17,7 +17,7 @@ const CHOICES: readonly { value: ThemeChoice; icon: ConsoleIconName }[] = [
 export function storedTheme(storage: () => Pick<Storage, 'getItem'>): ThemeChoice {
   let value: string | null = null;
   try {
-    value = storage().getItem(KEY);
+    value = storage().getItem(THEME_KEY);
   } catch (cause) {
     console.warn('The console cannot read its theme choice from localStorage', cause);
   }
@@ -32,8 +32,8 @@ export function applyTheme(root: HTMLElement, choice: ThemeChoice): void {
 
 function save(choice: ThemeChoice): void {
   try {
-    if (choice === 'system') window.localStorage.removeItem(KEY);
-    else window.localStorage.setItem(KEY, choice);
+    if (choice === 'system') window.localStorage.removeItem(THEME_KEY);
+    else window.localStorage.setItem(THEME_KEY, choice);
   } catch (cause) {
     console.warn('The console cannot store its theme choice in localStorage', cause);
   }

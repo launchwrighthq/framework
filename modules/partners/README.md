@@ -50,6 +50,10 @@ credential box to its sealed box. Without them, a postback send or a pixel token
 the partner scope to its criteria. Without it, the broadcast routes answer 501
 `partners.broadcasts.unavailable`. `partnerApiProvider` needs `partners` and `api`.
 
+Each callback of a product entry that gets a `tenantId` runs as that tenant: offers, goal
+conditions, content targets, asset sources, columns, labels, counters, fact hooks, goal guards,
+access hooks and the broadcast art and destinations. Its queries on tenant tables need no `asTenant`.
+
 ## Links
 
 - The kind of a link picks its addresses. A direct link opens the app, a landing link has the one
@@ -298,7 +302,8 @@ the partner scope to its criteria. Without it, the broadcast routes answer 501
 - A key is `lwp_` and 32 random bytes; the table keeps its SHA-256. A partner has 10 live keys, each
   `read` or `write`, and a key acts with the live leaves of its creator. The door answers 401 to an
   unknown key or a partner with the API switch off, 403 to an inactive partner, 404 to a read key
-  on a write route, and 429 with `retry-after`.
+  on a write route, and 429 with `retry-after`. On the host of another tenant, a key or a token
+  gets 403 `api.key.tenant`. An accepted call sets `TENANT_SCOPE` and the ambient tenant.
 - Each partner has one hourly bucket per cost class: 50 000 `light`, 2 000 `heavy` and 300
   `write`, with overrides on the partner row. A write takes an `Idempotency-Key` of 8 to 128
   characters, and the first answer stays 24 h. The payout request is two steps with a one-time
@@ -583,8 +588,8 @@ in one query for the whole page.
   Settlements, Integrations with Deliveries, API and apps and API docs (`integrations.read`; API
   docs behind switch `api`, API and apps also with the switch off), the OAuth consent page `/oauth/authorize`, Members
   (`members.read`), Settings with General (language, time format, time zone,
-  saved as the preference `partners.general`) and Sessions. Load `PARTNERS_CSS` after
-  `CONSOLE_CSS`. Build the bundle with
+  saved as the preference `partners.general`) and Sessions. Add `PARTNERS_CSS` in a
+  `<style>` element. Build the bundle with
   `lw console build --kind partner` and `{ "partner": ["/partners/ts/src/partner/"] }` in
   `console-kinds.json`.
 - The spend import reads CSV and TSV with no peer. XLSX and XLS need the optional peer `xlsx` from

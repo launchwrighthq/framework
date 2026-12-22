@@ -158,7 +158,7 @@ with `driver: 'pg'` opens the worker database of the test Postgres, and rolls ba
 at the top of the file. The file is `packages/feeds/tests/integration/episodes.test.mts`:
 
 ```ts
-import { tenantScope } from '@launchwrighthq/db';
+import { asTenant } from '@launchwrighthq/db';
 import { testDb } from '@launchwrighthq/db/testing';
 import { describe, expect, it } from 'vitest';
 import { EpisodeRepository } from '../../src/episodes.mts';
@@ -168,10 +168,10 @@ const database = await testDb({ migrations: 'packages/db/migrations', driver: 'p
 
 describe('EpisodeRepository on Postgres', () => {
   it('reads back a created episode', async () => {
-    const repository = new EpisodeRepository(database.db, tenantScope(A));
-    const created = await repository.create({ title: 'Pilot' });
+    const repository = new EpisodeRepository(database.db);
+    const created = await asTenant(A, () => repository.create({ title: 'Pilot' }));
 
-    expect(await repository.find(created!.id)).toMatchObject({ title: 'Pilot' });
+    expect(await asTenant(A, () => repository.find(created!.id))).toMatchObject({ title: 'Pilot' });
   });
 });
 ```
@@ -278,7 +278,8 @@ testing: { passEnv: ['JAVA_HOME', 'GOROOT'] }
 A shell script starts no listed binary by the shell alone. For `sh -c <script>`, `shell=True` and
 `os.system`, the guard splits the script into simple commands at a newline, `;`, `&&`, `||`, `|`,
 `&`, `(` and `)`. It skips shell keywords, builtins such as `set`, `cd` and `echo`, and leading
-`NAME=value` words. It checks the first word of each other command against the binary list. So
+`NAME=value` words. It also skips the functions that the script defines and the body of each
+heredoc. After `exec`, `command` and `trap`, it reads the command that they run. It checks the first word of each other command against the binary list. So
 `sh -c 'set -e; curl x'` fails on `curl`. A command word with `$` or a backquote fails too, because
 the guard cannot tell which binary it names.
 

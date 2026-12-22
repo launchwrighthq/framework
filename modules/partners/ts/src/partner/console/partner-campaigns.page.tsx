@@ -2,7 +2,7 @@
 // The Campaigns page of the partner console: the performance tiles of the listed campaigns in a
 // range, one row per campaign with its costs and returns, the search, the links and tags filters,
 // Show archived, the row menu (Open, Edit, Import spend), the campaign dialog and the spend import.
-import { consolePage, DataGrid, type GridColumn, PrimaryAction, type RowAction, RangeSelect, TimeCell, useConsole, useNavigate, usePoll, useSearchParams } from '@launchwrighthq/console/react';
+import { DataGrid, type GridColumn, PrimaryAction, type RowAction, RangeSelect, TimeCell, useConsole, useNavigate, usePoll, useSearchParams } from '@launchwrighthq/console/react';
 import { Checkbox, SectionHead, Select } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import type { z } from '@launchwrighthq/kernel';
@@ -16,16 +16,8 @@ import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
 import { SpendImportDialog } from './spend-import-dialog.tsx';
 import { ManageTagsDialog, TagCell, TagFilter, useTags } from './tags.tsx';
-import { partnerNav } from './top-entries.mts';
 
-export const meta = consolePage({
-  path: '/campaigns',
-  permission: 'campaigns.read',
-  feature: 'campaigns',
-  kinds: ['partner'],
-  title: 'Campaigns',
-  nav: partnerNav('campaigns'),
-});
+export { partnerCampaignsFacts as meta } from './page-facts.mts';
 
 type CampaignList = z.infer<typeof campaignListSchema>;
 

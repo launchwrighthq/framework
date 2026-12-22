@@ -93,5 +93,16 @@ version and its date. Then it has one section per breaking change:
 | 0.17.0 | [Upgrade to 0.17.0](https://github.com/launchwrighthq/framework/blob/main/docs/upgrading/0.17.0.md) |
 | 0.18.0 | [Upgrade to 0.18.0](https://github.com/launchwrighthq/framework/blob/main/docs/upgrading/0.18.0.md) |
 | 0.20.0 | [Upgrade to 0.20.0](https://github.com/launchwrighthq/framework/blob/main/docs/upgrading/0.20.0.md) |
+| 0.21.0 | [Upgrade to 0.21.0](https://github.com/launchwrighthq/framework/blob/main/docs/upgrading/0.21.0.md) |
+| 0.22.0 | [Upgrade to 0.22.0](https://github.com/launchwrighthq/framework/blob/main/docs/upgrading/0.22.0.md) |
+| 0.23.0 | [Upgrade to 0.23.0](https://github.com/launchwrighthq/framework/blob/main/docs/upgrading/0.23.0.md) |
+| 0.24.0 | [Upgrade to 0.24.0](https://github.com/launchwrighthq/framework/blob/main/docs/upgrading/0.24.0.md) |
+| 0.25.0 | [Upgrade to 0.25.0](https://github.com/launchwrighthq/framework/blob/main/docs/upgrading/0.25.0.md) |
+| 0.28.0 | [Upgrade to 0.28.0](https://github.com/launchwrighthq/framework/blob/main/docs/upgrading/0.28.0.md) |
+| 0.35.0 | [Upgrade to 0.35.0](https://github.com/launchwrighthq/framework/blob/main/docs/upgrading/0.35.0.md) |
+| 0.37.0 | [Upgrade to 0.37.0](https://github.com/launchwrighthq/framework/blob/main/docs/upgrading/0.37.0.md) |
+| 0.38.0 | [Upgrade to 0.38.0](https://github.com/launchwrighthq/framework/blob/main/docs/upgrading/0.38.0.md) |
+| 0.40.0 | [Upgrade to 0.40.0](https://github.com/launchwrighthq/framework/blob/main/docs/upgrading/0.40.0.md) |
+| 0.41.0 | [Upgrade to 0.41.0](https://github.com/launchwrighthq/framework/blob/main/docs/upgrading/0.41.0.md) |
 
 The [Release Notes](release-notes.md) link the changelog of each module.

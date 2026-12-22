@@ -191,7 +191,10 @@ async def test_adds_one_wake_message_for_a_due_job_and_none_for_a_later_one(
     message_id = f"{job_id}.0"
     assert await wakes.waiting() == [message_id]
     message = await wakes.message(message_id)
-    assert (message["name"], message["data"]) == (k, {"id": job_id, "generation": 0})
+    assert (message["name"], message["data"]) == (
+        k,
+        {"id": job_id, "generation": 0, "kind": k},
+    )
     assert message["opts"] == {
         "jobId": message_id,
         "attempts": 1,
@@ -335,6 +338,43 @@ async def test_removes_a_wake_whose_generation_is_older_than_the_row(
         [],
         {},
     )
+
+
+async def test_puts_the_wake_of_another_kind_behind_the_other_messages_of_its_lane(
+    driver: BullMqQueueDriver, wakes: WakeQueue
+) -> None:
+    mine, other = kind(), kind()
+    theirs = await driver.enqueue(other, {}, tenant_id=None)
+    own = await driver.enqueue(mine, {}, tenant_id=None)
+    assert await driver.wait_job(None, [mine], "w1", 5_000, 0) is None
+    assert (await wakes.waiting(), await wakes.active()) == ([f"{own}.0", f"{theirs}.0"], [])
+    found = await driver.wait_job(None, [mine], "w1", 5_000, 0)
+    assert found is not None
+    assert (found.id, await wakes.waiting()) == (own, [f"{theirs}.0"])
+
+
+async def test_reads_past_a_backlog_of_wakes_of_another_kind_in_one_wait(
+    driver: BullMqQueueDriver, wakes: WakeQueue
+) -> None:
+    mine, other = kind(), kind()
+    for _ in range(20):
+        await driver.enqueue(other, {}, tenant_id=None)
+    own = await driver.enqueue(mine, {}, tenant_id=None)
+    # With a sleep of pollSliceMs (100) after each wake, the 20 wakes take 2 seconds.
+    found = await driver.wait_job(None, [mine], "w1", 5_000, 1.5)
+    assert found is not None
+    assert (found.id, len(await wakes.waiting())) == (own, 20)
+
+
+async def test_removes_a_wake_with_no_kind_whose_job_is_of_another_kind(
+    driver: BullMqQueueDriver, wakes: WakeQueue
+) -> None:
+    job_id = await driver.enqueue(kind(), {}, tenant_id=None)
+    await wakes.drop()
+    await wakes.add("mail.old", {"id": job_id, "generation": 0}, f"{job_id}.0")
+    assert await driver.wait_job(None, [kind()], "w1", 5_000, 0) is None
+    assert (await wakes.waiting(), await wakes.active()) == ([], [])
+    assert (await row(driver, job_id))["state"] == "queued"
 
 
 async def test_removes_a_poison_message_and_logs_it(

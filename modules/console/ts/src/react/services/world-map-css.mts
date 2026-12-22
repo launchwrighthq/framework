@@ -1,4 +1,4 @@
-// The CSS of the kit world map. `CONSOLE_CSS` holds it; it reads the theme variables like the rest
+// The CSS of the kit world map. It reads the theme variables like the rest
 // of the console.
 export const WORLD_MAP_CSS = `
 .lw-console-map { position: relative; min-height: 200px; }
@@ -22,7 +22,8 @@ export const WORLD_MAP_CSS = `
 .lw-console-map[data-zoom] > svg { touch-action: pan-y; user-select: none; }
 .lw-console-map[data-zoom]:not([data-zoom="1.00"]) > svg { cursor: grab; }
 .lw-console-map-zoom { position: absolute; top: 12px; right: 12px; display: grid; gap: 4px; }
-.lw-console-map-zoom button { width: 32px; height: 32px; min-height: 32px; padding: 0; justify-content: center; box-shadow: none; }
+.lw-console-map-zoom button { width: 32px; height: 32px; min-height: 32px; padding: 0; justify-content: center; }
+.lw-console-map-zoom button:not(:focus-visible) { box-shadow: none; }
 @container (max-width: 560px) { .lw-console-map-labels { display: none; } }
 @media (prefers-reduced-motion: reduce) { .lw-console-map > svg path, .lw-console-map > svg circle { transition: none; } }
 `;

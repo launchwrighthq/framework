@@ -2,7 +2,7 @@
 // with a `telegram-stars` driver configured.
 import { BootError, CONFIG, LaunchwrightError, provider, type Provider } from '@launchwrighthq/kernel';
 import { PAYMENT_DRIVERS, PAYMENTS, TelegramStarsPaymentDriver } from '@launchwrighthq/payments';
-import { TELEGRAM, TELEGRAM_BOTS, TELEGRAM_FEATURES } from '../tokens.mts';
+import { TELEGRAM_BOTS, TELEGRAM_FEATURES } from '../tokens.mts';
 import { starsFeature, type StarsFeatureOptions } from './services/stars.mts';
 
 export function starsProvider(opts: StarsFeatureOptions = {}): Provider {
@@ -28,7 +28,6 @@ export function starsProvider(opts: StarsFeatureOptions = {}): Provider {
         };
       }
       app.get(TELEGRAM_FEATURES).add(starsFeature(() => app.get(PAYMENTS), opts));
-      app.get(TELEGRAM).reset();
     },
   });
 }

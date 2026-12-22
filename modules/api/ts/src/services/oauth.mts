@@ -10,7 +10,7 @@ import type { ApiConfig } from '../config.mts';
 import { clientRegistered, grantCreated, grantRevoked } from '../events.mts';
 import { apiOauthClients, apiOauthCodes, apiOauthGrants, apiOauthRequests, apiOauthTokens } from '../schema.mts';
 import type { ApiActor } from './actor.mts';
-import { suspended } from './key-service.mts';
+import { suspended, wrongTenant } from './key-service.mts';
 import { type ScopeAliases, scopeLeaf, validScope } from './scopes.mts';
 import { randomText, s256, sha256Hex } from './secrets.mts';
 
@@ -377,12 +377,14 @@ export class OAuthService {
   /**
    * The actor of a live access token, with `via: 'mcp'` and the granted scopes. Undefined for an
    * unknown, expired, revoked or refresh token, and for a token without `oauth.tokenPrefixes.access`.
+   * With `tenantId`, the tenant of the request host, a token of another tenant throws 403 `api.key.tenant`.
    */
-  async verifyAccessToken(token: string): Promise<ApiActor | undefined> {
+  async verifyAccessToken(token: string, tenantId?: string): Promise<ApiActor | undefined> {
     if (!token.startsWith(this.cfg.tokenPrefixes.access)) return undefined;
     const hash = sha256Hex(token);
     const [row] = await this.db.select().from(apiOauthTokens).where(eq(apiOauthTokens.hash, hash)).limit(1);
     if (row === undefined || !safeEqual(row.hash, hash) || row.kind !== 'access' || row.revokedAt !== null || row.expiresAt <= this.now()) return undefined;
+    if (tenantId !== undefined && row.tenantId !== tenantId) throw wrongTenant();
     if (!(await this.active(row.tenantId, row.userId))) throw suspended();
     if (!(await this.kept(row))) return undefined;
     if (this.cfg.grants.enabled) await this.touchGrant(row.family);

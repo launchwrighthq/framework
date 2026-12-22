@@ -1,7 +1,8 @@
 // The product rules of the partner program: content targets, offers, goal conditions, fact kinds,
 // funnels, user columns, payment labels and usage counters. Each registry refuses a second entry of one name with
 // `partners.<what>.duplicate`. A product registers its entries in `register()` after
-// `partnersProvider`, so no module holds a product word.
+// `partnersProvider`, so no module holds a product word. Each callback that gets a `tenantId` runs as
+// that tenant, so its queries on tenant tables need no `asTenant`.
 import type { Db } from '@launchwrighthq/db';
 import type { z } from '@launchwrighthq/kernel';
 import { NamedRegistry } from '@launchwrighthq/referrals';

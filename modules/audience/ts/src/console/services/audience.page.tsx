@@ -3,7 +3,7 @@
 // in which language. Each card keeps its own range among the ranges of config `audience.ranges`;
 // the brand select scopes every card to one tenant. A product card of `audienceCards` sits after
 // the framework card that it names.
-import { AudienceCardContext, type AudienceCardDef, consolePage, useConsole } from '@launchwrighthq/console/react';
+import { AudienceCardContext, type AudienceCardDef, useConsole } from '@launchwrighthq/console/react';
 import { type ReactNode, useContext, useMemo } from 'react';
 import { AcquisitionCard } from './acquisition-card.tsx';
 import { AUDIENCE_CSS } from './audience-css.mts';
@@ -18,12 +18,7 @@ import { SEO_RANGES } from './seo-grid.tsx';
 import { SeoPagesCard } from './seo-pages-card.tsx';
 import { SeoQueriesCard } from './seo-queries-card.tsx';
 
-export const meta = consolePage({
-  path: '/audience',
-  permission: 'audience.read',
-  nav: { group: 'overview', parent: 'users', label: 'console.nav.audience', icon: 'users', order: 20 },
-  description: 'Where users come from, on which devices, and how to reach them.',
-});
+export { audienceFacts as meta } from './page-facts.mts';
 
 /** A framework card: its id for `audienceCards`, its width, and the modules it needs besides `audience`. */
 interface FrameworkCard {

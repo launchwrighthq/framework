@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The charts of a campaign: spend against earned with a dashed rule at the payback day, and leads
 // per day as bars with the cost per lead as a line on a right axis, as the two have two units.
-import { type ChartRow, StackedBars, TimeSeries } from '@launchwrighthq/console/react';
+import { type ChartRow, StackedBars, TimeSeries } from '@launchwrighthq/console/react/charts';
 import type { ReactNode } from 'react';
 import { campaignDay, usd } from './campaign-money.mts';
 import { shows } from './figures.tsx';

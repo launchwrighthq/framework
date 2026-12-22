@@ -41,8 +41,8 @@ sources:
   - modules/referrals/ts/src/console/services/pages.mts
   - modules/referrals/ts/src/testing/index.mts
 synced:
-  commit: fb912607e
-  hash: sha256:018a52e01e12f9455ee84d814a210382e0bc389144c5a79948a2630d1e355ac6
+  commit: "33e923755"
+  hash: sha256:e2ee0a6be280b816d2b03c9a555c6ee3c64117c8f37fea7d4ac894f42350986d
 ---
 
 # Referrals
@@ -296,10 +296,14 @@ export const creditsKind: RewardKind = {
   scale: 2, // A stored amount holds hundredths of a credit.
   display: (amount) => `${(amount / 100).toFixed(2)} credits`,
   payout: async (ctx) => {
-    await ctx.tx.insert(creditGrants).values({ tenantId: ctx.tenantId, userId: ctx.userId, claimId: ctx.claimId, credits: ctx.units });
+    await ctx.tx.insert(creditGrants).values({ userId: ctx.userId, claimId: ctx.claimId, credits: ctx.units });
   },
 };
 ```
+
+The payout runs as the tenant of the claim, so the insert into `creditGrants`, a table with
+`tenant: true`, names no tenant. A capture hook, a fraud signal and a qualifier run as their tenant
+too.
 
 A claim pays whole units (`ctx.units`). The rest stays to claim. Boot refuses a scale outside 0 to
 9.

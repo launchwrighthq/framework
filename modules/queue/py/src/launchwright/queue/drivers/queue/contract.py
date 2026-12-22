@@ -160,15 +160,54 @@ type WakeHook = Callable[[Wake], Any]
 """Sends a wake message. A writer runner calls it after the commit of the caller."""
 
 
-def wake_ids(message: Any, code: str) -> tuple[str, int]:
-    """The job id and generation of a parsed wake message. Raise ``code`` for another shape."""
+@dataclass(frozen=True)
+class WakeMessage:
+    """A wake message as a worker reads it."""
+
+    id: str
+    generation: int
+    kind: str | None = None
+    """The job kind. A producer of an older release writes none."""
+
+    def left_out(self, kinds: list[str]) -> bool:
+        """True when the message names a kind that is not in ``kinds``."""
+        return self.kind is not None and self.kind not in kinds
+
+
+class SentWakes:
+    """The wakes of other kinds that one wait sent back to their lanes.
+
+    A lane can hold many of them, so the wait reads on without a sleep until one comes around
+    again. Then it saw them all, and it sleeps."""
+
+    def __init__(self) -> None:
+        self._keys: set[str] = set()
+
+    def came_around(self, wake: str) -> bool:
+        """True when ``wake``, a job id with its generation, came around. A new round then
+        starts at it."""
+        again = wake in self._keys
+        if again:
+            self._keys.clear()
+        self._keys.add(wake)
+        return again
+
+
+def wake_body(wake: Wake) -> dict[str, Any]:
+    """The JSON of the wake message of ``wake``, the same as in TS."""
+    return {"id": wake.id, "generation": wake.generation, "kind": wake.kind}
+
+
+def wake_message(message: Any, code: str) -> WakeMessage:
+    """The wake message in parsed JSON. Raise ``code`` for another shape."""
     try:
         job_id, generation = message["id"], message["generation"]
     except (TypeError, KeyError) as error:
         raise LaunchwrightError(code, "a wake message is not {id, generation} JSON") from error
     if not isinstance(job_id, str) or not isinstance(generation, int):
         raise LaunchwrightError(code, "a wake message is not {id, generation} JSON")
-    return job_id, generation
+    kind = message.get("kind")
+    return WakeMessage(job_id, generation, kind if isinstance(kind, str) else None)
 
 
 @dataclass(frozen=True)
@@ -221,7 +260,8 @@ class QueueDriver(Driver, Protocol):
         """Add a job and return its id. ``id`` is a caller job id (a UUID): a second enqueue
         with the id of a job of the same kind returns that job. ``affinity`` limits the claim
         to a worker of that affinity. ``notify`` is a wait event that the job resumes when it
-        moves to ``succeeded``, ``dead`` or ``cancelled``; it needs ``NOTIFY``."""
+        moves to ``succeeded``, ``dead`` or ``cancelled``; it needs ``NOTIFY``. A None
+        ``tenant_id`` takes the ambient tenant, and without one the job is a system job."""
         ...
 
     async def claim(
@@ -467,6 +507,13 @@ def state_error(job_id: str, action: str) -> LaunchwrightError:
         "it was cancelled, or its lease ended",
         context={"id": job_id, "action": action},
     )
+
+
+def job_dedupe_key(tenant_id: str | None, key: str) -> str:
+    """The dedupe key that a driver stores for ``key``: ``tenant:<tenant id>:<key>`` for the job
+    of a tenant, so two tenants never share a job, and ``key`` for a system job. Each driver calls
+    it in ``enqueue``. TS ``jobDedupeKey`` gives the same text."""
+    return key if tenant_id is None else f"tenant:{str(tenant_id).lower()}:{key}"
 
 
 def check_enqueue(

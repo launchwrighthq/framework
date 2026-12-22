@@ -18,6 +18,7 @@ presigned URLs inside the rules of each template. Spec sections 2.6 and 2.11.2 d
 |---|---|---|
 | `STORAGE`, `StorageManager` | `StorageManager` | `driver(name?)` gives a driver. `key()` and `presign()` use a named template. |
 | `storageKey(template, vars, { generation })` | `storage_key(template, vars, generation=)` | Makes a key. A template takes any `{name}` placeholder, such as `{day}`. A variable that the template does not use throws. |
+| `tenantStorage(storage, tenant)` | none | The view for one tenant (see [Keys per tenant](#keys-per-tenant)). |
 | `withGeneration(key, n)` | `with_generation(key, n)` | Adds `.g<n>` before the last extension: `poster.jpg` gives `poster.g3.jpg`. |
 | `checkPresign(template, request)` | `check_presign(template, request)` | Checks a presign request against the rules. Returns the life of the URL. |
 | `verifyLocalSignature(url, key, { secret })` | `verify_local_signature(url, key, secret=)` | Checks a URL of the `local` driver. Returns the grant or null. |
@@ -55,6 +56,13 @@ capability `conditionalPut`, and a driver without it throws `storage.capability.
 AWS S3 honors `If-None-Match` on a put. A store that ignores it writes the object a second time,
 so check the store before you rely on the option. The Python drivers have no `ifAbsent`.
 
+## The `local` driver
+
+`put` and `copy` write a temp file under `.lw-tmp` and rename it, so a reader never sees half of an
+object or of its metadata file. `head` and `list` give an `etag` of the modification time and the size of the file, in hex.
+TS and Python give the same value for one file. `deletePrefix` also removes the folders that it
+emptied, up to the root.
+
 ## Keys and templates
 
 A key segment holds letters, digits, `.`, `_`, `-` and `=`, and may start with one dot. So
@@ -72,6 +80,29 @@ A private template starts with `{tenant}`, so a key never crosses a tenant. A te
 `scope: "global"` holds keys of no tenant, such as shared assets, and needs no `{tenant}`. The
 default scope is `"tenant"`. A private template without `{tenant}` and without `scope: "global"`
 fails `app.boot()`.
+
+## Keys per tenant
+
+TS `tenantStorage(storage, tenant)` gives a view of the manager for the current tenant. `tenant` is a
+function that gives the id at each call and throws without one. Pass `requireTenant` of the `db`
+module: `storage` does not depend on `db`.
+
+```ts
+import { requireTenant } from '@launchwrighthq/db';
+import { STORAGE, tenantStorage } from '@launchwrighthq/storage';
+
+const files = tenantStorage(app.get(STORAGE), requireTenant);
+await files.driver().put('avatars/7.png', bytes); // object <tenant>/avatars/7.png
+const key = files.key('media.poster', { module: 'media', id: 42 }, { generation: 3 });
+await files.driver().put(key, jpegBytes); // object <tenant>/media/42/poster.g3.jpg
+```
+
+- Every key of the view has no tenant part, also in `list`, `head`, `key()` and `presign()`.
+  `fullKey(key)` gives the key of the object in the plain store, for example for a public URL.
+- `key()` and `presign()` fill `{tenant}`. A template that does not start with `{tenant}/` throws
+  `storage.tenant.template`. Use the plain manager for it.
+- A full key from the plain manager is not a key of the view: the view adds the tenant again.
+- `deletePrefix('')` throws in the view too. Python has no view.
 
 ## Copy
 

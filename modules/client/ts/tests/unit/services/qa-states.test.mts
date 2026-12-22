@@ -1,12 +1,13 @@
 // The dev state page plugin: `/__states` on the Vite dev server only, with
 // the page marker, the entry module of the registry and the runtime. The plugin and its browser
-// files come from the QA library; the client entry re-exports the plugin.
+// files come from the QA library; the `qa` entry of the client re-exports the plugin.
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
 import { afterEach, describe, expect, it } from 'vitest';
-import { QA_DEV_MARKER, QA_STATES_ATTRIBUTE, QA_STATES_PATH, qaStatesPage, type QaStatesOptions } from '../../../src/index.mts';
+import { QA_DEV_MARKER } from '../../../src/index.mts';
+import { QA_STATES_ATTRIBUTE, QA_STATES_PATH, qaStatesPage, type QaStatesOptions } from '../../../src/services/qa-states.mts';
 import { type DevServer, send, startDevServer } from '../../support/dev-server.mts';
 
 const app = join(dirname(fileURLToPath(import.meta.url)), '../../support/qa-app');

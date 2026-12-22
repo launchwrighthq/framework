@@ -1,0 +1,49 @@
+/* GENERATED from badge.mts by pnpm --filter @launchwrighthq/ui kit-css. Do not edit. */
+@layer theme, base, components.lw-kit, components.lw-console, utilities;
+@layer components.lw-kit {
+.lw-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--lw-radius-full);
+  background: var(--lw-color-surface-container-highest);
+  white-space: nowrap;
+  color: var(--lw-color-on-surface);
+  font: 500 12px/1 var(--lw-font-sans);
+}
+.lw-badge svg { width: 12px; height: 12px; }
+.lw-badge--primary { background: var(--lw-color-primary); color: var(--lw-color-on-primary); }
+.lw-badge--secondary { background: var(--lw-color-secondary-container); color: var(--lw-color-on-secondary-container); }
+.lw-badge--tertiary { background: var(--lw-color-tertiary); color: var(--lw-color-on-tertiary); }
+.lw-badge--error { background: var(--lw-color-danger); color: var(--lw-color-on-danger); }
+.lw-badge--success { background: var(--lw-color-success); color: var(--lw-color-on-success); }
+.lw-badge--warning { background: var(--lw-color-warning); color: var(--lw-color-on-warning); }
+.lw-badge--info { background: var(--lw-color-info); color: var(--lw-color-on-info); }
+.lw-badge--soft.lw-badge--neutral { background: var(--lw-color-surface-container-highest); color: var(--lw-color-on-surface); }
+.lw-badge--solid.lw-badge--neutral { background: var(--lw-color-on-surface-variant); color: var(--lw-color-surface-container-lowest); }
+.lw-badge--outline.lw-badge--neutral { background: transparent; color: var(--lw-color-on-surface); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lw-color-on-surface-variant) 50%, transparent); }
+.lw-badge--soft.lw-badge--primary { background: var(--lw-color-primary-container); color: var(--lw-color-on-primary-container); }
+.lw-badge--solid.lw-badge--primary { background: var(--lw-color-primary); color: var(--lw-color-on-primary); }
+.lw-badge--outline.lw-badge--primary { background: transparent; color: var(--lw-color-primary); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lw-color-primary) 50%, transparent); }
+.lw-badge--soft.lw-badge--secondary { background: var(--lw-color-secondary-container); color: var(--lw-color-on-secondary-container); }
+.lw-badge--solid.lw-badge--secondary { background: var(--lw-color-secondary); color: var(--lw-color-on-secondary); }
+.lw-badge--outline.lw-badge--secondary { background: transparent; color: var(--lw-color-secondary); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lw-color-secondary) 50%, transparent); }
+.lw-badge--soft.lw-badge--tertiary { background: var(--lw-color-tertiary-container); color: var(--lw-color-on-tertiary-container); }
+.lw-badge--solid.lw-badge--tertiary { background: var(--lw-color-tertiary); color: var(--lw-color-on-tertiary); }
+.lw-badge--outline.lw-badge--tertiary { background: transparent; color: var(--lw-color-tertiary); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lw-color-tertiary) 50%, transparent); }
+.lw-badge--soft.lw-badge--success { background: var(--lw-color-success-container); color: var(--lw-color-on-success-container); }
+.lw-badge--solid.lw-badge--success { background: var(--lw-color-success); color: var(--lw-color-on-success); }
+.lw-badge--outline.lw-badge--success { background: transparent; color: var(--lw-color-success); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lw-color-success) 50%, transparent); }
+.lw-badge--soft.lw-badge--warning { background: var(--lw-color-warning-container); color: var(--lw-color-on-warning-container); }
+.lw-badge--solid.lw-badge--warning { background: var(--lw-color-warning); color: var(--lw-color-on-warning); }
+.lw-badge--outline.lw-badge--warning { background: transparent; color: var(--lw-color-warning); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lw-color-warning) 50%, transparent); }
+.lw-badge--soft.lw-badge--error { background: var(--lw-color-danger-container); color: var(--lw-color-on-danger-container); }
+.lw-badge--solid.lw-badge--error { background: var(--lw-color-danger); color: var(--lw-color-on-danger); }
+.lw-badge--outline.lw-badge--error { background: transparent; color: var(--lw-color-danger); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lw-color-danger) 50%, transparent); }
+.lw-badge--soft.lw-badge--info { background: var(--lw-color-info-container); color: var(--lw-color-on-info-container); }
+.lw-badge--solid.lw-badge--info { background: var(--lw-color-info); color: var(--lw-color-on-info); }
+.lw-badge--outline.lw-badge--info { background: transparent; color: var(--lw-color-info); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lw-color-info) 50%, transparent); }
+.lw-badge--sm { height: 16px; padding: 0 6px; font-size: 11px; }
+}

@@ -4,24 +4,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { type ReactNode, useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
-import {
-  axisTicks,
-  CHART_COLORS,
-  clearPollCache,
-  Compare,
-  CONSOLE_CSS,
-  type ConsoleRange,
-  fillSpan,
-  type RangeSpan,
-  RangeSelect,
-  Sparkline,
-  StackedBars,
-  StatStrip,
-  TimeSeries,
-  tickText,
-  timeText,
-  useRangePoll,
-} from '../../../../src/react/index.mts';
+import { clearPollCache, Compare, CONSOLE_CSS, type ConsoleRange, type RangeSpan, RangeSelect, StatStrip, useRangePoll } from '../../../../src/react/index.mts';
+import { axisTicks, CHART_COLORS, fillSpan, Sparkline, StackedBars, TimeSeries, tickText, timeText } from '../../../../src/react/services/charts.tsx';
 
 afterEach(() => {
   cleanup();

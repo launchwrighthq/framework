@@ -1,6 +1,6 @@
 // The row menu of the DataGrid: a 48 px end column, a header for screen readers, the kit Menu and
 // the confirm step of a danger item.
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ACTIONS_WIDTH, createMemoryHistory, DataGrid, type RowAction } from '../../../../src/react/index.mts';
 import { fakeApi, meOf, preferenceRoutes, WithConsole } from '../../../support/dom.tsx';
@@ -63,6 +63,46 @@ describe('RowActionsCell', () => {
     expect(runs).toEqual([]);
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
     await waitFor(() => expect(runs).toEqual(['r1']));
+  });
+
+  it('keeps an unavailable item in reach with its reason and never runs it', async () => {
+    const runs: string[] = [];
+    mount((row) => [{ id: 'refund', label: 'Refund', unavailable: 'The payment is 90 days old.', run: () => void runs.push(row.id) }]);
+    const row = (await screen.findByText('First')).closest('tr') as HTMLElement;
+    fireEvent.click(within(row).getByRole('button', { name: 'Row actions' }));
+    const item = within(row).getByRole('menuitem', { name: 'Refund' });
+    fireEvent.click(item);
+    expect([item.getAttribute('aria-disabled'), runs]).toEqual(['true', []]);
+    fireEvent.mouseEnter(item);
+    await waitFor(() => expect(within(row).getByRole('tooltip').textContent).toBe('The payment is 90 days old.'));
+  });
+
+  it('shows the tip under the label and a line before the first danger item', async () => {
+    const run = (): void => undefined;
+    mount(() => [
+      { id: 'open', label: 'Open', tip: 'Shows the record.', run },
+      { id: 'archive', label: 'Archive', danger: true, run },
+      { id: 'delete', label: 'Delete', danger: true, run },
+    ]);
+    const row = (await screen.findByText('First')).closest('tr') as HTMLElement;
+    fireEvent.click(within(row).getByRole('button', { name: 'Row actions' }));
+    expect(within(row).getByRole('menuitem', { name: /^Open/ }).querySelector('.lw-console-menu-tip')?.textContent).toBe('Shows the record.');
+    const menu = within(row).getByRole('menu');
+    expect([...menu.children].map((li) => (li.getAttribute('role') === 'separator' ? '-' : li.textContent))).toEqual(['OpenShows the record.', '-', 'Archive', 'Delete']);
+  });
+
+  it('holds the items of a row while its action runs', async () => {
+    const ends: Array<() => void> = [];
+    mount(() => [{ id: 'sync', label: 'Sync', run: () => new Promise<void>((resolve) => ends.push(resolve)) }]);
+    const row = (await screen.findByText('First')).closest('tr') as HTMLElement;
+    fireEvent.click(within(row).getByRole('button', { name: 'Row actions' }));
+    fireEvent.click(within(row).getByRole('menuitem', { name: 'Sync' }));
+    const kebab = await within(row).findByRole('button', { name: /an action runs/ });
+    fireEvent.click(kebab);
+    fireEvent.click(within(row).getByRole('menuitem', { name: 'Sync' }));
+    expect(ends).toHaveLength(1);
+    await act(async () => ends[0]?.());
+    expect(within(row).queryByRole('button', { name: /an action runs/ })).toBeNull();
   });
 
   it('leaves the cell empty for a row with no action', async () => {

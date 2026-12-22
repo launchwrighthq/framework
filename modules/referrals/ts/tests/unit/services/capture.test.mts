@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { VISITORS } from '@launchwrighthq/auth';
+import { asTenant, currentTenant } from '@launchwrighthq/db';
 import { fakeClock } from '@launchwrighthq/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CAPTURE_HOOKS, REFERRAL_CAPTURE, REFERRAL_LINKS } from '../../../src/index.mts';
@@ -38,19 +39,18 @@ describe('CaptureService.capture', () => {
     ]);
   });
 
-  it('runs each capture hook for a first touch and for a later touch', async () => {
+  it('runs each capture hook as the tenant, for a first touch and for a later touch', async () => {
     const seen: string[] = [];
     t.app.get(CAPTURE_HOOKS).register({
       name: 'test',
       arrived: async (ctx) => {
-        seen.push(`${ctx.link.token}:${ctx.outcome}`);
+        seen.push(`${ctx.link.token}:${ctx.outcome}:${currentTenant()}`);
       },
     });
     const [first, later] = [await tokenOf(), await tokenOf()];
     const visitor = await t.visitor();
-    await t.app.get(REFERRAL_CAPTURE).capture(TENANT, visitor.id, { kind: 'web', url: `/?ref=${first}` });
-    await t.app.get(REFERRAL_CAPTURE).capture(TENANT, visitor.id, { kind: 'web', url: `/?ref=${later}` });
-    expect(seen).toEqual([`${first}:captured`, `${later}:taken`]);
+    for (const token of [first, later]) await asTenant(randomUUID(), () => t.app.get(REFERRAL_CAPTURE).capture(TENANT, visitor.id, { kind: 'web', url: `/?ref=${token}` }));
+    expect(seen).toEqual([`${first}:captured:${TENANT}`, `${later}:taken:${TENANT}`]);
   });
 
   it('holds nothing for a token of no link, so a later good touch wins', async () => {

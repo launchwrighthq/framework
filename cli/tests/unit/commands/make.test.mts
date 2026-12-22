@@ -151,6 +151,25 @@ describe('project generators', () => {
     expect(io.out.join('')).toContain(`seed in ${root} with 0 arguments`);
   });
 
+  it('writes the tenant option of a table and requires one with module tenancy', async () => {
+    const root = await temp();
+    await writeFile(join(root, 'launchwright.config.ts'), 'export default { modules: { tenancy: {} } };\n');
+    const io = capture();
+    const schema = (name: string) => join(root, 'packages/db/src/schema', `${name}.mts`);
+    expect(await main(['make:table', 'notes'], { cwd: root })).toBe(2);
+    expect(io.err.join('')).toContain('a new table needs --tenant (its rows belong to tenants) or --shared (all tenants share it)');
+    expect(await main(['make:table', 'notes', '--tenant', '--shared'], { cwd: root })).toBe(2);
+    expect(await isFile(schema('notes'))).toBe(false);
+    expect(await main(['make:table', 'notes', '--tenant'], { cwd: root })).toBe(0);
+    expect(await main(['make:table', 'countries', '--shared'], { cwd: root })).toBe(0);
+    expect(await main(['make:domain', 'billing'], { cwd: root })).toBe(2);
+    expect(await main(['make:domain', 'billing', '--tenant'], { cwd: root })).toBe(0);
+    expect(await readFile(schema('notes'), 'utf8')).toContain('}, { tenant: true });');
+    expect(await readFile(schema('countries'), 'utf8')).toContain('}, { tenant: false });');
+    expect(await readFile(schema('billing'), 'utf8')).toContain('}, { tenant: true });');
+    expect((await checkProject(root)).filter((f) => f.level !== 'warning')).toEqual([]);
+  });
+
   it('lets the new project command run as lw <name>', async () => {
     const root = await project();
     const io = capture();

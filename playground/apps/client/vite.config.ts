@@ -5,7 +5,7 @@
 // A build never has it. Behind a tunnel of `lw dev`, the dev server accepts the tunnel hosts and
 // the page opens its hot update socket through the tunnel address.
 import { webPreset } from '@launchwrighthq/build';
-import { qaStatesPage } from '@launchwrighthq/client';
+import { qaStatesPage } from '@launchwrighthq/client/qa';
 import { defineConfig } from 'vite';
 import { tunnelServer } from '../vite.tunnel.ts';
 import { browserNodeStubs } from './vite.node-builtins.ts';

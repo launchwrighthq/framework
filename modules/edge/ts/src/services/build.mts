@@ -68,6 +68,8 @@ const SHIMS: Record<string, string> = {
     '}',
     `export const createHash = ${unavailable('node:crypto createHash')};`,
     `export const createHmac = ${unavailable('node:crypto createHmac')};`,
+    `export const createPublicKey = ${unavailable('node:crypto createPublicKey')};`,
+    `export const verify = ${unavailable('node:crypto verify')};`,
     'export const randomUUID = () => crypto.randomUUID();',
   ].join('\n'),
   // runCluster of `http` loads node:cluster on demand. The edge app never starts a cluster.
@@ -85,15 +87,18 @@ const SHIMS: Record<string, string> = {
     `export const monitorEventLoopDelay = ${unavailable('node:perf_hooks')};`,
     `export class PerformanceObserver { constructor() { (${unavailable('node:perf_hooks')})(); } }`,
   ].join('\n'),
-  'node:fs/promises': `export const readFile = ${unavailable('node:fs readFile')};`,
+  'node:fs/promises': ['readFile', 'stat'].map((name) => `export const ${name} = ${unavailable(`node:fs ${name}`)};`).join('\n'),
   // The stamp loader of the kernel reads VERSION and .git. The edge app gets its stamp from the bundle.
   // resolveImport of the kernel finds a package of a project for a CLI tool, never on the edge.
-  'node:fs': ['existsSync', 'readFileSync', 'realpathSync', 'statSync'].map((name) => `export const ${name} = ${unavailable(`node:fs ${name}`)};`).join('\n'),
+  'node:fs': ['createReadStream', 'existsSync', 'readFileSync', 'realpathSync', 'statSync'].map((name) => `export const ${name} = ${unavailable(`node:fs ${name}`)};`).join('\n'),
   'node:path': [
     'export const join = (...parts) => parts.join("/").replace(/\\/+/g, "/");',
     `export const dirname = ${unavailable('node:path dirname')};`,
+    `export const isAbsolute = ${unavailable('node:path isAbsolute')};`,
     `export const resolve = ${unavailable('node:path resolve')};`,
   ].join('\n'),
+  'node:readline': `export const createInterface = ${unavailable('node:readline createInterface')};`,
+  'node:url': ['fileURLToPath', 'pathToFileURL'].map((name) => `export const ${name} = ${unavailable(`node:url ${name}`)};`).join('\n'),
   'node:stream': `export class Readable { static from() { (${unavailable('node:stream')})(); } static fromWeb() { (${unavailable('node:stream')})(); } }`,
   '@hono/node-server': `export const serve = ${unavailable('@hono/node-server')};\nexport const getRequestListener = ${unavailable('@hono/node-server')};`,
   // safeFetch of `http` loads undici on demand. The edge app uses the runtime fetch.
@@ -174,6 +179,8 @@ function edgePlugin(stamp: Stamp | undefined): Plugin {
           namespace: args.namespace,
           pluginData: 'lw-edge-resolved',
         });
+        // A compiled package can name a builtin without the prefix. An npm package of that name wins.
+        if (found.errors.length > 0 && Object.hasOwn(SHIMS, `node:${args.path}`)) return { path: `node:${args.path}`, namespace: SHIM_NAMESPACE, sideEffects: false };
         if (found.errors.length > 0) return { errors: found.errors };
         return { ...found, sideEffects: false };
       });

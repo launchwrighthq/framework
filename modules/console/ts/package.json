@@ -3,12 +3,13 @@
   "version": "0.0.0",
   "license": "MIT",
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": ["**/*.css"],
   "exports": {
     ".": "./src/index.mts",
     "./schema": "./src/schema.mts",
     "./react": "./src/react/index.mts",
     "./sign-in": "./src/react/services/sign-in-client.mts",
+    "./react/charts": "./src/react/services/charts.tsx",
     "./world-map": "./src/react/services/world-map.tsx",
     "./vite": "./src/vite/index.mts",
     "./analytics": "./src/analytics/index.mts",
@@ -17,6 +18,7 @@
     "./testing": "./src/testing/index.mts"
   },
   "scripts": {
+    "console-css": "node --import tsx src/react/services/css/sync.mts",
     "test": "node --import tsx ../../../tools/repo/test.mts .",
     "typecheck": "tsc -b"
   },

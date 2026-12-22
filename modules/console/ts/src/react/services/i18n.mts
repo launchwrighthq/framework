@@ -1,5 +1,6 @@
 // The English labels of the shell, the kit and the generic pages. A project passes `translate`
 // to `ConsoleApp` to give other languages; a key it does not know falls back to this table.
+import { USERBOTS_EN } from './userbots-labels.mts';
 
 export type Translate = (key: string, vars?: Record<string, string | number>) => string;
 
@@ -67,6 +68,7 @@ export const EN: Readonly<Record<string, string>> = {
   'console.shell.tenant': 'Tenant',
   'console.shell.refresh': 'Refresh',
   'console.shell.menu': 'Open the menu',
+  'console.shell.menuClose': 'Close the menu',
   'console.shell.breadcrumb': 'Breadcrumb',
   'console.shell.theme': 'Colour theme',
   'console.shell.theme.system': 'Use the system theme',
@@ -97,6 +99,10 @@ export const EN: Readonly<Record<string, string>> = {
   'console.grid.moveUp': 'Move {column} up',
   'console.grid.moveDown': 'Move {column} down',
   'console.grid.failed': 'The rows could not load: {message}',
+  'console.grid.failedStale': 'The rows could not load. You see the rows of {time}.',
+  'console.grid.failedStaleUndated': 'The rows could not load. You see the last rows.',
+  'console.grid.failedServer': '{status} from {path}',
+  'console.grid.failedServerMessage': '{status} from {path}: {message}',
   'console.grid.width': 'Width of {column} in pixels',
   'console.grid.resetWidths': 'Reset the column widths',
   'console.grid.retry': 'Try again',
@@ -108,6 +114,7 @@ export const EN: Readonly<Record<string, string>> = {
   'console.grid.sortDesc': 'Sorted descending',
   'console.grid.actions': 'Actions',
   'console.grid.rowActions': 'Row actions',
+  'console.grid.rowBusy': 'Row actions, an action runs',
   'console.grid.search': 'Search {noun}',
   'console.grid.filters': 'Filters',
   'console.grid.filtersSet': 'some filters are set',
@@ -192,6 +199,7 @@ export const EN: Readonly<Record<string, string>> = {
   'console.date.done': 'Done',
   'console.preview.label': 'Preview',
   'console.preview.empty': 'Type a title and a body.',
+  ...USERBOTS_EN,
 };
 
 /** Puts `{name}` values into a label. */

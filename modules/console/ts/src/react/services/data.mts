@@ -10,6 +10,8 @@ export interface Poll<T> {
   data: T | undefined;
   /** The error of the last read, or null after a good one. */
   error: Error | null;
+  /** The time of the answer in `data`, in milliseconds since the epoch. Null before the first answer of this mount. */
+  readAt?: number | null;
   /** True while a read runs. */
   loading: boolean;
   /** Reads again now. */
@@ -108,6 +110,37 @@ function subscribeBus(listener: () => void): () => void {
 
 const readTick = (): number => tick;
 
+/** The reads of `refreshAll` that are out, for the turn of the refresh icon. */
+let refreshReads = 0;
+const refreshListeners = new Set<() => void>();
+
+/** Counts one read of `refreshAll`. The returned call ends it once. */
+function beginRefreshRead(): () => void {
+  let out = true;
+  const move = (by: 1 | -1): void => {
+    refreshReads += by;
+    for (const l of [...refreshListeners]) l();
+  };
+  move(1);
+  return () => {
+    if (!out) return;
+    out = false;
+    move(-1);
+  };
+}
+
+function subscribeRefresh(listener: () => void): () => void {
+  refreshListeners.add(listener);
+  return () => refreshListeners.delete(listener);
+}
+
+const readRefreshing = (): boolean => refreshReads > 0;
+
+/** True while a read that `refreshAll` started is out. A beat of an interval does not count. */
+export function useRefreshing(): boolean {
+  return useSyncExternalStore(subscribeRefresh, readRefreshing, readRefreshing);
+}
+
 /**
  * Reads `load` once, then each `intervalMs` (null: once only). A new `key` reads again at once.
  * A beat of the interval is skipped while the read before it is still out, so a read slower than
@@ -118,6 +151,7 @@ export function usePoll<T>(load: (signal: AbortSignal) => Promise<T>, intervalMs
   const cacheKey = pollSlot(useContext(ConsoleContext)?.me.tenant.id, opts.cacheKey);
   const cached = cacheKey !== undefined && lastAnswers.has(cacheKey);
   const [data, setData] = useState<T | undefined>(() => (cached ? (lastAnswers.get(cacheKey) as T) : undefined));
+  const [readAt, setReadAt] = useState<number | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const [loading, setLoading] = useState(!opts.skip && !cached);
   const [manual, setManual] = useState(0);
@@ -128,6 +162,7 @@ export function usePoll<T>(load: (signal: AbortSignal) => Promise<T>, intervalMs
   const shown = useRef(0);
   const joined = useRef(manual);
   const busTick = useSyncExternalStore(subscribeBus, readTick, readTick);
+  const heard = useRef(busTick);
   const skip = opts.skip ?? false;
 
   useEffect(() => {
@@ -141,6 +176,8 @@ export function usePoll<T>(load: (signal: AbortSignal) => Promise<T>, intervalMs
     // The operator's own refresh follows a write, so it never joins a shared request that left before it.
     const fresh = joined.current !== manual;
     joined.current = manual;
+    const endRefresh = heard.current === busTick ? undefined : beginRefreshRead();
+    heard.current = busTick;
     const run = (join: boolean): void => {
       if (inFlight) return;
       inFlight = true;
@@ -152,6 +189,7 @@ export function usePoll<T>(load: (signal: AbortSignal) => Promise<T>, intervalMs
       request.then(
         (value) => {
           inFlight = false;
+          endRefresh?.();
           if (cacheKey !== undefined && started === generation) lastAnswers.set(cacheKey, value);
           if (!live) return;
           noteAnswer();
@@ -159,10 +197,12 @@ export function usePoll<T>(load: (signal: AbortSignal) => Promise<T>, intervalMs
           if (seq <= shown.current) return;
           shown.current = seq;
           setData(value);
+          setReadAt(answerClock());
           setError(null);
         },
         (err: unknown) => {
           inFlight = false;
+          endRefresh?.();
           if (!live || control.signal.aborted) return;
           setError(err instanceof Error ? err : new Error(String(err)));
           setLoading(false);
@@ -173,6 +213,7 @@ export function usePoll<T>(load: (signal: AbortSignal) => Promise<T>, intervalMs
     const timer = intervalMs === null ? undefined : setInterval(() => run(true), intervalMs);
     return () => {
       live = false;
+      endRefresh?.();
       control.abort();
       if (timer !== undefined) clearInterval(timer);
     };
@@ -183,7 +224,7 @@ export function usePoll<T>(load: (signal: AbortSignal) => Promise<T>, intervalMs
     shown.current = asked.current;
     setData((was) => update(was));
   }, []);
-  return { data, error, loading, refresh, amend };
+  return { data, readAt, error, loading, refresh, amend };
 }
 
 export interface WriteOptions<T, A extends unknown[] = unknown[]> {
