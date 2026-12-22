@@ -7,6 +7,7 @@ import { PersonCell, StatePill, TimeCell } from '../../react/services/grid-cells
 import type { RowAction } from '../../react/services/grid-row-actions.tsx';
 import { Link, useSearchParams } from '../../react/services/router.tsx';
 import { NewUsersChart, UserFigures } from './user-figures.tsx';
+import '../../react/services/css/cell.css';
 
 export { usersFacts as meta } from './page-facts.mts';
 

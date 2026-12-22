@@ -1,0 +1,8 @@
+/* GENERATED from guarded.mts by pnpm --filter @launchwrighthq/ui kit-css. Do not edit. */
+@layer theme, base, components.lw-kit, components.lw-console, utilities;
+@layer components.lw-kit {
+.lw-guarded { display: inline-flex; border-radius: var(--lw-radius-sm); cursor: not-allowed; }
+/* A disabled control swallows the pointer. Without its pointer events, a hover and a tap reach the wrapper. */
+.lw-guarded > * { pointer-events: none; }
+.lw-guarded:focus-visible { outline: none; box-shadow: var(--lw-focus-ring); }
+}

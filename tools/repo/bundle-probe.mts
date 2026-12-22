@@ -20,7 +20,7 @@ const BUDGET_FILE = join(PROBE_DIR, 'budget.json');
 export const HEAVY = ['recharts', 'react-grid-layout', 'd3-geo', 'qrcode-generator', '@material/material-color-utilities'] as const;
 
 const KIT_CSS_DIR = join('modules', 'ui', 'ts', 'src', 'services', 'kit-css');
-/** The component files of the kits, such as `modules/ui/ts/src/react/services/dialogs.tsx`. */
+/** The component files of the kits, such as `modules/ui/ts/src/react/services/dialog.tsx`. */
 const KIT_FILE = /\/modules\/ui\/ts\/src\/(?:react|solid)\/services\/([\w-]+)\.tsx$/;
 /** The files of the console that a page with no chart, grid, board or map leaves out. */
 const CONSOLE_FILE = /\/modules\/console\/ts\/src\/(?:console\/.+\.page\.tsx|react\/services\/(?:charts|chart-[\w-]+|funnel-[\w-]+|world-map[\w-]*|data-grid|board[\w-]*)\.(?:tsx|mts))$/;
@@ -31,16 +31,24 @@ export interface Probe {
   kit: 'react' | 'solid';
   /** The kit files, and the `kit-css` files of the same names, that the app may load. */
   families: readonly string[];
+  /** A folder of CSS files that adapt kit classes, such as the padding of a form in a sheet. The app may hold those classes. */
+  adapts?: string;
 }
 
-/** `controls` holds Button, and `context` the class function. */
-const BUTTON = ['context', 'controls'] as const;
+/** `context` holds the class function. */
+const BUTTON = ['button', 'context'] as const;
+
+/** What the shell of the console draws around each page, down to the dialogs of `useConfirm`. */
+const SHELL = [
+  'alert', 'avatar', 'badge', 'card', 'check-inputs', 'confirm', 'confirm-provider', 'count', 'dialog', 'facts', 'field', 'menu', 'modal',
+  'option-list', 'overlay-layer', 'section-head', 'select', 'skeleton', 'spinner', 'tab-strip', 'tabs', 'text-input', 'toaster', 'tooltip',
+] as const;
 
 export const PROBES: readonly Probe[] = [
   { name: 'solid', kit: 'solid', families: BUTTON },
   { name: 'react', kit: 'react', families: BUTTON },
   // The shell of the console draws its own title row, badges, toasts, menus and dialogs.
-  { name: 'console', kit: 'react', families: [...BUTTON, 'content', 'dialogs', 'display', 'navigation', 'overlays', 'section-head', 'skeleton'] },
+  { name: 'console', kit: 'react', families: [...BUTTON, ...SHELL], adapts: join('modules', 'console', 'ts', 'src', 'react', 'services', 'css') },
 ];
 
 export interface ProbeOutput {
@@ -122,11 +130,13 @@ export async function buildProbe(root: string, name: string, kit: Probe['kit']):
 
 const classesOf = (css: string): Set<string> => new Set([...css.matchAll(/\.(lw-[\w-]+)/g)].map((m) => m[1] ?? ''));
 
-/** The class names of the kit files that `families` does not name. */
-function foreignClasses(root: string, families: readonly string[]): Set<string> {
-  const own = new Set<string>();
+const cssFiles = (folder: string): string[] => readdirSync(folder).filter((f) => f.endsWith('.css'));
+
+/** The class names of the kit files that `families` does not name, without the ones that `adapts` names. */
+function foreignClasses(root: string, { families, adapts }: Probe): Set<string> {
+  const own = new Set(adapts === undefined ? [] : cssFiles(join(root, adapts)).flatMap((file) => [...classesOf(readFileSync(join(root, adapts, file), 'utf8'))]));
   const foreign = new Set<string>();
-  for (const file of readdirSync(join(root, KIT_CSS_DIR)).filter((f) => f.endsWith('.css'))) {
+  for (const file of cssFiles(join(root, KIT_CSS_DIR))) {
     const into = families.includes(file.slice(0, -'.css'.length)) ? own : foreign;
     for (const name of classesOf(readFileSync(join(root, KIT_CSS_DIR, file), 'utf8'))) into.add(name);
   }
@@ -140,7 +150,7 @@ export function contentFindings(root: string, probe: Probe, output: ProbeOutput)
     const family = KIT_FILE.exec(file)?.[1];
     return family === undefined ? CONSOLE_FILE.test(file) : !probe.families.includes(family);
   });
-  const foreign = foreignClasses(root, probe.families);
+  const foreign = foreignClasses(root, probe);
   const classes = [...classesOf(output.css)].filter((name) => foreign.has(name)).sort();
   return [
     ...heavy.map((name) => `${probe.name}: the bundle holds ${name}. Import it from a subpath only.`),

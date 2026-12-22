@@ -4,6 +4,9 @@
 import { BlockSkeleton } from '@launchwrighthq/ui/react';
 import type { ReactNode } from 'react';
 import { axisTicks } from '../../react/services/chart-format.mts';
+import '../../react/services/css/chart.css';
+import '../../react/services/css/chart-axis.css';
+import '../../react/services/css/realtime.css';
 
 const HEIGHT = 96;
 const BAR_GAP = 0.15;

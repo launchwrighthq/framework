@@ -22,7 +22,7 @@ const USAGE = [
   'usage: lw theme new <name> [--dir DIR] [--seed #rrggbb] [--variant V] [--package NAME]',
   '                                  write a theme package (default DIR: themes/<name>)',
   '       lw theme build [DIR] [--check]',
-  '                                  write css/theme.css and css/tailwind.css of the theme package in DIR',
+  '                                  write css/theme.css, css/kit.css and css/tailwind.css of the theme package in DIR',
   '       lw theme brand [DIR] --text TEXT --font FILE [--out OUT] [--check]',
   '                                  alias of the brand module: write the wordmark, mark, favicon, app and maskable icons',
   '                                  and og base (default OUT: DIR/brand); lw brand build builds the brands of a project',

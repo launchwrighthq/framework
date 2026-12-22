@@ -59,6 +59,7 @@ describe('flatPlugins', () => {
 
 describe('keptPlugin', () => {
   it('drops the document budget of any document and keeps the bundle stamp', () => {
+    expect(keptPlugin({ name: 'lw-console:loader' })).toBe(false);
     expect(keptPlugin({ name: 'lw-build:document-budget:mini/index.html' })).toBe(false);
     expect(keptPlugin({ name: 'lw-build:stamp' })).toBe(true);
   });

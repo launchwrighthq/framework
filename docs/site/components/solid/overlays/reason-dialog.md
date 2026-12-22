@@ -84,4 +84,4 @@ import { ReasonDialog } from '@launchwrighthq/ui/solid';
 ## Links
 
 - <a href="/framework/examples/client/app/ui-elements/overlays" target="_self">Open in the Client example</a>
-- [The source of ReasonDialog on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/overlays.tsx)
+- [The source of ReasonDialog on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/reason.tsx)

@@ -27,7 +27,7 @@ from pydantic.alias_generators import to_camel
 from ...services.effect_page import MAX_PAGE_LIMIT
 from ...services.lanes import DEFAULT_LANE, LaneRoutes, Lanes
 from .contract import MAX_RESULT_BYTES, ClaimAffinity, ClaimedJob, Wake, wake_ids
-from .postgres import Connect, PostgresConfig, PostgresQueueDriver, poll_only_patterns
+from .postgres import ClaimFilter, Connect, PostgresConfig, PostgresQueueDriver, poll_only_patterns
 
 log = logging.getLogger("launchwright.queue.bullmq")
 
@@ -385,12 +385,18 @@ class BullMqQueueDriver(PostgresQueueDriver):
         timeout_s: float,
         *,
         affinity: ClaimAffinity | None = None,
+        only_affinity: bool = False,
         routes: LaneRoutes | None = None,
     ) -> ClaimedJob | None:
         """Read the wake queues of ``lanes`` (every lane when empty) until one has a message,
         claim its job and commit, then remove the message. None after ``timeout_s``, or for a
         stale or poison message. A failed claim gives the message back and raises
         ``queue.bullmq.claim``. A failed read raises ``queue.bullmq.consume``."""
+        claims: ClaimFilter = {
+            "affinity": affinity,
+            "only_affinity": only_affinity,
+            "routes": routes,
+        }
         names = lanes or self._lanes.names
         deadline = self._wake_clock.timestamp() + timeout_s
         taken = await self._take(names, owner)
@@ -415,9 +421,7 @@ class BullMqQueueDriver(PostgresQueueDriver):
             await self._settle(taken, "remove")
             return None
         try:
-            job = await self.claim_one(
-                job_id, generation, kinds, owner, lease_ms, affinity=affinity, routes=routes
-            )
+            job = await self.claim_one(job_id, generation, kinds, owner, lease_ms, **claims)
         except (LaunchwrightError, psycopg.Error) as error:
             await self._settle(taken, "back")
             raise LaunchwrightError(

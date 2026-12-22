@@ -2,27 +2,33 @@
 // Each change and each reset writes an `audit` row with the value in force before and after.
 import { endpoint, rbacActor } from '@launchwrighthq/api';
 import { AUDIT } from '@launchwrighthq/audit';
-import { type ConfigService, DYNAMIC_CONFIG, NO_ROW, type ReadOptions, SCOPE_NAME, type WriteOptions } from '@launchwrighthq/config';
+import { type ConfigService, DYNAMIC_CONFIG, entryTakes, NO_ROW, type ReadOptions, SCOPE_NAME, type WriteOptions } from '@launchwrighthq/config';
+import type { RequestContext } from '@launchwrighthq/http';
 import { type Actor, z } from '@launchwrighthq/kernel';
+import { requireGlobalLeaf } from '../services/global-leaf.mts';
 import { consoleSettings } from '../services/info.mts';
 import { refusing } from '../services/refusals.mts';
 import { settingSchema } from '../services/wire.mts';
 
-/** One setting on the wire: a custom scope can be the source, and a family key names its family. */
+/**
+ * One setting on the wire: a custom scope can be the source, and a family key names its family.
+ * `environment` is the environment of the read, for a key that takes scope `environment`.
+ */
 export const settingFieldSchema = settingSchema.extend({
   source: z.string(),
   scopes: z.array(z.string()),
   family: z.string().optional(),
+  environment: z.string().optional(),
 });
 export type SettingField = z.infer<typeof settingFieldSchema>;
 
-/** A custom scope of the `config` section. The tenant comes from the session, and the console writes no machine row. */
-const customScope = z
+/** `environment` or a custom scope of the `config` section. The tenant comes from the session, and the console writes no machine row. */
+const namedScope = z
   .string()
   .regex(SCOPE_NAME)
-  .refine((s) => !['global', 'tenant', 'machine'].includes(s), 'Give a custom scope, such as team');
+  .refine((s) => !['global', 'tenant', 'machine'].includes(s), 'Give environment or a custom scope, such as team');
 
-/** The read of the actor's tenant and, when the query names one, of one custom scope id. */
+/** The read of the actor's tenant and, when the query names one, of one environment or custom scope id. */
 function readOf(config: ConfigService, tenantId: string, scope: string | undefined, id: string | undefined): Promise<ReadOptions> {
   if (scope === undefined) return Promise.resolve({ tenantId });
   return refusing(() => Promise.resolve(config.forScope({ tenant: tenantId, [scope]: id }).read));
@@ -31,9 +37,9 @@ function readOf(config: ConfigService, tenantId: string, scope: string | undefin
 export const listSettingsEndpoint = endpoint({
   summary: 'Describe every dynamic config key',
   description:
-    'One field per key, family and family member with a row: type, default, the value in force for the tenant and the custom scope id of the query, its source and the flags.',
+    'One field per key, family and family member with a row: type, default, the value in force for the tenant and the environment or custom scope id of the query, its source and the flags.',
   tags: ['console'],
-  input: z.object({ scope: customScope.optional(), id: z.string().min(1).max(200).optional() }),
+  input: z.object({ scope: namedScope.optional(), id: z.string().min(1).max(200).optional() }),
   output: z.array(settingFieldSchema),
   permission: 'console.settings.read',
   async handle({ input, ctx }) {
@@ -56,7 +62,7 @@ const historyRow = z.object({
 
 export const settingHistoryEndpoint = endpoint({
   summary: 'The change history of a dynamic config key',
-  description: 'The audit rows of the key, newest first: the global, machine and custom scope rows, and the rows of the actor tenant.',
+  description: 'The audit rows of the key, newest first: the global, environment, machine and custom scope rows, and the rows of the actor tenant.',
   tags: ['console'],
   input: z.object({ key: z.string().min(1).max(200), limit: z.coerce.number().int().min(1).max(200).default(50) }),
   output: z.array(historyRow),
@@ -73,9 +79,9 @@ export const settingHistoryEndpoint = endpoint({
 const write = {
   key: z.string().min(1).max(200),
   reason: z.string().trim().min(1).max(500),
-  /** `tenant` writes the row of the actor's tenant. A custom scope writes the row of `id`. */
-  scope: z.union([z.enum(['global', 'tenant']), customScope]).default('global'),
-  /** The custom scope id. The tenant id comes from the session. */
+  /** `tenant` writes the row of the actor's tenant. `environment` and a custom scope write the row of `id`. */
+  scope: z.union([z.enum(['global', 'tenant']), namedScope]).default('global'),
+  /** The environment name (default: the environment of the app) or the custom scope id. The tenant id comes from the session. */
   id: z.string().min(1).max(200).optional(),
 };
 
@@ -90,8 +96,19 @@ async function targetOf(config: ConfigService, actor: Actor, input: { scope: str
   const meta = { reason: input.reason, scope: input.scope };
   if (input.scope === 'global') return { write: { scope: 'global' }, read: {}, meta };
   if (input.scope === 'tenant') return { write: { scope: 'tenant', scopeId: actor.tenantId }, read: { tenantId: actor.tenantId }, meta };
-  const read = await readOf(config, actor.tenantId, input.scope, input.id);
-  return { write: { scope: input.scope, scopeId: input.id }, read: { scopeIds: read.scopeIds }, meta: { ...meta, scopeId: input.id } };
+  const scopeId = input.id ?? (input.scope === 'environment' ? config.environment : undefined);
+  const read = await readOf(config, actor.tenantId, input.scope, scopeId);
+  return { write: { scope: input.scope, scopeId }, read: { scopeIds: read.scopeIds }, meta: { ...meta, scopeId } };
+}
+
+/**
+ * A value of an environment applies to every tenant in it. So a write of scope `environment`, and a
+ * global write of a key that takes that scope, need the leaf from a global role.
+ */
+async function requireScope(ctx: RequestContext, config: ConfigService, input: { key: string; scope: string }): Promise<void> {
+  const entry = config.registry.find(input.key);
+  const shared = input.scope === 'environment' || (input.scope === 'global' && entry !== undefined && entryTakes(entry, 'environment'));
+  if (shared) await requireGlobalLeaf(ctx, 'console.settings.write', `The setting ${input.key}`);
 }
 
 /**
@@ -119,6 +136,7 @@ export const setSettingEndpoint = endpoint({
   async handle({ input, ctx }) {
     const actor = rbacActor(ctx);
     const config = ctx.get(DYNAMIC_CONFIG);
+    await requireScope(ctx, config, input);
     const target = await targetOf(config, actor, input);
     const before = await refusing(() => Promise.resolve(config.get(input.key, target.read)));
     await refusing(() => config.set(input.key, input.value, actor.userId, input.reason, { ...target.write, ...expectedOf(input.expected) }));
@@ -148,6 +166,7 @@ export const resetSettingEndpoint = endpoint({
   async handle({ input, ctx }) {
     const actor = rbacActor(ctx);
     const config = ctx.get(DYNAMIC_CONFIG);
+    await requireScope(ctx, config, input);
     const target = await targetOf(config, actor, input);
     const before = await refusing(() => Promise.resolve(config.get(input.key, target.read)));
     const removed = await refusing(() => config.reset(input.key, actor.userId, input.reason, { ...target.write, ...expectedOf(input.expected) }));

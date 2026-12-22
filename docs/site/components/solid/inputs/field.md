@@ -45,15 +45,60 @@ import { Field } from '@launchwrighthq/ui/solid';
 <Field label="Due date" />
 ```
 
+### With tip and aside
+
+<KitExample kit="solid" story="field" preset="with tip and aside" layout="fill" />
+
+```tsx
+import { Field } from '@launchwrighthq/ui/solid';
+
+<Field
+  label="Due date"
+  hint="The customer sees this date on the invoice."
+  tip="Reminders count from this date."
+  aside="Optional"
+ />
+```
+
+### Over the limit
+
+<KitExample kit="solid" story="field" preset="over the limit" layout="fill" />
+
+```tsx
+import { Field } from '@launchwrighthq/ui/solid';
+
+<Field
+  label="Due date"
+  hint="The customer sees this date on the invoice."
+  error="Use 40 characters at most."
+  count={{"length":41,"max":40}}
+ />
+```
+
+### Reserved line
+
+<KitExample kit="solid" story="field" preset="reserved line" layout="fill" />
+
+```tsx
+import { Field } from '@launchwrighthq/ui/solid';
+
+<Field label="Due date" reserveLine />
+```
+
 ## Props
 
 | Name | Type | Default | Description |
 |---|---|---|---|
 | `label` | `string` | `"Due date"` | The label above the control. |
 | `hint` | `string` | `"The customer sees this date on the invoice."` | A line under the control. |
-| `error` | `string` | `""` | An error message. It sets aria-invalid on the control. |
+| `error` | `string` | `""` | An error message in the place of the hint. It sets aria-invalid on the control. |
+| `tip` | `string` | `""` | The text of an (i) tooltip after the label. |
+| `aside` | `JSX.Element` | `""` | At the right end of the label row, such as a link. |
+| `count` | `FieldCount` | `null` | The character counter: length and max. Over max it shows as an error. |
+| `labelHidden` | `boolean` | `false` | Keeps the label for assistive technology only. |
+| `reserveLine` | `boolean` | `false` | Keeps the line under the control when it has no message, so an error moves nothing. |
 
 ## Links
 
 - <a href="/framework/examples/client/app/ui-elements/inputs" target="_self">Open in the Client example</a>
-- [The source of Field on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/inputs.tsx)
+- [The source of Field on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/field.tsx)

@@ -4,7 +4,7 @@
 
 Kit: Client kit (Solid). Group: Overlays.
 
-A modal panel on one edge of the screen, with a scrim and a close button. It has the keyboard rules of a dialog.
+A modal panel on one edge of the screen, with a scrim and a close button. It has the keyboard rules of a dialog. The SheetFooter stands at the bottom edge.
 
 ## Examples
 
@@ -17,10 +17,12 @@ import { Sheet } from '@launchwrighthq/ui/solid';
 
 <Sheet
   title="Invoice details"
-  description="The new name shows on every invoice of the project."
+  description="Northwind Studio, issued on 1 Dec 2026"
   side="right"
+  size="md"
   closeLabel="Close"
->Type the new name and save.</Sheet>
+  fields={1}
+>Two reminders went out, the last on 14 Dec.</Sheet>
 ```
 
 ### Open
@@ -33,15 +35,17 @@ import { Sheet } from '@launchwrighthq/ui/solid';
 <Sheet
   open
   title="Invoice details"
-  description="The new name shows on every invoice of the project."
+  description="Northwind Studio, issued on 1 Dec 2026"
   side="right"
+  size="md"
   closeLabel="Close"
->Type the new name and save.</Sheet>
+  fields={1}
+>Two reminders went out, the last on 14 Dec.</Sheet>
 ```
 
-### Bottom
+### Wide
 
-<KitExample kit="solid" story="sheet" preset="bottom" />
+<KitExample kit="solid" story="sheet" preset="wide" />
 
 ```tsx
 import { Sheet } from '@launchwrighthq/ui/solid';
@@ -49,10 +53,31 @@ import { Sheet } from '@launchwrighthq/ui/solid';
 <Sheet
   open
   title="Invoice details"
-  description="The new name shows on every invoice of the project."
-  side="bottom"
+  description="Northwind Studio, issued on 1 Dec 2026"
+  side="right"
+  size="3xl"
   closeLabel="Close"
->Type the new name and save.</Sheet>
+  fields={1}
+>Two reminders went out, the last on 14 Dec.</Sheet>
+```
+
+### Scrolls
+
+<KitExample kit="solid" story="sheet" preset="scrolls" />
+
+```tsx
+import { Sheet } from '@launchwrighthq/ui/solid';
+
+<Sheet
+  open
+  title="Invoice details"
+  description="Northwind Studio, issued on 1 Dec 2026"
+  side="right"
+  size="md"
+  closeLabel="Close"
+  fields={16}
+  search
+>Two reminders went out, the last on 14 Dec.</Sheet>
 ```
 
 ### Left
@@ -65,10 +90,48 @@ import { Sheet } from '@launchwrighthq/ui/solid';
 <Sheet
   open
   title="Invoice details"
-  description="The new name shows on every invoice of the project."
+  description="Northwind Studio, issued on 1 Dec 2026"
   side="left"
+  size="md"
   closeLabel="Close"
->Type the new name and save.</Sheet>
+  fields={1}
+>Two reminders went out, the last on 14 Dec.</Sheet>
+```
+
+### Top
+
+<KitExample kit="solid" story="sheet" preset="top" />
+
+```tsx
+import { Sheet } from '@launchwrighthq/ui/solid';
+
+<Sheet
+  open
+  title="Invoice details"
+  description="Northwind Studio, issued on 1 Dec 2026"
+  side="top"
+  size="md"
+  closeLabel="Close"
+  fields={1}
+>Two reminders went out, the last on 14 Dec.</Sheet>
+```
+
+### Bottom
+
+<KitExample kit="solid" story="sheet" preset="bottom" />
+
+```tsx
+import { Sheet } from '@launchwrighthq/ui/solid';
+
+<Sheet
+  open
+  title="Invoice details"
+  description="Northwind Studio, issued on 1 Dec 2026"
+  side="bottom"
+  size="md"
+  closeLabel="Close"
+  fields={1}
+>Two reminders went out, the last on 14 Dec.</Sheet>
 ```
 
 ## Props
@@ -77,14 +140,17 @@ import { Sheet } from '@launchwrighthq/ui/solid';
 |---|---|---|---|
 | `open` | `boolean` | `false` | Starts the overlay open. The trigger button opens it too. |
 | `title` | `string` | `"Invoice details"` | The heading that labels the sheet. |
-| `description` | `string` | `"The new name shows on every invoice of the project."` | A line under the heading. It describes the overlay. |
-| `children` | `string` | `"Type the new name and save."` | The body of the overlay. |
+| `description` | `string` | `"Northwind Studio, issued on 1 Dec 2026"` | A line under the heading. It describes the sheet. |
+| `children` | `string` | `"Two reminders went out, the last on 14 Dec."` | The first text of the body. |
 | `onClose` | `function` |  | Called on Escape and on a click on the backdrop. The parent sets open to false. |
 | `side` | `SheetSide` | `"right"` | The edge the sheet comes from. |
+| `size` | `SheetSize` | `"md"` | The width of a left or right sheet: 384, 448, 512, 576, 672 or 768 px. |
 | `exclusive` | `boolean` | `false` | Closes every other open overlay before the sheet opens. |
 | `closeLabel` | `string` | `"Close"` | The label of the close button. |
+| `fields` | `number` | `1` | Of the sample: the count of the fields in the SheetBody. Many fields make the body scroll. |
+| `search` | `boolean` | `false` | Of the sample: a search field in a SheetHeader, which stays under the title. |
 
 ## Links
 
 - <a href="/framework/examples/client/app/ui-elements/overlays" target="_self">Open in the Client example</a>
-- [The source of Sheet on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/overlays.tsx)
+- [The source of Sheet on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/sheet.tsx)

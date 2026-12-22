@@ -24,6 +24,11 @@ class CodeReport(BaseModel):
     release: str = Field(pattern=r"^(dev|[1-9][0-9]{0,8}-[0-9a-f]{7})$")
 
 
+#: The header of a register and a beat with the version of an agent that takes service settings.
+#: A header, because a broker of an older version refuses a beat body with an unknown field.
+AGENT_VERSION_HEADER = "x-lw-agent-version"
+#: The most copies of one service on one host.
+MAX_COPIES = 16
 #: The most services that one register or beat body reports.
 MAX_SERVICES = 64
 #: A service version (``ServiceSpec.version`` of the agent).
@@ -39,9 +44,9 @@ class ServiceBeat(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     state: Literal["starting", "ready", "waiting", "failed"]
     #: Replicas past their readiness probe.
-    ready: int = Field(ge=0, le=16)
+    ready: int = Field(ge=0, le=MAX_COPIES)
     #: Replicas alive.
-    live: int = Field(ge=0, le=16)
+    live: int = Field(ge=0, le=MAX_COPIES)
     restarts: int = Field(ge=0, le=1_000_000)
     version: str | None = Field(default=None, pattern=SERVICE_VERSION)
 
@@ -82,13 +87,23 @@ class BeatBody(BaseModel):
     services: list[ServiceBeat] | None = Field(default=None, max_length=MAX_SERVICES)
 
 
+class ServiceTuning(BaseModel):
+    """The live settings of one service. None keeps the value of the agent file."""
+
+    copies: int | None = None
+    ready_seconds: float | None = None
+    stall_seconds: float | None = None
+
+
 class BeatReply(BaseModel):
     """``drain``: finish the calls in hand and take no new one. ``code``: the code half that
     the pool names, when the host runs another code on the same base; the host takes its
-    overlay."""
+    overlay. ``services``: the live settings by service name. A service that it leaves out takes
+    the values of the agent file. None: a broker that knows no service settings."""
 
     drain: bool
     code: str | None = None
+    services: dict[str, ServiceTuning] | None = None
 
 
 class ClaimBody(BaseModel):

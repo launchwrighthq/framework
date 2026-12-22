@@ -4,6 +4,7 @@ import { isValidElement, type ReactNode } from 'react';
 import { brandParts, type ConsoleBrandOption } from './brand.tsx';
 import { type ConsoleIconName, Icon } from './icons.tsx';
 import { useLoaderGrace } from './loader-grace.mts';
+import './css/screen.css';
 
 /** The brand mark and name of a screen. */
 export function ScreenBrand({ brand }: { brand: ConsoleBrandOption }): ReactNode {

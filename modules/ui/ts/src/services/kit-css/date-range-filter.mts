@@ -55,7 +55,6 @@ export const DATE_RANGE_FILTER_PART: KitCssPart = {
 .lw-date-range-filter__note svg { flex: none; width: 16px; height: 16px; }
 .lw-date-range-filter__actions { display: flex; gap: 8px; margin-inline-start: auto; }
 .lw-date-range-filter__sheet { display: grid; gap: 12px; }
-.lw-date-range-filter__sheet .lw-select__label ${HIDDEN}
 .lw-date-range-filter__sheet .lw-calendar { justify-content: center; }
 .lw-date-range-filter__sheet .lw-date-range-filter__note { padding: 0; }
 /* The panel with the presets on the left is 744 px wide. A narrower window puts them over the calendar. */

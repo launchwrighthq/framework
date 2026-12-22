@@ -23,6 +23,38 @@ import { PageHeader } from '@launchwrighthq/ui/react';
  />
 ```
 
+### Loading
+
+<KitExample kit="react" story="page-header" preset="loading" layout="fill" />
+
+```tsx
+import { PageHeader } from '@launchwrighthq/ui/react';
+
+<PageHeader
+  title="Invoices"
+  description="Every invoice of the workspace, newest first."
+  breadcrumb={[{"label":"Billing","href":"#billing"},{"label":"Invoices","href":"#invoices"},{"label":"INV-2026-0042"}]}
+  loading
+  actions="New invoice"
+ />
+```
+
+### With badge
+
+<KitExample kit="react" story="page-header" preset="with badge" layout="fill" />
+
+```tsx
+import { PageHeader } from '@launchwrighthq/ui/react';
+
+<PageHeader
+  title="Northwind Studio"
+  description="Every invoice of the workspace, newest first."
+  breadcrumb={[{"label":"Billing","href":"#billing"},{"label":"Invoices","href":"#invoices"},{"label":"INV-2026-0042"}]}
+  titleAdornment="Active"
+  actions="New invoice"
+ />
+```
+
 ### Plain
 
 <KitExample kit="react" story="page-header" preset="plain" layout="fill" />
@@ -58,9 +90,11 @@ import { PageHeader } from '@launchwrighthq/ui/react';
 | `title` | `string` | `"Invoices"` | The h1 of the page. |
 | `description` | `string` | `"Every invoice of the workspace, newest first."` | A line under the title. |
 | `breadcrumb` | `ReactNode` | `[{"label":"Billing","href":"#billing"},{"label":"Invoices","href":"#invoices"},{"label":"INV-2026-0042"}]` | A breadcrumb above the title. This story draws the crumbs with Breadcrumb. |
+| `titleAdornment` | `ReactNode` | `""` | A badge after the title, outside the heading. |
+| `loading` | `boolean` | `false` | A thin bar over the header while the page reads its data again. |
 | `actions` | `ReactNode` | `"New invoice"` | Controls on the right. This story shows the text in a button. |
 
 ## Links
 
 - <a href="/framework/examples/admin/ui-elements/content" target="_self">Open in the Admin example</a>
-- [The source of PageHeader on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/content.tsx)
+- [The source of PageHeader on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/page-header.tsx)

@@ -4,7 +4,7 @@
 
 Kit: Admin kit (React). Group: Navigation.
 
-A menu button. The arrow keys move in the open menu, Enter chooses, and Escape closes it and gives the focus back to the trigger.
+A menu button. The arrow keys and typed letters move in the open menu, Enter chooses, ArrowRight opens a sub-menu, and Escape closes one level. An unavailable row keeps the focus and gives its reason in a tooltip.
 
 ## Examples
 
@@ -17,7 +17,84 @@ import { Menu } from '@launchwrighthq/ui/react';
 
 <Menu
   label="Actions"
+  items={[{"kind":"group","label":"Invoice"},{"id":"edit","label":"Edit","icon":"pencil","shortcut":"E"},{"id":"duplicate","label":"Duplicate","icon":"copy","shortcut":"D"},{"kind":"sub","id":"assign","label":"Assign to","icon":"user-plus","items":[{"kind":"group","label":"Owner"},{"kind":"radio","id":"dana","label":"Dana Novak","checked":true},{"kind":"radio","id":"ilya","label":"Ilya Brandt"},{"kind":"separator"},{"kind":"radio","id":"nobody","label":"Nobody"}]},{"kind":"separator"},{"kind":"group","label":"Show in the list"},{"kind":"check","id":"reminders","label":"Reminders","checked":true},{"kind":"check","id":"payments","label":"Payments"},{"kind":"separator"},{"id":"refund","label":"Refund","icon":"undo-2","unavailable":"Refund needs the payments.refund permission."},{"id":"delete","label":"Delete","icon":"trash","tone":"danger"}]}
+  side="bottom"
+  align="start"
+ />
+```
+
+### Plain
+
+<KitExample kit="react" story="menu" preset="plain" />
+
+```tsx
+import { Menu } from '@launchwrighthq/ui/react';
+
+<Menu
+  label="Actions"
   items={[{"id":"edit","label":"Edit"},{"id":"duplicate","label":"Duplicate"},{"id":"archive","label":"Archive","disabled":true},{"id":"delete","label":"Delete"}]}
+  side="bottom"
+  align="start"
+ />
+```
+
+### Icons and danger
+
+<KitExample kit="react" story="menu" preset="icons and danger" />
+
+```tsx
+import { Menu } from '@launchwrighthq/ui/react';
+
+<Menu
+  label="Actions"
+  items={[{"id":"edit","label":"Edit","icon":"pencil"},{"id":"copy-link","label":"Copy the link","icon":"link"},{"kind":"separator"},{"id":"delete","label":"Delete","icon":"trash","tone":"danger"}]}
+  side="bottom"
+  align="end"
+ />
+```
+
+### Check items
+
+<KitExample kit="react" story="menu" preset="check items" />
+
+```tsx
+import { Menu } from '@launchwrighthq/ui/react';
+
+<Menu
+  label="Actions"
+  items={[{"kind":"group","label":"Show in the list"},{"kind":"check","id":"reminders","label":"Reminders","checked":true},{"kind":"check","id":"payments","label":"Payments"}]}
+  side="bottom"
+  align="start"
+ />
+```
+
+### Radio items
+
+<KitExample kit="react" story="menu" preset="radio items" />
+
+```tsx
+import { Menu } from '@launchwrighthq/ui/react';
+
+<Menu
+  label="Actions"
+  items={[{"kind":"group","label":"Owner"},{"kind":"radio","id":"dana","label":"Dana Novak","checked":true},{"kind":"radio","id":"ilya","label":"Ilya Brandt"},{"kind":"separator"},{"kind":"radio","id":"nobody","label":"Nobody"}]}
+  side="bottom"
+  align="start"
+ />
+```
+
+### Unavailable
+
+<KitExample kit="react" story="menu" preset="unavailable" />
+
+```tsx
+import { Menu } from '@launchwrighthq/ui/react';
+
+<Menu
+  label="Actions"
+  items={[{"id":"edit","label":"Edit","icon":"pencil"},{"id":"refund","label":"Refund","icon":"undo-2","unavailable":"Refund needs the payments.refund permission."}]}
+  side="bottom"
+  align="start"
  />
 ```
 
@@ -28,7 +105,12 @@ import { Menu } from '@launchwrighthq/ui/react';
 ```tsx
 import { Menu } from '@launchwrighthq/ui/react';
 
-<Menu label="Actions" items={[{"id":"edit","label":"Edit"}]} />
+<Menu
+  label="Actions"
+  items={[{"id":"edit","label":"Edit"}]}
+  side="bottom"
+  align="start"
+ />
 ```
 
 ### All disabled
@@ -41,6 +123,8 @@ import { Menu } from '@launchwrighthq/ui/react';
 <Menu
   label="Actions"
   items={[{"id":"edit","label":"Edit","disabled":true},{"id":"duplicate","label":"Duplicate","disabled":true},{"id":"archive","label":"Archive","disabled":true},{"id":"delete","label":"Delete","disabled":true}]}
+  side="bottom"
+  align="start"
  />
 ```
 
@@ -49,10 +133,12 @@ import { Menu } from '@launchwrighthq/ui/react';
 | Name | Type | Default | Description |
 |---|---|---|---|
 | `label` | `ReactNode` | `"Actions"` | The content of the trigger button. |
-| `items` | `MenuItem[]` | `[{"id":"edit","label":"Edit"},{"id":"duplicate","label":"Duplicate"},{"id":"archive","label":"Archive","disabled":true},{"id":"delete","label":"Delete"}]` | The items: id, label and disabled. The story adds onSelect. |
-| `onSelect` | `() => void` |  | The onSelect of each item. This story calls it with the item id. |
+| `items` | `MenuEntry[]` | `[{"kind":"group","label":"Invoice"},{"id":"edit","label":"Edit","icon":"pencil","shortcut":"E"},{"id":"duplicate","label":"Duplicate","icon":"copy","shortcut":"D"},{"kind":"sub","id":"assign","label":"Assign to","icon":"user-plus","items":[{"kind":"group","label":"Owner"},{"kind":"radio","id":"dana","label":"Dana Novak","checked":true},{"kind":"radio","id":"ilya","label":"Ilya Brandt"},{"kind":"separator"},{"kind":"radio","id":"nobody","label":"Nobody"}]},{"kind":"separator"},{"kind":"group","label":"Show in the list"},{"kind":"check","id":"reminders","label":"Reminders","checked":true},{"kind":"check","id":"payments","label":"Payments"},{"kind":"separator"},{"id":"refund","label":"Refund","icon":"undo-2","unavailable":"Refund needs the payments.refund permission."},{"id":"delete","label":"Delete","icon":"trash","tone":"danger"}]` | The rows, group labels and separators. In this story an icon is a name, and the story adds the callbacks. |
+| `side` | `'bottom' \| 'top' \| 'right' \| 'left'` | `"bottom"` | The side of the trigger to try first. |
+| `align` | `'start' \| 'center' \| 'end'` | `"start"` | The edge of the trigger that the menu lines up with. |
+| `onSelect` | `() => void` |  | The onSelect or onChange of each row. This story calls it with the id of the row. |
 
 ## Links
 
 - <a href="/framework/examples/admin/ui-elements/navigation" target="_self">Open in the Admin example</a>
-- [The source of Menu on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/navigation.tsx)
+- [The source of Menu on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/menu.tsx)

@@ -20,8 +20,8 @@ sources:
   - themes/default/src/index.mts
   - themes/default/scripts/build.mts
 synced:
-  commit: 268f3a00d
-  hash: sha256:eef549b39ebf70640051c20a3ff681aa5307cad51bd7ddb1abb05edc62592d78
+  commit: 4dd507ed7
+  hash: sha256:866b5ea496bf2c8f857b71e9e8b04288825a12c9a37e437e9bce99a27e062661
 ---
 
 # Themes
@@ -131,11 +131,12 @@ wrote /work/podcasts/packages/theme/package.json
 wrote /work/podcasts/packages/theme/src/index.mts
 wrote /work/podcasts/packages/theme/README.md
 wrote /work/podcasts/packages/theme/css/theme.css
+wrote /work/podcasts/packages/theme/css/kit.css
 wrote /work/podcasts/packages/theme/css/tailwind.css
 ```
 
-Without `--package`, the name is `theme-<name>`. The package exports `.`, `./theme.css` and
-`./tailwind.css`.
+Without `--package`, the name is `theme-<name>`. The package exports `.`, `./theme.css`,
+`./kit.css` and `./tailwind.css`.
 
 ### The Theme File {#the-theme-file}
 
@@ -287,12 +288,13 @@ folder:
 lw theme build packages/theme
 ```
 
-It prints `wrote <path>` for `css/theme.css` and `css/tailwind.css`. Commit both files.
+It prints `wrote <path>` for `css/theme.css`, `css/kit.css` and `css/tailwind.css`. Commit the three
+files.
 
 ### CSS Variables {#css-variables}
 
 `css/theme.css` holds the `--lw-color-<role>` variables, the radii, the fonts, the shadows and the
-focus ring, then the kit classes of `KIT_CSS`. `--lw-shadow-card` is the soft shadow of a card,
+focus ring. It holds no component rule. `--lw-shadow-card` is the soft shadow of a card,
 `0 1px 3px` at 10 % of the shadow colour. The focus ring is a 1 px line of the primary role in a
 4 px halo of the primary at 25 %. Light applies on `:root` and under
 `[data-theme="light"]`. Dark applies under `prefers-color-scheme: dark`, unless the root element has
@@ -304,6 +306,8 @@ focus ring, then the kit classes of `KIT_CSS`. `--lw-shadow-card` is the soft sh
 
 @import "@fontsource-variable/inter";
 
+@layer theme, base, components.lw-kit, components.lw-console, utilities;
+
 :root,
 [data-theme="light"] {
   color-scheme: light;
@@ -312,6 +316,10 @@ focus ring, then the kit classes of `KIT_CSS`. `--lw-shadow-card` is the soft sh
 ```
 
 Import the file once in each app, as [UI Kit](ui-kit.md#loading-the-styles) shows.
+
+`css/kit.css` holds the rules of every kit component. An app that imports the components does not
+need it, because each component brings its own rules. Load it in a page with no component import,
+such as a server page or a plain HTML file that uses the `lw-` classes.
 
 ### Tailwind {#tailwind}
 

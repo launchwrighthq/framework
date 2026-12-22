@@ -2,7 +2,7 @@
 // has: a title row with `PageActions`, a top entry with two tab pages, a Settings section whose tabs share no
 // path prefix, and the landing page of a slug (`/e2e-landing?slug=`) drawn from its page JSON. `fixtureConsole` of `e2e-console.mts` loads this file in place of `src/main.tsx`.
 import '../../../themes/default/css/theme.css';
-import { CONSOLE_CSS, ConsoleApp, consolePage, createConsoleSignInClient, type NavMeta, PageActions, type PageEntry, type Translate } from '@launchwrighthq/console/react';
+import { ConsoleApp, consolePage, createConsoleSignInClient, type NavMeta, PageActions, type PageEntry, type Translate } from '@launchwrighthq/console/react';
 import { createPartnersClient } from '@launchwrighthq/partners/client';
 import { LandingView, useLanding } from '@launchwrighthq/partners/client/react';
 import { Button, Card } from '@launchwrighthq/ui/react';
@@ -54,7 +54,6 @@ export const FIXTURE_PAGES: readonly PageEntry[] = [
 /** The label of the fixture group; every other key falls back to English. */
 const translate: Translate = (key) => (key === 'console.nav.group.admin' ? 'Admin' : key);
 
-document.head.append(Object.assign(document.createElement('style'), { textContent: CONSOLE_CSS }));
 const root = document.getElementById('root');
 if (root === null) throw new Error('index.html has no #root element');
 const pages = [...(await consolePages()), ...FIXTURE_PAGES];

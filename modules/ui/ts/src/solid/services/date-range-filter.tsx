@@ -9,13 +9,15 @@ import { faultText } from '../../services/date-text.mts';
 import { CUSTOM_RANGE, DateRangeMachine, type RangeEnd } from '../../services/machines/date-range.mts';
 import { TWO_MONTHS_FROM } from '../../services/min-width.mts';
 import { zoneCity } from '../../services/zoned-days.mts';
+import { Button } from './button.tsx';
 import { Calendar } from './calendar.tsx';
 import { cx, useKitClass, useKitText } from './context.tsx';
-import { Button, Select } from './controls.tsx';
 import { useLocale, useNow, useTimeZone } from './facts.tsx';
 import { bindKitMachine } from './machine.mts';
 import { useMinWidth } from './min-width.mts';
-import { Popover, Sheet } from './overlays.tsx';
+import { Popover } from './popover.tsx';
+import { Select } from './select.tsx';
+import { Sheet } from './sheet.tsx';
 import '../../services/kit-css/date-range-filter.css';
 
 export interface DateRangeFilterProps {
@@ -243,6 +245,7 @@ function NarrowPanel(props: { part: Part }): JSX.Element {
       <div class={k('sheet')}>
         <Select
           ref={(el) => (field = el)}
+          labelHidden
           label={words.rangePresets}
           options={options()}
           value={chosen()}

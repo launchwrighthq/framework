@@ -27,6 +27,10 @@ def test_for_scope_binds_the_tenant_and_the_custom_scope_ids(reader: ConfigReade
     assert (view.tenant_id, view.scope_ids) == ("t1", {"account": "a1"})
 
 
+def test_for_scope_takes_the_name_of_another_environment(reader: ConfigReader) -> None:
+    assert reader.for_scope(environment="production").scope_ids == {"environment": "production"}
+
+
 def test_for_scope_refuses_a_scope_that_the_reader_does_not_know(reader: ConfigReader) -> None:
     with pytest.raises(LaunchwrightError) as info:
         reader.for_scope(planet="p1")

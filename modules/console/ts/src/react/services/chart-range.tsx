@@ -6,6 +6,7 @@ import { useT } from './chart-frame.tsx';
 import { type Poll, usePoll } from './data.mts';
 import { Icon } from './icons.tsx';
 import { type ConsoleRange, RANGES, type RangeSpan, rangeSpan } from './ranges.mts';
+import './css/chart.css';
 
 export interface RangeSelectProps {
   value: ConsoleRange;

@@ -3,7 +3,7 @@
 // `ConsoleApp`: `[...(await genericPages()), ...PARTNERS_PAGES]`, the Partner tab of the user page to
 // `userTabs`: `[partnerUserTab]`, and the summary widget to `widgets`: `[...PARTNERS_WIDGETS]`.
 // They show when the server lists `partners` in `me.modules`. Load `PARTNERS_CSS` of
-// `@launchwrighthq/partners/partner/react` after `CONSOLE_CSS`.
+// `@launchwrighthq/partners/partner/react` in a `<style>` element.
 import { modulePage, type PageEntry } from '@launchwrighthq/console/react';
 import { botsFacts, partnerFacts, partnersFacts, requestsFacts } from './page-facts.mts';
 

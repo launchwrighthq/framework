@@ -9,6 +9,7 @@ import { ActorCell } from '../shared/actor-cell.tsx';
 import { canReadPeople, lookupPeople, type Person } from '../shared/people.mts';
 import { countryName, metaText, OnlineByCountry, OnlineByPage, type PresenceRow, useOnline } from '../shared/realtime.tsx';
 import { RealtimeOverview } from '../shared/realtime-overview.tsx';
+import '../../react/services/css/realtime.css';
 
 export { onlineFacts as meta } from './page-facts.mts';
 

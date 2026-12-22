@@ -1,5 +1,6 @@
 // The static loading screen: the markup and CSS of `consoleLoaderHtml`, and the plugin that puts
 // them in index.html.
+import { createHash } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpDir } from '@launchwrighthq/testing';
@@ -7,13 +8,14 @@ import type { Plugin, ResolvedConfig } from 'vite';
 import { describe, expect, it } from 'vitest';
 import { LOADER_CSS } from '../../../../src/react/services/loader-css.mts';
 import { consoleLoader, consoleLoaderHtml } from '../../../../src/vite/index.mts';
+import { KIND_FLAG } from '../../../../src/vite/services/kinds.mts';
 
 const PAGE = '<!doctype html>\n<html>\n  <head>\n    <title>Console</title>\n  </head>\n  <body>\n    <div id="root"></div>\n  </body>\n</html>\n';
 
 type Handler = (html: string) => Promise<string>;
 
-async function transform(plugin: Plugin, html: string, root = '/app'): Promise<string> {
-  (plugin.configResolved as (config: Pick<ResolvedConfig, 'root'>) => void)({ root });
+async function transform(plugin: Plugin, html: string, root = '/app', define: Record<string, unknown> = {}): Promise<string> {
+  (plugin.configResolved as (config: Pick<ResolvedConfig, 'root' | 'define'>) => void)({ root, define });
   return (plugin.transformIndexHtml as { handler: Handler }).handler(html);
 }
 
@@ -35,6 +37,11 @@ describe('consoleLoaderHtml', () => {
     expect(markup).toContain('<p class="lw-console-loader-text">Wait &lt;now&gt;</p>');
   });
 
+  it('names the hash of its script as a script-src source', () => {
+    const { script, scriptHash } = consoleLoaderHtml();
+    expect(scriptHash).toBe(`'sha256-${createHash('sha256').update(script).digest('base64')}'`);
+  });
+
   it('leaves the brand out when none is given', () => {
     expect(consoleLoaderHtml().markup).not.toContain('lw-console-loader-brand');
   });
@@ -46,6 +53,21 @@ describe('consoleLoader', () => {
     const { css, markup } = consoleLoaderHtml({ brand: 'Podcasts' });
     expect(html).toContain(`<style data-lw-console-loader>${css}</style>\n</head>`);
     expect(html).toContain(`<div id="root">${markup}</div>`);
+  });
+
+  it('runs the theme script before the CSS, with the nonce on both tags', async () => {
+    const html = await transform(consoleLoader({ nonce: '__CSP_NONCE__' }), PAGE);
+    const { css, script } = consoleLoaderHtml();
+    expect(html).toContain(`<script data-lw-console-theme nonce="__CSP_NONCE__">${script}</script>\n<style data-lw-console-loader nonce="__CSP_NONCE__">${css}</style>`);
+  });
+
+  it('writes the brand of the console kind of the build, else the brand', async () => {
+    const plugin = (): Plugin => consoleLoader({ brand: 'Acme', kindBrands: { partner: 'Acme partners' } });
+    const kind = (name: string): Record<string, unknown> => ({ [KIND_FLAG]: JSON.stringify(name) });
+    const nameOf = (html: string): string | undefined => /lw-console-loader-name">([^<]*)</.exec(html)?.[1];
+    expect(nameOf(await transform(plugin(), PAGE, '/app', kind('partner')))).toBe('Acme partners');
+    expect(nameOf(await transform(plugin(), PAGE, '/app', kind('operator')))).toBe('Acme');
+    expect(nameOf(await transform(plugin(), PAGE))).toBe('Acme');
   });
 
   it('inlines the brand splash properties before the loader CSS', async () => {

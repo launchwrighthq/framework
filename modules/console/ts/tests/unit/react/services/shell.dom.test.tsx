@@ -17,8 +17,9 @@ import {
   resolveRoute,
   useConsole,
   usePoll,
+  useUnsavedChanges,
 } from '../../../../src/react/index.mts';
-import { fakeApi, meOf, MODULES, preferenceRoutes, type Route, T1 } from '../../../support/dom.tsx';
+import { fakeApi, meOf, MODULES, preferenceRoutes, type Route, T1, WIDE_ONLY } from '../../../support/dom.tsx';
 
 afterEach(() => {
   cleanup();
@@ -163,12 +164,66 @@ describe('ConsoleApp shell', () => {
     await waitFor(() => expect(shell?.getAttribute('data-nav')).toBe('closed'));
   });
 
+  it('closes the drawer with its close button and gives the focus back to the menu button', async () => {
+    await mount(FULL, '/');
+    const menu = screen.getByRole('button', { name: 'Open the menu' });
+    fireEvent.click(menu);
+    const close = screen.getByRole('button', { name: 'Close the menu' });
+    close.focus();
+    fireEvent.click(close);
+    expect(menu.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(menu);
+  });
+
+  it('closes the drawer on a click on the link of the current page', async () => {
+    const { nav } = await mount(FULL, '/audit');
+    const menu = screen.getByRole('button', { name: 'Open the menu' });
+    fireEvent.click(menu);
+    fireEvent.click(within(nav).getByRole('link', { name: 'Operations' }));
+    expect(menu.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('asks before a sidebar click leaves a page with unsaved changes', async () => {
+    const Dirty = (): ReactNode => {
+      useUnsavedChanges(true);
+      return <p>dirty form</p>;
+    };
+    const { nav, history } = await mount(FULL, '/', { pages: [ownPage('/', Dirty)] });
+    await screen.findByText('dirty form');
+    fireEvent.click(within(nav).getByRole('link', { name: 'Operations' }));
+    const question = await screen.findByRole('alertdialog', { name: 'Unsaved changes' });
+    expect(history.location().pathname).toBe('/');
+    fireEvent.click(within(question).getByRole('button', { name: 'Leave' }));
+    await waitFor(() => expect(history.location().pathname).toBe('/audit'));
+  });
+
+  it('turns the refresh icon until the refreshed reads end, on a full turn', async () => {
+    const answers: Array<() => void> = [];
+    const Reads = (): ReactNode => {
+      usePoll(() => new Promise<string>((resolve) => answers.push(() => resolve('ok'))), null);
+      return <p>reads</p>;
+    };
+    await mount(FULL, '/', { pages: [ownPage('/', Reads)] });
+    await screen.findByText('reads');
+    await act(async () => answers[0]?.());
+    const refresh = screen.getByRole('button', { name: 'Refresh' });
+    expect(refresh.getAttribute('data-turning')).toBeNull();
+    fireEvent.click(refresh);
+    await waitFor(() => expect([refresh.getAttribute('data-turning'), refresh.getAttribute('aria-busy')]).toEqual(['true', 'true']));
+    await act(async () => answers[1]?.());
+    await waitFor(() => expect(refresh.getAttribute('aria-busy')).toBeNull());
+    expect(refresh.getAttribute('data-turning')).toBe('true');
+    // React listens for the prefixed name in jsdom, which has no AnimationEvent.
+    for (const name of ['animationiteration', 'webkitAnimationIteration']) fireEvent(refresh, new Event(name, { bubbles: true }));
+    expect(refresh.getAttribute('data-turning')).toBeNull();
+  });
+
   it('sets the dark theme on the root element and stores the choice', async () => {
     await mount(FULL, '/');
-    fireEvent.click(screen.getByRole('button', { name: 'Dark theme' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Dark theme', ...WIDE_ONLY }));
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
     expect(window.localStorage.getItem('lw-console-theme')).toBe('dark');
-    fireEvent.click(screen.getByRole('button', { name: 'Use the system theme' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use the system theme', ...WIDE_ONLY }));
     expect(document.documentElement.hasAttribute('data-theme')).toBe(false);
     expect(window.localStorage.getItem('lw-console-theme')).toBeNull();
   });
@@ -214,7 +269,7 @@ describe('ConsoleApp shell', () => {
     expect(denied.querySelector('.lw-console-screen-brand')?.textContent).toBe(brand.name);
   });
 
-  it('shows the release banner when an answer brings a new release', async () => {
+  it('shows the release toast when an answer brings a new release', async () => {
     vi.stubEnv('LW_RELEASE', 'r1');
     const generic = await genericPages();
     let release = 'r1';
@@ -235,7 +290,7 @@ describe('ConsoleApp shell', () => {
   });
 });
 
-describe('ConsoleApp release banner against the bundle stamp', () => {
+describe('ConsoleApp release toast against the bundle stamp', () => {
   async function mountRelease(bundle: string, server: string): Promise<void> {
     vi.stubEnv('LW_RELEASE', bundle);
     const api = fakeApi([(c) => (c.path === '/me' ? { body: meOf(FULL, { release: server }), headers: { 'x-lw-release': server } } : undefined), preferenceRoutes]);
@@ -243,12 +298,15 @@ describe('ConsoleApp release banner against the bundle stamp', () => {
     await screen.findByText('home');
   }
 
-  it('shows the banner at once when a stale bundle loads after a deploy', async () => {
+  it('shows a persistent toast with Reload at once when a stale bundle loads after a deploy', async () => {
     await mountRelease('1841-aaaaaaa', '1842-bbbbbbb');
-    expect(screen.getByText('A new version of the console is out.').closest('[data-release]')?.getAttribute('data-release')).toBe('1842-bbbbbbb');
+    const toast = screen.getByText('A new version of the console is out.').closest<HTMLElement>('.lw-toast--persistent');
+    expect(within(toast as HTMLElement).getByRole('button', { name: 'Reload' })).toBeTruthy();
+    fireEvent.click(within(toast as HTMLElement).getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByText('A new version of the console is out.')).toBeNull();
   });
 
-  it('shows the banner after a rollback to an older release', async () => {
+  it('shows the toast after a rollback to an older release', async () => {
     await mountRelease('1842-bbbbbbb', '1841-aaaaaaa');
     expect(screen.getByText('A new version of the console is out.')).toBeTruthy();
   });

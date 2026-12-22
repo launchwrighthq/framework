@@ -3,12 +3,12 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import Settings, {
-  customScopes,
   draftSchema,
   familyParts,
   flagDraft,
   flagSummary,
   memberKey,
+  pickableScopes,
   type SettingField,
   scopeOptions,
   typedShape,
@@ -144,7 +144,7 @@ const SHARE: SettingField = {
 
 describe('scope and family helpers', () => {
   it('lists the custom scopes and the rows that a change can go to', () => {
-    expect(customScopes([SHARE, { ...SHARE, key: 'mail.region', scopes: ['group', 'team'] }, FLAG])).toEqual(['team', 'group']);
+    expect(pickableScopes([SHARE, { ...SHARE, key: 'mail.region', scopes: ['group', 'team'] }, FLAG])).toEqual(['team', 'group']);
     expect(scopeOptions(SHARE, { scope: 'team', id: 'a1' })).toEqual([
       { value: 'global', label: 'Every tenant' },
       { value: 'tenant', label: 'This tenant' },
@@ -201,6 +201,77 @@ describe('Settings page with a key family and a custom scope', () => {
     fireEvent.click(within(card).getByRole('button', { name: /save/i }));
     expect(await within(card).findByText('Give each key part in lower case letters, digits, "_" or "-"')).toBeTruthy();
     expect(api.calls.filter((c) => c.method === 'PUT')).toEqual([]);
+  });
+});
+
+const DAILY: SettingField = {
+  ...SHARE,
+  key: 'gpu.group.video.daily',
+  module: 'gpu',
+  type: 'json',
+  nullable: true,
+  schema: { anyOf: [{ type: 'object' }, { const: 'none' }, { type: 'null' }] },
+  default: null,
+  effective: null,
+  description: 'The daily limit of one group',
+  scopes: ['environment'],
+  family: 'gpu.group.{group}.daily',
+  environment: 'staging',
+};
+
+describe('scopeOptions with an environment', () => {
+  it('names the environment of the read once and the reach of the global row', () => {
+    const own = [
+      { value: 'global', label: 'Every environment' },
+      { value: 'environment', label: 'This environment (staging)' },
+    ];
+    expect(scopeOptions(DAILY, null)).toEqual(own);
+    expect(scopeOptions(DAILY, { scope: 'environment', id: 'staging' })).toEqual(own);
+    expect(scopeOptions({ ...DAILY, scopes: ['environment', 'tenant'] }, null)[0]?.label).toBe('Every tenant and environment');
+  });
+});
+
+describe('draftSchema of a nullable JSON setting', () => {
+  it.each([
+    ['{"amount":"20","currency":"USD"}', { amount: '20', currency: 'USD' }],
+    ['"none"', 'none'],
+    ['null', null],
+    ['  ', null],
+  ])('turns the text %j into its value', (text, value) => {
+    expect(draftSchema(DAILY).safeParse({ value: text, reason: 'r', scope: 'environment' })).toMatchObject({ success: true, data: { value } });
+  });
+
+  it('refuses text that is not JSON, and an empty text without null', () => {
+    const issue = (field: SettingField, value: string) => draftSchema(field).safeParse({ value, reason: 'r', scope: 'global' }).error?.issues[0]?.message;
+    expect(issue(DAILY, 'none')).toMatch(/^This is not JSON/);
+    expect(issue({ ...DAILY, nullable: false }, '')).toMatch(/^This is not JSON/);
+  });
+});
+
+describe('Settings page with an environment key', () => {
+  it('saves to the environment of the app, then to the environment of the pick', async () => {
+    const api = fakeApi([
+      (c) => (c.method === 'GET' && c.path === '/settings' ? { body: [{ ...DAILY, environment: c.search.get('id') ?? 'staging' }] } : undefined),
+      (c) => (c.method === 'PUT' && c.path === `/settings/${DAILY.key}` ? { body: { key: DAILY.key } } : undefined),
+    ]);
+    render(
+      <WithConsole me={meOf(WRITER)} client={api.client} history={createMemoryHistory('/settings')}>
+        <Settings />
+      </WithConsole>,
+    );
+    const save = async (chip: string, text: string) => {
+      fireEvent.click(await screen.findByRole('button', { name: chip }));
+      fireEvent.change(screen.getByLabelText('Value (JSON)'), { target: { value: text } });
+      fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'pilot' } });
+      fireEvent.click(screen.getByRole('button', { name: /save/i }));
+    };
+    const puts = () => api.calls.filter((c) => c.method === 'PUT').map((c) => c.body);
+    await save('This environment (staging)', '"none"');
+    await waitFor(() => expect(puts()).toEqual([{ value: 'none', reason: 'pilot', scope: 'environment' }]));
+    fireEvent.change(screen.getByLabelText('Scope id'), { target: { value: 'production' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Show values' }));
+    await save('This environment (production)', '');
+    await waitFor(() => expect(puts()[1]).toEqual({ value: null, reason: 'pilot', scope: 'environment', id: 'production' }));
   });
 });
 

@@ -1,5 +1,6 @@
 /* GENERATED from date-range-filter.mts by pnpm --filter @launchwrighthq/ui kit-css. Do not edit. */
-@layer lw-kit {
+@layer theme, base, components.lw-kit, components.lw-console, utilities;
+@layer components.lw-kit {
 .lw-date-range-filter { display: inline-block; max-width: 100%; color: var(--lw-color-on-surface); font: 14px/20px var(--lw-font-sans); }
 .lw-date-range-filter .lw-popover { max-width: 100%; }
 .lw-date-range-filter .lw-date-range-filter__trigger[aria-expanded] {
@@ -48,7 +49,6 @@
 .lw-date-range-filter__note svg { flex: none; width: 16px; height: 16px; }
 .lw-date-range-filter__actions { display: flex; gap: 8px; margin-inline-start: auto; }
 .lw-date-range-filter__sheet { display: grid; gap: 12px; }
-.lw-date-range-filter__sheet .lw-select__label { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .lw-date-range-filter__sheet .lw-calendar { justify-content: center; }
 .lw-date-range-filter__sheet .lw-date-range-filter__note { padding: 0; }
 /* The panel with the presets on the left is 744 px wide. A narrower window puts them over the calendar. */

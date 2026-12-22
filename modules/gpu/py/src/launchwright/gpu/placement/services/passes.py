@@ -4,19 +4,21 @@
 container hold. A project provider after it binds ``PassSourceBinding(MySource(...))``, which
 reads the database, so every replica of the control process sees the same values.
 ``PlacementRunner.run_once`` reads the source first. A value that is not None replaces the plan of
-the fleet, the caps of the budget or the broker URL of the host env until the next read.
+the file, the daily cap of the file or the broker URL of the host env until the next read. A live
+setting still wins over it. ``demand`` holds for one pass only, and it changes no setting.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol
 
 from launchwright.kernel import LaunchwrightError
 
 from ...budget.services.budget import Budget
 from .plan import FleetPlan
+from .reconcile import PoolDemand
 
 if TYPE_CHECKING:
     from ...fleet.services.fleet import Fleet
@@ -30,6 +32,8 @@ class PassValues:
     #: The daily cap per currency in minor units, as ``budget.daily``.
     daily: Mapping[str, int] | None = None
     broker_url: str | None = None
+    #: What the project needs from each pool now, by pool name.
+    demand: Mapping[str, PoolDemand] = field(default_factory=dict)
 
 
 class PassSource(Protocol):

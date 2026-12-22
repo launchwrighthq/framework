@@ -4,7 +4,7 @@ import { z } from '@launchwrighthq/kernel';
 import { tmpDir } from '@launchwrighthq/testing';
 import { describe, expect, it } from 'vitest';
 import { type ConfigDocumentEntry, defaultOf, defineConfigRegistry, mergeConfigRegistries, pythonConfigRegistry, readConfigDocument, withPythonKeys } from '../../../src/index.mts';
-import { BATCH_KEY, LIMIT_FAMILY, projectDocument, pythonEntries, writeDocument } from '../../support/python-document.mts';
+import { BATCH_KEY, DAILY_FAMILY, DAILY_KEY, dailyEntry, LIMIT_FAMILY, projectDocument, pythonEntries, writeDocument } from '../../support/python-document.mts';
 import { registry } from '../../support/registry.mts';
 
 const emptyRegistry = defineConfigRegistry(z.object({}));
@@ -46,6 +46,19 @@ describe('pythonConfigRegistry', () => {
   it('fails with config.key.duplicate for a key that TS and Python both declare', () => {
     const py = pythonConfigRegistry(emptyRegistry, { version: 1, entries: [row({ key: 'feed.mode', module: 'feed', schema: { type: 'string' }, default: 'fast' })] });
     expect(() => mergeConfigRegistries(registry, py)).toThrow(expect.objectContaining({ code: 'config.key.duplicate', context: { key: 'feed.mode' } }));
+  });
+});
+
+describe('a Python family whose schema is an anyOf', () => {
+  const entry = pythonConfigRegistry(emptyRegistry, { version: 1, entries: [dailyEntry] }).entry(DAILY_KEY);
+
+  it.each([[{ amount: '20', currency: 'USD' }], ['none'], [null]])('accepts %j as the value of a member key', (value) => {
+    expect(entry).toMatchObject({ key: DAILY_FAMILY, scopes: ['environment'] });
+    expect(entry.schema.safeParse(value)).toMatchObject({ success: true, data: value });
+  });
+
+  it.each([['all'], [20], [{ amount: '20' }], [{ amount: 20, currency: 'USD' }]])('refuses %j as the value of a member key', (value) => {
+    expect(entry.schema.safeParse(value).success).toBe(false);
   });
 });
 

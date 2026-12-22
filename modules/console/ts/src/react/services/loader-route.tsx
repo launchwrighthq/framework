@@ -4,6 +4,7 @@ import { type ComponentType, type ReactNode, Suspense } from 'react';
 import { useConsole } from './context.tsx';
 import { useLoaderGrace } from './loader-grace.mts';
 import type { PageEntry } from './page.mts';
+import './css/screen.css';
 
 export function RouteLoading({ label }: { label: string }): ReactNode {
   const waiting = useLoaderGrace();

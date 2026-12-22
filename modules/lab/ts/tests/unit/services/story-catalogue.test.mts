@@ -45,7 +45,8 @@ describe('loadStoryCatalogue', () => {
     expect(framework.length).toBeGreaterThanOrEqual(48);
     expect(new Set(framework.map((s) => s.id)).size).toBe(framework.length);
     for (const story of framework) expect(STORY_GROUPS).toContain(story.group);
-    expect(framework.every((s) => s.from === `@launchwrighthq/ui/${kit}`)).toBe(true);
+    const paths = [`@launchwrighthq/ui/${kit}`, `@launchwrighthq/ui/${kit}/qr`];
+    for (const story of framework) expect(paths).toContain(story.from);
   });
 
   it.each(['react', 'solid'] as const)('gives each %s story its controls, presets, defaults and layout as plain data', (kit) => {

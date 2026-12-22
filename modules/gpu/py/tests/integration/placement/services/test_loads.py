@@ -8,7 +8,7 @@ from typing import Any
 
 import psycopg
 import pytest
-from launchwright.gpu import GpuModuleProvider
+from launchwright.gpu import GpuModuleProvider, group_affinity
 from launchwright.gpu.placement import PostgresLoads
 from launchwright.gpu.placement.services.loads import LoadSource
 from launchwright.kernel import make_container
@@ -77,3 +77,12 @@ async def test_the_container_of_a_rabbitmq_project_counts_a_queued_call(queued: 
     finally:
         await container.close()
     assert loads[KIND].queued == 1
+
+
+async def test_counts_the_jobs_of_each_group_apart(queued: str) -> None:
+    queue = PostgresQueueDriver({"url": queued, "table": JOBS})
+    for affinity in (None, "host-1", group_affinity("video"), group_affinity("video")):
+        await queue.enqueue(KIND, {}, tenant_id=None, affinity=affinity)
+    load = (await PostgresLoads(queued, JOBS).loads([KIND]))[KIND]
+    assert load.queued == 2
+    assert {name: part.queued for name, part in load.groups.items()} == {"video": 2}

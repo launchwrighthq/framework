@@ -8,12 +8,12 @@ import { dateShape, faultText } from '../../services/date-text.mts';
 import { DateInputMachine, HOUR_STEP, MINUTE_STEP, TimePartMachine } from '../../services/machines/date-input.mts';
 import { applyKey } from '../../services/machines/machine.mts';
 import { zoneCity } from '../../services/zoned-days.mts';
+import { Button } from './button.tsx';
 import { Calendar } from './calendar.tsx';
 import { cx, useKitClass, useKitText } from './context.tsx';
-import { Button } from './controls.tsx';
 import { useLocale, useTimeZone } from './facts.tsx';
 import { useKitMachine } from './machine.mts';
-import { Popover } from './overlays.tsx';
+import { Popover } from './popover.tsx';
 import '../../services/kit-css/date-input.css';
 
 export interface DateInputProps {
@@ -111,7 +111,7 @@ function Picker({ m, props, zone, locale, onDone }: PickerProps): ReactNode {
     </>
   );
   return (
-    <Popover className={k('picker')} triggerClassName={k('open')} title={props.label} label={face} open={m.state().open} onOpenChange={(open) => m.setOpen(open)}>
+    <Popover align="end" className={k('picker')} triggerClassName={k('open')} title={props.label} label={face} open={m.state().open} onOpenChange={(open) => m.setOpen(open)}>
       <Calendar autoFocus label={props.label} value={m.day()} onChange={pick} min={props.min} max={props.max} timeZone={zone} locale={locale} />
       {props.withTime ? <TimeRow m={m} zone={zone} onDone={onDone} /> : null}
     </Popover>

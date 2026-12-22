@@ -1,13 +1,12 @@
 // The kit: zod forms with the leave guard, the confirm dialog, the data hooks, the widget board
 // and the review components of the approvals queue.
-import { Input, Toaster } from '@launchwrighthq/ui/react';
+import { Input } from '@launchwrighthq/ui/react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { type ReactNode, useContext } from 'react';
+import { type ReactNode, useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
   ConsoleApiError,
-  ConsoleContext,
   createMemoryHistory,
   defineReview,
   defineWidget,
@@ -22,14 +21,9 @@ import {
   WidgetBoard,
   WidgetContext,
 } from '../../../src/react/index.mts';
-import { fakeApi, meOf, MODULES, preferenceRoutes, WithConsole } from '../../support/dom.tsx';
+import { fakeApi, meOf, MODULES, preferenceRoutes, Toasts, WithConsole } from '../../support/dom.tsx';
 
 afterEach(() => cleanup());
-
-function Toasts(): ReactNode {
-  const ctx = useContext(ConsoleContext);
-  return ctx ? <Toaster store={ctx.toasts} /> : null;
-}
 
 function wrap(children: ReactNode, path = '/form', permissions = ['console.enter']) {
   const history = createMemoryHistory(path);
@@ -195,6 +189,54 @@ describe('data hooks', () => {
     wrap(<Writer fails />);
     fireEvent.click(screen.getByRole('button', { name: 'write' }));
     expect((await screen.findByRole('alert')).textContent).toContain('That slug is taken.');
+  });
+
+  it('useWrite keeps a refusal out of the toasts with toastErrors false, and clears its sentence on the next run', async () => {
+    const answers: Array<{ resolve(): void; reject(err: Error): void }> = [];
+    function Writer(): ReactNode {
+      const write = useWrite(() => new Promise<void>((resolve, reject) => answers.push({ resolve, reject })), { toastErrors: false, refusals: { 'rbac.role.exists': 'That slug is taken.' } });
+      return (
+        <>
+          <button type="button" onClick={() => void write.run()}>
+            write
+          </button>
+          <output>{write.errorText ?? 'no error'}</output>
+        </>
+      );
+    }
+    wrap(<Writer />);
+    const button = screen.getByRole('button', { name: 'write' });
+    fireEvent.click(button);
+    await act(async () => answers[0]?.reject(new ConsoleApiError(409, 'rbac.role.exists', 'exists')));
+    expect(screen.getByText('That slug is taken.').tagName).toBe('OUTPUT');
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(button);
+    expect(await screen.findByText('no error')).toBeTruthy();
+    await act(async () => answers[1]?.reject(new Error('the network is down')));
+    expect(screen.getByText(/the network is down/).tagName).toBe('OUTPUT');
+  });
+
+  it('useWrite toasts a refusal that comes after the overlay closed', async () => {
+    const answers: Array<(err: Error) => void> = [];
+    function Writer(): ReactNode {
+      const [open, setOpen] = useState(true);
+      const write = useWrite(() => new Promise<void>((_resolve, reject) => answers.push(reject)), { toastErrors: !open });
+      return (
+        <>
+          <button type="button" onClick={() => void write.run()}>
+            write
+          </button>
+          <button type="button" onClick={() => setOpen(false)}>
+            close
+          </button>
+        </>
+      );
+    }
+    wrap(<Writer />);
+    fireEvent.click(screen.getByRole('button', { name: 'write' }));
+    fireEvent.click(screen.getByRole('button', { name: 'close' }));
+    await act(async () => answers[0]?.(new Error('the network is down')));
+    expect(screen.getByRole('alert').textContent).toContain('the network is down');
   });
 
   it('useWrite toasts the sentence that done gives from the result and the call arguments', async () => {

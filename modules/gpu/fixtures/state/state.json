@@ -1,0 +1,2065 @@
+{
+  "version": 1,
+  "environment": "production",
+  "at": "2026-12-22T18:48:00Z",
+  "intervalSeconds": 30,
+  "currency": [
+    "USD"
+  ],
+  "limits": [
+    {
+      "level": "environment",
+      "name": "production",
+      "mode": "run",
+      "daily": {
+        "USD": 12000
+      },
+      "maxGpus": 12,
+      "spent": {
+        "USD": 8340
+      },
+      "gpus": 7,
+      "reached": null,
+      "text": null,
+      "share": null,
+      "kept": {
+        "daily": {
+          "USD": 790
+        },
+        "gpus": 0
+      }
+    },
+    {
+      "level": "group",
+      "name": "chat",
+      "mode": "run",
+      "daily": {
+        "USD": 4000
+      },
+      "maxGpus": 4,
+      "spent": {
+        "USD": 2210
+      },
+      "gpus": 2,
+      "reached": null,
+      "text": null,
+      "share": {
+        "daily": {
+          "USD": 3000
+        },
+        "gpus": 1
+      },
+      "kept": {
+        "daily": {
+          "USD": 790
+        },
+        "gpus": 0
+      }
+    },
+    {
+      "level": "group",
+      "name": "video",
+      "mode": "run",
+      "daily": {
+        "USD": 5000
+      },
+      "maxGpus": 4,
+      "spent": {
+        "USD": 4130
+      },
+      "gpus": 4,
+      "reached": null,
+      "text": null,
+      "share": {
+        "daily": {
+          "USD": 2000
+        },
+        "gpus": 0
+      },
+      "kept": {
+        "daily": {
+          "USD": 0
+        },
+        "gpus": 0
+      }
+    },
+    {
+      "level": "group",
+      "name": "livestream",
+      "mode": "run",
+      "daily": {
+        "USD": 2000
+      },
+      "maxGpus": 2,
+      "spent": {
+        "USD": 2000
+      },
+      "gpus": 1,
+      "reached": "daily",
+      "text": "group livestream at 2000 of 2000 USD minor units",
+      "share": null,
+      "kept": null
+    },
+    {
+      "level": "group",
+      "name": "training",
+      "mode": "hold",
+      "daily": {
+        "USD": 1500
+      },
+      "maxGpus": 4,
+      "spent": {
+        "USD": 0
+      },
+      "gpus": 0,
+      "reached": null,
+      "text": null,
+      "share": null,
+      "kept": null
+    },
+    {
+      "level": "card",
+      "name": "rtx-4090",
+      "mode": "run",
+      "daily": {
+        "USD": 6000
+      },
+      "maxGpus": 6,
+      "spent": {
+        "USD": 4210
+      },
+      "gpus": 3,
+      "reached": null,
+      "text": null,
+      "share": null,
+      "kept": null
+    },
+    {
+      "level": "card",
+      "name": "a100-80",
+      "mode": "run",
+      "daily": null,
+      "maxGpus": 4,
+      "spent": {
+        "USD": 4130
+      },
+      "gpus": 4,
+      "reached": null,
+      "text": null,
+      "share": null,
+      "kept": null
+    },
+    {
+      "level": "card",
+      "name": "h100-80",
+      "mode": "run",
+      "daily": {
+        "USD": 3000
+      },
+      "maxGpus": null,
+      "spent": {
+        "USD": 0
+      },
+      "gpus": 0,
+      "reached": null,
+      "text": null,
+      "share": null,
+      "kept": null
+    },
+    {
+      "level": "supplier",
+      "name": "vast",
+      "mode": "run",
+      "daily": {
+        "USD": 10000
+      },
+      "maxGpus": null,
+      "spent": {
+        "USD": 6210
+      },
+      "gpus": 5,
+      "reached": null,
+      "text": null,
+      "share": null,
+      "kept": null
+    },
+    {
+      "level": "supplier",
+      "name": "runpod",
+      "mode": "run",
+      "daily": {
+        "USD": 4000
+      },
+      "maxGpus": null,
+      "spent": {
+        "USD": 2130
+      },
+      "gpus": 2,
+      "reached": null,
+      "text": null,
+      "share": null,
+      "kept": null
+    },
+    {
+      "level": "supplier",
+      "name": "local-docker",
+      "mode": "run",
+      "daily": null,
+      "maxGpus": null,
+      "spent": {
+        "USD": 0
+      },
+      "gpus": 0,
+      "reached": null,
+      "text": null,
+      "share": null,
+      "kept": null
+    }
+  ],
+  "groups": [
+    {
+      "name": "chat",
+      "cards": [
+        "rtx-4090"
+      ],
+      "pools": [
+        "chat"
+      ],
+      "graceSeconds": 600,
+      "queued": "wait"
+    },
+    {
+      "name": "video",
+      "cards": [
+        "a100-80"
+      ],
+      "pools": [
+        "video-short",
+        "video-long"
+      ],
+      "graceSeconds": 600,
+      "queued": "wait"
+    },
+    {
+      "name": "livestream",
+      "cards": [
+        "rtx-4090"
+      ],
+      "pools": [
+        "live"
+      ],
+      "graceSeconds": 600,
+      "queued": "wait"
+    },
+    {
+      "name": "training",
+      "cards": [
+        "a100-80"
+      ],
+      "pools": [
+        "train"
+      ],
+      "graceSeconds": 600,
+      "queued": "fail"
+    }
+  ],
+  "pools": [
+    {
+      "name": "chat",
+      "group": "chat",
+      "services": [
+        "text.chat"
+      ],
+      "min": 1,
+      "max": 3,
+      "hosts": 3,
+      "want": null,
+      "cut": null,
+      "reason": null,
+      "text": null,
+      "since": null,
+      "error": null
+    },
+    {
+      "name": "video-short",
+      "group": "video",
+      "services": [
+        "video.short"
+      ],
+      "min": 0,
+      "max": 2,
+      "hosts": 1,
+      "want": null,
+      "cut": null,
+      "reason": null,
+      "text": null,
+      "since": null,
+      "error": null
+    },
+    {
+      "name": "video-long",
+      "group": "video",
+      "services": [
+        "video.long"
+      ],
+      "min": 0,
+      "max": 2,
+      "hosts": 1,
+      "want": null,
+      "cut": null,
+      "reason": null,
+      "text": null,
+      "since": null,
+      "error": null
+    },
+    {
+      "name": "live",
+      "group": "livestream",
+      "services": [
+        "video.short"
+      ],
+      "min": 0,
+      "max": 2,
+      "hosts": 1,
+      "want": 3,
+      "cut": "want 3 is above max 2",
+      "reason": "limit",
+      "text": "group livestream at 2000 of 2000 USD minor units",
+      "since": "2026-12-22T18:20:00Z",
+      "error": null
+    },
+    {
+      "name": "train",
+      "group": "training",
+      "services": [
+        "lora.train"
+      ],
+      "min": 0,
+      "max": 4,
+      "hosts": 0,
+      "want": null,
+      "cut": null,
+      "reason": "hold",
+      "text": "group training is on hold",
+      "since": "2026-12-21T09:00:00Z",
+      "error": "vast: no offer under the price cap"
+    }
+  ],
+  "cards": [
+    {
+      "name": "rtx-4090",
+      "vramGb": 24,
+      "maxPriceMinor": 60
+    },
+    {
+      "name": "a100-80",
+      "vramGb": 80,
+      "maxPriceMinor": 160
+    },
+    {
+      "name": "h100-80",
+      "vramGb": 80,
+      "maxPriceMinor": 300
+    }
+  ],
+  "cardSets": {
+    "large": [
+      "a100-80",
+      "h100-80"
+    ]
+  },
+  "suppliers": [
+    "vast",
+    "runpod",
+    "local-docker"
+  ],
+  "services": [
+    "text-chat",
+    "video-short",
+    "video-long",
+    "lora-train"
+  ],
+  "hosts": [
+    {
+      "id": "h-chat-1",
+      "label": "lw-production-chat-1",
+      "pool": "chat",
+      "group": "chat",
+      "card": "rtx-4090",
+      "gpus": 1,
+      "supplier": "vast",
+      "state": "ready",
+      "busy": true,
+      "owned": false,
+      "priceMinor": 45,
+      "currency": "USD",
+      "spentMinor": 900,
+      "createdAt": "2026-12-22T04:00:00Z",
+      "idleSince": "2026-12-22T18:47:00Z",
+      "stopAt": null,
+      "purpose": null,
+      "waitsForImage": false
+    },
+    {
+      "id": "h-chat-2",
+      "label": "lw-production-chat-2",
+      "pool": "chat",
+      "group": "chat",
+      "card": "rtx-4090",
+      "gpus": 1,
+      "supplier": "runpod",
+      "state": "ready",
+      "busy": false,
+      "owned": false,
+      "priceMinor": 55,
+      "currency": "USD",
+      "spentMinor": 130,
+      "createdAt": "2026-12-22T16:30:00Z",
+      "idleSince": "2026-12-22T18:47:00Z",
+      "stopAt": null,
+      "purpose": null,
+      "waitsForImage": true
+    },
+    {
+      "id": "h-chat-3",
+      "label": "lw-production-chat-3",
+      "pool": "chat",
+      "group": "chat",
+      "card": "rtx-4090",
+      "gpus": 1,
+      "supplier": "local-docker",
+      "state": "ready",
+      "busy": false,
+      "owned": true,
+      "priceMinor": 0,
+      "currency": "USD",
+      "spentMinor": 0,
+      "createdAt": "2026-12-20T08:00:00Z",
+      "idleSince": "2026-12-22T18:47:00Z",
+      "stopAt": null,
+      "purpose": null,
+      "waitsForImage": false
+    },
+    {
+      "id": "h-short-1",
+      "label": "lw-production-video-short-1",
+      "pool": "video-short",
+      "group": "video",
+      "card": "a100-80",
+      "gpus": 2,
+      "supplier": "vast",
+      "state": "ready",
+      "busy": false,
+      "owned": false,
+      "priceMinor": 255,
+      "currency": "USD",
+      "spentMinor": 1100,
+      "createdAt": "2026-12-22T14:00:00Z",
+      "idleSince": "2026-12-22T18:47:00Z",
+      "stopAt": null,
+      "purpose": null,
+      "waitsForImage": false
+    },
+    {
+      "id": "h-long-1",
+      "label": "lw-production-video-long-1",
+      "pool": "video-long",
+      "group": "video",
+      "card": "a100-80",
+      "gpus": 2,
+      "supplier": "vast",
+      "state": "ready",
+      "busy": true,
+      "owned": false,
+      "priceMinor": 255,
+      "currency": "USD",
+      "spentMinor": 2030,
+      "createdAt": "2026-12-22T10:50:00Z",
+      "idleSince": "2026-12-22T18:47:00Z",
+      "stopAt": null,
+      "purpose": null,
+      "waitsForImage": false
+    },
+    {
+      "id": "h-live-1",
+      "label": "lw-production-live-1",
+      "pool": "live",
+      "group": "livestream",
+      "card": "rtx-4090",
+      "gpus": 1,
+      "supplier": "runpod",
+      "state": "ready",
+      "busy": true,
+      "owned": false,
+      "priceMinor": 60,
+      "currency": "USD",
+      "spentMinor": 700,
+      "createdAt": "2026-12-22T07:10:00Z",
+      "idleSince": "2026-12-22T18:47:00Z",
+      "stopAt": "2026-12-22T18:58:00Z",
+      "purpose": null,
+      "waitsForImage": false
+    }
+  ],
+  "values": [
+    {
+      "key": "gpu.limit.mode",
+      "value": "run",
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.limit.daily",
+      "value": {
+        "USD": 12000
+      },
+      "level": "environment",
+      "source": "file",
+      "own": true
+    },
+    {
+      "key": "gpu.limit.max_gpus",
+      "value": 12,
+      "level": "environment",
+      "source": "file",
+      "own": true
+    },
+    {
+      "key": "gpu.limit.grace_seconds",
+      "value": 600,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.limit.queued",
+      "value": "wait",
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.limit.warn_percent",
+      "value": 80,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.defaults.suppliers",
+      "value": [
+        "vast",
+        "runpod"
+      ],
+      "level": "defaults",
+      "source": "file",
+      "own": true
+    },
+    {
+      "key": "gpu.defaults.order",
+      "value": "listed",
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.defaults.max_price_minor",
+      "value": null,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.defaults.idle_seconds",
+      "value": 300,
+      "level": "defaults",
+      "source": "file",
+      "own": true
+    },
+    {
+      "key": "gpu.defaults.rent_after_seconds",
+      "value": 30,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.defaults.ready_deadline_seconds",
+      "value": 1200,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.defaults.geolocation",
+      "value": [
+        "US",
+        "CA",
+        "DE",
+        "NL"
+      ],
+      "level": "defaults",
+      "source": "file",
+      "own": true
+    },
+    {
+      "key": "gpu.defaults.min_reliability",
+      "value": 0.98,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.defaults.min_inet_down_mbps",
+      "value": 200,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.defaults.spot",
+      "value": false,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.defaults.daily",
+      "value": null,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.defaults.max_gpus",
+      "value": null,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.defaults.grace_seconds",
+      "value": 600,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.defaults.queued",
+      "value": "wait",
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.chat.mode",
+      "value": "run",
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.chat.cards",
+      "value": [
+        "rtx-4090"
+      ],
+      "level": "group",
+      "source": "file",
+      "own": true
+    },
+    {
+      "key": "gpu.group.chat.suppliers",
+      "value": [
+        "vast",
+        "runpod"
+      ],
+      "level": "defaults",
+      "source": "file",
+      "own": false
+    },
+    {
+      "key": "gpu.group.chat.order",
+      "value": "listed",
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.chat.max_price_minor",
+      "value": null,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.chat.idle_seconds",
+      "value": 300,
+      "level": "defaults",
+      "source": "file",
+      "own": false
+    },
+    {
+      "key": "gpu.group.chat.rent_after_seconds",
+      "value": 30,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.chat.ready_deadline_seconds",
+      "value": 1200,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.chat.geolocation",
+      "value": [
+        "US",
+        "CA",
+        "DE",
+        "NL"
+      ],
+      "level": "defaults",
+      "source": "file",
+      "own": false
+    },
+    {
+      "key": "gpu.group.chat.min_reliability",
+      "value": 0.98,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.chat.min_inet_down_mbps",
+      "value": 200,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.chat.spot",
+      "value": false,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.chat.daily",
+      "value": {
+        "USD": 4000
+      },
+      "level": "group",
+      "source": "file",
+      "own": true
+    },
+    {
+      "key": "gpu.group.chat.max_gpus",
+      "value": 4,
+      "level": "group",
+      "source": "file",
+      "own": true
+    },
+    {
+      "key": "gpu.group.chat.grace_seconds",
+      "value": 600,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.chat.queued",
+      "value": "wait",
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.chat.share_daily",
+      "value": {
+        "USD": 3000
+      },
+      "level": "group",
+      "source": "file",
+      "own": true
+    },
+    {
+      "key": "gpu.group.chat.share_gpus",
+      "value": 1,
+      "level": "group",
+      "source": "file",
+      "own": true
+    },
+    {
+      "key": "gpu.group.video.mode",
+      "value": "run",
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.video.cards",
+      "value": [
+        "a100-80"
+      ],
+      "level": "group",
+      "source": "file",
+      "own": true
+    },
+    {
+      "key": "gpu.group.video.suppliers",
+      "value": [
+        "vast",
+        "runpod"
+      ],
+      "level": "defaults",
+      "source": "file",
+      "own": false
+    },
+    {
+      "key": "gpu.group.video.order",
+      "value": "listed",
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.video.max_price_minor",
+      "value": null,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.video.idle_seconds",
+      "value": 300,
+      "level": "defaults",
+      "source": "file",
+      "own": false
+    },
+    {
+      "key": "gpu.group.video.rent_after_seconds",
+      "value": 30,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.video.ready_deadline_seconds",
+      "value": 1200,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.video.geolocation",
+      "value": [
+        "US",
+        "CA",
+        "DE",
+        "NL"
+      ],
+      "level": "defaults",
+      "source": "file",
+      "own": false
+    },
+    {
+      "key": "gpu.group.video.min_reliability",
+      "value": 0.98,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.video.min_inet_down_mbps",
+      "value": 200,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.video.spot",
+      "value": false,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.video.daily",
+      "value": {
+        "USD": 5000
+      },
+      "level": "group",
+      "source": "live",
+      "own": true
+    },
+    {
+      "key": "gpu.group.video.max_gpus",
+      "value": 4,
+      "level": "group",
+      "source": "file",
+      "own": true
+    },
+    {
+      "key": "gpu.group.video.grace_seconds",
+      "value": 600,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.video.queued",
+      "value": "wait",
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.video.share_daily",
+      "value": {
+        "USD": 2000
+      },
+      "level": "group",
+      "source": "file",
+      "own": true
+    },
+    {
+      "key": "gpu.group.video.share_gpus",
+      "value": null,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.livestream.mode",
+      "value": "run",
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.livestream.cards",
+      "value": [
+        "rtx-4090"
+      ],
+      "level": "group",
+      "source": "file",
+      "own": true
+    },
+    {
+      "key": "gpu.group.livestream.suppliers",
+      "value": [
+        "runpod"
+      ],
+      "level": "group",
+      "source": "file",
+      "own": true
+    },
+    {
+      "key": "gpu.group.livestream.order",
+      "value": "listed",
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.livestream.max_price_minor",
+      "value": null,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.livestream.idle_seconds",
+      "value": 300,
+      "level": "defaults",
+      "source": "file",
+      "own": false
+    },
+    {
+      "key": "gpu.group.livestream.rent_after_seconds",
+      "value": 30,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.livestream.ready_deadline_seconds",
+      "value": 1200,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.livestream.geolocation",
+      "value": [
+        "US",
+        "CA",
+        "DE",
+        "NL"
+      ],
+      "level": "defaults",
+      "source": "file",
+      "own": false
+    },
+    {
+      "key": "gpu.group.livestream.min_reliability",
+      "value": 0.98,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.livestream.min_inet_down_mbps",
+      "value": 200,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.livestream.spot",
+      "value": false,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.livestream.daily",
+      "value": {
+        "USD": 2000
+      },
+      "level": "group",
+      "source": "file",
+      "own": true
+    },
+    {
+      "key": "gpu.group.livestream.max_gpus",
+      "value": 2,
+      "level": "group",
+      "source": "file",
+      "own": true
+    },
+    {
+      "key": "gpu.group.livestream.grace_seconds",
+      "value": 600,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.livestream.queued",
+      "value": "wait",
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.livestream.share_daily",
+      "value": null,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.livestream.share_gpus",
+      "value": null,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.training.mode",
+      "value": "hold",
+      "level": "group",
+      "source": "live",
+      "own": true
+    },
+    {
+      "key": "gpu.group.training.cards",
+      "value": [
+        "a100-80"
+      ],
+      "level": "group",
+      "source": "file",
+      "own": true
+    },
+    {
+      "key": "gpu.group.training.suppliers",
+      "value": [
+        "vast"
+      ],
+      "level": "group",
+      "source": "file",
+      "own": true
+    },
+    {
+      "key": "gpu.group.training.order",
+      "value": "listed",
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.training.max_price_minor",
+      "value": null,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.training.idle_seconds",
+      "value": 300,
+      "level": "defaults",
+      "source": "file",
+      "own": false
+    },
+    {
+      "key": "gpu.group.training.rent_after_seconds",
+      "value": 30,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.training.ready_deadline_seconds",
+      "value": 1200,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.training.geolocation",
+      "value": [
+        "US",
+        "CA",
+        "DE",
+        "NL"
+      ],
+      "level": "defaults",
+      "source": "file",
+      "own": false
+    },
+    {
+      "key": "gpu.group.training.min_reliability",
+      "value": 0.98,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.training.min_inet_down_mbps",
+      "value": 200,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.training.spot",
+      "value": false,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.training.daily",
+      "value": {
+        "USD": 1500
+      },
+      "level": "group",
+      "source": "file",
+      "own": true
+    },
+    {
+      "key": "gpu.group.training.max_gpus",
+      "value": 4,
+      "level": "group",
+      "source": "file",
+      "own": true
+    },
+    {
+      "key": "gpu.group.training.grace_seconds",
+      "value": 600,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.training.queued",
+      "value": "fail",
+      "level": "group",
+      "source": "file",
+      "own": true
+    },
+    {
+      "key": "gpu.group.training.share_daily",
+      "value": null,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.group.training.share_gpus",
+      "value": null,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.chat.mode",
+      "value": "run",
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.chat.cards",
+      "value": [
+        "rtx-4090"
+      ],
+      "level": "group",
+      "source": "file",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.chat.suppliers",
+      "value": [
+        "vast",
+        "runpod"
+      ],
+      "level": "defaults",
+      "source": "file",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.chat.order",
+      "value": "listed",
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.chat.max_price_minor",
+      "value": null,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.chat.idle_seconds",
+      "value": 300,
+      "level": "defaults",
+      "source": "file",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.chat.rent_after_seconds",
+      "value": 30,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.chat.ready_deadline_seconds",
+      "value": 1200,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.chat.geolocation",
+      "value": [
+        "US",
+        "CA",
+        "DE",
+        "NL"
+      ],
+      "level": "defaults",
+      "source": "file",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.chat.min_reliability",
+      "value": 0.98,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.chat.min_inet_down_mbps",
+      "value": 200,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.chat.spot",
+      "value": false,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.chat.min",
+      "value": 1,
+      "level": "pool",
+      "source": "file",
+      "own": true
+    },
+    {
+      "key": "gpu.pool.chat.max",
+      "value": 3,
+      "level": "pool",
+      "source": "file",
+      "own": true
+    },
+    {
+      "key": "gpu.pool.chat.warm",
+      "value": 0,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.chat.batch",
+      "value": 1,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.video-short.mode",
+      "value": "run",
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.video-short.cards",
+      "value": [
+        "a100-80"
+      ],
+      "level": "group",
+      "source": "file",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.video-short.suppliers",
+      "value": [
+        "vast",
+        "runpod"
+      ],
+      "level": "defaults",
+      "source": "file",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.video-short.order",
+      "value": "listed",
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.video-short.max_price_minor",
+      "value": null,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.video-short.idle_seconds",
+      "value": 300,
+      "level": "defaults",
+      "source": "file",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.video-short.rent_after_seconds",
+      "value": 30,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.video-short.ready_deadline_seconds",
+      "value": 1200,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.video-short.geolocation",
+      "value": [
+        "US",
+        "CA",
+        "DE",
+        "NL"
+      ],
+      "level": "defaults",
+      "source": "file",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.video-short.min_reliability",
+      "value": 0.98,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.video-short.min_inet_down_mbps",
+      "value": 200,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.video-short.spot",
+      "value": false,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.video-short.min",
+      "value": 0,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.video-short.max",
+      "value": 2,
+      "level": "pool",
+      "source": "file",
+      "own": true
+    },
+    {
+      "key": "gpu.pool.video-short.warm",
+      "value": 0,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.video-short.batch",
+      "value": 1,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.video-long.mode",
+      "value": "run",
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.video-long.cards",
+      "value": [
+        "a100-80"
+      ],
+      "level": "group",
+      "source": "file",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.video-long.suppliers",
+      "value": [
+        "vast",
+        "runpod"
+      ],
+      "level": "defaults",
+      "source": "file",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.video-long.order",
+      "value": "listed",
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.video-long.max_price_minor",
+      "value": null,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.video-long.idle_seconds",
+      "value": 120,
+      "level": "pool",
+      "source": "file",
+      "own": true
+    },
+    {
+      "key": "gpu.pool.video-long.rent_after_seconds",
+      "value": 30,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.video-long.ready_deadline_seconds",
+      "value": 1200,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.video-long.geolocation",
+      "value": [
+        "US",
+        "CA",
+        "DE",
+        "NL"
+      ],
+      "level": "defaults",
+      "source": "file",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.video-long.min_reliability",
+      "value": 0.98,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.video-long.min_inet_down_mbps",
+      "value": 200,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.video-long.spot",
+      "value": false,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.video-long.min",
+      "value": 0,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.video-long.max",
+      "value": 2,
+      "level": "pool",
+      "source": "file",
+      "own": true
+    },
+    {
+      "key": "gpu.pool.video-long.warm",
+      "value": 0,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.video-long.batch",
+      "value": 1,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.live.mode",
+      "value": "run",
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.live.cards",
+      "value": [
+        "rtx-4090"
+      ],
+      "level": "group",
+      "source": "file",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.live.suppliers",
+      "value": [
+        "runpod"
+      ],
+      "level": "group",
+      "source": "file",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.live.order",
+      "value": "listed",
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.live.max_price_minor",
+      "value": null,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.live.idle_seconds",
+      "value": 300,
+      "level": "defaults",
+      "source": "file",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.live.rent_after_seconds",
+      "value": 30,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.live.ready_deadline_seconds",
+      "value": 1200,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.live.geolocation",
+      "value": [
+        "US",
+        "CA",
+        "DE",
+        "NL"
+      ],
+      "level": "defaults",
+      "source": "file",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.live.min_reliability",
+      "value": 0.98,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.live.min_inet_down_mbps",
+      "value": 200,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.live.spot",
+      "value": false,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.live.min",
+      "value": 0,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.live.max",
+      "value": 2,
+      "level": "pool",
+      "source": "file",
+      "own": true
+    },
+    {
+      "key": "gpu.pool.live.warm",
+      "value": 0,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.live.batch",
+      "value": 1,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.train.mode",
+      "value": "run",
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.train.cards",
+      "value": [
+        "a100-80"
+      ],
+      "level": "group",
+      "source": "file",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.train.suppliers",
+      "value": [
+        "vast"
+      ],
+      "level": "group",
+      "source": "file",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.train.order",
+      "value": "listed",
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.train.max_price_minor",
+      "value": null,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.train.idle_seconds",
+      "value": 300,
+      "level": "defaults",
+      "source": "file",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.train.rent_after_seconds",
+      "value": 30,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.train.ready_deadline_seconds",
+      "value": 1200,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.train.geolocation",
+      "value": [
+        "US",
+        "CA",
+        "DE",
+        "NL"
+      ],
+      "level": "defaults",
+      "source": "file",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.train.min_reliability",
+      "value": 0.98,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.train.min_inet_down_mbps",
+      "value": 200,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.train.spot",
+      "value": false,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.train.min",
+      "value": 0,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.train.max",
+      "value": 4,
+      "level": "pool",
+      "source": "file",
+      "own": true
+    },
+    {
+      "key": "gpu.pool.train.warm",
+      "value": 0,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.pool.train.batch",
+      "value": 1,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.card.rtx-4090.mode",
+      "value": "run",
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.card.rtx-4090.daily",
+      "value": {
+        "USD": 6000
+      },
+      "level": "environment",
+      "source": "file",
+      "own": true
+    },
+    {
+      "key": "gpu.card.rtx-4090.max_gpus",
+      "value": 6,
+      "level": "environment",
+      "source": "file",
+      "own": true
+    },
+    {
+      "key": "gpu.card.rtx-4090.max_price_minor",
+      "value": 60,
+      "level": "environment",
+      "source": "file",
+      "own": true
+    },
+    {
+      "key": "gpu.card.a100-80.mode",
+      "value": "run",
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.card.a100-80.daily",
+      "value": null,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.card.a100-80.max_gpus",
+      "value": 4,
+      "level": "environment",
+      "source": "file",
+      "own": true
+    },
+    {
+      "key": "gpu.card.a100-80.max_price_minor",
+      "value": 160,
+      "level": "environment",
+      "source": "file",
+      "own": true
+    },
+    {
+      "key": "gpu.card.h100-80.mode",
+      "value": "run",
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.card.h100-80.daily",
+      "value": {
+        "USD": 3000
+      },
+      "level": "environment",
+      "source": "file",
+      "own": true
+    },
+    {
+      "key": "gpu.card.h100-80.max_gpus",
+      "value": null,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.card.h100-80.max_price_minor",
+      "value": 300,
+      "level": "environment",
+      "source": "file",
+      "own": true
+    },
+    {
+      "key": "gpu.supplier.vast.mode",
+      "value": "run",
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.supplier.vast.daily",
+      "value": {
+        "USD": 10000
+      },
+      "level": "environment",
+      "source": "file",
+      "own": true
+    },
+    {
+      "key": "gpu.supplier.vast.max_gpus",
+      "value": null,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.supplier.runpod.mode",
+      "value": "run",
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.supplier.runpod.daily",
+      "value": {
+        "USD": 4000
+      },
+      "level": "environment",
+      "source": "file",
+      "own": true
+    },
+    {
+      "key": "gpu.supplier.runpod.max_gpus",
+      "value": null,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.supplier.local-docker.mode",
+      "value": "run",
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.supplier.local-docker.daily",
+      "value": null,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.supplier.local-docker.max_gpus",
+      "value": null,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.service.text-chat.copies",
+      "value": 2,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.service.text-chat.ready_seconds",
+      "value": 600,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.service.text-chat.stall_seconds",
+      "value": 300,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.service.video-short.copies",
+      "value": 1,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.service.video-short.ready_seconds",
+      "value": 600,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.service.video-short.stall_seconds",
+      "value": 300,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.service.video-long.copies",
+      "value": 1,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.service.video-long.ready_seconds",
+      "value": 600,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.service.video-long.stall_seconds",
+      "value": 300,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.service.lora-train.copies",
+      "value": 1,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.service.lora-train.ready_seconds",
+      "value": 600,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    },
+    {
+      "key": "gpu.service.lora-train.stall_seconds",
+      "value": 300,
+      "level": "built in",
+      "source": "built in",
+      "own": false
+    }
+  ],
+  "unused": [
+    "gpu.group.music.daily",
+    "gpu.group.music.max_gpus"
+  ],
+  "notes": [
+    "pool live: want 3 is above max 2"
+  ],
+  "unclaimedRows": 0
+}

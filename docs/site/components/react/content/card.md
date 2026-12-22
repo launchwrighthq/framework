@@ -69,4 +69,4 @@ import { Card } from '@launchwrighthq/ui/react';
 ## Links
 
 - <a href="/framework/examples/admin/ui-elements/content" target="_self">Open in the Admin example</a>
-- [The source of Card on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/display.tsx)
+- [The source of Card on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/react/services/card.tsx)

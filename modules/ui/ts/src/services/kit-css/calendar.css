@@ -1,5 +1,6 @@
 /* GENERATED from calendar.mts by pnpm --filter @launchwrighthq/ui kit-css. Do not edit. */
-@layer lw-kit {
+@layer theme, base, components.lw-kit, components.lw-console, utilities;
+@layer components.lw-kit {
 .lw-calendar { display: flex; gap: 36px; color: var(--lw-color-on-surface); font: 14px/20px var(--lw-font-sans); }
 /* The height of six weeks, so a turn to another month moves nothing under the calendar. */
 .lw-calendar__month { width: 252px; min-height: 280px; }

@@ -7,12 +7,16 @@ export type { ColorRole, ColorRoles, Neutral, RoleOverrides, ThemeTokens, TokenS
 export { assertContrast, checkContrast, CONTRAST_PAIRS, contrastRatio, MIN_RATIO } from './services/contrast.mts';
 export type { ContrastFinding, ContrastKind, ContrastPair } from './services/contrast.mts';
 export type { Scale } from './services/css.mts';
+export { CONSOLE_LAYER, KIT_LAYER, LAYER_ORDER, layeredCss } from './services/css-layers.mts';
 export { KIT_CSS } from './services/kit-css.mts';
 export { COMPONENTS, initialsOf, KIT_PARTS, kitClass } from './services/classes.mts';
 export type { ComponentName, ComponentOverrides, PartOf } from './services/classes.mts';
 export type { MailLayout, OgLayout, Theme, ThemeInput } from './services/theme.mts';
+export { sidebarTokens } from './services/sidebar.mts';
+export type { SidebarOverrides, SidebarTokens } from './services/sidebar.mts';
+export { SIDEBAR_COLORS, SIDEBAR_ROLES, type SidebarColors, type SidebarRole } from './services/sidebar-colors.mts';
 export { createToastStore, ERROR_TOAST_MS, TOAST_KEYS, TOAST_WORDS, toastPresets } from './services/toasts.mts';
-export type { Toast, ToastableError, ToastInput, ToastPresets, ToastStore, ToastStoreOptions, ToastTone, ToastWords } from './services/toasts.mts';
+export type { Toast, ToastableError, ToastAction, ToastInput, ToastPresets, ToastPromiseStates, ToastState, ToastStore, ToastStoreOptions, ToastTone, ToastWords } from './services/toasts.mts';
 export { dismissOtherOverlays, hasOpenOverlay, isTopOverlay, openOverlayCount, subscribeOverlays, trackOverlay } from './services/overlay-stack.mts';
 export type { TrackOverlayOptions } from './services/overlay-stack.mts';
 export { filterOptions, pageWindow, relativeTime, timeOf } from './services/kit-rules.mts';

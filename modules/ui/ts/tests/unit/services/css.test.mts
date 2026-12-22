@@ -94,6 +94,24 @@ describe('KIT_CSS', () => {
     expect(KIT_CSS.match(/animation: lw-shimmer/g)).toHaveLength(1);
   });
 
+  it('gives the count pill and its placeholder one height and one alignment', () => {
+    expect([rule(KIT_CSS, '.lw-badge').get('height'), rule(KIT_CSS, '\n.lw-skeleton.lw-count--loading').get('height')]).toEqual(['20px', '20px']);
+    expect([rule(KIT_CSS, '.lw-count').get('vertical-align'), rule(KIT_CSS, '.lw-count').get('font-variant-numeric')]).toEqual(['middle', 'tabular-nums']);
+  });
+
+  it('gives each sheet size its width, and the full width on a narrower screen', () => {
+    const widths = { sm: 384, lg: 512, xl: 576, '2xl': 672, '3xl': 768 };
+    for (const [size, px] of Object.entries(widths)) expect(rule(KIT_CSS, `\n.lw-sheet--${size}`).get('width')).toBe(`min(${px}px, 100%)`);
+    expect(rule(KIT_CSS, '\n.lw-sheet').get('width')).toBe('min(448px, 100%)');
+  });
+
+  it('keeps the sheet footer at the bottom edge on the surface of the sheet, over the full width', () => {
+    const row = rule(KIT_CSS, '\n.lw-sheet__footer');
+    expect([row.get('position'), row.get('bottom'), row.get('margin')]).toEqual(['sticky', '0', '8px -24px -24px']);
+    expect(rule(KIT_CSS, '\n.lw-sheet__body').get('padding')).toBe('0 24px');
+    expect(row.get('background')).toBe(rule(KIT_CSS, '\n.lw-sheet').get('background'));
+  });
+
   it('spaces the blocks of a tab panel and a card body', () => {
     expect(KIT_CSS).toContain('.lw-tabs__panel > * + * { margin-top: 20px; }');
     expect(KIT_CSS).toContain('.lw-card__body > * + * { margin-top: 16px; }');
@@ -101,7 +119,7 @@ describe('KIT_CSS', () => {
 
   it('keeps the label of each fixed-height control on one line in a narrow cell', () => {
     // Without nowrap, the label of a copy button in a narrow table cell wraps out of its fixed-height box.
-    const selectors = ['.lw-popover__trigger', '.lw-menu__trigger', '.lw-copy-button, .lw-toggle-group__item', '.lw-pager__item'];
+    const selectors = ['.lw-popover__trigger', '.lw-menu__trigger', '.lw-copy-button', '.lw-toggle-group__item', '.lw-pager__item'];
     const boxes = selectors.map((selector) => {
       const control = rule(KIT_CSS, selector);
       return [control.get('white-space'), control.get('flex')];
@@ -197,7 +215,7 @@ describe('KIT_CSS', () => {
   });
 
   it('gives the fields the outline border and the cards the card shadow', () => {
-    expect(rule(KIT_CSS, '.lw-input__field, .lw-select__field').get('border')).toBe('1px solid var(--lw-color-outline)');
+    for (const field of ['.lw-input__field', '.lw-select__field']) expect(rule(KIT_CSS, field).get('border')).toBe('1px solid var(--lw-color-outline)');
     expect(rule(KIT_CSS, '.lw-card').get('box-shadow')).toBe('var(--lw-shadow-card)');
     expect(rule(KIT_CSS, '.lw-card').get('border-radius')).toBe('var(--lw-radius-md)');
   });
@@ -239,7 +257,7 @@ describe('KIT_CSS', () => {
 
   it('keeps a disabled or loading button free of hover and press', () => {
     const states = KIT_CSS.split('\n').filter((line) => /^\.lw-button[a-z-]*:(hover|active)/.test(line));
-    expect(states.length).toBe(8);
+    expect(states.length).toBe(12);
     expect(states.filter((line) => !line.includes(live))).toEqual([]);
   });
 

@@ -68,6 +68,7 @@ export {
   type ConfigAuditRow,
   type ConfigField,
   type ConfigFieldType,
+  type ConfigGuard,
   type ConfigListRow,
   type ConfigScope,
   ConfigService,

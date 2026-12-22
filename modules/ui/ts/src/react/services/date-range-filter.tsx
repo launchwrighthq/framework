@@ -9,13 +9,15 @@ import { faultText } from '../../services/date-text.mts';
 import { CUSTOM_RANGE, DateRangeMachine, type RangeEnd } from '../../services/machines/date-range.mts';
 import { TWO_MONTHS_FROM } from '../../services/min-width.mts';
 import { zoneCity } from '../../services/zoned-days.mts';
+import { Button } from './button.tsx';
 import { Calendar } from './calendar.tsx';
 import { cx, useKitClass, useKitText } from './context.tsx';
-import { Button, Select } from './controls.tsx';
 import { useLocale, useNow, useTimeZone } from './facts.tsx';
 import { useKitMachine } from './machine.mts';
 import { useMinWidth } from './min-width.mts';
-import { Popover, Sheet } from './overlays.tsx';
+import { Popover } from './popover.tsx';
+import { Select } from './select.tsx';
+import { Sheet } from './sheet.tsx';
 import '../../services/kit-css/date-range-filter.css';
 
 export interface DateRangeFilterProps {
@@ -196,7 +198,7 @@ function NarrowPanel({ part }: { part: PartProps }): ReactNode {
   return (
     <Sheet open={m.state().open} onClose={() => m.setOpen(false)} side="bottom" title={props.label}>
       <div className={k('sheet')}>
-        <Select label={words.rangePresets} options={options} value={m.state().preset ?? CUSTOM_RANGE} onChange={(event) => m.choosePreset(event.target.value)} />
+        <Select labelHidden label={words.rangePresets} options={options} value={m.state().preset ?? CUSTOM_RANGE} onChange={(event) => m.choosePreset(event.target.value)} />
         <Days {...part} wide={false} />
         <ZoneNote {...part} />
         <Button disabled={!m.ready()} onClick={() => m.apply()}>

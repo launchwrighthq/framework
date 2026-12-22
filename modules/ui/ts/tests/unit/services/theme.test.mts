@@ -38,9 +38,11 @@ describe('defineTheme', () => {
     expect(kitClass(custom.components, 'button', 'root', 'primary')).toBe('lw-button lw-button--primary rounded-none');
   });
 
-  it('themeCss is the variables plus the kit, and the Tailwind map', () => {
+  it('themeCss is the variables alone, the whole kit in its layer, and the Tailwind map', () => {
     const files = themeCss(theme);
-    expect(files.css).toBe(`${renderCss(theme.tokens, theme.scale)}\n${KIT_CSS}`);
+    expect(files.css).toBe(renderCss(theme.tokens, theme.scale));
+    expect(files.css).not.toMatch(/^\s*\.lw-/m);
+    expect(files.kit.endsWith(`@layer components.lw-kit {\n${KIT_CSS}}\n`)).toBe(true);
     expect(files.tailwind).toBe(tailwindTheme(theme.tokens));
   });
 

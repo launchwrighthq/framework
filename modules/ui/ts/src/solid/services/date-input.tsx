@@ -8,12 +8,12 @@ import { dateShape, faultText } from '../../services/date-text.mts';
 import { DateInputMachine, HOUR_STEP, MINUTE_STEP, TimePartMachine, type TimePartProps } from '../../services/machines/date-input.mts';
 import { applyKey } from '../../services/machines/machine.mts';
 import { zoneCity } from '../../services/zoned-days.mts';
+import { Button } from './button.tsx';
 import { Calendar } from './calendar.tsx';
 import { cx, useKitClass, useKitText } from './context.tsx';
-import { Button } from './controls.tsx';
 import { useLocale, useTimeZone } from './facts.tsx';
 import { bindKitMachine } from './machine.mts';
-import { Popover } from './overlays.tsx';
+import { Popover } from './popover.tsx';
 import '../../services/kit-css/date-input.css';
 
 export interface DateInputProps {
@@ -122,7 +122,7 @@ function Picker(props: PickerProps): JSX.Element {
     </>
   );
   return (
-    <Popover class={k('picker')} triggerClass={k('open')} title={props.field.label} label={face} open={props.read((m) => m.state().open)} onOpenChange={(open) => props.m.setOpen(open)}>
+    <Popover align="end" class={k('picker')} triggerClass={k('open')} title={props.field.label} label={face} open={props.read((m) => m.state().open)} onOpenChange={(open) => props.m.setOpen(open)}>
       {() => (
         <>
           <Calendar

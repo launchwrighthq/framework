@@ -8,6 +8,7 @@ import type { RowAction } from '../../react/services/grid-row-actions.tsx';
 import { Icon } from '../../react/services/icons.tsx';
 import { ActorCell } from './actor-cell.tsx';
 import { canReadPeople, type Person, withPeople } from './people.mts';
+import '../../react/services/css/cell.css';
 
 export { sessionsFacts as meta } from './page-facts.mts';
 

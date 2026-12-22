@@ -20,14 +20,14 @@ async function planted(folder: string, name: string): Promise<string> {
 describe('bundle probe', () => {
   it.each(PROBES.map((probe) => [probe.name, probe] as const))('%s holds its own component only and stays inside the budget', async (name, probe) => {
     const output = await buildProbe(ROOT, name, probe.kit);
-    expect(output.files.some((file) => file.endsWith(`/modules/ui/ts/src/${probe.kit}/services/controls.tsx`))).toBe(true);
+    expect(output.files.some((file) => file.endsWith(`/modules/ui/ts/src/${probe.kit}/services/button.tsx`))).toBe(true);
     expect(output.css).toContain('.lw-button');
     expect([...contentFindings(ROOT, probe, output), ...sizeFindings(name, output.size, readBudget(ROOT))]).toEqual([]);
   });
 
   it('refuses a second component and its CSS', async () => {
     const found = await planted('solid-dialog', 'solid');
-    expect(found).toContain('modules/ui/ts/src/solid/services/overlays.tsx');
+    expect(found).toContain('modules/ui/ts/src/solid/services/dialog.tsx');
     expect(found).toMatch(/the CSS holds the classes of other components: .*lw-dialog/);
   });
 

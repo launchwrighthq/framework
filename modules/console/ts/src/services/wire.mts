@@ -68,7 +68,7 @@ export const settingSchema = z.object({
   schema: z.record(z.string(), z.unknown()),
   default: z.unknown(),
   effective: z.unknown(),
-  source: z.enum(['default', 'global', 'tenant', 'machine']),
+  source: z.enum(['default', 'global', 'environment', 'tenant', 'machine']),
   invalid: z.boolean(),
   description: z.string(),
   scope: z.enum(['global', 'tenant']),

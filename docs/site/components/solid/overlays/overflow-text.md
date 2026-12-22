@@ -17,6 +17,21 @@ import { OverflowText } from '@launchwrighthq/ui/solid';
 
 <OverflowText
   text="Website redesign for the spring campaign, second round"
+  side="top"
+  width={200}
+ />
+```
+
+### Bottom
+
+<KitExample kit="solid" story="overflow-text" preset="bottom" />
+
+```tsx
+import { OverflowText } from '@launchwrighthq/ui/solid';
+
+<OverflowText
+  text="Website redesign for the spring campaign, second round"
+  side="bottom"
   width={200}
  />
 ```
@@ -28,7 +43,7 @@ import { OverflowText } from '@launchwrighthq/ui/solid';
 ```tsx
 import { OverflowText } from '@launchwrighthq/ui/solid';
 
-<OverflowText text="Invoice 42" width={200} />
+<OverflowText text="Invoice 42" side="top" width={200} />
 ```
 
 ### Wide
@@ -40,6 +55,7 @@ import { OverflowText } from '@launchwrighthq/ui/solid';
 
 <OverflowText
   text="Website redesign for the spring campaign, second round"
+  side="top"
   width={600}
  />
 ```
@@ -49,9 +65,10 @@ import { OverflowText } from '@launchwrighthq/ui/solid';
 | Name | Type | Default | Description |
 |---|---|---|---|
 | `text` | `string` | `"Website redesign for the spring campaign, second round"` | The text of the line. |
+| `side` | `'top' \| 'right' \| 'bottom' \| 'left'` | `"top"` | The side of the text to try first. |
 | `width` | `number` | `200` | The width of the box around the line in this story, in pixels. |
 
 ## Links
 
 - <a href="/framework/examples/client/app/ui-elements/overlays" target="_self">Open in the Client example</a>
-- [The source of OverflowText on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/overlays.tsx)
+- [The source of OverflowText on GitHub](https://github.com/launchwrighthq/framework/blob/main/modules/ui/ts/src/solid/services/tooltip.tsx)

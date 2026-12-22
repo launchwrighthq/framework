@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { seriesColor } from './chart-colors.mts';
 import type { ValueFormat } from './chart-format.mts';
 import type { ChartSeries } from './chart-frame.tsx';
+import './css/chart.css';
 
 /** A figure of the point that is no drawn series, already formatted: it shows with no swatch. */
 export interface TooltipNote {

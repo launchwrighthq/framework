@@ -18,7 +18,7 @@ Seed colour token pipeline, theme plugin API, and Solid and React kits on one to
 
 | Export | Runs in | Content |
 |---|---|---|
-| `@launchwrighthq/ui` | Node and browser | contrast check, `KIT_CSS`, `uiProvider`, `THEME`, toast store, `createStaleReload` |
+| `@launchwrighthq/ui` | Node and browser | contrast check, `KIT_CSS`, `KIT_LAYER`, `CONSOLE_LAYER`, `LAYER_ORDER`, `layeredCss`, `uiProvider`, `THEME`, toast store, `createStaleReload` |
 | `@launchwrighthq/ui/theme` | Node and browser | `defineTheme`, `themeProvider`, `buildTokens`, `renderCss`, `themeCss`, `tailwindTheme`. Only this path loads the colour scheme library |
 | `@launchwrighthq/ui/qr`, `@launchwrighthq/ui/solid/qr`, `@launchwrighthq/ui/react/qr` | browser and SSR | `qrShape`, and the `QrCode` component of each kit. Only these paths load `qrcode-generator` |
 | `@launchwrighthq/ui/brand` | Node | theme package load, theme CSS write and check, the theme skeleton |
@@ -28,11 +28,11 @@ Seed colour token pipeline, theme plugin API, and Solid and React kits on one to
 | `@launchwrighthq/ui/solid/stories`, `@launchwrighthq/ui/react/stories` | browser | `stories`: one story per kit component, for the Lab Kit section; no runtime export imports them |
 | Group | Components |
 |---|---|
-| Controls | `Button`, `Input`, `Textarea`, `Select`, `Checkbox`, `Toggle`, `Field` (label, hint and error around any control) |
-| Choice | `SearchableSelect` (a combobox that filters by every word, without case and accents), `MultiSelect` (check boxes in a popover), `ToggleGroup` (`aria-pressed` buttons), `RadioGroup` (native radios in a `fieldset`), `CodeInput` (one-time code) |
+| Controls | `Button`, `Input`, `Textarea`, `NumberField` (step buttons and a unit), `Select`, `Checkbox`, `Toggle`, `Field` (label, hint and error around any control), `FormSection` (a titled group of fields) |
+| Choice | `SearchableSelect` (a combobox that filters by every word, without case and accents, for one value or for several as chips), `MultiSelect` (chips and a list of check boxes), `ToggleGroup` (`aria-pressed` buttons, with icons), `RadioGroup` (native radios in a `fieldset`), `CodeInput` (one-time code) |
 | Dates | `Calendar` (one day or a range), `DateInput` (a typed date with a calendar, and a time with `withTime`), `DateRangeFilter` (presets, two typed ends and a calendar) |
-| Overlays | `Dialog`, `Sheet`, `Popover`, `ReasonDialog`, `ConfirmDialog`, `AlertDialog`, `Toaster`, `Tooltip`, `InfoTooltip`, `OverflowText` |
-| Content | `Card`, `PageHeader`, `EmptyState`, `Timeline`, `StatCard`, `StatusBadge`, `Alert`, `Badge`, `Avatar`, `RelativeTime`, `CodePanel`, `CopyButton`, `QrCode` |
+| Overlays | `Dialog`, `Sheet`, `Popover`, `ReasonDialog`, `ConfirmDialog`, `AlertDialog`, `Toaster`, `Guarded`, `Tooltip`, `InfoTooltip`, `OverflowText` |
+| Content | `Card`, `PageHeader`, `EmptyState`, `Timeline`, `StatCard`, `StatusBadge`, `Alert`, `Badge`, `Count`, `TagChip`, `Avatar`, `RelativeTime`, `CountUp`, `CodePanel`, `CopyButton`, `QrCode`, `DetailHead`, `DetailList`, `ListGroup`, `Separator`, `PhoneFrame`, `DesktopFrame`, `DeviceToggle` |
 | Loading | `ListSkeleton`, `ChartSkeleton`, `TableSkeleton`, `MapSkeleton`, `BlockSkeleton`, `StatCard` with `loading`; `Skeleton` and `Spinner` for the kit and the app start screen |
 | Navigation | `Tabs`, `Menu`, `Breadcrumb`, `Pager`, `Stepper` |
 | Rule | Behavior |

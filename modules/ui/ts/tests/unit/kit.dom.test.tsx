@@ -3,11 +3,12 @@
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { hasOpenOverlay, isScrollLocked, openOverlayCount } from '../../src/react/index.mts';
+import { PLACEMENT_GAP } from '../../src/services/placement.mts';
 import { qrShape } from '../../src/services/qr.mts';
-import { ANCHOR_GAP } from '../../src/services/anchor.mts';
 import { REVEAL_SPACE, scrollStep } from '../../src/services/tab-scroll.mts';
 import { CASE_DATA, closeGuard, log } from '../support/cases.mts';
 import { kits, press, type } from '../support/kits.mts';
+import { placed, setRect, setViewport } from '../support/layout.mts';
 
 let container: HTMLElement;
 let unmount: (() => void) | undefined;
@@ -59,11 +60,11 @@ describe.each(kits)('%s kit keyboard', (_kit, mount) => {
     expect($('[role="dialog"]')).toBeTruthy();
     expect(focused()).toBe('One');
 
-    $('#last').focus();
+    $('.lw-dialog__close').focus();
     await press('Tab');
     expect(focused()).toBe('One');
     await press('Tab', { shiftKey: true });
-    expect(focused()).toBe('Two');
+    expect(document.activeElement === $('.lw-dialog__close')).toBe(true);
 
     await press('Escape');
     expect(container.querySelector('[role="dialog"]')).toBeNull();
@@ -396,12 +397,6 @@ describe.each(kits)('%s kit keyboard', (_kit, mount) => {
   });
 });
 
-/** Gives `el` a fixed viewport box, as layout would. jsdom has no layout. */
-function setRect(el: Element, box: { left: number; top: number; width: number; height: number }): void {
-  const rect = { ...box, x: box.left, y: box.top, right: box.left + box.width, bottom: box.top + box.height };
-  el.getBoundingClientRect = () => ({ ...rect, toJSON: () => rect });
-}
-
 /** Gives a scroll box its widths and a writable scroll position. */
 function setScroll(el: Element, metrics: { scrollWidth: number; clientWidth: number; scrollLeft: number }): void {
   for (const [key, value] of Object.entries(metrics)) Object.defineProperty(el, key, { configurable: true, writable: true, value });
@@ -414,9 +409,17 @@ async function fire(target: EventTarget, type: string): Promise<void> {
 }
 
 describe.each(kits)('%s kit placement', (_kit, mount) => {
-  // jsdom has a 1024 x 768 window. The trigger sits near the right and the bottom edges.
+  // The trigger sits near the right and the bottom edges of the viewport.
   const TRIGGER = { left: 950, top: 700, width: 32, height: 32 };
   const PANEL = { left: 0, top: 0, width: 180, height: 120 };
+
+  let resetViewport: () => void;
+  beforeEach(() => {
+    resetViewport = setViewport(1024, 768);
+    // The panel follows the scroll boxes around its trigger.
+    container.style.overflow = 'auto';
+  });
+  afterEach(() => resetViewport());
 
   it('Menu: the open list is fixed above a trigger near the bottom and aligned to its right edge', async () => {
     unmount = await mount('menu', container);
@@ -426,8 +429,9 @@ describe.each(kits)('%s kit placement', (_kit, mount) => {
     setRect(list, PANEL);
 
     await click(trigger);
+    await placed();
     expect([list.style.top, list.style.left, list.dataset.side, list.dataset.align]).toEqual([
-      `${TRIGGER.top - ANCHOR_GAP - PANEL.height}px`,
+      `${TRIGGER.top - PLACEMENT_GAP - PANEL.height}px`,
       `${TRIGGER.left + TRIGGER.width - PANEL.width}px`,
       'above',
       'end',
@@ -441,10 +445,12 @@ describe.each(kits)('%s kit placement', (_kit, mount) => {
     setRect(trigger, TRIGGER);
     setRect(list, PANEL);
     await click(trigger);
+    await placed();
 
     setRect(trigger, { ...TRIGGER, left: 100, top: 100 });
     await fire(container, 'scroll');
-    expect([list.style.top, list.style.left, list.dataset.side, list.dataset.align]).toEqual([`${100 + TRIGGER.height + ANCHOR_GAP}px`, '100px', 'below', 'start']);
+    await placed();
+    expect([list.style.top, list.style.left, list.dataset.side, list.dataset.align]).toEqual([`${100 + TRIGGER.height + PLACEMENT_GAP}px`, '100px', 'below', 'start']);
   });
 
   it('Popover: the open panel is fixed at its trigger', async () => {
@@ -455,7 +461,8 @@ describe.each(kits)('%s kit placement', (_kit, mount) => {
     setRect(panel, PANEL);
 
     await click(trigger);
-    expect([panel.style.top, panel.style.left, panel.dataset.side]).toEqual([`${TRIGGER.top - ANCHOR_GAP - PANEL.height}px`, '100px', 'above']);
+    await placed();
+    expect([panel.style.top, panel.style.left, panel.dataset.side]).toEqual([`${TRIGGER.top - PLACEMENT_GAP - PANEL.height}px`, '100px', 'above']);
   });
 
   it('Menu: the open list is a manual popover in the top layer where the popover API exists', async () => {
@@ -467,7 +474,9 @@ describe.each(kits)('%s kit placement', (_kit, mount) => {
     list.hidePopover = () => calls.push('hide');
 
     await click(trigger);
+    await placed();
     await click(trigger);
+    await placed();
     expect([calls, list.hasAttribute('popover')]).toEqual([['show manual', 'hide'], false]);
   });
 
@@ -483,6 +492,7 @@ describe.each(kits)('%s kit placement', (_kit, mount) => {
     const moves: unknown[] = [];
     list.scrollBy = ((options: ScrollToOptions) => moves.push(options)) as unknown as typeof list.scrollBy;
     await click($('.lw-tabs__scroll[data-side="end"]'));
+    await placed();
     expect(moves).toEqual([{ left: scrollStep('end', 300, 'ltr') }]);
 
     list.scrollLeft = 150;
@@ -511,6 +521,7 @@ describe.each(kits)('%s kit placement', (_kit, mount) => {
     setRect(team, { left: 260, top: 0, width: 80, height: 36 });
 
     await click(team);
+    await placed();
     expect(list.scrollLeft).toBe(340 - 300 + REVEAL_SPACE);
   });
 });

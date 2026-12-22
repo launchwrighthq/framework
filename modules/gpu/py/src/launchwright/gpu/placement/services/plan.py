@@ -45,7 +45,23 @@ from launchwright.kernel import LaunchwrightError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from pydantic.alias_generators import to_camel
 
+from ...budget.services.limits import DEFAULT_GROUP, Mode
 from ...fleet.drivers.gpu_provider.contract import EnvPolicy, Shape
+from ...services.names import service_key
+from .cards import CardType, check_cards
+from .groups import (
+    NAME,
+    TABLE,
+    Defaults,
+    Group,
+    MachineValues,
+    SupplierLimits,
+    allowed_cards,
+    check_groups,
+)
+
+#: The tables of the plan whose entries have a name.
+PLAN_TABLES = ("shapes", "pools", "models", "cards", "card_sets", "groups", "suppliers")
 
 #: A content-hash half of a ``gpu-image`` tag.
 HALF = r"^[0-9a-f]{12}$"
@@ -62,13 +78,21 @@ class PoolVariant(BaseModel):
     code: str | None = Field(default=None, pattern=HALF)
 
 
-class Pool(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid", frozen=True, alias_generator=to_camel, populate_by_name=True
-    )
+class Pool(MachineValues):
+    """A pool of machines. A machine value that the pool does not set comes from its shape, its
+    group or the defaults, and ``resolve`` writes it into the shape."""
 
-    name: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,40}$")
-    shape: str
+    name: str = Field(pattern=NAME)
+    #: None: the machine comes from the cards of the pool or of its group.
+    shape: str | None = None
+    group: str = DEFAULT_GROUP
+    #: Replaces the GPU count of the shape.
+    gpus: int | None = Field(default=None, ge=1, le=16)
+    #: Card types and card sets. It narrows the list of the group. None keeps that list.
+    cards: tuple[str, ...] | None = None
+    #: The machines of the pool claim no job without a group.
+    own_jobs_only: bool = False
+    mode: Mode = "run"
     services: tuple[str, ...] = Field(min_length=1)
     min: int = Field(default=0, ge=0)
     max: int = Field(default=1, ge=0)
@@ -76,10 +100,8 @@ class Pool(BaseModel):
     batch: int = Field(default=1, ge=1)
     rent_after_seconds: float = Field(default=30.0, ge=0)
     idle_seconds: float = Field(default=600.0, ge=0)
-    #: Replaces the image of the shape.
-    image: str | None = None
     #: More host env. An untrusted host gets none of it.
-    env: dict[str, str] = {}
+    env: dict[str, str] = Field(default_factory=dict)
     #: The ``gpu-image`` base half ``B`` of the pool. A host that reports another base drains,
     #: and the fleet rents its replacement.
     base: str | None = Field(default=None, pattern=HALF)
@@ -122,9 +144,7 @@ class ModelSpec(BaseModel):
     """The copy of one model service: its VRAM and the copy rules of ``ServiceAsk``. ``name`` is
     the service (job kind)."""
 
-    model_config = ConfigDict(
-        extra="forbid", frozen=True, alias_generator=to_camel, populate_by_name=True
-    )
+    model_config = TABLE
 
     name: str
     vram_mb: int = Field(ge=1)
@@ -136,39 +156,62 @@ class ModelSpec(BaseModel):
 
 
 class FleetPlan(BaseModel):
-    """Shapes, pools and models by name. Every pool names a shape of the plan, and every model
-    is a service of a pool."""
+    """The tables of the plan by name. Every pool names a shape of the plan or has cards, and every
+    model is a service of a pool. ``resolve`` builds the shape of a pool that has only cards."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     shapes: dict[str, Shape] = {}
     pools: dict[str, Pool] = {}
     models: dict[str, ModelSpec] = {}
+    defaults: Defaults = Defaults()
+    cards: dict[str, CardType] = {}
+    #: A short name for several card types.
+    card_sets: dict[str, tuple[str, ...]] = {}
+    groups: dict[str, Group] = {}
+    #: The limits per supplier, by driver name.
+    suppliers: dict[str, SupplierLimits] = {}
 
     @model_validator(mode="before")
     @classmethod
     def _names(cls, data: Any) -> Any:
         if not isinstance(data, Mapping):
             return data
-        out = dict(data)
-        for key in ("shapes", "pools", "models"):
+        out = _tables(data)
+        for key in PLAN_TABLES:
             table = out.get(key) or {}
             if isinstance(table, Mapping):
                 out[key] = {
                     name: {"name": name, **_dashes(value)} if isinstance(value, Mapping) else value
                     for name, value in table.items()
                 }
+        if isinstance(out.get("defaults"), Mapping):
+            out["defaults"] = _dashes(out["defaults"])
         return out
 
     @model_validator(mode="after")
     def _links(self) -> FleetPlan:
+        check_cards(self.cards)
+        check_groups(self)
         for pool in self.pools.values():
-            if pool.shape not in self.shapes:
+            if pool.shape is not None and pool.shape not in self.shapes:
                 raise ValueError(f"pool {pool.name} names no shape {pool.shape!r}")
+            if pool.shape is None and allowed_cards(self, pool) is None:
+                raise ValueError(f"pool {pool.name} names no shape and has no cards")
+        services = self.services()
         for model in self.models.values():
-            if self.pool_of_service(model.name) is None:
+            if model.name not in services:
                 raise ValueError(f"model {model.name} is a service of no pool")
+        keys: dict[str, str] = {}
+        for service in services:
+            key = service_key(service)
+            if keys.setdefault(key, service) != service:
+                raise ValueError(f"services {keys[key]} and {service} share the settings key {key}")
         return self
+
+    def services(self) -> tuple[str, ...]:
+        """Every service of the pools, once, in plan order."""
+        return tuple(dict.fromkeys(s for pool in self.pools.values() for s in pool.services))
 
     def pool(self, name: str) -> Pool:
         found = self.pools.get(name)
@@ -181,6 +224,13 @@ class FleetPlan(BaseModel):
         return found
 
     def shape_of(self, pool: Pool) -> Shape:
+        """The shape of ``pool``. A pool with no shape gets one from ``resolve``."""
+        if pool.shape is None:
+            raise LaunchwrightError(
+                "gpu.plan.unresolved",
+                f"pool {pool.name} has no shape until resolve builds it from its cards",
+                context={"pool": pool.name},
+            )
         return self.shapes[pool.shape]
 
     def host_vram_mb(self, pool: Pool) -> int:
@@ -188,9 +238,38 @@ class FleetPlan(BaseModel):
         shape = self.shape_of(pool)
         return shape.vram_gb * shape.gpus * 1000
 
-    def pool_of_service(self, service: str) -> Pool | None:
-        """The first pool, in plan order, whose services hold ``service``."""
-        return next((p for p in self.pools.values() if service in p.services), None)
+    def pool_of_service(self, service: str, group: str | None = None) -> Pool | None:
+        """The first pool, in plan order, that takes the jobs of ``service``: a pool of ``group``,
+        or with no group a pool that is not ``own_jobs_only``."""
+        return next(
+            (
+                pool
+                for pool in self.pools.values()
+                if service in pool.services
+                and (not pool.own_jobs_only if group is None else pool.group == group)
+            ),
+            None,
+        )
+
+    def used_suppliers(self) -> tuple[str, ...]:
+        """Every supplier that a pool can rent from, sorted: each needs a driver and its key."""
+        lists = (
+            self.defaults.suppliers,
+            *(group.suppliers for group in self.groups.values()),
+            *(shape.suppliers for shape in self.shapes.values()),
+            *(pool.suppliers for pool in self.pools.values()),
+        )
+        return tuple(sorted({name for names in lists for name in names or ()}))
+
+    def known_suppliers(self) -> tuple[str, ...]:
+        """The used suppliers and those that a card or a limit names, sorted."""
+        named = {name for card in self.cards.values() for name in card.names}
+        return tuple(sorted({*self.used_suppliers(), *self.suppliers, *named}))
+
+
+def _tables(data: Mapping[str, Any]) -> dict[str, Any]:
+    """The tables of ``data`` with ``card-sets`` and ``cardSets`` as ``card_sets``."""
+    return {"card_sets" if k in ("card-sets", "cardSets") else k: v for k, v in data.items()}
 
 
 def _dashes(table: Mapping[str, Any]) -> dict[str, Any]:
@@ -224,3 +303,26 @@ def load_plan(path: str | Path) -> FleetPlan:
             context={"path": str(target)},
         ) from error
     return parse_plan(data, source=str(target))
+
+
+def merge_plans(
+    file: FleetPlan | None, inline: Mapping[str, Any], *, source: str = "gpu.plan"
+) -> FleetPlan:
+    """The plan of ``planFile`` with the inline ``plan`` on top of it.
+
+    An inline entry replaces the entry of the same name. ``defaults`` merges field by field. The
+    result knows which values were given, so the other values still inherit."""
+    merged = {} if file is None else file.model_dump(exclude_unset=True)
+    for key, table in _tables(inline).items():
+        if isinstance(table, Mapping):
+            entries = _field_names(table) if key == "defaults" else table
+            merged[key] = {**merged.get(key, {}), **entries}
+        elif table is not None:
+            merged[key] = table
+    return parse_plan(merged, source=source)
+
+
+def _field_names(defaults: Mapping[str, Any]) -> dict[str, Any]:
+    """``defaults`` by field name, so each value replaces that of the file."""
+    names = {to_camel(field): field for field in Defaults.model_fields}
+    return {names.get(key, key): value for key, value in _dashes(defaults).items()}

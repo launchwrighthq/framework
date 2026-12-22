@@ -119,3 +119,48 @@ async def test_a_capacity_refusal_still_tries_the_next_offer_of_the_supplier() -
         await f.rent("speech")
     assert info.value.code == "gpu.fleet.no_capacity"
     assert driver(f, "runpod").creates == 2
+
+
+async def lost_create(code: str = "gpu.provider.timeout") -> Fleet:
+    """A fleet whose one rent got no answer from the supplier."""
+    f = rig({"vast": 504}, {"vast": [90]}, code=code, uncertain=True)
+    with pytest.raises(LaunchwrightError):
+        await f.rent("speech")
+    return f
+
+
+async def test_an_uncertain_create_keeps_its_place_and_money_under_the_limits() -> None:
+    f = await lost_create()
+    [host] = await f.store.hosts()
+    assert (host.state, host.machine_id) == ("requested", None)
+    usage = await f.usage()
+    assert usage.environment.gpus == 1
+    assert usage.environment.reserved == {"USD": 90}
+
+
+async def test_the_reaper_destroys_the_machine_of_an_uncertain_create() -> None:
+    f = await lost_create()
+    [host] = await f.store.hosts()
+    machine = driver(f, "vast").place(host.label)
+    assert await f.reap() == [machine]
+    assert await f.store.hosts() == []
+    assert machine in driver(f, "vast").destroyed
+
+
+async def test_an_uncertain_create_with_no_machine_ends_after_the_orphan_grace_at_no_cost() -> None:
+    f = await lost_create()
+    clock = cast(Clock, f.clock)
+    assert await f.reap() == []
+    assert len(await f.store.hosts()) == 1
+    clock.advance(seconds=f.settings.orphan_grace_seconds)
+    assert await f.reap() == []
+    assert await f.store.hosts() == []
+    assert (await f.usage()).environment.spent.get("USD", 0) == 0
+
+
+async def test_a_release_destroys_the_machine_of_an_uncertain_create() -> None:
+    f = await lost_create()
+    [host] = await f.store.hosts()
+    machine = driver(f, "vast").place(host.label)
+    assert (await f.release(host.id)).state == "released"
+    assert driver(f, "vast").destroyed == [machine]

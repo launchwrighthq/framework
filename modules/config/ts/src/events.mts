@@ -4,9 +4,9 @@ import { defineEvent } from '@launchwrighthq/kernel';
 /** One accepted `set` or `reset`, as the `config.changed` event carries it. */
 export interface ConfigChangedPayload {
   key: string;
-  /** `global`, `tenant`, `machine` or a custom scope of the `config` section. */
+  /** `global`, `environment`, `tenant`, `machine` or a custom scope of the `config` section. */
   scope: string;
-  /** The tenant id, the machine id or the custom scope id. Empty for `global`. */
+  /** The environment name, the tenant id, the machine id or the custom scope id. Empty for `global`. */
   scopeId: string;
   /** True for a `reset`: the row of the scope is gone. */
   reset: boolean;
