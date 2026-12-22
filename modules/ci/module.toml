@@ -11,4 +11,4 @@ stubs     = "stubs"
 stub_values = { __LW_RUNS_ON__ = "ubuntu-24.04", __LW_TEST_SHARDS__ = "4", __LW_TEST_SHARD_LIST__ = "[1, 2, 3, 4]", __LW_APP_MATRIX__ = '[{"name":"api","path":"apps/api"}]' }
 
 [testing]
-binaries = ["bash", "git"]
+binaries = ["bash", "docker", "git"]

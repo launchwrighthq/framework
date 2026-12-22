@@ -26,8 +26,8 @@ sources:
   - modules/ci/stubs/@runtime/python/Dockerfile
   - modules/ci/stubs/.dockerignore
 synced:
-  commit: 86735b947
-  hash: sha256:acbe06956cb1f2d1b5742f2d53cd53e2521cb8514ffb08c02edc0a1cc6fd57c7
+  commit: 45cf97413
+  hash: sha256:0ece758b0a0bc7b6c3bd5a4a3acb6a96f30318245bc123ee4b781db98632ed12
 ---
 
 # CI
@@ -37,6 +37,7 @@ synced:
 - [Writing the Workflows](#writing-the-workflows)
   - [Choosing the Runner](#choosing-the-runner)
   - [The Four Workflows](#the-four-workflows)
+  - [The Image Layers](#the-image-layers)
   - [The Deploy Workflow](#the-deploy-workflow)
 - [Running the Gate](#running-the-gate)
   - [Listing the Gate Steps](#listing-the-gate-steps)
@@ -115,8 +116,8 @@ and `-`. After a change of `runner`, run `lw ci workflows --force` to rewrite th
 The `stamp` job checks out the full history (`fetch-depth: 0`) and gives `version`, `release`,
 `commit` and `built_at` to the later jobs as job outputs. Each image gets the build args
 `LW_VERSION`, `LW_RELEASE`, `LW_COMMIT` and `LW_BUILT_AT`, and the labels
-`org.opencontainers.image.version` and `org.opencontainers.image.revision`. No image gets a moving
-tag. See [Versioning and Releases](./versioning.md).
+`org.opencontainers.image.version` and `org.opencontainers.image.revision`. The one moving tag of an
+image is `buildcache`, which no release reads. See [Versioning and Releases](./versioning.md).
 
 Each app of runtime `node` or `python` has its own image. A `web` app has none, because the `node`
 app that serves it carries its files. `lw ci workflows` writes `<app path>/Dockerfile` for each such
@@ -133,6 +134,51 @@ packages, and no local secret reaches it.
 
 The files belong to the project after you write them. Change a stub when the project has another
 default app.
+
+### The Image Layers {#the-image-layers}
+
+Each Dockerfile installs the dependencies before it copies the source. So a change in
+`apps/api/src/` uploads the source layers of the `podcasts` API only, and each node pulls only those.
+This is the order of the Node file:
+
+```text
+# syntax=docker/dockerfile:1
+FROM node:22-slim AS manifests
+WORKDIR /manifests
+COPY --parents package.json package-lock.json .npmr[c] **/package.json vendo[r] patche[s] ./
+# A script here keeps only the install scripts of each package.json, and the scripts that they call.
+
+FROM node:22-slim
+WORKDIR /app
+COPY --from=manifests /manifests ./
+RUN npm ci
+COPY --exclude=vendor . .
+RUN npm rebuild --ignore-scripts --script-shell=/bin/true
+ARG LW_RELEASE
+```
+
+The Python file writes the locked third-party packages to `pylock.toml` in its `manifests` stage and
+installs them. Then it copies the source, and `uv sync` installs the project packages. An edit of a
+`package.json` script such as `dev`, or of a tool section in `pyproject.toml`, keeps the dependency
+layer. An edit of a script that an install script calls runs the install again.
+
+`npm ci` runs before the source is there, so it skips the `bin` commands of your workspace packages.
+`npm rebuild` links them after the copy, and `--script-shell=/bin/true` keeps the install scripts
+from a second run. The source copy leaves `vendor/` out, because the install layer holds it already.
+Put a new step of your own, such as `RUN npx lw build client`, after `npm rebuild`.
+
+> [!NOTE]
+> The install also gets the root folder `patches/`, for a `postinstall` such as `patch-package`. An
+> install script that reads another project file, or the `patches/` folder of a workspace, needs a
+> `COPY` of it in the `manifests` stage. `patch-package` passes with no folder, so a missing `COPY`
+> gives a green build with the unpatched package.
+
+`lw check` refuses a Dockerfile that installs after it copies the source. See
+[The Image Rules](../getting-started/lw-cli.md#image-rules).
+
+A CI runner starts with an empty Docker cache. So each build of `images.yml` also pushes the tag
+`<app>:buildcache`, and the next build reads its layers. The first build finds no such tag and runs
+without a cache.
 
 ### The Deploy Workflow {#the-deploy-workflow}
 
@@ -343,7 +389,7 @@ rules run in order, and the first match wins:
 
 | Rule | Kept | When |
 |---|---|---|
-| `moving-tag` | yes | A tag does not match `registry.buildTag` (`production`, `live`, a tag that you pushed by hand). |
+| `moving-tag` | yes | A tag does not match `registry.buildTag` (`production`, `live`, `buildcache`, a tag that you pushed by hand). |
 | `live` | yes | A running deployment pins the digest. Only a driver with the `live` capability has this rule. |
 | `undated` | yes | The update time is unreadable. |
 | `recent` | yes | The manifest is younger than `days`. |

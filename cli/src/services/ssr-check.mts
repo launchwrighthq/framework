@@ -3,11 +3,10 @@
 // runs no project code.
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { DEFAULT_APPS, resolveSsr, type SsrInput } from '@launchwrighthq/kernel';
+import { resolveSsr, type SsrInput } from '@launchwrighthq/kernel';
 import type { ProjectFinding } from '../commands/check.mts';
-import { configApps } from '../config-apps.mts';
-import { isDir, isFile, walkFiles } from '../files.mts';
-import { PROJECT_MARKER } from '../project.mts';
+import { readProjectApps } from '../config-apps.mts';
+import { isDir, walkFiles } from '../files.mts';
 import { readProjectFiles, type ProjectFiles } from './domains/project-files.mts';
 import { tsResolver } from './domains/resolve-ts.mts';
 import { tsImports } from './imports.mts';
@@ -41,9 +40,7 @@ function rendersOnServer(app: Record<string, unknown>): boolean {
 
 /** The folder of each web app that renders on the server, relative to the project root. */
 async function ssrAppDirs(root: string): Promise<string[]> {
-  const config = join(root, PROJECT_MARKER);
-  const apps = (await isFile(config)) ? configApps(await readFile(config, 'utf8')) : (DEFAULT_APPS as Record<string, Record<string, unknown>>);
-  return Object.entries(apps)
+  return Object.entries(await readProjectApps(root))
     .filter(([, app]) => rendersOnServer(app))
     .map(([name, app]) => (typeof app.path === 'string' ? app.path.replace(/^\.\//, '').replace(/\/+$/, '') : `apps/${name}`));
 }
