@@ -52,16 +52,30 @@ export const testImageService = z
   .strict();
 export type TestImageService = z.infer<typeof testImageService>;
 
+/** What `lw test targets sync` adds to a step that it writes to `.devbox/steps`. */
+const devboxStepAttributes = z
+  .strictObject({
+    after: z.array(z.string().regex(/^[a-z0-9][a-z0-9:_-]*$/, 'is no devbox step name: lower case, digits, :, _ and -')),
+    memory: z.string().regex(/^[1-9][0-9]*[KMG]$/, 'is no size such as 2G'),
+    workers: z.number().int().min(1).max(9999),
+    /** A command that runs in the folder of a test step before its runner. */
+    prepare: z.string().regex(/^\S(?:.*\S)?$/, 'is no one-line command'),
+    /** The test services that the tests of the step use. The list replaces what the manifests give. */
+    services: z.array(z.enum(SERVICE_KINDS)),
+  })
+  .partial();
+export type DevboxStepAttributes = z.infer<typeof devboxStepAttributes>;
+
 /**
  * Config section `testing`. Both target defaults are `local`, so a new project needs
- * no devbox. The parsed section also holds the preset values of `ruleValues()`.
+ * no devbox host. The parsed section also holds the preset values of `ruleValues()`.
  */
 export const testingConfig = z.strictObject({
   targets: z
     .strictObject({
-      /** The target of `lw test` with paths or one package. */
+      /** The target of `lw test`. */
       default: z.string().min(1).default('local'),
-      /** The target of `lw test` with no selection, `--all` and `lw verify`. */
+      /** The target of `lw verify`, which runs the gate, and of `lw test exec`. */
       full: z.string().min(1).default('local'),
       /**
        * The settings of both devbox targets. `version` pins the client: `lw test targets sync` puts
@@ -70,7 +84,7 @@ export const testingConfig = z.strictObject({
       devbox: z
         .strictObject({
           version: z.string().regex(/^\d+\.\d+\.\d+$/),
-          /** The shell command of `lw test` in the devbox workspace, for a selection. Default: `npx lw test`. */
+          /** The shell command of `lw test` in the devbox workspace, for a run with a runner flag such as `--tier`. Default: `npx lw test`. */
           command: z.string().min(1),
           wantTokens: z.number().int().positive(),
           minTokens: z.number().int().positive(),
@@ -100,6 +114,11 @@ export const testingConfig = z.strictObject({
               .regex(/^[A-Za-z_][A-Za-z0-9_]*=\S*$/, 'is no NAME=value word with no space')
               .refine((word) => !secretShaped(word.split('=')[0] as string), 'names a credential (a SECRET, TOKEN, PASSWORD or KEY part); .devbox/config.env is committed'),
           ),
+          /**
+           * Attributes of the generated steps of `.devbox/steps`, by step name, or by a prefix that
+           * ends in `*`, such as `ts:*`. A later entry wins, and the `after` lists add up.
+           */
+          steps: z.record(z.string().regex(/^[a-z0-9][a-z0-9:_-]*\*?$/, 'is no devbox step name, with an optional * at the end'), devboxStepAttributes),
         })
         .partial()
         .strict()

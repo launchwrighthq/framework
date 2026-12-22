@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { deployProvider } from '@launchwrighthq/deploy';
 import { type App, createApp } from '@launchwrighthq/kernel';
@@ -65,19 +65,21 @@ const argsLw = ['bash', '-c', 'echo "lw $*" > lw-args.txt', 'lw'];
 const appendLw = ['bash', '-c', 'echo "lw $*" >> lw-args.txt', 'lw'];
 
 describe('lw verify', () => {
-  it('--target sends the lw test step to the named target', async () => {
+  it('--target and --local send the lw test step to the named place', async () => {
     const repo = tempRepo();
     const app = await boot({}, { targets: { full: 'devbox-ssh' } });
     const run = io(app, repo.root, argsLw);
     expect(await verifyCommand.run(['--target', 'devbox-runpod'], run.opts)).toBe(0);
     expect(readFileSync(join(repo.root, 'lw-args.txt'), 'utf8')).toBe('lw test --gate --base main --target devbox-runpod\n');
+    expect(await verifyCommand.run(['--local'], run.opts)).toBe(0);
+    expect(readFileSync(join(repo.root, 'lw-args.txt'), 'utf8')).toBe('lw test --gate --base main --local\n');
   });
 
   it('runs lw test on testing.targets.full without --target', async () => {
     const repo = tempRepo();
     const app = await boot({}, { targets: { full: 'devbox-ssh' } });
     expect(await verifyCommand.run([], io(app, repo.root, argsLw).opts)).toBe(0);
-    expect(readFileSync(join(repo.root, 'lw-args.txt'), 'utf8')).toBe('lw test --gate --base main --target devbox-ssh\n');
+    expect(readFileSync(join(repo.root, 'lw-args.txt'), 'utf8')).toBe('lw test --gate --base main --devbox\n');
   });
 
   it('takes the testing defaults in an app without the testing provider', async () => {
@@ -85,14 +87,14 @@ describe('lw verify', () => {
     const app = createApp({ providers: [ciProvider], config: { ci: {} } });
     await app.boot();
     expect(await verifyCommand.run([], io(app, repo.root, argsLw).opts)).toBe(0);
-    expect(readFileSync(join(repo.root, 'lw-args.txt'), 'utf8')).toBe('lw test --gate --base main --target local\n');
+    expect(readFileSync(join(repo.root, 'lw-args.txt'), 'utf8')).toBe('lw test --gate --base main --direct\n');
   });
 
-  it('runs lw test on local with CI=true unless --target is given', async () => {
+  it('starts the test runners here with CI=true unless a flag names the place', async () => {
     const repo = tempRepo();
     const app = await boot({}, { targets: { full: 'devbox-ssh' } });
     expect(await verifyCommand.run([], io(app, repo.root, argsLw, { CI: 'true' }).opts)).toBe(0);
-    expect(readFileSync(join(repo.root, 'lw-args.txt'), 'utf8')).toBe('lw test --gate --base main --target local\n');
+    expect(readFileSync(join(repo.root, 'lw-args.txt'), 'utf8')).toBe('lw test --gate --base main --direct\n');
     expect(await verifyCommand.run(['--target', 'actions'], io(app, repo.root, argsLw, { CI: 'true' }).opts)).toBe(0);
     expect(readFileSync(join(repo.root, 'lw-args.txt'), 'utf8')).toBe('lw test --gate --base main --target actions\n');
   });
@@ -110,18 +112,18 @@ describe('lw verify', () => {
       const app = await boot(gate, { targets: { full: 'devbox-ssh' } });
       const ssh = io(app, repo.root, slowTestLw);
       expect(await verifyCommand.run(['--all'], ssh.opts)).toBe(0);
-      expect(ssh.out[0]).toBe('verify: lw test runs on devbox-ssh with no budget kill: the devbox watchdog owns its limit');
+      expect(ssh.out[0]).toBe('verify: lw test runs devbox verify on devbox-ssh with no budget kill');
       expect(stepOf(ssh.out, 'lw test')).toMatch(/^ok {4}lw test +\d+\.\ds$/);
       const runpod = io(app, repo.root, slowTestLw);
       expect(await verifyCommand.run(['--all', '--target', 'devbox-runpod'], runpod.opts)).toBe(0);
-      expect(runpod.out[0]).toBe('verify: lw test runs on devbox-runpod with no budget kill: the devbox watchdog owns its limit');
+      expect(runpod.out[0]).toBe('verify: lw test runs devbox verify on devbox-runpod with no budget kill');
     });
 
     it('kills lw test on a local target past its budget and reports it hung', async () => {
       const repo = tempRepo();
       const app = await boot(gate, { targets: { full: 'devbox-ssh' } });
       const local = io(app, repo.root, slowTestLw);
-      expect(await verifyCommand.run(['--all', '--target', 'local'], local.opts)).toBe(1);
+      expect(await verifyCommand.run(['--all', '--local'], local.opts)).toBe(1);
       expect(local.out.some((l) => l.includes('no budget kill'))).toBe(false);
       expect(stepOf(local.out, 'lw test')).toMatch(/^hung {2}lw test +\d+\.\ds  no end within its 0\.5s budget, killed$/);
       expect(local.out.at(-1)).toBe(`${RECORD}${JSON.stringify({ 'lw test': { code: 124, attributable: false, failedFiles: [] } })}`);
@@ -138,7 +140,7 @@ describe('lw verify', () => {
     });
   });
 
-  it('--local runs ci.gate with test impact and exits 1 on a red step', async () => {
+  it('runs ci.gate with test impact and exits 1 on a red step', async () => {
     const repo = tempRepo({ 'apps/api/a.ts': 'a\n' });
     repo.git('checkout', '-q', '-b', 'feature');
     repo.write('apps/api/a.ts', 'b\n');
@@ -204,8 +206,11 @@ describe('lw verify', () => {
     expect(await verifyCommand.run(['--remote'], a.opts)).toBe(2);
     expect(a.err[0]).toMatch(/^Unknown option '--remote'/);
     const b = io(app, '/project');
-    expect(await verifyCommand.run(['--no-test', '--target', 'devbox-ssh'], b.opts)).toBe(2);
-    expect(b.err[0]).toBe('--target sends the lw test step to a target; --no-test leaves that step out');
+    expect(await verifyCommand.run(['--no-test', '--devbox'], b.opts)).toBe(2);
+    expect(b.err[0]).toBe('--devbox names the place of the lw test step; --no-test leaves that step out');
+    const c = io(app, '/project');
+    expect(await verifyCommand.run(['--target', 'devbox-ssh'], c.opts)).toBe(2);
+    expect(c.err[0]).toBe('write --devbox, not --target devbox-ssh');
   });
 
   it('runs lw test after the ci.gate steps with --all and --base', async () => {
@@ -215,7 +220,7 @@ describe('lw verify', () => {
     const run = io(app, repo.root, argsLw);
     expect(await verifyCommand.run(['--all', '--base', 'develop'], run.opts)).toBe(0);
     expect(run.out.slice(1, -1).map((l) => l.split(/\s{2,}/)[1])).toEqual(['lint', 'lw check', 'lw test']);
-    expect(readFileSync(join(repo.root, 'lw-args.txt'), 'utf8')).toBe('lw test --gate --all --base develop --target local\n');
+    expect(readFileSync(join(repo.root, 'lw-args.txt'), 'utf8')).toBe('lw test --gate --all --base develop --direct\n');
   });
 
   it('sends a ci.gate step with on target through lw test exec on the test target', async () => {
@@ -223,7 +228,20 @@ describe('lw verify', () => {
     const app = await boot({ gate: [{ name: 'checks', cmd: 'pnpm -r typecheck', on: 'target' }] }, { targets: { full: 'devbox-ssh' } });
     const run = io(app, repo.root, appendLw);
     expect(await verifyCommand.run(['--no-test', '--all'], run.opts)).toBe(0);
-    expect(readFileSync(join(repo.root, 'lw-args.txt'), 'utf8')).toBe('lw test exec --target devbox-ssh pnpm -r typecheck\nlw check\n');
+    expect(readFileSync(join(repo.root, 'lw-args.txt'), 'utf8')).toBe('lw test exec --devbox pnpm -r typecheck\nlw check\n');
+  });
+
+  it('leaves a ci.gate step of .devbox/steps to devbox verify, and runs the other steps here', async () => {
+    const repo = tempRepo({ '.devbox/steps': 'type-check -- pnpm typecheck\nts:web runner=vitest dir=web/ -- vitest run\n' });
+    const gate = [{ name: 'Type check', cmd: 'touch types.txt' }, { name: 'notes', cmd: 'touch notes.txt', after: ['Type check'] }];
+    const app = await boot({ gate }, { targets: { full: 'devbox-ssh' } });
+    const run = io(app, repo.root, argsLw);
+    expect(await verifyCommand.run(['--all'], run.opts)).toBe(0);
+    expect(run.out[1]).toBe('verify: devbox runs Type check from .devbox/steps');
+    expect([existsSync(join(repo.root, 'types.txt')), existsSync(join(repo.root, 'notes.txt'))]).toEqual([false, true]);
+    // With no lw test step, nothing else runs the step.
+    expect(await verifyCommand.run(['--all', '--no-test'], run.opts)).toBe(0);
+    expect(existsSync(join(repo.root, 'types.txt'))).toBe(true);
   });
 
   it('runs a ci.gate step without on here, with no lw test exec around it', async () => {
@@ -249,7 +267,7 @@ describe('lw verify', () => {
     expect(await verifyCommand.run([], red.opts)).toBe(1);
     expect(red.out[1]).toMatch(/^fail {2}lw check +\d+\.\ds  exit 1$/);
     expect(red.out[2]).toMatch(/^fail {2}lw test +\d+\.\ds  exit 1$/);
-    expect(red.err).toEqual(['  | lw check', '  | lw test --gate --base main --target local']);
+    expect(red.err).toEqual(['  | lw check', '  | lw test --gate --base main --direct']);
   });
 
   it('runs lw check, lw contract --check with the api module and lw qa check with the qa module after the ci.gate steps', async () => {
@@ -258,7 +276,7 @@ describe('lw verify', () => {
     const run = io(app, repo.root, appendLw);
     expect(await verifyCommand.run(['--all'], { ...run.opts, modules: ['kernel', 'ci', 'api', 'qa'] })).toBe(0);
     expect(run.out.slice(1, -1).map((l) => l.split(/\s{2,}/)[1])).toEqual(['lint', 'lw check', 'lw contract --check', 'lw qa check', 'lw test']);
-    expect(readFileSync(join(repo.root, 'lw-args.txt'), 'utf8')).toBe('lw check\nlw contract --check\nlw qa check\nlw test --gate --all --base main --target local\n');
+    expect(readFileSync(join(repo.root, 'lw-args.txt'), 'utf8')).toBe('lw check\nlw contract --check\nlw qa check\nlw test --gate --all --base main --direct\n');
   });
 
   it('fails the gate when lw check finds a misplaced file, and names the step in the result record', async () => {

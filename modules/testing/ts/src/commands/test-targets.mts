@@ -1,10 +1,14 @@
 // `lw test targets list | sync [--check]`: the test targets of the project, and
-// the `.devbox/config.env` and `.devbox/exclude` that the devbox targets read, and the pin of the
-// devbox client in `package.json`. The project writes its own `.devbox/steps`.
+// the `.devbox/config.env`, `.devbox/steps` and `.devbox/exclude` that the devbox targets read, and
+// the pin of the devbox client in `package.json`.
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { type CommandArgs, parseCommandArgs, UsageError } from '@launchwrighthq/kernel/args';
 import { type TestingConfig, testingConfig } from '../config.mts';
 import { CLIENT_PACKAGE, clientSpec } from '../drivers/target/devbox-client.mts';
+import { DEVBOX_STEPS } from '../services/devbox-selection.mts';
+import { compareSteps, type GateStepInput, gateStepsOf, writeSteps } from '../services/steps-sync.mts';
 import {
   checkDependency,
   checkTargets,
@@ -54,20 +58,56 @@ function clientProblem(now: ClientState, root: string): string {
   return `${where}, and testing.targets.devbox.version is ${now.want}. Run ${installCommand(root)}.`;
 }
 
+/** The line about a `.devbox/steps` that a person wrote whole. */
+const OWN_STEPS = `lw test targets: the project wrote ${DEVBOX_STEPS}, so sync leaves it. To get the generated steps, move the file away, run lw test targets sync, then add your own lines below # devbox:custom.`;
+
+/** The parts of a sync: the project root, its config, its `ci.gate` steps and the two outputs. */
+interface SyncRun {
+  root: string;
+  cfg: TestingConfig;
+  gate: readonly GateStepInput[];
+  out: (line: string) => void;
+  err: (line: string) => void;
+}
+
+/** Compares the two generated files. Returns 1 when one differs. */
+async function checkFiles({ root, cfg, gate, out, err }: SyncRun): Promise<number> {
+  let code = 0;
+  if (!(await checkTargets(root, cfg))) {
+    err(`lw test targets sync --check: ${DEVBOX_CONFIG} differs from the config. Run lw test targets sync and commit the file.`);
+    code = 1;
+  }
+  const steps = await compareSteps(root, cfg, gate);
+  if (steps === 'custom') out(OWN_STEPS);
+  if (steps === 'differs') {
+    err(`lw test targets sync --check: ${DEVBOX_STEPS} differs from the test folders, the manifests or the config. Run lw test targets sync and commit the file.`);
+    code = 1;
+  }
+  return code;
+}
+
+/** Writes the two generated files, and prints one line per file. */
+async function writeFiles({ root, cfg, gate, out }: SyncRun): Promise<void> {
+  const state = await writeTargets(root, cfg);
+  out(state === 'written' ? `lw test targets: wrote ${DEVBOX_CONFIG}` : `lw test targets: ${DEVBOX_CONFIG} is up to date`);
+  const steps = await writeSteps(root, cfg, gate);
+  if (steps === 'custom') out(OWN_STEPS);
+  else out(steps === 'written' ? `lw test targets: wrote ${DEVBOX_STEPS}` : `lw test targets: ${DEVBOX_STEPS} is up to date`);
+}
+
 /**
- * Writes `.devbox/config.env` and `.devbox/exclude`. For a project with `targets.devbox`, it also
- * pins the client in `package.json` and exits 1 when the installed client is not the pin. `--check`
+ * Writes `.devbox/config.env`, `.devbox/steps` and `.devbox/exclude`, pins the client in
+ * `package.json`, and exits 1 when the installed client is not the pin. `--no-client` leaves the
+ * client out. The reach map `.devbox/reach.json` belongs to devbox, and sync never reads it. `--check`
  * writes nothing and exits 1 when a file, the pin or the installed client differs.
  */
-async function sync(cfg: TestingConfig, root: string, flags: SyncFlags, out: (line: string) => void, err: (line: string) => void): Promise<number> {
-  const client = flags.client && cfg.targets.devbox !== undefined;
+async function sync(run: SyncRun, flags: SyncFlags): Promise<number> {
+  const { root, cfg, out, err } = run;
+  // A project of Python alone has no package.json to pin the client in. targets.devbox asks for the pin all the same.
+  const client = flags.client && (cfg.targets.devbox !== undefined || existsSync(join(root, 'package.json')));
   const spec = `"${CLIENT_PACKAGE}": "${clientSpec(pinOf(cfg))}"`;
   if (flags.check) {
-    let code = 0;
-    if (!(await checkTargets(root, cfg))) {
-      err(`lw test targets sync --check: ${DEVBOX_CONFIG} differs from the config. Run lw test targets sync and commit the file.`);
-      code = 1;
-    }
+    let code = await checkFiles(run);
     if (!hasExclude(root)) {
       err(`lw test targets sync --check: ${DEVBOX_EXCLUDE} is missing, and devbox refuses to sync without it. Run lw test targets sync and commit the file.`);
       code = 1;
@@ -83,8 +123,7 @@ async function sync(cfg: TestingConfig, root: string, flags: SyncFlags, out: (li
     }
     return code;
   }
-  const state = await writeTargets(root, cfg);
-  out(state === 'written' ? `lw test targets: wrote ${DEVBOX_CONFIG}` : `lw test targets: ${DEVBOX_CONFIG} is up to date`);
+  await writeFiles(run);
   if ((await writeExclude(root)) === 'written') out(`lw test targets: wrote ${DEVBOX_EXCLUDE}`);
   if (!client) return 0;
   if ((await writeDependency(root, cfg)) === 'written') out(`lw test targets: wrote ${spec} in the devDependencies of package.json`);
@@ -99,7 +138,7 @@ async function sync(cfg: TestingConfig, root: string, flags: SyncFlags, out: (li
 
 export const targetsCommand: TestSubcommand = {
   name: 'targets',
-  summary: 'List the test targets, or write .devbox/config.env and .devbox/exclude and pin the devbox client in package.json (--check compares them and the installed client)',
+  summary: 'List the test targets, or write .devbox/config.env, .devbox/steps and .devbox/exclude and pin the devbox client in package.json (--check compares them and the installed client)',
   async run(args, opts) {
     const o: TestCommandOptions = opts ?? { cwd: process.cwd(), out: (l) => process.stdout.write(`${l}\n`), err: (l) => process.stderr.write(`${l}\n`) };
     const [word, ...rest] = args;
@@ -120,7 +159,7 @@ export const targetsCommand: TestSubcommand = {
     const flags: SyncFlags = { check: parsed.switches.has('check'), client: !parsed.switches.has('no-client') };
     try {
       const cfg = configOf(o);
-      return word === 'list' ? list(cfg, o) : await sync(cfg, o.cwd, flags, o.out, o.err);
+      return word === 'list' ? list(cfg, o) : await sync({ root: o.cwd, cfg, gate: gateStepsOf(o.config?.ci), out: o.out, err: o.err }, flags);
     } catch (cause) {
       if (!(cause instanceof LaunchwrightError) || cause.code !== 'testing.targets') throw cause;
       o.err(`lw test targets: ${cause.message}`);

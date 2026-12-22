@@ -29,6 +29,6 @@ describe('repoTestFiles', () => {
       { path: 'apps/web/tests/unit/cart.test.mts', tier: 'unit', runner: 'vitest' },
     ]);
     const sel = { paths: [], names: ['web'], tiers: ['e2e' as const], all: false, ci: false, live: [] };
-    expect(planTests(sel, { packages, files, changes: { base: 'main', files: [] } })).toMatchObject({ tiers: ['e2e'], files: ['apps/web/tests/e2e/checkout.e2e.mts'] });
+    expect(planTests(sel, { packages, files })).toMatchObject({ tiers: ['e2e'], files: ['apps/web/tests/e2e/checkout.e2e.mts'] });
   });
 });

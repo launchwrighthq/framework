@@ -10,7 +10,7 @@ export { DevboxRunpodTarget, devboxRunpodConfig } from '../drivers/target/devbox
 export { DevboxSshTarget, devboxSshConfig } from '../drivers/target/devbox-ssh.mts';
 export { FakeTarget, fakeTargetConfig } from '../drivers/target/fake.mts';
 export { type LocalCommand, LocalTarget } from '../drivers/target/local.mts';
-export { pickTarget, type TargetDeps, TestTargetManager, targetManager } from '../services/targets.mts';
+export { pickTarget, runsVerify, type TargetDeps, TestTargetManager, targetManager } from '../services/targets.mts';
 export { checkTargets, DEVBOX_CONFIG, syncTargets, writeTargets } from '../services/targets-sync.mts';
 export { type TestCommandOptions, testCommand, type TestSubcommand } from './test.command.mts';
 export { type MakeCommand, makeCommands, makeContractCommand, makeFixtureCommand, type MakeOptions, makeTestCommand } from './make-test.command.mts';
@@ -21,4 +21,6 @@ export { planTests, type RepoPackage, type RepoView, type Selection, type TestFi
 export { readRepo } from '../services/repo.mts';
 export { decodeRecordLine, encodeRecordLine, formatReport, RECORD_LINE_PREFIX } from '../services/report.mts';
 export { lastRecord, type Runner, type RunnerCall, type RunnerResult, type RunOptions, runPlan, saveRecord } from '../services/run.mts';
+export { gateStepsHere } from '../services/steps-sync.mts';
+export { placeOf, placeWords } from '../services/test-args.mts';
 export { parseShard, type Shard, shardFiles } from '../services/shard.mts';

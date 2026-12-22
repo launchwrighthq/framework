@@ -1,11 +1,9 @@
-// The repository as the plan reads it: packages, their dependencies, their test files and the
-// changed files.
+// The repository as the plan and `.devbox/steps` read it: its packages and their test files.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, relative, sep } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { parse as parseToml } from 'smol-toml';
 import { workspacePackages } from '../vitest/services/projects.mts';
-import { changedFiles } from './impact.mts';
 import type { RepoPackage, RepoView, TestFile } from './plan.mts';
 import { tierOf } from './tiers.mts';
 
@@ -19,8 +17,6 @@ const LIVE_CALL = /\blive\(\s*['"]([^'"]+)['"]/g;
 
 interface Manifest {
   name?: string;
-  requires?: string[];
-  testing?: { reads?: string[] };
 }
 
 function readToml<T>(file: string): T {
@@ -28,14 +24,6 @@ function readToml<T>(file: string): T {
     return parseToml(readFileSync(file, 'utf8')) as T;
   } catch (cause) {
     throw new LaunchwrightError('testing.plan', `${file} is not valid TOML. Fix the file, then run lw test again.`, { cause, context: { file } });
-  }
-}
-
-function readJson<T>(file: string): T {
-  try {
-    return JSON.parse(readFileSync(file, 'utf8')) as T;
-  } catch (cause) {
-    throw new LaunchwrightError('testing.plan', `${file} is not valid JSON. Fix the file, then run lw test again.`, { cause, context: { file } });
   }
 }
 
@@ -58,67 +46,32 @@ export function pythonMembers(root: string): string[] {
   return members.flatMap((m) => expand(root, m.replace(/\/+$/, '').split('/')));
 }
 
-interface Draft extends RepoPackage {
-  /** The npm and Python distribution names that point at this package. */
-  aliases: string[];
-  /** Dependency names as the manifests write them: module names, npm names, distribution names. */
-  rawDeps: string[];
-}
-
-function workspaceDeps(pkg: { dependencies?: Record<string, string>; devDependencies?: Record<string, string> }): string[] {
-  return Object.entries({ ...pkg.dependencies, ...pkg.devDependencies })
-    .filter(([, range]) => range.startsWith('workspace:'))
-    .map(([name]) => name);
-}
-
 /** The packages of the workspace. A module (a folder with `module.toml`) is one package with both sides. */
 export function repoPackages(root: string): RepoPackage[] {
-  const drafts = new Map<string, Draft>();
-  const draftOf = (dir: string): Draft => {
+  const drafts = new Map<string, RepoPackage>();
+  const draftOf = (dir: string): RepoPackage => {
     const side = basename(dir) === 'ts' || basename(dir) === 'py';
     const moduleDir = side && existsSync(join(dirname(dir), 'module.toml')) ? dirname(dir) : null;
     const key = POSIX(relative(root, moduleDir ?? dir));
     const existing = drafts.get(key);
     if (existing) return existing;
     const manifest = moduleDir ? readToml<Manifest>(join(moduleDir, 'module.toml')) : null;
-    const draft: Draft = {
-      name: manifest?.name ?? '',
-      dir: key,
-      languages: [],
-      deps: [],
-      reads: manifest?.testing?.reads ?? [],
-      aliases: [],
-      rawDeps: manifest?.requires ?? [],
-    };
+    const draft: RepoPackage = { name: manifest?.name ?? '', dir: key, languages: [] };
     drafts.set(key, draft);
     return draft;
   };
   for (const pkg of workspacePackages(root)) {
     const draft = draftOf(pkg.dir);
-    const json = readJson<{ name?: string; dependencies?: Record<string, string>; devDependencies?: Record<string, string> }>(join(pkg.dir, 'package.json'));
     draft.languages.push('ts');
-    draft.aliases.push(pkg.name);
     draft.name ||= pkg.name;
-    draft.rawDeps.push(...workspaceDeps(json));
   }
   for (const dir of pythonMembers(root)) {
     const draft = draftOf(dir);
-    const py = readToml<{ project?: { name?: string }; tool?: { uv?: { sources?: Record<string, { workspace?: boolean }> } } }>(join(dir, 'pyproject.toml'));
+    const py = readToml<{ project?: { name?: string } }>(join(dir, 'pyproject.toml'));
     if (!draft.languages.includes('py')) draft.languages.push('py');
-    const dist = py.project?.name ?? POSIX(relative(root, dir));
-    draft.aliases.push(dist);
-    draft.name ||= dist;
-    draft.rawDeps.push(...Object.entries(py.tool?.uv?.sources ?? {}).filter(([, s]) => s.workspace === true).map(([name]) => name));
+    draft.name ||= py.project?.name ?? POSIX(relative(root, dir));
   }
-  const byAlias = new Map<string, Draft>();
-  for (const d of drafts.values()) for (const alias of [d.name, ...d.aliases]) byAlias.set(alias, d);
-  return [...drafts.values()].map((d) => ({
-    name: d.name,
-    dir: d.dir,
-    languages: d.languages,
-    deps: [...new Set(d.rawDeps.map((r) => byAlias.get(r)?.name).filter((n): n is string => n !== undefined && n !== d.name))],
-    reads: d.reads,
-  }));
+  return [...drafts.values()];
 }
 
 function walk(dir: string, out: string[]): void {
@@ -158,16 +111,8 @@ export function repoTestFiles(root: string, packages: RepoPackage[]): TestFile[]
   return out;
 }
 
-/** Reads the repository for the plan. When git cannot list the changes, `changes` holds why. */
-export async function readRepo(root: string, base: string): Promise<RepoView> {
+/** Reads the repository for the plan. */
+export function readRepo(root: string): RepoView {
   const packages = repoPackages(root);
-  const files = repoTestFiles(root, packages);
-  let changes: RepoView['changes'];
-  try {
-    changes = { base, files: await changedFiles(root, base) };
-  } catch (err) {
-    if (!(err instanceof LaunchwrightError)) throw err;
-    changes = { error: err.message };
-  }
-  return { packages, files, changes };
+  return { packages, files: repoTestFiles(root, packages) };
 }

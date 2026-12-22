@@ -186,12 +186,14 @@ ci: {
 After the steps of `ci.gate`, the gate runs `lw check`, which fails on a project file outside the
 layout. It runs `lw contract --check` when the `api` module is installed, and `lw qa check` when
 the `qa` module is installed. The gate leaves out a step that `ci.gate` already has, by name or by
-command. The last step is `lw test --gate --target <target>`, so the gate holds no test step of its own.
-On a devbox target, `--gate` runs `devbox verify` and every step of `.devbox/steps`. A step with
+command. The last step is `lw test --gate`, so the gate holds no test step of its own.
+When that step runs `devbox verify`, it runs every step of `.devbox/steps`, which
+`lw test targets sync` writes from your test folders and `ci.gate`. The gate then leaves each
+`ci.gate` step in that file to devbox, and prints its name. A step with
 `on: 'target'` runs on the test target through `lw test exec`, so a heavy check does not load the
-machine that runs the gate. A step with no `on` runs on this machine. `lw test`
-plans its own tests from the changed files. The target is `--target`, else `local` when `CI=true`,
-else `testing.targets.full`. A remote target never falls back to this machine.
+machine that runs the gate. A step with no `on` runs on this machine. The target is the one of
+`--local`, `--devbox` or `--target`, else `local` when `CI=true`, else `testing.targets.full`. A
+remote target never falls back to this machine.
 
 ```bash
 lw verify
@@ -235,10 +237,11 @@ A step that runs longer than its budget is `hung`. The gate kills it with its pr
 step fails. The budget is the `budgetMs` of the step, else `ci.budgetMs` (1800000, 30 minutes).
 The gate sends SIGTERM first, and SIGKILL `ci.killGraceMs` later (default 2000).
 
-The `lw test` step on a devbox target (`devbox-ssh` or `devbox-runpod`) has no budget kill. The
-gate prints `verify: lw test runs on <target> with no budget kill`. The devbox watchdog owns the
-limit of that run, and its stop resumes from the ledger with the files that did not pass. On a
-local target, `lw test` keeps its budget, and every step of `ci.gate` keeps its budget.
+The `lw test` step has no budget kill when it runs `devbox verify`, on this machine or on a devbox
+host. The gate prints `verify: lw test runs devbox verify on <target> with no budget kill`. The devbox
+watchdog owns the limit of that run, and its stop resumes from the ledger with the files that did not
+pass. Without devbox, `lw test` keeps its budget. Every step of `ci.gate` that the gate runs itself
+keeps its budget.
 
 A git query of the
 gate, such as the diff of test impact, has the budget `ci.captureTimeoutMs` (default 60000).

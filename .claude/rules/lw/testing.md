@@ -12,12 +12,13 @@ paths:
 
 In this project, `lw test` runs as `pnpm lw-test`.
 
-- Run tests with `pnpm lw-test`. It plans the tests, sets the tier of each folder,
-  the guards and the worker count, and writes a run record.
-- `pnpm lw-test <paths | modules | apps>` runs a selection. With no selection, it
-  runs the tests of the changed files and of the packages that depend on them.
+- Run tests with `pnpm lw-test`. It runs `devbox verify`, which selects the tests that
+  a change can reach. Each run writes a run record.
+- `pnpm lw-test <paths | modules | apps>` runs a selection of that gate. A named test
+  file runs alone. `--local` runs the same gate on this machine, and `--devbox` on a devbox host.
+- `--direct` starts the test runners with no selection by devbox. A step of a gate uses it.
 - `pnpm lw-test plan` shows what runs and why. `pnpm lw-test --failed`
-  runs the failed files of the last run first.
+  runs only the failed files and steps of the last run.
 - Never run `vitest`, `pytest`, `npx vitest`, `uv run pytest` or `python -m pytest`. The
   `test-runner-guard` hook refuses them and names the `lw test` command for the same paths.
 - After an edit under `tests/`, the `test-lint` hook runs `pnpm lw-test lint <file>`

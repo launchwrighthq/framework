@@ -311,29 +311,47 @@ shapes. The `runners` list of a record holds one entry per runner pass. A pytest
 ## The `lw test` command
 
 ```
-lw test [paths | modules | apps ...] [--tier <list>] [--all] [--base <ref>]
-        [--failed] [--repeat <n>] [--stress] [--seed <n>] [--shard <i>/<n>] [--list [--count]]
-        [--target <name>] [--live <provider> [--record]] [--update-golden] [--coverage] [--args-from-env]
+lw test [paths | modules | apps ...] [--all] [--failed] [--base <ref>] [--local | --devbox | --target <name>]
 lw test plan [same selection]
+lw test --direct [paths | modules | apps ...] [--tier <list>] [--repeat <n>] [--stress] [--seed <n>]
+        [--shard <i>/<n>] [--list [--count]] [--live <provider> [--record]] [--update-golden] [--coverage] [--args-from-env]
 lw test lint | services | gc | targets | rules
 ```
 
-The plan (spec 2.16.1):
+`lw test` runs `devbox verify`, and devbox owns the selection. It carries a step whose inputs did not
+change, and gives a test step only the test files that read a changed file. `--local` runs
+`devbox verify --local` on this machine, and `--devbox` runs `devbox verify` on a devbox host, so both
+select the same files. Without a flag, `targets.default` picks the place. The words become arguments
+(`services/devbox-selection.mts`):
+
+| Words of `lw test` | Arguments of `devbox verify` |
+|---|---|
+| none, `--all`, `--gate`, `--base` or the project root | none: every step runs or is carried |
+| a test file | `--file <path>` |
+| a module, an app, a package, a folder or a source file | `--step <name>` for each test step of the folder, else of its package |
+| `--failed` | `--failed` |
+| `lw test plan` with any of these | the same, with `--plan` |
+
+`lw test` starts the runners itself in these cases:
+
+| Case | Reason |
+|---|---|
+| `--direct` | A step of a gate uses it, so no gate starts a second gate. |
+| `DEVBOX_WORKERS` is set | The run is inside a devbox step, which devbox already selected. |
+| `CI=true` with no place flag | CI has no devbox trace, so a shard job runs its tests in full. |
+| `--list`, `--args-from-env` | The caller asks for the plan, or runs this command on a target. |
+| `--tier`, `--repeat`, `--stress`, `--seed`, `--shard`, `--live`, `--record`, `--update-golden` or `--coverage` | `devbox verify` has no such option. With `--devbox`, the run goes through `devbox run`. |
+| no `.devbox/steps` or no installed devbox client | `lw test` prints a line that names `lw test targets sync`. With `--local`, this is a usage error. |
+
+A run that starts the runners itself plans its files by package:
 
 | Selection | Plan |
 |---|---|
 | A test file, a folder, or a source file | Those test files, or the tests that mirror the source path: `ts/src/<rel>.mts` gives `ts/tests/<tier>/<rel>.test.mts`. |
-| A module, an app, a package, or `.` in a package folder | Every test of the package, both language sides. |
-| Nothing | The packages of the files that changed since the merge base with `--base` (default `ci.base`), plus untracked files, plus every package that depends on one of them through `module.toml requires`, `package.json` workspace dependencies or `pyproject.toml` workspace sources. |
-| `--all`, `CI=true` | Every test. |
+| A module, an app, a package, or `.` in a package folder | Every test of the package, both language sides, and the `guards` tier of every package. |
+| Nothing, `--all`, `CI=true` | Every test. |
 
-A change to a lockfile, `tsconfig.base.json`, `eslint.config.mjs`, `ruff.toml`, the root
-`pyproject.toml`, `vitest.config.mts`, the `testing` or `kernel` module, or a file outside every
-package plans every test, and the plan names the file. `module.toml [testing] reads` adds a package
-for a changed file that its tests read. The `guards` tier of every package always runs. When git
-cannot list the changes, the plan holds every test and says why. A selection without a test exits
-2 and names the selection. With no changed file, `lw test` prints `nothing to test: no file
-changed` and exits 0.
+A selection of paths adds no guard. A selection without a test exits 2 and names the selection.
 
 The run starts the test services for the `integration` tier, runs Vitest with the plan files, then
 pytest with `-p launchwright`, `LW_TEST_RUN=1` and the plan files, then Playwright for the e2e
@@ -379,7 +397,7 @@ prints it. `services/gate-result.mts` holds the format (`gateResultLine`, `parse
 
 | Option | What it does |
 |---|---|
-| `--failed` | Runs only the failed, crashed and unfinished files of the newest record, complete or stopped, also outside the plan and with an empty plan. The rest of the plan does not run. With no such file, the plan runs. On a remote target, `lw test` reads the local record and gives the target these files as paths. |
+| `--failed` | Runs `devbox verify --failed`: the failed and unfinished test files of the newest gate of this branch, and its failed plain steps. It takes no path. With nothing to run it exits 0. With `--direct`, it runs the failed, crashed and unfinished files of the newest record in `.lw/test-runs/`, and the plan when that record has none. |
 | `--repeat <n>` | Runs the files `n` times, each time with a new seed, and stops at the first red seed. |
 | `--stress` | Runs one busy loop per CPU at the lowest priority during the run. |
 | `--shard <i>/<n>` | Runs shard `i` of `n`. The split goes by file size, so every machine makes the same split. |
@@ -388,7 +406,8 @@ prints it. `services/gate-result.mts` holds the format (`gateResultLine`, `parse
 | `--update-golden` | Sets `LW_TEST_UPDATE_GOLDEN=1`. It is refused when `CI=true`. |
 | `--coverage` | Passes `--coverage` to Vitest and `--cov` to pytest. |
 | `--args-from-env` | Adds the arguments of `LW_TEST_ARGS`, a JSON list, to the other words, and prints the record line `::lw-test-record::<base64 of the record JSON>` last on every exit. An exit before the run (a usage or plan error, `nothing to test`, `--list`) prints a record with no file. It also writes the record JSON to `.lw/test-runs/remote/record.json`, a fixed path that a workflow uploads as an artifact. A remote target uses it. |
-| `--target <name>` | Runs the tests on a test target (see below). |
+| `--local`, `--devbox` | Runs the gate on this machine, or on a devbox host. `--target local` and `--target devbox-ssh` are refused with the flag to write. |
+| `--target <name>` | Runs the tests on another test target: `devbox-runpod`, `actions`, `fake` or a target that a project registers. |
 
 The report warns about a commit since the base that removes or changes an `expect` or `assert` line
 in a test and changes no source line (spec 2.14). A commit that only adds tests gets no warning.
@@ -505,22 +524,22 @@ test result.
 
 | Target | Where the tests run | Capabilities |
 |---|---|---|
-| `local` | this machine | `services`, `reports` |
+| `local` | this machine, through `devbox verify --local` | `services`, `reports` |
 | `devbox-ssh` | a deployed devbox server of `DEVBOX_TARGETS`, through `devbox verify` | `services`, `reports`, `isolated` |
 | `devbox-runpod` | a rented RunPod CPU pod, through `devbox verify --target runpod` | `services`, `reports`, `isolated`, `rented` |
 | `actions` | the `gate` workflow on GitHub Actions, through `gh` | `reports`, `isolated`, `rented` |
 | `fake` | nowhere; it prints `output` and `record` and exits with `code`, or gives the result `infra` | all |
 
-The target of a run is `--target`, else `local` with `CI=true`, else `targets.default` for a
-selection or `--failed`, else `targets.full`. `lw test plan` and `--list` always run here. A remote
-record goes to `.lw/test-runs/`, so `lw test --failed` works after the run. An infra result exits
-2, runs nothing here, and names the command `lw test ... --target local`.
+The target of a run is the one of `--local`, `--devbox` or `--target`, else `local` with `CI=true`,
+else `targets.full` for `--gate`, else `targets.default`. `--list` always runs here. `lw test plan`
+asks devbox for its plan. A remote record goes to `.lw/test-runs/`. An infra result exits 2, runs
+nothing here, and names the command `lw test ... --local`.
 
 A target from `targets.default` or `targets.full` that finds no devbox falls back to this machine.
 The infra codes are `no-client`, `local-fallback` or `devbox-64`, `unreachable`, and
 `no-target` or `devbox-72`.
 `lw test` prints `target <name> found no devbox, so the tests run on this machine`, runs the tests
-here, and keeps the reason in the warnings of the record. A target that `--target` names never
+here, and keeps the reason in the warnings of the record. A target that a flag names never
 falls back, and every other infra code still exits 2.
 
 The devbox targets run the devbox client that the package manager installs: the devDependency
@@ -535,21 +554,18 @@ the pin. Any other client gives `infra client-version`: an older release, a 2.x 
 and an empty `DEVBOX_RENT`, so it never rents a machine. `devbox-runpod` adds `--target runpod` and
 the RunPod settings (`DEVBOX_RUNPOD_CPUS`, `_MAX_HOURLY`, `_IDLE_SECONDS`, `_REGIONS`).
 
-`devbox verify` runs every step of the project's `.devbox/steps`: devbox carries a step whose key
-passed in an earlier gate, and gives a `runner=` step only the test files that read a changed file.
-`lw test --all`, `lw test` with no selection and `lw test --gate` run that gate. `lw verify` passes
-`--gate` with `--base`: devbox carries the steps whose inputs did not change, so the target drops
-`--base`. `--base` without `--gate` stays a selection of the changed files.
+`lw verify` passes `--gate` with `--base`: devbox carries the steps whose inputs did not change, so
+the target drops `--base`.
 
-`lw test exec [--target <name>] <command>` runs one `bash -c` command on the test target and exits
-with its code. A devbox target runs it through `devbox run -- bash -c`, and `local` runs it here. A
-devbox code (64 to 79) is an infra result, and `lw test exec` exits 2. A `ci.gate` step with
-`on: 'target'` runs through it.
+`lw test exec [--local | --devbox | --target <name>] <command>` runs one `bash -c` command on the test
+target and exits with its code. A devbox target runs it through `devbox run -- bash -c`, and `local`
+runs it here. A devbox code (64 to 79) is an infra result, and `lw test exec` exits 2. A `ci.gate`
+step with `on: 'target'` runs through it.
 
-A selection or an option runs `lw test` in the devbox workspace through `devbox run`. The
+A runner option runs `lw test` in the devbox workspace through `devbox run`. The
 script first runs `uv sync --all-packages --frozen` when the project has `uv.lock`. Then it runs
-`<targets.devbox.command> --target local --args-from-env` with the words in `LW_TEST_ARGS`. The
-result comes from the record line that this run prints last, as for the `local` target. A devbox
+`<targets.devbox.command> --direct --args-from-env` with the words in `LW_TEST_ARGS`. The
+result comes from the record line that this run prints last. A devbox
 code (64 to 79) without a record line is an infra result.
 
 The result of a gate comes
@@ -576,11 +592,12 @@ seed, worker count or passed file, so the record of a devbox run holds none.
 A SIGTERM to `lw test` during a devbox run goes on to `devbox verify` or `devbox run`, and SIGKILL
 follows 60 s later when the client still runs. The client cancels its gate, writes the record of
 the stop and exits 143. `lw test` then saves the stopped record, prints its `verify: failures`
-line and exits 143. A selection through `devbox run` that the stop ends before its record line is
-`infra no-record`. `lw test --failed` on a devbox target reads the local record, so it sends the
-failed and unfinished files of the last devbox run as a selection.
+line and exits 143. A run through `devbox run` that the stop ends before its record line is
+`infra no-record`. A run with `--failed` and a runner option reads the local record and names its
+failed and unfinished files, because `devbox run` has no `--failed`.
 
-The `local` and `fake` targets read the record line that the run prints last, and the `actions`
+The `local` target without devbox and the `fake` target read the record line that the run prints
+last, and the `actions`
 target reads the record file of the workflow artifact. No record line is `infra no-record`, and a
 code that differs from the code of the record is `infra exit-mismatch`. A record comes from
 another process or machine, so `lw test` checks it before it writes or prints it: the id is a
@@ -615,31 +632,64 @@ settings. `lw test targets sync` writes `.devbox/config.env`:
 | `DEVBOX_SERVICES` | the `[testing] services` of every module and `testing.services`, in the order `postgres redis rabbitmq minio`; no key when none lists one |
 | `DEVBOX_SERVICE_ENV` | the variable of each service: `postgres=LW_TEST_DATABASE_URL`, `redis=LW_TEST_REDIS_URL`, `rabbitmq=LW_TEST_RABBITMQ_URL`; MinIO gives three: `minio=LW_TEST_S3_ENDPOINT`, `minio-access-key=LW_TEST_S3_ACCESS_KEY`, `minio-secret-key=LW_TEST_S3_SECRET_KEY` |
 | `DEVBOX_ENVIRONMENT` | the shell line that the gate runs before the first step: `LW_TEST_RUN_ID`, a run id with a random part; with `postgres`, `LW_TEST_DATABASE_URL` as `postgresql://`, because the host gives `postgresql+psycopg://`; with `rabbitmq`, `LW_TEST_RABBITMQ_API_URL`, the management API of the host's broker; with `minio`, `LW_TEST_S3_URL`, the endpoint with the two keys in the user part; with `testing.binaries`, `LW_TEST_BINARIES`; with `testing.passEnv`, `LW_TEST_PASS_ENV`; then each `NAME=value` word of `targets.devbox.environment` |
+| `DEVBOX_VITEST_MAIN_FILES` | the files that the Vitest main process loads: each `vitest.config.*` and `vitest.workspace.*` of the project root and of a workspace package, the local files that they import, the files of their `setupFiles` and `globalSetup`, then the pattern `**/tests/vitest.plugins.mts`, which the `lwVitest` preset loads. After a lockfile edit, devbox runs a Vitest step in full only when one of them imports a changed package. Sync reads the text of the configs and runs none, so it does not see a path that a config computes |
 | `DEVBOX_FORWARD_ENV` | `targets.devbox.forwardEnv`, separated by spaces: the names that the devbox client passes from your shell to the workspace; no key when empty |
 | `DEVBOX_RUNPOD_IMAGE` | the `image` of the `devbox-runpod` target, when set |
 | `DEVBOX_PROVISION` | the `provision` of the `devbox-runpod` target, when set: a command that the pod runs as root before `DEVBOX_SETUP` |
 
-The project writes `.devbox/steps` itself: one step per test suite with `runner=vitest` or
-`runner=pytest` and `dir=` for a suite in a subfolder, and one step per other check. devbox appends
-the ledger plug-in, the worker option and the test files to a runner step, so no Vitest config
-names a worker count or the ledger. The format is in the README of
-`@launchwrighthq/devbox-client`, "The steps of a gate". The framework repo's own file names one
-step per module and language.
+`lw test targets sync` also writes `.devbox/steps`, the steps that `devbox verify` runs:
 
-With `targets.devbox` in the config, `lw test targets sync` also puts
+| Step | One per | Command |
+|---|---|---|
+| the name of the `ci.gate` step | step of `ci.gate` | its `cmd`, with `node_modules/.bin` on `PATH`. `when` becomes `inputs=`, and `after` stays. Without `when`, devbox traces the files that the step reads |
+| `ts:<package>` | package with Vitest tests | `vitest run --config <root config> --project '<package>:*'` in the package folder |
+| `py:<package>` | package with pytest tests | `uv run --no-sync pytest` in the package folder |
+
+A test step has `retry=1`: devbox runs its failed test files once more in the same gate, and
+reports a file that passes then as flaky. The steps of the modules whose `[testing] services` name
+`redis` or `rabbitmq` run one after another, because worker `<n>` of each step owns the same Redis
+database and the same RabbitMQ vhost. devbox appends the ledger plug-in, the worker option and the
+test files to a test step, so no Vitest config names a worker count or the ledger.
+
+`targets.devbox.steps` adds attributes to a generated step, by its name or by a prefix that ends
+in `*`. A later entry wins, and the `after` lists add up:
+
+```ts
+steps: {
+  'ts:*': { memory: '2G' },
+  'ts:web': { after: ['build'], workers: 4, prepare: 'node build.mjs', services: [] },
+}
+```
+
+`memory` is the peak of a step, and the peak of one worker of a test step. `workers` is the fewest
+workers that the step starts with. `prepare` runs before the test runner, in the package folder.
+`services` replaces the test services of the step. A key that matches no step fails the sync.
+
+The project owns the lines from `# devbox:custom` on, and sync keeps them as they are. Write a step
+there that comes from no test folder and no `ci.gate` step. The format is in the README of
+`@launchwrighthq/devbox-client`, "The steps of a gate". A `.devbox/steps` with no such line and no
+generated header is the project's own file: sync leaves it, and says so.
+
+In a project with a `package.json`, `lw test targets sync` also puts
 `"@launchwrighthq/devbox-client": "github:launchwrighthq/devbox-client#v<version>"` in the
 devDependencies of `package.json`, in name order. A change of `version` moves the tag. Then it
 reads the `VERSION` file of `node_modules/@launchwrighthq/devbox-client`, or of the main checkout
 for a worktree. When that is not `version`, sync exits 1 and names the install command of the
 lockfile (`pnpm install`, `npm install` or `yarn install`). A project without `package.json` gets
-a `testing.targets` error: the devbox targets need the npm package.
+a `testing.targets` error when the config has `targets.devbox`: the devbox targets need the npm package.
 
 `lw test targets sync` also writes `.devbox/exclude` when it is missing: the rsync patterns of
 files that must not reach the workspace, `/.lw/` at first. devbox 6.0.0 and later refuse to sync without
 it. Sync never replaces it, so commit it and edit it as the project needs.
 
-`lw test targets sync --check` writes nothing and exits 1 when `.devbox/config.env` differs, when
-`.devbox/exclude` is missing, when `package.json` pins another tag, or when the installed
+The file `.devbox/reach.json` is the reach budget of devbox: for each hub file, the number of test
+files that a change to it reruns. `devbox reach --hubs --save` writes it from the newest reading, and
+`devbox reach --hubs --check` compares the two. With the file, `devbox verify` runs the check itself
+and reports the step `reach-budget`. Commit the file, and save a wider reading only when a person
+accepts it. CI has no reading, so it skips the check. Sync neither writes the file nor checks it.
+
+`lw test targets sync --check` writes nothing and exits 1 when `.devbox/config.env` or the
+generated part of `.devbox/steps` differs, when `.devbox/exclude` is missing, when `package.json` pins another tag, or when the installed
 `VERSION` is not `version`. `--no-client` leaves the pin and the installed client out. Your
 credentials and your host choice stay in your `.devbox.env`. Launchwright never reads that file.
 
@@ -752,9 +802,9 @@ Config section `testing`:
 
 | Key | Default | What it does |
 |---|---|---|
-| `targets.default` | `local` | The test target of `lw test` with paths or one package. |
-| `targets.full` | `local` | The test target of `lw test` with no selection, `--all` and `lw verify`. |
-| `targets.devbox` | none | `version` (the tag of `@launchwrighthq/devbox-client`, default 4.1.0), `command` (the shell command of `lw test` in the devbox workspace for a selection, default `npx lw test`), `wantTokens` and `minTokens` of the devbox targets, `setupOutputs`, the paths for `DEVBOX_SETUP_OUTPUTS` that the install writes beyond the dependency folders and the Playwright browsers, `prepare`, a command of `DEVBOX_SETUP` before the lockfile install (devbox never syncs `vendor/`, so a project restores vendored packages here), `setup`, a command of `DEVBOX_SETUP` after the lockfile install, `environment`, `NAME=value` words that `DEVBOX_ENVIRONMENT` exports (a credential-shaped name fails), `setupInputs`, files for `DEVBOX_SETUP_INPUTS`, and `forwardEnv`, the env names of `DEVBOX_FORWARD_ENV`. Another key fails the config. |
+| `targets.default` | `local` | The test target of `lw test`. |
+| `targets.full` | `local` | The test target of `lw verify`, `lw test --gate` and `lw test exec`. |
+| `targets.devbox` | none | `version` (the tag of `@launchwrighthq/devbox-client`, default 4.1.0), `command` (the shell command of `lw test` in the devbox workspace for a run with a runner option, default `npx lw test`), `wantTokens` and `minTokens` of the devbox targets, `setupOutputs`, the paths for `DEVBOX_SETUP_OUTPUTS` that the install writes beyond the dependency folders and the Playwright browsers, `prepare`, a command of `DEVBOX_SETUP` before the lockfile install (devbox never syncs `vendor/`, so a project restores vendored packages here), `setup`, a command of `DEVBOX_SETUP` after the lockfile install, `environment`, `NAME=value` words that `DEVBOX_ENVIRONMENT` exports (a credential-shaped name fails), `setupInputs`, files for `DEVBOX_SETUP_INPUTS`, `forwardEnv`, the env names of `DEVBOX_FORWARD_ENV`, and `steps`, the attributes `after`, `memory`, `workers`, `prepare` and `services` of a generated step of `.devbox/steps`. Another key fails the config. |
 | `targets['devbox-ssh']` | none | `target`: a deployed target of your `DEVBOX_TARGETS`. Without it, devbox picks one. |
 | `targets['devbox-runpod']` | none | `cpus` (4, 8, 16, 32), `maxHourly` (USD, at most 5), `idleSeconds`, `regions`, `image`, `provision`. |
 | `targets.actions` | none | `workflow` (default `gate.yml`), `ref`. |

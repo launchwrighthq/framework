@@ -23,7 +23,7 @@ TS only. The module needs the kernel and `testing`, which owns `lw test`.
 | `lw ci prune [--apply] [--registry <driver>]` | Plans the retention of `ci.registry.repositories` and prints one line per manifest. `--apply` deletes the stale manifests. Exit 1 on a registry error. |
 | `lw ci run <workflow> [--job <id>] [--event <name>] [--base-ref <ref>] [--keep]` | Runs a workflow on this machine. `<workflow>` is a name in `ci.workflows` or a path. `--job` runs one job and the jobs it needs. `--keep` keeps the temp workspace. |
 | `lw ci doctor` | Names each key that a CI environment requires and the repository secrets lack, a billing block in the last runs of `deploy.yml`, and a missing Ubicloud GitHub App. It reads names and states through `gh`, never a value. Exit 1 on a problem. |
-| `lw verify [--target <name>] [--all] [--base <ref>] [--no-test] [--retry-failed]` | Runs the gate. `--target` names the test target of the `lw test` step. `--no-test` leaves out that step. `--retry-failed` carries the steps that passed in the last run. |
+| `lw verify [--local \| --devbox \| --target <name>] [--all] [--base <ref>] [--no-test] [--retry-failed]` | Runs the gate. `--local`, `--devbox` or `--target` picks the test target of the `lw test` step. `--no-test` leaves out that step. `--retry-failed` carries the steps that passed in the last run. |
 
 ## Config keys
 
@@ -54,13 +54,16 @@ Section `ci` in `launchwright.config.ts`:
 `lw check` (the project layout), `lw contract --check` when the `api` module is installed, and
 `lw qa check` when the `qa` module is installed. It leaves out a step that `ci.gate` already has,
 by name or by command. The last step is
-`lw test --gate --target <target>`, with the `--all` and `--base` of `lw verify`. `lw test` plans its
-own tests from the changed files (see the `testing` module), so the gate holds no test step of its
-own. On a devbox target, `--gate` runs `devbox verify`, which runs every step of the project's
-`.devbox/steps`. The target is `--target`, else `local` with `CI=true`, else
-`testing.targets.full`. A remote target never falls back to this machine.
+`lw test --gate`, with the place, the `--all` and the `--base` of `lw verify`, so the gate holds no
+test step of its own. With an installed devbox client and a `.devbox/steps`, that step runs
+`devbox verify`, on this machine for `local` and on a devbox host for `devbox-ssh` and
+`devbox-runpod`. The gate then leaves each `ci.gate` step that `.devbox/steps` holds to devbox and
+prints `verify: devbox runs <names> from .devbox/steps`, so no step runs twice. On this machine
+without devbox, and with `CI=true`, the step is `lw test --gate --direct`. The target is the one of the
+flag, else `local` with `CI=true`, else `testing.targets.full`. A remote target never falls back to
+this machine.
 
-A step with `on: 'target'` runs on that target through `lw test exec --target <target> <cmd>`. On a
+A step with `on: 'target'` runs on that target through `lw test exec <place> <cmd>`, where the place is `--local`, `--devbox` or `--target <name>`. On a
 devbox target that is `devbox run -- bash -c <cmd>`, and on `local` it is this machine. A step
 without `on`, or with `on: 'here'`, runs on this machine. Use `on: 'target'` for a check that must
 not load the machine that runs the gate.
@@ -70,13 +73,12 @@ not load the machine that runs the gate.
   a changed file matches one glob. A step without `when` always runs. `--all` runs every step.
   When git cannot list the changes, the gate prints why and runs every step.
 - **Time budget.** A step that runs longer than its budget is `hung`: the gate kills it with its
-  process group, and the step fails. The `lw test` step on a devbox target (`devbox-ssh` or
-  `devbox-runpod`) has no budget, and the gate prints
-  `verify: lw test runs on <target> with no budget kill: the devbox watchdog owns its limit`.
+  process group, and the step fails. The `lw test` step has no budget when it runs `devbox verify`, and the gate prints
+  `verify: lw test runs devbox verify on <target> with no budget kill: the devbox watchdog owns its limit`.
   The devbox watchdog stops a hung run (exit 10), a SIGTERM stops it with exit 143, and the next
   `devbox verify` on the same files resumes it from its ledger
   with only the units that did not pass, up to `DEVBOX_MAX_RESUMES` times. A kill by the gate
-  would lose that resume. The `lw test` step on any other target keeps its budget, and so does
+  would lose that resume. In every other case the `lw test` step keeps its budget, and so does
   each step of `ci.gate`, also one with `on: 'target'`.
 - **Parallel steps.** `ci.parallel` steps run at one time (default 1: one after another). A step
   with `after: [<step>, ...]` starts when each named step has ended, whatever its result. `after`
