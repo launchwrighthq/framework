@@ -41,6 +41,7 @@ describe it. The Python side (`launchwright-kernel`) gives the same concepts on 
 | Testing | `@launchwrighthq/kernel/testing`: `defineContract`, `runContract` for driver contract suites. Option `casesFile` (Python `cases_file`) names a `<kind>.cases.json` file: each code case names a file case, and a file case with `input` and `expect` runs through the `data` function. Python: `define_contract`, `contract_tests` |
 | Module fixtures | `moduleFixture(import.meta.url, '<path>')` gives the URL of `fixtures/<path>` of the module that holds the calling file. Python: `module_fixture('launchwright.<module>', '<path>')` gives the `Path`. An installed package reads its own copy: the npm package carries each path of `launchwright.fixtures` in its `ts/package.json`, and the wheel carries each `../fixtures/` entry of the hatch `force-include` table. A framework checkout reads `modules/<module>/fixtures/`. A source file outside a package throws `kernel.fixture.package`. `tools/tests/guards/repo/module-fixtures.test.mts` fails when a module reads a fixture that its packages do not carry |
 | Import resolution | `resolveImport('<package>[/<subpath>]', root)` gives the real path of the file that an `import` in the project folder `root` loads: the `exports` entry under the ESM conditions `import`, `node`, `module-sync` and `default`, or `main` without `exports`. A tool that loads a project package with `import()` uses it, so a package with `import` and `require` builds loads once. A package or entry that is missing throws `kernel.resolve.failed`. TS only |
+| Dockerfiles | `dockerInstructions(text)` gives each instruction with its line, `dockerCopies(text)` the sources of each `COPY` and `ADD`, and `dockerLayerFindings(text, { matches, appPath })` each dependency install in the wrong place. `isManifestFile(path)` is true for a dependency manifest or a lockfile, and `withAppPath(source, appPath)` replaces the build arg `LW_APP_PATH` in a source. `copyPattern(glob)` gives the regular expression of a `COPY` glob as Docker matches it, or undefined for a wrong glob. See "Dockerfile layers" below. TS only |
 | Source import | `@launchwrighthq/kernel/fs`: `importSource(source, cwd, { code, what })` imports a file path relative to `cwd` or a package that resolves from it, and throws `code` when it does not load |
 | Secret file names | `@launchwrighthq/kernel/fs`: `looksSecret(path)` is true for an env file (not a `.env*.example` template), a private key, a certificate store, a login file such as `.netrc` or `.git-credentials`, `credentials.json` and `.git/config`. `assets` refuses to upload one, and `edge` names each one that a static site leaves out. TS only |
 
@@ -514,6 +515,39 @@ stays current. `lw apps contract --check` compares it as well.
 
 A module of `modules` joins the default list of an app when `hasPackage(module, runtime)` is true.
 The default `hasPackage` is true for every module.
+
+## Dockerfile layers
+
+`dockerLayerFindings` reads each stage from top to bottom. A stage that starts `FROM` another stage
+continues it, with its layers and its build args.
+
+| Rule | Finding |
+|---|---|
+| `image.layer-order` | The first dependency install of a package manager runs after a `COPY` or `ADD` of source. |
+| `image.stamp-order` | A dependency install, the first or a later one, runs after an `ARG` of `LW_VERSION`, `LW_RELEASE`, `LW_COMMIT` or `LW_BUILT_AT`. |
+
+- An install is `npm ci`, `npm install`, `pnpm install`, `yarn install`, `uv sync`, `uv pip install`,
+  `uv pip sync` or `pip install`, or a short form such as `npm i`. uv and pip count as one package
+  manager. An install of a tool does not count: `npm install -g pnpm` and `pip install uv`.
+- An install of named packages only, such as `pip install awscli`, gives a finding in the wrong place.
+  It does not count as the first install, so the install of the project after it is judged too.
+- Source is the whole context, a folder outside `vendor/` and `patches/` of the context, or a glob
+  that matches such a folder or a code file, such as `src/*.ts`. A code file is one with an extension
+  of the fixed list `CODE_FILE` in `services/dockerfile.mts`.
+- A file with its full name, a glob of manifests and a `COPY --from` are no source. A path or a glob
+  that matches nothing is no source.
+- `$LW_APP_PATH` in a path is the option `appPath`, so `$LW_APP_PATH/.nvmrc` is a named file. A path
+  with another build arg is source, unless its last part has a file extension. A glob of code files
+  is source there too.
+- A later install of the same package manager after the source gives no `image.layer-order`: it
+  installs the project packages. After a stamp build arg it still gives `image.stamp-order`.
+- `# lw-allow image.layer-order: <reason>` in the `RUN` or on a comment line right above it sets `allowed` to the
+  reason. A comment with no reason does nothing.
+
+`line` is the start of the `RUN`, and `causeLine` is the line of the copy or the `ARG`. `matches`
+takes a source, a plain path or a glob relative to the build context, and gives each file and folder
+that it names as `{ path, folder }`. It gets no whole context, no URL and no path with
+another build arg. Without `appPath`, `$LW_APP_PATH` counts as another build arg.
 
 ## Rules
 

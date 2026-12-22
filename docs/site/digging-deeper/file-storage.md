@@ -9,6 +9,7 @@ sources:
   - modules/storage/ts/src/provider.mts
   - modules/storage/ts/src/services/manager.mts
   - modules/storage/ts/src/services/keys.mts
+  - modules/storage/ts/src/services/tenant-storage.mts
   - modules/storage/ts/src/services/body.mts
   - modules/storage/ts/src/drivers/storage/contract.mts
   - modules/storage/ts/src/drivers/storage/local.mts
@@ -35,6 +36,7 @@ synced:
   - [Timeouts and the AWS SDK](#timeouts-and-the-aws-sdk)
 - [Key Templates](#key-templates)
   - [Generations](#generations)
+  - [Keys per Tenant](#keys-per-tenant)
 - [Storing and Reading Objects](#storing-and-reading-objects)
 - [Presigned URLs](#presigned-urls)
   - [Rules of a Template](#rules-of-a-template)
@@ -253,6 +255,29 @@ t1/podcasts/42/cover.g3.jpg
 
 `withGeneration(key, n)` does the same for a key you hold. A generation is an integer of 1 or
 more.
+
+### Keys per Tenant {#keys-per-tenant}
+
+With the plain manager, your code gives the variable `tenant` of each key.
+`tenantStorage(storage, tenant)` gives a view that fills it from the current tenant. `tenant` is a
+function that returns the tenant id and throws without one. Pass `requireTenant` of the `db` module:
+
+```ts
+import { requireTenant } from '@launchwrighthq/db';
+import { STORAGE, tenantStorage } from '@launchwrighthq/storage';
+
+const files = tenantStorage(app.get(STORAGE), requireTenant);
+
+const audio = files.key('podcasts.audio', { module: 'podcasts', id: 42 }); // podcasts/42/episode.mp3
+await files.driver().put(audio, mp3Bytes); // the object <tenant id>/podcasts/42/episode.mp3
+```
+
+The keys of the view have no tenant part, also in `list`, `head` and `presign`. `files.fullKey(key)`
+gives the key of the object in the plain store, for example for a public URL. Do not give a key of
+the plain manager to the view, because the view adds the tenant again.
+
+`key` and `presign` need a template that starts with `{tenant}/`. Another template throws
+`storage.tenant.template`. Use the plain manager for it. Python has no view.
 
 ## Storing and Reading Objects {#storing-and-reading-objects}
 

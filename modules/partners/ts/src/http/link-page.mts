@@ -3,7 +3,7 @@
 // read `GET /overview` with `link`, each over its own range; the bot card reads `GET /bots/:id`.
 import type { TwinBuilder } from '@launchwrighthq/console';
 import { twinEndpoints } from '@launchwrighthq/console';
-import { DB, type Db } from '@launchwrighthq/db';
+import { asTenant, DB, type Db } from '@launchwrighthq/db';
 import type { RequestContext } from '@launchwrighthq/http';
 import { CLOCK, z } from '@launchwrighthq/kernel';
 import type { NamedRegistry } from '@launchwrighthq/referrals';
@@ -120,7 +120,9 @@ async function landsOn(db: Db, scope: PartnerScope, link: LinkRow, targets: Name
   const telegram = link.opensTelegram;
   if (link.target === null) return { label: 'Main page', title: null, position: null, telegram };
   const target = targets.find(link.target.kind);
-  const item = target === undefined ? null : await target.describe({ db, tenantId: scope.org.tenantId }, link.target.key);
+  const { tenantId } = scope.org;
+  const { key } = link.target;
+  const item = target === undefined ? null : await asTenant(tenantId, () => target.describe({ db, tenantId }, key));
   return { label: target?.label ?? link.target.kind, title: item?.title ?? null, position: link.target.position ?? null, telegram };
 }
 

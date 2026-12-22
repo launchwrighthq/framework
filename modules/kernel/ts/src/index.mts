@@ -39,6 +39,19 @@ export { closestKey, editDistance, EXTRA_KEY, knownKeys, openObjects } from './s
 export { type BindingInfo, type Container, type Decorator, type Factory, type Lifetime, createContainer } from './services/container.mts';
 export { type Clock, systemClock } from './services/clock.mts';
 export { safeEqual } from './services/hmac.mts';
+export { copyPattern } from './services/copy-pattern.mts';
+export {
+  type DockerCopy,
+  dockerCopies,
+  type DockerInstruction,
+  dockerInstructions,
+  dockerLayerFindings,
+  isManifestFile,
+  type LayerFinding,
+  type LayerMatch,
+  type LayerRule,
+  withAppPath,
+} from './services/dockerfile.mts';
 export { type EnvProfiles, type EnvProfilesOptions, envProfiles } from './services/env-grammar.mts';
 export { type Driver, BaseDriver } from './services/driver.mts';
 export { BootError, errorCode, LaunchwrightError, messageOf } from './services/errors.mts';

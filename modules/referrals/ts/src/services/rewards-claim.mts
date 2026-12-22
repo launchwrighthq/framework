@@ -1,7 +1,7 @@
 // One reward claim: the whole units to claim of each kind that has a payout writer, paid through
 // each writer in one transaction, keyed on the retry key of the client. The claim locks the
 // totals rows of the user first, so a second press of one user waits and then finds its key.
-import type { Db, WriteOptions } from '@launchwrighthq/db';
+import { asTenant, type Db, type WriteOptions } from '@launchwrighthq/db';
 import { HttpError } from '@launchwrighthq/http';
 import { type Clock, systemClock } from '@launchwrighthq/kernel';
 import { and, asc, eq, sql } from 'drizzle-orm';
@@ -63,7 +63,7 @@ export class RewardClaimService {
       return { claim: first, replay: true, amounts: first.amounts };
     }
     for (const p of plan) {
-      await p.kind.payout?.({ tx, tenantId, userId, claimId: row.id, units: p.amount / 10 ** p.kind.scale, amount: p.amount, now });
+      await asTenant(tenantId, () => p.kind.payout?.({ tx, tenantId, userId, claimId: row.id, units: p.amount / 10 ** p.kind.scale, amount: p.amount, now }));
       await tx
         .update(t)
         .set({ claimed: sql`${t.claimed} + ${p.amount}::bigint` })

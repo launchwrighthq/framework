@@ -23,10 +23,10 @@ Drizzle client (pg, pglite), table(), col, extend(), tenant scope, merged schema
 | SQL helpers | `anyChanged`, `setChanges`, `pgError`, `isSqlState`, `SQLSTATE`, `likeEscape`, `likeContains` |
 | Paging | `pageWindow`, `paged`, `pageInput`, `PageQuery`, `PageLimits`, `Paged<T>` (`rows`, `total`), and the keyset cursor `encodeCursor(parts)` and `decodeCursor(text)` (throws `db.page.cursor`) |
 | Chunked delete | `deleteInChunks(db, table, key, where, { chunk })` and `runInChunks(step, { chunk })`: at most `chunk` rows (default `DELETE_CHUNK`, 1,000) per statement |
-| Tables | `table`, `extend`, `col`, `now`, `uuid4`, `unixSeconds`, `jsonDefault`, `RuntimeDefault`, `JsonLiteral`, `JsonNull`, `LwTable`, `AnyLwTable`, `metaOf`, `isLwTable`, `ExtraItem`, and for the extra config `check`, `index`, `unique`, `uniqueIndex`, `foreignKey`, `primaryKey`, `sql` |
+| Tables | `table`, `extend`, `col`, `now`, `uuid4`, `unixSeconds`, `jsonDefault`, `RuntimeDefault`, `JsonLiteral`, `JsonNull`, `LwTable`, `AnyLwTable`, `metaOf`, `isLwTable`, `ExtraItem`, `TableOptions`, `TenantIdColumn`, and for the extra config `acrossTenants`, `UniqueKey`, `check`, `index`, `unique`, `uniqueIndex`, `foreignKey`, `primaryKey`, `sql` |
 | Table map | `tableName`, `tableIdentifier`, `TableMap`, and the deprecated no-ops `setTableMap` and `getTableMap` |
 | Lock registry | `LOCK_CLASSES`, `lockClass`, `checkLockClasses`, `readLockClasses` (`fixtures/lock-classes.json`) |
-| Tenancy | `TenantScope`, `tenantScope`, `scopedQuery`, `DEFAULT_TENANT_ID`, token `TENANT_SCOPE` |
+| Tenancy | `runInTenantFrame`, `runInAppFrame`, `bindTenant`, `bindRequestTenant`, `currentTenant`, `requireTenant`, `asTenant`, `inTenants`, `acrossTenants`, `rawInTenant`, `sharedView`, `TenantScope`, `tenantScope`, `scopedQuery`, `DEFAULT_TENANT_ID`, tokens `TENANT_SCOPE` and `DEFAULT_TENANT` |
 | Soft delete | `table(module, key, columns, { softDelete: true, extra })`, `TableOptions`, `softDelete`, `restore`, `notDeleted`, `withDeleted`, `isSoftDelete`, `deletedAtOf`, `purgeSoftDeleted`, `softDeleteTables`, `DELETED_AT`, `DELETED_AT_NAME`, `registeredTables` |
 | Erasure | `.personal()` on a `col` column, `personal(builder, opts)`, `PersonalWipe`, `erasableTables`, `eraseRows`, `exportRows`, `restoreRows`, the user data hook contract `UserDataHook`, `UserDataContext`, `UserDataHookRegistry`, token `USER_DATA` |
 | Schema | `mergeSchema`, `collectSnapshot`, `buildSnapshot`, `writeSchema`, `renderSchemaTs`, `tablesFromSnapshot` |
@@ -36,7 +36,7 @@ Drizzle client (pg, pglite), table(), col, extend(), tenant scope, merged schema
 | Python tables | `tablesPyFiles`, `tablesPyDrift`, `checkTablesPy`, `driftMessage`, `tablesPyPath`, `readSnapshotFile`, `renderTablesPy`, `PYTHON_TABLES`, `SNAPSHOT_FILE` (`services/tables-py.mts`) |
 | SQLAlchemy import | `parseImported`, `readGroups`, `planImport`, `uvImporter`, `ImportedSchema`, `ImportedSchemaInput`, `canonicalType`, `normalizeSql` |
 | Provider | `dbProvider`, config schemas `dbConfig`, `dbPythonConfig`, `dbTestingConfig` |
-| Commands | `lw db schema`, `lw db diff <name>`, `lw db diff --check`, `lw db migrate`, `lw db pending`, `lw db create <name>`, `lw db reset`, `lw db seed`, `lw db adopt --baseline [--check \| --force-record] [--scratch-url <url>]`, `lw db import --from-sqlalchemy`, `lw db tables [--check]` (`commands/db.command.mts`) |
+| Commands | `lw db schema`, `lw db diff <name>`, `lw db diff --check`, `lw db migrate`, `lw db pending`, `lw db create <name>`, `lw db reset`, `lw db seed [name...] [--tenant <uuid>]`, `lw db adopt --baseline [--check \| --force-record] [--scratch-url <url>]`, `lw db import --from-sqlalchemy`, `lw db tables [--check]` (`commands/db.command.mts`) |
 | Testing | `@launchwrighthq/db/testing`: `createTestDb(tables, { tableMap?, renameBy? })`, `createTables(db, tables)` |
 
 ## Config keys {#config-keys}
@@ -45,7 +45,7 @@ Drizzle client (pg, pglite), table(), col, extend(), tenant scope, merged schema
 |---|---|---|---|
 | `adopt` | `custom` | optional | How the Launchwright migrations take over an existing database. `{ from: 'drizzle-kit', folder }`: the stream starts after an earlier drizzle-kit history, and `folder` is the drizzle-kit migration folder with `meta/_journal.json`, relative to the project folder. It must not be the migration folder. See [Adopt a drizzle-kit history](#adopt-a-drizzle-kit-history). `{ from: 'baseline', through }`: the first migrations of the folder make the schema of an existing database, and `through` is the last migration file of the baseline, for example `0001_baseline_raw.sql`. The baseline is every file up to it, in name order. See [Adopt a database from a baseline](#adopt-a-database-from-a-baseline). |
 | `dataDir` | `string` | optional | The PGlite data folder. In memory when absent. |
-| `defaultTenant` | `boolean` | `false` | True for a single-tenant project. Each scope then gets `DEFAULT_TENANT_ID`. |
+| `defaultTenant` | `boolean` | `false` | True for a single-tenant project. Each scope, and each query on a tenant table outside a bound tenant, then gets `DEFAULT_TENANT_ID`. The value belongs to one app: two apps in one process each keep their own. |
 | `deleteChunk` | `integer` | `1000` | The rows of one delete statement of `deleteInChunks` and `purgeSoftDeleted`. Each `Db` carries it as `db.deleteChunk`. Python reads it as `DbSettings.delete_chunk`, the `chunk` to pass to `purge_soft_deleted`. |
 | `driver` | `pg \| pglite` | `"pg"` | The Drizzle client. |
 | `echo` | `boolean` | optional | Python only: the SQL echo and the pool size of the Python engines. |

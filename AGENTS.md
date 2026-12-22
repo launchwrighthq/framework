@@ -54,7 +54,7 @@ devbox gives each step `DEVBOX_WORKERS`, its share of the token grant. `gate.sh`
 of a step by it: `pnpm -r --workspace-concurrency`, `GOMAXPROCS` for esbuild and
 `RAYON_NUM_THREADS` for ruff.
 
-The `playground` step is a runner step: `runner=vitest narrow=failed dir=playground/`. devbox picks
+The `playground` step is a runner step: `runner=vitest dir=playground/`. devbox picks
 its Vitest files by what they read, and appends `--maxWorkers=<n>`, its ledger reporter and the files
 after the `--` that ends the line. `gate.sh` gives `<n>` to `lw test` as `LW_TEST_WORKERS` and passes
 the files on as they are. It leaves out only a file that `lw test --all --list` does not plan, and

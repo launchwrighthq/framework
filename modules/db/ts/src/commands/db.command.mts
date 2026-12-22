@@ -15,6 +15,8 @@ import { pgDump, scratchDatabase } from '../services/pg-tools.mts';
 import { runSeeds, seedNames } from '../services/seed.mts';
 import { type RenameBy, type TableMap } from '../services/names.mts';
 import { collectSnapshot, mtsFiles, type Snapshot, writeSchema, writeText } from '../services/snapshot.mts';
+import { DEFAULT_TENANT_ID } from '../services/tenant.mts';
+import { ambientTenant, asTenant, checkTenantId, runInTenantFrame } from '../services/tenant-context.mts';
 import { planImport } from '../services/table-source.mts';
 import { driftMessage, type PythonRunner, readSnapshotFile, tablesPyDrift, tablesPyFiles, tablesPyPath } from '../services/tables-py.mts';
 
@@ -68,7 +70,9 @@ const USAGE = [
   '                             --force-record records the baseline also on a different schema and prints the diff',
   '       lw db import --from-sqlalchemy <module:metadata> --app <app> --out <dir> [--group <map file>]',
   '                             write one table() file per group from a SQLAlchemy MetaData',
-  '       lw db seed [name...]  run packages/db/seeds/<name>.mts, all of them in name order when none is named',
+  '       lw db seed [name...] [--tenant <uuid>]',
+  '                             run packages/db/seeds/<name>.mts, all of them in name order when none is named;',
+  '                             --tenant runs them in that tenant (default: the tenant of db.defaultTenant)',
 ];
 
 /** `rest` parsed with `spec`. Throws UsageError for an unknown flag, or for more than `max` positionals. */
@@ -367,13 +371,20 @@ async function run(args: string[], opts: DbCommandOptions): Promise<number> {
   }
   if (subcommand === 'seed') {
     const dir = seedsDir(opts);
-    const named = parseRest(rest, {}, Infinity).positionals;
+    const parsed = parseRest(rest, { values: ['tenant'] }, Infinity);
+    const tenant = parsed.values.tenant === undefined ? undefined : checkTenantId(parsed.values.tenant);
+    const named = parsed.positionals;
     const names = named.length > 0 ? named : await seedNames(dir);
     if (names.length === 0) {
       opts.out(`no seeds in ${show(opts, dir)}`);
       return 0;
     }
-    const result = await withDb(opts, (db) => runSeeds(db, dir, names, opts.out));
+    const result = await withDb(opts, (db, cfg) => {
+      const seed = (): Promise<string[]> => runSeeds(db, dir, names, opts.out);
+      if (tenant !== undefined) return asTenant(tenant, seed);
+      // A caller that bound a tenant, such as `lw --tenant`, keeps it.
+      return ambientTenant(null).kind === 'none' ? runInTenantFrame(seed, cfg.defaultTenant ? DEFAULT_TENANT_ID : null) : seed();
+    });
     if (typeof result === 'number') return result;
     opts.out(`seeded ${result.join(', ')}`);
     return 0;

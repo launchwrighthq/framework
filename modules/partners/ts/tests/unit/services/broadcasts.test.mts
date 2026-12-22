@@ -1,9 +1,11 @@
 // Partner broadcasts: the audience never leaves the users of the partner, a bot narrows it to its
 // readers and sends it, a link, a bot or a criterion of another reach is refused, and the draft makes
 // the words of each locale with its button, offer and art.
+import { asTenant, currentTenant } from '@launchwrighthq/db';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { botReaders, type PartnerRow, partners } from '../../../src/schema.mts';
+import { BROADCAST_ART_SOURCES, BROADCAST_DESTINATIONS } from '../../../src/services/broadcasts-registries.mts';
 import { PARTNER_BROADCASTS } from '../../../src/services/broadcasts-setup.mts';
 import { type BroadcastsApp, broadcastsApp, SYSTEM } from '../../support/broadcasts.mts';
 
@@ -84,6 +86,15 @@ describe('PartnerBroadcastService', () => {
         de: { title: 'Heute', text: 'Neue Folgen', action: { label: 'Ansehen', url: '/shop?offer=free_month' }, image },
       },
     });
+  });
+
+  it('asks the art source and the destination of the product as the tenant of the partner', async () => {
+    const seen: Array<string | undefined> = [];
+    t.app.get(BROADCAST_ART_SOURCES).register({ name: 'covers', label: 'Covers', resolve: async () => (seen.push(currentTenant()), 'https://cdn.example.com/c.png') });
+    t.app.get(BROADCAST_DESTINATIONS).register({ name: 'club', label: 'Club', url: async () => (seen.push(currentTenant()), '/club') });
+    const input = draft({ art: { kind: 'source', source: 'covers', key: 'c1' }, button: { label: 'Open', destination: 'club' } });
+    await asTenant(other.id, () => t.app.get(PARTNER_BROADCASTS).create(partner, input, actor()));
+    expect(seen).toEqual([partner.tenantId, partner.tenantId]);
   });
 
   it('refuses an offer for a house partner and an unknown destination', async () => {

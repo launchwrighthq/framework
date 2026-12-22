@@ -9,7 +9,7 @@ import { users } from '../../support/auth-schema.mts';
 
 const qb = new QueryBuilder();
 /** A query builder with the dialect of a Db whose map renames `auth.users`. */
-const members = new QueryBuilder(mapDialect(tableRenames({ auth: { users: 'members' } })));
+const members = new QueryBuilder(mapDialect({ auth: { users: 'members' } }));
 
 describe('table names', () => {
   it('gives <module>_<key> by default and the key alone for the app module', () => {
@@ -55,7 +55,7 @@ describe('table names', () => {
   it('keeps the name of a table that the map of a Db does not rename', () => {
     const orders = table('app', 'orders', { id: col.id() });
     const telegramUsers = table('telegram', 'users', { id: col.id() });
-    const renamed = new QueryBuilder(mapDialect(tableRenames({ telegram: { users: 'telegram_module_users' } })));
+    const renamed = new QueryBuilder(mapDialect({ telegram: { users: 'telegram_module_users' } }));
     expect(renamed.select().from(orders).toSQL().sql).toBe('select "id" from "orders"');
     expect(renamed.select().from(telegramUsers).toSQL().sql).toBe('select "id" from "telegram_module_users"');
   });

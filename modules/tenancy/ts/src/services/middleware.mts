@@ -1,6 +1,6 @@
 // The tenant middleware of an http route group. It does not import `http`.
-import { TENANT_SCOPE, tenantScope } from '@launchwrighthq/db';
-import type { Token } from '@launchwrighthq/kernel';
+import { bindRequestTenant } from '@launchwrighthq/db';
+import type { Container } from '@launchwrighthq/kernel';
 import type { TenantRow } from '../schema.mts';
 import { CURRENT_TENANT, TENANT_RESOLUTION } from '../tokens.mts';
 
@@ -11,7 +11,7 @@ import { CURRENT_TENANT, TENANT_RESOLUTION } from '../tokens.mts';
 export interface TenantContext {
   req: Request;
   /** The request scope. The middleware gets `TENANT_RESOLUTION` and binds `TENANT_SCOPE` in it. */
-  container: { get<T>(t: Token<T>): T; instance<T>(t: Token<T>, value: T): void };
+  container: Container;
   /** True when an earlier middleware trusts the caller (an internal service). */
   trusted?: boolean;
   /** The host that the browser asked for. The `http` module sets it from a trusted `X-Forwarded-Host` behind an edge. */
@@ -31,8 +31,9 @@ export interface TenantMiddlewareOptions<C extends TenantContext = TenantContext
 }
 
 /**
- * Resolves the tenant of the request, then binds `TENANT_SCOPE` (`tenantScope(id)` from
- * `@launchwrighthq/db`) and `CURRENT_TENANT` in the request scope, sets `ctx.tenant`, and runs `next`.
+ * Resolves the tenant of the request, binds it as the ambient tenant, as `TENANT_SCOPE` and as
+ * `CURRENT_TENANT`, sets `ctx.tenant`, and runs `next`. It needs an open tenant frame: `http` opens
+ * one per request, and another server calls it inside `runInTenantFrame` of `@launchwrighthq/db`.
  * - No resolver names a tenant, or the tenant does not exist: `404 { "error": "tenant_not_found" }`.
  * - The tenant is suspended: `403 { "error": "tenant_suspended" }`.
  */
@@ -43,7 +44,7 @@ export function tenantMiddleware<C extends TenantContext = TenantContext>(opts: 
     const result = await ctx.container.get(TENANT_RESOLUTION).resolve({ req: ctx.req, trusted, ...(ctx.host !== undefined ? { host: ctx.host } : {}) });
     if (result.kind !== 'found') return Response.json({ error: 'tenant_not_found' }, { status: 404 });
     if (result.tenant.status !== 'active') return Response.json({ error: 'tenant_suspended' }, { status: 403 });
-    ctx.container.instance(TENANT_SCOPE, tenantScope(result.tenant.id));
+    bindRequestTenant(ctx.container, result.tenant.id);
     ctx.container.instance(CURRENT_TENANT, result.tenant);
     ctx.tenant = result.tenant;
     return next();

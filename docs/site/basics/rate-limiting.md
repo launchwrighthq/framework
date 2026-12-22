@@ -6,6 +6,7 @@ sources:
   - modules/ratelimit/ts/src/provider.mts
   - modules/ratelimit/ts/src/services/limiter.mts
   - modules/ratelimit/ts/src/services/algorithm.mts
+  - modules/ratelimit/ts/src/services/tenant-limiter.mts
   - modules/ratelimit/ts/src/http/middleware.mts
   - modules/ratelimit/ts/src/commands/ratelimit.command.mts
   - modules/ratelimit/ts/src/console/index.mts
@@ -42,6 +43,7 @@ synced:
 - [Limiting a Route](#limiting-a-route)
 - [Limiting in Code](#limiting-in-code)
   - [Refunds and Reservations](#refunds-and-reservations)
+  - [Counts per Tenant](#counts-per-tenant)
 - [Daily Quotas](#daily-quotas)
   - [Quotas in Python](#quotas-in-python)
 - [Limiting an Endpoint](#limiting-an-endpoint)
@@ -273,6 +275,28 @@ does not apply. Python takes `conn=` on `take` and `peek`.
 take, so a refund never erases a take of a later window. `reserve([{ policy, subject }])` takes
 from each policy before work that can fail, such as a password check. When one policy refuses,
 every take that passed goes back. `release(reservation)` gives the takes back after a success.
+
+### Counts per Tenant {#counts-per-tenant}
+
+A bucket belongs to no tenant unless its key names one. `tenantLimiter(limiter)` gives a view that
+puts the [ambient tenant](../database/tables-tenancy.md#the-ambient-tenant) into each key. One email
+then has one count per tenant, and a full bucket of one tenant refuses nobody in another:
+
+```ts
+import { RATELIMIT, rateLimitPolicy, tenantLimiter } from '@launchwrighthq/ratelimit';
+
+const limiter = tenantLimiter(app.get(RATELIMIT));
+
+await limiter.take('episodes.upload', { podcastId });
+const middleware = rateLimitPolicy('episodes.upload', { limiter }); // the same count on a route
+```
+
+The key is `rl:<policy>:<kind>:tenant:<tenant id>:<subject>`. The view has `take`, `peek`, `reset`,
+`refund`, `reserve`, `release`, `has`, `policy` and `route`. A call that names a subject throws
+`db.tenant.missing` with no tenant.
+
+The plain limiter takes one tenant by hand: the option `tenant` of `take`, `peek`, `reset` and of an
+item of `reserve`. The quotas and Python have no view, so put the tenant into the subject there.
 
 ## Daily Quotas {#daily-quotas}
 

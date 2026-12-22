@@ -2,7 +2,7 @@
 // page of rows with the label of the product, the driver, the amount and the days after the claim.
 // The refunded tile reads the `user.refunded` facts, so it counts a refund under any payout model.
 import { users } from '@launchwrighthq/auth/schema';
-import type { Db } from '@launchwrighthq/db';
+import { asTenant, type Db } from '@launchwrighthq/db';
 import type { NamedRegistry } from '@launchwrighthq/referrals';
 import { claims } from '@launchwrighthq/referrals/schema';
 import { count, desc, eq, sql } from 'drizzle-orm';
@@ -124,7 +124,7 @@ export class PartnerPaymentService {
     for (const entry of this.deps.labels.list()) {
       const left = payments.filter((p) => !out.has(p.paymentId));
       if (left.length === 0) break;
-      for (const [id, label] of await entry.labels({ db: this.db, tenantId }, left)) if (!out.has(id)) out.set(id, label);
+      for (const [id, label] of await asTenant(tenantId, () => entry.labels({ db: this.db, tenantId }, left))) if (!out.has(id)) out.set(id, label);
     }
     return out;
   }

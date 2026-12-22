@@ -141,13 +141,15 @@ describe('.devbox/steps', () => {
     for (const name of users.filter((n) => n !== 'cli')) expect([...waitsFor(name, all)], name).toContain('cli');
   });
 
-  it('runs the playground suite as a narrowed vitest step that takes its worker count from devbox', () => {
+  it('runs the playground suite as a vitest step that takes its worker count from devbox', () => {
     // devbox appends the ledger reporter, --maxWorkers and the test files after the final `--`,
     // and gate.sh hands them to lw test. A worker count in the line would replace the runner's.
     const line = steps().get('playground') ?? '';
-    for (const word of [' runner=vitest ', ' narrow=failed ', ' dir=playground/ ']) expect(line).toContain(word);
+    for (const word of [' runner=vitest ', ' dir=playground/ ']) expect(line).toContain(word);
     expect(line.endsWith(' -- ../tools/repo/gate.sh --only cli,playground --')).toBe(true);
     expect(line).not.toMatch(/LW_TEST_WORKERS|--maxWorkers/);
+    // narrow=failed would run the failed files alone also after a change of a file that all tests read.
+    expect(line).not.toContain(' narrow=');
     // A partial test file runs only after a change of a step input, so each synced file is one. The
     // digest of a package.json leaves its scripts out, so the file of the CLI build counts whole.
     expect(line).toContain(' inputs=*,cli/package.json ');

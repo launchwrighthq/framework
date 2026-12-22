@@ -40,6 +40,7 @@ export {
 } from './services/algorithm.mts';
 export {
   ACTOR_FIELDS,
+  type BucketOptions,
   type BucketView,
   hashPart,
   type PolicyTake,
@@ -58,5 +59,6 @@ export { checkQuotas, limitKey, limitOf, type PlannedLine, planLines, type Quota
 export { commitSql, ensureWindowsSql, expireSql, pruneSql, type QuotaLine, releaseSql, reserveSql } from './services/quota-sql.mts';
 export { type QuotaReserve, Quotas, type QuotaUsage } from './services/quotas.mts';
 export { cacheStoreConfig, RateStoreManager } from './services/stores.mts';
+export { type TenantLimiter, tenantLimiter } from './services/tenant-limiter.mts';
 export { QUOTAS, RATE_STORES, RATELIMIT } from './tokens.mts';
 export type { RateSubject, RateTake } from '@launchwrighthq/http';

@@ -7,7 +7,7 @@ import { sha256 } from '@launchwrighthq/kernel/fs';
 import type { AdoptConfig } from '../config.mts';
 import { BASELINE_PREFIX, hasBaseline, KIT_TABLE, kitAdopt, type KitHistory, type KitMigration, kitState, readKitHistory } from './adopt.mts';
 import type { Db } from './client.mts';
-import { migrationFiles, splitStatements, withoutSchema } from './diff.mts';
+import { inTransaction, migrationFiles, splitStatements, withoutSchema } from './diff.mts';
 import { lockClass } from './lock-classes.mts';
 import { DEFAULT_SCHEMA, resolveTableName, type TableMap } from './names.mts';
 import { pgError, rowsOf, SQLSTATE, tableExists } from './sql.mts';
@@ -19,7 +19,7 @@ export const MIGRATION_LOCK = lockClass('db.migration');
 const LOCK_FAILURES: ReadonlySet<string> = new Set([SQLSTATE.lockNotAvailable, SQLSTATE.deadlockDetected]);
 
 export interface MigrateOptions {
-  /** The `lock_timeout` of each migration transaction. Default 5000 ms. */
+  /** The `lock_timeout` of each migration file. Default 5000 ms. */
   lockTimeoutMs?: number;
   /** The most attempts of one migration that gives up a lock wait. Default 20. */
   attempts?: number;
@@ -79,6 +79,8 @@ export interface MigrationFile {
   name: string;
   checksum: string;
   statements: string[];
+  /** False for a file that starts with `-- lw:no-transaction`: each statement then commits alone. */
+  transaction: boolean;
 }
 
 /** The migration files of `dir` in name order. */
@@ -86,7 +88,7 @@ export async function readMigrations(dir: string): Promise<MigrationFile[]> {
   const out: MigrationFile[] = [];
   for (const name of await migrationFiles(dir)) {
     const text = await readFile(join(dir, name), 'utf8');
-    out.push({ name, checksum: sha256(text), statements: splitStatements(text) });
+    out.push({ name, checksum: sha256(text), statements: splitStatements(text), transaction: inTransaction(text) });
   }
   return out;
 }
@@ -216,12 +218,68 @@ async function runStatements(tx: Db, statements: string[], code: string, migrati
   }
 }
 
+/** The index name of a `create index concurrently` statement: group 1 quoted, group 2 plain. */
+const CONCURRENT_INDEX = /\bcreate\s+(?:unique\s+)?index\s+concurrently\s+(?:if\s+not\s+exists\s+)?(?:"((?:[^"]|"")+)"|(?!on\b)([a-z_][\w$]*))/gi;
+
+/**
+ * Throws `db.migration.index` when an index that `file` builds concurrently is invalid. Postgres
+ * leaves such an index after a failed build, and `if not exists` then keeps it.
+ */
+async function checkIndexes(conn: Db, file: MigrationFile): Promise<void> {
+  const built = file.statements.flatMap((s) => [...s.matchAll(CONCURRENT_INDEX)].map((m) => m[1]?.replaceAll('""', '"') ?? (m[2] as string).toLowerCase()));
+  if (built.length === 0) return;
+  const names = sql.join(
+    built.map((name) => sql`${name}`),
+    sql`, `,
+  );
+  const found = await conn.execute(
+    sql`select c.relname as name from pg_index i join pg_class c on c.oid = i.indexrelid where not i.indisvalid and c.relnamespace = current_schema()::regnamespace and c.relname in (${names})`,
+  );
+  const invalid = rowsOf<{ name: string }>(found).map((r) => r.name);
+  if (invalid.length === 0) return;
+  throw new LaunchwrightError(
+    'db.migration.index',
+    `Migration ${file.name} left the invalid index ${invalid.join(', ')}. Put DROP INDEX CONCURRENTLY IF EXISTS before each CREATE INDEX CONCURRENTLY, and run the migration again.`,
+    { context: { migration: file.name, indexes: invalid } },
+  );
+}
+
+/**
+ * Runs the statements of `file`: in one transaction, or one by one for a file without a transaction.
+ * `before` and `after` run on the same connection, in the transaction when there is one. A failed
+ * statement throws `code`.
+ */
+export async function runMigrationFile(conn: Db, file: MigrationFile, code: string, before: (tx: Db) => Promise<unknown>, after: (tx: Db) => Promise<unknown>): Promise<void> {
+  const run = async (tx: Db): Promise<void> => {
+    await before(tx);
+    await runStatements(tx, file.statements, code, file.name);
+    if (!file.transaction) await checkIndexes(tx, file);
+    await after(tx);
+  };
+  await (file.transaction ? conn.transaction(run) : run(conn));
+}
+
+function insertRow(conn: Db, table: string, row: Applied): Promise<unknown> {
+  return conn.execute(sql`insert into ${sql.identifier(table)} (name, checksum) values (${row.name}, ${row.checksum})`).then();
+}
+
+/**
+ * Applies `file` and writes its row. Outside a transaction, a crash leaves the statements that ran
+ * and no row, so the next run starts the file again from its first statement.
+ */
+async function applyFile(conn: Db, table: string, file: MigrationFile, lockTimeoutMs: number): Promise<void> {
+  const timeout = Math.trunc(lockTimeoutMs);
+  const record = (tx: Db): Promise<unknown> => insertRow(tx, table, file);
+  if (file.transaction) return runMigrationFile(conn, file, 'db.migration.failed', async (tx) => tx.execute(sql.raw(`set local lock_timeout = ${timeout}`)), record);
+  await runMigrationFile(conn, file, 'db.migration.failed', async (tx) => tx.execute(sql.raw(`set lock_timeout = ${timeout}`)), record);
+}
+
 /** Runs `fn` and then writes the row `name` in the migration table, in one transaction with `lock_timeout`. */
 async function inMigration(conn: Db, table: string, row: Applied, lockTimeoutMs: number, fn: (tx: Db) => Promise<void>): Promise<void> {
   await conn.transaction(async (tx) => {
     await tx.execute(sql.raw(`set local lock_timeout = ${Math.trunc(lockTimeoutMs)}`));
     await fn(tx);
-    await tx.execute(sql`insert into ${sql.identifier(table)} (name, checksum) values (${row.name}, ${row.checksum})`);
+    await insertRow(tx, table, row);
   });
 }
 
@@ -249,7 +307,10 @@ async function adoptHistory(conn: Db, table: string, done: Applied[], history: K
  * second runner waits, then finds nothing to apply. Each file then runs in its own transaction with
  * `lock_timeout` (default 5 s) and no `statement_timeout`. A file that gives up a lock wait
  * (SQLSTATE 55P03) or loses a deadlock (40P01) rolls back alone and runs again after `retryMs`.
- * Any other failure throws `db.migration.failed`; the files before it stay applied. The run
+ * Any other failure throws `db.migration.failed`; the files before it stay applied. A file that
+ * starts with the line `-- lw:no-transaction` runs statement by statement outside a transaction,
+ * with the same `lock_timeout`. It starts again from its first statement after a lock failure or a
+ * crash, so each of its statements must be safe to run twice. The run
  * creates the schema of `db` when it is not `public`; the migration table and every unqualified
  * name land in that schema.
  */
@@ -276,10 +337,9 @@ export async function migrate(db: Db, dir: string, opts: MigrateOptions = {}): P
         const run: string[] = [];
         for (const file of files) {
           if (names.has(file.name)) continue;
-          const apply = (tx: Db): Promise<void> => runStatements(tx, file.statements, 'db.migration.failed', file.name);
           const started = clock.now();
           o.onMigration?.({ name: file.name, state: 'applying' });
-          await retryOnLockFailure(() => inMigration(conn, table, file, o.lockTimeoutMs, apply), file.name, o);
+          await retryOnLockFailure(() => applyFile(conn, table, file, o.lockTimeoutMs), file.name, o);
           o.onMigration?.({ name: file.name, state: 'applied', ms: clock.now() - started });
           run.push(file.name);
         }

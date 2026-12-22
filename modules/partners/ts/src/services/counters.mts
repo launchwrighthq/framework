@@ -1,7 +1,7 @@
 // The usage counters of the product and the goal prompt of a link. A link may hold back its goal
 // prompt until a registered counter of the user reaches a threshold. The app asks which prompt is
 // due for its user: none once the user did what the prompt asks.
-import type { Db } from '@launchwrighthq/db';
+import { asTenant, type Db } from '@launchwrighthq/db';
 import type { NamedRegistry } from '@launchwrighthq/referrals';
 import { eq } from 'drizzle-orm';
 import { type LinkGoalPrompt, links } from '../schema.mts';
@@ -59,12 +59,12 @@ export class GoalPromptService {
     if (prompt === null) return null;
     const done = this.deps.conditions.find(PROMPT_DONE[prompt.ask]);
     const ctx = { db: this.db, tenantId, partnerId: found.partnerId, userId, targets: this.deps.targets };
-    if (done !== undefined && (await done.met(ctx, {}))) return null;
+    if (done !== undefined && (await asTenant(tenantId, () => done.met(ctx, {})))) return null;
     const base = { ask: prompt.ask, perDay: prompt.perDay, rank: prompt.rank, linkId: found.linkId };
     if (prompt.gate === null) return { ...base, gate: null };
     const counter = this.deps.counters.find(prompt.gate.counter);
     if (counter === undefined) return null;
-    const value = await counter.read({ db: this.db, tenantId }, userId);
+    const value = await asTenant(tenantId, () => counter.read({ db: this.db, tenantId }, userId));
     if (value < prompt.gate.atLeast) return null;
     return { ...base, gate: { counter: counter.name, label: counter.label, value, atLeast: prompt.gate.atLeast } };
   }

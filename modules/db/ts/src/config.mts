@@ -23,7 +23,8 @@ export const PG_TIMEOUT_DEFAULTS = { connectTimeoutMs: 5_000, statementTimeoutMs
  * - `dataDir`: the PGlite data folder. In memory when absent.
  * - `tables`: the table map, `{ <module>: { <key>: '<name>' } }`.
  * - `migrations`: the migration folder. When set, boot fails while a migration is pending.
- * - `defaultTenant`: true for a single-tenant project. Each scope then gets the default tenant.
+ * - `defaultTenant`: true for a single-tenant project. Each scope then gets the default
+ *   tenant, and so does a query on a `tenant: true` table outside a bound tenant.
  * - `schema`: the Postgres schema of the tables (the `search_path` of each connection). Default
  *   `public`. A generated migration names no schema, so one migration folder serves any schema.
  * - `pool`: the `pg` pool (size, idle and connect times, TCP keep-alive). `connectTimeoutMs`

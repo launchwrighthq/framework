@@ -192,7 +192,7 @@
       "columns": ["kind", "dedupe_key"],
       "unique": true,
       "where": "dedupe_key IS NOT NULL AND state IN ('queued', 'running', 'failed', 'waiting', 'paused')",
-      "purpose": "At most one live job per kind and dedupe key."
+      "purpose": "At most one live job per kind and dedupe key. The key of a tenant job is stored as tenant:<id>:<key>, so two tenants can use one key."
     },
     {
       "name": "jobs_ended",

@@ -2,7 +2,7 @@
 // `states.mts` allows. A refusal writes no row.
 import type { Place } from '@launchwrighthq/auth/schema';
 import { visitors } from '@launchwrighthq/auth/schema';
-import { type Db, withTx, type WriteOptions } from '@launchwrighthq/db';
+import { asTenant, type Db, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { HttpError } from '@launchwrighthq/http';
 import { type Clock, type EventBus, systemClock } from '@launchwrighthq/kernel';
 import { and, asc, eq, gt, gte, isNull, or } from 'drizzle-orm';
@@ -88,7 +88,7 @@ export class ClaimService {
     const now = this.now();
     const ctx = { tx, tenantId: input.tenantId, inviterId: link.ownerId, inviteeId: input.inviteeId, visitorId: input.visitorId ?? null, place: input.place ?? {}, link, now };
     const signals: string[] = [];
-    for (const signal of this.deps.signals.list()) if (await signal.fires(ctx)) signals.push(signal.name);
+    for (const signal of this.deps.signals.list()) if (await asTenant(input.tenantId, () => signal.fires(ctx))) signals.push(signal.name);
     const r = input.referral;
     const params = { ...r.params, ...(r.code !== undefined ? { link_code: String(r.code) } : {}) };
     const [row] = await tx
@@ -190,7 +190,7 @@ export class ClaimService {
         .orderBy(asc(claims.claimedAt), asc(claims.id))
         .limit(SWEEP_PAGE);
       for (const claim of page) {
-        if (!(await qualifier.qualifies({ db: this.db, tenantId: claim.tenantId, claim, now }))) continue;
+        if (!(await asTenant(claim.tenantId, () => qualifier.qualifies({ db: this.db, tenantId: claim.tenantId, claim, now })))) continue;
         if (await this.confirmIfPending(claim)) confirmed += 1;
       }
       const last = page.at(-1);

@@ -27,7 +27,8 @@ use the same rows with no adapter.
 - `attempts`: a claim adds 1.
 - `tenant_id`: null for a system job.
 - `dedupe_key`: at most one live job per kind and key. A live job is in a state that is not
-  terminal, `paused` included.
+  terminal, `paused` included. The key of a tenant job is stored as `tenant:<id>:<key>`, so two
+  tenants can use one key.
 - `lease_losses`: a sweep of an expired lease adds 1.
 - `cancel_requested_at`: an operator asked to cancel the running job.
 - `paused_from`: the state that resume returns a paused job to.

@@ -75,7 +75,7 @@ def submit_call_sync(
     groups: CallGroups | None = None,
 ) -> Submitted:
     """Add a typed call in the open transaction of ``session``. A live job of the same digest
-    returns its id and keeps its first ``notify``. ``wake`` runs after the commit of a
+    and tenant returns its id and keeps its first ``notify``. ``wake`` runs after the commit of a
     ``Session``. A reused result resumes ``notify`` at once in the same transaction.
 
     ``groups`` (``call_groups_sync``, or ``GpuCalls.groups`` in async code) checks the group rules:
@@ -145,8 +145,8 @@ async def submit_call(
 
 class GpuCalls:
     """The caller side of typed calls. The job dedupe key is the digest, so two submits of one
-    request while its call is live share that call. ``groups`` gives the plan and the fleet state
-    in force (``Broker.call_groups``)."""
+    request in one tenant share the call while it is live. Two tenants never share a call.
+    ``groups`` gives the plan and the fleet state in force (``Broker.call_groups``)."""
 
     def __init__(
         self,

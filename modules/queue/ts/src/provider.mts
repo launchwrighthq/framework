@@ -48,6 +48,7 @@ export const queueProvider = provider({
       OUTBOX,
       (c) =>
         new Outbox(c.get(DB), {
+          app: c,
           batch: cfg.outbox.batch,
           maxAttempts: cfg.outbox.maxAttempts,
           backoff: cfg.backoff,

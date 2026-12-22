@@ -8,6 +8,7 @@ export { RedisCacheDriver, redisConfig } from './drivers/cache/redis.mts';
 export { type GuardOptions, GuardedCacheDriver } from './services/guard.mts';
 export { CacheManager, type CacheManagerConfig } from './services/manager.mts';
 export { type SweepOptions, sweepExpired } from './services/sweep.mts';
+export { type CacheOperations, tenantCache } from './services/tenant-cache.mts';
 export { cacheEntries } from './schema.mts';
 export { type CacheConfig, cacheConfig } from './config.mts';
 export { cacheProvider } from './provider.mts';
