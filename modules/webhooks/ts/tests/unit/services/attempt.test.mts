@@ -37,6 +37,13 @@ describe('checkEndpointUrl', () => {
     },
   );
 
+  it('leaves the port to the fetch of each attempt, and wraps the refusal of checkPublicUrl', async () => {
+    expect((await checkEndpointUrl('https://hooks.example:8443/in', rules)).port).toBe('8443');
+    const cause = (code: string) => expect.objectContaining({ code: 'webhooks.url.invalid', cause: expect.objectContaining({ code }) });
+    await expect(checkEndpointUrl('https://internal.example.net/', rules)).rejects.toThrow(cause('http.fetch.blocked'));
+    await expect(checkEndpointUrl('https://nowhere.invalid/', rules)).rejects.toThrow(cause('http.fetch.dns'));
+  });
+
   it('names the host in the error, never the path', async () => {
     const error = await checkEndpointUrl('https://internal.example.net/hooks/T0123/secret-token', rules).then(
       () => new Error('no error'),

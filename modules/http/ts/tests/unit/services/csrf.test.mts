@@ -99,3 +99,34 @@ describe("csrf: 'origin' options", () => {
     expect(await status(hono, write('https://api.example.com/api/items', 'https://client.example.com'))).toBe(200);
   });
 });
+
+describe("csrf: 'origin' of an upload handler", () => {
+  const upload = { body: 'raw' as const, upload: 'multipart', handle: () => ({ ok: true }) };
+
+  async function send(headers: Record<string, string>, path = '/files'): Promise<[number, string | undefined]> {
+    const table = routes((r) =>
+      r.group({ csrf: 'origin' }, (g) => {
+        g.post('/files', upload);
+        g.post('/raw', { body: 'raw', handle: () => ({ ok: true }) });
+      }),
+    );
+    const hono = buildHonoApp(await bootApp({ http: { csrf: false } }), [table]);
+    const res = await hono.request(`https://app.example.com${path}`, { method: 'POST', headers: { 'content-type': 'image/png', ...headers }, body: 'png' });
+    return [res.status, ((await res.json()) as { error?: { code: string } }).error?.code];
+  }
+
+  it('takes a file of any type from the own origin', async () => {
+    expect(await send({ origin: 'https://app.example.com' })).toEqual([200, undefined]);
+    expect(await send({ 'sec-fetch-site': 'same-origin' })).toEqual([200, undefined]);
+  });
+
+  it('refuses a file that names no origin, because a cross-site form sends one without a preflight', async () => {
+    expect(await send({})).toEqual([403, 'http.csrf.origin']);
+    expect(await send({ 'sec-fetch-site': 'none' })).toEqual([403, 'http.csrf.origin']);
+    expect(await send({ origin: 'https://evil.test' })).toEqual([403, 'http.csrf.origin']);
+  });
+
+  it('keeps the JSON rule of a raw handler that declares no upload', async () => {
+    expect(await send({ origin: 'https://app.example.com' }, '/raw')).toEqual([415, 'http.csrf.media_type']);
+  });
+});

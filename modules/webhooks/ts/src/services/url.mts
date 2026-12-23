@@ -1,6 +1,6 @@
 // The address rule of an endpoint URL. `safeFetch` checks the address again at each attempt, so a
 // DNS answer that changes after the check cannot point a delivery into a private network.
-import { type IpAddress, isBlockedAddress, type LookupFn, parseIp } from '@launchwrighthq/http';
+import { checkPublicUrl, type IpAddress, type LookupFn } from '@launchwrighthq/http';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 
 export type UrlRefusal = 'parse' | 'scheme' | 'credentials' | 'host' | 'unresolved' | 'private';
@@ -50,22 +50,14 @@ export function bareHost(url: URL): string {
 export async function checkEndpointUrl(raw: string, rules: UrlRules): Promise<URL> {
   const url = endpointUrlShape(raw, rules.allowHttp);
   const host = bareHost(url);
-  const isBlocked = rules.isBlocked ?? isBlockedAddress;
-  const literal = parseIp(host);
-  let addresses: string[];
-  if (literal !== null) {
-    addresses = [host];
-  } else {
-    try {
-      addresses = (await rules.lookup(host)).map((a) => a.address);
-    } catch (cause) {
-      throw refuse('unresolved', `the host ${host} does not resolve`, host, cause);
-    }
-    if (addresses.length === 0) throw refuse('unresolved', `the host ${host} has no address`, host);
-  }
-  for (const address of addresses) {
-    const ip = parseIp(address);
-    if (ip === null || isBlocked(ip)) throw refuse('private', `the host ${host} is or resolves to a loopback, private, link-local or reserved address`, host);
+  try {
+    // A project can bind a fetch with more ports, so the port is left to the fetch of each attempt.
+    await checkPublicUrl(url, { lookup: rules.lookup, ports: 'any', ...(rules.isBlocked !== undefined ? { isBlocked: rules.isBlocked } : {}) });
+  } catch (cause) {
+    const code = cause instanceof LaunchwrightError ? cause.code : undefined;
+    if (code === 'http.fetch.blocked') throw refuse('private', `the host ${host} is or resolves to a loopback, private, link-local or reserved address`, host, cause);
+    if (code === 'http.fetch.dns' || code === 'http.fetch.timeout') throw refuse('unresolved', `the host ${host} does not resolve`, host, cause);
+    throw cause;
   }
   return url;
 }

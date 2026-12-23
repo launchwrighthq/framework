@@ -4,7 +4,7 @@ import { type AddressInfo, createServer as createTcpServer, type Server as TcpSe
 import { gzipSync } from 'node:zlib';
 import { sweep } from '@launchwrighthq/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createSafeFetch, formatIp, isBlockedAddress, type LookupFn, parseIp, SAFE_FETCH_DEFAULTS } from '../../../src/index.mts';
+import { checkPublicUrl, createSafeFetch, formatIp, isBlockedAddress, type LookupFn, parseIp, SAFE_FETCH_DEFAULTS } from '../../../src/index.mts';
 
 /** A lookup from a fixed table. It counts the calls per host. */
 function fakeLookup(table: Record<string, string[]>): LookupFn & { calls: Record<string, number> } {
@@ -308,5 +308,40 @@ describe('safeFetch drift vectors', () => {
     const { blocked, allowed } = VECTORS.addresses[ipv6];
     expect(blocked.filter((a) => !isBlockedAddress(parseIp(a)!, { ipv6 }))).toEqual([]);
     expect(allowed.filter((a) => isBlockedAddress(parseIp(a)!, { ipv6 }))).toEqual([]);
+  });
+});
+
+describe('checkPublicUrl', () => {
+  const lookup = fakeLookup({ 'public.test': ['93.184.216.34'], 'mixed.test': ['93.184.216.34', '192.168.1.10'] });
+  const code = (c: string) => expect.objectContaining({ code: c });
+
+  it('gives the URL of a public host and opens no connection', async () => {
+    const once = fakeLookup({ 'public.test': ['93.184.216.34'] });
+    const url = await checkPublicUrl('https://public.test/a?b=1', { lookup: once });
+    expect([url.href, once.calls['public.test']]).toEqual(['https://public.test/a?b=1', 1]);
+  });
+
+  it('refuses what safeFetch refuses', async () => {
+    const bad = ['https://mixed.test/', 'http://127.0.0.1/', 'http://[::1]/', 'ftp://public.test/', 'https://user:pw@public.test/', 'https://public.test:8443/'];
+    await sweep(bad, async (url) => {
+      await expect(checkPublicUrl(url, { lookup })).rejects.toThrow(code('http.fetch.blocked'));
+    });
+    await expect(checkPublicUrl('https://unknown.test/', { lookup })).rejects.toThrow(code('http.fetch.dns'));
+  });
+
+  it('refuses a text that is no URL and does not repeat it', async () => {
+    const err = await checkPublicUrl('not a url with s3cret', { lookup }).catch((e: unknown) => e);
+    expect(err).toEqual(code('http.fetch.blocked'));
+    expect((err as Error).message).not.toContain('s3cret');
+  });
+
+  it('takes the ports of the caller, or any port', async () => {
+    expect((await checkPublicUrl('https://public.test:8443/', { lookup, ports: [8443] })).port).toBe('8443');
+    expect((await checkPublicUrl('https://public.test:9/', { lookup, ports: 'any' })).port).toBe('9');
+  });
+
+  it('ends a slow DNS lookup at the deadline', async () => {
+    const slow: LookupFn = () => new Promise(() => undefined);
+    await expect(checkPublicUrl('https://slow.test/', { lookup: slow, timeoutMs: 5 })).rejects.toThrow(code('http.fetch.timeout'));
   });
 });
