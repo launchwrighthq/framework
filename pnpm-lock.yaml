@@ -12,8 +12,8 @@ importers:
   .:
     devDependencies:
       '@launchwrighthq/devbox-client':
-        specifier: github:launchwrighthq/devbox-client#v4.14.1
-        version: https://codeload.github.com/launchwrighthq/devbox-client/tar.gz/c3bc48ba080549abca1ef0417fef4d66f004f04d
+        specifier: github:launchwrighthq/devbox-client#v4.16.0
+        version: https://codeload.github.com/launchwrighthq/devbox-client/tar.gz/fb340ebef683865c41f769c6542aa91be0c4dc06
       '@launchwrighthq/testing':
         specifier: workspace:*
         version: link:modules/testing/ts
@@ -5242,9 +5242,9 @@ packages:
   '@keyv/serialize@1.1.1':
     resolution: {integrity: sha512-dXn3FZhPv0US+7dtJsIi2R+c7qWYiReoEh5zUntWCf4oSpMNib8FDhSoed6m3QyZdx5hK7iLFkYk3rNxwt8vTA==}
 
-  '@launchwrighthq/devbox-client@https://codeload.github.com/launchwrighthq/devbox-client/tar.gz/c3bc48ba080549abca1ef0417fef4d66f004f04d':
-    resolution: {gitHosted: true, integrity: sha512-xuqJruS0pszxcgy389CT3rOTurxo7rGHVeEdUnTi8mrS4jjTkmfm7FZ/6X8LGh0hwud7P9KsFZvSM/bLy7ZsZw==, tarball: https://codeload.github.com/launchwrighthq/devbox-client/tar.gz/c3bc48ba080549abca1ef0417fef4d66f004f04d}
-    version: 4.14.1
+  '@launchwrighthq/devbox-client@https://codeload.github.com/launchwrighthq/devbox-client/tar.gz/fb340ebef683865c41f769c6542aa91be0c4dc06':
+    resolution: {gitHosted: true, integrity: sha512-MouMK4mohY3LwV4kECcUu6iZ/fmsyL8fxxg3PoWxI/OuBXsKXPdIAQDumH7buEdeNT4P5+7gqpD4CisJy18ezQ==, tarball: https://codeload.github.com/launchwrighthq/devbox-client/tar.gz/fb340ebef683865c41f769c6542aa91be0c4dc06}
+    version: 4.16.0
     hasBin: true
 
   '@launchwrighthq/gramjs@file:vendor/gramjs/2.26.22-layer229/launchwrighthq-gramjs-2.26.22-layer229.tgz':
@@ -10698,7 +10698,7 @@ snapshots:
 
   '@keyv/serialize@1.1.1': {}
 
-  '@launchwrighthq/devbox-client@https://codeload.github.com/launchwrighthq/devbox-client/tar.gz/c3bc48ba080549abca1ef0417fef4d66f004f04d': {}
+  '@launchwrighthq/devbox-client@https://codeload.github.com/launchwrighthq/devbox-client/tar.gz/fb340ebef683865c41f769c6542aa91be0c4dc06': {}
 
   '@launchwrighthq/gramjs@file:vendor/gramjs/2.26.22-layer229/launchwrighthq-gramjs-2.26.22-layer229.tgz(supports-color@7.2.0)':
     dependencies:
