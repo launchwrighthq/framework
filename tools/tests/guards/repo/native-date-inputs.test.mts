@@ -8,10 +8,15 @@ import { tmpDir } from '@launchwrighthq/testing';
 import { describe, expect, it } from 'vitest';
 import { ROOT } from '../../../repo/framework-config.mts';
 
-/** An attribute `type="date"`, `type={'date'}` or a prop `type: 'date'`. */
-const NATIVE = /\btype\s*[=:]\s*\{?\s*["'`](?:date|datetime-local|month|week|time)["'`]/;
+/** An attribute `type="date"` or `type={'date'}`. */
+const ATTRIBUTE = /\btype\s*=\s*\{?\s*["'`](?:date|datetime-local|month|week|time)["'`]/;
+/** A prop `type: 'date'`. It counts in a file that draws, because a table of data types holds it too. */
+const PROP = /\btype\s*:\s*["'`](?:date|datetime-local|month|week|time)["'`]/;
 const SOURCE = /\.(?:tsx|mts)$/;
 const SKIP = new Set(['node_modules', 'dist', 'tests', '.lw']);
+
+/** True when the source `text` of `file` draws a native date input. */
+const drawsNative = (file: string, text: string): boolean => ATTRIBUTE.test(text) || (PROP.test(text) && (file.endsWith('.tsx') || text.includes('createElement(')));
 
 function files(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -25,7 +30,7 @@ function files(dir: string): string[] {
 function nativeDateInputs(root: string): string[] {
   return ['modules', 'playground/apps']
     .flatMap((dir) => files(join(root, dir)))
-    .filter((file) => NATIVE.test(readFileSync(file, 'utf8')))
+    .filter((file) => drawsNative(file, readFileSync(file, 'utf8')))
     .map((file) => relative(root, file).split(sep).join('/'))
     .sort();
 }
@@ -35,7 +40,7 @@ describe('nativeDateInputs', () => {
     expect(nativeDateInputs(ROOT)).toEqual([]);
   });
 
-  it('reports each native form and passes the kit fields', async () => {
+  it('reports each native form and passes the kit fields and a table of data types', async () => {
     const root = await tmpDir();
     const page = async (path: string, text: string): Promise<void> => {
       const file = join(root, path);
@@ -47,6 +52,7 @@ describe('nativeDateInputs', () => {
     await page(`${pages}/time.page.tsx`, "export default () => <Input type={'datetime-local'} />;\n");
     await page(`${pages}/props.page.tsx`, "export default () => createElement('input', { type: 'month' });\n");
     await page(`${pages}/kit.page.tsx`, 'export default () => <><DateField label="Start" /><input type="text" /><Grid type="date-range" /></>;\n');
+    await page('modules/shop/ts/src/services/fields.mts', "export const FIELDS = { sentAt: { type: 'time', meaning: 'The time of the request.' } };\n");
     await page('playground/apps/admin/src/main.tsx', 'export default () => <input type="week" />;\n');
     expect(nativeDateInputs(root)).toEqual([
       'modules/shop/ts/src/console/services/date.page.tsx',
