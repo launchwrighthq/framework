@@ -20,6 +20,7 @@ Storefront products, signed checkout, merchant routing and payment delivery for 
 |---|---|---|---|
 | `connections.<name>` | `object` | required | Select the store, payment adapter, account ID, endpoint name and sale mode. |
 | `consumers.<name>` | `object` | `{}` | Set the tenant, products, credentials, return URLs, callback URL and refund permission. |
+| `consumers.<name>.returnLabel` |  |  | Set the label of the link back to the buyer's app. |
 | `cron` | `string` | `"* * * * *"` | Schedule for receipt processing, polling and delivery. |
 | `environment` | `sandbox \| production` | required | Use `sandbox` or `production` for every merchant in this database. |
 | `installation` | `string` | required | Stable name of this deployment. |
@@ -28,6 +29,7 @@ Storefront products, signed checkout, merchant routing and payment delivery for 
 | `policy.staged` | `array` | `[]` | Routes that may register offers before sales open. |
 | `policy.version` | `integer` | required | Increase the version for each route change. |
 | `stores.<name>` | `object` | required | Set the host, tenant, display name, product driver, catalogue, consumers and link key. |
+| `stores.<name>.copy` |  |  | Set labels by locale, for example `{ fr: { once: 'Paiement unique', backStore: 'Retour à la boutique' } }`. |
 
 ## Env keys {#env-keys}
 
@@ -60,7 +62,7 @@ Storefront products, signed checkout, merchant routing and payment delivery for 
 
 ## Driver kinds {#driver-kinds}
 
-- [`storefront-payment`](/reference/drivers/payment-relay-storefront-payment): 
+- [`storefront-payment`](/reference/drivers/payment-relay-storefront-payment): Each provider mutation has its own durable operation and independent readback.
 - [`storefront-product`](/reference/drivers/payment-relay-storefront-product): 
 
 ## Guides {#guides}

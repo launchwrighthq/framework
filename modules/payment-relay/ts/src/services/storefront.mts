@@ -5,22 +5,12 @@ import type { Billing, StorefrontPlan, StorefrontProduct } from '../drivers/stor
 import { checkoutAttributes } from './browser.mts';
 import { checkoutScript } from './browser/checkout.mts';
 import { storefrontCss } from './browser/storefront-css.mts';
-
-const english = {
-  loading: 'Loading offer', unavailable: 'Offer unavailable', retry: 'Try again', invalid: 'Link unavailable',
-  invalidHint: 'Open the store again to check your latest order.', unavailableHint: 'We could not load this offer. Try again in a moment.',
-  review: 'Review your plan', reviewPlan: 'Review plan', price: 'Plan price', once: 'One-time payment',
-  renewal: 'Your plan renews {period}. Cancel before the next charge.', submit: 'Continue to payment',
-  opens: 'Checkout opens in a new tab.', pending: 'Checking payment', pendingHint: 'Finish checkout in the other tab.',
-  reopen: 'Reopen checkout', waiting: 'Still waiting', waitingHint: 'Check the original payment before trying again.',
-  check: 'Check payment status', paid: 'Payment confirmed', paidHint: 'You can close this tab.', back: 'Return to app',
-  failed: 'Payment failed', failedHint: 'Review your plan before trying again.',
-};
+import { english } from './storefront-copy.mts';
 
 export interface StorefrontView {
   displayName: string;
   origin: string;
-  state: 'listing' | 'loading' | 'unavailable' | 'review' | 'pending' | 'paid' | 'failed' | 'invalid';
+  state: 'listing' | 'invitation' | 'loading' | 'unavailable' | 'review' | 'pending' | 'paid' | 'failed' | 'invalid';
   locale?: string;
   labels?: Partial<typeof english>;
   period?: (billing: Extract<Billing, { kind: 'recurring' }>) => string;
@@ -48,7 +38,7 @@ function cadence(plan: StorefrontPlan, view: StorefrontView, words: typeof engli
   if (plan.billing.kind === 'one_time') return words.once;
   if (view.period) return view.period(plan.billing);
   const { count, unit } = plan.billing;
-  return count === 1 ? 'every ' + unit : 'every ' + count + ' ' + unit + 's';
+  return count === 1 ? words[unit] : words[`${unit}s`].replace('{count}', String(count));
 }
 
 function price(plan: StorefrontPlan): string {
@@ -67,7 +57,7 @@ function button(label: string, url?: string): string {
 
 function submit(view: StorefrontView, words: typeof english): string {
   if (!view.action) return '';
-  const { action, method, target, rel } = checkoutAttributes(view.action, view.origin);
+  const { action, method, target, rel } = checkoutAttributes(view.action, view.origin, view.origin);
   return `<form action="${html(action)}" method="${method}" target="${target}" rel="${rel}">
     <button class="lw-button" type="submit">${html(view.state === 'pending' ? words.reopen : words.submit)}</button>
     <small>${html(words.opens)}</small></form>`;
@@ -95,6 +85,7 @@ function listing(view: StorefrontView, product: StorefrontProduct, plan: Storefr
 function storefrontContent(view: StorefrontView, nonce: string) {
   const { state, product, origin } = view;
   const words = { ...english, ...view.labels };
+  if (state === 'invitation') return `<h1>${html(words.invitation)}</h1><p>${html(words.invitationHint)}</p>`;
   if (state === 'invalid') return `<h1>${html(words.invalid)}</h1><p>${html(words.invalidHint)}</p>`;
   if (state === 'loading') return `<h1 aria-busy="true">${html(words.loading)}</h1><progress aria-label="${html(words.loading)}"></progress>`;
   const plan = view.plan ?? product?.plans[0];

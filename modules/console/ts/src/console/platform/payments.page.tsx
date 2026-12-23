@@ -94,10 +94,12 @@ export default function Payments(): ReactNode {
   const confirm = useConfirm();
   const reason = useRef('');
   const [version, setVersion] = useState(0);
-  const refund = useWrite((id: string, why: string) => client.post(`/payments/${id}/refund`, why ? { reason: why } : {}), {
+  const refund = useWrite((id: string, why: string) => client.post(`/payments/${id}/refund`, { requestId: `rest:${id}`, ...(why ? { reason: why } : {}) }), {
     onDone: () => setVersion((v) => v + 1),
     refusals: {
       'payments.refund.state': 'Only a paid payment can be refunded.',
+      'payments.refund.conflict': 'The earlier refund has different terms. Check its status.',
+      'payments.write.pending': 'A refund is awaiting confirmation.',
       'payments.capability': 'The driver of this payment has no refunds.',
     },
   });

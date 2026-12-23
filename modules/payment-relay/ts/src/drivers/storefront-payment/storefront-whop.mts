@@ -3,7 +3,7 @@ import {
   toMajor, toMinor, type WebhookHeaders, whopMoney, WhopPaymentDriver,
 } from '@launchwrighthq/payments';
 import { ProviderAdapter, requireEvidence, tagged, withTotals } from '../../services/provider-adapter.mts';
-import type { Inspection, MerchantScope, ProviderBinding, ProviderOffer, RelayEvent } from './contract.mts';
+import type { CatalogueWrite, Inspection, MerchantScope, ProviderBinding, ProviderOffer, RelayEvent } from './contract.mts';
 
 type Json = Record<string, any>;
 
@@ -36,7 +36,11 @@ function receipt(event: RelayEvent, row: Json): RelayEvent {
     requireEvidence(row.status === 'paid' && paid && event.amount && sameMoney(paid, event.amount));
   }
   const gross = whopMoney(row.total, row.currency);
-  const tax = whopMoney(row.tax_amount, row.currency);
+  const tax = whopMoney(row.tax?.amount ?? row.tax_amount, row.currency);
+  if (row.tax?.amount != null && row.tax_amount != null) {
+    const other = whopMoney(row.tax_amount, row.currency);
+    requireEvidence(tax && other && sameMoney(tax, other));
+  }
   const net = whopMoney(row.net_amount, row.currency);
   const taggedEvent = tagged(event, row.metadata, row.payment?.metadata, row.membership?.metadata);
   return withTotals({ ...taggedEvent, ...(planRef ? { planRef } : {}) }, gross, tax, net);
@@ -86,44 +90,42 @@ export class WhopStorefrontPayment extends ProviderAdapter<WhopPaymentDriver> {
     return product.title === offer.title && variant.title === offer.title ? 'keep' : 'rename';
   }
 
-  async ensureBinding(offer: ProviderOffer, operationId: string, existing?: ProviderBinding, productRef?: string): Promise<ProviderBinding> {
-    const action = await this.inspectOffer(offer, existing);
-    requireEvidence(action !== 'blocked');
-    if (existing && action === 'keep') return existing;
+  async ensureBinding(offer: ProviderOffer, execute: CatalogueWrite | string, existing?: ProviderBinding, productRef?: string): Promise<ProviderBinding> {
     const { title, billing } = offer;
-    const id = existing?.productRef ?? productRef;
-    if (id) {
-      const current = await this.payment.readResource('products', id);
-      requireEvidence(this.ownsProduct(current, offer));
-      if (current.title !== title) await this.payment.writeCatalogue('products', { title }, operationId + ':rename-product', id);
-    }
     const metadata = { relay_installation_id: this.scope.installation, relay_product: offer.productKey };
-    const product = id ?? await this.payment.writeCatalogue('products', { title, visibility: 'hidden', metadata }, operationId + ':product');
     const value = price(offer);
     const terms = billing.kind === 'recurring'
       ? { billing_type: 'renewal', initial_price: 0, renewal_price: value, billing_period: billing.count }
       : { billing_type: 'one_time', initial_price: value };
-    const planRef = existing?.planRef ?? await this.payment.writeCatalogue('variants', {
-      ...terms, currency: offer.amount.currency.toLowerCase(), title, product_id: product, visibility: 'hidden',
-      metadata: { ...metadata, relay_revision: offer.revision },
-    }, operationId + ':variant');
-    if (action === 'rename') {
-      await this.payment.writeCatalogue('variants', { title }, operationId + ':rename-variant', planRef);
-    }
-    const result = { productRef: product, planRef };
-    requireEvidence(await this.inspectOffer(offer, result) === 'keep');
-    return result;
+    return this.registerBinding(offer, execute, existing, productRef, {
+      products: cursor => this.payment.cataloguePage(cursor, 'products'),
+      createProduct: key => this.payment.writeCatalogue('products', { title, visibility: 'hidden', metadata }, key),
+      productTitle: async id => {
+        const product = await this.payment.readResource('products', id);
+        requireEvidence(this.ownsProduct(product, offer));
+        return product.title;
+      },
+      renameProduct: (key, id) => this.payment.writeCatalogue('products', { title }, key, id),
+      createPlan: (key, product) => this.payment.writeCatalogue('variants', {
+        ...terms, currency: offer.amount.currency.toLowerCase(), title, product_id: product, visibility: 'hidden',
+        metadata: { ...metadata, relay_revision: offer.revision },
+      }, key),
+      renamePlan: (key, id) => this.payment.writeCatalogue('variants', { title }, key, id),
+    });
   }
 
   async verifyReceipt(raw: Uint8Array, headers: WebhookHeaders, verifiedAt?: Date): Promise<RelayEvent | null> {
     const event = await this.payment.verifyWebhook(raw, headers, verifiedAt);
     if (!event) return null;
-    return receipt(event, (event.raw as Json).data);
+    const row = (event.raw as Json).data;
+    return tagged(event, row.metadata, row.payment?.metadata, row.membership?.metadata);
   }
 
   async resolveReceipt(raw: Uint8Array, headers: WebhookHeaders, verifiedAt?: Date): Promise<RelayEvent | null> {
     let event = await this.verifyReceipt(raw, headers, verifiedAt);
-    if (!event || event.installation) return event;
+    if (!event) return null;
+    event = receipt(event, (event.raw as Json).data);
+    if (event.installation) return event;
     const linked = event.chargeRef ? await this.payment.readResource('payments', event.chargeRef) : undefined;
     if (linked) event = receipt(event, linked);
     const subscription = linked?.membership_id ?? linked?.membership?.id ?? event.subscription?.ref;

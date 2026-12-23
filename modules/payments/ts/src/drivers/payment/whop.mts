@@ -159,13 +159,13 @@ export class WhopPaymentDriver extends BaseDriver implements PaymentDriver {
     return result.id;
   }
 
-  async cataloguePage(cursor?: string) {
+  async cataloguePage(cursor?: string, kind: 'products' | 'variants' = 'variants') {
     const query = new URLSearchParams({ account_id: this.cfg.accountId, first: '50' });
     if (cursor) query.set('after', cursor);
-    const page = await this.call('GET', '/variants?' + query.toString(), 'variants.list');
-    expectAnswer(Array.isArray(page.data) && typeof page.page_info?.has_next_page === 'boolean', this.name, 'variants.list', 'variant page');
+    const page = await this.call('GET', '/' + kind + '?' + query.toString(), kind + '.list');
+    expectAnswer(Array.isArray(page.data) && typeof page.page_info?.has_next_page === 'boolean', this.name, kind + '.list', 'catalogue page');
     const next = page.page_info.has_next_page ? str(page.page_info.end_cursor) : undefined;
-    expectAnswer(!page.page_info.has_next_page || !!next, this.name, 'variants.list', 'page cursor');
+    expectAnswer(!page.page_info.has_next_page || !!next, this.name, kind + '.list', 'page cursor');
     return { items: page.data as Json[], next };
   }
 

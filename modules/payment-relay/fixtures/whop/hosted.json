@@ -46,6 +46,29 @@
     },
     {
       "request": {
+        "method": "GET",
+        "url": "https://sandbox-api.whop.com/api/v1/products/prod_fixture",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "prod_fixture",
+          "account_id": "biz_fixture",
+          "title": "Sample",
+          "visibility": "hidden",
+          "metadata": {
+            "relay_installation_id": "demo",
+            "relay_product": "sample"
+          }
+        }
+      }
+    },
+    {
+      "request": {
         "method": "POST",
         "url": "https://sandbox-api.whop.com/api/v1/variants",
         "headers": {},

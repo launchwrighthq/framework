@@ -1,6 +1,6 @@
 // The final step of a forward route: it sends the request to the app process and
 // streams the answer back. The route chain ran the session, origin and rate-limit checks before it.
-import { type Clock, currentTrace, formatTraceparent, LaunchwrightError, type Logger, messageOf } from '@launchwrighthq/kernel';
+import { type Clock, currentTrace, formatTraceparent, LaunchwrightError, type Logger, errorCode } from '@launchwrighthq/kernel';
 import type { HttpConfig } from '../config.mts';
 import type { ForwardAuthDriver } from '../drivers/forward-auth/contract.mts';
 import { HttpError, type RequestContext } from './context.mts';
@@ -109,7 +109,7 @@ export function forwardFinal(route: RouteEntry, cfg: HttpConfig['forward'], deps
     try {
       res = await fetch(new URL(path, base), { method, headers, body, redirect: 'manual', ...(signal !== undefined ? { signal } : {}), duplex: 'half' } as RequestInit);
     } catch (cause) {
-      log.warn('http.forward.failed', { target, path: ctx.url.pathname, error: messageOf(cause) });
+      log.warn('http.forward.failed', { target, path: route.path, error: errorCode(cause) });
       throw new HttpError(502, 'http.forward.unreachable', `The app process "${target}" did not answer`, { cause, context: { target } });
     }
     return clientResponse(res);

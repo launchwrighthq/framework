@@ -162,6 +162,8 @@ Use one alias per merchant in `payments.drivers`. Set `driver` to `whop` or `str
 Pass the alias as `driver` to `checkout` or `subscribe` and use it in
 `POST /payments/webhooks/:driver`. Each alias needs separate credentials and a separate webhook
 secret. For several merchants set `accountId` and `environment` on each alias.
+Use separate databases for sandbox and production. The manager rejects a mix of environments.
+The first saved connection sets the environment for all future connections in the database.
 During webhook key rotation you can set `previousWebhook: { secret, expires }` with a UTC expiry.
 
 The service checks the credentials with the provider before a direct operation. It saves the first
@@ -169,7 +171,9 @@ verified account, environment and provider for each alias. After a key rotation 
 still match. A previous order without a saved merchant blocks use with `payments.merchant.unverified`.
 Use a system actor and call `payments.migrateMerchant(actor, alias, { account, environment })`.
 The preview checks the current account and each saved checkout, charge and subscription with
-provider reads. It lists payment IDs with missing or conflicting evidence. Resolve all conflicts
+provider reads. It lists payment IDs with conflicting evidence. A failed or newly created attempt
+without a checkout or charge reference appears in `quarantined`. It keeps its original state and
+cannot bind a new checkout. These attempts do not block other sales. Resolve all conflicts
 before you repeat the call with `{ expected: preview.digest, reason }` as its fourth argument.
 The migration saves the assignment and its audit row in one transaction. Repeating the same
 request preserves the original rows, request keys and event history.
@@ -234,6 +238,7 @@ the signed payment and checkout identifiers together before it acknowledges a de
   `created` and a retry throws `payments.checkout.uncertain`. Resolve the original payment first.
   A direct refund reserves the requested amount under a payment lock. Another refund waits for
   confirmation. A second cancellation with the same terms returns after the first one succeeds.
+  Once Stripe confirms a scheduled cancellation, you can still cancel the subscription at once.
 
 ## Entitlements
 
@@ -294,8 +299,10 @@ Each list gives `{ rows, total }`, newest first, with `page` and `pageSize` (def
 entitlements filter by `userId` and `feature`, and each row tells if it is `active` now. One
 order comes with its payments. Amounts are minor units as decimal strings.
 
-The refund body is `{ amount?, reason? }`. `amount` is minor units (a number or a decimal
-string); without it, the rest of the payment is refunded. The refund goes through
+The refund body is `{ requestId, amount?, reason? }`. `amount` is minor units (a number or a decimal
+string). Omit it to refund the rest of the payment. Assign one request ID per refund in a tenant.
+Reuse that ID for retries. Changing the amount, payment or reason for a direct refund with that
+ID gives HTTP 409 with `payments.refund.conflict`. The refund goes through
 `PaymentService.refund`, so the guarded transition, the outbox event and the audit row stay in the
 service, and the endpoint writes no second audit row. A refusal answers with its code: 403 for
 `payments.denied`, 404 for `payments.not-found`, 409 for `payments.refund.state` and
@@ -405,7 +412,9 @@ no tenant: `currency`, `day`, `value` (numeric, every digit the source sent), `q
 and `fetched_at`. The primary key is `(currency, day)`.
 
 `payments_merchant_pins` binds a driver alias to one provider, account, environment and use.
+`payments_merchant_quarantine` records unlinked historical attempts.
 `payments_write_claims` holds direct refund and cancellation requests across restarts.
+`payments_refund_requests` keeps the status and terms digest of each direct refund request.
 `payments_orders.subscription_updated_at` records the time of the last subscription update.
 
 ## Example

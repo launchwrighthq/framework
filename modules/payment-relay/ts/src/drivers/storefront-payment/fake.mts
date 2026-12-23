@@ -1,9 +1,10 @@
 import { isDeepStrictEqual } from 'node:util';
 import { FakePaymentDriver, type CheckoutInput, type PaymentDriver, type RedirectCheckout, type WebhookHeaders } from '@launchwrighthq/payments';
-import { ProviderAdapter, requireEvidence } from '../../services/provider-adapter.mts';
-import type { Inspection, MerchantScope, ProviderBinding, ProviderOffer, RelayEvent } from './contract.mts';
+import { catalogueWriter, ProviderAdapter, requireEvidence } from '../../services/provider-adapter.mts';
+import type { CatalogueWrite, Inspection, MerchantScope, ProviderBinding, ProviderOffer, RelayEvent } from './contract.mts';
 
 export class FakeStorefrontPayment extends ProviderAdapter<FakePaymentDriver> {
+  private readonly products = new Map<string, { id: string; title: string }>();
   private readonly bindings = new Map<string, { offer: ProviderOffer; binding: ProviderBinding }>();
   readonly limits = { intervals: { day: 3650, week: 520, month: 120, year: 10 } };
 
@@ -24,7 +25,8 @@ export class FakeStorefrontPayment extends ProviderAdapter<FakePaymentDriver> {
       if (saved.offer.productKey !== offer.productKey || saved.offer.amount.minor !== offer.amount.minor
         || saved.offer.amount.currency !== offer.amount.currency || saved.binding.productRef !== binding.productRef
         || saved.binding.planRef !== binding.planRef || !isDeepStrictEqual(saved.offer.billing, offer.billing)) return 'blocked';
-      return saved.offer.title === offer.title ? 'keep' : 'rename';
+      const current = this.products.get(offer.productKey);
+      return saved.offer.title === offer.title && (!current || current.title === offer.title) ? 'keep' : 'rename';
     }
     return binding.planRef === 'plan_' + offer.revision && binding.productRef === 'product_' + offer.productKey ? 'keep' : 'blocked';
   }
@@ -32,15 +34,39 @@ export class FakeStorefrontPayment extends ProviderAdapter<FakePaymentDriver> {
   async lookupBinding(offer: ProviderOffer, candidate?: ProviderBinding) {
     const saved = this.bindings.get(offer.revision);
     if (!saved) return null;
-    requireEvidence(await this.inspectOffer(offer, candidate ?? saved.binding) === 'keep');
+    const state = await this.inspectOffer(offer, candidate ?? saved.binding);
+    requireEvidence(candidate ? state === 'keep' : state !== 'blocked');
     return saved.binding;
   }
 
-  async ensureBinding(offer: ProviderOffer, _operationId: string, existing?: ProviderBinding): Promise<ProviderBinding> {
-    requireEvidence(await this.inspectOffer(offer, existing) !== 'blocked');
-    const binding = existing ?? { productRef: 'product_' + offer.productKey, planRef: 'plan_' + offer.revision };
-    this.bindings.set(offer.revision, structuredClone({ binding, offer }));
-    return binding;
+  async ensureBinding(offer: ProviderOffer, execute: CatalogueWrite | string, existing?: ProviderBinding, productRef?: string): Promise<ProviderBinding> {
+    const action = await this.inspectOffer(offer, existing);
+    requireEvidence(action !== 'blocked');
+    if (existing && action === 'keep') return existing;
+    const write = catalogueWriter(execute);
+    const product = existing?.productRef ?? productRef ?? await write('product', async () => {
+      const id = 'product_' + offer.productKey;
+      this.products.set(offer.productKey, { id, title: offer.title });
+      return id;
+    }, async () => this.products.get(offer.productKey)?.id ?? null);
+    const current = this.products.get(offer.productKey);
+    if (current && current.title !== offer.title) {
+      await write('rename_product', async () => {
+        current.title = offer.title;
+        return product;
+      }, async () => current.title === offer.title ? product : null);
+    }
+    const save = async () => {
+      const binding = { productRef: product, planRef: 'plan_' + offer.revision };
+      this.bindings.set(offer.revision, structuredClone({ binding, offer }));
+      return binding.planRef;
+    };
+    const planRef = await write(existing ? 'rename_plan' : 'plan', save, async () => {
+      const found = await this.lookupBinding(offer);
+      if (existing && found && await this.inspectOffer(offer, found) !== 'keep') return null;
+      return found?.planRef ?? null;
+    });
+    return { productRef: product, planRef };
   }
 
   async verifyReceipt(raw: Uint8Array, headers: WebhookHeaders): Promise<RelayEvent | null> {

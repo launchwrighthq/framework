@@ -10,7 +10,7 @@ import { launch } from './checkout.mts';
 import { operationKey } from './operation.mts';
 import { relayOperations } from '../schema.mts';
 import { applyEvidence } from './effects.mts';
-import { checkMerchant } from './registry.mts';
+import { checkMerchant, pinConsumer } from './registry.mts';
 
 export async function ingest(rt: Runtime, store: string, endpoint: string, raw: Uint8Array, input: Headers) {
   if (raw.length > 262144) refuse('body_limit', 413);
@@ -37,6 +37,12 @@ export async function ingest(rt: Runtime, store: string, endpoint: string, raw: 
 }
 async function send(rt: Runtime, d: RelayDelivery) {
   const consumer = requireItem(rt.cfg.consumers[d.consumer]);
+  const [owner] = await rt.db
+    .select()
+    .from(checkouts)
+    .where(and(eq(checkouts.id, d.checkoutId), eq(checkouts.tenantId, consumer.tenantId)));
+  if (!owner || owner.consumer !== d.consumer || owner.connection !== d.connection || owner.store === d.consumer) refuse('identity_conflict');
+  await rt.db.transaction((tx) => pinConsumer(rt, tx, d.consumer, owner.tenantId));
   const body = JSON.stringify({ id: d.id, type: 'payment-relay.effect', data: d.body });
   const signature = lwSignatureHeader(consumer.callbackSecret, Math.floor(rt.clock.now() / 1000), d.id, body);
   const transport = rt.fetch;
@@ -53,8 +59,9 @@ async function send(rt: Runtime, d: RelayDelivery) {
   const ack = JSON.parse(String(response.body)) as { eventId?: string; ok?: boolean; outcome?: string };
   if (!ack || ack.ok !== true || ack.eventId !== d.id || !['applied', 'duplicate', 'ignored'].includes(ack.outcome ?? '')) refuse('ack');
 }
-async function resolve(rt: Runtime, r: Receipt) {
-  const driver = await checkMerchant(rt, r.connection);
+type Ready = (alias: string) => ReturnType<typeof checkMerchant>;
+async function resolve(rt: Runtime, r: Receipt, ready: Ready) {
+  const driver = await ready(r.connection);
   const e = await driver.resolveReceipt(Buffer.from(requireItem(r.raw), 'base64'), r.headers, r.createdAt);
   if (!e) return;
   if (e.checkoutId && e.providerRef && e.installation === rt.cfg.installation) {
@@ -76,9 +83,14 @@ async function recoverPending(rt: Runtime, row: typeof checkouts.$inferSelect, c
   await launch(rt, row, candidate);
 }
 
-async function shift(rt: Runtime, table: typeof receipts | typeof deliveries) {
+async function shift(rt: Runtime, table: typeof receipts | typeof deliveries, name: string, ready: Ready) {
   const now = rt.clock.date();
-  const rows = await rt.db.select().from(table).where(lte(table.due, now)).orderBy(table.due).limit(50);
+  const rows = await rt.db
+    .select()
+    .from(table)
+    .where(and(eq('consumer' in table ? table.consumer : table.connection, name), lte(table.due, now)))
+    .orderBy(table.due)
+    .limit(10);
   for (const row of rows) {
     const claim = randomUUID(),
       attempts = row.attempts + 1;
@@ -90,7 +102,7 @@ async function shift(rt: Runtime, table: typeof receipts | typeof deliveries) {
     if (!held.length) continue;
     const mine = and(eq(table.id, row.id), eq(table.claim, claim));
     try {
-      if ('raw' in row) await resolve(rt, row);
+      if ('raw' in row) await resolve(rt, row, ready);
       else await send(rt, row);
       if ('raw' in row) await rt.db.update(receipts).set({ raw: null, headers: {}, state: 'done', due: null, error: null, claim: null }).where(mine);
       else await rt.db.update(deliveries).set({ state: 'done', due: null, error: null, claim: null }).where(mine);
@@ -106,8 +118,7 @@ async function shift(rt: Runtime, table: typeof receipts | typeof deliveries) {
   return rows.length;
 }
 
-export async function processRelay(rt: Runtime) {
-  const received = await shift(rt, receipts);
+async function poll(rt: Runtime, alias: string, ready: Ready) {
   const now = rt.clock.date();
   const due = await rt.db
     .select()
@@ -118,11 +129,12 @@ export async function processRelay(rt: Runtime) {
           checkouts.tenantId,
           Object.values(rt.cfg.stores).map((s) => s.tenantId),
         ),
+        eq(checkouts.connection, alias),
         lte(checkouts.pollAt, now),
       ),
     )
     .orderBy(checkouts.pollAt)
-    .limit(50);
+    .limit(10);
   for (const row of due) {
     const expired = +now - +row.createdAt > 86400_000;
     const [claimed] = await rt.db
@@ -136,7 +148,7 @@ export async function processRelay(rt: Runtime) {
         await recoverPending(rt, row);
         continue;
       }
-      const driver = await checkMerchant(rt, row.connection);
+      const driver = await ready(row.connection);
       const event = await driver.fetchStatus(row.providerRef);
       if (event.status === 'succeeded') await applyEvidence(rt, row.connection, event);
     } catch (error) {
@@ -146,6 +158,25 @@ export async function processRelay(rt: Runtime) {
         .onConflictDoNothing();
     }
   }
-  const delivered = await shift(rt, deliveries);
-  return { received, delivered, polled: due.length };
+  return due.length;
+}
+
+export async function processRelay(rt: Runtime) {
+  const merchants = new Map<string, ReturnType<Ready>>();
+  const ready: Ready = (alias) => {
+    const check = merchants.get(alias) ?? checkMerchant(rt, alias);
+    merchants.set(alias, check);
+    return check;
+  };
+  const names = Object.keys(rt.cfg.connections);
+  const sum = async (tasks: Promise<number>[]) => (await Promise.all(tasks)).reduce((a, b) => a + b, 0);
+  const callbacks = () => sum(Object.keys(rt.cfg.consumers).map((name) => shift(rt, deliveries, name, ready)));
+  const [received, delivered, polled] = await Promise.all([
+    sum(names.map((alias) => shift(rt, receipts, alias, ready))),
+    callbacks(),
+    sum(names.map((alias) => poll(rt, alias, ready))),
+  ]);
+  // Deliver new effects in this pass too. Older deliveries never wait for a merchant read.
+  const added = received || polled ? await callbacks() : 0;
+  return { received, delivered: delivered + added, polled };
 }

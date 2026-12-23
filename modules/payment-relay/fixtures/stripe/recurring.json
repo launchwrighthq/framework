@@ -1,0 +1,231 @@
+{
+  "format": 1,
+  "driver": "stripe",
+  "recorded": "2026-12-22",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.stripe.com/v1/products",
+        "headers": {},
+        "body": "name=Product+X&metadata%5Brelay_installation_id%5D=fake&metadata%5Brelay_product%5D=product-x"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "prod_fixture"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.stripe.com/v1/products/prod_fixture",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "prod_fixture",
+          "livemode": false,
+          "active": true,
+          "name": "Product X",
+          "metadata": {
+            "relay_installation_id": "fake",
+            "relay_product": "product-x"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.stripe.com/v1/prices",
+        "headers": {},
+        "body": "product=prod_fixture&unit_amount=1200&currency=usd&metadata%5Brelay_installation_id%5D=fake&metadata%5Brelay_product%5D=product-x&metadata%5Brelay_revision%5D=standard&recurring%5Binterval%5D=day&recurring%5Binterval_count%5D=30"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "plan_v1"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.stripe.com/v1/products/prod_fixture",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "prod_fixture",
+          "livemode": false,
+          "active": true,
+          "name": "Product X",
+          "metadata": {
+            "relay_installation_id": "fake",
+            "relay_product": "product-x"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.stripe.com/v1/prices/plan_v1",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "plan_v1",
+          "livemode": false,
+          "active": true,
+          "product": "prod_fixture",
+          "unit_amount": 1200,
+          "currency": "usd",
+          "metadata": {
+            "relay_installation_id": "fake",
+            "relay_product": "product-x",
+            "relay_revision": "standard"
+          },
+          "recurring": {
+            "interval": "day",
+            "interval_count": 30,
+            "usage_type": "licensed"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.stripe.com/v1/checkout/sessions",
+        "headers": {},
+        "body": "mode=subscription&line_items%5B0%5D%5Bprice%5D=plan_v1&line_items%5B0%5D%5Bquantity%5D=1&client_reference_id=11111111-2222-4333-a444-555555555555&metadata%5Brelay_installation_id%5D=fake&metadata%5Brelay_checkout_id%5D=11111111-2222-4333-a444-555555555555&metadata%5Brelay_operation_id%5D=11111111-2222-4333-a444-555555555555&metadata%5Border_id%5D=11111111-2222-4333-a444-555555555555&success_url=https%3A%2F%2Fstore.test%2Freturn&cancel_url=https%3A%2F%2Fstore.test%2Freturn&subscription_data%5Bmetadata%5D%5Brelay_installation_id%5D=fake&subscription_data%5Bmetadata%5D%5Brelay_checkout_id%5D=11111111-2222-4333-a444-555555555555&subscription_data%5Bmetadata%5D%5Brelay_operation_id%5D=11111111-2222-4333-a444-555555555555&subscription_data%5Bmetadata%5D%5Border_id%5D=11111111-2222-4333-a444-555555555555"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "cs_test",
+          "url": "https://checkout.stripe.com/c/pay/cs_test"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.stripe.com/v1/checkout/sessions/cs_test",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "cs_test",
+          "livemode": false,
+          "metadata": {
+            "relay_installation_id": "fake",
+            "relay_checkout_id": "11111111-2222-4333-a444-555555555555",
+            "relay_operation_id": "11111111-2222-4333-a444-555555555555",
+            "order_id": "11111111-2222-4333-a444-555555555555"
+          },
+          "mode": "subscription",
+          "subscription": "sub_x",
+          "invoice": "in_x",
+          "client_reference_id": "11111111-2222-4333-a444-555555555555",
+          "amount_total": 1200,
+          "amount_subtotal": 1200,
+          "currency": "usd",
+          "status": "complete",
+          "payment_status": "paid"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.stripe.com/v1/invoices/in_x?expand[]=payments",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "in_x",
+          "status": "paid",
+          "billing_reason": "subscription_create",
+          "currency": "usd",
+          "amount_paid": 1200,
+          "subtotal": 1200,
+          "total": 1200,
+          "total_taxes": [],
+          "parent": {
+            "subscription_details": {
+              "subscription": "sub_x",
+              "metadata": {
+                "relay_installation_id": "fake",
+                "relay_checkout_id": "11111111-2222-4333-a444-555555555555",
+                "relay_operation_id": "11111111-2222-4333-a444-555555555555",
+                "order_id": "11111111-2222-4333-a444-555555555555"
+              }
+            }
+          },
+          "payments": {
+            "has_more": false,
+            "data": [
+              {
+                "status": "paid",
+                "currency": "usd",
+                "amount_paid": 1200,
+                "payment": {
+                  "type": "payment_intent",
+                  "payment_intent": "pi_x"
+                }
+              }
+            ]
+          },
+          "lines": {
+            "has_more": false,
+            "data": [
+              {
+                "period": {
+                  "end": 1800489600
+                },
+                "pricing": {
+                  "price_details": {
+                    "price": "plan_v1"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

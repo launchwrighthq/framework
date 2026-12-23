@@ -1,4 +1,4 @@
-import { CLOCK } from '@launchwrighthq/kernel';
+import { CLOCK, LOGGER } from '@launchwrighthq/kernel';
 import { fakeClock } from '@launchwrighthq/testing';
 import { describe, expect, it } from 'vitest';
 import {
@@ -15,7 +15,7 @@ import {
   routes,
   timeout,
 } from '../../../src/index.mts';
-import { bootApp } from '../../support/boot.mts';
+import { bootApp, memoryLogger } from '../../support/boot.mts';
 
 describe('clientIp', () => {
   const table = routes((r) => r.get('/ip', ({ ctx }) => ({ ip: ctx.ip ?? null, remote: ctx.remoteAddr ?? null })));
@@ -115,6 +115,26 @@ describe('bodyLimit', () => {
 });
 
 describe('timeout', () => {
+  it('logs only the route template for a late error', async () => {
+    const app = await bootApp();
+    const clock = fakeClock();
+    const mem = memoryLogger();
+    app.instance(CLOCK, clock);
+    app.instance(LOGGER, mem.logger);
+    const api = buildHonoApp(app, [routes((r) => {
+      r.get('/slow/:token', async ({ ctx }) => {
+        await clock.sleep(2000);
+        throw new Error(ctx.req.url);
+      }, { timeout: 1000 });
+    })]);
+    const pending = api.request('/slow/private-signature?contact=customer');
+    await clock.advance(1000);
+    expect((await pending).status).toBe(504);
+    await clock.advance(1000);
+    expect(mem.lines).toContainEqual(expect.objectContaining({ msg: 'http.timeout.late_error', path: '/slow/:token', error: 'Error' }));
+    expect(JSON.stringify(mem.lines)).not.toMatch(/private-signature|customer/);
+  });
+
   it('answers 504 when the injected clock passes the deadline', async () => {
     const app = await bootApp();
     const clock = fakeClock();

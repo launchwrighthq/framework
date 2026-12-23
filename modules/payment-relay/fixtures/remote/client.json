@@ -46,6 +46,7 @@
         "url": "https://relay.test/v1/payment-relay/intents",
         "headers": {},
         "body": {
+          "paymentId": "payment",
           "buyer": "buyer",
           "product": "sample",
           "plan": {

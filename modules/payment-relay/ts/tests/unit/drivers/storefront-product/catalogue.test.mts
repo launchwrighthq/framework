@@ -5,7 +5,10 @@ import { storefrontProductSchema } from '../../../../src/drivers/storefront-prod
 
 const plan = { key: 'week', title: 'Weekly', currency: 'JPY', minor: '1200', billing: { kind: 'recurring', unit: 'week', count: 1 } } as const;
 const product = { key: 'subscription', title: 'Subscription', plans: [plan] };
-const scope = { consumer: 'client', product: product.key, plan: plan.key };
+const scope = {
+  consumer: 'client', product: product.key, plan: plan.key, buyer: 'buyer', tenantId: 'tenant', attempt: 'order',
+  returnUrl: 'https://store.example.test/', consent: { phase: 'review' as const, terms: plan },
+};
 describe('CatalogueProductDriver', () => {
   it('uses the configured price even with another registered price', async () => {
     const driver = new CatalogueProductDriver({ catalogue: [product] });

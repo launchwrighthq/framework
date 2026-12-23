@@ -4,7 +4,7 @@ import { safeEqual } from '@launchwrighthq/kernel/crypto';
 import { sha256 } from '@launchwrighthq/kernel/fs';
 import type { Actor } from '@launchwrighthq/rbac';
 import { and, asc, eq, or } from 'drizzle-orm';
-import { merchantPins, orders, payments } from '../schema.mts';
+import { merchantPins, merchantQuarantine, orders, payments } from '../schema.mts';
 import type { PaymentLookups } from './payment-lookups.mts';
 import type { MerchantIdentity } from './payment-types.mts';
 
@@ -13,6 +13,7 @@ export interface MerchantMigration {
   payments: number;
   applied: boolean;
   conflicts: { paymentId: string; reason: string }[];
+  quarantined: { paymentId: string; reason: string }[];
 }
 
 interface ProviderReads {
@@ -96,6 +97,7 @@ export async function migrateMerchant(
     throw new LaunchwrightError('payments.merchant.unsupported', 'Only a direct Stripe or Whop connection can adopt historical payments.');
   }
   const { account, environment } = identity;
+  await base.requireMerchantEnvironment(base.deps.db, environment);
   const verified = await driver.merchantIdentity();
   const [pin] = await base.deps.db.select().from(merchantPins).where(or(
     eq(merchantPins.driver, alias),
@@ -110,11 +112,13 @@ export async function migrateMerchant(
   const digest = fingerprint(rows);
   const duplicates = conflictingLinks(rows);
   const conflicts: MerchantMigration['conflicts'] = [];
+  const quarantined: MerchantMigration['quarantined'] = [];
   for (const row of rows) {
     const reason = row.driver !== alias || duplicates.has(row.paymentId) ? 'ownership_conflict' : await verifyLink(driver, provider, row);
-    if (reason) conflicts.push({ paymentId: row.paymentId, reason });
+    if (reason === 'missing_reference' && (row.state === 'failed' || row.state === 'created')) quarantined.push({ paymentId: row.paymentId, reason });
+    else if (reason) conflicts.push({ paymentId: row.paymentId, reason });
   }
-  const preview = { digest, payments: rows.length, conflicts };
+  const preview = { digest, payments: rows.length, conflicts, quarantined };
   if (opts.expected === undefined) return { ...preview, applied: false };
   if (conflicts.length) throw new LaunchwrightError('payments.merchant.conflict', 'Resolve the conflicting historical payment references first.');
   if (!opts.reason?.trim()) throw new LaunchwrightError('payments.merchant.reason', 'The migration needs an audit reason.');
@@ -123,8 +127,9 @@ export async function migrateMerchant(
       throw new LaunchwrightError('payments.merchant.stale', 'Preview the current merchant assignments again.');
     }
     const inserted = await base.pinMerchant(alias, identity, { tx, migration: 'verified' });
+    if (quarantined.length) await tx.insert(merchantQuarantine).values(quarantined).onConflictDoNothing();
     if (inserted) await base.recordAudit(actor, 'payments.merchant.adopt', 'payments.merchant', alias, actor.tenantId,
-      null, { provider, environment, digest, payments: rows.length }, { reasonDigest: sha256(opts.reason ?? '') }, { db: tx });
+      null, { provider, environment, digest, payments: rows.length, quarantined: quarantined.length }, { reasonDigest: sha256(opts.reason ?? '') }, { db: tx });
   });
   return { ...preview, applied: true };
 }

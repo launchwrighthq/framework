@@ -7,7 +7,7 @@ import { writeOutbox } from '@launchwrighthq/queue';
 import { and, count, desc, eq, gt, isNotNull, sql } from 'drizzle-orm';
 import { type CheckoutInput, type CheckoutResult, checkLimits, type PaymentDriver } from '../drivers/payment/contract.mts';
 import { checkoutStarted, type CheckoutStartedPayload } from '../events.mts';
-import { type OrderRow, orders, type PaymentRow, payments, type StoredCheckout } from '../schema.mts';
+import { merchantQuarantine, type OrderRow, orders, type PaymentRow, payments, type StoredCheckout } from '../schema.mts';
 import { checkFeature, checkSubject } from './entitlements.mts';
 import { type Money, money, moneyJson } from './money.mts';
 import { type PaymentLookups, referenceConflict } from './payment-lookups.mts';
@@ -185,6 +185,8 @@ export class PaymentCheckout {
     const payment = await this.base.lockPayment(tx, paymentId);
     if (!payment || payment.tenantId !== tenantId) throw new LaunchwrightError('payments.not-found', 'This payment does not exist in this tenant.');
     if (!result.providerRef.trim()) throw referenceConflict();
+    const [unresolved] = await tx.select().from(merchantQuarantine).where(eq(merchantQuarantine.paymentId, payment.id));
+    if (unresolved) throw new LaunchwrightError('payments.merchant.unverified', 'Review the historical payment before binding any reference.');
     if (payment.providerRef !== null) {
       if (payment.providerRef !== result.providerRef) throw referenceConflict();
       return payment;

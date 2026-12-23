@@ -46,11 +46,14 @@ export class PaymentManager extends Manager<PaymentDriver> {
     const secrets: string[] = [];
     const connections = this.configured().filter((name) => ['whop', 'stripe'].includes(this.factoryName(name)));
     if (connections.length < 2) return;
+    const environments = new Set<string>();
     for (const name of connections) {
       const cfg = this.config.drivers?.[name];
       if (!cfg?.accountId || !cfg.environment) {
         throw new LaunchwrightError('payments.merchant.unverified', 'Set accountId and environment on every merchant connection.', { context: { driver: name } });
       }
+      environments.add(String(cfg.environment));
+      if (environments.size > 1) throw new LaunchwrightError('payments.merchant.environment', 'Use one merchant environment per database.');
       const previous = cfg.previousWebhook as { secret?: string } | undefined;
       for (const key of [cfg.webhookSecret, previous?.secret, cfg.apiKey, cfg.secretKey]) {
         if (typeof key !== 'string') continue;

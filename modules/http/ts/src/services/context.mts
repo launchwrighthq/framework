@@ -1,4 +1,4 @@
-import { type Container, LaunchwrightError, type Logger, messageOf, type Token } from '@launchwrighthq/kernel';
+import { type Container, LaunchwrightError, type Logger, errorCode, type Token } from '@launchwrighthq/kernel';
 import type { RouteEntry } from './routes.mts';
 
 /** The account or key that sends a request. The `auth` module sets it. */
@@ -165,9 +165,9 @@ export function errorResponse(err: unknown, log: Logger, ctx?: RequestContext): 
   if (err instanceof HttpError) return errorBody(err.status, err.code, err.message, err.headers, err.fields);
   log.error('http.request.failed', {
     code: err instanceof LaunchwrightError ? err.code : 'http.internal',
-    error: messageOf(err),
+    error: errorCode(err),
     method: ctx?.req.method,
-    path: ctx?.url.pathname,
+    path: ctx?.route?.path ?? 'unmatched',
   });
   return errorBody(500, 'http.internal', 'Internal server error');
 }

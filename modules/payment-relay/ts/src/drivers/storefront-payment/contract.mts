@@ -43,13 +43,20 @@ export interface RelayEvent extends PaymentEvent {
 
 export type Inspection = 'create' | 'keep' | 'rename' | 'blocked';
 
+/** Each provider mutation has its own durable operation and independent readback. */
+export type CatalogueWrite = (
+  step: 'product' | 'plan' | 'rename_product' | 'rename_plan',
+  send: (key: string) => Promise<string>,
+  recover: () => Promise<string | null>,
+) => Promise<string>;
+
 export interface StorefrontPayment extends Driver {
   readonly payment: PaymentDriver;
   readonly limits: StorefrontPaymentLimits;
   checkAccount(): Promise<void>;
   inspectOffer(offer: ProviderOffer, binding?: ProviderBinding): Promise<Inspection>;
   lookupBinding(offer: ProviderOffer, candidate?: ProviderBinding): Promise<ProviderBinding | null>;
-  ensureBinding(offer: ProviderOffer, operationId: string, existing?: ProviderBinding, productRef?: string): Promise<ProviderBinding>;
+  ensureBinding(offer: ProviderOffer, execute: CatalogueWrite | string, existing?: ProviderBinding, productRef?: string): Promise<ProviderBinding>;
   checkout(input: CheckoutInput, billing?: Billing): Promise<RedirectCheckout>;
   fetchStatus(providerRef: string): Promise<RelayEvent>;
   verifyReceipt(raw: Uint8Array, headers: WebhookHeaders, verifiedAt?: Date): Promise<RelayEvent | null>;

@@ -2,17 +2,17 @@ import {
   type CheckoutInput, money, type PaymentDriver, type RedirectCheckout, StripePaymentDriver, type WebhookHeaders,
 } from '@launchwrighthq/payments';
 import { ProviderAdapter, requireEvidence, tagged, withTotals } from '../../services/provider-adapter.mts';
-import type { Inspection, MerchantScope, ProviderBinding, ProviderOffer, RelayEvent } from './contract.mts';
+import type { CatalogueWrite, Inspection, MerchantScope, ProviderBinding, ProviderOffer, RelayEvent } from './contract.mts';
 
 type Json = Record<string, any>;
 
-function receipt(event: RelayEvent): RelayEvent {
+function receipt(event: RelayEvent, phase: 'intake' | 'settlement' = 'settlement'): RelayEvent {
   const body = event.raw as Json;
   const object = body.data?.object ?? body;
   const invoice = body.resolvedInvoice ?? (body.type === 'invoice.paid' ? object : undefined);
   const meta = invoice?.parent?.subscription_details?.metadata ?? invoice?.subscription_details?.metadata;
   const taggedEvent = tagged(event, object.metadata, meta, object.payment_intent?.metadata);
-  if (event.status !== 'succeeded') return taggedEvent;
+  if (phase === 'intake' || event.status !== 'succeeded') return taggedEvent;
   const data = invoice ?? object;
   const planRef = event.subscription?.planRef ?? data.line_items?.data?.[0]?.price?.id;
   const gross = money(data.currency, invoice ? invoice.amount_paid : data.amount_total);
@@ -67,27 +67,24 @@ export class StripeStorefrontPayment extends ProviderAdapter<StripePaymentDriver
     return product.name === offer.title ? 'keep' : 'rename';
   }
 
-  async ensureBinding(offer: ProviderOffer, operationId: string, existing?: ProviderBinding, productRef?: string): Promise<ProviderBinding> {
-    const action = await this.inspectOffer(offer, existing);
-    requireEvidence(action !== 'blocked');
-    if (existing && action === 'keep') return existing;
+  async ensureBinding(offer: ProviderOffer, execute: CatalogueWrite | string, existing?: ProviderBinding, productRef?: string): Promise<ProviderBinding> {
     const { title, billing, amount } = offer;
     const metadata = { relay_installation_id: this.scope.installation, relay_product: offer.productKey };
-    const id = existing?.productRef ?? productRef;
-    if (id) {
-      const row = await this.payment.readResource('products', id);
-      requireEvidence(this.owns(row) && row.active && row.metadata.relay_product === offer.productKey);
-      if (row.name !== title) await this.payment.writeCatalogue('products', { name: title }, operationId + ':rename', id);
-    }
-    const product = id ?? await this.payment.writeCatalogue('products', { name: title, metadata }, operationId + ':product');
-    const planRef = existing?.planRef ?? await this.payment.writeCatalogue('prices', {
-      product, unit_amount: amount.minor.toString(), currency: amount.currency.toLowerCase(),
-      metadata: { ...metadata, relay_revision: offer.revision },
-      ...(billing.kind === 'recurring' ? { recurring: { interval: billing.unit, interval_count: billing.count } } : {}),
-    }, operationId + ':price');
-    const result = { productRef: product, planRef };
-    requireEvidence(await this.inspectOffer(offer, result) === 'keep');
-    return result;
+    return this.registerBinding(offer, execute, existing, productRef, {
+      products: cursor => this.payment.cataloguePage(cursor, 'products'),
+      createProduct: key => this.payment.writeCatalogue('products', { name: title, metadata }, key),
+      productTitle: async id => {
+        const product = await this.payment.readResource('products', id);
+        requireEvidence(this.owns(product) && product.active && product.metadata.relay_product === offer.productKey);
+        return product.name;
+      },
+      renameProduct: (key, id) => this.payment.writeCatalogue('products', { name: title }, key, id),
+      createPlan: (key, product) => this.payment.writeCatalogue('prices', {
+        product, unit_amount: amount.minor.toString(), currency: amount.currency.toLowerCase(),
+        metadata: { ...metadata, relay_revision: offer.revision },
+        ...(billing.kind === 'recurring' ? { recurring: { interval: billing.unit, interval_count: billing.count } } : {}),
+      }, key),
+    });
   }
 
   async verifyReceipt(raw: Uint8Array, headers: WebhookHeaders, verifiedAt?: Date): Promise<RelayEvent | null> {
@@ -95,7 +92,7 @@ export class StripeStorefrontPayment extends ProviderAdapter<StripePaymentDriver
     if (!event) return null;
     const body = event.raw as Json;
     requireEvidence(body.livemode === (this.scope.environment === 'production') && (!body.account || body.account === this.scope.account));
-    return receipt(event);
+    return receipt(event, 'intake');
   }
 
   async resolveReceipt(raw: Uint8Array, headers: WebhookHeaders, verifiedAt?: Date): Promise<RelayEvent | null> {

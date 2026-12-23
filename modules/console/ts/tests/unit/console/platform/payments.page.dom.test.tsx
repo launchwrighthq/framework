@@ -47,6 +47,6 @@ describe('Payments page', () => {
     const ask = await screen.findByRole('alertdialog');
     fireEvent.change(within(ask).getByLabelText('Reason'), { target: { value: 'Asked by the buyer' } });
     fireEvent.click(within(ask).getByRole('button', { name: 'Refund' }));
-    await waitFor(() => expect(api.calls.find((c) => c.method === 'POST')?.body).toEqual({ reason: 'Asked by the buyer' }));
+    await waitFor(() => expect(api.calls.find((c) => c.method === 'POST')?.body).toEqual({ requestId: `rest:${PAID.id}`, reason: 'Asked by the buyer' }));
   });
 });

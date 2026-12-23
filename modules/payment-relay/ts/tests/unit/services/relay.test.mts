@@ -1,7 +1,9 @@
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { payments, orders } from '@launchwrighthq/payments';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { relayBindings, relayDeliveries, relayReceipts, relayCheckouts } from '../../../src/schema.mts';
+import { eq } from 'drizzle-orm';
+import { ConsumerProductDriver } from '../../../src/drivers/storefront-product/consumer.mts';
+import { relayOperations, relayBindings, relayDeliveries, relayReceipts, relayCheckouts } from '../../../src/schema.mts';
 import { registerOffers, offerRevision } from '../../../src/services/catalogue.mts';
 import { access, launch, link, prepare } from '../../../src/services/checkout.mts';
 import { applyEvidence } from '../../../src/services/effects.mts';
@@ -66,7 +68,8 @@ describe('payment relay', () => {
     expect(await applyEvidence(rt, 'merchant', await fake.fetchStatus(providerRef))).toBe('duplicate');
     const [payment] = await rt.db.select().from(payments);
     expect(payment?.state).toBe('succeeded');
-    await rt.payments.refund(actor, payment!.id, 500, 'returned');
+    await rt.payments.refund(actor, payment!.id, 500, 'returned', 'first');
+    await rt.payments.refund(actor, payment!.id, 500, 'returned', 'first');
     expect(fake.refunds).toHaveLength(1);
     expect(await rt.db.select().from(payments)).toMatchObject([{ refunded: 500n }]);
     await expect(rt.payments.refund(actor, payment!.id, 701, 'returned')).rejects.toMatchObject({ code: 'payments.refund.amount' });
@@ -145,6 +148,77 @@ describe('payment relay', () => {
     expect(attempts).toHaveLength(2);
     expect(attempts[1]).toBe(attempts[0]);
     expect(await rt.db.select().from(relayDeliveries)).toMatchObject([{ state: 'done', attempts: 2 }]);
+    expect(fake.checkouts.size).toBe(1);
+  });
+  it('rejects stale previews and restores an earlier title through a new write', async () => {
+    const { rt, product } = world;
+    const change = (title: string) => ({ consumer: 'shop', product: { ...product, title } });
+    const preview = await registerOffers(rt, change('Stale title'));
+    for (const title of ['Alternate', product.title, 'Alternate', product.title]) {
+      const next = await registerOffers(rt, change(title));
+      await registerOffers(rt, { ...change(title), expected: next.preview });
+      expect((await registerOffers(rt, change(title))).report[0]?.action).toBe('keep');
+    }
+    await expect(registerOffers(rt, { ...change('Stale title'), expected: preview.preview })).rejects.toMatchObject({ code: 'payment-relay.preview_changed' });
+  });
+  it('never sends a pending delivery to a replacement callback', async () => {
+    const { rt, fake } = world;
+    const row = await prepare(rt, { ...request(), consumer: 'app', paymentId: 'pay', returnUrl: 'https://app.example.test/' });
+    const ref = (await launch(rt, row)).split('/').at(-1)!;
+    fake.setStatus(ref, 'succeeded', 'charge');
+    await applyEvidence(rt, 'merchant', await fake.fetchStatus(ref));
+    rt.cfg.consumers.app!.callbackUrl = 'https://other.example.test/receive';
+    const send = vi.fn(rt.fetch);
+    rt.fetch = send;
+    await processRelay(rt);
+    expect(send).not.toHaveBeenCalled();
+    expect(await rt.db.select().from(relayDeliveries)).toMatchObject([{ state: 'review', error: 'payment-relay.identity_conflict' }]);
+  });
+  it('previews registered consumer offers without exposing other tenants', async () => {
+    const { rt, actor, relay } = world;
+    rt.products = () => new ConsumerProductDriver({ consumers: ['app'] });
+    const result = await relay.command(actor, { store: 'shop', action: 'plans', consumer: 'app', product: 'x' });
+    expect(result).toMatchObject({ report: [{ action: 'keep', connection: 'merchant' }] });
+    rt.cfg.stores.other = { ...rt.cfg.stores.shop!, tenantId: '0190f0f0-0000-7000-8000-0000000000cc', host: 'other.example.test', consumers: [] };
+    rt.cfg.policy.active.push({ ...rt.cfg.policy.active[0]!, store: 'other', consumer: 'other', connection: 'other' });
+    rt.cfg.policy.version++;
+    const req = { action: 'routes' as const, store: 'shop' };
+    const preview = await relay.command(actor, req);
+    expect(preview).toMatchObject({ ready: true });
+    if (!('preview' in preview)) throw new LaunchwrightError('test.preview', 'Expected route preview');
+    await expect(relay.command(actor, { ...req, apply: true, reason: 'Enable', expected: preview.preview })).resolves.toMatchObject({ applied: true });
+  });
+  it('restores a verified operation link twice without opening another checkout', async () => {
+    const { rt, relay, actor, fake } = world;
+    const { row, providerRef } = await opened();
+    const [saved] = await rt.db.delete(relayOperations).where(eq(relayOperations.kind, 'checkout')).returning();
+    const req = { action: 'recover' as const, store: 'shop', id: row.id, candidate: providerRef, requestKey: saved!.id };
+    await expect(relay.command(actor, { ...req, requestKey: 'other' })).rejects.toMatchObject({ code: 'payment-relay.evidence' });
+    const preview = await relay.command(actor, req);
+    expect(preview).toMatchObject({ matched: true });
+    if ('preview' in preview) {
+      const apply = { ...req, apply: true, expected: preview.preview, reason: 'Restore' };
+      await relay.command(actor, apply);
+      await relay.command(actor, apply);
+    }
+    expect(fake.checkouts.size).toBe(1);
+    expect(await rt.db.select().from(relayOperations).where(eq(relayOperations.kind, 'checkout'))).toMatchObject([{ id: saved!.id, state: 'done' }]);
+  });
+  it('recovers a lost provider response after automatic polling ends', async () => {
+    const { rt, adapter, clock, relay, actor, fake } = world;
+    const row = await prepare(rt, request());
+    const send = adapter.checkout.bind(adapter);
+    vi.spyOn(adapter, 'checkout').mockImplementationOnce(async (input) => {
+      await send(input);
+      throw new LaunchwrightError('provider.timeout', 'Lost response');
+    });
+    await expect(launch(rt, row)).rejects.toMatchObject({ code: 'provider.timeout' });
+    await clock.advance(86_400_001);
+    await processRelay(rt);
+    const req = { action: 'recover' as const, store: 'shop', id: row.id, candidate: [...fake.checkouts.keys()][0]! };
+    const preview = await relay.command(actor, req);
+    if ('preview' in preview) await relay.command(actor, { ...req, expected: preview.preview, apply: true, reason: 'Resolve' });
+    expect(await rt.db.select().from(relayCheckouts)).toMatchObject([{ state: 'pending', providerRef: req.candidate }]);
     expect(fake.checkouts.size).toBe(1);
   });
   it('expires only the action and keeps the separate status grant', async () => {

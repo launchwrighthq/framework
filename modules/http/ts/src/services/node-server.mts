@@ -1,6 +1,6 @@
 import type { IncomingMessage, RequestListener, Server, ServerResponse } from 'node:http';
 import { getRequestListener, serve, type ServerType } from '@hono/node-server';
-import { type App, type Clock, LaunchwrightError, messageOf, type Stamp, stopOnSignals, systemClock } from '@launchwrighthq/kernel';
+import { type App, type Clock, errorCode, LaunchwrightError, type Stamp, stopOnSignals, systemClock } from '@launchwrighthq/kernel';
 import type { Hono } from 'hono';
 import { type HttpConfig, httpConfig } from '../config.mts';
 import { NODE_MIDDLEWARE, NODE_SERVER_HOOKS, type NodeMiddleware } from '../tokens.mts';
@@ -114,7 +114,7 @@ function putNodeMiddlewareFirst(server: Server, list: readonly NodeMiddleware[],
   };
   server.on('request', (req: IncomingMessage, res: ServerResponse) =>
     runNodeMiddleware(list, req, res, () => passOn(req, res), (err) => {
-      log?.error('http.node_middleware.failed', { path: req.url, error: messageOf(err) });
+      log?.error('http.node_middleware.failed', { path: 'unmatched', error: errorCode(err) });
       if (res.headersSent) {
         res.destroy();
         return;

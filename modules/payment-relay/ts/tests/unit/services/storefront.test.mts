@@ -12,12 +12,21 @@ describe('checkoutAttributes', () => {
   it('uses a signed form with no opener or referrer', () => {
     expect(checkoutAttributes(action, origin)).toEqual({ action, method: 'post', target: '_blank', rel: 'noopener noreferrer' });
   });
+  it('keeps the app origin on a cross-origin form', () => {
+    expect(checkoutAttributes(action, origin, 'https://app.example.test')).toEqual({ action, method: 'post', target: '_blank', rel: 'noopener' });
+  });
   it.each([action + '?q=1', action + '#extra', action.replace(origin, origin + '.test'), action.replace('checkout', 'other/../checkout'), action.slice(1)])('refuses an unsafe action %s', (url) => {
     expect(() => checkoutAttributes(url, origin)).toThrow('Invalid checkout action');
   });
 });
 
 describe('storefrontResponse', () => {
+  it('renders the translated billing period and consent together', async () => {
+    const recurring = { ...plan, billing: { kind: 'recurring', unit: 'day', count: 30 } } as const;
+    const labels = { days: 'tous les {count} jours', renewal: 'Votre forfait se renouvelle {period}.' };
+    const response = storefrontResponse({ ...base, plan: recurring, locale: 'fr', labels, state: 'review' });
+    expect(await response.text()).toContain('Votre forfait se renouvelle tous les 30 jours.');
+  });
   it('escapes store copy and formats integer minor units exactly', async () => {
     const response = storefrontResponse({ ...base, state: 'listing' });
     const text = await response.text();

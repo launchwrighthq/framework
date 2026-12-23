@@ -1,5 +1,6 @@
 import { safeEqual, z } from '@launchwrighthq/kernel';
 import { billingSchema, storefrontProductSchema } from './drivers/storefront-product/contract.mts';
+import { storefrontCopySchema } from './services/storefront-copy.mts';
 
 export const key = z
   .string()
@@ -14,6 +15,7 @@ const store = z.strictObject({
   tenantId: z.uuid(),
   host: z.string().regex(/^[a-z0-9][a-z0-9.-]*(?::[0-9]+)?$/),
   displayName: z.string().min(1),
+  copy: storefrontCopySchema.optional(),
   productDriver: key,
   catalogue: z.array(storefrontProductSchema).default([]),
   consumers: z.array(key).default([]),
@@ -28,6 +30,7 @@ const consumer = z.strictObject({
   callbackUrl: destination,
   products: z.array(key).min(1),
   returnUrls: z.array(destination).min(1),
+  returnLabel: z.string().trim().min(1).max(120).optional(),
   refunds: z.boolean().default(false),
   deals: z.boolean().default(false),
 });

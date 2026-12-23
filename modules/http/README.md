@@ -14,6 +14,10 @@ with an SSRF and DNS rebinding guard. Spec sections 2.13, 2.14, 2.15 and 2.26 de
 Product code uses the route-group API only. It never imports Hono. A later router change stays
 inside this module.
 
+The TypeScript server logs the route template, such as `/orders/:id`, and the error code or type
+when a handler fails. It omits request parameters, query strings and exception messages. It uses
+`unmatched` when the request matched no route. The same rules apply to late errors after a timeout.
+
 ## What it gives
 
 | TS | What it does |

@@ -9,7 +9,7 @@ import { relayBindings, relayCheckouts as checkouts, type RelayCheckout } from '
 import { bound } from './catalogue.mts';
 import { digest, origin, refuse, requireItem, type Runtime } from './common.mts';
 import { perform, planOperation } from './operation.mts';
-import { checkMerchant, policy, type Selection, selectRoute } from './registry.mts';
+import { checkMerchant, pinConsumer, policy, type Selection, selectRoute } from './registry.mts';
 
 export const checkoutRequest = z.strictObject({
   consumer: key,
@@ -73,6 +73,7 @@ export async function prepare(rt: Runtime, input: RelayRequest, scope: Selection
   const r = checkoutRequest.parse(input);
   const client = rt.cfg.consumers[r.consumer];
   const tenantId = requireItem(client?.tenantId ?? rt.cfg.stores[r.consumer]?.tenantId);
+  if (client && !r.paymentId) refuse('payment_required', 400);
   if (client && !client.products.includes(r.product)) refuse('denied', 403);
   const attempt = digest(tenantId, r.consumer, r.paymentId ? ['payment', r.paymentId] : ['intent', r.buyer, r.attempt]);
   const fingerprint = digest(r, scope);
@@ -90,12 +91,24 @@ export async function prepare(rt: Runtime, input: RelayRequest, scope: Selection
   const s = requireItem(rt.cfg.stores[route.store]);
   if (tenantId !== s.tenantId) refuse('denied', 403);
   const binding = await bound(rt, route.connection, r.consumer, r.product, r.plan);
-  const { product, plan } = await rt.products(route.store).quote({ consumer: r.consumer, product: r.product, plan: r.plan.key, registered: [binding.product] });
-  if (!safeEqual(digest(plan), digest(binding.plan))) refuse('price_changed');
+  const { product, plan } = await rt
+    .products(route.store)
+    .quote({
+      consumer: r.consumer,
+      product: r.product,
+      plan: r.plan.key,
+      registered: [binding.product],
+      buyer: r.buyer,
+      tenantId,
+      returnUrl: r.returnUrl,
+      attempt,
+      consent: { phase: 'review', terms: r.plan },
+    });
+  if (product.key !== r.product || !safeEqual(digest(plan), digest(r.plan)) || !safeEqual(digest(plan), digest(binding.plan))) refuse('price_changed');
   const base = origin(s.host);
   const allowed = client ? client.returnUrls : [base + (product.returnPath ?? '/')];
   if (!allowed.includes(r.returnUrl)) refuse('return', 403);
-  await rt.db.transaction((tx) => policy(rt, tx));
+  await rt.db.transaction((tx) => policy(rt, tx, tenantId));
   if (rt.cfg.connections[route.connection]?.mode !== 'active') refuse('retired');
   const driver = await checkMerchant(rt, route.connection);
   if (r.plan.deal && client && !client.deals) refuse('denied', 403);
@@ -112,7 +125,8 @@ export async function prepare(rt: Runtime, input: RelayRequest, scope: Selection
   if (inspection !== 'keep') refuse('binding_unverified');
   if (!driver.supports(route.method)) refuse('method');
   return rt.db.transaction(async (tx) => {
-    await policy(rt, tx);
+    await policy(rt, tx, tenantId);
+    if (client) await pinConsumer(rt, tx, r.consumer, tenantId);
     const now = rt.clock.date();
     await tx
       .insert(checkouts)
@@ -162,7 +176,8 @@ export async function reserve(rt: Runtime, { id, tenantId }: Pick<RelayCheckout,
     const row = await locked(tx, id, tenantId);
     if (row.paymentId) return row;
     if (+row.expires <= rt.clock.now()) refuse('expired', 410);
-    await policy(rt, tx);
+    await policy(rt, tx, tenantId);
+    if (row.version !== rt.cfg.policy.version) refuse('stale_policy');
     const c = requireItem(rt.cfg.connections[row.connection]);
     if (c.mode !== 'active' || c.store !== row.store) refuse('retired');
     const [current] = await tx
@@ -173,7 +188,21 @@ export async function reserve(rt: Runtime, { id, tenantId }: Pick<RelayCheckout,
     if (!current || current.binding.planRef !== row.planRef) refuse('price_changed');
     await rt
       .products(row.store)
-      .claim({ consumer: row.consumer, product: row.product.key, plan: row.plan.key, registered: [row.product], buyer: row.buyer, checkoutId: id }, { tx });
+      .claim(
+        {
+          consumer: row.consumer,
+          product: row.product.key,
+          plan: row.plan.key,
+          registered: [row.product],
+          buyer: row.buyer,
+          checkoutId: id,
+          tenantId,
+          returnUrl: row.returnUrl,
+          attempt: row.attempt,
+          consent: { phase: 'accepted', terms: row.plan },
+        },
+        { tx },
+      );
     await planOperation(rt, tx, checkoutOperation(row));
     const { plan } = row;
     const sub = plan.billing.kind === 'recurring' ? { periodDays: plan.billing.unit === 'day' ? plan.billing.count : null } : {};
@@ -222,14 +251,15 @@ export function checkoutInput(rt: Runtime, row: RelayCheckout, key: string): Che
 export async function launch(rt: Runtime, scope: Pick<RelayCheckout, 'id' | 'tenantId'>, candidate?: string) {
   const row = await reserve(rt, scope);
   const id = row.id;
-  if (row.state !== 'pending') refuse('closed', 410);
+  if (row.state !== 'pending' && !(candidate && row.state === 'review')) refuse('closed', 410);
   if (row.hosted) return row.hosted;
   const adapter = await checkMerchant(rt, row.connection);
   const result = await perform(rt, {
     ...checkoutOperation(row),
     send: async (key) => {
       if (candidate || +row.expires <= rt.clock.now() || rt.cfg.connections[row.connection]?.mode !== 'active') refuse('retired');
-      await rt.db.transaction((tx) => policy(rt, tx));
+      if (row.version !== rt.cfg.policy.version) refuse('stale_policy');
+      await rt.db.transaction((tx) => policy(rt, tx, row.tenantId));
       return adapter.checkout(checkoutInput(rt, row, key), row.plan.billing);
     },
     recover: (key) => adapter.lookupOperation(checkoutInput(rt, row, key), candidate, row.plan.billing),
@@ -243,7 +273,7 @@ export async function launch(rt: Runtime, scope: Pick<RelayCheckout, 'id' | 'ten
       await rt.payments.completeCheckout(row.tenantId, requireItem(row.paymentId), { ...result, ...(result.expiresAt ? { expiresAt: new Date(result.expiresAt) } : {}) }, { tx });
     await tx
       .update(checkouts)
-      .set({ providerRef: result.providerRef, hosted: result.url })
+      .set({ providerRef: result.providerRef, hosted: result.url, ...(current.state === 'review' ? { state: 'pending', pollAt: rt.clock.date() } : {}) })
       .where(and(eq(checkouts.tenantId, row.tenantId), eq(checkouts.id, id)));
     return result.url;
   });

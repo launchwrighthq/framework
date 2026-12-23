@@ -12,6 +12,7 @@ import {
   FakePaymentDriver,
   type FakeWebhookBody,
   type FeatureGrant,
+  merchantQuarantine,
   money,
   orders,
   PaymentManager,
@@ -121,11 +122,31 @@ describe('checkout', () => {
     await expect(pin('other')).rejects.toMatchObject({ code: 'payments.merchant.conflict' });
   });
 
+  it('refuses mixed merchant environments at boot and after an alias changes', async () => {
+    const mixed = new PaymentManager({
+      default: 'north',
+      drivers: {
+        north: { driver: 'whop', accountId: 'west', environment: 'sandbox' },
+        east: { driver: 'stripe', accountId: 'east', environment: 'production' },
+      },
+    }, createContainer());
+    expect(() => mixed.checkMerchants()).toThrow('Use one merchant environment per database.');
+    await db.transaction((tx) => service.pinMerchant('fake', { account: 'first', environment: 'sandbox' }, { tx }));
+    const drivers = new PaymentManager({ default: 'other', drivers: { other: { driver: 'fake' } } }, createContainer());
+    drivers.extend('fake', () => fake);
+    const restarted = new PaymentService({ db, drivers, entitlements });
+    await expect(db.transaction((tx) => restarted.pinMerchant('other', { account: 'other', environment: 'production' }, { tx })))
+      .rejects.toMatchObject({ code: 'payments.merchant.environment' });
+  });
+
   it('previews an old account, refuses a stale preview and adopts it twice without another sale', async () => {
     const manager = new PaymentManager({ default: 'stripe', drivers: { stripe: {} } }, createContainer());
     manager.extend('stripe', () => fake);
     service = new PaymentService({ db, drivers: manager, entitlements });
     const { order, payment } = await buy();
+    const [rejected] = await scopedQuery(db, payments, tenantScope(TENANT)).insert({
+      orderId: order.id, driver: 'stripe', amount: payment.amount, currency: payment.currency, state: 'failed', lastError: 'Rejected',
+    });
     const identity = { account: 'merchant', environment: 'sandbox' };
     const actor = { ...ADMIN, via: 'system' as const };
     Object.assign(fake, {
@@ -135,10 +156,13 @@ describe('checkout', () => {
     await expect(service.retry(order.id, 'card')).rejects.toMatchObject({ code: 'payments.merchant.unverified' });
     await expect(service.migrateMerchant(ADMIN, 'stripe', identity)).rejects.toMatchObject({ code: 'payments.denied' });
     const preview = await service.migrateMerchant(actor, 'stripe', identity);
-    expect(preview).toMatchObject({ applied: false, conflicts: [], payments: 1 });
+    expect(preview).toMatchObject({ applied: false, conflicts: [], payments: 2, quarantined: [{ paymentId: rejected?.id, reason: 'missing_reference' }] });
+    expect(await db.select().from(merchantQuarantine)).toEqual([]);
     const request = { expected: preview.digest, reason: 'Reviewed the original merchant.' };
     await expect(service.migrateMerchant(actor, 'stripe', identity, { ...request, expected: 'old' })).rejects.toMatchObject({ code: 'payments.merchant.stale' });
     for (let i = 0; i < 2; i++) expect((await service.migrateMerchant(actor, 'stripe', identity, request)).applied).toBe(true);
+    expect(await db.select().from(merchantQuarantine)).toMatchObject([{ paymentId: rejected?.id, reason: 'missing_reference' }]);
+    expect(await service.getPayment(TENANT, rejected?.id ?? '')).toMatchObject({ state: 'failed', providerRef: null, lastError: 'Rejected' });
     expect((await service.getPayment(TENANT, payment.id))?.providerRef).toBe(payment.providerRef);
     expect(fake.checkouts.size).toBe(1);
     expect((await outbox()).map((e) => e.name)).toEqual(['payments.checkout_started']);
@@ -217,9 +241,13 @@ describe('checkout', () => {
 
   it('refuses direct sales, retries and webhooks on a relay connection', async () => {
     const { order, payment } = await buy();
+    const requests: (string | undefined)[] = [];
     service.registerRelay('fake', {
       detail: async () => undefined,
-      refund: async () => ({ status: 'pending', payment }),
+      refund: async (_actor, _id, _amount, _reason, requestId) => {
+        requests.push(requestId);
+        return { status: 'pending', payment };
+      },
       cancel: async () => undefined,
     });
     expect((await failure(buy())).code).toBe('payments.driver.unknown');
@@ -229,6 +257,10 @@ describe('checkout', () => {
     const paid = { providerRef: payment.providerRef as string, status: 'succeeded' as const, occurredAt: payment.createdAt, raw: null };
     expect((await failure(service.apply('fake', paid))).code).toBe('payments.amount.mismatch');
     expect(await service.apply('fake', { ...paid, amount: money('USD', 999) })).toBe('settled');
+    allowed.add('payments.refund');
+    await service.refund(ADMIN, payment.id, 100, 'Support', 'case-120');
+    expect(requests).toEqual(['case-120']);
+    expect(fake.refunds).toHaveLength(0);
   });
 
   it('acknowledges a relay delivery only when its payment and checkout match', async () => {
@@ -385,18 +417,45 @@ describe('settlement', () => {
 });
 
 describe('refunds', () => {
+  it('replays a confirmed partial refund after restart and binds its ID to the original terms', async () => {
+    const { payment } = await buy();
+    await deliver(event(payment.providerRef as string));
+    allowed.add('payments.refund');
+    const refund = (reason: string) => service.refund(ADMIN, payment.id, 100, reason, 'support-42');
+    const first = await refund('Duplicate');
+    expect(first.payment.refunded).toBe(100n);
+    expect(fake.refunds).toHaveLength(1);
+    build();
+    expect(await refund('Duplicate')).toEqual(first);
+    await expect(refund('Another reason')).rejects.toMatchObject({ code: 'payments.refund.conflict' });
+    expect(fake.refunds).toHaveLength(0);
+  });
+
+  it('needs a new ID to issue a second partial refund with the same terms', async () => {
+    const { payment } = await buy();
+    await deliver(event(payment.providerRef as string));
+    allowed.add('payments.refund');
+    await service.refund(ADMIN, payment.id, 100);
+    expect((await service.refund(ADMIN, payment.id, 100)).payment.refunded).toBe(100n);
+    expect((await service.refund(ADMIN, payment.id, 100, undefined, 'second')).payment.refunded).toBe(200n);
+    expect(fake.refunds).toHaveLength(2);
+  });
+
   it('keeps the refund claim until the matching provider reference arrives', async () => {
     const { payment } = await buy();
     const ref = payment.providerRef as string;
     await deliver(event(ref));
     allowed.add('payments.refund');
-    fake.refund = async () => ({ status: 'pending', ref: 'expected' });
+    let attempts = 0;
+    fake.refund = async () => ({ status: 'pending', ref: ++attempts === 1 ? 'expected' : 'next' });
     expect((await service.refund(ADMIN, payment.id, 100)).status).toBe('pending');
     const reversed = (id: string) => deliver(event(ref, { id, status: 'refunded', refund: { ref: id, amount: { currency: 'USD', minor: '100' } } }));
     await reversed('other');
-    await expect(service.refund(ADMIN, payment.id, 100)).rejects.toMatchObject({ code: 'payments.write.pending' });
+    await expect(service.refund(ADMIN, payment.id, 100, undefined, 'second')).rejects.toMatchObject({ code: 'payments.write.pending' });
     await reversed('expected');
-    expect((await service.refund(ADMIN, payment.id, 100)).status).toBe('pending');
+    expect((await service.refund(ADMIN, payment.id, 100)).status).toBe('succeeded');
+    expect((await service.refund(ADMIN, payment.id, 100, undefined, 'second')).status).toBe('pending');
+    expect(attempts).toBe(2);
   });
 
   it('refuses to clip an excessive refund down to the remaining balance', async () => {
@@ -484,7 +543,24 @@ describe('subscriptions', () => {
     await service.cancelSubscription({ userId: 'u1', tenantId: TENANT }, order.id);
     await service.cancelSubscription({ userId: 'u1', tenantId: TENANT }, order.id);
     expect(fake.cancels).toEqual([{ ref: 'sub_1', atPeriodEnd: true }]);
+    await service.cancelSubscription({ userId: 'u1', tenantId: TENANT }, order.id, { atPeriodEnd: false });
+    await service.cancelSubscription({ userId: 'u1', tenantId: TENANT }, order.id, { atPeriodEnd: false });
+    expect(fake.cancels).toEqual([{ ref: 'sub_1', atPeriodEnd: true }, { ref: 'sub_1', atPeriodEnd: false }]);
     expect((await failure(service.cancelSubscription(ADMIN, order.id))).code).toBe('payments.denied');
+  });
+
+  it('blocks immediate cancellation while the scheduled request has an unknown result', async () => {
+    const { order, payment } = await subscribe();
+    await deliver(event(payment.providerRef as string, { amount: { currency: 'USD', minor: '1500' }, subscription: { ref: 'sub_1', state: 'active' } }));
+    let calls = 0;
+    fake.cancelSubscription = async () => {
+      calls++;
+      throw new LaunchwrightError('payments.provider.request', 'The response did not arrive.');
+    };
+    const owner = { userId: 'u1', tenantId: TENANT };
+    await expect(service.cancelSubscription(owner, order.id)).rejects.toMatchObject({ code: 'payments.write.uncertain' });
+    await expect(service.cancelSubscription(owner, order.id, { atPeriodEnd: false })).rejects.toMatchObject({ code: 'payments.write.pending' });
+    expect(calls).toBe(1);
   });
 
   it('refuses a period that the driver does not sell', async () => {

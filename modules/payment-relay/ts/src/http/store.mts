@@ -4,10 +4,22 @@ import { LaunchwrightError, z } from '@launchwrighthq/kernel';
 import type { RelayCheckout } from '../schema.mts';
 import { access, launch, link, prepare } from '../services/checkout.mts';
 import { origin, refuse, requireItem, type Runtime } from '../services/common.mts';
+import { english } from '../services/storefront-copy.mts';
 import { storefrontResponse } from '../services/storefront.mts';
 import { ingest } from '../services/worker.mts';
 
 export type StoreAction = 'listing' | 'offer' | 'checkout' | 'review' | 'return' | 'status' | 'webhook';
+
+function display(rt: Runtime, store: string, requested: string, consumer = store) {
+  const { host, displayName, copy } = requireItem(rt.cfg.stores[store]);
+  const language = requested.split('-')[0]!;
+  const locale = copy?.[requested] ? requested : copy?.[language] ? language : 'en';
+  const labels = copy?.[locale];
+  const back = consumer === store
+    ? labels?.backStore ?? english.backStore
+    : rt.cfg.consumers[consumer]?.returnLabel ?? labels?.back ?? english.back;
+  return { origin: origin(host), displayName, locale, labels: { ...labels, back } };
+}
 
 // A signed URL can name a remote grant or a local buyer. Run the app's complete session
 // guard chain, including its second factor, only when this store owns the buyer.
@@ -43,7 +55,7 @@ async function order(rt: Runtime, action: StoreAction, ctx: RequestContext, row:
   if (action === 'status') return Response.json({ status }, { headers: { 'cache-control': 'private, no-store' } });
   const state = status === 'pending' && action !== 'return' && !row.hosted ? 'review' : status;
   return storefrontResponse({
-    displayName: requireItem(rt.cfg.stores[row.store]).displayName, origin: row.origin, state,
+    ...display(rt, row.store, ctx.locale, row.consumer), state,
     product: row.product, plan: row.plan, returnUrl: row.returnUrl,
     recovery: row.consumer === row.store ? 'store' : 'app',
     action: link(rt, row, 'checkout'), statusUrl: link(rt, row, 'status'),
@@ -67,10 +79,14 @@ async function signed(rt: Runtime, action: StoreAction, ctx: RequestContext, id:
 
 export async function store(rt: Runtime, action: StoreAction, ctx: RequestContext) {
   const [id, s] = requireItem(Object.entries(rt.cfg.stores).find(([, v]) => v.host === ctx.host));
-  const base = { displayName: s.displayName, origin: origin(s.host) };
+  const base = display(rt, id, ctx.locale);
   if (action === 'webhook') {
     const raw = new Uint8Array(await ctx.req.arrayBuffer());
     return { ok: true, outcome: await ingest(rt, id, requireItem(ctx.params.endpoint), raw, ctx.req.headers) };
+  }
+  if ((action === 'listing' || action === 'offer') && rt.products(id).describe().mode === 'consumer') {
+    // Only a signed grant names an owner on this store. Never infer one from the host.
+    return storefrontResponse({ ...base, state: 'invitation' });
   }
   if (action === 'listing') {
     const [product] = await rt.products(id).offers({ consumer: id });
@@ -79,7 +95,10 @@ export async function store(rt: Runtime, action: StoreAction, ctx: RequestContex
   if (action === 'offer') {
     return session(ctx, s.tenantId, async (buyer) => {
       const query = z.strictObject({ product: z.string(), plan: z.string() }).parse(ctx.query);
-      const { product, plan } = await rt.products(id).quote({ ...query, consumer: id });
+      const catalogue = await rt.products(id).offers({ consumer: id });
+      const product = catalogue.find((p) => p.key === query.product);
+      const plan = product?.plans.find((p) => p.key === query.plan);
+      if (!product || !plan) return storefrontResponse({ ...base, state: 'unavailable' });
       const row = await prepare(rt, {
         consumer: id, product: product.key, plan, buyer, method: 'card', attempt: randomUUID(),
         returnUrl: base.origin + (product.returnPath ?? '/'),

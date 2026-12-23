@@ -1,6 +1,7 @@
+import type { Db } from '@launchwrighthq/db';
 import { money } from '@launchwrighthq/payments';
 import { and, eq } from 'drizzle-orm';
-import { type ProviderOffer, type Inspection } from '../drivers/storefront-payment/contract.mts';
+import { type CatalogueWrite, type ProviderOffer, type Inspection } from '../drivers/storefront-payment/contract.mts';
 import { storefrontProductSchema, type StorefrontProduct, type StorefrontPlan } from '../drivers/storefront-product/contract.mts';
 import { relayBindings as bindings } from '../schema.mts';
 import { digest, refuse, requireItem, type Runtime } from './common.mts';
@@ -52,19 +53,24 @@ async function verifyDeal(rt: Runtime, req: Registration, connection: string, pl
     refuse('deal_terms');
 }
 
+async function versions(db: Db, connection: string, consumer: string, product: string, plan: string) {
+  const rows = await db
+    .select()
+    .from(bindings)
+    .where(and(eq(bindings.connection, connection), eq(bindings.consumer, consumer)));
+  return rows.filter((b) => b.product.key === product && b.plan.key === plan);
+}
+
 async function inspect(rt: Runtime, req: Registration, plan: StorefrontPlan, connection: string) {
   await verifyDeal(rt, req, connection, plan);
   const { consumer, product } = req;
   const revision = offerRevision(consumer, product.key, plan);
   const id = bindingId(connection, revision);
-  const [old] = await rt.db.select().from(bindings).where(eq(bindings.id, id));
-  const history = old
-    ? [old]
-    : await rt.db
-        .select()
-        .from(bindings)
-        .where(and(eq(bindings.connection, connection), eq(bindings.consumer, consumer)));
-  const productRef = history.find((b) => b.product.key === product.key && b.plan.key === plan.key)?.binding.productRef;
+  const history = await versions(rt.db, connection, consumer, product.key, plan.key);
+  const old = history.find((b) => b.id === id);
+  const current = history.find((b) => b.active);
+  const generation = Math.max(0, ...history.map((b) => b.version));
+  const productRef = (old ?? current ?? history[0])?.binding.productRef;
   const store = requireItem(rt.cfg.connections[connection]).store;
   const offer: ProviderOffer = {
     productKey: digest(store, consumer, product.key, plan.key),
@@ -76,8 +82,9 @@ async function inspect(rt: Runtime, req: Registration, plan: StorefrontPlan, con
   const driver = await checkMerchant(rt, connection, 'preview');
   const checked: Inspection = await driver.inspectOffer(offer, old?.binding);
   const adopted = checked === 'create' && !old ? await driver.lookupBinding(offer) : null;
-  const action = adopted ? 'adopt' : checked === 'create' && productRef ? 'replace' : checked;
-  return { id, connection, store, offer, plan, action, adopted, old, productRef };
+  const status = adopted ? await driver.inspectOffer(offer, adopted) : checked;
+  const action = adopted ? (status === 'keep' ? 'adopt' : status) : checked === 'create' && productRef ? 'replace' : checked;
+  return { id, connection, store, offer, plan, action, adopted, old, productRef, generation, current: current?.id };
 }
 
 async function targets(rt: Runtime, req: Registration) {
@@ -100,6 +107,20 @@ async function targets(rt: Runtime, req: Registration) {
   return result;
 }
 
+async function verifyVersions(tx: Db, rows: Awaited<ReturnType<typeof targets>>, consumer: string, product: string) {
+  for (const row of rows) {
+    const saved = await versions(tx, row.connection, consumer, product, row.plan.key);
+    if (Math.max(0, ...saved.map((b) => b.version)) !== row.generation || saved.find((b) => b.active)?.id !== row.current) refuse('preview_changed');
+  }
+}
+function writer(rt: Runtime, connection: string, offer: ProviderOffer, generation: number): CatalogueWrite {
+  return (step, send, recover) => {
+    const subject = step === 'product' || step === 'rename_product' ? offer.productKey : offer.revision;
+    const source = step.startsWith('rename') ? digest(subject, generation, offer.title) : subject;
+    return perform(rt, { kind: 'binding_' + step, connection, source, input: source, send, recover });
+  };
+}
+
 export async function registerOffers(rt: Runtime, req: Registration) {
   const product = storefrontProductSchema.parse(req.product);
   const rows = await targets(rt, { ...req, product });
@@ -108,35 +129,35 @@ export async function registerOffers(rt: Runtime, req: Registration) {
     rt.cfg.policy,
     req.consumer,
     product,
-    report.map(({ connection, store, revision, plan }) => ({ connection, store, revision, plan })),
+    report,
+    rows.map(({ generation, current, adopted, productRef }) => ({ generation, current, adopted, productRef })),
   );
   if (!req.expected) return { preview, report, applied: false };
   if (req.expected !== preview) refuse('preview_changed');
-  await rt.db.transaction((tx) => policy(rt, tx, 'stage'));
+  const tenant = requireItem(rt.cfg.stores[requireItem(rows[0]).store]).tenantId;
+  const lock = async (tx: Db) => {
+    await policy(rt, tx, tenant, 'stage');
+    await verifyVersions(tx, rows, req.consumer, product.key);
+  };
+  await rt.db.transaction(lock);
   for (const row of rows.filter((r) => r.action === 'blocked')) {
     await rt.db.update(bindings).set({ active: false }).where(eq(bindings.id, row.id));
   }
   if (rows.some((r) => r.action === 'blocked')) refuse('binding_blocked');
   const confirmed: (typeof bindings.$inferInsert)[] = [];
-  for (const { connection, offer, old, plan, id, action, adopted, productRef } of rows) {
+  for (const { connection, offer, old, plan, id, action, adopted, productRef, generation } of rows) {
     const driver = await checkMerchant(rt, connection);
-    const binding = adopted
-      ? adopted
-      : action === 'keep' && old
-        ? old.binding
-        : await perform(rt, {
-            kind: 'binding',
-            connection,
-            source: digest(id, offer.title),
-            input: offer,
-            send: (key) => driver.ensureBinding(offer, key, old?.binding, productRef),
-            recover: () => driver.lookupBinding(offer, old?.binding),
-          });
+    const binding =
+      adopted && action === 'adopt'
+        ? adopted
+        : action === 'keep' && old
+          ? old.binding
+          : await driver.ensureBinding(offer, writer(rt, connection, offer, generation), old?.binding ?? adopted ?? undefined, adopted?.productRef ?? productRef);
     if ((await driver.inspectOffer(offer, binding)) !== 'keep') refuse('binding_unverified');
-    confirmed.push({ id, connection, consumer: req.consumer, revision: offer.revision, product, plan, binding, active: true, version: rt.cfg.policy.version });
+    confirmed.push({ id, connection, consumer: req.consumer, revision: offer.revision, product, plan, binding, active: true, version: generation + 1 });
   }
   await rt.db.transaction(async (tx) => {
-    await policy(rt, tx, 'stage');
+    await lock(tx);
     for (const row of confirmed) {
       const previous = await tx
         .select()
@@ -149,7 +170,7 @@ export async function registerOffers(rt: Runtime, req: Registration) {
       await tx
         .insert(bindings)
         .values(row)
-        .onConflictDoUpdate({ target: bindings.id, set: { active: true, product, plan: row.plan, version: row.version } });
+        .onConflictDoUpdate({ target: bindings.id, set: { active: true, product, plan: row.plan, version: row.version, binding: row.binding } });
     }
   });
   return { preview, report, applied: true };

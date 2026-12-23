@@ -88,8 +88,10 @@ Payment drivers (stripe, whop, relay, telegram-stars, app-store, google-play, fa
 - `payments.events`
 - `payments.fx_rates`
 - `payments.merchant_pins`
+- `payments.merchant_quarantine`
 - `payments.orders`
 - `payments.payments`
+- `payments.refund_requests`
 - `payments.reversals`
 - `payments.write_claims`
 

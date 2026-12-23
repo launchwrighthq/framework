@@ -1,0 +1,204 @@
+{
+  "format": 1,
+  "driver": "stripe",
+  "recorded": "2026-12-22",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.stripe.com/v1/products",
+        "headers": {},
+        "body": "name=Sample&metadata%5Brelay_installation_id%5D=demo&metadata%5Brelay_product%5D=sample"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "prod_fixture"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.stripe.com/v1/products?active=true&limit=100",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "data": [
+            {
+              "id": "prod_fixture",
+              "livemode": false,
+              "active": true,
+              "name": "Sample",
+              "metadata": {
+                "relay_installation_id": "demo",
+                "relay_product": "sample"
+              }
+            }
+          ],
+          "has_more": false
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.stripe.com/v1/products/prod_fixture",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "prod_fixture",
+          "livemode": false,
+          "active": true,
+          "name": "Sample",
+          "metadata": {
+            "relay_installation_id": "demo",
+            "relay_product": "sample"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.stripe.com/v1/products/prod_fixture",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "prod_fixture",
+          "livemode": false,
+          "active": true,
+          "name": "Sample",
+          "metadata": {
+            "relay_installation_id": "demo",
+            "relay_product": "sample"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.stripe.com/v1/products/prod_fixture",
+        "headers": {},
+        "body": "name=Updated"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "prod_fixture"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.stripe.com/v1/products/prod_fixture",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "prod_fixture",
+          "livemode": false,
+          "active": true,
+          "name": "Updated",
+          "metadata": {
+            "relay_installation_id": "demo",
+            "relay_product": "sample"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.stripe.com/v1/prices",
+        "headers": {},
+        "body": "product=prod_fixture&unit_amount=1200&currency=usd&metadata%5Brelay_installation_id%5D=demo&metadata%5Brelay_product%5D=sample&metadata%5Brelay_revision%5D=v1"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "plan_v1"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.stripe.com/v1/products/prod_fixture",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "prod_fixture",
+          "livemode": false,
+          "active": true,
+          "name": "Updated",
+          "metadata": {
+            "relay_installation_id": "demo",
+            "relay_product": "sample"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.stripe.com/v1/prices/plan_v1",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "plan_v1",
+          "livemode": false,
+          "active": true,
+          "product": "prod_fixture",
+          "unit_amount": 1200,
+          "currency": "usd",
+          "metadata": {
+            "relay_installation_id": "demo",
+            "relay_product": "sample",
+            "relay_revision": "v1"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -48,7 +48,7 @@ export async function registerOffer(
   return z.object({ preview: id, report: z.array(z.record(z.string(), z.unknown())), applied: z.boolean(), version: z.number().int() }).parse(result);
 }
 
-type RemoteRequest = Omit<RelayRequest, 'consumer' | 'paymentId'>;
+type RemoteRequest = Omit<RelayRequest, 'consumer' | 'paymentId'> & { paymentId: string };
 
 /** The consumer sends logical offers. Only the store has a merchant credential. */
 export class RemotePaymentDriver extends BaseDriver implements PaymentDriver {
@@ -81,12 +81,14 @@ export class RemotePaymentDriver extends BaseDriver implements PaymentDriver {
   }
 
   async prepare(input: RemoteRequest) {
+    id.parse(input.paymentId);
     const result = prepared.parse(await this.send('/intents', input));
     this.checkLink(result.action, 'checkout', result.expires, result.checkoutId);
     return result;
   }
 
-  async review(input: RemoteRequest & { paymentId: string }) {
+  async review(input: RemoteRequest) {
+    id.parse(input.paymentId);
     const result = reviewed.parse(await this.send('/checkouts', input));
     this.checkLink(result.reviewUrl, 'review', result.expires, result.checkoutId);
     return result;

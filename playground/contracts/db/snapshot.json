@@ -16255,7 +16255,67 @@
         }
       ],
       "uniques": [],
-      "foreignKeys": []
+      "foreignKeys": [],
+      "checks": [
+        {
+          "name": "payments_merchant_environment",
+          "expression": "environment in ('sandbox', 'production')"
+        }
+      ]
+    },
+    {
+      "module": "payments",
+      "key": "merchant_quarantine",
+      "identifier": "payments_merchant_quarantine",
+      "name": "payments_merchant_quarantine",
+      "tenantScoped": false,
+      "columns": [
+        {
+          "key": "paymentId",
+          "name": "payment_id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "reason",
+          "name": "reason",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "createdAt",
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "now()"
+        }
+      ],
+      "primaryKey": [
+        "payment_id"
+      ],
+      "indexes": [],
+      "uniques": [],
+      "foreignKeys": [
+        {
+          "columns": [
+            "payment_id"
+          ],
+          "table": "payments_payments",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      ]
     },
     {
       "module": "payments",
@@ -16774,6 +16834,86 @@
             "order_id"
           ],
           "table": "payments_orders",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      ]
+    },
+    {
+      "module": "payments",
+      "key": "refund_requests",
+      "identifier": "payments_refund_requests",
+      "name": "payments_refund_requests",
+      "tenantScoped": false,
+      "columns": [
+        {
+          "key": "operationId",
+          "name": "operation_id",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "paymentId",
+          "name": "payment_id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "digest",
+          "name": "digest",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "status",
+          "name": "status",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "'pending'"
+        },
+        {
+          "key": "createdAt",
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "now()"
+        }
+      ],
+      "primaryKey": [
+        "operation_id"
+      ],
+      "indexes": [
+        {
+          "name": null,
+          "columns": [
+            "payment_id"
+          ],
+          "unique": false
+        }
+      ],
+      "uniques": [],
+      "foreignKeys": [
+        {
+          "columns": [
+            "payment_id"
+          ],
+          "table": "payments_payments",
           "foreignColumns": [
             "id"
           ],

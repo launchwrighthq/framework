@@ -1,4 +1,4 @@
-import { CLOCK, LaunchwrightError, LOGGER, messageOf } from '@launchwrighthq/kernel';
+import { CLOCK, LaunchwrightError, LOGGER, errorCode } from '@launchwrighthq/kernel';
 import { errorBody } from './context.mts';
 import type { Middleware } from './middleware.mts';
 
@@ -114,7 +114,7 @@ export function timeout(ms: number): Middleware {
       // Before the timeout, race() gives the error to the caller. After it, only this log line reports it.
       pending.catch((err: unknown) => {
         if (timedOut && ctx.container.has(LOGGER)) {
-          ctx.container.get(LOGGER).warn('http.timeout.late_error', { error: messageOf(err), path: ctx.url.pathname });
+          ctx.container.get(LOGGER).warn('http.timeout.late_error', { error: errorCode(err), path: ctx.route?.path ?? 'unmatched' });
         }
       });
     }

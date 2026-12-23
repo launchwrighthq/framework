@@ -2,7 +2,7 @@
 // currency beside it. `state` changes only through the guarded `transition()` of the service.
 import { col, table } from '@launchwrighthq/db';
 import { sql } from 'drizzle-orm';
-import { bigint, date, index, numeric, primaryKey, uniqueIndex } from 'drizzle-orm/pg-core';
+import { bigint, check, date, index, numeric, primaryKey, uniqueIndex } from 'drizzle-orm/pg-core';
 
 /** An amount in minor units, read as a `bigint`. Token base units of 18 decimals need more than 2^53. */
 const amount = () => bigint({ mode: 'bigint' });
@@ -236,7 +236,37 @@ export const merchantPins = table(
     usage: col.text(),
     createdAt: col.createdAt(),
   },
-  (t) => [primaryKey({ columns: [t.driver] }), uniqueIndex().on(t.provider, t.environment, t.account)],
+  (t) => [
+    primaryKey({ columns: [t.driver] }),
+    uniqueIndex().on(t.provider, t.environment, t.account),
+    check('payments_merchant_environment', sql`environment in ('sandbox', 'production')`),
+  ],
+);
+
+/** Unlinked historical attempts retain their original state and request key. */
+export const merchantQuarantine = table(
+  'payments',
+  'merchant_quarantine',
+  {
+    paymentId: col.ref(() => payments.id, { onDelete: 'cascade' }),
+    reason: col.text(),
+    createdAt: col.createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.paymentId] })],
+);
+
+/** Keep a result after the provider write releases its balance reservation. */
+export const refundRequests = table(
+  'payments',
+  'refund_requests',
+  {
+    operationId: col.text(),
+    paymentId: col.ref(() => payments.id, { onDelete: 'cascade' }),
+    digest: col.text(),
+    status: col.text().default('pending'),
+    createdAt: col.createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.operationId] }), index().on(t.paymentId)],
 );
 
 /** An outstanding provider write prevents another request until the first result is known. */
@@ -255,7 +285,7 @@ export const writeClaims = table(
 );
 
 /** The tables of the module, in creation order. */
-export const paymentsTables = [orders, payments, credits, entitlements, providerEvents, reversals, fxRates, merchantPins, writeClaims];
+export const paymentsTables = [orders, payments, credits, entitlements, providerEvents, reversals, fxRates, merchantPins, merchantQuarantine, refundRequests, writeClaims];
 
 export type OrderRow = typeof orders.$inferSelect;
 export type PaymentRow = typeof payments.$inferSelect;

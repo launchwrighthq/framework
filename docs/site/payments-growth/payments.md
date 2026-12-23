@@ -51,8 +51,8 @@ sources:
   - modules/payments/ts/src/jobs/fx-refresh.job.mts
   - modules/payments/ts/src/testing/fx-contract.mts
 synced:
-  commit: c5ba96309
-  hash: sha256:ac39b8a5bab393a13d908c3b563ddc0c2dbe6e07ee071b9cac028dc493455a05
+  commit: d7c8172a3
+  hash: sha256:ff0b2c5aa1c5acb9db36e6fccd14095fe90b19f8c9bca4d2b2abfbaf3f6a70a8
 ---
 
 # Payments
@@ -167,7 +167,9 @@ The [driver reference](../reference/drivers/payments-payment.md) lists the keys 
 Use an alias for each account. For example, `podcasts` can offer Stripe in one region and Whop
 in another. You can also give two aliases the same driver. Set the provider account ID and
 environment on every connection when you use several merchants. Give each alias separate
-credentials and a separate webhook secret.
+credentials and a separate webhook secret. Use separate databases for sandbox and production.
+The manager rejects mixed environments. A new alias must also match the environment of the
+saved merchants, even after a restart.
 
 ```ts
 const payments = {
@@ -202,9 +204,11 @@ const merchant = { account: 'acct_east', environment: 'sandbox' };
 const preview = await service.migrateMerchant(systemActor, 'stripe', merchant);
 ```
 
-Compare the preview with the original merchant records. Resolve every conflict before you apply
-the assignment. A change to the records requires a new preview. The migration only adds the
-assignment and its audit row. It preserves the old request keys and event history.
+Compare the preview with the original merchant records. Review `preview.quarantined` for attempts
+in `created` or `failed` without a checkout or charge reference. The migration isolates those
+attempts so verified sales can continue. Resolve all entries in `preview.conflicts` before you
+apply the assignment. A change to the records requires a new preview. The migration preserves
+the old request keys and event history.
 
 ```ts
 await service.migrateMerchant(systemActor, 'stripe', merchant, {
@@ -214,7 +218,8 @@ await service.migrateMerchant(systemActor, 'stripe', merchant, {
 ```
 
 An unverified alias with earlier orders throws `payments.merchant.unverified`. A changed account
-or environment throws `payments.merchant.conflict`. Keep the old alias available for earlier orders.
+can cause `payments.merchant.conflict`. A different database environment throws
+`payments.merchant.environment`. Keep the old alias available for earlier orders.
 The optional payment relay owns its own aliases. Direct checkout, retry and webhook calls cannot
 use those aliases. The `relay` driver still takes crypto deposits.
 
@@ -222,6 +227,8 @@ use those aliases. The `relay` driver still takes crypto deposits.
 
 The module stores orders, payment attempts, credits, entitlements, events, reversals and exchange rates.
 `payments_merchant_pins` saves merchant identities. `payments_write_claims` tracks refunds and cancellations.
+`payments_merchant_quarantine` lists historical attempts with no provider reference.
+`payments_refund_requests` keeps the status of direct refunds after confirmation.
 Generate the migration with
 the schema merge of the project, then apply it. [Migrations](../database/migrations.md) shows both steps:
 
@@ -374,7 +381,8 @@ await app.get(PAYMENTS).cancelSubscription({ userId, tenantId }, order.id);
 await app.get(PAYMENTS).cancelSubscription({ userId, tenantId }, order.id, { atPeriodEnd: false });
 ```
 
-The second call stops the subscription at once. A driver of your own implements
+The second call stops the subscription at once. Stripe allows it after the first call succeeds.
+Wait for confirmation if the first request times out. A driver of your own implements
 `cancelSubscription(ref, { atPeriodEnd, seller })` (type `CancelOptions`).
 
 The listener can cancel their own order. Anyone else needs the permission `payments.refund`. The
@@ -576,19 +584,25 @@ outbox.on(paymentSettled, async (event) => {
 
 ## Refunds and Disputes {#refunds-and-disputes}
 
-The service reserves the amount before it contacts the merchant. A second request for the same
+The service reserves the amount before it contacts the merchant. A different refund for the same
 payment throws `payments.write.pending` until the first refund has a confirmed result.
 For `payments.write.uncertain`, check the original request with the merchant.
 
-`refund(actor, paymentId, amount?, reason?)` refunds all of the rest of a payment, or `amount` minor
+`refund(actor, paymentId, amount?, reason?, requestId?)` refunds the rest of a payment, or `amount` minor
 units. It needs the permission `payments.refund`. A refund that the provider confirms at once is
 applied at once, in one transaction with its audit row. A failed audit row throws
 `payments.audit.failed` and rolls the local change back. A pending refund arrives as a webhook. The
 reason goes to the audit row:
 
 ```ts
-const { status, payment } = await app.get(PAYMENTS).refund(admin, paymentId, undefined, 'asked by the listener');
+const { status, payment } = await app.get(PAYMENTS).refund(admin, paymentId, 300, 'Duplicate charge', 'case-204');
 ```
+
+Give each refund a unique request ID in the tenant. The console API requires `requestId`.
+Use 1 to 128 letters, digits or characters from `._:-`. Retry with the same ID and terms if a
+response is lost. A direct retry returns the saved status and current payment. Changing the terms
+gives `payments.refund.conflict`. If a service call omits the ID, identical requests for the same
+payment count as one refund. Pass a new ID to issue another refund of the same amount.
 
 Only a paid payment can be refunded (`payments.refund.state`). The amount is 1 to the rest of the
 payment (`payments.refund.amount`). A driver without `refunds` throws `payments.capability`. Relay
@@ -637,6 +651,7 @@ const consoleTable = consoleRoutes(app, { extensions: [paymentsConsole] });
 For a relay order, the order detail includes `relay.store`, `relay.connection` and `relay.delivery`.
 The endpoint only returns orders from the tenant of the actor.
 
+Send `{ requestId, amount?, reason? }` for a refund. Keep the ID and body for retries.
 The refund goes through `PaymentService.refund`, so the audit row and the outbox event stay in the
 service. Give the two permissions to a role as [Authorization](../security/authorization.md)
 shows.

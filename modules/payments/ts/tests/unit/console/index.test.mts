@@ -138,13 +138,20 @@ describe('paymentsConsole', () => {
 
   it('refunds through the service: one transition, one audit row with the reason', async () => {
     const path = `/v1/console/payments/${seeded.paid.paymentId}/refund`;
-    expect((await t.call(READER, path, json('POST', {}))).status).toBe(403);
+    expect((await t.call(READER, path, json('POST', { requestId: 'denied' }))).status).toBe(403);
+    expect((await t.call(REFUNDER, path, json('POST', {}))).status).toBe(400);
 
-    const partial = await t.call(REFUNDER, path, json('POST', { amount: 300, reason: 'late delivery' }));
+    const request = { requestId: 'first', amount: 300, reason: 'late delivery' };
+    const partial = await t.call(REFUNDER, path, json('POST', request));
     expect(partial.status).toBe(200);
     expect(await body<RefundResultView>(partial)).toMatchObject({ status: 'succeeded', payment: { state: 'partially_refunded', refunded: '300' } });
-    const rest = await body<RefundResultView>(await t.call(REFUNDER, path, json('POST', { amount: '700' })));
+    const repeated = await body<RefundResultView>(await t.call(REFUNDER, path, json('POST', request)));
+    expect(repeated).toMatchObject({ status: 'succeeded', payment: { refunded: '300' } });
+    expect((await t.call(REFUNDER, path, json('POST', { ...request, amount: 200 }))).status).toBe(409);
+    const rest = await body<RefundResultView>(await t.call(REFUNDER, path, json('POST', { requestId: 'second', amount: '700' })));
     expect(rest.payment).toMatchObject({ state: 'refunded', refunded: '1000' });
+    expect((await t.call(REFUNDER, path, json('POST', { requestId: 'second', amount: '700' }))).status).toBe(200);
+    expect((t.app.get(PAYMENT_DRIVERS).driver('fake') as FakePaymentDriver).refunds).toHaveLength(2);
     expect((await t.app.get(PAYMENTS).getOrder(T1, seeded.paid.orderId))?.state).toBe('refunded');
 
     const rows = (await t.app.get(AUDIT).query({ tenantId: T1, limit: 20 })).rows.filter((r) => r.action === 'payments.refund');
@@ -154,19 +161,19 @@ describe('paymentsConsole', () => {
   });
 
   it('answers a refusal with 4xx and the module code', async () => {
-    const pending = await t.call(REFUNDER, `/v1/console/payments/${seeded.pending.paymentId}/refund`, json('POST', {}));
+    const pending = await t.call(REFUNDER, `/v1/console/payments/${seeded.pending.paymentId}/refund`, json('POST', { requestId: 'pending' }));
     expect(pending.status).toBe(409);
     expect(await pending.json()).toMatchObject({ error: { code: 'payments.refund.state' } });
 
-    const tooMuch = await t.call(REFUNDER, `/v1/console/payments/${seeded.paid.paymentId}/refund`, json('POST', { amount: 5000 }));
+    const tooMuch = await t.call(REFUNDER, `/v1/console/payments/${seeded.paid.paymentId}/refund`, json('POST', { requestId: 'big', amount: 5000 }));
     expect(tooMuch.status).toBe(400);
     expect(await tooMuch.json()).toMatchObject({ error: { code: 'payments.refund.amount' } });
 
-    const other = await t.call(REFUNDER, `/v1/console/payments/${seeded.other.paymentId}/refund`, json('POST', {}));
+    const other = await t.call(REFUNDER, `/v1/console/payments/${seeded.other.paymentId}/refund`, json('POST', { requestId: 'other' }));
     expect(other.status).toBe(404);
     expect(await other.json()).toMatchObject({ error: { code: 'payments.not-found' } });
 
-    expect((await t.call(REFUNDER, `/v1/console/payments/${seeded.paid.paymentId}/refund`, json('POST', { amount: -1 }))).status).toBe(400);
+    expect((await t.call(REFUNDER, `/v1/console/payments/${seeded.paid.paymentId}/refund`, json('POST', { requestId: 'negative', amount: -1 }))).status).toBe(400);
     expect((await t.app.get(PAYMENTS).getPayment(T1, seeded.paid.paymentId))?.state).toBe('succeeded');
   });
 });

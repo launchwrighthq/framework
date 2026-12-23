@@ -1,0 +1,231 @@
+{
+  "format": 1,
+  "driver": "whop",
+  "recorded": "2026-12-22",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://sandbox-api.whop.com/api/v1/products",
+        "headers": {},
+        "body": {
+          "account_id": "biz_fixture",
+          "title": "Sample",
+          "visibility": "hidden",
+          "metadata": {
+            "relay_installation_id": "demo",
+            "relay_product": "sample"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "prod_fixture"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://sandbox-api.whop.com/api/v1/products?account_id=biz_fixture&first=50",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "data": [
+            {
+              "id": "prod_fixture",
+              "account_id": "biz_fixture",
+              "title": "Sample",
+              "visibility": "hidden",
+              "metadata": {
+                "relay_installation_id": "demo",
+                "relay_product": "sample"
+              }
+            }
+          ],
+          "page_info": {
+            "has_next_page": false
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://sandbox-api.whop.com/api/v1/products/prod_fixture",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "prod_fixture",
+          "account_id": "biz_fixture",
+          "title": "Sample",
+          "visibility": "hidden",
+          "metadata": {
+            "relay_installation_id": "demo",
+            "relay_product": "sample"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://sandbox-api.whop.com/api/v1/products/prod_fixture",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "prod_fixture",
+          "account_id": "biz_fixture",
+          "title": "Sample",
+          "visibility": "hidden",
+          "metadata": {
+            "relay_installation_id": "demo",
+            "relay_product": "sample"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "PATCH",
+        "url": "https://sandbox-api.whop.com/api/v1/products/prod_fixture",
+        "headers": {},
+        "body": {
+          "title": "Updated"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "prod_fixture"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://sandbox-api.whop.com/api/v1/products/prod_fixture",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "prod_fixture",
+          "account_id": "biz_fixture",
+          "title": "Updated",
+          "visibility": "hidden",
+          "metadata": {
+            "relay_installation_id": "demo",
+            "relay_product": "sample"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://sandbox-api.whop.com/api/v1/variants",
+        "headers": {},
+        "body": {
+          "account_id": "biz_fixture",
+          "billing_type": "one_time",
+          "initial_price": 12,
+          "currency": "usd",
+          "title": "Updated",
+          "product_id": "prod_fixture",
+          "visibility": "hidden",
+          "metadata": {
+            "relay_installation_id": "demo",
+            "relay_product": "sample",
+            "relay_revision": "v1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "plan_v1"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://sandbox-api.whop.com/api/v1/products/prod_fixture",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "prod_fixture",
+          "account_id": "biz_fixture",
+          "title": "Updated",
+          "visibility": "hidden",
+          "metadata": {
+            "relay_installation_id": "demo",
+            "relay_product": "sample"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://sandbox-api.whop.com/api/v1/variants/plan_v1",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "plan_v1",
+          "account_id": "biz_fixture",
+          "billing_type": "one_time",
+          "initial_price": 12,
+          "currency": "usd",
+          "title": "Updated",
+          "product_id": "prod_fixture",
+          "visibility": "hidden",
+          "metadata": {
+            "relay_installation_id": "demo",
+            "relay_product": "sample",
+            "relay_revision": "v1"
+          }
+        }
+      }
+    }
+  ]
+}

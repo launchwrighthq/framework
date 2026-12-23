@@ -308,8 +308,9 @@ describe('serveNode node middleware', () => {
     await Promise.all(servers.splice(0).map((s) => new Promise((resolve) => s.close(resolve))));
   });
 
-  async function serveWith(list: NodeMiddleware[]): Promise<number> {
-    const app = await bootApp();
+  async function serveWith(list: NodeMiddleware[], logger = memoryLogger().logger): Promise<number> {
+    const app = createApp({ providers: [httpProvider, fixedSizingProvider], config: {}, logger });
+    await app.boot();
     app.instance(NODE_MIDDLEWARE, list);
     const node = serveNode(buildHonoApp(app, [routes((r) => r.get('/hono', () => 'from hono'))]), 0, { app, signals: false, hostname: '127.0.0.1' });
     servers.push(node.server as Server);
@@ -352,8 +353,11 @@ describe('serveNode node middleware', () => {
   });
 
   it('answers 500 when a middleware passes an error to next', async () => {
-    const port = await serveWith([(_req, _res, next) => next(new Error('vite failed'))]);
-    expect((await get(port, '/hono')).status).toBe(500);
+    const { lines, logger } = memoryLogger();
+    const port = await serveWith([(req, _res, next) => next(new Error(req.url))], logger);
+    expect((await get(port, '/private-link?buyer=alice')).status).toBe(500);
+    expect(lines).toContainEqual(expect.objectContaining({ msg: 'http.node_middleware.failed', path: 'unmatched', error: 'Error' }));
+    expect(JSON.stringify(lines)).not.toMatch(/private-link|alice/);
   });
 });
 

@@ -49,10 +49,17 @@ export interface OfferScope {
 export interface ProductSelection extends OfferScope {
   product: string;
   plan: string;
+  buyer: string;
+  tenantId: string;
+  returnUrl: string;
+  /** The relay scopes the attempt to the buyer and owner. */
+  attempt: string;
+  /** A review presents these terms. The signed checkout action accepts them. */
+  consent: { phase: 'review' | 'accepted'; terms: StorefrontPlan };
 }
 export interface ProductClaim extends ProductSelection {
-  buyer: string;
   checkoutId: string;
+  consent: { phase: 'accepted'; terms: StorefrontPlan };
 }
 export interface ProductDelivery {
   consumer: string;

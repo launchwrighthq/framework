@@ -33,15 +33,13 @@ export async function reference(rt: Runtime, id: string, kind: string) {
   );
 }
 
-export async function refund(rt: Runtime, row: RelayCheckout, payment: PaymentRow, amount: bigint, requestId: string, reason: string, actor: Actor) {
+export async function refund(rt: Runtime, row: RelayCheckout, payment: PaymentRow, requestedAmount: bigint | undefined, requestId: string, reason: string, actor: Actor) {
   const { connection } = row;
   const chargeRef = requireItem(payment.chargeRef);
   const charge = await reference(rt, alias(connection, 'charge', chargeRef), 'charge');
   if (charge.checkoutId !== row.id || row.orderId !== payment.orderId || row.tenantId !== payment.tenantId || payment.driver !== connection) refuse('identity_conflict');
-  if (!reason.trim() || amount <= 0n) refuse('refund_request', 400);
+  if (!reason.trim() || (requestedAmount !== undefined && requestedAmount <= 0n)) refuse('refund_request', 400);
   const gross = BigInt(charge.gross ?? requireItem(charge.total));
-  if (gross !== payment.amount && amount !== payment.amount) refuse('tax_review');
-  const requested = money(payment.currency, gross === payment.amount ? amount : gross);
   const source = digest(row.consumer, requestId);
   const operationId = operationKey(rt, connection, 'refund', source);
   const driver = (await checkMerchant(rt, connection)).payment;
@@ -50,8 +48,12 @@ export async function refund(rt: Runtime, row: RelayCheckout, payment: PaymentRo
     kind: 'refund',
     connection,
     source,
-    input: [payment.id, amount, reason],
+    input: [payment.id, requestedAmount ?? 'rest', reason],
     send: async (key) => {
+      const amount = requestedAmount ?? payment.amount - payment.refunded;
+      if (amount <= 0n) refuse('balance');
+      if (gross !== payment.amount && amount !== payment.amount) refuse('tax_review');
+      const requested = money(payment.currency, gross === payment.amount ? amount : gross);
       await rt.db.transaction(async (tx) => {
         const current = requireItem(
           (
@@ -82,7 +84,7 @@ export async function refund(rt: Runtime, row: RelayCheckout, payment: PaymentRo
       const answer = await send({ providerRef: requireItem(row.providerRef), chargeRef, amount: requested, idempotencyKey: key });
       if (answer.amount && (answer.amount.currency !== requested.currency || answer.amount.minor !== requested.minor)) refuse('refund_mismatch');
       if (answer.ref) await rt.db.update(writeClaims).set({ reference: answer.ref }).where(eq(writeClaims.operationId, operationId));
-      return { status: answer.status, ref: answer.ref ?? null };
+      return { status: answer.status, ref: answer.ref ?? null, minor: requested.minor.toString() };
     },
   });
   if (result.status === 'succeeded' && result.ref) {
@@ -92,7 +94,7 @@ export async function refund(rt: Runtime, row: RelayCheckout, payment: PaymentRo
       chargeRef,
       status: 'refunded',
       occurredAt: rt.clock.date(),
-      refund: { ref: result.ref, amount: requested },
+      refund: { ref: result.ref, amount: money(payment.currency, BigInt(result.minor)) },
     });
   }
   return { status: result.ref ? result.status : ('pending' as const), requestId };
@@ -129,11 +131,11 @@ export function relayOperations(rt: Runtime, connection: string): RelayOperation
       const row = await find(tenantId, orderId);
       return row ? { store: row.store, delivery: (await readState(rt, row)).delivery } : undefined;
     },
-    async refund(actor, id, amount, reason) {
+    async refund(actor, id, amount, reason, requestKey) {
       const p = requireItem(await rt.payments.getPayment(actor.tenantId, id));
       const row = requireItem(await find(actor.tenantId, p.orderId));
-      const requestId = digest(id, p.refunded, amount ?? 'rest');
-      const { status } = await refund(rt, row, p, amount === undefined ? p.amount - p.refunded : BigInt(amount), requestId, reason ?? 'operator', actor);
+      const requestId = requestKey ?? digest(id, amount ?? 'rest', reason);
+      const { status } = await refund(rt, row, p, amount === undefined ? undefined : BigInt(amount), requestId, reason ?? 'operator', actor);
       return { status, payment: requireItem(await rt.payments.getPayment(actor.tenantId, id)) };
     },
     async cancel(actor, orderId, { atPeriodEnd }) {

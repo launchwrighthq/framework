@@ -19,7 +19,7 @@ export const checkoutScript = `
     progress.hidden = state !== 'pending';
     check.hidden = state !== 'waiting';
     if (form) {
-      form.hidden = state !== 'pending';
+      form.hidden = state !== 'pending' && state !== 'waiting';
       form.querySelector('button').textContent = root.dataset.reopen;
     }
     document.querySelector('#review').hidden = state !== 'failed';

@@ -1,7 +1,7 @@
 // What each real driver sends and how it reads the provider's answers and events.
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { describe, expect, it } from 'vitest';
-import { FakeChainReader, money, RelayPaymentDriver, TelegramStarsPaymentDriver, WhopPaymentDriver, whopMoney } from '../../../../src/index.mts';
+import { FakeChainReader, money, RelayPaymentDriver, StripePaymentDriver, TelegramStarsPaymentDriver, WhopPaymentDriver, whopMoney } from '../../../../src/index.mts';
 import { CHAIN_ID, CHAIN_TOKEN, CHAIN_TREASURY, seedChain } from '../../../../src/testing/index.mts';
 import { clock, fixture, formOf, jsonOf, now, rawFixture, recordedFetch } from '../../../support/http.mts';
 import {
@@ -42,6 +42,14 @@ async function failure(p: Promise<unknown>): Promise<LaunchwrightError> {
 }
 
 describe('stripe', () => {
+  it.each(['http://api.stripe.com', 'https://other.example.test', 'https://api.stripe.com@other.example.test', 'https://api.stripe.com/path'])(
+    'rejects an unsafe Stripe API destination before sending credentials to %s', apiUrl => {
+      const http = stripeHttp();
+      expect(() => new StripePaymentDriver({ secretKey: 'fixture', webhookSecret: 'fixture', apiUrl }, { fetch: http.fetch })).toThrow();
+      expect(http.calls).toHaveLength(0);
+    },
+  );
+
   function notice(type: string, object: unknown) {
     const raw = Buffer.from(JSON.stringify({ id: 'evt_' + type, type, data: { object } }));
     return stripeSign(raw);

@@ -36,7 +36,7 @@ export const stripePaymentConfig = z.strictObject({
   previousWebhook: z.strictObject({ secret: z.string().min(1), expires: z.iso.datetime() }).optional(),
   /** The pinned API version, sent as `Stripe-Version`. */
   apiVersion: z.string().min(1).default('2026-10-28.endive'),
-  apiUrl: z.url().default('https://api.stripe.com'),
+  apiUrl: z.literal('https://api.stripe.com').default('https://api.stripe.com'),
   toleranceSec: z.number().int().positive().default(300),
   timeoutMs: z.number().int().positive().default(15_000),
   /** The methods that `listMethods` gives. Stripe Checkout picks the real ones per buyer. */
@@ -111,13 +111,13 @@ export class StripePaymentDriver extends BaseDriver implements PaymentDriver {
     return result.id;
   }
 
-  async cataloguePage(cursor?: string) {
+  async cataloguePage(cursor?: string, kind: 'products' | 'prices' = 'prices') {
     const query = new URLSearchParams({ active: 'true', limit: '100' });
     if (cursor) query.set('starting_after', cursor);
-    const page = await this.call('GET', '/v1/prices?' + query.toString(), 'prices.list');
-    expectAnswer(Array.isArray(page.data) && typeof page.has_more === 'boolean', this.name, 'prices.list', 'price page');
+    const page = await this.call('GET', '/v1/' + kind + '?' + query.toString(), kind + '.list');
+    expectAnswer(Array.isArray(page.data) && typeof page.has_more === 'boolean', this.name, kind + '.list', 'catalogue page');
     const next = page.has_more ? str(page.data.at(-1)?.id) : undefined;
-    expectAnswer(!page.has_more || !!next, this.name, 'prices.list', 'page cursor');
+    expectAnswer(!page.has_more || !!next, this.name, kind + '.list', 'page cursor');
     return { items: page.data as Json[], next };
   }
 

@@ -1,3 +1,4 @@
+import type { Db } from '@launchwrighthq/db';
 import { auditLog, AuditService } from '@launchwrighthq/audit';
 import { createTestDb } from '@launchwrighthq/db/testing';
 import { createContainer } from '@launchwrighthq/kernel';
@@ -14,7 +15,7 @@ import { registerOffers } from '../../src/services/catalogue.mts';
 import type { Runtime } from '../../src/services/common.mts';
 import { PaymentRelay } from '../../src/services/relay.mts';
 
-export async function kit() {
+export async function kit(pool?: Db) {
   const tenantId = '0190f0f0-0000-7000-8000-0000000000aa';
   const actor = { userId: '0190f0f0-0000-7000-8000-0000000000bb', tenantId, via: 'system' as const };
   const billing = { kind: 'one_time' as const };
@@ -41,7 +42,7 @@ export async function kit() {
     policy: { version: 1, active: ['shop', 'app'].map((consumer) => ({ store: 'shop', connection: 'merchant', consumer, product: 'x', currency: 'USD', billing })) },
   });
   const clock = fakeClock('2026-12-22T10:00:00Z');
-  const db = await createTestDb([...settlementTables, ...relayTables, auditLog]);
+  const db = pool ?? await createTestDb([...settlementTables, ...relayTables, auditLog]);
   const fake = new FakePaymentDriver({}, { clock });
   const drivers = new PaymentManager({ default: 'merchant', drivers: { merchant: { driver: 'fake' } } }, createContainer());
   drivers.extend('fake', () => fake);

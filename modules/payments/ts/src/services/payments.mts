@@ -6,7 +6,7 @@ import { LaunchwrightError } from '@launchwrighthq/kernel';
 import type { Actor } from '@launchwrighthq/rbac';
 import { and, desc, eq } from 'drizzle-orm';
 import type { CheckoutResult, PaymentDriver, PaymentEvent, StorePurchase } from '../drivers/payment/contract.mts';
-import { type OrderRow, orders, type PaymentRow, payments, writeClaims } from '../schema.mts';
+import { type OrderRow, orders, type PaymentRow, payments, refundRequests, writeClaims } from '../schema.mts';
 import { LIST_LIMITS } from './entitlements.mts';
 import { type MerchantMigration, migrateMerchant } from './merchant-migration.mts';
 import { money, sameMoney } from './money.mts';
@@ -35,7 +35,7 @@ import type {
   SubscribeRequest,
 } from './payment-types.mts';
 import { PaymentWebhooks } from './payment-webhooks.mts';
-import { claimedWrite } from './payment-writes.mts';
+import { claimedWrite, refundOperation, savedRefund } from './payment-writes.mts';
 
 export { CHARGE_LOCK } from './payment-events.mts';
 export { jsonRow, normalizeHeaders, notSettled } from './payment-rules.mts';
@@ -184,28 +184,32 @@ export class PaymentService {
    * that the provider confirms at once is applied at once, in one transaction with its audit row;
    * a pending one arrives as a webhook. `reason` goes into the `meta` of the audit row.
    */
-  async refund(actor: Actor, paymentId: string, amount?: bigint | number, reason?: string): Promise<{ status: 'succeeded' | 'pending'; payment: PaymentRow }> {
+  async refund(actor: Actor, paymentId: string, amount?: bigint | number, reason?: string, requestId?: string): Promise<{ status: 'succeeded' | 'pending'; payment: PaymentRow }> {
     await this.lookups.authorize(actor, 'payments.refund');
     const before = await this.lookups.requirePayment(actor.tenantId, paymentId);
+    const partial = amount === undefined ? undefined : money(before.currency, amount);
+    const operation = refundOperation(before, partial?.minor, reason, requestId);
+    const relay = this.lookups.relays.get(before.driver);
+    if (relay && requestId) return relay.refund(actor, paymentId, partial?.minor, reason, requestId);
+    const status = relay ? undefined : await savedRefund(this.deps.db, operation);
+    if (status) return { status, payment: await this.lookups.requirePayment(actor.tenantId, paymentId) };
     if (!REFUNDABLE.has(before.state)) {
       throw new LaunchwrightError('payments.refund.state', `Payment ${paymentId} is ${before.state}. Only a paid payment can be refunded.`, { context: { paymentId, state: before.state } });
     }
     const remaining = before.amount - before.refunded;
-    const partial = amount === undefined ? undefined : money(before.currency, amount);
     if (partial && (partial.minor <= 0n || partial.minor > remaining)) {
       throw new LaunchwrightError('payments.refund.amount', `A refund of payment ${paymentId} is 1 to ${remaining} minor units.`, { context: { paymentId } });
     }
-    const relay = this.lookups.relays.get(before.driver);
-    if (relay) return relay.refund(actor, paymentId, partial?.minor, reason);
+    if (relay) return relay.refund(actor, paymentId, partial?.minor, reason, operation.operationId);
     const driver = this.driver(before.driver);
     const refund = driver.refund?.bind(driver);
     if (!driver.supports('refunds') || !refund) {
       throw new LaunchwrightError('payments.capability', `Driver "${before.driver}" has no refunds.`, { context: { driver: before.driver } });
     }
-    const operationId = `refund:${before.id}:${(before.refunds ?? []).length}:${partial ? partial.minor.toString() : 'rest'}`;
+    const { operationId } = operation;
     const requested = partial ?? money(before.currency, remaining);
     const original = before.providerRef ? before : await this.originalPayment(before);
-    const result = await claimedWrite(this.lookups, before, { kind: 'refund', operationId, amount: requested.minor }, () => refund({
+    const result = await claimedWrite(this.lookups, before, { kind: 'refund', ...operation, amount: requested.minor }, () => refund({
       paymentId: original.id,
       providerRef: original.providerRef ?? '',
       chargeRef: before.chargeRef,
@@ -230,8 +234,10 @@ export class PaymentService {
     const after = await this.deps.db.transaction(async (tx) => {
       const locked = await this.lookups.lockPayment(tx, before.id);
       if (!locked) throw new LaunchwrightError('payments.not-found', `Payment ${paymentId} does not exist in this tenant.`, { context: { id: paymentId } });
-      if (result.ref && locked.refunds.includes(result.ref)) await tx.delete(writeClaims).where(eq(writeClaims.operationId, operationId));
-      else await tx.update(writeClaims).set({ reference: result.ref ?? null }).where(eq(writeClaims.operationId, operationId));
+      if (result.ref && locked.refunds.includes(result.ref)) {
+        await tx.delete(writeClaims).where(eq(writeClaims.operationId, operationId));
+        await tx.update(refundRequests).set({ status: 'succeeded' }).where(eq(refundRequests.operationId, operationId));
+      } else await tx.update(writeClaims).set({ reference: result.ref ?? null }).where(eq(writeClaims.operationId, operationId));
       if (confirmed) await this.settlement.applyStatus(tx, before.driver, locked, confirmed, undefined);
       const row = confirmed ? ((await this.lookups.lockPayment(tx, before.id)) ?? locked) : locked;
       await this.lookups.recordAudit(actor, 'payments.refund', 'payments.payment', row.id, row.tenantId, jsonRow(before), jsonRow(row), reason ? { reason } : undefined, { db: tx });

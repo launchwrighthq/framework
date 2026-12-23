@@ -57,17 +57,25 @@ async function pin(tx: Db, id: string, value: string) {
   const [row] = await tx.select().from(pins).where(eq(pins.id, id));
   if (row?.value !== value) refuse('identity_conflict');
 }
-export async function policy(rt: Runtime, tx: Db, mode: 'serve' | 'stage' | 'promote' = 'serve', expected?: number) {
+export async function policy(rt: Runtime, tx: Db, tenant: string, mode: 'serve' | 'stage' | 'promote' = 'serve', expected?: number) {
   const { installation, environment, policy: p } = rt.cfg;
   await pin(tx, 'installation', digest(installation, environment));
-  const value = digest(p);
-  await tx.insert(pins).values({ id: 'policy', value, version: p.version }).onConflictDoNothing();
-  const row = requireItem((await tx.select().from(pins).where(eq(pins.id, 'policy')).for('update'))[0]);
+  const id = 'policy:' + tenant;
+  const local = (r: RelayRoute) => rt.cfg.stores[r.store]?.tenantId === tenant;
+  const value = digest(p.version, p.active.filter(local), p.staged.filter(local));
+  await tx.insert(pins).values({ id, value, version: p.version }).onConflictDoNothing();
+  const row = requireItem((await tx.select().from(pins).where(eq(pins.id, id)).for('update'))[0]);
   if (row.version === p.version && row.value === value) return;
   if (mode === 'serve' || p.version <= row.version || (expected !== undefined && expected !== row.version)) refuse('stale_policy');
   if (mode === 'stage') return;
-  await tx.update(pins).set({ value, version: p.version }).where(eq(pins.id, 'policy'));
+  await tx.update(pins).set({ value, version: p.version }).where(eq(pins.id, id));
 }
+export async function pinConsumer(rt: Runtime, tx: Db, name: string, tenant: string) {
+  const consumer = requireItem(rt.cfg.consumers[name]);
+  if (consumer.tenantId !== tenant) refuse('identity_conflict');
+  await pin(tx, 'consumer:' + name, digest(tenant, consumer.callbackUrl, rt.cfg.installation, rt.cfg.environment));
+}
+
 export async function checkMerchant(rt: Runtime, alias: string, mode: 'pin' | 'preview' = 'pin') {
   const c = requireItem(rt.cfg.connections[alias]);
   const driver = rt.adapter(alias);

@@ -6,7 +6,7 @@ import { EntitlementService, type FetchFn, money, PAYMENT_DRIVERS, PaymentManage
 import { queueProvider } from '@launchwrighthq/queue';
 import { rbacProvider } from '@launchwrighthq/rbac';
 import { afterEach, expect, it } from 'vitest';
-import { server } from '../../../src/http/server.mts';
+import { server, type ServerAction } from '../../../src/http/server.mts';
 import { launch } from '../../../src/services/checkout.mts';
 import type { Runtime } from '../../../src/services/common.mts';
 import { registerOffer, RemotePaymentDriver, remotePaymentProvider } from '../../../src/services/remote-payment.mts';
@@ -39,7 +39,7 @@ function transport(rt: Runtime): FetchFn {
   return async (url, init) => {
     const req = new Request(url, init);
     const path = new URL(url).pathname;
-    const action = path.endsWith('/products/register') ? 'register' : req.method === 'POST' ? 'checkouts' : 'read';
+    const action = req.method === 'POST' ? path.split('/').at(-1) as ServerAction : 'read';
     const body = req.method === 'POST' ? await req.json() : undefined;
     const ctx = { req, params: { id: path.split('/').at(-1) } };
     return Response.json(await server(rt, action, { ctx, body } as unknown as HandlerArgs));
@@ -100,4 +100,41 @@ it('settles the remote order once and acknowledges the same signed delivery on r
   expect(await entitlements.has(subject, 'sample')).toBe(true);
   expect(await remote.status(checkoutId)).toMatchObject({ state: 'paid', delivery: 'done' });
   expect((await payments.getPayment(actor.tenantId, payment.id))?.chargeRef).not.toBe('native');
+});
+
+it('keeps the original consumer payment ID from the prepared action through refund', async () => {
+  const { rt, actor, relay, fake, product, close } = await kit();
+  cleanup.push(close);
+  const { remote } = consumer(rt);
+  const paymentId = 'external-payment';
+  const request = {
+    product: product.key, plan: product.plans[0]!, method: 'card', paymentId, attempt: 'attempt',
+    buyer: actor.userId, returnUrl: 'https://app.example.test/',
+  };
+  await expect(remote.prepare({ ...request, paymentId: '' })).rejects.toThrow();
+  const { checkoutId } = await remote.prepare(request);
+  expect(await remote.status(checkoutId)).toMatchObject({ paymentId, state: 'prepared' });
+  await launch(rt, { id: checkoutId, tenantId: actor.tenantId });
+  const providerRef = [...fake.checkouts.keys()][0]!;
+  const signed = fake.sign({ id: 'notice', type: 'payment.updated', providerRef, chargeRef: 'native',
+    amount: { minor: '1200', currency: 'USD' }, status: 'succeeded' });
+  expect(await ingest(rt, 'shop', 'merchant', signed.raw, new Headers(signed.headers))).toBe('stored');
+  const deliveries: unknown[] = [];
+  rt.fetch = async (url, init) => {
+    const req = new Request(url, init);
+    const event = await remote.verifyWebhook(new Uint8Array(await req.arrayBuffer()), Object.fromEntries(req.headers));
+    deliveries.push(event);
+    return Response.json({ ok: true, eventId: event.eventId, outcome: 'applied' });
+  };
+  await relay.process();
+  const sale = await remote.status(checkoutId);
+  expect(sale).toMatchObject({ paymentId, state: 'paid', delivery: 'done' });
+  const amount = money('USD', 1200);
+  await remote.refund({ paymentId, providerRef: checkoutId, chargeRef: sale.chargeId!, amount, idempotencyKey: 'refund-request' });
+  await relay.process();
+  const reference = { providerRef: checkoutId, paymentId, chargeRef: sale.chargeId };
+  expect(deliveries).toMatchObject([
+    { ...reference, status: 'succeeded', amount },
+    { ...reference, status: 'refunded', refund: { amount } },
+  ]);
 });

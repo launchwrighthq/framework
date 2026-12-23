@@ -55,7 +55,7 @@ export async function server(rt: Runtime, action: ServerAction, { ctx, body }: H
   if (action === 'intents' || action === 'checkouts') {
     const input = checkoutRequest.parse(body);
     if (!cfg.products.includes(input.product) || !cfg.returnUrls.includes(input.returnUrl)) refuse('denied', 403);
-    if (action === 'checkouts' && !input.paymentId) refuse('payment_required', 400);
+    if (!input.paymentId) refuse('payment_required', 400);
     const row = await prepare(rt, input);
     if (action === 'checkouts') await reserve(rt, row);
     return { checkoutId: row.id, reviewUrl: link(rt, row, 'review'), action: link(rt, row, 'checkout'), expires: row.expires };

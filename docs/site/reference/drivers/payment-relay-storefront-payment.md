@@ -2,7 +2,7 @@
 
 # Driver kind `storefront-payment` of module `payment-relay` {#payment-relay-storefront-payment}
 
-
+Each provider mutation has its own durable operation and independent readback.
 
 The module reference is [payment-relay](/reference/modules/payment-relay).
 

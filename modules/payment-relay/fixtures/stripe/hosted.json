@@ -54,6 +54,29 @@
     },
     {
       "request": {
+        "method": "GET",
+        "url": "https://api.stripe.com/v1/products/prod_fixture",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "prod_fixture",
+          "livemode": false,
+          "active": true,
+          "name": "Sample",
+          "metadata": {
+            "relay_installation_id": "demo",
+            "relay_product": "sample"
+          }
+        }
+      }
+    },
+    {
+      "request": {
         "method": "POST",
         "url": "https://api.stripe.com/v1/prices",
         "headers": {},

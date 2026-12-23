@@ -29,6 +29,7 @@ sources:
   - modules/payment-relay/ts/src/services/checkout.mts
   - modules/payment-relay/ts/src/services/common.mts
   - modules/payment-relay/ts/src/services/effects.mts
+  - modules/payment-relay/ts/src/services/history.mts
   - modules/payment-relay/ts/src/services/operation.mts
   - modules/payment-relay/ts/src/services/operator.mts
   - modules/payment-relay/ts/src/services/provider-adapter.mts
@@ -36,13 +37,14 @@ sources:
   - modules/payment-relay/ts/src/services/relay.mts
   - modules/payment-relay/ts/src/services/remote-callback.mts
   - modules/payment-relay/ts/src/services/remote-payment.mts
+  - modules/payment-relay/ts/src/services/storefront-copy.mts
   - modules/payment-relay/ts/src/services/storefront-products.mts
   - modules/payment-relay/ts/src/services/storefront.mts
   - modules/payment-relay/ts/src/services/worker.mts
   - modules/payment-relay/ts/src/tokens.mts
 synced:
-  commit: c5ba96309
-  hash: sha256:b98a0d47a71bcaed3f0e290644f8fac8781e21940d1af358c2b0391e052214de
+  commit: d7c8172a3
+  hash: sha256:3833033654c19d4f108cb631a17f9ce7c8cc4fa0569ff03bf1f0eb207367df5c
 ---
 
 # Payment relay
@@ -124,7 +126,8 @@ lw payment-relay routes --store north
 
 Register a new destination in `policy.staged` before you move it into `policy.active`.
 An exact plan takes priority over a general route. The relay refuses a tie.
-Increase the version when you change the policy. Preview the routes and repeat the command
+Increase the version when you change the policy. Promote each tenant separately.
+A buyer needs a new review after a change. Existing payments keep their merchant. Preview the routes and repeat the command
 with `--apply --expected <hash> --reason "Switch account"`. Keep the old merchant in
 `recovery` mode for existing orders. To roll back, promote the previous routes at a higher version.
 Keep the database and all historical merchants.
@@ -176,7 +179,8 @@ and endpoint name stable. Remove the old key after the overlap ends.
 
 Set the store driver to `consumer`. Add a consumer name to the store and register that name
 in `paymentRelay.consumers`. Set its tenant, product keys, return URLs and callback URL.
-Give the registration server the plan token. Use `registerOffer` to preview a product.
+Give the registration server the plan token. Keep the same tenant and callback URL for each consumer.
+Use a new name to change the destination. Keep the old consumer until its deliveries finish. Use `registerOffer` to preview a product.
 Pass its preview hash to apply it.
 
 In the buyer project register `remotePaymentProvider` with payments.
@@ -202,11 +206,16 @@ Authorization header. Each POST includes the configured consumer name.
 | Method and path | Request | Result |
 |---|---|---|
 | `POST /products/register` | Product and optional expected preview hash, with the plan token | Actions by target and the preview hash |
-| `POST /intents` | Product key, exact plan, buyer, method, attempt and return URL | Signed form action and expiry |
-| `POST /checkouts` | Intent fields and consumer payment ID | Checkout ID and review URL |
+| `POST /intents` | Consumer payment ID, product key, exact plan, buyer, method, attempt and return URL | Checkout ID, signed form action and expiry |
+| `POST /checkouts` | Intent fields with immediate reservation | Checkout ID and review URL |
 | `GET /checkouts/:id` | Owner token | Payment and delivery states and opaque references |
 | `POST /refunds` | Payment ID, charge ID, amount, reason and request ID | Request status |
 | `POST /subscriptions/cancel` | Payment ID and subscription ID | Cancellation status and effective time |
+
+Use `checkoutAttributes` from `@launchwrighthq/payment-relay/browser` on a form.
+Set the page referrer policy to `strict-origin-when-cross-origin`.
+If the app hides its origin, open the signed review URL first.
+Set `returnLabel` on the consumer. Set `copy` on the store to translate labels by locale.
 
 The client checks the callback signature and matches the payment ID to the checkout.
 A valid acknowledgement carries the same event ID. A callback retry keeps that ID.
@@ -222,6 +231,11 @@ lw payment-relay recover --store north --id <checkout> --candidate <reference>
 lw payment-relay replay --store north --kind delivery --id <delivery>
 ```
 
+For a missing operation record, add `--request-key <original-key>` to the recovery command.
+The relay checks the original merchant, payment, order, binding and provider session.
+Keep unresolved records for review. A restore makes no new charge.
+Use the same request ID when you repeat a refund.
+
 Inspect the preview. Add `--apply --expected <hash> --reason "<reason>"` to adopt a match
 or retry a delivery. Use `--kind receipt` for a stored webhook. A replay keeps the event ID.
 
@@ -231,6 +245,14 @@ Run the sample in the playground directory. It uses a fake checkout on the local
 
 ```bash
 node --import tsx examples/storefront.mts
+```
+
+To try the operator commands and worker, run the following example in the playground.
+It starts the relay with a temporary database and fake merchant. It previews and applies
+the sample plan and route. It prints merchant readiness and pending work.
+
+```bash
+node --import tsx examples/relay-operator.mts
 ```
 
 Use `storefrontProductContract` and `storefrontPaymentContract` from

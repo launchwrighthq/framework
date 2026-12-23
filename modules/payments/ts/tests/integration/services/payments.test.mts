@@ -37,7 +37,7 @@ describe('settlement race on Postgres', () => {
     const { payment } = await service.checkout({ subject: SUBJECT, price: { currency: 'USD', minor: 999 }, title: 'Pro' });
     await service.apply('fake', { providerRef: payment.providerRef as string, status: 'succeeded', occurredAt: START, raw: null });
     const actor = { userId: 'operator', tenantId: TENANT, via: 'system' as const };
-    const results = await Promise.allSettled([service.refund(actor, payment.id, 600), service.refund(actor, payment.id, 600)]);
+    const results = await Promise.allSettled([service.refund(actor, payment.id, 600, undefined, 'first'), service.refund(actor, payment.id, 600, undefined, 'second')]);
     expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected']);
     expect(fake.refunds).toHaveLength(1);
     expect((await service.getPayment(TENANT, payment.id))?.refunded).toBe(600n);

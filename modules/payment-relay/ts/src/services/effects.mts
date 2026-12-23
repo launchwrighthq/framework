@@ -1,5 +1,5 @@
 import type { Db } from '@launchwrighthq/db';
-import { money, moneyJson } from '@launchwrighthq/payments';
+import { money, moneyJson, orders } from '@launchwrighthq/payments';
 import { and, eq } from 'drizzle-orm';
 import type { RelayEvent } from '../drivers/storefront-payment/contract.mts';
 import { relayReferences as refs, relayCheckouts as checkouts, relayDeliveries as deliveries, type RelayCheckout } from '../schema.mts';
@@ -140,7 +140,14 @@ export async function applyEvidence(rt: Runtime, connection: string, event: Rela
     const outcome = await rt.payments.apply(connection, e, { tx, eventId: id });
     if (['unknown', 'stored', 'unconfirmed'].includes(outcome)) refuse('waiting', 503);
     if (!['settled', 'refunded', 'disputed', 'updated'].includes(outcome) && effect.kind !== 'failed') refuse('effect_conflict');
-    const state = outcome === 'settled' ? 'paid' : effect.kind === 'failed' ? 'failed' : ('full' in effect && effect.full) || e.dispute?.state === 'lost' ? 'refunded' : row.state;
+    let state = outcome === 'settled' ? 'paid' : effect.kind === 'failed' ? 'failed' : row.state;
+    if (('full' in effect && effect.full) || e.dispute?.state === 'lost') {
+      const [order] = await tx
+        .select({ state: orders.state })
+        .from(orders)
+        .where(and(eq(orders.tenantId, row.tenantId), eq(orders.id, requireItem(row.orderId))));
+      if (order?.state === 'refunded') state = 'refunded';
+    }
     const period = e.subscription?.periodEnd;
     const end = period && (!row.paidThrough || row.paidThrough < period) ? period : row.paidThrough;
     await tx

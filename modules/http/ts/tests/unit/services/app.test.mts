@@ -174,8 +174,8 @@ describe('buildHonoApp: handlers', () => {
         r.get('/teapot', () => {
           throw new HttpError(418, 'test.teapot', 'I am a teapot', { headers: { 'x-why': 'tea' } });
         });
-        r.get('/boom', () => {
-          throw new Error('secret detail');
+        r.get('/boom/:token', ({ ctx }) => {
+          throw new Error(ctx.req.url + ' https://provider.example.test/order');
         });
       }),
     ]);
@@ -183,10 +183,13 @@ describe('buildHonoApp: handlers', () => {
     expect(tea.status).toBe(418);
     expect(tea.headers.get('x-why')).toBe('tea');
     expect(await tea.json()).toEqual({ error: { code: 'test.teapot', message: 'I am a teapot' } });
-    const boom = await hono.request('/boom');
+    const boom = await hono.request('/boom/signed-link?email=customer@example.test');
     expect(boom.status).toBe(500);
     expect(await boom.json()).toEqual({ error: { code: 'http.internal', message: 'Internal server error' } });
-    expect(mem.lines.filter((l) => l.msg === 'http.request.failed')).toHaveLength(1);
+    expect(mem.lines.filter((l) => l.msg === 'http.request.failed')).toEqual([
+      expect.objectContaining({ code: 'http.internal', error: 'Error', path: '/boom/:token' }),
+    ]);
+    expect(JSON.stringify(mem.lines)).not.toMatch(/signed-link|customer@|provider\.example/);
   });
 
   it('answers 404 with a JSON error for an unknown path', async () => {

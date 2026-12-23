@@ -23,9 +23,9 @@ function whop() {
   return new WhopStorefrontPayment(payment, scope);
 }
 
-function stripeReceipt(payment_status: string, livemode = false) {
+function stripeReceipt(payment_status: string, livemode = false, tax: number | null = 100) {
   const object = { id: 'cs_test', metadata, amount_subtotal: 1200, amount_total: 1300, currency: 'usd', payment_status,
-    status: 'complete', total_details: { amount_tax: 100 }, mode: 'payment', payment_intent: 'pi_test' };
+    status: 'complete', ...(tax == null ? {} : { total_details: { amount_tax: tax } }), mode: 'payment', payment_intent: 'pi_test' };
   const raw = Buffer.from(JSON.stringify({ type: 'checkout.session.completed', id: 'evt', livemode, data: { object } }));
   const time = String(clock.now() / 1000);
   const mac = hmacHex('whsec_fixture', [time + '.', raw]);
@@ -41,14 +41,34 @@ it('keeps an unpaid session confirming and separates tax after payment', async (
   await expect(stripe().verifyReceipt(live.raw, live.headers)).rejects.toMatchObject({ code: 'payment-relay.evidence' });
 });
 
-it('checks Whop totals and preserves the exact native plan', async () => {
+it.each([null, 0, 50, 150])('holds a Stripe gross excess without matching tax evidence when tax is %s', async tax => {
+  const { raw, headers } = stripeReceipt('paid', false, tax);
+  const adapter = stripe();
+  expect((await adapter.verifyReceipt(raw, headers))?.eventId).toBe('evt');
+  await expect(adapter.resolveReceipt(raw, headers)).rejects.toMatchObject({ code: 'payment-relay.evidence' });
+});
+
+function whopReceipt(tax?: number) {
   const data = { id: 'pay_test', metadata, account_id: scope.account, status: 'paid', variant_id: 'plan_v1',
-    checkout_configuration_id: 'config', subtotal: 12, total: 13, net_amount: 11, currency: 'usd' };
+    checkout_configuration_id: 'config', subtotal: 12, total: 13, net_amount: 11, currency: 'usd',
+    ...(tax == null ? {} : { tax: { amount: { amount: String(tax), decimals: 2, currency: 'usd' }, behavior: 'exclusive' } }) };
   const raw = Buffer.from(JSON.stringify({ type: 'payment.succeeded', id: 'evt', data }));
   const time = String(clock.now() / 1000);
   const mac = hmacBase64('ws_fixture', ['evt.' + time + '.', raw]);
   const headers = { 'webhook-id': 'evt', 'webhook-timestamp': time, 'webhook-signature': 'v1,' + mac };
+  return { raw, headers };
+}
+
+it('checks Whop totals and preserves the exact native plan', async () => {
+  const { raw, headers } = whopReceipt(1);
   expect(await whop().resolveReceipt(raw, headers)).toMatchObject({ ...tagged, providerRef: 'config', planRef: 'plan_v1', net: money('USD', 1100) });
+});
+
+it.each([undefined, 0, 0.5, 1.5])('holds a gross excess without matching tax evidence for review when tax is %s', async tax => {
+  const { raw, headers } = whopReceipt(tax);
+  const adapter = whop();
+  expect((await adapter.verifyReceipt(raw, headers))?.eventId).toBe('evt');
+  await expect(adapter.resolveReceipt(raw, headers)).rejects.toMatchObject({ code: 'payment-relay.evidence' });
 });
 
 it('keeps calendar periods distinct from day intervals', async () => {

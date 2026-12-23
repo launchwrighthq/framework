@@ -1,6 +1,6 @@
 // One request of `buildHonoApp`: its container scope, its context, the middleware chains, the
 // error body and the count in the metrics.
-import { type App, type Clock, type Logger, messageOf, runWithTrace } from '@launchwrighthq/kernel';
+import { type App, type Clock, type Logger, errorCode, runWithTrace } from '@launchwrighthq/kernel';
 import type { Context } from 'hono';
 import { REQUEST } from '../tokens.mts';
 import { ERROR_HEADERS, type ErrorBodyShaper, errorResponse, type RequestContext, shapeError, withHeaders } from './context.mts';
@@ -86,7 +86,7 @@ function count(parts: DispatchParts, route: string, method: string, status: numb
     parts.metrics?.request({ route, method, status });
     parts.vitals?.noteRequest(statusClass(status) as RequestStatusClass, parts.clock.now() - startedAt);
   } catch (err) {
-    parts.log.error('http.metrics.failed', { error: messageOf(err), route });
+    parts.log.error('http.metrics.failed', { error: errorCode(err), route });
   }
 }
 
@@ -115,7 +115,7 @@ async function answer(parts: DispatchParts, ctx: RequestContext, chain: readonly
     return await shapeError(res, ctx, parts.shaper);
   } catch (err) {
     // A broken shaper keeps the default body, so the caller still gets the error code.
-    parts.log.error('http.error_body.failed', { error: messageOf(err), path: ctx.url.pathname });
+    parts.log.error('http.error_body.failed', { error: errorCode(err), path: ctx.route?.path ?? 'unmatched' });
     return res;
   }
 }
@@ -149,7 +149,7 @@ async function dispatchIn(parts: DispatchParts, ctx: RequestContext, chain: read
     try {
       await ctx.container.dispose();
     } catch (err) {
-      parts.log.error('http.scope.dispose', { error: messageOf(err), path: ctx.url.pathname });
+      parts.log.error('http.scope.dispose', { error: errorCode(err), path: ctx.route?.path ?? 'unmatched' });
     }
   }
   count(parts, label, ctx.req.method, res.status, startedAt);

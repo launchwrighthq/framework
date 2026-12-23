@@ -1,8 +1,12 @@
-import { buildHonoApp, HTTP_GUARDS, type HttpGuard, httpProvider, RATE_STORE, type RateStore } from '@launchwrighthq/http';
+import { buildHonoApp, createLocaleResolver, HTTP_GUARDS, type HttpGuard, httpProvider, LOCALE_RESOLVER, RATE_STORE, type RateStore } from '@launchwrighthq/http';
 import { fixedSizingProvider } from '@launchwrighthq/http/testing';
-import { type App, createApp, jsonLogger } from '@launchwrighthq/kernel';
-import { afterEach, describe, expect, it } from 'vitest';
+import { type App, createApp, jsonLogger, LaunchwrightError } from '@launchwrighthq/kernel';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ConsumerProductDriver } from '../../../src/drivers/storefront-product/consumer.mts';
+import { CatalogueProductDriver } from '../../../src/drivers/storefront-product/catalogue.mts';
+import type { ProductSelection } from '../../../src/drivers/storefront-product/contract.mts';
 import { paymentRelayRoutes } from '../../../src/routes.mts';
+import { relayCheckouts } from '../../../src/schema.mts';
 import { PAYMENT_RELAY } from '../../../src/tokens.mts';
 import { kit } from '../../support/kit.mts';
 
@@ -58,6 +62,7 @@ describe('paymentRelayRoutes', () => {
 
   it('checks the original buyer on launch, status and return', async () => {
     const host = await setup();
+    const quote = vi.spyOn(fixture.rt.products('shop'), 'quote');
     host.instance(HTTP_GUARDS, [testSession]);
     const api = buildHonoApp(host, [paymentRelayRoutes]);
     const buyer = { 'x-test-user': fixture.actor.userId };
@@ -68,6 +73,10 @@ describe('paymentRelayRoutes', () => {
     const review = await api.request(offer, { headers: buyer });
     expect(review.status).toBe(200);
     const html = await review.text();
+    expect(html).toContain('Return to store');
+    expect(quote).toHaveBeenCalledOnce();
+    const identity = { buyer: fixture.actor.userId, tenantId: fixture.actor.tenantId, returnUrl: origin + '/', attempt: expect.any(String) };
+    expect(quote.mock.calls[0]?.[0]).toMatchObject({ ...identity, consent: { phase: 'review', terms: fixture.product.plans[0] } });
     const action = /<form action="([^"]+)"/.exec(html)![1]!;
     const status = /data-status="([^"]+)"/.exec(html)![1]!;
     const post = (headers: Record<string, string>) => api.request(action, { method: 'POST', headers });
@@ -78,6 +87,9 @@ describe('paymentRelayRoutes', () => {
     expect(fixture.fake.checkouts.size).toBe(0);
     const first = await post({ ...buyer, origin: 'null', 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'navigate' });
     expect(first.status).toBe(303);
+    expect(quote.mock.calls[1]?.[0]).toMatchObject({
+      ...identity, attempt: quote.mock.calls[0]?.[0].attempt, consent: { phase: 'accepted', terms: fixture.product.plans[0] },
+    });
     expect(first.headers.get('location')).toMatch(/^https:\/\/pay\.fake\.test\/checkout\//);
     const again = await post({ ...buyer, origin });
     expect(again.headers.get('location')).toBe(first.headers.get('location'));
@@ -91,23 +103,59 @@ describe('paymentRelayRoutes', () => {
     expect(await (await api.request(receipt, { headers: buyer })).text()).toContain('Checking payment');
   });
 
+  it('checks product eligibility before issuing a signed quote', async () => {
+    const host = await setup();
+    host.instance(HTTP_GUARDS, [testSession]);
+    class EligibleProduct extends CatalogueProductDriver {
+      override async quote(input: ProductSelection) {
+        if (input.buyer !== fixture.actor.userId || input.tenantId !== fixture.actor.tenantId) {
+          throw new LaunchwrightError('store.denied', 'This buyer cannot purchase the offer.', { context: { status: 403 } });
+        }
+        return super.quote(input);
+      }
+    }
+    const driver = new EligibleProduct({ catalogue: [fixture.product] });
+    fixture.rt.products = () => driver;
+    const api = buildHonoApp(host, [paymentRelayRoutes]);
+    const denied = await api.request(offer, { headers: { 'x-test-user': 'another' } });
+    expect(denied.status).toBe(403);
+    expect(await fixture.rt.db.select().from(relayCheckouts)).toHaveLength(0);
+    const accepted = await api.request(offer, { headers: { 'x-test-user': fixture.actor.userId } });
+    expect(await accepted.text()).toContain('<form action=');
+    expect(fixture.fake.checkouts.size).toBe(0);
+  });
+
   it('accepts a remote signed intent without a local session guard', async () => {
-    const api = buildHonoApp(await setup(), [paymentRelayRoutes]);
+    const host = await setup();
+    host.instance(LOCALE_RESOLVER, createLocaleResolver({ supported: ['en', 'fr'] }));
+    const api = buildHonoApp(host, [paymentRelayRoutes]);
     expect((await api.request(offer)).status).toBe(401);
     const client = fixture.rt.cfg.consumers.app!;
+    client.returnLabel = 'Retour au site';
+    fixture.rt.cfg.stores.shop!.copy = { fr: { review: 'Vérifiez votre offre', once: 'Paiement unique', submit: 'Continuer' } };
+    const consumer = new ConsumerProductDriver({ consumers: ['app'] });
+    fixture.rt.products = () => consumer;
+    const home = await api.request(origin + '/');
+    expect(home.status).toBe(200);
+    expect(await home.text()).toContain('Open your app');
     const intent = await api.request(origin + '/v1/payment-relay/intents', {
       method: 'POST',
       headers: { authorization: 'Bearer ' + client.token, 'content-type': 'application/json' },
       body: JSON.stringify({
         consumer: 'app', product: fixture.product.key, plan: fixture.product.plans[0],
-        buyer: 'external', attempt: 'order', returnUrl: client.returnUrls[0],
+        buyer: 'external', attempt: 'order', paymentId: 'external-order', returnUrl: client.returnUrls[0],
       }),
     });
     expect(intent.status).toBe(200);
     const { reviewUrl, action } = await intent.json() as { reviewUrl: string; action: string };
-    const html = await (await api.request(reviewUrl)).text();
+    const html = await (await api.request(reviewUrl, { headers: { 'accept-language': 'fr' } })).text();
+    expect(html).toContain('lang="fr"');
+    expect(html).toContain('Vérifiez votre offre');
+    expect(html).toContain('Paiement unique');
+    expect(html).toContain('Retour au site');
     expect(html).toContain(action);
     const status = /data-status="([^"]+)"/.exec(html)![1]!;
+    expect((await api.request(action, { method: 'POST', headers: { origin: 'null', 'sec-fetch-site': 'cross-site' } })).status).toBe(403);
     expect((await api.request(action, { method: 'POST', headers: { origin: 'https://app.example.test' } })).status).toBe(303);
     expect(await (await api.request(status)).json()).toEqual({ status: 'pending' });
     const invalid = await api.request(reviewUrl + '?extra=true');

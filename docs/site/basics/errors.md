@@ -13,8 +13,8 @@ sources:
   - modules/api/ts/src/services/errors.mts
   - modules/http/ts/src/testing/index.mts
 synced:
-  commit: 989a78477
-  hash: sha256:ff1da5f4a305e92b330e70efb3476959232648b27353f8b08cbd99058a94ae31
+  commit: d7c8172a3
+  hash: sha256:cb928643b800e7cfebe9050de3565e1a9bdf38230c2d97270caaf2506a7a670a
 ---
 
 # Errors
@@ -149,7 +149,9 @@ empty 400 with no code. The `errorHandler` option of `serveNode` gives it your o
 Any thrown value that is not an `HttpError` answers 500 with the code `http.internal` and the
 message `Internal server error`. The caller learns nothing about the failure. The server writes
 one `error` log line `http.request.failed` with the fields `code`, `error`, `method` and `path`.
-The `code` is the code of a `LaunchwrightError`, or `http.internal` for any other value. The line
+The `code` is the code of a `LaunchwrightError`, or `http.internal` for any other value.
+The `error` field holds the error code or type. The `path` field holds the route template,
+such as `/orders/:id`, or `unmatched` when no route matched. The line
 also carries `requestId` and `traceId`, and the answer carries the same id in `x-request-id`. Search
 the logs for that id to find the line ([Tracing](tracing.md#the-request-id)).
 
@@ -166,8 +168,8 @@ try {
 ```
 
 > [!WARNING]
-> The log line holds the message of the error as it is. Never put a password, a token or a user
-> value in a message. Put such a fact in no field at all.
+> Keep user values and credentials out of error codes and route names. The HTTP server omits
+> exception messages, request parameters and query strings from its error logs.
 
 ## Changing the Wire Format {#changing-the-wire-format}
 
@@ -282,7 +284,7 @@ describe('podcasts errors', () => {
     const res = await buildHonoApp(app, [table]).request('/boom');
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: { code: 'http.internal', message: 'Internal server error' } });
-    expect(lines).toContainEqual(expect.objectContaining({ msg: 'http.request.failed', path: '/boom', error: 'the database is down' }));
+    expect(lines).toContainEqual(expect.objectContaining({ msg: 'http.request.failed', path: '/boom', error: 'Error' }));
   });
 });
 ```

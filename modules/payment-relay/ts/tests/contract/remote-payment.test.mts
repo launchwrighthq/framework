@@ -47,7 +47,7 @@ it('previews registration separately from checkout and cancellation', async () =
   expect(report.applied).toBe(false);
   const remote = client();
   const intent = await remote.prepare({
-    product: 'sample', plan, attempt: 'payment', buyer: 'buyer', returnUrl: checkout.returnUrls.success, method: 'card',
+    product: 'sample', plan, paymentId: 'payment', attempt: 'payment', buyer: 'buyer', returnUrl: checkout.returnUrls.success, method: 'card',
   });
   expect(intent.action).toContain('https://store.test/checkout/');
   expect((await remote.fetchStatus(checkoutId)).status).toBe('pending');

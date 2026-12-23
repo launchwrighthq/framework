@@ -17,8 +17,8 @@ sources:
   - playground/apps/client/src/root.tsx
   - playground/apps/client/src/pages/discover.page.tsx
 synced:
-  commit: 989a78477
-  hash: sha256:9792c676317a652394da3892bbbf8578977e8374aefbf76beea433794a1441b4
+  commit: d7c8172a3
+  hash: sha256:98e835de7c9b952b6dbe010f407bcbcc28f969ea7c675bf7e08033d17a4c67b4
 ---
 
 # Pages and Loaders

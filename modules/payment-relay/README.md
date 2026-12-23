@@ -13,7 +13,9 @@ Set these keys in the `paymentRelay` section. Keep merchant keys under
 | `environment` | Required | Use `sandbox` or `production` for every merchant in this database. |
 | `operators.<name>` | `{}` | Map a local login to a user ID. |
 | `stores.<name>` | Required | Set the host, tenant, display name, product driver, catalogue, consumers and link key. |
+| `stores.<name>.copy` | English | Set labels by locale, for example `{ fr: { once: 'Paiement unique', backStore: 'Retour à la boutique' } }`. |
 | `consumers.<name>` | `{}` | Set the tenant, products, credentials, return URLs, callback URL and refund permission. |
+| `consumers.<name>.returnLabel` | Return to app | Set the label of the link back to the buyer's app. |
 | `connections.<name>` | Required | Select the store, payment adapter, account ID, endpoint name and sale mode. |
 | `policy.version` | Required | Increase the version for each route change. |
 | `policy.active` | Required | Routes that may sell a registered plan. |
@@ -24,7 +26,10 @@ Set these keys in the `paymentRelay` section. Keep merchant keys under
 
 Choose `catalogue` for a configured offer. Choose `consumer` for offers registered by
 an authorized server. Use `STOREFRONT_PRODUCTS.extend` to provide a project driver.
-The driver can write its own tables with the transaction of `claim` or `deliver`.
+The driver can check the tenant, buyer, return URL, attempt and consent terms in `quote`.
+The consent phase is `review` when the relay prepares a quote. A signed submission calls
+`claim` with the phase `accepted`. The driver can write its own tables in the transaction
+of `claim` or `deliver`.
 Choose `storefront-whop` or `storefront-stripe` for each connection.
 Use `fake` for an offline test.
 

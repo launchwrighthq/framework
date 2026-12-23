@@ -14,23 +14,27 @@ const usage = [
   'lw payment-relay plans --store <name> --product <key> [--consumer <name>] [--plan <key>] [--connection <name>]',
   'lw payment-relay routes --store <name> [--consumer <name>] [--product <key>] [--plan <key>] [--connection <name>]',
   'lw payment-relay status --store <name>',
-  'lw payment-relay recover --store <name> --id <id> --candidate <provider-reference>',
+  'lw payment-relay recover --store <name> --id <id> --candidate <provider-reference> [--request-key <saved-key>]',
   'lw payment-relay replay --store <name> --id <id> --kind receipt|delivery',
   'To apply a preview add --apply --expected <preview-hash> --reason <text>.',
 ];
 
 const filters = ['consumer', 'product', 'plan', 'connection'] as const;
-const flags = { plans: filters, routes: filters, status: [], recover: ['id', 'candidate'], replay: ['id', 'kind'] } as const;
+const flags = { plans: filters, routes: filters, status: [], recover: ['id', 'candidate', 'request-key'], replay: ['id', 'kind'] } as const;
 
 function parse(args: string[]) {
   const [action, ...rest] = args;
   if (action !== 'plans' && action !== 'routes' && action !== 'status' && action !== 'recover' && action !== 'replay') {
     throw new UsageError('Choose a relay command.');
   }
-  const { values, switches, positionals } = parseCommandArgs({
-    values: ['store', 'expected', 'reason', ...flags[action]], switches: ['apply', 'json'],
-  }, rest);
-  const { store, kind, ...options } = values;
+  const { values, switches, positionals } = parseCommandArgs(
+    {
+      values: ['store', 'expected', 'reason', ...flags[action]],
+      switches: ['apply', 'json'],
+    },
+    rest,
+  );
+  const { store, kind, 'request-key': requestKey, ...options } = values;
   if (!store || positionals.length || Object.values(values).some((value) => !value?.trim())) {
     throw new UsageError('Supply a store and a value for each option.');
   }
@@ -40,7 +44,7 @@ function parse(args: string[]) {
   const apply = switches.has('apply');
   if (apply && (action === 'status' || !options.expected || !options.reason)) throw new UsageError('This change needs a preview hash and reason.');
   if (!apply && (options.expected || options.reason)) throw new UsageError('A preview takes no hash or reason.');
-  return { action, store, apply, ...options, ...(kind === 'receipt' || kind === 'delivery' ? { kind } as const : {}) } as const;
+  return { action, store, apply, ...options, ...(requestKey ? { requestKey } : {}), ...(kind === 'receipt' || kind === 'delivery' ? ({ kind } as const) : {}) } as const;
 }
 
 function operator(config: RelayConfig, store: string) {
@@ -57,18 +61,21 @@ export const paymentRelayCommand = {
   summary: 'Preview store changes, inspect payments and retry delivery',
   app: 'boot' as const,
   async run(args: string[], opts: Options): Promise<number> {
-    return runCommand(async () => {
-      const input = parse(args);
-      try {
-        const actor = operator(opts.app.get(CONFIG).section<RelayConfig>('paymentRelay'), input.store);
-        const result = await opts.app.get(PAYMENT_RELAY).command(actor, input);
-        opts.out(JSON.stringify(result, (_, value: unknown) => typeof value === 'bigint' ? String(value) : value));
-        return 0;
-      } catch (cause) {
-        if (cause instanceof LaunchwrightError) throw cause;
-        throw new LaunchwrightError('payment-relay.command', 'Cannot run this command.', { cause });
-      }
-    }, { err: opts.err, lines: usage, format: (error) => error.code });
+    return runCommand(
+      async () => {
+        const input = parse(args);
+        try {
+          const actor = operator(opts.app.get(CONFIG).section<RelayConfig>('paymentRelay'), input.store);
+          const result = await opts.app.get(PAYMENT_RELAY).command(actor, input);
+          opts.out(JSON.stringify(result, (_, value: unknown) => (typeof value === 'bigint' ? String(value) : value)));
+          return 0;
+        } catch (cause) {
+          if (cause instanceof LaunchwrightError) throw cause;
+          throw new LaunchwrightError('payment-relay.command', 'Cannot run this command.', { cause });
+        }
+      },
+      { err: opts.err, lines: usage, format: (error) => error.code },
+    );
   },
 };
 

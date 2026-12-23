@@ -1,0 +1,238 @@
+{
+  "format": 1,
+  "driver": "whop",
+  "recorded": "2026-12-22",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://sandbox-api.whop.com/api/v1/products",
+        "headers": {},
+        "body": {
+          "account_id": "biz_fixture",
+          "title": "Product X",
+          "visibility": "hidden",
+          "metadata": {
+            "relay_installation_id": "fake",
+            "relay_product": "product-x"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "prod_fixture"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://sandbox-api.whop.com/api/v1/products/prod_fixture",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "prod_fixture",
+          "account_id": "biz_fixture",
+          "title": "Product X",
+          "visibility": "hidden",
+          "metadata": {
+            "relay_installation_id": "fake",
+            "relay_product": "product-x"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://sandbox-api.whop.com/api/v1/variants",
+        "headers": {},
+        "body": {
+          "account_id": "biz_fixture",
+          "billing_type": "renewal",
+          "initial_price": 0,
+          "currency": "usd",
+          "title": "Product X",
+          "product_id": "prod_fixture",
+          "visibility": "hidden",
+          "metadata": {
+            "relay_installation_id": "fake",
+            "relay_product": "product-x",
+            "relay_revision": "standard"
+          },
+          "billing_period": 30,
+          "renewal_price": 12
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "plan_v1"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://sandbox-api.whop.com/api/v1/products/prod_fixture",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "prod_fixture",
+          "account_id": "biz_fixture",
+          "title": "Product X",
+          "visibility": "hidden",
+          "metadata": {
+            "relay_installation_id": "fake",
+            "relay_product": "product-x"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://sandbox-api.whop.com/api/v1/variants/plan_v1",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "plan_v1",
+          "account_id": "biz_fixture",
+          "billing_type": "renewal",
+          "initial_price": 0,
+          "currency": "usd",
+          "title": "Product X",
+          "product_id": "prod_fixture",
+          "visibility": "hidden",
+          "metadata": {
+            "relay_installation_id": "fake",
+            "relay_product": "product-x",
+            "relay_revision": "standard"
+          },
+          "billing_period": 30,
+          "renewal_price": 12
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://sandbox-api.whop.com/api/v1/checkout_configurations",
+        "headers": {},
+        "body": {
+          "account_id": "biz_fixture",
+          "mode": "payment",
+          "metadata": {
+            "relay_installation_id": "fake",
+            "relay_checkout_id": "11111111-2222-4333-a444-555555555555",
+            "relay_operation_id": "11111111-2222-4333-a444-555555555555",
+            "order_id": "11111111-2222-4333-a444-555555555555"
+          },
+          "redirect_url": "https://store.test/return",
+          "variant_id": "plan_v1"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "ch_x",
+          "purchase_url": "https://sandbox.whop.com/checkout/ch_x"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://sandbox-api.whop.com/api/v1/checkout_configurations/ch_x",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "ch_x",
+          "purchase_url": "https://sandbox.whop.com/checkout/ch_x",
+          "account_id": "biz_fixture",
+          "mode": "payment",
+          "metadata": {
+            "relay_installation_id": "fake",
+            "relay_checkout_id": "11111111-2222-4333-a444-555555555555",
+            "relay_operation_id": "11111111-2222-4333-a444-555555555555",
+            "order_id": "11111111-2222-4333-a444-555555555555"
+          },
+          "redirect_url": "https://store.test/return",
+          "variant_id": "plan_v1",
+          "variant": {
+            "id": "plan_v1"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://sandbox-api.whop.com/api/v1/payments?account_id=biz_fixture&variant_id=plan_v1&first=10",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "data": [
+            {
+              "id": "pay_x",
+              "status": "paid",
+              "billing_reason": "subscription_create",
+              "account_id": "biz_fixture",
+              "metadata": {
+                "relay_installation_id": "fake",
+                "relay_checkout_id": "11111111-2222-4333-a444-555555555555",
+                "relay_operation_id": "11111111-2222-4333-a444-555555555555",
+                "order_id": "11111111-2222-4333-a444-555555555555"
+              },
+              "checkout_configuration_id": "ch_x",
+              "variant_id": "plan_v1",
+              "membership_id": "mem_x",
+              "currency": "usd",
+              "subtotal": 12,
+              "total": 12,
+              "paid_at": "2026-12-22T00:00:00Z"
+            }
+          ],
+          "page_info": {
+            "has_next_page": false
+          }
+        }
+      }
+    }
+  ]
+}

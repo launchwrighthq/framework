@@ -19,6 +19,8 @@ the fake driver. The first tab checks the result. No account, merchant key or da
 
 Change `productX` in `examples/storefront.mts` to replace the text, artwork, plan or return path.
 Put the image under `examples/`. Restart the preview to load the new settings.
+The browser tests use the same product with recorded Stripe and Whop subscriptions.
+They check the renewal period, the checkout request and the payment receipt.
 
 ## Gate
 

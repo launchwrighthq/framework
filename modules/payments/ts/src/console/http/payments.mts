@@ -87,6 +87,7 @@ export const refundPayment = endpoint({
   tags: ['console'],
   input: z.object({
     id: z.string().uuid(),
+    requestId: z.string().regex(/^[a-zA-Z0-9._:-]{1,128}$/),
     /** Minor units, a positive integer or a decimal string. Absent: the rest of the payment. */
     amount: z.union([z.number().int().positive(), z.string().regex(/^[1-9][0-9]{0,37}$/)]).optional(),
     reason: z.string().trim().max(500).optional(),
@@ -95,7 +96,7 @@ export const refundPayment = endpoint({
   permission: 'payments.refund',
   async handle({ input, ctx }) {
     const amount = input.amount === undefined ? undefined : BigInt(input.amount);
-    const done = await refusing(() => ctx.get(PAYMENTS).refund(rbacActor(ctx), input.id, amount, input.reason || undefined));
+    const done = await refusing(() => ctx.get(PAYMENTS).refund(rbacActor(ctx), input.id, amount, input.reason || undefined, input.requestId));
     return { status: done.status, payment: paymentView(done.payment) };
   },
 });

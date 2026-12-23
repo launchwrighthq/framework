@@ -3,7 +3,7 @@
 import { type Db, scopedQuery, tenantScope } from '@launchwrighthq/db';
 import { LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
 import type { Actor } from '@launchwrighthq/rbac';
-import { and, desc, eq, type SQL } from 'drizzle-orm';
+import { and, desc, eq, ne, type SQL, sql } from 'drizzle-orm';
 import type { PaymentDriver, PaymentEvent } from '../drivers/payment/contract.mts';
 import { merchantPins, type OrderRow, orders, type PaymentRow, payments } from '../schema.mts';
 import { unknownDriver, UUID } from './payment-rules.mts';
@@ -32,13 +32,21 @@ export class PaymentLookups {
     return this.deps.drivers.driver(name);
   }
 
+  async requireMerchantEnvironment(db: Db, environment: string): Promise<void> {
+    const [mixed] = await db.select({ driver: merchantPins.driver }).from(merchantPins).where(ne(merchantPins.environment, environment)).limit(1);
+    if (mixed) throw new LaunchwrightError('payments.merchant.environment', 'Use one merchant environment per database.');
+  }
+
   async pinMerchant(name: string, identity: MerchantIdentity, { tx, migration }: { tx: Db; migration?: 'verified' }): Promise<boolean> {
     this.driver(name);
     const provider = this.deps.drivers.factoryName(name);
     const usage = this.relays.has(name) ? 'relay' : 'direct';
     const { account, environment } = identity;
-    if (!account?.trim() || !environment?.trim()) throw new LaunchwrightError('payments.merchant.invalid', 'A merchant needs an account and environment.');
+    if (!account?.trim() || !['sandbox', 'production'].includes(environment)) throw new LaunchwrightError('payments.merchant.invalid', 'A merchant needs an account and environment.');
     const [existing] = await tx.select().from(merchantPins).where(eq(merchantPins.driver, name));
+    // Two new aliases may be the first connections on different replicas.
+    if (!existing) await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended('payments.merchant.environment', 0))`);
+    await this.requireMerchantEnvironment(tx, environment);
     if (!existing && !migration) {
       // One connection serves all tenants. Activity in any tenant requires an explicit migration.
       const [history] = await tx.select({ paymentId: payments.id }).from(payments)
