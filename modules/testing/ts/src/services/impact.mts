@@ -1,17 +1,5 @@
-// Git facts for `lw test`: the changed files since the base branch, the commit
-// of a record, and the expect-line check.
+// Git facts for `lw test`: the commit of a record, and the expect-line check.
 import { capture } from './process.mts';
-
-/**
- * The files that differ from the merge base of HEAD and `base`, plus untracked files that git
- * does not ignore. Paths are relative to `root`, with `/`. Sorted.
- */
-export async function changedFiles(root: string, base: string): Promise<string[]> {
-  const mergeBase = (await capture('git', ['merge-base', 'HEAD', base], root)).trim();
-  const diff = await capture('git', ['diff', '--name-only', '-z', '--no-renames', '--relative', mergeBase], root);
-  const untracked = await capture('git', ['ls-files', '--others', '--exclude-standard', '-z'], root);
-  return [...new Set([...diff.split('\0'), ...untracked.split('\0')].map((f) => f.trim()).filter(Boolean))].sort();
-}
 
 /** The commit of HEAD and whether the work tree differs from it. */
 export async function gitState(root: string): Promise<{ commit: string; dirty: boolean }> {

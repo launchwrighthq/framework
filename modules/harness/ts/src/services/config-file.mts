@@ -42,6 +42,16 @@ export interface DeployWorkflow {
   runName: (target: string) => string;
 }
 
+/** The module whose pass checks the running app, and the skill that runs the pass. */
+const QA_MODULE = 'qa';
+const QA_SKILL = 'lw-qa-pass';
+
+/** `config` with the verify skill of the `qa` module, when the project has the module and names no skill. */
+export function withVerifySkill(config: HarnessConfig, modules: readonly string[]): HarnessConfig {
+  if (config.verifySkill !== '' || !modules.includes(QA_MODULE) || config.disable.includes(QA_SKILL)) return config;
+  return { ...config, verifySkill: QA_SKILL };
+}
+
 export interface DeployFacts {
   workflow: DeployWorkflow;
   /** The target names of the targets file, in file order. */

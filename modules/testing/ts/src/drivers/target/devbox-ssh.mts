@@ -1,6 +1,6 @@
 import { BaseDriver, type Clock, systemClock, z } from '@launchwrighthq/kernel';
 import { type ExecResult, TARGET_SPEC_VERSION, type TargetResult, type TargetRunOptions, type TestTarget } from './contract.mts';
-import { type DevboxRun, devboxClientConfig, type Exec, execDevbox, runDevbox, spawnExec } from './devbox-client.mts';
+import { type DevboxRun, devboxClientConfig, type Exec, execDevbox, planDevbox, runDevbox, spawnExec } from './devbox-client.mts';
 import { named } from './record-line.mts';
 
 export const devboxSshConfig = devboxClientConfig.extend({
@@ -34,6 +34,10 @@ export class DevboxSshTarget extends BaseDriver implements TestTarget {
 
   async run(args: string[], opts: TargetRunOptions): Promise<TargetResult> {
     return named(await runDevbox(args, opts, this.devboxRun()), this.name);
+  }
+
+  plan(args: string[], opts: TargetRunOptions): Promise<ExecResult> {
+    return planDevbox(args, opts, this.devboxRun());
   }
 
   exec(command: string, opts: TargetRunOptions): Promise<ExecResult> {

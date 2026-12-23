@@ -1,7 +1,7 @@
 // `lw test targets sync`: writes `.devbox/config.env` from the testing config
 // and the module manifests, writes `.devbox/exclude` once, and pins the devbox client in the
 // devDependencies of `package.json`. devbox reads the file as data, so every value here is plain
-// text. The project writes its own `.devbox/steps`: devbox runs, carries and selects each step.
+// text. `steps-sync.mts` writes `.devbox/steps`.
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
@@ -11,6 +11,7 @@ import type { TestServiceKind } from './dev-api.mts';
 import type { TestingConfig } from '../config.mts';
 import { CLIENT_BIN, CLIENT_PACKAGE, clientSpec, findClient, MIN_CLIENT_VERSION } from '../drivers/target/devbox-client.mts';
 import { configuredKinds, DEVBOX_S3_ENV, moduleManifests, servicesOf, TEST_SERVICE_KINDS } from './test-services.mts';
+import { vitestMainFiles } from './vitest-main-files.mts';
 
 /** The path of the devbox project config, from the project root. */
 export const DEVBOX_CONFIG = '.devbox/config.env';
@@ -200,6 +201,7 @@ export function syncTargets(root: string, cfg: TestingConfig): { path: string; c
         ]
       : []),
     ['DEVBOX_ENVIRONMENT', environment(services, cfg.binaries, cfg.passEnv, devbox.environment ?? [])],
+    ['DEVBOX_VITEST_MAIN_FILES', vitestMainFiles(root).join(' ')],
     ...(forward.length > 0 ? [['DEVBOX_FORWARD_ENV', forward.join(' ')] as [string, string]] : []),
     // A devbox client before 4.16.0 refuses the key, so it is written only when set.
     ...(devbox.gitObjects === undefined ? [] : [['DEVBOX_GIT_OBJECTS', devbox.gitObjects] as [string, string]]),

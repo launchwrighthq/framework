@@ -12,10 +12,11 @@ import { type App, jsonLogger, provider, type Provider } from '@launchwrighthq/k
 import { RBAC } from '@launchwrighthq/rbac';
 import { createPlaygroundApp, type PlaygroundOptions, playgroundSections, playgroundServer } from '../../apps/api/src/main.mts';
 import projectConfig from '../../launchwright.config.ts';
+import { touchCliSources } from '../../../tools/repo/cli-sources.mts';
 
 export const PLAYGROUND = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const REPO = resolve(PLAYGROUND, '..');
-export const LW = join(REPO, 'cli', 'dist', 'main.mjs');
+const LW = join(REPO, 'cli', 'dist', 'main.mjs');
 
 /** The system actor of seeds: it holds every leaf. */
 export const SYSTEM = { userId: 'seed', tenantId: DEFAULT_TENANT_ID, via: 'system' as const };
@@ -79,11 +80,17 @@ export async function signedInGlobally(app: App, leaves: string[]): Promise<{ us
   return operator;
 }
 
+/** The path of the built `lw`, with its sources in the read trace of the test file. */
+export function builtLw(): string {
+  touchCliSources(REPO);
+  return LW;
+}
+
 /** Runs the built `lw` in `cwd`. */
 export function lw(args: string[], cwd = PLAYGROUND, env: Record<string, string> = {}): { status: number; stdout: string; stderr: string } {
   // `lw` skips its TypeScript loader under Vitest, so the child gets an environment without the VITEST keys.
   const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('VITEST') && k !== 'TEST' && k !== 'NODE_ENV'));
-  const run = spawnSync(process.execPath, [LW, ...args], { cwd, encoding: 'utf8', env: { ...clean, ...env }, timeout: 120_000 });
+  const run = spawnSync(process.execPath, [builtLw(), ...args], { cwd, encoding: 'utf8', env: { ...clean, ...env }, timeout: 120_000 });
   if (run.error) throw run.error;
   return { status: run.status ?? 1, stdout: run.stdout, stderr: run.stderr };
 }

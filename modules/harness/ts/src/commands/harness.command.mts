@@ -6,7 +6,7 @@ import { dirname, isAbsolute, join } from 'node:path';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { readTextOrNullSync } from '@launchwrighthq/kernel/fs';
 import { type HarnessConfig, harnessConfig } from '../config.mts';
-import { CONFIG_FILE, type ConfigInput, type DeployWorkflow, type EnvStoreTable, buildConfig, readDeployFacts, renderConfig } from '../services/config-file.mts';
+import { CONFIG_FILE, type ConfigInput, type DeployWorkflow, type EnvStoreTable, buildConfig, readDeployFacts, renderConfig, withVerifySkill } from '../services/config-file.mts';
 import { type EngineRun, removeLegacyInstall, runEngine } from '../services/engine.mts';
 import { GITIGNORE_FILE, withRunOutputIgnored } from '../services/gitignore.mts';
 import { type ModuleManifest, type ModuleSource, type SectionLoader, readModuleManifests, stageManifest, templateSections, templateValues } from '../services/manifests.mts';
@@ -163,7 +163,7 @@ export const harnessCommand = {
     const [subcommand, ...rest] = args;
     let config: HarnessConfig;
     try {
-      config = parseConfig(opts.config);
+      config = withVerifySkill(parseConfig(opts.config), modulesOf(opts).map((m) => m.name));
     } catch (e) {
       if (!(e instanceof LaunchwrightError)) throw e;
       opts.err(e.message);

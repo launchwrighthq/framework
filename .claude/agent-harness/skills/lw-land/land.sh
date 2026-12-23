@@ -85,6 +85,16 @@ exclude=()
 while IFS= read -r path; do
   [[ -z $path ]] || exclude+=(":(exclude,top)$path")
 done <<<"$excluded"
+gate_files=$(setting harness.land.gateFiles | python3 -c 'import json, sys
+globs = json.load(sys.stdin)
+if not isinstance(globs, list) or not all(isinstance(g, str) for g in globs):
+    sys.exit(1)
+print("\n".join(globs))') ||
+  die "cannot read harness.land.gateFiles with $ah. It is a list of path globs." 5
+gate_globs=()
+while IFS= read -r path; do
+  [[ -z $path ]] || gate_globs+=(":(top,glob)$path")
+done <<<"$gate_files"
 [[ -n $base ]] || die "harness.baseBranch is empty. Set it in .agents/harness.toml." 5
 
 # The mode name is a part of the gate mark's file name.
@@ -143,6 +153,9 @@ gate_mark() {
 # The mode whose green gate covers the tree of the last `gate` call. Empty when no gate ran.
 green_mode=""
 
+# The start of the last gate that ran, in epoch seconds. Empty when the last call ran none.
+gate_since=""
+
 # The gate per tree and mode, so a retry after a peer collision does not pay for the gate twice.
 # A `full` mark covers every mode. Another mark covers its own mode only.
 # A redirect and never a pipe: a pipeline reports the last command's status, not the gate's.
@@ -151,6 +164,7 @@ gate() {
   tree=$(git rev-parse 'HEAD^{tree}')
   marker=$(gate_mark "$tree" "$gate_mode")
   green_mode=""
+  gate_since=""
   say "gate: mode $gate_mode"
   if [[ -f $(gate_mark "$tree" full) ]]; then
     green_mode=full
@@ -171,6 +185,7 @@ gate() {
   # Per process too: two landings of one tree would otherwise write one log.
   log="$gate_marks/$tree-$$$suffix.log"
   say "gate: $gate_command, logging to $log"
+  gate_since=$(date +%s)
   # A gate that can end early with exit 0, such as a cancelled run, proves green with a line.
   if (cd "$root" && LAND_MERGED_BASE=$merged LAND_ROOT=$root bash -c "$gate_command") >"$log" 2>&1; then
     proof=1
@@ -225,36 +240,71 @@ explain() {
   [[ $verdict -eq 0 ]] || say "explain: the command failed (exit $verdict). The gate verdict stays." >&2
 }
 
+# The devbox record of the last gate. Exit 3 means that the gate has none that this can read.
+devbox_record() {
+  local mode=$1
+  shift
+  (cd "$root" && python3 "$ah" land-devbox "$mode" "$gate_since" "$gate_command" "$@")
+}
+
+# The flaky files of the last gate, one `<step> <file>` per line. A gate without a devbox
+# record returns 1. A client that fails here never changes the verdict of the gate.
+devbox_flaky() {
+  local lines verdict line
+  [[ -n $gate_since ]] || return 1
+  lines=$(devbox_record flaky)
+  verdict=$?
+  [[ $verdict -ne 3 ]] || return 1
+  if [[ $verdict -ne 0 ]]; then
+    say "flaky: the flaky files of this gate could not be read. The gate verdict stays." >&2
+    return 1
+  fi
+  while IFS= read -r line; do
+    [[ -z $line ]] || say "flaky: $line"
+  done <<<"$lines"
+}
+
 # A red gate with a result record runs once more on the same tree, before any new merge. A gate
 # that carries its passed steps, such as `devbox verify`, then runs only the failed ones. A new
 # merge changes the tree, and the gate can carry nothing. The rerun counts as one attempt.
+# The retry of a runner step's failed files is inside the devbox gate (`retry=1`), so a gate that
+# is red at retried steps only does not run again.
 rerun_on_same_tree() {
-  local first=$gate_log
+  local first=$gate_log first_flaky
   results steps "$first" >/dev/null 2>&1 || return 1
+  if devbox_record runner-steps "$first"; then
+    say "gate: red at retried steps only, so it does not run again on the same tree"
+    return 1
+  fi
   if [[ $attempt -ge $ATTEMPTS ]]; then
     say "gate: red, and no attempt is left for a rerun on the same tree"
     return 1
   fi
+  # The rerun carries the steps that passed, so its own record can miss the flaky files of this one.
+  first_flaky=$(devbox_flaky)
   attempt=$((attempt + 1))
   say "attempt $attempt of $ATTEMPTS: the gate again on the same tree, with no new merge"
   if gate rerun; then
-    log_flaky "$first"
+    [[ -z $first_flaky ]] || printf '%s\n' "$first_flaky"
+    name_flaky "$first"
     return 0
   fi
   failed_steps "$gate_log"
   return 1
 }
 
-# A failure that passes the rerun on the same tree lands. Each of its files goes to `flaky.log`
-# with the date and the commit, so the operator can fix it at its cause.
-log_flaky() {
-  local first=$1 file stamp commit named=0
+# A failure that passes the rerun on the same tree lands, and its files are named here. Without a
+# devbox record that keeps them, each file also goes to `flaky.log` with the date and the commit,
+# so the operator can fix it at its cause.
+name_flaky() {
+  local first=$1 file stamp commit named=0 logged=1
+  devbox_flaky && logged=0
   stamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   commit=$(git rev-parse HEAD)
   while IFS= read -r file; do
     [[ -n $file ]] || continue
     say "flaky: $file"
-    printf '%s %s %s\n' "$stamp" "$commit" "$file" >>"$gate_marks/flaky.log"
+    [[ $logged -eq 0 ]] || printf '%s %s %s\n' "$stamp" "$commit" "$file" >>"$gate_marks/flaky.log"
     named=1
   done < <(results failed "$first")
   [[ $named -eq 1 ]] || say "gate: green on the rerun, and the first run named no failed file"
@@ -425,6 +475,16 @@ for entry in sys.stdin.read().split("\0"):
         print(entry)'
 }
 
+# The landed files that decide what passes, such as a CI workflow. The landing goes on, and the
+# report names them. Without rename detection, a gate file that moved away counts too.
+name_gate_files() {
+  local from=$1 to=$2 path
+  [[ ${#gate_globs[@]} -gt 0 ]] || return 0
+  while IFS= read -r path; do
+    [[ -z $path ]] || say "gate file changed: $path"
+  done < <(git diff --name-only --no-renames "$from" "$to" -- "${gate_globs[@]}")
+}
+
 # `harness.land.removeWorktree`: a landed branch needs no worktree. It runs last, because it
 # removes the folder that this script runs in. The main checkout and a worktree that holds a
 # changed, untracked or unrebuildable file stay, with one line that says why.
@@ -568,7 +628,9 @@ while [[ $attempt -lt $ATTEMPTS ]]; do
   fi
 
   gate_green=1
-  if ! gate; then
+  if gate; then
+    devbox_flaky || true
+  else
     failed_steps "$gate_log"
     rerun_on_same_tree || gate_green=0
   fi
@@ -629,6 +691,7 @@ done
 
 new=$(git rev-parse "$base")
 say "landed $branch on $base at $(git rev-parse --short "$base")"
+name_gate_files "$was" "$new"
 
 # Prove the checkout took the landing, rather than assume it. Only the paths the landing wrote:
 # a peer's dirty file elsewhere is theirs, and the hook leaves it alone by design.

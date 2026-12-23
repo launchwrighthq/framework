@@ -1,12 +1,14 @@
-// `lw verify [--target <name>] [--all] [--base <ref>] [--no-test]`: the gate. It runs
-// the steps of config `ci.gate`, then the steps of `moduleSteps` (`lw check` first), then
-// `lw test --gate` on a test target as the last step unless
-// `--no-test` is given (the gate workflow runs `lw test` in shards). A step with `on: 'target'` runs
-// on that target through `lw test exec`. The target is `--target`, else `local` with `CI=true`,
-// else `testing.targets.full`.
+// `lw verify [--local | --devbox | --target <name>] [--all] [--base <ref>] [--no-test]`: the gate. It
+// runs the steps of config `ci.gate`, then the steps of `moduleSteps` (`lw check` first), then
+// `lw test --gate` on a test target as the last step unless `--no-test` is given (the gate workflow
+// runs `lw test` in shards). When that step is `devbox verify`, devbox runs the `ci.gate` steps of
+// `.devbox/steps`, and `lw verify` leaves them out. A step with `on: 'target'` runs on the target
+// through `lw test exec`. The target is the one a flag names, else `local` with `CI=true`, else
+// `testing.targets.full`.
 import { type App, CLOCK, CONFIG, type ConfigStore, LaunchwrightError } from '@launchwrighthq/kernel';
+import { UsageError } from '@launchwrighthq/kernel/args';
 import { type TestingConfig, testingConfig } from '@launchwrighthq/testing';
-import { gateResultLine, HUNG_CODE, parseGateResultLine, pickTarget, type StepFailure, unattributed } from '@launchwrighthq/testing/commands';
+import { gateResultLine, gateStepsHere, HUNG_CODE, parseGateResultLine, pickTarget, placeOf, placeWords, runsVerify, staleSteps, type StepFailure, unattributed } from '@launchwrighthq/testing/commands';
 import type { CiConfig, GateStep } from '../config.mts';
 import { parseFlags } from '../services/flags.mts';
 import { runGate, type StepReport } from '../services/gate.mts';
@@ -36,17 +38,11 @@ const STEP_ENV = { LW_SHELL_CONFIG: '1' };
 /** The name of the last gate step, and its key in the result record. */
 const TEST_STEP = 'lw test';
 
-/**
- * The test targets that run `lw test --gate` as `devbox verify`: the drivers `devbox-ssh` and
- * `devbox-runpod` of the testing module. The devbox watchdog limits that run and resumes it from
- * its ledger, so a budget kill here would only lose the ledger.
- */
-const DEVBOX_TARGETS: ReadonlySet<string> = new Set(['devbox-ssh', 'devbox-runpod']);
-
 const USAGE = [
-  'usage: lw verify [--target <name>] [--all] [--base <ref>] [--no-test] [--retry-failed]',
-  '  --target   the test target of the lw test step (default: local with CI=true, else testing.targets.full)',
-  '  --all      run every step and lw test --all, without test impact',
+  'usage: lw verify [--local | --devbox | --target <name>] [--all] [--base <ref>] [--no-test] [--retry-failed]',
+  '  --local    run the lw test step on this machine, --devbox on a devbox host, --target <name> on another test target',
+  '             (default: this machine with CI=true, else testing.targets.full)',
+  '  --all      run every step here, also one whose when globs match no change; devbox still carries a step whose inputs did not change',
   '  --base     the branch to compare with for test impact (default: ci.base)',
   '  --no-test  run the steps of ci.gate without the lw test step',
   '  --retry-failed  carry the steps that passed in the last run, unless a file changed since then touches them',
@@ -63,18 +59,27 @@ function shellWord(word: string): string {
   return /^[A-Za-z0-9_@%+=:,./-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`;
 }
 
-/**
- * The last gate step: `lw test --gate` on `target`, with `--all` and `--base` as `lw verify` got
- * them. `--gate` makes a devbox target run `devbox verify`.
- */
-export function testStep(lw: string[], all: boolean, base: string, target: string): GateStep {
-  return { name: TEST_STEP, cmd: [...lw, 'test', '--gate', ...(all ? ['--all'] : []), '--base', base, '--target', target].map(shellWord).join(' ') };
+/** The last gate step: `lw test --gate`, with `--all` and `--base` as `lw verify` got them, and the words that name its place. */
+export function testStep(lw: string[], all: boolean, base: string, place: readonly string[]): GateStep {
+  return { name: TEST_STEP, cmd: [...lw, 'test', '--gate', ...(all ? ['--all'] : []), '--base', base, ...place].map(shellWord).join(' ') };
 }
 
-/** `step` as it runs: a step with `on: 'target'` becomes `lw test exec --target <target> <cmd>`. */
+/** `step` as it runs: a step with `on: 'target'` becomes `lw test exec <target words> <cmd>`. */
 export function placedStep(lw: string[], step: GateStep, target: string): GateStep {
   if (step.on !== 'target') return step;
-  return { ...step, cmd: [...lw, 'test', 'exec', '--target', target, step.cmd].map(shellWord).join(' ') };
+  return { ...step, cmd: [...lw, 'test', 'exec', ...placeWords(target), step.cmd].map(shellWord).join(' ') };
+}
+
+/** `gate` without the steps that `devbox verify` runs. A step that stays waits only for steps that stay. */
+function stepsHere(root: string, gate: readonly GateStep[]): GateStep[] {
+  const kept = gateStepsHere(root, gate);
+  const names = new Set(kept.map((s) => s.name));
+  return kept.map((s) => (s.after === undefined ? s : { ...s, after: s.after.filter((name) => names.has(name)) }));
+}
+
+/** The target that the flags of `lw verify` name, or undefined. */
+function placeFlag(flags: Record<string, string | true>): string | undefined {
+  return placeOf({ local: flags.local === true, devbox: flags.devbox === true, target: typeof flags.target === 'string' ? flags.target : undefined });
 }
 
 /**
@@ -128,37 +133,56 @@ function testingOf(config: ConfigStore): TestingConfig {
 }
 
 /**
- * Runs the steps of `ci.gate` here with budgets, then `lw test` on the test target. On a devbox
- * target the `lw test` step has no budget. Returns the exit code.
+ * Runs the steps of `ci.gate` here with budgets, then `lw test` on the test target. A `lw test` step
+ * that runs `devbox verify` has no budget: a kill would lose the ledger from which devbox resumes.
+ * Returns the exit code.
  */
 export async function gateCommand(args: string[], opts: VerifyCommandOptions): Promise<number> {
-  const parsed = parseFlags(args, ['base', 'target'], ['all', 'no-test', 'retry-failed']);
+  const parsed = parseFlags(args, ['base', 'target'], ['all', 'no-test', 'retry-failed', 'local', 'devbox']);
   if (typeof parsed === 'string') return usage(opts, parsed);
   if (parsed.rest.length > 0) return usage(opts, `unknown argument ${parsed.rest[0]}`);
-  const { all, base, target: flag } = parsed.flags;
+  const { all, base } = parsed.flags;
+  let flag: string | undefined;
+  try {
+    flag = placeFlag(parsed.flags);
+  } catch (err) {
+    if (!(err instanceof UsageError)) throw err;
+    return usage(opts, err.message);
+  }
   const noTest = parsed.flags['no-test'] === true;
-  if (noTest && typeof flag === 'string') return usage(opts, '--target sends the lw test step to a target; --no-test leaves that step out');
+  if (noTest && flag !== undefined) return usage(opts, `${placeWords(flag)[0]} names the place of the lw test step; --no-test leaves that step out`);
   const config = opts.app.get(CONFIG);
   const cfg = config.section<CiConfig>('ci');
   const env = typeof opts.env === 'object' ? opts.env : process.env;
-  const target = pickTarget({ cfg: testingOf(config), ci: env.CI === 'true', selected: false, flag: typeof flag === 'string' ? flag : undefined });
+  const ci = env.CI === 'true';
+  const testing = testingOf(config);
+  const target = pickTarget({ cfg: testing, ci, use: 'gate', flag });
+  // A CI job runs its tests in full, with no selection by devbox, unless a flag names the place.
+  const onDevbox = !noTest && !(ci && flag === undefined) && runsVerify(target, opts.cwd);
+  if (onDevbox && (await staleSteps(opts.cwd, testing, cfg.gate))) {
+    opts.err('.devbox/steps differs from ci.gate, the test folders or the testing config, so devbox would run old steps. Run lw test targets sync and commit the file.');
+    return 1;
+  }
+  const place = target === 'local' && flag === undefined && !onDevbox ? ['--direct'] : placeWords(target);
   const ref = typeof base === 'string' ? base : cfg.base;
   const lw = opts.lw ?? thisLw();
-  const steps = [...cfg.gate, ...moduleSteps(lw, opts.modules ?? [], cfg.gate)].map((s) => placedStep(lw, s, target));
+  const here = onDevbox ? stepsHere(opts.cwd, cfg.gate) : cfg.gate;
+  const steps = [...here, ...moduleSteps(lw, opts.modules ?? [], cfg.gate)].map((s) => placedStep(lw, s, target));
   let retry: GateRecord | undefined;
   if (parsed.flags['retry-failed'] === true) {
     const record = await readRecord(opts.cwd);
     if (record === null) return usage(opts, `--retry-failed needs the record of an earlier lw verify in ${RECORD_FILE}; run lw verify first`);
     retry = record;
   }
-  const watched = !noTest && DEVBOX_TARGETS.has(target);
-  if (watched) opts.out(`verify: ${TEST_STEP} runs on ${target} with no budget kill: the devbox watchdog owns its limit`);
+  if (onDevbox) opts.out(`verify: ${TEST_STEP} runs devbox verify on ${target} with no budget kill`);
+  const left = cfg.gate.filter((g) => !here.some((s) => s.name === g.name)).map((g) => g.name);
+  if (left.length > 0) opts.out(`verify: devbox runs ${left.join(', ')} from .devbox/steps`);
   const report = await runGate({
     root: opts.cwd,
-    steps: noTest ? steps : [...steps, testStep(lw, all === true, ref, target)],
+    steps: noTest ? steps : [...steps, testStep(lw, all === true, ref, place)],
     base: ref,
     budgetMs: cfg.budgetMs,
-    ...(watched ? { unbudgeted: new Set([TEST_STEP]) } : {}),
+    ...(onDevbox ? { unbudgeted: new Set([TEST_STEP]) } : {}),
     parallel: cfg.parallel,
     all: all === true,
     record: true,
