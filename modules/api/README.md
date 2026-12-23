@@ -365,11 +365,13 @@ method, the path and the input, and the response. A row lives `api.idempotency.t
 - The same key with the same request gives the stored response with `Idempotent-Replayed: true`.
 - The same key with another request gives 422 `api.idempotency.mismatch`.
 - The same key while the first request runs gives 409 `api.idempotency.running`.
-- A failed call frees the key, so the client can retry with it. With
+- A refusal (4xx) frees the key, so the client can retry with it. With
   `idempotency: { keepRefusals: true }`, a 4xx `HttpError` of the handler completes the key: a
   repeat gives the same status and body with `Idempotent-Replayed: true`, and the handler does not
-  run again. The other headers of the refusal are not stored. A 5xx, a 408, 425 or 429, a
-  `Response`, and a refusal before the handler (rate, permission, gate, input) still free the key.
+  run again. The other headers of the refusal are not stored. A 408, 425 or 429, a `Response`, and a
+  refusal before the handler (rate, permission, gate, input) still free the key.
+- A server fault (5xx) can come after a write, so the key stays taken. A repeat gives the same status
+  and code with `Idempotent-Replayed: true`. The client reads the state, then uses a new key.
 - A key that is not 1 to 255 visible ASCII characters gives 400 `api.idempotency.key`.
 - A call without a user counts by client address in the tenant of the request (`requestTenant`), so
   two tenant hosts never share a key.

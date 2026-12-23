@@ -147,8 +147,15 @@ describe('idempotency: { keepRefusals: true }', () => {
     expect(await post('/v1/kept')).toEqual({ ...first, replayed: 'true' });
   });
 
-  it('frees the key after a 5xx and after an answer that asks for a retry', async () => {
-    for (const status of [503, 429, 408, 425]) {
+  it('keeps the key taken after a 5xx, which can come after a write', async () => {
+    plan.status = 503;
+    const first = await post('/v1/kept');
+    expect(await post('/v1/kept')).toMatchObject({ status: 503, replayed: 'true', body: { error: { code: (first.body as { error: { code: string } }).error.code } } });
+    expect(plan.runs).toBe(1);
+  });
+
+  it('frees the key after an answer that asks for a retry', async () => {
+    for (const status of [429, 408, 425]) {
       plan.status = status;
       plan.runs = 0;
       await post('/v1/kept', `k-${status}`);
