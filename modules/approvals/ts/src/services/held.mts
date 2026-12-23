@@ -12,9 +12,22 @@ type Table = ScopedQuery<typeof requests>;
 /** True for an approved request that its kind keeps open. */
 export const isHeld = (r: Pick<ApprovalRequest, 'state' | 'reviewedBy'>): boolean => r.state === 'pending' && r.reviewedBy !== null;
 
-/** The refusal of a second review of an approved open request. */
+/** The refusal of a second approval of an approved open request. */
 export function heldError(r: Pick<ApprovalRequest, 'id' | 'kind'>): LaunchwrightError {
-  return new LaunchwrightError('approvals.held.conflict', `Approval request ${r.id} (kind "${r.kind}") is approved and stays open until its requester closes it.`, {
+  return new LaunchwrightError('approvals.held.conflict', `Approval request ${r.id} (kind "${r.kind}") is approved and stays open until its requester closes it or a reviewer rejects it.`, {
+    context: { id: r.id, kind: r.kind },
+  });
+}
+
+/** The refusal of a review by someone who saw another reviewer on the request, or none. */
+export function changedReviewer(r: Pick<ApprovalRequest, 'id' | 'kind' | 'state' | 'reviewedBy'>): LaunchwrightError {
+  if (isHeld(r)) return heldError(r);
+  return new LaunchwrightError('approvals.transition.conflict', `The reviewer of approval request ${r.id} changed. Load the request again.`, { context: { id: r.id, state: r.state } });
+}
+
+/** The refusal of a rejection that could not take back what the approval did. */
+export function keptError(r: Pick<ApprovalRequest, 'id' | 'kind'>): LaunchwrightError {
+  return new LaunchwrightError('approvals.reject.capability', `Approval request ${r.id} is approved, and kind "${r.kind}" has no reject() that takes the approval back.`, {
     context: { id: r.id, kind: r.kind },
   });
 }

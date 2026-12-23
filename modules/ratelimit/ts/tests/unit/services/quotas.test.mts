@@ -48,7 +48,7 @@ describe('Quotas.reserve', () => {
     idOf(await quotas.reserve([exportItem('a1')], 'o1'));
     idOf(await quotas.reserve([exportItem('a1')], 'o2'));
     const third = await quotas.reserve([exportItem('a1')], 'o3');
-    expect(third).toEqual({ refused: true, retryAfterMs: 14 * 3_600_000, policy: 'exports.daily' });
+    expect(third).toMatchObject({ refused: true, retryAfterMs: 14 * 3_600_000, policy: 'exports.daily' });
     expect((await quotas.usage('exports.daily', 'a1')).held).toBe(2);
   });
 
@@ -81,6 +81,87 @@ describe('Quotas.reserve', () => {
     idOf(await quotas.reserve([item], 'o1'));
     expect(await quotas.reserve([item], 'o2')).toMatchObject({ refused: true });
     expect(read).toContain('hard_limit.pdf.exports');
+  });
+});
+
+describe('Quotas.reserve windows', () => {
+  const day = { day: '2026-11-16', resetAt: Date.parse('2026-11-17T00:00:00Z') };
+
+  it('answers the counts of each window with the new hold', async () => {
+    await quotas.commit(idOf(await quotas.reserve([exportItem('a1')], 'o1')));
+    const held = await quotas.reserve([exportItem('a1')], 'o2');
+    expect(held.windows).toEqual([
+      { policy: 'exports.daily', subject: 'a1', ...day, limit: 2, used: 1, held: 1, remaining: 0 },
+      { policy: 'exports.group', subject: 'g1', ...day, limit: 3, used: 1, held: 1, remaining: 1 },
+    ]);
+    expect(held.windows[0]).toEqual(await quotas.usage('exports.daily', 'a1'));
+  });
+
+  it('answers the counts of a refusal without the refused cost', async () => {
+    idOf(await quotas.reserve([exportItem('a1')], 'o1'));
+    const refused = await quotas.reserve([exportItem('a1', { cost: 2 })], 'o2');
+    expect(refused).toMatchObject({
+      refused: true,
+      windows: [
+        { policy: 'exports.daily', used: 0, held: 1, remaining: 1 },
+        { policy: 'exports.group', used: 0, held: 1, remaining: 2 },
+      ],
+    });
+  });
+});
+
+describe('Quotas.refund', () => {
+  const committed = async (cost: number): Promise<string> => {
+    const id = idOf(await quotas.reserve([exportItem('a1', { cost })], 'o1'));
+    await quotas.commit(id);
+    return id;
+  };
+
+  it('gives a part of a committed cost back to each window, and at most the cost that is left', async () => {
+    const id = await committed(2);
+    expect(await quotas.refund(id, { cost: 1 })).toBe(true);
+    expect(await quotas.usage('exports.daily', 'a1')).toMatchObject({ used: 1, held: 0, remaining: 1 });
+    expect(await quotas.usage('exports.group', 'g1')).toMatchObject({ used: 1 });
+    expect(await quotas.refund(id, { cost: 5 })).toBe(true);
+    expect(await quotas.refund(id, { cost: 1 })).toBe(false);
+    expect((await quotas.usage('exports.daily', 'a1')).used).toBe(0);
+    expect(seen.filter(([name]) => name === 'ratelimit.quota_refunded')).toEqual([
+      ['ratelimit.quota_refunded', { reservationId: id, cost: 1 }],
+      ['ratelimit.quota_refunded', { reservationId: id, cost: 1 }],
+    ]);
+  });
+
+  it('gives the whole cost back once and keeps the use of other reservations', async () => {
+    const id = await committed(1);
+    await committed(1);
+    expect(await quotas.refund(id)).toBe(true);
+    expect(await quotas.refund(id)).toBe(false);
+    await quotas.commit(id);
+    expect(await quotas.usage('exports.daily', 'a1')).toMatchObject({ used: 1, held: 0 });
+  });
+
+  it('gives nothing back for a hold that is open or released', async () => {
+    const id = idOf(await quotas.reserve([exportItem('a1')], 'o1'));
+    expect(await quotas.refund(id)).toBe(false);
+    expect((await quotas.usage('exports.daily', 'a1')).held).toBe(1);
+    await quotas.release(id);
+    expect(await quotas.refund(id)).toBe(false);
+  });
+
+  it('refuses an unknown reservation and a cost that is no positive integer', async () => {
+    await expect(quotas.refund('00000000-0000-4000-8000-000000000000')).rejects.toMatchObject({ code: 'ratelimit.quota.reservation.unknown' });
+    await expect(quotas.refund(await committed(1), { cost: 0 })).rejects.toMatchObject({ code: 'ratelimit.cost' });
+  });
+
+  it('rolls back with the transaction of the caller', async () => {
+    const id = await committed(1);
+    const stop = new Error('stop');
+    const work = db.transaction(async (tx) => {
+      await quotas.refund(id, { tx });
+      throw stop;
+    });
+    await expect(work).rejects.toBe(stop);
+    expect((await quotas.usage('exports.daily', 'a1')).used).toBe(1);
   });
 });
 

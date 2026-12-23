@@ -177,6 +177,9 @@ app.get(RETENTION).policy({ name: 'exports', days: 7, prune: (cutoff) => exports
 - A prune policy calls its own `prune(cutoff)`.
 - The name defaults to the physical table name. A second policy with the same name throws
   `abuse.retention.duplicate`. `retention.days.<name>` replaces the days of a policy.
+- `days` is an integer of 1 or more, or a function that gives one, for example from dynamic config.
+  Each run and `policies()` call the function. Registration calls it once for a check. A bad value
+  during a run fails that policy with `abuse.retention.days` and deletes nothing.
 - `abuseProvider` schedules job `abuse.retention` on `retention.cron` (default `17 3 * * *`, 03:17
   UTC) through `schedule()` of `queue`. The job takes leader lock `abuse.retention`
   (`pg_try_advisory_lock(7321002, hashtext('abuse.retention'))`). When another process holds it,

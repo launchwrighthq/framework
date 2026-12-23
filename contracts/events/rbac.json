@@ -12,6 +12,7 @@
     "name": {
       "enum": [
         "rbac.role_created",
+        "rbac.role_updated",
         "rbac.role_deleted",
         "rbac.role_assigned",
         "rbac.role_unassigned",
@@ -26,6 +27,9 @@
   "oneOf": [
     {
       "$ref": "#/$defs/rbac.role_created"
+    },
+    {
+      "$ref": "#/$defs/rbac.role_updated"
     },
     {
       "$ref": "#/$defs/rbac.role_deleted"
@@ -77,6 +81,47 @@
             "roleId",
             "slug",
             "tenantId"
+          ]
+        }
+      }
+    },
+    "rbac.role_updated": {
+      "title": "roleUpdated",
+      "description": "The label of a role changed.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "rbac.role_updated"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "roleId": {
+              "type": "string"
+            },
+            "slug": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "roleId",
+            "slug",
+            "tenantId",
+            "label"
           ]
         }
       }
@@ -264,6 +309,15 @@
         "roleId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
         "slug": "editor",
         "tenantId": "0193a5f4-0000-7000-8000-000000000001"
+      }
+    },
+    {
+      "name": "rbac.role_updated",
+      "payload": {
+        "roleId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "slug": "editor",
+        "tenantId": "0193a5f4-0000-7000-8000-000000000001",
+        "label": "Senior editor"
       }
     },
     {

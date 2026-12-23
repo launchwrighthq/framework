@@ -6,7 +6,7 @@ import { requestGrants, requestTenant, requirePermission } from '@launchwrighthq
 import { AUTH, CONSOLE_KINDS, SESSIONS } from '../tokens.mts';
 import { cookieSession } from './acting-account.mts';
 import { routeAudience, unknownAudience } from './audiences.mts';
-import { bearerToken, requestPlace } from './request.mts';
+import { bearerToken, requestPlace, sessionScheme } from './request.mts';
 import type { SessionActor } from './sessions.mts';
 
 /**
@@ -27,7 +27,8 @@ export function sessionActorOf(ctx: RequestContext): SessionActor | undefined {
 /**
  * Reads the session and sets `ctx.actor` when it is live. A request with `Authorization: Session
  * <token>` counts only as a `bearer` session, and a request without it only through the session
- * cookie as a `cookie` session. Only the cookie and the sessions of the audience of the route
+ * cookie as a `cookie` session. A malformed token of the scheme `Session` gives no session, also
+ * beside a live cookie. Another scheme is for the guard of its method. Only the cookie and the sessions of the audience of the route
  * count (`sessionAudience`, else `default`). A cookie request with the header of `auth.accounts.header`
  * acts as the user it names (`cookieSession`). A session of another tenant than the request scope does not
  * count. Without a bound tenant, the session's tenant becomes the tenant of the request, so this
@@ -44,7 +45,9 @@ export async function attachSession(ctx: RequestContext): Promise<SessionActor |
   const picked =
     bearer !== undefined
       ? await sessions.verify(bearer, { transport: 'bearer', place, audience: routeAudience(ctx.route) }).then((session) => (session === null ? null : { session, pinned: false }))
-      : await cookieSession(ctx, place);
+      : sessionScheme(ctx.req)
+        ? null
+        : await cookieSession(ctx, place);
   if (picked === null) return undefined;
   const { session, pinned } = picked;
   const tenant = requestTenant(ctx);

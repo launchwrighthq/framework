@@ -10,6 +10,7 @@ import type { SignedIn, SignInOutcome, SignInRequest } from '../services/auth.mt
 import { clearCookie, readCookie, setCookie, withCookies } from '../services/cookies.mts';
 import { randomToken, signValue, verifySigned } from '../services/crypto.mts';
 import { authError, parseInput } from '../services/errors.mts';
+import { factsOfSession, signFacts } from '../services/facts.mts';
 import { attachSession, sessionActorOf } from '../services/guard.mts';
 import { clientFacts, requestPlace } from '../services/request.mts';
 import type { SessionActor, SessionInfo } from '../services/sessions.mts';
@@ -30,6 +31,13 @@ export const OIDC_COOKIE = '__Host-lw_oidc';
  */
 export const ORIGIN_COOKIE = '__Host-lw_origin';
 
+/**
+ * The signed facts of a sign-in that ended with a redirect. `GET /auth/session` answers them for the
+ * session that they came with.
+ */
+export const FACTS_COOKIE = '__Host-lw_facts';
+const FACTS_SECONDS = 300;
+
 /** The CSRF value of the magic-link confirm form. `HttpOnly`, `SameSite=Strict`. */
 export const LINK_CSRF_COOKIE = '__Host-lw_link';
 
@@ -45,6 +53,7 @@ export function signInRequest(ctx: RequestContext, method?: string): SignInReque
   const origin = config.baseUrl?.replace(/\/+$/, '') ?? ctx.url.origin;
   const base = ctx.route?.basePrefix ?? '/auth';
   const trusted = readCookie(ctx.req, TRUSTED_COOKIE);
+  const { telegram } = config.handoff;
   return {
     tenantId: ctx.get(TENANT_SCOPE).tenantId,
     ...(ctx.ip !== undefined ? { ip: ctx.ip } : {}),
@@ -55,6 +64,7 @@ export function signInRequest(ctx: RequestContext, method?: string): SignInReque
     place: requestPlace(ctx),
     audience: routeAudience(ctx.route),
     ...(trusted !== undefined ? { trustedCookie: trusted } : {}),
+    ...(typeof telegram === 'function' ? { telegramHandoff: async () => telegram(ctx, 'telegram') } : {}),
     ...clientFacts(ctx.req),
     ...visitorOf(ctx),
   };
@@ -96,7 +106,16 @@ async function outcomeCookies(ctx: RequestContext, outcome: SignInOutcome): Prom
 
 /** The body of a session outcome: the session, and the token of a `bearer` session. */
 function sessionOutcomeBody(outcome: SignedIn): Record<string, unknown> {
-  return { ...sessionBody(outcome.session), created: outcome.how === 'created', ...(outcome.session.transport === 'bearer' ? { sessionToken: outcome.token } : {}) };
+  return { ...sessionBody(outcome.session), created: outcome.how === 'created', ...factsBody(outcome), ...tokenBody(outcome) };
+}
+
+/** The token of a `bearer` session. Another session has its token in the cookie only. */
+function tokenBody(outcome: SignedIn): Record<string, unknown> {
+  return outcome.session.transport === 'bearer' ? { sessionToken: outcome.token } : {};
+}
+
+function factsBody(outcome: SignedIn): Record<string, unknown> {
+  return outcome.facts === undefined ? {} : { facts: outcome.facts };
 }
 
 /** A JSON answer: `{ sessionId, userId, ... }`, or `{ secondFactor: 'totp' }` with the challenge cookie. */
@@ -107,9 +126,10 @@ async function jsonOutcome(ctx: RequestContext, outcome: SignInOutcome): Promise
 
 /** A 303 to `auth.redirects.afterSignIn`, or to `secondFactor` when the user has TOTP on. */
 async function redirectOutcome(ctx: RequestContext, outcome: SignInOutcome, extra: string[] = []): Promise<Response> {
-  const { redirects } = service(ctx).config;
+  const { redirects, secret } = service(ctx).config;
   const location = outcome.kind === 'session' ? redirects.afterSignIn : redirects.secondFactor;
-  return withCookies(new Response(null, { status: 303, headers: { location, 'cache-control': 'no-store' } }), [...(await outcomeCookies(ctx, outcome)), ...extra]);
+  const facts = outcome.kind === 'session' && outcome.facts !== undefined ? [setCookie(FACTS_COOKIE, signFacts(secret, outcome.session.id, outcome.facts), { maxAge: FACTS_SECONDS })] : [];
+  return withCookies(new Response(null, { status: 303, headers: { location, 'cache-control': 'no-store' } }), [...(await outcomeCookies(ctx, outcome)), ...facts, ...extra]);
 }
 
 function started(result: StartResult): Response {
@@ -191,12 +211,12 @@ export async function confirmMagicLink({ ctx, input }: HandlerArgs): Promise<Res
   const { token, csrf } = parseInput(confirmInput, input);
   const cookie = readCookie(ctx.req, LINK_CSRF_COOKIE);
   if (cookie === undefined || !safeEqual(cookie, csrf)) throw authError(403, 'auth.csrf.invalid', 'Open the sign-in link again');
-  const outcome = await service(ctx).signIn('magic-link', { token }, signInRequest(ctx));
+  const outcome = await service(ctx).signIn(service(ctx).methods.linkMethod(), { token }, signInRequest(ctx));
   if (!wantsJson(ctx)) return redirectOutcome(ctx, outcome, [clearCookie(LINK_CSRF_COOKIE)]);
   const { redirects } = service(ctx).config;
   const body =
     outcome.kind === 'session'
-      ? { ...sessionBody(outcome.session), created: outcome.how === 'created', next: redirects.afterSignIn }
+      ? { ...sessionBody(outcome.session), created: outcome.how === 'created', ...factsBody(outcome), next: redirects.afterSignIn }
       : { secondFactor: 'totp', next: redirects.secondFactor };
   return withCookies(Response.json(body), [...(await outcomeCookies(ctx, outcome)), clearCookie(LINK_CSRF_COOKIE)]);
 }
@@ -204,13 +224,16 @@ export async function confirmMagicLink({ ctx, input }: HandlerArgs): Promise<Res
 /**
  * `GET /auth/options`: the sign-in methods that are on and the redirect targets, for the sign-in
  * screens. `password: { names: true }` says that the password method takes a user name.
+ * `idTokenOnly` lists the methods that take a posted ID token and have no redirect to start.
  */
 export async function signInOptions({ ctx }: HandlerArgs): Promise<Record<string, unknown>> {
   const auth = service(ctx);
   const { methods, redirects } = auth.config;
   const password = auth.methods.enabled('password') ? auth.methods.method('password') : undefined;
   const names = password instanceof PasswordMethod && password.config.nameDomain !== undefined;
-  return { default: methods.default, methods: [...new Set([methods.default, ...Object.keys(methods.drivers)])], redirects, ...(names ? { password: { names: true } } : {}) };
+  const on = [...new Set([methods.default, ...Object.keys(methods.drivers)])];
+  const idTokenOnly = on.filter((name) => auth.methods.method(name).supports('id-token') && !auth.methods.method(name).supports('redirect'));
+  return { default: methods.default, methods: on, redirects, ...(names ? { password: { names: true } } : {}), ...(idTokenOnly.length > 0 ? { idTokenOnly } : {}) };
 }
 
 /** `POST /auth/otp` `{ email }`: sends a 6-digit code. */
@@ -231,6 +254,11 @@ export async function passwordSignIn({ ctx, input }: HandlerArgs): Promise<Respo
 /** `POST /auth/telegram/initdata` `{ initData }`: the Mini App sign-in. */
 export async function telegramInitData({ ctx, input }: HandlerArgs): Promise<Response> {
   return jsonOutcome(ctx, await service(ctx).signIn('telegram-initdata', input, signInRequest(ctx)));
+}
+
+/** `POST /auth/device` `{ secret }`: the guest account of a native install. */
+export async function deviceSignIn({ ctx, input }: HandlerArgs): Promise<Response> {
+  return jsonOutcome(ctx, await service(ctx).signIn('device', input, signInRequest(ctx)));
 }
 
 /** `GET /auth/oidc/:method/start`: 302 to the provider, with the state in a signed cookie. */
@@ -269,19 +297,20 @@ export async function oidcCallback({ ctx }: HandlerArgs): Promise<Response> {
   return redirectOutcome(ctx, outcome, [clearCookie(OIDC_COOKIE)]);
 }
 
-/** `POST /auth/oidc/:method/id-token` `{ idToken }`: the popup flow of Telegram Login. */
+/** `POST /auth/oidc/:method/id-token` `{ idToken, nonce? }`: a token of a popup or of a native app. A `nonce` must match the one of the token. */
 export async function oidcIdToken({ ctx, input }: HandlerArgs): Promise<Response> {
   const method = ctx.params.method ?? '';
-  const { idToken } = parseInput(z.object({ idToken: z.string() }), input);
-  return jsonOutcome(ctx, await service(ctx).signIn(method, { idToken }, signInRequest(ctx, method)));
+  const posted = parseInput(z.object({ idToken: z.string(), nonce: z.string().optional() }), input);
+  return jsonOutcome(ctx, await service(ctx).signIn(method, posted, signInRequest(ctx, method)));
 }
 
-/** `GET /auth/session`: the current session, with the banner flag of an impersonation. */
+/** `GET /auth/session`: the current session, with the banner flag of an impersonation, and for 5 minutes the facts of a redirect sign-in. */
 export async function currentSession({ ctx }: HandlerArgs): Promise<Record<string, unknown>> {
   const actor = actorOf(ctx);
   const s = await ctx.get(SESSIONS).get(actor.sessionId);
   if (s === null) throw authError(401, 'auth.unauthenticated', 'Sign in first');
-  return { ...sessionBody(s), tenantId: s.tenantId };
+  const facts = factsOfSession(service(ctx).config.secret, readCookie(ctx.req, FACTS_COOKIE), s.id);
+  return { ...sessionBody(s), tenantId: s.tenantId, ...(facts !== undefined ? { facts } : {}) };
 }
 
 /** `POST /auth/sessions/:id/revoke`. The user's own session, or any with `auth.revoke`. */
@@ -359,7 +388,7 @@ export async function totpVerify({ ctx, input }: HandlerArgs): Promise<Response>
       signInRequest(ctx),
     );
     const extra = done.trusted === undefined ? [] : [setCookie(TRUSTED_COOKIE, done.trusted.value, { maxAge: (done.trusted.expiresAt.getTime() - ctx.get(CLOCK).now()) / 1000 })];
-    return withCookies(Response.json(sessionBody(done.session)), [...(await outcomeCookies(ctx, done)), ...extra]);
+    return withCookies(Response.json({ ...sessionBody(done.session), ...factsBody(done), ...tokenBody(done) }), [...(await outcomeCookies(ctx, done)), ...extra]);
   }
   const actor = await attachSession(ctx);
   if (actor === undefined) throw authError(401, 'auth.unauthenticated', 'Sign in first');

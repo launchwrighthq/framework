@@ -7,6 +7,7 @@ import type { HandlerArgs, HttpError, RequestContext } from '@launchwrighthq/htt
 import { CLOCK, z } from '@launchwrighthq/kernel';
 import { identityUnlinked } from '../events.mts';
 import { DEFAULT_AUDIENCE } from '../services/audiences.mts';
+import { continuationBody, continuationInput } from '../services/continuation.mts';
 import { authError, parseInput } from '../services/errors.mts';
 import { attachSession } from '../services/guard.mts';
 import { type LinkOutcome, type LinkPlan, linkRefused } from '../services/linker.mts';
@@ -15,6 +16,7 @@ import { requireStepUp } from '../services/second-factor.mts';
 import type { SessionActor } from '../services/sessions.mts';
 import { ACCOUNT_LINKER, AUTH, AUTH_ACTIVITY, LINK_TOKENS, USERS, VISITORS } from '../tokens.mts';
 import { actorOf, signInRequest } from './handlers.mts';
+import { handoffUrl } from './handoff-url.mts';
 
 /** The token kinds that a peek and a confirm take. */
 const CONFIRM_KINDS: readonly LinkTokenKind[] = ['connect', 'app-link', 'visitor-sign-in'];
@@ -76,30 +78,39 @@ export async function linkWithMethod(ctx: RequestContext, actor: SessionActor, m
   return ctx.get(ACCOUNT_LINKER).claim(actor.tenantId, actor.userId, identity, 'link', actor.userId, actor.sessionId);
 }
 
+const linkStartInput = z.object({ continuation: continuationInput.optional() });
+
 /**
  * `POST /auth/link/:method/start`: starts a link of a provider to the session user.
  * - A redirect method (`google`, `telegram-oidc`): `{ redirect }` to its start with `?link=1`.
- * - A code method (`email-otp`): sends the code (`{ sent }`); `link.confirm` with `{ method, input }` ends it.
+ * - A code method (`email-otp`): sends the code without a link (`{ sent }`); `link.confirm` with `{ method, input }` ends it.
  * - `telegram`: a `connect` token and `{ url }` of `auth.handoff.telegram`, for the Mini App to confirm.
+ * - `app`: an `app-link` token and `{ url }` of `auth.handoff.app`.
+ * With `onePerProvider`, a user who holds the provider gets 409 `auth.identity.provider`, and nothing
+ * goes out. `telegram` and `app` take a `continuation` that the confirm answers. In the other methods
+ * this browser ends the link, so they refuse one.
  */
 export async function startLink({ ctx, input }: HandlerArgs): Promise<Response> {
   const actor = actorOf(ctx);
   const method = ctx.params.method ?? '';
   const auth = ctx.get(AUTH);
+  const { continuation } = parseInput(linkStartInput, input ?? {});
   if (method === 'telegram' || method === 'app') {
-    const template = method === 'telegram' ? auth.config.handoff.telegram : auth.config.handoff.app;
-    if (template === undefined) throw authError(400, 'auth.handoff.target', `Config auth.handoff.${method} is not set`);
+    if (method === 'telegram') await ctx.get(USERS).assertProviderFree(actor.tenantId, actor.userId, 'telegram');
+    const urlOf = await handoffUrl(ctx, method);
     const kind = method === 'telegram' ? 'connect' : 'app-link';
-    const { token, row } = await ctx.get(LINK_TOKENS).mint({ tenantId: actor.tenantId, kind, userId: actor.userId, audience: actor.audience ?? DEFAULT_AUDIENCE, intent: 'link' });
-    return Response.json({ url: template.replace('{token}', token), expiresAt: row.expiresAt.toISOString() });
+    const { token, row } = await ctx.get(LINK_TOKENS).mint({ tenantId: actor.tenantId, kind, userId: actor.userId, audience: actor.audience ?? DEFAULT_AUDIENCE, intent: 'link', ...continuationBody(continuation) });
+    return Response.json({ url: urlOf(token), expiresAt: row.expiresAt.toISOString() });
   }
   const driver = auth.methods.method(method);
+  if (continuation !== undefined) throw authError(400, 'auth.input.invalid', `Field "continuation" works with telegram and app, not with "${method}"`);
+  if (driver.provider !== undefined) await ctx.get(USERS).assertProviderFree(actor.tenantId, actor.userId, driver.provider);
   if (driver.supports('redirect')) {
     const base = ctx.route?.basePrefix ?? '/auth';
     return Response.json({ redirect: `${base}/oidc/${encodeURIComponent(method)}/start?link=1` });
   }
   if (method === 'magic-link' || !driver.supports('start')) throw authError(400, 'auth.link.method', `Method "${method}" cannot link an account`);
-  const result = await auth.start(method, input, signInRequest(ctx, method));
+  const result = await auth.start(method, input, { ...signInRequest(ctx, method), codeOnly: true });
   return Response.json({ sent: result.sent === true }, { status: 202 });
 }
 
@@ -150,7 +161,7 @@ const confirmInput = z.union([z.object({ token: z.string().min(1) }), z.object({
  * `POST /auth/link/confirm` `{ token }` or `{ method, input }`: spends the token, then claims; or
  * verifies a method proof, then claims. Gives `{ action }`: `linked`, `nothing`, `merged`,
  * `switched` (the caller's session now belongs to the kept user), or `handed-off` (a visitor
- * sign-in: the waiting browser takes the session). A refused plan gives 409 and spends nothing.
+ * sign-in: the waiting browser takes the session), and the `continuation` of the token. A refused plan gives 409 and spends nothing.
  */
 export async function confirmLink({ ctx, input }: HandlerArgs): Promise<Record<string, unknown>> {
   const actor = actorOf(ctx);
@@ -168,9 +179,9 @@ export async function confirmLink({ ctx, input }: HandlerArgs): Promise<Record<s
   if (spent === null) throw invalidLink();
   if (plan.action === 'sign-in') {
     if (spent.visitorId === null) throw invalidLink();
-    await ctx.get(VISITORS).setPending(actor.tenantId, spent.visitorId, actor.userId, { audience: actor.audience ?? DEFAULT_AUDIENCE });
-    return { action: 'handed-off', userId: actor.userId };
+    await ctx.get(VISITORS).setPending(actor.tenantId, spent.visitorId, actor.userId, { audience: actor.audience ?? DEFAULT_AUDIENCE, continuation: spent.continuation });
+    return { action: 'handed-off', userId: actor.userId, ...continuationBody(spent.continuation) };
   }
-  const done = await ctx.get(ACCOUNT_LINKER).run(actor.tenantId, actor.userId, plan, 'link', actor.userId, actor.sessionId);
-  return { action: done.action, userId: done.userId };
+  const done = await ctx.get(ACCOUNT_LINKER).run(actor.tenantId, actor.userId, plan, 'link', actor.userId, actor.sessionId, spent.continuation ?? undefined);
+  return { action: done.action, userId: done.userId, ...continuationBody(spent.continuation) };
 }

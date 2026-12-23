@@ -262,6 +262,80 @@ def test_refuses_to_settle_an_unknown_reservation(sync_engine: Engine, quotas: Q
     assert info.value.code == "ratelimit.quota.reservation.unknown"
 
 
+def test_answers_the_counts_of_each_window_of_a_reserve(
+    sync_engine: Engine, quotas: Quotas
+) -> None:
+    child, group = subject(), subject()
+    held = reserve_sync(sync_engine, quotas, child, group)
+    counts = [(w.policy, w.subject, w.limit, w.used, w.held, w.remaining) for w in held.windows]
+    assert counts == [("exports.daily", child, 2, 0, 1, 1), ("exports.group", group, 3, 0, 1, 2)]
+    with sync_engine.connect() as conn:
+        usage = quota.usage_sync(conn, quotas, "exports.daily", child, tz=TZ)
+    assert (held.windows[0], held.windows[0].subject) == (usage, usage.subject)
+    refused = reserve_sync(sync_engine, quotas, child, group, 2)
+    assert isinstance(refused, QuotaRefused)
+    assert [(w.held, w.remaining) for w in refused.windows] == [(1, 1), (1, 2)]
+
+
+def committed(engine: Engine, quotas: Quotas, child: str, group: str, cost: int) -> str:
+    held = reserve_sync(engine, quotas, child, group, cost)
+    with engine.begin() as conn:
+        quota.commit_sync(conn, quotas, held.id)
+    return str(held.id)
+
+
+def used(engine: Engine, *subjects: str) -> list[int]:
+    return [w["used"] for w in windows(engine, *subjects)]
+
+
+def test_refunds_a_part_of_a_committed_cost_and_at_most_the_rest(
+    sync_engine: Engine, quotas: Quotas
+) -> None:
+    child, group = subject(), subject()
+    rid = committed(sync_engine, quotas, child, group, 2)
+    with sync_engine.begin() as conn:
+        assert quota.refund_sync(conn, quotas, rid, cost=1)
+    assert used(sync_engine, child, group) == [1, 1]
+    with sync_engine.begin() as conn:
+        assert quota.refund_sync(conn, quotas, rid, cost=9)
+        assert not quota.refund_sync(conn, quotas, rid)
+    assert used(sync_engine, child, group) == [0, 0]
+
+
+def test_refunds_nothing_of_an_open_hold_and_refuses_an_unknown_id(
+    sync_engine: Engine, quotas: Quotas
+) -> None:
+    child, group = subject(), subject()
+    held = reserve_sync(sync_engine, quotas, child, group)
+    with sync_engine.begin() as conn:
+        assert not quota.refund_sync(conn, quotas, held.id)
+    assert [w["held"] for w in windows(sync_engine, child)] == [1]
+    with sync_engine.connect() as conn, pytest.raises(LaunchwrightError) as info:
+        quota.refund_sync(conn, quotas, str(uuid.uuid4()))
+    assert info.value.code == "ratelimit.quota.reservation.unknown"
+
+
+async def test_refunds_a_reservation_once_when_two_callers_refund_it(
+    sync_engine: Engine, db_url: str, quotas: Quotas
+) -> None:
+    child, group = subject(), subject()
+    rid = committed(sync_engine, quotas, child, group, 1)
+    committed(sync_engine, quotas, child, group, 1)
+    engine = create_engine(db_url, poolclass=NullPool)
+    try:
+        async with engine.connect() as first, engine.connect() as second, engine.connect() as probe:
+            assert await quota.refund(first, quotas, rid)
+            pid = (await second.execute(text("SELECT pg_backend_pid()"))).scalar()
+            waiting = asyncio.create_task(quota.refund(second, quotas, rid))
+            await until_it_waits_on_a_lock(probe, pid)
+            await first.commit()
+            assert not await waiting
+            await second.commit()
+    finally:
+        await engine.dispose()
+    assert used(sync_engine, child, group) == [1, 1]
+
+
 async def test_makes_a_second_reserve_wait_for_the_first_and_refuses_it(
     sync_engine: Engine, db_url: str, quotas: Quotas
 ) -> None:

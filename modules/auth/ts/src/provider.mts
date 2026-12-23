@@ -62,7 +62,7 @@ import {
   VISITORS,
 } from './tokens.mts';
 
-/** The mail templates of auth: `auth.magic-link` (`url`, `minutes`) and `auth.email-otp` (`code`, `minutes`). */
+/** The mail templates of auth: `auth.magic-link` (`url`, `minutes`), `auth.email-otp` (`code`, `minutes`) and `auth.email-code-link` (`code`, `url`, `minutes`). */
 export const AUTH_MAIL_TEMPLATES = fileURLToPath(new URL('../mail/', import.meta.url));
 
 /** The schedule name of job `auth.purge`: daily at 03:17. */
@@ -113,7 +113,7 @@ export const authProvider = provider({
     app.singleton(AUTH_ACTIVITY, (c) => new AuthActivity(c.get(DB), () => c.get(AUTH_EVENT_SINK)));
     app.singleton(AUTH_METHODS, (c) => new AuthMethodManager(cfg.methods, c));
     app.singleton(AUTH_SECOND_FACTORS, (c) => new SecondFactorManager({ default: cfg.secondFactor.default, drivers: cfg.secondFactor.drivers }, c));
-    app.singleton(USERS, (c) => new UserRepository(c.get(DB), c.get(CLOCK), cfg.identities.onePerProvider));
+    app.singleton(USERS, (c) => new UserRepository(c.get(DB), c.get(CLOCK), cfg.identities.onePerProvider, cfg.identities.many));
     // The api module reads it, so the keys and tokens of a blocked, deleted or merged user stop
     // working. A merged user is a tombstone, so it reads as deleted.
     app.singleton(ACCOUNTS, (c) => ({
@@ -147,7 +147,7 @@ export const authProvider = provider({
           hooks: c.get(AUTH_FOLD_HOOKS),
           sessions: c.get(SESSIONS),
           activity: c.get(AUTH_ACTIVITY),
-          onePerProvider: cfg.identities.onePerProvider,
+          ...cfg.identities,
           clock: c.get(CLOCK),
         }),
     );
@@ -158,7 +158,7 @@ export const authProvider = provider({
           users: c.get(USERS),
           merger: c.get(ACCOUNT_MERGER),
           activity: c.get(AUTH_ACTIVITY),
-          onePerProvider: cfg.identities.onePerProvider,
+          ...cfg.identities,
           clock: c.get(CLOCK),
         }),
     );

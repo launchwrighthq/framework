@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a2a296-1748-717c-bc34-275e6ab89f3e",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2a296-1748-717c-bc34-275e6ab89f3e",
+    "email": "ethan.price@example.com",
+    "displayName": "Ethan Price",
+    "locale": "pt-BR",
+    "status": "active",
+    "createdAt": "2026-11-29T09:07:55.194Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

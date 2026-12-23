@@ -124,6 +124,23 @@ describe('bearer sessions', () => {
     expect(cookie.status).toBe(401);
   });
 
+  it('gives no session for a malformed Session header beside a live session cookie', async () => {
+    const browser = new Jar();
+    await signIn(browser, 'ada@example.com');
+    const ask = async (authorization: string) => (await t.request('/auth/session', { headers: browser.headers({ authorization }) })).status;
+    expect(await ask('Session short')).toBe(401);
+    expect(await ask('Session')).toBe(401);
+    expect(await ask(`session ${'x'.repeat(44)}`)).toBe(401);
+    expect(await ask('Basic YTpi')).toBe(200);
+    expect(await ask('SessionX abc')).toBe(200);
+  });
+
+  it('reads the scheme name of the header in any letter case', async () => {
+    const user = await t.app.get(USERS).create(TENANT, { email: 'case@example.com' });
+    const { token } = await t.app.get(SESSIONS).create({ tenantId: TENANT, userId: user.id, method: 'test', place: {}, transport: 'bearer' });
+    expect((await t.request('/auth/session', { headers: { authorization: `session ${token}` } })).status).toBe(200);
+  });
+
   it('refuses a cookie session token in the header', async () => {
     const browser = new Jar();
     await signIn(browser, 'ada@example.com');

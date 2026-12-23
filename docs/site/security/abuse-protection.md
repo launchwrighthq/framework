@@ -18,8 +18,8 @@ sources:
   - modules/abuse/ts/src/drivers/captcha/contract.mts
   - modules/abuse/ts/src/testing/index.mts
 synced:
-  commit: 54b8a7846
-  hash: sha256:7e615a606bbd4838181fc71265915cd5b0262f7a716c5bd2e62860319dc4b92a
+  commit: 616547c53
+  hash: sha256:f6dcdeb2f8073e63ec613aa09f27a1e5eea52a7d63b47e09f4a28f90713aad94
 ---
 
 # Abuse Protection
@@ -226,6 +226,10 @@ than `days`. A prune policy calls its own function.
 app.get(RETENTION).policy({ table: signupAttempts, column: 'createdAt', days: 30 });
 app.get(RETENTION).policy({ name: 'exports', days: 7, prune: (cutoff) => exports.removeOlderThan(cutoff) });
 ```
+
+`days` can be a function, for example one that reads [dynamic config](../digging-deeper/dynamic-config.md).
+Each run calls it, so a new value applies without a deploy. A value that is no integer of 1 or more
+fails that policy and deletes nothing. `retention.days.<name>` wins over both forms.
 
 | Key | Default | Meaning |
 |---|---|---|

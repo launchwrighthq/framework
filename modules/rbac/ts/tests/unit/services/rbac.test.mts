@@ -301,6 +301,60 @@ describe('RbacStore: createRole', () => {
   });
 });
 
+describe('the unique keys of rbac', () => {
+  it('holds one role slug per tenant, with no tenant as one scope', async () => {
+    const add = (slug: string, tenantId: string | null) => db.insert(roles).values({ slug, label: slug, tenantId });
+    await add('editor', null);
+    await add('editor', TENANT_A);
+    await add('editor', TENANT_B);
+    for (const tenantId of [null, TENANT_A]) expect(await failure(add('editor', tenantId))).toBeInstanceOf(Error);
+    expect(await db.$count(roles)).toBe(3);
+  });
+
+  it('holds one assignment per user, role and tenant, with no tenant as one scope', async () => {
+    const reader = await role('reader', ['notes.read']);
+    const add = (tenantId: string | null) => db.insert(userRoles).values({ userId: 'u1', roleId: reader, tenantId });
+    await add(null);
+    await add(TENANT_A);
+    for (const tenantId of [null, TENANT_A]) expect(await failure(add(tenantId))).toBeInstanceOf(Error);
+    expect(await db.$count(userRoles)).toBe(2);
+  });
+});
+
+describe('RbacStore: updateRole', () => {
+  it('renames the label and keeps the slug, the leaves and the assignments', async () => {
+    const id = await role('editor', ['notes.write'], TENANT_A);
+    await rbac.assign(SYSTEM, 'u1', id);
+    expect(await rbac.updateRole(SYSTEM, id, { label: 'Chief editor' })).toEqual({ id, slug: 'editor', label: 'Chief editor', tenantId: TENANT_A, permissions: ['notes.write'] });
+    expect((await rbac.rolesOf('u1', TENANT_A)).map((r) => r.label)).toEqual(['Chief editor']);
+  });
+
+  it('refuses the owner role, an unknown role and an actor without roles.write in the tenant of the role', async () => {
+    await rbac.ensureOwnerRole();
+    expect(await failure(rbac.updateRole(SYSTEM, OWNER_ROLE_ID, { label: 'Boss' }))).toMatchObject({ code: 'rbac.role.reserved' });
+    expect(await failure(rbac.updateRole(SYSTEM, TENANT_A, { label: 'x' }))).toMatchObject({ code: 'rbac.role.missing' });
+    const other = await role('editor', [], TENANT_B);
+    await rbac.assign(SYSTEM, 'admin', await role('admin', ['roles.write'], TENANT_A));
+    expect(await failure(rbac.updateRole(actor('admin'), other, { label: 'x' }))).toMatchObject({ code: 'rbac.denied' });
+    expect((await rbac.getRole(SYSTEM, other))?.label).toBe('editor');
+  });
+
+  it('writes one audit row and one event per change, and none for the same label', async () => {
+    const records: unknown[] = [];
+    const seen: unknown[] = [];
+    const store = new RbacStore(db, registry, {
+      audit: () => ({ record: async (input) => void records.push(input) }),
+      events: { emit: async (event, payload) => void seen.push([event.name, payload]) },
+    });
+    const id = await role('editor', []);
+    await store.updateRole(SYSTEM, id, { label: 'Chief' });
+    await store.updateRole(SYSTEM, id, { label: 'Chief' });
+    const was = { slug: 'editor', label: 'editor', tenantId: null };
+    expect(records).toEqual([{ actor: SYSTEM, action: 'roles.update', entity: 'roles', entityId: id, before: was, after: { ...was, label: 'Chief' }, tenantId: TENANT_A }]);
+    expect(seen).toEqual([['rbac.role_updated', { roleId: id, slug: 'editor', tenantId: null, label: 'Chief' }]]);
+  });
+});
+
 describe('RbacStore: read API', () => {
   it('lists the global roles and the roles of the tenant, with their leaves, for roles.read', async () => {
     const reader = await role('reader', ['roles.read'], TENANT_A);

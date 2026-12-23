@@ -5,7 +5,7 @@
   "status": 200,
   "body": {
     "actor": {
-      "userId": "01a29bbd-40d0-73c2-85ba-5e5722809816",
+      "userId": "01a2a298-bea6-72c9-8fa4-4e54d55a886a",
       "tenantId": "00000000-0000-0000-0000-000000000000",
       "via": "session",
       "impersonatorId": null

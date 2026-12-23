@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a2a296-167d-726c-91c2-61b8d73114bb",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2a296-167d-726c-91c2-61b8d73114bb",
+    "email": "lucas.bennett@example.com",
+    "displayName": "Lucas Bennett",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-11-28T08:07:54.989Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

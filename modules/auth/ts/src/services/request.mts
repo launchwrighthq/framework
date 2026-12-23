@@ -16,7 +16,8 @@ export const TIMEZONE_HEADER = 'x-lw-timezone';
 export const REMEMBER_HEADER = 'x-lw-remember';
 
 const DEVICE_KEY = /^[A-Za-z0-9_-]{8,64}$/;
-const BEARER = /^Session\s+([A-Za-z0-9_-]{43})$/;
+const BEARER = /^Session\s+([A-Za-z0-9_-]{43})$/i;
+const SESSION_SCHEME = /^Session(?:\s|$)/i;
 
 /**
  * True when the request came through a trusted proxy: the peer address is in an address or range
@@ -56,6 +57,11 @@ export function requestPlace(ctx: RequestContext): Place {
 export function bearerToken(req: Request): string | undefined {
   const m = BEARER.exec(req.headers.get('authorization')?.trim() ?? '');
   return m?.[1];
+}
+
+/** True when the `Authorization` header has the scheme `Session`, with a well-formed token or not. */
+export function sessionScheme(req: Request): boolean {
+  return SESSION_SCHEME.test(req.headers.get('authorization')?.trim() ?? '');
 }
 
 /** The client facts of a sign-in: device key, surface, transport, `remember` and time zone. */

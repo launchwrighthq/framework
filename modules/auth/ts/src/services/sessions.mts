@@ -100,6 +100,8 @@ export type SessionActor = {
   banner: boolean;
   deviceId?: string;
   transport?: Transport;
+  /** Where the session was opened: `browser`, `pwa`, `miniapp`, `ios`, `android` or `console`. */
+  surface?: string;
   /** True when `auth.accounts.header` picked the session: the session cookie holds another account. */
   pinned?: boolean;
   /** The audience of the session. */
@@ -399,6 +401,7 @@ export class SessionService {
       banner: s.banner,
       ...(s.deviceId !== null ? { deviceId: s.deviceId } : {}),
       transport: s.transport,
+      surface: s.surface,
       audience: s.audience,
       ...(s.consoleKind !== null ? { consoleKind: s.consoleKind } : {}),
       ...(s.principalId !== null ? { principalId: s.principalId } : {}),

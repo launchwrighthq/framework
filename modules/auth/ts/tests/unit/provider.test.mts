@@ -53,6 +53,11 @@ describe('authProvider', () => {
     expect(rate.message).toContain('auth.methods.drivers.magic-link.perEmail');
   });
 
+  it('fails boot when an email code goes out with a link and no origin is set', async () => {
+    const methods = { default: 'email-otp', drivers: { 'email-otp': { link: true } } };
+    expect((await bootError({ auth: { secret: SECRET, methods } })).message).toContain('auth.baseUrl');
+  });
+
   it('registers the leaves and binds the guards after the guards of earlier providers', async () => {
     const t = await testApp();
     expect(t.app.get(PERMISSIONS).has('auth.impersonate')).toBe(true);
@@ -97,6 +102,7 @@ describe('authProvider', () => {
         'devices.seen',
         'handoff.claim',
         'handoff.start',
+        'device.sign-in',
         'handoff.wait',
         'identities.list',
         'identities.unlink',

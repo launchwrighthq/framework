@@ -65,13 +65,10 @@ def assign_role_sync(
         _ensure_owner_role(session, on)
     tenant = _role_tenant(session, on, role_id, tenant_id)
     ur = on.user_roles
-    in_tenant = ur.c.tenant_id.is_(None) if tenant is None else ur.c.tenant_id == tenant
-    found = session.execute(
-        sa.select(ur.c.id).where(ur.c.user_id == user_id, ur.c.role_id == role_id, in_tenant)
+    added = session.execute(
+        postgresql.insert(ur)
+        .values(id=uuid7(), user_id=user_id, role_id=role_id, tenant_id=tenant)
+        .on_conflict_do_nothing()
+        .returning(ur.c.id)
     ).first()
-    if found is not None:
-        return False
-    session.execute(
-        sa.insert(ur).values(id=uuid7(), user_id=user_id, role_id=role_id, tenant_id=tenant)
-    )
-    return True
+    return added is not None

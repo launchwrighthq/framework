@@ -2,18 +2,24 @@
 //
 // `tenant_id` is nullable in `roles` and `user_roles`: NULL is a global role or a global
 // assignment. So these tables use a plain uuid column, not `col.tenantId()` (NOT NULL).
-// The rbac service filters on `tenant_id IS NULL OR tenant_id = <tenant>` in each query.
+// The rbac service filters on `tenant_id IS NULL OR tenant_id = <tenant>` in each query. The unique
+// keys take two NULLs as equal, so the global scope holds one role per slug too.
 import { col, table } from '@launchwrighthq/db';
-import { index, primaryKey, uuid } from 'drizzle-orm/pg-core';
+import { index, primaryKey, unique, uuid } from 'drizzle-orm/pg-core';
 
-export const roles = table('rbac', 'roles', {
-  id: col.id(),
-  /** NULL: a global role. Otherwise the role exists only in this tenant. */
-  tenantId: uuid(),
-  slug: col.text(),
-  label: col.text(),
-  createdAt: col.createdAt(),
-});
+export const roles = table(
+  'rbac',
+  'roles',
+  {
+    id: col.id(),
+    /** NULL: a global role. Otherwise the role exists only in this tenant. */
+    tenantId: uuid(),
+    slug: col.text(),
+    label: col.text(),
+    createdAt: col.createdAt(),
+  },
+  (t) => [unique().on(t.tenantId, t.slug).nullsNotDistinct()],
+);
 
 export const rolePermissions = table(
   'rbac',
@@ -36,5 +42,5 @@ export const userRoles = table(
     tenantId: uuid(),
     createdAt: col.createdAt(),
   },
-  (t) => [index().on(t.userId)],
+  (t) => [index().on(t.userId), unique().on(t.userId, t.roleId, t.tenantId).nullsNotDistinct()],
 );

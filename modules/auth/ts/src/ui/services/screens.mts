@@ -56,7 +56,7 @@ export function signInMode(options: AuthOptions): SignInMode {
 export type OtherMethod = 'password' | 'google' | 'telegram-oidc';
 
 export function otherMethods(options: AuthOptions): OtherMethod[] {
-  return (['password', 'google', 'telegram-oidc'] as const).filter((m) => options.methods.includes(m));
+  return (['password', 'google', 'telegram-oidc'] as const).filter((m) => options.methods.includes(m) && options.idTokenOnly?.includes(m) !== true);
 }
 
 /** A message key with its values. */

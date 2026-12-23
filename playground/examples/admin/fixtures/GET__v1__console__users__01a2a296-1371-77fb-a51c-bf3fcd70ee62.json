@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a2a296-1371-77fb-a51c-bf3fcd70ee62",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2a296-1371-77fb-a51c-bf3fcd70ee62",
+    "email": "jonas.berg@example.com",
+    "displayName": "Jonas Berg",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-04T11:07:54.220Z",
+    "identities": [],
+    "sessions": {
+      "live": 1,
+      "lastSeenAt": "2026-12-20T11:07:54.252Z"
+    }
+  }
+}

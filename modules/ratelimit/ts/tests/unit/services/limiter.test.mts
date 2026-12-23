@@ -512,3 +512,91 @@ describe('RateLimiter: the sample sign-in limits', () => {
     expect(buckets.size).toBe(new Set(sampleApp.rateIp.map((c) => canonicalRate(c.rate))).size);
   });
 });
+
+describe('RateLimiter: a limit per call', () => {
+  it('takes and peeks with the limit of the call, on one bucket', async () => {
+    const { rl } = limiter({ api: { limit: 1, window: '1m', by: ['user'] } });
+    const u = { user: 'u1' };
+    expect(await rl.take('api', u, { limit: 3 })).toMatchObject({ ok: true, limit: 3, remaining: 2 });
+    expect(await rl.take('api', u, { limit: 3 })).toMatchObject({ ok: true, remaining: 1 });
+    expect(await rl.peek('api', u, { limit: 3 })).toMatchObject({ ok: true, limit: 3, remaining: 1 });
+    expect(await rl.peek('api', u)).toMatchObject({ ok: false, limit: 1, remaining: 0 });
+    expect((await rl.reserve([{ policy: 'api', subject: u, limit: 2 }])).ok).toBe(false);
+    await expect(rl.take('api', u, { limit: -1 })).rejects.toMatchObject({ code: 'ratelimit.limit' });
+    await expect(rl.peek('api', u, { limit: 1.5 })).rejects.toMatchObject({ code: 'ratelimit.limit' });
+  });
+
+  it('wins over the limit of dynamic config, but a policy that config closed stays closed', async () => {
+    const { rl } = limiter({ api: { limit: 5, window: '1m', dynamic: { limit: 'api.max', minLimit: 0 } } });
+    let max = 2;
+    rl.useSettings(() => max);
+    expect(await rl.take('api', { ip: 'a' }, { limit: 9 })).toMatchObject({ ok: true, limit: 9, remaining: 8 });
+    max = 0;
+    expect(await rl.take('api', { ip: 'a' }, { limit: 9 })).toMatchObject({ ok: false, limit: 0 });
+  });
+
+  it('gives tokens back up to the limit of the call', async () => {
+    const { rl } = limiter({ api: { limit: 2, window: '1m', algorithm: 'token-bucket' } });
+    const take = await rl.take('api', { ip: 'a' }, { limit: 10, cost: 4 });
+    expect(take).toMatchObject({ ok: true, remaining: 6 });
+    expect(await rl.refund(take)).toBe(true);
+    expect((await rl.peek('api', { ip: 'a' }, { limit: 10 })).remaining).toBe(10);
+  });
+});
+
+describe('RateLimiter: refund of a peek', () => {
+  it('gives back a take of an earlier request, also from a full bucket', async () => {
+    const { rl } = limiter({ api: { limit: 5, window: '1m' } });
+    await rl.take('api', { ip: 'a' }, { cost: 5 });
+    const later = await rl.peek('api', { ip: 'a' }, { cost: 3 });
+    expect(later).toMatchObject({ ok: false, remaining: 0, bucket: { key: 'rl:api:fw:a', start: 1_800_000_000_000, cost: 3 } });
+    expect(await rl.refund(later)).toBe(true);
+    expect((await rl.peek('api', { ip: 'a' })).remaining).toBe(3);
+  });
+
+  it('gives back nothing when the subject has no bucket', async () => {
+    const { rl } = limiter({ api: { limit: 5, window: '1m' } });
+    expect(await rl.refund(await rl.peek('api', { ip: 'nobody' }))).toBe(false);
+  });
+});
+
+describe('RateLimiter: a limit of 0', () => {
+  it('closes a policy from dynamic config before the store, for each algorithm', async () => {
+    const dynamic = { limit: 'max', minLimit: 0 };
+    const { rl, fake } = limiter({
+      fw: { limit: 5, window: '1m', dynamic, onStoreError: 'allow' },
+      sw: { limit: 5, window: '1m', algorithm: 'sliding-window', dynamic },
+      tb: { limit: 5, window: '1m', algorithm: 'token-bucket', burst: 9, dynamic },
+    });
+    rl.useSettings(() => 0);
+    fake.down = true;
+    for (const name of ['fw', 'sw', 'tb']) {
+      const closed = { ok: false, policy: name, limit: 0, remaining: 0, resetAt: 1_800_000_060_000, retryAfterMs: 60_000 };
+      expect(await rl.take(name, { ip: 'a' })).toEqual(closed);
+      expect(await rl.peek(name, { ip: 'a' })).toEqual(closed);
+    }
+  });
+
+  it('refuses a subject that onMissing skip would pass', async () => {
+    const { rl } = limiter({ api: { limit: 5, window: '1m', onMissing: 'skip', dynamic: { limit: 'max', minLimit: 0 } } });
+    rl.useSettings(() => 0);
+    expect((await rl.take('api', {})).ok).toBe(false);
+  });
+
+  it('keeps the smallest dynamic limit at 1 when the policy names none', async () => {
+    const { rl } = limiter({ api: { limit: 5, window: '1m', dynamic: { limit: 'max' } } });
+    rl.useSettings(() => 0);
+    expect(await rl.take('api', { ip: 'a' })).toMatchObject({ ok: true, limit: 1 });
+  });
+
+  it('gives a take back after config closed the policy', async () => {
+    const { rl } = limiter({ api: { limit: 5, window: '1m', algorithm: 'token-bucket', dynamic: { limit: 'max', minLimit: 0 } } });
+    let max = 5;
+    rl.useSettings(() => max);
+    const take = await rl.take('api', { ip: 'a' }, { cost: 4 });
+    max = 0;
+    expect(await rl.refund(take)).toBe(true);
+    max = 5;
+    expect((await rl.peek('api', { ip: 'a' })).remaining).toBe(5);
+  });
+});

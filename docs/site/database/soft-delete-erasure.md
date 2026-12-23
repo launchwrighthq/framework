@@ -16,8 +16,8 @@ sources:
   - modules/telegram/ts/src/services/user-data.mts
   - modules/mail/ts/src/services/user-data-hook.mts
 synced:
-  commit: 9f0160f6a
-  hash: sha256:b5a7ae49f5bd4ced65691adbe870f749757de57ad224c49a40c861b693951467
+  commit: 616547c53
+  hash: sha256:98cae910c19ac2ff549cda3140d455900c863097d9ccb5ecca517f5a68c69594
 ---
 
 # Soft Delete and Erasure
@@ -152,12 +152,27 @@ devices and the security events, and sets the status `erased`. The session guard
 deleted. A second erasure of the same user is safe: it wipes the columns again and
 keeps the first deletion time.
 
+An account that was merged into the user belongs to the same person. The export gives its rows. The
+erasure wipes them, runs each hook for that account too (with no emails) and sets its status `erased`.
+A restore sets it back to `merged`. An export hook gets the kept user only.
+
 The export, the erasure and the restore run as the tenant of the user, their hooks too. So a hook
 reads and writes a table with `tenant: true` without `asTenant`.
 
 The tables are every table that `table()` and `extend()` made in the process. Import the schema
 of each module in the process that erases. A table that the table map renames erases under its
 new name, and the report names it so.
+
+To delete a user at once, call `eraseUser(userId, { hard: true })`. The same transaction runs the wipe
+and the hooks. It then deletes the user's rows of each soft-delete table and the `auth_users` row, with the rows
+that cascade from it. It also deletes the `auth_visitors` rows of the user, so the next person on that
+browser gets no first touch of the erased user. There is no grace period and no restore. The report also holds `deleted`, the
+row counts by table. A hook deletes the product rows that the markers do not reach. When a hook
+fails, or a row still references the user, nothing changes.
+
+> [!WARNING]
+> A row belongs to the user with any foreign key to `auth_users`. So `hard` also deletes a soft-delete
+> row of another owner that names the user, for example as its assignee.
 
 ### Export {#export}
 
@@ -172,8 +187,8 @@ Within `db.softDelete.graceDays` (default 30) of the erasure, `restoreUser(userI
 wiped.
 
 Job `auth.erasure_purge` runs daily at 03:47 when the app has the queue. For every tenant, it
-hard-deletes each soft-deleted row past the grace period, and each `erased` user row with its cascaded
-rows.
+hard-deletes each soft-deleted row past the grace period, and each `erased` user row with its visitors
+and its cascaded rows.
 
 ### User Data Hooks {#user-data-hooks}
 

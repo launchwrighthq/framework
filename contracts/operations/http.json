@@ -46,6 +46,10 @@
       "ts": "callHandler",
       "reason": "ts-helper"
     },
+    "checkPublicUrl": {
+      "ts": "checkPublicUrl",
+      "py": "check_public_url"
+    },
     "checkRateRegister": {
       "ts": "checkRateRegister",
       "py": "check_rate_register"
@@ -457,6 +461,10 @@
     "retryAfterMs": {
       "ts": "retryAfterMs",
       "reason": "A re-export of the kernel helper. Python imports the same helper from launchwright.kernel."
+    },
+    "routeLimitsConfig": {
+      "ts": "routeLimitsConfig",
+      "reason": "ts-config-schema"
     },
     "routes": {
       "ts": "routes",

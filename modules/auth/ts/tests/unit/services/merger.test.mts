@@ -158,6 +158,51 @@ describe('AccountMerger refusal', () => {
   });
 });
 
+describe('AccountMerger with identities.many', () => {
+  // Two users that hold one provider with two subjects.
+  const pair = async (provider: string): Promise<[string, string]> => {
+    const [a, b] = [await user('a@example.com', false), await user('b@example.com', false)];
+    await t.app.get(USERS).link(TENANT, a, { provider, subject: 'one' });
+    await t.app.get(USERS).link(TENANT, b, { provider, subject: 'two' });
+    return [a, b];
+  };
+
+  beforeEach(async () => {
+    t = await testApp({ auth: { identities: { many: ['device'] } } });
+  });
+
+  it('merges two users that hold a listed provider and keeps both identities', async () => {
+    const [a, b] = await pair('device');
+    expect(await t.app.get(ACCOUNT_MERGER).decide(TENANT, a, b, b)).toMatchObject({ action: 'fold', from: a, into: b });
+    await t.app.get(ACCOUNT_MERGER).merge({ tenantId: TENANT, from: a, into: b, origin: 'link', actor: a });
+    expect((await t.app.get(USERS).identitiesOf(TENANT, b)).map((i) => i.subject).sort()).toEqual(['one', 'two']);
+  });
+
+  it('still refuses two users that hold another provider', async () => {
+    const [a, b] = await pair('telegram');
+    expect(await t.app.get(ACCOUNT_MERGER).decide(TENANT, a, b, b)).toMatchObject({ action: 'refuse', reason: 'provider_conflict' });
+  });
+
+  it('links a second identity of a listed provider only', async () => {
+    const [a] = await pair('device');
+    const users = t.app.get(USERS);
+    await users.link(TENANT, a, { provider: 'device', subject: 'three' });
+    await users.assertProviderFree(TENANT, a, 'device');
+    await users.link(TENANT, a, { provider: 'telegram', subject: '1' });
+    await expect(users.link(TENANT, a, { provider: 'telegram', subject: '2' })).rejects.toMatchObject({ status: 409, code: 'auth.identity.provider' });
+  });
+
+  it('unlinks one identity by id and leaves the other of the provider', async () => {
+    const [a] = await pair('device');
+    const users = t.app.get(USERS);
+    await users.link(TENANT, a, { provider: 'device', subject: 'three' });
+    const lost = (await users.identitiesOf(TENANT, a)).find((i) => i.subject === 'one');
+    await users.unlink(TENANT, a, 'device', { id: lost?.id });
+    expect((await users.identitiesOf(TENANT, a)).map((i) => i.subject)).toEqual(['three']);
+    await expect(users.unlink(TENANT, a, 'device')).rejects.toMatchObject({ code: 'auth.identity.last' });
+  });
+});
+
 describe('AccountMerger resume', () => {
   beforeEach(async () => {
     await boot({ failNotes: true });

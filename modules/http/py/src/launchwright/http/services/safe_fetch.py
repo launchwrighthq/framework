@@ -4,6 +4,7 @@ import asyncio
 import socket
 import ssl
 from collections.abc import Awaitable, Callable, Iterable, Mapping
+from typing import Literal
 
 import httpcore
 import httpx
@@ -121,6 +122,47 @@ async def _resolve(
                     address=str(ip),
                 )
     return str(addresses[0])
+
+
+def _check_shape(url: httpx.URL, ports: frozenset[int] | None) -> None:
+    """Refuse another scheme, credentials, or a port outside ``ports``. None allows any port."""
+    if url.scheme not in ("http", "https"):
+        raise _blocked(url, f"the scheme {url.scheme}: is not http or https")
+    if url.userinfo:
+        raise _blocked(url, "the URL has credentials")
+    port = url.port or (443 if url.scheme == "https" else 80)
+    if ports is not None and port not in ports:
+        raise _blocked(url, f"the port {port} is not in the allow list", port=port)
+
+
+async def check_public_url(
+    url: str,
+    *,
+    lookup: LookupFn | None = None,
+    is_blocked: Callable[[IpAddress], bool] | None = None,
+    ports: Iterable[int] | Literal["any"] = DEFAULT_PORTS,
+    timeout_ms: int = DEFAULT_TIMEOUT_MS,
+) -> None:
+    """Check a URL with the rules of ``safe_fetch`` and send no request.
+
+    Every address of the host must be public. It raises ``http.fetch.blocked``,
+    ``http.fetch.dns`` or ``http.fetch.timeout``. DNS can change after the check, so a later
+    request still goes through ``safe_fetch``.
+    """
+    try:
+        target = httpx.URL(url)
+    except httpx.InvalidURL as error:
+        raise LaunchwrightError("http.fetch.blocked", "The address is not a URL") from error
+    _check_shape(target, None if ports == "any" else frozenset(ports))
+    try:
+        async with asyncio.timeout(timeout_ms / 1000):
+            await _resolve(target, lookup or default_lookup, is_blocked or is_blocked_address)
+    except TimeoutError as error:
+        raise LaunchwrightError(
+            "http.fetch.timeout",
+            f"The DNS lookup of {target.host} took longer than {timeout_ms} ms",
+            context={"host": target.host, "timeoutMs": timeout_ms},
+        ) from error
 
 
 def _too_large(url: httpx.URL, max_bytes: int) -> LaunchwrightError:
@@ -243,13 +285,7 @@ async def _fetch_hops(
         None, connect=None if connect_timeout_ms is None else connect_timeout_ms / 1000
     )
     while True:
-        if current.scheme not in ("http", "https"):
-            raise _blocked(current, f"the scheme {current.scheme}: is not http or https")
-        if current.userinfo:
-            raise _blocked(current, "the URL has credentials")
-        port = current.port or (443 if current.scheme == "https" else 80)
-        if ports is not None and port not in ports:
-            raise _blocked(current, f"the port {port} is not in the allow list", port=port)
+        _check_shape(current, ports)
         address = await _resolve(current, resolve, check)
         async with httpx.AsyncClient(
             transport=_PinnedTransport(address), follow_redirects=False, timeout=timeout

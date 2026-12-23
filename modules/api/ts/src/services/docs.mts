@@ -2,7 +2,7 @@
 import type { VersionConfig } from '../config.mts';
 import type { Catalogue, CatalogueEntry } from './catalogue.mts';
 import type { EndpointExample } from './endpoint.mts';
-import { type JsonSchema, jsonSchema, splitInput, tagOf } from './openapi.mts';
+import { accessOf, type JsonSchema, jsonSchema, splitInput, tagOf, UPLOAD_TYPE } from './openapi.mts';
 
 /** A short type name of a JSON Schema, for a docs table. */
 export function typeText(s: JsonSchema | undefined): string {
@@ -40,6 +40,14 @@ function exampleRequest(entry: CatalogueEntry, example: EndpointExample): string
   return lines;
 }
 
+/** The access rule in words: the permission, and the auth methods when no permission says who may call. */
+function accessText(entry: CatalogueEntry): string {
+  const { permission, auth } = accessOf(entry);
+  if (permission !== null) return `Permission: \`${permission}\`.`;
+  if (auth.length === 0) return 'Permission: none (public).';
+  return `Permission: none. Auth: ${auth.map((a) => `\`${a}\``).join(' or ')}.`;
+}
+
 /** The Markdown page of one endpoint. */
 export function endpointMarkdown(entry: CatalogueEntry, level = 2): string {
   const ep = entry.endpoint;
@@ -51,7 +59,7 @@ export function endpointMarkdown(entry: CatalogueEntry, level = 2): string {
       ? []
       : Object.entries(body.properties).map(([name, schema]) => ({ name, schema, required: (body.required ?? []).includes(name) }));
   const facts = [
-    `Permission: ${ep.permission === null ? 'none (public)' : `\`${ep.permission}\``}.`,
+    accessText(entry),
     ...(ep.mcp !== false ? [`MCP tool: \`${entry.tool}\`${ep.mcp.confirm ? ', needs `confirm: true`' : ''}.`] : []),
     ...(ep.rateLimit !== undefined ? [`Rate limit: ${ep.rateLimit} per caller.`] : []),
     ...(ep.audit !== false ? ['Each call writes an audit row.'] : []),
@@ -69,6 +77,7 @@ export function endpointMarkdown(entry: CatalogueEntry, level = 2): string {
     ...fieldRows('Path', split.path.map((p) => ({ ...p, required: true }))),
     ...fieldRows('Query', split.query),
     ...fieldRows('Body (JSON)', bodyRows),
+    ...(ep.upload !== undefined ? [`**Body (\`${UPLOAD_TYPE[ep.upload]}\`)**`, '', ep.upload === 'binary' ? 'The body is the file.' : 'The body is a form with the files.', ''] : []),
   ];
   if (body !== undefined && body.properties === undefined) lines.push('**Body (JSON)**', '', '```json', JSON.stringify(body, null, 2), '```', '');
   if (ep.output !== undefined) lines.push(`**Answer**${ep.status === 200 ? '' : ` (${ep.status})`}`, '', '```json', JSON.stringify(jsonSchema(ep.output, 'output'), null, 2), '```', '');
@@ -111,7 +120,7 @@ export function docsPages(catalogue: Catalogue): DocsPage[] {
     path: entry.path,
     ...(entry.endpoint.title !== undefined ? { title: entry.endpoint.title } : {}),
     summary: entry.endpoint.summary,
-    permission: entry.endpoint.permission,
+    permission: accessOf(entry).permission,
     deprecated: entry.endpoint.deprecated,
     markdown: endpointMarkdown(entry),
   }));

@@ -111,7 +111,7 @@ function untilAbort<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
-/** The addresses of the URL host, checked against the blocked ranges unless `allowPrivate` is set. */
+/** The first address of the URL host. Every address is checked against the blocked ranges unless `allowPrivate` is set. */
 async function resolveHost(url: URL, lookup: LookupFn, isBlocked: ((ip: IpAddress) => boolean) | undefined): Promise<{ address: string; family: 4 | 6 }> {
   const literal = parseIp(url.hostname);
   let addresses: Array<{ address: string; family: 4 | 6 }>;
@@ -141,6 +141,49 @@ async function resolveHost(url: URL, lookup: LookupFn, isBlocked: ((ip: IpAddres
     }
   }
   return first;
+}
+
+/** Refuses a URL that no fetch may open: another scheme, credentials, or a port outside `ports`. Undefined `ports` allows any port. */
+function checkUrlShape(url: URL, ports: readonly number[] | undefined): void {
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw blocked(url, `the scheme ${url.protocol} is not http or https`);
+  if (url.username !== '' || url.password !== '') throw blocked(url, 'the URL has credentials');
+  if (ports !== undefined && !ports.includes(portOf(url))) throw blocked(url, `the port ${portOf(url)} is not in the allow list`, { port: portOf(url) });
+}
+
+export interface PublicUrlOptions extends Omit<SafeFetchDeps, 'ports'> {
+  /** The ports that the URL may name, or `any`. Default: 80 and 443. */
+  ports?: readonly number[] | 'any';
+  /** The deadline of the DNS lookup. Default: `SAFE_FETCH_DEFAULTS.timeoutMs`. */
+  timeoutMs?: number;
+}
+
+/** The parsed URL. A text that is no URL throws `http.fetch.blocked`, and the message does not repeat the text. */
+function publicUrlOf(input: string | URL): URL {
+  try {
+    return new URL(input);
+  } catch (cause) {
+    throw new LaunchwrightError('http.fetch.blocked', 'The address is not a URL', { cause });
+  }
+}
+
+/**
+ * Checks a URL with the rules of `safeFetch` and sends no request, for example when a user saves
+ * the address of a webhook. Every address of the host must be public. Throws `http.fetch.blocked`,
+ * `http.fetch.dns` or `http.fetch.timeout`. DNS can change after the check, so a later request
+ * still goes through `safeFetch`.
+ */
+export async function checkPublicUrl(input: string | URL, opts: PublicUrlOptions = {}): Promise<URL> {
+  const { lookup = defaultLookup, isBlocked = isBlockedAddress, ports = SAFE_FETCH_DEFAULTS.ports, timeoutMs = SAFE_FETCH_DEFAULTS.timeoutMs } = opts;
+  const url = publicUrlOf(input);
+  checkUrlShape(url, ports === 'any' ? undefined : ports);
+  const deadline = AbortSignal.timeout(timeoutMs);
+  try {
+    await untilAbort(resolveHost(url, lookup, isBlocked), deadline);
+  } catch (err) {
+    if (err instanceof LaunchwrightError || !deadline.aborted) throw err;
+    throw new LaunchwrightError('http.fetch.timeout', `The DNS lookup of ${url.hostname} took longer than ${timeoutMs} ms`, { cause: err, context: { host: url.hostname, timeoutMs } });
+  }
+  return url;
 }
 
 type PinnedLookup = (
@@ -216,9 +259,7 @@ export function createSafeFetch(deps: SafeFetchDeps = {}): SafeFetch {
         context: { host: url.hostname, timeoutMs },
       });
     for (let hop = 0; ; hop++) {
-      if (url.protocol !== 'http:' && url.protocol !== 'https:') throw blocked(url, `the scheme ${url.protocol} is not http or https`);
-      if (url.username !== '' || url.password !== '') throw blocked(url, 'the URL has credentials');
-      if (!allowPrivate && !ports.includes(portOf(url))) throw blocked(url, `the port ${portOf(url)} is not in the allow list`, { port: portOf(url) });
+      checkUrlShape(url, allowPrivate ? undefined : ports);
       let pin: { address: string; family: 4 | 6 };
       try {
         pin = await untilAbort(resolveHost(url, lookup, allowPrivate ? undefined : isBlocked), signal);

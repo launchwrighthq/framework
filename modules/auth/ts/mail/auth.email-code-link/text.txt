@@ -1,0 +1,9 @@
+{{ t.intro }}
+
+{{ v.code }}
+
+{{ t.link }}
+
+{{ v.url }}
+
+{{ t.expiry }}
