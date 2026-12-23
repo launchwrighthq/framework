@@ -34,6 +34,14 @@ async function records(root: string, slug: string, id: string): Promise<Array<{ 
   return text.split('\n').filter((l) => l !== '').map((l) => JSON.parse(l) as { unit: string; at: string });
 }
 
+// At file level: the runner shuffles the suites, and `tmpDir` in the hook of a later suite fails.
+let finished: string;
+let first: ReturnType<typeof run>;
+beforeAll(async () => {
+  finished = await copyLab(await tmpDir(), ['reply-model']);
+  first = run(finished, ['run', 'reply-model']);
+});
+
 describe('lw lab run on a data experiment', () => {
   const stored: string[] = [];
   afterEach(async () => {
@@ -84,13 +92,6 @@ describe('lw lab run on a data experiment', () => {
 });
 
 describe('lw lab run on the model experiment', () => {
-  let finished: string;
-  let first: ReturnType<typeof run>;
-  beforeAll(async () => {
-    finished = await copyLab(await tmpDir(), ['reply-model']);
-    first = run(finished, ['run', 'reply-model']);
-  });
-
   /** A copy of the project with its finished run, for a test that changes a file or runs again. */
   async function finishedCopy(): Promise<string> {
     expect(first.status, first.out).toBe(0);
