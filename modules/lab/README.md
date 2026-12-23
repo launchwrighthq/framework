@@ -101,6 +101,8 @@ kit with `vite build`, for a static host such as the docs site. It takes the fir
 
 `loadStoryCatalogue({ root, kit, apps? })` of `@launchwrighthq/lab` gives the stories of a kit as
 plain data, for a docs generator: the framework stories of the kit first, then the project stories.
+The framework stories are those of `@launchwrighthq/ui/<kit>/stories`, and for React also those of
+`@launchwrighthq/console/react/stories` when the app or the project resolves that package.
 Each entry is the `storyEntry` of a story (`id`, `group`, `title`, `name`, `about`, `from`,
 `layout`, `controls`, `presets`) with `defaults`, the props of the controls before an edit. It
 loads the story files through the Vite SSR loader with the plugins of the app that renders the kit,

@@ -725,7 +725,8 @@ link back to the experiments.
 
 The overview shows each group as a grid of live tiles, one per component, in the theme of the
 project. A click on a tile opens the component. The nav on the left lists the groups of the kit
-first (Controls, Inputs, Overlays, Content, Navigation, Feedback), then the groups of the project.
+first (Controls, Inputs, Overlays, Content, Navigation, Feedback, Client), then the groups of the
+console parts (Charts, Dashboard, Grid) in a React kit, then the groups of the project.
 
 A component page has four tabs:
 
@@ -774,7 +775,10 @@ export default defineStory({
 - `render` takes a component that wraps the story component, for a component that needs state, a
   trigger or children. The wrapper gets the props of the panel.
 - The framework stories of the kit load from `@launchwrighthq/ui/solid/stories` and
-  `@launchwrighthq/ui/react/stories`. No runtime export imports a story, so a product bundle never
+  `@launchwrighthq/ui/react/stories`. When the app or the project lists `@launchwrighthq/console`, the
+  React kit also loads `@launchwrighthq/console/react/stories`: one story per visual part of the
+  console, such as the charts, the grid and the dashboard board. Those stories answer their reads
+  from sample data and call no server. No runtime export imports a story, so a product bundle never
   holds one.
 - The folder `lab/kit/` is not an experiment. `lw lab new kit` fails with `lab.slug.reserved`.
 

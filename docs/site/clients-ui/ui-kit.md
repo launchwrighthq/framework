@@ -830,7 +830,8 @@ The Kit section of the Lab app shows each kit component with a live preview, a p
 code and a props table. Run `lw lab open` and open `/lab/kit/`. The frame renders through an app
 of the `podcasts` project, so the episode page sees the buttons and dialogs in its own theme. Each
 component has one story per kit, in `@launchwrighthq/ui/solid/stories` and
-`@launchwrighthq/ui/react/stories`. A project adds its own components with `defineStory` from
+`@launchwrighthq/ui/react/stories`. A project with a console also sees the parts of the console, such
+as the charts and the grid. A project adds its own components with `defineStory` from
 `@launchwrighthq/ui/stories`. [Lab](../digging-deeper/lab.md#the-kit-section) explains the story
 files and the controls.
 
