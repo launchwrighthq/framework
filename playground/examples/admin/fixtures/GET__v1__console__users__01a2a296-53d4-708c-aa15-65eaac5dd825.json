@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a2a296-53d4-708c-aa15-65eaac5dd825",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2a296-53d4-708c-aa15-65eaac5dd825",
+    "email": "nina.patel@example.com",
+    "displayName": "Nina Patel",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-11-15T11:08:10.697Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

@@ -6,24 +6,24 @@
   "body": {
     "rows": [
       {
-        "id": "01a29bbb-9f9c-741d-85e9-4f2690a1fd0d",
+        "id": "01a2a296-76e5-7709-b8cd-3644ffb3a5e9",
         "kind": "partners.payout",
         "label": "Payout",
         "state": "pending",
         "partner": {
-          "id": "01a29bbb-9eae-759a-84b8-73d711350897",
+          "id": "01a2a296-73a9-764c-b886-edf679c34fac",
           "slug": "orbit-deals",
           "name": "Orbit Deals"
         },
         "payload": {
-          "payoutId": "01a29bbb-9f98-71d7-bbe2-1a27950e59cd",
-          "partnerId": "01a29bbb-9eae-759a-84b8-73d711350897"
+          "payoutId": "01a2a296-76d6-72c7-ac97-18bb4aeeca2e",
+          "partnerId": "01a2a296-73a9-764c-b886-edf679c34fac"
         },
-        "requestedBy": "01a29bbb-9ea9-7379-af13-e673e2710983",
+        "requestedBy": "01a2a296-739d-753e-b30c-9164e7227ae0",
         "reviewedBy": null,
         "reason": null,
         "lastError": null,
-        "createdAt": "2026-12-22T03:11:33.777Z",
+        "createdAt": "2026-12-23T11:08:19.652Z",
         "decidedAt": null
       }
     ],

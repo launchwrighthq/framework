@@ -5,7 +5,7 @@
   "status": 200,
   "body": {
     "endpoint": {
-      "id": "01a29bbe-42ed-70de-b195-4d76ad91b7e5",
+      "id": "01a2a29a-9c4f-7142-872c-0cb0172ad2a0",
       "url": "https://hooks.example.com/orders",
       "events": [
         "payments.*"
@@ -15,10 +15,10 @@
       "failing": false,
       "consecutiveFailures": 0,
       "failingSince": null,
-      "createdBy": "01a29bbd-40d0-73c2-85ba-5e5722809816",
-      "createdAt": "2026-12-22T03:14:26.668Z",
-      "updatedAt": "2026-12-22T03:14:26.668Z"
+      "createdBy": "01a2a298-bea6-72c9-8fa4-4e54d55a886a",
+      "createdAt": "2026-12-23T11:12:51.397Z",
+      "updatedAt": "2026-12-23T11:12:51.397Z"
     },
-    "secret": "lwsec_ov1qnd3IDU9dvKOuFHdN4VHBNaoO3_NkSq6DWUu_ShE"
+    "secret": "lwsec_Y-8uAINjN_j4vZYbZC3m_I7IEd9mmZIYiGQS2FBSru4"
   }
 }

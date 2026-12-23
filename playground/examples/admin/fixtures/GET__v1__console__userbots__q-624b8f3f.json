@@ -6,14 +6,14 @@
   "body": {
     "rows": [
       {
-        "id": "01a29c9f-ff1f-742c-ba6c-bf5c11b6b4b0",
+        "id": "01a2a298-b716-756a-bf03-e42507018959",
         "label": "Catalogue reader",
         "username": "demo_reader_two",
         "tgUserId": "7100002",
         "phoneHint": "+44 ··· 02",
         "country": "GB",
         "state": "resting",
-        "app": "app0",
+        "app": "app1",
         "appConfigured": true,
         "busy": false,
         "firstDay": false,
@@ -33,13 +33,13 @@
           "limit": 400,
           "left": 140
         },
-        "restUntil": "2026-12-20T13:54:00.635Z",
-        "lastOkAt": "2026-12-08T08:54:00.631Z",
-        "lastErrorAt": "2026-12-20T11:24:00.635Z",
-        "createdAt": "2026-12-08T08:54:00.631Z"
+        "restUntil": "2026-12-23T13:10:47.196Z",
+        "lastOkAt": "2026-12-11T08:10:47.187Z",
+        "lastErrorAt": "2026-12-23T10:40:47.196Z",
+        "createdAt": "2026-12-11T08:10:47.187Z"
       },
       {
-        "id": "01a29c9f-ff30-749a-8924-21c6613ec7ee",
+        "id": "01a2a298-b739-705e-884e-f4c895084cab",
         "label": "New reader",
         "username": null,
         "tgUserId": "7100004",
@@ -67,19 +67,19 @@
           "left": 91
         },
         "restUntil": null,
-        "lastOkAt": "2026-12-20T08:54:00.647Z",
+        "lastOkAt": "2026-12-23T08:10:47.220Z",
         "lastErrorAt": null,
-        "createdAt": "2026-12-20T08:54:00.647Z"
+        "createdAt": "2026-12-23T08:10:47.220Z"
       },
       {
-        "id": "01a29c9f-ff10-76c1-88e6-7e449b8c9ffe",
+        "id": "01a2a298-b6fa-7443-980b-8dd9b22a741b",
         "label": "News reader",
         "username": "demo_reader_one",
         "tgUserId": "7100001",
         "phoneHint": "+44 ··· 01",
         "country": "GB",
         "state": "active",
-        "app": "app1",
+        "app": "app0",
         "appConfigured": true,
         "busy": false,
         "firstDay": false,
@@ -100,12 +100,12 @@
           "left": 288
         },
         "restUntil": null,
-        "lastOkAt": "2026-12-20T11:50:00.626Z",
+        "lastOkAt": "2026-12-23T11:06:47.175Z",
         "lastErrorAt": null,
-        "createdAt": "2026-12-06T08:54:00.619Z"
+        "createdAt": "2026-12-09T08:10:47.165Z"
       },
       {
-        "id": "01a29c9f-ff28-7621-9b87-780ec1845cc9",
+        "id": "01a2a298-b72b-723b-ab45-80ab719c7fd7",
         "label": "Old reader",
         "username": "demo_reader_three",
         "tgUserId": "7100003",
@@ -133,9 +133,9 @@
           "left": 400
         },
         "restUntil": null,
-        "lastOkAt": "2026-12-07T08:54:00.639Z",
-        "lastErrorAt": "2026-12-19T15:54:00.643Z",
-        "createdAt": "2026-12-07T08:54:00.639Z"
+        "lastOkAt": "2026-12-10T08:10:47.205Z",
+        "lastErrorAt": "2026-12-22T15:10:47.211Z",
+        "createdAt": "2026-12-10T08:10:47.205Z"
       }
     ],
     "total": 4,

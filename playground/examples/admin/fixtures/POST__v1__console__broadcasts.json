@@ -4,7 +4,7 @@
   "query": "",
   "status": 201,
   "body": {
-    "id": "01a29bbe-3df0-715c-adb7-3728618c69ae",
+    "id": "01a2a29a-9550-77e1-ae7e-31bc3d87951c",
     "name": "Weekend picks",
     "state": "draft",
     "channels": [
@@ -29,6 +29,6 @@
     "finishedAt": null,
     "recipientCount": 0,
     "queuedCount": 0,
-    "createdAt": "2026-12-22T03:14:25.392Z"
+    "createdAt": "2026-12-23T11:12:49.608Z"
   }
 }

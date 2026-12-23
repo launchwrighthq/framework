@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a2a296-17d4-7155-80ad-28de5fe39c4d",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2a296-17d4-7155-80ad-28de5fe39c4d",
+    "email": "mason.gray@example.com",
+    "displayName": "Mason Gray",
+    "locale": "ru",
+    "status": "active",
+    "createdAt": "2026-12-01T10:07:55.324Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}
