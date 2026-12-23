@@ -204,9 +204,13 @@ export function miniAppPreset(opts: MiniAppPresetOptions = {}): UserConfig {
   return ssrBuild(ui, mount, SERVER_ENTRY_MODULE, [miniAppTarget(mount), clientEntries({ ui, mini: true, ...opts.entries })], opts);
 }
 
+// An installed framework package ships `.tsx` source, and some files are package entries too. Vite
+// leaves an imported `.tsx` out of its dev bundle, and the dev server stops on such an entry.
+const BUNDLE_TSX_DEPS: UserConfig = { optimizeDeps: { extensions: ['.tsx'] } };
+
 /** The admin console: a React SPA with no SSR. */
 export function consolePreset(opts: ConsolePresetOptions = {}): UserConfig {
-  return spa('react', '/', opts);
+  return mergeConfig(BUNDLE_TSX_DEPS, spa('react', '/', opts));
 }
 
 /** A server bundle only, for a server entry that a separate client build serves. */
