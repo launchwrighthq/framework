@@ -1,7 +1,7 @@
 // tools/repo/typecheck.mts on a temp repository with two packages, where `shop` references `base`.
 import { spawn } from 'node:child_process';
 import { statSync } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, utimes, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { tmpDir } from '@launchwrighthq/testing';
 import { describe, expect, it } from 'vitest';
@@ -43,6 +43,12 @@ function typecheck(root: string, dir: string): Promise<{ code: number | null; ou
   });
 }
 
+/** Writes a file with a time before every build, as a sync does with a file that changed before the build on this machine. */
+async function writeOld(root: string, path: string, text: string): Promise<void> {
+  await writeFile(join(root, path), text);
+  await utimes(join(root, path), new Date(0), new Date(0));
+}
+
 const recordOf = (root: string, dir: string): string => join(root, dir, 'node_modules', '.tsbuild', 'tsconfig.tsbuildinfo');
 
 describe('tools/repo/typecheck.mts', () => {
@@ -69,6 +75,46 @@ describe('tools/repo/typecheck.mts', () => {
     await writeFile(join(root, 'base', 'src', 'index.mts'), "export const price: string = 'one';\n");
     expect((await typecheck(root, 'base')).code).toBe(0);
     expect((await typecheck(root, 'shop')).out).toContain('error TS2362');
+  });
+
+  it('finds a type error in a changed file that is older than the last build', async () => {
+    const root = await repository();
+    expect((await typecheck(root, 'base')).code).toBe(0);
+    await writeOld(root, 'base/src/index.mts', "export const price: number = 'one';\n");
+    expect((await typecheck(root, 'base')).out).toContain('src/index.mts(1,14): error TS2322');
+  });
+
+  it('finds a type error in a new file that is older than the last build', async () => {
+    const root = await repository();
+    expect((await typecheck(root, 'base')).code).toBe(0);
+    await writeOld(root, 'base/src/tax.mts', "export const tax: number = 'one';\n");
+    expect((await typecheck(root, 'base')).out).toContain('src/tax.mts(1,14): error TS2322');
+  });
+
+  it('gives a package the new declarations of a reference whose change is older than the last build', async () => {
+    const root = await repository();
+    expect((await typecheck(root, 'shop')).code).toBe(0);
+    await writeOld(root, 'base/src/index.mts', 'export const price: number = 1;\nexport const tax: number = 2;\n');
+    await writeFile(join(root, 'shop/src/index.mts'), "import { price, tax } from '../../base/src/index.mts';\nexport const total: number = price * tax;\n");
+    const run = await typecheck(root, 'shop');
+    expect(run.code, run.out).toBe(0);
+  });
+
+  it('passes a package whose reference includes a file outside its folder', async () => {
+    const root = await repository({
+      'base/tsconfig.json': json({ extends: '../tsconfig.base.json', compilerOptions: { rootDir: '..' }, include: ['src/**/*.mts', '../presets/*.mts'] }),
+      'presets/tax.mts': 'export const tax: number = 2;\n',
+      'base/src/index.mts': "import { tax } from '../../presets/tax.mts';\nexport const price: number = tax;\n",
+    });
+    const run = await typecheck(root, 'shop');
+    expect(run.code, run.out).toBe(0);
+  });
+
+  it('checks a package again after a change of its options that is older than the last build', async () => {
+    const root = await repository({ 'base/src/index.mts': 'export function price(count) {\n  return count;\n}\n', 'base/tsconfig.json': json({ extends: '../tsconfig.base.json', compilerOptions: { noImplicitAny: false }, include: ['src/**/*.mts'] }) });
+    expect((await typecheck(root, 'base')).code).toBe(0);
+    await writeOld(root, 'base/tsconfig.json', FILES['base/tsconfig.json'] ?? '');
+    expect((await typecheck(root, 'base')).out).toContain('error TS7006');
   });
 
   it('fails on a file that the step inputs leave out', async () => {
