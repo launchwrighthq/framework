@@ -9,7 +9,7 @@ export function usePanelState<T>(value: T): [T, (next: T) => void] {
 }
 
 /** The props of a story wrapper around a component with `value` and `onChange`. */
-export type Controlled<V, P> = P & { value: V; onChange: (value: V) => void };
+export type Controlled<V, P = unknown> = P & { value: V; onChange: (value: V) => void };
 
 /** The local value of a controlled component. A change sets it and calls the `onChange` action. */
 export function useControlled<V>(props: { value: V; onChange: (value: V) => void }): [V, (next: V) => void] {

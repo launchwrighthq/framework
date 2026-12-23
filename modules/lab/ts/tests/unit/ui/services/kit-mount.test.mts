@@ -1,13 +1,16 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { tmpDir } from '@launchwrighthq/kernel/testing';
 import { describe, expect, it } from 'vitest';
-import { isKitPage, KIT_ENTRY_URL, kitEntry, kitHtml, projectStoryFiles, resolveFirst } from '../../../../src/ui/services/kit-mount.mts';
+import { frameworkStoryFiles, isKitPage, KIT_ENTRY_URL, kitEntry, kitHtml, projectStoryFiles, resolveFirst } from '../../../../src/ui/services/kit-mount.mts';
 import { appBase, frameServerConfig } from '../../../../src/ui/services/mount.mts';
+
+const LAB_DIR = fileURLToPath(new URL('../../../../', import.meta.url));
 
 const ENTRY = {
   client: '/repo/node_modules/@launchwrighthq/client/src/index.mts',
-  frameworkStories: '/fw/modules/ui/ts/src/solid/services/stories/index.mts',
+  frameworkStories: ['/fw/modules/ui/ts/src/solid/services/stories/index.mts', '/fw/modules/console/ts/src/react/services/stories/index.mts'],
   css: ['/repo/node_modules/@launchwrighthq/theme-default/css/theme.css', '/repo/apps/client/src/app.css'],
   projectStories: ['/repo/lab/kit/solid/save-bar.story.tsx'],
 };
@@ -18,9 +21,10 @@ describe('kitEntry', () => {
     expect(source).toContain('import "/@fs/repo/node_modules/@launchwrighthq/theme-default/css/theme.css";');
     expect(source).toContain('import "/@fs/repo/apps/client/src/app.css";');
     expect(source).toContain('import * as client from "/@fs/repo/node_modules/@launchwrighthq/client/src/index.mts";');
-    expect(source).toContain('import { stories as framework } from "/@fs/fw/modules/ui/ts/src/solid/services/stories/index.mts";');
+    expect(source).toContain('import { stories as framework0 } from "/@fs/fw/modules/ui/ts/src/solid/services/stories/index.mts";');
+    expect(source).toContain('import { stories as framework1 } from "/@fs/fw/modules/console/ts/src/react/services/stories/index.mts";');
+    expect(source).toContain('stories: [...framework0, ...framework1, ...storiesOf(story0)]');
     expect(source).toContain('import * as story0 from "/@fs/repo/lab/kit/solid/save-bar.story.tsx";');
-    expect(source).toContain('stories: [...framework, ...storiesOf(story0)]');
   });
 
   it('imports each file by its own path in a build', () => {
@@ -73,6 +77,29 @@ describe('resolveFirst', () => {
   it('refuses a package that no folder resolves, with lab.kit.resolve', async () => {
     const root = await tmpDir();
     expect(() => resolveFirst('@launchwrighthq/theme-nowhere/theme.css', [root])).toThrow(expect.objectContaining({ code: 'lab.kit.resolve' }));
+  });
+});
+
+describe('frameworkStoryFiles', () => {
+  /** A project whose dependency is a console package with a story list. */
+  async function projectWithConsole(): Promise<string> {
+    const root = await tmpDir();
+    const pkg = join(root, 'node_modules', '@launchwrighthq', 'console');
+    await mkdir(pkg, { recursive: true });
+    await writeFile(join(pkg, 'package.json'), JSON.stringify({ name: '@launchwrighthq/console', exports: { './react/stories': './stories.mjs' } }));
+    await writeFile(join(pkg, 'stories.mjs'), 'export const stories = [];');
+    return root;
+  }
+
+  it('adds the console stories to a React kit when the project has the console', async () => {
+    const files = frameworkStoryFiles('react', LAB_DIR, [await projectWithConsole()]);
+    expect(files).toHaveLength(2);
+    expect(files[1]).toMatch(/@launchwrighthq\/console\/stories\.mjs$/);
+  });
+
+  it('gives the ui stories alone to a Solid kit and to a project without the console', async () => {
+    expect(frameworkStoryFiles('solid', LAB_DIR, [await projectWithConsole()])).toHaveLength(1);
+    expect(frameworkStoryFiles('react', LAB_DIR, [await tmpDir()])).toHaveLength(1);
   });
 });
 

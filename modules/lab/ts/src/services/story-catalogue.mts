@@ -36,7 +36,7 @@ function storiesOf(mod: Record<string, unknown>, file: string): Story[] {
 /** The stories of `kit`, framework stories first, as plain data. Throws `lab.kit.app` when no app renders the kit. */
 export async function loadStoryCatalogue(opts: StoryCatalogueOptions): Promise<StoryCatalogueEntry[]> {
   const { findKitApp, sharedConfig } = await import('../ui/services/kit-app.mts');
-  const { projectStoryFiles, resolveFirst } = await import('../ui/services/kit-mount.mts');
+  const { frameworkStoryFiles, projectStoryFiles } = await import('../ui/services/kit-mount.mts');
   const { createServer, mergeConfig } = await import('vite');
   const app = await findKitApp(opts.root, opts.apps ?? appConfigs(labConfig.parse({})), opts.kit, { command: 'serve', mode: 'development', isSsrBuild: true, isPreview: false });
   const server = await createServer({
@@ -54,7 +54,7 @@ export async function loadStoryCatalogue(opts: StoryCatalogueOptions): Promise<S
     plugins: app.config.plugins ?? [],
   });
   try {
-    const files = [resolveFirst(`@launchwrighthq/ui/${opts.kit}/stories`, [LAB_DIR]), ...(await projectStoryFiles(opts.root, opts.kit))];
+    const files = [...frameworkStoryFiles(opts.kit, LAB_DIR, [app.appDir, opts.root]), ...(await projectStoryFiles(opts.root, opts.kit))];
     const stories: Story[] = [];
     for (const file of files) stories.push(...storiesOf((await server.ssrLoadModule(file)) as Record<string, unknown>, file));
     return stories.map((story) => ({ ...storyEntry(story), defaults: storyDefaults(story) }));

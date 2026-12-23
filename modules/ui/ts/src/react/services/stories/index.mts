@@ -82,6 +82,8 @@ import { contentSwapStories } from './content-swap.stories.tsx';
 import { fullScreenStories } from './full-screen.stories.tsx';
 import { backButtonStories } from './back-button.stories.tsx';
 
+export { type Controlled, useControlled, useOverlay, usePanelState } from './panel.mts';
+
 export const stories: Story[] = [
   ...buttonStories,
   ...checkInputsStories,
