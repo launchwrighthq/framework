@@ -3,7 +3,7 @@ import { asTenant, currentTenant } from '@launchwrighthq/db';
 import { QUEUE, registeredSchedules } from '@launchwrighthq/queue';
 import { type FakeClock, fakeClock } from '@launchwrighthq/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ClaimService, FRAUD_SIGNALS, QUALIFIERS, REFERRAL_CAPTURE, REFERRAL_CLAIMS, REFERRAL_LINKS, sweepJob } from '../../../src/index.mts';
+import { claims, ClaimService, FRAUD_SIGNALS, QUALIFIERS, REFERRAL_CAPTURE, REFERRAL_CLAIMS, REFERRAL_LINKS, REFERRAL_REWARDS, sweepJob } from '../../../src/index.mts';
 import { insertClaim } from '../../../src/testing/index.mts';
 import { TENANT, type TestApp, testApp } from '../../support/app.mts';
 
@@ -48,9 +48,9 @@ describe('sweepJob', () => {
   it('asks the qualifier as the tenant of each claim', async () => {
     const seen: Array<string | undefined> = [];
     t.app.get(QUALIFIERS).register({ name: 'tenant_reader', qualifies: async () => (seen.push(currentTenant()), false) });
-    const claims = new ClaimService(t.db, { links: t.app.get(REFERRAL_LINKS), signals: t.app.get(FRAUD_SIGNALS), qualifiers: t.app.get(QUALIFIERS), qualifier: 'tenant_reader', claimWindow: 30, clock });
+    const service = new ClaimService(t.db, { links: t.app.get(REFERRAL_LINKS), signals: t.app.get(FRAUD_SIGNALS), qualifiers: t.app.get(QUALIFIERS), qualifier: 'tenant_reader', claimWindow: 30, rewards: t.app.get(REFERRAL_REWARDS), clock });
     await signedInClaim();
-    await asTenant(randomUUID(), () => claims.sweep());
+    await asTenant(randomUUID(), () => service.sweep());
     expect(seen).toEqual([TENANT]);
   });
 
@@ -60,6 +60,16 @@ describe('sweepJob', () => {
     clock.set('2027-01-12T09:00:01Z');
     expect(await t.app.get(REFERRAL_CLAIMS).sweep()).toBe(0);
     expect(await stateOf(id)).toBe('pending');
+  });
+
+  it('confirms a claim that an operator released after the claim window of the sign-up', async () => {
+    const id = await signedInClaim();
+    await t.db.update(claims).set({ state: 'held' });
+    clock.set('2027-02-12T09:00:00Z');
+    await t.app.get(REFERRAL_CLAIMS).release(TENANT, id);
+    expect(await t.app.get(REFERRAL_CLAIMS).get(TENANT, id)).toMatchObject({ state: 'pending', releasedAt: clock.date() });
+    expect(await t.app.get(REFERRAL_CLAIMS).sweep()).toBe(1);
+    expect(await stateOf(id)).toBe('confirmed');
   });
 
   it('leaves the claim of an invitee with no session, and of a partner link, pending', async () => {

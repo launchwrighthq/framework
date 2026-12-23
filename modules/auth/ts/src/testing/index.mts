@@ -5,6 +5,7 @@ import { HttpError } from '@launchwrighthq/http';
 import { type Clock, safeEqual, systemClock } from '@launchwrighthq/kernel';
 import { initDataCheckString } from '@launchwrighthq/kernel/crypto';
 import {
+  type ChallengeOptions,
   type ChallengeStore,
   type CodeUse,
   type Delivery,
@@ -24,12 +25,12 @@ export { secondFactorContract, type SecondFactorHarness, secondFactorHarness } f
 export class MemoryChallengeStore implements ChallengeStore, PasswordStore {
   constructor(private readonly clock: Clock = systemClock) {}
 
-  readonly links = new Map<string, { tenantId: string; email: string; expiresAt: Date; usedAt: Date | null }>();
-  readonly codes: Array<{ tenantId: string; email: string; codeHash: string; expiresAt: Date; attempts: number; usedAt: Date | null }> = [];
+  readonly links = new Map<string, { tenantId: string; email: string; expiresAt: Date; usedAt: Date | null; visitorId: string | null }>();
+  readonly codes: Array<{ tenantId: string; email: string; codeHash: string; expiresAt: Date; attempts: number; usedAt: Date | null; visitorId: string | null }> = [];
   readonly passwords = new Map<string, string>();
 
-  async saveLink(tenantId: string, email: string, tokenHash: string, expiresAt: Date): Promise<void> {
-    this.links.set(tokenHash, { tenantId, email, expiresAt, usedAt: null });
+  async saveLink(tenantId: string, email: string, tokenHash: string, expiresAt: Date, opts: ChallengeOptions = {}): Promise<void> {
+    this.links.set(tokenHash, { tenantId, email, expiresAt, usedAt: null, visitorId: opts.visitorId ?? null });
   }
 
   async useLink(tenantId: string, tokenHash: string, now: Date): Promise<LinkUse> {
@@ -38,29 +39,29 @@ export class MemoryChallengeStore implements ChallengeStore, PasswordStore {
     if (row.usedAt !== null) return { ok: false, reason: 'used' };
     if (row.expiresAt <= now) return { ok: false, reason: 'expired' };
     row.usedAt = now;
-    return { ok: true, email: row.email };
+    return { ok: true, email: row.email, visitorId: row.visitorId };
   }
 
-  async saveCode(tenantId: string, email: string, codeHash: string, expiresAt: Date): Promise<void> {
+  async saveCode(tenantId: string, email: string, codeHash: string, expiresAt: Date, opts: ChallengeOptions = {}): Promise<void> {
     for (const c of this.codes) if (c.tenantId === tenantId && c.email === email && c.usedAt === null) c.usedAt = this.clock.date();
-    this.codes.push({ tenantId, email, codeHash, expiresAt, attempts: 0, usedAt: null });
+    this.codes.push({ tenantId, email, codeHash, expiresAt, attempts: 0, usedAt: null, visitorId: opts.visitorId ?? null });
   }
 
   async useCode(tenantId: string, email: string, codeHash: string, now: Date, maxAttempts: number): Promise<CodeUse> {
     const c = this.codes.findLast((x) => x.tenantId === tenantId && x.email === email && x.usedAt === null);
-    if (c === undefined) return 'none';
-    if (c.expiresAt <= now) return 'expired';
-    if (c.attempts >= maxAttempts) return 'locked';
+    if (c === undefined) return { ok: false, reason: 'none' };
+    if (c.expiresAt <= now) return { ok: false, reason: 'expired' };
+    if (c.attempts >= maxAttempts) return { ok: false, reason: 'locked' };
     c.attempts += 1;
     if (safeEqual(c.codeHash, codeHash)) {
       c.usedAt = now;
-      return 'ok';
+      return { ok: true, visitorId: c.visitorId };
     }
     if (c.attempts >= maxAttempts) {
       c.usedAt = now;
-      return 'locked';
+      return { ok: false, reason: 'locked' };
     }
-    return 'wrong';
+    return { ok: false, reason: 'wrong' };
   }
 
   async hashOf(tenantId: string, email: string): Promise<string | null> {

@@ -30,7 +30,10 @@ export class RateService {
     return (this.deps.clock ?? systemClock).date();
   }
 
-  /** The rates in force at `at`, one per level in basis points, level 1 first. */
+  /**
+   * The rates in force at `at`, one per level in basis points, level 1 first. A stored list can be
+   * from another depth: a level that it lacks takes the config rate, and a level too many is cut.
+   */
   async at(tenantId: string, at: Date, opts: WriteOptions = {}): Promise<number[]> {
     const db = opts.tx ?? this.db;
     const [row] = await db
@@ -39,7 +42,8 @@ export class RateService {
       .where(and(eq(rateHistory.tenantId, tenantId), lte(rateHistory.fromAt, at)))
       .orderBy(desc(rateHistory.fromAt), desc(rateHistory.createdAt))
       .limit(1);
-    return [...(row?.rates ?? this.deps.rates)];
+    const stored = row?.rates ?? [];
+    return Array.from({ length: this.deps.depth }, (_, i) => stored[i] ?? this.deps.rates[i] ?? 0);
   }
 
   /**

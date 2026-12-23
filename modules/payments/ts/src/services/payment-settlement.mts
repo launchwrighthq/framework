@@ -4,23 +4,17 @@
 import { type Db, scopedQuery, tenantScope } from '@launchwrighthq/db';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { writeOutbox } from '@launchwrighthq/queue';
-import { and, eq, inArray } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import type { PaymentEvent, SettlementProof, SubscriptionUpdate } from '../drivers/payment/contract.mts';
-import {
-  paymentDisputed,
-  paymentRefunded,
-  paymentSettled,
-  type PaymentDisputedPayload,
-  type PaymentRefundedPayload,
-  type PaymentSettledPayload,
-  subscriptionUpdated,
-  type SubscriptionUpdatedPayload,
-} from '../events.mts';
-import { type OrderRow, orders, type PaymentRow, payments, reversals } from '../schema.mts';
+import { paymentDisputed, paymentRefunded, paymentSettled, subscriptionUpdated, type SubscriptionUpdatedPayload } from '../events.mts';
+import { type DisputeEntry, type OrderRow, orders, type PaymentRow, payments, type RefundEntry } from '../schema.mts';
 import type { Subject } from './entitlements.mts';
-import { money, moneyJson } from './money.mts';
+import { money } from './money.mts';
+import { feeOf } from './payment-fee.mts';
 import type { PaymentLookups } from './payment-lookups.mts';
-import { addDays, REFUNDABLE, SETTLED, subjectOf } from './payment-rules.mts';
+import { disputedPayload, refundedPayload, settledPayload, writePaymentEvent } from './payment-payloads.mts';
+import { addDays, SETTLED, subjectOf, TAKES_REFUND } from './payment-rules.mts';
+import { takeEarlierReversal } from './payment-tombstones.mts';
 import type { ApplyOutcome } from './payment-types.mts';
 import { finishRefund } from './payment-writes.mts';
 import { claimProof, type ProofCredit, recordCredits } from './proof-credits.mts';
@@ -82,6 +76,7 @@ export class PaymentSettlement {
     const now = this.base.now();
     const paid = await transition(tx, 'payment', payment, payment.state as PaymentState, 'succeeded', {
       received: stored,
+      fee: await feeOf(tx, this.base.deps, payment, event),
       chargeRef: event.chargeRef ?? payment.chargeRef,
       proof: proof?.proof ?? null,
       settledAt: now,
@@ -90,6 +85,7 @@ export class PaymentSettlement {
     await recordCredits(tx, name, paid.id, paid.currency, take);
     const order = await this.base.lockOrder(tx, paid.orderId);
     if (!order) throw new LaunchwrightError('payments.not-found', `Payment ${paid.id} has no order.`, { context: { paymentId: paid.id } });
+    const earlier = await takeEarlierReversal(tx, paid, now);
     let duplicate = true;
     if (canTransition('order', order.state, 'paid')) {
       const sub = event.subscription;
@@ -99,25 +95,13 @@ export class PaymentSettlement {
         ...(sub ? { subscriptionRef: order.subscriptionRef ?? sub.ref, subscriptionState: sub.state, subscriptionPeriodEnd: sub.periodEnd ?? null } : {}),
       });
       // A refund or a dispute came first: the payment settles, but it grants nothing.
-      if (await this.reversed(tx, name, paid, event)) this.base.deps.log?.warn('payments.settle.reversed', { driver: name, orderId: order.id, paymentId: paid.id });
+      if (earlier !== null) this.base.deps.log?.warn('payments.settle.reversed', { driver: name, orderId: order.id, paymentId: paid.id });
       else await this.grantOrder(tx, paidOrder, sub?.periodEnd);
       duplicate = false;
     } else {
       this.base.deps.log?.warn('payments.settle.duplicate', { driver: name, orderId: order.id, paymentId: paid.id, orderState: order.state });
     }
-    const payload: PaymentSettledPayload = {
-      orderId: order.id,
-      paymentId: paid.id,
-      driver: name,
-      providerRef: paid.providerRef,
-      amount: moneyJson({ currency: paid.currency, minor: event.trial ? 0n : paid.amount }),
-      subject: { type: order.subjectType as Subject['type'], id: order.subjectId },
-      mode: order.mode as PaymentSettledPayload['mode'],
-      duplicate,
-      renewal: false,
-      trial: event.trial === true,
-    };
-    await writeOutbox(tx, { name: paymentSettled.name, tenantId: paid.tenantId, payload });
+    await writePaymentEvent(tx, paymentSettled, paid, settledPayload(order, paid, { duplicate, trial: event.trial === true, reversed: earlier?.whole === true }));
     return 'settled';
   }
 
@@ -173,7 +157,7 @@ export class PaymentSettlement {
   }
 
   async applyRefund(tx: Db, name: string, payment: PaymentRow, event: PaymentEvent): Promise<ApplyOutcome> {
-    if (!REFUNDABLE.has(payment.state)) {
+    if (!TAKES_REFUND.has(payment.state)) {
       this.base.deps.log?.warn('payments.refund.unpaid', { driver: name, paymentId: payment.id, state: payment.state });
       return payment.state === 'refunded' ? 'already' : 'ignored';
     }
@@ -191,25 +175,25 @@ export class PaymentSettlement {
     const total = payment.refunded + refund.amount.minor;
     await finishRefund(tx, payment.id, refund);
     const full = total >= payment.amount;
-    const after = await transition(tx, 'payment', payment, payment.state as PaymentState, full ? 'refunded' : 'partially_refunded', { refunded: total, refunds: [...applied, refund.ref] });
+    const entry: RefundEntry = { ref: refund.ref, minor: refund.amount.minor.toString(), total: total.toString(), at: this.base.now().toISOString() };
+    const patch = { refunded: total, refunds: [...applied, refund.ref], refundLog: [...payment.refundLog, entry] };
+    // A part refund leaves an open dispute open: the end of the dispute picks the next state.
+    const after = !full && payment.state === 'disputed' ? await this.patchPayment(tx, payment, patch) : await transition(tx, 'payment', payment, payment.state as PaymentState, full ? 'refunded' : 'partially_refunded', patch);
     const order = await this.base.lockOrder(tx, after.orderId);
     if (!order) throw new LaunchwrightError('payments.not-found', `Payment ${after.id} has no order.`, { context: { paymentId: after.id } });
     if (full && order.state === 'paid' && order.paidPaymentId === after.id) {
       await transition(tx, 'order', order, 'paid', 'refunded');
       await this.base.deps.entitlements.revokeSource(tx, order.tenantId, order.id);
     }
-    const payload: PaymentRefundedPayload = {
-      orderId: order.id,
-      paymentId: after.id,
-      driver: name,
-      refundRef: refund.ref,
-      amount: moneyJson(refund.amount),
-      refundedTotal: moneyJson({ currency: after.currency, minor: total }),
-      full,
-      subject: { type: order.subjectType as Subject['type'], id: order.subjectId },
-    };
-    await writeOutbox(tx, { name: paymentRefunded.name, tenantId: after.tenantId, payload });
+    await writePaymentEvent(tx, paymentRefunded, after, refundedPayload(order, after, entry));
     return 'refunded';
+  }
+
+  /** Writes columns of a locked payment without a state change. */
+  private async patchPayment(tx: Db, payment: PaymentRow, patch: Partial<Pick<PaymentRow, 'refunded' | 'refunds' | 'refundLog' | 'dispute'>>): Promise<PaymentRow> {
+    const [row] = await scopedQuery(tx, payments, tenantScope(payment.tenantId)).update(patch, eq(payments.id, payment.id));
+    if (!row) throw new LaunchwrightError('payments.not-found', `Payment ${payment.id} is gone.`, { context: { paymentId: payment.id } });
+    return row;
   }
 
   /** A subscription changed state: the order records it, and the entitlements of a paid order follow it. */
@@ -248,22 +232,27 @@ export class PaymentSettlement {
 
   /**
    * A dispute of one locked payment. `open` moves a paid payment to `disputed`. `won` moves it back.
-   * `lost` moves it to `refunded`, and the order to `refunded` with its entitlements revoked.
+   * `lost` moves it to `refunded`, and the order to `refunded` with its entitlements revoked. The
+   * payment keeps the newest dispute, so an `open` that comes after the end of its dispute does nothing.
    */
   async applyDispute(tx: Db, name: string, payment: PaymentRow, event: PaymentEvent): Promise<ApplyOutcome> {
     const dispute = event.dispute ?? { ref: event.chargeRef ?? payment.id, state: 'open' as const };
+    const entry: DisputeEntry = { ref: dispute.ref, state: dispute.state, at: this.base.now().toISOString() };
     let after: PaymentRow;
     if (dispute.state === 'open') {
-      if (payment.state === 'disputed') return 'already';
+      if (payment.state === 'disputed' || (payment.dispute?.ref === dispute.ref && payment.dispute.state !== 'open')) return 'already';
       if (!canTransition('payment', payment.state, 'disputed')) return 'ignored';
-      after = await transition(tx, 'payment', payment, payment.state as PaymentState, 'disputed');
+      after = await transition(tx, 'payment', payment, payment.state as PaymentState, 'disputed', { dispute: entry });
     } else if (dispute.state === 'won') {
-      if (payment.state !== 'disputed') return 'already';
-      after = await transition(tx, 'payment', payment, 'disputed', payment.refunded > 0n ? 'partially_refunded' : 'succeeded');
+      if (payment.state !== 'disputed') {
+        if (payment.dispute?.ref !== dispute.ref) await this.patchPayment(tx, payment, { dispute: entry });
+        return 'already';
+      }
+      after = await transition(tx, 'payment', payment, 'disputed', payment.refunded > 0n ? 'partially_refunded' : 'succeeded', { dispute: entry });
     } else {
       if (payment.state === 'refunded') return 'already';
       if (!canTransition('payment', payment.state, 'refunded')) return 'ignored';
-      after = await transition(tx, 'payment', payment, payment.state as PaymentState, 'refunded', { refunded: payment.amount });
+      after = await transition(tx, 'payment', payment, payment.state as PaymentState, 'refunded', { refunded: payment.amount, dispute: entry });
     }
     const order = await this.base.lockOrder(tx, after.orderId);
     if (!order) throw new LaunchwrightError('payments.not-found', `Payment ${after.id} has no order.`, { context: { paymentId: after.id } });
@@ -271,15 +260,7 @@ export class PaymentSettlement {
       await transition(tx, 'order', order, 'paid', 'refunded');
       await this.base.deps.entitlements.revokeSource(tx, order.tenantId, order.id);
     }
-    const payload: PaymentDisputedPayload = {
-      orderId: order.id,
-      paymentId: after.id,
-      driver: name,
-      disputeRef: dispute.ref,
-      state: dispute.state,
-      subject: { type: order.subjectType as Subject['type'], id: order.subjectId },
-    };
-    await writeOutbox(tx, { name: paymentDisputed.name, tenantId: after.tenantId, payload });
+    await writePaymentEvent(tx, paymentDisputed, after, disputedPayload(order, after, entry));
     return 'disputed';
   }
 
@@ -298,17 +279,5 @@ export class PaymentSettlement {
       const window = f.days ? { validUntil: addDays(now, f.days), after: 'running' as const } : { validUntil: null };
       await this.base.deps.entitlements.grant({ subject, feature: f.feature, source: 'order', sourceRef: order.id, validFrom: now, ...window }, tx);
     }
-  }
-
-  /** True when a refund or a dispute of this payment came before it (a tombstone). */
-  async reversed(tx: Db, name: string, payment: PaymentRow, event: PaymentEvent): Promise<boolean> {
-    const refs = [event.chargeRef, payment.chargeRef, payment.providerRef].filter((r): r is string => typeof r === 'string' && r !== '');
-    if (refs.length === 0) return false;
-    const [row] = await tx
-      .select({ id: reversals.id })
-      .from(reversals)
-      .where(and(eq(reversals.driver, name), inArray(reversals.ref, refs)))
-      .limit(1);
-    return row !== undefined;
   }
 }

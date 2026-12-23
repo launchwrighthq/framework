@@ -1,7 +1,8 @@
 import { AUDIT } from '@launchwrighthq/audit';
 import { REFERRAL_LINKS } from '@launchwrighthq/referrals';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { partners as partnersTable, type PartnerRow } from '../../../src/schema.mts';
+import { partnerBots, partners as partnersTable, type PartnerBotRow, type PartnerRow } from '../../../src/schema.mts';
+import { PARTNER_BOT_LINKS } from '../../../src/services/bots-setup.mts';
 import { PARTNER_LINKS } from '../../../src/services/registries-tokens.mts';
 import { type GrowthApp, growthApp, SYSTEM, TENANT } from '../../support/growth.mts';
 import { eq } from 'drizzle-orm';
@@ -17,6 +18,32 @@ afterEach(async () => {
 });
 
 const links = () => t.app.get(PARTNER_LINKS);
+
+async function bot(): Promise<PartnerBotRow> {
+  const [row] = await t.db.insert(partnerBots).values({ tenantId: TENANT, partnerId: partner.id, name: 'Night bot', suggestedUsername: 'night_bot', createdBy: partner.ownerId }).returning();
+  return row as PartnerBotRow;
+}
+
+describe('the links of the app and of a bot', () => {
+  it('count codes together and never give the code of a purged link again', async () => {
+    const first = await links().create(partner, { name: 'Web' }, SYSTEM);
+    const second = await t.app.get(PARTNER_BOT_LINKS).create(partner, await bot(), { name: 'Bot' }, SYSTEM);
+    const third = await links().create(partner, { name: 'Gone' }, SYSTEM);
+    await links().purge(partner, third.id, SYSTEM);
+    const fourth = await links().create(partner, { name: 'Next' }, SYSTEM);
+    expect([first.code, second.code, third.code, fourth.code]).toEqual([1, 2, 3, 4]);
+  });
+
+  it('share the cap that the partner row holds now', async () => {
+    const night = await bot();
+    await t.db.update(partnersTable).set({ maxLinks: 1 }).where(eq(partnersTable.id, partner.id));
+    // The caller read the partner before the operator changed the cap.
+    await links().create(partner, { name: 'One' }, SYSTEM);
+    const refusal = { status: 409, code: 'partners.link.cap' };
+    await expect(links().create(partner, { name: 'Two' }, SYSTEM)).rejects.toMatchObject(refusal);
+    await expect(t.app.get(PARTNER_BOT_LINKS).create(partner, night, { name: 'Two' }, SYSTEM)).rejects.toMatchObject(refusal);
+  });
+});
 
 describe('PartnerLinkService.create', () => {
   it('numbers the links of a partner and gives each a partner token of referrals', async () => {
@@ -43,13 +70,9 @@ describe('PartnerLinkService.create', () => {
   });
 
   it('keeps a target of the product and refuses an unknown item', async () => {
-    const made = await links().create(partner, { name: 'Show', target: { kind: 'podcast', key: 'p2', position: 30 }, opensTelegram: true }, SYSTEM);
-    expect([made.target, made.opensTelegram]).toEqual([{ kind: 'podcast', key: 'p2', position: 30 }, true]);
+    const made = await links().create(partner, { name: 'Show', target: { kind: 'podcast', key: 'p2', position: 30 } }, SYSTEM);
+    expect(made.target).toEqual({ kind: 'podcast', key: 'p2', position: 30 });
     await expect(links().create(partner, { name: 'Gone', target: { kind: 'podcast', key: 'p9' } }, SYSTEM)).rejects.toMatchObject({ code: 'partners.link.target' });
-  });
-
-  it('refuses Open in Telegram on a link that opens the main page', async () => {
-    await expect(links().create(partner, { name: 'Main', opensTelegram: true }, SYSTEM)).rejects.toMatchObject({ code: 'partners.link.opens_telegram' });
   });
 
   it('checks the fields of an offer and refuses an offer of a house partner', async () => {

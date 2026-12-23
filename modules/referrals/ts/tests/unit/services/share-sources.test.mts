@@ -24,6 +24,7 @@ describe('paymentBase', () => {
     ['an organisation payment', { subject: { type: 'org' as const, id: 'o1' } }],
     ['a duplicate payment', { duplicate: true }],
     ['a free trial', { trial: true }],
+    ['a payment that was reversed before it settled', { reversed: true }],
     ['a payment in another currency', { amount: { currency: 'EUR', minor: '4999' } }],
   ])('gives no base for %s', (_case, over) => {
     expect(paymentBase(settled('u1', '4999', over), 'USD')).toBeNull();

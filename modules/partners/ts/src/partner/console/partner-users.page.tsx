@@ -4,7 +4,7 @@
 // columns, and the user drawer.
 import { DataGrid, type GridColumn, type GridQuery, PersonCell, StatePill, TimeCell, useConsole, usePoll } from '@launchwrighthq/console/react';
 import { type ReactNode, useState } from 'react';
-import { money, partnerRange } from './figures.tsx';
+import { money, partnerRange, shows } from './figures.tsx';
 import { linkFilter, RANGE_FILTER, useLinks } from './grid-filters.tsx';
 import { PanelHead } from './panel-head.tsx';
 import type { GoalRow } from './partner-goals.page.tsx';
@@ -20,7 +20,10 @@ interface UserPage {
   currency: string;
 }
 
-function columns(page: Pick<UserPage, 'columns' | 'currency'>): GridColumn<PartnerUserView>[] {
+/** What the last page says of the table. `paid`: its rows hold the paid sum. */
+type UserShape = Pick<UserPage, 'columns' | 'currency'> & { paid: boolean; total: number | null };
+
+function columns(page: UserShape): GridColumn<PartnerUserView>[] {
   return [
     {
       key: 'user',
@@ -34,7 +37,7 @@ function columns(page: Pick<UserPage, 'columns' | 'currency'>): GridColumn<Partn
     { key: 'country', label: 'Country', render: (u) => u.country ?? '-' },
     { key: 'goals', label: 'Goals', render: (u) => (u.goals.length === 0 ? <StatePill tone="neutral">None</StatePill> : <StatePill tone="success">{`Goal met: ${u.goals.length}`}</StatePill>) },
     { key: 'utm', label: 'UTM', render: (u) => [u.utm.utm_source, u.utm.utm_medium].filter((v) => v !== undefined).join(' / ') || '-' },
-    { key: 'paidMinor', label: 'Paid', render: (u) => (u.paidMinor === 0 ? '-' : money(u.paidMinor, page.currency)) },
+    ...(page.paid ? [{ key: 'paidMinor', label: 'Paid', render: (u: PartnerUserView) => ((u.paidMinor ?? 0) === 0 ? '-' : money(u.paidMinor ?? 0, page.currency)) }] : []),
     ...page.columns.map((c): GridColumn<PartnerUserView> => ({ key: `col.${c.name}`, label: c.label, render: (u) => String(u.columns[c.name] ?? '-') })),
   ];
 }
@@ -45,7 +48,7 @@ export function UsersPanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {
   const scope = usePartnerScope();
   const links = useLinks();
   const goals = usePoll((signal) => client.get<{ rows: GoalRow[] }>(scope.path('/goals'), undefined, signal), null, { key: scope.path(''), skip: !scope.canRead('goals.read') });
-  const [shape, setShape] = useState<Pick<UserPage, 'columns' | 'currency'> & { total: number | null }>({ columns: [], currency: 'USD', total: null });
+  const [shape, setShape] = useState<UserShape>({ columns: [], currency: 'USD', paid: false, total: null });
   const [open, setOpen] = useState<string | null>(null);
   const source = async (q: GridQuery, signal: AbortSignal) => {
     const text = q.filters.q?.trim() ?? '';
@@ -58,7 +61,7 @@ export function UsersPanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {
       ...(text === '' ? {} : { q: text }),
     };
     const page = await client.get<UserPage>(scope.path('/users'), query, signal);
-    setShape({ columns: page.columns, currency: page.currency, total: page.total });
+    setShape({ columns: page.columns, currency: page.currency, paid: shows(page.rows, 'paidMinor'), total: page.total });
     return page;
   };
   const goalOptions = [{ value: '', label: 'All goals' }, ...(goals.data?.rows ?? []).map((g) => ({ value: String(g.number), label: `${g.number}. ${g.name}` }))];

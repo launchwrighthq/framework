@@ -6,7 +6,7 @@ import type { Actor, RbacService } from '@launchwrighthq/rbac';
 import { fakeClock } from '@launchwrighthq/testing';
 import { asc } from 'drizzle-orm';
 import { expect } from 'vitest';
-import { EntitlementService, FakePaymentDriver, type FakeWebhookBody, PaymentManager, PaymentService, type PaymentServiceConfig, type Subject } from '../../src/index.mts';
+import { EntitlementService, FakePaymentDriver, type FakeWebhookBody, type PaymentDeps, PaymentManager, PaymentService, type PaymentServiceConfig, type Subject } from '../../src/index.mts';
 
 export const TENANT = '0190f0f0-0000-7000-8000-0000000000aa';
 export const USER: Subject = { tenantId: TENANT, type: 'user', id: 'u1' };
@@ -22,7 +22,7 @@ export interface ServiceWorld {
 }
 
 /** The service on `db` with a fake driver of `driverCfg` and the service config `cfg`. */
-export function makeService(db: Db, driverCfg: Record<string, unknown> = {}, cfg: Partial<PaymentServiceConfig> = {}): ServiceWorld {
+export function makeService(db: Db, driverCfg: Record<string, unknown> = {}, cfg: Partial<PaymentServiceConfig> = {}, deps: Partial<Pick<PaymentDeps, 'fee'>> = {}): ServiceWorld {
   const clock = fakeClock('2026-11-13T10:00:00Z');
   const fake = new FakePaymentDriver(driverCfg, { clock });
   const manager = new PaymentManager({ default: 'fake', drivers: { fake: driverCfg } }, createContainer());
@@ -32,7 +32,7 @@ export function makeService(db: Db, driverCfg: Record<string, unknown> = {}, cfg
   const lines: Array<Record<string, unknown>> = [];
   const log = jsonLogger({ clock, write: (line) => void lines.push(JSON.parse(line) as Record<string, unknown>) });
   const service = new PaymentService(
-    { db, drivers: manager, entitlements, rbac, clock, log },
+    { db, drivers: manager, entitlements, rbac, clock, log, ...deps },
     { reconcile: { maxAgeMs: 3_600_000, batch: 100 }, orderTtlMs: 3_600_000, ...cfg },
   );
   return { db, fake, entitlements, service, clock, lines };

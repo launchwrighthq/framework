@@ -10,11 +10,12 @@ import { type IntegrationRow, type PartnerRow, type PostbackMethod, type Postbac
 import { closeOpenDeliveries } from './deliveries-state.mts';
 import { partnerError } from './errors.mts';
 import { goalKind } from './facts-kinds.mts';
-import type { IntegrationService } from './integrations.mts';
-import { goalsOfIntegrations, type PostbackView, postbackView } from './integrations-read.mts';
+import type { IntegrationInput, IntegrationService } from './integrations.mts';
+import { goalsOfIntegrations, type IntegrationView, type PostbackView, postbackView } from './integrations-read.mts';
 import { POSTBACKS_MAX } from './integrations-rules.mts';
 import type { PostbackTransport } from './integrations-tokens.mts';
 import { lockPartner } from './links-rules.mts';
+import { guardPostback, type IntegrationWriter } from './payment-writes.mts';
 import { buildRequest, checkPostback, defaultParams, postbackHost, type PostbackRequest, sampleValues } from './postbacks-request.mts';
 
 export interface PostbackInput {
@@ -76,50 +77,80 @@ export class PostbackService {
     return row;
   }
 
-  private async checkEvents(db: Db, partner: PartnerRow, integrationId: string, allEvents: boolean, events: readonly string[]): Promise<string[]> {
-    if (allEvents) return [];
-    if (events.length === 0) refuse(400, 'events', 'A postback sends all events or at least one chosen event.');
+  /** The events of a write. `kept` holds the stored ones: a kind that was withdrawn later stays, and only an added kind is checked. */
+  private async checkEvents(db: Db, partner: PartnerRow, integrationId: string, write: { allEvents: boolean; events: readonly string[] }, kept: readonly string[] = []): Promise<string[]> {
+    if (write.allEvents) return [];
+    if (write.events.length === 0) refuse(400, 'events', 'A postback sends all events or at least one chosen event.');
     const sendable = await this.sendable(db, partner, integrationId);
-    const unknown = events.find((e) => !sendable.includes(e));
+    const unknown = write.events.find((e) => !sendable.includes(e) && !kept.includes(e));
     if (unknown !== undefined) refuse(400, 'event', `The postback cannot send ${unknown}.`, { event: unknown });
-    return [...new Set(events)];
+    return [...new Set(write.events)];
   }
 
-  async create(partner: PartnerRow, integrationId: string, input: PostbackInput, actor: Actor): Promise<PostbackView> {
-    const params = input.params ?? defaultParams(input.method);
-    checkPostback({ url: input.url, params });
+  /** The checks of a new postback that need no lock: the address, the table and the host. */
+  private async checkNew(input: PostbackInput): Promise<void> {
+    checkPostback({ url: input.url, params: input.params ?? defaultParams(input.method) });
     await this.deps.transport().check(input.url);
+  }
+
+  /** Writes a checked postback. The caller holds the lock of the partner. */
+  private async insert(tx: Db, partner: PartnerRow, integrationId: string, input: PostbackInput, actor: Actor, writer?: IntegrationWriter): Promise<PostbackView> {
+    const integration = await this.integration(tx, partner, integrationId);
+    const [held] = await tx.select({ n: count() }).from(postbacks).where(and(eq(postbacks.tenantId, partner.tenantId), eq(postbacks.integrationId, integration.id), isNull(postbacks.removedAt)));
+    if ((held?.n ?? 0) >= this.cap(partner)) refuse(409, 'cap', `An integration has ${this.cap(partner)} postbacks at most.`, { max: this.cap(partner) });
+    const events = await this.checkEvents(tx, partner, integration.id, { allEvents: input.allEvents, events: input.events ?? [] });
+    const next = { method: input.method, url: input.url, params: input.params ?? defaultParams(input.method), allEvents: input.allEvents, events, active: input.active ?? true };
+    guardPostback(null, next, writer);
+    const [row] = await tx
+      .insert(postbacks)
+      .values({ tenantId: partner.tenantId, partnerId: partner.id, integrationId: integration.id, ...next })
+      .returning();
+    if (row === undefined) return refuse(500, 'insert', 'The postback insert gave no row.');
+    await this.audit(tx, actor, 'partners.postback.create', row, null, snapshot(row));
+    return postbackView(row);
+  }
+
+  async create(partner: PartnerRow, integrationId: string, input: PostbackInput, actor: Actor, writer?: IntegrationWriter): Promise<PostbackView> {
+    await this.checkNew(input);
     return this.db.transaction(async (tx) => {
       await lockPartner(tx, partner.id);
-      const integration = await this.integration(tx, partner, integrationId);
-      const [held] = await tx.select({ n: count() }).from(postbacks).where(and(eq(postbacks.integrationId, integration.id), isNull(postbacks.removedAt)));
-      if ((held?.n ?? 0) >= this.cap(partner)) refuse(409, 'cap', `An integration has ${this.cap(partner)} postbacks at most.`, { max: this.cap(partner) });
-      const events = await this.checkEvents(tx, partner, integration.id, input.allEvents, input.events ?? []);
-      const [row] = await tx
-        .insert(postbacks)
-        .values({ tenantId: partner.tenantId, partnerId: partner.id, integrationId: integration.id, method: input.method, url: input.url, allEvents: input.allEvents, events, params, active: input.active ?? true })
-        .returning();
-      if (row === undefined) return refuse(500, 'insert', 'The postback insert gave no row.');
-      await this.audit(tx, actor, 'partners.postback.create', row, null, snapshot(row));
-      return postbackView(row);
+      return this.insert(tx, partner, integrationId, input, actor, writer);
     });
   }
 
-  /** Changes a postback. A field left out keeps its value; a new address passes both checks again. */
-  async update(partner: PartnerRow, id: string, patch: PostbackPatch, actor: Actor): Promise<PostbackView> {
+  /**
+   * Adds an integration with its postbacks in one transaction, so a refused postback leaves no
+   * integration behind and the signing secret is never lost. Gives the secret once.
+   */
+  async addIntegration(partner: PartnerRow, input: IntegrationInput, list: readonly PostbackInput[], actor: Actor, writer?: IntegrationWriter): Promise<{ integration: IntegrationView; secret: string | null }> {
+    if (list.length > this.cap(partner)) refuse(409, 'cap', `An integration has ${this.cap(partner)} postbacks at most.`, { max: this.cap(partner) });
+    for (const p of list) await this.checkNew(p);
+    return this.db.transaction(async (tx) => {
+      const made = await this.deps.integrations.create(partner, input, actor, writer, { tx });
+      for (const p of list) await this.insert(tx, partner, made.integration.id, p, actor, writer);
+      return { ...made, integration: await this.deps.integrations.get(partner, made.integration.id, tx) };
+    });
+  }
+
+  /** Changes a postback. A field left out keeps its value; a new address or table passes the checks again. */
+  async update(partner: PartnerRow, id: string, patch: PostbackPatch, actor: Actor, writer?: IntegrationWriter): Promise<PostbackView> {
     const current = await this.row(this.db, partner.id, id);
     const url = patch.url ?? current.url;
     const params = patch.params ?? current.params;
-    checkPostback({ url, params });
+    if (patch.url !== undefined || patch.params !== undefined) checkPostback({ url, params });
     if (patch.url !== undefined) await this.deps.transport().check(url);
     return this.db.transaction(async (tx) => {
       await lockPartner(tx, partner.id);
       const row = await this.row(tx, partner.id, id, { lock: true });
       const allEvents = patch.allEvents ?? row.allEvents;
-      const events = await this.checkEvents(tx, partner, row.integrationId, allEvents, patch.events ?? row.events);
+      // An edit of other fields takes the stored list as it is, also one that a removed goal left empty.
+      const same = patch.events === undefined && allEvents === row.allEvents;
+      const events = same ? row.events : await this.checkEvents(tx, partner, row.integrationId, { allEvents, events: patch.events ?? row.events }, row.events);
+      const next = { method: patch.method ?? row.method, url, params, allEvents, events, active: patch.active ?? row.active };
+      guardPostback(row, next, writer);
       const [after] = await tx
         .update(postbacks)
-        .set({ method: patch.method ?? row.method, url, params, allEvents, events, active: patch.active ?? row.active, updatedAt: this.now() })
+        .set({ ...next, updatedAt: this.now() })
         .where(eq(postbacks.id, row.id))
         .returning();
       if (after === undefined) return refuse(404, 'unknown', `No postback ${id}.`, { id });

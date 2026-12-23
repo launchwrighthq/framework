@@ -11,6 +11,8 @@ export const HOUR_MS = 3_600_000;
 /** A payment in one of these states has taken its money. */
 export const SETTLED: ReadonlySet<string> = new Set(['succeeded', 'partially_refunded', 'refunded', 'disputed']);
 export const REFUNDABLE: ReadonlySet<string> = new Set(['succeeded', 'partially_refunded']);
+/** The states in which a refund that the provider reports applies. */
+export const TAKES_REFUND: ReadonlySet<string> = new Set([...REFUNDABLE, 'disputed']);
 /** An order in one of these states can take another payment attempt. */
 export const PAYABLE: ReadonlySet<string> = new Set(['pending', 'expired']);
 

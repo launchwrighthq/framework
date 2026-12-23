@@ -18,11 +18,12 @@ Payment drivers (stripe, whop, relay, telegram-stars, app-store, google-play, fa
 
 | Part | Exports |
 |---|---|
-| Service | token `PAYMENTS`, `PaymentService`: `checkout`, `subscribe`, `retry`, `confirmPurchase`, `handleWebhook`, `apply`, `refund`, `cancelSubscription`, `reconcile`, `retryEvents`, `getOrder`, `getPayment`, `paymentsOf`, `listOrders` |
+| Service | token `PAYMENTS`, `PaymentService`: `checkout`, `subscribe`, `retry`, `confirmPurchase`, `handleWebhook`, `apply`, `refund`, `cancelSubscription`, `reconcile`, `retryEvents`, `settledAfter`, `getOrder`, `getPayment`, `paymentsOf`, `listOrders` |
+| Fees | token `PAYMENT_FEE`, `PaymentFeeHook`. See "Fees". |
 | Entitlements | token `ENTITLEMENTS`, `EntitlementService`: `grant`, `revoke`, `has(subject, feature)`, `list(subject)` |
 | Drivers | token `PAYMENT_DRIVERS`, `PaymentManager`, `PaymentDriver`, `StripePaymentDriver`, `WhopPaymentDriver`, `RelayPaymentDriver`, `TelegramStarsPaymentDriver`, `AppStorePaymentDriver`, `GooglePlayPaymentDriver`, `FakePaymentDriver` |
 | Chain readers | token `CHAIN_READER`, `ChainReader`, `EvmRpcChainReader`, `FakeChainReader` |
-| Exchange rates | token `FX`, `FxService`: `rateOn`, `convert`, `refresh`, `backfill`, `backfillGaps`; token `FX_SOURCES`, `FxSourceManager`, `FxSource`, `FrankfurterFxSource`, `OpenErApiFxSource`, `CoingeckoFxSource`, `BinanceFxSource`, `FakeFxSource`; `FX_CURRENCIES`, `fxCurrency`, `findFxCurrency`, `FX_BASE`. See "Exchange rates". |
+| Exchange rates | token `FX`, `FxService`: `rateOn`, `convert`, `exchange`, `refresh`, `backfill`, `backfillGaps`; token `FX_SOURCES`, `FxSourceManager`, `FxSource`, `FrankfurterFxSource`, `OpenErApiFxSource`, `CoingeckoFxSource`, `BinanceFxSource`, `FakeFxSource`; `FX_CURRENCIES`, `fxCurrency`, `findFxCurrency`, `FX_BASE`. See "Exchange rates". |
 | State changes | `transition`, `canTransition`, `ORDER_TRANSITIONS`, `PAYMENT_TRANSITIONS` |
 | Money | `Money` (`{ currency, minor: bigint }`), `money`, `toMinor`, `toMajor`, `currencyDecimals`, `moneyJson` |
 | Routes | `paymentsRoutes` (default export of `routes.mts`), `webhookRoutes(bodyLimit)`, `receiveWebhook` |
@@ -48,6 +49,7 @@ Payment drivers (stripe, whop, relay, telegram-stars, app-store, google-play, fa
 | `events.store` | `boolean` | `false` | Stores each checked webhook event in `payments_events`. See "Stored events". |
 | `fx.currencies` | `array` | optional | The codes that the refresh asks for. A code outside the list fails the config parse. |
 | `fx.drivers.<name>` | `object` | `{}` | The config of each fx driver. |
+| `fx.fixed.<name>` | `string` | `{}` | USD for one unit of a currency without a market rate, as a decimal string, for example `{ XTR: '0.013' }`. A code of `FX_CURRENCIES` fails the config parse. |
 | `fx.refresh.cron` | `string` | `"0 * * * *"` | The cron of the job, in UTC: once an hour. |
 | `fx.refresh.enabled` | `boolean` | `true` | Schedules job `payments.fx.refresh` when `fx.sources` names a source. |
 | `fx.sources` | `array` | `[]` | The fx drivers in the order `FxService` asks them. Empty: no refresh, and conversions read the stored rates only. |
@@ -103,4 +105,6 @@ Payment drivers (stripe, whop, relay, telegram-stars, app-store, google-play, fa
 
 ## Guides {#guides}
 
+- [Payments](/payments-growth/payments)
+- [Payments](/payments-growth/payments)
 - [Payments](/payments-growth/payments)

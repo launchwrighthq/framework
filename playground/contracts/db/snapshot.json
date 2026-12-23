@@ -2491,6 +2491,15 @@
           "default": null
         },
         {
+          "key": "visitorId",
+          "name": "visitor_id",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
           "key": "attempts",
           "name": "attempts",
           "type": "integer",
@@ -2995,6 +3004,15 @@
           "name": "email",
           "type": "text",
           "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "visitorId",
+          "name": "visitor_id",
+          "type": "text",
+          "notNull": false,
           "primaryKey": false,
           "unique": false,
           "default": null
@@ -9040,7 +9058,19 @@
         }
       ],
       "uniques": [],
-      "foreignKeys": []
+      "foreignKeys": [
+        {
+          "columns": [
+            "link_id"
+          ],
+          "table": "partners_links",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      ]
     },
     {
       "module": "partners",
@@ -9784,6 +9814,117 @@
     },
     {
       "module": "partners",
+      "key": "browser_ids",
+      "identifier": "partners_browser_ids",
+      "name": "partners_browser_ids",
+      "tenantScoped": true,
+      "columns": [
+        {
+          "key": "id",
+          "name": "id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "default": "gen_random_uuid()",
+          "runtimeDefault": "uuidv7"
+        },
+        {
+          "key": "tenantId",
+          "name": "tenant_id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "visitorId",
+          "name": "visitor_id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "userId",
+          "name": "user_id",
+          "type": "uuid",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "ids",
+          "name": "ids",
+          "type": "jsonb",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null,
+          "personal": "null"
+        },
+        {
+          "key": "createdAt",
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "now()"
+        },
+        {
+          "key": "updatedAt",
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "now()"
+        }
+      ],
+      "primaryKey": [],
+      "indexes": [
+        {
+          "name": null,
+          "columns": [
+            "tenant_id"
+          ],
+          "unique": false
+        },
+        {
+          "name": "partners_browser_ids_visitor",
+          "columns": [
+            "tenant_id",
+            "visitor_id"
+          ],
+          "unique": true
+        },
+        {
+          "name": "partners_browser_ids_user",
+          "columns": [
+            "user_id",
+            "updated_at"
+          ],
+          "unique": false,
+          "where": "user_id is not null"
+        },
+        {
+          "name": "partners_browser_ids_guest",
+          "columns": [
+            "updated_at"
+          ],
+          "unique": false,
+          "where": "user_id is null"
+        }
+      ],
+      "uniques": [],
+      "foreignKeys": []
+    },
+    {
+      "module": "partners",
       "key": "campaign_ads",
       "identifier": "partners_campaign_ads",
       "name": "partners_campaign_ads",
@@ -9970,7 +10111,19 @@
         }
       ],
       "uniques": [],
-      "foreignKeys": []
+      "foreignKeys": [
+        {
+          "columns": [
+            "link_id"
+          ],
+          "table": "partners_links",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      ]
     },
     {
       "module": "partners",
@@ -10415,6 +10568,15 @@
           "default": null
         },
         {
+          "key": "deliveredTo",
+          "name": "delivered_to",
+          "type": "jsonb",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "'[]'::jsonb"
+        },
+        {
           "key": "queuedAt",
           "name": "queued_at",
           "type": "timestamp with time zone",
@@ -10511,6 +10673,15 @@
             "created_at"
           ],
           "unique": false
+        },
+        {
+          "name": "partners_deliveries_leased",
+          "columns": [
+            "partner_id",
+            "lease_until"
+          ],
+          "unique": false,
+          "where": "lease_until is not null"
         },
         {
           "name": "partners_deliveries_fact",
@@ -10761,6 +10932,114 @@
     },
     {
       "module": "partners",
+      "key": "disputes",
+      "identifier": "partners_disputes",
+      "name": "partners_disputes",
+      "tenantScoped": true,
+      "columns": [
+        {
+          "key": "id",
+          "name": "id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "default": "gen_random_uuid()",
+          "runtimeDefault": "uuidv7"
+        },
+        {
+          "key": "tenantId",
+          "name": "tenant_id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "paymentId",
+          "name": "payment_id",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "disputeRef",
+          "name": "dispute_ref",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "state",
+          "name": "state",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "'open'"
+        },
+        {
+          "key": "openedAt",
+          "name": "opened_at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "decidedAt",
+          "name": "decided_at",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        }
+      ],
+      "primaryKey": [],
+      "indexes": [
+        {
+          "name": null,
+          "columns": [
+            "tenant_id"
+          ],
+          "unique": false
+        },
+        {
+          "name": "partners_disputes_payment_ref",
+          "columns": [
+            "tenant_id",
+            "payment_id",
+            "dispute_ref"
+          ],
+          "unique": true
+        },
+        {
+          "name": "partners_disputes_open",
+          "columns": [
+            "payment_id"
+          ],
+          "unique": false,
+          "where": "state = 'open'"
+        }
+      ],
+      "uniques": [],
+      "foreignKeys": [],
+      "checks": [
+        {
+          "name": "partners_disputes_state",
+          "expression": "state in ('open', 'won', 'lost')"
+        }
+      ]
+    },
+    {
+      "module": "partners",
       "key": "domain_links",
       "identifier": "partners_domain_links",
       "name": "partners_domain_links",
@@ -10829,7 +11108,19 @@
         }
       ],
       "uniques": [],
-      "foreignKeys": []
+      "foreignKeys": [
+        {
+          "columns": [
+            "link_id"
+          ],
+          "table": "partners_links",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      ]
     },
     {
       "module": "partners",
@@ -11184,6 +11475,15 @@
           ],
           "unique": false,
           "where": "link_id is not null"
+        },
+        {
+          "name": "partners_events_paid_subject",
+          "columns": [
+            "tenant_id",
+            "subject"
+          ],
+          "unique": false,
+          "where": "kind = 'user.paid'"
         }
       ],
       "uniques": [],
@@ -11468,7 +11768,19 @@
         }
       ],
       "uniques": [],
-      "foreignKeys": []
+      "foreignKeys": [
+        {
+          "columns": [
+            "link_id"
+          ],
+          "table": "partners_links",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      ]
     },
     {
       "module": "partners",
@@ -12734,7 +13046,20 @@
         }
       ],
       "uniques": [],
-      "foreignKeys": [],
+      "foreignKeys": [
+        {
+          "name": "partners_landing_placement_variants_placement",
+          "columns": [
+            "placement_id"
+          ],
+          "table": "partners_landing_placements",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      ],
       "checks": [
         {
           "name": "partners_landing_placement_variants_weight",
@@ -12928,7 +13253,19 @@
         }
       ],
       "uniques": [],
-      "foreignKeys": [],
+      "foreignKeys": [
+        {
+          "columns": [
+            "link_id"
+          ],
+          "table": "partners_links",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      ],
       "checks": [
         {
           "name": "partners_landing_placements_delay",
@@ -13256,6 +13593,69 @@
           "default": null
         },
         {
+          "key": "refundRef",
+          "name": "refund_ref",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "''"
+        },
+        {
+          "key": "baseMinor",
+          "name": "base_minor",
+          "type": "bigint",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "baseCurrency",
+          "name": "base_currency",
+          "type": "char(3)",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "baseKind",
+          "name": "base_kind",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "rate",
+          "name": "rate",
+          "type": "numeric",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "rateDay",
+          "name": "rate_day",
+          "type": "date",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "rateSource",
+          "name": "rate_source",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
           "key": "goalNumber",
           "name": "goal_number",
           "type": "integer",
@@ -13332,7 +13732,8 @@
           "name": "partners_ledger_payment_kind",
           "columns": [
             "payment_id",
-            "kind"
+            "kind",
+            "refund_ref"
           ],
           "unique": true,
           "where": "payment_id is not null"
@@ -13346,6 +13747,16 @@
           ],
           "unique": true,
           "where": "kind = 'cpa'"
+        },
+        {
+          "name": "partners_ledger_goal_reversal",
+          "columns": [
+            "partner_id",
+            "goal_number",
+            "user_id"
+          ],
+          "unique": true,
+          "where": "kind = 'cpa_reversal'"
         },
         {
           "name": "partners_ledger_payout_kind",
@@ -13377,8 +13788,16 @@
       "foreignKeys": [],
       "checks": [
         {
+          "name": "partners_ledger_base_kind",
+          "expression": "base_kind in ('net', 'price')"
+        },
+        {
           "name": "partners_ledger_kind",
-          "expression": "kind in ('share', 'refund', 'cpa', 'settlement', 'settlement_return')"
+          "expression": "kind in ('share', 'refund', 'cpa', 'cpa_reversal', 'settlement', 'settlement_return')"
+        },
+        {
+          "name": "partners_ledger_refund_ref",
+          "expression": "refund_ref = '' or kind = 'refund'"
         }
       ]
     },
@@ -13461,15 +13880,6 @@
           "primaryKey": false,
           "unique": false,
           "default": null
-        },
-        {
-          "key": "opensTelegram",
-          "name": "opens_telegram",
-          "type": "boolean",
-          "notNull": true,
-          "primaryKey": false,
-          "unique": false,
-          "default": "false"
         },
         {
           "key": "offer",
@@ -13871,6 +14281,15 @@
           "primaryKey": false,
           "unique": false,
           "default": null
+        },
+        {
+          "key": "lastLinkCode",
+          "name": "last_link_code",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "0"
         },
         {
           "key": "maxDomains",
@@ -14832,6 +15251,213 @@
       ],
       "uniques": [],
       "foreignKeys": []
+    },
+    {
+      "module": "partners",
+      "key": "unearned",
+      "identifier": "partners_unearned",
+      "name": "partners_unearned",
+      "tenantScoped": true,
+      "columns": [
+        {
+          "key": "id",
+          "name": "id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "default": "gen_random_uuid()",
+          "runtimeDefault": "uuidv7"
+        },
+        {
+          "key": "tenantId",
+          "name": "tenant_id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "partnerId",
+          "name": "partner_id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "userId",
+          "name": "user_id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "paymentId",
+          "name": "payment_id",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "amountMinor",
+          "name": "amount_minor",
+          "type": "bigint",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "currency",
+          "name": "currency",
+          "type": "char(3)",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "baseKind",
+          "name": "base_kind",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "priceMinor",
+          "name": "price_minor",
+          "type": "bigint",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "refundedMinor",
+          "name": "refunded_minor",
+          "type": "bigint",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "0"
+        },
+        {
+          "key": "reason",
+          "name": "reason",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "state",
+          "name": "state",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "'waiting'"
+        },
+        {
+          "key": "settledAt",
+          "name": "settled_at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "createdAt",
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "now()"
+        },
+        {
+          "key": "resolvedAt",
+          "name": "resolved_at",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        }
+      ],
+      "primaryKey": [],
+      "indexes": [
+        {
+          "name": null,
+          "columns": [
+            "tenant_id"
+          ],
+          "unique": false
+        },
+        {
+          "name": "partners_unearned_payment",
+          "columns": [
+            "tenant_id",
+            "payment_id"
+          ],
+          "unique": true
+        },
+        {
+          "name": "partners_unearned_partner",
+          "columns": [
+            "partner_id",
+            "state",
+            "settled_at"
+          ],
+          "unique": false
+        },
+        {
+          "name": "partners_unearned_waiting",
+          "columns": [
+            "settled_at"
+          ],
+          "unique": false,
+          "where": "state = 'waiting'"
+        },
+        {
+          "name": "partners_unearned_user",
+          "columns": [
+            "user_id"
+          ],
+          "unique": false
+        }
+      ],
+      "uniques": [],
+      "foreignKeys": [],
+      "checks": [
+        {
+          "name": "partners_unearned_amounts",
+          "expression": "amount_minor >= 0 and price_minor >= amount_minor and refunded_minor between 0 and price_minor"
+        },
+        {
+          "name": "partners_unearned_base_kind",
+          "expression": "base_kind in ('net', 'price')"
+        },
+        {
+          "name": "partners_unearned_reason",
+          "expression": "reason in ('no_rate')"
+        },
+        {
+          "name": "partners_unearned_state",
+          "expression": "state in ('waiting', 'earned', 'closed')"
+        }
+      ]
     },
     {
       "module": "payment-relay",
@@ -16661,6 +17287,15 @@
           "default": null
         },
         {
+          "key": "fee",
+          "name": "fee",
+          "type": "bigint",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
           "key": "refunded",
           "name": "refunded",
           "type": "bigint",
@@ -16677,6 +17312,24 @@
           "primaryKey": false,
           "unique": false,
           "default": "'[]'::jsonb"
+        },
+        {
+          "key": "refundLog",
+          "name": "refund_log",
+          "type": "jsonb",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "'[]'::jsonb"
+        },
+        {
+          "key": "dispute",
+          "name": "dispute",
+          "type": "jsonb",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
         },
         {
           "key": "checkout",
@@ -16825,6 +17478,15 @@
             "proof"
           ],
           "unique": false
+        },
+        {
+          "name": "payments_payments_settled_change",
+          "columns": [
+            "updated_at",
+            "id"
+          ],
+          "unique": false,
+          "where": "settled_at is not null"
         }
       ],
       "uniques": [],
@@ -19022,8 +19684,26 @@
           "default": "now()"
         },
         {
+          "key": "releasedAt",
+          "name": "released_at",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
           "key": "settledAt",
           "name": "settled_at",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "recoverFrom",
+          "name": "recover_from",
           "type": "timestamp with time zone",
           "notNull": false,
           "primaryKey": false,
@@ -19255,6 +19935,24 @@
           "primaryKey": false,
           "unique": false,
           "default": "now()"
+        },
+        {
+          "key": "foldedAt",
+          "name": "folded_at",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "foldedFrom",
+          "name": "folded_from",
+          "type": "uuid",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
         }
       ],
       "primaryKey": [],
@@ -19280,7 +19978,14 @@
             "owner_id"
           ],
           "unique": true,
-          "where": "kind = 'user'"
+          "where": "kind = 'user' and folded_at is null"
+        },
+        {
+          "name": "referrals_links_owner",
+          "columns": [
+            "owner_id"
+          ],
+          "unique": false
         },
         {
           "name": "referrals_links_partner_link",
@@ -19539,6 +20244,15 @@
           "default": "0"
         },
         {
+          "key": "held",
+          "name": "held",
+          "type": "bigint",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "0"
+        },
+        {
           "key": "earnedAt",
           "name": "earned_at",
           "type": "timestamp with time zone",
@@ -19567,11 +20281,11 @@
       "checks": [
         {
           "name": "referrals_reward_totals_left_nonnegative",
-          "expression": "earned - claimed - cancelled >= 0"
+          "expression": "earned - claimed - cancelled - held >= 0"
         },
         {
           "name": "referrals_reward_totals_parts_nonnegative",
-          "expression": "earned >= 0 and claimed >= 0 and cancelled >= 0"
+          "expression": "earned >= 0 and claimed >= 0 and cancelled >= 0 and held >= 0"
         }
       ]
     },
@@ -19710,6 +20424,24 @@
           "default": null
         },
         {
+          "key": "reducedAmount",
+          "name": "reduced_amount",
+          "type": "bigint",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "0"
+        },
+        {
+          "key": "heldAt",
+          "name": "held_at",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
           "key": "foldedAt",
           "name": "folded_at",
           "type": "timestamp with time zone",
@@ -19717,6 +20449,33 @@
           "primaryKey": false,
           "unique": false,
           "default": null
+        },
+        {
+          "key": "refoldAt",
+          "name": "refold_at",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "countedReduced",
+          "name": "counted_reduced",
+          "type": "bigint",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "0"
+        },
+        {
+          "key": "countedHeld",
+          "name": "counted_held",
+          "type": "bigint",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "0"
         }
       ],
       "primaryKey": [],
@@ -19768,6 +20527,14 @@
           ],
           "unique": false,
           "where": "folded_at is null"
+        },
+        {
+          "name": "referrals_rewards_refold",
+          "columns": [
+            "refold_at"
+          ],
+          "unique": false,
+          "where": "refold_at is not null"
         }
       ],
       "uniques": [],
@@ -19778,8 +20545,129 @@
           "expression": "amount > 0"
         },
         {
+          "name": "referrals_rewards_counted",
+          "expression": "counted_reduced between 0 and amount and counted_held between 0 and amount"
+        },
+        {
           "name": "referrals_rewards_depth_positive",
           "expression": "depth >= 1"
+        },
+        {
+          "name": "referrals_rewards_reduced",
+          "expression": "reduced_amount between 0 and amount"
+        }
+      ]
+    },
+    {
+      "module": "referrals",
+      "key": "source_reversals",
+      "identifier": "referrals_source_reversals",
+      "name": "referrals_source_reversals",
+      "tenantScoped": true,
+      "columns": [
+        {
+          "key": "tenantId",
+          "name": "tenant_id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "sourceKind",
+          "name": "source_kind",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "sourceId",
+          "name": "source_id",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "reversedAt",
+          "name": "reversed_at",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "refundedMinor",
+          "name": "refunded_minor",
+          "type": "bigint",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "0"
+        },
+        {
+          "key": "ofMinor",
+          "name": "of_minor",
+          "type": "bigint",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "holds",
+          "name": "holds",
+          "type": "jsonb",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "'{}'::jsonb"
+        },
+        {
+          "key": "checkedAt",
+          "name": "checked_at",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "updatedAt",
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "default": "now()"
+        }
+      ],
+      "primaryKey": [
+        "tenant_id",
+        "source_kind",
+        "source_id"
+      ],
+      "primaryKeyName": "referrals_source_reversals_pk",
+      "indexes": [
+        {
+          "name": null,
+          "columns": [
+            "tenant_id"
+          ],
+          "unique": false
+        }
+      ],
+      "uniques": [],
+      "foreignKeys": [],
+      "checks": [
+        {
+          "name": "referrals_source_reversals_refunded",
+          "expression": "refunded_minor >= 0 and (of_minor is null or refunded_minor <= of_minor)"
         }
       ]
     },

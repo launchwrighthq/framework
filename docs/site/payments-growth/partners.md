@@ -18,6 +18,9 @@ sources:
   - modules/partners/ts/src/services/partners.mts
   - modules/partners/ts/src/services/sign-in.mts
   - modules/partners/ts/src/services/links.mts
+  - modules/partners/ts/src/services/links-addresses.mts
+  - modules/partners/ts/src/services/link-details.mts
+  - modules/partners/ts/src/services/link-purge.mts
   - modules/partners/ts/src/services/facts.mts
   - modules/partners/ts/src/services/facts-hooks.mts
   - modules/partners/ts/src/services/facts-kinds.mts
@@ -57,6 +60,10 @@ sources:
   - modules/partners/ts/src/drivers/pixel/contract.mts
   - modules/partners/ts/src/jobs/deliveries.job.mts
   - modules/partners/ts/src/jobs/reconcile.job.mts
+  - modules/partners/ts/src/jobs/retention.job.mts
+  - modules/partners/ts/src/services/browser-ids.mts
+  - modules/partners/ts/src/services/deliveries-write.mts
+  - modules/partners/ts/src/http/pixels.mts
   - modules/partners/ts/src/testing/pixel.mts
   - modules/partners/ts/src/api/index.mts
   - modules/partners/ts/src/api/provider.mts
@@ -124,8 +131,8 @@ sources:
   - modules/partners/ts/src/services/builder-runs.mts
   - modules/partners/ts/src/http/builder.mts
 synced:
-  commit: 61131f160
-  hash: sha256:e8a59506614c6bca8b97437111e8cef02646c29a2b9b0e7bb49307438ccbb7c8
+  commit: "33e923755"
+  hash: sha256:4545efeb60eda00cd0782dbf45f69dc2a36e45345075fd89e436f1f08d9cd5ed
 ---
 
 # Partners
@@ -141,6 +148,8 @@ synced:
 - [Mounting the Routes](#mounting-the-routes)
   - [Twin Routes](#twin-routes)
 - [Partner Links](#partner-links)
+  - [Parameters and the Copied Address](#link-parameters)
+  - [Opening the Item of a Link](#link-target)
   - [Offers](#offers)
   - [Goal Prompts](#goal-prompts)
   - [The Link Page](#link-page)
@@ -149,6 +158,10 @@ synced:
   - [Goals](#goals)
 - [Product Registries](#product-registries)
 - [Terms and the Ledger](#terms-and-ledger)
+  - [What a Share Counts From](#share-base)
+  - [Disputes](#ledger-disputes)
+  - [Recovery](#ledger-recovery)
+  - [Merges and Erasure](#merges-and-erasure)
 - [Payouts and the Request Queue](#payouts)
 - [The Overview Dashboard](#dashboard)
   - [Realtime](#realtime)
@@ -368,10 +381,52 @@ import { PARTNER_TRACKING_LINKS } from '@launchwrighthq/partners';
 const link = await app.get(PARTNER_TRACKING_LINKS).create(network, { name: 'Show notes', target: { kind: 'podcast', key: 'p1' } }, owner);
 ```
 
-The link answers with its addresses (web, Mini App and bot) and its counts in a range: opens, new
-users, users who met a goal, revenue and the last event. Delete moves a link to the archive, and
-restore brings it back. Delete for good refuses a link with a fact or a claim. A landing link and a
-bot link answer 400 `partners.link.kind` until landings and custom bots come.
+The link answers with its addresses and its counts in a range: opens, new users, users who met a
+goal, revenue and the last event. The kind of the link picks its addresses: the app for a direct
+link, the landing page for a landing link, and the bot of the partner for a bot link. A landing link
+takes its placement in the field `landing` of the same request, so both save or none does.
+
+Delete moves a link to the archive, and restore brings it back. Delete for good refuses a link with
+a fact or a claim, and the default link of a bot (409 `partners.link.bot_default`). It deletes the
+placement and the rows that name the link in one transaction. The code of a deleted link never comes
+back.
+
+### Parameters and the Copied Address {#link-parameters}
+
+The parameter table of a link says what the link keeps of an arrival. Each row has a name, an
+optional source name in `from`, and the switches `enabled` and `required`. The table applies at the
+click and at the claim. A new link has one row, `click_id`.
+
+> [!WARNING]
+> A parameter that no enabled row names is dropped, `utm_source` too. The click ids of the ad
+> networks (`fbclid`, `gclid`, `gbraid`, `wbraid` and `ttclid`) always stay.
+
+A partner copies an address with `{name}` in the place of each enabled parameter, and the ad network
+fills the values in. `copiedAddress` gives the same text on the server:
+
+```ts
+import { copiedAddress } from '@launchwrighthq/partners';
+
+copiedAddress({ kind: 'web', url: 'https://podcasts.example/?ref=r_aB3dE5gH7j' }, link.params);
+// https://podcasts.example/?ref=r_aB3dE5gH7j&click_id={click_id}
+```
+
+A Mini App address holds 512 characters after `startapp`, and the dialog warns above that. A bot chat
+address holds 64 characters after `start`, so it takes the click id alone. With a longer click id,
+use the bot chat address of a link domain.
+
+### Opening the Item of a Link {#link-target}
+
+A link with a target opens one item, such as an episode at a second. The answer of the capture and of
+the bot launch gives `target`, with its `kind`, `key` and `position`. Open it when it is not null:
+
+```ts
+const { target } = await captureReferral(referrals);
+if (target !== null) router.go(pageOf(target));
+```
+
+A landing link gives the item of its page. An item that the product no longer has gives null, and the
+app opens its main page.
 
 ### Offers {#offers}
 
@@ -474,8 +529,14 @@ writes the CPA line of a goal fact.
 A partner has up to 20 goals. Each goal holds one condition of `GOAL_CONDITIONS`: `paid`,
 `paid_amount`, `content_consumed`, `content_completed`, `pwa_installed`, `email_added` or
 `telegram_linked`. When the condition holds for a user, the evaluator writes `goal.<number>` and
-locks the goal. After the first fact, only the name changes, else 409 `partners.goal.locked`. The
-first goal that a user meets confirms the pending claim of the user.
+locks the goal. After the first fact, only the name changes, else 409 `partners.goal.locked`. A
+goal with a price in the terms gives 409 `partners.goal.priced` for a new condition and for a
+removal by the partner. The first goal that a user meets confirms the pending claim of the user.
+
+The conditions `paid` and `paid_amount` read payments, so such a goal says who paid. A member needs
+`payments.read`, and the partner needs the switch `paymentsVisible`, to make one (403
+`partners.goal.payments`) and to see its events. A member with `settlements.read` also sees a goal
+with a price.
 
 A removal runs each guard of `GOAL_GUARDS`. A guard that answers no gives 409
 `partners.goal.needed`. The interval task `partners.goals` checks the users with a fact of the last
@@ -557,14 +618,65 @@ change of terms never moves a past line:
 | Line | Written by | Available |
 |---|---|---|
 | `share` | `payments.settled` of a user of the partner | after `payoutDays` (7 or more) |
-| `refund` | `payments.refunded` in full, or `payments.disputed` lost | at once |
+| `refund` | `payments.refunded`, for the refunded part of the share, or `payments.disputed` lost, for the rest | at once |
 | `cpa` | a goal fact, under `cpaRule` (`each`, `first` or `highest`) | after `cpaHoldDays` |
+| `cpa_reversal` | an account merge, for a goal that two accounts of one person met | with its `cpa` line |
 | `settlement`, `settlement_return` | a payout request, and its rejection | at once |
 
-The balance is the sum of the lines. A line before its date counts as pending. A unique key stops
-a second line of one payment or goal. The interval task `partners.ledger` runs every minute under
-its leader lock and writes the lines that a lost event missed. It reads `PARTNER_PAYMENT_FEED`,
-which your app binds from the tables of `payments`. Without the binding, the task does nothing.
+The balance is the sum of the lines. A line before its date counts as pending. A refund line counts
+at once, so the available balance can be below zero until its share is available. The refund lines
+of a payment never pass its share.
+
+### What a Share Counts From {#share-base}
+
+A share counts from the price less the fee of the provider. `payments` gives the fee when the
+driver names one or when the project binds `PAYMENT_FEE`. See [Payments](payments.md#payment-fees).
+Without a fee, the share counts from the price.
+
+A payment in another currency converts at the rate of the day that it settled, which the module
+`payments` reads. The line keeps `base_minor`, `base_currency`, `base_kind` (`net` or `price`),
+`rate` and `rate_day`. A payment without a rate waits in `partners_unearned`, and the Settlements
+page shows the count. The ledger job writes its share when the rate exists. Telegram Stars have no
+market rate, so config `payments.fx.fixed` names one.
+
+A payment earns only when the user had the claim of the partner at the time of the payment.
+
+### Disputes {#ledger-disputes}
+
+An open dispute holds every line of its payment out of the available balance. A won dispute ends
+the hold. A lost dispute takes back the rest of the share. A decided dispute never opens again.
+
+### Recovery {#ledger-recovery}
+
+A unique key stops a second line of one payment or goal. The interval task `partners.ledger` runs
+every minute under its leader lock. It pays the payments that got a rate, then writes the lines,
+the refunds and the disputes that a lost event missed in the last 2 days. It reads
+`PARTNER_PAYMENT_FEED`, which boot binds when the app runs `payments`. Without a feed, boot logs
+`partners.payments.no_feed`. One payment that fails does not stop the others.
+
+`lw partners repair` lists the rows that a merge or an owner change left on a closed account, and
+the past payments that earned nothing. It changes nothing without a switch:
+
+```bash
+lw partners repair
+lw partners repair --move
+lw partners repair --pay --confirm
+lw partners repair --pay --confirm --payment <id>
+```
+
+`--move` moves the rows to the kept accounts. `--pay` adds the missing lines of past payments. A
+payment that is older than a merge of its user needs a check first, so only `--payment` pays it.
+
+### Merges and Erasure {#merges-and-erasure}
+
+A merge of two accounts moves the claim, the facts, the goals and the memberships of the closed
+account to the kept one, in the transaction of the merge. The past lines stay with their partner.
+Two accounts that met one goal pay one price: the ledger writes a `cpa_reversal` line. When the
+closed account owns a partner, the kept account becomes its owner.
+
+An account that owns a partner is erased only when no money waits. Else the erasure gives 409
+`partners.erase.balance`, `partners.erase.payout` or `partners.erase.waiting`. An erasure pauses the
+partner and clears its wallet addresses.
 
 ## Payouts and the Request Queue {#payouts}
 
@@ -665,7 +777,9 @@ const { integration, secret } = await app
 ```
 
 A goal that is the only goal of a live integration cannot be removed: the goal service answers 409
-`partners.goal.needed`.
+`partners.goal.needed`. A removed goal also leaves the events of each postback.
+
+`POST /integrations` takes `postbacks` with the integration, and writes all of them or nothing.
 
 ### Postbacks {#postbacks}
 
@@ -683,8 +797,9 @@ await app.get(PARTNER_POSTBACKS).create(network, integration.id, { method: 'GET'
 A parameter takes a field of the fact (`POSTBACK_FIELDS`, such as `click_id`, `goal` and
 `amount`), a fixed value, a value per event, or a parameter of the link. A tracker placeholder in
 the address, such as `{CLICKID}`, takes the field too. The address passes the URL check of
-`webhooks`, so a host that resolves to a private address is refused. Each postback has a request
-preview per event and a test send.
+`webhooks`, so a host that resolves to a private address is refused. An address with another port than
+443 answers 400 `partners.postback.port`. Each postback has a request preview per event and a test
+send. A `GET` whose click id placeholder has no value closes with the reason `no click id`.
 
 Postbacks go out through `attemptDelivery` of `webhooks`. The headers are `Lw-Signature`,
 `Lw-Event` and `Lw-Delivery`, as [Webhooks](../digging-deeper/webhooks.md#one-attempt) shows. A
@@ -696,7 +811,8 @@ a postback send or a token write fails with `partners.integration.peer`.
 A pixel integration holds the vendor ids, such as the pixel id of Meta, a sealed token, and an
 event map: one vendor event per fact kind, on or off, and where the row is sent. A row is sent by
 the `server`, by the browser pixel of the `app`, or by `both`, and the page view is always `app`.
-The server sends the rows of `server` and `both`. A row of `app` needs the browser pixel snippet of
+The server sends the rows of `server` and `both`. For GA4, the server
+sends only `purchase` of a `both` row, because GA4 does not remove the second copy of another event. A row of `app` needs the browser pixel snippet of
 your app: the framework has no browser path for partner pixels, and the wizard says so. The
 wizard reads the vendor events, the fact kinds and the default map from `GET /integrations`, so a
 member with `integrations.write` and no `events.read` gets them. The driver kind `partners.pixel`
@@ -722,15 +838,18 @@ app.instance(PIXEL_DRIVERS, { meta: new FakePixel({ field: 'fbEvent' }), tiktok:
 ### Deliveries {#deliveries}
 
 A fact writes one delivery per active postback that sends its kind, and one per pixel
-integration. The integration must cover the link of the fact, and the terms of the partner must
+integration. The first payment of a user writes two facts, `user.paid_first` and `user.paid`. A
+receiver that takes both kinds gets the first one only, so one payment is one purchase. The integration must cover the link of the fact, and the terms of the partner must
 allow the kind: it is in the fact kinds of the terms, and a payment kind also needs the switch
 `paymentsVisible`. A delivery of a kind that the terms withdraw later closes at its next attempt.
 The fact hook writes the
 deliveries and their `partners.deliver` jobs in the transaction of the fact.
 
-A job takes its delivery by a lease, so two replicas never send one delivery twice. A delivery
-has 8 attempts, with a backoff from 30 s to 6 h. A 429 pauses every delivery of the partner, and a
-429 with `Retry-After` uses no attempt. Each attempt keeps the request without a credential, the
+A job takes its delivery by a lease, so two replicas never send one delivery twice. At most 4
+deliveries of one partner run at once over every replica, so a slow tracker holds no other partner. A
+delivery has 8 attempts, with a backoff from 30 s to 6 h. An attempt that throws counts as one. A 429
+pauses every delivery of the partner. A 429 with `Retry-After` uses no attempt, and the delivery fails
+72 hours after its first attempt. A pixel with two calls repeats only the call that failed. Each attempt keeps the request without a credential, the
 answer headers and the first 4 KB of the body. The Deliveries page shows them in a drawer, with
 Send again:
 
@@ -742,8 +861,8 @@ await app.get(PARTNER_DELIVERIES).resend(network, deliveryId, owner);
 
 The interval task `partners.deliveries.reconcile` runs every 60 s under its leader lock. It writes
 the paid facts that an event missed, from `PARTNER_PAYMENT_FEED`, and queues each due delivery
-whose job is older than 10 minutes again. The daily task `partners.deliveries.retention` clears
-the attempt bodies after 30 days. A test send writes a test delivery, 10 an hour per integration.
+whose job is older than 10 minutes again. The cron job `partners.deliveries.retention` clears the
+attempt bodies after 30 days, and the browser ids of a guest after 90 days. A test send writes a test delivery, 10 an hour per integration.
 
 ### Tags {#tags}
 
@@ -903,11 +1022,19 @@ A link write takes `domain`: a domain id, `auto` for the least used live domain 
 for the address of the app. A link names only a live domain that is ours or its partner's own,
 else 400 `partners.domain.unusable`.
 
-A link with a domain shows its addresses on that host. The web address is
-`https://listen.example/go/<token>`, and the Mini App and the bot chat get `/go/<token>/app` and
-`/go/<token>/chat` beside their Telegram addresses. The hop routes of `landingRoutes` answer 302 to
-the app or to Telegram with the click id and the link parameters. A host that is not the app and
-not a domain of the link gets 404. Remove answers 409 `partners.domain.in_use` while a live link
+A link with a domain shows its addresses on that host. Your app must serve three paths on every link
+domain. The Worker script or the proxy of the domain sends them to the app with the hostname of the
+request:
+
+| Path | Serves |
+|---|---|
+| `/l/<slug>` | The landing page. The app draws it, for example with `LandingView`. |
+| `/go/*` | The hop routes of `landingRoutes`: `/go/<token>` for the web, `/go/<token>/app` for the Mini App and `/go/<token>/chat` for the bot chat. |
+| `/v1/landing/*` | The page data, the steps and the offer that the landing page calls on its own origin. |
+
+A landing link has the address `/l/<slug>` alone. A hop answers 302 to the app or to Telegram, and
+carries the click id and the parameters that the link keeps. The bot chat takes the groups that fit
+into 64 characters. A host that is not the app and not a domain of the link gets 404. Remove answers 409 `partners.domain.in_use` while a live link
 uses the domain. The driver kind `partners.domains` has the fake, the Cloudflare driver and a
 contract suite, so a project adds another provider behind the same service.
 
@@ -964,13 +1091,14 @@ buildHonoApp(app, [partnersRoutes, landingRoutes, ...partnerConsoleRoutes(app)])
 
 | Route | Does |
 |---|---|
-| `GET /v1/landing/:slug` | The page JSON of the variant of the visitor, with the blocks of its template. A first visit gets the visitor cookie of `auth`. |
+| `GET /v1/landing/:slug?query=` | The page JSON of the variant of the visitor, with the blocks of its template. `query` is the query of the page address, as one encoded value. A first visit gets the visitor cookie of `auth`. |
 | `GET /v1/landing/preview?t=` | The page of a signed preview token of 30 minutes. |
 | `POST /v1/landing/:slug/event` | One funnel step of the visitor. A replayed step answers `recorded: false`. |
 | `POST /v1/landing/:slug/offer/hold`, `POST /v1/landing/offer/claim` | Holds the offer of the page for the visitor, then claims it. |
 
 The app draws the page with `LandingView` of `@launchwrighthq/partners/client/react` and reads it
-with `useLanding`. The landing section of the link page shows the funnel per variant.
+with `useLanding`. Give `useLanding` the query of the page address, so each button keeps the click id
+and the parameters. The landing section of the link page shows the funnel per variant.
 
 The page route captures the arrival of the visitor with the landing and the variant. A web button
 carries them as the query keys `landing` and `variant`. A Telegram button carries them in the start
@@ -981,6 +1109,18 @@ payments of each variant.
 A landing link grants its offer at the sign-up only through a hold that was claimed and has not
 ended. The visitor claims it as a guest before the sign-up, or as a user after it. The grant then
 names the user on the hold.
+
+A sign-up in Telegram or on another host has no visitor cookie of the page, so the button carries the
+signed hold: as the query key `hold`, or as the group `h_` of a start payload. `LandingView` does
+this. An app that draws its own button calls `doorWithHold` after the visitor claims:
+
+```ts
+import { doorWithHold } from '@launchwrighthq/partners/client';
+
+button.href = doorWithHold(page.cta, hold);
+```
+
+One hold gives one grant. A second user who opens the same button gets nothing.
 
 An operator limits the landings of a partner on its Terms tab: the doors that its landing links may
 open and the builder templates that it may take. A partner without a choice has every door and
@@ -1075,33 +1215,28 @@ A bot link is a link of kind `bot`, such as `https://t.me/morning_cast_bot?start
 partner adds one on the bot page. The first `/start` of a listener writes a reader row and the fact
 `bot.started`, once per reader and bot. The first start payload that names a bot link wins.
 
-The app gives the referral to the listener at the first Mini App launch through the bot. The
-launch address of a leased bot carries `bot=<telegram bot id>`:
+The app gives the referral to the listener at the Mini App launch through the bot. The launch
+address of a leased bot carries `bot=<telegram bot id>`. The launch takes the link of the reader,
+else the default link of the bot, with the click id of the start. After the reader has an app user,
+a launch captures nothing.
 
-```ts
-const given = await app.get(PARTNER_BOT_ATTRIBUTION).launch(tenantId, botParam, { tgUserId, userId, payload: startParam });
-if (given !== null) await app.get(REFERRAL_CAPTURE).capture(tenantId, visitorId, { kind: 'telegram', startParam: given.payload });
-```
-
-The first launch gives the payload of the reader's link, else of the default link of the bot, with
-the click id of the start. Each later launch gives null.
-
-The module ships this step as a guest route and a client helper. Mount `partnerBotLaunchRoutes()`
-of `@launchwrighthq/partners/telegram`, and call `partnerBotLaunch` in the Mini App before and after
-the `initData` sign-in:
+Mount the guest route `partnerBotLaunchRoutes()` of `@launchwrighthq/partners/telegram`. Await
+`partnerBotLaunch` in the Mini App before the `initData` sign-in, and call it again after it:
 
 ```ts
 import { partnerBotLaunchRoutes } from '@launchwrighthq/partners/telegram';
 import { partnerBotLaunch } from '@launchwrighthq/partners/client';
 
 buildHonoApp(app, [partnersRoutes, landingRoutes, partnerBotLaunchRoutes(), ...partnerConsoleRoutes(app)]);
-await partnerBotLaunch(referrals);
+const { target } = await partnerBotLaunch();
+await signIn();
+await partnerBotLaunch();
 ```
 
 `POST /v1/partners/bot-launch` checks the Ed25519 signature of the `initData` for the bot id, so it
-needs no token of the partner bot. It finds the app user of the Telegram identity and answers the
-start payload once. The helper reads `?bot`, `?startapp` and the `initData`, and gives the payload
-to the referral capture as a Telegram arrival.
+needs no token of the partner bot. It captures the referral on the visitor in the same request, and
+answers `{ outcome, target }`. The second call gives the `bot.started` fact of the reader its app user.
+The helper reads `?bot`, `?startapp` and the `initData`, and sends nothing for another launch.
 
 ### Brand Arts and the Bot Profile {#bot-profile}
 
@@ -1241,6 +1376,9 @@ link, for example from `/partner_login`, the partner console opens the consent s
 the same request. The console keeps the page for 15 minutes and accepts only a path of the
 partner console.
 
+A connected app ends its own grant with `POST /v1/partner-console/oauth/revoke`. An operator in Log in
+as cannot allow an app (403 `partners.twin.read_only`).
+
 A member removal or a new owner revokes the keys and the apps of that person. A partner removal
 revokes every key. Switching a partner off keeps its keys and ends its apps.
 
@@ -1379,6 +1517,19 @@ firePixels(await createPartnersClient().pendingPixels(), pageTags(window));
 ```
 
 The helper does not load the vendor scripts. The app loads them after the consent of the user.
+
+A server event matches better with the ids that the vendor tags keep in the browser. Post them after
+the consent, on each page load with a session or without one:
+
+```ts
+import { browserIdsOf, postBrowserIds } from '@launchwrighthq/partners/client';
+
+await postBrowserIds(browserIdsOf({ cookie: document.cookie, search: location.search, now: Date.now() }));
+```
+
+`POST /v1/partners/pixels/ids` stores them for the visitor of the cookie. The default identity of a
+pixel event then holds the browser ids, the hash of the verified email, and the address and the browser
+of the newest device. Bind `PIXEL_IDENTITY` to send less.
 
 ### React Hooks {#react-hooks}
 

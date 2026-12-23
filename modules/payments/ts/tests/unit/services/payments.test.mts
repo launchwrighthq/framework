@@ -359,7 +359,7 @@ describe('settlement', () => {
       {
         name: 'payments.settled',
         tenantId: TENANT,
-        payload: { orderId: order.id, paymentId: payment.id, driver: 'fake', providerRef: payment.providerRef, amount: { currency: 'USD', minor: '999' }, subject: { type: 'user', id: 'u1' }, mode: 'payment', duplicate: false, renewal: false, trial: false },
+        payload: { orderId: order.id, paymentId: payment.id, driver: 'fake', providerRef: payment.providerRef, amount: { currency: 'USD', minor: '999' }, fee: null, subject: { type: 'user', id: 'u1' }, mode: 'payment', duplicate: false, renewal: false, trial: false, reversed: false },
       },
     ]);
   });

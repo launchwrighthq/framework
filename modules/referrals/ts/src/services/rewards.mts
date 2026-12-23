@@ -1,14 +1,16 @@
 // Rewards: one row per earner, source and kind, written in the transaction of the source. The
 // source is the key, so a replay writes nothing. A cancel never writes a total: it marks the rows,
-// and the fold job, the only writer of `earned` and `cancelled`, reads the marks.
+// and the fold job, the only writer of `earned`, `cancelled` and `held`, reads the marks.
 import { type Db, type WriteOptions } from '@launchwrighthq/db';
 import { type Clock, type EventBus, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
-import { and, eq, isNotNull, isNull, type SQL } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm';
 import { rewardEarned } from '../events.mts';
-import { rewards } from '../schema.mts';
-import type { NetworkService } from './network.mts';
+import { type ClaimRow, rewards } from '../schema.mts';
+import type { ClaimConfirmation } from './claim-confirmation.mts';
+import { type NetworkService, usersThrough } from './network.mts';
 import type { NamedRegistry } from './registry.mts';
 import type { RewardKind } from './reward-kinds.mts';
+import { changeSource, lockSource, markChecked, reducedOf, type RefundedPart, type SourceChange, type SourceRef, sourceState } from './reward-reversals.mts';
 import { FULL_RATE, type RateService } from './rewards-rates.mts';
 import type { ShareSource } from './share-sources.mts';
 
@@ -37,10 +39,17 @@ export interface AccrueInput {
   at?: Date;
 }
 
+/** `newest`: the source has no newer dispute, so each other one that is still open ends. */
+export interface HoldOptions extends WriteOptions {
+  newest?: boolean;
+}
+
 export interface RewardDeps {
   kinds: NamedRegistry<RewardKind>;
   sources: NamedRegistry<ShareSource>;
   network: NetworkService;
+  /** Confirms the pending claims above a payer that qualify. */
+  claims: Pick<ClaimConfirmation, 'confirmAll'>;
   rates: RateService;
   events?: EventBus;
   clock?: Clock;
@@ -64,37 +73,48 @@ export class RewardService {
   /**
    * Writes the reward of each earner up to the depth, per base: `base × rate(level)`, with the
    * rates in force at `input.at`. A source that has a reward already writes nothing, and the
-   * unique key refuses a second row of one earner, source and kind. Gives the rows it wrote.
+   * unique key refuses a second row of one earner, source and kind. Money that went back before
+   * the accrual counts: a wholly reversed source gives nothing, a part refund a reduced reward, and
+   * an open dispute a held one. The pending claims above the source user are asked for their
+   * qualifier first, so a payment right after the sign-up earns. Gives the rows it wrote.
    */
   async accrue(input: AccrueInput, opts: WriteOptions = {}): Promise<RewardRow[]> {
     if (opts.tx === undefined) return this.db.transaction((tx) => this.accrue(input, { tx }));
     const tx = opts.tx;
     this.checkBases(input);
+    await lockSource(tx, input);
     const [seen] = await tx
       .select({ id: rewards.id })
       .from(rewards)
       .where(and(eq(rewards.sourceKind, input.sourceKind), eq(rewards.sourceId, input.sourceId)))
       .limit(1);
     if (seen !== undefined) return [];
-    const earners = await this.deps.network.earners(input.tenantId, input.sourceUserId, { tx });
-    if (earners.length === 0) return [];
+    const state = await sourceState(tx, input);
+    if (state.whole) return [];
+    // The confirm locks its claims for a write, so it comes before the shared locks of `hold`.
+    const settled = await this.deps.claims.confirmAll(await this.deps.network.pendingAbove(input.tenantId, input.sourceUserId, { tx }), { tx });
+    const sourceUserId = await this.deps.network.hold(input.tenantId, input.sourceUserId, { tx });
+    const earners = await this.deps.network.earners(input.tenantId, sourceUserId, { tx });
     const now = this.now();
     const rates = await this.deps.rates.at(input.tenantId, input.at ?? now, { tx });
     const values = earners.flatMap((e) =>
       input.bases.flatMap((b) => {
         const rate = rates[e.depth - 1] ?? 0;
         const amount = shareOf(b.amount, rate);
-        if (amount <= 0) return [];
+        const reducedAmount = reducedOf(amount, state.part);
+        if (amount - reducedAmount <= 0) return [];
         return [
           {
             tenantId: input.tenantId,
             earnerId: e.userId,
-            sourceUserId: input.sourceUserId,
+            sourceUserId,
             depth: e.depth,
             sourceKind: input.sourceKind,
             sourceId: input.sourceId,
             kind: b.kind,
             amount,
+            reducedAmount,
+            heldAt: state.held ? now : null,
             valueMinor: b.valueMinor === undefined ? 0 : shareOf(b.valueMinor, rate),
             currency: b.currency ?? null,
             baseAmount: b.amount,
@@ -103,49 +123,118 @@ export class RewardService {
         ];
       }),
     );
-    if (values.length === 0) return [];
+    if (values.length === 0) {
+      // Without the mark, the recovery takes the payment for a lost one when the claim confirms later.
+      if (!settled && this.deps.sources.get(input.sourceKind).paymentCurrency !== undefined) await markChecked(tx, input, now);
+      return [];
+    }
     const written = await tx.insert(rewards).values(values).onConflictDoNothing().returning();
     for (const r of written) {
       await this.deps.events?.emit(
         rewardEarned,
-        { rewardId: r.id, tenantId: r.tenantId, earnerId: r.earnerId, sourceUserId: r.sourceUserId, depth: r.depth, sourceKind: r.sourceKind, sourceId: r.sourceId, kind: r.kind, amount: r.amount },
+        { rewardId: r.id, tenantId: r.tenantId, earnerId: r.earnerId, sourceUserId: r.sourceUserId, depth: r.depth, sourceKind: r.sourceKind, sourceId: r.sourceId, kind: r.kind, amount: r.amount - r.reducedAmount },
         { tx },
       );
     }
     return written;
   }
 
-  /** Cancels the unclaimed rewards of one source, such as a refunded payment. Gives the rows cancelled. */
+  /**
+   * The whole source went back, such as a refunded payment or a lost dispute: cancels its unclaimed
+   * rewards. The source is marked, so a later accrual of it writes nothing. Gives the rows cancelled.
+   */
   cancelSource(tenantId: string, sourceKind: string, sourceId: string, opts: WriteOptions = {}): Promise<number> {
-    return this.cancelWhere(and(eq(rewards.tenantId, tenantId), eq(rewards.sourceKind, sourceKind), eq(rewards.sourceId, sourceId)) as SQL, opts);
+    return this.changeSource({ tenantId, sourceKind, sourceId }, { whole: true }, opts);
   }
 
-  /** Cancels the unclaimed rewards that a user earned, such as the merged account of a merge. */
+  /**
+   * A part of the source went back: takes the same part of each reward of it. `refundedMinor` is
+   * the total of all refunds so far, so a repeated or late call never takes a part twice. A part
+   * that covers the source cancels the rewards. Gives the rows changed.
+   */
+  reduceSource(tenantId: string, sourceKind: string, sourceId: string, part: RefundedPart, opts: WriteOptions = {}): Promise<number> {
+    if (part.ofMinor <= 0n || part.refundedMinor < 0n) {
+      throw new LaunchwrightError('referrals.reward.refund', `Source ${sourceKind} ${sourceId} gave back ${part.refundedMinor} of ${part.ofMinor}. Give a total of 0 or more, and a size above 0.`, {
+        context: { source: sourceKind, sourceId },
+      });
+    }
+    return this.changeSource({ tenantId, sourceKind, sourceId }, { refund: part }, opts);
+  }
+
+  /** Dispute `ref` of the source opened: its rewards cannot be claimed. A dispute that ended does not open again. With `newest`, each other open dispute ends. Gives the rows changed. */
+  holdSource(tenantId: string, sourceKind: string, sourceId: string, ref: string, { newest = false, ...opts }: HoldOptions = {}): Promise<number> {
+    return this.changeSource({ tenantId, sourceKind, sourceId }, { ref, hold: 'open', newest }, opts);
+  }
+
+  /** Dispute `ref` of the source was won: its rewards are free when no other dispute is open. Gives the rows changed. */
+  releaseSource(tenantId: string, sourceKind: string, sourceId: string, ref: string, { newest = false, ...opts }: HoldOptions = {}): Promise<number> {
+    return this.changeSource({ tenantId, sourceKind, sourceId }, { ref, hold: 'closed', newest }, opts);
+  }
+
+  /** Marks a source that gives no reward, so the recovery of lost events does not read it again. */
+  markChecked(tenantId: string, sourceKind: string, sourceId: string, { tx }: { tx: Db }): Promise<void> {
+    return markChecked(tx, { tenantId, sourceKind, sourceId }, this.now());
+  }
+
+  /** Cancels the unclaimed rewards that a user earned, such as the closed account of a merge. */
   cancelEarner(tenantId: string, earnerId: string, opts: WriteOptions = {}): Promise<number> {
     return this.cancelWhere(and(eq(rewards.tenantId, tenantId), eq(rewards.earnerId, earnerId)) as SQL, opts);
   }
 
   /**
-   * A live row that no fold has read is cancelled and marked folded at once: it never counts. A
-   * folded row is cancelled and marked unfolded, so the next fold moves it to `cancelled`, as far
-   * as the earner has not claimed it. The first update waits for a row that a fold holds, and the
-   * second then finds it folded.
+   * Cancels the unclaimed rewards that came through a claim, at every level: the earner is the
+   * inviter or an ancestor of it, and the source user is the invitee or a person below it. Call it
+   * in the transaction that takes the claim out of `confirmed`.
    */
-  private async cancelWhere(where: SQL, opts: WriteOptions): Promise<number> {
-    if (opts.tx === undefined) return this.db.transaction((tx) => this.cancelWhere(where, { tx }));
+  cancelThroughClaim(claim: Pick<ClaimRow, 'id' | 'tenantId' | 'inviterId' | 'inviteeId'>, opts: WriteOptions = {}): Promise<number> {
+    const { above, below } = usersThrough(claim);
+    return this.cancelWhere(and(eq(rewards.tenantId, claim.tenantId), sql`${rewards.earnerId} in ${above}`, sql`${rewards.sourceUserId} in ${below}`) as SQL, opts);
+  }
+
+  /** Names `into` as the source user of the rewards that came from `from`: after a merge, one person made both. */
+  async moveSourceUser(tenantId: string, from: string, into: string, opts: WriteOptions = {}): Promise<void> {
+    await (opts.tx ?? this.db)
+      .update(rewards)
+      .set({ sourceUserId: into })
+      .where(and(eq(rewards.tenantId, tenantId), eq(rewards.sourceUserId, from)));
+  }
+
+  /** Stores a change of a source and brings its live rewards to the state after it. */
+  private async changeSource(ref: SourceRef, change: SourceChange, opts: WriteOptions): Promise<number> {
+    if (opts.tx === undefined) return this.db.transaction((tx) => this.changeSource(ref, change, { tx }));
     const tx = opts.tx;
     const now = this.now();
-    const fresh = await tx
-      .update(rewards)
-      .set({ cancelledAt: now, foldedAt: now })
-      .where(and(where, isNull(rewards.cancelledAt), isNull(rewards.foldedAt)))
-      .returning({ id: rewards.id });
-    const folded = await tx
-      .update(rewards)
-      .set({ cancelledAt: now, foldedAt: null })
-      .where(and(where, isNull(rewards.cancelledAt), isNotNull(rewards.foldedAt)))
-      .returning({ id: rewards.id });
-    return fresh.length + folded.length;
+    const { whole, held, part } = await changeSource(tx, ref, change, now);
+    const r = rewards;
+    const ofSource = and(eq(r.tenantId, ref.tenantId), eq(r.sourceKind, ref.sourceKind), eq(r.sourceId, ref.sourceId)) as SQL;
+    if (whole) return this.cancelWhere(ofSource, { tx });
+    // The number of `reducedOf`, for every row in one statement. `div` cuts to a whole number.
+    const reduced =
+      part === null ? sql`0::bigint` : sql`(${r.amount} - div(${r.amount}::numeric * ${(part.ofMinor - part.refundedMinor).toString()}::numeric, ${part.ofMinor.toString()}::numeric))::bigint`;
+    const at = sql`${now.toISOString()}::timestamptz`;
+    const changed = await tx
+      .update(r)
+      .set({ reducedAmount: reduced, heldAt: held ? sql`coalesce(${r.heldAt}, ${at})` : null, refoldAt: sql`case when ${r.foldedAt} is null then null else ${at} end` })
+      .where(and(ofSource, isNull(r.cancelledAt), or(sql`${r.reducedAmount} <> ${reduced}`, held ? isNull(r.heldAt) : isNotNull(r.heldAt))))
+      .returning({ id: r.id });
+    return changed.length;
+  }
+
+  /**
+   * A live row that no fold has read is cancelled and marked folded at once: it never counts. A
+   * folded row is marked for the next fold, which moves it to `cancelled` as far as the earner has
+   * not claimed it. The update waits for a row that a fold holds and then reads its new `folded_at`.
+   */
+  private async cancelWhere(where: SQL, opts: WriteOptions): Promise<number> {
+    const r = rewards;
+    const now = this.now();
+    const at = sql`${now.toISOString()}::timestamptz`;
+    const rows = await (opts.tx ?? this.db)
+      .update(r)
+      .set({ cancelledAt: now, foldedAt: sql`coalesce(${r.foldedAt}, ${at})`, refoldAt: sql`case when ${r.foldedAt} is null then null else ${at} end` })
+      .where(and(where, isNull(r.cancelledAt)))
+      .returning({ id: r.id });
+    return rows.length;
   }
 
   /** Throws for an unknown source or kind, a kind that the source does not name, a kind twice, or a base that is not a whole number. */

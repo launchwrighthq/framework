@@ -2,16 +2,18 @@
 // question or a store purchase) finds its payment and runs the settlement part in one transaction.
 import { type Db, lockClass, scopedQuery, tenantScope, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
-import { dedupeInbound, writeOutbox } from '@launchwrighthq/queue';
+import { dedupeInbound } from '@launchwrighthq/queue';
 import { sql } from 'drizzle-orm';
 import type { PaymentEvent, SettlementProof, StorePurchase } from '../drivers/payment/contract.mts';
-import { paymentSettled, type PaymentSettledPayload } from '../events.mts';
+import { paymentSettled } from '../events.mts';
 import { type OrderRow, payments } from '../schema.mts';
-import type { Subject } from './entitlements.mts';
-import { money, moneyJson } from './money.mts';
+import { money } from './money.mts';
+import { feeOf } from './payment-fee.mts';
+import { settledPayload, writePaymentEvent } from './payment-payloads.mts';
 import { notSettled, PAYABLE, SETTLED, UUID } from './payment-rules.mts';
 import { type PaymentLookups, referenceConflict } from './payment-lookups.mts';
 import type { PaymentSettlement } from './payment-settlement.mts';
+import { takeEarlierReversal } from './payment-tombstones.mts';
 import type { ApplyOutcome } from './payment-types.mts';
 import { transition } from './transition.mts';
 
@@ -167,23 +169,12 @@ export class PaymentEvents {
       const [row] = await scopedQuery(tx, payments, tenantScope(locked.tenantId)).insert({ orderId: locked.id, driver: name, amount: amount.minor, currency: amount.currency, chargeRef, seller });
       if (!row) throw new LaunchwrightError('payments.payment.insert', 'The insert of a renewal payment returned no row.');
       const now = this.base.now();
-      const paid = await transition(tx, 'payment', row, 'created', 'succeeded', { received: amount.minor, settledAt: now });
+      const paid = await transition(tx, 'payment', row, 'created', 'succeeded', { received: amount.minor, fee: await feeOf(tx, this.base.deps, row, event), settledAt: now });
       const sub = event.subscription ?? { ref: locked.subscriptionRef ?? chargeRef, state: 'active' as const };
-      if (await this.settlement.reversed(tx, name, paid, event)) this.base.deps.log?.warn('payments.settle.reversed', { driver: name, orderId: locked.id, paymentId: paid.id });
+      const earlier = await takeEarlierReversal(tx, paid, now);
+      if (earlier !== null) this.base.deps.log?.warn('payments.settle.reversed', { driver: name, orderId: locked.id, paymentId: paid.id });
       else await this.settlement.applySubscription(tx, name, event, sub, paid);
-      const payload: PaymentSettledPayload = {
-        orderId: locked.id,
-        paymentId: paid.id,
-        driver: name,
-        providerRef: null,
-        amount: moneyJson(amount),
-        subject: { type: locked.subjectType as Subject['type'], id: locked.subjectId },
-        mode: locked.mode as PaymentSettledPayload['mode'],
-        duplicate: false,
-        renewal: true,
-        trial: false,
-      };
-      await writeOutbox(tx, { name: paymentSettled.name, tenantId: paid.tenantId, payload });
+      await writePaymentEvent(tx, paymentSettled, paid, settledPayload(locked, paid, { duplicate: false, trial: false, reversed: earlier?.whole === true }));
       return 'settled';
     });
   }

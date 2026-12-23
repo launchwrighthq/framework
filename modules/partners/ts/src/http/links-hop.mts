@@ -7,7 +7,7 @@ import { DB } from '@launchwrighthq/db';
 import { type HandlerArgs, HttpError, type RequestContext } from '@launchwrighthq/http';
 import { HOP_FACES } from '../services/links-addresses.mts';
 import { type HopFace, hopLink, hopTarget } from '../services/links-hop.mts';
-import { shareOptionsOf } from './links.mts';
+import { shareOptionsOf } from '../services/share-options.mts';
 
 const TOKEN = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -32,7 +32,7 @@ export async function getLinkHop({ ctx }: HandlerArgs): Promise<Response> {
   if (!TOKEN.test(token)) unknown();
   const face = faceOf(ctx.params.face);
   const link = await hopLink(ctx.get(DB), { host: ctx.host ?? ctx.url.host, appHost: appHostOf(ctx), tenantId: requestTenant(ctx) ?? null, token });
-  const location = link === null ? null : hopTarget(link, face, ctx.url.searchParams, shareOptionsOf(ctx));
+  const location = link === null ? null : hopTarget(link, face, ctx.url.searchParams, shareOptionsOf(ctx.container));
   if (location === null) return unknown();
   return new Response(null, { status: 302, headers: { location, 'cache-control': 'no-store' } });
 }

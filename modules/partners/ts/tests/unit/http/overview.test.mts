@@ -21,6 +21,7 @@ beforeEach(async () => {
   t = await growthApp();
   owner = await t.signUp('owner');
   partner = await t.partner(owner.userId);
+  await t.db.update(partners).set({ paymentsVisible: true }).where(eq(partners.id, partner.id));
   const hono = buildHonoApp(t.app, [twinRoutes(t.app, { kind: PARTNER_KIND, module: 'partners' }, mountOverviewTwins)]);
   call = async (path, init = {}) => {
     const headers = new Headers(init.jar?.headers());
@@ -57,6 +58,30 @@ async function payingUser(link: { id: string; token: string }, subject: string):
   await t.app.get(PARTNER_FACTS).record({ tenantId: TENANT, partnerId: partner.id, userId, kind: 'user.paid', subject: `pay-${subject}`, linkId: link.id, payload: { amountMinor: 999, currency: 'USD' } });
   return userId;
 }
+
+/** Each part that can hold a payment figure, as `jar` reads it. */
+async function figureParts(jar: Jar): Promise<Record<string, unknown>> {
+  const read = (section: string) => part(section, '&range=all', jar);
+  const { funnels } = await read('funnels');
+  return {
+    tiles: (await read('tiles')).tiles,
+    daily: (await read('daily')).daily,
+    geo: (await read('geo')).geo,
+    links: (await read('links')).links,
+    payments: (await read('payments')).payments,
+    steps: funnels.find((f: { name: string }) => f.name === 'link').steps.map((step: { label: string }) => step.label),
+  };
+}
+
+/** `figureParts` without a payment figure, after one user of the one link `Spring` paid. */
+const withoutPayments = () => ({
+  tiles: { opens: 1, newUsers: 1, goalMet: 0 },
+  daily: [{ day: new Date().toISOString().slice(0, 10), registered: 1, goalMet: 0 }],
+  geo: [{ country: null, users: 1 }],
+  links: [{ id: expect.any(String), code: 1, name: 'Spring', opens: 1, newUsers: 1 }],
+  payments: undefined,
+  steps: expect.not.arrayContaining(['Paid']),
+});
 
 describe('GET /v1/partner-console/overview', () => {
   it('counts the tiles of the range from the facts', async () => {
@@ -138,15 +163,42 @@ describe('GET /v1/partner-console/overview', () => {
     expect((await part('geo', query)).geo.reduce((n: number, g: { users: number }) => n + g.users, 0)).toBe(2);
   });
 
-  it('hides payments from a partner while its payments switch is off', async () => {
-    expect((await part('payments')).payments).toBeNull();
+  it('leaves every payment figure out while the payments switch of the partner is off', async () => {
+    const link = await t.link(partner, 'Spring');
+    await payingUser(link, 'a');
+    await t.db.update(partners).set({ paymentsVisible: false }).where(eq(partners.id, partner.id));
+    expect(await figureParts(await session(owner.userId))).toEqual(withoutPayments());
+  });
+
+  it('leaves every payment figure out for a member without payments.read', async () => {
+    const link = await t.link(partner, 'Spring');
+    await payingUser(link, 'a');
+    const m = await t.signUp('viewer');
+    await t.member(partner, m.userId, ['overview.read']);
+    const seen = await figureParts(await session(m.userId));
+    expect(seen).toEqual(withoutPayments());
+    expect(seen.steps).toEqual(expect.arrayContaining(['Opened', 'Registered']));
+  });
+
+  it('keeps the earned figures of the payments part from a member without settlements.read', async () => {
+    await payingUser(await t.link(partner, 'Spring'), 'a');
+    const m = await t.signUp('viewer');
+    await t.member(partner, m.userId, ['overview.read', 'payments.read']);
+    const body = await part('payments', '&range=all', await session(m.userId));
+    expect(body.payments).toEqual({ days: [{ day: new Date().toISOString().slice(0, 10), payments: 1, revenueMinor: 999 }] });
+  });
+
+  it('answers without the figures at once when the payments switch goes off', async () => {
+    const jar = await session(owner.userId);
+    expect((await part('tiles', '&range=all', jar)).tiles.revenueMinor).toBe(0);
+    await t.db.update(partners).set({ paymentsVisible: false }).where(eq(partners.id, partner.id));
+    expect((await part('tiles', '&range=all', jar)).tiles).not.toHaveProperty('revenueMinor');
   });
 
   it('gives the payments and the earned lines per day with the switch on', async () => {
     const link = await t.link(partner, 'Spring');
     await payingUser(link, 'a');
     await t.db.insert(ledger).values({ tenantId: TENANT, partnerId: partner.id, kind: 'share', amountMinor: 250, currency: 'USD', paymentId: 'pay-a', earnedAt: new Date(), availableAt: new Date() });
-    await t.db.update(partners).set({ paymentsVisible: true }).where(eq(partners.id, partner.id));
     const body = await part('payments');
     expect(body.payments.days).toEqual([{ day: new Date().toISOString().slice(0, 10), payments: 1, revenueMinor: 999, earnedMinor: 250 }]);
   });

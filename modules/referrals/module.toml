@@ -5,14 +5,15 @@ role = "ts"
 languages = ["ts"]
 
 [submodules]
-console = { requires = ["console", "api"] }
-client  = {}
+console  = { requires = ["console", "api"] }
+client   = {}
+telegram = { requires = ["telegram"] }
 
 [contributes]
 providers   = ["referralsProvider"]
 schema      = "ts/src/schema.mts"
-tables      = ["referrals.links", "referrals.claims", "referrals.rewards", "referrals.reward_totals", "referrals.reward_claims", "referrals.rate_history", "referrals.invite_counters"]
-routes      = ["referrals.capture", "referrals.invite", "referrals.invite.opened", "referrals.invite.shared", "referrals.list", "referrals.tree", "referrals.person", "referrals.rewards", "referrals.rewards.claim"]
+tables      = ["referrals.links", "referrals.claims", "referrals.rewards", "referrals.source_reversals", "referrals.reward_totals", "referrals.reward_claims", "referrals.rate_history", "referrals.invite_counters"]
+routes      = ["referrals.capture", "referrals.rates", "referrals.invite", "referrals.invite.opened", "referrals.invite.shared", "referrals.list", "referrals.tree", "referrals.person", "referrals.rewards", "referrals.rewards.claim"]
 jobs        = ["referrals.sweep"]
 permissions = ["referrals.read", "referrals.write"]
 console     = ["referrals", "referrals-rates", "referrals-network"]

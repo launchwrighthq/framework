@@ -1,4 +1,5 @@
 import { z } from '@launchwrighthq/kernel';
+import { positiveDecimal } from './drivers/fx/contract.mts';
 import { FX_BASE, findFxCurrency } from './services/fx-currencies.mts';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -63,7 +64,8 @@ export const paymentsConfig = z.strictObject({
    * a currency goes to the first source that prices it, and to the next one when that call fails.
    * Empty: no refresh, and each conversion reads the stored rates only. `drivers.<name>` is the
    * config of each source. Job `payments.fx.refresh` runs on `refresh.cron` under a leader lock.
-   * `currencies` limits the refresh to some codes of `FX_CURRENCIES`.
+   * `currencies` limits the refresh to some codes of `FX_CURRENCIES`. `fixed` holds USD for one unit
+   * of a currency that has no market rate, as a decimal, for example `{ XTR: '0.013' }`.
    */
   fx: z
     .strictObject({
@@ -78,8 +80,17 @@ export const paymentsConfig = z.strictObject({
       currencies: z
         .array(z.string().refine((code) => findFxCurrency(code) !== undefined && code !== FX_BASE, 'is not a code of FX_CURRENCIES other than USD'))
         .optional(),
+      fixed: z
+        .record(
+          z
+            .string()
+            .regex(/^[A-Z]{3}$/, 'is not an upper case code of three letters')
+            .refine((code) => findFxCurrency(code) === undefined, 'has a market rate, so it takes no fixed rate'),
+          z.string().refine(positiveDecimal, 'is not a decimal above zero'),
+        )
+        .default({}),
     })
-    .default({ sources: [], drivers: {}, refresh: { enabled: true, cron: '0 * * * *' } }),
+    .default({ sources: [], drivers: {}, refresh: { enabled: true, cron: '0 * * * *' }, fixed: {} }),
   /**
    * The account fold hook. When two users merge, a user with a settled payment
    * adds `settledWeight` to its keeper weight. `0` gives no weight.

@@ -4,6 +4,7 @@ import { z } from '@launchwrighthq/kernel';
 import { CAMPAIGN_SPLITS } from '../schema.mts';
 import type { CampaignFigures } from '../services/campaign-figures.mts';
 import type { CampaignView } from '../services/campaign-figures-views.mts';
+import { payments, settlements } from '../services/figure-marks.mts';
 import { CAMPAIGN_LINKS_MAX, CAMPAIGN_NAME_MAX, CAMPAIGN_SPEND_DAYS_MAX } from '../services/campaigns-rules.mts';
 
 const minor = z.number().int();
@@ -12,16 +13,16 @@ const orNull = minor.nullable();
 export const figuresSchema = z.object({
   spendMinor: minor,
   leads: minor,
-  paying: minor,
+  paying: payments(minor),
   cplMinor: orNull,
-  cacMinor: orNull,
-  returnMinor: minor,
-  ltvMinor: orNull,
-  profitMinor: minor,
-  roiBp: orNull,
-  roasBp: orNull,
+  cacMinor: payments(orNull),
+  returnMinor: settlements(minor),
+  ltvMinor: settlements(orNull),
+  profitMinor: settlements(minor),
+  roiBp: settlements(orNull),
+  roasBp: settlements(orNull),
   /** The operator only: the net revenue of the leads, per lead, and over the spend. */
-  our: z.object({ netMinor: minor, netPerLeadMinor: orNull, roasBp: orNull }).optional(),
+  our: payments(z.object({ netMinor: payments(minor), netPerLeadMinor: payments(orNull), roasBp: payments(orNull) })),
 });
 export type FiguresView = z.infer<typeof figuresSchema>;
 

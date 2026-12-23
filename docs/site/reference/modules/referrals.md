@@ -22,7 +22,7 @@ Referrals: one permanent link per user, capture from web and Telegram arrivals, 
 | `capture.landing` | `boolean` | `true` | Each framework capture adapter. |
 | `capture.telegram` | `boolean` | `true` | Each framework capture adapter. |
 | `capture.web` | `boolean` | `true` | Each framework capture adapter. |
-| `claimWindow` | `integer` | `30` | Days in which the sweep retries the qualifier of a claim. |
+| `claimWindow` | `integer` | `30` | Days after a claim, or after its release, in which its qualifier can confirm it. |
 | `link.prefix` | `string` | `"r_"` | The start of every token: a lower case letter, up to 6 letters or digits, and `_`. |
 | `network.depth` | `integer` | `1` | The levels of the network that earn. |
 | `network.partnersEarn` | `boolean` | `false` | A partner earns in the friend network. |
@@ -30,12 +30,15 @@ Referrals: one permanent link per user, capture from web and Telegram arrivals, 
 | `qualifier` | `string` | `"signed_in"` | The qualifier of user links. Boot fails with `referrals.qualifier` for an unknown one. |
 | `rewards.currency` | `string` | `"USD"` | The currency of `money` and of the `payment` source. |
 | `rewards.foldEveryMs` | `integer \| null` | `2000` | The period of the fold task. Null: off. |
+| `rewards.recoverEveryMs` | `integer \| null` | `60000` | The period of the task `referrals.recover`. Null: off. |
+| `rewards.recoverLookbackMs` | `integer` | `172800000` | How far back the recovery reads the changes of payments. |
 | `share.app` | `string \| null` | `null` | The short name of the Mini App of `share.bot`. Null: the main Mini App. |
 | `share.bot` | `string \| null` | `null` | The bot username of the Mini App and bot share URLs. Null: no Telegram URLs. |
 | `share.path` | `string` | `"/"` | The path of the web share URL. |
 | `signals.freshAccount.idAbove` | `integer` | `0` | The subject above which an account is fresh. 0 is off. |
 | `signals.freshAccount.provider` | `string` | `"telegram"` | The identity provider of `fresh_account`. |
 | `signals.linkedAccount` | `boolean` | `true` | The `linked_account` signal. |
+| `signals.linkedIpMaxAccounts` | `integer` | `10` | The most accounts on one IP that still link two of them. 1: an IP links nobody. A shared device key always links. |
 | `sweepCron` | `string \| null` | `"* * * * *"` | The cron of job `referrals.sweep`. Null: not scheduled. |
 
 ## Tables {#tables}
@@ -47,6 +50,7 @@ Referrals: one permanent link per user, capture from web and Telegram arrivals, 
 - `referrals.reward_claims`
 - `referrals.reward_totals`
 - `referrals.rewards`
+- `referrals.source_reversals`
 
 ## Guides {#guides}
 

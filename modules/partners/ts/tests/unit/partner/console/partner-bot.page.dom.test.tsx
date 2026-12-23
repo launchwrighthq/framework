@@ -5,6 +5,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import { afterEach, describe, expect, it } from 'vitest';
 import { type Answers, mountPartner } from '../../../support/console.tsx';
 import { BOT_ID, BOT_PAGE, CHECKLIST, makeBot } from '../../../support/console/bot-pages.mts';
+import { PAYMENT_KEYS, withoutKeys } from '../../../support/console/hidden-figures.mts';
 import { ALL_LEAVES } from '../../../support/console/partner-pages.mts';
 
 afterEach(() => cleanup());
@@ -37,6 +38,13 @@ describe('Bot page', () => {
     expect(within(figures).getByText(String(BOT_PAGE.paying))).toBeTruthy();
     expect(within(figures).getByText('Played first')).toBeTruthy();
     expect(within(figures).getByText(String(BOT_PAGE.playedFirst))).toBeTruthy();
+  });
+
+  it('draws no Paying figure for an answer without it', async () => {
+    mountPartner(URL, ALL_LEAVES, { ...ANSWERS, [`GET /bots/${BOT_ID}`]: withoutKeys(BOT_PAGE, PAYMENT_KEYS) }, BOTS_ON);
+    const figures = await screen.findByRole('group', { name: 'Bot figures' });
+    expect(within(figures).getByText('Played first')).toBeTruthy();
+    expect(within(figures).queryByText('Paying')).toBeNull();
   });
 
   it('lists each BotFather row with its state', async () => {

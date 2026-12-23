@@ -3,11 +3,10 @@
 // needs `links.read`, a write `links.write`; with the bots switch off, the partner routes answer 404.
 import { randomUUID } from 'node:crypto';
 import type { TwinBuilder } from '@launchwrighthq/console';
-import { twinEndpoints } from '@launchwrighthq/console';
 import { DB } from '@launchwrighthq/db';
 import type { RequestContext } from '@launchwrighthq/http';
 import { CLOCK, LOGGER, messageOf, z } from '@launchwrighthq/kernel';
-import { granterOf, type PartnerOrg, partnerRow, type PartnerScope } from '../partner/services/kind.mts';
+import { granterOf, partnerRow, type PartnerScope } from '../partner/services/kind.mts';
 import type { BotArt, PartnerRow } from '../schema.mts';
 import { botLinkUrls } from '../services/bot-links.mts';
 import { PARTNER_BRAND_ARTS } from '../services/bots-arts.mts';
@@ -16,11 +15,12 @@ import { PARTNER_BOT_ART, PARTNER_BOT_LINKS, PARTNER_BOT_MANAGER, PARTNER_BOT_RE
 import { botFigures, botPeople, leaseInfo, readersOf } from '../services/bots-views.mts';
 import { partnerError } from '../services/errors.mts';
 import { rangeField, rangeWindow } from '../services/facts-range.mts';
+import { figureTwin, hiddenKinds, payments } from '../services/figure-marks.mts';
 import { linkCounts } from '../services/links-counts.mts';
 import { activeOf, priorWindow } from './overview-parts.mts';
 import { botSchema, editInput, faceOfInput, figuresSchema, leaseSchema, requestInput, usernameCheckSchema } from './bots-schema.mts';
 
-const twin = twinEndpoints<PartnerOrg>();
+const twin = figureTwin;
 const idInput = z.object({ id: z.uuid() });
 
 const listSchema = z.object({
@@ -129,12 +129,12 @@ const pageSchema = z.object({
   figures: figuresSchema,
   prior: figuresSchema.optional(),
   readers: z.number().int(),
-  links: z.array(z.object({ id: z.string(), code: z.number().int(), name: z.string(), isDefault: z.boolean(), archived: z.boolean(), urls: z.array(z.object({ kind: z.string(), url: z.string() })), opens: z.number().int(), newUsers: z.number().int(), revenueMinor: z.number().int() })),
+  links: z.array(z.object({ id: z.string(), code: z.number().int(), name: z.string(), isDefault: z.boolean(), archived: z.boolean(), urls: z.array(z.object({ kind: z.string(), url: z.string() })), opens: z.number().int(), newUsers: z.number().int(), revenueMinor: payments(z.number().int()) })),
   currency: z.string(),
   /** New and returning users of the links of the bot per UTC day of the range. */
   usersPerDay: z.array(z.object({ day: z.string(), new: z.number().int(), returning: z.number().int() })),
   /** People of the links of the bot in the range who paid first, and who started their first content. */
-  paying: z.number().int(),
+  paying: payments(z.number().int()),
   playedFirst: z.number().int(),
   /** The lease of the bot, for an operator only. */
   lease: leaseSchema.nullable(),
@@ -159,7 +159,7 @@ export const getBot = twin({
       botFigures(db, [bot.id], window),
       prior === null ? Promise.resolve(undefined) : botFigures(db, [bot.id], prior),
       readersOf(db, bot.id),
-      linkCounts(db, partner, botLinks, window),
+      linkCounts(db, partner, botLinks, window, await hiddenKinds(ctx, scope)),
       activeOf(db, { partner, window, linkIds: ids }),
       botPeople(db, partner.id, ids, window),
     ]);

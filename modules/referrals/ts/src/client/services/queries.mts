@@ -6,6 +6,7 @@ import {
   parseInvite,
   parseInviteCounters,
   parsePerson,
+  parseRates,
   parseReferralsPage,
   parseRewards,
   parseTree,
@@ -17,6 +18,7 @@ import type {
   InviteAnswer,
   InviteCountersAnswer,
   PersonAnswer,
+  ReferralRates,
   ReferralsPage,
   ReferralTree,
   RewardsAnswer,
@@ -43,8 +45,12 @@ export interface ReferralsClient {
   invite(): Promise<InviteAnswer>;
   inviteOpened(): Promise<InviteCountersAnswer>;
   inviteShared(): Promise<InviteCountersAnswer>;
-  referrals(query?: { depth?: number; cursor?: string }): Promise<ReferralsPage>;
-  tree(): Promise<ReferralTree>;
+  /** The people of one level (default 1), or of every level for `all`. */
+  referrals(query?: { depth?: number | 'all'; cursor?: string }): Promise<ReferralsPage>;
+  /** The levels, and with `people` the people in columns. */
+  tree(query?: { people?: boolean }): Promise<ReferralTree>;
+  /** The rates in force. A guest can read them. */
+  rates(): Promise<ReferralRates>;
   person(id: string, query?: { cursor?: string }): Promise<PersonAnswer>;
   rewards(query?: { cursor?: string }): Promise<RewardsAnswer>;
   /** `key` is a retry key, such as a UUID: a second call with the same key answers the first claim. */
@@ -107,7 +113,8 @@ export function createReferralsClient(opts: ReferralsClientOptions = {}): Referr
     inviteOpened: () => call('POST', '/invite/opened', parseInviteCounters),
     inviteShared: () => call('POST', '/invite/shared', parseInviteCounters),
     referrals: (q = {}) => call('GET', query({ depth: q.depth, cursor: q.cursor }), parseReferralsPage),
-    tree: () => call('GET', '/tree', parseTree),
+    tree: (q = {}) => call('GET', `/tree${query({ people: q.people === true ? 1 : undefined })}`, parseTree),
+    rates: () => call('GET', '/rates', parseRates),
     person: (id, q = {}) => call('GET', `/people/${encodeURIComponent(id)}${query({ cursor: q.cursor })}`, parsePerson),
     rewards: (q = {}) => call('GET', `/rewards${query({ cursor: q.cursor })}`, parseRewards),
     claimRewards: (key) => call('POST', '/rewards/claim', parseClaimRewards, { key }),

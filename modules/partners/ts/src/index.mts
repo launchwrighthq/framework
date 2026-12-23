@@ -1,9 +1,23 @@
 // The public API of @launchwrighthq/partners.
 export { googleServiceAccountOf, type PartnersConfig, partnersConfig, type PartnerSwitches, switchesConfig } from './config.mts';
-export { memberAdded, type MemberPayload, memberRemoved, partnerCreated, type PartnerPayload, partnerStateChanged, type PartnerStatePayload } from './events.mts';
+export {
+  type FactPayload,
+  factRecorded,
+  type LedgerLinePayload,
+  ledgerLineWritten,
+  memberAdded,
+  type MemberPayload,
+  memberRemoved,
+  partnerCreated,
+  type PartnerPayload,
+  partnerStateChanged,
+  type PartnerStatePayload,
+  payoutDecided,
+  type PayoutDecidedPayload,
+} from './events.mts';
 export { getGoalPrompt } from './http/app.mts';
 export { getPartnerMe, postConsoleLink } from './http/console-link.mts';
-export { getPendingPixels } from './http/pixels.mts';
+export { getPendingPixels, postPixelIds } from './http/pixels.mts';
 export { campaignsPermissions, partnersPermissions } from './permissions.mts';
 export { partnersProvider } from './provider.mts';
 export { partnersRoutes } from './routes.mts';
@@ -24,6 +38,11 @@ export {
   type AppPixelRow,
   appPixels,
   type AttemptRow,
+  BROWSER_ID_NAMES,
+  type BrowserIdName,
+  browserIds,
+  type BrowserIds,
+  type BrowserIdsRow,
   type DeliveryRow,
   deliveries,
   deliveryAttempts,
@@ -47,7 +66,11 @@ export {
   tags,
 } from './schema.mts';
 export {
+  BASE_KINDS,
+  type BaseKind,
   CPA_RULES,
+  DISPUTE_STATES,
+  type DisputeState,
   facts,
   type FactRow,
   type GoalConditionValue,
@@ -73,6 +96,7 @@ export {
   partners,
   partnersTables,
   type PartnerStatus,
+  paymentDisputes,
   PAYOUT_MODELS,
   PAYOUT_STATES,
   type PayoutRow,
@@ -82,6 +106,12 @@ export {
   type TermsRow,
   TRACKING_LINK_KINDS,
   type TrackingLinkKind,
+  unearned,
+  UNEARNED_REASONS,
+  UNEARNED_STATES,
+  type UnearnedReason,
+  type UnearnedRow,
+  type UnearnedState,
 } from './schema.mts';
 export { LOGIN_AS_LEAF, partnerFeatures, type PartnerPrincipal, partnerResolver, type ResolverDeps } from './services/access.mts';
 export { type AccessHook, AccessHookRegistry, type AccessLoss } from './services/access-hooks.mts';
@@ -109,6 +139,7 @@ export { LOGIN_AS_IDLE_MS, type LinkMinter, PARTNER_LINK_KINDS, PARTNER_LINKS, t
 export { type Attribution, attributionOf, type FactHook, type FactQuery, FactService, type NewFact } from './services/facts.mts';
 export { type CheckoutLike, type ContentEvent, type FactEnvelope, FactHooks, type FactOutbox } from './services/facts-hooks.mts';
 export { type AppPixel, type AppPixelEvent, AppPixelService } from './services/app-pixels.mts';
+export { BrowserIdService } from './services/browser-ids.mts';
 export { checkGateCounter, counterOptions, type DuePrompt, GoalPromptService } from './services/counters.mts';
 export { FRAMEWORK_FACT_KINDS, goalKind, goalNumberOf } from './services/facts-kinds.mts';
 export { PartnerPaymentService } from './services/facts-payments.mts';
@@ -118,6 +149,8 @@ export { GOAL_NAME_MAX, type GoalGuard, type GoalInput, GoalService, GOALS_MAX, 
 export { FRAMEWORK_GOAL_CONDITIONS } from './services/goals-conditions.mts';
 export { GOAL_SWEEP_TASK, GoalEvaluator } from './services/goals-evaluator.mts';
 export { claimAttribution, LedgerService, type PartnerAttribution, type SharePayment } from './services/ledger.mts';
+export type { LedgerRates, RatedMinor } from './services/ledger-base.mts';
+export { type MissingQuery, paymentFeed, type PaymentTables, type RecordedPayment, type SettledReader } from './services/ledger-feed.mts';
 export { type Balance, balanceOf } from './services/ledger-read.mts';
 export { LEDGER_TASK, type PaymentEnvelope, type PaymentFeed, paymentHandlers, type RefundedPayment, runLedger } from './services/ledger-job.mts';
 export { type LinkInput, type LinkPatch, LINKS_MAX, PartnerLinkService } from './services/links.mts';
@@ -129,6 +162,7 @@ export {
   moneyConfig,
   PARTNER_ATTRIBUTION,
   PARTNER_LEDGER,
+  PARTNER_LEDGER_RATES,
   PARTNER_MONEY_CONFIG,
   PARTNER_PAYMENT_FEED,
   PARTNER_PAYOUTS,
@@ -188,6 +222,7 @@ export {
   DELIVERY_QUEUE,
   type DeliveryJob,
   type DeliveryQueue,
+  PARTNER_BROWSER_IDS,
   PARTNER_DELIVERIES,
   PARTNER_INTEGRATIONS,
   PARTNER_POSTBACKS,
@@ -276,7 +311,7 @@ export { bootPartnerBroadcasts, PARTNER_BROADCAST_REQUESTS, PARTNER_BROADCAST_TE
 export { BROADCASTS_PER_DAY_MAX, type BroadcastTermsPatch, setBroadcastTerms } from './services/broadcasts-terms.mts';
 export { BUILDER_RUN_STATUSES, BUILDER_STEPS, builderTables, domainLinks, type DomainRow, domains, domainTables, LANDING_DOORS, LANDING_EVENT_KINDS, LANDING_STATES, landingBuildRuns, landingBuilds, landingEvents, landingFiles, landingHolds, landingPlacements, landingPlacementVariants, type LandingRow, landings, landingTables } from './schema.mts';
 export { landingRoutes } from './http/landing-routes.mts';
-export { LANDING_PAGE_PATH } from './http/landings.mts';
+export { copiedAddress, LANDING_PAGE_PATH, type LinkFace } from './services/links-addresses.mts';
 export { CloudflareDomainsDriver, type CloudflareDomainsConfig, cloudflareDomainsConfig } from './drivers/domains/cloudflare.mts';
 export { DOMAIN_KINDS, DOMAIN_STATES, type DomainKind, type DomainReading, type DomainsDriver, type DomainState, DOMAINS_SPEC_VERSION } from './drivers/domains/contract.mts';
 export { FakeDomainsDriver, type FakeDomainsConfig, fakeDomainsConfig } from './drivers/domains/fake.mts';

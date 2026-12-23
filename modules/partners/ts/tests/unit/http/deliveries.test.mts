@@ -1,9 +1,12 @@
 // The twin routes of the Deliveries page and of the state chips of the Events page.
+import { AUTH, AUTH_METHODS, type FakeMethod } from '@launchwrighthq/auth';
+import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { PartnerRow } from '../../../src/schema.mts';
+import { PARTNER_MEMBERS, PARTNER_SIGN_IN } from '../../../src/index.mts';
+import { deliveries, facts, type PartnerRow } from '../../../src/schema.mts';
 import { PARTNER_DELIVERIES } from '../../../src/services/integrations-tokens.mts';
 import { PARTNER_FACTS } from '../../../src/services/registries-tokens.mts';
-import type { Jar } from '../../support/app.mts';
+import { Jar, tokenOf } from '../../support/app.mts';
 import { type IntegrationsApp, integrationsApp, PARTNER_HOST, TENANT } from '../../support/integrations-app.mts';
 
 let t: IntegrationsApp;
@@ -36,6 +39,31 @@ describe('GET /v1/partner-console/deliveries', () => {
     expect(list).toMatchObject({ total: 1, pausedUntil: null, rows: [{ id, event: 'link.clicked', clickId: 'c-1', outcome: 'failed', postbackHost: 'track.example', attempts: 1 }] });
     const drawer = await (await kind(`/deliveries/${id}`)).json();
     expect(drawer.attempts).toEqual([expect.objectContaining({ n: 1, outcome: 'permanent', status: 410, responseHeaders: { 'x-trace': 't-1' }, responseBody: 'gone' })]);
+  });
+
+  it('gives a member who holds events.read alone the deliveries of events, and not the log', async () => {
+    const { id } = await failedDelivery();
+    const leaves = ['events.read'];
+    const issued = (t.app.get(AUTH_METHODS).method('fake') as FakeMethod).issue({ subject: 'member' });
+    const origin = 'https://app.example.com';
+    const userId = (await t.app.get(AUTH).signIn('fake', { token: issued }, { tenantId: TENANT, locale: 'en', origin, linkUrl: `${origin}/l/{token}`, callbackUrl: `${origin}/cb`, place: {} })).user.id;
+    await t.app.get(PARTNER_MEMBERS).add(partner, { account: userId, permissions: leaves }, { actor: { userId: partner.ownerId, tenantId: TENANT }, held: new Set(leaves) });
+    jar = new Jar();
+    await t.call('/auth/console/partner/enter', { host: PARTNER_HOST, json: { token: tokenOf((await t.app.get(PARTNER_SIGN_IN).forUser(TENANT, userId)).url) }, jar });
+    expect((await kind('/deliveries/of-events?factIds=x')).status).toBe(200);
+    expect((await kind('/deliveries')).status).toBe(403);
+    expect((await kind(`/deliveries/${id}`)).status).toBe(403);
+  });
+});
+
+describe('the deliveries of payment facts', () => {
+  it('leave the list and its total while the payments switch of the partner is off', async () => {
+    const { id, factId } = await failedDelivery();
+    await t.db.update(facts).set({ kind: 'user.paid' }).where(eq(facts.id, factId));
+    await t.db.update(deliveries).set({ event: 'user.paid' }).where(eq(deliveries.id, id));
+    expect(await (await kind('/deliveries')).json()).toMatchObject({ total: 0, rows: [] });
+    const token = await t.operator(['partners.read']);
+    expect(await (await t.call('/v1/console/partners/acme/deliveries', { token })).json()).toMatchObject({ total: 1, rows: [{ id, event: 'user.paid' }] });
   });
 });
 

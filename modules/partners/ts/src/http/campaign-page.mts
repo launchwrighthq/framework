@@ -3,30 +3,30 @@
 // link, and the funnels over the links and the days of the campaign with the spend per step.
 import type { RequestContext } from '@launchwrighthq/http';
 import { CLOCK, z } from '@launchwrighthq/kernel';
-import { twinEndpoints } from '@launchwrighthq/console';
-import { type PartnerOrg, partnerRow, type PartnerScope } from '../partner/services/kind.mts';
+import { partnerRow, type PartnerScope } from '../partner/services/kind.mts';
 import type { PartnerRow } from '../schema.mts';
 import { ratio } from '../services/campaign-figures.mts';
 import { type CampaignView, pageOf } from '../services/campaign-figures-views.mts';
 import { addDays, dayStart, utcDay } from '../services/campaign-spend.mts';
 import { rangeField } from '../services/facts-range.mts';
+import { figureTwin, hiddenKinds, payments, settlements, visibleSteps } from '../services/figure-marks.mts';
 import { FUNNELS, PARTNER_FUNNELS } from '../services/registries-tokens.mts';
 import { campaignsOf, viewsOf } from './campaigns.mts';
 import { campaignFor, campaignSchema } from './campaigns-schema.mts';
 
-const twin = twinEndpoints<PartnerOrg>();
+const twin = figureTwin;
 const minor = z.number().int();
 const orNull = minor.nullable();
 
 export const campaignPageSchema = z.object({
   campaign: campaignSchema,
-  cumulative: z.array(z.object({ day: z.string(), spendMinor: minor, earnedMinor: minor })),
-  paybackDay: z.string().nullable(),
-  ltvByAge: z.array(z.object({ age: minor, leads: minor, ltvMinor: orNull })),
+  cumulative: z.array(z.object({ day: z.string(), spendMinor: minor, earnedMinor: settlements(minor) })),
+  paybackDay: settlements(z.string().nullable()),
+  ltvByAge: settlements(z.array(z.object({ age: minor, leads: minor, ltvMinor: settlements(orNull) }))),
   leadDays: z.array(
-    z.object({ day: z.string(), spendMinor: minor, leads: minor, paying: minor, cplMinor: orNull, cacMinor: orNull, earnedMinor: minor, ltvMinor: orNull, ourNetMinor: minor.optional() }),
+    z.object({ day: z.string(), spendMinor: minor, leads: minor, paying: payments(minor), cplMinor: orNull, cacMinor: payments(orNull), earnedMinor: settlements(minor), ltvMinor: settlements(orNull), ourNetMinor: payments(minor) }),
   ),
-  byLink: z.array(z.object({ id: z.string(), code: minor, name: z.string(), leads: minor, paying: minor, earnedMinor: minor, ltvMinor: orNull, ourNetMinor: minor.optional() })),
+  byLink: z.array(z.object({ id: z.string(), code: minor, name: z.string(), leads: minor, paying: payments(minor), earnedMinor: settlements(minor), ltvMinor: settlements(orNull), ourNetMinor: payments(minor) })),
   network: z.object({ impressions: minor, clicks: minor, ctrBp: orNull, cpcMinor: orNull, cpmMinor: orNull, clickToLeadBp: orNull }).nullable(),
   funnels: z.array(z.object({ name: z.string(), label: z.string(), steps: z.array(z.object({ key: z.string(), label: z.string(), people: minor, spendPerPersonMinor: orNull })) })),
 });
@@ -38,6 +38,7 @@ async function funnelsOf(ctx: RequestContext, scope: PartnerScope, partner: Part
   const end = view.endsOn !== null && view.endsOn < today ? view.endsOn : today;
   const window = { from: dayStart(view.startsOn), to: dayStart(addDays(end, 1)) };
   const goals = scope.permissions.has('goals.read');
+  const hidden = await hiddenKinds(ctx, scope);
   const spend = view.figures.spendMinor;
   return Promise.all(
     ctx
@@ -50,7 +51,7 @@ async function funnelsOf(ctx: RequestContext, scope: PartnerScope, partner: Part
           const people = perLink.reduce((n, v) => n + (v.steps[i]?.people ?? 0), 0);
           return { key: s.key, label: s.label, people, spendPerPersonMinor: ratio(spend, people) };
         });
-        return { name: f.name, label: f.label, steps };
+        return { name: f.name, label: f.label, steps: visibleSteps(ctx, hidden, f.name, steps) };
       }),
   );
 }

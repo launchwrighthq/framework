@@ -132,8 +132,8 @@ async function seedPartner(app: App, clock: ShowcaseClock, i: number, readerNo: 
   await app.get(DB).update(partners).set({ paymentsVisible: true, createdAt: madeAt }).where(eq(partners.id, made.id));
   const partner = { ...made, paymentsVisible: true, createdAt: madeAt };
   const owner: Actor = { userId: ownerId, tenantId: TENANT, via: 'session' };
-  await terms(app, partner);
   await app.get(PARTNER_GOALS).create(partner, { name: 'First payment', condition: { kind: 'paid' } }, owner);
+  await terms(app, partner);
   for (const [k, linkName] of LINKS.slice(0, 2 + (i % 3)).entries()) {
     const link = await app.get(PARTNER_TRACKING_LINKS).create(partner, { name: linkName }, owner);
     for (let j = 0; j < 1 + ((i + k) % 3); j += 1) {

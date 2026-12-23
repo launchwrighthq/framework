@@ -29,7 +29,7 @@ const pay = (userId: string, paymentId: string, extra: Partial<SettledLike> = {}
   t.app.get(PARTNER_FACT_HOOKS).paid(
     TENANT,
     { paymentId, orderId: `o-${paymentId}`, driver: 'fake', amount: { currency: 'USD', minor: '1200' }, subject: { type: 'user', id: userId }, mode: 'payment', duplicate: false, renewal: false, trial: false, ...extra },
-    new Date('2026-12-13T10:00:00Z'),
+    new Date(),
   );
 
 describe('GET /v1/partner-console/payments', () => {
@@ -59,7 +59,7 @@ describe('GET /v1/partner-console/payments', () => {
     const userId = await t.join('friend', (await t.arrive(`/?ref=${link.token}`)).cookie);
     await pay(userId, 'p1');
     await pay(userId, 'p2', { amount: { currency: 'USD', minor: '900' } });
-    await t.app.get(PARTNER_FACT_HOOKS).refunded(TENANT, 'p2', 'refund', new Date('2026-12-14T10:00:00Z'));
+    await t.app.get(PARTNER_FACT_HOOKS).refunded(TENANT, 'p2', 'refund', new Date());
     const body = await (await t.call('/v1/partner-console/payments?range=all', { host: PARTNER_HOST, jar: await session() })).json();
     expect(body.tiles).toMatchObject({ payments: 2, amountMinor: 2100, refundedMinor: 900 });
     expect(await t.db.select().from(ledger).where(eq(ledger.partnerId, partner.id))).toEqual([]);

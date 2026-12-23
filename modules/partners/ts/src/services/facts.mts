@@ -2,10 +2,11 @@
 // `partners.events` decide: a second write of one fact inserts nothing, also from a second replica.
 // Each new fact runs the fact hooks in its transaction, such as the deliveries of an integration.
 import { asTenant, type Db, type WriteOptions } from '@launchwrighthq/db';
-import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { type EventBus, LaunchwrightError } from '@launchwrighthq/kernel';
 import type { NamedRegistry } from '@launchwrighthq/referrals';
 import { claims } from '@launchwrighthq/referrals/schema';
 import { and, asc, count, desc, eq, gte, inArray, lt, ne, or, type SQL, sql } from 'drizzle-orm';
+import { factRecorded } from '../events.mts';
 import { type FactRow, facts, links, partners } from '../schema.mts';
 import { goalNumberOf } from './facts-kinds.mts';
 import type { Window } from './facts-range.mts';
@@ -30,6 +31,15 @@ export interface FactHook {
   recorded(tx: Db, fact: FactRow): Promise<void>;
 }
 
+/** The fact hook that emits `partners.fact` in the transaction of each new fact. */
+export function factEventHook(events: () => Pick<EventBus, 'emit'>): FactHook {
+  return {
+    name: 'partners.events.fact',
+    recorded: (tx, f) =>
+      events().emit(factRecorded, { factId: f.id, partnerId: f.partnerId, tenantId: f.tenantId, userId: f.userId, kind: f.kind, subject: f.subject, linkId: f.linkId, at: f.createdAt.toISOString() }, { tx }),
+  };
+}
+
 /** The partner link that brought a user: the claim of the user names it. */
 export interface Attribution {
   partnerId: string;
@@ -39,6 +49,9 @@ export interface Attribution {
   clickId: string | null;
   params: Record<string, string> | null;
 }
+
+/** True when the claim stood at `at`. A partner earns nothing from what a user did before the claim. */
+export const claimedBy = (found: Pick<Attribution, 'claimedAt'>, at: Date): boolean => found.claimedAt <= at;
 
 export interface FactQuery {
   window: Window;

@@ -5,7 +5,8 @@
 // database holds the audience seed, and `GET /__e2e/operator` signs in an operator with every leaf.
 // A page request to the partner host (config `partners.host`) gets the partner console app. Each
 // postback goes to the recording receiver of `E2E_POSTBACKS`, and each Bot API call to a fake Bot
-// API. The server listens after it compiled both console apps.
+// API. The target picker of a link also offers the radio shows of `e2e-shows.mts`. The server listens
+// after it compiled both console apps.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import { jsonLogger } from '@launchwrighthq/kernel';
@@ -15,6 +16,7 @@ import { createServer as createVite, type InlineConfig, type ViteDevServer } fro
 import { fakeTelegram, fakeVaultConfig } from './bots-seed.mts';
 import { PARTNER_HOST } from './e2e-console.mts';
 import { E2E_POSTBACKS, fixtureAnswer, seedConsoleData } from './e2e-fixtures.mts';
+import { radioShows } from './e2e-shows.mts';
 import { PLAYGROUND, signedIn, bootPlayground } from './playground.mts';
 
 /** The paths that the playground API answers. Every other path goes to the console app. */
@@ -24,7 +26,7 @@ const port = Number(process.env['PORT']);
 if (!Number.isInteger(port) || port <= 0) throw new Error(`PORT must be a port number, not "${process.env['PORT']}"`);
 
 // Every Bot API call goes to the fake Bot API, which also creates the bots of the bots seed.
-const booted = await bootPlayground({ config: fakeVaultConfig(), logger: jsonLogger({ write: () => undefined }), extra: [E2E_POSTBACKS.provider, fakeTelegram(new FakeBotApi())] });
+const booted = await bootPlayground({ config: fakeVaultConfig(), logger: jsonLogger({ write: () => undefined }), extra: [E2E_POSTBACKS.provider, fakeTelegram(new FakeBotApi()), radioShows] });
 await seedConsoleData(booted.app);
 const consoleApp = (extra: InlineConfig = {}): Promise<ViteDevServer> =>
   createVite({

@@ -97,7 +97,8 @@ describe('OfferService.take under the offer caps of the partner', () => {
     await caps({ offersPerDay: 1 });
     const first = await joined(link, 'first');
     const second = await joined(link, 'second');
-    await clock.advance(DAY_MS);
+    // `advance` would run each background task of the app for every minute of the day.
+    clock.set(new Date(Date.parse(START) + DAY_MS).toISOString());
     const third = await joined(link, 'third');
     expect(calls.map((c) => c.userId)).toEqual([first, third]);
     expect(await offerOf(second)).toBeNull();

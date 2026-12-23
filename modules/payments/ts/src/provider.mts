@@ -14,7 +14,7 @@ import { FxService } from './services/fx.mts';
 import { FxSourceManager } from './services/fx-sources.mts';
 import { PaymentManager } from './services/managers.mts';
 import { PaymentService } from './services/payments.mts';
-import { ENTITLEMENTS, FX, FX_SOURCES, PAYMENT_DRIVERS, PAYMENTS } from './tokens.mts';
+import { ENTITLEMENTS, FX, FX_SOURCES, PAYMENT_DRIVERS, PAYMENT_FEE, PAYMENTS } from './tokens.mts';
 
 /** The schedule releases of each app, called at the shutdown of that app. */
 const releases = new WeakMap<App, Array<() => void>>();
@@ -72,6 +72,9 @@ export const paymentsProvider = provider({
             },
             get log() {
               return c.get(LOGGER).child({ module: 'payments' });
+            },
+            get fee() {
+              return c.has(PAYMENT_FEE) ? c.get(PAYMENT_FEE) : undefined;
             },
             get clock() {
               return c.get(CLOCK);
@@ -131,7 +134,7 @@ function bindFx(app: App, cfg: PaymentsConfig['fx']): void {
             return c.get(LOGGER).child({ module: 'payments' });
           },
         },
-        cfg.currencies ? { currencies: cfg.currencies } : {},
+        { fixed: cfg.fixed, ...(cfg.currencies ? { currencies: cfg.currencies } : {}) },
       ),
   );
 }

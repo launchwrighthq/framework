@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { type Answers, mountPartner, shownCells } from '../../../support/console.tsx';
 import { CAMPAIGN_ID, CAMPAIGN_LIST, ENDED, LINK_2, makeCampaignPage } from '../../../support/console/campaign-pages.mts';
 import { TAGS } from '../../../support/console/integration-pages.mts';
+import { EARNING_KEYS, PAYMENT_KEYS, withoutKeys } from '../../../support/console/hidden-figures.mts';
 import { ALL_LEAVES, makeLink } from '../../../support/console/partner-pages.mts';
 
 afterEach(() => cleanup());
@@ -38,6 +39,16 @@ describe('Campaigns page', () => {
     const grid = await screen.findByRole('table', { name: 'Campaigns' });
     const row = (await within(grid).findByText('Winter push')).closest('tr');
     expect(shownCells(row).slice(2, 14)).toEqual(['Running', 'Nov 20 to now25 days', '2', '$1,860.00', '412', '$4.51', '58', '$32.07', '$2,104.60', '+13.2%', '113.2%', 'Nov 19, 2026, 10:00:00 AM UTC']);
+  });
+
+  it('draws the spend and the leads alone for an answer without payers and earnings', async () => {
+    mountPartner('/campaigns', ALL_LEAVES, { ...ANSWERS, 'GET /campaigns': withoutKeys(CAMPAIGN_LIST, [...PAYMENT_KEYS, ...EARNING_KEYS]) });
+    const grid = await screen.findByRole('table', { name: 'Campaigns' });
+    const row = (await within(grid).findByText('Winter push')).closest('tr');
+    expect(shownCells(row).slice(2, 9)).toEqual(['Running', 'Nov 20 to now25 days', '2', '$1,860.00', '412', '$4.51', 'Nov 19, 2026, 10:00:00 AM UTC']);
+    const tiles = screen.getByRole('group', { name: 'Performance' });
+    expect(within(tiles).getByText('$1,980.00')).toBeTruthy();
+    for (const word of ['CAC', 'ROI', 'ROAS', 'Profit', 'NaN']) expect(tiles.textContent).not.toContain(word);
   });
 
   it('explains a campaign with no lead whose links had leads outside its days', async () => {

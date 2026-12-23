@@ -1,9 +1,9 @@
 // The sign-in part of `AuthService`: the method calls, the second factor of a sign-in, the session
 // that a sign-in opens, and the mail of a magic link or a code.
-import { type Db, withTx } from '@launchwrighthq/db';
+import type { Db } from '@launchwrighthq/db';
 import { HttpError } from '@launchwrighthq/http';
 import { systemClock } from '@launchwrighthq/kernel';
-import type { Delivery, MethodContext, StartResult } from '../drivers/method/contract.mts';
+import type { Delivery, MethodContext, StartResult, VerifiedIdentity } from '../drivers/method/contract.mts';
 import { PasswordMethod } from '../drivers/method/password.mts';
 import { deviceNew, signedIn, userCreated } from '../events.mts';
 import type { AuthDeps, OpenRequest, SecondFactorProof, SignedIn, SignInOutcome, SignInRequest } from './auth.mts';
@@ -12,6 +12,7 @@ import type { DeviceRow } from './devices.mts';
 import { authError } from './errors.mts';
 import { limitAttempt } from './rate.mts';
 import type { SessionInfo } from './sessions.mts';
+import { signUpVisitor } from './sign-up-visitor.mts';
 import type { Resolution, User } from './users.mts';
 
 /** The time of the auth service: `deps.clock`, else the system clock. */
@@ -46,9 +47,10 @@ export class AuthSignIn {
     };
   }
 
-  /** The first step of a method: send a link or a code, or give a redirect URL. */
-  start(method: string, input: unknown, req: SignInRequest): Promise<StartResult> {
-    return this.deps.methods.method(method).start(input, this.context(req));
+  /** The first step of a method: send a link or a code, or give a redirect URL. The method gets the visitor of the request. */
+  async start(method: string, input: unknown, req: SignInRequest): Promise<StartResult> {
+    const visitor = req.visitorCookie === undefined ? undefined : await this.deps.visitors.find(req.tenantId, req.visitorCookie);
+    return this.deps.methods.method(method).start(input, { ...this.context(req), ...(visitor !== undefined ? { visitorId: visitor.id } : {}) });
   }
 
   /**
@@ -69,7 +71,7 @@ export class AuthSignIn {
     const { user, how } = await this.deps.users.resolve(req.tenantId, identity, {
       mergeVerifiedEmail: this.deps.config.mergeVerifiedEmail,
       signUp: this.deps.config.signUp,
-      created: (tx, made) => this.runCreatedHooks(tx, made, identity.provider, req),
+      created: (tx, made) => this.runCreatedHooks(tx, made, identity, req),
     });
     if (user.status !== 'active') throw authError(403, 'auth.user.blocked', 'This account is blocked');
     if (identity.secondFactor !== 'checked' && (await this.deps.factors.driver().enabled(user.id)) && !(await this.deps.totp.trusted(user.id, req.trustedCookie))) {
@@ -78,12 +80,12 @@ export class AuthSignIn {
     return { kind: 'session', ...(await this.openSession(user, method, req, how)), user, how };
   }
 
-  /** Runs each user-created hook in `tx`, the transaction that writes the new user, with the visitor of the request. */
-  private async runCreatedHooks(tx: Db, user: User, provider: string, req: SignInRequest): Promise<void> {
+  /** Runs each user-created hook in `tx`, the transaction that writes the new user, with the visitor of the sign-up. */
+  private async runCreatedHooks(tx: Db, user: User, identity: VerifiedIdentity, req: SignInRequest): Promise<void> {
     const hooks = this.deps.userCreated?.list() ?? [];
     if (hooks.length === 0) return;
-    const visitor = req.visitorCookie === undefined ? undefined : await withTx(this.deps.visitors, tx).find(req.tenantId, req.visitorCookie);
-    const ctx = { tx, tenantId: req.tenantId, userId: user.id, visitorId: visitor?.id ?? null, provider, place: req.place, now: nowOf(this.deps) };
+    const visitorId = await signUpVisitor(this.deps, tx, req, identity);
+    const ctx = { tx, tenantId: req.tenantId, userId: user.id, visitorId, provider: identity.provider, place: req.place, now: nowOf(this.deps) };
     for (const hook of hooks) await hook.created(ctx);
   }
 

@@ -47,7 +47,9 @@ export async function integrationsApp(): Promise<IntegrationsApp> {
       app.instance(PIXEL_DRIVERS, { meta: new FakePixel({ field: 'fbEvent' }), tiktok: new FakePixel({ field: 'ttEvent' }), googleAds: new FakePixel({ field: 'actionId' }), ga4: new FakePixel({ field: 'gaEvent' }) });
     },
   });
-  const app = createApp({ providers: [...appProviders(db), wiring], config: appConfig(), env: 'test', logger: jsonLogger({ write: () => undefined }) });
+  const config = appConfig();
+  config.auth = { ...(config.auth as Record<string, unknown>), baseUrl: `https://${APP_HOST}` };
+  const app = createApp({ providers: [...appProviders(db), wiring], config, env: 'test', logger: jsonLogger({ write: () => undefined }) });
   await app.boot();
   const hono = buildHonoApp(app, [partnersRoutes, consoleRoutes(app, { extensions: [partnersConsole] }), ...partnerConsoleRoutes(app)]);
   const call: IntegrationsApp['call'] = async (path, init = {}) => {

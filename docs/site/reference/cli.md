@@ -318,6 +318,12 @@ The commands of the `lw` CLI, grouped by module.
 | `lw ops cost` | module ops: lw ops status\|cost |
 | `lw ops status` | module ops: lw ops status\|cost |
 
+## partners {#partners}
+
+| Command | Summary |
+|---|---|
+| `lw partners repair` | module partners: lw partners repair |
+
 ## payment-relay {#payment-relay}
 
 | Command | Summary |

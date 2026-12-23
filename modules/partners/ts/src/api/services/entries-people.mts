@@ -4,7 +4,7 @@
 import { DB } from '@launchwrighthq/db';
 import { z } from '@launchwrighthq/kernel';
 import { and, eq } from 'drizzle-orm';
-import { deliveriesOfEvents, getDelivery, listDeliveries, resendDelivery } from '../../http/deliveries.mts';
+import { deliveriesOfEvents, deliverySchema, getDelivery, listDeliveries, resendDelivery } from '../../http/deliveries.mts';
 import { factSchema, factView, listEvents } from '../../http/events.mts';
 import { listPayments } from '../../http/payments.mts';
 import { withdrawPartnerRequest } from '../../http/requests.mts';
@@ -12,6 +12,7 @@ import { getSettlements, payoutLineSchema, quoteSettlement, requestSettlement } 
 import { getUser, listUsers, partnerUserSchema } from '../../http/users.mts';
 import { facts } from '../../schema.mts';
 import { partnerError } from '../../services/errors.mts';
+import { hiddenKinds } from '../../services/figure-marks.mts';
 import { PARTNER_FACTS } from '../../services/registries-tokens.mts';
 import { PARTNERS } from '../../tokens.mts';
 import { PARTNER_API_CONFIRMATIONS } from '../tokens.mts';
@@ -69,21 +70,21 @@ const events: PartnerApiEntry[] = [
     leaf: 'events.read',
     summary: 'One fact of the partner with its deliveries',
     input: z.object({ id: z.uuid() }),
-    output: z.object({ event: factSchema, deliveries: z.array(z.unknown()) }),
+    output: z.object({ event: factSchema, deliveries: z.array(deliverySchema) }),
     async handle(call) {
       const [row] = await call.ctx
         .get(DB)
         .select()
         .from(facts)
         .where(and(eq(facts.partnerId, call.scope.org.id), eq(facts.id, call.input.id)));
-      if (row === undefined) throw partnerError(404, 'partners.event.unknown', `No event ${call.input.id}.`, { id: call.input.id });
+      if (row === undefined || (await hiddenKinds(call.ctx, call.scope)).has(row.kind)) throw partnerError(404, 'partners.event.unknown', `No event ${call.input.id}.`, { id: call.input.id });
       const names = await call.ctx.get(PARTNERS).people(call.scope.org.tenantId, row.userId === null ? [] : [row.userId]);
-      const found = (await deliveriesOfEvents.def.handle({ input: { factIds: row.id }, ctx: call.ctx, scope: call.scope })) as { rows: Record<string, unknown[]> };
+      const found = (await deliveriesOfEvents.def.handle({ input: { factIds: row.id }, ctx: call.ctx, scope: call.scope })) as { rows: Record<string, Array<z.infer<typeof deliverySchema>>> };
       return { event: factView(row, names), deliveries: found.rows[row.id] ?? [] };
     },
   }),
-  fromTwin(listDeliveries, { group: 'events', path: '/deliveries', tool: 'deliveries_list', leaf: ['integrations.read', 'events.read'] }),
-  fromTwin(getDelivery, { group: 'events', path: '/deliveries/:id', tool: 'deliveries_get', leaf: ['integrations.read', 'events.read'] }),
+  fromTwin(listDeliveries, { group: 'events', path: '/deliveries', tool: 'deliveries_list', leaf: 'integrations.read' }),
+  fromTwin(getDelivery, { group: 'events', path: '/deliveries/:id', tool: 'deliveries_get', leaf: 'integrations.read' }),
   fromTwin(resendDelivery, { group: 'events', path: '/deliveries/:id/resend', tool: 'deliveries_resend', leaf: 'integrations.write' }),
 ];
 
@@ -160,8 +161,11 @@ const payouts: PartnerApiEntry[] = [
   }),
 ];
 
+/** The partner leaves of the request kinds of this module. The handler checks the leaf of the request itself. */
+const REQUEST_LEAVES = ['settlements.write', 'links.write', 'broadcasts.write', 'landings.write'];
+
 const requests: PartnerApiEntry[] = [
-  fromTwin(withdrawPartnerRequest, { group: 'requests', path: '/requests/:id/withdraw', tool: 'requests_withdraw', leaf: 'settlements.write', partnerOnly: true }),
+  fromTwin(withdrawPartnerRequest, { group: 'requests', path: '/requests/:id/withdraw', tool: 'requests_withdraw', leaf: REQUEST_LEAVES, partnerOnly: true }),
 ];
 
 export const PEOPLE_ENTRIES: readonly PartnerApiEntry[] = [...users, ...payouts, ...events, ...requests];

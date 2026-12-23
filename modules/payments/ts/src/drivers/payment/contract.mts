@@ -164,6 +164,8 @@ export interface PaymentEvent {
   orderId?: string;
   status?: PaymentEventStatus;
   amount?: Money;
+  /** What the provider keeps of a succeeded payment, in the currency of the payment. Absent: the provider does not say it here. */
+  fee?: Money;
   /**
    * The product of a store purchase, as the store verified it. A store sells at its own price in
    * the buyer's currency, so a store payment settles on this product, not on `amount`.

@@ -1,7 +1,8 @@
 // The twin routes of the Links page: one handler for the member on the partner host and for the
 // operator on the operator console.
+import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { PARTNER_SIGN_IN, PARTNER_TAGS, type PartnerRow } from '../../../src/index.mts';
+import { PARTNER_SIGN_IN, PARTNER_TAGS, type PartnerRow, partners } from '../../../src/index.mts';
 import { PARTNER_LINKS } from '../../../src/services/registries-tokens.mts';
 import { type Jar, tokenOf } from '../../support/app.mts';
 import { type GrowthApp, growthApp, PARTNER_HOST, TENANT } from '../../support/growth.mts';
@@ -13,6 +14,7 @@ beforeEach(async () => {
   t = await growthApp();
   owner = await t.signUp('owner');
   partner = await t.partner(owner.userId);
+  await t.db.update(partners).set({ paymentsVisible: true }).where(eq(partners.id, partner.id));
 });
 afterEach(async () => {
   await t.close();
@@ -64,6 +66,16 @@ describe('GET /v1/partner-console/links', () => {
     expect(member).toMatchObject({ live: 1, max: 100, missingParams: 0, rows: [{ name: 'Spring', counts: { opens: 1, newUsers: 1 } }] });
   });
 
+  it('leaves the revenue of each link out for a member without payments.read', async () => {
+    const link = await t.link(partner, 'Spring');
+    expect((await (await kind('/links?range=all', await session(owner.userId))).json()).rows[0].counts.revenueMinor).toBe(0);
+    const m = await t.signUp('member');
+    await t.member(partner, m.userId, ['links.read']);
+    const jar = await session(m.userId);
+    expect((await (await kind('/links?range=all', jar)).json()).rows[0].counts).not.toHaveProperty('revenueMinor');
+    expect((await (await kind(`/links/${link.id}`, jar)).json()).counts).not.toHaveProperty('revenueMinor');
+  });
+
   it('counts the claims that lack a required parameter', async () => {
     const jar = await session(owner.userId);
     const made = await (await kind('/links', jar, { name: 'Ads', params: [{ name: 'utm_source', required: true }] })).json();
@@ -100,7 +112,18 @@ describe('GET /v1/partner-console/links', () => {
 describe('GET /v1/partner-console/links/options', () => {
   it('lists the content targets and the offers of the product', async () => {
     const body = await (await kind('/links/options', await session(owner.userId))).json();
-    expect(body).toMatchObject({ targets: [{ name: 'podcast', label: 'Podcast' }], offers: [{ name: 'free_month', needsTarget: false }] });
+    expect(body).toMatchObject({ targets: [{ name: 'podcast', label: 'Podcast' }], offers: [{ name: 'free_month', needsTarget: false, fields: { properties: { days: { type: 'integer', minimum: 1, maximum: 31 } }, required: ['days'] } }] });
+  });
+});
+
+describe('GET /v1/partner-console/links/targets', () => {
+  it('finds the items of the text, and gives the picked item although the text misses it', async () => {
+    const body = await (await kind('/links/targets?kind=podcast&q=road&key=p1', await session(owner.userId))).json();
+    expect(body).toEqual({ rows: [{ key: 'p2', title: 'Long Road', art: null }], picked: { key: 'p1', title: 'Night Shift', art: null } });
+  });
+
+  it('gives no picked item for a key that is not live', async () => {
+    expect((await (await kind('/links/targets?kind=podcast&key=gone', await session(owner.userId))).json()).picked).toBeNull();
   });
 });
 

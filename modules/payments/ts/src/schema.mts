@@ -23,6 +23,23 @@ export type StoredCheckout =
   | { kind: 'embed'; params: Record<string, string> }
   | { kind: 'store'; productId: string; accountToken: string };
 
+/** One applied refund of a payment: its provider ref, its amount, and the refunded total after it. Amounts are decimal strings of minor units. */
+export interface RefundEntry {
+  ref: string;
+  minor: string;
+  total: string;
+  /** ISO 8601. */
+  at: string;
+}
+
+/** The newest dispute of a payment. `won` can stand before its `open` event came. */
+export interface DisputeEntry {
+  ref: string;
+  state: 'open' | 'won' | 'lost';
+  /** ISO 8601. */
+  at: string;
+}
+
 /**
  * One order: what a subject buys, at the price copied at order time. `state` is `pending`,
  * `paid`, `expired`, `canceled` or `refunded`.
@@ -84,9 +101,14 @@ export const payments = table(
     currency: col.currency(),
     /** What arrived, in minor units of `currency`. */
     received: amount(),
+    /** What the provider keeps of the payment, in minor units of `currency`. Null: nobody named a fee. */
+    fee: amount(),
     refunded: amount().notNull().default(sql`0`),
     /** The provider refund ids already applied. */
     refunds: col.json<string[]>().default(sql`'[]'::jsonb`),
+    /** The applied refunds with their amounts, oldest first. A row can hold a ref in `refunds` that this list lacks. */
+    refundLog: col.json<RefundEntry[]>().default(sql`'[]'::jsonb`),
+    dispute: col.json<DisputeEntry>().nullable(),
     checkout: col.json<StoredCheckout>().nullable(),
     /** The `PayMethod.id` of the checkout. `retry` reuses an open quote of the same method. */
     method: col.text().nullable(),
@@ -109,6 +131,7 @@ export const payments = table(
     index().on(t.driver, t.state, t.updatedAt),
     index().on(t.orderId),
     index().on(t.proof),
+    index('payments_payments_settled_change').on(t.updatedAt, t.id).where(sql`settled_at is not null`),
   ],
 );
 

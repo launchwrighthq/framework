@@ -5,13 +5,13 @@
 import { asTenant, type Db } from '@launchwrighthq/db';
 import { type Clock, systemClock } from '@launchwrighthq/kernel';
 import type { NamedRegistry } from '@launchwrighthq/referrals';
-import { type ShareOptions, shareLinks } from '@launchwrighthq/referrals/client';
+import { type AppliedParams, applyLinkParams, type ArrivedParams, type ShareOptions, shareLinks, type StartPayload, writeStartPayload } from '@launchwrighthq/referrals/client';
 import { claims } from '@launchwrighthq/referrals/schema';
 import { and, eq, isNotNull } from 'drizzle-orm';
 import { type LandingDoor, type LandingEventKind, type LandingHoldRow, type LandingPlacementRow, type LandingRow, links, type LinkRow, partners } from '../schema.mts';
 import { partnerError } from './errors.mts';
 import type { LandingEventService } from './landing-events.mts';
-import { holdView, type LandingHoldService } from './landing-page-offer.mts';
+import { type HoldView, holdView, type LandingHoldService } from './landing-page-offer.mts';
 import { verifyPreview } from './landing-page-token.mts';
 import type { LandingService } from './landings.mts';
 import { type PlacementService, type ServedVariant, variantFor } from './placements.mts';
@@ -26,7 +26,7 @@ export interface LandingPageOffer {
   delayS: number;
   /** The hours that a hold waits for its claim. Null: no deadline. */
   hours: number | null;
-  hold: { id: string; endsAt: string | null; claimed: boolean } | null;
+  hold: HoldView | null;
 }
 
 /** What the app posts to the capture route of `referrals` when the visitor arrives. */
@@ -37,6 +37,8 @@ export interface LandingCapture {
   variant: string;
   language: string;
   clickId?: string;
+  /** The parameters that the link keeps, as the text of a query. */
+  params?: string;
 }
 
 /** `GET /v1/landing/:slug`: the page JSON. */
@@ -56,7 +58,7 @@ export interface LandingPageAnswer {
   /** The address of the first button, or null when config gives no address for its door. */
   cta: string | null;
   secondary: { door: LandingDoor; url: string } | null;
-  /** The link parameters that the page copies from its own address onto its buttons. */
+  /** The names of the page address that the link reads. Both buttons carry their values already. */
   forward: string[];
   offer: LandingPageOffer | null;
   capture: LandingCapture | null;
@@ -69,7 +71,8 @@ export interface PageRequest {
   /** The visitor id of `auth`, which keeps the variant of the visitor. */
   visitor: string;
   locales: string[];
-  click: string | null;
+  /** What the address of the page carried, before the parameter table of the link applies. */
+  arrived: ArrivedParams;
   share: ShareOptions;
   fileUrl(key: string): string;
 }
@@ -88,33 +91,32 @@ const missing = (slug: string): never => {
   throw partnerError(404, 'partners.landing_page.unknown', 'No such landing page.', { slug });
 };
 
-/** The highest link code that a start payload carries as `c<code>__`. */
-export const START_CODE_MAX = 999;
+/** What a door brings to the capture of the app beside the link. */
+export interface DoorCargo extends Partial<Pick<AppliedParams, 'clickId' | 'params'>> {
+  /** The landing and the variant that the visitor saw. */
+  shown?: { landingId: string; variant: string };
+  /** The signed hold of the visitor on the offer. */
+  hold?: string;
+}
 
-/** The landing and the variant that a door carries to the capture of the app. */
-export interface DoorVariant {
-  landingId: string;
-  variant: string;
+/** The start payload of a link with the cargo of a door. */
+export function startPayloadOf(link: Pick<LinkRow, 'token' | 'code'>, cargo: DoorCargo): StartPayload {
+  const { clickId, params, shown, hold } = cargo;
+  return { token: link.token, code: link.code, ...(clickId != null ? { clickId } : {}), ...(params != null ? { params } : {}), ...shown, ...(hold !== undefined ? { holdId: hold } : {}) };
 }
 
 /**
- * The address of a door of a link, with the click id, the landing and the variant that the capture
- * adapters read: the query keys `c`, `landing` and `variant`, or the start payload groups `l_` and `c_`.
+ * The address of a door of a link with its cargo, as the capture adapters read it: the query keys
+ * `c`, `landing`, `variant` and `hold` and one key per parameter, or the groups of a start payload.
  */
-export function doorUrl(door: LandingDoor, link: Pick<LinkRow, 'token' | 'code'>, click: string | null, share: ShareOptions, shown?: DoorVariant): string | null {
-  if (door === 'telegram') {
-    const code = link.code <= START_CODE_MAX ? `c${link.code}__` : '';
-    const group = shown === undefined ? '' : `__l_${shown.landingId.replaceAll('-', '')}${shown.variant}`;
-    return shareLinks(`${code}${link.token}${group}${click === null ? '' : `__c_${click}`}`, share).telegram;
-  }
+export function doorUrl(door: LandingDoor, link: Pick<LinkRow, 'token' | 'code'>, cargo: DoorCargo, share: ShareOptions): string | null {
+  if (door === 'telegram') return shareLinks(writeStartPayload(startPayloadOf(link, cargo)), share).telegram;
   const web = shareLinks(link.token, share).web;
   if (web === null) return null;
   const url = new URL(web);
-  if (click !== null) url.searchParams.set('c', click);
-  if (shown !== undefined) {
-    url.searchParams.set('landing', shown.landingId);
-    url.searchParams.set('variant', shown.variant);
-  }
+  const { clickId, params, shown, hold } = cargo;
+  const keys = { ...(clickId != null ? { c: clickId } : {}), ...params, ...(shown !== undefined ? { landing: shown.landingId, variant: shown.variant } : {}), ...(hold !== undefined ? { hold } : {}) };
+  for (const [name, value] of Object.entries(keys)) url.searchParams.set(name, value);
   if (door === 'pwa') url.searchParams.set('door', 'pwa');
   return url.toString();
 }
@@ -155,22 +157,23 @@ export class LandingPageService {
     const locales = placement.language === null ? req.locales : [placement.language, ...req.locales];
     const page = await this.render(picked.landing, 'live', picked.variant, locales, req, link.offer !== null && !house);
     const offer = house ? null : this.offerOf(link, placement, hold);
-    const shown: DoorVariant = { landingId: picked.landing.id, variant: picked.variant };
+    const { clickId, params } = applyLinkParams(link.params, req.arrived);
+    const cargo: DoorCargo = { clickId, params, shown: { landingId: picked.landing.id, variant: picked.variant }, ...(offer?.hold != null ? { hold: offer.hold.door } : {}) };
     return {
       ...page,
       slug: placement.slug,
       door: placement.door as LandingDoor,
       opensIn: placement.opensIn === 'new' ? 'new' : 'same',
-      cta: doorUrl(placement.door as LandingDoor, link, req.click, req.share, shown),
-      secondary: this.secondaryOf(placement, link, req, shown),
+      cta: doorUrl(placement.door as LandingDoor, link, cargo, req.share),
+      secondary: this.secondaryOf(placement, link, req, cargo),
       forward: link.params.filter((p) => p.enabled).map((p) => p.from ?? p.name),
       offer,
-      capture: { kind: 'landing', token: link.token, landingId: picked.landing.id, variant: picked.variant, language: page.locale, ...(req.click !== null ? { clickId: req.click } : {}) },
+      capture: { kind: 'landing', token: link.token, landingId: picked.landing.id, variant: picked.variant, language: page.locale, ...(clickId !== null ? { clickId } : {}), ...(params !== null ? { params: new URLSearchParams(params).toString() } : {}) },
     };
   }
 
   /** The page of one generation and variant named by a preview token signed with `key`. An expired or forged token gives 404. */
-  async preview(token: string, key: string, req: Omit<PageRequest, 'visitor' | 'click'>): Promise<LandingPageAnswer> {
+  async preview(token: string, key: string, req: Omit<PageRequest, 'visitor' | 'arrived'>): Promise<LandingPageAnswer> {
     const target = verifyPreview(key, token, this.now().getTime()) ?? missing('preview');
     const landing = await this.deps.landings.get(req.tenantId, target.landingId);
     const which = target.generation === landing.liveGeneration ? 'live' : target.generation === landing.generation ? 'draft' : missing('preview');
@@ -178,10 +181,10 @@ export class LandingPageService {
     return { ...page, slug: null, door: 'web', opensIn: 'same', cta: null, secondary: null, forward: [], offer: null, capture: null, preview: true };
   }
 
-  private secondaryOf(placement: LandingPlacementRow, link: LinkRow, req: PageRequest, shown: DoorVariant): LandingPageAnswer['secondary'] {
+  private secondaryOf(placement: LandingPlacementRow, link: LinkRow, req: PageRequest, cargo: DoorCargo): LandingPageAnswer['secondary'] {
     if (placement.secondaryDoor === null) return null;
     const door = placement.secondaryDoor as LandingDoor;
-    const url = doorUrl(door, link, req.click, req.share, shown);
+    const url = doorUrl(door, link, cargo, req.share);
     return url === null ? null : { door, url };
   }
 

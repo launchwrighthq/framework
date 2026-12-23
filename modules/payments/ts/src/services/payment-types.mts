@@ -7,7 +7,23 @@ import type { CheckoutResult, Customer } from '../drivers/payment/contract.mts';
 import type { FeatureGrant, OrderRow, PaymentRow, StoredCheckout } from '../schema.mts';
 import type { EntitlementService, Subject } from './entitlements.mts';
 import type { PaymentManager } from './managers.mts';
+import type { Money } from './money.mts';
 import type { OrderState, PaymentState } from './transition.mts';
+
+/** What a fee hook reads: the payment that settles now, in the transaction of its settlement. */
+export interface PaymentFeeInput {
+  tx: Db;
+  driver: string;
+  payment: PaymentRow;
+  /** The price of the payment. */
+  amount: Money;
+}
+
+/**
+ * The fee of a settled payment, in its currency, or null when it is not known. It runs while the
+ * payment row is locked, so it makes no network call. An error stops the settlement.
+ */
+export type PaymentFeeHook = (input: PaymentFeeInput) => Money | null | Promise<Money | null>;
 
 export interface PaymentDeps {
   readonly db: Db;
@@ -16,6 +32,8 @@ export interface PaymentDeps {
   readonly rbac?: RbacService;
   readonly audit?: AuditLog;
   readonly log?: Logger;
+  /** The fee of a payment that its driver did not name (`PAYMENT_FEE`). */
+  readonly fee?: PaymentFeeHook | undefined;
   /** The time source. Default: `systemClock`. The provider binds `CLOCK`. */
   readonly clock?: Clock;
 }
