@@ -53,6 +53,16 @@ export interface CsrfOriginOptions {
   httpsHosts?: readonly string[] | undefined;
 }
 
+/** The options of `csrfOrigin`. The server sets `upload` from the handler of the route. */
+export interface CsrfOriginCheck extends CsrfOriginOptions {
+  /**
+   * True: the route takes a file, so a body that is not JSON passes. A cross-site form can send one
+   * without a preflight, so such a write must name its origin: an allowed `Origin`, or
+   * `Sec-Fetch-Site: same-origin`.
+   */
+  upload?: boolean;
+}
+
 /** An http or https origin as a URL, or null for `null` and any other value. */
 function webOrigin(origin: string): URL | null {
   if (!URL.canParse(origin)) return null;
@@ -88,9 +98,10 @@ function originAllowed(origin: string, requestHost: string, rules: OriginRules):
  * (`ctx.host`, unless `sameHost` is false) or one of `origins`, when its host is one of
  * `httpsHosts` and its scheme is not `https`, or when `Sec-Fetch-Site` is `cross-site`. A write
  * with a body or a content type that is not JSON gets 415 `http.csrf.media_type`, because a
- * cross-site form cannot send JSON without a preflight.
+ * cross-site form cannot send JSON without a preflight. With `upload`, a body that is not JSON passes
+ * when the request names its origin, and gets 403 `http.csrf.origin` when it does not.
  */
-export function csrfOrigin(opts: CsrfOriginOptions = {}): Middleware {
+export function csrfOrigin(opts: CsrfOriginCheck = {}): Middleware {
   const rules: OriginRules = {
     allowed: new Set((opts.origins ?? []).map((o) => o.toLowerCase())),
     httpsHosts: new Set((opts.httpsHosts ?? []).map((h) => h.toLowerCase())),
@@ -102,13 +113,18 @@ export function csrfOrigin(opts: CsrfOriginOptions = {}): Middleware {
     if (origin !== null && !originAllowed(origin, ctx.host ?? ctx.url.host, rules)) {
       throw new HttpError(403, 'http.csrf.origin', 'This origin may not write here.');
     }
-    if ((ctx.req.headers.get('sec-fetch-site') ?? '').trim().toLowerCase() === 'cross-site') {
+    const site = (ctx.req.headers.get('sec-fetch-site') ?? '').trim().toLowerCase();
+    if (site === 'cross-site') {
       throw new HttpError(403, 'http.csrf.origin', 'A cross-site request may not write here.');
     }
     const type = ctx.req.headers.get('content-type');
     const length = ctx.req.headers.get('content-length');
     const hasBody = ctx.req.headers.has('transfer-encoding') || (length !== null && length.trim() !== '0');
     if ((type !== null || hasBody) && !isJson(type ?? '')) {
+      if (opts.upload === true) {
+        if (origin !== null || site === 'same-origin') return next();
+        throw new HttpError(403, 'http.csrf.origin', 'An upload must send an Origin header.');
+      }
       throw new HttpError(415, 'http.csrf.media_type', 'The request body must be JSON.');
     }
     return next();

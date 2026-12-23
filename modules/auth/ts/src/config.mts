@@ -1,4 +1,4 @@
-import { type Handler } from '@launchwrighthq/http';
+import { type Handler, type RequestContext, routeLimitsConfig } from '@launchwrighthq/http';
 import { z } from '@launchwrighthq/kernel';
 import { APP_VERSION_MAX } from './services/devices.mts';
 
@@ -6,6 +6,17 @@ const handler = z.custom<Handler>(
   (v) => typeof v === 'function' || (typeof v === 'object' && v !== null && typeof (v as { handle?: unknown }).handle === 'function'),
   { message: 'must be a handler function or an object with a handle() function' },
 );
+
+/** The surfaces that a handoff and a link go to. */
+export type HandoffTarget = 'web' | 'pwa' | 'telegram' | 'app';
+
+/**
+ * Gives the URL of a handoff target for one request, with `{token}`, for example per brand. Without
+ * a URL, `web` and `pwa` take their default, and another target answers 400 `auth.handoff.target`.
+ */
+export type HandoffUrlResolver = (ctx: RequestContext, target: HandoffTarget) => string | undefined | Promise<string | undefined>;
+
+const handoffUrl = z.union([z.string(), z.custom<HandoffUrlResolver>((v) => typeof v === 'function', 'must be a URL with {token} or a function of the request')]);
 
 const ms = z.number().int().positive();
 
@@ -72,8 +83,10 @@ export const authConfig = z.strictObject({
     .strictObject({
       /** True: a user holds at most one identity of each provider. A second one is refused with 409 `auth.identity.provider`. */
       onePerProvider: z.boolean().default(true),
+      /** The providers of which a user may hold several while `onePerProvider` is true, such as `device`. */
+      many: z.array(z.string().min(1)).default([]),
     })
-    .default({ onePerProvider: true }),
+    .default({ onePerProvider: true, many: [] }),
   devices: z
     .strictObject({
       /** A device report writes `last_seen_at` at most once per this time. 1 day. */
@@ -109,15 +122,15 @@ export const authConfig = z.strictObject({
         .default(LINK_TTL_DEFAULTS),
     })
     .default({ ttl: LINK_TTL_DEFAULTS }),
-  /** The URL of each handoff target, with `{token}` where the token goes. `web` and `pwa` default to the origin. */
+  /** The URL of each handoff target, with `{token}` where the token goes, or a function of the request that gives it. `web` and `pwa` default to the origin. */
   handoff: z
     .strictObject({
-      web: z.string().optional(),
-      pwa: z.string().optional(),
+      web: handoffUrl.optional(),
+      pwa: handoffUrl.optional(),
       /** For example `https://t.me/my_bot/app?startapp=link_{token}`. */
-      telegram: z.string().optional(),
+      telegram: handoffUrl.optional(),
       /** For example `myapp://link?token={token}`. */
-      app: z.string().optional(),
+      app: handoffUrl.optional(),
     })
     .default({}),
   accounts: z
@@ -246,19 +259,27 @@ export const authConfig = z.strictObject({
     .strictObject({
       magicLinkTemplate: z.string().optional(),
       emailOtpTemplate: z.string().optional(),
+      /** Vars `code`, `url`, `minutes`: the message of `email-otp` with `link`. */
+      emailCodeLinkTemplate: z.string().optional(),
       /** Vars `url`, `minutes`. */
       passwordResetTemplate: z.string().optional(),
       /** Var `url`. */
       inviteTemplate: z.string().optional(),
     })
     .default({}),
-  /** Moves the prefix, turns off routes, replaces handlers by route id. */
+  /** Moves the prefix. By route id, turns off a route, replaces its handler and sets its limits. */
   routes: z
     .strictObject({
       prefix: z.string().optional(),
       disable: z.array(z.string()).default([]),
       replace: z.record(z.string(), handler).default({}),
+      options: z.record(z.string(), routeLimitsConfig).default({}),
     })
-    .default({ disable: [], replace: {} }),
+    .default({ disable: [], replace: {}, options: {} }),
+}).superRefine((cfg, ctx) => {
+  // Without it the link takes the origin of the request, so a forged Host header could send the token of a real mail elsewhere.
+  if (cfg.methods.drivers['email-otp']?.link === true && cfg.baseUrl === undefined) {
+    ctx.addIssue({ code: 'custom', path: ['baseUrl'], message: 'must be set when methods.drivers.email-otp.link is true' });
+  }
 });
 export type AuthConfig = z.infer<typeof authConfig>;

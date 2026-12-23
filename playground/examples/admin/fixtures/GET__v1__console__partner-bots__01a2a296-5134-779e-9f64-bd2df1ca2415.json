@@ -1,0 +1,41 @@
+{
+  "method": "GET",
+  "path": "/v1/console/partner-bots/01a2a296-5134-779e-9f64-bd2df1ca2415",
+  "query": "",
+  "status": 200,
+  "body": {
+    "bot": {
+      "id": "01a2a296-5134-779e-9f64-bd2df1ca2415",
+      "state": "requested",
+      "reason": null,
+      "suggestedUsername": "night_shift_2_bot",
+      "username": null,
+      "telegramBotId": null,
+      "name": "Night Shift",
+      "welcomeText": "The late show starts here.",
+      "welcomeButton": "Listen",
+      "art": null,
+      "note": "For the late show",
+      "editMode": "direct",
+      "requestId": "01a2a296-513a-7037-8c67-d8188de53bd5",
+      "pendingEdit": null,
+      "link": null,
+      "figures": {
+        "starts": 0,
+        "blocked": 0,
+        "opens": 0,
+        "registered": 0
+      },
+      "createdAt": "2026-12-23T11:08:10.017Z",
+      "activatedAt": null,
+      "deletedAt": null
+    },
+    "lease": null,
+    "pooledMatch": null,
+    "partner": {
+      "id": "01a2a296-4ad6-7613-892f-8a0b54adb451",
+      "slug": "bluebird-studio",
+      "name": "Bluebird Studio"
+    }
+  }
+}

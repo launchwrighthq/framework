@@ -216,7 +216,7 @@ welcome/
   (`ts/layouts/default/base.mjml`). An unknown theme fails with `mail.theme.unknown`.
 - A message key falls back along the locale chain: `pt-BR`, `pt`, then `en`.
 - A module adds its own template folder with `mail.addTemplateDir(dir)` (auth adds
-  `auth.magic-link` and `auth.email-otp`). The project folder `templates.dir` comes first, so a
+  `auth.magic-link`, `auth.email-otp` and `auth.email-code-link`). The project folder `templates.dir` comes first, so a
   project file of the same id replaces the whole module template.
 - MJML 5 compiles in strict mode with `mj-include` off.
 - Errors: `mail.template.unknown`, `mail.template.message`, `mail.template.var`,

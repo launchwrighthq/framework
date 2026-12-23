@@ -14,8 +14,8 @@ sources:
   - modules/approvals/ts/src/console/index.mts
   - modules/approvals/ts/src/console/http/approvals.mts
 synced:
-  commit: 4fac7aa2b
-  hash: sha256:03923e6a364009bae3a87743efa1991516054f7deb8f3422a5c5a87e5d11fdfd
+  commit: 616547c53
+  hash: sha256:82d589ea7ea93c562b96d2ad8415ba126c75eea1dc5062a2085b5f5515a79241
 ---
 
 # Approvals
@@ -36,6 +36,7 @@ synced:
 - [Reading the Queue](#reading-the-queue)
 - [Config](#config)
 - [Console Pages](#console-pages)
+  - [The Review Component](#the-review-component)
 - [Testing](#testing)
 - [Reference](#reference)
 
@@ -113,7 +114,7 @@ names the organisation and a subject of each request, and the leaf of the organi
 | `org(payload)` | The organisation of a request, stored in `org_id`. |
 | `subject(payload)` | The subject. A second pending request of one kind and subject throws `approvals.request.open`. |
 | `input` | The schema of the reviewer's input, such as a transaction hash. A bad input throws `approvals.input.invalid`. |
-| `reject(payload, ctx)` | Runs in the transaction of a rejection. |
+| `reject(payload, ctx)` | Runs in the transaction of a rejection. A throw keeps the request as it was. |
 | `withdraw(payload, ctx)` | Lets the organisation withdraw a request, in its transaction. Without it, `withdraw` throws `approvals.withdraw.unsupported`. |
 | `load(payload, ctx)` | The review detail of a request. |
 
@@ -179,7 +180,8 @@ await approvals.review(filed.id, 'approve', producer, 'Checked the show notes');
 
 An approval opens a transaction, moves the row to `approved` and runs `apply(payload, { db, actor,
 tenantId, request })`. Write through `ctx.db`, so a failure rolls back the write and the state change
-together. A rejection moves the row to `rejected` and runs nothing. A decision other than `approve` or
+together. A rejection moves the row to `rejected` and runs the `reject` of the kind, when it has one.
+A decision other than `approve` or
 `reject` throws `approvals.review.decision`.
 
 ### A Failed Apply {#a-failed-apply}
@@ -215,7 +217,16 @@ defineApprovalKind({ name: 'episodes.guest', subject: (p) => p.episodeId, keepOp
 await app.get(APPROVALS).close('episodes.guest', episodeId, actor, { tx });
 ```
 
-A second review of the request throws `approvals.held.conflict`, which maps to 409. `close` moves
+A second approval of the request throws `approvals.held.conflict`, which maps to 409. A reviewer can
+still reject the request, for example when the recording never comes. It then moves to `rejected` and
+runs the `reject` of the kind, which takes back what `apply` did. Without a `reject`, the rejection of an
+approved request throws `approvals.reject.capability`.
+
+Pass `reviewedBy`, the reviewer that the person saw, in the options of `review()`. When another review
+came first, the call throws `approvals.held.conflict` or `approvals.transition.conflict`. The console
+page always sends it.
+
+`close` moves
 the approved open request of the kind and subject to `approved`, writes the audit row
 `approvals.close` and emits `approvals.request_approved`. It gives `undefined` when no such request
 is open. A `keepOpen` kind without `subject` throws `approvals.kind.keep_open`.
@@ -266,7 +277,30 @@ consoleRoutes(app, { extensions: [approvalsConsole] });
 
 The review goes through `review()`, so the reviewer also needs the leaf of the kind. A refusal answers
 with its code: 403 for `approvals.review.self` and `approvals.denied`, 404 for
-`approvals.request.not-found` and 409 for `approvals.transition.conflict`.
+`approvals.request.not-found`, 400 for `approvals.input.invalid` and 409 for
+`approvals.transition.conflict`, `approvals.held.conflict` and `approvals.reject.capability`.
+
+### The Review Component {#the-review-component}
+
+The request page shows the payload as JSON. `defineReview` gives a kind its own component. The
+component gets the request with `detail`, the answer of the kind's `load`, and `setInput`, which sets
+the input that an approval posts:
+
+```tsx
+import { defineReview } from '@launchwrighthq/console/react';
+
+export const guestReview = defineReview('episodes.guest', ({ request, setInput }) => (
+  <>
+    <p>Guest: {(request.detail as { name: string } | null)?.name}</p>
+    {setInput ? <input aria-label="Recording link" onChange={(e) => setInput({ link: e.target.value })} /> : null}
+  </>
+));
+```
+
+Pass it to `ConsoleApp` as `reviews={[guestReview]}`. The `input` schema of the kind parses the
+input, and a bad one keeps the request `pending`. `detail` is `null` for a reader who does not hold
+the permission of the kind. When `load` fails, `detail` is `null` and `detailFailed` is true, and the page
+shows a notice above the component. `setInput` is absent when the reader cannot approve the request.
 
 ## Testing {#testing}
 

@@ -15,6 +15,8 @@ export const magicLinks = table(
     /** SHA-256 hex of the link token. */
     tokenHash: col.text().unique(),
     email: col.text(),
+    /** The `email_codes` row of the same message. Using the code or the link ends both. NULL: a link alone. */
+    challengeId: col.text().nullable(),
     /** The visitor that asked for the link. A sign-up in another browser keeps the referral of this visitor. */
     visitorId: col.text().nullable(),
     createdAt: col.createdAt(),

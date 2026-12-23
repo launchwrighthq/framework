@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyRouteConfig, type HandlerArgs, middleware, moduleRoutes, routes } from '../../../src/index.mts';
+import { applyRouteConfig, type HandlerArgs, type Middleware, middleware, moduleRoutes, type RouteLimits, routeLimitsConfig, routes } from '../../../src/index.mts';
 
 const ok = () => 'ok';
 const mw = middleware((_ctx, next) => next());
@@ -176,5 +176,57 @@ describe('RouteBuilder.forward', () => {
 
   it('refuses a forward group with an empty prefix', () => {
     expect(() => routes((r) => r.forward({ prefix: '', target: 'admin.serve' }))).toThrow(expect.objectContaining({ code: 'http.route.invalid' }));
+  });
+});
+
+describe('api groups without a version segment', () => {
+  const table = moduleRoutes('notes', (r) => {
+    r.group({ prefix: '/api' }, (g) => {
+      g.api({ version: 'v1', path: false, prefix: '/pub' }, (a) => {
+        a.get('/notes', ok, { id: 'notes' });
+        a.group({ prefix: '/admin' }, (x) => x.get('/users', ok));
+      });
+    });
+    r.api({ version: 'v2' }, (a) => a.get('/notes', ok));
+  });
+
+  it('keeps the version as data and leaves it out of the path', () => {
+    expect(table.routes.map((x) => [x.path, x.version, x.versionBase])).toEqual([
+      ['/api/pub/notes', 'v1', '/api/pub'],
+      ['/api/pub/admin/users', 'v1', '/api/pub'],
+      ['/v2/notes', 'v2', undefined],
+    ]);
+  });
+
+  it('moves the place of the version with the prefix of the module', () => {
+    const moved = applyRouteConfig(table, { prefix: '/x' }).routes[0];
+    expect([moved?.path, moved?.versionBase]).toEqual(['/x/pub/notes', '/x/pub']);
+  });
+});
+
+describe('applyRouteConfig options', () => {
+  const guard: Middleware = async (_ctx, next) => next();
+  const table = moduleRoutes('files', (r) => {
+    r.group({ prefix: '/files', auth: 'session', permission: 'files.read', middleware: [guard] }, (g) => {
+      g.get('/', () => null, { id: 'list', rateLimit: '10/min' });
+      g.post('/', () => null, { id: 'create' });
+    });
+  });
+
+  it('sets the limits of one route by id and nothing else', () => {
+    const limits = { admission: 'bulk', rateLimit: '5/min', bodyLimit: '1mb', timeout: 100 };
+    const [list, create] = applyRouteConfig(table, { prefix: '/media', options: { create: limits } }).routes;
+    expect(create).toMatchObject({ path: '/media', ...limits, auth: ['session'], permission: 'files.read', middleware: [guard] });
+    expect(list).toEqual({ ...table.routes[0], path: '/media', basePrefix: '/media' });
+  });
+
+  it('copies no key that is not a limit', () => {
+    const options = { list: { auth: 'none', permission: undefined, middleware: [], timeout: undefined } } as unknown as Record<string, RouteLimits>;
+    expect(applyRouteConfig(table, { options }).routes[0]).toEqual(table.routes[0]);
+    expect(routeLimitsConfig.safeParse({ auth: 'none' }).success).toBe(false);
+  });
+
+  it('throws http.route.unknown for an id that the module lacks', () => {
+    expect(() => applyRouteConfig(table, { options: { creat: { timeout: 1 } } })).toThrow(expect.objectContaining({ code: 'http.route.unknown' }));
   });
 });

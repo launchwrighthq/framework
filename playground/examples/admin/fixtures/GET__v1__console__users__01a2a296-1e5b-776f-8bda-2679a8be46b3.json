@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a2a296-1e5b-776f-8bda-2679a8be46b3",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2a296-1e5b-776f-8bda-2679a8be46b3",
+    "email": "oscar.bell@example.com",
+    "displayName": "Oscar Bell",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-21T11:07:56.995Z",
+    "identities": [],
+    "sessions": {
+      "live": 1,
+      "lastSeenAt": "2026-12-21T11:07:57.003Z"
+    }
+  }
+}

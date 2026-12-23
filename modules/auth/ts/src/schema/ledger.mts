@@ -27,7 +27,7 @@ export const linkTokens = table(
     audience: col.text().nullable(),
     /** What the token is for, for example `link` or `sign-in`. */
     intent: col.text().nullable(),
-    /** Where the client goes after the spend, and the data of an invite. */
+    /** Data of the start that the end of a handoff or a link answers to the client, and the data of an invite. */
     continuation: col.json<Record<string, unknown>>().nullable(),
     createdAt: col.createdAt(),
     expiresAt: col.timestamp(),
@@ -44,6 +44,8 @@ export interface MergePlan {
   weights: Record<string, number>;
   /** The session of the caller that the merge keeps. A resume reads it here. */
   keepSessionId?: string;
+  /** The continuation of the link, for the fold hooks of a resume. The last step removes it. */
+  continuation?: Record<string, unknown>;
 }
 
 /** The account ledger: one row per merge of two users. */

@@ -34,7 +34,8 @@ export function ensureWindowsSql(lines: readonly QuotaLine[], now: number): SQL 
 /**
  * The hold of every line in one statement. `locked` takes the row lock of each window in key
  * order, so it reads the newest `used` and `held`. The update and the insert run only when every
- * window has room. Each output row is one window with `fits`, `ok` and the number of rows held.
+ * window has room. Each output row is one window with `fits`, `ok`, the number of rows held, and the
+ * counts before the hold.
  */
 export function reserveSql(id: string, owner: string, lines: readonly QuotaLine[], holdSeconds: readonly number[], now: number): SQL {
   const values = sql.join(
@@ -62,7 +63,8 @@ export function reserveSql(id: string, owner: string, lines: readonly QuotaLine[
       from moved m
       returning id
     )
-    select l.policy, l.ends_at, l.used + l.held + l.cost <= l.lim as fits, v.ok, (select count(*) from added)::int as added
+    select l.policy, l.ends_at, l.used + l.held + l.cost <= l.lim as fits, v.ok, (select count(*) from added)::int as added,
+      l.subject, l.day::text as day, l.used, l.held, l.cost, l.lim
     from locked l cross join verdict v`;
 }
 
@@ -101,6 +103,33 @@ export function commitSql(id: string, now: number): SQL {
 /** Drops the open holds of a reservation. */
 export function releaseSql(id: string, now: number): SQL {
   return settleSql(id, ['held'], 'released', now, false);
+}
+
+/**
+ * Lowers the cost of a committed reservation and `used` of each of its windows by `cost`, or by all
+ * that is left for null. The row lock of `old` makes a second refund wait and read the cost that
+ * the first one left, so the sum of the refunds is never above the committed cost.
+ */
+export function refundQuotaSql(id: string, cost: number | null, now: number): SQL {
+  return sql`with old as (
+      select r.policy, r.subject, r.day, least(r.cost, coalesce(${cost}::int, r.cost)) as back from ${R} r
+      where r.id = ${id}::uuid and r.state = 'committed' and r.cost > 0
+      for update
+    ), locked as (
+      select w.policy, w.subject, w.day, old.back
+      from ${W} w join old on w.policy = old.policy and w.subject = old.subject and w.day = old.day
+      order by w.policy, w.subject, w.day
+      for update of w
+    ), moved as (
+      update ${R} r set cost = r.cost - old.back
+      from old where r.id = ${id}::uuid and r.policy = old.policy and r.subject = old.subject and r.day = old.day
+      returning old.back
+    ), windows as (
+      update ${W} w set used = greatest(w.used - l.back, 0), updated_at = ${at(now)}
+      from locked l where w.policy = l.policy and w.subject = l.subject and w.day = l.day
+      returning 1
+    )
+    select count(*)::int as moved, coalesce(max(back), 0)::int as cost, (select count(*) from windows)::int as windows from moved`;
 }
 
 /** The states of the rows of a reservation. */

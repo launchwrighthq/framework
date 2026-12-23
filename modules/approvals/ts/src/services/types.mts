@@ -17,7 +17,7 @@ export interface ApprovalRequest<P = unknown> {
   payload: P;
   state: ApprovalState;
   requestedBy: string;
-  /** The reviewer. Set on a `pending` request of a `keepOpen` kind: approved, and open until `close`. */
+  /** The reviewer. Set on a `pending` request of a `keepOpen` kind: approved, and open until `close` or a rejection. */
   reviewedBy: string | null;
   reason: string | null;
   /** The organisation of the request, such as a partner id, from the kind's `org`. Null without one. */
@@ -83,7 +83,12 @@ export interface ApprovalKind<P = unknown> {
   subject?(payload: P): string;
   /** The schema of the reviewer's input to an approval, such as a transaction hash. */
   readonly input?: z.ZodType;
-  /** Runs in the transaction of a rejection, for example to give an amount back. */
+  /**
+   * Runs in the transaction of a rejection, for example to give an amount back. With `keepOpen`, the
+   * request can be approved already, so this also takes back what `apply` did. Without `reject`, such an
+   * approved request cannot be rejected (`approvals.reject.capability`). A throw keeps the request as
+   * it was.
+   */
   reject?(payload: P, ctx: DecisionContext): Promise<void> | void;
   /** Present when the requesting side may take a pending request back. Runs in the transaction of the withdraw. */
   withdraw?(payload: P, ctx: DecisionContext): Promise<void> | void;
@@ -91,7 +96,8 @@ export interface ApprovalKind<P = unknown> {
   load?(payload: P, ctx: LoadContext): Promise<unknown>;
   /**
    * True: an approval runs `apply` and records the reviewer, but the request stays `pending` (open)
-   * until the requesting side calls `close`. A second review of it is refused. Needs `subject`.
+   * until the requesting side calls `close` or a reviewer rejects it. A second approval of it is
+   * refused. Needs `subject`.
    */
   readonly keepOpen?: boolean;
 }
@@ -100,6 +106,11 @@ export interface ApprovalKind<P = unknown> {
 export interface ReviewOptions extends WriteOptions {
   /** The reviewer's input of an approval. The kind's `input` schema parses it. */
   input?: unknown;
+  /**
+   * The `reviewedBy` of the request that the reviewer saw. When the stored one differs, the review is
+   * refused with `approvals.held.conflict` or `approvals.transition.conflict`.
+   */
+  reviewedBy?: string | null;
 }
 
 /** The options of `withdraw`. */

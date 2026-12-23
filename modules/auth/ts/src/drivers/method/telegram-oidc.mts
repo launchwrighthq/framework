@@ -27,6 +27,8 @@ export const telegramOidcConfig = oidcBaseConfig.extend({
  * user. The opaque `sub` is never used: a missing `id` claim fails.
  */
 export class TelegramOidcMethod extends OidcMethod {
+  readonly provider = 'telegram';
+
   constructor(cfg: Record<string, unknown> = {}, deps: OidcDeps = {}) {
     super('telegram-oidc', telegramOidcConfig.parse(cfg), deps);
   }

@@ -190,6 +190,10 @@
       "py": "QuotaRefused",
       "reason": "py-type"
     },
+    "quotaRefunded": {
+      "ts": "quotaRefunded",
+      "py": "QUOTA_REFUNDED"
+    },
     "quotaReleased": {
       "ts": "quotaReleased",
       "py": "QUOTA_RELEASED"

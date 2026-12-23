@@ -4,13 +4,25 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
+from decimal import Decimal
 from typing import Any
 from urllib.parse import quote
 
 import httpx
 
 __all__ = ["ApiClient", "ApiClientError"]
+
+
+def _text(value: Any) -> str:
+    """A value of the path or the query. A number is a plain decimal, never 1e-05."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, float):
+        value = Decimal(repr(value))
+    if isinstance(value, Decimal):
+        return format(value, "f")
+    return json.dumps(value) if isinstance(value, (dict, list)) else str(value)
 
 
 class ApiClientError(Exception):
@@ -35,6 +47,8 @@ class _Transport:
         path: str,
         data: Mapping[str, Any] | None,
         idempotency_key: str | None,
+        content: bytes | Iterable[bytes] | None = None,
+        files: Mapping[str, Any] | None = None,
     ) -> Any:
         rest = dict(data or {})
 
@@ -42,18 +56,21 @@ class _Transport:
             value = rest.pop(match.group(1), None)
             if value is None:
                 raise TypeError(f"Missing path parameter {match.group(1)}")
-            return quote(str(value), safe="")
+            return quote(_text(value), safe="")
 
         url = self._base_url + re.sub(r":([A-Za-z0-9_]+)", fill, path)
         headers = {"accept": "application/json", **self._headers}
         if idempotency_key is not None and method != "GET":
             headers["idempotency-key"] = idempotency_key
-        if method in ("GET", "DELETE"):
-            params = {
-                k: json.dumps(v) if isinstance(v, (dict, list)) else str(v)
-                for k, v in rest.items()
-                if v is not None
-            }
+        params = {k: _text(v) for k, v in rest.items() if v is not None}
+        if content is not None:
+            headers.setdefault("content-type", "application/octet-stream")
+            res = self._client.request(
+                method, url, params=params, content=content, headers=headers
+            )
+        elif files is not None:
+            res = self._client.request(method, url, params=params, files=files, headers=headers)
+        elif method in ("GET", "DELETE"):
             res = self._client.request(method, url, params=params, headers=headers)
         else:
             res = self._client.request(method, url, json=rest, headers=headers)

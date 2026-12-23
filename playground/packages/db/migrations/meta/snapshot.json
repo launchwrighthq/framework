@@ -3009,6 +3009,15 @@
           "default": null
         },
         {
+          "key": "challengeId",
+          "name": "challenge_id",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
           "key": "visitorId",
           "name": "visitor_id",
           "type": "text",
@@ -3941,6 +3950,15 @@
           "key": "pendingAudience",
           "name": "pending_audience",
           "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "default": null
+        },
+        {
+          "key": "pendingContinuation",
+          "name": "pending_continuation",
+          "type": "jsonb",
           "notNull": false,
           "primaryKey": false,
           "unique": false,
@@ -18287,7 +18305,16 @@
           "unique": false
         }
       ],
-      "uniques": [],
+      "uniques": [
+        {
+          "name": "rbac_roles_tenant_id_slug_unique",
+          "columns": [
+            "tenant_id",
+            "slug"
+          ],
+          "nullsNotDistinct": true
+        }
+      ],
       "foreignKeys": []
     },
     {
@@ -18361,7 +18388,17 @@
           "unique": false
         }
       ],
-      "uniques": [],
+      "uniques": [
+        {
+          "name": "rbac_user_roles_user_id_role_id_tenant_id_unique",
+          "columns": [
+            "user_id",
+            "role_id",
+            "tenant_id"
+          ],
+          "nullsNotDistinct": true
+        }
+      ],
       "foreignKeys": [
         {
           "columns": [

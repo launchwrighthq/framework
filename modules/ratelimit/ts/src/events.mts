@@ -14,6 +14,13 @@ export interface QuotaSettledPayload {
   reservationId: string;
 }
 
+export interface QuotaRefundedPayload {
+  reservationId: string;
+  /** The most that went back to one window of the reservation. */
+  cost: number;
+}
+
 export const quotaReserved = defineEvent<QuotaReservedPayload>('ratelimit.quota_reserved');
 export const quotaCommitted = defineEvent<QuotaSettledPayload>('ratelimit.quota_committed');
 export const quotaReleased = defineEvent<QuotaSettledPayload>('ratelimit.quota_released');
+export const quotaRefunded = defineEvent<QuotaRefundedPayload>('ratelimit.quota_refunded');

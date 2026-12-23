@@ -19,7 +19,7 @@ policies in config, and code and routes refer to a policy by name.
 | http | `rateLimitPolicy(name, { subject? })`, `subjectOf(ctx)`, `rateHeaders(take)`; the provider binds `RATE_POLICIES` of `http` |
 | Stores | token `RATE_STORES` (`RateStoreManager`); `MemoryRateStoreDriver`, `RedisRateStoreDriver`, `DatabaseRateStoreDriver`, `CacheRateStoreDriver`, `FakeRateStoreDriver` |
 | Algorithms | `step`, `outcome`, `keepMs`, `slidingUsed`, `windowStart` (pure functions) |
-| Quotas | token `QUOTAS` (`Quotas`): `reserve`, `commit`, `release`, `sweep`, `usage`; `quotaHolder` (the `EffectQuota` hook of `queue`) |
+| Quotas | token `QUOTAS` (`Quotas`): `reserve`, `commit`, `release`, `refund`, `sweep`, `usage`; `quotaHolder` (the `EffectQuota` hook of `queue`) |
 | Table | `buckets` (`ratelimit_buckets`), `quotaWindows` (`ratelimit_quota_windows`), `quotaReservations` (`ratelimit_reservations`), `ratelimitTables`; also `@launchwrighthq/ratelimit/schema` |
 | Job | `ratelimit.sweep` (the sweeper of the `database` store and of the quota holds) |
 | Command | `lw ratelimit status` |
@@ -58,7 +58,7 @@ A policy object:
 | `hash` | `false` | Keys the bucket by the SHA-256 of the subject part, so no address or email sits in the store. |
 | `anchor` | `clock` | `first-hit`: a fixed window starts at the first take of the bucket. Only with `fixed-window`, on the `memory`, `fake` and `database` stores. |
 | `dynamic.limit`, `dynamic.window` | none | Keys of dynamic config (the `config` module) that set the limit and the window on each take. `dynamic.limit` may also be a function of the subject that gives the key (`LimitKeyFn`). |
-| `dynamic.minLimit`, `dynamic.maxLimit`, `dynamic.minWindow`, `dynamic.maxWindow` | `1`, `limit`, `window`, none | The clamps of the dynamic values. By default config may only tighten the policy. |
+| `dynamic.minLimit`, `dynamic.maxLimit`, `dynamic.minWindow`, `dynamic.maxWindow` | `1`, `limit`, `window`, none | The clamps of the dynamic values. By default config may only tighten the policy. With `minLimit: 0`, a value of 0 closes the policy. |
 
 Boot builds every configured store. A missing key fails `app.boot()` with `BootError` that names
 the key, for example `ratelimit.drivers.redis.url` or `ratelimit.store`. A policy whose store
@@ -75,10 +75,19 @@ All three refuse a take without a change, so a refused caller does not use up th
 | `sliding-window` | the counts of the current and the previous window | The counter approximation: `prev * (W - elapsed) / W + count` must stay at `limit` or below. The previous window fades out over the current one. It is not a log of each take. |
 | `token-bucket` | the tokens and the time of the last take | The bucket holds `burst` tokens and gets `limit` tokens per window. A take needs one token. |
 
-`take(policy, subject, { cost?, tx? })` gives `{ ok, policy, limit, remaining, resetAt, retryAfterMs }`.
+`take(policy, subject, { cost?, limit?, tx? })` gives `{ ok, policy, limit, remaining, resetAt, retryAfterMs }`.
 `resetAt` is the time of a full bucket in milliseconds since the epoch. `retryAfterMs` is 0 when
-`ok`, else the wait before a take can pass. `peek(policy, subject, { tx? })` gives the same without
-a take.
+`ok`, else the wait before a take can pass. `peek(policy, subject, { cost?, limit?, tx? })` gives the
+same without a take.
+
+`limit` is the limit of one call, for example the limit of a customer's plan. It replaces the limit
+of the policy and of dynamic config, and no clamp applies. The bucket stays the same, so calls with
+two limits share one count. It is an integer of 0 or more (`ratelimit.limit`).
+
+A limit of 0, from the call or from dynamic config, refuses before the store. So a closed policy
+stays closed during a store outage, also with `onStoreError: 'allow'`. The answer has `limit: 0` and
+a wait of one window, at most 60 seconds. A policy that dynamic config closed stays closed for a call
+with a `limit`.
 
 ## Takes in the transaction of a caller
 
@@ -133,14 +142,19 @@ quotas and Python have no view: put the tenant into the subject there.
 
 `take` gives `bucket` (`key`, `start` of its window, `cost`) on a take that a store counted. With
 a limit key function, `bucket.limitKey` holds the key of the subject, so `refund` gives the take
-back with the limit of that subject.
+back with the limit of that subject. `bucket.limit` holds the `limit` of the call. An answer of
+`peek` has a `bucket` too, also when it refuses.
 
 - `refund(take)` gives the cost back, for example after a sign-in failure that turned out a
   success. A window gets it back only while it is still the window of the take, so a refund
   never erases a take of a later window. A token bucket gets the tokens back, up to its burst.
   A refused or skipped take gives false. The store needs the `refund` capability: `memory`,
   `fake`, `redis` (`REFUND_SCRIPT`), `database` and `cache` have it.
-- `reserve([{ policy, subject, cost? }])` takes from each policy before the work that may fail,
+- `refund(await peek(policy, subject, { cost }))` gives back a take of an earlier request, for
+  example a job that failed later. Pass the cost of that take. The limiter keeps no record of
+  takes, so the caller makes sure that it refunds each take once. A window that ended since the take
+  is gone, and the refund then lowers the count of the current window, never below 0.
+- `reserve([{ policy, subject, cost?, limit? }])` takes from each policy before the work that may fail,
   such as a password check. Parallel attempts read distinct counts, so at most the limit pass.
   When a policy refuses, every take that passed goes back, so a refused attempt costs nothing.
   The answer has `ok`, `takes`, `retryAfterMs` (the longest wait) and `fills` (a failure of this
@@ -170,13 +184,18 @@ ratelimit: {
 
 | Operation | Behavior |
 |---|---|
-| `reserve(items, owner)` | Holds `cost` (default 1) in the window of each item and of each parent, in one statement. An item is `{ policy, subject, cost?, tz?, vars?, parentSubjects? }`. `tz` is an IANA zone (default `UTC`). `parentSubjects` gives the subject of a parent by quota name (default: the item's subject). It answers `{ id }`, or `{ refused: true, retryAfterMs, policy }` when `used + held + cost` passes the limit of one window. `retryAfterMs` runs to the next local midnight of that window. A refusal holds nothing. |
+| `reserve(items, owner)` | Holds `cost` (default 1) in the window of each item and of each parent, in one statement. An item is `{ policy, subject, cost?, tz?, vars?, parentSubjects? }`. `tz` is an IANA zone (default `UTC`). `parentSubjects` gives the subject of a parent by quota name (default: the item's subject). It answers `{ id }`, or `{ refused: true, retryAfterMs, policy }` when `used + held + cost` passes the limit of one window. `retryAfterMs` runs to the next local midnight of that window. A refusal holds nothing. Both answers have `windows`: the window of each item and of its parents, in the form of `usage`, with the new hold when the reserve passed. |
 | `commit(id)` | Moves the holds to `used`. A late commit of a released or expired hold still counts. A second commit changes nothing. |
 | `release(id)` | Drops the open holds. A committed hold stays. |
+| `refund(id, { cost?, tx? })` | Gives a committed reservation back: `used` of each of its windows goes down by `cost`, or by all that is left. It gives `true` when something went back. A second full refund changes nothing, and parts never add up to more than the committed cost. It lowers the window of the day of the reserve, so today's window stays when that day is over. |
 | `sweep()` | Settles the holds older than `holdSeconds`, except a hold whose `owner` is the id of a `queue_effects` row in `submitted` or `uncertain`. A hold whose owner effect is `confirmed` is committed, so an operator decision on the console still counts the call. Any other hold expires. Then it deletes settled holds and windows older than `sweep.quotaDays`. The `ratelimit.sweep` job runs it under the leader lock. |
-| `usage(policy, subject, { tz?, vars? })` | The window of the subject today: `day`, `limit`, `used`, `held`, `remaining`, `resetAt`. |
+| `usage(policy, subject, { tz?, vars? })` | The window of the subject today: `policy`, `subject`, `day`, `limit`, `used`, `held`, `remaining`, `resetAt`. |
 
-An unknown reservation id throws `ratelimit.quota.reservation.unknown`. A config limit that holds
+Each `refund` with a `cost` is a refund of its own, so pass the `tx` that records its reason. A
+`cost` applies to every window of the reservation: reserve items apart when you refund them apart.
+
+An unknown reservation id throws `ratelimit.quota.reservation.unknown`, and so does an id that the
+sweep deleted after `sweep.quotaDays`. A config limit that holds
 no number of 0 or more throws `ratelimit.quota.limit`. Boot fails with the key
 `ratelimit.quotas.<name>.parent` for an unknown parent or a loop, and with
 `ratelimit.quotas.<name>.limit` for a config limit without the `config` module.
@@ -187,7 +206,7 @@ no number of 0 or more throws `ratelimit.quota.limit`. Boot fails with the key
 
 Table `ratelimit_quota_windows` has one row per (`policy`, `subject`, `day`) with `ends_at`,
 `used` and `held`. Table `ratelimit_reservations` has one row per window of a reservation `id`,
-with `cost`, `owner`, `state` (`held`, `committed`, `released`, `expired`), `expires_at` and
+with `cost` (less what a refund gave back), `owner`, `state` (`held`, `committed`, `released`, `expired`), `expires_at` and
 `settled_at`. The SQL is in `ts/src/services/quota-sql.mts`. A reserve inserts and locks its
 windows in key order (`policy`, `subject`, `day`), so two reserves on the same windows never
 deadlock.
@@ -328,8 +347,8 @@ The Python side has `take`, `peek` and `reset` on the `memory`, `redis`, `databa
 stores, with the same keys, script and SQL as TS. It has `on_missing`, `hash` and the `ip/64`
 fields with the same keys. It has no `refund`, `reserve` or `release`, it counts with the static
 `limit` and `window` of a policy with `dynamic` keys, and it refuses `anchor: first-hit`. `take`
-and `peek` take `conn=`, an `AsyncConnection` of the caller, on the `database` store
-(`in_transaction(conn)`). `RatelimitProvider` reads section `ratelimit`.
+and `peek` take `cost=` and `limit=` as in TS, and `conn=`, an `AsyncConnection` of the caller, on the
+`database` store (`in_transaction(conn)`). `RatelimitProvider` reads section `ratelimit`.
 The `database` store takes `ratelimit.drivers.database.url`, else `db.url`, and the table name of
 `db.tables.ratelimit.buckets`. The section `sweep` has the TS keys and defaults
 (`SweepSettings`: `enabled`, `cron`, `batch`, `quota_days`). See Python sweep.
@@ -346,12 +365,13 @@ Python runs the quotas of `ratelimit.quotas` on the same tables with the same SQ
 | Reserve | `build_reserve(lines, *, reservation_id, owner, at, tables)` | `reserve_sync(session, quotas, items, *, owner)`, `await reserve(...)` |
 | Commit | `build_commit(reservation_id, *, at, tables)` | `commit_sync(session, quotas, id)`, `await commit(...)` |
 | Release | `build_release(reservation_id, *, at, tables)` | `release_sync(session, quotas, id)`, `await release(...)` |
+| Refund | `build_refund(reservation_id, *, cost=None, at, tables)` | `refund_sync(session, quotas, id, *, cost=None)`, `await refund(...)` |
 | Usage | `build_usage(policy, subject, *, tz, at, tables)` | `usage_sync(session, quotas, policy, subject, *, tz="UTC", vars=None, scope=None)`, `await usage(...)` |
 
 A builder gives SQLAlchemy statements and does no I/O. A runner executes them in the session or
 connection of the caller and never commits or rolls back. A rollback of the caller leaves no
 window and no hold. `reserve` gives `QuotaHeld(id)` or `QuotaRefused(retry_after_ms, policy)`.
-Both have the field `refused`.
+Both have the fields `refused` and `windows`, a tuple of `QuotaUsage`.
 
 `Quotas(settings, read_config=, clock=, tables=)` plans the windows of the items. An item is a
 `QuotaItem(policy, subject, cost=1, tz="UTC", vars={}, parent_subjects={}, scope={})` or a mapping
@@ -375,11 +395,12 @@ Boot fails with the key `ratelimit.quotas.<name>.limit` when
 `ConfigReader`.
 
 `quota_holder(engine, quotas)` gives the `EffectQuota` hook of `queue` on an `AsyncEngine`. Each
-of `reserve(items, owner)`, `commit(id)` and `release(id)` runs in its own transaction. An event
+of `reserve(items, owner)`, `commit(id)` and `release(id)` runs in its own transaction. The class
+`QuotaHolder` also has `refund(id, cost=None)`. An event
 that fails after that commit goes to the `logger` argument as `ratelimit.quota.event`, and the call
 still gives its result.
 
-`usage` gives `QuotaUsage(policy, day, limit, used, held, remaining, reset_at)`, the same numbers
+`usage` gives `QuotaUsage(policy, day, limit, used, held, remaining, reset_at, subject)`, the same numbers
 as the TS `usage` for the same rows. `day` is the local day `YYYY-MM-DD`, and `reset_at` is the
 next local midnight in milliseconds since the epoch. The parents do not count.
 

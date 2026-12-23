@@ -1,5 +1,7 @@
 import { CONFIG, type Container, type DriverFactory, LaunchwrightError, LOGGER, Manager } from '@launchwrighthq/kernel';
 import type { AuthMethod } from '../drivers/method/contract.mts';
+import { AppleMethod } from '../drivers/method/apple.mts';
+import { DeviceMethod } from '../drivers/method/device.mts';
 import { EmailOtpMethod } from '../drivers/method/email-otp.mts';
 import { FakeMethod } from '../drivers/method/fake.mts';
 import { GoogleMethod } from '../drivers/method/google.mts';
@@ -50,6 +52,8 @@ export class AuthMethodManager extends Manager<AuthMethod> {
     'telegram-initdata': (cfg, c) => new TelegramInitDataMethod(initDataConfig(cfg, c), { bots: () => (c.has(INIT_DATA_BOTS) ? c.get(INIT_DATA_BOTS) : undefined) }),
     'telegram-oidc': (cfg, c) => new TelegramOidcMethod(cfg, oidcDeps(c)),
     google: (cfg, c) => new GoogleMethod(cfg, oidcDeps(c)),
+    apple: (cfg, c) => new AppleMethod(cfg, oidcDeps(c)),
+    device: (cfg) => new DeviceMethod(cfg),
     fake: (cfg) => new FakeMethod(cfg),
   };
 
@@ -62,5 +66,12 @@ export class AuthMethodManager extends Manager<AuthMethod> {
   method(name: string): AuthMethod {
     if (!this.enabled(name)) throw authError(404, 'auth.method.off', `Sign-in method "${name}" is not on`);
     return this.driver(name);
+  }
+
+  /** The method that spends the link of an email: `magic-link`, or `email-otp` with `link` when `magic-link` is off. */
+  linkMethod(): string {
+    if (this.enabled('magic-link') || !this.enabled('email-otp')) return 'magic-link';
+    const otp = this.driver('email-otp');
+    return otp instanceof EmailOtpMethod && otp.config.link ? 'email-otp' : 'magic-link';
   }
 }

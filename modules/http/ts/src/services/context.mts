@@ -63,6 +63,8 @@ export type HandlerFn = (args: HandlerArgs<any>) => unknown;
 /**
  * A handler object: a `handle` function plus any metadata, such as an `api` endpoint with its
  * summary, input and output schemas. The route table keeps the object, so other modules read the metadata.
+ * With `body: 'raw'` on the object, the server parses no body, as with the route option `body: 'raw'`.
+ * With `upload` beside it, the origin check of the route takes a body that is not JSON.
  */
 export interface HandlerObject {
   handle(args: HandlerArgs<any>): unknown;

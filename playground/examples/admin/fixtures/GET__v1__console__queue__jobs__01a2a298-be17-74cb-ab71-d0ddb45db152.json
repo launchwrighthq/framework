@@ -1,0 +1,30 @@
+{
+  "method": "GET",
+  "path": "/v1/console/queue/jobs/01a2a298-be17-74cb-ab71-d0ddb45db152",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2a298-be17-74cb-ab71-d0ddb45db152",
+    "kind": "partners.deliveries.retention",
+    "state": "failed",
+    "attempts": 1,
+    "maxAttempts": 5,
+    "tenantId": "00000000-0000-0000-0000-000000000000",
+    "runAt": "2026-12-23T11:25:12.979Z",
+    "createdAt": "2026-12-23T11:10:48.974Z",
+    "updatedAt": "2026-12-23T11:10:48.980Z",
+    "lastError": "Error: the receiver answered 503",
+    "cancelRequestedAt": null,
+    "payload": {
+      "item": 21
+    },
+    "result": null,
+    "priority": 0,
+    "dedupeKey": null,
+    "leaseOwner": null,
+    "leaseUntil": null,
+    "leaseLosses": 0,
+    "pausedFrom": null,
+    "effects": []
+  }
+}

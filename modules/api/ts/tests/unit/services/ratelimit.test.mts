@@ -1,20 +1,21 @@
 // The per-caller buckets with named policies of the `ratelimit` module (RATE_POLICIES of `http`).
-import { buildHonoApp, httpProvider, RATE_POLICIES, type RatePolicies, type RateSubject, routes } from '@launchwrighthq/http';
+import { buildHonoApp, httpProvider, RATE_POLICIES, type RatePolicies, type RateSubject, type RateTake, routes } from '@launchwrighthq/http';
 import { fixedSizingProvider } from '@launchwrighthq/http/testing';
-import { type App, createApp, provider } from '@launchwrighthq/kernel';
+import { type App, createApp, jsonLogger, LOGGER, provider } from '@launchwrighthq/kernel';
 import { afterEach, describe, expect, it } from 'vitest';
 import { apiConfig, endpoint } from '../../../src/index.mts';
 import { bootApi, EDITOR, quiet, READER, type TestApi } from '../../support/api.mts';
 
 /** RATE_POLICIES with fixed limits per policy name, counted per subject `api-key`. It records the subjects. */
-function policies(limits: Record<string, number>, seen: RateSubject[]): RatePolicies {
+function policies(limits: Record<string, number>, seen: RateSubject[], costs: Array<[string, number | undefined]> = []): RatePolicies {
   const counts = new Map<string, number>();
   return {
     has: (name) => Object.hasOwn(limits, name),
-    async take(name, subject) {
+    async take(name, subject, opts) {
       seen.push(subject);
+      costs.push([name, opts?.cost]);
       const key = `${name}|${subject['api-key'] ?? ''}`;
-      const used = (counts.get(key) ?? 0) + 1;
+      const used = (counts.get(key) ?? 0) + (opts?.cost ?? 1);
       const limit = limits[name] as number;
       const ok = used <= limit;
       if (ok) counts.set(key, used);
@@ -73,6 +74,75 @@ describe('api per-caller buckets with ratelimit policies', () => {
   it('accepts a policy name on an endpoint and still checks an inline rate', () => {
     expect(() => endpoint({ summary: 'x', permission: null, rateLimit: 'api.search', handle: () => null })).not.toThrow();
     expect(() => endpoint({ summary: 'x', permission: null, rateLimit: '0/min', handle: () => null })).toThrow(expect.objectContaining({ code: 'http.rate.invalid' }));
+  });
+});
+
+describe('an endpoint with several rate limits', () => {
+  const send = endpoint({
+    summary: 'Send',
+    permission: null,
+    rateLimit: ['send.caller', { policy: 'send.tenant', cost: 5 }, '3/min'],
+    handle: () => ({ ok: true }),
+  });
+  const table = routes((r) => r.api({ version: 'v1' }, (a) => a.get('/send', send)));
+
+  it('charges each entry in order with its cost, and answers 429 for the first one over', async () => {
+    api = await bootApi({}, 'test', [table]);
+    const costs: Array<[string, number | undefined]> = [];
+    api.app.instance(RATE_POLICIES, policies({ 'send.caller': 9, 'send.tenant': 10 }, [], costs));
+    const status = async (): Promise<number> => (await api!.hono.request('/v1/send')).status;
+    expect([await status(), await status()]).toEqual([200, 200]);
+    const over = await api.hono.request('/v1/send');
+    expect([over.status, over.headers.get('x-ratelimit-limit')]).toEqual([429, '10']);
+    expect(costs.slice(0, 2)).toEqual([['send.caller', undefined], ['send.tenant', 5]]);
+  });
+
+  it('gives the earlier policies back when a later entry refuses', async () => {
+    api = await bootApi({}, 'test', [table]);
+    const back: string[] = [];
+    const refund = async (take: RateTake): Promise<boolean> => back.push(take.policy) > 0;
+    api.app.instance(RATE_POLICIES, { ...policies({ 'send.caller': 99, 'send.tenant': 10 }, []), refund });
+    const codes: number[] = [];
+    for (let i = 0; i < 3; i += 1) codes.push((await api.hono.request('/v1/send')).status);
+    expect([codes, back]).toEqual([[200, 200, 429], ['send.caller']]);
+  });
+
+  it('gives the policies back when an inline rate after them refuses', async () => {
+    api = await bootApi({}, 'test', [table]);
+    const back: string[] = [];
+    const refund = async (take: RateTake): Promise<boolean> => back.push(take.policy) > 0;
+    api.app.instance(RATE_POLICIES, { ...policies({ 'send.caller': 99, 'send.tenant': 99 }, []), refund });
+    for (let i = 0; i < 4; i += 1) await api.hono.request('/v1/send');
+    expect(back).toEqual(['send.caller', 'send.tenant']);
+  });
+
+  it('answers 429 and logs when the refund fails', async () => {
+    api = await bootApi({}, 'test', [table]);
+    const lines: string[] = [];
+    api.app.instance(LOGGER, jsonLogger({ write: (line) => void lines.push(line) }));
+    api.app.instance(RATE_POLICIES, { ...policies({ 'send.caller': 99, 'send.tenant': 1 }, []), refund: () => Promise.reject(new Error('the store is down')) });
+    expect((await api.hono.request('/v1/send')).status).toBe(429);
+    expect(lines.join('')).toContain('api.rate.refund_failed');
+  });
+
+  it('counts an inline rate of the list too', async () => {
+    api = await bootApi({}, 'test', [table]);
+    api.app.instance(RATE_POLICIES, policies({ 'send.caller': 99, 'send.tenant': 99 }, []));
+    const codes: number[] = [];
+    for (let i = 0; i < 4; i += 1) codes.push((await api.hono.request('/v1/send')).status);
+    expect(codes).toEqual([200, 200, 200, 429]);
+  });
+
+  it('names every limit in the metadata', () => {
+    expect([send.rateLimit, send.rateCharges]).toEqual(['send.caller, send.tenant (cost 5), 3/min', [{ policy: 'send.caller' }, { policy: 'send.tenant', cost: 5 }, { policy: '3/min' }]]);
+    expect('rateLimit' in endpoint({ summary: 'x', permission: null, rateLimit: [], handle: () => null })).toBe(false);
+  });
+
+  it('refuses a cost that no bucket can take when the endpoint is declared', () => {
+    const declare = (policy: string, cost: number) => () => endpoint({ summary: 'x', permission: null, rateLimit: [{ policy, cost }], handle: () => null });
+    for (const [policy, cost] of [['a', 0], ['a', 1.5], ['60/min', 2]] as const) {
+      expect(declare(policy, cost)).toThrow(expect.objectContaining({ code: 'api.endpoint.rate' }));
+    }
   });
 });
 

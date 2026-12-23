@@ -6,45 +6,43 @@ import { CLOCK, z } from '@launchwrighthq/kernel';
 import { initDataBotId, TelegramInitDataMethod } from '../drivers/method/telegram-initdata.mts';
 import type { FirstTouch } from '../schema/index.mts';
 import { DEFAULT_AUDIENCE, routeAudience } from '../services/audiences.mts';
+import { type Continuation, continuationBody, continuationInput } from '../services/continuation.mts';
 import { withCookies } from '../services/cookies.mts';
 import { authError, parseInput } from '../services/errors.mts';
 import { attachSession } from '../services/guard.mts';
 import type { LinkTokenKind } from '../services/link-tokens.mts';
 import { AUTH, AUTH_METHODS, LINK_TOKENS, SESSIONS, USERS, VISITORS } from '../tokens.mts';
 import { sessionBody, signInRequest } from './handlers.mts';
+import { handoffUrl } from './handoff-url.mts';
 
-const targetInput = z.object({ target: z.enum(['web', 'telegram', 'pwa', 'app']) });
-
-/** The URL of a handoff target with the token, from `auth.handoff.<target>` or the default of the origin. */
-function handoffUrl(ctx: RequestContext, target: 'web' | 'telegram' | 'pwa' | 'app', token: string): string {
-  const req = signInRequest(ctx);
-  const cfg = ctx.get(AUTH).config.handoff;
-  const defaults = { web: `${req.origin}/?lw_login={token}`, pwa: `${req.origin}/?lw_claim={token}`, telegram: undefined, app: undefined };
-  const template = cfg[target] ?? defaults[target];
-  if (template === undefined) throw authError(400, 'auth.handoff.target', `Config auth.handoff.${target} is not set`);
-  return template.replace('{token}', encodeURIComponent(token));
-}
+const targetInput = z.object({ target: z.enum(['web', 'telegram', 'pwa', 'app']), continuation: continuationInput.optional() });
 
 /**
- * `POST /auth/handoff` `{ target }`: a URL that carries this account to another surface.
+ * `POST /auth/handoff` `{ target, continuation? }`: a URL that carries this account to another surface.
  * - `web`: a `web-login` token (10 minutes) that `handoff.claim` spends in a browser.
  * - `pwa`: a `pwa-claim` token (7 days) for the manifest `start_url`. A visitor gets a visitor claim.
  * - `telegram`: a `connect` token for the Mini App to confirm. A visitor gets a `visitor-sign-in`
  *   token, and the browser then polls `handoff.wait`.
  * - `app`: an `app-link` token for the native app.
+ * The claim, the confirm and the poll answer the `continuation`. A visitor claim has no token row, so
+ * `pwa` of a visitor refuses one.
  */
 export async function startHandoff({ ctx, input }: HandlerArgs): Promise<Response> {
-  const { target } = parseInput(targetInput, input);
+  const { target, continuation } = parseInput(targetInput, input);
+  const carried = continuationBody(continuation);
   const actor = await attachSession(ctx);
   const tokens = ctx.get(LINK_TOKENS);
   const tenantId = ctx.get(TENANT_SCOPE).tenantId;
   if (actor !== undefined) {
     const kinds: Record<typeof target, LinkTokenKind> = { web: 'web-login', pwa: 'pwa-claim', telegram: 'connect', app: 'app-link' };
     const intent = target === 'web' || target === 'pwa' ? 'sign-in' : 'link';
-    const { token, row } = await tokens.mint({ tenantId, kind: kinds[target], userId: actor.userId, audience: actor.audience ?? DEFAULT_AUDIENCE, intent });
-    return Response.json({ url: handoffUrl(ctx, target, token), expiresAt: row.expiresAt.toISOString() });
+    const urlOf = await handoffUrl(ctx, target);
+    const { token, row } = await tokens.mint({ tenantId, kind: kinds[target], userId: actor.userId, audience: actor.audience ?? DEFAULT_AUDIENCE, intent, ...carried });
+    return Response.json({ url: urlOf(token), expiresAt: row.expiresAt.toISOString() });
   }
   if (target !== 'telegram' && target !== 'pwa') throw authError(401, 'auth.unauthenticated', 'Sign in first');
+  if (target === 'pwa' && continuation !== undefined) throw authError(400, 'auth.input.invalid', 'Field "continuation" needs a signed-in user for the target "pwa"');
+  const urlOf = await handoffUrl(ctx, target);
   const visitors = ctx.get(VISITORS);
   const cookie = visitors.ensure(ctx.req);
   const visitor = await visitors.touch(tenantId, cookie.value);
@@ -53,17 +51,17 @@ export async function startHandoff({ ctx, input }: HandlerArgs): Promise<Respons
     const origin = signInRequest(ctx).origin;
     return withCookies(Response.json({ url: `${origin}/?lw_visitor=${encodeURIComponent(visitors.claimFor(visitor.id))}` }), cookies);
   }
-  const { token, row } = await tokens.mint({ tenantId, kind: 'visitor-sign-in', visitorId: visitor.id, intent: 'sign-in' });
-  return withCookies(Response.json({ url: handoffUrl(ctx, 'telegram', token), expiresAt: row.expiresAt.toISOString() }), cookies);
+  const { token, row } = await tokens.mint({ tenantId, kind: 'visitor-sign-in', visitorId: visitor.id, intent: 'sign-in', ...carried });
+  return withCookies(Response.json({ url: urlOf(token), expiresAt: row.expiresAt.toISOString() }), cookies);
 }
 
 /** Opens a session of `userId` on this request, with the cookie or the bearer token of the request facts. */
-async function openFor(ctx: RequestContext, userId: string, method: string): Promise<Response> {
+async function openFor(ctx: RequestContext, userId: string, method: string, continuation: Continuation | null): Promise<Response> {
   const req = signInRequest(ctx);
   const user = await ctx.get(USERS).canonical(req.tenantId, userId);
   if (user === undefined || user.status !== 'active') throw authError(403, 'auth.user.blocked', 'This account is blocked');
   const { token, session } = await ctx.get(AUTH).openSession(user, method, req);
-  const body = { claimed: true, ...sessionBody(session), ...(session.transport === 'bearer' ? { sessionToken: token } : {}) };
+  const body = { claimed: true, ...sessionBody(session), ...continuationBody(continuation), ...(session.transport === 'bearer' ? { sessionToken: token } : {}) };
   return withCookies(Response.json(body), session.transport === 'bearer' ? [] : [ctx.get(SESSIONS).cookie(token, session)]);
 }
 
@@ -71,7 +69,8 @@ async function openFor(ctx: RequestContext, userId: string, method: string): Pro
  * `POST /auth/handoff/claim` `{ token }`: spends a `web-login` or `pwa-claim` token and opens a
  * session of its user here. It serves `claimSession` of `client`. A spent, expired or unknown
  * token, and a token minted in another session audience than the route's, give 410
- * `auth.handoff.invalid`. A token of another audience stays unspent.
+ * `auth.handoff.invalid`. A token of another audience stays unspent. The answer holds the
+ * `continuation` of the start.
  */
 export async function claimHandoff({ ctx, input }: HandlerArgs): Promise<Response> {
   const { token } = parseInput(z.object({ token: z.string().min(1) }), input);
@@ -82,7 +81,7 @@ export async function claimHandoff({ ctx, input }: HandlerArgs): Promise<Respons
   if (live === null || (live.audience ?? DEFAULT_AUDIENCE) !== routeAudience(ctx.route)) throw invalidHandoff();
   const row = await tokens.spend(tenantId, token, kinds);
   if (row?.userId == null) throw invalidHandoff();
-  return openFor(ctx, row.userId, 'handoff');
+  return openFor(ctx, row.userId, 'handoff', row.continuation);
 }
 
 function invalidHandoff(): HttpError {
@@ -100,9 +99,9 @@ export async function waitHandoff({ ctx }: HandlerArgs): Promise<Response> {
   const value = visitors.cookieOf(ctx.req);
   const visitor = value === undefined ? undefined : await visitors.find(tenantId, value);
   if (visitor === undefined) return Response.json({ waiting: true });
-  const userId = await visitors.takePending(tenantId, visitor.id, { audience: routeAudience(ctx.route) });
-  if (userId === null) return Response.json({ waiting: true });
-  return openFor(ctx, userId, 'handoff');
+  const join = await visitors.takeJoin(tenantId, visitor.id, { audience: routeAudience(ctx.route) });
+  if (join === null) return Response.json({ waiting: true });
+  return openFor(ctx, join.userId, 'handoff', join.continuation);
 }
 
 const touchInput = z

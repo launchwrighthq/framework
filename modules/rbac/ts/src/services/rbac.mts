@@ -2,7 +2,7 @@
 import { and, asc, eq, inArray, isNull, or, type SQL } from 'drizzle-orm';
 import { type Db, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { type Actor, type EventBus, LaunchwrightError } from '@launchwrighthq/kernel';
-import { permissionsGranted, permissionsRevoked, roleAssigned, roleCreated, roleDeleted, roleUnassigned } from '../events.mts';
+import { permissionsGranted, permissionsRevoked, roleAssigned, roleCreated, roleDeleted, roleUnassigned, roleUpdated } from '../events.mts';
 import { rolePermissions, roles, userRoles } from '../schema.mts';
 import { assertKnown, type PermissionRegistry } from './registry.mts';
 
@@ -33,6 +33,11 @@ export interface NewRole {
   tenantId?: string;
 }
 
+/** What `updateRole` changes. */
+export interface RolePatch {
+  label: string;
+}
+
 export interface RbacService {
   /** True when the actor holds `p` in `tenantId` (default: the actor's tenant). Throws `rbac.permission.unknown` for an unknown leaf. */
   can(actor: Actor, p: string, tenantId?: string): Promise<boolean>;
@@ -51,8 +56,17 @@ export interface RbacService {
    * role and for a role of another tenant.
    */
   assignCheck(actor: Actor, roleId: string, tenantId?: string): Promise<{ role: Role; missing: string[] } | undefined>;
-  /** Creates a role. The actor needs `roles.write` in the tenant of the role. */
+  /**
+   * Creates a role. The actor needs `roles.write` in the tenant of the role. A slug that its tenant,
+   * or the global scope, has already gives `rbac.role.exists`.
+   */
   createRole(actor: Actor, role: NewRole, opts?: WriteOptions): Promise<Role>;
+  /**
+   * Changes the label of a role and writes the audit row `roles.update` when `audit` is installed.
+   * The slug, the leaves and the assignments stay. Refuses the owner role (`rbac.role.reserved`).
+   * The actor needs `roles.write` in the tenant of the role. The same label writes nothing.
+   */
+  updateRole(actor: Actor, roleId: string, patch: RolePatch, opts?: WriteOptions): Promise<Role>;
   /** The roles and the leaves of a user in `tenantId`, with the rule of `rolesOf`, in one join query. */
   grantsOf(userId: string, tenantId?: string): Promise<Grants>;
   /** The roles of a user in `tenantId`: global assignments and the assignments in that tenant. No `tenantId`: global assignments only. */
@@ -171,15 +185,8 @@ export class RbacStore implements RbacService {
     if (roleId === OWNER_ROLE_ID) await this.ensureOwnerRole();
     const { role, tenant } = await this.assignable(actor, roleId, tenantId, 'assign');
     await this.db.transaction(async (tx) => {
-      const tenantFilter = tenant ? eq(userRoles.tenantId, tenant) : isNull(userRoles.tenantId);
-      const found = await tx
-        .select({ id: userRoles.id })
-        .from(userRoles)
-        .where(and(eq(userRoles.userId, userId), eq(userRoles.roleId, role.id), tenantFilter))
-        .limit(1);
-      if (found.length > 0) return;
-      await tx.insert(userRoles).values({ userId, roleId: role.id, tenantId: tenant });
-      await this.opts.events?.emit(roleAssigned, { userId, roleId: role.id, tenantId: tenant }, { tx });
+      const added = await tx.insert(userRoles).values({ userId, roleId: role.id, tenantId: tenant }).onConflictDoNothing().returning({ id: userRoles.id });
+      if (added.length > 0) await this.opts.events?.emit(roleAssigned, { userId, roleId: role.id, tenantId: tenant }, { tx });
     });
   }
 
@@ -220,21 +227,43 @@ export class RbacStore implements RbacService {
     this.require(held, 'roles.write', actor, input.tenantId ?? null);
     const tenantId = input.tenantId ?? null;
     const created = await this.db.transaction(async (tx) => {
-      const tenantFilter = tenantId ? eq(roles.tenantId, tenantId) : isNull(roles.tenantId);
-      const taken = await tx
-        .select({ id: roles.id })
-        .from(roles)
-        .where(and(eq(roles.slug, input.slug), tenantFilter))
-        .limit(1);
-      if (taken.length > 0) {
-        throw denied('rbac.role.exists', `A role "${input.slug}" exists in this scope.`, { slug: input.slug, tenantId });
-      }
-      const [row] = await tx.insert(roles).values({ slug: input.slug, label: input.label, tenantId }).returning();
-      if (!row) throw new LaunchwrightError('rbac.role.insert', `The insert of role "${input.slug}" returned no row.`);
+      const [row] = await tx.insert(roles).values({ slug: input.slug, label: input.label, tenantId }).onConflictDoNothing().returning();
+      if (!row) throw denied('rbac.role.exists', `A role "${input.slug}" exists in this scope.`, { slug: input.slug, tenantId });
       await this.opts.events?.emit(roleCreated, { roleId: row.id, slug: row.slug, tenantId: row.tenantId }, { tx });
       return { id: row.id, slug: row.slug, label: row.label, tenantId: row.tenantId, permissions: [] };
     });
     return created;
+  }
+
+  async updateRole(actor: Actor, roleId: string, patch: RolePatch, opts: WriteOptions = {}): Promise<Role> {
+    if (opts.tx) return withTx(this, opts.tx).updateRole(actor, roleId, patch);
+    if (roleId === OWNER_ROLE_ID) throw denied('rbac.role.reserved', 'The owner role cannot be changed.', { roleId });
+    const found = await this.findRole(roleId);
+    this.require(await this.held(actor, found.tenantId), 'roles.write', actor, found.tenantId);
+    const own = and(eq(roles.id, roleId), found.tenantId === null ? isNull(roles.tenantId) : eq(roles.tenantId, found.tenantId));
+    const row = await this.db.transaction(async (tx) => {
+      const [before] = await tx.select().from(roles).where(own).for('update');
+      if (!before) throw denied('rbac.role.missing', `No role with id ${roleId}.`, { roleId });
+      if (before.label === patch.label) return before;
+      await tx.update(roles).set({ label: patch.label }).where(own);
+      const { slug, tenantId } = before;
+      await this.opts.audit?.()?.record(
+        {
+          actor,
+          action: 'roles.update',
+          entity: 'roles',
+          entityId: roleId,
+          before: { slug, label: before.label, tenantId },
+          after: { slug, label: patch.label, tenantId },
+          tenantId: tenantId ?? actor.tenantId,
+        },
+        { db: tx },
+      );
+      await this.opts.events?.emit(roleUpdated, { roleId, slug, tenantId, label: patch.label }, { tx });
+      return { ...before, label: patch.label };
+    });
+    const leaves = await this.leavesOf([roleId]);
+    return { id: row.id, slug: row.slug, label: row.label, tenantId: row.tenantId, permissions: leaves.get(roleId) ?? [] };
   }
 
   async grantsOf(userId: string, tenantId?: string): Promise<Grants> {

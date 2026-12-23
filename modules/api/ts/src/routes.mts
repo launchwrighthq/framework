@@ -1,4 +1,5 @@
-// The routes of the `api` module. Config `api.routes` moves, turns off or replaces each one by id.
+// The routes of the `api` module. Config `api.routes` moves the prefix, and turns off, replaces or
+// limits a route by id.
 import { applyRouteConfig, type Handler, type HandlerFn, moduleRoutes, type ModuleRouteTable } from '@launchwrighthq/http';
 import type { Container } from '@launchwrighthq/kernel';
 import { endpointDocsHandler, llmsHandler, openApiHandler, versionDocsHandler } from './http/docs.mts';
@@ -72,6 +73,7 @@ export function apiRoutes(app: Container, catalogue: Catalogue): ModuleRouteTabl
     });
   });
   return applyRouteConfig(table, {
+    ...(cfg.routes.options !== undefined ? { options: cfg.routes.options } : {}),
     ...(cfg.routes.prefix !== undefined ? { prefix: cfg.routes.prefix } : {}),
     ...(cfg.routes.disable !== undefined ? { disable: cfg.routes.disable } : {}),
     ...(cfg.routes.replace !== undefined ? { replace: cfg.routes.replace as Record<string, Handler> } : {}),

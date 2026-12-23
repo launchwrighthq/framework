@@ -33,6 +33,20 @@ describe('endpoint()', () => {
     expect(await res.json()).toEqual({ items: [{ id: 'c1', name: 'Welcome', status: 'draft' }], page: 2 });
   });
 
+  it('takes a number of the query as a plain decimal only', async () => {
+    await api.close();
+    const echo = endpoint({ summary: 'Echo', input: z.object({ n: z.number() }), permission: null, handle: ({ input }) => input });
+    api = await bootApi({}, 'test', [routes((r) => r.api({ version: 'v1' }, (a) => a.get('/echo', echo)))]);
+    const ask = async (n: string): Promise<unknown> => {
+      const res = await api.hono.request(`/v1/echo?n=${encodeURIComponent(n)}`);
+      return res.status === 200 ? ((await res.json()) as { n: number }).n : res.status;
+    };
+    const taken = ['12', '-3', '0.5', '-0.25', '007'];
+    expect(await Promise.all(taken.map(ask))).toEqual([12, -3, 0.5, -0.25, 7]);
+    const refused = ['1e3', '0x10', '0b1', '0o7', '+5', ' 5', '5 ', '.5', '5.', '1,5', '1_000', 'Infinity', 'NaN', '', '9'.repeat(400)];
+    expect(await Promise.all(refused.map(ask))).toEqual(refused.map(() => 400));
+  });
+
   it('answers 400 with field errors for a bad input', async () => {
     const res = await api.hono.request('/v1/notes', json({ name: 'a' }, bearer(editorKey)));
     expect(res.status).toBe(400);

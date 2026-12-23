@@ -80,6 +80,32 @@ describe('google', () => {
     expect(id.emailVerified).toBe(false);
   });
 
+  it('takes a posted token of each audience, and never a code flow token of a second one', async () => {
+    const emu = await emulateOidc(G);
+    const ios = 'client-ios.apps.googleusercontent.com';
+    const cfg = { clientId: G.clientId, clientSecret: 's', audiences: [ios] };
+    const m = new GoogleMethod(cfg, { fetch: emu.fetch });
+    const ctx = testMethodContext();
+    expect((await m.verify({ idToken: await emu.sign({ sub: 'g-1' }) }, ctx)).subject).toBe('g-1');
+    expect((await m.verify({ idToken: await emu.sign({ sub: 'g-2' }, { audience: ios }) }, ctx)).subject).toBe('g-2');
+    expect((await refusal(m.verify({ idToken: await emu.sign({ sub: 'g-3' }, { audience: 'stranger' }) }, ctx))).status).toBe(401);
+    const second = await emulateOidc({ ...G, clientId: ios });
+    const flow = new GoogleMethod(cfg, { fetch: second.fetch });
+    const { redirect, carry } = await flow.start({}, ctx);
+    const code = second.authorize(redirect ?? '', { sub: 'g-4' });
+    expect((await refusal(flow.verify({ code, state: carry?.state, carry }, ctx))).status).toBe(401);
+  });
+
+  it('needs no client secret with redirect false, and then takes posted tokens only', async () => {
+    const emu = await emulateOidc(G);
+    const m = new GoogleMethod({ clientId: G.clientId, redirect: false }, { fetch: emu.fetch });
+    const ctx = testMethodContext();
+    expect((await m.verify({ idToken: await emu.sign({ sub: 'g-1' }) }, ctx)).subject).toBe('g-1');
+    expect(m.supports('redirect')).toBe(false);
+    expect((await refusal(m.start({}, ctx))).code).toBe('auth.method.unsupported');
+    expect(() => new GoogleMethod({ clientId: G.clientId })).toThrow(/clientSecret/);
+  });
+
   it('fetches the JWKS again for an unknown key id, once per cooldown', async () => {
     const emu = await emulateOidc(G);
     const m = new GoogleMethod({ clientId: G.clientId, clientSecret: 's' }, { fetch: emu.fetch });
@@ -191,6 +217,42 @@ describe('telegram-oidc', () => {
     const token = await emu.sign({ id: 7 });
     await m.verify({ idToken: token }, ctx);
     expect((await refusal(m.verify({ idToken: token }, ctx))).status).toBe(401);
+  });
+});
+
+describe('a posted ID token', () => {
+  // The last character of a 256-byte signature holds 4 spare bits, so 16 texts decode to its bytes.
+  function variants(jwt: string): string[] {
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    const at = alphabet.indexOf(jwt.at(-1) ?? '');
+    const spare = Array.from({ length: 16 }, (_, i) => alphabet[(at & 0b110000) | i] as string);
+    return [...spare.map((c) => `${jwt.slice(0, -1)}${c}`), `${jwt}==`, `${jwt} `].filter((t) => t !== jwt);
+  }
+
+  it('stays spent when its signature is written another way', async () => {
+    const emu = await emulateOidc(G);
+    const m = new GoogleMethod({ clientId: G.clientId, redirect: false }, { fetch: emu.fetch });
+    const ctx = testMethodContext();
+    const token = await emu.sign({ sub: 'g-1' });
+    await m.verify({ idToken: token }, ctx);
+    const passed: string[] = [];
+    for (const idToken of variants(token)) {
+      await m.verify({ idToken }, ctx).then(
+        () => passed.push(idToken.slice(-3)),
+        () => undefined,
+      );
+    }
+    expect(passed).toEqual([]);
+  });
+
+  it('passes with the nonce that the token holds, and with no other one', async () => {
+    const emu = await emulateOidc(G);
+    const m = new GoogleMethod({ clientId: G.clientId, redirect: false }, { fetch: emu.fetch });
+    const ctx = testMethodContext();
+    expect((await refusal(m.verify({ idToken: await emu.sign({ sub: 'g-1', nonce: 'n-1' }), nonce: 'n-2' }, ctx))).status).toBe(401);
+    expect((await refusal(m.verify({ idToken: await emu.sign({ sub: 'g-2' }), nonce: 'n-2' }, ctx))).status).toBe(401);
+    expect((await m.verify({ idToken: await emu.sign({ sub: 'g-3', nonce: 'n-3' }), nonce: 'n-3' }, ctx)).subject).toBe('g-3');
+    expect((await m.verify({ idToken: await emu.sign({ sub: 'g-4', nonce: 'n-4' }) }, ctx)).subject).toBe('g-4');
   });
 });
 

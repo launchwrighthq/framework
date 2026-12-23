@@ -1,5 +1,5 @@
 name = "auth"
-summary = "One account across devices: identities, visitors, devices, sessions with place, time zone and end reason, link tokens and handoff, the account ledger with fold hooks, auth events, AuthMethod drivers (magic-link, email-otp, password, telegram-initdata, telegram-oidc, google), a second-factor seam with TOTP, recovery codes, trusted browsers and step-up, password reset, invites, impersonation with banner and audit of the real actor"
+summary = "One account across devices: identities, visitors, devices, sessions with place, time zone and end reason, link tokens and handoff, the account ledger with fold hooks, auth events, AuthMethod drivers (magic-link, email-otp, password, telegram-initdata, telegram-oidc, google, apple, device), a second-factor seam with TOTP, recovery codes, trusted browsers and step-up, password reset, invites, impersonation with banner and audit of the real actor"
 requires = ["kernel", "db", "http", "rbac", "audit", "secrets", "cache"]
 role = "ts"
 languages = ["ts", "py"]
@@ -16,7 +16,7 @@ stub_config_without = { mail = "{ methods: { default: 'password' }, passwordRese
 schema      = "ts/src/schema/index.mts"
 routes      = [
   "options", "magic-link.request", "magic-link.csrf", "magic-link.consume", "magic-link.confirm", "otp.request", "otp.verify",
-  "password.sign-in", "password.reset.request", "password.reset.confirm", "telegram.initdata", "oidc.start", "oidc.callback",
+  "password.sign-in", "password.reset.request", "password.reset.confirm", "telegram.initdata", "device.sign-in", "oidc.start", "oidc.callback",
   "oidc.id-token", "totp.verify", "devices.seen", "link.peek", "handoff.start", "handoff.claim", "handoff.wait", "visitor.touch",
   "visitor.claim", "invites.peek", "session.current", "sessions.list", "sessions.revoke", "sessions.revoke-others", "sessions.end-all",
   "devices.list", "devices.rename", "devices.forget", "timezone.set", "identities.list", "identities.unlink", "link.start", "link.confirm",

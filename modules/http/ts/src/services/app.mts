@@ -65,6 +65,12 @@ function corsOrigins(route: RouteEntry, cfg: HttpConfig): readonly string[] {
   return rule === undefined || rule === false || rule.origins === '*' ? [] : rule.origins;
 }
 
+/** True for a handler that reads the body itself and declares a file body, as an `api` endpoint with `upload`. */
+function takesUpload(route: RouteEntry): boolean {
+  const handler = route.handler as { body?: unknown; upload?: unknown } | undefined;
+  return handler?.body === 'raw' && handler.upload !== undefined;
+}
+
 /** The options of the origin check of a route: the route group, then config `http.csrfOrigin`, then the CORS origins. */
 function originCheck(route: RouteEntry, cfg: HttpConfig): CsrfOriginOptions {
   const own = route.csrfOrigin ?? {};
@@ -128,7 +134,7 @@ function routeChain(route: RouteEntry, cfg: HttpConfig, guards: readonly HttpGua
   const limitBody = bodyLimit(route.bodyLimit ?? cfg.bodyLimit, cfg.bodyLimitRefusal);
   if (!limitAfter) list.push(limitBody);
   const csrfMode = route.csrf ?? cfg.csrf;
-  if (csrfMode === 'origin') list.push(csrfOrigin(originCheck(route, cfg)));
+  if (csrfMode === 'origin') list.push(csrfOrigin({ ...originCheck(route, cfg), upload: takesUpload(route) }));
   else if (csrfMode) list.push(csrf());
   if (route.auth !== undefined || route.permission !== undefined) {
     const found = guards.map((g) => g(route)).filter((r): r is GuardResult => r !== undefined);
@@ -285,7 +291,7 @@ function routeFinal(route: RouteEntry, parts: Parts): Final {
   if (route.kind === 'forward') return forwardFinal(route, parts.cfg.forward, { clock: parts.clock, log: parts.log, auth: parts.forwardAuth });
   const handler = route.handler;
   if (handler === undefined) throw new LaunchwrightError('http.route.invalid', `Route ${route.method} ${route.path} has no handler`);
-  if (route.body === 'raw') return async (ctx) => toResponse(await callHandler(handler, { ctx, input: mergeInput(ctx, undefined), body: undefined }));
+  if (route.body === 'raw' || (handler as { body?: unknown }).body === 'raw') return async (ctx) => toResponse(await callHandler(handler, { ctx, input: mergeInput(ctx, undefined), body: undefined }));
   return async (ctx) => {
     const body = await readBody(ctx);
     const value = await callHandler(handler, { ctx, input: mergeInput(ctx, body), body });

@@ -18,37 +18,51 @@ function Review({ request, onDone }: { request: ApprovalView; onDone: (r: Approv
   const { client, can } = useConsole();
   const confirm = useConfirm();
   const [reason, setReason] = useState('');
+  const [input, setInput] = useState<unknown>();
   const Component = useReviewComponent(request.kind);
-  const decide = useWrite((decision: 'approve' | 'reject') => client.post<ApprovalView>(`/approvals/${request.id}/review`, { decision, reason }), {
+  const decide = useWrite((decision: 'approve' | 'reject') => client.post<ApprovalView>(`/approvals/${request.id}/review`, { decision, reason, reviewedBy: request.reviewedBy, ...(decision === 'approve' && input !== undefined ? { input } : {}) }), {
     onDone,
     refusals: {
       'approvals.review.self': 'You cannot review your own request.',
       'approvals.transition.conflict': 'Another reviewer decided first.',
+      'approvals.held.conflict': 'Another reviewer approved this request already.',
+      'approvals.reject.capability': 'This request is approved, and its kind cannot take the approval back.',
+      'approvals.input.invalid': 'The approval needs valid input. Check the fields of the request.',
     },
   });
   const ask = async (decision: 'approve' | 'reject'): Promise<void> => {
     if (await confirm({ title: decision === 'approve' ? 'Approve this request?' : 'Reject this request?', danger: decision === 'reject' })) await decide.run(decision);
   };
+  const canReview = request.state === 'pending' && can('approvals.review');
+  // An approved request that its kind keeps open is still `pending`: only a rejection is left.
+  const canApprove = canReview && request.reviewedBy === null;
   return (
     <>
       <Card title="Request">
-        <Component request={request} />
+        <Component request={request} setInput={canApprove ? setInput : undefined} />
       </Card>
+      {request.detailFailed ? (
+        <p className="lw-console-form-error" role="alert">
+          The detail of this request did not load. The request itself is complete.
+        </p>
+      ) : null}
       {request.lastError ? (
         <p className="lw-console-form-error" role="alert">
           The last approval failed: {request.lastError}
         </p>
       ) : null}
-      {request.state === 'pending' && can('approvals.review') ? (
+      {canReview ? (
         <Card title="Decision">
           <Textarea label="Reason" value={reason} rows={3} onChange={(e) => setReason(e.target.value)} />
           <div className="lw-console-actions">
             <Button variant="danger" loading={decide.busy} onClick={() => void ask('reject')}>
               Reject
             </Button>
-            <Button loading={decide.busy} onClick={() => void ask('approve')}>
-              Approve
-            </Button>
+            {canApprove ? (
+              <Button loading={decide.busy} onClick={() => void ask('approve')}>
+                Approve
+              </Button>
+            ) : null}
           </div>
         </Card>
       ) : null}
@@ -123,7 +137,7 @@ export default function Approval(): ReactNode {
       {request ? (
         <>
           <Facts request={request} />
-          <Review request={request} onDone={(r) => poll.amend(() => r)} />
+          <Review request={request} onDone={(r) => poll.amend((was) => ({ ...r, detail: was?.detail, detailFailed: was?.detailFailed }))} />
         </>
       ) : null}
     </>

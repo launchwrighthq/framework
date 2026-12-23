@@ -9,12 +9,11 @@ import { RBAC } from '@launchwrighthq/rbac';
 import type { McpInstructions } from '../config.mts';
 import { actorScopes, rbacActor } from './actor.mts';
 import type { Catalogue, CatalogueEntry } from './catalogue.mts';
-import { apiSettings } from './endpoint.mts';
+import { apiSettings, runKeyed } from './endpoint.mts';
 import { errorFields, markMapped, wireCode } from './errors.mts';
-import { withIdempotency } from './idempotency.mts';
 import { scopesAllow } from './scopes.mts';
 import { idempotencyKeySchema, type JsonSchema, jsonSchema } from './openapi.mts';
-import { MCP_RESOURCES } from '../tokens.mts';
+import { MCP_PROMPTS, MCP_RESOURCES } from '../tokens.mts';
 
 /** Newest first. `initialize` answers the client's version when it is in the list, else the first. */
 export const MCP_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'] as const;
@@ -61,6 +60,8 @@ export interface McpResource {
   description?: string;
   mimeType: string;
   read(ctx: RequestContext): string | Promise<string>;
+  /** False hides the resource from the caller, as if the server did not have it. Absent: every caller sees it. */
+  visible?(ctx: RequestContext): boolean | Promise<boolean>;
 }
 
 export interface McpToolOptions {
@@ -121,6 +122,8 @@ export interface McpPrompt {
   arguments?: ReadonlyArray<{ name: string; description?: string; required?: boolean }>;
   /** The text of the user message for the arguments of one call. */
   text(args: Readonly<Record<string, string>>, ctx: RequestContext): string | Promise<string>;
+  /** False hides the prompt from the caller, as if the server did not have it. Absent: every caller sees it. */
+  visible?(ctx: RequestContext): boolean | Promise<boolean>;
 }
 
 /**
@@ -162,6 +165,29 @@ function uniqueResources(list: readonly McpResource[]): readonly McpResource[] {
     seen.add(r.uri);
   }
   return list;
+}
+
+/** The prompts bound to `MCP_PROMPTS`, or none. Two prompts with one name throw `api.mcp.prompt`. */
+export function mcpPrompts(c: Container): readonly McpPrompt[] {
+  const list = c.has(MCP_PROMPTS) ? c.get(MCP_PROMPTS) : [];
+  const seen = new Set<string>();
+  for (const p of list) {
+    if (seen.has(p.name)) throw new LaunchwrightError('api.mcp.prompt', `Two MCP prompts have the name "${p.name}".`, { context: { name: p.name } });
+    seen.add(p.name);
+  }
+  return list;
+}
+
+/** The items that the caller may see. */
+async function shown<T extends { visible?(ctx: RequestContext): boolean | Promise<boolean> }>(list: readonly T[], ctx: RequestContext): Promise<T[]> {
+  const out: T[] = [];
+  for (const item of list) if (item.visible === undefined || (await item.visible(ctx))) out.push(item);
+  return out;
+}
+
+/** The fields of a resource that `resources/list` sends. */
+function listedResource({ read: _read, visible: _visible, ...listed }: McpResource): Omit<McpResource, 'read' | 'visible'> {
+  return listed;
 }
 
 /** The catalogue entries that are MCP tools. Each must have an object input (`api.mcp.input`). */
@@ -234,14 +260,14 @@ export class McpServer {
     return this.opts.resources === undefined ? mcpResources(this.ctx.container) : uniqueResources(this.opts.resources);
   }
 
-  /** The listed fields of each resource. */
-  resources(): Array<Omit<McpResource, 'read'>> {
-    return this.resourceList().map(({ read: _read, ...listed }) => listed);
+  /** The listed fields of each resource, also of one that `visible` hides from the caller. */
+  resources(): Array<Omit<McpResource, 'read' | 'visible'>> {
+    return this.resourceList().map(listedResource);
   }
 
   /** The text of one resource. An unknown URI is the MCP error -32002. */
   async readResource(uri: string): Promise<{ contents: Array<{ uri: string; mimeType: string; text: string }> }> {
-    const resource = this.resourceList().find((r) => r.uri === uri);
+    const resource = (await shown(this.resourceList(), this.ctx)).find((r) => r.uri === uri);
     if (resource === undefined) throw new RpcError(RESOURCE_NOT_FOUND, `Resource not found: ${uri}`);
     return { contents: [{ uri, mimeType: resource.mimeType, text: await resource.read(this.ctx) }] };
   }
@@ -264,13 +290,12 @@ export class McpServer {
       return this.refusal(ctx, new HttpError(400, 'api.mcp.confirm', 'This tool changes data. Ask the user, then call it again with confirm: true.'));
     }
     try {
-      const run = (): Promise<unknown> => ep.run(ctx, input);
       if (idempotencyKey !== undefined && UNSAFE_METHODS.has(entry.method)) {
         if (typeof idempotencyKey !== 'string') throw new HttpError(400, 'api.idempotency.key', 'idempotencyKey must be a string');
-        const done = await withIdempotency(ctx, idempotencyKey, `mcp ${entry.tool}`, input, run, ep.idempotencyLength);
+        const done = await runKeyed(ep, ctx, idempotencyKey, `mcp ${entry.tool}`, input);
         return textResult(done.value instanceof Response ? await done.value.text() : done.value, false);
       }
-      const value = await run();
+      const value = await ep.run(ctx, input);
       return textResult(value instanceof Response ? await value.text() : value, false);
     } catch (err) {
       if (!(err instanceof HttpError)) throw err;
@@ -349,12 +374,14 @@ export class McpServer {
       case 'initialize': {
         const asked = params.protocolVersion;
         const instructions = typeof this.info.instructions === 'function' ? await this.info.instructions(this.ctx) : this.info.instructions;
+        const resources = await shown(this.resourceList(), this.ctx);
+        const prompts = await shown(this.opts.prompts ?? [], this.ctx);
         return {
           protocolVersion: MCP_PROTOCOL_VERSIONS.find((v) => v === asked) ?? MCP_PROTOCOL_VERSIONS[0],
           capabilities: {
             tools: { listChanged: false },
-            ...(this.resources().length > 0 ? { resources: { listChanged: false } } : {}),
-            ...((this.opts.prompts ?? []).length > 0 ? { prompts: { listChanged: false } } : {}),
+            ...(resources.length > 0 ? { resources: { listChanged: false } } : {}),
+            ...(prompts.length > 0 ? { prompts: { listChanged: false } } : {}),
           },
           serverInfo: { name: this.info.name, title: this.info.title, version: this.info.version },
           ...(instructions !== undefined ? { instructions } : {}),
@@ -375,11 +402,11 @@ export class McpServer {
     }
   }
 
-  /** `prompts/list` and `prompts/get`, when the server has at least one prompt. Else the method is not found. */
+  /** `prompts/list` and `prompts/get`, when the server has at least one prompt for the caller. Else the method is not found. */
   private async promptMethod(method: string, params: Record<string, unknown>): Promise<unknown> {
-    const prompts = this.opts.prompts ?? [];
+    const prompts = await shown(this.opts.prompts ?? [], this.ctx);
     if (prompts.length === 0) throw new RpcError(METHOD_NOT_FOUND, `Method not found: ${method}`);
-    if (method === 'prompts/list') return { prompts: prompts.map(({ text: _text, ...listed }) => listed) };
+    if (method === 'prompts/list') return { prompts: prompts.map(({ text: _text, visible: _visible, ...listed }) => listed) };
     if (method !== 'prompts/get') throw new RpcError(METHOD_NOT_FOUND, `Method not found: ${method}`);
     const prompt = prompts.find((p) => p.name === params.name);
     if (prompt === undefined) throw new RpcError(INVALID_PARAMS, `Unknown prompt: ${String(params.name)}`);
@@ -391,9 +418,9 @@ export class McpServer {
     return { ...(prompt.description !== undefined ? { description: prompt.description } : {}), messages: [{ role: 'user', content: { type: 'text', text } }] };
   }
 
-  /** `resources/*`, when the app binds at least one resource. Else the method is not found. */
+  /** `resources/*`, when the server has at least one resource for the caller. Else the method is not found. */
   private async resourceMethod(method: string, params: Record<string, unknown>): Promise<unknown> {
-    const listed = this.resources();
+    const listed = (await shown(this.resourceList(), this.ctx)).map(listedResource);
     if (listed.length === 0 || !method.startsWith('resources/')) throw new RpcError(METHOD_NOT_FOUND, `Method not found: ${method}`);
     switch (method) {
       case 'resources/list':

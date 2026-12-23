@@ -7,6 +7,7 @@ import ts from 'typescript';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildCatalogue, clientName, contractCommand, endpoint, renderClient, renderPythonClient, snake, tsType, z } from '../../../src/index.mts';
 import table from '../../support/routes.mts';
+import uploadTable from '../../support/upload-routes.mts';
 import { bearer, bootApi, EDITOR } from '../../support/api.mts';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -17,7 +18,7 @@ beforeAll(async () => {
 });
 afterAll(async () => rm(dir, { recursive: true, force: true }));
 
-const USAGE = `import { ApiClientError, createClient, type V1NotesListOutput } from './api.gen.mts';
+const USAGE = `import { type ApiClientOptions, ApiClientError, createClient, v1NotesGet, v1NotesList, type V1NotesListOutput } from './api.gen.mts';
 
 const api = createClient({ baseUrl: 'https://api.example.com', headers: { authorization: 'Bearer lw_x' } });
 
@@ -36,8 +37,30 @@ export async function use(): Promise<string> {
   await api.v1.notes.create({ name: 1 });
   // @ts-expect-error no such method
   await api.v1.notes.remove({ id: 'c1' });
-  if (made instanceof ApiClientError) return 'never';
+  const opts: ApiClientOptions = { baseUrl: 'https://api.example.com' };
+  const single: V1NotesListOutput = await v1NotesList(opts, { page: 2 }, { keepalive: true });
+  // @ts-expect-error id is required
+  await v1NotesGet(opts, {});
+  if (made instanceof ApiClientError) return single.page.toString();
   return [page.page, all.items.length, one.name, status, next].join();
+}
+`;
+
+const UPLOAD_USAGE = `import { createClient, v1FilesReplace } from './upload.gen.mts';
+
+const api = createClient({ baseUrl: 'https://api.example.com' });
+
+export async function use(file: Blob, form: FormData): Promise<number> {
+  const put = await api.v1.files.replace(file, { id: 'a', size: 2 }, { keepalive: true });
+  const one = await v1FilesReplace({ baseUrl: '' }, file, { id: 'a' });
+  const many = await api.v1.forms.create(form);
+  // @ts-expect-error a form method takes no Blob
+  await api.v1.forms.create(file);
+  // @ts-expect-error the module keeps no key of an upload
+  await api.v1.forms.create(form, undefined, { idempotencyKey: 'k' });
+  // @ts-expect-error id is required
+  await api.v1.files.replace(file);
+  return put.bytes + one.bytes + many.files;
 }
 `;
 
@@ -68,8 +91,11 @@ describe('the typed client', () => {
   it('compiles against the fixture catalogue and refuses wrong calls', async () => {
     await writeFile(join(dir, 'api.gen.mts'), renderClient(buildCatalogue([table])));
     await writeFile(join(dir, 'usage.mts'), USAGE);
-    const program = ts.createProgram([join(dir, 'usage.mts')], {
+    await writeFile(join(dir, 'upload.gen.mts'), renderClient(buildCatalogue([uploadTable])));
+    await writeFile(join(dir, 'upload-usage.mts'), UPLOAD_USAGE);
+    const program = ts.createProgram([join(dir, 'usage.mts'), join(dir, 'upload-usage.mts')], {
       strict: true,
+      exactOptionalPropertyTypes: true,
       noEmit: true,
       target: ts.ScriptTarget.ES2023,
       module: ts.ModuleKind.NodeNext,
@@ -105,6 +131,42 @@ describe('the typed client', () => {
     } finally {
       await api.close();
     }
+  });
+
+  it('sends keepalive and a plain decimal, and gives each operation its own function', async () => {
+    const file = join(dir, 'single.gen.mts');
+    const echo = endpoint({ summary: 'Echo', input: z.object({ n: z.number() }), permission: null, handle: () => null });
+    const source = renderClient(buildCatalogue([routes((r) => r.api({ version: 'v1' }, (a) => a.get('/echo', echo)))]));
+    await writeFile(file, source);
+    const mod = (await import(pathToFileURL(file).href)) as { createClient: (o: unknown) => any; v1EchoList: (o: unknown, input: { n: number }, options?: unknown) => Promise<unknown> };
+    const calls: Array<{ query: number; text: string; init: RequestInit }> = [];
+    const opts = {
+      baseUrl: 'http://localhost',
+      fetch: async (url: string, init: RequestInit) => {
+        const text = new URL(url).searchParams.get('n') ?? '';
+        calls.push({ query: Number(text), text, init });
+        return new Response(null, { status: 204 });
+      },
+    };
+    const numbers = [2, 0.5, 1e-7, -1.5e-9, 1e21, 1.2345e25];
+    for (const n of numbers) await mod.v1EchoList(opts, { n });
+    expect(calls.map((c) => c.query)).toEqual(numbers);
+    expect(calls.filter((c) => !/^-?[0-9]+(\.[0-9]+)?$/.test(c.text))).toEqual([]);
+    expect('keepalive' in calls[0]!.init).toBe(false);
+    await mod.createClient(opts).v1.echo.list({ n: 1 }, { keepalive: true });
+    expect(calls.at(-1)?.init.keepalive).toBe(true);
+    expect(source).toContain('=> v1EchoList(opts, input, options),');
+  });
+
+  it('refuses two operations whose names give one function', () => {
+    const e = endpoint({ summary: 'x', permission: null, handle: () => null });
+    const twice = routes((r) =>
+      r.api({ version: 'v1' }, (a) => {
+        a.get('/a', e, { id: 'notes.listAll' });
+        a.get('/b', e, { id: 'notes-list.all' });
+      }),
+    );
+    expect(() => renderClient(buildCatalogue([twice]))).toThrow(expect.objectContaining({ code: 'api.client.collision' }));
   });
 
   it('refuses two endpoints with one client name', () => {

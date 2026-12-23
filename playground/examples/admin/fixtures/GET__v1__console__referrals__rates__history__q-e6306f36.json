@@ -6,15 +6,15 @@
   "body": {
     "rows": [
       {
-        "id": "01a29bbd-3fb9-71f9-983d-7a521d9b8104",
+        "id": "01a2a298-bc30-767e-852e-8f782aad4c66",
         "rates": [
           1200,
           600
         ],
-        "fromAt": "2026-12-22T03:13:20.312Z",
-        "actorId": "01a29bbb-812d-7131-ad5b-4f8da39b3f82",
+        "fromAt": "2026-12-23T11:10:48.486Z",
+        "actorId": "01a2a296-12eb-70cb-afcc-5e538bedce48",
         "reason": "Higher rates for the spring promotion",
-        "createdAt": "2026-12-22T03:13:20.312Z"
+        "createdAt": "2026-12-23T11:10:48.486Z"
       }
     ],
     "total": 1

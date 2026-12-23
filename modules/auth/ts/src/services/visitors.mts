@@ -6,6 +6,7 @@ import { type Clock, systemClock } from '@launchwrighthq/kernel';
 import { devices, type FirstTouch, visitors } from '../schema/index.mts';
 import type { AuthActivity } from './activity.mts';
 import { DEFAULT_AUDIENCE } from './audiences.mts';
+import type { Continuation } from './continuation.mts';
 import { readCookie, setCookie } from './cookies.mts';
 import { randomToken, sha256Hex, signValue, verifySigned } from './crypto.mts';
 import { visitorAttached } from '../events.mts';
@@ -20,6 +21,12 @@ export interface VisitorSettings {
   claimMs: number;
   /** `auth.secret`: the key of the visitor claim. */
   secret: string;
+}
+
+/** The user that a confirm chose for a visitor, and the continuation of the join. */
+export interface PendingJoin {
+  userId: string;
+  continuation: Continuation | null;
 }
 
 const VALUE = /^[A-Za-z0-9_-]{43}$/;
@@ -149,28 +156,34 @@ export class VisitorService {
 
   /**
    * Sets the user that a Telegram confirm chose for a visitor. `audience` is the session audience
-   * of the confirm, default `default`: only a poll of that audience takes the user.
+   * of the confirm, default `default`: only a poll of that audience takes the user. `continuation`
+   * replaces the one of an earlier confirm.
    */
-  async setPending(tenantId: string, visitorId: string, userId: string, opts: WriteOptions & { audience?: string } = {}): Promise<void> {
+  async setPending(tenantId: string, visitorId: string, userId: string, opts: WriteOptions & { audience?: string; continuation?: Continuation | null } = {}): Promise<void> {
     await (opts.tx ?? this.db)
       .update(visitors)
-      .set({ pendingUserId: userId, pendingAudience: opts.audience ?? DEFAULT_AUDIENCE })
+      .set({ pendingUserId: userId, pendingAudience: opts.audience ?? DEFAULT_AUDIENCE, pendingContinuation: opts.continuation ?? null })
       .where(and(eq(visitors.tenantId, tenantId), eq(visitors.id, visitorId)));
+  }
+
+  /** `takeJoin` without the continuation. */
+  async takePending(tenantId: string, visitorId: string, opts: WriteOptions & { audience?: string } = {}): Promise<string | null> {
+    return (await this.takeJoin(tenantId, visitorId, opts))?.userId ?? null;
   }
 
   /**
    * Takes the pending user of a visitor under a row lock, so two polls never both win. A user
    * that a confirm of another session audience than `audience` (default `default`) set stays.
    */
-  async takePending(tenantId: string, visitorId: string, opts: WriteOptions & { audience?: string } = {}): Promise<string | null> {
+  async takeJoin(tenantId: string, visitorId: string, opts: WriteOptions & { audience?: string } = {}): Promise<PendingJoin | null> {
     const audience = opts.audience ?? DEFAULT_AUDIENCE;
-    if (opts.tx) return withTx(this, opts.tx).takePending(tenantId, visitorId, { audience });
+    if (opts.tx) return withTx(this, opts.tx).takeJoin(tenantId, visitorId, { audience });
     return this.db.transaction(async (tx) => {
       const where = and(eq(visitors.tenantId, tenantId), eq(visitors.id, visitorId), isNotNull(visitors.pendingUserId), pendingIn(audience));
-      const [row] = await tx.select({ pending: visitors.pendingUserId }).from(visitors).where(where).limit(1).for('update');
+      const [row] = await tx.select({ pending: visitors.pendingUserId, continuation: visitors.pendingContinuation }).from(visitors).where(where).limit(1).for('update');
       if (row?.pending == null) return null;
-      await tx.update(visitors).set({ pendingUserId: null, pendingAudience: null }).where(where);
-      return row.pending;
+      await tx.update(visitors).set({ pendingUserId: null, pendingAudience: null, pendingContinuation: null }).where(where);
+      return { userId: row.pending, continuation: row.continuation };
     });
   }
 

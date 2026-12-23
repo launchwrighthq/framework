@@ -4,28 +4,28 @@
   "query": "",
   "status": 200,
   "body": {
-    "id": "01a29bbb-992c-7635-8e21-066d0bfb787b",
+    "id": "01a2a296-6297-722d-90a1-b035916226b9",
     "kind": "partners.bot",
     "label": "Bot",
     "state": "rejected",
     "partner": {
-      "id": "01a29bbb-97ec-7167-b4ee-e23d72f4f736",
+      "id": "01a2a296-5f3a-7574-a1bc-243d40835a81",
       "slug": "harbor-reviews",
       "name": "Harbor Reviews"
     },
     "payload": {
-      "botId": "01a29bbb-9929-7780-9fae-31be0ce66d76",
-      "partnerId": "01a29bbb-97ec-7167-b4ee-e23d72f4f736"
+      "botId": "01a2a296-6292-75f2-bf05-d5e28a126db9",
+      "partnerId": "01a2a296-5f3a-7574-a1bc-243d40835a81"
     },
-    "requestedBy": "01a29bbb-97e4-7613-a9d5-51ecc2cbff3f",
-    "reviewedBy": "01a29bbd-40d0-73c2-85ba-5e5722809816",
+    "requestedBy": "01a2a296-5f27-7129-bf8c-31fad13cfd11",
+    "reviewedBy": "01a2a298-bea6-72c9-8fa4-4e54d55a886a",
     "reason": "The bot name is taken by another brand.",
     "lastError": null,
-    "createdAt": "2026-12-22T03:11:32.132Z",
-    "decidedAt": "2026-12-22T03:14:25.784Z",
+    "createdAt": "2026-12-23T11:08:14.463Z",
+    "decidedAt": "2026-12-23T11:12:50.444Z",
     "detail": {
       "bot": {
-        "id": "01a29bbb-9929-7780-9fae-31be0ce66d76",
+        "id": "01a2a296-6292-75f2-bf05-d5e28a126db9",
         "state": "rejected",
         "reason": "The bot name is taken by another brand.",
         "suggestedUsername": "night_shift_4_bot",
@@ -46,7 +46,7 @@
           "opens": 0,
           "registered": 0
         },
-        "createdAt": "2026-12-22T03:11:32.132Z",
+        "createdAt": "2026-12-23T11:08:14.463Z",
         "activatedAt": null,
         "deletedAt": null
       },

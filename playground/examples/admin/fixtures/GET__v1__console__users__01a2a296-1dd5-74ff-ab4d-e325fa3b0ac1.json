@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a2a296-1dd5-74ff-ab4d-e325fa3b0ac1",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2a296-1dd5-74ff-ab4d-e325fa3b0ac1",
+    "email": "maya.howard@example.com",
+    "displayName": "Maya Howard",
+    "locale": "en",
+    "status": "active",
+    "createdAt": "2026-12-18T04:07:56.862Z",
+    "identities": [],
+    "sessions": {
+      "live": 2,
+      "lastSeenAt": "2026-12-18T05:07:56.869Z"
+    }
+  }
+}

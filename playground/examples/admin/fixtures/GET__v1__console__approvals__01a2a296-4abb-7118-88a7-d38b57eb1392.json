@@ -1,0 +1,105 @@
+{
+  "method": "GET",
+  "path": "/v1/console/approvals/01a2a296-4abb-7118-88a7-d38b57eb1392",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2a296-4abb-7118-88a7-d38b57eb1392",
+    "kind": "partners.bot_update",
+    "payload": {
+      "face": {
+        "art": null,
+        "name": "Night Shift Live",
+        "welcomeText": "The late show starts at ten.",
+        "welcomeButton": "Listen"
+      },
+      "botId": "01a2a296-44aa-7430-86cb-3762fa6d8052",
+      "partnerId": "01a2a296-4058-767f-a7f5-60ef3efe254d"
+    },
+    "state": "pending",
+    "requestedBy": "01a2a296-4043-724e-b7c7-34853aa5258a",
+    "reviewedBy": null,
+    "reason": null,
+    "lastError": null,
+    "createdAt": "2026-12-23T11:08:08.364Z",
+    "decidedAt": null,
+    "detail": {
+      "bot": {
+        "bot": {
+          "id": "01a2a296-44aa-7430-86cb-3762fa6d8052",
+          "state": "active",
+          "reason": null,
+          "suggestedUsername": "morning_cast_1_bot",
+          "username": "morning_cast_1_bot",
+          "telegramBotId": "7000112",
+          "name": "Morning Cast",
+          "welcomeText": null,
+          "welcomeButton": null,
+          "art": null,
+          "note": null,
+          "editMode": "request",
+          "requestId": null,
+          "pendingEdit": {
+            "art": null,
+            "name": "Night Shift Live",
+            "welcomeText": "The late show starts at ten.",
+            "welcomeButton": "Listen",
+            "requestId": "01a2a296-4abb-7118-88a7-d38b57eb1392"
+          },
+          "link": {
+            "id": "5a0c2e5b-e9c9-42cc-88f8-1493a21d1aaf",
+            "code": 3,
+            "urls": [
+              {
+                "kind": "start",
+                "url": "https://t.me/morning_cast_1_bot?start=r_RLQHJfKEnN"
+              },
+              {
+                "kind": "startapp",
+                "url": "https://t.me/morning_cast_1_bot?startapp=r_RLQHJfKEnN"
+              },
+              {
+                "kind": "bare",
+                "url": "https://t.me/morning_cast_1_bot"
+              }
+            ]
+          },
+          "figures": {
+            "starts": 3,
+            "blocked": 0,
+            "opens": 1,
+            "registered": 1
+          },
+          "createdAt": "2026-12-23T11:08:06.804Z",
+          "activatedAt": "2026-12-23T11:08:07.912Z",
+          "deletedAt": null
+        },
+        "lease": {
+          "state": "active",
+          "creatingBy": "7000101",
+          "steps": {
+            "done": [
+              "token",
+              "webhook",
+              "profile",
+              "commands",
+              "menu",
+              "link",
+              "activate"
+            ],
+            "failed": null,
+            "photo": null
+          },
+          "botId": "7000112"
+        },
+        "pooledMatch": null
+      },
+      "proposed": {
+        "name": "Night Shift Live",
+        "welcomeText": "The late show starts at ten.",
+        "welcomeButton": "Listen",
+        "art": null
+      }
+    }
+  }
+}

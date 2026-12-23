@@ -9,6 +9,11 @@ export interface RoleChangedPayload {
   tenantId: string | null;
 }
 
+export interface RoleUpdatedPayload extends RoleChangedPayload {
+  /** The new label. */
+  label: string;
+}
+
 export interface RoleAssignmentPayload {
   userId: string;
   roleId: string;
@@ -23,6 +28,7 @@ export interface RolePermissionsPayload {
 }
 
 export const roleCreated = defineEvent<RoleChangedPayload>('rbac.role_created');
+export const roleUpdated = defineEvent<RoleUpdatedPayload>('rbac.role_updated');
 export const roleDeleted = defineEvent<RoleChangedPayload>('rbac.role_deleted');
 export const roleAssigned = defineEvent<RoleAssignmentPayload>('rbac.role_assigned');
 export const roleUnassigned = defineEvent<RoleAssignmentPayload>('rbac.role_unassigned');

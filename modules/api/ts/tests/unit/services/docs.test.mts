@@ -65,3 +65,31 @@ describe('endpoint title and split examples', () => {
     expect(doc.paths['/v1/aliases/{id}']!.post!.requestBody.content['application/json'].examples).toEqual({ 'By parts': { value: { local: 'shop' } } });
   });
 });
+
+describe('the access rule of a route', () => {
+  const plain = endpoint({ summary: 'Read it', permission: null, handle: () => null });
+  const own = endpoint({ summary: 'Own it', permission: 'aliases.read', handle: () => null });
+  const cat = buildCatalogue([
+    routes((r) =>
+      r.api({ version: 'v1' }, (a) => {
+        a.get('/open', plain);
+        a.get('/signed', plain, { auth: ['session', 'api-key'] });
+        a.get('/guarded', plain, { auth: 'session', permission: 'admin.read' });
+        a.get('/both', own, { permission: 'admin.read' });
+      }),
+    ),
+  ]);
+  const doc = openApiDocument(cat, 'v1', { title: 'API', baseUrl: 'https://api.example.com' }) as { paths: Record<string, Record<string, Record<string, any>>> };
+  const facts = (path: string): unknown[] => {
+    const op = doc.paths[path]!.get!;
+    const page = docsPages(cat).find((p) => p.path === path)!;
+    return [op['x-permission'], Object.keys(op.responses), page.permission, page.markdown.split('\n').find((l) => l.startsWith('Permission:'))];
+  };
+
+  it('shows the permission and the auth of the route guard in OpenAPI and in the docs', () => {
+    expect(facts('/v1/open')).toEqual([null, ['200'], null, 'Permission: none (public).']);
+    expect(facts('/v1/signed')).toEqual([null, ['200', '401', '403'], null, 'Permission: none. Auth: `session` or `api-key`.']);
+    expect(facts('/v1/guarded')).toEqual(['admin.read', ['200', '401', '403'], 'admin.read', 'Permission: `admin.read`.']);
+    expect(facts('/v1/both')).toEqual(['aliases.read', ['200', '401', '403'], 'aliases.read', 'Permission: `aliases.read`.']);
+  });
+});

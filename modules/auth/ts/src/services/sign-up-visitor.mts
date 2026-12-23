@@ -2,12 +2,19 @@
 // started in: an email code or a magic link opens elsewhere, and "Continue in Telegram" ends in the
 // Mini App. Each of them names the visitor that started it.
 import { type Db, withTx } from '@launchwrighthq/db';
+import type { AuthConfig } from '../config.mts';
 import type { VerifiedIdentity } from '../drivers/method/contract.mts';
 import type { AuthDeps, SignInRequest } from './auth.mts';
 import { askedForCode } from './challenges.mts';
 import type { VisitorRow } from './visitors.mts';
 
 const PLACE = '{token}';
+
+/** The "Continue in Telegram" URL template of a request: `auth.handoff.telegram`, a string or a function of the request. */
+export async function telegramHandoff(config: Pick<AuthConfig, 'handoff'>, req: SignInRequest): Promise<string | undefined> {
+  const { telegram } = config.handoff;
+  return typeof telegram === 'function' ? req.telegramHandoff?.() : telegram;
+}
 
 /** The token in the start parameter of a launch, by the `startapp` value of the template `auth.handoff.telegram`. */
 export function startParamToken(template: string | undefined, startParam: string): string | undefined {
@@ -26,15 +33,15 @@ export function startParamToken(template: string | undefined, startParam: string
  * first one with a referral wins, so a code that a stranger asked for never replaces the referral of
  * the browser that signs up. A request whose visitor asked for a code or a link too counts alone
  * against the other browser. Without a referral the first one that exists counts. A visitor of
- * another user gives nothing to a sign-up in another browser.
+ * another user gives nothing to a sign-up in another browser. `template` is the URL of `telegramHandoff`.
  */
-export async function signUpVisitor(deps: Pick<AuthDeps, 'visitors' | 'linkTokens' | 'config'>, tx: Db, req: SignInRequest, identity: VerifiedIdentity): Promise<string | null> {
+export async function signUpVisitor(deps: Pick<AuthDeps, 'visitors' | 'linkTokens'>, tx: Db, req: SignInRequest, identity: VerifiedIdentity, template: string | undefined): Promise<string | null> {
   const visitors = withTx(deps.visitors, tx);
   const free = async (id: string | null | undefined): Promise<VisitorRow | undefined> => {
     const row = id == null ? undefined : await visitors.get(req.tenantId, id);
     return row?.userId === null ? row : undefined;
   };
-  const token = identity.startParam === undefined ? undefined : startParamToken(deps.config.handoff.telegram, identity.startParam);
+  const token = identity.startParam === undefined ? undefined : startParamToken(template, identity.startParam);
   const handoff = token === undefined ? null : await withTx(deps.linkTokens, tx).peek(req.tenantId, token, 'visitor-sign-in');
   const own = req.visitorCookie === undefined ? undefined : await visitors.find(req.tenantId, req.visitorCookie);
   const other = own === undefined || identity.email === undefined || !(await askedForCode(tx, req.tenantId, identity.email, own.id)) ? await free(identity.visitorId) : undefined;

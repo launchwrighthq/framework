@@ -367,7 +367,11 @@ selects one. The users list links each email to the user page.
 
 A page whose endpoint does not answer yet (`http.not_found`) shows a notice that names the
 module and the endpoint. The approvals page shows the request of each kind with the component of
-`defineReview(kind, Component)`, else the payload as JSON. The settings page builds one zod form
+`defineReview(kind, Component)`, else the payload as JSON. The component gets `request` with the
+`detail` that the kind loads, and `setInput(input)`, which sets the input that an approval posts.
+`setInput` is absent when the reader cannot approve the request. An approved request that its kind
+keeps open offers only Reject. When the detail does not load, the page shows a notice and
+`request.detailFailed` is true. The settings page builds one zod form
 per key from `describe()` of the config module. A feature flag (type `flag`) shows as a toggle
 with its rollout: every user, a percent of the users or tenants, or listed ids. Every save and
 every reset asks for a reason. Each save writes the `audit` row `console.settings.set`, and each

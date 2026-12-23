@@ -127,6 +127,8 @@ describe('the bot request on the operator queue', () => {
     expect(open.rows.map((r: { state: string }) => r.state)).toEqual(['pending']);
     const again = await op(`/partner-requests/${open.rows[0].id}/approve`, { json: {} });
     expect([again.status, (await again.json()).error.code]).toEqual([409, 'approvals.held.conflict']);
+    const rejected = await op(`/partner-requests/${open.rows[0].id}/reject`, { json: { reason: 'late' } });
+    expect([rejected.status, (await rejected.json()).error.code]).toEqual([409, 'partners.bot.moved']);
     expect((await (await kind(`/bots/${id}?range=all`)).json()).bot.requestId).toBeNull();
     await op(`/partner-bots/${id}/creating`, { json: {} });
     await t.manager.created(OPERATOR_TG, BOT);

@@ -13,8 +13,8 @@ sources:
   - modules/api/README.md
   - modules/auth/ts/src/routes.mts
 synced:
-  commit: 9f0160f6a
-  hash: sha256:5109e7394301244df6c98ee2f5efa7e04e5a0a2aa4fb350371a3c1539f9ce5ce
+  commit: 616547c53
+  hash: sha256:1ae65cf02d8e5df3d43c4b3220b865e98a745be8b3ae448f365f895cb4baf9b5
 ---
 
 # Authorization
@@ -141,10 +141,15 @@ await rbac.assign(system, userId, editor.id);
 
 | Method | Needs |
 |---|---|
-| `createRole`, `deleteRole` | `roles.write` in the tenant of the role. `deleteRole` also needs every leaf of the role (`rbac.delete.not-held`), and `force` for a role that a user still holds (`rbac.role.assigned`). |
+| `createRole`, `updateRole`, `deleteRole` | `roles.write` in the tenant of the role. `deleteRole` also needs every leaf of the role (`rbac.delete.not-held`), and `force` for a role that a user still holds (`rbac.role.assigned`). |
 | `grant`, `revoke` | `roles.write` in the tenant of the role. |
 | `assign`, `unassign` | `roles.assign` in the tenant of the assignment. |
 | `listRoles`, `getRole`, `roleMembers` | `roles.read` in that tenant. |
+
+`updateRole(actor, roleId, { label })` changes the label of a role. The slug, the leaves and the
+assignments stay. The owner role cannot change (`rbac.role.reserved`). Unique keys of the tables hold
+one role per slug in a scope and one assignment per user, role and tenant, also when two calls run at
+once.
 
 A missing `roles.*` leaf throws `rbac.denied`. Each check reads the database and has no cache, so a
 revoke applies at the next request.
@@ -348,8 +353,8 @@ describe('the editor role', () => {
 ```
 
 Each method of `RbacStore` that writes (`grant`, `revoke`, `assign`, `unassign`, `createRole`,
-`deleteRole` and `ensureOwnerRole`) emits an event in the transaction of the change, and only when
-a row changed: `roleCreated`, `roleDeleted`, `roleAssigned`, `roleUnassigned`, `permissionsGranted`
+`updateRole`, `deleteRole` and `ensureOwnerRole`) emits an event in the transaction of the change, and only when
+a row changed: `roleCreated`, `roleUpdated`, `roleDeleted`, `roleAssigned`, `roleUnassigned`, `permissionsGranted`
 and `permissionsRevoked`. The outbox row commits or rolls back with the change, and an in-process
 handler runs after the commit. `contracts/events/rbac.json` lists the payloads. Each method takes an
 optional `{ tx }`. With it, the method and its
@@ -362,4 +367,4 @@ Transaction](../architecture/kernel-container.md#joining-a-transaction).
 - [CLI commands](../reference/cli.md): `lw rbac types`.
 - [Authentication](authentication.md): the session actor, and `totp.requiredFor` for roles.
 - [Tenancy](tenancy.md): tenant scope of roles and assignments.
-- [Audit Log](audit-log.md): the row of `deleteRole` and of `audit: true` endpoints.
+- [Audit Log](audit-log.md): the rows of `updateRole` and `deleteRole`, and of `audit: true` endpoints.

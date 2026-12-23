@@ -2,8 +2,9 @@
 // generated `tables.py` of the Python app. One class per version and resource, one method per
 // endpoint, with the same names as the TS client in snake case.
 import { pascal, snake as snakeWords } from '@launchwrighthq/kernel/text';
-import type { Catalogue } from './catalogue.mts';
+import type { Catalogue, CatalogueEntry } from './catalogue.mts';
 import { clientName } from './client.mts';
+import type { UploadKind } from './endpoint.mts';
 import { jsonSchema } from './openapi.mts';
 
 const PY_KEYWORDS = new Set([
@@ -27,7 +28,18 @@ const fit = (line: string): string => (line.length > 100 ? `${line}  # noqa: E50
 /** A Python string literal. */
 const str = (text: string): string => JSON.stringify(text);
 
-const RUNTIME = `class ApiClientError(Exception):
+const RUNTIME = `def _text(value: Any) -> str:
+    """A value of the path or the query. A number is a plain decimal, never 1e-05."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, float):
+        value = Decimal(repr(value))
+    if isinstance(value, Decimal):
+        return format(value, "f")
+    return json.dumps(value) if isinstance(value, (dict, list)) else str(value)
+
+
+class ApiClientError(Exception):
     """A refusal of the API: the HTTP status and the error code of the body."""
 
     def __init__(self, status: int, code: str, message: str, body: Any) -> None:
@@ -49,6 +61,8 @@ class _Transport:
         path: str,
         data: Mapping[str, Any] | None,
         idempotency_key: str | None,
+        content: bytes | Iterable[bytes] | None = None,
+        files: Mapping[str, Any] | None = None,
     ) -> Any:
         rest = dict(data or {})
 
@@ -56,18 +70,21 @@ class _Transport:
             value = rest.pop(match.group(1), None)
             if value is None:
                 raise TypeError(f"Missing path parameter {match.group(1)}")
-            return quote(str(value), safe="")
+            return quote(_text(value), safe="")
 
         url = self._base_url + re.sub(r":([A-Za-z0-9_]+)", fill, path)
         headers = {"accept": "application/json", **self._headers}
         if idempotency_key is not None and method != "GET":
             headers["idempotency-key"] = idempotency_key
-        if method in ("GET", "DELETE"):
-            params = {
-                k: json.dumps(v) if isinstance(v, (dict, list)) else str(v)
-                for k, v in rest.items()
-                if v is not None
-            }
+        params = {k: _text(v) for k, v in rest.items() if v is not None}
+        if content is not None:
+            headers.setdefault("content-type", "application/octet-stream")
+            res = self._client.request(
+                method, url, params=params, content=content, headers=headers
+            )
+        elif files is not None:
+            res = self._client.request(method, url, params=params, files=files, headers=headers)
+        elif method in ("GET", "DELETE"):
             res = self._client.request(method, url, params=params, headers=headers)
         else:
             res = self._client.request(method, url, json=rest, headers=headers)
@@ -87,6 +104,29 @@ class _Transport:
         return body
 `;
 
+/** The file argument of an upload method, and how it goes to the transport. */
+const UPLOAD_ARG: Readonly<Record<UploadKind, { param: string; pass: string }>> = {
+  binary: { param: 'content: bytes | Iterable[bytes]', pass: ', content=content' },
+  multipart: { param: 'files: Mapping[str, Any]', pass: ', files=files' },
+};
+
+/** The lines of one method. The line breaks are those of `ruff format`: one line when it fits in 100 columns. */
+function methodSource(entry: CatalogueEntry, action: string): string[] {
+  const { input, summary, upload } = entry.endpoint;
+  const required = (jsonSchema(input, 'input').required ?? []).length > 0;
+  const file = upload === undefined ? undefined : UPLOAD_ARG[upload];
+  const params = ['self', ...(file === undefined ? [] : [file.param]), required ? 'data: Mapping[str, Any]' : 'data: Mapping[str, Any] | None = None', ...(file === undefined ? ['*', 'idempotency_key: str | None = None'] : [])];
+  const line = `        ${params.join(', ')}`;
+  const head = `    def ${snake(action)}(${params.join(', ')}) -> Any:`;
+  const broken = line.length <= 100 ? [line] : params.map((p) => `        ${p},`);
+  return [
+    ...(head.length <= 100 ? [head] : [`    def ${snake(action)}(`, ...broken, '    ) -> Any:']),
+    fit(`        """${summary.replace(/"""/g, "'''").replace(/\\/g, '\\\\')}: \`${entry.method} ${entry.path}\`."""`),
+    fit(`        return self._t.call(${str(entry.method)}, ${str(entry.path)}, data, ${file === undefined ? 'idempotency_key' : `None${file.pass}`})`),
+    '',
+  ];
+}
+
 /** The Python source of the client of every versioned entry. Call `renderClient` first: it refuses two entries with one client name. */
 export function renderPythonClient(catalogue: Catalogue): string {
   const tree = new Map<string, Map<string, string[]>>();
@@ -95,17 +135,7 @@ export function renderPythonClient(catalogue: Catalogue): string {
       const [resource, action] = clientName(entry);
       const byVersion = tree.get(version) ?? new Map<string, string[]>();
       const methods = byVersion.get(resource) ?? [];
-      const required = (jsonSchema(entry.endpoint.input, 'input').required ?? []).length > 0;
-      const arg = required ? 'data: Mapping[str, Any]' : 'data: Mapping[str, Any] | None = None';
-      // The line breaks of `ruff format`: one line when it fits in 100 columns.
-      const params = `self, ${arg}, *, idempotency_key: str | None = None`;
-      const head = `    def ${snake(action)}(${params}) -> Any:`;
-      methods.push(
-        ...(head.length <= 100 ? [head] : [`    def ${snake(action)}(`, `        ${params}`, '    ) -> Any:']),
-        fit(`        """${entry.endpoint.summary.replace(/"""/g, "'''").replace(/\\/g, '\\\\')}: \`${entry.method} ${entry.path}\`."""`),
-        fit(`        return self._t.call(${str(entry.method)}, ${str(entry.path)}, data, idempotency_key)`),
-        '',
-      );
+      methods.push(...methodSource(entry, action));
       byVersion.set(resource, methods);
       tree.set(version, byVersion);
     }
@@ -130,7 +160,8 @@ export function renderPythonClient(catalogue: Catalogue): string {
     '',
     'import json',
     'import re',
-    'from collections.abc import Mapping',
+    'from collections.abc import Iterable, Mapping',
+    'from decimal import Decimal',
     'from typing import Any',
     'from urllib.parse import quote',
     '',
