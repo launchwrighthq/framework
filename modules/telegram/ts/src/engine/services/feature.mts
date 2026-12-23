@@ -23,13 +23,18 @@ export interface ActionDef {
   access?: AccessRule;
 }
 
-/** A handler of message text (no command, or a command that no feature knows). */
+/** A handler of message text or a caption (no command, or a command that no feature knows). */
 export interface MessageDef {
   /** The global order across all features, ascending. */
   priority: number;
   /** Calls `next()` when the message is not for it. */
   run: Middleware;
   access?: AccessRule;
+  /**
+   * Also takes a message with no text and no caption, such as a photo, a contact or a service
+   * message. A running wizard does not take such a message. Default false.
+   */
+  withoutText?: boolean;
 }
 
 /** One line of /help. `key` is an i18n key. */

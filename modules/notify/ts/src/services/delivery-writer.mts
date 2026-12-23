@@ -27,6 +27,8 @@ export interface DeliveryDraft {
   /** True: the row gets an open mark for its tracked links. */
   tracked?: boolean;
   conversion?: string | null;
+  /** The id that the conversion is about: `conversion.subject` of the definition. */
+  conversionSubject?: string | null;
 }
 
 /** A row that `writeDelivery` added. A draft that hit the unique index of source, user, channel and address is not here. */
@@ -47,7 +49,7 @@ export interface DeliveryJob {
   tenantId: string | null;
 }
 
-/** Rows per insert statement: 1,000 rows of 16 columns stay under the 65,535 parameters of Postgres. */
+/** Rows per insert statement: 1,000 rows of 18 columns stay under the 65,535 parameters of Postgres. */
 const CHUNK = 1000;
 
 /** `rows` in slices of at most 1,000, one slice per insert statement. */

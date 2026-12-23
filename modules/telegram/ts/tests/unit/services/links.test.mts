@@ -64,6 +64,18 @@ describe('TelegramLinks', () => {
     expect(await db.select().from(links)).toHaveLength(1);
   });
 
+  it('keeps a spent and a replaced token out of the start payload of the user', async () => {
+    const tracked = harness({ db, users, features: [linksFeature({ links: () => service })] });
+    const bot = (await tracked.registry.get(BOT_A.id))!;
+    const open = (payload: string) => tracked.runtime.process(bot, makeUpdate.command('start', payload));
+    const replaced = await service.mint('app-user-1', BOT_A.id);
+    const spent = await service.mint('app-user-1', BOT_A.id);
+    for (const { token } of [spent, spent, replaced]) await open(token);
+    expect((await users.get(BOT_A.id, TEST_USER.id))?.startPayload).toBeNull();
+    await open('spring');
+    expect((await users.get(BOT_A.id, TEST_USER.id))?.startPayload).toBe('spring');
+  });
+
   it('ends the older token of a user at the next mint', async () => {
     const first = await service.mint('app-user-1', BOT_A.id);
     await service.mint('app-user-1', BOT_A.id);

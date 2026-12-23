@@ -2,20 +2,20 @@
 // after the channel result.
 import type { Db } from '@launchwrighthq/db';
 import { errorCode, messageOf } from '@launchwrighthq/kernel';
-import { backoffMs, outbox } from '@launchwrighthq/queue';
+import { backoffMs } from '@launchwrighthq/queue';
 import { and, count, eq, gt, inArray, lte, min, ne } from 'drizzle-orm';
 import type { NotifyConfig } from '../config.mts';
 import type { ChannelMessage, ChannelResult } from '../drivers/channel/contract.mts';
-import { addressGone } from '../events.mts';
 import { deliveries } from '../schema.mts';
-import type { DeliveryRow } from './deliveries.mts';
+import { type DeliveryRow, inTenantOf } from './deliveries.mts';
 import type { DeliveryWriter } from './delivery-writer.mts';
+import { dropGoneAddress } from './gone-address.mts';
 import { CAP_LOCK, lockKeys } from './locks.mts';
 import type { NotifyDeps } from './notify-deps.mts';
 import type { MessageRenderer } from './rendering.mts';
 import type { Subscriptions } from './subscriptions.mts';
 
-/** What `deliver()` did with one job. */
+/** What `deliver()` did with one job. `skipped`: a stale job, or a renderer that gave null. */
 export type DeliverOutcome = 'sent' | 'retry' | 'failed' | 'deferred' | 'waiting' | 'skipped';
 
 export interface SenderDeps {
@@ -56,7 +56,7 @@ export class DeliverySender {
       await this.reschedule(row, freeAt, now);
       return 'deferred';
     }
-    let message: ChannelMessage;
+    let message: ChannelMessage | null;
     try {
       message = await this.parts.renderer.render(row);
     } catch (err) {
@@ -64,6 +64,14 @@ export class DeliverySender {
       this.parts.deps.log()?.warn('notify.render.failed', { type: row.type, channel: row.channel, delivery: row.id, error: messageOf(err) });
       // eslint-disable-next-line no-restricted-syntax -- fail() records the render error on the delivery row.
       return 'failed';
+    }
+    if (message === null) {
+      // `sentAt: null` gives back the send budget that `reserve` took.
+      await this.db
+        .update(deliveries)
+        .set({ state: 'skipped', sentAt: null, lastError: null })
+        .where(and(eq(deliveries.id, row.id), inTenantOf(row), eq(deliveries.state, 'pending')));
+      return 'skipped';
     }
     return this.settle(row, await this.send(row, message), now);
   }
@@ -97,6 +105,12 @@ export class DeliverySender {
       return 'sent';
     }
     if ('retry' in result) {
+      // A paused provider took no send, so the row waits its turn and keeps its attempts.
+      if (result.paused === true) {
+        const pause = result.retry ?? backoffMs(1, this.parts.settings.backoff);
+        await this.reschedule(row, new Date(now.getTime() + pause), now, { lastError: result.reason, sentAt: null });
+        return 'retry';
+      }
       const attempts = row.attempts + 1;
       if (attempts >= this.parts.settings.maxAttempts) {
         await this.fail(row, result.reason, false, attempts);
@@ -155,17 +169,12 @@ export class DeliverySender {
 
   /** Marks a row failed. A `gone` address of a subscription channel is deleted, and `notify.address_gone` is written. */
   private async fail(row: DeliveryRow, reason: string, gone: boolean, attempts = row.attempts): Promise<void> {
-    const subscription = gone && this.parts.deps.channels.driver(row.channel).supports('subscriptions');
     await this.db.transaction(async (tx) => {
       await tx
         .update(deliveries)
         .set({ state: 'failed', lastError: reason, attempts, sentAt: null })
         .where(and(eq(deliveries.id, row.id), eq(deliveries.state, 'pending')));
-      // `within` puts the `notify.subscription_removed` row of the delete in this transaction.
-      if (subscription) await outbox.within(tx, () => this.parts.subscriptions.unsubscribe(row.channel, row.address, tx), { tenantId: row.tenantId });
-      if (gone) {
-        await outbox.write(tx, { name: addressGone.name, payload: { userId: row.userId, channel: row.channel, deliveryId: row.id }, tenantId: row.tenantId });
-      }
+      if (gone) await dropGoneAddress(tx, { channels: this.parts.deps.channels, subscriptions: this.parts.subscriptions }, row);
     });
     this.parts.deps.log()?.warn('notify.delivery.failed', { type: row.type, channel: row.channel, delivery: row.id, reason, gone });
   }

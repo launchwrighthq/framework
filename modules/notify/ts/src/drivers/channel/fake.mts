@@ -1,6 +1,6 @@
 import { BaseDriver, LaunchwrightError, z } from '@launchwrighthq/kernel';
 import { badAddress } from '../../services/http.mts';
-import { CHANNEL_CAPABILITIES, CHANNEL_SPEC_VERSION, type Channel, type ChannelLimits, type ChannelMessage, type ChannelRecipient, type ChannelResult } from './contract.mts';
+import { CHANNEL_CAPABILITIES, CHANNEL_SPEC_VERSION, type Channel, type ChannelLimits, type ChannelMessage, type ChannelRecipient, type ChannelResult, type ReceiptsResult, refuseMedia } from './contract.mts';
 
 /** Config of the `fake` channel. */
 export const fakeChannelConfig = z.strictObject({
@@ -35,9 +35,16 @@ export class FakeChannel extends BaseDriver implements Channel {
 
   async send(recipient: ChannelRecipient, message: ChannelMessage): Promise<ChannelResult> {
     if (recipient.address.startsWith('invalid')) badAddress(this.name, 'valid');
+    const refused = refuseMedia(this, message);
+    if (refused !== undefined) return refused;
     const result = this.answers.shift() ?? { ok: true, id: `fake-${this.sent.length + 1}` };
     this.sent.push({ recipient: { ...recipient }, message: structuredClone(message), result });
     return result;
+  }
+
+  /** Every message has a good receipt. */
+  async receipts(ids: readonly string[]): Promise<ReceiptsResult> {
+    return { receipts: new Map(ids.map((id) => [id, { ok: true }])) };
   }
 
   /** The next sends give these results, in order. */

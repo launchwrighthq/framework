@@ -111,7 +111,6 @@ modules/notify/ts/src/services/campaigns.mts CampaignDeliveries.releaseChunk upd
 modules/notify/ts/src/services/digest.mts DigestSweep.roll update digestItems
 modules/notify/ts/src/services/digest.mts DigestSweep.sweep select digestItems
 modules/notify/ts/src/services/fold-hook.mts keepInto delete preferences
-modules/notify/ts/src/services/fold-hook.mts keepInto sql preferences
 modules/notify/ts/src/services/fold-hook.mts moveWaiting sql deliveries
 modules/notify/ts/src/services/fold-hook.mts moveWaiting sql digestItems
 modules/notify/ts/src/services/fold-hook.mts moveWaiting update deliveries
@@ -127,6 +126,7 @@ modules/notify/ts/src/services/inbox.mts Inbox.list select inbox
 modules/notify/ts/src/services/inbox.mts Inbox.markRead update inbox
 modules/notify/ts/src/services/inbox.mts Inbox.remove delete inbox
 modules/notify/ts/src/services/inbox.mts Inbox.unreadCount select inbox
+modules/notify/ts/src/services/receipts.mts ReceiptReader.page select deliveries
 modules/notify/ts/src/services/retention.mts pruneNotify delete deliveries
 modules/notify/ts/src/services/retention.mts pruneNotify delete digestItems
 modules/notify/ts/src/services/retention.mts pruneNotify delete inbox
@@ -142,6 +142,7 @@ modules/notify/ts/src/services/sending.mts DeliverySender.reserve update deliver
 modules/notify/ts/src/services/sending.mts DeliverySender.settle update deliveries
 modules/notify/ts/src/services/subscriptions.mts Subscriptions.addresses select subscriptions
 modules/notify/ts/src/services/subscriptions.mts Subscriptions.dropDevice delete subscriptions
+modules/notify/ts/src/services/subscriptions.mts Subscriptions.holds select subscriptions
 modules/notify/ts/src/services/subscriptions.mts Subscriptions.list select subscriptions
 modules/notify/ts/src/services/subscriptions.mts Subscriptions.subscribeAs select subscriptions
 modules/notify/ts/src/services/subscriptions.mts Subscriptions.subscribeAs update subscriptions
@@ -149,6 +150,8 @@ modules/notify/ts/src/services/subscriptions.mts Subscriptions.touch update subs
 modules/notify/ts/src/services/subscriptions.mts Subscriptions.unsubscribe delete subscriptions
 modules/notify/ts/src/services/subscriptions.mts Subscriptions.unsubscribeById delete subscriptions
 modules/notify/ts/src/services/subscriptions.mts Subscriptions.unsubscribeOwned delete subscriptions
+modules/notify/ts/src/services/subscriptions.mts endWaiting delete digestItems
+modules/notify/ts/src/services/subscriptions.mts endWaiting update deliveries
 modules/notify/ts/src/services/tracking.mts DeliveryTracking.convert select deliveries
 modules/notify/ts/src/services/tracking.mts DeliveryTracking.convert update deliveries
 modules/notify/ts/src/services/tracking.mts DeliveryTracking.opened update deliveries

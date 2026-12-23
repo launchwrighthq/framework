@@ -328,7 +328,8 @@ await startClient({ pages, root, mini: { chrome: chromeColors(tokens) } });
 | `manifestResponse(manifest)` | The response. A manifest with a claim token is `no-store`. |
 | `precacheServiceWorker(opts)` | A Vite plugin. It stamps the hashed output files and a build id into the worker and writes `sw.js`. |
 | `serviceWorkerSource(opts)` | The default worker: precache, network first for navigations, no cache for `/auth/`, `/_lw/`, `/oauth/`, `/mcp` and `/v<n>/`, Web Push notifications. |
-| `subscribePush({ vapidPublicKey, path })` | Asks for permission, subscribes and posts the subscription to the `notify` route. |
+| `subscribePush({ vapidPublicKey, path })` | Asks for permission, subscribes and posts the subscription to the `notify` route. When another account holds the subscription of this browser (409 `notify.subscription.taken`), it makes a new one and posts once more. A new subscription whose post failed is removed. A visitor before sign-in uses `path` `/v1/notifications/push-subscriptions/visitor`. |
+| `installSecret(store)` | The secret of one install of a native app: 32 random bytes as hex, made at the first call and kept in the `SecretStore` of the app (`get`, `set`, such as the device keychain). Send it as `installSecret` with the Expo push token. `notify` then moves the token to the next account of the same install only. |
 | `takeSessionClaim()`, `claimSession(token, { path })` | Session carry-over: the token in `start_url` of the installed app goes to the claim route, which sets the session cookie. The `auth` route is `POST /auth/handoff/claim`. |
 
 ## Device and bearer session

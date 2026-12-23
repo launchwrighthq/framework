@@ -68,6 +68,16 @@ export interface EndpointInput {
   active?: boolean | undefined;
   /** Set at create only. Absent: the endpoint belongs to the tenant. */
   owner?: EndpointOwner | undefined;
+  /**
+   * The signing secret, for a receiver that has its own key: 32 to 256 printable ASCII characters
+   * without a space. Set at create only; `rotateSecret` changes it. Absent: the service makes one.
+   */
+  secret?: string | undefined;
+}
+
+/** `secret` is the new signing secret, with the rules of `EndpointInput.secret`. Absent: the service makes one. */
+export interface RotateOptions extends WriteOptions {
+  secret?: string | undefined;
 }
 
 /**
@@ -75,7 +85,7 @@ export interface EndpointInput {
  * the endpoint off as the service does: `disabled_at` and the reason, for example `account`. A null
  * reason sets `disabled_at` and no reason, for an endpoint that its owner turns off.
  */
-export type EndpointPatch = { [K in keyof EndpointInput]?: EndpointInput[K] | undefined } & { disabledReason?: string | null | undefined };
+export type EndpointPatch = { [K in Exclude<keyof EndpointInput, 'secret'>]?: EndpointInput[K] | undefined } & { disabledReason?: string | null | undefined };
 
 /** An event for `send`. `id` is the `id` field of the body; a new UUID v7 when absent. */
 export interface OutboundEvent {
@@ -117,7 +127,7 @@ export class WebhookService {
 
   // Endpoints. Each call needs `webhooks.read` or `webhooks.write` in `actor.tenantId`.
 
-  /** Adds an endpoint. Returns it with its new signing secret. The secret is shown once; the table keeps it sealed. */
+  /** Adds an endpoint. Returns it with its signing secret: `input.secret`, or a new one. The table keeps it sealed. */
   createEndpoint(actor: Actor, input: EndpointInput, opts: WriteOptions = {}): Promise<{ endpoint: Endpoint; secret: string }> {
     return this.endpoints.createEndpoint(actor, input, opts);
   }
@@ -132,8 +142,8 @@ export class WebhookService {
     return this.endpoints.deleteEndpoint(actor, id, opts);
   }
 
-  /** Replaces the signing secret and returns the new one. The old secret stops working at once. */
-  rotateSecret(actor: Actor, id: string, opts: WriteOptions = {}): Promise<string> {
+  /** Replaces the signing secret with `opts.secret`, or a new one, and returns it. The old secret stops working at once. */
+  rotateSecret(actor: Actor, id: string, opts: RotateOptions = {}): Promise<string> {
     return this.endpoints.rotateSecret(actor, id, opts);
   }
 

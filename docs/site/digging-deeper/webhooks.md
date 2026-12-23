@@ -20,8 +20,8 @@ sources:
   - modules/webhooks/py/src/launchwright/webhooks/__init__.py
   - modules/webhooks/py/src/launchwright/webhooks/services/inbound.py
 synced:
-  commit: c6c700281
-  hash: sha256:85d8449ced051e39f960de8ae3116860fa3f75768c136682075c68fbab98d4b2
+  commit: 2f1370342
+  hash: sha256:27ef043116e2c87da29dbe6ae7eb29af9decef8c7cda20bca8ce4e6bf5866aa9
 ---
 
 # Webhooks
@@ -135,11 +135,14 @@ names such as `episode.published`, prefix patterns such as `episode.*`, or `*`. 
 dotted snake case. A secret is `secretPrefix` and 32 random bytes as base64url. A project that keeps
 an older contract sets its own prefix, for example `secretPrefix: 'whsec_'`.
 
+A receiver that has its own key gives it as `secret` to `createEndpoint` or `rotateSecret`. It is 32 to
+256 printable ASCII characters without a space. Another value throws `webhooks.endpoint.invalid`.
+
 | Method | What it does |
 |---|---|
 | `updateEndpoint(actor, id, patch)` | Changes `url`, `events`, `description` or `active`. A new URL passes the check again. `disabledReason` (1 to 64 characters) goes with `active: false` and sets `disabled_at` and `disabled_reason`, for example `account`. A null `disabledReason` sets `disabled_at` and no reason. Without `active: false` it throws `webhooks.endpoint.invalid`. |
 | `deleteEndpoint(actor, id)` | Removes the endpoint and its delivery log. |
-| `rotateSecret(actor, id)` | Makes a new secret and returns it. The old one stops working at once. |
+| `rotateSecret(actor, id, { secret? })` | Makes a new secret, or takes `secret`, and returns it. The old one stops working at once. |
 | `listEndpoints(actor)`, `getEndpoint(actor, id)` | The endpoints of the tenant, never with the secret. |
 | `pageEndpoints(actor, { limit?, offset? })` | One page as `{ rows, total }`, newest first. |
 | `listDeliveries(actor, { endpointId?, status?, limit?, offset? })` | The delivery log, newest first. `limit` is 1 to 200. |
@@ -207,7 +210,8 @@ keeps an older contract. `header`, `eventHeader`, `deliveryHeader` and `userAgen
 headers, `version` names the entry of the signature header, `content: 't.body'` signs `<t>.<body>`
 without the delivery id, and `envelope` renames the body fields. A null in `envelope` leaves a field
 out. A null `data` puts the fields of the payload object at the root, before the envelope fields, so
-the body is `{ ...payload, event, delivery }`.
+the body is `{ ...payload, event, delivery }`. With every `envelope` field null, the body is the
+payload object alone, and only the event header names the event.
 
 ### Attempts and Retries {#attempts-and-retries}
 
@@ -330,6 +334,9 @@ import { attemptDelivery, signedContent, WEBHOOKS_IO } from '@launchwrighthq/web
 const io = app.get(WEBHOOKS_IO);
 const outcome = await attemptDelivery(io.fetch, { method: 'GET', url, body: '', secret, event: 'goal.1', deliveryId, timeoutMs: 10_000, keep: { bytes: 4096 } }, () => io.now());
 ```
+
+`signer: null` sends a request with no signature, event or delivery header, for a receiver that takes
+a plain postback. It ignores `secret`.
 
 `signedContent(req)` gives the bytes that the signature covers, for a receiver test.
 

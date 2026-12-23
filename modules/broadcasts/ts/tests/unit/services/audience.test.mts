@@ -5,7 +5,7 @@ import { z } from '@launchwrighthq/kernel';
 import { RBAC } from '@launchwrighthq/rbac';
 import { eq, sql } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
-import { BROADCAST_CRITERIA, defineCriterion } from '../../../src/index.mts';
+import { BROADCAST_CRITERIA, defineCriterion, defineScope } from '../../../src/index.mts';
 import { TENANT, type TestApp, testApp } from '../../support/app.mts';
 
 const OTHER = '0190f0f0-0000-7000-8000-0000000000b2';
@@ -112,6 +112,20 @@ describe('AudienceRegistry.register', () => {
     expect(await t.campaigns.count(TENANT, { criteria: { emailPrefix: 'pro-' } })).toBe(1);
     expect(await ids({ emailPrefix: 'pro-' })).toEqual([named]);
     expect(t.app.get(BROADCAST_CRITERIA).list().map((c) => c.key)).toContain('emailPrefix');
+  });
+
+  it('waits for a criterion and a scope whose condition comes from a promise', async () => {
+    await boot();
+    const named = await t.user({ email: 'pro-ada@example.com' });
+    await t.user({ email: 'pro-bob@other.example' });
+    await t.user({ email: 'carl@example.com' });
+    const registry = t.app.get(BROADCAST_CRITERIA);
+    registry.register(defineCriterion({ key: 'listed', label: 'On a list', schema: z.string(), where: async (v) => sql`${users.email} like ${`${v}%`}` }));
+    registry.scope(defineScope({ key: 'team', label: 'One domain', schema: z.string(), where: async (v) => sql`${users.email} like ${`%@${v}`}` }));
+    const spec = { criteria: { listed: 'pro-' }, scope: { key: 'team', value: 'example.com' } };
+    expect(await t.campaigns.count(TENANT, spec)).toBe(1);
+    expect((await registry.page(t.db, spec, TENANT, null, 10, new Date())).map((m) => m.userId)).toEqual([named]);
+    expect(() => registry.where(spec, TENANT, new Date())).toThrow(expect.objectContaining({ code: 'broadcasts.audience.async' }));
   });
 
   it('refuses a second criterion with a known key', async () => {

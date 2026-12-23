@@ -7,7 +7,7 @@ import { HttpError } from '@launchwrighthq/http';
 import { LaunchwrightError, z } from '@launchwrighthq/kernel';
 import { subscriptions } from '@launchwrighthq/notify/schema';
 import { roles, userRoles } from '@launchwrighthq/rbac/schema';
-import { and, asc, count, eq, gt, gte, inArray, isNotNull, isNull, lt, or, type SQL, sql } from 'drizzle-orm';
+import { and, asc, count, eq, gt, gte, inArray, isNotNull, isNull, is, lt, or, SQL, sql } from 'drizzle-orm';
 import type { AudienceScope, ScopeRef } from './audience-scope.mts';
 
 /**
@@ -32,14 +32,15 @@ export interface CriterionContext {
 
 /**
  * One criterion. `where` gives a condition on the `auth_users` table (`users` of
- * `@launchwrighthq/auth/schema`), for example an EXISTS over a product table.
+ * `@launchwrighthq/auth/schema`), for example an EXISTS over a product table. It may give a promise,
+ * for a condition that needs a read first. Each count and each page asks it again.
  */
 export interface Criterion<V = unknown> {
   key: string;
   /** One line for the console. */
   label: string;
   schema: z.ZodType<V>;
-  where(value: V, ctx: CriterionContext): SQL;
+  where(value: V, ctx: CriterionContext): SQL | Promise<SQL>;
 }
 
 const KEY = /^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)*$/;
@@ -212,8 +213,35 @@ export class AudienceRegistry {
     return { criteria: out, ...(spec.scope !== undefined ? { scope: this.scopeOf(spec.scope).ref } : {}) };
   }
 
-  /** The condition of the whole audience: active users of the tenant (or of `tenants`), and every criterion. */
+  /**
+   * The condition of the whole audience: active users of the tenant (or of `tenants`), and every
+   * criterion. A criterion or a scope that gives a promise throws `broadcasts.audience.async`: use
+   * `condition`.
+   */
   where(spec: AudienceSpec, tenantId: string, now: Date): SQL {
+    const parts = this.limits(spec, tenantId, now);
+    const ready = parts.filter((p) => is(p, SQL));
+    if (ready.length < parts.length) {
+      // Nobody reads the promises after the throw below, so a refusal of one is no unhandled rejection.
+      void Promise.allSettled(parts);
+      throw new LaunchwrightError('broadcasts.audience.async', 'A criterion or the scope of this audience gives a promise. Call condition() of the audience registry.');
+    }
+    return and(this.people(spec, tenantId), ...ready) as SQL;
+  }
+
+  /** The condition of `where`, also with a criterion or a scope that gives a promise. */
+  async condition(spec: AudienceSpec, tenantId: string, now: Date): Promise<SQL> {
+    const limits = await Promise.all(this.limits(spec, tenantId, now));
+    return and(this.people(spec, tenantId), ...limits) as SQL;
+  }
+
+  /** The active users of the tenant. With criterion `tenants`, which `check` allows only to the platform tenant, of every tenant. */
+  private people(spec: AudienceSpec, tenantId: string): SQL {
+    return and(eq(users.status, 'active'), spec.criteria.tenants === undefined ? eq(users.tenantId, tenantId) : undefined) as SQL;
+  }
+
+  /** The conditions of the scope and of each criterion of a checked spec. */
+  private limits(spec: AudienceSpec, tenantId: string, now: Date): Array<SQL | Promise<SQL>> {
     const checked = this.check(spec, tenantId);
     const ctx: CriterionContext = {
       tenantId,
@@ -224,28 +252,31 @@ export class AudienceRegistry {
         return r();
       },
     };
-    const parts: SQL[] = [eq(users.status, 'active')];
-    if (checked.criteria.tenants === undefined) parts.push(eq(users.tenantId, tenantId));
+    const parts: Array<SQL | Promise<SQL>> = [];
     if (checked.scope !== undefined) parts.push((this.scopes.get(checked.scope.key) as AudienceScope<unknown>).where(checked.scope.value, { tenantId, now }));
     for (const [key, value] of Object.entries(checked.criteria)) {
       parts.push((this.criteria.get(key) as Criterion<unknown>).where(value, ctx));
     }
-    return and(...parts) as SQL;
+    return parts;
   }
 
   /** The number of people in the audience now. The composer shows it as the live count. */
   async count(db: Db, spec: AudienceSpec, tenantId: string, now: Date): Promise<number> {
-    const [row] = await db.select({ n: count() }).from(users).where(this.where(spec, tenantId, now));
+    const limits = await Promise.all(this.limits(spec, tenantId, now));
+    const [row] = await db
+      .select({ n: count() })
+      .from(users)
+      .where(and(this.people(spec, tenantId), ...limits));
     return Number(row?.n ?? 0);
   }
 
   /** The people after user id `after` (null: from the start), in user id order, at most `limit`. */
   async page(db: Db, spec: AudienceSpec, tenantId: string, after: string | null, limit: number, now: Date): Promise<AudienceMember[]> {
-    const where = this.where(spec, tenantId, now);
+    const limits = await Promise.all(this.limits(spec, tenantId, now));
     const rows = await db
       .select({ userId: users.id, locale: users.locale })
       .from(users)
-      .where(after === null ? where : and(where, gt(users.id, after)))
+      .where(and(this.people(spec, tenantId), ...limits, after === null ? undefined : gt(users.id, after)))
       .orderBy(asc(users.id))
       .limit(limit);
     return rows.map((r) => ({ userId: r.userId, locale: r.locale }));

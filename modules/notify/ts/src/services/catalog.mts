@@ -25,8 +25,11 @@ export interface RenderContext {
   unsubscribeUrl?: string;
 }
 
-/** Renders a payload for one channel. It has no side effects: it can run again for a retry. */
-export type ChannelRenderer<P> = (payload: P, ctx: RenderContext) => Rendered | Promise<Rendered>;
+/**
+ * Renders a payload for one channel. It has no side effects: it can run again for a retry. Null
+ * says that the message no longer applies at send time: nothing goes out and the row ends `skipped`.
+ */
+export type ChannelRenderer<P> = (payload: P, ctx: RenderContext) => Rendered | null | Promise<Rendered | null>;
 
 export interface NotificationDefinition<P> {
   /** `<module>.<name>` in dotted snake case, for example `billing.invoice_paid`. */
@@ -75,8 +78,9 @@ export interface NotificationDefinition<P> {
   /**
    * The action that this type asks for, for example `purchase`. `notify.convert(userId, event)`
    * marks the newest sent delivery of such a type within `withinHours` (default 24) converted.
+   * `subject` gives the id that the action is about, for `convert(..., { subject })`.
    */
-  conversion?: { event: string; withinHours?: number };
+  conversion?: { event: string; withinHours?: number; subject?: (payload: P) => string };
 }
 
 /** Any definition, whatever its payload. */

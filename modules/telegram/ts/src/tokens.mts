@@ -22,6 +22,7 @@ import type { RateGateManager, SessionManager, StateManager, VaultManager } from
 import type { ChatStore } from './services/chats.mts';
 import type { TelegramLinks } from './services/links.mts';
 import type { ReachProbe } from './services/reach.mts';
+import type { ReaderLocaleResolver } from './services/locale.mts';
 import type { BotUserStore } from './services/users.mts';
 
 /** The runtime: webhook entry, pollers, routers. */
@@ -44,6 +45,8 @@ export const TELEGRAM_ACCESS = token<AccessPolicy>('telegram.access');
 /** Where roles come from. Default: config `telegram.access`. */
 export const TELEGRAM_ROLES = token<RoleProvider>('telegram.roles');
 export const TELEGRAM_TRANSLATOR = token<Translator>('telegram.translator');
+/** The language of a reader as the project knows it. Unbound by default. A project binds it, and the engine and the menu sync ask it first. */
+export const TELEGRAM_LOCALE = token<ReaderLocaleResolver>('telegram.locale');
 export const TELEGRAM_CODEC = token<CallbackCodec>('telegram.codec');
 export const TELEGRAM_DEDUPE = token<InboundDedupe>('telegram.dedupe');
 export const TELEGRAM_MENU = token<MenuSync>('telegram.menu');

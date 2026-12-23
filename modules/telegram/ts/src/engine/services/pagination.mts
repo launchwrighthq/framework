@@ -7,6 +7,7 @@ import type { AccessRule } from './access.mts';
 import type { TgContext } from './context.mts';
 import type { ActionDef } from './feature.mts';
 import { type ButtonSpec, pager } from './keyboard.mts';
+import type { ParseMode } from './types.mts';
 
 /** One page of a list: the slice, the clamped page, the page count and the total. */
 export interface Slice<T> {
@@ -38,6 +39,8 @@ export interface PagerDef<T> {
   load: (ctx: TgContext) => Promise<readonly T[]> | readonly T[];
   /** The message text of one page. */
   render: (slice: Slice<T>, ctx: TgContext) => string;
+  /** The parse mode of the page text. `render` escapes the values in it. Default: plain text. */
+  parseMode?: ParseMode;
   /** Button rows above the pager row. */
   rows?: (slice: Slice<T>, ctx: TgContext) => readonly (readonly ButtonSpec[])[];
   /** A rule that gates the page tap. */
@@ -61,7 +64,7 @@ export function mountPager<T>(def: PagerDef<T>): PagerMount {
     const row = pager(def.route, slice.page, slice.pages);
     const keyboard = [...above, ...(row.length > 0 ? [row] : [])];
     const text = def.render(slice, ctx);
-    const extra = keyboard.length > 0 ? { keyboard } : {};
+    const extra = { ...(keyboard.length > 0 ? { keyboard } : {}), ...(def.parseMode ? { parse_mode: def.parseMode } : {}) };
     if (mode === 'edit') await ctx.edit(text, extra);
     else await ctx.reply(text, extra);
   };

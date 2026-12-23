@@ -3,17 +3,17 @@
 // A photo that cannot be read, is not a JPEG or that Telegram refuses gives a `failed` result, and
 // the other fields still sync.
 import { createHash } from 'node:crypto';
-import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { LaunchwrightError, type Logger } from '@launchwrighthq/kernel';
 import type { SessionStore } from '../../drivers/session/contract.mts';
 import type { BotApi } from '../../engine/services/api.mts';
 import type { BotRef } from '../../engine/services/context.mts';
-import type { Translator } from '../../engine/services/translator.mts';
+import type { MessageValues, Translator } from '../../engine/services/translator.mts';
 import { inputFile, type InputProfilePhoto } from '../../engine/services/types.mts';
 import { errorLine } from '../../services/log-scrub.mts';
 import { HASH_TTL_MS, menuLanguages, type SyncResult, syncHash } from './menu-sync.mts';
 
-/** A text: plain, or an i18n key that gives one text per language. */
-export type ProfileText = string | { key: string };
+/** A text: plain, or an i18n key that gives one text per language. `values` fills the placeholders, the same for each language or per locale. */
+export type ProfileText = string | { key: string; values?: MessageValues | ((locale: string) => MessageValues) | undefined };
 
 /** The bytes of a profile photo: a picture (`static`) or an MP4 (`animated`). */
 export interface BotPhoto {
@@ -44,6 +44,7 @@ export interface ProfileSyncDeps {
   store: () => SessionStore;
   /** How long a stored hash lives (config `telegram.menu.hashTtlMs`). Default `HASH_TTL_MS`. */
   hashTtlMs?: number;
+  log?: Logger;
 }
 
 /** Telegram takes a static profile photo only as a JPEG (Bot API `InputProfilePhotoStatic`). */
@@ -63,7 +64,16 @@ export class ProfileSync {
   constructor(private readonly deps: ProfileSyncDeps) {}
 
   private text(value: ProfileText, locale: string): string {
-    return typeof value === 'string' ? value : this.deps.translator().t(locale, value.key);
+    if (typeof value === 'string') return value;
+    const values = typeof value.values === 'function' ? value.values(locale) : value.values;
+    return this.deps.translator().t(locale, value.key, values);
+  }
+
+  /** Cuts a text to the limit of Telegram, and logs the cut. */
+  private fit(bot: BotRef, field: string, locale: string, text: string, max: number): string {
+    if (text.length <= max) return text;
+    this.deps.log?.warn('telegram.profile.cut', { bot: bot.name, field, locale, length: text.length, max });
+    return text.slice(0, max);
   }
 
   private async gate(bot: BotRef, scope: string, language: string, value: unknown, force: boolean, write: () => Promise<unknown>): Promise<SyncResult> {
@@ -111,7 +121,7 @@ export class ProfileSync {
         if (value === undefined) continue;
         // A plain text is the same in every language: only the default language gets it.
         if (typeof value === 'string' && code !== '') continue;
-        const text = this.text(value, locale).slice(0, max);
+        const text = this.fit(bot, field, locale, this.text(value, locale), max);
         results.push(await this.gate(bot, field, code, text, force, () => set(api, text, code || undefined)));
       }
     }

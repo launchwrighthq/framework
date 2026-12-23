@@ -52,6 +52,16 @@ describe('POST /v1/broadcasts', () => {
     expect(((await res.json()) as CampaignView).state).toBe('draft');
   });
 
+  it('takes a planned send time and clears it with null', async () => {
+    const api = await boot();
+    const key = await api.key(['broadcasts.write']);
+    const made = (await (await call(api, key, 'POST', '/v1/broadcasts', { ...NEW, sendAt: '2099-01-01T09:00:00Z' })).json()) as CampaignView;
+    expect([made.state, made.sendAt]).toEqual(['draft', '2099-01-01T09:00:00.000Z']);
+    const patch = async (body: unknown) => ((await (await call(api, key, 'PATCH', `/v1/broadcasts/${made.id}`, body)).json()) as CampaignView).sendAt;
+    expect(await patch({ name: 'Renamed' })).toBe('2099-01-01T09:00:00.000Z');
+    expect(await patch({ sendAt: null })).toBeNull();
+  });
+
   it('refuses a key without the write scope', async () => {
     const api = await boot();
     const res = await call(api, await api.key(['broadcasts.read']), 'POST', '/v1/broadcasts', NEW);

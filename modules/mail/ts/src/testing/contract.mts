@@ -8,6 +8,9 @@ import { type MailMessage, type MailTransport, TRANSPORT_CAPABILITIES, TRANSPORT
 /** The From address that every driver under the contract has in its config. */
 export const CONTRACT_FROM = 'Launchwright <noreply@example.com>';
 
+/** The recipient that a driver under the contract refuses, when its provider or stand-in can refuse one. */
+export const CONTRACT_REFUSED = 'refused@example.com';
+
 const BASE: MailMessage = {
   to: 'ada@example.com',
   subject: 'Contract check',
@@ -35,7 +38,8 @@ async function withAbility(d: MailTransport, cap: string, message: MailMessage):
 
 /**
  * The contract suite of the `transport` driver kind. The case names are in
- * `fixtures/contract/transport.cases.json`. Each driver under test has `from: CONTRACT_FROM` in its config and accepts every send.
+ * `fixtures/contract/transport.cases.json`. Each driver under test has `from: CONTRACT_FROM` in its config and accepts
+ * every send, except one to `CONTRACT_REFUSED`. A driver that never refuses a recipient accepts that one too.
  */
 export const transportContract = defineContract<MailTransport>('mail.transport', TRANSPORT_SPEC_VERSION, [
   {
@@ -145,6 +149,21 @@ export const transportContract = defineContract<MailTransport>('mail.transport',
       const b = await d.send({ ...BASE, idempotencyKey: 'order-42-confirm' });
       assert.equal(b.messageId, a.messageId);
       await rejectsWith(() => d.send({ ...BASE, idempotencyKey: 'has space' }), 'mail.message.invalid');
+    },
+  },
+  {
+    name: 'a refused recipient is a final refusal that names no address',
+    async run(d) {
+      const err: unknown = await d.send({ ...BASE, to: CONTRACT_REFUSED }).then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+      if (err === undefined) return;
+      assert.ok(err instanceof LaunchwrightError, `expected a LaunchwrightError, got ${String(err)}`);
+      assert.equal(err.code, 'mail.transport.rejected');
+      assert.equal(err.context.reason, 'recipient');
+      assert.equal(err.context.retryable, false);
+      assert.ok(!`${err.message} ${JSON.stringify(err.context)}`.includes(CONTRACT_REFUSED), 'the error names the address');
     },
   },
 ], { casesFile: moduleFixture(import.meta.url, 'contract/transport.cases.json') });

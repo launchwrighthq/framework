@@ -63,6 +63,7 @@ export {
   type OutboundEvent,
   type Paged,
   type PageInput,
+  type RotateOptions,
   secretAad,
   type TestResult,
   type WebhookDeps,

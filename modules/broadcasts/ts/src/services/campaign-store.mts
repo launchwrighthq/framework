@@ -2,7 +2,7 @@
 import { type Db, pageWindow, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { HttpError } from '@launchwrighthq/http';
 import { type Clock, type EventDef, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
-import { and, count, desc, eq, inArray } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, sql } from 'drizzle-orm';
 import { type CampaignChangedPayload, campaignCreated, campaignDeleted, campaignUpdated } from '../events.mts';
 import { type CampaignRow, type CampaignState, campaigns } from '../schema.mts';
 import type { AudienceSpec } from './audience.mts';
@@ -86,6 +86,7 @@ export class CampaignStore {
         abtest: input.abtest ?? null,
         groupWords: input.groupWords ?? null,
         sender: input.sender ?? null,
+        sendAt: input.sendAt ?? null,
         createdBy: input.createdBy ?? null,
       })
       .returning();
@@ -119,8 +120,9 @@ export class CampaignStore {
 
   /**
    * Changes a draft or a scheduled campaign. Another state gives 409 `broadcasts.campaign.state`.
-   * A change of a scheduled campaign moves it back to `draft` with no send time, so a holder of
-   * `broadcasts.send` schedules the changed words and audience again. The scope of the audience
+   * A change of a scheduled campaign moves it back to `draft`, so a holder of `broadcasts.send`
+   * schedules the changed words and audience again. It has no send time then, unless the patch gives
+   * `sendAt`. A draft keeps its planned `sendAt`. The scope of the audience
    * stays unless the patch gives a new value of the same scope (`keepScope`).
    */
   async update(tenantId: string, id: string, patch: Partial<Omit<CampaignInput, 'createdBy'>>, opts: WriteOptions = {}): Promise<CampaignRow> {
@@ -146,7 +148,8 @@ export class CampaignStore {
         groupWords: merged.groupWords,
         ...(patch.sender !== undefined ? { sender: patch.sender } : {}),
         state: 'draft',
-        sendAt: null,
+        // The state of the row at the write decides, so a send that scheduled the draft after the read leaves no time here.
+        sendAt: patch.sendAt === undefined ? sql`case when ${campaigns.state} = 'draft' then ${campaigns.sendAt} end` : patch.sendAt,
       })
       .where(and(eq(campaigns.id, id), inArray(campaigns.state, [...EDITABLE])))
       .returning();

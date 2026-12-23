@@ -18,6 +18,7 @@ import { CampaignStatsReader } from './campaign-stats.mts';
 import { CampaignStore } from './campaign-store.mts';
 import type { CampaignGroups } from './groups.mts';
 import type { MarkupRegistry } from './markup.mts';
+import type { PageStepRegistry } from './page-steps.mts';
 import type { Words } from './words.mts';
 
 export { CAMPAIGN_PAGE, CANCELLED } from './campaign-store.mts';
@@ -31,6 +32,11 @@ export interface CampaignInput {
   groupWords?: Record<string, Words> | null;
   /** The sender of the rows (`data.sender`), such as one bot of a channel. Null: the channel default. */
   sender?: string | null;
+  /**
+   * The planned send time, kept while the campaign is a draft. It starts nothing: `send` with `at`
+   * schedules the campaign. An update with null clears it.
+   */
+  sendAt?: Date | null;
   createdBy?: string | null;
 }
 
@@ -84,6 +90,8 @@ export interface CampaignDeps {
   criteria: AudienceRegistry;
   /** The markup tokens that a page job fills per reader. Absent: the words go out as written. */
   markup?: MarkupRegistry;
+  /** The steps that run in the transaction of each page. */
+  steps?: PageStepRegistry;
   settings: BroadcastsConfig;
   groups: () => CampaignGroups | undefined;
   /** Adds job `broadcasts.expand` of one page in `tx`. */

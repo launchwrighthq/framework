@@ -71,23 +71,55 @@ kernel event bus after the change, and only when a row changed.
   a list of roles, or `{ roles, permission, chats, test }`. Roles come from `TELEGRAM_ROLES`, by
   default from config `telegram.access`. The roles of `access.roles` hold on config bots only; a
   `db` or `managed` bot gives its users `access.defaultRoles`. A command that a user may not run
-  behaves as an unknown command. A tap on an action that a user may not use gets an alert.
+  behaves as an unknown command. A tap on an action that a user may not use gets an alert. Each
+  refused command, tap, wizard step and router screen writes the log line `telegram.access.refused`
+  with `botId`, `userId`, `chatId`, `entry` and `name`. With `access.refusals: 'silent'` the user sees
+  no denied text. A refused tap then gets an empty answer, so its spinner stops.
+  `ctx.refuse({ entry, name })` does the same from a handler.
 - **Commands for a bot.** `/cmd@name` runs only when `name` is the bot's username. The username
   comes from config or the row, else from one `getMe` per bot, cached. While it is unknown, a
   command with `@name` counts as one for another bot.
+- **Language of a reader.** `ctx.t` and the engine texts use the first supported locale of: the
+  resolver that the project binds in `TELEGRAM_LOCALE`, the language picked with `/setlang`
+  (`setlangFeature`), the session value `LOCALE_SESSION`, and the Telegram `language_code`. The
+  resolver gets `{ bot, userId, languageCode, chosen }`, where `chosen` is the picked language. It can
+  return undefined. A resolver that throws writes the log line `telegram.locale.resolver_failed`, and the
+  next source gives the language. A code without a locale of its own uses the first locale of its
+  language: `pt` gives `pt-BR`. A `/setlang` code with no locale at all writes
+  `telegram.setlang.unsupported`. With `users.track`, the same locale goes to `telegram_users`.
+- **Menu of one reader.** `ctx.syncMenu()` sets the command menu of the private chat of the reader in
+  that language, for example in a `/start` handler. `/setlang` calls it after a pick. A menu that
+  Telegram refuses then writes the log line `telegram.setlang.menu_failed`, and the pick stays.
 - **Router order.** Middlewares of every feature, then `updates[kind]` handlers, then a command, a
-  button tap, a running wizard, and the `messages` handlers by priority.
+  button tap, a running wizard, and the `messages` handlers by priority. A message with no text and
+  no caption (a photo, a contact, a service message) reaches only the `messages` handlers with
+  `withoutText: true`, and it does not step a wizard. A middleware runs before a wizard.
+- **Subscription updates.** `updates.subscription` gets the Bot API update `subscription`: the user
+  canceled the payment subscription (`canceled`), turned it on again (`active`), or its payment
+  failed (`failed`). `ctx.from` is the subscriber. The update has no chat, so `ctx.reply` throws. A
+  webhook bot gets the kind after the next `lw tg webhook set`.
+- **Keyboards.** Each button spec takes `style` (`danger`, `success` or `primary`), and
+  `button.styled(spec, style)` adds one.
+  `button.switchChosenChat(text, query, { users, bots, groups, channels })` lets the user pick a chat
+  for an inline query. `inlineKeyboard(spec)` without an encoder builds a keyboard of link buttons
+  outside an update. An action button then throws `telegram.keyboard.invalid`.
+- **Parse mode.** `WizardView`, `PagerDef` and `ConfirmOptions` take `parseMode` (`HTML`,
+  `MarkdownV2` or `Markdown`). Your code escapes the values in the text.
 - **Callback codec.** A button route is `<ns>:<action>` with arguments. Data of 64 bytes or less goes
   inline. Longer data goes into the session store under a hash ref (`#` and 22 characters). The
   codec never truncates. An expired ref answers the tap with "This button is no longer active."
-- **Wizard.** `defineWizard({ id, start, reduce, render, finish, access })`: `reduce` and `render`
+- **Wizard.** `defineWizard({ id, start, resolve, reduce, render, finish, after, access })`: `reduce` and `render`
   are pure. `runWizard(def, input, events)` tests a wizard with no I/O. `back` and `cancel` are
   built in. Every step (a tap or text) passes the rule of the feature and the wizard's `access`;
   a refused step clears the wizard and gets the denied reply. A wizard button carries
   `wz:<id>:<signature>:<action>:<args>`, signed with HMAC-SHA256 under a key derived from the bot
   token and checked with `safeEqual`. A tap runs only on the message that shows the wizard now, and
   only with an action that the message offers (`back` only when the view shows it). Any other tap
-  gets the expired text.
+  gets the expired text. Three optional hooks take the context. `resolve(state, event, ctx)` looks
+  up a typed answer before `reduce`, which reads it as `event.resolved`. When the wizard changed
+  during the lookup, a text runs again on the wizard as it is now, or goes to the message handlers
+  when the wizard ended. A tap gets the expired text. `finish(state, actor, ctx)` runs once at the end,
+  and `after(state, ctx)` runs after the last message is out.
 - **Sender.** `TELEGRAM_SENDER` waits for a slot per chat (1 msg/s, a group 20 msg/min) and per bot
   (29 msg/s), then sends. A 429 pauses the chat (or the bot, with `pause: 'bot'`) for `retry_after` and
   sends the same call again, as often as Telegram asks, so a message is never dropped. A 5xx or a
@@ -96,7 +128,13 @@ kernel event bus after the change, and only when a row changed.
   `UND_ERR_CONNECT_TIMEOUT`) is retried 3 times with backoff. Any other network failure (a reset, a
   timeout abort) is `maybe_sent`: Telegram may have taken the call, so a `send*`, `copy*` or
   `forward*` call is not sent again, and `deliver()` gives `permanent` with reason `maybe_sent`. `deliver()` gives `{ status: 'ok' | 'retry' |
-  'permanent' }` and never throws a Bot API error, for a `notify` channel driver.
+  'permanent' }` and never throws a Bot API error, for a `notify` channel driver. An `ok` result has
+  the sent `message`, when the method answers one.
+- **No wait on a pause.** With `onPause: 'retry'` in `SendOptions`, a send does not sleep on a paused
+  chat or bot. `deliver()` gives `{ status: 'retry', reason: 'rate_limited', afterMs }` at once, for a
+  pause and for a new 429. It writes each pause to the rate gate, also one over
+  `transport.floodCapSec`. The default `wait` sleeps. For a pause over the cap it asks Telegram at
+  once, so a long pause of a campaign does not stop the replies in other chats. Normal slot waits stay in both.
 - **Rate policies.** With the `ratelimit` module, named policies give the slots. The
   sender reads `RATE_POLICIES` of `http` at each send, so `telegram` does not depend on
   `ratelimit`. Policy `telegram.send` gives the bot slot with subject `{ bot }`. Policy
@@ -131,7 +169,7 @@ Section `telegram`:
 | `rateGate.default`, `rateGate.drivers.<name>` | `db` when `db` is bound, else `memory`; `{}` | The rate gate driver (`memory`, `cache` or `db`) and the config of each driver. |
 | `vault.default`, `vault.drivers.<name>` | `config`, `{}` | The token vault driver (`config`, `secrets` or `sealed`) and the config of each driver. |
 | `state.default`, `state.drivers.<name>` | `db` when `db` is bound, else `memory`; `{}` | The state store driver (`memory`, `db` or `redis`) and the config of each driver. It holds the keyed state behind a button and the offers. |
-| `bots.<name>.token` | none | The token. Required with the `config` vault. |
+| `bots.<name>.token` | none | The token. Required with the `config` vault. With another vault, the bot uses it when the vault has no token of the bot. |
 | `bots.<name>.id` | from the token | The bot id. Required when the token is not in config. |
 | `bots.<name>.transport` | `webhook` | `webhook` or `polling`. |
 | `bots.<name>.manager` | `false` | The bot adopts managed bots from its `managed_bot` updates. |
@@ -149,7 +187,7 @@ Section `telegram`:
 | `bots.<name>.setup.splash` | none | `icon` (an SVG file) and `colour` (`#RRGGBB`) of the splash screen. |
 | `bots.<name>.setup.app` | none | The named Mini App: `shortName`, `title`, `description`, `photo` (640x360) and `url`. |
 | `receiptsDir` | `infra/telegram` | The folder of the setup receipts, relative to the project root. An absolute path or a `..` stops the boot. |
-| `bots.<name>.profile` | `{}` | `name`, `description`, `shortDescription` (a text or `{ key }`), `menuButton`. |
+| `bots.<name>.profile` | `{}` | `name`, `description`, `shortDescription` (a text or `{ key, values }`), `menuButton`. |
 | `webhook.secret` | none | The master secret, 32 characters or more. Required when a bot uses a webhook. |
 | `webhook.baseUrl`, `webhook.path` | none, `/tg/bots` | The public origin and the route prefix. |
 | `webhook.maxConnections`, `webhook.bodyLimit` | none, `1mb` | `setWebhook` and the route limit. |
@@ -162,10 +200,11 @@ Section `telegram`:
 | `access.defaultRoles`, `access.roles`, `access.permissions` | `['user']`, `{}`, `{}` | The config roles. |
 | `access.provider` | `config` | `db` binds `DbRoleProvider` and adds `/grant`, `/revoke` and `/roles`. |
 | `access.adminRole`, `access.grantable` | `superadmin`, `[]` | The role that may run the role commands, and the roles that `/grant` may give. |
+| `access.refusals` | `reply` | What a refused tap, wizard step or screen shows: the denied text (`reply`) or nothing (`silent`). |
 | `dbBots.profile` | `{}` | The profile of each `db` and `managed` bot (the shape of `bots.<name>.profile`). |
 | `managed.enabled` | `false` | The managed bot manager: the pool, the leases, activation and the leased bot feature. Needs `db`, `webhook.secret` and `webhook.baseUrl`. |
 | `managed.miniAppUrl` | none | The Mini App that a leased bot opens. Required with `managed.enabled`. |
-| `managed.menuText` | `Open` | The text of the menu button of a leased bot (a text or `{ key }`). |
+| `managed.menuText` | `Open` | The text of the menu button of a leased bot (a text or `{ key, values }`). |
 | `managed.sync.enabled`, `managed.sync.cron` | `true`, `0 */6 * * *` | Job `telegram.managed_sync`: `getMe` of each managed bot. |
 | `chats.track` | `false` | `my_chat_member` writes the groups and channels of each bot to `telegram_chats`. |
 | `links.start`, `links.ttlMs` | `false`, 30 min | `/start <token>` spends a one-time link; the life of a token. |
@@ -293,6 +332,11 @@ the session store. A replica that boots later finds the key and skips. The hash 
 - `telegram_chats` holds the groups and channels of each bot from `my_chat_member` (with
   `chats.track`). `TELEGRAM_CHATS.bind(botId, chatId, { type, id })` binds a chat to a tenant, an
   org or a user; `boundTo(tenantId, subject)` gives the bound chats where the bot still is.
+- With `users.track`, the bot users table also keeps three facts of a private chat. `startPayload` is
+  the payload of the first `/start` link. A token of `TelegramLinks` is never written there: `mint`
+  starts each token with `lnk_`.
+  `isPremium` is the Premium state at the last update. `lastSeenAt` is the time of the last update,
+  in steps of one minute.
 - With `users.track`, the bot users table keeps `username`, `writeAccessAt` and
   `writeAccessSource` (`message`, `write_access_allowed`, `miniapp`, `member`, `probe`) and
   `blockedAt`. A private message, a `write_access_allowed` message and a `my_chat_member` `member`
@@ -316,13 +360,20 @@ A missing key fails `app.boot()` with `BootError` that names it and the env file
   priority and logs `telegram.menu.capped` with the dropped ones. `MenuSync.sync(bot)` sets the "/" menu of the default scope in the default language and
   in each other language of `i18n`, then a chat scope for each privileged user whose menu differs.
   A hash per scope and language skips an unchanged menu. A chat scope that is no longer needed is
-  deleted. `ProfileSync.sync(bot, profile)` sets the name, the descriptions, the profile photo and
-  the menu button the same way. The hash of the photo covers its type and its bytes. A photo that
+  deleted. `MenuSync.syncChat(bot, actor)` sets the menu of one reader in the locale of the actor. The
+  sync of a bot keeps a chosen language for privileged users only, so another reader gets a changed
+  menu with the next `syncChat`. `ProfileSync.sync(bot, profile)` sets the name, the descriptions, the profile photo and
+  the menu button the same way. A text is plain or
+  `{ key, values }`, and `values` is an object or a function of the locale. A text over the limit of
+  Telegram is cut, with the log line `telegram.profile.cut`. The hash of the photo covers its type and its bytes. A photo that
   fails gives the result `action: 'failed'` with its `error`, stores no hash, and the other fields
   still sync.
 - **bots.** `BotRegistry` holds config bots, `db` bots (`add({ token, name })`) and `managed` bots. A
   manager bot adopts a bot from its `managed_bot` update: `getManagedBotToken`, a `telegram_bots`
-  row, and the token in the vault. A client is cached until Telegram answers 401.
+  row, and the token in the vault. Without `managed.enabled`, a new bot gets the transport of its
+  manager bot, and `adopt` takes `transport`. `SealedTokenVault.replace(bot, from, to)` swaps a token
+  only while the row holds `from`, and refuses a token of another bot. A client is cached until
+  Telegram answers 401. A poller then reads the token again too.
   `BOTFATHER_ROWS` is the checklist as data. `getMe` reads five of its rows. The setup receipt proves
   the others, the privacy policy and the named Mini App included.
 - **Attached bots.** `BotRegistry.attach(bot, token)` adds a bot that only the calling process

@@ -144,6 +144,47 @@ describe('POST /v1/notifications/push-subscriptions', () => {
     expect(devices.devices).toEqual([expect.objectContaining({ id: DEVICE, name: 'Laptop', subscriptions: [expect.objectContaining({ channel: 'webpush', deviceId: DEVICE })] })]);
     expect(devices.unassigned).toEqual([]);
   });
+
+  it('lets a visitor remove the own subscription and no other', async () => {
+    t = await routesApp({ providers: [shop, accounts] });
+    const visitor = pushKeys('https://fcm.googleapis.com/fcm/send/visitor').subscription;
+    const user = pushKeys('https://fcm.googleapis.com/fcm/send/user').subscription;
+    const path = '/v1/notifications/push-subscriptions/visitor';
+    const asVisitor = { headers: { 'x-test-visitor': '1' } };
+    await t.request(path, { ...json('POST', visitor), ...asVisitor });
+    await t.request('/v1/notifications/push-subscriptions', json('POST', user, 'u1'));
+    expect((await t.request(path, json('DELETE', { endpoint: visitor.endpoint }))).status).toBe(401);
+    expect((await t.request(path, { ...json('DELETE', { endpoint: user.endpoint }), ...asVisitor })).status).toBe(404);
+    expect((await t.request(path, { ...json('DELETE', { endpoint: visitor.endpoint }), ...asVisitor })).status).toBe(204);
+    expect((await t.app.get(DB).select().from(subscriptions)).map((r) => r.address)).toEqual([user.endpoint]);
+  });
+
+  it('moves a push token to the next user of an install that sends its secret', async () => {
+    t = await routesApp({ providers: [shop], notify: { drivers: { expo: {} } } });
+    const path = '/v1/notifications/push-subscriptions';
+    const body = { channel: 'expo', token: 'ExponentPushToken[abc]', installSecret: 'a'.repeat(64) };
+    const added = await t.request(path, json('POST', body, 'u1'));
+    expect(added.status).toBe(201);
+    expect(await added.text()).not.toMatch(/install/i);
+    expect((await t.request(path, json('POST', { ...body, installSecret: 'b'.repeat(64) }, 'u2'))).status).toBe(409);
+    expect((await t.request(path, json('POST', body, 'u2'))).status).toBe(201);
+    expect((await t.app.get(DB).select().from(subscriptions)).map((r) => r.userId)).toEqual(['u2']);
+  });
+});
+
+describe('PUT /v1/notifications/preferences with a switch', () => {
+  it('sets, shows and clears the switch of a whole channel', async () => {
+    t = await routesApp({ providers: [shop] });
+    const path = '/v1/notifications/preferences';
+    const put = (mode: string) => t!.request(path, json('PUT', { type: '*', channel: 'in-app', mode }, 'u1'));
+    expect(await (await put('off')).json()).toEqual({ type: '*', channel: 'in-app', mode: 'off' });
+    const read = async () => (await (await t!.request(path, { user: 'u1' })).json()) as { cells: Array<{ channel: string; mode: string }>; switches: unknown[] };
+    const off = await read();
+    expect(off.switches).toEqual([{ type: '*', channel: 'in-app', mode: 'off' }]);
+    expect(new Set(off.cells.filter((c) => c.channel === 'in-app').map((c) => c.mode))).toEqual(new Set(['off']));
+    expect(await (await put('default')).json()).toEqual({ type: '*', channel: 'in-app', mode: null });
+    expect((await read()).switches).toEqual([]);
+  });
 });
 
 describe('/v1/notifications/push-subscriptions/:id and /v1/notifications/devices', () => {

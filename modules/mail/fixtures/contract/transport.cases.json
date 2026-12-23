@@ -13,6 +13,7 @@
     { "name": "sends extra headers when it has the capability headers" },
     { "name": "sends attachments when it has the capability attachments" },
     { "name": "sends tags when it has the capability tags" },
-    { "name": "a repeated idempotency key gives the first message id" }
+    { "name": "a repeated idempotency key gives the first message id" },
+    { "name": "a refused recipient is a final refusal that names no address" }
   ]
 }

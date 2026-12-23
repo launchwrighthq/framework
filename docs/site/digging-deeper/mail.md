@@ -23,8 +23,8 @@ sources:
   - modules/mail/ts/src/console/index.mts
   - modules/mail/ts/src/console/services/mail.page.tsx
 synced:
-  commit: 45cf97413
-  hash: sha256:d8a98105fc8439e1bea21ac54a1e0f9305c574132cd8ee28b77b562cd5380486
+  commit: 2f1370342
+  hash: sha256:7473178337976444dd3888d975181036acc26694d1f28e6a39a628fae8ecd775
 ---
 
 # Mail
@@ -175,6 +175,21 @@ A provider refusal throws `mail.transport.rejected`. No answer throws
 `mail.transport.unreachable`. Both carry `context.status`, `context.code` and `context.retryable`.
 The flag is `true` for no answer, a 429 and a 5xx. The message holds only the status and the
 provider error code, never body text.
+
+`context.reason` is `recipient` when the provider refused the address of a recipient for good. Use it
+to ask the user for another address. The `mailgun`, `resend` and `smtp` transports set it. Without
+it, the refusal has another cause or the transport cannot tell:
+
+```ts
+import { LaunchwrightError } from '@launchwrighthq/kernel';
+
+try {
+  await mail.send({ to, subject, text });
+} catch (err) {
+  if (err instanceof LaunchwrightError && err.context.reason === 'recipient') return askForAnotherAddress();
+  throw err;
+}
+```
 
 ## Templates {#templates}
 

@@ -27,6 +27,8 @@ A driver names the capabilities that it gives. Code checks one with `driver.supp
 | `action` | yes | no | the channel shows `action` as a button or a link. |
 | `subscriptions` | yes | no | the addresses come from table `notify_subscriptions` (webpush, expo). A `gone` result deletes the row. |
 | `inbox` | yes | no | the channel writes to table `notify_inbox`. |
+| `media` | yes | no | the channel shows `media`. A channel without it refuses such a message (`refuseMedia`). |
+| `receipts` | yes | no | the push service gives a later answer per message, and the channel has `receipts()`. |
 
 ## Drivers {#drivers}
 

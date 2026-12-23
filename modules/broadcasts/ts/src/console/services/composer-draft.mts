@@ -47,7 +47,8 @@ export const draftOf = (c: CampaignView): Draft => ({
   words: c.words,
   abtest: c.abtest ?? '',
   groupWords: c.groupWords === null ? '' : JSON.stringify(c.groupWords, null, 2),
-  sendAt: '',
+  // A change of a scheduled campaign drops its time, so only a draft fills the field.
+  sendAt: c.state === 'draft' && c.sendAt !== null ? c.sendAt.slice(0, 16) : '',
 });
 
 /** The ISO time of a `YYYY-MM-DDTHH:mm` value of the date field, read as UTC. */
@@ -80,6 +81,7 @@ export function bodyOf(d: Draft): { body: Record<string, unknown> } | { error: s
       words: { ...d.words, byLocale },
       abtest: d.abtest.trim() === '' ? null : d.abtest.trim(),
       groupWords: groupWords.value,
+      sendAt: d.sendAt === '' ? null : sendTime(d.sendAt),
     },
   };
 }

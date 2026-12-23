@@ -7,7 +7,7 @@ import { deliveries, digestItems, inbox } from '../schema.mts';
 const DAY = 86_400_000;
 
 /**
- * Deletes the delivery rows that are sent or failed and older than `retention.deliveryDays`, the
+ * Deletes the delivery rows that ended (sent, failed or skipped) and are older than `retention.deliveryDays`, the
  * read inbox rows older than `retention.inboxReadDays`, and the digest items of deleted
  * deliveries. A pending row and an unread item stay. Gives the counts.
  */
@@ -17,7 +17,7 @@ export async function pruneNotify(db: Db, retention: NotifyConfig['retention'], 
   return db.transaction(async (tx) => {
     const gone = await tx
       .delete(deliveries)
-      .where(and(inArray(deliveries.state, ['sent', 'failed']), lt(deliveries.createdAt, deliveryCut)))
+      .where(and(inArray(deliveries.state, ['sent', 'failed', 'skipped']), lt(deliveries.createdAt, deliveryCut)))
       .returning({ id: deliveries.id });
     const items = await tx
       .delete(digestItems)

@@ -44,6 +44,7 @@ export {
   isIos,
   watchInstallPrompt,
 } from './services/install.mts';
+export { INSTALL_SECRET_KEY, installSecret, type SecretStore } from './services/install-secret.mts';
 export { NOTIFY_PUSH_PATH, PUSH_COOLOFF_MS, PUSH_DISMISSED_KEY, type PushAsk, pushAsk, type PushAskEnv, type PushAskOptions } from './services/push-ask.mts';
 export { reloadOnStaleBundle, STALE_RELOAD_KEY, STALE_SETTLED_MS, type StaleBundle, type StaleBundleEnv } from './services/stale-bundle.mts';
 export { devLaunchScript, type DevTelegramHostOptions, devTelegramHost, type DevTelegramUser, fakeInitData, fakeLaunchHash, signInitData } from './services/dev-telegram.mts';
