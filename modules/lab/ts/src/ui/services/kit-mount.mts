@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
-import { pathKind } from '@launchwrighthq/kernel/fs';
+import { pathKind, pathKindSync } from '@launchwrighthq/kernel/fs';
 import type { Plugin } from 'vite';
 import { KIT_INDEX, KIT_PAGE, type UiKitName } from '../../services/kit-protocol.mts';
 import { walkFiles } from '../../services/walk.mts';
@@ -144,12 +144,22 @@ export function resolveFirst(specifier: string, dirs: readonly string[]): string
 }
 
 /**
+ * True when a `node_modules` of `dir` or of a parent folder holds package `name`. `require.resolve`
+ * also reads `NODE_PATH`, where the pnpm command shims put every package of the workspace.
+ */
+function installs(dir: string, name: string): boolean {
+  if (pathKindSync(join(dir, 'node_modules', name)) === 'dir') return true;
+  const parent = dirname(dir);
+  return parent !== dir && installs(parent, name);
+}
+
+/**
  * The framework story lists of `kit`: the kit of `ui`, then the console parts when a package of
  * `dirs` has the console. The console has React parts only.
  */
 export function frameworkStoryFiles(kit: UiKitName, lab: string, dirs: readonly string[]): string[] {
   const own = resolveFirst(`@launchwrighthq/ui/${kit}/stories`, [lab]);
-  const consoleParts = kit === 'react' ? findFirst('@launchwrighthq/console/react/stories', dirs) : undefined;
+  const consoleParts = kit === 'react' ? findFirst('@launchwrighthq/console/react/stories', dirs.filter((dir) => installs(dir, '@launchwrighthq/console'))) : undefined;
   return consoleParts === undefined ? [own] : [own, consoleParts];
 }
 
