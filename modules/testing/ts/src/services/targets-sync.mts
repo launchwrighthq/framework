@@ -201,6 +201,8 @@ export function syncTargets(root: string, cfg: TestingConfig): { path: string; c
       : []),
     ['DEVBOX_ENVIRONMENT', environment(services, cfg.binaries, cfg.passEnv, devbox.environment ?? [])],
     ...(forward.length > 0 ? [['DEVBOX_FORWARD_ENV', forward.join(' ')] as [string, string]] : []),
+    // A devbox client before 4.16.0 refuses the key, so it is written only when set.
+    ...(devbox.gitObjects === undefined ? [] : [['DEVBOX_GIT_OBJECTS', devbox.gitObjects] as [string, string]]),
     ...(image === undefined ? [] : [['DEVBOX_RUNPOD_IMAGE', image] as [string, string]]),
     ...(provision === undefined ? [] : [['DEVBOX_PROVISION', provision] as [string, string]]),
   ];

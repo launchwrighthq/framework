@@ -4,6 +4,54 @@ This file lists the releases of the framework. Each module keeps its own changel
 `modules/<module>/CHANGELOG.md`. The upgrade notes of a release with a breaking change are in
 `docs/upgrading/<version>.md`.
 
+## 0.40.0 (2026-12-22)
+
+### Breaking changes
+- cli: evaluate the config with the env file of the environment (2acabae)
+- cli: refuse a Dockerfile that installs after the source copy in lw check (3d55b6c)
+
+### Features
+- playground: run the userbots module on a fake Telegram (849d73b)
+- tools: guard the bundle of a small app against foreign components and growth (91b2d74)
+- cli: give lw fleet the config section, so it reads the live settings (46386d2)
+- playground: run a fleet with three groups on the fake supplier (c56b706)
+
+### Fixes
+- tools: keep the private notes out of the gate (2dbac04)
+- cli: check the default Dockerfile of an app also when a build entry names another (7d2320e)
+
+| Module | Version | Changelog |
+|---|---|---|
+| `api` | 0.40.0 | [CHANGELOG.md](modules/api/CHANGELOG.md) |
+| `auth` | 0.40.0 | [CHANGELOG.md](modules/auth/CHANGELOG.md) |
+| `cache` | 0.40.0 | [CHANGELOG.md](modules/cache/CHANGELOG.md) |
+| `ci` | 0.40.0 | [CHANGELOG.md](modules/ci/CHANGELOG.md) |
+| `client` | 0.40.0 | [CHANGELOG.md](modules/client/CHANGELOG.md) |
+| `config` | 0.40.0 | [CHANGELOG.md](modules/config/CHANGELOG.md) |
+| `console` | 0.40.0 | [CHANGELOG.md](modules/console/CHANGELOG.md) |
+| `db` | 0.40.0 | [CHANGELOG.md](modules/db/CHANGELOG.md) |
+| `deploy` | 0.40.0 | [CHANGELOG.md](modules/deploy/CHANGELOG.md) |
+| `edge` | 0.40.0 | [CHANGELOG.md](modules/edge/CHANGELOG.md) |
+| `gpu` | 0.40.0 | [CHANGELOG.md](modules/gpu/CHANGELOG.md) |
+| `http` | 0.40.0 | [CHANGELOG.md](modules/http/CHANGELOG.md) |
+| `kernel` | 0.40.0 | [CHANGELOG.md](modules/kernel/CHANGELOG.md) |
+| `lab` | 0.40.0 | [CHANGELOG.md](modules/lab/CHANGELOG.md) |
+| `llm` | 0.40.0 | [CHANGELOG.md](modules/llm/CHANGELOG.md) |
+| `lora` | 0.40.0 | [CHANGELOG.md](modules/lora/CHANGELOG.md) |
+| `mail` | 0.40.0 | [CHANGELOG.md](modules/mail/CHANGELOG.md) |
+| `observe` | 0.40.0 | [CHANGELOG.md](modules/observe/CHANGELOG.md) |
+| `payments` | 0.40.0 | [CHANGELOG.md](modules/payments/CHANGELOG.md) |
+| `qa` | 0.40.0 | [CHANGELOG.md](modules/qa/CHANGELOG.md) |
+| `queue` | 0.40.0 | [CHANGELOG.md](modules/queue/CHANGELOG.md) |
+| `release` | 0.40.0 | [CHANGELOG.md](modules/release/CHANGELOG.md) |
+| `stats` | 0.40.0 | [CHANGELOG.md](modules/stats/CHANGELOG.md) |
+| `storage` | 0.40.0 | [CHANGELOG.md](modules/storage/CHANGELOG.md) |
+| `telegram` | 0.40.0 | [CHANGELOG.md](modules/telegram/CHANGELOG.md) |
+| `tenancy` | 0.40.0 | [CHANGELOG.md](modules/tenancy/CHANGELOG.md) |
+| `testing` | 0.40.0 | [CHANGELOG.md](modules/testing/CHANGELOG.md) |
+| `ui` | 0.40.0 | [CHANGELOG.md](modules/ui/CHANGELOG.md) |
+| `userbots` | 0.40.0 | [CHANGELOG.md](modules/userbots/CHANGELOG.md) |
+
 ## 0.39.1 (2026-12-20)
 
 ### Fixes
