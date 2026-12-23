@@ -6,6 +6,9 @@
 import { HttpError } from '@launchwrighthq/http';
 import type { ClaimState } from '../schema.mts';
 
+/** The reason of a claim that an account merge rejects. */
+export const MERGED_REASON = 'merged';
+
 /** Who moves a claim: the system confirms, an operator rejects and releases. */
 export type Mover = 'system' | 'operator';
 

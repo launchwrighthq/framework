@@ -1,6 +1,8 @@
 // The setup guide of S2S postbacks as a Markdown file, filled in with the links, the events and the
 // fields of this partner. The page makes it from what it read, so it needs no route of its own.
 
+import { fieldDoc } from '../../services/postback-fields.mts';
+
 export interface GuideInput {
   links: ReadonlyArray<{ name: string; code: number; url: string | null }>;
   events: ReadonlyArray<{ name: string; label: string }>;
@@ -29,13 +31,17 @@ export function setupGuide(input: GuideInput): string {
     '',
     'The fields that a parameter or a placeholder can send:',
     '',
-    ...input.fields.map((f) => `- \`{${f}}\``),
+    '| Field | Type | Meaning |',
+    '|---|---|---|',
+    ...input.fields.map((f) => `| \`{${f}}\` | ${fieldDoc(f)?.type ?? '-'} | ${cell(fieldDoc(f)?.meaning ?? '-')} |`),
     '',
     '## 3. Choose the events',
     '',
     '| Event | Name in the request |',
     '|---|---|',
     ...input.events.map((e) => `| ${cell(e.label)} | \`${e.name}\` |`),
+    '',
+    'The first payment of a user comes once. When a postback sends both payment events, it is `user.paid_first` and not also `user.paid`.',
     '',
     '## 4. Check the signature',
     '',
@@ -45,7 +51,8 @@ export function setupGuide(input: GuideInput): string {
     '',
     '## 5. Answer',
     '',
-    'Answer 2xx within 10 seconds. Another answer is retried up to 8 attempts, from 30 seconds to 6 hours apart.',
+    'Answer 2xx within 10 seconds. No answer, 408, 425, 429 and 5xx are tried again, 8 attempts in all, from 30 seconds to 6 hours apart. Any other answer ends the delivery.',
+    'At most 4 requests to you run at the same time.',
     'A 429 with `Retry-After` pauses every delivery to you until that time and uses no attempt.',
     'The same `Lw-Delivery` can come twice: keep it and count it once.',
     '',

@@ -87,7 +87,7 @@ describe('POST /v1/partner-console/members', () => {
 
   it('adds a member through the operator route with the operator as the audit actor', async () => {
     const next = await t.signUp('next');
-    const op = await operator(['partners.write']);
+    const op = await operator(['partners.write', 'partners.login_as']);
     const res = await t.call('/v1/console/partners/acme/members', { token: op.token, json: { account: next.userId, permissions: ['links.read', 'members.read'] } });
     expect(res.status).toBe(200);
     const body = await res.json();
@@ -95,6 +95,14 @@ describe('POST /v1/partner-console/members', () => {
     expect(body.loginUrl).toMatch(new RegExp(`^https://${PARTNER_HOST}/enter#t=`));
     const audit = (await t.app.get(AUDIT).query({ tenantId: TENANT, action: 'partners.member.add', limit: 5 })).rows[0];
     expect(audit?.actorId).toBe(op.userId);
+  });
+
+  it('refuses an operator that lacks partners.write or partners.login_as', async () => {
+    const next = await t.signUp('next');
+    for (const leaf of ['partners.write', 'partners.login_as']) {
+      const res = await t.call('/v1/console/partners/acme/members', { token: (await operator([leaf])).token, json: { account: next.userId, permissions: ['links.read'] } });
+      expect([leaf, res.status]).toEqual([leaf, 403]);
+    }
   });
 
   it('misses the cached roster after a write', async () => {
@@ -112,5 +120,16 @@ describe('PUT /v1/partner-console/members/:id', () => {
     const id = await t.member(partner, m.userId, ['members.read']);
     const res = await kind(`/members/${id}`, await session(owner.userId), { permissions: ['members.read', 'links.read'] }, 'PUT');
     expect(await res.json()).toMatchObject({ id, permissions: ['links.read', 'members.read'] });
+  });
+});
+
+describe('the operator routes of one member', () => {
+  it('needs partners.login_as to change the leaves and not to remove', async () => {
+    const m = await t.signUp('member');
+    const id = await t.member(partner, m.userId, ['members.read']);
+    const path = `/v1/console/partners/acme/members/${id}`;
+    const { token } = await operator(['partners.write']);
+    expect((await t.call(path, { token, method: 'PUT', json: { permissions: ['links.read'] } })).status).toBe(403);
+    expect((await t.call(path, { token, method: 'DELETE' })).status).toBe(200);
   });
 });

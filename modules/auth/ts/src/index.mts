@@ -2,6 +2,7 @@
 export { type AuthConfig, authConfig, type HandoffTarget, type HandoffUrlResolver } from './config.mts';
 export {
   type AuthMethod,
+  type ChallengeOptions,
   type ChallengeStore,
   type CodeUse,
   type Delivery,

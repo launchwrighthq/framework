@@ -5,32 +5,9 @@
 import { z } from '@launchwrighthq/kernel';
 import type { PostbackMethod, PostbackParam } from '../schema.mts';
 import { partnerError } from './errors.mts';
+import { fieldsText, POSTBACK_FIELDS, type PostbackField } from './postback-fields.mts';
 
-/** The fields that a parameter can send. A fact that does not carry a field leaves its row out. */
-export const POSTBACK_FIELDS = [
-  'event',
-  'partner',
-  'sent_at',
-  'link',
-  'link_name',
-  'user_id',
-  'click_id',
-  'goal',
-  'amount',
-  'currency',
-  'payment_id',
-  'first',
-  'content',
-  'utm_source',
-  'utm_medium',
-  'utm_campaign',
-  'utm_content',
-  'utm_term',
-  'sub1',
-  'sub2',
-  'test',
-] as const;
-export type PostbackField = (typeof POSTBACK_FIELDS)[number];
+export { POSTBACK_FIELDS, type PostbackField };
 
 /** The fields that say whose event it is. A postback names one of them. */
 export const USER_FIELDS: readonly PostbackField[] = ['click_id', 'user_id'];
@@ -46,7 +23,7 @@ const PLACEHOLDER = /\{([^{}]*)\}/g;
 export type FieldValues = Partial<Record<PostbackField, string | number | boolean>>;
 
 export const postbackParamSchema = z.discriminatedUnion('source', [
-  z.object({ name: z.string(), source: z.literal('field'), field: z.enum(POSTBACK_FIELDS) }),
+  z.object({ name: z.string(), source: z.literal('field'), field: z.enum(POSTBACK_FIELDS).describe(fieldsText()) }),
   z.object({ name: z.string(), source: z.literal('value'), value: z.string() }),
   z.object({ name: z.string(), source: z.literal('map'), map: z.record(z.string(), z.string()) }),
   z.object({ name: z.string(), source: z.literal('param'), param: z.string() }),
@@ -76,6 +53,8 @@ function checkAddress(url: string): void {
   if (unknown !== undefined) refuse('placeholder', `The placeholder {${unknown}} is not a field.`, { name: unknown });
   if (!URL.canParse(url)) refuse('url', 'The postback address is not a URL.');
   const parsed = new URL(url);
+  // The outbound call refuses every other port, so such an address would save and never deliver.
+  if (parsed.protocol === 'https:' && parsed.port !== '') refuse('port', `A postback address uses the port 443 of https, not ${parsed.port}.`, { port: parsed.port });
   if (parsed.protocol !== 'https:' || /\{|%7b/i.test(parsed.hostname) || parsed.username !== '' || parsed.password !== '') {
     refuse('url', 'A postback address uses https, a fixed host and no user name.');
   }

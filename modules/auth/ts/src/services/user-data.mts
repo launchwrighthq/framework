@@ -164,9 +164,9 @@ export class UserDataService {
   }
 
   /**
-   * Every row of the user in each table that holds user rows, and the data of each hook, read as the
-   * tenant of the user. The rows of an account that was merged into the user come too. A hook gets
-   * the user only.
+   * Every row of the user in each table that holds user rows and that no hook omits, and the data of
+   * each hook, read as the tenant of the user. The rows of an account that was merged into the user
+   * come too. A hook gets the user only.
    */
   async exportUser(userId: string): Promise<UserExport> {
     const tenantId = await this.tenantOf(userId);
@@ -178,7 +178,9 @@ export class UserDataService {
     const ids = await this.accounts(this.deps.db, tenantId, userId, 'read');
     const emails = await this.emailsOf(this.deps.db, tenantId, userId);
     const tables: Record<string, Record<string, unknown>[]> = {};
+    const omitted = new Set(this.deps.hooks.list().flatMap((h) => h.omits ?? []));
     for (const t of await this.tables()) {
+      if (omitted.has(`${t.module}.${t.key}`)) continue;
       const match = userMatch(t, tenantId, ids);
       if (match === undefined) continue;
       const rows = await rawInTenant('export the rows of one user', () => exportRows(this.deps.db, t, match));

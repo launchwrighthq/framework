@@ -23,7 +23,7 @@ interface World {
 }
 
 /** The service on PGlite with one empty fake source per name, asked in the given order. */
-async function world(names: string[] = ['main']): Promise<World> {
+async function world(names: string[] = ['main'], fixed: Record<string, string> = {}): Promise<World> {
   const db = await createTestDb([fxRates]);
   open.push(db);
   const clock = fakeClock(`${TODAY}T12:00:00Z`);
@@ -32,7 +32,7 @@ async function world(names: string[] = ['main']): Promise<World> {
   names.forEach((name, i) => manager.extend(name, () => sources[i] as FakeFxSource));
   const lines: Array<Record<string, unknown>> = [];
   const log = jsonLogger({ clock, write: (line) => void lines.push(JSON.parse(line) as Record<string, unknown>) });
-  return { db, service: new FxService({ db, sources: manager, clock, log }), sources, lines };
+  return { db, service: new FxService({ db, sources: manager, clock, log }, { fixed }), sources, lines };
 }
 
 describe('FxService.rateOn', () => {
@@ -122,6 +122,40 @@ describe('FxService.convert', () => {
     await service.refresh();
     const usd = await db.transaction((tx) => service.convert(100, 'GBP', TODAY, { tx }));
     expect(usd.usdMinor).toBe(200);
+  });
+});
+
+describe('a fixed rate', () => {
+  it('prices a currency outside the fx list on every day and names its source', async () => {
+    const { service } = await world(['main'], { XTR: '0.013' });
+    // 100 XTR at 0.013 USD is 1.30 USD; XTR has no minor digits.
+    expect(await service.convert(100, 'XTR', '2020-01-01')).toEqual({
+      usdMinor: 130,
+      rate: { currency: 'XTR', day: '2020-01-01', value: '0.013', quoted: 'usd_per_unit', usdPerUnit: 0.013, source: 'fixed' },
+    });
+  });
+});
+
+describe('FxService.exchange', () => {
+  it('converts between two currencies with the older day and both sources', async () => {
+    const { service, sources } = await world(['main'], { XTR: '0.013' });
+    sources[0]?.set('EUR', '0.8', '2026-12-11');
+    await service.backfill(['EUR'], '2026-12-11', TODAY);
+    // 100 XTR is 1.30 USD, and at 0.8 EUR per USD that is 1.04 EUR.
+    expect(await service.exchange(100, 'XTR', 'EUR', TODAY)).toEqual({ minor: 104, rate: '0.0104', day: '2026-12-11', source: 'fixed+main' });
+    // 1.00 EUR is 1.25 USD.
+    expect(await service.exchange(100n, 'EUR', 'USD', TODAY)).toEqual({ minor: 125, rate: '1.25', day: '2026-12-11', source: 'main' });
+  });
+
+  it('needs no rate for one currency on both sides', async () => {
+    const { service } = await world();
+    expect(await service.exchange(700, 'XAU', 'xau', TODAY)).toEqual({ minor: 700, rate: '1', day: TODAY, source: 'identity' });
+  });
+
+  it('refuses a pair without a rate instead of taking 1:1', async () => {
+    const { service } = await world();
+    expect((await failure(service.exchange(700, 'EUR', 'USD', TODAY))).code).toBe('payments.fx.no_rate');
+    expect((await failure(service.exchange(700, 'XTR', 'USD', TODAY))).code).toBe('payments.fx.currency');
   });
 });
 

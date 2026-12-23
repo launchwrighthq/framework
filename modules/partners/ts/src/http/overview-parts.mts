@@ -3,9 +3,10 @@
 // minor units of the partner currency.
 import { devices } from '@launchwrighthq/auth/schema';
 import type { Db } from '@launchwrighthq/db';
-import { and, asc, eq, gte, inArray, isNotNull, like, lt, type SQL, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNotNull, lt, type SQL, sql } from 'drizzle-orm';
 import { facts, ledger, links, type PartnerRow } from '../schema.mts';
 import type { Window } from '../services/facts-range.mts';
+import { goalFacts } from '../services/figure-marks.mts';
 import { EARNING_KINDS } from '../services/ledger-read.mts';
 
 /** What every part reads: the partner, the window and the links that narrow it, or null for every link. */
@@ -13,6 +14,8 @@ export interface PartQuery {
   partner: PartnerRow;
   window: Window;
   linkIds: readonly string[] | null;
+  /** The fact kinds that the viewer may not see: a goal among them counts nowhere. */
+  hidden: ReadonlySet<string>;
 }
 
 /** The rows of `column` in `ids`. An empty set matches no row. */
@@ -73,7 +76,7 @@ function inWindow(column: typeof facts.createdAt | typeof ledger.earnedAt, w: Wi
 }
 
 /** The facts of the partner in the window, narrowed to the link. */
-const factsOf = (q: PartQuery): SQL | undefined => and(eq(facts.partnerId, q.partner.id), inWindow(facts.createdAt, q.window), q.linkIds === null ? undefined : inLinks(facts.linkId, q.linkIds));
+const factsOf = (q: Omit<PartQuery, 'hidden'>): SQL | undefined => and(eq(facts.partnerId, q.partner.id), inWindow(facts.createdAt, q.window), q.linkIds === null ? undefined : inLinks(facts.linkId, q.linkIds));
 
 /** The sum of the payment facts in the currency of the partner. */
 const revenue = (q: PartQuery): SQL<string> =>
@@ -87,7 +90,7 @@ export async function tilesOf(db: Db, q: PartQuery): Promise<Tiles> {
     .select({
       opens: counted('link.clicked'),
       newUsers: counted('user.registered'),
-      goalMet: people(sql`${facts.kind} like 'goal.%'`),
+      goalMet: people(goalFacts(q.hidden)),
       payingUsers: people(sql`${facts.kind} = 'user.paid'`),
       payments: counted('user.paid'),
       revenue: revenue(q),
@@ -98,7 +101,7 @@ export async function tilesOf(db: Db, q: PartQuery): Promise<Tiles> {
 }
 
 /** Per day: the people with any fact, the people who registered and the people who came back. */
-export async function activeOf(db: Db, q: PartQuery): Promise<ActiveDay[]> {
+export async function activeOf(db: Db, q: Omit<PartQuery, 'hidden'>): Promise<ActiveDay[]> {
   const day = dayOf(facts.createdAt);
   const rows = await db
     .select({ day, active: people(sql`true`), new: people(sql`${facts.kind} = 'user.registered'`), returning: people(sql`${facts.kind} = 'user.returning'`) })
@@ -119,15 +122,20 @@ export async function dailyOf(db: Db, q: PartQuery): Promise<DailyDay[]> {
   const later = (filter: SQL): SQL<number> =>
     sql<number>`(count(*) filter (where exists (select 1 from ${facts} where ${facts.partnerId} = ${q.partner.id} and ${facts.userId} = ${joined.userId} and ${filter})))::int`;
   const rows = await db
-    .select({ day: joined.day, registered: sql<number>`count(*)::int`, goalMet: later(like(facts.kind, 'goal.%')), paidFirst: later(eq(facts.kind, 'user.paid_first')) })
+    .select({ day: joined.day, registered: sql<number>`count(*)::int`, goalMet: later(goalFacts(q.hidden)), paidFirst: later(eq(facts.kind, 'user.paid_first')) })
     .from(joined)
     .groupBy(joined.day)
     .orderBy(joined.day);
   return rows;
 }
 
+/** Whether the viewer sees payments. Without them, the revenue neither adds a row nor orders the rows. */
+export interface PartViewer {
+  payments: boolean;
+}
+
 /** The users who registered in the window and the revenue of the window, by the country of the first device. */
-export async function geoOf(db: Db, q: PartQuery): Promise<GeoRow[]> {
+export async function geoOf(db: Db, q: PartQuery, viewer: PartViewer): Promise<GeoRow[]> {
   const first = db
     .selectDistinctOn([devices.userId], { userId: devices.userId, country: sql<string | null>`${devices.firstPlace}->>'country'`.as('country') })
     .from(devices)
@@ -143,8 +151,8 @@ export async function geoOf(db: Db, q: PartQuery): Promise<GeoRow[]> {
     .groupBy(country);
   return rows
     .map((r) => ({ country: r.country, users: r.users, revenueMinor: Number(r.revenue) }))
-    .filter((r) => r.users > 0 || r.revenueMinor !== 0)
-    .sort((a, b) => b.users - a.users || b.revenueMinor - a.revenueMinor);
+    .filter((r) => r.users > 0 || (viewer.payments && r.revenueMinor !== 0))
+    .sort((a, b) => b.users - a.users || (viewer.payments ? b.revenueMinor - a.revenueMinor : 0) || (a.country ?? '').localeCompare(b.country ?? ''));
 }
 
 /** Per day: the payments, their sum and what the partner earned on the ledger. Links narrow the ledger to the users of those links. */
@@ -171,7 +179,7 @@ export async function paymentsOf(db: Db, q: PartQuery): Promise<PaymentDay[]> {
 }
 
 /** One row per live link and per deleted link with a fact in the window, the most new users first. */
-export async function byLinkOf(db: Db, q: PartQuery): Promise<LinkRowFigures[]> {
+export async function byLinkOf(db: Db, q: PartQuery, viewer: PartViewer): Promise<LinkRowFigures[]> {
   const figures = await db
     .select({ linkId: facts.linkId, opens: counted('link.clicked'), newUsers: counted('user.registered'), paying: people(sql`${facts.kind} = 'user.paid'`), revenue: revenue(q) })
     .from(facts)
@@ -188,7 +196,7 @@ export async function byLinkOf(db: Db, q: PartQuery): Promise<LinkRowFigures[]> 
       const f = byId.get(l.id);
       return { id: l.id, code: l.code, name: l.name, opens: f?.opens ?? 0, newUsers: f?.newUsers ?? 0, paying: f?.paying ?? 0, revenueMinor: Number(f?.revenue ?? 0) };
     })
-    .sort((a, b) => b.newUsers - a.newUsers || b.revenueMinor - a.revenueMinor || a.code - b.code);
+    .sort((a, b) => b.newUsers - a.newUsers || (viewer.payments ? b.revenueMinor - a.revenueMinor : 0) || a.code - b.code);
 }
 
 /** The window of the same length that ends where `w` starts, or null for an open window. */

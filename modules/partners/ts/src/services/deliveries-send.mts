@@ -3,8 +3,8 @@
 // outcome goes to `deliveries-write.mts`. A delivery that the partner, the integration or the
 // postback holds off waits. A kind that the terms, the postback or the goals no longer send closes.
 import type { Db } from '@launchwrighthq/db';
-import { and, eq, gt } from 'drizzle-orm';
-import type { PixelOutcome } from '../drivers/pixel/contract.mts';
+import { and, eq, gt, sql } from 'drizzle-orm';
+import type { PixelIdentity, PixelOutcome } from '../drivers/pixel/contract.mts';
 import {
   deliveryPauses,
   type DeliveryRow,
@@ -19,12 +19,11 @@ import {
   postbacks,
 } from '../schema.mts';
 import { attributionOf, clickIdOf } from './facts.mts';
-import { goalNumberOf } from './facts-kinds.mts';
+import { contentOf, goalNumberOf } from './facts-kinds.mts';
 import { goalsOfIntegrations, postbackSends } from './integrations-read.mts';
 import { kindAllowed } from './integrations-rules.mts';
 import type { PostbackTransport, SendOutcome } from './integrations-tokens.mts';
-import { rowFor } from './event-map.mts';
-import { factIdentity, type IdentitySource, isPixelType, type PixelType, type PixelTypeDef, pixelEvent, sendPixel, storedRows } from './pixels.mts';
+import { factIdentity, firstPaymentRows, type IdentitySource, isPixelType, type PixelType, type PixelTypeDef, pixelEvent, sendPixel, serverRow, storedRows } from './pixels.mts';
 import { buildRequest, type FieldValues, namedUserFields, namesTheUser, type PostbackRequest } from './postbacks-request.mts';
 
 /** Everything one attempt reads. */
@@ -35,6 +34,8 @@ export interface AttemptContext {
   postback: PostbackRow | null;
   partner: PartnerRow;
   link: { code: number; name: string } | null;
+  /** True for a payment fact of the first payment of the user. */
+  firstPayment: boolean;
   /** The end of a pause of the queue of the partner, or null. */
   pausedUntil: Date | null;
   /** The live goals that the integration reports. */
@@ -43,10 +44,21 @@ export interface AttemptContext {
 
 /** What an attempt gave: a send outcome, a close before any send, or a wait with no write. */
 export type Attempted =
-  | { kind: 'sent'; outcome: SendOutcome | PixelOutcome; request: Record<string, unknown> | null }
+  | { kind: 'sent'; outcome: SendOutcome | PixelOutcome; request: Record<string, unknown> | null; deliveredTo?: string[] }
   | { kind: 'closed'; reason: string; error: string }
   | { kind: 'waiting' }
   | { kind: 'paused'; until: Date };
+
+/** True when a `user.paid` fact is the first payment of its user: its `user.paid_first` fact names the same payment. */
+export async function isFirstPayment(db: Db, fact: FactRow): Promise<boolean> {
+  if (fact.kind !== 'user.paid' || fact.userId === null) return false;
+  const [first] = await db
+    .select({ id: facts.id })
+    .from(facts)
+    .where(and(eq(facts.tenantId, fact.tenantId), eq(facts.partnerId, fact.partnerId), eq(facts.userId, fact.userId), eq(facts.kind, 'user.paid_first'), sql`${facts.payload}->>'paymentId' = ${fact.subject}`))
+    .limit(1);
+  return first !== undefined;
+}
 
 export async function loadContext(db: Db, delivery: DeliveryRow, now: Date): Promise<AttemptContext | null> {
   const [[integration], [partner], [fact], [pause]] = await Promise.all([
@@ -60,7 +72,8 @@ export async function loadContext(db: Db, delivery: DeliveryRow, now: Date): Pro
   const linkId = fact?.linkId ?? null;
   const [link] = linkId === null ? [] : await db.select({ code: links.code, name: links.name }).from(links).where(eq(links.id, linkId));
   const goals = (await goalsOfIntegrations(db, [integration.id])).get(integration.id) ?? [];
-  return { delivery, fact: fact ?? null, integration, postback: postback ?? null, partner, link: link ?? null, pausedUntil: pause?.until ?? null, goals };
+  const firstPayment = fact !== undefined && (fact.kind === 'user.paid_first' || (await isFirstPayment(db, fact)));
+  return { delivery, fact: fact ?? null, integration, postback: postback ?? null, partner, link: link ?? null, firstPayment, pausedUntil: pause?.until ?? null, goals };
 }
 
 /** The reason that closes a delivery before a send, or null when it may go. */
@@ -94,6 +107,7 @@ export function fieldValues(c: AttemptContext, clickId: string | null, params: R
   const fact = c.fact as FactRow;
   const p = fact.payload;
   const goal = goalNumberOf(fact.kind);
+  const content = contentOf(fact);
   const values: FieldValues = {
     event: c.delivery.event,
     partner: c.partner.slug,
@@ -106,8 +120,8 @@ export function fieldValues(c: AttemptContext, clickId: string | null, params: R
     ...(typeof p.amountMinor === 'number' ? { amount: p.amountMinor } : {}),
     ...(typeof p.currency === 'string' ? { currency: p.currency } : {}),
     ...(typeof p.paymentId === 'string' ? { payment_id: p.paymentId } : {}),
-    ...(fact.kind === 'user.paid' || fact.kind === 'user.paid_first' ? { first: fact.kind === 'user.paid_first' } : {}),
-    ...(fact.kind.startsWith('content.') && fact.subject !== '' ? { content: fact.subject } : {}),
+    ...(fact.kind === 'user.paid' || fact.kind === 'user.paid_first' ? { first: c.firstPayment } : {}),
+    ...(content !== null ? { content } : {}),
   };
   for (const name of ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'sub1', 'sub2'] as const) {
     if (typeof params[name] === 'string') values[name] = params[name];
@@ -121,7 +135,12 @@ export const requestRecord = (r: PostbackRequest): Record<string, unknown> => ({
 export interface SendDeps {
   transport: () => PostbackTransport;
   pixels: () => Record<PixelType, PixelTypeDef>;
+  /** What the app stores about the user: the browser ids, the email and the device. */
+  known?: IdentitySource;
+  /** What the product adds. It wins over the rest. */
   identity?: IdentitySource;
+  /** The page address of a link: the page of a Meta or TikTok event. Null when the app has no web address. */
+  pageAddress?: (linkId: string, tenantId: string) => Promise<string | null>;
   credentialOf(row: IntegrationRow): string | null;
 }
 
@@ -141,19 +160,25 @@ async function sendPostback(db: Db, c: AttemptContext, deps: SendDeps, now: Date
 }
 
 /** One pixel event through the drivers of the type. A row that is off closes with `kind withdrawn`. */
-async function sendPixelEvent(db: Db, c: AttemptContext, deps: SendDeps): Promise<Attempted> {
-  const def = deps.pixels()[c.integration.type as PixelType];
-  const row = rowFor(storedRows(c.integration.settings), c.delivery.event);
+async function sendPixelEvent(db: Db, c: AttemptContext, deps: SendDeps, every: readonly string[]): Promise<Attempted> {
+  const type = c.integration.type as PixelType;
+  const def = deps.pixels()[type];
+  const sentFirst = c.firstPayment && every.includes('user.paid_first');
+  const row = serverRow(type, sentFirst ? firstPaymentRows(type, c.integration.settings) : storedRows(c.integration.settings), c.delivery.event);
   if (row === null) return { kind: 'closed', reason: 'kind withdrawn', error: `the integration no longer sends ${c.delivery.event}` };
   const fact = c.fact as FactRow;
   const { params } = await arrival(db, c);
-  const extra = deps.identity === undefined ? {} : await deps.identity(fact);
+  const nothing: Partial<PixelIdentity> = {};
+  const [known, extra] = await Promise.all([deps.known?.(fact) ?? nothing, deps.identity?.(fact) ?? nothing]);
   const base = factIdentity(fact, params);
-  const identity = { ...base, ...extra, clickIds: { ...base.clickIds, ...(extra.clickIds ?? {}) } };
+  // A click id of the arrival brought the user to this partner, so it wins over a stored one.
+  const identity = { ...known, ...base, ...extra, clickIds: { ...known.clickIds, ...base.clickIds, ...extra.clickIds } };
   const settings = Object.fromEntries(Object.entries(c.integration.settings).filter(([k]) => k !== 'events'));
-  const outcome = await sendPixel(def, { settings, credential: deps.credentialOf(c.integration), event: pixelEvent(fact, c.delivery.event, identity) }, row);
+  const page = fact.linkId === null ? null : ((await deps.pageAddress?.(fact.linkId, fact.tenantId)) ?? null);
+  const event = pixelEvent(fact, c.delivery.event, identity, page === null ? {} : { sourceUrl: page });
+  const { deliveredTo, ...outcome } = await sendPixel(def, { settings, credential: deps.credentialOf(c.integration), event }, row, c.delivery.deliveredTo);
   if (outcome.kind === 'permanent' && outcome.closedReason !== undefined && outcome.request === undefined) return { kind: 'closed', reason: outcome.closedReason, error: outcome.error };
-  return { kind: 'sent', outcome, request: outcome.request ?? null };
+  return { kind: 'sent', outcome, request: outcome.request ?? null, deliveredTo };
 }
 
 /** One attempt of a delivery that the caller holds by its lease. */
@@ -166,6 +191,6 @@ export async function attemptOnce(db: Db, c: AttemptContext, deps: SendDeps, eve
     const request = { event: c.delivery.event, factId: c.delivery.factId };
     return { kind: 'sent', outcome: { kind: 'delivered', status: 200, durationMs: 0 }, request };
   }
-  if (isPixelType(c.integration.type)) return sendPixelEvent(db, c, deps);
+  if (isPixelType(c.integration.type)) return sendPixelEvent(db, c, deps, every);
   return sendPostback(db, c, deps, now);
 }

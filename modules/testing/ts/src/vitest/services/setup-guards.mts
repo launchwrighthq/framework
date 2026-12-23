@@ -1,7 +1,7 @@
 // The setup file of every migrated project: the isolation guards, the teardown
 // check and the skip and expected-failure rules. Vitest runs it
 // before each test file.
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -28,6 +28,21 @@ function workerRoot(): string {
   return root;
 }
 
+/** The services that the preset and the reporter import, and no setup file does. */
+const MAIN_SERVICES = ['record.mts', 'seed.mts', 'timeouts.mts', 'workers.mts'];
+
+/**
+ * Reads the metadata of the preset files. The Vitest main process loads the preset and the reporter,
+ * and no read trace of a test file holds its reads. With these reads, devbox runs the test files
+ * again after a change of the preset.
+ */
+function touchPreset(): void {
+  const here = import.meta.dirname;
+  for (const name of readdirSync(here)) statSync(join(here, name));
+  for (const name of MAIN_SERVICES) statSync(join(here, '..', '..', 'services', name));
+}
+
+touchPreset();
 const root = workerRoot();
 const testFile = currentTestFile();
 const shims = join(root, 'shims');

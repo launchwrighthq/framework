@@ -41,8 +41,8 @@ sources:
   - modules/payments/ts/src/jobs/fx-refresh.job.mts
   - modules/payments/ts/src/testing/fx-contract.mts
 synced:
-  commit: 45cf97413
-  hash: sha256:ef12fbb24aec6bafb8f43a93a939fcee0fc7c964fc13b9437752715de62ba505
+  commit: "33e923755"
+  hash: sha256:798f635ae4de5fc6619c1c3c5a1e2724b631e4fedfdc3a773ca8ccbfb8087958
 ---
 
 # Payments
@@ -64,6 +64,8 @@ synced:
 - [Entitlements](#entitlements)
 - [Reacting to Events](#reacting-to-events)
 - [Refunds and Disputes](#refunds-and-disputes)
+  - [Payment Fees](#payment-fees)
+  - [Reading Settled Payments](#reading-settled-payments)
 - [In-App Store Purchases](#in-app-store-purchases)
 - [Console Pages](#console-pages)
 - [Account Merges](#account-merges)
@@ -518,6 +520,32 @@ order to `refunded` and ends its entitlements.
 A dispute event moves a paid payment to `disputed`. A won dispute moves it back. A lost dispute sets
 the payment and the order to `refunded` and ends the entitlements. Each step writes
 `payments.disputed`.
+
+A payment keeps each refund with its amount in `refund_log`, and the newest dispute in `dispute`.
+`payments.refunded` gives the `refundedTotal` so far and the price in `paymentAmount`, so a handler
+can compute a part. A payment that settles after its whole refund has `reversed: true` in
+`payments.settled`.
+
+### Payment Fees {#payment-fees}
+
+A payment keeps the fee of its provider in minor units of its own currency, and `payments.settled`
+carries it. A partner share counts from the price less this fee. No real driver of the framework
+names a fee, so bind `PAYMENT_FEE` when you know the rate of your provider:
+
+```ts
+import { PAYMENT_FEE } from '@launchwrighthq/payments';
+
+app.instance(PAYMENT_FEE, ({ driver, amount }) => (driver === 'stripe' ? { currency: amount.currency, minor: (amount.minor * 29n) / 1000n + 30n } : null));
+```
+
+A fee in another currency, below 0 or above the price is left out, and the service logs
+`payments.fee.refused`.
+
+### Reading Settled Payments {#reading-settled-payments}
+
+`settledAfter({ after, from, to, limit })` gives the settled payments that changed in a time range,
+with their refunds and their dispute. A recovery job reads it to replay an event that got lost.
+`partners` and `referrals` both do.
 
 ## In-App Store Purchases {#in-app-store-purchases}
 

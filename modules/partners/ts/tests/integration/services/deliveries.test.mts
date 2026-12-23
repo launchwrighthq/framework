@@ -5,9 +5,11 @@ import { createDb, type Db } from '@launchwrighthq/db';
 import { committedDb } from '@launchwrighthq/db/testing';
 import { fakeClock } from '@launchwrighthq/kernel/testing';
 import { eq } from 'drizzle-orm';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { deliveries, deliveryAttempts } from '../../../src/schema.mts';
-import { ACTOR, FakeTransport, insertPartner, RecordingQueue, services, tables } from '../../support/integrations.mts';
+import { DELIVERIES_AT_ONCE } from '../../../src/services/deliveries-write.mts';
+import type { PostbackSend, SendOutcome } from '../../../src/services/integrations-tokens.mts';
+import { ACTOR, FakeTransport, insertPartner, RecordingQueue, services, tables, TENANT } from '../../support/integrations.mts';
 
 const worker = await committedDb({ tables });
 const open: Db[] = [];
@@ -42,6 +44,53 @@ describe('DeliveryService.attempt under two replicas', () => {
     expect(await worker.db.select().from(deliveryAttempts).where(eq(deliveryAttempts.deliveryId, id))).toHaveLength(1);
     const [row] = await worker.db.select().from(deliveries).where(eq(deliveries.id, id));
     expect(row).toMatchObject({ attempts: 1, leaseUntil: null });
+  });
+});
+
+describe('DeliveryService.attempt of an answer that Postgres cannot store as it is', () => {
+  it('ends the delivery and keeps the answer without its NUL characters', async () => {
+    const transport = new FakeTransport().answer({ kind: 'delivered', response: { headers: { 'x-raw': 'a\u0000b' }, body: 'GIF89a\u0001\u0000' } });
+    const a = await replica(transport);
+    const { id } = await deliveryOfAClick(a);
+    expect(await a.deliveries.attempt(id)).toBeNull();
+    const [row] = await worker.db.select().from(deliveries).where(eq(deliveries.id, id));
+    expect(row).toMatchObject({ attempts: 1, leaseUntil: null, deliveredAt: expect.any(Date) });
+    const [attempt] = await worker.db.select().from(deliveryAttempts).where(eq(deliveryAttempts.deliveryId, id));
+    expect(attempt).toMatchObject({ responseHeaders: { 'x-raw': 'ab' }, responseBody: 'GIF89a\u0001' });
+  });
+});
+
+/** A transport whose sends wait until `open`. */
+class GatedTransport extends FakeTransport {
+  open = (): void => undefined;
+  private readonly gate = new Promise<void>((resolve) => {
+    this.open = resolve;
+  });
+
+  override async send(req: PostbackSend): Promise<SendOutcome> {
+    const out = await super.send(req);
+    await this.gate;
+    return out;
+  }
+}
+
+describe('DeliveryService.attempt of one partner under two replicas', () => {
+  it('runs the most deliveries that a partner may have at once and queues the others again', async () => {
+    const transport = new GatedTransport();
+    const later = new RecordingQueue();
+    const seed = await replica();
+    const [a, b] = [await replica(transport, later), await replica(transport, later)];
+    const { partnerId, id } = await deliveryOfAClick(seed);
+    const ids = [id];
+    for (let n = 1; n < DELIVERIES_AT_ONCE + 3; n++) {
+      await seed.facts.record({ tenantId: TENANT, partnerId, userId: null, kind: 'link.clicked', subject: `k:${partnerId}-${n}`, payload: { clickId: `${n}` } });
+      ids.push(seed.queue.jobs.at(-1)!.deliveryId);
+    }
+    const runs = ids.map((delivery, n) => (n % 2 === 0 ? a : b).deliveries.attempt(delivery));
+    await vi.waitFor(() => expect([transport.sends.length, later.jobs.length]).toEqual([DELIVERIES_AT_ONCE, 3]));
+    transport.open();
+    await Promise.all(runs);
+    expect(transport.sends).toHaveLength(DELIVERIES_AT_ONCE);
   });
 });
 

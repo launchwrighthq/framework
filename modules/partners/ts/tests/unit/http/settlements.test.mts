@@ -1,7 +1,8 @@
 // The Settlements page through its twin routes, and the operator side of a payout: the request
 // queue and the Payouts card of the Terms tab.
+import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { PartnerRow } from '../../../src/index.mts';
+import { PARTNERS, type PartnerRow, partners } from '../../../src/index.mts';
 import { PARTNER_HOST, TENANT } from '../../support/app.mts';
 import { type MoneyApp, moneyApp, operatorActor, services } from '../../support/money.mts';
 
@@ -18,6 +19,7 @@ async function operator(leaves: string[]): Promise<string> {
   return op.token;
 }
 
+const showPayments = () => t.db.update(partners).set({ paymentsVisible: true }).where(eq(partners.id, partner.id));
 const kind = async (path: string, init: { json?: unknown; method?: string } = {}) => t.call(`/v1/partner-console${path}`, { host: PARTNER_HOST, jar: await t.session(owner), ...init });
 
 beforeEach(async () => {
@@ -26,15 +28,34 @@ beforeEach(async () => {
   partner = await t.partner(owner);
   const { terms, ledger } = services(t);
   await terms.set(partner, { model: 'cpa', cpaHoldDays: 0, goalPrices: { '1': 6_000 }, rail: 'usdt_trc20', address: TRON, minRequestMinor: 1_000 }, operatorActor('operator-1'));
-  await ledger.earnGoal({ tenantId: TENANT, partnerId: partner.id, goalNumber: 1, userId: (await t.signUp('buyer')).userId, at: t.clock.date() });
+  const buyer = (await t.signUp('buyer')).userId;
+  await t.claim(owner, buyer);
+  await ledger.earnGoal({ tenantId: TENANT, partnerId: partner.id, goalNumber: 1, userId: buyer, at: t.clock.date() });
 });
 
 afterEach(async () => {
   await t.close();
 });
 
+describe('the settlements of a member without the payments switch', () => {
+  it('hold what the partner earned and no figure of the payments', async () => {
+    const { terms, ledger } = services(t);
+    await terms.set((await t.app.get(PARTNERS).get(TENANT, partner.id)) as PartnerRow, { model: 'share', shareBp: 2_000 }, operatorActor('operator-1'));
+    const buyer = (await t.signUp('payer')).userId;
+    await t.claim(owner, buyer);
+    await ledger.earnShare({ tenantId: TENANT, paymentId: 'p1', userId: buyer, priceMinor: 10_000n, feeMinor: null, currency: 'USD', settledAt: t.clock.date() });
+    const body = await (await kind('/settlements?range=all&group=month')).json();
+    const [row] = body.earnings.rows;
+    expect(row).toMatchObject({ earnedMinor: 8_000 });
+    expect(['payments' in row, 'shareBases' in body, 'waiting' in body]).toEqual([false, false, false]);
+    const op = await (await t.call('/v1/console/partners/acme/settlements?range=all&group=month', { token: await operator(['partners.read']) })).json();
+    expect([op.earnings.rows[0].payments, 'waiting' in op]).toEqual([1, true]);
+  });
+});
+
 describe('GET /v1/partner-console/settlements', () => {
   it('gives the partner and the operator the same page', async () => {
+    await showPayments();
     const own = await kind('/settlements?range=all&group=month');
     expect(own.status).toBe(200);
     const body = await own.json();
@@ -52,6 +73,25 @@ describe('GET /v1/partner-console/settlements', () => {
     expect(body.earnings.rows).toEqual([expect.objectContaining({ goals: 1, netMinor: 6_000, availableMinor: 6_000 })]);
     const op = await t.call('/v1/console/partners/acme/settlements?range=all&group=month', { token: await operator(['partners.read']) });
     expect(await op.json()).toEqual(body);
+  });
+});
+
+describe('the waiting payments and the share base of the page', () => {
+  it('gives the count and the currencies of the payments without a rate, and what the shares count from', async () => {
+    await showPayments();
+    const { terms, ledger } = services(t);
+    const buyer = (await t.signUp('subscriber')).userId;
+    await t.claim(owner, buyer);
+    await terms.set(partner, { model: 'share', shareBp: 2_000 }, operatorActor('operator-1'));
+    const pay = (paymentId: string, currency: string, feeMinor: bigint | null) =>
+      ledger.earnShare({ tenantId: TENANT, paymentId, userId: buyer, priceMinor: 1_000n, feeMinor, currency, settledAt: t.clock.date() });
+    await pay('p1', 'USD', 50n);
+    await pay('p2', 'USD', null);
+    await pay('p3', 'EUR', null);
+    await pay('p4', 'XTR', null);
+    await pay('p5', 'EUR', null);
+    const body = await (await kind('/settlements?range=all')).json();
+    expect([body.waiting, body.shareBases]).toEqual([{ payments: 3, currencies: ['EUR', 'XTR'] }, { net: 1, price: 1 }]);
   });
 });
 

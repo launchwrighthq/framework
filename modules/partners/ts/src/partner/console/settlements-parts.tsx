@@ -2,16 +2,35 @@
 // The parts of the Settlements page: the terms in one line, the earnings table and the grid of
 // payout requests with the explorer link of each paid one.
 import { DataGrid } from '@launchwrighthq/console/react';
-import { StatusBadge, type StatusTone } from '@launchwrighthq/ui/react';
+import { Alert, StatusBadge, type StatusTone } from '@launchwrighthq/ui/react';
 import type { ReactNode } from 'react';
 import type { PayoutLineView, SettlementsView } from '../../http/settlements.mts';
-import { dayTime, money, shortDay } from './figures.tsx';
+import { count, dayTime, money, shortDay } from './figures.tsx';
 
 /** The terms in words: `Revenue share 25%`, `CPA, first goal only` or `No payouts`. */
 export function termsLine(t: Pick<SettlementsView['terms'], 'model' | 'shareBp' | 'cpaRule'>): string {
   if (t.model === 'share') return `Revenue share ${t.shareBp / 100}%`;
   if (t.model === 'cpa') return t.cpaRule === 'first' ? 'CPA, first goal only' : t.cpaRule === 'highest' ? 'CPA, highest goal' : 'CPA, each goal';
   return 'No payouts';
+}
+
+/** What the shares count from, in one sentence. */
+export function shareBaseLine({ net, price }: NonNullable<SettlementsView['shareBases']>): string {
+  if (net > 0 && price > 0) return `The share counts from the amount after the payment fee (${net}), or from the price when the payment names no fee (${price}).`;
+  if (net > 0) return 'The share counts from the amount after the payment fee.';
+  if (price > 0) return 'The share counts from the price of each payment.';
+  return 'The share counts from the amount after the payment fee, or from the price when the payment names no fee.';
+}
+
+/** The payments that wait for an exchange rate, or nothing. */
+export function WaitingPayments({ waiting }: { waiting: SettlementsView['waiting'] }): ReactNode {
+  if (waiting === undefined || waiting.payments === 0) return null;
+  const what = waiting.payments === 1 ? '1 payment waits' : `${count(waiting.payments)} payments wait`;
+  return (
+    <Alert tone="info">
+      {what} for an exchange rate ({waiting.currencies.join(', ')}). The earnings appear when the rate is known.
+    </Alert>
+  );
 }
 
 const STATE: Record<PayoutLineView['state'], { label: string; tone: StatusTone }> = {
@@ -71,7 +90,8 @@ function periodOf(start: string, group: SettlementsView['earnings']['group']): s
   return `${shortDay(from.toISOString())} to ${shortDay(end.toISOString())}`;
 }
 
-export function EarningsTable({ earnings, currency }: { earnings: SettlementsView['earnings']; currency: string }): ReactNode {
+/** The earnings by period. `paid` false leaves out the count of payments, which the answer does not hold. */
+export function EarningsTable({ earnings, currency, paid }: { earnings: SettlementsView['earnings']; currency: string; paid: boolean }): ReactNode {
   const cash = (n: number) => money(n, currency);
   return (
     <DataGrid<EarningsRow>
@@ -83,7 +103,7 @@ export function EarningsTable({ earnings, currency }: { earnings: SettlementsVie
       emptyText="No earnings in this range."
       columns={[
         { key: 'start', label: 'Period', grow: true, render: (r) => periodOf(r.start, earnings.group) },
-        { key: 'payments', label: 'Payments', kind: 'number' },
+        ...(paid ? [{ key: 'payments', label: 'Payments', kind: 'number' as const }] : []),
         { key: 'goals', label: 'Goals met', kind: 'number' },
         { key: 'earnedMinor', label: 'Earned', render: (r) => cash(r.earnedMinor) },
         { key: 'refundsMinor', label: 'Refunds', render: (r) => cash(r.refundsMinor) },

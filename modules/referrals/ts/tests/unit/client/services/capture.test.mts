@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { arrivalOf, captureReferral } from '../../../../src/client/index.mts';
-import type { ArrivalInput } from '../../../../src/client/index.mts';
+import type { ArrivalInput, CapturedLink } from '../../../../src/client/index.mts';
 
-/** A client whose capture records each arrival and answers `captured`. */
-function recorder(): { client: { capture(a: ArrivalInput): Promise<{ outcome: 'captured' }> }; sent: ArrivalInput[] } {
+const TARGET = { kind: 'episode', key: 'ep-7', position: 90 };
+
+/** A client whose capture records each arrival and answers `captured` with a target. */
+function recorder(): { client: { capture(a: ArrivalInput): Promise<CapturedLink> }; sent: ArrivalInput[] } {
   const sent: ArrivalInput[] = [];
-  return { sent, client: { capture: async (a) => (sent.push(a), { outcome: 'captured' as const }) } };
+  return { sent, client: { capture: async (a) => (sent.push(a), { outcome: 'captured' as const, target: TARGET }) } };
 }
 
 describe('arrivalOf', () => {
@@ -27,15 +29,20 @@ describe('arrivalOf', () => {
 });
 
 describe('captureReferral', () => {
-  it('posts the arrival of the page and gives the outcome', async () => {
+  it('posts the arrival of the page and gives the outcome and the target', async () => {
     const r = recorder();
-    const outcome = await captureReferral(r.client, { location: { pathname: '/', search: '?ref=r_abcDEF1234' } });
-    expect([outcome, r.sent]).toEqual(['captured', [{ kind: 'web', url: '/?ref=r_abcDEF1234' }]]);
+    const got = await captureReferral(r.client, { location: { pathname: '/', search: '?ref=r_abcDEF1234' } });
+    expect([got, r.sent]).toEqual([{ outcome: 'captured', target: TARGET }, [{ kind: 'web', url: '/?ref=r_abcDEF1234' }]]);
   });
 
   it('posts nothing for a page without a referral', async () => {
     const r = recorder();
-    const outcome = await captureReferral(r.client, { location: { pathname: '/', search: '' }, telegram: {} });
-    expect([outcome, r.sent]).toEqual(['none', []]);
+    const got = await captureReferral(r.client, { location: { pathname: '/', search: '' }, telegram: {} });
+    expect([got, r.sent]).toEqual([{ outcome: 'none', target: null }, []]);
+  });
+
+  it('gives no target when the server names none', async () => {
+    const got = await captureReferral({ capture: async () => ({ outcome: 'taken' as const }) }, { location: { pathname: '/', search: '?ref=r_abcDEF1234' } });
+    expect(got).toEqual({ outcome: 'taken', target: null });
   });
 });

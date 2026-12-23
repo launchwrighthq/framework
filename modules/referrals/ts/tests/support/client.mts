@@ -1,6 +1,6 @@
 // A fetch fake for the referrals client: it answers each `METHOD path` from a table and records
 // each call. Sample answers of every route, in the wire shapes of the server.
-import type { ClaimRewardsAnswer, InviteAnswer, PersonAnswer, ReferralPerson, ReferralsPage, ReferralTree, RewardLine, RewardsAnswer, RewardTotal } from '../../src/client/index.mts';
+import type { ClaimRewardsAnswer, InviteAnswer, PersonAnswer, ReferralPerson, ReferralRates, ReferralsPage, ReferralTree, RewardLine, RewardsAnswer, RewardTotal } from '../../src/client/index.mts';
 import type { ReferralsFetch } from '../../src/client/index.mts';
 
 export interface FetchCall {
@@ -30,7 +30,7 @@ export function fakeFetch(routes: Record<string, unknown | { status: number; bod
   return { fetch, calls };
 }
 
-export const PERSON: ReferralPerson = { id: '00000000-0000-4000-8000-000000000001', depth: 1, pending: false, name: 'Ada', joinedAt: '2026-12-01T10:00:00.000Z', earned: { money: 70 } };
+export const PERSON: ReferralPerson = { id: '00000000-0000-4000-8000-000000000001', parentId: null, depth: 1, pending: false, name: 'Ada', photoUrl: 'https://cdn.example.com/ada.jpg', joinedAt: '2026-12-01T10:00:00.000Z', earned: { money: 70 }, valueMinor: 70 };
 
 export const LINE: RewardLine = {
   id: '00000000-0000-4000-8000-0000000000a1',
@@ -42,16 +42,20 @@ export const LINE: RewardLine = {
   depth: 1,
   sourceKind: 'payment',
   personId: PERSON.id,
+  name: PERSON.name,
   createdAt: '2026-12-02T10:00:00.000Z',
   cancelled: false,
+  held: false,
 };
 
-export const TOTAL: RewardTotal = { kind: 'coins', unit: 'coin', scale: 3, earned: 2500, claimed: 0, cancelled: 0, toClaim: 2500, display: '2.5 coins', claimable: true };
+export const TOTAL: RewardTotal = { kind: 'coins', unit: 'coin', scale: 3, earned: 2500, claimed: 0, cancelled: 0, held: 0, toClaim: 2500, display: '2.5 coins', claimable: true, payable: 2000 };
 
 export const INVITE: InviteAnswer = { token: 'r_abcDEF1234', share: { web: 'https://app.example.com/?ref=r_abcDEF1234', telegram: null, bot: null }, offer: null, joined: 1, waiting: 2, opened: 3, shared: 4 };
-export const PAGE_ONE: ReferralsPage = { depth: 1, people: [PERSON], total: 21, cursor: 'c1' };
-export const PAGE_TWO: ReferralsPage = { depth: 1, people: [{ ...PERSON, id: '00000000-0000-4000-8000-000000000002' }], total: 21, cursor: null };
+export const PAGE_ONE: ReferralsPage = { depth: 1, people: [PERSON], total: 21, currency: 'USD', cursor: 'c1' };
+export const PAGE_TWO: ReferralsPage = { depth: 1, people: [{ ...PERSON, id: '00000000-0000-4000-8000-000000000002' }], total: 21, currency: 'USD', cursor: null };
 export const TREE: ReferralTree = { levels: [{ depth: 1, rate: 1000, people: 1, pending: 0, earned: { money: 70 } }] };
-export const PERSON_ANSWER: PersonAnswer = { person: PERSON, history: [LINE], cursor: null };
-export const REWARDS: RewardsAnswer = { totals: [TOTAL], history: [LINE], cursor: null };
-export const CLAIMED: ClaimRewardsAnswer = { created: true, paid: { coins: 2000 }, totals: [{ ...TOTAL, claimed: 2000, toClaim: 500, display: '0.5 coins' }] };
+export const TREE_PEOPLE: ReferralTree = { ...TREE, people: { ids: [PERSON.id], parent: [-1], depth: [1], pending: [false], name: ['Ada'], valueMinor: [70], currency: 'USD', truncated: false } };
+export const RATES: ReferralRates = { rates: [1000, 500] };
+export const PERSON_ANSWER: PersonAnswer = { person: PERSON, history: [LINE], currency: 'USD', cursor: null };
+export const REWARDS: RewardsAnswer = { totals: [TOTAL], valueMinor: 70, currency: 'USD', history: [LINE], cursor: null };
+export const CLAIMED: ClaimRewardsAnswer = { created: true, paid: { coins: 2000 }, totals: [{ ...TOTAL, claimed: 2000, toClaim: 500, payable: 0, display: '0.5 coins' }] };

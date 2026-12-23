@@ -20,6 +20,7 @@ export interface UserDataContext<Tx = unknown> {
 /**
  * The hook of one module.
  * - `order`: lower runs first.
+ * - `omits`: the tables, as `<module>.<table>`, that an export leaves out although their rows name the user.
  * - `export`: the data of the user that the markers do not reach, as JSON. It reads only.
  * - `erase`: wipes or deletes that data. It touches only the rows of this user, and is safe to run twice.
  * - `restore`: undoes what `erase` can undo within the grace period.
@@ -27,6 +28,7 @@ export interface UserDataContext<Tx = unknown> {
 export interface UserDataHook<Tx = unknown> {
   module: string;
   order: number;
+  omits?: readonly string[];
   export?(ctx: UserDataContext<Tx>): Promise<unknown>;
   erase(ctx: UserDataContext<Tx>): Promise<void>;
   restore?(ctx: UserDataContext<Tx>): Promise<void>;

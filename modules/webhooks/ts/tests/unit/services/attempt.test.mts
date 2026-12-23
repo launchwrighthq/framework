@@ -174,6 +174,26 @@ describe('attemptDelivery', () => {
     const empty = await attemptDelivery(recordingFetch(() => new Response(null, { status: 200 })), { ...req, keep: { bytes: 10 } }, now);
     expect(empty).toMatchObject({ kind: 'delivered', response: { body: '' } });
   });
+
+  it('keeps the body of an answer without its NUL characters, which Postgres refuses in a text', async () => {
+    const pixel = await attemptDelivery(recordingFetch(() => new Response('GIF89a\u0001\u0000\u0001', { status: 200 })), { ...req, keep: { bytes: 4096 } }, now);
+    expect(pixel).toMatchObject({ kind: 'delivered', response: { body: 'GIF89a\u0001\u0001' } });
+  });
+
+  it('keeps the status and the bytes of an answer whose body breaks off', async () => {
+    const broken = () => {
+      let sent = false;
+      const body = new ReadableStream<Uint8Array>({
+        pull(c) {
+          if (sent) throw new TypeError('terminated');
+          sent = true;
+          c.enqueue(new TextEncoder().encode('ok'));
+        },
+      });
+      return new Response(body, { status: 200 });
+    };
+    expect(await attemptDelivery(recordingFetch(broken), { ...req, keep: { bytes: 4096 } }, now)).toMatchObject({ kind: 'delivered', status: 200, response: { body: 'ok' } });
+  });
 });
 
 describe('attemptDelivery through safeFetch to a local server', () => {

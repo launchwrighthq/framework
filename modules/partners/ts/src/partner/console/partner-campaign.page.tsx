@@ -28,7 +28,15 @@ export function useCampaignPage(id: string, range: string) {
   return usePoll((signal) => client.get<CampaignPageView>(scope.path(`/campaigns/${encodeURIComponent(id)}`), query, signal), 60_000, { key: `${scope.path('')}:${id}:${range}`, skip: id === '' });
 }
 
+/** Spend with earned, and LTV by lead age. A viewer who may not see what the partner earns gets the spend alone. */
 function Charts({ page }: { page: CampaignPageView }): ReactNode {
+  if (page.paybackDay === undefined || page.ltvByAge === undefined) {
+    return (
+      <Card title="Spend">
+        <SpendEarnedChart days={page.cumulative} paybackDay={null} />
+      </Card>
+    );
+  }
   return (
     <div className="lw-partners-two">
       <Card title="Spend and earned" description={paybackText(page.cumulative, page.paybackDay)}>
@@ -37,7 +45,7 @@ function Charts({ page }: { page: CampaignPageView }): ReactNode {
       <Card title="LTV by lead age" description="Each point counts leads at least N days old.">
         <TimeSeries
           label="LTV by lead age"
-          rows={page.ltvByAge.map((r) => ({ at: r.age, ltv: r.ltvMinor }))}
+          rows={page.ltvByAge.map((r) => ({ at: r.age, ltv: r.ltvMinor ?? null }))}
           series={[{ key: 'ltv', label: 'LTV' }]}
           formatValue={(n) => usd(n)}
           formatTime={(at) => `${at} ${at === 1 ? 'day' : 'days'}`}

@@ -53,6 +53,7 @@ export function signInRequest(ctx: RequestContext, method?: string): SignInReque
   const origin = config.baseUrl?.replace(/\/+$/, '') ?? ctx.url.origin;
   const base = ctx.route?.basePrefix ?? '/auth';
   const trusted = readCookie(ctx.req, TRUSTED_COOKIE);
+  const { telegram } = config.handoff;
   return {
     tenantId: ctx.get(TENANT_SCOPE).tenantId,
     ...(ctx.ip !== undefined ? { ip: ctx.ip } : {}),
@@ -63,6 +64,7 @@ export function signInRequest(ctx: RequestContext, method?: string): SignInReque
     place: requestPlace(ctx),
     audience: routeAudience(ctx.route),
     ...(trusted !== undefined ? { trustedCookie: trusted } : {}),
+    ...(typeof telegram === 'function' ? { telegramHandoff: async () => telegram(ctx, 'telegram') } : {}),
     ...clientFacts(ctx.req),
     ...visitorOf(ctx),
   };

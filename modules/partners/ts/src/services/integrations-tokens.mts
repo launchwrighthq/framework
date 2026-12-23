@@ -4,6 +4,7 @@
 import type { Db } from '@launchwrighthq/db';
 import { token } from '@launchwrighthq/kernel';
 import type { PostbackMethod } from '../schema.mts';
+import type { BrowserIdService } from './browser-ids.mts';
 import type { DeliveryService } from './deliveries.mts';
 import type { IntegrationService } from './integrations.mts';
 import type { IdentitySource, PixelDrivers } from './pixels.mts';
@@ -65,5 +66,7 @@ export const POSTBACK_TRANSPORT = token<PostbackTransport>('partners.postback-tr
 export const DELIVERY_QUEUE = token<DeliveryQueue>('partners.delivery-queue');
 /** The pixel drivers by vendor. Boot binds the four real drivers unless a provider bound others. */
 export const PIXEL_DRIVERS = token<PixelDrivers>('partners.pixel-drivers');
+/** The browser ids of the visitors, and the default identity of a pixel event. */
+export const PARTNER_BROWSER_IDS = token<BrowserIdService>('partners.browser-ids');
 /** What the product adds to the identity of a user for the pixel networks. Optional. */
 export const PIXEL_IDENTITY = token<IdentitySource>('partners.pixel-identity');

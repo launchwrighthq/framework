@@ -6,16 +6,15 @@ import { pickTarget, targetManager } from '../../../src/services/targets.mts';
 const cfg = testingConfig.parse({ targets: { default: 'local', full: 'devbox-ssh', 'devbox-ssh': { target: 'lan1' } } });
 
 describe('pickTarget', () => {
-  it('CI=true picks local unless --target is given', () => {
-    expect(pickTarget({ cfg, ci: true, selected: false })).toBe('local');
-    expect(pickTarget({ cfg, ci: true, selected: true })).toBe('local');
-    expect(pickTarget({ cfg, ci: true, selected: false, flag: 'devbox-runpod' })).toBe('devbox-runpod');
+  it('CI=true picks local unless a flag names a target', () => {
+    expect(pickTarget({ cfg, ci: true, use: 'gate' })).toBe('local');
+    expect(pickTarget({ cfg, ci: true, use: 'gate', flag: 'devbox-runpod' })).toBe('devbox-runpod');
   });
 
-  it('picks full for no selection and default for a selection', () => {
-    expect(pickTarget({ cfg, ci: false, selected: false })).toBe('devbox-ssh');
-    expect(pickTarget({ cfg, ci: false, selected: true })).toBe('local');
-    expect(pickTarget({ cfg, ci: false, selected: true, flag: 'actions' })).toBe('actions');
+  it('picks full for the gate of lw verify and default for lw test', () => {
+    expect(pickTarget({ cfg, ci: false, use: 'gate' })).toBe('devbox-ssh');
+    expect(pickTarget({ cfg, ci: false, use: 'test' })).toBe('local');
+    expect(pickTarget({ cfg, ci: false, use: 'test', flag: 'actions' })).toBe('actions');
   });
 });
 

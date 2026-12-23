@@ -7,7 +7,7 @@ import { ORIGIN, routesApp, routesDb } from '../../support/routes.mts';
 const { url } = await routesDb();
 
 describe('GET /v1/referrals/invite', () => {
-  it('answers the permanent link with its web share URL and the level 1 counts', async () => {
+  it('answers the permanent link with its web share URL, and counts a held friend as waiting', async () => {
     const t = await routesApp(url);
     const { userId, token } = await t.signUp('ada');
     await insertClaim(t.db, { inviterId: userId, state: 'confirmed' });
@@ -21,7 +21,7 @@ describe('GET /v1/referrals/invite', () => {
       share: { web: `${ORIGIN}/?ref=${link?.token}`, telegram: null, bot: null },
       offer: null,
       joined: 1,
-      waiting: 1,
+      waiting: 2,
       opened: 0,
       shared: 0,
     });

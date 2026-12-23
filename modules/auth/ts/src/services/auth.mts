@@ -56,6 +56,8 @@ export interface SignInRequest {
   timezone?: string;
   /** The visitor cookie of the request. A sign-in attaches the visitor to the user. */
   visitorCookie?: string;
+  /** The `auth.handoff.telegram` URL of this request, when the config gives a function. */
+  telegramHandoff?: () => Promise<string | undefined>;
   /** The session audience of the route. The session of the sign-in belongs to it. Default `default`. */
   audience?: string;
 }

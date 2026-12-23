@@ -1,7 +1,7 @@
 // The twin routes of the API and apps page and of the API docs page: the API state and its switch,
 // the keys, the connected apps and the reference. A read needs `integrations.read` (operator `partners.read`), a
-// write `integrations.write` (operator `partners.write`). An operator never makes or rotates a key:
-// a key acts as a person of the partner.
+// write `integrations.write` (operator `partners.write`). An operator never makes or rotates a key,
+// in a Log in as session either: a key acts as a person of the partner and outlives the session.
 import { type TwinBuilder, twinEndpoints } from '@launchwrighthq/console';
 import type { RequestContext } from '@launchwrighthq/http';
 import { z } from '@launchwrighthq/kernel';
@@ -29,11 +29,16 @@ const keySchema = z.object({
   createdByName: z.string().nullable(),
   createdAt: z.string(),
   lastUsedAt: z.string().nullable(),
-  /** True when this viewer may rotate the key: its creator, the owner, or nobody for an operator. */
+  /** True when this viewer may rotate the key: its creator or the owner. False for an operator, Log in as included. */
   rotatable: z.boolean(),
 });
 
+/** The name of a person for the viewer. The email needs `members.read`; without a name and that leaf, null. */
+const nameFor = (scope: PartnerScope, person: { name: string | null; email: string | null } | undefined): string | null => person?.name ?? (holdsLeaf(scope.permissions, 'members.read') ? (person?.email ?? null) : null);
+
 const ownerLike = (scope: PartnerScope): boolean => scope.accountId === scope.org.ownerId;
+/** True for an operator: in the operator view, or in a Log in as session, where the actor is not the account. */
+const byOperator = (scope: PartnerScope): boolean => scope.operatorView || scope.actorId !== scope.accountId;
 
 async function keyViews(ctx: RequestContext, scope: PartnerScope, rows: readonly PartnerApiKeyRow[]): Promise<Array<z.infer<typeof keySchema>>> {
   const names = await ctx.get(PARTNERS).people(scope.org.tenantId, [...new Set(rows.map((r) => r.createdBy))]);
@@ -43,15 +48,15 @@ async function keyViews(ctx: RequestContext, scope: PartnerScope, rows: readonly
     access: r.access as z.infer<typeof keySchema>['access'],
     prefix: r.prefix,
     createdBy: r.createdBy,
-    createdByName: names.get(r.createdBy)?.name ?? names.get(r.createdBy)?.email ?? null,
+    createdByName: nameFor(scope, names.get(r.createdBy)),
     createdAt: r.createdAt.toISOString(),
     lastUsedAt: iso(r.lastUsedAt),
-    rotatable: !scope.operatorView && (ownerLike(scope) || r.createdBy === scope.accountId),
+    rotatable: !byOperator(scope) && (ownerLike(scope) || r.createdBy === scope.accountId),
   }));
 }
 
 function personOnly(scope: PartnerScope): void {
-  if (scope.operatorView) throw partnerError(403, 'partners.twin.read_only', 'A key acts as a person of the partner: an operator cannot make or rotate one.');
+  if (byOperator(scope)) throw partnerError(403, 'partners.twin.read_only', 'A key acts as a person of the partner: an operator cannot make or rotate one.');
 }
 
 export const getApiAccess = twin({
@@ -156,7 +161,7 @@ export const listApps = twin({
       clientName: a.clientName,
       access: a.access,
       personId: a.personId,
-      personName: names.get(a.personId)?.name ?? names.get(a.personId)?.email ?? null,
+      personName: nameFor(scope, names.get(a.personId)),
       createdAt: a.createdAt.toISOString(),
       lastUsedAt: iso(a.lastUsedAt),
     }));

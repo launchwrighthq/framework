@@ -5,13 +5,13 @@ import { ActionsTarget } from '../drivers/target/actions.mts';
 import type { TestTarget } from '../drivers/target/contract.mts';
 import { DevboxRunpodTarget } from '../drivers/target/devbox-runpod.mts';
 import { DevboxSshTarget } from '../drivers/target/devbox-ssh.mts';
-import type { Exec } from '../drivers/target/devbox-client.mts';
+import { devboxHere, type Exec } from '../drivers/target/devbox-client.mts';
 import { FakeTarget } from '../drivers/target/fake.mts';
 import { type LocalCommand, LocalTarget } from '../drivers/target/local.mts';
 
 /** What the targets use besides their config. Tests replace each. */
 export interface TargetDeps {
-  /** Runs `lw test` here for the `local` target. */
+  /** Runs `lw test --direct` for the `local` target of a project with no devbox client. */
   local?: LocalCommand;
   /** Starts the devbox client, git and gh. */
   exec?: Exec;
@@ -55,7 +55,7 @@ export function targetManager(cfg: TestingConfig, deps: TargetDeps = {}, contain
     ...(t.devbox?.command === undefined ? {} : { command: t.devbox.command }),
   };
   const drivers: Record<string, Record<string, unknown>> = {
-    local: {},
+    local: { ...client },
     fake: { ...t.fake },
     'devbox-ssh': { ...client, ...t['devbox-ssh'] },
     'devbox-runpod': { ...client, ...t['devbox-runpod'] },
@@ -68,17 +68,25 @@ export function targetManager(cfg: TestingConfig, deps: TargetDeps = {}, contain
  * The infra codes that mean this machine has no devbox to use: no client, no
  * `.devbox.env` or devbox off (64), an unreachable host (67), no target that takes the run (72).
  * A strict code has the name of its `::devbox-infra::` line, else `devbox-<code>`, so 64 and 72
- * appear under both names. A target from config falls back to `local` on one of them. A
- * `--target` target never does.
+ * appear under both names. A target from config falls back to this machine on one of them. A
+ * target that a flag names never does.
  */
 export const NO_DEVBOX_CODES: ReadonlySet<string> = new Set(['no-client', 'local-fallback', 'devbox-64', 'unreachable', 'no-target', 'devbox-72']);
 
+/** The targets that run `lw test` as `devbox verify`, so devbox selects the steps and the test files. */
+const SELECTOR_TARGETS: ReadonlySet<string> = new Set(['local', 'devbox-ssh', 'devbox-runpod']);
+
+/** True when target `name` runs the gate as `devbox verify`. `local` does so with a devbox client and a steps file at `root`. */
+export function runsVerify(name: string, root: string): boolean {
+  return SELECTOR_TARGETS.has(name) && (name !== 'local' || devboxHere(root));
+}
+
 /**
- * The target of a run: `--target`, else `local` with `CI=true` (the CI runner is the
- * remote machine), else `targets.default` for a selection and `targets.full` for none.
+ * The target of a run: the one a flag names, else `local` with `CI=true` (the CI runner is the
+ * remote machine), else `targets.full` for the gate of `lw verify` and `targets.default` for `lw test`.
  */
-export function pickTarget(opts: { cfg: TestingConfig; ci: boolean; selected: boolean; flag?: string | undefined }): string {
+export function pickTarget(opts: { cfg: TestingConfig; ci: boolean; use: 'test' | 'gate'; flag?: string | undefined }): string {
   if (opts.flag !== undefined) return opts.flag;
   if (opts.ci) return 'local';
-  return opts.selected ? opts.cfg.targets.default : opts.cfg.targets.full;
+  return opts.use === 'gate' ? opts.cfg.targets.full : opts.cfg.targets.default;
 }

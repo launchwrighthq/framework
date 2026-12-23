@@ -10,12 +10,13 @@ import { botAdapter, type CaptureAdapter, landingAdapter, telegramAdapter, webAd
 import { type CaptureHook, CaptureService } from './services/capture.mts';
 import { referralsClaimHook } from './services/claim-hook.mts';
 import { ClaimService } from './services/claims.mts';
+import { LINK_DETAILS } from './services/link-details.mts';
 import { LinkService } from './services/links.mts';
 import { type Qualifier, signedInQualifier } from './services/qualifiers.mts';
 import { NamedRegistry } from './services/registry.mts';
 import { type FraudSignal, freshAccountSignal, linkedAccountSignal } from './services/signals.mts';
 import { bootRewards, registerRewards } from './services/rewards-provider.mts';
-import { CAPTURE_ADAPTERS, CAPTURE_HOOKS, FRAUD_SIGNALS, QUALIFIERS, REFERRAL_CAPTURE, REFERRAL_CLAIMS, REFERRAL_LINKS } from './tokens.mts';
+import { CAPTURE_ADAPTERS, CAPTURE_HOOKS, FRAUD_SIGNALS, QUALIFIERS, REFERRAL_CAPTURE, REFERRAL_CLAIMS, REFERRAL_LINKS, REFERRAL_REWARDS } from './tokens.mts';
 
 /** The schedule name of job `referrals.sweep`. */
 const SWEEP_SCHEDULE = 'referrals.sweep';
@@ -66,10 +67,12 @@ export const referralsProvider = provider({
       (c) =>
         new ClaimService(c.get(DB), {
           links: c.get(REFERRAL_LINKS),
+          details: () => c.getOr(LINK_DETAILS, undefined),
           signals: c.get(FRAUD_SIGNALS),
           qualifiers: c.get(QUALIFIERS),
           qualifier: cfg.qualifier,
           claimWindow: cfg.claimWindow,
+          rewards: c.get(REFERRAL_REWARDS),
           events: c.get(EVENTS),
           clock: c.get(CLOCK),
         }),

@@ -5,6 +5,7 @@ import { useConsole } from '@launchwrighthq/console/react';
 import { messageOf } from '@launchwrighthq/kernel/errors';
 import { Badge, Button, Card, Checkbox, CodePanel, CopyButton, Input, Select, Tabs, ToggleGroup } from '@launchwrighthq/ui/react';
 import { type ReactNode, useEffect, useState } from 'react';
+import { fieldDoc } from '../../services/postback-fields.mts';
 import type { PostbackRow } from './integrations-data.tsx';
 import { usePartnerScope } from './scope.tsx';
 import { TestSend } from './test-send.tsx';
@@ -33,12 +34,13 @@ export interface KindOption {
 export const POSTBACKS_SHOWN = 10;
 
 let draftCount = 0;
-export const newPostback = (): PostbackDraft => ({
+/** A new postback. `allEvents` false: the writer may not send payments, which all events include. */
+export const newPostback = ({ allEvents }: { allEvents: boolean }): PostbackDraft => ({
   key: `new-${(draftCount += 1)}`,
   id: null,
   method: 'GET',
   url: '',
-  allEvents: true,
+  allEvents,
   events: [],
   params: [
     { name: 'click_id', source: 'field', field: 'click_id' },
@@ -73,6 +75,7 @@ function ParamRow({ param, fields, kinds, onChange, onRemove }: { param: ParamDr
     { value: 'map', label: 'A value per event' },
     { value: 'param', label: 'A link parameter' },
   ];
+  const meaning = param.source === 'field' ? fieldDoc(param.field)?.meaning : undefined;
   return (
     <div className="lw-partners-param-row">
       <Input label="Parameter" value={param.name} maxLength={64} onChange={(e) => onChange({ ...param, name: e.currentTarget.value })} />
@@ -82,6 +85,7 @@ function ParamRow({ param, fields, kinds, onChange, onRemove }: { param: ParamDr
       <Button variant="ghost" size="sm" aria-label={`Remove ${param.name || 'the parameter'}`} onClick={onRemove}>
         Remove
       </Button>
+      {meaning !== undefined ? <p className="lw-partners-muted">{meaning}</p> : null}
       {param.source === 'map'
         ? kinds.map((k) => (
             <Input key={k.name} label={`${param.name}: ${k.label}`} value={param.map[k.name] ?? ''} maxLength={256} onChange={(e) => onChange({ ...param, map: { ...param.map, [k.name]: e.currentTarget.value } })} />
@@ -169,18 +173,20 @@ export interface PostbackEditorProps {
   integrationId: string | null;
   fields: readonly string[];
   kinds: readonly KindOption[];
+  /** The writer may send all events. */
+  canSendAll: boolean;
   onChange: (d: PostbackDraft) => void;
   onRemove: () => void;
 }
 
-function PostbackEditor({ draft, index, integrationId, fields, kinds, onChange, onRemove }: PostbackEditorProps): ReactNode {
+function PostbackEditor({ draft, index, integrationId, fields, kinds, canSendAll, onChange, onRemove }: PostbackEditorProps): ReactNode {
   const set = (patch: Partial<PostbackDraft>): void => onChange({ ...draft, ...patch });
   const mapKinds = draft.allEvents ? kinds : kinds.filter((k) => draft.events.includes(k.name));
   return (
     <Card title={index === 0 ? 'First postback' : `Postback ${index + 1}`} actions={<Button variant="ghost" size="sm" onClick={onRemove}>Remove postback</Button>}>
       <Input label="Address" type="url" placeholder="https://tracker.example/pb?cid={click_id}" value={draft.url} onChange={(e) => set({ url: e.currentTarget.value })} />
       <ToggleGroup label="Method" value={draft.method} onChange={(v) => set({ method: v === 'POST' ? 'POST' : 'GET' })} items={[{ value: 'GET', label: 'GET' }, { value: 'POST', label: 'POST' }]} />
-      <ToggleGroup label="Events" value={draft.allEvents ? 'all' : 'chosen'} onChange={(v) => set({ allEvents: v === 'all' })} items={[{ value: 'all', label: 'All events' }, { value: 'chosen', label: 'Chosen' }]} />
+      <ToggleGroup label="Events" value={draft.allEvents ? 'all' : 'chosen'} onChange={(v) => set({ allEvents: v === 'all' })} items={[...(canSendAll || draft.allEvents ? [{ value: 'all', label: 'All events' }] : []), { value: 'chosen', label: 'Chosen' }]} />
       {draft.allEvents ? null : (
         <div className="lw-partners-chips" role="group" aria-label="Chosen events">
           {kinds.map((k) => (
@@ -214,10 +220,12 @@ export interface PostbackStepProps {
   drafts: readonly PostbackDraft[];
   fields: readonly string[];
   kinds: readonly KindOption[];
+  /** The writer may send all events: it holds `payments.read`. */
+  canSendAll: boolean;
   onChange: (drafts: PostbackDraft[]) => void;
 }
 
-export function PostbackStep({ integrationId, drafts: list, fields, kinds, onChange }: PostbackStepProps): ReactNode {
+export function PostbackStep({ integrationId, drafts: list, fields, kinds, canSendAll, onChange }: PostbackStepProps): ReactNode {
   return (
     <>
       {list.map((d, i) => (
@@ -228,12 +236,13 @@ export function PostbackStep({ integrationId, drafts: list, fields, kinds, onCha
           integrationId={integrationId}
           fields={fields}
           kinds={kinds}
+          canSendAll={canSendAll}
           onChange={(next) => onChange(list.map((x) => (x.key === d.key ? next : x)))}
           onRemove={() => onChange(list.filter((x) => x.key !== d.key))}
         />
       ))}
       {list.length < POSTBACKS_SHOWN ? (
-        <Button variant="secondary" onClick={() => onChange([...list, newPostback()])}>
+        <Button variant="secondary" onClick={() => onChange([...list, newPostback({ allEvents: canSendAll })])}>
           Add postback
         </Button>
       ) : null}

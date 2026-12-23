@@ -84,6 +84,7 @@ const paid: GoalCondition = {
   name: 'paid',
   label: 'Paid',
   params: none,
+  payments: true,
   met: (ctx) =>
     exists(
       ctx.db
@@ -99,6 +100,7 @@ const paidAmount: GoalCondition = {
   name: 'paid_amount',
   label: 'Paid an amount',
   params: z.object({ minor: z.number().int().min(1), currency: z.string().regex(/^[A-Z]{3}$/) }).strict(),
+  payments: true,
   async met(ctx, p) {
     const [row] = await ctx.db
       .select({ sum: sql<string | null>`sum((${facts.payload}->>'amountMinor')::bigint)` })

@@ -40,10 +40,13 @@ need Python 3.11 or newer.
    (`.claude/harness.lock.json`, `.claude/hooks/lw/`, `.codex/run-hook.py`), once.
 4. It copies each module manifest to a temp folder with the files it names, and puts the config
    values into the `{{lw:<key>}}` placeholders of rule text and skill Markdown.
+   With the `qa` module enabled, sync writes `verifySkill = "lw-qa-pass"`, unless the config names
+   another skill or `disable` lists `lw-qa-pass`.
 5. It runs `ah install --project --from <agent-harness> --manifest <copy> ...`.
 
 The keys `land.gates`, `land.defaultGate`, `land.explainCommand`, `plainEnvFiles`, `githooks`,
-`rules` and `specs.missingAssets` need agent-harness 0.3.0 or newer.
+`rules` and `specs.missingAssets` need agent-harness 0.3.0 or newer. The keys `verifySkill` and
+`land.gateFiles` need agent-harness 0.10.0 or newer.
 
 `ah install` writes `.claude/agent-harness/`, `.claude/skills/`, `.claude/rules/lw/`, the
 `hooks` key of `.claude/settings.json`, `.codex/hooks.json`, `.agents/skills/`, `.githooks/`,
@@ -131,6 +134,8 @@ schema (`harnessConfig`).
 | `land.defaultGate` | `full` | The mode of a landing when `LAND_GATE` is unset or 1: `full` or a key of `land.gates`. |
 | `land.explainCommand` | `''` | When set, a red gate that stops the landing runs this command in the worktree root, with `LAND_GATE_LOG` set to the path of the gate log. The land command prints its output before the log tail. |
 | `land.removeWorktree` | `false` | With `true`, a landing removes its clean branch worktree and deletes the landed branch as its last step. A dirty worktree stays. Needs agent-harness 0.4.1 or newer. |
+| `land.gateFiles` | `.github/workflows/**`, `.agents/harness.toml` | Path patterns of the files that decide what passes. A landing prints `land: gate file changed: <path>` for each one that it changes, and goes on. A set list replaces the default, so repeat the default entries that you keep. Needs agent-harness 0.10.0 or newer. |
+| `verifySkill` | `''` | The skill that checks the running app. `lw-goal-spec` runs it for a requirement that a user can see, and `lw-spec-audit` asks for its evidence. When it is empty, sync writes `lw-qa-pass` for a project with the `qa` module. Needs agent-harness 0.10.0 or newer. |
 | `envCommand` | `lw env` | The env command that `deny-env-reads` lets through when it runs alone. |
 | `testCommand` | `lw test` | How the project runs `lw test`. The `test-lint` hook of `testing` runs `<testCommand> lint <file>`, and `test-runner-guard` names it. |
 | `guardedFiles` | `.env.production`, `*.secret` | Names no tool call may carry. An entry can be `{ pattern, hint }`. |
@@ -145,9 +150,9 @@ schema (`harnessConfig`).
 | `workspace.gitConfigAllow` | see `docs/hooks.md` of agent-harness | The keys `git -c` may set in an agent command. |
 | `workspace.repos` | `[]` | Other repositories where git may run, as paths relative to the main checkout, such as `../client` or `../../*`. The project and every worktree of it need no entry. An empty list is left out of `.agents/harness.toml`, so the agent-harness default `../*` (every sibling repository) applies. An absolute or `~/` entry names one machine, so `ah check` warns about it. |
 | `memoryIndex` | `.claude/memory/memory.md` | The index that `load-memory` injects. |
-| `directives` | `-u`, `-e`, `-d` | Prompt flags and the text each one adds. |
+| `directives` | `-u`, `-e`, `-d` | Prompt flags and the text each one adds. `-u` asks for the most reasoning and a thorough answer. It does not raise the effort level. When the prompt does not hold the word `ultrathink`, the agent tells the user in one line to type that word in the prompt to raise it. `-e` asks for a careful analysis with a short answer, and `-d` asks for a simple and short answer. |
 | `localRuns.hint`, `scratchCap.memoryMax`, `scratchCap.cpuMax` | | Values of the resource guards. |
-| `localRuns.dispatch` | `lw test`, `lw verify` | The commands that `local-run-guard` lets pass, unless they carry `--target local`. |
+| `localRuns.dispatch` | `lw test`, `lw verify` | The commands that `local-run-guard` lets pass, unless they carry `--local`, `--direct` or `--target local`. |
 | `specs.dirs`, `specs.archive`, `specs.out`, `specs.auditDir` | `docs/specs`; `archive`; `dist`; `.claude/state` | The `[specs]` section: the spec folders, the archive and page folders and the audit store. A project that keeps plans apart adds a folder named `plans`. |
 | `specs.missingAssets` | `refuse` | `refuse` or `placeholder`. With `placeholder`, `ah spec render` prints a warning for an image with no file and draws a box with the text `image missing: assets/<file>`. `ah spec render --strict` refuses in each mode. |
 | `specs.commit` | `ask` | `ask` or `auto`. With `auto`, the `lw-spec-write` skill commits an approved spec with no question. Needs agent-harness 0.3.1 or newer. |
@@ -167,6 +172,25 @@ schema (`harnessConfig`).
 | `comments.overrides` | `{}` | A path pattern and the caps that replace the caps above for the files it matches. An override sets only `maxBlock`, `longBlock`, `maxShare`, `shareFloor`, `minLines`, `maxLineLength` or `headBlock`. |
 | `comments.include` | TS, JS and Python files | The path patterns of the files that the budget reads. |
 | `comments.exclude` | tests, `docs/`, `.claude/`, `dist/`, declarations | The path patterns that the budget never reads. |
+
+## What the guards decide
+
+The guards also work in bypass permissions mode. They stop accidents and are no sandbox: a script
+file can get past them. The guide page has the
+[verdicts of each guard](../../docs/site/getting-started/lw-cli.md#what-the-guards-stop), and
+`docs/hooks.md` of agent-harness has the full tables.
+
+| Guard | Refuses | Config keys |
+|---|---|---|
+| `workspace-guard` | a hidden git change, a change in the checkout of another session, and a command that would drop a tracked change or a commit that no other ref holds | `workspace.*` |
+| `bash-read-guard` | a shell read of a credential file, by name or through a pattern | `secretFiles`, `guardedFiles`, `plainEnvFiles` |
+| `deny-env-reads` | a guarded name in any tool call | `guardedFiles`, `plainEnvFiles`, `envCommand` |
+
+`workspace-guard` asks before `gh repo delete`. In Codex, the question is a refusal.
+
+A session cannot remove the worktree of another live session, with `git worktree remove` or with
+`ah worktree remove`. The text of a heredoc that a shell reads, such as `bash <<'EOF'`, counts as a
+command, so the guards judge each line of it.
 
 ## Example
 

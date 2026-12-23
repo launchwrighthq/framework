@@ -314,7 +314,7 @@ Job `mail.outbox.purge` deletes the old `sent` and `failed` rows (see Outbox).
 - `ts/tests/unit/services/inbound.test.mts` checks the Svix example vector of the Svix documentation.
 - No test outside `ts/tests/live/` calls a live service or needs a credential.
 - `ts/tests/live/` holds the live checks. The keys come from `.env.live`.
-  `pnpm lw-test --live resend --target local` sends the `welcome` template in `de` to the test
+  `pnpm lw-test --live resend --direct` sends the `welcome` template in `de` to the test
   inbox `MAIL_LIVE_INBOX` from a verified Resend domain, and one bounce to `bounced@resend.dev`. It reads both
   events through `GET /emails/:id`. `--live rapidmail` sends the same email from `RAPIDMAIL_FROM`
   to `MAIL_LIVE_INBOX`. Each run writes its ids to

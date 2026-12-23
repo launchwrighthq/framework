@@ -2,16 +2,19 @@
 // `states.mts` allows. A refusal writes no row.
 import type { Place } from '@launchwrighthq/auth/schema';
 import { visitors } from '@launchwrighthq/auth/schema';
-import { asTenant, type Db, withTx, type WriteOptions } from '@launchwrighthq/db';
+import { asTenant, type Db, type WriteOptions } from '@launchwrighthq/db';
 import { HttpError } from '@launchwrighthq/http';
-import { type Clock, type EventBus, systemClock } from '@launchwrighthq/kernel';
-import { and, asc, eq, gt, gte, isNull, or } from 'drizzle-orm';
-import { type ClaimPayload, referralClaimed, referralConfirmed, referralRejected } from '../events.mts';
+import { systemClock } from '@launchwrighthq/kernel';
+import { and, eq } from 'drizzle-orm';
+import { referralClaimed, referralConfirmed, referralRejected } from '../events.mts';
 import { type ClaimRow, type ClaimState, claims } from '../schema.mts';
 import type { ArrivalReferral, HeldReferral } from './adapters.mts';
-import type { LinkService } from './links.mts';
-import type { Qualifier } from './qualifiers.mts';
+import { ClaimConfirmation, type ConfirmationDeps, payloadOf } from './claim-confirmation.mts';
+import type { LinkDetailsReader } from './link-details.mts';
+import { applyLinkParams } from './link-params.mts';
+import type { LinkRow, LinkService } from './links.mts';
 import type { NamedRegistry } from './registry.mts';
+import type { RewardService } from './rewards.mts';
 import type { FraudSignal } from './signals.mts';
 import { assertMove, type Mover } from './states.mts';
 
@@ -43,25 +46,16 @@ export interface NewUser {
   place: Place;
 }
 
-export interface ClaimDeps {
+export interface ClaimDeps extends ConfirmationDeps {
   links: LinkService;
+  /** The reader of the parameter table of a link. Absent or undefined: a claim keeps what the arrival carried. */
+  details?: () => LinkDetailsReader | undefined;
   signals: NamedRegistry<FraudSignal>;
-  qualifiers: NamedRegistry<Qualifier>;
-  /** The qualifier of the claims of user links. */
-  qualifier: string;
-  /** The claim window in days. */
-  claimWindow: number;
-  events?: EventBus;
-  clock?: Clock;
+  /** Cancels the rewards through a confirmed claim that is rejected. */
+  rewards: Pick<RewardService, 'cancelThroughClaim'>;
 }
 
-/** The claims that one page of the sweep reads. */
-const SWEEP_PAGE = 500;
-const DAY_MS = 86_400_000;
-
 const refused = (outcome: ClaimOutcome): ClaimResult => ({ outcome, claim: null });
-
-const payloadOf = (c: ClaimRow): ClaimPayload => ({ claimId: c.id, tenantId: c.tenantId, inviterId: c.inviterId, inviteeId: c.inviteeId, partnerLinkId: c.partnerLinkId });
 
 export class ClaimService {
   constructor(
@@ -81,7 +75,7 @@ export class ClaimService {
   async claim(input: ClaimInput, opts: WriteOptions = {}): Promise<ClaimResult> {
     if (opts.tx === undefined) return this.db.transaction((tx) => this.claim(input, { tx }));
     const tx = opts.tx;
-    const link = await withTx(this.deps.links, tx).resolve(input.tenantId, input.referral.token);
+    const link = await this.deps.links.hold(input.tenantId, input.referral.token, { tx });
     if (link === undefined) return refused('unknown_link');
     if (!input.isNewUser) return refused('not_new_user');
     if (link.ownerId === input.inviteeId) return refused('self_referral');
@@ -90,7 +84,6 @@ export class ClaimService {
     const signals: string[] = [];
     for (const signal of this.deps.signals.list()) if (await asTenant(input.tenantId, () => signal.fires(ctx))) signals.push(signal.name);
     const r = input.referral;
-    const params = { ...r.params, ...(r.code !== undefined ? { link_code: String(r.code) } : {}) };
     const [row] = await tx
       .insert(claims)
       .values({
@@ -101,8 +94,7 @@ export class ClaimService {
         partnerLinkId: link.kind === 'partner' ? link.partnerLinkId : null,
         state: signals.length > 0 ? 'held' : 'pending',
         signals,
-        clickId: r.clickId ?? null,
-        params: Object.keys(params).length > 0 ? params : null,
+        ...(await this.carried(link, r, tx)),
         landingId: r.landingId ?? null,
         variant: r.variant ?? null,
         language: r.language ?? null,
@@ -113,6 +105,14 @@ export class ClaimService {
     if (row === undefined) return refused('already_claimed');
     await this.deps.events?.emit(referralClaimed, { ...payloadOf(row), state: row.state as ClaimState, signals }, { tx });
     return { outcome: row.state as 'pending' | 'held', claim: row };
+  }
+
+  /** What the claim keeps of the arrival: the parameter table of the link decides, and `link_code` names the code of the payload. */
+  private async carried(link: LinkRow, r: ArrivalReferral, tx: Db): Promise<Pick<ClaimRow, 'clickId' | 'params' | 'paramsMissing'>> {
+    const table = (await this.deps.details?.()?.params(link, { tx })) ?? null;
+    const kept = table === null ? { clickId: r.clickId ?? null, params: r.params ?? null, missing: null } : applyLinkParams(table, r);
+    const params = { ...kept.params, ...(r.code !== undefined ? { link_code: String(r.code) } : {}) };
+    return { clickId: kept.clickId, params: Object.keys(params).length > 0 ? params : null, paramsMissing: kept.missing };
   }
 
   /** The claim of a user that `auth` created: the referral that its visitor holds, in the transaction of the user. */
@@ -133,13 +133,13 @@ export class ClaimService {
     return this.move(tenantId, claimId, 'confirmed', 'system', {}, opts);
   }
 
-  /** An operator rejects a claim with a reason. */
+  /** An operator rejects a claim with a reason. The unclaimed rewards that came through it are cancelled with it. */
   async reject(tenantId: string, claimId: string, by: { actorId: string; reason: string }, opts: WriteOptions = {}): Promise<ClaimRow> {
     if (by.reason.trim() === '') throw new HttpError(400, 'referrals.claim.reason', 'A rejection needs a reason.');
     return this.move(tenantId, claimId, 'rejected', 'operator', by, opts);
   }
 
-  /** An operator releases a `held` claim to `pending`. */
+  /** An operator releases a `held` claim to `pending`. The claim window starts again. */
   release(tenantId: string, claimId: string, opts: WriteOptions = {}): Promise<ClaimRow> {
     return this.move(tenantId, claimId, 'pending', 'operator', {}, opts);
   }
@@ -165,52 +165,9 @@ export class ClaimService {
     return row;
   }
 
-  /**
-   * Asks the qualifier of `referrals.qualifier` about each pending claim of a user link that is
-   * inside the claim window, page by page, and confirms each one that qualifies. Gives the count.
-   */
-  async sweep(): Promise<number> {
-    const qualifier = this.deps.qualifiers.get(this.deps.qualifier);
-    const now = this.now();
-    const since = new Date(now.getTime() - this.deps.claimWindow * DAY_MS);
-    let after: { at: Date; id: string } | undefined;
-    let confirmed = 0;
-    for (;;) {
-      const page = await this.db
-        .select()
-        .from(claims)
-        .where(
-          and(
-            eq(claims.state, 'pending'),
-            isNull(claims.partnerLinkId),
-            gte(claims.claimedAt, since),
-            after === undefined ? undefined : or(gt(claims.claimedAt, after.at), and(eq(claims.claimedAt, after.at), gt(claims.id, after.id))),
-          ),
-        )
-        .orderBy(asc(claims.claimedAt), asc(claims.id))
-        .limit(SWEEP_PAGE);
-      for (const claim of page) {
-        if (!(await asTenant(claim.tenantId, () => qualifier.qualifies({ db: this.db, tenantId: claim.tenantId, claim, now })))) continue;
-        if (await this.confirmIfPending(claim)) confirmed += 1;
-      }
-      const last = page.at(-1);
-      if (page.length < SWEEP_PAGE || last === undefined) return confirmed;
-      after = { at: last.claimedAt, id: last.id };
-    }
-  }
-
-  /** Confirms a claim that the sweep read, unless an operator moved it since. */
-  private async confirmIfPending(claim: ClaimRow): Promise<boolean> {
-    return this.db.transaction(async (tx) => {
-      const [moved] = await tx
-        .update(claims)
-        .set({ state: 'confirmed', settledAt: this.now() })
-        .where(and(eq(claims.id, claim.id), eq(claims.state, 'pending')))
-        .returning();
-      if (moved === undefined) return false;
-      await this.deps.events?.emit(referralConfirmed, payloadOf(moved), { tx });
-      return true;
-    });
+  /** Confirms each pending claim of a user link that qualifies, as `ClaimConfirmation.sweep`. Gives the count. */
+  sweep(): Promise<number> {
+    return new ClaimConfirmation(this.db, this.deps).sweep();
   }
 
   /** Moves a claim under a row lock, so two moves never both read the old state. */
@@ -228,10 +185,11 @@ export class ClaimService {
     assertMove(from, to, by);
     const [moved] = await tx
       .update(claims)
-      .set({ state: to, settledAt: to === 'pending' ? null : this.now(), ...(extra.reason !== undefined ? { reason: extra.reason } : {}) })
+      .set({ state: to, ...(to === 'pending' ? { settledAt: null, releasedAt: this.now() } : { settledAt: this.now() }), ...(extra.reason !== undefined ? { reason: extra.reason } : {}) })
       .where(eq(claims.id, claimId))
       .returning();
     const out = moved as ClaimRow;
+    if (from === 'confirmed') await this.deps.rewards.cancelThroughClaim(out, { tx });
     if (to === 'confirmed') await this.deps.events?.emit(referralConfirmed, payloadOf(out), { tx });
     if (to === 'rejected') await this.deps.events?.emit(referralRejected, { ...payloadOf(out), from, reason: extra.reason ?? '', actorId: extra.actorId ?? '' }, { tx });
     return out;

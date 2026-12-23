@@ -49,6 +49,7 @@ describe('lw new', () => {
       'CHANGELOG.md',
       'CLAUDE.md',
       'README.md',
+      'REVIEW.md',
       'VERSION',
       'apps/api/package.json',
       'apps/api/src/commands/.gitkeep',
@@ -91,6 +92,7 @@ describe('lw new', () => {
     expect(pkg.devDependencies['@launchwrighthq/cli']).toBe(`^${FRAMEWORK_VERSION}`);
     expect(await readFile(join(root, 'packages/db/package.json'), 'utf8')).toContain('"@demo/db"');
     expect(await readFile(join(root, 'AGENTS.md'), 'utf8')).toMatch(/^# demo: working on this project/);
+    expect(await readFile(join(root, 'REVIEW.md'), 'utf8')).toMatch(/^# Code review of demo\n[^]*\n## Product checks\n/);
     expect(await packagesCheck(root, base, {})).toMatchObject({ status: 'ok' });
     expect(io.out.join('')).toContain('created demo with http, db, rbac\n');
     expect(io.out.join('')).toContain('project anatomy: no findings');

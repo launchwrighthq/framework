@@ -24,7 +24,7 @@ API catalogue from route tables: endpoint(), OpenAPI and Markdown docs per versi
 | Catalogue | `buildCatalogue`, `Catalogue`, `CatalogueEntry` |
 | Docs | `openApiDocument`, `docsPages`, `endpointMarkdown`, `versionMarkdown`, `llmsTxt`, `jsonSchema` |
 | Versions | `versionGate`, `deprecationHeaders` |
-| Keys | `ApiKeyService`, `KeyFormat`, `apiKeyGuard`, `keyEndpoints`, `suspended`, token `API_KEYS` |
+| Keys | `ApiKeyService`, `KeyService`, `KeyFormat`, `apiKeyGuard`, `keyEndpoints`, `suspended`, token `API_KEYS` |
 | Bearer limit | `checkBadBearer`, `countBadBearer` |
 | Idempotency | `IdempotencyStore`, `withIdempotency`, `IdempotencyOptions`, `IdempotencyLength`, `IDEMPOTENCY_LENGTH`, `idempotencyKeySchema`, token `IDEMPOTENCY` |
 | MCP | `McpServer`, `McpServerOptions`, `McpPrompt`, `McpHost`, `toolOf`, `mcpEntries`, `mcpResources`, `McpResource`, `mcpPrompts`, `McpInstructions`, `MCP_PROTOCOL_VERSIONS`, tokens `MCP_RESOURCES`, `MCP_PROMPTS`, `MCP_HOSTS` |

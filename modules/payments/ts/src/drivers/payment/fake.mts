@@ -63,6 +63,7 @@ export interface FakeWebhookBody {
   status?: PaymentEventStatus;
   hint?: boolean;
   amount?: { currency: string; minor: string };
+  fee?: { currency: string; minor: string };
   refund?: { ref: string; amount: { currency: string; minor: string } };
   subscription?: { ref: string; state: 'active' | 'trialing' | 'past_due' | 'canceled'; periodEnd?: string; planRef?: string };
   chain?: { chainId: number; txHashes: string[] };
@@ -179,6 +180,7 @@ export class FakePaymentDriver extends BaseDriver implements PaymentDriver {
     if (body.type !== 'payment.updated') return null;
     if (body.status !== undefined && !PAYMENT_EVENT_STATUSES.includes(body.status)) return null;
     const amount = moneyOf(body.amount);
+    const fee = moneyOf(body.fee);
     const refundAmount = moneyOf(body.refund?.amount);
     return {
       eventId: body.id,
@@ -188,6 +190,7 @@ export class FakePaymentDriver extends BaseDriver implements PaymentDriver {
       ...(body.status ? { status: body.status } : {}),
       ...(body.hint ? { hint: true } : {}),
       ...(amount ? { amount } : {}),
+      ...(fee ? { fee } : {}),
       ...(body.refund && refundAmount ? { refund: { ref: body.refund.ref, amount: refundAmount } } : {}),
       ...(body.subscription
         ? {

@@ -169,7 +169,7 @@
     },
     "referrals.rejected": {
       "title": "referralRejected",
-      "description": "An operator rejected a claim, with a reason.",
+      "description": "A claim was rejected: by an operator with a reason, or by a merge of accounts with the reason merged and the actor system.",
       "type": "object",
       "required": [
         "name",

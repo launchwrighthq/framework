@@ -3,18 +3,22 @@
 // compare-and-set on the attempt count that the worker read, so a second worker on the same row
 // changes nothing.
 import type { Db } from '@launchwrighthq/db';
-import { and, eq, max, sql } from 'drizzle-orm';
+import { and, eq, max, min, sql } from 'drizzle-orm';
 import type { PixelOutcome } from '../drivers/pixel/contract.mts';
 import { deliveries, deliveryAttempts, deliveryPauses, type DeliveryRow } from '../schema.mts';
 import type { Attempted } from './deliveries-send.mts';
 import { openDeliveries } from './deliveries-state.mts';
 import type { DeliveryQueue, SendOutcome } from './integrations-tokens.mts';
 
-/** The attempts of one delivery before it fails. A 429 with `Retry-After` spends none. */
+/** The attempts of one delivery before it fails. A 429 with `Retry-After` spends none, for `THROTTLED_MAX_MS` at most. */
 export const MAX_ATTEMPTS = 8;
 /** The first retry waits about 30 s, and no retry waits more than 6 hours. */
 export const RETRY_BASE_MS = 30_000;
 export const RETRY_MAX_MS = 6 * 3_600_000;
+/** A delivery that gets a 429 this long after its first attempt fails, also when no attempt is spent. */
+export const THROTTLED_MAX_MS = 72 * 3_600_000;
+/** The most deliveries of one partner that run at once, over every replica. */
+export const DELIVERIES_AT_ONCE = 4;
 /** How long a worker holds a delivery while it sends. */
 export const LEASE_MS = 60_000;
 
@@ -34,6 +38,14 @@ type Outcome = SendOutcome | PixelOutcome;
 const tookOf = (o: Outcome): number => ('durationMs' in o ? o.durationMs : o.tookMs);
 const errorOf = (o: Outcome): string | null => (o.kind === 'delivered' ? null : (o.error ?? `HTTP ${o.status ?? 'none'}`));
 
+/** A value without the NUL characters of its texts: Postgres stores none in a `text` or a `jsonb`. */
+function storable<T>(value: T): T {
+  if (typeof value === 'string') return value.replaceAll('\u0000', '') as T;
+  if (Array.isArray(value)) return value.map(storable) as T;
+  if (typeof value !== 'object' || value === null) return value;
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [storable(k), storable(v)])) as T;
+}
+
 /** Writes one attempt row, numbered after the last one of the delivery. */
 export async function insertAttempt(tx: Db, d: DeliveryRow, outcome: string, o: Outcome, request: Record<string, unknown> | null, at: Date): Promise<void> {
   const [last] = await tx.select({ n: max(deliveryAttempts.n) }).from(deliveryAttempts).where(eq(deliveryAttempts.deliveryId, d.id));
@@ -45,10 +57,10 @@ export async function insertAttempt(tx: Db, d: DeliveryRow, outcome: string, o: 
     outcome,
     status: o.status,
     tookMs: tookOf(o),
-    error: errorOf(o),
-    request,
-    responseHeaders: o.response?.headers ?? null,
-    responseBody: o.response?.body ?? null,
+    error: storable(errorOf(o)),
+    request: storable(request),
+    responseHeaders: storable(o.response?.headers ?? null),
+    responseBody: storable(o.response?.body ?? null),
   });
 }
 
@@ -63,16 +75,23 @@ export async function pausePartner(tx: Db, d: DeliveryRow, until: Date, reason: 
     .onConflictDoUpdate({ target: deliveryPauses.partnerId, set: { until: sql`greatest(${deliveryPauses.until}, excluded.until)`, reason, updatedAt: sql`now()` } });
 }
 
+/** True when the first attempt of the delivery is `THROTTLED_MAX_MS` old or older. */
+async function throttledTooLong(tx: Db, d: DeliveryRow, now: Date): Promise<boolean> {
+  const [first] = await tx.select({ at: min(deliveryAttempts.at) }).from(deliveryAttempts).where(and(eq(deliveryAttempts.tenantId, d.tenantId), eq(deliveryAttempts.deliveryId, d.id)));
+  return first?.at != null && now.getTime() - first.at.getTime() >= THROTTLED_MAX_MS;
+}
+
 /** Writes the outcome of a send. Gives the time of the next attempt, or null when none follows. */
-async function recordSent(tx: Db, d: DeliveryRow, o: Outcome, request: Record<string, unknown> | null, now: Date, deps: WriteDeps): Promise<Date | null> {
+async function recordSent(tx: Db, d: DeliveryRow, a: Extract<Attempted, { kind: 'sent' }>, now: Date, deps: WriteDeps): Promise<Date | null> {
+  const { outcome: o, request, deliveredTo = d.deliveredTo } = a;
   const attempts = d.attempts + 1;
   if (o.kind === 'delivered') {
-    const done = await tx.update(deliveries).set({ attempts, deliveredAt: now, lastStatus: o.status, lastError: null, leaseUntil: null }).where(held(d)).returning({ id: deliveries.id });
+    const done = await tx.update(deliveries).set({ attempts, deliveredTo, deliveredAt: now, lastStatus: o.status, lastError: null, leaseUntil: null }).where(held(d)).returning({ id: deliveries.id });
     if (done.length > 0) await insertAttempt(tx, d, 'delivered', o, request, now);
     return null;
   }
   if (o.kind === 'permanent') {
-    const done = await tx.update(deliveries).set({ attempts, deadAt: now, lastStatus: o.status, lastError: errorOf(o), leaseUntil: null }).where(held(d)).returning({ id: deliveries.id });
+    const done = await tx.update(deliveries).set({ attempts, deliveredTo, deadAt: now, lastStatus: o.status, lastError: errorOf(o), leaseUntil: null }).where(held(d)).returning({ id: deliveries.id });
     if (done.length > 0) await insertAttempt(tx, d, 'permanent', o, request, now);
     return null;
   }
@@ -80,10 +99,10 @@ async function recordSent(tx: Db, d: DeliveryRow, o: Outcome, request: Record<st
     const wait = Math.min(o.retryAfterMs ?? retryDelayMs(attempts, deps.random), RETRY_MAX_MS);
     const until = new Date(now.getTime() + wait);
     const spent = o.retryAfterMs === undefined ? attempts : d.attempts;
-    const dead = spent >= MAX_ATTEMPTS;
+    const dead = spent >= MAX_ATTEMPTS || (await throttledTooLong(tx, d, now));
     const done = await tx
       .update(deliveries)
-      .set({ attempts: spent, lastStatus: 429, lastError: errorOf(o), nextAttemptAt: until, deadAt: dead ? now : null, leaseUntil: null })
+      .set({ attempts: spent, deliveredTo, lastStatus: 429, lastError: errorOf(o), nextAttemptAt: until, deadAt: dead ? now : null, leaseUntil: null })
       .where(held(d))
       .returning({ id: deliveries.id });
     if (done.length === 0) return null;
@@ -95,7 +114,7 @@ async function recordSent(tx: Db, d: DeliveryRow, o: Outcome, request: Record<st
   const next = new Date(now.getTime() + retryDelayMs(attempts, deps.random));
   const done = await tx
     .update(deliveries)
-    .set({ attempts, lastStatus: o.status, lastError: errorOf(o), nextAttemptAt: dead ? d.nextAttemptAt : next, deadAt: dead ? now : null, leaseUntil: null })
+    .set({ attempts, deliveredTo, lastStatus: o.status, lastError: errorOf(o), nextAttemptAt: dead ? d.nextAttemptAt : next, deadAt: dead ? now : null, leaseUntil: null })
     .where(held(d))
     .returning({ id: deliveries.id });
   if (done.length === 0) return null;
@@ -117,7 +136,7 @@ export async function recordAttempt(tx: Db, d: DeliveryRow, a: Attempted, now: D
   } else if (a.kind === 'closed') {
     await tx.update(deliveries).set({ deadAt: now, closedReason: a.reason, lastError: a.error, leaseUntil: null }).where(held(d));
   } else {
-    next = await recordSent(tx, d, a.outcome, a.request, now, deps);
+    next = await recordSent(tx, d, a, now, deps);
   }
   if (next !== null) {
     await tx.update(deliveries).set({ queuedAt: now }).where(eq(deliveries.id, d.id));

@@ -5,7 +5,7 @@ import { auditLog } from '@launchwrighthq/audit';
 import { OUTBOX } from '@launchwrighthq/queue';
 import { and, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { botLinks, facts, links, type PartnerRow, partnerBots } from '../../../src/schema.mts';
+import { botLinks, facts, links, type PartnerRow, partnerBots, partners } from '../../../src/schema.mts';
 import { PARTNER_BRAND_ARTS } from '../../../src/services/bots-arts.mts';
 import { PARTNER_BOTS } from '../../../src/services/bots-setup.mts';
 import { PARTNER_FACTS } from '../../../src/services/registries-tokens.mts';
@@ -212,7 +212,7 @@ describe('GET /v1/partner-console/bots/:id', () => {
     expect(started.map((f) => f.linkId).sort()).toEqual([link?.id, page.bot.link.id].sort());
   });
 
-  it('gives the users per day and the paying and played-first people of the bot links', async () => {
+  it('gives the users per day and the played-first people of the bot links, and the paying ones with the payments switch on', async () => {
     const id = await live();
     const linkId = (await t.db.select().from(partnerBots).where(eq(partnerBots.id, id)))[0]?.linkId as string;
     const reader = (await t.signUp('reader')).userId;
@@ -220,7 +220,10 @@ describe('GET /v1/partner-console/bots/:id', () => {
     for (const kind of ['user.registered', 'user.paid_first', 'content.started_first']) await facts.record({ tenantId: partner.tenantId, partnerId: partner.id, userId: reader, kind, subject: '', linkId, payload: {}, at: t.clock.date() });
     const page = await (await kind(`/bots/${id}?range=all`)).json();
     expect(page.usersPerDay).toEqual([{ day: t.clock.date().toISOString().slice(0, 10), new: 1, returning: 0 }]);
-    expect([page.paying, page.playedFirst]).toEqual([1, 1]);
+    expect(page.playedFirst).toBe(1);
+    expect(page).not.toHaveProperty('paying');
+    await t.db.update(partners).set({ paymentsVisible: true }).where(eq(partners.id, partner.id));
+    expect((await (await kind(`/bots/${id}?range=all`)).json()).paying).toBe(1);
   });
 
   it('shows the checklist, or an empty list when Telegram does not answer', async () => {

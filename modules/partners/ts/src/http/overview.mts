@@ -2,28 +2,28 @@
 // part, so a slow part fails alone, and `GET /overview/bots` gives the bots of the partner for the
 // bot filter. A bot filter narrows every part to all the links of one bot.
 import type { TwinBuilder } from '@launchwrighthq/console';
-import { twinEndpoints } from '@launchwrighthq/console';
 import { DB, type Db } from '@launchwrighthq/db';
 import type { RequestContext } from '@launchwrighthq/http';
 import { CLOCK, z } from '@launchwrighthq/kernel';
 import { and, asc, eq, inArray } from 'drizzle-orm';
-import { type PartnerOrg, partnerRow, type PartnerScope } from '../partner/services/kind.mts';
+import { partnerRow, type PartnerScope } from '../partner/services/kind.mts';
 import { links, partnerBots, type PartnerRow } from '../schema.mts';
 import { PARTNER_BOT_LINKS } from '../services/bots-setup.mts';
 import { LIVE } from '../services/bots-rules.mts';
 import { partnerError } from '../services/errors.mts';
 import { rangeField, rangeWindow, type Window } from '../services/facts-range.mts';
+import { figureTwin, hiddenKinds, payments, seesPayments, settlements, visibleSteps } from '../services/figure-marks.mts';
 import { FUNNELS, PARTNER_FUNNELS } from '../services/registries-tokens.mts';
 import { CAMPAIGN_SECTIONS, campaignPart, campaignWidgetFields, isCampaignSection } from './campaign-widgets.mts';
 import { activeOf, byLinkOf, dailyOf, geoOf, type PartQuery, paymentsOf, priorWindow, tilesOf } from './overview-parts.mts';
 
-const twin = twinEndpoints<PartnerOrg>();
+const twin = figureTwin;
 
 /** The parts of the Overview. Each widget reads one. */
 export const OVERVIEW_SECTIONS = ['tiles', 'active', 'daily', 'funnels', 'geo', 'payments', 'links', ...CAMPAIGN_SECTIONS] as const;
 export type OverviewSection = (typeof OVERVIEW_SECTIONS)[number];
 
-const tilesSchema = z.object({ opens: z.number(), newUsers: z.number(), goalMet: z.number(), payingUsers: z.number(), payments: z.number(), revenueMinor: z.number() });
+const tilesSchema = z.object({ opens: z.number(), newUsers: z.number(), goalMet: z.number(), payingUsers: payments(z.number()), payments: payments(z.number()), revenueMinor: payments(z.number()) });
 const funnelSchema = z.object({ name: z.string(), label: z.string(), steps: z.array(z.object({ key: z.string(), label: z.string(), people: z.number() })) });
 
 export const overviewSchema = z.object({
@@ -33,20 +33,21 @@ export const overviewSchema = z.object({
   /** The tiles of the period of the same length before the range. Absent for `all`. */
   prior: tilesSchema.optional(),
   active: z.array(z.object({ day: z.string(), active: z.number(), new: z.number(), returning: z.number() })).optional(),
-  daily: z.array(z.object({ day: z.string(), registered: z.number(), goalMet: z.number(), paidFirst: z.number() })).optional(),
+  daily: z.array(z.object({ day: z.string(), registered: z.number(), goalMet: z.number(), paidFirst: payments(z.number()) })).optional(),
   funnels: z.array(funnelSchema).optional(),
-  geo: z.array(z.object({ country: z.string().nullable(), users: z.number(), revenueMinor: z.number() })).optional(),
-  /** Null while the viewer may not see payments: no `payments.read`, or the payments switch of the partner is off. */
-  payments: z.object({ days: z.array(z.object({ day: z.string(), payments: z.number(), revenueMinor: z.number(), earnedMinor: z.number() })), model: z.string(), shareBp: z.number() }).nullable().optional(),
-  links: z.array(z.object({ id: z.string(), code: z.number(), name: z.string(), opens: z.number(), newUsers: z.number(), paying: z.number(), revenueMinor: z.number() })).optional(),
+  geo: z.array(z.object({ country: z.string().nullable(), users: z.number(), revenueMinor: payments(z.number()) })).optional(),
+  /** Absent while the viewer may not see payments: no `payments.read`, or the payments switch of the partner is off. */
+  payments: payments(
+    z.object({
+      days: z.array(z.object({ day: z.string(), payments: payments(z.number()), revenueMinor: payments(z.number()), earnedMinor: settlements(z.number()) })),
+      model: settlements(z.string()),
+      shareBp: settlements(z.number()),
+    }),
+  ),
+  links: z.array(z.object({ id: z.string(), code: z.number(), name: z.string(), opens: z.number(), newUsers: z.number(), paying: payments(z.number()), revenueMinor: payments(z.number()) })).optional(),
   ...campaignWidgetFields,
 });
 export type OverviewView = z.infer<typeof overviewSchema>;
-
-/** A partner sees payments with `payments.read` and its payments switch on; an operator always does. */
-export function seesPayments(scope: PartnerScope, partner: PartnerRow): boolean {
-  return scope.permissions.has('payments.read') && (scope.operatorView || partner.paymentsVisible);
-}
 
 /**
  * The links that narrow the parts: the picked link, else every link of the picked bot, else null.
@@ -82,12 +83,12 @@ const READERS: Record<Exclude<OverviewSection, (typeof CAMPAIGN_SECTIONS)[number
   active: async ({ db, q }) => ({ active: await activeOf(db, q) }),
   daily: async ({ db, q }) => ({ daily: await dailyOf(db, q) }),
   funnels: async ({ funnels }) => ({ funnels: await funnels() }),
-  geo: async ({ db, q }) => ({ geo: await geoOf(db, q) }),
+  geo: async ({ db, q, scope }) => ({ geo: await geoOf(db, q, { payments: seesPayments(scope) }) }),
   async payments({ db, q, scope }) {
-    if (!seesPayments(scope, q.partner)) return { payments: null };
+    if (!seesPayments(scope)) return {};
     return { payments: { days: await paymentsOf(db, q), model: q.partner.payoutModel, shareBp: q.partner.shareBp } };
   },
-  links: async ({ db, q }) => ({ links: await byLinkOf(db, q) }),
+  links: async ({ db, q, scope }) => ({ links: await byLinkOf(db, q, { payments: seesPayments(scope) }) }),
 };
 
 export const getOverview = twin({
@@ -100,12 +101,17 @@ export const getOverview = twin({
     const now = ctx.get(CLOCK).date();
     const partner = await partnerRow(ctx, scope);
     const window: Window = rangeWindow(input.range, now);
-    const q: PartQuery = { partner, window, linkIds: await narrowing(ctx, partner, input) };
+    const q: PartQuery = { partner, window, linkIds: await narrowing(ctx, partner, input), hidden: await hiddenKinds(ctx, scope) };
     const funnels = async (): Promise<OverviewView['funnels']> => {
       const reader = ctx.get(PARTNER_FUNNELS);
       const goals = scope.permissions.has('goals.read');
       const names = ctx.get(FUNNELS).list().map((f) => f.name);
-      return Promise.all(names.map((funnel) => reader.read(partner.id, { funnel, window, goals, ...(q.linkIds !== null ? { linkIds: q.linkIds } : {}) })));
+      return Promise.all(
+        names.map(async (funnel) => {
+          const view = await reader.read(partner.id, { funnel, window, goals, ...(q.linkIds !== null ? { linkIds: q.linkIds } : {}) });
+          return { ...view, steps: visibleSteps(ctx, q.hidden, funnel, view.steps) };
+        }),
+      );
     };
     const section = input.section;
     const part = isCampaignSection(section)

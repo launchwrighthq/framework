@@ -1,12 +1,15 @@
 // The offer of a landing page: a visitor holds it when the offer sheet rises, with a deadline of
 // the hours of the placement, and claims it once. A hold of one placement and visitor is one row, so
-// a second hold or a second claim on any replica gives the same answer and writes nothing.
+// a second hold or a second claim on any replica gives the same answer and writes nothing. The doors
+// of the page carry the hold, so a sign-up in Telegram or on another host still finds it.
+import { visitors } from '@launchwrighthq/auth/schema';
 import type { Db } from '@launchwrighthq/db';
 import { type Clock, systemClock, z } from '@launchwrighthq/kernel';
-import { and, eq, isNotNull, isNull, or } from 'drizzle-orm';
+import { and, between, eq, isNotNull, isNull, or } from 'drizzle-orm';
 import { type LandingHoldRow, landingHolds, type LandingPlacementRow, type LinkOffer } from '../schema.mts';
 import { partnerError } from './errors.mts';
 import type { LandingEventService } from './landing-events.mts';
+import { holdIdRange, signHold, verifyHold } from './landing-page-token.mts';
 
 const HOUR_MS = 3_600_000;
 const UUID = z.uuid();
@@ -102,15 +105,41 @@ export class LandingHoldService {
     return live[0] ?? null;
   }
 
-  /** Names the user on a hold that a guest claimed, so the hold of a sign-up shows whose it is. */
-  async bindUser(holdId: string, userId: string, tx: Db = this.db): Promise<void> {
-    await tx
+  /**
+   * The hold of link `linkId` that the referral of a visitor carried from a door, or null. It counts
+   * when a guest claimed it, it has not ended and no user has it. A value that nobody signed gives null.
+   */
+  async carriedBy(tenantId: string, visitorId: string, linkId: string, tx: Db = this.db): Promise<LandingHoldRow | null> {
+    const [visitor] = await tx.select({ referral: visitors.referral }).from(visitors).where(and(eq(visitors.tenantId, tenantId), eq(visitors.id, visitorId))).limit(1);
+    const value = UUID.safeParse(visitor?.referral?.holdId);
+    if (!value.success) return null;
+    const rows = await tx
+      .select()
+      .from(landingHolds)
+      .where(and(between(landingHolds.id, ...holdIdRange(value.data)), eq(landingHolds.tenantId, tenantId), eq(landingHolds.linkId, linkId), isNotNull(landingHolds.claimedAt), isNull(landingHolds.userId)));
+    const now = this.now().getTime();
+    return rows.find((r) => verifyHold(value.data, r) && (r.endsAt === null || r.endsAt.getTime() > now)) ?? null;
+  }
+
+  /** Names the user on a hold. Gives false when another user has it: of two sign-ups with one hold, one gets it. */
+  async bindUser(holdId: string, userId: string, tx: Db = this.db): Promise<boolean> {
+    const bound = await tx
       .update(landingHolds)
       .set({ userId })
-      .where(and(eq(landingHolds.id, holdId), isNull(landingHolds.userId)));
+      .where(and(eq(landingHolds.id, holdId), or(isNull(landingHolds.userId), eq(landingHolds.userId, userId))))
+      .returning({ id: landingHolds.id });
+    return bound.length > 0;
   }
 }
 
 /** The facts of a hold that a page shows. */
-export const holdView = (h: LandingHoldRow): { id: string; endsAt: string | null; claimed: boolean } => ({ id: h.id, endsAt: h.endsAt?.toISOString() ?? null, claimed: h.claimedAt !== null });
+export interface HoldView {
+  id: string;
+  endsAt: string | null;
+  claimed: boolean;
+  /** What a door carries for the hold: the query key `hold`, or the group `h_` of a start payload. */
+  door: string;
+}
+
+export const holdView = (h: LandingHoldRow): HoldView => ({ id: h.id, endsAt: h.endsAt?.toISOString() ?? null, claimed: h.claimedAt !== null, door: signHold(h) });
 

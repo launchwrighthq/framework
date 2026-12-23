@@ -28,6 +28,17 @@ describe('CaptureService.capture', () => {
     expect(await capture.held(TENANT, visitor.id)).toEqual({ token: first, code: 4, clickId: 'x1', via: 'telegram', at: '2026-12-12T09:00:00.000Z', linkKind: 'user' });
   });
 
+  it('gives the link of the arrival also when an earlier touch holds the visitor', async () => {
+    const capture = t.app.get(REFERRAL_CAPTURE);
+    const [first, later] = [await tokenOf(), await tokenOf()];
+    const visitor = await t.visitor();
+    const got = [await capture.arrive(TENANT, visitor.id, { kind: 'web', url: `/?ref=${first}` }), await capture.arrive(TENANT, visitor.id, { kind: 'web', url: `/?ref=${later}` })];
+    expect(got.map((g) => [g.outcome, g.link?.token])).toEqual([
+      ['captured', first],
+      ['taken', later],
+    ]);
+  });
+
   it('runs each capture hook as the tenant, for a first touch and for a later touch', async () => {
     const seen: string[] = [];
     t.app.get(CAPTURE_HOOKS).register({

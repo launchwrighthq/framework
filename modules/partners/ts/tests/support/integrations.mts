@@ -14,7 +14,7 @@ import { goals, links, type PartnerRow, partners, partnersTables } from '../../s
 import { DeliveryService } from '../../src/services/deliveries.mts';
 import { type FactHook, FactService } from '../../src/services/facts.mts';
 import { FRAMEWORK_FACT_KINDS } from '../../src/services/facts-kinds.mts';
-import { type GoalGuard, GoalService } from '../../src/services/goals.mts';
+import { type GoalGuard, GoalService, withheldGoals } from '../../src/services/goals.mts';
 import { FRAMEWORK_GOAL_CONDITIONS } from '../../src/services/goals-conditions.mts';
 import { IntegrationService } from '../../src/services/integrations.mts';
 import type { DeliveryJob, DeliveryQueue, PostbackSend, PostbackTransport, SendOutcome } from '../../src/services/integrations-tokens.mts';
@@ -29,10 +29,16 @@ export const ACTOR: Actor = { userId: 'member-1', tenantId: TENANT, via: 'sessio
 /** A transport that records each send and answers from a script; a host `private.example` is refused. */
 export class FakeTransport implements PostbackTransport {
   readonly sends: PostbackSend[] = [];
-  private readonly script: SendOutcome[] = [];
+  private readonly script: Array<SendOutcome | Error> = [];
 
   answer(...outcomes: Array<Partial<SendOutcome> & Pick<SendOutcome, 'kind'>>): this {
     for (const o of outcomes) this.script.push({ status: o.kind === 'delivered' ? 200 : null, durationMs: 3, ...o });
+    return this;
+  }
+
+  /** Throws `error` from the next `times` sends. */
+  fail(error: Error, times = 1): this {
+    for (let n = 0; n < times; n++) this.script.push(error);
     return this;
   }
 
@@ -43,7 +49,9 @@ export class FakeTransport implements PostbackTransport {
 
   send(req: PostbackSend): Promise<SendOutcome> {
     this.sends.push(req);
-    return Promise.resolve(this.script.shift() ?? { kind: 'delivered', status: 200, durationMs: 3, response: { headers: { 'content-type': 'text/plain' }, body: 'ok' } });
+    const next = this.script.shift();
+    if (next instanceof Error) return Promise.reject(next);
+    return Promise.resolve(next ?? { kind: 'delivered', status: 200, durationMs: 3, response: { headers: { 'content-type': 'text/plain' }, body: 'ok' } });
   }
 }
 
@@ -74,7 +82,7 @@ export interface World {
 }
 
 /** The services of one replica on `db`. Two replicas on one database share nothing else. */
-export function services(db: Db, clock: FakeClock, opts: { transport?: FakeTransport; queue?: RecordingQueue } = {}): World {
+export function services(db: Db, clock: FakeClock, opts: { transport?: FakeTransport; queue?: RecordingQueue; pageAddress?: (linkId: string) => Promise<string | null> } = {}): World {
   const audits: Array<Record<string, unknown>> = [];
   const audit = { record: (e: Record<string, unknown>) => Promise.resolve(audits.push(e)) } as unknown as AuditLog;
   const transport = opts.transport ?? new FakeTransport();
@@ -88,7 +96,7 @@ export function services(db: Db, clock: FakeClock, opts: { transport?: FakeTrans
   const integrations = new IntegrationService(db, { kinds, pixels: types, box: () => box, tags, audit: () => audit, clock });
   const postbacks = new PostbackService(db, { integrations, transport: () => transport, audit: () => audit, clock });
   const random = (): number => 0.5;
-  const deliveries = new DeliveryService(db, { integrations, transport: () => transport, pixels: types, credentialOf: (row) => integrations.credentialOf(row), queue: () => queue, random, audit: () => audit, clock });
+  const deliveries = new DeliveryService(db, { integrations, transport: () => transport, pixels: types, credentialOf: (row) => integrations.credentialOf(row), withheldGoals: (on, partner) => withheldGoals(goalService, on, partner), queue: () => queue, random, audit: () => audit, clock, ...(opts.pageAddress !== undefined ? { pageAddress: opts.pageAddress } : {}) });
   const hooks = partnersRegistry<FactHook>('fact_hook');
   hooks.register(deliveries.factHook());
   const facts = new FactService(db, { kinds, hooks });
@@ -123,11 +131,11 @@ export async function insertLink(db: Db, partner: PartnerRow, code = 1): Promise
   return row.id;
 }
 
-/** A live goal of the partner. */
-export async function insertGoal(db: Db, partner: PartnerRow, number: number): Promise<string> {
+/** A live goal of the partner, on payments unless told otherwise. */
+export async function insertGoal(db: Db, partner: PartnerRow, number: number, kind = 'paid'): Promise<string> {
   const [row] = await db
     .insert(goals)
-    .values({ tenantId: TENANT, partnerId: partner.id, number, name: `Goal ${number}`, condition: { kind: 'paid', params: {} }, createdBy: 'seed' })
+    .values({ tenantId: TENANT, partnerId: partner.id, number, name: `Goal ${number}`, condition: { kind, params: {} }, createdBy: 'seed' })
     .returning({ id: goals.id });
   if (row === undefined) throw new Error('insertGoal: no row');
   return row.id;

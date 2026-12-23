@@ -32,7 +32,7 @@ describe('DbChallengeStore on Postgres', () => {
       const [email, code, link] = [`person-${i}@example.com`, `code-${i}`, randomUUID()];
       await codes.saveCode(DEFAULT_TENANT_ID, email, code, EXPIRES, { linkHash: link });
       const [byCode, byLink] = await Promise.all([codes.useCode(DEFAULT_TENANT_ID, email, code, NOW, 5), links.useLink(DEFAULT_TENANT_ID, link, NOW)]);
-      wins.push(Number(byCode === 'ok') + Number(byLink.ok));
+      wins.push(Number(byCode.ok) + Number(byLink.ok));
       const [codeRow] = await worker.db.select().from(emailCodes).where(eq(emailCodes.email, email));
       const [linkRow] = await worker.db.select().from(magicLinks).where(eq(magicLinks.email, email));
       expect([codeRow?.usedAt, linkRow?.usedAt]).toEqual([NOW, NOW]);
@@ -56,10 +56,10 @@ describe('DbChallengeStore on Postgres', () => {
     }
   });
 
-  it('spends no link for another tenant', async () => {
+  it('gives the visitor that asked for the code through its link, and spends no link for another tenant', async () => {
     const challenges = await store();
-    await challenges.saveCode(DEFAULT_TENANT_ID, 'ada@example.com', 'code', EXPIRES, { linkHash: 'link' });
+    await challenges.saveCode(DEFAULT_TENANT_ID, 'ada@example.com', 'code', EXPIRES, { linkHash: 'link', visitorId: 'visitor-1' });
     expect(await challenges.useLink(randomUUID(), 'link', NOW)).toEqual({ ok: false, reason: 'unknown' });
-    expect(await challenges.useLink(DEFAULT_TENANT_ID, 'link', NOW)).toEqual({ ok: true, email: 'ada@example.com' });
+    expect(await challenges.useLink(DEFAULT_TENANT_ID, 'link', NOW)).toEqual({ ok: true, email: 'ada@example.com', visitorId: 'visitor-1' });
   });
 });

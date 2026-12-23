@@ -65,6 +65,8 @@ export interface PartnerApiEntry {
   readonly twoStep?: 'prepare' | 'confirm';
   /** True: no proxy tool of the operator, such as a payout request. */
   readonly partnerOnly?: boolean;
+  /** The operator leaf of the proxy tool: the one of the console page of this entry. Default: `partners.write` for a write, else `partners.read`. */
+  readonly operatorLeaf?: string;
   readonly summary: string;
   readonly description?: string;
   readonly input?: AnyObject;

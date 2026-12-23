@@ -24,10 +24,10 @@ describe('lw test rules', () => {
   it('names the lw test command of the harness config', async () => {
     const plain = io();
     expect(await rules.run([], plain.opts)).toBe(0);
-    expect(plain.out).toContain('- Run tests with `lw test`. It plans the tests, sets the tier of each folder,');
+    expect(plain.out).toContain('- Run tests with `lw test`. It runs `devbox verify`, which selects the tests that');
     const framework = io({ harness: { testCommand: 'pnpm lw-test' } });
     expect(await rules.run([], framework.opts)).toBe(0);
-    expect(framework.out).toContain('- Run tests with `pnpm lw-test`. It plans the tests, sets the tier of each folder,');
+    expect(framework.out).toContain('- Run tests with `pnpm lw-test`. It runs `devbox verify`, which selects the tests that');
   });
 
   it('refuses any argument after rules', async () => {

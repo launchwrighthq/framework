@@ -198,7 +198,7 @@ export function fakeDriver(cfg: Record<string, unknown> = {}): FakePaymentDriver
 export const fakeKit: PaymentContractKit = {
   checkout: checkout(),
   providerRef: `fake_${PAYMENT}`,
-  succeeded: fakeSigner.sign({ id: 'evt_fake_1', type: 'payment.updated', providerRef: `fake_${PAYMENT}`, status: 'succeeded', amount: { currency: 'USD', minor: '999' } }),
+  succeeded: fakeSigner.sign({ id: 'evt_fake_1', type: 'payment.updated', providerRef: `fake_${PAYMENT}`, status: 'succeeded', amount: { currency: 'USD', minor: '999' }, fee: { currency: 'USD', minor: '59' } }),
   signsBody: true,
   stale: fakeSigner.sign({ id: 'evt_fake_1', type: 'payment.updated', providerRef: `fake_${PAYMENT}`, status: 'succeeded' }, new Date(OLD * 1000)),
   ignored: fakeSigner.sign({ id: 'evt_fake_2', type: 'ping' }),

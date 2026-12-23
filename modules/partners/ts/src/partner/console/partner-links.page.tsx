@@ -4,11 +4,12 @@
 // address and its figures, the row menu (Open, Edit, All addresses, Delete, Restore, Delete for
 // good) and the link dialog. Open and `?open=<id>` show the link page.
 import { DataGrid, type GridColumn, PrimaryAction, RangeSelect, type RowAction, StatePill, TimeCell, useConsole, usePoll, useSearchParams } from '@launchwrighthq/console/react';
-import { Alert, Button, Checkbox, CopyButton, Dialog } from '@launchwrighthq/ui/react';
+import { Alert, Button, Checkbox, Dialog } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import type { LinkView } from '../../http/links.mts';
 import { count, money, partnerRange, PARTNER_RANGES } from './figures.tsx';
-import { Addresses, LinkDialog, type LinkOptions } from './link-dialog.tsx';
+import { Addresses, FirstAddress } from './link-addresses.tsx';
+import { LinkDialog, type LinkOptions } from './link-dialog.tsx';
 import { LinkPage } from './link-page.tsx';
 import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
@@ -25,28 +26,28 @@ interface LinkList {
 }
 
 function AddressCell({ link, onMore }: { link: LinkView; onMore: () => void }): ReactNode {
-  const [first, ...rest] = link.faces;
-  if (first === undefined) return '-';
+  const more = link.faces.length - 1;
+  if (more < 0) return '-';
   return (
-    <span className="lw-partners-address">
-      <code className="lw-partners-mono" title={first.url}>
-        {first.url}
-      </code>
-      <CopyButton text={first.url} label="Copy" />
-      {rest.length > 0 ? (
+    <FirstAddress link={link}>
+      {more > 0 ? (
         <Button variant="ghost" size="sm" aria-label={`All addresses of ${link.name}`} onClick={onMore}>
-          +{rest.length}
+          +{more}
         </Button>
       ) : null}
-    </span>
+    </FirstAddress>
   );
 }
 
-function columns(list: LinkList, offers: LinkOptions['offers'], showAll: (l: LinkView) => void, tagCell: (l: LinkView) => ReactNode): GridColumn<LinkView>[] {
+function columns(list: LinkList, options: LinkOptions | undefined, showAll: (l: LinkView) => void, tagCell: (l: LinkView) => ReactNode): GridColumn<LinkView>[] {
   const offerLabel = (l: LinkView): string => {
     if (l.offer === null) return 'No offer';
-    const label = offers.find((o) => o.name === l.offer?.kind)?.label ?? l.offer.kind;
+    const label = options?.offers.find((o) => o.name === l.offer?.kind)?.label ?? l.offer.kind;
     return `${label}, ${l.offer.taken}${l.offer.limit === null ? '' : ` of ${l.offer.limit}`} taken`;
+  };
+  const linkLabel = (l: LinkView): string => {
+    if (l.kind !== 'direct') return l.kind === 'landing' ? 'Landing' : 'Bot';
+    return `Direct, ${l.target === null ? 'main page' : (options?.targets.find((t) => t.name === l.target?.kind)?.label ?? l.target.kind)}`;
   };
   return [
     {
@@ -63,13 +64,13 @@ function columns(list: LinkList, offers: LinkOptions['offers'], showAll: (l: Lin
         </span>
       ),
     },
-    { key: 'kind', label: 'Link', render: (l) => (l.kind === 'landing' ? 'Landing' : l.kind === 'bot' ? 'Bot' : l.target === null ? 'Direct, main page' : `Direct, ${l.target.kind}`) },
+    { key: 'kind', label: 'Link', render: linkLabel },
     { key: 'tags', label: 'Tags', render: tagCell },
     { key: 'address', label: 'Address', width: 260, render: (l) => <AddressCell link={l} onMore={() => showAll(l)} /> },
     { key: 'offer', label: 'Offer', render: offerLabel },
     { key: 'newUsers', label: 'New users', render: (l) => count(l.counts.newUsers) },
     { key: 'goalMet', label: 'Goal met', render: (l) => count(l.counts.goalMet) },
-    { key: 'revenue', label: 'Net revenue', render: (l) => money(l.counts.revenueMinor, list.currency) },
+    ...(list.rows.some((l) => l.counts.revenueMinor !== undefined) ? [{ key: 'revenue', label: 'Net revenue', render: (l: LinkView) => money(l.counts.revenueMinor ?? 0, list.currency) }] : []),
     { key: 'lastEventAt', label: 'Last event', render: (l) => <TimeCell at={l.counts.lastEventAt} /> },
     { key: 'createdAt', label: 'Created', sortable: true, render: (l) => <TimeCell at={l.createdAt} /> },
   ];
@@ -144,7 +145,7 @@ export function LinksPanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {
         emptyIcon="link"
         emptyDescription="A link counts the people who open it, join and pay."
         emptyAction={newLink === undefined || deleted || tag !== '' ? undefined : <PrimaryAction {...newLink} />}
-        columns={data === undefined ? [] : columns(data, options.data?.offers ?? [], setFaces, tagCell)}
+        columns={data === undefined ? [] : columns(data, options.data, setFaces, tagCell)}
         rowActions={(l) => rowActions(l)}
         toolbar={
           <>
@@ -173,7 +174,7 @@ export function LinksPanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {
       {manage ? <ManageTagsDialog tags={tags} onChanged={list.refresh} onClose={() => setManage(false)} /> : null}
       {faces !== null ? (
         <Dialog open onClose={() => setFaces(null)} title={`Addresses of ${faces.name}`}>
-          <Addresses faces={faces.faces} />
+          <Addresses link={faces} />
         </Dialog>
       ) : null}
     </>

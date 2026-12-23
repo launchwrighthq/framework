@@ -4,8 +4,8 @@ import { DEPLOY_WORKFLOW } from '@launchwrighthq/ci';
 import { tmpDir } from '@launchwrighthq/testing';
 import { parse } from 'smol-toml';
 import { describe, expect, it } from 'vitest';
-import { harnessConfig } from '../../../src/config.mts';
-import { CONFIG_HEADER, type EnvStoreTable, buildConfig, deploySection, readDeployFacts, renderConfig } from '../../../src/services/config-file.mts';
+import { DEFAULT_GATE_FILES, harnessConfig } from '../../../src/config.mts';
+import { CONFIG_HEADER, type EnvStoreTable, buildConfig, deploySection, readDeployFacts, renderConfig, withVerifySkill } from '../../../src/services/config-file.mts';
 
 describe('buildConfig', () => {
   it('splits the harness section into [harness] and [specs] and leaves out extra', () => {
@@ -20,7 +20,8 @@ describe('buildConfig', () => {
 
   it('writes the agent-harness defaults of the land, env file, git hook, rule and missing image keys', () => {
     const values = buildConfig({ harness: harnessConfig.parse({}) }) as { harness: Record<string, unknown>; specs: Record<string, unknown> };
-    expect(values.harness.land).toEqual({ greenToken: '', greenPattern: '', probeCommand: '', afterMerge: '', overlapExclude: [], gates: {}, defaultGate: 'full', explainCommand: '', removeWorktree: false });
+    expect(values.harness.land).toEqual({ greenToken: '', greenPattern: '', probeCommand: '', afterMerge: '', overlapExclude: [], gates: {}, defaultGate: 'full', explainCommand: '', removeWorktree: false, gateFiles: ['.github/workflows/**', '.agents/harness.toml'] });
+    expect(values.harness.verifySkill).toBe('');
     expect(values.harness.plainEnvFiles).toEqual([]);
     expect(values.harness.githooks).toEqual({ global: 'run' });
     expect(values.harness.agentsSkills).toBe('all');
@@ -31,7 +32,8 @@ describe('buildConfig', () => {
 
   it('writes the set keys to [harness.land], [harness.land.gates], [harness.githooks], [harness.rules.paths] and [specs]', () => {
     const set = {
-      land: { greenPattern: '^gate: green( in [0-9.]+s)?$', probeCommand: 'lw test', explainCommand: 'ci explain', gates: { changed: 'ci verify --changed' }, defaultGate: 'changed' },
+      land: { greenPattern: '^gate: green( in [0-9.]+s)?$', probeCommand: 'lw test', explainCommand: 'ci explain', gates: { changed: 'ci verify --changed' }, defaultGate: 'changed', gateFiles: [...DEFAULT_GATE_FILES, 'ci/**'] },
+      verifySkill: 'check-app',
       plainEnvFiles: ['.env.sample-values'],
       githooks: { global: 'skip' },
       agentsSkills: 'harness',
@@ -41,6 +43,7 @@ describe('buildConfig', () => {
     const text = renderConfig(buildConfig({ harness: harnessConfig.parse(set) }));
     const read = parse(text) as { harness: Record<string, unknown>; specs: Record<string, unknown> };
     expect(read.harness.land).toEqual({ greenToken: '', afterMerge: '', overlapExclude: [], removeWorktree: false, ...set.land });
+    expect(read.harness.verifySkill).toBe('check-app');
     expect(read.harness.plainEnvFiles).toEqual(set.plainEnvFiles);
     expect(read.harness.githooks).toEqual(set.githooks);
     expect(read.harness.agentsSkills).toBe('harness');
@@ -94,6 +97,20 @@ describe('buildConfig', () => {
     const text = renderConfig(buildConfig({ harness: harnessConfig.parse({}), env: { files: ['env.toml'], stores } }));
     expect(text.split('\n').filter((line) => line === '[[env.stores]]')).toHaveLength(stores.length);
     expect((parse(text) as { env: unknown }).env).toEqual({ master: '.env.example', declarations: ['env.toml'], stores });
+  });
+});
+
+describe('withVerifySkill', () => {
+  const skill = (config: unknown, modules: string[]): string => withVerifySkill(harnessConfig.parse(config), modules).verifySkill;
+
+  it('names lw-qa-pass for a project with the qa module, and none without it', () => {
+    expect(skill({}, ['testing', 'qa'])).toBe('lw-qa-pass');
+    expect(skill({}, ['testing'])).toBe('');
+  });
+
+  it('keeps the skill that the config names, and names no disabled skill', () => {
+    expect(skill({ verifySkill: 'check-app' }, ['qa'])).toBe('check-app');
+    expect(skill({ disable: ['lw-qa-pass'] }, ['qa'])).toBe('');
   });
 });
 

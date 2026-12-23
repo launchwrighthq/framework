@@ -14,7 +14,7 @@ import { admits, enter, keyCaller, type PartnerCaller, tokenCaller } from './doo
 import { REFERENCE_TITLE, referenceMarkdown, referenceOpenApi } from './reference.mts';
 
 /** The paths of the OAuth routes of the partner issuer, under the partner console prefix. */
-export const PARTNER_OAUTH_PATHS = { register: `/v1${PARTNER_PREFIX}/oauth/register`, token: `/v1${PARTNER_PREFIX}/oauth/token`, consent: '/oauth/authorize' } as const;
+export const PARTNER_OAUTH_PATHS = { register: `/v1${PARTNER_PREFIX}/oauth/register`, token: `/v1${PARTNER_PREFIX}/oauth/token`, revoke: `/v1${PARTNER_PREFIX}/oauth/revoke`, consent: '/oauth/authorize' } as const;
 
 /** The refusal code of a partner whose API switch is off. */
 const API_OFF = 'partners.api.off';
@@ -90,6 +90,8 @@ export function partnerMcpHost(host: string): McpHost {
       authorization_endpoint: `${origin}${PARTNER_OAUTH_PATHS.consent}`,
       token_endpoint: `${origin}${PARTNER_OAUTH_PATHS.token}`,
       registration_endpoint: `${origin}${PARTNER_OAUTH_PATHS.register}`,
+      revocation_endpoint: `${origin}${PARTNER_OAUTH_PATHS.revoke}`,
+      revocation_endpoint_auth_methods_supported: ['none'],
       response_types_supported: ['code'],
       grant_types_supported: ['authorization_code', 'refresh_token'],
       code_challenge_methods_supported: ['S256'],

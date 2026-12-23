@@ -38,7 +38,7 @@ export class MagicLinkMethod extends BaseDriver implements AuthMethod {
     if (ctx.ip !== undefined) await ctx.limit('magic-link.ip', this.config.perIp, ctx.ip);
     const token = randomToken(32);
     const expiresAt = new Date(ctx.now().getTime() + this.config.ttlMs);
-    await ctx.challenges.saveLink(ctx.tenantId, email, sha256Hex(token), expiresAt);
+    await ctx.challenges.saveLink(ctx.tenantId, email, sha256Hex(token), expiresAt, { visitorId: ctx.visitorId });
     await ctx.deliver({ kind: 'magic-link', to: email, url: ctx.linkUrl.replace('{token}', token), expiresAt, locale: ctx.locale });
     return { sent: true };
   }
@@ -52,7 +52,7 @@ export class MagicLinkMethod extends BaseDriver implements AuthMethod {
 export async function verifyLinkToken(input: unknown, ctx: MethodContext): Promise<VerifiedIdentity> {
   const { token } = parseInput(verifyInput, input);
   const use = await ctx.challenges.useLink(ctx.tenantId, sha256Hex(token), ctx.now());
-  if (use.ok) return { provider: 'email', subject: use.email, email: use.email, emailVerified: true };
+  if (use.ok) return { provider: 'email', subject: use.email, email: use.email, emailVerified: true, ...(use.visitorId !== null ? { visitorId: use.visitorId } : {}) };
   if (use.reason === 'used') throw authError(410, 'auth.link.used', 'The sign-in link was used already');
   if (use.reason === 'expired') throw authError(410, 'auth.link.expired', 'The sign-in link has expired');
   throw authError(401, 'auth.link.invalid', 'The sign-in link is not valid');

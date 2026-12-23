@@ -37,7 +37,7 @@ function makePage(overrides: Partial<LandingPageAnswer> = {}): LandingPageAnswer
   };
 }
 
-const HOLD: LandingHold = { id: 'hold-1', endsAt: '2026-12-15T00:00:00.000Z', claimed: true };
+const HOLD: LandingHold = { id: 'hold-1', endsAt: '2026-12-15T00:00:00.000Z', claimed: true, door: '0190f0f0-0000-7000-8000-0000000bb001' };
 const NOW = (): number => Date.parse('2026-12-14T00:00:00.000Z');
 
 describe('LandingView', () => {
@@ -90,6 +90,15 @@ describe('LandingView', () => {
     expect(steps).toContain('offer_shown');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(await screen.findByText('Held for 24:00:00')).toBeTruthy();
+  });
+
+  it('opens a door with the hold that the visitor claimed on the page', async () => {
+    const opened: Array<string | null> = [];
+    render(<LandingView page={makePage()} clock={NOW} onOpen={(_door, url) => opened.push(url)} onClaim={() => HOLD} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Claim' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Claim' })).toBeNull());
+    fireEvent.click(screen.getAllByRole('button', { name: 'Open on the web' })[0] as HTMLElement);
+    expect(opened).toEqual([`https://go.milareads.com/?ref=p_abc&hold=${HOLD.door}`]);
   });
 
   it('raises no offer sheet once the visitor claimed the offer', () => {

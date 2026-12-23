@@ -1,6 +1,6 @@
 import { DB } from '@launchwrighthq/db';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { apiOauthTokens, type CheckedRequest, OAUTH, s256, validRedirect } from '../../../src/index.mts';
+import { apiConfig, apiOauthTokens, type CheckedRequest, OAUTH, OAuthService, s256, validRedirect } from '../../../src/index.mts';
 import { bootApi, EDITOR, json, READER, type TestApi } from '../../support/api.mts';
 
 let api: TestApi;
@@ -210,5 +210,41 @@ describe('granted scopes of approve and decide', () => {
     await expect(oauth.decide(EDITOR, id, 'allow', undefined, { scopes: [] })).rejects.toMatchObject({ code: 'api.oauth.scopes' });
     await expect(oauth.decide(EDITOR, id, 'allow', undefined, { scopes: ['Not a scope'] })).rejects.toMatchObject({ code: 'api.oauth.scopes' });
     expect((await oauth.storedRequest(id))?.id).toBe(id);
+  });
+});
+
+describe('OAuthService.revokeToken', () => {
+  it('ends both tokens of the client and answers false for a token nobody holds', async () => {
+    const { clientId, tokens } = await codeFlow();
+    const oauth = api.app.get(OAUTH);
+    expect(await oauth.revokeToken({ token: 'lwo_at_unknown', client_id: clientId })).toBe(false);
+    expect(await oauth.revokeToken({ token: tokens.refresh_token, client_id: clientId })).toBe(true);
+    expect(await oauth.verifyAccessToken(tokens.access_token)).toBeUndefined();
+    expect((await token({ grant_type: 'refresh_token', refresh_token: tokens.refresh_token, client_id: clientId })).body.error).toBe('invalid_grant');
+  });
+
+  it('refuses the token of another client and a request without a token', async () => {
+    const { clientId, tokens } = await codeFlow();
+    const oauth = api.app.get(OAUTH);
+    await expect(oauth.revokeToken({ token: tokens.access_token, client_id: await register() })).rejects.toMatchObject({ error: 'invalid_client' });
+    await expect(oauth.revokeToken({ client_id: clientId })).rejects.toMatchObject({ error: 'invalid_request' });
+    expect(await oauth.verifyAccessToken(tokens.access_token)).toMatchObject({ userId: EDITOR.userId });
+  });
+});
+
+describe('the keeps rule of an issuer', () => {
+  it('ends the grant at the use of its token, and the grant stays ended', async () => {
+    let member = true;
+    const cfg = apiConfig.parse({ oauth: { grants: { enabled: true } } }).oauth;
+    const oauth = new OAuthService(api.app.get(DB), { can: async () => true }, cfg, undefined, { keeps: async () => member });
+    const req = await oauth.check(authorizeQuery(await register()));
+    const code = new URL(await oauth.approve(EDITOR, req)).searchParams.get('code') ?? '';
+    const tokens = await oauth.token({ grant_type: 'authorization_code', code, client_id: req.client.clientId, redirect_uri: REDIRECT, code_verifier: VERIFIER });
+    expect(await oauth.verifyAccessToken(tokens.access_token)).toMatchObject({ userId: EDITOR.userId });
+    member = false;
+    expect(await oauth.verifyAccessToken(tokens.access_token)).toBeUndefined();
+    member = true;
+    expect(await oauth.grants(EDITOR.tenantId, EDITOR.userId)).toEqual([]);
+    await expect(oauth.token({ grant_type: 'refresh_token', refresh_token: tokens.refresh_token, client_id: req.client.clientId })).rejects.toMatchObject({ error: 'invalid_grant' });
   });
 });
