@@ -128,7 +128,22 @@ def test_refuses_a_machine_with_no_room_for_its_first_hour() -> None:
     assert reached(limits, usage) == []
     refusal = refuse(limits, usage, replace(WANT, price_minor=161))
     assert refusal is not None
-    assert refusal.text == "environment production at 90 of 250 USD minor units, no room for 161"
+    unit = "USD minor units"
+    assert refusal.text == f"environment production at 90 of 250 {unit}, no room for 161 {unit}"
+
+
+def test_names_the_currency_of_the_money_that_first_hours_reserve() -> None:
+    clock = Clock()
+    limits = LimitSet(Limit(daily={"USD": 90}))
+    empty = use(clock)
+    usage = replace(empty, environment=replace(empty.environment, reserved={"USD": 60}))
+    refusal = refuse(limits, usage, replace(WANT, price_minor=40))
+    assert refusal is not None
+    unit = "USD minor units"
+    assert refusal.text == (
+        f"environment production at 0 of 90 {unit}, 60 {unit} reserved for first hours, "
+        f"no room for 40 {unit}"
+    )
 
 
 def test_refuses_a_card_at_its_gpu_limit_across_groups() -> None:
