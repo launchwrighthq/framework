@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.40.0 (2026-12-22)
+
+### Features
+- load the layer 229 GramJS for the intake (5d454a7)
+
 ## 0.39.1 (2026-12-20)
 
 ### Fixes

@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.40.0 (2026-12-22)
+
+### Fixes
+- train SD 1.5 and SDXL with the ddpm scheduler (0b93df4)
+
 ## 0.36.0 (2026-12-17)
 
 ### Fixes
