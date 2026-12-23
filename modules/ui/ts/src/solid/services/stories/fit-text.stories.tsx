@@ -21,7 +21,7 @@ export const fitTextStories: Story[] = [
     controls: {
       text: text('Your order is on its way', { about: 'The line.' }),
       minScale: number(0.8, { min: 0.3, max: 1, step: 0.05, about: 'The smallest share of the font size before the line wraps.' }),
-      width: number(250, { min: 80, max: 600, step: 10, about: 'The width of the parent in px, for this story only.' }),
+      width: number(250, { min: 80, max: 600, step: 10, sample: true, about: 'the width of the parent in px, for this story only.' }),
     },
     presets: { fits: { width: 360 }, wraps: { width: 160 } },
   }),

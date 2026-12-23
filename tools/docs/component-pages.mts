@@ -56,7 +56,8 @@ function controlType(control: Control): string {
 }
 
 function propsTable(entry: StoryCatalogueEntry): string[] {
-  const rows = Object.entries(entry.controls).map(([name, control]) => [
+  const props = Object.entries(entry.controls).filter(([, control]) => control.sample !== true);
+  const rows = props.map(([name, control]) => [
     `\`${name}\``,
     `\`${controlType(control)}\``,
     control.kind === 'action' ? '' : `\`${JSON.stringify(control.default)}\``,

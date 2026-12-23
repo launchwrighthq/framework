@@ -41,7 +41,7 @@ export const scrollRowStories: Story[] = [
       label: text('New this week', { about: 'The name of the row for assistive technology.' }),
       title: text('New this week', { about: 'The title over the row.' }),
       action: text('View all', { about: 'The label of a link before the page buttons.' }),
-      items: number(12, { min: 0, max: 40, about: 'The count of items.' }),
+      items: number(12, { min: 0, max: 40, sample: true, about: 'the count of items.' }),
       snap: select(['start', 'center', 'none'], 'start', { about: 'The point where an item comes to rest.' }),
       gap: number(12, { min: 0, max: 48, about: 'The space between two items, in pixels.' }),
       pager: select(['auto', 'none'], 'auto', { about: 'The two page buttons.' }),

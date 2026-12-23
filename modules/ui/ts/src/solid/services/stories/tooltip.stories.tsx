@@ -60,7 +60,7 @@ export const tooltipStories: Story[] = [
     controls: {
       text: text('Website redesign for the spring campaign, second round', { about: 'The text of the line.' }),
       side: select(['top', 'right', 'bottom', 'left'], 'top', { about: 'The side of the text to try first.' }),
-      width: number(200, { min: 60, max: 600, step: 10, about: 'The width of the box around the line in this story, in pixels.' }),
+      width: number(200, { min: 60, max: 600, step: 10, sample: true, about: 'the width of the box around the line in this story, in pixels.' }),
     },
     presets: { bottom: { side: 'bottom' }, 'short text': { text: 'Invoice 42' }, wide: { width: 600 } },
   }),

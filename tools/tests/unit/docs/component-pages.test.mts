@@ -34,6 +34,13 @@ describe('renderComponentPage', () => {
     expect(text).toContain('| `onClick` | `function` |  | Called on a click. |');
   });
 
+  it('leaves a control of the sample out of the props table and the code', () => {
+    const outcome = { kind: 'select', options: ['rows', 'failed'], default: 'rows', sample: true } as const;
+    const page = renderComponentPage(REACT_KIT, makeStoryEntry({ controls: { outcome }, presets: { failed: { outcome: 'failed' } }, defaults: { outcome: 'rows' } }), SOURCE);
+    expect(page).not.toContain('outcome');
+    expect(sectionOf(page, 'Failed')).toContain('<Button />');
+  });
+
   it('links the example app of the kit and the source file', () => {
     expect(text).toContain(`<a href="${DOCS_BASE}examples/admin/ui-elements/controls" target="_self">Open in the Admin example</a>`);
     expect(text).toContain(`[The source of Button on GitHub](${REPO_BLOB}${SOURCE})`);

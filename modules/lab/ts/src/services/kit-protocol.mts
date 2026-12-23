@@ -147,12 +147,12 @@ function unset(value: unknown): boolean {
   return value === undefined || value === null || value === false || value === '' || (Array.isArray(value) && value.length === 0);
 }
 
-/** The JSX of `name` with each set prop of `props`. A callback and an unset value are left out. */
+/** The JSX of `name` with each set prop of `props`. A callback, an unset value and a control of the sample are left out. */
 export function storyCode(name: string, props: Record<string, unknown>, controls: Record<string, Control>): string {
   const lines: string[] = [];
   const children = typeof props.children === 'string' && props.children !== '' ? props.children : undefined;
   for (const [key, control] of Object.entries(controls)) {
-    if (control.kind === 'action' || (key === 'children' && children !== undefined)) continue;
+    if (control.kind === 'action' || control.sample === true || (key === 'children' && children !== undefined)) continue;
     const value = props[key];
     if (unset(value)) continue;
     const line = attr(key, value);

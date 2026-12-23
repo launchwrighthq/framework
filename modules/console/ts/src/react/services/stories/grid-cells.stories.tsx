@@ -8,7 +8,7 @@ const LONG_NOTE = 'The client asked for one invoice per project and a copy to th
 const PORTRAIT_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="#8d86c9"/><circle cx="20" cy="16" r="7" fill="#fbe3f0"/><path d="M6 40a14 14 0 0 1 28 0z" fill="#fbe3f0"/></svg>';
 const PORTRAIT = `data:image/svg+xml,${encodeURIComponent(PORTRAIT_SVG)}`;
-const WIDTH = number(220, { min: 60, max: 600, step: 20, about: 'Of the sample: the width of the cell in px. A line that does not fit ends with an ellipsis.' });
+const WIDTH = number(220, { min: 60, max: 600, step: 20, sample: true, about: 'the width of the cell in px. A line that does not fit ends with an ellipsis.' });
 
 /** A grid cell has a fixed width, which decides where a line cuts. */
 function CellBox({ width, children }: { width: number; children: ReactNode }): ReactNode {

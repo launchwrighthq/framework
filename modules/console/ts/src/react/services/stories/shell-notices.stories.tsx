@@ -94,12 +94,12 @@ export const shellNoticesStories: Story[] = [
     layout: 'fill',
     about: 'The banner over every page while an operator acts as another user, or is in the console of an organisation. A normal session draws nothing. Its button ends the session, and a failure shows a toast.',
     controls: {
-      session: select(['act as user', 'log in as'], 'act as user', { about: 'Of the sample: the kind of the session.' }),
-      user: text('user-204', { about: 'Of the sample: the id of the user that the operator acts as.' }),
-      canStop: boolean(true, { about: 'Of the sample: the auth module is installed. Without it the banner of "act as user" has no button.' }),
-      organisation: text('North office', { about: 'Of the sample: the organisation of a "log in as" session.' }),
-      operator: text('Robin Lane', { about: 'Of the sample: the operator of a "log in as" session. Empty: the banner names no operator.' }),
-      end: select(['works', 'fails'], 'works', { about: 'Of the sample: how the call that ends the session ends. In "log in as" this is the signOut prop.' }),
+      session: select(['act as user', 'log in as'], 'act as user', { sample: true, about: 'the kind of the session.' }),
+      user: text('user-204', { sample: true, about: 'the id of the user that the operator acts as.' }),
+      canStop: boolean(true, { sample: true, about: 'the auth module is installed. Without it the banner of "act as user" has no button.' }),
+      organisation: text('North office', { sample: true, about: 'the organisation of a "log in as" session.' }),
+      operator: text('Robin Lane', { sample: true, about: 'the operator of a "log in as" session. Empty: the banner names no operator.' }),
+      end: select(['works', 'fails'], 'works', { sample: true, about: 'how the call that ends the session ends. In "log in as" this is the signOut prop.' }),
       close: action('close', { about: 'Called after End of a "log in as" session. Default: closes the window.' }),
     },
     presets: {
@@ -118,8 +118,8 @@ export const shellNoticesStories: Story[] = [
     about:
       'A toast that stays while the server runs another release than the open page. It takes no props and compares the release of the server with the release in the bundle. A development bundle has no release, so there this story shows a copy of the toast. Reload does not reload the frame here.',
     controls: {
-      newRelease: boolean(true, { about: 'Of the sample: the server runs another release.' }),
-      onReload: action('onReload', { about: 'Of the sample: called on Reload in place of the page reload.' }),
+      newRelease: boolean(true, { sample: true, about: 'the server runs another release.' }),
+      onReload: action('onReload', { sample: true, about: 'called on Reload in place of the page reload.' }),
     },
     presets: { 'same release': { newRelease: false } },
   }),

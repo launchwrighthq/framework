@@ -89,9 +89,9 @@ export const bulkBarStories: Story[] = [
       'The actions on the selected rows. A DataGrid with bulkActions draws it in its footer. An action runs once with every selected row. A success clears the selection and shows a toast, and a failure keeps the rows and shows its message.',
     controls: {
       actions: json(ACTIONS, { type: 'BulkAction<R>[]', about: 'The buttons: id, label, icon, danger, permission, confirm and run. The sample adds confirm and run.' }),
-      selected: number(3, { min: 0, max: 24, about: 'Of the sample: the count of the selected rows. With 0 the bar draws nothing, and the button of the sample shows.' }),
-      asks: boolean(false, { about: 'Of the sample: gives each action a confirm, which asks before it runs.' }),
-      outcome: select(['done', 'failed', 'running'], 'done', { about: 'Of the sample: how an action ends after a click. A running action turns every button off.' }),
+      selected: number(3, { min: 0, max: 24, sample: true, about: 'the count of the selected rows. With 0 the bar draws nothing, and the button of the sample shows.' }),
+      asks: boolean(false, { sample: true, about: 'gives each action a confirm, which asks before it runs.' }),
+      outcome: select(['done', 'failed', 'running'], 'done', { sample: true, about: 'how an action ends after a click. A running action turns every button off.' }),
       onDone: action('onDone', { about: 'Called after an action succeeds. A grid reads its page again.' }),
     },
     presets: {

@@ -17,7 +17,7 @@ export const progressBarStories: Story[] = [
     about: 'A 12 px bar filled to value, with its label inside. Without a value it is indeterminate.',
     controls: {
       value: number(18, { min: 0, max: 100, about: 'The share that is done, 0 to 100.' }),
-      indeterminate: boolean(false, { about: 'Leaves the value out, for work with an unknown share.' }),
+      indeterminate: boolean(false, { sample: true, about: 'leaves the value out, for work with an unknown share.' }),
       label: text('18%', { about: 'The text inside the bar.' }),
       name: text('Upload', { about: 'The accessible name of the bar.' }),
       warn: boolean(false, { about: 'Turns the bar to the warning tone.' }),

@@ -24,9 +24,9 @@ export const listGroupStories: Story[] = [
     about: 'A framed list of short rows with a line between two rows. Its children are ListGroupItems.',
     controls: {
       label: text('Goals', { about: 'The name of the list for assistive technology.' }),
-      start: text('Sign-ups', { type: 'JSX.Element', about: 'The left side of the first row.' }),
-      end: text('240', { type: 'JSX.Element', about: 'The right side of the first row.' }),
-      selected: boolean(false, { about: 'Marks the first row as picked.' }),
+      start: text('Sign-ups', { type: 'JSX.Element', sample: true, about: 'the left side of the first row.' }),
+      end: text('240', { type: 'JSX.Element', sample: true, about: 'the right side of the first row.' }),
+      selected: boolean(false, { sample: true, about: 'marks the first row as picked.' }),
     },
     presets: { selected: { selected: true } },
   }),

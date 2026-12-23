@@ -51,7 +51,7 @@ export const sliderStories: Story[] = [
       min: number(0, { min: 0, max: 1000, about: 'The left end.' }),
       max: number(100, { min: 1, max: 1000, about: 'The right end.' }),
       step: number(1, { min: 1, max: 100, about: 'The step of one arrow key.' }),
-      unit: text('%', { about: 'This story writes it after the value, through format.' }),
+      unit: text('%', { sample: true, about: 'this story writes it after the value, through format.' }),
       minLabel: text('', { type: 'ReactNode', about: 'The text under the left end.' }),
       maxLabel: text('', { type: 'ReactNode', about: 'The text under the right end.' }),
       labelHidden: boolean(false, { about: 'Keeps the label for assistive technology only.' }),

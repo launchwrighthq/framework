@@ -28,7 +28,7 @@ export const countdownStories: Story[] = [
     render: CountdownStory,
     about: 'The time left to a moment, one step per second. The figures keep their order in a right-to-left page, and the unit names come from the locale. The clock of this story stands still.',
     controls: {
-      seconds: number(187_384, { min: 0, max: 2_000_000, about: 'The time left in this story. The component takes the end as until.' }),
+      seconds: number(187_384, { min: 0, max: 2_000_000, sample: true, about: 'the time left in this story. The component takes the end as until.' }),
       look: select(['boxes', 'pill'], 'boxes', { about: 'One box per unit, or one line.' }),
       size: select(['md', 'lg'], 'md', { about: 'The size of the figures.' }),
       label: text('Sale ends in', { about: 'Assistive technology reads it before the time left.' }),

@@ -59,7 +59,7 @@ export const toggleGroupStories: Story[] = [
       look: select(['bar', 'field', 'compact', 'segmented'], 'bar', { about: 'bar for a filter bar, field for a form row, compact for icons, segmented for a view switch in one track.' }),
       fullWidth: boolean(false, { about: 'Fills the width, with items of one size.' }),
       fold: boolean(false, { about: 'Shows one select in place of the row when the row does not fit.' }),
-      width: number(0, { min: 0, max: 600, step: 20, about: 'The width of the place in px, for this story only. 0 means the full width.' }),
+      width: number(0, { min: 0, max: 600, step: 20, sample: true, about: 'the width of the place in px, for this story only. 0 means the full width.' }),
       onChange: action('onChange', { about: 'Called with the pressed value.' }),
     },
     presets: {

@@ -71,8 +71,8 @@ export const dialogStories: Story[] = [
       role: select(['dialog', 'alertdialog'], 'dialog', { about: 'Alertdialog interrupts to ask for an answer.' }),
       closeButton: boolean(true, { about: 'Shows the close button in the corner. An alertdialog has none by default.' }),
       closeLabel: text('Close', { about: 'The label of the close button.' }),
-      fields: number(2, { min: 0, max: 12, about: 'Of the sample: the count of the fields in the DialogBody. Many fields make the body scroll.' }),
-      search: boolean(false, { about: 'Of the sample: a search field in a DialogHeader, which stays under the title.' }),
+      fields: number(2, { min: 0, max: 12, sample: true, about: 'the count of the fields in the DialogBody. Many fields make the body scroll.' }),
+      search: boolean(false, { sample: true, about: 'a search field in a DialogHeader, which stays under the title.' }),
     },
     presets: {
       open: { open: true },

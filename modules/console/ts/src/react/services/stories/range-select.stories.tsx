@@ -36,7 +36,7 @@ export const rangeSelectStories: Story[] = [
       label: text('Range', { about: 'The label of the control, for a page that has two.' }),
       variant: select(['field', 'ghost'], 'field', { about: 'Ghost is a borderless select with a calendar icon and no visible label, for a card head.' }),
       compare: boolean(false, { about: 'The state of the compare check box. It shows with onCompareChange only.' }),
-      compareBox: boolean(false, { about: 'Of the sample: passes onCompareChange, which shows the compare check box.' }),
+      compareBox: boolean(false, { sample: true, about: 'passes onCompareChange, which shows the compare check box.' }),
       onChange: action('onChange', { about: 'Called with the chosen range.' }),
       onCompareChange: action('onCompareChange', { about: 'Called with the new state of the compare check box.' }),
     },

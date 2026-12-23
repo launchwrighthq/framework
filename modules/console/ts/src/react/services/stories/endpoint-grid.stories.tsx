@@ -91,7 +91,7 @@ export const endpointGridStories: Story[] = [
       }),
       refreshKey: text('', { about: 'A change reads again while the old rows stay dimmed.' }),
       emptyText: text('No invoices yet.', { about: 'The title of an empty grid with no filter.' }),
-      outcome: select(['rows', 'empty', 'failed', 'waits'], 'rows', { about: 'Of the sample: what the endpoint answers.' }),
+      outcome: select(['rows', 'empty', 'failed', 'waits'], 'rows', { sample: true, about: 'what the endpoint answers.' }),
       onRowClick: action('onRowClick', { about: 'Called with the row on a click.' }),
     },
     presets: {

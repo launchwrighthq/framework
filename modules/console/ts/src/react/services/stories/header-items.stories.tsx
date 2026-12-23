@@ -99,8 +99,8 @@ export const headerItemsStories: Story[] = [
     about:
       'The items that the app adds to the shell header, and after them the time of the last answer of the server. An item shows when the operator holds its permission, and a crash hides that item only. LastUpdate shows the real time of the last read in this frame. The shell hides it under 1025 px.',
     controls: {
-      items: json(COUNTERS, { type: 'HeaderItemDef[]', about: 'Of the sample: the items of HeaderItemContext. This story draws a HeaderCounter from each entry.' }),
-      lastUpdate: boolean(true, { about: 'Of the sample: draws LastUpdate after one read that has an answer.' }),
+      items: json(COUNTERS, { type: 'HeaderItemDef[]', sample: true, about: 'the items of HeaderItemContext. This story draws a HeaderCounter from each entry.' }),
+      lastUpdate: boolean(true, { sample: true, about: 'draws LastUpdate after one read that has an answer.' }),
     },
     presets: {
       'one item': { items: COUNTERS.slice(0, 1) },
@@ -116,9 +116,9 @@ export const headerItemsStories: Story[] = [
     from: FROM,
     about: 'The environment of the server in the header. Production is red, staging is yellow and any other name is grey. The version and the release are its title and its text for assistive technology.',
     controls: {
-      environment: text('production', { about: 'Of the sample: the environment of the signed-in session.' }),
-      version: text('1.4.0', { about: 'Of the sample: the version of the server.' }),
-      release: text('240-a1b2c3d', { about: 'Of the sample: the release id of the server.' }),
+      environment: text('production', { sample: true, about: 'the environment of the signed-in session.' }),
+      version: text('1.4.0', { sample: true, about: 'the version of the server.' }),
+      release: text('240-a1b2c3d', { sample: true, about: 'the release id of the server.' }),
     },
     presets: {
       staging: { environment: 'staging' },

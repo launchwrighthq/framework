@@ -42,7 +42,7 @@ export const choiceTileStories: Story[] = [
       label: text('Take a photo', { type: 'ReactNode', about: 'The text of the first tile.' }),
       size: select(['sm', 'md'], 'md', { about: 'md puts the icon over the label, sm puts it before the label.' }),
       selected: boolean(true, { about: 'The state of a tile that is on or off.' }),
-      columns: number(2, { min: 1, max: 4, about: 'The tiles in one row of ChoiceTileRow.' }),
+      columns: number(2, { min: 1, max: 4, sample: true, about: 'the tiles in one row of ChoiceTileRow.' }),
       disabled: boolean(false, { about: 'Turns the tile off.' }),
       onClick: action('onClick', { about: 'Called on a press.' }),
     },

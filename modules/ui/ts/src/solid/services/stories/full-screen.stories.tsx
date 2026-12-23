@@ -61,8 +61,8 @@ export const fullScreenStories: Story[] = [
       titleHidden: boolean(false, { about: 'Hides the title from the eye. It still names the layer.' }),
       drag: boolean(false, { about: 'Closes the layer with a drag down, and with a swipe from the leading screen edge.' }),
       onBack: action('onBack', { about: 'Goes one step back. It draws a back button, and the back button of the host calls it.' }),
-      steps: boolean(false, { about: 'Of the sample: gives the layer an onBack.' }),
-      picture: boolean(false, { about: 'Of the sample: a picture as the ground of the layer.' }),
+      steps: boolean(false, { sample: true, about: 'gives the layer an onBack.' }),
+      picture: boolean(false, { sample: true, about: 'a picture as the ground of the layer.' }),
     },
     presets: {
       open: { open: true },

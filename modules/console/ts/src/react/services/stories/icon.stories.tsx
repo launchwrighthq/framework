@@ -36,7 +36,7 @@ export const iconStories: Story[] = [
     controls: {
       name: select([...ICON_NAMES, ...Object.keys(ICON_ALIASES)], 'users', { type: 'ConsoleIconName', about: 'A lucide name of the set, or one of the short names such as card. No name gives an empty box of the same size.' }),
       size: number(18, { min: 8, max: 96, about: 'The width and the height in pixels.' }),
-      every: boolean(false, { about: 'Of the sample: shows each icon of the set with its name.' }),
+      every: boolean(false, { sample: true, about: 'shows each icon of the set with its name.' }),
     },
     presets: {
       'every icon': { every: true },

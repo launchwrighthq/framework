@@ -97,7 +97,7 @@ export function PropsTable({ controls }: { controls: Record<string, Control> }):
               <td>
                 <code>{control.kind === 'action' ? '' : JSON.stringify(control.default)}</code>
               </td>
-              <td>{control.about ?? ''}</td>
+              <td>{`${control.sample === true ? 'Of the sample: ' : ''}${control.about ?? ''}`}</td>
             </tr>
           ))}
         </tbody>

@@ -71,10 +71,10 @@ export const loadFailureStories: Story[] = [
     layout: 'fill',
     about: 'The alert of a table or a card whose read failed, with the answer of the server and Retry. Over rows of an earlier read it says how old they are.',
     controls: {
-      message: text('The database is not ready.', { about: 'Of the sample: the message of the error prop.' }),
-      source: select(['server', 'network'], 'server', { about: 'Of the sample: an error of the server has a status and a path, and a network error has none.' }),
-      status: number(503, { min: 400, max: 599, about: 'Of the sample: the HTTP status of the server error.' }),
-      path: text('/v1/console/users', { about: 'Of the sample: the path of the refused call.' }),
+      message: text('The database is not ready.', { sample: true, about: 'the message of the error prop.' }),
+      source: select(['server', 'network'], 'server', { sample: true, about: 'an error of the server has a status and a path, and a network error has none.' }),
+      status: number(503, { min: 400, max: 599, sample: true, about: 'the HTTP status of the server error.' }),
+      path: text('/v1/console/users', { sample: true, about: 'the path of the refused call.' }),
       staleAt: select(Object.keys(STALE), 'absent', { type: 'number | null', about: 'The time of the rows that stay on screen. Absent: no rows show. Null: rows show and their time is not known. This story uses one fixed time.' }),
       onRetry: action('onRetry', { about: 'Called on a press of Retry.' }),
     },
@@ -120,7 +120,7 @@ export const loadFailureStories: Story[] = [
     from: FROM,
     layout: 'fill',
     about: 'The page of a path that no console page answers, with a link to the first page. It takes no props.',
-    controls: { at: text('/reports/12', { about: 'Of the sample: the current path. A click on the link changes it.' }) },
+    controls: { at: text('/reports/12', { sample: true, about: 'the current path. A click on the link changes it.' }) },
     presets: { 'record path': { at: '/invoices/2042' } },
   }),
 ];

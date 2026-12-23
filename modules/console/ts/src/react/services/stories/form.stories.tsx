@@ -180,10 +180,10 @@ function SheetFormStory(props: Omit<OverlayStoryProps, 'title' | 'description' |
 }
 
 const FACTS = {
-  edited: boolean(false, { about: 'Of the sample: a changed name, so the form is dirty.' }),
+  edited: boolean(false, { sample: true, about: 'a changed name, so the form is dirty.' }),
   fieldErrors: json({}, {
     type: 'Record<string, string[]>',
-    about: 'Of the sample: what serverErrors of the form gets after a refused write. The key _ is the error of the whole form.',
+    sample: true, about: 'what serverErrors of the form gets after a refused write. The key _ is the error of the whole form.',
   }),
   onSubmit: action('onSubmit', { about: 'Called with the parsed values when the schema accepts them.' }),
 };
@@ -274,11 +274,11 @@ export const formStories: Story[] = [
     from: FROM,
     about: 'The form of one step in an open Sheet, for a flow with several steps. The SheetStep around it moves the focus to the first control of a new step.',
     controls: {
-      step: select(['client', 'reminder', 'done'], 'client', { type: 'string | number', about: 'The step of the SheetStep. A new value moves the focus.' }),
+      step: select(['client', 'reminder', 'done'], 'client', { type: 'string | number', sample: true, about: 'the step of the SheetStep. A new value moves the focus.' }),
       ...OVERLAY,
-      open: boolean(false, { about: 'Of the sample: opens the Sheet around the form.' }),
+      open: boolean(false, { sample: true, about: 'opens the Sheet around the form.' }),
       submitLabel: text('Next', { about: 'The label of the submit button. Default "Save".' }),
-      onClose: action('onClose', { about: 'Of the sample: called when the Sheet closes.' }),
+      onClose: action('onClose', { sample: true, about: 'called when the Sheet closes.' }),
     },
     presets: { ...OVERLAY_PRESETS, 'second step': { open: true, step: 'reminder' }, 'last step': { open: true, step: 'done' } },
   }),

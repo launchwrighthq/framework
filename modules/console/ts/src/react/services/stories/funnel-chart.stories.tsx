@@ -54,7 +54,7 @@ const CHART_CONTROLS = {
   }),
   loading: boolean(false, { about: 'The read has not answered: a funnel placeholder takes the place of the chart.' }),
   emptyText: text('No data in this range.', { about: 'The text of the empty state.' }),
-  width: number(720, { min: 280, max: 1200, about: 'Of the sample: the widest that the box gets in pixels. Below 480 the funnel runs from top to bottom.' }),
+  width: number(720, { min: 280, max: 1200, sample: true, about: 'the widest that the box gets in pixels. Below 480 the funnel runs from top to bottom.' }),
 };
 
 /** The function props of a funnel from the panel values. */
@@ -122,7 +122,7 @@ export const funnelChartStories: Story[] = [
       funnels: json(FUNNELS, { type: 'FunnelOption[]', about: 'The funnels in the order of the select: key, label and steps.' }),
       label: text('Orders', { about: 'The name of the set. The name of the chart adds the picked funnel.' }),
       ...CHART_CONTROLS,
-      saved: text('', { about: 'Of the sample: the key of the funnel in the saved preference. An empty text is no saved choice.' }),
+      saved: text('', { sample: true, about: 'the key of the funnel in the saved preference. An empty text is no saved choice.' }),
     },
     presets: {
       'saved choice': { saved: 'again' },

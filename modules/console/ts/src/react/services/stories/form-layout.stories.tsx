@@ -123,7 +123,7 @@ const layoutStories: Story[] = [
     controls: {
       aside: text('The email to the client shows here.', { type: 'ReactNode', about: 'The column on the right. The sample puts the text in a card.' }),
       footer: text('Save', { type: 'ReactNode', about: 'The actions in the StickyFooter. The sample puts the text on a button.' }),
-      sections: number(2, { min: 1, max: 4, about: 'Of the sample: the count of the sections. With four the page scrolls, and the footer stays.' }),
+      sections: number(2, { min: 1, max: 4, sample: true, about: 'the count of the sections. With four the page scrolls, and the footer stays.' }),
     },
     presets: {
       'no right column': { aside: '' },
@@ -166,9 +166,9 @@ const layoutStories: Story[] = [
       hint: text('The client sees it in the inbox.', { about: 'A line under the control.' }),
       error: text('', { about: 'The error of the field. It takes the place of the hint.' }),
       wide: boolean(false, { about: 'Takes the whole row of a section with two columns.' }),
-      max: number(0, { min: 0, max: 200, about: 'Of the sample: the max of count, whose length is the typed text. 0 gives no count.' }),
-      value: text('Invoice for December', { about: 'Of the sample: the text of the input.' }),
-      onChange: action('onChange', { about: 'Of the sample: called with the typed text.' }),
+      max: number(0, { min: 0, max: 200, sample: true, about: 'the max of count, whose length is the typed text. 0 gives no count.' }),
+      value: text('Invoice for December', { sample: true, about: 'the text of the input.' }),
+      onChange: action('onChange', { sample: true, about: 'called with the typed text.' }),
     },
     presets: {
       'with info': { info: 'Keep it short. A phone shows about 40 characters.' },

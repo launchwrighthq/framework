@@ -75,12 +75,12 @@ export const consoleSignInStories: Story[] = [
     about: 'The sign-in screen of the console: the email and the password, then the code of an authenticator app when the account needs one. This story uses a sample client, so any text signs in and no text leaves the frame.',
     controls: {
       brand: text('Console', { type: 'ConsoleBrandOption', about: 'The name over the card. Its first letter is the mark.' }),
-      logo: boolean(false, { about: 'Of the sample: gives the brand as a name with a logo image.' }),
-      passwordOn: boolean(true, { about: 'Of the sample: the password method is on. Off shows a warning.' }),
-      names: boolean(false, { about: 'Of the sample: the server takes a user name in place of an email.' }),
-      outcome: select(OUTCOMES, 'signed in', { about: 'Of the sample: what the server answers to the password.' }),
-      codeValid: boolean(true, { about: 'Of the sample: the server takes the code of the two-step check.' }),
-      sent: boolean(false, { about: 'Of the sample: sends the form on load, so the answer shows at once.' }),
+      logo: boolean(false, { sample: true, about: 'gives the brand as a name with a logo image.' }),
+      passwordOn: boolean(true, { sample: true, about: 'the password method is on. Off shows a warning.' }),
+      names: boolean(false, { sample: true, about: 'the server takes a user name in place of an email.' }),
+      outcome: select(OUTCOMES, 'signed in', { sample: true, about: 'what the server answers to the password.' }),
+      codeValid: boolean(true, { sample: true, about: 'the server takes the code of the two-step check.' }),
+      sent: boolean(false, { sample: true, about: 'sends the form on load, so the answer shows at once.' }),
       onSignedIn: action('onSignedIn', { about: 'Called after the server set the session.' }),
     },
     presets: {

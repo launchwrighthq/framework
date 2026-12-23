@@ -46,8 +46,8 @@ export const topBarStories: Story[] = [
       align: select(['start', 'center'], 'start', { about: 'The place of the title.' }),
       ground: select(['solid', 'clear'], 'solid', { about: 'Clear shows the page through the bar until the page scrolls.' }),
       placement: select(['sticky', 'static'], 'sticky', { about: 'Sticky stays at the top while the page scrolls.' }),
-      actions: boolean(true, { about: 'Adds a back button at the start and a search button at the end.' }),
-      below: text('', { about: 'The content of the second row.' }),
+      actions: boolean(true, { sample: true, about: 'adds a back button at the start and a search button at the end.' }),
+      below: text('', { sample: true, about: 'the content of the second row.' }),
     },
     presets: {
       centered: { align: 'center' },
