@@ -55,6 +55,30 @@ describe('recordCaptures', () => {
     expect(captures.map((c) => `${c.path}?${c.query}`)).toEqual(['/v1/users?page=1', '/v1/users?page=2']);
   });
 
+  it('reads each answer before the page navigates away, which drops its body', async () => {
+    const browser = fakeBrowser(
+      { [`${ORIGIN}/`]: [ME], [`${ORIGIN}/users`]: [{ url: `${ORIGIN}/v1/users?page=1`, body: '{"items":[1]}' }] },
+      { [`${ORIGIN}/users`]: [{ url: `${ORIGIN}/v1/users?page=2`, body: '{"items":[2]}' }] },
+    );
+    const page = await browser.open({ frame: makeExampleEntry().frame });
+    const slowBodies: typeof page = {
+      ...page,
+      onResponse: (listener) =>
+        page.onResponse((response) => {
+          const visit = browser.visits.length;
+          const text = async (): Promise<string> => {
+            await new Promise((resolve) => setImmediate(resolve));
+            if (browser.visits.length !== visit) throw new Error('No resource with given identifier found');
+            return response.text();
+          };
+          listener({ ...response, text });
+        }),
+    };
+    const opts = options(browser, { entry: makeExampleEntry(), launchBrowser: async () => ({ open: async () => slowBodies, close: () => browser.close() }) });
+    const { captures } = await recordCaptures(opts);
+    expect(captures.map((c) => c.body)).toEqual([{ id: 'u1', seenAt: '2026-03-01T10:00:00Z' }, { items: [1] }, { items: [2] }]);
+  });
+
   it('keeps a non-JSON API answer without a body', async () => {
     const browser = fakeBrowser({ [`${ORIGIN}/`]: [{ method: 'post', url: `${ORIGIN}/v1/ping`, status: 204, contentType: '' }] });
     const { captures } = await recordCaptures(options(browser, { entry: makeExampleEntry(), routes: ['/'] }));

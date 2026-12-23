@@ -129,13 +129,18 @@ async function visitRoutes(page: RecorderPage, origin: string, opts: RecordOptio
     if (!visiting) return;
     pending.push(capture(response, api, route).then((c) => ({ ok: true, capture: c }) as const, (error: unknown) => ({ ok: false, error }) as const));
   });
+  // The browser drops the body of an answer when the page navigates away.
+  const bodiesRead = async (): Promise<void> => void (await Promise.all(pending));
   if (opts.entry.signIn !== undefined) await page.visit(`${origin}${opts.entry.signIn}`);
+  await bodiesRead();
   let screenshot: Uint8Array | undefined;
   for (const next of opts.routes) {
     route = next;
     await page.visit(`${origin}${next}`);
     screenshot ??= await page.screenshot();
+    await bodiesRead();
     await page.nextPage();
+    await bodiesRead();
   }
   visiting = false;
   const visits = capturesOf(await Promise.all(pending));
