@@ -9,14 +9,13 @@
  */
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { dirname, join, matchesGlob, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import ts from 'typescript';
+import { buildRecord, OUT, recordedFiles, withBuildRecord } from './build-record.mts';
 import { buildOrder, projectDirs, typecheckInputs } from './projects.mts';
-
-const OUT = 'node_modules/.tsbuild';
 
 /** Runs `task` while this process holds the file lock of `file`. The lock ends with the process too. */
 async function locked(file: string, task: () => void): Promise<void> {
@@ -40,10 +39,12 @@ async function locked(file: string, task: () => void): Promise<void> {
 const formatHost: ts.FormatDiagnosticsHost = { getCanonicalFileName: (name) => name, getCurrentDirectory: () => process.cwd(), getNewLine: () => '\n' };
 
 /** Builds the project in `dir` when its output is out of date. Returns false when it has a type error. */
-function build(dir: string): boolean {
+function build(dir: string, timeOf: (file: string) => Date | undefined): boolean {
   const project = join(dir, 'tsconfig.json');
   const report = (diagnostic: ts.Diagnostic): void => console.error(ts.formatDiagnostic(diagnostic, formatHost).trimEnd());
-  const builder = ts.createSolutionBuilder(ts.createSolutionBuilderHost(ts.sys, undefined, report, () => {}), [project], {});
+  const host = ts.createSolutionBuilderHost(ts.sys, undefined, report, () => {});
+  host.getModifiedTime = timeOf;
+  const builder = ts.createSolutionBuilder(host, [project], {});
   let passed = true;
   for (let next = builder.getNextInvalidatedProject(); next !== undefined; next = builder.getNextInvalidatedProject()) {
     // Its references were built before it, so only an edit during the run can make one stale.
@@ -77,20 +78,11 @@ function sourceOf(root: string, path: string): string {
   }
 }
 
-/** The build record of `dir`. Its folder in the output is the package folder from the common folder of the sources. */
-function buildRecord(root: string, dir: string): string {
-  for (let base = dir; ; base = dirname(base)) {
-    const file = join(root, dir, OUT, relative(base, dir), 'tsconfig.tsbuildinfo');
-    if (existsSync(file)) return file;
-    if (base === '.') throw new Error(`tsc left no tsconfig.tsbuildinfo under ${dir}/${OUT}`);
-  }
-}
-
 /** The repository files that the last build of `dir` read and `inputs` leaves out. */
 function unlisted(root: string, dir: string, inputs: readonly string[]): string[] {
   const record = buildRecord(root, dir);
-  const { fileNames = [] } = JSON.parse(readFileSync(record, 'utf8')) as { fileNames?: string[] };
-  const paths = fileNames.map((name) => relative(root, resolve(dirname(record), name))).filter((path) => !path.startsWith('..'));
+  if (record === undefined) throw new Error(`tsc left no tsconfig.tsbuildinfo under ${dir}/${OUT}`);
+  const paths = [...recordedFiles(record).keys()].map((file) => relative(root, file)).filter((path) => !path.startsWith('..'));
   const packages = paths.filter((path) => path.includes(`/${OUT}/`) || !path.includes('node_modules/'));
   return packages.map((path) => sourceOf(root, path)).filter((file) => !inputs.some((glob) => matches(file, glob)));
 }
@@ -103,7 +95,7 @@ async function main(root: string, dir: string | undefined): Promise<number> {
   for (const project of buildOrder(root, dir)) {
     let passed = false;
     await locked(join(root, project, `${OUT}.lock`), () => {
-      passed = build(join(root, project));
+      passed = withBuildRecord(root, project, (timeOf) => build(join(root, project), timeOf));
     });
     if (!passed) {
       console.error(`typecheck: ${project} has type errors${project === dir ? '' : `, and ${dir} needs its declarations`}`);

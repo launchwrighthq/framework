@@ -159,6 +159,9 @@ output twice. Its inputs are the package, and of each reference the files outsid
 reruns the package and its dependents, and a test edit reruns the package alone. The step fails when
 tsc read a repository file that its inputs leave out.
 
+The step compares each source with the last build by content (`tools/repo/build-record.mts`). `tsc -b`
+trusts the file times, and a workspace can hold output that is newer than a changed file.
+
 A new public export of a shared module or a surface needs an entry in
 `contracts/operations/<module>.json` (`tools/tests/guards/repo/operations.test.mts`). A provider
 driver calls HTTP through `providerRequest` or `provider_request` only
