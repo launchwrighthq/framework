@@ -11,13 +11,21 @@ import type { BotRef, TgContext } from '../engine/services/context.mts';
 import { defineFeature, type FeatureDef } from '../engine/services/feature.mts';
 import { botUsers, links } from '../schema.mts';
 
-/** A token in a `start` parameter: 24 random bytes in base64url are 32 characters. */
+/** The start of each minted token. It tells a spent or replaced token from the payload of a campaign link. */
+const TOKEN_PREFIX = 'lnk_';
+const MINTED = /^lnk_[A-Za-z0-9_-]{32}$/;
+/** A token in a `start` parameter: the prefix, and 24 random bytes in base64url. */
 const TOKEN = /^[A-Za-z0-9_-]{16,64}$/;
 const START = /^\/start(?:@[A-Za-z0-9_]+)?\s+([A-Za-z0-9_-]{16,64})\s*$/;
 
 /** True when a `/start` payload has the shape of a link token. */
 export function isLinkToken(payload: string): boolean {
   return TOKEN.test(payload);
+}
+
+/** True when a `/start` payload is a token that `mint` made, live or not. */
+export function isMintedToken(payload: string): boolean {
+  return MINTED.test(payload);
 }
 
 export interface MintedLink {
@@ -50,7 +58,7 @@ export class TelegramLinks {
     const bot = await this.deps.bot(botId);
     if (!bot) throw new LaunchwrightError('telegram.bots.unknown', `No active bot has id ${botId}.`, { context: { botId } });
     if (!bot.username) throw new LaunchwrightError('telegram.links.username', `Bot "${bot.name}" has no username for a t.me link.`, { context: { bot: bot.name } });
-    const token = randomBytes(24).toString('base64url');
+    const token = `${TOKEN_PREFIX}${randomBytes(24).toString('base64url')}`;
     const expiresAt = new Date(this.deps.clock.date().getTime() + this.deps.ttlMs);
     await this.deps.db().transaction(async (tx) => {
       await tx.delete(links).where(and(eq(links.botId, botId), eq(links.userId, userId)));

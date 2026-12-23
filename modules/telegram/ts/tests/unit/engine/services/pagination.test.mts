@@ -51,6 +51,16 @@ describe('paginate', () => {
 });
 
 describe('mountPager (through the router)', () => {
+  it('sends and edits each page with its parse mode', async () => {
+    const bold = mountPager<string>({ route: 'bold:page', perPage: 3, load: () => ITEMS, render: (s) => `<b>${s.page}</b>`, parseMode: 'HTML' });
+    const h = harness({ features: [defineFeature({ name: 'bold', commands: { list: (ctx) => bold.open(ctx) }, actions: bold.actions })] });
+    const bot = (await h.registry.get(BOT_A.id))!;
+    await h.runtime.process(bot, makeUpdate.command('list'));
+    expect(h.api.callsOf('sendMessage').at(-1)).toMatchObject({ text: '<b>1</b>', parse_mode: 'HTML' });
+    await tap(h, bot, dataOf(h, '›'));
+    expect(h.api.callsOf('editMessageText').at(-1)).toMatchObject({ text: '<b>2</b>', parse_mode: 'HTML' });
+  });
+
   it('sends the first page for the open call', async () => {
     const { h } = await boot();
     expect(h.api.callsOf('sendMessage').at(-1)).toMatchObject({ text: 'row 1\nrow 2\nrow 3' });

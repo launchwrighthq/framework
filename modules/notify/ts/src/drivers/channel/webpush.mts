@@ -1,7 +1,7 @@
 import { BaseDriver, LaunchwrightError, z } from '@launchwrighthq/kernel';
 import webpush from 'web-push';
 import { type Answer, badAddress, byStatus, type Fetch, isAnswer, providerFetch, send } from '../../services/http.mts';
-import { CHANNEL_SPEC_VERSION, type Channel, type ChannelMessage, type ChannelRecipient, type ChannelResult } from './contract.mts';
+import { CHANNEL_SPEC_VERSION, type Channel, type ChannelMessage, type ChannelRecipient, type ChannelResult, refuseMedia } from './contract.mts';
 
 const base64url = (bytes: number, what: string) =>
   z
@@ -69,6 +69,8 @@ export class WebPushChannel extends BaseDriver implements Channel {
 
   async send(recipient: ChannelRecipient, message: ChannelMessage): Promise<ChannelResult> {
     const subscription = parseSubscription(this.name, recipient.address);
+    const refused = refuseMedia(this, message);
+    if (refused !== undefined) return refused;
     const extra = { ...message.providerOptions?.webpush };
     delete extra.topic;
     const topic = topicOf(message.providerOptions?.webpush);

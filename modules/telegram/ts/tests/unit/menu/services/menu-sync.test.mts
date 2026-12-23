@@ -8,7 +8,10 @@ import { defineRouter } from '../../../../src/engine/services/navigator.mts';
 import { route } from '../../../../src/engine/services/screen.mts';
 import { assertMenuParity, MENU_LIMIT, menuLanguages, MenuSync } from '../../../../src/menu/services/menu-sync.mts';
 import { ProfileSync } from '../../../../src/menu/services/profile-sync.mts';
+import { localeKey } from '../../../../src/services/locale.mts';
+import { makeUpdate, TEST_USER } from '../../../../src/testing/index.mts';
 import { ADMIN_ID, BOT_A, BOT_B, harness } from '../../../support/harness.mts';
+import { recordingLogger } from '../../../support/recording-logger.mts';
 
 const features = [
   defineFeature({
@@ -179,5 +182,74 @@ describe('menu sync', () => {
     expect(h.api.callsOf('setChatMenuButton')).toEqual([{ menu_button: { type: 'web_app', text: 'Open', web_app: { url: 'https://app.example.com' } } }]);
     const second = await profile.sync(bot, spec);
     expect(second.every((r) => r.action === 'unchanged')).toBe(true);
+  });
+});
+
+describe('syncChat', () => {
+  const hello = defineFeature({ name: 'hello', commands: { hello: (ctx) => ctx.syncMenu().then(() => undefined) } });
+  const actorIn = (locale: string, userId?: number) => ({ botId: BOT_A.id, ...(userId ? { userId } : {}), chatId: -100, chatType: 'supergroup' as const, locale, roles: ['user'], permissions: new Set<string>() });
+
+  it('sets the menu of one reader in the locale of the actor, and skips an unchanged one', async () => {
+    const h = harness({ features, dict });
+    const bot = (await h.registry.get(BOT_A.id))!;
+    expect(await h.menu.syncChat(bot, actorIn('ru-RU', 42))).toMatchObject({ scope: 'chat:42', action: 'set' });
+    expect(await h.menu.syncChat(bot, actorIn('ru-RU', 42))).toMatchObject({ action: 'unchanged' });
+    expect(await h.menu.syncChat(bot, actorIn('en', 42))).toMatchObject({ action: 'set' });
+    expect(h.api.callsOf('setMyCommands')).toEqual([
+      { commands: [{ command: 'start', description: 'Старт' }, { command: 'help', description: 'Помощь' }], scope: { type: 'chat', chat_id: 42 } },
+      { commands: [{ command: 'start', description: 'Start' }, { command: 'help', description: 'Help' }], scope: { type: 'chat', chat_id: 42 } },
+    ]);
+    await expect(h.menu.syncChat(bot, actorIn('en'))).rejects.toMatchObject({ code: 'telegram.menu.no_user' });
+  });
+
+  it('runs from a handler with ctx.syncMenu', async () => {
+    const h = harness({ features: [...features, hello], dict });
+    const bot = (await h.registry.get(BOT_A.id))!;
+    await h.runtime.process(bot, makeUpdate.command('hello', '', { from: { ...TEST_USER, language_code: 'ru' } }));
+    expect(h.api.callsOf('setMyCommands')).toEqual([
+      { commands: [{ command: 'start', description: 'Старт' }, { command: 'help', description: 'Помощь' }], scope: { type: 'chat', chat_id: TEST_USER.id } },
+    ]);
+  });
+
+  it('gives a reader who lost a role the open menu in the picked language', async () => {
+    const roles = new ConfigRoleProvider({ defaultRoles: ['user'], roles: { admin: [ADMIN_ID] }, permissions: {} }, [BOT_A.id]);
+    const h = harness({ features, dict, roles });
+    const bot = (await h.registry.get(BOT_A.id))!;
+    await h.state.set(localeKey(BOT_A.id, ADMIN_ID), 'ru-RU');
+    await h.menu.sync(bot);
+    roles.privileged = async () => [];
+    roles.resolve = async () => ({ roles: ['user'] });
+    await h.menu.sync(bot);
+    expect(h.api.callsOf('setMyCommands').at(-1)).toEqual({
+      commands: [{ command: 'start', description: 'Старт' }, { command: 'help', description: 'Помощь' }],
+      scope: { type: 'chat', chat_id: ADMIN_ID },
+    });
+    expect(h.api.callsOf('deleteMyCommands')).toEqual([]);
+  });
+});
+
+describe('profile texts', () => {
+  const texts = { en: { 'bot.name': 'Shop of {owner}' }, ru: { 'bot.name': 'Магазин {owner}' } };
+  const profileOf = () => {
+    const log = recordingLogger();
+    const h = harness({ dict: texts });
+    return { h, log, profile: new ProfileSync({ api: (id) => h.registry.api(id), translator: () => h.translator, store: () => h.sessions, log }) };
+  };
+
+  it('puts values into a key text, given as an object or per locale', async () => {
+    const { h, log, profile } = profileOf();
+    const bot = (await h.registry.get(BOT_A.id))!;
+    await profile.sync(bot, { name: { key: 'bot.name', values: { owner: 'Ann' } } });
+    await profile.sync(bot, { name: { key: 'bot.name', values: (locale) => ({ owner: locale === 'ru' ? 'Анна' : 'Anna' }) } });
+    expect(h.api.callsOf('setMyName').map((c) => c.name)).toEqual(['Shop of Ann', 'Магазин Ann', 'Shop of Anna', 'Магазин Анна']);
+    expect(log.lines).toEqual([]);
+  });
+
+  it('logs a text over the limit of Telegram, which it cuts', async () => {
+    const { h, log, profile } = profileOf();
+    const bot = (await h.registry.get(BOT_A.id))!;
+    await profile.sync(bot, { name: 'n'.repeat(65), shortDescription: 's'.repeat(120) });
+    expect(h.api.callsOf('setMyName')).toEqual([{ name: 'n'.repeat(64) }]);
+    expect(log.lines).toEqual([{ level: 'warn', message: 'telegram.profile.cut', fields: { bot: 'brand', field: 'name', locale: 'en', length: 65, max: 64 } }]);
   });
 });

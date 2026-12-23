@@ -2,15 +2,25 @@
 // `callback_data` through the callback codec, so a long payload becomes a hash ref.
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import type { CallbackArg } from './callback.mts';
-import type { InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup } from './types.mts';
+import type { ButtonStyle, InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup, SwitchInlineQueryChosenChat } from './types.mts';
 
-export type ButtonSpec =
+/** The kinds of chat that the user may pick for a `switchChosenChat` button. */
+export interface ChosenChats {
+  users?: boolean;
+  bots?: boolean;
+  groups?: boolean;
+  channels?: boolean;
+}
+
+export type ButtonSpec = { style?: ButtonStyle } & (
   | { text: string; action: string; args?: readonly CallbackArg[] }
   | { text: string; url: string }
   | { text: string; webApp: string }
   | { text: string; switchInline: string; currentChat?: boolean }
+  | { text: string; switchChosenChat: string; chats: ChosenChats }
   | { text: string; pay: true }
-  | { text: string; copy: string };
+  | { text: string; copy: string }
+);
 
 export const button = {
   /** A callback button. `route` is `<namespace>:<action>`. */
@@ -19,9 +29,13 @@ export const button = {
   /** Opens a Mini App. */
   webApp: (text: string, url: string): ButtonSpec => ({ text, webApp: url }),
   switchInline: (text: string, query: string, currentChat = false): ButtonSpec => ({ text, switchInline: query, currentChat }),
+  /** Asks the user to pick a chat of the allowed kinds, then starts an inline query in it. */
+  switchChosenChat: (text: string, query: string, chats: ChosenChats): ButtonSpec => ({ text, switchChosenChat: query, chats }),
   /** The pay button of an invoice message. It must be the first button. */
   pay: (text: string): ButtonSpec => ({ text, pay: true }),
   copy: (text: string, value: string): ButtonSpec => ({ text, copy: value }),
+  /** The same button in a color. */
+  styled: (spec: ButtonSpec, style: ButtonStyle): ButtonSpec => ({ ...spec, style }),
 };
 
 /** Splits buttons into rows of `perRow`. */
@@ -47,20 +61,42 @@ export function pager(route: string, page: number, pages: number, args: readonly
 
 export type EncodeAction = (route: string, args: readonly CallbackArg[]) => Promise<string>;
 
-async function toButton(spec: ButtonSpec, encode: EncodeAction): Promise<InlineKeyboardButton> {
+function chosenChat(query: string, chats: ChosenChats): SwitchInlineQueryChosenChat {
+  return {
+    query,
+    ...(chats.users ? { allow_user_chats: true } : {}),
+    ...(chats.bots ? { allow_bot_chats: true } : {}),
+    ...(chats.groups ? { allow_group_chats: true } : {}),
+    ...(chats.channels ? { allow_channel_chats: true } : {}),
+  };
+}
+
+async function toButton(spec: ButtonSpec, encode: EncodeAction | undefined): Promise<InlineKeyboardButton> {
   if (spec.text === '') throw new LaunchwrightError('telegram.keyboard.invalid', 'A button needs a text.');
-  if ('action' in spec) return { text: spec.text, callback_data: await encode(spec.action, spec.args ?? []) };
+  const target = await targetOf(spec, encode);
+  return spec.style ? { ...target, style: spec.style } : target;
+}
+
+async function targetOf(spec: ButtonSpec, encode: EncodeAction | undefined): Promise<InlineKeyboardButton> {
+  if ('action' in spec) {
+    if (!encode) throw new LaunchwrightError('telegram.keyboard.invalid', `Action button "${spec.text}" needs an encoder. Use ctx.keyboard, or pass encode.`, { context: { route: spec.action } });
+    return { text: spec.text, callback_data: await encode(spec.action, spec.args ?? []) };
+  }
   if ('url' in spec) return { text: spec.text, url: spec.url };
   if ('webApp' in spec) return { text: spec.text, web_app: { url: spec.webApp } };
   if ('switchInline' in spec) {
     return spec.currentChat ? { text: spec.text, switch_inline_query_current_chat: spec.switchInline } : { text: spec.text, switch_inline_query: spec.switchInline };
   }
+  if ('switchChosenChat' in spec) return { text: spec.text, switch_inline_query_chosen_chat: chosenChat(spec.switchChosenChat, spec.chats) };
   if ('pay' in spec) return { text: spec.text, pay: true };
   return { text: spec.text, copy_text: { text: spec.copy } };
 }
 
-/** Builds an inline keyboard. Action buttons go through `encode` (the callback codec). */
-export async function inlineKeyboard(spec: readonly (readonly ButtonSpec[])[], encode: EncodeAction): Promise<InlineKeyboardMarkup> {
+/**
+ * Builds an inline keyboard. Action buttons go through `encode` (the callback codec). Without
+ * `encode`, an action button throws `telegram.keyboard.invalid`.
+ */
+export async function inlineKeyboard(spec: readonly (readonly ButtonSpec[])[], encode?: EncodeAction): Promise<InlineKeyboardMarkup> {
   const inline_keyboard: InlineKeyboardButton[][] = [];
   for (const row of spec) {
     if (row.length === 0) continue;

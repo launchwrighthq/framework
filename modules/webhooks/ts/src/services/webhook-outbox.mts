@@ -213,7 +213,7 @@ export class WebhookOutbox {
     const env = this.store.cfg.signer?.envelope ?? { id: 'id', type: 'type', delivery: null, createdAt: 'created_at', data: 'data' };
     const out: Record<string, unknown> = env.data === null ? rootFields(name, payload) : {};
     if (env.id !== null) out[env.id] = eventId;
-    out[env.type] = name;
+    if (env.type !== null) out[env.type] = name;
     if (env.delivery !== null) out[env.delivery] = deliveryId;
     if (env.createdAt !== null) out[env.createdAt] = createdAt;
     if (env.data !== null) out[env.data] = payload ?? null;

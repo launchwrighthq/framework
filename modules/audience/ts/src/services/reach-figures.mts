@@ -39,11 +39,23 @@ const ALLOWED = sql`('write_access_allowed', 'miniapp', 'probe')`;
 const reachable = (u: UserColumns, extra: SQL = sql``): SQL =>
   sql`exists (select 1 from telegram_users t where t.user_id = ${u.id}::text and t.write_access_at is not null and t.blocked_at is null${extra})`;
 
-/** The user has every one of `cells` preference cells off on `channel` (any channel when null). */
-function offEverywhere(u: UserColumns, channel: string | null, cells: number): SQL {
-  if (cells <= 0) return sql`false`;
-  const only = channel === null ? sql`` : sql` and p.channel = ${channel}`;
-  return sql`(select count(*) from notify_preferences p where p.user_id = ${u.id}::text and p.mode = 'off'${only}) >= ${cells}`;
+/**
+ * The user has every cell of `channel` off (of any channel when null). As in `Preferences` of
+ * `notify`, the row of a cell wins, and else a switch with type or channel `*` turns the cell off.
+ * The subquery does not read `u`, so the database runs it once for all users.
+ */
+function offEverywhere(u: UserColumns, channel: string | null, facts: NotifyFacts): SQL {
+  const cells = facts.matrix.filter((c) => channel === null || c.channel === channel);
+  if (cells.length === 0) return sql`false`;
+  const values = sql.join(cells.map((c) => sql`(${c.type}::text, ${c.channel}::text)`), sql`, `);
+  return sql`${u.id}::text in (
+    select m.user_id from (
+      select o.user_id, coalesce(max(p.mode) filter (where p.type = c.type and p.channel = c.channel), max(p.mode) filter (where p.mode = 'off'), '') as mode
+      from (select distinct user_id from notify_preferences where mode = 'off') o
+      cross join (values ${values}) c (type, channel)
+      left join notify_preferences p on p.user_id = o.user_id and p.type in (c.type, '*') and p.channel in (c.channel, '*')
+      group by o.user_id, c.type, c.channel
+    ) m group by m.user_id having bool_and(m.mode = 'off'))`;
 }
 
 /** The condition of one reach row on the user, or null when its module is off. */
@@ -52,8 +64,8 @@ export function reachCondition(row: ReachChannel, on: ReachOn, u: UserColumns): 
   const facts = on.notify;
   if (facts === null) return null;
   if (row === 'webpush') return sql`exists (select 1 from notify_subscriptions s where s.user_id = ${u.id}::text and s.channel = 'webpush')`;
-  if (row === 'email') return sql`${u.email} is not null and not (${offEverywhere(u, 'email', facts.emailTypes)})`;
-  return offEverywhere(u, null, facts.cells);
+  if (row === 'email') return sql`${u.email} is not null and not (${offEverywhere(u, 'email', facts)})`;
+  return offEverywhere(u, null, facts);
 }
 
 /** The condition of one Telegram state on the user, or null when `telegram` is off. */

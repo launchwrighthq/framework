@@ -13,7 +13,7 @@ It replaces the `broadcast` submodule of `telegram`.
 
 | Import | Runs in | Content |
 |---|---|---|
-| `@launchwrighthq/broadcasts` | server | `broadcastsProvider`, `broadcastsRoutes(app)`, the tables, `CampaignService` (token `BROADCASTS`), `AudienceRegistry`, `defineCriterion` and `defineScope` (token `BROADCAST_CRITERIA`), `MarkupRegistry` and `defineMarkupToken` (token `BROADCAST_MARKUP`), `Templates` (token `BROADCAST_TEMPLATES`), the tokens `BROADCAST_GROUPS` and `BROADCAST_TRANSLATOR`, `broadcastsFoldHook`, the events `campaignCreated`, `campaignUpdated`, `campaignDeleted` and `campaignStateChanged` (`contracts/events/broadcasts.json`, emitted after each change commits), the jobs, the endpoints and the wire types |
+| `@launchwrighthq/broadcasts` | server | `broadcastsProvider`, `broadcastsRoutes(app)`, the tables, `CampaignService` (token `BROADCASTS`), `AudienceRegistry`, `defineCriterion` and `defineScope` (token `BROADCAST_CRITERIA`), `MarkupRegistry` and `defineMarkupToken` (token `BROADCAST_MARKUP`), `PageStepRegistry` and `definePageStep` (token `BROADCAST_PAGE_STEPS`), `Templates` (token `BROADCAST_TEMPLATES`), the tokens `BROADCAST_GROUPS` and `BROADCAST_TRANSLATOR`, `broadcastsFoldHook`, the events `campaignCreated`, `campaignUpdated`, `campaignDeleted` and `campaignStateChanged` (`contracts/events/broadcasts.json`, emitted after each change commits), the jobs, the endpoints and the wire types |
 | `@launchwrighthq/broadcasts/schema` | server | `campaigns`, `recipients`, `templates`, `broadcastsTables` |
 | `@launchwrighthq/broadcasts/console` | server | `broadcastsConsole`: the endpoints under `/v1/console/broadcasts` |
 | `@launchwrighthq/broadcasts/console/react` | browser | `broadcastsPages` (`/broadcasts` and `/broadcasts/:id`), `Composer`, `StatsDrawer`, `AudienceCount` |
@@ -33,7 +33,9 @@ optional.
 
 Only a `draft` or a `scheduled` campaign changes (`update`). A change of a `scheduled` campaign
 moves it back to `draft` with no send time, so the changed words and audience go out only after a
-holder of `broadcasts.send` sends them again. Only a `draft` or a `cancelled`
+holder of `broadcasts.send` sends them again. `sendAt` of `CampaignInput` is the planned time of a
+draft. It starts nothing: `send` without `at` still sends now. A draft keeps it through an update,
+null clears it, and an update of a `scheduled` campaign may give a new one. Only a `draft` or a `cancelled`
 campaign is deleted (`remove`). Another action gives 409 `broadcasts.campaign.state`. An unknown id
 or a campaign of another tenant gives 404 `broadcasts.campaign.unknown`.
 
@@ -46,7 +48,8 @@ A send is a chain of `broadcasts.expand` jobs, one per page of `broadcasts.pageS
 2. It picks the A/B group of each person and the message of their locale.
 3. In one transaction it writes the delivery rows through `notify.campaigns.enqueue`, one row per
    recipient address in `notify_deliveries` (`source` `broadcast:<id>`, `campaign_id`), the rows of
-   `broadcasts_recipients`, the new cursor and the job of the next page.
+   `broadcasts_recipients`, the writes of the page steps, the new cursor and the job of the next
+   page.
 4. A job whose cursor is not the cursor of the campaign writes nothing. A paused campaign writes
    nothing either. So a second job of one page, or a job after a restart, sends nothing twice. The
    unique index of `notify_deliveries` on source, user, channel and address is the last guard.
@@ -61,6 +64,22 @@ queues the page after the cursor. `cancel` ends the pending rows as `failed` wit
 `broadcasts.cancelled`; the stats count them as `cancelled`. Job `broadcasts.resume` is the repair
 pass: it queues a page job that is overdue by `staleMs` again, puts back the rows whose job a queue
 lost, and marks a campaign `done` after its last page when no row of it is pending.
+
+### Page steps
+
+A page step is product code in the transaction of each page, such as a grant for each reader:
+
+```ts
+app.get(BROADCAST_PAGE_STEPS).register(
+  definePageStep({ key: 'grants', run: ({ tx, campaign, recipients }) => grants.add(tx, campaign.id, recipients.map((r) => r.userId)) }),
+);
+```
+
+`recipients` holds `userId`, `locale`, `group` and `reached` of each person that the page added. A
+person whose recipient row exists already, as after two accounts became one, is not in it. The steps
+run in the order of `register`, once per committed page that added a person. An error of a step rolls the page back, and the
+queue runs the job again. The transaction holds the lock of the campaign row, so a step makes no
+network call. A second step of one key throws `broadcasts.step.exists`.
 
 ## Audience
 
@@ -89,6 +108,11 @@ app.get(BROADCAST_CRITERIA).reach('sms', () => sql`${users.id} in (select user_i
 An unknown criterion gives 400 `broadcasts.audience.unknown`, a bad value 400
 `broadcasts.audience.invalid`.
 
+`where` of a criterion or a scope may give a promise, for a condition that needs a read first. The
+live count and each page ask it again. `AudienceRegistry.condition(spec, tenantId, now)` gives the
+whole condition. The synchronous `where` of the registry throws `broadcasts.audience.async` for such
+an audience.
+
 ### Scope
 
 A module limits the audience of its own campaigns with a scope, such as "the users of one
@@ -111,8 +135,10 @@ await campaigns.create(tenantId, { name, channels, words, audience: { criteria: 
 ## Words, templates and translation
 
 `words` is `{ fallback, byLocale }`: one message (`title?`, `text`, `html?`, `action?`, `image?`) per locale.
-`image` is an `http:` or `https:` address; the row carries it as `data.image` for a channel that
-shows a picture.
+`image` is an `http:` or `https:` address. The `telegram` channel sends it as a photo with the text as
+the caption, or as a large preview above the text when the text is over 1,024 characters or Telegram
+refuses the picture. The row of every channel
+carries it as `data.image`.
 A reader gets the message of their locale, then of its language, then of the fallback locale. The
 `action` link must be an `http:` or `https:` URL or a path such as `/a` (`isSafeLink` of `notify`).
 It carries the open mark of the row, so the open beacon of `notify` counts the open.
@@ -150,7 +176,7 @@ the scopes of an API key.
 | Id | Route | Leaf |
 |---|---|---|
 | `broadcasts.list` | `GET /v1/broadcasts?state&page&pageSize` (`limit` and `offset` are deprecated) | `broadcasts.read` |
-| `broadcasts.create` | `POST /v1/broadcasts` | `broadcasts.write` |
+| `broadcasts.create` | `POST /v1/broadcasts` (`sendAt` is the planned time) | `broadcasts.write` |
 | `broadcasts.get` | `GET /v1/broadcasts/:id` | `broadcasts.read` |
 | `broadcasts.update` | `PATCH /v1/broadcasts/:id` | `broadcasts.write` |
 | `broadcasts.delete` | `DELETE /v1/broadcasts/:id` | `broadcasts.write` |
@@ -254,6 +280,8 @@ pnpm lw-test broadcasts
   the refusals.
 - `ts/tests/unit/services/audience-scope.test.mts` checks that a scope joins every criterion,
   stays through an update, stops a send when it closes, and that each row carries the sender.
+- `ts/tests/unit/services/page-steps.test.mts` checks that a step runs once per page and that its
+  error rolls the page back.
 - `ts/tests/unit/services/markup.test.mts` checks the values per reader, the escaped HTML body and
   the preview.
 - `ts/tests/unit/services/fold-hook.test.mts` runs the fold hook with `foldTwice` of

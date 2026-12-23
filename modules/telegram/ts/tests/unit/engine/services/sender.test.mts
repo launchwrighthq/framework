@@ -204,4 +204,74 @@ describe('Sender', () => {
     await vi.advanceTimersByTimeAsync(100);
     expect(await ok).toMatchObject({ status: 'ok', messageId: expect.any(Number) });
   });
+
+  it('deliver gives the sent message back, and none for a method that answers only an id', async () => {
+    const { sender, api } = setup();
+    const sent = await sender.deliver(api, 'sendMessage', { chat_id: 2, text: 'x' });
+    expect(sent).toMatchObject({ status: 'ok', message: { message_id: expect.any(Number), chat: { id: 2 }, text: 'x' } });
+    const copyApi = new BotApi({ token: TOKEN, apiUrl: FAKE_API_URL, fetch: async () => Response.json({ ok: true, result: { message_id: 9 } }) });
+    const copied = sender.deliver(copyApi, 'copyMessage', { chat_id: 3, from_chat_id: 2, message_id: 1 });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(await copied).toEqual({ status: 'ok', messageId: 9 });
+  });
+
+  describe("with onPause: 'retry'", () => {
+    it('answers retry at once on a 429, and pauses the bot for the other senders', async () => {
+      const { fake, gate, sender, api } = setup();
+      fake.fail('sendMessage', { error_code: 429, parameters: { retry_after: 3 } });
+      const first = await sender.deliver(api, 'sendMessage', { chat_id: 1, text: 'x' }, { pause: 'bot', onPause: 'retry' });
+      expect(first).toEqual({ status: 'retry', reason: 'rate_limited', afterMs: 3000 });
+      expect(gate.pauses).toEqual([{ key: 'bot:111111', untilMs: 1_003_000 }]);
+      vi.setSystemTime(1_001_000);
+      const second = await sender.deliver(api, 'sendMessage', { chat_id: 2, text: 'y' }, { pause: 'bot', onPause: 'retry' });
+      expect(second).toEqual({ status: 'retry', reason: 'rate_limited', afterMs: 2000 });
+      expect(fake.callsOf('sendMessage')).toHaveLength(1);
+    });
+
+    it('writes a pause over the flood cap, so the next job does not call Telegram', async () => {
+      const { fake, gate, sender, api } = setup();
+      fake.fail('sendMessage', { error_code: 429, parameters: { retry_after: 600 } });
+      const send = () => sender.deliver(api, 'sendMessage', { chat_id: 1, text: 'x' }, { onPause: 'retry' });
+      expect(await send()).toEqual({ status: 'retry', reason: 'rate_limited', afterMs: 600_000 });
+      expect(gate.pauses).toEqual([{ key: 'chat:111111:1', untilMs: 1_600_000 }]);
+      expect(await send()).toEqual({ status: 'retry', reason: 'rate_limited', afterMs: 600_000 });
+      expect(fake.callsOf('sendMessage')).toHaveLength(1);
+    });
+
+    it('gives a wait when Telegram names none', async () => {
+      const { fake, sender, api } = setup();
+      fake.fail('sendMessage', { error_code: 429 });
+      expect(await sender.deliver(api, 'sendMessage', { chat_id: 1, text: 'x' }, { onPause: 'retry' })).toEqual({ status: 'retry', reason: 'rate_limited', afterMs: 1000 });
+    });
+
+    it('still waits for a normal slot', async () => {
+      const { fake, sender, api } = setup();
+      const both = Promise.all([1, 2].map((n) => sender.deliver(api, 'sendMessage', { chat_id: 1, text: `m${n}` }, { onPause: 'retry' })));
+      await vi.advanceTimersByTimeAsync(1100);
+      expect((await both).map((r) => r.status)).toEqual(['ok', 'ok']);
+      expect(fake.callsOf('sendMessage')).toHaveLength(2);
+    });
+  });
+
+  describe('a waiting send under a pause over the flood cap', () => {
+    it('asks Telegram at once, so the pause of a campaign does not stop a reply', async () => {
+      const { fake, gate, sender, api } = setup();
+      await gate.pause('bot:111111', 1_000_000 + 600_000);
+      await expect(sender.sendMessage(api, 1, 'x')).resolves.toMatchObject({ text: 'x' });
+      expect(fake.callsOf('sendMessage')).toHaveLength(1);
+    });
+
+    it('waits out a short 429 of Telegram, and gives a long one to the caller', async () => {
+      const { fake, gate, sender, api } = setup();
+      await gate.pause('chat:111111:1', 1_000_000 + 600_000);
+      fake.fail('sendMessage', { error_code: 429, parameters: { retry_after: 3 } });
+      const sent = sender.sendMessage(api, 1, 'x');
+      await vi.advanceTimersByTimeAsync(2900);
+      expect(fake.callsOf('sendMessage')).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(200);
+      await expect(sent).resolves.toMatchObject({ text: 'x' });
+      fake.fail('sendMessage', { error_code: 429, parameters: { retry_after: 500 } });
+      await expect(sender.sendMessage(api, 1, 'y')).rejects.toMatchObject({ code: 'telegram.api.rate_limited', retryAfterMs: 500_000 });
+    });
+  });
 });

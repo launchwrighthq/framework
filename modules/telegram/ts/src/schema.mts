@@ -103,6 +103,12 @@ export const botUsers = table(
     locale: col.text().nullable(),
     /** The Telegram username without the @, so `/grant @name` finds the user. */
     username: col.text().nullable().personal(),
+    /** The payload of the first `/start` link that the user opened. */
+    startPayload: col.text().nullable().personal(),
+    /** Whether the user had Telegram Premium at the last update. Null: unknown. */
+    isPremium: col.bool().nullable(),
+    /** When the user last sent an update from the private chat, to about a minute. */
+    lastSeenAt: col.timestamp().nullable(),
     /** When the bot learned that it may write to the user. Null: unknown. */
     writeAccessAt: col.timestamp().nullable(),
     /** How it learned it: `message`, `write_access_allowed`, `miniapp`, `member` or `probe`. */

@@ -65,6 +65,19 @@ describe('notifyProvider', () => {
     expect(registeredSchedules().map((s) => s.name)).toEqual(expect.arrayContaining(['notify.digest_hourly', 'notify.digest_daily']));
   });
 
+  it('schedules the receipt read only when it is on and a channel in use has receipts', async () => {
+    const scheduled = async (channel: string, receipts: Record<string, unknown>) => {
+      const app = createApp({ providers: [...base, withType(typeOn(channel))], config: { db: { driver: 'pglite' }, queue, notify: { drivers: channel === 'expo' ? { expo: {} } : {}, receipts } } });
+      await app.boot();
+      const names = registeredSchedules().map((s) => s.name);
+      await app.shutdown();
+      return names.includes('notify.push_receipts');
+    };
+    expect(await scheduled('expo', { enabled: true })).toBe(true);
+    expect(await scheduled('expo', {})).toBe(false);
+    expect(await scheduled('log', { enabled: true })).toBe(false);
+  });
+
   it('fails boot with the key of a channel that a definition names and the config lacks', async () => {
     const err = await bootFailure([...base, withType(typeOn('telegram'))]);
     expect(err.code).toBe('notify.channel.config');

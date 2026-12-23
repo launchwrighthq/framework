@@ -1,5 +1,6 @@
 // The provider in a booted app: bindings, boot failures that name the key, permissions, the webhook
 // route through the http module.
+import { randomBytes } from 'node:crypto';
 import { cacheProvider } from '@launchwrighthq/cache';
 import { fixedSizingProvider } from '@launchwrighthq/http/testing';
 import { ACCOUNT_FOLD_HOOKS, DB, dbProvider, DEFAULT_TENANT_ID, FoldHookRegistry, USER_DATA, USER_SEARCH, UserDataHookRegistry, type UserSearchHook } from '@launchwrighthq/db';
@@ -21,11 +22,13 @@ import {
   TELEGRAM_ALERTS,
   TELEGRAM_BOTS,
   TELEGRAM_FEATURES,
+  TELEGRAM_LOCALE,
   TELEGRAM_MANAGED,
   TELEGRAM_RATE_GATE,
   TELEGRAM_SESSIONS,
   TELEGRAM_STATE,
   TELEGRAM_VAULT,
+  telegramConfig,
   telegramProvider,
   telegramRoutes,
   telegramUserSearch,
@@ -76,6 +79,24 @@ async function failure(p: Promise<unknown>): Promise<BootError> {
 }
 
 describe('telegramProvider', () => {
+  it('keeps an access refusal silent with access.refusals', async () => {
+    const taps = async (access: Record<string, unknown>) => {
+      const fake = new FakeBotApi();
+      const app = await boot({ ...good, access }, [fakeApiProvider(fake)]);
+      app.get(TELEGRAM_FEATURES).add(defineFeature({ name: 'closed', access: 'admin', actions: { 'closed:open': () => undefined } }));
+      await app.get(TELEGRAM).process((await app.get(TELEGRAM_BOTS).get(BOT_A.id))!, makeUpdate.callback('closed:open'));
+      return fake.callsOf('answerCallbackQuery');
+    };
+    expect(await taps({ refusals: 'silent' })).toEqual([{ callback_query_id: expect.any(String) }]);
+    expect(await taps({})).toEqual([expect.objectContaining({ show_alert: true })]);
+  });
+
+  it('takes the values of a profile text, and refuses a value that is no text or number', async () => {
+    const withProfile = (values: Record<string, unknown>) => telegramConfig.safeParse({ bots: { brand: { id: BOT_A.id, profile: { name: { key: 'bot.name', values } } } } });
+    expect(withProfile({ city: 'Rome', shows: 3 }).data?.bots.brand?.profile.name).toEqual({ key: 'bot.name', values: { city: 'Rome', shows: 3 } });
+    expect(withProfile({ city: ['Rome'] }).success).toBe(false);
+  });
+
   it('registers its fold hook with the configured identity weight beside the other hooks', async () => {
     const accounts = provider({
       name: 'accounts',
@@ -232,6 +253,31 @@ describe('telegramProvider', () => {
     const error = await failure(app.boot());
     expect(error.context).toMatchObject({ key: 'telegram.vault.default' });
     expect(error.cause).toMatchObject({ code: 'secrets.sealed.key' });
+  });
+
+  it('runs a config bot on its config token beside a sealed vault', async () => {
+    const sealed = { key: randomBytes(32).toString('base64'), indexKey: randomBytes(32).toString('base64') };
+    const secrets = { default: 'fake', sealed };
+    const app = createApp({ providers: [...base, secretsProvider], config: { ...config({ ...good, vault: { default: 'sealed' } }), secrets }, logger: quiet });
+    open.push(app);
+    await app.boot();
+    await createTelegramTables(app.get(DB));
+    expect((await app.get(TELEGRAM_BOTS).api(BOT_A.id)).botId).toBe(BOT_A.id);
+  });
+
+  it('asks the language resolver that a project binds', async () => {
+    const words = provider({
+      name: 'words',
+      register(app) {
+        app.instance(TELEGRAM_LOCALE, () => 'de');
+      },
+    });
+    const app = createApp({ providers: [...base, words], config: { ...config(good), i18n: { locales: ['en', 'de'] } }, logger: quiet });
+    open.push(app);
+    await app.boot();
+    await createTelegramTables(app.get(DB));
+    const bot = (await app.get(TELEGRAM_BOTS).get(BOT_A.id))!;
+    expect((await app.get(TELEGRAM).actorOf(bot, makeUpdate.message('x'))).locale).toBe('de');
   });
 
   it('serves the webhook route: secret, dedupe through queue_inbound, then the feature', async () => {

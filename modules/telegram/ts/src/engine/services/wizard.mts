@@ -4,16 +4,21 @@
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import type { AccessRule, TgActor } from './access.mts';
 import { type CallbackArg, packCallback, signCallback, verifyCallback } from './callback.mts';
+import type { TgContext } from './context.mts';
+import type { ButtonStyle, ParseMode } from './types.mts';
 
-export type WizardEvent = { type: 'text'; text: string } | { type: 'action'; action: string; args: string[] };
+/** `resolved` is the answer of `WizardDef.resolve`, when the wizard has one. */
+export type WizardEvent = ({ type: 'text'; text: string } | { type: 'action'; action: string; args: string[] }) & { resolved?: unknown };
 
 /** The result of one `reduce`: a next state, a finished state, or a cancel. */
 export type WizardStep<S> = { state: S } | { done: S } | { cancel: true };
 
-export type WizardButton = { text: string; action: string; args?: readonly CallbackArg[] } | { text: string; url: string };
+export type WizardButton = { style?: ButtonStyle } & ({ text: string; action: string; args?: readonly CallbackArg[] } | { text: string; url: string });
 
 export interface WizardView {
   text: string;
+  /** The parse mode of `text`. `render` escapes the values in it. Default: plain text. */
+  parseMode?: ParseMode;
   buttons?: WizardButton[][];
   /** Adds a row with the built-in back button. Default false. */
   back?: boolean;
@@ -31,10 +36,18 @@ export interface WizardDef<S = any> {
   /** A rule for every step, on top of the rule of the feature that declares the wizard. */
   access?: AccessRule;
   start(input: unknown, actor: TgActor): S;
+  /**
+   * Looks up what `reduce` needs for a tap or a text, before `reduce` runs. The answer is
+   * `event.resolved`. It does not run for back and cancel. When the wizard moved on during the
+   * lookup, the engine drops the event.
+   */
+  resolve?(state: S, event: WizardEvent, ctx: TgContext): Promise<unknown> | unknown;
   reduce(state: S, event: WizardEvent): WizardStep<S>;
   render(state: S, t: Translate): WizardView;
-  /** Runs once with the finished state. The engine shows its text, when it returns one. */
-  finish?(state: S, actor: TgActor): Promise<string | void> | string | void;
+  /** Runs once with the finished state. The engine shows its text as plain text, when it returns one. */
+  finish?(state: S, actor: TgActor, ctx?: TgContext): Promise<string | void> | string | void;
+  /** Runs after the engine showed the last message of a finished wizard, for an answer of its own. */
+  after?(state: S, ctx: TgContext): Promise<void> | void;
 }
 
 const ID = /^[a-z][a-z0-9_]{0,31}$/;

@@ -184,7 +184,8 @@ export class CampaignDeliveries {
       .from(deliveries)
       .where(and(eq(deliveries.source, source), inArray(deliveries.userId, [...new Set(addressed.map((a) => a.recipient.userId))])));
     const written = new Set(existing.map((e) => `${e.userId}\n${e.channel}\n${e.address}`));
-    const conversion = this.deps.catalog.get(page.type).conversion?.event ?? null;
+    const def = this.deps.catalog.get(page.type);
+    const conversion = def.conversion?.event ?? null;
     const next = new Map<string, number>();
     const out: DeliveryDraft[] = [];
     for (const { recipient, locale, channel, address } of addressed) {
@@ -206,6 +207,7 @@ export class CampaignDeliveries {
         campaignId: page.campaignId,
         tracked: true,
         conversion,
+        conversionSubject: def.conversion?.subject?.(def.schema.parse(recipient.payload)) ?? null,
         createdAt: now,
       });
     }

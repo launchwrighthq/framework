@@ -19,7 +19,7 @@ export class LogChannel extends BaseDriver implements Channel {
     cfg: Record<string, unknown>,
     private readonly log: Pick<Logger, 'info'>,
   ) {
-    super('log', CHANNEL_SPEC_VERSION, [...CHANNEL_CAPABILITIES]);
+    super('log', CHANNEL_SPEC_VERSION, CHANNEL_CAPABILITIES.filter((c) => c !== 'receipts'));
     this.body = logChannelConfig.parse(cfg).body;
   }
 

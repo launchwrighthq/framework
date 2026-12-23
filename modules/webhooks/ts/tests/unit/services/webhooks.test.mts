@@ -400,6 +400,18 @@ describe('signer', () => {
   });
 });
 
+describe('a null envelope.type', () => {
+  it('sends the payload alone when every envelope field is null, and the event name only in its header', async () => {
+    const w = await start(() => new Response(null, { status: 200 }), { signer: { envelope: { id: null, type: null, createdAt: null, data: null } } });
+    await w.webhooks.createEndpoint(SYSTEM_A, { url: 'https://all.example/in', events: ['*'] });
+    await w.webhooks.publish('order.paid', { order: 42, state: 'paid' }, TENANT_A);
+    await w.runJobs();
+    const [call] = w.fetch.calls;
+    expect(call!.body).toBe('{"order":42,"state":"paid"}');
+    expect(call!.headers.get('lw-event')).toBe('order.paid');
+  });
+});
+
 describe('prune', () => {
   it('deletes delivered rows older than retentionDays and keeps the rest', async () => {
     const w = await start(() => new Response(null, { status: 200 }), { retentionDays: 30 });

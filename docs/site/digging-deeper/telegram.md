@@ -56,8 +56,8 @@ sources:
   - modules/telegram/ts/src/testing/fake-link.mts
   - modules/telegram/stubs/apps/api/src/telegram/start.feature.mts
 synced:
-  commit: "33e923755"
-  hash: sha256:1317298a0e68ff4447ade3e79eb231b05d0462c166c53b1d509ff9b09689f15e
+  commit: dde8dea94
+  hash: sha256:c83acf9149f890101abe17a0194baed0ff4004c3dd2b01dabd367a0fbfa4b6dc
 ---
 
 # Telegram
@@ -156,7 +156,7 @@ instead.
 
 | Key | Default | What it does |
 |---|---|---|
-| `bots.<name>.token` | none | The token. Required with the `config` vault. |
+| `bots.<name>.token` | none | The token. Required with the `config` vault, and the fallback of a config bot with another vault. |
 | `bots.<name>.id` | from the token | The bot id. Required when the token is not in config. |
 | `bots.<name>.transport` | `webhook` | `webhook` or `polling`. |
 | `bots.<name>.manager` | `false` | The bot adopts managed bots from its `managed_bot` updates. |
@@ -167,6 +167,9 @@ the table `telegram_bots`. The `sealed` vault needs `secrets.sealed` and a seali
 process. Without them, boot fails with `telegram.config` that names `telegram.vault.default`, and
 the cause carries `secrets.sealed.key`. `BotRegistry` (from `@launchwrighthq/telegram/bots`) also holds bots that
 you add at run time with `add({ token, name })`.
+
+A config bot with a `token` also works beside the `sealed` or `secrets` vault. The registry asks the
+vault first, and uses the config token when the vault has none.
 
 ### Webhook or Polling {#webhook-or-polling}
 
@@ -249,6 +252,10 @@ Callback data of 64 bytes or less goes in the button. Longer data goes into the 
 a short hash. The codec never cuts data. A tap on an expired hash answers "This button is no longer
 active."
 
+A button takes a `style`: `danger` (red), `success` (green) or `primary` (blue).
+`button.switchChosenChat` lets the user pick a chat for an inline query. `inlineKeyboard(spec)` builds
+a keyboard of links without a context, for example in a job.
+
 The router runs in this order: the middlewares of every feature, the handlers of `updates`, a
 command, a button tap, a running wizard, and then the `messages` handlers by `priority`.
 
@@ -285,6 +292,10 @@ const guard = defineFeature({
 });
 ```
 
+A `messages` handler gets a message with text or a caption. Set `withoutText: true` to get a photo, a
+contact or a service message too. A running wizard does not take such a message. A middleware runs
+before a wizard, so a step that must see every message first belongs there.
+
 A middleware that does not call `next()` stops the update. `ctx.state` carries values from a
 middleware to the handlers that run after it.
 
@@ -294,6 +305,10 @@ One policy decides the gate of a handler, the menu and `/help`. A rule is a role
 or `{ roles, permission, chats, test }`. Set a rule on a feature, a command, an action or a message
 handler. A command that a user may not run behaves as an unknown command. A tap on a refused action
 shows an alert.
+
+Each refusal writes the log line `telegram.access.refused` with the bot, the user and the name of the
+entry. Set `access.refusals: 'silent'` to show the user nothing. A refused tap then gets an empty
+answer, so its spinner stops.
 
 Config bots get their roles from `telegram.access`:
 
@@ -359,6 +374,18 @@ List the wizard in `wizards: [subscribe]` of a feature. Start it from a handler 
 a signature that the engine checks with `safeEqual`. A tap works only on the message that shows
 the wizard now, and only with an action that this message offers. Any other tap gets the expired
 text. A wizard session lives `ttlMs` of the wizard, else `wizards.ttlMs` (30 minutes by default).
+
+Three optional hooks take the context:
+
+| Hook | When it runs |
+|---|---|
+| `resolve(state, event, ctx)` | Before `reduce`, for a lookup of the typed answer. `reduce` reads the result as `event.resolved`. |
+| `finish(state, actor, ctx)` | Once, with the finished state. A returned text replaces the last view. |
+| `after(state, ctx)` | After the last message is out, for an answer of its own. |
+
+When a second text moves the wizard during a lookup, the first text runs again on the new state. When
+a command ended the wizard, the text goes to your message handlers. A view takes
+`parseMode: 'HTML'`, as do `confirm` and `mountPager`. Escape the values that you put in the text.
 
 `runWizard(subscribe, undefined, events)` runs a wizard with no I/O, which makes it easy to test.
 
@@ -520,14 +547,17 @@ same call again, so a message is not lost. The limits are the keys `limits.perBo
 
 A `retry_after` over `transport.floodCapSec` (60 seconds by default) is a flood wait too long to
 honor. The sender rethrows it and logs `telegram.transport.flood_capped`, so a broken job does not
-wait minutes per message. Every error string redacts the bot token.
+wait minutes per message. A reply still goes out while such a pause of a campaign runs, because Telegram
+may take a message in another chat. Every error string redacts the bot token.
 
 A 5xx answer and a connection that never opened are tried again 3 times (`limits.maxServerRetries`).
 Any other network failure, such as a reset, is `maybe_sent`. Telegram may have taken the call, so
 the sender does not send a `send*`, `copy*` or `forward*` call again.
 
 `deliver()` returns `{ status: 'ok' | 'retry' | 'permanent' }` and never throws a Bot API error.
-The `telegram` channel of `notify` uses it. A chat that answers 403 `blocked` goes into the set
+An `ok` result holds the sent `message`. In a job, pass `onPause: 'retry'` so that the worker does not
+sleep on a paused bot. The answer is then `{ status: 'retry', reason: 'rate_limited', afterMs }`, and
+the job runs again after `afterMs`. The `telegram` channel of `notify` uses `deliver()`. A chat that answers 403 `blocked` goes into the set
 `TELEGRAM_BLOCKED`, and the set emits `chatBlocked`. When the user starts the bot again, the chat
 leaves the set and the set emits `chatUnblocked`.
 
@@ -576,7 +606,9 @@ lw tg menu sync
 ```
 
 The command sets the menu of each bot and the profile of `bots.<name>.profile` (name,
-description, short description and menu button). It prints one line per scope in the form
+description, short description and menu button). A text is plain or `{ key, values }`, an `i18n` key
+with its placeholder values. A text over the limit of Telegram is cut, and the log line
+`telegram.profile.cut` names it. The command prints one line per scope in the form
 `<bot> <scope> <language> set|deleted|unchanged`. A hash per scope and language skips an unchanged
 menu. `--force` sets all of them again. A hash lives `menu.hashTtlMs` (365 days by default). A lost
 hash costs one more Bot API call.
@@ -626,9 +658,24 @@ app.get(TELEGRAM_FEATURES).add(
 id, the username, the roles and the locale. `/cancel` clears the running wizard and the router back
 stack. `/setlang` shows a language picker and writes the chosen locale for the user.
 
-The locale resolver reads that preference. `resolveLocale` returns the stored preference over the
-Telegram `language_code`, and `userLocale(ctx, translator)` reads it for the current user. After a
-`/setlang`, every reply of the bot uses the chosen language.
+The engine reads that preference for each update. After a `/setlang`, `ctx.t`, the built-in texts and
+the command menu of the user follow the chosen language. The code `pt` uses `pt-BR` when the `i18n`
+module has no `pt`. The engine ignores a language that the module does not have, and logs
+`telegram.setlang.unsupported`. `resolveLocale` and `userLocale(ctx, translator)` read the same preference in
+your own code.
+
+When your app keeps the language of a user, bind a resolver in `TELEGRAM_LOCALE`. The engine asks it
+first, and `chosen` is the language that the user picked in the bot:
+
+```ts
+import { TELEGRAM_LOCALE } from '@launchwrighthq/telegram';
+
+app.instance(TELEGRAM_LOCALE, async ({ bot, userId, chosen }) => chosen ?? (await languageOfReader(bot.id, userId)));
+```
+
+Call `ctx.syncMenu()` in your `/start` handler to give the user a command menu in that language. An
+unchanged menu makes no Bot API call. The menu sync of a deploy does not visit each user, so a user
+gets a changed menu with the next `ctx.syncMenu()`.
 
 ## Users, Chats and Links {#users-chats-and-links}
 
@@ -636,7 +683,7 @@ Three switches keep data about the people that talk to your bots. All three are 
 
 | Key | What it keeps |
 |---|---|
-| `users.track` | One row per bot and user of a private chat in `telegram_users`: the chat id, the locale, write access and a block mark. |
+| `users.track` | One row per bot and user of a private chat in `telegram_users`: the chat id, the locale, write access, a block mark, the first `/start` payload, the Premium state and the last seen time. |
 | `chats.track` | The groups and channels of each bot in `telegram_chats`, from `my_chat_member`. |
 | `links.start` | A one-time link. `/start <token>` in a private chat links the Telegram user to an app user. |
 

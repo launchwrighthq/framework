@@ -111,6 +111,15 @@ export const notifyConfig = z.strictObject({
       inboxReadDays: z.number().int().min(1).default(90),
     })
     .prefault({}),
+  receipts: z
+    .strictObject({
+      /** Register the schedule of job `notify.push_receipts`. It needs a channel with capability `receipts` (expo). */
+      enabled: z.boolean().default(false),
+      cron: z.string().min(1).default('*/15 * * * *'),
+      /** A receipt is read this long after the send. Expo names 15 minutes. */
+      minAgeMs: z.number().int().min(0).default(900_000),
+    })
+    .prefault({}),
   /** The SSE stream of the inbox: a read every `pollMs`; the stream closes after `maxMs` and the client opens it again. */
   stream: z.strictObject({ pollMs: z.number().int().min(250).default(5_000), maxMs: z.number().int().min(1_000).default(300_000) }).prefault({}),
   alerts: z

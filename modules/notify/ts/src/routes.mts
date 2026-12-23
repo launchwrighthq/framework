@@ -13,6 +13,8 @@ export const notifyRouteTable: ModuleRouteTable = moduleRoutes('notify', (r) => 
     // The beacon carries a random mark and changes only the open time of that delivery.
     g.post('/opened', n.openedBeacon, { id: 'notifications.opened', csrf: false });
     g.post('/push-subscriptions/visitor', n.addVisitorPushSubscription, { id: 'notifications.push.visitor' });
+    // It stands before the session route `/push-subscriptions/:id`, which would match it too.
+    g.delete('/push-subscriptions/visitor', n.removeVisitorPushSubscription, { id: 'notifications.push.visitor.remove' });
     g.post('/push-prompt/visitor', pp.reportVisitorPushPrompt, { id: 'notifications.push.prompt.visitor' });
     g.group({ auth: 'session' }, (s) => {
       s.get('/inbox', n.listInbox, { id: 'notifications.inbox.list' });

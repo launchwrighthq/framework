@@ -390,6 +390,21 @@ describe('channel results', () => {
     expect(h.tg.sent).toHaveLength(2);
   });
 
+  it('counts no attempt for a retry that waits for a pause of the provider', async () => {
+    const h = await setup({ maxAttempts: 2 });
+    const paused = { retry: 7_000, reason: 'telegram rate_limited', paused: true } as const;
+    h.tg.respond(paused, paused, paused);
+    await h.notify.notify(code, { code: '1' }, ['u1']);
+    await h.pump();
+    for (let i = 0; i < 2; i++) {
+      const [row] = await rowsOf(h.db);
+      expect(await h.notify.deliver(row!.id, row!.seq, new Date(row!.availableAt.getTime() + 1))).toBe('retry');
+    }
+    const [row] = await rowsOf(h.db);
+    expect(row).toMatchObject({ state: 'pending', attempts: 0, sentAt: null, lastError: 'telegram rate_limited' });
+    expect(await h.notify.deliver(row!.id, row!.seq, new Date(row!.availableAt.getTime() + 1))).toBe('sent');
+  });
+
   it('fails a delivery after maxAttempts', async () => {
     const h = await setup({ maxAttempts: 2 });
     h.tg.respond({ retry: null, reason: 'HTTP 503' }, { retry: null, reason: 'HTTP 503' });

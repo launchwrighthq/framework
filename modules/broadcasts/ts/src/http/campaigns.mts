@@ -11,6 +11,9 @@ import { BROADCASTS } from '../tokens.mts';
 
 const id = z.object({ id: z.uuid() });
 const channels = z.array(z.string().min(1)).min(1);
+/** The planned send time of a draft. Null clears it. */
+const sendAt = z.iso.datetime({ offset: true }).nullable().optional();
+const planned = (at: string | null | undefined): { sendAt?: Date | null } => (at === undefined ? {} : { sendAt: at === null ? null : new Date(at) });
 
 export const campaignSchema = z.object({
   id: z.string(),
@@ -108,6 +111,7 @@ export const createCampaign = endpoint({
     words: wordsSchema,
     abtest: z.string().min(1).nullable().optional(),
     groupWords: z.record(z.string(), wordsSchema).nullable().optional(),
+    sendAt,
   }),
   output: campaignSchema,
   permission: 'broadcasts.write',
@@ -116,7 +120,8 @@ export const createCampaign = endpoint({
   errors: [ERRORS.input],
   async handle({ input, ctx }) {
     const actor = rbacActor(ctx);
-    const row = await ctx.get(BROADCASTS).create(actor.tenantId, { ...input, abtest: input.abtest ?? null, groupWords: input.groupWords ?? null, createdBy: actor.userId });
+    const { sendAt: at, ...fields } = input;
+    const row = await ctx.get(BROADCASTS).create(actor.tenantId, { ...fields, abtest: input.abtest ?? null, groupWords: input.groupWords ?? null, createdBy: actor.userId, ...planned(at) });
     return campaignView(row);
   },
 });
@@ -135,6 +140,7 @@ export const getCampaign = endpoint({
 
 export const updateCampaign = endpoint({
   summary: 'Change a draft or a scheduled campaign',
+  description: 'A scheduled campaign moves back to draft. `sendAt` is the planned time of a draft and starts nothing.',
   tags: ['broadcasts'],
   input: z.object({
     id: z.uuid(),
@@ -144,15 +150,16 @@ export const updateCampaign = endpoint({
     words: wordsSchema.optional(),
     abtest: z.string().min(1).nullable().optional(),
     groupWords: z.record(z.string(), wordsSchema).nullable().optional(),
+    sendAt,
   }),
   output: campaignSchema,
   permission: 'broadcasts.write',
   audit: true,
   errors: [ERRORS.unknown, ERRORS.state, ERRORS.input],
   async handle({ input, ctx }) {
-    const { id: campaignId, ...patch } = input;
+    const { id: campaignId, sendAt: at, ...patch } = input;
     const clean = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
-    return campaignView(await ctx.get(BROADCASTS).update(rbacActor(ctx).tenantId, campaignId, clean));
+    return campaignView(await ctx.get(BROADCASTS).update(rbacActor(ctx).tenantId, campaignId, { ...clean, ...planned(at) }));
   },
 });
 

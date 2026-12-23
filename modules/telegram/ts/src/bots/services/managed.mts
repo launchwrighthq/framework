@@ -1,5 +1,5 @@
 // The feature of a manager bot: each `managed_bot` update goes to `handle`. Without `handle`, the
-// registry adopts the bot it names.
+// registry adopts the bot it names, with the transport of the manager bot.
 import { defineFeature, type FeatureDef } from '../../engine/services/feature.mts';
 import type { BotRef } from '../../engine/services/context.mts';
 import type { TgManagedBotUpdated } from '../../engine/services/types.mts';
@@ -19,7 +19,7 @@ export function managedBotsFeature(registry: () => BotRegistry, managers: readon
           await handle(ctx.bot, managed);
           return;
         }
-        await registry().adopt(ctx.bot.id, managed, ctx.bot.tenantId ? { tenantId: ctx.bot.tenantId } : {});
+        await registry().adopt(ctx.bot.id, managed, { transport: ctx.bot.transport, ...(ctx.bot.tenantId ? { tenantId: ctx.bot.tenantId } : {}) });
       },
     },
   });

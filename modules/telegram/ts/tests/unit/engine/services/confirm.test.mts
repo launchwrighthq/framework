@@ -53,6 +53,13 @@ function tap(h: ReturnType<typeof harness>, bot: Awaited<ReturnType<typeof h.reg
 }
 
 describe('confirm (through the router)', () => {
+  it('sends the question with its parse mode', async () => {
+    const ask = defineFeature({ name: 'ask', commands: { ask: async (ctx) => void (await confirm(ctx, { text: '<b>Sure?</b>', parseMode: 'HTML', onYes: 'danger:delete' })) } });
+    const h = harness({ features: [ask] });
+    await h.runtime.process((await h.registry.get(BOT_A.id))!, makeUpdate.command('ask'));
+    expect(h.api.callsOf('sendMessage').at(-1)).toMatchObject({ text: '<b>Sure?</b>', parse_mode: 'HTML' });
+  });
+
   it('runs the yes action on a yes tap', async () => {
     const { h, bot } = await open();
     await tap(h, bot, dataOf(h, 'Yes'));

@@ -8,11 +8,11 @@ import { type Actor, CLOCK, LaunchwrightError, z } from '@launchwrighthq/kernel'
 import { RBAC, type RbacService } from '@launchwrighthq/rbac';
 import type { InboxItem } from '../../services/inbox.mts';
 import type { DeliveryRow } from '../../services/deliveries.mts';
-import type { PreferenceCell } from '../../services/preferences.mts';
+import { PREFERENCE_ALL, type PreferenceCell } from '../../services/preferences.mts';
 import { NOTIFY } from '../../tokens.mts';
 
 const MODES = ['off', 'instant', 'hourly', 'daily'] as const;
-const STATES = ['pending', 'sent', 'failed'] as const;
+const STATES = ['pending', 'sent', 'failed', 'skipped'] as const;
 
 const userId = z.string().trim().min(1).max(200);
 const paging = pageInput().shape;
@@ -219,6 +219,8 @@ export const putPreference = endpoint({
   },
   async handle({ input, ctx }) {
     await assertMember(ctx, input.userId, 'notify.send');
+    // Only the user sets a switch: the answer and the audit row of this endpoint are of one cell.
+    if (input.type === PREFERENCE_ALL || input.channel === PREFERENCE_ALL) throw new HttpError(400, 'notify.preference.channel', 'Name one type and one channel');
     const prefs = ctx.get(NOTIFY).preferences;
     const tenantId = rbacActor(ctx).tenantId;
     await refused(async () => {
