@@ -46,7 +46,7 @@ test('gives the offer of a link to a visitor who arrives through it and signs up
   const seeded = await offerPartner(page);
   if (seeded.offerToken === null) throw new Error('the offer seed gave no link token');
   const captured = await page.request.post('/v1/referrals/capture', { data: { kind: 'web', url: `https://playground.test/?ref=${seeded.offerToken}` } });
-  expect(await captured.json()).toEqual({ outcome: 'captured' });
+  expect(await captured.json()).toEqual({ outcome: 'captured', target: null });
   const joined = await page.request.get(JOIN_PATH);
   expect(joined.ok(), await joined.text()).toBe(true);
 
@@ -64,7 +64,7 @@ test('gives the offer of a link to a visitor who arrives through it and signs up
 async function joinThrough(page: Page, token: string): Promise<unknown> {
   await page.context().clearCookies();
   const captured = await page.request.post('/v1/referrals/capture', { data: { kind: 'web', url: `https://playground.test/?ref=${token}` } });
-  expect(await captured.json()).toEqual({ outcome: 'captured' });
+  expect(await captured.json()).toEqual({ outcome: 'captured', target: null });
   const joined = await page.request.get(JOIN_PATH);
   expect(joined.ok(), await joined.text()).toBe(true);
   const invite = await page.request.get('/v1/referrals/invite');

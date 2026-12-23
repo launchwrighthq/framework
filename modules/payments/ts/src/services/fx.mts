@@ -6,10 +6,11 @@ import { type Clock, LaunchwrightError, type Logger, messageOf, systemClock } fr
 import { and, desc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 import { FX_DAY, type FxQuote, type FxQuoted, type FxSource, fxDay, positiveDecimal } from '../drivers/fx/contract.mts';
 import { fxRates } from '../schema.mts';
-import { usdMinorAt, usdPerUnit } from './fx-convert.mts';
+import { crossMinorAt, crossRate, type RatedCurrency, usdMinorAt, usdPerUnit } from './fx-convert.mts';
 import { FX_BASE, FX_CURRENCIES, fxCurrency } from './fx-currencies.mts';
 import { pricedOf } from './fx-http.mts';
 import type { FxSourceManager } from './fx-sources.mts';
+import { currencyDecimals } from './money.mts';
 
 /** A stored rate, as `rateOn` gives it. */
 export interface FxRate {
@@ -21,7 +22,7 @@ export interface FxRate {
   quoted: FxQuoted;
   /** USD for one unit of `currency`, for display only. */
   usdPerUnit: number;
-  /** The fx source of the rate, `identity` for USD. */
+  /** The fx source of the rate, `identity` for USD, `fixed` for a rate of `payments.fx.fixed`. */
   source: string;
 }
 
@@ -30,6 +31,18 @@ export interface FxConversion {
   usdMinor: number;
   /** The rate used. `rate.day` is the day of that rate. */
   rate: FxRate;
+}
+
+/** An amount in another currency, with the rate that gave it. */
+export interface FxExchange {
+  /** Minor units of the target currency, rounded once, half away from zero. */
+  minor: number;
+  /** Units of the target currency for one unit of the source currency, a decimal. `1` in one currency. */
+  rate: string;
+  /** The day of the rate: the older one when both currencies have a stored rate. */
+  day: string;
+  /** The sources of the rate: `identity`, `fixed`, an fx source, or two of them joined by `+`. */
+  source: string;
 }
 
 /** What one `refresh` or `backfill` wrote. */
@@ -51,15 +64,20 @@ export interface FxDeps {
 export interface FxServiceConfig {
   /** The codes that `refresh` asks for. Default: every code of `FX_CURRENCIES` but USD. */
   currencies?: readonly string[];
+  /** USD for one unit of a currency outside `FX_CURRENCIES`, as a decimal, by code. */
+  fixed?: Readonly<Record<string, string>>;
 }
 
 /** Rows per insert: 6 columns each, far under the 65535 parameters of one Postgres statement. */
 const WRITE_CHUNK = 2000;
 const IDENTITY = 'identity';
+/** The source name of a rate of `payments.fx.fixed`. */
+export const FX_FIXED_SOURCE = 'fixed';
 
 export class FxService {
   private readonly clock: Clock;
   private readonly currencies: readonly string[];
+  private readonly fixed: ReadonlyMap<string, string>;
 
   constructor(
     private readonly deps: FxDeps,
@@ -67,16 +85,26 @@ export class FxService {
   ) {
     this.clock = deps.clock ?? systemClock;
     this.currencies = cfg.currencies ?? FX_CURRENCIES.map((c) => c.code).filter((c) => c !== FX_BASE);
+    this.fixed = new Map(Object.entries(cfg.fixed ?? {}));
+  }
+
+  /** The code and the minor digits of a currency with a fixed rate or of the fx list. Throws `payments.fx.currency`. */
+  private currencyOf(currency: string): { code: string; digits: number } {
+    const code = currency.toUpperCase();
+    return this.fixed.has(code) ? { code, digits: currencyDecimals(code) } : fxCurrency(currency);
   }
 
   /**
    * The USD rate of `currency` on `day`, else on the nearest earlier day that has one. USD gives
-   * the rate 1. Throws `payments.fx.currency` for a code outside `FX_CURRENCIES`, `payments.fx.day`
-   * for a day that is not `YYYY-MM-DD`, and `payments.fx.no_rate` when no rate exists on or before `day`.
+   * the rate 1, and a currency of `payments.fx.fixed` its fixed rate on every day. Throws
+   * `payments.fx.currency` for a code outside both lists, `payments.fx.day` for a day that is not
+   * `YYYY-MM-DD`, and `payments.fx.no_rate` when no rate exists on or before `day`.
    */
   async rateOn(currency: string, day: string, opts: { tx?: Db } = {}): Promise<FxRate> {
-    const { code } = fxCurrency(currency);
+    const { code } = this.currencyOf(currency);
     checkDay(day);
+    const fixed = this.fixed.get(code);
+    if (fixed !== undefined) return { currency: code, day, value: fixed, quoted: 'usd_per_unit', usdPerUnit: usdPerUnit(fixed, 'usd_per_unit'), source: FX_FIXED_SOURCE };
     if (code === FX_BASE) return { currency: code, day, value: '1', quoted: 'per_usd', usdPerUnit: 1, source: IDENTITY };
     const [row] = await (opts.tx ?? this.deps.db)
       .select()
@@ -99,16 +127,31 @@ export class FxService {
    * safe integer or a result past `Number.MAX_SAFE_INTEGER`.
    */
   async convert(amountMinor: bigint | number, currency: string, day: string, opts: { tx?: Db } = {}): Promise<FxConversion> {
-    if (typeof amountMinor === 'number' && !Number.isSafeInteger(amountMinor)) {
-      throw new LaunchwrightError('payments.fx.amount', `Amount ${amountMinor} is not a safe integer of minor units.`, { context: { currency, day } });
-    }
+    const minor = minorOf(amountMinor, currency, day);
     const rate = await this.rateOn(currency, day, opts);
-    const minor = BigInt(amountMinor);
-    const usd = rate.source === IDENTITY ? minor : usdMinorAt(minor, fxCurrency(currency).digits, rate.value, rate.quoted);
-    if (usd > BigInt(Number.MAX_SAFE_INTEGER) || usd < BigInt(Number.MIN_SAFE_INTEGER)) {
-      throw new LaunchwrightError('payments.fx.amount', `${amountMinor} ${rate.currency} minor units is past the largest safe USD amount.`, { context: { currency: rate.currency, day } });
-    }
-    return { usdMinor: Number(usd), rate };
+    const usd = rate.source === IDENTITY ? minor : usdMinorAt(minor, this.currencyOf(currency).digits, rate.value, rate.quoted);
+    return { usdMinor: safeMinor(usd, FX_BASE, { currency: rate.currency, day }), rate };
+  }
+
+  /**
+   * `amountMinor` minor units of `from` in minor units of `to` at the rates of `day` (`rateOn`).
+   * One currency on both sides needs no rate, so it also works for a code outside the fx list.
+   * Throws as `convert` does.
+   */
+  async exchange(amountMinor: bigint | number, from: string, to: string, day: string, opts: { tx?: Db } = {}): Promise<FxExchange> {
+    const minor = minorOf(amountMinor, from, day);
+    checkDay(day);
+    if (from.toUpperCase() === to.toUpperCase()) return { minor: safeMinor(minor, to, { currency: from, day }), rate: '1', day, source: IDENTITY };
+    const a = await this.rateOn(from, day, opts);
+    const b = await this.rateOn(to, day, opts);
+    const rated = (r: FxRate): RatedCurrency => ({ digits: this.currencyOf(r.currency).digits, value: r.value, quoted: r.quoted });
+    const sources = [a.source, b.source].filter((s) => s !== IDENTITY);
+    return {
+      minor: safeMinor(crossMinorAt(minor, rated(a), rated(b)), b.currency, { currency: a.currency, day }),
+      rate: crossRate(rated(a), rated(b)),
+      day: a.day < b.day ? a.day : b.day,
+      source: [...new Set(sources)].join('+'),
+    };
   }
 
   /** Stores the newest rate of each configured code from the sources. Job `payments.fx.refresh` calls it. */
@@ -194,6 +237,22 @@ export class FxService {
         });
     }
   }
+}
+
+/** The amount as a bigint. Throws `payments.fx.amount` for a number that is not a safe integer. */
+function minorOf(amount: bigint | number, currency: string, day: string): bigint {
+  if (typeof amount === 'number' && !Number.isSafeInteger(amount)) {
+    throw new LaunchwrightError('payments.fx.amount', `Amount ${amount} is not a safe integer of minor units.`, { context: { currency, day } });
+  }
+  return BigInt(amount);
+}
+
+/** A converted amount as a number. Throws `payments.fx.amount` for a result past the safe integers. */
+function safeMinor(minor: bigint, to: string, context: { currency: string; day: string }): number {
+  if (minor > BigInt(Number.MAX_SAFE_INTEGER) || minor < BigInt(Number.MIN_SAFE_INTEGER)) {
+    throw new LaunchwrightError('payments.fx.amount', `The ${context.currency} amount is past the largest safe ${to} amount.`, { context });
+  }
+  return Number(minor);
 }
 
 /** The quotes of asked codes inside `range` with a positive value, one per code and day (the last wins). */

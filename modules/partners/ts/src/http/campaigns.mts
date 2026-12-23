@@ -2,12 +2,11 @@
 // spend preview of the dialog and of the spend import, and the Save of the import. One handler
 // serves the member at `/v1/partner-console/campaigns` and the operator at
 // `/v1/console/partners/:slug/campaigns`; only the operator gets the `our` figures.
-import { twinEndpoints } from '@launchwrighthq/console';
 import { DB } from '@launchwrighthq/db';
 import type { RequestContext } from '@launchwrighthq/http';
 import { CLOCK, z } from '@launchwrighthq/kernel';
 import { and, desc, eq, isNull } from 'drizzle-orm';
-import { granterOf, type PartnerOrg, partnerRow, type PartnerScope } from '../partner/services/kind.mts';
+import { granterOf, partnerRow, type PartnerScope } from '../partner/services/kind.mts';
 import { campaigns, type PartnerRow } from '../schema.mts';
 import { previewLeads } from '../services/campaign-attribution.mts';
 import { type CampaignView, dayWindowOf, readCampaigns, totalsOf } from '../services/campaign-figures-views.mts';
@@ -15,11 +14,12 @@ import { CAMPAIGN_RATES, type SpendEntry, utcDay } from '../services/campaign-sp
 import type { CampaignService } from '../services/campaigns.mts';
 import type { CampaignDraft } from '../services/campaigns-rules.mts';
 import { rangeField } from '../services/facts-range.mts';
+import { figureTwin } from '../services/figure-marks.mts';
 import { PARTNER_TAGS } from '../services/integrations-tokens.mts';
 import { PARTNER_CAMPAIGNS } from '../tokens.mts';
 import { campaignFor, campaignListSchema, campaignSchema, draftFields, figuresFor, minorOf, previewSchema, spendEntrySchema } from './campaigns-schema.mts';
 
-const twin = twinEndpoints<PartnerOrg>();
+const twin = figureTwin;
 
 /** The campaign service of the app. */
 export const campaignsOf = (ctx: RequestContext): CampaignService => ctx.get(PARTNER_CAMPAIGNS);

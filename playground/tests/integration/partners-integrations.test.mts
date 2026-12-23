@@ -41,8 +41,8 @@ async function seededPartner(slug: string) {
   const owner = await signedIn(app, []);
   const partner = await app.get(PARTNERS).create({ tenantId: DEFAULT_TENANT_ID, ownerId: owner.userId, slug, name: `Partner ${slug}` }, SYSTEM);
   const actor = { userId: owner.userId, tenantId: DEFAULT_TENANT_ID, via: 'session' as const };
-  await seedTerms(app, partner);
   await app.get(PARTNER_GOALS).create(partner, { name: 'First payment', condition: { kind: 'paid' } }, actor);
+  await seedTerms(app, partner);
   const seeded = await seedIntegrations(app, partner, actor);
   const link = await app.get(PARTNER_TRACKING_LINKS).create(partner, { name: 'Video' }, actor);
   return { partner, owner, actor, seeded, link };

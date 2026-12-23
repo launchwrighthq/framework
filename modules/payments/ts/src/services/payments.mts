@@ -31,6 +31,7 @@ import type {
   SubscribeRequest,
 } from './payment-types.mts';
 import { PaymentWebhooks } from './payment-webhooks.mts';
+import { settledAfter, type SettledPage, type SettledQuery } from './settled-payments.mts';
 
 export { CHARGE_LOCK } from './payment-events.mts';
 export { jsonRow, normalizeHeaders, notSettled } from './payment-rules.mts';
@@ -43,6 +44,8 @@ export type {
   OrderFilter,
   Paged,
   PaymentDeps,
+  PaymentFeeHook,
+  PaymentFeeInput,
   PaymentFilter,
   PaymentServiceConfig,
   ReconcileSummary,
@@ -234,6 +237,14 @@ export class PaymentService {
     const rows = await this.listPayments(actor, filter);
     const total = await scopedQuery(this.deps.db, payments, tenantScope(actor.tenantId)).count(...this.lookups.paymentWhere(filter));
     return { rows, total };
+  }
+
+  /**
+   * One page of the settled payments of every tenant, with their refunds and disputes, by their last
+   * change. A job that repairs what a lost event missed reads it, so it checks no permission.
+   */
+  settledAfter(query: SettledQuery = {}): Promise<SettledPage> {
+    return settledAfter(this.deps.db, query);
   }
 
   /**

@@ -11,6 +11,12 @@ import type { Named, NamedRegistry } from './registry.mts';
 /** What a capture did. `captured`: this arrival is the first touch. */
 export type CaptureOutcome = 'captured' | 'none' | 'unknown_link' | 'taken';
 
+/** What an arrival did, and the link that it named. The link is null for an arrival with no known link. */
+export interface Arrived {
+  outcome: CaptureOutcome;
+  link: LinkRow | null;
+}
+
 /** One arrival with a known link, after the capture decided. */
 export interface ArrivalContext {
   tenantId: string;
@@ -41,14 +47,15 @@ export class CaptureService {
    * Holds the referral of `arrival` on visitor `visitorId`, when the visitor holds none and has no
    * user yet. One UPDATE with `referral IS NULL` decides, so of two racing arrivals one wins. A
    * token of no link holds nothing, so it cannot take the place of a later good one. Each capture
-   * hook then runs for the arrival, first touch or not.
+   * hook then runs for the arrival, first touch or not. The link is the one of this arrival, also
+   * when an earlier touch holds the visitor, so the app opens what this link names.
    */
-  async capture(tenantId: string, visitorId: string, arrival: Arrival, opts: WriteOptions = {}): Promise<CaptureOutcome> {
-    if (opts.tx) return withTx(this, opts.tx).capture(tenantId, visitorId, arrival);
+  async arrive(tenantId: string, visitorId: string, arrival: Arrival, opts: WriteOptions = {}): Promise<Arrived> {
+    if (opts.tx) return withTx(this, opts.tx).arrive(tenantId, visitorId, arrival);
     const found = this.parse(arrival);
-    if (found === null) return 'none';
+    if (found === null) return { outcome: 'none', link: null };
     const link = await this.deps.links.resolve(tenantId, found.token);
-    if (link === undefined) return 'unknown_link';
+    if (link === undefined) return { outcome: 'unknown_link', link: null };
     const held: HeldReferral = { ...found, via: arrival.kind, at: (this.deps.clock ?? systemClock).date().toISOString(), linkKind: link.kind };
     const done = await this.db
       .update(visitors)
@@ -57,7 +64,12 @@ export class CaptureService {
       .returning({ id: visitors.id });
     const outcome = done.length > 0 ? 'captured' : 'taken';
     for (const hook of this.deps.hooks?.list() ?? []) await asTenant(tenantId, () => hook.arrived({ tenantId, visitorId, link, referral: held, outcome }));
-    return outcome;
+    return { outcome, link };
+  }
+
+  /** The outcome of `arrive`, for a caller that opens no target. */
+  async capture(tenantId: string, visitorId: string, arrival: Arrival, opts: WriteOptions = {}): Promise<CaptureOutcome> {
+    return (await this.arrive(tenantId, visitorId, arrival, opts)).outcome;
   }
 
   /** The referral that visitor `visitorId` holds, or null. */

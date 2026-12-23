@@ -10,7 +10,8 @@
     "./client": "./src/client/index.mts",
     "./client/react": "./src/client/services/react.mts",
     "./console": "./src/console/index.mts",
-    "./console/react": "./src/console/services/pages.mts"
+    "./console/react": "./src/console/services/pages.mts",
+    "./telegram": "./src/telegram/index.mts"
   },
   "scripts": {
     "test": "node --import tsx ../../../tools/repo/test.mts .",
@@ -31,6 +32,7 @@
     "@launchwrighthq/cache": "workspace:*",
     "@launchwrighthq/console": "workspace:*",
     "@launchwrighthq/mail": "workspace:*",
+    "@launchwrighthq/payments": "workspace:*",
     "@launchwrighthq/ratelimit": "workspace:*",
     "@launchwrighthq/secrets": "workspace:*",
     "@launchwrighthq/testing": "workspace:*",
@@ -50,6 +52,7 @@
   "peerDependencies": {
     "@launchwrighthq/api": "workspace:*",
     "@launchwrighthq/console": "workspace:*",
+    "@launchwrighthq/payments": "workspace:*",
     "@launchwrighthq/ui": "workspace:*",
     "react": "^19.0.0"
   },
@@ -58,6 +61,9 @@
       "optional": true
     },
     "@launchwrighthq/console": {
+      "optional": true
+    },
+    "@launchwrighthq/payments": {
       "optional": true
     },
     "@launchwrighthq/ui": {

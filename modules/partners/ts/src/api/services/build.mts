@@ -4,7 +4,7 @@
 // is also an MCP tool, a docs section and an OpenAPI operation.
 import { buildCatalogue, type Catalogue, type Endpoint, type EndpointErrorDoc, endpoint, rbacActor } from '@launchwrighthq/api';
 import { CACHE } from '@launchwrighthq/cache';
-import { consoleSettings, stampTwinScope } from '@launchwrighthq/console';
+import { consoleSettings, dropMarked, stampTwinScope } from '@launchwrighthq/console';
 import { type ApiBuilder, HttpError, type Method, moduleRoutes, type ModuleRouteTable, type RequestContext } from '@launchwrighthq/http';
 import { CLOCK, CONFIG, type Container, z } from '@launchwrighthq/kernel';
 import type { PartnersConfig } from '../../config.mts';
@@ -12,6 +12,7 @@ import { orgOf, type PartnerScope } from '../../partner/services/kind.mts';
 import { PARTNER_BOTS } from '../../services/bots-setup.mts';
 import { PARTNER_BROADCASTS } from '../../services/broadcasts-setup.mts';
 import { PARTNER_DOMAINS } from '../../services/domains-tokens.mts';
+import { seesFigure } from '../../services/figure-marks.mts';
 import { PARTNER_REALTIME } from '../../services/realtime-provider.mts';
 import { PARTNER_KIND } from '../../services/partners.mts';
 import { PARTNER_LEAVES, PARTNERS } from '../../tokens.mts';
@@ -71,6 +72,14 @@ async function stamp(ctx: RequestContext, partnerId: string): Promise<void> {
   if (ctx.container.has(CACHE)) await stampTwinScope(ctx.get(CACHE), PARTNER_KIND, partnerId, ctx.get(CLOCK).now());
 }
 
+/** The answer of an entry without the figures that the scope does not see. An answer that is hidden as a whole gives 404. */
+function visible(entry: PartnerApiEntry, scope: PartnerScope, out: unknown): unknown {
+  if (entry.output === undefined || out === undefined || out instanceof Response) return out;
+  const kept = dropMarked(entry.output, out, (mark) => seesFigure(scope, mark));
+  if (kept === undefined) throw new HttpError(404, 'http.not_found', 'Not found');
+  return kept;
+}
+
 function partnerEndpoint(entry: PartnerApiEntry): Endpoint {
   const write = isWrite(entry);
   return endpoint({
@@ -89,9 +98,10 @@ function partnerEndpoint(entry: PartnerApiEntry): Endpoint {
     gate: entryGate(entry),
     async handle({ input, ctx }) {
       const caller = callerOf(ctx);
-      const out = await entry.handle({ input, ctx, scope: scopeOf(caller), caller });
+      const scope = scopeOf(caller);
+      const out = await entry.handle({ input, ctx, scope, caller });
       if (write) await stamp(ctx, caller.partner.id);
-      return out as never;
+      return visible(entry, scope, out) as never;
     },
   });
 }
@@ -107,7 +117,7 @@ function adminEndpoint(app: Container, entry: PartnerApiEntry): Endpoint {
     tags: ['Partner API for operators'],
     input,
     ...(entry.output !== undefined ? { output: entry.output } : {}),
-    permission: write ? 'partners.write' : 'partners.read',
+    permission: entry.operatorLeaf ?? (write ? 'partners.write' : 'partners.read'),
     mcp: { name: `partner_${entry.tool}`, ...(entry.confirm === true ? { confirm: true } : {}) },
     meta: { partnerApi: { tool: entry.tool, admin: true } },
     async gate(ctx) {
@@ -124,7 +134,7 @@ function adminEndpoint(app: Container, entry: PartnerApiEntry): Endpoint {
       delete own.slug;
       const out = await entry.handle({ input: own, ctx, scope, caller: null });
       if (write) await stamp(ctx, scope.org.id);
-      return out as never;
+      return visible(entry, scope, out) as never;
     },
   });
 }

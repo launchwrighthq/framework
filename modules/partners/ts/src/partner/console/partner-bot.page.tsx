@@ -33,7 +33,8 @@ interface BotLinkRow {
   urls: Array<{ kind: string; url: string }>;
   opens: number;
   newUsers: number;
-  revenueMinor: number;
+  /** Absent while the viewer may not see payments. */
+  revenueMinor?: number;
 }
 
 /** The answer of `GET /bots/:id`. */
@@ -45,7 +46,8 @@ export interface BotPageView {
   links: BotLinkRow[];
   currency: string;
   usersPerDay: Array<{ day: string; new: number; returning: number }>;
-  paying: number;
+  /** Absent while the viewer may not see payments. */
+  paying?: number;
   playedFirst: number;
 }
 
@@ -68,7 +70,7 @@ function Readers({ page }: { page: BotPageView }): ReactNode {
 
 function LinkFigures({ page, range, onRange }: { page: BotPageView; range: ConsoleRange; onRange: (r: ConsoleRange) => void }): ReactNode {
   const { figures: f, prior: p } = page;
-  const revenue = page.links.reduce((sum, l) => sum + l.revenueMinor, 0);
+  const revenue = page.links.reduce((sum, l) => sum + (l.revenueMinor ?? 0), 0);
   return (
     <Card title="Overview">
       <CounterGroup
@@ -80,9 +82,9 @@ function LinkFigures({ page, range, onRange }: { page: BotPageView; range: Conso
           { key: 'starts', label: 'Started', value: f.starts, prior: p?.starts ?? null },
           { key: 'opens', label: 'Opens', value: f.opens, prior: p?.opens ?? null },
           { key: 'registered', label: 'Registered', value: f.registered, prior: p?.registered ?? null },
-          { key: 'paying', label: 'Paying', value: page.paying, hint: 'paid first' },
+          ...(page.paying !== undefined ? [{ key: 'paying', label: 'Paying', value: page.paying, hint: 'paid first' }] : []),
           { key: 'playedFirst', label: 'Played first', value: page.playedFirst, hint: 'started content' },
-          { key: 'revenue', label: 'Net revenue', value: revenue, format: (n) => money(n, page.currency) },
+          ...(page.paying !== undefined ? [{ key: 'revenue', label: 'Net revenue', value: revenue, format: (n: number) => money(n, page.currency) }] : []),
         ]}
       />
     </Card>

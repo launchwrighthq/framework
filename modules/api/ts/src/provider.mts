@@ -7,7 +7,8 @@ import { API_PURGE_CRON, API_PURGE_SCHEDULE, apiPurgeJob } from './jobs/purge.jo
 import { isEndpoint } from './services/endpoint.mts';
 import { apiErrorShaper, errorsMapped } from './services/errors.mts';
 import { IdempotencyStore } from './services/idempotency.mts';
-import { ApiKeyService, apiKeyGuard, KeyFormat } from './services/keys.mts';
+import { KeyFormat } from './services/key-service.mts';
+import { ApiKeyService, apiKeyGuard } from './services/keys.mts';
 import { OAuthService } from './services/oauth.mts';
 import { queuePeer } from './services/peers.mts';
 import { versionGate } from './services/versions.mts';

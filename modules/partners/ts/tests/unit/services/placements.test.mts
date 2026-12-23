@@ -2,9 +2,11 @@
 // weights add up to 100, and a visitor keeps one variant.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AUDIT } from '@launchwrighthq/audit';
+import { withTx } from '@launchwrighthq/db';
 import type { PartnerRow } from '../../../src/schema.mts';
 import { setLandingAccess } from '../../../src/services/landing-access.mts';
 import { PARTNER_LANDINGS, PARTNER_PLACEMENTS } from '../../../src/services/landings-provider.mts';
+import { PARTNER_LINKS } from '../../../src/services/registries-tokens.mts';
 import { stickyPick, variantFor } from '../../../src/services/placements.mts';
 import { actorOf, type LandingsApp, landingsApp, samplePage, TENANT } from '../../support/landings.mts';
 
@@ -61,6 +63,20 @@ describe('PlacementService.save', () => {
       ['a', 60],
       ['b', 40],
     ]);
+  });
+
+  it('writes a new link and its placement together, or neither of them', async () => {
+    const landing = await t.liveLanding(partner);
+    const placements = t.app.get(PARTNER_PLACEMENTS);
+    const service = t.app.get(PARTNER_LINKS);
+    const actor = actorOf(partner.ownerId);
+    const make = (variant: string) =>
+      placements.withLink(partner, (tx) => withTx(service, tx).create(partner, { name: `Page ${variant}`, kind: 'landing' }, actor), { variants: [{ landingId: landing.id, variant, weight: 100 }] }, actor);
+    await expect(make('z')).rejects.toMatchObject({ code: 'partners.placement.variant' });
+    expect(await service.rows(partner.id)).toEqual([]);
+    const link = await make('a');
+    expect((await service.rows(partner.id)).map((l) => l.id)).toEqual([link.id]);
+    expect((await placements.ofLink(link.id))?.variants).toEqual([{ landingId: landing.id, variant: 'a', weight: 100 }]);
   });
 
   it('refuses weights that do not add up to 100', async () => {

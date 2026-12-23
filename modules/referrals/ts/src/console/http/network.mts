@@ -24,7 +24,7 @@ export const networkSchema = z.object({
     }),
   ),
   /** The folded balance of each reward kind. */
-  totals: z.array(z.object({ kind: z.string(), earned: amount, claimed: amount, cancelled: amount, toClaim: amount, display: z.string() })),
+  totals: z.array(z.object({ kind: z.string(), earned: amount, claimed: amount, cancelled: amount, held: amount, toClaim: amount, display: z.string() })),
 });
 export type UserNetworkView = z.infer<typeof networkSchema>;
 
@@ -53,7 +53,7 @@ export const readNetwork = endpoint({
         const level = levels.find((l) => l.depth === i + 1);
         return { depth: i + 1, rate, people: level?.count ?? 0, pending: level?.pending ?? 0, earned: earned.get(i + 1) ?? {} };
       }),
-      totals: balances.map((b) => ({ kind: b.kind, earned: b.earned, claimed: b.claimed, cancelled: b.cancelled, toClaim: b.toClaim, display: b.display })),
+      totals: balances.map((b) => ({ kind: b.kind, earned: b.earned, claimed: b.claimed, cancelled: b.cancelled, held: b.held, toClaim: b.toClaim, display: b.display })),
     };
   },
 });

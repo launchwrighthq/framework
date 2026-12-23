@@ -1,4 +1,4 @@
-// The operator endpoints of the money of a partner: the wallet of the Payouts card, and the mount
+// The operator endpoints of the money of a partner: the payout wallet, and the mount
 // of every operator money endpoint for the console extension of `partners`.
 import { endpoint, rbacActor } from '@launchwrighthq/api';
 import type { ApiBuilder } from '@launchwrighthq/http';

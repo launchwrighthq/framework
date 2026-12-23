@@ -1,5 +1,5 @@
 // The landing access on the operator Terms card: the doors of the landing links and the templates of
-// the builder of one partner, and its offers switch and caps.
+// the builder of one partner, the sums that the server refuses, and the offers switch and caps.
 import { auditLog } from '@launchwrighthq/audit';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -37,6 +37,16 @@ describe('PUT /v1/console/partners/:slug/terms', () => {
     expect([unknown.status, (await unknown.json()).error.code]).toEqual([400, 'partners.terms.invalid']);
     expect((await terms({ landingDoors: [] })).status).toBe(400);
   });
+});
+
+describe('the sums on the Terms card', () => {
+  it.each([{ goalPrices: { '1': '$5' } }, { goalPrices: { '1': null } }, { goalPrices: { '1': 1.5 } }, { goalPrices: { '1': -100 } }, { goalPrices: { first: 100 } }, { shareBp: 10_001 }, { shareBp: null }, { payoutDays: 3 }, { minRequestMinor: '50' }, { minRequestMinor: -1 }])(
+    'refuses %j and writes no version',
+    async (bad) => {
+      expect((await terms({ model: 'cpa', ...bad })).status).toBe(400);
+      expect((await (await terms()).json()).versions).toEqual([]);
+    },
+  );
 });
 
 describe('the offer terms on the Terms card', () => {

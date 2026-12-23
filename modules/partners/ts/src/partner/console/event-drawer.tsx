@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The drawer of one event on the Events page: the user, the click id and the link of the fact, and
-// each delivery that it made with its outcome. A delivery opens the delivery drawer; the user opens
-// the timeline of the user.
+// each delivery that it made with its outcome. With `integrations.read`, a delivery opens the
+// delivery drawer, which holds its requests. The user opens the timeline of the user.
 import { Button, Sheet } from '@launchwrighthq/ui/react';
 import type { ReactNode } from 'react';
 import type { FactView } from '../../http/events.mts';
@@ -56,9 +56,11 @@ export function EventDrawer({ fact, deliveries, kinds, linkName, onDelivery, onU
                 <small>{`${d.postbackHost ?? 'pixel'}, ${d.attempts} ${d.attempts === 1 ? 'attempt' : 'attempts'}`}</small>
               </span>
               <OutcomeBadge outcome={d.outcome} />
-              <Button variant="ghost" size="sm" aria-label={`Open the delivery to ${d.integrationName}`} onClick={() => onDelivery(d.id)}>
-                Open
-              </Button>
+              {scope.canRead('integrations.read') ? (
+                <Button variant="ghost" size="sm" aria-label={`Open the delivery to ${d.integrationName}`} onClick={() => onDelivery(d.id)}>
+                  Open
+                </Button>
+              ) : null}
             </li>
           ))}
         </ul>

@@ -1,9 +1,8 @@
 // The test app of the network and rewards: depth 5 with one rate per level, no fold task (each
 // test folds when it needs to), and a `points` kind whose payout writer records each payout.
 import { currentTenant } from '@launchwrighthq/db';
-import type { App } from '@launchwrighthq/kernel';
 import { NamedRegistry, type PayoutContext, type RewardKind, REWARD_KINDS, SHARE_SOURCES, type ShareSource, moneyRewardKind, paymentShareSource } from '../../src/index.mts';
-import { type TestApp, testApp } from './app.mts';
+import { type TestApp, testApp, type TestAppOptions } from './app.mts';
 
 /** Basis points per level, level 1 first: 10%, 5%, 2.5%, 1%, 0.5%. */
 export const RATES = [1000, 500, 250, 100, 50];
@@ -27,9 +26,10 @@ export interface RewardsApp extends TestApp {
 }
 
 /** The test app with `money`, `points`, `payment` and `game`. */
-export async function rewardsApp(opts: { referrals?: Record<string, unknown>; register?: (app: App) => void } = {}): Promise<RewardsApp> {
+export async function rewardsApp(opts: TestAppOptions = {}): Promise<RewardsApp> {
   const paid: Payout[] = [];
   const t = await testApp({
+    ...opts,
     referrals: { network: NETWORK, rewards: { currency: 'USD', foldEveryMs: null }, ...opts.referrals },
     register(app) {
       app.instance(REWARD_KINDS, new NamedRegistry<RewardKind>('reward_kind').register(moneyRewardKind('USD')).register(pointsKind(paid)));

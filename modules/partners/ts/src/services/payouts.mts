@@ -5,8 +5,9 @@
 // the amount back with a return line. Each step is safe to run twice.
 import type { AuditLog } from '@launchwrighthq/audit';
 import { type Db, isSqlState, SQLSTATE } from '@launchwrighthq/db';
-import { type Actor, type Clock, systemClock, z } from '@launchwrighthq/kernel';
+import { type Actor, type Clock, type EventBus, systemClock, z } from '@launchwrighthq/kernel';
 import { and, desc, eq } from 'drizzle-orm';
+import { payoutDecided } from '../events.mts';
 import { type PartnerRow, partners, payouts, type PayoutRow } from '../schema.mts';
 import { partnerError, partnerMissing } from './errors.mts';
 import type { LedgerService } from './ledger.mts';
@@ -31,6 +32,7 @@ export interface PayoutDeps {
   rails: RailRegistry;
   queue: () => RequestQueue;
   audit: () => AuditLog;
+  events?: () => Pick<EventBus, 'emit'>;
   /** The smallest request when the terms of a partner name none, in minor units. */
   minRequestMinor: number;
   clock?: Clock;
@@ -157,6 +159,7 @@ export class PayoutService {
         throw cause;
       });
     const paid = after as PayoutRow;
+    await this.decided(tx, paid, 'paid', actor);
     await this.deps.audit().record({ actor, action: 'partners.payout.pay', entity: 'partners.payout', entityId: paid.id, before: auditView(before), after: auditView(paid), tenantId: paid.tenantId }, { tx });
     return paid;
   }
@@ -171,9 +174,16 @@ export class PayoutService {
       .where(and(eq(payouts.id, before.id), eq(payouts.state, 'pending')))
       .returning();
     const rejected = after as PayoutRow;
+    await this.decided(tx, rejected, 'rejected', actor);
     await this.deps.ledger.giveBack(tx, { tenantId: rejected.tenantId, partnerId: rejected.partnerId, payoutId: rejected.id, amountMinor: rejected.amountMinor, currency: rejected.currency, at: now });
     await this.deps.audit().record({ actor, action: 'partners.payout.reject', entity: 'partners.payout', entityId: rejected.id, before: auditView(before), after: { ...auditView(rejected), reason }, tenantId: rejected.tenantId }, { tx });
     return rejected;
+  }
+
+  /** Emits `partners.payout_decided` in the transaction of the decision. */
+  private async decided(tx: Db, p: PayoutRow, state: 'paid' | 'rejected', actor: Actor): Promise<void> {
+    const { id: payoutId, partnerId, tenantId, amountMinor, currency, rail, txHash } = p;
+    await this.deps.events?.().emit(payoutDecided, { payoutId, partnerId, tenantId, state, amountMinor, currency, rail, txHash, actorId: actor.userId }, { tx });
   }
 
   /** The review detail of a payout request: the payout and the balance it leaves. */

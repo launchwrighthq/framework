@@ -4,7 +4,7 @@
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PARTNER_SIGN_IN, type PartnerRow } from '../../../src/index.mts';
-import { botLinks, facts, type LinkRow, ledger, links, partnerBots } from '../../../src/schema.mts';
+import { botLinks, facts, type LinkRow, ledger, links, partnerBots, partners } from '../../../src/schema.mts';
 import { type Jar, tokenOf } from '../../support/app.mts';
 import { type GrowthApp, growthApp, PARTNER_HOST, TENANT } from '../../support/growth.mts';
 
@@ -16,6 +16,7 @@ beforeEach(async () => {
   t = await growthApp();
   owner = await t.signUp('owner');
   partner = await t.partner(owner.userId);
+  await t.db.update(partners).set({ paymentsVisible: true }).where(eq(partners.id, partner.id));
   link = await t.link(partner, 'Spring');
 });
 afterEach(async () => {
@@ -57,7 +58,7 @@ describe('GET /v1/partner-console/links/:id/page', () => {
     const body = await res.json();
     expect(body.link).toMatchObject({ id: link.id, name: 'Spring', kind: 'direct' });
     expect(body.counters).toEqual({ newUsers: 2, returningUsers: 1, earnedMinor: 500 });
-    expect(body.strip).toEqual({ landsOn: { label: 'Main page', title: null, position: null, telegram: false }, registered: 2, day0: 1, nextDay: 1, returned: 1 });
+    expect(body.strip).toEqual({ landsOn: { label: 'Main page', title: null, position: null }, registered: 2, day0: 1, nextDay: 1, returned: 1 });
   });
 
   it('names the bot of a bot link, and no bot for a direct link', async () => {
@@ -84,7 +85,8 @@ describe('GET /v1/partner-console/links/:id/page', () => {
     const m = await t.signUp('member');
     await t.member(partner, m.userId, ['links.read']);
     const body = await (await t.call(`/v1/partner-console/links/${link.id}/page?range=all`, { host: PARTNER_HOST, jar: await session(m.userId) })).json();
-    expect(body.counters.earnedMinor).toBeNull();
+    expect(body.counters).toEqual({ newUsers: 2, returningUsers: 1 });
+    expect(body.link.counts).not.toHaveProperty('revenueMinor');
   });
 
   it('answers 404 for a link of another partner', async () => {

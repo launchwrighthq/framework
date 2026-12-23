@@ -5,6 +5,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type Answers, type ConsoleCall, mountPartner } from '../../../support/console.tsx';
+import { PAYMENT_KEYS, withoutKeys } from '../../../support/console/hidden-figures.mts';
 import { ALL_LEAVES, makeOverview, makeSettlements } from '../../../support/console/partner-pages.mts';
 
 afterEach(() => cleanup());
@@ -30,6 +31,16 @@ describe('Overview page', () => {
     expect(widgetTitles()).toEqual(DEFAULT_TITLES);
     expect(await screen.findByText('Revenue share 25%')).toBeTruthy();
     expect(await screen.findByText('$712.30')).toBeTruthy();
+  });
+
+  it('draws no payment tile, column or widget for an answer without the payment figures', async () => {
+    const leaves = ALL_LEAVES.filter((l) => l !== 'payments.read');
+    mountPartner('/', leaves, { ...ANSWERS, 'GET /overview': withoutKeys(makeOverview(), PAYMENT_KEYS) }, { features: ['payments'] });
+    const byLink = await screen.findByRole('region', { name: 'By link' });
+    await within(byLink).findByText('Default');
+    expect(widgetTitles()).not.toContain('Payments');
+    const board = document.body.textContent ?? '';
+    for (const word of ['Net revenue', 'Paying', 'Paid first', '$0.00', 'NaN', 'undefined']) expect(board).not.toContain(word);
   });
 
   it('reads one part of the overview per widget over 30 days', async () => {

@@ -24,7 +24,7 @@ const PAGE: LinkPageView = {
   link: LINK,
   currency: 'USD',
   counters: { newUsers: 412, returningUsers: 96, earnedMinor: 56160 },
-  strip: { landsOn: { label: 'Podcast', title: 'Midnight Files', position: null, telegram: false }, registered: 412, day0: 206, nextDay: 103, returned: 82 },
+  strip: { landsOn: { label: 'Podcast', title: 'Midnight Files', position: null }, registered: 412, day0: 206, nextDay: 103, returned: 82 },
   botId: null,
 };
 const ANSWERS: Answers = {
@@ -36,7 +36,6 @@ const ANSWERS: Answers = {
   'POST /links': LINK,
   [`PATCH /links/${LINK.id}`]: LINK,
   [`GET /links/${LINK.id}/landing`]: { placement: PLACEMENT },
-  [`PUT /links/${LINK.id}/landing`]: { placement: PLACEMENT },
   [`GET /links/${LINK.id}/landing/funnel`]: FUNNEL,
   [`GET /links/${LINK.id}/page`]: PAGE,
   'GET /overview': makeOverview(),
@@ -54,15 +53,17 @@ async function newLandingLink() {
 }
 
 describe('Landing link', () => {
-  it('makes a landing link and then its placement with the variant, doors and domain', async () => {
+  it('makes a landing link with its variant, doors and domain in one request', async () => {
     const { calls, dialog } = await newLandingLink();
     fireEvent.change(within(dialog).getByLabelText('Landing'), { target: { value: CARD.id } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Telegram' }));
     fireEvent.change(await within(dialog).findByLabelText('Domain'), { target: { value: DOMAIN_OPTIONS.rows[0]?.id } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create link' }));
-    await waitFor(() => expect(calls.find((c) => c.method === 'PUT' && c.path === `/links/${LINK.id}/landing`)).toBeTruthy());
-    expect(calls.find((c) => c.method === 'POST' && c.path === '/links')?.body).toMatchObject({ name: 'Midnight Files landing', kind: 'landing', target: null, domain: DOMAIN_OPTIONS.rows[0]?.id });
-    expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ door: 'telegram', secondaryDoor: null, opensIn: 'same', offerDelayS: 8, offerHours: 24, language: null, variants: [{ landingId: CARD.id, variant: 'a', weight: 100 }] });
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST' && c.path === '/links')).toBeTruthy());
+    const body = calls.find((c) => c.method === 'POST' && c.path === '/links')?.body as { landing: unknown };
+    expect(body).toMatchObject({ name: 'Midnight Files landing', kind: 'landing', target: null, domain: DOMAIN_OPTIONS.rows[0]?.id });
+    expect(calls.some((c) => c.method === 'PUT')).toBe(false);
+    expect(body.landing).toEqual({ door: 'telegram', secondaryDoor: null, opensIn: 'same', offerDelayS: 8, offerHours: 24, language: null, variants: [{ landingId: CARD.id, variant: 'a', weight: 100 }] });
   });
 
   it('offers only live landings and keeps a waiting domain from the pick', async () => {
@@ -93,7 +94,7 @@ describe('Landing link', () => {
     fireEvent.change(within(dialog).getByLabelText('Weight of variant 1, %'), { target: { value: '60' } });
     fireEvent.change(within(dialog).getByLabelText('Weight of variant 2, %'), { target: { value: '40' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect((calls.find((c) => c.method === 'PUT')?.body as { variants: unknown }).variants).toEqual([
+    await waitFor(() => expect((calls.find((c) => c.method === 'PATCH')?.body as { landing: { variants: unknown } } | undefined)?.landing.variants).toEqual([
       { landingId: CARD.id, variant: 'a', weight: 60 },
       { landingId: CARD.id, variant: 'b', weight: 40 },
     ]));

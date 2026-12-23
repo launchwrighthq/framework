@@ -51,6 +51,16 @@ describe('Events page', () => {
     expect(await screen.findByRole('dialog', { name: `Delivery ${DELIVERY_ID.slice(0, 8)}` })).toBeTruthy();
   });
 
+  it('names the deliveries of an event without a way to open one for a member without integrations.read', async () => {
+    mountPartner('/events', ['events.read'], ANSWERS);
+    const grid = await screen.findByRole('table', { name: 'Events' });
+    fireEvent.click(await within(grid).findByText('Goal met: 3 episodes'));
+    const drawer = await screen.findByRole('dialog', { name: 'Goal met: 3 episodes' });
+    const list = within(drawer).getByRole('list', { name: 'Deliveries of the event' });
+    expect(within(list).getByText('Retrying')).toBeTruthy();
+    expect(within(list).queryByRole('button')).toBeNull();
+  });
+
   it('opens the timeline of a user in the drawer', async () => {
     mountPartner('/events', ALL_LEAVES, ANSWERS);
     const grid = await screen.findByRole('table', { name: 'Events' });

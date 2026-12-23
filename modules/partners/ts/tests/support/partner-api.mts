@@ -7,7 +7,7 @@ import { AUTH, AUTH_METHODS, type FakeMethod } from '@launchwrighthq/auth';
 import { consoleRoutes } from '@launchwrighthq/console';
 import { bindRequestTenant, DB, type Db } from '@launchwrighthq/db';
 import { snapshotDb } from '@launchwrighthq/db/testing';
-import { buildHonoApp, HTTP_MIDDLEWARE, type Middleware, type RouteTable } from '@launchwrighthq/http';
+import { buildHonoApp, HTTP_MIDDLEWARE, type Middleware, type RouteEntry, type RouteTable } from '@launchwrighthq/http';
 import { type App, CLOCK, createApp, jsonLogger } from '@launchwrighthq/kernel';
 import { type FakeClock, fakeClock } from '@launchwrighthq/kernel/testing';
 import { RBAC } from '@launchwrighthq/rbac';
@@ -35,6 +35,8 @@ export interface CallInit {
 
 export interface ApiApp {
   app: App;
+  /** Every route of the app. */
+  routes: readonly RouteEntry[];
   db: Db;
   clock: FakeClock;
   call(path: string, init?: CallInit): Promise<Response>;
@@ -99,6 +101,7 @@ export async function apiApp(opts: { start?: string } = {}): Promise<ApiApp> {
   let rpcId = 0;
   const out: ApiApp = {
     app,
+    routes: tables.flatMap((table) => table.routes),
     db: app.get(DB),
     clock,
     call,

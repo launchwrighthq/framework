@@ -1,18 +1,18 @@
 // The twin routes of the Settlements page: the page data at `/settlements`, the quote of a request
 // and the request itself. An operator reads the page through the twin route and never requests a
 // payout for a partner.
-import { twinEndpoints } from '@launchwrighthq/console';
 import { DB } from '@launchwrighthq/db';
 import { CLOCK, z } from '@launchwrighthq/kernel';
-import { partnerRow, type PartnerOrg, type PartnerScope, scopeActor } from '../partner/services/kind.mts';
+import { partnerRow, type PartnerScope, scopeActor } from '../partner/services/kind.mts';
 import { partnerError } from '../services/errors.mts';
 import { rangeField, rangeWindow } from '../services/facts-range.mts';
+import { figureTwin, payments } from '../services/figure-marks.mts';
 import { EARNING_GROUPS } from '../services/ledger-read.mts';
 import { type PayoutLine, payoutLine, settlementsPage } from '../services/payouts-page.mts';
 import { PARTNER_MONEY_CONFIG, PARTNER_PAYOUTS, PARTNER_RAILS, PARTNER_TERMS } from '../services/payouts-setup.mts';
 import { PAYOUT_MODELS } from '../schema.mts';
 
-const twin = twinEndpoints<PartnerOrg>();
+const twin = figureTwin;
 const DAY_MS = 86_400_000;
 const iso = (d: Date | null): string | null => d?.toISOString() ?? null;
 
@@ -43,7 +43,7 @@ export const payoutLineView = (p: PayoutLine): PayoutLineView => ({
 
 const earningsRowSchema = z.object({
   start: z.string(),
-  payments: z.number().int(),
+  payments: payments(z.number().int()),
   goals: z.number().int(),
   earnedMinor: z.number().int(),
   refundsMinor: z.number().int(),
@@ -67,6 +67,10 @@ export const settlementsSchema = z.object({
   }),
   balance: z.object({ availableMinor: z.number().int(), pendingMinor: z.number().int(), nextUnlockAt: z.string().nullable(), minimumMinor: z.number().int() }),
   earned: z.object({ totalMinor: z.number().int(), inRangeMinor: z.number().int() }),
+  /** Each count of payments is absent for a viewer without payments. The count of shares from a payment without its fee (`net`) and from its price (`price`). */
+  shareBases: payments(z.object({ net: z.number().int(), price: z.number().int() })),
+  /** The payments that wait for an exchange rate, and their currencies. */
+  waiting: payments(z.object({ payments: z.number().int(), currencies: z.array(z.string()) })),
   withdrawn: z.object({ minor: z.number().int(), lastAt: z.string().nullable() }),
   /** The wallet that a manager set. */
   wallet: z.object({ rail: z.string(), label: z.string(), address: z.string() }).nullable(),

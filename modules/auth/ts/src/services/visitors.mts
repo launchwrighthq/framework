@@ -65,6 +65,16 @@ export class VisitorService {
     return row;
   }
 
+  /** The visitor row of an id, or undefined. */
+  async get(tenantId: string, id: string): Promise<VisitorRow | undefined> {
+    const [row] = await this.db
+      .select()
+      .from(visitors)
+      .where(and(eq(visitors.tenantId, tenantId), eq(visitors.id, id)))
+      .limit(1);
+    return row;
+  }
+
   /**
    * Reads or writes the row of a cookie value. The first touch with facts wins: a later touch
    * fills only an empty first touch of a visitor with no user, such as the row that a referral

@@ -35,6 +35,18 @@ describe('Settlements page', () => {
     expect(cells(earnings.querySelector('tbody tr'))).toEqual(['Dec 7 to Dec 13', '38', '0', '$296.40', '$0.00', '$296.40', '$296.40', '$0.00']);
   });
 
+  it('names what the share counts from and the payments that wait for a rate', async () => {
+    mountPartner('/settlements', ALL_LEAVES, { ...ANSWERS, 'GET /settlements': makeSettlements({ shareBases: { net: 30, price: 8 }, waiting: { payments: 3, currencies: ['EUR', 'XTR'] } }) });
+    expect(await screen.findByText('3 payments wait for an exchange rate (EUR, XTR). The earnings appear when the rate is known.')).toBeTruthy();
+    expect(screen.getByText('The share counts from the amount after the payment fee (30), or from the price when the payment names no fee (8).')).toBeTruthy();
+  });
+
+  it('shows no waiting line when every payment has a rate', async () => {
+    mountPartner('/settlements', ALL_LEAVES, ANSWERS);
+    expect(await screen.findByText('The share counts from the price of each payment.')).toBeTruthy();
+    expect(screen.queryByText(/exchange rate/)).toBeNull();
+  });
+
   it('shows the empty panel with the wallet icon while the manager has set no payout terms', async () => {
     mountPartner('/settlements', ALL_LEAVES, { ...ANSWERS, 'GET /settlements': makeSettlements({ visible: false }) });
     const empty = (await screen.findByText('No payouts yet')).closest('.lw-empty-state') as HTMLElement;

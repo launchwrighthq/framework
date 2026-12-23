@@ -10,10 +10,9 @@ import { sha256 } from '../drivers/pixel/contract.mts';
 import { deliveries, type IntegrationRow, type PartnerRow, type PostbackRow } from '../schema.mts';
 import { requestRecord } from './deliveries-send.mts';
 import { insertAttempt } from './deliveries-write.mts';
-import { rowFor } from './event-map.mts';
 import { refuseIntegration } from './integrations-rules.mts';
 import type { PostbackTransport, SendOutcome } from './integrations-tokens.mts';
-import { isPixelType, type PixelType, type PixelTypeDef, sendPixel, storedRows } from './pixels.mts';
+import { isPixelType, type PixelType, type PixelTypeDef, sendPixel, serverRow, storedRows } from './pixels.mts';
 import { buildRequest, sampleValues } from './postbacks-request.mts';
 
 /** The most test sends of one integration in one hour. */
@@ -37,7 +36,7 @@ async function sendTestPixel(deps: TestDeps, partner: PartnerRow, integration: I
   if ((integration.type === 'meta' || integration.type === 'tiktok') && typeof settings.testCode !== 'string') {
     refuseIntegration(400, 'no_test_code', 'Set the test event code of the vendor before a test send.');
   }
-  const row = rowFor(storedRows(integration.settings), kind);
+  const row = serverRow(integration.type, storedRows(integration.settings), kind);
   if (row === null) refuseIntegration(400, 'kind', `The integration does not send ${kind}.`, { kind });
   const identity = { externalId: sha256(`test-${partner.id}`), clickIds: { gclid: 'TeSt-gclid-001', ga_client_id: `${at.getTime() % 2_000_000_000}.${Math.floor(at.getTime() / 1000)}` } };
   const event = { key: kind, eventId: `test-${randomUUID()}`, at, identity, test: true };

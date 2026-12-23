@@ -6,6 +6,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import { afterEach, describe, expect, it } from 'vitest';
 import { type Answers, mountPartner, shownCells } from '../../../support/console.tsx';
 import { TAGS } from '../../../support/console/integration-pages.mts';
+import { PAYMENT_KEYS, withoutKeys } from '../../../support/console/hidden-figures.mts';
 import { ALL_LEAVES, LINK_OPTIONS, makeLink } from '../../../support/console/partner-pages.mts';
 
 afterEach(() => cleanup());
@@ -32,7 +33,15 @@ describe('Links page', () => {
     mountPartner('/links', ALL_LEAVES, ANSWERS);
     const grid = await screen.findByRole('table', { name: 'Links' });
     const row = (await within(grid).findByText('YouTube description')).closest('tr');
-    expect(shownCells(row).slice(1, 9)).toEqual(['Direct, main page', 'tracker', 'https://podcasts.example/?ref=p_abcCopy+1', 'Free month, 0 taken', '301', '214', '$4,410.75', 'Dec 12, 2026, 10:00:00 AM UTC']);
+    expect(shownCells(row).slice(1, 9)).toEqual(['Direct, main page', 'tracker', 'https://podcasts.example/?ref=p_abc&click_id={click_id}Copy+1', 'Free month, 0 taken', '301', '214', '$4,410.75', 'Dec 12, 2026, 10:00:00 AM UTC']);
+  });
+
+  it('draws no revenue column for rows without a revenue', async () => {
+    mountPartner('/links', ALL_LEAVES, { ...ANSWERS, 'GET /links': withoutKeys(LIST, PAYMENT_KEYS) });
+    const grid = await screen.findByRole('table', { name: 'Links' });
+    const row = (await within(grid).findByText('YouTube description')).closest('tr');
+    expect(shownCells(row).slice(5, 8)).toEqual(['301', '214', 'Dec 12, 2026, 10:00:00 AM UTC']);
+    expect(within(grid).queryByText('Net revenue')).toBeNull();
   });
 
   it('asks the server for the links of the tag that the Tags filter names', async () => {
@@ -74,7 +83,7 @@ describe('Links page', () => {
     mountPartner('/links', ALL_LEAVES, ANSWERS);
     fireEvent.click(await screen.findByRole('button', { name: 'All addresses of YouTube description' }));
     const dialog = await screen.findByRole('dialog', { name: 'Addresses of YouTube description' });
-    expect(within(dialog).getByText('https://t.me/podcasts_bot/app?startapp=r_p_abc')).toBeTruthy();
+    expect(within(dialog).getByText('https://t.me/podcasts_bot/app?startapp=p_abc__c_{click_id}')).toBeTruthy();
   });
 
   it('shows the empty grid with the link icon and New link, and no New link under a tag filter', async () => {

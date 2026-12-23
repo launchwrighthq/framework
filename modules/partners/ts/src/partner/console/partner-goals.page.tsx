@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
 // The Goals page of the partner console: the numbered goals with their condition and the users who
 // met each, "Show removed", and the goal sheet over the condition registry. A met goal is locked:
-// only its name changes. The server refuses a removal that an integration needs.
+// only its name changes. A price in the terms locks a goal for the partner and not for an operator.
+// The server refuses a removal that an integration needs.
 import { DataGrid, FormField, PrimaryAction, type RowAction, StatePill, TimeCell, useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
 import { Button, Checkbox, Input, RadioGroup, Sheet, useKitClass } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
@@ -17,12 +18,15 @@ export interface GoalRow {
   name: string;
   condition: { kind: string; params: Record<string, unknown> };
   met: number;
+  /** A user met the goal. */
   locked: boolean;
+  /** The terms in force pay for the goal. */
+  priced: boolean;
   removed: boolean;
   createdAt: string;
 }
 
-interface Condition {
+export interface Condition {
   name: string;
   label: string;
   /** The JSON schema of the parameters. */
@@ -33,12 +37,34 @@ const GOAL_NAME_MAX = 40;
 
 export const GOAL_REFUSALS: Record<string, string> = {
   'partners.goal.locked': 'Somebody met this goal: only its name changes.',
+  'partners.goal.priced': 'This goal has a price in the terms: only its name changes.',
   'partners.goal.needed': 'An integration reports this goal. Change the integration first.',
   'partners.goal.cap': 'The partner has the most goals it may have.',
   'partners.goal.condition': 'The condition or its values are wrong.',
   'partners.goal.duplicate': 'A goal with this condition exists.',
+  'partners.goal.payments': 'A goal on payments needs the right to see payments.',
   'partners.goal.name': 'A goal name has 1 to 40 characters.',
 };
+
+const PRICE_LOCK = 'It has a price: only its name changes.';
+
+/** Why only the name of a goal changes for the viewer, or null when its condition changes too. */
+export function lockReason(g: Pick<GoalRow, 'locked' | 'priced'>, viewer: { operator: boolean }): string | null {
+  if (g.locked) return 'A user met it: only its name changes.';
+  return g.priced && !viewer.operator ? PRICE_LOCK : null;
+}
+
+/** The line under the name of a goal: its lock, or for an operator the lock that the partner has. */
+function lockNote(g: GoalRow, viewer: { operator: boolean }): string | null {
+  if (g.removed) return null;
+  return lockReason(g, viewer) ?? (g.priced ? 'It has a price: the partner changes only its name.' : null);
+}
+
+/** What a removal does to the goal and its number. */
+function removalNote(g: GoalRow): string {
+  if (g.priced) return 'Its price ends now, in a new version of the terms. The goal shows under Show removed.';
+  return g.locked ? 'The goal keeps its facts and shows under Show removed.' : 'Nobody met it, so its number is free again.';
+}
 
 /** The condition in words: its label and its parameters. */
 export function conditionText(c: GoalRow['condition'], conditions: readonly Condition[]): string {
@@ -74,19 +100,23 @@ function GoalSheet({ conditions, goal, onClose, onDone }: { conditions: readonly
   const [params, setParams] = useState<Record<string, unknown>>(goal?.condition.params ?? {});
   const [name, setName] = useState<string | null>(goal?.name ?? null);
   const inputClass = useKitClass('input');
+  const lock = goal === undefined ? null : lockReason(goal, scope);
   const condition = conditions.find((c) => c.name === kind);
   const shownName = name ?? (condition === undefined ? '' : conditionText({ kind, params }, conditions).slice(0, 40));
   const save = useWrite(
     () => {
-      const body = { name: shownName, ...(goal?.locked === true ? {} : { condition: { kind, params } }) };
+      const body = { name: shownName, ...(lock !== null ? {} : { condition: { kind, params } }) };
       return goal === undefined ? client.post(scope.path('/goals'), body) : client.request('PATCH', scope.path(`/goals/${goal.number}`), { body });
     },
     { done: goal === undefined ? 'The goal is added.' : 'The goal is saved.', refusals: GOAL_REFUSALS, onDone },
   );
   return (
     <Sheet open onClose={onClose} title={goal === undefined ? 'New goal' : `Goal ${goal.number}`} description={goal === undefined ? 'The number is given on Save.' : undefined}>
-      {goal?.locked === true ? (
-        <p>{conditionText(goal.condition, conditions)}</p>
+      {goal !== undefined && lock !== null ? (
+        <>
+          <p>{conditionText(goal.condition, conditions)}</p>
+          <small>{lock}</small>
+        </>
       ) : (
         <>
           <RadioGroup
@@ -131,11 +161,11 @@ export function GoalsPanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {
     !write || g.removed
       ? []
       : [
-          { id: 'edit', label: g.locked ? 'Rename' : 'Edit', run: () => setSheet(g) },
-          { id: 'remove', label: 'Remove', danger: true, confirm: { title: `Remove ${g.name}?`, body: g.locked ? 'The goal keeps its facts and shows under Show removed.' : 'Nobody met it, so its number is free again.', danger: true }, run: async () => {
+          { id: 'edit', label: lockReason(g, scope) !== null ? 'Rename' : 'Edit', run: () => setSheet(g) },
+          ...(g.priced && !scope.operator ? [] : [{ id: 'remove', label: 'Remove', danger: true, confirm: { title: `Remove ${g.name}?`, body: removalNote(g), danger: true }, run: async () => {
               await remove.run(g);
             },
-          },
+          }]),
         ];
   const create = write && known.length > 0 && (live ?? 0) < (list.data?.max ?? 0) ? { label: 'New goal', onClick: () => setSheet('new') } : undefined;
   return (
@@ -161,8 +191,11 @@ export function GoalsPanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {
             label: 'Name',
             sortable: true,
             render: (g) => (
-              <span>
-                {g.name} {g.locked ? <StatePill tone="info">Locked</StatePill> : null} {g.removed ? <StatePill tone="error">Removed</StatePill> : null}
+              <span className="lw-partners-stack">
+                <span>
+                  {g.name} {lockReason(g, scope) !== null ? <StatePill tone="info">Locked</StatePill> : null} {g.removed ? <StatePill tone="error">Removed</StatePill> : null}
+                </span>
+                {lockNote(g, scope) !== null ? <small>{lockNote(g, scope)}</small> : null}
               </span>
             ),
           },

@@ -18,7 +18,7 @@ const NETWORK: UserNetworkView = {
     { depth: 1, rate: 1000, people: 3, pending: 1, earned: { money: 120 } },
     { depth: 2, rate: 500, people: 5, pending: 0, earned: {} },
   ],
-  totals: [{ kind: 'money', earned: 120, claimed: 20, cancelled: 0, toClaim: 100, display: '$1.00' }],
+  totals: [{ kind: 'money', earned: 120, claimed: 20, cancelled: 0, held: 15, toClaim: 85, display: '$0.85' }],
 };
 
 const answers = { [`GET /referrals/network/${USER}`]: NETWORK };
@@ -36,7 +36,7 @@ describe('Referral network page', () => {
   it('shows the reward totals and links the inviter to their own network', async () => {
     mountReferrals(`/referrals/network?user=${USER}`, ['referrals.read'], answers);
     const totals = await screen.findByRole('table', { name: 'Reward totals' });
-    expect(cells(totals.querySelector('tbody tr'))).toEqual(['money', '120', '20', '0', '$1.00']);
+    expect(cells(totals.querySelector('tbody tr'))).toEqual(['money', '120', '20', '0', '15', '$0.85']);
     expect(screen.getByRole('link', { name: shortId(INVITER) }).getAttribute('href')).toBe(`/referrals/network?user=${INVITER}`);
   });
 

@@ -5,6 +5,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import { afterEach, describe, expect, it } from 'vitest';
 import { type Answers, cells, mountPartner } from '../../../support/console.tsx';
 import { CAMPAIGN_ID, LINK_2, makeCampaign, makeCampaignPage } from '../../../support/console/campaign-pages.mts';
+import { EARNING_KEYS, PAYMENT_KEYS, withoutKeys } from '../../../support/console/hidden-figures.mts';
 import { ALL_LEAVES, makeLink } from '../../../support/console/partner-pages.mts';
 
 afterEach(() => cleanup());
@@ -52,6 +53,15 @@ describe('Campaign page', () => {
     expect(cells(byLink.querySelector('tfoot tr'))).toEqual(['Total', '412', '100.0%', '58', '14.1%', '$2,104.60', '$5.11', '$36.29']);
     const byDay = screen.getByRole('table', { name: 'By lead day' });
     expect(cells(byDay.querySelector('tfoot tr'))).toEqual(['Total', '$126.73', '20', '$6.34', '6', '$21.12', '$220.58', '174.1%', '$11.03']);
+  });
+
+  it('keeps the spend and lead columns alone for an answer without payers and earnings', async () => {
+    mountPartner(PAGE, ALL_LEAVES, { ...ANSWERS, [`GET /campaigns/${CAMPAIGN_ID}`]: withoutKeys(makeCampaignPage(), [...PAYMENT_KEYS, ...EARNING_KEYS]) });
+    const byLink = await screen.findByRole('table', { name: 'By link' });
+    expect(cells(byLink.querySelector('tfoot tr'))).toEqual(['Total', '412', '100.0%']);
+    expect(cells(screen.getByRole('table', { name: 'By lead day' }).querySelector('tfoot tr'))).toEqual(['Total', '$126.73', '20', '$6.34']);
+    const page = document.body.textContent ?? '';
+    for (const word of ['Paid back', 'Paying', 'CAC', 'LTV', 'ROAS', 'NaN']) expect(page).not.toContain(word);
   });
 
   it('shows the network figures of an imported campaign without an Edit', async () => {

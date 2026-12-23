@@ -1,5 +1,7 @@
+import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ACTOR, insertPartner, world, type World } from '../../support/integrations.mts';
+import { integrations, partners, postbacks } from '../../../src/schema.mts';
+import { ACTOR, insertGoal, insertPartner, world, type World } from '../../support/integrations.mts';
 
 let w: World;
 beforeEach(async () => {
@@ -46,6 +48,44 @@ describe('PostbackService.create', () => {
     const partner = await insertPartner(w.db);
     const { integration } = await w.integrations.create(partner, { type: 'test', name: 'T', allLinks: true }, ACTOR);
     await expect(w.postbacks.create(partner, integration.id, GET, ACTOR)).rejects.toMatchObject({ code: 'partners.postback.type' });
+  });
+});
+
+describe('PostbackService.addIntegration', () => {
+  const PB = { type: 'postbacks', name: 'PB', allLinks: true };
+
+  it('writes the integration and its postbacks together and gives the secret', async () => {
+    const partner = await insertPartner(w.db);
+    await insertGoal(w.db, partner, 1);
+    const { integration, secret } = await w.postbacks.addIntegration(partner, { ...PB, goals: [1] }, [GET, { ...GET, allEvents: false, events: ['goal.1'] }], ACTOR);
+    expect(secret).toMatch(/^lwpb_/);
+    expect(integration.postbacks.map((p) => p.events)).toEqual([[], ['goal.1']]);
+  });
+
+  it.each([
+    ['a refused host', { url: 'https://private.example/pb?cid={click_id}' }, 'partners.postback.host'],
+    ['an event that the partner cannot send', { allEvents: false, events: ['goal.7'] }, 'partners.postback.event'],
+  ])('writes nothing when a postback has %s', async (_what, bad, code) => {
+    const partner = await insertPartner(w.db);
+    await expect(w.postbacks.addIntegration(partner, PB, [GET, { ...GET, ...bad }], ACTOR)).rejects.toMatchObject({ code });
+    expect(await w.db.select().from(integrations)).toEqual([]);
+    expect(await w.db.select().from(postbacks)).toEqual([]);
+  });
+
+  it('refuses postbacks on a type that has none', async () => {
+    const partner = await insertPartner(w.db);
+    await expect(w.postbacks.addIntegration(partner, { ...PB, type: 'test' }, [GET], ACTOR)).rejects.toMatchObject({ code: 'partners.postback.type' });
+  });
+});
+
+describe('PostbackService.update', () => {
+  it('keeps a kind that the terms withdrew and refuses a withdrawn kind that the edit adds', async () => {
+    const { partner, integration } = await postbacksIntegration();
+    const pb = await w.postbacks.create(partner, integration.id, { ...GET, allEvents: false, events: ['user.registered', 'user.paid'] }, ACTOR);
+    const [off] = await w.db.update(partners).set({ paymentsVisible: false }).where(eq(partners.id, partner.id)).returning();
+    await expect(w.postbacks.update(off!, pb.id, { active: false }, ACTOR)).resolves.toMatchObject({ active: false, events: ['user.registered', 'user.paid'] });
+    await expect(w.postbacks.update(off!, pb.id, { events: ['user.paid'] }, ACTOR)).resolves.toMatchObject({ events: ['user.paid'] });
+    await expect(w.postbacks.update(off!, pb.id, { events: ['user.paid', 'user.refunded'] }, ACTOR)).rejects.toMatchObject({ code: 'partners.postback.event' });
   });
 });
 

@@ -8,11 +8,15 @@ import { snapshotDb } from '@launchwrighthq/db/testing';
 import { buildHonoApp } from '@launchwrighthq/http';
 import { type App, type Actor, CLOCK, createApp, jsonLogger } from '@launchwrighthq/kernel';
 import { type FakeClock, fakeClock } from '@launchwrighthq/kernel/testing';
+import { outboxEvents } from '@launchwrighthq/queue';
 import { RBAC } from '@launchwrighthq/rbac';
 import { claims } from '@launchwrighthq/referrals';
+import { paymentsProvider, paymentsTables } from '@launchwrighthq/payments';
+import { asc, eq } from 'drizzle-orm';
 import { partnersConsole } from '../../src/console/index.mts';
 import { PARTNER_SIGN_IN, PARTNERS, type PartnerRow } from '../../src/index.mts';
 import { partnerConsoleRoutes } from '../../src/partner/index.mts';
+import { links, partners } from '../../src/schema.mts';
 import { PARTNER_LEDGER, PARTNER_PAYOUTS, PARTNER_REQUEST_QUEUE, PARTNER_TERMS } from '../../src/services/payouts-setup.mts';
 import type { RequestQueue } from '../../src/services/requests.mts';
 import { APP_HOST, appConfig, appProviders, appTables, Jar, PARTNER_HOST, SYSTEM, TENANT, tokenOf } from './app.mts';
@@ -28,18 +32,33 @@ export interface MoneyApp {
   partner(ownerId: string, slug?: string): Promise<PartnerRow>;
   /** A partner console session of a user. */
   session(userId: string): Promise<Jar>;
-  /** A claim of `invitee` through a partner link of `inviter`. */
+  /** A claim of `invitee` through a new link of the partner that `inviter` owns. */
   claim(inviterId: string, inviteeId: string): Promise<void>;
   close(): Promise<void>;
 }
 
 let roleSeq = 0;
+let linkSeq = 0;
 
 export const operatorActor = (userId: string): Actor => ({ userId, tenantId: TENANT, via: 'session' });
 
-export async function moneyApp(opts: { start?: string } = {}): Promise<MoneyApp> {
-  const db = await snapshotDb({ tables: appTables });
-  const app = createApp({ providers: appProviders(db), config: appConfig(), env: 'test', logger: jsonLogger({ write: () => undefined }) });
+export interface MoneyAppOptions {
+  start?: string;
+  /** Adds the `payments` module after `partners`, with this config. */
+  payments?: Record<string, unknown>;
+  /** Takes each log line of the app. */
+  log?: (line: string) => void;
+}
+
+export async function moneyApp(opts: MoneyAppOptions = {}): Promise<MoneyApp> {
+  const pays = opts.payments !== undefined;
+  const db = await snapshotDb({ tables: pays ? [...appTables, ...paymentsTables] : appTables });
+  const app = createApp({
+    providers: [...appProviders(db), ...(pays ? [paymentsProvider] : [])],
+    config: { ...appConfig(), ...(pays ? { payments: opts.payments } : {}) },
+    env: 'test',
+    logger: jsonLogger({ write: opts.log ?? (() => undefined) }),
+  });
   const clock = fakeClock(opts.start ?? '2026-03-02T10:00:00Z');
   app.instance(CLOCK, clock);
   await app.boot();
@@ -83,10 +102,13 @@ export async function moneyApp(opts: { start?: string } = {}): Promise<MoneyApp>
       return jar;
     },
     async claim(inviterId, inviteeId) {
-      await app
-        .get(DB)
-        .insert(claims)
-        .values({ tenantId: TENANT, inviterId, inviteeId, linkToken: `p-${inviteeId.slice(0, 8)}`, partnerLinkId: inviteeId, state: 'confirmed' });
+      const [partner] = await app.get(DB).select().from(partners).where(eq(partners.ownerId, inviterId));
+      if (partner === undefined) throw new Error(`user ${inviterId} owns no partner`);
+      linkSeq += 1;
+      const token = `p_test${linkSeq}`;
+      const [link] = await app.get(DB).insert(links).values({ tenantId: TENANT, partnerId: partner.id, code: linkSeq, name: `Link ${linkSeq}`, token, createdBy: 'seed' }).returning();
+      if (link === undefined) throw new Error('the link was not written');
+      await app.get(DB).insert(claims).values({ tenantId: TENANT, inviterId, inviteeId, linkToken: token, partnerLinkId: link.id, state: 'confirmed', claimedAt: clock.date() });
     },
     close: () => app.shutdown(),
   };
@@ -94,3 +116,9 @@ export async function moneyApp(opts: { start?: string } = {}): Promise<MoneyApp>
 }
 
 export const services = (t: MoneyApp) => ({ terms: t.app.get(PARTNER_TERMS), ledger: t.app.get(PARTNER_LEDGER), payouts: t.app.get(PARTNER_PAYOUTS) });
+
+/** The payloads of the outbox events with this name, in write order. */
+export async function eventsOf(db: Db, name: string): Promise<unknown[]> {
+  const rows = await db.select({ payload: outboxEvents.payload }).from(outboxEvents).where(eq(outboxEvents.name, name)).orderBy(asc(outboxEvents.occurredAt));
+  return rows.map((r) => r.payload);
+}

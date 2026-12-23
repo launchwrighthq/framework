@@ -41,7 +41,7 @@ export class EmailOtpMethod extends BaseDriver implements AuthMethod {
     if (ctx.ip !== undefined) await ctx.limit('email-otp.ip', this.config.perIp, ctx.ip);
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     const expiresAt = new Date(ctx.now().getTime() + this.config.ttlMs);
-    await ctx.challenges.saveCode(ctx.tenantId, to, codeHash(ctx, to, code), expiresAt);
+    await ctx.challenges.saveCode(ctx.tenantId, to, codeHash(ctx, to, code), expiresAt, { visitorId: ctx.visitorId });
     await ctx.deliver({ kind: 'email-otp', to, code, expiresAt, locale: ctx.locale });
     return { sent: true };
   }
@@ -50,9 +50,9 @@ export class EmailOtpMethod extends BaseDriver implements AuthMethod {
     const parsed = parseInput(verifyInput, input);
     const to = normalEmail(parsed.email);
     const use = await ctx.challenges.useCode(ctx.tenantId, to, codeHash(ctx, to, parsed.code), ctx.now(), this.config.attempts);
-    if (use === 'ok') return { provider: 'email', subject: to, email: to, emailVerified: true };
-    if (use === 'locked') throw authError(429, 'auth.code.locked', 'Too many wrong codes. Ask for a new code');
-    if (use === 'expired') throw authError(410, 'auth.code.expired', 'The code has expired. Ask for a new code');
+    if (use.ok) return { provider: 'email', subject: to, email: to, emailVerified: true, ...(use.visitorId !== null ? { visitorId: use.visitorId } : {}) };
+    if (use.reason === 'locked') throw authError(429, 'auth.code.locked', 'Too many wrong codes. Ask for a new code');
+    if (use.reason === 'expired') throw authError(410, 'auth.code.expired', 'The code has expired. Ask for a new code');
     throw invalidCredentials();
   }
 }

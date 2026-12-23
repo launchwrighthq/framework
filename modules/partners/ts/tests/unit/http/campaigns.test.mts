@@ -1,7 +1,8 @@
 // The twin routes of the Campaigns page: one handler for the member on the partner host and for the
 // operator on the operator console. Days are relative to the real today, as the claims are.
+import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { PARTNER_SIGN_IN, PARTNER_TERMS, type PartnerRow } from '../../../src/index.mts';
+import { PARTNER_SIGN_IN, PARTNER_TERMS, type PartnerRow, partners } from '../../../src/index.mts';
 import { addDays, utcDay } from '../../../src/services/campaign-spend.mts';
 import { type Jar, tokenOf } from '../../support/app.mts';
 import { ACTOR, type CampaignsApp, campaignsApp, insertClaim } from '../../support/campaigns.mts';
@@ -16,6 +17,7 @@ beforeEach(async () => {
   t = await campaignsApp();
   owner = await t.signUp('owner');
   partner = await t.partner(owner.userId);
+  await t.db.update(partners).set({ paymentsVisible: true }).where(eq(partners.id, partner.id));
   link = (await t.link(partner, 'Spring')).id;
 });
 afterEach(async () => {
@@ -74,6 +76,30 @@ describe('GET /v1/partner-console/campaigns', () => {
     expect(member.rows[0].figures).toMatchObject({ leads: 1, spendMinor: 3000, cplMinor: 3000 });
     expect(member.rows[0].figures.our).toBeUndefined();
     expect(op.rows[0].figures).toEqual({ ...member.rows[0].figures, our: { netMinor: 0, netPerLeadMinor: 0, roasBp: 0 } });
+  });
+
+  it('leaves the payers and the earnings out for a member with campaigns.read alone', async () => {
+    const made = await (await kind('/campaigns', await session(owner.userId), body())).json();
+    await insertClaim(t.db, partner, { linkId: link, day: addDays(today, -1) });
+    const m = await t.signUp('viewer');
+    await t.member(partner, m.userId, ['campaigns.read']);
+    const jar = await session(m.userId);
+    const list = await (await kind('/campaigns?range=all', jar)).json();
+    const open = { spendMinor: 3000, leads: 1, cplMinor: 3000 };
+    expect([list.rows[0].figures, list.rows[0].range, list.totals.range]).toEqual([open, open, open]);
+    const page = await (await kind(`/campaigns/${made.id}`, jar)).json();
+    expect(Object.keys(page).sort()).toEqual(['byLink', 'campaign', 'cumulative', 'funnels', 'leadDays', 'network']);
+    expect(Object.keys(page.leadDays[0]).sort()).toEqual(['cplMinor', 'day', 'leads', 'spendMinor']);
+    expect(Object.keys(page.cumulative[0]).sort()).toEqual(['day', 'spendMinor']);
+    expect(Object.keys(page.byLink[0]).sort()).toEqual(['code', 'id', 'leads', 'name']);
+  });
+
+  it('gives the earnings without the payers to a member with settlements.read', async () => {
+    await kind('/campaigns', await session(owner.userId), body());
+    const m = await t.signUp('viewer');
+    await t.member(partner, m.userId, ['campaigns.read', 'settlements.read']);
+    const { figures } = (await (await kind('/campaigns?range=all', await session(m.userId))).json()).rows[0];
+    expect(Object.keys(figures).sort()).toEqual(['cplMinor', 'leads', 'ltvMinor', 'profitMinor', 'returnMinor', 'roasBp', 'roiBp', 'spendMinor']);
   });
 
   it('filters the list by the name of a tag', async () => {

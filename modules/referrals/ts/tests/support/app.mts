@@ -8,6 +8,7 @@ import { DB, type Db, dbProvider, DEFAULT_TENANT_ID } from '@launchwrighthq/db';
 import { snapshotDb, snapshotDbProvider } from '@launchwrighthq/db/testing';
 import { type App, CLOCK, type Clock, createApp, type EventDef } from '@launchwrighthq/kernel';
 import { mailProvider } from '@launchwrighthq/mail';
+import { paymentsProvider, paymentsTables } from '@launchwrighthq/payments';
 import { outboxEvents, queueProvider, queueTables } from '@launchwrighthq/queue';
 import { rbacProvider, rolePermissions, roles, userRoles } from '@launchwrighthq/rbac';
 import { secretsProvider } from '@launchwrighthq/secrets';
@@ -31,14 +32,16 @@ export interface TestApp {
 export interface TestAppOptions {
   referrals?: Record<string, unknown>;
   clock?: Clock;
+  /** Adds the `payments` module with this config. */
+  payments?: Record<string, unknown>;
   register?: (app: App) => void;
 }
 
 /** Boots the app. */
 export async function testApp(opts: TestAppOptions = {}): Promise<TestApp> {
-  const db = await snapshotDb({ tables: [...queueTables, ...authTables, roles, rolePermissions, userRoles, auditLog, ...referralsTables] });
+  const db = await snapshotDb({ tables: [...queueTables, ...authTables, roles, rolePermissions, userRoles, auditLog, ...referralsTables, ...(opts.payments === undefined ? [] : paymentsTables)] });
   const app = createApp({
-    providers: [dbProvider, snapshotDbProvider(db), queueProvider, rbacProvider, auditProvider, secretsProvider, mailProvider, cacheProvider, authProvider, referralsProvider],
+    providers: [dbProvider, snapshotDbProvider(db), queueProvider, rbacProvider, auditProvider, secretsProvider, mailProvider, cacheProvider, authProvider, referralsProvider, ...(opts.payments === undefined ? [] : [paymentsProvider])],
     config: {
       db: { driver: 'pglite', defaultTenant: true },
       queue: { default: 'postgres', outbox: { relay: false }, retention: { enabled: false }, scheduler: { enabled: false } },
@@ -47,6 +50,7 @@ export async function testApp(opts: TestAppOptions = {}): Promise<TestApp> {
       cache: { default: 'memory' },
       auth: { secret: 'a-test-secret-that-is-long-enough-1234', methods: { default: 'fake', drivers: { fake: {} } } },
       referrals: { ...opts.referrals },
+      ...(opts.payments === undefined ? {} : { payments: opts.payments }),
     },
   });
   if (opts.clock) app.instance(CLOCK, opts.clock);

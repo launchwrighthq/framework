@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { Db } from '@launchwrighthq/db';
 import { describe, expect, it } from 'vitest';
-import { parsePerson, parseReferralsPage, parseTree } from '../../../src/client/index.mts';
-import { rewards } from '../../../src/index.mts';
+import { parsePerson, parseRates, parseReferralsPage, parseTree } from '../../../src/client/index.mts';
+import { PERSON_PHOTOS, rewards } from '../../../src/index.mts';
 import { insertClaim } from '../../../src/testing/index.mts';
 import { routesApp, routesDb, TENANT } from '../../support/routes.mts';
 
@@ -44,9 +44,27 @@ describe('GET /v1/referrals', () => {
     const one = parseReferralsPage(await (await t.request('/v1/referrals?depth=1', { token: root.token })).json());
     const two = parseReferralsPage(await (await t.request('/v1/referrals?depth=2', { token: root.token })).json());
     expect([one, two]).toEqual([
-      { depth: 1, people: [{ id: claim.id, depth: 1, pending: false, name: 'Friend', joinedAt: claim.claimedAt.toISOString(), earned: { money: 70 } }], total: 1, cursor: null },
-      { depth: 2, people: [{ id: below.id, depth: 2, pending: true, name: null, joinedAt: below.claimedAt.toISOString(), earned: { money: 5 } }], total: 1, cursor: null },
+      { depth: 1, people: [{ id: claim.id, parentId: null, depth: 1, pending: false, name: 'Friend', photoUrl: null, joinedAt: claim.claimedAt.toISOString(), earned: { money: 70 }, valueMinor: 70 }], total: 1, currency: 'USD', cursor: null },
+      { depth: 2, people: [{ id: below.id, parentId: claim.id, depth: 2, pending: true, name: null, photoUrl: null, joinedAt: below.claimedAt.toISOString(), earned: { money: 5 }, valueMinor: 5 }], total: 1, currency: 'USD', cursor: null },
     ]);
+  });
+
+  it('answers the people of every level for depth=all, level 1 first', async () => {
+    const t = await routesApp(url, { referrals: { network: NETWORK } });
+    const root = await t.signUp('all-levels');
+    const a = await insertClaim(t.db, { inviterId: root.userId, state: 'confirmed' });
+    const b = await insertClaim(t.db, { inviterId: a.inviteeId, state: 'confirmed' });
+    const page = parseReferralsPage(await (await t.request('/v1/referrals?depth=all', { token: root.token })).json());
+    expect([page.depth, page.total, page.people.map((p) => p.id)]).toEqual([null, 2, [a.id, b.id]]);
+  });
+
+  it('gives the photo that the product bound for a person', async () => {
+    const photoOf = (userId: string) => `https://cdn.example.com/${userId}.jpg`;
+    const t = await routesApp(url, { register: (app) => app.instance(PERSON_PHOTOS, { urls: async (_tenantId, userIds) => new Map(userIds.map((id) => [id, photoOf(id)])) }) });
+    const root = await t.signUp('photos');
+    const friend = await insertClaim(t.db, { inviterId: root.userId, state: 'confirmed' });
+    const page = parseReferralsPage(await (await t.request('/v1/referrals', { token: root.token })).json());
+    expect(page.people.map((p) => [p.id, p.photoUrl])).toEqual([[friend.id, photoOf(friend.inviteeId)]]);
   });
 
   it('pages 25 people in pages of 20 without a gap or a repeat', async () => {
@@ -93,6 +111,28 @@ describe('GET /v1/referrals/tree', () => {
   });
 });
 
+describe('GET /v1/referrals/tree?people=1', () => {
+  it('answers the people in columns, each parent before its people', async () => {
+    const t = await routesApp(url, { referrals: { network: NETWORK } });
+    const root = await t.signUp('columns');
+    const friend = await t.signUp('columns-friend', { name: 'Friend' });
+    const a = await insertClaim(t.db, { inviterId: root.userId, inviteeId: friend.userId, state: 'confirmed' });
+    const b = await insertClaim(t.db, { inviterId: friend.userId, state: 'pending' });
+    await insertReward(t.db, root.userId, friend.userId, { depth: 1, amount: 40 });
+    const tree = parseTree(await (await t.request('/v1/referrals/tree?people=1', { token: root.token })).json());
+    expect(tree.people).toEqual({ ids: [a.id, b.id], parent: [-1, 0], depth: [1, 2], pending: [false, true], name: ['Friend', null], valueMinor: [40, 0], currency: 'USD', truncated: false });
+    expect(tree.levels.map((l) => l.people)).toEqual([1, 1]);
+  });
+});
+
+describe('GET /v1/referrals/rates', () => {
+  it('answers one rate per level to a guest', async () => {
+    const t = await routesApp(url, { referrals: { network: NETWORK } });
+    const res = await t.request('/v1/referrals/rates');
+    expect([res.status, parseRates(await res.json())]).toEqual([200, { rates: NETWORK.rates }]);
+  });
+});
+
 describe('GET /v1/referrals/people/:id', () => {
   it('answers a person two levels down with the reward lines from that person', async () => {
     const t = await routesApp(url, { referrals: { network: NETWORK } });
@@ -121,11 +161,24 @@ describe('GET /v1/referrals/people/:id', () => {
     expect((await t.request(`/v1/referrals/people/${c.id}`, { token: root.token })).status).toBe(404);
   });
 
-  it('answers 404 for a person under a rejected claim', async () => {
+  it('answers a rejected friend and a person below as pending, with the parent', async () => {
     const t = await routesApp(url, { referrals: { network: NETWORK } });
     const root = await t.signUp('rejecter');
     const a = await insertClaim(t.db, { inviterId: root.userId, state: 'rejected' });
     const b = await insertClaim(t.db, { inviterId: a.inviteeId, state: 'confirmed' });
+    const read = async (id: string) => parsePerson(await (await t.request(`/v1/referrals/people/${id}`, { token: root.token })).json()).person;
+    const people = [await read(a.id), await read(b.id)];
+    expect(people.map((p) => [p.depth, p.pending, p.parentId])).toEqual([
+      [1, true, null],
+      [2, true, a.id],
+    ]);
+  });
+
+  it('answers 404 for a rejected person below level 1', async () => {
+    const t = await routesApp(url, { referrals: { network: NETWORK } });
+    const root = await t.signUp('grand');
+    const a = await insertClaim(t.db, { inviterId: root.userId, state: 'confirmed' });
+    const b = await insertClaim(t.db, { inviterId: a.inviteeId, state: 'rejected' });
     expect((await t.request(`/v1/referrals/people/${b.id}`, { token: root.token })).status).toBe(404);
   });
 });

@@ -149,6 +149,14 @@ describe('/v1/console/referrals/rates', () => {
     expect(row).toMatchObject({ actorId: WRITER, entityId: change.id, before: { rates: NETWORK.rates, source: 'config' }, after: { rates: [1500, 250], reason: 'December push' } });
   });
 
+  it('gives one rate per level after the depth grew, and saves that list', async () => {
+    const fromAt = new Date('2026-12-01T00:00:00Z');
+    await db().insert(rateHistory).values({ tenantId: T1, rates: [2000], fromAt, createdAt: fromAt });
+    const now = await body<RatesView>(await t.call(READER, '/v1/console/referrals/rates'));
+    expect(now).toEqual({ depth: NETWORK.depth, rates: [2000, NETWORK.rates[1]], source: 'history', fromAt: fromAt.toISOString() });
+    expect((await t.call(WRITER, '/v1/console/referrals/rates', json('PUT', { rates: now.rates, reason: 'two levels' }))).status).toBe(200);
+  });
+
   it('refuses a rate list that does not hold one rate per level and writes no row', async () => {
     const res = await t.call(WRITER, '/v1/console/referrals/rates', json('PUT', { rates: [1500], reason: 'one level' }));
     expect(res.status).toBe(400);

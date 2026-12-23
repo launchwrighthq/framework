@@ -16,6 +16,7 @@
     { "path": "../../http/ts" },
     { "path": "../../kernel/ts" },
     { "path": "../../mail/ts" },
+    { "path": "../../payments/ts" },
     { "path": "../../queue/ts" },
     { "path": "../../ratelimit/ts" },
     { "path": "../../rbac/ts" },

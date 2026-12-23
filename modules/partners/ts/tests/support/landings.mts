@@ -100,7 +100,8 @@ let roleSeq = 0;
 
 export const actorOf = (userId: string): Actor => ({ userId, tenantId: TENANT, via: 'session' });
 
-export async function landingsApp(opts: { start?: string } = {}): Promise<LandingsApp> {
+/** `bot` is the bot of the share URLs; without it a Telegram door has no address. */
+export async function landingsApp(opts: { start?: string; bot?: string } = {}): Promise<LandingsApp> {
   const db = await snapshotDb({ tables: appTables });
   const files = new Map<string, Uint8Array>();
   const wiring = provider({
@@ -120,6 +121,7 @@ export async function landingsApp(opts: { start?: string } = {}): Promise<Landin
   });
   const config = appConfig();
   config.auth = { ...(config.auth as Record<string, unknown>), baseUrl: `https://${APP_HOST}` };
+  if (opts.bot !== undefined) config.referrals = { ...(config.referrals as Record<string, unknown>), share: { bot: opts.bot } };
   const app = createApp({ providers: [...appProviders(db), wiring, product], config, env: 'test', logger: jsonLogger({ write: () => undefined }) });
   const clock = fakeClock(opts.start ?? '2026-03-02T10:00:00Z');
   app.instance(CLOCK, clock);

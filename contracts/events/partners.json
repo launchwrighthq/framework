@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://launchwright.dev/contracts/events/partners.json",
   "title": "partners events",
-  "description": "The events of the partners module. PartnerService and MemberService emit each event through the kernel event bus in the transaction of the change. One entry of $defs per event name: its title is the TS constant, and its payload is the payload schema of version 1.",
+  "description": "The events of the partners module. The services of the module emit each event through the kernel event bus in the transaction of the change. One entry of $defs per event name: its title is the TS constant, and its payload is the payload schema of version 1.",
   "type": "object",
   "required": [
     "name",
@@ -14,7 +14,10 @@
         "partners.created",
         "partners.state_changed",
         "partners.member_added",
-        "partners.member_removed"
+        "partners.member_removed",
+        "partners.ledger_line",
+        "partners.payout_decided",
+        "partners.fact"
       ]
     },
     "payload": {
@@ -33,6 +36,15 @@
     },
     {
       "$ref": "#/$defs/partners.member_removed"
+    },
+    {
+      "$ref": "#/$defs/partners.ledger_line"
+    },
+    {
+      "$ref": "#/$defs/partners.payout_decided"
+    },
+    {
+      "$ref": "#/$defs/partners.fact"
     }
   ],
   "examples": [
@@ -57,6 +69,50 @@
           "members.read"
         ],
         "actorId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d0f"
+      }
+    },
+    {
+      "name": "partners.ledger_line",
+      "payload": {
+        "lineId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d40",
+        "partnerId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d20",
+        "tenantId": "0193a5f4-0000-7000-8000-000000000001",
+        "kind": "share",
+        "amountMinor": 2000,
+        "currency": "USD",
+        "paymentId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d41",
+        "goalNumber": null,
+        "userId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d11",
+        "payoutId": null,
+        "earnedAt": "2026-12-01T10:00:00.000Z",
+        "availableAt": "2026-12-08T10:00:00.000Z"
+      }
+    },
+    {
+      "name": "partners.payout_decided",
+      "payload": {
+        "payoutId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d50",
+        "partnerId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d20",
+        "tenantId": "0193a5f4-0000-7000-8000-000000000001",
+        "state": "paid",
+        "amountMinor": 5000,
+        "currency": "USD",
+        "rail": "manual",
+        "txHash": null,
+        "actorId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d01"
+      }
+    },
+    {
+      "name": "partners.fact",
+      "payload": {
+        "factId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d60",
+        "partnerId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d20",
+        "tenantId": "0193a5f4-0000-7000-8000-000000000001",
+        "userId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d11",
+        "kind": "user.registered",
+        "subject": "",
+        "linkId": null,
+        "at": "2026-12-01T10:00:00.000Z"
       }
     }
   ],
@@ -251,6 +307,216 @@
             "userId",
             "permissions",
             "actorId"
+          ]
+        }
+      }
+    },
+    "partners.ledger_line": {
+      "title": "ledgerLineWritten",
+      "description": "A new line of the ledger of a partner. LedgerService emits it in the transaction of the line. The amount is in minor units, and negative for a line that takes money out.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "partners.ledger_line"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "lineId": {
+              "type": "string"
+            },
+            "partnerId": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": "string"
+            },
+            "kind": {
+              "enum": [
+                "share",
+                "refund",
+                "cpa",
+                "cpa_reversal",
+                "settlement",
+                "settlement_return"
+              ]
+            },
+            "amountMinor": {
+              "type": "integer"
+            },
+            "currency": {
+              "type": "string"
+            },
+            "paymentId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "goalNumber": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "userId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "payoutId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "earnedAt": {
+              "type": "string"
+            },
+            "availableAt": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "lineId",
+            "partnerId",
+            "tenantId",
+            "kind",
+            "amountMinor",
+            "currency",
+            "paymentId",
+            "goalNumber",
+            "userId",
+            "payoutId",
+            "earnedAt",
+            "availableAt"
+          ]
+        }
+      }
+    },
+    "partners.payout_decided": {
+      "title": "payoutDecided",
+      "description": "An operator paid or rejected a payout. The payload leaves the wallet address out, because it is personal data.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "partners.payout_decided"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "payoutId": {
+              "type": "string"
+            },
+            "partnerId": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": "string"
+            },
+            "state": {
+              "enum": [
+                "paid",
+                "rejected"
+              ]
+            },
+            "amountMinor": {
+              "type": "integer"
+            },
+            "currency": {
+              "type": "string"
+            },
+            "rail": {
+              "type": "string"
+            },
+            "txHash": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "actorId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "payoutId",
+            "partnerId",
+            "tenantId",
+            "state",
+            "amountMinor",
+            "currency",
+            "rail",
+            "txHash",
+            "actorId"
+          ]
+        }
+      }
+    },
+    "partners.fact": {
+      "title": "factRecorded",
+      "description": "A new fact of a partner: a click of its link, or what a user of the partner did. FactService emits it in the transaction of the fact.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "partners.fact"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "factId": {
+              "type": "string"
+            },
+            "partnerId": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": "string"
+            },
+            "userId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "type": "string"
+            },
+            "subject": {
+              "type": "string"
+            },
+            "linkId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "at": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "factId",
+            "partnerId",
+            "tenantId",
+            "userId",
+            "kind",
+            "subject",
+            "linkId",
+            "at"
           ]
         }
       }

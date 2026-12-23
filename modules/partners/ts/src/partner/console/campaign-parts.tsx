@@ -47,26 +47,27 @@ function acquisition(f: FiguresView, p: FiguresView | null, spendHint: ReactNode
   return [
     { key: 'spend', label: 'Spend to date', value: f.spendMinor, prior: p?.spendMinor ?? null, format: usd, inverse: true, ...(spendHint === null ? {} : { hint: spendHint }) },
     { key: 'leads', label: 'Leads', value: f.leads, prior: p?.leads ?? null },
-    { key: 'paying', label: 'Paying', value: f.paying, prior: p?.paying ?? null },
+    ...(f.paying === undefined ? [] : [{ key: 'paying', label: 'Paying', value: f.paying, prior: p?.paying ?? null }]),
     { key: 'cpl', label: 'CPL', value: f.cplMinor, prior: p?.cplMinor ?? null, format: usd, inverse: true },
-    { key: 'cac', label: 'CAC', value: f.cacMinor, prior: p?.cacMinor ?? null, format: usd, inverse: true },
+    ...(f.cacMinor === undefined ? [] : [{ key: 'cac', label: 'CAC', value: f.cacMinor, prior: p?.cacMinor ?? null, format: usd, inverse: true }]),
   ];
 }
 
-/** The tiles of the Payoff row; the operator also sees our net and our ROAS. */
+/** The tiles of the Payoff row, none without `settlements.read`; the operator also sees our net and our ROAS. */
 function payoff(f: FiguresView, p: FiguresView | null): Counter[] {
   const our = f.our;
+  if (f.returnMinor === undefined) return [];
   return [
     { key: 'return', label: 'Return', value: f.returnMinor, prior: p?.returnMinor ?? null, format: usd },
-    { key: 'ltv', label: 'LTV', value: f.ltvMinor, prior: p?.ltvMinor ?? null, format: usd },
-    { key: 'profit', label: 'Profit', value: f.profitMinor, prior: p?.profitMinor ?? null, format: signedUsd },
-    { key: 'roi', label: 'ROI', value: f.roiBp, prior: p?.roiBp ?? null, format: signedPercentBp },
-    { key: 'roas', label: 'ROAS', value: f.roasBp, prior: p?.roasBp ?? null, format: (bp) => percentBp(bp) },
+    { key: 'ltv', label: 'LTV', value: f.ltvMinor ?? null, prior: p?.ltvMinor ?? null, format: usd },
+    { key: 'profit', label: 'Profit', value: f.profitMinor ?? null, prior: p?.profitMinor ?? null, format: signedUsd },
+    { key: 'roi', label: 'ROI', value: f.roiBp ?? null, prior: p?.roiBp ?? null, format: signedPercentBp },
+    { key: 'roas', label: 'ROAS', value: f.roasBp ?? null, prior: p?.roasBp ?? null, format: (bp) => percentBp(bp) },
     ...(our === undefined
       ? []
       : [
-          { key: 'ourNet', label: 'Our net', value: our.netMinor, prior: p?.our?.netMinor ?? null, format: usd },
-          { key: 'ourRoas', label: 'Our ROAS', value: our.roasBp, prior: p?.our?.roasBp ?? null, format: (bp: number) => percentBp(bp) },
+          { key: 'ourNet', label: 'Our net', value: our.netMinor ?? null, prior: p?.our?.netMinor ?? null, format: usd },
+          { key: 'ourRoas', label: 'Our ROAS', value: our.roasBp ?? null, prior: p?.our?.roasBp ?? null, format: (bp: number) => percentBp(bp) },
         ]),
   ];
 }
@@ -84,10 +85,11 @@ export interface CampaignTilesProps {
 /** The performance tiles: costs on the first row, returns on the second. */
 export function CampaignTiles({ label, figures, prior, range, spendHint = null }: CampaignTilesProps): ReactNode {
   const compare = prior !== null;
+  const returns = payoff(figures, prior);
   return (
     <div className="lw-partners-campaign-tiles" role="group" aria-label={label}>
       <CounterGroup label="Acquisition" range={range} compare={compare} counters={acquisition(figures, prior, spendHint)} />
-      <CounterGroup label="Payoff" range={range} compare={compare} counters={payoff(figures, prior)} />
+      {returns.length > 0 ? <CounterGroup label="Payoff" range={range} compare={compare} counters={returns} /> : null}
     </div>
   );
 }

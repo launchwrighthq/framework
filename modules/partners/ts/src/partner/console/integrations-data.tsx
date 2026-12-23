@@ -43,9 +43,13 @@ export const INTEGRATION_REFUSALS: Record<string, string> = {
   'partners.integration.credential': 'Give the access token of this type.',
   'partners.integration.no_test_code': 'Set the test event code of the vendor before a test send.',
   'partners.integration.test_limit': 'This integration sent 10 test events in the last hour. Try again later.',
+  'partners.integration.payment_kinds': 'Sending payment events needs the permission payments.read.',
   'partners.integration.goal_in_use': 'A postback sends this goal. Change the postback first.',
+  'partners.integration.account_taken': 'Another partner sends to this Google Ads customer.',
   'partners.postback.cap': 'An integration has the most postbacks it may have.',
+  'partners.postback.payment_kinds': 'All events include payments, which need the permission payments.read. Choose events without payments.',
   'partners.postback.no_user': 'A postback sends the click id or the user id.',
+  'partners.postback.port': 'The address names a port. Use the standard port of https.',
   'partners.postback.host': 'The address names a host that the server does not call.',
   'partners.delivery.not_resendable': 'This delivery cannot be sent again.',
 };
