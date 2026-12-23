@@ -20,8 +20,8 @@ sources:
   - cli/src/commands/completion.mts
   - modules/harness/README.md
 synced:
-  commit: eb440f581
-  hash: sha256:b709f5d7facd59d7110bc00480b34a92ebdc12b929c9a9f04eb423c12f71f24e
+  commit: 4d715b577
+  hash: sha256:3b663699dfde48574614e390f8c613f0fe3c992df6d79c53eb7e4a7a560e7a18
 ---
 
 # The lw CLI
